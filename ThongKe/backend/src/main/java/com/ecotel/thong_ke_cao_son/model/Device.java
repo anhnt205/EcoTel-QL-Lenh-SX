@@ -137,6 +137,16 @@ public class Device {
     @JoinColumn(name = "vehicle_type_id")
     private VehicleType vehicleType;
 
+    /** Chủng loại máy (danh mục Chủng loại máy) — cột "Chủng loại máy" của danh mục Máy. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "machine_type_id")
+    private MachineType machineType;
+
+    /** Chủng loại máy xúc (danh mục Chủng loại máy xúc) — quyết định Gầu xúc (m³) của máy ({@link #bucketCapacity}, chỉ đọc ở màn Máy). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "excavator_type_id")
+    private ExcavatorType excavatorType;
+
     /** Hạng xe (cột DB) — khoá ngoại tới danh mục Hạng xe, thay cho {@link #vehicleClass}. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vehicle_rank_id")

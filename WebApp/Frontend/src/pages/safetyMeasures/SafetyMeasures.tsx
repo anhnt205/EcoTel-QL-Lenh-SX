@@ -18,7 +18,7 @@ import SafetyService from "../../services/SafetyService";
 import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
-import DesignModal from "../../components/design/DesignModal";
+import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
 
 /** Danh mục Biện pháp an toàn — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const SafetyMeasures: React.FC = () => {
@@ -157,6 +157,33 @@ const SafetyMeasures: React.FC = () => {
                 ? [typeof v === "object" ? v._id : v]
                 : [];
 
+    // Cột của bảng nhập nhiều dòng (Loại công việc / Chức danh chọn nhiều giá trị)
+    const mrFields = useMemo<MRField[]>(
+        () => [
+            { key: "name", label: "Tên biện pháp an toàn chung", required: true, width: 280, placeholder: "Tên biện pháp an toàn chung" },
+            { key: "content", label: "Biện pháp an toàn chung", required: true, width: 420, placeholder: "Biện pháp an toàn chung" },
+            { key: "job", label: "Loại công việc", type: "multi", width: 260, options: (jobs as Job[]).map((j) => ({ value: j._id, label: j.name })) },
+            { key: "position", label: "Chức danh", type: "multi", width: 300, options: (positions as Position[]).map((p) => ({ value: p._id, label: p.name })) },
+        ],
+        [jobs, positions],
+    );
+    const editRows = useMemo<MRRow[] | null>(
+        () =>
+            selectedSafetyMeasure
+                ? [
+                      {
+                          __id: String(selectedSafetyMeasure._id),
+                          name: selectedSafetyMeasure.name ?? "",
+                          content: selectedSafetyMeasure.content ?? "",
+                          job: idsOf((selectedSafetyMeasure as any).job).join(","),
+                          position: idsOf((selectedSafetyMeasure as any).position).join(","),
+                      },
+                  ]
+                : null,
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [selectedSafetyMeasure],
+    );
+
     const handleOpen = (safetyMeasure?: any) => {
         if (safetyMeasure) {
             setSelectedSafetyMeasure(safetyMeasure);
@@ -244,89 +271,29 @@ const SafetyMeasures: React.FC = () => {
                 ) : null
             }
         >
-            <DesignModal
+            <MultiRowModal
                 open={open}
                 title={selectedSafetyMeasure ? "Chỉnh sửa biện pháp an toàn" : "Thêm mới biện pháp an toàn"}
-                description="Các trường có dấu * là bắt buộc."
-                confirmLabel={selectedSafetyMeasure ? "Cập nhật" : "Thêm mới"}
-                busy={saving}
-                wide
+                description={selectedSafetyMeasure ? "Cập nhật bản ghi đã chọn. Các trường có dấu * là bắt buộc." : "Có thể thêm nhiều bản ghi cùng lúc. Các trường có dấu * là bắt buộc."}
+                noun="biện pháp an toàn"
+                fields={mrFields}
+                initialRows={editRows}
+                draftKey="safetyMeasures"
                 onClose={handleClose}
-                onConfirm={() => formik.submitForm()}
-            >
-                <Box component="form" onSubmit={formik.handleSubmit}>
-                    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                        <TextField
-                            fullWidth
-                            id="name"
-                            name="name"
-                            label="Tên biện pháp an toàn chung *"
-                            value={formik.values.name}
-                            onChange={formik.handleChange}
-                            error={formik.touched.name && Boolean(formik.errors.name)}
-                            helperText={formik.touched.name && formik.errors.name}
-                        />
-                        <TextField
-                            fullWidth
-                            multiline
-                            rows={5}
-                            id="content"
-                            name="content"
-                            label="Biện pháp an toàn chung"
-                            value={formik.values.content}
-                            onChange={formik.handleChange}
-                            error={formik.touched.content && Boolean(formik.errors.content)}
-                            helperText={formik.touched.content && formik.errors.content}
-                        />
-                        <Autocomplete
-                            fullWidth
-                            multiple
-                            options={jobs}
-                            getOptionLabel={(option: Job) => option.name || ""}
-                            value={jobs.filter((d: Job) => formik.values.job.includes(d._id))}
-                            onChange={(event, newValue) => {
-                                formik.setFieldValue("job", newValue.map((item: any) => item._id));
-                            }}
-                            PopperComponent={StyledPopper}
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label="Loại công việc"
-                                    error={formik.touched.job && Boolean(formik.errors.job)}
-                                    helperText={
-                                        formik.touched.job && typeof formik.errors.job === "string"
-                                            ? formik.errors.job
-                                            : ""
-                                    }
-                                />
-                            )}
-                        />
-                        <Autocomplete
-                            fullWidth
-                            multiple
-                            options={positions}
-                            getOptionLabel={(option: Position) => option.name || ""}
-                            value={positions.filter((d: Position) => formik.values.position.includes(d._id))}
-                            onChange={(event, newValue) => {
-                                formik.setFieldValue("position", newValue.map((item: any) => item._id));
-                            }}
-                            PopperComponent={StyledPopper}
-                            renderInput={(params) => (
-                                <TextField
-                                    {...params}
-                                    label="Chức danh, nghề nghiệp"
-                                    error={formik.touched.position && Boolean(formik.errors.position)}
-                                    helperText={
-                                        formik.touched.position && typeof formik.errors.position === "string"
-                                            ? formik.errors.position
-                                            : ""
-                                    }
-                                />
-                            )}
-                        />
-                    </Box>
-                </Box>
-            </DesignModal>
+                onSaveRow={(row, isEdit) => {
+                    const payload = {
+                        name: row.name.trim(),
+                        content: row.content.trim(),
+                        job: row.job ? row.job.split(",").filter(Boolean) : [],
+                        position: row.position ? row.position.split(",").filter(Boolean) : [],
+                    };
+                    return isEdit
+                        ? api.put(`/safetyMeasures/${row.__id}`, { ...payload, _id: row.__id }).then((res) => res.data)
+                        : SafetyService.create(payload);
+                }}
+                onSaved={() => queryClient.invalidateQueries({ queryKey: ["safetyMeasures"] })}
+                onDone={(count, isEdit) => showSuccessAlert(`${isEdit ? "Đã cập nhật" : "Đã thêm"} ${count} biện pháp an toàn.`)}
+            />
         </DesignListView>
     );
 };

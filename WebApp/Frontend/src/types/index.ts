@@ -39,6 +39,16 @@ export interface Department {
 }
 export interface Position {
   _id: string;
+  code?: string;
+  name: string;
+  note?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+/** Danh mục Chức vụ (khác Chức danh = Position). */
+export interface OfficialPosition {
+  _id: string;
+  code: string;
   name: string;
   note?: string;
   createdAt?: string;

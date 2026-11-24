@@ -150,6 +150,31 @@ export const vehicleTypeConfig: CatalogConfig = {
   fields: placeFields("chủng loại xe"),
 };
 
+/** Chủng loại máy (2026-11-24) — tương tự Chủng loại xe; gán cho máy ở cột "Chủng loại máy" của danh mục Máy. */
+export const machineTypeConfig: CatalogConfig = {
+  basePath: "/machine-types",
+  title: "Chủng loại máy",
+  nounPhrase: "chủng loại máy",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo mã chủng loại máy, chủng loại máy",
+  fields: placeFields("chủng loại máy"),
+};
+
+/** Chủng loại máy xúc (2026-11-24): mã, tên, Gầu xúc (m³), ghi chú. Gán cho máy ở cột "Chủng loại máy xúc" của danh mục Máy; Gầu xúc của máy lấy theo đây. */
+export const excavatorTypeConfig: CatalogConfig = {
+  basePath: "/excavator-types",
+  title: "Chủng loại máy xúc",
+  nounPhrase: "chủng loại máy xúc",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo mã chủng loại máy xúc, chủng loại máy xúc",
+  fields: [
+    { key: "code", label: "Mã chủng loại máy xúc", required: true, type: "text", width: "min-w-[190px]" },
+    { key: "name", label: "Chủng loại máy xúc", required: true, type: "text", width: "min-w-[190px]" },
+    { key: "bucketCapacity", label: "Gầu xúc (m³)", type: "number", width: "min-w-[140px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
 export const mudMarkConfig: CatalogConfig = {
   basePath: "/mud-marks",
   title: "Ký hiệu bùn",
@@ -205,22 +230,21 @@ export const vehicleRankConfig: CatalogConfig = {
   ],
 };
 
-// Danh mục "Chủng loại xe + DMNL" đã bỏ khỏi menu/trang quản lý (2026-11-15); bảng và API /vehicle-fuel-classes vẫn giữ vì
-// cột "Chủng loại xe (NL)" của Xe, Định mức nhiên liệu và Mô hình còn tham chiếu tới.
-
-export const excavatorBucketConfig: CatalogConfig = {
-  basePath: "/excavator-buckets",
-  title: "Gầu xúc",
-  nounPhrase: "gầu xúc",
+// Danh mục "Chủng loại xe (NL)" (trước là "Chủng loại xe + DMNL"): từng bị bỏ khỏi menu 2026-11-15, đưa lại 2026-11-23 theo yêu cầu.
+// Bảng/API /vehicle-fuel-classes là nguồn của cột "Chủng loại xe (NL)" ở Xe, Định mức nhiên liệu, HS điều chỉnh NLĐM và Mô hình.
+export const vehicleFuelClassConfig: CatalogConfig = {
+  basePath: "/vehicle-fuel-classes",
+  title: "Chủng loại xe (NL)",
+  nounPhrase: "chủng loại xe (NL)",
   breadcrumb: ["Danh mục", "Thiết bị"],
-  searchPlaceholder: "Tìm kiếm theo mã gầu xúc, gầu xúc",
+  searchPlaceholder: "Tìm kiếm theo mã, chủng loại xe (NL)",
   fields: [
-    { key: "code", label: "Mã gầu xúc", required: true, type: "text", width: "min-w-[150px]" },
-    { key: "name", label: "Gầu xúc", required: true, type: "text", width: "min-w-[170px]" },
-    { key: "capacity", label: "Dung tích gầu (m³)", type: "number", width: "min-w-[160px]" },
+    { key: "code", label: "Mã chủng loại xe (NL)", required: true, type: "text", width: "min-w-[200px]" },
+    { key: "name", label: "Chủng loại xe (NL)", required: true, type: "text", width: "min-w-[190px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };
+
 
 export const vehicleCategoryClassConfig: CatalogConfig = {
   basePath: "/vehicle-category-classes",
@@ -618,12 +642,13 @@ export const vehicleProductionAttrConfig: CatalogConfig = {
     //   • Chủng loại xe (NL) → gốc khoá cột lưới Định mức nhiên liệu (cột DQ)
     //   • Chủng loại xe      → gốc khoá cột lưới Mô hình và Năng suất xe (cột DA)
     //   • Hạng xe            → ghép với Chủng loại xe thành khoá DC
-    { key: "fuelClassId", label: "Chủng loại xe (NL)", type: "select", optionsPath: "/vehicle-fuel-classes", width: "min-w-[190px]" },
     { key: "vehicleTypeId", label: "Chủng loại xe", type: "select", optionsPath: "/vehicle-types", width: "min-w-[180px]" },
+    { key: "fuelClassId", label: "Chủng loại xe (NL)", type: "select", optionsPath: "/vehicle-fuel-classes", width: "min-w-[190px]" },
     { key: "vehicleRankId", label: "Hạng xe/máy", type: "select", optionsPath: "/vehicle-ranks", width: "min-w-[130px]" },
-    { key: "categoryClassId", label: "Chủng loại xe + Phân loại", type: "select", optionsPath: "/vehicle-category-classes", width: "min-w-[200px]" },
+    { key: "categoryClassId", label: "Chủng loại xe + Phân loại", type: "select", optionsPath: "/vehicle-category-classes", readOnly: true, derived: { parts: [{ fromKey: "fuelClassId", field: "code" }, { fromKey: "vehicleRankId", field: "vehicleRankGroupCode" }], sep: "_" }, width: "min-w-[200px]" },
     { key: "qualityLevel", label: "Chất lượng", type: "text", width: "min-w-[140px]" },
-    { key: "carRenovation", label: "Cải tạo toa", type: "text", width: "min-w-[140px]" },
+    // Tick = "CaiToa" (đúng giá trị mà FuelCalculator.carRenovationFactor nhận ra); bỏ tick = để trống — giống cột ở danh mục Xe
+    { key: "carRenovation", label: "Cải tạo toa", type: "checkbox", checkedValue: "CaiToa", width: "min-w-[140px]" },
   ],
 };
 
@@ -645,7 +670,7 @@ export const machineProductionAttrConfig: CatalogConfig = {
   fields: [
     ...deviceIdentityFields,
     // Máy xúc chỉ cần gầu xúc; hạng xe / chủng loại xe là chuyện của xe tải.
-    { key: "bucketCapacity", label: "Gầu xúc", type: "number", width: "min-w-[130px]" },
+    { key: "bucketCapacity", label: "Gầu xúc (m³)", type: "number", width: "min-w-[140px]" },
   ],
 };
 
@@ -682,22 +707,25 @@ const DEVICE_STATUS_OPTIONS = [
 const deviceFields = (kind: "XE" | "MAY"): CatalogField[] => [
   // "Số xe/Số máy" = gộp cột Biển số (mã thiết bị, khóa) và cột Số xe cũ: hiển thị Số xe, trống thì lấy mã; mã chỉ đặt lúc thêm mới.
   { key: "vehicleNumber", label: kind === "XE" ? "Số xe" : "Số máy", required: true, type: "text", width: "min-w-[130px]" },
-  { key: "name", label: kind === "XE" ? "Tên xe" : "Tên máy", type: "text", width: "min-w-[180px]" },
+  { key: "name", label: kind === "XE" ? "Số hiệu xe" : "Số hiệu máy", type: "text", width: "min-w-[180px]" }, // 2026-11-23: "Tên xe" → "Số hiệu xe"; 2026-11-24: "Tên máy" → "Số hiệu máy" (khoá `name` giữ nguyên)
 
   // Màn Xe không hiển thị Loại xe / Chủng loại (2026-11-09). Màn Máy: gộp Loại máy + Chủng loại thành MỘT cột "Chủng loại máy" (dữ liệu: 126/126 máy có loại, 0 máy có chủng loại).
   ...(kind === "MAY"
     ? ([
-        { key: "categoryId", label: "Chủng loại máy", type: "select", optionsPath: "/device-types", optionsParams: { group: kind }, width: "min-w-[160px]" },
+        { key: "machineTypeId", label: "Chủng loại máy", type: "select", optionsPath: "/machine-types", width: "min-w-[160px]" },
+        // Chủng loại máy xúc chỉ chọn được khi Chủng loại máy là "Máy xúc"; Gầu xúc (m³) CHỈ ĐỌC, tự hiện theo chủng loại máy xúc đã chọn
+        { key: "excavatorTypeId", label: "Chủng loại máy xúc", type: "select", optionsPath: "/excavator-types", enabledWhen: { key: "machineTypeId", labelIncludes: "máy xúc" }, width: "min-w-[180px]" },
+        { key: "bucketCapacity", label: "Gầu xúc (m³)", type: "number", readOnly: true, derived: { parts: [{ fromKey: "excavatorTypeId", field: "bucketCapacity" }], keepExisting: true }, width: "min-w-[140px]" },
         { key: "vehicleRankId", label: "Hạng xe/máy", type: "select", optionsPath: "/vehicle-ranks", width: "min-w-[130px]" },
-        { key: "bucketId", label: "Gầu xúc", type: "select", optionsPath: "/excavator-buckets", width: "min-w-[150px]" },
       ] as CatalogField[])
     : []),
   ...(kind === "XE"
     ? ([
-        { key: "fuelClassId", label: "Chủng loại xe (NL)", type: "select", optionsPath: "/vehicle-fuel-classes", width: "min-w-[190px]" },
         { key: "vehicleTypeId", label: "Chủng loại xe", type: "select", optionsPath: "/vehicle-types", width: "min-w-[180px]" },
-        { key: "categoryClassId", label: "Chủng loại xe + Phân loại", type: "select", optionsPath: "/vehicle-category-classes", width: "min-w-[210px]" },
+        { key: "fuelClassId", label: "Chủng loại xe (NL)", type: "select", optionsPath: "/vehicle-fuel-classes", width: "min-w-[190px]" },
         { key: "vehicleRankId", label: "Hạng xe/máy", type: "select", optionsPath: "/vehicle-ranks", width: "min-w-[130px]" },
+        // Tự nối "Chủng loại xe (NL)_Nhóm hạng xe của Hạng xe/máy" (vd CAT773E_C) — chỉ đọc, đứng sau Hạng xe/máy (2026-11-24)
+        { key: "categoryClassId", label: "Chủng loại xe + Phân loại", type: "select", optionsPath: "/vehicle-category-classes", readOnly: true, derived: { parts: [{ fromKey: "fuelClassId", field: "code" }, { fromKey: "vehicleRankId", field: "vehicleRankGroupCode" }], sep: "_" }, width: "min-w-[210px]" },
         {
           key: "qualityLevel",
           label: "Chất lượng",
@@ -727,7 +755,13 @@ export const vehicleConfig: CatalogConfig = {
   breadcrumb: ["Danh mục", "Thiết bị"],
   searchPlaceholder: "Tìm kiếm xe",
   description: "Quản lý danh mục xe, gồm cả thuộc tính sản lượng: chủng loại xe, hạng xe, chất lượng, cải tạo toa",
-  canExcel: false,
+  excelUpsert: true, // Tải lên Excel: Số xe/Số máy đã có → cập nhật (chỉ các cột có trong file), chưa có → thêm mới
+  guideNotes: [
+    "- Dòng có Số xe/Số máy ĐÃ CÓ trong danh mục sẽ được CẬP NHẬT; dòng chưa có sẽ được THÊM MỚI.",
+    "- Cột nào không đưa vào file thì giữ nguyên giá trị hiện có; cột có trong file mà để trống thì giá trị đó bị XOÁ.",
+    "- Cách an toàn: chọn các dòng trong bảng, Tải xuống, sửa trên chính file đó rồi Tải lên.",
+    "- Các cột chọn từ danh mục (Chủng loại, Hạng xe/máy, Đơn vị...) nhập đúng MÃ hoặc TÊN đã có; Chất lượng chọn A/B/C; Cải tạo toa ghi x nếu có.",
+  ],
   labelKey: "vehicleNumber",
   valueFallbacks: { vehicleNumber: "code" },
   deviceHoursByCode: true,
@@ -743,7 +777,13 @@ export const machineConfig: CatalogConfig = {
   breadcrumb: ["Danh mục", "Thiết bị"],
   searchPlaceholder: "Tìm kiếm máy",
   description: "Quản lý danh mục máy xúc và các thuộc tính phục vụ tính sản lượng",
-  canExcel: false,
+  excelUpsert: true, // Tải lên Excel: Số xe/Số máy đã có → cập nhật (chỉ các cột có trong file), chưa có → thêm mới
+  guideNotes: [
+    "- Dòng có Số xe/Số máy ĐÃ CÓ trong danh mục sẽ được CẬP NHẬT; dòng chưa có sẽ được THÊM MỚI.",
+    "- Cột nào không đưa vào file thì giữ nguyên giá trị hiện có; cột có trong file mà để trống thì giá trị đó bị XOÁ.",
+    "- Cách an toàn: chọn các dòng trong bảng, Tải xuống, sửa trên chính file đó rồi Tải lên.",
+    "- Các cột chọn từ danh mục (Chủng loại, Hạng xe/máy, Đơn vị...) nhập đúng MÃ hoặc TÊN đã có; Chất lượng chọn A/B/C; Cải tạo toa ghi x nếu có.",
+  ],
   labelKey: "vehicleNumber",
   valueFallbacks: { vehicleNumber: "code" },
   deviceHoursByCode: true,

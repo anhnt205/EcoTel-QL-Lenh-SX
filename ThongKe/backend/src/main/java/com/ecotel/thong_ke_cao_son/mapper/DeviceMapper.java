@@ -21,6 +21,10 @@ public interface DeviceMapper {
     @Mapping(target = "fuelClassName", source = "fuelClass.name")
     @Mapping(target = "vehicleTypeId", source = "vehicleType.id")
     @Mapping(target = "vehicleTypeName", source = "vehicleType.name")
+    @Mapping(target = "machineTypeId", source = "machineType.id")
+    @Mapping(target = "machineTypeName", source = "machineType.name")
+    @Mapping(target = "excavatorTypeId", source = "excavatorType.id")
+    @Mapping(target = "excavatorTypeName", source = "excavatorType.name")
     // Danh mục Hạng xe không có trường `name` — hiển thị bằng chính mã hạng.
     @Mapping(target = "vehicleRankId", source = "vehicleRank.id")
     @Mapping(target = "vehicleRankName", source = "vehicleRank.code")

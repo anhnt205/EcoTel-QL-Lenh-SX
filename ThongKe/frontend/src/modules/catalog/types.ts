@@ -38,6 +38,17 @@ export interface CatalogField {
    * nhưng bản thân mã thì không được sửa ở màn đó.
    */
   formHidden?: boolean;
+  /**
+   * Ô CHỈ HIỆN giá trị lấy theo lựa chọn ở ô khác cùng dòng (không nhập, không gửi lên, không có trong Excel): lấy `field` của bản ghi
+   * đang chọn ở ô `fromKey`. Vd Gầu xúc của Máy theo Chủng loại máy xúc. Đặt kèm `readOnly: true` để các nơi khác (Excel, form) bỏ qua ô này;
+   * cửa sổ Thêm mới/Sửa kiểu bảng vẫn hiện ô.
+   */
+  derived?: { parts: { fromKey: string; field: string }[]; sep?: string; keepExisting?: boolean };
+  /**
+   * Ô chọn chỉ dùng được khi nhãn lựa chọn đang chọn ở ô `key` có chứa `labelIncludes` (không phân biệt hoa thường/dấu); sai điều kiện
+   * thì ô bị khoá và tự xoá giá trị. Vd Chủng loại máy xúc chỉ chọn được khi Chủng loại máy là "Máy xúc".
+   */
+  enabledWhen?: { key: string; labelIncludes: string };
   placeholder?: string;
   /**
    * Với `text` nhận nhiều giá trị cách nhau bằng dấu phẩy: hiện thành combobox ĐA CHỌN lấy lựa chọn từ danh mục
@@ -118,6 +129,11 @@ export interface CatalogConfig {
   labelKey?: string;
   /** Màn có nút Tải lên/Tải xuống (Excel). Mặc định `true`; đặt `false` cho màn chưa hỗ trợ file mẫu (vd Xe, Máy). */
   canExcel?: boolean;
+  /**
+   * Tải lên Excel theo kiểu "cập nhật hoặc thêm": dòng có MÃ (`uniqueCodeKey`, kèm `valueFallbacks`) đã tồn tại thì CẬP NHẬT bản ghi đó
+   * (chỉ các cột có trong file), chưa có thì thêm mới. Dùng cho Xe/Máy — đã có sẵn từ đồng bộ tài sản nên không thể chỉ "thêm".
+   */
+  excelUpsert?: boolean;
   /** Thêm số liệu "giờ hoạt động lũy kế" (cột `cumulativeHours`) theo MÃ thiết bị, lấy từ Điều phối qua khung cha. */
   deviceHoursByCode?: boolean;
   /** Cột nào trống thì lấy giá trị cột khác của cùng dòng để hiển thị/sửa, vd { vehicleNumber: "code" } (Số xe trống => dùng Biển số/mã). */

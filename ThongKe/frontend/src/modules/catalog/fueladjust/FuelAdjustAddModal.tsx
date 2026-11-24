@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { ColResizer, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
 import { ColumnsMenuButton } from "../design/ViewGrid";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
@@ -257,6 +258,23 @@ export function FuelAdjustAddModal({
   const classOptionsOf = (current: string) =>
     current && !classOptionList.some((c) => c.value === current) ? [{ code: current, value: current, label: current }, ...classOptionList] : classOptionList;
 
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx
+  const draftValue = useMemo(() => ({ year, areaGroups, rows }), [year, areaGroups, rows]);
+  const draft = useDraft(
+    "fuel-adjust-add",
+    draftValue,
+    open && mode === "create",
+    (v) => v.rows.every((r) => !r.vehicleCode && !r.rankCode && !r.classification && Object.values(r.months).every((m) => m.every((x) => !String(x ?? "").trim()))),
+  );
+  /** Đổ nháp vào bảng (cấp lại id vì idRef khởi đầu từ 0 sau khi tải lại trang). */
+  const restoreDraft = () => {
+    const d = draft.restore();
+    if (!d) return;
+    setYear(d.year);
+    setAreaGroups(d.areaGroups.length ? d.areaGroups : ["CS"]);
+    setRows(d.rows.length ? d.rows.map((r) => ({ ...r, id: nextId() })) : [blankRow()]);
+  };
+
   if (!open) return null;
 
   const isEdit = mode === "editYear";
@@ -404,6 +422,7 @@ export function FuelAdjustAddModal({
       }
 
       toast.success(`Đã lưu ${rows.length} dòng HS điều chỉnh NLĐM.`);
+      if (mode === "create") draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -467,6 +486,14 @@ export function FuelAdjustAddModal({
         </div>
 
         <div className="modal-body">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.rows.length} dòng`}
+              onRestore={restoreDraft}
+              onDiscard={draft.discard}
+            />
+          )}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 18 }}>
             {isEdit && sourceVersions && sourceVersions.length > 1 ? (
               <div className="form-group" style={{ width: 260 }}>

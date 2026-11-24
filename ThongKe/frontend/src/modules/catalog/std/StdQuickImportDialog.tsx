@@ -6,6 +6,7 @@ import { excavationAreaConfig, machineConfig, mudMarkConfig, seamGroupConfig, su
 import type { CatalogConfig } from "../types";
 import DIcon from "../design/DIcon";
 import { recognizeImage } from "../design/ocr";
+import { useQuickImportPaste } from "../design/useQuickImportPaste";
 import { normText } from "../design/quickLoad";
 import "@/styles/catalog-design.css";
 
@@ -214,7 +215,7 @@ export function parseQuickItem(item: Item, cat: QuickCatalogs, valueCols: QuickV
  */
 export function StdQuickImportDialog({
   catalogs,
-  valueCols,
+  valueCols: allValueCols,
   onAdd,
   onCatalogsChanged,
   onClose,
@@ -228,6 +229,9 @@ export function StdQuickImportDialog({
   onClose: () => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
+  // BƯỚC 1 — người dùng TÍCH các cột số liệu sẽ nhập (theo thứ tự cột của bảng STD); BƯỚC 2 — dán: ô số thứ n đi vào cột tích thứ n.
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set(allValueCols.map((c) => c.key)));
+  const valueCols = useMemo(() => allValueCols.filter((c) => ticked.has(c.key)), [allValueCols, ticked]);
   const [paste, setPaste] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -352,13 +356,9 @@ export function StdQuickImportDialog({
     }
   };
 
-  const onPasteDialog = (e: React.ClipboardEvent) => {
-    const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
-    if (img) {
-      e.preventDefault();
-      void runOcr(img);
-    }
-  };
+  // Ctrl+V ở đâu trong lúc cửa sổ mở cũng được; ưu tiên CHỮ copy từ Excel, chỉ khi không có chữ mới đọc ảnh (xem hook).
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
+  useQuickImportPaste({ onText: appendText, onImage: (img) => void runOcr(img), textareaRef: pasteRef, busy: !!busy });
 
   const setKey = (i: number, text: string) => setItems((prev) => prev.map((it, j) => (j === i ? { ...it, text } : it)));
   const setNum = (i: number, c: number, v: string) =>
@@ -376,7 +376,7 @@ export function StdQuickImportDialog({
   const td = { border: "1px solid #b4c8e2", padding: "3px 6px", fontSize: 13, verticalAlign: "top" as const };
 
   return (
-    <div className="tkc-modal-overlay" style={{ zIndex: 400 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()} onPaste={onPasteDialog}>
+    <div className="tkc-modal-overlay" style={{ zIndex: 400 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ width: "min(1500px, 98vw)", maxHeight: "94vh" }} role="dialog" aria-modal="true" aria-label="Nhập liệu thông minh (Ảnh/Excel)">
         <div className="modal-header">
           <div>
@@ -397,20 +397,52 @@ export function StdQuickImportDialog({
         </div>
 
         <div className="modal-body">
+          <div style={{ border: "1px solid #b4c8e2", background: "#f7faff", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+            <div style={{ fontSize: 13, marginBottom: 6 }}>
+              <b>Bước 1 – Tích các cột số liệu sẽ nhập</b>
+              <span style={{ color: "#6f819d" }}>
+                {" "}
+                (đúng thứ tự các cột số trong dữ liệu Excel của bạn, sau cột khoá; cột không tích thì không lấy).
+              </span>
+              <b style={{ marginLeft: 12 }}>Bước 2 – Dán</b> chữ/ảnh copy từ Excel hoặc chọn file.
+              {items.length > 0 && <span style={{ color: "#d97706" }}> Đang có dữ liệu chờ nhập — bấm "Xoá hết" nếu muốn đổi cột đã tích.</span>}
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 18px" }}>
+              {allValueCols.map((c) => {
+                const on = ticked.has(c.key);
+                return (
+                  <label key={c.key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: items.length > 0 ? "not-allowed" : "pointer", opacity: on ? 1 : 0.6 }}>
+                    <input
+                      type="checkbox"
+                      className="checkbox"
+                      checked={on}
+                      disabled={items.length > 0}
+                      onChange={() =>
+                        setTicked((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(c.key)) next.delete(c.key);
+                          else next.add(c.key);
+                          return next;
+                        })
+                      }
+                    />
+                    {on && <span style={{ color: "#0954c7", fontWeight: 700 }}>{valueCols.findIndex((v) => v.key === c.key) + 1}.</span>}
+                    {c.group ? `${c.group} – ` : ""}
+                    {c.short ?? c.label}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start", marginBottom: 12 }}>
             <textarea
               className="field"
               style={{ flex: "1 1 420px", minHeight: 64, fontFamily: "monospace", fontSize: 13 }}
               placeholder="Dán chữ copy từ Excel vào đây (Ctrl+V) — hoặc dán ảnh chụp ở bất kỳ đâu trong cửa sổ này."
+              ref={pasteRef}
+              autoFocus
               value={paste}
               onChange={(e) => setPaste(e.target.value)}
-              onPaste={(e) => {
-                const t = e.clipboardData.getData("text");
-                if (t && !Array.from(e.clipboardData.files).some((f) => f.type.startsWith("image/"))) {
-                  e.preventDefault();
-                  appendText(t);
-                }
-              }}
               onBlur={() => {
                 if (paste.trim()) appendText(paste);
                 setPaste("");

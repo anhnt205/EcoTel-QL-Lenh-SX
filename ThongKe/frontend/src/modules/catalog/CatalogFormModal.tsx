@@ -4,13 +4,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePickerString } from "@/components/common/DatePickerString";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
+import { toRefOptions, type RefOption } from "./design/refLookup";
+import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
 import api from "@/config/api.config";
 import { createCatalogService } from "./catalogService";
 import type { CatalogConfig, CatalogField } from "./types";
@@ -83,9 +79,9 @@ export function CatalogFormModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Lựa chọn cho các trường select: key trường -> danh sách {value,label}. */
-  const [options, setOptions] = useState<
-    Record<string, { value: string; label: string }[]>
-  >({});
+  const [options, setOptions] = useState<Record<string, RefOption[]>>({});
+  // Nháp bản nhập dở (chỉ Thêm mới thuần: không Sửa / Sao chép) — xem lib/useDraft.tsx
+  const draft = useDraft<Row[]>(`catalog:${config.basePath}`, rows, open && !isEdit && !copyFrom, (v) => rowsAllBlank(v));
 
   // Nạp lại dữ liệu mỗi lần mở
   useEffect(() => {
@@ -118,16 +114,14 @@ export function CatalogFormModal({
           if (f.optionsPath) {
             // Tham chiếu danh mục khác -> dùng id làm giá trị
             const res = await api.get(f.optionsPath, {
-              params: { size: 200 },
+              params: { size: 500 },
             });
             const list =
               res.data?.data?.content ?? res.data?.data ?? res.data?.result ?? [];
+            // nhãn "mã - tên", khớp theo MÃ (xem design/refLookup.ts)
             setOptions((p) => ({
               ...p,
-              [f.key]: (list as { id: number; name: string }[]).map((it) => ({
-                value: String(it.id),
-                label: it.name,
-              })),
+              [f.key]: toRefOptions(list as { id: number; code?: string; name: string }[]),
             }));
           } else if (f.optionsFrom) {
             const list = await service.options(f.optionsFrom);
@@ -227,6 +221,7 @@ export function CatalogFormModal({
       } else {
         await service.bulkCreate(rows.map(toPayload));
         toast.success(`Đã thêm ${rows.length} ${config.nounPhrase}.`);
+        draft.clear();
       }
       onSaved();
       onClose();
@@ -242,21 +237,12 @@ export function CatalogFormModal({
     if (f.type === "select") {
       const opts = options[f.key] ?? [];
       return (
-        <Select
+        <SearchSelect
           value={row[f.key] || undefined}
-          onValueChange={(v) => setCell(idx, f.key, v)}
-        >
-          <SelectTrigger className="h-9 text-sm w-full">
-            <SelectValue placeholder={f.placeholder ?? `Chọn ${f.label}`} />
-          </SelectTrigger>
-          <SelectContent className="z-[120]">
-            {opts.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(v) => setCell(idx, f.key, v)}
+          options={opts}
+          placeholder={f.placeholder ?? `Chọn ${f.label}`}
+        />
       );
     }
     if (f.type === "date") {
@@ -330,6 +316,17 @@ export function CatalogFormModal({
 
         {/* Thân */}
         <div className="flex-1 overflow-y-auto px-6 py-4">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.length} dòng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d?.length) setRows(d.map((r) => ({ ...emptyRow(fields), ...r })));
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           {!isEdit && (
             <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
               Tổng số{" "}

@@ -1,6 +1,11 @@
 const mongoose = require('mongoose')
 
 const Position = new mongoose.Schema({
+    // Mã chức danh (thêm 2026-11-24). Không bắt buộc vì dữ liệu cũ chưa có mã; đã nhập thì không được trùng.
+    code: {
+        type: String,
+        trim: true,
+    },
     name: {
         type: String,
         required: true,

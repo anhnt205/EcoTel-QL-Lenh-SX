@@ -89,9 +89,11 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Xe", to: "/danh-muc/thong-tin-xe", module: "tk-devices-vehicle" },
       { text: "Máy", to: "/danh-muc/thong-tin-may", module: "tk-devices-machine" },
       { text: "Chủng loại xe", to: "/danh-muc/chung-loai-xe", module: "tk-vehicle-types" },
+      { text: "Chủng loại xe (NL)", to: "/danh-muc/chung-loai-xe-nl", module: "tk-fuel-classes" },
+      { text: "Chủng loại máy", to: "/danh-muc/chung-loai-may", module: "tk-machine-types" },
+      { text: "Chủng loại máy xúc", to: "/danh-muc/chung-loai-may-xuc", module: "tk-excavator-types" },
       { text: "Hạng xe/máy", to: "/danh-muc/hang-xe", module: "tk-vehicle-ranks" },
       { text: "Nhóm hạng xe/máy", to: "/danh-muc/nhom-hang-xe", module: "tk-vehicle-rank-groups" },
-      { text: "Gầu xúc", to: "/danh-muc/gau-xuc", module: "tk-excavator-buckets" },
       { text: "Năng suất xe", to: "/danh-muc/nang-suat-xe", module: "tk-matrix-996" },
       { text: "Định mức nhiên liệu", to: "/danh-muc/dinh-muc-nhien-lieu", module: "tk-fuel-norm" },
     ],
@@ -116,9 +118,15 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Hệ số Than (CN-NK)", to: "/danh-muc/he-so-than-cn-nk", module: "tk-fuel-coal-factors" },
       { text: "Hệ số BSNL", to: "/danh-muc/he-so-bsnl", module: "tk-fuel-bsnl-factors" },
       { text: "Hệ số điều chỉnh DMNL", to: "/danh-muc/hs-dieu-chinh-nldm", module: "tk-matrix-nldm" },
-      { text: "Kỳ báo cáo", to: "/danh-muc/ky-bao-cao", module: "tk-report-periods" },
-      { text: "Ca làm việc", to: "/danh-muc/ca-lam-viec", module: "tk-shifts" },
       { text: "Hậu tố", to: "/danh-muc/hau-to", module: "tk-suffixes" },
+    ],
+  },
+  // Chuyển từ "Danh mục khác" sang nhóm Đơn vị theo yêu cầu 2026-11-24; đứng SAU các mục Điều phối (xem buildMergedCatalog).
+  {
+    label: UNIT_GROUP_LABEL,
+    items: [
+      { text: "Ca làm việc", to: "/danh-muc/ca-lam-viec", module: "tk-shifts" },
+      { text: "Kỳ báo cáo", to: "/danh-muc/ky-bao-cao", module: "tk-report-periods" },
     ],
   },
 ];
@@ -194,7 +202,8 @@ const ADM_DISP = ["admin", "manager", "dispatcher"] as const;
 const DPMM_GROUP_ITEMS: Record<string, DpmmCatalogItem[]> = {
   [UNIT_GROUP_LABEL]: [
     { text: "Phòng ban", path: "/departments", module: "departments", roles: ADM_DISP },
-    { text: "Chức vụ", path: "/positions", module: "positions", roles: ADM },
+    { text: "Chức danh", path: "/positions", module: "positions", roles: ADM },
+    { text: "Chức vụ", path: "/official-positions", module: "official-positions", roles: ADM },
     { text: "Nhân viên", path: "/users", module: "users", roles: ADM_DISP },
     { text: "Công việc", path: "/jobs", module: "jobs", roles: ADM },
     { text: "Biện pháp an toàn", path: "/safetyMeasures", module: "safety-measures", roles: ADM },
@@ -221,7 +230,8 @@ export function buildMergedCatalog(user: any): MergedCatalogGroup[] {
     const dp: MergedCatalogItem[] = (DPMM_GROUP_ITEMS[label] ?? [])
       .filter((i) => allowModule(user, i.module, i.roles))
       .map(dpmmItem);
-    return { label, items: [...tk, ...dp] };
+    // Nhóm Đơn vị: mục Điều phối (Phòng ban, Chức danh, ...) đứng trước, Ca làm việc / Kỳ báo cáo của Thống kê đứng sau.
+    return { label, items: label === UNIT_GROUP_LABEL ? [...dp, ...tk] : [...tk, ...dp] };
   });
   return groups.filter((g) => g.items.length > 0);
 }

@@ -9,7 +9,10 @@ import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import './fixLeafletIcon';
 import './styles/calendar-design.css';
 import './styles/excel-filter.css';
+import { installGridKeyboard } from './lib/gridKeyboard';
 import BrandingProvider from './branding/BrandingProvider';
+
+installGridKeyboard();
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement

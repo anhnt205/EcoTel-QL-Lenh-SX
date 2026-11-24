@@ -433,9 +433,9 @@ const OrderByUsers: React.FC = () => {
                                         <Typography fontWeight="bold">Số thẻ:</Typography>
                                         <Typography>{selectedRow.createdBy?.salaryCode}</Typography>
                                     </Grid>
-                                    {/* Chức vụ */}
+                                    {/* Chức danh */}
                                     <Grid item xs={12} sm={4}>
-                                        <Typography fontWeight="bold">Chức vụ:</Typography>
+                                        <Typography fontWeight="bold">Chức danh:</Typography>
                                         <Typography>{selectedRow.createdBy?.position?.name}</Typography>
                                     </Grid>
                                 </Grid>
@@ -451,9 +451,9 @@ const OrderByUsers: React.FC = () => {
                                         <Typography fontWeight="bold">Số thẻ:</Typography>
                                         <Typography>{selectedRow.assignedTo?.salaryCode}</Typography>
                                     </Grid>
-                                    {/* Chức vụ */}
+                                    {/* Chức danh */}
                                     <Grid item xs={12} sm={4}>
-                                        <Typography fontWeight="bold">Chức vụ:</Typography>
+                                        <Typography fontWeight="bold">Chức danh:</Typography>
                                         <Typography>{selectedRow.assignedTo?.position?.name}</Typography>
                                     </Grid>
                                 </Grid>

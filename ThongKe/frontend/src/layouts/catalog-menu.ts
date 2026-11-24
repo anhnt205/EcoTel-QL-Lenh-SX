@@ -46,9 +46,11 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Thông tin xe", to: ROUTES.DANH_MUC.THONG_TIN_XE },
       { label: "Thông tin máy", to: ROUTES.DANH_MUC.THONG_TIN_MAY },
       { label: "Chủng loại xe", to: ROUTES.DANH_MUC.CHUNG_LOAI_XE },
+      { label: "Chủng loại máy", to: ROUTES.DANH_MUC.CHUNG_LOAI_MAY },
+      { label: "Chủng loại máy xúc", to: ROUTES.DANH_MUC.CHUNG_LOAI_MAY_XUC },
+      { label: "Chủng loại xe (NL)", to: ROUTES.DANH_MUC.CHUNG_LOAI_XE_NL },
       { label: "Nhóm hạng xe/máy", to: ROUTES.DANH_MUC.NHOM_HANG_XE },
       { label: "Hạng xe/máy", to: ROUTES.DANH_MUC.HANG_XE },
-      { label: "Gầu xúc", to: ROUTES.DANH_MUC.GAU_XUC },
     ],
   },
   {

@@ -36,6 +36,7 @@ import { parseAxiosError } from "../../utils/handleApiError";
 import ImageUploadBox from "../../components/ImageUploadBox";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
 import DesignModal from "../../components/design/DesignModal";
+import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
 import DIcon from "../../components/design/DIcon";
 
 const roleLabel = (role: unknown) =>
@@ -50,6 +51,7 @@ const roleLabel = (role: unknown) =>
 /** Danh mục Cán bộ nhân viên — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const Users: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [history, setHistory] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [department, setDepartment] = useState("");
@@ -231,8 +233,11 @@ const Users: React.FC = () => {
       });
       setAvatar(user.avatar);
     } else {
+      // Thêm mới: cửa sổ dạng bảng nhiều dòng (đồng bộ các danh mục khác); Chỉnh sửa vẫn dùng biểu mẫu đầy đủ (ảnh đại diện, quyền riêng)
       setSelectedUser(null);
       formik.resetForm();
+      setCreateOpen(true);
+      return;
     }
     setOpen(true);
   };
@@ -261,6 +266,7 @@ const Users: React.FC = () => {
   const handleImageUpload = async (
     file: File,
     type: "avatar" | "signature",
+    onKey?: (fileKey: string) => void,
   ) => {
     try {
       const resizedFile = await imageCompression(file, {
@@ -286,6 +292,7 @@ const Users: React.FC = () => {
       }
       setAvatar(fileKey);
       formik.setFieldValue("avatar", fileKey);
+      onKey?.(fileKey);
     } catch (err) {
       // Không set key nếu có lỗi bất kỳ bước nào
       showErrorAlert(
@@ -340,6 +347,64 @@ const Users: React.FC = () => {
   );
 
   const saving = createMutation.isPending || updateMutation.isPending;
+
+  // Cột của bảng Thêm mới nhiều dòng
+  const ownDepartmentId = (user as any)?.department?._id ? String((user as any).department._id) : "";
+  const createFields = useMemo<MRField[]>(
+    () => [
+      { key: "username", label: "Tên đăng nhập", required: true, width: 160 },
+      { key: "password", label: "Mật khẩu", required: true, type: "password", width: 150 },
+      { key: "fullName", label: "Họ tên", required: true, width: 200 },
+      { key: "gender", label: "Giới tính", type: "select", width: 110, options: [{ value: "Nam", label: "Nam" }, { value: "Nữ", label: "Nữ" }] },
+      { key: "salaryCode", label: "Mã thẻ lương", required: true, width: 130 },
+      { key: "email", label: "Email", width: 200 },
+      { key: "phone", label: "Số điện thoại", width: 140 },
+      { key: "position", label: "Chức danh", required: true, type: "select", width: 240, options: (positions as Position[]).map((p) => ({ value: p._id, label: p.name })) },
+      {
+        key: "department",
+        label: "Đơn vị",
+        required: true,
+        type: "select",
+        width: 200,
+        disabled: user?.role === RoleEnum.MANAGER,
+        options: (departments as Department[]).map((d: any) => ({ value: d._id, label: d.name })),
+      },
+      { key: "role", label: "Vai trò (quyền cơ bản)", required: true, type: "select", width: 190, options: ROLE_TYPE_OPTIONS.map((o) => ({ value: o.label, label: o.value })) },
+    ],
+    [positions, departments, user?.role],
+  );
+  // Chỉnh sửa: cùng các cột như Thêm mới (trừ Mật khẩu); cán bộ quản trị hệ thống không đổi vai trò
+  const editFields = useMemo<MRField[]>(
+    () =>
+      createFields
+        .filter((f) => f.key !== "password")
+        .map((f) => (f.key === "role" ? { ...f, disabled: selectedUser?.role === RoleEnum.ADMIN } : f)),
+    [createFields, selectedUser?.role],
+  );
+  const idOf = (v: any): string => (v !== null && typeof v === "object" ? String(v._id ?? "") : String(v ?? ""));
+  const editRows = useMemo<MRRow[] | null>(
+    () =>
+      selectedUser
+        ? [
+            {
+              __id: String(selectedUser._id),
+              username: String(selectedUser.username ?? ""),
+              fullName: String(selectedUser.fullName ?? ""),
+              gender: String(selectedUser.gender ?? ""),
+              salaryCode: String(selectedUser.salaryCode ?? ""),
+              email: String((selectedUser as any).email ?? ""),
+              phone: String((selectedUser as any).phone ?? ""),
+              position: idOf((selectedUser as any).position),
+              department: idOf((selectedUser as any).department),
+              role: String(selectedUser.role ?? ""),
+              avatar: String((selectedUser as any).avatar ?? ""),
+            },
+          ]
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedUser?._id],
+  );
+  const createDefaults = useMemo(() => (ownDepartmentId ? { department: ownDepartmentId } : undefined), [ownDepartmentId]);
   const countActive = users.filter((o: User) => o.active).length;
 
   return (
@@ -429,210 +494,72 @@ const Users: React.FC = () => {
         ) : null
       }
     >
-      <DesignModal
-        open={open}
+
+      <MultiRowModal
+        open={createOpen || open}
         title={selectedUser ? "Chỉnh sửa cán bộ nhân viên" : "Thêm mới cán bộ nhân viên"}
-        description="Các trường có dấu * là bắt buộc."
-        confirmLabel={selectedUser ? "Cập nhật" : "Thêm mới"}
-        busy={saving}
-        wide
-        onClose={handleClose}
-        onConfirm={() => formik.handleSubmit()}
-      >
-        <Box component="form" onSubmit={formik.handleSubmit}>
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2 }}>
-            <TextField
-              fullWidth
-              id="username"
-              name="username"
-              label="Tên đăng nhập *"
-              value={formik.values.username}
-              onChange={formik.handleChange}
-              error={formik.touched.username && Boolean(formik.errors.username)}
-              helperText={formik.touched.username && formik.errors.username}
-            />
-            {!selectedUser && (
-              <TextField
-                fullWidth
-                id="password"
-                name="password"
-                label="Mật khẩu *"
-                type={showPassword ? "text" : "password"}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton onClick={handleTogglePassword} edge="end">
-                        {showPassword ? <Visibility /> : <VisibilityOff />}
-                      </IconButton>
-                    </InputAdornment>
-                  ),
+        description={
+          selectedUser
+            ? "Cập nhật cán bộ đã chọn. Các trường có dấu * là bắt buộc. Mật khẩu đổi bằng chức năng Reset mật khẩu."
+            : "Có thể thêm nhiều cán bộ cùng lúc. Các trường có dấu * là bắt buộc. Ảnh đại diện và quyền riêng cập nhật sau ở màn Chỉnh sửa."
+        }
+        noun="cán bộ nhân viên"
+        fields={selectedUser ? editFields : createFields}
+        initialRows={editRows}
+        defaults={createDefaults}
+        draftKey="users"
+        secretKeys={["password"]}
+        onClose={() => {
+          setCreateOpen(false);
+          handleClose();
+        }}
+        onSaveRow={async (row, isEdit) => {
+          const payload = {
+            username: row.username.trim(),
+            fullName: row.fullName.trim(),
+            gender: row.gender,
+            salaryCode: row.salaryCode.trim(),
+            email: row.email.trim(),
+            phone: row.phone.trim(),
+            position: row.position,
+            department: row.department,
+            role: row.role,
+            avatar: row.avatar ?? "",
+          };
+          try {
+            if (isEdit) {
+              const { password: _pw, ...rest } = (selectedUser ?? {}) as any;
+              return await UserService.update({ ...rest, ...payload, _id: row.__id } as any);
+            }
+            return await UserService.create({ ...payload, password: row.password } as any);
+          } catch (e) {
+            throw new Error(await parseAxiosError(e));
+          }
+        }}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ["users"] })}
+        onDone={(count, isEdit) => showSuccessAlert(`${isEdit ? "Đã cập nhật" : "Đã thêm"} ${count} cán bộ nhân viên.`)}
+        footer={(rows, setCell) => (
+          <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}>
+            {isAdmin && (
+              <UserAccessInfo
+                departmentId={rows[0]?.department as string}
+                positionId={rows[0]?.position as string}
+                userId={selectedUser?._id}
+                hasCustomPermissions={Boolean((selectedUser as any)?.customPermissions)}
+                onCleared={() => {
+                  refetch();
                 }}
-                value={formik.values.password}
-                onChange={formik.handleChange}
-                error={formik.touched.password && Boolean(formik.errors.password)}
-                helperText={formik.touched.password && formik.errors.password}
               />
             )}
-            <TextField
-              fullWidth
-              id="fullName"
-              name="fullName"
-              label="Họ tên *"
-              value={formik.values.fullName}
-              onChange={formik.handleChange}
-              error={formik.touched.fullName && Boolean(formik.errors.fullName)}
-              helperText={formik.touched.fullName && formik.errors.fullName}
+            <ImageUploadBox
+              type="avatar"
+              currentKey={rows[0]?.avatar ?? ""}
+              onClear={() => setCell(0, "avatar", "")}
+              onUpload={(file, type) => handleImageUpload(file, type, (k) => setCell(0, "avatar", k))}
             />
-            <TextField
-              fullWidth
-              select
-              id="gender"
-              name="gender"
-              label="Giới tính"
-              value={formik.values.gender}
-              onChange={formik.handleChange}
-              error={formik.touched.gender && Boolean(formik.errors.gender)}
-              helperText={formik.touched.gender && formik.errors.gender}
-            >
-              <MenuItem value="Nam">Nam</MenuItem>
-              <MenuItem value="Nữ">Nữ</MenuItem>
-            </TextField>
-            <TextField
-              fullWidth
-              id="salaryCode"
-              name="salaryCode"
-              label="Mã thẻ lương"
-              value={formik.values.salaryCode}
-              onChange={formik.handleChange}
-              error={formik.touched.salaryCode && Boolean(formik.errors.salaryCode)}
-              helperText={formik.touched.salaryCode && formik.errors.salaryCode}
-            />
-            <TextField
-              fullWidth
-              id="email"
-              name="email"
-              label="Email"
-              value={formik.values.email || ""}
-              onChange={formik.handleChange}
-              error={formik.touched.email && Boolean(formik.errors.email)}
-              helperText={formik.touched.email && formik.errors.email}
-            />
-            <TextField
-              fullWidth
-              id="phone"
-              name="phone"
-              label="Số điện thoại"
-              value={formik.values.phone || ""}
-              onChange={formik.handleChange}
-              error={formik.touched.phone && Boolean(formik.errors.phone)}
-              helperText={formik.touched.phone && formik.errors.phone}
-            />
-            <Autocomplete
-              fullWidth
-              options={positions}
-              getOptionLabel={(option: Position) => option.name || ""}
-              value={positions.find((d: Position) => d._id === formik.values.position) || null}
-              onChange={(event, newValue) => {
-                formik.setFieldValue("position", newValue?._id || "");
-              }}
-              PopperComponent={StyledPopper}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Chức danh, nghề nghiệp"
-                  error={formik.touched.position && Boolean(formik.errors.position)}
-                  helperText={
-                    formik.touched.position && typeof formik.errors.position === "string"
-                      ? formik.errors.position
-                      : ""
-                  }
-                />
-              )}
-            />
-            <Autocomplete
-              fullWidth
-              options={departments}
-              getOptionLabel={(option: Department) => option.name || ""}
-              value={
-                departments.find(
-                  (p: any) =>
-                    p._id ===
-                    (user?.role === RoleEnum.MANAGER ? user?.department?._id : formik.values.department),
-                ) || null
-              }
-              onChange={(event, newValue) => {
-                formik.setFieldValue("department", newValue?._id || "");
-              }}
-              PopperComponent={StyledPopper}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Đơn vị"
-                  error={formik.touched.department && Boolean(formik.errors.department)}
-                  helperText={
-                    formik.touched.department && typeof formik.errors.department === "string"
-                      ? formik.errors.department
-                      : ""
-                  }
-                />
-              )}
-            />
-            <TextField
-              fullWidth
-              select
-              id="role"
-              name="role"
-              label="Vai trò (quyền cơ bản)"
-              SelectProps={{
-                displayEmpty: true,
-                MenuProps: { style: { maxHeight: 300 } },
-              }}
-              value={formik.values.role || ""}
-              onChange={formik.handleChange}
-              error={formik.touched.role && Boolean(formik.errors.role)}
-              helperText={formik.touched.role && formik.errors.role}
-              disabled={selectedUser?.role === RoleEnum.ADMIN}
-            >
-              {ROLE_TYPE_OPTIONS.map((i) => (
-                <MenuItem key={i.label} value={i.label} hidden={user?.role !== RoleEnum.ADMIN}>
-                  {i.value}
-                </MenuItem>
-              ))}
-            </TextField>
-
-            {isAdmin && (
-              <Box sx={{ gridColumn: "1 / -1" }}>
-                <UserAccessInfo
-                  departmentId={formik.values.department as string}
-                  positionId={formik.values.position as string}
-                  userId={selectedUser?._id}
-                  hasCustomPermissions={Boolean((selectedUser as any)?.customPermissions)}
-                  onCleared={() => {
-                    setSelectedUser((u) => (u ? ({ ...u, customPermissions: false } as any) : u));
-                    refetch();
-                  }}
-                />
-              </Box>
-            )}
-
-            <Box sx={{ gridColumn: "1 / -1" }}>
-              <Grid container spacing={2}>
-                <Grid item>
-                  <ImageUploadBox
-                    type="avatar"
-                    currentKey={avatar}
-                    onClear={() => {
-                      setAvatar("");
-                      formik.setFieldValue("avatar", "");
-                    }}
-                    onUpload={handleImageUpload}
-                  />
-                </Grid>
-              </Grid>
-            </Box>
           </Box>
-        </Box>
-      </DesignModal>
+        )}
+      />
 
       <UserHistories
         open={history}

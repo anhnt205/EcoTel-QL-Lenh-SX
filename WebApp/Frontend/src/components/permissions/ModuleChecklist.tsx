@@ -9,7 +9,7 @@ interface Props {
   disabled?: boolean;
 }
 
-// Chọn các module (menu/chức năng) mà PHÒNG BAN được nhìn thấy. Chức vụ thuộc phòng ban chỉ chọn quyền
+// Chọn các module (menu/chức năng) mà PHÒNG BAN được nhìn thấy. Chức danh thuộc phòng ban chỉ chọn quyền
 // trong phạm vi này.
 const ModuleChecklist = ({ value, onChange, disabled }: Props) => {
   const { data: modules = [] } = useModules();
@@ -42,7 +42,7 @@ const ModuleChecklist = ({ value, onChange, disabled }: Props) => {
       />
       <Typography variant="caption" display="block" color="text.secondary" sx={{ mb: 1 }}>
         {configured
-          ? "Chỉ các mục được tick mới hiện trên menu của người thuộc phòng ban (khi chức vụ đã được phân quyền)."
+          ? "Chỉ các mục được tick mới hiện trên menu của người thuộc phòng ban (khi chức danh đã được phân quyền)."
           : "Chưa giới hạn: người dùng vẫn theo quyền vai trò cũ."}
       </Typography>
       {configured &&

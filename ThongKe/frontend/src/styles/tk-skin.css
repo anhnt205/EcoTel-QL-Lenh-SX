@@ -137,3 +137,6 @@
 .tks-filter-btn.active { background: #ffd54a; color: #08306b; opacity: 1; }
 .tks-filter-input { width: 100%; height: 34px; padding: 0 10px; border: 1px solid #bfd1e8; border-radius: 6px; outline: none; font: inherit; }
 .tks-filter-input:focus { border-color: #3886f8; box-shadow: 0 0 0 3px #dcecff; }
+
+/* Ô đang chọn trong bảng chỉ đọc (phím mũi tên di chuyển, Ctrl+C chép nội dung) — xem lib/gridKeyboard.ts */
+td[data-grid-cursor="true"] { outline: 2px solid #2f6fdb; outline-offset: -2px; background-color: #e6f0ff !important; }

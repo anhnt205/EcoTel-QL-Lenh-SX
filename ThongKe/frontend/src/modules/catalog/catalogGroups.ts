@@ -21,12 +21,14 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   "Nhóm vỉa": { group: "Vị trí" },
   // Thiết bị
   "Chủng loại xe": { group: "Thiết bị" },
+  "Chủng loại máy": { group: "Thiết bị" },
+  "Chủng loại máy xúc": { group: "Thiết bị" },
+  "Chủng loại xe (NL)": { group: "Thiết bị" },
   "Chủng loại xe + DMNL": { group: "Thiết bị" },
   "Xe": { group: "Thiết bị" },
   "Máy": { group: "Thiết bị" },
   "Hạng xe/máy": { group: "Thiết bị" },
   "Nhóm hạng xe/máy": { group: "Thiết bị" },
-  "Gầu xúc": { group: "Thiết bị" },
   // Số Trắc địa
   "STD (Đất CN)": { group: "Số Trắc địa" },
   "STD (Đất SX/Than SX)": { group: "Số Trắc địa" },

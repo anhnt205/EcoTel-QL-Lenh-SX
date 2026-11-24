@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import DIcon from "./DIcon";
 import { recognizeImage } from "./ocr";
+import { useQuickImportPaste } from "./useQuickImportPaste";
 import { excelToCells, normText, textToCells } from "./quickLoad";
 import "@/styles/catalog-design.css";
 
@@ -18,6 +19,8 @@ export interface MxAxis {
   options: MxOpt[];
   /** Có thì trục nhận cả giá trị KHÔNG nằm trong `options` (vd cung độ là số tự do): trả về khoá chuẩn hoá, null = không hợp lệ. */
   free?: (raw: string) => string | null;
+  /** Giải thích VÌ SAO một tiêu đề/nhãn không nhận ra (hiện ở danh sách lỗi); không có thì dùng câu chung. */
+  explain?: (raw: string) => string | null;
 }
 
 export interface MxResult {
@@ -27,10 +30,16 @@ export interface MxResult {
 }
 
 const NUM = /^-?\d+([.,]\d+)?$/;
+/** Số kiểu Excel Việt Nam: "1.054,0" (chấm ngăn nghìn, phẩy thập phân) → "1054.0"; số thường "12,5"/"12.5" → "12.5"; không phải số → null. */
+const parseNum = (raw: string): string | null => {
+  const v = raw.trim().replace(/\s+/g, "");
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v) && (v.includes(",") || (v.match(/\./g) ?? []).length > 1)) return v.replace(/\./g, "").replace(",", ".");
+  return NUM.test(v) ? v.replace(",", ".") : null;
+};
 /** Tiêu đề cột là số thứ tự → không phải dữ liệu. */
 const SKIP_HEAD = new Set(["stt", "tt", "no", "#", "so tt", "so thu tu"]);
 
-type ColInfo = { kind: "label" } | { kind: "skip"; auto: boolean } | { kind: "ok"; key: string } | { kind: "bad" };
+type ColInfo = { kind: "label" } | { kind: "skip"; auto: boolean } | { kind: "ok"; key: string } | { kind: "bad"; reason: string };
 
 /**
  * Cửa sổ "Nhập nhanh" dùng chung cho các màn dạng BẢNG HAI CHIỀU (Mô hình, Năng suất xe, Tỷ trọng, lưới chung…):
@@ -45,6 +54,8 @@ export function MatrixQuickImportDialog({
   rowAxis,
   colAxis,
   unknownCol = "error",
+  allowDuplicateRows = false,
+  ignoreHeaders = [],
   onApply,
   onClose,
 }: {
@@ -53,6 +64,10 @@ export function MatrixQuickImportDialog({
   colAxis: MxAxis;
   /** Cột có tiêu đề lạ: "error" = tô đỏ bắt chọn lại; "ignore" = tự bỏ qua (vd cột Tên, Ghi chú không cần). */
   unknownCol?: "error" | "ignore";
+  /** Cho phép nhiều dòng cùng khoá (vd Độ dốc lặp lại): không báo lỗi trùng; dòng sau ghi đè ô có giá trị của dòng trước. */
+  allowDuplicateRows?: boolean;
+  /** Tiêu đề cột luôn bị bỏ qua, không phải dữ liệu (vd "Cung độ": đã lấy từ đuôi tiêu đề các cột khác). */
+  ignoreHeaders?: string[];
   onApply: (res: MxResult) => void;
   onClose: () => void;
 }) {
@@ -110,7 +125,9 @@ export function MatrixQuickImportDialog({
         bestN = n;
       }
     }
-    setLabelCol(Math.max(0, best));
+    // cột có tiêu đề đúng tên trục dòng (vd "Độ dốc") thắng mọi suy đoán theo nội dung
+    const byName = padded[0].findIndex((h) => normText(h) === normText(rowAxis.label));
+    setLabelCol(byName >= 0 ? byName : Math.max(0, best));
     setColOv({});
     setRowOv({});
     setTable(padded);
@@ -138,35 +155,40 @@ export function MatrixQuickImportDialog({
       setBusy(null);
     }
   };
-  const onPasteDialog = (e: React.ClipboardEvent) => {
-    const img = Array.from(e.clipboardData.files).find((f) => f.type.startsWith("image/"));
-    if (img) {
-      e.preventDefault();
-      void runOcr(img);
-    }
-  };
+  // Ctrl+V ở đâu trong lúc cửa sổ mở cũng được; ưu tiên CHỮ copy từ Excel, chỉ khi không có chữ mới đọc ảnh (xem hook).
+  const pasteRef = useRef<HTMLTextAreaElement>(null);
+  useQuickImportPaste({ onText: (t) => load(textToCells(t)), onImage: (img) => void runOcr(img), textareaRef: pasteRef, busy: !!busy });
 
   const header = table[0] ?? [];
   const body = table.slice(1);
 
   const colInfo: ColInfo[] = useMemo(() => {
-    const seen = new Set<string>();
+    const seen = new Map<string, number>();
     return header.map((h, j): ColInfo => {
       if (j === labelCol) return { kind: "label" };
       let info: ColInfo;
       if (colOv[j] !== undefined) info = colOv[j] === "" ? { kind: "skip", auto: false } : { kind: "ok", key: colOv[j] };
-      else if (SKIP_HEAD.has(normText(h)) || (!h.trim() && body.every((r) => !(r[j] ?? "").trim()))) info = { kind: "skip", auto: true };
+      else if (SKIP_HEAD.has(normText(h)) || ignoreHeaders.some((x) => normText(x) === normText(h)) || (!h.trim() && body.every((r) => !(r[j] ?? "").trim()))) info = { kind: "skip", auto: true };
       else {
         const key = colRes(h);
-        info = key ? { kind: "ok", key } : unknownCol === "ignore" ? { kind: "skip", auto: true } : { kind: "bad" };
+        info = key
+          ? { kind: "ok", key }
+          : unknownCol === "ignore"
+            ? { kind: "skip", auto: true }
+            : {
+                kind: "bad",
+                reason: h.trim()
+                  ? colAxis.explain?.(h.trim()) ?? `“${h.trim()}” không khớp ${colAxis.label} nào trong danh mục (kiểm tra chính tả/mã, hoặc thêm vào danh mục trước)`
+                  : "Ô tiêu đề cột đang trống nhưng bên dưới có dữ liệu",
+              };
       }
       if (info.kind === "ok") {
-        if (seen.has(info.key)) return { kind: "bad" };
-        seen.add(info.key);
+        if (seen.has(info.key)) return { kind: "bad", reason: `Trùng ${colAxis.label} “${colAxis.options.find((o) => o.value === info.key)?.label ?? info.key}” với cột ${(seen.get(info.key) ?? 0) + 1} — mỗi cột phải khác nhau` };
+        seen.set(info.key, j);
       }
       return info;
     });
-  }, [header, body, labelCol, colOv, colRes, unknownCol]);
+  }, [header, body, labelCol, colOv, colRes, unknownCol, colAxis]);
 
   const colLabelOf = (key: string) => colAxis.options.find((o) => o.value === key)?.label ?? key;
   const rowLabelOf = (key: string) => rowAxis.options.find((o) => o.value === key)?.label ?? key;
@@ -183,16 +205,16 @@ export function MatrixQuickImportDialog({
       if (!key) {
         badLabel = true;
         problems.push(raw ? `${rowAxis.label} "${raw}" chưa nhận ra` : `Thiếu ${rowAxis.label}`);
-      } else if (seen.has(key)) {
+      } else if (seen.has(key) && !allowDuplicateRows) {
         badLabel = true;
         problems.push(`${rowAxis.label} "${rowLabelOf(key)}" bị trùng với dòng ${seen.get(key)}`);
-      } else seen.set(key, i + 1);
+      } else if (!seen.has(key)) seen.set(key, i + 1);
       let count = 0;
       colInfo.forEach((c, j) => {
         if (c.kind !== "ok") return;
         const v = (r[j] ?? "").trim();
         if (!v) return;
-        if (!NUM.test(v)) {
+        if (parseNum(v) == null) {
           badCells.add(j);
           problems.push(`${colLabelOf(c.key)} "${v}" không phải số`);
         } else count++;
@@ -200,7 +222,7 @@ export function MatrixQuickImportDialog({
       if (count === 0 && badCells.size === 0) problems.push("Dòng không có giá trị nào");
       return { idx, key, problems, badCells, badLabel, ok: problems.length === 0 };
     });
-  }, [body, labelCol, rowOv, rowRes, colInfo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [body, labelCol, rowOv, rowRes, colInfo, allowDuplicateRows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const okCount = rowInfo.filter((r) => r.ok).length;
   const badCount = rowInfo.length - okCount;
@@ -215,10 +237,10 @@ export function MatrixQuickImportDialog({
     const rows: string[] = [];
     rowInfo.forEach((ri) => {
       if (!ri.ok || !ri.key) return;
-      rows.push(ri.key);
+      if (!rows.includes(ri.key)) rows.push(ri.key);
       okCols.forEach(({ j, key }) => {
         const v = (table[ri.idx][j] ?? "").trim();
-        if (v) cells.push({ row: ri.key!, col: key, value: v.replace(",", ".") });
+        if (v) cells.push({ row: ri.key!, col: key, value: parseNum(v) ?? v.replace(",", ".") });
       });
     });
     onApply({ rows, cols: [...new Set(cells.map((c) => c.col))], cells });
@@ -228,10 +250,11 @@ export function MatrixQuickImportDialog({
 
   const th = { border: "1px solid #8fa9cc", padding: "5px 6px", fontSize: 13, background: "#e8f0fb", textAlign: "left" as const, verticalAlign: "top" as const };
   const td = { border: "1px solid #b4c8e2", padding: "3px 5px", fontSize: 13, verticalAlign: "top" as const };
-  const red = { borderColor: "#d82e40" };
+  /** Chỉ ô lỗi được tô: viền đỏ đậm + nền hồng, để tìm thấy ngay giữa bảng lớn. */
+  const red = { borderColor: "#d82e40", borderWidth: 2, background: "#fdecee", color: "#b4172b", fontWeight: 600 };
 
   return (
-    <div className="tkc-modal-overlay" style={{ zIndex: 400 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()} onPaste={onPasteDialog}>
+    <div className="tkc-modal-overlay" style={{ zIndex: 400 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" style={{ width: "min(1500px, 98vw)", maxHeight: "94vh" }} role="dialog" aria-modal="true" aria-label="Nhập liệu thông minh (Ảnh/Excel)">
         <div className="modal-header">
           <div>
@@ -260,15 +283,10 @@ export function MatrixQuickImportDialog({
               className="field"
               style={{ flex: "1 1 420px", minHeight: 64, fontFamily: "monospace", fontSize: 13 }}
               placeholder="Dán chữ copy từ Excel vào đây (Ctrl+V) — hoặc dán ảnh chụp ở bất kỳ đâu trong cửa sổ này."
+              ref={pasteRef}
+              autoFocus
               value={paste}
               onChange={(e) => setPaste(e.target.value)}
-              onPaste={(e) => {
-                const t = e.clipboardData.getData("text");
-                if (t && !Array.from(e.clipboardData.files).some((f) => f.type.startsWith("image/"))) {
-                  e.preventDefault();
-                  load(textToCells(t));
-                }
-              }}
               onBlur={() => {
                 if (paste.trim()) load(textToCells(paste));
                 setPaste("");
@@ -321,14 +339,54 @@ export function MatrixQuickImportDialog({
                       <b style={{ color: "#d82e40" }}>{badCount}</b> dòng chưa hợp lệ
                     </>
                   )}
+                  {allowDuplicateRows && (() => {
+                    const keys = rowInfo.filter((r) => r.ok && r.key).map((r) => r.key);
+                    const dup = keys.length - new Set(keys).size;
+                    return dup > 0 ? <span style={{ color: "#5b6f8f" }}> · {dup} dòng trùng {rowAxis.label} (được phép — ô có giá trị ở dòng sau ghi đè dòng trước)</span> : null;
+                  })()}
                   {badColCount > 0 && (
                     <>
                       {" · "}
-                      <b style={{ color: "#d82e40" }}>{badColCount}</b> cột chưa nhận ra (chọn lại hoặc “bỏ cột”)
+                      <b style={{ color: "#d82e40" }}>{badColCount}</b> cột chưa nhận ra (xem lý do ở danh sách đỏ dưới bảng)
                     </>
                   )}
                 </span>
               </div>
+
+              {(() => {
+                // Chọn cột (trường) sẽ nhập: tick = nhập; cột tự bỏ qua (STT, Cung độ, trống) không chọn được
+                const pickable = colInfo.flatMap((c, j) => (c.kind === "label" || (c.kind === "skip" && c.auto) ? [] : [j]));
+                const picked = pickable.filter((j) => colInfo[j].kind !== "skip").length;
+                const setMany = (pred: (j: number) => boolean, val: "skip" | "auto") =>
+                  setColOv((p) => {
+                    const n = { ...p };
+                    pickable.forEach((j) => {
+                      if (!pred(j)) return;
+                      if (val === "skip") n[j] = "";
+                      else if (n[j] === "") delete n[j];
+                    });
+                    return n;
+                  });
+                return (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "0 0 8px", fontSize: 13 }}>
+                    <b>Chọn cột nhập:</b>
+                    <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany(() => true, "auto")}>
+                      Chọn tất cả
+                    </button>
+                    <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany(() => true, "skip")}>
+                      Bỏ chọn tất cả
+                    </button>
+                    {badColCount > 0 && (
+                      <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany((j) => colInfo[j].kind === "bad", "skip")}>
+                        Bỏ chọn cột lỗi ({badColCount})
+                      </button>
+                    )}
+                    <span style={{ color: "#5b6f8f" }}>
+                      Đang nhập {picked}/{pickable.length} cột — tick/bỏ tick ngay trên tiêu đề từng cột
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 120 + header.length * 120, background: "#fff" }}>
@@ -347,6 +405,22 @@ export function MatrixQuickImportDialog({
                         const value = info.kind === "ok" ? info.key : "";
                         return (
                           <th key={j} style={{ ...th, minWidth: 130, background: info.kind === "bad" ? "#fdecee" : info.kind === "skip" ? "#f1f3f6" : th.background }}>
+                            <label style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 4, fontWeight: 500, fontSize: 12, cursor: info.kind === "skip" && info.auto ? "default" : "pointer" }}>
+                              <input
+                                type="checkbox"
+                                checked={info.kind !== "skip"}
+                                disabled={info.kind === "skip" && info.auto}
+                                onChange={(e) =>
+                                  setColOv((p) => {
+                                    const n = { ...p };
+                                    if (e.target.checked) delete n[j];
+                                    else n[j] = "";
+                                    return n;
+                                  })
+                                }
+                              />
+                              {info.kind === "skip" && info.auto ? "tự bỏ qua" : "nhập cột này"}
+                            </label>
                             {colAxis.free ? (
                               <input
                                 className="field"
@@ -389,8 +463,8 @@ export function MatrixQuickImportDialog({
                     {rowInfo.map((ri) => {
                       const r = table[ri.idx];
                       return (
-                        <tr key={ri.idx} style={ri.ok ? undefined : { background: "#fdecee" }}>
-                          <td style={{ ...td, textAlign: "center", color: "#5b6f8f" }}>{ri.idx}</td>
+                        <tr key={ri.idx}>
+                          <td style={{ ...td, textAlign: "center", ...(ri.ok ? { color: "#5b6f8f" } : { color: "#b4172b", background: "#fdecee", fontWeight: 700 }) }}>{ri.idx}</td>
                           {header.map((_, j) => {
                             const info = colInfo[j];
                             if (info.kind === "label")
@@ -471,6 +545,25 @@ export function MatrixQuickImportDialog({
                   </tbody>
                 </table>
               </div>
+              {badColCount > 0 && (
+                <ul style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 12, color: "#d82e40" }}>
+                  {[
+                    ...colInfo
+                      .reduce((m, c, j) => {
+                        if (c.kind === "bad") m.set(c.reason, [...(m.get(c.reason) ?? []), j + 1]);
+                        return m;
+                      }, new Map<string, number[]>())
+                      .entries(),
+                  ]
+                    .slice(0, 12)
+                    .map(([reason, cols]) => (
+                      <li key={reason}>
+                        {cols.length} cột ({cols.slice(0, 6).join(", ")}
+                        {cols.length > 6 ? ", …" : ""}): {reason}
+                      </li>
+                    ))}
+                </ul>
+              )}
               {badCount > 0 && (
                 <ul style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 12, color: "#d82e40" }}>
                   {rowInfo.flatMap((r) => (r.ok ? [] : [<li key={r.idx}>Dòng {r.idx}: {r.problems.join("; ")}</li>])).slice(0, 12)}
@@ -484,7 +577,7 @@ export function MatrixQuickImportDialog({
           <button className="btn" onClick={onClose}>
             Đóng
           </button>
-          <button className="btn btn-primary" disabled={okCount === 0 || badColCount > 0 || !!busy} onClick={apply} title={badColCount > 0 ? "Còn cột chưa nhận ra — chọn lại hoặc bỏ cột" : undefined}>
+          <button className="btn btn-primary" disabled={okCount === 0 || !!busy} onClick={apply} title={badColCount > 0 ? `${badColCount} cột chưa nhận ra sẽ được bỏ qua, chỉ thêm các cột/dòng hợp lệ` : undefined}>
             Thêm {okCount} dòng hợp lệ vào bảng
           </button>
         </div>

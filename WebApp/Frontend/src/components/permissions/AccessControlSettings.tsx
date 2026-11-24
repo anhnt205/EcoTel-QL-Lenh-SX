@@ -26,10 +26,10 @@ import ModuleChecklist from "./ModuleChecklist";
 import PermissionMatrix from "./PermissionMatrix";
 
 // Cài đặt hệ thống -> Phân quyền (chỉ admin). Hai cấp:
-//   Tab "Phòng ban": chọn các chức năng (menu) phòng ban được xem + chọn các chức vụ thuộc phòng ban (chọn nhiều).
-//   Tab "Chức vụ":   chọn một chức vụ -> hiện các phòng ban đã chọn chức vụ đó, mỗi phòng ban một bảng tick
+//   Tab "Phòng ban": chọn các chức năng (menu) phòng ban được xem + chọn các chức danh thuộc phòng ban (chọn nhiều).
+//   Tab "Chức danh":   chọn một chức danh -> hiện các phòng ban đã chọn chức danh đó, mỗi phòng ban một bảng tick
 //                    Thêm / Xem / Sửa / Xoá theo từng chức năng của phòng ban.
-// Cán bộ chọn phòng ban + chức vụ khi tạo tài khoản sẽ tự ăn theo quyền của cặp (phòng ban, chức vụ) đó.
+// Cán bộ chọn phòng ban + chức danh khi tạo tài khoản sẽ tự ăn theo quyền của cặp (phòng ban, chức danh) đó.
 
 const OVERVIEW_KEY = ["access-overview"];
 
@@ -40,7 +40,7 @@ interface NamedItem {
   badge?: string;
 }
 
-/** Cột trái: danh sách có ô tìm kiếm để chọn phòng ban / chức vụ. */
+/** Cột trái: danh sách có ô tìm kiếm để chọn phòng ban / chức danh. */
 const PickList = ({
   items,
   selectedId,
@@ -138,7 +138,7 @@ const DepartmentTab = ({
     const removed = dept.positions.filter((p) => !positionIds.includes(p.position) && p.configured).length;
     if (removed > 0) {
       const r = await showConfirmAlert(
-        `Bỏ ${removed} chức vụ đã được phân quyền khỏi phòng ban "${dept.name}"? Quyền đã tick của các chức vụ này ở phòng ban này sẽ mất.`,
+        `Bỏ ${removed} chức danh đã được phân quyền khỏi phòng ban "${dept.name}"? Quyền đã tick của các chức danh này ở phòng ban này sẽ mất.`,
       );
       if (!r.isConfirmed) return;
     }
@@ -153,7 +153,7 @@ const DepartmentTab = ({
     _id: d._id,
     name: d.name,
     sub: d.code,
-    badge: d.positions.length ? `${d.positions.length} chức vụ` : undefined,
+    badge: d.positions.length ? `${d.positions.length} chức danh` : undefined,
   }));
 
   return (
@@ -183,7 +183,7 @@ const DepartmentTab = ({
             <ModuleChecklist value={modules} onChange={setModules} />
 
             <Typography fontWeight={700} sx={{ mt: 3, mb: 1 }}>
-              2. Chức vụ thuộc phòng ban
+              2. Chức danh thuộc phòng ban
             </Typography>
             <Autocomplete
               multiple
@@ -193,13 +193,13 @@ const DepartmentTab = ({
               getOptionLabel={(o) => o.name}
               isOptionEqualToValue={(a, b) => a._id === b._id}
               onChange={(_, v) => setPositionIds(v.map((x) => x._id))}
-              noOptionsText="Chưa có chức vụ nào — tạo ở Danh mục → Chức vụ"
-              renderInput={(params) => <TextField {...params} size="small" placeholder="Chọn các chức vụ (chọn nhiều)" />}
+              noOptionsText="Chưa có chức danh nào — tạo ở Danh mục → Chức danh"
+              renderInput={(params) => <TextField {...params} size="small" placeholder="Chọn các chức danh (chọn nhiều)" />}
             />
             {unconfigured > 0 && (
               <Alert severity="info" sx={{ mt: 1.5 }}>
-                {unconfigured} chức vụ đã chọn nhưng chưa tick quyền — sang tab <b>Chức vụ</b> để chỉnh Thêm/Xem/Sửa/Xoá.
-                Trong lúc đó cán bộ ở chức vụ này vẫn theo quyền vai trò cũ.
+                {unconfigured} chức danh đã chọn nhưng chưa tick quyền — sang tab <b>Chức danh</b> để chỉnh Thêm/Xem/Sửa/Xoá.
+                Trong lúc đó cán bộ ở chức danh này vẫn theo quyền vai trò cũ.
               </Alert>
             )}
           </>
@@ -209,8 +209,8 @@ const DepartmentTab = ({
   );
 };
 
-// ───────────────────────── Tab 2: Chức vụ ─────────────────────────
-/** Một phòng ban của chức vụ: bảng tick C/R/U/D theo các chức năng phòng ban được xem. */
+// ───────────────────────── Tab 2: Chức danh ─────────────────────────
+/** Một phòng ban của chức danh: bảng tick C/R/U/D theo các chức năng phòng ban được xem. */
 const PositionInDepartment = ({ dept, positionId, positionName }: { dept: AccessDepartment; positionId: string; positionName: string }) => {
   const queryClient = useQueryClient();
   const grant = dept.positions.find((p) => p.position === positionId)!;
@@ -294,11 +294,11 @@ const PositionTab = ({
 
   return (
     <Box sx={{ display: "flex", gap: 2, flexDirection: { xs: "column", md: "row" }, alignItems: "stretch" }}>
-      <PickList items={items} selectedId={selectedId} onSelect={setSelectedId} placeholder="Tìm chức vụ…" />
+      <PickList items={items} selectedId={selectedId} onSelect={setSelectedId} placeholder="Tìm chức danh…" />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {!position ? (
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography color="text.secondary">Chưa có chức vụ nào. Hãy tạo ở Danh mục → Chức vụ.</Typography>
+            <Typography color="text.secondary">Chưa có chức danh nào. Hãy tạo ở Danh mục → Chức danh.</Typography>
           </Paper>
         ) : (
           <>
@@ -307,13 +307,13 @@ const PositionTab = ({
             </Typography>
             {mine.length === 0 ? (
               <Alert severity="info">
-                Chức vụ này chưa được phòng ban nào chọn. Sang tab <b>Phòng ban</b>, chọn phòng ban rồi thêm chức vụ này vào
-                danh sách chức vụ của phòng ban.
+                Chức danh này chưa được phòng ban nào chọn. Sang tab <b>Phòng ban</b>, chọn phòng ban rồi thêm chức danh này vào
+                danh sách chức danh của phòng ban.
               </Alert>
             ) : (
               <>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  Chức vụ này đang được {mine.length} phòng ban chọn. Mỗi phòng ban tick quyền riêng; chỉ hiện các chức năng phòng
+                  Chức danh này đang được {mine.length} phòng ban chọn. Mỗi phòng ban tick quyền riêng; chỉ hiện các chức năng phòng
                   ban đó được xem.
                 </Typography>
                 {mine.map((d) => (
@@ -352,12 +352,12 @@ const AccessControlSettings = () => {
         Phân quyền
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Hai cấp: <b>Phòng ban</b> chọn chức năng được xem và các chức vụ; <b>Chức vụ</b> tick Thêm/Xem/Sửa/Xoá cho từng chức
-        năng. Cán bộ chọn phòng ban + chức vụ khi tạo tài khoản sẽ tự được phân quyền theo đó (quản trị viên luôn toàn quyền).
+        Hai cấp: <b>Phòng ban</b> chọn chức năng được xem và các chức danh; <b>Chức danh</b> tick Thêm/Xem/Sửa/Xoá cho từng chức
+        năng. Cán bộ chọn phòng ban + chức danh khi tạo tài khoản sẽ tự được phân quyền theo đó (quản trị viên luôn toàn quyền).
       </Typography>
       <Tabs value={tab} onChange={(_, v: number) => setTab(v)} sx={{ mb: 2, borderBottom: "1px solid #e5e9f0" }}>
         <Tab label="Phòng ban" sx={{ textTransform: "none", fontWeight: 600 }} />
-        <Tab label="Chức vụ" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tab label="Chức danh" sx={{ textTransform: "none", fontWeight: 600 }} />
       </Tabs>
       {tab === 0 && <DepartmentTab departments={departments} positions={posList} />}
       {tab === 1 && <PositionTab departments={departments} positions={posList} />}

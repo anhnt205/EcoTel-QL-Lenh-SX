@@ -25,6 +25,7 @@ const materialRoutes = require("./routes/material.routes");
 const locationRoutes = require("./routes/location.routes");
 const jobRoutes = require("./routes/job.routes");
 const positionRoutes = require("./routes/position.routes");
+const officialPositionRoutes = require("./routes/officialPosition.routes");
 const deviceTypeRoutes = require("./routes/deviceType.routes");
 const historyRoutes = require("./routes/history.routes");
 const ShiftReportRoutes = require("./routes/shiftReport.routes");
@@ -159,7 +160,8 @@ const usersManagementOnly = (req) =>
     (req.method === "DELETE" && /^\/?$/.test(req.path))
   );
 app.use("/api/departments", enforceWrites("departments", "Phòng ban", { skip: skipExport }), permissionFieldsGuard("department"));
-app.use("/api/positions", enforceWrites("positions", "Chức vụ", { skip: skipExport }), permissionFieldsGuard("position"));
+app.use("/api/positions", enforceWrites("positions", "Chức danh", { skip: skipExport }), permissionFieldsGuard("position"));
+app.use("/api/official-positions", enforceWrites("official-positions", "Chức vụ", { skip: skipExport }));
 app.use("/api/users", enforceWrites("users", "Cán bộ nhân viên", { skip: usersManagementOnly }), permissionFieldsGuard("user"));
 app.use(
   "/api/auth",
@@ -188,6 +190,7 @@ app.use("/api/materials", materialRoutes);
 app.use("/api/locations", locationRoutes);
 app.use("/api/jobs", jobRoutes);
 app.use("/api/positions", positionRoutes);
+app.use("/api/official-positions", officialPositionRoutes);
 app.use("/api/devicetypes", deviceTypeRoutes);
 app.use("/api/histories", historyRoutes);
 app.use("/api/shiftReports", ShiftReportRoutes);

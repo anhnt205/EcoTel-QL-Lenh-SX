@@ -1,147 +1,17 @@
-import React, { useMemo, useState } from "react";
-import { Box, TextField, Typography, LinearProgress } from "@mui/material";
-import { useFormik } from "formik";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-    showConfirmAlert,
-    showErrorAlert,
-    showSuccessAlert,
-} from "../../components/Alert";
-import { useAtom } from "jotai";
-import { userAtom } from "../../atoms/userAtoms";
-import { departmentValidationSchema } from "../../utils/validation";
+import React, { useMemo } from "react";
 import DepartmentService from "../../services/departmentService";
-import { RoleEnum } from "../../enums";
-import { parseAxiosError } from "../../utils/handleApiError";
-import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
-import DesignModal from "../../components/design/DesignModal";
+import { type DesignColumn } from "../../components/design/DesignListView";
+import SimpleCatalogPage from "../../components/design/SimpleCatalogPage";
+import type { MRField, MRRow } from "../../components/design/MultiRowModal";
 
-/** Danh mục Phòng ban — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
-const Departments = () => {
-    const [open, setOpen] = useState(false);
-    const [selectedDepartment, setSelectedDepartment] = useState<any>(null);
-    const [user] = useAtom(userAtom);
-    const isAdmin = user?.role === RoleEnum.ADMIN;
-    const queryClient = useQueryClient();
+const FIELDS: MRField[] = [
+    { key: "code", label: "Mã đơn vị", required: true, width: 180, placeholder: "Mã đơn vị" },
+    { key: "name", label: "Tên đơn vị", required: true, width: 320, placeholder: "Tên đơn vị" },
+    { key: "description", label: "Chức năng", width: 420, placeholder: "Chức năng" },
+];
 
-    // Tìm kiếm/lọc/sắp xếp/phân trang ở trình duyệt trên toàn bộ phòng ban
-    const { data: departments = [], isLoading, refetch } = useQuery({
-        queryKey: ["departments", ""],
-        queryFn: () => DepartmentService.getAll({}),
-    });
-
-    const createMutation = useMutation({
-        mutationFn: DepartmentService.create,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["departments"] });
-            showSuccessAlert("Thêm đơn vị thành công");
-            handleClose();
-        },
-        onError: (error: any) => {
-            showErrorAlert(error.response.data.message || error.message || "Lỗi");
-        },
-    });
-
-    const updateMutation = useMutation({
-        mutationFn: DepartmentService.update,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["departments"] });
-            showSuccessAlert("Cập nhật đơn vị thành công");
-            handleClose();
-        },
-        onError: (error: any) => {
-            showErrorAlert(error.response.data.message || error.message || "Lỗi");
-        },
-    });
-
-    const deleteMutation = useMutation({
-        mutationFn: DepartmentService.delete,
-        onSuccess: (message) => {
-            queryClient.invalidateQueries({ queryKey: ["departments"] });
-            showSuccessAlert(message || "Xóa thành công");
-        },
-        onError: (error: any) => {
-            showErrorAlert(error.response.data.message || error.message || "Lỗi");
-        },
-    });
-    const [progress, setProgress] = useState(0);
-    const [isUploading, setIsUploading] = useState(false);
-    const importFile = useMutation({
-        mutationFn: (formData: FormData) =>
-            DepartmentService.importFile(formData, setProgress),
-        onMutate: () => {
-            setIsUploading(true);
-            setProgress(0); // Reset tiến trình khi bắt đầu
-        },
-        onSuccess: (message) => {
-            queryClient.invalidateQueries({ queryKey: ["departments"] });
-            setIsUploading(false);
-            showSuccessAlert(message || "Import thành công!");
-        },
-        onError: (error: any) => {
-            setIsUploading(false);
-            showErrorAlert(error.response?.data?.message || "Lỗi khi import");
-        },
-    });
-
-    const exportExcel = useMutation({
-        mutationFn: DepartmentService.exportFile,
-        onSuccess: () => { },
-        onError: async (error: any) => {
-            const message = await parseAxiosError(error)
-            showErrorAlert(message);
-        }
-    });
-
-    const formik = useFormik({
-        initialValues: {
-            name: "",
-            code: "",
-            description: "",
-        },
-        validationSchema: departmentValidationSchema,
-        onSubmit: (values) => {
-            if (selectedDepartment) {
-                updateMutation.mutate({ ...values, _id: selectedDepartment?._id });
-            } else {
-                createMutation.mutate(values);
-            }
-        },
-    });
-
-    const handleOpen = (department?: any) => {
-        if (department) {
-            setSelectedDepartment(department);
-            formik.setValues({
-                name: department.name,
-                code: department.code,
-                description: department.description || "",
-            });
-        } else {
-            setSelectedDepartment(null);
-            formik.resetForm();
-        }
-        setOpen(true);
-    };
-
-    const handleClose = () => {
-        setOpen(false);
-        setSelectedDepartment(null);
-        formik.resetForm();
-    };
-
-    const handleDelete = (rows: any[]) => {
-        if (rows.length === 0) {
-            showErrorAlert("Không tìm thấy bản ghi cần xóa");
-            return;
-        }
-        showConfirmAlert(`Bạn có muốn xóa ${rows.length} bản ghi?`).then((result) => {
-            if (result.isConfirmed) {
-                deleteMutation.mutate(rows.map((r) => r._id));
-            }
-        });
-    };
-
+/** Danh mục Phòng ban — cửa sổ Thêm mới dạng bảng nhiều dòng (đồng bộ Thống kê). */
+const Departments: React.FC = () => {
     const columns = useMemo<DesignColumn<any>[]>(
         () => [
             { key: "code", label: "Mã đơn vị", width: 170, value: (r) => String(r.code ?? "") },
@@ -150,101 +20,20 @@ const Departments = () => {
         ],
         [],
     );
-
-    const saving = createMutation.isPending || updateMutation.isPending;
-
     return (
-        <DesignListView
+        <SimpleCatalogPage
+            queryKey="departments"
+            service={DepartmentService as any}
             trail={["Danh mục", "Đơn vị"]}
             title="Phòng ban"
             description="Quản lý danh mục phòng ban và chức năng được phép sử dụng"
             noun="phòng ban"
-            rows={departments}
-            getId={(r: any) => r._id}
             columns={columns}
-            loading={isLoading}
-            onRefresh={() => refetch()}
-            onAdd={isAdmin ? () => handleOpen() : undefined}
-            onEdit={isAdmin ? (r) => handleOpen(r) : undefined}
-            onDelete={isAdmin ? handleDelete : undefined}
-            onImport={isAdmin ? (file) => {
-                const formData = new FormData();
-                formData.append("file", file);
-                importFile.mutate(formData);
-            } : undefined}
-            isImporting={isUploading}
-            onExport={isAdmin ? () => exportExcel.mutate() : undefined}
-            belowToolbar={
-                isUploading ? (
-                    <Box sx={{ mb: 2 }}>
-                        {progress < 100 ? (
-                            <>
-                                <Typography variant="body2" align="center">
-                                    Đang tải lên... {progress}%
-                                </Typography>
-                                <LinearProgress variant="determinate" value={progress} />
-                            </>
-                        ) : (
-                            <>
-                                <Typography variant="body2" align="center">
-                                    Đang xử lý dữ liệu trên server...
-                                </Typography>
-                                <LinearProgress />
-                            </>
-                        )}
-                    </Box>
-                ) : null
-            }
-        >
-            <DesignModal
-                open={open}
-                title={selectedDepartment ? "Chỉnh sửa phòng ban" : "Thêm mới phòng ban"}
-                description="Các trường có dấu * là bắt buộc."
-                confirmLabel={selectedDepartment ? "Cập nhật" : "Thêm mới"}
-                busy={saving}
-                wide
-                onClose={handleClose}
-                onConfirm={() => formik.handleSubmit()}
-            >
-                <Box component="form" onSubmit={formik.handleSubmit}>
-                    <TextField
-                        fullWidth
-                        margin="normal"
-                        id="code"
-                        name="code"
-                        label="Mã đơn vị *"
-                        value={formik.values.code}
-                        onChange={formik.handleChange}
-                        error={formik.touched.code && Boolean(formik.errors.code)}
-                        helperText={formik.touched.code && formik.errors.code}
-                    />
-                    <TextField
-                        fullWidth
-                        margin="normal"
-                        id="name"
-                        name="name"
-                        label="Tên đơn vị *"
-                        value={formik.values.name}
-                        onChange={formik.handleChange}
-                        error={formik.touched.name && Boolean(formik.errors.name)}
-                        helperText={formik.touched.name && formik.errors.name}
-                    />
-                    <TextField
-                        fullWidth
-                        margin="normal"
-                        id="description"
-                        name="description"
-                        label="Chức năng"
-                        multiline
-                        rows={3}
-                        value={formik.values.description}
-                        onChange={formik.handleChange}
-                        error={formik.touched.description && Boolean(formik.errors.description)}
-                        helperText={formik.touched.description && formik.errors.description}
-                    />
-                </Box>
-            </DesignModal>
-        </DesignListView>
+            fields={FIELDS}
+            codeKey="code"
+            toRow={(r): MRRow => ({ code: r.code ?? "", name: r.name ?? "", description: r.description ?? "" })}
+            toPayload={(row) => ({ code: row.code.trim(), name: row.name.trim(), description: row.description.trim() })}
+        />
     );
 };
 

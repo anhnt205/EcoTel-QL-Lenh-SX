@@ -197,9 +197,14 @@ export default function Header() {
       path: "/jobs",
     },
     allowModule(user, "positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
-      text: "Chức danh nghề nghiệp",
+      text: "Chức danh",
       icon: <BadgeIcon fontSize="small" />,
       path: "/positions",
+    },
+    allowModule(user, "official-positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
+      text: "Chức vụ",
+      icon: <BadgeIcon fontSize="small" />,
+      path: "/official-positions",
     },
     allowModule(user, "departments", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && {
       text: "Đơn vị",

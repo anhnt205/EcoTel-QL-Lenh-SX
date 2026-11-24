@@ -35,6 +35,23 @@ public class VehicleCategoryClassService {
         return mapper.toResponse(find(id));
     }
 
+    /**
+     * Chủng loại xe + Phân loại của MỘT xe = "<mã Chủng loại xe (NL)>_<mã Nhóm hạng xe của Hạng xe>" (vd CAT773E_C) — tự nối, không nhập tay
+     * (chủ dự án chốt 2026-11-24, sửa lại: nối với Chủng loại xe (NL), không phải Chủng loại xe). Tìm theo mã, chưa có thì tạo mới (tên = mã).
+     * Thiếu Chủng loại xe (NL) hoặc Hạng xe → null.
+     */
+    @Transactional
+    public VehicleCategoryClass ensureFor(com.ecotel.thong_ke_cao_son.model.VehicleFuelClass fuelClass, com.ecotel.thong_ke_cao_son.model.VehicleRank rank) {
+        if (fuelClass == null || rank == null || rank.getVehicleRankGroup() == null) return null;
+        String code = fuelClass.getCode() + "_" + rank.getVehicleRankGroup().getCode();
+        return repository.findByCode(code).orElseGet(() -> {
+            VehicleCategoryClass c = new VehicleCategoryClass();
+            c.setCode(code);
+            c.setName(code);
+            return repository.save(c);
+        });
+    }
+
     @Transactional
     public VehicleCategoryClassResponse create(VehicleCategoryClassRequest request) {
         ensureCodeAvailable(request.getCode(), null);

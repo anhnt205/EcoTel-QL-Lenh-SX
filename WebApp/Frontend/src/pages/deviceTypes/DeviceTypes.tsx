@@ -41,6 +41,7 @@ import { RoleEnum } from "../../enums";
 import CustomDataGrid from "../../components/Table/CustomDataGrid";
 import { DEVICE_TYPE_OPTIONS } from "../../utils/const";
 import SearchInput from "../../components/SearchInput";
+import SearchSelectField from "../../components/design/SearchSelectField";
 
 const DeviceTypes: React.FC = () => {
     const [open, setOpen] = useState(false);
@@ -306,21 +307,14 @@ const DeviceTypes: React.FC = () => {
                                     error={formik.touched.name && Boolean(formik.errors.name)}
                                     helperText={formik.touched.name && formik.errors.name}
                                 />
-                                <TextField
-                                    fullWidth
-                                    id="group"
-                                    select
-                                    name="group"
+                                <SearchSelectField
                                     label="Nhóm thiết bị"
-                                    value={formik.values.group}
-                                    onChange={formik.handleChange}
+                                    value={String(formik.values.group ?? "")}
+                                    onChange={(v) => formik.setFieldValue("group", v)}
                                     error={formik.touched.group && Boolean(formik.errors.group)}
-                                    helperText={formik.touched.group && formik.errors.group}
-                                >
-                                    {DEVICE_TYPE_OPTIONS.map(o => (
-                                        <MenuItem key={o.label} value={o.value}>{o.label}</MenuItem>
-                                    ))}
-                                </TextField>
+                                    helperText={formik.touched.group && (formik.errors.group as string | undefined)}
+                                    options={DEVICE_TYPE_OPTIONS.map((o) => ({ value: String(o.value), label: String(o.label) }))}
+                                />
                             </Box>
                         </Box>
                     </DialogContent>

@@ -354,6 +354,22 @@ export function FuelNormCreateModal({
     const c = classifications.find((x) => normText(x.code) === normText(s.suffix));
     return v && c ? buildColumnKey(vehicleSuffixKeyOf(v.code, c.code), p.distance) : null;
   };
+  /** Vì sao một tiêu đề cột không nhận ra — nhóm theo nguyên nhân để người dùng biết cần thêm gì vào danh mục. */
+  const explainColKey = (raw: string): string | null => {
+    const t = raw.trim().replace(/\s+/g, "");
+    const us = t.lastIndexOf("_");
+    if (us < 0) return "Tiêu đề thiếu phần Cung độ (dạng đúng: Chủng loại xe.Phân loại_Cung độ, vd CAT777E.BK_0,05)";
+    if (Number.isNaN(Number(t.slice(us + 1).replace(",", ".")))) return `Cung độ “${t.slice(us + 1)}” không phải số`;
+    const p = parseColumnKey(t);
+    const s = p ? parseVehicleSuffixKey(p.vehicleSuffixKey) : null;
+    if (!s) return "Tiêu đề thiếu dấu chấm giữa Chủng loại xe và Phân loại (dạng đúng: CAT777E.BK_0,05)";
+    const v = vehicles.find((x) => normText(x.code) === normText(s.vehicleCode));
+    const c = classifications.find((x) => normText(x.code) === normText(s.suffix));
+    if (v && c) return null;
+    // cụm "Chủng loại xe + Phân loại + Cung độ": cho biết từng phần đạt/không; cung độ tự do nên luôn hợp lệ khi là số
+    const part = (ok: boolean, label: string, val: string, where: string) => `${label} “${val}” ${ok ? "✓" : `✗ chưa có trong danh mục ${where}`}`;
+    return [part(!!v, "Chủng loại xe (NL)", s.vehicleCode, "Chủng loại xe (NL)"), part(!!c, "Phân loại", s.suffix, "Phân loại"), "Cung độ ✓ (số hợp lệ, tự thêm)"].join(" · ");
+  };
   /** Thêm độ dốc, cung độ, nhóm cột thấy trong bảng nguồn (nhóm trống đầu tiên được dùng lại) rồi điền giá trị. */
   const applyQuick = (res: MxResult) => {
     const eq = (a: string, b: string) => Number(a) === Number(b);
@@ -851,7 +867,9 @@ export function FuelNormCreateModal({
       <MatrixQuickImportDialog
         title="định mức nhiên liệu"
         rowAxis={{ label: "Độ dốc", options: [], free: normNumber }}
-        colAxis={{ label: "Chủng loại xe. Phân loại_Cung độ", options: [], free: quickColKey }}
+        colAxis={{ label: "Chủng loại xe. Phân loại_Cung độ", options: [], free: quickColKey, explain: explainColKey }}
+        allowDuplicateRows
+        ignoreHeaders={["Cung độ"]}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}
       />

@@ -9,6 +9,20 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import "@/styles/catalog-design.css";
 import { formatStdCode, type SurveyStandardResponse } from "./types";
 import { StdQuickImportDialog, type QuickRow } from "./StdQuickImportDialog";
+import type { RefOption } from "../design/refLookup";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
+
+/** Lựa chọn khoá theo MÃ: đóng hiện mã, mở danh sách hiện "mã - tên". Giá trị cũ gõ tay chưa có trong danh mục vẫn được giữ để không mất dữ liệu. */
+function codeOptions(list: { code: string; name?: string }[], current: string): RefOption[] {
+  const opts: RefOption[] = list.map((s) => ({
+    value: s.code,
+    code: s.code,
+    label: s.name && s.name !== s.code ? `${s.code} - ${s.name}` : s.code,
+    ...(s.name ? { alt: [s.name] } : null),
+  }));
+  if (current && !opts.some((o) => o.value === current)) opts.push({ value: current, label: current });
+  return opts;
+}
 
 interface NamedOption {
   id: number;
@@ -554,6 +568,28 @@ export function SurveyStandardAddModal({
     }
   };
 
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx. Dòng chỉ có ngày mặc định = chưa nhập gì.
+  const draftValue = useMemo(() => ({ year, entries }), [year, entries]);
+  const draft = useDraft(
+    `std-add:${catalogType}`,
+    draftValue,
+    open && mode === "create",
+    (v) =>
+      v.entries.every((e) =>
+        Object.entries(e).every(
+          ([k, val]) => ["id", "composedKey", "effectiveFrom", "effectiveTo", "originalId"].includes(k) || !String(val ?? "").trim(),
+        ),
+      ),
+  );
+  /** Đổ nháp vào bảng (cấp lại id dòng vì bộ đếm id khởi đầu từ 0 sau khi tải lại trang). */
+  const restoreDraft = () => {
+    const d = draft.restore();
+    if (!d) return;
+    setYear(d.year);
+    originalIdsRef.current = [];
+    setEntries(d.entries.map((e) => ({ ...e, id: nextEntryId(), originalId: undefined })));
+  };
+
   if (!open) return null;
 
   const addEntry = () =>
@@ -691,6 +727,7 @@ export function SurveyStandardAddModal({
         const payloads = entries.map(toPayload);
         await service.bulkCreate(payloads);
         toast.success(`Đã thêm ${payloads.length} dòng ${variant.title}.`);
+        if (mode === "create") draft.clear();
       }
       onSaved();
       onClose();
@@ -781,6 +818,14 @@ export function SurveyStandardAddModal({
           className="modal-body"
           style={isReadOnly ? { display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0, padding: "8px 14px", flex: "1 1 auto" } : undefined}
         >
+          {!isReadOnly && draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.entries.length} dòng`}
+              onRestore={restoreDraft}
+              onDiscard={draft.discard}
+            />
+          )}
           {/* Thời gian mặc định — chỉ áp cho dòng MỚI thêm sau đó, không cần khi chỉ xem */}
           {!isReadOnly && (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
@@ -1015,9 +1060,9 @@ function EntryRow({
           <td hidden={hidden.has("seamGroup")}>
             <select className="field" value={entry.seamGroup} onChange={(e) => onFieldChange("seamGroup", e.target.value)}>
               <option value="">—</option>
-              {seamGroups.map((s) => (
-                <option key={s.id} value={s.code}>
-                  {s.name}
+              {codeOptions(seamGroups, entry.seamGroup).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
                 </option>
               ))}
             </select>

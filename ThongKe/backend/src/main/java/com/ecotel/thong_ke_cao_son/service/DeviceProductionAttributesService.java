@@ -42,6 +42,7 @@ public class DeviceProductionAttributesService {
     private final DeviceRepository deviceRepository;
     private final VehicleFuelClassRepository fuelClassRepository;
     private final VehicleCategoryClassRepository categoryClassRepository;
+    private final VehicleCategoryClassService categoryClassService;
     private final VehicleTypeRepository vehicleTypeRepository;
     private final VehicleRankRepository vehicleRankRepository;
     private final DeviceMapper deviceMapper;
@@ -141,5 +142,7 @@ public class DeviceProductionAttributesService {
                             "Không tìm thấy hạng xe id: " + r.getVehicleRankId()));
         }
         device.setVehicleRank(vehicleRank);
+        // Chủng loại xe + Phân loại tự nối từ Chủng loại xe (NL) + Nhóm hạng xe (2026-11-24), bỏ giá trị gửi lên
+        device.setCategoryClass(categoryClassService.ensureFor(fuelClass, vehicleRank));
     }
 }

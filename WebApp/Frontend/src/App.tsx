@@ -24,6 +24,7 @@ const Materials = lazy(() => import("./pages/materials/Materials"));
 const Locations = lazy(() => import("./pages/locations/Locations"));
 const Jobs = lazy(() => import("./pages/job/Job"));
 const Positions = lazy(() => import("./pages/positions/Positions"));
+const OfficialPositions = lazy(() => import("./pages/officialPositions/OfficialPositions"));
 const DeviceTypes = lazy(() => import("./pages/deviceTypes/DeviceTypes"));
 const DispatcherOrders = lazy(() => import("./pages/dispatcherOrder/DispatcherOrders"));
 const SafetyMeasures = lazy(() => import("./pages/safetyMeasures/SafetyMeasures"));
@@ -209,6 +210,14 @@ const App = () => {
             element={
               <PrivateRoute><RequireModule module="positions"><CatalogThemeBoundary>
                 <Positions />
+              </CatalogThemeBoundary></RequireModule></PrivateRoute>
+            }
+          />
+          <Route
+            path="/official-positions"
+            element={
+              <PrivateRoute><RequireModule module="official-positions"><CatalogThemeBoundary>
+                <OfficialPositions />
               </CatalogThemeBoundary></RequireModule></PrivateRoute>
             }
           />

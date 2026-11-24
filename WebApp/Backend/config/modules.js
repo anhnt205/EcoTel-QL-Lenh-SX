@@ -63,9 +63,12 @@ const MODULES = [
   m("tk-devices-vehicle", "Thông tin xe", G_DEVICE, ADM_DISP, ["devices"]),
   m("tk-devices-machine", "Thông tin máy", G_DEVICE, ADM_DISP, ["devices"]),
   m("tk-vehicle-types", "Chủng loại xe", G_DEVICE, ADM_DISP, ["vehicle-types"]),
+  // Đưa lại vào menu (2026-11-23); quyền đọc "vehicle-fuel-classes" cũng cấp cho ô chọn Chủng loại xe (NL) ở Xe, ĐMNL, Mô hình.
+  m("tk-fuel-classes", "Chủng loại xe (NL)", G_DEVICE, ADM_DISP, ["vehicle-fuel-classes"]),
+  m("tk-machine-types", "Chủng loại máy", G_DEVICE, ADM_DISP, ["machine-types"]),
+  m("tk-excavator-types", "Chủng loại máy xúc", G_DEVICE, ADM_DISP, ["excavator-types"]),
   m("tk-vehicle-rank-groups", "Nhóm hạng xe/máy", G_DEVICE, ADM_DISP, ["vehicle-rank-groups"]),
   m("tk-vehicle-ranks", "Hạng xe/máy", G_DEVICE, ADM_DISP, ["vehicle-ranks"]),
-  m("tk-excavator-buckets", "Gầu xúc", G_DEVICE, ADM_DISP, ["excavator-buckets"]),
   m("device-vehicles", "Xe — trạng thái, vị trí (Điều phối)", G_DEVICE, ADM_DISP),
   m("device-machines", "Máy — trạng thái, vị trí (Điều phối)", G_DEVICE, ADM_DISP),
 
@@ -76,8 +79,6 @@ const MODULES = [
   // --- Danh mục: Khác ---
   m("tk-ttl-clh", "TTL CLH", G_OTHER, ADM_DISP, ["ttl-clh-items"]),
   m("tk-seam-groups", "Nhóm vỉa", G_OTHER, ADM_DISP, ["seam-groups"]),
-  // Đã bỏ khỏi menu (2026-11-15) nhưng GIỮ module: quyền đọc "vehicle-fuel-classes" vẫn cần cho ô chọn Chủng loại xe (NL), ĐMNL, Mô hình.
-  m("tk-fuel-classes", "Chủng loại xe (NL) — dữ liệu tham chiếu, ẩn menu", G_OTHER, ADM_DISP, ["vehicle-fuel-classes"]),
   m("tk-coefficients", "Hệ số", G_OTHER, ADM_DISP, ["coefficients"]),
   m("tk-coal-coefficients", "Hệ số Than TKE trừ đá / KCS", G_OTHER, ADM_DISP, ["coal-coefficients"]),
   m("tk-waste-rock-coefficients", "Hệ số đá thải", G_OTHER, ADM_DISP, ["waste-rock-coefficients"]),
@@ -86,19 +87,20 @@ const MODULES = [
   m("tk-fuel-renovation-factors", "Hệ số ĐMNL theo cải tạo ben", G_OTHER, ADM_DISP, ["fuel-renovation-factors"]),
   m("tk-fuel-coal-factors", "Hệ số Than (CN-NK)", G_OTHER, ADM_DISP, ["fuel-coal-factors"]),
   m("tk-fuel-bsnl-factors", "Hệ số BSNL", G_OTHER, ADM_DISP, ["fuel-bsnl-factors"]),
-  m("tk-report-periods", "Kỳ báo cáo", G_OTHER, ADM_DISP, ["report-periods"]),
+  m("tk-report-periods", "Kỳ báo cáo", G_SYSTEM, ADM_DISP, ["report-periods"]),
   m("tk-model-periods", "Mô hình", G_OTHER, ADM_DISP, ["model-periods"]),
   m("tk-matrix-996", "Năng suất xe (996)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
   m("tk-matrix-nldm", "HS điều chỉnh NLĐM", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
   m("tk-density", "Tỷ trọng", G_OTHER, ADM_DISP, ["density-parameters"]),
   m("tk-attrs-vehicle", "Thuộc tính sản lượng — Xe", G_OTHER, ADM_DISP, ["device-production-attributes"]),
   m("tk-attrs-machine", "Thuộc tính sản lượng — Máy xúc", G_OTHER, ADM_DISP, ["device-production-attributes"]),
-  m("tk-shifts", "Ca làm việc", G_OTHER, ADM_DISP, ["shifts"]),
+  m("tk-shifts", "Ca làm việc", G_SYSTEM, ADM_DISP, ["shifts"]),
   m("tk-suffixes", "Hậu tố", G_OTHER, ADM_DISP, ["suffixes"]),
 
   // --- Danh mục: Hệ thống (do Điều phối quản lý hẳn) ---
   m("departments", "Phòng ban", G_SYSTEM, ADM_DISP),
-  m("positions", "Chức vụ", G_SYSTEM, ADM),
+  m("positions", "Chức danh", G_SYSTEM, ADM),
+  m("official-positions", "Chức vụ", G_SYSTEM, ADM),
   m("users", "Cán bộ nhân viên", G_SYSTEM, ADM_DISP),
 
   // --- Giao ca & vận hành (chỉ có ở Điều phối) ---
@@ -120,7 +122,7 @@ const TK_RESOURCES = [
   "model-periods", "pickup-points", "production", "receiving-points", "report-periods",
   "seam-groups", "survey-standards", "ttl-clh-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
-  "vehicle-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
+  "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
 ];
 

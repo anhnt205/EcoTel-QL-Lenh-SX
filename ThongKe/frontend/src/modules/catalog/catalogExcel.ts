@@ -46,10 +46,17 @@ function toIsoDate(value: string): string | null {
 }
 
 /** Giá trị hiển thị của một ô khi xuất. */
-const cellOf = (row: Record<string, unknown>, f: CatalogField): string => {
+const cellOf = (row: Record<string, unknown>, f: CatalogField, config?: CatalogConfig): string => {
   // Trường tham chiếu danh mục khác: bản ghi trả về kèm "<key>Name"
   const key = f.optionsPath ? f.key.replace(/Id$/, "Name") : f.key;
-  return String(row[key] ?? "");
+  let v = row[key];
+  // Cột trống thì lấy cột dự phòng (vd Số xe trống → mã), giống cách bảng hiển thị
+  const fb = config?.valueFallbacks?.[f.key];
+  if ((v === undefined || v === null || v === "") && fb) v = row[fb];
+  const s = String(v ?? "");
+  // Ô chọn giá trị cố định (Trạng thái, Chất lượng...): xuất NHÃN cho dễ đọc; khi nhập nhận cả nhãn lẫn giá trị
+  if (f.options && s) return f.options.find((o) => o.value === s)?.label ?? s;
+  return s;
 };
 
 /**
@@ -68,7 +75,7 @@ function buildWorkbook(
   const headers = fields.map(headerOf);
 
   const body = rows.map((r) =>
-    Object.fromEntries(fields.map((f) => [headerOf(f), cellOf(r, f)])),
+    Object.fromEntries(fields.map((f) => [headerOf(f), cellOf(r, f, config)])),
   );
 
   // Không có dữ liệu -> tạo sheet chỉ với dòng tiêu đề (đúng nghĩa "template")
@@ -140,6 +147,8 @@ export interface ParsedImport {
   payloads: Record<string, unknown>[];
   /** Lỗi theo từng dòng, để báo đúng chỗ thay vì báo chung chung. */
   errors: string[];
+  /** Nhãn các cột CÓ trong dòng tiêu đề của file — để chế độ "cập nhật" bỏ qua cột người dùng không đưa vào file thay vì xoá trắng. */
+  headers: string[];
 }
 
 /**
@@ -218,6 +227,23 @@ export async function parseCatalogExcel(
           }
           payload[f.key] = num;
         }
+      } else if (f.type === "checkbox") {
+        // Ô tick: có chữ (x, có, 1, true hoặc đúng giá trị tick) = tick; trống/không = bỏ tick (null)
+        const on = f.checkedValue ?? "true";
+        payload[f.key] = value && !/^(0|không|khong|no|false|n)$/i.test(value) ? on : null;
+      } else if (f.type === "select" && f.options) {
+        // Ô chọn giá trị cố định: nhận NHÃN hoặc GIÁ TRỊ; để trống → null (chuỗi rỗng làm backend không đọc được JSON)
+        if (!value) {
+          payload[f.key] = null;
+        } else {
+          const opt = f.options.find((o) => o.value.toLowerCase() === value.toLowerCase() || o.label.toLowerCase() === value.toLowerCase());
+          if (!opt) {
+            errors.push(`Dòng ${lineNo}: "${f.label}" = "${value}" không hợp lệ (chọn: ${f.options.map((o) => o.label).join(", ")}).`);
+            rowHasError = true;
+            continue;
+          }
+          payload[f.key] = opt.value;
+        }
       } else if (f.type === "date") {
         payload[f.key] = value ? toIsoDate(value) : null;
         if (value && payload[f.key] === null) {
@@ -253,5 +279,6 @@ export async function parseCatalogExcel(
     );
   }
 
-  return { payloads, errors };
+  const headerRow = (XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1 })[0] ?? []) as unknown[];
+  return { payloads, errors, headers: headerRow.map((h) => String(h ?? "").trim()) };
 }

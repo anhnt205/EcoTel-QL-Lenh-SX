@@ -6,6 +6,7 @@ import { ColResizer, TableLayoutButton, useTableLayout } from "../design/tableLa
 import ViewGrid, { ColumnsMenuButton, type ViewColumn } from "../design/ViewGrid";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import "@/styles/catalog-design.css";
 import {
   Combobox,
@@ -319,7 +320,21 @@ export function ModelAddModal({
     48,
   );
 
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx. Chưa chọn mã hàng / chủng loại xe nào = chưa nhập gì.
+  const draftValue = useMemo(() => ({ year, cargoCodes, vehicleCodes, rows }), [year, cargoCodes, vehicleCodes, rows]);
+  const draft = useDraft(`model-add`, draftValue, open && mode === "create", (v) => v.cargoCodes.length === 0 && v.vehicleCodes.length === 0);
+
   if (!open) return null;
+
+  /** Đổ nháp vào bảng: cấp lại id (idRef khởi đầu từ 0 sau khi tải lại trang → tránh trùng id). */
+  const restoreDraft = () => {
+    const d = draft.restore();
+    if (!d) return;
+    setYear(d.year);
+    setVehicleCodes(d.vehicleCodes);
+    setRows(d.rows.map((r) => ({ ...r, id: nextId(), periods: r.periods.map((p) => ({ ...p, id: nextId() })) })));
+    setCargoCodes(d.cargoCodes); // effect đồng bộ giữ nguyên các dòng đã khôi phục theo mã hàng
+  };
 
   const cargoByCode = new Map(cargoTypes.map((c) => [c.code, c]));
   const activeColumns = vehicleCodes.flatMap((code) => [
@@ -498,6 +513,7 @@ export function ModelAddModal({
       } else {
         await service.bulkCreate(payloads);
         toast.success(`Đã thêm ${payloads.length} bản ghi.`);
+        if (mode === "create") draft.clear();
       }
       onSaved();
       onClose();
@@ -576,6 +592,14 @@ export function ModelAddModal({
           className="modal-body"
           style={isReadOnly ? { display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0, padding: "8px 14px", flex: "1 1 auto" } : undefined}
         >
+          {!isReadOnly && draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.rows.length} dòng`}
+              onRestore={restoreDraft}
+              onDiscard={draft.discard}
+            />
+          )}
           {!isReadOnly && (
             /* mb lớn: danh sách xổ xuống của combobox nổi (portal) không tự né nội dung bên dưới — chỉ né mép màn hình.
                Sát ngay bảng thì dù chỉ 1 mục cũng đủ che mất hàng tiêu đề. */

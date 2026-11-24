@@ -49,9 +49,11 @@ const AcceptanceProductsPage = lazy(() => import("@/modules/catalog/pages/Accept
 const TtlClhItemsPage = lazy(() => import("@/modules/catalog/pages/TtlClhItems"));
 const SeamGroupsPage = lazy(() => import("@/modules/catalog/pages/SeamGroups"));
 const VehicleTypesPage = lazy(() => import("@/modules/catalog/pages/VehicleTypes"));
+const MachineTypesPage = lazy(() => import("@/modules/catalog/pages/MachineTypes"));
+const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorTypes"));
+const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
-const ExcavatorBucketsPage = lazy(() => import("@/modules/catalog/pages/ExcavatorBuckets"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
 const CoalCoefficientsPage = lazy(() => import("@/modules/catalog/pages/CoalCoefficients"));
 const WasteRockCoefficientsPage = lazy(() => import("@/modules/catalog/pages/WasteRockCoefficients"));
@@ -285,10 +287,26 @@ export const mainRoutes = (
         }
       />
       <Route
-        path={ROUTES.DANH_MUC.GAU_XUC}
+        path={ROUTES.DANH_MUC.CHUNG_LOAI_MAY}
         element={
           <Suspense fallback={<PageLoader />}>
-            <ExcavatorBucketsPage />
+            <MachineTypesPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.CHUNG_LOAI_MAY_XUC}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ExcavatorTypesPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.CHUNG_LOAI_XE_NL}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <VehicleFuelClassesPage />
           </Suspense>
         }
       />

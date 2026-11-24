@@ -35,6 +35,7 @@ import { downloadCatalogExcel, parseCatalogExcel } from "./catalogExcel";
 import { catalogBreadcrumbTrail } from "./catalogGroups";
 import type { CatalogConfig } from "./types";
 import { CatalogDesignPage } from "./design/CatalogDesignPage";
+import { buildRefLookup } from "./design/refLookup";
 
 type Rec = Record<string, unknown> & { id?: number };
 
@@ -193,11 +194,11 @@ function CatalogPageLegacy({
       const res = await api.get(f.optionsPath!, { params: { size: 500 } });
       const list = (res.data?.data?.content ?? res.data?.data ?? []) as {
         id: number;
+        code?: string;
         name: string;
       }[];
-      lookups[f.key] = new Map(
-        list.map((it) => [String(it.name).trim().toLowerCase(), it.id]),
-      );
+      // khớp theo MÃ trước, rồi tên duy nhất (xem design/refLookup.ts)
+      lookups[f.key] = buildRefLookup(list);
     }
     return lookups;
   };

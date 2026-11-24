@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -10,11 +10,23 @@ import { MultiPickCell } from "./MultiPickCell";
 import { ColResizer, TableLayoutButton, useTableLayout } from "./tableLayout";
 import { moveItem, useRowDnD } from "./useRowDnD";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
+import { toRefOptions, type RefOption } from "./refLookup";
+import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
 
 type Row = Record<string, string>;
-type Opt = { value: string; label: string };
+type Opt = RefOption;
 
-const emptyRow = (fields: CatalogField[]): Row => Object.fromEntries(fields.map((f) => [f.key, ""]));
+/** So khớp không phân biệt hoa/thường và dấu tiếng Việt. */
+const normText = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+const emptyRow =(fields: CatalogField[]): Row => Object.fromEntries(fields.map((f) => [f.key, ""]));
 
 /**
  * Cột `monthRange` ("Thời gian"): giá trị chuỗi "MM/yyyy - MM/yyyy" ↔ hai ô chọn tháng (giá trị "yyyy-MM").
@@ -178,7 +190,8 @@ export function CatalogDesignModal({
   onSaved: () => void;
 }) {
   const service = useMemo(() => createCatalogService(config.basePath), [config.basePath]);
-  const fields = useMemo(() => config.fields.filter((f) => !f.readOnly && !f.formHidden), [config.fields]);
+  // `derived` = ô chỉ đọc kéo theo ô khác: vẫn hiện trong bảng nhập (xem types.ts); các cột chỉ đọc khác thì không
+  const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived) && !f.formHidden), [config.fields]);
   const isEdit = !!records?.length;
   /** cột định danh chỉ đọc (mã/tên thiết bị...) để người dùng biết đang sửa bản ghi nào khi các cột đó không cho sửa */
   const identFields = useMemo(
@@ -208,6 +221,13 @@ export function CatalogDesignModal({
   const [rows, setRows] = useState<Row[]>(() =>
     records?.length ? records.map(fromRecord) : copyFrom?.length ? copyFrom.map(fromCopy) : [emptyRow(fields)],
   );
+  // Nháp bản nhập dở (chỉ khi Thêm mới thuần: không phải Sửa / Sao chép) — xem lib/useDraft.tsx
+  const draft = useDraft<Row[]>(
+    `catalog:${config.basePath}`,
+    rows,
+    !isEdit && !copyFrom?.length && config.canCreate !== false,
+    (v) => rowsAllBlank(v),
+  );
   // Kéo thả đổi vị trí dòng (setRows ổn định)
   const dnd = useRowDnD((f, t) => setRows((prev) => moveItem(prev, f, t)));
   const [options, setOptions] = useState<Record<string, Opt[]>>(() =>
@@ -218,15 +238,16 @@ export function CatalogDesignModal({
   const [quickOpen, setQuickOpen] = useState(false);
 
   // nguồn cho các ô chọn (danh mục khác theo id, hoặc danh sách chuỗi)
-  useEffect(() => {
+  const loadOptions = useCallback(() => {
     fields
       .filter((f) => f.type === "select")
       .forEach(async (f) => {
         try {
           if (f.optionsPath) {
-            const res = await api.get(f.optionsPath, { params: { size: 200, ...(f.optionsParams ?? {}) } });
-            const list = (res.data?.data?.content ?? res.data?.data ?? res.data?.result ?? []) as { id: number; name: string }[];
-            setOptions((p) => ({ ...p, [f.key]: list.map((it) => ({ value: String(it.id), label: it.name })) }));
+            const res = await api.get(f.optionsPath, { params: { size: 500, ...(f.optionsParams ?? {}) } });
+            const list = (res.data?.data?.content ?? res.data?.data ?? res.data?.result ?? []) as { id: number; code?: string; name: string }[];
+            // hiện "mã - tên", khớp khi dán/nhập theo MÃ (xem design/refLookup.ts)
+            setOptions((p) => ({ ...p, [f.key]: toRefOptions(list) }));
           } else if (f.optionsFrom) {
             const list = await service.options(f.optionsFrom);
             setOptions((p) => ({ ...p, [f.key]: list.map((v) => ({ value: v, label: v })) }));
@@ -236,6 +257,9 @@ export function CatalogDesignModal({
         }
       });
   }, [fields, service]);
+  useEffect(() => {
+    loadOptions();
+  }, [loadOptions]);
 
   // nguồn cho các ô chọn NHIỀU giá trị (Chủng loại xe / Chủng loại hàng / Số xe)
   const [multiOptions, setMultiOptions] = useState<Record<string, string[]>>({});
@@ -272,16 +296,60 @@ export function CatalogDesignModal({
   const addQuickRows = (added: Row[]) =>
     setRows((prev) => {
       const untouched = !isEdit && prev.length === 1 && fields.every((f) => !(prev[0][f.key] ?? "").trim());
-      const made = added.map((r) => ({ ...emptyRow(fields), ...r }));
+      const made = added.map((r) => {
+        const x: Row = { ...emptyRow(fields), ...r };
+        fields.forEach((f) => {
+          if (f.enabledWhen && !isEnabled(x, f)) x[f.key] = ""; // ô bị khoá theo điều kiện thì không nhận giá trị dán
+        });
+        return x;
+      });
       return untouched ? made : [...prev, ...made];
     });
 
+  /** Lựa chọn đang chọn ở ô `key` của dòng (để ô khác lấy giá trị kéo theo / xét điều kiện). */
+  const optionOf = (row: Row, key: string) => (options[key] ?? []).find((o) => o.value === row[key]);
+  /** Ô có `enabledWhen`: dùng được khi nhãn lựa chọn ở ô điều kiện chứa chữ yêu cầu (không phân biệt hoa thường/dấu). */
+  const isEnabled = (row: Row, f: CatalogField) =>
+    !f.enabledWhen || normText(optionOf(row, f.enabledWhen.key)?.label ?? "").includes(normText(f.enabledWhen.labelIncludes));
+  /** Giá trị hiện ở ô kéo theo: theo lựa chọn ở ô nguồn; chưa chọn thì giữ giá trị sẵn có của bản ghi (vd máy cũ đã có dung tích gầu). */
+  const derivedValue = (row: Row, f: CatalogField) => {
+    const d = f.derived;
+    if (!d) return "";
+    if (!d.parts.some((p) => row[p.fromKey])) return d.keepExisting ? (row[f.key] ?? "") : "";
+    // nối giá trị của các lựa chọn nguồn (vd Chủng loại xe_Nhóm hạng xe); thiếu một nguồn thì để trống
+    const vals = d.parts.map((p) => (row[p.fromKey] ? optionOf(row, p.fromKey)?.data?.[p.field] : undefined));
+    if (vals.some((v) => v === null || v === undefined || v === "")) return "";
+    return vals.map(String).join(d.sep ?? "_");
+  };
+
   const setCell = (i: number, key: string, value: string) =>
-    setRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, [key]: value } : r)));
+    setRows((prev) =>
+      prev.map((r, idx) => {
+        if (idx !== i) return r;
+        const next: Row = { ...r, [key]: value };
+        // đổi ô điều kiện làm ô phụ bị khoá → xoá giá trị ô phụ (và ô kéo theo nó)
+        fields.forEach((f) => {
+          if (f.enabledWhen?.key === key && !isEnabled(next, f) && next[f.key]) {
+            next[f.key] = "";
+            fields.forEach((d) => {
+              if (d.derived?.parts.some((p) => p.fromKey === f.key)) next[d.key] = "";
+            });
+          }
+        });
+        // bỏ chọn ô nguồn → ô kéo theo cũng trống
+        if (value === "") {
+          fields.forEach((d) => {
+            if (d.derived?.keepExisting && d.derived.parts.some((p) => p.fromKey === key)) next[d.key] = "";
+          });
+        }
+        return next;
+      }),
+    );
 
   const toPayload = (row: Row) => {
     const out: Record<string, unknown> = {};
     fields.forEach((f) => {
+      if (f.derived) return; // ô chỉ đọc kéo theo ô khác: không gửi lên, backend tự suy ra
       const raw = (row[f.key] ?? "").trim();
       if (f.optionsPath) out[f.key] = raw === "" ? null : Number(raw);
       else if (f.type === "number") out[f.key] = raw === "" ? null : Number(raw.replace(",", "."));
@@ -333,6 +401,7 @@ export function CatalogDesignModal({
       if (updates.length) parts.push(`cập nhật ${updates.length}`);
       if (creates.length) parts.push(`${copyFrom?.length ? "sao chép" : "thêm"} ${creates.length}`);
       toast.success(`Đã ${parts.join(", ")} ${config.nounPhrase}.`);
+      draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -359,10 +428,21 @@ export function CatalogDesignModal({
         />
       );
     }
+    if (f.derived) {
+      return <input id={id} className="field" readOnly tabIndex={-1} value={derivedValue(row, f)} placeholder="Tự hiện theo lựa chọn bên cạnh" style={{ background: "#f1f5fa" }} />;
+    }
     if (f.type === "select") {
+      const enabled = isEnabled(row, f);
       return (
-        <select id={id} className="field" value={row[f.key] ?? ""} onChange={(e) => setCell(i, f.key, e.target.value)}>
-          <option value="">{f.placeholder ?? `Chọn ${f.label}`}</option>
+        <select
+          id={id}
+          className="field"
+          value={row[f.key] ?? ""}
+          disabled={!enabled}
+          title={enabled ? undefined : "Chỉ chọn được khi Chủng loại máy là Máy xúc"}
+          onChange={(e) => setCell(i, f.key, e.target.value)}
+        >
+          <option value="">{enabled ? (f.placeholder ?? `Chọn ${f.label}`) : "—"}</option>
           {(options[f.key] ?? []).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -440,6 +520,17 @@ export function CatalogDesignModal({
   return (
     <>
     <Shell title={title} description={description} busy={busy} wide={fields.length > 6} onClose={onClose} onConfirm={submit}>
+      {draft.pending && (
+        <DraftBanner
+          savedAt={draft.pending.savedAt}
+          summary={`${draft.pending.data.length} dòng`}
+          onRestore={() => {
+            const d = draft.restore();
+            if (d?.length) setRows(d.map((r) => ({ ...emptyRow(fields), ...r })));
+          }}
+          onDiscard={draft.discard}
+        />
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         {/* Chỉnh sửa = sửa dữ liệu ĐÃ CÓ, không thêm/bớt dòng */}
         {!isEdit && config.canCreate !== false && (
@@ -519,12 +610,13 @@ export function CatalogDesignModal({
     </Shell>
     {quickOpen && (
       <CatalogQuickImportDialog
-        fields={fields}
+        fields={fields.filter((f) => !f.derived)}
         options={options}
         nounPhrase={config.nounPhrase}
         codeField={codeField}
         onAdd={addQuickRows}
         onClose={() => setQuickOpen(false)}
+        onOptionsChanged={loadOptions}
       />
     )}
     </>

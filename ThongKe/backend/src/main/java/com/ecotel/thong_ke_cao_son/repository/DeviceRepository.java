@@ -27,6 +27,16 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     /** Có máy nào đang dùng một trong các gầu xúc này không — chặn xoá gầu xúc đang gán. */
     boolean existsByBucketIdIn(java.util.Collection<Long> bucketIds);
 
+    /** Đổi Gầu xúc của chủng loại máy xúc → ghi lại dung tích gầu cho mọi máy đang gán chủng loại đó. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Device d SET d.bucketCapacity = :capacity WHERE d.excavatorType.id = :typeId")
+    int updateBucketCapacityByExcavatorType(@Param("typeId") Long typeId, @Param("capacity") java.math.BigDecimal capacity);
+
+    /** Xoá chủng loại máy xúc → các máy đang gán được bỏ gán (giữ nguyên dung tích gầu đã có). */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Device d SET d.excavatorType = null WHERE d.excavatorType.id IN :typeIds")
+    int clearExcavatorType(@Param("typeIds") java.util.Collection<Long> typeIds);
+
     @Query("""
         SELECT d FROM Device d
         LEFT JOIN d.department dep

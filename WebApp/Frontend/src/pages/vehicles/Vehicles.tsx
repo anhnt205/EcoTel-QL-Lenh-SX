@@ -56,6 +56,7 @@ import { STATUS_DEVICE_OPTIONS } from "../../utils/const";
 import SearchInput from "../../components/SearchInput";
 import { parseAxiosError } from "../../utils/handleApiError";
 import AssetEbook from "../../components/common/AssetEbook";
+import SearchSelectField from "../../components/design/SearchSelectField";
 
 const containerStyle = {
   width: "100%",
@@ -773,32 +774,18 @@ const Vehicles: React.FC = () => {
                       formik.touched.capacity && formik.errors.capacity
                     }
                   />
-                  <TextField
-                    fullWidth
-                    select
-                    id="status"
-                    name="status"
+                  <SearchSelectField
                     label="Trạng thái"
-                    value={formik.values.status || StatusDeviceEnum.AVAILABLE}
-                    onChange={formik.handleChange}
-                    error={
-                      formik.touched.status && Boolean(formik.errors.status)
-                    }
-                    helperText={formik.touched.status && formik.errors.status}
-                  >
-                    {STATUS_DEVICE_OPTIONS.map((o) => (
-                      <MenuItem
-                        key={o.label}
-                        value={o.label}
-                        disabled={
-                          o.label === StatusDeviceEnum.IN_USE &&
-                          user?.role === RoleEnum.MANAGER
-                        }
-                      >
-                        {o.value}
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                    value={String(formik.values.status || StatusDeviceEnum.AVAILABLE)}
+                    onChange={(v) => formik.setFieldValue("status", v)}
+                    error={formik.touched.status && Boolean(formik.errors.status)}
+                    helperText={formik.touched.status && (formik.errors.status as string | undefined)}
+                    options={STATUS_DEVICE_OPTIONS.map((o) => ({
+                      value: o.label,
+                      label: o.value,
+                      disabled: o.label === StatusDeviceEnum.IN_USE && user?.role === RoleEnum.MANAGER,
+                    }))}
+                  />
                   <Autocomplete
                     fullWidth
                     options={departments}

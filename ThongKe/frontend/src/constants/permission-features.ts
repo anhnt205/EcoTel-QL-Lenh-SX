@@ -82,9 +82,11 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "devices", label: "Thông tin xe" },
           { resource: "devices", label: "Thông tin máy" },
           { resource: "vehicle-types", label: "Chủng loại xe" },
+          { resource: "machine-types", label: "Chủng loại máy" },
+          { resource: "excavator-types", label: "Chủng loại máy xúc" },
+          { resource: "vehicle-fuel-classes", label: "Chủng loại xe (NL)" },
           { resource: "vehicle-rank-groups", label: "Nhóm hạng xe/máy" },
           { resource: "vehicle-ranks", label: "Hạng xe/máy" },
-          { resource: "excavator-buckets", label: "Gầu xúc" },
         ],
       },
       {
@@ -99,8 +101,6 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
         items: [
           { resource: "ttl-clh-items", label: "TTL CLH" },
           { resource: "seam-groups", label: "Nhóm vỉa" },
-          // Không còn trong menu, nhưng quyền đọc vẫn cần cho ô chọn Chủng loại xe (NL), ĐMNL, Mô hình
-          { resource: "vehicle-fuel-classes", label: "Chủng loại xe (NL) — dữ liệu tham chiếu" },
           { resource: "coefficients", label: "Hệ số" },
           { resource: "coal-coefficients", label: "Hệ số Than TKE trừ đá / KCS" },
           { resource: "waste-rock-coefficients", label: "Hệ số đá thải" },

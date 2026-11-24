@@ -27,7 +27,7 @@ const RequireModule = ({ module, children }: Props) => {
         Bạn không có quyền xem mục này
       </Typography>
       <Typography color="text.secondary">
-        Liên hệ quản trị viên để được cấp quyền (Phòng ban → Chức vụ → Cán bộ nhân viên).
+        Liên hệ quản trị viên để được cấp quyền (Phòng ban → Chức danh → Cán bộ nhân viên).
       </Typography>
     </Box>
   );

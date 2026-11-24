@@ -14,22 +14,27 @@ const { safeRegex } = require('../utils/escapeRegex');
 router.post('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, res, next) => {
     try {
         const { name, note } = req.body;
+        const code = String(req.body.code ?? '').trim();
 
         const existingPosition = await Position.findOne({ name });
         if (existingPosition) {
-            req.logger.warn(`⚠️ Chức vụ đã tồn tại: ${name}`);
-            return res.status(400).send({ status: 'error', message: 'Chức vụ đã tồn tại' });
+            req.logger.warn(`⚠️ Chức danh đã tồn tại: ${name}`);
+            return res.status(400).send({ status: 'error', message: 'Chức danh đã tồn tại' });
+        }
+        if (code && await Position.findOne({ code }).collation({ locale: 'vi', strength: 2 })) {
+            return res.status(400).send({ status: 'error', message: 'Mã chức danh đã tồn tại' });
         }
 
         const newPosition = new Position({
+            code: code || undefined,
             name,
             note
         });
         await newPosition.save();
-        req.logger.info(`✅ Tạo chức vụ thành công: ${newPosition.name}`);
+        req.logger.info(`✅ Tạo chức danh thành công: ${newPosition.name}`);
         res.status(200).send({ status: 'success', message: 'Tạo thành công' });
     } catch (err) {
-        req.logger.error('❌ Lỗi khi tạo chức vụ', err);
+        req.logger.error('❌ Lỗi khi tạo chức danh', err);
         res.status(500).send({ status: 'error', message: err.message, stack: err.stack });
     }
 });
@@ -59,7 +64,7 @@ router.delete('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req
             message: `Đã xóa ${result.deletedCount} bản ghi`
         });
     } catch (err) {
-        req.logger.error('❌ Lỗi khi xóa chức vụ', err);
+        req.logger.error('❌ Lỗi khi xóa chức danh', err);
         res.status(500).send({ status: 'error', message: err.message, stack: err.stack });
     }
 });
@@ -67,20 +72,26 @@ router.delete('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req
 router.put('/:id', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, res, next) => {
     try {
         const user = req.user;
+        if (req.body.code !== undefined) {
+            req.body.code = String(req.body.code ?? '').trim();
+            if (req.body.code && await Position.findOne({ code: req.body.code, _id: { $ne: req.params.id } }).collation({ locale: 'vi', strength: 2 })) {
+                return res.status(400).send({ status: 'error', message: 'Mã chức danh đã tồn tại' });
+            }
+        }
         const position = await Position.findByIdAndUpdate(req.params.id, req.body, { new: true });
 
         if (!position) {
-            req.logger.warn(`⚠️ Cập nhật thất bại - Không tìm thấy chức vụ với ID: ${req.params.id}`);
+            req.logger.warn(`⚠️ Cập nhật thất bại - Không tìm thấy chức danh với ID: ${req.params.id}`);
             return res.status(404).send({ status: 'error', message: 'Sửa thất bại ' });
         }
 
-        req.logger.info(`✅ ${user?.username} Cập nhật chức vụ thành công cho ID: ${req.params.id}`);
+        req.logger.info(`✅ ${user?.username} Cập nhật chức danh thành công cho ID: ${req.params.id}`);
         res.status(200).json({
             status: 'success',
             message: 'Sửa thành công'
         });
     } catch (err) {
-        req.logger.error('❌ Lỗi khi cập nhật chức vụ', err);
+        req.logger.error('❌ Lỗi khi cập nhật chức danh', err);
         res.status(500).send({ status: 'error', message: err.message, stack: err.stack });
     }
 });
@@ -98,12 +109,14 @@ router.get('/', verifyToken, async (req, res) => {
         req.logger.info(`✅ Load thành công`);
         res.status(200).send({ status: 'success', data: positions });
     } catch (err) {
-        req.logger.error('❌ Lỗi khi lấy danh sách chức vụ', err);
+        req.logger.error('❌ Lỗi khi lấy danh sách chức danh', err);
         res.status(500).send({ status: 'error', message: err.message, stack: err.stack });
     }
 });
 const columnMapping = {
-    'Tên chức danh': 'name',
+    'Mã chức danh': 'code',
+    'Chức danh': 'name',
+    'Tên chức danh': 'name', // tên cột cũ — vẫn nhận file Excel xuất trước đây
     'Mô tả': 'note',
 };
 router.post('/importFile', upload.single('file'), verifyToken, async (req, res) => {
@@ -122,6 +135,24 @@ router.post('/importFile', upload.single('file'), verifyToken, async (req, res) 
         const mappedHeaders = headers.map(header => columnMapping[header] || header);
         const data = xlsx.utils.sheet_to_json(worksheet, { header: mappedHeaders, range: 1 });
         const dataImport = data.filter(row => row.name);
+        dataImport.forEach(row => { if (row.code !== undefined) row.code = String(row.code).trim(); });
+
+        // Mã chức danh không được trùng giữa các dòng trong file, hay với chức danh KHÁC đã có
+        const codeOwner = new Map();
+        for (const row of dataImport) {
+            if (!row.code) { delete row.code; continue; }
+            const key = row.code.toLowerCase();
+            if (codeOwner.has(key) && codeOwner.get(key) !== row.name) {
+                return res.status(400).json({ status: 'error', message: `Mã chức danh "${row.code}" bị trùng trong file` });
+            }
+            codeOwner.set(key, row.name);
+        }
+        for (const [key, ownerName] of codeOwner) {
+            const clash = await Position.findOne({ code: key, name: { $ne: ownerName } }).collation({ locale: 'vi', strength: 2 });
+            if (clash) {
+                return res.status(400).json({ status: 'error', message: `Mã chức danh "${clash.code}" đã dùng cho chức danh "${clash.name}"` });
+            }
+        }
 
         if (dataImport.length === 0) {
             req.logger.warn("⚠️ Import file thất bại - Không tìm thấy dữ liệu hợp lệ.");
@@ -172,11 +203,13 @@ router.post('/exportFile', verifyToken, restrictTo(ROLE.MANAGER,ROLE.ADMIN,ROLE.
         const worksheet = workbook.addWorksheet('DS.vat_lieu');
 
         worksheet.columns = [
-            { header: 'Tên chức danh', key: 'name', width: 20 },
+            { header: 'Mã chức danh', key: 'code', width: 20 },
+            { header: 'Chức danh', key: 'name', width: 20 },
             { header: 'Mô tả', key: 'note', width: 20 },
         ];
 
         const formattedDevices = (data || []).map(item => ({
+            code: item?.code || '',
             name: item?.name || '',
             note: item?.note || '',
         }));

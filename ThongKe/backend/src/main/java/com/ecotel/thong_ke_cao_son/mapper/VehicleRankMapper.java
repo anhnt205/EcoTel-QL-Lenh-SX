@@ -13,6 +13,7 @@ public interface VehicleRankMapper {
     // Bảng hiển thị TÊN nhóm hạng xe; chỉ biểu mẫu mới cần id.
     @Mapping(target = "vehicleRankGroupId", source = "vehicleRankGroup.id")
     @Mapping(target = "vehicleRankGroupName", source = "vehicleRankGroup.name")
+    @Mapping(target = "vehicleRankGroupCode", source = "vehicleRankGroup.code")
     // Danh mục này không có trường tên riêng — xem javadoc `name` ở response.
     @Mapping(target = "name", source = "code")
     VehicleRankResponse toResponse(VehicleRank entity);

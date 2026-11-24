@@ -41,6 +41,10 @@ public class DeviceResponse {
     String fuelClassName;
     Long vehicleTypeId;
     String vehicleTypeName;
+    Long machineTypeId;
+    String machineTypeName;
+    Long excavatorTypeId;
+    String excavatorTypeName;
     Long vehicleRankId;
     String vehicleRankName;
     Long categoryClassId;

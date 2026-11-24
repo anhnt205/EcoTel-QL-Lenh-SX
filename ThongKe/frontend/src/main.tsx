@@ -4,6 +4,13 @@ import "./styles/global.css";
 import "./styles/tk-skin.css";
 import "./styles/excel-filter.css";
 import App from "./app";
+import { installGridKeyboard } from "./lib/gridKeyboard";
+import { installSelectSearch } from "./lib/selectSearch";
+
+// Mọi bảng: mũi tên di chuyển giữa các ô, dán nhiều ô từ Excel, Ctrl+C ô đang chọn (xem lib/gridKeyboard.ts).
+installGridKeyboard();
+// Mọi ô chọn (<select>) của màn danh mục có ô tìm kiếm khi mở (xem lib/selectSearch.ts).
+installSelectSearch();
 
 // Giao diện THỐNG NHẤT toàn phần mềm theo thiết kế (Arial 13px, nền xanh nhạt, bảng đầu xanh...):
 // gắn class lên <body> để cả popup/dropdown (vẽ ra document.body) cũng nhận cùng kiểu.

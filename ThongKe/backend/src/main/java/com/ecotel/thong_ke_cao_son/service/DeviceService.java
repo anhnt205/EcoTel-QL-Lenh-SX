@@ -10,7 +10,9 @@ import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.mapper.DeviceMapper;
 import com.ecotel.thong_ke_cao_son.model.Device;
+import com.ecotel.thong_ke_cao_son.model.DeviceType;
 import com.ecotel.thong_ke_cao_son.model.ExcavatorBucket;
+import com.ecotel.thong_ke_cao_son.model.ExcavatorType;
 import com.ecotel.thong_ke_cao_son.repository.DepartmentRepository;
 import com.ecotel.thong_ke_cao_son.repository.ExcavatorBucketRepository;
 import com.ecotel.thong_ke_cao_son.repository.DeviceModelRepository;
@@ -47,6 +49,9 @@ public class DeviceService {
     private final VehicleFuelClassRepository fuelClassRepository;
     private final VehicleCategoryClassRepository categoryClassRepository;
     private final VehicleTypeRepository vehicleTypeRepository;
+    private final com.ecotel.thong_ke_cao_son.repository.MachineTypeRepository machineTypeRepository;
+    private final com.ecotel.thong_ke_cao_son.repository.ExcavatorTypeRepository excavatorTypeRepository;
+    private final VehicleCategoryClassService categoryClassService;
     private final VehicleRankRepository vehicleRankRepository;
     private final ExcavatorBucketRepository bucketRepository;
 
@@ -129,9 +134,15 @@ public class DeviceService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy loại thiết bị với id: " + r.getCategoryId())));
         } else if (d.getCategory() == null && r.getCategoryGroup() != null) {
             // Thiết bị mới không chọn loại: gán loại đầu tiên của nhóm (XE/MAY) để thiết bị vẫn thuộc đúng danh mục Xe/Máy.
+            // Nhóm chưa có loại nào (DB mới/đã dọn): tự tạo 1 loại mặc định thay vì báo lỗi — người dùng không cần biết "loại thiết bị".
             d.setCategory(deviceTypeRepository.findFirstByGroupOrderByIdAsc(r.getCategoryGroup())
-                    .orElseThrow(() -> new BadRequestException("Chưa có loại thiết bị nào thuộc nhóm " + r.getCategoryGroup()
-                            + " — hãy tạo loại thiết bị trước")));
+                    .orElseGet(() -> {
+                        DeviceType t = new DeviceType();
+                        t.setGroup(r.getCategoryGroup());
+                        t.setName(r.getCategoryGroup() == DeviceGroup.XE ? "Xe" : "Máy");
+                        t.setCode(r.getCategoryGroup().name());
+                        return deviceTypeRepository.save(t);
+                    }));
         }
         if (r.getMaterialId() != null) {
             d.setMaterial(deviceModelRepository.findById(r.getMaterialId())
@@ -156,9 +167,12 @@ public class DeviceService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại xe id: " + r.getVehicleTypeId())));
             d.setVehicleRank(r.getVehicleRankId() == null ? null : vehicleRankRepository.findById(r.getVehicleRankId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hạng xe id: " + r.getVehicleRankId())));
-            d.setCategoryClass(r.getCategoryClassId() == null ? null : categoryClassRepository.findById(r.getCategoryClassId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại xe + phân loại id: " + r.getCategoryClassId())));
+            // Chủng loại xe + Phân loại: TỰ NỐI "<Chủng loại xe (NL)>_<Nhóm hạng xe>" (vd CAT773E_C), không nhập tay (2026-11-24)
+            d.setCategoryClass(categoryClassService.ensureFor(d.getFuelClass(), d.getVehicleRank()));
         } else if (r.getCategoryGroup() == DeviceGroup.MAY) {
+            // Chủng loại máy (danh mục Chủng loại máy): ô trống = bỏ gán
+            d.setMachineType(r.getMachineTypeId() == null ? null : machineTypeRepository.findById(r.getMachineTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại máy id: " + r.getMachineTypeId())));
             // Gầu xúc chọn từ danh mục: ô trống = bỏ gán gầu, nhưng KHÔNG xoá dung tích gầu cũ (dữ liệu đồng bộ từ DSMAY).
             ExcavatorBucket bucket = r.getBucketId() == null ? null : bucketRepository.findById(r.getBucketId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy gầu xúc id: " + r.getBucketId()));
@@ -166,10 +180,20 @@ public class DeviceService {
             // Hạng xe/máy: danh mục dùng chung cho Xe và Máy; ô trống = bỏ gán
             d.setVehicleRank(r.getVehicleRankId() == null ? null : vehicleRankRepository.findById(r.getVehicleRankId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hạng xe/máy id: " + r.getVehicleRankId())));
-            if (bucket != null && bucket.getCapacity() != null) {
+            // Chủng loại máy xúc (danh mục Chủng loại máy xúc): ô trống = bỏ gán
+            ExcavatorType excavatorType = r.getExcavatorTypeId() == null ? null : excavatorTypeRepository.findById(r.getExcavatorTypeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại máy xúc id: " + r.getExcavatorTypeId()));
+            ExcavatorType prevExcavatorType = d.getExcavatorType();
+            d.setExcavatorType(excavatorType);
+            // Gầu xúc (m³) của máy CHỈ ĐỌC (2026-11-24): lấy theo chủng loại máy xúc đã gán; chưa gán thì giữ nguyên giá trị hiện có
+            // (dữ liệu đồng bộ từ DSMAY); gầu cũ (bucketId, đã bỏ khỏi giao diện) chỉ còn dùng khi gọi API trực tiếp.
+            if (excavatorType != null) {
+                d.setBucketCapacity(excavatorType.getBucketCapacity());
+            } else if (prevExcavatorType != null) {
+                // Bỏ chọn chủng loại máy xúc đã gán → Gầu xúc (lấy theo chủng loại đó) cũng bỏ theo
+                d.setBucketCapacity(null);
+            } else if (bucket != null && bucket.getCapacity() != null) {
                 d.setBucketCapacity(bucket.getCapacity());
-            } else if (r.getBucketCapacity() != null) {
-                d.setBucketCapacity(r.getBucketCapacity());
             }
         }
     }

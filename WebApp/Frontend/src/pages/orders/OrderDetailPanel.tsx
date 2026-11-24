@@ -43,7 +43,7 @@ const Person = ({ title, person }: { title: string; person?: any }) => (
     <Typography sx={{ fontSize: 12, color: "#475569" }}>
       Số thẻ: <b>{person?.salaryCode || "—"}</b>
       {"  ·  "}
-      Chức vụ: <b>{person?.position?.name || "—"}</b>
+      Chức danh: <b>{person?.position?.name || "—"}</b>
     </Typography>
   </Box>
 );

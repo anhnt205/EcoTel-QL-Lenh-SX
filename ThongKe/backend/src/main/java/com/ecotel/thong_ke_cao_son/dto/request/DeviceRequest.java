@@ -54,6 +54,8 @@ public class DeviceRequest {
     Long fuelClassId;
     /** Chủng loại xe — gốc khoá cột Mô hình và Năng suất xe. */
     Long vehicleTypeId;
+    Long machineTypeId;
+    Long excavatorTypeId;
     Long vehicleRankId;
     /** Chủng loại xe + Phân loại. */
     Long categoryClassId;

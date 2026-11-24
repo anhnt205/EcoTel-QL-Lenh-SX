@@ -24,6 +24,8 @@ public class VehicleRankResponse {
     Long vehicleRankGroupId;
     /** Tên — bảng danh mục hiển thị theo quy ước "<khoá bỏ Id>Name". */
     String vehicleRankGroupName;
+    /** Mã nhóm hạng xe — ghép vào Chủng loại xe + Phân loại (vd CAT773E_C). */
+    String vehicleRankGroupCode;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

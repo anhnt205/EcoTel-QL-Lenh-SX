@@ -15,7 +15,7 @@ interface Props {
   onCleared?: () => void;
 }
 
-// Khối thông tin trong form Cán bộ nhân viên: quyền được TỰ ĐỘNG cấp theo (phòng ban, chức vụ) đã chọn.
+// Khối thông tin trong form Cán bộ nhân viên: quyền được TỰ ĐỘNG cấp theo (phòng ban, chức danh) đã chọn.
 // Chỉnh quyền ở Cài đặt hệ thống → Phân quyền; ở đây chỉ cho biết cán bộ sẽ nhận quyền gì.
 const UserAccessInfo = ({ departmentId, positionId, userId, hasCustomPermissions, onCleared }: Props) => {
   const queryClient = useQueryClient();
@@ -28,7 +28,7 @@ const UserAccessInfo = ({ departmentId, positionId, userId, hasCustomPermissions
     mutationFn: async () => (await api.delete(`/permissions/users/${userId}/custom-permissions`)).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
-      showSuccessAlert("Đã bỏ quyền riêng — tài khoản ăn theo chức vụ của phòng ban");
+      showSuccessAlert("Đã bỏ quyền riêng — tài khoản ăn theo chức danh của phòng ban");
       onCleared?.();
     },
     onError: (e: any) => showErrorAlert(e?.response?.data?.message || e?.message || "Thất bại"),
@@ -40,29 +40,29 @@ const UserAccessInfo = ({ departmentId, positionId, userId, hasCustomPermissions
   let message: React.ReactNode;
   let severity: "info" | "success" | "warning" = "info";
   if (!departmentId || !positionId) {
-    message = "Chọn phòng ban và chức vụ: tài khoản sẽ tự động được phân quyền theo chức vụ trong phòng ban đó.";
+    message = "Chọn phòng ban và chức danh: tài khoản sẽ tự động được phân quyền theo chức danh trong phòng ban đó.";
   } else if (!dept) {
     message = "Đang tải cấu hình phân quyền…";
   } else if (!grant) {
     severity = "warning";
     message = (
       <>
-        Phòng ban "{dept.name}" chưa chọn chức vụ này nên tài khoản vẫn theo quyền vai trò cũ. Vào <b>Hệ thống → Phân quyền →
-        Phòng ban</b> để thêm chức vụ vào phòng ban.
+        Phòng ban "{dept.name}" chưa chọn chức danh này nên tài khoản vẫn theo quyền vai trò cũ. Vào <b>Hệ thống → Phân quyền →
+        Phòng ban</b> để thêm chức danh vào phòng ban.
       </>
     );
   } else if (!grant.configured) {
     severity = "warning";
     message = (
       <>
-        Chức vụ đã được phòng ban chọn nhưng chưa tick quyền — tài khoản vẫn theo quyền vai trò cũ. Vào <b>Hệ thống → Phân
-        quyền → Chức vụ</b> để tick Thêm/Xem/Sửa/Xoá.
+        Chức danh đã được phòng ban chọn nhưng chưa tick quyền — tài khoản vẫn theo quyền vai trò cũ. Vào <b>Hệ thống → Phân
+        quyền → Chức danh</b> để tick Thêm/Xem/Sửa/Xoá.
       </>
     );
   } else {
     severity = "success";
     const n = (grant.permissions || []).filter((p) => p.r || p.c || p.u || p.d).length;
-    message = `Tài khoản tự động nhận quyền của chức vụ này trong phòng ban "${dept.name}" (${n} chức năng).`;
+    message = `Tài khoản tự động nhận quyền của chức danh này trong phòng ban "${dept.name}" (${n} chức năng).`;
   }
 
   return (
@@ -81,7 +81,7 @@ const UserAccessInfo = ({ departmentId, positionId, userId, hasCustomPermissions
             </Button>
           }
         >
-          Tài khoản này còn một bộ quyền riêng từ cách phân quyền cũ và đang được ưu tiên hơn quyền theo chức vụ.
+          Tài khoản này còn một bộ quyền riêng từ cách phân quyền cũ và đang được ưu tiên hơn quyền theo chức danh.
         </Alert>
       )}
     </Box>
