@@ -1,12 +1,8 @@
 // Kiểm tra middleware phân quyền với dữ liệu giả (không cần MongoDB).
 jest.mock('../models/User', () => ({ findById: jest.fn() }));
-jest.mock('../models/Position', () => ({ findById: jest.fn() }));
-jest.mock('../models/Department', () => ({ findById: jest.fn() }));
 jest.mock('jsonwebtoken', () => ({ verify: jest.fn(() => ({ userId: 'u1' })) }));
 
 const User = require('../models/User');
-const Position = require('../models/Position');
-const Department = require('../models/Department');
 const { enforceWrites, enforceRead, permissionFieldsGuard } = require('../middleware/permission');
 
 // User.findById(...).populate(...).populate(...) -> resolve actor
@@ -34,8 +30,11 @@ const run = async (mw, req) => {
 };
 
 const row = (module, c, r, u, d) => ({ module, c, r, u, d });
+// Cán bộ ở phòng ban `allowed` (đã nạp positionGrants), chức vụ p1 được phòng ban cấp `permissions`
 const actorWith = (role, permissions, extra = {}) => ({
-    _id: 'u1', username: 'u', role, active: true, position: { _id: 'p1', name: 'CV', permissions }, ...extra,
+    _id: 'u1', username: 'u', role, active: true, position: { _id: 'p1', name: 'CV' },
+    department: { _id: 'd1', name: 'PB', allowedModules: extra.allowed, positionGrants: [{ position: 'p1', permissions }] },
+    ...extra,
 });
 
 beforeEach(() => { jest.clearAllMocks(); });
@@ -80,7 +79,7 @@ describe('enforceWrites', () => {
     });
     test('quyền chức vụ ngoài phạm vi phòng ban không có hiệu lực', async () => {
         const a = actorWith('manager', [row('jobs', true, true, true, true)]);
-        a.position.department = { _id: 'd1', name: 'PB', allowedModules: ['orders'] };
+        a.department.allowedModules = ['orders'];
         actorIs(a);
         expect((await run(mw, mkReq('POST', '/', {}))).res.statusCode).toBe(403);
     });
@@ -99,50 +98,31 @@ describe('enforceRead', () => {
 });
 
 describe('permissionFieldsGuard', () => {
-    test('không phải admin: bỏ hết trường phân quyền, không báo lỗi', async () => {
-        actorIs(actorWith('manager', []));
-        const req = mkReq('PUT', '/update/aaaaaaaaaaaaaaaaaaaaaaaa', { fullName: 'x', permissions: [row('jobs', true, true, true, true)], customPermissions: true, allowedModules: ['jobs'] });
-        const r = await run(permissionFieldsGuard('user'), req);
-        expect(r.nexted).toBe(true);
-        expect(req.body).toEqual({ fullName: 'x' });
+    test('bỏ hết trường phân quyền khỏi body của MỌI người gọi (kể cả admin) — chỉ API /api/permissions mới ghi', async () => {
+        for (const kind of ['user', 'department', 'position']) {
+            const req = mkReq('PUT', '/update/aaaaaaaaaaaaaaaaaaaaaaaa', {
+                fullName: 'x', permissions: [row('jobs', true, true, true, true)], customPermissions: true,
+                allowedModules: ['jobs'], positionGrants: [{ position: 'p1' }],
+            });
+            const r = await run(permissionFieldsGuard(kind), req);
+            expect(r.nexted).toBe(true);
+            expect(req.body).toEqual({ fullName: 'x' });
+        }
     });
-    test('body không có trường phân quyền -> không làm gì, không tra CSDL', async () => {
-        const req = mkReq('PUT', '/abc', { name: 'x' });
-        const r = await run(permissionFieldsGuard('department'), req);
-        expect(r.nexted).toBe(true);
-        expect(User.findById).not.toHaveBeenCalled();
-    });
-    test('admin: module lạ -> 400', async () => {
-        actorIs({ _id: 'a', username: 'a', role: 'admin', active: true });
-        const r = await run(permissionFieldsGuard('department'), mkReq('POST', '/', { allowedModules: ['orders', 'khong-co'] }));
-        expect(r.nexted).toBe(false);
-        expect(r.res.statusCode).toBe(400);
-        expect(r.res.body.message).toContain('khong-co');
-    });
-    test('admin: quyền chức vụ bị giới hạn theo phòng ban được chọn, chuẩn hoá C/U/D => R', async () => {
-        actorIs({ _id: 'a', username: 'a', role: 'admin', active: true });
-        Department.findById.mockReturnValue(selectable({ allowedModules: ['jobs'] }));
-        const deptId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
-        const req = mkReq('POST', '/', { name: 'CV', department: deptId, permissions: [row('jobs', true, false, false, false), row('orders', true, true, true, true)] });
-        const r = await run(permissionFieldsGuard('position'), req);
-        expect(r.nexted).toBe(true);
-        expect(req.body.permissions).toEqual([{ module: 'jobs', c: true, r: true, u: false, d: false }]);
-    });
-    test('admin: sửa chức vụ không gửi department thì lấy phòng ban hiện có của chức vụ để giới hạn', async () => {
-        actorIs({ _id: 'a', username: 'a', role: 'admin', active: true });
-        Position.findById.mockReturnValue(selectable({ department: 'cccccccccccccccccccccccc' }));
-        Department.findById.mockReturnValue(selectable({ allowedModules: ['orders'] }));
-        const req = mkReq('PUT', '/aaaaaaaaaaaaaaaaaaaaaaaa', { permissions: [row('jobs', false, true, false, false), row('orders', false, true, false, false)] });
+    test('chức vụ: bỏ cả trường department cũ (chức vụ không còn thuộc phòng ban nào)', async () => {
+        const req = mkReq('POST', '/', { name: 'CV', note: 'n', department: 'bbbbbbbbbbbbbbbbbbbbbbbb' });
         await run(permissionFieldsGuard('position'), req);
-        expect(req.body.permissions.map((p) => p.module)).toEqual(['orders']);
+        expect(req.body).toEqual({ name: 'CV', note: 'n' });
     });
-    test('admin: permissions=null nghĩa là xoá cấu hình (giữ nguyên null)', async () => {
-        actorIs({ _id: 'a', username: 'a', role: 'admin', active: true });
-        const req = mkReq('PUT', '/aaaaaaaaaaaaaaaaaaaaaaaa', { permissions: null, allowedModules: null });
-        const r = await run(permissionFieldsGuard('position'), req);
-        expect(r.nexted).toBe(true);
-        expect(req.body.permissions).toBeNull();
-        expect(req.body.allowedModules).toBeNull();
+    test('phòng ban / cán bộ: trường department là dữ liệu thật nên được giữ', async () => {
+        const req = mkReq('PUT', '/abc', { name: 'x', department: 'bbbbbbbbbbbbbbbbbbbbbbbb' });
+        await run(permissionFieldsGuard('user'), req);
+        expect(req.body.department).toBe('bbbbbbbbbbbbbbbbbbbbbbbb');
+    });
+    test('GET/DELETE và body trống không bị đụng tới; không tra CSDL', async () => {
+        for (const m of ['GET', 'DELETE']) expect((await run(permissionFieldsGuard('user'), mkReq(m, '/', { permissions: [1] }))).nexted).toBe(true);
+        expect((await run(permissionFieldsGuard('user'), mkReq('POST', '/', undefined))).nexted).toBe(true);
+        expect(User.findById).not.toHaveBeenCalled();
     });
 });
 

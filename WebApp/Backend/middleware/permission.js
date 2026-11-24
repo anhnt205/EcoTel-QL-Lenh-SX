@@ -1,19 +1,13 @@
 const jwt = require("jsonwebtoken");
-const mongoose = require("mongoose");
 const User = require("../models/User");
-const Position = require("../models/Position");
-const Department = require("../models/Department");
 const {
   effectivePermissions,
   hasModulePermission,
-  normalizeRows,
-  clampRows,
-  unknownModules,
   stripPermissionFields,
-  PERMISSION_FIELDS,
+  DEPARTMENT_ACCESS_POPULATE,
 } = require("../services/permissions");
 
-// Kiểm tra quyền MỚI (Phòng ban -> Chức vụ -> Cán bộ) ở phía máy chủ.
+// Kiểm tra quyền (Phòng ban -> Chức vụ) ở phía máy chủ.
 //
 // NGUYÊN TẮC AN TOÀN cho hệ thống đang chạy + app Mobile:
 //  - Chỉ áp dụng cho người ĐÃ được cấu hình quyền mới. Admin và người chưa cấu hình (mode "legacy") đi qua nguyên
@@ -34,8 +28,8 @@ const loadActor = async (req) => {
     if (!header.startsWith("Bearer")) return null;
     const decoded = jwt.verify(header.split(" ")[1], process.env.JWT_SECRET);
     const actor = await User.findById(decoded.userId)
-      .populate("department")
-      .populate({ path: "position", populate: { path: "department", select: "name code allowedModules" } });
+      .populate(DEPARTMENT_ACCESS_POPULATE)
+      .populate("position");
     if (actor && actor.active !== false) req._permActor = actor;
   } catch (_) {
     // token sai/hết hạn: để verifyToken của route trả 401
@@ -90,63 +84,20 @@ const enforceRead = (moduleKey, label) => async (req, res, next) => {
   }
 };
 
-const idFromPath = (path) => {
-  const m = /^\/(?:update\/)?([0-9a-fA-F]{24})\/?$/.exec(path || "");
-  return m ? m[1] : null;
-};
-const isOid = (v) => typeof v === "string" ? mongoose.isValidObjectId(v) : mongoose.isValidObjectId(String(v || ""));
-
 /**
- * Bảo vệ các trường phân quyền (allowedModules, permissions, customPermissions) trong body:
- *  - người gọi không phải admin: bỏ hết các trường này (không tự nâng quyền);
- *  - admin: kiểm tra module hợp lệ (400 nếu lạ), chuẩn hoá, và GIỚI HẠN theo phạm vi phòng ban
- *    (quyền của chức vụ/cán bộ không vượt ra ngoài module phòng ban được xem).
- * `null` nghĩa là "xoá cấu hình" (quay về quyền theo vai trò cũ).
+ * Các trường phân quyền (allowedModules, positionGrants, permissions, customPermissions) KHÔNG còn được ghi qua các API
+ * CRUD chung của Phòng ban / Chức vụ / Cán bộ: chỉ API riêng `/api/permissions/...` (cài đặt hệ thống, admin) mới ghi.
+ * Middleware này bỏ các trường đó khỏi body của mọi người gọi (kể cả admin) nên không ai tự nâng quyền hay ghi đè
+ * cấu hình bằng cách gửi kèm trong form danh mục cũ / app cũ. Với chức vụ còn bỏ thêm `department` (trường cũ, đã bỏ).
  * kind: "department" | "position" | "user".
  */
-const permissionFieldsGuard = (kind) => async (req, res, next) => {
+const permissionFieldsGuard = (kind) => (req, res, next) => {
   try {
     if (!["POST", "PUT", "PATCH"].includes(req.method)) return next();
     const body = req.body;
-    if (!body || typeof body !== "object" || !PERMISSION_FIELDS.some((f) => f in body)) return next();
-
-    const actor = await loadActor(req);
-    if (!actor || actor.role !== "admin") {
-      stripPermissionFields(body);
-      return next();
-    }
-
-    if (body.allowedModules !== undefined && body.allowedModules !== null) {
-      const bad = unknownModules(body.allowedModules);
-      if (bad.length) return res.status(400).send({ status: "error", message: `Module không hợp lệ: ${bad.join(", ")}` });
-      body.allowedModules = [...new Set(body.allowedModules)];
-    }
-
-    if (body.permissions !== undefined && body.permissions !== null) {
-      const bad = unknownModules((Array.isArray(body.permissions) ? body.permissions : []).map((r) => r && r.module));
-      if (bad.length) return res.status(400).send({ status: "error", message: `Module không hợp lệ: ${bad.join(", ")}` });
-
-      // phạm vi phòng ban để giới hạn
-      let allowed = null;
-      const existingId = idFromPath(req.path);
-      if (kind === "position") {
-        let deptId = body.department;
-        if (deptId === undefined && existingId) deptId = (await Position.findById(existingId).select("department"))?.department;
-        if (deptId && isOid(deptId)) allowed = (await Department.findById(deptId).select("allowedModules"))?.allowedModules ?? null;
-      } else if (kind === "user") {
-        let posId = body.position;
-        let deptId = body.department;
-        if (existingId && (posId === undefined || deptId === undefined)) {
-          const cur = await User.findById(existingId).select("position department");
-          if (posId === undefined) posId = cur?.position;
-          if (deptId === undefined) deptId = cur?.department;
-        }
-        const pos = posId && isOid(posId) ? await Position.findById(posId).select("department") : null;
-        const dId = pos?.department || deptId;
-        if (dId && isOid(dId)) allowed = (await Department.findById(dId).select("allowedModules"))?.allowedModules ?? null;
-      }
-      body.permissions = clampRows(normalizeRows(body.permissions), allowed);
-    }
+    if (!body || typeof body !== "object") return next();
+    stripPermissionFields(body);
+    if (kind === "position") delete body.department;
     return next();
   } catch (err) {
     return next(err);

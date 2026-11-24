@@ -6,7 +6,7 @@ const { AppError } = require('../utils/errorHandler');
 const { sendPasswordResetEmail } = require('../utils/email');
 const User = require('../models/User');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
-const { permissionsForClient } = require("../services/permissions");
+const { permissionsForClient, DEPARTMENT_ACCESS_POPULATE } = require("../services/permissions");
 const portalSso = require("../services/portalSso");
 const { escapeRegex } = require("../utils/escapeRegex");
 
@@ -47,7 +47,7 @@ const { escapeRegex } = require("../utils/escapeRegex");
 router.post('/register', async (req, res) => {
     try {
         const { username, password, email, gender, fullName, phone, avatar, signature,
-            salaryCode, department, position, role, active, customPermissions, permissions } = req.body;
+            salaryCode, department, position, role, active } = req.body;
 
         // Check if user already exists
         let user = await User.findOne({ username });
@@ -104,9 +104,7 @@ router.post('/register', async (req, res) => {
             position,
             gender,
             role,
-            active,
-            customPermissions,
-            permissions
+            active
         });
 
         // Hash password
@@ -390,14 +388,16 @@ router.patch('/reset-password/:token', async (req, res, next) => {
 router.get("/tk-token", verifyToken, async (req, res) => {
     try {
         const { canAccessThongKe, signTkToken } = require("../services/tkToken");
-        if (!canAccessThongKe(req.user)) {
+        // verifyToken chỉ populate phòng ban nhẹ; tính quyền cần thêm `positionGrants` của phòng ban -> nạp lại ở đây.
+        const actor = (await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate("position")) || req.user;
+        if (!canAccessThongKe(actor)) {
             return res.status(403).send({ status: "error", message: "Tài khoản không có quyền dùng phần mềm Thống kê" });
         }
         const secret = process.env.TK_AUTH_JWT_SECRET;
         if (!secret) {
             return res.status(503).send({ status: "error", message: "Chưa cấu hình liên thông Thống kê (TK_AUTH_JWT_SECRET)" });
         }
-        const { token, expiresIn } = signTkToken(req.user, secret);
+        const { token, expiresIn } = signTkToken(actor, secret);
         res.status(200).json({ status: "success", data: { appToken: token, expiresIn } });
     } catch (err) {
         req.logger.error("❌ Lỗi cấp token Thống kê", err);
@@ -407,7 +407,7 @@ router.get("/tk-token", verifyToken, async (req, res) => {
 
 router.get('/me', verifyToken, async (req, res, next) => {
     try {
-        const user = await User.findById(req.userId).populate("department").populate({ path: "position", populate: { path: "department", select: "name code allowedModules" } })
+        const user = await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate("position")
         req.logger.info(`🔥 Load dữ liệu  người dùng thành công ${user.username}`);
         res.status(200).json({
             status: 'success',

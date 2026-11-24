@@ -1,13 +1,17 @@
 const {
-    normalizeRows, unknownModules, clampRows, effectivePermissions, hasModulePermission,
+    normalizeRows, unknownModules, clampRows, effectivePermissions, hasModulePermission, findGrant,
     toTkPermissions, canAccessThongKeCustom, permissionsForClient, stripPermissionFields,
 } = require('../services/permissions');
 const { MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES } = require('../config/modules');
 
 const row = (module, c, r, u, d) => ({ module, c, r, u, d });
-const dept = (allowedModules) => ({ _id: 'd1', name: 'PB', code: 'PB', allowedModules });
-const pos = (permissions, department) => ({ _id: 'p1', name: 'CV', permissions, department });
+// Phòng ban đã nạp positionGrants: grants = [{ position, permissions }]
+const dept = (allowedModules, grants) => ({ _id: 'd1', name: 'PB', code: 'PB', allowedModules, positionGrants: grants });
+const grant = (position, permissions) => ({ position, permissions });
 const usr = (o = {}) => ({ _id: 'u1', username: 'u', role: 'manager', ...o });
+// Cán bộ ở phòng ban có `allowed` module, chức vụ p1 được phòng ban cấp `rows`
+const withGrant = (rows, allowed, extra = {}) =>
+    usr({ position: { _id: 'p1', name: 'CV' }, department: dept(allowed, [grant('p1', rows)]), ...extra });
 
 describe('danh sách module', () => {
     test('khoá duy nhất, mỗi module tk-* có resource Thống kê hợp lệ', () => {
@@ -43,20 +47,38 @@ describe('normalizeRows / clampRows / unknownModules', () => {
     });
 });
 
-describe('effectivePermissions', () => {
+describe('findGrant', () => {
+    test('tìm theo id chức vụ (chuỗi, ObjectId-like hoặc đã populate); không có thì null', () => {
+        const d = dept(['orders'], [grant({ _id: 'p1', toString: () => 'p1' }, [])]);
+        expect(findGrant(d, 'p1')).not.toBeNull();
+        expect(findGrant(d, { _id: 'p1' })).not.toBeNull();
+        expect(findGrant(d, 'p2')).toBeNull();
+        expect(findGrant(dept(['orders']), 'p1')).toBeNull();
+        expect(findGrant(null, 'p1')).toBeNull();
+        expect(findGrant(d, undefined)).toBeNull();
+        expect(findGrant('chuoi-id', 'p1')).toBeNull();
+    });
+});
+
+describe('effectivePermissions (2 cấp: phòng ban -> chức vụ)', () => {
     test('admin luôn toàn quyền (mode full)', () => {
-        const e = effectivePermissions(usr({ role: 'admin', position: pos([], dept([])) }));
+        const e = effectivePermissions(withGrant([], [], { role: 'admin' }));
         expect(e.mode).toBe('full');
         expect(hasModulePermission(e, 'system', 'd')).toBe(true);
     });
     test('chưa cấu hình gì -> legacy (chạy theo vai trò cũ)', () => {
         expect(effectivePermissions(usr()).mode).toBe('legacy');
-        expect(effectivePermissions(usr({ position: pos(undefined, dept(['orders'])) })).mode).toBe('legacy');
-        expect(effectivePermissions(usr({ position: pos(null) })).mode).toBe('legacy');
         expect(effectivePermissions(null).mode).toBe('legacy');
+        // phòng ban chưa chọn chức vụ của cán bộ
+        expect(effectivePermissions(usr({ position: 'p1', department: dept(['orders'], [grant('p2', [row('orders', true, true, true, true)])]) })).mode).toBe('legacy');
+        // cán bộ chưa có chức vụ / chưa có phòng ban
+        expect(effectivePermissions(usr({ department: dept(['orders'], [grant('p1', [])]) })).mode).toBe('legacy');
+        expect(effectivePermissions(usr({ position: 'p1' })).mode).toBe('legacy');
+        // phòng ban chọn chức vụ nhưng CHƯA tick quyền (permissions = undefined) -> vẫn legacy, không bị khoá
+        expect(effectivePermissions(usr({ position: 'p1', department: dept(['orders'], [grant('p1', undefined)]) })).mode).toBe('legacy');
     });
-    test('ăn theo quyền chức vụ', () => {
-        const e = effectivePermissions(usr({ position: pos([row('orders', true, true, false, false)]) }));
+    test('ăn theo quyền của (phòng ban, chức vụ) của mình', () => {
+        const e = effectivePermissions(withGrant([row('orders', true, true, false, false)], ['orders', 'jobs']));
         expect(e.mode).toBe('custom');
         expect(e.source).toBe('position');
         expect(e.modules.orders).toEqual({ c: true, r: true, u: false, d: false });
@@ -64,37 +86,39 @@ describe('effectivePermissions', () => {
         expect(hasModulePermission(e, 'orders', 'd')).toBe(false);
         expect(hasModulePermission(e, 'jobs', 'r')).toBe(false);
     });
-    test('chức vụ đã cấu hình nhưng rỗng = không có quyền gì (khác với chưa cấu hình)', () => {
-        const e = effectivePermissions(usr({ position: pos([]) }));
+    test('cùng chức vụ nhưng ở phòng ban khác có quyền khác nhau', () => {
+        const a = withGrant([row('orders', true, true, true, true)], ['orders', 'jobs']);
+        const b = usr({ position: 'p1', department: { ...dept(['orders', 'jobs'], [grant('p1', [row('jobs', false, true, false, false)])]), _id: 'd2' } });
+        expect(Object.keys(effectivePermissions(a).modules)).toEqual(['orders']);
+        expect(Object.keys(effectivePermissions(b).modules)).toEqual(['jobs']);
+    });
+    test('chức vụ đã tick nhưng rỗng = không có quyền gì (khác với chưa cấu hình)', () => {
+        const e = effectivePermissions(withGrant([], ['orders']));
         expect(e.mode).toBe('custom');
         expect(e.modules).toEqual({});
     });
-    test('bật quyền riêng thì dùng quyền riêng, tắt thì ăn theo chức vụ', () => {
-        const p = pos([row('orders', false, true, false, false)]);
-        const mine = [row('jobs', true, true, true, true)];
-        const on = effectivePermissions(usr({ position: p, customPermissions: true, permissions: mine }));
+    test('phòng ban giới hạn phạm vi: quyền ngoài module phòng ban được xem bị bỏ', () => {
+        const e = effectivePermissions(withGrant([row('orders', false, true, false, false), row('jobs', true, true, true, true)], ['orders']));
+        expect(Object.keys(e.modules)).toEqual(['orders']);
+    });
+    test('phòng ban chưa giới hạn module (allowedModules không phải mảng) thì không cắt', () => {
+        const e = effectivePermissions(withGrant([row('orders', false, true, false, false), row('jobs', false, true, false, false)], undefined));
+        expect(Object.keys(e.modules).sort()).toEqual(['jobs', 'orders']);
+    });
+    test('quyền riêng cũ của cán bộ (dữ liệu đã có) vẫn được tôn trọng và bị giới hạn theo phòng ban', () => {
+        const base = withGrant([row('orders', false, true, false, false)], ['orders']);
+        const mine = [row('jobs', true, true, true, true), row('orders', true, true, true, true)];
+        const on = effectivePermissions({ ...base, customPermissions: true, permissions: mine });
         expect(on.source).toBe('user');
-        expect(Object.keys(on.modules)).toEqual(['jobs']);
-        const off = effectivePermissions(usr({ position: p, customPermissions: false, permissions: mine }));
+        expect(Object.keys(on.modules)).toEqual(['orders']);
+        const off = effectivePermissions({ ...base, customPermissions: false, permissions: mine });
         expect(off.source).toBe('position');
-        expect(Object.keys(off.modules)).toEqual(['orders']);
-    });
-    test('phòng ban của chức vụ giới hạn phạm vi; quyền riêng cũng bị giới hạn', () => {
-        const d = dept(['orders']);
-        const p = pos([row('orders', false, true, false, false), row('jobs', true, true, true, true)], d);
-        expect(Object.keys(effectivePermissions(usr({ position: p })).modules)).toEqual(['orders']);
-        const own = effectivePermissions(usr({ position: p, customPermissions: true, permissions: [row('jobs', true, true, true, true), row('orders', true, true, true, true)] }));
-        expect(Object.keys(own.modules)).toEqual(['orders']);
-    });
-    test('chức vụ chưa có phòng ban thì dùng phòng ban của cán bộ; id trần (chưa populate) không làm giới hạn', () => {
-        const p = pos([row('jobs', false, true, false, false)], 'chuoi-id-chua-populate');
-        expect(Object.keys(effectivePermissions(usr({ position: p, department: dept(['orders']) })).modules)).toEqual([]);
-        expect(Object.keys(effectivePermissions(usr({ position: p })).modules)).toEqual(['jobs']);
+        expect(off.modules.orders).toEqual({ c: false, r: true, u: false, d: false });
     });
 });
 
 describe('toTkPermissions (quyền Thống kê suy từ module)', () => {
-    const eff = (rows, allowed) => effectivePermissions(usr({ position: pos(rows, dept(allowed)) }));
+    const eff = (rows, allowed) => effectivePermissions(withGrant(rows, allowed));
     test('chỉ cấp ghi cho resource của module được cấp; đọc mọi resource khi có xem 1 màn Thống kê', () => {
         const p = toTkPermissions(eff([row('tk-entry-transport', true, true, true, false)]));
         expect(p['transport-reports']).toEqual({ c: true, r: true, u: true, d: false, a: false });
@@ -124,13 +148,13 @@ describe('toTkPermissions (quyền Thống kê suy từ module)', () => {
 
 describe('permissionsForClient / stripPermissionFields', () => {
     test('trả chế độ + quyền cho giao diện', () => {
-        const c = permissionsForClient(usr({ position: pos([row('orders', false, true, false, false)]) }));
+        const c = permissionsForClient(withGrant([row('orders', false, true, false, false)], ['orders']));
         expect(c).toMatchObject({ permissionMode: 'custom', permissionSource: 'position' });
         expect(c.permissions.orders.r).toBe(true);
         expect(permissionsForClient(usr()).permissionMode).toBe('legacy');
     });
-    test('bỏ trường phân quyền khỏi body, giữ trường khác', () => {
-        const body = { name: 'x', allowedModules: ['orders'], permissions: [], customPermissions: true };
+    test('bỏ trường phân quyền khỏi body (kể cả positionGrants), giữ trường khác', () => {
+        const body = { name: 'x', allowedModules: ['orders'], permissions: [], customPermissions: true, positionGrants: [] };
         expect(stripPermissionFields(body)).toEqual({ name: 'x' });
     });
 });

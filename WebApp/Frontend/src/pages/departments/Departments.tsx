@@ -13,7 +13,6 @@ import { departmentValidationSchema } from "../../utils/validation";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
-import ModuleChecklist from "../../components/permissions/ModuleChecklist";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
 import DesignModal from "../../components/design/DesignModal";
 
@@ -99,17 +98,13 @@ const Departments = () => {
             name: "",
             code: "",
             description: "",
-            // chức năng (module) phòng ban được xem; null = chưa giới hạn (theo quyền vai trò cũ)
-            allowedModules: null as string[] | null,
         },
         validationSchema: departmentValidationSchema,
         onSubmit: (values) => {
             if (selectedDepartment) {
                 updateMutation.mutate({ ...values, _id: selectedDepartment?._id });
             } else {
-                // chưa giới hạn thì không gửi trường này khi tạo mới
-                const { allowedModules, ...rest } = values;
-                createMutation.mutate(allowedModules ? values : rest);
+                createMutation.mutate(values);
             }
         },
     });
@@ -121,7 +116,6 @@ const Departments = () => {
                 name: department.name,
                 code: department.code,
                 description: department.description || "",
-                allowedModules: Array.isArray(department.allowedModules) ? department.allowedModules : null,
             });
         } else {
             setSelectedDepartment(null);
@@ -248,12 +242,6 @@ const Departments = () => {
                         error={formik.touched.description && Boolean(formik.errors.description)}
                         helperText={formik.touched.description && formik.errors.description}
                     />
-                    {isAdmin && (
-                        <ModuleChecklist
-                            value={formik.values.allowedModules}
-                            onChange={(v) => formik.setFieldValue("allowedModules", v)}
-                        />
-                    )}
                 </Box>
             </DesignModal>
         </DesignListView>

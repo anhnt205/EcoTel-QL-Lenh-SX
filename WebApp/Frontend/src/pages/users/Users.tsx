@@ -28,7 +28,7 @@ import { StyledPopper } from "../../ui/poppers";
 import { userValidationSchema } from "../../utils/validation";
 import UserService from "../../services/userService";
 import PositionService from "../../services/positionService";
-import UserPermissionSection from "../../components/permissions/UserPermissionSection";
+import UserAccessInfo from "../../components/permissions/UserAccessInfo";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
 import { ROLE_TYPE_OPTIONS } from "../../utils/const";
@@ -195,9 +195,6 @@ const Users: React.FC = () => {
       department: user?.role === RoleEnum.ADMIN ? user?.department?._id : "",
       position: undefined,
       role: "",
-      // phân quyền chức năng: ăn theo chức vụ, hoặc quyền riêng khi bật customPermissions
-      customPermissions: false,
-      permissions: undefined as any,
       ...selectedUser,
     },
     validationSchema: userValidationSchema,
@@ -605,19 +602,14 @@ const Users: React.FC = () => {
 
             {isAdmin && (
               <Box sx={{ gridColumn: "1 / -1" }}>
-                <UserPermissionSection
-                  position={positions.find((p: Position) => p._id === formik.values.position)}
-                  positionDepartment={departments.find(
-                    (d: Department) =>
-                      d._id ===
-                      (positions.find((p: Position) => p._id === formik.values.position) as any)?.department,
-                  )}
-                  userDepartment={departments.find((d: Department) => d._id === formik.values.department)}
-                  customPermissions={Boolean(formik.values.customPermissions)}
-                  rows={Array.isArray(formik.values.permissions) ? formik.values.permissions : []}
-                  onChange={({ customPermissions, permissions }) => {
-                    formik.setFieldValue("customPermissions", customPermissions);
-                    formik.setFieldValue("permissions", permissions);
+                <UserAccessInfo
+                  departmentId={formik.values.department as string}
+                  positionId={formik.values.position as string}
+                  userId={selectedUser?._id}
+                  hasCustomPermissions={Boolean((selectedUser as any)?.customPermissions)}
+                  onCleared={() => {
+                    setSelectedUser((u) => (u ? ({ ...u, customPermissions: false } as any) : u));
+                    refetch();
                   }}
                 />
               </Box>

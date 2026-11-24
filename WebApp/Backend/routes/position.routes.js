@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { AppError } = require('../utils/errorHandler');
 const Position = require('../models/Position');
+const Department = require('../models/Department');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() });
@@ -12,7 +13,7 @@ const { safeRegex } = require('../utils/escapeRegex');
 
 router.post('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, res, next) => {
     try {
-        const { name, note, department, permissions } = req.body;
+        const { name, note } = req.body;
 
         const existingPosition = await Position.findOne({ name });
         if (existingPosition) {
@@ -22,9 +23,7 @@ router.post('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, 
 
         const newPosition = new Position({
             name,
-            note,
-            department,
-            permissions
+            note
         });
         await newPosition.save();
         req.logger.info(`✅ Tạo chức vụ thành công: ${newPosition.name}`);
@@ -45,6 +44,10 @@ router.delete('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req
         }
 
         const result = await Position.deleteMany({ _id: { $in: ids } });
+        if (result.deletedCount > 0) {
+            // chức vụ bị xoá thì các phòng ban không còn "chọn" chức vụ đó (kèm quyền) nữa
+            await Department.updateMany({}, { $pull: { positionGrants: { position: { $in: ids } } } });
+        }
         if (result.deletedCount === 0) {
             req.logger.info('ℹ️ Không tìm thấy bản ghi để xóa');
             return res.status(200).send({ status: 'error', message: 'Không tìm thấy bản ghi để xóa' });

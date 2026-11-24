@@ -8,9 +8,10 @@ const Position = new mongoose.Schema({
     note: {
         type: String
     },
-    // Phòng ban của chức vụ: quyền chỉ được chọn trong các module phòng ban đó được xem (Department.allowedModules).
+    // ĐÃ BỎ (2026-11): chức vụ là danh mục dùng chung, không thuộc 1 phòng ban và không còn mang quyền.
+    // Phòng ban chọn chức vụ + quyền C/R/U/D theo từng (phòng ban, chức vụ) nằm ở Department.positionGrants.
+    // Hai trường dưới đây chỉ GIỮ để đọc dữ liệu cũ khi chuyển đổi (services/permissionMigration.js) — không còn ghi/đọc nơi khác.
     department: { type: mongoose.Schema.Types.ObjectId, ref: "Department" },
-    // Quyền C/R/U/D theo module. Không có (undefined) = chưa cấu hình, cán bộ chạy theo vai trò cũ.
     permissions: {
         type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
         default: undefined,

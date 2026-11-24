@@ -1,15 +1,21 @@
 const { MODULES, MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES } = require("../config/modules");
 
-// Quyền hiệu lực của người dùng theo mô hình Phòng ban -> Chức vụ -> Cán bộ (xem config/modules.js).
+// Quyền hiệu lực của người dùng theo mô hình 2 cấp: Phòng ban -> Chức vụ (xem config/modules.js).
+//
+// Dữ liệu (cài đặt hệ thống -> Phân quyền):
+//   Cấp 1 (Phòng ban): `Department.allowedModules` = các module phòng ban được NHÌN THẤY, và
+//                      `Department.positionGrants[]` = các chức vụ được chọn trong phòng ban.
+//   Cấp 2 (Chức vụ):   mỗi mục `positionGrants[i].permissions` = quyền C/R/U/D theo module của chức vụ ĐÓ trong phòng ban ĐÓ.
+// Cán bộ chọn phòng ban + chức vụ khi tạo tài khoản -> tự ăn theo quyền của cặp (phòng ban, chức vụ) đó.
 //
 // Quy tắc (hàm thuần, có test):
 //  1. admin: luôn toàn quyền mọi module (mode "full") — không bao giờ tự khoá mình.
-//  2. Nguồn quyền: nếu cán bộ bật `customPermissions` và có `permissions` -> dùng quyền riêng của cán bộ;
-//     ngược lại nếu chức vụ có `permissions` -> dùng quyền của chức vụ.
-//  3. Phòng ban (của chức vụ, nếu chức vụ có phòng ban; không thì của cán bộ) giới hạn module được NHÌN THẤY:
-//     nếu `allowedModules` là mảng thì mọi quyền ngoài mảng đó bị bỏ.
-//  4. Không có nguồn quyền nào (chức vụ chưa cấu hình, không bật quyền riêng) -> mode "legacy": chạy theo 4 vai
-//     trò cũ (admin/manager/dispatcher/employee) — người dùng đang chạy thật KHÔNG bị đổi hành vi.
+//  2. Cặp (phòng ban của cán bộ, chức vụ của cán bộ) có `permissions` -> dùng quyền đó (source "position").
+//     Quyền riêng cũ của cán bộ (`customPermissions` + `permissions`, từ mô hình 3 cấp trước) vẫn được tôn trọng
+//     nếu đã có trong dữ liệu (source "user") để không ai bị mất quyền âm thầm; màn hình mới không còn tạo thêm.
+//  3. Phòng ban giới hạn module được NHÌN THẤY: `allowedModules` là mảng thì mọi quyền ngoài mảng đó bị bỏ.
+//  4. Không có nguồn quyền nào (phòng ban không chọn chức vụ đó, hoặc chức vụ chưa được tick quyền) -> mode "legacy":
+//     chạy theo 4 vai trò cũ (admin/manager/dispatcher/employee) — người dùng đang chạy thật KHÔNG bị đổi hành vi.
 //  5. Có bất kỳ C/U/D thì coi như có R (không thể sửa mà không xem).
 
 const ACTIONS = ["c", "r", "u", "d"];
@@ -17,6 +23,9 @@ const NONE = { c: false, r: false, u: false, d: false };
 const FULL = { c: true, r: true, u: true, d: true };
 
 const idOf = (v) => (v && typeof v === "object" && v._id ? String(v._id) : v ? String(v) : "");
+
+// Populate để nạp được `positionGrants` (select:false) cùng phòng ban của cán bộ — dùng ở mọi nơi tính quyền.
+const DEPARTMENT_ACCESS_POPULATE = { path: "department", select: "+positionGrants" };
 
 /** Chuẩn hoá danh sách quyền: bỏ module lạ, gộp trùng, ép boolean, C/U/D => R. */
 const normalizeRows = (rows) => {
@@ -46,28 +55,36 @@ const rowsToMap = (rows) => Object.fromEntries(rows.map(({ module, ...f }) => [m
 
 const fullMap = () => Object.fromEntries(MODULE_KEYS.map((k) => [k, { ...FULL }]));
 
+/** Mục phân quyền của chức vụ trong phòng ban (phòng ban đã nạp `positionGrants`); null nếu không có. */
+const findGrant = (department, position) => {
+  const posId = idOf(position);
+  if (!posId || !department || typeof department !== "object" || !Array.isArray(department.positionGrants)) return null;
+  return department.positionGrants.find((g) => g && idOf(g.position) === posId) || null;
+};
+
 /**
- * @param user đã populate `position` và `department`
+ * @param user đã populate `position` và `department` (department kèm `positionGrants`: DEPARTMENT_ACCESS_POPULATE)
  * @returns {{ mode: "full"|"custom"|"legacy", modules: Record<string,{c,r,u,d}>, source: "admin"|"user"|"position"|null }}
  */
 const effectivePermissions = (user) => {
   if (!user) return { mode: "legacy", modules: {}, source: null };
   if (user.role === "admin") return { mode: "full", modules: fullMap(), source: "admin" };
 
-  const position = user.position && typeof user.position === "object" ? user.position : null;
+  const dept = user.department && typeof user.department === "object" ? user.department : null;
   let rows = null;
   let source = null;
   if (user.customPermissions === true && Array.isArray(user.permissions)) {
     rows = user.permissions;
     source = "user";
-  } else if (position && Array.isArray(position.permissions)) {
-    rows = position.permissions;
-    source = "position";
+  } else {
+    const grant = findGrant(dept, user.position);
+    if (grant && Array.isArray(grant.permissions)) {
+      rows = grant.permissions;
+      source = "position";
+    }
   }
   if (!rows) return { mode: "legacy", modules: {}, source: null };
 
-  const isDeptDoc = (d) => d && typeof d === "object" && (d.allowedModules !== undefined || d.name !== undefined || d.code !== undefined);
-  const dept = (position && isDeptDoc(position.department) && position.department) || (isDeptDoc(user.department) ? user.department : null);
   const allowed = dept && Array.isArray(dept.allowedModules) ? dept.allowedModules : null;
   return { mode: "custom", modules: rowsToMap(clampRows(rows, allowed)), source };
 };
@@ -116,7 +133,7 @@ const permissionsForClient = (user) => {
   return { permissionMode: eff.mode, permissions: eff.modules, permissionSource: eff.source };
 };
 
-const PERMISSION_FIELDS = ["allowedModules", "permissions", "customPermissions"];
+const PERMISSION_FIELDS = ["allowedModules", "positionGrants", "permissions", "customPermissions"];
 /** Bỏ các trường phân quyền khỏi body (dùng khi người gọi không phải admin). */
 const stripPermissionFields = (body) => {
   if (!body || typeof body !== "object") return body;
@@ -131,6 +148,8 @@ module.exports = {
   unknownModules,
   clampRows,
   effectivePermissions,
+  findGrant,
+  DEPARTMENT_ACCESS_POPULATE,
   hasModulePermission,
   toTkPermissions,
   canAccessThongKeCustom,

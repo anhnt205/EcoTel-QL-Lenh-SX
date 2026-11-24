@@ -16,6 +16,7 @@ import MemoryIcon from "@mui/icons-material/Memory";
 import StorageIcon from "@mui/icons-material/Storage";
 import SpeedIcon from "@mui/icons-material/Speed";
 import PaletteIcon from "@mui/icons-material/Palette";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import {
   AreaChart,
   Area,
@@ -28,6 +29,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import SystemService from "../../services/SystemService";
 import BrandingSettings from "./BrandingSettings";
+import AccessControlSettings from "../../components/permissions/AccessControlSettings";
 
 type CpuPoint = {
   time: string;
@@ -363,7 +365,7 @@ function SystemMonitor() {
   );
 }
 
-// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện.
+// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Phân quyền.
 // Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
 export default function SystemDashboard() {
   const [tab, setTab] = useState(0);
@@ -387,10 +389,17 @@ export default function SystemDashboard() {
             label="Cấu hình giao diện"
             sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
           />
+          <Tab
+            icon={<AdminPanelSettingsIcon fontSize="small" />}
+            iconPosition="start"
+            label="Phân quyền"
+            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+          />
         </Tabs>
       </Box>
       {tab === 0 && <SystemMonitor />}
       {tab === 1 && <BrandingSettings />}
+      {tab === 2 && <AccessControlSettings />}
     </Box>
   );
 }

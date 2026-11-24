@@ -4,9 +4,6 @@ import {
     Box,
     Typography,
     TextField,
-    MenuItem,
-    Switch,
-    FormControlLabel,
     LinearProgress,
 } from "@mui/material";
 import { useFormik } from "formik";
@@ -22,9 +19,6 @@ import { positionValidationSchema } from "../../utils/validation";
 import PositionService from "../../services/positionService";
 import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
-import DepartmentService from "../../services/departmentService";
-import PermissionMatrix from "../../components/permissions/PermissionMatrix";
-import { PermRow } from "../../permissions/access";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
 import DesignModal from "../../components/design/DesignModal";
 
@@ -36,12 +30,6 @@ const Positions: React.FC = () => {
     const isAdmin = user?.role === RoleEnum.ADMIN;
     const queryClient = useQueryClient();
 
-    // Phòng ban (để chọn phòng ban cho chức vụ và hiện tên trong bảng)
-    const { data: departments = [] } = useQuery({
-        queryKey: ["departments", ""],
-        queryFn: () => DepartmentService.getAll({}),
-    });
-    const deptById = Object.fromEntries(departments.map((d: any) => [d._id, d]));
 
     // Tìm kiếm/lọc/sắp xếp/phân trang ở trình duyệt trên toàn bộ chức vụ
     const { data: positions = [], isLoading, refetch } = useQuery({
@@ -113,24 +101,17 @@ const Positions: React.FC = () => {
         }
     });
     const formik = useFormik({
+        // Chức vụ là danh mục dùng chung: phòng ban chọn chức vụ + quyền nằm ở Cài đặt hệ thống → Phân quyền.
         initialValues: {
             name: "",
             note: "",
-            // phòng ban của chức vụ; quyền chỉ chọn trong phạm vi chức năng phòng ban được xem
-            department: "",
-            // null = chưa phân quyền (cán bộ theo vai trò cũ); mảng = đã phân quyền C/R/U/D theo chức năng
-            permissions: null as PermRow[] | null,
         },
         validationSchema: positionValidationSchema,
         onSubmit: (values) => {
-            const payload: any = { ...values, department: values.department || null };
             if (selectedPosition) {
-                updateMutation.mutate({ ...payload, _id: selectedPosition._id });
+                updateMutation.mutate({ ...values, _id: selectedPosition._id });
             } else {
-                // tạo mới: không gửi trường trống
-                if (!payload.department) delete payload.department;
-                if (!payload.permissions) delete payload.permissions;
-                createMutation.mutate(payload);
+                createMutation.mutate(values);
             }
         },
     });
@@ -139,10 +120,8 @@ const Positions: React.FC = () => {
         if (position) {
             setSelectedPosition(position);
             formik.setValues({
-                ...position,
+                name: position.name,
                 note: position.note ?? "",
-                department: (position.department?._id || position.department || "") as string,
-                permissions: Array.isArray(position.permissions) ? (position.permissions as PermRow[]) : null,
             });
         } else {
             setSelectedPosition(null);
@@ -173,24 +152,9 @@ const Positions: React.FC = () => {
         () => [
             { key: "name", label: "Tên chức danh, nghề nghiệp", width: 300, value: (r) => String(r.name ?? "") },
             { key: "note", label: "Mô tả", width: 300, value: (r) => String(r.note ?? "") },
-            {
-                key: "department",
-                label: "Phòng ban",
-                width: 220,
-                value: (r) => deptById[r.department?._id || r.department]?.name || "—",
-            },
-            {
-                key: "permissions",
-                label: "Phân quyền",
-                width: 260,
-                value: (r) =>
-                    Array.isArray(r.permissions)
-                        ? `Đã phân quyền (${r.permissions.length} chức năng)`
-                        : "Chưa phân quyền (theo vai trò cũ)",
-            },
         ],
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [departments],
+        [],
     );
 
     const saving = createMutation.isPending || updateMutation.isPending;
@@ -272,61 +236,6 @@ const Positions: React.FC = () => {
                             error={formik.touched.note && Boolean(formik.errors.note)}
                             helperText={formik.touched.note && formik.errors.note}
                         />
-                        {isAdmin && (
-                            <>
-                                <TextField
-                                    select
-                                    fullWidth
-                                    id="department"
-                                    name="department"
-                                    label="Phòng ban"
-                                    value={formik.values.department}
-                                    onChange={(e) => {
-                                        const dId = e.target.value as string;
-                                        formik.setFieldValue("department", dId);
-                                        // đổi phòng ban: bỏ các quyền nằm ngoài phạm vi chức năng của phòng ban mới
-                                        const allowed = deptById[dId]?.allowedModules;
-                                        if (formik.values.permissions && Array.isArray(allowed)) {
-                                            formik.setFieldValue(
-                                                "permissions",
-                                                formik.values.permissions.filter((p) => allowed.includes(p.module)),
-                                            );
-                                        }
-                                    }}
-                                    helperText="Chức vụ chỉ được cấp quyền cho các chức năng mà phòng ban này được xem"
-                                >
-                                    <MenuItem value="">(Không chọn)</MenuItem>
-                                    {departments.map((d: any) => (
-                                        <MenuItem key={d._id} value={d._id}>
-                                            {d.name}
-                                        </MenuItem>
-                                    ))}
-                                </TextField>
-                                <Box>
-                                    <FormControlLabel
-                                        control={
-                                            <Switch
-                                                checked={Array.isArray(formik.values.permissions)}
-                                                onChange={(_, on) => formik.setFieldValue("permissions", on ? [] : null)}
-                                            />
-                                        }
-                                        label="Phân quyền chức năng cho chức vụ này"
-                                    />
-                                    <Typography variant="caption" display="block" color="text.secondary">
-                                        {Array.isArray(formik.values.permissions)
-                                            ? "Cán bộ thuộc chức vụ này ăn theo quyền được tick bên dưới."
-                                            : "Chưa phân quyền: cán bộ thuộc chức vụ này vẫn theo vai trò cũ."}
-                                    </Typography>
-                                    {Array.isArray(formik.values.permissions) && (
-                                        <PermissionMatrix
-                                            value={formik.values.permissions}
-                                            onChange={(rows) => formik.setFieldValue("permissions", rows)}
-                                            allowedKeys={deptById[formik.values.department]?.allowedModules}
-                                        />
-                                    )}
-                                </Box>
-                            </>
-                        )}
                     </Box>
                 </Box>
             </DesignModal>

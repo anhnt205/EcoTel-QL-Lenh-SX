@@ -85,8 +85,12 @@ io.on("connection", (socket) => {
   });
 });
 
-// Connect to MongoDB
-connectDB();
+// Connect to MongoDB, rồi chuyển phân quyền cũ (3 cấp) sang mô hình 2 cấp một lần (services/permissionMigration.js)
+connectDB().then(() =>
+  require("./services/permissionMigration")
+    .migratePositionPermissions({ logger })
+    .catch((err) => logger.error(`❌ Chuyển đổi phân quyền thất bại: ${err.message}`)),
+);
 
 // Middleware
 app.use(cors());

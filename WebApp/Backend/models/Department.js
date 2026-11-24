@@ -17,8 +17,26 @@ const departmentSchema = new mongoose.Schema({
         type: String,
     },
     // Các module (chức năng/menu) mà phòng ban này được NHÌN THẤY — xem config/modules.js. Không có = chưa cấu hình
-    // (người dùng chạy theo vai trò cũ). Chức vụ thuộc phòng ban chỉ chọn quyền trong phạm vi này.
+    // (người dùng chạy theo vai trò cũ). Quyền C/R/U/D của chức vụ trong phòng ban chỉ nằm trong phạm vi này.
     allowedModules: { type: [String], default: undefined },
+    // Các CHỨC VỤ được chọn trong phòng ban này + quyền C/R/U/D của từng chức vụ theo module (trong phạm vi
+    // allowedModules). `permissions` không có = chưa cấu hình (cán bộ chạy theo vai trò cũ).
+    // select:false + bỏ khỏi JSON: không làm phình các API danh sách phòng ban (Mobile cũng gọi) — chỉ phần
+    // phân quyền đọc qua populate({ select: "+positionGrants" }) (xem services/permissions.js: DEPARTMENT_ACCESS_POPULATE).
+    positionGrants: {
+        type: [
+            {
+                _id: false,
+                position: { type: mongoose.Schema.Types.ObjectId, ref: 'Position', required: true },
+                permissions: {
+                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
+                    default: undefined,
+                },
+            },
+        ],
+        default: undefined,
+        select: false,
+    },
     // Gắn với đơn vị gốc bên Thống kê — xem services/tkCatalogSync.js.
     externalTkId: {
         type: String,
@@ -30,4 +48,12 @@ const departmentSchema = new mongoose.Schema({
 });
 
 
-module.exports = mongoose.model('Department', departmentSchema); 
+// positionGrants là chi tiết phân quyền nội bộ: không bao giờ ra ngoài qua JSON (API trả phòng ban cho web/Mobile).
+const hideGrants = (doc, ret) => {
+    delete ret.positionGrants;
+    return ret;
+};
+departmentSchema.set('toJSON', { transform: hideGrants });
+departmentSchema.set('toObject', { transform: hideGrants });
+
+module.exports = mongoose.model('Department', departmentSchema);
