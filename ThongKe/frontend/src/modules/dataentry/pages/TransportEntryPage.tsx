@@ -198,6 +198,12 @@ export const TransportEntryPage: React.FC = () => {
           localSlopeDist: t.localSlopeDistanceKm ?? 0,
           localSlopeDegree: t.localSlopeM ?? 0,
           cargoType: t.cargoTypeName || "",
+          // mã chỉ để bảng hiển thị (2026-11-30)
+          cargoTypeCode: t.cargoTypeCode || "",
+          excavationAreaCode: t.excavationAreaCode || "",
+          excavatorCode: t.excavatorDeviceCode || "",
+          pickupLocationCode: t.loadingPointCode || "",
+          unloadLocationCode: t.unloadingPointCode || "",
           cargoGroup: t.cargoGroupName || "",
           tripCount: t.tripCount || 1,
           loadStatus:
@@ -323,7 +329,7 @@ export const TransportEntryPage: React.FC = () => {
   // Đếm theo trạng thái từ TOÀN BỘ tripRows (không phải displayedTripRows đã
   // lọc) — để số đếm cạnh mỗi nhãn luôn ổn định, không co lại khi đang lọc.
   const statusCounts = useMemo(() => {
-    const counts = { all: tripRows.length, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
+    const counts = { all: tripRows.length, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
     tripRows.forEach((r) => {
       const status = (r.status || "PENDING") as ApprovalStatus;
       counts[status] = (counts[status] ?? 0) + 1;
@@ -386,6 +392,8 @@ export const TransportEntryPage: React.FC = () => {
     deleteDialogDescription: (count) =>
       `Bạn có chắc chắn muốn xóa ${count} báo cáo đã chọn? Hành động này không thể hoàn tác trên CSDL.`,
   });
+
+  // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 
   // ════════════════════════════════════════════════════════════════════════
   return (

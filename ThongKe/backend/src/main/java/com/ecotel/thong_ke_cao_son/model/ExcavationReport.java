@@ -53,9 +53,10 @@ public class ExcavationReport {
     @Column(name = "excavation_floor")
     private String excavationFloor;
 
-    // "Nơi nhận tải"
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "receiving_location_id", nullable = false)
+    // "Nơi nhận tải" (danh mục Nơi chất tải). 2026-11-30: KHÔNG bắt buộc — form Khai thác mới nhập "Nơi dỡ tải (vỉa/kho)"
+    // theo từng chuyến (ExcavationReportTrip.receivingPoint); phiếu cũ vẫn giữ giá trị này.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "receiving_location_id")
     private PickupPoint receivingLocation;
 
     @Column(name = "fuel_beginning")
@@ -71,9 +72,10 @@ public class ExcavationReport {
     @Column(name = "fuel_used")
     private Double fuelUsed;
 
-    // "Số thẻ lương" — Họ và tên / Đơn vị derive từ đây ở tầng response
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "employee_id", nullable = false)
+    // "Số thẻ lương" — Họ và tên / Đơn vị derive từ đây ở tầng response. 2026-11-30: KHÔNG bắt buộc — form Khai thác
+    // theo danh sách trường của chủ dự án không có Số thẻ lương; phiếu cũ vẫn giữ giá trị.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "employee_id")
     private User employee;
 
     @BatchSize(size = 20)

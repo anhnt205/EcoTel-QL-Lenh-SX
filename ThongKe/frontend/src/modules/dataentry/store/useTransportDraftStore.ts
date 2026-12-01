@@ -38,6 +38,8 @@ interface TransportDraftStore {
   activeIdx: number;
 
   initDrafts: (defaultSession: TransportSessionDraft) => void;
+  /** Nhập liệu thông minh: nối các phiếu đã gom vào form (thay luôn phiếu trống mặc định nếu chưa nhập gì). */
+  appendSessions: (drafts: TransportSessionDraft[]) => void;
   addSession: (defaultSession: TransportSessionDraft) => void;
   removeSession: (idx: number) => void;
   setActiveIdx: (idx: number) => void;
@@ -77,6 +79,24 @@ export const useTransportDraftStore = create<TransportDraftStore>((set, get) => 
     set({
       sessions: [defaultSession],
       activeIdx: 0,
+    });
+  },
+
+  appendSessions: (drafts) => {
+    if (drafts.length === 0) return;
+    const { sessions } = get();
+    const blank =
+      sessions.length === 0 ||
+      (sessions.length === 1 &&
+        !sessions[0].reportId &&
+        !sessions[0].singleTripId &&
+        !sessions[0].shift &&
+        !sessions[0].vehicleNo &&
+        !sessions[0].operatorBadgeNo &&
+        sessions[0].trips.every((t) => !t.cargoType && t.tripCount === "" && !t.unloadLocationName && !t.pickupLocation));
+    set({
+      sessions: blank ? drafts : [...sessions, ...drafts],
+      activeIdx: blank ? 0 : sessions.length,
     });
   },
 

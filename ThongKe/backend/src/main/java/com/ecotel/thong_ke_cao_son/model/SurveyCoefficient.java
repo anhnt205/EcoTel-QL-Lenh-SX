@@ -51,9 +51,14 @@ public class SurveyCoefficient {
     @Column(name = "kind", nullable = false, length = 10)
     private Kind kind;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "report_period_id", nullable = false)
+    /** 2026-11-30: KHÔNG bắt buộc — lượt tính theo THÁNG để trống, dùng {@link #calcMonth}. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "report_period_id")
     private ReportPeriod reportPeriod;
+
+    /** Ngày đầu tháng của lượt tính theo tháng (2026-11-30) — màn Áp trắc địa đọc theo cột này. */
+    @Column(name = "calc_month")
+    private java.time.LocalDate calcMonth;
 
     @Column(name = "seam_group_excavator_key", nullable = false)
     private String seamGroupExcavatorKey;

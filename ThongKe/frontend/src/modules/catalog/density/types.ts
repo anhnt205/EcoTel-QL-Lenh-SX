@@ -12,8 +12,8 @@ export interface DensityParameterResponse {
   excavationAreaName: string;
   effectiveFrom: string;
   effectiveTo: string;
-  densityWet: number;
-  densityDry: number;
+  densityWet: number | null;
+  densityDry: number | null;
   note: string | null;
 }
 

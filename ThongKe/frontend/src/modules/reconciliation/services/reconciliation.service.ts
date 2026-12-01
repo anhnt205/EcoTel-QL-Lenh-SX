@@ -153,11 +153,24 @@ export const reconciliationService = {
   searchReconciliation: async (
     params: ReconciliationSearchParams
   ): Promise<PageResponse<ReconciliationRowResponse>> => {
+    // Không chỉ định trang → TẢI HẾT mọi dòng trong khoảng ngày (2026-11-27: "chưa có dữ liệu đối chiếu cũng phải hiện hết lên").
+    // Trước đây chỉ lấy MỘT trang 200 dòng rồi hiển thị → tháng có > 200 dòng (kể cả dòng chỉ có MỘT bên) bị mất phần sau.
+    // Máy chủ giới hạn 2000 dòng/trang (mặc định Spring) nên tải lần lượt từng trang 2000 rồi gộp.
+    if (params.page == null && params.size == null) {
+      const first = await reconciliationService.searchReconciliation({ ...params, page: 0, size: 2000 });
+      const all = [...(first?.content ?? [])];
+      const pages = Number((first as { totalPages?: number })?.totalPages ?? 1);
+      for (let p = 1; p < pages && p < 100; p++) {
+        const next = await reconciliationService.searchReconciliation({ ...params, page: p, size: 2000 });
+        all.push(...(next?.content ?? []));
+      }
+      return { ...first, content: all };
+    }
     const queryParams: Record<string, any> = {
       fromDate: params.fromDate,
       toDate: params.toDate,
       page: params.page ?? 0,
-      size: params.size ?? 200,
+      size: params.size ?? 2000,
     };
     if (params.status) {
       queryParams.status = params.status;
@@ -454,11 +467,12 @@ export function mapRowResponseToReconciliationItem(
       ? 'TRANSPORT_ONLY'
       : 'MINING_ONLY';
 
-  const reconciliationStatus: ReconcileWorkflowStatus =
+  // Đối chiếu không bao giờ nhận chuyến nháp (DRAFT — máy chủ đã lọc) nên ép về ReconcileWorkflowStatus
+  const reconciliationStatus = (
     row.status ||
     row.decision?.status ||
     (row.transportData?.status === 'APPROVED' || row.excavationData?.status === 'APPROVED' ? 'APPROVED' : undefined) ||
-    'PENDING';
+    'PENDING') as ReconcileWorkflowStatus;
   const requestNote: string | undefined = row.decision?.note || row.transportData?.note || row.excavationData?.note;
 
   return {
@@ -559,6 +573,82 @@ export function mapRowResponseToStandardTripReport(
     tripCount,
     loadStatus,
     approvedAt: row.reportDate,
-    status,
+    status: sideAwareStatus(row, status),
+    // 2026-11-30 (chủ dự án: "khi nhập vào thì 2 bên sẽ nhìn thấy số liệu của nhau ở phần Báo chuyến"): số liệu RIÊNG từng bên
+    transport: sideData(row.transportData, mapLoadLevel),
+    excavation: sideData(row.excavationData, mapLoadLevel),
+    matched: Boolean(row.matched),
   };
+}
+
+/** Số liệu một bên (Vận tải / Khai thác) của 1 dòng Báo chuyến; null = bên đó chưa nhập. */
+export interface TripSideData {
+  cargoType: string;
+  tripCount: number | null;
+  loadStatus: string;
+  badgeNo: string;
+  employeeName: string;
+}
+
+function sideData(
+  d: ReconciliationTripDataResponse | undefined,
+  mapLoadLevel: (type?: string, customVal?: string) => string,
+): TripSideData | null {
+  if (!d) return null;
+  return {
+    cargoType: d.cargoTypeName || '-',
+    tripCount: d.tripCount ?? null,
+    loadStatus: mapLoadLevel(d.loadLevelType, d.loadLevelCustomValue),
+    badgeNo: d.employeeSalaryCode || '-',
+    employeeName: d.employeeFullName || '',
+  };
+}
+
+/**
+ * Trạng thái dòng theo CẢ HAI bên (trang Báo chuyến nay hiện mọi chuyến, không chỉ chuyến đã khớp):
+ * cả hai bên APPROVED → Khớp; một bên đang cần sửa → Cần sửa; còn lại → Đang đối chiếu.
+ */
+function sideAwareStatus(row: ReconciliationRowResponse, fallback: ApprovalStatus): ApprovalStatus {
+  const t = row.transportStatus;
+  const e = row.excavationStatus;
+  if (!t && !e) return fallback;
+  if (t === 'REVISION_REQUESTED' || e === 'REVISION_REQUESTED') return 'REVISION_REQUESTED';
+  if (t === 'APPROVED' && e === 'APPROVED') return 'APPROVED';
+  return 'PENDING';
+}
+
+// ── 2026-11-30 (chủ dự án: "1 máy xúc sẽ xúc cho nhiều xe nên sẽ check theo xe - máy xúc, giờ ca") ──
+/** Một dòng tổng số chuyến theo Ngày + Ca + Số xe + Máy xúc (GET /api/reconciliation/vehicle-summary). */
+export interface VehicleTripSummaryRow {
+  reportDate: string;
+  shiftName: string | number | null;
+  vehicleCode: string | null;
+  excavatorName: string | null;
+  transportTrips: number | null;
+  excavationTrips: number | null;
+  difference: number;
+  transportRows: number;
+  excavationRows: number;
+  transportCargo: string;
+  excavationCargo: string;
+  matched: boolean;
+}
+
+export function useVehicleTripSummaryQuery(
+  params: { fromDate: string; toDate: string; shiftIds?: number[]; deviceIds?: number[] },
+  enabled = true,
+) {
+  return useQuery({
+    // cùng tiền tố khoá với tìm kiếm Đối chiếu → tự làm mới khi có thay đổi (live updates)
+    queryKey: [RECONCILIATION_QUERY_KEY, "vehicle-summary", params],
+    enabled: enabled && Boolean(params.fromDate && params.toDate),
+    queryFn: async () => {
+      const q: Record<string, string> = { fromDate: params.fromDate, toDate: params.toDate };
+      if (params.shiftIds?.length) q.shiftIds = params.shiftIds.join(",");
+      if (params.deviceIds?.length) q.deviceIds = params.deviceIds.join(",");
+      const response = await axiosInstance.get(`${API.RECONCILIATION.SEARCH}/vehicle-summary`, { params: q });
+      const res = response.data as { data?: VehicleTripSummaryRow[] };
+      return res?.data ?? [];
+    },
+  });
 }

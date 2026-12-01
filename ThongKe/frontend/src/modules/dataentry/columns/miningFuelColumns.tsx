@@ -3,7 +3,6 @@ import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown } from "lucide-react";
-import { ApprovalStatusBadge } from "@/modules/dataentry/components/ApprovalStatusBadge";
 
 export const getMiningFuelColumns = (
   selectedIds: Set<string>,
@@ -223,18 +222,5 @@ export const getMiningFuelColumns = (
     ),
     size: 150,
   },
-  {
-    accessorKey: "status",
-    id: "status",
-    header: "Trạng thái",
-    cell: ({ row }) => (
-      <div className="flex justify-center">
-        <ApprovalStatusBadge
-          status={row.original.status}
-          note={row.original.changeRequestNote}
-        />
-      </div>
-    ),
-    size: 115,
-  },
+  // 2026-11-30 (chủ dự án: "Bảng Nhập liệu đâu còn trạng thái đối chiếu/khớp/cần sửa"): bỏ cột Trạng thái — xem ở Đối chiếu
 ];

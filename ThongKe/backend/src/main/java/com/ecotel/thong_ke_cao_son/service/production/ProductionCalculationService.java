@@ -161,12 +161,50 @@ public class ProductionCalculationService {
         // âm thầm biến mất khỏi mọi báo cáo — không kỳ nào (kể cả kỳ liền kề)
         // từng đọc tới nó. Phát hiện qua Quality Gate của Codex.
         assertNoGapInMonth(period);
+        return calculateScope(new Scope("Kỳ " + period.getDisplayName(), period.getFromDate(), period.getToDate(),
+                period, null), onlyApproved);
+    }
 
-        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(
-                period.getFromDate(), period.getToDate());
+    /**
+     * Phạm vi một lượt tính: theo KỲ ({@code period} khác null — đường cũ) hoặc theo THÁNG ({@code period} null,
+     * {@code calcMonth} = ngày đầu tháng — 2026-11-30, không gắn kỳ). Cùng một bộ công thức.
+     */
+    private record Scope(String label, java.time.LocalDate from, java.time.LocalDate to,
+                         ReportPeriod period, java.time.LocalDate calcMonth) {}
+
+    /**
+     * Tính sản lượng TỰ ĐỘNG theo THÁNG, KHÔNG cần Kỳ báo cáo (2026-11-30, chủ dự án: "xoá hết logic kỳ"; "kỳ = khoảng
+     * thời gian chọn khi xuất báo cáo"; "hiện tại muốn xây dựng số liệu lên đã").
+     *
+     * <p>Tháng là đơn vị gộp của công thức (HSTĐ = STD ÷ tổng của khoá trong tháng; STD, định mức đổi theo tháng), không
+     * phải "kỳ". Chỉ tính chuyến ĐÃ DUYỆT (QĐ-25). Kết quả KHÔNG gắn kỳ ({@code report_period_id} trống), hệ số Áp trắc địa
+     * ghi {@code calc_month}. Xoá MỌI kết quả cũ có ngày sản xuất trong tháng trước khi ghi (kể cả dòng cũ gắn kỳ) để
+     * màn Báo cáo thống kê (đọc theo ngày) không bị trùng.
+     */
+    @Transactional
+    public CalculationSummary calculateMonth(java.time.YearMonth month) {
+        FlushModeType previousFlushMode = null;
+        if (entityManager != null) {
+            previousFlushMode = entityManager.getFlushMode();
+            entityManager.setFlushMode(FlushModeType.COMMIT);
+        }
+        try {
+            return calculateScope(new Scope("Tháng " + month.getMonthValue() + "/" + month.getYear(),
+                    month.atDay(1), month.atEndOfMonth(), null, month.atDay(1)), true);
+        } finally {
+            if (entityManager != null && previousFlushMode != null) {
+                entityManager.setFlushMode(previousFlushMode);
+            }
+        }
+    }
+
+    private CalculationSummary calculateScope(Scope scope, boolean onlyApproved) {
+        ReportPeriod period = scope.period(); // null khi tính theo tháng
+
+        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(scope.from(), scope.to());
         if (trips.isEmpty()) {
-            throw new BadRequestException("Kỳ " + period.getDisplayName()
-                    + " (" + period.getFromDate() + " - " + period.getToDate()
+            throw new BadRequestException(scope.label()
+                    + " (" + scope.from() + " - " + scope.to()
                     + ") chưa có chuyến vận tải nào để tính.");
         }
 
@@ -205,7 +243,7 @@ public class ProductionCalculationService {
                 .toList();
         if (!notApprovedIssues.isEmpty() && !onlyApproved) {
             throw new PeriodNotFullyApprovedException(buildAggregateError(
-                    "Kỳ " + period.getDisplayName() + " chưa thể tính vì còn "
+                    scope.label() + " chưa thể tính vì còn "
                             + notApprovedIssues.size() + " chuyến VẬN TẢI CHƯA ĐƯỢC DUYỆT ĐỐI CHIẾU"
                             + " (chỉ dữ liệu đã duyệt mới là \"chuẩn\" để tính sản lượng):",
                     notApprovedIssues));
@@ -221,14 +259,20 @@ public class ProductionCalculationService {
             excludedTripCount = trips.size() - eligibleTrips.size();
             if (eligibleTrips.isEmpty()) {
                 throw new PeriodNotFullyApprovedException(buildAggregateError(
-                        "Kỳ " + period.getDisplayName() + " chưa có chuyến Vận tải nào đã duyệt đối chiếu"
+                        scope.label() + " chưa có chuyến Vận tải nào đã duyệt đối chiếu"
                                 + " — không có gì để tính (còn " + excludedTripCount + " chuyến chưa duyệt):",
                         notApprovedIssues));
             }
         }
 
-        resultRepository.deleteByPeriod(periodId);
-        coefficientRepository.deleteByPeriod(periodId);
+        if (period != null) {
+            resultRepository.deleteByPeriod(period.getId());
+            coefficientRepository.deleteByPeriod(period.getId());
+        } else {
+            // Theo tháng: xoá MỌI kết quả trong tháng (cả dòng cũ gắn kỳ) — màn Báo cáo đọc theo ngày, tránh trùng.
+            resultRepository.deleteByProductionDateBetween(scope.from(), scope.to());
+            coefficientRepository.deleteByCalcMonth(scope.calcMonth());
+        }
 
         // Tên gọi "warnings" giữ nguyên vì đã lan khắp FuelCalculator và các
         // hàm dưới đây, nhưng NGỮ NGHĨA đã đổi (2026-09-07, sau Quality Gate
@@ -255,7 +299,7 @@ public class ProductionCalculationService {
         Map<GroupKey, SurveyCoefficient> apTdia = new LinkedHashMap<>();
         for (Map.Entry<GroupKey, List<TripBaseResult>> e : groups.entrySet()) {
             apTdia.put(e.getKey(),
-                    buildApTdia(period, e.getKey(), e.getValue(), warnings));
+                    buildApTdia(scope, e.getKey(), e.getValue(), warnings));
         }
 
         // ── LƯỢT 2 ──────────────────────────────────────────────────────────
@@ -278,7 +322,7 @@ public class ProductionCalculationService {
         // Excel) và số chuyến + nguyên nhân được báo lại ở cảnh báo, không âm thầm.
         // Chế độ nghiêm ngặt giữ nguyên QĐ-04/QĐ-06: thiếu là từ chối.
         List<String> fuelWarnings = onlyApproved ? new ArrayList<>() : warnings;
-        Map<String, MatrixGridResponse> grids = loadFuelGrids(period.getFromDate(), fuelWarnings);
+        Map<String, MatrixGridResponse> grids = loadFuelGrids(scope.from(), fuelWarnings);
         // Hệ số ĐMNL / BSNL từ các danh mục (theo mùa, hạng xe, cải tạo ben, HS Than, BSNL) — nạp MỘT lần cho cả kỳ.
         FuelNormFactorSet factors = fuelCalculator.loadFactors();
 
@@ -302,7 +346,7 @@ public class ProductionCalculationService {
         // lượt, không phải sửa-chạy-lại từng cái một.
         if (!warnings.isEmpty()) {
             throw new BadRequestException(buildAggregateError(
-                    "Chưa tính được kỳ này vì còn " + warnings.stream().distinct().count()
+                    "Chưa tính được " + scope.label() + " vì còn " + warnings.stream().distinct().count()
                             + " chỗ thiếu khai báo:", warnings));
         }
 
@@ -315,13 +359,13 @@ public class ProductionCalculationService {
         // 3 của Codex, 2026-09-10) hay vì vừa mở khoá (QĐ-03). Không tắt cờ
         // này thì "stale" sẽ kẹt true mãi sau khi sửa lỗi + tính lại thành
         // công — chỉ báo lỗi được nửa vòng đời, không đóng được vòng lặp.
-        if (period.isStale()) {
+        if (period != null && period.isStale()) {
             period.setStale(false);
             periodRepository.save(period);
         }
 
-        log.info("Tính sản lượng kỳ {}: {} chuyến, {} dòng hệ số, bỏ qua {} chuyến chưa duyệt",
-                period.getDisplayName(), results.size(), apTdia.size(), excludedTripCount);
+        log.info("Tính sản lượng {}: {} chuyến, {} dòng hệ số, bỏ qua {} chuyến chưa duyệt",
+                scope.label(), results.size(), apTdia.size(), excludedTripCount);
 
         List<String> notices = new ArrayList<>(warnings);
         if (onlyApproved && !fuelWarnings.isEmpty()) {
@@ -335,7 +379,7 @@ public class ProductionCalculationService {
                     + " — hệ số ĐMNL đang là 1, BSNL đang là 0 cho các nhóm đó.");
         }
         if (excludedTripCount > 0) {
-            notices.add("Kỳ mới được tính trên phần ĐÃ DUYỆT đối chiếu: " + results.size()
+            notices.add(scope.label() + " mới được tính trên phần ĐÃ DUYỆT đối chiếu: " + results.size()
                     + " chuyến Vận tải đã tính, " + excludedTripCount
                     + " chuyến chưa duyệt đối chiếu KHÔNG nằm trong số liệu (duyệt thêm rồi tính lại kỳ để đưa vào).");
         }
@@ -542,7 +586,7 @@ public class ProductionCalculationService {
 
     // ── rào chắn 1 ──────────────────────────────────────────────────────────
 
-    private SurveyCoefficient buildApTdia(ReportPeriod period, GroupKey key,
+    private SurveyCoefficient buildApTdia(Scope scope, GroupKey key,
                                           List<TripBaseResult> rows,
                                           List<String> warnings) {
         BigDecimal totalM3 = sum(rows, TripBaseResult::getTotalM3);
@@ -551,7 +595,8 @@ public class ProductionCalculationService {
 
         SurveyCoefficient c = new SurveyCoefficient();
         c.setKind(SurveyCoefficient.Kind.AP_TDIA);
-        c.setReportPeriod(period);
+        c.setReportPeriod(scope.period());
+        c.setCalcMonth(scope.calcMonth());
         c.setSeamGroupExcavatorKey(key.key());
         c.setAcceptanceProduct(key.product());
         c.setTotalM3(totalM3);
@@ -560,7 +605,7 @@ public class ProductionCalculationService {
         c.setTripCount(rows.size());
         c.setGeneratedAt(LocalDateTime.now());
 
-        Optional<SurveyStandard> std = findStandard(key, period);
+        Optional<SurveyStandard> std = findStandard(key, scope.from());
         if (std.isEmpty()) {
             // Không có số trắc địa: docx dòng 253–255 nói "Tổng m3 = 0 > Đất
             // CN = 0 và HS = 0", nhưng QĐ-04 chốt rõ hơn — tra trượt tham số
@@ -712,11 +757,11 @@ public class ProductionCalculationService {
 
     private record GroupKey(String key, String product) {}
 
-    private Optional<SurveyStandard> findStandard(GroupKey key, ReportPeriod period) {
+    private Optional<SurveyStandard> findStandard(GroupKey key, java.time.LocalDate fromDate) {
         SurveyStandard.CatalogType type = standardTypeOf(key.product());
-        // Tra theo ngày ĐẦU kỳ: một kỳ nằm gọn trong một tháng (QĐ-05) nên
-        // khoảng hiệu lực của STD không đổi giữa chừng trong kỳ.
-        return surveyStandardRepository.findEffective(type, key.key(), period.getFromDate());
+        // Tra theo ngày ĐẦU phạm vi (kỳ hoặc tháng): nằm gọn trong một tháng nên
+        // khoảng hiệu lực của STD không đổi giữa chừng.
+        return surveyStandardRepository.findEffective(type, key.key(), fromDate);
     }
 
     private static SurveyStandard.CatalogType standardTypeOf(String product) {

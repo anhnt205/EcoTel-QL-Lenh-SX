@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -130,6 +131,44 @@ class ProductionCalculationServiceOnlyApprovedTest {
         verify(baseCalculator).calculate(approved);
         verify(baseCalculator, never()).calculate(pending);
         verify(baseCalculator, never()).calculate(oneSided);
+    }
+
+    @Test
+    @DisplayName("2026-11-30 calculateMonth: KHÔNG cần kỳ — chỉ chuyến đã duyệt, xoá kết quả theo NGÀY của tháng, không đụng kỳ")
+    void calculateMonthNeedsNoPeriod() {
+        TransportReportTrip approved = transportTrip(1L, ApprovalStatus.APPROVED);
+        TransportReportTrip pending = transportTrip(2L, ApprovalStatus.PENDING);
+        when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(approved, pending));
+        when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L, 2L)))
+                .thenReturn(List.of(decisionFor(approved, excavationTrip(11L, ApprovalStatus.APPROVED))));
+
+        try {
+            newService().calculateMonth(java.time.YearMonth.of(2026, 9));
+        } catch (Exception e) {
+            assertThat(e).as("lỗi (nếu có) phải thuộc bước SAU gate duyệt")
+                    .isNotInstanceOf(PeriodNotFullyApprovedException.class);
+        }
+
+        verify(resultRepository).deleteByProductionDateBetween(FROM, TO);
+        verify(coefficientRepository).deleteByCalcMonth(FROM);
+        verify(resultRepository, never()).deleteByPeriod(any());
+        verifyNoInteractions(periodRepository);
+        verify(baseCalculator).calculate(approved);
+        verify(baseCalculator, never()).calculate(pending);
+    }
+
+    @Test
+    @DisplayName("2026-11-30 calculateMonth: tháng chưa có chuyến nào đã duyệt -> PeriodNotFullyApprovedException, không xoá gì")
+    void calculateMonthWithNothingApprovedRefusesWithoutDeleting() {
+        TransportReportTrip pending = transportTrip(1L, ApprovalStatus.PENDING);
+        when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(pending));
+        when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> newService().calculateMonth(java.time.YearMonth.of(2026, 9)))
+                .isInstanceOf(PeriodNotFullyApprovedException.class);
+
+        verify(resultRepository, never()).deleteByProductionDateBetween(any(), any());
+        verify(coefficientRepository, never()).deleteByCalcMonth(any());
     }
 
     @Test

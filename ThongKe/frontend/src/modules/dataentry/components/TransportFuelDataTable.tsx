@@ -163,7 +163,7 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
                   <TableHead
                     key={header.id}
                     colSpan={header.colSpan}
-                    style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 22 : undefined }}
+                    style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
                     data-col={header.column.id}
                     className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[40px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
                   >

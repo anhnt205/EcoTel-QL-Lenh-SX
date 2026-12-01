@@ -10,203 +10,27 @@ import { useQuickImportPaste } from "../design/useQuickImportPaste";
 import { normText } from "../design/quickLoad";
 import "@/styles/catalog-design.css";
 
-/** Thành phần (sách danh mục) dùng để đối chiếu khi tách khoá. */
-export interface QuickCatalogs {
-  seamGroups: { code: string }[];
-  excavators: { code: string }[];
-  excavationAreas: { code: string }[];
-  mudMarks: { name: string }[];
-  suffixes: { suffix: string }[];
-}
+import {
+  DEFAULT_PARTS,
+  KEY_PARTS,
+  MISSING_LABEL,
+  norm,
+  parseQuickItem,
+  repairKey,
+  splitCells,
+  splitLine,
+  validateFields,
+  type Item,
+  type MissingItem,
+  type MissingKind,
+  type QuickCatalogs,
+  type QuickRow,
+  type QuickValueCol,
+} from "./stdQuickParse";
 
-/** Một cột số liệu của bảng STD (khoá + nhãn) — thứ tự quyết định số dán kèm rơi vào cột nào. */
-export interface QuickValueCol {
-  key: string;
-  label: string;
-  /** Nhóm cột (vd "Đất CN", "Than SX"): các cột liền nhau cùng nhóm nằm dưới MỘT ô tiêu đề lớn trong bảng xem trước. */
-  group?: string;
-  /** Nhãn ngắn hiện dưới tiêu đề nhóm (bỏ phần tên nhóm lặp lại), vd "m3", "Clech". Mặc định = label. */
-  short?: string;
-}
-
-/** Một dòng đã tách — giá trị đúng như ô nhập của bảng STD (nhóm vỉa/máy xúc/khu vực = MÃ, ký hiệu bùn/hậu tố = chuỗi). */
-export interface QuickRow {
-  fields: {
-    seamGroup: string;
-    benchGroup: string;
-    excavator: string;
-    mudMark: string;
-    excavationArea: string;
-    suffix: string;
-  };
-  /** Số liệu đã chốt (đã bỏ ô trống), khoá theo cột số liệu của bảng STD. */
-  values: Record<string, string>;
-}
-
-/** Một dòng đang chờ nhập: chữ khoá (sửa được) + các ô số liệu theo vị trí cột (sửa được, có thể trống). */
-interface Item {
-  text: string;
-  nums: string[];
-}
-
-/** Danh mục có thể tạo thẳng từ cửa sổ này khi giá trị chưa có (Máy xúc = thiết bị thuộc danh mục Máy, chủng loại "Máy xúc"). */
-export type MissingKind = "seamGroup" | "excavator" | "excavationArea" | "mudMark" | "suffix";
-export interface MissingItem {
-  kind: MissingKind;
-  value: string;
-}
-
-const MISSING_LABEL: Record<MissingKind, string> = {
-  seamGroup: "Nhóm vỉa",
-  excavator: "Máy xúc",
-  excavationArea: "Khu vực xúc",
-  mudMark: "Ký hiệu bùn",
-  suffix: "Hậu tố",
-};
-
-interface Parsed {
-  ok: boolean;
-  problems: string[];
-  /** Các giá trị chưa có trong danh mục tạo được (để hiện nút Tạo). */
-  missing: MissingItem[];
-  /** Ô số liệu nào không phải số (theo vị trí). */
-  badNums: Set<number>;
-  row: QuickRow;
-}
-
-const norm = (s: string) => s.trim().toLowerCase().replace(/[.\s]+$/, "");
-const NUM = /^-?\d+([.,]\d+)?$/;
-
-/** Tìm mã trong danh mục, không phân biệt hoa/thường và bỏ dấu chấm cuối (OCR/Excel hay thừa) → trả mã CHUẨN của danh mục. */
-const findCode = <T,>(list: T[], pick: (x: T) => string, token: string): string | null => {
-  const t = norm(token);
-  if (!t) return null;
-  const hit = list.find((x) => norm(pick(x)) === t);
-  return hit ? pick(hit) : null;
-};
-
-/**
- * Sửa lỗi hay gặp khi đọc ảnh/dán: các mảnh của khoá bị ngăn bằng dấu cách hoặc ", " thay vì "_"
- * (vd "13-1._75_p24, CS" → "13-1._75_p24_CS", "13-1._75_P9. CS" → "13-1._75_P9._CS").
- */
-const repairKey = (text: string): string => {
-  const toks = text.trim().split(/\s+/).filter(Boolean);
-  if (toks.length <= 1) return toks[0] ?? "";
-  return toks.map((t) => t.replace(/,+$/, "")).filter(Boolean).join("_");
-};
-
-/**
- * Tách MỘT dòng chữ thành khoá + các ô số: các mảnh đầu thuộc khoá cho tới khi khoá đủ 4 phần (nhóm vỉa_nhóm tầng_máy xúc_khu vực) và gặp ô số;
- * mọi mảnh còn lại là ô số theo đúng vị trí — mảnh không phải số (OCR đọc nhầm) thành ô TRỐNG để giữ nguyên thẳng hàng cột.
- */
-const splitLine = (line: string): Item => {
-  const toks = line.trim().split(/\s+/).filter(Boolean);
-  const keyToks: string[] = [];
-  let i = 0;
-  for (; i < toks.length; i++) {
-    const parts = repairKey(keyToks.join(" ")).split("_").filter(Boolean).length;
-    if (i > 0 && parts >= 4 && NUM.test(toks[i])) break;
-    keyToks.push(toks[i]);
-  }
-  const nums = toks.slice(i).map((t) => (NUM.test(t) ? t.replace(",", ".") : ""));
-  while (nums.length > 0 && nums[nums.length - 1] === "") nums.pop();
-  return { text: repairKey(keyToks.join(" ")), nums };
-};
-
-/**
- * Tách một dòng đã có: khoá `nhóm vỉa_nhóm tầng_máy xúc[_ký hiệu bùn]_khu vực[_hậu tố]` + các ô số.
- * Mỗi thành phần đối chiếu với danh mục; thành phần nào không khớp thì dòng bị đánh dấu lỗi (kèm lý do) để người dùng sửa.
- */
-export function parseQuickItem(item: Item, cat: QuickCatalogs, valueCols: QuickValueCol[]): Parsed {
-  const values: Record<string, string> = {};
-  const badNums = new Set<number>();
-  const problems: string[] = [];
-  item.nums.forEach((n, i) => {
-    const v = n.trim();
-    if (!v) return;
-    if (!NUM.test(v)) {
-      badNums.add(i);
-      return;
-    }
-    if (i < valueCols.length) values[valueCols[i].key] = v.replace(",", ".");
-  });
-  if (badNums.size > 0) problems.push(`Ô số liệu không phải số: cột ${[...badNums].map((i) => valueCols[i]?.label ?? i + 1).join(", ")}`);
-  if (item.nums.length > valueCols.length) problems.push(`Thừa số liệu: có ${item.nums.length} ô nhưng bảng chỉ có ${valueCols.length} cột số`);
-
-  const row: QuickRow = { fields: { seamGroup: "", benchGroup: "", excavator: "", mudMark: "", excavationArea: "", suffix: "" }, values };
-  const missing: MissingItem[] = [];
-  const keyText = repairKey(item.text);
-  const tokens = keyText.split("_");
-  if (tokens.length < 4) {
-    problems.unshift("Khoá phải có ít nhất 4 phần ngăn bằng dấu _ (nhóm vỉa_nhóm tầng_máy xúc_khu vực)");
-    return { ok: false, problems, missing, badNums, row };
-  }
-
-  const [seamT, benchT, exT, ...rest] = tokens;
-
-  const seam = findCode(cat.seamGroups, (x) => x.code, seamT);
-  row.fields.seamGroup = seam ?? seamT;
-  if (!seam) {
-    problems.push(`Nhóm vỉa "${seamT}" chưa có trong danh mục`);
-    missing.push({ kind: "seamGroup", value: seamT.trim() });
-  }
-
-  if (NUM.test(benchT.trim())) row.fields.benchGroup = benchT.trim().replace(",", ".");
-  else {
-    row.fields.benchGroup = benchT;
-    problems.push(`Nhóm tầng "${benchT}" không phải số`);
-  }
-
-  const ex = findCode(cat.excavators, (x) => x.code, exT);
-  row.fields.excavator = ex ?? exT;
-  if (!ex) {
-    problems.push(`Máy xúc "${exT}" chưa có trong danh mục`);
-    if (exT.trim()) missing.push({ kind: "excavator", value: exT.trim() });
-  }
-
-  // phần còn lại: [ký hiệu bùn…]_khu vực[_hậu tố]
-  const tail = [...rest];
-  let suffixT = "";
-  if (tail.length >= 2) {
-    const last = tail[tail.length - 1];
-    const asSuffix = findCode(cat.suffixes, (x) => x.suffix, last);
-    const secondLastIsArea = findCode(cat.excavationAreas, (x) => x.code, tail[tail.length - 2]) !== null;
-    const lastIsArea = findCode(cat.excavationAreas, (x) => x.code, last) !== null;
-    // hậu tố nếu có trong danh mục Hậu tố; hoặc phần đứng trước nó là khu vực còn chính nó không phải khu vực (hậu tố lạ)
-    if (asSuffix || (!lastIsArea && secondLastIsArea)) {
-      suffixT = last;
-      tail.pop();
-    }
-  }
-  const areaT = tail.length > 0 ? tail[tail.length - 1] : "";
-  const mudT = tail.slice(0, -1).join("_");
-
-  const area = findCode(cat.excavationAreas, (x) => x.code, areaT);
-  row.fields.excavationArea = area ?? areaT;
-  if (!areaT) problems.push("Thiếu khu vực xúc");
-  else if (!area) {
-    problems.push(`Khu vực xúc "${areaT}" chưa có trong danh mục`);
-    missing.push({ kind: "excavationArea", value: areaT.trim() });
-  }
-
-  if (mudT) {
-    const mud = findCode(cat.mudMarks, (x) => x.name, mudT);
-    row.fields.mudMark = mud ?? mudT;
-    if (!mud) {
-      problems.push(`Ký hiệu bùn "${mudT}" chưa có trong danh mục`);
-      missing.push({ kind: "mudMark", value: mudT.trim() });
-    }
-  }
-  if (suffixT) {
-    const suf = findCode(cat.suffixes, (x) => x.suffix, suffixT);
-    row.fields.suffix = suf ?? suffixT;
-    if (!suf) {
-      problems.push(`Hậu tố "${suffixT}" chưa có trong danh mục`);
-      missing.push({ kind: "suffix", value: suffixT.trim() });
-    }
-  }
-  return { ok: problems.length === 0, problems, missing, badNums, row };
-}
+// các kiểu/hàm dùng ở nơi khác vẫn import từ file này
+export type { MissingItem, MissingKind, QuickCatalogs, QuickRow, QuickValueCol };
+export { parseQuickItem };
 
 /**
  * Cửa sổ "Nhập nhanh từ Excel" (bản thử): ảnh chụp bảng Excel (dán Ctrl+V / chọn ảnh), file Excel, hoặc chữ copy từ Excel →
@@ -237,7 +61,64 @@ export function StdQuickImportDialog({
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const parsed = useMemo(() => items.map((it) => parseQuickItem(it, catalogs, valueCols)), [items, catalogs, valueCols]);
+  // GHÉP Ô SỐ → CỘT: mặc định ô số thứ n vào cột tích thứ n; người dùng chọn lại được khi nhận diện sai (-1 = bỏ ô đó)
+  const [srcPos, setSrcPos] = useState<Record<string, number>>({});
+  const posOf = (c: QuickValueCol, ci: number) => srcPos[c.key] ?? ci;
+  // BƯỚC 1 (cột khoá): tích "Khoá ghép" (1 ô dạng a_b_c_d) HOẶC tích từng cột khoá riêng (mỗi cột một ô, theo thứ tự cột của bảng)
+  const [keyTicked, setKeyTicked] = useState<Set<string>>(() => new Set(["joined"]));
+  const joinedMode = keyTicked.has("joined");
+  const partCols = useMemo(() => KEY_PARTS.filter((p) => keyTicked.has(p.key)), [keyTicked]);
+  const keyCount = joinedMode ? 1 : partCols.length;
+  const keyRef = useRef({ joinedMode, kCount: partCols.length });
+  keyRef.current = { joinedMode, kCount: partCols.length };
+  const toggleKey = (k: string) =>
+    setKeyTicked((prev) => {
+      if (k === "joined") return prev.has("joined") ? new Set(DEFAULT_PARTS) : new Set(["joined"]);
+      const next = new Set(prev);
+      next.delete("joined");
+      if (next.has(k)) next.delete(k);
+      else next.add(k);
+      return next.size === 0 ? new Set(["joined"]) : next;
+    });
+  /** Khoá + ô số của một dòng theo kiểu đang chọn (khoá ghép: như lúc dán; tích từng cột: ghép từ các ô đầu, số liệu là các ô còn lại). */
+  const views = useMemo(
+    () =>
+      items.map((it): Pick<Item, "text" | "nums"> =>
+        joinedMode
+          ? { text: it.text, nums: it.nums }
+          : {
+              text: it.textOverride ?? partCols.map((_, i) => (it.cells[i] ?? "").trim()).filter(Boolean).join("_"),
+              nums: it.cells.slice(partCols.length).map((c) => c.trim().replace(",", ".")),
+            },
+      ),
+    [items, joinedMode, partCols],
+  );
+  const nPos = useMemo(() => views.reduce((m, v) => Math.max(m, v.nums.length), 0), [views]);
+  const parsed = useMemo(
+    () =>
+      views.map((it, idx) => {
+        const nums = valueCols.map((c, ci) => (posOf(c, ci) >= 0 ? (it.nums[posOf(c, ci)] ?? "") : ""));
+        const p = parseQuickItem({ text: it.text, nums }, catalogs, valueCols);
+        // Người dùng đã gõ tay đè ô khoá nào → dùng giá trị đó, kiểm lại với danh mục (lỗi tách khoá cũ không còn áp dụng; lỗi ô số giữ nguyên)
+        const ov = items[idx]?.fieldOv;
+        if (ov && Object.keys(ov).length > 0) {
+          const v = validateFields({ ...p.row.fields, ...ov }, catalogs);
+          p.problems = [...v.problems, ...p.problems.filter((s) => s.startsWith("Ô số liệu") || s.startsWith("Thừa số liệu"))];
+          p.missing = v.missing;
+          p.row = { ...p.row, fields: v.fields };
+          p.ok = p.problems.length === 0;
+        }
+        const used = new Set(valueCols.map((c, ci) => posOf(c, ci)));
+        const lost = it.nums.map((n, k) => (n.trim() && !used.has(k) ? k + 1 : 0)).filter(Boolean);
+        if (lost.length > 0) {
+          p.problems.push(`Thừa số liệu: ô số  chưa gán vào cột nào (chọn ở khu "Ghép ô số → cột bảng")`);
+          p.ok = false;
+        }
+        return p;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [views, items, catalogs, valueCols, srcPos],
+  );
   // các giá trị còn thiếu (bỏ trùng, không phân biệt hoa/thường/dấu chấm cuối)
   const missingAll = useMemo(() => {
     const seen = new Map<string, MissingItem>();
@@ -297,12 +178,19 @@ export function StdQuickImportDialog({
 
   /** Thêm các dòng chữ vào danh sách chờ (mỗi dòng có dấu _ mới là dòng khoá). */
   const appendText = (text: string) => {
-    const got = text
+    const { joinedMode: joined, kCount } = keyRef.current;
+    const got: Item[] = text
       .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.includes("_"))
-      .map(splitLine);
-    if (got.length === 0 && text.trim()) setError("Không thấy dòng khoá nào (có dấu _ như 13-1._75_P16._CS) trong nội dung vừa dán.");
+      .filter((l) => l.trim())
+      .map((l): Item => ({ ...(l.includes("_") ? splitLine(l.trim()) : { text: "", nums: [] }), cells: splitCells(l) }))
+      // khoá ghép: dòng phải có dấu _ ; tích từng cột khoá: dòng phải có đủ ô cho các cột khoá đã tích
+      .filter((it) => (joined ? it.text !== "" : it.cells.length >= kCount && it.cells.some(Boolean)));
+    if (got.length === 0 && text.trim())
+      setError(
+        joined
+          ? "Không thấy dòng khoá nào (có dấu _ như 13-1._75_P16._CS) trong nội dung vừa dán. Nếu Excel để mỗi thành phần khoá một cột riêng, hãy tích các cột khoá riêng ở Bước 1."
+          : `Không thấy dòng nào đủ ${kCount} ô cho các cột khoá đã tích (các ô cách nhau bằng Tab khi copy từ Excel).`,
+      );
     else setError(null);
     setItems((prev) => [...prev, ...got]);
   };
@@ -315,16 +203,23 @@ export function StdQuickImportDialog({
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: "" });
+      const { joinedMode: joined, kCount } = keyRef.current;
       const got: Item[] = rows
         .map((r) => r.map((c) => String(c ?? "").trim()))
-        .filter((r) => r.some((c) => c.includes("_")))
+        .filter((r) => (joined ? r.some((c) => c.includes("_")) : r.length >= kCount && r.some(Boolean)))
         .map((r) => {
           const k = r.findIndex((c) => c.includes("_"));
+          if (k < 0) return { text: "", nums: [], cells: r };
           const nums = r.slice(k + 1).map((c) => (c === "" ? "" : c.replace(",", ".")));
           while (nums.length > 0 && nums[nums.length - 1] === "") nums.pop();
-          return { text: repairKey(r[k]), nums };
+          return { text: repairKey(r[k]), nums, cells: r };
         });
-      if (got.length === 0) setError("Không thấy cột khoá nào (ô có dấu _ như 13-1._75_P16._CS) trong sheet đầu của file.");
+      if (got.length === 0)
+        setError(
+          joined
+            ? "Không thấy cột khoá nào (ô có dấu _ như 13-1._75_P16._CS) trong sheet đầu của file."
+            : `Không thấy dòng nào đủ ${kCount} ô cho các cột khoá đã tích trong sheet đầu của file.`,
+        );
       setItems((prev) => [...prev, ...got]);
     } catch {
       setError("Không đọc được file Excel này.");
@@ -342,11 +237,14 @@ export function StdQuickImportDialog({
         whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._, ",
         onStatus: setBusy,
       });
-      const got = text
+      const { joinedMode: joined, kCount } = keyRef.current;
+      const got: Item[] = text
         .split(/\r?\n/)
         .map((l) => l.trim())
-        .filter((l) => l.includes("_") || /,\s*(cs|kc)\b/i.test(l) || /\.\s+(cs|kc)\b/i.test(l))
-        .map(splitLine);
+        .filter((l) =>
+          joined ? l.includes("_") || /,\s*(cs|kc)\b/i.test(l) || /\.\s+(cs|kc)\b/i.test(l) : splitCells(l).length >= kCount && l !== "",
+        )
+        .map((l): Item => ({ ...splitLine(l), cells: splitCells(l) }));
       if (got.length === 0) setError("Không đọc được dòng khoá nào trong ảnh. Thử chụp rõ/to hơn, hoặc copy chữ từ Excel rồi dán.");
       setItems((prev) => [...prev, ...got]);
     } catch (e) {
@@ -360,11 +258,22 @@ export function StdQuickImportDialog({
   const pasteRef = useRef<HTMLTextAreaElement>(null);
   useQuickImportPaste({ onText: appendText, onImage: (img) => void runOcr(img), textareaRef: pasteRef, busy: !!busy });
 
-  const setKey = (i: number, text: string) => setItems((prev) => prev.map((it, j) => (j === i ? { ...it, text } : it)));
+  // sửa chữ khoá → tách lại từ đầu (bỏ các ô khoá đã gõ tay đè)
+  const setKey = (i: number, text: string) =>
+    setItems((prev) => prev.map((it, j) => (j === i ? (joinedMode ? { ...it, text, fieldOv: undefined } : { ...it, textOverride: text, fieldOv: undefined }) : it)));
+  /** Gõ tay một ô khoá (nhóm vỉa, nhóm tầng, máy xúc, ký hiệu bùn, khu vực xúc, hậu tố) khi máy tách sai. */
+  const setField = (i: number, key: keyof QuickRow["fields"], v: string) =>
+    setItems((prev) => prev.map((it, j) => (j === i ? { ...it, fieldOv: { ...it.fieldOv, [key]: v } } : it)));
   const setNum = (i: number, c: number, v: string) =>
     setItems((prev) =>
       prev.map((it, j) => {
         if (j !== i) return it;
+        if (!joinedMode) {
+          const cells = [...it.cells];
+          while (cells.length <= partCols.length + c) cells.push("");
+          cells[partCols.length + c] = v;
+          return { ...it, cells };
+        }
         const nums = [...it.nums];
         while (nums.length <= c) nums.push("");
         nums[c] = v;
@@ -402,21 +311,42 @@ export function StdQuickImportDialog({
               <b>Bước 1 – Tích các cột số liệu sẽ nhập</b>
               <span style={{ color: "#6f819d" }}>
                 {" "}
-                (đúng thứ tự các cột số trong dữ liệu Excel của bạn, sau cột khoá; cột không tích thì không lấy).
+                (đúng thứ tự các cột trong dữ liệu Excel của bạn: các cột khoá đứng ĐẦU, rồi tới các cột số liệu; cột không tích thì không lấy).
               </span>
               <b style={{ marginLeft: 12 }}>Bước 2 – Dán</b> chữ/ảnh copy từ Excel hoặc chọn file.
-              {items.length > 0 && <span style={{ color: "#d97706" }}> Đang có dữ liệu chờ nhập — bấm "Xoá hết" nếu muốn đổi cột đã tích.</span>}
+              {items.length > 0 && <span style={{ color: "#6f819d" }}> Đổi cột tích sau khi dán thì ô số được ghép lại theo thứ tự mới (chỉnh tay ở khu "Ghép ô số → cột bảng").</span>}
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 18px" }}>
+              {/* Cột khoá: tích "Khoá ghép" (1 ô a_b_c_d) HOẶC tích từng cột khoá riêng — luôn đứng ĐẦU dữ liệu dán */}
+              <div style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: "6px 18px", alignItems: "center" }}>
+                <b style={{ fontSize: 13 }}>Cột khoá:</b>
+                <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", opacity: joinedMode ? 1 : 0.6 }}>
+                  <input type="checkbox" className="checkbox" checked={joinedMode} onChange={() => toggleKey("joined")} />
+                  {joinedMode && <span style={{ color: "#0954c7", fontWeight: 700 }}>1.</span>}
+                  Khoá ghép
+                  <span style={{ color: "#6f819d" }}>(1 ô: nhóm vỉa_nhóm tầng_máy xúc_[ký hiệu bùn_]khu vực[_hậu tố], vd 13-1._75_P16._CS)</span>
+                </label>
+                <span style={{ color: "#6f819d", fontSize: 13 }}>hoặc từng cột riêng:</span>
+                {KEY_PARTS.map((p) => {
+                  const on = keyTicked.has(p.key);
+                  return (
+                    <label key={p.key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", opacity: on ? 1 : 0.6 }}>
+                      <input type="checkbox" className="checkbox" checked={on} onChange={() => toggleKey(p.key)} />
+                      {on && <span style={{ color: "#0954c7", fontWeight: 700 }}>{partCols.findIndex((x) => x.key === p.key) + 1}.</span>}
+                      {p.label}
+                      {p.required ? " *" : ""}
+                    </label>
+                  );
+                })}
+              </div>
               {allValueCols.map((c) => {
                 const on = ticked.has(c.key);
                 return (
-                  <label key={c.key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: items.length > 0 ? "not-allowed" : "pointer", opacity: on ? 1 : 0.6 }}>
+                  <label key={c.key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", opacity: on ? 1 : 0.6 }}>
                     <input
                       type="checkbox"
                       className="checkbox"
                       checked={on}
-                      disabled={items.length > 0}
                       onChange={() =>
                         setTicked((prev) => {
                           const next = new Set(prev);
@@ -426,7 +356,7 @@ export function StdQuickImportDialog({
                         })
                       }
                     />
-                    {on && <span style={{ color: "#0954c7", fontWeight: 700 }}>{valueCols.findIndex((v) => v.key === c.key) + 1}.</span>}
+                    {on && <span style={{ color: "#0954c7", fontWeight: 700 }}>{valueCols.findIndex((v) => v.key === c.key) + keyCount + 1}.</span>}
                     {c.group ? `${c.group} – ` : ""}
                     {c.short ?? c.label}
                   </label>
@@ -481,7 +411,7 @@ export function StdQuickImportDialog({
                 {badCount > 0 && (
                   <>
                     {" · "}
-                    <b style={{ color: "#d82e40" }}>{badCount}</b> dòng chưa tách/khớp được — sửa trực tiếp ở cột "Nhóm vỉa + Máy xúc" và các ô số liệu bên dưới
+                    <b style={{ color: "#d82e40" }}>{badCount}</b> dòng chưa tách/khớp được — sửa trực tiếp ở cột "Nhóm vỉa + Máy xúc", các ô khoá (Nhóm vỉa … Hậu tố) hoặc các ô số liệu bên dưới
                   </>
                 )}
               </p>
@@ -532,6 +462,38 @@ export function StdQuickImportDialog({
                   )}
                 </div>
               )}
+              <div style={{ border: "1px solid #b4c8e2", background: "#f7faff", borderRadius: 8, padding: "8px 12px", marginBottom: 10 }}>
+                <div style={{ marginBottom: 6 }}>
+                  <b style={{ fontSize: 13 }}>Ghép ô số → cột bảng</b>
+                  <span style={{ marginLeft: 8, fontSize: 12, color: "#6f819d" }}>
+                    Mỗi cột bảng lấy số từ ô số thứ mấy của dữ liệu dán (tự theo thứ tự cột đã tích); chọn lại nếu nhận diện sai, hoặc "— bỏ qua —" để không lấy.
+                  </span>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  {valueCols.map((c, ci) => (
+                    <div key={c.key} style={{ width: 170 }}>
+                      <div style={{ fontSize: 12, color: "#5b6f8f", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginBottom: 2 }} title={`${c.group ? c.group + " – " : ""}${c.short ?? c.label}`}>
+                        <b>{c.group ? `${c.group} – ` : ""}{c.short ?? c.label}</b>
+                      </div>
+                      <select className="field" style={{ height: 30, width: "100%" }} value={posOf(c, ci)} onChange={(e) => setSrcPos((prev) => ({ ...prev, [c.key]: Number(e.target.value) }))}>
+                        <option value={-1}>— bỏ qua —</option>
+                        {Array.from({ length: Math.max(nPos, valueCols.length) }, (_, k) => (
+                          <option key={k} value={k}>
+                            Ô số {k + 1}
+                            {views[0]?.nums[k] ? ` (vd ${views[0].nums[k]})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* gợi ý mã trong danh mục cho các ô khoá gõ tay được */}
+              <datalist id="tkstd-dl-seamGroup">{catalogs.seamGroups.map((x) => <option key={x.code} value={x.code} />)}</datalist>
+              <datalist id="tkstd-dl-excavator">{catalogs.excavators.map((x) => <option key={x.code} value={x.code} />)}</datalist>
+              <datalist id="tkstd-dl-mudMark">{catalogs.mudMarks.map((x) => <option key={x.name} value={x.name} />)}</datalist>
+              <datalist id="tkstd-dl-excavationArea">{catalogs.excavationAreas.map((x) => <option key={x.code} value={x.code} />)}</datalist>
+              <datalist id="tkstd-dl-suffix">{catalogs.suffixes.map((x) => <option key={x.suffix} value={x.suffix} />)}</datalist>
               <div style={{ overflow: "auto", maxHeight: "46vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1100 + valueCols.length * 90, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
@@ -587,25 +549,60 @@ export function StdQuickImportDialog({
                           <input
                             className="field"
                             style={{ height: 30, width: "100%", minWidth: 240, fontFamily: "monospace", ...(p.ok ? null : { borderColor: "#d82e40" }) }}
-                            value={items[i].text}
+                            value={views[i].text}
                             onChange={(e) => setKey(i, e.target.value)}
                           />
                           {!p.ok && <div style={{ color: "#d82e40", fontSize: 12, marginTop: 3, maxWidth: 360 }}>{p.problems.join("; ")}</div>}
+                          {/* tạo ngay mục còn thiếu của DÒNG này (không phải cuộn lên khung "Chưa có trong danh mục" ở đầu danh sách) */}
+                          {p.missing.length > 0 && (
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4, maxWidth: 360 }}>
+                              {p.missing.map((m) => (
+                                <button
+                                  key={`${m.kind}|${m.value}`}
+                                  className="btn"
+                                  type="button"
+                                  style={{ height: 24, fontSize: 12, padding: "0 8px" }}
+                                  disabled={!!busy}
+                                  onClick={() => void openForm({ value: m.value, kind: m.kind })}
+                                >
+                                  + Tạo {MISSING_LABEL[m.kind].toLowerCase()}: {m.value}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </td>
-                        <td style={td}>{p.row.fields.seamGroup}</td>
-                        <td style={td}>{p.row.fields.benchGroup}</td>
-                        <td style={td}>{p.row.fields.excavator}</td>
-                        <td style={td}>{p.row.fields.mudMark}</td>
-                        <td style={td}>{p.row.fields.excavationArea}</td>
-                        <td style={td}>{p.row.fields.suffix}</td>
+                        {(
+                          [
+                            ["seamGroup", 150],
+                            ["benchGroup", 70],
+                            ["excavator", 90],
+                            ["mudMark", 90],
+                            ["excavationArea", 90],
+                            ["suffix", 80],
+                          ] as [keyof QuickRow["fields"], number][]
+                        ).map(([k, w]) => (
+                          <td key={k} style={td}>
+                            {/* gõ tay được: khi máy tách khoá sai (vd nhầm ký hiệu bùn với khu vực xúc) thì sửa thẳng ô này; gõ/chọn mã trong danh mục */}
+                            <input
+                              className="field"
+                              style={{ height: 30, width: w }}
+                              list={k === "benchGroup" ? undefined : `tkstd-dl-${k}`}
+                              inputMode={k === "benchGroup" ? "decimal" : undefined}
+                              title="Gõ hoặc chọn mã trong danh mục để sửa nếu máy tách sai"
+                              value={items[i].fieldOv?.[k] ?? p.row.fields[k]}
+                              onChange={(e) => setField(i, k, e.target.value)}
+                            />
+                          </td>
+                        ))}
                         {valueCols.map((c, ci) => (
                           <td key={c.key} style={td}>
                             <input
                               className="field"
                               style={{ height: 30, width: 84, textAlign: "right", ...(p.badNums.has(ci) ? { borderColor: "#d82e40" } : null) }}
                               inputMode="decimal"
-                              value={items[i].nums[ci] ?? ""}
-                              onChange={(e) => setNum(i, ci, e.target.value)}
+                              disabled={posOf(c, ci) < 0}
+                              value={posOf(c, ci) >= 0 ? (views[i].nums[posOf(c, ci)] ?? "") : ""}
+                              onChange={(e) => setNum(i, posOf(c, ci), e.target.value)}
                             />
                           </td>
                         ))}

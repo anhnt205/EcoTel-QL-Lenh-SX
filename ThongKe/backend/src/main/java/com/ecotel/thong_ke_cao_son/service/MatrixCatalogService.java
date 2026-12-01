@@ -51,7 +51,10 @@ public class MatrixCatalogService {
     }
 
     /** Lưới có hiệu lực tại một ngày — engine tính sản lượng dùng bản này. */
-    @Transactional(readOnly = true)
+    // noRollbackFor: tra trượt (chưa có lưới/ô) là kết quả tra bình thường mà engine BẮT LẠI để để trống nhiên liệu (QĐ-25) —
+    // không được đánh dấu rollback-only giao dịch tính sản lượng bên ngoài (lỗi thật 2026-11-27: thiếu lưới HS_DIEU_CHINH_NLDM
+    // làm cả lần tính bị huỷ "Transaction silently rolled back"). Hàm chỉ đọc nên không có ghi dở nào cần huỷ.
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public MatrixGridResponse getGridAt(String code, LocalDate date) {
         return buildGrid(findDefinitionAt(code, date));
     }
@@ -120,7 +123,12 @@ public class MatrixCatalogService {
         MatrixDefinition source = sourceId != null
                 ? definitionRepository.findById(sourceId).orElseThrow(
                         () -> new ResourceNotFoundException("Không tìm thấy phiên bản nguồn id: " + sourceId))
-                : findDefinition(code);
+                : definitionRepository.findVersions(code).stream().findFirst()
+                        // chưa có phiên bản nào (CSDL mới/đã dọn): dựng phiên bản đầu tiên từ khai báo mặc định của lưới
+                        .orElseGet(() -> MatrixCatalogDefaults.forCode(code).orElseThrow(
+                                () -> new ResourceNotFoundException("Không tìm thấy lưới danh mục: " + code)));
+        // nguồn mặc định chưa lưu (id = null): không có trục/ô để sao chép, cũng không có gì để đóng lại
+        final boolean transientSource = source.getId() == null;
 
         if (!source.getCode().equals(code)) {
             throw new BadRequestException("Phiên bản nguồn thuộc lưới khác: " + source.getCode());
@@ -150,19 +158,20 @@ public class MatrixCatalogService {
 
         // Trục luôn sao chép: một phiên bản không có trục thì không nhập được.
         List<MatrixAxisEntry> newAxes = new ArrayList<>();
-        for (MatrixAxisEntry e : axisRepository.findByDefinitionId(source.getId())) {
+        for (MatrixAxisEntry e : transientSource ? List.<MatrixAxisEntry>of() : axisRepository.findByDefinitionId(source.getId())) {
             MatrixAxisEntry n = new MatrixAxisEntry();
             n.setDefinition(copy);
             n.setAxis(e.getAxis());
             n.setKey(e.getKey());
             n.setLabel(e.getLabel());
             n.setNumericValue(e.getNumericValue());
+            n.setAux(e.getAux());
             n.setSortOrder(e.getSortOrder());
             newAxes.add(n);
         }
         axisRepository.saveAll(newAxes);
 
-        if (copyCells) {
+        if (copyCells && !transientSource) {
             List<MatrixCell> newCells = new ArrayList<>();
             for (MatrixCell c : cellRepository.findByDefinitionId(source.getId())) {
                 MatrixCell n = new MatrixCell();
@@ -176,7 +185,7 @@ public class MatrixCatalogService {
         }
 
         // Đóng phiên bản nguồn nếu nó đang để mở.
-        if (source.getEffectiveTo() == null
+        if (!transientSource && source.getEffectiveTo() == null
                 && (source.getEffectiveFrom() == null || source.getEffectiveFrom().isBefore(effectiveFrom))) {
             source.setEffectiveTo(effectiveFrom.minusDays(1));
             definitionRepository.save(source);
@@ -222,13 +231,10 @@ public class MatrixCatalogService {
     /**
      * Xoá một PHIÊN BẢN của lưới, kèm toàn bộ trục và ô của nó.
      *
-     * <p>Hai chốt chặn:
+     * <p>Cho phép xoá cả phiên bản CUỐI CÙNG (lưới trống): tạo lại thì phiên bản đầu tiên dựng từ khai báo mặc định
+     * ({@link MatrixCatalogDefaults}). Một chốt chặn còn lại:
      *
      * <ol>
-     *   <li><b>Không cho xoá phiên bản cuối cùng.</b> Lưới không còn phiên bản
-     *       nào thì engine tính sản lượng mất bảng tra và màn danh mục không
-     *       còn gì để mở — muốn bỏ hẳn một lưới là việc khác, không phải xoá
-     *       phiên bản.
      *   <li><b>Mở lại phiên bản liền trước.</b> Khi tạo phiên bản mới, hệ đã
      *       đóng phiên bản cũ ở ngày liền trước; xoá đi mà không mở lại sẽ để
      *       thủng một khoảng thời gian không phiên bản nào phủ, và báo cáo rơi
@@ -245,12 +251,6 @@ public class MatrixCatalogService {
         }
 
         List<MatrixDefinition> versions = definitionRepository.findVersions(code);
-        if (versions.size() <= 1) {
-            throw new BadRequestException(
-                    "Không thể xoá phiên bản cuối cùng của lưới \"" + target.getName()
-                            + "\" — lưới phải luôn còn ít nhất một phiên bản.");
-        }
-
         // Mở lại phiên bản liền trước nếu chính nó đã bị đóng để nhường chỗ.
         if (target.getEffectiveFrom() != null) {
             LocalDate closedAt = target.getEffectiveFrom().minusDays(1);
@@ -275,7 +275,7 @@ public class MatrixCatalogService {
      * <p>Ô chưa khai báo thì ném lỗi nghiệp vụ rõ ràng, KHÔNG trả 0: trả 0 sẽ
      * cho ra sản lượng bằng 0 mà không ai biết là do thiếu khai báo lưới.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // xem getGridAt
     public BigDecimal requireCell(String code, String rowKey, String colKey, LocalDate date) {
         MatrixDefinition def = findDefinitionAt(code, date);
         return cellRepository.findByDefinitionIdAndRowKeyAndColKey(def.getId(), rowKey, colKey)
@@ -312,7 +312,9 @@ public class MatrixCatalogService {
             existing.put(cellKey(c.getRowKey(), c.getColKey()), c);
         }
 
-        List<MatrixCell> toSave = new ArrayList<>();
+        // Cùng một ô có thể xuất hiện NHIỀU lần trong một lượt gửi (vd Độ dốc trùng nên hai dòng form cùng khoá dòng):
+        // gộp theo khoá ô, lần sau ghi đè lần trước — nếu không sẽ INSERT trùng và vi phạm ràng buộc duy nhất.
+        Map<String, MatrixCell> toSaveByKey = new LinkedHashMap<>();
         List<MatrixCell> toDelete = new ArrayList<>();
 
         for (MatrixCellUpsertRequest r : requests) {
@@ -325,10 +327,13 @@ public class MatrixCatalogService {
                 throw new BadRequestException("Cột \"" + colKey + "\" chưa có trong lưới " + code);
             }
 
-            MatrixCell cell = existing.get(cellKey(rowKey, colKey));
+            String key = cellKey(rowKey, colKey);
+            MatrixCell cell = toSaveByKey.get(key);
+            if (cell == null) cell = existing.get(key);
             if (r.getValue() == null) {
                 // null = trả ô về trạng thái CHƯA khai báo, khác hẳn ghi số 0.
-                if (cell != null) toDelete.add(cell);
+                toSaveByKey.remove(key);
+                if (existing.get(key) != null && !toDelete.contains(existing.get(key))) toDelete.add(existing.get(key));
                 continue;
             }
             if (cell == null) {
@@ -338,9 +343,11 @@ public class MatrixCatalogService {
                 cell.setColKey(colKey);
             }
             cell.setValue(r.getValue());
-            toSave.add(cell);
+            toDelete.remove(existing.get(key));
+            toSaveByKey.put(key, cell);
         }
 
+        List<MatrixCell> toSave = new ArrayList<>(toSaveByKey.values());
         cellRepository.saveAll(toSave);
         cellRepository.deleteAll(toDelete);
         return toSave.size() + toDelete.size();
@@ -352,11 +359,11 @@ public class MatrixCatalogService {
         MatrixDefinition def = resolveTarget(code, versionId);
         boolean numeric = axis == MatrixAxisEntry.Axis.ROW ? def.isNumericRowAxis() : def.isNumericColAxis();
 
-        Set<String> present = new HashSet<>();
+        Map<String, MatrixAxisEntry> present = new HashMap<>();
         int maxOrder = 0;
         for (MatrixAxisEntry e : axisRepository.findByDefinitionId(def.getId())) {
             if (e.getAxis() == axis) {
-                present.add(e.getKey());
+                present.put(e.getKey(), e);
                 maxOrder = Math.max(maxOrder, e.getSortOrder());
             }
         }
@@ -367,14 +374,31 @@ public class MatrixCatalogService {
             // Bỏ qua khoá đã có thay vì báo lỗi: người dùng thường chọn cả
             // danh mục nguồn để bổ sung phần còn thiếu, chặn cứng ở đây sẽ
             // khiến thao tác đó không bao giờ thành công.
-            if (key.isEmpty() || !present.add(key)) continue;
+            if (key.isEmpty()) continue;
+            MatrixAxisEntry already = present.get(key);
+            if (already != null) {
+                // Khoá đã có: chỉ cập nhật phần ĐI KÈM (vd Cung độ cạnh Độ dốc) và thứ tự khi người gọi gửi lên
+                boolean changed = false;
+                if (r.getAux() != null && !r.getAux().equals(already.getAux())) {
+                    already.setAux(r.getAux());
+                    changed = true;
+                }
+                if (r.getSortOrder() != null && r.getSortOrder() != already.getSortOrder()) {
+                    already.setSortOrder(r.getSortOrder());
+                    changed = true;
+                }
+                if (changed) toSave.add(already);
+                continue;
+            }
 
             MatrixAxisEntry e = new MatrixAxisEntry();
+            present.put(key, e);
             e.setDefinition(def);
             e.setAxis(axis);
             e.setKey(key);
             e.setLabel(r.getLabel() != null && !r.getLabel().isBlank() ? r.getLabel().trim() : key);
             e.setSortOrder(r.getSortOrder() != null ? r.getSortOrder() : ++maxOrder);
+            e.setAux(r.getAux());
 
             BigDecimal numericValue = r.getNumericValue() != null ? r.getNumericValue() : parseNumber(key);
             if (numeric && numericValue == null) {
@@ -436,7 +460,8 @@ public class MatrixCatalogService {
     private List<MatrixGridResponse.AxisEntry> sortAxis(List<MatrixAxisEntry> entries, boolean numeric) {
         Comparator<MatrixAxisEntry> cmp = numeric
                 ? Comparator.comparing(MatrixAxisEntry::getNumericValue,
-                        Comparator.nullsLast(Comparator.naturalOrder()))
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparingInt(MatrixAxisEntry::getSortOrder)
                 : Comparator.comparingInt(MatrixAxisEntry::getSortOrder)
                         .thenComparing(MatrixAxisEntry::getKey);
         return entries.stream().sorted(cmp)
@@ -445,6 +470,7 @@ public class MatrixCatalogService {
                         .label(e.getLabel() != null ? e.getLabel() : e.getKey())
                         .numericValue(e.getNumericValue())
                         .sortOrder(e.getSortOrder())
+                        .aux(e.getAux())
                         .build())
                 .toList();
     }

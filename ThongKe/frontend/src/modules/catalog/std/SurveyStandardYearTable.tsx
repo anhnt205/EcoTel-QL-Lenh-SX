@@ -4,6 +4,7 @@ import api from "@/config/api.config";
 import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import { buildStdCols, formatVN, STD_VARIANTS, type StdCatalogType } from "./SurveyStandardAddModal";
 import type { SurveyStandardResponse } from "./types";
+import { byInputOrder } from "../design/keepOrder";
 import "@/styles/catalog-design.css";
 
 /**
@@ -21,7 +22,16 @@ export function SurveyStandardYearTable({ records, catalogType }: { records: Sur
     },
   });
 
-  const hasSplit = records.some((r) => r.effectiveFrom.slice(5) !== "01-01" || r.effectiveTo.slice(5) !== "12-31");
+  // THỨ TỰ ĐÃ NHẬP (id tăng dần) — muốn sắp xếp thì bấm sắp xếp ở tiêu đề cột
+  const ordered = useMemo(() => byInputOrder(records), [records]);
+  // STD theo THÁNG: cột Thời gian chỉ hiện khi có dòng KHÔNG trọn tháng (không phải ngày 1 → ngày cuối cùng tháng), vd dữ liệu cũ khai cả năm
+  const fullMonth = (r: SurveyStandardResponse) => {
+    const y = Number(r.effectiveFrom.slice(0, 4));
+    const m = Number(r.effectiveFrom.slice(5, 7));
+    const last = new Date(y, m, 0).getDate();
+    return r.effectiveFrom.slice(8) === "01" && r.effectiveTo === `${r.effectiveFrom.slice(0, 7)}-${String(last).padStart(2, "0")}`;
+  };
+  const hasSplit = records.some((r) => !fullMonth(r));
 
   const columns = useMemo<ViewColumn[]>(
     () =>
@@ -64,7 +74,7 @@ export function SurveyStandardYearTable({ records, catalogType }: { records: Sur
     <div className="tkc-modal-overlay vg-inline">
       <ViewGrid
         columns={columns}
-        rows={records}
+        rows={ordered}
         textOf={textOf}
         storageKey={`view:std-inline-${catalogType}`}
         showCount={false}

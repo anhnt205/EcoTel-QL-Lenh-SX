@@ -3,6 +3,10 @@ import DIcon from "./DIcon";
 import { recognizeImage } from "./ocr";
 import { useQuickImportPaste } from "./useQuickImportPaste";
 import { excelToCells, normText, textToCells } from "./quickLoad";
+import { CatalogFormModal } from "../CatalogFormModal";
+import { configByPath, prefillOf, quickCreatable } from "../CatalogQuickImportDialog";
+import { createCatalogService } from "../catalogService";
+import { toast } from "sonner";
 import "@/styles/catalog-design.css";
 
 /** Một giá trị chọn được của trục: `value` là khoá thật, `label` hiện cho người dùng, `alt` là các cách gọi khác cũng được nhận. */
@@ -27,11 +31,15 @@ export interface MxResult {
   rows: string[];
   cols: string[];
   cells: { row: string; col: string; value: string }[];
+  /** Giá trị đọc được ở các cột phụ (`sideCols`), theo khoá — vd danh sách Cung độ. */
+  side?: Record<string, string[]>;
+  /** Từng dòng hợp lệ theo ĐÚNG thứ tự dán (kể cả các dòng trùng nhãn khi `allowDuplicateRows`): nhãn dòng + các ô. */
+  entries?: { row: string; cells: { col: string; value: string }[] }[];
 }
 
 const NUM = /^-?\d+([.,]\d+)?$/;
 /** Số kiểu Excel Việt Nam: "1.054,0" (chấm ngăn nghìn, phẩy thập phân) → "1054.0"; số thường "12,5"/"12.5" → "12.5"; không phải số → null. */
-const parseNum = (raw: string): string | null => {
+export const parseNum = (raw: string): string | null => {
   const v = raw.trim().replace(/\s+/g, "");
   if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(v) && (v.includes(",") || (v.match(/\./g) ?? []).length > 1)) return v.replace(/\./g, "").replace(",", ".");
   return NUM.test(v) ? v.replace(",", ".") : null;
@@ -39,7 +47,7 @@ const parseNum = (raw: string): string | null => {
 /** Tiêu đề cột là số thứ tự → không phải dữ liệu. */
 const SKIP_HEAD = new Set(["stt", "tt", "no", "#", "so tt", "so thu tu"]);
 
-type ColInfo = { kind: "label" } | { kind: "skip"; auto: boolean } | { kind: "ok"; key: string } | { kind: "bad"; reason: string };
+type ColInfo = { kind: "label" } | { kind: "skip"; auto: boolean } | { kind: "ok"; key: string } | { kind: "bad"; reason: string } | { kind: "side"; key: string };
 
 /**
  * Cửa sổ "Nhập nhanh" dùng chung cho các màn dạng BẢNG HAI CHIỀU (Mô hình, Năng suất xe, Tỷ trọng, lưới chung…):
@@ -55,7 +63,10 @@ export function MatrixQuickImportDialog({
   colAxis,
   unknownCol = "error",
   allowDuplicateRows = false,
-  ignoreHeaders = [],
+  sideCols = [],
+  hideLabelPicker = false,
+  rowCreate,
+  colCreate,
   onApply,
   onClose,
 }: {
@@ -66,16 +77,28 @@ export function MatrixQuickImportDialog({
   unknownCol?: "error" | "ignore";
   /** Cho phép nhiều dòng cùng khoá (vd Độ dốc lặp lại): không báo lỗi trùng; dòng sau ghi đè ô có giá trị của dòng trước. */
   allowDuplicateRows?: boolean;
-  /** Tiêu đề cột luôn bị bỏ qua, không phải dữ liệu (vd "Cung độ": đã lấy từ đuôi tiêu đề các cột khác). */
-  ignoreHeaders?: string[];
+  /** Cột phụ: tiêu đề trùng nhãn thì KHÔNG phải dữ liệu bảng mà là một danh sách riêng (vd cột "Cung độ"); giá trị số trả về ở `res.side[key]`. */
+  sideCols?: { key: string; label: string }[];
+  /** Ẩn ô "Cột chứa …": cột nhãn dòng chỉ lấy theo tiêu đề / thứ tự ở Bước 1, không cho đổi tay (tránh chọn nhầm cột khác). */
+  hideLabelPicker?: boolean;
+  /** Có thì nhãn dòng chưa có trong danh mục (`basePath`, vd "/cargo-types") tạo được ngay tại đây; `onChanged` để màn gọi tải lại danh sách lựa chọn. */
+  rowCreate?: { basePath: string; onChanged: () => void };
+  /** Tiêu đề cột chưa nhận ra: `missingOf` cho biết các phần chưa có trong danh mục (path = API danh mục đích) để tạo ngay tại đây. */
+  colCreate?: { missingOf: (raw: string) => { path: string; label: string; value: string }[]; onChanged: () => void };
   onApply: (res: MxResult) => void;
   onClose: () => void;
 }) {
   /** [0] = dòng tiêu đề, còn lại là dữ liệu; mọi dòng cùng độ dài. */
   const [table, setTable] = useState<string[][]>([]);
   const [labelCol, setLabelCol] = useState(0);
+  /** BƯỚC 1: cột phụ (vd Cung độ) nào có trong dữ liệu; chỉ số cột → khoá cột phụ sau khi dán. */
+  const [sideTick, setSideTick] = useState<Set<string>>(() => new Set(sideCols.map((s) => s.key)));
+  const [sideAt, setSideAt] = useState<Record<number, string>>({});
   /** Chọn tay: chỉ số cột → khoá ("" = bỏ cột). */
   const [colOv, setColOv] = useState<Record<number, string>>({});
+  /** BƯỚC 1 cho trục cột có ít giá trị (vd Tỷ trọng QA / không QA): chỉ tích cột sẽ nhập, bỏ tích thì cột đó bị bỏ qua dù có trong dữ liệu dán. */
+  const tickable = !colAxis.free && colAxis.options.length > 0 && colAxis.options.length <= 10;
+  const [colTick, setColTick] = useState<Set<string>>(() => new Set(colAxis.options.map((o) => o.value)));
   /** Chọn tay: chỉ số dòng trong `table` → khoá ("" = chưa chọn). */
   const [rowOv, setRowOv] = useState<Record<number, string>>({});
   const [paste, setPaste] = useState("");
@@ -114,24 +137,56 @@ export function MatrixQuickImportDialog({
       while (x.length < maxLen) x.push("");
       return x;
     });
+    const lay = layoutOf(padded, sideTick);
+    setLabelCol(lay.labelCol);
+    setSideAt(lay.sideAt);
+    setColOv({});
+    setRowOv({});
+    setTable(padded);
+    setError(null);
+  };
+
+  /**
+   * Vị trí các cột ĐẦU bảng theo BƯỚC 1 (cột phụ đã tích, rồi cột nhãn dòng): đọc theo TÊN cột nếu tiêu đề có tên đó,
+   * không thì theo THỨ TỰ (ảnh chụp hay mất tiêu đề) — cột phụ đã tích đứng trước cột nhãn dòng.
+   */
+  const layoutOf = (padded: string[][], ticked: Set<string>) => {
+    const head = padded[0];
     const body = padded.slice(1);
+    const sides = sideCols.filter((s) => ticked.has(s.key));
+    const nameOf = (label: string) => head.findIndex((h) => normText(h) === normText(label));
+    const byName = nameOf(rowAxis.label);
     let best = -1;
     let bestN = -1;
-    for (let j = 0; j < Math.min(4, maxLen); j++) {
-      if (SKIP_HEAD.has(normText(padded[0][j]))) continue;
+    for (let j = 0; j < Math.min(4 + sides.length, head.length); j++) {
+      if (SKIP_HEAD.has(normText(head[j]))) continue;
       const n = body.filter((r) => rowRes(r[j]) != null).length;
       if (n > bestN) {
         best = j;
         bestN = n;
       }
     }
-    // cột có tiêu đề đúng tên trục dòng (vd "Độ dốc") thắng mọi suy đoán theo nội dung
-    const byName = padded[0].findIndex((h) => normText(h) === normText(rowAxis.label));
-    setLabelCol(byName >= 0 ? byName : Math.max(0, best));
-    setColOv({});
-    setRowOv({});
-    setTable(padded);
-    setError(null);
+    const sideAt: Record<number, string> = {};
+    // Có cột phụ ở Bước 1 (vd Cung độ, Độ dốc): các cột ĐẦU đã tích được hiểu THEO THỨ TỰ — cột 1, cột 2… của dữ liệu dán chính là các cột đó, không đoán theo tên
+    if (sideCols.length > 0) {
+      sides.forEach((s, i) => (sideAt[i] = s.key));
+      return { labelCol: Math.min(sides.length, head.length - 1), sideAt };
+    }
+    if (byName >= 0) return { labelCol: byName, sideAt };
+    return { labelCol: Math.max(0, best), sideAt };
+  };
+  const toggleSide = (key: string) => {
+    const next = new Set(sideTick);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    setSideTick(next);
+    if (table.length > 0) {
+      const lay = layoutOf(table, next);
+      setLabelCol(lay.labelCol);
+      setSideAt(lay.sideAt);
+      setColOv({});
+      setRowOv({});
+    }
   };
 
   const runOcr = async (img: Blob) => {
@@ -166,13 +221,16 @@ export function MatrixQuickImportDialog({
     const seen = new Map<string, number>();
     return header.map((h, j): ColInfo => {
       if (j === labelCol) return { kind: "label" };
+      if (sideAt[j] && colOv[j] === undefined) return { kind: "side", key: sideAt[j] };
       let info: ColInfo;
       if (colOv[j] !== undefined) info = colOv[j] === "" ? { kind: "skip", auto: false } : { kind: "ok", key: colOv[j] };
-      else if (SKIP_HEAD.has(normText(h)) || ignoreHeaders.some((x) => normText(x) === normText(h)) || (!h.trim() && body.every((r) => !(r[j] ?? "").trim()))) info = { kind: "skip", auto: true };
+      else if (SKIP_HEAD.has(normText(h)) || (!h.trim() && body.every((r) => !(r[j] ?? "").trim()))) info = { kind: "skip", auto: true };
       else {
         const key = colRes(h);
         info = key
-          ? { kind: "ok", key }
+          ? tickable && !colTick.has(key)
+            ? { kind: "skip", auto: true } // bỏ tích ở Bước 1 → không lấy cột này
+            : { kind: "ok", key }
           : unknownCol === "ignore"
             ? { kind: "skip", auto: true }
             : {
@@ -188,7 +246,14 @@ export function MatrixQuickImportDialog({
       }
       return info;
     });
-  }, [header, body, labelCol, colOv, colRes, unknownCol, colAxis]);
+  }, [header, body, labelCol, colOv, colRes, unknownCol, colAxis, sideAt, tickable, colTick]);
+
+  /** Cột đã tích ở Bước 1 nhưng chưa thấy trong dữ liệu dán (để người dùng biết còn thiếu / chọn lại cột). */
+  const notFoundCols = useMemo(() => {
+    if (!tickable || header.length === 0) return [] as string[];
+    const got = new Set(colInfo.flatMap((c) => (c.kind === "ok" ? [c.key] : [])));
+    return colAxis.options.filter((o) => colTick.has(o.value) && !got.has(o.value)).map((o) => o.label);
+  }, [tickable, header.length, colInfo, colAxis.options, colTick]);
 
   const colLabelOf = (key: string) => colAxis.options.find((o) => o.value === key)?.label ?? key;
   const rowLabelOf = (key: string) => rowAxis.options.find((o) => o.value === key)?.label ?? key;
@@ -228,6 +293,71 @@ export function MatrixQuickImportDialog({
   const badCount = rowInfo.length - okCount;
   const badColCount = colInfo.filter((c) => c.kind === "bad").length;
 
+  // Mục chưa có trong danh mục (nhãn dòng, hoặc phần của tiêu đề cột) → tạo ngay tại đây (không phải đóng cửa sổ, sang danh mục khác rồi quay lại)
+  type MissingItem = { path: string; label: string; value: string };
+  const missingItems = useMemo(() => {
+    const seen = new Map<string, MissingItem>();
+    if (rowCreate && labelCol >= 0) {
+      body.forEach((r, i) => {
+        const raw = (r[labelCol] ?? "").trim();
+        if (raw && rowOv[i + 1] === undefined && !rowRes(raw)) seen.set(`${rowCreate.basePath}|${normText(raw)}`, { path: rowCreate.basePath, label: rowAxis.label, value: raw });
+      });
+    }
+    if (colCreate) {
+      colInfo.forEach((c, j) => {
+        const h = (header[j] ?? "").trim();
+        if (c.kind === "bad" && h) colCreate.missingOf(h).forEach((m) => seen.set(`${m.path}|${normText(m.value)}`, m));
+      });
+    }
+    return [...seen.values()];
+  }, [rowCreate, colCreate, labelCol, body, rowOv, rowRes, colInfo, header, rowAxis.label]);
+  const [formFor, setFormFor] = useState<MissingItem | null>(null);
+  const formCfg = formFor ? configByPath(formFor.path) : undefined;
+  const notifyChanged = () => {
+    rowCreate?.onChanged();
+    colCreate?.onChanged();
+  };
+  const createAllIn = async (path: string) => {
+    const config = configByPath(path);
+    if (!config) return;
+    const todo = missingItems.filter((m) => m.path === path);
+    setBusy(`Đang tạo ${todo.length} mục vào ${config.title}…`);
+    try {
+      await createCatalogService(config.basePath).bulkCreate(todo.map((m) => ({ ...prefillOf(config, m.value), ...(config.fixedValues ?? {}) })));
+      toast.success(`Đã tạo ${todo.length} mục vào ${config.title}.`);
+      notifyChanged();
+    } catch (e) {
+      const res = (e as { response?: { data?: { message?: string } } }).response;
+      setError(res?.data?.message ?? `Tạo vào ${config.title} thất bại.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Đổi VAI TRÒ của một cột bất kỳ: nhãn dòng / bỏ cột / một giá trị của trục cột / (trục tự do) đọc theo tiêu đề. */
+  const setRole = (j: number, v: string) => {
+    if (v === "__label") {
+      const old = labelCol;
+      setSideAt((p) => Object.fromEntries(Object.entries(p).filter(([k]) => Number(k) !== j)));
+      setLabelCol(j);
+      setColOv((p) => {
+        const n = { ...p };
+        delete n[j];
+        if (old >= 0 && old !== j) n[old] = "";
+        return n;
+      });
+      setRowOv({});
+      return;
+    }
+    if (j === labelCol) setLabelCol(-1);
+    setColOv((p) => {
+      const n = { ...p };
+      if (v === "__data") delete n[j];
+      else n[j] = v;
+      return n;
+    });
+  };
+
   const setCell = (r: number, c: number, v: string) =>
     setTable((prev) => prev.map((cells, j) => (j !== r ? cells : cells.map((x, k) => (k === c ? v : x)))));
 
@@ -235,15 +365,28 @@ export function MatrixQuickImportDialog({
     const okCols = colInfo.flatMap((c, j) => (c.kind === "ok" ? [{ j, key: c.key }] : []));
     const cells: MxResult["cells"] = [];
     const rows: string[] = [];
+    const entries: NonNullable<MxResult["entries"]> = [];
     rowInfo.forEach((ri) => {
       if (!ri.ok || !ri.key) return;
       if (!rows.includes(ri.key)) rows.push(ri.key);
+      const own: { col: string; value: string }[] = [];
       okCols.forEach(({ j, key }) => {
         const v = (table[ri.idx][j] ?? "").trim();
-        if (v) cells.push({ row: ri.key!, col: key, value: parseNum(v) ?? v.replace(",", ".") });
+        if (!v) return;
+        const value = parseNum(v) ?? v.replace(",", ".");
+        cells.push({ row: ri.key!, col: key, value });
+        own.push({ col: key, value });
       });
+      entries.push({ row: ri.key, cells: own });
     });
-    onApply({ rows, cols: [...new Set(cells.map((c) => c.col))], cells });
+    // cột phụ (vd Cung độ): gom các số hợp lệ ở MỌI dòng dữ liệu (không phụ thuộc dòng có hợp lệ hay không)
+    const side: Record<string, string[]> = {};
+    colInfo.forEach((c, j) => {
+      if (c.kind !== "side") return;
+      const vals = body.map((r) => parseNum(r[j] ?? "")).filter((v): v is string => v != null);
+      side[c.key] = [...new Set([...(side[c.key] ?? []), ...vals])];
+    });
+    onApply({ rows, cols: [...new Set(cells.map((c) => c.col))], cells, side, entries });
     // thêm xong thì đóng cửa sổ, quay về bảng Thêm mới (dòng chưa hợp lệ không được thêm)
     onClose();
   };
@@ -278,6 +421,67 @@ export function MatrixQuickImportDialog({
         </div>
 
         <div className="modal-body">
+          <div style={{ border: "1px solid #b4c8e2", background: "#f7faff", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+            <div style={{ fontSize: 13, marginBottom: 6 }}>
+              <b>Bước 1 – Tích các cột sẽ nhập</b>
+              <span style={{ color: "#6f819d" }}> (đúng thứ tự cột trong dữ liệu Excel của bạn; cột không tích thì không lấy).</span>
+              <b style={{ marginLeft: 12 }}>Bước 2 – Dán</b> chữ/ảnh copy từ Excel hoặc chọn file.
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 18px" }}>
+              {(() => {
+                const on = sideCols.filter((s) => sideTick.has(s.key));
+                return (
+                  <>
+                    {sideCols.map((s) => {
+                      const t = sideTick.has(s.key);
+                      return (
+                        <label key={s.key} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", opacity: t ? 1 : 0.6 }}>
+                          <input type="checkbox" className="checkbox" checked={t} onChange={() => toggleSide(s.key)} />
+                          {t && <span style={{ color: "#0954c7", fontWeight: 700 }}>{on.findIndex((x) => x.key === s.key) + 1}.</span>}
+                          {s.label}
+                        </label>
+                      );
+                    })}
+                    <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "default" }} title="Cột bắt buộc có trong dữ liệu">
+                      <input type="checkbox" className="checkbox" checked onChange={() => undefined} />
+                      <span style={{ color: "#0954c7", fontWeight: 700 }}>{on.length + 1}.</span>
+                      {rowAxis.label} *
+                    </label>
+                    {tickable ? (
+                      colAxis.options.map((o) => {
+                        const t = colTick.has(o.value);
+                        return (
+                          <label key={o.value} style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "pointer", opacity: t ? 1 : 0.6 }} title="Tích = lấy cột này khi dán; bỏ tích = bỏ qua cột này (không bắt buộc đủ cột)">
+                            <input
+                              type="checkbox"
+                              className="checkbox"
+                              checked={t}
+                              onChange={() => {
+                                setColTick((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(o.value)) next.delete(o.value);
+                                  else next.add(o.value);
+                                  return next;
+                                });
+                                setColOv({});
+                              }}
+                            />
+                            {o.label}
+                          </label>
+                        );
+                      })
+                    ) : (
+                      <label style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center", cursor: "default" }} title="Các cột giá trị — không bắt buộc đủ hết: có cột nào nhập cột đó, ô trống để nguyên (đọc theo tên tiêu đề cột)">
+                        <input type="checkbox" className="checkbox" checked onChange={() => undefined} />
+                        <span style={{ color: "#0954c7", fontWeight: 700 }}>{on.length + 2}…</span>
+                        {colAxis.label} <span style={{ color: "#6f819d" }}>(có cột nào nhập cột đó — không bắt buộc đủ)</span>
+                      </label>
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-start", marginBottom: 12 }}>
             <textarea
               className="field"
@@ -321,16 +525,8 @@ export function MatrixQuickImportDialog({
           {table.length > 0 && (
             <>
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, margin: "0 0 8px", fontSize: 13 }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  Cột chứa <b>{rowAxis.label}</b>:
-                  <select className="field" style={{ height: 30, width: 220 }} value={String(labelCol)} onChange={(e) => { setLabelCol(Number(e.target.value)); setColOv({}); setRowOv({}); }}>
-                    {header.map((h, j) => (
-                      <option key={j} value={String(j)}>
-                        Cột {j + 1}{h.trim() ? ` — ${h.trim()}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {labelCol < 0 && <b style={{ color: "#d82e40" }}>Chưa có cột nào là {rowAxis.label} — chọn ở tiêu đề cột.</b>}
+                <span style={{ color: "#6f819d" }}>Mỗi cột chọn được vai trò riêng ở ô chọn trên tiêu đề (nhãn dòng · giá trị · bỏ cột).</span>
                 <span>
                   <b style={{ color: "#1a7f37" }}>{okCount}</b> dòng hợp lệ
                   {badCount > 0 && (
@@ -353,41 +549,34 @@ export function MatrixQuickImportDialog({
                 </span>
               </div>
 
-              {(() => {
-                // Chọn cột (trường) sẽ nhập: tick = nhập; cột tự bỏ qua (STT, Cung độ, trống) không chọn được
-                const pickable = colInfo.flatMap((c, j) => (c.kind === "label" || (c.kind === "skip" && c.auto) ? [] : [j]));
-                const picked = pickable.filter((j) => colInfo[j].kind !== "skip").length;
-                const setMany = (pred: (j: number) => boolean, val: "skip" | "auto") =>
-                  setColOv((p) => {
-                    const n = { ...p };
-                    pickable.forEach((j) => {
-                      if (!pred(j)) return;
-                      if (val === "skip") n[j] = "";
-                      else if (n[j] === "") delete n[j];
-                    });
-                    return n;
-                  });
-                return (
-                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, margin: "0 0 8px", fontSize: 13 }}>
-                    <b>Chọn cột nhập:</b>
-                    <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany(() => true, "auto")}>
-                      Chọn tất cả
-                    </button>
-                    <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany(() => true, "skip")}>
-                      Bỏ chọn tất cả
-                    </button>
-                    {badColCount > 0 && (
-                      <button type="button" className="btn" style={{ height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => setMany((j) => colInfo[j].kind === "bad", "skip")}>
-                        Bỏ chọn cột lỗi ({badColCount})
-                      </button>
-                    )}
-                    <span style={{ color: "#5b6f8f" }}>
-                      Đang nhập {picked}/{pickable.length} cột — tick/bỏ tick ngay trên tiêu đề từng cột
-                    </span>
+              {notFoundCols.length > 0 && (
+                <p style={{ margin: "0 0 8px", fontSize: 12, color: "#b45309" }}>
+                  Đã tích ở Bước 1 nhưng chưa thấy trong dữ liệu dán: <b>{notFoundCols.join(", ")}</b> — chọn cột đúng ở ô chọn trên tiêu đề, hoặc bỏ tích nếu không nhập.
+                </p>
+              )}
+              {missingItems.length > 0 && (
+                <div style={{ border: "1px solid #f0b4bb", background: "#fff6f7", borderRadius: 8, padding: "8px 12px", marginBottom: 10 }}>
+                  <div style={{ marginBottom: 6 }}>
+                    <b style={{ fontSize: 13 }}>Chưa có trong danh mục ({missingItems.length})</b>
+                    <span style={{ marginLeft: 8, fontSize: 12, color: "#6f819d" }}>Bấm để tạo ngay; dòng/cột đỏ tự khớp lại sau khi tạo.</span>
                   </div>
-                );
-              })()}
-
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {missingItems.map((m) => (
+                      <button key={`${m.path}|${m.value}`} className="btn" style={{ height: 28, fontSize: 12 }} disabled={!!busy} onClick={() => setFormFor(m)}>
+                        + {m.label}: {m.value}
+                      </button>
+                    ))}
+                  </div>
+                  {[...new Set(missingItems.map((m) => m.path))].map((path) => {
+                    const config = configByPath(path);
+                    return config && quickCreatable(config) ? (
+                      <button key={path} className="btn btn-primary" style={{ height: 30, marginTop: 8, marginRight: 8 }} disabled={!!busy} title="Mã và tên lấy đúng như giá trị đã dán; sửa lại sau trong danh mục nếu cần" onClick={() => void createAllIn(path)}>
+                        Tạo nhanh {missingItems.filter((m) => m.path === path).length} mục vào {config.title}
+                      </button>
+                    ) : null;
+                  })}
+                </div>
+              )}
               <div style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 120 + header.length * 120, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
@@ -398,8 +587,19 @@ export function MatrixQuickImportDialog({
                         if (info.kind === "label")
                           return (
                             <th key={j} style={{ ...th, minWidth: 150 }}>
-                              {rowAxis.label}
-                              <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f" }}>{h.trim() ? `(cột “${h.trim()}”)` : ""}</div>
+                              <select className="field" style={{ height: 28, width: "100%", fontWeight: 700 }} value="__label" disabled={hideLabelPicker} onChange={(e) => setRole(j, e.target.value)}>
+                                <option value="__label">★ {rowAxis.label}</option>
+                                <option value="">— bỏ cột —</option>
+                                {colAxis.free ? <option value="__data">Cột dữ liệu (theo tiêu đề)</option> : colAxis.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                              <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f", marginTop: 2 }}>{h.trim() ? `(cột “${h.trim()}”)` : ""}</div>
+                            </th>
+                          );
+                        if (info.kind === "side")
+                          return (
+                            <th key={j} style={{ ...th, minWidth: 110 }}>
+                              {h.trim() || "Cung độ"}
+                              <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f" }}>đưa vào danh sách riêng</div>
                             </th>
                           );
                         const value = info.kind === "ok" ? info.key : "";
@@ -440,9 +640,10 @@ export function MatrixQuickImportDialog({
                                 className="field"
                                 style={{ height: 28, width: "100%", ...(info.kind === "bad" ? red : null) }}
                                 value={value}
-                                onChange={(e) => setColOv((p) => ({ ...p, [j]: e.target.value }))}
+                                onChange={(e) => setRole(j, e.target.value)}
                               >
                                 <option value="">{info.kind === "bad" ? `⚠ ${h.trim() || "(trống)"} — chọn…` : "— bỏ cột —"}</option>
+                                {!hideLabelPicker && <option value="__label">★ {rowAxis.label} (nhãn dòng)</option>}
                                 {colAxis.options.map((o) => (
                                   <option key={o.value} value={o.value}>
                                     {o.label}
@@ -451,7 +652,7 @@ export function MatrixQuickImportDialog({
                               </select>
                             )}
                             <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f", marginTop: 2 }}>
-                              {info.kind === "skip" ? "bỏ qua" : info.kind === "ok" && h.trim() && normText(h) !== normText(colLabelOf(info.key)) ? `ảnh: “${h.trim()}”` : ""}
+                              {info.kind === "skip" ? "bỏ qua" : info.kind === "ok" && h.trim() && normText(h).replace(/,/g, ".") !== normText(colLabelOf(info.key)).replace(/,/g, ".") ? `ảnh: “${h.trim()}”` : ""}
                             </div>
                           </th>
                         );
@@ -581,6 +782,22 @@ export function MatrixQuickImportDialog({
             Thêm {okCount} dòng hợp lệ vào bảng
           </button>
         </div>
+        {formFor && formCfg && (
+          // lớp riêng để form "Thêm mới" của danh mục tham chiếu nổi lên trên cửa sổ này
+          <div style={{ position: "fixed", inset: 0, zIndex: 500 }}>
+            <CatalogFormModal
+              config={formCfg}
+              open
+              editing={null}
+              copyFrom={prefillOf(formCfg, formFor.value)}
+              onClose={() => setFormFor(null)}
+              onSaved={() => {
+                setFormFor(null);
+                notifyChanged();
+              }}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

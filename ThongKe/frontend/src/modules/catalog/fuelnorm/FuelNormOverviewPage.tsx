@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchSelect } from "@/components/ui/search-select";
 import { cn } from "@/lib/utils";
+import { DraftButton, useDraftResume } from "@/lib/useDraft";
 import DesignShell from "../design/DesignShell";
 import DIcon from "../design/DIcon";
 import { ROUTES } from "@/constants/routes";
@@ -175,6 +176,7 @@ export default function FuelNormOverviewPage() {
   const [copySource, setCopySource] = useState<FuelNormRow | null>(null);
   const [copying, setCopying] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  useDraftResume((k) => k === "fuel-norm-add", () => setCreateOpen(true)); // mở từ nút "Bản nháp"
 
   const doCopy = async (targetKey: string) => {
     if (!copySource) return;
@@ -234,6 +236,7 @@ export default function FuelNormOverviewPage() {
       description="Quản lý, tra cứu bộ định mức nhiên liệu theo chủng loại xe, hậu tố và năm áp dụng."
       actions={
         <>
+          <DraftButton className="btn" />
           <button className="btn btn-primary" onClick={() => setCreateOpen(true)}>
             <DIcon name="plus" /> Thêm mới
           </button>

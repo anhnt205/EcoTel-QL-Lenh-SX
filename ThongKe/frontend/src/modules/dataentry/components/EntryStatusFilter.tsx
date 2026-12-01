@@ -10,16 +10,18 @@ interface StatusOption {
 }
 
 const STATUS_OPTIONS: StatusOption[] = [
+  // 2026-11-30: bỏ "Chưa báo" — lưu là vào Đối chiếu ngay, không còn chuyến nháp
   {
+    // 2026-11-30: bỏ khái niệm "duyệt" — APPROVED = hai bên khớp, hệ thống tự tính sản lượng
     status: "APPROVED",
-    label: "Đã gửi",
+    label: "Khớp",
     textClass: "text-emerald-700 dark:text-emerald-400",
     checkboxClass:
       "data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600",
   },
   {
     status: "PENDING",
-    label: "Chờ duyệt",
+    label: "Đang đối chiếu",
     textClass: "text-blue-700 dark:text-blue-400",
     checkboxClass:
       "data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600",
@@ -39,6 +41,7 @@ interface EntryStatusFilterProps {
   /** Số bản ghi tương ứng mỗi trạng thái — hiện cạnh nhãn, ví dụ "Đã gửi (5)". */
   counts: {
     all: number;
+    DRAFT: number;
     APPROVED: number;
     PENDING: number;
     REVISION_REQUESTED: number;

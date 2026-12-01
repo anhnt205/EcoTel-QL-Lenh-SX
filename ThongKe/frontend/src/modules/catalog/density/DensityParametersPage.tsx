@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
+import { useDraftResume } from "@/lib/useDraft";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
-import { downloadCatalogExcel, parseCatalogExcel } from "../catalogExcel";
+import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
 import { densityParameterConfig } from "../configs";
 import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { DensityAddModal } from "./DensityAddModal";
 import { groupIntoBatches, type DensityBatch, type DensityParameterResponse } from "./types";
 import { DensityYearTable, groupIntoYears, type DensityYear } from "./DensityYearModal";
+import { refLabel } from "../design/refLookup";
 
 interface ExcavationAreaOption {
   id: number;
+  code?: string | null;
   name: string;
 }
 
@@ -34,7 +37,7 @@ export default function DensityParametersPage() {
     queryKey: ["density-parameters", "all"],
     queryFn: async () => {
       const res = await api.get(densityParameterConfig.basePath, {
-        params: { size: 1000, sort: "effectiveFrom,DESC" },
+        params: { size: 1000, sort: "id,ASC" }, // thứ tự đã nhập
       });
       return (res.data?.data?.content ?? []) as DensityParameterResponse[];
     },
@@ -92,6 +95,18 @@ export default function DensityParametersPage() {
   // ── Modal thêm mới / xem / sửa ────────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<ModalMode>("create");
+  useDraftResume(
+    (k) => k === "density-add" || k.startsWith("density-edit:") || k.startsWith("density-copy:"),
+    (id) => {
+      // mở từ nút "Bản nháp": thêm mới, hoặc sửa/sao chép đúng năm đang làm dở (recordId = "edit:<năm>" / "copy:<năm>")
+      const s = String(id ?? "");
+      if (s.startsWith("edit:")) return setYearEditKey(s.slice(5));
+      if (s.startsWith("copy:")) return setYearCopyKey(s.slice(5));
+      setModalMode("create");
+      setActiveBatch(undefined);
+      setModalOpen(true);
+    },
+  );
   const [activeBatch, setActiveBatch] = useState<DensityBatch | undefined>(undefined);
 
   const open = (mode: ModalMode, b?: DensityBatch) => {
@@ -109,48 +124,51 @@ export default function DensityParametersPage() {
   };
 
   // ── Xuất / nhập Excel — vẫn thao tác trên BẢN GHI PHẲNG bên dưới lô ───────
-  const handleExport = (selectedRows: DensityYear[]) => {
-    const flat = selectedRows.flatMap((y) => y.records) as unknown as Record<string, unknown>[];
-    const { isTemplate, count } = downloadCatalogExcel(densityParameterConfig, flat);
-    toast.success(
-      isTemplate
-        ? "Đã tải file mẫu (chỉ có dòng tiêu đề). Chọn năm trong bảng nếu muốn tải kèm dữ liệu."
-        : `Đã tải ${count} dòng dữ liệu từ ${selectedRows.length} năm đã chọn.`,
-    );
+  /** Tải xuống: các năm đang chọn, không chọn năm nào thì TẤT CẢ dữ liệu đã có — kèm ô chọn lấy từ danh mục (xem catalogExcel.ts). */
+  const handleExport = async (selectedRows: DensityYear[]) => {
+    try {
+      const flat = (selectedRows.length > 0 ? selectedRows.flatMap((y) => y.records) : (data ?? [])) as unknown as Record<string, unknown>[];
+      const { count } = await downloadCatalogExcel(densityParameterConfig, flat, await loadCatalogRefs(densityParameterConfig));
+      toast.success(
+        selectedRows.length > 0
+          ? `Đã tải ${count} dòng dữ liệu từ ${selectedRows.length} năm đã chọn.`
+          : `Đã tải toàn bộ ${count} dòng tỷ trọng kèm dòng trống để nhập thêm.`,
+      );
+    } catch {
+      toast.error("Tải file thất bại.");
+    }
   };
 
   const [isImporting, setIsImporting] = useState(false);
 
-  const buildLookups = async () => {
-    const lookups: Record<string, Map<string, number>> = {};
-    for (const f of densityParameterConfig.fields.filter((x) => x.optionsPath)) {
-      const res = await api.get(f.optionsPath!, { params: { size: 500 } });
-      const list = (res.data?.data?.content ?? res.data?.data ?? []) as { id: number; name: string }[];
-      lookups[f.key] = new Map(list.map((it) => [String(it.name).trim().toLowerCase(), it.id]));
-    }
-    return lookups;
-  };
-
   const handleImport = async (file: File) => {
     setIsImporting(true);
     try {
-      const lookups = await buildLookups();
-      const { payloads, errors } = await parseCatalogExcel(densityParameterConfig, file, lookups);
-      if (errors.length > 0) {
+      const refs = await loadCatalogRefs(densityParameterConfig);
+      const parsed = await parseCatalogExcel(densityParameterConfig, file, refs.lookups);
+      if (parsed.errors.length > 0) {
         toast.error(
-          `File có ${errors.length} lỗi:\n${errors.slice(0, 5).join("\n")}${
-            errors.length > 5 ? `\n… và ${errors.length - 5} lỗi khác` : ""
+          `File có ${parsed.errors.length} lỗi:\n${parsed.errors.slice(0, 5).join("\n")}${
+            parsed.errors.length > 5 ? `\n… và ${parsed.errors.length - 5} lỗi khác` : ""
           }`,
           { duration: 10000 },
         );
-        if (payloads.length === 0) return;
+        if (parsed.payloads.length === 0) return;
       }
-      await service.bulkCreate(payloads);
-      toast.success(`Đã thêm ${payloads.length} tỷ trọng.`);
+      // Tỷ trọng không có mã: dòng KHÔNG có ID mà trùng (chủng loại hàng, khu vực, từ ngày, đến ngày) với dòng đã có → cập nhật dòng đó
+      const existing = (data ?? []) as unknown as Record<string, unknown>[];
+      const keyOf = (r: Record<string, unknown>) =>
+        [r.cargoTypeId ?? "", r.excavationAreaId ?? "", String(r.effectiveFrom ?? "").slice(0, 10), String(r.effectiveTo ?? "").slice(0, 10)].join("|");
+      const byKey = new Map(existing.map((r) => [keyOf(r), Number(r.id)]));
+      parsed.items.forEach((it) => {
+        if (it.id === null) it.id = byKey.get(keyOf(it.payload)) ?? null;
+      });
+      const result = await importCatalogRows(densityParameterConfig, service, parsed, existing);
+      toast.success(importSummary(densityParameterConfig, result));
       refetch();
     } catch (e: unknown) {
       const res = (e as { response?: { data?: { message?: string } } }).response;
-      toast.error(res?.data?.message ?? "Nhập file thất bại.");
+      toast.error(res?.data?.message ?? (e instanceof Error ? e.message : "Nhập file thất bại."));
     } finally {
       setIsImporting(false);
     }
@@ -205,7 +223,7 @@ export default function DensityParametersPage() {
             <option value="NONE">— Áp cho mọi khu vực —</option>
             {excavationAreas.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name}
+                {refLabel(a.code, a.name)}
               </option>
             ))}
           </select>

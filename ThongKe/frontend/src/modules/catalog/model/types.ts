@@ -4,9 +4,12 @@ export interface ModelPeriodResponse {
   cargoTypeId: number;
   cargoTypeCode: string;
   cargoTypeName: string;
+  /** Null = áp cho mọi khu vực xúc (`excavationAreaName` khi đó là "Tất cả khu vực"). */
+  excavationAreaId?: number | null;
+  excavationAreaName?: string;
   effectiveFrom: string;
   effectiveTo: string;
   note: string | null;
-  /** Khoá `<mã chủng loại xe>.<CS|KC>` -> giá trị (m3/chuyến). */
+  /** Khoá = mã chủng loại xe (không đuôi .CS/.KC từ 2026-11-26; khu vực xúc là trường riêng) -> giá trị (m3/chuyến). */
   values: Record<string, number>;
 }

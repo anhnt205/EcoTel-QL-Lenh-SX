@@ -81,7 +81,18 @@ export function CatalogFormModal({
   /** Lựa chọn cho các trường select: key trường -> danh sách {value,label}. */
   const [options, setOptions] = useState<Record<string, RefOption[]>>({});
   // Nháp bản nhập dở (chỉ Thêm mới thuần: không Sửa / Sao chép) — xem lib/useDraft.tsx
-  const draft = useDraft<Row[]>(`catalog:${config.basePath}`, rows, open && !isEdit && !copyFrom, (v) => rowsAllBlank(v));
+  // Sửa: nháp theo TỪNG bản ghi, chỉ lưu khi đã khác bản gốc; nút "Bản nháp" ở góc phải mở lại đúng màn này.
+  const editId = isEdit ? String(editing?.id ?? "") : "";
+  const unchangedEdit = (v: Row[]) =>
+    v.length === 1 && fields.every((f) => String(v[0][f.key] ?? "") === String(editing?.[f.key] ?? ""));
+  const draft = useDraft<Row[]>(
+    isEdit ? `catalog:${config.basePath}:edit:${editId}` : `catalog:${config.basePath}`,
+    rows,
+    open && !copyFrom && (!isEdit || !!editId),
+    (v) => (isEdit ? unchangedEdit(v) : rowsAllBlank(v)),
+    { title: `${isEdit ? "Chỉnh sửa" : "Thêm mới"} ${config.title}`, recordId: isEdit ? editId : undefined },
+    (d) => d.length && setRows(d.map((r) => ({ ...emptyRow(fields), ...r }))),
+  );
 
   // Nạp lại dữ liệu mỗi lần mở
   useEffect(() => {
@@ -218,6 +229,7 @@ export function CatalogFormModal({
       if (isEdit) {
         await service.update(Number(editing!.id), toPayload(rows[0]));
         toast.success(`Đã cập nhật ${config.nounPhrase}.`);
+        draft.clear();
       } else {
         await service.bulkCreate(rows.map(toPayload));
         toast.success(`Đã thêm ${rows.length} ${config.nounPhrase}.`);

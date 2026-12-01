@@ -39,9 +39,10 @@ class ReportPeriodServiceLockTest {
     @Mock private ReportPeriodMapper mapper;
     @Mock private ReportPeriodAuditRepository auditRepository;
     @Mock private ProductionResultRepository resultRepository;
+    @Mock private com.ecotel.thong_ke_cao_son.repository.SurveyCoefficientRepository coefficientRepository;
 
     private ReportPeriodService service() {
-        return new ReportPeriodService(repository, mapper, auditRepository, resultRepository);
+        return new ReportPeriodService(repository, mapper, auditRepository, resultRepository, coefficientRepository);
     }
 
     private static ReportPeriod openPeriod() {
@@ -179,6 +180,38 @@ class ReportPeriodServiceLockTest {
                     .hasMessageContaining("đã chốt");
 
             verify(repository, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("2026-11-30: delete() kỳ CHƯA chốt đã có sản lượng -> xoá kèm kết quả, hệ số, vết rồi mới xoá kỳ (trước đây lỗi khoá ngoại)")
+        void deletesDerivedDataBeforePeriod() {
+            ReportPeriod p = openPeriod();
+            when(repository.findById(1L)).thenReturn(Optional.of(p));
+
+            service().delete(1L);
+
+            var order = inOrder(resultRepository, coefficientRepository, auditRepository, repository);
+            order.verify(resultRepository).deleteByPeriod(1L);
+            order.verify(coefficientRepository).deleteByPeriod(1L);
+            order.verify(auditRepository).deleteByReportPeriodId(1L);
+            order.verify(repository).delete(p);
+        }
+
+        @Test
+        @DisplayName("2026-11-30: bulkDelete() có kỳ đã chốt -> từ chối, KHÔNG xoá gì (trước đây xoá nhiều bỏ qua kiểm tra chốt)")
+        void bulkDeleteRejectsLockedPeriod() {
+            ReportPeriod open = openPeriod();
+            ReportPeriod locked = openPeriod();
+            locked.setId(2L);
+            locked.setLocked(true);
+            when(repository.findAllById(List.of(1L, 2L))).thenReturn(List.of(open, locked));
+
+            assertThatThrownBy(() -> service().bulkDelete(List.of(1L, 2L)))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessageContaining("đã chốt");
+
+            verify(repository, never()).delete(any());
+            verifyNoInteractions(resultRepository, coefficientRepository);
         }
     }
 }

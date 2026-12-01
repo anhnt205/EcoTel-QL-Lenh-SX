@@ -35,6 +35,8 @@ export interface DeviceApiItem {
   departmentName?: string;
   materialId?: number;
   materialName?: string;
+  /** Chủng loại xe (danh mục Chủng loại xe) — cột "Chủng loại xe" của nhập liệu lấy theo số xe từ đây. */
+  vehicleTypeName?: string;
   fuelType?: string;
   status?: string;
 }
@@ -58,6 +60,8 @@ export interface UserApiItem {
 
 export interface CargoTypeApiItem {
   id: number;
+  /** Mã chủng loại hàng (vd "Nomin.") — dữ liệu Excel hay ghi theo mã; khi lưu form vẫn tra theo TÊN. */
+  code?: string;
   name: string;
   cargoGroupId?: number;
   cargoGroupName?: string;
@@ -165,9 +169,20 @@ export const fetchMaterials = async (): Promise<MaterialApiItem[]> => {
   return extractData<MaterialApiItem>(res);
 };
 
+/**
+ * Lấy TOÀN BỘ người dùng (hơn 3000 người): máy chủ trả theo id GIẢM DẦN và `size: 1000` chỉ lấy 1000 người mới nhất → thẻ lương của người
+ * cũ (vd 8904, 8910) không tra ra Nhân viên/Đơn vị. Tải lần lượt từng trang 1000 cho tới khi hết.
+ */
 export const fetchUsers = async (): Promise<UserApiItem[]> => {
-  const res = await api.get(API.MASTER_DATA.USERS, { params: { size: 1000 } });
-  return extractData<UserApiItem>(res);
+  const size = 1000;
+  const byId = new Map<number, UserApiItem>();
+  for (let page = 0; page < 30; page++) {
+    const res = await api.get(API.MASTER_DATA.USERS, { params: { size, page } });
+    const chunk = extractData<UserApiItem>(res);
+    chunk.forEach((u) => byId.set(u.id, u));
+    if (chunk.length < size) break;
+  }
+  return [...byId.values()];
 };
 
 export const fetchCargoTypes = async (): Promise<CargoTypeApiItem[]> => {

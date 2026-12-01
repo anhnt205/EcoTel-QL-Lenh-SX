@@ -22,8 +22,8 @@ import {
 } from "@/components/ui/combobox";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
-import { parseVehicleSuffixKey, vehicleSuffixKeyOf } from "./modelKeys";
 import type { ModelPeriodResponse } from "./types";
+import { refLabel } from "../design/refLookup";
 
 const BASE_PATH = "/model-periods";
 
@@ -43,6 +43,7 @@ interface VehicleFuelClassOption {
 interface ModelPeriodPayload {
   id?: number;
   cargoTypeId: number;
+  excavationAreaId: number | null;
   effectiveFrom: string;
   effectiveTo: string;
   note: string | null;
@@ -62,7 +63,15 @@ interface SubPeriod {
 interface Row {
   id: number;
   cargoTypeCode: string;
+  /** Khu vực xúc riêng của dòng — chỉ dùng khi SỬA/SAO CHÉP cả năm (một năm có thể gồm nhiều khu vực). Không có (undefined) = lấy khu vực chọn chung ở trên; null = Tất cả khu vực. */
+  areaId?: number | null;
   periods: SubPeriod[];
+}
+
+interface ExcavationAreaOption {
+  id: number;
+  code?: string | null;
+  name: string;
 }
 
 const currentYear = new Date().getFullYear();
@@ -115,6 +124,67 @@ const shiftToYear = (iso: string, y: number) => {
   return `${y}-${d}`;
 };
 
+/** Chữ ký so sánh nội dung bảng (bỏ id nội bộ, không phân biệt thứ tự khoá, bỏ ô trống) — để biết bảng đang sửa có khác bản gốc không. */
+const modelSig = (v: { year: number; excavationAreaId?: string; cargoCodes: string[]; vehicleCodes: string[]; rows: Row[] }) =>
+  JSON.stringify([
+    v.year,
+    v.excavationAreaId ?? "",
+    v.cargoCodes,
+    v.vehicleCodes,
+    // đồng bộ dòng luôn xếp theo thứ tự mã đã chọn → chuẩn hoá thứ tự trước khi so để bảng chưa sửa không bị coi là "đã khác"
+    [...v.rows]
+      .sort((a, b) => v.cargoCodes.indexOf(a.cargoTypeCode) - v.cargoCodes.indexOf(b.cargoTypeCode))
+      .map((r) => [
+      r.cargoTypeCode,
+      r.areaId ?? null,
+      r.periods.map((p) => [
+        p.effectiveFrom,
+        p.effectiveTo,
+        p.note,
+        Object.keys(p.values)
+          .sort()
+          .filter((k) => p.values[k] !== "")
+          .map((k) => [k, p.values[k]]),
+      ]),
+    ]),
+  ]);
+
+/** Bảng ban đầu của chế độ SỬA/SAO CHÉP cả năm — phải khớp đúng cách effect nạp dữ liệu ở `ModelAddModal` (dùng để so sánh với bản đang nhập). */
+const modelSeedSig = (recs: ModelPeriodResponse[], mode: Mode): string => {
+  const srcYear = Number(recs[0].effectiveFrom.slice(0, 4));
+  const targetYear = mode === "copyYear" ? srcYear + 1 : srcYear;
+  const vcodes = new Set<string>();
+  recs.forEach((r) => Object.keys(r.values).forEach((key) => vcodes.add(key)));
+  const areaSet = new Set(recs.map((r) => r.excavationAreaId ?? null));
+  const onlyArea = areaSet.size === 1 ? [...areaSet][0] : null;
+  const byCode = new Map<string, Row>();
+  [...recs]
+    .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
+    .forEach((r) => {
+      const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
+      let row = byCode.get(key);
+      if (!row) {
+        row = { id: 0, cargoTypeCode: r.cargoTypeCode, areaId: r.excavationAreaId ?? null, periods: [] };
+        byCode.set(key, row);
+      }
+      row.periods.push({
+        id: 0,
+        effectiveFrom: mode === "copyYear" ? shiftToYear(r.effectiveFrom, targetYear) : r.effectiveFrom,
+        effectiveTo: mode === "copyYear" ? shiftToYear(r.effectiveTo, targetYear) : r.effectiveTo,
+        values: Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, String(v)])),
+        note: r.note ?? "",
+      });
+    });
+  const seeded = [...byCode.values()];
+  return modelSig({
+    year: targetYear,
+    excavationAreaId: onlyArea != null ? String(onlyArea) : "",
+    cargoCodes: [...new Set(seeded.map((r) => r.cargoTypeCode))],
+    vehicleCodes: [...vcodes],
+    rows: seeded,
+  });
+};
+
 /**
  * Modal "Thêm mới mô hình" — thiết kế riêng, phỏng theo đúng
  * `DensityAddModal.tsx` (màn Tỷ trọng) về khung modal + thuật toán tách kỳ
@@ -157,10 +227,13 @@ export function ModelAddModal({
   const lockStructure = mode === "edit" || mode === "editYear";
 
   const [year, setYear] = useState(currentYear);
+  const [excavationAreaId, setExcavationAreaId] = useState<string>("");
+  const [excavationAreas, setExcavationAreas] = useState<ExcavationAreaOption[]>([]);
   const [cargoCodes, setCargoCodes] = useState<string[]>([]);
   const [vehicleCodes, setVehicleCodes] = useState<string[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [cargoTypes, setCargoTypes] = useState<CargoTypeOption[]>([]);
+  const [cargoReload, setCargoReload] = useState(0);
   const [vehicles, setVehicles] = useState<VehicleFuelClassOption[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -172,6 +245,11 @@ export function ModelAddModal({
   // năm hiện chọn — giữ trong ref để effect đồng bộ dòng dùng cho dòng MỚI mà không ghi đè ngày của dòng cũ
   const yearRef = useRef(year);
   yearRef.current = year;
+  // khu vực chọn chung ở trên — dùng cho dòng MỚI thêm khi sửa/sao chép cả năm
+  const areaRef = useRef(excavationAreaId);
+  areaRef.current = excavationAreaId;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const idRef = useRef(0);
   const nextId = () => ++idRef.current;
 
@@ -190,13 +268,10 @@ export function ModelAddModal({
     if (!open) return;
     setError(null);
     if (record) {
-      const codes = new Set<string>();
-      Object.keys(record.values).forEach((key) => {
-        const idx = key.lastIndexOf(".");
-        if (idx > 0) codes.add(key.slice(0, idx));
-      });
-      setVehicleCodes([...codes]);
+      // khoá giá trị = đúng mã Chủng loại xe (không còn đuôi .CS/.KC — khu vực xúc là trường riêng)
+      setVehicleCodes(Object.keys(record.values));
       setYear(Number(record.effectiveFrom.slice(0, 4)));
+      setExcavationAreaId(record.excavationAreaId != null ? String(record.excavationAreaId) : "");
       setCargoCodes([record.cargoTypeCode]);
       setRows([
         {
@@ -219,21 +294,21 @@ export function ModelAddModal({
       const targetYear = mode === "copyYear" ? srcYear + 1 : srcYear;
       setYear(targetYear);
       const vcodes = new Set<string>();
-      yearRecords.forEach((r) =>
-        Object.keys(r.values).forEach((key) => {
-          const idx = key.lastIndexOf(".");
-          if (idx > 0) vcodes.add(key.slice(0, idx));
-        }),
-      );
+      yearRecords.forEach((r) => Object.keys(r.values).forEach((key) => vcodes.add(key)));
       setVehicleCodes([...vcodes]);
+      // khu vực chung: mọi bản ghi cùng một khu vực thì chọn sẵn khu vực đó (nhiều khu vực → ô hiện "Nhiều khu vực", dòng giữ nguyên)
+      const areaSet = new Set(yearRecords.map((r) => r.excavationAreaId ?? null));
+      const onlyArea = areaSet.size === 1 ? [...areaSet][0] : null;
+      setExcavationAreaId(onlyArea != null ? String(onlyArea) : "");
       const byCode = new Map<string, Row>();
       [...yearRecords]
-        .sort((a, b) => a.cargoTypeCode.localeCompare(b.cargoTypeCode, "vi", { numeric: true }) || a.effectiveFrom.localeCompare(b.effectiveFrom))
+        .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
         .forEach((r) => {
-          let row = byCode.get(r.cargoTypeCode);
+          const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
+          let row = byCode.get(key);
           if (!row) {
-            row = { id: nextId(), cargoTypeCode: r.cargoTypeCode, periods: [] };
-            byCode.set(r.cargoTypeCode, row);
+            row = { id: nextId(), cargoTypeCode: r.cargoTypeCode, areaId: r.excavationAreaId ?? null, periods: [] };
+            byCode.set(key, row);
           }
           row.periods.push({
             id: nextId(),
@@ -245,10 +320,11 @@ export function ModelAddModal({
         });
       const seeded = [...byCode.values()];
       setRows(seeded);
-      setCargoCodes(seeded.map((r) => r.cargoTypeCode));
+      setCargoCodes([...new Set(seeded.map((r) => r.cargoTypeCode))]);
     } else {
       setVehicleCodes([]);
       setYear(currentYear);
+      setExcavationAreaId("");
       setCargoCodes([]);
       setRows([]);
     }
@@ -267,20 +343,40 @@ export function ModelAddModal({
     })();
     (async () => {
       try {
-        const res = await api.get("/vehicle-fuel-classes", { params: { size: 500 } });
+        // Danh mục "Chủng loại xe" (/vehicle-types) — KHÔNG phải "Chủng loại xe (NL)" (chủ dự án xác nhận 2026-11-26)
+        const res = await api.get("/vehicle-types", { params: { size: 500 } });
         setVehicles((res.data?.data?.content ?? res.data?.data ?? []) as VehicleFuelClassOption[]);
       } catch {
         toast.error("Không tải được danh sách chủng loại xe.");
       }
     })();
-  }, [open]);
+    (async () => {
+      try {
+        const res = await api.get("/excavation-areas", { params: { size: 500 } });
+        setExcavationAreas((res.data?.data?.content ?? res.data?.data ?? []) as ExcavationAreaOption[]);
+      } catch {
+        toast.error("Không tải được danh sách khu vực xúc.");
+      }
+    })();
+  }, [open, cargoReload]);
 
   // Đồng bộ dòng theo ô "Mã chủng loại hàng": chọn mã nào là có dòng của mã đó (theo ĐÚNG thứ tự chọn), giữ nguyên dữ liệu đã nhập
-  // của dòng còn được chọn, bỏ dòng của mã bị bỏ chọn; dòng mới = cả năm đang chọn, chưa có tỷ lệ.
+  // của dòng còn được chọn (khi sửa cả năm một mã có thể có nhiều dòng theo khu vực — giữ hết), bỏ dòng của mã bị bỏ chọn;
+  // dòng mới = cả năm đang chọn, chưa có tỷ lệ.
   useEffect(() => {
     setRows((prev) => {
-      const byCode = new Map(prev.map((r) => [r.cargoTypeCode, r]));
-      return cargoCodes.map((code) => byCode.get(code) ?? { id: nextId(), cargoTypeCode: code, periods: [defaultPeriod(yearRef.current)] });
+      const kept = prev.filter((r) => cargoCodes.includes(r.cargoTypeCode));
+      const have = new Set(kept.map((r) => r.cargoTypeCode));
+      const added = cargoCodes
+        .filter((c) => !have.has(c))
+        .map((code): Row => ({
+          id: nextId(),
+          cargoTypeCode: code,
+          ...(modeRef.current === "editYear" || modeRef.current === "copyYear" ? { areaId: areaRef.current ? Number(areaRef.current) : null } : null),
+          periods: [defaultPeriod(yearRef.current)],
+        }));
+      const order = new Map(cargoCodes.map((c, i) => [c, i]));
+      return [...kept, ...added].sort((a, b) => (order.get(a.cargoTypeCode) ?? 0) - (order.get(b.cargoTypeCode) ?? 0));
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cargoCodes]);
@@ -291,9 +387,7 @@ export function ModelAddModal({
       { key: "time", label: "Thời gian" },
       { key: "code", label: "Mã chủng loại hàng" },
       { key: "name", label: "Chủng loại hàng" },
-      ...vehicleCodes
-        .flatMap((code) => [vehicleSuffixKeyOf(code, "CS"), vehicleSuffixKeyOf(code, "KC")])
-        .map((k) => ({ key: k, label: k })),
+      ...vehicleCodes.map((code) => ({ key: code, label: code })),
       { key: "note", label: "Ghi chú" },
     ],
     [vehicleCodes],
@@ -321,40 +415,80 @@ export function ModelAddModal({
   );
 
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx. Chưa chọn mã hàng / chủng loại xe nào = chưa nhập gì.
-  const draftValue = useMemo(() => ({ year, cargoCodes, vehicleCodes, rows }), [year, cargoCodes, vehicleCodes, rows]);
-  const draft = useDraft(`model-add`, draftValue, open && mode === "create", (v) => v.cargoCodes.length === 0 && v.vehicleCodes.length === 0);
+  const draftValue = useMemo(() => ({ year, excavationAreaId, cargoCodes, vehicleCodes, rows }), [year, excavationAreaId, cargoCodes, vehicleCodes, rows]);
+  // SỬA/SAO CHÉP cả năm cũng có nháp (khoá riêng theo năm); chỉ lưu khi bảng đã KHÁC bản gốc, mở xem rồi đóng không tạo nháp.
+  // Trang bỏ `yearRecords` ngay lúc đóng cửa sổ → nhớ lại năm/chữ ký gốc lần cuối để lần ghi nháp lúc đóng vẫn đúng khoá, đúng tên.
+  const lastYearKey = useRef<string | null>(null);
+  const lastSeedSig = useRef<string | null>(null);
+  const seedSigNow = useMemo(() => (yearMode && yearRecords?.length ? modelSeedSig(yearRecords, mode) : null), [yearMode, yearRecords, mode]);
+  if (seedSigNow && yearRecords?.length) {
+    lastYearKey.current = yearRecords[0].effectiveFrom.slice(0, 4);
+    lastSeedSig.current = seedSigNow;
+  }
+  const yk = lastYearKey.current;
+  const draftKind = mode === "copyYear" ? "copy" : "edit";
+  const draft = useDraft(
+    mode === "create" ? `model-add` : yk ? `model-${draftKind}:${yk}` : null,
+    draftValue,
+    open && (mode === "create" || (yearMode && !!yk)),
+    (v) => (mode === "create" ? v.cargoCodes.length === 0 && v.vehicleCodes.length === 0 : lastSeedSig.current == null || modelSig(v) === lastSeedSig.current),
+    mode === "create"
+      ? { title: "Thêm mới Mô hình" }
+      : { title: `${mode === "copyYear" ? "Sao chép" : "Sửa"} Mô hình năm ${yk}`, recordId: `${draftKind}:${yk}` },
+    (d) => applyDraft(d),
+  );
 
   if (!open) return null;
 
   /** Đổ nháp vào bảng: cấp lại id (idRef khởi đầu từ 0 sau khi tải lại trang → tránh trùng id). */
   const restoreDraft = () => {
     const d = draft.restore();
-    if (!d) return;
+    if (d) applyDraft(d);
+  };
+  const applyDraft = (d: typeof draftValue) => {
     setYear(d.year);
+    setExcavationAreaId(d.excavationAreaId ?? ""); // nháp cũ (trước khi có Khu vực xúc) không có trường này
     setVehicleCodes(d.vehicleCodes);
-    setRows(d.rows.map((r) => ({ ...r, id: nextId(), periods: r.periods.map((p) => ({ ...p, id: nextId() })) })));
+    // Nháp cũ (trước 2026-11-26) lưu khoá "<xe>.CS"/"<xe>.KC" → đổi về "<xe>" (ưu tiên giá trị .CS, thiếu thì lấy .KC)
+    const stripTail = (values: Record<string, string>) => {
+      const out: Record<string, string> = {};
+      const put = (suffix: ".CS" | ".KC") =>
+        Object.entries(values).forEach(([k, v]) => {
+          if (k.endsWith(suffix)) out[k.slice(0, -3)] = v;
+        });
+      put(".KC");
+      put(".CS");
+      Object.entries(values).forEach(([k, v]) => {
+        if (!k.endsWith(".CS") && !k.endsWith(".KC")) out[k] = v;
+      });
+      return out;
+    };
+    setRows(d.rows.map((r) => ({ ...r, id: nextId(), periods: r.periods.map((p) => ({ ...p, id: nextId(), values: stripTail(p.values) })) })));
     setCargoCodes(d.cargoCodes); // effect đồng bộ giữ nguyên các dòng đã khôi phục theo mã hàng
   };
 
   const cargoByCode = new Map(cargoTypes.map((c) => [c.code, c]));
-  const activeColumns = vehicleCodes.flatMap((code) => [
-    vehicleSuffixKeyOf(code, "CS"),
-    vehicleSuffixKeyOf(code, "KC"),
-  ]);
+  // mỗi chủng loại xe đã chọn = MỘT cột, khoá giá trị chính là mã chủng loại xe (không tự thêm đuôi)
+  const activeColumns = vehicleCodes;
 
   /**
    * Nhập nhanh (ảnh/Excel): thêm mã hàng + chủng loại xe thấy trong bảng nguồn vào các ô chọn, rồi điền giá trị vào khoảng thời gian ĐẦU TIÊN
    * của mỗi mã hàng (mã đã có thì ghi đè đúng các ô có trong nguồn, ô khác giữ nguyên).
    */
   const applyQuick = (res: MxResult) => {
-    const vcodes = [...new Set(res.cols.flatMap((k) => parseVehicleSuffixKey(k)?.vehicleCode ?? []))];
+    const vcodes = [...new Set(res.cols)];
     const byRow = new Map<string, Record<string, string>>();
     res.cells.forEach((c) => byRow.set(c.row, { ...(byRow.get(c.row) ?? {}), [c.col]: c.value }));
     setRows((prev) => {
       const have = new Set(prev.map((r) => r.cargoTypeCode));
       const added: Row[] = res.rows
         .filter((c, i) => !have.has(c) && res.rows.indexOf(c) === i)
-        .map((code) => ({ id: nextId(), cargoTypeCode: code, periods: [defaultPeriod(yearRef.current)] }));
+        .map((code) => ({
+          id: nextId(),
+          cargoTypeCode: code,
+          ...(yearMode ? { areaId: areaRef.current ? Number(areaRef.current) : null } : null),
+          periods: [defaultPeriod(yearRef.current)],
+        }));
       return [...prev, ...added].map((r) => {
         const vals = byRow.get(r.cargoTypeCode);
         return !vals ? r : { ...r, periods: r.periods.map((p, i) => (i === 0 ? { ...p, values: { ...p.values, ...vals } } : p)) };
@@ -391,7 +525,16 @@ export function ModelAddModal({
   const removeRow = (rowId: number) => {
     const target = rows.find((r) => r.id === rowId);
     setRows((prev) => prev.filter((r) => r.id !== rowId));
-    if (target) setCargoCodes((prev) => prev.filter((c) => c !== target.cargoTypeCode));
+    // chỉ bỏ mã khỏi ô chọn khi không còn dòng nào khác (khu vực khác) của cùng mã
+    if (target && !rows.some((r) => r.id !== rowId && r.cargoTypeCode === target.cargoTypeCode)) {
+      setCargoCodes((prev) => prev.filter((c) => c !== target.cargoTypeCode));
+    }
+  };
+
+  /** Sửa/sao chép cả năm: chọn khu vực xúc ở ô trên cùng thì ÁP CHO MỌI dòng (không chọn thì giữ nguyên khu vực từng dòng). */
+  const applyAreaToAll = (value: string) => {
+    setExcavationAreaId(value);
+    setRows((prev) => prev.map((r) => ({ ...r, areaId: value === "" ? null : Number(value) })));
   };
 
   const setPeriodField = (rowId: number, periodId: number, key: "effectiveFrom" | "effectiveTo" | "note", value: string) =>
@@ -469,6 +612,16 @@ export function ModelAddModal({
       }
       if (hasOverlap(r.periods)) return `"${label}": các khoảng thời gian bị chồng lấn nhau.`;
     }
+    // cùng (khu vực xúc, mã hàng) nằm ở nhiều dòng thì các khoảng cũng không được chồng lấn
+    const merged = new Map<string, SubPeriod[]>();
+    for (const r of rows) {
+      const area = r.areaId !== undefined ? r.areaId : excavationAreaId ? Number(excavationAreaId) : null;
+      const k = `${area}|${r.cargoTypeCode}`;
+      merged.set(k, [...(merged.get(k) ?? []), ...r.periods]);
+    }
+    for (const [k, ps] of merged) {
+      if (hasOverlap(ps)) return `Mã "${k.split("|")[1]}": các khoảng thời gian bị chồng lấn giữa các dòng cùng khu vực xúc.`;
+    }
     return null;
   };
 
@@ -495,6 +648,7 @@ export function ModelAddModal({
         const cargoTypeId = cargoByCode.get(r.cargoTypeCode)!.id;
         return r.periods.map((p) => ({
           cargoTypeId,
+          excavationAreaId: r.areaId !== undefined ? r.areaId : excavationAreaId ? Number(excavationAreaId) : null,
           effectiveFrom: p.effectiveFrom,
           effectiveTo: p.effectiveTo,
           note: p.note.trim() || null,
@@ -510,10 +664,11 @@ export function ModelAddModal({
         const res = await api.put(`${BASE_PATH}/batch`, { deleteIds, creates: payloads });
         const saved = (res.data?.data ?? []) as unknown[];
         toast.success(mode === "editYear" ? `Đã cập nhật năm ${year} — ${saved.length} bản ghi.` : `Đã cập nhật — ${saved.length} bản ghi.`);
+        draft.clear();
       } else {
         await service.bulkCreate(payloads);
         toast.success(`Đã thêm ${payloads.length} bản ghi.`);
-        if (mode === "create") draft.clear();
+        draft.clear(); // thêm mới hoặc sao chép
       }
       onSaved();
       onClose();
@@ -526,6 +681,7 @@ export function ModelAddModal({
   };
 
   const totalPeriods = rows.reduce((n, r) => n + r.periods.length, 0);
+  const mixedAreas = new Set(rows.map((r) => r.areaId ?? null)).size > 1;
 
   const title =
     mode === "view"
@@ -610,6 +766,27 @@ export function ModelAddModal({
                   {(YEAR_OPTIONS.includes(year) ? YEAR_OPTIONS : [year, ...YEAR_OPTIONS]).map((y) => (
                     <option key={y} value={String(y)}>
                       {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group" style={{ width: 240 }}>
+                <label>Khu vực xúc</label>
+                <select
+                  className="field"
+                  value={yearMode && mixedAreas ? "__mixed" : excavationAreaId}
+                  onChange={(e) => (yearMode ? applyAreaToAll(e.target.value) : setExcavationAreaId(e.target.value))}
+                >
+                  {yearMode && mixedAreas && (
+                    <option value="__mixed" disabled>
+                      Nhiều khu vực (giữ nguyên từng dòng)
+                    </option>
+                  )}
+                  <option value="">Tất cả khu vực</option>
+                  {excavationAreas.map((a) => (
+                    <option key={a.id} value={String(a.id)}>
+                      {refLabel(a.code, a.name)}
                     </option>
                   ))}
                 </select>
@@ -896,12 +1073,21 @@ export function ModelAddModal({
     {quickOpen && (
       <MatrixQuickImportDialog
         title="mô hình"
-        rowAxis={{ label: "Mã chủng loại hàng", options: cargoTypes.map((c) => ({ value: c.code, label: c.code, alt: [c.name] })) }}
+        rowCreate={{ basePath: "/cargo-types", onChanged: () => setCargoReload((n) => n + 1) }}
+        colCreate={{
+          // tiêu đề cột = tên Chủng loại xe; chưa có trong danh mục Chủng loại xe (/vehicle-types) thì cho tạo
+          missingOf: (raw) => {
+            const veh = raw.trim();
+            if (!veh) return [];
+            const t = veh.toLowerCase();
+            return vehicles.some((v) => v.code.toLowerCase() === t || (v.name ?? "").toLowerCase() === t) ? [] : [{ path: "/vehicle-types", label: "Chủng loại xe", value: veh }];
+          },
+          onChanged: () => setCargoReload((n) => n + 1),
+        }}
+        rowAxis={{ label: "Mã chủng loại hàng", options: cargoTypes.map((c) => ({ value: c.code, label: refLabel(c.code, c.name), alt: [c.name] })) }}
         colAxis={{
           label: "Chủng loại xe",
-          options: vehicles.flatMap((v) =>
-            (["CS", "KC"] as const).map((s) => ({ value: vehicleSuffixKeyOf(v.code, s), label: vehicleSuffixKeyOf(v.code, s), alt: [`${v.name}.${s}`] })),
-          ),
+          options: vehicles.map((v) => ({ value: v.code, label: refLabel(v.code, v.name), alt: [v.name] })),
         }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}

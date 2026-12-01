@@ -20,7 +20,9 @@ const monthYear = (iso: string | null) => (iso ? `Tháng ${Number(iso.slice(5, 7
 
 /** Dựng các dòng của MỘT phiên bản: dòng = độ dốc; cột Cung độ hiện danh sách cung độ theo thứ tự cạnh Độ dốc (như Excel / cửa sổ Thêm mới). */
 function rowsOfVersion(g: MatrixGrid): ViewRow[] {
-  const slopes = [...g.rows].sort((a, b) => (a.numericValue ?? a.sortOrder) - (b.numericValue ?? b.sortOrder));
+  // thứ tự đúng như đã nhập (sortOrder), kể cả Độ dốc trùng; dữ liệu cũ chưa có thứ tự riêng thì sắp theo độ dốc
+  const hasOrder = g.rows.some((r) => r.aux);
+  const slopes = [...g.rows].sort((a, b) => (hasOrder ? a.sortOrder - b.sortOrder : (a.numericValue ?? a.sortOrder) - (b.numericValue ?? b.sortOrder)));
   const distances = [
     ...new Set(
       g.cols
@@ -29,11 +31,13 @@ function rowsOfVersion(g: MatrixGrid): ViewRow[] {
     ),
   ].sort((a, b) => a - b);
   const time = `${monthYear(g.effectiveFrom)} – ${monthYear(g.effectiveTo)}`;
-  const n = Math.max(slopes.length, distances.length);
+  // một dòng cho MỖI độ dốc — không thêm dòng chỉ có cung độ (các mốc cung độ dư ở tên cột không phải dữ liệu của dòng)
+  const n = slopes.length;
   return Array.from({ length: n }, (_, i) => ({
     id: `${g.versionId}-${i}`,
     time,
-    distance: distances[i] != null ? String(distances[i]) : "",
+    // Cung độ ĐI KÈM từng dòng như đã nhập; dữ liệu cũ (chưa lưu) thì suy từ đuôi tên cột
+    distance: slopes[i]?.aux ? String(slopes[i].aux) : distances[i] != null ? String(distances[i]) : "",
     slope: slopes[i] ? slopes[i].label || slopes[i].key : "",
     cells: slopes[i] ? (g.cells?.[slopes[i].key] ?? {}) : {},
   }));
@@ -48,7 +52,7 @@ export function FuelNormYearTable({ year }: { year: VehicleOutputYear }) {
   const datasetKeys = useMemo(() => {
     const set = new Set<string>();
     year.versions.forEach((v) => groupColumnsByVehicleSuffix(v).forEach((d) => set.add(d.vehicleSuffixKey)));
-    return [...set].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+    return [...set]; // thứ tự đã nhập (nhóm cột xếp theo sortOrder trong groupColumnsByVehicleSuffix)
   }, [year]);
 
   const rows = useMemo(() => year.versions.flatMap(rowsOfVersion), [year]);
@@ -64,7 +68,6 @@ export function FuelNormYearTable({ year }: { year: VehicleOutputYear }) {
       }),
     );
     return [...byDataset.keys()]
-      .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }))
       .flatMap((k) => [...byDataset.get(k)!.entries()].sort((a, b) => a[1] - b[1]).map(([key]) => key));
   }, [year]);
 

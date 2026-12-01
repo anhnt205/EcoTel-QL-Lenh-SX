@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { ModelPeriodResponse } from "./types";
+import { byInputOrder, groupKeepOrder } from "../design/keepOrder";
 
 /** Một NĂM mô hình: gom mọi bản ghi `ModelPeriod` có ngày bắt đầu trong năm đó. */
 export interface ModelYear {
@@ -37,29 +38,28 @@ const fmt = (s: string) => {
  * Bảng gọn có sắp xếp / lọc cột / hiển thị cột / chỉnh bảng. Chỉ XEM — sửa/sao chép/xóa ở danh sách ngoài.
  */
 export function ModelYearTable({ year }: { year: ModelYear }) {
-  const rows = useMemo(
-    () =>
-      [...year.records].sort(
-        (a, b) => a.cargoTypeCode.localeCompare(b.cargoTypeCode, "vi", { numeric: true }) || a.effectiveFrom.localeCompare(b.effectiveFrom),
-      ),
-    [year],
-  );
+  // THỨ TỰ ĐÃ NHẬP (id tăng dần); các dòng cùng (khu vực, mã hàng) đứng liền nhau để gộp ô — muốn sắp xếp thì bấm sắp xếp ở tiêu đề cột
+  const rows = useMemo(() => groupKeepOrder(byInputOrder(year.records), (r) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`), [year]);
   const vehicleKeys = useMemo(() => {
     const set = new Set<string>();
     year.records.forEach((r) => Object.keys(r.values).forEach((k) => set.add(k)));
     return [...set].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
   }, [year]);
+  // Khu vực xúc đã hiện ở dòng năm phía trên; chỉ thêm cột này khi năm có NHIỀU khu vực để phân biệt các dòng
+  const multiArea = useMemo(() => new Set(year.records.map((r) => r.excavationAreaId ?? null)).size > 1, [year]);
   const columns = useMemo<ViewColumn[]>(
     () => [
       { key: "time", label: "Thời gian", align: "center" },
+      ...(multiArea ? [{ key: "area", label: "Khu vực xúc" }] : []),
       { key: "code", label: "Mã chủng loại hàng", strong: true },
       { key: "name", label: "Chủng loại hàng" },
       ...vehicleKeys.map((k) => ({ key: k, label: k, align: "right" as const })),
       { key: "note", label: "Ghi chú" },
     ],
-    [vehicleKeys],
+    [vehicleKeys, multiArea],
   );
   const textOf = (r: ModelPeriodResponse, k: string): string => {
+    if (k === "area") return r.excavationAreaName || "Tất cả khu vực";
     if (k === "code") return r.cargoTypeCode;
     if (k === "name") return r.cargoTypeName;
     if (k === "time") return `${fmt(r.effectiveFrom)} – ${fmt(r.effectiveTo)}`;
@@ -74,8 +74,8 @@ export function ModelYearTable({ year }: { year: ModelYear }) {
         rows={rows}
         textOf={textOf}
         storageKey="view:model-year"
-        groupBy={(r) => r.cargoTypeCode}
-        groupKeys={["code", "name"]}
+        groupBy={(r) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`}
+        groupKeys={multiArea ? ["area", "code", "name"] : ["code", "name"]}
         showCount={false}
       />
     </div>

@@ -132,6 +132,10 @@
 .tk-skin .tks-recon [data-slot="table-head"][data-zone], .tk-skin .tks-recon [data-slot="table-cell"][data-zone] { border-right-width: 1px; }
 
 /* Nút ba chấm lọc theo cột (tiêu đề bảng) + ô nhập */
+/* 2026-11-30 (chủ dự án: "dấu ba chấm đang trùng vào chữ ở title"): nút sắp xếp trong tiêu đề cột (Thời gian, Máy xúc, Số
+   chuyến…) mặc định KHÔNG xuống dòng nên cột hẹp thì tràn sang phải, nằm dưới dấu ⋮ đặt tuyệt đối ở mép phải. Cho xuống dòng
+   và không vượt quá phần chừa cho dấu ⋮ (padding-right của ô). */
+th[data-col] > button:not(.tks-filter-btn) { white-space: normal; height: auto; min-height: 1.75rem; max-width: 100%; line-height: 1.15; }
 .tks-filter-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; color: #fff; opacity: .85; cursor: pointer; z-index: 7; }
 .tks-filter-btn:hover { background: rgba(255,255,255,.22); opacity: 1; }
 .tks-filter-btn.active { background: #ffd54a; color: #08306b; opacity: 1; }

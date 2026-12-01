@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { downloadWorkbook, type XlsxColumn } from "@/lib/excelBook";
 import type { MatrixCellUpsert, MatrixGrid } from "./matrixService";
 
 /**
@@ -15,40 +16,30 @@ export const cellText = (grid: MatrixGrid, rowKey: string, colKey: string): stri
   return v === undefined || v === null ? "" : String(v);
 };
 
-export function downloadMatrixExcel(grid: MatrixGrid): void {
-  const header = [grid.rowAxisLabel, ...grid.cols.map((c) => c.label)];
-  const body = grid.rows.map((r) => [
-    r.label,
-    ...grid.cols.map((c) => cellText(grid, r.key, c.key)),
-  ]);
+export async function downloadMatrixExcel(grid: MatrixGrid): Promise<void> {
+  // Cột đầu = nhãn dòng: ô chọn lấy từ chính các dòng của lưới (chỉ dòng ĐÃ CÓ mới được nhận khi nhập); các cột sau là ô số.
+  const columns: XlsxColumn[] = [
+    { header: grid.rowAxisLabel, width: Math.max(grid.rowAxisLabel.length + 4, 24), list: grid.rows.map((r) => r.label), strict: true },
+    ...grid.cols.map<XlsxColumn>((c) => ({ header: c.label, kind: "number", width: Math.max(c.label.length + 2, 12) })),
+  ];
+  const body = grid.rows.map((r) => [r.label, ...grid.cols.map((c) => cellText(grid, r.key, c.key))]);
 
-  const sheet = XLSX.utils.aoa_to_sheet([header, ...body]);
-  sheet["!cols"] = header.map((h, i) => ({
-    wch: i === 0 ? Math.max(h.length + 4, 24) : Math.max(h.length + 2, 12),
-  }));
-  // Đóng băng dòng tiêu đề và cột khoá — lưới rộng vài chục cột, cuộn một
-  // đoạn là mất dấu đang ở dòng nào.
-  sheet["!freeze"] = { xSplit: 1, ySplit: 1 };
-
-  const guide = XLSX.utils.aoa_to_sheet([
+  const guide: string[][] = [
     [`HƯỚNG DẪN NHẬP LƯỚI ${grid.name.toUpperCase()}`],
     [],
-    ["Dòng", grid.rowAxisLabel],
-    ["Cột", grid.colAxisLabel],
-    ["Giá trị ô", grid.valueLabel],
+    ["Dòng", "", grid.rowAxisLabel],
+    ["Cột", "", grid.colAxisLabel],
+    ["Giá trị ô", "", grid.valueLabel],
     [],
     ["Lưu ý:"],
-    ["- Giữ nguyên ô A1 và dòng tiêu đề; tên dòng/cột phải khớp danh mục."],
+    ["- Giữ nguyên ô A1 và dòng tiêu đề; tên dòng/cột phải khớp danh mục (cột đầu là ô chọn lấy từ các dòng của lưới)."],
+    ["- File đã chứa toàn bộ giá trị hiện có của lưới: sửa trực tiếp rồi Tải lên."],
     ["- Chỉ dòng và cột ĐÃ CÓ trong lưới mới được nhận; thêm mới bằng nút Thêm dòng / Thêm cột."],
     ["- Ô để TRỐNG nghĩa là chưa khai báo, KHÁC với ô ghi số 0."],
     ["- Ô đang có giá trị mà xoá trắng trong file thì khi nhập sẽ bị xoá khỏi lưới."],
-  ]);
-  guide["!cols"] = [{ wch: 14 }, { wch: 60 }];
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheet, "Luoi");
-  XLSX.utils.book_append_sheet(wb, guide, "HuongDan");
-  XLSX.writeFile(wb, `${grid.code.toLowerCase()}.xlsx`);
+  ];
+  // Đóng băng dòng tiêu đề và cột khoá — lưới rộng vài chục cột, cuộn một đoạn là mất dấu đang ở dòng nào.
+  await downloadWorkbook(`${grid.code.toLowerCase()}.xlsx`, [{ name: "Luoi", columns, rows: body, spareRows: 0, freezeCols: 1 }], guide);
 }
 
 export interface ParsedMatrix {

@@ -7,9 +7,11 @@ import com.ecotel.thong_ke_cao_son.dto.response.PageResponse;
 import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.model.CargoType;
+import com.ecotel.thong_ke_cao_son.model.ExcavationArea;
 import com.ecotel.thong_ke_cao_son.model.ModelPeriod;
 import com.ecotel.thong_ke_cao_son.model.ModelPeriodValue;
 import com.ecotel.thong_ke_cao_son.repository.CargoTypeRepository;
+import com.ecotel.thong_ke_cao_son.repository.ExcavationAreaRepository;
 import com.ecotel.thong_ke_cao_son.repository.ModelPeriodRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +34,12 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ModelPeriodService {
 
+    /** Nhãn hiển thị khi bản ghi áp cho mọi khu vực. */
+    public static final String ALL_AREAS = "Tất cả khu vực";
+
     private final ModelPeriodRepository repository;
     private final CargoTypeRepository cargoTypeRepository;
+    private final ExcavationAreaRepository excavationAreaRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<ModelPeriodResponse> getAll(String keyword, Pageable pageable) {
@@ -106,21 +113,24 @@ public class ModelPeriodService {
     }
 
     @Transactional(readOnly = true)
-    public ModelPeriod resolve(Long cargoTypeId, LocalDate date) {
-        return findEffective(cargoTypeId, date)
+    public ModelPeriod resolve(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
+        return findEffective(cargoTypeId, excavationAreaId, date)
                 .orElseThrow(() -> new BadRequestException(
                         "Chưa khai báo Mô hình có hiệu lực ngày " + date
-                                + " cho chủng loại hàng id=" + cargoTypeId));
+                                + " cho chủng loại hàng id=" + cargoTypeId
+                                + (excavationAreaId != null ? ", khu vực id=" + excavationAreaId : "")));
+    }
+
+    /** Bản có khu vực cụ thể thắng bản "mọi khu vực" (như Tỷ trọng). */
+    @Transactional(readOnly = true)
+    public Optional<ModelPeriod> findEffective(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
+        return repository.findEffective(cargoTypeId, excavationAreaId, date).stream()
+                .min(Comparator.comparing(m -> m.getExcavationArea() == null));
     }
 
     @Transactional(readOnly = true)
-    public Optional<ModelPeriod> findEffective(Long cargoTypeId, LocalDate date) {
-        return repository.findEffective(cargoTypeId, date).stream().findFirst();
-    }
-
-    @Transactional(readOnly = true)
-    public ModelPeriodResponse lookup(Long cargoTypeId, LocalDate date) {
-        return toResponse(resolve(cargoTypeId, date));
+    public ModelPeriodResponse lookup(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
+        return toResponse(resolve(cargoTypeId, excavationAreaId, date));
     }
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
@@ -134,15 +144,24 @@ public class ModelPeriodService {
                 () -> new ResourceNotFoundException(
                         "Không tìm thấy chủng loại hàng id: " + r.getCargoTypeId()));
 
+        ExcavationArea area = null;
+        if (r.getExcavationAreaId() != null) {
+            area = excavationAreaRepository.findById(r.getExcavationAreaId()).orElseThrow(
+                    () -> new ResourceNotFoundException(
+                            "Không tìm thấy khu vực xúc id: " + r.getExcavationAreaId()));
+        }
+
         List<ModelPeriod> clashes = repository.findOverlapping(
-                r.getCargoTypeId(), r.getEffectiveFrom(), r.getEffectiveTo(), selfId);
+                r.getCargoTypeId(), r.getExcavationAreaId(), r.getEffectiveFrom(), r.getEffectiveTo(), selfId);
         if (!clashes.isEmpty()) {
             ModelPeriod c = clashes.get(0);
-            throw new BadRequestException("Đã có Mô hình cho \"" + cargoType.getName()
-                    + "\" chồng khoảng ngày: " + c.getEffectiveFrom() + " - " + c.getEffectiveTo());
+            throw new BadRequestException("Đã có Mô hình cho \"" + cargoType.getName() + "\" ("
+                    + (area != null ? area.getName() : ALL_AREAS)
+                    + ") chồng khoảng ngày: " + c.getEffectiveFrom() + " - " + c.getEffectiveTo());
         }
 
         entity.setCargoType(cargoType);
+        entity.setExcavationArea(area);
         entity.setEffectiveFrom(r.getEffectiveFrom());
         entity.setEffectiveTo(r.getEffectiveTo());
         entity.setNote(r.getNote());
@@ -163,7 +182,10 @@ public class ModelPeriodService {
     }
 
     private static boolean sameKey(ModelPeriodRequest a, ModelPeriodRequest b) {
-        return a.getCargoTypeId().equals(b.getCargoTypeId());
+        if (!a.getCargoTypeId().equals(b.getCargoTypeId())) return false;
+        Long x = a.getExcavationAreaId();
+        Long y = b.getExcavationAreaId();
+        return x == null ? y == null : x.equals(y);
     }
 
     private static boolean overlaps(ModelPeriodRequest a, ModelPeriodRequest b) {
@@ -173,6 +195,7 @@ public class ModelPeriodService {
 
     private ModelPeriodResponse toResponse(ModelPeriod m) {
         CargoType ct = m.getCargoType();
+        ExcavationArea ea = m.getExcavationArea();
         Map<String, java.math.BigDecimal> values = new LinkedHashMap<>();
         m.getValues().forEach(v -> values.put(v.getVehicleKey(), v.getValue()));
         return ModelPeriodResponse.builder()
@@ -180,6 +203,8 @@ public class ModelPeriodService {
                 .cargoTypeId(ct.getId())
                 .cargoTypeCode(ct.getCode())
                 .cargoTypeName(ct.getName())
+                .excavationAreaId(ea != null ? ea.getId() : null)
+                .excavationAreaName(ea != null ? ea.getName() : ALL_AREAS)
                 .effectiveFrom(m.getEffectiveFrom())
                 .effectiveTo(m.getEffectiveTo())
                 .note(m.getNote())

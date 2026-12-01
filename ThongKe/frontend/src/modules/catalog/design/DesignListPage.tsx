@@ -7,6 +7,7 @@ import { DesignConfirmDelete } from "./CatalogDesignModal";
 import DIcon from "./DIcon";
 import ExcelFilterPopup, { distinctSorted } from "@/components/table/ExcelFilterPopup";
 import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "./tableLayout";
+import { DraftButton } from "@/lib/useDraft";
 
 export interface DesignColumn<T> {
   key: string;
@@ -255,6 +256,8 @@ export function DesignListPage<T>({
               </div>
             </div>
             <div className="button-group">
+              {/* 2026-12-01: bản nháp riêng của danh mục này */}
+              {onAdd && <DraftButton className="btn" />}
               {onAdd && (
                 <button className="btn btn-primary" onClick={onAdd}>
                   <DIcon name="plus" />

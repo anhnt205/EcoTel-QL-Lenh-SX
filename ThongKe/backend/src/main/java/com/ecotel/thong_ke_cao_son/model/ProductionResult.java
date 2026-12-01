@@ -42,8 +42,9 @@ public class ProductionResult {
     @SequenceGenerator(name = "production_result_seq", sequenceName = "production_result_seq", allocationSize = 100)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "report_period_id", nullable = false)
+    /** 2026-11-30: KHÔNG bắt buộc — sản lượng tự tính theo THÁNG thì để trống (xem V5__production_without_period.sql). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "report_period_id")
     private ReportPeriod reportPeriod;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

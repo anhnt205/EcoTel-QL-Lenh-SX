@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import api from "@/config/api.config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { refLabel } from "../design/refLookup";
 
 interface NamedItem {
   id: number;
@@ -123,7 +124,7 @@ export function SeamGroupKeyBuilder() {
                 >
                   <option value="">— chọn —</option>
                   {seamGroups.map((s) => (
-                    <option key={s.id} value={s.code}>{s.name}</option>
+                    <option key={s.id} value={s.code}>{refLabel(s.code, s.name)}</option>
                   ))}
                 </select>
               </Field>
@@ -177,7 +178,7 @@ export function SeamGroupKeyBuilder() {
                 >
                   <option value="">— chọn —</option>
                   {areas.map((a) => (
-                    <option key={a.id} value={a.code}>{a.name}</option>
+                    <option key={a.id} value={a.code}>{refLabel(a.code, a.name)}</option>
                   ))}
                 </select>
               </Field>

@@ -3,126 +3,97 @@ package com.ecotel.thong_ke_cao_son.service.production;
 import com.ecotel.thong_ke_cao_son.event.ReconciliationApprovedEvent;
 import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.PeriodNotFullyApprovedException;
-import com.ecotel.thong_ke_cao_son.model.ReportPeriod;
-import com.ecotel.thong_ke_cao_son.repository.ReportPeriodRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
-import java.util.LinkedHashSet;
+import java.time.YearMonth;
+import java.util.Collection;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
- * Chủ dự án chốt 2026-09-10: Đối chiếu duyệt xong thì báo cáo thống kê sản
- * lượng phải TỰ tính luôn, không cần đợi người dùng bấm "Tính lại kỳ" (nút
- * đó vẫn giữ nguyên — dùng khi cần chủ động tính lại, ví dụ sau khi mở khoá
- * kỳ hoặc sau khi sửa danh mục/STD).
+ * Đối chiếu duyệt xong thì sản lượng TỰ TÍNH (chủ dự án chốt 2026-09-10; nhắc lại 2026-11-27: "sau khi duyệt sẽ tự động
+ * tính sản lượng trong tab Thống kê sản lượng").
  *
- * <p>Chạy SAU KHI transaction duyệt đã COMMIT ({@code AFTER_COMMIT}, cùng
- * pattern {@code ReconciliationWebSocketNotifier}) — {@code calculatePeriod}
- * đọc lại trạng thái APPROVED của TOÀN BỘ chuyến trong kỳ, phải đọc được dữ
- * liệu vừa duyệt chứ không phải đọc dở giữa transaction.
+ * <p><b>Từ 2026-11-30 KHÔNG còn dùng Kỳ báo cáo</b> (chủ dự án: "xoá hết logic kỳ"; "kỳ = khoảng thời gian chọn khi xuất
+ * báo cáo, phần mềm tự lấy số liệu theo khoảng đó"; "hiện tại muốn xây dựng số liệu lên đã"): tính lại theo THÁNG của các
+ * ngày vừa duyệt ({@link ProductionCalculationService#calculateMonth}), không tạo kỳ, không tìm kỳ, không bị chặn bởi kỳ
+ * đã chốt. Chỉ chuyến ĐÃ DUYỆT được tính (QĐ-25).
  *
- * <p><b>"Chưa đủ điều kiện" KHÔNG phải lỗi:</b> {@code calculatePeriod} đòi
- * TOÀN BỘ chuyến của cả kỳ phải APPROVED (QĐ-16) — duyệt từng dòng lẻ tẻ
- * (không phải duyệt hàng loạt hết 1 kỳ) sẽ liên tục rơi vào trường hợp
- * "còn chuyến chưa duyệt", ném {@link PeriodNotFullyApprovedException}. Đây
- * là trạng thái BÌNH THƯỜNG (kỳ đang duyệt dở), không phải lỗi hệ thống —
- * chỉ log mức debug, KHÔNG có cách nào báo cho người dùng biết (đang chạy
- * nền sau khi response đã trả về) nên im lặng bỏ qua là đúng: người dùng
- * duyệt nốt các dòng còn lại, tự động tính lại sẽ thành công ở lần duyệt
- * cuối cùng của kỳ đó.
+ * <p>Chạy SAU KHI giao dịch duyệt đã COMMIT ({@code AFTER_COMMIT}) để đọc được dữ liệu vừa duyệt; mỗi tháng tính trong
+ * GIAO DỊCH MỚI (REQUIRES_NEW) — gọi thẳng hàm {@code @Transactional} (REQUIRED) lúc này sẽ "tham gia" giao dịch đã
+ * commit và thay đổi KHÔNG được ghi xuống CSDL (lỗi thật 2026-11-27).
  *
- * <p><b>Mọi {@link BadRequestException} KHÁC (kỳ đã chốt, chưa có chuyến,
- * hở tháng, tra trượt tham số định mức bắt buộc) là lỗi THẬT</b> — trước
- * 2026-09-10 (lượt 2) bị bắt CHUNG một chỗ với "chưa đủ điều kiện" nên cũng
- * bị nuốt y hệt, im lặng: lần duyệt cuối của kỳ có thể không tạo được báo
- * cáo (ví dụ thiếu định mức) mà không ai biết, không có cách retry. Từ nay
- * log mức lỗi để còn biết mà xử lý tay — xem {@link #recalculateQuietly}.
- * Phát hiện qua Quality Gate của Codex.
- *
- * <p><b>Phục hồi (lượt 3, 2026-09-10 — Codex yêu cầu "eventual calculation"
- * chứ không chỉ log rồi bỏ):</b> khi tự động tính lại thất bại vì lỗi THẬT
- * (không phải "chưa đủ điều kiện"), đánh dấu {@code period.stale = true} —
- * TÁI DÙNG đúng cờ QĐ-03 đã có sẵn ý nghĩa "báo cáo đang hiển thị đã lỗi
- * thời, cần tính lại" và ĐÃ được frontend hiển thị (xem
- * {@code ProductionReportPage.tsx}), không phải cờ mới/ẩn. Người vận hành
- * thấy kỳ "stale" trên UI, tự bấm nút "Tính lại kỳ" (đã có sẵn) sau khi xử
- * lý xong nguyên nhân lỗi (vd khai bổ sung định mức thiếu) — không cần cơ
- * chế retry/outbox mới: chính hành động tính lại thủ công đó XOÁ cờ stale
- * khi thành công (xem {@code ProductionCalculationService}/luồng mở khoá
- * QĐ-03 đã tắt cờ này theo đúng cách tương tự). KHÔNG retry tự động có giới
- * hạn — đa số lỗi ở đây (thiếu định mức, kỳ đã chốt) cần con người xử lý
- * trước, retry tự động vô nghĩa cho tới khi đó.
+ * <p>Lỗi: "tháng chưa có chuyến nào đã duyệt" ({@link PeriodNotFullyApprovedException}) là bình thường → chỉ log debug.
+ * Lỗi nghiệp vụ/dữ liệu thật (thiếu STD, tỷ trọng…) → log ERROR để biết mà khai bổ sung; giao dịch duyệt gốc đã commit,
+ * không rollback được, không ném tiếp. Lần duyệt sau (hoặc khởi động lại — {@link ProductionStartupCatchUp}) tính lại.
  */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class ProductionAutoRecalculateListener {
 
-    private final ReportPeriodRepository reportPeriodRepository;
     private final ProductionCalculationService productionCalculationService;
+    /** Chạy từng tháng trong giao dịch MỚI — null trong test đơn vị thì chạy thẳng. */
+    private final PlatformTransactionManager transactionManager;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onApproved(ReconciliationApprovedEvent event) {
-        Set<Long> periodIds = new LinkedHashSet<>();
-        for (LocalDate reportDate : event.getReportDates()) {
-            reportPeriodRepository.findByDate(reportDate).ifPresent(p -> periodIds.add(p.getId()));
-        }
-        for (Long periodId : periodIds) {
-            recalculateQuietly(periodId);
-        }
-    }
-
-    private void recalculateQuietly(Long periodId) {
-        ReportPeriod period = reportPeriodRepository.findById(periodId).orElse(null);
-        if (period == null) {
-            return;
-        }
-        if (period.isLocked()) {
-            log.debug("Bỏ qua tự động tính lại kỳ {} (id={}) vì đã chốt — cần mở khoá rồi bấm Tính lại kỳ thủ công",
-                    period.getDisplayName(), periodId);
-            return;
-        }
-
-        try {
-            productionCalculationService.calculatePeriod(periodId);
-            log.info("Tự động tính lại sản lượng kỳ {} (id={}) sau khi Đối chiếu duyệt",
-                    period.getDisplayName(), periodId);
-        } catch (PeriodNotFullyApprovedException e) {
-            // Bình thường (kỳ đang duyệt dở) — xem javadoc lớp. KHÔNG log lỗi.
-            log.debug("Kỳ {} (id={}) chưa đủ điều kiện để tự động tính lại: {}",
-                    period.getDisplayName(), periodId, e.getMessage());
-        } catch (BadRequestException e) {
-            // Lỗi nghiệp vụ/dữ liệu THẬT (kỳ đã chốt, chưa có chuyến, hở
-            // tháng, tra trượt định mức...) — PHẢI observable, không phải
-            // trạng thái "đang duyệt dở" như trên. Transaction duyệt gốc đã
-            // COMMIT, không rollback được — chỉ log lỗi để xử lý tay.
-            log.error("Kỳ {} (id={}) tự động tính lại thất bại (lỗi nghiệp vụ/dữ liệu): {}",
-                    period.getDisplayName(), periodId, e.getMessage());
-            markStale(period);
-        } catch (Exception e) {
-            // Transaction gốc (duyệt) đã COMMIT xong, không rollback được nữa —
-            // chỉ log lỗi thật để biết mà xử lý tay, không được throw tiếp (sẽ
-            // không ai bắt được, chỉ tạo stacktrace vô ích trong log listener).
-            log.error("Lỗi không mong đợi khi tự động tính lại kỳ {} (id={})",
-                    period.getDisplayName(), periodId, e);
-            markStale(period);
-        }
+        recalculateForDates(event.getReportDates(), month -> true);
     }
 
     /**
-     * Đánh dấu kỳ "lỗi thời" sau khi tự động tính lại thất bại thật — xem
-     * javadoc lớp. Tự tắt lại khi {@code ProductionCalculationService
-     * .calculatePeriod} tính thành công LẦN SAU (thủ công hoặc tự động).
+     * Tính lại các THÁNG chứa những ngày cho trước (mỗi tháng đúng một lần).
+     * {@code shouldCalc} lọc tháng — lượt tính bù lúc khởi động chỉ tính tháng CHƯA có kết quả.
      */
-    private void markStale(ReportPeriod period) {
-        if (!period.isStale()) {
-            period.setStale(true);
-            reportPeriodRepository.save(period);
+    public void recalculateForDates(Collection<LocalDate> dates, Predicate<YearMonth> shouldCalc) {
+        Set<YearMonth> months = new TreeSet<>();
+        for (LocalDate d : dates) {
+            if (d != null) months.add(YearMonth.from(d));
         }
+        for (YearMonth month : months) {
+            try {
+                if (!inNewTx(() -> shouldCalc.test(month))) continue;
+            } catch (Exception e) {
+                log.error("Không kiểm tra được tháng {} để tự động tính sản lượng", month, e);
+                continue;
+            }
+            recalculateQuietly(month);
+        }
+    }
+
+    private void recalculateQuietly(YearMonth month) {
+        try {
+            ProductionCalculationService.CalculationSummary s =
+                    inNewTx(() -> productionCalculationService.calculateMonth(month));
+            log.info("Tự động tính sản lượng tháng {}: {} chuyến đã duyệt, bỏ qua {} chuyến chưa duyệt",
+                    month, s == null ? 0 : s.getTripCount(), s == null ? 0 : s.getExcludedTripCount());
+        } catch (PeriodNotFullyApprovedException e) {
+            // Bình thường: tháng chưa có chuyến nào đã duyệt đối chiếu. KHÔNG log lỗi.
+            log.debug("Tháng {} chưa có chuyến đã duyệt để tính: {}", month, e.getMessage());
+        } catch (BadRequestException e) {
+            // Lỗi nghiệp vụ/dữ liệu THẬT (thiếu STD, tỷ trọng…) — phải thấy được để khai bổ sung.
+            log.error("Tự động tính sản lượng tháng {} thất bại (lỗi nghiệp vụ/dữ liệu): {}", month, e.getMessage());
+        } catch (Exception e) {
+            log.error("Lỗi không mong đợi khi tự động tính sản lượng tháng {}", month, e);
+        }
+    }
+
+    private <T> T inNewTx(Supplier<T> work) {
+        if (transactionManager == null) {
+            return work.get();
+        }
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return tx.execute(status -> work.get());
     }
 }

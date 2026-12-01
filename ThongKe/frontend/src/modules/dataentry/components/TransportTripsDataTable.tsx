@@ -16,7 +16,6 @@ import type {
   TransportRecord,
 } from "@/modules/dataentry/types/thong-ke";
 import { getTransportTripsColumns } from "@/modules/dataentry/columns/transportTripsColumns";
-import { EntryStatusFilter } from "@/modules/dataentry/components/EntryStatusFilter";
 import {
   Table,
   TableBody,
@@ -44,7 +43,7 @@ interface TransportTripsDataTableProps {
   onEditRow: (row: TransportRecord) => void;
   statusFilterValue: Set<ApprovalStatus>;
   onStatusFilterChange: (next: Set<ApprovalStatus>) => void;
-  statusCounts: { all: number; APPROVED: number; PENDING: number; REVISION_REQUESTED: number };
+  statusCounts: { all: number; DRAFT: number; APPROVED: number; PENDING: number; REVISION_REQUESTED: number };
 }
 
 export const TransportTripsDataTable: React.FC<
@@ -101,16 +100,14 @@ export const TransportTripsDataTable: React.FC<
     },
   });
 
+  // bộ lọc trạng thái đã bỏ (2026-11-30) — giữ tham số để không đổi chỗ gọi
+  void statusFilterValue;
+  void onStatusFilterChange;
+  void statusCounts;
+
   return (
     <div className="space-y-3">
-      {/* Bộ lọc trạng thái (checkbox) — nằm trên toolbar "Hiển thị cột" */}
-      <div className="flex justify-end">
-        <EntryStatusFilter
-          value={statusFilterValue}
-          onChange={onStatusFilterChange}
-          counts={statusCounts}
-        />
-      </div>
+      {/* 2026-11-30 (chủ dự án): bỏ bộ lọc trạng thái — bảng Nhập liệu không còn trạng thái đối chiếu/khớp/cần sửa */}
 
       {/* Top Toolbar (Column visibility toggle) */}
       <div className="flex items-center justify-between">
@@ -187,7 +184,7 @@ export const TransportTripsDataTable: React.FC<
                   <TableHead
                     key={header.id}
                     colSpan={header.colSpan}
-                    style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 22 : undefined }}
+                    style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
                     data-col={header.column.id}
                     className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
                   >

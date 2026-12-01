@@ -1,15 +1,18 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import DIcon from "../design/DIcon";
 import { NumberChipsInput, normNumber } from "../design/NumberChipsInput";
-import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
+import type { MxResult } from "../design/MatrixQuickImportDialog";
+import { FuelNormQuickImportDialog } from "./FuelNormQuickImportDialog";
 import { normText } from "../design/quickLoad";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix/matrixService";
 import "@/styles/catalog-design.css";
 import { buildColumnKey, parseColumnKey, parseVehicleSuffixKey, vehicleSuffixKeyOf } from "./fuelNormKeys";
+import { refLabel } from "../design/refLookup";
 
 const DMNL_CODE = "DMNL";
 
@@ -40,6 +43,8 @@ interface Row {
   to: string;
   /** phiên bản gốc của dòng khi Sửa/Sao chép (để biết phiên bản nào cần cập nhật) */
   versionId?: number;
+  /** khoá dòng đã có trong lưới (Sửa) — dòng mới tự sinh khoá riêng, nên Độ dốc trùng vẫn là các dòng riêng */
+  rowKey?: string;
 }
 
 const currentYear = new Date().getFullYear();
@@ -94,9 +99,12 @@ export function FuelNormCreateModal({
   onSaved: () => void;
 }) {
   const isEdit = mode === "editYear";
+  const queryClient = useQueryClient();
   const [year, setYear] = useState(currentYear);
   // Danh sách thô có thể chứa MỘT mục trống (dòng vừa bấm "+", đang gõ giá trị); danh sách sạch dùng để sinh cột/kiểm tra
   const [distancesRaw, setDistances] = useState<string[]>([]);
+  /** Giá trị của các cột ngang (đuôi "<xe>.<phân loại>_<giá trị>") — ĐỘC LẬP với Cung độ ở cột dọc bên trái. */
+  const [colVals, setColVals] = useState<string[]>([]);
   const [slopesRaw, setSlopes] = useState<string[]>([]);
   const [blankDistance, setBlankDistance] = useState("");
   const [blankSlope, setBlankSlope] = useState("");
@@ -133,7 +141,6 @@ export function FuelNormCreateModal({
       const targetYear = mode === "copyYear" ? baseYear + 1 : baseYear;
       const shift = (iso: string | null, fallback: string) => (iso ? (mode === "copyYear" ? shiftToYear(iso, targetYear) : iso) : fallback);
       const distSet = new Set<number>();
-      const slopeSet = new Set<number>();
       const groupMap = new Map<string, { vehicleCode: string; suffix: string }>();
       vs.forEach((v) => {
         v.cols.forEach((c) => {
@@ -143,23 +150,24 @@ export function FuelNormCreateModal({
           distSet.add(p.distance);
           groupMap.set(p.vehicleSuffixKey, { vehicleCode: s.vehicleCode, suffix: s.suffix });
         });
-        v.rows.forEach((r) => slopeSet.add(Number(r.numericValue ?? r.key)));
         if (mode === "editYear") originRef.current.set(v.versionId, { rowKeys: v.rows.map((r) => r.key), colKeys: v.cols.map((c) => c.key), effectiveFrom: v.effectiveFrom });
       });
       const dList = [...distSet].sort((a, b) => a - b).map(String);
-      const sList = [...slopeSet].sort((a, b) => a - b).map(String);
+      // MỌI dòng của bảng gốc theo đúng thứ tự đã lưu (kể cả Độ dốc trùng); Cung độ đi kèm lấy từ `aux`
+      const srcRows = [...vs[0].rows].sort((a, b) => a.sortOrder - b.sortOrder);
+      const sList = srcRows.map((r) => String(Number(r.numericValue ?? r.key)));
+      const vertical = srcRows.length > 0 && srcRows.every((r) => r.aux) ? srcRows.map((r) => String(r.aux)) : dList;
       const gList: ColumnGroup[] = [...groupMap.entries()]
         .sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }))
         .map(([, g]) => ({ id: nextId(), vehicleCode: g.vehicleCode, suffix: g.suffix }));
       const rList: Row[] = [];
       const vals: Record<number, Record<string, string>> = {};
-      for (const s of sList) {
+      for (const row of srcRows) {
+        const s = String(Number(row.numericValue ?? row.key));
         for (const v of vs) {
-          const row = v.rows.find((r) => Number(r.numericValue ?? r.key) === Number(s));
-          if (!row) continue;
           const colMap = colKeyMapOf(v);
           const id = nextId();
-          rList.push({ id, slope: s, from: shift(v.effectiveFrom, `${targetYear}-01-01`), to: shift(v.effectiveTo, `${targetYear}-12-31`), versionId: v.versionId });
+          rList.push({ id, slope: s, from: shift(v.effectiveFrom, `${targetYear}-01-01`), to: shift(v.effectiveTo, `${targetYear}-12-31`), versionId: v.versionId, rowKey: mode === "editYear" ? row.key : undefined });
           vals[id] = {};
           for (const g of gList) {
             for (const d of dList) {
@@ -171,7 +179,8 @@ export function FuelNormCreateModal({
         }
       }
       setYear(targetYear);
-      setDistances(dList);
+      setDistances(vertical);
+      setColVals(dList);
       setSlopes(sList);
       setGroups(gList.length ? gList : [{ id: nextId(), vehicleCode: "", suffix: "" }]);
       setRows(rList);
@@ -179,6 +188,7 @@ export function FuelNormCreateModal({
     } else {
       setYear(currentYear);
       setDistances([]);
+      setColVals([]);
       setSlopes([]);
       setGroups([{ id: nextId(), vehicleCode: "", suffix: "" }]);
       setRows([]);
@@ -189,18 +199,14 @@ export function FuelNormCreateModal({
 
   // Đồng bộ dòng theo danh sách Độ dốc: độ dốc bị bỏ thì xoá dòng; độ dốc mới thêm một dòng cả năm; dòng giữ thứ tự theo ô chọn.
   useEffect(() => {
+    // Mỗi mục của danh sách Độ dốc = MỘT dòng (Độ dốc được phép trùng: hai mục cùng giá trị là hai dòng riêng, giữ nguyên thứ tự).
     setRows((prev) => {
-      const bySlope = new Map<string, Row[]>();
-      prev.forEach((r) => {
-        if (slopesRaw.includes(r.slope)) bySlope.set(r.slope, [...(bySlope.get(r.slope) ?? []), r]);
-      });
-      const out: Row[] = [];
-      for (const s of slopesRaw) {
-        const g = bySlope.get(s);
-        if (g && g.length) out.push(...g);
-        else out.push({ id: nextId(), slope: s, from: prev[0]?.from ?? `${yearRef.current}-01-01`, to: prev[0]?.to ?? `${yearRef.current}-12-31` });
-      }
-      return out;
+      const pool = new Map<string, Row[]>();
+      prev.forEach((r) => pool.set(r.slope, [...(pool.get(r.slope) ?? []), r]));
+      return slopesRaw.map(
+        (s): Row =>
+          pool.get(s)?.shift() ?? { id: nextId(), slope: s, from: prev[0]?.from ?? `${yearRef.current}-01-01`, to: prev[0]?.to ?? `${yearRef.current}-12-31` },
+      );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slopesRaw]);
@@ -227,6 +233,54 @@ export function FuelNormCreateModal({
     enabled: open,
   });
 
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx; nút "Bản nháp" ở góc phải mở lại đúng cửa sổ này.
+  const draftValue = useMemo(
+    () => ({ year, distancesRaw, colVals, slopesRaw, groups, rows, values }),
+    [year, distancesRaw, colVals, slopesRaw, groups, rows, values],
+  );
+  const draft = useDraft(
+    "fuel-norm-add",
+    draftValue,
+    open && mode === "create",
+    (v) => v.distancesRaw.filter(Boolean).length === 0 && (v.colVals ?? []).length === 0 && v.slopesRaw.filter(Boolean).length === 0 && v.groups.every((g) => !g.vehicleCode && !g.suffix),
+    { title: "Thêm mới Định mức nhiên liệu" },
+    (d) => applyDraft(d),
+  );
+  /** Đổ nháp vào bảng: cấp lại id nhóm cột / dòng (bộ đếm id khởi đầu từ 0 sau khi tải lại trang) và đổi khoá ô theo id mới. */
+  const applyDraft = (d: typeof draftValue) => {
+    const gmap = new Map<number, number>();
+    const rmap = new Map<number, number>();
+    const g2 = d.groups.map((g) => {
+      const id = nextId();
+      gmap.set(g.id, id);
+      return { ...g, id };
+    });
+    const r2 = d.rows.map((r) => {
+      const id = nextId();
+      rmap.set(r.id, id);
+      return { ...r, id };
+    });
+    const vals: Record<number, Record<string, string>> = {};
+    Object.entries(d.values).forEach(([rid, cells]) => {
+      const nr = rmap.get(Number(rid));
+      if (nr == null) return;
+      vals[nr] = Object.fromEntries(
+        Object.entries(cells).map(([ck, v]) => {
+          const [g, dist] = ck.split("|");
+          const ng = gmap.get(Number(g));
+          return [ng != null ? `${ng}|${dist}` : ck, v];
+        }),
+      );
+    });
+    setYear(d.year);
+    setDistances(d.distancesRaw);
+    setColVals(d.colVals ?? d.distancesRaw.filter(Boolean));
+    setSlopes(d.slopesRaw);
+    setGroups(g2.length ? g2 : [{ id: nextId(), vehicleCode: "", suffix: "" }]);
+    setRows(r2);
+    setValues(vals);
+  };
+
   if (!open) return null;
 
   /** "+" ở ô: chèn một mục trống ngay dưới vị trí `index` để gõ giá trị mới (chỉ một mục trống mỗi danh sách). */
@@ -235,13 +289,13 @@ export function FuelNormCreateModal({
     set((prev) => (prev.includes("") ? prev : [...prev.slice(0, index + 1), "", ...prev.slice(index + 1)]));
   };
   /** Chốt giá trị vừa gõ ở mục trống: hợp lệ → điền vào đúng vị trí; rỗng/sai/trùng → bỏ mục trống (sai thì báo lỗi). */
-  const commitBlank = (raw: string, set: (fn: (p: string[]) => string[]) => void, clear: () => void) => {
+  const commitBlank = (raw: string, set: (fn: (p: string[]) => string[]) => void, clear: () => void, allowDup = false) => {
     const n = normNumber(raw);
     if (raw.trim() && n == null) setError(`Phải là số: ${raw.trim()}`);
     set((prev) => {
       const at = prev.indexOf("");
       if (at < 0) return prev;
-      if (n == null || prev.some((d) => d !== "" && Number(d) === Number(n))) return prev.filter((d) => d !== "");
+      if (n == null || (!allowDup && prev.some((d) => d !== "" && Number(d) === Number(n)))) return prev.filter((d) => d !== "");
       const next = [...prev];
       next[at] = n;
       return next;
@@ -300,8 +354,8 @@ export function FuelNormCreateModal({
   };
   const blankDistanceActive = distancesRaw.includes("");
   const commitBlankAll = () => {
-    if (distancesRaw.includes("")) commitBlank(blankDistance, setDistances, () => setBlankDistance(""));
-    if (slopesRaw.includes("")) commitBlank(blankSlope, setSlopes, () => setBlankSlope(""));
+    if (distancesRaw.includes("")) commitBlank(blankDistance, setDistances, () => setBlankDistance(""), true);
+    if (slopesRaw.includes("")) commitBlank(blankSlope, setSlopes, () => setBlankSlope(""), true);
   };
   const cancelBlankAll = () => {
     cancelBlankDistance();
@@ -370,30 +424,47 @@ export function FuelNormCreateModal({
     const part = (ok: boolean, label: string, val: string, where: string) => `${label} “${val}” ${ok ? "✓" : `✗ chưa có trong danh mục ${where}`}`;
     return [part(!!v, "Chủng loại xe (NL)", s.vehicleCode, "Chủng loại xe (NL)"), part(!!c, "Phân loại", s.suffix, "Phân loại"), "Cung độ ✓ (số hợp lệ, tự thêm)"].join(" · ");
   };
+  /** Các phần của tiêu đề cột chưa có trong danh mục (để tạo ngay trong cửa sổ nhập thông minh). */
+  const missingColParts = (raw: string): { path: string; label: string; value: string }[] => {
+    const p = parseColumnKey(raw.trim().replace(/\s+/g, ""));
+    const s = p ? parseVehicleSuffixKey(p.vehicleSuffixKey) : null;
+    if (!s) return [];
+    const out: { path: string; label: string; value: string }[] = [];
+    if (!vehicles.some((x) => normText(x.code) === normText(s.vehicleCode))) out.push({ path: "/vehicle-fuel-classes", label: "Chủng loại xe (NL)", value: s.vehicleCode });
+    if (!classifications.some((x) => normText(x.code) === normText(s.suffix))) out.push({ path: "/classifications", label: "Phân loại", value: s.suffix });
+    return out;
+  };
   /** Thêm độ dốc, cung độ, nhóm cột thấy trong bảng nguồn (nhóm trống đầu tiên được dùng lại) rồi điền giá trị. */
   const applyQuick = (res: MxResult) => {
     const eq = (a: string, b: string) => Number(a) === Number(b);
-    // độ dốc (dòng)
+    // Độ dốc được phép TRÙNG và giữ NGUYÊN như đã nhập: mỗi dòng của bảng nguồn là MỘT dòng riêng; lần thứ k của một độ dốc dùng lại dòng thứ k đã có (nếu có), còn lại thêm mới
+    const keyOf = (s: string) => String(Number(s));
+    const entries = res.entries ?? res.rows.map((r) => ({ row: r, cells: res.cells.filter((c) => c.row === r).map(({ col, value }) => ({ col, value })) }));
     const nextSlopes = slopesRaw.filter(Boolean);
-    const slopeOf = new Map<string, string>();
-    res.rows.forEach((r) => {
-      const have = nextSlopes.find((s) => eq(s, r));
-      if (!have) nextSlopes.push(r);
-      slopeOf.set(r, have ?? r);
+    const existingIds = new Map<string, number[]>();
+    rows.forEach((r) => {
+      if (r.slope !== "") existingIds.set(keyOf(r.slope), [...(existingIds.get(keyOf(r.slope)) ?? []), r.id]);
     });
-    const rowIdOf = new Map<string, number>();
+    const seenCount = new Map<string, number>();
+    const entryRowId: number[] = [];
     const newRows: Row[] = [];
-    slopeOf.forEach((slope) => {
-      const have = rows.find((x) => eq(x.slope, slope));
-      if (have) rowIdOf.set(slope, have.id);
+    entries.forEach((en) => {
+      const k = keyOf(en.row);
+      const n = seenCount.get(k) ?? 0;
+      seenCount.set(k, n + 1);
+      const ids = existingIds.get(k) ?? [];
+      if (n < ids.length) entryRowId.push(ids[n]);
       else {
+        const slope = normNumber(en.row) ?? en.row;
+        nextSlopes.push(slope);
         const nr: Row = { id: nextId(), slope, from: rows[0]?.from ?? `${year}-01-01`, to: rows[0]?.to ?? `${year}-12-31` };
         newRows.push(nr);
-        rowIdOf.set(slope, nr.id);
+        entryRowId.push(nr.id);
       }
     });
     // cung độ + nhóm cột
-    const nextDist = distancesRaw.filter(Boolean);
+    const nextDist = [...colVals];
+    // Giá trị của các cột ngang = phần ĐUÔI tiêu đề cột ("<xe>.<phân loại>_<giá trị>") — ĐỘC LẬP với cột Cung độ dọc bên trái (cột Cung độ của bảng nguồn đi vào danh sách Cung độ dọc).
     const distOf = new Map<number, string>();
     const nextGroups = [...groups];
     const groupIdOf = new Map<string, number>();
@@ -418,26 +489,31 @@ export function FuelNormCreateModal({
     });
     nextDist.sort((a, b) => Number(a) - Number(b));
     setSlopes(nextSlopes);
-    setDistances(nextDist);
+    setColVals(nextDist);
+    // cột "Cung độ" dọc của bảng nguồn → danh sách Cung độ dọc (giữ thứ tự, cho phép trùng để khớp từng dòng độ dốc)
+    if (res.side?.distance?.length)
+      setDistances((p) => [...p.filter(Boolean), ...res.side!.distance.map((x) => normNumber(x) ?? x)]); // giữ nguyên thứ tự và các giá trị trùng — mỗi mục đi kèm một dòng độ dốc
     setGroups(nextGroups);
     if (newRows.length) setRows((prev) => [...prev, ...newRows]);
     setValues((prev) => {
       const out = { ...prev };
-      res.cells.forEach((c) => {
-        const p = parseColumnKey(c.col);
-        const rowId = rowIdOf.get(slopeOf.get(c.row) ?? "");
-        const gid = p ? groupIdOf.get(p.vehicleSuffixKey) : undefined;
-        const d = p ? distOf.get(p.distance) : undefined;
-        if (rowId != null && gid != null && d != null) out[rowId] = { ...(out[rowId] ?? {}), [cellKey(gid, d)]: c.value };
+      entries.forEach((en, i) => {
+        const rowId = entryRowId[i];
+        en.cells.forEach((c) => {
+          const p = parseColumnKey(c.col);
+          const gid = p ? groupIdOf.get(p.vehicleSuffixKey) : undefined;
+          const d = p ? distOf.get(p.distance) : undefined;
+          if (gid != null && d != null) out[rowId] = { ...(out[rowId] ?? {}), [cellKey(gid, d)]: c.value };
+        });
       });
       return out;
     });
-    toast.success(`Đã thêm ${res.rows.length} độ dốc (${res.cells.length} ô) từ bảng nguồn.`);
+    toast.success(`Đã thêm ${entries.length} dòng độ dốc (${entries.reduce((a, e) => a + e.cells.length, 0)} ô) từ bảng nguồn.`);
   };
 
   const validate = (): string | null => {
     if (distancesRaw.includes("") || slopesRaw.includes("")) return "Có dòng chưa nhập Cung độ / Độ dốc.";
-    if (distances.length === 0) return "Chọn ít nhất một Cung độ.";
+    if (colVals.length === 0) return "Chọn ít nhất một giá trị cột (Chủng loại xe. Phân loại_Giá trị).";
     if (slopes.length === 0) return "Chọn ít nhất một Độ dốc.";
     if (groups.some((g) => !g.vehicleCode || !g.suffix)) return "Có cột chưa chọn đủ Chủng loại xe + Phân loại.";
     // Sao chép = tạo bản MỚI: năm đích không được trùng năm đã có dữ liệu
@@ -445,7 +521,7 @@ export function FuelNormCreateModal({
       return `Năm ${year} đã có dữ liệu định mức nhiên liệu — chọn năm khác để sao chép (hoặc dùng Sửa).`;
     const keys = groups.map(groupKeyOf);
     if (new Set(keys).size !== keys.length) return "Có cột bị trùng nhau (cùng Chủng loại xe + Phân loại).";
-    if (!rows.some((r) => groups.some((g) => distances.some((d) => values[r.id]?.[cellKey(g.id, d)]?.trim())))) return "Chưa nhập giá trị nào.";
+    if (!rows.some((r) => groups.some((g) => colVals.some((d) => values[r.id]?.[cellKey(g.id, d)]?.trim())))) return "Chưa nhập giá trị nào.";
     return null;
   };
 
@@ -479,15 +555,26 @@ export function FuelNormCreateModal({
           });
         }
 
-        const rowKeyBySlope = new Map<number, string>();
-        grid.rows.forEach((r) => rowKeyBySlope.set(Number(r.numericValue ?? r.key), r.key));
-        const rowKeyOf = (slope: string) => rowKeyBySlope.get(Number(slope)) ?? String(Number(slope));
+        // Mỗi dòng của form = MỘT dòng của bảng, kể cả Độ dốc trùng: dòng đã có giữ khoá cũ, dòng mới tự sinh khoá riêng ("10", "10#2", …).
+        const keyOfRow = new Map<number, string>();
+        const usedKeys = new Set<string>(group.flatMap((r) => (r.rowKey ? [r.rowKey] : [])));
+        group.forEach((r) => {
+          if (r.rowKey) return void keyOfRow.set(r.id, r.rowKey);
+          const base = String(Number(r.slope));
+          let k = base;
+          for (let n = 2; usedKeys.has(k); n++) k = `${base}#${n}`;
+          usedKeys.add(k);
+          keyOfRow.set(r.id, k);
+        });
+        const rowKeyOfRow = (r: Row) => keyOfRow.get(r.id) as string;
         // khoá cột: dùng lại khoá đang có (có thể viết "0,05") để không sinh cột trùng
         const colMap = colKeyMapOf(grid);
         const colKeyIn = (g: ColumnGroup, d: string) => colMap.get(`${groupKeyOf(g)}|${Number(d)}`) ?? colKeyOf(g, d);
 
-        const wantedRowKeys = new Set(group.map((r) => rowKeyOf(r.slope)));
-        const wantedColKeys = new Set(groups.flatMap((g) => distances.map((d) => colKeyIn(g, d))));
+        const wantedRowKeys = new Set(group.map((r) => rowKeyOfRow(r)));
+        // Form dựng đủ nhóm cột × mọi giá trị cột (kể cả tổ hợp file nguồn không có) → chỉ TẠO cột thật sự có số liệu; Sửa giữ nguyên các cột đã có.
+        const hasData = (g: ColumnGroup, d: string) => group.some((r) => values[r.id]?.[cellKey(g.id, d)]?.trim());
+        const wantedColKeys = new Set(groups.flatMap((g) => colVals.filter((d) => isEdit || hasData(g, d)).map((d) => colKeyIn(g, d))));
         if (origin) {
           for (const k of origin.rowKeys) {
             if (!wantedRowKeys.has(k) && grid.rows.some((r) => r.key === k)) grid = await matrixService.removeRow(DMNL_CODE, grid.versionId, k);
@@ -497,9 +584,16 @@ export function FuelNormCreateModal({
           }
         }
 
-        const haveRows = new Set(grid.rows.map((r) => r.key));
-        const newRowKeys = [...wantedRowKeys].filter((k) => !haveRows.has(k));
-        if (newRowKeys.length) grid = await matrixService.addRows(DMNL_CODE, grid.versionId, newRowKeys.map((k) => ({ key: k, label: k })));
+        // Gửi MỌI dòng (không chỉ dòng mới): kèm Cung độ đi kèm và thứ tự đúng như form; dòng đã có thì máy chủ chỉ cập nhật phần đi kèm + thứ tự.
+        grid = await matrixService.addRows(
+          DMNL_CODE,
+          grid.versionId,
+          group.map((r) => {
+            const gi = rows.indexOf(r);
+            const aux = distancesRaw[gi];
+            return { key: rowKeyOfRow(r), label: String(Number(r.slope)), numericValue: Number(r.slope), sortOrder: gi + 1, aux: aux ? aux : null };
+          }),
+        );
         const haveCols = new Set(grid.cols.map((c) => c.key));
         const newColKeys = [...wantedColKeys].filter((k) => !haveCols.has(k));
         if (newColKeys.length) grid = await matrixService.addCols(DMNL_CODE, grid.versionId, newColKeys.map((k) => ({ key: k, label: k })));
@@ -507,10 +601,10 @@ export function FuelNormCreateModal({
         const cells: MatrixCellUpsert[] = [];
         for (const r of group) {
           for (const g of groups) {
-            for (const d of distances) {
+            for (const d of colVals) {
               const raw = values[r.id]?.[cellKey(g.id, d)]?.trim();
               const num = raw ? Number(raw.replace(",", ".")) : NaN;
-              const rowKey = rowKeyOf(r.slope);
+              const rowKey = rowKeyOfRow(r);
               const colKey = colKeyIn(g, d);
               if (raw && !Number.isNaN(num)) cells.push({ rowKey, colKey, value: num });
               else if (origin && grid.cells?.[rowKey]?.[colKey] != null) cells.push({ rowKey, colKey, value: null });
@@ -527,6 +621,7 @@ export function FuelNormCreateModal({
         }
       }
       toast.success(`Đã lưu ${saved} ô định mức nhiên liệu (${byPeriod.size} khoảng thời gian).`);
+      if (mode === "create") draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -543,13 +638,12 @@ export function FuelNormCreateModal({
     : mode === "copyYear"
       ? "Chọn năm đích, chỉnh lại nếu cần rồi lưu — bảng sẽ được tạo mới cho năm đó."
       : "Chọn năm, cung độ và độ dốc; mỗi nhóm cột chọn chủng loại xe + phân loại — rồi nhập định mức.";
-  const nDist = Math.max(1, distances.length);
+  const nDist = Math.max(1, colVals.length);
   // mỗi nhóm cột phải đủ rộng chứa 2 ô chọn (Chủng loại xe, Phân loại) + nút "+"/"x": ít cung độ thì nới từng cột ra
   const GROUP_MIN_W = 260;
   const COL_W = Math.max(128, Math.ceil(GROUP_MIN_W / nDist));
   const tableWidth = 76 + 72 + 130 + 130 + COL_W * nDist * groups.length + 130;
   const bodyCols = 4 + nDist * groups.length + 1;
-  const firstOfSlope = (r: Row) => rows.find((x) => x.slope === r.slope)?.id === r.id;
   // Cung độ nằm cạnh Độ dốc theo THỨ TỰ (như Excel); danh sách Cung độ dài hơn Độ dốc thì các dòng thừa chỉ hiện cung độ
   const extraDistances = distancesRaw.slice(slopesRaw.length);
   const vehicleOptions = (current: string) =>
@@ -593,6 +687,17 @@ export function FuelNormCreateModal({
         </div>
 
         <div className="modal-body">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.slopesRaw.filter(Boolean).length} độ dốc`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d) applyDraft(d);
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 18 }}>
             <div className="form-group" style={{ width: 120 }}>
               <label>Năm *</label>
@@ -607,12 +712,17 @@ export function FuelNormCreateModal({
 
             <div className="form-group" style={{ minWidth: 280, flex: "1 1 280px" }}>
               <label>Cung độ (km) *</label>
-              <NumberChipsInput values={distances} onChange={setDistances} placeholder="Gõ cung độ rồi Enter (vd 0,05) ..." onError={setError} readOnly={isEdit} />
+              <NumberChipsInput values={distances} onChange={setDistances} placeholder="Gõ cung độ rồi Enter (vd 0,1) ..." onError={setError} readOnly={isEdit} allowDuplicates />
+            </div>
+
+            <div className="form-group" style={{ minWidth: 280, flex: "1 1 280px" }} title="Giá trị ở đuôi tiêu đề các cột ngang (Chủng loại xe. Phân loại_Giá trị) — không liên quan tới Cung độ ở cột dọc">
+              <label>Giá trị cột *</label>
+              <NumberChipsInput values={colVals} onChange={setColVals} placeholder="Gõ giá trị rồi Enter (vd 0,05) ..." onError={setError} readOnly={isEdit} />
             </div>
 
             <div className="form-group" style={{ minWidth: 280, flex: "1 1 280px" }}>
               <label>Độ dốc *</label>
-              <NumberChipsInput values={slopes} onChange={setSlopes} placeholder="Gõ độ dốc rồi Enter (vd 10) ..." onError={setError} readOnly={isEdit} />
+              <NumberChipsInput values={slopes} onChange={setSlopes} placeholder="Gõ độ dốc rồi Enter (vd 10) ..." onError={setError} readOnly={isEdit} allowDuplicates />
             </div>
           </div>
 
@@ -651,7 +761,7 @@ export function FuelNormCreateModal({
                   <th rowSpan={3}>Cung độ</th>
                   <th rowSpan={3}>Độ dốc</th>
                   <th colSpan={nDist * groups.length} className="fa-group" style={{ textAlign: "center" }}>
-                    <div style={{ position: "sticky", left: 8, width: "fit-content", textAlign: "left" }}>Chủng loại xe. Phân loại_Cung độ</div>
+                    <div style={{ position: "sticky", left: 8, width: "fit-content", textAlign: "left" }}>Chủng loại xe. Phân loại_Giá trị</div>
                   </th>
                   <th rowSpan={3} className="fa-group">
                     {!isEdit && (
@@ -675,7 +785,7 @@ export function FuelNormCreateModal({
                           <option value="">Chủng loại xe</option>
                           {vehicleOptions(g.vehicleCode).map((c) => (
                             <option key={c.id} value={c.code} title={c.name}>
-                              {c.code}
+                              {refLabel(c.code, c.name)}
                             </option>
                           ))}
                         </select>
@@ -689,7 +799,7 @@ export function FuelNormCreateModal({
                           <option value="">{classifications.length === 0 ? "Chưa có phân loại" : "Phân loại"}</option>
                           {suffixOptions(g.suffix).map((c) => (
                             <option key={c.id} value={c.code} title={c.name}>
-                              {c.code}
+                              {refLabel(c.code, c.name)}
                             </option>
                           ))}
                         </select>
@@ -711,13 +821,13 @@ export function FuelNormCreateModal({
                 </tr>
                 <tr>
                   {groups.flatMap((g) =>
-                    distances.length === 0
+                    colVals.length === 0
                       ? [
                           <th key={`${g.id}-hint`} className="fa-sub" style={{ color: "#8aa0bd", fontWeight: 500 }}>
-                            Chọn cung độ ...
+                            Chọn giá trị cột ...
                           </th>,
                         ]
-                      : distances.map((d) => {
+                      : colVals.map((d) => {
                           const ready = g.vehicleCode && g.suffix;
                           return (
                             <th key={`${g.id}-${d}`} className="fa-sub" style={{ textAlign: "center" }} title={ready ? colKeyOf(g, d) : `_${d}`}>
@@ -749,9 +859,9 @@ export function FuelNormCreateModal({
                     ))}
                   </>
                 )}
-                {rows.map((r) => {
-                  const si = slopesRaw.indexOf(r.slope);
-                  const first = firstOfSlope(r);
+                {rows.map((r, si) => {
+                  // dòng thứ si ↔ mục thứ si của danh sách Độ dốc (Độ dốc trùng = các dòng riêng)
+                  const first = true;
                   return (
                     <tr key={r.id} {...dnd.rowProps(si)}>
                       <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
@@ -792,13 +902,13 @@ export function FuelNormCreateModal({
                           )}
                         </div>
                       </td>
-                      {distances.length === 0 ? (
+                      {colVals.length === 0 ? (
                         <td colSpan={groups.length}>
                           <span className="entry-skel" />
                         </td>
                       ) : (
                         groups.flatMap((g) =>
-                          distances.map((d) => (
+                          colVals.map((d) => (
                             <td key={`${g.id}-${d}`}>
                               <input
                                 className="field"
@@ -864,12 +974,16 @@ export function FuelNormCreateModal({
       </div>
     </div>
     {quickOpen && (
-      <MatrixQuickImportDialog
-        title="định mức nhiên liệu"
-        rowAxis={{ label: "Độ dốc", options: [], free: normNumber }}
-        colAxis={{ label: "Chủng loại xe. Phân loại_Cung độ", options: [], free: quickColKey, explain: explainColKey }}
-        allowDuplicateRows
-        ignoreHeaders={["Cung độ"]}
+      <FuelNormQuickImportDialog
+        resolveCol={quickColKey}
+        explainCol={explainColKey}
+        missingOf={missingColParts}
+        onCatalogsChanged={() => {
+          void queryClient.invalidateQueries({ queryKey: ["vehicle-fuel-classes-options"] });
+          void queryClient.invalidateQueries({ queryKey: ["classifications-options"] });
+        }}
+        normSlope={normNumber}
+        formColumns={groups.filter((g) => g.vehicleCode && g.suffix).flatMap((g) => [...colVals].sort((a, b) => Number(a) - Number(b)).map((d) => colKeyOf(g, d)))}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}
       />

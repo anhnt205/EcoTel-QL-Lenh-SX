@@ -108,7 +108,7 @@ export const ReconciliationHistoryPopover: React.FC<
                   Số chuyến: <strong>{entry.tripCount ?? "-"}</strong>
                 </div>
                 <div>
-                  Tải trọng:{" "}
+                  Roda:{" "}
                   <strong>
                     {formatLoadLevel(entry.loadLevelType, entry.loadLevelCustomValue)}
                   </strong>

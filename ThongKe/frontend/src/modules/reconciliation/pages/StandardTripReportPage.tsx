@@ -56,7 +56,9 @@ import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
   useReconciliationSearchQuery,
   mapRowResponseToStandardTripReport,
+  type TripSideData,
 } from "../services/reconciliation.service";
+import { useReconciliationLiveUpdates } from "../hooks/useReconciliationLiveUpdates";
 
 export interface StandardTripReport {
   id: string;
@@ -83,9 +85,47 @@ export interface StandardTripReport {
   loadStatus: string;
   approvedAt: string;
   status: ApprovalStatus;
+  /** số liệu riêng bên Vận tải / Khai thác (null = bên đó chưa nhập) — 2026-11-30 */
+  transport?: TripSideData | null;
+  excavation?: TripSideData | null;
+  matched?: boolean;
 }
 
+type Side = "transport" | "excavation";
+const otherSide = (s: Side): Side => (s === "transport" ? "excavation" : "transport");
+
+/** Ô của một bên; tô đỏ khi bên kia có số liệu và giá trị khác (hai bên cùng ghi một chuyến xe). */
+const SideCell = ({ row, side, field }: { row: StandardTripReport; side: Side; field: keyof TripSideData }) => {
+  const mine = row[side];
+  if (!mine) return <span className="text-gray-400 italic">chưa nhập</span>;
+  const theirs = row[otherSide(side)];
+  const value = mine[field];
+  const compared = field === "cargoType" || field === "tripCount" || field === "loadStatus";
+  const differs = compared && theirs != null && String(theirs[field] ?? "") !== String(value ?? "");
+  return (
+    <span
+      className={differs ? "font-bold text-red-600 dark:text-red-400" : field === "tripCount" ? "font-bold" : ""}
+      title={differs ? `Lệch với bên kia: ${String(theirs?.[field] ?? "-")}` : undefined}
+    >
+      {value ?? "-"}
+    </span>
+  );
+};
+
+const sideGroup = (side: Side, title: string): ColumnDef<StandardTripReport> => ({
+  id: `${side}-group`,
+  header: () => <span className="font-bold">{title}</span>,
+  columns: [
+    { id: `${side}-cargo`, header: "Loại hàng", size: 110, accessorFn: (r) => r[side]?.cargoType ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="cargoType" /> },
+    { id: `${side}-trips`, header: "Số chuyến", size: 80, accessorFn: (r) => r[side]?.tripCount ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="tripCount" /> },
+    { id: `${side}-load`, header: "Mức tải", size: 90, accessorFn: (r) => r[side]?.loadStatus ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="loadStatus" /> },
+    { id: `${side}-badge`, header: "Thẻ lương", size: 90, accessorFn: (r) => r[side]?.badgeNo ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="badgeNo" /> },
+  ],
+});
+
 export const StandardTripReportPage: React.FC = () => {
+  // 2026-11-30: tự cập nhật khi hai bên sửa ở Nhập liệu / Đối chiếu (cặp vừa khớp hiện ngay ở Báo chuyến)
+  useReconciliationLiveUpdates();
   // Mặc định = tháng hiện tại (trước đây cứng "2026-08-01".."2026-08-31" —
   // dữ liệu ở tháng khác "biến mất" khỏi màn này; cùng lỗi thật vừa gặp ở
   // màn Khai thác, 2026-09-08).
@@ -164,6 +204,7 @@ export const StandardTripReportPage: React.FC = () => {
     shiftIds,
     deviceIds,
     excavatorIds,
+    // 2026-11-30 (chủ dự án chốt lại luồng): CHỈ chuyến ĐÃ KHỚP (hai bên xem/sửa sai lệch ở Đối chiếu; khớp mới vào Báo chuyến)
     status: "APPROVED",
   });
 
@@ -285,14 +326,18 @@ export const StandardTripReportPage: React.FC = () => {
       "Tầng dỡ tải": r.unloadBench || "-",
       "CĐ toàn tuyến (km)": r.fullRouteDistance ?? "-",
       "Nâng tải (m)": r.fullRouteElevate ?? "-",
-      "Thẻ Lái xe": r.operatorBadgeNo || "-",
       "Ngày mưa": r.isRainyDay ? "Có" : "Không",
       "Xe bổ túc": r.isTraineeVehicle ? "Có" : "Không",
-      "Loại hàng chuẩn": r.cargoType,
-      "Số chuyến chuẩn": r.tripCount,
-      "Mức tải chuẩn": r.loadStatus,
-      "Thời gian chốt": r.approvedAt,
-      "Trạng thái": r.status,
+      "VT - Loại hàng": r.transport?.cargoType ?? "chưa nhập",
+      "VT - Số chuyến": r.transport?.tripCount ?? "",
+      "VT - Mức tải": r.transport?.loadStatus ?? "",
+      "VT - Thẻ lương": r.transport?.badgeNo ?? "",
+      "KT - Loại hàng": r.excavation?.cargoType ?? "chưa nhập",
+      "KT - Số chuyến": r.excavation?.tripCount ?? "",
+      "KT - Mức tải": r.excavation?.loadStatus ?? "",
+      "KT - Thẻ lương": r.excavation?.badgeNo ?? "",
+      "Trạng thái":
+        r.status === "APPROVED" ? "Khớp" : r.status === "REVISION_REQUESTED" ? "Cần sửa" : "Đang đối chiếu",
     }));
 
     excelService.exportToExcel(
@@ -430,13 +475,6 @@ export const StandardTripReportPage: React.FC = () => {
         size: 95,
       },
       {
-        accessorKey: "operatorBadgeNo",
-        id: "operatorBadgeNo",
-        header: "Thẻ Lái xe",
-        cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span>,
-        size: 95,
-      },
-      {
         accessorKey: "isRainyDay",
         id: "isRainyDay",
         header: "Ngày mưa",
@@ -466,31 +504,10 @@ export const StandardTripReportPage: React.FC = () => {
         ),
         size: 75,
       },
-      {
-        accessorKey: "cargoType",
-        id: "cargoType",
-        header: "Loại hàng",
-        cell: ({ getValue }) => <span>{getValue<string>()}</span>,
-        size: 110,
-      },
-      {
-        accessorKey: "tripCount",
-        id: "tripCount",
-        header: "Số chuyến",
-        cell: ({ getValue }) => (
-          <span className="font-bold text-blue-600 dark:text-blue-400">
-            {getValue<number>()}
-          </span>
-        ),
-        size: 85,
-      },
-      {
-        accessorKey: "loadStatus",
-        id: "loadStatus",
-        header: "Mức tải",
-        cell: ({ getValue }) => <span>{getValue<string>()}</span>,
-        size: 85,
-      },
+      // 2026-11-30 (chủ dự án: "khi nhập vào thì 2 bên sẽ nhìn thấy số liệu của nhau ở phần Báo chuyến"):
+      // số liệu Vận tải và Khai thác đặt cạnh nhau; ô lệch với bên kia tô đỏ (cùng tiêu chí khớp: Loại hàng, Số chuyến, Mức tải).
+      sideGroup("transport", "Vận tải (lái xe)"),
+      sideGroup("excavation", "Khai thác (máy xúc)"),
       {
         accessorKey: "status",
         id: "status",
@@ -538,7 +555,7 @@ export const StandardTripReportPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100 tracking-tight flex items-center gap-2">
-              DANH SÁCH BÁO CHUYẾN CHUẨN
+              DANH SÁCH BÁO CHUYẾN — VẬN TẢI &amp; KHAI THÁC
             </h1>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
               Dữ liệu báo chuyến chính thức sau khi đối chiếu và tổng hợp
@@ -853,7 +870,7 @@ export const StandardTripReportPage: React.FC = () => {
               ) : (
                 <TableRow>
                   <TableCell
-                    colSpan={columns.length}
+                    colSpan={table.getAllLeafColumns().length}
                     className="h-24 text-center text-xs text-gray-400"
                   >
                     Không có bản ghi báo chuyến nào phù hợp bộ lọc!

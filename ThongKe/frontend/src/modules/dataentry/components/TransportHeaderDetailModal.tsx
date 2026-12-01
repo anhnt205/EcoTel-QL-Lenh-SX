@@ -177,6 +177,7 @@ export const TransportHeaderDetailModal: React.FC<
     getBatchProgress,
   } = useTransportDraftStore();
 
+
   const batchProgress = getBatchProgress();
 
   const createDefaultTripRow = useCallback(
@@ -471,7 +472,7 @@ export const TransportHeaderDetailModal: React.FC<
       }
     }
     if (apiSuccessCount > 0) {
-      toast.success(`Đã gửi thành công ${apiSuccessCount} bản ghi!`);
+      toast.success(`Đã lưu ${apiSuccessCount} bản ghi — đã vào Đối chiếu, xem ở trang Báo chuyến.`);
       onSuccess();
 
       if (andAddNew) {
@@ -738,7 +739,7 @@ export const TransportHeaderDetailModal: React.FC<
                       Số chuyến
                     </th>
                     <th className="px-2 py-2 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[125px] w-32">
-                      Tải trọng
+                      Roda
                     </th>
                     <th className="px-2 py-2 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[80px]">
                       Ngày mưa

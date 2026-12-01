@@ -41,7 +41,7 @@ class TripBaseCalculatorWasteRockTest {
     private static final LocalDate DAY = LocalDate.of(2026, 9, 5);
 
     private TripBaseCalculator calculator() {
-        return new TripBaseCalculator(densityService, matrixService, coalCoefficientService, wasteRockCoefficientService);
+        return new TripBaseCalculator(densityService, matrixService, coalCoefficientService, wasteRockCoefficientService, null);
     }
 
     /** Chuyến than (Than_CN → Phân loại THAN) 10 chuyến, Mô hình tạm tính 30, Tỷ trọng ban đầu 2, không trừ vơi. */

@@ -135,13 +135,24 @@ function Shell({
   );
 }
 
-/** Hộp xác nhận xóa (theo thiết kế). */
+interface CatalogUsageItem {
+  label: string;
+  count: number;
+}
+
+/**
+ * Hộp xác nhận xóa (theo thiết kế). 2026-11-30 (chủ dự án: "cho phép xóa, tuy nhiên bạn phải hiện xem data này đang được sử
+ * dụng ở đâu, khi xóa sẽ xóa ở danh mục nhưng vẫn lưu truy vết"): truyền `basePath` + `ids` thì hộp tự tra
+ * `/catalog-usage/{danh-mục}/{id}` và liệt kê nơi đang dùng; mục đang được dùng sẽ được máy chủ XOÁ MỀM.
+ */
 export function DesignConfirmDelete({
   count,
   label,
   onClose,
   onConfirm,
   busy,
+  basePath,
+  ids,
 }: {
   count: number;
   /** nhãn 1 bản ghi khi xóa đúng 1 (vd mã) */
@@ -149,11 +160,48 @@ export function DesignConfirmDelete({
   onClose: () => void;
   onConfirm: () => void;
   busy?: boolean;
+  /** Đường dẫn API của danh mục (vd "/unloading-points") — để tra nơi đang dùng. */
+  basePath?: string;
+  ids?: number[];
 }) {
+  const [usage, setUsage] = useState<{ used: number; items: CatalogUsageItem[] } | null>(null);
+  useEffect(() => {
+    const segment = (basePath ?? "").replace(/^\//, "").split("/")[0];
+    const list = (ids ?? []).filter((x) => Number.isFinite(x)).slice(0, 50);
+    if (!segment || !list.length) return;
+    let cancelled = false;
+    Promise.all(
+      list.map((id) =>
+        api
+          .get(`/catalog-usage/${segment}/${id}`)
+          .then((r) => (r.data?.data?.usages ?? []) as CatalogUsageItem[])
+          .catch(() => [] as CatalogUsageItem[]),
+      ),
+    ).then((all) => {
+      if (cancelled) return;
+      const sum = new Map<string, number>();
+      let used = 0;
+      for (const u of all) {
+        if (u.length) used++;
+        for (const x of u) sum.set(x.label, (sum.get(x.label) ?? 0) + x.count);
+      }
+      setUsage({ used, items: [...sum.entries()].map(([l, c]) => ({ label: l, count: c })) });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basePath, (ids ?? []).join(",")]);
+
+  const inUse = (usage?.used ?? 0) > 0;
   return (
     <Shell
       title="Xác nhận xóa"
-      description="Hành động này sẽ xóa bản ghi khỏi danh mục và không thể hoàn tác."
+      description={
+        inUse
+          ? "Mục đang được dùng sẽ được ẩn khỏi danh mục và các ô chọn, nhưng vẫn giữ truy vết ở các nơi liên quan (hiện kèm \"(đã xoá)\") — không mất dữ liệu."
+          : "Hành động này sẽ xóa bản ghi khỏi danh mục và không thể hoàn tác."
+      }
       small
       danger
       confirmLabel="Xóa"
@@ -165,6 +213,26 @@ export function DesignConfirmDelete({
         Bạn có chắc muốn xóa <strong className="danger-text">{count} bản ghi</strong>
         {count === 1 && label ? ` (${label})` : ""}?
       </p>
+      {basePath && ids?.length ? (
+        usage === null ? (
+          <p style={{ margin: "8px 0 0", color: "#64748b" }}>Đang kiểm tra nơi đang sử dụng…</p>
+        ) : inUse ? (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ fontWeight: 600 }}>
+              {count > 1 ? `${usage.used}/${count} bản ghi đang được sử dụng ở:` : "Đang được sử dụng ở:"}
+            </div>
+            <ul style={{ margin: "4px 0 0 18px", lineHeight: 1.6 }}>
+              {usage.items.map((u) => (
+                <li key={u.label}>
+                  {u.label}: <strong>{u.count.toLocaleString("vi-VN")}</strong> dòng
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p style={{ margin: "8px 0 0", color: "#64748b" }}>Không có nơi nào đang sử dụng — sẽ xóa hẳn.</p>
+        )
+      ) : null}
     </Shell>
   );
 }
@@ -222,11 +290,19 @@ export function CatalogDesignModal({
     records?.length ? records.map(fromRecord) : copyFrom?.length ? copyFrom.map(fromCopy) : [emptyRow(fields)],
   );
   // Nháp bản nhập dở (chỉ khi Thêm mới thuần: không phải Sửa / Sao chép) — xem lib/useDraft.tsx
+  // Sửa: nháp theo đúng tập bản ghi đang sửa, chỉ lưu khi đã khác bản gốc; nút "Bản nháp" ở góc phải mở lại đúng màn này.
+  const editIds = isEdit ? records!.map((r) => String(r.id ?? "")).filter(Boolean).sort().join(",") : "";
+  const unchangedEdit = (v: Row[]) => {
+    const base = records!.map(fromRecord);
+    return v.length === base.length && v.every((r, i) => fields.every((f) => (r[f.key] ?? "") === (base[i][f.key] ?? "")));
+  };
   const draft = useDraft<Row[]>(
-    `catalog:${config.basePath}`,
+    isEdit ? `catalog:${config.basePath}:edit:${editIds}` : `catalog:${config.basePath}`,
     rows,
-    !isEdit && !copyFrom?.length && config.canCreate !== false,
-    (v) => rowsAllBlank(v),
+    !copyFrom?.length && (isEdit ? !!editIds : config.canCreate !== false),
+    (v) => (isEdit ? unchangedEdit(v) : rowsAllBlank(v)),
+    { title: `${isEdit ? "Chỉnh sửa" : "Thêm mới"} ${config.title}`, recordId: isEdit ? editIds : undefined },
+    (d) => d.length && setRows(d.map((r) => ({ ...emptyRow(fields), ...r }))),
   );
   // Kéo thả đổi vị trí dòng (setRows ổn định)
   const dnd = useRowDnD((f, t) => setRows((prev) => moveItem(prev, f, t)));
@@ -405,8 +481,17 @@ export function CatalogDesignModal({
       onSaved();
       onClose();
     } catch (e: unknown) {
-      const res = (e as { response?: { data?: { message?: string } } }).response;
-      setError(res?.data?.message ?? "Lưu thất bại. Kiểm tra lại dữ liệu.");
+      const res = (e as { response?: { status?: number; data?: { message?: string } } }).response;
+      // 2026-12-01: nói rõ lý do (trước luôn là "Kiểm tra lại dữ liệu" kể cả khi thiếu quyền → chủ dự án tưởng sai dữ liệu)
+      const byStatus =
+        res?.status === 403
+          ? `Tài khoản không có quyền ${rows.some((r) => r.__id) ? "sửa" : "thêm"} danh mục này — cần bật quyền ở Phân quyền (Chức vụ / Tài khoản).`
+          : res?.status === 401
+            ? "Phiên đăng nhập đã hết hạn — tải lại trang rồi thử lại."
+            : !res || (res.status ?? 0) >= 502
+              ? "Không kết nối được máy chủ (có thể đang khởi động lại) — thử lại sau ít giây."
+              : null;
+      setError(res?.data?.message || byStatus || "Lưu thất bại. Kiểm tra lại dữ liệu.");
       // có thể đã lưu một phần (cập nhật xong, tạo mới lỗi) → làm mới danh sách phía sau
       onSaved();
     } finally {

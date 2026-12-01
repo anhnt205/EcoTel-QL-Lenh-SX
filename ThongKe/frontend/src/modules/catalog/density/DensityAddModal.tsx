@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { toast } from "sonner";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import DIcon from "../design/DIcon";
@@ -23,6 +24,7 @@ import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
 import { densityParameterConfig } from "../configs";
 import type { DensityBatch, DensityParameterResponse } from "./types";
+import { refLabel } from "../design/refLookup";
 
 interface CargoTypeOption {
   id: number;
@@ -35,6 +37,7 @@ interface CargoTypeOption {
 
 interface ExcavationAreaOption {
   id: number;
+  code?: string | null;
   name: string;
 }
 
@@ -45,8 +48,8 @@ interface DensityParameterPayload {
   excavationAreaId: number | null;
   effectiveFrom: string;
   effectiveTo: string;
-  densityWet: number;
-  densityDry: number;
+  densityWet: number | null;
+  densityDry: number | null;
   note: string | null;
 }
 
@@ -178,6 +181,47 @@ const shiftToYear = (iso: string, y: number) => {
   return `${y}-${d}`;
 };
 
+/** Chữ ký so sánh nội dung bảng (bỏ id nội bộ) — để biết bảng đang sửa có khác bản gốc không. */
+const densitySig = (v: { year: number; excavationAreaId: string; cargoTypeCodes: string[]; groups: Group[] }) =>
+  JSON.stringify([
+    v.year,
+    v.excavationAreaId,
+    v.cargoTypeCodes,
+    // đồng bộ nhóm luôn xếp theo thứ tự mã đã chọn → chuẩn hoá thứ tự trước khi so để bảng chưa sửa không bị coi là "đã khác"
+    [...v.groups]
+      .sort((a, b) => v.cargoTypeCodes.indexOf(a.cargoTypeCode) - v.cargoTypeCodes.indexOf(b.cargoTypeCode))
+      .map((g) => [g.cargoTypeCode, g.areaId ?? null, g.periods.map((p) => [p.effectiveFrom, p.effectiveTo, p.densityWet, p.densityDry, p.note])]),
+  ]);
+
+/** Bảng ban đầu của chế độ SỬA/SAO CHÉP cả năm — phải khớp đúng cách effect nạp dữ liệu ở `DensityAddModal`. */
+const densitySeedSig = (recs: DensityParameterResponse[], mode: Mode): string => {
+  const srcYear = Number(recs[0].effectiveFrom.slice(0, 4));
+  const targetYear = mode === "copyYear" ? srcYear + 1 : srcYear;
+  const areaSet = new Set(recs.map((r) => r.excavationAreaId ?? null));
+  const onlyArea = areaSet.size === 1 ? [...areaSet][0] : null;
+  const byKey = new Map<string, Group>();
+  [...recs]
+    .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
+    .forEach((r) => {
+      const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
+      let g = byKey.get(key);
+      if (!g) {
+        g = { cargoTypeCode: r.cargoTypeCode, areaId: r.excavationAreaId, periods: [] };
+        byKey.set(key, g);
+      }
+      g.periods.push({
+        id: 0,
+        effectiveFrom: mode === "copyYear" ? shiftToYear(r.effectiveFrom, targetYear) : r.effectiveFrom,
+        effectiveTo: mode === "copyYear" ? shiftToYear(r.effectiveTo, targetYear) : r.effectiveTo,
+        densityWet: r.densityWet == null ? "" : String(r.densityWet),
+        densityDry: r.densityDry == null ? "" : String(r.densityDry),
+        note: r.note ?? "",
+      });
+    });
+  const seeded = [...byKey.values()];
+  return densitySig({ year: targetYear, excavationAreaId: onlyArea != null ? String(onlyArea) : "", cargoTypeCodes: [...new Set(seeded.map((g) => g.cargoTypeCode))], groups: seeded });
+};
+
 /**
  * Modal "Thêm mới tỷ trọng" — thiết kế riêng cho danh mục Tỷ trọng, thay cho
  * modal chung `CatalogFormModal`. Dùng chung cho CẢ BA việc: thêm mới, xem
@@ -236,6 +280,7 @@ export function DensityAddModal({
   const [cargoTypeCodes, setCargoTypeCodes] = useState<string[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
   const [cargoTypes, setCargoTypes] = useState<CargoTypeOption[]>([]);
+  const [cargoReload, setCargoReload] = useState(0);
   const [excavationAreas, setExcavationAreas] = useState<ExcavationAreaOption[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -292,7 +337,7 @@ export function DensityAddModal({
       setExcavationAreaId(onlyArea != null ? String(onlyArea) : "");
       const byKey = new Map<string, Group>();
       [...yearRecords]
-        .sort((a, b) => a.excavationAreaName.localeCompare(b.excavationAreaName, "vi") || a.cargoTypeCode.localeCompare(b.cargoTypeCode, "vi", { numeric: true }) || a.effectiveFrom.localeCompare(b.effectiveFrom))
+        .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
         .forEach((r) => {
           const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
           let g = byKey.get(key);
@@ -304,8 +349,8 @@ export function DensityAddModal({
             id: nextPeriodId(),
             effectiveFrom: mode === "copyYear" ? shiftToYear(r.effectiveFrom, targetYear) : r.effectiveFrom,
             effectiveTo: mode === "copyYear" ? shiftToYear(r.effectiveTo, targetYear) : r.effectiveTo,
-            densityWet: String(r.densityWet),
-            densityDry: String(r.densityDry),
+            densityWet: r.densityWet == null ? "" : String(r.densityWet),
+            densityDry: r.densityDry == null ? "" : String(r.densityDry),
             note: r.note ?? "",
           });
         });
@@ -339,7 +384,7 @@ export function DensityAddModal({
         toast.error("Không tải được danh sách khu vực xúc.");
       }
     })();
-  }, [open]);
+  }, [open, cargoReload]);
 
   const cargoByCode = useMemo(
     () => new Map(cargoTypes.map((c) => [c.code, c])),
@@ -364,8 +409,8 @@ export function DensityAddModal({
                 id: nextPeriodId(),
                 effectiveFrom: seed.effectiveFrom,
                 effectiveTo: seed.effectiveTo,
-                densityWet: String(seed.densityWet),
-                densityDry: String(seed.densityDry),
+                densityWet: seed.densityWet == null ? "" : String(seed.densityWet),
+                densityDry: seed.densityDry == null ? "" : String(seed.densityDry),
                 note: seed.note ?? "",
               },
             ],
@@ -396,6 +441,37 @@ export function DensityAddModal({
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
   const dnd = useRowDnD((f, t) => moveRef.current(f, t));
   const layout = useTableLayout(mode === "editYear" ? "popup:density-edit-year" : "popup:density-add", cols, viewRows, densityFitText, (k) => DENSITY_FLOOR[k] ?? 100, 48);
+
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx; nút "Bản nháp" ở góc phải mở lại đúng cửa sổ này.
+  const draftValue = useMemo(() => ({ year, excavationAreaId, cargoTypeCodes, groups }), [year, excavationAreaId, cargoTypeCodes, groups]);
+  // SỬA/SAO CHÉP cả năm cũng có nháp (khoá riêng theo năm); chỉ lưu khi bảng đã KHÁC bản gốc. Trang bỏ `yearRecords` ngay lúc đóng
+  // → nhớ lại năm/chữ ký gốc lần cuối để lần ghi nháp lúc đóng vẫn đúng khoá, đúng tên.
+  const lastYearKey = useRef<string | null>(null);
+  const lastSeedSig = useRef<string | null>(null);
+  const seedSigNow = useMemo(() => (yearMode && yearRecords?.length ? densitySeedSig(yearRecords, mode) : null), [yearMode, yearRecords, mode]);
+  if (seedSigNow && yearRecords?.length) {
+    lastYearKey.current = yearRecords[0].effectiveFrom.slice(0, 4);
+    lastSeedSig.current = seedSigNow;
+  }
+  const yk = lastYearKey.current;
+  const draftKind = mode === "copyYear" ? "copy" : "edit";
+  const draft = useDraft(
+    mode === "create" ? "density-add" : yearMode && yk ? `density-${draftKind}:${yk}` : null,
+    draftValue,
+    open && (mode === "create" || (yearMode && !!yk)),
+    (v) => (mode === "create" ? v.cargoTypeCodes.length === 0 : lastSeedSig.current == null || densitySig(v) === lastSeedSig.current),
+    mode === "create"
+      ? { title: "Thêm mới Tỷ trọng" }
+      : { title: `${mode === "copyYear" ? "Sao chép" : "Sửa"} Tỷ trọng năm ${yk}`, recordId: `${draftKind}:${yk}` },
+    (d) => applyDraft(d),
+  );
+  /** Đổ nháp vào bảng: cấp lại id khoảng thời gian (bộ đếm id khởi đầu từ 0 sau khi tải lại trang). */
+  const applyDraft = (d: typeof draftValue) => {
+    setYear(d.year);
+    setExcavationAreaId(d.excavationAreaId);
+    setGroups(d.groups.map((g) => ({ ...g, periods: g.periods.map((p) => ({ ...p, id: nextPeriodId() })) })));
+    setCargoTypeCodes(d.cargoTypeCodes); // effect đồng bộ giữ nguyên các nhóm đã khôi phục theo mã hàng
+  };
 
   if (!open) return null;
 
@@ -462,10 +538,10 @@ export function DensityAddModal({
     }
   };
 
-  /** Đổi Năm: khi SAO CHÉP thì dời toàn bộ ngày của bảng sang năm mới. */
+  /** Đổi Năm: khi SAO CHÉP hoặc SỬA CẢ NĂM thì dời toàn bộ ngày của bảng sang năm mới (lưu sẽ thay bảng của năm cũ bằng bảng ở năm mới). */
   const changeYear = (y: number) => {
     setYear(y);
-    if (mode === "copyYear") {
+    if (mode === "copyYear" || mode === "editYear") {
       setGroups((prev) =>
         prev.map((g) => ({
           ...g,
@@ -542,11 +618,9 @@ export function DensityAddModal({
         if (p.effectiveFrom > p.effectiveTo) {
           return `"${label}", khoảng ${i + 1}: "Từ ngày" phải trước "Đến ngày".`;
         }
-        if (!p.densityWet.trim()) {
-          return `"${label}", khoảng ${i + 1}: thiếu Tỷ trọng (QA).`;
-        }
-        if (!p.densityDry.trim()) {
-          return `"${label}", khoảng ${i + 1}: thiếu Tỷ trọng (không QA).`;
+        // không bắt buộc nhập cả hai cột — chỉ cần có ít nhất một tỷ trọng
+        if (!p.densityWet.trim() && !p.densityDry.trim()) {
+          return `"${label}", khoảng ${i + 1}: nhập ít nhất một Tỷ trọng (QA hoặc không QA).`;
         }
       }
       if (hasOverlap(g.periods)) {
@@ -576,11 +650,13 @@ export function DensityAddModal({
     setSubmitting(true);
     try {
       // Sao chép = tạo bản MỚI: năm đích không được trùng năm đã có dữ liệu
-      if (mode === "copyYear") {
+      // Sửa cả năm mà ĐỔI sang năm khác cũng cần kiểm tra y hệt (năm đích không được đang có dữ liệu)
+      const srcYear = yearRecords?.length ? Number(yearRecords[0].effectiveFrom.slice(0, 4)) : year;
+      if (mode === "copyYear" || (mode === "editYear" && year !== srcYear)) {
         const all = await api.get(densityParameterConfig.basePath, { params: { size: 1000 } });
         const existing = (all.data?.data?.content ?? all.data?.data ?? []) as { effectiveFrom: string }[];
         if (existing.some((r) => r.effectiveFrom.startsWith(`${year}-`))) {
-          setError(`Năm ${year} đã có dữ liệu tỷ trọng — chọn năm khác để sao chép (hoặc dùng Sửa).`);
+          setError(`Năm ${year} đã có dữ liệu tỷ trọng — chọn năm khác${mode === "copyYear" ? " để sao chép (hoặc dùng Sửa)" : ""}.`);
           setSubmitting(false);
           return;
         }
@@ -593,8 +669,8 @@ export function DensityAddModal({
           excavationAreaId: g.areaId !== undefined ? g.areaId : areaId,
           effectiveFrom: p.effectiveFrom,
           effectiveTo: p.effectiveTo,
-          densityWet: Number(p.densityWet.replace(",", ".")),
-          densityDry: Number(p.densityDry.replace(",", ".")),
+          densityWet: p.densityWet.trim() ? Number(p.densityWet.replace(",", ".")) : null,
+          densityDry: p.densityDry.trim() ? Number(p.densityDry.replace(",", ".")) : null,
           note: p.note.trim() || null,
         }));
       });
@@ -612,9 +688,11 @@ export function DensityAddModal({
         });
         const saved = (res.data?.data ?? []) as unknown[];
         toast.success(mode === "editYear" ? `Đã cập nhật năm ${year} — ${saved.length} tỷ trọng.` : `Đã cập nhật lô — ${saved.length} tỷ trọng.`);
+        draft.clear();
       } else {
         await service.bulkCreate(payloads);
         toast.success(`Đã thêm ${payloads.length} tỷ trọng.`);
+        draft.clear();
       }
       onSaved();
       onClose();
@@ -636,7 +714,7 @@ export function DensityAddModal({
       : mode === "edit"
         ? "Sửa xong bấm Lưu thay đổi — hệ thay toàn bộ lô cũ bằng dữ liệu mới."
         : mode === "editYear"
-          ? "Sửa cả bảng tỷ trọng của năm: đổi thời gian, khu vực xúc, tỷ trọng đã có (không thêm/bớt mã hàng). Lưu thay toàn bộ dữ liệu của năm này bằng bảng mới."
+          ? "Sửa cả bảng tỷ trọng của năm: đổi năm, thời gian (tách khoảng), khu vực xúc, tỷ trọng đã có (không thêm/bớt mã hàng). Lưu thay toàn bộ dữ liệu của năm này bằng bảng mới."
         : mode === "copyYear"
           ? "Sao chép cả bảng tỷ trọng của năm cũ — đổi ô Năm để dời toàn bộ ngày sang năm mới, chỉnh sửa rồi bấm Xác nhận để tạo."
         : "Chọn năm, khu vực xúc và các mã chủng loại hàng — bảng tự điền, chỉ cần gõ tỷ trọng";
@@ -686,12 +764,23 @@ export function DensityAddModal({
           className="modal-body"
           style={isReadOnly ? { display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0, padding: "8px 14px", flex: "1 1 auto" } : undefined}
         >
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.cargoTypeCodes.length} chủng loại hàng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d) applyDraft(d);
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           {isReadOnly ? null : (
             /* mb lớn: danh sách xổ xuống của combobox nổi qua portal, chỉ né mép màn hình chứ không né nội dung bên dưới —
                nếu sát bảng thì dù chỉ 1 mã hàng cũng che mất hàng tiêu đề của bảng nhập. */
             <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 28 }}>
               <Field label="Năm *" style={{ width: 140 }}>
-                <select className="field" value={String(year)} disabled={mode === "editYear"} onChange={(e) => changeYear(Number(e.target.value))}>
+                <select className="field" value={String(year)} onChange={(e) => changeYear(Number(e.target.value))}>
                   {(YEAR_OPTIONS.includes(year) ? YEAR_OPTIONS : [year, ...YEAR_OPTIONS]).map((y) => (
                     <option key={y} value={String(y)}>
                       {y}
@@ -714,7 +803,7 @@ export function DensityAddModal({
                   <option value="">Tất cả khu vực</option>
                   {excavationAreas.map((a) => (
                     <option key={a.id} value={String(a.id)}>
-                      {a.name}
+                      {refLabel(a.code, a.name)}
                     </option>
                   ))}
                 </select>
@@ -796,7 +885,7 @@ export function DensityAddModal({
                       {cols.map((c) => (
                         <th key={c.key} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
                           {c.label}
-                          {!isReadOnly && (c.key === "dry" || c.key === "wet") ? " *" : ""}
+                          
                           <ColResizer colKey={c.key} layout={layout} />
                         </th>
                       ))}
@@ -854,7 +943,7 @@ export function DensityAddModal({
                                     }}
                                   />
                                 </div>
-                                {!lockStructure && (
+                                {/* Sửa vẫn được tách/gộp khoảng thời gian (không đổi tập mã hàng): nút Xoá chỉ hiện khi mã còn từ 2 khoảng trở lên */}
                                 <span className="time-actions">
                               <button
                                 className="icon-mini"
@@ -864,6 +953,7 @@ export function DensityAddModal({
                               >
                                 <DIcon name="plus" />
                               </button>
+                              {(!lockStructure || g.periods.length > 1) && (
                               <button
                                 className={`icon-mini x ${g.periods.length > 1 || yearMode ? "" : "ghost"}`}
                                 onClick={() => (g.periods.length > 1 ? removePeriod(gi, p.id) : removeGroup(gi))}
@@ -873,8 +963,8 @@ export function DensityAddModal({
                               >
                                 <DIcon name="x" />
                               </button>
+                              )}
                                 </span>
-                                )}
                               </div>
                             )}
                           </td>
@@ -965,7 +1055,8 @@ export function DensityAddModal({
       <MatrixQuickImportDialog
         title="tỷ trọng"
         unknownCol="ignore"
-        rowAxis={{ label: "Mã chủng loại hàng", options: cargoTypes.map((c) => ({ value: c.code, label: c.code, alt: [c.name] })) }}
+        rowCreate={{ basePath: "/cargo-types", onChanged: () => setCargoReload((n) => n + 1) }}
+        rowAxis={{ label: "Mã chủng loại hàng", options: cargoTypes.map((c) => ({ value: c.code, label: refLabel(c.code, c.name), alt: [c.name] })) }}
         colAxis={{
           label: "Tỷ trọng",
           options: [

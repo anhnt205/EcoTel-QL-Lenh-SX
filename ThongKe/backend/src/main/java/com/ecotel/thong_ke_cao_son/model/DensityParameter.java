@@ -67,13 +67,11 @@ public class DensityParameter {
     private LocalDate effectiveTo;
 
     /** Tỷ trọng QUY ẨM — cột {@code CS.TyTrong}/{@code KC.TyTrong} của Excel. */
-    @NotNull(message = "Tỷ trọng (quy ẩm) là bắt buộc")
-    @Column(name = "density_wet", nullable = false, precision = 19, scale = 6)
+    @Column(name = "density_wet", nullable = true, precision = 19, scale = 6)
     private BigDecimal densityWet;
 
     /** Tỷ trọng KHÔNG quy ẩm — cột {@code …TyTrongKoQA} của Excel. */
-    @NotNull(message = "Tỷ trọng (không quy ẩm) là bắt buộc")
-    @Column(name = "density_dry", nullable = false, precision = 19, scale = 6)
+    @Column(name = "density_dry", nullable = true, precision = 19, scale = 6)
     private BigDecimal densityDry;
 
     @Column(name = "note", columnDefinition = "TEXT")

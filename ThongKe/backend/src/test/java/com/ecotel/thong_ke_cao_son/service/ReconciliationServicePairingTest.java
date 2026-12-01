@@ -380,4 +380,43 @@ class ReconciliationServicePairingTest {
                 .isTrue();
         assertThat(result.getContent()).hasSize(2);
     }
+
+    @Test
+    @DisplayName("vehicleSummary (2026-11-30): cộng số chuyến theo Ngày+Ca+Số xe+Máy xúc — 3+2 Vận tải = 5 Khai thác là khớp; xe chỉ có Vận tải thì lệch đủ số")
+    void vehicleSummary_sumsTripsPerVehicleExcavatorShift() {
+        LocalDate date = LocalDate.of(2026, 11, 5);
+        Shift s1 = shift(1);
+        Device v10 = device(10, "468");
+        Device v11 = device(11, "469");
+        Device ex = device(20, "P17");
+        User emp = employee(1);
+        TransportReportTrip t1 = transportTrip(1, date, s1, v10, ex, emp);
+        t1.setTripCount(3);
+        TransportReportTrip t2 = transportTrip(2, date, s1, v10, ex, emp);
+        t2.setTripCount(2);
+        TransportReportTrip t3 = transportTrip(3, date, s1, v11, ex, emp);
+        t3.setTripCount(4);
+        ExcavationReportTrip e1 = excavationTrip(1, date, s1, v10, ex, emp);
+        e1.setTripCount(5);
+        when(transportReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(t1, t2, t3));
+        when(excavationReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(e1));
+
+        ReconciliationSearchRequest req = new ReconciliationSearchRequest();
+        req.setFromDate(date);
+        req.setToDate(date);
+        var rows = newService().vehicleSummary(req);
+
+        assertThat(rows).hasSize(2);
+        var r468 = rows.get(0);
+        assertThat(r468.getVehicleCode()).isEqualTo("468");
+        assertThat(r468.getTransportTrips()).isEqualTo(5);
+        assertThat(r468.getExcavationTrips()).isEqualTo(5);
+        assertThat(r468.getDifference()).isZero();
+        assertThat(r468.isMatched()).isTrue();
+        assertThat(r468.getTransportRows()).isEqualTo(2);
+        var r469 = rows.get(1);
+        assertThat(r469.getExcavationTrips()).isNull();
+        assertThat(r469.getDifference()).isEqualTo(4);
+        assertThat(r469.isMatched()).isFalse();
+    }
 }

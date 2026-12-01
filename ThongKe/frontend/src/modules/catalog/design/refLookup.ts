@@ -47,12 +47,19 @@ export function matchRefOption<T extends RefOption>(opts: T[], raw: string): T |
   );
 }
 
+/** Nhãn hiển thị của MỌI ô chọn danh mục: "mã - tên" (chỉ có một trong hai thì hiện cái đó; mã trùng tên thì hiện một lần). */
+export function refLabel(code?: string | null, name?: string | null): string {
+  const c = clean(code);
+  const n = clean(name);
+  return c && n && c !== n ? `${c} - ${n}` : c || n;
+}
+
 /** Lựa chọn cho ô chọn: nhãn "mã - tên"; khớp theo mã trước. */
 export function toRefOptions(list: RefItem[]): RefOption[] {
   return list.map((it) => {
     const code = clean(it.code);
     const name = clean(it.name);
-    const label = code && name && code !== name ? `${code} - ${name}` : code || name;
+    const label = refLabel(code, name);
     return { value: String(it.id), label, ...(code ? { code } : null), ...(name ? { alt: [name] } : null), data: it as unknown as Record<string, unknown> };
   });
 }

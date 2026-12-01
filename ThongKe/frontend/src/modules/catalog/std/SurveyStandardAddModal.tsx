@@ -249,13 +249,53 @@ const entryFromRecord = (r: SurveyStandardResponse, nextId: () => number): Entry
 const KEY_FIELDS = ["seamGroup", "benchGroup", "excavator", "mudMark", "excavationArea", "suffix"] as const;
 
 const currentYear = new Date().getFullYear();
+const currentMonth = new Date().getMonth() + 1;
 
-/** Đổi năm của ngày yyyy-MM-dd (29/2 sang năm không nhuận → 28/2) — dùng khi Sao chép sang năm khác. */
-const shiftToYear = (iso: string, y: number) => {
+// ── STD cập nhật THEO THÁNG/NĂM (chủ dự án chốt 2026-11-27; trước là theo năm) ─────────────────────────────
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const lastDayOf = (y: number, m: number) => new Date(y, m, 0).getDate();
+/** Khoảng mặc định của một dòng mới: ngày 1 → ngày cuối của tháng đang chọn. */
+const monthStart = (y: number, m: number) => `${y}-${pad2(m)}-01`;
+const monthEnd = (y: number, m: number) => `${y}-${pad2(m)}-${pad2(lastDayOf(y, m))}`;
+/** Tháng/năm của ngày yyyy-MM-dd. */
+const periodOf = (iso: string) => ({ y: parseInt(iso.slice(0, 4), 10) || currentYear, m: parseInt(iso.slice(5, 7), 10) || 1 });
+const nextPeriod = (y: number, m: number) => (m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 });
+/**
+ * Dời ngày sang tháng/năm khác (khi đổi Thời gian hoặc Sao chép): giữ NGÀY trong tháng (quá số ngày của tháng mới thì lấy ngày cuối);
+ * ngày đang là ngày CUỐI tháng cũ → ngày cuối tháng mới (30/4 → 31/5, 31/1 → 28/2).
+ */
+export const shiftToMonth = (iso: string, y: number, m: number) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
-  const mmdd = iso.slice(5);
-  const d = mmdd === "02-29" && new Date(y, 1, 29).getMonth() !== 1 ? "02-28" : mmdd;
-  return `${y}-${d}`;
+  const oy = Number(iso.slice(0, 4));
+  const om = Number(iso.slice(5, 7));
+  const od = Number(iso.slice(8, 10));
+  const d = od === lastDayOf(oy, om) ? lastDayOf(y, m) : Math.min(od, lastDayOf(y, m));
+  return `${y}-${pad2(m)}-${pad2(d)}`;
+};
+
+/** Chữ ký nội dung bảng (bỏ id/khoá ghép/id gốc) — để biết bảng đã KHÁC bản gốc chưa (chỉ khi khác mới lưu nháp Sửa/Sao chép). */
+const stdSig = (year: number, month: number, list: Entry[]) =>
+  JSON.stringify([
+    year,
+    month,
+    list.map((e) =>
+      Object.entries(e)
+        .filter(([k]) => !["id", "composedKey", "originalId"].includes(k))
+        .sort(([a], [b]) => (a < b ? -1 : 1)),
+    ),
+  ]);
+/** Chữ ký của bảng ngay lúc vừa nạp từ `records` (Sao chép: dời sang THÁNG kế tiếp) — đúng như effect nạp ở modal. */
+const stdSeedSig = (records: SurveyStandardResponse[], copy: boolean) => {
+  const src = periodOf(records[0].effectiveFrom);
+  const t = copy ? nextPeriod(src.y, src.m) : src;
+  return stdSig(
+    t.y,
+    t.m,
+    records.map((r) => {
+      const e = entryFromRecord(r, () => 0);
+      return copy ? { ...e, effectiveFrom: shiftToMonth(e.effectiveFrom, t.y, t.m), effectiveTo: shiftToMonth(e.effectiveTo, t.y, t.m) } : e;
+    }),
+  );
 };
 
 /** yyyy-MM-dd, tính theo UTC-nửa đêm để tránh lệch ngày do múi giờ máy khách. */
@@ -367,6 +407,7 @@ export function SurveyStandardAddModal({
   const variant = STD_VARIANTS[catalogType];
 
   const [year, setYear] = useState(currentYear);
+  const [month, setMonth] = useState(currentMonth);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [seamGroups, setSeamGroups] = useState<NamedOption[]>([]);
   const [excavationAreas, setExcavationAreas] = useState<NamedOption[]>([]);
@@ -385,13 +426,15 @@ export function SurveyStandardAddModal({
   // Id các bản ghi GỐC — dùng để xoá khi "Lưu thay đổi" ở chế độ sửa (xem
   // handleSubmit). Chụp lại đúng lúc mở, không đổi theo entries về sau.
   const originalIdsRef = useRef<number[]>([]);
-  /** Năm của các bản ghi nguồn khi Sao chép — năm đích phải khác năm này. */
-  const sourceYearRef = useRef(0);
+  /** Tháng/năm ("YYYY-MM") của các bản ghi nguồn khi Sao chép — tháng/năm đích phải khác. */
+  const sourcePeriodRef = useRef("");
 
-  // year đổi không được kéo lùi ngày của các dòng ĐÃ có — chỉ dòng MỚI thêm
-  // sau đó mới dùng khoảng mặc định (1/1 – 31/12 của năm) hiện tại.
+  // Dòng MỚI thêm dùng khoảng mặc định ngày 1 → ngày cuối của THÁNG/NĂM đang chọn.
   const yearRef = useRef(year);
   yearRef.current = year;
+  const monthRef = useRef(month);
+  monthRef.current = month;
+  const defaultRange = () => [monthStart(yearRef.current, monthRef.current), monthEnd(yearRef.current, monthRef.current)] as const;
 
   // Nạp lại từ đầu mỗi lần mở. "view"/"edit" nạp từ các bản ghi truyền vào —
   // năm mặc định lấy theo năm của dòng đầu (mọi dòng trong một lượt Xem/Sửa
@@ -402,27 +445,30 @@ export function SurveyStandardAddModal({
     if (!open) return;
     setError(null);
     if (records && records.length > 0 && mode === "copy") {
-      // Sao chép: nạp các dòng của năm nguồn nhưng như dòng MỚI (bỏ originalId) và dời sang năm kế tiếp; người dùng đổi năm đích ở ô Thời gian
-      const y = parseInt(records[0].effectiveFrom.slice(0, 4), 10);
-      const src = Number.isNaN(y) ? currentYear : y;
-      sourceYearRef.current = src;
-      setYear(src + 1);
+      // Sao chép: nạp các dòng của tháng nguồn nhưng như dòng MỚI (bỏ originalId) và dời sang THÁNG kế tiếp; người dùng đổi tháng/năm đích ở ô Thời gian
+      const src = periodOf(records[0].effectiveFrom);
+      const t = nextPeriod(src.y, src.m);
+      sourcePeriodRef.current = `${src.y}-${src.m}`;
+      setYear(t.y);
+      setMonth(t.m);
       originalIdsRef.current = [];
       setEntries(
         records.map((r) => {
           const e = entryFromRecord(r, nextEntryId);
-          return { ...e, originalId: undefined, effectiveFrom: shiftToYear(e.effectiveFrom, src + 1), effectiveTo: shiftToYear(e.effectiveTo, src + 1) };
+          return { ...e, originalId: undefined, effectiveFrom: shiftToMonth(e.effectiveFrom, t.y, t.m), effectiveTo: shiftToMonth(e.effectiveTo, t.y, t.m) };
         }),
       );
     } else if (records && records.length > 0) {
-      const y = parseInt(records[0].effectiveFrom.slice(0, 4), 10);
-      setYear(Number.isNaN(y) ? currentYear : y);
+      const p = periodOf(records[0].effectiveFrom);
+      setYear(p.y);
+      setMonth(p.m);
       originalIdsRef.current = records.map((r) => r.id);
       setEntries(records.map((r) => entryFromRecord(r, nextEntryId)));
     } else {
       setYear(currentYear);
+      setMonth(currentMonth);
       originalIdsRef.current = [];
-      setEntries([emptyEntry(`${currentYear}-01-01`, `${currentYear}-12-31`, nextEntryId)]);
+      setEntries([emptyEntry(monthStart(currentYear, currentMonth), monthEnd(currentYear, currentMonth), nextEntryId)]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, records]);
@@ -569,25 +615,45 @@ export function SurveyStandardAddModal({
   };
 
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx. Dòng chỉ có ngày mặc định = chưa nhập gì.
-  const draftValue = useMemo(() => ({ year, entries }), [year, entries]);
+  const draftValue = useMemo(() => ({ year, month, entries }), [year, month, entries]);
+  // SỬA/SAO CHÉP cả năm cũng có nháp (khoá riêng theo năm); chỉ lưu khi bảng đã KHÁC bản gốc. Trang bỏ `records` ngay lúc đóng
+  // → nhớ lại năm/chữ ký gốc lần cuối để lần ghi nháp lúc đóng vẫn đúng khoá, đúng tên (giống Tỷ trọng/Mô hình).
+  const editLike = mode === "edit" || mode === "copy";
+  const lastYearKey = useRef<string | null>(null);
+  const lastSeedSig = useRef<string | null>(null);
+  if (editLike && records && records.length > 0) {
+    lastYearKey.current = records[0].effectiveFrom.slice(0, 7); // "YYYY-MM" — nháp Sửa/Sao chép theo THÁNG/NĂM
+    lastSeedSig.current = stdSeedSig(records, mode === "copy");
+  }
+  const yk = lastYearKey.current;
   const draft = useDraft(
-    `std-add:${catalogType}`,
+    mode === "create" ? `std-add:${catalogType}` : editLike && yk ? `std-${mode}:${catalogType}:${yk}` : null,
     draftValue,
-    open && mode === "create",
+    open && (mode === "create" || (editLike && !!yk)),
     (v) =>
-      v.entries.every((e) =>
-        Object.entries(e).every(
-          ([k, val]) => ["id", "composedKey", "effectiveFrom", "effectiveTo", "originalId"].includes(k) || !String(val ?? "").trim(),
-        ),
-      ),
+      mode === "create"
+        ? v.entries.every((e) =>
+            Object.entries(e).every(
+              ([k, val]) => ["id", "composedKey", "effectiveFrom", "effectiveTo", "originalId"].includes(k) || !String(val ?? "").trim(),
+            ),
+          )
+        : lastSeedSig.current == null || stdSig(v.year, v.month ?? 1, v.entries) === lastSeedSig.current,
+    mode === "create"
+      ? { title: `Thêm mới ${variant.title}` }
+      : { title: `${mode === "copy" ? "Sao chép" : "Sửa"} ${variant.title} tháng ${yk ? `${yk.slice(5, 7)}/${yk.slice(0, 4)}` : ""}`, recordId: `${mode}:${yk}` },
+    (d) => applyDraft(d),
   );
   /** Đổ nháp vào bảng (cấp lại id dòng vì bộ đếm id khởi đầu từ 0 sau khi tải lại trang). */
   const restoreDraft = () => {
     const d = draft.restore();
-    if (!d) return;
+    if (d) applyDraft(d);
+  };
+  const applyDraft = (d: typeof draftValue) => {
     setYear(d.year);
-    originalIdsRef.current = [];
-    setEntries(d.entries.map((e) => ({ ...e, id: nextEntryId(), originalId: undefined })));
+    setMonth(d.month ?? 1); // nháp cũ (trước khi đổi sang theo tháng) không có tháng
+    // Sửa: vẫn xoá đúng các bản ghi gốc của năm khi lưu (id lấy lại từ `records` đang mở); Thêm mới/Sao chép: toàn bộ là dòng mới
+    originalIdsRef.current = mode === "edit" ? (records ?? []).map((r) => r.id) : [];
+    setEntries(d.entries.map((e) => ({ ...e, id: nextEntryId(), originalId: mode === "edit" ? e.originalId : undefined })));
   };
 
   if (!open) return null;
@@ -595,7 +661,7 @@ export function SurveyStandardAddModal({
   const addEntry = () =>
     setEntries((prev) => [
       ...prev,
-      emptyEntry(`${yearRef.current}-01-01`, `${yearRef.current}-12-31`, nextEntryId),
+      emptyEntry(...defaultRange(), nextEntryId),
     ]);
 
   const removeEntry = (id: number) =>
@@ -611,18 +677,18 @@ export function SurveyStandardAddModal({
     setEntries((prev) => {
       const untouched = prev.length === 1 && KEY_FIELDS.every((f) => !prev[0][f]) && !prev[0].earthM3 && !prev[0].note;
       const made = rows.map((r) => ({
-        ...emptyEntry(`${yearRef.current}-01-01`, `${yearRef.current}-12-31`, nextEntryId),
+        ...emptyEntry(...defaultRange(), nextEntryId),
         ...r.fields,
         ...r.values,
       }));
       return untouched ? made : [...prev, ...made];
     });
 
-  /** "+" ở đầu dòng — chèn một dòng TRỐNG ngay bên dưới (thời gian mặc định 1/1 – 31/12 của năm đang chọn). */
+  /** "+" ở đầu dòng — chèn một dòng TRỐNG ngay bên dưới (thời gian mặc định ngày 1 → ngày cuối của tháng/năm đang chọn). */
   const addEntryAfter = (id: number) =>
     setEntries((prev) => {
       const idx = prev.findIndex((e) => e.id === id);
-      const blank = emptyEntry(`${yearRef.current}-01-01`, `${yearRef.current}-12-31`, nextEntryId);
+      const blank = emptyEntry(...defaultRange(), nextEntryId);
       if (idx === -1) return [...prev, blank];
       const next = [...prev];
       next.splice(idx + 1, 0, blank);
@@ -631,7 +697,7 @@ export function SurveyStandardAddModal({
 
   const validate = (): string | null => {
     if (entries.length === 0) return "Chưa có dòng nào.";
-    if (mode === "copy" && year === sourceYearRef.current) return `Chọn năm khác năm nguồn (${year}) để sao chép.`;
+    if (mode === "copy" && `${year}-${month}` === sourcePeriodRef.current) return `Chọn tháng/năm khác tháng nguồn (${pad2(month)}/${year}) để sao chép.`;
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       if (!e.composedKey.trim()) {
@@ -829,16 +895,34 @@ export function SurveyStandardAddModal({
           {/* Thời gian mặc định — chỉ áp cho dòng MỚI thêm sau đó, không cần khi chỉ xem */}
           {!isReadOnly && (
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
-              <div className="form-group" style={{ width: 140 }}>
-                <label>Thời gian *</label>
+              {/* Thời gian = THÁNG/NĂM (cập nhật STD theo tháng): tháng/năm đã chọn quyết định ngày của MỌI dòng (mặc định ngày 1 → ngày cuối tháng) */}
+              <div className="form-group" style={{ width: 110 }}>
+                <label>Tháng *</label>
+                <select
+                  className="field"
+                  value={month}
+                  onChange={(e) => {
+                    const m = Number(e.target.value);
+                    setMonth(m);
+                    setEntries((prev) => prev.map((en) => ({ ...en, effectiveFrom: shiftToMonth(en.effectiveFrom, year, m), effectiveTo: shiftToMonth(en.effectiveTo, year, m) })));
+                  }}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <option key={m} value={m}>
+                      Tháng {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group" style={{ width: 120 }}>
+                <label>Năm *</label>
                 <select
                   className="field"
                   value={year}
                   onChange={(e) => {
                     const y = Number(e.target.value);
                     setYear(y);
-                    // Bảng không còn cột Thời gian: năm đã chọn quyết định ngày của MỌI dòng (giữ nguyên ngày/tháng, chỉ đổi năm)
-                    setEntries((prev) => prev.map((en) => ({ ...en, effectiveFrom: shiftToYear(en.effectiveFrom, y), effectiveTo: shiftToYear(en.effectiveTo, y) })));
+                    setEntries((prev) => prev.map((en) => ({ ...en, effectiveFrom: shiftToMonth(en.effectiveFrom, y, month), effectiveTo: shiftToMonth(en.effectiveTo, y, month) })));
                   }}
                 >
                   {yearOptions.map((y) => (

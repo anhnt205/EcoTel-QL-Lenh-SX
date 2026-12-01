@@ -3,18 +3,17 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import "@/styles/catalog-design.css";
-import api from "@/config/api.config";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { requestDeviceHours } from "@/lib/embed";
 import { createCatalogService } from "../catalogService";
-import { downloadCatalogExcel, parseCatalogExcel } from "../catalogExcel";
+import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
 import { catalogBreadcrumbTrail } from "../catalogGroups";
 import type { CatalogConfig } from "../types";
 import { CatalogDesignModal, DesignConfirmDelete } from "./CatalogDesignModal";
 import DIcon from "./DIcon";
 import ExcelFilterPopup, { distinctSorted } from "@/components/table/ExcelFilterPopup";
 import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "./tableLayout";
-import { buildRefLookup } from "./refLookup";
+import { DraftButton, useDraftResume } from "@/lib/useDraft";
 
 type Rec = Record<string, unknown> & { id?: number };
 
@@ -66,7 +65,7 @@ export function CatalogDesignPage({
   const { data, isLoading, refetch } = useQuery({
     // Tìm kiếm + lọc cột làm ở trình duyệt (trên đúng các cột đang hiển thị) nên không gửi keyword lên máy chủ.
     queryKey: [config.basePath, config.fixedValues],
-    queryFn: () => service.getAll({ page: 0, size: FETCH_ALL_SIZE, sort: "id,DESC", ...(config.fixedValues ?? {}) }),
+    queryFn: () => service.getAll({ page: 0, size: FETCH_ALL_SIZE, sort: "id,ASC", ...(config.fixedValues ?? {}) }), // thứ tự đã nhập (muốn sắp xếp thì bấm ở tiêu đề cột)
     placeholderData: keepPreviousData,
   });
   // Giờ hoạt động lũy kế: số liệu chỉ có bên Điều phối, lấy theo mã thiết bị qua khung cha (ngoài chế độ nhúng: để trống)
@@ -227,6 +226,30 @@ export function CatalogDesignPage({
     });
 
   const selectedRows = allRows.filter((r) => selected.has(Number(r.id)));
+
+  // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
+  const resumeRef = useRef<{ ids?: string[] } | null>(null);
+  const tryResume = () => {
+    const r = resumeRef.current;
+    if (!r) return;
+    if (!r.ids) {
+      resumeRef.current = null;
+      setModal({ type: "add" });
+      return;
+    }
+    const recs = allRows.filter((x) => r.ids!.includes(String(x.id)));
+    if (recs.length === 0) return; // danh sách chưa tải xong — thử lại khi có dữ liệu
+    resumeRef.current = null;
+    setModal({ type: "edit", records: recs });
+  };
+  useDraftResume(
+    (k) => k === `catalog:${config.basePath}` || k.startsWith(`catalog:${config.basePath}:edit:`),
+    (rid) => {
+      resumeRef.current = { ids: rid ? String(rid).split(",") : undefined };
+      tryResume();
+    },
+  );
+  useEffect(tryResume, [allRows]); // eslint-disable-line react-hooks/exhaustive-deps
   const labelOf = (r: Rec) => String(r[config.labelKey ?? config.fields[0]?.key ?? "id"] ?? "");
 
   // ── xóa ──
@@ -254,81 +277,43 @@ export function CatalogDesignPage({
   // ── Excel ──
   const importRef = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
-  const handleExport = () => {
-    const { isTemplate, count } = downloadCatalogExcel(config, selectedRows);
-    toast.success(
-      isTemplate
-        ? "Đã tải file mẫu (chỉ có dòng tiêu đề). Chọn dòng trong bảng nếu muốn tải kèm dữ liệu."
-        : `Đã tải ${count} dòng đã chọn.`,
-    );
-  };
-  /** File Excel dùng TÊN cho cột tham chiếu danh mục khác => nạp bảng tra tên → id trước khi nhập. */
-  const buildLookups = async () => {
-    const lookups: Record<string, Map<string, number>> = {};
-    for (const f of config.fields.filter((x) => x.optionsPath)) {
-      const res = await api.get(f.optionsPath!, { params: { size: 500 } });
-      const list = (res.data?.data?.content ?? res.data?.data ?? []) as { id: number; code?: string; name: string }[];
-      // khớp theo MÃ trước, rồi tên duy nhất (xem refLookup.ts)
-      lookups[f.key] = buildRefLookup(list);
+  const [isExporting, setIsExporting] = useState(false);
+  /** Tải xuống: các dòng đang chọn, không chọn dòng nào thì TẤT CẢ dữ liệu đã có — kèm ô chọn lấy từ danh mục (xem catalogExcel.ts). */
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const rowsOut = selectedRows.length > 0 ? selectedRows : allRows;
+      const { count } = await downloadCatalogExcel(config, rowsOut, await loadCatalogRefs(config));
+      toast.success(
+        selectedRows.length > 0
+          ? `Đã tải ${count} dòng đã chọn.`
+          : `Đã tải toàn bộ ${count} ${config.nounPhrase} kèm dòng trống để nhập thêm.`,
+      );
+    } catch {
+      toast.error("Tải file thất bại.");
+    } finally {
+      setIsExporting(false);
     }
-    return lookups;
   };
   const handleImport = async (file: File) => {
     setIsImporting(true);
     try {
-      const { payloads, errors, headers } = await parseCatalogExcel(config, file, await buildLookups());
-      if (errors.length > 0) {
+      const refs = await loadCatalogRefs(config);
+      const parsed = await parseCatalogExcel(config, file, refs.lookups);
+      if (parsed.errors.length > 0) {
         toast.error(
-          `File có ${errors.length} lỗi:\n${errors.slice(0, 5).join("\n")}${errors.length > 5 ? `\n… và ${errors.length - 5} lỗi khác` : ""}`,
+          `File có ${parsed.errors.length} lỗi:\n${parsed.errors.slice(0, 5).join("\n")}${parsed.errors.length > 5 ? `\n… và ${parsed.errors.length - 5} lỗi khác` : ""}`,
           { duration: 10000 },
         );
-        if (payloads.length === 0) return;
+        if (parsed.payloads.length === 0) return;
       }
-      if (config.excelUpsert && config.uniqueCodeKey) {
-        // Cập nhật hoặc thêm theo MÃ (Số xe / Số máy): dòng đã có → sửa đúng các cột có trong file; chưa có → thêm mới.
-        const codeKey = config.uniqueCodeKey;
-        const fallback = config.valueFallbacks?.[codeKey];
-        const keyOf = (r: Rec) => String(r[codeKey] || (fallback ? r[fallback] : "") || "").trim().toLowerCase();
-        const existing = new Map<string, Rec>();
-        allRows.forEach((r) => {
-          const k = keyOf(r);
-          if (k) existing.set(k, r);
-        });
-        const inFile = new Set(headers);
-        const editable = config.fields.filter((f) => !f.readOnly);
-        const updates: { id: number; body: Record<string, unknown> }[] = [];
-        const creates: Record<string, unknown>[] = [];
-        for (const p of payloads) {
-          const cur = existing.get(String(p[codeKey] ?? "").trim().toLowerCase());
-          if (!cur) {
-            creates.push(p);
-            continue;
-          }
-          // Backend ghi ĐÈ toàn bộ trường khi sửa → cột KHÔNG có trong file phải mang lại giá trị hiện có, kẻo bị xoá trắng.
-          const body: Record<string, unknown> = { ...p };
-          for (const f of editable) {
-            if (inFile.has(f.label)) continue;
-            const fb = config.valueFallbacks?.[f.key];
-            body[f.key] = cur[f.key] ?? (fb ? cur[fb] : null) ?? null;
-          }
-          updates.push({ id: Number(cur.id), body });
-        }
-        for (let i = 0; i < updates.length; i += 10) {
-          await Promise.all(updates.slice(i, i + 10).map((u) => service.update(u.id, u.body)));
-        }
-        if (creates.length) await service.bulkCreate(creates);
-        toast.success(
-          `Đã nhập file: cập nhật ${updates.length} ${config.nounPhrase} đã có${creates.length ? `, thêm mới ${creates.length}` : ""}.`,
-        );
-        refetch();
-        return;
-      }
-      await service.bulkCreate(payloads);
-      toast.success(`Đã nhập ${payloads.length} ${config.nounPhrase}.`);
+      // Dòng có ID (hoặc trùng MÃ dòng đã có) → cập nhật; còn lại → thêm mới (xem catalogExcel.importCatalogRows)
+      const result = await importCatalogRows(config, service, parsed, allRows);
+      toast.success(importSummary(config, result));
       refetch();
     } catch (e: unknown) {
       const res = (e as { response?: { data?: { message?: string } } }).response;
-      toast.error(res?.data?.message ?? "Nhập file thất bại.");
+      toast.error(res?.data?.message ?? (e instanceof Error ? e.message : "Nhập file thất bại."));
     } finally {
       setIsImporting(false);
     }
@@ -367,6 +352,8 @@ export function CatalogDesignPage({
               </div>
             </div>
             <div className="button-group">
+              {/* 2026-12-01: bản nháp riêng của danh mục này */}
+              <DraftButton className="btn" />
               {canCreate && (
                 <button className="btn btn-primary" onClick={() => setModal({ type: "add" })}>
                   <DIcon name="plus" />
@@ -471,11 +458,12 @@ export function CatalogDesignPage({
               </button>
               <button
                 className="btn"
-                title="Tải file Excel của các dòng đã chọn (không chọn dòng nào = tải file mẫu)"
-                onClick={handleExport}
+                disabled={isExporting}
+                title="Tải file Excel: các dòng đã chọn, không chọn dòng nào = tất cả dữ liệu đã có (kèm ô chọn lấy từ danh mục)"
+                onClick={() => void handleExport()}
               >
                 <DIcon name="download" />
-                Tải xuống (Excel)
+                {isExporting ? "Đang tạo file…" : "Tải xuống (Excel)"}
               </button>
                 </>
               )}
@@ -649,6 +637,8 @@ export function CatalogDesignPage({
         <DesignConfirmDelete
           count={modal.ids.length}
           label={modal.label}
+          basePath={config.basePath}
+          ids={modal.ids.map(Number)}
           busy={busy}
           onClose={() => setModal(null)}
           onConfirm={() => confirmDelete(modal.ids)}

@@ -60,7 +60,22 @@ public class LocalAuthService {
 
     public record TokenPair(String appToken, String refreshToken) {}
 
+    /**
+     * false = TẮT đăng nhập riêng của Thống kê — bản gộp dùng tài khoản Điều phối (token cấp qua Điều phối
+     * /auth/tk-token, có nút bật/tắt "Dùng Thống kê"). 2026-11-30, chủ dự án: "tài khoản sẽ giống như tài khoản điều phối".
+     */
+    @Value("${app.auth.local-login-enabled:true}")
+    private boolean localLoginEnabled = true;
+
+    private void assertLocalLoginEnabled() {
+        if (!localLoginEnabled) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Phần mềm Thống kê dùng tài khoản Điều phối — vui lòng đăng nhập ở Điều phối rồi mở mục Thống kê.");
+        }
+    }
+
     public TokenPair login(String username, String rawPassword) {
+        assertLocalLoginEnabled();
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Sai tên đăng nhập hoặc mật khẩu"));
@@ -86,6 +101,7 @@ public class LocalAuthService {
 
     /** Đổi refresh token cục bộ lấy cặp token mới. */
     public TokenPair refresh(String refreshToken) {
+        assertLocalLoginEnabled();
         Map<String, Object> claims = LocalJwt.verifyAndReadClaims(refreshToken, jwtSecret);
         if (claims == null || !"refresh".equals(claims.get("typ"))) {
             throw new ResponseStatusException(

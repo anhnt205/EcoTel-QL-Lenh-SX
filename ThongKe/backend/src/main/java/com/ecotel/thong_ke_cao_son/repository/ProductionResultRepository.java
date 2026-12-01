@@ -74,4 +74,19 @@ public interface ProductionResultRepository extends JpaRepository<ProductionResu
     @Modifying
     @Query("DELETE FROM ProductionResult r WHERE r.reportPeriod.id = :periodId")
     int deleteByPeriod(@Param("periodId") Long periodId);
+
+    /** Kỳ đã có kết quả sản lượng chưa. */
+    boolean existsByReportPeriod_Id(Long periodId);
+
+    /** Xoá MỌI kết quả có ngày sản xuất trong khoảng (gắn kỳ hay không) — trước khi tính lại theo tháng (2026-11-30). */
+    @Modifying
+    @Query("DELETE FROM ProductionResult r WHERE r.productionDate BETWEEN :fromDate AND :toDate")
+    int deleteByProductionDateBetween(@Param("fromDate") java.time.LocalDate fromDate,
+                                      @Param("toDate") java.time.LocalDate toDate);
+
+    /**
+     * Khoảng ngày đã có kết quả tính THEO THÁNG (không gắn kỳ) chưa — lượt tính bù lúc khởi động tính tháng CHƯA có,
+     * kể cả tháng chỉ có kết quả cũ gắn kỳ (chuyển sang theo tháng để xoá kỳ không làm mất sản lượng) (2026-11-30).
+     */
+    boolean existsByProductionDateBetweenAndReportPeriodIsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
 }

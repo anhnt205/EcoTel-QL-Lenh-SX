@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { DensityBatch, DensityParameterResponse } from "./types";
+import { byInputOrder, groupKeepOrder } from "../design/keepOrder";
 
 /** Một NĂM tỷ trọng: gom mọi lô (khoảng thời gian × khu vực xúc) bắt đầu trong năm đó. */
 export interface DensityYear {
@@ -35,8 +36,7 @@ const fmt = (s: string) => {
 
 const COLS: ViewColumn[] = [
   { key: "time", label: "Thời gian", align: "center" },
-  // khu vực xúc chọn ở cửa sổ Thêm mới/Sửa (chung cả bảng hoặc riêng từng dòng) — phải hiện ở bảng xem để đồng bộ
-  { key: "area", label: "Khu vực xúc" },
+  // Khu vực xúc đã hiện ở dòng năm phía trên nên không lặp lại trong bảng chi tiết
   { key: "code", label: "Mã chủng loại hàng", strong: true },
   { key: "name", label: "Chủng loại hàng" },
   { key: "group", label: "Nhóm chủng loại hàng" },
@@ -56,8 +56,6 @@ const textOf = (x: Row, k: string): string => {
   switch (k) {
     case "time":
       return `${fmt(x.r.effectiveFrom)} – ${fmt(x.r.effectiveTo)}`;
-    case "area":
-      return x.r.excavationAreaName || "Tất cả khu vực";
     case "code":
       return x.r.cargoTypeCode;
     case "name":
@@ -69,9 +67,9 @@ const textOf = (x: Row, k: string): string => {
     case "ttl":
       return x.r.ttlClh ?? "";
     case "dry":
-      return String(x.r.densityDry);
+      return x.r.densityDry == null ? "" : String(x.r.densityDry);
     case "wet":
-      return String(x.r.densityWet);
+      return x.r.densityWet == null ? "" : String(x.r.densityWet);
     default:
       return x.r.note ?? "";
   }
@@ -82,14 +80,12 @@ const textOf = (x: Row, k: string): string => {
  * (mỗi dòng một mã hàng × khoảng thời gian), bảng gọn có lọc cột / hiển thị cột / chỉnh bảng. Chỉ XEM — sửa/sao chép/xóa ở danh sách ngoài.
  */
 export function DensityYearTable({ year }: { year: DensityYear }) {
-  // xếp theo mã hàng rồi theo ngày bắt đầu để các khoảng của cùng một mã đứng liền nhau (gộp vào một STT)
-  const rows = useMemo<Row[]>(
-    () =>
-      year.batches
-        .flatMap((b) => b.records.map((r) => ({ r, b })))
-        .sort((a, c) => a.r.cargoTypeCode.localeCompare(c.r.cargoTypeCode, "vi", { numeric: true }) || a.r.effectiveFrom.localeCompare(c.r.effectiveFrom)),
-    [year],
-  );
+  // THỨ TỰ ĐÃ NHẬP (id tăng dần); các khoảng của cùng một mã đứng liền nhau (gộp vào một STT) theo lần xuất hiện đầu tiên — muốn sắp xếp thì bấm sắp xếp ở tiêu đề cột
+  const rows = useMemo<Row[]>(() => {
+    const bOf = new Map<number, DensityBatch>();
+    year.batches.forEach((b) => b.records.forEach((r) => bOf.set(r.id, b)));
+    return groupKeepOrder(byInputOrder(year.records), (r) => r.cargoTypeCode).map((r) => ({ r, b: bOf.get(r.id)! }));
+  }, [year]);
   return (
     <div className="tkc-modal-overlay vg-inline">
       <ViewGrid

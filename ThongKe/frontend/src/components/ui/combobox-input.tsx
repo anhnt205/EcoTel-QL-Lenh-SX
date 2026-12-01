@@ -45,13 +45,20 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
       opt.value.toLowerCase().includes(searchTerm.toLowerCase()),
   );
 
-  // Auto reset highlightedIndex to 0 whenever search term, open state, or filtered options change
+  // Giá trị đang có khớp ĐÚNG một lựa chọn → coi là đã nhận (hiện ✓ trong ô; mở danh sách thì trỏ thẳng tới nó)
+  const matched = value ? normalizedOptions.find((o) => o.value === value) : undefined;
+
+  // Auto reset highlightedIndex whenever search term, open state, or filtered options change.
+  // 2026-12-01 (chủ dự án: "không thấy nhận theo số xe dù đã gõ đúng"): mở danh sách khi ô ĐÃ có giá trị khớp → tô sáng + cuộn
+  // tới đúng mục đó thay vì đứng ở đầu danh sách (trước đây trông như chưa nhận, phải xoá gõ lại mới thấy ✓).
   useEffect(() => {
     if (open && filteredOptions.length > 0) {
-      setHighlightedIndex(0);
+      const idx = !searchTerm && matched ? filteredOptions.findIndex((o) => o.value === matched.value) : -1;
+      setHighlightedIndex(idx >= 0 ? idx : 0);
     } else {
       setHighlightedIndex(-1);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTerm, open, filteredOptions.length]);
 
   // Scroll active/highlighted item into view
@@ -64,6 +71,25 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
       }
     }
   }, [highlightedIndex, open]);
+
+  /**
+   * 2026-12-01 (chủ dự án: "chỉ cần paste đúng mã thì auto nhận"): quy giá trị gõ/dán về đúng lựa chọn — khớp CHÍNH XÁC giá
+   * trị trước (vd có cả "V19" lẫn "V19."), không thì khớp DUY NHẤT sau chuẩn hoá (không phân biệt hoa thường, bỏ dấu chấm /
+   * khoảng trắng cuối) theo giá trị, nhãn, phần mã hoặc phần tên của nhãn "mã - tên". Không khớp thì giữ nguyên chữ.
+   */
+  const canonical = (raw: string): string => {
+    const t = raw.trim();
+    if (!t) return t;
+    const exact = normalizedOptions.find((o) => o.value === t) ?? normalizedOptions.find((o) => o.value.toLowerCase() === t.toLowerCase());
+    if (exact) return exact.value;
+    const n = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
+    const k = n(t);
+    const hits = normalizedOptions.filter((o) => {
+      const parts = o.label.split(" - ");
+      return n(o.value) === k || n(o.label) === k || n(parts[0]) === k || (parts.length > 1 && n(parts.slice(1).join(" - ")) === k);
+    });
+    return hits.length === 1 ? hits[0].value : t;
+  };
 
   const handleSelect = (optVal: string) => {
     onChange(optVal);
@@ -151,14 +177,38 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
               if (!open) setOpen(true);
             }}
             onKeyDown={handleKeyDown}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text/plain").replace(/\r/g, "").replace(/\n+$/, "");
+              if (/[\t\n]/.test(text)) return; // dán nhiều ô: để bảng xử lý
+              e.preventDefault();
+              onChange(canonical(text));
+              setSearchTerm("");
+              setOpen(false);
+            }}
+            onBlur={() => {
+              const v = value || "";
+              const c = canonical(v);
+              if (c !== v) onChange(c);
+            }}
             placeholder={placeholder}
+            title={matched ? matched.label : undefined}
             className={cn(
-              "h-9 text-sm pr-8 bg-white dark:bg-gray-900 transition-colors",
+              "h-9 text-sm bg-white dark:bg-gray-900 transition-colors",
+              matched ? "pr-12" : "pr-8",
               hasError &&
                 "border-red-500 ring-1 ring-red-500 bg-red-50/50 dark:bg-red-950/20",
               className,
             )}
           />
+          {matched && (
+            <span
+              className="pointer-events-none absolute right-7 top-1/2 -translate-y-1/2 text-green-600"
+              title={`Đã nhận: ${matched.label}`}
+              aria-label={`Đã nhận: ${matched.label}`}
+            >
+              <Check className="w-3.5 h-3.5" />
+            </span>
+          )}
           <Button
             type="button"
             variant="ghost"

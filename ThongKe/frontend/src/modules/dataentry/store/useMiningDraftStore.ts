@@ -43,6 +43,8 @@ interface MiningDraftStore {
   activeIdx: number;
 
   initDrafts: () => void;
+  /** Nhập liệu thông minh: nối các phiếu đã gom vào form (thay luôn phiếu trống mặc định nếu chưa nhập gì). */
+  appendSessions: (drafts: MiningSessionDraft[]) => void;
   addSession: () => void;
   removeSession: (idx: number) => void;
   setActiveIdx: (idx: number) => void;
@@ -83,6 +85,23 @@ export const useMiningDraftStore = create<MiningDraftStore>((set, get) => ({
     set({
       sessions: [createDefaultSession()],
       activeIdx: 0,
+    });
+  },
+
+  appendSessions: (drafts) => {
+    if (drafts.length === 0) return;
+    const { sessions } = get();
+    const blank =
+      sessions.length === 1 &&
+      !sessions[0].reportId &&
+      !sessions[0].singleTripId &&
+      !sessions[0].shift &&
+      !sessions[0].excavator &&
+      !sessions[0].operatorBadgeNo &&
+      sessions[0].trips.every((t) => !t.vehicleNo && t.tripCount === "" && !t.material);
+    set({
+      sessions: blank ? drafts : [...sessions, ...drafts],
+      activeIdx: blank ? 0 : sessions.length,
     });
   },
 
@@ -246,13 +265,12 @@ export const useMiningDraftStore = create<MiningDraftStore>((set, get) => ({
     if (!sess) return 0;
 
     let points = 0;
-    const total = 9;
+    const total = 8; // (2026-11-27) bỏ Tầng xúc khỏi nhập liệu Khai thác
 
     if (String(sess.workingDate ?? "").trim()) points++;
     if (String(sess.shift ?? "").trim()) points++;
     if (String(sess.pickupLocation ?? "").trim()) points++;
     if (String(sess.excavator ?? "").trim()) points++;
-    if (sess.totalScoops !== "" && Number(sess.totalScoops) > 0) points++;
     if (sess.initialFuel !== "" && Number(sess.initialFuel) >= 0) points++;
     if (sess.receivedFuel !== "" && Number(sess.receivedFuel) >= 0) points++;
     if (sess.finalFuel !== "" && Number(sess.finalFuel) >= 0) points++;

@@ -21,11 +21,15 @@ public class ModelPeriodResponse {
     String cargoTypeCode;
     String cargoTypeName;
 
+    /** Null = áp cho mọi khu vực; {@code excavationAreaName} khi đó là "Tất cả khu vực". */
+    Long excavationAreaId;
+    String excavationAreaName;
+
     LocalDate effectiveFrom;
     LocalDate effectiveTo;
     String note;
 
-    /** Khoá {@code <mã chủng loại xe>.<CS|KC>} → giá trị (m3/chuyến). */
+    /** Khoá = mã chủng loại xe (không đuôi .CS/.KC từ 2026-11-26; khu vực xúc là trường riêng) → giá trị (m3/chuyến). */
     Map<String, BigDecimal> values;
 
     LocalDateTime createdAt;

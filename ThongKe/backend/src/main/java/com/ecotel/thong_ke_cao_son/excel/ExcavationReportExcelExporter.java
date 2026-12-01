@@ -90,9 +90,9 @@ public class ExcavationReportExcelExporter {
         setText(row, c++, report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getName() : "", dataStyle);
         setText(row, c++, report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);
-        setText(row, c++, report.getReceivingLocation().getName(), dataStyle);
-        setText(row, c++, report.getEmployee().getSalaryCode(), dataStyle);
-        setText(row, c++, report.getEmployee().getFullName(), dataStyle);
+        setText(row, c++, report.getReceivingLocation() != null ? report.getReceivingLocation().getName() : "", dataStyle);
+        setText(row, c++, report.getEmployee() != null ? report.getEmployee().getSalaryCode() : "", dataStyle);
+        setText(row, c++, report.getEmployee() != null ? report.getEmployee().getFullName() : "", dataStyle);
         setNumeric(row, c++, report.getFuelBeginning(), numericDataStyle);
         setNumeric(row, c++, report.getFuelEnding(), numericDataStyle);
         setNumeric(row, c++, report.getFuelReceived(), numericDataStyle);

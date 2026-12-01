@@ -32,6 +32,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
         WHERE r.reportDate BETWEEN :fromDate AND :toDate
           AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
           AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
+          AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT
         ORDER BY r.reportDate, t.id
         """)
     List<TransportReportTrip> findForReconciliation(
@@ -83,4 +84,18 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
     long countByReportDateBetween(
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate);
+
+    /** Các ngày có chuyến Vận tải ĐÃ DUYỆT — dùng cho lượt tính bù sản lượng lúc khởi động (2026-11-27). */
+    @Query("""
+        SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
+        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.APPROVED
+        """)
+    List<LocalDate> findDistinctApprovedReportDates();
+
+    /** Các ngày có chuyến Vận tải ĐÃ BÁO, chưa duyệt (PENDING) — phạm vi tự duyệt cặp khớp (2026-11-30). */
+    @Query("""
+        SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
+        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING
+        """)
+    List<LocalDate> findDistinctPendingReportDates();
 }

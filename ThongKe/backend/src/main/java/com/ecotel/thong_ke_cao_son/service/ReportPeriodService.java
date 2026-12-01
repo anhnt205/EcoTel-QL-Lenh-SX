@@ -45,6 +45,8 @@ public class ReportPeriodService {
     private final ReportPeriodMapper mapper;
     private final ReportPeriodAuditRepository auditRepository;
     private final ProductionResultRepository resultRepository;
+    /** Hệ số Áp trắc địa của kỳ — xoá kèm khi xoá kỳ (null trong test đơn vị cũ). */
+    private final com.ecotel.thong_ke_cao_son.repository.SurveyCoefficientRepository coefficientRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<ReportPeriodResponse> getAll(String keyword, Pageable pageable) {
@@ -103,6 +105,20 @@ public class ReportPeriodService {
     public void delete(Long id) {
         ReportPeriod entity = find(id);
         rejectIfLocked(entity, "xoá");
+        deleteWithDerivedData(entity);
+    }
+
+    /**
+     * Xoá kỳ kèm dữ liệu TỰ TÍNH gắn với kỳ (2026-11-30, chủ dự án: "xoá hết logic kỳ"): kết quả sản lượng,
+     * hệ số Áp trắc địa, vết chốt/mở khoá. Trước đây các bảng này giữ khoá ngoại tới kỳ nên kỳ đã có sản lượng
+     * KHÔNG xoá được (lỗi CSDL, người dùng chỉ thấy "xoá thất bại"). Số liệu này tính lại được, không phải dữ liệu
+     * nhập tay.
+     */
+    private void deleteWithDerivedData(ReportPeriod entity) {
+        Long id = entity.getId();
+        resultRepository.deleteByPeriod(id);
+        if (coefficientRepository != null) coefficientRepository.deleteByPeriod(id);
+        auditRepository.deleteByReportPeriodId(id);
         repository.delete(entity);
     }
 
@@ -122,7 +138,9 @@ public class ReportPeriodService {
     @Transactional
     public BulkDeleteResponse bulkDelete(List<Long> ids) {
         List<ReportPeriod> found = repository.findAllById(ids);
-        repository.deleteAll(found);
+        // Xoá nhiều cũng phải chặn kỳ ĐÃ CHỐT như xoá từng kỳ (trước 2026-11-30 xoá nhiều bỏ qua kiểm tra này).
+        found.forEach(p -> rejectIfLocked(p, "xoá"));
+        found.forEach(this::deleteWithDerivedData);
         return BulkDeleteResponse.builder()
                 .requestedCount(ids.size())
                 .deletedCount(found.size())
@@ -172,50 +190,13 @@ public class ReportPeriodService {
 
     @Transactional
     public List<ReportPeriodResponse> getByMonth(int year, int month) {
-        ensureMonthHasPeriod(year, month);
+        // 2026-11-30 (chủ dự án: "xoá hết logic kỳ"): KHÔNG còn tự tạo kỳ cả tháng khi tháng chưa khai kỳ.
         return repository.findByYearAndMonthOrderByPeriodIndexAsc(year, month)
                 .stream().map(mapper::toResponse).toList();
     }
 
-    /**
-     * Chủ dự án chốt trực tiếp (2026-09-08): "nếu kỳ bỏ trống thì coi như
-     * tính toàn tháng" — tháng nào CHƯA khai bất kỳ kỳ nào thì tự động tạo
-     * đúng 1 kỳ trùm cả tháng (ngày 1 → ngày cuối tháng), để không bắt buộc
-     * phải vào "Kỳ báo cáo" khai tay trước mới tính được sản lượng. Đây
-     * cũng là hook DUY NHẤT cần thiết: {@code calculatePeriod(periodId,...)}
-     * luôn đòi periodId trỏ tới 1 kỳ ĐÃ TỒN TẠI (fetch bằng findById), nên
-     * không có đường nào gọi tính toán cho 1 tháng còn 0 kỳ mà không đi qua
-     * combobox "Kỳ" ở giao diện — chính là nơi gọi hàm này ({@code
-     * ReportPeriodController.getByMonth}, dùng cho combobox chọn kỳ).
-     *
-     * <p>KHÔNG đụng tới tháng đã có BẤT KỲ kỳ nào (kể cả khai dở/hở ngày) —
-     * đó là lựa chọn CHỦ ĐỘNG của người dùng tách kỳ theo tuần, vẫn phải
-     * qua đúng kiểm tra "không hở" (QĐ-05, {@code assertNoGapInMonth}) như
-     * trước, hệ thống không tự động vá hộ.
-     */
-    @Transactional
-    public void ensureMonthHasPeriod(int year, int month) {
-        if (repository.existsByYearAndMonth(year, month)) {
-            return;
-        }
-        YearMonth ym = YearMonth.of(year, month);
-        ReportPeriod p = new ReportPeriod();
-        p.setYear(year);
-        p.setMonth(month);
-        p.setPeriodIndex(1);
-        p.setFromDate(ym.atDay(1));
-        p.setToDate(ym.atEndOfMonth());
-        p.setNote("Tự động tạo — tháng này chưa khai kỳ riêng nên hệ thống coi cả tháng là 1 kỳ.");
-        applyDefaultDisplayName(p);
-        try {
-            repository.save(p);
-        } catch (DataIntegrityViolationException e) {
-            // Đụng race hiếm gặp: nơi khác vừa tạo xong đúng lúc mình đang
-            // tạo (2 request cùng lúc mở combobox cho cùng 1 tháng chưa
-            // khai) — unique constraint (year, month, periodIndex) đã chặn
-            // đúng, coi như đã có người tạo xong, không phải lỗi thật.
-        }
-    }
+    // ensureMonthHasPeriod (tự tạo "kỳ = cả tháng", QĐ-15 2026-09-08) ĐÃ GỠ 2026-11-30 theo chủ dự án
+    // ("xoá hết logic kỳ") — tháng chưa khai kỳ thì không có kỳ nào, hệ thống không tự tạo.
 
     /**
      * Tra kỳ chứa một ngày. Ném lỗi rõ ràng nếu ngày đó chưa thuộc kỳ nào —

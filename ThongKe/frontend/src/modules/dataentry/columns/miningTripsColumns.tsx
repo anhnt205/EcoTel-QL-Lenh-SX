@@ -1,9 +1,45 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
+import type { ExcavationTripMetrics } from "@/modules/dataentry/services/excavationTripReportService";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { ArrowUpDown, Pencil } from "lucide-react";
-import { ApprovalStatusBadge } from "@/modules/dataentry/components/ApprovalStatusBadge";
+import { ArrowUpDown } from "lucide-react";
+
+/**
+ * Bảng chuyến Nhập liệu Khai thác — 2026-11-30 (chủ dự án: "hiển thị ở bảng view giống các trường bên trong form nhập"):
+ * CÙNG CỘT, CÙNG TÊN, CÙNG THỨ TỰ với form nhập `MiningFlatEntryModal` (một form chung than + đất). Cột tự tính lấy từ
+ * `metrics` máy chủ tính khi đọc; dòng than để trống cột đất và ngược lại.
+ */
+
+const num = (v: number | null | undefined, digits = 3) =>
+  v === null || v === undefined ? "" : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: digits });
+
+/** Cột chữ/số thường: giá trị hiển thị cũng là giá trị lọc. */
+const text = (id: string, header: string, get: (r: MiningRecord) => string, size: number, sortable = false): ColumnDef<MiningRecord> => ({
+  id,
+  accessorFn: get,
+  meta: { headerTitle: header },
+  header: sortable
+    ? ({ column }) => (
+        <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
+          {header}
+          <ArrowUpDown className="ml-1 h-3 w-3" />
+        </Button>
+      )
+    : header,
+  cell: ({ getValue }) => <span>{getValue<string>()}</span>,
+  size,
+});
+
+/** Cột tự tính (số) — căn phải. */
+const metric = (key: keyof ExcavationTripMetrics, header: string, digits = 3, size = 100): ColumnDef<MiningRecord> => ({
+  id: `m_${key}`,
+  accessorFn: (r) => num(r.metrics?.[key] as number | null | undefined, digits),
+  meta: { headerTitle: header },
+  header,
+  cell: ({ getValue }) => <span className="block text-right tabular-nums">{getValue<string>()}</span>,
+  size,
+});
 
 export const getMiningTripsColumns = (
   selectedIds: Set<string>,
@@ -15,19 +51,12 @@ export const getMiningTripsColumns = (
     id: "select",
     header: ({ table }) => {
       const pageRows = table.getRowModel().rows;
-      const isAllSelected =
-        pageRows.length > 0 &&
-        pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
-      const isSomeSelected =
-        pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) &&
-        !isAllSelected;
-
+      const isAllSelected = pageRows.length > 0 && pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
+      const isSomeSelected = pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) && !isAllSelected;
       return (
         <div className="flex justify-center">
           <Checkbox
-            checked={
-              isAllSelected ? true : isSomeSelected ? "indeterminate" : false
-            }
+            checked={isAllSelected ? true : isSomeSelected ? "indeterminate" : false}
             onCheckedChange={(v) => onToggleSelectAll(!!v)}
             aria-label="Select all"
             className="border-white data-[state=checked]:bg-white data-[state=checked]:text-blue-600 dark:border-white"
@@ -37,249 +66,71 @@ export const getMiningTripsColumns = (
     },
     cell: ({ row }) => {
       const rowId = row.original.id;
+      // 2026-11-30 (chủ dự án: "bỏ bút Sửa ở từng chuyến"): sửa bằng cách chọn dòng rồi bấm "Chỉnh sửa" trên đầu trang
+      void onEditRow;
       return (
-        <div className="flex items-center justify-center gap-1.5">
-          <Checkbox
-            checked={!!(rowId && selectedIds.has(rowId))}
-            onCheckedChange={() => rowId && onToggleSelectRow(rowId)}
-            aria-label="Select row"
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-            onClick={() => onEditRow(row.original)}
-            title="Chỉnh sửa chuyến"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </Button>
+        <div className="flex items-center justify-center">
+          <Checkbox checked={!!(rowId && selectedIds.has(rowId))} onCheckedChange={() => rowId && onToggleSelectRow(rowId)} aria-label="Select row" />
         </div>
       );
     },
-    size: 95,
+    size: 50,
     enableSorting: false,
     enableHiding: false,
   },
   {
     id: "stt",
     header: "STT",
-    cell: ({ row }) => (
-      <span className="text-gray-500">{row.index + 1}</span>
-    ),
+    cell: ({ row }) => <span className="text-gray-500">{row.index + 1}</span>,
     size: 50,
     enableSorting: false,
   },
-  {
-    // Cột riêng, ngay sau STT (đầu hàng) — xem chú thích ở bản Vận tải
-    // (transportTripsColumns.tsx), cùng lý do. Chốt 2026-09-10.
-    accessorKey: "status",
-    id: "status",
-    header: "Trạng thái",
-    cell: ({ row }) => (
-      <div className="flex justify-center">
-        <ApprovalStatusBadge
-          status={row.original.status}
-          note={row.original.changeRequestNote}
-        />
-      </div>
-    ),
-    size: 115,
-    enableHiding: false,
-  },
-  {
-    accessorFn: (row) => {
-      if (row.month && row.day) {
-        const d = String(row.day).padStart(2, "0");
-        const m = String(row.month).padStart(2, "0");
-        return `${d}/${m}/2026`;
-      }
-      return "05/08/2026";
-    },
-    id: "date",
-    meta: { headerTitle: "Thời gian" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Thời gian
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ getValue }) => (
-      <span className="font-medium">{getValue<string>()}</span>
-    ),
-    size: 123,
-  },
-  {
-    accessorKey: "shift",
-    id: "shift",
-    meta: { headerTitle: "Ca" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Ca
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ row }) => (
-      <span>{row.original.shift || "Ca 1"}</span>
-    ),
-    size: 120,
-  },
-  {
-    accessorKey: "pickupLocation",
-    id: "pickupLocation",
-    header: "Nơi chất tải",
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.pickupLocation || "KX1"}
-      </span>
-    ),
-    size: 115,
-  },
-  {
-    accessorKey: "mineCode",
-    id: "mineCode",
-    meta: { headerTitle: "Máy xúc" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Máy xúc
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.mineCode || "P15"}
-      </span>
-    ),
-    size: 125,
-  },
-  {
-    accessorKey: "excavationBench",
-    id: "excavationBench",
-    header: "Tầng xúc",
-    cell: ({ row }) => row.original.excavationBench || "300",
-    size: 95,
-  },
-  {
-    accessorKey: "transportVehicleNo",
-    id: "transportVehicleNo",
-    meta: { headerTitle: "Số xe" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Số xe
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ row }) => (
-      <span>
-        {row.original.transportVehicleNo || "473"}
-      </span>
-    ),
-    size: 95,
-  },
-  {
-    accessorKey: "tripCount",
-    id: "tripCount",
-    meta: { headerTitle: "Số chuyến" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Số chuyến
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ row }) => (
-      <span>
-        {row.original.tripCount ?? 6}
-      </span>
-    ),
-    size: 120,
-  },
-  {
-    accessorKey: "material",
-    id: "material",
-    header: "Loại hàng",
-    cell: ({ row }) => (
-      <span className="font-medium">{row.original.material || "Than"}</span>
-    ),
-    size: 100,
-  },
-  {
-    accessorKey: "loadStatus",
-    id: "loadStatus",
-    header: "Tải trọng",
-    cell: ({ row }) => (
-      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800">
-        {row.original.loadStatus || "Đủ tải"}
-      </span>
-    ),
-    size: 110,
-  },
-  {
-    accessorKey: "vehicleManagementUnit",
-    id: "vehicleManagementUnit",
-    header: "Đơn vị quản lý thiết bị",
-    cell: ({ row }) => row.original.vehicleManagementUnit || "VT7",
-    size: 160,
-  },
-  {
-    accessorKey: "vehicleType",
-    id: "vehicleType",
-    header: "Chủng loại xe",
-    cell: ({ row }) => row.original.vehicleType || "HD785-7",
-    size: 125,
-  },
-  {
-    accessorKey: "operatorBadgeNo",
-    id: "operatorBadgeNo",
-    header: "Số thẻ lương",
-    cell: ({ row }) => row.original.operatorBadgeNo || "8753",
-    size: 120,
-  },
-  {
-    accessorKey: "operatorName",
-    id: "operatorName",
-    header: "Họ và tên",
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.operatorName || "Nguyễn Xuân Bằng"}
-      </span>
-    ),
-    size: 180,
-  },
-  {
-    accessorKey: "operatorUnit",
-    id: "operatorUnit",
-    header: "Đơn vị",
-    cell: ({ row }) => row.original.operatorUnit || "VT7",
-    size: 160,
-  },
-  {
-    accessorKey: "createdBy",
-    id: "createdBy",
-    header: "Người nhập chuyến",
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.createdBy || "Trần Hồng Sơn"}
-      </span>
-    ),
-    size: 150,
-  },
+  // 2026-11-30: bỏ cột Trạng thái (xem ở Đối chiếu); bỏ Nơi chất tải / Số thẻ lương / Họ tên / Đơn vị / Người nhập — form không có
+  text("classificationName", "Phân loại", (r) => r.classificationCode || r.classificationName || "", 90, true),
+  text("year", "Năm", (r) => (r.year ? String(r.year) : ""), 70, true),
+  text("month", "Tháng", (r) => (r.month ? String(r.month) : ""), 70, true),
+  text("day", "Ngày", (r) => (r.day ? String(r.day) : ""), 70, true),
+  text("shift", "Ca", (r) => r.shift || "", 70, true),
+  // Thứ tự + tên theo chủ dự án 2026-11-30: "Ngày/Ca/Số xe/Roda/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa xúc)/Nhóm tầng xúc/
+  // Chủng loại hàng/Mô hình/Tỷ trọng/Số chuyến/Nơi dỡ tải" — giống form nhập
+  text("transportVehicleNo", "Số xe", (r) => r.transportVehicleNo || "", 90, true),
+  text("loadStatus", "Roda; 2/3T; Khác", (r) => r.loadStatus || "", 130),
+  text("mineCode", "Máy xúc", (r) => r.mineCode || "", 100, true),
+  text("excavationBench", "Tầng xúc", (r) => r.excavationBench || "", 90),
+  // chủ dự án 2026-11-30: "cho cột Khu vực xúc trước cột Vỉa xúc"
+  text("excavationAreaName", "Khu vực xúc", (r) => r.excavationAreaCode || r.excavationAreaName || "", 110),
+  text("receivingPointName", "Nơi nhận tải (Vỉa xúc)", (r) => r.receivingPointName || "", 140),
+  text("floorGroup", "Nhóm tầng xúc", (r) => (r.metrics?.floorGroup != null ? String(r.metrics.floorGroup) : ""), 90),
+  text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
+  metric("model", "Mô hình", 4),
+  metric("density", "Tỷ trọng", 4),
+  text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),
+  text("unloadingPointName", "Nơi dỡ tải", (r) => r.unloadingPointCode || r.unloadingPointName || "", 130),
+  text("vehicleManagementUnit", "Đơn vị QLTB", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
+  text("vehicleType", "Chủng loại xe", (r) => r.metrics?.vehicleType || r.vehicleType || "", 110),
+  // Than
+  metric("coalXit", "Than xít"),
+  metric("coalXitSt1", "Than xít ST1"),
+  metric("coalXitSt2", "Than xít ST2"),
+  metric("xitM3", "Xít (m3)"),
+  metric("xitTon", "Xít (tấn)"),
+  metric("xitTonSt1", "Xít (tấn ST1)"),
+  metric("xitTonSt2", "Xít (tấn ST2)"),
+  metric("coal", "Than"),
+  text("surveyFactor", "Hệ số TĐ", (r) => (r.metrics?.kind === "THAN" ? num(r.surveyFactor ?? 1, 6) : ""), 80),
+  metric("coalSurvey", "Than TĐ"),
+  // Đất
+  metric("totalM3", "Tổng m3"),
+  metric("soilBlockM3", "Đất nguyên khối (m3)", 3, 120),
+  metric("mudBlockM3", "Bùn nguyên khối (m3)", 3, 120),
+  metric("mudLooseM3", "Bùn khối rời"),
+  text("surveyFactorSoil", "Hệ số TĐ đất", (r) => (r.metrics?.kind === "DAT" ? num(r.surveyFactorSoil ?? 1, 6) : ""), 90),
+  text("surveyFactorMud", "Hệ số TĐ bùn", (r) => (r.metrics?.kind === "DAT" ? num(r.surveyFactorMud ?? 1, 6) : ""), 90),
+  metric("ddltTon", "Tấn DDLT"),
+  metric("ddltSurveyTon", "TD.Tấn ĐLT"),
+  metric("totalSurveyM3", "Td.Tổng m3"),
+  metric("soilBlockSurveyM3", "TD.Đất nguyên khối (m3)", 3, 130),
+  metric("mudBlockSurveyM3", "TD.Bùn nguyên khối (m3)", 3, 130),
+  metric("mudLooseSurveyM3", "TD.Bùn khối rời (m3)", 3, 120),
+  metric("shiftNorm", "Định mức ca"),
 ];

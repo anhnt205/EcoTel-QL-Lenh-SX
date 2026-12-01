@@ -35,6 +35,7 @@ public final class PermissionResources {
             "ttl-clh-items", "unloading-points", "vehicle-category-classes",
             "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
             "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
-            "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors"
+            "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
+            "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients"
     );
 }

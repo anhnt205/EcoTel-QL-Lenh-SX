@@ -41,8 +41,9 @@ public class ModelPeriodController {
     @GetMapping("/lookup")
     public ApiResponse<ModelPeriodResponse> lookup(
             @RequestParam Long cargoTypeId,
+            @RequestParam(required = false) Long excavationAreaId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        return ApiResponse.success(service.lookup(cargoTypeId, date));
+        return ApiResponse.success(service.lookup(cargoTypeId, excavationAreaId, date));
     }
 
     @GetMapping("/{id}")

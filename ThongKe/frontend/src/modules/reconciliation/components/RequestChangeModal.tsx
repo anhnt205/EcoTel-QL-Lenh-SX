@@ -54,6 +54,9 @@ const isMatched = (item: ReconciliationItem) => {
   const t = item.transportRecord;
   const m = item.miningRecord;
   if (!t || !m) return false;
+  // Dùng ĐÚNG kết quả "khớp" máy chủ tính (Loại hàng + Số chuyến + Roda; 2026-11-27 bỏ so Số thẻ lương) — cùng ReconciliationPage.isMatchedItem
+  const backendMatched = (item as { backendRow?: { matched?: boolean } }).backendRow?.matched;
+  if (typeof backendMatched === "boolean") return backendMatched;
   const sameTrips = (t.tripCount ?? 0) === (m.tripCount ?? 0);
   const sameCargo =
       (t.cargoType || "").trim().toLowerCase() ===
@@ -333,7 +336,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                             Số chuyến
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
-                            Tải trọng
+                            Roda
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
                             Số thẻ lương
@@ -348,7 +351,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                             Số chuyến
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
-                            Tải trọng
+                            Roda
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
                             Số thẻ lương

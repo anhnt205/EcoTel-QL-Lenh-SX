@@ -6,10 +6,17 @@ export type RoleType = "ROLE_TRANSPORT" | "ROLE_MINING" | "ROLE_STATISTICIAN";
 export type ReconcileWorkflowStatus =
   "PENDING" | "APPROVED" | "REVISION_REQUESTED" | "AWAITING_REAPPROVAL";
 export type DepartmentTarget = "MINING" | "TRANSPORT" | "BOTH";
-export type ApprovalStatus = "PENDING" | "APPROVED" | "REVISION_REQUESTED";
+/** DRAFT = Chưa báo (mới lưu ở Nhập liệu, chưa vào Đối chiếu — bấm "Báo chuyến" mới thành PENDING). */
+export type ApprovalStatus = "DRAFT" | "PENDING" | "APPROVED" | "REVISION_REQUESTED";
 
 // 2. Bản ghi Nhập liệu bên VẬN TẢI (Xe) - Header & Detail
 export interface TransportRecord {
+  // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): MÃ chỉ để hiển thị trên bảng — các trường tên giữ nguyên cho Chỉnh sửa
+  excavationAreaCode?: string;
+  excavatorCode?: string;
+  pickupLocationCode?: string;
+  unloadLocationCode?: string;
+  cargoTypeCode?: string;
   id?: string;
   reportId?: number;
   tripId?: number;
@@ -111,6 +118,21 @@ export interface MiningRecord {
   tempWeight?: number; // Trọng lượng tạm tính (tấn)
   vehicleManagementUnit?: string; // Đơn vị quản lý thiết bị (Auto từ Số xe)
   vehicleType?: string; // Chủng loại xe (Auto từ Số xe)
+  // 2026-11-30: form Khai thác theo Phân loại
+  classificationName?: string; // Phân loại
+  excavationAreaName?: string; // Khu vực xúc
+  receivingPointName?: string; // Nơi dỡ tải (vỉa/kho)
+  unloadingPointName?: string; // Nơi chuyển đến
+  // mã để bảng hiển thị MÃ (2026-11-30)
+  classificationCode?: string;
+  cargoTypeCode?: string;
+  excavationAreaCode?: string;
+  unloadingPointCode?: string;
+  surveyFactor?: number; // Hệ số TĐ (than)
+  surveyFactorSoil?: number; // Hệ số TĐ đất
+  surveyFactorMud?: number; // Hệ số TĐ bùn
+  /** Cột tự tính (máy chủ) — xem ExcavationTripMetrics. */
+  metrics?: import("../services/excavationTripReportService").ExcavationTripMetrics;
 
   // C. Nhiên liệu (Chung theo máy xúc / ca)
   initialFuel?: number; // Nhiên liệu tồn đầu (Number)

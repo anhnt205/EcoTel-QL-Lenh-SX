@@ -49,12 +49,17 @@ export const ROUTES = {
     HE_SO: '/danh-muc/he-so',
     HE_SO_THAN: '/danh-muc/he-so-than',
     HE_SO_DA_THAI: '/danh-muc/he-so-da-thai',
+    HE_SO_XIT: '/danh-muc/he-so-xit', // 2026-11-30: form Khai thác tự tính
+    HE_SO_TACH_BUN: '/danh-muc/he-so-tach-bun',
+    DINH_MUC_CA: '/danh-muc/dinh-muc-ca',
+    HE_SO_TAN_DDLT: '/danh-muc/he-so-tan-ddlt',
     HE_SO_DMNL_MUA: '/danh-muc/he-so-dmnl-mua',
     HE_SO_DMNL_HANG_XE: '/danh-muc/he-so-dmnl-hang-xe',
     HE_SO_DMNL_CAI_TAO_BEN: '/danh-muc/he-so-dmnl-cai-tao-ben',
     HE_SO_THAN_CNNK: '/danh-muc/he-so-than-cn-nk',
     HE_SO_BSNL: '/danh-muc/he-so-bsnl',
     KY_BAO_CAO: '/danh-muc/ky-bao-cao',
+    KHOA_SO: '/danh-muc/khoa-so', // Khoá sổ hằng tháng (2026-11-30)
     MO_HINH: '/danh-muc/mo-hinh',
     MO_HINH_LUOI: '/danh-muc/mo-hinh/luoi-day-du',
     DINH_MUC_NHIEN_LIEU: '/danh-muc/dinh-muc-nhien-lieu',

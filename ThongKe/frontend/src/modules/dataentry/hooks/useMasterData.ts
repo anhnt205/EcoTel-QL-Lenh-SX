@@ -228,6 +228,14 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
   const locationValues = locationOptions.map((o) => o.value);
   const excavatorValues = excavatorOptions.map((o) => o.value);
   const vehicleValues = vehicleOptions.map((o) => o.value);
+  // 2026-11-30 (chủ dự án: "tất cả combo box đều hiển thị mã - tên"): cùng GIÁ TRỊ (mã) như *Values, nhãn "mã - tên"
+  // (mã trùng tên thì hiện một lần) — dùng cho ô chọn Số xe / Máy xúc của các form nhập liệu.
+  const codeNameLabel = (value: string, name?: string | null) => {
+    const n = String(name ?? "").trim();
+    return n && n !== value ? `${value} - ${n}` : value;
+  };
+  const vehicleCodeOptions = vehicleOptions.map((o) => ({ value: o.value, label: codeNameLabel(o.value, (o.rawData as { name?: string })?.name) }));
+  const excavatorCodeOptions = excavatorOptions.map((o) => ({ value: o.value, label: codeNameLabel(o.value, (o.rawData as { name?: string })?.name) }));
   const materialValues = materialOptions.map((o) => o.value);
   const operatorBadgeValues = operatorOptions.map((o) => o.value);
   const cargoTypeValues = cargoTypeOptions.map((o) => o.value);
@@ -254,7 +262,8 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     if (found) {
       return {
         vehicleManagementUnit: found.departmentName || "",
-        vehicleType: found.materialName || "",
+        // Chủng loại xe theo số xe (danh mục Chủng loại xe); dữ liệu cũ chưa khai thì mới dùng vật liệu
+        vehicleType: found.vehicleTypeName || found.materialName || "",
       };
     }
     return { vehicleManagementUnit: "", vehicleType: "" };
@@ -396,6 +405,8 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     departmentValues,
     locationValues,
     excavatorValues,
+    vehicleCodeOptions,
+    excavatorCodeOptions,
     vehicleValues,
     materialValues,
     operatorBadgeValues,

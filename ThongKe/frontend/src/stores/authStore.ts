@@ -15,6 +15,10 @@ export interface AppUser {
   companyId: number | null;
   app: string;
   permissions: Record<string, PermissionDto>;
+  /** Đơn vị của người dùng (claim departmentId) — Đối chiếu chỉ cho sửa dòng của đơn vị mình (2026-11-30) */
+  departmentId?: number | null;
+  /** true = xem toàn bộ đơn vị (Thống kê, quản trị) */
+  fullDataScope?: boolean;
 }
 
 interface AuthState {
@@ -45,6 +49,8 @@ function decodeUserFromToken(token: string): AppUser | null {
       companyId: payload.companyId ?? null,
       app: payload.app,
       permissions: payload.permissions ?? {},
+      departmentId: payload.departmentId ?? null,
+      fullDataScope: payload.fullDataScope === true,
     };
   } catch (e) {
     console.error("[AuthStore] decodeUserFromToken failed:", e);

@@ -7,6 +7,7 @@ import {
   Pencil,
   Trash2,
   FileSpreadsheet,
+  Send,
 } from "lucide-react";
 
 export interface EntryPageHeaderProps {
@@ -25,6 +26,11 @@ export interface EntryPageHeaderProps {
   selectedCount: number;
   isImporting?: boolean;
   isExporting?: boolean;
+  /** "Báo chuyến": gửi các chuyến CHƯA BÁO (đang chọn, hoặc tất cả đang hiển thị) sang Đối chiếu. Không truyền = không hiện nút. */
+  onSubmitTrips?: () => void;
+  /** Số chuyến chưa báo đang có trong bảng (hiện trên nút). */
+  draftCount?: number;
+  isSubmitting?: boolean;
 }
 
 /**
@@ -45,6 +51,9 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   selectedCount,
   isImporting = false,
   isExporting = false,
+  onSubmitTrips,
+  draftCount = 0,
+  isSubmitting = false,
 }) => {
   const handleUploadClick = () => {
     if (onUpload) {
@@ -113,6 +122,19 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           <Trash2 className="w-3.5 h-3.5" />
           Xóa {selectedCount > 0 ? `(${selectedCount})` : ""}
         </Button>
+
+        {/* Báo chuyến: Lưu chỉ là NHÁP (Chưa báo); bấm nút này mới gửi sang Đối chiếu (chốt 2026-11-27) */}
+        {onSubmitTrips && (
+          <Button
+            onClick={onSubmitTrips}
+            disabled={isSubmitting}
+            title="Gửi các chuyến Chưa báo (đang chọn, hoặc tất cả đang hiển thị) sang Đối chiếu"
+            className="h-9 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+          >
+            <Send className="w-4 h-4" />
+            {isSubmitting ? "Đang báo…" : `Báo chuyến${draftCount > 0 ? ` (${draftCount} chưa báo)` : ""}`}
+          </Button>
+        )}
 
         <span className="mx-1 hidden h-6 w-px bg-gray-300 sm:inline-block" aria-hidden />
 

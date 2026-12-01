@@ -68,4 +68,8 @@ public class MatrixAxisEntry {
     /** Thứ tự hiển thị cho trục không phải số. */
     @Column(name = "sort_order", nullable = false)
     private int sortOrder = 0;
+
+    /** Giá trị đi kèm dòng (vd Cung độ nhập cạnh Độ dốc trong form Định mức nhiên liệu) — chỉ để hiển thị, không tham gia tra cứu. */
+    @Column(name = "aux", length = 64)
+    private String aux;
 }

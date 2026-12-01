@@ -39,6 +39,17 @@ public class ExcavationReportController {
     private final ExcavationReportExcelExporter excelExporter;
     private final ExcavationReportExcelImporter excelImporter;
 
+    /**
+     * Tính trước các cột tự tính của các dòng đang nhập (chưa lưu) — form Khai thác theo Phân loại (2026-11-30).
+     * Quyền đọc (r): không ghi gì vào CSDL.
+     */
+    @PostMapping("/metrics-preview")
+    @RequirePermission(resource = "excavation-reports", action = "r")
+    public ApiResponse<List<ExcavationTripMetrics>> metricsPreview(
+            @RequestBody List<com.ecotel.thong_ke_cao_son.dto.request.ExcavationMetricsPreviewItem> items) {
+        return ApiResponse.success(excavationReportService.previewMetrics(items));
+    }
+
     @PostMapping
     public ApiResponse<ExcavationReportResponse> create(@Valid @RequestBody ExcavationReportRequest request) {
         return ApiResponse.created(excavationReportService.create(request));
@@ -133,6 +144,12 @@ public class ExcavationReportController {
     public ApiResponse<BulkDeleteResponse> bulkDeleteTrips(
             @Valid @RequestBody BulkDeleteRequest request) {
         return ApiResponse.success(excavationReportService.bulkDeleteTrips(request.getIds()));
+    }
+
+    /** "Báo chuyến": chuyển các chuyến NHÁP đã chọn sang Chờ duyệt để vào Đối chiếu (PUT = quyền sửa "u"). Trả số chuyến đã báo. */
+    @PutMapping("/trips/submit")
+    public ApiResponse<Integer> submitTrips(@Valid @RequestBody BulkDeleteRequest request) {
+        return ApiResponse.success(excavationReportService.submitTrips(request.getIds()));
     }
 
     @GetMapping("/export")

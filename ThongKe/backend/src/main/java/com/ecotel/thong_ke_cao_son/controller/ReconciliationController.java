@@ -49,6 +49,23 @@ public class ReconciliationController {
         return ApiResponse.success(reconciliationService.search(request, cleanPageable));
     }
 
+    /** Tổng số chuyến theo Ngày + Ca + Số xe + Máy xúc, so Vận tải với Khai thác (2026-11-30). */
+    @GetMapping("/vehicle-summary")
+    public ApiResponse<List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse>> vehicleSummary(
+            @RequestParam LocalDate fromDate,
+            @RequestParam LocalDate toDate,
+            @RequestParam(required = false) List<Long> shiftIds,
+            @RequestParam(required = false) List<Long> deviceIds,
+            @RequestParam(required = false) List<Long> excavatorIds) {
+        ReconciliationSearchRequest request = new ReconciliationSearchRequest();
+        request.setFromDate(fromDate);
+        request.setToDate(toDate);
+        request.setShiftIds(shiftIds);
+        request.setDeviceIds(deviceIds);
+        request.setExcavatorIds(excavatorIds);
+        return ApiResponse.success(reconciliationService.vehicleSummary(request));
+    }
+
     @PostMapping("/decisions")
     @RequirePermission(resource = "reconciliation", action = "a")
     public ApiResponse<ReconciliationDecisionResponse> saveDecision(

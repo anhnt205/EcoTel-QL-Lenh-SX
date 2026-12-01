@@ -37,12 +37,15 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     @Query("UPDATE Device d SET d.excavatorType = null WHERE d.excavatorType.id IN :typeIds")
     int clearExcavatorType(@Param("typeIds") java.util.Collection<Long> typeIds);
 
+    // Tham số `categoryName` giữ tên cũ cho tương thích API, nhưng THỰC CHẤT lọc theo CHỦNG LOẠI MÁY (machine_types, vd "Máy xúc"),
+    // vì từ 2026-11-24 loại thiết bị chỉ còn "Xe"/"Máy" (lọc theo `categoryGroup`).
     @Query("""
         SELECT d FROM Device d
         LEFT JOIN d.department dep
         LEFT JOIN d.category ct
         LEFT JOIN d.material mat
-        WHERE (:categoryName IS NULL OR :categoryName = '' OR LOWER(ct.name) = LOWER(:categoryName))
+        LEFT JOIN d.machineType mt
+        WHERE (:categoryName IS NULL OR :categoryName = '' OR LOWER(mt.name) = LOWER(:categoryName))
           AND (:categoryGroup IS NULL OR ct.group = :categoryGroup)
           AND (:departmentId IS NULL OR dep.id = :departmentId)
           AND (:keyword IS NULL OR :keyword = ''

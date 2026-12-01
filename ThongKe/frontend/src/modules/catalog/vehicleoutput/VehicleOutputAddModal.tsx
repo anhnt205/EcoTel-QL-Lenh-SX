@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
@@ -74,6 +75,7 @@ export function VehicleOutputAddModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [year, setYear] = useState(currentYear);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [distances, setDistances] = useState<string[]>([]);
@@ -151,6 +153,38 @@ export function VehicleOutputAddModal({
     queryFn: () => matrixService.versions(CODE),
     enabled: open,
   });
+
+  // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx; nút "Bản nháp" ở góc phải mở lại đúng cửa sổ này.
+  const draftValue = useMemo(() => ({ year, distances, groups, values }), [year, distances, groups, values]);
+  const draft = useDraft(
+    "vehicle-output-add",
+    draftValue,
+    open && mode === "create",
+    (v) => v.distances.length === 0 && v.groups.every((g) => !g.vehicleTypeCode && !g.classification),
+    { title: "Thêm mới Năng suất xe" },
+    (d) => applyDraft(d),
+  );
+  /** Đổ nháp vào bảng: cấp lại id nhóm cột (bộ đếm id khởi đầu từ 0 sau khi tải lại trang) và đổi khoá ô theo id mới. */
+  const applyDraft = (d: typeof draftValue) => {
+    const gmap = new Map<number, number>();
+    const g2 = d.groups.map((g) => {
+      const id = nextId();
+      gmap.set(g.id, id);
+      return { ...g, id };
+    });
+    const vals: Record<string, Record<number, string>> = {};
+    Object.entries(d.values).forEach(([dist, cells]) => {
+      vals[dist] = {};
+      Object.entries(cells).forEach(([gid, v]) => {
+        const ng = gmap.get(Number(gid));
+        if (ng != null) vals[dist][ng] = v;
+      });
+    });
+    setYear(d.year);
+    setDistances(d.distances);
+    setGroups(g2);
+    setValues(vals);
+  };
 
   if (!open) return null;
 
@@ -256,6 +290,18 @@ export function VehicleOutputAddModal({
     const cands = [".", "", "-", " "].map((s) => normText(toks.join(s)));
     const veh = vehicleTypes.find((v) => cands.includes(normText(v.code)) || cands.includes(normText(v.name)));
     return veh ? vehicleClassificationKeyOf(veh.code, classification, area) : null;
+  };
+  /** Phần "chủng loại xe" của tiêu đề cột chưa có trong danh mục Chủng loại xe (để tạo ngay trong cửa sổ nhập thông minh); chỉ khi đã nhận ra Phân loại (Đất/Than). */
+  const missingColParts = (raw: string): { path: string; label: string; value: string }[] => {
+    const toks = raw.trim().split(/[.\s_/,]+/).filter(Boolean);
+    if (toks.length > 1 && /^(cs|kc)$/i.test(toks[toks.length - 1])) toks.pop();
+    const cls = toks.length > 1 ? normText(toks[toks.length - 1]) : "";
+    if (cls !== "dat" && cls !== "than") return [];
+    toks.pop();
+    const veh = toks.join(".");
+    if (!veh) return [];
+    const cands = [".", "", "-", " "].map((s) => normText(toks.join(s)));
+    return vehicleTypes.some((v) => cands.includes(normText(v.code)) || cands.includes(normText(v.name))) ? [] : [{ path: "/vehicle-types", label: "Chủng loại xe", value: veh }];
   };
   /** Thêm cung độ + nhóm cột thấy trong bảng nguồn (nhóm trống đầu tiên được dùng lại) rồi điền giá trị. */
   const applyQuick = (res: MxResult) => {
@@ -392,6 +438,7 @@ export function VehicleOutputAddModal({
       toast.success(
         isEdit ? `Đã lưu năng suất xe (${distances.length} cung độ × ${groups.length} cột).` : `Đã lưu ${cellPayload.length} ô năng suất xe.`,
       );
+      if (mode === "create") draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -444,6 +491,17 @@ export function VehicleOutputAddModal({
         </div>
 
         <div className="modal-body">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.groups.length} cột`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d) applyDraft(d);
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 18 }}>
             {isEdit && sourceVersions && sourceVersions.length > 1 ? (
               <div className="form-group" style={{ width: 260 }}>
@@ -728,6 +786,7 @@ export function VehicleOutputAddModal({
         title="năng suất xe"
         rowAxis={{ label: "Cung độ (km)", options: [], free: normDistance }}
         colAxis={{ label: "Chủng loại xe + Phân loại", options: [], free: quickColKey }}
+        colCreate={{ missingOf: missingColParts, onChanged: () => void queryClient.invalidateQueries({ queryKey: ["vehicle-types-options"] }) }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}
       />

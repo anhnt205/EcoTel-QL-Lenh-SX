@@ -40,6 +40,75 @@ public class ReconciliationService {
     private final TransportReportRepository transportReportRepository;
     private final ExcavationReportRepository excavationReportRepository;
     private final ReconciliationEventPublisher reconciliationEventPublisher;
+    /** Khoá sổ hằng tháng (2026-11-30) — tiêm qua setter để các test đơn vị cũ dựng service không phải đổi; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EditLockService editLockService;
+
+    // ================= TỔNG SỐ CHUYẾN THEO XE – MÁY XÚC – CA (2026-11-30) =================
+
+    /**
+     * Chủ dự án 2026-11-30: "1 máy xúc sẽ xúc cho nhiều xe nên sẽ check theo xe - máy xúc, giờ ca". Gom CẢ HAI bên theo
+     * đúng khoá ghép cặp (Ngày, Ca, Số xe, Máy xúc — {@link #buildTransportKey}) rồi CỘNG số chuyến; so tổng hai bên.
+     * Phạm vi xem như {@link #search}: thấy nhóm khi thấy được ít nhất một bên. Không phân trang (một dòng mỗi xe–máy–ca).
+     */
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse> vehicleSummary(
+            ReconciliationSearchRequest request) {
+        List<TransportReportTrip> transportTrips = transportReportTripRepository.findForReconciliation(
+                request.getFromDate(), request.getToDate(), request.getShiftIds(), request.getDeviceIds());
+        List<ExcavationReportTrip> excavationTrips = excavationReportTripRepository.findForReconciliation(
+                request.getFromDate(), request.getToDate(), request.getShiftIds(), request.getDeviceIds());
+        if (request.getExcavatorIds() != null && !request.getExcavatorIds().isEmpty()) {
+            Set<Long> ex = new HashSet<>(request.getExcavatorIds());
+            excavationTrips = excavationTrips.stream()
+                    .filter(et -> ex.contains(et.getExcavationReport().getExcavatorDevice().getId())).toList();
+            transportTrips = transportTrips.stream()
+                    .filter(tt -> tt.getExcavator() != null && ex.contains(tt.getExcavator().getId())).toList();
+        }
+        Map<String, List<TransportReportTrip>> tBy = new LinkedHashMap<>();
+        transportTrips.forEach(tt -> tBy.computeIfAbsent(buildTransportKey(tt), k -> new ArrayList<>()).add(tt));
+        Map<String, List<ExcavationReportTrip>> eBy = new LinkedHashMap<>();
+        excavationTrips.forEach(et -> eBy.computeIfAbsent(buildExcavationKey(et), k -> new ArrayList<>()).add(et));
+        Set<String> keys = new LinkedHashSet<>(tBy.keySet());
+        keys.addAll(eBy.keySet());
+
+        List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse> out = new ArrayList<>();
+        for (String key : keys) {
+            List<TransportReportTrip> ts = tBy.getOrDefault(key, List.of());
+            List<ExcavationReportTrip> es = eBy.getOrDefault(key, List.of());
+            boolean visible = ts.stream().anyMatch(t -> canSeeRow(t, null)) || es.stream().anyMatch(e -> canSeeRow(null, e));
+            if (!visible) continue;
+            Integer tSum = ts.isEmpty() ? null : ts.stream().mapToInt(t -> t.getTripCount() == null ? 0 : t.getTripCount()).sum();
+            Integer eSum = es.isEmpty() ? null : es.stream().mapToInt(e -> e.getTripCount() == null ? 0 : e.getTripCount()).sum();
+            var b = com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse.builder();
+            if (!ts.isEmpty()) {
+                TransportReport h = ts.get(0).getTransportReport();
+                b.reportDate(h.getReportDate()).shiftName(String.valueOf(h.getShift().getName())).vehicleCode(h.getVehicle().getCode())
+                        .excavatorName(ts.get(0).getExcavator() != null ? ts.get(0).getExcavator().getName() : null);
+            } else {
+                ExcavationReport h = es.get(0).getExcavationReport();
+                b.reportDate(h.getReportDate()).shiftName(String.valueOf(h.getShift().getName())).vehicleCode(es.get(0).getVehicle().getCode())
+                        .excavatorName(h.getExcavatorDevice().getName());
+            }
+            out.add(b.transportTrips(tSum).excavationTrips(eSum)
+                    .difference((tSum == null ? 0 : tSum) - (eSum == null ? 0 : eSum))
+                    .transportRows(ts.size()).excavationRows(es.size())
+                    .transportCargo(ts.stream().map(t -> t.getCargoType().getName()).distinct().collect(Collectors.joining(", ")))
+                    .excavationCargo(es.stream().map(e -> e.getCargoType().getName()).distinct().collect(Collectors.joining(", ")))
+                    .matched(tSum != null && eSum != null && tSum.equals(eSum))
+                    .build());
+        }
+        out.sort(Comparator
+                .comparing(com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse::getReportDate,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse::getShiftName,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse::getVehicleCode,
+                        Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse::getExcavatorName,
+                        Comparator.nullsLast(Comparator.naturalOrder())));
+        return out;
+    }
 
     // ================= SEARCH (không đổi logic ghép cặp) =================
 
@@ -380,8 +449,8 @@ public class ReconciliationService {
                         .tripCount(et.getTripCount())
                         .loadLevelType(et.getLoadLevel().getType())
                         .loadLevelCustomValue(et.getLoadLevel().getCustomValue())
-                        .employeeSalaryCode(header.getEmployee().getSalaryCode())
-                        .employeeFullName(header.getEmployee().getFullName())
+                        .employeeSalaryCode(header.getEmployee() != null ? header.getEmployee().getSalaryCode() : null)
+                        .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .build());
             }
             builder.excavationHistoryAvailable(excavationIdsWithHistory.contains(et.getId()));
@@ -446,10 +515,10 @@ public class ReconciliationService {
         boolean tripCountSame = Objects.equals(tt.getTripCount(), et.getTripCount());
         boolean loadLevelSame = tt.getLoadLevel().getType() == et.getLoadLevel().getType()
                 && Objects.equals(tt.getLoadLevel().getCustomValue(), et.getLoadLevel().getCustomValue());
-        boolean employeeSame = Objects.equals(
-                tt.getTransportReport().getEmployee().getId(),
-                et.getExcavationReport().getEmployee().getId());
-        return cargoTypeSame && tripCountSame && loadLevelSame && employeeSame;
+        // (2026-11-27, chủ dự án chốt "cho phép duyệt chuyến khớp"): BỎ so Số thẻ lương. Vận tải ghi thẻ lương TÀI XẾ xe,
+        // Khai thác ghi thẻ lương NGƯỜI VẬN HÀNH máy xúc — hai người khác nhau, nên so nhân viên khiến KHÔNG cặp nào khớp
+        // (đo trên dữ liệu 01/11: 13 cặp cùng khoá, 0 cặp cùng thẻ lương). Khớp = Loại hàng + Số chuyến + Roda (mức tải).
+        return cargoTypeSame && tripCountSame && loadLevelSame;
     }
 
     private ReconciliationDecisionResponse toDecisionResponse(ReconciliationDecision decision) {
@@ -540,9 +609,11 @@ public class ReconciliationService {
                         && trip.getStatus() != ApprovalStatus.REVISION_REQUESTED) {
                     historyToSave.add(snapshotTransport(decision, trip, request.getNote()));
                 }
+                boolean wasApproved = trip.getStatus() == ApprovalStatus.APPROVED;
                 trip.setStatus(newStatus);
                 transportReportTripRepository.save(trip);
-                if (newStatus == ApprovalStatus.APPROVED) {
+                // 2026-11-30: cặp ĐÃ duyệt bị yêu cầu sửa cũng phải tính lại để loại chuyến lệch khỏi sản lượng
+                if (newStatus == ApprovalStatus.APPROVED || wasApproved) {
                     approvedReportDates.add(trip.getTransportReport().getReportDate());
                 }
             }
@@ -552,9 +623,10 @@ public class ReconciliationService {
                         && trip.getStatus() != ApprovalStatus.REVISION_REQUESTED) {
                     historyToSave.add(snapshotExcavation(decision, trip, request.getNote()));
                 }
+                boolean wasApproved = trip.getStatus() == ApprovalStatus.APPROVED;
                 trip.setStatus(newStatus);
                 excavationReportTripRepository.save(trip);
-                if (newStatus == ApprovalStatus.APPROVED) {
+                if (newStatus == ApprovalStatus.APPROVED || wasApproved) {
                     approvedReportDates.add(trip.getExcavationReport().getReportDate());
                 }
             }
@@ -566,6 +638,89 @@ public class ReconciliationService {
         reconciliationEventPublisher.publishChanged();
         reconciliationEventPublisher.publishApproved(approvedReportDates);
         return saved.stream().map(this::toDecisionResponse).toList();
+    }
+
+    // ================= QUYỀN SỬA TỪNG BÊN Ở ĐỐI CHIẾU (2026-11-30) =================
+
+    /**
+     * Chủ dự án: "sửa ở đối chiếu hoặc nhập liệu, ai nhập thì được sửa… giờ bạn theo phân quyền đi". Sửa bên Vận tải ở
+     * Đối chiếu đòi quyền SỬA của Nhập liệu Vận tải ({@code transport-reports:u}), bên Khai thác đòi quyền SỬA của Nhập
+     * liệu Khai thác ({@code excavation-reports:u}) — cùng quyền như sửa ở trang nhập liệu; cộng thêm phạm vi đơn vị
+     * (assertXxxTripAccess). Chạy ngoài ngữ cảnh người dùng (hệ thống) thì bỏ qua.
+     */
+    private void assertSideEditPermission(String resource, String label) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user != null && !user.hasPermission(resource, "u")) {
+            throw new ForbiddenException("Bạn không có quyền sửa số liệu " + label + " (cần quyền Sửa ở Nhập liệu " + label + ").");
+        }
+    }
+
+    // ================= TỰ DUYỆT CẶP KHỚP (2026-11-30) =================
+
+    /** Ghi chú gắn vào quyết định do hệ thống tự duyệt — phân biệt với thống kê viên duyệt tay trước đây. */
+    static final String AUTO_APPROVE_NOTE = "Tự động: hai bên khớp (Loại hàng, Số chuyến, Roda)";
+
+    /**
+     * Chủ dự án chốt 2026-11-30: "bỏ phần duyệt; Đối chiếu hiển thị sai lệch là được, chuyến nào không sai lệch sẽ tự
+     * động được tính sản lượng". Tự DUYỆT mọi cặp đã báo (cả hai bên PENDING) mà:
+     * <ul>
+     *   <li>ghép CHẮC CHẮN ({@link #pairGroup} không đánh dấu mơ hồ) — cùng ngày/ca/xe/máy xúc;</li>
+     *   <li>KHỚP nội dung ({@link #isMatched}: Loại hàng, Số chuyến, Roda).</li>
+     * </ul>
+     * Cặp lệch, mơ hồ, chỉ có 1 bên, hoặc đang chờ sửa thì KHÔNG đụng tới — ở lại Đối chiếu để xử lý. Không kiểm tra
+     * phạm vi đơn vị: đây là việc của hệ thống, không phải thao tác của một người dùng.
+     *
+     * @return các ngày có cặp vừa được duyệt (để tính lại sản lượng tháng chứa chúng)
+     */
+    @Transactional
+    public Set<LocalDate> autoApproveMatched() {
+        Set<LocalDate> dates = new TreeSet<>(transportReportTripRepository.findDistinctPendingReportDates());
+        dates.retainAll(new HashSet<>(excavationReportTripRepository.findDistinctPendingReportDates()));
+        Set<LocalDate> approvedDates = new TreeSet<>();
+        for (LocalDate date : dates) {
+            List<TransportReportTrip> tTrips = transportReportTripRepository.findForReconciliation(date, date, null, null);
+            List<ExcavationReportTrip> eTrips = excavationReportTripRepository.findForReconciliation(date, date, null, null);
+            Map<String, List<TransportReportTrip>> tByKey = new LinkedHashMap<>();
+            tTrips.forEach(t -> tByKey.computeIfAbsent(buildTransportKey(t), k -> new ArrayList<>()).add(t));
+            Map<String, List<ExcavationReportTrip>> eByKey = new LinkedHashMap<>();
+            eTrips.forEach(e -> eByKey.computeIfAbsent(buildExcavationKey(e), k -> new ArrayList<>()).add(e));
+
+            for (Map.Entry<String, List<TransportReportTrip>> entry : tByKey.entrySet()) {
+                List<ExcavationReportTrip> eGroup = eByKey.getOrDefault(entry.getKey(), List.of());
+                if (eGroup.isEmpty()) continue;
+                for (PairResult pair : pairGroup(entry.getValue(), eGroup)) {
+                    if (approveIfMatched(pair)) approvedDates.add(date);
+                }
+            }
+        }
+        return approvedDates;
+    }
+
+    /** Duyệt 1 cặp nếu đủ điều kiện tự duyệt — xem {@link #autoApproveMatched}. */
+    private boolean approveIfMatched(PairResult pair) {
+        TransportReportTrip tt = pair.transport();
+        ExcavationReportTrip et = pair.excavation();
+        if (tt == null || et == null || pair.ambiguous() || !isMatched(tt, et)) return false;
+        if (tt.getStatus() != ApprovalStatus.PENDING || et.getStatus() != ApprovalStatus.PENDING) return false;
+
+        ReconciliationDecision byT = reconciliationDecisionRepository.findByTransportReportTrip_Id(tt.getId()).orElse(null);
+        ReconciliationDecision byE = reconciliationDecisionRepository.findByExcavationReportTrip_Id(et.getId()).orElse(null);
+        if (byT != null && byE != null && !Objects.equals(byT.getId(), byE.getId())) {
+            // Hai chuyến đang gắn với HAI quyết định khác nhau (ghép cũ khác) — không tự gộp, để người xem ở Đối chiếu.
+            return false;
+        }
+        ReconciliationDecision decision = byT != null ? byT : byE != null ? byE : new ReconciliationDecision();
+        decision.setTransportReportTrip(tt);
+        decision.setExcavationReportTrip(et);
+        decision.setStatus(ApprovalStatus.APPROVED);
+        decision.setNote(AUTO_APPROVE_NOTE);
+        reconciliationDecisionRepository.save(decision);
+
+        tt.setStatus(ApprovalStatus.APPROVED);
+        et.setStatus(ApprovalStatus.APPROVED);
+        transportReportTripRepository.save(tt);
+        excavationReportTripRepository.save(et);
+        return true;
     }
 
     private ReconciliationDataHistory snapshotTransport(
@@ -594,8 +749,9 @@ public class ReconciliationService {
         h.setTripCount(trip.getTripCount());
         h.setLoadLevelType(trip.getLoadLevel().getType());
         h.setLoadLevelCustomValue(trip.getLoadLevel().getCustomValue());
-        h.setEmployeeSalaryCode(trip.getExcavationReport().getEmployee().getSalaryCode());
-        h.setEmployeeFullName(trip.getExcavationReport().getEmployee().getFullName());
+        User exEmp = trip.getExcavationReport().getEmployee(); // 2026-11-30: phiếu Khai thác mới có thể không có Số thẻ lương
+        h.setEmployeeSalaryCode(exEmp != null ? exEmp.getSalaryCode() : null);
+        h.setEmployeeFullName(exEmp != null ? exEmp.getFullName() : null);
         h.setNote(note);
         return h;
     }
@@ -754,7 +910,7 @@ public class ReconciliationService {
         if (status == ApprovalStatus.APPROVED && !isMatched(tt, et)) {
             throw new BadRequestException(
                     "Không thể duyệt cặp chuyến Vận tải #" + tt.getId() + " - Khai thác #" + et.getId()
-                            + " vì dữ liệu 2 bên CHƯA khớp (Loại hàng/Số chuyến/Mức tải/Nhân viên) — "
+                            + " vì dữ liệu 2 bên CHƯA khớp (Loại hàng/Số chuyến/Roda) — "
                             + "cần yêu cầu sửa và thống nhất trước khi duyệt.");
         }
     }
@@ -873,12 +1029,17 @@ public class ReconciliationService {
                 throw new ResourceNotFoundException("Không tìm thấy chuyến Vận tải: " + req.getTransportReportTripId());
             }
             assertTransportTripAccess(trip);
+            assertSideEditPermission("transport-reports", "Vận tải");
 
-            // Chốt 2026-09-09: chuyến đã duyệt không được sửa qua "Lưu" ở Đối
-            // chiếu nữa — phải để Thống kê gửi yêu cầu sửa trước.
+            // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): thay chốt 2026-09-09 "đã duyệt thì
+            // không được sửa" — tháng đã khoá sổ thì chặn; chuyến đã khớp vẫn sửa được, cặp được MỞ LẠI để so lại.
+            if (editLockService != null) editLockService.assertEditable(trip.getTransportReport().getReportDate());
             if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                throw new BadRequestException(
-                        "Chuyến Vận tải #" + trip.getId() + " đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
+                reconciliationDecisionRepository.findByTransportReportTrip_Id(trip.getId()).ifPresent(d -> {
+                    d.setStatus(ApprovalStatus.PENDING);
+                    reconciliationDecisionRepository.save(d);
+                    reopenPair(d);
+                });
             }
 
             if (req.getCargoTypeId() != null) {
@@ -943,11 +1104,16 @@ public class ReconciliationService {
                 throw new ResourceNotFoundException("Không tìm thấy chuyến Khai thác: " + req.getExcavationReportTripId());
             }
             assertExcavationTripAccess(trip);
+            assertSideEditPermission("excavation-reports", "Khai thác");
 
             // Xem chú thích ở nhánh Vận tải phía trên — cùng lý do.
+            if (editLockService != null) editLockService.assertEditable(trip.getExcavationReport().getReportDate());
             if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                throw new BadRequestException(
-                        "Chuyến Khai thác #" + trip.getId() + " đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
+                reconciliationDecisionRepository.findByExcavationReportTrip_Id(trip.getId()).ifPresent(d -> {
+                    d.setStatus(ApprovalStatus.PENDING);
+                    reconciliationDecisionRepository.save(d);
+                    reopenPair(d);
+                });
             }
 
             if (req.getCargoTypeId() != null) {
@@ -972,7 +1138,7 @@ public class ReconciliationService {
             ExcavationReport oldReport = trip.getExcavationReport();
             excavationReportsTouched.add(oldReport);
 
-            if (req.getEmployeeId() != null && !req.getEmployeeId().equals(oldReport.getEmployee().getId())) {
+            if (req.getEmployeeId() != null && (oldReport.getEmployee() == null || !req.getEmployeeId().equals(oldReport.getEmployee().getId()))) {
                 User newEmployee = employeeById.get(req.getEmployeeId());
                 if (newEmployee == null) {
                     throw new ResourceNotFoundException("Nhân viên không tồn tại: " + req.getEmployeeId());
@@ -1044,9 +1210,40 @@ public class ReconciliationService {
             decision = reconciliationDecisionRepository.findByExcavationReportTrip_Id(tripId).orElse(null);
         }
         if (decision != null && decision.getStatus() != ApprovalStatus.REVISION_REQUESTED) {
+            boolean wasApproved = decision.getStatus() == ApprovalStatus.APPROVED;
             decision.setStatus(ApprovalStatus.PENDING);
             reconciliationDecisionRepository.save(decision);
+            if (wasApproved) {
+                reopenPair(decision);
+            }
         }
+    }
+
+    /**
+     * 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa"): sửa/xoá 1 chuyến của cặp ĐÃ KHỚP → MỞ LẠI cả cặp (bên còn lại
+     * cũng về PENDING, để hệ thống so lại và tự duyệt lại nếu vẫn khớp — {@link #autoApproveMatched} chỉ duyệt cặp cả hai
+     * bên PENDING) và phát tính lại sản lượng các tháng liên quan (chuyến vừa sửa rời khỏi sản lượng cho tới khi khớp lại).
+     */
+    public void reopenPair(ReconciliationDecision decision) {
+        if (decision == null) return;
+        Set<LocalDate> dates = new LinkedHashSet<>();
+        TransportReportTrip tt = decision.getTransportReportTrip();
+        ExcavationReportTrip et = decision.getExcavationReportTrip();
+        if (tt != null) {
+            dates.add(tt.getTransportReport().getReportDate());
+            if (tt.getStatus() == ApprovalStatus.APPROVED) {
+                tt.setStatus(ApprovalStatus.PENDING);
+                transportReportTripRepository.save(tt);
+            }
+        }
+        if (et != null) {
+            dates.add(et.getExcavationReport().getReportDate());
+            if (et.getStatus() == ApprovalStatus.APPROVED) {
+                et.setStatus(ApprovalStatus.PENDING);
+                excavationReportTripRepository.save(et);
+            }
+        }
+        reconciliationEventPublisher.publishApproved(dates);
     }
 
     // ================= GỬI LẠI (đúng theo từng bên đang chờ sửa) =================

@@ -58,9 +58,9 @@ export const transportReportRequestSchema = z.object({
   employeeId: z
     .number({ message: "Số thẻ lương là bắt buộc" })
     .min(1, "Số thẻ lương là bắt buộc"),
-  fuelBeginning: z.number({ message: "Nhiên liệu tồn đầu là bắt buộc" }),
-  fuelEnding: z.number({ message: "Nhiên liệu tồn cuối là bắt buộc" }),
-  fuelReceived: z.number({ message: "Nhiên liệu lĩnh là bắt buộc" }),
+  fuelBeginning: z.number().nullable(), // để trống = null (2026-11-27: cho phép để trống nhiên liệu)
+  fuelEnding: z.number().nullable(),
+  fuelReceived: z.number().nullable(),
   trips: z
     .array(transportReportTripRequestSchema)
     .min(1, "Cần ít nhất 1 chuyến"),
@@ -137,6 +137,12 @@ export interface TransportReportTripResponse {
   cargoTypeName: string;
   cargoGroupId?: number;
   cargoGroupName?: string;
+  // 2026-11-30: mã để bảng hiển thị MÃ
+  cargoTypeCode?: string | null;
+  excavationAreaCode?: string | null;
+  excavatorDeviceCode?: string | null;
+  loadingPointCode?: string | null;
+  unloadingPointCode?: string | null;
   tripCount: number;
   loadLevelType: "FULL_LOAD" | "RODA_2_3" | "OTHER";
   loadLevelCustomValue?: string | null;
@@ -158,9 +164,9 @@ export interface TransportReportResponse {
   employeeDepartmentName?: string;
   departmentId?: number;
   departmentName?: string;
-  fuelBeginning: number;
-  fuelEnding: number;
-  fuelReceived: number;
+  fuelBeginning: number | null;
+  fuelEnding: number | null;
+  fuelReceived: number | null;
   fuelUsed?: number;
   status?: "PENDING" | "APPROVED" | "REVISION_REQUESTED";
   note?: string;
@@ -398,9 +404,9 @@ export function buildTransportReportRequest(
     shiftId,
     vehicleId,
     employeeId,
-    fuelBeginning: Number(sess.initialFuel),
-    fuelEnding: Number(sess.finalFuel),
-    fuelReceived: Number(sess.receivedFuel),
+    fuelBeginning: sess.initialFuel === "" ? null : Number(sess.initialFuel), // ô trống gửi null, KHÔNG thành 0
+    fuelEnding: sess.finalFuel === "" ? null : Number(sess.finalFuel),
+    fuelReceived: sess.receivedFuel === "" ? null : Number(sess.receivedFuel),
     trips,
   };
 }
@@ -962,3 +968,12 @@ export function useBulkDeleteTransportTripsMutation() {
   });
 }
 
+
+/**
+ * "Báo chuyến": PUT /api/transport-reports/trips/submit — chuyển các chuyến NHÁP (DRAFT) sang Chờ duyệt để vào Đối chiếu.
+ * Chuyến không phải nháp bị bỏ qua. Trả về số chuyến đã báo.
+ */
+export async function submitTransportTrips(tripIds: number[]): Promise<number> {
+  const res = await api.put("/transport-reports/trips/submit", { ids: tripIds });
+  return Number(res.data?.data ?? 0);
+}

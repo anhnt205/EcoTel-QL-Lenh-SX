@@ -13,6 +13,11 @@ export const MAIN_TABS: { path: string; title: string }[] = [
   { path: "/bao-cao/thong-ke", title: "Báo cáo thống kê" },
   { path: "/danh-muc/ap-tracdia", title: "Áp Trắc Địa" },
   { path: "/danh-muc/dinh-muc-nhien-lieu", title: "Định mức nhiên liệu" },
+  { path: "/danh-muc/khoa-so", title: "Khoá sổ hằng tháng" },
+  { path: "/danh-muc/he-so-xit", title: "Hệ số xít" },
+  { path: "/danh-muc/he-so-tach-bun", title: "Hệ số tách bùn theo xe" },
+  { path: "/danh-muc/dinh-muc-ca", title: "Định mức ca theo máy xúc" },
+  { path: "/danh-muc/he-so-tan-ddlt", title: "Hệ số tấn DDLT" },
 ];
 
 const MAIN_TAB_PATHS = new Set(MAIN_TABS.map((t) => t.path));
@@ -28,7 +33,7 @@ export const mainTabTitle = (path: string) =>
  * giữ vô hạn thì mở nhiều trang sẽ phình bộ nhớ và các truy vấn nền cứ chạy,
  * nên chỉ giữ vài trang gần nhất (LRU).
  */
-const MAX_SECONDARY_ALIVE = 3;
+const MAX_SECONDARY_ALIVE = 40; // chủ dự án yêu cầu 2026-11-26: sang danh mục khác xem rồi quay lại phải còn nguyên hiện trạng (trước đây chỉ giữ 3 trang gần nhất)
 
 interface TabEntry {
   path: string;

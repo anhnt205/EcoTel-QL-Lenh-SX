@@ -34,4 +34,27 @@ public class ExcavationReportTripResponse {
 
     private LoadLevelType loadLevelType;
     private String loadLevelCustomValue;
+
+    // ── 2026-11-30: form Khai thác theo Phân loại ──
+    private Long classificationId;
+    private String classificationCode;
+    private String classificationName;
+    private Long excavationAreaId;
+    private String excavationAreaName;
+    private String excavationAreaCode;
+    // 2026-11-30: mã để bảng hiển thị MÃ
+    private String cargoTypeCode;
+    /** Nơi dỡ tải (vỉa/kho) — danh mục Nơi nhận tải. */
+    private Long receivingPointId;
+    private String receivingPointCode;
+    private String receivingPointName;
+    /** Nơi chuyển đến — danh mục Nơi dỡ tải. */
+    private Long unloadingPointId;
+    private String unloadingPointCode;
+    private String unloadingPointName;
+    private java.math.BigDecimal surveyFactor;
+    private java.math.BigDecimal surveyFactorSoil;
+    private java.math.BigDecimal surveyFactorMud;
+    /** Các cột tự tính (không lưu CSDL) — xem ExcavationTripMetricsService. */
+    private ExcavationTripMetrics metrics;
 }

@@ -62,6 +62,8 @@ export interface TripRow {
   material: string; // Loại hàng
   loadStatus: string; // Tải trọng (radio)
   loadStatusNote: string; // Ghi chú khi "Khác" (vd: "1/2")
+  /** 2026-11-30: bản ghi chuyến gốc khi CHỈNH SỬA — form Khai thác theo Phân loại đọc các trường mới (Phân loại, Khu vực xúc…) từ đây. */
+  src?: import("../services/excavationTripReportService").ExcavationReportTripResponse;
 }
 
 // ─── 1 bản ghi = 1 ca + 1 máy xúc ──────────────────────────────────────
@@ -153,7 +155,6 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
 
   const batchProgress = getBatchProgress();
   const tableBottomRef = useRef<HTMLDivElement>(null);
-
   // ── Cập nhật session header ─────────────────────────────────────────────
   const handleUpdateSession = useCallback(
     (patch: Partial<MiningSessionDraft>) => {
@@ -462,7 +463,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
       }
     }
     if (apiSuccessCount > 0) {
-      toast.success(`Đã gửi thành công ${apiSuccessCount} bản ghi!`);
+      toast.success(`Đã lưu ${apiSuccessCount} bản ghi — đã vào Đối chiếu, xem ở trang Báo chuyến.`);
     } else {
       toast.success(
         `Đã lưu thành công ${sessions.length} bản ghi chuyến khai thác)!`,
@@ -645,24 +646,6 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
               />
             </div>
 
-            {/* Tầng xúc */}
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                Tầng xúc <span className="text-red-500">*</span>
-              </label>
-              <Input
-                type="number"
-                min={0}
-                value={sess.totalScoops}
-                onChange={(e) =>
-                  handleUpdateSession({
-                    totalScoops:
-                      e.target.value === "" ? "" : Number(e.target.value),
-                  })
-                }
-                className="h-9 text-sm"
-              />
-            </div>
           </div>
 
           {/* ══ DANH SÁCH CHUYẾN ═══════════════════════════════════════ */}
@@ -731,7 +714,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
                       Loại hàng <span className="text-red-500">*</span>
                     </th>
                     <th className="px-3 py-2.5 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[300px]">
-                      Tải trọng <span className="text-red-500">*</span>
+                      Roda <span className="text-red-500">*</span>
                     </th>
                     <th className="px-3 py-2.5 border-r border-b border-gray-200 dark:border-gray-700 text-left min-w-[160px]">
                       Đơn vị quản lý thiết bị

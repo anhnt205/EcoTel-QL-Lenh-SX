@@ -34,14 +34,18 @@ public class AreaApplicationReportService {
     @Transactional(readOnly = true)
     public List<AreaApplicationRowResponse> getMonth(int year, int month,
                                                       String excavatorCode, String key) {
-        List<ReportPeriod> periods = periodRepository.findByYearAndMonthOrderByPeriodIndexAsc(year, month);
-        if (periods.isEmpty()) {
-            return List.of();
+        // 2026-11-30: sản lượng tự tính theo THÁNG, không gắn kỳ -> đọc hệ số theo tháng (calc_month). Tháng chưa có lượt
+        // tính theo tháng thì đọc dữ liệu cũ gắn kỳ (trước 2026-11-30).
+        List<SurveyCoefficient> coefficients = coefficientRepository.findByCalcMonthAndKind(
+                java.time.LocalDate.of(year, month, 1), SurveyCoefficient.Kind.AP_TDIA);
+        if (coefficients.isEmpty()) {
+            List<ReportPeriod> periods = periodRepository.findByYearAndMonthOrderByPeriodIndexAsc(year, month);
+            if (periods.isEmpty()) {
+                return List.of();
+            }
+            List<Long> periodIds = periods.stream().map(ReportPeriod::getId).toList();
+            coefficients = coefficientRepository.findByReportPeriodIdInAndKind(periodIds, SurveyCoefficient.Kind.AP_TDIA);
         }
-        List<Long> periodIds = periods.stream().map(ReportPeriod::getId).toList();
-
-        List<SurveyCoefficient> coefficients = coefficientRepository.findByReportPeriodIdInAndKind(
-                periodIds, SurveyCoefficient.Kind.AP_TDIA);
 
         // Gộp theo khoá — mỗi khoá có tối đa ba "ô" (Đất CN / Đất SX / Than),
         // mỗi ô có thể lặp lại qua nhiều kỳ trong tháng nên cộng dồn Tổng.

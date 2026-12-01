@@ -58,5 +58,6 @@ public class MatrixGridResponse {
         String label;
         BigDecimal numericValue;
         int sortOrder;
+        String aux;
     }
 }

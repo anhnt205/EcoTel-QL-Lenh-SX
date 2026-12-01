@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useDraftResume } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
@@ -29,6 +30,7 @@ export default function FuelNormYearsPage() {
   const years = useMemo(() => groupIntoYears(data ?? []), [data]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  useDraftResume((k) => k === "fuel-norm-add", () => setCreateOpen(true)); // mở từ nút "Bản nháp"
   const [editKey, setEditKey] = useState<string | null>(null);
   const [copyKey, setCopyKey] = useState<string | null>(null);
   const yearEdit = years.find((y) => y.key === editKey);

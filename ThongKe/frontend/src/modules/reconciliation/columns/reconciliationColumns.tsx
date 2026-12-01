@@ -14,11 +14,9 @@ import { ReconciliationHistoryPopover } from "@/modules/reconciliation/component
 import {
   Check,
   AlertTriangle,
-  Trash2,
   Send,
   MessageSquare,
   Clock,
-  FileEdit,
   Save,
   X,
 } from "lucide-react";
@@ -514,7 +512,7 @@ export function createReconciliationColumns(
         },
         {
           id: "transLoadStatus",
-          header: "Tải trọng",
+          header: "Roda",
           cell: ({ row }) => {
             const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
               meta();
@@ -696,7 +694,7 @@ export function createReconciliationColumns(
         },
         {
           id: "miningLoadStatus",
-          header: "Tải trọng",
+          header: "Roda",
           cell: ({ row }) => {
             const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
               meta();
@@ -845,7 +843,7 @@ export function createReconciliationColumns(
                 ) : isApproved ? (
                   <div
                     className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center"
-                    title="Đã duyệt"
+                    title="Khớp — đã tính sản lượng"
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
@@ -905,132 +903,25 @@ export function createReconciliationColumns(
                   ? bRow?.excavationStatus
                   : undefined;
 
-            // ── Vai trò THỐNG KÊ: Người Điều Hành (Gộp Duyệt, Sửa, Xóa thành icon) ──
+            // ── Vai trò THỐNG KÊ: CHỈ XEM (2026-11-30, chủ dự án: "Nhân viên phòng Thống kê sẽ chỉ vào nhìn thôi chứ không
+            // thao tác duyệt nữa") — không Duyệt / Yêu cầu sửa / Xoá; chỉ hiện trạng thái. Cặp khớp hệ thống tự tính, hai
+            // đơn vị tự sửa sai lệch ở đây hoặc ở Nhập liệu.
             if (currentRole === "ROLE_STATISTICIAN") {
-              const isRevisionRequested = status === "REVISION_REQUESTED";
-              // Cặp ghép không chắc chắn -> khoá luôn "Yêu cầu chỉnh sửa"
-              // (không riêng "Duyệt") — sửa dữ liệu dựa trên 1 liên kết tuỳ ý
-              // (có thể sai cặp) cũng vô nghĩa/gây nhầm y hệt duyệt nhầm.
-              // Quality Gate lượt 4 của Codex, 2026-09-15.
-              const isAmbiguous = !!bRow?.pairingAmbiguous;
-              const editDisabled = isRevisionRequested || isAmbiguous;
-
-              const editButton = (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={editDisabled}
-                  onClick={() =>
-                    !editDisabled && setRequestModalItem(item)
-                  }
-                  className={`h-7 w-7 p-0 rounded-lg shadow-2xs transition-all ${
-                    editDisabled
-                      ? "opacity-50 cursor-not-allowed border-amber-200 text-amber-600 bg-amber-50/50 dark:border-amber-900/50 dark:text-amber-400 dark:bg-amber-950/20"
-                      : "border-blue-200 text-blue-700 hover:bg-blue-50/70 hover:border-blue-300 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/40"
-                  }`}
-                  title={
-                    isAmbiguous
-                      ? "Cặp ghép không chắc chắn — cần làm rõ dữ liệu trước"
-                      : isRevisionRequested
-                        ? "Đang chờ đơn vị sửa lại"
-                        : "Yêu cầu chỉnh sửa"
-                  }
-                >
-                  <FileEdit className="w-3.5 h-3.5" />
-                </Button>
-              );
-
-              const editButtonWithTooltip = item.requestNote ? (
-                <CustomNoteTooltip
-                  note={item.requestNote}
-                  title={
-                    isRevisionRequested
-                      ? "Đang chờ sửa – Ghi chú đã gửi:"
-                      : "Ghi chú yêu cầu sửa:"
-                  }
-                >
-                  {editButton}
-                </CustomNoteTooltip>
-              ) : (
-                editButton
-              );
-
-              if (status === "APPROVED") {
-                // Đã duyệt: hiện dấu tích + VẪN GIỮ nút "Yêu cầu chỉnh sửa".
-                // Trước đây ẩn nút này đi, thành ra dòng đã duyệt bị khoá chết:
-                // backend chặn sửa chuyến đã duyệt (QĐ-17) mà Thống kê lại
-                // không còn đường gửi yêu cầu sửa — không ai sửa lại được số
-                // liệu đã duyệt nữa. Chốt 2026-09-09.
-                return (
-                  <div className="flex items-center justify-center gap-1.5">
-                    <span
-                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                      title="Đã duyệt"
-                    >
-                      <Check className="w-4 h-4 stroke-[2.5]" />
-                    </span>
-                    {editButtonWithTooltip}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        onDeleteItem?.(item.id);
-                        toast.success("Đã xóa bản ghi đối chiếu!");
-                      }}
-                      className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-all"
-                      title="Xóa bản ghi"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                );
-              }
-
-              // Chưa đủ dữ liệu 2 bên (1 bên chưa nhập) HOẶC dữ liệu 2 bên
-              // chưa khớp (Loại hàng/Số chuyến lệch nhau) thì KHÔNG cho
-              // duyệt — dùng đúng meta().isMatched, cùng logic đang quyết
-              // định tam giác cảnh báo ở cột "Sai lệch", để 2 chỗ không bao
-              // giờ lệch nhau. Chốt 2026-09-10. Cặp ghép KHÔNG chắc chắn
-              // (pairingAmbiguous) cũng chặn — backend đã từ chối duyệt cho
-              // cặp này ở API, khoá nút ở đây để người dùng không bấm vô ích
-              // (và không hiểu nhầm là bấm được). Quality Gate lượt 4.
-              const canApprove = meta().isMatched(item) && !isAmbiguous;
-
+              void onApproveItem;
+              void setRequestModalItem;
+              void onDeleteItem;
+              const view =
+                status === "APPROVED"
+                  ? { label: "Khớp", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" }
+                  : status === "REVISION_REQUESTED"
+                    ? { label: "Cần sửa", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" }
+                    : { label: "Chưa khớp", cls: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300" };
               return (
-                <div className="flex items-center justify-center gap-1.5">
-                  <Button
-                    size="sm"
-                    disabled={!canApprove}
-                    onClick={() => {
-                      if (!canApprove) return;
-                      onApproveItem?.(item.id);
-                    }}
-                    className="h-7 w-7 p-0 bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-2xs transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-blue-600"
-                    title={
-                      isAmbiguous
-                        ? "Cặp ghép không chắc chắn — cần làm rõ dữ liệu trước khi duyệt"
-                        : canApprove
-                          ? "Duyệt bản ghi"
-                          : "Chưa đủ dữ liệu 2 bên hoặc dữ liệu chưa khớp — không thể duyệt"
-                    }
-                  >
-                    <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                  </Button>
-
-                  {editButtonWithTooltip}
-
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      onDeleteItem?.(item.id);
-                      toast.success("Đã xóa bản ghi đối chiếu!");
-                    }}
-                    className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-all"
-                    title="Xóa bản ghi"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </Button>
+                <div className="flex items-center justify-center">
+                  <span className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-xs font-semibold ${view.cls}`}>
+                    {status === "APPROVED" ? <Check className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
+                    {view.label}
+                  </span>
                 </div>
               );
             }
@@ -1070,7 +961,7 @@ export function createReconciliationColumns(
               return (
                 <div className="flex items-center justify-center">
                   <Badge className="bg-blue-600 hover:bg-blue-700 text-white gap-1 h-7.5 py-1 px-3 rounded-lg font-semibold">
-                    <Check className="w-3.5 h-3.5" /> Đã duyệt
+                    <Check className="w-3.5 h-3.5" /> Khớp
                   </Badge>
                 </div>
               );

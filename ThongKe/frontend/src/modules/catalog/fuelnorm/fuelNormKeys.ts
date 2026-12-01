@@ -100,8 +100,15 @@ export function groupColumnsByVehicleSuffix(grid: MatrixGrid): FuelNormDataset[]
     ds.columns.push({ ...col, distance: parsed.distance });
   }
   const list = Array.from(byKey.values());
+  // Thứ tự NHÓM = thứ tự đã nhập (sortOrder nhỏ nhất của cột trong nhóm); cũ chưa có thứ tự thì theo mã xe rồi hậu tố. Muốn sắp xếp thì người dùng tự bấm sắp xếp.
+  const firstOrder = (ds: FuelNormDataset) => ds.columns.reduce((m, c) => Math.min(m, typeof c.sortOrder === "number" ? c.sortOrder : Infinity), Infinity);
   list.forEach((ds) => ds.columns.sort((a, b) => a.distance - b.distance));
-  list.sort((a, b) => a.vehicleCode.localeCompare(b.vehicleCode) || a.suffix.localeCompare(b.suffix));
+  list.sort((a, b) => {
+    const fa = firstOrder(a);
+    const fb = firstOrder(b);
+    if (fa !== fb) return fa === Infinity ? 1 : fb === Infinity ? -1 : fa - fb;
+    return a.vehicleCode.localeCompare(b.vehicleCode) || a.suffix.localeCompare(b.suffix);
+  });
   return list;
 }
 

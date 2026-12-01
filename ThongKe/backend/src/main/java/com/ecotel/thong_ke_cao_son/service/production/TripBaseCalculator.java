@@ -56,6 +56,8 @@ public class TripBaseCalculator {
     private final MatrixCatalogService matrixService;
     private final CoalCoefficientService coalCoefficientService;
     private final WasteRockCoefficientService wasteRockCoefficientService;
+    /** Danh mục Mô hình MỚI (theo chủng loại hàng + khu vực xúc + kỳ hiệu lực, giá trị theo Chủng loại xe) — 2026-11-27. */
+    private final com.ecotel.thong_ke_cao_son.service.ModelPeriodService modelPeriodService;
 
     public TripBaseResult calculate(TransportReportTrip trip) {
         LocalDate date = productionDateOf(trip);
@@ -232,10 +234,36 @@ public class TripBaseCalculator {
         // Khoá cột KHÔNG phải mã trần: bảng tính ghép thêm hậu tố khu vực
         // (DA5 = mã & IF(D5="CS",".CS",".KC")), nên cột lưới là
         // "CAT777E.CS" / "CAT777E.KC". Tra bằng mã trần sẽ không khớp ô nào.
-        String columnKey = ProductionKeys.modelColumnKey(
-                vehicle.getVehicleType().getCode(), areaGroupOf(trip));
-        return matrixService.requireCell(MATRIX_MO_HINH, cargoType.getCode(), columnKey,
-                productionDateOf(trip));
+        // 2026-11-27: ưu tiên danh mục Mô hình MỚI (ModelPeriod — có trường Khu vực xúc riêng, khoá giá trị = mã Chủng
+        // loại xe trần, xem modelKeys.ts). Trước đây engine chỉ tra lưới MO_HINH cũ — người dùng khai Mô hình ở danh
+        // mục mới nên tính sản lượng luôn lỗi "Lưới MO_HINH chưa có phiên bản nào có hiệu lực".
+        LocalDate date = productionDateOf(trip);
+        String vehicleTypeCode = vehicle.getVehicleType().getCode();
+        Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
+        if (modelPeriodService != null) {
+            Optional<com.ecotel.thong_ke_cao_son.model.ModelPeriod> period =
+                    modelPeriodService.findEffective(cargoType.getId(), areaId, date);
+            if (period.isPresent()) {
+                String code = vehicleTypeCode == null ? "" : vehicleTypeCode.trim();
+                return period.get().getValues().stream()
+                        .filter(v -> v.getVehicleKey() != null && v.getVehicleKey().trim().equalsIgnoreCase(code))
+                        .map(com.ecotel.thong_ke_cao_son.model.ModelPeriodValue::getValue)
+                        .filter(java.util.Objects::nonNull)
+                        .findFirst()
+                        .orElseThrow(() -> missing(trip, "danh mục Mô hình (chủng loại hàng \"" + cargoType.getCode()
+                                + "\", hiệu lực " + period.get().getEffectiveFrom() + " – " + period.get().getEffectiveTo()
+                                + ") chưa có giá trị cho Chủng loại xe \"" + code + "\""));
+            }
+        }
+        // Không có bản Mô hình mới nào → giữ đường cũ (lưới MO_HINH, khoá có hậu tố .CS/.KC).
+        String columnKey = ProductionKeys.modelColumnKey(vehicleTypeCode, areaGroupOf(trip));
+        try {
+            return matrixService.requireCell(MATRIX_MO_HINH, cargoType.getCode(), columnKey, date);
+        } catch (com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException e) {
+            throw missing(trip, "chưa khai danh mục Mô hình có hiệu lực ngày " + date + " cho chủng loại hàng \""
+                    + cargoType.getCode() + "\"" + (trip.getExcavationArea() != null
+                    ? " (khu vực xúc \"" + trip.getExcavationArea().getCode() + "\")" : ""));
+        }
     }
 
     /** Z5 — hệ số mức tải: Roda = 2/3, đủ tải = 1, khác = phân số tự nhập. */
@@ -274,8 +302,12 @@ public class TripBaseCalculator {
         }
         // Không có tạm tính mà cũng không có danh mục thì đây LÀ lỗi chặn —
         // giữ nguyên thông báo cũ của QĐ-04 thay vì trả 0.
-        return catalog.map(DensityParameter::getDensityWet)
-                .orElseGet(() -> densityService.resolve(cargoType.getId(), areaId, date).getDensityWet());
+        DensityParameter p = catalog.orElseGet(() -> densityService.resolve(cargoType.getId(), areaId, date));
+        // Danh mục cho phép bỏ trống từng cột tỷ trọng; công thức dùng Tỷ trọng (QA) nên thiếu thì báo rõ, không trả null
+        if (p.getDensityWet() == null) {
+            throw missing(trip, "danh mục Tỷ trọng của chủng loại hàng \"" + cargoType.getCode() + "\" chưa nhập Tỷ trọng (QA)");
+        }
+        return p.getDensityWet();
     }
 
     /**

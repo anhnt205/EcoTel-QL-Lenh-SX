@@ -23,14 +23,14 @@ public class ExcavationReportRequest {
 
     private String excavationFloor;
 
-    @NotNull(message = "Nơi nhận tải là bắt buộc")
+    // 2026-11-30: không bắt buộc (form Khai thác mới nhập Nơi dỡ tải (vỉa/kho) theo từng chuyến)
     private Long receivingLocationId;
 
     private Double fuelBeginning;
     private Double fuelEnding;
     private Double fuelReceived;
 
-    @NotNull(message = "Số thẻ lương là bắt buộc")
+    // 2026-11-30: không bắt buộc (form Khai thác mới không có Số thẻ lương)
     private Long employeeId;
 
     @Valid

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { initializeAppAuth } from "./initializeAuth";
 import { LoginForm } from "@/auth/LoginForm";
 import { useAuthStore } from "@/stores/authStore";
+import { routerBasename } from "@/lib/embed";
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { loading, isAuthenticated, initAuth } = useAuthStore();
@@ -20,6 +21,15 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
         console.log("[AuthGate] Auth successful, calling initAuth...");
         initAuth();
       } else if (result.needsLogin) {
+        // 2026-11-30 (chủ dự án: "tài khoản sẽ giống như tài khoản điều phối"): chạy trong bản gộp (đường dẫn có tiền
+        // tố, vd /thong-ke) thì KHÔNG hiện màn đăng nhập riêng — chuyển sang Điều phối (/tk/...) để đăng nhập bằng tài
+        // khoản Điều phối và qua nút bật/tắt "Dùng Thống kê". Chạy độc lập ở gốc "/" mới còn màn đăng nhập riêng.
+        const base = routerBasename();
+        if (base && window.location.pathname.startsWith(base)) {
+          const rest = window.location.pathname.slice(base.length);
+          window.location.replace(rest && rest !== "/" ? `/tk${rest}${window.location.search}` : "/");
+          return;
+        }
         setNeedsLogin(true);
       } else {
         console.error("[AuthGate] Auth failed, setting error:", result.error);

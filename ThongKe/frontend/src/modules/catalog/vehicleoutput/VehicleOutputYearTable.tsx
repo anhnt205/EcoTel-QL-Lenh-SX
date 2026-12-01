@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { MatrixGrid } from "../matrix/matrixService";
+import { parseVehicleOutputKey } from "./vehicleOutputKeys";
 
 /** Một NĂM năng suất xe: gom các phiên bản lưới (đủ dòng/cột/ô) có ngày hiệu lực bắt đầu trong năm đó. */
 export interface VehicleOutputYear {
@@ -74,7 +75,15 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
       textOf={textOf}
       storageKey="view:vehicle-output"
       showCount={false}
-      columnGroups={[{ label: "Chủng loại xe + Phân loại", keys: cols.map((c) => c.key) }]}
+      // tiêu đề nhóm có nút ⋮ để lọc theo nhóm "Chủng loại xe + Phân loại" (bỏ qua hậu tố khu vực)
+      groupHeader={{
+        label: "Chủng loại xe + Phân loại",
+        keys: cols.map((c) => c.key),
+        groupOf: (k) => {
+          const p = parseVehicleOutputKey(k);
+          return p ? `${p.vehicleTypeCode}.${p.classification}` : k;
+        },
+      }}
     />
   );
 }

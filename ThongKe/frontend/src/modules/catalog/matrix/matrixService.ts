@@ -6,6 +6,8 @@ export interface MatrixAxisEntry {
   label: string;
   numericValue?: number | null;
   sortOrder: number;
+  /** Giá trị đi kèm dòng (vd Cung độ cạnh Độ dốc) — chỉ để hiển thị. */
+  aux?: string | null;
 }
 
 export interface MatrixGrid {
@@ -49,6 +51,8 @@ export interface MatrixAxisEntryInput {
   label?: string;
   numericValue?: number | null;
   sortOrder?: number;
+  /** Giá trị đi kèm dòng (vd Cung độ cạnh Độ dốc) — chỉ để hiển thị. */
+  aux?: string | null;
 }
 
 const BASE = "/matrix-catalogs";

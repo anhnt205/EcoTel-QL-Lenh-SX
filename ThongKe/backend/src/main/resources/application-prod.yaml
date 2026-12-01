@@ -40,6 +40,9 @@ app:
   # Đổi sang "portal" khi ghép lại vào Portal — không phải sửa code.
   auth:
     mode: ${AUTH_MODE:standalone}
+    # false = TẮT đăng nhập riêng của Thống kê (/api/auth/login, /refresh-local) — bản gộp với Điều phối dùng tài khoản
+    # Điều phối (token cấp qua Điều phối /auth/tk-token, có nút bật/tắt "Dùng Thống kê"). 2026-11-30.
+    local-login-enabled: ${AUTH_LOCAL_LOGIN:true}
     # BẮT BUỘC >= 32 ký tự (HS256 cần khoá 256 bit). Đặt qua biến môi
     # trường ở môi trường thật, KHÔNG commit giá trị thật vào repo.
     jwt-secret: ${AUTH_JWT_SECRET:}

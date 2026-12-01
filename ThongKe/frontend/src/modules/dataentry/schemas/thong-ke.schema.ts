@@ -134,18 +134,14 @@ export const miningSessionDraftSchema = z.object({
     .min(1, 'Máy xúc không được để trống'),
   excavatorManagementUnit: z.string().optional(),
   totalScoops: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Tầng xúc không được để trống' })
-    .refine((v) => typeof v === 'number' && v > 0, { message: 'Tầng xúc phải lớn hơn 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v > 0), { message: 'Tầng xúc phải lớn hơn 0' }), // đã bỏ khỏi Nhập liệu Khai thác (2026-11-27) — không bắt buộc
   trips: z.array(miningRecordRowSchema).min(1, 'Phải có ít nhất 1 chuyến/bản ghi'),
   initialFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu tồn đầu không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu tồn đầu phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu tồn đầu phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   receivedFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu lĩnh không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu lĩnh phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu lĩnh phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   finalFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu tồn cuối không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu tồn cuối phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu tồn cuối phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   operatorBadgeNo: z.string({ message: 'Số thẻ lương người vận hành không được để trống' })
     .trim()
     .min(1, 'Số thẻ lương người vận hành không được để trống'),
@@ -242,14 +238,11 @@ export const transportSessionDraftSchema = z.object({
   equipmentUnit: z.string().optional(),
   vehicleType: z.string().optional(),
   initialFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu tồn đầu không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu tồn đầu phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu tồn đầu phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   receivedFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu lĩnh không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu lĩnh phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu lĩnh phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   finalFuel: z.union([z.number(), z.literal('')])
-    .refine((v) => v !== '', { message: 'Nhiên liệu tồn cuối không được để trống' })
-    .refine((v) => typeof v === 'number' && v >= 0, { message: 'Nhiên liệu tồn cuối phải lớn hơn hoặc bằng 0' }),
+    .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu tồn cuối phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-11-27)
   operatorBadgeNo: z.string({ message: 'Số thẻ lương người vận hành không được để trống' })
     .trim()
     .min(1, 'Số thẻ lương người vận hành không được để trống'),

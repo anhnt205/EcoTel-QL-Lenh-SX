@@ -48,6 +48,12 @@ public class TransportReportTripResponse {
 
     private Long cargoTypeId;
     private String cargoTypeName;
+    // 2026-11-30: mã để bảng Nhập liệu hiển thị MÃ (chủ dự án: "ở bảng thì hiện mã")
+    private String cargoTypeCode;
+    private String excavationAreaCode;
+    private String excavatorDeviceCode;
+    private String loadingPointCode;
+    private String unloadingPointCode;
     private Long cargoGroupId;
     private String cargoGroupName;
 

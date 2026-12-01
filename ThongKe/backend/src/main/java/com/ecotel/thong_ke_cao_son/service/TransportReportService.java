@@ -100,8 +100,17 @@ public class TransportReportService {
         return user.getDepartmentId();
     }
 
+    /** Khoá sổ hằng tháng (2026-11-30) — tiêm qua setter để test đơn vị cũ không phải đổi; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EditLockService editLockService;
+
+    private void assertEditable(LocalDate... dates) {
+        if (editLockService != null) editLockService.assertEditable(dates);
+    }
+
     @Transactional
     public TransportReportResponse create(TransportReportRequest request) {
+        assertEditable(request.getReportDate());
         TransportReport report = transportReportMapper.toEntity(request);
         applyRelations(report, request);
         report.recalculateFuelUsed();
@@ -130,6 +139,7 @@ public class TransportReportService {
         // nguồn ở đây, xe đích vẫn ở applyRelations như cũ (không đổi).
         assertDepartmentAccess(report.getVehicle().getDepartment() != null
                 ? report.getVehicle().getDepartment().getId() : null);
+        assertEditable(report.getReportDate(), request.getReportDate());
 
         transportReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -191,6 +201,7 @@ public class TransportReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertDepartmentAccess(report.getVehicle().getDepartment() != null
                 ? report.getVehicle().getDepartment().getId() : null);
+        assertEditable(report.getReportDate());
         transportReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
     }
@@ -208,6 +219,8 @@ public class TransportReportService {
     private TransportReportTrip buildTrip(TransportReport report, TransportReportTripRequest tripReq) {
         TransportReportTrip trip = transportReportMapper.toTripEntity(tripReq);
         trip.setTransportReport(report);
+        // 2026-11-30 (chủ dự án: bỏ nút "Báo chuyến"): lưu là vào Đối chiếu NGAY — hai bên thấy số liệu của nhau, khớp thì tự tính sản lượng
+        trip.setStatus(ApprovalStatus.PENDING);
 
         trip.setRainyDay(tripReq.getRainyDay() != null ? tripReq.getRainyDay() : false);
         trip.setSupplementaryVehicle(tripReq.getSupplementaryVehicle() != null ? tripReq.getSupplementaryVehicle() : false);
@@ -267,6 +280,7 @@ public class TransportReportService {
         }
         reports.forEach(r -> assertDepartmentAccess(
                 r.getVehicle().getDepartment() != null ? r.getVehicle().getDepartment().getId() : null));
+        assertEditable(reports.stream().map(TransportReport::getReportDate).toArray(LocalDate[]::new));
         transportReportRepository.deleteAll(reports);
         reconciliationEventPublisher.publishChanged();
         return BulkDeleteResponse.builder()
@@ -310,17 +324,14 @@ public class TransportReportService {
                     ? targetVehicle.getDepartment().getId() : null);
         }
 
-        // Chốt 2026-09-09: chuyến đã duyệt đối chiếu không được sửa trực tiếp ở
-        // nhập liệu nữa — phải để Thống kê gửi yêu cầu sửa (chuyển trạng thái
-        // sang REVISION_REQUESTED) trước, mới được sửa + gửi lại.
-        if (trip.getStatus() == ApprovalStatus.APPROVED) {
-            throw new BadRequestException(
-                    "Chuyến đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
-        }
+        // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): bỏ chốt 2026-09-09 "đã duyệt thì không
+        // được sửa" — chuyến đã khớp sửa được (cặp được mở lại trong syncTripStatusToPending), chỉ chặn tháng đã khoá sổ.
+        assertEditable(trip.getTransportReport().getReportDate(), request.getReportDate());
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
-        trip.setStatus(ApprovalStatus.PENDING);
+        // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
+        trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         transportReportTripRepository.save(trip);
 
         // Sync reconciliation decision về PENDING
@@ -402,10 +413,13 @@ public class TransportReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
                 ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+        assertEditable(trip.getTransportReport().getReportDate());
 
-        // Xóa reconciliation decision liên quan trước
-        reconciliationDecisionRepository.findByTransportReportTrip_Id(tripId)
-                .ifPresent(reconciliationDecisionRepository::delete);
+        // Xóa reconciliation decision liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
+        reconciliationDecisionRepository.findByTransportReportTrip_Id(tripId).ifPresent(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+            reconciliationDecisionRepository.delete(d);
+        });
 
         TransportReport report = trip.getTransportReport();
         report.getTrips().remove(trip);
@@ -427,13 +441,12 @@ public class TransportReportService {
             assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
                     ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
 
-            if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                throw new BadRequestException(
-                        "Chuyến #" + item.getId() + " đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
-            }
+            // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
+            assertEditable(trip.getTransportReport().getReportDate());
 
             updateTripFields(trip, item.getData());
-            trip.setStatus(ApprovalStatus.PENDING);
+            // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
+            trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
             results.add(transportReportMapper.toTripResponse(trip));
 
             // Sync reconciliation decision về PENDING
@@ -447,6 +460,28 @@ public class TransportReportService {
         return results;
     }
 
+    /**
+     * "Báo chuyến": chuyển các chuyến NHÁP (DRAFT) sang Chờ duyệt (PENDING) để vào Đối chiếu.
+     * Chuyến không còn là nháp (đã báo / đã duyệt / đang yêu cầu sửa) thì bỏ qua — báo lại nhiều lần không đổi gì.
+     * @return số chuyến đã báo
+     */
+    @Transactional
+    public int submitTrips(List<Long> tripIds) {
+        List<TransportReportTrip> trips = transportReportTripRepository.findAllById(tripIds);
+        int submitted = 0;
+        for (TransportReportTrip trip : trips) {
+            assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
+                    ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+            if (trip.getStatus() != ApprovalStatus.DRAFT) continue;
+            trip.setStatus(ApprovalStatus.PENDING);
+            reconciliationService.syncTripStatusToPending(trip.getId(), true);
+            submitted++;
+        }
+        transportReportTripRepository.saveAll(trips);
+        if (submitted > 0) reconciliationEventPublisher.publishChanged();
+        return submitted;
+    }
+
     @Transactional
     public BulkDeleteResponse bulkDeleteTrips(List<Long> tripIds) {
         List<TransportReportTrip> trips = transportReportTripRepository.findAllById(tripIds);
@@ -457,10 +492,13 @@ public class TransportReportService {
         }
         trips.forEach(t -> assertDepartmentAccess(t.getTransportReport().getVehicle().getDepartment() != null
                 ? t.getTransportReport().getVehicle().getDepartment().getId() : null));
+        assertEditable(trips.stream().map(t -> t.getTransportReport().getReportDate()).toArray(LocalDate[]::new));
 
-        // Xóa reconciliation decisions liên quan trước
-        reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tripIds)
-                .forEach(reconciliationDecisionRepository::delete);
+        // Xóa reconciliation decisions liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
+        reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tripIds).forEach(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+            reconciliationDecisionRepository.delete(d);
+        });
 
         // Nhóm chuyến theo report
         Map<Long, List<TransportReportTrip>> tripsByReport = trips.stream()

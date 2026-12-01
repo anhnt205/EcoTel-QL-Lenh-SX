@@ -22,6 +22,14 @@ export const excavationTripReportTripRequestSchema = z.object({
     .refine((val) => !val || /^\d+\/[1-9]\d*$/.test(val), {
       message: "Chỉ chấp nhận dạng phân số không khoảng trắng, ví dụ: 1/2, 2/3",
     }),
+  // 2026-11-30: form Khai thác theo Phân loại (Than/Đất) — PHẢI có trong schema, zod bỏ mọi khoá lạ khi parse
+  classificationId: z.number().nullable().optional(),
+  excavationAreaId: z.number().nullable().optional(),
+  receivingPointId: z.number().nullable().optional(), // Nơi dỡ tải (vỉa/kho) — danh mục Nơi nhận tải
+  unloadingPointId: z.number().nullable().optional(), // Nơi chuyển đến — danh mục Nơi dỡ tải
+  surveyFactor: z.number().nullable().optional(),
+  surveyFactorSoil: z.number().nullable().optional(),
+  surveyFactorMud: z.number().nullable().optional(),
 });
 
 export const excavationTripReportRequestSchema = z.object({
@@ -33,15 +41,13 @@ export const excavationTripReportRequestSchema = z.object({
     .number({ message: "Máy xúc là bắt buộc" })
     .min(1, "Máy xúc là bắt buộc"),
   excavationFloor: z.string().nullable().optional(),
-  receivingLocationId: z
-    .number({ message: "Nơi chất tải là bắt buộc" })
-    .min(1, "Nơi chất tải là bắt buộc"),
-  fuelBeginning: z.number({ message: "Nhiên liệu tồn đầu là bắt buộc" }),
-  fuelEnding: z.number({ message: "Nhiên liệu tồn cuối là bắt buộc" }),
-  fuelReceived: z.number({ message: "Nhiên liệu lĩnh là bắt buộc" }),
-  employeeId: z
-    .number({ message: "Số thẻ lương là bắt buộc" })
-    .min(1, "Số thẻ lương là bắt buộc"),
+  // 2026-11-30: không bắt buộc (form Khai thác mới nhập Nơi dỡ tải (vỉa/kho) theo từng chuyến)
+  receivingLocationId: z.number().nullable().optional(),
+  fuelBeginning: z.number().nullable(), // để trống = null (2026-11-27: cho phép để trống nhiên liệu)
+  fuelEnding: z.number().nullable(),
+  fuelReceived: z.number().nullable(),
+  // 2026-11-30: không bắt buộc (form Khai thác mới không có Số thẻ lương)
+  employeeId: z.number().nullable().optional(),
   trips: z
     .array(excavationTripReportTripRequestSchema)
     .min(1, "Cần ít nhất 1 chuyến"),
@@ -98,6 +104,25 @@ export interface ExcavationReportTripResponse {
   cargoGroupName?: string;
   loadLevelType: "FULL_LOAD" | "RODA_2_3" | "OTHER";
   loadLevelCustomValue?: string | null;
+  // 2026-11-30: form Khai thác theo Phân loại
+  classificationId?: number | null;
+  classificationCode?: string | null;
+  classificationName?: string | null;
+  excavationAreaId?: number | null;
+  excavationAreaName?: string | null;
+  excavationAreaCode?: string | null;
+  cargoTypeCode?: string | null;
+  receivingPointId?: number | null;
+  receivingPointCode?: string | null;
+  receivingPointName?: string | null;
+  unloadingPointId?: number | null;
+  unloadingPointCode?: string | null;
+  unloadingPointName?: string | null;
+  surveyFactor?: number | null;
+  surveyFactorSoil?: number | null;
+  surveyFactorMud?: number | null;
+  /** Cột tự tính (máy chủ tính khi đọc, không lưu). */
+  metrics?: ExcavationTripMetrics | null;
 }
 
 export interface ExcavationReportResponse {
@@ -117,9 +142,9 @@ export interface ExcavationReportResponse {
   excavationFloor?: string | null;
   receivingLocationId: number;
   receivingLocationName: string;
-  fuelBeginning: number;
-  fuelEnding: number;
-  fuelReceived: number;
+  fuelBeginning: number | null;
+  fuelEnding: number | null;
+  fuelReceived: number | null;
   fuelUsed?: number;
   employeeId: number;
   employeeSalaryCode: string;
@@ -303,9 +328,9 @@ export function buildExcavationReportRequest(
     excavatorDeviceId,
     excavationFloor: sess.totalScoops !== "" ? String(sess.totalScoops) : null,
     receivingLocationId,
-    fuelBeginning: Number(sess.initialFuel),
-    fuelEnding: Number(sess.finalFuel),
-    fuelReceived: Number(sess.receivedFuel),
+    fuelBeginning: sess.initialFuel === "" ? null : Number(sess.initialFuel), // ô trống gửi null, KHÔNG thành 0
+    fuelEnding: sess.finalFuel === "" ? null : Number(sess.finalFuel),
+    fuelReceived: sess.receivedFuel === "" ? null : Number(sess.receivedFuel),
     employeeId,
     trips,
   };
@@ -358,6 +383,7 @@ export function mapReportResponseToDraft(
           ? "Roda (2/3)"
           : "Đủ tải",
       loadStatusNote: t.loadLevelCustomValue || "",
+      src: t,
     })),
   };
 }
@@ -432,6 +458,7 @@ export function mapExcavationTripResponseToDraft(
             ? "Roda (2/3)"
             : "Đủ tải",
         loadStatusNote: tripRes.loadLevelCustomValue || "",
+        src: tripRes,
       },
     ],
   };
@@ -834,3 +861,60 @@ export function useBulkDeleteExcavationTripsMutation() {
   });
 }
 
+
+/**
+ * "Báo chuyến": PUT /api/excavation-reports/trips/submit — chuyển các chuyến NHÁP (DRAFT) sang Chờ duyệt để vào Đối chiếu.
+ * Chuyến không phải nháp bị bỏ qua. Trả về số chuyến đã báo.
+ */
+export async function submitExcavationTrips(tripIds: number[]): Promise<number> {
+  const res = await api.put("/excavation-reports/trips/submit", { ids: tripIds });
+  return Number(res.data?.data ?? 0);
+}
+
+// ── 2026-11-30 (chủ dự án): form Khai thác theo Phân loại — cột TỰ TÍNH (máy chủ tính theo công thức sheet THAN/ĐẤT) ──
+
+/** Kết quả tự tính của một dòng — khớp ExcavationTripMetrics (backend). Ô null = thiếu danh mục (xem `warnings`). */
+export interface ExcavationTripMetrics {
+  kind?: "THAN" | "DAT" | null;
+  vehicleUnit?: string | null;
+  vehicleType?: string | null;
+  floorGroup?: number | null;
+  model?: number | null;
+  density?: number | null;
+  coalXit?: number | null;
+  coalXitSt1?: number | null;
+  coalXitSt2?: number | null;
+  xitM3?: number | null;
+  xitTon?: number | null;
+  xitTonSt1?: number | null;
+  xitTonSt2?: number | null;
+  coal?: number | null;
+  coalSurvey?: number | null;
+  totalM3?: number | null;
+  soilBlockM3?: number | null;
+  mudBlockM3?: number | null;
+  mudLooseM3?: number | null;
+  shiftNorm?: number | null;
+  // ĐẤT — thêm theo Book3 (Gộp vỉa, Tấn DDLT, các cột trắc địa)
+  seamGroup?: string | null;
+  ddltTon?: number | null;
+  ddltSurveyTon?: number | null;
+  totalSurveyM3?: number | null;
+  soilBlockSurveyM3?: number | null;
+  mudBlockSurveyM3?: number | null;
+  mudLooseSurveyM3?: number | null;
+  warnings?: string[];
+}
+
+/** Một dòng đang nhập gửi lên để tính trước (chưa lưu). */
+export type ExcavationMetricsPreviewItem = Partial<ExcavationTripReportTripRequest> & {
+  reportDate?: string | null;
+  excavatorDeviceId?: number | null;
+  excavationFloor?: string | null;
+};
+
+/** POST /api/excavation-reports/metrics-preview — tính các cột tự tính cho các dòng đang nhập. */
+export async function previewExcavationMetrics(items: ExcavationMetricsPreviewItem[]): Promise<ExcavationTripMetrics[]> {
+  const res = await api.post("/excavation-reports/metrics-preview", items);
+  return (res.data?.data ?? []) as ExcavationTripMetrics[];
+}

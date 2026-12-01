@@ -22,4 +22,7 @@ public class MatrixAxisEntryRequest {
     BigDecimal numericValue;
 
     Integer sortOrder;
+
+    /** Giá trị đi kèm dòng (vd Cung độ cạnh Độ dốc) — chỉ để hiển thị. */
+    String aux;
 }

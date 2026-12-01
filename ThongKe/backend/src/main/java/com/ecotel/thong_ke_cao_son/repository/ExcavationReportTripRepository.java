@@ -22,6 +22,7 @@ public interface ExcavationReportTripRepository extends JpaRepository<Excavation
             WHERE r.reportDate BETWEEN :fromDate AND :toDate
               AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
               AND (:deviceIds IS NULL OR t.vehicle.id IN :deviceIds)
+              AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT
             ORDER BY r.reportDate, t.id
             """)
     List<ExcavationReportTrip> findForReconciliation(
@@ -29,4 +30,11 @@ public interface ExcavationReportTripRepository extends JpaRepository<Excavation
             @Param("toDate") LocalDate toDate,
             @Param("shiftIds") List<Long> shiftIds,
             @Param("deviceIds") List<Long> deviceIds);
+
+    /** Các ngày có chuyến Khai thác ĐÃ BÁO, chưa duyệt (PENDING) — phạm vi tự duyệt cặp khớp (2026-11-30). */
+    @Query("""
+        SELECT DISTINCT t.excavationReport.reportDate FROM ExcavationReportTrip t
+        WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING
+        """)
+    List<LocalDate> findDistinctPendingReportDates();
 }

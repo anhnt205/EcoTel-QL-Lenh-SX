@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import "@/styles/catalog-design.css";
 
 /** Màn danh mục (cấu hình) có đường dẫn API này — để biết tạo mục thiếu vào đâu. Lấy thẳng từ `configs.ts`, không phải khai báo lại. */
-const configByPath = (path: string): CatalogConfig | undefined =>
+export const configByPath = (path: string): CatalogConfig | undefined =>
   Object.values(allConfigs).find(
     (c): c is CatalogConfig => typeof c === "object" && c !== null && (c as CatalogConfig).basePath === path && Array.isArray((c as CatalogConfig).fields),
   );
@@ -26,7 +26,7 @@ interface MissingRef {
 }
 
 /** Điền sẵn form "Thêm mới" bằng giá trị đang thiếu: mã = tên = giá trị đã dán (người dùng sửa/điền thêm được). */
-const prefillOf = (config: CatalogConfig, value: string): Record<string, unknown> => {
+export const prefillOf = (config: CatalogConfig, value: string): Record<string, unknown> => {
   const out: Record<string, unknown> = {};
   if (config.fields.some((f) => f.key === "code")) out.code = value;
   if (config.fields.some((f) => f.key === "name")) out.name = value;
@@ -34,7 +34,7 @@ const prefillOf = (config: CatalogConfig, value: string): Record<string, unknown
 };
 
 /** Tạo nhanh được không: chỉ cần mã/tên (không có trường bắt buộc nào khác phải chọn). */
-const quickCreatable = (config: CatalogConfig): boolean =>
+export const quickCreatable = (config: CatalogConfig): boolean =>
   config.fields.some((f) => f.key === "code" || f.key === "name") &&
   config.fields.filter((f) => !f.readOnly && f.required).every((f) => f.key === "code" || f.key === "name");
 

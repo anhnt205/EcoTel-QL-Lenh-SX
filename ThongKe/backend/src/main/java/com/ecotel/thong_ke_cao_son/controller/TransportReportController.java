@@ -125,6 +125,12 @@ public class TransportReportController {
         return ApiResponse.success(transportReportService.bulkDeleteTrips(request.getIds()));
     }
 
+    /** "Báo chuyến": chuyển các chuyến NHÁP đã chọn sang Chờ duyệt để vào Đối chiếu (PUT = quyền sửa "u"). Trả số chuyến đã báo. */
+    @PutMapping("/trips/submit")
+    public ApiResponse<Integer> submitTrips(@Valid @RequestBody BulkDeleteRequest request) {
+        return ApiResponse.success(transportReportService.submitTrips(request.getIds()));
+    }
+
     @GetMapping("/export")
     public ResponseEntity<byte[]> export(
             @RequestParam LocalDate fromDate,

@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { downloadWorkbook, type XlsxColumn } from "@/lib/excelBook";
 import { matrixService, type MatrixGrid } from "../matrix/matrixService";
 import { cellText, parseMatrixRows } from "../matrix/matrixExcel";
 import { parseColumnKey, parseVehicleSuffixKey } from "./fuelNormKeys";
@@ -164,7 +165,7 @@ export async function importFuelNormExcel(grid: MatrixGrid, file: File): Promise
  * giữa hai danh sách — dòng thừa của danh sách ngắn hơn để trống, đúng
  * hình dạng bảng gốc (hai cột tham chiếu độc lập, không phải cặp khoá).
  */
-export function downloadFuelNormExcel(grid: MatrixGrid): void {
+export async function downloadFuelNormExcel(grid: MatrixGrid): Promise<void> {
   const distances = Array.from(
     new Set(
       grid.cols
@@ -173,7 +174,6 @@ export function downloadFuelNormExcel(grid: MatrixGrid): void {
     ),
   ).sort((a, b) => a - b);
 
-  const header = ["Cung độ", grid.rowAxisLabel, ...grid.cols.map((c) => c.label)];
   const rowCount = Math.max(distances.length, grid.rows.length);
   const body: (string | number)[][] = [];
   for (let i = 0; i < rowCount; i++) {
@@ -185,30 +185,27 @@ export function downloadFuelNormExcel(grid: MatrixGrid): void {
     ]);
   }
 
-  const sheet = XLSX.utils.aoa_to_sheet([header, ...body]);
-  sheet["!cols"] = header.map((h, i) => ({
-    wch: i < 2 ? Math.max(String(h).length + 4, 14) : Math.max(String(h).length + 2, 12),
-  }));
-  sheet["!freeze"] = { xSplit: 2, ySplit: 1 };
+  const columns: XlsxColumn[] = [
+    { header: "Cung độ", kind: "number", width: 14, info: true, hint: "Danh sách mốc cung độ dùng chung — chỉ để tham chiếu, không nhập lại khi import." },
+    // Nhãn dòng (Độ dốc): gợi ý bằng các dòng đã có nhưng KHÔNG chặn — import tự tạo dòng chưa có
+    { header: grid.rowAxisLabel, width: 14, list: grid.rows.map((r) => r.label), strict: false },
+    ...grid.cols.map<XlsxColumn>((c) => ({ header: c.label, kind: "number", width: Math.max(String(c.label).length + 2, 12) })),
+  ];
 
-  const guide = XLSX.utils.aoa_to_sheet([
+  const guide: string[][] = [
     [`HƯỚNG DẪN NHẬP ${grid.name.toUpperCase()}`],
     [],
-    ["Cung độ", "Danh sách mốc cung độ dùng chung — chỉ để tham chiếu, KHÔNG nhập lại khi import."],
-    ["Độ dốc", "Nhãn dòng thật — đối chiếu theo cột này khi nhập."],
-    ["Cột dữ liệu", "Dạng <chủng loại xe>.<CS|KC>_<cung độ>, vd HD785-7.CS_0,05."],
-    ["Giá trị ô", grid.valueLabel],
+    ["Cung độ", "", "Danh sách mốc cung độ dùng chung — chỉ để tham chiếu, KHÔNG nhập lại khi import."],
+    ["Độ dốc", "", "Nhãn dòng thật — đối chiếu theo cột này khi nhập (chọn trong danh sách thả xuống hoặc gõ dòng mới)."],
+    ["Cột dữ liệu", "", "Dạng <chủng loại xe>.<CS|KC>_<cung độ>, vd HD785-7.CS_0,05."],
+    ["Giá trị ô", "", grid.valueLabel],
     [],
     ["Lưu ý:"],
     ["- Giữ nguyên dòng tiêu đề; cột \"Cung độ\" có hay không đều nhập được."],
+    ["- File đã chứa toàn bộ giá trị hiện có: sửa trực tiếp rồi Tải lên."],
     ["- Chủng loại xe/hậu tố/cung độ CHƯA có trong lưới sẽ tự được tạo khi import."],
     ["- Ô để TRỐNG nghĩa là chưa khai báo, KHÁC với ô ghi số 0."],
     ["- Ô đang có giá trị mà xoá trắng trong file thì khi nhập sẽ bị xoá khỏi lưới."],
-  ]);
-  guide["!cols"] = [{ wch: 14 }, { wch: 70 }];
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheet, "Luoi");
-  XLSX.utils.book_append_sheet(wb, guide, "HuongDan");
-  XLSX.writeFile(wb, `${grid.code.toLowerCase()}.xlsx`);
+  ];
+  await downloadWorkbook(`${grid.code.toLowerCase()}.xlsx`, [{ name: "Luoi", columns, rows: body, spareRows: 30, freezeCols: 2 }], guide);
 }

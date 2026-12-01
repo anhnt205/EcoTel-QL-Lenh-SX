@@ -20,6 +20,18 @@ export const ApprovalStatusBadge: React.FC<ApprovalStatusBadgeProps> = ({
   note,
   className = "",
 }) => {
+  // Chưa báo: mới lưu ở Nhập liệu, chưa vào Đối chiếu — bấm "Báo chuyến" để gửi
+  if (status === "DRAFT") {
+    return (
+      <Badge
+        variant="outline"
+        className={`bg-gray-100 text-gray-700 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 gap-1 text-xs font-semibold px-2 py-0.5 whitespace-nowrap shadow-none ${className}`}
+      >
+        <span>Chưa báo</span>
+      </Badge>
+    );
+  }
+
   if (status === "APPROVED") {
     return (
       <Badge
@@ -27,7 +39,8 @@ export const ApprovalStatusBadge: React.FC<ApprovalStatusBadgeProps> = ({
         className={`bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 gap-1 text-xs font-semibold px-2 py-0.5 whitespace-nowrap shadow-none ${className}`}
       >
         <Check className="w-3 h-3 stroke-[2.5]" />
-        <span>Đã duyệt</span>
+        {/* 2026-11-30: không còn duyệt tay — hai bên khớp thì hệ thống tự tính sản lượng */}
+        <span>Khớp</span>
       </Badge>
     );
   }
@@ -63,14 +76,14 @@ export const ApprovalStatusBadge: React.FC<ApprovalStatusBadgeProps> = ({
     return badgeElement;
   }
 
-  // Mặc định PENDING (Chờ duyệt)
+  // Mặc định PENDING: đã báo, đang ở Đối chiếu (bên kia chưa báo hoặc hai bên còn lệch)
   return (
     <Badge
       variant="outline"
       className={`bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800 gap-1 text-xs font-semibold px-2 py-0.5 whitespace-nowrap shadow-none ${className}`}
     >
       <Clock className="w-3 h-3" />
-      <span>Chờ duyệt</span>
+      <span>Đang đối chiếu</span>
     </Badge>
   );
 };

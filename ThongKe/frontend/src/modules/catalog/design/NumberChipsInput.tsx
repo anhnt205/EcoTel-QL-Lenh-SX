@@ -20,6 +20,7 @@ export function NumberChipsInput({
   maxChips = 5,
   onError,
   readOnly = false,
+  allowDuplicates = false,
 }: {
   values: string[];
   onChange: (next: string[]) => void;
@@ -28,6 +29,8 @@ export function NumberChipsInput({
   onError?: (msg: string | null) => void;
   /** Chỉ xem: không thêm/bớt số (dùng khi Chỉnh sửa — sửa dữ liệu đã có, không thêm bớt). */
   readOnly?: boolean;
+  /** Cho phép nhập trùng một số nhiều lần (vd Độ dốc lặp lại): không bỏ trùng, mỗi lần là một mục riêng. */
+  allowDuplicates?: boolean;
 }) {
   const [text, setText] = useState("");
 
@@ -42,7 +45,7 @@ export function NumberChipsInput({
         bad.push(t);
         continue;
       }
-      if (next.some((d) => Number(d) === Number(n))) continue;
+      if (!allowDuplicates && next.some((d) => Number(d) === Number(n))) continue;
       const at = next.findIndex((d) => Number(d) > Number(n));
       if (at < 0) next.push(n);
       else next.splice(at, 0, n);
@@ -54,11 +57,11 @@ export function NumberChipsInput({
 
   return (
     <div className="dist-box" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus()}>
-      {values.slice(0, maxChips).map((d) => (
-        <span key={d} className="dist-chip">
+      {values.slice(0, maxChips).map((d, i) => (
+        <span key={`${d}-${i}`} className="dist-chip">
           {d}
           {!readOnly && (
-            <button type="button" aria-label={`Bỏ ${d}`} onClick={() => onChange(values.filter((x) => x !== d))}>
+            <button type="button" aria-label={`Bỏ ${d}`} onClick={() => onChange(values.filter((_, k) => k !== i))}>
               ×
             </button>
           )}

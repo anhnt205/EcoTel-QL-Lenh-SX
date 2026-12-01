@@ -3,7 +3,6 @@ import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, Check, Pencil } from "lucide-react";
-import { ApprovalStatusBadge } from "@/modules/dataentry/components/ApprovalStatusBadge";
 
 export const getTransportTripsColumns = (
   selectedIds: Set<string>,
@@ -69,24 +68,7 @@ export const getTransportTripsColumns = (
     size: 45,
     enableSorting: false,
   },
-  {
-    // Cột riêng, ngay sau STT (đầu hàng) — trước đây nằm cuối cùng bảng,
-    // phải cuộn ngang hết mới thấy dòng nào đang chờ duyệt/cần sửa. Chốt
-    // 2026-09-10.
-    accessorKey: "status",
-    id: "status",
-    header: "Trạng thái",
-    cell: ({ row }) => (
-      <div className="flex justify-center">
-        <ApprovalStatusBadge
-          status={row.original.status}
-          note={row.original.changeRequestNote}
-        />
-      </div>
-    ),
-    size: 115,
-    enableHiding: false,
-  },
+  // 2026-11-30 (chủ dự án: "Bảng Nhập liệu đâu còn trạng thái đối chiếu/khớp/cần sửa"): bỏ cột Trạng thái — xem ở Đối chiếu
   {
     accessorFn: (row) => {
       if (row.month && row.day) {
@@ -133,14 +115,15 @@ export const getTransportTripsColumns = (
     size: 60,
   },
   {
-    accessorKey: "excavationArea",
+    // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): hiện MÃ; bỏ giá trị mẫu giả khi trống ("Khe Chàm", "KC-MX01", "Bãi sàng", "Đá", "Than")
+    accessorFn: (r) => r.excavationAreaCode || r.excavationArea || "",
     id: "excavationArea",
     header: "Khu vực xúc",
-    cell: ({ row }) => row.original.excavationArea || "Khe Chàm",
+    cell: ({ getValue }) => getValue<string>(),
     size: 110,
   },
   {
-    accessorKey: "excavatorEquipment",
+    accessorFn: (r) => r.excavatorCode || r.excavatorEquipment || "",
     id: "excavatorEquipment",
     meta: { headerTitle: "Máy xúc" },
     header: ({ column }) => (
@@ -153,18 +136,14 @@ export const getTransportTripsColumns = (
         <ArrowUpDown className="ml-1 h-3 w-3" />
       </Button>
     ),
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.excavatorEquipment || "KC-MX01"}
-      </span>
-    ),
+    cell: ({ getValue }) => <span className="font-medium">{getValue<string>()}</span>,
     size: 105,
   },
   {
-    accessorKey: "pickupLocation",
+    accessorFn: (r) => r.pickupLocationCode || r.pickupLocation || "",
     id: "pickupLocation",
     header: "Nơi nhận tải",
-    cell: ({ row }) => row.original.pickupLocation || "Bãi sàng",
+    cell: ({ getValue }) => getValue<string>(),
     size: 110,
   },
   {
@@ -221,19 +200,17 @@ export const getTransportTripsColumns = (
     size: 135,
   },
   {
-    accessorKey: "unloadLocationName",
+    accessorFn: (r) => r.unloadLocationCode || r.unloadLocationName || "",
     id: "unloadLocationName",
     header: "Nơi dỡ tải",
-    cell: ({ row }) => row.original.unloadLocationName || "Đá",
+    cell: ({ getValue }) => getValue<string>(),
     size: 135,
   },
   {
-    accessorKey: "cargoType",
+    accessorFn: (r) => r.cargoTypeCode || r.cargoType || "",
     id: "cargoType",
     header: "Loại hàng",
-    cell: ({ row }) => (
-      <span className="font-medium">{row.original.cargoType || "Than"}</span>
-    ),
+    cell: ({ getValue }) => <span className="font-medium">{getValue<string>()}</span>,
     size: 100,
   },
   {
@@ -288,7 +265,7 @@ export const getTransportTripsColumns = (
   {
     accessorKey: "loadStatus",
     id: "loadStatus",
-    header: "Tải trọng",
+    header: "Roda",
     cell: ({ row }) => (
       <span className="inline-block px-2 py-0.5 rounded text-[11px] font-medium bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800">
         {row.original.loadStatus || "Đủ tải"}

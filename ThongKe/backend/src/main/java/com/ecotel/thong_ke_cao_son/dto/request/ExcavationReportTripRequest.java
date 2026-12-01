@@ -23,4 +23,15 @@ public class ExcavationReportTripRequest {
 
     @Pattern(regexp = "^\\d+/\\d+$", message = "Giá trị mức tải phải dạng x/y, ví dụ 1/2")
     private String loadLevelCustomValue;
+
+    // ── 2026-11-30: form Khai thác theo Phân loại (Than/Đất) — đều không bắt buộc (phiếu cũ không có) ──
+    private Long classificationId;
+    private Long excavationAreaId;
+    /** Nơi dỡ tải (vỉa/kho) — danh mục Nơi nhận tải. */
+    private Long receivingPointId;
+    /** Nơi chuyển đến — danh mục Nơi dỡ tải. */
+    private Long unloadingPointId;
+    private java.math.BigDecimal surveyFactor;
+    private java.math.BigDecimal surveyFactorSoil;
+    private java.math.BigDecimal surveyFactorMud;
 }

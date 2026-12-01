@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { refLabel } from "../design/refLookup";
 import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
@@ -165,6 +166,7 @@ export function FuelAdjustAddModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const queryClient = useQueryClient();
   const [year, setYear] = useState(currentYear);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [areaGroups, setAreaGroups] = useState<AreaGroup[]>(["CS"]);
@@ -265,11 +267,15 @@ export function FuelAdjustAddModal({
     draftValue,
     open && mode === "create",
     (v) => v.rows.every((r) => !r.vehicleCode && !r.rankCode && !r.classification && Object.values(r.months).every((m) => m.every((x) => !String(x ?? "").trim()))),
+    { title: "Thêm mới Hệ số điều chỉnh NLĐM" },
+    (d) => applyDraft(d),
   );
   /** Đổ nháp vào bảng (cấp lại id vì idRef khởi đầu từ 0 sau khi tải lại trang). */
   const restoreDraft = () => {
     const d = draft.restore();
-    if (!d) return;
+    if (d) applyDraft(d);
+  };
+  const applyDraft = (d: typeof draftValue) => {
     setYear(d.year);
     setAreaGroups(d.areaGroups.length ? d.areaGroups : ["CS"]);
     setRows(d.rows.length ? d.rows.map((r) => ({ ...r, id: nextId() })) : [blankRow()]);
@@ -312,13 +318,13 @@ export function FuelAdjustAddModal({
 
   /** Nhập nhanh (ảnh/Excel): mỗi dòng nguồn = Chủng loại xe, Chất lượng, Phân loại, rồi 12 tháng (cột "HSNL điều chỉnh" phía sau tự bỏ qua) — vào nhóm khu vực chọn ĐẦU TIÊN. */
   const quickFields: CatalogField[] = [
-    { key: "vehicleCode", label: "Chủng loại xe", type: "select", required: true },
+    { key: "vehicleCode", label: "Chủng loại xe", type: "select", required: true, optionsPath: "/vehicle-fuel-classes" },
     { key: "rankCode", label: "Chất lượng", type: "select", required: true },
-    { key: "classification", label: "Phân loại", type: "select", required: true },
+    { key: "classification", label: "Phân loại", type: "select", required: true, optionsPath: "/classifications" },
     ...Array.from({ length: MONTH_COUNT }, (_, i): CatalogField => ({ key: `m${i + 1}`, label: `Tháng ${i + 1}`, type: "number" })),
   ];
   const quickOptions = {
-    vehicleCode: vehicles.map((v) => ({ value: v.code, label: v.code, alt: [v.name] })),
+    vehicleCode: vehicles.map((v) => ({ value: v.code, label: refLabel(v.code, v.name), alt: [v.name] })),
     rankCode: QUALITY_OPTIONS.map((q) => ({ value: q, label: q })),
     classification: classOptionList.map((c) => ({ value: c.value, label: c.label, alt: [c.value, c.code] })),
   };
@@ -616,7 +622,7 @@ export function FuelAdjustAddModal({
                               <option value="">Chọn xe</option>
                               {vehicleOptions(r.vehicleCode).map((v) => (
                                 <option key={v.id} value={v.code}>
-                                  {v.code}
+                                  {refLabel(v.code, v.name)}
                                 </option>
                               ))}
                             </select>
@@ -690,6 +696,10 @@ export function FuelAdjustAddModal({
         options={quickOptions}
         nounPhrase="hệ số điều chỉnh NLĐM"
         ignoreExtra
+        onOptionsChanged={() => {
+          void queryClient.invalidateQueries({ queryKey: ["vehicle-fuel-classes-options"] });
+          void queryClient.invalidateQueries({ queryKey: ["classifications-options"] });
+        }}
         onAdd={addQuickRows}
         onClose={() => setQuickOpen(false)}
       />

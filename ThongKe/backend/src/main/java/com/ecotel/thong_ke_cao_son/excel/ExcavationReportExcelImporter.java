@@ -184,6 +184,7 @@ public class ExcavationReportExcelImporter {
 
     private ExcavationReportTrip buildTrip(Map<String, String> row) {
         ExcavationReportTrip trip = new ExcavationReportTrip();
+        trip.setStatus(com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT); // nhập Excel cũng = NHÁP, "Báo chuyến" mới vào Đối chiếu
 
         trip.setVehicle(findOrThrow(deviceRepository.findByCode(row.get("vehicleCode")), "Số xe", row.get("vehicleCode")));
         trip.setTripCount(parseIntOrNull(row.get("tripCount")));

@@ -1,4 +1,7 @@
 /**
+ * [KHÔNG CÒN DÙNG từ 2026-11-26] Mô hình nay có trường Khu vực xúc riêng nên khoá cột = mã Chủng loại xe, không còn đuôi .CS/.KC;
+ * file này giữ lại chỉ để tham chiếu quy ước cũ.
+ *
  * Khoá cột "Mô hình" theo Chủng loại xe — chuỗi tự do
  * {@code <mã chủng loại xe>.<CS|KC>}, KHÔNG phải khoá ngoại (xem
  * `ModelPeriodValue.vehicleKey` phía backend). Cùng quy ước với DMNL

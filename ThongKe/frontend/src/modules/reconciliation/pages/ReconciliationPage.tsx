@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useAuthStore } from "@/stores/authStore";
 import type {
   ReconciliationItem,
   DepartmentTarget,
@@ -31,6 +32,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ReconciliationComparisonTables } from "../components/ReconciliationComparisonTables";
+import { VehicleTripSummaryTable } from "../components/VehicleTripSummaryTable";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { toast } from "sonner";
@@ -58,6 +60,10 @@ const isMatchedItem = (item: ReconciliationItem) => {
   const t = item.transportRecord;
   const m = item.miningRecord;
   if (!t || !m) return false;
+  // Dùng ĐÚNG kết quả "khớp" máy chủ tính (Loại hàng + Số chuyến + Roda — 2026-11-27 bỏ so Số thẻ lương), để nút Duyệt
+  // sáng đúng những cặp máy chủ cho duyệt (trước đây FE tự so khác BE → nút sáng nhưng bấm bị từ chối).
+  const backendMatched = (item as { backendRow?: { matched?: boolean } }).backendRow?.matched;
+  if (typeof backendMatched === "boolean") return backendMatched;
   return (
     (t.tripCount ?? 0) === (m.tripCount ?? 0) &&
     (t.cargoType || "").trim().toLowerCase() ===
@@ -92,12 +98,32 @@ export const ReconciliationPage: React.FC = () => {
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
+  // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
+  // 2026-11-30 (chủ dự án): thêm chế độ "Tổng theo xe – máy xúc" — so TỔNG số chuyến theo Ngày + Ca + Số xe + Máy xúc
+  const [viewMode, setViewMode] = useState<"trips" | "vehicles">("trips");
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
   const [isBulkRequestModalOpen, setIsBulkRequestModalOpen] = useState(false);
   const { currentRole, setRole } = useRoleStore();
+
+  // 2026-11-30 (chủ dự án: "bỏ dòng đóng vai đi, giờ bạn theo phân quyền đi"): bên được SỬA ở Đối chiếu lấy theo
+  // PHÂN QUYỀN — có quyền Sửa ở Nhập liệu Vận tải (transport-reports:u) thì sửa cột Vận tải, ở Nhập liệu Khai thác
+  // (excavation-reports:u) thì sửa cột Khai thác (máy chủ chặn đúng như vậy). Có cả hai hoặc không có cái nào → chế độ
+  // Thống kê (xem, yêu cầu sửa). Phạm vi dòng vẫn theo đơn vị.
+  const permissions = useAuthStore((s) => s.user?.permissions);
+  const canEditTransport = Boolean(permissions?.["transport-reports"]?.u);
+  const canEditMining = Boolean(permissions?.["excavation-reports"]?.u);
+  const permissionRole =
+    canEditTransport && !canEditMining
+      ? "ROLE_TRANSPORT"
+      : canEditMining && !canEditTransport
+        ? "ROLE_MINING"
+        : "ROLE_STATISTICIAN";
+  useEffect(() => {
+    if (currentRole !== permissionRole) setRole(permissionRole);
+  }, [permissionRole, currentRole, setRole]);
 
   // ponytail: confirm dialog for single & bulk approvals
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -563,96 +589,6 @@ export const ReconciliationPage: React.FC = () => {
     return Object.values(rowSelection).filter(Boolean).length;
   }, [rowSelection]);
 
-  const handleBulkApprove = async () => {
-    const selectedIds = Object.keys(rowSelection).filter(
-      (id) => rowSelection[id],
-    );
-    if (selectedIds.length === 0) {
-      toast.warning("Vui lòng chọn ít nhất một dòng để duyệt!");
-      return;
-    }
-
-    // Chưa đủ dữ liệu 2 bên (1 bên chưa nhập) HOẶC dữ liệu 2 bên chưa khớp
-    // thì KHÔNG được duyệt — dùng đúng isMatchedItem (cùng logic quyết định
-    // tam giác cảnh báo ở cột "Sai lệch" và nút Duyệt từng dòng), để "Duyệt
-    // hàng loạt" không lách được điều kiện đã chặn ở nút đơn lẻ. Bỏ qua các
-    // dòng đó thay vì chặn cả nút, vì 1 lượt chọn có thể lẫn cả dòng đủ điều
-    // kiện lẫn chưa đủ. Chốt 2026-09-10.
-    const selectedNotApproved = rawItems.filter(
-      (i) =>
-        selectedIds.includes(i.id) && i.reconciliationStatus !== "APPROVED",
-    );
-    // Bỏ qua CẢ dòng chưa khớp LẪN dòng ghép cặp không chắc chắn — cùng lý
-    // do isMatchedItem ở trên: "Duyệt hàng loạt" không được lách qua điều
-    // kiện đã chặn ở nút đơn lẻ.
-    const unapprovedItems = selectedNotApproved
-      .filter(isMatchedItem)
-      .filter((i) => !isPairingAmbiguousItem(i));
-    const skippedMismatchCount =
-      selectedNotApproved.length - unapprovedItems.length;
-
-    if (unapprovedItems.length === 0) {
-      if (skippedMismatchCount > 0) {
-        toast.warning(
-          `Không có dòng nào đủ điều kiện duyệt — ${skippedMismatchCount} dòng đã chọn còn thiếu dữ liệu 1 bên hoặc chưa khớp.`,
-        );
-      } else {
-        toast.info("Tất cả các dòng đã chọn đều đã được phê duyệt!");
-      }
-      return;
-    }
-
-    // ponytail: modal xác nhận khi duyệt nhiều bản ghi
-    const isConfirmed = await confirm({
-      title: "Xác nhận duyệt hàng loạt",
-      description: `Bạn có chắc chắn muốn phê duyệt ${unapprovedItems.length} bản ghi đối chiếu đã chọn`,
-      confirmText: `Duyệt (${unapprovedItems.length})`,
-      cancelText: "Hủy bỏ",
-      variant: "primary",
-      icon: "info",
-    });
-
-    if (!isConfirmed) return;
-
-    const unapprovedIds = unapprovedItems.map((i) => i.id);
-
-    // Optimistic
-    setRawItems((prev) =>
-      prev.map((item) =>
-        unapprovedIds.includes(item.id)
-          ? { ...item, reconciliationStatus: "APPROVED" }
-          : item,
-      ),
-    );
-    setRowSelection({});
-
-    const decisions = unapprovedItems
-      .filter((item) => (item as any).backendRow)
-      .map((item) => {
-        const bRow = (item as any).backendRow;
-        return {
-          transportReportTripId: bRow.transportReportTripId,
-          excavationReportTripId: bRow.excavationReportTripId,
-          status: "APPROVED" as const,
-        };
-      });
-    if (decisions.length > 0) {
-      try {
-        await saveDecisionsBulkMutation.mutateAsync({ decisions });
-      } catch (err: any) {
-        console.error("Lỗi khi duyệt hàng loạt:", err);
-        toast.error("Không thể lưu duyệt hàng loạt lên máy chủ!");
-        return;
-      }
-    }
-    toast.success(`Đã duyệt thành công ${unapprovedItems.length} dòng!`);
-    if (skippedMismatchCount > 0) {
-      toast.warning(
-        `Bỏ qua ${skippedMismatchCount} dòng còn thiếu dữ liệu 1 bên hoặc chưa khớp — chưa được duyệt.`,
-      );
-    }
-  };
-
   const handleBulkRequestChangeSubmit = async (
     requests: {
       rowId: string;
@@ -754,7 +690,7 @@ export const ReconciliationPage: React.FC = () => {
     },
     {
       key: "pending",
-      label: "CHỜ ĐỐI SOÁT",
+      label: "CHƯA KHỚP",
       icon: Clock,
       value: pendingCount,
       colorClasses: {
@@ -769,7 +705,7 @@ export const ReconciliationPage: React.FC = () => {
     },
     {
       key: "approved",
-      label: "ĐÃ DUYỆT",
+      label: "ĐÃ TÍNH SẢN LƯỢNG",
       icon: CheckCheck,
       value: approvedCount,
       colorClasses: {
@@ -845,49 +781,6 @@ export const ReconciliationPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Role Switcher for testing */}
-        <div className="flex items-center gap-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-1 shadow-xs">
-          <span className="text-xs font-semibold text-gray-500 pl-2 pr-1">
-            Đang đóng vai test:
-          </span>
-          {(
-            [
-              {
-                role: "ROLE_STATISTICIAN",
-                label: "Thống kê",
-                color: "bg-indigo-600 hover:bg-indigo-700",
-              },
-              {
-                role: "ROLE_TRANSPORT",
-                label: "Vận tải",
-                color: "bg-blue-600 hover:bg-blue-700",
-              },
-              {
-                role: "ROLE_MINING",
-                label: "Khai thác",
-                color: "bg-amber-600 hover:bg-amber-700",
-              },
-            ] as const
-          ).map((item) => {
-            const isSelected = currentRole === item.role;
-            return (
-              <button
-                key={item.role}
-                onClick={() => {
-                  setRole(item.role);
-                  toast.info(`Đã chuyển sang vai trò: ${item.label}`);
-                }}
-                className={`px-3 py-1.5 text-xs rounded-lg font-bold transition-all cursor-pointer ${
-                  isSelected
-                    ? `${item.color} text-white shadow-xs`
-                    : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* ══ 2. TOP FILTER BAR ═════════════════════════════════════════════ */}
@@ -1048,22 +941,34 @@ export const ReconciliationPage: React.FC = () => {
       {/* ══ 4. RECONCILIATION TABLE ═══════════════════════════════════════ */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
-            Bảng danh sách kết quả đối chiếu
-          </span>
-
-          <div className="flex items-center gap-2.5 ml-auto">
-            {selectedCount > 0 && (
-              <>
-                <Button
-                  onClick={handleBulkApprove}
-                  disabled={saveDecisionsBulkMutation.isPending}
-                  className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-blue-600 hover:bg-blue-700 text-white cursor-pointer transition-all animate-in fade-in zoom-in-95 duration-200"
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
+              Bảng danh sách kết quả đối chiếu
+            </span>
+            <div className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden text-xs font-semibold">
+              {(
+                [
+                  ["trips", "Theo chuyến"],
+                  ["vehicles", "Tổng theo xe – máy xúc"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setViewMode(k)}
+                  className={`h-8 px-3 ${viewMode === k ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
                 >
-                  <CheckCheck className="w-4 h-4" />
-                  Duyệt các dòng đã chọn ({selectedCount})
-                </Button>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
+          <div className={`flex items-center gap-2.5 ml-auto ${viewMode === "vehicles" ? "hidden" : ""}`}>
+            {/* 2026-11-30: Thống kê CHỈ XEM — không có thao tác hàng loạt */}
+            {selectedCount > 0 && currentRole !== "ROLE_STATISTICIAN" && (
+              <>
+                {/* 2026-11-30: bỏ "Duyệt các dòng đã chọn" — cặp khớp được hệ thống tự duyệt + tự tính sản lượng */}
                 <Button
                   onClick={() => {
                     const eligible = rawItems.filter(
@@ -1098,6 +1003,9 @@ export const ReconciliationPage: React.FC = () => {
           </div>
         </div>
 
+        {viewMode === "vehicles" ? (
+          <VehicleTripSummaryTable fromDate={startDate} toDate={endDate} shiftIds={shiftIds} deviceIds={deviceIds} keyword={searchKeyword} />
+        ) : (
         <ReconciliationComparisonTables
           items={displayItems}
           rowSelection={rowSelection}
@@ -1108,6 +1016,7 @@ export const ReconciliationPage: React.FC = () => {
           onRequestChangeSubmit={handleRequestChangeSubmit}
           onResubmitItem={handleResubmitItem}
         />
+        )}
 
         {/* Modal Yêu cầu sửa hàng loạt — bỏ qua các dòng ĐANG chờ đơn vị sửa
             (gửi lại lần nữa là thừa). Dòng ĐÃ DUYỆT vẫn gửi được: theo QĐ-17

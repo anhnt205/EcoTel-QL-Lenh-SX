@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useDraftResume } from "@/lib/useDraft";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { matrixService } from "../matrix/matrixService";
@@ -33,6 +34,7 @@ export default function FuelAdjustMatrix() {
   const years = useMemo(() => groupIntoYears(data ?? []), [data]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  useDraftResume((k) => k === "fuel-adjust-add", () => setCreateOpen(true)); // mở từ nút "Bản nháp"
   const [editKey, setEditKey] = useState<string | null>(null);
   const [copyKey, setCopyKey] = useState<string | null>(null);
   const yearEdit = years.find((y) => y.key === editKey);

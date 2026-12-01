@@ -1,0 +1,215 @@
+/**
+ * Xuất file Excel (.xlsx) có Ô CHỌN (combobox) lấy từ danh mục — dùng chung cho mọi màn Tải xuống (Excel) của danh mục.
+ *
+ * Vì sao dùng ExcelJS mà không dùng `xlsx` (SheetJS bản miễn phí): bản `xlsx` KHÔNG ghi được data validation (danh sách thả xuống) nên
+ * người dùng phải gõ tay tên danh mục — dễ sai chính tả, lệch mã. ExcelJS ghi được; đọc file lên vẫn dùng `xlsx` như cũ (nhẹ hơn).
+ * ExcelJS khá nặng (~1MB) nên chỉ nạp (import động) khi người dùng bấm Tải xuống.
+ *
+ * Quy ước file:
+ *  - Mỗi sheet dữ liệu: dòng 1 = tiêu đề (đúng tên cột ở màn Thêm mới), từ dòng 2 = dữ liệu đã có, sau đó là các dòng trống ĐÃ gắn sẵn
+ *    ô chọn để nhập thêm (`spareRows`).
+ *  - Mọi danh sách lựa chọn nằm ở sheet ẩn "DanhMuc" (mỗi danh sách một cột); ô chọn trỏ tới vùng đó nên không bị giới hạn 255 ký tự
+ *    của danh sách gõ trực tiếp.
+ *  - Sheet "HuongDan" ghi chú cách nhập.
+ */
+
+export type XlsxKind = "text" | "number" | "date";
+
+export interface XlsxColumn {
+  /** Tiêu đề cột — PHẢI trùng với tiêu đề mà phần Tải lên đọc. */
+  header: string;
+  width?: number;
+  kind?: XlsxKind;
+  required?: boolean;
+  /** Danh sách lựa chọn → ô hiện mũi tên thả xuống. */
+  list?: string[];
+  /** true (mặc định khi có `list`): chỉ nhận giá trị trong danh sách; false: gợi ý nhưng vẫn cho gõ giá trị khác (vd ô nhiều giá trị "A, B"). */
+  strict?: boolean;
+  /** Cột chỉ để xem/đối chiếu (tô xám), phần Tải lên bỏ qua. */
+  info?: boolean;
+  /** Ghi chú hiện khi rê chuột vào tiêu đề. */
+  hint?: string;
+}
+
+export interface XlsxSheet {
+  name: string;
+  columns: XlsxColumn[];
+  /** Mỗi dòng theo thứ tự `columns`. Số → ô số; Date → ô ngày; còn lại → chữ. */
+  rows: unknown[][];
+  /** Số dòng trống phía dưới đã gắn sẵn ô chọn/kiểm tra (mặc định 300). */
+  spareRows?: number;
+  /** Đóng băng: số cột bên trái giữ cố định (mặc định 0). Dòng tiêu đề luôn được đóng băng. */
+  freezeCols?: number;
+}
+
+const MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const HEADER_FILL = "FF1F4E79"; // xanh đậm: cột thường
+const REQUIRED_FILL = "FFC55A11"; // cam: cột bắt buộc
+const INFO_FILL = "FF7F7F7F"; // xám: cột chỉ xem
+
+/** Cột Excel (1 = A) → chữ cái, dùng dựng địa chỉ vùng danh sách. */
+export function colLetter(n: number): string {
+  let s = "";
+  let x = n;
+  while (x > 0) {
+    const m = (x - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    x = Math.floor((x - 1) / 26);
+  }
+  return s;
+}
+
+/** "yyyy-MM-dd" → Date (UTC) để ô hiện đúng ngày, không lệch múi giờ. */
+export function isoToExcelDate(iso: unknown): Date | string {
+  const s = String(iso ?? "").trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (!m) return s;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+}
+
+function sheetName(name: string): string {
+  // Excel: tối đa 31 ký tự, không có \ / ? * [ ] :
+  return name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";
+}
+
+/**
+ * Dựng workbook và tải về trình duyệt.
+ * @param guide các dòng của sheet "HuongDan" (mỗi dòng là mảng ô).
+ */
+export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], guide?: string[][]): Promise<void> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Thống kê Cao Sơn";
+
+  // Sheet ẩn chứa các danh sách lựa chọn (tạo SAU các sheet dữ liệu để dữ liệu nằm trước, nhưng cần biết vùng trước khi gắn validation
+  // → gom danh sách trước, ghi ra sau).
+  const lists: string[][] = [];
+  const listHeaders: string[] = [];
+  const listRef = (header: string, values: string[]): string => {
+    const clean = Array.from(new Set(values.map((v) => String(v ?? "").trim()).filter(Boolean)));
+    const idx = lists.length;
+    lists.push(clean);
+    listHeaders.push(header);
+    // dòng 1 của sheet DanhMuc là tên danh sách; giá trị từ dòng 2
+    return `DanhMuc!$${colLetter(idx + 1)}$2:$${colLetter(idx + 1)}$${Math.max(clean.length + 1, 2)}`;
+  };
+
+  for (const s of sheets) {
+    const ws = wb.addWorksheet(sheetName(s.name), {
+      views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }],
+    });
+    ws.columns = s.columns.map((c) => ({ width: c.width ?? Math.max(c.header.length + 4, 16) }));
+
+    // Tiêu đề
+    const head = ws.getRow(1);
+    s.columns.forEach((c, i) => {
+      const cell = head.getCell(i + 1);
+      cell.value = c.header;
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.info ? INFO_FILL : c.required ? REQUIRED_FILL : HEADER_FILL } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      const tip = [c.required ? "Bắt buộc." : "", c.info ? "Chỉ để xem — không nhập." : "", c.hint ?? ""].filter(Boolean).join(" ");
+      if (tip) cell.note = tip;
+    });
+    head.height = 30;
+
+    // Dữ liệu đã có
+    s.rows.forEach((r, ri) => {
+      const row = ws.getRow(ri + 2);
+      s.columns.forEach((c, ci) => {
+        const v = r[ci];
+        if (v === undefined || v === null || v === "") return;
+        const cell = row.getCell(ci + 1);
+        if (c.kind === "number" && typeof v !== "number") {
+          const n = Number(String(v).replace(",", "."));
+          cell.value = Number.isNaN(n) ? String(v) : n;
+        } else {
+          cell.value = v as never;
+        }
+      });
+    });
+
+    // Định dạng + ô chọn/kiểm tra cho cả dòng dữ liệu lẫn dòng trống phía dưới
+    const total = s.rows.length + (s.spareRows ?? 300);
+    s.columns.forEach((c, ci) => {
+      const col = ci + 1;
+      const ref = c.list && c.list.length > 0 ? listRef(c.header, c.list) : null;
+      const strict = c.strict ?? true;
+      for (let r = 2; r <= total + 1; r++) {
+        const cell = ws.getCell(r, col);
+        if (c.info) {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+          continue;
+        }
+        if (c.kind === "date") cell.numFmt = "dd/mm/yyyy";
+        if (ref) {
+          cell.dataValidation = {
+            type: "list",
+            allowBlank: true,
+            formulae: [ref],
+            showErrorMessage: true,
+            errorStyle: strict ? "stop" : "information",
+            errorTitle: "Giá trị chưa có trong danh mục",
+            error: strict ? "Hãy chọn một giá trị trong danh sách thả xuống." : "Giá trị này chưa có trong danh sách gợi ý — vẫn dùng được nếu đúng.",
+          };
+        } else if (c.kind === "number") {
+          cell.dataValidation = {
+            type: "decimal",
+            operator: "between",
+            allowBlank: true,
+            formulae: [-1e15, 1e15],
+            showErrorMessage: true,
+            errorStyle: "stop",
+            errorTitle: "Không phải số",
+            error: "Ô này chỉ nhận số.",
+          };
+        } else if (c.kind === "date") {
+          cell.dataValidation = {
+            type: "date",
+            operator: "greaterThan",
+            allowBlank: true,
+            formulae: [new Date(Date.UTC(1900, 0, 1))],
+            showErrorMessage: true,
+            errorStyle: "stop",
+            errorTitle: "Không phải ngày",
+            error: "Nhập ngày dạng dd/MM/yyyy.",
+          };
+        }
+      }
+    });
+
+    ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: Math.max(s.columns.length, 1) } };
+  }
+
+  if (guide?.length) {
+    const g = wb.addWorksheet("HuongDan");
+    g.columns = [{ width: 30 }, { width: 14 }, { width: 80 }];
+    guide.forEach((line, i) => {
+      const row = g.addRow(line);
+      if (i === 0) row.font = { bold: true, size: 13 };
+    });
+  }
+
+  if (lists.length > 0) {
+    const dm = wb.addWorksheet("DanhMuc", { state: "hidden" });
+    lists.forEach((vals, i) => {
+      dm.getCell(1, i + 1).value = listHeaders[i];
+      vals.forEach((v, r) => {
+        dm.getCell(r + 2, i + 1).value = v;
+      });
+      dm.getColumn(i + 1).width = 28;
+    });
+  }
+
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: MIME });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

@@ -124,13 +124,8 @@ export function useEntryPageLogic<
       return true;
     }
 
-    if (
-      selectedTripRow.status === "APPROVED" ||
-      selectedTripRow.status === "DA_DUYET"
-    ) {
-      toast.warning("Không thể chỉnh sửa chuyến đã được duyệt!");
-      return true;
-    }
+    // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa"): chuyến đã khớp cũng sửa được — máy chủ mở lại cặp để so lại;
+    // chỉ tháng đã khoá sổ (cài đặt Khoá sổ hằng tháng) mới bị máy chủ từ chối.
 
     const tripId =
       (selectedTripRow as any)?.tripId ??
@@ -219,15 +214,7 @@ export function useEntryPageLogic<
       return;
     }
 
-    // Kiểm tra xem có bản ghi đã duyệt trong danh sách chọn không
-    const hasApprovedRecord = selectedRows.some(
-      (r) => r.status === "APPROVED" || r.status === "DA_DUYET",
-    );
-
-    if (hasApprovedRecord) {
-      toast.warning("Không thể chỉnh sửa các bản ghi đã được duyệt!");
-      return;
-    }
+    // 2026-11-30: chuyến đã khớp cũng sửa được (máy chủ chỉ chặn tháng đã khoá sổ)
 
     const toastId = toast.loading(
       selectedIdsArray.length === 1
@@ -303,14 +290,7 @@ export function useEntryPageLogic<
         return;
       }
 
-      const hasApprovedRecord = selectedTrips.some(
-        (r) => r.status === "APPROVED" || r.status === "DA_DUYET",
-      );
-
-      if (hasApprovedRecord) {
-        toast.warning("Không thể xóa các chuyến đã được duyệt!");
-        return;
-      }
+      // 2026-11-30: chuyến đã khớp cũng xoá được (máy chủ mở lại bên kia của cặp; chỉ chặn tháng đã khoá sổ)
 
       const description = deleteDialogDescription
         ? deleteDialogDescription(tripIds.length)
@@ -371,15 +351,7 @@ export function useEntryPageLogic<
       return;
     }
 
-    // Kiểm tra xem có bản ghi đã duyệt trong danh sách chọn không
-    const hasApprovedRecord = selectedRows.some(
-      (r) => r.status === "APPROVED" || r.status === "DA_DUYET",
-    );
-
-    if (hasApprovedRecord) {
-      toast.warning("Không thể xóa các bản ghi đã được duyệt!");
-      return;
-    }
+    // 2026-11-30: chuyến đã khớp cũng xoá được (máy chủ chỉ chặn tháng đã khoá sổ)
 
     const description = deleteDialogDescription
       ? deleteDialogDescription(selectedIdsArray.length)

@@ -189,6 +189,7 @@ public class TransportReportExcelImporter {
 
     private TransportReportTrip buildTrip(Map<String, String> row) {
         TransportReportTrip trip = new TransportReportTrip();
+        trip.setStatus(com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT); // nhập Excel cũng = NHÁP, "Báo chuyến" mới vào Đối chiếu
 
         trip.setRainyDay("x".equalsIgnoreCase(row.get("rainyDay")));
         trip.setSupplementaryVehicle("x".equalsIgnoreCase(row.get("supplementaryVehicle")));

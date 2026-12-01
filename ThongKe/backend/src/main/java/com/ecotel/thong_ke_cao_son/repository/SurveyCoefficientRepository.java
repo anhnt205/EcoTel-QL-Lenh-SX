@@ -22,4 +22,11 @@ public interface SurveyCoefficientRepository extends JpaRepository<SurveyCoeffic
     @Modifying
     @Query("DELETE FROM SurveyCoefficient c WHERE c.reportPeriod.id = :periodId")
     int deleteByPeriod(@Param("periodId") Long periodId);
+
+    /** Hệ số của lượt tính theo THÁNG (không gắn kỳ, 2026-11-30) — màn Áp trắc địa. */
+    List<SurveyCoefficient> findByCalcMonthAndKind(java.time.LocalDate calcMonth, SurveyCoefficient.Kind kind);
+
+    @Modifying
+    @Query("DELETE FROM SurveyCoefficient c WHERE c.calcMonth = :calcMonth")
+    int deleteByCalcMonth(@Param("calcMonth") java.time.LocalDate calcMonth);
 }

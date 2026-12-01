@@ -159,6 +159,9 @@ export const ReconciliationComparisonTables: React.FC<
     const t = item.transportRecord;
     const m = item.miningRecord;
     if (!t || !m) return false;
+    // Dùng ĐÚNG kết quả "khớp" máy chủ tính (Loại hàng + Số chuyến + Roda; 2026-11-27 bỏ so Số thẻ lương) — cùng ReconciliationPage.isMatchedItem
+    const backendMatched = (item as { backendRow?: { matched?: boolean } }).backendRow?.matched;
+    if (typeof backendMatched === "boolean") return backendMatched;
     const sameTrips = (t.tripCount ?? 0) === (m.tripCount ?? 0);
     const sameCargo =
       (t.cargoType || "").trim().toLowerCase() ===

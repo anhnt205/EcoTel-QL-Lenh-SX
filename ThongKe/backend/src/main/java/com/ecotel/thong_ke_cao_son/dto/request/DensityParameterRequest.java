@@ -26,10 +26,8 @@ public class DensityParameterRequest {
     @NotNull(message = "Đến ngày là bắt buộc")
     LocalDate effectiveTo;
 
-    @NotNull(message = "Tỷ trọng (quy ẩm) là bắt buộc")
     BigDecimal densityWet;
 
-    @NotNull(message = "Tỷ trọng (không quy ẩm) là bắt buộc")
     BigDecimal densityDry;
 
     String note;

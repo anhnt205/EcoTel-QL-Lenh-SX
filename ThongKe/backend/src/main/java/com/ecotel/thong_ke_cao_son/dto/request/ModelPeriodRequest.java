@@ -19,6 +19,9 @@ public class ModelPeriodRequest {
     @NotNull(message = "Chủng loại hàng là bắt buộc")
     Long cargoTypeId;
 
+    /** Khu vực xúc; để trống = áp cho mọi khu vực. */
+    Long excavationAreaId;
+
     @NotNull(message = "Từ ngày là bắt buộc")
     LocalDate effectiveFrom;
 
@@ -27,7 +30,7 @@ public class ModelPeriodRequest {
 
     String note;
 
-    /** Khoá {@code <mã chủng loại xe>.<CS|KC>} → giá trị (m3/chuyến). */
+    /** Khoá = mã chủng loại xe (không đuôi .CS/.KC từ 2026-11-26; khu vực xúc là trường riêng) → giá trị (m3/chuyến). */
     @NotEmpty(message = "Chưa nhập giá trị cho chủng loại xe nào")
     Map<String, BigDecimal> values;
 }

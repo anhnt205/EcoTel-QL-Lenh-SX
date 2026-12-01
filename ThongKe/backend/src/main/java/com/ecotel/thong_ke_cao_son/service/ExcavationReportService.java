@@ -91,8 +91,99 @@ public class ExcavationReportService {
         return user.getDepartmentId();
     }
 
+    // 2026-11-30 (chủ dự án): form Khai thác theo Phân loại — danh mục cho các trường mới của chuyến. Tiêm qua trường
+    // (không bắt buộc) để test đơn vị cũ dựng service bằng constructor không phải đổi.
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.repository.ClassificationRepository classificationRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.repository.ExcavationAreaRepository excavationAreaRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.repository.ReceivingPointRepository receivingPointRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.repository.UnloadingPointRepository unloadingPointRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExcavationTripMetricsService metricsService;
+
+    /** Gán các trường của form Khai thác theo Phân loại (đều không bắt buộc — id trống thì để trống). */
+    private void applyClassifiedFields(ExcavationReportTrip trip, ExcavationReportTripRequest r) {
+        trip.setClassification(ref(classificationRepository, r.getClassificationId(), "Phân loại"));
+        trip.setExcavationArea(ref(excavationAreaRepository, r.getExcavationAreaId(), "Khu vực xúc"));
+        trip.setReceivingPoint(ref(receivingPointRepository, r.getReceivingPointId(), "Nơi dỡ tải (vỉa/kho)"));
+        trip.setUnloadingPoint(ref(unloadingPointRepository, r.getUnloadingPointId(), "Nơi chuyển đến"));
+        trip.setSurveyFactor(r.getSurveyFactor());
+        trip.setSurveyFactorSoil(r.getSurveyFactorSoil());
+        trip.setSurveyFactorMud(r.getSurveyFactorMud());
+    }
+
+    private <T> T ref(JpaRepository<T, Long> repo, Long id, String label) {
+        if (id == null) return null;
+        if (repo == null) throw new IllegalStateException("Thiếu danh mục " + label);
+        return getOrThrow(repo, id, label);
+    }
+
+    /** Tính trước cột tự tính cho các dòng đang nhập (chưa lưu) — id không tồn tại thì coi như trống. */
+    @Transactional(readOnly = true)
+    public List<com.ecotel.thong_ke_cao_son.dto.response.ExcavationTripMetrics> previewMetrics(
+            List<com.ecotel.thong_ke_cao_son.dto.request.ExcavationMetricsPreviewItem> items) {
+        if (metricsService == null) return List.of();
+        ExcavationTripMetricsService.Cache cache = new ExcavationTripMetricsService.Cache();
+        java.util.Map<Long, Device> devices = new java.util.HashMap<>();
+        java.util.Map<Long, CargoType> cargos = new java.util.HashMap<>();
+        java.util.Map<Long, String> classCodes = new java.util.HashMap<>();
+        List<com.ecotel.thong_ke_cao_son.dto.response.ExcavationTripMetrics> out = new ArrayList<>();
+        for (var it : items) {
+            Device vehicle = it.getVehicleId() == null ? null
+                    : devices.computeIfAbsent(it.getVehicleId(), id -> deviceRepository.findById(id).orElse(null));
+            CargoType cargo = it.getCargoTypeId() == null ? null
+                    : cargos.computeIfAbsent(it.getCargoTypeId(), id -> cargoTypeRepository.findById(id).orElse(null));
+            String classCode = it.getClassificationId() == null || classificationRepository == null ? null
+                    : classCodes.computeIfAbsent(it.getClassificationId(),
+                            id -> classificationRepository.findById(id).map(c -> c.getCode()).orElse(null));
+            out.add(metricsService.compute(new ExcavationTripMetricsService.Input(
+                    it.getReportDate(), classCode, vehicle, it.getExcavatorDeviceId(), cargo,
+                    it.getExcavationAreaId(), it.getUnloadingPointId(), it.getTripCount(),
+                    it.getLoadLevelType(), it.getLoadLevelCustomValue(), it.getExcavationFloor(), it.getSurveyFactor(),
+                    it.getReceivingPointId() == null || receivingPointRepository == null ? null
+                            : receivingPointRepository.findById(it.getReceivingPointId()).orElse(null),
+                    it.getSurveyFactorSoil(), it.getSurveyFactorMud()), cache));
+        }
+        return out;
+    }
+
+    /** Phiếu + các chuyến, mỗi chuyến kèm cột tự tính. */
+    private ExcavationReportResponse toFullResponse(ExcavationReport report) {
+        ExcavationReportResponse resp = excavationReportMapper.toResponse(report);
+        if (metricsService != null && resp.getTrips() != null) {
+            java.util.Map<Long, ExcavationReportTrip> byId = new java.util.HashMap<>();
+            report.getTrips().forEach(t -> byId.put(t.getId(), t));
+            ExcavationTripMetricsService.Cache cache = new ExcavationTripMetricsService.Cache();
+            resp.getTrips().forEach(tr -> {
+                ExcavationReportTrip t = byId.get(tr.getId());
+                if (t != null) tr.setMetrics(metricsService.compute(t, cache));
+            });
+        }
+        return resp;
+    }
+
+    /** Gắn các cột tự tính (Mô hình, Than xít, Tổng m3…) vào kết quả trả về. */
+    private ExcavationReportTripResponse withMetrics(ExcavationReportTripResponse resp, ExcavationReportTrip trip) {
+        if (metricsService != null && resp != null) {
+            resp.setMetrics(metricsService.compute(trip));
+        }
+        return resp;
+    }
+
+    /** Khoá sổ hằng tháng (2026-11-30) — tiêm qua setter để test đơn vị cũ không phải đổi; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EditLockService editLockService;
+
+    private void assertEditable(LocalDate... dates) {
+        if (editLockService != null) editLockService.assertEditable(dates);
+    }
+
     @Transactional
     public ExcavationReportResponse create(ExcavationReportRequest request) {
+        assertEditable(request.getReportDate());
         ExcavationReport report = excavationReportMapper.toEntity(request);
         applyRelations(report, request);
         report.recalculateFuelUsed();
@@ -103,7 +194,7 @@ public class ExcavationReportService {
 
         excavationReportRepository.save(report);
         reconciliationEventPublisher.publishChanged();
-        return excavationReportMapper.toResponse(report);
+        return toFullResponse(report);
     }
 
     @Transactional
@@ -116,6 +207,7 @@ public class ExcavationReportService {
         // đụng gì tới report; xe/máy xúc ĐÍCH vẫn kiểm tra ở applyRelations.
         assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getId() : null);
+        assertEditable(report.getReportDate(), request.getReportDate());
 
         excavationReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -128,7 +220,7 @@ public class ExcavationReportService {
 
         excavationReportRepository.save(report);
         reconciliationEventPublisher.publishChanged();
-        return excavationReportMapper.toResponse(report);
+        return toFullResponse(report);
     }
 
     @Transactional(readOnly = true)
@@ -137,7 +229,7 @@ public class ExcavationReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getId() : null);
-        return excavationReportMapper.toResponse(report);
+        return toFullResponse(report);
     }
 
     @Transactional(readOnly = true)
@@ -149,7 +241,7 @@ public class ExcavationReportService {
         return PageResponse.from(excavationReportRepository
                 .search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
                         currentScopeDepartmentId(), pageable)
-                .map(excavationReportMapper::toResponse));
+                .map(this::toFullResponse));
     }
 
     /** Toàn bộ giá trị Tầng xúc trong khoảng ngày — xem javadoc repository. */
@@ -182,6 +274,7 @@ public class ExcavationReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getId() : null);
+        assertEditable(report.getReportDate());
         excavationReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
     }
@@ -191,13 +284,18 @@ public class ExcavationReportService {
         Device excavator = getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc");
         assertDepartmentAccess(excavator.getDepartment() != null ? excavator.getDepartment().getId() : null);
         report.setExcavatorDevice(excavator);
-        report.setReceivingLocation(getOrThrow(pickupPointRepository, request.getReceivingLocationId(), "Nơi chất tải"));
-        report.setEmployee(getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên"));
+        // 2026-11-30: Nơi chất tải / Số thẻ lương không còn bắt buộc (form Khai thác mới không có hai trường này)
+        report.setReceivingLocation(request.getReceivingLocationId() == null ? null
+                : getOrThrow(pickupPointRepository, request.getReceivingLocationId(), "Nơi chất tải"));
+        report.setEmployee(request.getEmployeeId() == null ? null
+                : getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên"));
     }
 
     private ExcavationReportTrip buildTrip(ExcavationReport report, ExcavationReportTripRequest tripReq) {
         ExcavationReportTrip trip = excavationReportMapper.toTripEntity(tripReq);
         trip.setExcavationReport(report);
+        // 2026-11-30 (chủ dự án: bỏ nút "Báo chuyến"): lưu là vào Đối chiếu NGAY — hai bên thấy số liệu của nhau, khớp thì tự tính sản lượng
+        trip.setStatus(ApprovalStatus.PENDING);
 
         trip.setVehicle(getOrThrow(deviceRepository, tripReq.getVehicleId(), "Số xe"));
 
@@ -210,6 +308,7 @@ public class ExcavationReportService {
         loadLevel.setCustomValue(
                 tripReq.getLoadLevelType() == LoadLevelType.OTHER ? tripReq.getLoadLevelCustomValue() : null);
         trip.setLoadLevel(loadLevel);
+        applyClassifiedFields(trip, tripReq);
 
         return trip;
     }
@@ -247,6 +346,7 @@ public class ExcavationReportService {
         }
         reports.forEach(r -> assertDepartmentAccess(
                 r.getExcavatorDevice().getDepartment() != null ? r.getExcavatorDevice().getDepartment().getId() : null));
+        assertEditable(reports.stream().map(ExcavationReport::getReportDate).toArray(LocalDate[]::new));
         excavationReportRepository.deleteAll(reports);
         reconciliationEventPublisher.publishChanged();
         return BulkDeleteResponse.builder()
@@ -263,7 +363,7 @@ public class ExcavationReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
                 ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
-        ExcavationReportTripResponse response = excavationReportMapper.toTripResponse(trip);
+        ExcavationReportTripResponse response = withMetrics(excavationReportMapper.toTripResponse(trip), trip);
 
         // Xem chú thích bên TransportReportService.getTrip — cùng lý do.
         if (trip.getStatus() == ApprovalStatus.REVISION_REQUESTED) {
@@ -285,24 +385,21 @@ public class ExcavationReportService {
                     ? targetExcavator.getDepartment().getId() : null);
         }
 
-        // Chốt 2026-09-09: chuyến đã duyệt đối chiếu không được sửa trực tiếp ở
-        // nhập liệu nữa — phải để Thống kê gửi yêu cầu sửa (chuyển trạng thái
-        // sang REVISION_REQUESTED) trước, mới được sửa + gửi lại.
-        if (trip.getStatus() == ApprovalStatus.APPROVED) {
-            throw new BadRequestException(
-                    "Chuyến đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
-        }
+        // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): bỏ chốt 2026-09-09 "đã duyệt thì không
+        // được sửa" — chuyến đã khớp sửa được (cặp được mở lại trong syncTripStatusToPending), chỉ chặn tháng đã khoá sổ.
+        assertEditable(trip.getExcavationReport().getReportDate(), request.getReportDate());
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
-        trip.setStatus(ApprovalStatus.PENDING);
+        // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
+        trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         excavationReportTripRepository.save(trip);
 
         // Sync reconciliation decision về PENDING
         reconciliationService.syncTripStatusToPending(trip.getId(), false);
         reconciliationEventPublisher.publishChanged();
 
-        return excavationReportMapper.toTripResponse(trip);
+        return withMetrics(excavationReportMapper.toTripResponse(trip), trip);
     }
 
     /**
@@ -320,20 +417,21 @@ public class ExcavationReportService {
                 ? request.getShiftId() : current.getShift().getId();
         Long targetExcavatorId = request.getExcavatorDeviceId() != null
                 ? request.getExcavatorDeviceId() : current.getExcavatorDevice().getId();
-        Long targetEmployeeId = request.getEmployeeId() != null
-                ? request.getEmployeeId() : current.getEmployee().getId();
+        Long currentEmployeeId = current.getEmployee() != null ? current.getEmployee().getId() : null;
+        Long targetEmployeeId = request.getEmployeeId() != null ? request.getEmployeeId() : currentEmployeeId;
 
         boolean unchanged = targetDate.equals(current.getReportDate())
                 && targetShiftId.equals(current.getShift().getId())
                 && targetExcavatorId.equals(current.getExcavatorDevice().getId())
-                && targetEmployeeId.equals(current.getEmployee().getId());
+                && java.util.Objects.equals(targetEmployeeId, currentEmployeeId);
         if (unchanged) {
             return;
         }
 
-        ExcavationReport target = excavationReportRepository
-                .findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
-                        targetDate, targetShiftId, targetExcavatorId, targetEmployeeId)
+        // Phiếu không có Số thẻ lương (form Khai thác 2026-11-30) không định danh duy nhất được → luôn tạo phiếu mới
+        ExcavationReport target = (targetEmployeeId == null ? java.util.Optional.<ExcavationReport>empty()
+                : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
+                        targetDate, targetShiftId, targetExcavatorId, targetEmployeeId))
                 .orElseGet(() -> {
                     ExcavationReport created = new ExcavationReport();
                     created.setReportDate(targetDate);
@@ -341,7 +439,7 @@ public class ExcavationReportService {
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ca: " + targetShiftId)));
                     created.setExcavatorDevice(deviceRepository.findById(targetExcavatorId)
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy máy xúc: " + targetExcavatorId)));
-                    created.setEmployee(userRepository.findById(targetEmployeeId)
+                    created.setEmployee(targetEmployeeId == null ? null : userRepository.findById(targetEmployeeId)
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên: " + targetEmployeeId)));
                     created.setExcavationFloor(current.getExcavationFloor());
                     created.setReceivingLocation(current.getReceivingLocation());
@@ -372,10 +470,13 @@ public class ExcavationReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
                 ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+        assertEditable(trip.getExcavationReport().getReportDate());
 
-        // Xóa reconciliation decision liên quan trước
-        reconciliationDecisionRepository.findByExcavationReportTrip_Id(tripId)
-                .ifPresent(reconciliationDecisionRepository::delete);
+        // Xóa reconciliation decision liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
+        reconciliationDecisionRepository.findByExcavationReportTrip_Id(tripId).ifPresent(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+            reconciliationDecisionRepository.delete(d);
+        });
 
         ExcavationReport report = trip.getExcavationReport();
         report.getTrips().remove(trip);
@@ -397,14 +498,13 @@ public class ExcavationReportService {
             assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
                     ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
 
-            if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                throw new BadRequestException(
-                        "Chuyến #" + item.getId() + " đã được duyệt đối chiếu — cần Thống kê gửi yêu cầu sửa trước khi được phép chỉnh sửa lại.");
-            }
+            // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
+            assertEditable(trip.getExcavationReport().getReportDate());
 
             updateTripFields(trip, item.getData());
-            trip.setStatus(ApprovalStatus.PENDING);
-            results.add(excavationReportMapper.toTripResponse(trip));
+            // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
+            trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
+            results.add(withMetrics(excavationReportMapper.toTripResponse(trip), trip));
 
             // Sync reconciliation decision về PENDING
             reconciliationService.syncTripStatusToPending(trip.getId(), false);
@@ -417,6 +517,28 @@ public class ExcavationReportService {
         return results;
     }
 
+    /**
+     * "Báo chuyến": chuyển các chuyến NHÁP (DRAFT) sang Chờ duyệt (PENDING) để vào Đối chiếu.
+     * Chuyến không còn là nháp (đã báo / đã duyệt / đang yêu cầu sửa) thì bỏ qua — báo lại nhiều lần không đổi gì.
+     * @return số chuyến đã báo
+     */
+    @Transactional
+    public int submitTrips(List<Long> tripIds) {
+        List<ExcavationReportTrip> trips = excavationReportTripRepository.findAllById(tripIds);
+        int submitted = 0;
+        for (ExcavationReportTrip trip : trips) {
+            assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
+                    ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+            if (trip.getStatus() != ApprovalStatus.DRAFT) continue;
+            trip.setStatus(ApprovalStatus.PENDING);
+            reconciliationService.syncTripStatusToPending(trip.getId(), false);
+            submitted++;
+        }
+        excavationReportTripRepository.saveAll(trips);
+        if (submitted > 0) reconciliationEventPublisher.publishChanged();
+        return submitted;
+    }
+
     @Transactional
     public BulkDeleteResponse bulkDeleteTrips(List<Long> tripIds) {
         List<ExcavationReportTrip> trips = excavationReportTripRepository.findAllById(tripIds);
@@ -427,10 +549,13 @@ public class ExcavationReportService {
         }
         trips.forEach(t -> assertDepartmentAccess(t.getExcavationReport().getExcavatorDevice().getDepartment() != null
                 ? t.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null));
+        assertEditable(trips.stream().map(t -> t.getExcavationReport().getReportDate()).toArray(LocalDate[]::new));
 
-        // Xóa reconciliation decisions liên quan trước
-        reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(tripIds)
-                .forEach(reconciliationDecisionRepository::delete);
+        // Xóa reconciliation decisions liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
+        reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(tripIds).forEach(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+            reconciliationDecisionRepository.delete(d);
+        });
 
         // Nhóm chuyến theo report
         Map<Long, List<ExcavationReportTrip>> tripsByReport = trips.stream()
@@ -468,5 +593,6 @@ public class ExcavationReportService {
         loadLevel.setCustomValue(
                 request.getLoadLevelType() == LoadLevelType.OTHER ? request.getLoadLevelCustomValue() : null);
         trip.setLoadLevel(loadLevel);
+        applyClassifiedFields(trip, request);
     }
 }

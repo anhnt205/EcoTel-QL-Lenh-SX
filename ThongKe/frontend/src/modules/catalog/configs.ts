@@ -231,7 +231,7 @@ export const vehicleRankConfig: CatalogConfig = {
 };
 
 // Danh mục "Chủng loại xe (NL)" (trước là "Chủng loại xe + DMNL"): từng bị bỏ khỏi menu 2026-11-15, đưa lại 2026-11-23 theo yêu cầu.
-// Bảng/API /vehicle-fuel-classes là nguồn của cột "Chủng loại xe (NL)" ở Xe, Định mức nhiên liệu, HS điều chỉnh NLĐM và Mô hình.
+// Bảng/API /vehicle-fuel-classes là nguồn của cột "Chủng loại xe (NL)" ở Xe, Định mức nhiên liệu, HS điều chỉnh NLĐM. (Mô hình dùng danh mục "Chủng loại xe" /vehicle-types, không phải (NL) — 2026-11-26.)
 export const vehicleFuelClassConfig: CatalogConfig = {
   basePath: "/vehicle-fuel-classes",
   title: "Chủng loại xe (NL)",
@@ -531,8 +531,8 @@ export const densityParameterConfig: CatalogConfig = {
     { key: "excavationAreaId", label: "Khu vực xúc", type: "select", optionsPath: "/excavation-areas", placeholder: "Tất cả khu vực", width: "min-w-[160px]" },
     { key: "effectiveFrom", label: "Từ ngày", required: true, type: "date", width: "min-w-[150px]" },
     { key: "effectiveTo", label: "Đến ngày", required: true, type: "date", width: "min-w-[150px]" },
-    { key: "densityWet", label: "Tỷ trọng (quy ẩm)", required: true, type: "number", width: "min-w-[150px]" },
-    { key: "densityDry", label: "Tỷ trọng (không quy ẩm)", required: true, type: "number", width: "min-w-[170px]" },
+    { key: "densityWet", label: "Tỷ trọng (quy ẩm)", type: "number", width: "min-w-[150px]" },
+    { key: "densityDry", label: "Tỷ trọng (không quy ẩm)", type: "number", width: "min-w-[170px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[160px]" },
   ],
 };
@@ -790,4 +790,84 @@ export const machineConfig: CatalogConfig = {
   uniqueCodeKey: "vehicleNumber",
   fixedValues: { categoryGroup: "MAY" },
   fields: deviceFields("MAY"),
+};
+
+// ── 2026-11-30 (chủ dự án): 3 danh mục cho form Nhập liệu Khai thác TỰ TÍNH — xem ThongKe/docs/KHAI_THAC_TU_TINH.md ──
+
+// Thay hằng số U1/V1 của sheet THAN (Book3.xlsx): Xít (tấn STx) = Than xít STx × (Xít (tấn) ÷ Than xít (tấn)) của Nơi chuyển đến trong tháng.
+export const xitCoefficientConfig: CatalogConfig = {
+  basePath: "/xit-coefficients",
+  title: "Hệ số xít",
+  nounPhrase: "hệ số xít",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, nơi chuyển đến",
+  description: "Theo tháng, theo Nơi chuyển đến (sàng tuyển): Hệ số xít = Xít (tấn) ÷ Than xít (tấn). Dùng tính Xít (tấn ST1/ST2) ở Nhập liệu Khai thác than.",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "unloadingPointId", label: "Nơi chuyển đến", required: true, type: "select", optionsPath: "/unloading-points", width: "min-w-[180px]" },
+    { key: "slot", label: "Cột", required: true, type: "select", options: [{ value: "ST1", label: "ST1" }, { value: "ST2", label: "ST2" }], width: "min-w-[100px]" },
+    { key: "xitTon", label: "Xít (tấn)", required: true, type: "number", width: "min-w-[130px]" },
+    { key: "coalXitTon", label: "Than xít (tấn)", required: true, type: "number", width: "min-w-[140px]" },
+    { key: "ratio", label: "Hệ số xít", type: "number", readOnly: true, width: "min-w-[120px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+// Thay bảng theo từng số xe của sheet ĐẤT: Bùn nguyên khối / Bùn khối rời (m3) = giá trị m3/chuyến × Số chuyến × Roda.
+export const mudSplitCoefficientConfig: CatalogConfig = {
+  basePath: "/mud-split-coefficients",
+  title: "Hệ số tách bùn theo xe",
+  nounPhrase: "hệ số tách bùn",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, số xe, chủng loại hàng",
+  description: "Theo tháng, theo Số xe + Chủng loại hàng (loại bùn): m3/chuyến của Bùn nguyên khối và Bùn khối rời. Dùng ở Nhập liệu Khai thác đất.",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "vehicleId", label: "Số xe", required: true, type: "select", optionsPath: "/devices", optionsParams: { categoryGroup: "XE" }, width: "min-w-[130px]" },
+    { key: "cargoTypeId", label: "Chủng loại hàng", required: true, type: "select", optionsPath: "/cargo-types", width: "min-w-[180px]" },
+    { key: "mudBlock", label: "Bùn nguyên khối (m3/chuyến)", type: "number", width: "min-w-[200px]" },
+    { key: "mudLoose", label: "Bùn khối rời (m3/chuyến)", type: "number", width: "min-w-[190px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+// Sheet ĐẤT cột "định mức ca" = VLOOKUP(Máy xúc, bảng định mức).
+export const shiftNormConfig: CatalogConfig = {
+  basePath: "/shift-norms",
+  title: "Định mức ca theo máy xúc",
+  nounPhrase: "định mức ca",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, máy xúc",
+  description: "Theo tháng, theo Máy xúc. Hiện ở cột Định mức ca của Nhập liệu Khai thác đất.",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "excavatorId", label: "Máy xúc", required: true, type: "select", optionsPath: "/devices", optionsParams: { categoryGroup: "MAY" }, width: "min-w-[150px]" },
+    { key: "norm", label: "Định mức ca", required: true, type: "number", width: "min-w-[140px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+// Thay hằng số sheet ĐẤT (Book3.xlsx): Tấn DDLT = Tổng m3 × T1 (2,282); TD.Tấn ĐLT = Td.Tổng m3 × U1 (2,284) — Excel áp cho KC.SPNT, SPNT.
+export const ddltCoefficientConfig: CatalogConfig = {
+  basePath: "/ddlt-coefficients",
+  title: "Hệ số tấn DDLT",
+  nounPhrase: "hệ số tấn DDLT",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, chủng loại hàng",
+  description: "Theo tháng, theo Chủng loại hàng (đất đá lẫn than): Tấn DDLT = Tổng m3 × Hệ số Tấn DDLT; TD.Tấn ĐLT = Td.Tổng m3 × Hệ số TD.Tấn ĐLT. Hàng không khai = 0.",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "cargoTypeId", label: "Chủng loại hàng", required: true, type: "select", optionsPath: "/cargo-types", width: "min-w-[180px]" },
+    { key: "tonFactor", label: "Hệ số Tấn DDLT", required: true, type: "number", width: "min-w-[150px]" },
+    { key: "surveyTonFactor", label: "Hệ số TD.Tấn ĐLT", required: true, type: "number", width: "min-w-[160px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
 };

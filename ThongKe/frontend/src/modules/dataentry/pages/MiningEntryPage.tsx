@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   useExcavationReportsQuery,
@@ -10,7 +10,6 @@ import {
   useBulkDeleteExcavationTripsMutation,
   importExcavationReports,
   exportExcavationReports,
-  fetchDistinctExcavationFloors,
   type ExcavationReportResponse,
 } from "@/modules/dataentry/services/excavationTripReportService";
 import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftStore";
@@ -44,8 +43,6 @@ export const MiningEntryPage: React.FC = () => {
   const role = "ROLE_MINING";
   const shiftAnchorRef = useComboboxAnchor();
   const excavatorAnchorRef = useComboboxAnchor();
-  const pickupAnchorRef = useComboboxAnchor();
-  const benchAnchorRef = useComboboxAnchor();
 
   // ── Filters state ────────────────────────────────────────────────────────
   // Mặc định = tháng hiện tại (trước đây cứng "2026-08-01".."2026-08-31" —
@@ -63,6 +60,8 @@ export const MiningEntryPage: React.FC = () => {
     string[]
   >([]);
   const [selectedBenches, setSelectedBenches] = useState<string[]>([]);
+  // 2026-11-30 (chủ dự án): thanh lọc = Thời gian, Ca, Máy xúc ("thay lọc số xe > máy xúc"), Tìm kiếm. Nơi chất tải /
+  // Tầng xúc không còn trên thanh lọc (lọc theo cột ⋮ trên bảng); state giữ để xuất Excel không đổi.
   const [searchKeyword, setSearchKeyword] = useState("");
 
   const masterData = useMasterData();
@@ -76,6 +75,10 @@ export const MiningEntryPage: React.FC = () => {
     // xem masterDataService.ts).
     rawPickupPoints = [],
   } = masterData;
+  const excavatorFilterOptions = useMemo(
+    () => Array.from(new Set(rawExcavators.map((e) => String(e.code || e.name || e.id)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "vi", { numeric: true })),
+    [rawExcavators],
+  );
 
   // Map selected Shift names to Shift IDs for Backend API
   const shiftIds = useMemo(() => {
@@ -174,8 +177,21 @@ export const MiningEntryPage: React.FC = () => {
             report.excavatorDeviceName ||
             String(report.excavatorDeviceId),
           excavationBench: report.excavationFloor || "",
-          pickupLocation:
-            report.receivingLocationName || String(report.receivingLocationId),
+          // 2026-11-30: phiếu mới không có Nơi chất tải / Số thẻ lương → để trống (trước đây hiện chữ "null")
+          pickupLocation: report.receivingLocationName || "",
+          classificationName: t.classificationName || "",
+          excavationAreaName: t.excavationAreaName || "",
+          receivingPointName: t.receivingPointCode || t.receivingPointName || "",
+          unloadingPointName: t.unloadingPointName || "",
+          // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): mã để hiển thị trên bảng
+          classificationCode: t.classificationCode || "",
+          cargoTypeCode: t.cargoTypeCode || "",
+          excavationAreaCode: t.excavationAreaCode || "",
+          unloadingPointCode: t.unloadingPointCode || "",
+          metrics: t.metrics ?? undefined,
+          surveyFactor: t.surveyFactor ?? undefined,
+          surveyFactorSoil: t.surveyFactorSoil ?? undefined,
+          surveyFactorMud: t.surveyFactorMud ?? undefined,
           transportVehicleNo:
             t.vehicleCode ||
             t.vehicleName ||
@@ -202,14 +218,14 @@ export const MiningEntryPage: React.FC = () => {
               : t.loadLevelType === "RODA_2_3"
                 ? "Roda (2/3)"
                 : "Đủ tải",
-          initialFuel: report.fuelBeginning,
-          receivedFuel: report.fuelReceived,
-          finalFuel: report.fuelEnding,
+          // nhiên liệu được phép để trống (null) — hiển thị trống, tính NL sử dụng coi trống là 0
+          initialFuel: report.fuelBeginning ?? undefined,
+          receivedFuel: report.fuelReceived ?? undefined,
+          finalFuel: report.fuelEnding ?? undefined,
           fuelConsumption:
             report.fuelUsed ??
-            report.fuelBeginning + report.fuelReceived - report.fuelEnding,
-          operatorBadgeNo:
-            report.employeeSalaryCode || String(report.employeeId),
+            (report.fuelBeginning ?? 0) + (report.fuelReceived ?? 0) - (report.fuelEnding ?? 0),
+          operatorBadgeNo: report.employeeSalaryCode || "",
           operatorName: report.employeeFullName || "",
           operatorUnit: report.employeeDepartmentName || "",
           departmentId: report.departmentId,
@@ -221,53 +237,6 @@ export const MiningEntryPage: React.FC = () => {
     return list;
   }, [reportsList]);
 
-  // "Nơi chất tải" lấy thẳng từ danh mục Pickup Point — độc lập với kết quả
-  // lọc nên không bị co lại khi người dùng đã chọn.
-  const pickupLocationOptions = useMemo(() => {
-    return Array.from(
-      new Set(
-        rawPickupPoints.map((l) => String(l.name ?? "").trim()).filter(Boolean),
-      ),
-    ).sort();
-  }, [rawPickupPoints]);
-
-  // "Tầng xúc" là chuỗi tự do, không có danh mục — phải gom từ dữ liệu.
-  //
-  // TRƯỚC ĐÂY gom bằng cách tích luỹ giá trị thấy được từ `records` (danh
-  // sách chuyến ĐÃ PHÂN TRANG từ backend, `search()` không truyền page/size
-  // nên chỉ đọc được trang đang xem). Hệ quả (phát hiện qua Quality Gate của
-  // Codex, 2026-09-07): tầng xúc chỉ xuất hiện ở những trang CHƯA từng xem
-  // không bao giờ vào được danh sách, nên không chọn được — người dùng phải
-  // lật hết mọi trang thì mới "tích luỹ" đủ, điều không ai làm trong thực tế.
-  //
-  // Sửa bằng nguồn RIÊNG, độc lập phân trang: `findDistinctExcavationFloors`
-  // (backend) chỉ lọc theo khoảng ngày, không lọc theo ca/máy xúc/nơi nhận
-  // tải/chính tầng xúc — giống hệt cách `pickupLocationOptions` ở trên lấy
-  // từ danh mục Vị trí thay vì từ `records`, để không bị co lại khi người
-  // dùng đã chọn bớt bộ lọc khác.
-  const [benchOptions, setBenchOptions] = useState<string[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!startDate || !endDate) {
-      setBenchOptions([]);
-      return;
-    }
-    fetchDistinctExcavationFloors(startDate, endDate)
-      .then((res) => {
-        if (cancelled) return;
-        const floors = res.data ?? [];
-        setBenchOptions(
-          [...floors].sort((a, b) => Number(b) - Number(a) || a.localeCompare(b)),
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setBenchOptions([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [startDate, endDate]);
 
   // ── Filtered Records ─────────────────────────────────────────────────────
   const filteredRecords = useMemo(() => {
@@ -311,8 +280,8 @@ export const MiningEntryPage: React.FC = () => {
   ]);
   // Reset filters
   const handleResetFilters = async () => {
-    setStartDate("2026-08-01");
-    setEndDate("2026-08-31");
+    setStartDate(defaultDateRange.from); // 2026-11-30: trước đây cứng 08/2026
+    setEndDate(defaultDateRange.to);
     setSelectedShifts([]);
     setSelectedExcavators([]);
     setSelectedPickupLocations([]);
@@ -342,7 +311,7 @@ export const MiningEntryPage: React.FC = () => {
   // Đếm theo trạng thái từ TOÀN BỘ tripRows (không phải displayedTripRows đã
   // lọc) — để số đếm cạnh mỗi nhãn luôn ổn định, không co lại khi đang lọc.
   const statusCounts = useMemo(() => {
-    const counts = { all: tripRows.length, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
+    const counts = { all: tripRows.length, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
     tripRows.forEach((r) => {
       const status = (r.status || "PENDING") as ApprovalStatus;
       counts[status] = (counts[status] ?? 0) + 1;
@@ -409,6 +378,8 @@ export const MiningEntryPage: React.FC = () => {
     deleteDialogDescription: (count) =>
       `Bạn có chắc chắn muốn xóa ${count} báo cáo đã chọn? Hành động này không thể hoàn tác.`,
   });
+
+  // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 
   // ════════════════════════════════════════════════════════════════════════
   return (
@@ -508,67 +479,13 @@ export const MiningEntryPage: React.FC = () => {
             </Combobox>
           </div>
 
-          {/* Nơi chất tải (Combobox Chọn nhiều) */}
-          <div className="flex flex-col gap-1 min-w-[180px] max-w-[300px]">
-            <span className="font-medium text-gray-600 dark:text-gray-400">
-              Nơi chất tải
-            </span>
-            <Combobox
-              items={pickupLocationOptions}
-              multiple
-              value={selectedPickupLocations}
-              onValueChange={setSelectedPickupLocations}
-            >
-              <ComboboxChips
-                ref={pickupAnchorRef}
-                className="min-h-9 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-xs py-1"
-              >
-                <ComboboxValue placeholder="Tất cả nơi chất tải">
-                  {selectedPickupLocations.map((item) => (
-                    <ComboboxChip key={item} className="text-xs py-0.5">
-                      {item}
-                    </ComboboxChip>
-                  ))}
-                </ComboboxValue>
-                <ComboboxChipsInput
-                  placeholder={
-                    selectedPickupLocations.length === 0
-                      ? "Chọn nơi chất tải..."
-                      : ""
-                  }
-                  className="text-xs"
-                />
-              </ComboboxChips>
-              <ComboboxContent
-                anchor={pickupAnchorRef}
-                sideOffset={4}
-                align="start"
-              >
-                <ComboboxEmpty className="text-xs py-2 text-gray-400">
-                  Không tìm thấy nơi chất tải
-                </ComboboxEmpty>
-                <ComboboxList>
-                  {(item) => (
-                    <ComboboxItem
-                      key={item}
-                      value={item}
-                      className="text-xs py-1.5"
-                    >
-                      {item}
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </div>
-
-          {/* Máy xúc (Combobox Chọn nhiều) */}
-          <div className="flex flex-col gap-1 min-w-[180px] max-w-[300px]">
+          {/* Máy xúc (Combobox Chọn nhiều) — 2026-11-30: thanh lọc Thời gian, Ca, Máy xúc, Tìm kiếm */}
+          <div className="flex flex-col gap-1 min-w-[210px] max-w-[340px]">
             <span className="font-medium text-gray-600 dark:text-gray-400">
               Máy xúc
             </span>
             <Combobox
-              items={rawExcavators.map((e) => e.code || String(e.id))}
+              items={excavatorFilterOptions}
               multiple
               value={selectedExcavators}
               onValueChange={setSelectedExcavators}
@@ -597,59 +514,7 @@ export const MiningEntryPage: React.FC = () => {
                 align="start"
               >
                 <ComboboxEmpty className="text-xs py-2 text-gray-400">
-                  Không tìm thấy máy xúc
-                </ComboboxEmpty>
-                <ComboboxList>
-                  {(item) => (
-                    <ComboboxItem
-                      key={item}
-                      value={item}
-                      className="text-xs py-1.5"
-                    >
-                      {item}
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          </div>
-
-          {/* Tầng xúc (Combobox Chọn nhiều) */}
-          <div className="flex flex-col gap-1 min-w-[150px] max-w-[240px]">
-            <span className="font-medium text-gray-600 dark:text-gray-400">
-              Tầng xúc
-            </span>
-            <Combobox
-              items={benchOptions}
-              multiple
-              value={selectedBenches}
-              onValueChange={setSelectedBenches}
-            >
-              <ComboboxChips
-                ref={benchAnchorRef}
-                className="min-h-9 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-xs py-1"
-              >
-                <ComboboxValue placeholder="Tất cả tầng xúc">
-                  {selectedBenches.map((item) => (
-                    <ComboboxChip key={item} className="text-xs py-0.5">
-                      {item}
-                    </ComboboxChip>
-                  ))}
-                </ComboboxValue>
-                <ComboboxChipsInput
-                  placeholder={
-                    selectedBenches.length === 0 ? "Chọn tầng xúc..." : ""
-                  }
-                  className="text-xs"
-                />
-              </ComboboxChips>
-              <ComboboxContent
-                anchor={benchAnchorRef}
-                sideOffset={4}
-                align="start"
-              >
-                <ComboboxEmpty className="text-xs py-2 text-gray-400">
-                  Không tìm thấy tầng xúc
+                  Không tìm thấy máy xúc nào
                 </ComboboxEmpty>
                 <ComboboxList>
                   {(item) => (

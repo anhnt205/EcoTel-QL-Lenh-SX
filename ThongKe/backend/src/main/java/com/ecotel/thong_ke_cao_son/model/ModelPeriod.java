@@ -28,8 +28,8 @@ import java.util.List;
 @Table(
         name = "model_periods",
         indexes = {
-                @Index(name = "ix_model_period_lookup",
-                        columnList = "cargo_type_id, effective_from, effective_to")
+                @Index(name = "ix_model_period_area_lookup",
+                        columnList = "cargo_type_id, excavation_area_id, effective_from, effective_to")
         }
 )
 @Getter
@@ -48,6 +48,11 @@ public class ModelPeriod {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cargo_type_id", nullable = false)
     private CargoType cargoType;
+
+    /** Để trống = áp cho MỌI khu vực xúc (bản ghi cũ trước khi có cột này đều là "mọi khu vực"). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "excavation_area_id")
+    private ExcavationArea excavationArea;
 
     @NotNull(message = "Từ ngày là bắt buộc")
     @Column(name = "effective_from", nullable = false)

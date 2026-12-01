@@ -24,31 +24,45 @@ public interface ModelPeriodRepository extends JpaRepository<ModelPeriod, Long> 
     @Query("""
         SELECT m FROM ModelPeriod m
         JOIN FETCH m.cargoType ct
+        LEFT JOIN FETCH m.excavationArea ea
         WHERE :keyword IS NULL OR :keyword = ''
            OR LOWER(ct.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
            OR LOWER(ct.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+           OR LOWER(COALESCE(ea.name, '')) LIKE LOWER(CONCAT('%', :keyword, '%'))
         """)
     Page<ModelPeriod> search(@Param("keyword") String keyword, Pageable pageable);
 
-    /** Các bản ghi CHỒNG khoảng hiệu lực của cùng một chủng loại hàng — xem `DensityParameterRepository#findOverlapping`. */
+    /**
+     * Các bản ghi CHỒNG khoảng hiệu lực trên cùng khoá (chủng loại hàng, khu vực xúc) — xem
+     * `DensityParameterRepository#findOverlapping` (khu vực trống là một giá trị khoá hợp lệ = "mọi khu vực").
+     */
     @Query("""
         SELECT m FROM ModelPeriod m
         WHERE m.cargoType.id = :cargoTypeId
+          AND (
+                (:excavationAreaId IS NULL AND m.excavationArea IS NULL)
+             OR (:excavationAreaId IS NOT NULL AND m.excavationArea.id = :excavationAreaId)
+          )
           AND m.effectiveFrom <= :toDate
           AND m.effectiveTo   >= :fromDate
           AND (:selfId IS NULL OR m.id <> :selfId)
         """)
     List<ModelPeriod> findOverlapping(@Param("cargoTypeId") Long cargoTypeId,
+                                      @Param("excavationAreaId") Long excavationAreaId,
                                       @Param("fromDate") LocalDate fromDate,
                                       @Param("toDate") LocalDate toDate,
                                       @Param("selfId") Long selfId);
 
-    /** Bản ghi có hiệu lực tại một ngày, cho một chủng loại hàng — dự phòng cho engine tính sản lượng. */
+    /** Bản ghi có hiệu lực tại một ngày, cho một chủng loại hàng (cả bản khu vực cụ thể lẫn "mọi khu vực"; service chọn bản cụ thể trước). */
     @Query("""
         SELECT m FROM ModelPeriod m
+        LEFT JOIN FETCH m.excavationArea
         WHERE m.cargoType.id = :cargoTypeId
           AND m.effectiveFrom <= :date
           AND m.effectiveTo   >= :date
+          AND (m.excavationArea IS NULL OR m.excavationArea.id = :excavationAreaId)
         """)
-    List<ModelPeriod> findEffective(@Param("cargoTypeId") Long cargoTypeId, @Param("date") LocalDate date);
+    List<ModelPeriod> findEffective(@Param("cargoTypeId") Long cargoTypeId,
+                                    @Param("excavationAreaId") Long excavationAreaId,
+                                    @Param("date") LocalDate date);
 }

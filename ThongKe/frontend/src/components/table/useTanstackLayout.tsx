@@ -3,6 +3,7 @@ import type { Column, ColumnSizingState, FilterFn, Header, Updater } from "@tans
 import { setGlobalTableLayout, useGlobalTableLayout } from "@/lib/tableGlobalLayout";
 import { GlobalLayoutControls } from "./GlobalLayoutControls";
 import { MoreVertical, SlidersHorizontal } from "lucide-react";
+import ExcelFilterPopup, { distinctSorted } from "./ExcelFilterPopup";
 
 /** Nhãn hiển thị của trạng thái duyệt (huy hiệu là component nên không đọc được chữ từ ô). */
 const STATUS_LABEL: Record<string, string> = { APPROVED: "Đã duyệt", PENDING: "Chờ duyệt", REVISION_REQUESTED: "Cần sửa" };
@@ -289,34 +290,22 @@ export function useTanstackLayout(storageKey: string) {
   const chip = (on: boolean) =>
     `tks-chip ${on ? "on" : ""}`;
 
-  // ── Lọc theo cột: nút ba chấm dọc ở tiêu đề → hộp nhập nội dung cần lọc (lọc ở trình duyệt) ──
-  const [filterPop, setFilterPop] = useState<{ column: Column<any, unknown>; label: string; top: number; left: number } | null>(null);
-  const filterRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!filterPop) return;
-    const close = (e: Event) => {
-      if (filterRef.current?.contains(e.target as Node) || (e.target as HTMLElement | null)?.closest?.(".tks-filter-btn")) return;
-      setFilterPop(null);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFilterPop(null);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [filterPop]);
+  // ── Lọc theo cột: nút ba chấm dọc ở tiêu đề → hộp lọc KIỂU EXCEL (danh sách giá trị có tick), GIỐNG danh mục Chủng loại
+  // hàng (chủ dự án 2026-11-30: "cả 2 nhập liệu lọc giống danh mục chủng loại hàng nhé (lọc tiêu đề cột)"). Trước đây là
+  // ô gõ chữ. Danh sách giá trị thu hẹp theo bộ lọc của CÁC cột khác (như Excel); hàm lọc displayTextFilter nhận mảng.
+  const [filterPop, setFilterPop] = useState<{ column: Column<any, unknown>; label: string; anchor: HTMLElement; values: string[] } | null>(null);
 
   const filterButton = (header: Header<any, unknown>) => {
     if (header.colSpan !== 1 || !header.column.getCanFilter()) return null;
-    const value = String(header.column.getFilterValue() ?? "");
+    const cur = header.column.getFilterValue();
+    const active = Array.isArray(cur) || Boolean(cur);
     const metaTitle = (header.column.columnDef.meta as { headerTitle?: string } | undefined)?.headerTitle;
     const label = (typeof header.column.columnDef.header === "string" ? header.column.columnDef.header : (metaTitle ?? header.column.id)) as string;
     return (
       <button
         type="button"
-        className={`tks-filter-btn ${value ? "active" : ""}`}
-        title={value ? `Đang lọc "${value}" — bấm để sửa` : `Lọc theo ${label}`}
+        className={`tks-filter-btn ${active ? "active" : ""}`}
+        title={Array.isArray(cur) ? `Đang lọc ${cur.length} giá trị — bấm để sửa` : cur ? `Đang lọc "${String(cur)}" — bấm để sửa` : `Lọc theo ${label}`}
         aria-label={`Lọc theo ${label}`}
         onClick={(e) => {
           e.stopPropagation();
@@ -324,8 +313,18 @@ export function useTanstackLayout(storageKey: string) {
             setFilterPop(null);
             return;
           }
-          const r = e.currentTarget.getBoundingClientRect();
-          setFilterPop({ column: header.column, label, top: r.bottom + 6, left: Math.max(8, Math.min(r.right - 240, window.innerWidth - 248)) });
+          // giá trị của cột trong những dòng còn lại sau khi áp bộ lọc của các cột KHÁC (như Excel)
+          const table = header.getContext().table;
+          const others = table.getState().columnFilters.filter((f) => f.id !== header.column.id);
+          const list: string[] = [];
+          for (const row of table.getPreFilteredRowModel().rows) {
+            const ok = others.every((f) => {
+              const fn = table.getColumn(f.id)?.getFilterFn();
+              return !fn || fn(row as never, f.id, f.value, () => undefined);
+            });
+            if (ok) list.push(cellDisplayText(row as never, header.column.id));
+          }
+          setFilterPop({ column: header.column, label, anchor: e.currentTarget, values: distinctSorted(list) });
         }}
       >
         <MoreVertical className="h-4 w-4" />
@@ -334,25 +333,18 @@ export function useTanstackLayout(storageKey: string) {
   };
 
   const filterPopover = filterPop ? (
-    <div ref={filterRef} className="tks-pop" style={{ top: filterPop.top, left: filterPop.left, width: 240 }} role="dialog" aria-label={`Lọc ${filterPop.label}`}>
-      <div className="tks-pop-title" style={{ fontSize: 13 }}>Lọc: {filterPop.label}</div>
-      <input
-        autoFocus
-        className="tks-filter-input"
-        placeholder="Nhập nội dung cần lọc…"
-        value={String(filterPop.column.getFilterValue() ?? "")}
-        onChange={(e) => filterPop.column.setFilterValue(e.target.value || undefined)}
-        onKeyDown={(e) => e.key === "Enter" && setFilterPop(null)}
-      />
-      <div className="tks-foot" style={{ marginTop: 10, paddingTop: 10 }}>
-        <button type="button" className="tks-chip" onClick={() => filterPop.column.setFilterValue(undefined)}>
-          Xóa lọc
-        </button>
-        <button type="button" className="tks-chip on" onClick={() => setFilterPop(null)}>
-          Đóng
-        </button>
-      </div>
-    </div>
+    <ExcelFilterPopup
+      key={filterPop.column.id}
+      anchor={filterPop.anchor}
+      title={filterPop.label}
+      values={filterPop.values}
+      selected={Array.isArray(filterPop.column.getFilterValue()) ? (filterPop.column.getFilterValue() as string[]) : null}
+      onApply={(sel) => {
+        filterPop.column.setFilterValue(sel ?? undefined);
+        setFilterPop(null);
+      }}
+      onClose={() => setFilterPop(null)}
+    />
   ) : null;
 
   const button = (
