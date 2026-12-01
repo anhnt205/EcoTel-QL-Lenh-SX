@@ -43,6 +43,7 @@ const SettingRoutes = require("./routes/setting.routes");
 const CatalogSyncRoutes = require("./routes/catalogSync.routes");
 const PermissionRoutes = require("./routes/permission.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
+const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const { enforceWrites, enforceRead, permissionFieldsGuard } = require("./middleware/permission");
 const {
   lockCatalogWrites,
@@ -178,6 +179,7 @@ app.use("/api/models", enforceWrites("models", "Mô hình xe", { skip: skipExpor
 app.use("/api/settings", enforceWrites("system", "Hệ thống"));
 app.use("/api/exports", enforceRead("reports", "Báo cáo"));
 app.use("/api/sheet-reports", enforceRead("dashboard", "Tổng quan"));
+app.use("/api/dispatch-board", enforceRead("dashboard", "Tổng quan"));
 
 
 // Routes
@@ -210,6 +212,7 @@ app.use("/api/settings", SettingRoutes);
 app.use("/api/catalog-sync", CatalogSyncRoutes);
 app.use("/api/permissions", PermissionRoutes);
 app.use("/api/sheet-reports", SheetReportRoutes);
+app.use("/api/dispatch-board", DispatchBoardRoutes);
 
 let lastCpuInfo = os.cpus();
 

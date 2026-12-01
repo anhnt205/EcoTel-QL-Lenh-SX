@@ -1,17 +1,41 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Box, useMediaQuery } from '@mui/material';
+import { Box, IconButton, Tab, Tabs, useMediaQuery } from '@mui/material';
+import { DarkModeOutlined, LightModeOutlined } from '@mui/icons-material';
 import { ThemeProvider } from '@mui/material/styles';
 import api from '../../config/api.config';
 import uiTheme from '../../theme/uiTheme';
 import OverviewGlobe from './OverviewGlobe';
 import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
+import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
+import { MONO } from './overviewShared';
 import { DeviceTypeEnum } from '../../enums';
 
 const MIN_PAGE_HEIGHT = 560;
+const TAB_KEY = 'dpmm.overview.tab';
+type OverviewTab = 'globe' | 'board';
+
+const readTab = (): OverviewTab => {
+    try {
+        return localStorage.getItem(TAB_KEY) === 'board' ? 'board' : 'globe';
+    } catch {
+        return 'globe';
+    }
+};
 
 const DashBoard: React.FC = () => {
+    // Hai tab của Tổng quan: "Quả cầu" (cái đang có) và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
+    const [tab, setTab] = useState<OverviewTab>(readTab);
+    const changeTab = (t: OverviewTab) => {
+        setTab(t);
+        try {
+            localStorage.setItem(TAB_KEY, t);
+        } catch {
+            /* bộ nhớ trình duyệt bị chặn: vẫn đổi được trong phiên này */
+        }
+    };
+
     const { data: departments = [] } = useQuery({
         queryKey: ['departments'],
         queryFn: () => api.get('/departments').then(res => res.data.data),
@@ -95,7 +119,7 @@ const DashBoard: React.FC = () => {
     return (
         <ThemeProvider theme={uiTheme}>
             <OverviewThemeProvider>
-                {({ p }) => (
+                {({ p, toggle }) => (
                     /* Bù lại padding 24px của MainLayout để trang tận dụng được bề ngang/dọc */
                     <Box
                         ref={rootRef}
@@ -112,24 +136,55 @@ const DashBoard: React.FC = () => {
                             overflow: pageHeight ? 'hidden' : 'visible',
                         }}
                     >
-                        {/* Quả cầu 3D: thẻ đơn vị chạy quanh, sản lượng nổi ở giữa */}
-                        <Box sx={{ flex: 1, minHeight: 0 }}>
-                            <OverviewGlobe
-                                machineCount={machineDevices.length}
-                                vehicleCount={vehicleDevices.length}
-                                departmentCount={departments.length}
-                                userCount={userCount}
-                            />
+                        {/* Thanh chọn tab (+ nút sáng/tối khi đang ở Bảng điều hành; ở tab Quả cầu nút này nằm trong khung đồng hồ) */}
+                        <Box sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Tabs
+                                value={tab}
+                                onChange={(_, v: OverviewTab) => changeTab(v)}
+                                aria-label="Chế độ xem Tổng quan"
+                                sx={{
+                                    minHeight: 34,
+                                    '& .MuiTabs-indicator': { bgcolor: p.accent },
+                                    '& .MuiTab-root': { minHeight: 34, py: 0.25, textTransform: 'none', fontFamily: MONO, fontWeight: 800, fontSize: 13, color: p.muted },
+                                    '& .Mui-selected': { color: `${p.accent} !important` },
+                                }}
+                            >
+                                <Tab value="globe" label="Quả cầu" />
+                                <Tab value="board" label="Bảng điều hành" />
+                            </Tabs>
+                            <Box sx={{ flex: 1 }} />
+                            {tab === 'board' && (
+                                <IconButton size="small" onClick={toggle} aria-label="Đổi nền sáng/tối" title="Đổi nền sáng/tối" sx={{ color: p.accent }}>
+                                    {p.mode === 'dark' ? <LightModeOutlined fontSize="small" /> : <DarkModeOutlined fontSize="small" />}
+                                </IconButton>
+                            )}
                         </Box>
-                        {/* Hàng bảng bên dưới: bấm vào bảng để xem chi tiết */}
-                        <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>
-                            <OverviewPanels
-                                departments={departments}
-                                machineDevices={machineDevices}
-                                vehicleDevices={vehicleDevices}
-                                userCount={userCount}
-                            />
-                        </Box>
+                        {tab === 'globe' ? (
+                            <>
+                                {/* Quả cầu 3D: thẻ đơn vị chạy quanh, sản lượng nổi ở giữa */}
+                                <Box sx={{ flex: 1, minHeight: 0 }}>
+                                    <OverviewGlobe
+                                        machineCount={machineDevices.length}
+                                        vehicleCount={vehicleDevices.length}
+                                        departmentCount={departments.length}
+                                        userCount={userCount}
+                                    />
+                                </Box>
+                                {/* Hàng bảng bên dưới: bấm vào bảng để xem chi tiết */}
+                                <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>
+                                    <OverviewPanels
+                                        departments={departments}
+                                        machineDevices={machineDevices}
+                                        vehicleDevices={vehicleDevices}
+                                        userCount={userCount}
+                                    />
+                                </Box>
+                            </>
+                        ) : (
+                            <Box sx={{ flex: 1, minHeight: 520 }}>
+                                <ExcavatorBoard />
+                            </Box>
+                        )}
                     </Box>
                 )}
             </OverviewThemeProvider>
