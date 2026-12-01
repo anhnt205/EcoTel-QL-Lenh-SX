@@ -4,6 +4,8 @@ import {
     ChevronRight,
     Close as CloseIcon,
     Construction,
+    Fullscreen as FullscreenIcon,
+    FullscreenExit as FullscreenExitIcon,
     Business as DepartmentIcon,
     DirectionsCar,
     Person2 as PersonIcon,
@@ -200,6 +202,9 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
     const { p } = useOverviewTheme();
     const status = statusWith(STATUS, p);
     const [detail, setDetail] = useState<DetailKey | null>(null);
+    // Nút mở toàn màn hình của hộp "Năng suất PXVT" (bảng rộng, thao tác kiểu Excel)
+    const [expanded, setExpanded] = useState(false);
+    const fullScreen = detail === 'productivity' && expanded;
 
     const { cards } = useDeptCards();
     const { today, metrics } = useProductionMetrics();
@@ -320,9 +325,10 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 open={detail !== null}
                 onClose={() => setDetail(null)}
                 fullWidth
+                fullScreen={fullScreen}
                 maxWidth="xl"
                 scroll="paper"
-                PaperProps={{ sx: { bgcolor: p.dialogBg, borderRadius: 2, maxHeight: '92vh' } }}
+                PaperProps={{ sx: { bgcolor: p.dialogBg, borderRadius: fullScreen ? 0 : 2, maxHeight: fullScreen ? '100vh' : '92vh' } }}
             >
                 <Box
                     sx={{
@@ -338,6 +344,17 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 15, flex: 1 }}>
                         {detail ? detailTitle[detail].toUpperCase() : ''}
                     </Typography>
+                    {detail === 'productivity' && (
+                        <IconButton
+                            size="small"
+                            onClick={() => setExpanded((v) => !v)}
+                            aria-label={expanded ? 'Thu nhỏ' : 'Mở toàn màn hình'}
+                            title={expanded ? 'Thu nhỏ' : 'Mở toàn màn hình'}
+                            sx={{ color: p.dialogHeadColor, mr: 0.5 }}
+                        >
+                            {expanded ? <FullscreenExitIcon /> : <FullscreenIcon />}
+                        </IconButton>
+                    )}
                     <IconButton size="small" onClick={() => setDetail(null)} aria-label="Đóng" sx={{ color: p.dialogHeadColor }}>
                         <CloseIcon />
                     </IconButton>
@@ -380,7 +397,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                                 </Typography>
                             )}
                             {sheet.data ? (
-                                <ProductivityDetail data={sheet.data} syncing={sheetSync.isPending} onSync={() => sheetSync.mutate()} />
+                                <ProductivityDetail data={sheet.data} syncing={sheetSync.isPending} onSync={() => sheetSync.mutate()} fullScreen={fullScreen} />
                             ) : (
                                 <Typography sx={{ fontFamily: MONO, fontSize: 13, color: sheet.isError ? p.order[3] : p.muted }}>
                                     {sheet.isError ? errorMessage(sheet.error) : 'Đang tải Google Sheet…'}

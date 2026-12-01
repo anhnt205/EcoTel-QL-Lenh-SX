@@ -73,3 +73,17 @@ Cần xử lý/ xác nhận các điểm dưới trước khi nâng cấp.
   Nhưng nếu cấu hình quyền cho cán bộ dùng Mobile thì các thao tác ghi danh mục/hệ thống của họ mới bị kiểm (Mobile bình thường không gọi).
 - Khi bật `CATALOG_MASTER=thongke`: Phòng ban/Chức vụ KHÔNG còn bị khoá/đồng bộ; chỉ thiết bị, loại/chủng loại thiết bị, ca, vật liệu, điểm đổ tải.
 - Thêm biến/route: `GET /api/permissions/modules`; không biến môi trường mới.
+
+## 8. Cập nhật 2026-12-01: kế hoạch kiểm tra trước khi nâng cấp bản release thật (Lệnh sản xuất)
+Hiện trạng đo được (chỉ đọc): bản thật = 4 container `release-*` + `mongo_backup` + `ktv_mongo_db` trên gdata (cổng 80/443/6868), image
+`ecoteldev/*:release--ba778e2` (= `origin/main`, build 10/10/2026); backend được khởi động lại 30/11 07:20. `dev` hơn `main` 278 commit, `main` hơn
+`dev` 1 commit (`ba778e2` sửa trùng tên sheet ở `export.routes.js` — CHƯA có trong dev, phải gộp trước). MobileApp: 0 file đổi giữa main và dev.
+Cách phát hành duy nhất là CI/CD (push `main` -> build Docker Hub -> SSH deploy) nên mọi thay đổi code đi qua gộp vào `main` (cần chủ dự án duyệt).
+
+Rủi ro đã xác minh (xếp theo mức độ), chi tiết xem hội thoại ngày 2026-12-01:
+1. **Secret CI**: workflow của dev ghi `VITE_BASE_API`, `VITE_SOCKET_API_RELEASE`, `VITE_MAP_API_KEY` (main dùng `REACT_APP_*`). Thiếu secret = frontend build với URL API rỗng.
+2. **Chốt lệnh (frozen)**: lệnh hoàn thành >48h bị khoá (PUT 409); cron 10 phút ghi thêm `frozen`; `scripts/freeze-completed-orders.js` chạy trên toàn bộ ~538 nghìn lệnh (TB 5,2 KB/lệnh) + ~492 nghìn báo chuyến sẽ GHI vào dữ liệu cũ, tăng dung lượng vài GB. Mobile chưa thử với 409.
+3. **Mobile**: APK thật chưa rõ phiên bản; `upload_service.dart` lệch backend từ trước; `/api/uploads/put|get` nay bắt buộc Bearer (ảnh/avatar gọi không token sẽ 401).
+4. **Index** mới trên orders/reports (build lúc khởi động trên bộ dữ liệu lớn): chưa đo thời gian/IO.
+5. Hành vi mới khác: đăng ký không gán admin, admin không xoá/tạm dừng được, xoá mềm tài khoản (`deletedAt`), seed admin chỉ khi chưa có admin, `ROLES` sửa đúng (4 vai trò hiện có đều hợp lệ).
+Không rủi ro: biến TK_*/CATALOG_MASTER/PORTAL để trống = tắt; migration phân quyền = không làm gì khi chưa có quyền ở chức danh; thêm field là cộng thêm, quay về image cũ an toàn.
