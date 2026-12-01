@@ -18,6 +18,7 @@ const {
   sameIdSet,
   shapeLike,
 } = require("./orderSnapshot");
+const { isFreezeEnabled } = require("./freezeConfig");
 
 /** Các trường tham chiếu của chuyến được chụp lại. */
 const REPORT_REF_KEYS = ["device", "excavator", "fromLocation", "toLocation", "material"];
@@ -68,6 +69,7 @@ const withToObject = (obj) => {
  * chuyến chưa chốt trả về NGUYÊN BẢN. Trả về đối tượng thường không có `frozen` (nặng), thêm `frozenAt`.
  */
 const applyFrozenReport = (report) => {
+  if (!isFreezeEnabled()) return report; // công tắc TẮT: trả nguyên bản (xem services/freezeConfig.js)
   if (!report || !report.frozen || !report.frozen.data) return report;
   const plain = typeof report.toObject === "function" ? report.toObject() : { ...report };
   const { frozen, ...rest } = plain;

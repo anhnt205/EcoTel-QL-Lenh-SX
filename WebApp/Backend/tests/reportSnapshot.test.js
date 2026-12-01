@@ -1,3 +1,5 @@
+// Tính năng chốt lệnh BẬT khi thử (mặc định production là TẮT — xem tests/freezeSwitch.test.js).
+process.env.ORDER_FREEZE_ENABLED = 'true';
 const mongoose = require('mongoose');
 const {
     REPORT_REF_KEYS,

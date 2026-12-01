@@ -38,6 +38,7 @@ const {
   frozenEditDecision,
 } = require("../services/orderSnapshot");
 const { freezeOrder } = require("../services/orderFreeze");
+const { isFreezeEnabled } = require("../services/freezeConfig");
 const { safeRegex, escapeRegex } = require("../utils/escapeRegex");
 
 /**
@@ -742,7 +743,9 @@ router.put("/:id", verifyToken, async (req, res, next) => {
     // (kể cả thêm/sửa phụ máy) và bản chụp được chụp lại đúng phần vừa sửa; quá hạn thì khoá (409), không mở lại
     // được, giờ kết thúc luôn khoá. Gửi lại đúng giá trị cũ thì không tính là sửa (vd app gửi nguyên lệnh). Chỉ
     // admin gửi forceEditFrozen: true mới sửa được lệnh đã khoá. Xem services/orderSnapshot.js#frozenEditDecision.
-    const wasFrozen = order.status === STATUS_ORDER.COMPLETED;
+    // Công tắc ORDER_FREEZE_ENABLED TẮT (mặc định): bỏ qua toàn bộ khoá/chốt, giữ đúng hành vi cũ của `main`.
+    const freezeOn = isFreezeEnabled();
+    const wasFrozen = freezeOn && order.status === STATUS_ORDER.COMPLETED;
     const adminForce =
       wasFrozen && user?.role === ROLE.ADMIN && forceEditFrozen === true;
     let frozenEditKeys = [];
@@ -973,7 +976,7 @@ router.put("/:id", verifyToken, async (req, res, next) => {
 
     // 4b. Lệnh hoàn thành thì chốt thông tin ngay (hoặc chụp lại phần admin vừa sửa). Lỗi ở bước này không
     // làm hỏng việc hoàn thành lệnh: bộ quét định kỳ (utils/cron.js) sẽ chốt bù.
-    if (updatedOrder.status === STATUS_ORDER.COMPLETED) {
+    if (freezeOn && updatedOrder.status === STATUS_ORDER.COMPLETED) {
       try {
         const refreeze = (adminForce || editedInWindow) && frozenEditKeys.length > 0;
         await freezeOrder(id, {

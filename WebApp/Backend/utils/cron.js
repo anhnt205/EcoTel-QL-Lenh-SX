@@ -13,6 +13,7 @@ const {
 const { ROLE, JOB_TYPE } = require("../config/config");
 const { sweepRecentlyCompleted } = require("../services/orderFreeze");
 const { applyFrozenReportAll } = require("../services/reportSnapshot");
+const { isFreezeEnabled } = require("../services/freezeConfig");
 
 // cron
 
@@ -20,6 +21,7 @@ const { applyFrozenReportAll } = require("../services/reportSnapshot");
 // các lệnh vừa hoàn thành mà bị bỏ sót (lỗi giữa chừng, sửa trực tiếp CSDL...). Mỗi 10 phút, chỉ xét lệnh cập
 // nhật trong 48 giờ qua.
 cron.schedule("*/10 * * * *", async () => {
+  if (!isFreezeEnabled()) return; // công tắc ORDER_FREEZE_ENABLED tắt (mặc định): không quét, không ghi gì vào lệnh
   try {
     const { frozen, reports } = await sweepRecentlyCompleted();
     if (frozen > 0 || reports > 0) console.log(`[CRON] Đã chốt bù ${frozen} lệnh hoàn thành, ${reports} báo chuyến`);
@@ -185,10 +187,11 @@ async function getOrders(query) {
   ]);
 
   // Lệnh đã chốt: loại công việc / ca theo bản chụp lúc hoàn thành (quyết định cách tính sản lượng)
+  const freezeOn = isFreezeEnabled(); // công tắc tắt: bỏ qua bản chụp, dùng dữ liệu hiện tại như trước
   return vehicleOrders.map(({ frozenJob, frozenShift, ...o }) => ({
     ...o,
-    job: frozenJob && frozenJob._id ? { ...o.job, ...frozenJob } : o.job,
-    shift: frozenShift && frozenShift._id ? { ...o.shift, ...frozenShift } : o.shift,
+    job: freezeOn && frozenJob && frozenJob._id ? { ...o.job, ...frozenJob } : o.job,
+    shift: freezeOn && frozenShift && frozenShift._id ? { ...o.shift, ...frozenShift } : o.shift,
   }));
 }
 

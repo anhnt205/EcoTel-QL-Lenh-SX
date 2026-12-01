@@ -14,7 +14,7 @@ require("../models/Job");
 require("../models/Shift");
 require("../models/Device");
 require("../models/DeviceType");
-require("../models/DeviceModel");
+const DeviceModel = require("../models/DeviceModel");
 require("../models/Location");
 require("../models/material");
 const { STATUS_ORDER } = require("../config/config");
@@ -37,11 +37,53 @@ const person = (path) => ({
   populate: [dept(), { path: "position", select: "name" }],
 });
 const DEVICE = "code name vehicleNumber fuelType capacity power department category material";
+// KHÔNG populate `material` của thiết bị ở đây: trường này khai báo ObjectId (ref DeviceModel) nhưng dữ liệu thật có
+// nhiều thiết bị lưu CHỮ TỰ DO ("CAT 14M", "Hino"...) -> populate ném CastError và làm hỏng cả việc chốt lệnh.
+// Thay vào đó gọi resolveDeviceMaterials() sau khi nạp (giữ chuỗi tự do nguyên văn như dữ liệu hiện tại).
 const device = (path) => ({
   path,
   select: DEVICE,
-  populate: [dept(), { path: "category", select: "name group" }, { path: "material", select: "name" }],
+  populate: [dept(), { path: "category", select: "name group" }],
 });
+
+const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
+const isIdLike = (v) => v != null && (v._bsontype === "ObjectId" || (typeof v === "string" && OBJECT_ID_RE.test(v)));
+
+/**
+ * Điền `material` (kiểu máy) cho mọi thiết bị trong tài liệu `.lean()` đã populate:
+ *  - mã tham chiếu hợp lệ  -> { _id, name } (đúng hình dạng populate trước đây; không tìm thấy -> null như populate);
+ *  - chuỗi tự do / giá trị khác -> giữ NGUYÊN (giống dữ liệu đang hiển thị ở các màn hình khác).
+ * Thiết bị được nhận ra bằng: đối tượng có `code` kiểu chuỗi và có trường `material` còn thô (phòng ban có `code` nhưng
+ * không có `material`). Sửa tại chỗ, trả lại chính `docs`.
+ */
+const resolveDeviceMaterials = async (docs) => {
+  const holders = [];
+  const seen = new WeakSet();
+  const walk = (v) => {
+    if (!v || typeof v !== "object" || v._bsontype || v instanceof Date || seen.has(v)) return;
+    seen.add(v);
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+      return;
+    }
+    if (typeof v.code === "string" && v.material != null && (isIdLike(v.material) || typeof v.material !== "object")) {
+      holders.push(v);
+    }
+    Object.keys(v).forEach((k) => walk(v[k]));
+  };
+  (Array.isArray(docs) ? docs : [docs]).forEach(walk);
+
+  const ids = [...new Set(holders.filter((h) => isIdLike(h.material)).map((h) => String(h.material)))];
+  if (ids.length === 0) return docs;
+  const found = await DeviceModel.find({ _id: { $in: ids } })
+    .select("name")
+    .lean();
+  const byId = new Map(found.map((m) => [String(m._id), m]));
+  holders.forEach((h) => {
+    if (isIdLike(h.material)) h.material = byId.get(String(h.material)) || null;
+  });
+  return docs;
+};
 
 /** Populate các tham chiếu của báo chuyến (Report) để dựng bản chụp. */
 const reportPopulate = () => [
@@ -71,7 +113,7 @@ const snapshotPopulate = () => [
   { path: "shiftReport", populate: [device("vehicleSummaries.vehicle"), device("vehicleRepair.device")] },
 ];
 
-const loadForSnapshot = (id) => Order.findById(id).populate(snapshotPopulate()).lean();
+const loadForSnapshot = async (id) => resolveDeviceMaterials(await Order.findById(id).populate(snapshotPopulate()).lean());
 
 /**
  * Chốt lệnh đã hoàn thành. Idempotent: lệnh đã chốt thì giữ nguyên bản chụp cũ.
@@ -104,7 +146,7 @@ const freezeOrderCore = async (orderId, { source = "completion", refreeze = fals
 
 /** Chốt các chuyến của lệnh chưa có bản chụp. Trả về số chuyến vừa chốt. */
 const freezeReportsOfOrder = async (orderId, source = "completion") => {
-  const reports = await Report.find({ orderId }).select("+frozen").populate(reportPopulate()).lean();
+  const reports = await resolveDeviceMaterials(await Report.find({ orderId }).select("+frozen").populate(reportPopulate()).lean());
   let n = 0;
   for (const r of reports) {
     if (r.frozen && r.frozen.at) continue;
@@ -124,7 +166,7 @@ const freezeReportsOfOrder = async (orderId, source = "completion") => {
  * trường đó (phần còn lại giữ nguyên).
  */
 const syncReportFrozen = async (reportId, source = "edit") => {
-  const r = await Report.findById(reportId).select("+frozen").populate(reportPopulate()).lean();
+  const r = await resolveDeviceMaterials(await Report.findById(reportId).select("+frozen").populate(reportPopulate()).lean());
   if (!r) return null;
   const order = await Order.findById(r.orderId).select("status").lean();
   if (!order || order.status !== STATUS_ORDER.COMPLETED) return null;
@@ -154,9 +196,11 @@ const syncReportFrozen = async (reportId, source = "edit") => {
 const syncShiftDevices = async (orderId) => {
   const order = await Order.findById(orderId).select("status frozen.at frozen.data.shiftDevices").lean();
   if (!order || order.status !== STATUS_ORDER.COMPLETED || !order.frozen || !order.frozen.at) return 0;
-  const sr = await ShiftReport.findOne({ orderId })
-    .populate([device("vehicleSummaries.vehicle"), device("vehicleRepair.device")])
-    .lean();
+  const sr = await resolveDeviceMaterials(
+    await ShiftReport.findOne({ orderId })
+      .populate([device("vehicleSummaries.vehicle"), device("vehicleRepair.device")])
+      .lean(),
+  );
   if (!sr) return 0;
   const wanted = buildShiftDevices(sr);
   const have = (order.frozen.data && order.frozen.data.shiftDevices) || {};
@@ -292,7 +336,9 @@ const backfillReportsFrozen = async ({ limit = 0, dryRun = false, batchSize = 20
     const ids = batch.filter((b) => orderMap.has(String(b.orderId))).map((b) => b._id);
     summary.skipped += batch.length - ids.length;
 
-    const reports = ids.length ? await Report.find({ _id: { $in: ids } }).populate(reportPopulate()).lean() : [];
+    const reports = ids.length
+      ? await resolveDeviceMaterials(await Report.find({ _id: { $in: ids } }).populate(reportPopulate()).lean())
+      : [];
     for (const r of reports) {
       const od = orderMap.get(String(r.orderId));
       const { data, source } =
@@ -389,6 +435,7 @@ const sweepRecentlyCompleted = async ({ sinceHours = 48, limit = 200 } = {}) => 
 module.exports = {
   snapshotPopulate,
   loadForSnapshot,
+  resolveDeviceMaterials,
   freezeOrder,
   rebuildLegacySnapshot,
   backfillFrozen,

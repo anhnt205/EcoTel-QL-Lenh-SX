@@ -5,10 +5,13 @@ const ShiftReport = require("../models/ShiftReport");
 const Device = require("../models/Device");
 const ReportHistory = require("../models/ReportHistory");
 const { syncShiftDevices } = require("../services/orderFreeze");
+const { isFreezeEnabled } = require("../services/freezeConfig");
 
 // Báo cáo ca có thể nộp/sửa sau khi lệnh hoàn thành: bổ sung bản chụp thiết bị (mã xe...) vào lệnh đã chốt để báo cáo
 // cũ không đổi theo dữ liệu thiết bị hiện tại. Lỗi ở đây không làm hỏng việc lưu báo cáo ca.
+// Công tắc ORDER_FREEZE_ENABLED tắt (mặc định) thì không làm gì.
 const syncFrozenDevices = async (req, orderId) => {
+  if (!isFreezeEnabled()) return;
   try {
     await syncShiftDevices(orderId);
   } catch (err) {

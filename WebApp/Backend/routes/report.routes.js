@@ -10,10 +10,13 @@ const { JOB_TYPE } = require('../config/config');
 const { applyFrozen } = require('../services/orderSnapshot');
 const { applyFrozenReport, applyFrozenReportAll } = require('../services/reportSnapshot');
 const { syncReportFrozen } = require('../services/orderFreeze');
+const { isFreezeEnabled } = require('../services/freezeConfig');
 
 // Chuyến của lệnh đã hoàn thành được chốt thông tin tham chiếu (xem services/reportSnapshot.js). Gọi sau khi tạo/sửa
 // chuyến để chuyến mới / chuyến bị sửa sang xe, vật liệu... khác được chụp đúng; lỗi ở đây không làm hỏng việc lưu chuyến.
+// Công tắc ORDER_FREEZE_ENABLED tắt (mặc định) thì không làm gì (không ghi `frozen`).
 const syncFrozen = async (req, reportId) => {
+    if (!isFreezeEnabled()) return;
     try {
         await syncReportFrozen(reportId);
     } catch (err) {

@@ -8,6 +8,8 @@
 // (applyFrozen). Lệnh chưa hoàn thành vẫn đọc dữ liệu hiện tại, nên thay đổi chỉ có hiệu lực từ thời điểm
 // thay đổi trở đi.
 
+const { isFreezeEnabled } = require("./freezeConfig");
+
 const STATUS_COMPLETED = "completed";
 
 /** Các trường tham chiếu được chụp lại khi chốt lệnh. */
@@ -263,7 +265,7 @@ const overlayShiftDevices = (shiftReport, devices) => {
 };
 
 const applyFrozen = (order) => {
-  if (!order) return order;
+  if (!order || !isFreezeEnabled()) return order; // công tắc TẮT: trả nguyên bản như trước khi có tính năng chốt lệnh
   // Lệnh chưa chốt: trả NGUYÊN BẢN (document hoặc đối tượng) như trước khi có tính năng này
   if (!order.frozen || !order.frozen.data) return order;
   const plain = typeof order.toObject === "function" ? order.toObject() : { ...order };
