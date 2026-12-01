@@ -157,7 +157,7 @@ function BarRow({
                 </Typography>
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>{bar}</Box>
-            <Box sx={{ flex: 'none', minWidth: 34, textAlign: 'right', fontFamily: MONO, fontWeight: 800, color: p.ink }}>{value}</Box>
+            <Box sx={{ flex: 'none', minWidth: 34, textAlign: 'right', fontFamily: MONO, fontWeight: 700, color: p.ink }}>{value}</Box>
             {sub !== undefined && (
                 <Box sx={{ flex: 'none', minWidth: 58, textAlign: 'right', fontFamily: MONO, fontSize: 11, color: p.muted }}>{sub}</Box>
             )}
@@ -172,8 +172,8 @@ function FleetBlock({ label, totals }: { label: string; totals: StatusTotals }) 
     return (
         <Box sx={{ mb: 0.75 }}>
             <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <Typography sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 800, color: p.ink }}>{label}</Typography>
-                <Typography sx={{ fontFamily: MONO, fontSize: 16, fontWeight: 800, color: p.accent, lineHeight: 1 }}>{total}</Typography>
+                <Typography sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: p.ink }}>{label}</Typography>
+                <Typography sx={{ fontFamily: MONO, fontSize: 16, fontWeight: 700, color: p.accent, lineHeight: 1 }}>{total}</Typography>
             </Box>
             <Box sx={{ my: 0.5 }}>
                 <StackBar parts={status.map((s) => ({ v: totals[s.key], color: s.color }))} />
@@ -341,7 +341,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                         borderBottom: `2px solid ${p.accent}`,
                     }}
                 >
-                    <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 15, flex: 1 }}>
+                    <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 15, flex: 1 }}>
                         {detail ? detailTitle[detail].toUpperCase() : ''}
                     </Typography>
                     {detail === 'productivity' && (

@@ -68,7 +68,7 @@ function HudClock() {
     }, []);
     return (
         <Box sx={{ textAlign: 'right' }}>
-            <Typography sx={{ fontFamily: MONO, fontSize: 26, fontWeight: 800, letterSpacing: 1, lineHeight: 1.1, color: p.ink }}>
+            <Typography sx={{ fontFamily: MONO, fontSize: 26, fontWeight: 700, letterSpacing: 1, lineHeight: 1.1, color: p.ink }}>
                 {now.format('HH:mm:ss')}
             </Typography>
             <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted }}>
@@ -105,7 +105,7 @@ function DeptCardBody({ c }: { c: DeptCardData }) {
                         boxShadow: `0 0 8px ${ledOf(c.totals, p.status)}`,
                     }}
                 />
-                <Typography noWrap sx={{ flex: 1, fontFamily: MONO, fontSize: 12.5, fontWeight: 800, color: p.ink }}>
+                <Typography noWrap sx={{ flex: 1, fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: p.ink }}>
                     {c.name}
                 </Typography>
                 <Typography sx={{ fontFamily: MONO, fontSize: 11, color: p.muted }}>
@@ -126,7 +126,7 @@ function DeptCardBody({ c }: { c: DeptCardData }) {
                             sx={{
                                 fontFamily: MONO,
                                 fontSize: 16,
-                                fontWeight: 800,
+                                fontWeight: 700,
                                 lineHeight: 1.15,
                                 color: c.totals[s.key] > 0 ? s.color : p.faint,
                             }}
@@ -426,7 +426,7 @@ export default function OverviewGlobe({ machineCount, vehicleCount, departmentCo
                             component="div"
                             sx={{
                                 fontFamily: MONO,
-                                fontWeight: 900,
+                                fontWeight: 700,
                                 // Theo chiều CAO khung (hero thấp vì cả trang vừa 1 màn hình), không theo bề ngang.
                                 fontSize: { xs: 40, md: 'clamp(40px, 7.2vh, 80px)' },
                                 lineHeight: 1.1,
@@ -506,7 +506,7 @@ export default function OverviewGlobe({ machineCount, vehicleCount, departmentCo
                         }}
                     >
                         <span style={{ color: p.soft }}>{r.label}</span>
-                        <b style={{ color: p.accent, fontWeight: 800 }}>{Number(r.value || 0).toLocaleString()}</b>
+                        <b style={{ color: p.accent, fontWeight: 700 }}>{Number(r.value || 0).toLocaleString()}</b>
                     </Box>
                 ))}
             </Box>
@@ -559,7 +559,7 @@ export default function OverviewGlobe({ machineCount, vehicleCount, departmentCo
                     border: `1px solid ${p.accentLine}`,
                 }}
             >
-                <Typography sx={{ fontFamily: MONO, fontSize: 15, fontWeight: 800, color: p.accent }}>
+                <Typography sx={{ fontFamily: MONO, fontSize: 15, fontWeight: 700, color: p.accent }}>
                     {cards.length} đơn vị · {grandTotal} thiết bị
                 </Typography>
                 <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted }}>

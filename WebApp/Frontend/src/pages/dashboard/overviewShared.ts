@@ -7,7 +7,9 @@ import { StatusDeviceEnum } from '../../enums';
 import { filter as EXCLUDED_DEPARTMENT_NAMES } from './DeviceAnalysis';
 import { productions } from './ProductionAnalysic';
 
-export const MONO = "'JetBrains Mono','Cascadia Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace";
+// Tên MONO giữ lại cho khỏi đổi nhiều nơi, nhưng nay là phông Arial của menu bên trái (SideNav.tsx) — KHÔNG còn monospace.
+// Arial chỉ có đậm 400/700: đừng dùng fontWeight 800/900 (Windows chọn sang "Arial Black", thiếu glyph tiếng Việt có dấu).
+export const MONO = 'Arial, Helvetica, sans-serif';
 
 export const STATUS = [
     { key: StatusDeviceEnum.AVAILABLE, label: 'Chờ điều động', short: 'Chờ' },

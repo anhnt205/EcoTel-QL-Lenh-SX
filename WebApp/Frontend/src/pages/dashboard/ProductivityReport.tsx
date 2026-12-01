@@ -247,7 +247,7 @@ export function ProductivityDetail({
                     aria-label="Chọn tháng"
                     sx={{ minHeight: 36, mb: 1, borderBottom: `1px solid ${p.hudBorder}`, '& .MuiTabs-indicator': { bgcolor: p.accent }, '& .Mui-selected': { color: `${p.accent} !important` } }}
                 >
-                    {hasSummary && <Tab value={SUMMARY} label="Tổng hợp các tháng" sx={{ textTransform: 'none', fontFamily: MONO, fontWeight: 800, fontSize: 12.5, minHeight: 36, py: 0.5, color: p.ink }} />}
+                    {hasSummary && <Tab value={SUMMARY} label="Tổng hợp các tháng" sx={{ textTransform: 'none', fontFamily: MONO, fontWeight: 700, fontSize: 12.5, minHeight: 36, py: 0.5, color: p.ink }} />}
                     {months.map((m) => (
                         <Tab key={m.key} value={m.key} label={m.label + (m.current ? ' · đang chạy' : '')} sx={{ textTransform: 'none', fontFamily: MONO, fontWeight: 700, fontSize: 12.5, minHeight: 36, py: 0.5, color: p.ink }} />
                     ))}

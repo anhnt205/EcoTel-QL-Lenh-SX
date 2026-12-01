@@ -72,7 +72,7 @@ function DataGrid({ cols, rows }: { cols: GridCol[]; rows: GridRow[] }) {
     };
 
     const head = {
-        fontFamily: MONO, fontSize: 11.5, fontWeight: 800, color: p.ink, bgcolor: p.cardSolid, border, textAlign: 'center',
+        fontFamily: MONO, fontSize: 11.5, fontWeight: 700, color: p.ink, bgcolor: p.cardSolid, border, textAlign: 'center',
         px: 0.75, py: 0, height: H_HEAD, boxSizing: 'border-box', lineHeight: 1.15, position: 'sticky', top: 0, whiteSpace: 'normal',
     } as const;
 
@@ -156,7 +156,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
     const { p } = useOverviewTheme();
     return (
         <Box sx={{ mb: 2 }}>
-            <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 13, color: p.ink, mb: 0.25 }}>{title}</Typography>
+            <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 13, color: p.ink, mb: 0.25 }}>{title}</Typography>
             {note && <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted, mb: 0.75 }}>{note}</Typography>}
             {children}
         </Box>
