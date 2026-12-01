@@ -1,5 +1,5 @@
-// Chạy bằng vitest (không phụ thuộc React/MUI): copy productivityMath.ts + file này vào thư mục tạm rồi `npx vitest run`.
-import { describe, expect, test } from 'vitest';
+// Chạy bằng vitest với cờ --globals (không phụ thuộc React/MUI): copy productivityMath.ts + file này vào thư mục tạm rồi `npx vitest run --globals`.
+// Dùng describe/test/expect toàn cục (kiểu của @types/jest) nên `tsc` của frontend không cần thư viện vitest.
 import { addBase, aggregateMonths, baseOf, cumulative, metricValue, monthsAsc, totalBase, unitBase, unitNames } from './productivityMath';
 
 const row = (level: string, name: string, o: Record<string, any> = {}) => ({ level, name, ...o });
