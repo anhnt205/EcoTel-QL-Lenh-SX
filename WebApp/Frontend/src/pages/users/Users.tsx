@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Box,
@@ -31,22 +31,13 @@ import PositionService from "../../services/positionService";
 import UserAccessInfo from "../../components/permissions/UserAccessInfo";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
-import { ROLE_TYPE_OPTIONS } from "../../utils/const";
 import { parseAxiosError } from "../../utils/handleApiError";
 import ImageUploadBox from "../../components/ImageUploadBox";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
 import DesignModal from "../../components/design/DesignModal";
 import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
+import { useDraftResume } from "../../lib/useDraft";
 import DIcon from "../../components/design/DIcon";
-
-const roleLabel = (role: unknown) =>
-  role === RoleEnum.ADMIN
-    ? "Quản trị hệ thống"
-    : role === RoleEnum.DISPATCHER
-      ? "Điều hành sản xuất"
-      : role === RoleEnum.MANAGER
-        ? "Quản lý"
-        : "Nhân viên";
 
 /** Danh mục Cán bộ nhân viên — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const Users: React.FC = () => {
@@ -88,6 +79,13 @@ const Users: React.FC = () => {
     queryKey: ["departments"],
     queryFn: DepartmentService.getAll,
   });
+  // Chức vụ ăn theo Chức danh (danh mục Chức danh, 2026-11-30): chức danh -> chức vụ, dùng cho khối Phân quyền của form
+  const officialOfPosition = (positionId?: string): { id: string; name: string } | null => {
+    const p: any = (positions as any[]).find((x) => String(x._id) === String(positionId ?? ""));
+    const op = p?.officialPosition;
+    if (!op) return null;
+    return typeof op === "object" ? { id: String(op._id), name: String(op.name ?? "") } : { id: String(op), name: "" };
+  };
 
   const createMutation = useMutation({
     mutationFn: UserService.create,
@@ -159,6 +157,22 @@ const Users: React.FC = () => {
     },
     onError: (error: any) => {
       showErrorAlert(error.response.data.message || error.message || "Lỗi");
+    },
+  });
+  // Nút bật/tắt "Dùng Thống kê" (2026-11-30) — chỉ admin; ghi qua API phân quyền riêng
+  const toggleThongKe = useMutation({
+    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) =>
+      (await api.put(`/permissions/users/${id}/thong-ke-access`, { enabled })).data,
+    onSuccess: (_d, v) => {
+      // 2026-12-01 (chủ dự án: "khi ấn tắt nó vẫn hiện"): cập nhật NGAY dòng trong bộ nhớ đệm rồi mới tải lại từ máy chủ
+      queryClient.setQueriesData({ queryKey: ["users"] }, (old: unknown) =>
+        Array.isArray(old) ? old.map((u: any) => (u?._id === v.id ? { ...u, thongKeAccess: v.enabled } : u)) : old,
+      );
+      queryClient.invalidateQueries({ queryKey: ["users"], refetchType: "all" });
+      showSuccessAlert(v.enabled ? "Đã bật quyền dùng Thống kê" : "Đã tắt quyền dùng Thống kê");
+    },
+    onError: (error: any) => {
+      showErrorAlert(error?.response?.data?.message || error?.message || "Lỗi");
     },
   });
   const resetMutation = useMutation({
@@ -249,6 +263,30 @@ const Users: React.FC = () => {
     formik.resetForm();
   };
 
+    // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
+    const resumeRef = useRef<{ ids?: string[] } | null>(null);
+    const tryResume = () => {
+        const r = resumeRef.current;
+        if (!r) return;
+        if (!r.ids) {
+            resumeRef.current = null;
+            handleOpen();
+            return;
+        }
+        const rec = (users as any[]).find((x) => r.ids!.includes(String(x._id)));
+        if (!rec) return; // danh sách chưa tải xong — thử lại khi có dữ liệu
+        resumeRef.current = null;
+        handleOpen(rec);
+    };
+    useDraftResume(
+        (k) => k === "users" || k.startsWith("users:edit:"),
+        (rid) => {
+            resumeRef.current = { ids: rid ? String(rid).split(",") : undefined };
+            tryResume();
+        },
+    );
+    useEffect(tryResume, [users]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleDelete = (rows: any[]) => {
     // không xóa tài khoản quản trị hệ thống
     const ids = rows.filter((r) => r.role !== RoleEnum.ADMIN).map((r) => r._id);
@@ -312,13 +350,15 @@ const Users: React.FC = () => {
       { key: "phone", label: "Số điện thoại", width: 140, value: (r) => String(r.phone ?? "") },
       { key: "email", label: "Email", width: 210, value: (r) => String(r.email ?? "") },
       { key: "position", label: "Chức danh, nghề nghiệp", width: 220, value: (r) => r?.position?.name || "" },
+      // ăn theo chức danh (không chọn riêng ở đây)
+      { key: "officialPosition", label: "Chức vụ", width: 170, value: (r) => r?.position?.officialPosition?.name || "" },
       {
         key: "department",
         label: "Đơn vị",
         width: 200,
         value: (r) => (typeof r.department === "object" && r.department !== null ? r.department.name : "Chưa có"),
       },
-      { key: "role", label: "Phân quyền", width: 160, value: (r) => roleLabel(r.role) },
+      // 2026-11-30 (chủ dự án: "xóa giúp tôi cột phân quyền"): bỏ cột vai trò — phân quyền theo Phòng ban → Chức vụ → Tài khoản (Hệ thống)
       {
         key: "active",
         label: "Trạng thái",
@@ -339,6 +379,37 @@ const Users: React.FC = () => {
             "Hoạt động"
           ) : (
             "Không hoạt động"
+          ),
+      },
+      // 2026-11-30 (chủ dự án: "tôi active tài khoản nào thì tài khoản đó mới vào được PM thống kê", "cho nút tắt bật"):
+      // nút bật/tắt quyền dùng phần mềm Thống kê — mặc định tắt; quản trị viên luôn vào được.
+      {
+        key: "thongKeAccess",
+        label: "Phần mềm Thống kê",
+        width: 140,
+        value: (r) => (r.role === RoleEnum.ADMIN || r.thongKeAccess ? "Có" : "Không"),
+        render: (r) =>
+          r.role === RoleEnum.ADMIN ? (
+            <span title="Quản trị viên luôn được dùng phần mềm Thống kê">Luôn có</span>
+          ) : isAdmin ? (
+            // 2026-12-01 (chủ dự án): chữ cạnh ô là VIỆC SẼ LÀM khi bấm — đang tick (đang được dùng) thì "Tắt", chưa tick thì "Bật"
+            <label
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: toggleThongKe.isPending ? "wait" : "pointer" }}
+              title={r.thongKeAccess ? "Đang được dùng phần mềm Thống kê — bấm để tắt" : "Chưa được dùng phần mềm Thống kê — bấm để bật"}
+            >
+              <input
+                className="checkbox"
+                type="checkbox"
+                checked={!!r.thongKeAccess}
+                disabled={toggleThongKe.isPending}
+                onChange={(e) => toggleThongKe.mutate({ id: r._id, enabled: e.target.checked })}
+              />
+              {r.thongKeAccess ? "Tắt" : "Bật"}
+            </label>
+          ) : r.thongKeAccess ? (
+            "Có"
+          ) : (
+            "Không"
           ),
       },
     ],
@@ -369,7 +440,7 @@ const Users: React.FC = () => {
         disabled: user?.role === RoleEnum.MANAGER,
         options: (departments as Department[]).map((d: any) => ({ value: d._id, label: d.name })),
       },
-      { key: "role", label: "Vai trò (quyền cơ bản)", required: true, type: "select", width: 190, options: ROLE_TYPE_OPTIONS.map((o) => ({ value: o.label, label: o.value })) },
+      // 2026-11-30: bỏ ô "Vai trò (quyền cơ bản)" — tài khoản mới mặc định nhân viên, quyền theo Chức vụ (Hệ thống → Phân quyền)
     ],
     [positions, departments, user?.role],
   );
@@ -378,7 +449,7 @@ const Users: React.FC = () => {
     () =>
       createFields
         .filter((f) => f.key !== "password")
-        .map((f) => (f.key === "role" ? { ...f, disabled: selectedUser?.role === RoleEnum.ADMIN } : f)),
+        .filter((f) => f.key !== "role"),
     [createFields, selectedUser?.role],
   );
   const idOf = (v: any): string => (v !== null && typeof v === "object" ? String(v._id ?? "") : String(v ?? ""));
@@ -396,7 +467,7 @@ const Users: React.FC = () => {
               phone: String((selectedUser as any).phone ?? ""),
               position: idOf((selectedUser as any).position),
               department: idOf((selectedUser as any).department),
-              role: String(selectedUser.role ?? ""),
+              // vai trò không còn sửa ở đây (2026-11-30)
               avatar: String((selectedUser as any).avatar ?? ""),
             },
           ]
@@ -523,7 +594,7 @@ const Users: React.FC = () => {
             phone: row.phone.trim(),
             position: row.position,
             department: row.department,
-            role: row.role,
+            // vai trò không gửi nữa (2026-11-30): máy chủ giữ nguyên vai trò hiện có, tài khoản mới mặc định nhân viên
             avatar: row.avatar ?? "",
           };
           try {
@@ -543,7 +614,9 @@ const Users: React.FC = () => {
             {isAdmin && (
               <UserAccessInfo
                 departmentId={rows[0]?.department as string}
-                positionId={rows[0]?.position as string}
+                positionId={officialOfPosition(rows[0]?.position)?.id}
+                officialPositionName={officialOfPosition(rows[0]?.position)?.name}
+                hasTitle={Boolean(rows[0]?.position)}
                 userId={selectedUser?._id}
                 hasCustomPermissions={Boolean((selectedUser as any)?.customPermissions)}
                 onCleared={() => {

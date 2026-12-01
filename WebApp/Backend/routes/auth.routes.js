@@ -9,6 +9,7 @@ const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const { permissionsForClient, DEPARTMENT_ACCESS_POPULATE } = require("../services/permissions");
 const portalSso = require("../services/portalSso");
 const { escapeRegex } = require("../utils/escapeRegex");
+const { ROLE } = require("../config/config");
 
 /**
  * @swagger
@@ -103,7 +104,9 @@ router.post('/register', async (req, res) => {
             salaryCode,
             position,
             gender,
-            role,
+            // 2026-11-30 (chủ dự án: admin là quyền cao nhất): API này KHÔNG đăng nhập vẫn gọi được — không bao giờ
+            // gán vai trò admin qua đây (trước đây gửi role=admin là tự tạo được tài khoản quản trị).
+            role: role === ROLE.ADMIN ? undefined : role,
             active
         });
 
@@ -210,7 +213,9 @@ router.post('/login', async (req, res) => {
                     salaryCode: user.salaryCode,
                     phone: user.phone,
                     department: user.department,
-                    role: user.role
+                    role: user.role,
+                    // 2026-12-01: web cho nhân viên vào khi đã tick "Phần mềm Thống kê" (xem Login.tsx)
+                    thongKeAccess: user.thongKeAccess === true
                 }
             }
         });
@@ -260,6 +265,7 @@ router.post('/portal/exchange-code', async (req, res) => {
                     phone: user.phone,
                     department: user.department,
                     role: user.role,
+                    thongKeAccess: user.thongKeAccess === true,
                 },
             },
         });
@@ -390,6 +396,15 @@ router.get("/tk-token", verifyToken, async (req, res) => {
         const { canAccessThongKe, signTkToken } = require("../services/tkToken");
         // verifyToken chỉ populate phòng ban nhẹ; tính quyền cần thêm `positionGrants` của phòng ban -> nạp lại ở đây.
         const actor = (await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate("position")) || req.user;
+        // 2026-11-30 (chủ dự án: "ở phần nhân viên, tôi active tài khoản nào thì tài khoản đó mới vào được PM thống kê"):
+        // tài khoản Tạm dừng không được cấp quyền vào Thống kê — kể cả khi phiên Điều phối cũ vẫn còn hạn.
+        if (actor && actor.active === false) {
+            return res.status(403).send({ status: "error", message: "Tài khoản đang Tạm dừng — không được dùng phần mềm Thống kê. Liên hệ quản trị." });
+        }
+        // Nút tắt/bật "Dùng Thống kê" ở danh mục Cán bộ nhân viên (mặc định tắt; admin luôn được)
+        if (actor && actor.role !== "admin" && actor.thongKeAccess !== true) {
+            return res.status(403).send({ status: "error", message: "Tài khoản chưa được bật quyền dùng phần mềm Thống kê. Liên hệ quản trị." });
+        }
         if (!canAccessThongKe(actor)) {
             return res.status(403).send({ status: "error", message: "Tài khoản không có quyền dùng phần mềm Thống kê" });
         }
@@ -407,7 +422,7 @@ router.get("/tk-token", verifyToken, async (req, res) => {
 
 router.get('/me', verifyToken, async (req, res, next) => {
     try {
-        const user = await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate("position")
+        const user = await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate({ path: "position", populate: { path: "officialPosition", select: "code name" } })
         req.logger.info(`🔥 Load dữ liệu  người dùng thành công ${user.username}`);
         res.status(200).json({
             status: 'success',
@@ -419,6 +434,8 @@ router.get('/me', verifyToken, async (req, res, next) => {
                     fullName: user.fullName,
                     salaryCode: user.salaryCode,
                     position: user.position,
+                    // Chức vụ ăn theo Chức danh (danh mục Chức danh)
+                    officialPosition: user.position?.officialPosition || null,
                     department: user.department,
                     role: user.role,
                     signature: user.signature,

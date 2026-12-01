@@ -1,5 +1,5 @@
-import React, { useEffect, useRef } from "react";
-import { Autocomplete, TextField } from "@mui/material";
+import React, { useEffect, useRef, useState } from "react";
+import { Autocomplete, Checkbox, TextField } from "@mui/material";
 import { StyledPopper } from "../../ui/poppers";
 
 export interface PickOption {
@@ -33,6 +33,8 @@ const filterOptions = (opts: PickOption[], { inputValue }: { inputValue: string 
  * Ô chọn CÓ TÌM KIẾM (gõ để lọc, không phân biệt dấu) cho bảng nhập nhiều dòng — thay `<select>` gốc.
  * Nhận cả giá trị DÁN từ Excel (lib/gridKeyboard.ts gửi sự kiện `grid-fill` vào ô nhập, ô tự khớp theo giá trị/nhãn).
  *  - `multiple`: chọn nhiều, giá trị lưu "id1,id2"; dán nhiều giá trị cách nhau bằng dấu phẩy / chấm phẩy.
+ *    Có ô tick ở từng lựa chọn, danh sách không đóng và chữ đang gõ được GIỮ sau mỗi lần tick (2026-11-30) — tick
+ *    liên tiếp nhiều dòng trong cùng kết quả lọc.
  */
 export default function SearchPick({
     options,
@@ -50,6 +52,8 @@ export default function SearchPick({
     disabled?: boolean;
 }) {
     const hostRef = useRef<HTMLDivElement>(null);
+    // chữ đang gõ để lọc (ô chọn nhiều) — giữ lại giữa các lần tick
+    const [search, setSearch] = useState("");
     // luôn dùng bản mới nhất trong trình nghe sự kiện dán
     const latest = useRef({ options, value, onChange, multiple });
     latest.current = { options, value, onChange, multiple };
@@ -101,6 +105,23 @@ export default function SearchPick({
                     multiple
                     disableCloseOnSelect
                     limitTags={1}
+                    // Tick liên tiếp nhiều lựa chọn: GIỮ chữ đang gõ sau mỗi lần tick (MUI mặc định xoá -> danh sách lọc
+                    // mất, phải gõ lại). Chỉ xoá chữ khi đóng danh sách.
+                    inputValue={search}
+                    onInputChange={(_, v, reason) => {
+                        if (reason === "reset") return;
+                        setSearch(v);
+                    }}
+                    onClose={() => setSearch("")}
+                    renderOption={(props, o, { selected: ticked }) => {
+                        const { key, ...rest } = props as any;
+                        return (
+                            <li key={key} {...rest}>
+                                <Checkbox size="small" checked={ticked} sx={{ p: 0.25, mr: 1 }} tabIndex={-1} disableRipple />
+                                {o.label}
+                            </li>
+                        );
+                    }}
                     value={options.filter((o) => selected.includes(o.value))}
                     onChange={(_, v) => onChange(v.map((o) => o.value).join(","))}
                     renderInput={(params) => (

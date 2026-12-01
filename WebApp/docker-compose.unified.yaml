@@ -182,6 +182,8 @@ services:
       # Đăng nhập chỉ ở Điều phối: Điều phối ký token HS256 bằng đúng khoá này, Thống kê chỉ xác thực.
       AUTH_MODE: standalone
       AUTH_JWT_SECRET: ${TK_AUTH_JWT_SECRET:?đặt TK_AUTH_JWT_SECRET (>= 32 ký tự)}
+      # 2026-11-30: TẮT đăng nhập riêng của Thống kê — chỉ dùng tài khoản Điều phối (có nút bật/tắt "Dùng Thống kê")
+      AUTH_LOCAL_LOGIN: "false"
       REDIS_HOST: tk_redis
       REDIS_PORT: "6379"
     depends_on:

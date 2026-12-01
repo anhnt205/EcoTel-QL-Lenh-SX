@@ -12,7 +12,7 @@ import {
   TK_TOP_ITEMS,
   tkPageRoute,
 } from "./thongkeMenu";
-import { allowAction, allowModule, hasPermission, permissionMode, setAction, showModule } from "../permissions/access";
+import { allowAction, allowModule, canUseWeb, hasPermission, permissionMode, setAction, showModule } from "../permissions/access";
 
 // người dùng chưa cấu hình quyền mới (chạy theo vai trò cũ)
 const legacy = (role: string) => ({ role, permissionMode: "legacy", permissions: {} });
@@ -89,7 +89,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
       "Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn", "Ca làm việc", "Kỳ báo cáo",
     ]);
     expect(texts("Danh mục khác")).toEqual([
-      "Hệ số điều chỉnh", "Hệ số Than TKE trừ đá / KCS", "Hệ số đá thải", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
+      "Hệ số điều chỉnh", "Hệ số Than TKE trừ đá / KCS", "Hệ số đá thải", "Hệ số xít", "Hệ số tách bùn theo xe", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
       "Hệ số ĐMNL theo cải tạo ben", "Hệ số Than (CN-NK)", "Hệ số BSNL", "Hệ số điều chỉnh DMNL", "Hậu tố",
     ]);
   });
@@ -165,6 +165,15 @@ describe("permissions/access", () => {
     expect(allowModule(legacy("dispatcher"), "jobs", ["admin", "manager"])).toBe(false);
     expect(allowModule(custom("dispatcher", { jobs: { r: true } }), "jobs", ["admin"])).toBe(true);
     expect(allowModule(custom("admin", {}), "jobs", ["admin"])).toBe(false);
+  });
+
+  test("canUseWeb: nhân viên chỉ vào web khi đã tick Phần mềm Thống kê; vai trò khác vào như cũ", () => {
+    expect(canUseWeb({ role: "employee" })).toBe(false);
+    expect(canUseWeb({ role: "employee", thongKeAccess: false })).toBe(false);
+    expect(canUseWeb({ role: "Employee", thongKeAccess: true })).toBe(true);
+    expect(canUseWeb({ role: "manager" })).toBe(true);
+    expect(canUseWeb({ role: "admin", thongKeAccess: false })).toBe(true);
+    expect(canUseWeb(undefined)).toBe(false);
   });
 
   test("showModule: người chưa cấu hình luôn thấy Tổng quan/Lệnh; đã cấu hình theo quyền Xem", () => {

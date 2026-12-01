@@ -20,8 +20,10 @@ import api from '../../config/api.config';
 import { useAtom } from 'jotai';
 import { userAtom } from '../../atoms/userAtoms';
 import { showErrorAlert } from '../../components/Alert';
-import { RoleEnum } from '../../enums';
+import { canUseWeb } from '../../permissions/access';
 import { useBranding } from '../../branding/BrandingProvider';
+
+const NO_WEB_ACCESS = 'Tài khoản nhân viên chưa được bật "Phần mềm Thống kê" — liên hệ quản trị để bật.';
 
 const loginValidationSchema = yup.object({
     username: yup.string().required('Vui lòng nhập tên đăng nhập'),
@@ -44,8 +46,8 @@ const Login = () => {
         mutationFn: (credentials: { username: string; password: string }) =>
             api.post('/auth/login', credentials).then(res => res.data),
         onSuccess: (data) => {
-            if (data.data.user?.role.toLowerCase() === RoleEnum.EMPLOYEE) {
-                showErrorAlert('Bạn không có quyền truy cập hệ thống.');
+            if (!canUseWeb(data.data.user)) {
+                showErrorAlert(NO_WEB_ACCESS);
                 return;
             }
             localStorage.setItem('token', data.data.token);
@@ -71,8 +73,8 @@ const Login = () => {
         api.post('/auth/portal/exchange-code', { code })
             .then(res => {
                 const data = res.data;
-                if (data.data.user?.role.toLowerCase() === RoleEnum.EMPLOYEE) {
-                    showErrorAlert('Bạn không có quyền truy cập hệ thống.');
+                if (!canUseWeb(data.data.user)) {
+                    showErrorAlert(NO_WEB_ACCESS);
                     return;
                 }
                 localStorage.setItem('token', data.data.token);

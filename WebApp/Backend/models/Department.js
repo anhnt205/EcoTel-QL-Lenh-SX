@@ -37,6 +37,23 @@ const departmentSchema = new mongoose.Schema({
         default: undefined,
         select: false,
     },
+    // Cấp 2 (từ 2026-11-30): các CHỨC VỤ (danh mục Chức vụ) được chọn trong phòng ban + quyền C/R/U/D của từng
+    // chức vụ theo module (trong phạm vi allowedModules). Thay cho `positionGrants` (theo Chức danh) — trường đó chỉ
+    // còn được ĐỌC làm dự phòng cho tài khoản chưa có chức vụ, không còn giao diện ghi.
+    officialPositionGrants: {
+        type: [
+            {
+                _id: false,
+                officialPosition: { type: mongoose.Schema.Types.ObjectId, ref: 'OfficialPosition', required: true },
+                permissions: {
+                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
+                    default: undefined,
+                },
+            },
+        ],
+        default: undefined,
+        select: false,
+    },
     // Gắn với đơn vị gốc bên Thống kê — xem services/tkCatalogSync.js.
     externalTkId: {
         type: String,
@@ -51,6 +68,7 @@ const departmentSchema = new mongoose.Schema({
 // positionGrants là chi tiết phân quyền nội bộ: không bao giờ ra ngoài qua JSON (API trả phòng ban cho web/Mobile).
 const hideGrants = (doc, ret) => {
     delete ret.positionGrants;
+    delete ret.officialPositionGrants;
     return ret;
 };
 departmentSchema.set('toJSON', { transform: hideGrants });

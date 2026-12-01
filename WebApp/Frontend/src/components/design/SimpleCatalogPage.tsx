@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import { useAtom } from "jotai";
@@ -8,6 +8,7 @@ import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../Alert";
 import { parseAxiosError } from "../../utils/handleApiError";
 import { DesignListView, type DesignColumn } from "./DesignListView";
 import MultiRowModal, { doneText, type MRField, type MRRow } from "./MultiRowModal";
+import { useDraftResume } from "../../lib/useDraft";
 
 /** Dịch vụ CRUD của một danh mục (cùng hình dạng ở Phòng ban, Chức danh, Chức vụ, Công việc). */
 export interface CatalogService {
@@ -51,6 +52,32 @@ export default function SimpleCatalogPage(props: {
         queryKey: [queryKey, ""],
         queryFn: () => service.getAll({}),
     });
+
+    // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
+    const resumeRef = useRef<{ ids?: string[] } | null>(null);
+    const tryResume = () => {
+        const r = resumeRef.current;
+        if (!r) return;
+        if (!r.ids) {
+            resumeRef.current = null;
+            setEditing(null);
+            setOpen(true);
+            return;
+        }
+        const recs = (items as any[]).filter((x) => r.ids!.includes(String(x._id)));
+        if (recs.length === 0) return; // danh sách chưa tải xong — thử lại khi có dữ liệu
+        resumeRef.current = null;
+        setEditing(recs.map((x) => ({ ...toRow(x), __id: String(x._id) })));
+        setOpen(true);
+    };
+    useDraftResume(
+        (k) => k === queryKey || k.startsWith(`${queryKey}:edit:`),
+        (rid) => {
+            resumeRef.current = { ids: rid ? String(rid).split(",") : undefined };
+            tryResume();
+        },
+    );
+    useEffect(tryResume, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const deleteMutation = useMutation({
         mutationFn: service.delete,

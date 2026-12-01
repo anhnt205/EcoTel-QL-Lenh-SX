@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Box, TextField, Typography, LinearProgress, Autocomplete } from "@mui/material";
 import { useFormik } from "formik";
@@ -19,6 +19,7 @@ import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
 import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
 import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
+import { useDraftResume } from "../../lib/useDraft";
 
 /** Danh mục Biện pháp an toàn — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const SafetyMeasures: React.FC = () => {
@@ -205,6 +206,30 @@ const SafetyMeasures: React.FC = () => {
         setSelectedSafetyMeasure(null);
         formik.resetForm();
     };
+
+    // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
+    const resumeRef = useRef<{ ids?: string[] } | null>(null);
+    const tryResume = () => {
+        const r = resumeRef.current;
+        if (!r) return;
+        if (!r.ids) {
+            resumeRef.current = null;
+            handleOpen();
+            return;
+        }
+        const rec = (safetyMeasures as any[]).find((x) => r.ids!.includes(String(x._id)));
+        if (!rec) return; // danh sách chưa tải xong — thử lại khi có dữ liệu
+        resumeRef.current = null;
+        handleOpen(rec);
+    };
+    useDraftResume(
+        (k) => k === "safetyMeasures" || k.startsWith("safetyMeasures:edit:"),
+        (rid) => {
+            resumeRef.current = { ids: rid ? String(rid).split(",") : undefined };
+            tryResume();
+        },
+    );
+    useEffect(tryResume, [safetyMeasures]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleDelete = (rows: any[]) => {
         if (rows.length === 0) {

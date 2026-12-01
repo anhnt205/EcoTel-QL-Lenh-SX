@@ -18,18 +18,18 @@ import {
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import AccessControlService, { AccessDepartment } from "../../services/accessControlService";
-import PositionService from "../../services/positionService";
+import AccessControlService, { AccessDepartment, AccessUser } from "../../services/accessControlService";
+import OfficialPositionService from "../../services/officialPositionService";
 import { PermRow } from "../../permissions/access";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../Alert";
 import ModuleChecklist from "./ModuleChecklist";
 import PermissionMatrix from "./PermissionMatrix";
 
-// Cài đặt hệ thống -> Phân quyền (chỉ admin). Hai cấp:
-//   Tab "Phòng ban": chọn các chức năng (menu) phòng ban được xem + chọn các chức danh thuộc phòng ban (chọn nhiều).
-//   Tab "Chức danh":   chọn một chức danh -> hiện các phòng ban đã chọn chức danh đó, mỗi phòng ban một bảng tick
+// Cài đặt hệ thống -> Phân quyền (chỉ admin). Ba cấp (2026-11-30: cấp 2 theo CHỨC VỤ; thêm tab Tài khoản = cấp 3):
+//   Tab "Phòng ban": chọn các chức năng (menu) phòng ban được xem + chọn các chức vụ thuộc phòng ban (chọn nhiều).
+//   Tab "Chức vụ":   chọn một chức vụ -> hiện các phòng ban đã chọn chức vụ đó, mỗi phòng ban một bảng tick
 //                    Thêm / Xem / Sửa / Xoá theo từng chức năng của phòng ban.
-// Cán bộ chọn phòng ban + chức danh khi tạo tài khoản sẽ tự ăn theo quyền của cặp (phòng ban, chức danh) đó.
+// Cán bộ chọn phòng ban + chức vụ khi tạo tài khoản sẽ tự ăn theo quyền của cặp (phòng ban, chức vụ) đó.
 
 const OVERVIEW_KEY = ["access-overview"];
 
@@ -40,7 +40,7 @@ interface NamedItem {
   badge?: string;
 }
 
-/** Cột trái: danh sách có ô tìm kiếm để chọn phòng ban / chức danh. */
+/** Cột trái: danh sách có ô tìm kiếm để chọn phòng ban / chức vụ. */
 const PickList = ({
   items,
   selectedId,
@@ -138,7 +138,7 @@ const DepartmentTab = ({
     const removed = dept.positions.filter((p) => !positionIds.includes(p.position) && p.configured).length;
     if (removed > 0) {
       const r = await showConfirmAlert(
-        `Bỏ ${removed} chức danh đã được phân quyền khỏi phòng ban "${dept.name}"? Quyền đã tick của các chức danh này ở phòng ban này sẽ mất.`,
+        `Bỏ ${removed} chức vụ đã được phân quyền khỏi phòng ban "${dept.name}"? Quyền đã tick của các chức vụ này ở phòng ban này sẽ mất.`,
       );
       if (!r.isConfirmed) return;
     }
@@ -153,7 +153,7 @@ const DepartmentTab = ({
     _id: d._id,
     name: d.name,
     sub: d.code,
-    badge: d.positions.length ? `${d.positions.length} chức danh` : undefined,
+    badge: d.positions.length ? `${d.positions.length} chức vụ` : undefined,
   }));
 
   return (
@@ -183,7 +183,7 @@ const DepartmentTab = ({
             <ModuleChecklist value={modules} onChange={setModules} />
 
             <Typography fontWeight={700} sx={{ mt: 3, mb: 1 }}>
-              2. Chức danh thuộc phòng ban
+              2. Chức vụ thuộc phòng ban
             </Typography>
             <Autocomplete
               multiple
@@ -193,13 +193,13 @@ const DepartmentTab = ({
               getOptionLabel={(o) => o.name}
               isOptionEqualToValue={(a, b) => a._id === b._id}
               onChange={(_, v) => setPositionIds(v.map((x) => x._id))}
-              noOptionsText="Chưa có chức danh nào — tạo ở Danh mục → Chức danh"
-              renderInput={(params) => <TextField {...params} size="small" placeholder="Chọn các chức danh (chọn nhiều)" />}
+              noOptionsText="Chưa có chức vụ nào — tạo ở Danh mục → Chức vụ"
+              renderInput={(params) => <TextField {...params} size="small" placeholder="Chọn các chức vụ (chọn nhiều)" />}
             />
             {unconfigured > 0 && (
               <Alert severity="info" sx={{ mt: 1.5 }}>
-                {unconfigured} chức danh đã chọn nhưng chưa tick quyền — sang tab <b>Chức danh</b> để chỉnh Thêm/Xem/Sửa/Xoá.
-                Trong lúc đó cán bộ ở chức danh này vẫn theo quyền vai trò cũ.
+                {unconfigured} chức vụ đã chọn nhưng chưa tick quyền — sang tab <b>Chức vụ</b> để chỉnh Thêm/Xem/Sửa/Xoá.
+                Trong lúc đó cán bộ ở chức vụ này vẫn theo quyền vai trò cũ.
               </Alert>
             )}
           </>
@@ -209,8 +209,8 @@ const DepartmentTab = ({
   );
 };
 
-// ───────────────────────── Tab 2: Chức danh ─────────────────────────
-/** Một phòng ban của chức danh: bảng tick C/R/U/D theo các chức năng phòng ban được xem. */
+// ───────────────────────── Tab 2: Chức vụ ─────────────────────────
+/** Một phòng ban của chức vụ: bảng tick C/R/U/D theo các chức năng phòng ban được xem. */
 const PositionInDepartment = ({ dept, positionId, positionName }: { dept: AccessDepartment; positionId: string; positionName: string }) => {
   const queryClient = useQueryClient();
   const grant = dept.positions.find((p) => p.position === positionId)!;
@@ -294,11 +294,11 @@ const PositionTab = ({
 
   return (
     <Box sx={{ display: "flex", gap: 2, flexDirection: { xs: "column", md: "row" }, alignItems: "stretch" }}>
-      <PickList items={items} selectedId={selectedId} onSelect={setSelectedId} placeholder="Tìm chức danh…" />
+      <PickList items={items} selectedId={selectedId} onSelect={setSelectedId} placeholder="Tìm chức vụ…" />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {!position ? (
           <Paper variant="outlined" sx={{ p: 2 }}>
-            <Typography color="text.secondary">Chưa có chức danh nào. Hãy tạo ở Danh mục → Chức danh.</Typography>
+            <Typography color="text.secondary">Chưa có chức vụ nào. Hãy tạo ở Danh mục → Chức vụ.</Typography>
           </Paper>
         ) : (
           <>
@@ -307,13 +307,13 @@ const PositionTab = ({
             </Typography>
             {mine.length === 0 ? (
               <Alert severity="info">
-                Chức danh này chưa được phòng ban nào chọn. Sang tab <b>Phòng ban</b>, chọn phòng ban rồi thêm chức danh này vào
-                danh sách chức danh của phòng ban.
+                Chức vụ này chưa được phòng ban nào chọn. Sang tab <b>Phòng ban</b>, chọn phòng ban rồi thêm chức vụ này vào
+                danh sách chức vụ của phòng ban.
               </Alert>
             ) : (
               <>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                  Chức danh này đang được {mine.length} phòng ban chọn. Mỗi phòng ban tick quyền riêng; chỉ hiện các chức năng phòng
+                  Chức vụ này đang được {mine.length} phòng ban chọn. Mỗi phòng ban tick quyền riêng; chỉ hiện các chức năng phòng
                   ban đó được xem.
                 </Typography>
                 {mine.map((d) => (
@@ -328,6 +328,242 @@ const PositionTab = ({
   );
 };
 
+// ───────────────────────── Tab 3: Tài khoản ─────────────────────────
+/** Chi tiết 1 tài khoản: theo chức vụ (xem) hoặc quyền riêng (tick được). */
+const AccountDetail = ({
+  dept,
+  account,
+  positionName,
+}: {
+  dept: AccessDepartment;
+  account: AccessUser;
+  positionName: string | null;
+}) => {
+  const queryClient = useQueryClient();
+  const grant = account.officialPosition ? dept.positions.find((p) => p.position === account.officialPosition) : undefined;
+  const positionRows = grant?.permissions ?? null;
+  // bản nháp: đang ở chế độ quyền riêng (đã lưu hoặc vừa bật) + các ô tick
+  const [custom, setCustom] = useState(account.customPermissions);
+  const [rows, setRows] = useState<PermRow[]>(account.permissions ?? positionRows ?? []);
+
+  const serverKey = JSON.stringify([account._id, account.customPermissions, account.permissions, positionRows]);
+  useEffect(() => {
+    setCustom(account.customPermissions);
+    setRows(account.permissions ?? positionRows ?? []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverKey]);
+
+  const usersKey = ["access-users", dept._id];
+  const save = useMutation({
+    mutationFn: () => AccessControlService.saveUserPermissions(account._id, rows),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: usersKey });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      showSuccessAlert(`Đã lưu quyền riêng của "${account.fullName}"`);
+    },
+    onError: (e: any) => showErrorAlert(e?.response?.data?.message || e?.message || "Lưu thất bại"),
+  });
+  const clear = useMutation({
+    mutationFn: () => AccessControlService.clearUserPermissions(account._id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: usersKey });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      showSuccessAlert(`"${account.fullName}" đã quay về theo quyền của chức vụ`);
+    },
+    onError: (e: any) => showErrorAlert(e?.response?.data?.message || e?.message || "Thất bại"),
+  });
+
+  const onClear = async () => {
+    if (!account.customPermissions) {
+      setCustom(false);
+      return;
+    }
+    const r = await showConfirmAlert(`Bỏ quyền riêng của "${account.fullName}"? Tài khoản sẽ ăn theo quyền của chức vụ.`);
+    if (r.isConfirmed) clear.mutate();
+  };
+
+  const dirty =
+    custom !== account.customPermissions ||
+    (custom && JSON.stringify(sortRows(rows)) !== JSON.stringify(sortRows(account.permissions ?? [])));
+  const noModules = Array.isArray(dept.allowedModules) && dept.allowedModules.length === 0;
+  const isAdmin = account.role === "admin";
+
+  let sourceNote: React.ReactNode;
+  if (isAdmin) sourceNote = <Alert severity="info">Quản trị viên luôn toàn quyền — không cần phân quyền.</Alert>;
+  else if (custom) sourceNote = null;
+  else if (!account.officialPosition)
+    sourceNote = (
+      <Alert severity="warning">
+        Chức danh của tài khoản ({account.positionName || "chưa chọn chức danh"}) chưa thuộc chức vụ nào — thêm chức danh vào chức vụ ở Danh mục → Chức vụ. Trong lúc đó tài khoản theo quyền vai trò cũ (hoặc
+        đặt quyền riêng bên dưới).
+      </Alert>
+    );
+  else if (!grant)
+    sourceNote = (
+      <Alert severity="warning">
+        Phòng ban chưa chọn chức vụ "{positionName}" (tab Phòng ban) — tài khoản đang theo quyền vai trò cũ.
+      </Alert>
+    );
+  else if (!grant.configured)
+    sourceNote = (
+      <Alert severity="warning">Chức vụ "{positionName}" chưa được tick quyền (tab Chức vụ) — tài khoản đang theo quyền vai trò cũ.</Alert>
+    );
+  else
+    sourceNote = (
+      <Alert severity="success">
+        Đang ăn theo quyền của chức vụ "{positionName}" ở {dept.name}. Bật <b>Quyền riêng</b> nếu tài khoản này cần thao tác khác.
+      </Alert>
+    );
+
+  return (
+    <Paper variant="outlined" sx={{ flex: 1, minWidth: 0, p: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+        <Typography variant="h6" fontWeight={700} sx={{ flex: 1 }}>
+          {account.fullName}{" "}
+          <Typography component="span" color="text.secondary">
+            ({account.username}
+            {positionName ? ` · ${positionName}` : ""})
+          </Typography>
+        </Typography>
+        {custom && <Chip size="small" color="secondary" label="Quyền riêng" />}
+        {dirty && <Chip size="small" color="warning" label="Chưa lưu" />}
+        {!isAdmin && !custom && (
+          <Button
+            variant="outlined"
+            disabled={noModules}
+            onClick={() => {
+              setRows(positionRows ?? []);
+              setCustom(true);
+            }}
+          >
+            Quyền riêng
+          </Button>
+        )}
+        {!isAdmin && custom && (
+          <>
+            <Button disabled={clear.isPending} onClick={onClear}>
+              Theo chức vụ
+            </Button>
+            <Button variant="contained" disabled={!dirty || save.isPending || noModules} onClick={() => save.mutate()}>
+              Lưu
+            </Button>
+          </>
+        )}
+      </Box>
+      <Box sx={{ mt: 1.5 }}>{sourceNote}</Box>
+      {!isAdmin &&
+        (noModules ? (
+          <Alert severity="warning" sx={{ mt: 1.5 }}>
+            Phòng ban này chưa được chọn chức năng nào — chọn ở tab Phòng ban trước.
+          </Alert>
+        ) : custom ? (
+          <>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, mb: 1 }}>
+              Quyền riêng thay hẳn quyền của chức vụ cho riêng tài khoản này (vẫn trong các chức năng phòng ban được xem). Ban đầu
+              chép từ quyền của chức vụ.
+            </Typography>
+            <PermissionMatrix value={rows} onChange={setRows} allowedKeys={dept.allowedModules} maxHeight={460} />
+          </>
+        ) : (
+          positionRows && (
+            <Box sx={{ mt: 1.5 }}>
+              <PermissionMatrix value={positionRows} onChange={() => undefined} allowedKeys={dept.allowedModules} readOnly maxHeight={460} />
+            </Box>
+          )
+        ))}
+    </Paper>
+  );
+};
+
+const AccountTab = ({
+  departments,
+  positions,
+}: {
+  departments: AccessDepartment[];
+  positions: { _id: string; name: string }[];
+}) => {
+  const [deptId, setDeptId] = useState<string | null>(departments[0]?._id ?? null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const [positionFilter, setPositionFilter] = useState<string>("");
+  const dept = departments.find((d) => d._id === deptId) ?? null;
+
+  const { data: accounts = [], isLoading } = useQuery({
+    queryKey: ["access-users", deptId],
+    queryFn: () => AccessControlService.departmentUsers(deptId!),
+    enabled: !!deptId,
+  });
+  const posName = useMemo(() => Object.fromEntries(positions.map((p) => [p._id, p.name])), [positions]);
+
+  const shown = accounts.filter((a) =>
+    positionFilter === "" ? true : positionFilter === "-" ? !a.officialPosition : a.officialPosition === positionFilter,
+  );
+  const account = accounts.find((a) => a._id === accountId) ?? null;
+  // các chức vụ đang có tài khoản trong phòng ban (để lọc)
+  const positionOptions = [...new Set(accounts.map((a) => a.officialPosition).filter(Boolean) as string[])];
+
+  const deptItems: NamedItem[] = departments.map((d) => ({ _id: d._id, name: d.name, sub: d.code }));
+  const accountItems: NamedItem[] = shown.map((a) => ({
+    _id: a._id,
+    name: a.fullName || a.username,
+    sub: `${a.username}${a.positionName ? ` · ${a.positionName}` : ""} · ${a.officialPosition ? posName[a.officialPosition] ?? "?" : "chưa có chức vụ"}`,
+    badge: a.role === "admin" ? "Quản trị" : a.customPermissions ? "Quyền riêng" : undefined,
+  }));
+
+  return (
+    <Box sx={{ display: "flex", gap: 2, flexDirection: { xs: "column", md: "row" }, alignItems: "stretch" }}>
+      <PickList
+        items={deptItems}
+        selectedId={deptId}
+        onSelect={(id) => {
+          setDeptId(id);
+          setAccountId(null);
+          setPositionFilter("");
+        }}
+        placeholder="Tìm phòng ban…"
+      />
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+        <TextField
+          select
+          size="small"
+          value={positionFilter}
+          onChange={(e) => setPositionFilter(e.target.value)}
+          SelectProps={{ native: true }}
+          sx={{ width: { xs: "100%", md: 300 } }}
+          inputProps={{ "aria-label": "Lọc theo chức vụ" }}
+        >
+          <option value="">{`Tất cả chức vụ (${accounts.length})`}</option>
+          {positionOptions.map((id) => (
+            <option key={id} value={id}>
+              {posName[id] ?? id}
+            </option>
+          ))}
+          <option value="-">Chưa có chức vụ</option>
+        </TextField>
+        {isLoading ? (
+          <LinearProgress sx={{ width: 300 }} />
+        ) : (
+          <PickList items={accountItems} selectedId={accountId} onSelect={setAccountId} placeholder="Tìm tài khoản…" />
+        )}
+      </Box>
+      {!dept || !account ? (
+        <Paper variant="outlined" sx={{ flex: 1, minWidth: 0, p: 2 }}>
+          <Typography color="text.secondary">
+            Chọn phòng ban rồi chọn một tài khoản để xem quyền. Tài khoản cùng chức vụ nhưng cần thao tác khác thì bật{" "}
+            <b>Quyền riêng</b> và tick lại.
+          </Typography>
+        </Paper>
+      ) : (
+        <AccountDetail
+          key={account._id}
+          dept={dept}
+          account={account}
+          positionName={account.officialPosition ? posName[account.officialPosition] ?? null : null}
+        />
+      )}
+    </Box>
+  );
+};
+
 // ───────────────────────── Tab gốc ─────────────────────────
 const AccessControlSettings = () => {
   const [tab, setTab] = useState(0);
@@ -335,9 +571,10 @@ const AccessControlSettings = () => {
     queryKey: OVERVIEW_KEY,
     queryFn: AccessControlService.overview,
   });
+  // Từ 2026-11-30 cấp 2 là CHỨC VỤ (danh mục Chức vụ), không còn là Chức danh
   const { data: positions = [], isLoading: loadingPositions } = useQuery({
-    queryKey: ["positions", ""],
-    queryFn: () => PositionService.getAll({}),
+    queryKey: ["official-positions"],
+    queryFn: () => OfficialPositionService.getAll(),
   });
 
   if (loadingDepts || loadingPositions) return <LinearProgress />;
@@ -352,15 +589,18 @@ const AccessControlSettings = () => {
         Phân quyền
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Hai cấp: <b>Phòng ban</b> chọn chức năng được xem và các chức danh; <b>Chức danh</b> tick Thêm/Xem/Sửa/Xoá cho từng chức
-        năng. Cán bộ chọn phòng ban + chức danh khi tạo tài khoản sẽ tự được phân quyền theo đó (quản trị viên luôn toàn quyền).
+        Ba cấp: <b>Phòng ban</b> chọn các chức năng (module) được dùng và các chức vụ; <b>Chức vụ</b> tick Thêm/Xem/Sửa/Xoá cho từng
+        chức năng; <b>Tài khoản</b> chỉnh riêng cho người cùng chức vụ nhưng thao tác khác. Cán bộ chọn đơn vị + chức vụ ở Danh mục →
+        Cán bộ nhân viên sẽ tự được phân quyền theo đó (quản trị viên luôn toàn quyền).
       </Typography>
       <Tabs value={tab} onChange={(_, v: number) => setTab(v)} sx={{ mb: 2, borderBottom: "1px solid #e5e9f0" }}>
-        <Tab label="Phòng ban" sx={{ textTransform: "none", fontWeight: 600 }} />
-        <Tab label="Chức danh" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tab label="1. Phòng ban" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tab label="2. Chức vụ" sx={{ textTransform: "none", fontWeight: 600 }} />
+        <Tab label="3. Tài khoản" sx={{ textTransform: "none", fontWeight: 600 }} />
       </Tabs>
       {tab === 0 && <DepartmentTab departments={departments} positions={posList} />}
       {tab === 1 && <PositionTab departments={departments} positions={posList} />}
+      {tab === 2 && <AccountTab departments={departments} positions={posList} />}
     </Box>
   );
 };

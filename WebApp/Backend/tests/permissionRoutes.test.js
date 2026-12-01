@@ -1,7 +1,7 @@
-// API phân quyền 2 cấp (/api/permissions) với dữ liệu giả — không cần MongoDB.
+// API phân quyền 3 cấp (Phòng ban -> Chức vụ -> Tài khoản) (/api/permissions) với dữ liệu giả — không cần MongoDB.
 jest.mock('../models/Department', () => ({ find: jest.fn(), findById: jest.fn() }));
-jest.mock('../models/Position', () => ({ countDocuments: jest.fn() }));
-jest.mock('../models/User', () => ({ updateOne: jest.fn() }));
+jest.mock('../models/OfficialPosition', () => ({ countDocuments: jest.fn() }));
+jest.mock('../models/User', () => ({ updateOne: jest.fn(), find: jest.fn(), findById: jest.fn() }));
 let mockUser = { role: 'admin', username: 'adm' };
 jest.mock('../middleware/auth.middleware', () => ({
     verifyToken: (req, res, next) => { req.user = mockUser; next(); },
@@ -10,7 +10,7 @@ jest.mock('../middleware/auth.middleware', () => ({
 const express = require('express');
 const request = require('supertest');
 const Department = require('../models/Department');
-const Position = require('../models/Position');
+const OfficialPosition = require('../models/OfficialPosition');
 const User = require('../models/User');
 const router = require('../routes/permission.routes');
 
@@ -27,12 +27,16 @@ app.use('/api/permissions', router);
 
 // Phòng ban giả có save()/markModified()
 const mkDept = (o = {}) => {
-    const d = { _id: D1, name: 'PB', code: 'PB', allowedModules: ['orders', 'jobs'], positionGrants: [], save: jest.fn(async () => d), markModified: jest.fn(), ...o };
+    const d = { _id: D1, name: 'PB', code: 'PB', allowedModules: ['orders', 'jobs'], officialPositionGrants: [], save: jest.fn(async () => d), markModified: jest.fn(), ...o };
     return d;
 };
 const findByIdReturns = (doc) => Department.findById.mockReturnValue({ select: jest.fn(() => Promise.resolve(doc)) });
 
-beforeEach(() => { jest.clearAllMocks(); mockUser = { role: 'admin', username: 'adm' }; });
+beforeEach(() => {
+    jest.clearAllMocks();
+    mockUser = { role: 'admin', username: 'adm' };
+    User.find.mockReturnValue({ select: jest.fn(() => Promise.resolve([])) });
+});
 
 describe('quyền truy cập API', () => {
     test('không phải admin -> 403 ở mọi API ghi/đọc cấu hình', async () => {
@@ -54,8 +58,8 @@ describe('quyền truy cập API', () => {
 describe('GET /overview', () => {
     test('trả phòng ban + chức vụ đã chọn + trạng thái đã cấu hình', async () => {
         const lean = jest.fn(() => Promise.resolve([
-            { _id: D1, name: 'PB', code: 'PB', allowedModules: ['orders'], positionGrants: [{ position: P1, permissions: [row('orders', false, true, false, false)] }, { position: P2 }] },
-            { _id: OID('d'), name: 'PB2', code: 'PB2', positionGrants: undefined },
+            { _id: D1, name: 'PB', code: 'PB', allowedModules: ['orders'], officialPositionGrants: [{ officialPosition: P1, permissions: [row('orders', false, true, false, false)] }, { officialPosition: P2 }] },
+            { _id: OID('d'), name: 'PB2', code: 'PB2', officialPositionGrants: undefined },
         ]));
         Department.find.mockReturnValue({ select: () => ({ collation: () => ({ sort: () => ({ lean }) }) }) });
         const r = await request(app).get('/api/permissions/overview');
@@ -82,7 +86,7 @@ describe('PUT /departments/:id (cấp 1)', () => {
         expect(Department.findById).not.toHaveBeenCalled();
     });
     test('chức vụ không tồn tại -> 400', async () => {
-        Position.countDocuments.mockResolvedValue(0);
+        OfficialPosition.countDocuments.mockResolvedValue(0);
         expect((await put({ allowedModules: [], positionIds: [P1] })).status).toBe(400);
     });
     test('không tìm thấy phòng ban -> 404', async () => {
@@ -90,30 +94,30 @@ describe('PUT /departments/:id (cấp 1)', () => {
         expect((await put({ allowedModules: [], positionIds: [] })).status).toBe(404);
     });
     test('giữ quyền cũ của chức vụ còn chọn (cắt theo module mới), thêm chức vụ mới chưa có quyền, bỏ chức vụ bị bỏ chọn', async () => {
-        Position.countDocuments.mockResolvedValue(2);
-        const d = mkDept({ positionGrants: [
-            { position: P1, permissions: [row('orders', true, true, false, false), row('jobs', false, true, false, false)] },
-            { position: OID('e'), permissions: [row('orders', false, true, false, false)] },
+        OfficialPosition.countDocuments.mockResolvedValue(2);
+        const d = mkDept({ officialPositionGrants: [
+            { officialPosition: P1, permissions: [row('orders', true, true, false, false), row('jobs', false, true, false, false)] },
+            { officialPosition: OID('e'), permissions: [row('orders', false, true, false, false)] },
         ] });
         findByIdReturns(d);
         const r = await put({ allowedModules: ['orders'], positionIds: [P1, P2, P1] }); // trùng P1 được gộp
         expect(r.status).toBe(200);
         expect(d.allowedModules).toEqual(['orders']);
-        expect(d.positionGrants).toEqual([
-            { position: P1, permissions: [{ module: 'orders', c: true, r: true, u: false, d: false }] },
-            { position: P2, permissions: undefined },
+        expect(d.officialPositionGrants).toEqual([
+            { officialPosition: P1, permissions: [{ module: 'orders', c: true, r: true, u: false, d: false }] },
+            { officialPosition: P2, permissions: undefined },
         ]);
         expect(d.save).toHaveBeenCalled();
         expect(r.body.data.positions.map((p) => p.position)).toEqual([P1, P2]);
     });
     test('allowedModules=null -> bỏ giới hạn phòng ban (chưa cấu hình), giữ nguyên quyền chức vụ', async () => {
-        Position.countDocuments.mockResolvedValue(1);
-        const d = mkDept({ positionGrants: [{ position: P1, permissions: [row('orders', false, true, false, false)] }] });
+        OfficialPosition.countDocuments.mockResolvedValue(1);
+        const d = mkDept({ officialPositionGrants: [{ officialPosition: P1, permissions: [row('orders', false, true, false, false)] }] });
         findByIdReturns(d);
         const r = await put({ allowedModules: null, positionIds: [P1] });
         expect(r.status).toBe(200);
         expect(d.allowedModules).toBeUndefined();
-        expect(d.positionGrants[0].permissions).toEqual([{ module: 'orders', c: false, r: true, u: false, d: false }]);
+        expect(d.officialPositionGrants[0].permissions).toEqual([{ module: 'orders', c: false, r: true, u: false, d: false }]);
     });
 });
 
@@ -121,22 +125,22 @@ describe('PUT /departments/:id/positions/:positionId (cấp 2)', () => {
     const put = (body, id = D1, pid = P1) => request(app).put(`/api/permissions/departments/${id}/positions/${pid}`).send(body);
 
     test('quyền bị cắt theo module phòng ban được xem, C/U/D kéo theo Xem', async () => {
-        const d = mkDept({ allowedModules: ['jobs'], positionGrants: [{ position: P1, permissions: undefined }] });
+        const d = mkDept({ allowedModules: ['jobs'], officialPositionGrants: [{ officialPosition: P1, permissions: undefined }] });
         findByIdReturns(d);
         const r = await put({ permissions: [row('jobs', true, false, false, false), row('orders', true, true, true, true)] });
         expect(r.status).toBe(200);
-        expect(d.positionGrants[0].permissions).toEqual([{ module: 'jobs', c: true, r: true, u: false, d: false }]);
-        expect(d.markModified).toHaveBeenCalledWith('positionGrants');
+        expect(d.officialPositionGrants[0].permissions).toEqual([{ module: 'jobs', c: true, r: true, u: false, d: false }]);
+        expect(d.markModified).toHaveBeenCalledWith('officialPositionGrants');
         expect(d.save).toHaveBeenCalled();
     });
     test('gửi mảng rỗng = đã cấu hình nhưng không quyền nào (khác chưa cấu hình)', async () => {
-        const d = mkDept({ positionGrants: [{ position: P1, permissions: undefined }] });
+        const d = mkDept({ officialPositionGrants: [{ officialPosition: P1, permissions: undefined }] });
         findByIdReturns(d);
         await put({ permissions: [] });
-        expect(d.positionGrants[0].permissions).toEqual([]);
+        expect(d.officialPositionGrants[0].permissions).toEqual([]);
     });
     test('chức vụ chưa được phòng ban chọn -> 400, không ghi', async () => {
-        const d = mkDept({ positionGrants: [{ position: P2 }] });
+        const d = mkDept({ officialPositionGrants: [{ officialPosition: P2 }] });
         findByIdReturns(d);
         expect((await put({ permissions: [] })).status).toBe(400);
         expect(d.save).not.toHaveBeenCalled();
@@ -166,5 +170,80 @@ describe('DELETE /users/:id/custom-permissions (dọn quyền riêng cũ)', () =
         expect((await del('abc')).status).toBe(400);
         User.updateOne.mockResolvedValue({ matchedCount: 0 });
         expect((await del()).status).toBe(404);
+    });
+});
+
+describe('Cấp 3 — quyền riêng của tài khoản (2026-11-30)', () => {
+    const U1 = OID('1');
+    const putUser = (body, id = U1) => request(app).put(`/api/permissions/users/${id}/permissions`).send(body);
+    const userFound = (doc) => User.findById.mockReturnValue({ select: jest.fn(() => Promise.resolve(doc)) });
+    const deptLean = (doc) => Department.findById.mockReturnValue({ select: () => ({ lean: () => Promise.resolve(doc) }) });
+
+    test('đặt quyền riêng: bật cờ + lưu quyền đã chuẩn hoá, cắt theo module phòng ban của tài khoản', async () => {
+        userFound({ _id: U1, username: 'u1', role: 'employee', department: D1 });
+        deptLean({ allowedModules: ['orders'] });
+        User.updateOne.mockResolvedValue({ matchedCount: 1 });
+        const r = await putUser({ permissions: [row('orders', true, false, false, false), row('jobs', true, true, true, true)] });
+        expect(r.status).toBe(200);
+        expect(User.updateOne).toHaveBeenCalledWith(
+            { _id: U1 },
+            { $set: { customPermissions: true, permissions: [{ module: 'orders', c: true, r: true, u: false, d: false }] } },
+        );
+    });
+    test('admin / chưa có phòng ban / module lạ / không phải admin gọi -> từ chối, không ghi', async () => {
+        userFound({ _id: U1, username: 'a', role: 'admin', department: D1 });
+        expect((await putUser({ permissions: [] })).status).toBe(400);
+        userFound({ _id: U1, username: 'u', role: 'employee' });
+        expect((await putUser({ permissions: [] })).status).toBe(400);
+        expect((await putUser({ permissions: [row('khong-co', true, true, true, true)] })).status).toBe(400);
+        userFound(null);
+        expect((await putUser({ permissions: [] })).status).toBe(404);
+        mockUser = { role: 'manager', username: 'm' };
+        expect((await putUser({ permissions: [] })).status).toBe(403);
+        expect(User.updateOne).not.toHaveBeenCalled();
+    });
+    test('GET tài khoản của phòng ban: chức vụ ăn theo chức danh + quyền riêng (chỉ khi bật cờ)', async () => {
+        const lean = jest.fn(() => Promise.resolve([
+            { _id: U1, username: 'a', fullName: 'A', position: { name: 'Lái xe', officialPosition: P1 }, customPermissions: true, permissions: [row('orders', false, true, false, false)] },
+            { _id: OID('2'), username: 'b', fullName: 'B', position: { name: 'Thợ' }, customPermissions: false, permissions: [row('orders', true, true, true, true)] },
+        ]));
+        User.find.mockReturnValue({ select: () => ({ populate: () => ({ collation: () => ({ sort: () => ({ lean }) }) }) }) });
+        const r = await request(app).get(`/api/permissions/departments/${D1}/users`);
+        expect(r.status).toBe(200);
+        expect(r.body.data[0]).toMatchObject({ officialPosition: P1, positionName: 'Lái xe', customPermissions: true, permissions: [row('orders', false, true, false, false)] });
+        expect(r.body.data[1]).toMatchObject({ officialPosition: null, customPermissions: false, permissions: null });
+    });
+    test('thu hẹp module của phòng ban -> quyền riêng của tài khoản trong phòng ban bị cắt theo', async () => {
+        OfficialPosition.countDocuments.mockResolvedValue(0);
+        findByIdReturns(mkDept());
+        User.find.mockReturnValue({ select: jest.fn(() => Promise.resolve([
+            { _id: U1, permissions: [row('orders', false, true, false, false), row('jobs', true, true, true, true)] },
+            { _id: OID('2'), permissions: [row('orders', false, true, false, false)] },
+        ])) });
+        const r = await request(app).put(`/api/permissions/departments/${D1}`).send({ allowedModules: ['orders'], positionIds: [] });
+        expect(r.status).toBe(200);
+        expect(User.find).toHaveBeenCalledWith({ department: D1, customPermissions: true });
+        expect(User.updateOne).toHaveBeenCalledTimes(1); // tài khoản 2 không đổi -> không ghi
+        expect(User.updateOne).toHaveBeenCalledWith({ _id: U1 }, { $set: { permissions: [{ module: 'orders', c: false, r: true, u: false, d: false }] } });
+    });
+});
+
+describe('Nút tắt/bật "Dùng Thống kê" (2026-11-30)', () => {
+    const put = (body, id = OID('1')) => request(app).put(`/api/permissions/users/${id}/thong-ke-access`).send(body);
+    test('admin bật/tắt -> ghi đúng cờ thongKeAccess', async () => {
+        User.updateOne.mockResolvedValue({ matchedCount: 1 });
+        expect((await put({ enabled: true })).status).toBe(200);
+        expect(User.updateOne).toHaveBeenCalledWith({ _id: OID('1') }, { $set: { thongKeAccess: true } });
+        expect((await put({ enabled: false })).status).toBe(200);
+        expect(User.updateOne).toHaveBeenLastCalledWith({ _id: OID('1') }, { $set: { thongKeAccess: false } });
+    });
+    test('không phải admin -> 403; giá trị sai / id sai -> 400; không có cán bộ -> 404', async () => {
+        mockUser = { role: 'manager', username: 'm' };
+        expect((await put({ enabled: true })).status).toBe(403);
+        mockUser = { role: 'admin', username: 'adm' };
+        expect((await put({ enabled: 'yes' })).status).toBe(400);
+        expect((await put({ enabled: true }, 'abc')).status).toBe(400);
+        User.updateOne.mockResolvedValue({ matchedCount: 0 });
+        expect((await put({ enabled: true })).status).toBe(404);
     });
 });

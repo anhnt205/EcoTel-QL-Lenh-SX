@@ -3,6 +3,18 @@ const router = express.Router();
 const { AppError } = require('../utils/errorHandler');
 const Position = require('../models/Position');
 const Department = require('../models/Department');
+const OfficialPosition = require('../models/OfficialPosition');
+const mongoose = require('mongoose');
+
+// Chức vụ của chức danh (2026-11-30): cán bộ ăn theo. Giao diện chọn ở danh mục CHỨC VỤ (1 chức vụ gồm nhiều chức
+// danh, xem officialPosition.routes.js); API này vẫn nhận trường officialPosition nếu được gửi.
+// Trả id hợp lệ, null (bỏ chọn), undefined (không gửi) hoặc false (không hợp lệ).
+const cleanOfficialPosition = async (v) => {
+    if (v === undefined) return undefined;
+    if (v === null || String(v).trim() === '') return null;
+    if (!mongoose.isValidObjectId(String(v))) return false;
+    return (await OfficialPosition.exists({ _id: v })) ? v : false;
+};
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() });
@@ -15,6 +27,8 @@ router.post('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, 
     try {
         const { name, note } = req.body;
         const code = String(req.body.code ?? '').trim();
+        const officialPosition = await cleanOfficialPosition(req.body.officialPosition);
+        if (officialPosition === false) return res.status(400).send({ status: 'error', message: 'Chức vụ không hợp lệ' });
 
         const existingPosition = await Position.findOne({ name });
         if (existingPosition) {
@@ -28,7 +42,8 @@ router.post('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, 
         const newPosition = new Position({
             code: code || undefined,
             name,
-            note
+            note,
+            officialPosition: officialPosition || undefined,
         });
         await newPosition.save();
         req.logger.info(`✅ Tạo chức danh thành công: ${newPosition.name}`);
@@ -72,6 +87,11 @@ router.delete('/', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req
 router.put('/:id', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, res, next) => {
     try {
         const user = req.user;
+        if ('officialPosition' in req.body) {
+            const op = await cleanOfficialPosition(req.body.officialPosition);
+            if (op === false) return res.status(400).send({ status: 'error', message: 'Chức vụ không hợp lệ' });
+            req.body.officialPosition = op;
+        }
         if (req.body.code !== undefined) {
             req.body.code = String(req.body.code ?? '').trim();
             if (req.body.code && await Position.findOne({ code: req.body.code, _id: { $ne: req.params.id } }).collation({ locale: 'vi', strength: 2 })) {
@@ -105,6 +125,7 @@ router.get('/', verifyToken, async (req, res) => {
         }
 
         const positions = await Position.find(query).collation({ locale: "vi", strength: 1 })
+            .populate('officialPosition', 'code name')
             .sort({ name: 1 });
         req.logger.info(`✅ Load thành công`);
         res.status(200).send({ status: 'success', data: positions });
@@ -136,6 +157,9 @@ router.post('/importFile', upload.single('file'), verifyToken, async (req, res) 
         const data = xlsx.utils.sheet_to_json(worksheet, { header: mappedHeaders, range: 1 });
         const dataImport = data.filter(row => row.name);
         dataImport.forEach(row => { if (row.code !== undefined) row.code = String(row.code).trim(); });
+
+        // Cột "Chức vụ" (file xuất ra) chỉ để xem: chức danh thuộc chức vụ nào được chọn ở danh mục Chức vụ
+        dataImport.forEach(row => { delete row['Chức vụ']; delete row.officialPosition; });
 
         // Mã chức danh không được trùng giữa các dòng trong file, hay với chức danh KHÁC đã có
         const codeOwner = new Map();
@@ -197,7 +221,7 @@ router.post('/importFile', upload.single('file'), verifyToken, async (req, res) 
 
 router.post('/exportFile', verifyToken, restrictTo(ROLE.MANAGER,ROLE.ADMIN,ROLE.DISPATCHER), async (req, res, next) => {
     try {
-        const data = await Position.find();
+        const data = await Position.find().populate('officialPosition', 'code name');
 
         const workbook = new ExcelJS.Workbook();
         const worksheet = workbook.addWorksheet('DS.vat_lieu');
@@ -206,12 +230,14 @@ router.post('/exportFile', verifyToken, restrictTo(ROLE.MANAGER,ROLE.ADMIN,ROLE.
             { header: 'Mã chức danh', key: 'code', width: 20 },
             { header: 'Chức danh', key: 'name', width: 20 },
             { header: 'Mô tả', key: 'note', width: 20 },
+            { header: 'Chức vụ', key: 'officialPosition', width: 20 },
         ];
 
         const formattedDevices = (data || []).map(item => ({
             code: item?.code || '',
             name: item?.name || '',
             note: item?.note || '',
+            officialPosition: item?.officialPosition?.name || '',
         }));
         worksheet.addRows(formattedDevices);
 

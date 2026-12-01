@@ -1,17 +1,21 @@
 const {
-    normalizeRows, unknownModules, clampRows, effectivePermissions, hasModulePermission, findGrant,
+    normalizeRows, unknownModules, clampRows, effectivePermissions, hasModulePermission, findGrant, findOfficialGrant,
     toTkPermissions, canAccessThongKeCustom, permissionsForClient, stripPermissionFields,
 } = require('../services/permissions');
 const { MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES } = require('../config/modules');
 
 const row = (module, c, r, u, d) => ({ module, c, r, u, d });
-// Phòng ban đã nạp positionGrants: grants = [{ position, permissions }]
-const dept = (allowedModules, grants) => ({ _id: 'd1', name: 'PB', code: 'PB', allowedModules, positionGrants: grants });
-const grant = (position, permissions) => ({ position, permissions });
+// Phòng ban đã nạp officialPositionGrants (theo CHỨC VỤ, từ 2026-11-30): grants = [{ officialPosition, permissions }]
+const dept = (allowedModules, grants, titleGrants) => ({
+    _id: 'd1', name: 'PB', code: 'PB', allowedModules, officialPositionGrants: grants, positionGrants: titleGrants,
+});
+const grant = (officialPosition, permissions) => ({ officialPosition, permissions });
+// Mục CŨ theo chức danh (positionGrants) — chỉ còn đọc làm dự phòng
+const titleGrant = (position, permissions) => ({ position, permissions });
 const usr = (o = {}) => ({ _id: 'u1', username: 'u', role: 'manager', ...o });
 // Cán bộ ở phòng ban có `allowed` module, chức vụ p1 được phòng ban cấp `rows`
 const withGrant = (rows, allowed, extra = {}) =>
-    usr({ position: { _id: 'p1', name: 'CV' }, department: dept(allowed, [grant('p1', rows)]), ...extra });
+    usr({ position: { _id: 't9', name: 'CD', officialPosition: { _id: 'p1', name: 'CV' } }, department: dept(allowed, [grant('p1', rows)]), ...extra });
 
 describe('danh sách module', () => {
     test('khoá duy nhất, mỗi module tk-* có resource Thống kê hợp lệ', () => {
@@ -47,9 +51,9 @@ describe('normalizeRows / clampRows / unknownModules', () => {
     });
 });
 
-describe('findGrant', () => {
-    test('tìm theo id chức vụ (chuỗi, ObjectId-like hoặc đã populate); không có thì null', () => {
-        const d = dept(['orders'], [grant({ _id: 'p1', toString: () => 'p1' }, [])]);
+describe('findGrant / findOfficialGrant', () => {
+    test('findGrant (cũ, theo chức danh): tìm theo id (chuỗi, ObjectId-like hoặc đã populate); không có thì null', () => {
+        const d = dept(['orders'], undefined, [titleGrant({ _id: 'p1', toString: () => 'p1' }, [])]);
         expect(findGrant(d, 'p1')).not.toBeNull();
         expect(findGrant(d, { _id: 'p1' })).not.toBeNull();
         expect(findGrant(d, 'p2')).toBeNull();
@@ -58,9 +62,18 @@ describe('findGrant', () => {
         expect(findGrant(d, undefined)).toBeNull();
         expect(findGrant('chuoi-id', 'p1')).toBeNull();
     });
+    test('findOfficialGrant (theo chức vụ): cùng quy tắc', () => {
+        const d = dept(['orders'], [grant({ _id: 'c1', toString: () => 'c1' }, [])]);
+        expect(findOfficialGrant(d, 'c1')).not.toBeNull();
+        expect(findOfficialGrant(d, { _id: 'c1' })).not.toBeNull();
+        expect(findOfficialGrant(d, 'c2')).toBeNull();
+        expect(findOfficialGrant(dept(['orders']), 'c1')).toBeNull();
+        expect(findOfficialGrant(null, 'c1')).toBeNull();
+        expect(findOfficialGrant(d, undefined)).toBeNull();
+    });
 });
 
-describe('effectivePermissions (2 cấp: phòng ban -> chức vụ)', () => {
+describe('effectivePermissions (3 cấp: phòng ban -> chức vụ -> tài khoản)', () => {
     test('admin luôn toàn quyền (mode full)', () => {
         const e = effectivePermissions(withGrant([], [], { role: 'admin' }));
         expect(e.mode).toBe('full');
@@ -70,12 +83,12 @@ describe('effectivePermissions (2 cấp: phòng ban -> chức vụ)', () => {
         expect(effectivePermissions(usr()).mode).toBe('legacy');
         expect(effectivePermissions(null).mode).toBe('legacy');
         // phòng ban chưa chọn chức vụ của cán bộ
-        expect(effectivePermissions(usr({ position: 'p1', department: dept(['orders'], [grant('p2', [row('orders', true, true, true, true)])]) })).mode).toBe('legacy');
+        expect(effectivePermissions(usr({ position: { _id: 't9', officialPosition: 'p1' }, department: dept(['orders'], [grant('p2', [row('orders', true, true, true, true)])]) })).mode).toBe('legacy');
         // cán bộ chưa có chức vụ / chưa có phòng ban
         expect(effectivePermissions(usr({ department: dept(['orders'], [grant('p1', [])]) })).mode).toBe('legacy');
-        expect(effectivePermissions(usr({ position: 'p1' })).mode).toBe('legacy');
+        expect(effectivePermissions(usr({ position: { _id: 't9', officialPosition: 'p1' } })).mode).toBe('legacy');
         // phòng ban chọn chức vụ nhưng CHƯA tick quyền (permissions = undefined) -> vẫn legacy, không bị khoá
-        expect(effectivePermissions(usr({ position: 'p1', department: dept(['orders'], [grant('p1', undefined)]) })).mode).toBe('legacy');
+        expect(effectivePermissions(usr({ position: { _id: 't9', officialPosition: 'p1' }, department: dept(['orders'], [grant('p1', undefined)]) })).mode).toBe('legacy');
     });
     test('ăn theo quyền của (phòng ban, chức vụ) của mình', () => {
         const e = effectivePermissions(withGrant([row('orders', true, true, false, false)], ['orders', 'jobs']));
@@ -88,7 +101,7 @@ describe('effectivePermissions (2 cấp: phòng ban -> chức vụ)', () => {
     });
     test('cùng chức vụ nhưng ở phòng ban khác có quyền khác nhau', () => {
         const a = withGrant([row('orders', true, true, true, true)], ['orders', 'jobs']);
-        const b = usr({ position: 'p1', department: { ...dept(['orders', 'jobs'], [grant('p1', [row('jobs', false, true, false, false)])]), _id: 'd2' } });
+        const b = usr({ position: { _id: 't9', officialPosition: 'p1' }, department: { ...dept(['orders', 'jobs'], [grant('p1', [row('jobs', false, true, false, false)])]), _id: 'd2' } });
         expect(Object.keys(effectivePermissions(a).modules)).toEqual(['orders']);
         expect(Object.keys(effectivePermissions(b).modules)).toEqual(['jobs']);
     });
@@ -114,6 +127,31 @@ describe('effectivePermissions (2 cấp: phòng ban -> chức vụ)', () => {
         const off = effectivePermissions({ ...base, customPermissions: false, permissions: mine });
         expect(off.source).toBe('position');
         expect(off.modules.orders).toEqual({ c: false, r: true, u: false, d: false });
+    });
+    test('cấp 3: 2 tài khoản cùng chức vụ — tài khoản có quyền riêng thao tác khác, tài khoản kia theo chức vụ', () => {
+        const a = withGrant([row('orders', false, true, false, false)], ['orders', 'jobs']);
+        const b = { ...a, _id: 'u2', customPermissions: true, permissions: [row('orders', true, true, true, false), row('jobs', false, true, false, false)] };
+        expect(effectivePermissions(a).modules).toEqual({ orders: { c: false, r: true, u: false, d: false } });
+        expect(effectivePermissions(b).source).toBe('user');
+        expect(effectivePermissions(b).modules).toEqual({
+            orders: { c: true, r: true, u: true, d: false },
+            jobs: { c: false, r: true, u: false, d: false },
+        });
+    });
+    test('dự phòng: tài khoản chưa có quyền theo chức vụ thì dùng quyền CŨ theo chức danh (không mất quyền âm thầm)', () => {
+        const d = dept(['orders', 'jobs'], [grant('c1', [row('jobs', true, true, true, true)])], [titleGrant('t1', [row('orders', false, true, false, false)])]);
+        const onlyTitle = effectivePermissions(usr({ position: 't1', department: d }));
+        expect(onlyTitle.source).toBe('title');
+        expect(Object.keys(onlyTitle.modules)).toEqual(['orders']);
+        // có quyền theo chức vụ -> chức vụ thắng, bỏ qua chức danh
+        const both = effectivePermissions(usr({ position: { _id: 't1', officialPosition: 'c1' }, department: d }));
+        expect(both.source).toBe('position');
+        expect(Object.keys(both.modules)).toEqual(['jobs']);
+        // chức vụ được phòng ban chọn nhưng CHƯA tick -> vẫn dùng dự phòng chức danh
+        const d2 = dept(['orders'], [grant('c1', undefined)], [titleGrant('t1', [row('orders', false, true, false, false)])]);
+        expect(effectivePermissions(usr({ position: { _id: 't1', officialPosition: 'c1' }, department: d2 })).source).toBe('title');
+        // chức danh chưa populate (chỉ id) thì không suy ra được chức vụ -> legacy
+        expect(effectivePermissions(usr({ position: 'c1', department: dept(['orders'], [grant('c1', [])]) })).mode).toBe('legacy');
     });
 });
 
@@ -154,7 +192,25 @@ describe('permissionsForClient / stripPermissionFields', () => {
         expect(permissionsForClient(usr()).permissionMode).toBe('legacy');
     });
     test('bỏ trường phân quyền khỏi body (kể cả positionGrants), giữ trường khác', () => {
-        const body = { name: 'x', allowedModules: ['orders'], permissions: [], customPermissions: true, positionGrants: [] };
+        const body = { name: 'x', allowedModules: ['orders'], permissions: [], customPermissions: true, positionGrants: [], officialPositionGrants: [] };
         expect(stripPermissionFields(body)).toEqual({ name: 'x' });
+    });
+});
+
+describe('Chức vụ ăn theo Chức danh (2026-11-30)', () => {
+    const { officialPositionOf } = require('../services/permissions');
+    test('officialPositionOf: lấy từ chức danh đã populate; chức danh chưa populate / không có -> null', () => {
+        expect(officialPositionOf(usr({ position: { _id: 't1', officialPosition: 'c1' } }))).toBe('c1');
+        expect(officialPositionOf(usr({ position: { _id: 't1' } }))).toBeNull();
+        expect(officialPositionOf(usr({ position: 't1' }))).toBeNull();
+        expect(officialPositionOf(usr())).toBeNull();
+        expect(officialPositionOf(null)).toBeNull();
+    });
+    test('2 chức danh khác nhau gắn CÙNG chức vụ -> cùng quyền của (phòng ban, chức vụ)', () => {
+        const d = dept(['orders', 'jobs'], [grant('c1', [row('orders', true, true, false, false)])]);
+        const a = effectivePermissions(usr({ position: { _id: 'tA', officialPosition: 'c1' }, department: d }));
+        const b = effectivePermissions(usr({ position: { _id: 'tB', officialPosition: { _id: 'c1', name: 'CV' } }, department: d }));
+        expect(a.source).toBe('position');
+        expect(a.modules).toEqual(b.modules);
     });
 });

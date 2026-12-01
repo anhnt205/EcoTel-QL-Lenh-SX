@@ -25,7 +25,9 @@ const seedAdmin = async () => {
         await connectDB();// sửa lại URI nếu cần
 
         // Seed admin
-        const existingAdmin = await User.findOne({ username: adminUser.username });
+        // 2026-12-01 (chủ dự án xoá tài khoản "admin"): chỉ tạo admin mặc định khi hệ thống CHƯA có tài khoản admin nào
+        // (cài mới). Trước đây tra theo username "admin" nên xoá đi thì lần khởi động sau tự tạo lại kèm mật khẩu mặc định.
+        const existingAdmin = await User.findOne({ role: adminUser.role, deletedAt: null });
         if (!existingAdmin) {
             const salt = await bcrypt.genSalt(10);
             const hashedPassword = await bcrypt.hash(adminUser.password, salt);

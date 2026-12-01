@@ -86,7 +86,10 @@ function buildTkClaims(user, nowSec = Math.floor(Date.now() / 1000), appCode = "
       return eff.mode === "legacy" ? permissionsFor(user.role) : toTkPermissions(eff);
     })(),
     departmentId: Number.isFinite(tkDept) ? tkDept : null,
-    fullDataScope: user.role === "admin" || user.role === "dispatcher",
+    // 2026-12-01 (chủ dự án: "không cần check nhập thuộc đơn vị nhé, cho phép nhập tự do, nhập gì thấy đó"): MỌI tài khoản được
+    // vào Thống kê đều có phạm vi toàn bộ đơn vị — được nhập cho đơn vị bất kỳ và thấy dữ liệu đã nhập; việc được xem/thêm/sửa/xoá
+    // module nào vẫn do quyền theo Phòng ban → Chức vụ → Tài khoản quyết định (claim `permissions`). Trước: chỉ admin + điều độ.
+    fullDataScope: true,
     iat: nowSec,
     exp: nowSec + TTL_SECONDS,
   };

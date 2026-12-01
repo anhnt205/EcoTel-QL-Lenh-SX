@@ -53,12 +53,13 @@ describe('tkToken: claim và chữ ký', () => {
         expect(buildTkClaims(user('admin', { _id: '6ac4dcefcb0d742426bbccbe' }), 1).sub).not.toBe(a);
     });
 
-    test('phạm vi dữ liệu: admin + điều độ xem toàn bộ, quản lý theo đơn vị đã gắn với Thống kê', () => {
+    test('phạm vi dữ liệu (2026-12-01: "cho phép nhập tự do, nhập gì thấy đó"): mọi vai trò đều toàn bộ đơn vị, vẫn mang departmentId', () => {
         expect(buildTkClaims(user('admin')).fullDataScope).toBe(true);
         expect(buildTkClaims(user('dispatcher')).fullDataScope).toBe(true);
         const m = buildTkClaims(user('manager'));
-        expect(m.fullDataScope).toBe(false);
+        expect(m.fullDataScope).toBe(true);
         expect(m.departmentId).toBe(104);
+        expect(buildTkClaims(user('employee')).fullDataScope).toBe(true);
     });
 
     test('quản lý chưa gắn đơn vị với Thống kê -> departmentId null (fail-closed)', () => {

@@ -45,6 +45,20 @@ const ModuleChecklist = ({ value, onChange, disabled }: Props) => {
           ? "Chỉ các mục được tick mới hiện trên menu của người thuộc phòng ban (khi chức danh đã được phân quyền)."
           : "Chưa giới hạn: người dùng vẫn theo quyền vai trò cũ."}
       </Typography>
+      {configured && modules.length > 0 && (
+        <FormControlLabel
+          sx={{ mb: 1 }}
+          control={
+            <Checkbox
+              checked={modules.every((m) => selected.has(m.key))}
+              indeterminate={selected.size > 0 && !modules.every((m) => selected.has(m.key))}
+              disabled={disabled}
+              onChange={(_, on) => onChange(on ? modules.map((m) => m.key) : [])}
+            />
+          }
+          label={<Typography fontWeight={700}>Chọn tất cả chức năng</Typography>}
+        />
+      )}
       {configured &&
         groups.map(({ group, items }) => {
           const keys = items.map((i) => i.key);

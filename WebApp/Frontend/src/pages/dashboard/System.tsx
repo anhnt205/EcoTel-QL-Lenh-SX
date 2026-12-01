@@ -17,6 +17,7 @@ import StorageIcon from "@mui/icons-material/Storage";
 import SpeedIcon from "@mui/icons-material/Speed";
 import PaletteIcon from "@mui/icons-material/Palette";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import LockClockIcon from "@mui/icons-material/LockClock";
 import {
   AreaChart,
   Area,
@@ -30,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import SystemService from "../../services/SystemService";
 import BrandingSettings from "./BrandingSettings";
 import AccessControlSettings from "../../components/permissions/AccessControlSettings";
+import ThongKeFrame from "../../components/thongke/ThongKeFrame";
 
 type CpuPoint = {
   time: string;
@@ -365,7 +367,7 @@ function SystemMonitor() {
   );
 }
 
-// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Phân quyền.
+// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Phân quyền / Cấu hình khoá sổ.
 // Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
 export default function SystemDashboard() {
   const [tab, setTab] = useState(0);
@@ -395,11 +397,20 @@ export default function SystemDashboard() {
             label="Phân quyền"
             sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
           />
+          <Tab
+            icon={<LockClockIcon fontSize="small" />}
+            iconPosition="start"
+            label="Cấu hình khoá sổ"
+            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+          />
         </Tabs>
       </Box>
       {tab === 0 && <SystemMonitor />}
       {tab === 1 && <BrandingSettings />}
       {tab === 2 && <AccessControlSettings />}
+      {/* 2026-11-30 (chủ dự án: "để ở phần cấu hình trong danh mục hệ thống"): Khoá sổ hằng tháng — trang của Thống kê
+          (nơi giữ dữ liệu chuyến và chặn sửa) nhúng vào đây */}
+      {tab === 3 && <ThongKeFrame path="/danh-muc/khoa-so" />}
     </Box>
   );
 }

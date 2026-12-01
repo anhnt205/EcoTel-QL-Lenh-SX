@@ -82,6 +82,11 @@ const MODULES = [
   m("tk-coefficients", "Hệ số", G_OTHER, ADM_DISP, ["coefficients"]),
   m("tk-coal-coefficients", "Hệ số Than TKE trừ đá / KCS", G_OTHER, ADM_DISP, ["coal-coefficients"]),
   m("tk-waste-rock-coefficients", "Hệ số đá thải", G_OTHER, ADM_DISP, ["waste-rock-coefficients"]),
+  // 2026-11-30 (chủ dự án): 3 danh mục cho form Nhập liệu Khai thác tự tính
+  m("tk-xit-coefficients", "Hệ số xít", G_OTHER, ADM_DISP, ["xit-coefficients"]),
+  m("tk-mud-split-coefficients", "Hệ số tách bùn theo xe", G_OTHER, ADM_DISP, ["mud-split-coefficients"]),
+  m("tk-shift-norms", "Định mức ca theo máy xúc", G_OTHER, ADM_DISP, ["shift-norms"]),
+  m("tk-ddlt-coefficients", "Hệ số tấn DDLT", G_OTHER, ADM_DISP, ["ddlt-coefficients"]),
   m("tk-fuel-season-factors", "Hệ số ĐMNL theo mùa", G_OTHER, ADM_DISP, ["fuel-season-factors"]),
   m("tk-fuel-rank-factors", "Hệ số ĐMNL theo hạng xe", G_OTHER, ADM_DISP, ["fuel-rank-factors"]),
   m("tk-fuel-renovation-factors", "Hệ số ĐMNL theo cải tạo ben", G_OTHER, ADM_DISP, ["fuel-renovation-factors"]),
@@ -124,6 +129,7 @@ const TK_RESOURCES = [
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
+  "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients",
 ];
 
 const isTkModule = (key) => key.startsWith("tk-");

@@ -13,6 +13,9 @@ const Position = new mongoose.Schema({
     note: {
         type: String
     },
+    // Chức vụ của chức danh (2026-11-30): cán bộ chọn chức danh thì ĂN THEO chức vụ này — (phòng ban, chức vụ)
+    // quyết định quyền C/R/U/D, xem services/permissions.js (officialPositionOf).
+    officialPosition: { type: mongoose.Schema.Types.ObjectId, ref: 'OfficialPosition' },
     // ĐÃ BỎ (2026-11): chức vụ là danh mục dùng chung, không thuộc 1 phòng ban và không còn mang quyền.
     // Phòng ban chọn chức vụ + quyền C/R/U/D theo từng (phòng ban, chức vụ) nằm ở Department.positionGrants.
     // Hai trường dưới đây chỉ GIỮ để đọc dữ liệu cũ khi chuyển đổi (services/permissionMigration.js) — không còn ghi/đọc nơi khác.

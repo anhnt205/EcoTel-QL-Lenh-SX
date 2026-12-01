@@ -71,6 +71,13 @@ export const setAction = (row: PermRow, action: PermAction, on: boolean): PermRo
   return next;
 };
 
+/**
+ * Được vào phần mềm web không (kết quả đăng nhập). Nhân viên (employee) chỉ vào được khi đã tick "Phần mềm Thống kê"
+ * (2026-12-01, chủ dự án: "chỉ cần tick bật phần mềm thống kê là có thể vào được"); menu/quyền sau đó theo chức vụ.
+ */
+export const canUseWeb = (user: any): boolean =>
+  Boolean(user) && (String(user.role || "").toLowerCase() !== "employee" || user.thongKeAccess === true);
+
 export const emptyRow = (module: string): PermRow => ({ module, c: false, r: false, u: false, d: false });
 export const hasAny = (r?: PermRow) => Boolean(r && (r.c || r.r || r.u || r.d));
 

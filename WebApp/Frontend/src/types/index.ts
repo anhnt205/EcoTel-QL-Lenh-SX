@@ -42,6 +42,8 @@ export interface Position {
   code?: string;
   name: string;
   note?: string;
+  /** Chức vụ của chức danh (id hoặc đã populate) — cán bộ ăn theo */
+  officialPosition?: string | { _id: string; code?: string; name: string } | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -50,6 +52,8 @@ export interface OfficialPosition {
   _id: string;
   code: string;
   name: string;
+  /** các chức danh thuộc chức vụ (máy chủ trả kèm) */
+  positions?: { _id: string; code?: string; name: string }[];
   note?: string;
   createdAt?: string;
   updatedAt?: string;

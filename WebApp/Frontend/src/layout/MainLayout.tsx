@@ -7,6 +7,7 @@ import {
 } from '@mui/material';
 import { Outlet } from 'react-router-dom';
 import Header from './Header';
+// 2026-12-01: bỏ nút nháp nổi chung — mỗi danh mục có nút "Bản nháp" riêng (DraftButton trong DesignListView)
 import { TK_EMBED } from '../config/features';
 import { sidebarWidth, useSidebarCollapsed } from './sidebarState';
 
@@ -29,6 +30,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
             <Box sx={{ flex: 1, p: 3, ml: `${sideW}px`, transition: 'margin-left .2s ease', minWidth: 0 }}>
                 {children || <Outlet />}
             </Box>
+            {/* Có bản nháp chưa lưu (Thêm mới hoặc Chỉnh sửa) → nút ở góc phải để mở lại đúng màn đang làm */}
+
         </Box >
     );
 };

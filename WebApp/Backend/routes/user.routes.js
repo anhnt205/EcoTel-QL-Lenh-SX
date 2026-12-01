@@ -8,6 +8,8 @@ const { verifyToken, restrictTo } = require("../middleware/auth.middleware");
 const xlsx = require("xlsx");
 const ExcelJS = require("exceljs");
 const Position = require("../models/Position");
+// Chức danh kèm Chức vụ của chức danh (cán bộ ăn theo — 2026-11-30)
+const POSITION_WITH_OFFICIAL = { path: "position", select: "name officialPosition", populate: { path: "officialPosition", select: "code name" } };
 const Department = require("../models/Department");
 const mongoose = require("mongoose");
 const { ROLE } = require("../config/config");
@@ -24,7 +26,7 @@ function parseBool(v) {
 router.get("/", verifyToken, async (req, res) => {
   try {
     const user = req.user;
-    const query = {};
+    const query = { deletedAt: null }; // 2026-12-01: ẩn tài khoản đã xoá mềm
 
     const active = parseBool(req.query.active);
     if (active !== undefined) {
@@ -61,7 +63,7 @@ router.get("/", verifyToken, async (req, res) => {
 
     const users = await User.find(query)
       .populate("department", "name code")
-      .populate("position", "name")
+      .populate(POSITION_WITH_OFFICIAL)
       .collation({ locale: "vi", strength: 1 })
       .sort({ fullName: 1 });
     req.logger.info(`✅ Lấy thành công ${users.length} người dùng.`);
@@ -109,7 +111,7 @@ router.get("/:id", verifyToken, async (req, res) => {
   try {
     const user = await User.findById(req.params.id)
       .populate("department")
-      .populate("position", "name");
+      .populate(POSITION_WITH_OFFICIAL);
     if (!user) {
       req.logger.warn(`⚠️ Không tìm thấy người dùng với ID: ${req.params.id}`);
       return res.status(404).json({
@@ -177,7 +179,7 @@ router.get("/getOne/salaryCodeOrName", verifyToken, async (req, res) => {
     }
 
     const data = await User.findOne(finalQuery)
-      .populate("position", "name")
+      .populate(POSITION_WITH_OFFICIAL)
       .populate("department", "code");
     if (!data) {
       req.logger.warn("⚠️ Không tìm thấy người dùng với từ khóa đã cho.");
@@ -216,6 +218,12 @@ router.put("/update/:id", verifyToken, async (req, res) => {
     }
     if ("password" in req.body) {
       delete req.body.password;
+    }
+    // 2026-11-30: bỏ cột "Phân quyền" (vai trò) khỏi danh mục — vai trò KHÔNG đổi qua API này nữa (phân quyền theo
+    // Phòng ban → Chức vụ → Tài khoản ở Hệ thống). Tài khoản admin giữ quyền cao nhất: không đổi vai trò, không tạm dừng.
+    delete req.body.role;
+    if (user.role === ROLE.ADMIN && req.body.active === false) {
+      return res.status(400).json({ status: "error", message: "Không được tạm dừng/xoá tài khoản quản trị (admin)" });
     }
     const userUpdate = await User.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
@@ -447,8 +455,17 @@ router.delete("/", verifyToken, async (req, res) => {
         .send({ status: "error", message: "Vui lòng chọn bản ghi cần xóa" });
     }
     const usersToDelete = await User.find({ _id: { $in: ids } }).select(
-      "_id username",
+      "_id username role",
     );
+
+    // 2026-11-30 (chủ dự án: "đối với admin không được xóa account nhé, để phân quyền cao nhất")
+    const admins = usersToDelete.filter((u) => u.role === ROLE.ADMIN);
+    if (admins.length) {
+      return res.status(400).send({
+        status: "error",
+        message: `Không được xoá tài khoản quản trị (admin): ${admins.map((u) => u.username).join(", ")}`,
+      });
+    }
 
     if (!usersToDelete.length) {
       req.logger.info("ℹ️ Không tìm thấy user để xóa.");
@@ -504,8 +521,11 @@ router.delete("/me", verifyToken, async (req, res) => {
   try {
     const user = req.user;
     const usersToDelete = await User.findById(req.userId).select(
-      "_id username",
+      "_id username role",
     );
+    if (usersToDelete && usersToDelete.role === ROLE.ADMIN) {
+      return res.status(400).send({ status: "error", message: "Không được xoá tài khoản quản trị (admin)" });
+    }
     req.logger.info(
       `👤 ${user?.username} yêu cầu xóa (soft delete) tài khoản: ${JSON.stringify(usersToDelete)}`,
     );
@@ -631,6 +651,7 @@ router.post(
 
       for (const row of usersToImport) {
         const { username, department, position, ...updateData } = row;
+        delete updateData["Chức vụ (theo chức danh)"]; // cột chỉ để xem khi xuất file
 
         if (!username || !row.fullName) {
           invalidRows.push({ row, error: "Tài khoản và Họ tên là bắt buộc." });
@@ -744,7 +765,7 @@ router.post(
   async (req, res, next) => {
     try {
       const user = req.user;
-      const query = {};
+      const query = { deletedAt: null }; // 2026-12-01: không xuất tài khoản đã xoá mềm
 
       if (user?.role === ROLE.MANAGER) {
         query.department = user?.department?._id;
@@ -756,7 +777,7 @@ router.post(
 
       const users = await User.find(query)
         .populate("department", "name code")
-        .populate("position", "name");
+        .populate(POSITION_WITH_OFFICIAL);
       const departments = await Department.find();
       const positions = await Position.find();
 
@@ -773,6 +794,8 @@ router.post(
         { header: "Chức danh", key: "position", width: 20 },
         { header: "Đơn vị", key: "department", width: 20 },
         { header: "Quyền", key: "role", width: 20 },
+        // cột J chỉ để xem: Chức vụ ăn theo Chức danh (sửa ở danh mục Chức danh), nhập file bỏ qua cột này
+        { header: "Chức vụ (theo chức danh)", key: "officialPosition", width: 22 },
       ];
 
       const formattedUsers = users.map((user) => ({
@@ -785,6 +808,7 @@ router.post(
         position: user?.position?.name || "",
         department: user?.department?.code || "",
         role: user?.role || "",
+        officialPosition: user?.position?.officialPosition?.name || "",
       }));
       worksheet.addRows(formattedUsers);
 

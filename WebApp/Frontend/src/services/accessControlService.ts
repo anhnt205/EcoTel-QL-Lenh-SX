@@ -1,9 +1,11 @@
 import api from "../config/api.config";
 import { PermRow } from "../permissions/access";
 
-// Phân quyền 2 cấp (cài đặt hệ thống -> Phân quyền). API: backend routes/permission.routes.js (chỉ admin).
+// Phân quyền 3 cấp Phòng ban -> Chức vụ -> Tài khoản (cài đặt hệ thống -> Phân quyền).
+// API: backend routes/permission.routes.js (chỉ admin).
 
 export interface AccessPositionGrant {
+  /** id danh mục CHỨC VỤ (từ 2026-11-30; trước đó là Chức danh) */
   position: string;
   /** đã tick quyền ở tab Chức vụ chưa (chưa = cán bộ vẫn theo vai trò cũ) */
   configured: boolean;
@@ -41,6 +43,37 @@ const AccessControlService = {
     const res = await api.put(`/permissions/departments/${departmentId}/positions/${positionId}`, { permissions });
     return res.data.data;
   },
+  /** Cấp 3: các tài khoản của một phòng ban (kèm chức vụ, quyền riêng). */
+  departmentUsers: async (departmentId: string): Promise<AccessUser[]> => {
+    const res = await api.get(`/permissions/departments/${departmentId}/users`);
+    return res.data.data;
+  },
+  /** Cấp 3: đặt quyền riêng cho một tài khoản (thay quyền của chức vụ). */
+  saveUserPermissions: async (userId: string, permissions: PermRow[]) => {
+    const res = await api.put(`/permissions/users/${userId}/permissions`, { permissions });
+    return res.data.data;
+  },
+  /** Cấp 3: bỏ quyền riêng -> tài khoản quay về theo chức vụ. */
+  clearUserPermissions: async (userId: string) => {
+    const res = await api.delete(`/permissions/users/${userId}/custom-permissions`);
+    return res.data;
+  },
 };
+
+export interface AccessUser {
+  _id: string;
+  username: string;
+  fullName: string;
+  salaryCode?: string;
+  role?: string;
+  active: boolean;
+  /** tên chức danh của tài khoản */
+  positionName: string | null;
+  /** id danh mục Chức vụ — ăn theo chức danh của tài khoản; null = chức danh chưa gắn chức vụ */
+  officialPosition: string | null;
+  customPermissions: boolean;
+  /** quyền riêng (chỉ có khi customPermissions) */
+  permissions: PermRow[] | null;
+}
 
 export default AccessControlService;

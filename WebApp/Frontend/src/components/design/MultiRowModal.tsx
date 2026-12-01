@@ -90,11 +90,26 @@ export default function MultiRowModal(props: MultiRowModalProps) {
     [rows, secretKeys],
   );
   const draftIgnore = useMemo(() => Object.keys(defaults ?? {}), [defaults]);
+  // Nháp: Thêm mới theo `draftKey`; Chỉnh sửa theo từng tập bản ghi (`${draftKey}:edit:${ids}`), chỉ lưu khi đã khác bản gốc.
+  // Nút "Bản nháp" ở góc phải màn hình mở lại đúng cửa sổ này (xem lib/useDraft.tsx).
+  const editIds = useMemo(
+    () => (isEdit ? (initialRows ?? []).map((r) => String(r.__id ?? "")).filter(Boolean).sort().join(",") : ""),
+    [isEdit, initialRows],
+  );
+  const unchangedEdit = (v: MRRow[]) => {
+    const base = initialRows ?? [];
+    return (
+      v.length === base.length &&
+      v.every((r, i) => fields.every((f) => secretKeys.includes(f.key) || (r[f.key] ?? "") === (base[i]?.[f.key] ?? "")))
+    );
+  };
   const draft = useDraft<MRRow[]>(
-    draftKey ?? null,
+    draftKey ? (isEdit ? `${draftKey}:edit:${editIds}` : draftKey) : null,
     draftRows,
-    open && !isEdit && !!draftKey,
-    (v) => rowsAllBlank(v, draftIgnore),
+    open && !!draftKey && (!isEdit || !!editIds),
+    (v) => (isEdit ? unchangedEdit(v) : rowsAllBlank(v, draftIgnore)),
+    { title: `${isEdit ? "Chỉnh sửa" : "Thêm mới"} ${noun}`, recordId: isEdit ? editIds : undefined },
+    (d) => d.length && setRows(d.map((r) => ({ ...blankRow(fields, defaults), ...r }))),
   );
 
   // Hiển thị bảng: kéo cột, kiểu cột, chiều cao hàng (lưu theo từng danh mục) — như cửa sổ Thêm mới của Thống kê
