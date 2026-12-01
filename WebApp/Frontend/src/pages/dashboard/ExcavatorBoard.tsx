@@ -6,7 +6,8 @@ import { ChevronLeft, ChevronRight, Refresh } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import api from '../../config/api.config';
-import { MONO } from './overviewShared';
+// Cùng phông với menu bên trái (SideNav.tsx) để giao diện đồng bộ
+const SANS = 'Arial, Helvetica, sans-serif';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
 
 export interface BoardVehicle {
@@ -78,16 +79,16 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
         <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, maxHeight: 330 }}>
             {/* Đầu thẻ: đơn vị – mã máy xúc → điểm đổ ⇒ tổng số xe */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75, borderBottom: `2px solid ${p.accent}`, bgcolor: p.cardSolid, flex: 'none' }}>
-                <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 14, color: p.ink, whiteSpace: 'nowrap' }}>
+                <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 14, color: p.ink, whiteSpace: 'nowrap' }}>
                     {e.department?.code ? `${e.department.code} – ` : ''}{e.code}
                 </Typography>
                 {locs && (
-                    <Typography noWrap title={e.locations.join(', ')} sx={{ fontFamily: MONO, fontSize: 12, color: p.soft, flex: 1, minWidth: 0 }}>
+                    <Typography noWrap title={e.locations.join(', ')} sx={{ fontFamily: SANS, fontSize: 12, color: p.soft, flex: 1, minWidth: 0 }}>
                         → {locs}
                     </Typography>
                 )}
                 {!locs && <Box sx={{ flex: 1 }} />}
-                <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 13, color: p.accent, whiteSpace: 'nowrap' }}>
+                <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 13, color: p.accent, whiteSpace: 'nowrap' }}>
                     ⇒ tổng {e.vehicleCount} xe
                 </Typography>
             </Box>
@@ -95,9 +96,9 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
                 {/* Danh sách xe đang phục vụ */}
                 <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', py: 0.5 }}>
                     {e.vehicles.map((v) => (
-                        <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.25, fontFamily: MONO, fontSize: 12.5, color: p.ink }}>
+                        <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.25, fontFamily: SANS, fontSize: 12.5, color: p.ink }}>
                             <StatusDot status={v.status} />
-                            <Box component="span" sx={{ fontWeight: 800, minWidth: 44 }}>{v.code}</Box>
+                            <Box component="span" sx={{ fontWeight: 700, minWidth: 44 }}>{v.code}</Box>
                             <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', color: p.soft, flex: 1, minWidth: 0 }} title={v.vehicleNumber || undefined}>
                                 {v.model}{v.department?.code ? ` – ${v.department.code}` : ''}
                             </Typography>
@@ -111,17 +112,17 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
                 </Box>
                 {/* Sản lượng */}
                 <Box sx={{ flex: 'none', minWidth: 130, borderLeft: `1px solid ${p.hudBorder}`, px: 1.25, py: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'flex-end', gap: 0.25 }}>
-                    <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 24, lineHeight: 1.1, color: p.ink }}>
+                    <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 24, lineHeight: 1.1, color: p.ink }}>
                         {fmt(e.cubicMeter, 0)}
                         <Box component="span" sx={{ fontSize: 13, ml: 0.5, color: p.muted }}>m³</Box>
                     </Typography>
                     {e.ton > 0 && (
-                        <Typography sx={{ fontFamily: MONO, fontWeight: 700, fontSize: 14, color: p.ink }}>
+                        <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 14, color: p.ink }}>
                             {fmt(e.ton, 0)} <Box component="span" sx={{ fontSize: 11, color: p.muted }}>tấn</Box>
                         </Typography>
                     )}
-                    <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.muted }}>{e.trips} chuyến</Typography>
-                    <Typography sx={{ fontFamily: MONO, fontSize: 11, color: p.muted }}>{e.activeCount}/{e.vehicleCount} xe đang chạy</Typography>
+                    <Typography sx={{ fontFamily: SANS, fontSize: 11.5, color: p.muted }}>{e.trips} chuyến</Typography>
+                    <Typography sx={{ fontFamily: SANS, fontSize: 11, color: p.muted }}>{e.activeCount}/{e.vehicleCount} xe đang chạy</Typography>
                 </Box>
             </Box>
         </Box>
@@ -158,8 +159,8 @@ export default function ExcavatorBoard() {
 
     const chip = (label: string, value: string) => (
         <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, px: 1.25, py: 0.5, display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
-            <Typography sx={{ fontFamily: MONO, fontSize: 11, color: p.muted }}>{label}</Typography>
-            <Typography sx={{ fontFamily: MONO, fontWeight: 800, fontSize: 15, color: p.ink }}>{value}</Typography>
+            <Typography sx={{ fontFamily: SANS, fontSize: 11, color: p.muted }}>{label}</Typography>
+            <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 15, color: p.ink }}>{value}</Typography>
         </Box>
     );
 
@@ -174,19 +175,19 @@ export default function ExcavatorBoard() {
                         value={date}
                         onChange={(ev) => ev.target.value && setDate(ev.target.value)}
                         inputProps={{ 'aria-label': 'Ngày làm việc' }}
-                        sx={{ fontFamily: MONO, fontSize: 13, color: p.ink, width: 140, '& input': { colorScheme: p.mode } }}
+                        sx={{ fontFamily: SANS, fontSize: 13, color: p.ink, width: 140, '& input': { colorScheme: p.mode } }}
                     />
                     <IconButton size="small" onClick={() => shiftDay(1)} aria-label="Ngày sau" sx={{ color: p.ink }}><ChevronRight fontSize="small" /></IconButton>
                 </Box>
                 {!isToday && (
-                    <Typography onClick={() => setDate(dayjs().format('YYYY-MM-DD'))} sx={{ fontFamily: MONO, fontSize: 12, color: p.accent, cursor: 'pointer', textDecoration: 'underline' }}>Hôm nay</Typography>
+                    <Typography onClick={() => setDate(dayjs().format('YYYY-MM-DD'))} sx={{ fontFamily: SANS, fontSize: 12, color: p.accent, cursor: 'pointer', textDecoration: 'underline' }}>Hôm nay</Typography>
                 )}
                 <Select
                     size="small"
                     displayEmpty
                     value={dept}
                     onChange={(ev) => setDept(String(ev.target.value))}
-                    sx={{ fontFamily: MONO, fontSize: 13, color: p.ink, bgcolor: p.panelBg, minWidth: 150, '& .MuiOutlinedInput-notchedOutline': { borderColor: p.hudBorder } }}
+                    sx={{ fontFamily: SANS, fontSize: 13, color: p.ink, bgcolor: p.panelBg, minWidth: 150, '& .MuiOutlinedInput-notchedOutline': { borderColor: p.hudBorder } }}
                 >
                     <MenuItem value="">Tất cả đơn vị</MenuItem>
                     {depts.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
@@ -195,7 +196,7 @@ export default function ExcavatorBoard() {
                     placeholder="Tìm máy xúc, xe, điểm đổ…"
                     value={q}
                     onChange={(ev) => setQ(ev.target.value)}
-                    sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, px: 1.25, fontFamily: MONO, fontSize: 13, color: p.ink, minWidth: 220, flex: '0 1 280px' }}
+                    sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, px: 1.25, fontFamily: SANS, fontSize: 13, color: p.ink, minWidth: 220, flex: '0 1 280px' }}
                 />
                 <Box sx={{ flex: 1 }} />
                 {chip('Máy xúc', String(shown.length))}
@@ -209,14 +210,14 @@ export default function ExcavatorBoard() {
 
             {/* Lưới thẻ máy xúc */}
             <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
-                {board.isLoading && <Typography sx={{ fontFamily: MONO, fontSize: 13, color: p.muted, p: 2 }}>Đang tải bảng điều hành…</Typography>}
+                {board.isLoading && <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.muted, p: 2 }}>Đang tải bảng điều hành…</Typography>}
                 {board.isError && !data && (
-                    <Typography sx={{ fontFamily: MONO, fontSize: 13, color: p.order[3], p: 2 }}>
+                    <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.order[3], p: 2 }}>
                         Không tải được bảng điều hành: {(board.error as any)?.response?.data?.message || (board.error as any)?.message}
                     </Typography>
                 )}
                 {data && shown.length === 0 && (
-                    <Typography sx={{ fontFamily: MONO, fontSize: 13, color: p.muted, p: 2 }}>
+                    <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.muted, p: 2 }}>
                         {data.excavators.length === 0
                             ? `Ngày ${dayjs(date).format('DD/MM/YYYY')} chưa có lệnh xe nào gắn máy xúc.`
                             : 'Không có máy xúc khớp bộ lọc.'}

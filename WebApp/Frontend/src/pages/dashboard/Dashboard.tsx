@@ -9,7 +9,6 @@ import OverviewGlobe from './OverviewGlobe';
 import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
 import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
-import { MONO } from './overviewShared';
 import { DeviceTypeEnum } from '../../enums';
 
 const MIN_PAGE_HEIGHT = 560;
@@ -145,7 +144,7 @@ const DashBoard: React.FC = () => {
                                 sx={{
                                     minHeight: 34,
                                     '& .MuiTabs-indicator': { bgcolor: p.accent },
-                                    '& .MuiTab-root': { minHeight: 34, py: 0.25, textTransform: 'none', fontFamily: MONO, fontWeight: 800, fontSize: 13, color: p.muted },
+                                    '& .MuiTab-root': { minHeight: 34, py: 0.25, textTransform: 'none', fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 13, color: p.muted },
                                     '& .Mui-selected': { color: `${p.accent} !important` },
                                 }}
                             >

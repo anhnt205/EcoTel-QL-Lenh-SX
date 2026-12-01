@@ -15,6 +15,7 @@ export const HEADER_BUILDING_IMAGE = "/image/header-building.png";
 /** Ảnh nền banner bản gọn (từ file thiết kế 2026-11-09). */
 export const HEADER_ART_IMAGE = "/image/header-art.png";
 const GOLD = "#f2b705";
+const BANNER_FONT = "Arial, Helvetica, sans-serif";
 // Xanh của ảnh mẫu; dùng khi chưa tuỳ chỉnh màu chủ đạo.
 const DEFAULT_GRADIENT = "linear-gradient(100deg, #0a3a98 0%, #1458c8 48%, #2f82e6 100%)";
 
@@ -93,17 +94,20 @@ const HeaderBanner = ({
             }}
           />
           <Box sx={{ minWidth: 0 }}>
-            <Box sx={{ fontSize: 15, letterSpacing: "1.4px", fontWeight: 700, mb: "6px", color: "#e8f3ff", textTransform: "uppercase" }}>
+            <Box sx={{ fontFamily: BANNER_FONT, fontSize: 15, letterSpacing: "1.4px", fontWeight: 700, mb: "6px", color: "#e8f3ff", textTransform: "uppercase" }}>
               {companyName}
             </Box>
+            {/* Phông đặt thẳng trên h1 (cùng phông menu bên trái) và dùng đậm 700: Arial chỉ có 400/700, mức 800 trên Windows
+                có thể bị chọn sang mặt "Arial Black" nên chữ tiêu đề nhìn lệch phông so với thiết kế. */}
             <Box
               component="h1"
               sx={{
                 m: 0,
+                fontFamily: BANNER_FONT,
                 fontSize: 25,
                 lineHeight: 1.18,
                 letterSpacing: ".2px",
-                fontWeight: 800,
+                fontWeight: 700,
                 maxWidth: 630,
                 textShadow: "0 1px 3px #00245744",
                 textTransform: "uppercase",
