@@ -6,12 +6,14 @@ jest.mock('../services/sheetReport', () => ({
     ...jest.requireActual('../services/sheetReport'),
     createSheetReportService: jest.fn(() => ({ get: mockGet })),
 }));
-const { createSheetReportService, parseCsv, parseVnNumber, parseReport } = jest.requireActual('../services/sheetReport');
+const { createSheetReportService, parseCsv, parseVnNumber, parseReport, parseTabList, monthFromTitle, isMonthTab } = jest.requireActual('../services/sheetReport');
 
 // Bố cục thu nhỏ của tab TỔNG HỢP (số liệu bịa): tiêu đề nhiều hàng, hàng "a,b,1,2…", Tổng, đơn vị (I, II) và dòng chi tiết.
 const CSV = [
     ',,CÔNG TY,,,,,,,,,,,, CỘNG HÒA,',
+    ',,PHÒNG CƠ ĐIỆN - VẬN TẢI,,,,,,,,,,,, Độc lập - Tự do,',
     ',,,,,,,,,,"BÁO CÁO NĂNG SUẤT CA XE, SẢN LƯỢNG CÁC PXVT THÁNG 11 NĂM 2026",,,',
+    ',,,,,,,,,,(Lũy kế thực hiện         ngày),,,',
     'TT,"Tên đơn vị/\nchủng loại",Biên chế,Phân loại,Ca xe,,,Sản lượng - Năng suất',
     ',,,,KH,TH," %\n(TH/KH)",Tkm than,Tkm đất',
     'a,b,1,2,3,4,5,6,7,8,9,10,11,12=11/8,13,14,15=14/13,16,17,18,19,20=19-18,21,,,,,',
@@ -74,7 +76,7 @@ describe('createSheetReportService', () => {
     const okResponse = (body = CSV, type = 'text/csv; charset=utf-8') => ({
         ok: true, status: 200, headers: { get: () => type }, text: async () => body,
     });
-    const make = (fetchImpl, clock) => createSheetReportService({ fetchImpl, now: () => clock.t, sheetId: 'SID', gid: '7', ttlMs: 150000, minSyncIntervalMs: 5000 });
+    const make = (fetchImpl, clock) => createSheetReportService({ fetchImpl, now: () => clock.t, sheetId: 'SID', gid: '7', ttlMs: 150000, minSyncIntervalMs: 5000, includeMonths: false });
 
     test('dùng bộ đệm trong TTL, quá hạn thì tải lại; gọi đúng URL xuất CSV theo gid', async () => {
         const clock = { t: 1_000_000 };
@@ -135,6 +137,106 @@ describe('createSheetReportService', () => {
         const clock = { t: 1 };
         await expect(make(async () => okResponse('<html>', 'text/html'), clock).get()).rejects.toThrow(/công khai/);
         await expect(make(async () => ({ ok: false, status: 404, headers: { get: () => '' }, text: async () => '' }), clock).get()).rejects.toThrow(/404/);
+    });
+});
+
+describe('khối tiêu đề giữ đúng như sheet', () => {
+    test('đơn vị (trái), quốc hiệu - tiêu ngữ (phải), tên báo cáo và dòng phụ còn nguyên khoảng trống', () => {
+        const { header } = parseReport(CSV);
+        expect(header.left).toEqual(['CÔNG TY', 'PHÒNG CƠ ĐIỆN - VẬN TẢI']);
+        expect(header.right).toEqual(['CỘNG HÒA', 'Độc lập - Tự do']);
+        expect(header.title).toBe('BÁO CÁO NĂNG SUẤT CA XE, SẢN LƯỢNG CÁC PXVT THÁNG 11 NĂM 2026');
+        expect(header.subtitle).toBe('(Lũy kế thực hiện         ngày)');
+    });
+});
+
+describe('dò tab và tháng', () => {
+    test('monthFromTitle đọc tháng/năm trong tên báo cáo', () => {
+        expect(monthFromTitle('BÁO CÁO NĂNG SUẤT … THÁNG 11 NĂM 2026')).toEqual({ year: 2026, month: 11 });
+        expect(monthFromTitle('… tháng 9 năm 2026')).toEqual({ year: 2026, month: 9 });
+        expect(monthFromTitle('THÁNG 13 NĂM 2026')).toBeNull();
+        expect(monthFromTitle('không có')).toBeNull();
+        expect(monthFromTitle(undefined)).toBeNull();
+    });
+    test('isMonthTab chỉ nhận tab "THÁNG n"', () => {
+        expect(['THÁNG 10', 'Tháng 9', 'THANG 8', ' THÁNG 12 '].map(isMonthTab)).toEqual([true, true, true, true]);
+        expect(['TỔNG HỢP', 'PXVT1', 'THÁNG 10 (cũ)', 'THÁNG'].map(isMonthTab)).toEqual([false, false, false, false]);
+    });
+    test('parseTabList đọc tên + gid từ trang xem công khai (kể cả tên có ký tự thoát)', () => {
+        const html = 'x items.push({name: "PXVT1", pageUrl: "https:\\/\\/docs.google.com\\/spreadsheets\\/d\\/ID\\/edit?gid=668308602\\x26single\\x3dtrue"' +
+            ', gid: "668308602"}); items.push({name: "TH\\u00c1NG 10", pageUrl: "https:\\/\\/d\\/edit?gid=1463428103", gid: "1463428103"});';
+        expect(parseTabList(html)).toEqual([{ name: 'PXVT1', gid: '668308602' }, { name: 'THÁNG 10', gid: '1463428103' }]);
+        expect(parseTabList('')).toEqual([]);
+        expect(parseTabList(undefined)).toEqual([]);
+    });
+});
+
+describe('createSheetReportService — nhiều tab tháng', () => {
+    const tabCsv = (month, year = 2026) => CSV.replace('THÁNG 11 NĂM 2026', `THÁNG ${month} NĂM ${year}`);
+    const HTML = 'items.push({name: "PXVT1", pageUrl: "x?gid=1"}); items.push({name: "TỔNG HỢP", pageUrl: "x?gid=7"}); ' +
+        'items.push({name: "THÁNG 10", pageUrl: "x?gid=10"}); items.push({name: "THÁNG 9", pageUrl: "x?gid=9"}); items.push({name: "THÁNG 11", pageUrl: "x?gid=11"});';
+    const okRes = (body, type = 'text/csv; charset=utf-8') => ({ ok: true, status: 200, headers: { get: () => type }, text: async () => body });
+    const router = (over = {}) => jest.fn(async (url) => {
+        if (/htmlview/.test(url)) return okRes(HTML, 'text/html');
+        const g = /gid=(\d+)/.exec(url)[1];
+        if (over[g]) return over[g]();
+        return okRes(tabCsv({ 7: 11, 10: 10, 9: 9, 11: 11 }[g] || 1));
+    });
+    const make = (fetchImpl, clock) => createSheetReportService({ fetchImpl, now: () => clock.t, sheetId: 'SID', gid: '7', ttlMs: 150000, monthTtlMs: 600000, minSyncIntervalMs: 5000 });
+
+    test('tháng đang chạy (TỔNG HỢP) + các tab THÁNG n, mới nhất trước; tab THÁNG trùng tháng đang chạy bị bỏ; tab PXVT bị bỏ', async () => {
+        const clock = { t: 1_000_000 };
+        const svc = make(router(), clock);
+        const d = await svc.get();
+        expect(d.months.map((m) => [m.key, m.name, m.current])).toEqual([
+            ['2026-11', 'TỔNG HỢP', true], ['2026-10', 'THÁNG 10', false], ['2026-09', 'THÁNG 9', false],
+        ]);
+        expect(d.months[0].label).toBe('Tháng 11/2026');
+        expect(d.months[0].header.left).toEqual(['CÔNG TY', 'PHÒNG CƠ ĐIỆN - VẬN TẢI']);
+        expect(d.months[1].rows.length).toBe(4);
+        expect(d.rows).toBe(d.months[0].rows); // tương thích: rows/title cấp trên cùng vẫn là tháng đang chạy
+        expect(d.monthErrors).toEqual([]);
+    });
+
+    test('các tháng đã chốt được giữ lâu hơn; Đồng bộ (force) tải lại tất cả', async () => {
+        const clock = { t: 1_000_000 };
+        const fetchImpl = router();
+        const svc = make(fetchImpl, clock);
+        await svc.get();
+        const first = fetchImpl.mock.calls.length; // htmlview + TỔNG HỢP + 3 tab tháng
+        expect(first).toBe(1 + 1 + 3);
+        clock.t += 160000; // quá TTL tháng đang chạy nhưng chưa quá TTL tháng đã chốt
+        await svc.get();
+        expect(fetchImpl.mock.calls.length - first).toBe(1); // chỉ tải lại TỔNG HỢP
+        clock.t += 10000;
+        await svc.get({ force: true });
+        expect(fetchImpl.mock.calls.length - first).toBe(1 + (1 + 1 + 3)); // lần trước (1) + Đồng bộ: TỔNG HỢP + dò tab + 3 tab tháng
+    });
+
+    test('một tab tháng lỗi / sai bố cục không làm hỏng cả báo cáo: bỏ qua tab đó và ghi vào monthErrors', async () => {
+        const clock = { t: 1 };
+        const svc = make(router({ 9: async () => okRes('<html>', 'text/html'), 10: async () => okRes('a,b\n1,2') }), clock);
+        const d = await svc.get();
+        expect(d.months.map((m) => m.key)).toEqual(['2026-11']);
+        expect(d.monthErrors.map((e) => e.name).sort()).toEqual(['THÁNG 10', 'THÁNG 9']);
+        expect(d.stale).toBe(false);
+    });
+
+    test('không dò được danh sách tab thì dùng danh sách mặc định (không lỗi)', async () => {
+        const clock = { t: 1 };
+        const fetchImpl = jest.fn(async (url) => {
+            if (/htmlview/.test(url)) return { ok: false, status: 500, headers: { get: () => '' }, text: async () => '' };
+            const g = /gid=(\d+)/.exec(url)[1];
+            return okRes(tabCsv(g === '7' ? 11 : g === '1463428103' ? 10 : g === '23528183' ? 9 : 8));
+        });
+        const d = await make(fetchImpl, clock).get();
+        expect(d.months.map((m) => m.key)).toEqual(['2026-11', '2026-10', '2026-09', '2026-08']);
+    });
+
+    test('tab tháng đang chạy lỗi vẫn ném lỗi khi chưa có dữ liệu', async () => {
+        const clock = { t: 1 };
+        const svc = make(router({ 7: async () => okRes('<html>', 'text/html') }), clock);
+        await expect(svc.get()).rejects.toThrow(/công khai/);
     });
 });
 
