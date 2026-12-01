@@ -27,10 +27,12 @@ import {
     useProductionMetrics,
 } from './overviewShared';
 import { hudPanelSx, statusWith, useOverviewTheme } from './overviewTheme';
+import { errorMessage, pctColor, ProductivityDetail, useProductivityReport } from './ProductivityReport';
+import dayjs from 'dayjs';
 
 export const PANEL_ROW_HEIGHT = 190;
 
-type DetailKey = 'fleet' | 'dept' | 'order' | 'production';
+type DetailKey = 'fleet' | 'dept' | 'order' | 'production' | 'productivity';
 
 const ORDER_ROWS = [
     { key: StatusOrderEnum.PENDING, name: 'Chưa nhận lệnh'},
@@ -218,11 +220,16 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 
     const topDepts = cards.slice(0, 5);
 
+    // Năng suất PXVT từ Google Sheet: tự làm mới 3 phút/lần (hook dùng chung với hộp chi tiết) + nút Đồng bộ.
+    const { query: sheet, sync: sheetSync } = useProductivityReport();
+    const sheetRows = (sheet.data?.rows ?? []).filter((r) => r.level !== 'item').slice(0, 6);
+
     const detailTitle: Record<DetailKey, string> = {
         fleet: 'Máy & Xe',
         dept: 'Thiết bị theo đơn vị',
         order: 'Lệnh sản xuất',
         production: 'Sản lượng',
+        productivity: 'Năng suất ca xe PXVT',
     };
 
     return (
@@ -231,7 +238,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 sx={{
                     display: 'grid',
                     gap: 1,
-                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(4, minmax(0,1fr))' },
+                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(5, minmax(0,1fr))' },
                     height: { lg: PANEL_ROW_HEIGHT },
                 }}
             >
@@ -280,6 +287,29 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                             bar={<StackBar parts={m.shifts.map((v, i) => ({ v, color: p.shift[i] }))} />}
                             value={fmt(m.day)}
                             sub={fmt(m.cumulative)}
+                        />
+                    ))}
+                </Panel>
+
+                {/* 07 — Năng suất ca xe PXVT (Google Sheet) */}
+                <Panel
+                    no="07"
+                    title="NĂNG SUẤT PXVT"
+                    hint={sheet.data ? `${dayjs(sheet.data.fetchedAt).format('HH:mm')} · Tkm | ca` : 'Tkm | ca'}
+                    onClick={() => setDetail('productivity')}
+                >
+                    {sheet.isLoading && <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.muted }}>Đang tải Google Sheet…</Typography>}
+                    {!sheet.data && sheet.isError && (
+                        <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.order[3] }}>{errorMessage(sheet.error)}</Typography>
+                    )}
+                    {sheetRows.map((r) => (
+                        <BarRow
+                            key={`${r.tt}-${r.name}`}
+                            label={r.name}
+                            labelColor={r.level === 'total' ? p.accent : undefined}
+                            bar={<StackBar parts={[{ v: Math.min(r.outPct ?? 0, 100), color: pctColor(r.outPct, p) }, { v: Math.max(100 - (r.outPct ?? 0), 0), color: 'transparent' }]} />}
+                            value={r.outPct == null ? '–' : `${fmt(r.outPct)}%`}
+                            sub={r.caPct == null ? '' : `ca ${fmt(r.caPct)}%`}
                         />
                     ))}
                 </Panel>
@@ -342,6 +372,22 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     {detail === 'dept' && <DeviceAnalysic departments={departments} />}
                     {detail === 'order' && <OrderAnalysic departments={departments} />}
                     {detail === 'production' && <ProductionAnalysic departments={departments} />}
+                    {detail === 'productivity' && (
+                        <>
+                            {sheetSync.isError && (
+                                <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.order[3], mb: 0.5 }}>
+                                    Đồng bộ thất bại: {errorMessage(sheetSync.error)}
+                                </Typography>
+                            )}
+                            {sheet.data ? (
+                                <ProductivityDetail data={sheet.data} syncing={sheetSync.isPending} onSync={() => sheetSync.mutate()} />
+                            ) : (
+                                <Typography sx={{ fontFamily: MONO, fontSize: 13, color: sheet.isError ? p.order[3] : p.muted }}>
+                                    {sheet.isError ? errorMessage(sheet.error) : 'Đang tải Google Sheet…'}
+                                </Typography>
+                            )}
+                        </>
+                    )}
                 </DialogContent>
             </Dialog>
         </>
