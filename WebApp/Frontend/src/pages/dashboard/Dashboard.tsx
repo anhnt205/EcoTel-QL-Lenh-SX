@@ -24,7 +24,7 @@ const readTab = (): OverviewTab => {
 };
 
 const DashBoard: React.FC = () => {
-    // Hai tab của Tổng quan: "Quả cầu" (cái đang có) và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
+    // Hai tab của Tổng quan: "Dashboard" (quả cầu 3D + 5 bảng, cái đang có; mã tab nội bộ vẫn là 'globe') và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
     const [tab, setTab] = useState<OverviewTab>(readTab);
     const changeTab = (t: OverviewTab) => {
         setTab(t);
@@ -148,7 +148,7 @@ const DashBoard: React.FC = () => {
                                     '& .Mui-selected': { color: `${p.accent} !important` },
                                 }}
                             >
-                                <Tab value="globe" label="Quả cầu" />
+                                <Tab value="globe" label="Dashboard" />
                                 <Tab value="board" label="Bảng điều hành" />
                             </Tabs>
                             <Box sx={{ flex: 1 }} />
