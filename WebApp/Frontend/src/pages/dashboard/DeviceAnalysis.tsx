@@ -485,7 +485,7 @@ export default function DeviceAnalysic({
             Bảng
           </ToggleButton>
         </ToggleButtonGroup>
-        {[RoleEnum.ADMIN, RoleEnum.DISPATCHER].includes(user?.role) && (
+        {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
           <Autocomplete
             size="small"
             options={departments}

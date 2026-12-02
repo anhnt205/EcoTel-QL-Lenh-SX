@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   useExcavationReportsQuery,
@@ -37,7 +38,7 @@ import {
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
-import { currentMonthRange } from "@/lib/utils";
+import { apiFromDate, apiToDate } from "@/lib/utils";
 
 export const MiningEntryPage: React.FC = () => {
   const role = "ROLE_MINING";
@@ -51,9 +52,9 @@ export const MiningEntryPage: React.FC = () => {
   // trị khởi tạo Ở LẦN RENDER ĐẦU, nên tháng không tự nhảy khi đồng hồ máy
   // khách sang ngày mới giữa phiên làm việc — người dùng tự đổi lại nếu cần
   // xem tháng khác.
-  const defaultDateRange = currentMonthRange();
-  const [startDate, setStartDate] = useState(defaultDateRange.from);
-  const [endDate, setEndDate] = useState(defaultDateRange.to);
+  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedExcavators, setSelectedExcavators] = useState<string[]>([]);
   const [selectedPickupLocations, setSelectedPickupLocations] = useState<
@@ -128,8 +129,8 @@ export const MiningEntryPage: React.FC = () => {
 
   // ── Query Backend API ───────────────────────────────────────────────────
   const { data: apiResponse, refetch } = useExcavationReportsQuery({
-    fromDate: startDate,
-    toDate: endDate,
+    fromDate: apiFromDate(startDate),
+    toDate: apiToDate(endDate),
     shiftIds,
     excavatorIds,
     receivingLocationIds,
@@ -216,7 +217,7 @@ export const MiningEntryPage: React.FC = () => {
             t.loadLevelType === "OTHER"
               ? t.loadLevelCustomValue || "Khác"
               : t.loadLevelType === "RODA_2_3"
-                ? "Roda (2/3)"
+                ? rodaLabel(t.loadLevelCustomValue)
                 : "Đủ tải",
           // nhiên liệu được phép để trống (null) — hiển thị trống, tính NL sử dụng coi trống là 0
           initialFuel: report.fuelBeginning ?? undefined,
@@ -280,8 +281,8 @@ export const MiningEntryPage: React.FC = () => {
   ]);
   // Reset filters
   const handleResetFilters = async () => {
-    setStartDate(defaultDateRange.from); // 2026-11-30: trước đây cứng 08/2026
-    setEndDate(defaultDateRange.to);
+    setStartDate("");
+    setEndDate("");
     setSelectedShifts([]);
     setSelectedExcavators([]);
     setSelectedPickupLocations([]);

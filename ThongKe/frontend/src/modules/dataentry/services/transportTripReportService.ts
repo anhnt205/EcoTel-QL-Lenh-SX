@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
+import { fetchAllPages } from "@/lib/fetchAllPages";
+import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
 import type {
   TransportSessionDraft,
   TransportTripRow,
@@ -9,6 +11,7 @@ import type {
 export const transportReportTripRequestSchema = z.object({
   rainyDay: z.boolean().optional(),
   supplementaryVehicle: z.boolean().optional(),
+  vehicleShift: z.number().nullable().optional(), // Ca xe 1/2/3
   // Bốn trường "(Báo chuyến)" còn lại — để trống được, trống KHÁC 0.
   weighedWeightTon: z.number().nullable().optional(),
   provisionalModel: z.number().nullable().optional(),
@@ -42,7 +45,7 @@ export const transportReportTripRequestSchema = z.object({
     .string()
     .nullable()
     .optional()
-    .refine((val) => !val || /^\d+\/[1-9]\d*$/.test(val), {
+    .refine((val) => !val || val === "2/3T" || /^\d+\/[1-9]\d*$/.test(val), {
       message: "Chỉ chấp nhận dạng phân số không khoảng trắng, ví dụ: 1/2, 2/3",
     }),
 });
@@ -113,6 +116,8 @@ export interface TransportReportTripResponse {
   vehicleCategoryName?: string;
   rainyDay?: boolean;
   supplementaryVehicle?: boolean;
+  vehicleShift?: number | null; // Ca xe 1/2/3
+  seamGroupName?: string | null; // Nhóm vỉa của Nơi nhận tải
   weighedWeightTon?: number | null;
   provisionalModel?: number | null;
   provisionalDensity?: number | null;
@@ -162,6 +167,7 @@ export interface TransportReportResponse {
   employeeSalaryCode: string;
   employeeFullName: string;
   employeeDepartmentName?: string;
+  employeeDepartmentCode?: string; // mã đơn vị theo Số thẻ lương (bảng hiện mã)
   departmentId?: number;
   departmentName?: string;
   fuelBeginning: number | null;
@@ -282,8 +288,9 @@ export function buildTransportTripRequestItem(
   let loadLevelType: "FULL_LOAD" | "RODA_2_3" | "OTHER" = "FULL_LOAD";
   let loadLevelCustomValue: string | null = null;
 
-  if (t.loadStatus === "Roda (2/3)" || t.loadStatus === "RODA_2_3") {
+  if (isRodaStatus(t.loadStatus)) {
     loadLevelType = "RODA_2_3";
+    loadLevelCustomValue = loadStatusToLevel(t.loadStatus).loadLevelCustomValue;
   } else if (t.loadStatus === "Khác" || t.loadStatus === "OTHER") {
     loadLevelType = "OTHER";
     loadLevelCustomValue = t.loadStatusNote
@@ -294,6 +301,7 @@ export function buildTransportTripRequestItem(
   return {
     rainyDay: Boolean(t.isRainyDay),
     supplementaryVehicle: Boolean(t.isTraineeVehicle),
+    vehicleShift: ["1", "2", "3"].includes(String(t.vehicleShift ?? "")) ? Number(t.vehicleShift) : null,
     weighedWeightTon: t.weighedWeightTon === "" ? null : Number(t.weighedWeightTon),
     provisionalModel: t.provisionalModel === "" ? null : Number(t.provisionalModel),
     provisionalDensity: t.provisionalDensity === "" ? null : Number(t.provisionalDensity),
@@ -471,14 +479,15 @@ export function mapReportResponseToDraft(
         t.loadLevelType === "OTHER"
           ? "Khác"
           : t.loadLevelType === "RODA_2_3"
-          ? "Roda (2/3)"
+          ? rodaLabel(t.loadLevelCustomValue)
           : "Đủ tải",
-      loadStatusNote: t.loadLevelCustomValue || "",
+      loadStatusNote: t.loadLevelType === "OTHER" ? t.loadLevelCustomValue || "" : "",
       isRainyDay: Boolean(t.rainyDay),
       weighedWeightTon: t.weighedWeightTon ?? "",
       provisionalModel: t.provisionalModel ?? "",
       provisionalDensity: t.provisionalDensity ?? "",
       isTraineeVehicle: Boolean(t.supplementaryVehicle),
+      vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
       deductionAmount: t.deductionAmount ?? "",
       wasteRockTon: t.wasteRockTon ?? "",
     })),
@@ -550,14 +559,15 @@ export function mapTransportTripResponseToDraft(
           tripRes.loadLevelType === "OTHER"
             ? "Khác"
             : tripRes.loadLevelType === "RODA_2_3"
-            ? "Roda (2/3)"
+            ? rodaLabel(tripRes.loadLevelCustomValue)
             : "Đủ tải",
-        loadStatusNote: tripRes.loadLevelCustomValue || "",
+        loadStatusNote: tripRes.loadLevelType === "OTHER" ? tripRes.loadLevelCustomValue || "" : "",
         isRainyDay: Boolean(tripRes.rainyDay),
         weighedWeightTon: tripRes.weighedWeightTon ?? "",
         provisionalModel: tripRes.provisionalModel ?? "",
         provisionalDensity: tripRes.provisionalDensity ?? "",
         isTraineeVehicle: Boolean(tripRes.supplementaryVehicle),
+        vehicleShift: tripRes.vehicleShift != null ? String(tripRes.vehicleShift) : "",
         deductionAmount: tripRes.deductionAmount ?? "",
         wasteRockTon: tripRes.wasteRockTon ?? "",
       },
@@ -601,6 +611,16 @@ export async function fetchTransportReports(params: {
     } else {
       delete queryParams.deviceIds;
     }
+  }
+  if (params.page == null && params.size == null) {
+    // Không chỉ định trang → tải HẾT (trước đây chỉ nhận trang đầu 20 phiếu, xem lib/fetchAllPages.ts)
+    let wrapper: any = null;
+    const merged = await fetchAllPages<TransportReportResponse>(async (page, size) => {
+      const r = await api.get("/transport-reports", { params: { ...queryParams, page, size } });
+      wrapper = r.data;
+      return r.data?.data;
+    });
+    return { ...(wrapper ?? {}), data: merged } as ApiResponse<PageResponse<TransportReportResponse>>;
   }
   const res = await api.get("/transport-reports", { params: queryParams });
   return res.data;

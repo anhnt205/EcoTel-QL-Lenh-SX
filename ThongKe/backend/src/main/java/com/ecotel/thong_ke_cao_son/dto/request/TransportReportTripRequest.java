@@ -14,6 +14,11 @@ public class TransportReportTripRequest {
     private Boolean rainyDay = false;
     private Boolean supplementaryVehicle = false;
 
+    /** Ca xe: 1, 2 hoặc 3; để trống được (2026-12-01). */
+    @jakarta.validation.constraints.Min(value = 1, message = "Ca xe chỉ được chọn 1, 2 hoặc 3")
+    @jakarta.validation.constraints.Max(value = 3, message = "Ca xe chỉ được chọn 1, 2 hoặc 3")
+    private Short vehicleShift;
+
     @NotNull(message = "Khu vực xúc là bắt buộc")
     private Long excavationAreaId;
 
@@ -53,6 +58,7 @@ public class TransportReportTripRequest {
     @NotNull(message = "Mức tải là bắt buộc")
     private LoadLevelType loadLevelType;
 
-    @Pattern(regexp = "^\\d+/[1-9]\\d*$", message = "Giá trị mức tải phải dạng x/y (y >= 1), ví dụ 1/2")
+    // "2/3T" = nhãn của mức RODA_2_3 (2026-12-01, xem LoadLevel.MARK_2_3T)
+    @Pattern(regexp = "^(\\d+/[1-9]\\d*|2/3T)$", message = "Giá trị mức tải phải dạng x/y (y >= 1), ví dụ 1/2")
     private String loadLevelCustomValue;
 }

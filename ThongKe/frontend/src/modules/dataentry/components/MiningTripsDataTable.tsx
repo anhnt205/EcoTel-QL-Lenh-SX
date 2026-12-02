@@ -9,7 +9,6 @@ import {
   getFilteredRowModel,
   flexRender,
   type SortingState,
-  type VisibilityState,
 } from "@tanstack/react-table";
 import type {
   ApprovalStatus,
@@ -24,16 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Columns3,
-} from "lucide-react";
+import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 
 interface MiningTripsDataTableProps {
   data: MiningRecord[];
@@ -57,7 +47,8 @@ export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
   statusCounts,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  // ẩn/hiện cột nhớ theo máy (2026-12-01)
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.MiningTripsDataTable.columns");
 
   const columns = React.useMemo(
     () =>
@@ -118,43 +109,7 @@ export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
 
         <div className="flex items-center gap-2">
         {layout.button}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 w-7 p-0 bg-white dark:bg-gray-900"
-              title="Hiển thị cột"
-              aria-label="Hiển thị cột"
-            >
-              <Columns3 className="w-3.5 h-3.5" />
-
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 max-h-64 overflow-y-auto">
-            {table
-              .getAllColumns()
-              .filter((column) => column.getCanHide())
-              .map((column) => {
-                const headerText =
-                  typeof column.columnDef.header === "string"
-                    ? column.columnDef.header
-                    : column.id;
-                return (
-                  <DropdownMenuCheckboxItem
-                    key={column.id}
-                    className="capitalize text-xs"
-                    checked={column.getIsVisible()}
-                    onCheckedChange={(value) =>
-                      column.toggleVisibility(!!value)
-                    }
-                  >
-                    {headerText}
-                  </DropdownMenuCheckboxItem>
-                );
-              })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <TanstackColumnToggle table={table} buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:bg-gray-900" />
         </div>
       </div>
 

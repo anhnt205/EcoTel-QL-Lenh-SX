@@ -21,7 +21,8 @@ public class ExcavationReportTripRequest {
     @NotNull(message = "Tải trọng là bắt buộc")
     private LoadLevelType loadLevelType;
 
-    @Pattern(regexp = "^\\d+/\\d+$", message = "Giá trị mức tải phải dạng x/y, ví dụ 1/2")
+    // "2/3T" = nhãn của mức RODA_2_3 (2026-12-01, xem LoadLevel.MARK_2_3T)
+    @Pattern(regexp = "^(\\d+/\\d+|2/3T)$", message = "Giá trị mức tải phải dạng x/y, ví dụ 1/2")
     private String loadLevelCustomValue;
 
     // ── 2026-11-30: form Khai thác theo Phân loại (Than/Đất) — đều không bắt buộc (phiếu cũ không có) ──

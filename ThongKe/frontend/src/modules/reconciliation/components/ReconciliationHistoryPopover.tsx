@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { rodaLabel } from "@/modules/dataentry/shared/constants";
 import { Info } from "lucide-react";
 import {
   Popover,
@@ -19,12 +20,12 @@ const SIDE_LABEL: Record<string, string> = {
 
 const LOAD_LEVEL_LABEL: Record<string, string> = {
   FULL_LOAD: "Đủ tải",
-  RODA_2_3: "Roda (2/3)",
 };
 
 function formatLoadLevel(type?: string, customValue?: string) {
   if (!type) return "-";
   if (type === "OTHER") return customValue ? `Khác (${customValue})` : "Khác";
+  if (type === "RODA_2_3") return rodaLabel(customValue);
   return LOAD_LEVEL_LABEL[type] || type;
 }
 

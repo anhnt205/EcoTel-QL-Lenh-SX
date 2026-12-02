@@ -513,8 +513,11 @@ public class ReconciliationService {
         }
         boolean cargoTypeSame = tt.getCargoType().getId().equals(et.getCargoType().getId());
         boolean tripCountSame = Objects.equals(tt.getTripCount(), et.getTripCount());
+        // Giá trị phụ chỉ so ở mức Khác (x/y). Với RODA_2_3 nó chỉ là NHÃN Roda/2/3T (2026-12-01, "tính như cũ")
+        // nên Vận tải ghi Roda còn Khai thác ghi 2/3T vẫn là khớp.
         boolean loadLevelSame = tt.getLoadLevel().getType() == et.getLoadLevel().getType()
-                && Objects.equals(tt.getLoadLevel().getCustomValue(), et.getLoadLevel().getCustomValue());
+                && (tt.getLoadLevel().getType() != LoadLevelType.OTHER
+                    || Objects.equals(tt.getLoadLevel().getCustomValue(), et.getLoadLevel().getCustomValue()));
         // (2026-11-27, chủ dự án chốt "cho phép duyệt chuyến khớp"): BỎ so Số thẻ lương. Vận tải ghi thẻ lương TÀI XẾ xe,
         // Khai thác ghi thẻ lương NGƯỜI VẬN HÀNH máy xúc — hai người khác nhau, nên so nhân viên khiến KHÔNG cặp nào khớp
         // (đo trên dữ liệu 01/11: 13 cặp cùng khoá, 0 cặp cùng thẻ lương). Khớp = Loại hàng + Số chuyến + Roda (mức tải).
@@ -1183,7 +1186,7 @@ public class ReconciliationService {
             }
             loadLevel.setCustomValue(customValue);
         } else {
-            loadLevel.setCustomValue(null);
+            loadLevel.setCustomValue(LoadLevel.customValueFor(type, customValue)); // giữ nhãn 2/3T của RODA_2_3
         }
     }
 

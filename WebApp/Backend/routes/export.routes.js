@@ -4578,7 +4578,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -4889,7 +4889,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -5513,7 +5513,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -6109,7 +6109,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -6660,7 +6660,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -7216,7 +7216,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -7860,7 +7860,7 @@ router.post(
       const { shift, startDate, endDate, department } = req.body;
       const user = req.user;
       let query = {};
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -8663,11 +8663,10 @@ router.post(
   async (req, res) => {
     try {
       const { shift, day, department } = req.body;
-      const user = req.user;
 
+      // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): mọi vai trò xem như admin — chỉ lọc theo đơn vị người dùng tự chọn
       let query = {};
-      query.department =
-        user.role === ROLE.ADMIN ? department : user.department?._id;
+      query.department = department;
 
       if (shift?.length) query.shift = { $in: shift };
       if (day) query.workingDate = new Date(day);
@@ -8936,7 +8935,7 @@ router.post(
           ],
         },
       };
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -9217,7 +9216,7 @@ router.post(
           ],
         },
       };
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -9875,11 +9874,10 @@ router.post(
   async (req, res) => {
     try {
       const { shift, day, department } = req.body;
-      const user = req.user;
 
+      // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): mọi vai trò xem như admin — chỉ lọc theo đơn vị người dùng tự chọn
       let query = {};
-      query.department =
-        user.role === ROLE.ADMIN ? department : user.department?._id;
+      query.department = department;
 
       if (shift?.length) query.shift = { $in: shift };
 
@@ -10762,7 +10760,7 @@ router.post(
       let query = {};
 
       // 1. Lọc theo Department và Date
-      if (user?.role === ROLE.ADMIN) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);
@@ -11503,7 +11501,7 @@ router.post(
       let query = {};
 
       // 1. Lọc Order theo Department và Date
-      if (user?.role === ROLE.ADMIN && department) {
+      if (department) { // 2026-12-01 "Cho xem mọi đơn vị": ai cũng chọn được đơn vị, không chọn thì đơn vị mình
         query.department = new mongoose.Types.ObjectId(department);
       } else {
         query.department = new mongoose.Types.ObjectId(user.department?._id);

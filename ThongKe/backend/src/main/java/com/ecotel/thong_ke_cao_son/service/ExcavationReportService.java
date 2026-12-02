@@ -306,7 +306,7 @@ public class ExcavationReportService {
         LoadLevel loadLevel = new LoadLevel();
         loadLevel.setType(tripReq.getLoadLevelType());
         loadLevel.setCustomValue(
-                tripReq.getLoadLevelType() == LoadLevelType.OTHER ? tripReq.getLoadLevelCustomValue() : null);
+                LoadLevel.customValueFor(tripReq.getLoadLevelType(), tripReq.getLoadLevelCustomValue()));
         trip.setLoadLevel(loadLevel);
         applyClassifiedFields(trip, tripReq);
 
@@ -591,7 +591,7 @@ public class ExcavationReportService {
         LoadLevel loadLevel = new LoadLevel();
         loadLevel.setType(request.getLoadLevelType());
         loadLevel.setCustomValue(
-                request.getLoadLevelType() == LoadLevelType.OTHER ? request.getLoadLevelCustomValue() : null);
+                LoadLevel.customValueFor(request.getLoadLevelType(), request.getLoadLevelCustomValue()));
         trip.setLoadLevel(loadLevel);
         applyClassifiedFields(trip, request);
     }

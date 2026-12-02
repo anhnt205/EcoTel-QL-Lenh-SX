@@ -38,3 +38,13 @@ export function currentMonthRange(): { from: string; to: string } {
     to: `${y}-${pad(m + 1)}-${pad(lastDay)}`,
   }
 }
+
+/**
+ * Bộ lọc thời gian MẶC ĐỊNH = TẤT CẢ (2026-12-01, chủ dự án: "bộ lọc để hiện tất cả cho tôi, không fix lọc thời gian theo
+ * tháng hiện tại"). Ô ngày để TRỐNG nghĩa là không giới hạn; API bắt buộc có khoảng ngày nên khi gọi thì thay bằng mốc rất
+ * rộng dưới đây.
+ */
+export const ALL_TIME_FROM = "2000-01-01";
+export const ALL_TIME_TO = "2099-12-31";
+export const apiFromDate = (d?: string | null): string => (d && d.trim() ? d : ALL_TIME_FROM);
+export const apiToDate = (d?: string | null): string => (d && d.trim() ? d : ALL_TIME_TO);

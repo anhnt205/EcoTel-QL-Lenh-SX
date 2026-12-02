@@ -224,6 +224,7 @@ public class TransportReportService {
 
         trip.setRainyDay(tripReq.getRainyDay() != null ? tripReq.getRainyDay() : false);
         trip.setSupplementaryVehicle(tripReq.getSupplementaryVehicle() != null ? tripReq.getSupplementaryVehicle() : false);
+        trip.setVehicleShift(tripReq.getVehicleShift());
 
         ExcavationArea excavationArea = getOrThrow(excavationAreaRepository, tripReq.getExcavationAreaId(), "Khu vực xúc");
         trip.setExcavationArea(excavationArea);
@@ -241,7 +242,7 @@ public class TransportReportService {
         LoadLevel loadLevel = new LoadLevel();
         loadLevel.setType(tripReq.getLoadLevelType());
         loadLevel.setCustomValue(
-                tripReq.getLoadLevelType() == LoadLevelType.OTHER ? tripReq.getLoadLevelCustomValue() : null);
+                LoadLevel.customValueFor(tripReq.getLoadLevelType(), tripReq.getLoadLevelCustomValue()));
         trip.setLoadLevel(loadLevel);
 
         return trip;
@@ -525,6 +526,7 @@ public class TransportReportService {
     private void updateTripFields(TransportReportTrip trip, TransportReportTripRequest request) {
         trip.setRainyDay(request.getRainyDay() != null ? request.getRainyDay() : false);
         trip.setSupplementaryVehicle(request.getSupplementaryVehicle() != null ? request.getSupplementaryVehicle() : false);
+        trip.setVehicleShift(request.getVehicleShift());
 
         trip.setExcavationArea(getOrThrow(excavationAreaRepository, request.getExcavationAreaId(), "Khu vực xúc"));
         trip.setExcavator(getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc"));
@@ -558,7 +560,7 @@ public class TransportReportService {
         LoadLevel loadLevel = new LoadLevel();
         loadLevel.setType(request.getLoadLevelType());
         loadLevel.setCustomValue(
-                request.getLoadLevelType() == LoadLevelType.OTHER ? request.getLoadLevelCustomValue() : null);
+                LoadLevel.customValueFor(request.getLoadLevelType(), request.getLoadLevelCustomValue()));
         trip.setLoadLevel(loadLevel);
     }
 }

@@ -23,10 +23,11 @@ import {
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
-import { LOAD_STATUS_OPTIONS } from "../shared/constants.ts";
+import { LOAD_STATUS_OPTIONS, loadStatusToLevel } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
+import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
 
 /**
  * Form nhập liệu Khai thác — 2026-11-30 (chủ dự án, chốt cuối: "hiển thị trường nhập như phân loại, theo cách ban đầu" +
@@ -267,7 +268,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const unloadingOptions = useMemo(() => codeOptions(rawUnloadingPoints), [rawUnloadingPoints]);
 
   // ── Cột theo Phân loại đang chọn (cách ban đầu) — TÊN ĐÚNG NHƯ CHỦ DỰ ÁN GÕ; `only` = trường chỉ có ở Than / Đất ──
-  const cols = useMemo<Col[]>(
+  const allCols = useMemo<Col[]>(
     () => ([
 
       { key: "year", label: "Năm", w: 72, kind: "year", req: true },
@@ -321,6 +322,10 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     ] as Col[]),
     [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions, unloadingOptions],
   );
+  // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy). Mọi chỉ số cột (dán Excel, điền/chép cột, Enter xuống
+  // dòng) tính trên các cột ĐANG HIỆN — dán từ Excel khớp đúng các cột nhìn thấy.
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.mining.hiddenCols");
+  const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
   // ── Tra id theo mã/tên ──────────────────────────────────────────────────────────────
@@ -339,11 +344,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     return hit ? Number(hit.id) : null;
   };
   const loadOf = (r: FlatRow): Pick<ExcavationTripReportTripRequest, "loadLevelType" | "loadLevelCustomValue"> =>
-    r.loadStatus === "Roda (2/3)"
-      ? { loadLevelType: "RODA_2_3", loadLevelCustomValue: null }
-      : r.loadStatus === "Khác"
-        ? { loadLevelType: "OTHER", loadLevelCustomValue: r.loadStatusNote.trim().replace(/\s+/g, "") }
-        : { loadLevelType: "FULL_LOAD", loadLevelCustomValue: null };
+    // Roda / 2/3T → RODA_2_3 (2/3T giữ nhãn qua giá trị phụ), Khác → x/y, còn lại Đủ tải (2026-12-01)
+    loadStatusToLevel(r.loadStatus, r.loadStatusNote);
   /**
    * 2026-12-01 (chủ dự án: "bỏ lựa chọn Than/Đất, nhập chung" + "dựa theo chủng loại hàng chọn trong ô, hiện các cột sau tính toán
    * sao cho phù hợp"): Phân loại của DÒNG suy từ Chủng loại hàng (nhóm CLH → Sản phẩm nghiệm thu) → máy chủ tính cột than hoặc cột đất.
@@ -519,7 +521,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           return { [c.key]: canon(c.opts, v) };
         case "load": {
           const t = v.trim().toLowerCase();
-          if (t === "roda" || t === "rd" || t === "2/3t" || t === "2/3") return { loadStatus: "Roda (2/3)", loadStatusNote: "" };
+          if (t === "roda" || t === "rd" || t === "roda (2/3)") return { loadStatus: "Roda", loadStatusNote: "" };
+          if (t === "2/3t" || t === "2/3") return { loadStatus: "2/3T", loadStatusNote: "" };
           if (t === "1" || t === "") return { loadStatus: "Đủ tải", loadStatusNote: "" };
           const ls = parseLoadStatus(v);
           return { loadStatus: ls.loadStatus, loadStatusNote: ls.loadStatusNote };
@@ -853,6 +856,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                   <Sparkles className="w-3.5 h-3.5" />
                   Nhập liệu thông minh (Ảnh/Excel)
                 </Button>
+                <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
 

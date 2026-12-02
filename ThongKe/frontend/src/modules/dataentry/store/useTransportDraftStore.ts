@@ -28,6 +28,7 @@ export const newTransportTripRow = (): TransportTripRow => ({
   weighedWeightTon: "",
   provisionalModel: "",
   provisionalDensity: "",
+  vehicleShift: "",
   isTraineeVehicle: false,
   deductionAmount: "",
   wasteRockTon: "",

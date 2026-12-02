@@ -123,7 +123,8 @@ router.post('/register', async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '1d' }
         );
-        req.logger.info(`🔥  Tạo người dùng thành công user${username} pass${password}`);
+        // Không bao giờ ghi mật khẩu vào log (2026-12-01)
+        req.logger.info(`🔥  Tạo người dùng thành công user ${username}`);
         res.status(201).json({
             success: true,
             data: {
@@ -181,7 +182,8 @@ router.post('/login', async (req, res) => {
         // Check password
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
-            req.logger.error(`❌ Mật khẩu ${password} không đúng cho ${username}`);
+            // Không ghi mật khẩu gõ sai vào log — thường gần giống mật khẩu thật (2026-12-01)
+            req.logger.error(`❌ Mật khẩu không đúng cho ${username}`);
             return res.status(400).send({
                 status: 'error', message: 'Mật khẩu không đúng'
             });

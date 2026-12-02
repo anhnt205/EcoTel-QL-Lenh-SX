@@ -75,7 +75,9 @@ export function downloadProductionRows(rows: ProductionReportRow[], from: string
   sheet["!cols"] = ALL_REPORT_COLUMNS.map((c) => ({ wch: Math.max(c.label.length + 2, 12) }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, sheet, "ThongKeSanLuong");
-  XLSX.writeFile(wb, `thong-ke-san-luong_${from}_${to}.xlsx`);
+  // khoảng mặc định "tất cả" (2000..2099) thì đặt tên file gọn
+  const allTime = from <= "2000-01-01" && to >= "2099-12-31";
+  XLSX.writeFile(wb, allTime ? "thong-ke-san-luong_tat-ca.xlsx" : `thong-ke-san-luong_${from}_${to}.xlsx`);
 }
 
 /** Chuỗi hiển thị của một ô — dùng lại logic định dạng của bảng. */

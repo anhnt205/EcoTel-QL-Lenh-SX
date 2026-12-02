@@ -19,6 +19,9 @@ public class TransportReportResponse {
     private Long employeeId;
     private String employeeSalaryCode;
     private String employeeFullName;
+    /** Đơn vị của người theo Số thẻ lương (2026-12-01: cột "Đơn vị" ở bảng Vận tải trước đây luôn trống) */
+    private String employeeDepartmentName;
+    private String employeeDepartmentCode;
 
     private Long vehicleId;
     private String vehicleCode;

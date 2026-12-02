@@ -117,7 +117,7 @@ export default function OrderAnalysic({ departments }: { departments: any[] }) {
                 </IconButton>
                 <Typography sx={{ fontWeight: 800, fontSize: 14 }}>LỆNH SẢN XUẤT</Typography>
                 <Box sx={{ flex: 1 }} />
-                {user?.role === RoleEnum.ADMIN && <Autocomplete
+                {/* 2026-12-01 "Cho xem mọi đơn vị" */ <Autocomplete
                     size="small"
                     options={departments}
                     getOptionLabel={(option: any) =>

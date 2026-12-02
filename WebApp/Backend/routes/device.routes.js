@@ -51,9 +51,8 @@ router.get("/", verifyToken, async (req, res, next) => {
       query.status = req.query.status;
     }
 
-    if ([ROLE.MANAGER, ROLE.EMPLOYEE].includes(user.role)) {
-      query.department = user.department._id;
-    }
+    // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): không tự khoá theo đơn vị của người xem — chỉ lọc khi tự chọn đơn vị
+    void user;
 
     const devices = await Device.find(query)
       .populate("department", "name code createdAt")
@@ -649,10 +648,8 @@ router.get(
       const query = {};
       const queryDept = {};
 
-      if (user.role === ROLE.MANAGER) {
-        query.department = user?.department._id;
-        queryDept._id = user?.department._id;
-      }
+      // 2026-12-01: "Cho xem mọi đơn vị" — không tự khoá theo đơn vị của người xem
+      void user;
       if (req.query.department) {
         query.department = new mongoose.Types.ObjectId(req.query.department);
         queryDept._id = new mongoose.Types.ObjectId(req.query.department);

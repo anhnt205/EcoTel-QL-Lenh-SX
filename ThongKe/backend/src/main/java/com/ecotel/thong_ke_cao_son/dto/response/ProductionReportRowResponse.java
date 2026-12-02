@@ -112,7 +112,7 @@ public class ProductionReportRowResponse {
     /** Ngày mưa / Xe bổ túc: tick ở Báo chuyến. */
     boolean rainyDay;
     boolean supplementaryVehicle;
-    /** Mức tải của chuyến (cột "Tải trọng"): Đủ tải / Roda (2/3) / x/y. */
+    /** Mức tải của chuyến (cột "Tải trọng"): Đủ tải / Roda / 2/3T / x/y. */
     String loadLevel;
     /** SPNT/CN — Sản phẩm nghiệm thu của chủng loại hàng của chuyến (theo danh mục Chủng loại hàng). */
     String cargoSpntCn;

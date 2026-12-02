@@ -27,7 +27,7 @@ import {
 import ColumnToggleMenu from "@/components/table/ColumnToggleMenu";
 import ColumnFilterButton from "@/components/table/ColumnFilterButton";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
-import { currentMonthRange } from "@/lib/utils";
+import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
 import { ALL_REPORT_COLUMNS, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
@@ -41,7 +41,9 @@ const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
  * Cột dùng chung với file Excel xuất ra.
  */
 export default function ProductionReportPage() {
-  const { from: startDate, to: endDate } = useMemo(() => currentMonthRange(), []);
+  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ
+  const startDate = ALL_TIME_FROM;
+  const endDate = ALL_TIME_TO;
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});

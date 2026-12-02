@@ -26,6 +26,8 @@ public class TransportReportTripResponse {
 
     private Boolean rainyDay;
     private Boolean supplementaryVehicle;
+    /** Ca xe 1/2/3 (null = chưa nhập) */
+    private Short vehicleShift;
 
     private Long excavationAreaId;
     private String excavationAreaName;
@@ -56,6 +58,8 @@ public class TransportReportTripResponse {
     private String unloadingPointCode;
     private Long cargoGroupId;
     private String cargoGroupName;
+    /** Nhóm vỉa của Nơi nhận tải (bảng Nhập liệu Vận tải hiện giống form Tạo mới, 2026-12-01) */
+    private String seamGroupName;
 
     private Integer tripCount;
 

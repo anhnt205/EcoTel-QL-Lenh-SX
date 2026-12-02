@@ -24,7 +24,7 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
           AND (:receivingLocationIds IS NULL OR r.receivingLocation.id IN :receivingLocationIds)
           AND (:excavationFloors IS NULL OR r.excavationFloor IN :excavationFloors)
           AND (:departmentId IS NULL OR r.excavatorDevice.department.id = :departmentId)
-        ORDER BY r.reportDate DESC
+        ORDER BY r.reportDate DESC, r.id DESC
         """)
     Page<ExcavationReport> search(
             @Param("fromDate") LocalDate fromDate,

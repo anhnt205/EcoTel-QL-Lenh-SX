@@ -565,7 +565,7 @@ const Vehicles: React.FC = () => {
                   value={q}
                   onChange={setQ}
                 />
-                {user?.role !== RoleEnum.MANAGER && (
+                {/* 2026-12-01 "Cho xem mọi đơn vị": ai cũng lọc được theo đơn vị */ (
                   <Autocomplete
                     fullWidth
                     size="small"

@@ -41,6 +41,7 @@ import { FuelSection } from "./FuelSection.tsx";
 import { OperatorSection } from "./OperatorSection.tsx";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
+import { VEHICLE_SHIFT_OPTIONS } from "../shared/smartEntryLogic.ts";
 
 // ─── 1 dòng chuyến xe trong bảng Danh sách chuyến ────────────────────────
 // ponytail: trip row contains only trip data, vehicle moved to session header
@@ -66,6 +67,7 @@ export interface TransportTripRow {
   weighedWeightTon: number | ""; // Khối lượng qua cân (tấn)
   provisionalModel: number | ""; // Mô hình (tạm tính)
   provisionalDensity: number | ""; // Tỷ trọng (cập nhật)
+  vehicleShift?: string; // Ca xe: "1" | "2" | "3" | "" (2026-12-01)
   isTraineeVehicle: boolean; // Lái xe bổ túc
   deductionAmount: number | ""; // Trừ vơi (đất-m3, than-tấn)
   wasteRockTon: number | ""; // Đá thải (tấn) — người dùng tự nhập
@@ -759,6 +761,9 @@ export const TransportHeaderDetailModal: React.FC<
                       <br />
                       (cập nhật)
                     </th>
+                    <th className="px-2 py-2 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[70px]">
+                      Ca xe
+                    </th>
                     <th className="px-2 py-2 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[80px]">
                       Lái xe
                       <br />
@@ -1088,6 +1093,22 @@ export const TransportHeaderDetailModal: React.FC<
                             }
                             className="h-8 text-xs text-center px-1 w-full"
                           />
+                        </td>
+
+                        {/* Ca xe: 1 / 2 / 3 (2026-12-01) */}
+                        <td className="px-1 py-1.5 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[70px]">
+                          <select
+                            aria-label="Ca xe"
+                            value={trip.vehicleShift ?? ""}
+                            onChange={(e) => handleUpdateTrip(tIdx, { vehicleShift: e.target.value })}
+                            className="h-8 w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1 text-xs text-center"
+                          >
+                            {VEHICLE_SHIFT_OPTIONS.map((o) => (
+                              <option key={o} value={o}>
+                                {o || "—"}
+                              </option>
+                            ))}
+                          </select>
                         </td>
 
                         {/* Lái xe bổ túc */}

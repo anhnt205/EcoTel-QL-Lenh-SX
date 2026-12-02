@@ -51,6 +51,8 @@ public interface TransportReportMapper {
     @Mapping(target = "employeeId", source = "employee.id")
     @Mapping(target = "employeeSalaryCode", source = "employee.salaryCode")
     @Mapping(target = "employeeFullName", source = "employee.fullName")
+    @Mapping(target = "employeeDepartmentName", source = "employee.department.name")
+    @Mapping(target = "employeeDepartmentCode", source = "employee.department.code")
     @Mapping(target = "vehicleId", source = "vehicle.id")
     @Mapping(target = "vehicleCode", source = "vehicle.code")
     @Mapping(target = "vehicleName", source = "vehicle.name")
@@ -77,5 +79,6 @@ public interface TransportReportMapper {
     @Mapping(target = "cargoGroupName", source = "cargoGroup.name")
     @Mapping(target = "loadLevelType", source = "loadLevel.type")
     @Mapping(target = "loadLevelCustomValue", source = "loadLevel.customValue")
+    @Mapping(target = "seamGroupName", source = "loadingPoint.seamGroup.name")
     TransportReportTripResponse toTripResponse(TransportReportTrip trip);
 }

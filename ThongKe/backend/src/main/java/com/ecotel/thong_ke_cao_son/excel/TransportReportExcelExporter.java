@@ -189,7 +189,7 @@ public class TransportReportExcelExporter {
     private String loadLevelLabel(LoadLevel loadLevel) {
         return switch (loadLevel.getType()) {
             case FULL_LOAD -> "Đủ tải";
-            case RODA_2_3 -> "Roda (2/3)";
+            case RODA_2_3 -> LoadLevel.label(loadLevel.getType(), loadLevel.getCustomValue());
             case OTHER -> loadLevel.getCustomValue() != null ? loadLevel.getCustomValue() : "";
         };
     }

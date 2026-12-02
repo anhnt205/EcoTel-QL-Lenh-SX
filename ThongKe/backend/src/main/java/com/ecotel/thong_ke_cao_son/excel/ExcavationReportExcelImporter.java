@@ -202,7 +202,7 @@ public class ExcavationReportExcelImporter {
     /**
      * Parse ngược chuỗi hiển thị gộp từ cột "Mức tải":
      * - "Đủ tải"       -> FULL_LOAD
-     * - "Roda (2/3)"   -> RODA_2_3
+     * - "Roda" / "Roda (2/3)" -> RODA_2_3; "2/3T" -> RODA_2_3 + nhãn 2/3T
      * - "Khác (3/4)"   -> OTHER, customValue = "3/4"
      */
     private LoadLevel parseLoadLevelDisplay(String display) {
@@ -214,10 +214,9 @@ public class ExcavationReportExcelImporter {
             return loadLevel;
         }
 
-        if ("Roda (2/3)".equals(display)) {
-            loadLevel.setType(LoadLevelType.RODA_2_3);
-            loadLevel.setCustomValue(null);
-            return loadLevel;
+        LoadLevel roda = LoadLevel.parseRodaLabel(display); // Roda / "Roda (2/3)" cũ / 2/3T (2026-12-01)
+        if (roda != null) {
+            return roda;
         }
 
         Matcher matcher = OTHER_LOAD_LEVEL_PATTERN.matcher(display != null ? display.trim() : "");
@@ -233,7 +232,7 @@ public class ExcavationReportExcelImporter {
         }
 
         throw new IllegalArgumentException(
-                "Mức tải không hợp lệ: '" + display + "' (chấp nhận: 'Đủ tải', 'Roda (2/3)', hoặc 'Khác (x/y)')");
+                "Mức tải không hợp lệ: '" + display + "' (chấp nhận: 'Đủ tải', 'Roda', '2/3T', hoặc 'Khác (x/y)')");
     }
 
     private boolean isSameTrip(ExcavationReportTrip a, ExcavationReportTrip b) {

@@ -18,7 +18,8 @@ public class ReconciliationTripUpdateRequest {
     private Integer tripCount;
     private LoadLevelType loadLevelType;
 
-    @Pattern(regexp = "^\\d+/\\d+$", message = "Giá trị mức tải phải dạng x/y, ví dụ 1/2")
+    // "2/3T" = nhãn của mức RODA_2_3 (2026-12-01, xem LoadLevel.MARK_2_3T)
+    @Pattern(regexp = "^(\\d+/\\d+|2/3T)$", message = "Giá trị mức tải phải dạng x/y, ví dụ 1/2")
     private String loadLevelCustomValue;
 
     // "Số thẻ lương" — sửa employee ở HEADER của report chứa chuyến này,

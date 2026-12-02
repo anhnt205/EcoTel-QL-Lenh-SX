@@ -40,6 +40,7 @@ export interface TransportRecord {
   employeeFullName?: string; // Họ tên người nhập chuyến (nhập tay, độc lập với Số thẻ lương)
 
   isRainyDay?: boolean; // Ngày mưa
+  vehicleShift?: string; // Ca xe 1/2/3 (2026-12-01)
   isTraineeVehicle?: boolean; // Xe bổ túc
   weighedWeightTon?: number | null; // KL qua cân (tấn) — nhập ở Báo chuyến Vận tải
   provisionalModel?: number | null; // Mô hình (tạm tính)
@@ -72,6 +73,8 @@ export interface TransportRecord {
 
   cargoType?: string; // Loại hàng
   cargoGroup?: string; // Nhóm hàng
+  seamGroup?: string; // Nhóm vỉa (theo Nơi nhận tải)
+  deductionAmount?: number | null; // Trừ vơi (đất-m3, than-tấn)
 
   tripCount?: number; // Số chuyến
   loadStatus?: string; // Mức tải
@@ -113,7 +116,7 @@ export interface MiningRecord {
   pickupLocation?: string; // Nơi nhận tải (Danh mục / Text)
   dumpLocation?: string; // Vị trí đổ (Danh mục / Text)
   material?: string; // Vật liệu (Danh mục - tách riêng với loadStatus, VD: Đất đá, Than...)
-  loadStatus?: string; // Loại hàng / Mức tải (Đủ tải / Roda (2/3) / Khác...)
+  loadStatus?: string; // Loại hàng / Mức tải (Đủ tải / Roda / 2/3T / Khác...)
   tempVolume?: number; // Khối lượng tạm tính (m3)
   tempWeight?: number; // Trọng lượng tạm tính (tấn)
   vehicleManagementUnit?: string; // Đơn vị quản lý thiết bị (Auto từ Số xe)

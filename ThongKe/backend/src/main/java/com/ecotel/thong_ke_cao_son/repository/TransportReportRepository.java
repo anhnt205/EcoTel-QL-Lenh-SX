@@ -26,7 +26,7 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
       AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
       AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
       AND (:departmentId IS NULL OR r.vehicle.department.id = :departmentId)
-    ORDER BY r.reportDate DESC
+    ORDER BY r.reportDate DESC, r.id DESC
     """)
     Page<Long> searchIds(
             @Param("fromDate") LocalDate fromDate,
@@ -42,7 +42,7 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
         JOIN FETCH r.employee
         JOIN FETCH r.vehicle
         WHERE r.id IN :ids
-        ORDER BY r.reportDate DESC
+        ORDER BY r.reportDate DESC, r.id DESC
         """)
     List<TransportReport> findAllByIdWithDetails(@Param("ids") List<Long> ids);
 
@@ -56,7 +56,7 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
       AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
       AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
       AND (:departmentId IS NULL OR r.vehicle.department.id = :departmentId)
-    ORDER BY r.reportDate DESC
+    ORDER BY r.reportDate DESC, r.id DESC
     """)
     List<Long> searchAllIds(
             @Param("fromDate") LocalDate fromDate,

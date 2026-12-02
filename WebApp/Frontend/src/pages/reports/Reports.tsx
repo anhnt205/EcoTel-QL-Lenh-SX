@@ -674,7 +674,7 @@ function Reports() {
                 }}
               >
                 {/* Bộ chọn Đơn vị (chỉ Admin) */}
-                {user?.role === RoleEnum.ADMIN && (
+                {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
                   <Autocomplete
                     size="small"
                     options={departments}

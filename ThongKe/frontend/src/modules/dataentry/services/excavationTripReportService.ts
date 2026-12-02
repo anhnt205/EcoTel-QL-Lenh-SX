@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
+import { fetchAllPages } from "@/lib/fetchAllPages";
+import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
 import type {
   MiningSessionDraft,
   TripRow,
@@ -19,7 +21,7 @@ export const excavationTripReportTripRequestSchema = z.object({
     .string()
     .nullable()
     .optional()
-    .refine((val) => !val || /^\d+\/[1-9]\d*$/.test(val), {
+    .refine((val) => !val || val === "2/3T" || /^\d+\/[1-9]\d*$/.test(val), {
       message: "Chỉ chấp nhận dạng phân số không khoảng trắng, ví dụ: 1/2, 2/3",
     }),
   // 2026-11-30: form Khai thác theo Phân loại (Than/Đất) — PHẢI có trong schema, zod bỏ mọi khoá lạ khi parse
@@ -223,8 +225,9 @@ export function buildExcavationTripRequestItem(
   let loadLevelType: "FULL_LOAD" | "RODA_2_3" | "OTHER" = "FULL_LOAD";
   let loadLevelCustomValue: string | null = null;
 
-  if (t.loadStatus === "Roda (2/3)" || t.loadStatus === "RODA_2_3") {
+  if (isRodaStatus(t.loadStatus)) {
     loadLevelType = "RODA_2_3";
+    loadLevelCustomValue = loadStatusToLevel(t.loadStatus).loadLevelCustomValue;
   } else if (t.loadStatus === "Khác" || t.loadStatus === "OTHER") {
     loadLevelType = "OTHER";
     loadLevelCustomValue = t.loadStatusNote
@@ -380,9 +383,9 @@ export function mapReportResponseToDraft(
         t.loadLevelType === "OTHER"
           ? "Khác"
           : t.loadLevelType === "RODA_2_3"
-          ? "Roda (2/3)"
+          ? rodaLabel(t.loadLevelCustomValue)
           : "Đủ tải",
-      loadStatusNote: t.loadLevelCustomValue || "",
+      loadStatusNote: t.loadLevelType === "OTHER" ? t.loadLevelCustomValue || "" : "",
       src: t,
     })),
   };
@@ -455,9 +458,9 @@ export function mapExcavationTripResponseToDraft(
           tripRes.loadLevelType === "OTHER"
             ? "Khác"
             : tripRes.loadLevelType === "RODA_2_3"
-            ? "Roda (2/3)"
+            ? rodaLabel(tripRes.loadLevelCustomValue)
             : "Đủ tải",
-        loadStatusNote: tripRes.loadLevelCustomValue || "",
+        loadStatusNote: tripRes.loadLevelType === "OTHER" ? tripRes.loadLevelCustomValue || "" : "",
         src: tripRes,
       },
     ],
@@ -498,6 +501,16 @@ export async function fetchExcavationReports(params: {
   page?: number;
   size?: number;
 }): Promise<ApiResponse<PageResponse<ExcavationReportResponse> | ExcavationReportResponse[]>> {
+  if (params.page == null && params.size == null) {
+    // Không chỉ định trang → tải HẾT (trước đây chỉ nhận trang đầu 20 phiếu, xem lib/fetchAllPages.ts)
+    let wrapper: any = null;
+    const merged = await fetchAllPages<ExcavationReportResponse>(async (page, size) => {
+      const r = await api.get("/excavation-reports", { params: { ...params, page, size } });
+      wrapper = r.data;
+      return r.data?.data;
+    });
+    return { ...(wrapper ?? {}), data: merged } as ApiResponse<PageResponse<ExcavationReportResponse>>;
+  }
   const res = await api.get("/excavation-reports", { params });
   return res.data;
 }

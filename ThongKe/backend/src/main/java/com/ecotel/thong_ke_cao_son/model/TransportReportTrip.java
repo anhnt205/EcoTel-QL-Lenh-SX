@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
                                 "trip_count", "load_level_type", "load_level_custom_value",
                                 "rainy_day", "supplementary_vehicle", "receiving_floor", "unloading_floor",
                                 "total_route_distance_km", "total_route_lift_m",
-                                "local_slope_distance_km", "local_slope_m"
+                                "local_slope_distance_km", "local_slope_m", "vehicle_shift"
                         })
         }
 )
@@ -48,6 +48,10 @@ public class TransportReportTrip {
 
     @Column(name = "supplementary_vehicle", nullable = false)
     private Boolean supplementaryVehicle = false;
+
+    /** Ca xe: 1, 2 hoặc 3 (2026-12-01; không bắt buộc, chuyến cũ để trống). Ràng buộc 1..3 ở V10. */
+    @Column(name = "vehicle_shift")
+    private Short vehicleShift;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "excavation_area_id", nullable = false)

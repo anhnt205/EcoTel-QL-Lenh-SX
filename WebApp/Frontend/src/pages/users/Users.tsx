@@ -531,7 +531,7 @@ const Users: React.FC = () => {
             <option value="true">{`Hoạt động (${countActive})`}</option>
             <option value="false">{`Không hoạt động (${users.length - countActive})`}</option>
           </select>
-          {isAdmin && (
+          {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
             <select className="select" aria-label="Lọc theo đơn vị" value={department} onChange={(e) => setDepartment(e.target.value)}>
               <option value="">Tất cả đơn vị</option>
               {departments.map((d: Department) => (

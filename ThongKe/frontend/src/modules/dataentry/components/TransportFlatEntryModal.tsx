@@ -7,10 +7,16 @@ import { ComboboxInput } from "../../../components/ui/combobox-input.tsx";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData.ts";
 import {
   buildTransportReportRequest,
+  buildTransportTripRequestItem,
   useBulkCreateTransportReportMutation,
+  useBulkUpdateTransportReportMutation,
   useCreateTransportReportMutation,
+  useUpdateTransportReportMutation,
+  useUpdateTransportTripMutation,
+  type TransportReportBulkUpdateItem,
   type TransportReportRequest,
 } from "@/modules/dataentry/services/transportTripReportService";
+import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
@@ -19,6 +25,8 @@ import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
 import type { TransportSessionDraft } from "./TransportHeaderDetailModal.tsx";
+import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
+import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLogic.ts";
 
 /**
  * Form TẠO MỚI nhập liệu Vận tải — MỘT BẢNG PHẲNG, tạo nhiều dòng một lúc: mỗi dòng là một chuyến, các cột theo đúng thứ tự
@@ -39,7 +47,7 @@ const VALUE_KEYS = [
   "excavationArea", "excavatorEquipment", "pickupLocation", "pickupBench", "unloadBench",
   "fullRouteDistance", "fullRouteElevate", "localSlopeDist", "localSlopeDegree", "unloadLocationName",
   "cargoType", "vehicleNo", "tripCount", "weighedWeightTon", "loadStatusNote", "provisionalModel", "provisionalDensity",
-  "deductionAmount", "isTraineeVehicle", "isRainyDay", "initialFuel", "finalFuel", "receivedFuel", "operatorBadgeNo",
+  "deductionAmount", "vehicleShift", "isTraineeVehicle", "isRainyDay", "initialFuel", "finalFuel", "receivedFuel", "operatorBadgeNo",
 ] as const;
 const newRow = (base: Partial<FlatRow> = {}): FlatRow => ({
   _id: uid(),
@@ -84,7 +92,7 @@ const dateOf = (r: FlatRow): string => {
   return !Number.isNaN(t.getTime()) && t.getFullYear() === Number(y) && t.getMonth() + 1 === Number(m) && t.getDate() === Number(d) ? iso : "";
 };
 
-type Kind = "year" | "month" | "day" | "shift" | "combo" | "text" | "num" | "load" | "check" | "auto";
+type Kind = "year" | "month" | "day" | "shift" | "vshift" | "combo" | "text" | "num" | "load" | "check" | "auto";
 interface Col {
   key: string;
   label: string;
@@ -98,26 +106,122 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  /** "edit" = CÙNG bảng, nạp sẵn các phiếu/chuyến đã chọn (2026-12-01: "đồng bộ form nhập mới và form chỉnh sửa") */
+  mode?: "add" | "edit";
 }
 
-export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSuccess }) => {
+const numStr = (v: unknown) => (v === "" || v === null || v === undefined ? "" : String(v));
+/** Trải các phiếu đã nạp để sửa thành các dòng (mỗi chuyến một dòng; id phiếu/chuyến gốc mang theo ở khoá ẩn `_…`). */
+const sessionsToRows = (sessions: TransportSessionDraft[]): FlatRow[] => {
+  const out: FlatRow[] = [];
+  sessions.forEach((s, si) => {
+    const [y, m, d] = (s.workingDate ?? "").split("-");
+    const head = {
+      year: y ? String(Number(y)) : "",
+      month: m ? String(Number(m)) : "",
+      day: d ? String(Number(d)) : "",
+      shift: String(s.shift ?? "").replace(/^ca\s+/i, ""),
+      vehicleNo: s.vehicleNo ?? "",
+      initialFuel: numStr(s.initialFuel),
+      finalFuel: numStr(s.finalFuel),
+      receivedFuel: numStr(s.receivedFuel),
+      operatorBadgeNo: s.operatorBadgeNo ?? "",
+      _sKey: String(si),
+      _reportId: s.reportId ? String(s.reportId) : "",
+      _singleTripId: s.singleTripId ? String(s.singleTripId) : "",
+    };
+    (s.trips.length ? s.trips : [null]).forEach((t) => {
+      out.push(
+        newRow({
+          ...head,
+          ...(t
+            ? {
+                excavationArea: t.excavationArea ?? "",
+                excavatorEquipment: t.excavatorEquipment ?? "",
+                pickupLocation: t.pickupLocation ?? "",
+                pickupBench: numStr(t.pickupBench),
+                unloadBench: numStr(t.unloadBench),
+                fullRouteDistance: numStr(t.fullRouteDistance),
+                fullRouteElevate: numStr(t.fullRouteElevate),
+                localSlopeDist: numStr(t.localSlopeDist),
+                localSlopeDegree: numStr(t.localSlopeDegree),
+                unloadLocationName: t.unloadLocationName ?? "",
+                cargoType: t.cargoType ?? "",
+                tripCount: numStr(t.tripCount),
+                weighedWeightTon: numStr(t.weighedWeightTon),
+                loadStatus: t.loadStatus || "Đủ tải",
+                loadStatusNote: t.loadStatusNote ?? "",
+                provisionalModel: numStr(t.provisionalModel),
+                provisionalDensity: numStr(t.provisionalDensity),
+                deductionAmount: numStr(t.deductionAmount),
+                vehicleShift: t.vehicleShift ?? "",
+                isTraineeVehicle: t.isTraineeVehicle ? "1" : "",
+                isRainyDay: t.isRainyDay ? "1" : "",
+                // không có cột trên form — mang theo để sửa KHÔNG làm mất số đã nhập
+                wasteRockTon: numStr(t.wasteRockTon),
+              }
+            : {}),
+        }),
+      );
+    });
+  });
+  return out.length ? out : [newRow()];
+};
+
+export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, mode = "add" }) => {
+  const isEdit = mode === "edit";
   const md = useMasterData({ enabled: isOpen });
   const { rawShifts, rawLocations, rawExcavators, rawVehicles, rawUsers, rawCargoTypes, rawDepartments, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints } = md;
 
   const createMutation = useCreateTransportReportMutation();
   const bulkCreateMutation = useBulkCreateTransportReportMutation();
+  const updateReportMutation = useUpdateTransportReportMutation();
+  const bulkUpdateReportMutation = useBulkUpdateTransportReportMutation();
+  const updateTripMutation = useUpdateTransportTripMutation();
+  const editSessions = useTransportDraftStore((s) => s.sessions);
 
   const [rows, setRows] = useState<FlatRow[]>(() => [newRow()]);
   const [saving, setSaving] = useState(false);
   const [smartOpen, setSmartOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  // mỗi lần mở là một lượt khai mới (giống form cũ)
+  // Tạo mới: mỗi lần mở là một lượt khai mới; Sửa: nạp các phiếu/chuyến đã chọn
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (isOpen && !wasOpen.current) setRows([newRow()]);
+    if (isOpen && !wasOpen.current) setRows(isEdit ? sessionsToRows(editSessions) : [newRow()]);
     wasOpen.current = isOpen;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  // Sửa: chuyến lưu danh mục theo TÊN, ô chọn của bảng theo MÃ → đổi sang mã khi danh mục đã tải
+  const codesApplied = useRef(false);
+  useEffect(() => {
+    if (!isOpen) {
+      codesApplied.current = false;
+      return;
+    }
+    if (!isEdit || codesApplied.current || rawCargoTypes.length === 0 || rawExcavators.length === 0) return;
+    codesApplied.current = true;
+    const codeOf = (list: { code?: string | null; name: string }[], v: string) => {
+      const hit = (v ?? "").trim() ? findByCode(list, v) : undefined;
+      return (hit?.code ?? "").trim() || v;
+    };
+    const excavatorCode = (v: string) => {
+      const k = (v ?? "").trim().toLowerCase();
+      const hit = k ? (rawExcavators as { code?: string; name?: string }[]).find((e) => (e.code ?? "").toLowerCase() === k || (e.name ?? "").toLowerCase() === k) : undefined;
+      return hit?.code || v;
+    };
+    setRows((prev) =>
+      prev.map((r) => ({
+        ...r,
+        cargoType: codeOf(rawCargoTypes, r.cargoType),
+        excavationArea: codeOf(rawExcavationAreas, r.excavationArea),
+        pickupLocation: codeOf(rawReceivingPoints, r.pickupLocation),
+        unloadLocationName: codeOf(rawUnloadingPoints, r.unloadLocationName),
+        excavatorEquipment: excavatorCode(r.excavatorEquipment),
+      })),
+    );
+  }, [isOpen, isEdit, rawCargoTypes, rawExcavators, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints]);
 
   const year = new Date().getFullYear();
   const yearOpts = useMemo(() => Array.from({ length: 6 }, (_, i) => String(year - 3 + i)), [year]);
@@ -131,7 +235,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   const unloadingOptions = useMemo(() => codeOptions(rawUnloadingPoints), [rawUnloadingPoints]);
 
   // ── Danh sách cột — ĐÚNG THỨ TỰ yêu cầu ─────────────────────────────────────────────
-  const cols = useMemo<Col[]>(
+  const allCols = useMemo<Col[]>(
     () => [
       { key: "year", label: "Năm", w: 78, kind: "year", req: true },
       { key: "month", label: "Tháng", w: 66, kind: "month", req: true },
@@ -155,6 +259,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "provisionalModel", label: "Mô hình (tạm tính)", w: 100, kind: "num" },
       { key: "provisionalDensity", label: "Tỷ trọng (tạm tính)", w: 100, kind: "num" },
       { key: "deductionAmount", label: "Trừ vơi (đất-m3, than-tấn)", w: 120, kind: "num" },
+      // 2026-12-01 (chủ dự án: "Thêm trường Ca xe, chọn 1 trong 3 option: 1, 2, 3", "để trước ô Xe bổ túc")
+      { key: "vehicleShift", label: "Ca xe", w: 64, kind: "vshift" },
       { key: "isTraineeVehicle", label: "Xe bổ túc", w: 70, kind: "check" },
       { key: "isRainyDay", label: "Ngày mưa", w: 70, kind: "check" },
       { key: "initialFuel", label: "NL tồn đầu", w: 90, kind: "num" },
@@ -173,6 +279,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaOptions, md.excavatorCodeOptions, receivingOptions, unloadingOptions, cargoOptions, md.vehicleCodeOptions, operatorOpts],
   );
+  // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy); chỉ số cột (dán Excel, điền/chép cột) theo cột ĐANG HIỆN.
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols");
+  const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
   // Nhiên liệu và Thẻ lương theo ĐẦU XE (không theo từng chuyến): 1 xe có nhiều chuyến khác điểm nhận/dỡ tải → nhiều dòng chuyến,
@@ -267,6 +376,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         shift: s.shift ?? "",
         loadStatus: ls.loadStatus,
         loadStatusNote: ls.loadStatusNote,
+        vehicleShift: normVehicleShift(s.vehicleShift) ?? (s.vehicleShift ?? "").trim(),
         isTraineeVehicle: truthy(s.isTraineeVehicle) ? "1" : "",
         isRainyDay: truthy(s.isRainyDay) ? "1" : "",
       });
@@ -326,6 +436,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         }
         case "check":
           return { [c.key]: truthy(v) ? "1" : "" };
+        case "vshift":
+          return { [c.key]: normVehicleShift(v) ?? v };
         case "auto":
           return {};
         default:
@@ -443,6 +555,97 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   };
 
   // ── Lưu: kiểm từng dòng → gom thành phiếu → kiểm schema → gửi hàng loạt ──────────────
+  // ── Sửa (2026-12-01, chủ dự án: "đồng bộ form nhập mới và form chỉnh sửa"): CÙNG bảng, lưu theo PHIẾU GỐC ──────────
+  /** Dòng → bản ghi cho phần gom phiếu (mã → tên, ngày ISO, tải trọng dạng chữ). */
+  const recordOf = (r: FlatRow) => ({
+    ...r,
+    cargoType: nameOfCode(rawCargoTypes, r.cargoType),
+    excavationArea: nameOfCode(rawExcavationAreas, r.excavationArea),
+    pickupLocation: nameOfCode(rawReceivingPoints, r.pickupLocation),
+    unloadLocationName: nameOfCode(rawUnloadingPoints, r.unloadLocationName),
+    operatorBadgeNo: resolveBadge(md.rawUsers, r.operatorBadgeNo),
+    workingDate: dateOf(r),
+    loadStatus: r.loadStatus === "Khác" ? `Khác (${r.loadStatusNote.trim()})` : r.loadStatus,
+  });
+  const blankSessionDraft = (): TransportSessionDraft => ({
+    _tempId: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    workingDate: "", shift: "", department: "", vehicleNo: "", equipmentUnit: "", vehicleType: "", trips: [],
+    initialFuel: "", receivedFuel: "", finalFuel: "", operatorBadgeNo: "", operatorName: "", operatorUnit: "",
+  });
+  const sessionsOf = (recs: Record<string, string>[]) =>
+    buildTransportSessions(
+      recs,
+      { getExcavatorDetails: () => ({ excavatorManagementUnit: "" }), getVehicleDetails: md.getVehicleDetails, getOperatorDetails: md.getOperatorDetails, getCargoGroupDetails: md.getCargoGroupDetails },
+      blankSessionDraft,
+    );
+  const mastersAll = () => ({ rawShifts, rawLocations, rawExcavators, rawVehicles, rawUsers, rawCargoTypes, rawDepartments, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints });
+  const requestOf = (s: TransportSessionDraft, label: string): TransportReportRequest => {
+    const v = validateTransportSession(s, 0);
+    if (!v.success) throw new Error(`${label}: ${v.errorMsg}`);
+    return buildTransportReportRequest(s, mastersAll());
+  };
+  const saveEdit = async (filled: { r: FlatRow; n: number }[]) => {
+    const tripUpdates: { tripId: number; s: TransportSessionDraft }[] = [];
+    const updates: TransportReportBulkUpdateItem[] = [];
+    const creates: TransportReportRequest[] = [];
+    try {
+      const byOrigin = new Map<string, { r: FlatRow; n: number }[]>();
+      const fresh: { r: FlatRow; n: number }[] = [];
+      for (const x of filled) {
+        if (x.r._sKey) byOrigin.set(x.r._sKey, [...(byOrigin.get(x.r._sKey) ?? []), x]);
+        else fresh.push(x);
+      }
+      for (const g of byOrigin.values()) {
+        const label = `Dòng ${g[0].n}`;
+        if (g[0].r._singleTripId) {
+          // "sửa 1 chuyến": dòng đầu → API sửa chuyến (kèm Ngày/Ca/Xe/Thẻ lương để máy chủ chuyển sang đúng phiếu); dòng thêm → phiếu mới
+          const [s] = sessionsOf([recordOf(g[0].r)]);
+          requestOf(s, label); // kiểm trước
+          tripUpdates.push({ tripId: Number(g[0].r._singleTripId), s });
+          sessionsOf(g.slice(1).map(({ r }) => recordOf(r))).forEach((x) => creates.push(requestOf(x, label)));
+          continue;
+        }
+        // phiếu: phần cùng Ngày/Ca/Xe với phiếu gốc → cập nhật phiếu; phần tách ra khác Ngày/Ca/Xe → phiếu mới
+        sessionsOf(g.map(({ r }) => recordOf(r))).forEach((s, k) => {
+          const p = requestOf(s, label);
+          if (k === 0 && g[0].r._reportId) updates.push({ id: Number(g[0].r._reportId), data: p });
+          else creates.push(p);
+        });
+      }
+      sessionsOf(fresh.map(({ r }) => recordOf(r))).forEach((s, i) => creates.push(requestOf(s, `Phiếu mới #${i + 1}`)));
+    } catch (err) {
+      return void toast.error(err instanceof Error ? err.message : "Dữ liệu không hợp lệ");
+    }
+    setSaving(true);
+    try {
+      for (const { tripId, s } of tripUpdates) {
+        const req = buildTransportReportRequest(s, mastersAll());
+        await updateTripMutation.mutateAsync({
+          tripId,
+          payload: {
+            ...buildTransportTripRequestItem(s.trips[0], mastersAll()),
+            reportDate: req.reportDate || undefined,
+            shiftId: req.shiftId ?? undefined,
+            vehicleId: req.vehicleId ?? undefined,
+            employeeId: req.employeeId ?? undefined,
+          },
+        });
+      }
+      if (updates.length === 1) await updateReportMutation.mutateAsync({ id: updates[0].id, payload: updates[0].data });
+      else if (updates.length > 1) await bulkUpdateReportMutation.mutateAsync(updates);
+      if (creates.length === 1) await createMutation.mutateAsync(creates[0]);
+      else if (creates.length > 1) await bulkCreateMutation.mutateAsync(creates);
+      toast.success(`Đã cập nhật ${filled.length} dòng — Đối chiếu và Báo chuyến tự cập nhật theo.`);
+      onSuccess();
+      onClose();
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi kết nối máy chủ API");
+      toast.error(`Cập nhật thất bại: ${msg}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = async (andAddNew: boolean) => {
     const filled = rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r));
     if (filled.length === 0) {
@@ -455,9 +658,11 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       if (!r.vehicleNo.trim()) return void toast.error(`Dòng ${n}: chưa chọn Số xe.`);
       if (!r.cargoType.trim()) return void toast.error(`Dòng ${n}: chưa chọn Chủng loại hàng.`);
       if (!(Number(r.tripCount) >= 1)) return void toast.error(`Dòng ${n}: Số chuyến phải từ 1 trở lên.`);
+      if (normVehicleShift(r.vehicleShift) === null) return void toast.error(`Dòng ${n}: Ca xe chỉ được chọn 1, 2 hoặc 3 (hoặc để trống).`);
       if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
         return void toast.error(`Dòng ${n}: Tải trọng "Khác" cần ghi dạng x/y (vd 1/2).`);
     }
+    if (isEdit) return void saveEdit(filled);
     const records = filled.map(({ r }) => ({
       ...r,
       // tra theo MÃ rồi đổi sang TÊN cho phần lưu (đang tra theo tên)
@@ -537,7 +742,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     return () => document.removeEventListener("paste", onDocPaste);
   }, [isOpen]);
 
-  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode: "add", onAddTrip: addRow, onSave: handleSave });
+  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave });
 
   // ── Hiển thị ô ─────────────────────────────────────────────────────────────────────
   const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
@@ -562,6 +767,22 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
             inputMode={c.kind === "shift" ? undefined : "numeric"}
             value={v}
             onChange={(e) => setCell(r._id, c.key, c.kind === "shift" ? e.target.value.replace(/^\s*ca\s+(?=\d)/i, "") : e.target.value)}
+          />
+        );
+      case "vshift":
+        // Ô GÕ + danh sách gợi ý 1/2/3 (như ô Ca) để dán từ Excel được; giá trị khác bị báo lỗi khi lưu
+        return (
+          <input
+            className={`${cell} text-center ${normVehicleShift(v) === null ? "border-red-500" : ""}`}
+            list="tdl-vshift"
+            inputMode="numeric"
+            title="Ca xe: 1, 2 hoặc 3"
+            value={v}
+            onChange={(e) => setCell(r._id, c.key, e.target.value)}
+            onBlur={(e) => {
+              const n = normVehicleShift(e.target.value);
+              if (n !== null && n !== e.target.value) setCell(r._id, c.key, n);
+            }}
           />
         );
       case "combo":
@@ -610,7 +831,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                 <Truck className="w-5 h-5" />
               </div>
               <div>
-                <DialogTitle className="text-base font-bold">Tạo mới nhập liệu vận tải</DialogTitle>
+                <DialogTitle className="text-base font-bold">{isEdit ? "Chỉnh sửa nhập liệu vận tải" : "Tạo mới nhập liệu vận tải"}</DialogTitle>
                 <p className="text-xs text-gray-500">Nhập nhiều dòng một lúc — mỗi dòng một chuyến; các dòng cùng ngày, ca, số xe, thẻ lương tự gom thành một phiếu khi lưu.</p>
               </div>
             </div>
@@ -631,6 +852,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                   <Sparkles className="w-3.5 h-3.5" />
                   Nhập liệu thông minh (Ảnh/Excel)
                 </Button>
+                <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
 
@@ -640,6 +862,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               <datalist id="tdl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
+              <datalist id="tdl-vshift">{VEHICLE_SHIFT_OPTIONS.filter(Boolean).map((o) => <option key={o} value={o} />)}</datalist>
             <div className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
               <table className="border-collapse text-xs" style={{ width: totalW, minWidth: totalW }}>
                 <thead className="sticky top-0 z-10">
@@ -766,7 +989,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
 
           <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 gap-2">
             <ModalFooterActions
-              mode="add"
+              mode={mode}
               sessionsCount={filledCount}
               isSaving={saving}
               onCancel={onClose}

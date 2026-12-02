@@ -1,5 +1,6 @@
 import React, { useRef, useState } from "react";
 import { toast } from "sonner";
+import { apiFromDate, apiToDate } from "@/lib/utils";
 
 export interface ExcelImportResultData {
   totalRows?: number;
@@ -88,26 +89,21 @@ export function useExcelImportExport({
   };
 
   const handleExportData = async () => {
-    if (!startDate || !endDate) {
-      toast.warning(
-        "Vui lòng chọn thời gian bắt đầu và kết thúc để xuất Excel!",
-      );
-      return;
-    }
+    // 2026-12-01: ô ngày trống = xuất TẤT CẢ (không bắt chọn khoảng ngày)
 
     setIsExporting(true);
     const toastId = toast.loading(`Đang xuất file Excel báo cáo ${title} từ máy chủ...`);
 
     try {
       const blob = await exportFn({
-        fromDate: startDate,
-        toDate: endDate,
+        fromDate: apiFromDate(startDate),
+        toDate: apiToDate(endDate),
       });
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${filePrefix}_${startDate}_${endDate}.xlsx`;
+      a.download = startDate || endDate ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx` : `${filePrefix}_tat-ca.xlsx`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);

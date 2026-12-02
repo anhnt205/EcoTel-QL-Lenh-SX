@@ -1072,7 +1072,7 @@ const Orders: React.FC = () => {
           <span className="date-dash">-</span>
           <DateFilterField label="Thời gian kết thúc" value={endTime} onChange={setEndTime} />
         </LocalizationProvider>
-        {user?.role === RoleEnum.ADMIN && (
+        {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
           <div className="date-field">
             <span className="date-field-label">Đơn vị</span>
             <Autocomplete

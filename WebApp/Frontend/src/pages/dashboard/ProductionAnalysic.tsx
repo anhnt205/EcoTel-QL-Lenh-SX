@@ -238,7 +238,7 @@ export default function ProductionAnalysic({ departments }: { departments: any[]
                 <IconButton size="small" title="Biểu đồ sản lượng theo thiết bị" onClick={() => setOpen(true)}>
                     <BarChart color="primary" sx={{ fontSize: 26 }} />
                 </IconButton>
-                {(user?.role === RoleEnum.ADMIN || user?.role === RoleEnum.DISPATCHER) && (
+                {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
                     <Autocomplete
                         size="small"
                         options={departments}

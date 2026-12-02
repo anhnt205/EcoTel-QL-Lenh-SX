@@ -1,5 +1,6 @@
 package com.ecotel.thong_ke_cao_son.excel;
 
+import com.ecotel.thong_ke_cao_son.model.LoadLevel;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReport;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip;
 import com.ecotel.thong_ke_cao_son.enums.LoadLevelType;
@@ -173,7 +174,7 @@ public class ExcavationReportExcelExporter {
     private String loadLevelDisplay(LoadLevelType type, String customValue) {
         return switch (type) {
             case FULL_LOAD -> "Đủ tải";
-            case RODA_2_3 -> "Roda (2/3)";
+            case RODA_2_3 -> LoadLevel.label(type, customValue);
             case OTHER -> "Khác (" + (customValue != null ? customValue : "") + ")";
         };
     }

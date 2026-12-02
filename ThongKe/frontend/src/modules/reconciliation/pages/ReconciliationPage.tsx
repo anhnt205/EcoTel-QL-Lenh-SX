@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { isRodaStatus, loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { useAuthStore } from "@/stores/authStore";
 import type {
   ReconciliationItem,
@@ -36,7 +37,7 @@ import { VehicleTripSummaryTable } from "../components/VehicleTripSummaryTable";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { toast } from "sonner";
-import { currentMonthRange } from "@/lib/utils";
+import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
@@ -92,9 +93,9 @@ export const ReconciliationPage: React.FC = () => {
   // Mặc định = tháng hiện tại (trước đây cứng "2026-08-01".."2026-08-31" —
   // dữ liệu ở tháng khác "biến mất" khỏi màn đối chiếu; cùng lỗi thật vừa
   // gặp ở màn Khai thác, 2026-09-08).
-  const defaultDateRange = currentMonthRange();
-  const [startDate, setStartDate] = useState(defaultDateRange.from);
-  const [endDate, setEndDate] = useState(defaultDateRange.to);
+  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -159,8 +160,8 @@ export const ReconciliationPage: React.FC = () => {
   }, [selectedVehicles, rawVehicles]);
 
   const { data: apiResponse } = useReconciliationSearchQuery({
-    fromDate: startDate,
-    toDate: endDate,
+    fromDate: apiFromDate(startDate),
+    toDate: apiToDate(endDate),
     shiftIds,
     deviceIds,
   });
@@ -346,8 +347,9 @@ export const ReconciliationPage: React.FC = () => {
       if (!loadStatus || loadStatus === "Đủ tải") {
         return { type: "FULL_LOAD" as const, custom: undefined };
       }
-      if (loadStatus === "Roda (2/3)") {
-        return { type: "RODA_2_3" as const, custom: undefined };
+      if (isRodaStatus(loadStatus)) {
+        // Roda / 2/3T (và chữ cũ "Roda (2/3)") — 2/3T giữ nhãn qua giá trị phụ (2026-12-01)
+        return { type: "RODA_2_3" as const, custom: loadStatusToLevel(loadStatus).loadLevelCustomValue ?? undefined };
       }
       const match = loadStatus.match(/Khác\s*\((.*)\)/);
       const customVal = match
@@ -1004,7 +1006,7 @@ export const ReconciliationPage: React.FC = () => {
         </div>
 
         {viewMode === "vehicles" ? (
-          <VehicleTripSummaryTable fromDate={startDate} toDate={endDate} shiftIds={shiftIds} deviceIds={deviceIds} keyword={searchKeyword} />
+          <VehicleTripSummaryTable fromDate={apiFromDate(startDate)} toDate={apiToDate(endDate)} shiftIds={shiftIds} deviceIds={deviceIds} keyword={searchKeyword} />
         ) : (
         <ReconciliationComparisonTables
           items={displayItems}

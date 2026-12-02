@@ -243,20 +243,8 @@ async function buildOrderListQuery(req, skipField) {
     }
 
     // ---- Bộ lọc role ----
-    if (user?.role === ROLE.MANAGER && user?.department) {
-      query.department = new mongoose.Types.ObjectId(user.department._id);
-    }
-    if (user?.role === ROLE.DISPATCHER) {
-      const dispatcherIds = await User.find(
-        { role: ROLE.DISPATCHER },
-        "_id",
-      ).lean();
-      const ids = dispatcherIds.map((d) => d._id);
-      query.$or = [
-        { department: user.department._id },
-        { createdBy: { $in: ids } },
-      ];
-    }
+    // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): bỏ khoá theo đơn vị của người xem — chỉ lọc khi tự chọn đơn vị
+    void user;
     if (qs.department) {
       query.department = new mongoose.Types.ObjectId(qs.department);
     }
@@ -443,22 +431,10 @@ router.get("/count_status", verifyToken, async (req, res, next) => {
     let baseQuery = {};
 
     // --- Bộ lọc role ---
-    if (user?.role === ROLE.MANAGER && user?.department) {
-      baseQuery.department = new mongoose.Types.ObjectId(user.department._id);
-    }
-    if (user?.role === ROLE.ADMIN && req.query.department) {
+    // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): mọi vai trò như admin — chỉ lọc khi tự chọn đơn vị
+    void user;
+    if (req.query.department) {
       baseQuery.department = new mongoose.Types.ObjectId(req.query.department);
-    }
-    if (user?.role === ROLE.DISPATCHER) {
-      const dispatcherIds = await User.find(
-        { role: ROLE.DISPATCHER },
-        "_id",
-      ).lean();
-      const ids = dispatcherIds.map((d) => d._id);
-      baseQuery.$or = [
-        { department: new mongoose.Types.ObjectId(user.department._id) },
-        { createdBy: { $in: ids } },
-      ];
     }
 
     // --- Ngày được chọn ---

@@ -190,12 +190,9 @@ router.get(
             const selectedDate = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 23, 59, 59, 999);
             const startOfMonth = new Date(selected.getFullYear(), selected.getMonth(), 1, 0, 0, 0, 0);
 
-            const departmentId =
-                user?.role === ROLE.MANAGER
-                    ? user?.department?._id
-                    : [ROLE.ADMIN, ROLE.DISPATCHER].includes(user?.role)
-                        ? department
-                        : null;
+            // 2026-12-01 ("Cho xem mọi đơn vị"): mọi vai trò xem tổng hợp mọi đơn vị, lọc khi tự chọn
+            const departmentId = department || null;
+            void user;
 
             // 🚀 GỌI HÀM AGGREGATION MỚI
             const kldSummaries = await summariseVehicleOrdersAggFull(
@@ -247,12 +244,9 @@ router.get(
             const selectedDate = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 23, 59, 59, 999);
             const startOfMonth = new Date(selected.getFullYear(), selected.getMonth(), 1, 0, 0, 0, 0);
 
-            const departmentId =
-                user?.role === ROLE.MANAGER
-                    ? user?.department?._id
-                    : [ROLE.ADMIN, ROLE.DISPATCHER].includes(user?.role)
-                        ? department
-                        : null;
+            // 2026-12-01 ("Cho xem mọi đơn vị"): mọi vai trò xem tổng hợp mọi đơn vị, lọc khi tự chọn
+            const departmentId = department || null;
+            void user;
 
             // 🚀 GỌI HÀM AGGREGATION MỚI
             const summaries = await summariseVehicleOrdersAggFull(
@@ -292,12 +286,9 @@ router.get(
             const selectedDate = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate(), 23, 59, 59, 999);
             const startOfMonth = new Date(selected.getFullYear(), selected.getMonth(), 1, 0, 0, 0, 0);
 
-            const departmentId =
-                user?.role === ROLE.MANAGER
-                    ? user?.department?._id
-                    : [ROLE.ADMIN, ROLE.DISPATCHER].includes(user?.role)
-                        ? department
-                        : null;
+            // 2026-12-01 ("Cho xem mọi đơn vị"): mọi vai trò xem tổng hợp mọi đơn vị, lọc khi tự chọn
+            const departmentId = department || null;
+            void user;
 
             // 🚀 GỌI HÀM AGGREGATION MỚI
             const summaries = await summariseVehicleOrdersAggFull(

@@ -33,23 +33,10 @@ router.get("/", verifyToken, async (req, res) => {
       query.active = active;
     }
 
-    if (user?.role === ROLE.MANAGER) {
-      query.department = user?.department?._id;
-    }
-
+    // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): mọi vai trò xem được cán bộ của mọi đơn vị — chỉ lọc khi tự chọn đơn vị.
+    void user;
     if (req.query.department) {
-      const departmentId = req.query.department.toString();
-      query.department = departmentId;
-    } else if (user?.role === ROLE.DISPATCHER) {
-      if (req.query.type === "order") {
-        const userDeptId = user?.department?._id;
-        query.$or = [
-          { department: userDeptId }, // All users in their own department
-          { role: ROLE.MANAGER }, // All managers from other departments
-        ];
-      } else {
-        query.department = user?.department?._id;
-      }
+      query.department = req.query.department.toString();
     }
 
     if (req.query.q) {
@@ -83,12 +70,8 @@ router.get("/", verifyToken, async (req, res) => {
 //count
 router.get("/count", verifyToken, async (req, res) => {
   try {
-    const user = req.user;
-    const query = {};
-
-    if (user?.role === ROLE.MANAGER || user?.role === ROLE.DISPATCHER) {
-      query.department = user?.department?._id;
-    }
+    // 2026-12-01: "Cho xem mọi đơn vị" — đếm toàn bộ (bỏ tài khoản đã xoá mềm)
+    const query = { deletedAt: null };
 
     const count = await User.countDocuments(query);
     req.logger.info(`✅ Lấy thành công ${count} người dùng.`);
@@ -156,20 +139,9 @@ router.get("/getOne/salaryCodeOrName", verifyToken, async (req, res) => {
         ],
       };
 
-      // Điều kiện theo role
-      let roleCondition = {};
-      if (
-        currentUser?.role === ROLE.MANAGER ||
-        currentUser?.role === ROLE.EMPLOYEE
-      ) {
-        roleCondition = { department: currentUser?.department?._id };
-      }
-      if (currentUser?.role === ROLE.DISPATCHER) {
-        const userDeptId = currentUser?.department?._id;
-        roleCondition = {
-          $or: [{ department: userDeptId }, { role: ROLE.MANAGER }],
-        };
-      }
+      // 2026-12-01 (chủ dự án: "Cho xem mọi đơn vị"): tìm cán bộ ở mọi đơn vị, không giới hạn theo vai trò
+      void currentUser;
+      const roleCondition = { deletedAt: null };
 
       // Kết hợp: chỉ tìm khi có q + role condition
       finalQuery = { $and: [searchCondition] };
@@ -262,9 +234,8 @@ router.put("/update/:id", verifyToken, async (req, res) => {
 router.put("/changepass", verifyToken, async (req, res) => {
   try {
     let { old_pass, newpass, repass } = req.body;
-    req.logger.info(
-      `Bắt đầu đổi mật khẩu: old_pass ${old_pass} newpass ${newpass} repass ${repass}`,
-    );
+    // Không bao giờ ghi mật khẩu (cũ/mới/nhập lại) vào log (2026-12-01)
+    req.logger.info(`Bắt đầu đổi mật khẩu: ${req.user && req.user.username}`);
     const norm = (s) => (s ?? "").normalize("NFC");
 
     old_pass = norm(old_pass);
@@ -282,7 +253,7 @@ router.put("/changepass", verifyToken, async (req, res) => {
     const IsPassword = await bcrypt.compare(old_pass, user.password);
     if (!IsPassword) {
       req.logger.warn(
-        `⚠️ Đổi mật khẩu thất bại - Mật khẩu cũ không chính xác. ${old_pass}`,
+        `⚠️ Đổi mật khẩu thất bại - Mật khẩu cũ không chính xác: ${user.username}`,
       );
       return res
         .status(400)
@@ -311,7 +282,7 @@ router.put("/changepass", verifyToken, async (req, res) => {
 
     if (newpass !== repass) {
       req.logger.warn(
-        `⚠️ Đổi mật khẩu thất bại - Mật khẩu nhập lại không khớp.${newpass} !=${repass}`,
+        `⚠️ Đổi mật khẩu thất bại - Mật khẩu nhập lại không khớp: ${user.username}`,
       );
       return res
         .status(404)
@@ -322,7 +293,7 @@ router.put("/changepass", verifyToken, async (req, res) => {
     user.password = hashedPassword;
     await user.save();
     req.logger.info(
-      `✅ Đổi mật khẩu thành công cho người dùng: ${user.username} pass ${newpass}`,
+      `✅ Đổi mật khẩu thành công cho người dùng: ${user.username}`,
     );
     res.status(200).send({
       status: "success",
@@ -766,10 +737,7 @@ router.post(
     try {
       const user = req.user;
       const query = { deletedAt: null }; // 2026-12-01: không xuất tài khoản đã xoá mềm
-
-      if (user?.role === ROLE.MANAGER) {
-        query.department = user?.department?._id;
-      }
+      // 2026-12-01: "Cho xem mọi đơn vị" — không tự khoá theo đơn vị của người xuất
 
       if (req.query.department) {
         query.department = req.query.department;

@@ -1,4 +1,5 @@
 import axiosInstance from '@/lib/axios';
+import { rodaLabel } from '@/modules/dataentry/shared/constants';
 import { API } from '@/constants/api-endpoint';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -411,7 +412,7 @@ export function mapRowResponseToReconciliationItem(
   const mapLoadLevel = (type?: string, customVal?: string) => {
     if (!type) return 'Đủ tải';
     if (type === 'FULL_LOAD') return 'Đủ tải';
-    if (type === 'RODA_2_3') return 'Roda (2/3)';
+    if (type === 'RODA_2_3') return rodaLabel(customVal);
     if (customVal) return `Khác (${customVal})`;
     return 'Khác';
   };
@@ -503,7 +504,7 @@ export function mapRowResponseToStandardTripReport(
   const mapLoadLevel = (type?: string, customVal?: string) => {
     if (!type) return 'Đủ tải';
     if (type === 'FULL_LOAD') return 'Đủ tải';
-    if (type === 'RODA_2_3') return 'Roda (2/3)';
+    if (type === 'RODA_2_3') return rodaLabel(customVal);
     if (customVal) return `Khác (${customVal})`;
     return 'Khác';
   };

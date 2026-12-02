@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { rodaLabel } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -40,7 +41,7 @@ import {
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
-import { currentMonthRange } from "@/lib/utils";
+import { apiFromDate, apiToDate } from "@/lib/utils";
 
 export const TransportEntryPage: React.FC = () => {
   const role = "ROLE_TRANSPORT";
@@ -53,9 +54,9 @@ export const TransportEntryPage: React.FC = () => {
   // thành lưu thất bại — cùng lỗi vừa gặp thật ở màn Khai thác, 2026-09-08).
   // `useState` chỉ đọc giá trị khởi tạo ở lần render đầu, nên tháng không tự
   // nhảy khi đồng hồ máy khách sang ngày mới giữa phiên làm việc.
-  const defaultDateRange = currentMonthRange();
-  const [startDate, setStartDate] = useState(defaultDateRange.from);
-  const [endDate, setEndDate] = useState(defaultDateRange.to);
+  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -107,8 +108,8 @@ export const TransportEntryPage: React.FC = () => {
 
   // ── Query Backend API ───────────────────────────────────────────────────
   const { data: apiResponse, refetch } = useTransportReportsQuery({
-    fromDate: startDate,
-    toDate: endDate,
+    fromDate: apiFromDate(startDate),
+    toDate: apiToDate(endDate),
     shiftIds,
     deviceIds,
   });
@@ -165,10 +166,11 @@ export const TransportEntryPage: React.FC = () => {
             report.vehicleDepartmentName || t.vehicleDepartmentName || "",
           operatorBadgeNo: report.employeeSalaryCode || "",
           operatorName: report.employeeFullName || "",
-          operatorUnit: report.employeeDepartmentName || "",
+          operatorUnit: report.employeeDepartmentCode || report.employeeDepartmentName || "", // đơn vị theo Số thẻ lương — bảng hiện mã
           departmentId: report.departmentId,
           departmentName: report.departmentName,
           isRainyDay: Boolean(t.rainyDay),
+          vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
           isTraineeVehicle: Boolean(t.supplementaryVehicle),
           weighedWeightTon: t.weighedWeightTon ?? null,
           provisionalModel: t.provisionalModel ?? null,
@@ -205,12 +207,14 @@ export const TransportEntryPage: React.FC = () => {
           pickupLocationCode: t.loadingPointCode || "",
           unloadLocationCode: t.unloadingPointCode || "",
           cargoGroup: t.cargoGroupName || "",
+          seamGroup: t.seamGroupName || "",
+          deductionAmount: t.deductionAmount ?? null,
           tripCount: t.tripCount || 1,
           loadStatus:
             t.loadLevelType === "OTHER"
               ? `Khác${t.loadLevelCustomValue ? ` (${t.loadLevelCustomValue})` : ""}`
               : t.loadLevelType === "RODA_2_3"
-                ? "Roda (2/3)"
+                ? rodaLabel(t.loadLevelCustomValue)
                 : "Đủ tải",
           createdBy: report.employeeFullName || report.employeeSalaryCode || "",
           createdAt: report.reportDate,
@@ -289,8 +293,8 @@ export const TransportEntryPage: React.FC = () => {
     searchKeyword,
   ]);
   const handleResetFilters = async () => {
-    setStartDate("2026-08-01");
-    setEndDate("2026-08-31");
+    setStartDate("");
+    setEndDate("");
     setSelectedShifts([]);
     setSelectedVehicles([]);
     setColArea("ALL");

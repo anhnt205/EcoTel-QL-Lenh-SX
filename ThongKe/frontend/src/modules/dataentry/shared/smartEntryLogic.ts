@@ -21,6 +21,18 @@ export type SmartKind = "mining" | "transport";
 // ── Cột của bảng dán (thứ tự = thứ tự cột của file Excel xuất ra từ trang) ──────────────────────────────
 const f = (key: string, label: string, type: CatalogField["type"], required = false): CatalogField => ({ key, label, type, required });
 
+/** Ca xe (Vận tải, 2026-12-01): chỉ 1, 2 hoặc 3; "" = chưa nhập. Ô chọn dùng danh sách này (phần tử đầu là ô trống). */
+export const VEHICLE_SHIFT_OPTIONS = ["", "1", "2", "3"] as const;
+/** Chuẩn hoá Ca xe gõ/dán: "2", "Ca 2", "ca2", "2.0", "II" → "2"; trống → ""; giá trị khác → null (để báo lỗi, không âm thầm bỏ). */
+export const normVehicleShift = (v: string | number | null | undefined): "" | "1" | "2" | "3" | null => {
+  const s = String(v ?? "").trim().toLowerCase().replace(/^ca\s*/, "");
+  if (s === "") return "";
+  const roman: Record<string, "1" | "2" | "3"> = { i: "1", ii: "2", iii: "3" };
+  if (roman[s]) return roman[s];
+  const n = Number(s.replace(",", "."));
+  return n === 1 || n === 2 || n === 3 ? (String(n) as "1" | "2" | "3") : null;
+};
+
 /** Cột nhập của Khai thác — ĐÚNG THỨ TỰ cột của form Tạo mới nhiều dòng (kể cả cột tự động, để dán nguyên một hàng vẫn thẳng cột). */
 export const MINING_FIELDS: CatalogField[] = [
   f("year", "Năm", "number", true),
@@ -70,6 +82,7 @@ export const TRANSPORT_FIELDS: CatalogField[] = [
   f("provisionalModel", "Mô hình (tạm tính)", "number"),
   f("provisionalDensity", "Tỷ trọng (tạm tính)", "number"),
   f("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", "number"),
+  f("vehicleShift", "Ca xe", "text"),
   f("isTraineeVehicle", "Xe bổ túc", "text"),
   f("isRainyDay", "Ngày mưa", "text"),
   f("initialFuel", "NL tồn đầu", "number"),
@@ -177,11 +190,16 @@ export const fuelOf = (rows: Row[], key: string): string => {
   return nonZero ?? vals[0] ?? "";
 };
 
-/** Mức tải: "Đủ tải" | "Roda (2/3)" | "Khác (x/y)" hoặc chỉ "x/y" — cùng quy ước với phần nhập/xuất Excel. */
+/**
+ * Mức tải: "Đủ tải" | "Roda" (nhận cả chữ cũ "Roda (2/3)") | "2/3T" | "Khác (x/y)" hoặc chỉ "x/y".
+ * 2026-12-01: Roda và 2/3T cùng mức RODA_2_3, chỉ khác nhãn (xem shared/constants.ts).
+ */
 export function parseLoadStatus(raw: string): { loadStatus: string; loadStatusNote: string } {
   const s = raw.trim();
   if (!s || /^(đủ tải|du tai)/i.test(s)) return { loadStatus: "Đủ tải", loadStatusNote: "" };
-  if (/roda/i.test(s)) return { loadStatus: "Roda (2/3)", loadStatusNote: "" };
+  if (/roda/i.test(s)) return { loadStatus: "Roda", loadStatusNote: "" };
+  // chỉ "2/3T" (có chữ T); "2/3" trần vẫn là Khác (2/3) như cũ — hệ số giống nhưng KHÔNG có phụ cấp Roda (QĐ-25 mục 2)
+  if (/^2\s*\/\s*3\s*t$/i.test(s)) return { loadStatus: "2/3T", loadStatusNote: "" };
   return { loadStatus: "Khác", loadStatusNote: s.replace(/^khác\s*\(?/i, "").replace(/\)\s*$/, "").trim() };
 }
 
@@ -269,7 +287,10 @@ export function buildTransportSessions(rows: Row[], lk: SmartLookups, blank: () 
         provisionalModel: num(r.provisionalModel),
         provisionalDensity: num(r.provisionalDensity),
         deductionAmount: num(r.deductionAmount),
+        // Đá thải: form nhiều dòng không có cột này — khi SỬA mang theo giá trị cũ (khoá ẩn), không làm mất số đã nhập
+        wasteRockTon: num(r.wasteRockTon),
         isRainyDay: truthy(r.isRainyDay),
+        vehicleShift: normVehicleShift(r.vehicleShift) ?? (r.vehicleShift ?? "").trim(),
         isTraineeVehicle: truthy(r.isTraineeVehicle),
         ...parseLoadStatus(r.loadStatus ?? ""),
       };

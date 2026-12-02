@@ -9,6 +9,8 @@ import {
   fuelOf,
   parseLoadStatus,
   truthy,
+  normVehicleShift,
+  TRANSPORT_FIELDS,
   type SmartLookups,
 } from "../src/modules/dataentry/shared/smartEntryLogic";
 
@@ -38,7 +40,12 @@ describe("parseLoadStatus / truthy", () => {
   it("Mức tải", () => {
     expect(parseLoadStatus("")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Đủ tải")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
-    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda (2/3)", loadStatusNote: "" });
+    // 2026-12-01: Roda / 2/3T (chữ cũ "Roda (2/3)" đọc thành Roda); "2/3" trần vẫn là Khác
+    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("roda")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "2/3T", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "2/3T", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3")).toEqual({ loadStatus: "Khác", loadStatusNote: "2/3" });
     expect(parseLoadStatus("Khác (1/2)")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
     expect(parseLoadStatus("1/2")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
   });
@@ -176,5 +183,29 @@ describe("resolveBadge — Thẻ lương lấy từ danh mục nhân viên (lỗ
   it("không có ai / rỗng", () => {
     expect(resolveBadge(users, "Không Ai")).toBe("Không Ai");
     expect(resolveBadge(users, "")).toBe("");
+  });
+});
+
+// 2026-12-01: trường Ca xe (Vận tải) chỉ nhận 1/2/3, đứng ngay trước "Xe bổ túc"
+describe("Ca xe (Vận tải)", () => {
+  it("chuẩn hoá giá trị gõ/dán về 1/2/3", () => {
+    expect(normVehicleShift("2")).toBe("2");
+    expect(normVehicleShift("Ca 3")).toBe("3");
+    expect(normVehicleShift("ca1")).toBe("1");
+    expect(normVehicleShift("2.0")).toBe("2");
+    expect(normVehicleShift("II")).toBe("2");
+    expect(normVehicleShift(3)).toBe("3");
+    expect(normVehicleShift("")).toBe("");
+    expect(normVehicleShift(undefined)).toBe("");
+  });
+  it("giá trị ngoài 1/2/3 trả null (để báo lỗi, không âm thầm bỏ)", () => {
+    expect(normVehicleShift("4")).toBeNull();
+    expect(normVehicleShift("0")).toBeNull();
+    expect(normVehicleShift("abc")).toBeNull();
+    expect(normVehicleShift("1.5")).toBeNull();
+  });
+  it("cột Ca xe đứng ngay trước Xe bổ túc trong thứ tự cột dán", () => {
+    const keys = TRANSPORT_FIELDS.map((f) => f.key);
+    expect(keys.indexOf("vehicleShift")).toBe(keys.indexOf("isTraineeVehicle") - 1);
   });
 });

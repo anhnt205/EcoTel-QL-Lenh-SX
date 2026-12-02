@@ -241,7 +241,7 @@ public class TransportReportExcelImporter {
         return (value == null || value.isBlank()) ? null : value;
     }
 
-    // Cột "Mức tải" chấp nhận: "Đủ tải", "Roda (2/3)", hoặc giá trị dạng x/y (ví dụ "1/2") cho mức tải Khác
+    // Cột "Mức tải" chấp nhận: "Đủ tải", "Roda" (cả "Roda (2/3)" cũ), "2/3T", hoặc giá trị dạng x/y (ví dụ "1/2") cho mức tải Khác
     private LoadLevel parseLoadLevel(String raw) {
         String value = raw == null ? "" : raw.trim();
         LoadLevel loadLevel = new LoadLevel();
@@ -251,10 +251,9 @@ public class TransportReportExcelImporter {
             loadLevel.setCustomValue(null);
             return loadLevel;
         }
-        if ("Roda (2/3)".equals(value)) {
-            loadLevel.setType(LoadLevelType.RODA_2_3);
-            loadLevel.setCustomValue(null);
-            return loadLevel;
+        LoadLevel roda = LoadLevel.parseRodaLabel(value); // Roda / "Roda (2/3)" cũ / 2/3T (2026-12-01)
+        if (roda != null) {
+            return roda;
         }
         if (OTHER_LOAD_VALUE_PATTERN.matcher(value).matches()) {
             loadLevel.setType(LoadLevelType.OTHER);
@@ -263,7 +262,7 @@ public class TransportReportExcelImporter {
         }
 
         throw new IllegalArgumentException(
-                "Mức tải không hợp lệ: '" + value + "' (chấp nhận: 'Đủ tải', 'Roda (2/3)', hoặc dạng x/y ví dụ 1/2)");
+                "Mức tải không hợp lệ: '" + value + "' (chấp nhận: 'Đủ tải', 'Roda', '2/3T', hoặc dạng x/y ví dụ 1/2)");
     }
 
     private <T> T findOrThrow(Optional<T> optional, String label, String value) {

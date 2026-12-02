@@ -290,13 +290,13 @@ public class ProductionReportService {
         return g.getName() != null && !g.getName().isBlank() ? g.getName() : g.getCode();
     }
 
-    /** Mức tải hiển thị như Báo chuyến / file Excel: Đủ tải, Roda (2/3), hoặc giá trị x/y tự nhập. */
+    /** Mức tải hiển thị như Báo chuyến / file Excel: Đủ tải, Roda, 2/3T, hoặc giá trị x/y tự nhập. */
     private static String loadLevelLabel(TransportReportTrip trip) {
         LoadLevel level = trip != null ? trip.getLoadLevel() : null;
         if (level == null || level.getType() == null) return null;
         return switch (level.getType()) {
             case FULL_LOAD -> "Đủ tải";
-            case RODA_2_3 -> "Roda (2/3)";
+            case RODA_2_3 -> LoadLevel.label(level.getType(), level.getCustomValue());
             case OTHER -> emptyToNull(level.getCustomValue());
         };
     }
