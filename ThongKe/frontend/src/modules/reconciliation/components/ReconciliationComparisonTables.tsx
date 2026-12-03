@@ -23,6 +23,10 @@ import { toast } from "sonner";
 import { useRoleStore } from "@/stores/useRoleStore";
 import { RequestChangeModal } from "./RequestChangeModal";
 import { SupplementTripModal } from "./SupplementTripModal";
+import { useSupplementTripMutation } from "../services/reconciliation.service";
+import { loadStatusToLevel } from "@/modules/dataentry/shared/constants";
+import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
+import { computeCommonSpans } from "../columns/reconSpans";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
@@ -51,7 +55,7 @@ interface ReconciliationComparisonTablesProps {
   >;
 }
 
-/** * Vùng màu của bảng Đối chiếu (để phân biệt nhanh khi nhìn): Thông tin chung (xanh dương đậm) · Số liệu báo chuyến Vận tải (xanh lá) · * Số liệu báo chuyến Khai thác (xanh da trời) · Kết quả đối chiếu (tím) · Thao tác/Trạng thái (xám xanh). Màu dòng theo trạng thái * (đỏ/vàng/đã chọn) vẫn thắng màu vùng — xem tk-skin.css (`.tks-recon`). */const zoneOf = (id: string): string => {  if (id === "group_transport_data" || id.startsWith("trans")) return "transport";  if (id === "group_mining_data" || id.startsWith("mining")) return "mining";  if (id === "group_reconciliation_result" || id === "matched" || id === "mismatched") return "result";  if (id === "group_workflow_action" || id === "workflowAction" || id === "actions" || id === "group_edit" || id === "editAction") return "action";  return "common";};
+/** * Vùng màu của bảng Đối chiếu (để phân biệt nhanh khi nhìn): Thông tin chung (xanh dương đậm) · Số liệu báo chuyến Vận tải (xanh lá) · * Số liệu báo chuyến Khai thác (xanh da trời) · Kết quả đối chiếu (tím) · Thao tác/Trạng thái (xám xanh). Màu dòng theo trạng thái * (đỏ/vàng/đã chọn) vẫn thắng màu vùng — xem tk-skin.css (`.tks-recon`). */const zoneOf = (id: string): string => {  if (id === "group_transport_data" || id.startsWith("trans")) return "transport";  if (id === "group_mining_data" || id.startsWith("mining")) return "mining";  if (id === "group_reconciliation_result" || id === "result" || id === "matched" || id === "mismatched") return "result";  if (id === "group_workflow_action" || id === "workflowAction" || id === "actions" || id === "group_edit" || id === "editAction") return "action";  return "common";};
 export const ReconciliationComparisonTables: React.FC<
   ReconciliationComparisonTablesProps
 > = ({
@@ -156,29 +160,38 @@ export const ReconciliationComparisonTables: React.FC<
   const perms = user?.permissions ?? {};
   const canEditSide = (side: "t" | "m") => Boolean(perms[side === "t" ? "transport-reports" : "excavation-reports"]?.u);
   const isEditing = (item: ReconciliationItem) => editingIds.has(item.id);
-  const canEdit = (item: ReconciliationItem, side: "t" | "m") =>
-    isEditing(item) && canEditSide(side) && Boolean(side === "t" ? item.transportRecord : item.miningRecord);
+  // ─── Bổ sung chuyến bên còn thiếu NGAY TRÊN DÒNG (2026-12-04, chủ dự án: "bổ sung thì cho chọn thẳng vào bảng luôn thay vì
+  // popup nhé"): bấm +VT/+KT → các ô của bên còn thiếu mở ra (điền sẵn theo bên đã báo), Lưu ở cột Chỉnh sửa → máy chủ tạo
+  // chuyến thật ở Nhập liệu bên đó. Popup chỉ còn dùng khi xe chưa có phiếu Vận tải trong ca (cần chọn Thẻ lương lái xe).
+  const [supplementing, setSupplementing] = useState<Map<string, "t" | "m">>(new Map());
+  const [supplement, setSupplement] = useState<{ item: ReconciliationItem; side: "t" | "m" } | null>(null);
+  const supplementMutation = useSupplementTripMutation();
+  const canEdit = (item: ReconciliationItem, side: "t" | "m") => {
+    if (!isEditing(item)) return false;
+    const sup = supplementing.get(item.id);
+    if (sup) return sup === side; // đang bổ sung: chỉ mở ô của bên được bổ sung
+    return canEditSide(side) && Boolean(side === "t" ? item.transportRecord : item.miningRecord);
+  };
   const canEditAnySide = (item: ReconciliationItem) =>
     (canEditSide("t") && Boolean(item.transportRecord)) || (canEditSide("m") && Boolean(item.miningRecord));
-  const stopEdit = (id: string) =>
+  const stopEdit = (id: string) => {
     setEditingIds((prev) => {
       const next = new Set(prev);
       next.delete(id);
       return next;
     });
+    setSupplementing((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Map(prev);
+      next.delete(id);
+      return next;
+    });
+  };
   const startEdit = (item: ReconciliationItem) => setEditingIds((prev) => new Set(prev).add(item.id));
   const cancelEdit = (item: ReconciliationItem) => {
     clearDirtyRow(item.id);
     stopEdit(item.id);
   };
-  const saveEdit = async (item: ReconciliationItem) => {
-    const dirty = dirtyRowsRef.current.get(item.id);
-    if (dirty) await onUpdateItem?.(dirty);
-    clearDirtyRow(item.id);
-    stopEdit(item.id);
-  };
-  // ─── Bổ sung chuyến bên còn thiếu (2026-12-04): dòng chỉ có một bên → bên kia (có quyền Thêm ở Nhập liệu) bổ sung ───
-  const [supplement, setSupplement] = useState<{ item: ReconciliationItem; side: "t" | "m" } | null>(null);
   const supplementSide = (item: ReconciliationItem): "t" | "m" | null => {
     if ((item.backendRow as { merged?: boolean } | undefined)?.merged) return null;
     if (item.transportRecord && !item.miningRecord && perms["excavation-reports"]?.c) return "m";
@@ -187,7 +200,72 @@ export const ReconciliationComparisonTables: React.FC<
   };
   const startSupplement = (item: ReconciliationItem) => {
     const side = supplementSide(item);
-    if (side) setSupplement({ item, side });
+    if (!side) return;
+    // điền sẵn ô bên còn thiếu theo số liệu bên đã báo
+    setDirtyField(item, (d) => {
+      const src = (side === "m" ? d.transportRecord : d.miningRecord) as Record<string, unknown> | undefined;
+      const base = {
+        tripCount: src?.tripCount,
+        loadStatus: src?.loadStatus,
+        loadStatusNote: src?.loadStatusNote,
+        receivingPointName: src?.receivingPointName,
+        receivingFloor: src?.receivingFloor,
+      };
+      if (side === "m") d.miningRecord = { ...base, material: src?.cargoType } as unknown as typeof d.miningRecord;
+      else d.transportRecord = { ...base, cargoType: src?.material } as unknown as typeof d.transportRecord;
+    });
+    setSupplementing((prev) => new Map(prev).set(item.id, side));
+    startEdit(item);
+  };
+  const saveSupplement = async (item: ReconciliationItem, side: "t" | "m") => {
+    const dirty = dirtyRowsRef.current.get(item.id) ?? item;
+    const rec = (side === "m" ? dirty.miningRecord : dirty.transportRecord) as Record<string, unknown> | undefined;
+    const b = (item.backendRow ?? {}) as { transportReportTripId?: number; excavationReportTripId?: number };
+    const cargoName = String((side === "m" ? rec?.material : rec?.cargoType) ?? "");
+    const cargo = (masterData.rawCargoTypes as { id: number; name?: string }[] | undefined)?.find((c) => c.name === cargoName);
+    const pointName = String(rec?.receivingPointName ?? "");
+    const point = (masterData.rawReceivingPoints as { id: number; name?: string; code?: string }[] | undefined)?.find(
+      (p) => p.name === pointName || p.code === pointName,
+    );
+    const trips = Number(rec?.tripCount);
+    if (!Number.isInteger(trips) || trips < 1) {
+      toast.error("Số chuyến phải là số nguyên ≥ 1");
+      return;
+    }
+    const lv = loadStatusToLevel(rec?.loadStatus as string | undefined, rec?.loadStatusNote as string | undefined);
+    try {
+      await supplementMutation.mutateAsync({
+        sourceTransportTripId: side === "m" ? b.transportReportTripId : undefined,
+        sourceExcavationTripId: side === "t" ? b.excavationReportTripId : undefined,
+        cargoTypeId: cargo ? Number(cargo.id) : undefined,
+        tripCount: trips,
+        loadLevelType: lv.loadLevelType,
+        loadLevelCustomValue: lv.loadLevelCustomValue ?? undefined,
+        receivingPointId: point ? Number(point.id) : undefined,
+        receivingFloor: String(rec?.receivingFloor ?? "").trim() || undefined,
+      });
+      toast.success(`Đã bổ sung chuyến vào Nhập liệu ${side === "t" ? "Vận tải" : "Khai thác"}`);
+      clearDirtyRow(item.id);
+      stopEdit(item.id);
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } }; message?: string };
+      const msg = e.response?.data?.message || e.message || "lỗi không rõ";
+      if (/Thẻ lương/i.test(msg)) {
+        // xe chưa có phiếu Vận tải trong ca → cần chọn lái xe: mở form đầy đủ (điền sẵn)
+        toast.info(msg);
+        setSupplement({ item, side });
+        return;
+      }
+      toast.error(`Bổ sung thất bại: ${msg}`);
+    }
+  };
+  const saveEdit = async (item: ReconciliationItem) => {
+    const sup = supplementing.get(item.id);
+    if (sup) return saveSupplement(item, sup);
+    const dirty = dirtyRowsRef.current.get(item.id);
+    if (dirty) await onUpdateItem?.(dirty);
+    clearDirtyRow(item.id);
+    stopEdit(item.id);
   };
   const receivingPointOptions = useMemo(
     () => ((masterData as { receivingPointValues?: string[] }).receivingPointValues ?? []),
@@ -369,6 +447,17 @@ export const ReconciliationComparisonTables: React.FC<
   });
 
   // Gán các hàm chọn tất cả vào metaRef sau khi khởi tạo table
+  // Gom nhóm Thông tin chung trên TRANG đang xem (dòng đã xếp theo Số xe → Ngày → Ca → Máy xúc ở trang Đối chiếu)
+  const pageRows = table.getRowModel().rows;
+  const pageSpans = computeCommonSpans(
+    pageRows.map((r) => r.original),
+    (it) => {
+      const k = it.commonKey;
+      return [k.year, k.month, k.day, k.shift, k.vehicleNo, (it.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""].join("|");
+    },
+    (it, colId) => String(COMMON_SUB_FIELDS.find((f) => f.id === colId)?.render(it) ?? ""),
+  );
+
   metaRef.current.isAllSelected = table.getIsAllRowsSelected();
   metaRef.current.isSomeSelected = table.getIsSomeRowsSelected();
   metaRef.current.onToggleSelectAll = (checked: boolean) =>
@@ -465,9 +554,10 @@ export const ReconciliationComparisonTables: React.FC<
 
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => {
+              table.getRowModel().rows.map((row, rowIdx) => {
                 const item = row.original;
                 const isSelected = row.getIsSelected();
+                const spanInfo = pageSpans[rowIdx];
                 // Màu dòng theo luồng chủ dự án chốt 2026-09-09:
                 //   ĐỎ   = đang chờ ĐƠN VỊ sửa (còn ít nhất 1 bên bị yêu cầu sửa)
                 //   VÀNG = đang chờ THỐNG KÊ xử lý, gồm CẢ HAI tình huống:
@@ -500,6 +590,9 @@ export const ReconciliationComparisonTables: React.FC<
                   >
                     {row.getVisibleCells().map((cell, cellIdx) => {
                       const colId = cell.column.id;
+                      // GOM NHÓM: ô Thông tin chung nằm trong ô gộp của dòng trên → không vẽ
+                      const rowSpan = spanInfo?.spans[colId];
+                      if (rowSpan === 0) return null;
                       const isFirstCell = cellIdx === 0;
                       const isGroupTransport =
                         colId === "group_transport_data" ||
@@ -546,7 +639,15 @@ export const ReconciliationComparisonTables: React.FC<
                           data-zone={zoneOf(cell.column.parent?.id ?? cell.column.id)}
                           data-status={isSelected ? "selected" : isRevisionRequested ? "revision" : isAwaitingReapproval ? "reapproval" : undefined}
                           data-col={colId}
-                          className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden`}
+                          rowSpan={rowSpan && rowSpan > 1 ? rowSpan : undefined}
+                          className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden ${
+                            rowSpan && rowSpan > 1 ? "align-middle font-medium" : ""
+                          } ${
+                            // vạch đậm cuối nhóm (ô gộp kéo tới dòng cuối nhóm cũng nhận vạch)
+                            spanInfo && (spanInfo.groupEnd || (rowSpan && rowIdx + rowSpan - 1 < pageSpans.length && pageSpans[rowIdx + rowSpan - 1].groupEnd))
+                              ? "!border-b-2 !border-b-[#9fb6d6]"
+                              : ""
+                          }`}
                           style={{ width: cell.column.getSize(), minWidth: cell.column.getSize() }}
                         >
                           {flexRender(

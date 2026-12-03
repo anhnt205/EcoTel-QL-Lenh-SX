@@ -32,6 +32,8 @@ import {
   Layers,
   XCircle,
   Merge,
+  Undo2,
+  Save,
 } from "lucide-react";
 import { ReconciliationComparisonTables } from "../components/ReconciliationComparisonTables";
 import { RequestChangeModal } from "../components/RequestChangeModal";
@@ -106,8 +108,12 @@ export const ReconciliationPage: React.FC = () => {
   // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
   // 2026-12-04 (chủ dự án: "dùng chung 1 bảng thôi, xếp sẵn theo từng số xe, sau đó user sẽ gộp/ chỉnh sửa"): bỏ 2 phương
-  // án (bảng cộng tổng theo xe – máy xúc VehicleTripSummaryTable không còn hiện). Chỉ còn cách xem nhóm đã gộp: gộp / tách.
-  const [splitMerged, setSplitMerged] = useState(false);
+  // án (bảng cộng tổng theo xe – máy xúc VehicleTripSummaryTable không còn hiện).
+  // GỘP THỬ → TÁCH (hoàn tác) → LƯU (chủ dự án: "ấn tách chuyến thì hiện nút gộp, ấn gộp hiện tách như undo thôi", "cho thêm
+  // nút lưu nhé"): Gộp chuyến chỉ gộp TRÊN BẢNG (chưa lưu), Tách chuyến hoàn tác lần gộp gần nhất, Lưu mới ghi lên máy chủ.
+  const [pendingMerges, setPendingMerges] = useState<
+    { rowIds: string[]; transportTripIds: number[]; excavationTripIds: number[] }[]
+  >([]);
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
@@ -249,24 +255,56 @@ export const ReconciliationPage: React.FC = () => {
         String((a.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? "").localeCompare(
           String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""), "vi", { numeric: true }),
     );
-    return splitMerged ? sorted : groupMergedItems(sorted);
-  }, [baseFilteredRaw, splitMerged]);
+    // nhóm gộp THỬ (chưa lưu) gắn mã tạm "pending-n" → hiện một dòng như nhóm đã lưu, cột Chỉnh sửa ghi "Chưa lưu"
+    const pendingOf = new Map<string, number>();
+    pendingMerges.forEach((p, n) => p.rowIds.forEach((id) => pendingOf.set(id, n)));
+    const tagged = pendingOf.size
+      ? sorted.map((it) =>
+          pendingOf.has(it.id)
+            ? ({ ...it, backendRow: { ...(it.backendRow ?? {}), mergeGroup: `pending-${pendingOf.get(it.id)}` } } as ReconciliationItem)
+            : it,
+        )
+      : sorted;
+    return groupMergedItems(tagged);
+  }, [baseFilteredRaw, pendingMerges]);
 
-  const handleMergeSelected = async () => {
+  /** Gộp THỬ các dòng đã tick (kiểm đủ điều kiện, chưa ghi máy chủ). */
+  const handleMergeSelected = () => {
+    const staged = new Set(pendingMerges.flatMap((p) => p.rowIds));
     const selected = rawItems.filter((i) => rowSelection[i.id]);
+    if (selected.some((i) => staged.has(i.id))) {
+      toast.error("Có dòng đã gộp (chưa lưu) — bấm Tách chuyến để hoàn tác hoặc Lưu trước.");
+      return;
+    }
     const { problem, transportTripIds, excavationTripIds } = mergeProblem(selected);
     if (problem) {
       toast.error(`Chưa gộp được: ${problem}`);
       return;
     }
-    try {
-      await mergeMutation.mutateAsync({ transportTripIds, excavationTripIds });
-      setRowSelection({});
-      toast.success("Đã gộp chuyến — nhóm khớp, đã duyệt");
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } }; message?: string };
-      toast.error(`Chưa gộp được: ${e.response?.data?.message || e.message || "lỗi không rõ"}`);
+    setPendingMerges((prev) => [...prev, { rowIds: selected.map((i) => i.id), transportTripIds, excavationTripIds }]);
+    setRowSelection({});
+  };
+
+  /** Tách chuyến = hoàn tác lần gộp thử gần nhất. */
+  const handleUndoMerge = () => setPendingMerges((prev) => prev.slice(0, -1));
+
+  /** Lưu các nhóm gộp thử lên máy chủ (máy chủ kiểm lại; nhóm nào lỗi thì giữ lại để sửa). */
+  const handleSaveMerges = async () => {
+    const failed: typeof pendingMerges = [];
+    const errors: string[] = [];
+    for (const p of pendingMerges) {
+      try {
+        await mergeMutation.mutateAsync({ transportTripIds: p.transportTripIds, excavationTripIds: p.excavationTripIds });
+      } catch (err) {
+        const e = err as { response?: { data?: { message?: string } }; message?: string };
+        failed.push(p);
+        errors.push(e.response?.data?.message || e.message || "lỗi không rõ");
+      }
     }
+    setPendingMerges(failed);
+    const ok = pendingMerges.length - failed.length;
+    if (ok) toast.success(`Đã lưu ${ok} nhóm gộp — khớp, đã duyệt`);
+    if (failed.length) toast.error(`${failed.length} nhóm chưa lưu được: ${errors.join("; ")}`);
   };
 
   const handleUnmerge = async (group: string) => {
@@ -1059,37 +1097,44 @@ export const ReconciliationPage: React.FC = () => {
             {/* 2026-12-04 (chủ dự án: "dùng chung 1 bảng thôi, xếp sẵn theo từng số xe, sau đó user sẽ gộp/ chỉnh sửa"): bỏ 2
                 phương án; "cho nút gộp chuyến/tách chuyến để người dùng xem lại được" → nút chuyển XEM GỘP (một dòng/nhóm đã gộp) /
                 XEM TÁCH (từng chuyến trong nhóm) — chỉ đổi cách xem, không đổi dữ liệu (bỏ gộp thật ở cột Chỉnh sửa). */}
-            <div className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden text-xs font-semibold">
-              {(
-                [
-                  [false, "Xem gộp chuyến", "Nhóm đã gộp hiện MỘT dòng (tổng số chuyến hai bên)"],
-                  [true, "Xem tách chuyến", "Hiện từng chuyến trong các nhóm đã gộp để xem lại"],
-                ] as const
-              ).map(([v, label, tip]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => setSplitMerged(v)}
-                  title={tip}
-                  className={`h-8 px-3 ${splitMerged === v ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {selectedCount >= 2 && (canEditTransport || canEditMining) && (
-              <Button
-                onClick={() => void handleMergeSelected()}
-                disabled={mergeMutation.isPending}
-                title="Gộp các dòng đã tick: cùng Ngày, Ca, Số xe, Máy xúc; Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải giống nhau; tổng số chuyến hai bên bằng nhau (VD Vận tải 2 + 3, Khai thác 5) → cả nhóm khớp và được duyệt"
-                className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-              >
-                <Merge className="w-4 h-4" />
-                Gộp chuyến ({selectedCount})
-              </Button>
+            {(canEditTransport || canEditMining) && (
+              <>
+                {selectedCount >= 2 && (
+                  <Button
+                    onClick={handleMergeSelected}
+                    title="Gộp THỬ các dòng đã tick (chưa lưu): cùng Ngày, Ca, Số xe, Máy xúc; Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải giống nhau; tổng số chuyến hai bên bằng nhau (VD Vận tải 2 + 3, Khai thác 5)"
+                    className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                  >
+                    <Merge className="w-4 h-4" />
+                    Gộp chuyến ({selectedCount})
+                  </Button>
+                )}
+                {pendingMerges.length > 0 && (
+                  <>
+                    <Button
+                      onClick={handleUndoMerge}
+                      variant="outline"
+                      title="Hoàn tác lần gộp gần nhất (chưa lưu)"
+                      className="h-9 px-4 text-xs font-bold gap-2 border-amber-400 text-amber-700 hover:bg-amber-50 cursor-pointer"
+                    >
+                      <Undo2 className="w-4 h-4" />
+                      Tách chuyến
+                    </Button>
+                    <Button
+                      onClick={() => void handleSaveMerges()}
+                      disabled={mergeMutation.isPending}
+                      title="Lưu các nhóm đã gộp — cả nhóm khớp, được duyệt và tính sản lượng"
+                      className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" />
+                      Lưu ({pendingMerges.length})
+                    </Button>
+                  </>
+                )}
+              </>
             )}
             {/* 2026-11-30: Thống kê CHỈ XEM — không có thao tác hàng loạt */}
             {selectedCount > 0 && currentRole !== "ROLE_STATISTICIAN" && (

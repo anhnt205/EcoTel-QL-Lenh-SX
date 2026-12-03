@@ -649,24 +649,12 @@ export function createReconciliationColumns(
       id: "group_reconciliation_result",
       header: "KẾT QUẢ ĐỐI CHIẾU",
       columns: [
+        // 2026-12-04 (chủ dự án: "Cột Kết quả, hiện tick hay lỗi là được, không cần tách 2 cột thế"): MỘT cột — tick xanh =
+        // khớp / đã tính sản lượng, tam giác vàng = sai lệch, "?" tím = ghép cặp không chắc chắn
         {
-          id: "matched",
-          meta: { headerTitle: "Khớp" },
-          header: "Khớp",
-          cell: ({ row }) =>
-            meta().isMatched(row.original) ? (
-              <div className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400 flex items-center justify-center mx-auto font-bold">
-                <Check className="w-3.5 h-3.5 stroke-[3]" />
-              </div>
-            ) : (
-              <span className="text-gray-400">-</span>
-            ),
-          size: 60,
-        },
-        {
-          id: "mismatched",
-          meta: { headerTitle: "Sai lệch" },
-          header: "Sai lệch",
+          id: "result",
+          meta: { headerTitle: "Kết quả" },
+          header: "Kết quả",
           cell: ({ row }) => {
             const bRow = row.original.backendRow;
             const hasHistory =
@@ -700,11 +688,13 @@ export function createReconciliationColumns(
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
                 ) : !meta().isMatched(row.original) ? (
-                  <div className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 flex items-center justify-center">
+                  <div className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 flex items-center justify-center" title="Sai lệch / thiếu một bên">
                     <AlertTriangle className="w-3.5 h-3.5 fill-amber-500 text-amber-100" />
                   </div>
                 ) : (
-                  <span className="text-gray-400">-</span>
+                  <div className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400 flex items-center justify-center" title="Khớp">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </div>
                 )}
                 {hasHistory && (
                   <ReconciliationHistoryPopover
@@ -761,8 +751,15 @@ export function createReconciliationColumns(
             // Nhóm GỘP CHUYẾN do người dùng gộp (2026-12-04): khớp + đã duyệt; muốn sửa từng chuyến thì Bỏ gộp
             const merged = item.backendRow as { merged?: boolean; mergeGroup?: string; mergedVt?: number; mergedKt?: number } | undefined;
             if (merged?.mergeGroup) {
-              // dòng gộp (Xem gộp) hoặc từng chuyến của nhóm (Xem tách)
               const g = merged.mergeGroup;
+              if (g.startsWith("pending-")) {
+                // gộp THỬ trên bảng, chưa lưu — Tách chuyến (hoàn tác) / Lưu ở thanh trên bảng
+                return (
+                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-400" title="Đã gộp trên bảng — bấm Lưu để ghi, Tách chuyến để hoàn tác">
+                    Gộp · chưa lưu
+                  </span>
+                );
+              }
               return (
                 <div
                   className="flex items-center justify-center gap-1"
