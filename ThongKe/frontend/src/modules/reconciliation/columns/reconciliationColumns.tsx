@@ -257,6 +257,8 @@ export interface ReconciliationColumnsMeta {
   canEditAnySide: (item: ReconciliationItem) => boolean;
   /** Bên được BỔ SUNG chuyến (dòng chỉ có một bên, người dùng có quyền Thêm ở Nhập liệu bên còn thiếu) — 2026-12-04. */
   supplementSide: (item: ReconciliationItem) => "t" | "m" | null;
+  /** Dòng thuộc nhóm KHỚP TỔNG (cùng ngày/ca/xe/máy xúc, tổng chuyến hai bên bằng nhau, các trường trùng) — 2026-12-04 */
+  isGroupMatched: (item: ReconciliationItem) => boolean;
   startSupplement: (item: ReconciliationItem) => void;
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
@@ -675,7 +677,8 @@ export function createReconciliationColumns(
             // sửa cho cặp này, FE phải cảnh báo RIÊNG (khác hẳn tam giác "sai
             // lệch" thường — đây không phải lỗi số liệu mà là không chắc
             // chắn đúng cặp). Quality Gate lượt 4 của Codex, 2026-09-15.
-            const isAmbiguous = !!bRow?.pairingAmbiguous && !isApproved;
+            // nhóm khớp TỔNG thì không cảnh báo "ghép không chắc" nữa — đã so được ở mức nhóm (2026-12-04)
+            const isAmbiguous = !!bRow?.pairingAmbiguous && !isApproved && !meta().isGroupMatched(row.original);
             return (
               <div className="flex items-center justify-center gap-1">
                 {isAmbiguous ? (
@@ -689,6 +692,14 @@ export function createReconciliationColumns(
                   <div
                     className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center"
                     title="Khớp — đã tính sản lượng"
+                  >
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </div>
+                ) : !meta().isMatched(row.original) && meta().isGroupMatched(row.original) ? (
+                  // 2026-12-04: nhóm khớp TỔNG (vd VT 2+4+3 = KT 9) — tick gợi ý, người dùng tự tick dòng rồi bấm Duyệt
+                  <div
+                    className="w-5 h-5 rounded-full bg-teal-100 text-teal-700 ring-1 ring-teal-400 dark:bg-teal-950 dark:text-teal-300 flex items-center justify-center"
+                    title="Khớp TỔNG nhóm (cùng ngày, ca, xe, máy xúc): tổng số chuyến hai bên bằng nhau, Loại hàng / Roda / Nơi nhận tải / Tầng nhận tải trùng nhau — tick các dòng rồi bấm Duyệt"
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>

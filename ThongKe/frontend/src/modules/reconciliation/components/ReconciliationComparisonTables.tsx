@@ -27,6 +27,7 @@ import { useSupplementTripMutation } from "../services/reconciliation.service";
 import { loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { computeCommonSpans } from "../columns/reconSpans";
+import { groupMatchedIds } from "../columns/reconGroupMatch";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
@@ -375,6 +376,8 @@ export const ReconciliationComparisonTables: React.FC<
   // ─── metaRef: nơi DUY NHẤT chứa các giá trị "hay đổi" mà cell cần đọc ───
   // Cập nhật ngay trong thân render (không cần useEffect) nên luôn là giá
   // trị mới nhất tại thời điểm React gọi cell() để vẽ lại UI.
+  // Nhóm khớp TỔNG trên toàn bộ dòng đang lọc (không chỉ trang hiện tại) — tick gợi ý ở cột Kết quả (2026-12-04)
+  const groupMatched = useMemo(() => groupMatchedIds(items), [items]);
   const metaRef = useRef<ReconciliationColumnsMeta>(null as any);
   metaRef.current = {
     currentRole,
@@ -407,6 +410,7 @@ export const ReconciliationComparisonTables: React.FC<
     receivingPointOptions,
     supplementSide,
     startSupplement,
+    isGroupMatched: (item: ReconciliationItem) => groupMatched.has(item.id),
   };
 
   // ─── Column Definitions ─────────────────────────────────────────────────
