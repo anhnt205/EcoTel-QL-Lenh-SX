@@ -57,6 +57,8 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
     Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
             LocalDate reportDate, Long shiftId, Long vehicleId, Long employeeId);
 
+    /** Phiếu Vận tải của xe trong ca (mọi Thẻ lương) — bổ sung chuyến từ Đối chiếu lấy lái xe theo phiếu đã có (2026-12-04). */
+    List<TransportReport> findByReportDateAndShiftIdAndVehicleId(LocalDate reportDate, Long shiftId, Long vehicleId);
 
     @Query("""
     SELECT r.id FROM TransportReport r

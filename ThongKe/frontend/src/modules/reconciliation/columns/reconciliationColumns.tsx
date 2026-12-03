@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, Save, X } from "lucide-react";
+import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
@@ -247,6 +247,9 @@ export interface ReconciliationColumnsMeta {
   canEdit: (item: ReconciliationItem, side: "t" | "m") => boolean;
   isEditing: (item: ReconciliationItem) => boolean;
   canEditAnySide: (item: ReconciliationItem) => boolean;
+  /** Bên được BỔ SUNG chuyến (dòng chỉ có một bên, người dùng có quyền Thêm ở Nhập liệu bên còn thiếu) — 2026-12-04. */
+  supplementSide: (item: ReconciliationItem) => "t" | "m" | null;
+  startSupplement: (item: ReconciliationItem) => void;
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
   saveEdit: (item: ReconciliationItem) => Promise<void>;
@@ -759,10 +762,32 @@ export function createReconciliationColumns(
                 </span>
               );
             }
+            const merged = (item.backendRow as { merged?: boolean; mergedRows?: number } | undefined);
+            if (merged?.merged) {
+              return (
+                <span className="text-[11px] text-gray-500" title="Dòng gộp chỉ để xem — bỏ tick Gộp chuyến để sửa / bổ sung từng chuyến">
+                  Gộp {merged.mergedRows} dòng
+                </span>
+              );
+            }
+            const sup = m.supplementSide(item);
+            const supBtn = sup ? (
+              <Button
+                size="sm"
+                onClick={() => m.startSupplement(item)}
+                className="h-7 px-2.5 text-xs font-semibold gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                title={`Thêm chuyến ${sup === "t" ? "Vận tải" : "Khai thác"} còn thiếu — ghi thẳng vào Nhập liệu ${sup === "t" ? "Vận tải" : "Khai thác"}`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Bổ sung {sup === "t" ? "VT" : "KT"}
+              </Button>
+            ) : null;
             if (!m.canEditAnySide(item)) {
-              return <span className="text-xs text-gray-400" title="Bạn không có quyền Sửa ở Nhập liệu Vận tải / Khai thác">-</span>;
+              return supBtn ?? <span className="text-xs text-gray-400" title="Bạn không có quyền Sửa ở Nhập liệu Vận tải / Khai thác">-</span>;
             }
             return (
+              <div className="flex items-center justify-center gap-1.5">
+              {supBtn}
               <Button
                 size="sm"
                 variant="outline"
@@ -772,9 +797,10 @@ export function createReconciliationColumns(
                 <Pencil className="w-3.5 h-3.5" />
                 Sửa
               </Button>
+              </div>
             );
           },
-          size: 130,
+          size: 190,
         },
       ],
     },

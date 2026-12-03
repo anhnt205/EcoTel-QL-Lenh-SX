@@ -239,6 +239,11 @@ export const reconciliationService = {
     await axiosInstance.post(API.RECONCILIATION.TRIPS_RESUBMIT, payload);
   },
 
+  // POST /api/reconciliation/supplement — bổ sung chuyến bên còn thiếu, ghi vào Nhập liệu bên đó (2026-12-04)
+  supplementTrip: async (payload: ReconciliationSupplementRequest): Promise<void> => {
+    await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/supplement`, payload);
+  },
+
   // GET /api/reconciliation/history (Xem lịch sử các lần yêu cầu sửa trước)
   getHistory: async (params: {
     transportReportTripId?: number;
@@ -352,6 +357,31 @@ export function useUpdateReconciliationTripsBulkMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: ReconciliationTripUpdateRequest[]) => reconciliationService.updateTripsBulk(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
+    },
+  });
+}
+
+export interface ReconciliationSupplementRequest {
+  sourceTransportTripId?: number;
+  sourceExcavationTripId?: number;
+  cargoTypeId?: number;
+  tripCount?: number;
+  loadLevelType?: "FULL_LOAD" | "RODA_2_3" | "OTHER";
+  loadLevelCustomValue?: string;
+  receivingPointId?: number;
+  receivingFloor?: string;
+  excavationAreaId?: number;
+  unloadingPointId?: number;
+  unloadingFloor?: string;
+  employeeId?: number;
+}
+
+export function useSupplementTripMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: ReconciliationSupplementRequest) => reconciliationService.supplementTrip(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
     },

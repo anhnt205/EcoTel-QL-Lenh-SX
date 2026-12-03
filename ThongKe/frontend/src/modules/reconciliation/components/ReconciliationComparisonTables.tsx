@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { useRoleStore } from "@/stores/useRoleStore";
 import { RequestChangeModal } from "./RequestChangeModal";
+import { SupplementTripModal } from "./SupplementTripModal";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
@@ -173,6 +174,18 @@ export const ReconciliationComparisonTables: React.FC<
     clearDirtyRow(item.id);
     stopEdit(item.id);
   };
+  // ─── Bổ sung chuyến bên còn thiếu (2026-12-04): dòng chỉ có một bên → bên kia (có quyền Thêm ở Nhập liệu) bổ sung ───
+  const [supplement, setSupplement] = useState<{ item: ReconciliationItem; side: "t" | "m" } | null>(null);
+  const supplementSide = (item: ReconciliationItem): "t" | "m" | null => {
+    if ((item.backendRow as { merged?: boolean } | undefined)?.merged) return null;
+    if (item.transportRecord && !item.miningRecord && perms["excavation-reports"]?.c) return "m";
+    if (item.miningRecord && !item.transportRecord && perms["transport-reports"]?.c) return "t";
+    return null;
+  };
+  const startSupplement = (item: ReconciliationItem) => {
+    const side = supplementSide(item);
+    if (side) setSupplement({ item, side });
+  };
   const receivingPointOptions = useMemo(
     () => ((masterData as { receivingPointValues?: string[] }).receivingPointValues ?? []),
     [masterData],
@@ -314,6 +327,8 @@ export const ReconciliationComparisonTables: React.FC<
     cancelEdit,
     saveEdit,
     receivingPointOptions,
+    supplementSide,
+    startSupplement,
   };
 
   // ─── Column Definitions ─────────────────────────────────────────────────
@@ -631,6 +646,7 @@ export const ReconciliationComparisonTables: React.FC<
           toast.success("Đã gửi yêu cầu chỉnh sửa đến đơn vị!");
         }}
       />
+      <SupplementTripModal item={supplement?.item ?? null} side={supplement?.side ?? null} onClose={() => setSupplement(null)} />
     </div>
   );
 };

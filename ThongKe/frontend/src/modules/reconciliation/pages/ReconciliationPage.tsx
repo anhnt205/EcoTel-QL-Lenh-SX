@@ -37,6 +37,7 @@ import { VehicleTripSummaryTable } from "../components/VehicleTripSummaryTable";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
+import { mergeReconItems } from "../columns/reconMerge";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -205,7 +206,10 @@ export const ReconciliationPage: React.FC = () => {
     return Array.from(set);
   }, [rawVehicles, rawItems]);
 
-  const baseFilteredItems = useMemo(() => {
+  // 2026-12-04 (chủ dự án: "nên cho nút tick gộp chuyến, ví dụ như bên vận tải báo rời 9 chuyến, còn khai thác báo tổng 9
+  // chuyến"): tick → mỗi bên cộng dồn các dòng cùng Ngày + Ca + Số xe + Máy xúc + Loại hàng + Roda + Nơi nhận tải + Tầng nhận tải
+  const [mergeTrips, setMergeTrips] = useState(false);
+  const baseFilteredRaw = useMemo(() => {
     return rawItems.filter((item) => {
       if (selectedShifts.length > 0) {
         const itemShift = item.commonKey.shift || "";
@@ -228,6 +232,10 @@ export const ReconciliationPage: React.FC = () => {
       return true;
     });
   }, [rawItems, selectedShifts, selectedVehicles, searchKeyword]);
+  const baseFilteredItems = useMemo(
+    () => (mergeTrips ? mergeReconItems(baseFilteredRaw) : baseFilteredRaw),
+    [baseFilteredRaw, mergeTrips],
+  );
 
   const displayItems = useMemo(() => {
     if (cardFilter === "pending") {
@@ -1029,6 +1037,23 @@ export const ReconciliationPage: React.FC = () => {
                 </button>
               ))}
             </div>
+            {viewMode === "trips" && (
+              <label
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer select-none"
+                title="Cộng dồn số chuyến mỗi bên theo Ngày + Ca + Số xe + Máy xúc + Loại hàng + Roda + Nơi nhận tải + Tầng nhận tải (VD: Vận tải báo rời 2+4+3, Khai thác báo tổng 9 → một dòng 9 | 9). Dòng gộp chỉ để xem."
+              >
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-blue-600"
+                  checked={mergeTrips}
+                  onChange={(e) => {
+                    setMergeTrips(e.target.checked);
+                    setRowSelection({});
+                  }}
+                />
+                Gộp chuyến
+              </label>
+            )}
           </div>
 
           <div className={`flex items-center gap-2.5 ml-auto ${viewMode === "vehicles" ? "hidden" : ""}`}>

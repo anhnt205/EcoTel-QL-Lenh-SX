@@ -28,6 +28,7 @@ import java.util.List;
 public class ReconciliationController {
 
     private final ReconciliationService reconciliationService;
+    private final com.ecotel.thong_ke_cao_son.service.ReconciliationSupplementService reconciliationSupplementService;
 
     @GetMapping
     public ApiResponse<PageResponse<ReconciliationRowResponse>> search(
@@ -84,6 +85,14 @@ public class ReconciliationController {
     public ApiResponse<Void> updateTrips(
             @Valid @RequestBody List<@Valid ReconciliationTripUpdateRequest> requests) {
         reconciliationService.updateTrips(requests);
+        return ApiResponse.success(null);
+    }
+
+    /** Bổ sung chuyến bên còn thiếu ngay từ Đối chiếu → ghi vào Nhập liệu bên đó (2026-12-04). Quyền Thêm kiểm ở service. */
+    @PostMapping("/supplement")
+    public ApiResponse<Void> supplement(
+            @Valid @RequestBody com.ecotel.thong_ke_cao_son.dto.request.ReconciliationSupplementRequest request) {
+        reconciliationSupplementService.supplement(request);
         return ApiResponse.success(null);
     }
 

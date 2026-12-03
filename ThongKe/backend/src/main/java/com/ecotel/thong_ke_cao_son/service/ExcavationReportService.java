@@ -230,6 +230,45 @@ public class ExcavationReportService {
         return toFullResponse(report);
     }
 
+    /**
+     * BỔ SUNG CHUYẾN TỪ ĐỐI CHIẾU (2026-12-04, chủ dự án: "cho thêm phương án để 1 trong 2 bên bổ sung chuyến ấy, bổ sung thẳng
+     * vào bảng này rồi ăn ngược ra bảng báo chuyến"). Phiếu Khai thác cùng Ngày + Ca + Máy xúc + Thẻ lương (trống nếu không có)
+     * + Tầng xúc (so theo số) đã có → THÊM CHUYẾN vào phiếu đó; chưa có thì tạo phiếu mới như {@link #create}.
+     */
+    @Transactional
+    public ExcavationReportResponse createOrAppend(ExcavationReportRequest request) {
+        List<ExcavationReport> candidates = request.getEmployeeId() != null
+                ? excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
+                        request.getReportDate(), request.getShiftId(), request.getExcavatorDeviceId(), request.getEmployeeId())
+                        .map(List::of).orElse(List.of())
+                : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
+                        request.getReportDate(), request.getShiftId(), request.getExcavatorDeviceId());
+        String floor = floorKey(request.getExcavationFloor());
+        ExcavationReport existing = candidates.stream()
+                .filter(r -> floorKey(r.getExcavationFloor()).equals(floor))
+                .findFirst().orElse(null);
+        if (existing == null) return create(request);
+        assertReportAccess(existing);
+        assertEditable(existing.getReportDate());
+        User creator = currentCreator();
+        for (ExcavationReportTripRequest tripReq : request.getTrips()) {
+            ExcavationReportTrip trip = buildTrip(existing, tripReq);
+            trip.setCreatedBy(creator);
+            existing.getTrips().add(trip);
+        }
+        excavationReportRepository.save(existing);
+        reconciliationEventPublisher.publishChanged();
+        return toFullResponse(existing);
+    }
+
+    /** Tầng so theo SỐ: "+310" = "310"; trống = "". */
+    static String floorKey(String v) {
+        if (v == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[-+]?\\d+(?:[.,]\\d+)?").matcher(v.trim());
+        if (!m.find()) return v.trim().toLowerCase();
+        return new java.math.BigDecimal(m.group().replace(",", ".")).stripTrailingZeros().toPlainString();
+    }
+
     @Transactional
     public ExcavationReportResponse update(Long id, ExcavationReportRequest request) {
         ExcavationReport report = excavationReportRepository.findById(id)
