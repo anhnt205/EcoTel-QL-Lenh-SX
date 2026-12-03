@@ -81,7 +81,7 @@ lấn thời gian.
   - ô **V1** = `645/6730` → khai một dòng cột ST2, Xít (tấn) 645, Than xít (tấn) 6730.
 - Nơi chuyển đến STTT1 và STTT2 **chưa có trong danh mục Nơi dỡ tải**. Cần thêm hai nơi này trước khi khai hệ số.
 - Ô **S4** = 2,617 (chia ra Xít (m3)) **không nằm ở danh mục này**. Giá trị đó chính là **Hệ số đá thải** của khu vực Cao Sơn,
-  đã có danh mục riêng (Danh mục khác → Hệ số đá thải). Danh mục này hiện **chưa có dòng nào**, nên Xít (m3) đang để trống.
+  đã có danh mục riêng (Danh mục khác → Hệ số đá thải). Từ 2026-12-04 đã nạp **2,617** (ô S4 sheet THAN) cho CS và KC, tháng 01–12/2026. Hệ số xít: chỉ Nơi chuyển đến **STTT1** (cột ST1) và **STTT2** (cột ST2) bị trừ xít — "STTT" không tính xít, giống Excel.
 
 ### 5.2 Hệ số tách bùn theo xe
 
