@@ -71,12 +71,13 @@ public class ReconciliationService {
         excavationTrips.forEach(et -> eBy.computeIfAbsent(buildExcavationKey(et), k -> new ArrayList<>()).add(et));
         Set<String> keys = new LinkedHashSet<>(tBy.keySet());
         keys.addAll(eBy.keySet());
+        Set<String> myVehicles = myVehicleShiftKeys(transportTrips);
 
         List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse> out = new ArrayList<>();
         for (String key : keys) {
             List<TransportReportTrip> ts = tBy.getOrDefault(key, List.of());
             List<ExcavationReportTrip> es = eBy.getOrDefault(key, List.of());
-            boolean visible = ts.stream().anyMatch(t -> canSeeRow(t, null)) || es.stream().anyMatch(e -> canSeeRow(null, e));
+            boolean visible = ts.stream().anyMatch(t -> canSeeRow(t, null)) || es.stream().anyMatch(e -> canSeeRow(null, e, myVehicles));
             if (!visible) continue;
             Integer tSum = ts.isEmpty() ? null : ts.stream().mapToInt(t -> t.getTripCount() == null ? 0 : t.getTripCount()).sum();
             Integer eSum = es.isEmpty() ? null : es.stream().mapToInt(e -> e.getTripCount() == null ? 0 : e.getTripCount()).sum();
@@ -172,11 +173,12 @@ public class ReconciliationService {
         allKeys.addAll(transportByKey.keySet());
         allKeys.addAll(excavationByKey.keySet());
 
+        Set<String> myVehicles = myVehicleShiftKeys(transportTrips);
         for (String key : allKeys) {
             List<TransportReportTrip> tGroup = transportByKey.getOrDefault(key, List.of());
             List<ExcavationReportTrip> eGroup = excavationByKey.getOrDefault(key, List.of());
             for (PairResult pair : pairGroup(tGroup, eGroup)) {
-                if (!canSeeRow(pair.transport(), pair.excavation())) {
+                if (!canSeeRow(pair.transport(), pair.excavation(), myVehicles)) {
                     continue;
                 }
                 rows.add(buildRow(pair.transport(), pair.excavation(), pair.ambiguous(),
@@ -360,23 +362,59 @@ public class ReconciliationService {
      * nào (trong số các bên THỰC SỰ tồn tại ở dòng đó) thuộc đơn vị mình.
      */
     private boolean canSeeRow(TransportReportTrip tt, ExcavationReportTrip et) {
+        return canSeeRow(tt, et, Set.of());
+    }
+
+    /**
+     * {@code myVehicleShiftKeys}: (ngày_ca_số xe) mà ĐƠN VỊ người đang đăng nhập đã báo chuyến Vận tải — 2026-12-03 (chủ
+     * dự án: "vận tải báo chuyến cho xe 938, 939, 940, thì sẽ nhìn được số chuyến bên khai thác báo cho 3 xe này để đối
+     * chiếu", "nhìn thấy được ở phần đối chiếu"): chuyến Khai thác của các xe đó cùng ngày/ca cũng hiện, kể cả khi không
+     * ghép được cặp (khác máy xúc).
+     */
+    private boolean canSeeRow(TransportReportTrip tt, ExcavationReportTrip et, Set<String> myVehicleShiftKeys) {
         AppUserDetails user = SecurityUtils.currentUser();
         if (user == null || user.hasFullDataScope()) {
             return true;
         }
-        boolean transportOk = tt != null && user.canAccessDepartment(
-                tt.getTransportReport().getVehicle().getDepartment() != null
-                        ? tt.getTransportReport().getVehicle().getDepartment().getId() : null);
-        boolean excavationOk = et != null && user.canAccessDepartment(
-                et.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                        ? et.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+        boolean transportOk = tt != null && user.canAccessDepartment(transportDepartmentId(tt));
+        boolean excavationOk = et != null && (user.canAccessDepartment(excavationDepartmentId(et))
+                || myVehicleShiftKeys.contains(vehicleShiftKey(et)));
         return transportOk || excavationOk;
+    }
+
+    /** Đơn vị của chuyến Vận tải: đơn vị người nhập (2026-12-03), chuyến cũ chưa ghi người nhập → đơn vị của xe. */
+    private static Long transportDepartmentId(TransportReportTrip tt) {
+        return TripOwnership.scopeDepartmentId(tt.getCreatedBy(), tt.getTransportReport().getVehicle().getDepartment());
+    }
+
+    /** Đơn vị của chuyến Khai thác: đơn vị người nhập (2026-12-03), chuyến cũ chưa ghi người nhập → đơn vị của máy xúc. */
+    private static Long excavationDepartmentId(ExcavationReportTrip et) {
+        return TripOwnership.scopeDepartmentId(et.getCreatedBy(), et.getExcavationReport().getExcavatorDevice().getDepartment());
+    }
+
+    private static String vehicleShiftKey(TransportReportTrip tt) {
+        TransportReport h = tt.getTransportReport();
+        return h.getReportDate() + "_" + h.getShift().getId() + "_" + h.getVehicle().getId();
+    }
+
+    private static String vehicleShiftKey(ExcavationReportTrip et) {
+        ExcavationReport h = et.getExcavationReport();
+        return h.getReportDate() + "_" + h.getShift().getId() + "_" + (et.getVehicle() != null ? et.getVehicle().getId() : null);
+    }
+
+    /** (ngày_ca_số xe) đơn vị người đang đăng nhập đã báo Vận tải — tài khoản thấy toàn bộ thì không cần (trả rỗng). */
+    private Set<String> myVehicleShiftKeys(List<TransportReportTrip> transportTrips) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user == null || user.hasFullDataScope()) return Set.of();
+        return transportTrips.stream()
+                .filter(t -> user.canAccessDepartment(transportDepartmentId(t)))
+                .map(ReconciliationService::vehicleShiftKey)
+                .collect(Collectors.toSet());
     }
 
     private void assertTransportTripAccess(TransportReportTrip trip) {
         AppUserDetails user = SecurityUtils.currentUser();
-        Long deptId = trip.getTransportReport().getVehicle().getDepartment() != null
-                ? trip.getTransportReport().getVehicle().getDepartment().getId() : null;
+        Long deptId = transportDepartmentId(trip);
         if (user == null || !user.canAccessDepartment(deptId)) {
             throw new ForbiddenException("Không có quyền truy cập dữ liệu Vận tải của đơn vị khác");
         }
@@ -384,8 +422,7 @@ public class ReconciliationService {
 
     private void assertExcavationTripAccess(ExcavationReportTrip trip) {
         AppUserDetails user = SecurityUtils.currentUser();
-        Long deptId = trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null;
+        Long deptId = excavationDepartmentId(trip);
         if (user == null || !user.canAccessDepartment(deptId)) {
             throw new ForbiddenException("Không có quyền truy cập dữ liệu Khai thác của đơn vị khác");
         }

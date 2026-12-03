@@ -37,6 +37,20 @@ class TripOwnershipTest {
     }
 
     @Test
+    void donViCuaChuyenLaDonViNguoiNhapChuyenCuTheoXe() {
+        com.ecotel.thong_ke_cao_son.model.Department vt1 = new com.ecotel.thong_ke_cao_son.model.Department();
+        vt1.setId(1L);
+        com.ecotel.thong_ke_cao_son.model.Department xe = new com.ecotel.thong_ke_cao_son.model.Department();
+        xe.setId(3L);
+        User a = user(1, Role.EMPLOYEE, "1234", "A");
+        a.setDepartment(vt1);
+        assertThat(TripOwnership.scopeDepartmentId(a, xe)).isEqualTo(1L);     // theo người nhập
+        assertThat(TripOwnership.scopeDepartmentId(null, xe)).isEqualTo(3L);  // chuyến cũ → đơn vị xe
+        assertThat(TripOwnership.scopeDepartmentId(user(2, Role.EMPLOYEE, "1", "B"), xe)).isEqualTo(3L); // người nhập chưa gán đơn vị
+        assertThat(TripOwnership.scopeDepartmentId(null, null)).isNull();
+    }
+
+    @Test
     void nhanTheLuongTen() {
         assertThat(TripOwnership.label(user(1, Role.EMPLOYEE, "5769", "Lê Văn Thắng"))).isEqualTo("5769 - Lê Văn Thắng");
         assertThat(TripOwnership.label(user(1, Role.EMPLOYEE, null, "Lê Văn Thắng"))).isEqualTo("Lê Văn Thắng");

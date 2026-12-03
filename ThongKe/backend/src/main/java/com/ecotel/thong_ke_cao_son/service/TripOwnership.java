@@ -53,6 +53,16 @@ public class TripOwnership {
         return Objects.equals(me.getId(), createdBy.getId());
     }
 
+    /**
+     * Đơn vị "sở hữu" chuyến để lọc XEM — 2026-12-03 (chủ dự án: "lấy theo đơn vị của người nhập nhé, lái xe và người
+     * nhập thường thuộc 1 đơn vị"): đơn vị của NGƯỜI NHẬP chuyến; chuyến cũ chưa ghi người nhập (hoặc người nhập chưa gán
+     * đơn vị) thì như trước — đơn vị của xe (Vận tải) / máy xúc (Khai thác), truyền qua {@code fallback}.
+     */
+    public static Long scopeDepartmentId(User createdBy, com.ecotel.thong_ke_cao_son.model.Department fallback) {
+        if (createdBy != null && createdBy.getDepartment() != null) return createdBy.getDepartment().getId();
+        return fallback != null ? fallback.getId() : null;
+    }
+
     /** Ném 403 nếu người đang đăng nhập không được {@code action} ("sửa"/"xoá") chuyến do {@code createdBy} nhập. */
     public void assertCanModify(User createdBy, String action) {
         if (createdBy == null) return;

@@ -32,3 +32,20 @@ describe("Người nhập chuyến", () => {
     expect(enteredByLabel(null, null)).toBe("");
   });
 });
+
+// 2026-12-03 — chọn chuyến của người khác thì làm mờ Chỉnh sửa / Xóa
+import { lockedReasonFor } from "../src/modules/dataentry/shared/constants";
+describe("Chỉ người nhập được sửa/xoá", () => {
+  const rows = [
+    { id: "1", canModify: true, enteredBy: "1234 - Tôi" },
+    { id: "2", canModify: false, enteredBy: "5769 - Lê Văn Thắng" },
+    { id: "3" }, // chuyến cũ chưa ghi người nhập
+  ];
+  it("chỉ chọn chuyến của mình / chuyến cũ → được sửa", () => {
+    expect(lockedReasonFor(rows, new Set(["1", "3"]))).toBeUndefined();
+    expect(lockedReasonFor(rows, new Set())).toBeUndefined();
+  });
+  it("có chuyến người khác → nêu tên người nhập", () => {
+    expect(lockedReasonFor(rows, new Set(["1", "2"]))).toContain("5769 - Lê Văn Thắng");
+  });
+});

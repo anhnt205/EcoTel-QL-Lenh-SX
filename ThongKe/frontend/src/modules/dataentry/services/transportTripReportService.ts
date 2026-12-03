@@ -122,6 +122,7 @@ export interface TransportReportTripResponse {
   averageLift?: number | null; // Nâng tải bình quân (2026-12-03)
   createdBySalaryCode?: string | null; // Người nhập chuyến (2026-12-03) — chuyến cũ null
   createdByFullName?: string | null;
+  canModify?: boolean | null; // người đang đăng nhập được sửa/xoá chuyến này (2026-12-03)
   weighedWeightTon?: number | null;
   provisionalModel?: number | null;
   provisionalDensity?: number | null;

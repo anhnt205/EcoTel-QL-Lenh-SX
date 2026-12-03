@@ -13,6 +13,9 @@ import java.util.Optional;
 
 public interface TransportReportRepository extends JpaRepository<TransportReport, Long> {
 
+    // 2026-12-03 (chủ dự án: "lấy theo đơn vị của người nhập nhé, lái xe và người nhập thường thuộc 1 đơn vị"):
+    // phiếu thuộc đơn vị NGƯỜI NHẬP chuyến; phiếu cũ chưa ghi người nhập (hoặc người nhập chưa gán đơn vị) vẫn theo
+    // đơn vị của xe như trước.
     // `:departmentId` NULL = tài khoản full-scope, không lọc. Tài khoản
     // scoped luôn có departmentId thật (currentScopeDepartmentId() ở
     // TransportReportService fail-closed trước khi gọi query này nếu tài
@@ -25,7 +28,12 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
     WHERE r.reportDate BETWEEN :fromDate AND :toDate
       AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
       AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
-      AND (:departmentId IS NULL OR r.vehicle.department.id = :departmentId)
+      AND (:departmentId IS NULL
+           OR EXISTS (SELECT t.id FROM TransportReportTrip t
+                      WHERE t.transportReport = r AND t.createdBy.department.id = :departmentId)
+           OR (r.vehicle.department.id = :departmentId
+               AND NOT EXISTS (SELECT t2.id FROM TransportReportTrip t2
+                               WHERE t2.transportReport = r AND t2.createdBy.department IS NOT NULL)))
     ORDER BY r.reportDate DESC, r.id DESC
     """)
     Page<Long> searchIds(
@@ -55,7 +63,12 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
     WHERE r.reportDate BETWEEN :fromDate AND :toDate
       AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
       AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
-      AND (:departmentId IS NULL OR r.vehicle.department.id = :departmentId)
+      AND (:departmentId IS NULL
+           OR EXISTS (SELECT t.id FROM TransportReportTrip t
+                      WHERE t.transportReport = r AND t.createdBy.department.id = :departmentId)
+           OR (r.vehicle.department.id = :departmentId
+               AND NOT EXISTS (SELECT t2.id FROM TransportReportTrip t2
+                               WHERE t2.transportReport = r AND t2.createdBy.department IS NOT NULL)))
     ORDER BY r.reportDate DESC, r.id DESC
     """)
     List<Long> searchAllIds(

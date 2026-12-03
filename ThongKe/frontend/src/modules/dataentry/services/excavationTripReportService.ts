@@ -96,6 +96,7 @@ export interface ExcavationReportTripResponse {
   revisionNote?: string | null;
   createdBySalaryCode?: string | null; // Người nhập chuyến (2026-12-03) — chuyến cũ null
   createdByFullName?: string | null;
+  canModify?: boolean | null; // người đang đăng nhập được sửa/xoá chuyến này (2026-12-03)
   vehicleId?: number;
   vehicleCode?: string;
   vehicleName?: string;

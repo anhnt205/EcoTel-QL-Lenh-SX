@@ -83,5 +83,6 @@ public interface TransportReportMapper {
     @Mapping(target = "seamGroupName", source = "loadingPoint.seamGroup.name")
     @Mapping(target = "createdBySalaryCode", source = "createdBy.salaryCode")
     @Mapping(target = "createdByFullName", source = "createdBy.fullName")
+    @Mapping(target = "canModify", ignore = true)
     TransportReportTripResponse toTripResponse(TransportReportTrip trip);
 }

@@ -13,6 +13,7 @@ import java.util.Optional;
 
 public interface ExcavationReportRepository extends JpaRepository<ExcavationReport, Long> {
 
+    // 2026-12-03 (chủ dự án): phiếu thuộc đơn vị NGƯỜI NHẬP chuyến; phiếu cũ chưa ghi người nhập → đơn vị của máy xúc.
     // Xem chú thích tương ứng ở TransportReportRepository.searchIds — cùng
     // lý do, cùng quyết định (Quality Gate lượt 3 của Codex, 2026-09-10):
     // CỐ Ý không có `OR ... department.id IS NULL`.
@@ -23,7 +24,12 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
           AND (:excavatorIds IS NULL OR r.excavatorDevice.id IN :excavatorIds)
           AND (:receivingLocationIds IS NULL OR r.receivingLocation.id IN :receivingLocationIds)
           AND (:excavationFloors IS NULL OR r.excavationFloor IN :excavationFloors)
-          AND (:departmentId IS NULL OR r.excavatorDevice.department.id = :departmentId)
+          AND (:departmentId IS NULL
+               OR EXISTS (SELECT t.id FROM ExcavationReportTrip t
+                          WHERE t.excavationReport = r AND t.createdBy.department.id = :departmentId)
+               OR (r.excavatorDevice.department.id = :departmentId
+                   AND NOT EXISTS (SELECT t2.id FROM ExcavationReportTrip t2
+                                   WHERE t2.excavationReport = r AND t2.createdBy.department IS NOT NULL)))
         ORDER BY r.reportDate DESC, r.id DESC
         """)
     Page<ExcavationReport> search(
@@ -60,7 +66,12 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
         SELECT DISTINCT r.excavationFloor FROM ExcavationReport r
         WHERE r.reportDate BETWEEN :fromDate AND :toDate
           AND r.excavationFloor IS NOT NULL AND r.excavationFloor <> ''
-          AND (:departmentId IS NULL OR r.excavatorDevice.department.id = :departmentId)
+          AND (:departmentId IS NULL
+               OR EXISTS (SELECT t.id FROM ExcavationReportTrip t
+                          WHERE t.excavationReport = r AND t.createdBy.department.id = :departmentId)
+               OR (r.excavatorDevice.department.id = :departmentId
+                   AND NOT EXISTS (SELECT t2.id FROM ExcavationReportTrip t2
+                                   WHERE t2.excavationReport = r AND t2.createdBy.department IS NOT NULL)))
         ORDER BY r.excavationFloor
         """)
     List<String> findDistinctExcavationFloors(

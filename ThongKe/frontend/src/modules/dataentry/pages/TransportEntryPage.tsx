@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { enteredByLabel, rodaLabel } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -174,6 +174,7 @@ export const TransportEntryPage: React.FC = () => {
           isTraineeVehicle: Boolean(t.supplementaryVehicle),
           averageLift: t.averageLift ?? null,
           enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName),
+          canModify: t.canModify !== false,
           weighedWeightTon: t.weighedWeightTon ?? null,
           provisionalModel: t.provisionalModel ?? null,
           provisionalDensity: t.provisionalDensity ?? null,
@@ -414,6 +415,7 @@ export const TransportEntryPage: React.FC = () => {
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
         onDelete={handleDeleteSelected}
+        lockedReason={lockedReasonFor(tripRows, tripSelection.selectedIds)}
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}

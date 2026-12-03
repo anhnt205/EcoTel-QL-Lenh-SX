@@ -90,5 +90,6 @@ public interface ExcavationReportMapper {
     @Mapping(target = "revisionNote", ignore = true)
     @Mapping(target = "createdBySalaryCode", source = "createdBy.salaryCode")
     @Mapping(target = "createdByFullName", source = "createdBy.fullName")
+    @Mapping(target = "canModify", ignore = true)
     ExcavationReportTripResponse toTripResponse(ExcavationReportTrip trip);
 }

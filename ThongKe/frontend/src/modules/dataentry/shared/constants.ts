@@ -59,3 +59,19 @@ export function loadStatusToLevel(
   }
   return { loadLevelType: "FULL_LOAD", loadLevelCustomValue: null };
 }
+
+/**
+ * 2026-12-03 (chủ dự án: "chỉ chỉnh sửa được chuyến do mình nhập"): đang chọn chuyến của người khác → lý do làm mờ
+ * nút Chỉnh sửa / Xóa; undefined = được sửa. Cờ canModify do máy chủ tính (người nhập hoặc ADMIN; chuyến cũ chưa ghi
+ * người nhập thì ai cũng sửa được).
+ */
+export function lockedReasonFor(
+  rows: { id?: string; canModify?: boolean; enteredBy?: string }[],
+  selectedIds: Set<string>,
+): string | undefined {
+  if (selectedIds.size === 0) return undefined;
+  const others = rows.filter((r) => r.id && selectedIds.has(String(r.id)) && r.canModify === false);
+  if (others.length === 0) return undefined;
+  const names = Array.from(new Set(others.map((r) => r.enteredBy).filter(Boolean)));
+  return `Đang chọn chuyến của ${names.length ? names.join(", ") : "người khác"} — chỉ người nhập chuyến được sửa/xoá.`;
+}

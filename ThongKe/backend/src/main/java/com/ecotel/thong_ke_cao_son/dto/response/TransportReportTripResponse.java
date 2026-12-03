@@ -72,6 +72,8 @@ public class TransportReportTripResponse {
     // Người nhập chuyến (2026-12-03): thẻ lương + họ tên tài khoản đã tạo chuyến; chuyến cũ null.
     private String createdBySalaryCode;
     private String createdByFullName;
+    // true = người đang đăng nhập được sửa/xoá chuyến này (người nhập hoặc ADMIN; chuyến cũ chưa ghi người nhập) — giao diện làm mờ nút
+    private Boolean canModify;
 
     // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5)
     private java.math.BigDecimal weighedWeightTon;

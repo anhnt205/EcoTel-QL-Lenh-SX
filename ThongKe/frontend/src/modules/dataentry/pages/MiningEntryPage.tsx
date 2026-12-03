@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { enteredByLabel, rodaLabel } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   useExcavationReportsQuery,
@@ -233,6 +233,7 @@ export const MiningEntryPage: React.FC = () => {
           departmentName: report.departmentName,
           createdAt: report.reportDate,
           enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName), // Người nhập chuyến (2026-12-03)
+          canModify: t.canModify !== false,
         });
       });
     });
@@ -397,6 +398,7 @@ export const MiningEntryPage: React.FC = () => {
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
         onDelete={handleDeleteSelected}
+        lockedReason={lockedReasonFor(tripRows, tripSelection.selectedIds)}
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}

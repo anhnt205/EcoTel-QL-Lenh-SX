@@ -44,6 +44,7 @@ export interface TransportRecord {
   isTraineeVehicle?: boolean; // Xe bổ túc
   averageLift?: number | null; // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
   enteredBy?: string; // Người nhập chuyến "thẻ lương - Tên" (2026-12-03; tài khoản đã tạo chuyến, chuyến cũ trống)
+  canModify?: boolean; // false = chuyến của người khác, không sửa/xoá được (2026-12-03)
   weighedWeightTon?: number | null; // KL qua cân (tấn) — nhập ở Báo chuyến Vận tải
   provisionalModel?: number | null; // Mô hình (tạm tính)
   provisionalDensity?: number | null; // Tỷ trọng (cập nhật)
@@ -99,6 +100,7 @@ export interface MiningRecord {
   // A. Thông tin chung ca
   id?: string;
   enteredBy?: string; // Người nhập chuyến "thẻ lương - Tên" (2026-12-03; chuyến cũ trống)
+  canModify?: boolean; // false = chuyến của người khác, không sửa/xoá được (2026-12-03)
   reportId?: number;
   tripId?: number;
   status?: ApprovalStatus;

@@ -31,6 +31,8 @@ export interface EntryPageHeaderProps {
   /** Số chuyến chưa báo đang có trong bảng (hiện trên nút). */
   draftCount?: number;
   isSubmitting?: boolean;
+  /** Khác rỗng = đang chọn chuyến của người khác → làm mờ Chỉnh sửa / Xóa, di chuột thấy lý do (2026-12-03). */
+  lockedReason?: string;
 }
 
 /**
@@ -54,6 +56,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   onSubmitTrips,
   draftCount = 0,
   isSubmitting = false,
+  lockedReason,
 }) => {
   const handleUploadClick = () => {
     if (onUpload) {
@@ -95,6 +98,10 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           />
         )}
 
+        {lockedReason && (
+          <span className="text-xs text-amber-700 dark:text-amber-400 max-w-xs">{lockedReason}</span>
+        )}
+
         <Button
           onClick={onAddNew}
           className="h-9 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm"
@@ -107,6 +114,8 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           variant="outline"
           size="sm"
           onClick={onEdit}
+          disabled={!!lockedReason}
+          title={lockedReason}
           className="h-9 text-xs gap-1.5 border-gray-300 text-blue-700 hover:bg-blue-50 font-bold"
         >
           <Pencil className="w-3.5 h-3.5" />
@@ -117,6 +126,8 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           variant="outline"
           size="sm"
           onClick={onDelete}
+          disabled={!!lockedReason}
+          title={lockedReason}
           className="h-9 text-xs gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 dark:border-red-950 dark:hover:bg-red-950/30 font-bold"
         >
           <Trash2 className="w-3.5 h-3.5" />

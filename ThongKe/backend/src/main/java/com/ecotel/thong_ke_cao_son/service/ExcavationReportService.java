@@ -66,6 +66,19 @@ public class ExcavationReportService {
         }
     }
 
+    /** 2026-12-03 (chủ dự án): đơn vị của chuyến = đơn vị NGƯỜI NHẬP; chuyến cũ chưa ghi người nhập → đơn vị của máy xúc. */
+    private void assertTripAccess(ExcavationReportTrip trip) {
+        assertDepartmentAccess(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
+                trip.getExcavationReport().getExcavatorDevice().getDepartment()));
+    }
+
+    /** Phiếu thuộc đơn vị người nhập các chuyến của nó (chuyến đầu tiên có ghi người nhập); phiếu cũ → đơn vị của máy xúc. */
+    private void assertReportAccess(ExcavationReport report) {
+        User creator = report.getTrips() == null ? null : report.getTrips().stream()
+                .map(ExcavationReportTrip::getCreatedBy).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getExcavatorDevice().getDepartment()));
+    }
+
     /**
      * null = full-scope, KHÔNG lọc. Quality Gate lượt 3 của Codex
      * (2026-09-10) — sửa lỗi thật ở lượt trước: tài khoản null cũng được coi
@@ -224,8 +237,7 @@ public class ExcavationReportService {
         // Xem chú thích ở TransportReportService.update — cùng lỗ hổng, cùng
         // cách sửa: xác minh đơn vị của máy xúc HIỆN TẠI (nguồn) trước khi
         // đụng gì tới report; xe/máy xúc ĐÍCH vẫn kiểm tra ở applyRelations.
-        assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
-                ? report.getExcavatorDevice().getDepartment().getId() : null);
+        assertReportAccess(report);
         assertEditable(report.getReportDate(), request.getReportDate());
         assertOwnerAll(report.getTrips(), "sửa");
         // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
@@ -252,8 +264,7 @@ public class ExcavationReportService {
     public ExcavationReportResponse getById(Long id) {
         ExcavationReport report = excavationReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
-        assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
-                ? report.getExcavatorDevice().getDepartment().getId() : null);
+        assertReportAccess(report);
         return toFullResponse(report);
     }
 
@@ -263,10 +274,20 @@ public class ExcavationReportService {
                                                              List<Long> receivingLocationIds,
                                                              List<String> excavationFloors,
                                                              Pageable pageable) {
+        User me = currentCreator();
         return PageResponse.from(excavationReportRepository
                 .search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
                         currentScopeDepartmentId(), pageable)
-                .map(this::toFullResponse));
+                .map(r -> markCanModify(toFullResponse(r), r, me)));
+    }
+
+    /** Gắn cờ canModify cho từng chuyến — giao diện làm mờ nút Sửa/Xoá khi chọn chuyến của người khác (2026-12-03). */
+    private ExcavationReportResponse markCanModify(ExcavationReportResponse resp, ExcavationReport report, User me) {
+        if (resp.getTrips() == null || report.getTrips() == null) return resp;
+        java.util.Map<Long, User> creatorById = new java.util.HashMap<>();
+        report.getTrips().forEach(t -> creatorById.put(t.getId(), t.getCreatedBy()));
+        resp.getTrips().forEach(t -> t.setCanModify(TripOwnership.canModify(creatorById.get(t.getId()), me)));
+        return resp;
     }
 
     /** Toàn bộ giá trị Tầng xúc trong khoảng ngày — xem javadoc repository. */
@@ -297,8 +318,7 @@ public class ExcavationReportService {
     public void delete(Long id) {
         ExcavationReport report = excavationReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
-        assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
-                ? report.getExcavatorDevice().getDepartment().getId() : null);
+        assertReportAccess(report);
         assertEditable(report.getReportDate());
         assertOwnerAll(report.getTrips(), "xoá");
         excavationReportRepository.delete(report);
@@ -370,8 +390,7 @@ public class ExcavationReportService {
             List<Long> missingIds = ids.stream().filter(id -> !foundIds.contains(id)).toList();
             throw new ResourceNotFoundException("Không tìm thấy báo cáo với ID: " + missingIds);
         }
-        reports.forEach(r -> assertDepartmentAccess(
-                r.getExcavatorDevice().getDepartment() != null ? r.getExcavatorDevice().getDepartment().getId() : null));
+        reports.forEach(this::assertReportAccess);
         assertEditable(reports.stream().map(ExcavationReport::getReportDate).toArray(LocalDate[]::new));
         reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
         excavationReportRepository.deleteAll(reports);
@@ -388,8 +407,7 @@ public class ExcavationReportService {
     public ExcavationReportTripResponse getTrip(Long tripId) {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+        assertTripAccess(trip);
         ExcavationReportTripResponse response = withMetrics(excavationReportMapper.toTripResponse(trip), trip);
 
         // Xem chú thích bên TransportReportService.getTrip — cùng lý do.
@@ -404,8 +422,7 @@ public class ExcavationReportService {
     public ExcavationReportTripResponse updateTrip(Long tripId, ExcavationReportTripUpdateRequest request) {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+        assertTripAccess(trip);
         if (request.getExcavatorDeviceId() != null) {
             Device targetExcavator = getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc");
             assertDepartmentAccess(targetExcavator.getDepartment() != null
@@ -496,8 +513,7 @@ public class ExcavationReportService {
     public void deleteTrip(Long tripId) {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+        assertTripAccess(trip);
         assertEditable(trip.getExcavationReport().getReportDate());
         assertOwnerAll(List.of(trip), "xoá");
 
@@ -524,8 +540,7 @@ public class ExcavationReportService {
         for (ExcavationTripBulkUpdateItem item : items) {
             ExcavationReportTrip trip = excavationReportTripRepository.findById(item.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + item.getId()));
-            assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                    ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+            assertTripAccess(trip);
 
             // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
             assertEditable(trip.getExcavationReport().getReportDate());
@@ -557,8 +572,7 @@ public class ExcavationReportService {
         List<ExcavationReportTrip> trips = excavationReportTripRepository.findAllById(tripIds);
         int submitted = 0;
         for (ExcavationReportTrip trip : trips) {
-            assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                    ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
+            assertTripAccess(trip);
             if (trip.getStatus() != ApprovalStatus.DRAFT) continue;
             trip.setStatus(ApprovalStatus.PENDING);
             reconciliationService.syncTripStatusToPending(trip.getId(), false);
@@ -577,8 +591,7 @@ public class ExcavationReportService {
             List<Long> missingIds = tripIds.stream().filter(id -> !foundIds.contains(id)).toList();
             throw new ResourceNotFoundException("Không tìm thấy chuyến: " + missingIds);
         }
-        trips.forEach(t -> assertDepartmentAccess(t.getExcavationReport().getExcavatorDevice().getDepartment() != null
-                ? t.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null));
+        trips.forEach(this::assertTripAccess);
         assertEditable(trips.stream().map(t -> t.getExcavationReport().getReportDate()).toArray(LocalDate[]::new));
         assertOwnerAll(trips, "xoá");
 

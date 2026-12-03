@@ -76,6 +76,19 @@ public class TransportReportService {
         }
     }
 
+    /** 2026-12-03 (chủ dự án): đơn vị của chuyến = đơn vị NGƯỜI NHẬP; chuyến cũ chưa ghi người nhập → đơn vị của xe. */
+    private void assertTripAccess(TransportReportTrip trip) {
+        assertDepartmentAccess(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
+                trip.getTransportReport().getVehicle().getDepartment()));
+    }
+
+    /** Phiếu thuộc đơn vị người nhập các chuyến của nó (chuyến đầu tiên có ghi người nhập); phiếu cũ → đơn vị của xe. */
+    private void assertReportAccess(TransportReport report) {
+        User creator = report.getTrips() == null ? null : report.getTrips().stream()
+                .map(TransportReportTrip::getCreatedBy).filter(Objects::nonNull).findFirst().orElse(null);
+        assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
+    }
+
     /**
      * null = full-scope thật, KHÔNG lọc. Quality Gate lượt 3 của Codex
      * (2026-09-10) — sửa lỗi thật ở lượt trước: trước đây user null hoặc
@@ -155,8 +168,7 @@ public class TransportReportService {
         // (miễn gửi vehicleId thuộc đơn vị A, xe ĐÍCH hợp lệ) — chiếm đoạt
         // báo cáo B sang A, đổi toàn bộ dữ liệu/chuyến. Kiểm tra CẢ HAI: xe
         // nguồn ở đây, xe đích vẫn ở applyRelations như cũ (không đổi).
-        assertDepartmentAccess(report.getVehicle().getDepartment() != null
-                ? report.getVehicle().getDepartment().getId() : null);
+        assertReportAccess(report);
         assertEditable(report.getReportDate(), request.getReportDate());
         assertOwnerAll(report.getTrips(), "sửa");
         // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
@@ -184,8 +196,7 @@ public class TransportReportService {
     public TransportReportResponse getById(Long id) {
         TransportReport report = transportReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
-        assertDepartmentAccess(report.getVehicle().getDepartment() != null
-                ? report.getVehicle().getDepartment().getId() : null);
+        assertReportAccess(report);
         return transportReportMapper.toResponse(report);
     }
 
@@ -201,13 +212,23 @@ public class TransportReportService {
         // Giữ đúng thứ tự theo idPage (JPA IN không đảm bảo thứ tự trả về)
         Map<Long, TransportReport> reportById = reports.stream()
                 .collect(Collectors.toMap(TransportReport::getId, r -> r));
+        User me = currentCreator();
         List<TransportReportResponse> content = idPage.getContent().stream()
                 .map(reportById::get)
                 .filter(Objects::nonNull)
-                .map(transportReportMapper::toResponse)
+                .map(r -> markCanModify(transportReportMapper.toResponse(r), r, me))
                 .toList();
 
         return PageResponse.from(new PageImpl<>(content, pageable, idPage.getTotalElements()));
+    }
+
+    /** Gắn cờ canModify cho từng chuyến — giao diện làm mờ nút Sửa/Xoá khi chọn chuyến của người khác (2026-12-03). */
+    private TransportReportResponse markCanModify(TransportReportResponse resp, TransportReport report, User me) {
+        if (resp.getTrips() == null || report.getTrips() == null) return resp;
+        Map<Long, User> creatorById = new java.util.HashMap<>();
+        report.getTrips().forEach(t -> creatorById.put(t.getId(), t.getCreatedBy()));
+        resp.getTrips().forEach(t -> t.setCanModify(TripOwnership.canModify(creatorById.get(t.getId()), me)));
+        return resp;
     }
 
     // Thêm vào TransportReportService
@@ -223,8 +244,7 @@ public class TransportReportService {
     public void delete(Long id) {
         TransportReport report = transportReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
-        assertDepartmentAccess(report.getVehicle().getDepartment() != null
-                ? report.getVehicle().getDepartment().getId() : null);
+        assertReportAccess(report);
         assertEditable(report.getReportDate());
         assertOwnerAll(report.getTrips(), "xoá");
         transportReportRepository.delete(report);
@@ -304,8 +324,7 @@ public class TransportReportService {
             List<Long> missingIds = ids.stream().filter(id -> !foundIds.contains(id)).toList();
             throw new ResourceNotFoundException("Không tìm thấy báo cáo với ID: " + missingIds);
         }
-        reports.forEach(r -> assertDepartmentAccess(
-                r.getVehicle().getDepartment() != null ? r.getVehicle().getDepartment().getId() : null));
+        reports.forEach(this::assertReportAccess);
         assertEditable(reports.stream().map(TransportReport::getReportDate).toArray(LocalDate[]::new));
         reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
         transportReportRepository.deleteAll(reports);
@@ -322,8 +341,7 @@ public class TransportReportService {
     public TransportReportTripResponse getTrip(Long tripId) {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
-                ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+        assertTripAccess(trip);
         TransportReportTripResponse response = transportReportMapper.toTripResponse(trip);
 
         // Chuyến đang bị yêu cầu sửa thì kèm luôn ghi chú Thống kê đã gửi, để
@@ -340,8 +358,7 @@ public class TransportReportService {
     public TransportReportTripResponse updateTrip(Long tripId, TransportReportTripUpdateRequest request) {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
-                ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+        assertTripAccess(trip);
         // Đổi sang Số xe khác (nếu có) — xác minh luôn đơn vị của xe ĐÍCH,
         // không chỉ xe hiện tại, tránh "chuyển chuyến" thành cách lách qua
         // đơn vị khác.
@@ -439,8 +456,7 @@ public class TransportReportService {
     public void deleteTrip(Long tripId) {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
-        assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
-                ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+        assertTripAccess(trip);
         assertEditable(trip.getTransportReport().getReportDate());
         assertOwnerAll(List.of(trip), "xoá");
 
@@ -467,8 +483,7 @@ public class TransportReportService {
         for (TripBulkUpdateItem item : items) {
             TransportReportTrip trip = transportReportTripRepository.findById(item.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + item.getId()));
-            assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
-                    ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+            assertTripAccess(trip);
 
             // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
             assertEditable(trip.getTransportReport().getReportDate());
@@ -500,8 +515,7 @@ public class TransportReportService {
         List<TransportReportTrip> trips = transportReportTripRepository.findAllById(tripIds);
         int submitted = 0;
         for (TransportReportTrip trip : trips) {
-            assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
-                    ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
+            assertTripAccess(trip);
             if (trip.getStatus() != ApprovalStatus.DRAFT) continue;
             trip.setStatus(ApprovalStatus.PENDING);
             reconciliationService.syncTripStatusToPending(trip.getId(), true);
@@ -520,8 +534,7 @@ public class TransportReportService {
             List<Long> missingIds = tripIds.stream().filter(id -> !foundIds.contains(id)).toList();
             throw new ResourceNotFoundException("Không tìm thấy chuyến: " + missingIds);
         }
-        trips.forEach(t -> assertDepartmentAccess(t.getTransportReport().getVehicle().getDepartment() != null
-                ? t.getTransportReport().getVehicle().getDepartment().getId() : null));
+        trips.forEach(this::assertTripAccess);
         assertEditable(trips.stream().map(t -> t.getTransportReport().getReportDate()).toArray(LocalDate[]::new));
         assertOwnerAll(trips, "xoá");
 
