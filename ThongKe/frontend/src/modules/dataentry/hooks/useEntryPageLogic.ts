@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRowSelection } from "./useRowSelection";
@@ -95,18 +95,7 @@ export function useEntryPageLogic<
     setIsEntryModalOpen(true);
   };
 
-  // Keyboard shortcut F3
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "F3") {
-        e.preventDefault();
-        handleAddNew();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initDrafts]);
+  // 2026-12-03 (chủ dự án: "Thêm mới bỏ F3"): bỏ phím tắt F3 mở form Thêm mới ở trang Nhập liệu Vận tải / Khai thác.
 
   // Tải chi tiết 1 chuyến (Bảng 1) và mở modal sửa — dùng chung cho cả
   // "Chỉnh sửa" ở header (yêu cầu chọn đúng 1 dòng qua checkbox) VÀ nút bút

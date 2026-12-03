@@ -107,7 +107,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           className="h-9 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-sm"
         >
           <Plus className="w-4 h-4" />
-          Thêm mới (F3)
+          Thêm mới
         </Button>
 
         <Button
