@@ -102,7 +102,8 @@ export const ReconciliationPage: React.FC = () => {
   // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
   // 2026-11-30 (chủ dự án): thêm chế độ "Tổng theo xe – máy xúc" — so TỔNG số chuyến theo Ngày + Ca + Số xe + Máy xúc
-  const [viewMode, setViewMode] = useState<"trips" | "vehicles">("trips");
+  // 2026-12-04 (chủ dự án: "bỏ cái chọn theo chuyến/ theo xe"): bỏ nút chọn — luôn xem theo chuyến (bảng tổng theo xe giữ code, không còn đường vào)
+  const viewMode = "trips" as "trips" | "vehicles";
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
@@ -978,23 +979,7 @@ export const ReconciliationPage: React.FC = () => {
             <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
               Bảng danh sách kết quả đối chiếu
             </span>
-            <div className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden text-xs font-semibold">
-              {(
-                [
-                  ["trips", "Theo chuyến"],
-                  ["vehicles", "Tổng theo xe – máy xúc"],
-                ] as const
-              ).map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setViewMode(k)}
-                  className={`h-8 px-3 ${viewMode === k ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {/* 2026-12-04 (chủ dự án: "bỏ cái chọn theo chuyến/ theo xe"): chỉ còn bảng theo chuyến */}
           </div>
 
           <div className={`flex items-center gap-2.5 ml-auto ${viewMode === "vehicles" ? "hidden" : ""}`}>
