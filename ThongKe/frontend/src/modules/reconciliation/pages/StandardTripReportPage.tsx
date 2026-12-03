@@ -91,38 +91,6 @@ export interface StandardTripReport {
   matched?: boolean;
 }
 
-type Side = "transport" | "excavation";
-const otherSide = (s: Side): Side => (s === "transport" ? "excavation" : "transport");
-
-/** Ô của một bên; tô đỏ khi bên kia có số liệu và giá trị khác (hai bên cùng ghi một chuyến xe). */
-const SideCell = ({ row, side, field }: { row: StandardTripReport; side: Side; field: keyof TripSideData }) => {
-  const mine = row[side];
-  if (!mine) return <span className="text-gray-400 italic">chưa nhập</span>;
-  const theirs = row[otherSide(side)];
-  const value = mine[field];
-  const compared = field === "cargoType" || field === "tripCount" || field === "loadStatus";
-  const differs = compared && theirs != null && String(theirs[field] ?? "") !== String(value ?? "");
-  return (
-    <span
-      className={differs ? "font-bold text-red-600 dark:text-red-400" : field === "tripCount" ? "font-bold" : ""}
-      title={differs ? `Lệch với bên kia: ${String(theirs?.[field] ?? "-")}` : undefined}
-    >
-      {value ?? "-"}
-    </span>
-  );
-};
-
-const sideGroup = (side: Side, title: string): ColumnDef<StandardTripReport> => ({
-  id: `${side}-group`,
-  header: () => <span className="font-bold">{title}</span>,
-  columns: [
-    { id: `${side}-cargo`, header: "Loại hàng", size: 110, accessorFn: (r) => r[side]?.cargoType ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="cargoType" /> },
-    { id: `${side}-trips`, header: "Số chuyến", size: 80, accessorFn: (r) => r[side]?.tripCount ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="tripCount" /> },
-    { id: `${side}-load`, header: "Mức tải", size: 90, accessorFn: (r) => r[side]?.loadStatus ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="loadStatus" /> },
-    { id: `${side}-badge`, header: "Thẻ lương", size: 90, accessorFn: (r) => r[side]?.badgeNo ?? "", cell: ({ row }) => <SideCell row={row.original} side={side} field="badgeNo" /> },
-  ],
-});
-
 export const StandardTripReportPage: React.FC = () => {
   // 2026-11-30: tự cập nhật khi hai bên sửa ở Nhập liệu / Đối chiếu (cặp vừa khớp hiện ngay ở Báo chuyến)
   useReconciliationLiveUpdates();
@@ -210,9 +178,18 @@ export const StandardTripReportPage: React.FC = () => {
 
   useEffect(() => {
     if (apiResponse?.content) {
-      const mapped = apiResponse.content.map((row, idx) =>
-        mapRowResponseToStandardTripReport(row, idx),
-      );
+      // 2026-12-04 (chủ dự án: "hiện đầy đủ các chuyến theo vận tải nhé (chuyến đã duyệt), không cần hiện thêm khai thác, lấy
+      // theo các đầu thông tin của vận tải để tính sản lượng"): chỉ dòng CÓ chuyến Vận tải, số liệu lấy theo Vận tải
+      const mapped = apiResponse.content
+        .filter((row) => row.transportReportTripId != null && row.transportData)
+        .map((row, idx) => mapRowResponseToStandardTripReport(row, idx))
+        .map((r) => ({
+          ...r,
+          cargoType: r.transport?.cargoType ?? r.cargoType,
+          tripCount: r.transport?.tripCount ?? r.tripCount,
+          loadStatus: r.transport?.loadStatus ?? r.loadStatus,
+          operatorBadgeNo: r.transport?.badgeNo || r.operatorBadgeNo,
+        }));
       setReports(mapped);
     } else {
       setReports([]);
@@ -328,16 +305,12 @@ export const StandardTripReportPage: React.FC = () => {
       "Nâng tải (m)": r.fullRouteElevate ?? "-",
       "Ngày mưa": r.isRainyDay ? "Có" : "Không",
       "Xe bổ túc": r.isTraineeVehicle ? "Có" : "Không",
-      "VT - Loại hàng": r.transport?.cargoType ?? "chưa nhập",
-      "VT - Số chuyến": r.transport?.tripCount ?? "",
-      "VT - Mức tải": r.transport?.loadStatus ?? "",
-      "VT - Thẻ lương": r.transport?.badgeNo ?? "",
-      "KT - Loại hàng": r.excavation?.cargoType ?? "chưa nhập",
-      "KT - Số chuyến": r.excavation?.tripCount ?? "",
-      "KT - Mức tải": r.excavation?.loadStatus ?? "",
-      "KT - Thẻ lương": r.excavation?.badgeNo ?? "",
+      "Loại hàng": r.cargoType,
+      "Số chuyến": r.tripCount,
+      "Roda(2/3T); Khác": r.loadStatus,
+      "Thẻ lương": r.operatorBadgeNo ?? "",
       "Trạng thái":
-        r.status === "APPROVED" ? "Khớp" : r.status === "REVISION_REQUESTED" ? "Cần sửa" : "Đang đối chiếu",
+        r.status === "APPROVED" ? "Đã duyệt" : r.status === "REVISION_REQUESTED" ? "Cần sửa" : "Đang đối chiếu",
     }));
 
     excelService.exportToExcel(
@@ -504,10 +477,12 @@ export const StandardTripReportPage: React.FC = () => {
         ),
         size: 75,
       },
-      // 2026-11-30 (chủ dự án: "khi nhập vào thì 2 bên sẽ nhìn thấy số liệu của nhau ở phần Báo chuyến"):
-      // số liệu Vận tải và Khai thác đặt cạnh nhau; ô lệch với bên kia tô đỏ (cùng tiêu chí khớp: Loại hàng, Số chuyến, Mức tải).
-      sideGroup("transport", "Vận tải (lái xe)"),
-      sideGroup("excavation", "Khai thác (máy xúc)"),
+      // 2026-12-04 (chủ dự án: "không cần hiện thêm khai thác, lấy theo các đầu thông tin của vận tải"): bỏ 2 nhóm cột
+      // Vận tải / Khai thác đặt cạnh nhau (2026-11-30) — chỉ còn số liệu Vận tải
+      { accessorKey: "cargoType", id: "cargoType", header: "Loại hàng", size: 120, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
+      { accessorKey: "tripCount", id: "tripCount", header: "Số chuyến", size: 80, cell: ({ getValue }) => <span className="font-bold tabular-nums">{getValue<number>() ?? "-"}</span> },
+      { accessorKey: "loadStatus", id: "loadStatus", header: "Roda(2/3T); Khác", size: 110, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
+      { accessorKey: "operatorBadgeNo", id: "operatorBadgeNo", header: "Thẻ lương", size: 90, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
       {
         accessorKey: "status",
         id: "status",
@@ -555,10 +530,10 @@ export const StandardTripReportPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100 tracking-tight flex items-center gap-2">
-              DANH SÁCH BÁO CHUYẾN — VẬN TẢI &amp; KHAI THÁC
+              DANH SÁCH BÁO CHUYẾN — VẬN TẢI
             </h1>
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-              Dữ liệu báo chuyến chính thức sau khi đối chiếu và tổng hợp
+              Các chuyến Vận tải đã duyệt ở Đối chiếu — số liệu theo Vận tải, dùng để tính sản lượng
             </p>
           </div>
         </div>
