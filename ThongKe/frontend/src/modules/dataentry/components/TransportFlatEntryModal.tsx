@@ -20,7 +20,7 @@ import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
-import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, pasteColumnsFrom, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
@@ -396,7 +396,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   };
 
   // ── DÁN thẳng vào bảng (Ctrl+V nhiều ô/nhiều dòng copy từ Excel): điền từ ô đang đứng, tự THÊM DÒNG cho đủ số dòng dán ──
-  // Các ô cách nhau bằng Tab, dòng cách nhau bằng xuống dòng; thứ tự cột dán = thứ tự cột của bảng (cột tự động xám được bỏ qua nhưng vẫn chiếm vị trí).
+  // Các ô cách nhau bằng Tab, dòng cách nhau bằng xuống dòng; thứ tự cột dán = thứ tự cột ĐANG HIỆN của bảng (cột tự động xám
+  // KHÔNG chiếm chỗ — chỉ đổ vào cột nhập liệu, xem pasteColumnsFrom; 2026-12-03 lỗi không nhận Số thẻ lương).
   const handlePaste = (e: React.ClipboardEvent<HTMLElement>) => {
     const raw = e.clipboardData.getData("text/plain");
     const text = raw.replace(/\r/g, "").replace(/\n+$/, "");
@@ -410,6 +411,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   const doPaste = (text: string, td: HTMLElement) => {
     const r0 = Number(td.dataset.r);
     const c0 = Number(td.dataset.c);
+    const target = pasteColumnsFrom(cols, c0);
     const grid = text.split("\n").map((l) => l.split("\t").map((c) => c.trim()));
     // khớp ô chọn theo giá trị, nhãn, hoặc MÃ đứng đầu nhãn "mã - tên" (không phân biệt hoa/thường, bỏ dấu chấm cuối); không khớp thì giữ nguyên chữ dán
     const canon = (opts: Col["opts"], v: string) => {
@@ -458,7 +460,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       while (next.length < r0 + grid.length) next.push(newRow(last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {}));
       grid.forEach((line, i) => {
         line.forEach((v, j) => {
-          const c = cols[c0 + j];
+          const c = target[j];
           if (c && v !== "") Object.assign(next[r0 + i], patchOf(c, v));
         });
       });

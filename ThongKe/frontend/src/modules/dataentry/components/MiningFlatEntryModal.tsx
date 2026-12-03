@@ -23,7 +23,7 @@ import {
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
-import { LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel } from "../shared/constants.ts";
+import { LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
@@ -533,12 +533,14 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           return { [c.key]: v };
       }
     };
+    // 2026-12-03 (chủ dự án: "bạn tự động đẩy cột copy vào những cột được nhập liệu nhé"): cột tự tính (xám) không chiếm chỗ khi dán
+    const target = pasteColumnsFrom(cols, c0);
     setRows((prev) => {
       const next = prev.map((r) => ({ ...r }));
       while (next.length < r0 + grid.length) next.push(newRow(inheritOf(next[next.length - 1])));
       grid.forEach((line, i) =>
         line.forEach((v, j) => {
-          const c = cols[c0 + j];
+          const c = target[j];
           if (c && v !== "") Object.assign(next[r0 + i], patchOf(c, v));
         }),
       );

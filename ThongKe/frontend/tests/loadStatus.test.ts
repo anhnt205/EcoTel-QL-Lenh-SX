@@ -49,3 +49,25 @@ describe("Chỉ người nhập được sửa/xoá", () => {
     expect(lockedReasonFor(rows, new Set(["1", "2"]))).toContain("5769 - Lê Văn Thắng");
   });
 });
+
+// 2026-12-03 — dán cả hàng Excel (không có cột NL sử dụng): Số thẻ phải vào đúng cột Thẻ lương
+import { pasteColumnsFrom } from "../src/modules/dataentry/shared/constants";
+describe("Dán Excel Vận tải — chỉ đổ vào cột nhập liệu", () => {
+  const cols = ["year", "month", "day", "shift", "tripCount", "vehicleShift", "initialFuel", "finalFuel", "receivedFuel", "auto_fuelUsed", "operatorBadgeNo", "auto_operatorName"].map((key) => ({ key }));
+  it("hàng Excel: Ngày … Gado lĩnh, Số thẻ, Tên", () => {
+    const excelRow = ["1", "1", "4", "1", "480", "510", "350", "8857", "Lê Hải Năng"];
+    const target = pasteColumnsFrom(cols, 2); // dán từ ô Ngày
+    const got = Object.fromEntries(excelRow.map((v, j) => [target[j]?.key, v]));
+    expect(got.receivedFuel).toBe("350");
+    expect(got.operatorBadgeNo).toBe("8857");
+    expect(got.auto_fuelUsed).toBeUndefined();
+    expect(got.auto_operatorName).toBeUndefined(); // cột Tên thừa sau Số thẻ → bỏ (cột Nhân viên tự tra theo thẻ)
+  });
+});
+
+describe("Dán Excel Khai thác — cột tự tính (kind auto) không chiếm chỗ", () => {
+  it("bỏ a_floorGroup / a_model khi dán", () => {
+    const cols = [{ key: "excavationBench" }, { key: "a_floorGroup", kind: "auto" }, { key: "cargoType" }, { key: "a_model", kind: "auto" }, { key: "tripCount" }];
+    expect(pasteColumnsFrom(cols, 0).map((c) => c.key)).toEqual(["excavationBench", "cargoType", "tripCount"]);
+  });
+});

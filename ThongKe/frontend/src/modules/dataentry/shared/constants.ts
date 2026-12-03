@@ -85,3 +85,14 @@ export const TRANSPORT_DEFAULT_HIDDEN = [
   "averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
   "loadStatus", "isTraineeVehicle", "isRainyDay",
 ];
+
+/**
+ * Cột nhận giá trị khi DÁN nhiều ô từ Excel vào form Vận tải, bắt đầu từ cột thứ {@code startIdx} của bảng (cột đang hiện).
+ * 2026-12-03 (chủ dự án: "khi tôi copy vào thì luôn không nhận số thẻ lương" — ảnh Excel thật: … Số chuyến, ca xe, NL tồn,
+ * NL tồn, Gado lĩnh, Số thẻ, Tên) + "bạn tự động đẩy cột copy vào những cột được nhập liệu nhé": Excel KHÔNG có cột "NL sử
+ * dụng" (máy tự tính) nên trước đây Số thẻ rơi vào ô đó và bị bỏ. Nay MỌI cột tự động (key "auto_…": NL sử dụng, Nhân viên,
+ * Đơn vị…) KHÔNG chiếm chỗ — giá trị dán chỉ đổ lần lượt vào các cột NHẬP LIỆU đang hiện; thừa cột (vd Tên sau Số thẻ) thì bỏ.
+ */
+export function pasteColumnsFrom<T extends { key: string; kind?: string }>(cols: T[], startIdx: number): T[] {
+  return cols.slice(Math.max(0, startIdx)).filter((c) => c.kind !== "auto" && !c.key.startsWith("auto_"));
+}
