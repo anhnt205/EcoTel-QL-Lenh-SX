@@ -28,9 +28,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Danh mục thiết bị (Xe / Máy): đọc + thêm/sửa/xóa tay.
@@ -71,7 +69,8 @@ public class DeviceService {
 
     @Transactional
     public DeviceResponse create(DeviceRequest request) {
-        String code = assignCode(request, new HashSet<>());
+        String code = newCode(request);
+        ensureNumberAvailable(code, null);
         Device device = new Device();
         device.setCode(code);
         apply(device, request);
@@ -88,12 +87,10 @@ public class DeviceService {
         if (codes.stream().distinct().count() != codes.size()) {
             throw new BadRequestException("Có biển số / mã thiết bị bị trùng nhau trong danh sách gửi lên");
         }
-        Set<String> reserved = new HashSet<>();
-        List<String> assigned = requests.stream().map(r -> assignCode(r, reserved)).toList();
-        java.util.Iterator<String> next = assigned.iterator();
+        codes.forEach(c -> ensureNumberAvailable(c, null));
         return deviceRepository.saveAll(requests.stream().map(r -> {
                     Device d = new Device();
-                    d.setCode(next.next());
+                    d.setCode(newCode(r));
                     apply(d, r);
                     if (d.getStatus() == null) {
                         d.setStatus(DeviceStatus.AVAILABLE);
@@ -106,11 +103,14 @@ public class DeviceService {
     @Transactional
     public DeviceResponse update(Long id, DeviceRequest request) {
         Device device = find(id);
-        // Đổi Số xe sang một số mà thiết bị KHÁC đang hiển thị → chặn (hai xe cùng Số xe trên màn là không phân biệt được)
-        String newNumber = hasText(request.getVehicleNumber()) ? request.getVehicleNumber().trim() : device.getCode();
-        String oldNumber = hasText(device.getVehicleNumber()) ? device.getVehicleNumber().trim() : device.getCode();
-        if (!newNumber.equals(oldNumber) && deviceRepository.existsByDisplayNumber(newNumber, id)) {
-            throw new BadRequestException("Số xe / số máy đã tồn tại: " + newNumber);
+        // MÃ = SỐ XE (2026-12-03, chủ dự án: "bạn lấy mã id là mã số xe luôn"): đổi Số xe thì mã đổi theo — thay quy tắc cũ
+        // #14 "sửa không đổi mã". Mọi tham chiếu trong CSDL tới thiết bị đều theo id nên đổi mã không làm rơi dữ liệu.
+        if (hasText(request.getVehicleNumber())) {
+            String number = request.getVehicleNumber().trim();
+            if (!number.equals(device.getCode())) {
+                ensureNumberAvailable(number, id);
+                device.setCode(number);
+            }
         }
         apply(device, request);
         return deviceMapper.toResponse(deviceRepository.save(device));
@@ -208,8 +208,8 @@ public class DeviceService {
     }
 
     /**
-     * Mã (khóa) của thiết bị MỚI: lấy `code` nếu có, không thì lấy "Số xe / Số máy" (cột đã gộp với Biển số). Mã chỉ đặt lúc tạo,
-     * sửa sau đó không đổi mã (mã là khóa tham chiếu của báo cáo, nhập liệu, thuộc tính sản lượng).
+     * Mã (khóa) của thiết bị MỚI: lấy `code` nếu có (gọi API trực tiếp), không thì = "Số xe / Số máy". Từ 2026-12-03 mã luôn
+     * đi theo Số xe: sửa Số xe thì mã đổi theo (xem {@link #update}).
      */
     private String newCode(DeviceRequest r) {
         String code = r.getCode() != null && !r.getCode().isBlank() ? r.getCode() : r.getVehicleNumber();
@@ -220,31 +220,15 @@ public class DeviceService {
     }
 
     /**
-     * Mã cho thiết bị MỚI (2026-12-03, chủ dự án: "tôi tra thì không hiện 101 nhưng báo có rồi").
-     * <ul>
-     *   <li>Gửi kèm {@code code} (gọi API trực tiếp): giữ quy tắc cũ — mã đó phải chưa ai dùng.</li>
-     *   <li>Mã lấy theo Số xe (màn Danh mục): chặn trùng theo Số xe ĐANG HIỂN THỊ. Nếu Số xe chưa ai hiển thị nhưng mã ẩn
-     *       trùng mã của thiết bị khác (thiết bị đó đã đổi Số xe, vd mã 101 nhưng Số xe 101A — mã không đổi khi sửa), thiết bị
-     *       mới nhận mã kế tiếp còn trống "101_2", "101_3"… Mã vẫn duy nhất; tham chiếu trong CSDL đều theo id.</li>
-     * </ul>
-     * {@code reserved}: các mã đã cấp trong cùng lượt thêm nhiều dòng.
+     * Số xe/Số máy (= mã) {@code number} còn trống không, trừ chính thiết bị {@code selfId}: chưa thiết bị nào mang MÃ đó và chưa
+     * thiết bị nào HIỂN THỊ Số xe đó (dữ liệu cũ có thể còn Số xe khác mã).
      */
-    private String assignCode(DeviceRequest r, Set<String> reserved) {
-        String base = newCode(r);
-        if (hasText(r.getCode())) {
-            ensureCodeAvailable(base, null);
-            reserved.add(base);
-            return base;
+    private void ensureNumberAvailable(String number, Long selfId) {
+        String n = number.trim();
+        boolean codeTaken = selfId == null ? deviceRepository.existsByCode(n) : deviceRepository.existsByCodeAndIdNot(n, selfId);
+        if (codeTaken || deviceRepository.existsByDisplayNumber(n, selfId)) {
+            throw new BadRequestException("Số xe / số máy đã tồn tại: " + n);
         }
-        if (deviceRepository.existsByDisplayNumber(base, null)) {
-            throw new BadRequestException("Số xe / số máy đã tồn tại: " + base);
-        }
-        String code = base;
-        for (int n = 2; reserved.contains(code) || deviceRepository.existsByCode(code); n++) {
-            code = base + "_" + n;
-        }
-        reserved.add(code);
-        return code;
     }
 
     private static boolean hasText(String s) {
@@ -256,13 +240,4 @@ public class DeviceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thiết bị với id: " + id));
     }
 
-    private void ensureCodeAvailable(String code, Long selfId) {
-        String trimmed = code.trim();
-        boolean taken = selfId == null
-                ? deviceRepository.existsByCode(trimmed)
-                : deviceRepository.existsByCodeAndIdNot(trimmed, selfId);
-        if (taken) {
-            throw new BadRequestException("Biển số / mã thiết bị đã tồn tại: " + trimmed);
-        }
-    }
 }
