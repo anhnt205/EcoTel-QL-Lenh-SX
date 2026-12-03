@@ -47,6 +47,11 @@ public class ReconciliationDecision {
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 
+    /** Người dùng tự so rồi DUYỆT TAY ở Đối chiếu (V15, 2026-12-04) — chuyến Vận tải được tính sản lượng kể cả khi không
+     *  có chuyến Khai thác ghép 1–1. */
+    @Column(name = "manual", nullable = false)
+    private boolean manual = false;
+
     @CreatedDate
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

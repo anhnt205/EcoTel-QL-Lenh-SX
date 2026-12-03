@@ -47,8 +47,6 @@ interface ReconciliationComparisonTablesProps {
   ) => void;
   onApproveItem?: (rowId: string) => void;
   onResubmitItem?: (rowId: string) => void;
-  /** Bỏ gộp một nhóm gộp chuyến (2026-12-04); undefined = không có quyền */
-  onUnmerge?: (group: string) => void;
   rowSelection?: Record<string, boolean>;
   onRowSelectionChange?: React.Dispatch<
     React.SetStateAction<Record<string, boolean>>
@@ -65,7 +63,6 @@ export const ReconciliationComparisonTables: React.FC<
   onRequestChangeSubmit,
   onApproveItem,
   onResubmitItem,
-  onUnmerge,
   rowSelection: propRowSelection,
   onRowSelectionChange: propOnRowSelectionChange,
 }) => {
@@ -410,7 +407,6 @@ export const ReconciliationComparisonTables: React.FC<
     receivingPointOptions,
     supplementSide,
     startSupplement,
-    onUnmerge,
   };
 
   // ─── Column Definitions ─────────────────────────────────────────────────

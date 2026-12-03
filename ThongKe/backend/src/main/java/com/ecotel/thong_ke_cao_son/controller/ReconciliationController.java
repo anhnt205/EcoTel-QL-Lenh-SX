@@ -113,6 +113,15 @@ public class ReconciliationController {
 
     public record MergeRequest(List<Long> transportTripIds, List<Long> excavationTripIds) {}
 
+    /** Người dùng tự so rồi DUYỆT hàng loạt (2026-12-04) — cần quyền Duyệt ở Đối chiếu. Trả số dòng đã duyệt. */
+    @PostMapping("/approve-manual")
+    @RequirePermission(resource = "reconciliation", action = "a")
+    public ApiResponse<Integer> approveManual(@RequestBody ManualApproveRequest request) {
+        return ApiResponse.success(reconciliationService.manualApprove(request.rows()));
+    }
+
+    public record ManualApproveRequest(List<ReconciliationService.ManualApproveRow> rows) {}
+
     @PostMapping("/trips/resubmit")
     @RequirePermission(resource = "reconciliation", action = "u")
     public ApiResponse<Void> resubmitTrips(@Valid @RequestBody ReconciliationResubmitRequest request) {

@@ -456,6 +456,11 @@ public class ProductionCalculationService {
         if (t.getMergeGroup() != null) {
             return null;
         }
+        // DUYỆT TAY (2026-12-04, chủ dự án: "user sẽ tự so và duyệt thôi… dựa theo từng chuyến của vận tải để tính sản
+        // lượng"): người có quyền Duyệt đã so và duyệt chuyến Vận tải này — không đòi chuyến Khai thác ghép 1–1.
+        if (decision != null && decision.isManual() && decision.getStatus() == ApprovalStatus.APPROVED) {
+            return null;
+        }
         ExcavationReportTrip excavationTrip = decision != null ? decision.getExcavationReportTrip() : null;
         if (excavationTrip == null) {
             return "Chuyến #" + t.getId() + " ngày " + t.getTransportReport().getReportDate()

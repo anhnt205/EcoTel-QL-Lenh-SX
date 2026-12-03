@@ -246,12 +246,9 @@ export const reconciliationService = {
     await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/supplement`, payload);
   },
 
-  // POST /api/reconciliation/merge — người dùng GỘP CHUYẾN (2026-12-04); DELETE …/merge/{group} — bỏ gộp
-  mergeTrips: async (payload: { transportTripIds: number[]; excavationTripIds: number[] }): Promise<void> => {
-    await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/merge`, payload);
-  },
-  unmergeTrips: async (group: string): Promise<void> => {
-    await axiosInstance.delete(`${API.RECONCILIATION.SEARCH}/merge/${encodeURIComponent(group)}`);
+  // POST /api/reconciliation/approve-manual — người dùng tự so rồi DUYỆT hàng loạt (2026-12-04)
+  manualApprove: async (rows: { transportReportTripId: number; excavationReportTripId?: number }[]): Promise<void> => {
+    await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/approve-manual`, { rows });
   },
 
   // GET /api/reconciliation/history (Xem lịch sử các lần yêu cầu sửa trước)
@@ -398,18 +395,12 @@ export function useSupplementTripMutation() {
   });
 }
 
-export function useMergeTripsMutation() {
+/** Duyệt tay hàng loạt (2026-12-04): mỗi dòng = chuyến Vận tải (bắt buộc) + chuyến Khai thác cùng dòng (nếu có). */
+export function useManualApproveMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { transportTripIds: number[]; excavationTripIds: number[] }) => reconciliationService.mergeTrips(payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] }),
-  });
-}
-
-export function useUnmergeTripsMutation() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (group: string) => reconciliationService.unmergeTrips(group),
+    mutationFn: (rows: { transportReportTripId: number; excavationReportTripId?: number }[]) =>
+      reconciliationService.manualApprove(rows),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] }),
   });
 }

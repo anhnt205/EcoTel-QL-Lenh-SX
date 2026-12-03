@@ -9,8 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";
-import { ComboboxInput } from "@/components/ui/combobox-input";
+import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";import { ComboboxInput } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
@@ -76,6 +75,8 @@ export const SUB_FIELD_WIDTHS: Record<string, number> = {
   excavatorEquipment: 100,
   unloadLocationName: 128,
   unloadBench: 112,
+  routeDistance: 110,
+  routeLift: 110,
 };
 export const COMMON_INFO_COL_WIDTH = Object.values(SUB_FIELD_WIDTHS).reduce((a, b) => a + b, 0);
 
@@ -85,8 +86,11 @@ const bk = (item: ReconciliationItem) => (item.backendRow ?? {}) as {
   excavatorName?: string;
   unloadingPointName?: string;
   unloadingFloor?: string;
+  totalRouteDistanceKm?: number | null;
+  totalRouteLiftM?: number | null;
 };
 const pad2 = (n?: number) => (n ? String(n).padStart(2, "0") : "--");
+const fmtNum = (v?: number | null) => (v == null ? "-" : v.toLocaleString("vi-VN", { maximumFractionDigits: 3 }));
 
 export interface SubField {
   id: string;
@@ -114,6 +118,9 @@ export const COMMON_SUB_FIELDS: SubField[] = [
     render: (item) => bk(item).unloadingPointName || item.transportRecord?.unloadLocationName || item.miningRecord?.dumpLocation || "-",
   },
   { id: "unloadBench", label: "Tầng dỡ tải", render: (item) => bk(item).unloadingFloor || item.transportRecord?.unloadBench || "-" },
+  // 2026-12-04 (chủ dự án: "ở nhóm Thông tin chung hiện thêm Cung độ toàn tuyến + Nâng tải toàn tuyến") — theo chuyến Vận tải
+  { id: "routeDistance", label: "Cung độ toàn tuyến (km)", render: (item) => fmtNum(bk(item).totalRouteDistanceKm) },
+  { id: "routeLift", label: "Nâng tải toàn tuyến (m)", render: (item) => fmtNum(bk(item).totalRouteLiftM) },
 ];
 
 export const CommonInfoSubHeader: React.FC<{
@@ -251,8 +258,6 @@ export interface ReconciliationColumnsMeta {
   /** Bên được BỔ SUNG chuyến (dòng chỉ có một bên, người dùng có quyền Thêm ở Nhập liệu bên còn thiếu) — 2026-12-04. */
   supplementSide: (item: ReconciliationItem) => "t" | "m" | null;
   startSupplement: (item: ReconciliationItem) => void;
-  /** Bỏ gộp nhóm gộp chuyến (2026-12-04); undefined = không có quyền */
-  onUnmerge?: (group: string) => void;
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
   saveEdit: (item: ReconciliationItem) => Promise<void>;
@@ -748,42 +753,12 @@ export function createReconciliationColumns(
                 </div>
               );
             }
-            // Nhóm GỘP CHUYẾN do người dùng gộp (2026-12-04): khớp + đã duyệt; muốn sửa từng chuyến thì Bỏ gộp
-            const merged = item.backendRow as { merged?: boolean; mergeGroup?: string; mergedVt?: number; mergedKt?: number } | undefined;
-            if (merged?.mergeGroup) {
-              const g = merged.mergeGroup;
-              if (g.startsWith("pending-")) {
-                // gộp THỬ trên bảng, chưa lưu — Tách chuyến (hoàn tác) / Lưu ở thanh trên bảng
-                return (
-                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-400" title="Đã gộp trên bảng — bấm Lưu để ghi, Tách chuyến để hoàn tác">
-                    Gộp · chưa lưu
-                  </span>
-                );
-              }
-              return (
-                <div
-                  className="flex items-center justify-center gap-1"
-                  title={merged.merged ? `Đã gộp ${merged.mergedVt} chuyến Vận tải + ${merged.mergedKt} chuyến Khai thác — khớp, đã duyệt` : "Chuyến thuộc một nhóm đã gộp — khớp, đã duyệt"}
-                >
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Đã gộp</span>
-                  {m.onUnmerge && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => m.onUnmerge?.(g)}
-                      className="h-6 px-1.5 text-[11px] text-gray-600 hover:text-red-600"
-                      title="Bỏ gộp — các chuyến về đối chiếu từng dòng"
-                    >
-                      Bỏ gộp
-                    </Button>
-                  )}
-                </div>
-              );
-            }
-            if (m.isMatched(item) || item.reconciliationStatus === "APPROVED") {
+            // 2026-12-04: bỏ GỘP CHUYẾN (chủ dự án: "mỗi chuyến còn liên quan cung độ khác… user sẽ tự so và duyệt thôi, không
+            // cần gộp") — dòng đã duyệt (tự động hoặc người dùng tick duyệt) chỉ hiện trạng thái
+            if (item.reconciliationStatus === "APPROVED" || m.isMatched(item)) {
               return (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  <Check className="w-3.5 h-3.5" /> Khớp
+                  <Check className="w-3.5 h-3.5" /> {item.reconciliationStatus === "APPROVED" ? "Đã duyệt" : "Khớp"}
                 </span>
               );
             }
@@ -810,11 +785,10 @@ export function createReconciliationColumns(
                 variant="outline"
                 onClick={() => m.startEdit(item)}
                 title="Sửa số liệu dòng này"
-                className={`h-7 ${supBtn ? "px-2" : "px-3"} text-xs font-semibold gap-1 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40`}
+                className="h-7 px-2 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
               >
+                {/* 2026-12-04 (chủ dự án: "bút Sửa để icon bút là được"): chỉ biểu tượng bút */}
                 <Pencil className="w-3.5 h-3.5" />
-                {/* có nút Bổ sung cạnh bên → chỉ để biểu tượng cho vừa cột (2026-12-04: cột bị che mất) */}
-                {!supBtn && "Sửa"}
               </Button>
               </div>
             );

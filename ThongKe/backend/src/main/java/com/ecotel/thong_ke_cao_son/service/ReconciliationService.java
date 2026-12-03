@@ -777,6 +777,82 @@ public class ReconciliationService {
         return saved.stream().map(this::toDecisionResponse).toList();
     }
 
+    // ================= DUYỆT TAY HÀNG LOẠT (2026-12-04) =================
+
+    static final String MANUAL_APPROVE_NOTE = "Duyệt tay — người dùng tự so ở Đối chiếu";
+
+    /** Một dòng cần duyệt: chuyến Vận tải (bắt buộc) + chuyến Khai thác cùng dòng (có thể trống). */
+    public record ManualApproveRow(Long transportReportTripId, Long excavationReportTripId) {}
+
+    /**
+     * Chủ dự án 2026-12-04: "mỗi chuyến còn liên quan cung độ khác, nên tôi nghĩ user sẽ tự so và duyệt thôi, không cần gộp
+     * làm gì, vì sẽ dựa theo từng chuyến của vận tải để tính sản lượng"; "bạn để nút tick duyệt nhé (cho phép duyệt hàng
+     * loạt)". Người có quyền DUYỆT ở Đối chiếu tick các dòng → duyệt: chuyến Vận tải APPROVED (được tính sản lượng theo
+     * từng chuyến), chuyến Khai thác cùng dòng APPROVED kèm nếu chưa thuộc quyết định khác. Quyết định đánh dấu
+     * {@code manual} — engine sản lượng nhận chuyến Vận tải không có cặp Khai thác 1–1. Nới QĐ-16/25 ("cả hai bên cùng
+     * duyệt") cho đường duyệt tay này theo đúng yêu cầu chủ dự án.
+     */
+    @Transactional
+    public int manualApprove(List<ManualApproveRow> rows) {
+        if (rows == null || rows.isEmpty()) return 0;
+        List<Long> tIds = rows.stream().map(ManualApproveRow::transportReportTripId).filter(Objects::nonNull).distinct().toList();
+        if (tIds.size() != rows.stream().map(ManualApproveRow::transportReportTripId).filter(Objects::nonNull).count()
+                || tIds.size() != rows.size()) {
+            throw new BadRequestException("Mỗi dòng duyệt phải có đúng một chuyến Vận tải (không trùng).");
+        }
+        List<Long> eIds = rows.stream().map(ManualApproveRow::excavationReportTripId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, TransportReportTrip> tById = transportReportTripRepository.findAllById(tIds).stream()
+                .collect(Collectors.toMap(TransportReportTrip::getId, t -> t));
+        Map<Long, ExcavationReportTrip> eById = excavationReportTripRepository.findAllById(eIds).stream()
+                .collect(Collectors.toMap(ExcavationReportTrip::getId, e -> e));
+        Map<Long, ReconciliationDecision> dByT = new HashMap<>();
+        reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tIds).forEach(d -> dByT.put(d.getTransportReportTrip().getId(), d));
+        Map<Long, ReconciliationDecision> dByE = new HashMap<>();
+        if (!eIds.isEmpty()) {
+            reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(eIds).forEach(d -> dByE.put(d.getExcavationReportTrip().getId(), d));
+        }
+        Set<String> mine = myVehicleShiftKeys(new ArrayList<>(tById.values()));
+        Set<LocalDate> dates = new TreeSet<>();
+        List<ReconciliationDecision> toSave = new ArrayList<>();
+        for (ManualApproveRow row : rows) {
+            TransportReportTrip t = tById.get(row.transportReportTripId());
+            if (t == null) throw new ResourceNotFoundException("Không tìm thấy chuyến Vận tải: " + row.transportReportTripId());
+            ExcavationReportTrip e = row.excavationReportTripId() == null ? null : eById.get(row.excavationReportTripId());
+            if (row.excavationReportTripId() != null && e == null) {
+                throw new ResourceNotFoundException("Không tìm thấy chuyến Khai thác: " + row.excavationReportTripId());
+            }
+            if (!canSeeRow(t, e, mine)) throw new ForbiddenException("Không có quyền với chuyến của đơn vị khác");
+            LocalDate date = t.getTransportReport().getReportDate();
+            if (editLockService != null) editLockService.assertEditable(date);
+
+            ReconciliationDecision d = dByT.get(t.getId());
+            ReconciliationDecision byE = e == null ? null : dByE.get(e.getId());
+            // quyết định cũ của chuyến Khai thác CHƯA gắn chuyến Vận tải nào → dùng lại; đã gắn chuyến Vận tải khác → không
+            // giành chuyến Khai thác đó (khoá duy nhất 1–1), chỉ duyệt chuyến Vận tải
+            if (d == null && byE != null && byE.getTransportReportTrip() == null) d = byE;
+            boolean linkE = e != null && (byE == null || d == byE);
+            if (d == null) d = new ReconciliationDecision();
+            d.setTransportReportTrip(t);
+            if (linkE) d.setExcavationReportTrip(e);
+            d.setStatus(ApprovalStatus.APPROVED);
+            d.setManual(true);
+            d.setNote(MANUAL_APPROVE_NOTE);
+            toSave.add(d);
+            dByT.put(t.getId(), d);
+            if (linkE) dByE.put(e.getId(), d);
+
+            t.setStatus(ApprovalStatus.APPROVED);
+            if (linkE) e.setStatus(ApprovalStatus.APPROVED);
+            dates.add(date);
+        }
+        reconciliationDecisionRepository.saveAll(toSave);
+        transportReportTripRepository.saveAll(tById.values());
+        if (!eById.isEmpty()) excavationReportTripRepository.saveAll(eById.values());
+        reconciliationEventPublisher.publishApproved(dates);
+        reconciliationEventPublisher.publishChanged();
+        return rows.size();
+    }
+
     // ================= QUYỀN SỬA TỪNG BÊN Ở ĐỐI CHIẾU (2026-11-30) =================
 
     /**
@@ -1030,6 +1106,7 @@ public class ReconciliationService {
         decision.setExcavationReportTrip(et);
         decision.setStatus(ApprovalStatus.APPROVED);
         decision.setNote(AUTO_APPROVE_NOTE);
+        decision.setManual(false);
         reconciliationDecisionRepository.save(decision);
 
         tt.setStatus(ApprovalStatus.APPROVED);
