@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { useDraftResume } from "@/lib/useDraft";
 import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
@@ -417,6 +418,9 @@ export const MiningEntryPage: React.FC = () => {
     deleteDialogDescription: (count) =>
       `Bạn có chắc chắn muốn xóa ${count} báo cáo đã chọn? Hành động này không thể hoàn tác.`,
   });
+  // 2026-12-04: nút "Bản nháp" (góc phải) → mở lại form Tạo mới / nhiên liệu đang nhập dở
+  useDraftResume((k) => k === "mining-flat-add", () => handleAddNew());
+  useDraftResume((k) => k === "mining-fuel-add", () => setFuelEntryOpen(true));
 
   // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 

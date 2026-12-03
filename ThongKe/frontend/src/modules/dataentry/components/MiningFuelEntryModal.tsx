@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
 
 /**
@@ -51,6 +52,9 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
   });
   const [rows, setRows] = useState<Row[]>([]);
   const [saving, setSaving] = useState(false);
+  const rowBlank = (r: Row) => [r.excavator, r.badge, r.begin, r.received, r.end].every((v) => !v.trim());
+  // Nháp bản nhập dở (lib/useDraft.tsx) — nút "Bản nháp" ở góc phải mở lại form này
+  const draft = useDraft<Row[]>("mining-fuel-add", rows, open, (v) => v.every(rowBlank), { title: "Nhiên liệu Khai thác" }, (d) => d.length && setRows(d));
 
   useEffect(() => {
     if (open) setRows([blank()]);
@@ -124,6 +128,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
     try {
       await saveExcavationFuel(items);
       toast.success(`Đã lưu ${items.length} dòng nhiên liệu.`);
+      draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -156,6 +161,17 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
         </div>
 
         <div className="flex-1 overflow-auto px-5 py-4">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.filter((r) => !rowBlank(r)).length} dòng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d?.length) setRows(d);
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           <table className="w-full min-w-[1000px] border-collapse text-xs">
             <thead className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
               <tr>

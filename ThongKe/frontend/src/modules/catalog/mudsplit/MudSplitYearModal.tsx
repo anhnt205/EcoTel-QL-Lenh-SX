@@ -7,6 +7,7 @@ import { createCatalogService } from "../catalogService";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { periodToRange, rangeToPeriod } from "../shiftnorm/shiftNormTypes";
 import { planLine, type FlatOp, type MudCargo, type MudLine, type MudSplitResponse } from "./mudSplitTypes";
 import type { VehicleInfo } from "./MudSplitYearTable";
@@ -118,6 +119,19 @@ export function MudSplitYearModal({
 
   const codeOf = useMemo(() => (id: string) => vehicles.get(Number(id))?.code ?? id, [vehicles]);
 
+  // 2026-12-04 (chủ dự án: "check hết các UI tạo mới xem cái nào chưa có [lưu bản nháp] thì bổ sung"): nháp của Thêm mới (lib/useDraft.tsx)
+  const draftValue = useMemo(() => ({ year, lines }), [year, lines]);
+  const draft = useDraft(
+    mode === "create" ? "mud-split-add" : null,
+    draftValue,
+    open && mode === "create",
+    (v) => v.lines.every((l) => !l.vehicleId && ![l.tronNk, l.tronKr, l.chanNk, l.chanKr, l.note].some((s) => s.trim())),
+    { title: "Hệ số tách bùn theo xe" },
+    (d) => {
+      setYear(d.year);
+      setLines(d.lines);
+    },
+  );
   if (!open) return null;
 
   const title = mode === "editYear" ? `Sửa hệ số tách bùn — Năm ${year}` : mode === "copyYear" ? "Sao chép hệ số tách bùn sang năm khác" : "Thêm hệ số tách bùn theo xe";
@@ -218,6 +232,7 @@ export function MudSplitYearModal({
       const created = ops.filter((o): o is Extract<FlatOp, { kind: "create" }> => o.kind === "create").map((o) => o.payload);
       if (created.length) await service.bulkCreate(created as never[]);
       toast.success(`Đã lưu ${list.length} dòng hệ số tách bùn năm ${year}.`);
+      if (mode === "create") draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -250,6 +265,20 @@ export function MudSplitYearModal({
         </div>
 
         <div className="modal-body">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`Năm ${draft.pending.data.year} — ${draft.pending.data.lines.length} dòng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d) {
+                  setYear(d.year);
+                  setLines(d.lines);
+                }
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
             <div className="form-group" style={{ width: 140 }}>
               <label>Năm *</label>

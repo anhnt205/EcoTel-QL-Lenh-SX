@@ -9,6 +9,7 @@ import { createCatalogService } from "../catalogService";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { periodToRange, rangeToPeriod, type ShiftNormResponse } from "./shiftNormTypes";
 
 /**
@@ -109,6 +110,19 @@ export function ShiftNormYearModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, yearRecords]);
 
+  // 2026-12-04 (chủ dự án: "check hết các UI tạo mới xem cái nào chưa có [lưu bản nháp] thì bổ sung"): nháp của Thêm mới (lib/useDraft.tsx)
+  const draftValue = useMemo(() => ({ year, lines }), [year, lines]);
+  const draft = useDraft(
+    mode === "create" ? "shift-norm-add" : null,
+    draftValue,
+    open && mode === "create",
+    (v) => v.lines.every((l) => !l.excavatorId && !l.norm.trim() && !l.note.trim()),
+    { title: "Định mức ca theo máy xúc" },
+    (d) => {
+      setYear(d.year);
+      setLines(d.lines);
+    },
+  );
   if (!open) return null;
 
   const title = mode === "editYear" ? `Sửa định mức ca — Năm ${year}` : mode === "copyYear" ? "Sao chép định mức ca sang năm khác" : "Thêm định mức ca theo máy xúc";
@@ -205,6 +219,7 @@ export function ShiftNormYearModal({
         await service.bulkCreate(list.map(payloadOf) as never[]);
       }
       toast.success(`Đã lưu ${list.length} dòng định mức ca năm ${year}.`);
+      if (mode === "create") draft.clear();
       onSaved();
       onClose();
     } catch (e: unknown) {
@@ -234,6 +249,20 @@ export function ShiftNormYearModal({
         </div>
 
         <div className="modal-body">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`Năm ${draft.pending.data.year} — ${draft.pending.data.lines.length} dòng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d) {
+                  setYear(d.year);
+                  setLines(d.lines);
+                }
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
           <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
             <div className="form-group" style={{ width: 140 }}>
               <label>Năm *</label>

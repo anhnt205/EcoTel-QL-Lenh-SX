@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { ArrowUpDown, Check, Pencil } from "lucide-react";
+import { ArrowUpDown, Check } from "lucide-react";
 import { LOAD_COLUMN_LABEL, LOAD_FULL } from "@/modules/dataentry/shared/constants";
 
 /**
@@ -60,7 +60,7 @@ export const getTransportTripsColumns = (
   selectedIds: Set<string>,
   onToggleSelectAll: (checked: boolean) => void,
   onToggleSelectRow: (id: string) => void,
-  onEditRow: (row: TransportRecord) => void,
+  _onEditRow: (row: TransportRecord) => void,
 ): ColumnDef<TransportRecord>[] => [
   {
     id: "select",
@@ -82,21 +82,13 @@ export const getTransportTripsColumns = (
     cell: ({ row }) => {
       const rowId = row.original.id;
       return (
-        <div className="flex items-center justify-center gap-1.5">
+        // 2026-12-04 (chủ dự án: "bỏ icon bút chỉnh sửa ở đầu dòng chỗ nhập liệu vận tải") — sửa bằng nút Chỉnh sửa trên thanh
+        <div className="flex items-center justify-center">
           <Checkbox checked={!!(rowId && selectedIds.has(rowId))} onCheckedChange={() => rowId && onToggleSelectRow(rowId)} aria-label="Select row" />
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40"
-            onClick={() => onEditRow(row.original)}
-            title="Chỉnh sửa chuyến"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </Button>
         </div>
       );
     },
-    size: 95,
+    size: 50,
     enableSorting: false,
     enableHiding: false,
   },

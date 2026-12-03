@@ -17,6 +17,7 @@ import {
   type TransportReportRequest,
 } from "@/modules/dataentry/services/transportTripReportService";
 import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
@@ -187,6 +188,16 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   const [saving, setSaving] = useState(false);
   const [smartOpen, setSmartOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // 2026-12-04 (chủ dự án: "chưa có lưu bản nháp ở nhập liệu vận tải"): nháp bản nhập dở của Tạo mới — tự lưu khi ngừng gõ,
+  // đóng/tải lại trang không mất; mở lại thì hiện thanh Khôi phục / Bỏ nháp; lưu thành công thì xoá nháp (lib/useDraft.tsx)
+  const draft = useDraft<FlatRow[]>(
+    isEdit ? null : "transport-flat-add",
+    rows,
+    isOpen && !isEdit,
+    (v) => v.every(isBlank),
+    { title: "Nhập liệu Vận tải" },
+    (d) => d.length && setRows(d),
+  );
 
   // Tạo mới: mỗi lần mở là một lượt khai mới; Sửa: nạp các phiếu/chuyến đã chọn
   const wasOpen = useRef(false);
@@ -714,6 +725,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       if (payloads.length === 1) await createMutation.mutateAsync(payloads[0]);
       else await bulkCreateMutation.mutateAsync(payloads);
       toast.success(`Đã lưu ${filled.length} dòng (${payloads.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.`);
+      draft.clear();
       onSuccess();
       if (andAddNew) setRows([newRow()]);
       else onClose();
@@ -852,6 +864,17 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           </DialogHeader>
 
           <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
+            {draft.pending && (
+              <DraftBanner
+                savedAt={draft.pending.savedAt}
+                summary={`${draft.pending.data.filter((r) => !isBlank(r)).length} dòng`}
+                onRestore={() => {
+                  const d = draft.restore();
+                  if (d?.length) setRows(d);
+                }}
+                onDiscard={draft.discard}
+              />
+            )}
             <div className="flex items-center justify-between shrink-0">
               <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách chuyến ({filledCount} dòng đã nhập)</span>
               <div className="flex items-center gap-2">

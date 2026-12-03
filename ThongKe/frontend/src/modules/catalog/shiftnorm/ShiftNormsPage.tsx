@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useDraftResume } from "@/lib/useDraft";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -30,6 +31,7 @@ export default function ShiftNormsPage() {
   const years = useMemo(() => groupIntoYears(data ?? []), [data]);
 
   const [createOpen, setCreateOpen] = useState(false);
+  useDraftResume((k) => k === "shift-norm-add", () => setCreateOpen(true)); // nút "Bản nháp" → mở lại Thêm mới (2026-12-04)
   const [yearEditKey, setYearEditKey] = useState<string | null>(null);
   const [yearCopyKey, setYearCopyKey] = useState<string | null>(null);
   const yearEdit = years.find((y) => y.key === yearEditKey);

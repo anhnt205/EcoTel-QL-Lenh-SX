@@ -21,6 +21,7 @@ import {
   type ExcavationTripReportTripRequest,
 } from "@/modules/dataentry/services/excavationTripReportService.ts";
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
 import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
@@ -231,6 +232,15 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const [saving, setSaving] = useState(false);
   const [smartOpen, setSmartOpen] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // 2026-12-04 (chủ dự án: "chưa có lưu bản nháp ... check hết các UI tạo mới"): nháp bản nhập dở của Tạo mới (lib/useDraft.tsx)
+  const draft = useDraft<FlatRow[]>(
+    isEdit ? null : "mining-flat-add",
+    rows,
+    isOpen && !isEdit,
+    (v) => v.every(isBlank),
+    { title: "Nhập liệu Khai thác" },
+    (d) => d.length && setRows(d),
+  );
 
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -749,6 +759,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           ? `Đã cập nhật ${filled.length} dòng — Đối chiếu và Báo chuyến tự cập nhật theo.`
           : `Đã lưu ${filled.length} dòng (${creates.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.`,
       );
+      if (!isEdit) draft.clear();
       onSuccess();
       if (andAddNew && !isEdit) setRows([newRow()]);
       else onClose();
@@ -863,6 +874,17 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           </DialogHeader>
 
           <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
+            {draft.pending && (
+              <DraftBanner
+                savedAt={draft.pending.savedAt}
+                summary={`${draft.pending.data.filter((r) => !isBlank(r)).length} dòng`}
+                onRestore={() => {
+                  const d = draft.restore();
+                  if (d?.length) setRows(d);
+                }}
+                onDiscard={draft.discard}
+              />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="ml-2 text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách chuyến ({filledCount} dòng đã nhập)</span>
