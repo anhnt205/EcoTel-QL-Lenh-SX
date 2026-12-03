@@ -146,6 +146,37 @@ export const ReconciliationComparisonTables: React.FC<
   // canEditRecord đổi reference khi role/departmentId đổi — không sao, vì nó
   // chỉ được ĐỌC qua metaRef, không còn nằm trong dependency của columns.
 
+  // ─── Cột Chỉnh sửa (2026-12-04): dòng nào đang ở chế độ sửa; quyền sửa theo quyền Sửa ở Nhập liệu từng bên ───
+  const [editingIds, setEditingIds] = useState<Set<string>>(new Set());
+  const perms = user?.permissions ?? {};
+  const canEditSide = (side: "t" | "m") => Boolean(perms[side === "t" ? "transport-reports" : "excavation-reports"]?.u);
+  const isEditing = (item: ReconciliationItem) => editingIds.has(item.id);
+  const canEdit = (item: ReconciliationItem, side: "t" | "m") =>
+    isEditing(item) && canEditSide(side) && Boolean(side === "t" ? item.transportRecord : item.miningRecord);
+  const canEditAnySide = (item: ReconciliationItem) =>
+    (canEditSide("t") && Boolean(item.transportRecord)) || (canEditSide("m") && Boolean(item.miningRecord));
+  const stopEdit = (id: string) =>
+    setEditingIds((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  const startEdit = (item: ReconciliationItem) => setEditingIds((prev) => new Set(prev).add(item.id));
+  const cancelEdit = (item: ReconciliationItem) => {
+    clearDirtyRow(item.id);
+    stopEdit(item.id);
+  };
+  const saveEdit = async (item: ReconciliationItem) => {
+    const dirty = dirtyRowsRef.current.get(item.id);
+    if (dirty) await onUpdateItem?.(dirty);
+    clearDirtyRow(item.id);
+    stopEdit(item.id);
+  };
+  const receivingPointOptions = useMemo(
+    () => ((masterData as { receivingPointValues?: string[] }).receivingPointValues ?? []),
+    [masterData],
+  );
+
   const [internalRowSelection, setInternalRowSelection] = useState<
     Record<string, boolean>
   >({});
@@ -275,6 +306,13 @@ export const ReconciliationComparisonTables: React.FC<
     onHeaderScroll,
     onCellScroll,
     dragProps,
+    canEdit,
+    isEditing,
+    canEditAnySide,
+    startEdit,
+    cancelEdit,
+    saveEdit,
+    receivingPointOptions,
   };
 
   // ─── Column Definitions ─────────────────────────────────────────────────

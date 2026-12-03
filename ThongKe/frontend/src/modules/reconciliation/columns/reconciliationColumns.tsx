@@ -2,28 +2,63 @@ import React from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type {
   ReconciliationItem,
-  ReconcileWorkflowStatus,
   RoleType,
 } from "@/modules/dataentry/types/thong-ke";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import {
-  Check,
-  AlertTriangle,
-  Send,
-  MessageSquare,
-  Clock,
-  Save,
-  X,
-} from "lucide-react";
+import { Check, AlertTriangle, Pencil, Save, X } from "lucide-react";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
-import { toast } from "sonner";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
+import { ReconFilterButton } from "./reconFilters";
+
+/**
+ * Ô Nơi nhận tải / Tầng nhận tải của một bên — chỉ xem, hoặc sửa được khi dòng đang ở chế độ Chỉnh sửa (2026-12-04).
+ * Bên Khai thác: Tầng nhận tải = Tầng xúc ở báo cáo máy xúc — sửa sẽ áp cho mọi chuyến của máy xúc trong ca đó.
+ */
+function ReceivingCell({
+  meta,
+  item,
+  side,
+  field,
+}: {
+  meta: ReconciliationColumnsMeta;
+  item: ReconciliationItem;
+  side: "t" | "m";
+  field: "receivingPointName" | "receivingFloor";
+}) {
+  const dirty = meta.getDirtyRow(item);
+  const rec = side === "t" ? dirty.transportRecord : dirty.miningRecord;
+  const val = (rec?.[field] as string | undefined) ?? "";
+  if (!meta.canEdit(item, side) || !rec) return <span className="text-sm">{val || "-"}</span>;
+  const set = (v: string) =>
+    meta.setDirtyField(item, (d) => {
+      const r = side === "t" ? d.transportRecord : d.miningRecord;
+      if (r) (r as Record<string, unknown>)[field] = v;
+    });
+  if (field === "receivingPointName") {
+    return <ComboboxInput value={val} onChange={set} options={meta.receivingPointOptions} className="h-7 text-xs w-full min-w-[110px]" />;
+  }
+  return (
+    <Input
+      value={val}
+      onChange={(e) => set(e.target.value)}
+      title={side === "m" ? "Tầng xúc của máy xúc — áp cho mọi chuyến của máy xúc trong ca" : undefined}
+      className="h-7 text-xs w-20 text-center bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700"
+    />
+  );
+}
+
+/** Tiêu đề cột con có nút ⋮ lọc kiểu Excel (2026-12-04). */
+const FilterHeader = ({ id, label }: { id: string; label: string }) => (
+  <div className="flex items-center justify-center gap-0.5">
+    <span>{label}</span>
+    <ReconFilterButton colId={id} label={label} />
+  </div>
+);
 
 // ─── Width constants ────────────────────────────────────────────────────────
 // 2026-12-04 (chủ dự án): THÔNG TIN CHUNG = Năm/Tháng/Ngày/Ca/Khu vực xúc/Số xe/Máy xúc/Nơi dỡ tải/Tầng dỡ tải — lấy theo
@@ -31,15 +66,15 @@ import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 export const SUB_FIELD_WIDTHS: Record<string, number> = {
   select: 50,
   stt: 50,
-  year: 60,
-  month: 56,
-  day: 50,
-  shift: 56,
-  excavationArea: 110,
-  vehicleNo: 80,
-  excavatorEquipment: 90,
-  unloadLocationName: 120,
-  unloadBench: 90,
+  year: 74,
+  month: 74,
+  day: 66,
+  shift: 66,
+  excavationArea: 124,
+  vehicleNo: 90,
+  excavatorEquipment: 100,
+  unloadLocationName: 128,
+  unloadBench: 112,
 };
 export const COMMON_INFO_COL_WIDTH = Object.values(SUB_FIELD_WIDTHS).reduce((a, b) => a + b, 0);
 
@@ -134,10 +169,11 @@ export const CommonInfoSubHeader: React.FC<{
         {scrollableFields.map((f) => (
           <div
             key={f.id}
-            className="shrink-0 px-1.5 py-1 text-center text-sm font-semibold text-gray-700 dark:text-gray-300 border-r border-gray-200 dark:border-gray-700 last:border-r-0 flex items-center justify-center min-h-[32px]"
+            className="shrink-0 px-1 py-1 text-center text-sm font-semibold text-gray-700 dark:text-gray-300 border-r border-gray-200 dark:border-gray-700 last:border-r-0 flex items-center justify-center min-h-[32px]"
             style={{ width: SUB_FIELD_WIDTHS[f.id] }}
           >
             {f.label}
+            {f.id !== "stt" && <ReconFilterButton colId={f.id} label={f.label} light />}
           </div>
         ))}
       </div>
@@ -207,6 +243,14 @@ export interface ReconciliationColumnsMeta {
   isAllSelected?: boolean;
   isSomeSelected?: boolean;
   onToggleSelectAll?: (checked: boolean) => void;
+  /** Cột Chỉnh sửa (2026-12-04): ô bên `side` của dòng sửa được không (dòng đang Chỉnh sửa + có quyền Sửa ở Nhập liệu bên đó) */
+  canEdit: (item: ReconciliationItem, side: "t" | "m") => boolean;
+  isEditing: (item: ReconciliationItem) => boolean;
+  canEditAnySide: (item: ReconciliationItem) => boolean;
+  startEdit: (item: ReconciliationItem) => void;
+  cancelEdit: (item: ReconciliationItem) => void;
+  saveEdit: (item: ReconciliationItem) => Promise<void>;
+  receivingPointOptions: string[];
 }
 
 /** @deprecated giữ lại tên cũ để không phải sửa import ở nơi khác */
@@ -347,7 +391,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "transCargo",
-          header: "Loại hàng",
+          header: () => <FilterHeader id="transCargo" label="Loại hàng" />,
           cell: ({ row }) => {
             const {
               getDirtyRow,
@@ -359,7 +403,7 @@ export function createReconciliationColumns(
             const dirtyItem = getDirtyRow(row.original);
             const val = dirtyItem.transportRecord?.cargoType || "-";
             const editable =
-              currentRole === "ROLE_TRANSPORT" && canEditRecord(row.original);
+              meta().canEdit(row.original, "t");
             if (editable) {
               return (
                 <ComboboxInput
@@ -394,14 +438,14 @@ export function createReconciliationColumns(
         },
         {
           id: "transTrips",
-          header: "Số chuyến",
+          header: () => <FilterHeader id="transTrips" label="Số chuyến" />,
           cell: ({ row }) => {
-            const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
+            const { getDirtyRow, setDirtyField } =
               meta();
             const dirtyItem = getDirtyRow(row.original);
             const trips = dirtyItem.transportRecord?.tripCount ?? 0;
             const editable =
-              currentRole === "ROLE_TRANSPORT" && canEditRecord(row.original);
+              meta().canEdit(row.original, "t");
             if (editable) {
               return (
                 <Input
@@ -426,9 +470,9 @@ export function createReconciliationColumns(
         },
         {
           id: "transLoadStatus",
-          header: "Roda",
+          header: () => <FilterHeader id="transLoadStatus" label="Roda" />,
           cell: ({ row }) => {
-            const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
+            const { getDirtyRow, setDirtyField } =
               meta();
             const dirtyItem = getDirtyRow(row.original);
             const val = dirtyItem.transportRecord?.loadStatus;
@@ -436,8 +480,7 @@ export function createReconciliationColumns(
               (dirtyItem.transportRecord as any)?.loadStatusNote || "";
             const hasRecord = Boolean(dirtyItem.transportRecord);
             const editable =
-              currentRole === "ROLE_TRANSPORT" &&
-              canEditRecord(row.original) &&
+              meta().canEdit(row.original, "t") &&
               hasRecord;
             if (editable) {
               return (
@@ -478,14 +521,14 @@ export function createReconciliationColumns(
         // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải + Tầng nhận tải (2 ô cũng phải khớp)
         {
           id: "transReceivingPoint",
-          header: "Nơi nhận tải",
-          cell: ({ row }) => <span className="text-sm">{row.original.transportRecord?.receivingPointName || "-"}</span>,
+          header: () => <FilterHeader id="transReceivingPoint" label="Nơi nhận tải" />,
+          cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingPointName" />,
           size: 130,
         },
         {
           id: "transReceivingFloor",
-          header: "Tầng nhận tải",
-          cell: ({ row }) => <span className="text-sm">{row.original.transportRecord?.receivingFloor || "-"}</span>,
+          header: () => <FilterHeader id="transReceivingFloor" label="Tầng nhận tải" />,
+          cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingFloor" />,
           size: 100,
         },
       ],
@@ -498,7 +541,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "miningCargo",
-          header: "Loại hàng",
+          header: () => <FilterHeader id="miningCargo" label="Loại hàng" />,
           cell: ({ row }) => {
             const {
               getDirtyRow,
@@ -510,7 +553,7 @@ export function createReconciliationColumns(
             const dirtyItem = getDirtyRow(row.original);
             const val = dirtyItem.miningRecord?.material || "-";
             const editableMining =
-              currentRole === "ROLE_MINING" && canEditRecord(row.original);
+              meta().canEdit(row.original, "m");
             if (editableMining) {
               return (
                 <ComboboxInput
@@ -542,12 +585,12 @@ export function createReconciliationColumns(
         },
         {
           id: "miningTrips",
-          header: "Số chuyến",
+          header: () => <FilterHeader id="miningTrips" label="Số chuyến" />,
           cell: ({ row }) => {
-            const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
+            const { getDirtyRow, setDirtyField } =
               meta();
             const editableMiningTrips =
-              currentRole === "ROLE_MINING" && canEditRecord(row.original);
+              meta().canEdit(row.original, "m");
             if (editableMiningTrips) {
               const dirtyItem = getDirtyRow(row.original);
               const trips = dirtyItem.miningRecord?.tripCount ?? 0;
@@ -572,17 +615,16 @@ export function createReconciliationColumns(
         },
         {
           id: "miningLoadStatus",
-          header: "Roda",
+          header: () => <FilterHeader id="miningLoadStatus" label="Roda" />,
           cell: ({ row }) => {
-            const { getDirtyRow, currentRole, canEditRecord, setDirtyField } =
+            const { getDirtyRow, setDirtyField } =
               meta();
             const dirtyItem = getDirtyRow(row.original);
             const val = dirtyItem.miningRecord?.loadStatus;
             const note = (dirtyItem.miningRecord as any)?.loadStatusNote || "";
             const hasRecord = Boolean(dirtyItem.miningRecord);
             const editableMining =
-              currentRole === "ROLE_MINING" &&
-              canEditRecord(row.original) &&
+              meta().canEdit(row.original, "m") &&
               hasRecord;
             if (editableMining) {
               return (
@@ -623,14 +665,14 @@ export function createReconciliationColumns(
         // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải (Vỉa xúc) + Tầng nhận tải (= Tầng xúc)
         {
           id: "miningReceivingPoint",
-          header: "Nơi nhận tải",
-          cell: ({ row }) => <span className="text-sm">{row.original.miningRecord?.receivingPointName || "-"}</span>,
+          header: () => <FilterHeader id="miningReceivingPoint" label="Nơi nhận tải" />,
+          cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingPointName" />,
           size: 130,
         },
         {
           id: "miningReceivingFloor",
-          header: "Tầng nhận tải",
-          cell: ({ row }) => <span className="text-sm">{row.original.miningRecord?.receivingFloor || "-"}</span>,
+          header: () => <FilterHeader id="miningReceivingFloor" label="Tầng nhận tải" />,
+          cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingFloor" />,
           size: 100,
         },
       ],
@@ -710,78 +752,27 @@ export function createReconciliationColumns(
       ],
     },
 
-    // 5. THAO TÁC / TRẠNG THÁI DUYỆT
+    // 5. CHỈNH SỬA (2026-12-04, chủ dự án: "bỏ cột Thao tác/Trạng thái, thay bằng cột Chỉnh sửa cho phép người dùng chỉnh sửa
+    // dòng sai lệch và lưu kết quả ngược lại"): dòng SAI LỆCH có nút Sửa → các ô của bên mình có quyền Sửa (Nhập liệu Vận tải /
+    // Khai thác) mở ra sửa: Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải → Lưu ghi ngược về chuyến gốc ở Nhập liệu,
+    // máy chủ so lại; khớp đủ 5 ô thì tự chuyển Khớp. Dòng đã khớp không cần sửa ở đây.
     {
-      id: "group_workflow_action",
-      header: "THAO TÁC / TRẠNG THÁI",
+      id: "group_edit",
+      header: "CHỈNH SỬA",
       columns: [
         {
-          id: "workflowAction",
-          header: "Thao tác",
+          id: "editAction",
+          header: "Chỉnh sửa",
           cell: ({ row }) => {
-            const {
-              currentRole,
-              onApproveItem,
-              setRequestModalItem,
-              onResubmitItem,
-              dirtyRowsRef,
-              onUpdateItem,
-              clearDirtyRow,
-              onDeleteItem,
-            } = meta();
+            const m = meta();
             const item = row.original;
-            const status: ReconcileWorkflowStatus =
-              item.reconciliationStatus || "PENDING";
-            const bRow = (item as any).backendRow;
-            // Trạng thái ĐÚNG BÊN của vai trò đang đăng nhập — KHÔNG dùng
-            // `status` (trạng thái gộp cả dòng) để quyết định vai trò đơn vị
-            // có "Gửi lại" hay không: 2 bên có trạng thái ĐỘC LẬP, nếu chỉ 1
-            // bên bị yêu cầu sửa thì bên còn lại không nên thấy/động vào nút
-            // "Gửi lại" (tránh gửi lại NHẦM sang bên không liên quan).
-            const ownSideStatus =
-              currentRole === "ROLE_TRANSPORT"
-                ? bRow?.transportStatus
-                : currentRole === "ROLE_MINING"
-                  ? bRow?.excavationStatus
-                  : undefined;
-
-            // ── Vai trò THỐNG KÊ: CHỈ XEM (2026-11-30, chủ dự án: "Nhân viên phòng Thống kê sẽ chỉ vào nhìn thôi chứ không
-            // thao tác duyệt nữa") — không Duyệt / Yêu cầu sửa / Xoá; chỉ hiện trạng thái. Cặp khớp hệ thống tự tính, hai
-            // đơn vị tự sửa sai lệch ở đây hoặc ở Nhập liệu.
-            if (currentRole === "ROLE_STATISTICIAN") {
-              void onApproveItem;
-              void setRequestModalItem;
-              void onDeleteItem;
-              const view =
-                status === "APPROVED"
-                  ? { label: "Khớp", cls: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" }
-                  : status === "REVISION_REQUESTED"
-                    ? { label: "Cần sửa", cls: "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" }
-                    : { label: "Chưa khớp", cls: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300" };
+            if (m.isEditing(item)) {
               return (
-                <div className="flex items-center justify-center">
-                  <span className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-xs font-semibold ${view.cls}`}>
-                    {status === "APPROVED" ? <Check className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
-                    {view.label}
-                  </span>
-                </div>
-              );
-            }
-
-            // ── Vai trò NV ĐƠN VỊ (Vận tải / Khai thác) ──
-            // ── Nút Lưu / Hủy khi đang chỉnh sửa (dirty) ──
-            const isDirty = dirtyRowsRef.current.has(item.id);
-            if (isDirty) {
-              return (
-                <div className="flex items-center justify-center gap-2">
+                <div className="flex items-center justify-center gap-1.5">
                   <Button
                     size="sm"
-                    onClick={async () => {
-                      const dirtyItem = dirtyRowsRef.current.get(item.id)!;
-                      await onUpdateItem?.(dirtyItem);
-                      clearDirtyRow(item.id);
-                    }}
-                    className="h-7.5 px-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold gap-1 shadow-2xs rounded-lg transition-all"
+                    onClick={() => void m.saveEdit(item)}
+                    className="h-7 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold gap-1 rounded-lg"
                   >
                     <Save className="w-3.5 h-3.5" />
                     Lưu
@@ -789,8 +780,8 @@ export function createReconciliationColumns(
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => clearDirtyRow(item.id)}
-                    className="h-7.5 px-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
+                    onClick={() => m.cancelEdit(item)}
+                    className="h-7 px-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg"
                     title="Hủy thay đổi"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -798,71 +789,29 @@ export function createReconciliationColumns(
                 </div>
               );
             }
-
-            if (status === "APPROVED") {
+            if (m.isMatched(item) || item.reconciliationStatus === "APPROVED") {
               return (
-                <div className="flex items-center justify-center">
-                  <Badge className="bg-blue-600 hover:bg-blue-700 text-white gap-1 h-7.5 py-1 px-3 rounded-lg font-semibold">
-                    <Check className="w-3.5 h-3.5" /> Khớp
-                  </Badge>
-                </div>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                  <Check className="w-3.5 h-3.5" /> Khớp
+                </span>
               );
             }
-
-            if (ownSideStatus === "REVISION_REQUESTED") {
-              const noteIcon = (
-                <div
-                  className="h-7 w-7 inline-flex items-center justify-center text-blue-600 dark:text-blue-400 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-800 rounded-lg transition-colors cursor-help shadow-2xs"
-                  title="Xem ghi chú từ Thống kê"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                </div>
-              );
-
-              return (
-                <div className="flex items-center justify-center gap-2">
-                  {item.requestNote ? (
-                    <CustomNoteTooltip note={item.requestNote}>
-                      {noteIcon}
-                    </CustomNoteTooltip>
-                  ) : (
-                    noteIcon
-                  )}
-
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      onResubmitItem?.(item.id);
-                      toast.success("Đã gửi lại dữ liệu cho Thống kê!");
-                    }}
-                    className="h-7.5 px-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold gap-1 rounded-lg transition-all"
-                  >
-                    <Send className="w-3 h-3" /> Gửi lại
-                  </Button>
-                </div>
-              );
+            if (!m.canEditAnySide(item)) {
+              return <span className="text-xs text-gray-400" title="Bạn không có quyền Sửa ở Nhập liệu Vận tải / Khai thác">-</span>;
             }
-
-            if (status === "AWAITING_REAPPROVAL") {
-              return (
-                <div className="flex items-center justify-center">
-                  <Badge className="bg-amber-500 hover:bg-amber-600 text-white gap-1 h-7.5 py-1 px-3 rounded-lg font-semibold">
-                    <Send className="w-3.5 h-3.5" /> Đã gửi lại — chờ Thống kê duyệt
-                  </Badge>
-                </div>
-              );
-            }
-
             return (
-              <Badge
+              <Button
+                size="sm"
                 variant="outline"
-                className="bg-blue-600 text-white border-gray-300 dark:bg-gray-800 dark:text-gray-300 gap-1 font-semibold rounded-lg px-2.5 h-7.5 py-1"
+                onClick={() => m.startEdit(item)}
+                className="h-7 px-3 text-xs font-semibold gap-1 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
               >
-                <Clock className="w-3 h-3 text-white" /> Chờ đối soát
-              </Badge>
+                <Pencil className="w-3.5 h-3.5" />
+                Sửa
+              </Button>
             );
           },
-          size: meta().currentRole === "ROLE_STATISTICIAN" ? 120 : 160,
+          size: 130,
         },
       ],
     },

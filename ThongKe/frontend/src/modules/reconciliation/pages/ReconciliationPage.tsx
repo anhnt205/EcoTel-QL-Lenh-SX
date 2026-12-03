@@ -36,6 +36,7 @@ import { ReconciliationComparisonTables } from "../components/ReconciliationComp
 import { VehicleTripSummaryTable } from "../components/VehicleTripSummaryTable";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
+import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -259,6 +260,24 @@ export const ReconciliationPage: React.FC = () => {
     return baseFilteredItems;
   }, [baseFilteredItems, cardFilter]);
 
+  // 2026-12-04 (chủ dự án: "thêm cho tôi nút ba chấm lọc ở từng tiêu đề cột bên trong"): lọc kiểu Excel theo từng cột
+  const [colFilters, setColFilters] = useState<ReconFilters>({});
+  const tableItems = useMemo(() => applyReconFilters(displayItems, colFilters), [displayItems, colFilters]);
+  const reconFilterCtx = useMemo(
+    () => ({
+      items: displayItems,
+      filters: colFilters,
+      setFilter: (colId: string, values: string[] | null) =>
+        setColFilters((prev) => {
+          const next = { ...prev };
+          if (values == null) delete next[colId];
+          else next[colId] = values;
+          return next;
+        }),
+    }),
+    [displayItems, colFilters],
+  );
+
   const totalAllCount = baseFilteredItems.length;
 
   const pendingCount = useMemo(() => {
@@ -300,7 +319,7 @@ export const ReconciliationPage: React.FC = () => {
     // 2026-12-04: xuất đúng 3 vùng của bảng (Thông tin chung theo Vận tải · Vận tải · Khai thác) + kết quả — trước đây ghi
     // thẳng đối tượng lồng nhau nên ra "[object Object]"
     const p2 = (n?: number) => (n ? String(n).padStart(2, "0") : "");
-    const rows = displayItems.map((it, i) => {
+    const rows = tableItems.map((it, i) => {
       const b = ((it as { backendRow?: Record<string, unknown> }).backendRow ?? {}) as Record<string, string | undefined>;
       const t = it.transportRecord;
       const m = it.miningRecord;
@@ -351,24 +370,30 @@ export const ReconciliationPage: React.FC = () => {
       return;
     }
 
-    const isTransportRole = currentRole === "ROLE_TRANSPORT";
-    const isMiningRole = currentRole === "ROLE_MINING";
-
+    // 2026-12-04 (cột Chỉnh sửa): bên nào có ô bị đổi thì gửi bên đó — không theo vai trò (người có quyền sửa cả 2 bên sửa
+    // được cả 2 trên cùng dòng; máy chủ vẫn kiểm quyền Sửa + đơn vị từng bên)
     const isTransportChanged =
       Boolean(bRow.transportReportTripId) &&
       Boolean(updatedItem.transportRecord) &&
-      (isTransportRole ||
-        (!isMiningRole &&
-          JSON.stringify(updatedItem.transportRecord) !==
-            JSON.stringify(originalItem?.transportRecord)));
+      JSON.stringify(updatedItem.transportRecord) !== JSON.stringify(originalItem?.transportRecord);
 
     const isMiningChanged =
       Boolean(bRow.excavationReportTripId) &&
       Boolean(updatedItem.miningRecord) &&
-      (isMiningRole ||
-        (!isTransportRole &&
-          JSON.stringify(updatedItem.miningRecord) !==
-            JSON.stringify(originalItem?.miningRecord)));
+      JSON.stringify(updatedItem.miningRecord) !== JSON.stringify(originalItem?.miningRecord);
+    // Nơi nhận tải (tên → id danh mục) / Tầng nhận tải: chỉ gửi khi thật sự đổi (Tầng xúc Khai thác nằm ở header — tránh ghi đè thừa)
+    const receivingExtras = (now?: { receivingPointName?: string; receivingFloor?: string }, before?: { receivingPointName?: string; receivingFloor?: string }) => {
+      const out: { receivingPointId?: number; receivingFloor?: string } = {};
+      if ((now?.receivingPointName ?? "") !== (before?.receivingPointName ?? "") && now?.receivingPointName) {
+        const rp = (masterData.rawReceivingPoints as { id: number; name?: string; code?: string }[] | undefined)?.find(
+          (p) => p.name === now.receivingPointName || p.code === now.receivingPointName,
+        );
+        if (!rp) throw new Error(`Không tìm thấy Nơi nhận tải "${now.receivingPointName}" trong danh mục`);
+        out.receivingPointId = Number(rp.id);
+      }
+      if ((now?.receivingFloor ?? "") !== (before?.receivingFloor ?? "")) out.receivingFloor = now?.receivingFloor ?? "";
+      return out;
+    };
 
     if (!isTransportChanged && !isMiningChanged) {
       toast.info("Không có thay đổi dữ liệu cần lưu!");
@@ -425,6 +450,7 @@ export const ReconciliationPage: React.FC = () => {
           loadLevelType: loadInfo.type,
           loadLevelCustomValue: loadInfo.custom,
           employeeId: employee?.id ? Number(employee.id) : undefined,
+          ...receivingExtras(tRec, originalItem?.transportRecord),
         });
       }
 
@@ -457,6 +483,7 @@ export const ReconciliationPage: React.FC = () => {
           loadLevelType: loadInfo.type,
           loadLevelCustomValue: loadInfo.custom,
           employeeId: employee?.id ? Number(employee.id) : undefined,
+          ...receivingExtras(mRec, originalItem?.miningRecord),
         });
       }
 
@@ -1024,8 +1051,9 @@ export const ReconciliationPage: React.FC = () => {
         {viewMode === "vehicles" ? (
           <VehicleTripSummaryTable fromDate={apiFromDate(startDate)} toDate={apiToDate(endDate)} shiftIds={shiftIds} deviceIds={deviceIds} keyword={searchKeyword} />
         ) : (
+        <ReconFilterContext.Provider value={reconFilterCtx}>
         <ReconciliationComparisonTables
-          items={displayItems}
+          items={tableItems}
           rowSelection={rowSelection}
           onRowSelectionChange={setRowSelection}
           onDeleteItem={handleDeleteItem}
@@ -1034,6 +1062,7 @@ export const ReconciliationPage: React.FC = () => {
           onRequestChangeSubmit={handleRequestChangeSubmit}
           onResubmitItem={handleResubmitItem}
         />
+        </ReconFilterContext.Provider>
         )}
 
         {/* Modal Yêu cầu sửa hàng loạt — bỏ qua các dòng ĐANG chờ đơn vị sửa

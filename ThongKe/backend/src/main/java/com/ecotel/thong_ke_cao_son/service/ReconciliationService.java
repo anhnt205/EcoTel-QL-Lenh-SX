@@ -44,6 +44,12 @@ public class ReconciliationService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private EditLockService editLockService;
 
+    /** Sửa Nơi nhận tải / Tầng nhận tải ở cột Chỉnh sửa (2026-12-04) — tiêm qua trường như editLockService để test cũ không đổi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReceivingPointRepository receivingPointRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReceivingFloorGroupCalculator floorGroupCalculator;
+
     // ================= TỔNG SỐ CHUYẾN THEO XE – MÁY XÚC – CA (2026-11-30) =================
 
     /**
@@ -590,6 +596,23 @@ public class ReconciliationService {
         return s.toLowerCase(java.util.Locale.ROOT);
     }
 
+    private ReceivingPoint requireReceivingPoint(Long id) {
+        if (receivingPointRepository == null) throw new BadRequestException("Chưa sửa được Nơi nhận tải");
+        return receivingPointRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Nơi nhận tải không tồn tại: " + id));
+    }
+
+    /** Tầng nhận tải của Vận tải là SỐ nguyên: "+310" → 310; trống → null; chữ không có số → lỗi. */
+    static Integer parseFloorInt(String floor) {
+        String n = normalizeFloor(floor);
+        if (n == null) return null;
+        try {
+            return new java.math.BigDecimal(n).intValueExact();
+        } catch (ArithmeticException | NumberFormatException e) {
+            throw new BadRequestException("Tầng nhận tải phải là số nguyên, ví dụ 310 hoặc -75: \"" + floor + "\"");
+        }
+    }
+
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
@@ -1129,6 +1152,15 @@ public class ReconciliationService {
             if (req.getLoadLevelType() != null) {
                 applyLoadLevel(trip.getLoadLevel(), req.getLoadLevelType(), req.getLoadLevelCustomValue());
             }
+            // 2026-12-04 — cột Chỉnh sửa: Nơi nhận tải (Vỉa/Kho) + Tầng nhận tải (số), nhóm tầng tính lại như ở Nhập liệu
+            if (req.getReceivingPointId() != null) {
+                trip.setLoadingPoint(requireReceivingPoint(req.getReceivingPointId()));
+            }
+            if (req.getReceivingFloor() != null) {
+                Integer floor = parseFloorInt(req.getReceivingFloor());
+                trip.setReceivingFloor(floor);
+                if (floorGroupCalculator != null) trip.setReceivingFloorGroup(floorGroupCalculator.calculate(trip.getExcavationArea(), floor));
+            }
 
             // Sửa dữ liệu ngay ở màn Đối chiếu (nút "Lưu") trước đây KHÔNG đụng
             // status — nếu bên này đang REVISION_REQUESTED (đỏ nhạt), sửa xong
@@ -1202,6 +1234,14 @@ public class ReconciliationService {
             }
             if (req.getLoadLevelType() != null) {
                 applyLoadLevel(trip.getLoadLevel(), req.getLoadLevelType(), req.getLoadLevelCustomValue());
+            }
+            // 2026-12-04 — cột Chỉnh sửa: Nơi nhận tải (Vỉa xúc) của chuyến; Tầng nhận tải = TẦNG XÚC ở header báo cáo máy xúc
+            // (áp cho mọi chuyến của máy xúc trong ca đó — đúng nơi dữ liệu này được nhập)
+            if (req.getReceivingPointId() != null) {
+                trip.setReceivingPoint(requireReceivingPoint(req.getReceivingPointId()));
+            }
+            if (req.getReceivingFloor() != null) {
+                trip.getExcavationReport().setExcavationFloor(blankToNull(req.getReceivingFloor()));
             }
 
             // Xem chú thích ở nhánh Vận tải phía trên — cùng lý do.

@@ -478,5 +478,10 @@ class ReconciliationServicePairingTest {
         assertThat(ReconciliationService.normalizeFloor(" +310 ")).isEqualTo("310");
         assertThat(ReconciliationService.normalizeFloor("-150 m")).isEqualTo("-150");
         assertThat(ReconciliationService.normalizeFloor("")).isNull();
+        // cột Chỉnh sửa: Tầng nhận tải Vận tải lưu SỐ nguyên
+        assertThat(ReconciliationService.parseFloorInt("+310")).isEqualTo(310);
+        assertThat(ReconciliationService.parseFloorInt(" ")).isNull();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ReconciliationService.parseFloorInt("abc"))
+                .isInstanceOf(com.ecotel.thong_ke_cao_son.exception.BadRequestException.class);
     }
 }

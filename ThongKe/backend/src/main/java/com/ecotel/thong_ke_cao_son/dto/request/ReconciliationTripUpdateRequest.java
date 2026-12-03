@@ -25,4 +25,13 @@ public class ReconciliationTripUpdateRequest {
     // "Số thẻ lương" — sửa employee ở HEADER của report chứa chuyến này,
     // ảnh hưởng tới TẤT CẢ chuyến khác cùng report (vì employee là field header, không phải trip).
     private Long employeeId;
+
+    /** Nơi nhận tải (danh mục Nơi nhận tải) — Vận tải: "Nơi nhận tải (Vỉa/Kho)"; Khai thác: "Nơi nhận tải (Vỉa xúc)". 2026-12-04 */
+    private Long receivingPointId;
+
+    /**
+     * Tầng nhận tải — Vận tải: số (vd 310, -75); Khai thác: TẦNG XÚC ở HEADER của báo cáo máy xúc (áp cho mọi chuyến của
+     * máy xúc trong ca đó). Chuỗi rỗng = xoá. null = không đổi. 2026-12-04
+     */
+    private String receivingFloor;
 }
