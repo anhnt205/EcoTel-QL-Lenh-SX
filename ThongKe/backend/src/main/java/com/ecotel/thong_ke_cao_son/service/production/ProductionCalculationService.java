@@ -451,6 +451,11 @@ public class ProductionCalculationService {
                     + ", xe " + t.getTransportReport().getVehicle().getCode()
                     + " — trạng thái đối chiếu: " + t.getStatus();
         }
+        // GỘP CHUYẾN (2026-12-04): chuyến trong nhóm gộp do người dùng gộp ở Đối chiếu (tổng hai bên bằng nhau, 4 ô khớp)
+        // không có quyết định 1–1; nhóm hết hợp lệ thì ReconciliationService.dissolveBrokenMergeGroups đã đưa về PENDING.
+        if (t.getMergeGroup() != null) {
+            return null;
+        }
         ExcavationReportTrip excavationTrip = decision != null ? decision.getExcavationReportTrip() : null;
         if (excavationTrip == null) {
             return "Chuyến #" + t.getId() + " ngày " + t.getTransportReport().getReportDate()

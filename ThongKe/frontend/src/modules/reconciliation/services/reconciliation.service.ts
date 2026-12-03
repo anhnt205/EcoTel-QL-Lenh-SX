@@ -86,6 +86,8 @@ export interface ReconciliationRowResponse {
   // FE PHẢI cảnh báo rõ và khoá hành động thay vì cho thao tác như bình
   // thường (Quality Gate lượt 4 của Codex, 2026-09-15).
   pairingAmbiguous?: boolean;
+  /** Mã nhóm gộp chuyến (người dùng gộp ở Đối chiếu, 2026-12-04) */
+  mergeGroup?: string | null;
 }
 
 export interface ReconciliationHistoryEntry {
@@ -244,6 +246,14 @@ export const reconciliationService = {
     await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/supplement`, payload);
   },
 
+  // POST /api/reconciliation/merge — người dùng GỘP CHUYẾN (2026-12-04); DELETE …/merge/{group} — bỏ gộp
+  mergeTrips: async (payload: { transportTripIds: number[]; excavationTripIds: number[] }): Promise<void> => {
+    await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/merge`, payload);
+  },
+  unmergeTrips: async (group: string): Promise<void> => {
+    await axiosInstance.delete(`${API.RECONCILIATION.SEARCH}/merge/${encodeURIComponent(group)}`);
+  },
+
   // GET /api/reconciliation/history (Xem lịch sử các lần yêu cầu sửa trước)
   getHistory: async (params: {
     transportReportTripId?: number;
@@ -385,6 +395,22 @@ export function useSupplementTripMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
     },
+  });
+}
+
+export function useMergeTripsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { transportTripIds: number[]; excavationTripIds: number[] }) => reconciliationService.mergeTrips(payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] }),
+  });
+}
+
+export function useUnmergeTripsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (group: string) => reconciliationService.unmergeTrips(group),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] }),
   });
 }
 

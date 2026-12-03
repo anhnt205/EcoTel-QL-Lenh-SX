@@ -90,11 +90,28 @@ public class ReconciliationController {
 
     /** Bổ sung chuyến bên còn thiếu ngay từ Đối chiếu → ghi vào Nhập liệu bên đó (2026-12-04). Quyền Thêm kiểm ở service. */
     @PostMapping("/supplement")
+    @RequirePermission(resource = "reconciliation", action = "r")
     public ApiResponse<Void> supplement(
             @Valid @RequestBody com.ecotel.thong_ke_cao_son.dto.request.ReconciliationSupplementRequest request) {
         reconciliationSupplementService.supplement(request);
         return ApiResponse.success(null);
     }
+
+    /** Người dùng GỘP CHUYẾN (2026-12-04): đủ điều kiện thì cả nhóm duyệt; trả mã nhóm. Quyền kiểm ở service. */
+    @PostMapping("/merge")
+    @RequirePermission(resource = "reconciliation", action = "r")
+    public ApiResponse<String> merge(@RequestBody MergeRequest request) {
+        return ApiResponse.success(reconciliationService.mergeTrips(request.transportTripIds(), request.excavationTripIds()));
+    }
+
+    @DeleteMapping("/merge/{group}")
+    @RequirePermission(resource = "reconciliation", action = "r")
+    public ApiResponse<Void> unmerge(@PathVariable String group) {
+        reconciliationService.unmergeTrips(group);
+        return ApiResponse.success(null);
+    }
+
+    public record MergeRequest(List<Long> transportTripIds, List<Long> excavationTripIds) {}
 
     @PostMapping("/trips/resubmit")
     @RequirePermission(resource = "reconciliation", action = "u")

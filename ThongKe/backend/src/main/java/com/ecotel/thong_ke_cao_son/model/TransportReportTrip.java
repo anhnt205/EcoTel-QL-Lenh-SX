@@ -157,6 +157,10 @@ public class TransportReportTrip {
     @Column(name = "status", nullable = false, length = 30)
     private ApprovalStatus status = ApprovalStatus.PENDING;
 
+    /** Mã nhóm GỘP CHUYẾN do người dùng gộp ở Đối chiếu (V14, 2026-12-04); null = không thuộc nhóm nào. */
+    @Column(name = "merge_group", length = 40)
+    private String mergeGroup;
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

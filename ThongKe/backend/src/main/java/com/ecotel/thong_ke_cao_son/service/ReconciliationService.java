@@ -201,7 +201,12 @@ public class ReconciliationService {
         for (String key : allKeys) {
             List<TransportReportTrip> tGroup = transportByKey.getOrDefault(key, List.of());
             List<ExcavationReportTrip> eGroup = excavationByKey.getOrDefault(key, List.of());
-            for (PairResult pair : pairGroup(tGroup, eGroup)) {
+            // Chuyến đã GỘP (2026-12-04) không tham gia ghép cặp tự động — dòng theo nhóm gộp, giao diện hiện một dòng/nhóm
+            List<PairResult> pairs = new ArrayList<>(mergedPairs(tGroup, eGroup));
+            pairs.addAll(pairGroup(
+                    tGroup.stream().filter(t -> t.getMergeGroup() == null).toList(),
+                    eGroup.stream().filter(e -> e.getMergeGroup() == null).toList()));
+            for (PairResult pair : pairs) {
                 if (!canSeeRow(pair.transport(), pair.excavation(), myVehicles)) {
                     continue;
                 }
@@ -542,6 +547,13 @@ public class ReconciliationService {
         builder.status(computeRowStatus(transportStatus, excavationStatus,
                 decision != null ? decision.getStatus() : null));
 
+        // Dòng thuộc NHÓM GỘP (người dùng gộp, 2026-12-04): cả nhóm đã khớp + duyệt — từng cặp trong nhóm có thể lệch số chuyến
+        String mergeGroup = tt != null && tt.getMergeGroup() != null ? tt.getMergeGroup()
+                : et != null ? et.getMergeGroup() : null;
+        if (mergeGroup != null) {
+            builder.mergeGroup(mergeGroup).matched(true).status(ReconciliationRowStatus.APPROVED);
+        }
+
         return builder.build();
     }
 
@@ -576,11 +588,15 @@ public class ReconciliationService {
      * người vận hành cho cùng chuyến vẫn báo "khớp" nếu ba thứ kia trùng.
      */
     private boolean isMatched(TransportReportTrip tt, ExcavationReportTrip et) {
+        return tt != null && et != null && Objects.equals(tt.getTripCount(), et.getTripCount()) && fieldsMatch(tt, et);
+    }
+
+    /** {@link #isMatched} trừ Số chuyến — 4 ô còn lại (Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải); dùng cả cho GỘP CHUYẾN. */
+    private boolean fieldsMatch(TransportReportTrip tt, ExcavationReportTrip et) {
         if (tt == null || et == null) {
             return false;
         }
         boolean cargoTypeSame = tt.getCargoType().getId().equals(et.getCargoType().getId());
-        boolean tripCountSame = Objects.equals(tt.getTripCount(), et.getTripCount());
         // Giá trị phụ chỉ so ở mức Khác (x/y). Với RODA_2_3 nó chỉ là NHÃN Roda/2/3T (2026-12-01, "tính như cũ")
         // nên Vận tải ghi Roda còn Khai thác ghi 2/3T vẫn là khớp.
         boolean loadLevelSame = tt.getLoadLevel().getType() == et.getLoadLevel().getType()
@@ -598,7 +614,7 @@ public class ReconciliationService {
         boolean receivingFloorSame = Objects.equals(
                 normalizeFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null),
                 normalizeFloor(et.getExcavationReport() != null ? et.getExcavationReport().getExcavationFloor() : null));
-        return cargoTypeSame && tripCountSame && loadLevelSame && receivingPointSame && receivingFloorSame;
+        return cargoTypeSame && loadLevelSame && receivingPointSame && receivingFloorSame;
     }
 
     private static final java.util.regex.Pattern FLOOR_NUMBER = java.util.regex.Pattern.compile("[-+]?\\d+(?:[.,]\\d+)?");
@@ -795,12 +811,16 @@ public class ReconciliationService {
      */
     @Transactional
     public Set<LocalDate> autoApproveMatched() {
+        // Nhóm gộp bị phá (một chuyến bị sửa/xoá/thay) → tách nhóm, các chuyến về PENDING; ngày đó cần tính lại sản lượng
+        Set<LocalDate> approvedDates = new TreeSet<>(dissolveBrokenMergeGroups());
         Set<LocalDate> dates = new TreeSet<>(transportReportTripRepository.findDistinctPendingReportDates());
         dates.retainAll(new HashSet<>(excavationReportTripRepository.findDistinctPendingReportDates()));
-        Set<LocalDate> approvedDates = new TreeSet<>();
         for (LocalDate date : dates) {
-            List<TransportReportTrip> tTrips = transportReportTripRepository.findForReconciliation(date, date, null, null);
-            List<ExcavationReportTrip> eTrips = excavationReportTripRepository.findForReconciliation(date, date, null, null);
+            // chuyến thuộc nhóm gộp không tham gia tự ghép/tự duyệt
+            List<TransportReportTrip> tTrips = transportReportTripRepository.findForReconciliation(date, date, null, null)
+                    .stream().filter(t -> t.getMergeGroup() == null).toList();
+            List<ExcavationReportTrip> eTrips = excavationReportTripRepository.findForReconciliation(date, date, null, null)
+                    .stream().filter(e -> e.getMergeGroup() == null).toList();
             Map<String, List<TransportReportTrip>> tByKey = new LinkedHashMap<>();
             tTrips.forEach(t -> tByKey.computeIfAbsent(buildTransportKey(t), k -> new ArrayList<>()).add(t));
             Map<String, List<ExcavationReportTrip>> eByKey = new LinkedHashMap<>();
@@ -815,6 +835,181 @@ public class ReconciliationService {
             }
         }
         return approvedDates;
+    }
+
+    // ================= GỘP CHUYẾN DO NGƯỜI DÙNG (2026-12-04) =================
+    //
+    // Chủ dự án: "nên cho nút tick gộp chuyến, ví dụ như bên vận tải báo rời 9 chuyến, còn khai thác báo tổng 9 chuyến";
+    // "chỉ cho phép gộp chuyến với các dòng có tổng chuyến bằng nhau, các trường khác cũng phải để khớp hoặc mở ra cho user
+    // phải nhập khớp, ví dụ 1 bên 2 3 1 bên là 5"; "người dùng tự gộp chuyến chứ không được gộp tự động".
+    // Nhóm gộp = các chuyến Vận tải + Khai thác cùng Ngày/Ca/Số xe/Máy xúc, 4 ô (Loại hàng, Roda, Nơi nhận tải, Tầng nhận
+    // tải) giống nhau, TỔNG số chuyến hai bên bằng nhau → cả nhóm DUYỆT (vào Báo chuyến + tính sản lượng). Bảng quyết định
+    // đối chiếu là 1–1 (khoá duy nhất cả hai phía) nên nhóm ghi bằng mã trên từng chuyến, không qua ReconciliationDecision.
+    // Một chuyến trong nhóm bị sửa/xoá làm nhóm hết hợp lệ → tự tách (xem {@link #dissolveBrokenMergeGroups}).
+
+    /** Cặp hiển thị cho các chuyến ĐÃ GỘP trong một khoá: theo từng nhóm, chuyến thứ i bên này cạnh chuyến thứ i bên kia. */
+    private List<PairResult> mergedPairs(List<TransportReportTrip> tGroup, List<ExcavationReportTrip> eGroup) {
+        Map<String, List<TransportReportTrip>> tBy = new LinkedHashMap<>();
+        tGroup.stream().filter(t -> t.getMergeGroup() != null)
+                .forEach(t -> tBy.computeIfAbsent(t.getMergeGroup(), k -> new ArrayList<>()).add(t));
+        Map<String, List<ExcavationReportTrip>> eBy = new LinkedHashMap<>();
+        eGroup.stream().filter(e -> e.getMergeGroup() != null)
+                .forEach(e -> eBy.computeIfAbsent(e.getMergeGroup(), k -> new ArrayList<>()).add(e));
+        Set<String> groups = new LinkedHashSet<>(tBy.keySet());
+        groups.addAll(eBy.keySet());
+        List<PairResult> out = new ArrayList<>();
+        for (String g : groups) {
+            List<TransportReportTrip> ts = tBy.getOrDefault(g, List.of());
+            List<ExcavationReportTrip> es = eBy.getOrDefault(g, List.of());
+            for (int i = 0; i < Math.max(ts.size(), es.size()); i++) {
+                out.add(new PairResult(i < ts.size() ? ts.get(i) : null, i < es.size() ? es.get(i) : null, false));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Lý do KHÔNG gộp được (null = gộp được): cùng Ngày/Ca/Số xe/Máy xúc, mỗi bên ít nhất 1 chuyến, chưa thuộc nhóm nào,
+     * chưa duyệt / không chờ sửa (khi {@code forNewGroup}), 4 ô giống nhau, tổng số chuyến bằng nhau.
+     */
+    String mergeProblem(List<TransportReportTrip> ts, List<ExcavationReportTrip> es, boolean forNewGroup) {
+        if (ts.isEmpty() || es.isEmpty()) {
+            return "Cần chọn chuyến của CẢ HAI bên (Vận tải và Khai thác) để gộp.";
+        }
+        Set<String> keys = new LinkedHashSet<>();
+        ts.forEach(t -> keys.add(buildTransportKey(t)));
+        es.forEach(e -> keys.add(buildExcavationKey(e)));
+        if (keys.size() > 1) {
+            return "Chỉ gộp được các chuyến cùng Ngày, Ca, Số xe và Máy xúc.";
+        }
+        if (forNewGroup) {
+            if (ts.stream().anyMatch(t -> t.getMergeGroup() != null) || es.stream().anyMatch(e -> e.getMergeGroup() != null)) {
+                return "Có chuyến đã thuộc một nhóm gộp khác — bỏ gộp nhóm đó trước.";
+            }
+            if (ts.stream().anyMatch(t -> t.getStatus() != ApprovalStatus.PENDING)
+                    || es.stream().anyMatch(e -> e.getStatus() != ApprovalStatus.PENDING)) {
+                return "Có chuyến đã khớp/đã duyệt hoặc đang chờ sửa — chỉ gộp các chuyến đang lệch.";
+            }
+        }
+        TransportReportTrip t0 = ts.get(0);
+        ExcavationReportTrip e0 = es.get(0);
+        for (TransportReportTrip t : ts) {
+            if (!fieldsMatch(t, e0)) return "Các trường chưa khớp (Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải) — xe "
+                    + t.getTransportReport().getVehicle().getCode() + ". Sửa cho khớp rồi gộp lại.";
+        }
+        for (ExcavationReportTrip e : es) {
+            if (!fieldsMatch(t0, e)) return "Các trường chưa khớp (Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải) — xe "
+                    + e.getVehicle().getCode() + ". Sửa cho khớp rồi gộp lại.";
+        }
+        int vt = ts.stream().mapToInt(t -> t.getTripCount() == null ? 0 : t.getTripCount()).sum();
+        int kt = es.stream().mapToInt(e -> e.getTripCount() == null ? 0 : e.getTripCount()).sum();
+        if (vt != kt) {
+            return "Tổng số chuyến chưa bằng nhau: Vận tải " + vt + ", Khai thác " + kt + ".";
+        }
+        return null;
+    }
+
+    /** Gộp các chuyến người dùng chọn — đủ điều kiện thì cả nhóm DUYỆT; không thì báo đúng lý do. Trả mã nhóm. */
+    @Transactional
+    public String mergeTrips(List<Long> transportTripIds, List<Long> excavationTripIds) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user != null && !user.hasPermission("transport-reports", "u") && !user.hasPermission("excavation-reports", "u")) {
+            throw new ForbiddenException("Bạn không có quyền gộp chuyến (cần quyền Sửa ở Nhập liệu Vận tải hoặc Khai thác).");
+        }
+        List<TransportReportTrip> ts = transportReportTripRepository.findAllById(
+                transportTripIds == null ? List.of() : new LinkedHashSet<>(transportTripIds));
+        List<ExcavationReportTrip> es = excavationReportTripRepository.findAllById(
+                excavationTripIds == null ? List.of() : new LinkedHashSet<>(excavationTripIds));
+        if (transportTripIds != null && ts.size() != new HashSet<>(transportTripIds).size()
+                || excavationTripIds != null && es.size() != new HashSet<>(excavationTripIds).size()) {
+            throw new ResourceNotFoundException("Có chuyến không còn tồn tại — tải lại trang.");
+        }
+        String problem = mergeProblem(ts, es, true);
+        if (problem != null) throw new BadRequestException(problem);
+        Set<String> mine = myVehicleShiftKeys(ts);
+        for (TransportReportTrip t : ts) {
+            if (!canSeeRow(t, null, mine)) throw new ForbiddenException("Không có quyền với chuyến Vận tải của đơn vị khác");
+        }
+        for (ExcavationReportTrip e : es) {
+            if (!canSeeRow(null, e, mine)) throw new ForbiddenException("Không có quyền với chuyến Khai thác của đơn vị khác");
+        }
+        LocalDate date = ts.get(0).getTransportReport().getReportDate();
+        if (editLockService != null) editLockService.assertEditable(date);
+
+        String group = UUID.randomUUID().toString();
+        ts.forEach(t -> {
+            t.setMergeGroup(group);
+            t.setStatus(ApprovalStatus.APPROVED);
+        });
+        es.forEach(e -> {
+            e.setMergeGroup(group);
+            e.setStatus(ApprovalStatus.APPROVED);
+        });
+        transportReportTripRepository.saveAll(ts);
+        excavationReportTripRepository.saveAll(es);
+        reconciliationEventPublisher.publishApproved(Set.of(date));
+        reconciliationEventPublisher.publishChanged();
+        return group;
+    }
+
+    /** Bỏ gộp: các chuyến của nhóm về PENDING (đối chiếu lại từng chuyến như trước). */
+    @Transactional
+    public void unmergeTrips(String group) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user != null && !user.hasPermission("transport-reports", "u") && !user.hasPermission("excavation-reports", "u")) {
+            throw new ForbiddenException("Bạn không có quyền bỏ gộp chuyến (cần quyền Sửa ở Nhập liệu Vận tải hoặc Khai thác).");
+        }
+        List<TransportReportTrip> ts = transportReportTripRepository.findByMergeGroup(group);
+        List<ExcavationReportTrip> es = excavationReportTripRepository.findByMergeGroup(group);
+        if (ts.isEmpty() && es.isEmpty()) throw new ResourceNotFoundException("Không tìm thấy nhóm gộp — tải lại trang.");
+        Set<LocalDate> dates = new TreeSet<>();
+        ts.forEach(t -> dates.add(t.getTransportReport().getReportDate()));
+        es.forEach(e -> dates.add(e.getExcavationReport().getReportDate()));
+        if (editLockService != null) dates.forEach(editLockService::assertEditable);
+        releaseGroup(ts, es);
+        reconciliationEventPublisher.publishApproved(dates);
+        reconciliationEventPublisher.publishChanged();
+    }
+
+    private void releaseGroup(List<TransportReportTrip> ts, List<ExcavationReportTrip> es) {
+        ts.forEach(t -> {
+            t.setMergeGroup(null);
+            if (t.getStatus() == ApprovalStatus.APPROVED) t.setStatus(ApprovalStatus.PENDING);
+        });
+        es.forEach(e -> {
+            e.setMergeGroup(null);
+            if (e.getStatus() == ApprovalStatus.APPROVED) e.setStatus(ApprovalStatus.PENDING);
+        });
+        transportReportTripRepository.saveAll(ts);
+        excavationReportTripRepository.saveAll(es);
+    }
+
+    /**
+     * Nhóm gộp KHÔNG còn hợp lệ (chuyến bị sửa lệch, bị xoá, phiếu bị thay chuyến, chuyến về chờ sửa…) → tách nhóm, các
+     * chuyến về PENDING để đối chiếu lại. Chạy đầu mỗi lượt {@link #autoApproveMatched} (sau MỌI thay đổi). Trả các ngày bị
+     * ảnh hưởng (tính lại sản lượng).
+     */
+    Set<LocalDate> dissolveBrokenMergeGroups() {
+        Map<String, List<TransportReportTrip>> tBy = new LinkedHashMap<>();
+        transportReportTripRepository.findByMergeGroupIsNotNull()
+                .forEach(t -> tBy.computeIfAbsent(t.getMergeGroup(), k -> new ArrayList<>()).add(t));
+        Map<String, List<ExcavationReportTrip>> eBy = new LinkedHashMap<>();
+        excavationReportTripRepository.findByMergeGroupIsNotNull()
+                .forEach(e -> eBy.computeIfAbsent(e.getMergeGroup(), k -> new ArrayList<>()).add(e));
+        Set<String> groups = new LinkedHashSet<>(tBy.keySet());
+        groups.addAll(eBy.keySet());
+        Set<LocalDate> dates = new TreeSet<>();
+        for (String g : groups) {
+            List<TransportReportTrip> ts = tBy.getOrDefault(g, List.of());
+            List<ExcavationReportTrip> es = eBy.getOrDefault(g, List.of());
+            boolean allApproved = ts.stream().allMatch(t -> t.getStatus() == ApprovalStatus.APPROVED)
+                    && es.stream().allMatch(e -> e.getStatus() == ApprovalStatus.APPROVED);
+            if (allApproved && mergeProblem(ts, es, false) == null) continue;
+            ts.forEach(t -> dates.add(t.getTransportReport().getReportDate()));
+            es.forEach(e -> dates.add(e.getExcavationReport().getReportDate()));
+            releaseGroup(ts, es);
+        }
+        return dates;
     }
 
     /** Duyệt 1 cặp nếu đủ điều kiện tự duyệt — xem {@link #autoApproveMatched}. */

@@ -61,5 +61,7 @@ public class ReconciliationRowResponse {
      * (2026-09-10) — xem javadoc {@code ReconciliationService.pickBestMatch}.
      */
     private Boolean pairingAmbiguous;
+    /** Mã nhóm gộp chuyến (người dùng gộp ở Đối chiếu, 2026-12-04); null = không gộp. */
+    private String mergeGroup;
 
 }

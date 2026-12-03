@@ -250,6 +250,8 @@ export interface ReconciliationColumnsMeta {
   /** Bên được BỔ SUNG chuyến (dòng chỉ có một bên, người dùng có quyền Thêm ở Nhập liệu bên còn thiếu) — 2026-12-04. */
   supplementSide: (item: ReconciliationItem) => "t" | "m" | null;
   startSupplement: (item: ReconciliationItem) => void;
+  /** Bỏ gộp nhóm gộp chuyến (2026-12-04); undefined = không có quyền */
+  onUnmerge?: (group: string) => void;
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
   saveEdit: (item: ReconciliationItem) => Promise<void>;
@@ -755,18 +757,31 @@ export function createReconciliationColumns(
                 </div>
               );
             }
+            // Nhóm GỘP CHUYẾN do người dùng gộp (2026-12-04): khớp + đã duyệt; muốn sửa từng chuyến thì Bỏ gộp
+            const merged = item.backendRow as { merged?: boolean; mergeGroup?: string; mergedVt?: number; mergedKt?: number } | undefined;
+            if (merged?.merged && merged.mergeGroup) {
+              const g = merged.mergeGroup;
+              return (
+                <div className="flex items-center justify-center gap-1" title={`Đã gộp ${merged.mergedVt} chuyến Vận tải + ${merged.mergedKt} chuyến Khai thác — khớp, đã duyệt`}>
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Đã gộp</span>
+                  {m.onUnmerge && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => m.onUnmerge?.(g)}
+                      className="h-6 px-1.5 text-[11px] text-gray-600 hover:text-red-600"
+                      title="Bỏ gộp — các chuyến về đối chiếu từng dòng"
+                    >
+                      Bỏ gộp
+                    </Button>
+                  )}
+                </div>
+              );
+            }
             if (m.isMatched(item) || item.reconciliationStatus === "APPROVED") {
               return (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                   <Check className="w-3.5 h-3.5" /> Khớp
-                </span>
-              );
-            }
-            const merged = (item.backendRow as { merged?: boolean; mergedRows?: number } | undefined);
-            if (merged?.merged) {
-              return (
-                <span className="text-[11px] text-gray-500" title="Dòng gộp chỉ để xem — bỏ tick Gộp chuyến để sửa / bổ sung từng chuyến">
-                  Gộp {merged.mergedRows} dòng
                 </span>
               );
             }

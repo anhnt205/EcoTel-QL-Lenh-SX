@@ -98,4 +98,10 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
         WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING
         """)
     List<LocalDate> findDistinctPendingReportDates();
+
+    /** Chuyến thuộc nhóm GỘP CHUYẾN (người dùng gộp ở Đối chiếu, 2026-12-04). */
+    List<TransportReportTrip> findByMergeGroup(String mergeGroup);
+
+    /** Mọi chuyến đang thuộc một nhóm gộp — kiểm tra nhóm còn hợp lệ sau mỗi thay đổi. */
+    List<TransportReportTrip> findByMergeGroupIsNotNull();
 }
