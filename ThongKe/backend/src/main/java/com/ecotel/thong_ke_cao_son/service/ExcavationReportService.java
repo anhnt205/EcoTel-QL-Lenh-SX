@@ -20,6 +20,7 @@ import com.ecotel.thong_ke_cao_son.model.Device;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReport;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip;
 import com.ecotel.thong_ke_cao_son.model.LoadLevel;
+import com.ecotel.thong_ke_cao_son.model.User;
 import com.ecotel.thong_ke_cao_son.repository.PickupPointRepository;
 import com.ecotel.thong_ke_cao_son.model.PickupPoint;
 import com.ecotel.thong_ke_cao_son.repository.*;
@@ -181,6 +182,21 @@ public class ExcavationReportService {
         if (editLockService != null) editLockService.assertEditable(dates);
     }
 
+    /** Người nhập chuyến (2026-12-03) — tiêm qua setter để test đơn vị cũ không phải đổi; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TripOwnership tripOwnership;
+
+    private User currentCreator() {
+        return tripOwnership != null ? tripOwnership.currentUser() : null;
+    }
+
+    /** "ai nhập thì người đó mới được phép chỉnh sửa", "áp dụng cho cả khai thác" (chủ dự án 2026-12-03). */
+    private void assertOwnerAll(java.util.Collection<ExcavationReportTrip> trips, String action) {
+        if (tripOwnership != null) {
+            tripOwnership.assertCanModifyAll(trips.stream().map(ExcavationReportTrip::getCreatedBy).toList(), action);
+        }
+    }
+
     @Transactional
     public ExcavationReportResponse create(ExcavationReportRequest request) {
         assertEditable(request.getReportDate());
@@ -188,8 +204,11 @@ public class ExcavationReportService {
         applyRelations(report, request);
         report.recalculateFuelUsed();
 
+        User creator = currentCreator(); // Người nhập chuyến (2026-12-03)
         for (ExcavationReportTripRequest tripReq : request.getTrips()) {
-            report.getTrips().add(buildTrip(report, tripReq));
+            ExcavationReportTrip trip = buildTrip(report, tripReq);
+            trip.setCreatedBy(creator);
+            report.getTrips().add(trip);
         }
 
         excavationReportRepository.save(report);
@@ -208,6 +227,10 @@ public class ExcavationReportService {
         assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getId() : null);
         assertEditable(report.getReportDate(), request.getReportDate());
+        assertOwnerAll(report.getTrips(), "sửa");
+        // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
+        User originalCreator = report.getTrips().stream().map(ExcavationReportTrip::getCreatedBy)
+                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
 
         excavationReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -215,7 +238,9 @@ public class ExcavationReportService {
 
         report.getTrips().clear();
         for (ExcavationReportTripRequest tripReq : request.getTrips()) {
-            report.getTrips().add(buildTrip(report, tripReq));
+            ExcavationReportTrip trip = buildTrip(report, tripReq);
+            trip.setCreatedBy(originalCreator);
+            report.getTrips().add(trip);
         }
 
         excavationReportRepository.save(report);
@@ -275,6 +300,7 @@ public class ExcavationReportService {
         assertDepartmentAccess(report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getId() : null);
         assertEditable(report.getReportDate());
+        assertOwnerAll(report.getTrips(), "xoá");
         excavationReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
     }
@@ -347,6 +373,7 @@ public class ExcavationReportService {
         reports.forEach(r -> assertDepartmentAccess(
                 r.getExcavatorDevice().getDepartment() != null ? r.getExcavatorDevice().getDepartment().getId() : null));
         assertEditable(reports.stream().map(ExcavationReport::getReportDate).toArray(LocalDate[]::new));
+        reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
         excavationReportRepository.deleteAll(reports);
         reconciliationEventPublisher.publishChanged();
         return BulkDeleteResponse.builder()
@@ -388,6 +415,7 @@ public class ExcavationReportService {
         // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): bỏ chốt 2026-09-09 "đã duyệt thì không
         // được sửa" — chuyến đã khớp sửa được (cặp được mở lại trong syncTripStatusToPending), chỉ chặn tháng đã khoá sổ.
         assertEditable(trip.getExcavationReport().getReportDate(), request.getReportDate());
+        assertOwnerAll(List.of(trip), "sửa");
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
@@ -471,6 +499,7 @@ public class ExcavationReportService {
         assertDepartmentAccess(trip.getExcavationReport().getExcavatorDevice().getDepartment() != null
                 ? trip.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null);
         assertEditable(trip.getExcavationReport().getReportDate());
+        assertOwnerAll(List.of(trip), "xoá");
 
         // Xóa reconciliation decision liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
         reconciliationDecisionRepository.findByExcavationReportTrip_Id(tripId).ifPresent(d -> {
@@ -500,6 +529,7 @@ public class ExcavationReportService {
 
             // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
             assertEditable(trip.getExcavationReport().getReportDate());
+            assertOwnerAll(List.of(trip), "sửa");
 
             updateTripFields(trip, item.getData());
             // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
@@ -550,6 +580,7 @@ public class ExcavationReportService {
         trips.forEach(t -> assertDepartmentAccess(t.getExcavationReport().getExcavatorDevice().getDepartment() != null
                 ? t.getExcavationReport().getExcavatorDevice().getDepartment().getId() : null));
         assertEditable(trips.stream().map(t -> t.getExcavationReport().getReportDate()).toArray(LocalDate[]::new));
+        assertOwnerAll(trips, "xoá");
 
         // Xóa reconciliation decisions liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
         reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(tripIds).forEach(d -> {

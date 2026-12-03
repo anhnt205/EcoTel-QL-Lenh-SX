@@ -69,6 +69,10 @@ public class TransportReportTripResponse {
     // Nâng tải bình quân (2026-12-03): chỉ theo dõi, không tham gia tính.
     private java.math.BigDecimal averageLift;
 
+    // Người nhập chuyến (2026-12-03): thẻ lương + họ tên tài khoản đã tạo chuyến; chuyến cũ null.
+    private String createdBySalaryCode;
+    private String createdByFullName;
+
     // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5)
     private java.math.BigDecimal weighedWeightTon;
     private java.math.BigDecimal provisionalModel;

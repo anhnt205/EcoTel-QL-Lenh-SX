@@ -42,6 +42,7 @@ public interface TransportReportMapper {
     @Mapping(target = "cargoGroup", ignore = true)
     @Mapping(target = "receivingFloorGroup", ignore = true)
     @Mapping(target = "loadLevel", ignore = true)
+    @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     TransportReportTrip toTripEntity(TransportReportTripRequest tripRequest);
@@ -80,5 +81,7 @@ public interface TransportReportMapper {
     @Mapping(target = "loadLevelType", source = "loadLevel.type")
     @Mapping(target = "loadLevelCustomValue", source = "loadLevel.customValue")
     @Mapping(target = "seamGroupName", source = "loadingPoint.seamGroup.name")
+    @Mapping(target = "createdBySalaryCode", source = "createdBy.salaryCode")
+    @Mapping(target = "createdByFullName", source = "createdBy.fullName")
     TransportReportTripResponse toTripResponse(TransportReportTrip trip);
 }

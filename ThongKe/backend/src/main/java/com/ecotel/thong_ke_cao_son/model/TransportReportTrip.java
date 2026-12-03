@@ -49,6 +49,12 @@ public class TransportReportTrip {
     @Column(name = "supplementary_vehicle", nullable = false)
     private Boolean supplementaryVehicle = false;
 
+    /** Người nhập chuyến (2026-12-03, V12) — tài khoản đã tạo chuyến; chỉ người này/ADMIN được sửa/xoá (xem TripOwnership).
+     *  Chuyến cũ để trống. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by_id")
+    private User createdBy;
+
     /** Ca xe: 1, 2 hoặc 3 (2026-12-01; không bắt buộc, chuyến cũ để trống). Ràng buộc 1..3 ở V10. */
     @Column(name = "vehicle_shift")
     private Short vehicleShift;

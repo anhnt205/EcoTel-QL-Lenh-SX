@@ -120,6 +120,8 @@ export interface TransportReportTripResponse {
   vehicleShift?: number | null; // Ca xe 1/2/3
   seamGroupName?: string | null; // Nhóm vỉa của Nơi nhận tải
   averageLift?: number | null; // Nâng tải bình quân (2026-12-03)
+  createdBySalaryCode?: string | null; // Người nhập chuyến (2026-12-03) — chuyến cũ null
+  createdByFullName?: string | null;
   weighedWeightTon?: number | null;
   provisionalModel?: number | null;
   provisionalDensity?: number | null;

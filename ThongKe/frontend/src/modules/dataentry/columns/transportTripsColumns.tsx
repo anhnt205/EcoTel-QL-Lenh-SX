@@ -148,4 +148,6 @@ export const getTransportTripsColumns = (
   text("vehicleType", "Chủng loại xe", (r) => r.vehicleType || "", 120),
   text("seamGroup", "Nhóm vỉa", (r) => r.seamGroup || "", 120),
   text("cargoGroup", "Nhóm hàng", (r) => r.cargoGroup || "", 120),
+  // 2026-12-03 (chủ dự án): "thêm cho tôi cột Người nhập chuyến ở cuối bảng nhé (thẻ lương - Tên)"
+  text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
 ];

@@ -22,3 +22,13 @@ describe("Mức tải Roda(2/3T)", () => {
     expect(isRodaStatus("Khác")).toBe(false);
   });
 });
+
+// 2026-12-03 — cột "Người nhập chuyến" dạng "thẻ lương - Tên"
+import { enteredByLabel } from "../src/modules/dataentry/shared/constants";
+describe("Người nhập chuyến", () => {
+  it("thẻ lương - Tên; chuyến cũ trống", () => {
+    expect(enteredByLabel("5769", "Lê Văn Thắng")).toBe("5769 - Lê Văn Thắng");
+    expect(enteredByLabel(null, "Lê Văn Thắng")).toBe("Lê Văn Thắng");
+    expect(enteredByLabel(null, null)).toBe("");
+  });
+});

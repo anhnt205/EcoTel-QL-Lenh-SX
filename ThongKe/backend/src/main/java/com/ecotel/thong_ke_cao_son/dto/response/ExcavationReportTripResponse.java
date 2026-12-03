@@ -18,6 +18,10 @@ public class ExcavationReportTripResponse {
     /** Xem javadoc {@code TransportReportTripResponse.revisionNote}. */
     private String revisionNote;
 
+    // Người nhập chuyến (2026-12-03): thẻ lương + họ tên tài khoản đã tạo chuyến; chuyến cũ null.
+    private String createdBySalaryCode;
+    private String createdByFullName;
+
     private Long vehicleId;
     private String vehicleCode;
     private String vehicleName;

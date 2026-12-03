@@ -26,6 +26,13 @@ export const TRANSPORT_ROW_DATA_KEYS = ["vehicleNo", "cargoType", "tripCount", "
 export const isBlankTransportRow = (r: Record<string, string | undefined>): boolean =>
   TRANSPORT_ROW_DATA_KEYS.every((k) => !(r[k] ?? "").trim());
 
+/** "Người nhập chuyến" dạng "thẻ lương - Tên" (2026-12-03); chuyến cũ chưa ghi → "". */
+export const enteredByLabel = (salaryCode?: string | null, fullName?: string | null): string => {
+  const code = String(salaryCode ?? "").trim();
+  const name = String(fullName ?? "").trim();
+  return code && name ? `${code} - ${name}` : code || name;
+};
+
 export type LoadLevelTypeCode ="FULL_LOAD" | "RODA_2_3" | "OTHER";
 
 /** Nhãn của mức tải RODA_2_3 — luôn "Roda(2/3T)" (giá trị phụ cũ "2/3T" nếu còn trong CSDL thì bỏ qua). */

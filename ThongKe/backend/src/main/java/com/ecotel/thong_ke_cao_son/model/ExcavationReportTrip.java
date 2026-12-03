@@ -63,6 +63,12 @@ public class ExcavationReportTrip {
     // ── 2026-11-30 (chủ dự án): form Nhập liệu Khai thác theo Phân loại (Than/Đất), cột khối lượng TỰ TÍNH ──
     // (xem ExcavationTripMetricsService + docs/_source/khai-thac-book3-formulas.md)
 
+    /** Người nhập chuyến (2026-12-03, V12) — tài khoản đã tạo chuyến; chỉ người này/ADMIN được sửa/xoá (xem TripOwnership).
+     *  Chuyến cũ để trống. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by_id")
+    private User createdBy;
+
     /** "Phân loại" (danh mục Phân loại: THAN → form Than, còn lại → form Đất). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "classification_id")

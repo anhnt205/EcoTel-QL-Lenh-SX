@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { rodaLabel } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -173,6 +173,7 @@ export const TransportEntryPage: React.FC = () => {
           vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
           isTraineeVehicle: Boolean(t.supplementaryVehicle),
           averageLift: t.averageLift ?? null,
+          enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName),
           weighedWeightTon: t.weighedWeightTon ?? null,
           provisionalModel: t.provisionalModel ?? null,
           provisionalDensity: t.provisionalDensity ?? null,

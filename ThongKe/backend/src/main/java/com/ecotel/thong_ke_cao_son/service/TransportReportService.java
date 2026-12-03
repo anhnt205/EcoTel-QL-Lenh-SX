@@ -108,6 +108,21 @@ public class TransportReportService {
         if (editLockService != null) editLockService.assertEditable(dates);
     }
 
+    /** Người nhập chuyến (2026-12-03) — tiêm qua setter để test đơn vị cũ không phải đổi; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TripOwnership tripOwnership;
+
+    private User currentCreator() {
+        return tripOwnership != null ? tripOwnership.currentUser() : null;
+    }
+
+    /** "ai nhập thì người đó mới được phép chỉnh sửa" (chủ dự án 2026-12-03) — ADMIN và chuyến cũ chưa ghi người nhập được miễn. */
+    private void assertOwnerAll(java.util.Collection<TransportReportTrip> trips, String action) {
+        if (tripOwnership != null) {
+            tripOwnership.assertCanModifyAll(trips.stream().map(TransportReportTrip::getCreatedBy).toList(), action);
+        }
+    }
+
     @Transactional
     public TransportReportResponse create(TransportReportRequest request) {
         assertEditable(request.getReportDate());
@@ -115,8 +130,11 @@ public class TransportReportService {
         applyRelations(report, request);
         report.recalculateFuelUsed();
 
+        User creator = currentCreator(); // Người nhập chuyến (2026-12-03)
         for (TransportReportTripRequest tripReq : request.getTrips()) {
-            report.getTrips().add(buildTrip(report, tripReq));
+            TransportReportTrip trip = buildTrip(report, tripReq);
+            trip.setCreatedBy(creator);
+            report.getTrips().add(trip);
         }
 
         transportReportRepository.save(report);
@@ -140,6 +158,10 @@ public class TransportReportService {
         assertDepartmentAccess(report.getVehicle().getDepartment() != null
                 ? report.getVehicle().getDepartment().getId() : null);
         assertEditable(report.getReportDate(), request.getReportDate());
+        assertOwnerAll(report.getTrips(), "sửa");
+        // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
+        User originalCreator = report.getTrips().stream().map(TransportReportTrip::getCreatedBy)
+                .filter(Objects::nonNull).findFirst().orElse(null);
 
         transportReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -148,7 +170,9 @@ public class TransportReportService {
         // Replace toàn bộ trips cũ — orphanRemoval=true tự xóa trip cũ khi flush
         report.getTrips().clear();
         for (TransportReportTripRequest tripReq : request.getTrips()) {
-            report.getTrips().add(buildTrip(report, tripReq));
+            TransportReportTrip trip = buildTrip(report, tripReq);
+            trip.setCreatedBy(originalCreator);
+            report.getTrips().add(trip);
         }
 
         transportReportRepository.save(report);
@@ -202,6 +226,7 @@ public class TransportReportService {
         assertDepartmentAccess(report.getVehicle().getDepartment() != null
                 ? report.getVehicle().getDepartment().getId() : null);
         assertEditable(report.getReportDate());
+        assertOwnerAll(report.getTrips(), "xoá");
         transportReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
     }
@@ -282,6 +307,7 @@ public class TransportReportService {
         reports.forEach(r -> assertDepartmentAccess(
                 r.getVehicle().getDepartment() != null ? r.getVehicle().getDepartment().getId() : null));
         assertEditable(reports.stream().map(TransportReport::getReportDate).toArray(LocalDate[]::new));
+        reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
         transportReportRepository.deleteAll(reports);
         reconciliationEventPublisher.publishChanged();
         return BulkDeleteResponse.builder()
@@ -328,6 +354,7 @@ public class TransportReportService {
         // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): bỏ chốt 2026-09-09 "đã duyệt thì không
         // được sửa" — chuyến đã khớp sửa được (cặp được mở lại trong syncTripStatusToPending), chỉ chặn tháng đã khoá sổ.
         assertEditable(trip.getTransportReport().getReportDate(), request.getReportDate());
+        assertOwnerAll(List.of(trip), "sửa");
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
@@ -415,6 +442,7 @@ public class TransportReportService {
         assertDepartmentAccess(trip.getTransportReport().getVehicle().getDepartment() != null
                 ? trip.getTransportReport().getVehicle().getDepartment().getId() : null);
         assertEditable(trip.getTransportReport().getReportDate());
+        assertOwnerAll(List.of(trip), "xoá");
 
         // Xóa reconciliation decision liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
         reconciliationDecisionRepository.findByTransportReportTrip_Id(tripId).ifPresent(d -> {
@@ -444,6 +472,7 @@ public class TransportReportService {
 
             // 2026-11-30: chuyến đã khớp sửa được (cặp mở lại ở syncTripStatusToPending), chỉ chặn tháng đã khoá sổ
             assertEditable(trip.getTransportReport().getReportDate());
+            assertOwnerAll(List.of(trip), "sửa");
 
             updateTripFields(trip, item.getData());
             // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
@@ -494,6 +523,7 @@ public class TransportReportService {
         trips.forEach(t -> assertDepartmentAccess(t.getTransportReport().getVehicle().getDepartment() != null
                 ? t.getTransportReport().getVehicle().getDepartment().getId() : null));
         assertEditable(trips.stream().map(t -> t.getTransportReport().getReportDate()).toArray(LocalDate[]::new));
+        assertOwnerAll(trips, "xoá");
 
         // Xóa reconciliation decisions liên quan trước — cặp đã khớp thì mở lại bên kia + tính lại sản lượng (2026-11-30)
         reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tripIds).forEach(d -> {

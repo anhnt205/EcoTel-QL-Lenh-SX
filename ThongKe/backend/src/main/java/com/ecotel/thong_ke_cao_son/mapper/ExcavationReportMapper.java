@@ -44,6 +44,7 @@ public interface ExcavationReportMapper {
     @Mapping(target = "receivingPoint", ignore = true)
     @Mapping(target = "unloadingPoint", ignore = true)
     @Mapping(target = "loadLevel", ignore = true)
+    @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     ExcavationReportTrip toTripEntity(ExcavationReportTripRequest tripRequest);
@@ -87,5 +88,7 @@ public interface ExcavationReportMapper {
     @Mapping(target = "unloadingPointName", source = "unloadingPoint.name")
     @Mapping(target = "metrics", ignore = true)
     @Mapping(target = "revisionNote", ignore = true)
+    @Mapping(target = "createdBySalaryCode", source = "createdBy.salaryCode")
+    @Mapping(target = "createdByFullName", source = "createdBy.fullName")
     ExcavationReportTripResponse toTripResponse(ExcavationReportTrip trip);
 }

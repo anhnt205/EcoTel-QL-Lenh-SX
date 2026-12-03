@@ -94,6 +94,8 @@ export interface ExcavationReportTripResponse {
   note?: string;
   /** Ghi chú Thống kê gửi kèm khi yêu cầu sửa — chỉ có khi đang REVISION_REQUESTED. */
   revisionNote?: string | null;
+  createdBySalaryCode?: string | null; // Người nhập chuyến (2026-12-03) — chuyến cũ null
+  createdByFullName?: string | null;
   vehicleId?: number;
   vehicleCode?: string;
   vehicleName?: string;

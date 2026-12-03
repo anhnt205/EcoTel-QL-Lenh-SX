@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from "react";
-import { rodaLabel } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   useExcavationReportsQuery,
@@ -232,6 +232,7 @@ export const MiningEntryPage: React.FC = () => {
           departmentId: report.departmentId,
           departmentName: report.departmentName,
           createdAt: report.reportDate,
+          enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName), // Người nhập chuyến (2026-12-03)
         });
       });
     });

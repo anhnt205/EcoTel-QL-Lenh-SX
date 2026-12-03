@@ -134,4 +134,6 @@ export const getMiningTripsColumns = (
   metric("mudBlockSurveyM3", "TD.Bùn nguyên khối (m3)", 3, 130),
   metric("mudLooseSurveyM3", "TD.Bùn khối rời (m3)", 3, 120),
   metric("shiftNorm", "Định mức ca"),
+  // 2026-12-03 (chủ dự án): cột "Người nhập chuyến" (thẻ lương - Tên) ở cuối bảng — "áp dụng cho cả khai thác"
+  text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
 ];
