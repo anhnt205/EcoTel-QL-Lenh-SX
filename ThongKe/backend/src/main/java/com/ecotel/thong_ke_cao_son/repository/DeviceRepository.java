@@ -24,6 +24,18 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     boolean existsByCodeAndIdNot(String code, Long id);
 
+    /**
+     * Có thiết bị nào (trừ {@code selfId}) đang HIỂN THỊ Số xe/Số máy này không: Số xe nếu có, trống thì mã — đúng cách màn
+     * Danh mục hiển thị. Khác {@link #existsByCode}: mã không đổi khi sửa Số xe, nên mã ẩn có thể khác Số xe đang thấy.
+     */
+    @Query("""
+        SELECT COUNT(d) > 0 FROM Device d
+        WHERE (:selfId IS NULL OR d.id <> :selfId)
+          AND ((d.vehicleNumber IS NOT NULL AND TRIM(d.vehicleNumber) <> '' AND TRIM(d.vehicleNumber) = :number)
+            OR ((d.vehicleNumber IS NULL OR TRIM(d.vehicleNumber) = '') AND d.code = :number))
+        """)
+    boolean existsByDisplayNumber(@Param("number") String number, @Param("selfId") Long selfId);
+
     /** Có máy nào đang dùng một trong các gầu xúc này không — chặn xoá gầu xúc đang gán. */
     boolean existsByBucketIdIn(java.util.Collection<Long> bucketIds);
 

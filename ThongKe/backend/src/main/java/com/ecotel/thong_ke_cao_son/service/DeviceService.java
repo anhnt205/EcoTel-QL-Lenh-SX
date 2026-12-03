@@ -28,7 +28,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Danh mục thiết bị (Xe / Máy): đọc + thêm/sửa/xóa tay.
@@ -69,8 +71,7 @@ public class DeviceService {
 
     @Transactional
     public DeviceResponse create(DeviceRequest request) {
-        String code = newCode(request);
-        ensureCodeAvailable(code, null);
+        String code = assignCode(request, new HashSet<>());
         Device device = new Device();
         device.setCode(code);
         apply(device, request);
@@ -87,10 +88,12 @@ public class DeviceService {
         if (codes.stream().distinct().count() != codes.size()) {
             throw new BadRequestException("Có biển số / mã thiết bị bị trùng nhau trong danh sách gửi lên");
         }
-        codes.forEach(c -> ensureCodeAvailable(c, null));
+        Set<String> reserved = new HashSet<>();
+        List<String> assigned = requests.stream().map(r -> assignCode(r, reserved)).toList();
+        java.util.Iterator<String> next = assigned.iterator();
         return deviceRepository.saveAll(requests.stream().map(r -> {
                     Device d = new Device();
-                    d.setCode(newCode(r));
+                    d.setCode(next.next());
                     apply(d, r);
                     if (d.getStatus() == null) {
                         d.setStatus(DeviceStatus.AVAILABLE);
@@ -103,6 +106,12 @@ public class DeviceService {
     @Transactional
     public DeviceResponse update(Long id, DeviceRequest request) {
         Device device = find(id);
+        // Đổi Số xe sang một số mà thiết bị KHÁC đang hiển thị → chặn (hai xe cùng Số xe trên màn là không phân biệt được)
+        String newNumber = hasText(request.getVehicleNumber()) ? request.getVehicleNumber().trim() : device.getCode();
+        String oldNumber = hasText(device.getVehicleNumber()) ? device.getVehicleNumber().trim() : device.getCode();
+        if (!newNumber.equals(oldNumber) && deviceRepository.existsByDisplayNumber(newNumber, id)) {
+            throw new BadRequestException("Số xe / số máy đã tồn tại: " + newNumber);
+        }
         apply(device, request);
         return deviceMapper.toResponse(deviceRepository.save(device));
     }
@@ -208,6 +217,38 @@ public class DeviceService {
             throw new BadRequestException("Số xe / số máy là bắt buộc");
         }
         return code.trim();
+    }
+
+    /**
+     * Mã cho thiết bị MỚI (2026-12-03, chủ dự án: "tôi tra thì không hiện 101 nhưng báo có rồi").
+     * <ul>
+     *   <li>Gửi kèm {@code code} (gọi API trực tiếp): giữ quy tắc cũ — mã đó phải chưa ai dùng.</li>
+     *   <li>Mã lấy theo Số xe (màn Danh mục): chặn trùng theo Số xe ĐANG HIỂN THỊ. Nếu Số xe chưa ai hiển thị nhưng mã ẩn
+     *       trùng mã của thiết bị khác (thiết bị đó đã đổi Số xe, vd mã 101 nhưng Số xe 101A — mã không đổi khi sửa), thiết bị
+     *       mới nhận mã kế tiếp còn trống "101_2", "101_3"… Mã vẫn duy nhất; tham chiếu trong CSDL đều theo id.</li>
+     * </ul>
+     * {@code reserved}: các mã đã cấp trong cùng lượt thêm nhiều dòng.
+     */
+    private String assignCode(DeviceRequest r, Set<String> reserved) {
+        String base = newCode(r);
+        if (hasText(r.getCode())) {
+            ensureCodeAvailable(base, null);
+            reserved.add(base);
+            return base;
+        }
+        if (deviceRepository.existsByDisplayNumber(base, null)) {
+            throw new BadRequestException("Số xe / số máy đã tồn tại: " + base);
+        }
+        String code = base;
+        for (int n = 2; reserved.contains(code) || deviceRepository.existsByCode(code); n++) {
+            code = base + "_" + n;
+        }
+        reserved.add(code);
+        return code;
+    }
+
+    private static boolean hasText(String s) {
+        return s != null && !s.isBlank();
     }
 
     private Device find(Long id) {
