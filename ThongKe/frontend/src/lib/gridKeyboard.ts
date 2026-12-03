@@ -429,8 +429,15 @@ function pasteTarget(e: ClipboardEvent): HTMLElement | null {
   const t = e.target as HTMLElement | null;
   const act = document.activeElement as HTMLElement | null;
   const el = t && t !== document.body && t.closest?.("td") ? t : act && act !== document.body ? act : null;
-  if (!el || !el.closest("td")) return null;
+  // 2026-12-03 (chủ dự án: "như ui xe, ô đơn vị có dán được đâu"): bấm vào ô chọn là DANH SÁCH bật ra và con trỏ nhảy vào ô
+  // "Tìm…" của danh sách (nằm ngoài bảng) → Ctrl+V lúc đó phải đổ vào chính ô chọn đang mở danh sách, không phải ô tìm.
+  if (!el || !el.closest("td")) return openFillHost();
   return (el.closest(FILL_HOST) as HTMLElement | null) ?? el;
+}
+
+/** Ô chọn TRONG BẢNG đang mở danh sách/lịch: nút chọn tự vẽ (aria-expanded) hoặc <select> đang mở ô tìm (lib/selectSearch). */
+function openFillHost(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("td [data-grid-fill][aria-expanded='true'], td select[data-ss-open]");
 }
 
 function onPaste(e: ClipboardEvent) {
@@ -449,9 +456,14 @@ function onPaste(e: ClipboardEvent) {
   if (!body.includes("\t") && !body.includes("\n")) {
     // một giá trị đơn: ô gõ chữ tự dán như thường; ô CHỌN (trình duyệt không dán vào <select>/nút) → chọn mục khớp giá trị dán
     if (isInput(t)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (!fillControl(t, body)) toast.info(`Không có lựa chọn nào khớp "${body.trim()}" trong ô này.`);
+    const viaOpenList = !(e.target as HTMLElement | null)?.closest?.("td");
+    if (fillControl(t, body)) {
+      e.preventDefault();
+      e.stopPropagation();
+    } else if (!viaOpenList) {
+      e.preventDefault();
+      toast.info(`Không có lựa chọn nào khớp "${body.trim()}" trong ô này.`);
+    } // đang mở danh sách mà không khớp: để chữ dán vào ô "Tìm…" như cũ để lọc
     return;
   }
 

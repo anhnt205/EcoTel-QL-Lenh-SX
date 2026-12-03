@@ -70,8 +70,10 @@ export function SearchSelect({
       const { options: opts, onChange: change } = latest.current;
       if (!raw.trim()) return change("");
       const hit = matchPastedOption(opts, raw);
-      if (hit) change(hit.value);
-      else e.preventDefault(); // báo lại cho bảng: không khớp lựa chọn nào
+      if (hit) {
+        change(hit.value);
+        setOpen(false); // dán lúc danh sách đang mở → đóng lại
+      } else e.preventDefault(); // báo lại cho bảng: không khớp lựa chọn nào
 
     };
     el.addEventListener("grid-fill", onFill);

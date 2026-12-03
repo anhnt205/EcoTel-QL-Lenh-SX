@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { parsePastedDate, useGridFill } from "@/lib/pasteParse";
 
 interface DatePickerStringProps {
   value?: string; // YYYY-MM-DD
@@ -51,6 +52,20 @@ export const DatePickerString: React.FC<DatePickerStringProps> = ({
     setOpen(false);
   };
 
+  // Dán ngày "dd/MM/yyyy" (hoặc yyyy-MM-dd) copy từ Excel vào ô — xem lib/pasteParse.ts; ô trống → xoá (nếu được xoá)
+  const fillRef = useGridFill<HTMLButtonElement>((raw) => {
+    if (!raw.trim()) {
+      if (allowClear) onChange("");
+      return allowClear;
+    }
+    const d = parsePastedDate(raw);
+    if (d) {
+      onChange(d);
+      setOpen(false); // dán lúc lịch đang mở → đóng lại
+    }
+    return !!d;
+  });
+
   const label = selectedDate
     ? format(selectedDate, "dd/MM/yyyy")
     : placeholder;
@@ -59,6 +74,8 @@ export const DatePickerString: React.FC<DatePickerStringProps> = ({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          ref={fillRef}
+          data-grid-fill=""
           variant="outline"
           className={cn(
             "justify-start text-left font-normal gap-1.5 h-9 text-xs px-3 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800",

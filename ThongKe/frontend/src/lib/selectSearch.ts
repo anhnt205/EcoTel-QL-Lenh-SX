@@ -81,6 +81,7 @@ function close(refocus = false) {
   cur = null;
   c.off();
   c.root.remove();
+  c.select.removeAttribute("data-ss-open");
   if (refocus) c.select.focus();
 }
 
@@ -206,10 +207,16 @@ function open(select: HTMLSelectElement, initial = "") {
       close();
     }
   };
+  // Giá trị đổi từ NGOÀI danh sách (dán Ctrl+V khi danh sách đang mở — lib/gridKeyboard) → đóng danh sách, trả con trỏ về ô
+  const onExternalChange = () => {
+    if (cur && cur.select === select) close(true);
+  };
   document.addEventListener("mousedown", onDown, true);
   window.addEventListener("scroll", onMove, true);
   window.addEventListener("resize", onMove);
   root.addEventListener("keydown", onKey, true);
+  select.addEventListener("change", onExternalChange);
+  select.setAttribute("data-ss-open", "");
   input.addEventListener("input", () => cur && render(cur));
 
   const c: Open = {
@@ -221,6 +228,7 @@ function open(select: HTMLSelectElement, initial = "") {
     shown: all,
     active: Math.max(0, all.findIndex((o) => o.value === select.value && o.value !== "")),
     off: () => {
+      select.removeEventListener("change", onExternalChange);
       document.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("scroll", onMove, true);
       window.removeEventListener("resize", onMove);

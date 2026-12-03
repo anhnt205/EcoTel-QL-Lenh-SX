@@ -3,6 +3,7 @@ import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-reac
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { parsePastedMonthRange, useGridFill } from "@/lib/pasteParse";
 
 /**
  * Cột "Thời gian" của bảng nhập Mô hình / Tỷ trọng tính theo THÁNG/NĂM: "Từ tháng" = ngày 1 của tháng, "Đến tháng" = ngày cuối của tháng —
@@ -61,6 +62,16 @@ export function MonthRangePicker({
   const [hover, setHover] = useState<number | null>(null);
 
   const label = fi != null && ti != null ? `${labelOf(fi)} – ${labelOf(ti)}` : "Chọn thời gian";
+  // Dán "MM/yyyy - MM/yyyy" (hoặc một tháng "MM/yyyy") copy từ Excel vào ô — xem lib/pasteParse.ts
+  const fillRef = useGridFill<HTMLButtonElement>((raw) => {
+    if (!raw.trim()) return true; // ô Excel trống: giữ nguyên
+    const r = parsePastedMonthRange(raw);
+    if (r) {
+      onChange(r.from, r.to);
+      setOpen(false); // dán lúc lịch đang mở → đóng lại
+    }
+    return !!r;
+  });
 
   // khoảng hiển thị tô màu: đang chọn dở thì theo (lần 1 → vị trí rê chuột), không thì theo giá trị hiện có
   const rangeLo = anchor != null ? Math.min(anchor, hover ?? anchor) : fi;
@@ -92,6 +103,8 @@ export function MonthRangePicker({
     >
       <PopoverTrigger asChild>
         <Button
+          ref={fillRef}
+          data-grid-fill=""
           variant="outline"
           className={cn(
             "h-8 w-full min-w-0 justify-start gap-1.5 rounded-[8px] border-[#cfdbec] bg-white px-2.5 text-left text-xs font-normal",
