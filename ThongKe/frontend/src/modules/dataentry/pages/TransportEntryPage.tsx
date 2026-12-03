@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useDraftResume } from "@/lib/useDraft";
-import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -319,7 +319,10 @@ export const TransportEntryPage: React.FC = () => {
   };
 
   // ── Table 1 Rows (Báo chuyến) ────────────────────────────────────────────
-  const tripRows = filteredRecords;
+  // 2026-12-04 (chủ dự án: "nhập liệu thứ tự như thế này thì ở bảng view giữ nguyên như thế" → chọn "Ngày mới trước, trong ngày theo
+  // thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu, đúng thứ tự dòng lúc nhập). Trước đây theo phiếu
+  // mới nhất trước nên các dòng bị đảo.
+  const tripRows = useMemo(() => sortTripsDayDescEntryAsc(filteredRecords), [filteredRecords]);
 
   // Bộ lọc trạng thái dạng checkbox (Tất cả/Đã gửi/Chờ duyệt/Cần sửa) — chỉ
   // lọc phần HIỂN THỊ của Bảng báo chuyến, không đụng gì tới selection

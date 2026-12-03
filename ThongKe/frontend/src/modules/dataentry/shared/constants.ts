@@ -96,3 +96,12 @@ export const TRANSPORT_DEFAULT_HIDDEN = [
 export function pasteColumnsFrom<T extends { key: string; kind?: string }>(cols: T[], startIdx: number): T[] {
   return cols.slice(Math.max(0, startIdx)).filter((c) => c.kind !== "auto" && !c.key.startsWith("auto_"));
 }
+
+/**
+ * Thứ tự bảng xem chuyến (2026-12-04, chủ dự án: "nhập liệu thứ tự như thế này thì ở bảng view giữ nguyên như thế" → "Ngày mới
+ * trước, trong ngày theo thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu = thứ tự dòng lúc nhập).
+ */
+export function sortTripsDayDescEntryAsc<T extends { year?: number; month?: number; day?: number; tripId?: number | string }>(rows: T[]): T[] {
+  const dayKey = (r: T) => (r.year ?? 0) * 10000 + (r.month ?? 0) * 100 + (r.day ?? 0);
+  return [...rows].sort((a, b) => dayKey(b) - dayKey(a) || (Number(a.tripId) || 0) - (Number(b.tripId) || 0));
+}
