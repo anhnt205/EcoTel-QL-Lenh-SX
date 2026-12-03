@@ -1,10 +1,14 @@
 import React, { useMemo, useState } from "react";
-import { useVehicleTripSummaryQuery, type VehicleTripSummaryRow } from "../services/reconciliation.service";
+import { useVehicleTripSummaryQuery, type SummaryLine, type VehicleTripSummaryRow } from "../services/reconciliation.service";
 
 /**
- * Đối chiếu TỔNG SỐ CHUYẾN theo Ngày + Ca + Số xe + Máy xúc (chủ dự án 2026-11-30: "1 máy xúc sẽ xúc cho nhiều xe nên sẽ
- * check theo xe - máy xúc, giờ ca"). Mỗi dòng cộng số chuyến mọi dòng nhập của hai bên cùng khoá — xe chở nhiều loại hàng /
- * mức tải trong ca vẫn so được tổng. Sửa số liệu: chuyển về chế độ "Theo chuyến" hoặc sửa ở Nhập liệu.
+ * PHƯƠNG ÁN 2 — đối chiếu theo Ngày + Ca + Số xe + Máy xúc (chủ dự án 2026-11-30: "1 máy xúc sẽ xúc cho nhiều xe nên sẽ check
+ * theo xe - máy xúc, giờ ca"; 2026-12-04: "bên vận tải hiển thị từng chuyến, bên khai thác hiện tổng như họ báo cũng được, bạn bố
+ * trí cho tôi xem"). Mỗi NHÓM (một xe với một máy xúc trong một ca):
+ *   - bên trái: TỪNG dòng chuyến Vận tải (Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải), thứ tự như lúc nhập;
+ *   - bên phải: số liệu Khai thác NHƯ HỌ BÁO, gộp một ô cho cả nhóm (thường là một dòng tổng);
+ *   - cuối nhóm: Tổng VT, Tổng KT, Chênh lệch, Kết quả (khớp khi tổng số chuyến hai bên bằng nhau).
+ * Ghép theo SỐ XE + máy xúc + ca, không xét Thẻ lương.
  */
 interface Props {
   fromDate: string;
@@ -24,9 +28,17 @@ const ymd = (iso: string) => {
   return [y ?? "", m ?? "", d ?? ""];
 };
 
+const LINE_COLS: { key: keyof SummaryLine; label: string; right?: boolean }[] = [
+  { key: "cargo", label: "Loại hàng" },
+  { key: "trips", label: "Số chuyến", right: true },
+  { key: "roda", label: "Roda" },
+  { key: "receivingPoint", label: "Nơi nhận tải" },
+  { key: "receivingFloor", label: "Tầng nhận tải" },
+];
+
 export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shiftIds, deviceIds, keyword }) => {
   const { data = [], isLoading } = useVehicleTripSummaryQuery({ fromDate, toDate, shiftIds, deviceIds });
-  const [filter, setFilter] = useState<Filter>("mismatch");
+  const [filter, setFilter] = useState<Filter>("all");
 
   const rows = useMemo(() => {
     const k = keyword.trim().toLowerCase();
@@ -44,13 +56,17 @@ export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shi
   );
   const total = (pick: (r: VehicleTripSummaryRow) => number | null) => rows.reduce((n, r) => n + (pick(r) ?? 0), 0);
 
-  const th = "border border-gray-200 dark:border-gray-700 px-2 py-2 text-left font-bold whitespace-nowrap";
-  const td = "border border-gray-200 dark:border-gray-700 px-2 py-1.5";
+  const th = "border border-white/25 px-2 py-2 text-left font-bold whitespace-nowrap";
+  const td = "border border-gray-200 dark:border-gray-700 px-2 py-1.5 align-middle";
   const tabs: { key: Filter; label: string }[] = [
+    { key: "all", label: `Tất cả (${counts.all})` },
     { key: "mismatch", label: `Lệch / thiếu (${counts.mismatch})` },
     { key: "matched", label: `Khớp (${counts.matched})` },
-    { key: "all", label: `Tất cả (${counts.all})` },
   ];
+  const cell = (l: SummaryLine | undefined, key: keyof SummaryLine) => {
+    const v = l?.[key];
+    return v == null || v === "" ? "—" : String(v);
+  };
 
   return (
     <div className="space-y-2">
@@ -69,87 +85,98 @@ export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shi
             {t.label}
           </button>
         ))}
-        <span className="text-gray-500">Mỗi dòng = một xe với một máy xúc trong một ca; số chuyến là TỔNG mọi dòng nhập của mỗi bên.</span>
+        <span className="text-gray-500">
+          Mỗi nhóm = một xe với một máy xúc trong một ca. Vận tải hiện từng chuyến; Khai thác hiện như họ báo; khớp khi tổng số chuyến hai bên bằng nhau.
+        </span>
       </div>
-      <div className="overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg max-h-[65vh]">
+      <div className="overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg max-h-[70vh]">
         <table className="w-full border-collapse text-xs">
           <thead className="sticky top-0 z-10 text-white">
-            {/* 2026-12-04: 3 vùng giống Phương án 1 — Thông tin chung · Vận tải · Khai thác · Kết quả */}
             <tr>
               <th className={`${th} text-center bg-[#0b3a8c]`} colSpan={7}>THÔNG TIN CHUNG</th>
-              <th className={`${th} text-center bg-[#0f8a4f]`} colSpan={3}>SỐ LIỆU BÁO CHUYẾN (VẬN TẢI)</th>
-              <th className={`${th} text-center bg-[#0e6fae]`} colSpan={3}>SỐ LIỆU BÁO CHUYẾN (KHAI THÁC)</th>
-              <th className={`${th} text-center bg-[#4b5563]`} colSpan={2}>KẾT QUẢ ĐỐI CHIẾU</th>
+              <th className={`${th} text-center bg-[#0f8a4f]`} colSpan={5}>VẬN TẢI — TỪNG CHUYẾN</th>
+              <th className={`${th} text-center bg-[#0e6fae]`} colSpan={5}>KHAI THÁC — NHƯ HỌ BÁO</th>
+              <th className={`${th} text-center bg-[#4b5563]`} colSpan={4}>KẾT QUẢ ĐỐI CHIẾU</th>
             </tr>
             <tr>
-              <th className={`${th} bg-[#14489e]`}>STT</th>
-              <th className={`${th} bg-[#14489e]`}>Năm</th>
-              <th className={`${th} bg-[#14489e]`}>Tháng</th>
-              <th className={`${th} bg-[#14489e]`}>Ngày</th>
-              <th className={`${th} bg-[#14489e]`}>Ca</th>
-              <th className={`${th} bg-[#14489e]`}>Số xe</th>
-              <th className={`${th} bg-[#14489e]`}>Máy xúc</th>
-              <th className={`${th} bg-[#139a5a]`}>Loại hàng</th>
-              <th className={`${th} bg-[#139a5a] text-right`}>Tổng số chuyến</th>
-              <th className={`${th} bg-[#139a5a] text-right`}>Số dòng</th>
-              <th className={`${th} bg-[#127cc0]`}>Loại hàng</th>
-              <th className={`${th} bg-[#127cc0] text-right`}>Tổng số chuyến</th>
-              <th className={`${th} bg-[#127cc0] text-right`}>Số dòng</th>
-              <th className={`${th} bg-[#5b6472] text-right`}>Chênh lệch (VT − KT)</th>
+              {["STT", "Năm", "Tháng", "Ngày", "Ca", "Số xe", "Máy xúc"].map((h) => (
+                <th key={h} className={`${th} bg-[#14489e]`}>{h}</th>
+              ))}
+              {LINE_COLS.map((c) => (
+                <th key={`t-${c.key}`} className={`${th} bg-[#139a5a] ${c.right ? "text-right" : ""}`}>{c.label}</th>
+              ))}
+              {LINE_COLS.map((c) => (
+                <th key={`e-${c.key}`} className={`${th} bg-[#127cc0] ${c.right ? "text-right" : ""}`}>{c.label}</th>
+              ))}
+              <th className={`${th} bg-[#5b6472] text-right`}>Tổng VT</th>
+              <th className={`${th} bg-[#5b6472] text-right`}>Tổng KT</th>
+              <th className={`${th} bg-[#5b6472] text-right`}>Chênh lệch</th>
               <th className={`${th} bg-[#5b6472]`}>Kết quả</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
               <tr>
-                <td className={`${td} text-center text-gray-500`} colSpan={15}>
-                  Đang tải…
-                </td>
+                <td className={`${td} text-center text-gray-500`} colSpan={21}>Đang tải…</td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td className={`${td} text-center text-gray-500`} colSpan={15}>
-                  Không có dòng nào.
-                </td>
+                <td className={`${td} text-center text-gray-500`} colSpan={21}>Không có dòng nào.</td>
               </tr>
             )}
             {rows.map((r, i) => {
               const st = statusOf(r);
               const bad = st !== "Khớp";
-              return (
-                <tr key={`${r.reportDate}|${r.shiftName}|${r.vehicleCode}|${r.excavatorName}`} className={bad ? "bg-red-50/60 dark:bg-red-950/20" : ""}>
-                  <td className={`${td} text-gray-500`}>{i + 1}</td>
-                  <td className={td}>{ymd(r.reportDate)[0]}</td>
-                  <td className={td}>{ymd(r.reportDate)[1]}</td>
-                  <td className={td}>{ymd(r.reportDate)[2]}</td>
-                  <td className={td}>{r.shiftName != null ? `Ca ${r.shiftName}` : ""}</td>
-                  <td className={`${td} font-semibold`}>{r.vehicleCode}</td>
-                  <td className={td}>{r.excavatorName}</td>
-                  <td className={td}>{r.transportCargo || "—"}</td>
-                  <td className={`${td} text-right tabular-nums font-semibold`}>{r.transportTrips ?? "—"}</td>
-                  <td className={`${td} text-right tabular-nums text-gray-500`}>{r.transportRows || "—"}</td>
-                  <td className={td}>{r.excavationCargo || "—"}</td>
-                  <td className={`${td} text-right tabular-nums font-semibold`}>{r.excavationTrips ?? "—"}</td>
-                  <td className={`${td} text-right tabular-nums text-gray-500`}>{r.excavationRows || "—"}</td>
-                  <td className={`${td} text-right tabular-nums font-semibold ${r.difference !== 0 ? "text-red-600" : ""}`}>
-                    {r.difference > 0 ? `+${r.difference}` : r.difference}
-                  </td>
-                  <td className={`${td} font-semibold ${bad ? "text-red-600" : "text-green-700"}`}>{st}</td>
+              const tl = r.transportLines ?? [];
+              const el = r.excavationLines ?? [];
+              const n = Math.max(tl.length, 1);
+              const [y, m, d] = ymd(r.reportDate);
+              const key = `${r.reportDate}|${r.shiftName}|${r.vehicleCode}|${r.excavatorName}`;
+              const groupBg = bad ? "bg-red-50/60 dark:bg-red-950/20" : i % 2 ? "bg-gray-50/60 dark:bg-gray-900/40" : "";
+              return Array.from({ length: n }, (_, j) => (
+                <tr key={`${key}|${j}`} className={`${groupBg} ${j === n - 1 ? "border-b-2 border-gray-300 dark:border-gray-600" : ""}`}>
+                  {j === 0 && (
+                    <>
+                      <td className={`${td} text-gray-500`} rowSpan={n}>{i + 1}</td>
+                      <td className={td} rowSpan={n}>{y}</td>
+                      <td className={td} rowSpan={n}>{m}</td>
+                      <td className={td} rowSpan={n}>{d}</td>
+                      <td className={td} rowSpan={n}>{r.shiftName != null ? `Ca ${r.shiftName}` : ""}</td>
+                      <td className={`${td} font-semibold`} rowSpan={n}>{r.vehicleCode}</td>
+                      <td className={td} rowSpan={n}>{r.excavatorName}</td>
+                    </>
+                  )}
+                  {LINE_COLS.map((c) => (
+                    <td key={`t-${c.key}`} className={`${td} ${c.right ? "text-right tabular-nums" : ""} ${tl.length ? "" : "text-gray-400"}`}>
+                      {cell(tl[j], c.key)}
+                    </td>
+                  ))}
+                  {j === 0 && (
+                    <>
+                      {LINE_COLS.map((c) => (
+                        <td key={`e-${c.key}`} rowSpan={n} className={`${td} ${c.right ? "text-right tabular-nums font-semibold" : ""} ${el.length ? "" : "text-gray-400"}`}>
+                          {el.length ? el.map((l, k) => <div key={k}>{cell(l, c.key)}</div>) : "—"}
+                        </td>
+                      ))}
+                      <td className={`${td} text-right tabular-nums font-semibold`} rowSpan={n}>{r.transportTrips ?? "—"}</td>
+                      <td className={`${td} text-right tabular-nums font-semibold`} rowSpan={n}>{r.excavationTrips ?? "—"}</td>
+                      <td className={`${td} text-right tabular-nums font-semibold ${r.difference !== 0 ? "text-red-600" : ""}`} rowSpan={n}>
+                        {r.difference > 0 ? `+${r.difference}` : r.difference}
+                      </td>
+                      <td className={`${td} font-semibold ${bad ? "text-red-600" : "text-green-700"}`} rowSpan={n}>{st}</td>
+                    </>
+                  )}
                 </tr>
-              );
+              ));
             })}
           </tbody>
           {rows.length > 0 && (
             <tfoot className="sticky bottom-0 bg-gray-50 dark:bg-gray-900 font-bold">
               <tr>
-                <td className={td} colSpan={8}>
-                  Tổng ({rows.length} dòng)
-                </td>
+                <td className={td} colSpan={17}>Tổng ({rows.length} nhóm xe – máy xúc)</td>
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.transportTrips)}</td>
-                <td className={td} colSpan={2} />
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.excavationTrips)}</td>
-                <td className={td} />
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.difference)}</td>
                 <td className={td} />
               </tr>

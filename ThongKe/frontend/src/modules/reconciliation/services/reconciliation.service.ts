@@ -641,6 +641,18 @@ export interface VehicleTripSummaryRow {
   transportCargo: string;
   excavationCargo: string;
   matched: boolean;
+  /** Chi tiết từng dòng đã báo của mỗi bên, thứ tự như lúc nhập (2026-12-04) */
+  transportLines?: SummaryLine[];
+  excavationLines?: SummaryLine[];
+}
+
+export interface SummaryLine {
+  tripId: number;
+  cargo: string | null;
+  trips: number | null;
+  roda: string | null;
+  receivingPoint: string | null;
+  receivingFloor: string | null;
 }
 
 export function useVehicleTripSummaryQuery(

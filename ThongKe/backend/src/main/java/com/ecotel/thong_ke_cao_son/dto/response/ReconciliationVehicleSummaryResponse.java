@@ -30,4 +30,22 @@ public class ReconciliationVehicleSummaryResponse {
     private String excavationCargo;
     /** Hai bên cùng có và tổng số chuyến bằng nhau. */
     private boolean matched;
+
+    /**
+     * Chi tiết từng dòng đã báo của mỗi bên (2026-12-04, chủ dự án: "bên vận tải hiển thị từng chuyến, bên khai thác hiện tổng như
+     * họ báo cũng được, bạn bố trí cho tôi xem") — thứ tự như lúc nhập.
+     */
+    private java.util.List<Line> transportLines;
+    private java.util.List<Line> excavationLines;
+
+    @Getter
+    @Builder
+    public static class Line {
+        private Long tripId;
+        private String cargo;
+        private Integer trips;
+        private String roda;
+        private String receivingPoint;
+        private String receivingFloor;
+    }
 }

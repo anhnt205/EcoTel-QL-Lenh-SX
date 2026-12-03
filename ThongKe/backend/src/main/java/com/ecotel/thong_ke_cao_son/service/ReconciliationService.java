@@ -103,6 +103,24 @@ public class ReconciliationService {
                     .transportCargo(ts.stream().map(t -> t.getCargoType().getName()).distinct().collect(Collectors.joining(", ")))
                     .excavationCargo(es.stream().map(e -> e.getCargoType().getName()).distinct().collect(Collectors.joining(", ")))
                     .matched(tSum != null && eSum != null && tSum.equals(eSum))
+                    .transportLines(ts.stream().sorted(Comparator.comparing(TransportReportTrip::getId))
+                            .map(t -> com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse.Line.builder()
+                                    .tripId(t.getId())
+                                    .cargo(t.getCargoType() != null ? t.getCargoType().getName() : null)
+                                    .trips(t.getTripCount())
+                                    .roda(rodaText(t.getLoadLevel()))
+                                    .receivingPoint(t.getLoadingPoint() != null ? t.getLoadingPoint().getName() : null)
+                                    .receivingFloor(t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null)
+                                    .build()).toList())
+                    .excavationLines(es.stream().sorted(Comparator.comparing(ExcavationReportTrip::getId))
+                            .map(e -> com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse.Line.builder()
+                                    .tripId(e.getId())
+                                    .cargo(e.getCargoType() != null ? e.getCargoType().getName() : null)
+                                    .trips(e.getTripCount())
+                                    .roda(rodaText(e.getLoadLevel()))
+                                    .receivingPoint(e.getReceivingPoint() != null ? e.getReceivingPoint().getName() : null)
+                                    .receivingFloor(blankToNull(e.getExcavationReport().getExcavationFloor()))
+                                    .build()).toList())
                     .build());
         }
         out.sort(Comparator
@@ -594,6 +612,13 @@ public class ReconciliationService {
             return new java.math.BigDecimal(m.group().replace(',', '.').replace("+", "")).stripTrailingZeros().toPlainString();
         }
         return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Chữ hiển thị mức tải: Đủ tải / Roda (2/3T) / Khác (x/y). */
+    static String rodaText(LoadLevel l) {
+        if (l == null || l.getType() == null || l.getType() == LoadLevelType.FULL_LOAD) return "Đủ tải";
+        if (l.getType() == LoadLevelType.RODA_2_3) return l.getCustomValue() != null && !l.getCustomValue().isBlank() ? l.getCustomValue() : "Roda";
+        return l.getCustomValue() != null && !l.getCustomValue().isBlank() ? "Khác (" + l.getCustomValue() + ")" : "Khác";
     }
 
     private ReceivingPoint requireReceivingPoint(Long id) {
