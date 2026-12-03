@@ -13,7 +13,19 @@ export const LOAD_STATUS_OPTIONS = [
   { value: LOAD_OTHER, label: LOAD_OTHER },
 ] as const;
 
-export type LoadLevelTypeCode = "FULL_LOAD" | "RODA_2_3" | "OTHER";
+// 2026-12-03 (chủ dự án: "khu vực xúc bạn để chọn sẵn cho tôi là CS nhé, người dùng cần thì chọn lại"):
+// dòng mới ở form Nhập liệu Vận tải chọn sẵn mã CS (Cao Sơn). Form Chỉnh sửa giữ nguyên khu vực đã lưu.
+export const DEFAULT_EXCAVATION_AREA = "CS";
+
+/** Khu vực xúc trống → mã mặc định CS; có giá trị thì giữ nguyên. */
+export const withDefaultExcavationArea = (v?: string | null): string => String(v ?? "").trim() || DEFAULT_EXCAVATION_AREA;
+
+/** Dòng Vận tải chưa nhập gì (chỉ có ngày/ca/khu vực xúc chọn sẵn) → bỏ qua khi lưu. Khu vực xúc KHÔNG tính vì luôn có CS mặc định. */
+export const TRANSPORT_ROW_DATA_KEYS = ["vehicleNo", "cargoType", "tripCount", "unloadLocationName", "pickupLocation", "operatorBadgeNo", "excavatorEquipment"] as const;
+export const isBlankTransportRow = (r: Record<string, string | undefined>): boolean =>
+  TRANSPORT_ROW_DATA_KEYS.every((k) => !(r[k] ?? "").trim());
+
+export type LoadLevelTypeCode ="FULL_LOAD" | "RODA_2_3" | "OTHER";
 
 /** Nhãn của mức tải RODA_2_3: "2/3T" nếu đánh dấu, còn lại "Roda". */
 export const rodaLabel = (custom?: string | null): string =>

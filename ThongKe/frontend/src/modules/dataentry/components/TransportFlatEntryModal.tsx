@@ -20,7 +20,7 @@ import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
-import { LOAD_STATUS_OPTIONS } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_STATUS_OPTIONS, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
@@ -54,6 +54,7 @@ const newRow = (base: Partial<FlatRow> = {}): FlatRow => ({
   ...today(),
   shift: "",
   ...Object.fromEntries(VALUE_KEYS.map((k) => [k, ""])),
+  excavationArea: DEFAULT_EXCAVATION_AREA,
   loadStatus: "Đủ tải",
   ...base,
 });
@@ -78,8 +79,8 @@ const normalizeVehicleGroups = (list: FlatRow[]) => {
   }
 };
 
-/** Dòng chưa nhập gì thuộc phần dữ liệu (chỉ có ngày/ca mặc định) → bỏ qua khi lưu. */
-const isBlank = (r: FlatRow) => ["vehicleNo", "cargoType", "tripCount", "unloadLocationName", "pickupLocation", "operatorBadgeNo", "excavationArea", "excavatorEquipment"].every((k) => !(r[k] ?? "").trim());
+/** Dòng chưa nhập gì thuộc phần dữ liệu (chỉ có ngày/ca/khu vực xúc chọn sẵn) → bỏ qua khi lưu. */
+const isBlank = (r: FlatRow) => isBlankTransportRow(r);
 
 const pad2 = (s: string) => s.trim().padStart(2, "0");
 const dateOf = (r: FlatRow): string => {
@@ -370,6 +371,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       const int = (v?: string) => ((v ?? "").trim() ? String(Number(v!.trim().replace(",", "."))) : "");
       return newRow({
         ...Object.fromEntries(VALUE_KEYS.map((k) => [k, (s[k] ?? "").trim()])),
+        excavationArea: withDefaultExcavationArea(s.excavationArea),
         year: int(s.year),
         month: int(s.month),
         day: int(s.day),
