@@ -46,7 +46,7 @@ const today = () => {
 const VALUE_KEYS = [
   "excavationArea", "excavatorEquipment", "pickupLocation", "pickupBench", "unloadBench",
   "fullRouteDistance", "fullRouteElevate", "localSlopeDist", "localSlopeDegree", "unloadLocationName",
-  "cargoType", "vehicleNo", "tripCount", "weighedWeightTon", "loadStatusNote", "provisionalModel", "provisionalDensity",
+  "cargoType", "vehicleNo", "tripCount", "averageLift", "weighedWeightTon", "loadStatusNote", "provisionalModel", "provisionalDensity",
   "deductionAmount", "vehicleShift", "isTraineeVehicle", "isRainyDay", "initialFuel", "finalFuel", "receivedFuel", "operatorBadgeNo",
 ] as const;
 const newRow = (base: Partial<FlatRow> = {}): FlatRow => ({
@@ -149,6 +149,7 @@ const sessionsToRows = (sessions: TransportSessionDraft[]): FlatRow[] => {
                 unloadLocationName: t.unloadLocationName ?? "",
                 cargoType: t.cargoType ?? "",
                 tripCount: numStr(t.tripCount),
+                averageLift: numStr(t.averageLift),
                 weighedWeightTon: numStr(t.weighedWeightTon),
                 loadStatus: t.loadStatus || "Đủ tải",
                 loadStatusNote: t.loadStatusNote ?? "",
@@ -255,6 +256,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "cargoType", label: "Chủng loại hàng", w: 150, kind: "combo", opts: cargoOptions, req: true },
       { key: "vehicleNo", label: "Số xe", w: 110, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 80, kind: "num", req: true },
+      // 2026-12-03 (chủ dự án): "thêm trường Nâng tải bình quân trước trường KL qua cân", "nhập số", "tạm thời để theo dõi thôi"
+      { key: "averageLift", label: "Nâng tải bình quân", w: 100, kind: "num" },
       { key: "weighedWeightTon", label: "KL qua cân (tấn)", w: 100, kind: "num" },
       { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 150, kind: "load" },
       { key: "provisionalModel", label: "Mô hình (tạm tính)", w: 100, kind: "num" },

@@ -78,6 +78,7 @@ export const TRANSPORT_FIELDS: CatalogField[] = [
   f("cargoType", "Chủng loại hàng", "select", true),
   f("vehicleNo", "Số xe", "select", true),
   f("tripCount", "Số chuyến", "number", true),
+  f("averageLift", "Nâng tải bình quân", "number"),
   f("weighedWeightTon", "KL qua cân (tấn)", "number"),
   f("loadStatus", LOAD_COLUMN_LABEL, "text"),
   f("provisionalModel", "Mô hình (tạm tính)", "number"),
@@ -284,6 +285,7 @@ export function buildTransportSessions(rows: Row[], lk: SmartLookups, blank: () 
         cargoType,
         cargoGroup: cargoType ? lk.getCargoGroupDetails(cargoType) : "",
         tripCount: num(r.tripCount),
+        averageLift: num(r.averageLift), // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
         weighedWeightTon: num(r.weighedWeightTon),
         provisionalModel: num(r.provisionalModel),
         provisionalDensity: num(r.provisionalDensity),

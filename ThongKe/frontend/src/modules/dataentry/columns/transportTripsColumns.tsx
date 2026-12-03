@@ -125,6 +125,8 @@ export const getTransportTripsColumns = (
   text("cargoType", "Chủng loại hàng", (r) => r.cargoTypeCode || r.cargoType || "", 140, { sortable: true }),
   text("vehicleNo", "Số xe", (r) => r.vehicleNo || "", 100, { sortable: true }),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, { sortable: true, right: true }),
+  // 2026-12-03 (chủ dự án): "Nâng tải bình quân" trước KL qua cân — chỉ theo dõi
+  text("averageLift", "Nâng tải bình quân", (r) => num(r.averageLift), 110, { right: true }),
   text("weighedWeightTon", "KL qua cân (tấn)", (r) => num(r.weighedWeightTon), 110, { right: true }),
   text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || LOAD_FULL, 140),
   text("provisionalModel", "Mô hình (tạm tính)", (r) => num(r.provisionalModel, 6), 110, { right: true }),

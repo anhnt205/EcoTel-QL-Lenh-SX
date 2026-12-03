@@ -105,6 +105,16 @@ describe("buildTransportSessions — 1 xe/ca = 1 phiếu, nhiều dòng = nhiề
     );
     expect(s.trips[0]).toMatchObject({ loadStatus: "Khác", loadStatusNote: "2/3", isRainyDay: true, isTraineeVehicle: false, fullRouteDistance: 3.8, weighedWeightTon: 120 });
   });
+  it("Nâng tải bình quân (2026-12-03): đọc số, đứng ngay trước KL qua cân trong thứ tự cột", () => {
+    const [s] = buildTransportSessions(
+      [{ ...base, vehicleNo: "A", cargoType: "x", tripCount: "1", averageLift: "85,5" }],
+      lk,
+      blankTransport,
+    );
+    expect(s.trips[0]).toMatchObject({ averageLift: 85.5 });
+    const keys = TRANSPORT_FIELDS.map((f) => f.key);
+    expect(keys.indexOf("averageLift")).toBe(keys.indexOf("weighedWeightTon") - 1);
+  });
 });
 
 describe("buildMiningSessions — 1 máy xúc/ca = 1 phiếu, nhiều xe = nhiều chuyến", () => {

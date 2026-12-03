@@ -42,6 +42,7 @@ export interface TransportRecord {
   isRainyDay?: boolean; // Ngày mưa
   vehicleShift?: string; // Ca xe 1/2/3 (2026-12-01)
   isTraineeVehicle?: boolean; // Xe bổ túc
+  averageLift?: number | null; // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
   weighedWeightTon?: number | null; // KL qua cân (tấn) — nhập ở Báo chuyến Vận tải
   provisionalModel?: number | null; // Mô hình (tạm tính)
   provisionalDensity?: number | null; // Tỷ trọng (cập nhật)

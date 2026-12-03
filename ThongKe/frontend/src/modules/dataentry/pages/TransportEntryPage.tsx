@@ -172,6 +172,7 @@ export const TransportEntryPage: React.FC = () => {
           isRainyDay: Boolean(t.rainyDay),
           vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
           isTraineeVehicle: Boolean(t.supplementaryVehicle),
+          averageLift: t.averageLift ?? null,
           weighedWeightTon: t.weighedWeightTon ?? null,
           provisionalModel: t.provisionalModel ?? null,
           provisionalDensity: t.provisionalDensity ?? null,

@@ -66,6 +66,9 @@ public class TransportReportTripResponse {
     private LoadLevelType loadLevelType;
     private String loadLevelCustomValue;
 
+    // Nâng tải bình quân (2026-12-03): chỉ theo dõi, không tham gia tính.
+    private java.math.BigDecimal averageLift;
+
     // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5)
     private java.math.BigDecimal weighedWeightTon;
     private java.math.BigDecimal provisionalModel;

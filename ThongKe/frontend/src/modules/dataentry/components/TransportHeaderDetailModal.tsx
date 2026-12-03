@@ -64,6 +64,7 @@ export interface TransportTripRow {
   loadStatus: string; // Tải trọng (radio)
   loadStatusNote: string; // Ghi chú khi "Khác" (vd: "2/3", "1/2")
   isRainyDay: boolean; // Ngày mưa
+  averageLift?: number | ""; // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
   weighedWeightTon: number | ""; // Khối lượng qua cân (tấn)
   provisionalModel: number | ""; // Mô hình (tạm tính)
   provisionalDensity: number | ""; // Tỷ trọng (cập nhật)

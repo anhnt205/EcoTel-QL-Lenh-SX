@@ -550,6 +550,7 @@ public class TransportReportService {
         // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5). Ở nhánh TẠO
         // mới chúng được MapStruct tự ánh xạ; nhánh SỬA này viết tay nên phải
         // gán tường minh, nếu không sửa phiếu sẽ âm thầm xoá mất chúng.
+        trip.setAverageLift(request.getAverageLift()); // Nâng tải bình quân (2026-12-03), chỉ theo dõi
         trip.setWeighedWeightTon(request.getWeighedWeightTon());
         trip.setProvisionalModel(request.getProvisionalModel());
         trip.setProvisionalDensity(request.getProvisionalDensity());

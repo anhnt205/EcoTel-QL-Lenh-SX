@@ -13,6 +13,7 @@ export const transportReportTripRequestSchema = z.object({
   supplementaryVehicle: z.boolean().optional(),
   vehicleShift: z.number().nullable().optional(), // Ca xe 1/2/3
   // Bốn trường "(Báo chuyến)" còn lại — để trống được, trống KHÁC 0.
+  averageLift: z.number().nullable().optional(), // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
   weighedWeightTon: z.number().nullable().optional(),
   provisionalModel: z.number().nullable().optional(),
   provisionalDensity: z.number().nullable().optional(),
@@ -118,6 +119,7 @@ export interface TransportReportTripResponse {
   supplementaryVehicle?: boolean;
   vehicleShift?: number | null; // Ca xe 1/2/3
   seamGroupName?: string | null; // Nhóm vỉa của Nơi nhận tải
+  averageLift?: number | null; // Nâng tải bình quân (2026-12-03)
   weighedWeightTon?: number | null;
   provisionalModel?: number | null;
   provisionalDensity?: number | null;
@@ -302,6 +304,7 @@ export function buildTransportTripRequestItem(
     rainyDay: Boolean(t.isRainyDay),
     supplementaryVehicle: Boolean(t.isTraineeVehicle),
     vehicleShift: ["1", "2", "3"].includes(String(t.vehicleShift ?? "")) ? Number(t.vehicleShift) : null,
+    averageLift: t.averageLift === "" || t.averageLift == null ? null : Number(t.averageLift),
     weighedWeightTon: t.weighedWeightTon === "" ? null : Number(t.weighedWeightTon),
     provisionalModel: t.provisionalModel === "" ? null : Number(t.provisionalModel),
     provisionalDensity: t.provisionalDensity === "" ? null : Number(t.provisionalDensity),
@@ -483,6 +486,7 @@ export function mapReportResponseToDraft(
           : "Đủ tải",
       loadStatusNote: t.loadLevelType === "OTHER" ? t.loadLevelCustomValue || "" : "",
       isRainyDay: Boolean(t.rainyDay),
+      averageLift: t.averageLift ?? "",
       weighedWeightTon: t.weighedWeightTon ?? "",
       provisionalModel: t.provisionalModel ?? "",
       provisionalDensity: t.provisionalDensity ?? "",
@@ -563,6 +567,7 @@ export function mapTransportTripResponseToDraft(
             : "Đủ tải",
         loadStatusNote: tripRes.loadLevelType === "OTHER" ? tripRes.loadLevelCustomValue || "" : "",
         isRainyDay: Boolean(tripRes.rainyDay),
+        averageLift: tripRes.averageLift ?? "",
         weighedWeightTon: tripRes.weighedWeightTon ?? "",
         provisionalModel: tripRes.provisionalModel ?? "",
         provisionalDensity: tripRes.provisionalDensity ?? "",

@@ -114,6 +114,11 @@ public class TransportReportTrip {
     // Tất cả để trống được, và trống KHÁC 0: trống nghĩa là "không có / không
     // áp dụng" nên công thức đi nhánh mặc định; 0 là một giá trị đã khai báo.
 
+    /** Nâng tải bình quân — 2026-12-03 chủ dự án: "tạm thời để theo dõi thôi". Số nhập tay, chỉ ghi nhận,
+     *  KHÔNG tham gia tính sản lượng/nhiên liệu (khác "Nâng tải toàn tuyến" = totalRouteLiftM). */
+    @Column(name = "average_lift", precision = 19, scale = 6)
+    private java.math.BigDecimal averageLift;
+
     /** Khối lượng qua cân (tấn). Có cân thì Tổng Tkm tính từ số cân, không thì
      *  tính từ Tổng KLVC (docx dòng 317–318). */
     @Column(name = "weighed_weight_ton", precision = 19, scale = 6)

@@ -48,6 +48,8 @@ public class TransportReportTripRequest {
 
     // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5). Để trống được;
     // trống KHÁC 0 — xem ghi chú ở TransportReportTrip.
+    // Nâng tải bình quân (2026-12-03): chỉ theo dõi, không tham gia tính.
+    private java.math.BigDecimal averageLift;
     private java.math.BigDecimal weighedWeightTon;
     private java.math.BigDecimal provisionalModel;
     private java.math.BigDecimal provisionalDensity;
