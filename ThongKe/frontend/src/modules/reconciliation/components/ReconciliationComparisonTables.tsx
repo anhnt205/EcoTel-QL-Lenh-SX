@@ -343,35 +343,17 @@ export const ReconciliationComparisonTables: React.FC<
     [currentRole],
   );
 
-  // ─── 2026-12-04 (chủ dự án: "cho tôi kéo thả các cột, và thêm cho tôi 2 nút tính năng điều chỉnh kích thước + ẩn hiện cột"):
-  // độ rộng (kéo mép tiêu đề / nút Hiển thị bảng), ẩn hiện cột, THỨ TỰ cột (kéo thả tiêu đề, trong cùng một vùng) — lưu ở trình duyệt.
+  // ─── 2026-12-04: độ rộng (kéo mép tiêu đề / nút Hiển thị bảng) + ẩn hiện cột — lưu ở trình duyệt, GIỐNG các bảng khác.
+  // (Kéo thả tiêu đề đổi chỗ cột đã BỎ cùng ngày — chủ dự án: "khi kéo thả bảng cứ bị giật giật, bỏ cái bàn tay kéo kéo đi",
+  // "bạn làm giống các bảng khác ấy"; thứ tự đã lưu ở khoá tk.recon.columnOrder.v1 không còn được dùng.)
   const layout = useTanstackLayout("reconciliation");
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.recon.columns.v1");
-  const ORDER_KEY = "tk.recon.columnOrder.v1";
-  const [columnOrder, setColumnOrder] = useState<string[]>(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "null");
-      return Array.isArray(v) ? (v as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const saveOrder = (next: string[]) => {
-    setColumnOrder(next);
-    try {
-      localStorage.setItem(ORDER_KEY, JSON.stringify(next));
-    } catch {
-      /* bỏ qua */
-    }
-  };
-  const dragCol = useRef<string | null>(null);
-  const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   const table = useReactTable({
     data: items,
     columns,
     getRowId: (row) => row.id,
-    state: { rowSelection, columnSizing: layout.columnSizing, columnVisibility, columnOrder },
+    state: { rowSelection, columnSizing: layout.columnSizing, columnVisibility },
     initialState: { pagination: { pageSize: 15 } },
     onRowSelectionChange: setRowSelection,
     onColumnSizingChange: layout.setColumnSizing,
@@ -381,23 +363,6 @@ export const ReconciliationComparisonTables: React.FC<
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
-
-  /** Thả cột `src` vào chỗ cột `dst` — chỉ trong CÙNG một vùng (Thông tin chung / Vận tải / Khai thác…) để tiêu đề vùng không vỡ. */
-  const moveColumn = (src: string, dst: string) => {
-    if (src === dst) return;
-    const a = table.getColumn(src);
-    const b = table.getColumn(dst);
-    if (!a || !b || a.parent?.id !== b.parent?.id) {
-      toast.info("Chỉ kéo đổi chỗ cột trong cùng một vùng (Thông tin chung / Vận tải / Khai thác).");
-      return;
-    }
-    const order = table.getAllLeafColumns().map((c) => c.id);
-    const from = order.indexOf(src);
-    const to = order.indexOf(dst);
-    order.splice(from, 1);
-    order.splice(to, 0, src);
-    saveOrder(order);
-  };
 
   // Gán các hàm chọn tất cả vào metaRef sau khi khởi tạo table
   metaRef.current.isAllSelected = table.getIsAllRowsSelected();
@@ -469,31 +434,7 @@ export const ReconciliationComparisonTables: React.FC<
                       colSpan={header.colSpan}
                       data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
                       data-col={isLeaf ? colId : undefined}
-                      draggable={isLeaf && colId !== "select"}
-                      onDragStart={(e) => {
-                        if (!isLeaf) return;
-                        dragCol.current = colId;
-                        e.dataTransfer.effectAllowed = "move";
-                      }}
-                      onDragOver={(e) => {
-                        if (!isLeaf || !dragCol.current) return;
-                        e.preventDefault();
-                        if (dropTarget !== colId) setDropTarget(colId);
-                      }}
-                      onDragLeave={() => dropTarget === colId && setDropTarget(null)}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (dragCol.current) moveColumn(dragCol.current, colId);
-                        dragCol.current = null;
-                        setDropTarget(null);
-                      }}
-                      onDragEnd={() => {
-                        dragCol.current = null;
-                        setDropTarget(null);
-                      }}
-                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 ${headerBg} ${
-                        isLeaf && colId !== "select" ? "cursor-grab" : ""
-                      } ${dropTarget === colId ? "outline outline-2 -outline-offset-2 outline-blue-500" : ""}`}
+                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 ${headerBg}`}
                       style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative" }}
                     >
                       {header.isPlaceholder

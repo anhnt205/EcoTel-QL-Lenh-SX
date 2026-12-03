@@ -775,11 +775,11 @@ export function createReconciliationColumns(
               <Button
                 size="sm"
                 onClick={() => m.startSupplement(item)}
-                className="h-7 px-2.5 text-xs font-semibold gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
-                title={`Thêm chuyến ${sup === "t" ? "Vận tải" : "Khai thác"} còn thiếu — ghi thẳng vào Nhập liệu ${sup === "t" ? "Vận tải" : "Khai thác"}`}
+                className="h-7 px-2 text-xs font-semibold gap-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                title={`Bổ sung chuyến ${sup === "t" ? "Vận tải" : "Khai thác"} còn thiếu — ghi thẳng vào Nhập liệu ${sup === "t" ? "Vận tải" : "Khai thác"}`}
               >
                 <Plus className="w-3.5 h-3.5" />
-                Bổ sung {sup === "t" ? "VT" : "KT"}
+                {sup === "t" ? "VT" : "KT"}
               </Button>
             ) : null;
             if (!m.canEditAnySide(item)) {
@@ -792,15 +792,17 @@ export function createReconciliationColumns(
                 size="sm"
                 variant="outline"
                 onClick={() => m.startEdit(item)}
-                className="h-7 px-3 text-xs font-semibold gap-1 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                title="Sửa số liệu dòng này"
+                className={`h-7 ${supBtn ? "px-2" : "px-3"} text-xs font-semibold gap-1 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40`}
               >
                 <Pencil className="w-3.5 h-3.5" />
-                Sửa
+                {/* có nút Bổ sung cạnh bên → chỉ để biểu tượng cho vừa cột (2026-12-04: cột bị che mất) */}
+                {!supBtn && "Sửa"}
               </Button>
               </div>
             );
           },
-          size: 190,
+          size: 130,
         },
       ],
     },
