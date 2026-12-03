@@ -35,6 +35,9 @@ export interface ReconciliationTripDataResponse {
   loadLevelCustomValue?: string;
   employeeSalaryCode?: string;
   employeeFullName?: string;
+  /** Nơi nhận tải / Tầng nhận tải (Khai thác: Tầng xúc) — 2026-12-04 */
+  receivingPointName?: string;
+  receivingFloor?: string;
   status?: ApprovalStatus;
   note?: string;
 }
@@ -427,6 +430,8 @@ export function mapRowResponseToReconciliationItem(
         ),
         operatorBadgeNo: row.transportData.employeeSalaryCode || '',
         employeeFullName: row.transportData.employeeFullName || '',
+        receivingPointName: row.transportData.receivingPointName || '',
+        receivingFloor: row.transportData.receivingFloor || '',
         excavationArea: row.excavationAreaName || '',
         excavatorEquipment: row.excavatorName || '',
         pickupLocation: row.loadingPointName || '',
@@ -452,6 +457,8 @@ export function mapRowResponseToReconciliationItem(
         ),
         operatorBadgeNo: row.excavationData.employeeSalaryCode || '',
         employeeFullName: row.excavationData.employeeFullName || '',
+        receivingPointName: row.excavationData.receivingPointName || '',
+        receivingFloor: row.excavationData.receivingFloor || '',
         mineCode: row.excavatorName || '',
         dumpLocation: row.unloadingPointName || '',
         pickupLocation: row.loadingPointName || '',
@@ -479,6 +486,7 @@ export function mapRowResponseToReconciliationItem(
   return {
     id: rowId,
     commonKey: {
+      year: dateParts[0] ? Number(dateParts[0]) : undefined,
       day,
       month,
       shift: row.shiftName ? `Ca ${row.shiftName}` : 'Ca 1',

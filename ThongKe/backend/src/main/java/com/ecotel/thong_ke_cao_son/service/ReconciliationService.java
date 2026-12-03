@@ -466,15 +466,20 @@ public class ReconciliationService {
                         .loadLevelCustomValue(tt.getLoadLevel().getCustomValue())
                         .employeeSalaryCode(header.getEmployee().getSalaryCode())
                         .employeeFullName(header.getEmployee().getFullName())
+                        .receivingPointName(tt.getLoadingPoint() != null ? tt.getLoadingPoint().getName() : null)
+                        .receivingFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null)
                         .build());
             }
             builder.transportHistoryAvailable(transportIdsWithHistory.contains(tt.getId()));
         } else {
             ExcavationReport header = et.getExcavationReport();
+            // Chỉ có ở Khai thác: Thông tin chung lấy được gì từ chuyến Khai thác thì lấy (Khu vực xúc, Nơi dỡ tải — có ở dạng Than)
             builder.reportDate(header.getReportDate())
                     .shiftName(header.getShift().getName())
                     .vehicleCode(et.getVehicle().getCode())
-                    .excavatorName(header.getExcavatorDevice().getName());
+                    .excavatorName(header.getExcavatorDevice().getName())
+                    .excavationAreaName(et.getExcavationArea() != null ? et.getExcavationArea().getName() : null)
+                    .unloadingPointName(et.getUnloadingPoint() != null ? et.getUnloadingPoint().getName() : null);
         }
 
         if (et != null) {
@@ -488,6 +493,8 @@ public class ReconciliationService {
                         .loadLevelCustomValue(et.getLoadLevel().getCustomValue())
                         .employeeSalaryCode(header.getEmployee() != null ? header.getEmployee().getSalaryCode() : null)
                         .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
+                        .receivingPointName(et.getReceivingPoint() != null ? et.getReceivingPoint().getName() : null)
+                        .receivingFloor(blankToNull(header.getExcavationFloor()))
                         .build());
             }
             builder.excavationHistoryAvailable(excavationIdsWithHistory.contains(et.getId()));
@@ -557,8 +564,34 @@ public class ReconciliationService {
                     || Objects.equals(tt.getLoadLevel().getCustomValue(), et.getLoadLevel().getCustomValue()));
         // (2026-11-27, chủ dự án chốt "cho phép duyệt chuyến khớp"): BỎ so Số thẻ lương. Vận tải ghi thẻ lương TÀI XẾ xe,
         // Khai thác ghi thẻ lương NGƯỜI VẬN HÀNH máy xúc — hai người khác nhau, nên so nhân viên khiến KHÔNG cặp nào khớp
-        // (đo trên dữ liệu 01/11: 13 cặp cùng khoá, 0 cặp cùng thẻ lương). Khớp = Loại hàng + Số chuyến + Roda (mức tải).
-        return cargoTypeSame && tripCountSame && loadLevelSame;
+        // (đo trên dữ liệu 01/11: 13 cặp cùng khoá, 0 cặp cùng thẻ lương).
+        // (2026-12-04, chủ dự án chốt "Cả 5 ô giống nhau"): Khớp = Loại hàng + Số chuyến + Roda + NƠI NHẬN TẢI + TẦNG NHẬN TẢI.
+        // Nơi nhận tải: Vận tải "Nơi nhận tải (Vỉa/Kho)" ↔ Khai thác "Nơi nhận tải (Vỉa xúc)" (cùng danh mục Nơi nhận tải).
+        // Tầng nhận tải: Vận tải "Tầng nhận tải" (số) ↔ Khai thác "Tầng xúc" của máy xúc (chữ, vd "+310") — so theo SỐ.
+        boolean receivingPointSame = Objects.equals(
+                tt.getLoadingPoint() != null ? tt.getLoadingPoint().getId() : null,
+                et.getReceivingPoint() != null ? et.getReceivingPoint().getId() : null);
+        boolean receivingFloorSame = Objects.equals(
+                normalizeFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null),
+                normalizeFloor(et.getExcavationReport() != null ? et.getExcavationReport().getExcavationFloor() : null));
+        return cargoTypeSame && tripCountSame && loadLevelSame && receivingPointSame && receivingFloorSame;
+    }
+
+    private static final java.util.regex.Pattern FLOOR_NUMBER = java.util.regex.Pattern.compile("[-+]?\\d+(?:[.,]\\d+)?");
+
+    /** Tầng để so: số đầu tiên trong chữ ("+310" → "310", "-150 m" → "-150", "40" → "40"); không có số → chữ thường đã cắt trắng; trống → null. */
+    static String normalizeFloor(String floor) {
+        String s = blankToNull(floor);
+        if (s == null) return null;
+        java.util.regex.Matcher m = FLOOR_NUMBER.matcher(s);
+        if (m.find()) {
+            return new java.math.BigDecimal(m.group().replace(',', '.').replace("+", "")).stripTrailingZeros().toPlainString();
+        }
+        return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     private ReconciliationDecisionResponse toDecisionResponse(ReconciliationDecision decision) {
@@ -698,14 +731,14 @@ public class ReconciliationService {
     // ================= TỰ DUYỆT CẶP KHỚP (2026-11-30) =================
 
     /** Ghi chú gắn vào quyết định do hệ thống tự duyệt — phân biệt với thống kê viên duyệt tay trước đây. */
-    static final String AUTO_APPROVE_NOTE = "Tự động: hai bên khớp (Loại hàng, Số chuyến, Roda)";
+    static final String AUTO_APPROVE_NOTE = "Tự động: hai bên khớp (Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải)";
 
     /**
      * Chủ dự án chốt 2026-11-30: "bỏ phần duyệt; Đối chiếu hiển thị sai lệch là được, chuyến nào không sai lệch sẽ tự
      * động được tính sản lượng". Tự DUYỆT mọi cặp đã báo (cả hai bên PENDING) mà:
      * <ul>
      *   <li>ghép CHẮC CHẮN ({@link #pairGroup} không đánh dấu mơ hồ) — cùng ngày/ca/xe/máy xúc;</li>
-     *   <li>KHỚP nội dung ({@link #isMatched}: Loại hàng, Số chuyến, Roda).</li>
+     *   <li>KHỚP nội dung ({@link #isMatched}: Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải).</li>
      * </ul>
      * Cặp lệch, mơ hồ, chỉ có 1 bên, hoặc đang chờ sửa thì KHÔNG đụng tới — ở lại Đối chiếu để xử lý. Không kiểm tra
      * phạm vi đơn vị: đây là việc của hệ thống, không phải thao tác của một người dùng.

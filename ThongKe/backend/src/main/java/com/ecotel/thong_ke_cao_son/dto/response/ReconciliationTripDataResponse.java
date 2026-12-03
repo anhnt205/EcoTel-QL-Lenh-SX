@@ -13,4 +13,8 @@ public class ReconciliationTripDataResponse {
     private String loadLevelCustomValue;
     private String employeeSalaryCode;
     private String employeeFullName;
+    /** Nơi nhận tải (vỉa/kho) — Vận tải: ô "Nơi nhận tải (Vỉa/Kho)"; Khai thác: "Nơi nhận tải (Vỉa xúc)" (2026-12-04). */
+    private String receivingPointName;
+    /** Tầng nhận tải — Vận tải: ô "Tầng nhận tải"; Khai thác: "Tầng xúc" của máy xúc (chủ dự án chốt 2026-12-04). */
+    private String receivingFloor;
 }

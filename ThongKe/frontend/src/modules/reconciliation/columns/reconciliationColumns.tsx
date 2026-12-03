@@ -26,27 +26,31 @@ import { toast } from "sonner";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 
 // ─── Width constants ────────────────────────────────────────────────────────
-export const COMMON_INFO_COL_WIDTH = 530;
-
+// 2026-12-04 (chủ dự án): THÔNG TIN CHUNG = Năm/Tháng/Ngày/Ca/Khu vực xúc/Số xe/Máy xúc/Nơi dỡ tải/Tầng dỡ tải — lấy theo
+// Vận tải (dòng chỉ có Khai thác thì lấy được gì từ Khai thác); bỏ hẳn cự ly/dốc/ngày mưa/xe bổ túc…
 export const SUB_FIELD_WIDTHS: Record<string, number> = {
-  select: 70,
+  select: 50,
   stt: 50,
-  date: 125,
-  shift: 70,
-  vehicleNo: 110,
-  excavationArea: 130,
-  excavatorEquipment: 120,
-  pickupLocation: 130,
-  unloadBench: 100,
-  pickupBenchGroup: 140,
-  fullRouteDistance: 145,
-  fullRouteElevate: 145,
-  localSlopeDist: 145,
-  localSlopeDegree: 130,
-  unloadLocationName: 125,
-  isRainyDay: 85,
-  isTraineeVehicle: 85,
+  year: 60,
+  month: 56,
+  day: 50,
+  shift: 56,
+  excavationArea: 110,
+  vehicleNo: 80,
+  excavatorEquipment: 90,
+  unloadLocationName: 120,
+  unloadBench: 90,
 };
+export const COMMON_INFO_COL_WIDTH = Object.values(SUB_FIELD_WIDTHS).reduce((a, b) => a + b, 0);
+
+/** Thông tin chung lấy theo VẬN TẢI (backendRow) — dòng chỉ có Khai thác thì máy chủ điền những gì Khai thác có. */
+const bk = (item: ReconciliationItem) => (item.backendRow ?? {}) as {
+  excavationAreaName?: string;
+  excavatorName?: string;
+  unloadingPointName?: string;
+  unloadingFloor?: string;
+};
+const pad2 = (n?: number) => (n ? String(n).padStart(2, "0") : "--");
 
 export interface SubField {
   id: string;
@@ -57,113 +61,23 @@ export interface SubField {
 export const COMMON_SUB_FIELDS: SubField[] = [
   { id: "select", label: "", render: () => null },
   { id: "stt", label: "STT", render: () => null },
-  {
-    id: "date",
-    label: "Thời gian",
-    render: (item) => {
-      const day = item.commonKey.day
-        ? String(item.commonKey.day).padStart(2, "0")
-        : "--";
-      const month = item.commonKey.month
-        ? String(item.commonKey.month).padStart(2, "0")
-        : "--";
-      return `${day}/${month}/2026`;
-    },
-  },
-  {
-    id: "shift",
-    label: "Ca",
-    render: (item) => item.commonKey.shift || "-",
-  },
-  {
-    id: "vehicleNo",
-    label: "Số xe",
-    render: (item) => item.commonKey.vehicleNo || "-",
-  },
-  {
-    id: "excavationArea",
-    label: "Khu vực xúc",
-    render: (item) => item.transportRecord?.excavationArea || "-",
-  },
+  { id: "year", label: "Năm", render: (item) => (item.commonKey.year ? String(item.commonKey.year) : "-") },
+  { id: "month", label: "Tháng", render: (item) => pad2(item.commonKey.month) },
+  { id: "day", label: "Ngày", render: (item) => pad2(item.commonKey.day) },
+  { id: "shift", label: "Ca", render: (item) => item.commonKey.shift || "-" },
+  { id: "excavationArea", label: "Khu vực xúc", render: (item) => bk(item).excavationAreaName || item.transportRecord?.excavationArea || "-" },
+  { id: "vehicleNo", label: "Số xe", render: (item) => item.commonKey.vehicleNo || "-" },
   {
     id: "excavatorEquipment",
     label: "Máy xúc",
-    render: (item) =>
-      item.transportRecord?.excavatorEquipment ||
-      item.miningRecord?.mineCode ||
-      "-",
-  },
-  {
-    id: "pickupLocation",
-    label: "Nơi nhận tải",
-    render: (item) =>
-      item.transportRecord?.pickupLocation ||
-      item.miningRecord?.pickupLocation ||
-      "-",
-  },
-  {
-    id: "unloadBench",
-    label: "Tầng dỡ tải",
-    render: (item) => item.transportRecord?.unloadBench || "-",
-  },
-  {
-    id: "pickupBenchGroup",
-    label: "Nhóm tầng nhận",
-    render: (item) =>
-      item.transportRecord?.pickupBenchGroup ||
-      item.transportRecord?.pickupBench ||
-      "-",
-  },
-  {
-    id: "fullRouteDistance",
-    label: "CĐ toàn tuyến (km)",
-    render: (item) => item.transportRecord?.fullRouteDistance ?? "-",
-  },
-  {
-    id: "fullRouteElevate",
-    label: "Nâng tải toàn tuyến (m)",
-    render: (item) => item.transportRecord?.fullRouteElevate ?? "-",
-  },
-  {
-    id: "localSlopeDist",
-    label: "CĐ dốc cục bộ (km)",
-    render: (item) => item.transportRecord?.localSlopeDist ?? "-",
-  },
-  {
-    id: "localSlopeDegree",
-    label: "Dốc cục bộ (m)",
-    render: (item) => item.transportRecord?.localSlopeDegree ?? "-",
+    render: (item) => bk(item).excavatorName || item.transportRecord?.excavatorEquipment || item.miningRecord?.mineCode || "-",
   },
   {
     id: "unloadLocationName",
-    label: "Vị trí dỡ tải",
-    render: (item) =>
-      item.transportRecord?.unloadLocationName ||
-      item.miningRecord?.dumpLocation ||
-      "-",
+    label: "Nơi dỡ tải",
+    render: (item) => bk(item).unloadingPointName || item.transportRecord?.unloadLocationName || item.miningRecord?.dumpLocation || "-",
   },
-  {
-    id: "isRainyDay",
-    label: "Ngày mưa",
-    render: (item) => (
-      <Checkbox
-        checked={item.transportRecord?.isRainyDay ?? false}
-        disabled
-        className="border-gray-400 dark:border-gray-500 disabled:opacity-100 disabled:cursor-default"
-      />
-    ),
-  },
-  {
-    id: "isTraineeVehicle",
-    label: "Xe bổ túc",
-    render: (item) => (
-      <Checkbox
-        checked={item.transportRecord?.isTraineeVehicle ?? false}
-        disabled
-        className="border-gray-400 dark:border-gray-500 disabled:opacity-100 disabled:cursor-default"
-      />
-    ),
-  },
+  { id: "unloadBench", label: "Tầng dỡ tải", render: (item) => bk(item).unloadingFloor || item.transportRecord?.unloadBench || "-" },
 ];
 
 export const CommonInfoSubHeader: React.FC<{
@@ -561,54 +475,18 @@ export function createReconciliationColumns(
           },
           size: 145,
         },
+        // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải + Tầng nhận tải (2 ô cũng phải khớp)
         {
-          id: "transBadgeNo",
-          header: "Số thẻ lương",
-          cell: ({ row }) => {
-            const {
-              getDirtyRow,
-              currentRole,
-              canEditRecord,
-              setDirtyField,
-              operatorOptions,
-            } = meta();
-            const dirtyItem = getDirtyRow(row.original);
-            const val = dirtyItem.transportRecord?.operatorBadgeNo || "-";
-            const editable =
-              currentRole === "ROLE_TRANSPORT" && canEditRecord(row.original);
-            if (editable) {
-              return (
-                <ComboboxInput
-                  value={val === "-" ? "" : val}
-                  onChange={(v) => {
-                    setDirtyField(row.original, (d) => {
-                      if (!d.transportRecord) d.transportRecord = {} as any;
-                      d.transportRecord!.operatorBadgeNo = v;
-                    });
-                  }}
-                  options={operatorOptions}
-                  className="h-7 text-xs w-full min-w-[105px]"
-                />
-              );
-            }
-            return <span className="text-sm">{val}</span>;
-          },
+          id: "transReceivingPoint",
+          header: "Nơi nhận tải",
+          cell: ({ row }) => <span className="text-sm">{row.original.transportRecord?.receivingPointName || "-"}</span>,
           size: 130,
         },
         {
-          id: "transCreatedBy",
-          header: "Người nhập chuyến",
-          cell: ({ row }) => {
-            const { getDirtyRow } = meta();
-            const dirtyItem = getDirtyRow(row.original);
-            const val = dirtyItem.transportRecord?.employeeFullName ?? "";
-            return (
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {val}
-              </span>
-            );
-          },
-          size: 130,
+          id: "transReceivingFloor",
+          header: "Tầng nhận tải",
+          cell: ({ row }) => <span className="text-sm">{row.original.transportRecord?.receivingFloor || "-"}</span>,
+          size: 100,
         },
       ],
     },
@@ -742,54 +620,18 @@ export function createReconciliationColumns(
           },
           size: 145,
         },
+        // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải (Vỉa xúc) + Tầng nhận tải (= Tầng xúc)
         {
-          id: "miningBadgeNo",
-          header: "Số thẻ lương",
-          cell: ({ row }) => {
-            const {
-              getDirtyRow,
-              currentRole,
-              canEditRecord,
-              setDirtyField,
-              operatorOptions,
-            } = meta();
-            const dirtyItem = getDirtyRow(row.original);
-            const val = dirtyItem.miningRecord?.operatorBadgeNo || "-";
-            const editableMining =
-              currentRole === "ROLE_MINING" && canEditRecord(row.original);
-            if (editableMining) {
-              return (
-                <ComboboxInput
-                  value={val === "-" ? "" : val}
-                  onChange={(v) => {
-                    setDirtyField(row.original, (d) => {
-                      if (!d.miningRecord) d.miningRecord = {} as any;
-                      d.miningRecord!.operatorBadgeNo = v;
-                    });
-                  }}
-                  options={operatorOptions}
-                  className="h-7 text-xs w-full min-w-[105px]"
-                />
-              );
-            }
-            return <span className="text-sm">{val}</span>;
-          },
+          id: "miningReceivingPoint",
+          header: "Nơi nhận tải",
+          cell: ({ row }) => <span className="text-sm">{row.original.miningRecord?.receivingPointName || "-"}</span>,
           size: 130,
         },
         {
-          id: "miningCreatedBy",
-          header: "Người nhập chuyến",
-          cell: ({ row }) => {
-            const { getDirtyRow } = meta();
-            const dirtyItem = getDirtyRow(row.original);
-            const val = dirtyItem.miningRecord?.employeeFullName ?? "";
-            return (
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {val}
-              </span>
-            );
-          },
-          size: 130,
+          id: "miningReceivingFloor",
+          header: "Tầng nhận tải",
+          cell: ({ row }) => <span className="text-sm">{row.original.miningRecord?.receivingFloor || "-"}</span>,
+          size: 100,
         },
       ],
     },

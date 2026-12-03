@@ -296,7 +296,38 @@ export const ReconciliationPage: React.FC = () => {
   };
 
   const handleExportExcel = () => {
-    excelService.exportToExcel(displayItems, "DoiChieu_BaoChuyen", "ĐỐI CHIẾU");
+    // 2026-12-04: xuất đúng 3 vùng của bảng (Thông tin chung theo Vận tải · Vận tải · Khai thác) + kết quả — trước đây ghi
+    // thẳng đối tượng lồng nhau nên ra "[object Object]"
+    const p2 = (n?: number) => (n ? String(n).padStart(2, "0") : "");
+    const rows = displayItems.map((it, i) => {
+      const b = ((it as { backendRow?: Record<string, unknown> }).backendRow ?? {}) as Record<string, string | undefined>;
+      const t = it.transportRecord;
+      const m = it.miningRecord;
+      return {
+        STT: i + 1,
+        Năm: it.commonKey.year ?? "",
+        Tháng: p2(it.commonKey.month),
+        Ngày: p2(it.commonKey.day),
+        Ca: it.commonKey.shift,
+        "Khu vực xúc": b.excavationAreaName ?? "",
+        "Số xe": it.commonKey.vehicleNo,
+        "Máy xúc": b.excavatorName ?? "",
+        "Nơi dỡ tải": b.unloadingPointName ?? "",
+        "Tầng dỡ tải": b.unloadingFloor ?? "",
+        "VT - Loại hàng": t?.cargoType ?? "",
+        "VT - Số chuyến": t?.tripCount ?? "",
+        "VT - Roda": t?.loadStatus ?? "",
+        "VT - Nơi nhận tải": t?.receivingPointName ?? "",
+        "VT - Tầng nhận tải": t?.receivingFloor ?? "",
+        "KT - Loại hàng": m?.material ?? "",
+        "KT - Số chuyến": m?.tripCount ?? "",
+        "KT - Roda": m?.loadStatus ?? "",
+        "KT - Nơi nhận tải": m?.receivingPointName ?? "",
+        "KT - Tầng nhận tải": m?.receivingFloor ?? "",
+        "Kết quả": isMatchedItem(it) ? "Khớp" : "Sai lệch",
+      };
+    });
+    excelService.exportToExcel(rows, "DoiChieu_BaoChuyen", "ĐỐI CHIẾU");
     toast.success("Đã xuất báo cáo đối chiếu ra file Excel!");
   };
 

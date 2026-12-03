@@ -419,4 +419,64 @@ class ReconciliationServicePairingTest {
         assertThat(r469.getDifference()).isEqualTo(4);
         assertThat(r469.isMatched()).isFalse();
     }
+
+    @Test
+    @DisplayName("2026-12-04 — Khớp = 5 ô: Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải (Khai thác: Tầng xúc, so theo SỐ '+310' = 310)")
+    void matchedNeedsReceivingPointAndFloor() {
+        LocalDate date = LocalDate.of(2026, 10, 31);
+        Shift shift = shift(1L);
+        User emp = employee(1L);
+        Device excavator = device(20L, "P12");
+        ReceivingPoint via13 = new ReceivingPoint();
+        via13.setId(5L);
+        via13.setName("Vỉa 13/1.");
+        ReceivingPoint via14 = new ReceivingPoint();
+        via14.setId(6L);
+        via14.setName("Vỉa 14/1.");
+
+        // xe 108: cùng Nơi nhận tải + Tầng (310 ↔ "+310") → khớp
+        Device v108 = device(10L, "108");
+        TransportReportTrip t1 = transportTrip(1L, date, shift, v108, excavator, emp);
+        t1.setLoadingPoint(via13);
+        t1.setReceivingFloor(310);
+        ExcavationReportTrip e1 = excavationTrip(1L, date, shift, v108, excavator, emp);
+        e1.setReceivingPoint(via13);
+        e1.getExcavationReport().setExcavationFloor("+310");
+        // xe 911: lệch Nơi nhận tải → không khớp
+        Device v911 = device(11L, "911");
+        TransportReportTrip t2 = transportTrip(2L, date, shift, v911, excavator, emp);
+        t2.setLoadingPoint(via13);
+        t2.setReceivingFloor(310);
+        ExcavationReportTrip e2 = excavationTrip(2L, date, shift, v911, excavator, emp);
+        e2.setReceivingPoint(via14);
+        e2.getExcavationReport().setExcavationFloor("310");
+        // xe 912: lệch Tầng nhận tải → không khớp
+        Device v912 = device(12L, "912");
+        TransportReportTrip t3 = transportTrip(3L, date, shift, v912, excavator, emp);
+        t3.setLoadingPoint(via13);
+        t3.setReceivingFloor(295);
+        ExcavationReportTrip e3 = excavationTrip(3L, date, shift, v912, excavator, emp);
+        e3.setReceivingPoint(via13);
+        e3.getExcavationReport().setExcavationFloor("+310");
+
+        when(transportReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(t1, t2, t3));
+        when(excavationReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(e1, e2, e3));
+        stubEmptyDecisionsAndHistory(List.of(1L, 2L, 3L), List.of(1L, 2L, 3L));
+
+        ReconciliationSearchRequest request = new ReconciliationSearchRequest();
+        request.setFromDate(date);
+        request.setToDate(date);
+        var rows = newService().search(request, PageRequest.of(0, 20)).getContent().stream()
+                .collect(java.util.stream.Collectors.toMap(ReconciliationRowResponse::getVehicleCode, r -> r));
+
+        assertThat(rows.get("108").getMatched()).isTrue();
+        assertThat(rows.get("108").getExcavationData().getReceivingPointName()).isEqualTo("Vỉa 13/1.");
+        assertThat(rows.get("108").getExcavationData().getReceivingFloor()).isEqualTo("+310");
+        assertThat(rows.get("108").getTransportData().getReceivingFloor()).isEqualTo("310");
+        assertThat(rows.get("911").getMatched()).isFalse();
+        assertThat(rows.get("912").getMatched()).isFalse();
+        assertThat(ReconciliationService.normalizeFloor(" +310 ")).isEqualTo("310");
+        assertThat(ReconciliationService.normalizeFloor("-150 m")).isEqualTo("-150");
+        assertThat(ReconciliationService.normalizeFloor("")).isNull();
+    }
 }

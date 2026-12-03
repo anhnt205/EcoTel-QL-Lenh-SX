@@ -11,6 +11,9 @@ export type ApprovalStatus = "DRAFT" | "PENDING" | "APPROVED" | "REVISION_REQUES
 
 // 2. Bản ghi Nhập liệu bên VẬN TẢI (Xe) - Header & Detail
 export interface TransportRecord {
+  /** Đối chiếu (2026-12-04): Nơi nhận tải / Tầng nhận tải của chuyến (để so với Khai thác) */
+  receivingPointName?: string;
+  receivingFloor?: string;
   // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): MÃ chỉ để hiển thị trên bảng — các trường tên giữ nguyên cho Chỉnh sửa
   excavationAreaCode?: string;
   excavatorCode?: string;
@@ -97,6 +100,8 @@ export interface TransportRecord {
 
 // 3. Bản ghi Nhập liệu bên KHAI THÁC
 export interface MiningRecord {
+  /** Đối chiếu (2026-12-04): Tầng nhận tải (= Tầng xúc của máy xúc); Nơi nhận tải dùng `receivingPointName` bên dưới */
+  receivingFloor?: string;
   // A. Thông tin chung ca
   id?: string;
   enteredBy?: string; // Người nhập chuyến "thẻ lương - Tên" (2026-12-03; chuyến cũ trống)
@@ -187,6 +192,7 @@ export type MatchStatus = "BOTH" | "TRANSPORT_ONLY" | "MINING_ONLY";
 export interface ReconciliationItem {
   id: string;
   commonKey: {
+    year?: number;
     month: number;
     day: number;
     shift: string;
