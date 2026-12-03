@@ -54,8 +54,9 @@ function ReceivingCell({
 
 /** Tiêu đề cột con có nút ⋮ lọc kiểu Excel (2026-12-04). */
 const FilterHeader = ({ id, label }: { id: string; label: string }) => (
-  <div className="flex items-center justify-center gap-0.5">
-    <span>{label}</span>
+  // min-w-0 + truncate: cột hẹp thì chữ tự cắt "…" trong ô, không tràn đè cột bên (2026-12-04: "nhảy chữ như cột khu vực xúc")
+  <div className="flex min-w-0 items-center justify-center gap-0.5" title={label}>
+    <span className="truncate">{label}</span>
     <ReconFilterButton colId={id} label={label} />
   </div>
 );
@@ -759,10 +760,14 @@ export function createReconciliationColumns(
             }
             // Nhóm GỘP CHUYẾN do người dùng gộp (2026-12-04): khớp + đã duyệt; muốn sửa từng chuyến thì Bỏ gộp
             const merged = item.backendRow as { merged?: boolean; mergeGroup?: string; mergedVt?: number; mergedKt?: number } | undefined;
-            if (merged?.merged && merged.mergeGroup) {
+            if (merged?.mergeGroup) {
+              // dòng gộp (Xem gộp) hoặc từng chuyến của nhóm (Xem tách)
               const g = merged.mergeGroup;
               return (
-                <div className="flex items-center justify-center gap-1" title={`Đã gộp ${merged.mergedVt} chuyến Vận tải + ${merged.mergedKt} chuyến Khai thác — khớp, đã duyệt`}>
+                <div
+                  className="flex items-center justify-center gap-1"
+                  title={merged.merged ? `Đã gộp ${merged.mergedVt} chuyến Vận tải + ${merged.mergedKt} chuyến Khai thác — khớp, đã duyệt` : "Chuyến thuộc một nhóm đã gộp — khớp, đã duyệt"}
+                >
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Đã gộp</span>
                   {m.onUnmerge && (
                     <Button

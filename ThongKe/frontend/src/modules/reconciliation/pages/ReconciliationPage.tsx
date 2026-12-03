@@ -34,7 +34,6 @@ import {
   Merge,
 } from "lucide-react";
 import { ReconciliationComparisonTables } from "../components/ReconciliationComparisonTables";
-import { VehicleTripSummaryTable } from "../components/VehicleTripSummaryTable";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
@@ -106,9 +105,9 @@ export const ReconciliationPage: React.FC = () => {
   const [searchKeyword, setSearchKeyword] = useState("");
   // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
-  // 2026-11-30 (chủ dự án): thêm chế độ "Tổng theo xe – máy xúc" — so TỔNG số chuyến theo Ngày + Ca + Số xe + Máy xúc
-  // 2026-11-30 thêm chế độ tổng theo xe – máy xúc; 2026-12-04 bỏ nút chọn rồi lại TÁCH THÀNH 2 PHƯƠNG ÁN (chủ dự án: "tách thành 2 phương án đối chiếu cho tôi nhé")
-  const [viewMode, setViewMode] = useState<"trips" | "vehicles">("trips");
+  // 2026-12-04 (chủ dự án: "dùng chung 1 bảng thôi, xếp sẵn theo từng số xe, sau đó user sẽ gộp/ chỉnh sửa"): bỏ 2 phương
+  // án (bảng cộng tổng theo xe – máy xúc VehicleTripSummaryTable không còn hiện). Chỉ còn cách xem nhóm đã gộp: gộp / tách.
+  const [splitMerged, setSplitMerged] = useState(false);
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
@@ -237,7 +236,21 @@ export const ReconciliationPage: React.FC = () => {
       return true;
     });
   }, [rawItems, selectedShifts, selectedVehicles, searchKeyword]);
-  const baseFilteredItems = useMemo(() => groupMergedItems(baseFilteredRaw), [baseFilteredRaw]);
+  // Xếp sẵn theo SỐ XE (so số tự nhiên: 96 < 100 < 101A), trong cùng xe theo Ngày, Ca, Máy xúc; rồi gộp nhóm (trừ khi Xem tách)
+  const baseFilteredItems = useMemo(() => {
+    const ck = (i: ReconciliationItem) => i.commonKey;
+    const sorted = [...baseFilteredRaw].sort(
+      (a, b) =>
+        String(ck(a).vehicleNo ?? "").localeCompare(String(ck(b).vehicleNo ?? ""), "vi", { numeric: true }) ||
+        (ck(a).year ?? 0) - (ck(b).year ?? 0) ||
+        (ck(a).month ?? 0) - (ck(b).month ?? 0) ||
+        (ck(a).day ?? 0) - (ck(b).day ?? 0) ||
+        String(ck(a).shift ?? "").localeCompare(String(ck(b).shift ?? ""), "vi", { numeric: true }) ||
+        String((a.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? "").localeCompare(
+          String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""), "vi", { numeric: true }),
+    );
+    return splitMerged ? sorted : groupMergedItems(sorted);
+  }, [baseFilteredRaw, splitMerged]);
 
   const handleMergeSelected = async () => {
     const selected = rawItems.filter((i) => rowSelection[i.id]);
@@ -1043,24 +1056,22 @@ export const ReconciliationPage: React.FC = () => {
             <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
               Bảng danh sách kết quả đối chiếu
             </span>
-            {/* 2026-12-04 (chủ dự án: "tách thành 2 phương án đối chiếu cho tôi nhé") */}
+            {/* 2026-12-04 (chủ dự án: "dùng chung 1 bảng thôi, xếp sẵn theo từng số xe, sau đó user sẽ gộp/ chỉnh sửa"): bỏ 2
+                phương án; "cho nút gộp chuyến/tách chuyến để người dùng xem lại được" → nút chuyển XEM GỘP (một dòng/nhóm đã gộp) /
+                XEM TÁCH (từng chuyến trong nhóm) — chỉ đổi cách xem, không đổi dữ liệu (bỏ gộp thật ở cột Chỉnh sửa). */}
             <div className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden text-xs font-semibold">
               {(
                 [
-                  ["trips", "Phương án 1: Từng chuyến"],
-                  ["vehicles", "Phương án 2: Cộng tổng theo xe – máy xúc"],
+                  [false, "Xem gộp chuyến", "Nhóm đã gộp hiện MỘT dòng (tổng số chuyến hai bên)"],
+                  [true, "Xem tách chuyến", "Hiện từng chuyến trong các nhóm đã gộp để xem lại"],
                 ] as const
-              ).map(([k, label]) => (
+              ).map(([v, label, tip]) => (
                 <button
-                  key={k}
+                  key={label}
                   type="button"
-                  onClick={() => setViewMode(k)}
-                  title={
-                    k === "trips"
-                      ? "Ghép từng dòng Vận tải với từng dòng Khai thác (Ngày + Ca + Số xe + Máy xúc); khớp khi Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải giống nhau"
-                      : "Cộng TỔNG số chuyến mọi dòng của mỗi bên theo Ngày + Ca + Số xe + Máy xúc rồi so — bên nhập nhiều dòng, bên nhập một dòng tổng vẫn so được"
-                  }
-                  className={`h-8 px-3 ${viewMode === k ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
+                  onClick={() => setSplitMerged(v)}
+                  title={tip}
+                  className={`h-8 px-3 ${splitMerged === v ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
                 >
                   {label}
                 </button>
@@ -1068,7 +1079,7 @@ export const ReconciliationPage: React.FC = () => {
             </div>
           </div>
 
-          <div className={`flex items-center gap-2.5 ml-auto ${viewMode === "vehicles" ? "hidden" : ""}`}>
+          <div className="flex items-center gap-2.5 ml-auto">
             {selectedCount >= 2 && (canEditTransport || canEditMining) && (
               <Button
                 onClick={() => void handleMergeSelected()}
@@ -1118,9 +1129,6 @@ export const ReconciliationPage: React.FC = () => {
           </div>
         </div>
 
-        {viewMode === "vehicles" ? (
-          <VehicleTripSummaryTable fromDate={apiFromDate(startDate)} toDate={apiToDate(endDate)} shiftIds={shiftIds} deviceIds={deviceIds} keyword={searchKeyword} />
-        ) : (
         <ReconFilterContext.Provider value={reconFilterCtx}>
         <ReconciliationComparisonTables
           items={tableItems}
@@ -1134,7 +1142,6 @@ export const ReconciliationPage: React.FC = () => {
           onUnmerge={canEditTransport || canEditMining ? (g) => void handleUnmerge(g) : undefined}
         />
         </ReconFilterContext.Provider>
-        )}
 
         {/* Modal Yêu cầu sửa hàng loạt — bỏ qua các dòng ĐANG chờ đơn vị sửa
             (gửi lại lần nữa là thừa). Dòng ĐÃ DUYỆT vẫn gửi được: theo QĐ-17

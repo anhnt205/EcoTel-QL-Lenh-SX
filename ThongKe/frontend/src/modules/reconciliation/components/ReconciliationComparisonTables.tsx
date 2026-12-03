@@ -377,7 +377,7 @@ export const ReconciliationComparisonTables: React.FC<
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-xs text-gray-500">Kéo tiêu đề cột để đổi chỗ (trong cùng một vùng) · kéo mép phải tiêu đề để đổi độ rộng.</span>
+        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · tick các dòng cùng xe rồi bấm Gộp chuyến.</span>
         {layout.button}
         <TanstackColumnToggle
           table={table}
@@ -386,6 +386,14 @@ export const ReconciliationComparisonTables: React.FC<
       </div>
       <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm`}>
         <Table containerClassName="tks-recon" style={{ minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+          {/* 2026-12-04 LỖI THẬT (chủ dự án: "chỉnh kích thước cột nhỏ bên trong không được", "có cột thì nhảy chữ như cột khu
+              vực xúc"): bảng tableLayout fixed lấy độ rộng cột theo HÀNG ĐẦU = hàng VÙNG (colSpan) → chia ĐỀU cho các cột con,
+              bỏ qua độ rộng từng cột. <colgroup> khai độ rộng ĐÚNG từng cột con → kéo đổi độ rộng có tác dụng. */}
+          <colgroup>
+            {table.getVisibleLeafColumns().map((c) => (
+              <col key={c.id} style={{ width: c.getSize() }} />
+            ))}
+          </colgroup>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow
@@ -438,7 +446,7 @@ export const ReconciliationComparisonTables: React.FC<
                       colSpan={header.colSpan}
                       data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
                       data-col={isLeaf ? colId : undefined}
-                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 ${headerBg}`}
+                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 whitespace-nowrap ${isLeaf ? "overflow-hidden" : ""} ${headerBg}`}
                       style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative" }}
                     >
                       {header.isPlaceholder
