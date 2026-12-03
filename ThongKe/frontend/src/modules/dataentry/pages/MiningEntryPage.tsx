@@ -36,7 +36,9 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
-import { Search, Truck, Fuel } from "lucide-react";
+import { Search, Truck, Fuel, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MiningFuelEntryModal } from "@/modules/dataentry/components/MiningFuelEntryModal";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 
@@ -324,20 +326,53 @@ export const MiningEntryPage: React.FC = () => {
   }, [tripRows]);
 
   // ── Table 2 Data: Báo nhiên liệu ──────────────────────────────────────────
-  // Deduplicate records for Table 2 by (date, shift, pickupLocation, mineCode, operatorBadgeNo)
-  const fuelRows = useMemo(() => {
-    const map = new Map<string, MiningRecord>();
-    filteredRecords.forEach((r) => {
-      const key = `${r.month}_${r.day}_${r.shift}_${r.pickupLocation}_${r.mineCode}_${r.operatorBadgeNo}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          ...r,
-          id: `fuel_${r.reportId || r.id}`,
-        });
-      }
-    });
-    return Array.from(map.values());
-  }, [filteredRecords]);
+  // 2026-12-04 (chủ dự án: "Nhiên liệu của khai thác sẽ báo riêng nhé"): MỖI PHIẾU MÁY XÚC MỘT DÒNG, kể cả phiếu chỉ có nhiên liệu
+  // (chưa báo chuyến) — trước đây dựng từ chuyến nên phiếu không có chuyến không hiện.
+  const fuelRows = useMemo<MiningRecord[]>(() => {
+    const kw = searchKeyword.trim().toLowerCase();
+    return reportsList
+      .map((report): MiningRecord => {
+        const d = new Date(report.reportDate);
+        const ok = !isNaN(d.getTime());
+        return {
+          id: `fuel_${report.id}`,
+          reportId: report.id,
+          year: ok ? d.getFullYear() : undefined,
+          month: ok ? d.getMonth() + 1 : undefined,
+          day: ok ? d.getDate() : undefined,
+          shift: report.shiftName || String(report.shiftId),
+          mineCode: report.excavatorDeviceCode || report.excavatorDeviceName || String(report.excavatorDeviceId),
+          excavatorManagementUnit: report.excavatorDeviceDepartmentName || "",
+          initialFuel: report.fuelBeginning ?? undefined,
+          receivedFuel: report.fuelReceived ?? undefined,
+          finalFuel: report.fuelEnding ?? undefined,
+          fuelConsumption: report.fuelUsed ?? (report.fuelBeginning ?? 0) + (report.fuelReceived ?? 0) - (report.fuelEnding ?? 0),
+          operatorBadgeNo: report.employeeSalaryCode || "",
+          operatorName: report.employeeFullName || "",
+          operatorUnit: report.employeeDepartmentName || "",
+          departmentId: report.departmentId,
+          departmentName: report.departmentName,
+          createdAt: report.reportDate,
+          enteredBy: (() => {
+            const t = (report.trips || []).find((x) => x.createdBySalaryCode || x.createdByFullName);
+            return t ? enteredByLabel(t.createdBySalaryCode, t.createdByFullName) : "";
+          })(),
+        } as MiningRecord;
+      })
+      .filter((r) => {
+        if (r.month && r.day) {
+          const ds = `${r.year}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`;
+          if (startDate && ds < startDate) return false;
+          if (endDate && ds > endDate) return false;
+        }
+        if (kw) {
+          const hay = `${r.mineCode} ${r.operatorBadgeNo} ${r.operatorName} ${r.operatorUnit}`.toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+  }, [reportsList, startDate, endDate, searchKeyword]);
+  const [fuelEntryOpen, setFuelEntryOpen] = useState(false);
 
   // ── Common Entry Page Logic Hook
   const {
@@ -585,6 +620,10 @@ export const MiningEntryPage: React.FC = () => {
         <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
           <Fuel className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span>BẢNG BÁO NHIÊN LIỆU</span>
+          {/* 2026-12-04: nhiên liệu Khai thác báo RIÊNG */}
+          <Button size="sm" onClick={() => setFuelEntryOpen(true)} className="ml-auto h-8 gap-1.5 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
+            <Plus className="h-4 w-4" /> Thêm mới
+          </Button>
         </div>
 
         {/* Table 2 Content using TanStack DataTable */}
@@ -607,6 +646,8 @@ export const MiningEntryPage: React.FC = () => {
           setIsEntryModalOpen(false);
         }}
       />
+
+      <MiningFuelEntryModal open={fuelEntryOpen} onClose={() => setFuelEntryOpen(false)} onSaved={() => refetch()} />
 
       {ConfirmDialogComponent}
     </div>

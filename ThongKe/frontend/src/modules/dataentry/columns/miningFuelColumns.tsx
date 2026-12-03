@@ -93,17 +93,7 @@ export const getMiningFuelColumns = (
     ),
     size: 90,
   },
-  {
-    accessorKey: "pickupLocation",
-    id: "pickupLocation",
-    header: "Nơi chất tải",
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.pickupLocation || "KX1"}
-      </span>
-    ),
-    size: 125,
-  },
+  // 2026-12-04 (chủ dự án: "bỏ cột nơi chất tải, tầng xúc ở bảng báo nhiên liệu")
   {
     accessorKey: "mineCode",
     id: "mineCode",
@@ -120,17 +110,10 @@ export const getMiningFuelColumns = (
     ),
     cell: ({ row }) => (
       <span className="font-medium">
-        {row.original.mineCode || "P15"}
+        {row.original.mineCode || ""}
       </span>
     ),
     size: 120,
-  },
-  {
-    accessorKey: "excavationBench",
-    id: "excavationBench",
-    header: "Tầng xúc",
-    cell: ({ row }) => row.original.excavationBench || "300",
-    size: 115,
   },
   {
     // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy", "Đơn vị QLTB > ĐVQL máy"): bảng nhiên liệu theo MÁY XÚC →

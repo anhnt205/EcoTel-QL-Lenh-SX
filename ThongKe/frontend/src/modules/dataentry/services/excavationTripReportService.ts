@@ -645,6 +645,22 @@ export async function bulkDeleteExcavationTrips(
   return res.data;
 }
 
+/** Một dòng báo nhiên liệu Khai thác RIÊNG (2026-12-04) — POST /api/excavation-reports/fuel */
+export interface ExcavationFuelItem {
+  reportDate: string; // yyyy-MM-dd
+  shiftId: number;
+  excavatorDeviceId: number;
+  employeeId?: number | null;
+  fuelBeginning?: number | null;
+  fuelReceived?: number | null;
+  fuelEnding?: number | null;
+}
+
+export async function saveExcavationFuel(items: ExcavationFuelItem[]): Promise<ApiResponse<unknown>> {
+  const res = await api.post("/excavation-reports/fuel", items);
+  return res.data;
+}
+
 /**
  * Gọi API DELETE /api/excavation-reports/bulk (Xóa nhiều báo cáo ca)
  */

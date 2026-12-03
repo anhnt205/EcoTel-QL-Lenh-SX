@@ -139,6 +139,28 @@ public class TransportReportService {
     @Transactional
     public TransportReportResponse create(TransportReportRequest request) {
         assertEditable(request.getReportDate());
+        // 2026-12-04 (lỗi thật: "Tạo mới thất bại: Data integrity violation" khi nhập 215 dòng — uk_transport_report_key
+        // (Ngày, Ca, Số xe, Thẻ lương) đã có phiếu): phiếu cùng khoá ĐÃ CÓ (nhập lần trước, hoặc dòng trước trong cùng lô) →
+        // THÊM CHUYẾN vào phiếu đó thay vì tạo phiếu mới; nhiên liệu chỉ ghi đè ô nào lần này có nhập.
+        TransportReport existing = request.getEmployeeId() == null ? null
+                : transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
+                        request.getReportDate(), request.getShiftId(), request.getVehicleId(), request.getEmployeeId()).orElse(null);
+        if (existing != null) {
+            assertReportAccess(existing);
+            if (request.getFuelBeginning() != null) existing.setFuelBeginning(request.getFuelBeginning());
+            if (request.getFuelEnding() != null) existing.setFuelEnding(request.getFuelEnding());
+            if (request.getFuelReceived() != null) existing.setFuelReceived(request.getFuelReceived());
+            existing.recalculateFuelUsed();
+            User creator = currentCreator();
+            for (TransportReportTripRequest tripReq : request.getTrips()) {
+                TransportReportTrip trip = buildTrip(existing, tripReq);
+                trip.setCreatedBy(creator);
+                existing.getTrips().add(trip);
+            }
+            transportReportRepository.save(existing);
+            reconciliationEventPublisher.publishChanged();
+            return transportReportMapper.toResponse(existing);
+        }
         TransportReport report = transportReportMapper.toEntity(request);
         applyRelations(report, request);
         report.recalculateFuelUsed();

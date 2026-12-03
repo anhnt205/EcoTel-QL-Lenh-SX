@@ -1,6 +1,7 @@
 package com.ecotel.thong_ke_cao_son.controller;
 
 import com.ecotel.thong_ke_cao_son.annotation.RequirePermission;
+import com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest;
 import com.ecotel.thong_ke_cao_son.dto.request.BulkDeleteRequest;
 import com.ecotel.thong_ke_cao_son.dto.request.ExcavationReportRequest;
 import com.ecotel.thong_ke_cao_son.dto.request.ExcavationReportTripRequest;
@@ -101,6 +102,13 @@ public class ExcavationReportController {
     public ApiResponse<List<ExcavationReportResponse>> bulkCreate(
             @Valid @RequestBody List<@Valid ExcavationReportRequest> requests) {
         return ApiResponse.created(excavationReportService.bulkCreate(requests));
+    }
+
+    /** Báo nhiên liệu Khai thác RIÊNG (2026-12-04) — xem ExcavationReportService.saveFuel */
+    @PostMapping("/fuel")
+    public ApiResponse<List<ExcavationReportResponse>> saveFuel(
+            @Valid @RequestBody List<@Valid ExcavationFuelRequest> items) {
+        return ApiResponse.success(excavationReportService.saveFuel(items));
     }
 
     @PutMapping("/bulk")

@@ -1,0 +1,219 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Fuel, Plus, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { ComboboxInput } from "@/components/ui/combobox-input";
+import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
+
+/**
+ * THÊM MỚI BÁO NHIÊN LIỆU KHAI THÁC — báo RIÊNG, không qua form chuyến (2026-12-04, chủ dự án: "Nhiên liệu của khai thác sẽ báo
+ * riêng nhé, dùng bảng hiện tại, thêm nút Thêm mới ở bảng nhiên liệu"). Mỗi dòng: Ngày + Ca + Máy xúc (+ Thẻ lương người vận hành)
+ * + NL tồn đầu / NL lĩnh / NL tồn cuối; NL sử dụng = tồn đầu + lĩnh − tồn cuối. Máy chủ ghi vào phiếu máy xúc đã có (đã báo
+ * chuyến) hoặc tạo phiếu chỉ có nhiên liệu. Dán từ Excel nhiều dòng/cột được (bộ dán chung của bảng).
+ */
+
+interface Row {
+  key: number;
+  year: string;
+  month: string;
+  day: string;
+  shift: string;
+  excavator: string;
+  badge: string;
+  begin: string;
+  received: string;
+  end: string;
+}
+
+const num = (s: string): number | null | "bad" => {
+  const t = s.trim().replace(/\s/g, "").replace(",", ".");
+  if (!t) return null;
+  const v = Number(t);
+  return Number.isFinite(v) ? v : "bad";
+};
+
+export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+  const md = useMasterData();
+  const seq = useRef(1);
+  const today = new Date();
+  const blank = (prev?: Row): Row => ({
+    key: seq.current++,
+    year: prev?.year ?? String(today.getFullYear()),
+    month: prev?.month ?? String(today.getMonth() + 1),
+    day: prev?.day ?? String(today.getDate()),
+    shift: prev?.shift ?? (md.shiftOptions[0]?.value ?? "1"),
+    excavator: "",
+    badge: "",
+    begin: "",
+    received: "",
+    end: "",
+  });
+  const [rows, setRows] = useState<Row[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) setRows([blank()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const excavatorOpts = md.excavatorCodeOptions;
+  const operatorOpts = md.operatorOptions;
+  const set = (key: number, patch: Partial<Row>) => setRows((p) => p.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const addRow = () => setRows((p) => [...p, blank(p[p.length - 1])]);
+  const used = (r: Row) => {
+    const b = num(r.begin), g = num(r.received), e = num(r.end);
+    if (b === "bad" || g === "bad" || e === "bad" || (b == null && g == null && e == null)) return "";
+    return String(Math.round(((b ?? 0) + (g ?? 0) - (e ?? 0)) * 1000) / 1000);
+  };
+
+  const lookups = useMemo(() => {
+    const shiftId = (v: string) => {
+      const k = v.trim().toLowerCase().replace(/^ca\s+/, "");
+      const o = md.shiftOptions.find((s) => s.value.toLowerCase() === k);
+      return o ? Number((o.rawData as { id?: number })?.id) : undefined;
+    };
+    const excavatorId = (v: string) => {
+      const k = v.trim().toLowerCase();
+      const d = (md.rawExcavators as { id: number; code?: string; name?: string }[]).find(
+        (x) => (x.code ?? "").toLowerCase() === k || (x.name ?? "").toLowerCase() === k,
+      );
+      return d?.id;
+    };
+    const employeeId = (v: string) => {
+      const k = v.trim().toLowerCase().split(" - ")[0];
+      if (!k) return null;
+      const u = (md.rawUsers as { id: number; salaryCode?: string; username?: string }[]).find(
+        (x) => (x.salaryCode ?? "").toLowerCase() === k || (x.username ?? "").toLowerCase() === k,
+      );
+      return u ? u.id : undefined;
+    };
+    return { shiftId, excavatorId, employeeId };
+  }, [md.shiftOptions, md.rawExcavators, md.rawUsers]);
+
+  if (!open) return null;
+
+  const handleSave = async () => {
+    const list = rows.filter((r) => r.excavator.trim() || r.begin.trim() || r.received.trim() || r.end.trim());
+    if (!list.length) return void toast.error("Chưa có dòng nào để lưu.");
+    const items: ExcavationFuelItem[] = [];
+    for (const [i, r] of list.entries()) {
+      const n = `Dòng ${i + 1}`;
+      const y = Number(r.year), m = Number(r.month), d = Number(r.day);
+      const date = new Date(y, m - 1, d);
+      if (!y || !m || !d || date.getMonth() !== m - 1) return void toast.error(`${n}: Ngày/Tháng/Năm không hợp lệ.`);
+      const shiftId = lookups.shiftId(r.shift);
+      if (!shiftId) return void toast.error(`${n}: chưa chọn Ca.`);
+      const excavatorDeviceId = lookups.excavatorId(r.excavator);
+      if (!excavatorDeviceId) return void toast.error(`${n}: Máy xúc "${r.excavator}" không có trong danh mục.`);
+      const employeeId = lookups.employeeId(r.badge);
+      if (employeeId === undefined) return void toast.error(`${n}: Thẻ lương "${r.badge}" không có trong danh sách nhân viên.`);
+      const vals = [num(r.begin), num(r.received), num(r.end)];
+      if (vals.some((v) => v === "bad")) return void toast.error(`${n}: nhiên liệu phải là số.`);
+      items.push({
+        reportDate: `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+        shiftId,
+        excavatorDeviceId,
+        employeeId,
+        fuelBeginning: vals[0] as number | null,
+        fuelReceived: vals[1] as number | null,
+        fuelEnding: vals[2] as number | null,
+      });
+    }
+    setSaving(true);
+    try {
+      await saveExcavationFuel(items);
+      toast.success(`Đã lưu ${items.length} dòng nhiên liệu.`);
+      onSaved();
+      onClose();
+    } catch (e: unknown) {
+      const res = (e as { response?: { data?: { message?: string } } }).response;
+      toast.error(res?.data?.message ?? "Lưu nhiên liệu thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
+  const th = "border border-gray-200 dark:border-gray-700 px-1.5 py-2 text-left font-bold";
+  const td = "border border-gray-200 dark:border-gray-700 px-1 py-1";
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl bg-white shadow-xl dark:bg-gray-900">
+        <div className="flex items-start justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-gray-100">
+              <Fuel className="h-5 w-5 text-blue-600" /> Thêm mới báo nhiên liệu Khai thác
+            </h2>
+            <p className="mt-0.5 text-xs text-gray-500">
+              Mỗi dòng một máy xúc trong một ca. Máy xúc đã báo chuyến trong ca đó thì nhiên liệu ghi vào phiếu đó; chưa có thì tạo phiếu riêng cho nhiên liệu.
+            </p>
+          </div>
+          <button onClick={onClose} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800" aria-label="Đóng">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-auto px-5 py-4">
+          <table className="w-full min-w-[1000px] border-collapse text-xs">
+            <thead className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
+              <tr>
+                <th className={th} style={{ width: 44 }}>STT</th>
+                <th className={th} style={{ width: 74 }}>Năm *</th>
+                <th className={th} style={{ width: 62 }}>Tháng *</th>
+                <th className={th} style={{ width: 62 }}>Ngày *</th>
+                <th className={th} style={{ width: 76 }}>Ca *</th>
+                <th className={th} style={{ width: 150 }}>Máy xúc *</th>
+                <th className={th} style={{ width: 190 }}>Thẻ lương</th>
+                <th className={th} style={{ width: 110 }}>NL tồn đầu (lít)</th>
+                <th className={th} style={{ width: 100 }}>NL lĩnh (lít)</th>
+                <th className={th} style={{ width: 110 }}>NL tồn cuối (lít)</th>
+                <th className={`${th} bg-gray-200/70 dark:bg-gray-700`} style={{ width: 110 }}>NL sử dụng (lít)</th>
+                <th className={th} style={{ width: 44 }} />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.key}>
+                  <td className={`${td} text-center text-gray-500`}>{i + 1}</td>
+                  <td className={td}><input className={cell} inputMode="numeric" value={r.year} onChange={(e) => set(r.key, { year: e.target.value })} /></td>
+                  <td className={td}><input className={cell} inputMode="numeric" value={r.month} onChange={(e) => set(r.key, { month: e.target.value })} /></td>
+                  <td className={td}><input className={cell} inputMode="numeric" value={r.day} onChange={(e) => set(r.key, { day: e.target.value })} /></td>
+                  <td className={td}>
+                    <select className={cell} value={r.shift} onChange={(e) => set(r.key, { shift: e.target.value })}>
+                      {md.shiftOptions.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>
+                  <td className={td}><ComboboxInput options={operatorOpts} value={r.badge} onChange={(v) => set(r.key, { badge: v })} placeholder="Thẻ lương" className="h-8 text-xs" /></td>
+                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.begin} onChange={(e) => set(r.key, { begin: e.target.value })} /></td>
+                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.received} onChange={(e) => set(r.key, { received: e.target.value })} /></td>
+                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.end} onChange={(e) => set(r.key, { end: e.target.value })} /></td>
+                  <td className={`${td} bg-gray-50 text-right font-semibold dark:bg-gray-800/60`}>{used(r)}</td>
+                  <td className={`${td} text-center`}>
+                    <button type="button" title="Xoá dòng" onClick={() => setRows((p) => (p.length <= 1 ? [blank()] : p.filter((x) => x.key !== r.key)))} className="rounded p-1 text-red-600 hover:bg-red-50">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <Button variant="ghost" size="sm" onClick={addRow} className="mt-3 gap-1.5 text-sm text-blue-700 hover:bg-blue-50 dark:text-blue-400">
+            <Plus className="h-4 w-4" /> Thêm dòng
+          </Button>
+        </div>
+
+        <div className="flex justify-end gap-3 border-t border-gray-200 px-5 py-4 dark:border-gray-800">
+          <Button variant="outline" onClick={onClose} disabled={saving}>Huỷ</Button>
+          <Button onClick={handleSave} disabled={saving} className="bg-blue-600 font-semibold text-white hover:bg-blue-700">
+            {saving ? "Đang lưu..." : "Xác nhận"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

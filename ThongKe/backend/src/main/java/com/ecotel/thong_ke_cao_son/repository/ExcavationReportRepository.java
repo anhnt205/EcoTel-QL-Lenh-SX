@@ -45,6 +45,10 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
     Optional<ExcavationReport> findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
             LocalDate reportDate, Long shiftId, Long excavatorDeviceId, Long employeeId);
 
+    /** Phiếu máy xúc chưa ghi Thẻ lương (form chuyến mới không có Thẻ lương) — để gắn nhiên liệu báo riêng (2026-12-04). */
+    List<ExcavationReport> findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
+            LocalDate reportDate, Long shiftId, Long excavatorDeviceId);
+
     /**
      * Toàn bộ giá trị Tầng xúc khác rỗng trong khoảng ngày — KHÔNG phân
      * trang, KHÔNG lọc theo ca/máy xúc/nơi nhận tải/chính tầng xúc.

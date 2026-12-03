@@ -37,6 +37,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -323,6 +324,43 @@ public class ExcavationReportService {
         assertOwnerAll(report.getTrips(), "xoá");
         excavationReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
+    }
+
+    /**
+     * BÁO NHIÊN LIỆU Khai thác riêng (2026-12-04) — xem {@link com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest}.
+     * Phiếu cùng Ngày + Ca + Máy xúc + Thẻ lương đã có → ghi nhiên liệu vào đó (giữ nguyên chuyến); chưa có thì tìm phiếu cùng
+     * Ngày + Ca + Máy xúc CHƯA ghi thẻ lương (phiếu từ form chuyến mới) để gắn; vẫn không có thì tạo phiếu chỉ có nhiên liệu.
+     */
+    @Transactional
+    public List<ExcavationReportResponse> saveFuel(List<com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest> items) {
+        List<ExcavationReportResponse> out = new ArrayList<>();
+        for (var it : items) {
+            assertEditable(it.getReportDate());
+            ExcavationReport report = (it.getEmployeeId() == null ? Optional.<ExcavationReport>empty()
+                    : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
+                            it.getReportDate(), it.getShiftId(), it.getExcavatorDeviceId(), it.getEmployeeId()))
+                    .or(() -> excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
+                            it.getReportDate(), it.getShiftId(), it.getExcavatorDeviceId()).stream().findFirst())
+                    .orElseGet(() -> {
+                        ExcavationReport r = new ExcavationReport();
+                        r.setReportDate(it.getReportDate());
+                        return r;
+                    });
+            if (report.getId() != null) assertReportAccess(report);
+            ExcavationReportRequest rel = new ExcavationReportRequest();
+            rel.setShiftId(it.getShiftId());
+            rel.setExcavatorDeviceId(it.getExcavatorDeviceId());
+            rel.setEmployeeId(it.getEmployeeId() != null ? it.getEmployeeId()
+                    : report.getEmployee() != null ? report.getEmployee().getId() : null);
+            rel.setReceivingLocationId(report.getReceivingLocation() != null ? report.getReceivingLocation().getId() : null);
+            applyRelations(report, rel);
+            report.setFuelBeginning(it.getFuelBeginning());
+            report.setFuelReceived(it.getFuelReceived());
+            report.setFuelEnding(it.getFuelEnding());
+            report.recalculateFuelUsed();
+            out.add(toFullResponse(excavationReportRepository.save(report)));
+        }
+        return out;
     }
 
     private void applyRelations(ExcavationReport report, ExcavationReportRequest request) {
