@@ -470,8 +470,8 @@ public class ReconciliationService {
                         .tripCount(tt.getTripCount())
                         .loadLevelType(tt.getLoadLevel().getType())
                         .loadLevelCustomValue(tt.getLoadLevel().getCustomValue())
-                        .employeeSalaryCode(header.getEmployee().getSalaryCode())
-                        .employeeFullName(header.getEmployee().getFullName())
+                        .employeeSalaryCode(header.getEmployee() != null ? header.getEmployee().getSalaryCode() : null)
+                        .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .receivingPointName(tt.getLoadingPoint() != null ? tt.getLoadingPoint().getName() : null)
                         .receivingFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null)
                         .build());
@@ -829,8 +829,9 @@ public class ReconciliationService {
         h.setTripCount(trip.getTripCount());
         h.setLoadLevelType(trip.getLoadLevel().getType());
         h.setLoadLevelCustomValue(trip.getLoadLevel().getCustomValue());
-        h.setEmployeeSalaryCode(trip.getTransportReport().getEmployee().getSalaryCode());
-        h.setEmployeeFullName(trip.getTransportReport().getEmployee().getFullName());
+        User vtEmp = trip.getTransportReport().getEmployee();
+        h.setEmployeeSalaryCode(vtEmp != null ? vtEmp.getSalaryCode() : null);
+        h.setEmployeeFullName(vtEmp != null ? vtEmp.getFullName() : null);
         h.setNote(note);
         return h;
     }

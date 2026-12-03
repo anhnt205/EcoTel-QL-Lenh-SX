@@ -16,9 +16,9 @@ public interface ExcavationReportTripRepository extends JpaRepository<Excavation
             JOIN FETCH r.shift
             JOIN FETCH t.vehicle
             JOIN FETCH r.excavatorDevice
-            JOIN FETCH r.employee
+            LEFT JOIN FETCH r.employee
             JOIN FETCH t.cargoType
-            JOIN FETCH t.cargoGroup
+            LEFT JOIN FETCH t.cargoGroup
             WHERE r.reportDate BETWEEN :fromDate AND :toDate
               AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
               AND (:deviceIds IS NULL OR t.vehicle.id IN :deviceIds)
