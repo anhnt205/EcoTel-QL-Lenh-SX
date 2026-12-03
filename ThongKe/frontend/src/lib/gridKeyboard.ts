@@ -427,6 +427,8 @@ async function pasteIntoGrid(startInput: HTMLElement, matrix: string[][]) {
  */
 function pasteTarget(e: ClipboardEvent): HTMLElement | null {
   const t = e.target as HTMLElement | null;
+  // dán qua menu chuột phải của ô chọn → ô gõ tạm đứng thay chỗ ô chọn (xem "Chuột phải → Dán" bên dưới)
+  if (proxy && t === proxy.el) return (proxy.target.closest(FILL_HOST) as HTMLElement | null) ?? proxy.target;
   const act = document.activeElement as HTMLElement | null;
   const el = t && t !== document.body && t.closest?.("td") ? t : act && act !== document.body ? act : null;
   // 2026-12-03 (chủ dự án: "như ui xe, ô đơn vị có dán được đâu"): bấm vào ô chọn là DANH SÁCH bật ra và con trỏ nhảy vào ô
@@ -440,10 +442,120 @@ function openFillHost(): HTMLElement | null {
   return document.querySelector<HTMLElement>("td [data-grid-fill][aria-expanded='true'], td select[data-ss-open]");
 }
 
+// ─── Chuột phải → Dán trên Ô CHỌN ────────────────────────────────────────────
+// 2026-12-03 (chủ dự án: "ô Đơn vị hoặc Chủng loại xe tôi không dán được, tôi ấn vào ô ... chỉ hiện ra drop down"): người
+// dùng dán bằng MENU CHUỘT PHẢI ("Dán" / "Dán dạng văn bản thuần"), nhưng trình duyệt chỉ có mục Dán khi chuột phải vào ô GÕ
+// CHỮ — ô chọn (<select>, nút chọn tự vẽ, ô ngày/tháng) không có. Cách làm (giống bảng tính trên web): nhấn chuột phải vào ô
+// chọn trong bảng → đặt tạm MỘT ô gõ trong suốt đúng chỗ ô chọn và đưa con trỏ vào đó, nên menu chuột phải hiện mục Dán;
+// chữ dán vào ô tạm được đổ sang ô chọn (onPaste). Ô tạm tự gỡ khi rời đi / bấm chuột trái (chuột trái mở ô chọn như cũ).
+
+const PROXY_ATTR = "data-paste-proxy";
+let proxy: { el: HTMLInputElement; target: HTMLElement } | null = null;
+
+function removeProxy(refocus = false) {
+  if (!proxy) return;
+  const p = proxy;
+  proxy = null;
+  p.el.remove();
+  if (refocus && p.target.isConnected) p.target.focus();
+}
+
+/** Ô chọn (không gõ chữ được) mà chuột phải đang trỏ vào, trong một ô bảng; null nếu là ô gõ chữ hay không ở trong bảng. */
+function pasteOnlyControl(t: HTMLElement): HTMLElement | null {
+  if (isInput(t) || isTextarea(t) || t.isContentEditable) return null; // ô gõ chữ: menu chuột phải đã có Dán
+  const td = t.closest("td");
+  if (!td) return null;
+  const ctl = t.closest<HTMLElement>(`select, ${FILL_HOST}, button[role='combobox']`);
+  if (!ctl || !td.contains(ctl)) return null;
+  if ((ctl as HTMLSelectElement).disabled || ctl.getAttribute("aria-disabled") === "true") return null;
+  return ctl;
+}
+
+/** Gốc toạ độ của phần tử `position: fixed` đặt trong `el` (tổ tiên có transform/filter… — khung hộp thoại). */
+function fixedOrigin(el: HTMLElement): { left: number; top: number } {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if ((s.transform && s.transform !== "none") || (s.filter && s.filter !== "none") || (s.perspective && s.perspective !== "none") || /paint|layout|strict|content/.test(s.contain || "")) {
+      const r = p.getBoundingClientRect();
+      return { left: r.left, top: r.top };
+    }
+  }
+  return { left: 0, top: 0 };
+}
+
+function onContextMouseDown(e: MouseEvent) {
+  if (e.button !== 2) return;
+  const t = e.target as HTMLElement | null;
+  if (t && proxy && t === proxy.el) return; // chuột phải lần nữa đúng ô tạm
+  removeProxy();
+  const ctl = t ? pasteOnlyControl(t) : null;
+  if (!ctl) return;
+  const td = ctl.closest("td")!;
+  const r = ctl.getBoundingClientRect();
+  const o = fixedOrigin(td);
+  const el = document.createElement("input");
+  el.type = "text";
+  el.setAttribute(PROXY_ATTR, "");
+  el.setAttribute("aria-hidden", "true");
+  el.tabIndex = -1;
+  el.autocomplete = "off";
+  Object.assign(el.style, {
+    position: "fixed",
+    left: `${r.left - o.left}px`,
+    top: `${r.top - o.top}px`,
+    width: `${Math.max(r.width, 8)}px`,
+    height: `${Math.max(r.height, 8)}px`,
+    margin: "0",
+    padding: "0",
+    border: "0",
+    outline: "none",
+    opacity: "0",
+    background: "transparent",
+    color: "transparent",
+    caretColor: "transparent",
+    zIndex: "2147483000",
+    cursor: "default",
+  } as Partial<CSSStyleDeclaration>);
+  // Ở TRONG ô bảng (không gắn vào body) để không bị "khoá tiêu điểm" của hộp thoại kéo con trỏ ra
+  td.appendChild(el);
+  proxy = { el, target: ctl };
+  el.focus({ preventScroll: true });
+  el.addEventListener("blur", () => setTimeout(() => proxy?.el === el && removeProxy(), 0));
+  el.addEventListener("keydown", (k) => {
+    if (k.key === "Escape" || k.key === "Tab") removeProxy(true);
+  });
+  // chuột trái lên ô tạm (menu chuột phải đã đóng mà không dán) → gỡ ô tạm, mở ô chọn như bấm thường
+  el.addEventListener("mousedown", (m) => {
+    if (m.button !== 0) return;
+    m.preventDefault();
+    m.stopPropagation();
+    const target = ctl;
+    removeProxy();
+    if (isSelect(target)) {
+      target.focus();
+      target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: m.clientX, clientY: m.clientY }));
+    } else {
+      target.focus();
+      target.click();
+    }
+  });
+}
+
 function onPaste(e: ClipboardEvent) {
   if (e.defaultPrevented || pasting) return;
+  const fromProxy = !!proxy && e.target === proxy.el;
   const t = pasteTarget(e);
+  if (fromProxy) removeProxy(true); // gỡ ô tạm, con trỏ về lại ô chọn — rồi đổ chữ dán vào ô chọn như bình thường
   if (!t) return;
+  if (fromProxy && t.closest("[data-grid-paste='off']")) {
+    // bảng tự xử lý dán (form Vận tải/Khai thác): chuyển sự kiện cho bảng đó với ô đích là ô chọn
+    const dt = new DataTransfer();
+    dt.setData("text/plain", e.clipboardData?.getData("text/plain") ?? "");
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    t.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    return;
+  }
   if (t.closest("[data-grid-paste='off']")) return;
   const fillHost = t.hasAttribute("data-grid-fill");
   if (isTextarea(t)) return; // ô nhiều dòng: dán nguyên văn
@@ -539,7 +651,10 @@ export function installGridKeyboard() {
   installed = true;
   document.addEventListener("keydown", onKeyDown, true);
   document.addEventListener("keydown", (e) => void onEnterKey(e), false);
-  document.addEventListener("paste", onPaste, true);
+  // window (pha capture) — chạy TRƯỚC trình bắt dán riêng của từng bảng (form Vận tải/Khai thác gắn ở window sau khi mở), để
+  // kịp gỡ ô tạm "chuột phải → Dán" và chuyển chữ dán sang đúng ô chọn
+  window.addEventListener("paste", onPaste, true);
+  document.addEventListener("mousedown", onContextMouseDown, true);
   document.addEventListener("copy", onCopy, true);
   document.addEventListener("click", onClick, false);
 }
