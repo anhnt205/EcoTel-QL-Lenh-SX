@@ -14,6 +14,8 @@ public interface DeviceMapper {
 
     @Mapping(target = "departmentId", source = "department.id")
     @Mapping(target = "departmentName", source = "department.name")
+    @Mapping(target = "departmentCode", source = "department.code")
+    @Mapping(target = "vehicleTypeCode", source = "vehicleType.code")
     @Mapping(target = "categoryId", source = "category.id")
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "categoryGroup", source = "category.group")

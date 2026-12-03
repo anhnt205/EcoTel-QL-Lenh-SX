@@ -19,6 +19,10 @@ public class DeviceResponse {
     String name;
     Long departmentId;
     String departmentName;
+    /** Mã đơn vị quản lý (vd VT9) — danh mục Hệ số tách bùn hiển thị như sheet ĐẤT Book3 (cột "D.vi Qly") */
+    String departmentCode;
+    /** Mã chủng loại xe (vd HD465) — sheet ĐẤT cột "Loai xe" */
+    String vehicleTypeCode;
     String vehicleNumber;
     Long categoryId;
     String categoryName;

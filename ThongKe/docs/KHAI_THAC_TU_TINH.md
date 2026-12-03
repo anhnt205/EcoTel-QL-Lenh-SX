@@ -58,8 +58,8 @@ Phiếu cũ vẫn giữ nguyên các giá trị đó, kể cả khi sửa qua fo
 |---|---|
 | Mô hình (tạm tính) | Tra **danh mục Mô hình** như form Than, × hệ số Roda, rồi làm tròn 2 chữ số |
 | Tổng m3 | Mô hình × Số chuyến |
-| Bùn nguyên khối (m3) | **Từ 2026-12-04:** CHỈ dòng chủng loại hàng bùn (nhóm DATBU: B.TRON, B.TRON.CN, B.chan, B.Chan.CN; hoặc tên bắt đầu "Bùn") = **Mô hình × Roda × Số chuyến** (= Tổng m3, nên Đất nguyên khối = 0). Dòng khác = 0. (Trước đó: theo danh mục Hệ số tách bùn theo xe — không còn dùng để tính) |
-| Bùn khối rời | Như Bùn nguyên khối |
+| Bùn nguyên khối (m3) | Bùn nguyên khối (m3/chuyến) ở **danh mục Hệ số tách bùn theo xe** (Số xe + Chủng loại hàng, tháng) × Số chuyến × hệ số Roda. Không có dòng hệ số thì bằng 0. Đúng công thức cột P sheet ĐẤT Book3 (2026-12-04 chủ dự án xác nhận "tính giống như book 3") |
+| Bùn khối rời | Tương tự, dùng giá trị Bùn khối rời (m3/chuyến) — cột Q sheet ĐẤT |
 | Đất nguyên khối (m3) | Tổng m3 − Bùn nguyên khối |
 | Đơn vị QLTB, Chủng loại xe | Lấy theo Số xe |
 | Nhóm tầng | Như form Than |
