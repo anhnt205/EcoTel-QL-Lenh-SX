@@ -398,15 +398,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // ── DÁN thẳng vào bảng (Ctrl+V nhiều ô/nhiều dòng copy từ Excel): điền từ ô đang đứng, tự THÊM DÒNG cho đủ số dòng dán ──
   // Các ô cách nhau bằng Tab, dòng cách nhau bằng xuống dòng; thứ tự cột dán = thứ tự cột ĐANG HIỆN của bảng (cột tự động xám
   // KHÔNG chiếm chỗ — chỉ đổ vào cột nhập liệu, xem pasteColumnsFrom; 2026-12-03 lỗi không nhận Số thẻ lương).
-  const handlePaste = (e: React.ClipboardEvent<HTMLElement>) => {
-    const raw = e.clipboardData.getData("text/plain");
-    const text = raw.replace(/\r/g, "").replace(/\n+$/, "");
-    if (!/[\t\n]/.test(text)) return; // một ô → để ô tự dán như thường
-    const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
-    if (!td) return;
-    e.preventDefault();
-    doPaste(text, td);
-  };
+  // Bắt sự kiện dán: MỘT chỗ duy nhất (window, pha capture) — xem useEffect "onDocPaste" bên dưới.
   /** Điền lưới dán `text` bắt đầu từ ô `td` (dòng/cột lấy từ data-r/data-c). Dùng chung cho dán vào ô nhập và dán khi đang đứng ở ô CHỌN (Năm/Tháng/Ngày/Ca…). */
   const doPaste = (text: string, td: HTMLElement) => {
     const r0 = Number(td.dataset.r);
@@ -737,19 +729,25 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   pasteRef.current = doPaste;
   useEffect(() => {
     if (!isOpen) return;
+    // 2026-12-03 (chủ dự án: "lúc ấn paste, lúc ấn paste as plain text mới được"): MỘT điểm bắt dán duy nhất ở pha capture của
+    // window (chạy TRƯỚC mọi xử lý dán khác) — Ctrl+V từ Excel (clipboard có cả ảnh + HTML) và "dán dạng văn bản thuần" đi cùng
+    // một đường doPaste, chỉ lấy phần chữ (text/plain).
     const onDocPaste = (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
-      const a = document.activeElement as HTMLElement | null;
-      if (!a || !wrapRef.current?.contains(a)) return;
-      const td = a.closest("td[data-c]") as HTMLElement | null;
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const act = document.activeElement as HTMLElement | null;
+      const src = act && wrap.contains(act) ? act : (e.target as HTMLElement | null);
+      if (!src || !wrap.contains(src)) return;
+      const td = src.closest("td[data-c]") as HTMLElement | null;
       if (!td) return;
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
-      if (!/[\t\n]/.test(text)) return;
+      if (!/[\t\n]/.test(text)) return; // một ô → để ô tự dán như thường
       e.preventDefault();
+      e.stopImmediatePropagation();
       pasteRef.current(text, td);
     };
-    document.addEventListener("paste", onDocPaste);
-    return () => document.removeEventListener("paste", onDocPaste);
+    window.addEventListener("paste", onDocPaste, true);
+    return () => window.removeEventListener("paste", onDocPaste, true);
   }, [isOpen]);
 
   // 2026-12-03 (chủ dự án): "Thêm dòng (Enter) khi ấn Enter sẽ thêm dòng", "bỏ nút Lưu & Thêm mới, nút Lưu > Xác nhận"
@@ -896,7 +894,6 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                   </tr>
                 </thead>
                 <tbody
-                  onPaste={handlePaste}
                   onKeyDown={onCellKeyDown}
                   onFocusCapture={(e) => {
                     const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;

@@ -482,14 +482,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   };
 
   // ── Dán thẳng vào bảng (nhiều ô/nhiều dòng từ Excel) ────────────────────────────────
-  const handlePaste = (e: React.ClipboardEvent<HTMLElement>) => {
-    const text = e.clipboardData.getData("text/plain").replace(/\r/g, "").replace(/\n+$/, "");
-    if (!/[\t\n]/.test(text)) return;
-    const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
-    if (!td) return;
-    e.preventDefault();
-    doPaste(text, td);
-  };
+  // Bắt sự kiện dán: MỘT chỗ duy nhất (window, pha capture) — xem useEffect "onDocPaste" bên dưới.
   /** Điền lưới dán `text` từ ô `td`; cột tự tính bị bỏ qua (giữ đúng vị trí cột như Excel cùng bố cục). */
   const doPaste = (text: string, td: HTMLElement) => {
     const r0 = Number(td.dataset.r);
@@ -759,19 +752,24 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   pasteRef.current = doPaste;
   useEffect(() => {
     if (!isOpen) return;
+    // 2026-12-03 (như form Vận tải): MỘT điểm bắt dán duy nhất ở pha capture của window — Ctrl+V từ Excel (có cả ảnh + HTML) và
+    // "dán dạng văn bản thuần" đi cùng một đường doPaste, chỉ lấy phần chữ.
     const onDocPaste = (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
-      const a = document.activeElement as HTMLElement | null;
-      if (!a || !wrapRef.current?.contains(a)) return;
-      const td = a.closest("td[data-c]") as HTMLElement | null;
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const act = document.activeElement as HTMLElement | null;
+      const src = act && wrap.contains(act) ? act : (e.target as HTMLElement | null);
+      if (!src || !wrap.contains(src)) return;
+      const td = src.closest("td[data-c]") as HTMLElement | null;
       if (!td) return;
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
       if (!/[\t\n]/.test(text)) return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       pasteRef.current(text, td);
     };
-    document.addEventListener("paste", onDocPaste);
-    return () => document.removeEventListener("paste", onDocPaste);
+    window.addEventListener("paste", onDocPaste, true);
+    return () => window.removeEventListener("paste", onDocPaste, true);
   }, [isOpen]);
 
   // 2026-12-03 (chủ dự án: "Áp cho Khai thác" — như form Vận tải): Enter thêm dòng, bỏ Lưu & Thêm mới (F2), Lưu → Xác nhận
@@ -890,7 +888,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                     </tr>
                   </thead>
                   <tbody
-                    onPaste={handlePaste}
                     onKeyDown={onCellKeyDown}
                     onFocusCapture={(e) => {
                       const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
