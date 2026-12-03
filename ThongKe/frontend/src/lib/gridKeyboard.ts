@@ -36,12 +36,16 @@ function isFocusableControl(el: HTMLElement): boolean {
   if (isInput(el)) return !NON_TEXT_INPUT.has(el.type) || el.type === "checkbox";
   if (isTextarea(el) || isSelect(el)) return true;
   if (el.isContentEditable) return true;
-  return el.tagName === "BUTTON" && el.getAttribute("role") === "combobox";
+  return el.tagName === "BUTTON" && (el.getAttribute("role") === "combobox" || el.hasAttribute("data-grid-fill"));
 }
+
+/** Ô chọn tự vẽ (không phải <select>/<input>) — đánh dấu `data-grid-fill`, nhận giá trị dán qua sự kiện `grid-fill`. */
+const FILL_HOST = "[data-grid-fill]";
+const CONTROLS = `input, textarea, select, button[role='combobox'], button${FILL_HOST}, [contenteditable='true']`;
 
 /** Điều khiển ĐẦU TIÊN trong ô có thể nhảy tới (bỏ ô ẩn/đóng băng). */
 function firstControl(cell: Element): HTMLElement | null {
-  const list = cell.querySelectorAll<HTMLElement>("input, textarea, select, button[role='combobox'], [contenteditable='true']");
+  const list = cell.querySelectorAll<HTMLElement>(CONTROLS);
   for (const el of Array.from(list)) {
     if (!isFocusableControl(el) || !visible(el)) continue;
     if (isInput(el) && el.readOnly) continue;
@@ -52,11 +56,11 @@ function firstControl(cell: Element): HTMLElement | null {
 
 /** Ô có chứa ô nhập (kể cả loại chưa hỗ trợ dán) → chiếm một vị trí cột khi dán. */
 function isSlotCell(cell: Element): boolean {
-  const list = cell.querySelectorAll<HTMLElement>("input, textarea, select, button[role='combobox'], [contenteditable='true']");
+  const list = cell.querySelectorAll<HTMLElement>(`${CONTROLS}, ${FILL_HOST}`);
   for (const el of Array.from(list)) {
     if (isInput(el) && (NON_TEXT_INPUT.has(el.type) || el.readOnly)) continue;
-    if ((el as HTMLInputElement).disabled) continue;
-    if (el.tagName === "BUTTON" && el.getAttribute("role") !== "combobox") continue;
+    if ((el as HTMLInputElement).disabled || el.getAttribute("aria-disabled") === "true") continue;
+    if (el.tagName === "BUTTON" && el.getAttribute("role") !== "combobox" && !el.hasAttribute("data-grid-fill")) continue;
     return true;
   }
   return false;
@@ -278,9 +282,9 @@ function coerce(el: HTMLElement, raw: string): string {
 function fillControl(el: HTMLElement, raw: string): boolean {
   // Ô chọn tuỳ biến (RefSelect…) tự nhận giá trị dán qua sự kiện `grid-fill` và tự khớp theo mã/tên
   if (el.hasAttribute("data-grid-fill")) {
-    if ((el as HTMLButtonElement).disabled) return false;
-    el.dispatchEvent(new CustomEvent("grid-fill", { detail: raw }));
-    return true;
+    if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") return false;
+    // ô chọn gọi preventDefault() khi chữ dán không khớp lựa chọn nào → dispatchEvent trả false
+    return el.dispatchEvent(new CustomEvent("grid-fill", { detail: raw, cancelable: true }));
   }
   if (isInput(el)) {
     if (NON_TEXT_INPUT.has(el.type) || el.readOnly || el.disabled) return false;
@@ -304,9 +308,13 @@ function fillControl(el: HTMLElement, raw: string): boolean {
     const key = raw.trim().toLowerCase();
     // khớp theo giá trị, nhãn, hoặc MÃ đứng đầu nhãn dạng "mã - tên" (ô chọn danh mục hiện "mã - tên")
     const opts = Array.from(el.options);
+    // …hoặc PHẦN TÊN sau "mã - " (copy từ Excel thường là tên), bỏ dấu chấm cuối; phần so lỏng phải khớp DUY NHẤT
+    const n = (s: string) => s.trim().toLowerCase().replace(/[.\s]+$/, "");
+    const loose = opts.filter((o) => o.value !== "" && (n(o.text.split(" - ")[0]) === n(key) || (o.text.includes(" - ") && n(o.text.split(" - ").slice(1).join(" - ")) === n(key))));
     const opt =
       opts.find((o) => o.value.toLowerCase() === key || o.text.trim().toLowerCase() === key) ??
-      opts.find((o) => o.text.trim().toLowerCase().startsWith(`${key} - `));
+      opts.find((o) => o.text.trim().toLowerCase().startsWith(`${key} - `)) ??
+      (loose.length === 1 ? loose[0] : undefined);
     if (!opt) return key === "" ? ((el.value = ""), el.dispatchEvent(new Event("change", { bubbles: true })), true) : false;
     if (el.value === opt.value) return true;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(el, opt.value);
@@ -318,11 +326,12 @@ function fillControl(el: HTMLElement, raw: string): boolean {
 
 /** Mọi ô điều khiển có thể điền trong ô bảng (thường chỉ một). */
 function fillableIn(cell: Element): HTMLElement | null {
-  const list = cell.querySelectorAll<HTMLElement>("input, textarea, select, [data-grid-fill]");
+  const list = cell.querySelectorAll<HTMLElement>(`input, textarea, select, ${FILL_HOST}`);
   for (const el of Array.from(list)) {
     if (isInput(el) && (NON_TEXT_INPUT.has(el.type) || el.readOnly)) continue;
     if ((el as HTMLInputElement).disabled) continue;
-    return el;
+    // ô nhập NẰM TRONG một ô chọn tự vẽ (vd ô gõ tìm của ô chọn nhiều) → điền qua chính ô chọn đó
+    return (el.parentElement?.closest(FILL_HOST) as HTMLElement | null) ?? el;
   }
   return null;
 }
@@ -409,22 +418,42 @@ async function pasteIntoGrid(startInput: HTMLElement, matrix: string[][]) {
   if (added) msg += `, tự thêm ${added} dòng`;
   toast.success(msg);
   if (missing > 0) toast.warning(`Bảng không có nút "Thêm dòng" nên ${missing} dòng cuối chưa có chỗ để dán.`);
-  if (skipped > 0) toast.info(`${skipped} ô thuộc loại chọn từ danh sách/ô ngày nên chưa tự điền — nhập tay các ô này.`);
+  if (skipped > 0) toast.info(`${skipped} ô chưa điền được (không khớp lựa chọn nào trong danh sách, hoặc là ô ngày) — kiểm tra/nhập tay các ô này.`);
+}
+
+/**
+ * Ô đích của lần dán: ô đang đứng (sự kiện dán của ô CHỌN — <select>, nút chọn tự vẽ — có khi bắn vào `body`, nên lấy cả
+ * `document.activeElement`). Ô nằm trong một ô chọn tự vẽ (`data-grid-fill`) → trả về chính ô chọn đó.
+ */
+function pasteTarget(e: ClipboardEvent): HTMLElement | null {
+  const t = e.target as HTMLElement | null;
+  const act = document.activeElement as HTMLElement | null;
+  const el = t && t !== document.body && t.closest?.("td") ? t : act && act !== document.body ? act : null;
+  if (!el || !el.closest("td")) return null;
+  return (el.closest(FILL_HOST) as HTMLElement | null) ?? el;
 }
 
 function onPaste(e: ClipboardEvent) {
   if (e.defaultPrevented || pasting) return;
-  const t = e.target as HTMLElement | null;
-  if (!t || !(isInput(t) || isTextarea(t))) return;
-  if (isTextarea(t)) return; // ô nhiều dòng: dán nguyên văn
-  if (NON_TEXT_INPUT.has(t.type) || t.readOnly || t.disabled) return;
-  if (!t.closest("td")) return;
+  const t = pasteTarget(e);
+  if (!t) return;
   if (t.closest("[data-grid-paste='off']")) return;
+  const fillHost = t.hasAttribute("data-grid-fill");
+  if (isTextarea(t)) return; // ô nhiều dòng: dán nguyên văn
+  if (isInput(t) && (NON_TEXT_INPUT.has(t.type) || t.readOnly || t.disabled)) return;
+  if (!isInput(t) && !isSelect(t) && !fillHost) return; // nút/ô khác: không phải ô nhập liệu
 
   const text = e.clipboardData?.getData("text/plain") ?? "";
   if (!text || Array.from(e.clipboardData?.files ?? []).length > 0) return; // ảnh → để cửa sổ "Nhập liệu thông minh" lo
   const body = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n$/, "");
-  if (!body.includes("\t") && !body.includes("\n")) return; // một giá trị đơn → dán thường
+  if (!body.includes("\t") && !body.includes("\n")) {
+    // một giá trị đơn: ô gõ chữ tự dán như thường; ô CHỌN (trình duyệt không dán vào <select>/nút) → chọn mục khớp giá trị dán
+    if (isInput(t)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!fillControl(t, body)) toast.info(`Không có lựa chọn nào khớp "${body.trim()}" trong ô này.`);
+    return;
+  }
 
   e.preventDefault();
   e.stopPropagation();

@@ -742,7 +742,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       const td = src.closest("td[data-c]") as HTMLElement | null;
       if (!td) return;
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
-      if (!/[\t\n]/.test(text)) return; // một ô → để ô tự dán như thường
+      // một ô → để ô tự dán như thường; riêng ô CHỌN <select> (Roda) trình duyệt không dán vào được → điền qua doPaste
+      if (!/[\t\n]/.test(text) && !(src.tagName === "SELECT" && text.trim())) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       pasteRef.current(text, td);

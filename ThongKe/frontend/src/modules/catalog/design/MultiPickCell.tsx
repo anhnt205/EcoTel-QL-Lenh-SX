@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Combobox,
   ComboboxChip,
@@ -37,6 +37,33 @@ export function MultiPickCell({
 }) {
   const anchor = useComboboxAnchor();
   const [input, setInput] = useState("");
+  // Dán (Ctrl+V tại ô, hoặc dán nhiều ô từ Excel qua bảng — lib/gridKeyboard) → sự kiện `grid-fill`: chữ "A, B" (cách nhau , ;)
+  // THAY danh sách đang chọn; mỗi mục khớp danh mục không phân biệt hoa thường, mẫu kết thúc bằng * giữ nguyên.
+  const hostRef = useRef<HTMLDivElement>(null);
+  const latest = useRef({ options, onChange });
+  latest.current = { options, onChange };
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const onFill = (e: Event) => {
+      const { options: opts, onChange: change } = latest.current;
+      const parts = splitPickList(String((e as CustomEvent).detail ?? ""));
+      const picked: string[] = [];
+      let missed = false;
+      for (const p of parts) {
+        const hit = opts.find((o) => o === p) ?? opts.find((o) => o.toLowerCase() === p.toLowerCase());
+        if (hit) picked.push(hit);
+        else if (/\*$/.test(p) && p.length > 1) picked.push(p);
+        else missed = true;
+      }
+      if (parts.length && !picked.length) return void e.preventDefault();
+      change(joinPickList(Array.from(new Set(picked))));
+      setInput("");
+      if (missed) e.preventDefault();
+    };
+    el.addEventListener("grid-fill", onFill);
+    return () => el.removeEventListener("grid-fill", onFill);
+  }, []);
   const selected = useMemo(() => splitPickList(value), [value]);
   const typedPattern = /\*$/.test(input.trim()) && input.trim().length > 1 ? input.trim() : null;
   const items = useMemo(
@@ -45,6 +72,7 @@ export function MultiPickCell({
   );
 
   return (
+    <div ref={hostRef} data-grid-fill="">
     <Combobox
       items={items}
       multiple
@@ -84,5 +112,6 @@ export function MultiPickCell({
         </ComboboxList>
       </ComboboxContent>
     </Combobox>
+    </div>
   );
 }
