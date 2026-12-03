@@ -38,7 +38,11 @@ import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLog
 type FlatRow = Record<string, string>;
 
 /** Cột ẩn sẵn (ít khi nhập) — người dùng bật lại ở nút ẩn/hiện cột (2026-12-03). */
-export const TRANSPORT_DEFAULT_HIDDEN = ["averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount"];
+// 2026-12-03 (chủ dự án): "ẩn cột Roda nhé, để mặc định là Đủ tải, ẩn cột ngày mưa/ xe bổ túc, cần thì user tick hiện"
+export const TRANSPORT_DEFAULT_HIDDEN = [
+  "averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
+  "loadStatus", "isTraineeVehicle", "isRainyDay",
+];
 
 const uid = () =>`r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 /** Dòng mới: Năm + Tháng chọn sẵn theo thời gian hiện tại (chỉnh được); Ngày để trống cho người nhập chọn (mỗi dòng một ngày). */
@@ -288,8 +292,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   );
   // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy); chỉ số cột (dán Excel, điền/chép cột) theo cột ĐANG HIỆN.
   // 2026-12-03 (chủ dự án): "sẽ tạm ẩn những cột này, khi nào cần người dùng sẽ vào nút chỉnh ẩn cột để bật lên, vì những cột
-  // này cũng ít khi nhập" — ẩn sẵn Nâng tải bình quân, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Đổi khoá (.v2) để áp cho cả máy đã từng chỉnh.
-  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols.v2", TRANSPORT_DEFAULT_HIDDEN);
+  // này cũng ít khi nhập" — ẩn sẵn Nâng tải bình quân, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Đổi khoá (.v3 — thêm Roda, Xe bổ túc, Ngày mưa) để áp cho cả máy đã từng chỉnh.
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols.v3", TRANSPORT_DEFAULT_HIDDEN);
   const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
