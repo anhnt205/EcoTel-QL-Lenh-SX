@@ -329,7 +329,13 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy). Mọi chỉ số cột (dán Excel, điền/chép cột, Enter xuống
   // dòng) tính trên các cột ĐANG HIỆN — dán từ Excel khớp đúng các cột nhìn thấy.
   const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.mining.hiddenCols");
-  const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
+  // 2026-12-03 (chủ dự án: "b.tron là đất thì phải nhảy ra form đất chứ"): cột riêng Than / Đất (`only`) theo CHỦNG LOẠI HÀNG
+  // của các dòng — toàn Đất → ẩn cột Than; toàn Than → ẩn cột Đất; lẫn cả hai hoặc chưa chọn chủng loại hàng → hiện đủ.
+  const kindsKey = Array.from(new Set(rows.map((r) => cargoKind(r.material)).filter(Boolean))).sort().join(",");
+  const cols = useMemo(() => {
+    const kinds = kindsKey ? kindsKey.split(",") : [];
+    return visibleColumns(allCols, hiddenCols).filter((c) => !c.only || kinds.length === 0 || kinds.includes(c.only));
+  }, [allCols, hiddenCols, kindsKey]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
   // ── Tra id theo mã/tên ──────────────────────────────────────────────────────────────
@@ -785,6 +791,11 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
   const renderCell = (r: FlatRow, c: Col) => {
     const v = r[c.key] ?? "";
+    // ô riêng Than/Đất không thuộc loại của dòng này (bảng đang lẫn cả hai loại) → khoá, để trống
+    if (c.only) {
+      const k = cargoKind(r.material);
+      if (k && k !== c.only) return <div className="h-8 w-full rounded bg-gray-100 dark:bg-gray-800" title={c.only === "THAN" ? "Chỉ dùng cho Than" : "Chỉ dùng cho Đất"} />;
+    }
     switch (c.kind) {
       case "year":
       case "month":
