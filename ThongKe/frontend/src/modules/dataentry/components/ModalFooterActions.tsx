@@ -13,6 +13,8 @@ interface ModalFooterActionsProps {
   hideSaveAndNew?: boolean;
   /** Nhãn nút lưu chính thay cho "Lưu" (form Vận tải 2026-12-03: "Xác nhận"). */
   saveLabel?: string;
+  /** false = không ghi "(F5)" trên nút lưu chính (Vận tải + Khai thác 2026-12-03: "Xác nhận thôi, bỏ F5 đi"). */
+  showSaveHotkey?: boolean;
 }
 
 export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
@@ -24,6 +26,7 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
   onSave,
   hideSaveAndNew = false,
   saveLabel = "Lưu",
+  showSaveHotkey = true,
 }) => {
   return (
     <>
@@ -65,8 +68,8 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
         {isSaving
           ? "Đang lưu..."
           : sessionsCount > 1
-            ? `${saveLabel} (${sessionsCount} bản ghi) (F5)`
-            : `${saveLabel} (F5)`}
+            ? `${saveLabel} (${sessionsCount} bản ghi)${showSaveHotkey ? " (F5)" : ""}`
+            : `${saveLabel}${showSaveHotkey ? " (F5)" : ""}`}
       </Button>
     </>
   );

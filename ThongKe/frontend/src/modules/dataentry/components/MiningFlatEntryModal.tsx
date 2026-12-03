@@ -772,7 +772,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     return () => document.removeEventListener("paste", onDocPaste);
   }, [isOpen]);
 
-  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave });
+  // 2026-12-03 (chủ dự án: "Áp cho Khai thác" — như form Vận tải): Enter thêm dòng, bỏ Lưu & Thêm mới (F2), Lưu → Xác nhận
+  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave, noSaveAndNew: true, enterAddsRow: true, noSaveHotkey: true });
 
   // ── Hiển thị ô ──────────────────────────────────────────────────────────────────────
   const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
@@ -850,7 +851,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={addRow} className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold">
                   <Plus className="w-3.5 h-3.5" />
-                  Thêm dòng (F3)
+                  Thêm dòng (Enter)
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setSmartOpen(true)} className="h-8 text-xs gap-1.5 border-amber-500 text-amber-700 hover:bg-amber-50 font-semibold">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -995,7 +996,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           </div>
 
           <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 gap-2">
-            <ModalFooterActions mode={mode} sessionsCount={filledCount} isSaving={saving} onCancel={onClose} onSaveAndNew={() => handleSave(true)} onSave={() => handleSave(false)} />
+            <ModalFooterActions mode={mode} sessionsCount={filledCount} isSaving={saving} onCancel={onClose} onSaveAndNew={() => handleSave(true)} onSave={() => handleSave(false)} hideSaveAndNew saveLabel="Xác nhận" showSaveHotkey={false} />
           </DialogFooter>
         </DialogContent>
       </Dialog>

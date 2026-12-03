@@ -753,7 +753,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   }, [isOpen]);
 
   // 2026-12-03 (chủ dự án): "Thêm dòng (Enter) khi ấn Enter sẽ thêm dòng", "bỏ nút Lưu & Thêm mới, nút Lưu > Xác nhận"
-  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave, noSaveAndNew: true, enterAddsRow: true });
+  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave, noSaveAndNew: true, enterAddsRow: true, noSaveHotkey: true });
 
   // ── Hiển thị ô ─────────────────────────────────────────────────────────────────────
   const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
@@ -1007,7 +1007,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               onSaveAndNew={() => handleSave(true)}
               onSave={() => handleSave(false)}
               hideSaveAndNew
-              saveLabel="Xác nhận"
+              saveLabel="Xác nhận" showSaveHotkey={false}
             />
           </DialogFooter>
         </DialogContent>
