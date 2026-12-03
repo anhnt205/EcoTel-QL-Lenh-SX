@@ -7,6 +7,8 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { SearchSelect } from "@/components/ui/search-select";
 import { toRefOptions, type RefOption } from "./design/refLookup";
 import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import api from "@/config/api.config";
 import { createCatalogService } from "./catalogService";
 import type { CatalogConfig, CatalogField } from "./types";
@@ -72,6 +74,25 @@ export function CatalogFormModal({
   );
 
   const [rows, setRows] = useState<Row[]>([emptyRow(fields)]);
+  // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác
+  const { focusedRow, onFocusCapture } = useFocusedRow();
+  // Kiểu ô giống nhau mới chép sang nhau được; ô chọn thì phải cùng nguồn danh sách (id của danh mục này
+  // không có nghĩa ở danh mục khác).
+  const sameKind = (a: CatalogField, b: CatalogField) => {
+    const kind = (f: CatalogField) => (f.type === "select" ? `select:${f.optionsPath ?? JSON.stringify(f.options ?? [])}` : f.type === "date" ? "date" : "text");
+    return kind(a) === kind(b);
+  };
+  const fillColumn = (f: CatalogField) => {
+    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(r[f.key]));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
+    setRows((prev) => fillColumnRows(prev, src, [f.key]));
+    toast.success(`Đã điền cả cột "${f.label}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (f: CatalogField, dstKey: string) => {
+    const d = fields.find((x) => x.key === dstKey);
+    setRows((prev) => copyColumnRows(prev, f.key, dstKey).map((r) => ({ ...r, [dstKey]: r[dstKey] ?? "" })));
+    toast.success(`Đã chép cột "${f.label}" sang cột "${d?.label ?? dstKey}".`);
+  };
   // Không reset theo `open`: giữ nguyên lựa chọn toàn màn hình giữa các lần
   // mở modal trong cùng phiên xem — danh mục nhiều cột thì không phải bấm
   // lại mỗi lần "Thêm mới".
@@ -364,6 +385,14 @@ export function CatalogFormModal({
                     >
                       {f.label}
                       {f.required && <span className="text-red-500"> *</span>}
+                      {!isEdit && (
+                        <ColumnFillMenu
+                          label={f.label}
+                          onFill={() => fillColumn(f)}
+                          copyTargets={fields.filter((x) => x.key !== f.key && sameKind(f, x)).map((x) => ({ key: x.key, label: x.label }))}
+                          onCopyTo={(k) => copyColumn(f, k)}
+                        />
+                      )}
                     </th>
                   ))}
                   {!isEdit && (
@@ -371,7 +400,7 @@ export function CatalogFormModal({
                   )}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {rows.map((row, idx) => (
                   <tr
                     key={idx}

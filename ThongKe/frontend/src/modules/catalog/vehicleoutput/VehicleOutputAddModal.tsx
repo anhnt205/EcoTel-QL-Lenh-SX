@@ -7,6 +7,8 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { normText } from "../design/quickLoad";
 import "@/styles/catalog-design.css";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import api from "@/config/api.config";
 import { versionLabelOf } from "./VehicleOutputYearTable";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix/matrixService";
@@ -90,6 +92,8 @@ export function VehicleOutputAddModal({
 
   // Kéo thả đổi vị trí dòng cung độ (setDistances ổn định nên gọi hook ở đây, trước early return)
   const dnd = useRowDnD((f, t) => setDistances((prev) => moveItem(prev, f, t)));
+  // Menu "⋯" ở tiêu đề nhóm cột (điền cả cột / chép cột) — hook phải gọi TRƯỚC early return
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   const idRef = useRef(0);
   const nextId = () => ++idRef.current;
@@ -276,6 +280,38 @@ export function VehicleOutputAddModal({
 
   const setCellValue = (distance: string, groupId: number, value: string) =>
     setValues((prev) => ({ ...prev, [distance]: { ...(prev[distance] ?? {}), [groupId]: value } }));
+
+  // ── Menu "⋯" ở tiêu đề nhóm cột: một nhóm cột = một cột giá trị; điền/chép áp cho mọi dòng Cung độ ──
+  // (dòng Cung độ đang gõ dở — khoá "" — bỏ qua: giá trị của nó sẽ mất khi chốt cung độ)
+  const groupLabel = (g: ColumnGroup, i: number) => (g.rawKey || (g.vehicleTypeCode && g.classification) ? groupKey(g) : `Cột ${i + 1}`);
+  const fillGroup = (g: ColumnGroup, gi: number) => {
+    const src = pickSourceRow(distances, focusedRow.current, (d) => d !== "" && isFilled(values[d]?.[g.id]));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${groupLabel(g, gi)}" có giá trị để điền.`);
+    const v = values[distances[src]][g.id];
+    setValues((prev) => {
+      const out = { ...prev };
+      distances.forEach((d) => {
+        if (d !== "") out[d] = { ...(out[d] ?? {}), [g.id]: v };
+      });
+      return out;
+    });
+    toast.success(`Đã điền cả cột "${groupLabel(g, gi)}" theo dòng ${src + 1}.`);
+  };
+  const copyGroup = (g: ColumnGroup, gi: number, dstId: string) => {
+    const di = groups.findIndex((x) => String(x.id) === dstId);
+    if (di < 0) return;
+    const dst = groups[di];
+    setValues((prev) => {
+      const out = { ...prev };
+      distances.forEach((d) => {
+        if (d !== "") out[d] = { ...(out[d] ?? {}), [dst.id]: prev[d]?.[g.id] ?? "" };
+      });
+      return out;
+    });
+    toast.success(`Đã chép cột "${groupLabel(g, gi)}" sang cột "${groupLabel(dst, di)}".`);
+  };
+  /** Có ít nhất một dòng Cung độ để điền/chép. */
+  const hasRows = distances.some((d) => d !== "");
 
   // ── Nhập nhanh (ảnh/Excel) ───────────────────────────────────────────────
   /** Tiêu đề cột trong bảng nguồn → khoá cột: "<xe> <DAT|Than|Đất> [CS|KC]" (cách nhau bằng dấu chấm/cách/gạch dưới); xe phải có trong danh mục. */
@@ -623,7 +659,7 @@ export function VehicleOutputAddModal({
                   </th>
                 </tr>
                 <tr>
-                  {groups.map((g) => (
+                  {groups.map((g, gi) => (
                     <th key={g.id} className="fa-sub">
                       <div className="vo-grouphead vo-stack">
                         {g.rawKey ? (
@@ -664,8 +700,18 @@ export function VehicleOutputAddModal({
                             </select>
                           </>
                         )}
-                        {!isEdit && (
+                        {(!isEdit || hasRows) && (
                         <span className="time-actions">
+                          {hasRows && (
+                            <ColumnFillMenu
+                              label={groupLabel(g, gi)}
+                              onFill={() => fillGroup(g, gi)}
+                              copyTargets={groups.length > 1 ? groups.flatMap((x, xi) => (x.id === g.id ? [] : [{ key: String(x.id), label: groupLabel(x, xi) }])) : undefined}
+                              onCopyTo={(k) => copyGroup(g, gi, k)}
+                            />
+                          )}
+                          {!isEdit && (
+                            <>
                           <button className="icon-mini" title="Thêm nhóm vào bên phải" aria-label="Thêm nhóm vào bên phải" onClick={() => addGroupAfter(g.id)}>
                             <DIcon name="plus" />
                           </button>
@@ -674,6 +720,8 @@ export function VehicleOutputAddModal({
                               <DIcon name="x" />
                             </button>
                           )}
+                            </>
+                          )}
                         </span>
                         )}
                       </div>
@@ -681,7 +729,7 @@ export function VehicleOutputAddModal({
                   ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {distances.length === 0 && (
                   <>
                     <tr className="entry-ghost">

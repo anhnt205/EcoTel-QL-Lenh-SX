@@ -7,6 +7,8 @@ import ViewGrid, { ColumnsMenuButton, type ViewColumn } from "../design/ViewGrid
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
 import {
   Combobox,
@@ -413,6 +415,8 @@ export function ModelAddModal({
     (k) => ({ time: 370, code: 120, name: 100, note: 170 } as Record<string, number>)[k] ?? 100,
     48,
   );
+  // Menu "⋯" ở tiêu đề cột: dòng đang đứng = chỉ số PHẲNG (mã hàng × khoảng thời gian), gắn qua `data-r` ở mỗi <tr>
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx. Chưa chọn mã hàng / chủng loại xe nào = chưa nhập gì.
   const draftValue = useMemo(() => ({ year, excavationAreaId, cargoCodes, vehicleCodes, rows }), [year, excavationAreaId, cargoCodes, vehicleCodes, rows]);
@@ -566,6 +570,33 @@ export function ModelAddModal({
       ),
     );
 
+  /**
+   * Menu "⋯" — điền cả cột: mọi khoảng thời gian của mọi dòng lấy giá trị ở dòng đang đứng (hoặc dòng đầu có giá trị).
+   * `colKey`: "time" (Từ–Đến), "note", hoặc mã chủng loại xe (cột giá trị của xe đó).
+   */
+  const fillColumn = (colKey: string, label: string) => {
+    const get = (p: SubPeriod) => (colKey === "time" ? (isFilled(p.effectiveFrom) && isFilled(p.effectiveTo) ? p.effectiveFrom : "") : colKey === "note" ? p.note : p.values[colKey]);
+    const flat = rows.flatMap((r) => r.periods);
+    const src = pickSourceRow(flat, focusedRow.current, (p) => isFilled(get(p)));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
+    const s = flat[src];
+    const apply = (p: SubPeriod): SubPeriod =>
+      colKey === "time"
+        ? { ...p, effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo }
+        : colKey === "note"
+          ? { ...p, note: s.note }
+          : { ...p, values: { ...p.values, [colKey]: s.values[colKey] } };
+    setRows((prev) => prev.map((r) => ({ ...r, periods: r.periods.map(apply) })));
+    toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
+  };
+  /** Chép cả cột giá trị của một chủng loại xe sang cột của chủng loại xe khác (trên từng khoảng thời gian). */
+  const copyVehicleColumn = (srcKey: string, dstKey: string) => {
+    setRows((prev) =>
+      prev.map((r) => ({ ...r, periods: r.periods.map((p) => ({ ...p, values: { ...p.values, [dstKey]: p.values[srcKey] ?? "" } })) })),
+    );
+    toast.success(`Đã chép cột "${srcKey}" sang cột "${dstKey}".`);
+  };
+
   /** Tách MỘT khoảng thành hai khoảng liền kề, chia đôi theo ngày — xem `DensityAddModal.splitPeriod`. */
   const splitPeriod = (rowId: number, periodId: number) =>
     setRows((prev) =>
@@ -708,6 +739,9 @@ export function ModelAddModal({
   const shownVehicleCols = activeColumns.filter((k) => !hid(k));
   const headRows = 2;
   const shownWidth = modelCols.reduce((s, c) => (hid(c.key) ? s : s + layout.widthOf(c.key)), 0);
+  /** Chỉ số phẳng của khoảng đầu tiên mỗi dòng — cho `data-r` (dòng nguồn của "Điền cả cột"). */
+  const rowBase: number[] = [];
+  rows.reduce((n, r) => (rowBase.push(n), n + r.periods.length), 0);
 
   return (
     <>
@@ -906,6 +940,7 @@ export function ModelAddModal({
                       <th key={c.key} rowSpan={headRows} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
                         {c.label}
                         {c.key === "code" ? " *" : ""}
+                        {c.key === "time" && <ColumnFillMenu label={c.label} onFill={() => fillColumn("time", c.label)} />}
                         <ColResizer colKey={c.key} layout={layout} />
                       </th>
                     ))}
@@ -914,6 +949,7 @@ export function ModelAddModal({
                     </th>
                     <th rowSpan={headRows} hidden={hid("note")} style={{ position: "relative" }}>
                       Ghi chú
+                      <ColumnFillMenu label="Ghi chú" onFill={() => fillColumn("note", "Ghi chú")} />
                       <ColResizer colKey="note" layout={layout} />
                     </th>
                   </tr>
@@ -922,6 +958,12 @@ export function ModelAddModal({
                       shownVehicleCols.map((k) => (
                         <th key={k} style={{ position: "relative", textAlign: "center" }}>
                           {k}
+                          <ColumnFillMenu
+                            label={k}
+                            onFill={() => fillColumn(k, k)}
+                            copyTargets={shownVehicleCols.length > 1 ? shownVehicleCols.filter((x) => x !== k).map((x) => ({ key: x, label: x })) : undefined}
+                            onCopyTo={(dst) => copyVehicleColumn(k, dst)}
+                          />
                           <ColResizer colKey={k} layout={layout} />
                         </th>
                       ))
@@ -930,7 +972,7 @@ export function ModelAddModal({
                     )}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody onFocusCapture={onFocusCapture}>
                   {rows.length === 0 && (
                     <>
                       <tr className="entry-ghost">
@@ -951,7 +993,7 @@ export function ModelAddModal({
                   )}
                   {rows.map((r, ri) =>
                     r.periods.map((p, pi) => (
-                      <tr key={p.id} {...dnd.rowProps(ri)}>
+                      <tr key={p.id} data-r={rowBase[ri] + pi} {...dnd.rowProps(ri)}>
                         <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                           <div className="entry-stt" style={{ justifyContent: "center" }}>
                             {pi === 0 ? (

@@ -9,6 +9,9 @@ import { recognizeImage } from "../design/ocr";
 import { useQuickImportPaste } from "../design/useQuickImportPaste";
 import { normText } from "../design/quickLoad";
 import "@/styles/catalog-design.css";
+import { toast } from "sonner";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 
 import {
   DEFAULT_PARTS,
@@ -60,6 +63,7 @@ export function StdQuickImportDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   // GHÉP Ô SỐ → CỘT: mặc định ô số thứ n vào cột tích thứ n; người dùng chọn lại được khi nhận diện sai (-1 = bỏ ô đó)
   const [srcPos, setSrcPos] = useState<Record<string, number>>({});
@@ -259,15 +263,13 @@ export function StdQuickImportDialog({
   useQuickImportPaste({ onText: appendText, onImage: (img) => void runOcr(img), textareaRef: pasteRef, busy: !!busy });
 
   // sửa chữ khoá → tách lại từ đầu (bỏ các ô khoá đã gõ tay đè)
-  const setKey = (i: number, text: string) =>
-    setItems((prev) => prev.map((it, j) => (j === i ? (joinedMode ? { ...it, text, fieldOv: undefined } : { ...it, textOverride: text, fieldOv: undefined }) : it)));
+  const withKey = (it: Item, text: string): Item => (joinedMode ? { ...it, text, fieldOv: undefined } : { ...it, textOverride: text, fieldOv: undefined });
+  const setKey = (i: number, text: string) => setItems((prev) => prev.map((it, j) => (j === i ? withKey(it, text) : it)));
   /** Gõ tay một ô khoá (nhóm vỉa, nhóm tầng, máy xúc, ký hiệu bùn, khu vực xúc, hậu tố) khi máy tách sai. */
-  const setField = (i: number, key: keyof QuickRow["fields"], v: string) =>
-    setItems((prev) => prev.map((it, j) => (j === i ? { ...it, fieldOv: { ...it.fieldOv, [key]: v } } : it)));
-  const setNum = (i: number, c: number, v: string) =>
-    setItems((prev) =>
-      prev.map((it, j) => {
-        if (j !== i) return it;
+  const withField = (it: Item, key: keyof QuickRow["fields"], v: string): Item => ({ ...it, fieldOv: { ...it.fieldOv, [key]: v } });
+  const setField = (i: number, key: keyof QuickRow["fields"], v: string) => setItems((prev) => prev.map((it, j) => (j === i ? withField(it, key, v) : it)));
+  const setNum = (i: number, c: number, v: string) => setItems((prev) => prev.map((it, j) => (j === i ? withNum(it, c, v) : it)));
+  const withNum = (it: Item, c: number, v: string): Item => {
         if (!joinedMode) {
           const cells = [...it.cells];
           while (cells.length <= partCols.length + c) cells.push("");
@@ -278,8 +280,59 @@ export function StdQuickImportDialog({
         while (nums.length <= c) nums.push("");
         nums[c] = v;
         return { ...it, nums };
-      }),
+  };
+
+  // ── Menu "⋯" ở tiêu đề cột của bảng xem trước: điền cả cột theo ô đang chọn / chép cả cột sang cột khác ──
+  // Ghi qua đúng các hàm sửa ô ở trên (withKey/withField/withNum) để giữ nguyên cách tách lại khoá như khi gõ tay.
+  // Nhóm tầng + các ô số liệu chép qua lại được; mỗi ô khoá khác gắn danh mục riêng; ô "Nhóm vỉa + Máy xúc" là khoá ghép.
+  type FillCol = { id: string; label: string; kind: string; get: (i: number) => string; set: (it: Item, v: string) => Item };
+  const PART_LABELS: [keyof QuickRow["fields"], string][] = [
+    ["seamGroup", "Nhóm vỉa"],
+    ["benchGroup", "Nhóm tầng"],
+    ["excavator", "Máy xúc"],
+    ["mudMark", "Ký hiệu bùn"],
+    ["excavationArea", "Khu vực xúc"],
+    ["suffix", "Hậu tố"],
+  ];
+  const fillCols: FillCol[] = [
+    { id: "__key", label: "Nhóm vỉa + Máy xúc", kind: "key", get: (i) => views[i]?.text ?? "", set: (it, v) => withKey(it, v) },
+    ...PART_LABELS.map(([k, label]): FillCol => ({
+      id: k,
+      label,
+      kind: k === "benchGroup" ? "num" : `part:${k}`,
+      get: (i) => items[i]?.fieldOv?.[k] ?? parsed[i]?.row.fields[k] ?? "",
+      set: (it, v) => withField(it, k, v),
+    })),
+    ...valueCols.flatMap((c, ci): FillCol[] => {
+      const pos = posOf(c, ci);
+      if (pos < 0) return []; // cột "— bỏ qua —": ô bị khoá
+      return [{ id: `v:${c.key}`, label: `${c.group ? `${c.group} – ` : ""}${c.short ?? c.label}`, kind: "num", get: (i) => views[i]?.nums[pos] ?? "", set: (it, v) => withNum(it, pos, v) }];
+    }),
+  ];
+  const fillMenu = (id: string) => {
+    const col = fillCols.find((x) => x.id === id);
+    if (!col) return null;
+    const targets = fillCols.filter((x) => x.id !== id && x.kind === col.kind).map((x) => ({ key: x.id, label: x.label }));
+    return (
+      <ColumnFillMenu
+        label={col.label}
+        onFill={() => {
+          const src = pickSourceRow(parsed.map((_, i) => i), focusedRow.current, (i) => isFilled(col.get(i)));
+          if (src < 0) return void toast.error(`Chưa có ô nào của cột "${col.label}" có giá trị để điền.`);
+          const v = col.get(src);
+          setItems((prev) => prev.map((it, i) => (i === src ? it : col.set(it, v))));
+          toast.success(`Đã điền cả cột "${col.label}" theo dòng ${src + 1}.`);
+        }}
+        copyTargets={targets.length ? targets : undefined}
+        onCopyTo={(dstId) => {
+          const dst = fillCols.find((x) => x.id === dstId);
+          if (!dst) return;
+          setItems((prev) => prev.map((it, i) => dst.set(it, col.get(i))));
+          toast.success(`Đã chép cột "${col.label}" sang cột "${dst.label}".`);
+        }}
+      />
     );
+  };
 
   const th = { border: "1px solid #8fa9cc", padding: "5px 8px", fontSize: 13, background: "#e8f0fb", textAlign: "left" as const, whiteSpace: "nowrap" as const };
   const td = { border: "1px solid #b4c8e2", padding: "3px 6px", fontSize: 13, verticalAlign: "top" as const };
@@ -499,13 +552,13 @@ export function StdQuickImportDialog({
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
                     <tr>
                       <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, width: 56 }}>STT</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, minWidth: 260 }}>Nhóm vỉa + Máy xúc</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm vỉa</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm tầng</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Máy xúc</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Ký hiệu bùn</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Khu vực xúc</th>
-                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Hậu tố</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, minWidth: 260 }}>Nhóm vỉa + Máy xúc{fillMenu("__key")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm vỉa{fillMenu("seamGroup")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm tầng{fillMenu("benchGroup")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Máy xúc{fillMenu("excavator")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Ký hiệu bùn{fillMenu("mudMark")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Khu vực xúc{fillMenu("excavationArea")}</th>
+                      <th rowSpan={hasGroups ? 2 : 1} style={th}>Hậu tố{fillMenu("suffix")}</th>
                       {hasGroups
                         ? colGroups.map((g, gi) =>
                             g.group ? (
@@ -516,6 +569,7 @@ export function StdQuickImportDialog({
                               g.cols.map((c) => (
                                 <th key={c.key} rowSpan={2} style={{ ...th, textAlign: "right" }}>
                                   {c.label}
+                                  {fillMenu(`v:${c.key}`)}
                                 </th>
                               ))
                             ),
@@ -523,6 +577,7 @@ export function StdQuickImportDialog({
                         : valueCols.map((c) => (
                             <th key={c.key} style={{ ...th, textAlign: "right" }}>
                               {c.label}
+                              {fillMenu(`v:${c.key}`)}
                             </th>
                           ))}
                       <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, width: 40 }} />
@@ -534,6 +589,7 @@ export function StdQuickImportDialog({
                             ? g.cols.map((c) => (
                                 <th key={c.key} style={{ ...th, textAlign: "right" }}>
                                   {c.short ?? c.label}
+                                  {fillMenu(`v:${c.key}`)}
                                 </th>
                               ))
                             : [],
@@ -541,7 +597,7 @@ export function StdQuickImportDialog({
                       </tr>
                     )}
                   </thead>
-                  <tbody>
+                  <tbody onFocusCapture={onFocusCapture}>
                     {parsed.map((p, i) => (
                       <tr key={i} style={p.ok ? undefined : { background: "#fdecee" }}>
                         <td style={{ ...td, textAlign: "center", color: "#5b6f8f" }}>{i + 1}</td>

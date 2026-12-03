@@ -11,6 +11,8 @@ import { formatStdCode, type SurveyStandardResponse } from "./types";
 import { StdQuickImportDialog, type QuickRow } from "./StdQuickImportDialog";
 import type { RefOption } from "../design/refLookup";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 
 /** Lựa chọn khoá theo MÃ: đóng hiện mã, mở danh sách hiện "mã - tên". Giá trị cũ gõ tay chưa có trong danh mục vẫn được giữ để không mất dữ liệu. */
 function codeOptions(list: { code: string; name?: string }[], current: string): RefOption[] {
@@ -575,6 +577,8 @@ export function SurveyStandardAddModal({
   // Kéo thả đổi vị trí dòng (hàm di chuyển gán sau early return qua ref — hook phải gọi TRƯỚC early return)
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
   const dnd = useRowDnD((f, t) => moveRef.current(f, t));
+  // Menu "⋯" ở tiêu đề cột (điền cả cột / chép cột) — hook phải gọi TRƯỚC early return
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   // Chế độ XEM: bảng phẳng gọn (lọc cột, ẩn/hiện cột). Nhãn cột con trùng tên giữa Đất và Than được thêm tên nhóm cho khỏi lẫn.
   const viewCols: ViewColumn[] = useMemo(
@@ -824,15 +828,42 @@ export function SurveyStandardAddModal({
 
   /** Ô tiêu đề của một cột lá (kèm tay nắm kéo độ rộng); `rowSpan` = 2 với cột đứng một mình, 1 với cột con của nhóm. */
   const hid = (k: string) => layout.hidden.has(k);
-  const leafTh = (key: string, rowSpan: 1 | 2) => (
-    <th key={key} hidden={hid(key)} rowSpan={rowSpan} style={{ position: "relative", textAlign: "center" }}>
-      {key === "key" ? "" : stdCols.find((c) => c.key === key)?.label}
-      <ColResizer colKey={key} layout={layout} />
-    </th>
-  );
   const earthKeys = ["earthM3", "earthDesignVolume", "earthDeviation", "earthTon", "earthHaulDistance", "earthBulkDensity", "earthTkm"];
   const coalKeys = ["coalM3", "coalBulkDensity", "coalTon", "coalDesignVolume", "coalDeviation", "coalHaulDistance", "coalTkm"];
   const keyKeys = ["seamGroup", "benchGroup", "excavator", "mudMark", "excavationArea", "suffix"];
+
+  // ── Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác ──
+  // Ô gõ (Nhóm tầng, các ô số liệu, Ghi chú) chép qua lại được; mỗi ô chọn (Nhóm vỉa, Máy xúc…) có danh mục riêng nên chỉ điền.
+  // Khoá ghép tự tính lại qua effect `keySignature` khi sáu ô khoá đổi — không cần xử lý thêm.
+  const showFillMenu = mode !== "edit" || entries.length > 1;
+  // cột chép sang nhau được (số/chữ ngắn); Ghi chú không chép sang/từ cột số
+  const typedKeys = ["benchGroup", ...earthKeys, ...(variant.hasCoal ? coalKeys : [])];
+  const colLabel = (k: string) => viewCols.find((c) => c.key === k)?.label ?? k;
+  const fillColumn = (k: string) => {
+    const src = pickSourceRow(entries, focusedRow.current, (e) => isFilled((e as unknown as Record<string, unknown>)[k]));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${colLabel(k)}" có giá trị để điền.`);
+    setEntries((prev) => fillColumnRows(prev, src, [k]));
+    toast.success(`Đã điền cả cột "${colLabel(k)}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (k: string, dst: string) => {
+    setEntries((prev) => copyColumnRows(prev, k, dst));
+    toast.success(`Đã chép cột "${colLabel(k)}" sang cột "${colLabel(dst)}".`);
+  };
+
+  const leafTh = (key: string, rowSpan: 1 | 2) => (
+    <th key={key} hidden={hid(key)} rowSpan={rowSpan} style={{ position: "relative", textAlign: "center" }}>
+      {key === "key" ? "" : stdCols.find((c) => c.key === key)?.label}
+      {showFillMenu && key !== "key" && (
+        <ColumnFillMenu
+          label={colLabel(key)}
+          onFill={() => fillColumn(key)}
+          copyTargets={typedKeys.includes(key) ? typedKeys.filter((x) => x !== key && !hid(x)).map((x) => ({ key: x, label: colLabel(x) })) : undefined}
+          onCopyTo={(d) => copyColumn(key, d)}
+        />
+      )}
+      <ColResizer colKey={key} layout={layout} />
+    </th>
+  );
   // số cột ĐANG HIỆN của từng nhóm tiêu đề (cột bị ẩn thì tiêu đề nhóm co lại; hết cột thì ẩn luôn tiêu đề nhóm)
   const shownIn = (keys: string[]) => keys.filter((k) => !hid(k)).length;
   const shownTotal = editCols.reduce((s, c) => (hid(c.key) ? s : s + layout.widthOf(c.key)), 0);
@@ -995,7 +1026,7 @@ export function SurveyStandardAddModal({
                   {variant.hasCoal && coalKeys.map((k) => leafTh(k, 1))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {entries.map((e, i) => (
                   <EntryRow
                     key={e.id}

@@ -13,6 +13,8 @@ import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix
 import "@/styles/catalog-design.css";
 import { buildColumnKey, parseColumnKey, parseVehicleSuffixKey, vehicleSuffixKeyOf } from "./fuelNormKeys";
 import { refLabel } from "../design/refLookup";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 
 const DMNL_CODE = "DMNL";
 
@@ -127,6 +129,8 @@ export function FuelNormCreateModal({
 
   // Kéo thả đổi vị trí NHÓM dòng của một độ dốc (đổi thứ tự độ dốc)
   const dnd = useRowDnD((f, t) => setSlopes((prev) => moveItem(prev, f, t)));
+  // Menu "⋯" ở tiêu đề từng cột giá trị: điền cả cột theo ô đang chọn / chép cả cột sang cột giá trị khác
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   useEffect(() => {
     if (!open) return;
@@ -397,6 +401,35 @@ export function FuelNormCreateModal({
 
   const groupKeyOf = (g: ColumnGroup) => vehicleSuffixKeyOf(g.vehicleCode, g.suffix);
   const colKeyOf = (g: ColumnGroup, distance: string) => buildColumnKey(groupKeyOf(g), Number(distance));
+
+  // ── Menu "⋯" ở tiêu đề cột giá trị (mỗi ô lá = một cột `<nhóm>|<giá trị cột>`; Cung độ/Độ dốc chỉ hiển thị nên không có menu) ──
+  const valueColLabel = (g: ColumnGroup, d: string) => (g.vehicleCode && g.suffix ? colKeyOf(g, d) : `…_${d}`);
+  const valueCols = groups.flatMap((g) => colVals.map((d) => ({ key: cellKey(g.id, d), label: valueColLabel(g, d) })));
+  const fillValueColumn = (ck: string) => {
+    const label = valueCols.find((c) => c.key === ck)?.label ?? ck;
+    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(values[r.id]?.[ck]));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
+    const v = values[rows[src].id]?.[ck] ?? "";
+    setValues((prev) => {
+      const out = { ...prev };
+      rows.forEach((r) => {
+        out[r.id] = { ...(prev[r.id] ?? {}), [ck]: v };
+      });
+      return out;
+    });
+    toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
+  };
+  const copyValueColumn = (srcCk: string, dstCk: string) => {
+    setValues((prev) => {
+      const out = { ...prev };
+      rows.forEach((r) => {
+        out[r.id] = { ...(prev[r.id] ?? {}), [dstCk]: prev[r.id]?.[srcCk] ?? "" };
+      });
+      return out;
+    });
+    const lb = (ck: string) => valueCols.find((c) => c.key === ck)?.label ?? ck;
+    toast.success(`Đã chép cột "${lb(srcCk)}" sang cột "${lb(dstCk)}".`);
+  };
 
   // ── Nhập liệu thông minh (ảnh/Excel): dòng = Độ dốc, cột = "<xe>.<phân loại>_<cung độ>" ──
   /** Tiêu đề cột trong bảng nguồn → khoá cột chuẩn; xe và phân loại phải có trong danh mục. */
@@ -831,16 +864,25 @@ export function FuelNormCreateModal({
                           const ready = g.vehicleCode && g.suffix;
                           return (
                             <th key={`${g.id}-${d}`} className="fa-sub" style={{ textAlign: "center" }} title={ready ? colKeyOf(g, d) : `_${d}`}>
-                              <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: ready ? undefined : "#8aa0bd" }}>
-                                {ready ? colKeyOf(g, d) : `…_${d}`}
-                              </span>
+                              <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: ready ? undefined : "#8aa0bd" }}>
+                                  {ready ? colKeyOf(g, d) : `…_${d}`}
+                                </span>
+                                <ColumnFillMenu
+                                  label={valueColLabel(g, d)}
+                                  onFill={() => fillValueColumn(cellKey(g.id, d))}
+                                  copyTargets={valueCols.filter((c) => c.key !== cellKey(g.id, d))}
+                                  onCopyTo={(k) => copyValueColumn(cellKey(g.id, d), k)}
+                                  className="ml-0.5 inline-flex shrink-0 rounded p-0 text-blue-700 hover:bg-blue-100"
+                                />
+                              </div>
                             </th>
                           );
                         }),
                   )}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {slopesRaw.length === 0 && distancesRaw.length === 0 && (
                   <>
                     <tr className="entry-ghost">
@@ -863,7 +905,7 @@ export function FuelNormCreateModal({
                   // dòng thứ si ↔ mục thứ si của danh sách Độ dốc (Độ dốc trùng = các dòng riêng)
                   const first = true;
                   return (
-                    <tr key={r.id} {...dnd.rowProps(si)}>
+                    <tr key={r.id} data-r={si} {...dnd.rowProps(si)}>
                       <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                         <div className="entry-stt" style={{ justifyContent: "center" }}>
                           {first ? (

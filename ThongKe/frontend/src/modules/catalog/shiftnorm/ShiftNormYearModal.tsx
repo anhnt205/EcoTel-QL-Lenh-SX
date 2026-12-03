@@ -6,6 +6,8 @@ import { ComboboxInput } from "@/components/ui/combobox-input";
 import DIcon from "../design/DIcon";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import { createCatalogService } from "../catalogService";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
 import { periodToRange, rangeToPeriod, type ShiftNormResponse } from "./shiftNormTypes";
 
@@ -58,6 +60,8 @@ export function ShiftNormYearModal({
   const [year, setYear] = useState(currentYear);
   const [lines, setLines] = useState<Line[]>([]);
   const [saving, setSaving] = useState(false);
+  // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cột (mỗi dòng = đúng một <tr>)
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   const excavatorsQ = useQuery({
     queryKey: ["shift-norm", "excavators"],
@@ -124,6 +128,35 @@ export function ShiftNormYearModal({
     });
   };
   const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(year)] : p.filter((l) => l.key !== key)));
+
+  /** Cột nhập được → trường của dòng. Không cột nào có cột CÙNG LOẠI để chép sang (số ↔ ghi chú là vô nghĩa) — chỉ "Điền cả cột". */
+  const FILL_COLS: { key: string; label: string; fields: ("excavatorId" | "from" | "to" | "norm" | "note")[] }[] = [
+    { key: "excavatorId", label: "Máy xúc", fields: ["excavatorId"] },
+    { key: "time", label: "Thời gian", fields: ["from", "to"] },
+    { key: "norm", label: "Định mức ca", fields: ["norm"] },
+    { key: "note", label: "Ghi chú", fields: ["note"] },
+  ];
+  const TEXT_COLS: string[] = [];
+  const fillMenu = (colKey: string) => {
+    const c = FILL_COLS.find((x) => x.key === colKey)!;
+    const targets = TEXT_COLS.includes(colKey) ? FILL_COLS.filter((x) => x.key !== colKey && TEXT_COLS.includes(x.key)) : [];
+    return (
+      <ColumnFillMenu
+        label={c.label}
+        onFill={() => {
+          const src = pickSourceRow(lines, focusedRow.current, (l) => c.fields.every((f) => isFilled(l[f])));
+          if (src < 0) return void toast.error(`Chưa có ô nào của cột "${c.label}" có giá trị để điền.`);
+          setLines((p) => fillColumnRows(p, src, c.fields));
+          toast.success(`Đã điền cả cột "${c.label}" theo dòng ${src + 1}.`);
+        }}
+        copyTargets={targets.length ? targets.map((x) => ({ key: x.key, label: x.label })) : undefined}
+        onCopyTo={(dst) => {
+          setLines((p) => copyColumnRows(p, colKey, dst));
+          toast.success(`Đã chép cột "${c.label}" sang cột "${FILL_COLS.find((x) => x.key === dst)?.label ?? dst}".`);
+        }}
+      />
+    );
+  };
 
   /** Kiểm tra trước khi lưu: đủ trường, đúng năm, cùng máy xúc không chồng thời gian. Trả lỗi đầu tiên (hoặc null). */
   const validate = (list: Line[]): string | null => {
@@ -230,14 +263,14 @@ export function ShiftNormYearModal({
               <thead>
                 <tr>
                   <th style={{ textAlign: "center" }}>STT</th>
-                  <th>Máy xúc *</th>
-                  <th style={{ textAlign: "center" }}>Thời gian *</th>
-                  <th>Định mức ca *</th>
-                  <th>Ghi chú</th>
+                  <th>Máy xúc *{fillMenu("excavatorId")}</th>
+                  <th style={{ textAlign: "center" }}>Thời gian *{fillMenu("time")}</th>
+                  <th>Định mức ca *{fillMenu("norm")}</th>
+                  <th>Ghi chú{fillMenu("note")}</th>
                   <th />
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {lines.map((l, i) => (
                   <tr key={l.key}>
                     <td style={{ textAlign: "center" }}>{i + 1}</td>

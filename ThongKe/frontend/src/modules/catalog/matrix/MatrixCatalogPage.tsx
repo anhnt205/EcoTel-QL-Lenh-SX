@@ -10,6 +10,8 @@ import DIcon from "../design/DIcon";
 import { MatrixQuickImportDialog, type MxAxis, type MxOpt, type MxResult } from "../design/MatrixQuickImportDialog";
 import { ColResizer, TableLayoutButton, useTableLayout } from "../design/tableLayout";
 import { cn } from "@/lib/utils";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { downloadMatrixExcel, parseMatrixExcel } from "./matrixExcel";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "./matrixService";
 import { MatrixAxisAddModal } from "./MatrixAxisAddModal";
@@ -81,6 +83,26 @@ export function MatrixCatalogPage({
     if (edited !== undefined) return edited;
     const saved = g.cells[rowKey]?.[colKey];
     return saved === undefined || saved === null ? "" : String(saved);
+  };
+
+  // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác — chỉ ghi các ô thật sự đổi
+  // giá trị vào bản đang sửa (để số "ô chưa lưu" không phồng lên).
+  const { focusedRow, onFocusCapture } = useFocusedRow();
+  const fillColumn = (colKey: string, label: string) => {
+    if (!grid) return;
+    const src = pickSourceRow(grid.rows, focusedRow.current, (r) => isFilled(displayValue(grid, r.key, colKey)));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
+    const v = displayValue(grid, grid.rows[src].key, colKey);
+    grid.rows.forEach((r) => displayValue(grid, r.key, colKey) !== v && setCell(r.key, colKey, v));
+    toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (srcKey: string, label: string, dstKey: string) => {
+    if (!grid) return;
+    grid.rows.forEach((r) => {
+      const v = displayValue(grid, r.key, srcKey);
+      if (displayValue(grid, r.key, dstKey) !== v) setCell(r.key, dstKey, v);
+    });
+    toast.success(`Đã chép cột "${label}" sang cột "${grid.cols.find((c) => c.key === dstKey)?.label ?? dstKey}".`);
   };
 
   const saveMutation = useMutation({
@@ -354,6 +376,13 @@ export function MatrixCatalogPage({
                       <th key={c.key} className="mx-th group">
                         <div className="flex items-center justify-center gap-1">
                           <span className="truncate" title={c.key}>{c.label}</span>
+                          <ColumnFillMenu
+                            label={c.label}
+                            onFill={() => fillColumn(c.key, c.label)}
+                            copyTargets={grid.cols.filter((x) => x.key !== c.key).map((x) => ({ key: x.key, label: x.label }))}
+                            onCopyTo={(k) => copyColumn(c.key, c.label, k)}
+                            className="inline-flex rounded p-0.5 font-normal text-current opacity-80 hover:bg-white/20 hover:opacity-100"
+                          />
                           <button
                             title={`Xoá cột ${c.label}`}
                             onClick={() => removeAxis("COL", c.key, c.label)}
@@ -367,7 +396,7 @@ export function MatrixCatalogPage({
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody onFocusCapture={onFocusCapture}>
                   {grid.rows.map((r) => (
                     <tr key={r.key} className="group/row">
                       <th className="mx-rowhead">

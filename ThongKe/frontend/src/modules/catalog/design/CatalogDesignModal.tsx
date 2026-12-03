@@ -12,6 +12,8 @@ import { moveItem, useRowDnD } from "./useRowDnD";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
 import { toRefOptions, type RefOption } from "./refLookup";
 import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 
 type Row = Record<string, string>;
 type Opt = RefOption;
@@ -306,6 +308,7 @@ export function CatalogDesignModal({
   );
   // Kéo thả đổi vị trí dòng (setRows ổn định)
   const dnd = useRowDnD((f, t) => setRows((prev) => moveItem(prev, f, t)));
+  const { focusedRow, onFocusCapture } = useFocusedRow();
   const [options, setOptions] = useState<Record<string, Opt[]>>(() =>
     Object.fromEntries(config.fields.filter((f) => f.options).map((f) => [f.key, f.options as Opt[]])),
   );
@@ -398,10 +401,9 @@ export function CatalogDesignModal({
     return vals.map(String).join(d.sep ?? "_");
   };
 
-  const setCell = (i: number, key: string, value: string) =>
-    setRows((prev) =>
-      prev.map((r, idx) => {
-        if (idx !== i) return r;
+  const setCell = (i: number, key: string, value: string) => setRows((prev) => prev.map((r, idx) => (idx !== i ? r : applyCell(r, key, value))));
+  /** Gán một ô của dòng kèm các ô liên quan (dùng chung cho nhập tay và "Điền/Sao chép cả cột"). */
+  const applyCell = (r: Row, key: string, value: string): Row => {
         const next: Row = { ...r, [key]: value };
         // đổi ô điều kiện làm ô phụ bị khoá → xoá giá trị ô phụ (và ô kéo theo nó)
         fields.forEach((f) => {
@@ -419,8 +421,36 @@ export function CatalogDesignModal({
           });
         }
         return next;
-      }),
-    );
+  };
+
+  // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác (qua `applyCell` để giữ các ô liên quan)
+  const fillKind = (f: CatalogField) =>
+    f.type === "select"
+      ? `select:${f.optionsPath ?? ""}|${f.optionsFrom ?? ""}|${JSON.stringify(f.optionsParams ?? null)}|${f.optionsPath || f.optionsFrom ? "" : JSON.stringify(f.options ?? [])}`
+      : f.type === "text" && f.multiSource
+        ? `multi:${f.multiSource}`
+        : f.type === "checkbox"
+          ? `checkbox:${f.checkedValue ?? "true"}`
+          : f.type === "date" || f.type === "monthRange"
+            ? f.type
+            : "text";
+  /** Ô dùng được ở dòng này (ô bị khoá theo điều kiện thì bỏ qua khi điền/chép). */
+  const writable = (r: Row, f: CatalogField) => !f.enabledWhen || isEnabled(r, f);
+  const fillColumn = (f: CatalogField) => {
+    const src = pickSourceRow(rows, focusedRow.current, (r) => writable(r, f) && isFilled(r[f.key]));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
+    const v = rows[src][f.key];
+    setRows((prev) => prev.map((r) => (writable(r, f) ? applyCell(r, f.key, v) : r)));
+    toast.success(`Đã điền cả cột "${f.label}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (f: CatalogField, dstKey: string) => {
+    const d = fields.find((x) => x.key === dstKey);
+    if (!d) return;
+    setRows((prev) => prev.map((r) => (writable(r, d) ? applyCell(r, dstKey, r[f.key] ?? "") : r)));
+    toast.success(`Đã chép cột "${f.label}" sang cột "${d.label}".`);
+  };
+  /** Chỉ hiện menu khi bảng nhập nhiều dòng (Thêm mới / Sao chép, hoặc Sửa nhiều bản ghi). */
+  const showFillMenu = !isEdit || (records?.length ?? 0) > 1;
 
   const toPayload = (row: Row) => {
     const out: Record<string, unknown> = {};
@@ -651,13 +681,23 @@ export function CatalogDesignModal({
                 <th key={f.key} style={{ position: "relative" }}>
                   {f.label}
                   {f.required ? " *" : ""}
+                  {showFillMenu && !f.derived && (
+                    <ColumnFillMenu
+                      label={f.label}
+                      onFill={() => fillColumn(f)}
+                      copyTargets={fields
+                        .filter((x) => x.key !== f.key && !x.derived && fillKind(x) === fillKind(f))
+                        .map((x) => ({ key: x.key, label: x.label }))}
+                      onCopyTo={(k) => copyColumn(f, k)}
+                    />
+                  )}
                   <ColResizer colKey={f.key} layout={layout} />
                 </th>
               ))}
               <th />
             </tr>
           </thead>
-          <tbody>
+          <tbody onFocusCapture={onFocusCapture}>
             {rows.map((row, i) => (
               <tr key={i} {...dnd.rowProps(i)}>
                 <td style={{ textAlign: "center", paddingTop: 9 }}>

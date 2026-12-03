@@ -5,6 +5,8 @@ import { refLabel } from "../design/refLookup";
 import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { ColResizer, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
 import { ColumnsMenuButton } from "../design/ViewGrid";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
@@ -173,6 +175,8 @@ export function FuelAdjustAddModal({
   const [rows, setRows] = useState<Row[]>([]);
   // Kéo thả đổi vị trí dòng (setRows ổn định nên gọi hook ở đây, trước early return)
   const dnd = useRowDnD((f, t) => setRows((prev) => moveItem(prev, f, t)));
+  // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác
+  const { focusedRow, onFocusCapture } = useFocusedRow();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -307,6 +311,46 @@ export function FuelAdjustAddModal({
       ),
     );
   const hasValueIn = (r: Row, a: AreaGroup) => r.months[a].some((m) => m.trim());
+
+  // ── Menu "⋯" ở tiêu đề cột: Chủng loại xe / Chất lượng / Phân loại (mỗi cột một nguồn danh sách riêng → chỉ "điền"),
+  // và từng cột Tháng của mỗi nhóm khu vực (số → chép được sang cột tháng khác). Cột HSNL điều chỉnh tự tính nên không có menu.
+  const KEY_FIELD: Record<string, "vehicleCode" | "rankCode" | "classification"> = { vehicle: "vehicleCode", rank: "rankCode", cls: "classification" };
+  /** `CS.m3` → nhóm CS, tháng thứ 3 (chỉ số 2); cột khác → null. */
+  const monthOf = (colKey: string): { a: AreaGroup; i: number } | null => {
+    const [a, k] = colKey.split(".");
+    const m = /^m(\d+)$/.exec(k ?? "");
+    return m ? { a: a as AreaGroup, i: Number(m[1]) - 1 } : null;
+  };
+  const colLabelOf = (colKey: string) => faCols.find((c) => c.key === colKey)?.label ?? colKey;
+  const fillColumn = (colKey: string) => {
+    const label = colLabelOf(colKey);
+    const field = KEY_FIELD[colKey];
+    const mo = monthOf(colKey);
+    // dòng có khoá ngoài quy ước (rawKey) không có ô Chủng loại xe/Chất lượng/Phân loại → bỏ qua ở các cột này
+    const get = (r: Row): string => (field ? (r.rawKey ? "" : r[field]) : mo ? r.months[mo.a][mo.i] : "");
+    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(get(r)));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
+    const v = get(rows[src]);
+    setRows((prev) =>
+      prev.map((r) =>
+        field
+          ? r.rawKey
+            ? r
+            : { ...r, [field]: v }
+          : mo
+            ? { ...r, months: { ...r.months, [mo.a]: r.months[mo.a].map((m, i) => (i === mo.i ? v : m)) } }
+            : r,
+      ),
+    );
+    toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (srcKey: string, dstKey: string) => {
+    const s = monthOf(srcKey);
+    const d = monthOf(dstKey);
+    if (!s || !d) return;
+    setRows((prev) => prev.map((r) => ({ ...r, months: { ...r.months, [d.a]: r.months[d.a].map((m, i) => (i === d.i ? r.months[s.a][s.i] : m)) } })));
+    toast.success(`Đã chép cột "${colLabelOf(srcKey)}" sang cột "${colLabelOf(dstKey)}".`);
+  };
 
   const switchVersion = (id: number) => {
     const g = sourceVersions?.find((v) => v.versionId === id);
@@ -581,13 +625,26 @@ export function FuelAdjustAddModal({
                         style={{ position: "relative" }}
                       >
                         {isKey ? c.label : faShortLabel(c.key)}
+                        {(isKey || monthOf(c.key)) && (
+                          <ColumnFillMenu
+                            label={c.label}
+                            onFill={() => fillColumn(c.key)}
+                            copyTargets={
+                              isKey
+                                ? undefined
+                                : faCols.filter((x) => x.key !== c.key && !hid(x.key) && monthOf(x.key)).map((x) => ({ key: x.key, label: x.label }))
+                            }
+                            onCopyTo={(k) => copyColumn(c.key, k)}
+                            className={isKey ? undefined : "ml-0.5 inline-flex rounded p-0 text-blue-700 hover:bg-blue-100"}
+                          />
+                        )}
                         <ColResizer colKey={c.key} layout={layout} />
                       </th>
                     );
                   })}
                 </tr>
               </thead>
-              <tbody>
+              <tbody onFocusCapture={onFocusCapture}>
                 {rows.map((r, ri) => {
                   return (
                     <tr key={r.id} {...dnd.rowProps(ri)}>

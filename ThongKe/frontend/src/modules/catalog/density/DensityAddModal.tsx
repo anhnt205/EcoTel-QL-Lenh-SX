@@ -7,6 +7,8 @@ import { ColResizer, TableLayoutButton, useTableLayout } from "../design/tableLa
 import ViewGrid, { ColumnsMenuButton, type ViewColumn } from "../design/ViewGrid";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { copyColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
 import {
   Combobox,
@@ -112,6 +114,14 @@ const densityViewText = (r: DensityViewRow, k: string): string => {
     default:
       return r.p.note;
   }
+};
+
+/** Cột nhập được của bảng → trường của khoảng thời gian (menu "⋯" điền cả cột / chép cột). Cột tĩnh (mã, tên, nhóm…) không có. */
+const DENSITY_FILL: Record<string, (keyof Omit<Period, "id">)[]> = {
+  time: ["effectiveFrom", "effectiveTo"],
+  dry: ["densityDry"],
+  wet: ["densityWet"],
+  note: ["note"],
 };
 
 /** Bề rộng tối thiểu từng cột (px): ô nhập/ô ngày cần rộng hơn chữ đang có. */
@@ -441,6 +451,8 @@ export function DensityAddModal({
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
   const dnd = useRowDnD((f, t) => moveRef.current(f, t));
   const layout = useTableLayout(mode === "editYear" ? "popup:density-edit-year" : "popup:density-add", cols, viewRows, densityFitText, (k) => DENSITY_FLOOR[k] ?? 100, 48);
+  // Menu "⋯" ở tiêu đề cột: dòng đang đứng = chỉ số PHẲNG (mã hàng × khoảng thời gian), gắn qua `data-r` ở mỗi <tr>
+  const { focusedRow, onFocusCapture } = useFocusedRow();
 
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx; nút "Bản nháp" ở góc phải mở lại đúng cửa sổ này.
   const draftValue = useMemo(() => ({ year, excavationAreaId, cargoTypeCodes, groups }), [year, excavationAreaId, cargoTypeCodes, groups]);
@@ -606,6 +618,24 @@ export function DensityAddModal({
       ),
     );
 
+  /** Điền cả cột: mọi dòng (mọi khoảng thời gian của mọi mã hàng) lấy giá trị ở dòng đang đứng (hoặc dòng đầu có giá trị). */
+  const fillColumn = (colKey: string, label: string) => {
+    const keys = DENSITY_FILL[colKey];
+    const flat = groups.flatMap((g) => g.periods);
+    const src = pickSourceRow(flat, focusedRow.current, (p) => keys.every((k) => isFilled(p[k])));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
+    const patch = Object.fromEntries(keys.map((k) => [k, flat[src][k]])) as Partial<Period>;
+    setGroups((prev) => prev.map((g) => ({ ...g, periods: g.periods.map((p) => ({ ...p, ...patch })) })));
+    toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
+  };
+  /** Chép cả cột: trên từng dòng, cột đích = giá trị cột nguồn của chính dòng đó. */
+  const copyColumn = (srcCol: string, srcLabel: string, dstCol: string) => {
+    const [s] = DENSITY_FILL[srcCol];
+    const [d] = DENSITY_FILL[dstCol];
+    setGroups((prev) => prev.map((g) => ({ ...g, periods: copyColumnRows(g.periods, s, d) })));
+    toast.success(`Đã chép cột "${srcLabel}" sang cột "${cols.find((c) => c.key === dstCol)?.label ?? dstCol}".`);
+  };
+
   const validate = (): string | null => {
     if (groups.length === 0) return "Chọn ít nhất một mã chủng loại hàng.";
     for (const g of groups) {
@@ -705,6 +735,9 @@ export function DensityAddModal({
   };
 
   const totalPeriods = groups.reduce((n, g) => n + g.periods.length, 0);
+  /** Chỉ số phẳng của khoảng đầu tiên mỗi nhóm — cho `data-r` (dòng nguồn của "Điền cả cột"). */
+  const rowBase: number[] = [];
+  groups.reduce((n, g) => (rowBase.push(n), n + g.periods.length), 0);
 
   const title =
     mode === "view" ? "Bảng tỷ trọng" : mode === "edit" ? "Sửa tỷ trọng" : mode === "editYear" ? `Sửa bảng tỷ trọng năm ${year}` : mode === "copyYear" ? "Sao chép bảng tỷ trọng" : "Thêm mới tỷ trọng";
@@ -885,13 +918,25 @@ export function DensityAddModal({
                       {cols.map((c) => (
                         <th key={c.key} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
                           {c.label}
-                          
+                          {DENSITY_FILL[c.key] && (
+                            <ColumnFillMenu
+                              label={c.label}
+                              onFill={() => fillColumn(c.key, c.label)}
+                              copyTargets={
+                                // chỉ chép giữa 2 cột tỷ trọng (số); Thời gian, Ghi chú không có cột cùng loại
+                                ["dry", "wet"].includes(c.key)
+                                  ? cols.filter((x) => x.key !== c.key && ["dry", "wet"].includes(x.key) && !hid(x.key)).map((x) => ({ key: x.key, label: x.label }))
+                                  : undefined
+                              }
+                              onCopyTo={(k) => copyColumn(c.key, c.label, k)}
+                            />
+                          )}
                           <ColResizer colKey={c.key} layout={layout} />
                         </th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody onFocusCapture={onFocusCapture}>
                     {groups.length === 0 && (
                       <>
                         <tr className="entry-ghost">
@@ -913,7 +958,7 @@ export function DensityAddModal({
                     {groups.map((g, gi) => {
                       const cargo = cargoByCode.get(g.cargoTypeCode);
                       return g.periods.map((p, pi) => (
-                        <tr key={p.id} {...dnd.rowProps(gi)}>
+                        <tr key={p.id} data-r={rowBase[gi] + pi} {...dnd.rowProps(gi)}>
                           <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                             <div className="entry-stt" style={{ justifyContent: "center" }}>
                               {pi === 0 ? (
