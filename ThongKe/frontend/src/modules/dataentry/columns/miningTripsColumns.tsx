@@ -101,8 +101,9 @@ export const getMiningTripsColumns = (
   // chủ dự án 2026-11-30: "cho cột Khu vực xúc trước cột Vỉa xúc"
   text("excavationAreaName", "Khu vực xúc", (r) => r.excavationAreaCode || r.excavationAreaName || "", 110),
   text("receivingPointName", "Nơi nhận tải (Vỉa xúc)", (r) => r.receivingPointName || "", 140),
-  text("floorGroup", "Nhóm tầng xúc", (r) => (r.metrics?.floorGroup != null ? String(r.metrics.floorGroup) : ""), 90),
+  // 2026-12-03 (chủ dự án): "cột chủng loại hàng xếp trước cột nhóm tầng xúc" (giống form nhập)
   text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
+  text("floorGroup", "Nhóm tầng xúc", (r) => (r.metrics?.floorGroup != null ? String(r.metrics.floorGroup) : ""), 90),
   metric("model", "Mô hình", 4),
   metric("density", "Tỷ trọng", 4),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),

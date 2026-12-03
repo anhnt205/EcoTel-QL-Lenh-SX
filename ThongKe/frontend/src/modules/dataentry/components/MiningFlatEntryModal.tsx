@@ -23,7 +23,7 @@ import {
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
-import { LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
@@ -70,6 +70,7 @@ const newRow = (base: Partial<FlatRow> = {}): FlatRow => ({
   surveyFactorMud: "1",
   loadStatus: "Đủ tải",
   loadStatusNote: "",
+  area: DEFAULT_EXCAVATION_AREA, // 2026-12-03 (chủ dự án): Khu vực xúc mặc định CS, người dùng cần thì chọn lại
   ...base,
 });
 
@@ -270,7 +271,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // ── Cột theo Phân loại đang chọn (cách ban đầu) — TÊN ĐÚNG NHƯ CHỦ DỰ ÁN GÕ; `only` = trường chỉ có ở Than / Đất ──
   const allCols = useMemo<Col[]>(
     () => ([
-
+      // 2026-12-03 (chủ dự án): "ở Tạo mới cột khu vực xúc chuyển lên cột đầu tiên cho tôi, để mặc định là CS"
+      { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
       { key: "year", label: "Năm", w: 72, kind: "year", req: true },
       { key: "month", label: "Tháng", w: 60, kind: "month", req: true },
       { key: "day", label: "Ngày", w: 60, kind: "day", req: true },
@@ -282,11 +284,11 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "excavator", label: "Máy xúc", w: 110, kind: "combo", opts: md.excavatorCodeOptions, req: true },
       { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
       // Book3: cả sheet THAN lẫn ĐẤT đều có "Vỉa xúc" (+ ghi chú) → Nơi nhận tải cho cả hai; ĐẤT có thêm "Gộp vỉa"
-      // chủ dự án 2026-11-30: "cho cột Khu vực xúc trước cột Vỉa xúc"
-      { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
+      // (Khu vực xúc: 2026-11-30 đặt trước Vỉa xúc; 2026-12-03 chuyển lên cột ĐẦU TIÊN — xem đầu danh sách)
       { key: "receivingPoint", label: "Nơi nhận tải (Vỉa xúc)", w: 140, kind: "combo", opts: receivingOptions },
-      { key: "a_floorGroup", label: "Nhóm tầng xúc", w: 80, kind: "auto" },
+      // 2026-12-03 (chủ dự án): "cột chủng loại hàng xếp trước cột nhóm tầng xúc"
       { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
+      { key: "a_floorGroup", label: "Nhóm tầng xúc", w: 80, kind: "auto" },
       { key: "a_model", label: "Mô hình", w: 100, kind: "auto" },
       { key: "a_density", label: "Tỷ trọng", w: 100, kind: "auto", only: "THAN" },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
