@@ -160,8 +160,8 @@ export const TransportEntryPage: React.FC = () => {
             t.vehicleCode ||
             t.vehicleName ||
             "",
-          vehicleType:
-            report.vehicleCategoryName || t.vehicleCategoryName || "",
+          // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): không dùng nhóm thiết bị ("Xe")
+          vehicleType: report.vehicleTypeName || report.vehicleMaterialName || "",
           equipmentUnit:
             report.vehicleDepartmentName || t.vehicleDepartmentName || "",
           operatorBadgeNo: report.employeeSalaryCode || "",

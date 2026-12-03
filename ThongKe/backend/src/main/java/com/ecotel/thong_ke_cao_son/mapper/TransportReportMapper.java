@@ -59,6 +59,9 @@ public interface TransportReportMapper {
     @Mapping(target = "vehicleName", source = "vehicle.name")
     @Mapping(target = "vehicleDepartmentName", source = "vehicle.department.name")
     @Mapping(target = "vehicleCategoryName", source = "vehicle.category.name")
+    // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): Chủng loại xe khai ở danh mục thiết bị
+    @Mapping(target = "vehicleTypeName", source = "vehicle.vehicleType.name")
+    @Mapping(target = "vehicleMaterialName", source = "vehicle.material.name")
     TransportReportResponse toResponse(TransportReport report);
 
     @Mapping(target = "excavationAreaId", source = "excavationArea.id")

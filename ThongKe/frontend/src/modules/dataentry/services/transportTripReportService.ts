@@ -168,6 +168,8 @@ export interface TransportReportResponse {
   vehicleName?: string;
   vehicleDepartmentName?: string;
   vehicleCategoryName?: string;
+  vehicleTypeName?: string | null; // Chủng loại xe theo danh mục thiết bị (2026-12-03)
+  vehicleMaterialName?: string | null;
   employeeId: number;
   employeeSalaryCode: string;
   employeeFullName: string;
@@ -445,10 +447,8 @@ export function mapReportResponseToDraft(
     report.vehicleDepartmentName ||
     report.trips?.[0]?.vehicleDepartmentName ||
     "";
-  const vehicleType =
-    report.vehicleCategoryName ||
-    report.trips?.[0]?.vehicleCategoryName ||
-    "";
+  // 2026-12-03 (chủ dự án): Chủng loại xe lấy theo DANH MỤC THIẾT BỊ (không phải nhóm thiết bị "Xe")
+  const vehicleType = report.vehicleTypeName || report.vehicleMaterialName || "";
 
   return {
     _tempId: `sess_edit_${report.id}`,

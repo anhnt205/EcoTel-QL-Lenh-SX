@@ -28,6 +28,9 @@ public class TransportReportResponse {
     private String vehicleName;
     private String vehicleDepartmentName;
     private String vehicleCategoryName;
+    // Chủng loại xe theo danh mục thiết bị (Device.vehicleType); dữ liệu cũ chưa khai thì dùng vật liệu (Device.material) — 2026-12-03
+    private String vehicleTypeName;
+    private String vehicleMaterialName;
 
     private Double fuelBeginning;
     private Double fuelEnding;
