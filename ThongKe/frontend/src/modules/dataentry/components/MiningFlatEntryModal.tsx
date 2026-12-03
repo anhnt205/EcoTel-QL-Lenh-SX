@@ -293,10 +293,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "a_density", label: "Tỷ trọng", w: 100, kind: "auto", only: "THAN" },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
       { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions, only: "THAN" },
-      // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
-      { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
-      { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
-      { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto", only: "DAT" },
       // Than
       { key: "a_coalXit", label: "Than xít", w: 90, kind: "auto", only: "THAN" },
       { key: "a_coalXitSt1", label: "Than xít ST1", w: 90, kind: "auto", only: "THAN" },
@@ -322,6 +318,11 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "a_soilBlockSurveyM3", label: "TD.Đất nguyên khối (m3)", w: 120, kind: "auto", only: "DAT" },
       { key: "a_mudBlockSurveyM3", label: "TD.Bùn nguyên khối (m3)", w: 120, kind: "auto", only: "DAT" },
       { key: "a_mudLooseSurveyM3", label: "TD.Bùn khối rời (m3)", w: 110, kind: "auto", only: "DAT" },
+      // 2026-12-03 (chủ dự án): "cho cột Chủng loại xe, ĐVQL xe, ĐVQL máy, Định mức ca theo thứ tự này xuống dưới cùng nhé"
+      // (ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE)
+      { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto", only: "DAT" },
+      { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
+      { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
       { key: "a_shiftNorm", label: "Định mức ca", w: 90, kind: "auto", only: "DAT" },
     ] as Col[]),
     [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions, unloadingOptions],

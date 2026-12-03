@@ -108,10 +108,6 @@ export const getMiningTripsColumns = (
   metric("density", "Tỷ trọng", 4),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),
   text("unloadingPointName", "Nơi dỡ tải", (r) => r.unloadingPointCode || r.unloadingPointName || "", 130),
-  // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
-  text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
-  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnit || "", 110),
-  text("vehicleType", "Chủng loại xe", (r) => r.metrics?.vehicleType || r.vehicleType || "", 110),
   // Than
   metric("coalXit", "Than xít"),
   metric("coalXitSt1", "Than xít ST1"),
@@ -136,6 +132,10 @@ export const getMiningTripsColumns = (
   metric("soilBlockSurveyM3", "TD.Đất nguyên khối (m3)", 3, 130),
   metric("mudBlockSurveyM3", "TD.Bùn nguyên khối (m3)", 3, 130),
   metric("mudLooseSurveyM3", "TD.Bùn khối rời (m3)", 3, 120),
+  // 2026-12-03 (chủ dự án): "cho cột Chủng loại xe, ĐVQL xe, ĐVQL máy, Định mức ca theo thứ tự này xuống dưới cùng nhé" (giống form)
+  text("vehicleType", "Chủng loại xe", (r) => r.metrics?.vehicleType || r.vehicleType || "", 110),
+  text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
+  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnit || "", 110),
   metric("shiftNorm", "Định mức ca"),
   // 2026-12-03 (chủ dự án): cột "Người nhập chuyến" (thẻ lương - Tên) ở cuối bảng — "áp dụng cho cả khai thác"
   text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
