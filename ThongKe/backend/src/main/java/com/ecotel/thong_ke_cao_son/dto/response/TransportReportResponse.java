@@ -27,6 +27,8 @@ public class TransportReportResponse {
     private String vehicleCode;
     private String vehicleName;
     private String vehicleDepartmentName;
+    // Đơn vị = đơn vị quản lý XE (2026-12-03)
+    private String vehicleDepartmentCode;
     private String vehicleCategoryName;
     // Chủng loại xe theo danh mục thiết bị (Device.vehicleType); dữ liệu cũ chưa khai thì dùng vật liệu (Device.material) — 2026-12-03
     private String vehicleTypeName;

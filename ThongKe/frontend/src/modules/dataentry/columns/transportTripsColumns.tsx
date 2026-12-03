@@ -142,8 +142,9 @@ export const getTransportTripsColumns = (
   text("fuelConsumption", "NL sử dụng", (r) => num(r.fuelConsumption), 90, { right: true }),
   text("operatorBadgeNo", "Thẻ lương", (r) => r.operatorBadgeNo || "", 100),
   text("operatorName", "Nhân viên", (r) => r.operatorName || "", 150),
-  text("operatorUnit", "Đơn vị", (r) => r.operatorUnit || "", 120),
-  text("equipmentUnit", "Đơn vị QLTB", (r) => r.equipmentUnit || "", 120),
+  // 2026-12-03 (chủ dự án): "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe", "Đơn vị QLTB > ĐVQL máy, Đơn vị > ĐVQL xe"
+  text("operatorUnit", "ĐVQL xe", (r) => r.operatorUnit || "", 120),
+  text("equipmentUnit", "ĐVQL máy", (r) => r.equipmentUnit || "", 120),
   text("pickupBenchGroup", "Nhóm tầng nhận tải", (r) => (r.pickupBenchGroup != null ? String(r.pickupBenchGroup) : ""), 120),
   text("vehicleType", "Chủng loại xe", (r) => r.vehicleType || "", 120),
   text("seamGroup", "Nhóm vỉa", (r) => r.seamGroup || "", 120),

@@ -151,6 +151,8 @@ export interface TransportReportTripResponse {
   cargoTypeCode?: string | null;
   excavationAreaCode?: string | null;
   excavatorDeviceCode?: string | null;
+  excavatorDepartmentName?: string | null; // ĐVQL máy (2026-12-03)
+  excavatorDepartmentCode?: string | null;
   loadingPointCode?: string | null;
   unloadingPointCode?: string | null;
   tripCount: number;
@@ -167,6 +169,7 @@ export interface TransportReportResponse {
   vehicleCode?: string;
   vehicleName?: string;
   vehicleDepartmentName?: string;
+  vehicleDepartmentCode?: string | null; // ĐVQL xe (2026-12-03)
   vehicleCategoryName?: string;
   vehicleTypeName?: string | null; // Chủng loại xe theo danh mục thiết bị (2026-12-03)
   vehicleMaterialName?: string | null;

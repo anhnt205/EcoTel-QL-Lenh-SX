@@ -107,7 +107,9 @@ export const getMiningTripsColumns = (
   metric("density", "Tỷ trọng", 4),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),
   text("unloadingPointName", "Nơi dỡ tải", (r) => r.unloadingPointCode || r.unloadingPointName || "", 130),
-  text("vehicleManagementUnit", "Đơn vị QLTB", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
+  // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
+  text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
+  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnit || "", 110),
   text("vehicleType", "Chủng loại xe", (r) => r.metrics?.vehicleType || r.vehicleType || "", 110),
   // Than
   metric("coalXit", "Than xít"),

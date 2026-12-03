@@ -133,10 +133,12 @@ export const getMiningFuelColumns = (
     size: 115,
   },
   {
-    accessorKey: "vehicleManagementUnit",
-    id: "vehicleManagementUnit",
-    header: "Đơn vị quản lý thiết bị",
-    cell: ({ row }) => row.original.vehicleManagementUnit || "VT7",
+    // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy", "Đơn vị QLTB > ĐVQL máy"): bảng nhiên liệu theo MÁY XÚC →
+    // đơn vị quản lý máy xúc; bỏ giá trị giả "VT7" khi trống
+    accessorKey: "excavatorManagementUnit",
+    id: "excavatorManagementUnit",
+    header: "ĐVQL máy",
+    cell: ({ row }) => row.original.excavatorManagementUnit || "",
     size: 150,
   },
   {

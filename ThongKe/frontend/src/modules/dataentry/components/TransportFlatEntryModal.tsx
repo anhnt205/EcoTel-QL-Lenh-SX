@@ -32,7 +32,7 @@ import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLog
  * Form TẠO MỚI nhập liệu Vận tải — MỘT BẢNG PHẲNG, tạo nhiều dòng một lúc: mỗi dòng là một chuyến, các cột theo đúng thứ tự
  * (Năm, Tháng, Ngày, Ca, Khu vực xúc, Máy, … Thẻ lương, các cột tự động…). Các cột chung của phiếu (ngày, ca, số xe, thẻ lương, nhiên liệu)
  * nhập ở từng dòng; khi lưu, các dòng cùng (ngày, ca, số xe, thẻ lương) được GOM thành MỘT phiếu (nhiên liệu lấy ở dòng đầu có giá trị).
- * Cột xám là tự động: NL sử dụng, Nhân viên, Đơn vị, Đơn vị QLTB, Chủng loại xe, Nhóm vỉa (theo Nơi nhận tải); Nhóm tầng nhận tải do máy chủ tính khi lưu.
+ * Cột xám là tự động: NL sử dụng, Nhân viên, ĐVQL xe, ĐVQL máy, Chủng loại xe, Nhóm vỉa (theo Nơi nhận tải); Nhóm tầng nhận tải do máy chủ tính khi lưu.
  */
 
 type FlatRow = Record<string, string>;
@@ -274,8 +274,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "auto_fuelUsed", label: "NL sử dụng", w: 90, kind: "auto" },
       { key: "operatorBadgeNo", label: "Thẻ lương", w: 110, kind: "combo", opts: operatorOpts },
       { key: "auto_operatorName", label: "Nhân viên", w: 150, kind: "auto" },
-      { key: "auto_operatorUnit", label: "Đơn vị", w: 130, kind: "auto" },
-      { key: "auto_vehicleUnit", label: "Đơn vị QLTB", w: 130, kind: "auto" },
+      // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
+      { key: "auto_operatorUnit", label: "ĐVQL xe", w: 130, kind: "auto" },
+      { key: "auto_vehicleUnit", label: "ĐVQL máy", w: 130, kind: "auto" },
       { key: "auto_benchGroup", label: "Nhóm tầng nhận tải", w: 120, kind: "auto" },
       { key: "auto_vehicleType", label: "Chủng loại xe", w: 120, kind: "auto" },
       { key: "auto_seamGroup", label: "Nhóm vỉa", w: 130, kind: "auto" },
@@ -317,10 +318,10 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       }
       case "auto_operatorName":
         return md.getOperatorDetails(r.operatorBadgeNo).operatorName;
-      case "auto_operatorUnit":
-        return md.getOperatorDetails(r.operatorBadgeNo).operatorUnit;
-      case "auto_vehicleUnit":
+      case "auto_operatorUnit": // ĐVQL xe
         return md.getVehicleDetails(r.vehicleNo).vehicleManagementUnit;
+      case "auto_vehicleUnit": // ĐVQL máy — theo máy xúc của dòng
+        return md.getExcavatorDetails(row.excavatorEquipment).excavatorManagementUnit;
       case "auto_vehicleType":
         return md.getVehicleDetails(r.vehicleNo).vehicleType;
       case "auto_seamGroup":

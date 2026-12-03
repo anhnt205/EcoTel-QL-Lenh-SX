@@ -10,7 +10,7 @@ import { ArrowUpDown } from "lucide-react";
  * trên nhé", "giữa 2 bảng chuyến và nhiên liệu, nhiên liệu lấy theo báo chuyến").
  *  - Dòng nhiên liệu lấy từ CHÍNH dữ liệu báo chuyến (một dòng / ngày + ca + số xe — xem fuelRows ở TransportEntryPage).
  *  - Tên + thứ tự cột GIỐNG bảng chuyến (transportTripsColumns): Năm, Tháng, Ngày, Ca, Số xe, NL tồn đầu, NL tồn cuối, NL lĩnh,
- *    NL sử dụng, Thẻ lương, Nhân viên, Đơn vị, Đơn vị QLTB, Chủng loại xe, Người nhập chuyến.
+ *    NL sử dụng, Thẻ lương, Nhân viên, ĐVQL xe, ĐVQL máy, Chủng loại xe, Người nhập chuyến.
  *  - BỎ các giá trị giả điền sẵn khi trống ("VT7", "HD 465-7R", "8753", "Trần Hồng Sơn", "505", "1,188"…) — trống thì để trống.
  */
 
@@ -99,8 +99,9 @@ export const getTransportFuelColumns = (
   text("fuelConsumption", "NL sử dụng", fuelUsed, 90, { right: true }),
   text("operatorBadgeNo", "Thẻ lương", (r) => r.operatorBadgeNo || "", 100),
   text("operatorName", "Nhân viên", (r) => r.operatorName || r.createdBy || "", 150),
-  text("operatorUnit", "Đơn vị", (r) => r.operatorUnit || "", 120),
-  text("equipmentUnit", "Đơn vị QLTB", (r) => r.equipmentUnit || "", 120),
+  // 2026-12-03 (chủ dự án): "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe", "Đơn vị QLTB > ĐVQL máy, Đơn vị > ĐVQL xe"
+  text("operatorUnit", "ĐVQL xe", (r) => r.operatorUnit || "", 120),
+  text("equipmentUnit", "ĐVQL máy", (r) => r.equipmentUnit || "", 120),
   text("vehicleType", "Chủng loại xe", (r) => r.vehicleType || "", 120),
   text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
 ];

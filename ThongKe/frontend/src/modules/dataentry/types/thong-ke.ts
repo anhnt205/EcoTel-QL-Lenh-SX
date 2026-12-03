@@ -124,7 +124,8 @@ export interface MiningRecord {
   loadStatus?: string; // Loại hàng / Mức tải (Đủ tải / Roda / 2/3T / Khác...)
   tempVolume?: number; // Khối lượng tạm tính (m3)
   tempWeight?: number; // Trọng lượng tạm tính (tấn)
-  vehicleManagementUnit?: string; // Đơn vị quản lý thiết bị (Auto từ Số xe)
+  vehicleManagementUnit?: string; // ĐVQL xe — đơn vị quản lý XE (Auto từ Số xe)
+  excavatorManagementUnit?: string; // ĐVQL máy — đơn vị quản lý MÁY XÚC (2026-12-03)
   vehicleType?: string; // Chủng loại xe (Auto từ Số xe)
   // 2026-11-30: form Khai thác theo Phân loại
   classificationName?: string; // Phân loại

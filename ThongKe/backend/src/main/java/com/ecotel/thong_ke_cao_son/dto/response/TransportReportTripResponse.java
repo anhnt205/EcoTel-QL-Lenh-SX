@@ -54,6 +54,9 @@ public class TransportReportTripResponse {
     private String cargoTypeCode;
     private String excavationAreaCode;
     private String excavatorDeviceCode;
+    // Đơn vị QLTB = đơn vị quản lý MÁY XÚC (2026-12-03)
+    private String excavatorDepartmentName;
+    private String excavatorDepartmentCode;
     private String loadingPointCode;
     private String unloadingPointCode;
     private Long cargoGroupId;

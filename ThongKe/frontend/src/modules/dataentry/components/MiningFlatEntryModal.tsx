@@ -291,7 +291,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "a_density", label: "Tỷ trọng", w: 100, kind: "auto", only: "THAN" },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
       { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions, only: "THAN" },
-      { key: "a_vehicleUnit", label: "Đơn vị QLTB", w: 110, kind: "auto" },
+      // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
+      { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
+      { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
       { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto", only: "DAT" },
       // Than
       { key: "a_coalXit", label: "Than xít", w: 90, kind: "auto", only: "THAN" },
@@ -409,6 +411,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         return floorGroupOf(row.floor);
       case "a_vehicleUnit":
         return m.vehicleUnit ?? md.getVehicleDetails(row.vehicleNo).vehicleManagementUnit;
+      case "a_excavatorUnit":
+        return md.getExcavatorDetails(row.excavator).excavatorManagementUnit;
       case "a_vehicleType":
         return m.vehicleType ?? md.getVehicleDetails(row.vehicleNo).vehicleType;
       case "a_model":

@@ -58,6 +58,7 @@ public interface TransportReportMapper {
     @Mapping(target = "vehicleCode", source = "vehicle.code")
     @Mapping(target = "vehicleName", source = "vehicle.name")
     @Mapping(target = "vehicleDepartmentName", source = "vehicle.department.name")
+    @Mapping(target = "vehicleDepartmentCode", source = "vehicle.department.code")
     @Mapping(target = "vehicleCategoryName", source = "vehicle.category.name")
     // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): Chủng loại xe khai ở danh mục thiết bị
     @Mapping(target = "vehicleTypeName", source = "vehicle.vehicleType.name")
@@ -77,6 +78,9 @@ public interface TransportReportMapper {
     @Mapping(target = "cargoTypeCode", source = "cargoType.code")
     @Mapping(target = "excavationAreaCode", source = "excavationArea.code")
     @Mapping(target = "excavatorDeviceCode", source = "excavator.code")
+    // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe")
+    @Mapping(target = "excavatorDepartmentName", source = "excavator.department.name")
+    @Mapping(target = "excavatorDepartmentCode", source = "excavator.department.code")
     @Mapping(target = "loadingPointCode", source = "loadingPoint.code")
     @Mapping(target = "unloadingPointCode", source = "unloadingPoint.code")
     @Mapping(target = "cargoGroupId", source = "cargoGroup.id")

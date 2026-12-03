@@ -211,6 +211,7 @@ export const MiningEntryPage: React.FC = () => {
             t.vehicleCategoryName || report.vehicleCategoryName || "",
           vehicleManagementUnit:
             t.vehicleDepartmentName || report.vehicleDepartmentName || "",
+          excavatorManagementUnit: report.excavatorDeviceDepartmentName || "", // ĐVQL máy (2026-12-03)
           tripCount: t.tripCount || 1,
           material: t.cargoTypeName || String(t.cargoTypeId),
           loadStatus:

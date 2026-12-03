@@ -162,11 +162,12 @@ export const TransportEntryPage: React.FC = () => {
             "",
           // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): không dùng nhóm thiết bị ("Xe")
           vehicleType: report.vehicleTypeName || report.vehicleMaterialName || "",
-          equipmentUnit:
-            report.vehicleDepartmentName || t.vehicleDepartmentName || "",
+          // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe"; đổi tên "ĐVQL máy" / "ĐVQL xe"):
+          // equipmentUnit = ĐVQL máy (đơn vị của MÁY XÚC của chuyến), operatorUnit = ĐVQL xe (đơn vị của XE)
+          equipmentUnit: t.excavatorDepartmentName || "",
           operatorBadgeNo: report.employeeSalaryCode || "",
           operatorName: report.employeeFullName || "",
-          operatorUnit: report.employeeDepartmentCode || report.employeeDepartmentName || "", // đơn vị theo Số thẻ lương — bảng hiện mã
+          operatorUnit: report.vehicleDepartmentCode || report.vehicleDepartmentName || "", // ĐVQL xe — bảng hiện mã
           departmentId: report.departmentId,
           departmentName: report.departmentName,
           isRainyDay: Boolean(t.rainyDay),
