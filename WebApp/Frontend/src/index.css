@@ -11,6 +11,24 @@
      --ant-font-family: 'Times New Roman', Times, serif;
  }
 
+ /* 2026-12-03 MỘT CỠ CHỮ 13px (chủ dự án: "đồng bộ 1 cỡ chữ cho tôi, sao chỗ to chỗ nhỏ thế, rà soát lại hết giao diện,
+    ví dụ như tiêu đề bảng này" → "Cả Điều phối"). Ép 13px cho chữ trong BẢNG (tiêu đề + ô, kể cả chữ con trong ô) và các
+    ô nhập / ô chọn / nút / thẻ / tab / phân trang / nhãn — thắng cỡ chữ ghi riêng trong sx của từng trang.
+    Không ép: tiêu đề trang/cửa sổ (h1–h6), số lớn ở thẻ thống kê và bảng điều hành (chữ ngoài bảng tự đặt cỡ ≥ 15px). */
+ .MuiTableCell-root, .MuiTableCell-root *:not(svg):not(path),
+ .MuiDataGrid-root, .MuiDataGrid-root *:not(svg):not(path),
+ .ant-table, .ant-table *:not(svg):not(path),
+ .MuiTablePagination-root, .MuiTablePagination-root *:not(svg):not(path),
+ .MuiInputBase-root, .MuiInputBase-input, .MuiInputLabel-root, .MuiFormLabel-root, .MuiFormHelperText-root,
+ .MuiFormControlLabel-label, .MuiMenuItem-root, .MuiAutocomplete-option, .MuiAutocomplete-noOptions,
+ .MuiButton-root, .MuiChip-label, .MuiTab-root, .MuiBreadcrumbs-root, .MuiAlert-message, .MuiTooltip-tooltip,
+ .MuiListItemText-primary, .MuiListItemText-secondary,
+ .ant-btn, .ant-input, .ant-input-affix-wrapper, .ant-select, .ant-select-item, .ant-picker, .ant-picker-input > input,
+ .ant-form-item-label > label, .ant-tabs-tab, .ant-pagination, .ant-tag, .ant-radio-wrapper, .ant-checkbox-wrapper,
+ .ant-dropdown-menu-item, .ant-menu-item, .ant-tooltip-inner {
+     font-size: 13px !important;
+ }
+
  .row-selected {
      background-color: #e0f7fa !important
  }

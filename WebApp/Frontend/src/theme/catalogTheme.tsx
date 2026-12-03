@@ -42,8 +42,8 @@ export const catalogTheme = (outer: Theme): Theme => {
       MuiBreadcrumbs: {
         defaultProps: { separator: "›" },
         styleOverrides: {
-          root: { fontSize: 12 },
-          li: { fontSize: 12, color: "#5c7191" },
+          root: { fontSize: 13 },
+          li: { fontSize: 13, color: "#5c7191" },
           separator: { color: "#8aa0c0" },
         },
       },
@@ -128,7 +128,7 @@ export const catalogTheme = (outer: Theme): Theme => {
             },
             "&& .MuiDataGrid-footerContainer": { borderTop: `1px solid ${LINE}` },
             "&& .MuiDataGrid-toolbarContainer": { padding: "6px 8px", gap: 4 },
-            "&& .MuiDataGrid-toolbarContainer .MuiButton-root": { color: "#234a86", fontSize: 12.5 },
+            "&& .MuiDataGrid-toolbarContainer .MuiButton-root": { color: "#234a86", fontSize: 13 },
           },
         },
       },

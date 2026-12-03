@@ -13,8 +13,8 @@
 .xlp-item input { width: 16px; height: 16px; padding: 0; margin: 0; flex-shrink: 0; accent-color: #1368e8; cursor: pointer; }
 .xlp-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xlp-all { font-weight: 700; border-bottom: 1px solid #e3ecf8; margin-bottom: 2px; }
-.xlp-empty, .xlp-note { padding: 8px 10px; color: #6a7e9d; font-size: 12px; }
-.xlp-count { margin-top: 6px; font-size: 12px; color: #6a7e9d; }
+.xlp-empty, .xlp-note { padding: 8px 10px; color: #6a7e9d; font-size: 13px; }
+.xlp-count { margin-top: 6px; font-size: 13px; color: #6a7e9d; }
 .xlp-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 9px; }
 .xlp-actions button { height: 28px; padding: 0 12px; border: 1px solid #c2d3ea; border-radius: 6px; background: #fff; color: #294267; cursor: pointer; font-size: 13px; }
 .xlp-actions button:hover:not(:disabled) { background: #eef5ff; }
@@ -41,7 +41,7 @@
 @media print { .xl-report .xlh-tools { display: none !important; } }
 
 /* Chọn số dòng + câu "Hiển thị a–b trong tổng n bản ghi" (components/.../RowsPerPage.tsx) — mẫu chân trang của bảng Lệnh sản xuất */
-.rpf { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: #1f2937; white-space: nowrap; font-family: inherit; }
+.rpf { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #1f2937; white-space: nowrap; font-family: inherit; }
 .rpf-select { appearance: none; -webkit-appearance: none; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E") no-repeat right 4px center; font: inherit; color: inherit; padding: 4px 20px 4px 6px; border-radius: 4px; cursor: pointer; outline: none; }
 .rpf-select:hover, .rpf-select:focus-visible { background-color: #f1f5f9; }
 .rpf-info { margin-left: 12px; }

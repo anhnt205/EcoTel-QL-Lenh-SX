@@ -177,7 +177,7 @@
   .tkc { padding: 12px 9px 18px; }
   .tkc .panel { padding: 13px 10px 0; }
   .tkc .heading h1 { font-size: 19px; }
-  .tkc .heading p { font-size: 12px; }
+  .tkc .heading p { font-size: 13px; }
   .tkc .panel-top { gap: 13px; }
   .tkc .button-group { width: 100%; gap: 6px; }
   .tkc .button-group .btn { flex: 1; padding: 0 9px; }
@@ -285,7 +285,7 @@
 .tkc-modal-overlay .entry-table td.fa-avg { text-align: center; padding-top: 15px; font-weight: 700; color: #0954c7; }
 .tkc-modal-overlay .vo-grouphead { display: flex; align-items: center; gap: 6px; }
 .tkc-modal-overlay .vo-grouphead .field { min-width: 0; }
-.tkc-modal-overlay .vo-addgroup { height: 30px; padding: 0 10px; font-size: 12px; }
+.tkc-modal-overlay .vo-addgroup { height: 30px; padding: 0 10px; font-size: 13px; }
 
 /* Cửa sổ thêm dòng/cột của lưới (mx-add-*) và thêm bộ định mức nhiên liệu (fn-*): dùng khung `.modal` chung, chỉ bổ sung phần thân */
 .tkc-modal-overlay .mx-add-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
@@ -294,7 +294,7 @@
 .tkc-modal-overlay .mx-add-item.is-had { opacity: .45; cursor: default; }
 .tkc-modal-overlay .mx-add-item.is-had:hover { background: transparent; }
 .tkc-modal-overlay .mx-add-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tkc-modal-overlay .mx-add-had { margin-left: auto; flex-shrink: 0; font-size: 11px; color: #7283a0; }
+.tkc-modal-overlay .mx-add-had { margin-left: auto; flex-shrink: 0; font-size: 13px; color: #7283a0; }
 .tkc-modal-overlay .mx-add-textarea, .tkc-modal-overlay .fn-textarea { height: auto; padding: 9px 11px; font-family: Consolas, "Courier New", monospace; resize: vertical; }
 .tkc-modal-overlay .fn-form { display: grid; gap: 14px; }
 .tkc-modal-overlay .fn-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
@@ -305,22 +305,22 @@
 .tkc-modal-overlay .fn-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; color: #223653; cursor: pointer; min-width: 0; }
 .tkc-modal-overlay .fn-box:not(.fn-row) .fn-item:hover { background: #eef5ff; }
 .tkc-modal-overlay .fn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tkc-modal-overlay .fn-tag { margin-left: auto; flex-shrink: 0; border-radius: 5px; background: #eaf2fd; color: #28508c; font-size: 11px; font-weight: 700; padding: 2px 7px; }
+.tkc-modal-overlay .fn-tag { margin-left: auto; flex-shrink: 0; border-radius: 5px; background: #eaf2fd; color: #28508c; font-size: 13px; font-weight: 700; padding: 2px 7px; }
 .tkc-modal-overlay .fn-had { margin-top: 14px; border: 1px solid #c3d8f3; background: #f5f9ff; border-radius: 8px; padding: 10px 12px; display: grid; gap: 10px; }
-.tkc-modal-overlay .fn-had-title { margin: 0; color: #28508c; font-weight: 700; font-size: 12px; }
+.tkc-modal-overlay .fn-had-title { margin: 0; color: #28508c; font-weight: 700; font-size: 13px; }
 .tkc-modal-overlay .fn-had-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; color: #223653; }
-.tkc-modal-overlay .fn-link-danger { border: 0; background: transparent; color: #d82e40; font-size: 12px; cursor: pointer; padding: 0; }
+.tkc-modal-overlay .fn-link-danger { border: 0; background: transparent; color: #d82e40; font-size: 13px; cursor: pointer; padding: 0; }
 .tkc-modal-overlay .fn-link-danger:hover { text-decoration: underline; }
 .tkc-modal-overlay .fn-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-.tkc-modal-overlay .fn-chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; background: #fff; border: 1px solid #d7e4f3; padding: 2px 8px; font-size: 12px; color: #223653; }
+.tkc-modal-overlay .fn-chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 6px; background: #fff; border: 1px solid #d7e4f3; padding: 2px 8px; font-size: 13px; color: #223653; }
 .tkc-modal-overlay .fn-chip-x { display: inline-grid; place-items: center; border: 0; background: transparent; color: #e33a4d; padding: 0; cursor: pointer; }
 .tkc-modal-overlay .fn-chip-x svg { width: 13px; height: 13px; }
 @media (max-width: 720px) { .tkc-modal-overlay .mx-add-list, .tkc-modal-overlay .fn-grid { grid-template-columns: 1fr; } }
 .tkc-modal-overlay .mx-add-item .checkbox, .tkc-modal-overlay .fn-item .checkbox { width: 16px; height: 16px; accent-color: #1368e8; flex-shrink: 0; }
 
 /* Cửa sổ STD (SurveyStandardAddModal): gợi ý dưới ô năm + cảnh báo khoảng thời gian hở/chồng ngày */
-.tkc-modal-overlay .std-hint { margin: 0; padding-bottom: 9px; max-width: 760px; color: #7283a0; font-size: 12px; line-height: 1.5; }
-.tkc-modal-overlay .std-warn { margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ffd99a; border-radius: 7px; background: #fff7e6; color: #8a5300; font-size: 12px; }
+.tkc-modal-overlay .std-hint { margin: 0; padding-bottom: 9px; max-width: 760px; color: #7283a0; font-size: 13px; line-height: 1.5; }
+.tkc-modal-overlay .std-warn { margin: 0 0 12px; padding: 9px 12px; border: 1px solid #ffd99a; border-radius: 7px; background: #fff7e6; color: #8a5300; font-size: 13px; }
 
 /* Bảng XEM gọn trong cửa sổ chi tiết (design/ViewGrid.tsx): hàng thấp, tiêu đề dính, lọc cột + hiển thị cột dạng dropdown */
 .tkc-modal-overlay .vg { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
@@ -352,8 +352,8 @@
 .vdd-item .checkbox { width: 16px; height: 16px; accent-color: #1368e8; flex: none; margin: 0; }
 .vdd-all { font-weight: 700; border-bottom: 1px solid #e3ecf8; }
 .vdd-empty { padding: 8px 12px; color: #7283a0; }
-.vdd-foot { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-top: 1px solid #e3ecf8; color: #7283a0; font-size: 12px; }
-.vdd-link { border: 0; background: transparent; padding: 0; color: #0954c7; font-weight: 600; cursor: pointer; font-size: 12px; }
+.vdd-foot { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-top: 1px solid #e3ecf8; color: #7283a0; font-size: 13px; }
+.vdd-link { border: 0; background: transparent; padding: 0; color: #0954c7; font-weight: 600; cursor: pointer; font-size: 13px; }
 .vdd-link:disabled { color: #a3b1c6; cursor: default; }
 /* Chiều cao hàng bảng xem theo nút "Hiển thị bảng": gọn 22px / chuẩn 28px / cao 40px (tự xuống dòng) */
 .tkc-modal-overlay .entry-table.entry-view.rows-compact td { height: 22px; padding: 1px 8px; }
@@ -378,7 +378,7 @@
 
 /* Ô STT của bảng nhập: [số] [+] [x] thẳng hàng; x xóa dòng/khoảng thời gian (đầu dòng, cạnh +). Bảng và hàng theo nội dung, chỉnh bằng nút "Hiển thị bảng". */
 .tkc-modal-overlay .entry-stt { display: flex; align-items: center; justify-content: flex-start; gap: 2px; }
-.tkc-modal-overlay .entry-stt-no { width: 22px; margin-right: 4px; text-align: right; font-weight: 700; font-size: 14px; color: #5b6f8f; }
+.tkc-modal-overlay .entry-stt-no { width: 22px; margin-right: 4px; text-align: right; font-weight: 700; font-size: 13px; color: #5b6f8f; }
 .tkc-modal-overlay .icon-mini.x { color: #c9707c; }
 .tkc-modal-overlay .icon-mini.x:hover:not(:disabled) { background: #fdeaec; color: #d82e40; }
 .tkc-modal-overlay .icon-mini.ghost { visibility: hidden; }
@@ -450,11 +450,11 @@
 /* ── Năng suất xe: ô chọn nhiều Cung độ (chip) + tiêu đề phiên bản trong bảng năm ── */
 .tkc-modal-overlay .dist-box { display: flex; align-items: center; gap: 6px; min-height: 39px; padding: 3px 8px; border: 1px solid #cfdbec; border-radius: 8px; background: #fff; overflow: hidden; cursor: text; }
 .tkc-modal-overlay .dist-box:focus-within { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
-.tkc-modal-overlay .dist-chip { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; border-radius: 999px; background: #b8c6dc; color: #16294a; font-size: 12px; font-weight: 500; padding: 2px 4px 2px 10px; white-space: nowrap; }
+.tkc-modal-overlay .dist-chip { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; border-radius: 999px; background: #b8c6dc; color: #16294a; font-size: 13px; font-weight: 500; padding: 2px 4px 2px 10px; white-space: nowrap; }
 .tkc-modal-overlay .dist-chip button { border: 0; background: transparent; cursor: pointer; color: #16294a; line-height: 1; padding: 0 4px; font-size: 15px; }
-.tkc-modal-overlay .dist-more { flex: 0 0 auto; border-radius: 999px; background: #dde8f7; color: #16294a; font-size: 12px; font-weight: 600; padding: 2px 10px; }
-.tkc-modal-overlay .dist-box input { flex: 1 1 120px; min-width: 120px; border: 0; outline: 0; background: transparent; font-size: 14px; }
-.tkc-modal-overlay .vg-version-title { padding: 8px 12px 4px; font-size: 12px; font-weight: 700; color: #2c4a7c; }
+.tkc-modal-overlay .dist-more { flex: 0 0 auto; border-radius: 999px; background: #dde8f7; color: #16294a; font-size: 13px; font-weight: 600; padding: 2px 10px; }
+.tkc-modal-overlay .dist-box input { flex: 1 1 120px; min-width: 120px; border: 0; outline: 0; background: transparent; font-size: 13px; }
+.tkc-modal-overlay .vg-version-title { padding: 8px 12px 4px; font-size: 13px; font-weight: 700; color: #2c4a7c; }
 
 /* Bảng xem (ViewGrid): các <th> có inline `position: relative` (để đặt tay kéo cột) đè mất sticky → chỉ ô STT dính. !important để TOÀN BỘ hàng tiêu đề cố định khi cuộn. */
 .tkc-modal-overlay .entry-table.entry-view thead th { position: sticky !important; top: 0; z-index: 3; }
@@ -486,7 +486,7 @@
 /* ===== Áp Trắc địa (m3-tấn-tkm): bộ lọc + danh sách tháng + bảng xem (đồng bộ với các bảng danh mục) ===== */
 .tkc .ap-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 16px; }
 .tkc .ap-field { display: flex; flex-direction: column; gap: 5px; }
-.tkc .ap-field > span { font-size: 12.5px; font-weight: 600; color: #33496d; }
+.tkc .ap-field > span { font-size: 13px; font-weight: 600; color: #33496d; }
 .tkc .ap-year { display: flex; align-items: center; gap: 8px; }
 .tkc .ap-input { height: 39px; width: 120px; padding: 0 11px; border: 1px solid #c2d3ea; border-radius: 7px; background: #fff; color: #294267; outline: none; }
 .tkc .ap-input:focus, .tkc .ap-select:focus { border-color: #3886f8; box-shadow: 0 0 0 3px #dcecff; }

@@ -157,6 +157,15 @@ export const buildAppTheme = (primary: string = DEFAULT_PRIMARY) => createTheme(
             fontSize: '1rem',
             fontWeight: 500,
         },
+        // 2026-12-03 (chủ dự án: "đồng bộ 1 cỡ chữ ... rà soát lại hết giao diện" → "Cả Điều phối"): chữ nội dung
+        // mặc định MỘT cỡ 13px; tiêu đề h1–h6 giữ nguyên. Bảng/ô nhập/nút ép 13px trong index.css.
+        body1: { fontSize: '13px' },
+        body2: { fontSize: '13px' },
+        subtitle1: { fontSize: '13px' },
+        subtitle2: { fontSize: '13px' },
+        button: { fontSize: '13px' },
+        caption: { fontSize: '13px' },
+        overline: { fontSize: '13px' },
     },
     components: {
         MuiButton: {

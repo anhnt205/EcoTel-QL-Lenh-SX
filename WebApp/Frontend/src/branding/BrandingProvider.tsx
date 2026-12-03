@@ -129,6 +129,7 @@ export default function BrandingProvider({ children }: { children: React.ReactNo
           theme={{
             token: {
               fontFamily: "'Times New Roman', Times, serif",
+              fontSize: 13, // 2026-12-03: một cỡ chữ 13px cho toàn phần mềm (xem theme/index.ts)
               ...(branding.hasCustomColor ? { colorPrimary: branding.primaryColor } : {}),
             },
           }}

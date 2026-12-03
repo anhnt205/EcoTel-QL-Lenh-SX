@@ -166,7 +166,7 @@
 .tkc-modal-overlay .field:focus { border-color: #3886f8; box-shadow: 0 0 0 3px #dcecff; }
 .tkc-modal-overlay .field:disabled { background: #f1f5fa; color: #6f819d; }
 .tkc-modal-overlay .entry-table { width: 100%; border-collapse: collapse; min-width: 880px; }
-.tkc-modal-overlay .entry-table th { background: #eaf2fd; color: #28508c; padding: 11px 8px; border: 1px solid #b4c8e2; text-align: left; font-size: 12px; }
+.tkc-modal-overlay .entry-table th { background: #eaf2fd; color: #28508c; padding: 11px 8px; border: 1px solid #b4c8e2; text-align: left; font-size: 13px; }
 .tkc-modal-overlay .entry-table td { padding: 7px 5px; border: 1px solid #b4c8e2; vertical-align: top; }
 .tkc-modal-overlay .entry-table .field { height: 36px; padding: 0 8px; }
 .tkc-modal-overlay .entry-table .remove-line { border: 0; background: #fff0f1; color: #e33a4d; border-radius: 5px; width: 30px; height: 34px; }
@@ -187,7 +187,7 @@
   .tkc { padding: 12px 9px 18px; }
   .tkc .panel { padding: 13px 10px 0; }
   .tkc .heading h1 { font-size: 19px; }
-  .tkc .heading p { font-size: 12px; }
+  .tkc .heading p { font-size: 13px; }
   .tkc .panel-top { gap: 13px; }
   .tkc .button-group { width: 100%; gap: 6px; }
   .tkc .button-group .btn { flex: 1; padding: 0 9px; }
@@ -293,9 +293,9 @@
 /* Ô lọc ngày = đúng ô "Thời gian bắt đầu/kết thúc" của Nhập liệu Khai thác (Thống kê): nhãn 12px/500 xám, nút trắng 144×36 bo 7px,
    viền #e5e7eb, bóng nhẹ, biểu tượng lịch lucide 14px xám, chữ Arial 12px đậm (tk-skin), dấu "-" xám đậm. */
 .tkc .orders-filters .date-field { display: flex; flex-direction: column; gap: 4px; }
-.tkc .orders-filters .date-field-label { font-size: 12px; color: #4b5563; font-weight: 500; line-height: 16px; }
-.tkc .orders-filters .date-dash { color: #9ca3af; font-size: 12px; font-weight: 700; padding-bottom: 10px; }
-.tkc .df-trigger { display: inline-flex; justify-content: flex-start; text-align: left; align-items: center; gap: 6px; box-sizing: border-box; width: 144px; height: 36px; padding: 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 7px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); cursor: pointer; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 400; color: #0a0a0a; transition: background .15s; }
+.tkc .orders-filters .date-field-label { font-size: 13px; color: #4b5563; font-weight: 500; line-height: 16px; }
+.tkc .orders-filters .date-dash { color: #9ca3af; font-size: 13px; font-weight: 700; padding-bottom: 10px; }
+.tkc .df-trigger { display: inline-flex; justify-content: flex-start; text-align: left; align-items: center; gap: 6px; box-sizing: border-box; width: 144px; height: 36px; padding: 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 7px; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); cursor: pointer; font-family: Arial, Helvetica, sans-serif; font-size: 13px; font-weight: 400; color: #0a0a0a; transition: background .15s; }
 .tkc .df-trigger:hover { background: #f3f4f6; }
 .tkc .df-trigger.open { background: #f1f5f9; }
 .tkc .df-trigger:focus-visible, .tkc .df-trigger:focus-within { outline: 0; border-color: #3886f8; box-shadow: 0 0 0 3px #dcecff; }
@@ -314,8 +314,8 @@
 .tkc .col-filter-pop .xl-item input { width: 16px; height: 16px; padding: 0; flex-shrink: 0; accent-color: #1368e8; cursor: pointer; }
 .tkc .col-filter-pop .xl-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tkc .col-filter-pop .xl-all { font-weight: 700; border-bottom: 1px solid #e3ecf8; margin-bottom: 2px; }
-.tkc .col-filter-pop .xl-empty, .tkc .col-filter-pop .xl-note { padding: 8px 10px; color: #6a7e9d; font-size: 12px; }
-.tkc .col-filter-pop .xl-count { margin-top: 6px; font-size: 12px; color: #6a7e9d; }
+.tkc .col-filter-pop .xl-empty, .tkc .col-filter-pop .xl-note { padding: 8px 10px; color: #6a7e9d; font-size: 13px; }
+.tkc .col-filter-pop .xl-count { margin-top: 6px; font-size: 13px; color: #6a7e9d; }
 .tkc .col-filter-pop .pop-actions button.primary { background: #0d5cda; border-color: #0d5cda; color: #fff; font-weight: 700; }
 .tkc .col-filter-pop .pop-actions button.primary:hover:not(:disabled) { background: #0a4cb8; }
 .tkc .col-filter-pop .pop-actions button:disabled { opacity: .5; cursor: not-allowed; }
@@ -329,7 +329,7 @@
 .tkc .page-head .heading-icon svg { width: 28px; height: 28px; }
 .tkc .page-head .heading h1 { margin: 0 0 2px; }
 .tkc .head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.tkc .hb { height: 36px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 7px; border: 1px solid #d1d5db; background: #fff; color: #1d4ed8; font-family: Arial, Helvetica, sans-serif; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); transition: background .15s; }
+.tkc .hb { height: 36px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 7px; border: 1px solid #d1d5db; background: #fff; color: #1d4ed8; font-family: Arial, Helvetica, sans-serif; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); transition: background .15s; }
 .tkc .hb svg { width: 14px; height: 14px; flex-shrink: 0; }
 .tkc .hb svg.ic-lg { width: 16px; height: 16px; }
 .tkc .hb:hover:not(:disabled) { background: #eff6ff; }
@@ -370,7 +370,7 @@
 .tkc-modal-overlay .entry-table.entry-clean tbody tr:last-child td { border-bottom: 0; }
 .tkc-modal-overlay .entry-table.entry-clean .field { height: 34px; border-radius: 8px; border-color: #cfdbec; }
 .tkc-modal-overlay .entry-stt { display: flex; align-items: center; justify-content: flex-start; gap: 2px; }
-.tkc-modal-overlay .entry-stt-no { width: 22px; margin-right: 4px; text-align: right; font-weight: 700; font-size: 14px; color: #5b6f8f; }
+.tkc-modal-overlay .entry-stt-no { width: 22px; margin-right: 4px; text-align: right; font-weight: 700; font-size: 13px; color: #5b6f8f; }
 .tkc-modal-overlay .entry-table.entry-clean .remove-line:disabled { opacity: .4; cursor: not-allowed; }
 .tkc-modal-overlay .entry-table.entry-clean .MuiAutocomplete-root .MuiOutlinedInput-root { min-height: 34px; padding-top: 0; padding-bottom: 0; border-radius: 8px; background: #fff; }
 .tkc-modal-overlay .entry-table.entry-clean .MuiAutocomplete-root .MuiOutlinedInput-root { min-height: 34px; padding: 0 30px 0 8px !important; border-radius: 8px; background: #fff; font-size: 13px; }
