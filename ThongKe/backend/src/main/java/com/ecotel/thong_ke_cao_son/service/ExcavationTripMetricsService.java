@@ -28,7 +28,8 @@ import java.util.regex.Pattern;
  *   <li>Tỷ trọng (tạm tính): danh mục <b>Tỷ trọng</b> (tỷ trọng quy ẩm) theo Chủng loại hàng + Khu vực xúc.</li>
  *   <li>Xít (m3) = Xít (tấn) ÷ <b>Hệ số đá thải</b> của Khu vực xúc trong tháng (Excel: ô S4 = 2,617).</li>
  *   <li>Xít (tấn ST1/ST2) = Than xít ST1/ST2 × <b>Hệ số xít</b> của Nơi chuyển đến trong tháng (Excel: U1, V1).</li>
- *   <li>Bùn nguyên khối / Bùn khối rời = giá trị m3/chuyến ở <b>Hệ số tách bùn theo xe</b> × Số chuyến × Roda.</li>
+ *   <li>Bùn nguyên khối = Bùn khối rời = Mô hình × Roda × Số chuyến, CHỈ ở dòng chủng loại hàng bùn (2026-12-04; trước đó
+ *       theo danh mục Hệ số tách bùn theo xe).</li>
  *   <li>Định mức ca: danh mục <b>Định mức ca theo máy xúc</b>.</li>
  * </ul>
  * Kết quả không lưu CSDL (đổi danh mục là số tự đổi theo). Thiếu danh mục → ô trống + lời nhắc trong {@code warnings}.
@@ -45,7 +46,6 @@ public class ExcavationTripMetricsService {
     private final DensityParameterService densityService;
     private final WasteRockCoefficientService wasteRockService;
     private final XitCoefficientService xitService;
-    private final MudSplitCoefficientService mudSplitService;
     private final ShiftNormService shiftNormService;
     private final DdltCoefficientService ddltService;
 
@@ -126,7 +126,7 @@ public class ExcavationTripMetricsService {
         if ("THAN".equals(kind)) {
             computeCoal(in, month, trips, m, cache);
         } else if ("DAT".equals(kind)) {
-            computeEarth(in, month, trips, roda, m, cache);
+            computeEarth(in, month, trips, m, cache);
         }
         return m;
     }
@@ -190,7 +190,7 @@ public class ExcavationTripMetricsService {
 
     // ── ĐẤT ─────────────────────────────────────────────────────────────────
 
-    private void computeEarth(Input in, YearMonth month, BigDecimal trips, BigDecimal roda, ExcavationTripMetrics m, Cache cache) {
+    private void computeEarth(Input in, YearMonth month, BigDecimal trips, ExcavationTripMetrics m, Cache cache) {
         if (in.excavatorId() != null) {
             Optional<BigDecimal> norm = cache.get("n|" + in.excavatorId() + "|" + month, () -> shiftNormService.normFor(in.excavatorId(), month));
             m.setShiftNorm(norm.orElse(null));
@@ -198,18 +198,14 @@ public class ExcavationTripMetricsService {
         }
         if (trips == null) return;
 
+        // 2026-12-04 (chủ dự án: "bùn nguyên khối (m3) = mô hình * roda (1 hoặc 2/3)"; chốt thêm: × Số chuyến, CHỈ dòng hàng bùn,
+        // Bùn khối rời cũng vậy): dòng hàng bùn → Bùn NK = Bùn KR = Mô hình (đã × Roda) × Số chuyến (= Tổng m3, nên Đất NK = 0);
+        // dòng khác → 0. Không còn tra "Hệ số tách bùn theo xe".
         BigDecimal mudBlock = BigDecimal.ZERO;
         BigDecimal mudLoose = BigDecimal.ZERO;
-        if (in.vehicle() != null && in.cargoType() != null) {
-            Optional<MudSplitCoefficient> split = cache.get("b|" + in.vehicle().getId() + "|" + in.cargoType().getId() + "|" + month,
-                    () -> mudSplitService.find(in.vehicle().getId(), in.cargoType().getId(), month));
-            if (split.isPresent()) {
-                if (split.get().getMudBlock() != null) mudBlock = split.get().getMudBlock().multiply(trips).multiply(roda);
-                if (split.get().getMudLoose() != null) mudLoose = split.get().getMudLoose().multiply(trips).multiply(roda);
-            } else if (looksLikeMud(in.cargoType())) {
-                m.getWarnings().add("Chưa khai Hệ số tách bùn theo xe cho xe \"" + in.vehicle().getCode() + "\" + \""
-                        + in.cargoType().getName() + "\" tháng " + month + " — Bùn tính bằng 0");
-            }
+        if (isMudCargo(in.cargoType()) && m.getModel() != null) {
+            mudBlock = m.getModel().multiply(trips);
+            mudLoose = mudBlock;
         }
         m.setMudBlockM3(r(mudBlock));
         m.setMudLooseM3(r(mudLoose));
@@ -306,9 +302,15 @@ public class ExcavationTripMetricsService {
         return BigDecimal.ONE;
     }
 
-    private static boolean looksLikeMud(CargoType c) {
-        String s = ((c.getName() == null ? "" : c.getName()) + " " + (c.getCode() == null ? "" : c.getCode())).toLowerCase(Locale.ROOT);
-        return s.contains("bùn") || s.contains("bcđ");
+    /**
+     * Chủng loại hàng BÙN: thuộc nhóm chủng loại hàng "DATBU" (trên 6883 đúng 4 loại: B.TRON, B.TRON.CN, B.chan, B.Chan.CN —
+     * chủ dự án: "Chỉ 4 loại bùn"), hoặc tên bắt đầu bằng "Bùn". KHÔNG tính "Đất trong PA bùn…" (DBChan, DBTron — là đất).
+     */
+    static boolean isMudCargo(CargoType c) {
+        if (c == null) return false;
+        if (c.getCargoGroup() != null && c.getCargoGroup().getCode() != null
+                && "DATBU".equalsIgnoreCase(c.getCargoGroup().getCode().trim())) return true;
+        return c.getName() != null && c.getName().trim().toLowerCase(Locale.ROOT).startsWith("bùn");
     }
 
     private static String areaNote(Input in) {
