@@ -275,112 +275,62 @@ export function createReconciliationColumns(
           THÔNG TIN CHUNG
         </div>
       ),
+      // 2026-12-04 (chủ dự án: "cho tôi kéo thả các cột, và thêm ... điều chỉnh kích thước + ẩn hiện cột"): Thông tin chung tách
+      // thành CỘT THẬT (trước là một khung cuộn ngang chứa 9 ô) để kéo thả đổi chỗ, đổi độ rộng, ẩn/hiện từng cột.
       columns: [
         {
-          id: "common_info_panel",
+          id: "select",
+          meta: { headerTitle: "Chọn" },
+          enableHiding: false,
+          enableResizing: false,
           header: () => (
-            <CommonInfoSubHeader
-              scrollRef={
-                meta().headerScrollRef as React.RefObject<HTMLDivElement | null>
-              }
-              onScroll={meta().onHeaderScroll}
-              dragProps={meta().dragProps}
-              isAllSelected={meta().isAllSelected}
-              isSomeSelected={meta().isSomeSelected}
-              onToggleSelectAll={meta().onToggleSelectAll}
-            />
+            <div className="flex justify-center">
+              <Checkbox
+                checked={meta().isAllSelected ? true : meta().isSomeSelected ? "indeterminate" : false}
+                onCheckedChange={(checked) => meta().onToggleSelectAll?.(Boolean(checked))}
+                className="border-gray-400 dark:border-gray-500"
+              />
+            </div>
           ),
+          cell: ({ row }) => (
+            <div className="flex justify-center">
+              <Checkbox
+                checked={row.getIsSelected()}
+                onCheckedChange={() => row.toggleSelected(!row.getIsSelected())}
+                className="border-gray-400 dark:border-gray-500"
+              />
+            </div>
+          ),
+          size: SUB_FIELD_WIDTHS.select,
+        },
+        {
+          id: "stt",
+          meta: { headerTitle: "STT" },
+          header: "STT",
           cell: ({ row }) => {
             const item = row.original;
-            const isSelected = row.getIsSelected();
-            const { cellScrollRefs, onCellScroll, dragProps } = meta();
-            // ponytail: cột "select" (checkbox) tách khỏi vùng scroll -> cố định
-            const scrollableFields = COMMON_SUB_FIELDS.filter(
-              (f) => f.id !== "select",
-            );
-            const checkboxWidth = SUB_FIELD_WIDTHS.select;
-
-            return (
-              <div
-                className="flex items-stretch"
-                style={{
-                  width: COMMON_INFO_COL_WIDTH,
-                  maxWidth: COMMON_INFO_COL_WIDTH,
-                }}
-              >
-                {/* Cột checkbox - CỐ ĐỊNH, không tham gia scroll ngang */}
-                <div
-                  className="shrink-0 flex items-center justify-center px-1.5 py-2 border-r border-gray-100 dark:border-gray-800/60"
-                  style={{ width: checkboxWidth }}
-                >
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={() => row.toggleSelected(!isSelected)}
-                    className="border-gray-400 dark:border-gray-500"
-                  />
-                </div>
-
-                {/* Các cột thông tin chung còn lại - vẫn scroll ngang, đồng bộ với header */}
-                <div
-                  ref={(el) => {
-                    if (el) cellScrollRefs.current.set(row.id, el);
-                    else cellScrollRefs.current.delete(row.id);
-                  }}
-                  onScroll={onCellScroll}
-                  {...dragProps}
-                  className="flex overflow-x-auto [&::-webkit-scrollbar]:hidden cursor-grab select-none flex-1"
-                  style={{ scrollbarWidth: "none" }}
-                >
-                  {scrollableFields.map((f) => {
-                    let content: React.ReactNode;
-                    if (f.id === "stt") {
-                      // hiển thị chỉ báo chấm xanh động khi dòng có yêu cầu sửa / không duyệt từ Thống kê
-                      const hasNote = Boolean(item.requestNote);
-                      const isChangesRequested =
-                        item.reconciliationStatus === "REVISION_REQUESTED" ||
-                        hasNote;
-
-                      if (isChangesRequested) {
-                        const sttIndicator = (
-                          <div className="flex items-center justify-center gap-1 cursor-help font-semibold text-blue-700 dark:text-blue-400">
-                            <span>{row.index + 1}</span>
-                            <span
-                              className="w-2 h-2 rounded-full bg-blue-500 ring-2 ring-blue-200 dark:ring-blue-900 animate-pulse shrink-0"
-                              title="Có yêu cầu chỉnh sửa từ Thống kê"
-                            />
-                          </div>
-                        );
-
-                        content = hasNote ? (
-                          <CustomNoteTooltip note={item.requestNote}>
-                            {sttIndicator}
-                          </CustomNoteTooltip>
-                        ) : (
-                          sttIndicator
-                        );
-                      } else {
-                        content = <span>{row.index + 1}</span>;
-                      }
-                    } else {
-                      content = f.render(item);
-                    }
-
-                    return (
-                      <div
-                        key={f.id}
-                        className="shrink-0 flex items-center justify-center px-1.5 py-2 text-sm border-r border-gray-100 dark:border-gray-800/60 last:border-r-0 whitespace-nowrap"
-                        style={{ width: SUB_FIELD_WIDTHS[f.id] }}
-                      >
-                        {content}
-                      </div>
-                    );
-                  })}
-                </div>
+            // chỉ báo chấm xanh động khi dòng có yêu cầu sửa / ghi chú từ Thống kê
+            const hasNote = Boolean(item.requestNote);
+            if (item.reconciliationStatus !== "REVISION_REQUESTED" && !hasNote) return <span>{row.index + 1}</span>;
+            const ind = (
+              <div className="flex items-center justify-center gap-1 cursor-help font-semibold text-blue-700 dark:text-blue-400">
+                <span>{row.index + 1}</span>
+                <span className="w-2 h-2 rounded-full bg-blue-500 ring-2 ring-blue-200 dark:ring-blue-900 animate-pulse shrink-0" title="Có yêu cầu chỉnh sửa từ Thống kê" />
               </div>
             );
+            return hasNote ? <CustomNoteTooltip note={item.requestNote}>{ind}</CustomNoteTooltip> : ind;
           },
-          size: COMMON_INFO_COL_WIDTH,
+          size: SUB_FIELD_WIDTHS.stt,
         },
+        ...COMMON_SUB_FIELDS.filter((f) => f.id !== "select" && f.id !== "stt").map(
+          (f): ColumnDef<ReconciliationItem> => ({
+            id: f.id,
+            meta: { headerTitle: f.label },
+            header: () => <FilterHeader id={f.id} label={f.label} />,
+            cell: ({ row }) => <span className="whitespace-nowrap">{f.render(row.original)}</span>,
+            size: SUB_FIELD_WIDTHS[f.id],
+          }),
+        ),
       ],
     },
 
@@ -391,6 +341,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "transCargo",
+          meta: { headerTitle: "Vận tải – Loại hàng" },
           header: () => <FilterHeader id="transCargo" label="Loại hàng" />,
           cell: ({ row }) => {
             const {
@@ -438,6 +389,7 @@ export function createReconciliationColumns(
         },
         {
           id: "transTrips",
+          meta: { headerTitle: "Vận tải – Số chuyến" },
           header: () => <FilterHeader id="transTrips" label="Số chuyến" />,
           cell: ({ row }) => {
             const { getDirtyRow, setDirtyField } =
@@ -470,6 +422,7 @@ export function createReconciliationColumns(
         },
         {
           id: "transLoadStatus",
+          meta: { headerTitle: "Vận tải – Roda" },
           header: () => <FilterHeader id="transLoadStatus" label="Roda" />,
           cell: ({ row }) => {
             const { getDirtyRow, setDirtyField } =
@@ -521,12 +474,14 @@ export function createReconciliationColumns(
         // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải + Tầng nhận tải (2 ô cũng phải khớp)
         {
           id: "transReceivingPoint",
+          meta: { headerTitle: "Vận tải – Nơi nhận tải" },
           header: () => <FilterHeader id="transReceivingPoint" label="Nơi nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingPointName" />,
           size: 130,
         },
         {
           id: "transReceivingFloor",
+          meta: { headerTitle: "Vận tải – Tầng nhận tải" },
           header: () => <FilterHeader id="transReceivingFloor" label="Tầng nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingFloor" />,
           size: 100,
@@ -541,6 +496,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "miningCargo",
+          meta: { headerTitle: "Khai thác – Loại hàng" },
           header: () => <FilterHeader id="miningCargo" label="Loại hàng" />,
           cell: ({ row }) => {
             const {
@@ -585,6 +541,7 @@ export function createReconciliationColumns(
         },
         {
           id: "miningTrips",
+          meta: { headerTitle: "Khai thác – Số chuyến" },
           header: () => <FilterHeader id="miningTrips" label="Số chuyến" />,
           cell: ({ row }) => {
             const { getDirtyRow, setDirtyField } =
@@ -615,6 +572,7 @@ export function createReconciliationColumns(
         },
         {
           id: "miningLoadStatus",
+          meta: { headerTitle: "Khai thác – Roda" },
           header: () => <FilterHeader id="miningLoadStatus" label="Roda" />,
           cell: ({ row }) => {
             const { getDirtyRow, setDirtyField } =
@@ -665,12 +623,14 @@ export function createReconciliationColumns(
         // 2026-12-04 (chủ dự án): bỏ Số thẻ lương / Người nhập chuyến; thêm Nơi nhận tải (Vỉa xúc) + Tầng nhận tải (= Tầng xúc)
         {
           id: "miningReceivingPoint",
+          meta: { headerTitle: "Khai thác – Nơi nhận tải" },
           header: () => <FilterHeader id="miningReceivingPoint" label="Nơi nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingPointName" />,
           size: 130,
         },
         {
           id: "miningReceivingFloor",
+          meta: { headerTitle: "Khai thác – Tầng nhận tải" },
           header: () => <FilterHeader id="miningReceivingFloor" label="Tầng nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingFloor" />,
           size: 100,
@@ -685,6 +645,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "matched",
+          meta: { headerTitle: "Khớp" },
           header: "Khớp",
           cell: ({ row }) =>
             meta().isMatched(row.original) ? (
@@ -698,6 +659,7 @@ export function createReconciliationColumns(
         },
         {
           id: "mismatched",
+          meta: { headerTitle: "Sai lệch" },
           header: "Sai lệch",
           cell: ({ row }) => {
             const bRow = row.original.backendRow;
@@ -762,6 +724,7 @@ export function createReconciliationColumns(
       columns: [
         {
           id: "editAction",
+          meta: { headerTitle: "Chỉnh sửa" },
           header: "Chỉnh sửa",
           cell: ({ row }) => {
             const m = meta();

@@ -26,9 +26,10 @@ import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
   createReconciliationColumns,
-  COMMON_INFO_COL_WIDTH,
   type ReconciliationColumnsMeta,
 } from "../columns";
+import { useTanstackLayout } from "@/components/table/useTanstackLayout";
+import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 
 interface ReconciliationComparisonTablesProps {
   items: ReconciliationItem[];
@@ -47,7 +48,7 @@ interface ReconciliationComparisonTablesProps {
   >;
 }
 
-/** * Vùng màu của bảng Đối chiếu (để phân biệt nhanh khi nhìn): Thông tin chung (xanh dương đậm) · Số liệu báo chuyến Vận tải (xanh lá) · * Số liệu báo chuyến Khai thác (xanh da trời) · Kết quả đối chiếu (tím) · Thao tác/Trạng thái (xám xanh). Màu dòng theo trạng thái * (đỏ/vàng/đã chọn) vẫn thắng màu vùng — xem tk-skin.css (`.tks-recon`). */const zoneOf = (id: string): string => {  if (id === "group_transport_data" || id.startsWith("trans")) return "transport";  if (id === "group_mining_data" || id.startsWith("mining")) return "mining";  if (id === "group_reconciliation_result" || id === "matched" || id === "mismatched") return "result";  if (id === "group_workflow_action" || id === "workflowAction" || id === "actions") return "action";  return "common";};
+/** * Vùng màu của bảng Đối chiếu (để phân biệt nhanh khi nhìn): Thông tin chung (xanh dương đậm) · Số liệu báo chuyến Vận tải (xanh lá) · * Số liệu báo chuyến Khai thác (xanh da trời) · Kết quả đối chiếu (tím) · Thao tác/Trạng thái (xám xanh). Màu dòng theo trạng thái * (đỏ/vàng/đã chọn) vẫn thắng màu vùng — xem tk-skin.css (`.tks-recon`). */const zoneOf = (id: string): string => {  if (id === "group_transport_data" || id.startsWith("trans")) return "transport";  if (id === "group_mining_data" || id.startsWith("mining")) return "mining";  if (id === "group_reconciliation_result" || id === "matched" || id === "mismatched") return "result";  if (id === "group_workflow_action" || id === "workflowAction" || id === "actions" || id === "group_edit" || id === "editAction") return "action";  return "common";};
 export const ReconciliationComparisonTables: React.FC<
   ReconciliationComparisonTablesProps
 > = ({
@@ -327,16 +328,61 @@ export const ReconciliationComparisonTables: React.FC<
     [currentRole],
   );
 
+  // ─── 2026-12-04 (chủ dự án: "cho tôi kéo thả các cột, và thêm cho tôi 2 nút tính năng điều chỉnh kích thước + ẩn hiện cột"):
+  // độ rộng (kéo mép tiêu đề / nút Hiển thị bảng), ẩn hiện cột, THỨ TỰ cột (kéo thả tiêu đề, trong cùng một vùng) — lưu ở trình duyệt.
+  const layout = useTanstackLayout("reconciliation");
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.recon.columns.v1");
+  const ORDER_KEY = "tk.recon.columnOrder.v1";
+  const [columnOrder, setColumnOrder] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "null");
+      return Array.isArray(v) ? (v as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const saveOrder = (next: string[]) => {
+    setColumnOrder(next);
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(next));
+    } catch {
+      /* bỏ qua */
+    }
+  };
+  const dragCol = useRef<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
   const table = useReactTable({
     data: items,
     columns,
     getRowId: (row) => row.id,
-    state: { rowSelection },
+    state: { rowSelection, columnSizing: layout.columnSizing, columnVisibility, columnOrder },
     initialState: { pagination: { pageSize: 15 } },
     onRowSelectionChange: setRowSelection,
+    onColumnSizingChange: layout.setColumnSizing,
+    onColumnVisibilityChange: setColumnVisibility,
+    enableColumnResizing: true,
+    columnResizeMode: "onChange",
     getCoreRowModel: getCoreRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
   });
+
+  /** Thả cột `src` vào chỗ cột `dst` — chỉ trong CÙNG một vùng (Thông tin chung / Vận tải / Khai thác…) để tiêu đề vùng không vỡ. */
+  const moveColumn = (src: string, dst: string) => {
+    if (src === dst) return;
+    const a = table.getColumn(src);
+    const b = table.getColumn(dst);
+    if (!a || !b || a.parent?.id !== b.parent?.id) {
+      toast.info("Chỉ kéo đổi chỗ cột trong cùng một vùng (Thông tin chung / Vận tải / Khai thác).");
+      return;
+    }
+    const order = table.getAllLeafColumns().map((c) => c.id);
+    const from = order.indexOf(src);
+    const to = order.indexOf(dst);
+    order.splice(from, 1);
+    order.splice(to, 0, src);
+    saveOrder(order);
+  };
 
   // Gán các hàm chọn tất cả vào metaRef sau khi khởi tạo table
   metaRef.current.isAllSelected = table.getIsAllRowsSelected();
@@ -346,8 +392,16 @@ export const ReconciliationComparisonTables: React.FC<
 
   return (
     <div className="space-y-3">
-      <div className="border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm">
-        <Table containerClassName="tks-recon">
+      <div className="flex items-center justify-end gap-2">
+        <span className="mr-auto text-xs text-gray-500">Kéo tiêu đề cột để đổi chỗ (trong cùng một vùng) · kéo mép phải tiêu đề để đổi độ rộng.</span>
+        {layout.button}
+        <TanstackColumnToggle
+          table={table}
+          buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:bg-gray-900"
+        />
+      </div>
+      <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm`}>
+        <Table containerClassName="tks-recon" style={{ minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow
@@ -392,30 +446,40 @@ export const ReconciliationComparisonTables: React.FC<
                     }
                   }
 
+                  const isLeaf = header.colSpan === 1 && !header.isPlaceholder && header.subHeaders.length === 0;
+                  const colId = header.column.id;
                   return (
                     <TableHead
                       key={header.id}
                       colSpan={header.colSpan}
                       data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
-                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 ${headerBg} ${
-                        header.id === "common_info_panel"
-                          ? "p-0 overflow-hidden"
-                          : "px-2 py-2.5"
-                      }`}
-                      style={{
-                        width:
-                          header.id === "common_info_panel"
-                            ? COMMON_INFO_COL_WIDTH
-                            : header.getSize(),
-                        minWidth:
-                          header.id === "common_info_panel"
-                            ? COMMON_INFO_COL_WIDTH
-                            : header.getSize(),
-                        maxWidth:
-                          header.id === "common_info_panel"
-                            ? COMMON_INFO_COL_WIDTH
-                            : undefined,
+                      data-col={isLeaf ? colId : undefined}
+                      draggable={isLeaf && colId !== "select"}
+                      onDragStart={(e) => {
+                        if (!isLeaf) return;
+                        dragCol.current = colId;
+                        e.dataTransfer.effectAllowed = "move";
                       }}
+                      onDragOver={(e) => {
+                        if (!isLeaf || !dragCol.current) return;
+                        e.preventDefault();
+                        if (dropTarget !== colId) setDropTarget(colId);
+                      }}
+                      onDragLeave={() => dropTarget === colId && setDropTarget(null)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (dragCol.current) moveColumn(dragCol.current, colId);
+                        dragCol.current = null;
+                        setDropTarget(null);
+                      }}
+                      onDragEnd={() => {
+                        dragCol.current = null;
+                        setDropTarget(null);
+                      }}
+                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 ${headerBg} ${
+                        isLeaf && colId !== "select" ? "cursor-grab" : ""
+                      } ${dropTarget === colId ? "outline outline-2 -outline-offset-2 outline-blue-500" : ""}`}
+                      style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative" }}
                     >
                       {header.isPlaceholder
                         ? null
@@ -423,6 +487,7 @@ export const ReconciliationComparisonTables: React.FC<
                             header.column.columnDef.header,
                             header.getContext(),
                           )}
+                      {isLeaf && layout.resizer(header)}
                     </TableHead>
                   );
                 })}
@@ -468,7 +533,6 @@ export const ReconciliationComparisonTables: React.FC<
                     {row.getVisibleCells().map((cell, cellIdx) => {
                       const colId = cell.column.id;
                       const isFirstCell = cellIdx === 0;
-                      const isCommonInfo = colId === "common_info_panel";
                       const isGroupTransport =
                         colId === "group_transport_data" ||
                         cell.column.parent?.id === "group_transport_data" ||
@@ -513,20 +577,9 @@ export const ReconciliationComparisonTables: React.FC<
                           key={cell.id}
                           data-zone={zoneOf(cell.column.parent?.id ?? cell.column.id)}
                           data-status={isSelected ? "selected" : isRevisionRequested ? "revision" : isAwaitingReapproval ? "reapproval" : undefined}
-                          className={`text-center ${cellBg} ${stripe} ${
-                            isCommonInfo ? "p-0 overflow-hidden" : "px-2 py-2"
-                          }`}
-                          style={{
-                            width: isCommonInfo
-                              ? COMMON_INFO_COL_WIDTH
-                              : cell.column.getSize(),
-                            minWidth: isCommonInfo
-                              ? COMMON_INFO_COL_WIDTH
-                              : cell.column.getSize(),
-                            maxWidth: isCommonInfo
-                              ? COMMON_INFO_COL_WIDTH
-                              : undefined,
-                          }}
+                          data-col={colId}
+                          className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden`}
+                          style={{ width: cell.column.getSize(), minWidth: cell.column.getSize() }}
                         >
                           {flexRender(
                             cell.column.columnDef.cell,
