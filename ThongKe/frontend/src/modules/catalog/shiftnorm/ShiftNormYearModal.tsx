@@ -1,0 +1,284 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import api from "@/config/api.config";
+import { ComboboxInput } from "@/components/ui/combobox-input";
+import DIcon from "../design/DIcon";
+import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
+import { createCatalogService } from "../catalogService";
+import "@/styles/catalog-design.css";
+import { periodToRange, rangeToPeriod, type ShiftNormResponse } from "./shiftNormTypes";
+
+/**
+ * Thêm / Sửa cả năm / Sao chép năm — danh mục ĐỊNH MỨC CA THEO MÁY XÚC (2026-12-03, chủ dự án: "danh mục Định mức ca theo máy
+ * xúc, bạn để theo năm chung, và bên dưới sẽ set thời gian riêng nhé, tham khảo thời gian của bảng tỷ trọng/mô hình", "tỷ trọng/
+ * mô hình đều set tháng mà"): trên cùng chọn NĂM chung; bên dưới mỗi dòng một máy xúc + Thời gian riêng (theo THÁNG, mặc định
+ * cả năm 01–12) + Định mức ca; một máy tách được nhiều khoảng thời gian (nút Tách). Lưu xuống vẫn PHẲNG như cũ.
+ */
+
+type Mode = "create" | "editYear" | "copyYear";
+
+interface Line {
+  key: number;
+  id?: number;
+  excavatorId: string;
+  from: string;
+  to: string;
+  norm: string;
+  note: string;
+}
+
+const currentYear = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
+const service = createCatalogService<ShiftNormResponse>("/shift-norms");
+const withYear = (iso: string, y: number) => `${y}${iso.slice(4)}`;
+const fixFeb = (iso: string) => {
+  // đổi năm có thể làm 29/02 sai — lấy lại ngày cuối tháng
+  const y = Number(iso.slice(0, 4));
+  const m = Number(iso.slice(5, 7));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Number(iso.slice(8, 10)) > last ? `${iso.slice(0, 8)}${String(last).padStart(2, "0")}` : iso;
+};
+
+export function ShiftNormYearModal({
+  open,
+  mode,
+  yearRecords,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  mode: Mode;
+  yearRecords?: ShiftNormResponse[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const seq = useRef(1);
+  const nextKey = () => seq.current++;
+  const [year, setYear] = useState(currentYear);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const excavatorsQ = useQuery({
+    queryKey: ["shift-norm", "excavators"],
+    queryFn: async () => {
+      const res = await api.get("/devices", { params: { categoryGroup: "MAY", size: 1000 } });
+      const d = res.data?.data;
+      return (Array.isArray(d) ? d : d?.content ?? []) as { id: number; code?: string; name?: string }[];
+    },
+    enabled: open,
+  });
+  const excavatorOpts = useMemo(
+    () => (excavatorsQ.data ?? []).map((x) => ({ value: String(x.id), label: x.code && x.name && x.name !== x.code ? `${x.code} - ${x.name}` : x.code || x.name || String(x.id) })),
+    [excavatorsQ.data],
+  );
+  const codeOf = (id: string) => (excavatorsQ.data ?? []).find((x) => String(x.id) === id)?.code ?? id;
+
+  const blank = (y: number): Line => ({ key: nextKey(), excavatorId: "", from: `${y}-01-01`, to: `${y}-12-31`, norm: "", note: "" });
+
+  // nạp dữ liệu mỗi lần mở
+  useEffect(() => {
+    if (!open) return;
+    if (mode === "create" || !yearRecords?.length) {
+      setYear(currentYear);
+      setLines([blank(currentYear)]);
+      return;
+    }
+    const src = [...yearRecords].sort((a, b) => a.id - b.id);
+    const y0 = Number(periodToRange(src[0].period)?.from.slice(0, 4)) || currentYear;
+    const y = mode === "copyYear" ? y0 + 1 : y0;
+    setYear(y);
+    setLines(
+      src.map((r) => {
+        const rg = periodToRange(r.period) ?? { from: `${y0}-01-01`, to: `${y0}-12-31` };
+        return {
+          key: nextKey(),
+          id: mode === "editYear" ? r.id : undefined,
+          excavatorId: r.excavatorId == null ? "" : String(r.excavatorId),
+          from: mode === "copyYear" ? fixFeb(withYear(rg.from, y)) : rg.from,
+          to: mode === "copyYear" ? fixFeb(withYear(rg.to, y)) : rg.to,
+          norm: r.norm == null ? "" : String(r.norm),
+          note: r.note ?? "",
+        };
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mode, yearRecords]);
+
+  if (!open) return null;
+
+  const title = mode === "editYear" ? `Sửa định mức ca — Năm ${year}` : mode === "copyYear" ? "Sao chép định mức ca sang năm khác" : "Thêm định mức ca theo máy xúc";
+  const set = (key: number, patch: Partial<Line>) => setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const changeYear = (y: number) => {
+    setYear(y);
+    setLines((p) => p.map((l) => ({ ...l, from: fixFeb(withYear(l.from, y)), to: fixFeb(withYear(l.to, y)) })));
+  };
+  const split = (l: Line) => {
+    const s = splitByMonth(l.from, l.to);
+    if (!s) return void toast.info("Khoảng thời gian chỉ có 1 tháng — không tách được.");
+    setLines((p) => {
+      const i = p.findIndex((x) => x.key === l.key);
+      const next = [...p];
+      next.splice(i, 1, { ...l, to: s.firstTo }, { ...l, key: nextKey(), id: undefined, from: s.secondFrom, note: "" });
+      return next;
+    });
+  };
+  const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(year)] : p.filter((l) => l.key !== key)));
+
+  /** Kiểm tra trước khi lưu: đủ trường, đúng năm, cùng máy xúc không chồng thời gian. Trả lỗi đầu tiên (hoặc null). */
+  const validate = (list: Line[]): string | null => {
+    for (const [i, l] of list.entries()) {
+      const n = i + 1;
+      if (!l.excavatorId) return `Dòng ${n}: chưa chọn Máy xúc.`;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) return `Dòng ${n}: chưa chọn Thời gian.`;
+      if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) return `Dòng ${n}: Thời gian phải nằm trong năm ${year}.`;
+      const v = Number(l.norm.replace(",", "."));
+      if (!l.norm.trim() || Number.isNaN(v)) return `Dòng ${n}: Định mức ca phải là số.`;
+      if (v < 0) return `Dòng ${n}: Định mức ca không được âm.`;
+    }
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (a.excavatorId === b.excavatorId && a.from <= b.to && b.from <= a.to)
+          return `Máy xúc "${codeOf(a.excavatorId)}": dòng ${i + 1} và dòng ${j + 1} chồng thời gian.`;
+      }
+    return null;
+  };
+
+  const payloadOf = (l: Line) => ({
+    period: rangeToPeriod(l.from, l.to),
+    excavatorId: Number(l.excavatorId),
+    norm: Number(l.norm.replace(",", ".")),
+    note: l.note.trim() || null,
+  });
+
+  const handleSave = async () => {
+    const list = lines.filter((l) => l.excavatorId || l.norm.trim() || l.note.trim());
+    if (!list.length) return void toast.error("Chưa có dòng nào để lưu.");
+    const err = validate(list);
+    if (err) return void toast.error(err);
+    setSaving(true);
+    try {
+      if (mode === "editYear") {
+        // Thứ tự: xoá dòng bị bỏ → sửa dòng cũ → thêm dòng mới (tránh báo chồng thời gian tạm thời khi tách/gộp)
+        const keep = new Set(list.filter((l) => l.id).map((l) => l.id!));
+        const removed = (yearRecords ?? []).map((r) => r.id).filter((id) => !keep.has(id));
+        if (removed.length) await service.bulkRemove(removed);
+        for (const l of list.filter((x) => x.id)) await service.update(l.id!, payloadOf(l) as never);
+        const created = list.filter((x) => !x.id);
+        if (created.length) await service.bulkCreate(created.map(payloadOf) as never[]);
+      } else {
+        await service.bulkCreate(list.map(payloadOf) as never[]);
+      }
+      toast.success(`Đã lưu ${list.length} dòng định mức ca năm ${year}.`);
+      onSaved();
+      onClose();
+    } catch (e: unknown) {
+      const res = (e as { response?: { data?: { message?: string } } }).response;
+      toast.error(res?.data?.message ?? "Lưu định mức ca thất bại.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="tkc-modal-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="modal" style={{ width: "min(1100px, 100%)" }} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-header">
+          <div>
+            <h2>{title}</h2>
+            <p>Chọn Năm chung; mỗi dòng một máy xúc với Thời gian riêng (theo tháng, mặc định cả năm) và Định mức ca. Bấm Tách để chia một máy thành nhiều khoảng thời gian.</p>
+          </div>
+          <button className="close-modal" style={{ marginLeft: "auto" }} aria-label="Đóng" onClick={onClose}>
+            <DIcon name="x" />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
+            <div className="form-group" style={{ width: 140 }}>
+              <label>Năm *</label>
+              <select className="field" value={String(year)} disabled={mode === "editYear"} onChange={(e) => changeYear(Number(e.target.value))}>
+                {(YEAR_OPTIONS.includes(year) ? YEAR_OPTIONS : [year, ...YEAR_OPTIONS]).map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button className="btn" type="button" onClick={() => setLines((p) => [...p, blank(year)])}>
+              + Thêm máy xúc
+            </button>
+          </div>
+
+          <div className="modal-table-scroll entry-clean-wrap">
+            <table className="entry-table entry-clean" style={{ tableLayout: "fixed", width: "100%", minWidth: 860 }}>
+              <colgroup>
+                <col style={{ width: 56 }} />
+                <col style={{ width: 230 }} />
+                <col style={{ width: 260 }} />
+                <col style={{ width: 150 }} />
+                <col />
+                <col style={{ width: 110 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th style={{ textAlign: "center" }}>STT</th>
+                  <th>Máy xúc *</th>
+                  <th style={{ textAlign: "center" }}>Thời gian *</th>
+                  <th>Định mức ca *</th>
+                  <th>Ghi chú</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <tr key={l.key}>
+                    <td style={{ textAlign: "center" }}>{i + 1}</td>
+                    <td>
+                      <ComboboxInput options={excavatorOpts} value={l.excavatorId} onChange={(v) => set(l.key, { excavatorId: v })} placeholder="Chọn máy xúc" />
+                    </td>
+                    <td>
+                      <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
+                    </td>
+                    <td>
+                      <input className="field" inputMode="decimal" style={{ textAlign: "right" }} value={l.norm} onChange={(e) => set(l.key, { norm: e.target.value })} />
+                    </td>
+                    <td>
+                      <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                        <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>
+                          Tách
+                        </button>
+                        <button className="btn" type="button" title="Xoá dòng" aria-label="Xoá dòng" onClick={() => remove(l.key)}>
+                          <DIcon name="trash" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="modal-footer">
+          <button className="btn" onClick={onClose} disabled={saving}>
+            Huỷ
+          </button>
+          <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
+            {saving ? "Đang lưu..." : mode === "editYear" ? "Lưu thay đổi" : "Xác nhận"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
