@@ -11,18 +11,19 @@ import { ColumnVisibilityPopover } from "@/components/table/ColumnVisibilityPopo
  */
 export type ToggleCol = { key: string; label: string; req?: boolean };
 
-const read = (storageKey: string): Set<string> => {
+const read = (storageKey: string, defaults: string[] = []): Set<string> => {
   try {
     const raw = localStorage.getItem(storageKey);
-    const arr = raw ? JSON.parse(raw) : [];
+    const arr = raw ? JSON.parse(raw) : defaults;
     return new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
   } catch {
-    return new Set();
+    return new Set(defaults);
   }
 };
 
-export function useHiddenColumns(storageKey: string) {
-  const [hidden, setHiddenState] = useState<Set<string>>(() => read(storageKey));
+/** {@code defaultHidden}: cột ẨN SẴN khi máy này chưa từng chỉnh ẩn/hiện cột (người dùng tự bật lại ở nút ẩn cột). */
+export function useHiddenColumns(storageKey: string, defaultHidden: string[] = []) {
+  const [hidden, setHiddenState] = useState<Set<string>>(() => read(storageKey, defaultHidden));
   const setHidden = useCallback(
     (next: Set<string>) => {
       setHiddenState(next);

@@ -37,7 +37,10 @@ import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLog
 
 type FlatRow = Record<string, string>;
 
-const uid = () => `r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+/** Cột ẩn sẵn (ít khi nhập) — người dùng bật lại ở nút ẩn/hiện cột (2026-12-03). */
+export const TRANSPORT_DEFAULT_HIDDEN = ["averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount"];
+
+const uid = () =>`r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 /** Dòng mới: Năm + Tháng chọn sẵn theo thời gian hiện tại (chỉnh được); Ngày để trống cho người nhập chọn (mỗi dòng một ngày). */
 const today = () => {
   const d = new Date();
@@ -284,7 +287,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     [areaOptions, md.excavatorCodeOptions, receivingOptions, unloadingOptions, cargoOptions, md.vehicleCodeOptions, operatorOpts],
   );
   // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy); chỉ số cột (dán Excel, điền/chép cột) theo cột ĐANG HIỆN.
-  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols");
+  // 2026-12-03 (chủ dự án): "sẽ tạm ẩn những cột này, khi nào cần người dùng sẽ vào nút chỉnh ẩn cột để bật lên, vì những cột
+  // này cũng ít khi nhập" — ẩn sẵn Nâng tải bình quân, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Đổi khoá (.v2) để áp cho cả máy đã từng chỉnh.
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols.v2", TRANSPORT_DEFAULT_HIDDEN);
   const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
@@ -747,7 +752,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     return () => document.removeEventListener("paste", onDocPaste);
   }, [isOpen]);
 
-  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave });
+  // 2026-12-03 (chủ dự án): "Thêm dòng (Enter) khi ấn Enter sẽ thêm dòng", "bỏ nút Lưu & Thêm mới, nút Lưu > Xác nhận"
+  useModalShortcuts({ isOpen: isOpen && !smartOpen, mode, onAddTrip: addRow, onSave: handleSave, noSaveAndNew: true, enterAddsRow: true });
 
   // ── Hiển thị ô ─────────────────────────────────────────────────────────────────────
   const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
@@ -851,7 +857,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={addRow} className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold">
                   <Plus className="w-3.5 h-3.5" />
-                  Thêm dòng (F3)
+                  Thêm dòng (Enter)
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setSmartOpen(true)} className="h-8 text-xs gap-1.5 border-amber-500 text-amber-700 hover:bg-amber-50 font-semibold">
                   <Sparkles className="w-3.5 h-3.5" />
@@ -1000,6 +1006,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               onCancel={onClose}
               onSaveAndNew={() => handleSave(true)}
               onSave={() => handleSave(false)}
+              hideSaveAndNew
+              saveLabel="Xác nhận"
             />
           </DialogFooter>
         </DialogContent>

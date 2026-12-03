@@ -9,6 +9,10 @@ interface ModalFooterActionsProps {
   onCancel: () => void;
   onSaveAndNew: () => void;
   onSave: () => void;
+  /** true = ẩn nút "Lưu & Thêm mới" (form Vận tải 2026-12-03). */
+  hideSaveAndNew?: boolean;
+  /** Nhãn nút lưu chính thay cho "Lưu" (form Vận tải 2026-12-03: "Xác nhận"). */
+  saveLabel?: string;
 }
 
 export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
@@ -18,6 +22,8 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
   onCancel,
   onSaveAndNew,
   onSave,
+  hideSaveAndNew = false,
+  saveLabel = "Lưu",
 }) => {
   return (
     <>
@@ -30,7 +36,7 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
         Hủy bỏ
       </Button>
 
-      {mode === "add" && (
+      {mode === "add" && !hideSaveAndNew && (
         <Button
           variant="outline"
           disabled={isSaving}
@@ -59,8 +65,8 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
         {isSaving
           ? "Đang lưu..."
           : sessionsCount > 1
-            ? `Lưu (${sessionsCount} bản ghi) (F5)`
-            : "Lưu (F5)"}
+            ? `${saveLabel} (${sessionsCount} bản ghi) (F5)`
+            : `${saveLabel} (F5)`}
       </Button>
     </>
   );
