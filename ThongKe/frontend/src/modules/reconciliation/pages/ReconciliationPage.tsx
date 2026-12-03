@@ -36,6 +36,7 @@ import { ReconciliationComparisonTables } from "../components/ReconciliationComp
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
+import { rowCargo } from "../columns/reconGroupMatch";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -245,7 +246,9 @@ export const ReconciliationPage: React.FC = () => {
         (ck(a).day ?? 0) - (ck(b).day ?? 0) ||
         String(ck(a).shift ?? "").localeCompare(String(ck(b).shift ?? ""), "vi", { numeric: true }) ||
         String((a.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? "").localeCompare(
-          String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""), "vi", { numeric: true }),
+          String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""), "vi", { numeric: true }) ||
+        // 2026-12-04 (chủ dự án: "đầu tiên bạn phải gom theo loại hàng trước"): trong nhóm, các dòng CÙNG LOẠI HÀNG liền nhau
+        rowCargo(a).localeCompare(rowCargo(b), "vi"),
     );
     return sorted;
   }, [baseFilteredRaw]);
