@@ -66,5 +66,39 @@ export function groupMatchedIds(items: ReconciliationItem[]): Set<string> {
   return out;
 }
 
+/**
+ * Các dòng ĐANG TICK có duyệt được không (2026-12-04, chủ dự án: "hiện nút duyệt lên (để dạng disable), khi nào tổng chuyến
+ * vận tải = khai thác thì mới duyệt được (các thông tin khác cũng phải khớp nhau)"). Gom các dòng tick theo nhóm + loại hàng
+ * (kèm Roda, Nơi nhận tải, Tầng nhận tải); MỖI loại hàng phải có cả hai bên và tổng số chuyến bằng nhau. null = duyệt được,
+ * còn lại là lý do (hiện ở nút Duyệt).
+ */
+export function approveProblem(selected: ReconciliationItem[]): string | null {
+  if (!selected.length) return "Tick các dòng cần duyệt";
+  if (selected.some((it) => it.reconciliationStatus === "APPROVED")) return "Có dòng đã duyệt — bỏ tick dòng đó";
+  const subs = new Map<string, { label: string; vt: number; kt: number }>();
+  const add = (k: string, label: string, side: "vt" | "kt", n: number) => {
+    const x = subs.get(k) ?? { label, vt: 0, kt: 0 };
+    x[side] += n;
+    subs.set(k, x);
+  };
+  for (const it of selected) {
+    const g = groupKey(it);
+    const veh = `xe ${it.commonKey.vehicleNo ?? ""}`;
+    if (it.transportRecord) add(`${g}#${vtSig(it)}`, `${veh} – ${it.transportRecord.cargoType ?? ""}`, "vt", Number(it.transportRecord.tripCount) || 0);
+    if (it.miningRecord) add(`${g}#${ktSig(it)}`, `${veh} – ${it.miningRecord.material ?? ""}`, "kt", Number(it.miningRecord.tripCount) || 0);
+  }
+  const bad = [...subs.values()].filter((x) => x.vt !== x.kt);
+  if (!bad.length) return null;
+  return (
+    "Chưa khớp: " +
+    bad
+      .slice(0, 4)
+      .map((x) => `${x.label}: Vận tải ${x.vt} ≠ Khai thác ${x.kt}`)
+      .join("; ") +
+    (bad.length > 4 ? "; …" : "") +
+    " (tổng chuyến theo từng loại hàng hai bên phải bằng nhau, Roda / Nơi nhận tải / Tầng nhận tải trùng nhau)"
+  );
+}
+
 /** Loại hàng của dòng (Vận tải trước, không có thì Khai thác) — để xếp các dòng cùng loại hàng liền nhau. */
 export const rowCargo = (it: ReconciliationItem) => String(it.transportRecord?.cargoType || it.miningRecord?.material || "");

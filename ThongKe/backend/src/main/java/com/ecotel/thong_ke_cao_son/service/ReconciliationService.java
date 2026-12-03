@@ -781,32 +781,66 @@ public class ReconciliationService {
 
     static final String MANUAL_APPROVE_NOTE = "Duyệt tay — người dùng tự so ở Đối chiếu";
 
-    /** Một dòng cần duyệt: chuyến Vận tải (bắt buộc) + chuyến Khai thác cùng dòng (có thể trống). */
+    /** Một dòng cần duyệt: chuyến Vận tải và/hoặc chuyến Khai thác của dòng (ít nhất một). */
     public record ManualApproveRow(Long transportReportTripId, Long excavationReportTripId) {}
 
     /**
-     * Chủ dự án 2026-12-04: "mỗi chuyến còn liên quan cung độ khác, nên tôi nghĩ user sẽ tự so và duyệt thôi, không cần gộp
-     * làm gì, vì sẽ dựa theo từng chuyến của vận tải để tính sản lượng"; "bạn để nút tick duyệt nhé (cho phép duyệt hàng
-     * loạt)". Người có quyền DUYỆT ở Đối chiếu tick các dòng → duyệt: chuyến Vận tải APPROVED (được tính sản lượng theo
-     * từng chuyến), chuyến Khai thác cùng dòng APPROVED kèm nếu chưa thuộc quyết định khác. Quyết định đánh dấu
-     * {@code manual} — engine sản lượng nhận chuyến Vận tải không có cặp Khai thác 1–1. Nới QĐ-16/25 ("cả hai bên cùng
-     * duyệt") cho đường duyệt tay này theo đúng yêu cầu chủ dự án.
+     * Chủ dự án 2026-12-04: "user sẽ tự so và duyệt thôi, không cần gộp làm gì, vì sẽ dựa theo từng chuyến của vận tải để
+     * tính sản lượng"; "bạn để nút tick duyệt nhé (cho phép duyệt hàng loạt)"; "khi nào tổng chuyến vận tải = khai thác thì
+     * mới duyệt được (các thông tin khác cũng phải khớp nhau)". Người có quyền DUYỆT ở Đối chiếu tick các dòng → duyệt khi,
+     * gom MỌI chuyến được chọn theo Ngày+Ca+Số xe+Máy xúc + Loại hàng + Roda + Nơi nhận tải + Tầng nhận tải, mỗi nhóm có
+     * tổng số chuyến Vận tải = Khai thác (thiếu một bên = lệch). Chuyến Vận tải APPROVED + quyết định {@code manual} (engine
+     * sản lượng nhận chuyến Vận tải không có cặp Khai thác 1–1); chuyến Khai thác APPROVED kèm. Nới QĐ-16/25 ("cả hai bên
+     * cùng duyệt 1–1") cho đường duyệt tay này theo đúng yêu cầu chủ dự án.
      */
     @Transactional
     public int manualApprove(List<ManualApproveRow> rows) {
         if (rows == null || rows.isEmpty()) return 0;
-        List<Long> tIds = rows.stream().map(ManualApproveRow::transportReportTripId).filter(Objects::nonNull).distinct().toList();
-        if (tIds.size() != rows.stream().map(ManualApproveRow::transportReportTripId).filter(Objects::nonNull).count()
-                || tIds.size() != rows.size()) {
-            throw new BadRequestException("Mỗi dòng duyệt phải có đúng một chuyến Vận tải (không trùng).");
+        if (rows.stream().anyMatch(r -> r.transportReportTripId() == null && r.excavationReportTripId() == null)) {
+            throw new BadRequestException("Dòng duyệt phải có chuyến Vận tải hoặc chuyến Khai thác.");
         }
+        List<Long> tIds = rows.stream().map(ManualApproveRow::transportReportTripId).filter(Objects::nonNull).distinct().toList();
         List<Long> eIds = rows.stream().map(ManualApproveRow::excavationReportTripId).filter(Objects::nonNull).distinct().toList();
         Map<Long, TransportReportTrip> tById = transportReportTripRepository.findAllById(tIds).stream()
                 .collect(Collectors.toMap(TransportReportTrip::getId, t -> t));
         Map<Long, ExcavationReportTrip> eById = excavationReportTripRepository.findAllById(eIds).stream()
                 .collect(Collectors.toMap(ExcavationReportTrip::getId, e -> e));
+        for (Long id : tIds) if (!tById.containsKey(id)) throw new ResourceNotFoundException("Không tìm thấy chuyến Vận tải: " + id);
+        for (Long id : eIds) if (!eById.containsKey(id)) throw new ResourceNotFoundException("Không tìm thấy chuyến Khai thác: " + id);
+        if (tById.values().stream().anyMatch(t -> t.getStatus() == ApprovalStatus.APPROVED)
+                || eById.values().stream().anyMatch(e -> e.getStatus() == ApprovalStatus.APPROVED)) {
+            throw new BadRequestException("Có chuyến đã duyệt trong các dòng đã chọn — bỏ tick dòng đó.");
+        }
+
+        // Tổng chuyến theo nhóm + loại hàng (+ Roda, Nơi nhận tải, Tầng nhận tải) hai bên phải bằng nhau
+        Map<String, int[]> sums = new LinkedHashMap<>();
+        Map<String, String> labels = new HashMap<>();
+        for (TransportReportTrip t : tById.values()) {
+            String k = buildTransportKey(t) + "#" + approveSig(t.getCargoType(), t.getLoadLevel(),
+                    t.getLoadingPoint() != null ? t.getLoadingPoint().getId() : null,
+                    t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null);
+            sums.computeIfAbsent(k, x -> new int[2])[0] += t.getTripCount() == null ? 0 : t.getTripCount();
+            labels.putIfAbsent(k, "xe " + t.getTransportReport().getVehicle().getCode() + " – " + t.getCargoType().getName());
+        }
+        for (ExcavationReportTrip e : eById.values()) {
+            String k = buildExcavationKey(e) + "#" + approveSig(e.getCargoType(), e.getLoadLevel(),
+                    e.getReceivingPoint() != null ? e.getReceivingPoint().getId() : null,
+                    e.getExcavationReport().getExcavationFloor());
+            sums.computeIfAbsent(k, x -> new int[2])[1] += e.getTripCount() == null ? 0 : e.getTripCount();
+            labels.putIfAbsent(k, "xe " + e.getVehicle().getCode() + " – " + e.getCargoType().getName());
+        }
+        List<String> bad = sums.entrySet().stream().filter(en -> en.getValue()[0] != en.getValue()[1])
+                .map(en -> labels.get(en.getKey()) + ": Vận tải " + en.getValue()[0] + " ≠ Khai thác " + en.getValue()[1])
+                .toList();
+        if (!bad.isEmpty()) {
+            throw new BadRequestException("Chưa duyệt được — tổng chuyến theo loại hàng hai bên chưa khớp (Roda, Nơi nhận tải, "
+                    + "Tầng nhận tải cũng phải trùng): " + String.join("; ", bad));
+        }
+
         Map<Long, ReconciliationDecision> dByT = new HashMap<>();
-        reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tIds).forEach(d -> dByT.put(d.getTransportReportTrip().getId(), d));
+        if (!tIds.isEmpty()) {
+            reconciliationDecisionRepository.findByTransportReportTrip_IdIn(tIds).forEach(d -> dByT.put(d.getTransportReportTrip().getId(), d));
+        }
         Map<Long, ReconciliationDecision> dByE = new HashMap<>();
         if (!eIds.isEmpty()) {
             reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(eIds).forEach(d -> dByE.put(d.getExcavationReportTrip().getId(), d));
@@ -815,42 +849,45 @@ public class ReconciliationService {
         Set<LocalDate> dates = new TreeSet<>();
         List<ReconciliationDecision> toSave = new ArrayList<>();
         for (ManualApproveRow row : rows) {
-            TransportReportTrip t = tById.get(row.transportReportTripId());
-            if (t == null) throw new ResourceNotFoundException("Không tìm thấy chuyến Vận tải: " + row.transportReportTripId());
+            TransportReportTrip t = row.transportReportTripId() == null ? null : tById.get(row.transportReportTripId());
             ExcavationReportTrip e = row.excavationReportTripId() == null ? null : eById.get(row.excavationReportTripId());
-            if (row.excavationReportTripId() != null && e == null) {
-                throw new ResourceNotFoundException("Không tìm thấy chuyến Khai thác: " + row.excavationReportTripId());
-            }
             if (!canSeeRow(t, e, mine)) throw new ForbiddenException("Không có quyền với chuyến của đơn vị khác");
-            LocalDate date = t.getTransportReport().getReportDate();
+            LocalDate date = t != null ? t.getTransportReport().getReportDate() : e.getExcavationReport().getReportDate();
             if (editLockService != null) editLockService.assertEditable(date);
+            dates.add(date);
 
-            ReconciliationDecision d = dByT.get(t.getId());
             ReconciliationDecision byE = e == null ? null : dByE.get(e.getId());
+            ReconciliationDecision d = t == null ? null : dByT.get(t.getId());
             // quyết định cũ của chuyến Khai thác CHƯA gắn chuyến Vận tải nào → dùng lại; đã gắn chuyến Vận tải khác → không
-            // giành chuyến Khai thác đó (khoá duy nhất 1–1), chỉ duyệt chuyến Vận tải
+            // giành (khoá duy nhất 1–1), chuyến Khai thác vẫn được duyệt
             if (d == null && byE != null && byE.getTransportReportTrip() == null) d = byE;
             boolean linkE = e != null && (byE == null || d == byE);
+            if (t == null && !linkE) continue; // chuyến Khai thác thuộc quyết định của chuyến Vận tải khác — chỉ đổi trạng thái
             if (d == null) d = new ReconciliationDecision();
-            d.setTransportReportTrip(t);
+            if (t != null) d.setTransportReportTrip(t);
             if (linkE) d.setExcavationReportTrip(e);
             d.setStatus(ApprovalStatus.APPROVED);
             d.setManual(true);
             d.setNote(MANUAL_APPROVE_NOTE);
-            toSave.add(d);
-            dByT.put(t.getId(), d);
+            if (!toSave.contains(d)) toSave.add(d);
+            if (t != null) dByT.put(t.getId(), d);
             if (linkE) dByE.put(e.getId(), d);
-
-            t.setStatus(ApprovalStatus.APPROVED);
-            if (linkE) e.setStatus(ApprovalStatus.APPROVED);
-            dates.add(date);
         }
+        tById.values().forEach(t -> t.setStatus(ApprovalStatus.APPROVED));
+        eById.values().forEach(e -> e.setStatus(ApprovalStatus.APPROVED));
         reconciliationDecisionRepository.saveAll(toSave);
-        transportReportTripRepository.saveAll(tById.values());
+        if (!tById.isEmpty()) transportReportTripRepository.saveAll(tById.values());
         if (!eById.isEmpty()) excavationReportTripRepository.saveAll(eById.values());
         reconciliationEventPublisher.publishApproved(dates);
         reconciliationEventPublisher.publishChanged();
         return rows.size();
+    }
+
+    /** Chữ ký so ở duyệt tay: Loại hàng + Roda (giá trị phụ chỉ ở mức Khác) + Nơi nhận tải + Tầng nhận tải (theo số). */
+    private String approveSig(CargoType cargo, LoadLevel load, Long receivingPointId, String floor) {
+        LoadLevelType type = load != null ? load.getType() : null;
+        String custom = type == LoadLevelType.OTHER && load.getCustomValue() != null ? load.getCustomValue() : "";
+        return (cargo != null ? cargo.getId() : null) + "|" + type + "|" + custom + "|" + receivingPointId + "|" + normalizeFloor(floor);
     }
 
     // ================= QUYỀN SỬA TỪNG BÊN Ở ĐỐI CHIẾU (2026-11-30) =================

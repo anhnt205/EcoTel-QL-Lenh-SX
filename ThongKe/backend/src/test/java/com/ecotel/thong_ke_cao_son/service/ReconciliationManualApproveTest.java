@@ -58,7 +58,18 @@ class ReconciliationManualApproveTest {
         return d;
     }
 
+    private static CargoType cargo() {
+        CargoType c = new CargoType();
+        c.setId(5L);
+        c.setName("Bùn trộn");
+        return c;
+    }
+
     private static TransportReportTrip t(long id) {
+        return t(id, 2);
+    }
+
+    private static TransportReportTrip t(long id, int trips) {
         TransportReport r = new TransportReport();
         r.setReportDate(DATE);
         r.setShift(SHIFT);
@@ -67,12 +78,17 @@ class ReconciliationManualApproveTest {
         t.setId(id);
         t.setTransportReport(r);
         t.setExcavator(device(20));
-        t.setTripCount(2);
+        t.setTripCount(trips);
+        t.setCargoType(cargo());
         t.setStatus(ApprovalStatus.PENDING);
         return t;
     }
 
     private static ExcavationReportTrip e(long id) {
+        return e(id, 9);
+    }
+
+    private static ExcavationReportTrip e(long id, int trips) {
         ExcavationReport r = new ExcavationReport();
         r.setReportDate(DATE);
         r.setShift(SHIFT);
@@ -81,7 +97,8 @@ class ReconciliationManualApproveTest {
         e.setId(id);
         e.setExcavationReport(r);
         e.setVehicle(device(10));
-        e.setTripCount(9);
+        e.setTripCount(trips);
+        e.setCargoType(cargo());
         e.setStatus(ApprovalStatus.PENDING);
         return e;
     }
@@ -89,7 +106,7 @@ class ReconciliationManualApproveTest {
     @Test
     @DisplayName("Vận tải 2 + 4 + 3 (một dòng có Khai thác 9, hai dòng không) → cả 3 chuyến Vận tải DUYỆT TAY, Khai thác duyệt kèm")
     void approvesTransportTripsEvenWithoutPair() {
-        TransportReportTrip t1 = t(1), t2 = t(2), t3 = t(3);
+        TransportReportTrip t1 = t(1, 2), t2 = t(2, 4), t3 = t(3, 3);
         ExcavationReportTrip e9 = e(9);
         when(transportReportTripRepository.findAllById(anyCollection())).thenReturn(List.of(t1, t2, t3));
         when(excavationReportTripRepository.findAllById(anyCollection())).thenReturn(List.of(e9));
@@ -113,10 +130,10 @@ class ReconciliationManualApproveTest {
     }
 
     @Test
-    @DisplayName("Chuyến Khai thác đã thuộc quyết định của chuyến Vận tải KHÁC → không giành, chỉ duyệt chuyến Vận tải")
+    @DisplayName("Chuyến Khai thác đã thuộc quyết định của chuyến Vận tải KHÁC → không giành quyết định đó; tổng khớp nên cả hai chuyến được duyệt")
     void doesNotStealExcavationTrip() {
-        TransportReportTrip t1 = t(1), other = t(5);
-        ExcavationReportTrip e9 = e(9);
+        TransportReportTrip t1 = t(1, 2), other = t(5);
+        ExcavationReportTrip e9 = e(9, 2);
         ReconciliationDecision held = new ReconciliationDecision();
         held.setTransportReportTrip(other);
         held.setExcavationReportTrip(e9);
@@ -128,14 +145,31 @@ class ReconciliationManualApproveTest {
         newService().manualApprove(List.of(new ReconciliationService.ManualApproveRow(1L, 9L)));
 
         assertThat(t1.getStatus()).isEqualTo(ApprovalStatus.APPROVED);
-        assertThat(e9.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        assertThat(e9.getStatus()).isEqualTo(ApprovalStatus.APPROVED);
         assertThat(held.getTransportReportTrip()).isSameAs(other);
+        assertThat(held.getStatus()).isNotEqualTo(ApprovalStatus.APPROVED); // quyết định của chuyến khác không bị đụng
     }
 
     @Test
-    @DisplayName("Dòng không có chuyến Vận tải → từ chối")
-    void requiresTransportTrip() {
-        assertThatThrownBy(() -> newService().manualApprove(List.of(new ReconciliationService.ManualApproveRow(null, 9L))))
+    @DisplayName("Dòng trống cả hai bên → từ chối")
+    void requiresSomeTrip() {
+        assertThatThrownBy(() -> newService().manualApprove(List.of(new ReconciliationService.ManualApproveRow(null, null))))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("Tổng chuyến cùng loại hàng hai bên LỆCH (2 + 3 vs 9) → KHÔNG duyệt, báo đúng tổng, không đổi gì")
+    void refusesUnequalTotals() {
+        TransportReportTrip t1 = t(1, 2), t2 = t(2, 3);
+        ExcavationReportTrip e9 = e(9, 9);
+        when(transportReportTripRepository.findAllById(anyCollection())).thenReturn(List.of(t1, t2));
+        when(excavationReportTripRepository.findAllById(anyCollection())).thenReturn(List.of(e9));
+
+        assertThatThrownBy(() -> newService().manualApprove(List.of(
+                new ReconciliationService.ManualApproveRow(1L, 9L),
+                new ReconciliationService.ManualApproveRow(2L, null))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Vận tải 5 ≠ Khai thác 9");
+        assertThat(t1.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        verify(reconciliationDecisionRepository, never()).saveAll(anyList());
     }
 }

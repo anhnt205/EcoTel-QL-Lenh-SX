@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupMatchedIds } from "../src/modules/reconciliation/columns/reconGroupMatch";
+import { approveProblem, groupMatchedIds } from "../src/modules/reconciliation/columns/reconGroupMatch";
 import type { ReconciliationItem } from "../src/modules/dataentry/types/thong-ke";
 
 // 2026-12-04 — khớp tổng THEO LOẠI HÀNG trong nhóm ngày/ca/xe/máy xúc (tick gợi ý, người dùng tự duyệt)
@@ -34,6 +34,16 @@ describe("Khớp tổng theo loại hàng", () => {
       row("86", ["Đất trong PA bùn", 2], null),
     ]);
     expect([...ids].sort()).toEqual(["83", "85"]);
+  });
+
+  it("nút Duyệt: tick đủ Bùn trộn 6 + 2 vs KT 8 → duyệt được; tick thiếu một dòng hoặc thêm dòng lệch → không, có lý do", () => {
+    const r83 = row("83", ["Bùn trộn", 6], ["Bùn trộn", 8]);
+    const r84 = row("84", ["Đất trong PA bùn", 6], null);
+    const r85 = row("85", ["Bùn trộn", 2], null);
+    expect(approveProblem([r83, r85])).toBeNull();
+    expect(approveProblem([r83])).toContain("Vận tải 6 ≠ Khai thác 8");
+    expect(approveProblem([r83, r84, r85])).toContain("Đất trong PA bùn: Vận tải 6 ≠ Khai thác 0");
+    expect(approveProblem([])).not.toBeNull();
   });
 
   it("tổng lệch → không tick", () => {

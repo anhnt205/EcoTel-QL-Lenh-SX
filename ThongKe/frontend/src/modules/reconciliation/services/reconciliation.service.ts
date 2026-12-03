@@ -247,7 +247,7 @@ export const reconciliationService = {
   },
 
   // POST /api/reconciliation/approve-manual — người dùng tự so rồi DUYỆT hàng loạt (2026-12-04)
-  manualApprove: async (rows: { transportReportTripId: number; excavationReportTripId?: number }[]): Promise<void> => {
+  manualApprove: async (rows: { transportReportTripId?: number; excavationReportTripId?: number }[]): Promise<void> => {
     await axiosInstance.post(`${API.RECONCILIATION.SEARCH}/approve-manual`, { rows });
   },
 
@@ -399,7 +399,7 @@ export function useSupplementTripMutation() {
 export function useManualApproveMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (rows: { transportReportTripId: number; excavationReportTripId?: number }[]) =>
+    mutationFn: (rows: { transportReportTripId?: number; excavationReportTripId?: number }[]) =>
       reconciliationService.manualApprove(rows),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] }),
   });

@@ -36,7 +36,7 @@ import { ReconciliationComparisonTables } from "../components/ReconciliationComp
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
-import { rowCargo } from "../columns/reconGroupMatch";
+import { approveProblem, rowCargo } from "../columns/reconGroupMatch";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -253,23 +253,27 @@ export const ReconciliationPage: React.FC = () => {
     return sorted;
   }, [baseFilteredRaw]);
 
-  /** Duyệt tay các dòng đã tick — mỗi dòng: chuyến Vận tải (bắt buộc) + chuyến Khai thác cùng dòng nếu có. */
+  // Nút Duyệt LUÔN HIỆN, chỉ bấm được khi các dòng đang tick khớp tổng theo từng loại hàng (chủ dự án: "hiện nút duyệt lên
+  // (để dạng disable), khi nào tổng chuyến vận tải = khai thác thì mới duyệt được (các thông tin khác cũng phải khớp nhau)")
+  const selectedForApprove = useMemo(() => rawItems.filter((i) => rowSelection[i.id]), [rawItems, rowSelection]);
+  const approveBlock = canApprove
+    ? approveProblem(selectedForApprove)
+    : "Bạn chưa có quyền Duyệt ở Đối chiếu";
+
+  /** Duyệt tay các dòng đã tick — mỗi dòng: chuyến Vận tải và/hoặc chuyến Khai thác của dòng. */
   const handleApproveSelected = async () => {
-    const selected = rawItems.filter((i) => rowSelection[i.id] && i.reconciliationStatus !== "APPROVED");
-    const rows = selected
-      .map((i) => i.backendRow as { transportReportTripId?: number; excavationReportTripId?: number } | undefined)
-      .filter((b): b is { transportReportTripId: number; excavationReportTripId?: number } => b?.transportReportTripId != null)
-      .map((b) => ({ transportReportTripId: b.transportReportTripId, excavationReportTripId: b.excavationReportTripId }));
-    const skipped = selected.length - rows.length;
-    if (!rows.length) {
-      toast.warning("Không có dòng nào để duyệt (chỉ duyệt được dòng có chuyến Vận tải, chưa duyệt).");
+    if (approveBlock) {
+      toast.warning(approveBlock);
       return;
     }
+    const rows = selectedForApprove
+      .map((i) => i.backendRow as { transportReportTripId?: number; excavationReportTripId?: number } | undefined)
+      .filter((b) => b && (b.transportReportTripId != null || b.excavationReportTripId != null))
+      .map((b) => ({ transportReportTripId: b!.transportReportTripId, excavationReportTripId: b!.excavationReportTripId }));
+    const vtCount = rows.filter((r) => r.transportReportTripId != null).length;
     const ok = await confirm({
       title: "Duyệt các dòng đã chọn",
-      description: `Duyệt ${rows.length} chuyến Vận tải (kèm chuyến Khai thác cùng dòng nếu có)? Các chuyến này sẽ vào Báo chuyến và được tính sản lượng.${
-        skipped ? ` Bỏ qua ${skipped} dòng chỉ có Khai thác.` : ""
-      }`,
+      description: `Duyệt ${vtCount} chuyến Vận tải (kèm chuyến Khai thác của các dòng đã chọn)? Tổng chuyến theo từng loại hàng hai bên đã khớp. Các chuyến Vận tải sẽ vào Báo chuyến và được tính sản lượng.`,
       confirmText: "Duyệt",
       cancelText: "Hủy",
       variant: "primary",
@@ -279,7 +283,7 @@ export const ReconciliationPage: React.FC = () => {
     try {
       await manualApproveMutation.mutateAsync(rows);
       setRowSelection({});
-      toast.success(`Đã duyệt ${rows.length} chuyến Vận tải`);
+      toast.success(`Đã duyệt ${vtCount} chuyến Vận tải`);
     } catch (err) {
       const e = err as { response?: { data?: { message?: string } }; message?: string };
       toast.error(`Duyệt thất bại: ${e.response?.data?.message || e.message || "lỗi không rõ"}`);
@@ -1068,17 +1072,17 @@ export const ReconciliationPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {canApprove && selectedCount > 0 && (
+            {/* span bọc để tooltip lý do vẫn hiện khi nút bị mờ (nút disabled không nhận rê chuột) */}
+            <span title={approveBlock ?? "Duyệt các dòng đã tick — tổng chuyến theo từng loại hàng hai bên đã khớp"}>
               <Button
                 onClick={() => void handleApproveSelected()}
-                disabled={manualApproveMutation.isPending}
-                title="Duyệt các dòng đã tick sau khi tự so — chuyến Vận tải được duyệt (vào Báo chuyến, tính sản lượng theo từng chuyến), chuyến Khai thác cùng dòng duyệt kèm"
-                className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+                disabled={Boolean(approveBlock) || manualApproveMutation.isPending}
+                className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
               >
                 <CheckCheck className="w-4 h-4" />
-                Duyệt ({selectedCount})
+                Duyệt{selectedCount > 0 ? ` (${selectedCount})` : ""}
               </Button>
-            )}
+            </span>
             {/* 2026-11-30: Thống kê CHỈ XEM — không có thao tác hàng loạt */}
             {selectedCount > 0 && currentRole !== "ROLE_STATISTICIAN" && (
               <>
