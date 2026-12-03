@@ -429,6 +429,12 @@ function pasteTarget(e: ClipboardEvent): HTMLElement | null {
   const t = e.target as HTMLElement | null;
   // dán qua menu chuột phải của ô chọn → ô gõ tạm đứng thay chỗ ô chọn (xem "Chuột phải → Dán" bên dưới)
   if (proxy && t === proxy.el) return (proxy.target.closest(FILL_HOST) as HTMLElement | null) ?? proxy.target;
+  // ô tạm đã bị gỡ nhưng lệnh Dán của menu chuột phải vẫn tới (rơi vào body) ngay sau đó → đổ vào ô chọn vừa chuột phải
+  if ((!t || t === document.body) && (document.activeElement === document.body || !document.activeElement) && lastProxyTarget && Date.now() - lastProxyTarget.at < 15_000 && lastProxyTarget.target.isConnected) {
+    const lt = lastProxyTarget.target;
+    lastProxyTarget = null;
+    return (lt.closest(FILL_HOST) as HTMLElement | null) ?? lt;
+  }
   const act = document.activeElement as HTMLElement | null;
   const el = t && t !== document.body && t.closest?.("td") ? t : act && act !== document.body ? act : null;
   // 2026-12-03 (chủ dự án: "như ui xe, ô đơn vị có dán được đâu"): bấm vào ô chọn là DANH SÁCH bật ra và con trỏ nhảy vào ô
@@ -483,10 +489,17 @@ function fixedOrigin(el: HTMLElement): { left: number; top: number } {
   return { left: 0, top: 0 };
 }
 
+/** Ô chọn vừa được chuột phải (dự phòng: lệnh Dán tới khi ô tạm đã bị gỡ — sự kiện rơi vào body). */
+let lastProxyTarget: { target: HTMLElement; at: number } | null = null;
+
 function onContextMouseDown(e: MouseEvent) {
-  if (e.button !== 2) return;
   const t = e.target as HTMLElement | null;
-  if (t && proxy && t === proxy.el) return; // chuột phải lần nữa đúng ô tạm
+  if (t && proxy && t === proxy.el) return; // bấm lên chính ô tạm (chuột trái xử lý ở ô tạm)
+  if (e.button !== 2) {
+    removeProxy(); // bấm chuột chỗ khác → bỏ ô tạm
+    lastProxyTarget = null;
+    return;
+  }
   removeProxy();
   const ctl = t ? pasteOnlyControl(t) : null;
   if (!ctl) return;
@@ -519,8 +532,19 @@ function onContextMouseDown(e: MouseEvent) {
   // Ở TRONG ô bảng (không gắn vào body) để không bị "khoá tiêu điểm" của hộp thoại kéo con trỏ ra
   td.appendChild(el);
   proxy = { el, target: ctl };
+  lastProxyTarget = { target: ctl, at: Date.now() };
+  // CHẶN hành vi mặc định của nhấn chuột (đưa con trỏ về ô chọn bị bấm): không chặn thì ngay sau sự kiện này trình duyệt kéo
+  // con trỏ khỏi ô tạm → ô tạm bị gỡ trước khi menu chuột phải hiện → menu không có "Dán" (lỗi bản 0a91b95)
+  e.preventDefault();
   el.focus({ preventScroll: true });
-  el.addEventListener("blur", () => setTimeout(() => proxy?.el === el && removeProxy(), 0));
+  // Chỉ gỡ khi con trỏ thật sự sang chỗ khác TRONG trang; menu chuột phải (cửa sổ riêng của trình duyệt) có thể làm trang
+  // tạm mất tiêu điểm — lúc đó giữ ô tạm để lệnh Dán còn rơi vào nó.
+  el.addEventListener("blur", () =>
+    setTimeout(() => {
+      if (proxy?.el !== el || !document.hasFocus() || document.activeElement === el) return;
+      removeProxy();
+    }, 0),
+  );
   el.addEventListener("keydown", (k) => {
     if (k.key === "Escape" || k.key === "Tab") removeProxy(true);
   });
@@ -534,6 +558,14 @@ function onContextMouseDown(e: MouseEvent) {
     if (isSelect(target)) {
       target.focus();
       target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, clientX: m.clientX, clientY: m.clientY }));
+      // ô chọn gốc không có ô tìm (ngoài màn Danh mục) → mở danh sách gốc của trình duyệt
+      if (!target.hasAttribute("data-ss-open")) {
+        try {
+          (target as HTMLSelectElement & { showPicker?: () => void }).showPicker?.();
+        } catch {
+          /* trình duyệt cũ: chỉ đứng ở ô */
+        }
+      }
     } else {
       target.focus();
       target.click();
