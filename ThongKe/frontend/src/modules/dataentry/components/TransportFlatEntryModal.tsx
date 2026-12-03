@@ -20,7 +20,7 @@ import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
-import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
@@ -37,12 +37,6 @@ import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLog
 
 type FlatRow = Record<string, string>;
 
-/** Cột ẩn sẵn (ít khi nhập) — người dùng bật lại ở nút ẩn/hiện cột (2026-12-03). */
-// 2026-12-03 (chủ dự án): "ẩn cột Roda nhé, để mặc định là Đủ tải, ẩn cột ngày mưa/ xe bổ túc, cần thì user tick hiện"
-export const TRANSPORT_DEFAULT_HIDDEN = [
-  "averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
-  "loadStatus", "isTraineeVehicle", "isRainyDay",
-];
 
 const uid = () =>`r_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 /** Dòng mới: Năm + Tháng chọn sẵn theo thời gian hiện tại (chỉnh được); Ngày để trống cho người nhập chọn (mỗi dòng một ngày). */

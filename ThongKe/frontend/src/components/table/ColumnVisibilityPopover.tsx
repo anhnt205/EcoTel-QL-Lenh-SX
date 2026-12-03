@@ -129,13 +129,16 @@ export function ColumnVisibilityPopover({ columns, isVisible, onToggle, onShowAl
 }
 
 /** Trạng thái ẩn/hiện cột của bảng TanStack, nhớ theo máy (localStorage `key`); lỗi đọc/ghi thì vẫn chạy, chỉ không nhớ. */
-export function usePersistentColumnVisibility(key: string) {
+/** {@code defaults}: cột ẩn/hiện sẵn khi máy này chưa từng chỉnh (vd { averageLift: false }) — 2026-12-03. */
+export function usePersistentColumnVisibility(key: string, defaults: VisibilityState = {}) {
   const [state, setState] = useState<VisibilityState>(() => {
     try {
-      const v = JSON.parse(localStorage.getItem(key) || "{}");
-      return v && typeof v === "object" && !Array.isArray(v) ? (v as VisibilityState) : {};
+      const raw = localStorage.getItem(key);
+      if (raw === null) return defaults;
+      const v = JSON.parse(raw);
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as VisibilityState) : defaults;
     } catch {
-      return {};
+      return defaults;
     }
   });
   const set = useCallback(

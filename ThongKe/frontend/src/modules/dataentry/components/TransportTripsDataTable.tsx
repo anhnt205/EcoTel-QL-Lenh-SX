@@ -24,6 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { TRANSPORT_DEFAULT_HIDDEN } from "@/modules/dataentry/shared/constants";
 
 interface TransportTripsDataTableProps {
   data: TransportRecord[];
@@ -50,7 +51,12 @@ export const TransportTripsDataTable: React.FC<
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
-  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.TransportTripsDataTable.columns");
+  // 2026-12-03 (chủ dự án: "bên ngoài bảng cũng thế, cần thì user sẽ bật lên"): ẩn sẵn các cột ít nhập như form Tạo mới;
+  // đổi khoá (.v2) để áp cả máy đã từng chỉnh cột.
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(
+    "tk.table.TransportTripsDataTable.columns.v2",
+    Object.fromEntries(TRANSPORT_DEFAULT_HIDDEN.map((k) => [k, false])),
+  );
 
   const columns = React.useMemo(
     () =>

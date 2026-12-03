@@ -75,3 +75,13 @@ export function lockedReasonFor(
   const names = Array.from(new Set(others.map((r) => r.enteredBy).filter(Boolean)));
   return `Đang chọn chuyến của ${names.length ? names.join(", ") : "người khác"} — chỉ người nhập chuyến được sửa/xoá.`;
 }
+
+/**
+ * Cột Vận tải ẩn sẵn (ít khi nhập) ở form Tạo mới VÀ bảng danh sách — người dùng bật lại ở nút ẩn/hiện cột (2026-12-03,
+ * chủ dự án: "sẽ tạm ẩn những cột này…", "ẩn cột Roda nhé, để mặc định là Đủ tải, ẩn cột ngày mưa/ xe bổ túc, cần thì
+ * user tick hiện", "bên ngoài bảng cũng thế, cần thì user sẽ bật lên").
+ */
+export const TRANSPORT_DEFAULT_HIDDEN = [
+  "averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
+  "loadStatus", "isTraineeVehicle", "isRainyDay",
+];
