@@ -103,8 +103,8 @@ export const ReconciliationPage: React.FC = () => {
   // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
   // 2026-11-30 (chủ dự án): thêm chế độ "Tổng theo xe – máy xúc" — so TỔNG số chuyến theo Ngày + Ca + Số xe + Máy xúc
-  // 2026-12-04 (chủ dự án: "bỏ cái chọn theo chuyến/ theo xe"): bỏ nút chọn — luôn xem theo chuyến (bảng tổng theo xe giữ code, không còn đường vào)
-  const viewMode = "trips" as "trips" | "vehicles";
+  // 2026-11-30 thêm chế độ tổng theo xe – máy xúc; 2026-12-04 bỏ nút chọn rồi lại TÁCH THÀNH 2 PHƯƠNG ÁN (chủ dự án: "tách thành 2 phương án đối chiếu cho tôi nhé")
+  const [viewMode, setViewMode] = useState<"trips" | "vehicles">("trips");
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
   const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
@@ -1006,7 +1006,29 @@ export const ReconciliationPage: React.FC = () => {
             <span className="text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wide">
               Bảng danh sách kết quả đối chiếu
             </span>
-            {/* 2026-12-04 (chủ dự án: "bỏ cái chọn theo chuyến/ theo xe"): chỉ còn bảng theo chuyến */}
+            {/* 2026-12-04 (chủ dự án: "tách thành 2 phương án đối chiếu cho tôi nhé") */}
+            <div className="inline-flex rounded-md border border-gray-300 dark:border-gray-700 overflow-hidden text-xs font-semibold">
+              {(
+                [
+                  ["trips", "Phương án 1: Từng chuyến"],
+                  ["vehicles", "Phương án 2: Cộng tổng theo xe – máy xúc"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setViewMode(k)}
+                  title={
+                    k === "trips"
+                      ? "Ghép từng dòng Vận tải với từng dòng Khai thác (Ngày + Ca + Số xe + Máy xúc); khớp khi Loại hàng, Số chuyến, Roda, Nơi nhận tải, Tầng nhận tải giống nhau"
+                      : "Cộng TỔNG số chuyến mọi dòng của mỗi bên theo Ngày + Ca + Số xe + Máy xúc rồi so — bên nhập nhiều dòng, bên nhập một dòng tổng vẫn so được"
+                  }
+                  className={`h-8 px-3 ${viewMode === k ? "bg-blue-600 text-white" : "bg-white text-gray-700 hover:bg-blue-50 dark:bg-gray-900 dark:text-gray-200"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className={`flex items-center gap-2.5 ml-auto ${viewMode === "vehicles" ? "hidden" : ""}`}>

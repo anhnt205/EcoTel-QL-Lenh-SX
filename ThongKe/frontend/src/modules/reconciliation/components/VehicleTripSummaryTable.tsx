@@ -19,9 +19,9 @@ type Filter = "all" | "mismatch" | "matched";
 const statusOf = (r: VehicleTripSummaryRow) =>
   r.transportTrips == null ? "Thiếu Vận tải" : r.excavationTrips == null ? "Thiếu Khai thác" : r.matched ? "Khớp" : "Lệch";
 
-const fmtDate = (iso: string) => {
+const ymd = (iso: string) => {
   const [y, m, d] = (iso ?? "").split("-");
-  return d && m && y ? `${d}/${m}/${y}` : iso;
+  return [y ?? "", m ?? "", d ?? ""];
 };
 
 export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shiftIds, deviceIds, keyword }) => {
@@ -73,32 +73,43 @@ export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shi
       </div>
       <div className="overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg max-h-[65vh]">
         <table className="w-full border-collapse text-xs">
-          <thead className="sticky top-0 bg-gray-100 dark:bg-gray-900 z-10">
+          <thead className="sticky top-0 z-10 text-white">
+            {/* 2026-12-04: 3 vùng giống Phương án 1 — Thông tin chung · Vận tải · Khai thác · Kết quả */}
             <tr>
-              <th className={th}>STT</th>
-              <th className={th}>Ngày</th>
-              <th className={th}>Ca</th>
-              <th className={th}>Số xe</th>
-              <th className={th}>Máy xúc</th>
-              <th className={`${th} text-right`}>Số chuyến Vận tải</th>
-              <th className={`${th} text-right`}>Số chuyến Khai thác</th>
-              <th className={`${th} text-right`}>Chênh lệch (VT − KT)</th>
-              <th className={th}>Kết quả</th>
-              <th className={th}>Chủng loại hàng (Vận tải)</th>
-              <th className={th}>Chủng loại hàng (Khai thác)</th>
+              <th className={`${th} text-center bg-[#0b3a8c]`} colSpan={7}>THÔNG TIN CHUNG</th>
+              <th className={`${th} text-center bg-[#0f8a4f]`} colSpan={3}>SỐ LIỆU BÁO CHUYẾN (VẬN TẢI)</th>
+              <th className={`${th} text-center bg-[#0e6fae]`} colSpan={3}>SỐ LIỆU BÁO CHUYẾN (KHAI THÁC)</th>
+              <th className={`${th} text-center bg-[#4b5563]`} colSpan={2}>KẾT QUẢ ĐỐI CHIẾU</th>
+            </tr>
+            <tr>
+              <th className={`${th} bg-[#14489e]`}>STT</th>
+              <th className={`${th} bg-[#14489e]`}>Năm</th>
+              <th className={`${th} bg-[#14489e]`}>Tháng</th>
+              <th className={`${th} bg-[#14489e]`}>Ngày</th>
+              <th className={`${th} bg-[#14489e]`}>Ca</th>
+              <th className={`${th} bg-[#14489e]`}>Số xe</th>
+              <th className={`${th} bg-[#14489e]`}>Máy xúc</th>
+              <th className={`${th} bg-[#139a5a]`}>Loại hàng</th>
+              <th className={`${th} bg-[#139a5a] text-right`}>Tổng số chuyến</th>
+              <th className={`${th} bg-[#139a5a] text-right`}>Số dòng</th>
+              <th className={`${th} bg-[#127cc0]`}>Loại hàng</th>
+              <th className={`${th} bg-[#127cc0] text-right`}>Tổng số chuyến</th>
+              <th className={`${th} bg-[#127cc0] text-right`}>Số dòng</th>
+              <th className={`${th} bg-[#5b6472] text-right`}>Chênh lệch (VT − KT)</th>
+              <th className={`${th} bg-[#5b6472]`}>Kết quả</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
               <tr>
-                <td className={`${td} text-center text-gray-500`} colSpan={11}>
+                <td className={`${td} text-center text-gray-500`} colSpan={15}>
                   Đang tải…
                 </td>
               </tr>
             )}
             {!isLoading && rows.length === 0 && (
               <tr>
-                <td className={`${td} text-center text-gray-500`} colSpan={11}>
+                <td className={`${td} text-center text-gray-500`} colSpan={15}>
                   Không có dòng nào.
                 </td>
               </tr>
@@ -109,18 +120,22 @@ export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shi
               return (
                 <tr key={`${r.reportDate}|${r.shiftName}|${r.vehicleCode}|${r.excavatorName}`} className={bad ? "bg-red-50/60 dark:bg-red-950/20" : ""}>
                   <td className={`${td} text-gray-500`}>{i + 1}</td>
-                  <td className={td}>{fmtDate(r.reportDate)}</td>
+                  <td className={td}>{ymd(r.reportDate)[0]}</td>
+                  <td className={td}>{ymd(r.reportDate)[1]}</td>
+                  <td className={td}>{ymd(r.reportDate)[2]}</td>
                   <td className={td}>{r.shiftName != null ? `Ca ${r.shiftName}` : ""}</td>
                   <td className={`${td} font-semibold`}>{r.vehicleCode}</td>
                   <td className={td}>{r.excavatorName}</td>
-                  <td className={`${td} text-right tabular-nums`}>{r.transportTrips ?? "—"}</td>
-                  <td className={`${td} text-right tabular-nums`}>{r.excavationTrips ?? "—"}</td>
+                  <td className={td}>{r.transportCargo || "—"}</td>
+                  <td className={`${td} text-right tabular-nums font-semibold`}>{r.transportTrips ?? "—"}</td>
+                  <td className={`${td} text-right tabular-nums text-gray-500`}>{r.transportRows || "—"}</td>
+                  <td className={td}>{r.excavationCargo || "—"}</td>
+                  <td className={`${td} text-right tabular-nums font-semibold`}>{r.excavationTrips ?? "—"}</td>
+                  <td className={`${td} text-right tabular-nums text-gray-500`}>{r.excavationRows || "—"}</td>
                   <td className={`${td} text-right tabular-nums font-semibold ${r.difference !== 0 ? "text-red-600" : ""}`}>
                     {r.difference > 0 ? `+${r.difference}` : r.difference}
                   </td>
                   <td className={`${td} font-semibold ${bad ? "text-red-600" : "text-green-700"}`}>{st}</td>
-                  <td className={td}>{r.transportCargo}</td>
-                  <td className={td}>{r.excavationCargo}</td>
                 </tr>
               );
             })}
@@ -128,13 +143,15 @@ export const VehicleTripSummaryTable: React.FC<Props> = ({ fromDate, toDate, shi
           {rows.length > 0 && (
             <tfoot className="sticky bottom-0 bg-gray-50 dark:bg-gray-900 font-bold">
               <tr>
-                <td className={td} colSpan={5}>
+                <td className={td} colSpan={8}>
                   Tổng ({rows.length} dòng)
                 </td>
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.transportTrips)}</td>
+                <td className={td} colSpan={2} />
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.excavationTrips)}</td>
+                <td className={td} />
                 <td className={`${td} text-right tabular-nums`}>{total((r) => r.difference)}</td>
-                <td className={td} colSpan={3} />
+                <td className={td} />
               </tr>
             </tfoot>
           )}
