@@ -4,6 +4,7 @@ import type { ExcavationTripMetrics } from "@/modules/dataentry/services/excavat
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown } from "lucide-react";
+import { LOAD_COLUMN_LABEL } from "@/modules/dataentry/shared/constants";
 
 /**
  * Bảng chuyến Nhập liệu Khai thác — 2026-11-30 (chủ dự án: "hiển thị ở bảng view giống các trường bên trong form nhập"):
@@ -94,7 +95,7 @@ export const getMiningTripsColumns = (
   // Thứ tự + tên theo chủ dự án 2026-11-30: "Ngày/Ca/Số xe/Roda/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa xúc)/Nhóm tầng xúc/
   // Chủng loại hàng/Mô hình/Tỷ trọng/Số chuyến/Nơi dỡ tải" — giống form nhập
   text("transportVehicleNo", "Số xe", (r) => r.transportVehicleNo || "", 90, true),
-  text("loadStatus", "Roda; 2/3T; Khác", (r) => r.loadStatus || "", 130),
+  text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || "", 130),
   text("mineCode", "Máy xúc", (r) => r.mineCode || "", 100, true),
   text("excavationBench", "Tầng xúc", (r) => r.excavationBench || "", 90),
   // chủ dự án 2026-11-30: "cho cột Khu vực xúc trước cột Vỉa xúc"

@@ -166,8 +166,7 @@ export const MATERIALS = [
 
 export const LOAD_STATUSES = [
   "Đủ tải",
-  "Roda",
-  "2/3T",
+  "Roda(2/3T)",
   "1/2",
   "1/3",
   "Khác",

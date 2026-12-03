@@ -20,7 +20,7 @@ import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
-import { DEFAULT_EXCAVATION_AREA, LOAD_STATUS_OPTIONS, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
@@ -256,7 +256,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "vehicleNo", label: "Số xe", w: 110, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 80, kind: "num", req: true },
       { key: "weighedWeightTon", label: "KL qua cân (tấn)", w: 100, kind: "num" },
-      { key: "loadStatus", label: "Tải trọng (Roda; 2/3T)", w: 150, kind: "load" },
+      { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 150, kind: "load" },
       { key: "provisionalModel", label: "Mô hình (tạm tính)", w: 100, kind: "num" },
       { key: "provisionalDensity", label: "Tỷ trọng (tạm tính)", w: 100, kind: "num" },
       { key: "deductionAmount", label: "Trừ vơi (đất-m3, than-tấn)", w: 120, kind: "num" },
@@ -662,7 +662,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       if (!(Number(r.tripCount) >= 1)) return void toast.error(`Dòng ${n}: Số chuyến phải từ 1 trở lên.`);
       if (normVehicleShift(r.vehicleShift) === null) return void toast.error(`Dòng ${n}: Ca xe chỉ được chọn 1, 2 hoặc 3 (hoặc để trống).`);
       if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
-        return void toast.error(`Dòng ${n}: Tải trọng "Khác" cần ghi dạng x/y (vd 1/2).`);
+        return void toast.error(`Dòng ${n}: mức tải "Khác" cần ghi dạng x/y (vd 1/2).`);
     }
     if (isEdit) return void saveEdit(filled);
     const records = filled.map(({ r }) => ({

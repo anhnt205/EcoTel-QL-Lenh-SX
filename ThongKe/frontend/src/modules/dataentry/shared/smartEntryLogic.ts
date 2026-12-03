@@ -3,6 +3,7 @@ import type { RefOption } from "@/modules/catalog/design/refLookup";
 import type { MasterOption } from "../hooks/useMasterData";
 import { createDefaultSession, newTripRow } from "../store/useMiningDraftStore";
 import { newTransportTripRow } from "../store/useTransportDraftStore";
+import { LOAD_COLUMN_LABEL, LOAD_FULL, LOAD_RODA } from "./constants";
 import type { MiningSessionDraft, TripRow } from "../components/MiningBatchEntryModal";
 import type { TransportSessionDraft, TransportTripRow } from "../components/TransportHeaderDetailModal";
 
@@ -78,7 +79,7 @@ export const TRANSPORT_FIELDS: CatalogField[] = [
   f("vehicleNo", "Số xe", "select", true),
   f("tripCount", "Số chuyến", "number", true),
   f("weighedWeightTon", "KL qua cân (tấn)", "number"),
-  f("loadStatus", "Tải trọng (Roda; 2/3T)", "text"),
+  f("loadStatus", LOAD_COLUMN_LABEL, "text"),
   f("provisionalModel", "Mô hình (tạm tính)", "number"),
   f("provisionalDensity", "Tỷ trọng (tạm tính)", "number"),
   f("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", "number"),
@@ -191,15 +192,15 @@ export const fuelOf = (rows: Row[], key: string): string => {
 };
 
 /**
- * Mức tải: "Đủ tải" | "Roda" (nhận cả chữ cũ "Roda (2/3)") | "2/3T" | "Khác (x/y)" hoặc chỉ "x/y".
- * 2026-12-01: Roda và 2/3T cùng mức RODA_2_3, chỉ khác nhãn (xem shared/constants.ts).
+ * Mức tải: "Đủ tải" | "Roda(2/3T)" (nhận cả "Roda", "2/3T", chữ cũ "Roda (2/3)") | "Khác (x/y)" hoặc chỉ "x/y".
+ * 2026-12-03: Roda và 2/3T gộp thành một lựa chọn Roda(2/3T) (xem shared/constants.ts).
  */
 export function parseLoadStatus(raw: string): { loadStatus: string; loadStatusNote: string } {
   const s = raw.trim();
-  if (!s || /^(đủ tải|du tai)/i.test(s)) return { loadStatus: "Đủ tải", loadStatusNote: "" };
-  if (/roda/i.test(s)) return { loadStatus: "Roda", loadStatusNote: "" };
+  if (!s || /^(đủ tải|du tai)/i.test(s)) return { loadStatus: LOAD_FULL, loadStatusNote: "" };
+  if (/roda/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
   // chỉ "2/3T" (có chữ T); "2/3" trần vẫn là Khác (2/3) như cũ — hệ số giống nhưng KHÔNG có phụ cấp Roda (QĐ-25 mục 2)
-  if (/^2\s*\/\s*3\s*t$/i.test(s)) return { loadStatus: "2/3T", loadStatusNote: "" };
+  if (/^2\s*\/\s*3\s*t$/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
   return { loadStatus: "Khác", loadStatusNote: s.replace(/^khác\s*\(?/i, "").replace(/\)\s*$/, "").trim() };
 }
 

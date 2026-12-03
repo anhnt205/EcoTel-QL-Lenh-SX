@@ -1186,7 +1186,7 @@ public class ReconciliationService {
             }
             loadLevel.setCustomValue(customValue);
         } else {
-            loadLevel.setCustomValue(LoadLevel.customValueFor(type, customValue)); // giữ nhãn 2/3T của RODA_2_3
+            loadLevel.setCustomValue(LoadLevel.customValueFor(type, customValue)); // chỉ OTHER giữ x/y
         }
     }
 

@@ -1,22 +1,24 @@
 import { describe, it, expect } from "vitest";
-import { loadStatusToLevel, rodaLabel, isRodaStatus, LOAD_STATUS_OPTIONS } from "../src/modules/dataentry/shared/constants";
+import { loadStatusToLevel, rodaLabel, isRodaStatus, LOAD_STATUS_OPTIONS, LOAD_COLUMN_LABEL } from "../src/modules/dataentry/shared/constants";
 
-// 2026-12-01 — Tải trọng: Đủ tải / Roda / 2/3T / Khác; Roda và 2/3T cùng RODA_2_3, chỉ khác nhãn.
-describe("Tải trọng Roda / 2/3T", () => {
-  it("danh sách lựa chọn", () => {
-    expect(LOAD_STATUS_OPTIONS.map((o) => o.value)).toEqual(["Đủ tải", "Roda", "2/3T", "Khác"]);
+// 2026-12-03 — mức tải: Đủ tải (mặc định) / Roda(2/3T) / Khác; Roda và 2/3T gộp một lựa chọn RODA_2_3.
+describe("Mức tải Roda(2/3T)", () => {
+  it("danh sách lựa chọn + tiêu đề cột", () => {
+    expect(LOAD_STATUS_OPTIONS.map((o) => o.value)).toEqual(["Đủ tải", "Roda(2/3T)", "Khác"]);
+    expect(LOAD_COLUMN_LABEL).toBe("Roda(2/3T); Khác");
   });
   it("lựa chọn → gửi máy chủ", () => {
     expect(loadStatusToLevel("Đủ tải")).toEqual({ loadLevelType: "FULL_LOAD", loadLevelCustomValue: null });
-    expect(loadStatusToLevel("Roda")).toEqual({ loadLevelType: "RODA_2_3", loadLevelCustomValue: null });
-    expect(loadStatusToLevel("Roda (2/3)")).toEqual({ loadLevelType: "RODA_2_3", loadLevelCustomValue: null });
-    expect(loadStatusToLevel("2/3T")).toEqual({ loadLevelType: "RODA_2_3", loadLevelCustomValue: "2/3T" });
+    for (const s of ["Roda(2/3T)", "Roda", "Roda (2/3)", "2/3T", "roda (2/3t)"]) {
+      expect(loadStatusToLevel(s)).toEqual({ loadLevelType: "RODA_2_3", loadLevelCustomValue: null });
+    }
     expect(loadStatusToLevel("Khác", " 1 / 2 ")).toEqual({ loadLevelType: "OTHER", loadLevelCustomValue: "1/2" });
   });
   it("máy chủ → nhãn", () => {
-    expect(rodaLabel(null)).toBe("Roda");
-    expect(rodaLabel("2/3T")).toBe("2/3T");
-    expect(isRodaStatus("2/3T")).toBe(true);
+    expect(rodaLabel(null)).toBe("Roda(2/3T)");
+    expect(rodaLabel("2/3T")).toBe("Roda(2/3T)");
+    expect(isRodaStatus("Roda(2/3T)")).toBe(true);
+    expect(isRodaStatus("2/3")).toBe(false);
     expect(isRodaStatus("Khác")).toBe(false);
   });
 });

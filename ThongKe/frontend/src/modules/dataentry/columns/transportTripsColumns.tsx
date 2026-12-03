@@ -3,6 +3,7 @@ import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown, Check, Pencil } from "lucide-react";
+import { LOAD_COLUMN_LABEL, LOAD_FULL } from "@/modules/dataentry/shared/constants";
 
 /**
  * Bảng Nhập liệu Vận tải — CÙNG các trường và thứ tự cột của form Tạo mới (2026-12-01, chủ dự án: "đồng bộ bảng hiển thị
@@ -125,7 +126,7 @@ export const getTransportTripsColumns = (
   text("vehicleNo", "Số xe", (r) => r.vehicleNo || "", 100, { sortable: true }),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, { sortable: true, right: true }),
   text("weighedWeightTon", "KL qua cân (tấn)", (r) => num(r.weighedWeightTon), 110, { right: true }),
-  text("loadStatus", "Tải trọng (Roda; 2/3T)", (r) => r.loadStatus || "Đủ tải", 140),
+  text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || LOAD_FULL, 140),
   text("provisionalModel", "Mô hình (tạm tính)", (r) => num(r.provisionalModel, 6), 110, { right: true }),
   text("provisionalDensity", "Tỷ trọng (tạm tính)", (r) => num(r.provisionalDensity, 6), 110, { right: true }),
   text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount), 120, { right: true }),

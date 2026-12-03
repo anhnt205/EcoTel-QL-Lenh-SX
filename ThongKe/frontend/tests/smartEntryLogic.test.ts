@@ -40,11 +40,12 @@ describe("parseLoadStatus / truthy", () => {
   it("Mức tải", () => {
     expect(parseLoadStatus("")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Đủ tải")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
-    // 2026-12-01: Roda / 2/3T (chữ cũ "Roda (2/3)" đọc thành Roda); "2/3" trần vẫn là Khác
-    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
-    expect(parseLoadStatus("roda")).toEqual({ loadStatus: "Roda", loadStatusNote: "" });
-    expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "2/3T", loadStatusNote: "" });
-    expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "2/3T", loadStatusNote: "" });
+    // 2026-12-03: Roda / 2/3T / "Roda (2/3)" cũ đều thành một lựa chọn Roda(2/3T); "2/3" trần vẫn là Khác
+    expect(parseLoadStatus("Roda (2/3)")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("roda")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("Roda(2/3T)")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus("2/3")).toEqual({ loadStatus: "Khác", loadStatusNote: "2/3" });
     expect(parseLoadStatus("Khác (1/2)")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
     expect(parseLoadStatus("1/2")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });

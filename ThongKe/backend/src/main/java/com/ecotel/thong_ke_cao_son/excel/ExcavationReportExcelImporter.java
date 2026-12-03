@@ -202,7 +202,7 @@ public class ExcavationReportExcelImporter {
     /**
      * Parse ngược chuỗi hiển thị gộp từ cột "Mức tải":
      * - "Đủ tải"       -> FULL_LOAD
-     * - "Roda" / "Roda (2/3)" -> RODA_2_3; "2/3T" -> RODA_2_3 + nhãn 2/3T
+     * - "Roda(2/3T)" / "Roda" / "2/3T" / "Roda (2/3)" -> RODA_2_3 (2026-12-03: một lựa chọn)
      * - "Khác (3/4)"   -> OTHER, customValue = "3/4"
      */
     private LoadLevel parseLoadLevelDisplay(String display) {
@@ -214,7 +214,7 @@ public class ExcavationReportExcelImporter {
             return loadLevel;
         }
 
-        LoadLevel roda = LoadLevel.parseRodaLabel(display); // Roda / "Roda (2/3)" cũ / 2/3T (2026-12-01)
+        LoadLevel roda = LoadLevel.parseRodaLabel(display); // Roda(2/3T) / Roda / 2/3T / "Roda (2/3)" cũ (2026-12-03)
         if (roda != null) {
             return roda;
         }

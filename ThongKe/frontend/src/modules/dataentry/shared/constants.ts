@@ -1,15 +1,16 @@
-// 2026-12-01 (chủ dự án: "Tải trọng ở nhập liệu vận tải > Roda; 2/3T; Khác" — giữ Đủ tải, áp cho cả Vận tải và Khai thác,
-// "chỉ đổi tên, tính như cũ"): Roda và 2/3T đều là mức tải RODA_2_3 (hệ số 2/3 + phụ cấp Roda) — 2/3T chỉ khác NHÃN,
-// lưu bằng loadLevelCustomValue = "2/3T" để mở lại vẫn thấy đúng lựa chọn. "Roda (2/3)" cũ đọc thành "Roda".
+// 2026-12-03 (chủ dự án: "bỏ chữ tải trọng, chuyển thành Roda(2/3T); Khác, trong đó có 3 option: Đủ tải, Roda(2/3T), Khác,
+// chọn mặc định là Đủ tải"): Roda và 2/3T GỘP thành một lựa chọn "Roda(2/3T)" = mức RODA_2_3 (hệ số 2/3 + phụ cấp Roda,
+// tính như cũ). Áp cho cả Vận tải và Khai thác. Chữ cũ "Roda", "2/3T", "Roda (2/3)" đều đọc thành Roda(2/3T).
+// (Bản 2026-12-01 tách Roda / 2/3T bằng giá trị phụ "2/3T" — giá trị đó vẫn có thể còn trong CSDL, giờ bỏ qua.)
 export const LOAD_FULL = "Đủ tải";
-export const LOAD_RODA = "Roda";
-export const LOAD_23T = "2/3T";
+export const LOAD_RODA = "Roda(2/3T)";
 export const LOAD_OTHER = "Khác";
+/** Tiêu đề cột mức tải ở form + bảng nhập liệu (2026-12-03: bỏ chữ "Tải trọng"). */
+export const LOAD_COLUMN_LABEL = "Roda(2/3T); Khác";
 
 export const LOAD_STATUS_OPTIONS = [
   { value: LOAD_FULL, label: LOAD_FULL },
   { value: LOAD_RODA, label: LOAD_RODA },
-  { value: LOAD_23T, label: LOAD_23T },
   { value: LOAD_OTHER, label: LOAD_OTHER },
 ] as const;
 
@@ -27,14 +28,14 @@ export const isBlankTransportRow = (r: Record<string, string | undefined>): bool
 
 export type LoadLevelTypeCode ="FULL_LOAD" | "RODA_2_3" | "OTHER";
 
-/** Nhãn của mức tải RODA_2_3: "2/3T" nếu đánh dấu, còn lại "Roda". */
-export const rodaLabel = (custom?: string | null): string =>
-  String(custom ?? "").trim().toUpperCase() === LOAD_23T.toUpperCase() ? LOAD_23T : LOAD_RODA;
+/** Nhãn của mức tải RODA_2_3 — luôn "Roda(2/3T)" (giá trị phụ cũ "2/3T" nếu còn trong CSDL thì bỏ qua). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const rodaLabel = (_custom?: string | null): string => LOAD_RODA;
 
-/** Lựa chọn trên form (Roda / 2/3T, kể cả chữ cũ "Roda (2/3)") có phải mức tải RODA_2_3 không. */
+/** Lựa chọn/chữ nhập (Roda(2/3T), Roda, 2/3T, chữ cũ "Roda (2/3)") có phải mức tải RODA_2_3 không. "2/3" trần KHÔNG phải. */
 export const isRodaStatus = (s?: string | null): boolean => {
-  const t = String(s ?? "").trim().toLowerCase();
-  return t === "roda" || t === "roda (2/3)" || t === "2/3t" || t === "roda_2_3";
+  const t = String(s ?? "").replace(/\s+/g, "").toLowerCase();
+  return t === "roda" || t === "roda(2/3t)" || t === "roda(2/3)" || t === "2/3t" || t === "roda_2_3";
 };
 
 /** Lựa chọn trên form → (loại mức tải, giá trị phụ) gửi lên máy chủ. */
@@ -44,7 +45,7 @@ export function loadStatusToLevel(
 ): { loadLevelType: LoadLevelTypeCode; loadLevelCustomValue: string | null } {
   const s = String(status ?? "").trim();
   if (isRodaStatus(s)) {
-    return { loadLevelType: "RODA_2_3", loadLevelCustomValue: s.toLowerCase() === "2/3t" ? LOAD_23T : null };
+    return { loadLevelType: "RODA_2_3", loadLevelCustomValue: null };
   }
   if (s === LOAD_OTHER || s === "OTHER") {
     return { loadLevelType: "OTHER", loadLevelCustomValue: String(note ?? "").trim().replace(/\s+/g, "") || null };

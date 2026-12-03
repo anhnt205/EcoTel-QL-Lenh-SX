@@ -23,7 +23,7 @@ import {
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
-import { LOAD_STATUS_OPTIONS, loadStatusToLevel } from "../shared/constants.ts";
+import { LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel } from "../shared/constants.ts";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
@@ -278,7 +278,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       // Thứ tự + tên theo chủ dự án 2026-11-30: "Ngày/Ca/Số xe/Roda/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa xúc)/Nhóm tầng xúc/
       // Chủng loại hàng/Mô hình/Tỷ trọng/Số chuyến/Nơi dỡ tải"
       { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
-      { key: "loadStatus", label: "Roda; 2/3T; Khác", w: 140, kind: "load" },
+      { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
       { key: "excavator", label: "Máy xúc", w: 110, kind: "combo", opts: md.excavatorCodeOptions, req: true },
       { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
       // Book3: cả sheet THAN lẫn ĐẤT đều có "Vỉa xúc" (+ ghi chú) → Nơi nhận tải cho cả hai; ĐẤT có thêm "Gộp vỉa"
@@ -344,7 +344,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     return hit ? Number(hit.id) : null;
   };
   const loadOf = (r: FlatRow): Pick<ExcavationTripReportTripRequest, "loadLevelType" | "loadLevelCustomValue"> =>
-    // Roda / 2/3T → RODA_2_3 (2/3T giữ nhãn qua giá trị phụ), Khác → x/y, còn lại Đủ tải (2026-12-01)
+    // Roda(2/3T) → RODA_2_3, Khác → x/y, còn lại Đủ tải (2026-12-03)
     loadStatusToLevel(r.loadStatus, r.loadStatusNote);
   /**
    * 2026-12-01 (chủ dự án: "bỏ lựa chọn Than/Đất, nhập chung" + "dựa theo chủng loại hàng chọn trong ô, hiện các cột sau tính toán
@@ -521,8 +521,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           return { [c.key]: canon(c.opts, v) };
         case "load": {
           const t = v.trim().toLowerCase();
-          if (t === "roda" || t === "rd" || t === "roda (2/3)") return { loadStatus: "Roda", loadStatusNote: "" };
-          if (t === "2/3t" || t === "2/3") return { loadStatus: "2/3T", loadStatusNote: "" };
+          // 2026-12-03: Roda / 2/3T / Roda(2/3T) (và "rd", "2/3" như trước) → một lựa chọn Roda(2/3T)
+          if (isRodaStatus(t) || t === "rd" || t === "2/3") return { loadStatus: LOAD_RODA, loadStatusNote: "" };
           if (t === "1" || t === "") return { loadStatus: "Đủ tải", loadStatusNote: "" };
           const ls = parseLoadStatus(v);
           return { loadStatus: ls.loadStatus, loadStatusNote: ls.loadStatusNote };
