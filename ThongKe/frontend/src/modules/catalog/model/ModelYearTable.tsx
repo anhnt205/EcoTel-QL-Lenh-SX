@@ -39,7 +39,6 @@ const fmt = (s: string) => {
  */
 export function ModelYearTable({ year }: { year: ModelYear }) {
   // THỨ TỰ ĐÃ NHẬP (id tăng dần); các dòng cùng (khu vực, mã hàng) đứng liền nhau để gộp ô — muốn sắp xếp thì bấm sắp xếp ở tiêu đề cột
-  const rowKey = (r: ModelPeriodResponse) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}|${r.valueKind ?? "MO_HINH"}`;
   const rows = useMemo(() => groupKeepOrder(byInputOrder(year.records), (r) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`), [year]);
   const vehicleKeys = useMemo(() => {
     const set = new Set<string>();
@@ -61,8 +60,7 @@ export function ModelYearTable({ year }: { year: ModelYear }) {
   );
   const textOf = (r: ModelPeriodResponse, k: string): string => {
     if (k === "area") return r.excavationAreaName || "Tất cả khu vực";
-    // 2026-12-03 (gộp Hệ số tách bùn vào Mô hình): dòng Bùn khối rời ghi rõ "(Bùn KR)"
-    if (k === "code") return r.cargoTypeCode + (r.valueKind === "BUN_KR" ? " (Bùn KR)" : "");
+    if (k === "code") return r.cargoTypeCode;
     if (k === "name") return r.cargoTypeName;
     if (k === "time") return `${fmt(r.effectiveFrom)} – ${fmt(r.effectiveTo)}`;
     if (k === "note") return r.note ?? "";
@@ -76,7 +74,7 @@ export function ModelYearTable({ year }: { year: ModelYear }) {
         rows={rows}
         textOf={textOf}
         storageKey="view:model-year"
-        groupBy={rowKey}
+        groupBy={(r) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`}
         groupKeys={multiArea ? ["area", "code", "name"] : ["code", "name"]}
         showCount={false}
       />

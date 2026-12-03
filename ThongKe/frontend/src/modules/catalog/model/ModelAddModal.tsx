@@ -43,8 +43,6 @@ interface VehicleFuelClassOption {
 interface ModelPeriodPayload {
   id?: number;
   cargoTypeId: number;
-  /** MO_HINH (mặc định) hoặc BUN_KR — Bùn khối rời (2026-12-03). */
-  valueKind?: string;
   excavationAreaId: number | null;
   effectiveFrom: string;
   effectiveTo: string;
@@ -65,8 +63,6 @@ interface SubPeriod {
 interface Row {
   id: number;
   cargoTypeCode: string;
-  /** 2026-12-03 (gộp Hệ số tách bùn vào Mô hình): "BUN_KR" = dòng Bùn khối rời của mã hàng bùn; không có = dòng Mô hình (với hàng bùn: Bùn nguyên khối). */
-  kind?: "BUN_KR";
   /** Khu vực xúc riêng của dòng — chỉ dùng khi SỬA/SAO CHÉP cả năm (một năm có thể gồm nhiều khu vực). Không có (undefined) = lấy khu vực chọn chung ở trên; null = Tất cả khu vực. */
   areaId?: number | null;
   periods: SubPeriod[];
@@ -165,10 +161,10 @@ const modelSeedSig = (recs: ModelPeriodResponse[], mode: Mode): string => {
   [...recs]
     .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
     .forEach((r) => {
-      const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}|${r.valueKind ?? "MO_HINH"}`;
+      const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
       let row = byCode.get(key);
       if (!row) {
-        row = { id: 0, cargoTypeCode: r.cargoTypeCode, ...(r.valueKind === "BUN_KR" ? { kind: "BUN_KR" as const } : null), areaId: r.excavationAreaId ?? null, periods: [] };
+        row = { id: 0, cargoTypeCode: r.cargoTypeCode, areaId: r.excavationAreaId ?? null, periods: [] };
         byCode.set(key, row);
       }
       row.periods.push({
@@ -281,7 +277,6 @@ export function ModelAddModal({
         {
           id: nextId(),
           cargoTypeCode: record.cargoTypeCode,
-          ...(record.valueKind === "BUN_KR" ? { kind: "BUN_KR" as const } : null),
           periods: [
             {
               id: nextId(),
@@ -309,10 +304,10 @@ export function ModelAddModal({
       [...yearRecords]
         .sort((a, b) => a.id - b.id) /* thứ tự đã nhập (id tăng dần) — không tự xếp lại theo mã hàng */
         .forEach((r) => {
-          const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}|${r.valueKind ?? "MO_HINH"}`;
+          const key = `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`;
           let row = byCode.get(key);
           if (!row) {
-            row = { id: nextId(), cargoTypeCode: r.cargoTypeCode, ...(r.valueKind === "BUN_KR" ? { kind: "BUN_KR" as const } : null), areaId: r.excavationAreaId ?? null, periods: [] };
+            row = { id: nextId(), cargoTypeCode: r.cargoTypeCode, areaId: r.excavationAreaId ?? null, periods: [] };
             byCode.set(key, row);
           }
           row.periods.push({
@@ -473,23 +468,6 @@ export function ModelAddModal({
   };
 
   const cargoByCode = new Map(cargoTypes.map((c) => [c.code, c]));
-  /** Hàng BÙN (tên có "bùn" / "BCĐ") — Mô hình của hàng bùn = Bùn nguyên khối; thêm được dòng Bùn khối rời (2026-12-03). */
-  const isMudCode = (code: string) => /bùn|bcđ/i.test(`${cargoByCode.get(code)?.name ?? ""} ${code}`);
-  /** Chèn dòng "Bùn KR" ngay sau dòng Mô hình của mã bùn — cùng khu vực, cùng các khoảng thời gian, chưa có giá trị. */
-  const addMudLooseRow = (src: Row) =>
-    setRows((prev) => {
-      const i = prev.findIndex((x) => x.id === src.id);
-      const kr: Row = {
-        id: nextId(),
-        cargoTypeCode: src.cargoTypeCode,
-        kind: "BUN_KR",
-        ...(src.areaId !== undefined ? { areaId: src.areaId } : null),
-        periods: src.periods.map((p) => ({ id: nextId(), effectiveFrom: p.effectiveFrom, effectiveTo: p.effectiveTo, values: {}, note: "" })),
-      };
-      const next = [...prev];
-      next.splice(i + 1, 0, kr);
-      return next;
-    });
   // mỗi chủng loại xe đã chọn = MỘT cột, khoá giá trị chính là mã chủng loại xe (không tự thêm đuôi)
   const activeColumns = vehicleCodes;
 
@@ -512,7 +490,7 @@ export function ModelAddModal({
           periods: [defaultPeriod(yearRef.current)],
         }));
       return [...prev, ...added].map((r) => {
-        const vals = r.kind ? undefined : byRow.get(r.cargoTypeCode); // nhập nhanh chỉ điền dòng Mô hình
+        const vals = byRow.get(r.cargoTypeCode);
         return !vals ? r : { ...r, periods: r.periods.map((p, i) => (i === 0 ? { ...p, values: { ...p.values, ...vals } } : p)) };
       });
     });
@@ -539,7 +517,7 @@ export function ModelAddModal({
     const next = moveItem(rows, from, to);
     if (next === rows) return;
     setRows(next);
-    setCargoCodes([...new Set(next.map((r) => r.cargoTypeCode))]);
+    setCargoCodes(next.map((r) => r.cargoTypeCode));
   };
   moveRef.current = moveRow;
 
@@ -624,7 +602,7 @@ export function ModelAddModal({
     if (rows.length === 0) return "Chọn ít nhất một mã chủng loại hàng.";
     if (vehicleCodes.length === 0) return "Chọn ít nhất một chủng loại xe.";
     for (const r of rows) {
-      const label = (cargoByCode.get(r.cargoTypeCode)?.name ?? r.cargoTypeCode) + (r.kind ? " (Bùn KR)" : "");
+      const label = cargoByCode.get(r.cargoTypeCode)?.name ?? r.cargoTypeCode;
       for (let i = 0; i < r.periods.length; i++) {
         const p = r.periods[i];
         if (!p.effectiveFrom || !p.effectiveTo) return `"${label}", khoảng ${i + 1}: chưa chọn đủ ngày.`;
@@ -638,7 +616,7 @@ export function ModelAddModal({
     const merged = new Map<string, SubPeriod[]>();
     for (const r of rows) {
       const area = r.areaId !== undefined ? r.areaId : excavationAreaId ? Number(excavationAreaId) : null;
-      const k = `${area}|${r.cargoTypeCode}${r.kind ? " (Bùn KR)" : ""}`;
+      const k = `${area}|${r.cargoTypeCode}`;
       merged.set(k, [...(merged.get(k) ?? []), ...r.periods]);
     }
     for (const [k, ps] of merged) {
@@ -670,7 +648,6 @@ export function ModelAddModal({
         const cargoTypeId = cargoByCode.get(r.cargoTypeCode)!.id;
         return r.periods.map((p) => ({
           cargoTypeId,
-          valueKind: r.kind ?? "MO_HINH",
           excavationAreaId: r.areaId !== undefined ? r.areaId : excavationAreaId ? Number(excavationAreaId) : null,
           effectiveFrom: p.effectiveFrom,
           effectiveTo: p.effectiveTo,
@@ -908,7 +885,7 @@ export function ModelAddModal({
                   <span>Chủng loại xe<strong>{vehicleCodes.join(", ") || "—"}</strong></span>
                 </div>
               }
-              textOf={(x, k) => (k === "time" ? `${formatVN(x.p.effectiveFrom)} – ${formatVN(x.p.effectiveTo)}` : k === "code" ? x.r.cargoTypeCode + (x.r.kind ? " (Bùn KR)" : "") : k === "name" ? x.name : k === "note" ? x.p.note : (x.p.values[k] ?? ""))}
+              textOf={(x, k) => (k === "time" ? `${formatVN(x.p.effectiveFrom)} – ${formatVN(x.p.effectiveTo)}` : k === "code" ? x.r.cargoTypeCode : k === "name" ? x.name : k === "note" ? x.p.note : (x.p.values[k] ?? ""))}
             />
           ) : (
             <div className="modal-table-scroll entry-clean-wrap">
@@ -1029,20 +1006,6 @@ export function ModelAddModal({
                         </td>
                         <td hidden={hid("code")} className="entry-text" style={{ fontWeight: 700, color: "#1a4f9d" }}>
                           {r.cargoTypeCode}
-                          {/* 2026-12-03 (chủ dự án: gộp Hệ số tách bùn vào Mô hình): dòng Bùn KR; hàng bùn thêm được dòng Bùn KR */}
-                          {pi === 0 && r.kind === "BUN_KR" && (
-                            <div style={{ fontSize: 12, fontWeight: 600, color: "#b45309" }}>Bùn KR (m3/chuyến)</div>
-                          )}
-                          {pi === 0 && !r.kind && isMudCode(r.cargoTypeCode) && (
-                            <div style={{ fontSize: 12, fontWeight: 500, color: "#5b6f8f" }}>
-                              Bùn NK (m3/chuyến)
-                              {!isReadOnly && !lockStructure && !rows.some((x) => x.kind === "BUN_KR" && x.cargoTypeCode === r.cargoTypeCode && x.areaId === r.areaId) && (
-                                <button type="button" className="icon-mini" style={{ marginLeft: 6 }} title="Thêm dòng Bùn khối rời cho mã này" onClick={() => addMudLooseRow(r)}>
-                                  + Bùn KR
-                                </button>
-                              )}
-                            </div>
-                          )}
                         </td>
                         <td hidden={hid("name")} className="entry-text">{cargoByCode.get(r.cargoTypeCode)?.name ?? ""}</td>
                         {shownVehicleCols.length === 0 && <td className="entry-ghost-cell" />}

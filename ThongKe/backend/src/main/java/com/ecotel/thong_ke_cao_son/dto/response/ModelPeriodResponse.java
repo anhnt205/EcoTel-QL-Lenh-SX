@@ -29,9 +29,6 @@ public class ModelPeriodResponse {
     LocalDate effectiveTo;
     String note;
 
-    /** Loại giá trị: MO_HINH (mặc định, để trống cũng là MO_HINH) hoặc BUN_KR — Bùn khối rời (2026-12-03). */
-    String valueKind;
-
     /** Khoá = mã chủng loại xe (không đuôi .CS/.KC từ 2026-11-26; khu vực xúc là trường riêng) → giá trị (m3/chuyến). */
     Map<String, BigDecimal> values;
 

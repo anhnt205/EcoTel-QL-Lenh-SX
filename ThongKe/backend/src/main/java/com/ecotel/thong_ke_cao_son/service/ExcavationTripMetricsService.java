@@ -28,8 +28,7 @@ import java.util.regex.Pattern;
  *   <li>Tỷ trọng (tạm tính): danh mục <b>Tỷ trọng</b> (tỷ trọng quy ẩm) theo Chủng loại hàng + Khu vực xúc.</li>
  *   <li>Xít (m3) = Xít (tấn) ÷ <b>Hệ số đá thải</b> của Khu vực xúc trong tháng (Excel: ô S4 = 2,617).</li>
  *   <li>Xít (tấn ST1/ST2) = Than xít ST1/ST2 × <b>Hệ số xít</b> của Nơi chuyển đến trong tháng (Excel: U1, V1).</li>
- *   <li>Hàng BÙN (2026-12-03, Hệ số tách bùn gộp vào <b>Mô hình</b>): Bùn nguyên khối = Mô hình × Số chuyến (= Tổng m3; Mô hình của hàng
- *       bùn chính là Bùn NK m3/chuyến); Bùn khối rời = giá trị "Bùn KR" của danh mục Mô hình (theo chủng loại xe) × Số chuyến × Roda.</li>
+ *   <li>Bùn nguyên khối / Bùn khối rời = giá trị m3/chuyến ở <b>Hệ số tách bùn theo xe</b> × Số chuyến × Roda.</li>
  *   <li>Định mức ca: danh mục <b>Định mức ca theo máy xúc</b>.</li>
  * </ul>
  * Kết quả không lưu CSDL (đổi danh mục là số tự đổi theo). Thiếu danh mục → ô trống + lời nhắc trong {@code warnings}.
@@ -46,6 +45,7 @@ public class ExcavationTripMetricsService {
     private final DensityParameterService densityService;
     private final WasteRockCoefficientService wasteRockService;
     private final XitCoefficientService xitService;
+    private final MudSplitCoefficientService mudSplitService;
     private final ShiftNormService shiftNormService;
     private final DdltCoefficientService ddltService;
 
@@ -198,16 +198,18 @@ public class ExcavationTripMetricsService {
         }
         if (trips == null) return;
 
-        // 2026-12-03 (chủ dự án: "gộp luôn vào danh mục mô hình hiện tại", "Chỉ 4 loại bùn"): Hệ số tách bùn theo xe gộp vào
-        // danh mục Mô hình — với hàng BÙN, Mô hình chính là Bùn nguyên khối m3/chuyến (Excel cùng một bảng AD..AZ, mọi xe cùng
-        // chủng loại xe cùng số) → Bùn NK = Mô hình × Số chuyến (Mô hình đã gồm Roda); Bùn KR = dòng "Bùn KR" của danh mục Mô
-        // hình theo chủng loại xe × Số chuyến × Roda (không khai = 0).
         BigDecimal mudBlock = BigDecimal.ZERO;
         BigDecimal mudLoose = BigDecimal.ZERO;
-        if (in.cargoType() != null && looksLikeMud(in.cargoType())) {
-            if (m.getModel() != null) mudBlock = m.getModel().multiply(trips);
-            BigDecimal kr = rawValue(in, cache, ModelPeriod.KIND_MUD_LOOSE, null);
-            if (kr != null) mudLoose = kr.multiply(trips).multiply(roda);
+        if (in.vehicle() != null && in.cargoType() != null) {
+            Optional<MudSplitCoefficient> split = cache.get("b|" + in.vehicle().getId() + "|" + in.cargoType().getId() + "|" + month,
+                    () -> mudSplitService.find(in.vehicle().getId(), in.cargoType().getId(), month));
+            if (split.isPresent()) {
+                if (split.get().getMudBlock() != null) mudBlock = split.get().getMudBlock().multiply(trips).multiply(roda);
+                if (split.get().getMudLoose() != null) mudLoose = split.get().getMudLoose().multiply(trips).multiply(roda);
+            } else if (looksLikeMud(in.cargoType())) {
+                m.getWarnings().add("Chưa khai Hệ số tách bùn theo xe cho xe \"" + in.vehicle().getCode() + "\" + \""
+                        + in.cargoType().getName() + "\" tháng " + month + " — Bùn tính bằng 0");
+            }
         }
         m.setMudBlockM3(r(mudBlock));
         m.setMudLooseM3(r(mudLoose));
@@ -237,28 +239,20 @@ public class ExcavationTripMetricsService {
     // ── chung ───────────────────────────────────────────────────────────────
 
     private BigDecimal rawModel(Input in, Cache cache, ExcavationTripMetrics m) {
-        return rawValue(in, cache, ModelPeriod.KIND_MODEL, m);
-    }
-
-    /** Giá trị danh mục Mô hình theo LOẠI GIÁ TRỊ (Mô hình / Bùn KR) cho chủng loại xe của dòng; {@code m} null = không cảnh báo. */
-    private BigDecimal rawValue(Input in, Cache cache, String kind, ExcavationTripMetrics m) {
         if (in.cargoType() == null || in.vehicle() == null) return null;
         VehicleType vt = in.vehicle().getVehicleType();
         if (vt == null || vt.getCode() == null) {
-            if (m != null) m.getWarnings().add("Xe \"" + in.vehicle().getCode() + "\" chưa khai Chủng loại xe — chưa tra được Mô hình");
+            m.getWarnings().add("Xe \"" + in.vehicle().getCode() + "\" chưa khai Chủng loại xe — chưa tra được Mô hình");
             return null;
         }
-        Optional<ModelPeriod> period = cache.get("m|" + kind + "|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
-                () -> ModelPeriod.KIND_MODEL.equals(kind)
-                        ? modelPeriodService.findEffective(in.cargoType().getId(), in.areaId(), in.date())
-                        : modelPeriodService.findEffective(in.cargoType().getId(), in.areaId(), in.date(), kind));
+        Optional<ModelPeriod> period = cache.get("m|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
+                () -> modelPeriodService.findEffective(in.cargoType().getId(), in.areaId(), in.date()));
         String code = vt.getCode().trim();
         BigDecimal value = period.flatMap(p -> p.getValues().stream()
                 .filter(x -> x.getVehicleKey() != null && x.getVehicleKey().trim().equalsIgnoreCase(code))
                 .map(ModelPeriodValue::getValue)
                 .filter(java.util.Objects::nonNull)
                 .findFirst()).orElse(null);
-        if (m == null) return value;
         if (value == null) {
             m.getWarnings().add("Chưa khai Mô hình cho \"" + in.cargoType().getName() + "\"" + areaNote(in)
                     + ", chủng loại xe \"" + code + "\" ngày " + in.date());
