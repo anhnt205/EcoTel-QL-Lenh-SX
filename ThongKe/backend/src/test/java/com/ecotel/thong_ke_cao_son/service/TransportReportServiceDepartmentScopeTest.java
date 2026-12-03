@@ -168,6 +168,56 @@ class TransportReportServiceDepartmentScopeTest {
         }
     }
 
+    /** 2026-12-03 (chủ dự án): "xe thì sẽ thuộc đơn vị khác, người nhập là nhập chuyến cho nhân viên (thẻ lương) thuộc đơn vị mình". */
+    @Nested
+    @DisplayName("create() — chặn theo đơn vị Số thẻ lương, không theo đơn vị xe")
+    class CreateByEmployeeUnit {
+
+        private TransportReportRequest requestFor(long vehicleDept, long employeeDept) {
+            Department vd = new Department();
+            vd.setId(vehicleDept);
+            Device vehicle = new Device();
+            vehicle.setId(938L);
+            vehicle.setDepartment(vd);
+            Department ed = new Department();
+            ed.setId(employeeDept);
+            com.ecotel.thong_ke_cao_son.model.User emp = new com.ecotel.thong_ke_cao_son.model.User();
+            emp.setId(60L);
+            emp.setSalaryCode("1234");
+            emp.setDepartment(ed);
+            when(transportReportMapper.toEntity(any())).thenReturn(new TransportReport());
+            when(shiftRepository.findById(50L)).thenReturn(Optional.of(new com.ecotel.thong_ke_cao_son.model.Shift()));
+            when(deviceRepository.findById(938L)).thenReturn(Optional.of(vehicle));
+            when(userRepository.findById(60L)).thenReturn(Optional.of(emp));
+            TransportReportRequest request = new TransportReportRequest();
+            request.setShiftId(50L);
+            request.setVehicleId(938L);
+            request.setEmployeeId(60L);
+            request.setTrips(List.of());
+            return request;
+        }
+
+        @Test
+        @DisplayName("Xe của đơn vị KHÁC, thẻ lương đơn vị MÌNH -> nhập được")
+        void otherUnitVehicleOwnUnitEmployeeIsAllowed() {
+            loginAs(1L, false);
+            TransportReportRequest request = requestFor(3L, 1L);
+            newService().create(request);
+            verify(transportReportRepository).save(any());
+        }
+
+        @Test
+        @DisplayName("Thẻ lương đơn vị KHÁC -> 403, không lưu")
+        void otherUnitEmployeeIsForbidden() {
+            loginAs(1L, false);
+            TransportReportRequest request = requestFor(1L, 3L);
+            assertThatThrownBy(() -> newService().create(request))
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessageContaining("1234");
+            verify(transportReportRepository, org.mockito.Mockito.never()).save(any());
+        }
+    }
+
     @Nested
     @DisplayName("update() — kiểm tra CẢ xe nguồn lẫn xe đích (Quality Gate lượt 4)")
     class Update {

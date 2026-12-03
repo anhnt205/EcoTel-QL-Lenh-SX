@@ -255,10 +255,22 @@ public class TransportReportService {
 
     private void applyRelations(TransportReport report, TransportReportRequest request) {
         report.setShift(getOrThrow(shiftRepository, request.getShiftId(), "Ca"));
-        Device vehicle = getOrThrow(deviceRepository, request.getVehicleId(), "Số xe");
-        assertDepartmentAccess(vehicle.getDepartment() != null ? vehicle.getDepartment().getId() : null);
-        report.setVehicle(vehicle);
-        report.setEmployee(getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên"));
+        // 2026-12-03 (chủ dự án: "xe thì sẽ thuộc đơn vị khác, người nhập là nhập chuyến cho nhân viên (thẻ lương) thuộc
+        // đơn vị mình"): KHÔNG còn chặn theo đơn vị của XE — chặn theo đơn vị của Số thẻ lương (lái xe).
+        report.setVehicle(getOrThrow(deviceRepository, request.getVehicleId(), "Số xe"));
+        User employee = getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên");
+        assertEmployeeInMyUnit(employee);
+        report.setEmployee(employee);
+    }
+
+    /** Số thẻ lương (lái xe) phải thuộc đơn vị người đang nhập; tài khoản "thấy toàn bộ" được miễn. */
+    private void assertEmployeeInMyUnit(User employee) {
+        AppUserDetails me = SecurityUtils.currentUser();
+        Long dept = employee.getDepartment() != null ? employee.getDepartment().getId() : null;
+        if (me == null || !me.canAccessDepartment(dept)) {
+            throw new ForbiddenException("Số thẻ lương " + TripOwnership.label(employee)
+                    + " không thuộc đơn vị của bạn — chỉ được nhập chuyến cho nhân viên đơn vị mình.");
+        }
     }
 
     private TransportReportTrip buildTrip(TransportReport report, TransportReportTripRequest tripReq) {
@@ -359,13 +371,9 @@ public class TransportReportService {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
-        // Đổi sang Số xe khác (nếu có) — xác minh luôn đơn vị của xe ĐÍCH,
-        // không chỉ xe hiện tại, tránh "chuyển chuyến" thành cách lách qua
-        // đơn vị khác.
-        if (request.getVehicleId() != null) {
-            Device targetVehicle = getOrThrow(deviceRepository, request.getVehicleId(), "Số xe");
-            assertDepartmentAccess(targetVehicle.getDepartment() != null
-                    ? targetVehicle.getDepartment().getId() : null);
+        // 2026-12-03: xe được thuộc đơn vị khác — chỉ kiểm Số thẻ lương ĐÍCH (nếu đổi) thuộc đơn vị mình.
+        if (request.getEmployeeId() != null) {
+            assertEmployeeInMyUnit(getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên"));
         }
 
         // 2026-11-30 (chủ dự án: "cho phép user chỉnh sửa" + khoá sổ hằng tháng): bỏ chốt 2026-09-09 "đã duyệt thì không
