@@ -852,7 +852,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
               <div>
                 <DialogTitle className="text-base font-bold">{isEdit ? "Chỉnh sửa nhập liệu khai thác" : "Tạo mới nhập liệu khai thác"}</DialogTitle>
                 <p className="text-xs text-gray-500">
-                  Nhập chung than và đất: theo Chủng loại hàng của từng dòng, máy tự tính các cột than hoặc cột đất (cột của loại kia để trống). Cột xám là tự tính từ danh mục (Mô hình, Tỷ trọng, Hệ số xít, Hệ số đá thải, Hệ số tách bùn theo xe, Định mức ca theo máy xúc).
+                  Nhập chung than và đất: theo Chủng loại hàng của từng dòng, máy tự tính các cột than hoặc cột đất (cột của loại kia để trống). Cột xám là tự tính từ danh mục (Mô hình — gồm cả Bùn KR của hàng bùn, Tỷ trọng, Hệ số xít, Hệ số đá thải, Định mức ca theo máy xúc).
                 </p>
               </div>
             </div>

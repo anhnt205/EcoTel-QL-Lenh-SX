@@ -39,6 +39,11 @@ import java.util.List;
 @EntityListeners(AuditingEntityListener.class)
 public class ModelPeriod {
 
+    /** Mô hình m3/chuyến (với hàng bùn: chính là Bùn nguyên khối m3/chuyến). */
+    public static final String KIND_MODEL = "MO_HINH";
+    /** Bùn khối rời m3/chuyến theo chủng loại xe (thay danh mục "Hệ số tách bùn theo xe"). */
+    public static final String KIND_MUD_LOOSE = "BUN_KR";
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "model_period_seq")
     @SequenceGenerator(name = "model_period_seq", sequenceName = "model_period_seq", allocationSize = 50)
@@ -61,6 +66,10 @@ public class ModelPeriod {
     @NotNull(message = "Đến ngày là bắt buộc")
     @Column(name = "effective_to", nullable = false)
     private LocalDate effectiveTo;
+
+    /** Loại giá trị (2026-12-03, gộp Hệ số tách bùn vào Mô hình): {@link #KIND_MODEL} (mặc định) hoặc {@link #KIND_MUD_LOOSE}. */
+    @Column(name = "value_kind", nullable = false, length = 20)
+    private String valueKind = KIND_MODEL;
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;

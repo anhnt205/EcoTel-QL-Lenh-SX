@@ -45,10 +45,12 @@ public interface ModelPeriodRepository extends JpaRepository<ModelPeriod, Long> 
           )
           AND m.effectiveFrom <= :toDate
           AND m.effectiveTo   >= :fromDate
+          AND m.valueKind = :valueKind
           AND (:selfId IS NULL OR m.id <> :selfId)
         """)
     List<ModelPeriod> findOverlapping(@Param("cargoTypeId") Long cargoTypeId,
                                       @Param("excavationAreaId") Long excavationAreaId,
+                                      @Param("valueKind") String valueKind,
                                       @Param("fromDate") LocalDate fromDate,
                                       @Param("toDate") LocalDate toDate,
                                       @Param("selfId") Long selfId);
@@ -61,8 +63,10 @@ public interface ModelPeriodRepository extends JpaRepository<ModelPeriod, Long> 
           AND m.effectiveFrom <= :date
           AND m.effectiveTo   >= :date
           AND (m.excavationArea IS NULL OR m.excavationArea.id = :excavationAreaId)
+          AND m.valueKind = :valueKind
         """)
     List<ModelPeriod> findEffective(@Param("cargoTypeId") Long cargoTypeId,
                                     @Param("excavationAreaId") Long excavationAreaId,
+                                    @Param("valueKind") String valueKind,
                                     @Param("date") LocalDate date);
 }

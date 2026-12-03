@@ -19,7 +19,16 @@ const H_CARGO = "Chủng loại hàng";
 const H_FROM = "Từ ngày";
 const H_TO = "Đến ngày";
 const H_NOTE = "Ghi chú";
-const FIXED = new Set([H_AREA, H_CARGO, H_FROM, H_TO, H_NOTE, ID_HEADER].map((s) => s.toLowerCase()));
+/** 2026-12-03 (gộp Hệ số tách bùn vào Mô hình): "Mô hình" (mặc định, để trống cũng vậy) hoặc "Bùn KR". */
+const H_KIND = "Loại giá trị";
+const KIND_LABEL: Record<string, string> = { MO_HINH: "Mô hình", BUN_KR: "Bùn KR" };
+const kindOfLabel = (s: string): string | null => {
+  const t = s.trim().toLowerCase();
+  if (!t || t === "mô hình" || t === "mo_hinh") return "MO_HINH";
+  if (t === "bùn kr" || t === "bun_kr" || t === "bùn khối rời") return "BUN_KR";
+  return null;
+};
+const FIXED = new Set([H_AREA, H_CARGO, H_KIND, H_FROM, H_TO, H_NOTE, ID_HEADER].map((s) => s.toLowerCase()));
 /** Chữ ở ô Khu vực xúc nghĩa là "áp cho mọi khu vực" (để trống cũng được). */
 const ALL_AREAS = "Tất cả khu vực";
 
@@ -64,6 +73,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
   const columns: XlsxColumn[] = [
     { header: H_AREA, width: 24, list: [ALL_AREAS, ...areaOpts.map((o) => o.label)], strict: true, hint: "Để trống hoặc chọn \"Tất cả khu vực\" = áp cho mọi khu vực." },
     { header: H_CARGO, width: 30, required: true, list: cargoOpts.map((o) => o.label), strict: true },
+    { header: H_KIND, width: 14, list: ["Mô hình", "Bùn KR"], strict: true, hint: "Để trống = Mô hình. Hàng bùn: Mô hình = Bùn nguyên khối (m3/chuyến); Bùn KR = Bùn khối rời (m3/chuyến)." },
     { header: H_FROM, width: 14, required: true, kind: "date", hint: "Dạng dd/MM/yyyy." },
     { header: H_TO, width: 14, required: true, kind: "date", hint: "Dạng dd/MM/yyyy." },
     { header: H_NOTE, width: 24 },
@@ -74,6 +84,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
   const body = records.map((r) => [
     r.excavationAreaId ? (areaLabelById.get(r.excavationAreaId) ?? r.excavationAreaName ?? "") : ALL_AREAS,
     cargoLabelById.get(r.cargoTypeId) ?? (r.cargoTypeCode ? `${r.cargoTypeCode} - ${r.cargoTypeName}` : r.cargoTypeName),
+    KIND_LABEL[r.valueKind ?? "MO_HINH"] ?? "Mô hình",
     isoToExcelDate(r.effectiveFrom),
     isoToExcelDate(r.effectiveTo),
     r.note ?? "",
@@ -87,6 +98,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
     ["Cột", "Bắt buộc", "Ghi chú"],
     [H_AREA, "Không", "Chọn trong danh sách thả xuống; để trống hoặc \"Tất cả khu vực\" = áp cho mọi khu vực"],
     [H_CARGO, "Có", "Chọn trong danh sách thả xuống (hiện \"mã - tên\"); gõ MÃ cũng được"],
+    [H_KIND, "Không", "Để trống = Mô hình; \"Bùn KR\" = Bùn khối rời m3/chuyến (hàng bùn: Mô hình chính là Bùn nguyên khối)"],
     [H_FROM, "Có", "Dạng dd/MM/yyyy"],
     [H_TO, "Có", "Dạng dd/MM/yyyy"],
     [H_NOTE, "Không", "Nhập tự do"],
@@ -110,6 +122,7 @@ export interface ModelImportItem {
   id: number | null;
   payload: {
     cargoTypeId: number;
+    valueKind: string;
     excavationAreaId: number | null;
     effectiveFrom: string;
     effectiveTo: string;
@@ -191,6 +204,11 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
       else cargoId = c;
     }
 
+    // Loại giá trị (Mô hình / Bùn KR)
+    const kindRaw = String(r[H_KIND] ?? "").trim();
+    const kind = kindOfLabel(kindRaw);
+    if (kind === null) fail(`"${H_KIND}" = "${kindRaw}" không hợp lệ (để trống, "Mô hình" hoặc "Bùn KR").`);
+
     // Thời gian
     const fromRaw = String(r[H_FROM] ?? "").trim();
     const toRaw = String(r[H_TO] ?? "").trim();
@@ -216,7 +234,7 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
     if (!bad && cargoId !== null && from && to) {
       items.push({
         id,
-        payload: { cargoTypeId: cargoId, excavationAreaId: areaId, effectiveFrom: from, effectiveTo: to, note: String(r[H_NOTE] ?? "").trim() || null, values },
+        payload: { cargoTypeId: cargoId, valueKind: kind ?? "MO_HINH", excavationAreaId: areaId, effectiveFrom: from, effectiveTo: to, note: String(r[H_NOTE] ?? "").trim() || null, values },
         fileVehicleCols,
       });
     }
@@ -227,7 +245,7 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
   // Các khoảng của cùng (khu vực, chủng loại hàng) không được chồng lấn nhau — kiểm tra ngay trong file cho báo lỗi rõ
   const groups = new Map<string, ModelImportItem[]>();
   items.forEach((it) => {
-    const k = `${it.payload.excavationAreaId ?? "all"}|${it.payload.cargoTypeId}`;
+    const k = `${it.payload.excavationAreaId ?? "all"}|${it.payload.cargoTypeId}|${it.payload.valueKind}`;
     groups.set(k, [...(groups.get(k) ?? []), it]);
   });
   const overlapped = new Set<ModelImportItem>();
@@ -251,9 +269,10 @@ export async function importModelRows(
   parsed: ParsedModelImport,
   existing: ModelPeriodResponse[],
 ): Promise<{ updated: number; created: number }> {
-  const keyOf = (area: number | null | undefined, cargo: number, from: string, to: string) => `${area ?? "all"}|${cargo}|${from.slice(0, 10)}|${to.slice(0, 10)}`;
+  const keyOf = (area: number | null | undefined, cargo: number, from: string, to: string, kind?: string | null) =>
+    `${area ?? "all"}|${cargo}|${kind ?? "MO_HINH"}|${from.slice(0, 10)}|${to.slice(0, 10)}`;
   const byId = new Map(existing.map((r) => [r.id, r]));
-  const byKey = new Map(existing.map((r) => [keyOf(r.excavationAreaId, r.cargoTypeId, r.effectiveFrom, r.effectiveTo), r]));
+  const byKey = new Map(existing.map((r) => [keyOf(r.excavationAreaId, r.cargoTypeId, r.effectiveFrom, r.effectiveTo, r.valueKind), r]));
 
   const updates: { id: number; body: ModelImportItem["payload"] }[] = [];
   const creates: ModelImportItem["payload"][] = [];
@@ -264,7 +283,7 @@ export async function importModelRows(
       cur = byId.get(it.id);
       if (!cur) throw new Error(`ID ${it.id} không có trong danh sách hiện tại (đã bị xoá) — xoá ô ID để thêm như dòng mới.`);
     } else {
-      cur = byKey.get(keyOf(it.payload.excavationAreaId, it.payload.cargoTypeId, it.payload.effectiveFrom, it.payload.effectiveTo));
+      cur = byKey.get(keyOf(it.payload.excavationAreaId, it.payload.cargoTypeId, it.payload.effectiveFrom, it.payload.effectiveTo, it.payload.valueKind));
     }
     if (!cur) {
       creates.push(it.payload);

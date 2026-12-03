@@ -124,7 +124,13 @@ public class ModelPeriodService {
     /** Bản có khu vực cụ thể thắng bản "mọi khu vực" (như Tỷ trọng). */
     @Transactional(readOnly = true)
     public Optional<ModelPeriod> findEffective(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
-        return repository.findEffective(cargoTypeId, excavationAreaId, date).stream()
+        return findEffective(cargoTypeId, excavationAreaId, date, ModelPeriod.KIND_MODEL);
+    }
+
+    /** Như trên nhưng theo LOẠI GIÁ TRỊ (vd {@link ModelPeriod#KIND_MUD_LOOSE} — Bùn khối rời, 2026-12-03). */
+    @Transactional(readOnly = true)
+    public Optional<ModelPeriod> findEffective(Long cargoTypeId, Long excavationAreaId, LocalDate date, String valueKind) {
+        return repository.findEffective(cargoTypeId, excavationAreaId, valueKind, date).stream()
                 .min(Comparator.comparing(m -> m.getExcavationArea() == null));
     }
 
@@ -151,15 +157,17 @@ public class ModelPeriodService {
                             "Không tìm thấy khu vực xúc id: " + r.getExcavationAreaId()));
         }
 
+        String kind = kindOf(r);
         List<ModelPeriod> clashes = repository.findOverlapping(
-                r.getCargoTypeId(), r.getExcavationAreaId(), r.getEffectiveFrom(), r.getEffectiveTo(), selfId);
+                r.getCargoTypeId(), r.getExcavationAreaId(), kind, r.getEffectiveFrom(), r.getEffectiveTo(), selfId);
         if (!clashes.isEmpty()) {
             ModelPeriod c = clashes.get(0);
-            throw new BadRequestException("Đã có Mô hình cho \"" + cargoType.getName() + "\" ("
+            throw new BadRequestException("Đã có " + kindLabel(kind) + " cho \"" + cargoType.getName() + "\" ("
                     + (area != null ? area.getName() : ALL_AREAS)
                     + ") chồng khoảng ngày: " + c.getEffectiveFrom() + " - " + c.getEffectiveTo());
         }
 
+        entity.setValueKind(kind);
         entity.setCargoType(cargoType);
         entity.setExcavationArea(area);
         entity.setEffectiveFrom(r.getEffectiveFrom());
@@ -181,8 +189,21 @@ public class ModelPeriodService {
         return entity;
     }
 
+    /** Loại giá trị của yêu cầu: trống = Mô hình; chỉ nhận MO_HINH / BUN_KR (2026-12-03). */
+    static String kindOf(ModelPeriodRequest r) {
+        String k = r.getValueKind() == null ? "" : r.getValueKind().trim().toUpperCase();
+        if (k.isEmpty() || k.equals(ModelPeriod.KIND_MODEL)) return ModelPeriod.KIND_MODEL;
+        if (k.equals(ModelPeriod.KIND_MUD_LOOSE)) return ModelPeriod.KIND_MUD_LOOSE;
+        throw new BadRequestException("Loại giá trị không hợp lệ: " + r.getValueKind() + " (chỉ MO_HINH hoặc BUN_KR)");
+    }
+
+    private static String kindLabel(String kind) {
+        return ModelPeriod.KIND_MUD_LOOSE.equals(kind) ? "Bùn khối rời" : "Mô hình";
+    }
+
     private static boolean sameKey(ModelPeriodRequest a, ModelPeriodRequest b) {
         if (!a.getCargoTypeId().equals(b.getCargoTypeId())) return false;
+        if (!kindOf(a).equals(kindOf(b))) return false;
         Long x = a.getExcavationAreaId();
         Long y = b.getExcavationAreaId();
         return x == null ? y == null : x.equals(y);
@@ -208,6 +229,7 @@ public class ModelPeriodService {
                 .effectiveFrom(m.getEffectiveFrom())
                 .effectiveTo(m.getEffectiveTo())
                 .note(m.getNote())
+                .valueKind(m.getValueKind())
                 .values(values)
                 .createdAt(m.getCreatedAt())
                 .updatedAt(m.getUpdatedAt())
