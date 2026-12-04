@@ -27,6 +27,8 @@ import { createCatalogService } from "../catalogService";
 import { densityParameterConfig } from "../configs";
 import type { DensityBatch, DensityParameterResponse } from "./types";
 import { refLabel } from "../design/refLookup";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 interface CargoTypeOption {
   id: number;
@@ -152,16 +154,39 @@ const formatVN = (s: string) => {
   return `${m}/${y}`;
 };
 
-/** Hai khoảng chồng lấn khi khoảng sau bắt đầu trước khi khoảng trước kết thúc. */
-const hasOverlap = (periods: Period[]) => {
-  const sorted = [...periods].sort((a, b) =>
-    a.effectiveFrom.localeCompare(b.effectiveFrom),
-  );
-  for (let i = 1; i < sorted.length; i++) {
-    if (sorted[i].effectiveFrom <= sorted[i - 1].effectiveTo) return true;
-  }
-  return false;
+/**
+ * MỌI cặp khoảng chồng lấn nhau (khoảng sau bắt đầu trước khi khoảng trước kết thúc) — 2026-12-05 (chủ dự án: "báo thiếu chỗ nào,
+ * nháy đỏ lên"): trả đủ các cặp để tô đỏ mọi khoảng liên quan, không chỉ báo "có chồng lấn" như trước.
+ */
+const overlapPairs = <P extends { effectiveFrom: string; effectiveTo: string }>(list: P[]): [P, P][] => {
+  const ok = list.filter((p) => p.effectiveFrom && p.effectiveTo && p.effectiveFrom <= p.effectiveTo);
+  const out: [P, P][] = [];
+  for (let i = 0; i < ok.length; i++)
+    for (let j = i + 1; j < ok.length; j++)
+      if (ok[i].effectiveFrom <= ok[j].effectiveTo && ok[j].effectiveFrom <= ok[i].effectiveTo) out.push([ok[i], ok[j]]);
+  return out;
 };
+
+/** Ô có giá trị nhưng không đọc được thành số (vd dán từ Excel/ảnh ra chữ). */
+const notNumber = (s: string) => !!s.trim() && !Number.isFinite(Number(s.trim().replace(",", ".")));
+
+type ErrTdProps = { "data-err"?: string; title?: string; className: string; style?: React.CSSProperties };
+/**
+ * Thuộc tính <td> ô lỗi theo mẫu chung (FlatRowErrors.cellProps) — 2026-12-05: thêm nền đỏ nhạt INLINE vì CSS `.entry-clean` tô nền
+ * dòng chẵn (#f2f7ff) đè mất lớp `bg-red-100` của mẫu chung.
+ */
+const errTd = (ep: ErrTdProps, className = "", style?: React.CSSProperties) => ({
+  "data-err": ep["data-err"],
+  title: ep.title,
+  className: `${className} ${ep.className}`.trim(),
+  style: { ...style, ...ep.style },
+});
+/** Thuộc tính <td> ô STT theo mẫu chung (FlatRowErrors.sttProps) — nền đỏ đậm, chữ trắng INLINE (lý do như `errTd`). */
+const errStt = (sp: Omit<ErrTdProps, "data-err">, style?: React.CSSProperties) => ({
+  title: sp.title,
+  className: sp.title ? sp.className : "",
+  style: { ...style, ...sp.style },
+});
 
 
 /** Sửa một ô ngày thì tự nối tiếp khoảng liền kề trong cùng mã hàng: đổi "Đến" → "Từ" của khoảng SAU = Đến + 1 ngày; đổi "Từ" → "Đến" của khoảng TRƯỚC = Từ − 1 ngày. */
@@ -296,6 +321,9 @@ export function DensityAddModal({
   const [quickOpen, setQuickOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): lỗi theo dòng theo mẫu chung của bảng nhập liệu
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
 
   const cargoAnchorRef = useComboboxAnchor();
   const periodIdRef = useRef(0);
@@ -331,6 +359,7 @@ export function DensityAddModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    rowErrors.clear();
     if (batch) {
       setYear(Number(batch.effectiveFrom.slice(0, 4)));
       setExcavationAreaId(batch.excavationAreaId != null ? String(batch.excavationAreaId) : "");
@@ -372,6 +401,7 @@ export function DensityAddModal({
       setExcavationAreaId("");
       setCargoTypeCodes([]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, batch, yearRecords, mode]);
 
   useEffect(() => {
@@ -484,6 +514,67 @@ export function DensityAddModal({
     setGroups(d.groups.map((g) => ({ ...g, periods: g.periods.map((p) => ({ ...p, id: nextPeriodId() })) })));
     setCargoTypeCodes(d.cargoTypeCodes); // effect đồng bộ giữ nguyên các nhóm đã khôi phục theo mã hàng
   };
+
+  /**
+   * 2026-12-05 (chủ dự án: "cả 2 bảng nếu thiếu trường thì khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên, còn nếu vẫn đang dán
+   * thì ko cần báo, trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này
+   * nhé"): kiểm MỌI khoảng thời gian (mỗi khoảng = một <tr>, id = id khoảng), báo ĐỦ lỗi thay vì dừng ở lỗi đầu. Số dòng = STT của mã
+   * hàng; mã có nhiều khoảng thì ghi thêm "khoảng N: …". Ô trống bắt buộc = `missing` (chỉ báo khi bấm Xác nhận); sai/chồng lấn/không
+   * có trong danh mục = báo ngay khi đang nhập.
+   */
+  const computeRowErrors = (): RowErrors[] => {
+    const probs = new Map<number, RowProblem[]>();
+    const add = (pid: number, p: RowProblem) => probs.set(pid, [...(probs.get(pid) ?? []), p]);
+    const pos = new Map<number, { gi: number; pi: number }>();
+    groups.forEach((g, gi) => g.periods.forEach((p, pi) => pos.set(p.id, { gi, pi })));
+    groups.forEach((g) => {
+      const known = cargoTypes.length === 0 || cargoByCode.has(g.cargoTypeCode);
+      g.periods.forEach((p) => {
+        if (!known) add(p.id, { keys: ["code"], msg: `mã "${g.cargoTypeCode}" không có trong danh mục Chủng loại hàng`, missing: false });
+        if (!p.effectiveFrom || !p.effectiveTo) add(p.id, { keys: ["time"], msg: "thiếu Thời gian", missing: true });
+        else if (p.effectiveFrom > p.effectiveTo) add(p.id, { keys: ["time"], msg: "Thời gian: tháng đầu phải trước tháng cuối", missing: false });
+        if (notNumber(p.densityDry)) add(p.id, { keys: ["dry"], msg: "Tỷ trọng (không QA) không phải số", missing: false });
+        if (notNumber(p.densityWet)) add(p.id, { keys: ["wet"], msg: "Tỷ trọng (QA) không phải số", missing: false });
+        // không bắt buộc nhập cả hai cột — chỉ cần có ít nhất một tỷ trọng
+        if (!p.densityWet.trim() && !p.densityDry.trim())
+          add(p.id, { keys: ["dry", "wet"], msg: "thiếu Tỷ trọng (nhập ít nhất QA hoặc không QA)", missing: true });
+      });
+    });
+    // chồng lấn: trong cùng mã hàng, và giữa các nhóm cùng (khu vực xúc, mã hàng) — tô đỏ MỌI khoảng liên quan
+    const buckets = new Map<string, Period[]>();
+    for (const g of groups) {
+      const area = g.areaId !== undefined ? g.areaId : excavationAreaId ? Number(excavationAreaId) : null;
+      const k = `${area}|${g.cargoTypeCode}`;
+      buckets.set(k, [...(buckets.get(k) ?? []), ...g.periods]);
+    }
+    for (const list of buckets.values()) {
+      for (const [a, b] of overlapPairs(list)) {
+        const pa = pos.get(a.id)!;
+        const pb = pos.get(b.id)!;
+        const other = (x: { gi: number }, y: { gi: number; pi: number }) =>
+          x.gi === y.gi ? `khoảng ${y.pi + 1}` : `dòng ${y.gi + 1} (cùng mã, cùng khu vực xúc)`;
+        add(a.id, { keys: ["time"], msg: `Thời gian chồng lấn ${other(pa, pb)}`, missing: false });
+        add(b.id, { keys: ["time"], msg: `Thời gian chồng lấn ${other(pb, pa)}`, missing: false });
+      }
+    }
+    const out: RowErrors[] = [];
+    groups.forEach((g, gi) =>
+      g.periods.forEach((p, pi) => {
+        const ps = probs.get(p.id);
+        if (!ps?.length) return;
+        const pre = g.periods.length > 1 ? `khoảng ${pi + 1}: ` : "";
+        out.push({ id: String(p.id), n: gi + 1, where: "", problems: uniqProblems(ps).map((x) => ({ ...x, msg: pre + x.msg })) });
+      }),
+    );
+    return out;
+  };
+  // Kiểm ngay khi đang nhập/dán (300ms sau lần sửa cuối) — trước lần Xác nhận đầu chỉ báo ô "chưa nhận" (mẫu chung `live`)
+  useEffect(() => {
+    if (!open || isReadOnly) return;
+    const t = setTimeout(() => rowErrors.live(computeRowErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isReadOnly, groups, excavationAreaId, cargoTypes]);
 
   if (!open) return null;
 
@@ -636,44 +727,24 @@ export function DensityAddModal({
     toast.success(`Đã chép cột "${srcLabel}" sang cột "${cols.find((c) => c.key === dstCol)?.label ?? dstCol}".`);
   };
 
-  const validate = (): string | null => {
-    if (groups.length === 0) return "Chọn ít nhất một mã chủng loại hàng.";
-    for (const g of groups) {
-      const label = cargoByCode.get(g.cargoTypeCode)?.name ?? g.cargoTypeCode;
-      for (let i = 0; i < g.periods.length; i++) {
-        const p = g.periods[i];
-        if (!p.effectiveFrom || !p.effectiveTo) {
-          return `"${label}", khoảng ${i + 1}: chưa chọn đủ ngày.`;
-        }
-        if (p.effectiveFrom > p.effectiveTo) {
-          return `"${label}", khoảng ${i + 1}: "Từ ngày" phải trước "Đến ngày".`;
-        }
-        // không bắt buộc nhập cả hai cột — chỉ cần có ít nhất một tỷ trọng
-        if (!p.densityWet.trim() && !p.densityDry.trim()) {
-          return `"${label}", khoảng ${i + 1}: nhập ít nhất một Tỷ trọng (QA hoặc không QA).`;
-        }
-      }
-      if (hasOverlap(g.periods)) {
-        return `"${label}": các khoảng thời gian bị chồng lấn nhau.`;
-      }
-    }
-    // cùng (khu vực xúc, mã hàng) nằm ở nhiều nhóm (đổi khu vực trùng nhau) thì các khoảng cũng không được chồng lấn
-    const merged = new Map<string, Period[]>();
-    for (const g of groups) {
-      const area = g.areaId !== undefined ? g.areaId : excavationAreaId ? Number(excavationAreaId) : null;
-      const k = `${area}|${g.cargoTypeCode}`;
-      merged.set(k, [...(merged.get(k) ?? []), ...g.periods]);
-    }
-    for (const [k, ps] of merged) {
-      if (hasOverlap(ps)) return `Mã "${k.split("|")[1]}": các khoảng thời gian bị chồng lấn giữa các dòng cùng khu vực xúc.`;
-    }
-    return null;
-  };
-
   const handleSubmit = async () => {
-    const msg = validate();
-    if (msg) {
-      setError(msg);
+    // lỗi chung (không gắn dòng) vẫn hiện ở khung lỗi cuối biểu như cũ
+    if (groups.length === 0) {
+      setError("Chọn ít nhất một mã chủng loại hàng.");
+      return;
+    }
+    // 2026-12-05 (chủ dự án: "khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên", "ghi dòng số: lỗi nhé"): kiểm MỌI dòng, báo đủ
+    // (kể cả ô thiếu) ở khung lỗi phía trên bảng + tô đỏ, nháy ô lỗi
+    const errs = computeRowErrors();
+    rowErrors.submit(errs);
+    if (errs.length > 0) {
+      setError(null);
+      const e0 = errs[0];
+      toast.error(
+        errs.length === 1
+          ? `Dòng ${e0.n}: ${e0.problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
+      );
       return;
     }
     setError(null);
@@ -901,7 +972,13 @@ export function DensityAddModal({
                 <ColumnsMenuButton layout={layout} columns={cols.filter((c) => c.key !== "time")} />
                 <TableLayoutButton layout={layout} columns={cols} />
               </div>
-              <div className="modal-table-scroll entry-clean-wrap">
+              {/* 2026-12-05: khung lỗi theo dòng (mẫu chung) ngay trên bảng — bấm một dòng lỗi để tới đúng dòng đó */}
+              {rowErrors.list.length > 0 && (
+                <div style={{ marginBottom: 8 }}>
+                  <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+                </div>
+              )}
+              <div className="modal-table-scroll entry-clean-wrap" ref={tableWrapRef}>
                 <table
                   className={`entry-table entry-clean ${layout.tableClass}`}
                   style={{ tableLayout: "fixed", width: 76 + shownWidth }}
@@ -957,9 +1034,14 @@ export function DensityAddModal({
                     )}
                     {groups.map((g, gi) => {
                       const cargo = cargoByCode.get(g.cargoTypeCode);
-                      return g.periods.map((p, pi) => (
-                        <tr key={p.id} data-r={rowBase[gi] + pi} {...dnd.rowProps(gi)}>
-                          <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
+                      return g.periods.map((p, pi) => {
+                        // 2026-12-05: lỗi theo dòng (mẫu chung) — id = id khoảng thời gian (mỗi khoảng một <tr>)
+                        const rid = String(p.id);
+                        const ce = (k: string, className = "", style?: React.CSSProperties) => errTd(rowErrors.cellProps(rid, k), className, style);
+                        const st = errStt(rowErrors.sttProps(rid), { textAlign: "center", fontWeight: 700, color: "#5b6f8f" });
+                        return (
+                        <tr key={p.id} data-r={rowBase[gi] + pi} data-row-id={rid} {...dnd.rowProps(gi)}>
+                          <td {...st}>
                             <div className="entry-stt" style={{ justifyContent: "center" }}>
                               {pi === 0 ? (
                                 <span className="dnd-handle" {...dnd.handleProps(gi)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
@@ -968,10 +1050,10 @@ export function DensityAddModal({
                               ) : (
                                 <span className="dnd-handle ghost" />
                               )}
-                              <span className="entry-stt-no">{pi === 0 ? gi + 1 : ""}</span>
+                              <span className="entry-stt-no" style={st.title ? { color: "#fff" } : undefined}>{pi === 0 ? gi + 1 : ""}</span>
                             </div>
                           </td>
-                          <td hidden={hid("time")}>
+                          <td hidden={hid("time")} {...ce("time")}>
                             {isReadOnly ? (
                               <span className="entry-text">
                                 {formatVN(p.effectiveFrom)} – {formatVN(p.effectiveTo)}
@@ -1013,12 +1095,12 @@ export function DensityAddModal({
                               </div>
                             )}
                           </td>
-                          <td hidden={hid("code")} className="entry-text" style={{ fontWeight: 700, color: "#1a4f9d" }}>{g.cargoTypeCode}</td>
+                          <td hidden={hid("code")} {...ce("code", "entry-text", { fontWeight: 700, color: "#1a4f9d" })}>{g.cargoTypeCode}</td>
                           <td hidden={hid("name")} className="entry-text">{cargo?.name ?? ""}</td>
                           <td hidden={hid("group")} className="entry-text">{cargo?.cargoGroupName ?? ""}</td>
                           <td hidden={hid("spnt")} className="entry-text">{cargo?.acceptanceProductName ?? ""}</td>
                           <td hidden={hid("ttl")} className="entry-text">{cargo?.ttlClhName ?? ""}</td>
-                          <td hidden={hid("dry")}>
+                          <td hidden={hid("dry")} {...ce("dry")}>
                             {isReadOnly ? (
                               <span className="entry-text">{p.densityDry}</span>
                             ) : (
@@ -1031,7 +1113,7 @@ export function DensityAddModal({
                               />
                             )}
                           </td>
-                          <td hidden={hid("wet")}>
+                          <td hidden={hid("wet")} {...ce("wet")}>
                             {isReadOnly ? (
                               <span className="entry-text">{p.densityWet}</span>
                             ) : (
@@ -1057,7 +1139,8 @@ export function DensityAddModal({
                             )}
                           </td>
                         </tr>
-                      ));
+                        );
+                      });
                     })}
                   </tbody>
                 </table>

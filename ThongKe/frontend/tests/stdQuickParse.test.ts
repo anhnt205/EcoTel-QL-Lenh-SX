@@ -85,3 +85,21 @@ describe("validateFields — người dùng gõ tay đè ô khoá", () => {
     expect(v.missing).toEqual([{ kind: "excavator", value: "Zzz" }]);
   });
 });
+
+// 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ"): mỗi lỗi kèm ô liên quan để bảng xem trước tô đỏ đúng ô
+describe("issues — lỗi kèm ô khoá / ô số liên quan", () => {
+  it("cùng chữ, cùng thứ tự với problems", () => {
+    const p = parse("13-1._75_P99._CS", ["abc"]);
+    expect(p.issues.map((x) => x.msg)).toEqual(p.problems);
+    expect(p.issues.find((x) => x.msg.startsWith("Máy xúc"))?.fields).toEqual(["excavator"]);
+    expect(p.issues.find((x) => x.msg.startsWith("Ô số liệu"))?.nums).toEqual([0]);
+  });
+  it("khoá thiếu phần → ô khoá ghép", () => {
+    expect(parse("13-1._75").issues[0].fields).toEqual(["key"]);
+  });
+  it("validateFields: ô gõ tay sai → đúng ô đó", () => {
+    const v = validateFields({ seamGroup: "13-1.", benchGroup: "x", excavator: "P16.", mudMark: "", excavationArea: "", suffix: "" }, cat);
+    expect(v.issues.map((x) => x.msg)).toEqual(v.problems);
+    expect(v.issues.flatMap((x) => x.fields)).toEqual(["benchGroup", "excavationArea"]);
+  });
+});

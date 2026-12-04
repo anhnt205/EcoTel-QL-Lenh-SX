@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Copy, Maximize, Minimize, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,19 @@ import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow 
 import api from "@/config/api.config";
 import { createCatalogService } from "./catalogService";
 import type { CatalogConfig, CatalogField } from "./types";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 type Row = Record<string, string>;
+
+/**
+ * Mã dòng ỔN ĐỊNH (2026-12-05) cho mẫu báo lỗi theo dòng — khoá bắt đầu "__" nên không vào payload (toPayload chỉ đọc `fields`)
+ * và không làm nháp "có dữ liệu" (rowsAllBlank bỏ qua khoá "__").
+ */
+const RID = "__rid";
+let ridSeq = 0;
+const newRid = () => `r${++ridSeq}`;
+const ridOf = (r: Row, i: number) => r[RID] ?? `i${i}`;
 
 interface Props {
   config: CatalogConfig;
@@ -26,8 +37,10 @@ interface Props {
   onSaved: () => void;
 }
 
-const emptyRow = (fields: CatalogField[]): Row =>
-  Object.fromEntries(fields.map((f) => [f.key, ""]));
+const emptyRow = (fields: CatalogField[]): Row => ({
+  ...Object.fromEntries(fields.map((f) => [f.key, ""])),
+  [RID]: newRid(),
+});
 
 /**
  * Modal thêm/sửa danh mục.
@@ -73,7 +86,7 @@ export function CatalogFormModal({
     [config.uniqueCodeKey, fields],
   );
 
-  const [rows, setRows] = useState<Row[]>([emptyRow(fields)]);
+  const [rows, setRows] = useState<Row[]>(() => [emptyRow(fields)]);
   // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác
   const { focusedRow, onFocusCapture } = useFocusedRow();
   // Kiểu ô giống nhau mới chép sang nhau được; ô chọn thì phải cùng nguồn danh sách (id của danh mục này
@@ -112,28 +125,39 @@ export function CatalogFormModal({
     open && !copyFrom && (!isEdit || !!editId),
     (v) => (isEdit ? unchangedEdit(v) : rowsAllBlank(v)),
     { title: `${isEdit ? "Chỉnh sửa" : "Thêm mới"} ${config.title}`, recordId: isEdit ? editId : undefined },
-    (d) => d.length && setRows(d.map((r) => ({ ...emptyRow(fields), ...r }))),
+    (d) => d.length && setRows(d.map((r) => ({ ...emptyRow(fields), ...r, [RID]: newRid() }))),
   );
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): mẫu báo lỗi chung theo dòng (FlatRowErrors)
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
 
   // Nạp lại dữ liệu mỗi lần mở
   useEffect(() => {
     if (!open) return;
     setError(null);
+    rowErrors.clear();
     if (editing) {
       setRows([
-        Object.fromEntries(
-          fields.map((f) => [f.key, String(editing[f.key] ?? "")]),
-        ) as Row,
+        {
+          ...Object.fromEntries(
+            fields.map((f) => [f.key, String(editing[f.key] ?? "")]),
+          ),
+          [RID]: newRid(),
+        } as Row,
       ]);
     } else if (copyFrom) {
       setRows([
-        Object.fromEntries(
-          fields.map((f) => [f.key, String(copyFrom[f.key] ?? "")]),
-        ) as Row,
+        {
+          ...Object.fromEntries(
+            fields.map((f) => [f.key, String(copyFrom[f.key] ?? "")]),
+          ),
+          [RID]: newRid(),
+        } as Row,
       ]);
     } else {
       setRows([emptyRow(fields)]);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing, copyFrom, fields]);
 
   // Nạp nguồn cho các combobox
@@ -169,6 +193,49 @@ export function CatalogFormModal({
       });
   }, [open, fields, service]);
 
+  /**
+   * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm TẤT CẢ dòng, báo
+   * theo số dòng (#). Ô bắt buộc để trống = "thiếu …" (chỉ báo khi bấm Xác nhận); số sai / mã trùng giữa các dòng = báo ngay khi
+   * đang nhập. Không bỏ dòng trống: mọi dòng đều được lưu (như trước).
+   */
+  const computeErrors = (): RowErrors[] => {
+    const probs: RowProblem[][] = rows.map(() => []);
+    rows.forEach((r, i) => {
+      for (const f of fields) {
+        const raw = (r[f.key] ?? "").trim();
+        if (!raw) {
+          if (f.required) probs[i].push({ keys: [f.key], msg: `thiếu ${f.label}` });
+        } else if (f.type === "number" && Number.isNaN(Number(raw.replace(",", ".")))) {
+          probs[i].push({ keys: [f.key], msg: `${f.label} phải là số` });
+        }
+      }
+    });
+    // Chặn trùng mã ngay trong danh sách — backend cũng chặn, nhưng báo sớm ở client thì người dùng sửa được ngay thay vì mất cả
+    // lần lưu. Báo ở MỌI dòng trùng.
+    if (codeField && !isEdit) {
+      const codeLabel = fields.find((f) => f.key === codeField)?.label ?? "Mã";
+      const byCode = new Map<string, number[]>();
+      rows.forEach((r, i) => {
+        const c = (r[codeField] ?? "").trim();
+        if (c) byCode.set(c, [...(byCode.get(c) ?? []), i]);
+      });
+      for (const [c, idxs] of byCode)
+        if (idxs.length > 1)
+          for (const i of idxs)
+            probs[i].push({ keys: [codeField], msg: `${codeLabel} "${c}" trùng với dòng ${idxs.filter((j) => j !== i).map((j) => j + 1).join(", ")}` });
+    }
+    return rows
+      .map((r, i) => ({ id: ridOf(r, i), n: i + 1, where: "", problems: probs[i] }))
+      .filter((e) => e.problems.length > 0);
+  };
+  // kiểm trực tiếp khi đang nhập/dán (300ms sau lần sửa cuối) — trước lần Xác nhận đầu chỉ báo ô sai, chưa báo ô thiếu
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, rows]);
+
   if (!open) return null;
 
   const setCell = (idx: number, key: string, value: string) =>
@@ -188,7 +255,7 @@ export function CatalogFormModal({
    */
   const copyRow = (idx: number) =>
     setRows((prev) => {
-      const clone: Row = { ...prev[idx] };
+      const clone: Row = { ...prev[idx], [RID]: newRid() };
       return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
     });
 
@@ -220,28 +287,14 @@ export function CatalogFormModal({
     return { ...out, ...(config.fixedValues ?? {}) };
   };
 
-  const validate = (): string | null => {
-    for (let i = 0; i < rows.length; i++) {
-      for (const f of fields) {
-        if (f.required && !(rows[i][f.key] ?? "").trim()) {
-          return `Dòng ${i + 1}: "${f.label}" là bắt buộc.`;
-        }
-      }
-    }
-    // Chặn trùng mã ngay trong danh sách — backend cũng chặn, nhưng báo sớm
-    // ở client thì người dùng sửa được ngay thay vì mất cả lần lưu.
-    if (codeField && !isEdit) {
-      const codes = rows.map((r) => (r[codeField] ?? "").trim());
-      const dup = codes.find((c, i) => c && codes.indexOf(c) !== i);
-      if (dup) return `Mã "${dup}" bị trùng giữa các dòng.`;
-    }
-    return null;
-  };
-
   const handleSubmit = async () => {
-    const msg = validate();
-    if (msg) {
-      setError(msg);
+    // 2026-12-05 (chủ dự án: "khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên"): báo đủ mọi dòng lỗi (kể cả ô thiếu) + nháy đỏ
+    const errs = computeErrors();
+    rowErrors.submit(errs);
+    if (errs.length) {
+      setError(null);
+      const ns = errs.slice(0, 5).map((e) => e.n).join(", ");
+      toast.error(`${errs.length} dòng có lỗi (dòng ${ns}${errs.length > 5 ? ", …" : ""}) — chưa lưu.`);
       return;
     }
     setError(null);
@@ -355,7 +408,7 @@ export function CatalogFormModal({
               summary={`${draft.pending.data.length} dòng`}
               onRestore={() => {
                 const d = draft.restore();
-                if (d?.length) setRows(d.map((r) => ({ ...emptyRow(fields), ...r })));
+                if (d?.length) setRows(d.map((r) => ({ ...emptyRow(fields), ...r, [RID]: newRid() })));
               }}
               onDiscard={draft.discard}
             />
@@ -369,15 +422,23 @@ export function CatalogFormModal({
             </p>
           )}
 
-          <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+          {rowErrors.list.length > 0 && (
+            <div className="mb-3">
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
+
+          <div ref={tableWrapRef} className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
             <table className="w-full min-w-[720px] border-collapse text-sm">
               <thead>
                 <tr className="bg-gray-100 dark:bg-gray-900 text-left text-sm font-bold text-gray-800 dark:text-gray-100">
-                  <th
-                    className={`border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5 text-center ${isEdit ? "w-12" : "w-20"}`}
-                  >
+                  <th className="w-12 border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5 text-center">
                     #
                   </th>
+                  {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút Chép / Xoá đứng ngay sau # */}
+                  {!isEdit && (
+                    <th className="w-16 border-b border-r border-gray-200 dark:border-gray-700" />
+                  )}
                   {fields.map((f) => (
                     <th
                       key={f.key}
@@ -395,56 +456,60 @@ export function CatalogFormModal({
                       )}
                     </th>
                   ))}
-                  {!isEdit && (
-                    <th className="w-12 border-b border-gray-200 dark:border-gray-700" />
-                  )}
                 </tr>
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
-                {rows.map((row, idx) => (
-                  <tr
-                    key={idx}
-                    className={
-                      idx % 2 === 0
-                        ? "bg-white dark:bg-gray-950"
-                        : "bg-gray-50/50 dark:bg-gray-900/40"
-                    }
-                  >
-                    <td className="border-b border-r border-gray-200 dark:border-gray-700 px-2 py-2">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <span className="font-semibold text-gray-500">{idx + 1}</span>
-                        {!isEdit && (
-                          <button
-                            onClick={() => copyRow(idx)}
-                            title="Chép thành dòng mới"
-                            className="rounded p-0.5 text-gray-400 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/30"
+                {rows.map((row, idx) => {
+                  const rid = ridOf(row, idx);
+                  const sp = rowErrors.sttProps(rid);
+                  return (
+                    <tr
+                      key={rid}
+                      data-row-id={rid}
+                      className={
+                        idx % 2 === 0
+                          ? "bg-white dark:bg-gray-950"
+                          : "bg-gray-50/50 dark:bg-gray-900/40"
+                      }
+                    >
+                      <td {...sp} className={`border-b border-r border-gray-200 dark:border-gray-700 px-2 py-2 text-center ${sp.className}`}>
+                        <span className="font-semibold">{idx + 1}</span>
+                      </td>
+                      {!isEdit && (
+                        <td className="border-b border-r border-gray-200 dark:border-gray-700 px-1 py-1.5">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => copyRow(idx)}
+                              title="Chép thành dòng mới"
+                              className="rounded p-0.5 text-gray-400 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-950/30"
+                            >
+                              <Copy className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => removeRow(idx)}
+                              title="Xoá dòng"
+                              className="rounded p-1 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                      {fields.map((f) => {
+                        const ep = rowErrors.cellProps(rid, f.key);
+                        return (
+                          <td
+                            key={f.key}
+                            {...ep}
+                            className={`border-b border-r border-gray-200 dark:border-gray-700 px-2 py-1.5 ${ep.className}`}
                           >
-                            <Copy className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    {fields.map((f) => (
-                      <td
-                        key={f.key}
-                        className="border-b border-r border-gray-200 dark:border-gray-700 px-2 py-1.5"
-                      >
-                        {renderCell(row, idx, f)}
-                      </td>
-                    ))}
-                    {!isEdit && (
-                      <td className="border-b border-gray-200 dark:border-gray-700 px-2 py-1.5 text-center">
-                        <button
-                          onClick={() => removeRow(idx)}
-                          title="Xoá dòng"
-                          className="rounded p-1 text-red-500 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                            {renderCell(row, idx, f)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

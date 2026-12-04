@@ -47,10 +47,11 @@ export function useFlatRowErrors() {
     set(errs);
     if (errs.length) setFlash((n) => n + 1);
   };
-  const blink = flash > 0 ? `${flash % 2 ? "tk-err-blink-a" : "tk-err-blink-b"} 0.45s ease-in-out 0s 4` : undefined;
-  // ô "chưa nhận" (sai / không có trong danh mục) nháy đỏ NGAY khi vừa bị phát hiện lúc đang nhập — hiệu ứng chạy khi ô mới có
-  // style này, ô vẫn lỗi ở lần kiểm sau thì không nháy lại (2026-12-05: "trường nào chưa nhận được cũng nháy đỏ")
-  const LIVE_BLINK = "tk-err-blink-live 0.45s ease-in-out 0s 4";
+  // 2026-12-05 (chủ dự án: "hiện đỏ nhẹ nhàng thôi, nhìn sợ quá", "nhạt nhạt thôi", "không cần nháy"): BỎ hiệu ứng nháy — ô lỗi
+  // chỉ tô nền hồng nhạt + viền mảnh. `flash` vẫn đếm số lần bấm Xác nhận (không dùng để tạo hiệu ứng nữa).
+  void flash;
+  const blink: string | undefined = undefined;
+  const LIVE_BLINK: string | undefined = undefined;
   const hasLive = (ps?: RowProblem[]) => !!ps?.some((p) => !isMissingProblem(p));
   const cellMsg = (id: string, key: string) => {
     const ps = byId[id]?.filter((p) => p.keys?.includes(key));
@@ -81,14 +82,16 @@ export function useFlatRowErrors() {
     /** ô (dòng `id`, cột `key`) có lỗi → các thông báo; không lỗi → undefined */
     cell: cellMsg,
     row: rowMsg,
-    /** thuộc tính <td> của ô dữ liệu theo mẫu chung (viền đỏ + nền đỏ nhạt, nháy khi vừa bấm Xác nhận) */
+    /** thuộc tính <td> của ô dữ liệu theo mẫu chung (nền hồng nhạt + viền mảnh đỏ nhạt, không nháy) */
     cellProps: (id: string, key: string) => {
       const err = cellMsg(id, key);
       const anim = !err ? undefined : blink ?? (hasLive(byId[id]?.filter((p) => p.keys?.includes(key))) ? LIVE_BLINK : undefined);
       return {
         "data-err": err ? "1" : undefined,
         title: err,
-        className: err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : "",
+        // 2026-12-05 (chủ dự án: "hiện đỏ nhẹ nhàng thôi, nhìn sợ quá"): nền hồng nhạt + viền mảnh đỏ nhạt
+        // "khoanh ô đỏ là được" (2026-12-05): chỉ viền đỏ quanh ô, không tô nền
+        className: err ? "outline outline-1 -outline-offset-1 outline-red-400" : "",
         style: anim ? { animation: anim } : undefined,
       };
     },
@@ -98,7 +101,8 @@ export function useFlatRowErrors() {
       const anim = !err ? undefined : blink ?? (hasLive(byId[id]) ? LIVE_BLINK : undefined);
       return {
         title: err,
-        className: err ? "bg-red-500 text-white font-bold" : "text-gray-500",
+        // "không cần tô ở số thứ tự" (2026-12-05): STT giữ nguyên màu, chỉ còn chú thích lỗi khi rê chuột
+        className: "text-gray-500",
         style: anim ? { animation: anim } : undefined,
       };
     },
@@ -124,21 +128,11 @@ export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRow
   if (errors.list.length === 0) return null;
   const lines = errorLines(errors.list, 200);
   return (
-    <div className="shrink-0 rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/30 dark:border-red-800 px-3 py-2 text-xs text-red-800 dark:text-red-200">
-      <div className="flex items-center gap-2">
-        <AlertCircle className="w-4 h-4 shrink-0" />
-        <span className="font-bold">{errors.list.length} dòng chưa đủ / sai dữ liệu — sửa các ô tô đỏ (rê chuột lên ô xem lỗi) thì mới lưu được.</span>
-        {onShowOnly && (
-          <button type="button" onClick={onShowOnly} className="ml-auto inline-flex items-center gap-1 rounded border border-red-300 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
-            <Filter className="w-3.5 h-3.5" />
-            Chỉ hiện dòng lỗi
-          </button>
-        )}
-        <button type="button" title="Ẩn danh sách lỗi" onClick={errors.clear} className={`${onShowOnly ? "" : "ml-auto "}rounded p-0.5 hover:bg-red-100`}>
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-      <ul className="mt-1 max-h-28 overflow-auto pl-6 leading-5">
+    // 2026-12-05 (chủ dự án: "9 dòng chưa đủ / sai dữ liệu — sửa các ô tô đỏ … bỏ câu này đi nhé"): bỏ câu tiêu đề, chỉ còn danh
+    // sách "Dòng N: lỗi" + nút lọc / ẩn ở góc phải
+    <div className="shrink-0 rounded-lg border border-red-200 bg-red-50/60 dark:bg-red-950/30 dark:border-red-800 px-3 py-1.5 text-xs text-red-800 dark:text-red-200 flex items-start gap-2">
+      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+      <ul className="flex-1 max-h-28 overflow-auto leading-5">
         {errors.list.map((e, i) => (
           <li key={e.id}>
             {onJump ? (
@@ -151,6 +145,15 @@ export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRow
           </li>
         ))}
       </ul>
+      {onShowOnly && (
+        <button type="button" onClick={onShowOnly} className="shrink-0 inline-flex items-center gap-1 rounded border border-red-200 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-50">
+          <Filter className="w-3.5 h-3.5" />
+          Chỉ hiện dòng lỗi
+        </button>
+      )}
+      <button type="button" title="Ẩn danh sách lỗi" onClick={errors.clear} className="shrink-0 rounded p-0.5 hover:bg-red-100">
+        <X className="w-4 h-4" />
+      </button>
     </div>
   );
 }

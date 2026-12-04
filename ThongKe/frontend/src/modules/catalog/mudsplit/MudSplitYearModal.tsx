@@ -11,6 +11,8 @@ import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { periodToRange, rangeToPeriod } from "../shiftnorm/shiftNormTypes";
 import { planLine, type FlatOp, type MudCargo, type MudLine, type MudSplitResponse } from "./mudSplitTypes";
 import type { VehicleInfo } from "./MudSplitYearTable";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 /**
  * Thêm / Sửa cả năm / Sao chép năm — HỆ SỐ TÁCH BÙN THEO XE theo năm (giống Định mức ca / Tỷ trọng): trên cùng chọn NĂM; mỗi dòng
@@ -45,6 +47,8 @@ const fixFeb = (iso: string) => {
   return Number(iso.slice(8, 10)) > last ? `${iso.slice(0, 8)}${String(last).padStart(2, "0")}` : iso;
 };
 const str = (v: number | null) => (v == null ? "" : String(v));
+const ERR_STT_BG = {}; // 2026-12-05: "không cần tô ở số thứ tự" — STT không tô
+const ERR_CELL_BG = {}; // 2026-12-05: "khoanh ô đỏ là được" — chỉ viền (mẫu chung), không tô nền
 const parseNum = (s: string): number | null | "bad" => {
   const t = s.trim().replace(",", ".");
   if (!t) return null;
@@ -83,11 +87,15 @@ export function MudSplitYearModal({
   const [lines, setLines] = useState<Line[]>([]);
   const [saving, setSaving] = useState(false);
   const { focusedRow, onFocusCapture } = useFocusedRow();
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): mẫu báo lỗi chung theo dòng (FlatRowErrors)
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
 
   const blank = (y: number): Line => ({ key: nextKey(), vehicleId: "", from: `${y}-01-01`, to: `${y}-12-31`, tronNk: "", tronKr: "", chanNk: "", chanKr: "", note: "", records: [] });
 
   useEffect(() => {
     if (!open) return;
+    rowErrors.clear();
     if (mode === "create" || !yearLines?.length) {
       setYear(currentYear);
       setLines([blank(currentYear)]);
@@ -132,6 +140,53 @@ export function MudSplitYearModal({
       setLines(d.lines);
     },
   );
+
+  const isBlankLine = (l: Line) => !(l.vehicleId || NUM_COLS.some((c) => l[c.key].trim()) || l.note.trim());
+  /**
+   * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm TẤT CẢ dòng (bỏ dòng
+   * trống hẳn), số dòng = STT đang thấy (trước: đếm lại sau khi lọc dòng trống nên lệch). Ô trống bắt buộc = "thiếu …" (chỉ báo khi
+   * bấm Xác nhận); giá trị sai / số xe không có trong danh sách / chồng thời gian = báo ngay khi đang nhập.
+   * `strict`: lúc bấm Xác nhận luôn kiểm số xe (khi đang nhập chỉ kiểm khi danh sách xe đã nạp, tránh báo nhầm lúc đang tải).
+   */
+  const computeErrors = (strict: boolean): RowErrors[] => {
+    const filled = lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !isBlankLine(l));
+    const probs = new Map<number, RowProblem[]>(filled.map(({ l }) => [l.key, []]));
+    for (const { l } of filled) {
+      const ps = probs.get(l.key)!;
+      if (!l.vehicleId) ps.push({ keys: ["vehicleId"], msg: "thiếu Số xe" });
+      else if ((strict || vehicles.size > 0) && !vehicles.has(Number(l.vehicleId)))
+        ps.push({ keys: ["vehicleId"], msg: `Số xe "${l.vehicleId}" không có trong danh sách` });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) ps.push({ keys: ["time"], msg: "thiếu Thời gian" });
+      else if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) ps.push({ keys: ["time"], msg: `Thời gian phải nằm trong năm ${year}` });
+      const vals = NUM_COLS.map((c) => parseNum(l[c.key]));
+      NUM_COLS.forEach((c, k) => {
+        const v = vals[k];
+        if (v === "bad" || (typeof v === "number" && v < 0)) ps.push({ keys: [c.key], msg: `"${c.label}" phải là số không âm` });
+      });
+      if (vals.every((v) => v == null)) ps.push({ keys: NUM_COLS.map((c) => c.key), msg: "thiếu giá trị m3/chuyến (nhập ít nhất một cột)" });
+    }
+    // cùng xe chồng thời gian → báo ở CẢ HAI dòng
+    for (let i = 0; i < filled.length; i++)
+      for (let j = i + 1; j < filled.length; j++) {
+        const a = filled[i];
+        const b = filled[j];
+        if (a.l.vehicleId && a.l.vehicleId === b.l.vehicleId && a.l.from <= b.l.to && b.l.from <= a.l.to) {
+          probs.get(a.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${codeOf(a.l.vehicleId)}" chồng thời gian với dòng ${b.n}` });
+          probs.get(b.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${codeOf(a.l.vehicleId)}" chồng thời gian với dòng ${a.n}` });
+        }
+      }
+    return filled
+      .map(({ l, n }) => ({ id: String(l.key), n, where: "", problems: probs.get(l.key)! }))
+      .filter((e) => e.problems.length > 0);
+  };
+  // kiểm trực tiếp khi đang nhập/dán (300ms sau lần sửa cuối) — trước lần Xác nhận đầu chỉ báo ô sai, chưa báo ô thiếu
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors(false)), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lines, year, vehicles]);
+
   if (!open) return null;
 
   const title = mode === "editYear" ? `Sửa hệ số tách bùn — Năm ${year}` : mode === "copyYear" ? "Sao chép hệ số tách bùn sang năm khác" : "Thêm hệ số tách bùn theo xe";
@@ -151,6 +206,15 @@ export function MudSplitYearModal({
     });
   };
   const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(year)] : p.filter((l) => l.key !== key)));
+  // Ô STT / ô dữ liệu theo mẫu báo lỗi chung. Bảng .entry-clean tô nền dòng chẵn bằng CSS (thắng lớp bg-red-*) → nền đỏ đặt bằng style.
+  const sttTd = (id: string) => {
+    const sp = rowErrors.sttProps(id);
+    return { ...sp, style: { textAlign: "center" as const, ...(sp.title ? ERR_STT_BG : null), ...sp.style } };
+  };
+  const errTd = (id: string, key: string) => {
+    const ep = rowErrors.cellProps(id, key);
+    return { ...ep, style: { ...(ep["data-err"] ? ERR_CELL_BG : null), ...ep.style } };
+  };
 
   // Menu "⋯" ở tiêu đề cột: Điền cả cột / chép cột (4 cột số chép sang nhau được)
   const FILL_COLS: { key: string; label: string; fields: (keyof Line)[] }[] = [
@@ -181,32 +245,17 @@ export function MudSplitYearModal({
     );
   };
 
-  const validate = (list: Line[]): string | null => {
-    for (const [i, l] of list.entries()) {
-      const n = i + 1;
-      if (!l.vehicleId || !vehicles.has(Number(l.vehicleId))) return `Dòng ${n}: chưa chọn Số xe (chọn trong danh sách).`;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) return `Dòng ${n}: chưa chọn Thời gian.`;
-      if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) return `Dòng ${n}: Thời gian phải nằm trong năm ${year}.`;
-      const vals = NUM_COLS.map((c) => parseNum(l[c.key]));
-      const bad = vals.findIndex((v) => v === "bad" || (typeof v === "number" && v < 0));
-      if (bad >= 0) return `Dòng ${n}: "${NUM_COLS[bad].label}" phải là số không âm.`;
-      if (vals.every((v) => v == null)) return `Dòng ${n}: cần nhập ít nhất một giá trị m3/chuyến.`;
-    }
-    for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i];
-        const b = list[j];
-        if (a.vehicleId === b.vehicleId && a.from <= b.to && b.from <= a.to) return `Xe "${codeOf(a.vehicleId)}": dòng ${i + 1} và dòng ${j + 1} chồng thời gian.`;
-      }
-    return null;
-  };
-
   const handleSave = async () => {
-    const list = lines.filter((l) => l.vehicleId || NUM_COLS.some((c) => l[c.key].trim()) || l.note.trim());
+    const list = lines.filter((l) => !isBlankLine(l));
     if (!list.length) return void toast.error("Chưa có dòng nào để lưu.");
     if (!cargos.length) return void toast.error("Chưa có chủng loại hàng bùn nào (mã bắt đầu B.TRON / B.chan) trong danh mục Chủng loại hàng.");
-    const err = validate(list);
-    if (err) return void toast.error(err);
+    // 2026-12-05 (chủ dự án: "khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên"): báo đủ mọi dòng lỗi (kể cả ô thiếu) + nháy đỏ
+    const errs = computeErrors(true);
+    rowErrors.submit(errs);
+    if (errs.length) {
+      const ns = errs.slice(0, 5).map((e) => e.n).join(", ");
+      return void toast.error(`${errs.length} dòng có lỗi (dòng ${ns}${errs.length > 5 ? ", …" : ""}) — chưa lưu.`);
+    }
     // Kế hoạch ghi: mỗi dòng × mỗi chủng loại hàng bùn → tạo / sửa / xoá bản ghi phẳng
     const ops: FlatOp[] = [];
     for (const l of list) {
@@ -295,10 +344,18 @@ export function MudSplitYearModal({
             </button>
           </div>
 
-          <div className="modal-table-scroll entry-clean-wrap">
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
+
+          <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap">
             <table className="entry-table entry-clean" style={{ tableLayout: "fixed", width: "100%", minWidth: 1300 }}>
+              {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút Tách / Xoá đứng ngay sau STT */}
               <colgroup>
                 <col style={{ width: 52 }} />
+                <col style={{ width: 110 }} />
                 <col style={{ width: 150 }} />
                 <col style={{ width: 80 }} />
                 <col style={{ width: 100 }} />
@@ -308,11 +365,11 @@ export function MudSplitYearModal({
                 <col style={{ width: 110 }} />
                 <col style={{ width: 130 }} />
                 <col />
-                <col style={{ width: 110 }} />
               </colgroup>
               <thead>
                 <tr>
                   <th rowSpan={2} style={{ textAlign: "center" }}>STT</th>
+                  <th rowSpan={2} />
                   <th rowSpan={2}>Số xe *{fillMenu("vehicleId")}</th>
                   <th rowSpan={2}>ĐVQL xe</th>
                   <th rowSpan={2}>Chủng loại xe</th>
@@ -320,7 +377,6 @@ export function MudSplitYearModal({
                   <th colSpan={2} style={{ textAlign: "center" }}>Bùn trộn (B.TRON, B.TRON.CN)</th>
                   <th colSpan={2} style={{ textAlign: "center" }}>Bùn chặn (B.chan, B.Chan.CN)</th>
                   <th rowSpan={2}>Ghi chú{fillMenu("note")}</th>
-                  <th rowSpan={2} />
                 </tr>
                 <tr>
                   {NUM_COLS.map((c) => (
@@ -334,25 +390,10 @@ export function MudSplitYearModal({
               <tbody onFocusCapture={onFocusCapture}>
                 {lines.map((l, i) => {
                   const v = l.vehicleId ? vehicles.get(Number(l.vehicleId)) : undefined;
+                  const id = String(l.key);
                   return (
-                    <tr key={l.key}>
-                      <td style={{ textAlign: "center" }}>{i + 1}</td>
-                      <td>
-                        <ComboboxInput options={vehicleOpts} value={l.vehicleId} onChange={(val) => set(l.key, { vehicleId: val })} placeholder="Chọn số xe" />
-                      </td>
-                      <td style={{ color: "#5b6f8f" }}>{v?.unit ?? ""}</td>
-                      <td style={{ color: "#5b6f8f" }}>{v?.type ?? ""}</td>
-                      <td>
-                        <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
-                      </td>
-                      {NUM_COLS.map((c) => (
-                        <td key={c.key}>
-                          <input className="field" inputMode="decimal" style={{ textAlign: "right" }} value={l[c.key]} onChange={(e) => set(l.key, { [c.key]: e.target.value } as Partial<Line>)} />
-                        </td>
-                      ))}
-                      <td>
-                        <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />
-                      </td>
+                    <tr key={l.key} data-row-id={id}>
+                      <td {...sttTd(id)}>{i + 1}</td>
                       <td>
                         <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
                           <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>
@@ -362,6 +403,22 @@ export function MudSplitYearModal({
                             <DIcon name="trash" />
                           </button>
                         </div>
+                      </td>
+                      <td {...errTd(id, "vehicleId")}>
+                        <ComboboxInput options={vehicleOpts} value={l.vehicleId} onChange={(val) => set(l.key, { vehicleId: val })} placeholder="Chọn số xe" />
+                      </td>
+                      <td style={{ color: "#5b6f8f" }}>{v?.unit ?? ""}</td>
+                      <td style={{ color: "#5b6f8f" }}>{v?.type ?? ""}</td>
+                      <td {...errTd(id, "time")}>
+                        <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
+                      </td>
+                      {NUM_COLS.map((c) => (
+                        <td key={c.key} {...errTd(id, c.key)}>
+                          <input className="field" inputMode="decimal" style={{ textAlign: "right" }} value={l[c.key]} onChange={(e) => set(l.key, { [c.key]: e.target.value } as Partial<Line>)} />
+                        </td>
+                      ))}
+                      <td {...errTd(id, "note")}>
+                        <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />
                       </td>
                     </tr>
                   );

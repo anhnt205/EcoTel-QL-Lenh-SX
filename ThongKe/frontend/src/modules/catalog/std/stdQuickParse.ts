@@ -76,9 +76,23 @@ export const MISSING_LABEL: Record<MissingKind, string> = {
   suffix: "Hậu tố",
 };
 
+/**
+ * Một lỗi của dòng KÈM ô liên quan — 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ", "tương tự … nhập liệu thông minh
+ * nữa"): để bảng xem trước tô đỏ đúng ô theo mẫu báo lỗi chung. `msg` giống hệt chuỗi trong `problems`.
+ */
+export interface ParseIssue {
+  msg: string;
+  /** ô khoá liên quan; "key" = ô khoá ghép (chữ a_b_c_d) */
+  fields?: (keyof QuickRow["fields"] | "key")[];
+  /** vị trí ô số liệu liên quan (theo `valueCols`) */
+  nums?: number[];
+}
+
 export interface Parsed {
   ok: boolean;
   problems: string[];
+  /** `problems` kèm ô liên quan (cùng thứ tự, cùng chữ). */
+  issues: ParseIssue[];
   /** Các giá trị chưa có trong danh mục tạo được (để hiện nút Tạo). */
   missing: MissingItem[];
   /** Ô số liệu nào không phải số (theo vị trí). */
@@ -144,25 +158,30 @@ export const findByToks = <T,>(list: T[], pick: (x: T) => string, value: string)
 /**
  * Kiểm tra lại 6 ô khoá do NGƯỜI DÙNG gõ tay (ghi đè kết quả máy tách) với danh mục: ô nào khớp thì đổi về mã chuẩn của danh mục.
  */
-export function validateFields(f: QuickRow["fields"], cat: QuickCatalogs): { problems: string[]; missing: MissingItem[]; fields: QuickRow["fields"] } {
+export function validateFields(f: QuickRow["fields"], cat: QuickCatalogs): { problems: string[]; issues: ParseIssue[]; missing: MissingItem[]; fields: QuickRow["fields"] } {
   const problems: string[] = [];
+  const issues: ParseIssue[] = [];
+  const add = (msg: string, field: keyof QuickRow["fields"]) => {
+    problems.push(msg);
+    issues.push({ msg, fields: [field] });
+  };
   const missing: MissingItem[] = [];
   const out = { ...f };
   const check = (key: keyof QuickRow["fields"], label: string, kind: MissingKind, found: string | null, required: boolean) => {
     const v = f[key].trim();
     if (!v) {
-      if (required) problems.push(`Thiếu ${label.toLowerCase()}`);
+      if (required) add(`Thiếu ${label.toLowerCase()}`, key);
       return;
     }
     if (found) out[key] = found;
     else {
-      problems.push(`${label} "${v}" chưa có trong danh mục`);
+      add(`${label} "${v}" chưa có trong danh mục`, key);
       missing.push({ kind, value: v });
     }
   };
   check("seamGroup", "Nhóm vỉa", "seamGroup", findByToks(cat.seamGroups, (x) => x.code, f.seamGroup), true);
-  if (f.benchGroup.trim() === "") problems.push("Thiếu nhóm tầng");
-  else if (!NUM.test(f.benchGroup.trim())) problems.push(`Nhóm tầng "${f.benchGroup.trim()}" không phải số`);
+  if (f.benchGroup.trim() === "") add("Thiếu nhóm tầng", "benchGroup");
+  else if (!NUM.test(f.benchGroup.trim())) add(`Nhóm tầng "${f.benchGroup.trim()}" không phải số`, "benchGroup");
   else out.benchGroup = f.benchGroup.trim().replace(",", ".");
   check("excavator", "Máy xúc", "excavator", findByToks(cat.excavators, (x) => x.code, f.excavator), true);
   check("mudMark", "Ký hiệu bùn", "mudMark", findByToks(cat.mudMarks, (x) => x.name, f.mudMark), false);
@@ -177,12 +196,12 @@ export function validateFields(f: QuickRow["fields"], cat: QuickCatalogs): { pro
     else
       parts.forEach((p, i) => {
         if (canon[i] === null) {
-          problems.push(`Hậu tố "${p}" chưa có trong danh mục`);
+          add(`Hậu tố "${p}" chưa có trong danh mục`, "suffix");
           missing.push({ kind: "suffix", value: p });
         }
       });
   }
-  return { problems, missing, fields: out };
+  return { problems, issues, missing, fields: out };
 }
 
 /**
@@ -193,6 +212,11 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
   const values: Record<string, string> = {};
   const badNums = new Set<number>();
   const problems: string[] = [];
+  const issues: ParseIssue[] = [];
+  const add = (msg: string, fields?: ParseIssue["fields"], nums?: number[]) => {
+    problems.push(msg);
+    issues.push({ msg, fields, nums });
+  };
   item.nums.forEach((n, i) => {
     const v = n.trim();
     if (!v) return;
@@ -202,8 +226,8 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
     }
     if (i < valueCols.length) values[valueCols[i].key] = v.replace(",", ".");
   });
-  if (badNums.size > 0) problems.push(`Ô số liệu không phải số: cột ${[...badNums].map((i) => valueCols[i]?.label ?? i + 1).join(", ")}`);
-  if (item.nums.length > valueCols.length) problems.push(`Thừa số liệu: có ${item.nums.length} ô nhưng bảng chỉ có ${valueCols.length} cột số`);
+  if (badNums.size > 0) add(`Ô số liệu không phải số: cột ${[...badNums].map((i) => valueCols[i]?.label ?? i + 1).join(", ")}`, undefined, [...badNums]);
+  if (item.nums.length > valueCols.length) add(`Thừa số liệu: có ${item.nums.length} ô nhưng bảng chỉ có ${valueCols.length} cột số`);
 
   const row: QuickRow = { fields: { seamGroup: "", benchGroup: "", excavator: "", mudMark: "", excavationArea: "", suffix: "" }, values };
   const missing: MissingItem[] = [];
@@ -211,8 +235,10 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
   // bỏ token rỗng ("__" = ô trống ở giữa, vd không có ký hiệu bùn) để không làm lệch ký hiệu bùn/khu vực/hậu tố
   const tokens = keyText.split("_").filter((t) => t.trim() !== "");
   if (tokens.length < 4) {
-    problems.unshift("Khoá phải có ít nhất 4 phần ngăn bằng dấu _ (nhóm vỉa_nhóm tầng_máy xúc_khu vực)");
-    return { ok: false, problems, missing, badNums, row };
+    const msg = "Khoá phải có ít nhất 4 phần ngăn bằng dấu _ (nhóm vỉa_nhóm tầng_máy xúc_khu vực)";
+    problems.unshift(msg);
+    issues.unshift({ msg, fields: ["key"] });
+    return { ok: false, problems, issues, missing, badNums, row };
   }
 
   // TÁCH DỰA VÀO DANH MỤC: mã nhóm vỉa / máy xúc / khu vực xúc / hậu tố / ký hiệu bùn có thể TỰ chứa dấu "_" hoặc dấu cách
@@ -259,20 +285,20 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
   const seam = seamCode ?? findCode(cat.seamGroups, (x) => x.code, seamT);
   row.fields.seamGroup = seam ?? seamT;
   if (!seam) {
-    problems.push(`Nhóm vỉa "${seamT}" chưa có trong danh mục`);
+    add(`Nhóm vỉa "${seamT}" chưa có trong danh mục`, ["seamGroup"]);
     missing.push({ kind: "seamGroup", value: seamT.trim() });
   }
 
   if (NUM.test(benchT.trim())) row.fields.benchGroup = benchT.trim().replace(",", ".");
   else {
     row.fields.benchGroup = benchT;
-    problems.push(`Nhóm tầng "${benchT}" không phải số`);
+    add(`Nhóm tầng "${benchT}" không phải số`, ["benchGroup"]);
   }
 
   const ex = exCode ?? findCode(cat.excavators, (x) => x.code, exT);
   row.fields.excavator = ex ?? exT;
   if (!ex) {
-    problems.push(`Máy xúc "${exT}" chưa có trong danh mục`);
+    add(`Máy xúc "${exT}" chưa có trong danh mục`, ["excavator"]);
     if (exT.trim()) missing.push({ kind: "excavator", value: exT.trim() });
   }
 
@@ -321,9 +347,9 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
 
   const area = areaHit?.code ?? findCode(cat.excavationAreas, (x) => x.code, areaT);
   row.fields.excavationArea = area ?? areaT;
-  if (!areaT) problems.push("Thiếu khu vực xúc");
+  if (!areaT) add("Thiếu khu vực xúc", ["excavationArea"]);
   else if (!area) {
-    problems.push(`Khu vực xúc "${areaT}" chưa có trong danh mục`);
+    add(`Khu vực xúc "${areaT}" chưa có trong danh mục`, ["excavationArea"]);
     missing.push({ kind: "excavationArea", value: areaT.trim() });
   }
 
@@ -332,7 +358,7 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
     const mud = cat.mudMarks.find((m) => tokEq(mudTk, toks(m.name), 0) && toks(m.name).length === mudTk.length)?.name ?? null;
     row.fields.mudMark = mud ?? mudT;
     if (!mud) {
-      problems.push(`Ký hiệu bùn "${mudT}" chưa có trong danh mục`);
+      add(`Ký hiệu bùn "${mudT}" chưa có trong danh mục`, ["mudMark"]);
       missing.push({ kind: "mudMark", value: mudT.trim() });
     }
   }
@@ -340,10 +366,10 @@ export function parseQuickItem(item: Pick<Item, "text" | "nums">, cat: QuickCata
     const suf = suffixCode ?? findCode(cat.suffixes, (x) => x.suffix, suffixT);
     row.fields.suffix = suf ?? suffixT;
     if (!suf) {
-      problems.push(`Hậu tố "${suffixT}" chưa có trong danh mục`);
+      add(`Hậu tố "${suffixT}" chưa có trong danh mục`, ["suffix"]);
       missing.push({ kind: "suffix", value: suffixT.trim() });
     }
   }
-  return { ok: problems.length === 0, problems, missing, badNums, row };
+  return { ok: problems.length === 0, problems, issues, missing, badNums, row };
 }
 

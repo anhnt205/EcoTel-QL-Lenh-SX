@@ -11,6 +11,8 @@ import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow 
 import "@/styles/catalog-design.css";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { periodToRange, rangeToPeriod, type ShiftNormResponse } from "./shiftNormTypes";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 /**
  * Thêm / Sửa cả năm / Sao chép năm — danh mục ĐỊNH MỨC CA THEO MÁY XÚC (2026-12-03, chủ dự án: "danh mục Định mức ca theo máy
@@ -35,6 +37,8 @@ const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
 const service = createCatalogService<ShiftNormResponse>("/shift-norms");
 const withYear = (iso: string, y: number) => `${y}${iso.slice(4)}`;
+const ERR_STT_BG = {}; // 2026-12-05: "không cần tô ở số thứ tự" — STT không tô
+const ERR_CELL_BG = {}; // 2026-12-05: "khoanh ô đỏ là được" — chỉ viền (mẫu chung), không tô nền
 const fixFeb = (iso: string) => {
   // đổi năm có thể làm 29/02 sai — lấy lại ngày cuối tháng
   const y = Number(iso.slice(0, 4));
@@ -63,6 +67,9 @@ export function ShiftNormYearModal({
   const [saving, setSaving] = useState(false);
   // Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cột (mỗi dòng = đúng một <tr>)
   const { focusedRow, onFocusCapture } = useFocusedRow();
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): mẫu báo lỗi chung theo dòng (FlatRowErrors)
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
 
   const excavatorsQ = useQuery({
     queryKey: ["shift-norm", "excavators"],
@@ -84,6 +91,7 @@ export function ShiftNormYearModal({
   // nạp dữ liệu mỗi lần mở
   useEffect(() => {
     if (!open) return;
+    rowErrors.clear();
     if (mode === "create" || !yearRecords?.length) {
       setYear(currentYear);
       setLines([blank(currentYear)]);
@@ -123,6 +131,50 @@ export function ShiftNormYearModal({
       setLines(d.lines);
     },
   );
+
+  const isBlankLine = (l: Line) => !(l.excavatorId || l.norm.trim() || l.note.trim());
+  /**
+   * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm TẤT CẢ dòng (bỏ dòng
+   * trống hẳn), số dòng = STT đang thấy (trước: đếm lại sau khi lọc dòng trống nên lệch). Ô trống bắt buộc = "thiếu …" (chỉ báo khi
+   * bấm Xác nhận); giá trị sai / không có trong danh mục / chồng thời gian = báo ngay khi đang nhập.
+   */
+  const computeErrors = (): RowErrors[] => {
+    const excavatorIds = excavatorsQ.data ? new Set(excavatorsQ.data.map((x) => String(x.id))) : null;
+    const filled = lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !isBlankLine(l));
+    const probs = new Map<number, RowProblem[]>(filled.map(({ l }) => [l.key, []]));
+    for (const { l } of filled) {
+      const ps = probs.get(l.key)!;
+      if (!l.excavatorId) ps.push({ keys: ["excavatorId"], msg: "thiếu Máy xúc" });
+      else if (excavatorIds && !excavatorIds.has(l.excavatorId)) ps.push({ keys: ["excavatorId"], msg: `Máy xúc "${l.excavatorId}" không có trong danh mục` });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) ps.push({ keys: ["time"], msg: "thiếu Thời gian" });
+      else if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) ps.push({ keys: ["time"], msg: `Thời gian phải nằm trong năm ${year}` });
+      const v = Number(l.norm.replace(",", "."));
+      if (!l.norm.trim()) ps.push({ keys: ["norm"], msg: "thiếu Định mức ca" });
+      else if (Number.isNaN(v)) ps.push({ keys: ["norm"], msg: "Định mức ca phải là số" });
+      else if (v < 0) ps.push({ keys: ["norm"], msg: "Định mức ca không được âm" });
+    }
+    // cùng máy xúc chồng thời gian → báo ở CẢ HAI dòng
+    for (let i = 0; i < filled.length; i++)
+      for (let j = i + 1; j < filled.length; j++) {
+        const a = filled[i];
+        const b = filled[j];
+        if (a.l.excavatorId && a.l.excavatorId === b.l.excavatorId && a.l.from <= b.l.to && b.l.from <= a.l.to) {
+          probs.get(a.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${codeOf(a.l.excavatorId)}" chồng thời gian với dòng ${b.n}` });
+          probs.get(b.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${codeOf(a.l.excavatorId)}" chồng thời gian với dòng ${a.n}` });
+        }
+      }
+    return filled
+      .map(({ l, n }) => ({ id: String(l.key), n, where: "", problems: probs.get(l.key)! }))
+      .filter((e) => e.problems.length > 0);
+  };
+  // kiểm trực tiếp khi đang nhập/dán (300ms sau lần sửa cuối) — trước lần Xác nhận đầu chỉ báo ô sai, chưa báo ô thiếu
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lines, year, excavatorsQ.data]);
+
   if (!open) return null;
 
   const title = mode === "editYear" ? `Sửa định mức ca — Năm ${year}` : mode === "copyYear" ? "Sao chép định mức ca sang năm khác" : "Thêm định mức ca theo máy xúc";
@@ -142,6 +194,15 @@ export function ShiftNormYearModal({
     });
   };
   const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(year)] : p.filter((l) => l.key !== key)));
+  // Ô STT / ô dữ liệu theo mẫu báo lỗi chung. Bảng .entry-clean tô nền dòng chẵn bằng CSS (thắng lớp bg-red-*) → nền đỏ đặt bằng style.
+  const sttTd = (id: string) => {
+    const sp = rowErrors.sttProps(id);
+    return { ...sp, style: { textAlign: "center" as const, ...(sp.title ? ERR_STT_BG : null), ...sp.style } };
+  };
+  const errTd = (id: string, key: string) => {
+    const ep = rowErrors.cellProps(id, key);
+    return { ...ep, style: { ...(ep["data-err"] ? ERR_CELL_BG : null), ...ep.style } };
+  };
 
   /** Cột nhập được → trường của dòng. Không cột nào có cột CÙNG LOẠI để chép sang (số ↔ ghi chú là vô nghĩa) — chỉ "Điền cả cột". */
   const FILL_COLS: { key: string; label: string; fields: ("excavatorId" | "from" | "to" | "norm" | "note")[] }[] = [
@@ -172,27 +233,6 @@ export function ShiftNormYearModal({
     );
   };
 
-  /** Kiểm tra trước khi lưu: đủ trường, đúng năm, cùng máy xúc không chồng thời gian. Trả lỗi đầu tiên (hoặc null). */
-  const validate = (list: Line[]): string | null => {
-    for (const [i, l] of list.entries()) {
-      const n = i + 1;
-      if (!l.excavatorId) return `Dòng ${n}: chưa chọn Máy xúc.`;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) return `Dòng ${n}: chưa chọn Thời gian.`;
-      if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) return `Dòng ${n}: Thời gian phải nằm trong năm ${year}.`;
-      const v = Number(l.norm.replace(",", "."));
-      if (!l.norm.trim() || Number.isNaN(v)) return `Dòng ${n}: Định mức ca phải là số.`;
-      if (v < 0) return `Dòng ${n}: Định mức ca không được âm.`;
-    }
-    for (let i = 0; i < list.length; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i];
-        const b = list[j];
-        if (a.excavatorId === b.excavatorId && a.from <= b.to && b.from <= a.to)
-          return `Máy xúc "${codeOf(a.excavatorId)}": dòng ${i + 1} và dòng ${j + 1} chồng thời gian.`;
-      }
-    return null;
-  };
-
   const payloadOf = (l: Line) => ({
     period: rangeToPeriod(l.from, l.to),
     excavatorId: Number(l.excavatorId),
@@ -201,10 +241,15 @@ export function ShiftNormYearModal({
   });
 
   const handleSave = async () => {
-    const list = lines.filter((l) => l.excavatorId || l.norm.trim() || l.note.trim());
+    const list = lines.filter((l) => !isBlankLine(l));
     if (!list.length) return void toast.error("Chưa có dòng nào để lưu.");
-    const err = validate(list);
-    if (err) return void toast.error(err);
+    // 2026-12-05 (chủ dự án: "khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên"): báo đủ mọi dòng lỗi (kể cả ô thiếu) + nháy đỏ
+    const errs = computeErrors();
+    rowErrors.submit(errs);
+    if (errs.length) {
+      const ns = errs.slice(0, 5).map((e) => e.n).join(", ");
+      return void toast.error(`${errs.length} dòng có lỗi (dòng ${ns}${errs.length > 5 ? ", …" : ""}) — chưa lưu.`);
+    }
     setSaving(true);
     try {
       if (mode === "editYear") {
@@ -279,54 +324,64 @@ export function ShiftNormYearModal({
             </button>
           </div>
 
-          <div className="modal-table-scroll entry-clean-wrap">
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
+
+          <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap">
             <table className="entry-table entry-clean" style={{ tableLayout: "fixed", width: "100%", minWidth: 860 }}>
+              {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút Tách / Xoá đứng ngay sau STT */}
               <colgroup>
                 <col style={{ width: 56 }} />
+                <col style={{ width: 110 }} />
                 <col style={{ width: 230 }} />
                 <col style={{ width: 260 }} />
                 <col style={{ width: 150 }} />
                 <col />
-                <col style={{ width: 110 }} />
               </colgroup>
               <thead>
                 <tr>
                   <th style={{ textAlign: "center" }}>STT</th>
+                  <th />
                   <th>Máy xúc *{fillMenu("excavatorId")}</th>
                   <th style={{ textAlign: "center" }}>Thời gian *{fillMenu("time")}</th>
                   <th>Định mức ca *{fillMenu("norm")}</th>
                   <th>Ghi chú{fillMenu("note")}</th>
-                  <th />
                 </tr>
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
-                {lines.map((l, i) => (
-                  <tr key={l.key}>
-                    <td style={{ textAlign: "center" }}>{i + 1}</td>
-                    <td>
-                      <ComboboxInput options={excavatorOpts} value={l.excavatorId} onChange={(v) => set(l.key, { excavatorId: v })} placeholder="Chọn máy xúc" />
-                    </td>
-                    <td>
-                      <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
-                    </td>
-                    <td>
-                      <input className="field" inputMode="decimal" style={{ textAlign: "right" }} value={l.norm} onChange={(e) => set(l.key, { norm: e.target.value })} />
-                    </td>
-                    <td>
-                      <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />
-                    </td>
-                    <td>
-                      <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
-                        <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>
-                          Tách
-                        </button>
-                        <button className="btn" type="button" title="Xoá dòng" aria-label="Xoá dòng" onClick={() => remove(l.key)}>
-                          <DIcon name="trash" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {lines.map((l, i) => {
+                  const id = String(l.key);
+                  return (
+                    <tr key={l.key} data-row-id={id}>
+                      <td {...sttTd(id)}>{i + 1}</td>
+                      <td>
+                        <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+                          <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>
+                            Tách
+                          </button>
+                          <button className="btn" type="button" title="Xoá dòng" aria-label="Xoá dòng" onClick={() => remove(l.key)}>
+                            <DIcon name="trash" />
+                          </button>
+                        </div>
+                      </td>
+                      <td {...errTd(id, "excavatorId")}>
+                        <ComboboxInput options={excavatorOpts} value={l.excavatorId} onChange={(v) => set(l.key, { excavatorId: v })} placeholder="Chọn máy xúc" />
+                      </td>
+                      <td {...errTd(id, "time")}>
+                        <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
+                      </td>
+                      <td {...errTd(id, "norm")}>
+                        <input className="field" inputMode="decimal" style={{ textAlign: "right" }} value={l.norm} onChange={(e) => set(l.key, { norm: e.target.value })} />
+                      </td>
+                      <td {...errTd(id, "note")}>
+                        <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

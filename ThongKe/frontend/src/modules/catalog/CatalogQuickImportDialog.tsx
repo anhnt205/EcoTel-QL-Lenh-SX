@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import { detectHeader, looksLikeHeader, type MapTarget } from "@/lib/importMapping";
 import * as XLSX from "xlsx";
 import DIcon from "./design/DIcon";
@@ -62,6 +64,8 @@ const splitCells = (line: string): string[] => {
 interface RowCheck {
   ok: boolean;
   problems: string[];
+  /** `problems` kèm khoá trường (cột) liên quan — cho mẫu báo lỗi chung (2026-12-05). */
+  issues: { msg: string; keys: string[] }[];
   badCells: Set<number>;
   /** Giá trị gửi vào biểu mẫu: theo khoá trường; ô select = giá trị (id) của lựa chọn đã khớp. */
   values: Record<string, string>;
@@ -162,6 +166,7 @@ export function CatalogQuickImportDialog({
     setMapOver({});
     setEdits({});
     setDropped(new Set());
+    rowErrors.clear();
   };
 
   /** Nạp dữ liệu: lần đầu tự nhận dòng tên cột (nếu có); các lần dán thêm thì bỏ dòng tên cột lặp lại rồi nối vào. */
@@ -233,6 +238,11 @@ export function CatalogQuickImportDialog({
   const check = (cells: string[], index: number): RowCheck => {
     const values: Record<string, string> = {};
     const problems: string[] = [];
+    const issues: RowCheck["issues"] = [];
+    const add = (msg: string, key: string) => {
+      problems.push(msg);
+      issues.push({ msg, keys: [key] });
+    };
     const badCells = new Set<number>();
     fields.forEach((f, i) => {
       const raw = (cells[i] ?? "").trim();
@@ -245,13 +255,13 @@ export function CatalogQuickImportDialog({
           else {
             values[f.key] = "";
             badCells.add(i);
-            problems.push(`${f.label} "${raw}" chưa có trong danh mục`);
+            add(`${f.label} "${raw}" chưa có trong danh mục`, f.key);
           }
         }
       } else if (f.type === "number") {
         if (raw && !NUM.test(raw)) {
           badCells.add(i);
-          problems.push(`${f.label} "${raw}" không phải số`);
+          add(`${f.label} "${raw}" không phải số`, f.key);
         }
         values[f.key] = raw;
       } else if (f.type === "date") {
@@ -259,13 +269,13 @@ export function CatalogQuickImportDialog({
         const iso = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : raw;
         if (raw && !/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
           badCells.add(i);
-          problems.push(`${f.label} "${raw}" không phải ngày (dd/MM/yyyy)`);
+          add(`${f.label} "${raw}" không phải ngày (dd/MM/yyyy)`, f.key);
         }
         values[f.key] = iso;
       } else values[f.key] = raw;
       if (f.required && !values[f.key]) {
         badCells.add(i);
-        if (!problems.some((p) => p.startsWith(f.label))) problems.push(`Thiếu ${f.label}`);
+        if (!problems.some((p) => p.startsWith(f.label))) add(`Thiếu ${f.label}`, f.key);
       }
     });
     if (codeField) {
@@ -273,15 +283,30 @@ export function CatalogQuickImportDialog({
       const code = (cells[ci] ?? "").trim();
       if (code && rows.findIndex((r) => (r[ci] ?? "").trim() === code) !== index) {
         badCells.add(ci);
-        problems.push(`Mã "${code}" bị trùng với dòng trước`);
+        add(`Mã "${code}" bị trùng với dòng trước`, codeField);
       }
     }
-    return { ok: problems.length === 0, problems, badCells, values };
+    return { ok: problems.length === 0, problems, issues, badCells, values };
   };
 
   const checks = useMemo(() => rows.map((r, i) => check(r, i)), [rows, fields, options, codeField]); // eslint-disable-line react-hooks/exhaustive-deps
   const okCount = checks.filter((c) => c.ok).length;
   const badCount = checks.length - okCount;
+
+  // 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự … nhập liệu thông minh nữa"):
+  // MẪU BÁO LỖI CHUNG (FlatRowErrors) — dữ liệu đã dán xong nên báo ĐỦ (kể cả ô thiếu); mỗi lần kết quả ghép đổi thì ô lỗi nháy đỏ lại.
+  // id dòng = vị trí dòng trong dữ liệu nguồn (không đổi khi bỏ dòng khác); số dòng = STT đang hiện; khoá ô = khoá trường.
+  const rowErrors = useFlatRowErrors();
+  const tableRef = useRef<HTMLDivElement>(null);
+  const errs = useMemo<RowErrors[]>(
+    () => checks.flatMap((c, i): RowErrors[] => (c.ok ? [] : [{ id: String(rowKeys[i]), n: i + 1, where: "", problems: c.issues }])),
+    [checks, rowKeys],
+  );
+  const errSig = JSON.stringify(errs);
+  useEffect(() => {
+    rowErrors.submit(errs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errSig]);
 
   // Giá trị ở cột chọn mà danh mục chưa có → cho tạo ngay tại đây (không phải đóng cửa sổ, sang danh mục khác rồi quay lại)
   const missingRefs = useMemo(() => {
@@ -494,29 +519,45 @@ export function CatalogQuickImportDialog({
                     ))}
                 </div>
               )}
-              <div style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
+              {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi chung "Dòng N: lỗi" phía TRÊN bảng, bấm để tới dòng */}
+              <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
+                <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableRef.current, id)} />
+              </div>
+              <div ref={tableRef} style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 200 + fields.length * 160, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
                     <tr>
                       <th style={{ ...th, width: 44 }}>#</th>
+                      {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): nút bỏ dòng ngay sau STT */}
+                      <th style={{ ...th, width: 40 }} />
                       {fields.map((f) => (
                         <th key={f.key} style={th}>
                           {f.label}
                           {f.required ? " *" : ""}
                         </th>
                       ))}
-                      <th style={{ ...th, width: 40 }} />
                     </tr>
                   </thead>
                   <tbody>
-                    {checks.map((c, i) => (
-                      <tr key={i} style={c.ok ? undefined : { background: "#fdecee" }}>
-                        <td style={{ ...td, textAlign: "center", color: "#5b6f8f" }}>{i + 1}</td>
+                    {checks.map((c, i) => {
+                      const id = String(rowKeys[i]);
+                      const sp = rowErrors.sttProps(id);
+                      return (
+                      <tr key={i} data-row-id={id}>
+                        <td {...sp} style={{ ...td, textAlign: "center", ...sp.style }}>
+                          {i + 1}
+                        </td>
+                        <td style={{ ...td, textAlign: "center" }}>
+                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setDropped((prev) => new Set(prev).add(rowKeys[i]))}>
+                            <DIcon name="x" />
+                          </button>
+                        </td>
                         {fields.map((f, ci) => {
                           const bad = c.badCells.has(ci);
                           const style = { height: 30, width: "100%", minWidth: 120, ...(bad ? { borderColor: "#d82e40" } : null) };
+                          const ep = rowErrors.cellProps(id, f.key);
                           return (
-                            <td key={f.key} style={td}>
+                            <td key={f.key} {...ep} style={{ ...td, ...ep.style }}>
                               {f.type === "select" ? (
                                 <select
                                   className="field"
@@ -537,21 +578,12 @@ export function CatalogQuickImportDialog({
                             </td>
                           );
                         })}
-                        <td style={{ ...td, textAlign: "center" }}>
-                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setDropped((prev) => new Set(prev).add(rowKeys[i]))}>
-                            <DIcon name="x" />
-                          </button>
-                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
-              {badCount > 0 && (
-                <ul style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 12, color: "#d82e40" }}>
-                  {checks.flatMap((c, i) => (c.ok ? [] : [<li key={i}>Dòng {i + 1}: {c.problems.join("; ")}</li>])).slice(0, 12)}
-                </ul>
-              )}
             </>
           )}
         </div>

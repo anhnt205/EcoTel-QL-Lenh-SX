@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import DIcon from "./DIcon";
 import { recognizeImage } from "./ocr";
 import { useQuickImportPaste } from "./useQuickImportPaste";
@@ -264,15 +266,17 @@ export function MatrixQuickImportDialog({
       const idx = i + 1;
       const raw = (r[labelCol] ?? "").trim();
       const key = rowOv[idx] !== undefined ? rowOv[idx] || null : rowRes(raw);
-      const problems: string[] = [];
+      // 2026-12-05: mỗi lỗi kèm khoá ô (= chỉ số cột, chuỗi) cho mẫu báo lỗi chung; trống = lỗi chung của dòng (tô STT)
+      const problems: RowProblem[] = [];
       const badCells = new Set<number>();
       let badLabel = false;
+      const labelKeys = labelCol >= 0 ? [String(labelCol)] : undefined;
       if (!key) {
         badLabel = true;
-        problems.push(raw ? `${rowAxis.label} "${raw}" chưa nhận ra` : `Thiếu ${rowAxis.label}`);
+        problems.push({ msg: raw ? `${rowAxis.label} "${raw}" chưa nhận ra` : `Thiếu ${rowAxis.label}`, keys: labelKeys });
       } else if (seen.has(key) && !allowDuplicateRows) {
         badLabel = true;
-        problems.push(`${rowAxis.label} "${rowLabelOf(key)}" bị trùng với dòng ${seen.get(key)}`);
+        problems.push({ msg: `${rowAxis.label} "${rowLabelOf(key)}" bị trùng với dòng ${seen.get(key)}`, keys: labelKeys });
       } else if (!seen.has(key)) seen.set(key, i + 1);
       let count = 0;
       colInfo.forEach((c, j) => {
@@ -281,10 +285,10 @@ export function MatrixQuickImportDialog({
         if (!v) return;
         if (parseNum(v) == null) {
           badCells.add(j);
-          problems.push(`${colLabelOf(c.key)} "${v}" không phải số`);
+          problems.push({ msg: `${colLabelOf(c.key)} "${v}" không phải số`, keys: [String(j)] });
         } else count++;
       });
-      if (count === 0 && badCells.size === 0) problems.push("Dòng không có giá trị nào");
+      if (count === 0 && badCells.size === 0) problems.push({ msg: "Dòng không có giá trị nào" });
       return { idx, key, problems, badCells, badLabel, ok: problems.length === 0 };
     });
   }, [body, labelCol, rowOv, rowRes, colInfo, allowDuplicateRows]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -292,6 +296,21 @@ export function MatrixQuickImportDialog({
   const okCount = rowInfo.filter((r) => r.ok).length;
   const badCount = rowInfo.length - okCount;
   const badColCount = colInfo.filter((c) => c.kind === "bad").length;
+
+  // 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự … nhập liệu thông minh nữa"):
+  // MẪU BÁO LỖI CHUNG (FlatRowErrors) cho LỖI THEO DÒNG — dữ liệu đã dán xong nên báo ĐỦ (kể cả ô thiếu); mỗi lần kết quả đổi thì ô lỗi
+  // nháy đỏ lại. id dòng = số dòng (STT) đang hiện; khoá ô = chỉ số cột. Lỗi theo CỘT (tiêu đề lạ/trùng) giữ danh sách riêng dưới bảng.
+  const rowErrors = useFlatRowErrors();
+  const tableRef = useRef<HTMLDivElement>(null);
+  const errs = useMemo<RowErrors[]>(
+    () => rowInfo.flatMap((r): RowErrors[] => (r.ok ? [] : [{ id: String(r.idx), n: r.idx, where: "", problems: r.problems }])),
+    [rowInfo],
+  );
+  const errSig = JSON.stringify(errs);
+  useEffect(() => {
+    rowErrors.submit(errs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errSig]);
 
   // Mục chưa có trong danh mục (nhãn dòng, hoặc phần của tiêu đề cột) → tạo ngay tại đây (không phải đóng cửa sổ, sang danh mục khác rồi quay lại)
   type MissingItem = { path: string; label: string; value: string };
@@ -513,7 +532,15 @@ export function MatrixQuickImportDialog({
                   e.target.value = "";
                 }}
               />
-              <button className="btn" type="button" onClick={() => setTable([])} disabled={!!busy || table.length === 0}>
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setTable([]);
+                  rowErrors.clear();
+                }}
+                disabled={!!busy || table.length === 0}
+              >
                 Xoá hết
               </button>
             </div>
@@ -577,11 +604,17 @@ export function MatrixQuickImportDialog({
                   })}
                 </div>
               )}
-              <div style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
+              {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi chung "Dòng N: lỗi" phía TRÊN bảng, bấm để tới dòng */}
+              <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
+                <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableRef.current, id)} />
+              </div>
+              <div ref={tableRef} style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 120 + header.length * 120, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
                     <tr>
                       <th style={{ ...th, width: 40 }}>#</th>
+                      {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): nút bỏ dòng ngay sau STT */}
+                      <th style={{ ...th, width: 38 }} />
                       {header.map((h, j) => {
                         const info = colInfo[j];
                         if (info.kind === "label")
@@ -657,20 +690,49 @@ export function MatrixQuickImportDialog({
                           </th>
                         );
                       })}
-                      <th style={{ ...th, width: 38 }} />
                     </tr>
                   </thead>
                   <tbody>
                     {rowInfo.map((ri) => {
                       const r = table[ri.idx];
+                      const id = String(ri.idx);
+                      const sp = rowErrors.sttProps(id);
+                      /** thuộc tính <td> ô theo mẫu báo lỗi chung, gộp với kiểu ô sẵn có */
+                      const tdErr = (j: number) => {
+                        const ep = rowErrors.cellProps(id, String(j));
+                        return { ...ep, style: { ...td, ...ep.style } };
+                      };
                       return (
-                        <tr key={ri.idx}>
-                          <td style={{ ...td, textAlign: "center", ...(ri.ok ? { color: "#5b6f8f" } : { color: "#b4172b", background: "#fdecee", fontWeight: 700 }) }}>{ri.idx}</td>
+                        <tr key={ri.idx} data-row-id={id}>
+                          <td {...sp} style={{ ...td, textAlign: "center", ...sp.style }}>
+                            {ri.idx}
+                          </td>
+                          <td style={{ ...td, textAlign: "center" }}>
+                            <button
+                              className="icon-mini x"
+                              aria-label="Bỏ dòng này"
+                              title="Bỏ dòng này"
+                              onClick={() => {
+                                const del = ri.idx;
+                                setTable((prev) => prev.filter((_, i) => i !== del));
+                                setRowOv((p) =>
+                                  Object.fromEntries(
+                                    Object.entries(p).flatMap(([k, v]) => {
+                                      const n = Number(k);
+                                      return n === del ? [] : [[n > del ? n - 1 : n, v]];
+                                    }),
+                                  ),
+                                );
+                              }}
+                            >
+                              <DIcon name="x" />
+                            </button>
+                          </td>
                           {header.map((_, j) => {
                             const info = colInfo[j];
                             if (info.kind === "label")
                               return (
-                                <td key={j} style={td}>
+                                <td key={j} {...tdErr(j)}>
                                   {rowAxis.free ? (
                                     <input
                                       className="field"
@@ -709,7 +771,7 @@ export function MatrixQuickImportDialog({
                                 </td>
                               );
                             return (
-                              <td key={j} style={td}>
+                              <td key={j} {...tdErr(j)}>
                                 <input
                                   className="field"
                                   style={{ height: 30, width: "100%", textAlign: "right", ...(ri.badCells.has(j) ? red : null) }}
@@ -719,27 +781,6 @@ export function MatrixQuickImportDialog({
                               </td>
                             );
                           })}
-                          <td style={{ ...td, textAlign: "center" }}>
-                            <button
-                              className="icon-mini x"
-                              aria-label="Bỏ dòng này"
-                              title="Bỏ dòng này"
-                              onClick={() => {
-                                const del = ri.idx;
-                                setTable((prev) => prev.filter((_, i) => i !== del));
-                                setRowOv((p) =>
-                                  Object.fromEntries(
-                                    Object.entries(p).flatMap(([k, v]) => {
-                                      const n = Number(k);
-                                      return n === del ? [] : [[n > del ? n - 1 : n, v]];
-                                    }),
-                                  ),
-                                );
-                              }}
-                            >
-                              <DIcon name="x" />
-                            </button>
-                          </td>
                         </tr>
                       );
                     })}
@@ -763,11 +804,6 @@ export function MatrixQuickImportDialog({
                         {cols.length > 6 ? ", …" : ""}): {reason}
                       </li>
                     ))}
-                </ul>
-              )}
-              {badCount > 0 && (
-                <ul style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 12, color: "#d82e40" }}>
-                  {rowInfo.flatMap((r) => (r.ok ? [] : [<li key={r.idx}>Dòng {r.idx}: {r.problems.join("; ")}</li>])).slice(0, 12)}
                 </ul>
               )}
             </>

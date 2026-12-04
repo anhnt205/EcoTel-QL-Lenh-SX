@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import * as XLSX from "xlsx";
 import { CatalogFormModal } from "../CatalogFormModal";
 import api from "@/config/api.config";
@@ -107,7 +109,9 @@ export function StdQuickImportDialog({
         const ov = items[idx]?.fieldOv;
         if (ov && Object.keys(ov).length > 0) {
           const v = validateFields({ ...p.row.fields, ...ov }, catalogs);
-          p.problems = [...v.problems, ...p.problems.filter((s) => s.startsWith("Ô số liệu") || s.startsWith("Thừa số liệu"))];
+          const keepNum = (s: string) => s.startsWith("Ô số liệu") || s.startsWith("Thừa số liệu");
+          p.problems = [...v.problems, ...p.problems.filter(keepNum)];
+          p.issues = [...v.issues, ...p.issues.filter((x) => keepNum(x.msg))];
           p.missing = v.missing;
           p.row = { ...p.row, fields: v.fields };
           p.ok = p.problems.length === 0;
@@ -115,7 +119,9 @@ export function StdQuickImportDialog({
         const used = new Set(valueCols.map((c, ci) => posOf(c, ci)));
         const lost = it.nums.map((n, k) => (n.trim() && !used.has(k) ? k + 1 : 0)).filter(Boolean);
         if (lost.length > 0) {
-          p.problems.push(`Thừa số liệu: ô số  chưa gán vào cột nào (chọn ở khu "Ghép ô số → cột bảng")`);
+          const msg = `Thừa số liệu: ô số  chưa gán vào cột nào (chọn ở khu "Ghép ô số → cột bảng")`;
+          p.problems.push(msg);
+          p.issues.push({ msg });
           p.ok = false;
         }
         return p;
@@ -179,6 +185,39 @@ export function StdQuickImportDialog({
 
   const okCount = parsed.filter((p) => p.ok).length;
   const badCount = parsed.length - okCount;
+
+  // 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự … nhập liệu thông minh nữa"):
+  // MẪU BÁO LỖI CHUNG (FlatRowErrors) — dữ liệu đã dán xong nên báo ĐỦ (kể cả ô thiếu); mỗi lần kết quả tách đổi thì ô lỗi nháy đỏ lại.
+  // Khoá ô: "__key" = ô khoá ghép, tên trường khoá (seamGroup…), "v:<cột số>" = ô số liệu.
+  const rowErrors = useFlatRowErrors();
+  const tableRef = useRef<HTMLDivElement>(null);
+  const errs = useMemo<RowErrors[]>(
+    () =>
+      parsed.flatMap((p, i): RowErrors[] =>
+        p.ok
+          ? []
+          : [
+              {
+                id: String(i),
+                n: i + 1,
+                where: "",
+                problems: p.issues.map((x) => ({
+                  msg: x.msg,
+                  keys: [
+                    ...(x.fields ?? []).map((f) => (f === "key" ? "__key" : f)),
+                    ...(x.nums ?? []).flatMap((k) => (valueCols[k] ? [`v:${valueCols[k].key}`] : [])),
+                  ],
+                })),
+              },
+            ],
+      ),
+    [parsed, valueCols],
+  );
+  const errSig = JSON.stringify(errs);
+  useEffect(() => {
+    rowErrors.submit(errs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errSig]);
 
   /** Thêm các dòng chữ vào danh sách chờ (mỗi dòng có dấu _ mới là dòng khoá). */
   const appendText = (text: string) => {
@@ -336,6 +375,11 @@ export function StdQuickImportDialog({
 
   const th = { border: "1px solid #8fa9cc", padding: "5px 8px", fontSize: 13, background: "#e8f0fb", textAlign: "left" as const, whiteSpace: "nowrap" as const };
   const td = { border: "1px solid #b4c8e2", padding: "3px 6px", fontSize: 13, verticalAlign: "top" as const };
+  /** thuộc tính <td> theo mẫu báo lỗi chung, gộp với kiểu ô sẵn có */
+  const tdErr = (id: string, key: string) => {
+    const ep = rowErrors.cellProps(id, key);
+    return { ...ep, style: { ...td, ...ep.style } };
+  };
 
   return (
     <div className="tkc-modal-overlay" style={{ zIndex: 400 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -448,7 +492,15 @@ export function StdQuickImportDialog({
                   e.target.value = "";
                 }}
               />
-              <button className="btn" type="button" onClick={() => setItems([])} disabled={!!busy || items.length === 0}>
+              <button
+                className="btn"
+                type="button"
+                onClick={() => {
+                  setItems([]);
+                  rowErrors.clear();
+                }}
+                disabled={!!busy || items.length === 0}
+              >
                 Xoá hết
               </button>
             </div>
@@ -547,11 +599,17 @@ export function StdQuickImportDialog({
               <datalist id="tkstd-dl-mudMark">{catalogs.mudMarks.map((x) => <option key={x.name} value={x.name} />)}</datalist>
               <datalist id="tkstd-dl-excavationArea">{catalogs.excavationAreas.map((x) => <option key={x.code} value={x.code} />)}</datalist>
               <datalist id="tkstd-dl-suffix">{catalogs.suffixes.map((x) => <option key={x.suffix} value={x.suffix} />)}</datalist>
-              <div style={{ overflow: "auto", maxHeight: "46vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
+              {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi chung "Dòng N: lỗi" phía TRÊN bảng, bấm để tới dòng */}
+              <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
+                <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableRef.current, id)} />
+              </div>
+              <div ref={tableRef} style={{ overflow: "auto", maxHeight: "46vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 1100 + valueCols.length * 90, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
                     <tr>
                       <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, width: 56 }}>STT</th>
+                      {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): nút bỏ dòng ngay sau STT */}
+                      <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, width: 40 }} />
                       <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, minWidth: 260 }}>Nhóm vỉa + Máy xúc{fillMenu("__key")}</th>
                       <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm vỉa{fillMenu("seamGroup")}</th>
                       <th rowSpan={hasGroups ? 2 : 1} style={th}>Nhóm tầng{fillMenu("benchGroup")}</th>
@@ -580,7 +638,6 @@ export function StdQuickImportDialog({
                               {fillMenu(`v:${c.key}`)}
                             </th>
                           ))}
-                      <th rowSpan={hasGroups ? 2 : 1} style={{ ...th, width: 40 }} />
                     </tr>
                     {hasGroups && (
                       <tr>
@@ -599,16 +656,28 @@ export function StdQuickImportDialog({
                   </thead>
                   <tbody onFocusCapture={onFocusCapture}>
                     {parsed.map((p, i) => (
-                      <tr key={i} style={p.ok ? undefined : { background: "#fdecee" }}>
-                        <td style={{ ...td, textAlign: "center", color: "#5b6f8f" }}>{i + 1}</td>
-                        <td style={td}>
+                      <tr key={i} data-row-id={String(i)}>
+                        {(() => {
+                          const sp = rowErrors.sttProps(String(i));
+                          return (
+                            <td {...sp} style={{ ...td, textAlign: "center", ...sp.style }}>
+                              {i + 1}
+                            </td>
+                          );
+                        })()}
+                        <td style={{ ...td, textAlign: "center" }}>
+                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))}>
+                            <DIcon name="x" />
+                          </button>
+                        </td>
+                        <td {...tdErr(String(i), "__key")}>
                           <input
                             className="field"
-                            style={{ height: 30, width: "100%", minWidth: 240, fontFamily: "monospace", ...(p.ok ? null : { borderColor: "#d82e40" }) }}
+                            style={{ height: 30, width: "100%", minWidth: 240, fontFamily: "monospace" }}
                             value={views[i].text}
                             onChange={(e) => setKey(i, e.target.value)}
                           />
-                          {!p.ok && <div style={{ color: "#d82e40", fontSize: 12, marginTop: 3, maxWidth: 360 }}>{p.problems.join("; ")}</div>}
+                          {/* lý do lỗi của dòng giờ ở khung lỗi chung phía trên bảng ("Dòng N: …") + ô lỗi tô đỏ (rê chuột xem) */}
                           {/* tạo ngay mục còn thiếu của DÒNG này (không phải cuộn lên khung "Chưa có trong danh mục" ở đầu danh sách) */}
                           {p.missing.length > 0 && (
                             <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4, maxWidth: 360 }}>
@@ -637,7 +706,7 @@ export function StdQuickImportDialog({
                             ["suffix", 80],
                           ] as [keyof QuickRow["fields"], number][]
                         ).map(([k, w]) => (
-                          <td key={k} style={td}>
+                          <td key={k} {...tdErr(String(i), k)}>
                             {/* gõ tay được: khi máy tách khoá sai (vd nhầm ký hiệu bùn với khu vực xúc) thì sửa thẳng ô này; gõ/chọn mã trong danh mục */}
                             <input
                               className="field"
@@ -651,7 +720,7 @@ export function StdQuickImportDialog({
                           </td>
                         ))}
                         {valueCols.map((c, ci) => (
-                          <td key={c.key} style={td}>
+                          <td key={c.key} {...tdErr(String(i), `v:${c.key}`)}>
                             <input
                               className="field"
                               style={{ height: 30, width: 84, textAlign: "right", ...(p.badNums.has(ci) ? { borderColor: "#d82e40" } : null) }}
@@ -662,11 +731,6 @@ export function StdQuickImportDialog({
                             />
                           </td>
                         ))}
-                        <td style={{ ...td, textAlign: "center" }}>
-                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setItems((prev) => prev.filter((_, j) => j !== i))}>
-                            <DIcon name="x" />
-                          </button>
-                        </td>
                       </tr>
                     ))}
                   </tbody>

@@ -13,6 +13,8 @@ import type { RefOption } from "../design/refLookup";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors, type FlatRowErrorsApi } from "@/modules/dataentry/components/FlatRowErrors";
+import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 /** Lựa chọn khoá theo MÃ: đóng hiện mã, mở danh sách hiện "mã - tên". Giá trị cũ gõ tay chưa có trong danh mục vẫn được giữ để không mất dữ liệu. */
 function codeOptions(list: { code: string; name?: string }[], current: string): RefOption[] {
@@ -326,7 +328,12 @@ export const formatVN = (s: string) => {
  * Hai khoá KHÁC NHAU không cần nối nhau: mỗi khoá là một dòng thời gian
  * riêng (vd hai máy xúc cùng chạy song song cả năm là bình thường).
  */
-const findContiguityIssue = (entries: Entry[]): string | null => {
+/**
+ * MỌI chỗ hở/chồng ngày giữa các khoảng cùng khoá (cặp dòng liên quan + thông báo) — 2026-12-05 (chủ dự án: "báo thiếu chỗ nào, nháy
+ * đỏ lên"): trả đủ để tô đỏ mọi dòng liên quan; `findContiguityIssue` (dòng cảnh báo trên bảng) lấy chỗ đầu tiên như trước.
+ */
+const findContiguityIssues = (entries: Entry[]): { cur: Entry; next: Entry; overlap: boolean; msg: string }[] => {
+  const out: { cur: Entry; next: Entry; overlap: boolean; msg: string }[] = [];
   const byKey = new Map<string, Entry[]>();
   for (const e of entries) {
     if (!e.composedKey.trim() || !e.effectiveFrom || !e.effectiveTo) continue;
@@ -341,15 +348,36 @@ const findContiguityIssue = (entries: Entry[]): string | null => {
       const next = sorted[i + 1];
       const gapMs = parseISO(next.effectiveFrom).getTime() - parseISO(cur.effectiveTo).getTime();
       if (gapMs < ONE_DAY_MS) {
-        return `Khoá "${key}": khoảng ${formatVN(cur.effectiveFrom)}–${formatVN(cur.effectiveTo)} và khoảng ${formatVN(next.effectiveFrom)}–${formatVN(next.effectiveTo)} bị CHỒNG ngày.`;
-      }
-      if (gapMs > ONE_DAY_MS) {
-        return `Khoá "${key}": còn khoảng trống từ sau ${formatVN(cur.effectiveTo)} đến trước ${formatVN(next.effectiveFrom)} — ngày cuối dòng trên phải nối liền ngày đầu dòng dưới, không được cách ngày.`;
+        out.push({ cur, next, overlap: true, msg: `Khoá "${key}": khoảng ${formatVN(cur.effectiveFrom)}–${formatVN(cur.effectiveTo)} và khoảng ${formatVN(next.effectiveFrom)}–${formatVN(next.effectiveTo)} bị CHỒNG ngày.` });
+      } else if (gapMs > ONE_DAY_MS) {
+        out.push({ cur, next, overlap: false, msg: `Khoá "${key}": còn khoảng trống từ sau ${formatVN(cur.effectiveTo)} đến trước ${formatVN(next.effectiveFrom)} — ngày cuối dòng trên phải nối liền ngày đầu dòng dưới, không được cách ngày.` });
       }
     }
   }
-  return null;
+  return out;
 };
+const findContiguityIssue = (entries: Entry[]): string | null => findContiguityIssues(entries)[0]?.msg ?? null;
+
+/** Ô có giá trị nhưng không đọc được thành số (vd dán từ Excel/ảnh ra chữ). */
+const notNumber = (s: string) => !!s.trim() && !Number.isFinite(Number(s.trim().replace(",", ".")));
+
+type ErrTdProps = { "data-err"?: string; title?: string; className: string; style?: React.CSSProperties };
+/**
+ * Thuộc tính <td> ô lỗi theo mẫu chung (FlatRowErrors.cellProps) — 2026-12-05: thêm nền đỏ nhạt INLINE vì CSS `.entry-clean` tô nền
+ * dòng chẵn (#f2f7ff) đè mất lớp `bg-red-100` của mẫu chung.
+ */
+const errTd = (ep: ErrTdProps, className = "", style?: React.CSSProperties) => ({
+  "data-err": ep["data-err"],
+  title: ep.title,
+  className: `${className} ${ep.className}`.trim(),
+  style: { ...style, ...ep.style },
+});
+/** Thuộc tính <td> ô STT theo mẫu chung (FlatRowErrors.sttProps) — nền đỏ đậm, chữ trắng INLINE (lý do như `errTd`). */
+const errStt = (sp: Omit<ErrTdProps, "data-err">, style?: React.CSSProperties) => ({
+  title: sp.title,
+  className: sp.title ? sp.className : "",
+  style: { ...style, ...sp.style },
+});
 
 const service = createCatalogService<SurveyStandardPayload>(BASE_PATH);
 
@@ -421,6 +449,11 @@ export function SurveyStandardAddModal({
   const [error, setError] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [catalogRev, setCatalogRev] = useState(0);
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): lỗi theo dòng theo mẫu chung của bảng nhập liệu
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  /** chữ ký sáu ô khoá đã ghép xong lần cuối — đang chờ backend ghép thì chưa báo "khoá chưa ghép được" (tránh nháy đỏ giả) */
+  const keyBuiltRef = useRef("");
 
   const entryIdRef = useRef(0);
   const nextEntryId = () => ++entryIdRef.current;
@@ -446,6 +479,7 @@ export function SurveyStandardAddModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    rowErrors.clear();
     if (records && records.length > 0 && mode === "copy") {
       // Sao chép: nạp các dòng của tháng nguồn nhưng như dòng MỚI (bỏ originalId) và dời sang THÁNG kế tiếp; người dùng đổi tháng/năm đích ở ô Thời gian
       const src = periodOf(records[0].effectiveFrom);
@@ -528,6 +562,7 @@ export function SurveyStandardAddModal({
   );
   useEffect(() => {
     if (!open || entries.length === 0) return;
+    const sig = keySignature;
     const timer = setTimeout(async () => {
       const updated = await Promise.all(
         entries.map(async (e) => {
@@ -550,6 +585,7 @@ export function SurveyStandardAddModal({
           }
         }),
       );
+      keyBuiltRef.current = sig; // 2026-12-05: khoá của chữ ký này đã ghép xong (xem computeRowErrors)
       setEntries(updated);
     }, 300);
     return () => clearTimeout(timer);
@@ -660,6 +696,60 @@ export function SurveyStandardAddModal({
     setEntries(d.entries.map((e) => ({ ...e, id: nextEntryId(), originalId: mode === "edit" ? e.originalId : undefined })));
   };
 
+  /**
+   * 2026-12-05 (chủ dự án: "cả 2 bảng nếu thiếu trường thì khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên, còn nếu vẫn đang dán
+   * thì ko cần báo, trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này
+   * nhé"): kiểm MỌI dòng (id = id dòng, số dòng = STT), báo ĐỦ lỗi thay vì dừng ở lỗi đầu. Sáu ô khoá TRỐNG cả = thiếu khoá (chỉ báo
+   * khi bấm Xác nhận); đã gõ một phần mà backend chưa ghép được khoá / ô số không đọc được / hở-chồng ngày cùng khoá = báo ngay.
+   */
+  const computeRowErrors = (forSubmit = false): RowErrors[] => {
+    const label = (k: string) => viewCols.find((c) => c.key === k)?.label ?? k;
+    const numKeys: (keyof Omit<Entry, "id" | "originalId">)[] = [
+      "earthM3", "earthDesignVolume", "earthDeviation", "earthTon", "earthHaulDistance", "earthBulkDensity", "earthTkm",
+      ...(variant.hasCoal ? (["coalM3", "coalBulkDensity", "coalTon", "coalDesignVolume", "coalDeviation", "coalHaulDistance", "coalTkm"] as const) : []),
+    ];
+    // đang chờ backend ghép khoá: lúc nhập chưa báo; bấm Xác nhận thì vẫn chặn (khoá rỗng không lưu được)
+    const keyPending = !forSubmit && keyBuiltRef.current !== keySignature;
+    const probs = new Map<number, RowProblem[]>();
+    const add = (id: number, p: RowProblem) => probs.set(id, [...(probs.get(id) ?? []), p]);
+    const rowNo = new Map(entries.map((e, i) => [e.id, i + 1]));
+    for (const e of entries) {
+      if (!e.composedKey.trim()) {
+        const empty = KEY_FIELDS.filter((f) => !e[f].trim());
+        if (empty.length === KEY_FIELDS.length)
+          add(e.id, { keys: [...KEY_FIELDS, "key"], msg: "thiếu khoá Nhóm vỉa + Máy xúc", missing: true });
+        else if (!keyPending)
+          add(e.id, {
+            keys: [...(empty.length ? empty : KEY_FIELDS), "key"],
+            msg: `chưa ghép được khoá Nhóm vỉa + Máy xúc${empty.length ? ` (còn trống: ${empty.map(label).join(", ")})` : ""}`,
+            missing: false,
+          });
+      }
+      if (!e.effectiveFrom || !e.effectiveTo) add(e.id, { msg: "thiếu ngày (chọn lại Tháng/Năm)", missing: true });
+      else if (e.effectiveFrom > e.effectiveTo) add(e.id, { msg: `"Từ ngày" phải trước "Đến ngày"`, missing: false });
+      for (const k of numKeys) if (notNumber(e[k])) add(e.id, { keys: [k], msg: `${label(k)}: không phải số`, missing: false });
+    }
+    // hở/chồng ngày giữa các dòng cùng khoá — tô đỏ cả hai dòng liên quan
+    for (const c of findContiguityIssues(entries)) {
+      const what = c.overlap ? "chồng ngày" : "hở ngày (phải nối liền)";
+      add(c.cur.id, { keys: ["key"], msg: `${what} với dòng ${rowNo.get(c.next.id)} cùng khoá`, missing: false });
+      add(c.next.id, { keys: ["key"], msg: `${what} với dòng ${rowNo.get(c.cur.id)} cùng khoá`, missing: false });
+    }
+    const out: RowErrors[] = [];
+    entries.forEach((e, i) => {
+      const ps = probs.get(e.id);
+      if (ps?.length) out.push({ id: String(e.id), n: i + 1, where: "", problems: uniqProblems(ps) });
+    });
+    return out;
+  };
+  // Kiểm ngay khi đang nhập/dán (300ms sau lần sửa cuối) — trước lần Xác nhận đầu chỉ báo ô "chưa nhận" (mẫu chung `live`)
+  useEffect(() => {
+    if (!open || isReadOnly) return;
+    const t = setTimeout(() => rowErrors.live(computeRowErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isReadOnly, entries, viewCols]);
+
   if (!open) return null;
 
   const addEntry = () =>
@@ -699,28 +789,31 @@ export function SurveyStandardAddModal({
       return next;
     });
 
-  const validate = (): string | null => {
+  /** Lỗi chung (không gắn dòng) — vẫn hiện ở khung lỗi cuối biểu như cũ; lỗi theo dòng ở `computeRowErrors`. */
+  const globalError = (): string | null => {
     if (entries.length === 0) return "Chưa có dòng nào.";
     if (mode === "copy" && `${year}-${month}` === sourcePeriodRef.current) return `Chọn tháng/năm khác tháng nguồn (${pad2(month)}/${year}) để sao chép.`;
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      if (!e.composedKey.trim()) {
-        return `Dòng ${i + 1}: chưa đủ thông tin để ghép khoá "Nhóm vỉa + Máy xúc".`;
-      }
-      if (!e.effectiveFrom || !e.effectiveTo) {
-        return `Dòng ${i + 1}: chưa chọn đủ ngày.`;
-      }
-      if (e.effectiveFrom > e.effectiveTo) {
-        return `Dòng ${i + 1}: "Từ ngày" phải trước "Đến ngày".`;
-      }
-    }
-    return findContiguityIssue(entries);
+    return null;
   };
 
   const handleSubmit = async () => {
-    const msg = validate();
+    const msg = globalError();
     if (msg) {
       setError(msg);
+      return;
+    }
+    // 2026-12-05 (chủ dự án: "khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên", "ghi dòng số: lỗi nhé"): kiểm MỌI dòng, báo đủ
+    // (kể cả ô thiếu) ở khung lỗi phía trên bảng + tô đỏ, nháy ô lỗi
+    const errs = computeRowErrors(true);
+    rowErrors.submit(errs);
+    if (errs.length > 0) {
+      setError(null);
+      const e0 = errs[0];
+      toast.error(
+        errs.length === 1
+          ? `Dòng ${e0.n}: ${e0.problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
+      );
       return;
     }
     setError(null);
@@ -989,8 +1082,15 @@ export function SurveyStandardAddModal({
             <TableLayoutButton layout={layout} columns={editCols} />
           </div>
 
+          {/* 2026-12-05: khung lỗi theo dòng (mẫu chung) ngay trên bảng — bấm một dòng lỗi để tới đúng dòng đó */}
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginBottom: 8 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
+
           {/* bảng tự cuộn trong khung riêng → tiêu đề dính sát mép trên khung, không hở (cuộn bằng thanh của chính khung bảng) */}
-          <div className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: isFullscreen ? "calc(100vh - 330px)" : "calc(100vh - 370px)" }}>
+          <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: isFullscreen ? "calc(100vh - 330px)" : "calc(100vh - 370px)" }}>
             <table
               className={`entry-table entry-clean ${layout.tableClass}`}
               style={{ tableLayout: "fixed", width: STT_W + shownTotal, minWidth: 0 }}
@@ -1047,6 +1147,7 @@ export function SurveyStandardAddModal({
                     onFieldChange={(field, value) => setField(e.id, field, value)}
                     rowProps={isReadOnly ? undefined : dnd.rowProps(i)}
                     dragHandleProps={isReadOnly ? undefined : dnd.handleProps(i)}
+                    rowErrors={rowErrors}
                   />
                 ))}
               </tbody>
@@ -1114,6 +1215,7 @@ function EntryRow({
   onFieldChange,
   rowProps,
   dragHandleProps,
+  rowErrors,
 }: {
   entry: Entry;
   index: number;
@@ -1135,17 +1237,22 @@ function EntryRow({
   /** kéo thả đổi vị trí dòng (chỉ create/edit): thuộc tính của `<tr>` và của tay nắm ở ô STT */
   rowProps?: React.HTMLAttributes<HTMLTableRowElement>;
   dragHandleProps?: React.HTMLAttributes<HTMLElement>;
+  /** 2026-12-05: lỗi theo dòng (mẫu chung FlatRowErrors) — tô đỏ STT + ô lỗi của dòng này */
+  rowErrors: FlatRowErrorsApi;
 }) {
+  const rid = String(entry.id);
+  const ce = (k: string) => errTd(rowErrors.cellProps(rid, k));
+  const st = errStt(rowErrors.sttProps(rid), { textAlign: "center", paddingTop: readOnly ? 12 : 9 });
   return (
-    <tr {...rowProps}>
-      <td style={{ textAlign: "center", paddingTop: readOnly ? 12 : 9 }}>
+    <tr {...rowProps} data-row-id={rid}>
+      <td {...st}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2 }}>
           {dragHandleProps && (
             <span className="dnd-handle" {...dragHandleProps} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
               <DIcon name="grip" />
             </span>
           )}
-          <span style={{ fontWeight: 700, color: "#5b6f8f", minWidth: 18 }}>{index + 1}</span>
+          <span style={{ fontWeight: 700, color: st.title ? "#fff" : "#5b6f8f", minWidth: 18 }}>{index + 1}</span>
           {!readOnly && !lockRows && (
             <span className="time-actions">
               <button className="icon-mini" onClick={onAddBelow} title="Thêm dòng vào bên dưới" aria-label="Thêm dòng vào bên dưới">
@@ -1172,7 +1279,7 @@ function EntryRow({
         </>
       ) : (
         <>
-          <td hidden={hidden.has("seamGroup")}>
+          <td hidden={hidden.has("seamGroup")} {...ce("seamGroup")}>
             <select className="field" value={entry.seamGroup} onChange={(e) => onFieldChange("seamGroup", e.target.value)}>
               <option value="">—</option>
               {codeOptions(seamGroups, entry.seamGroup).map((o) => (
@@ -1182,7 +1289,7 @@ function EntryRow({
               ))}
             </select>
           </td>
-          <td hidden={hidden.has("benchGroup")}>
+          <td hidden={hidden.has("benchGroup")} {...ce("benchGroup")}>
             <input
               className="field"
               type="number"
@@ -1192,7 +1299,7 @@ function EntryRow({
               placeholder="75"
             />
           </td>
-          <td hidden={hidden.has("excavator")}>
+          <td hidden={hidden.has("excavator")} {...ce("excavator")}>
             <select className="field" value={entry.excavator} onChange={(e) => onFieldChange("excavator", e.target.value)}>
               <option value="">—</option>
               {excavators.map((m) => (
@@ -1202,7 +1309,7 @@ function EntryRow({
               ))}
             </select>
           </td>
-          <td hidden={hidden.has("mudMark")}>
+          <td hidden={hidden.has("mudMark")} {...ce("mudMark")}>
             <select className="field" value={entry.mudMark} onChange={(e) => onFieldChange("mudMark", e.target.value)}>
               <option value="">—</option>
               {/* giá trị cũ gõ tay chưa có trong danh mục Ký hiệu bùn vẫn được giữ để không mất dữ liệu */}
@@ -1214,7 +1321,7 @@ function EntryRow({
               ))}
             </select>
           </td>
-          <td hidden={hidden.has("excavationArea")}>
+          <td hidden={hidden.has("excavationArea")} {...ce("excavationArea")}>
             <select className="field" value={entry.excavationArea} onChange={(e) => onFieldChange("excavationArea", e.target.value)}>
               <option value="">—</option>
               {excavationAreas.map((a) => (
@@ -1224,7 +1331,7 @@ function EntryRow({
               ))}
             </select>
           </td>
-          <td hidden={hidden.has("suffix")}>
+          <td hidden={hidden.has("suffix")} {...ce("suffix")}>
             <select className="field" value={entry.suffix} onChange={(e) => onFieldChange("suffix", e.target.value)}>
               <option value="">—</option>
               {/* giá trị cũ gõ tay chưa có trong danh mục Hậu tố vẫn được giữ để không mất dữ liệu */}
@@ -1240,7 +1347,7 @@ function EntryRow({
       )}
 
       {/* Cột Khoá — luôn hiện ngay cạnh sáu ô ghép, không phải cuộn ngang mới thấy */}
-      <td hidden={hidden.has("key")} style={{ paddingTop: 11 }}>
+      <td hidden={hidden.has("key")} {...errTd(rowErrors.cellProps(rid, "key"), "", { paddingTop: 11 })}>
         <span style={{ wordBreak: "break-all", fontFamily: "monospace", fontSize: 12, fontWeight: 700, color: "#0954c7" }}>
           {entry.composedKey || (
             <span style={{ fontFamily: "Arial, Helvetica, sans-serif", fontStyle: "italic", fontWeight: 400, color: "#8aa0bd" }}>(chưa đủ thông tin)</span>
@@ -1248,23 +1355,23 @@ function EntryRow({
         </span>
       </td>
 
-      <NumCell hidden={hidden.has("earthM3")} readOnly={readOnly} value={entry.earthM3} onChange={(v) => onFieldChange("earthM3", v)} />
-      <NumCell hidden={hidden.has("earthDesignVolume")} readOnly={readOnly} value={entry.earthDesignVolume} onChange={(v) => onFieldChange("earthDesignVolume", v)} />
-      <NumCell hidden={hidden.has("earthDeviation")} readOnly={readOnly} value={entry.earthDeviation} onChange={(v) => onFieldChange("earthDeviation", v)} />
-      <NumCell hidden={hidden.has("earthTon")} readOnly={readOnly} value={entry.earthTon} onChange={(v) => onFieldChange("earthTon", v)} />
-      <NumCell hidden={hidden.has("earthHaulDistance")} readOnly={readOnly} value={entry.earthHaulDistance} onChange={(v) => onFieldChange("earthHaulDistance", v)} />
-      <NumCell hidden={hidden.has("earthBulkDensity")} readOnly={readOnly} value={entry.earthBulkDensity} onChange={(v) => onFieldChange("earthBulkDensity", v)} />
-      <NumCell hidden={hidden.has("earthTkm")} readOnly={readOnly} value={entry.earthTkm} onChange={(v) => onFieldChange("earthTkm", v)} />
+      <NumCell hidden={hidden.has("earthM3")} tdProps={ce("earthM3")} readOnly={readOnly} value={entry.earthM3} onChange={(v) => onFieldChange("earthM3", v)} />
+      <NumCell hidden={hidden.has("earthDesignVolume")} tdProps={ce("earthDesignVolume")} readOnly={readOnly} value={entry.earthDesignVolume} onChange={(v) => onFieldChange("earthDesignVolume", v)} />
+      <NumCell hidden={hidden.has("earthDeviation")} tdProps={ce("earthDeviation")} readOnly={readOnly} value={entry.earthDeviation} onChange={(v) => onFieldChange("earthDeviation", v)} />
+      <NumCell hidden={hidden.has("earthTon")} tdProps={ce("earthTon")} readOnly={readOnly} value={entry.earthTon} onChange={(v) => onFieldChange("earthTon", v)} />
+      <NumCell hidden={hidden.has("earthHaulDistance")} tdProps={ce("earthHaulDistance")} readOnly={readOnly} value={entry.earthHaulDistance} onChange={(v) => onFieldChange("earthHaulDistance", v)} />
+      <NumCell hidden={hidden.has("earthBulkDensity")} tdProps={ce("earthBulkDensity")} readOnly={readOnly} value={entry.earthBulkDensity} onChange={(v) => onFieldChange("earthBulkDensity", v)} />
+      <NumCell hidden={hidden.has("earthTkm")} tdProps={ce("earthTkm")} readOnly={readOnly} value={entry.earthTkm} onChange={(v) => onFieldChange("earthTkm", v)} />
 
       {hasCoal && (
         <>
-          <NumCell hidden={hidden.has("coalM3")} readOnly={readOnly} value={entry.coalM3} onChange={(v) => onFieldChange("coalM3", v)} />
-          <NumCell hidden={hidden.has("coalBulkDensity")} readOnly={readOnly} value={entry.coalBulkDensity} onChange={(v) => onFieldChange("coalBulkDensity", v)} />
-          <NumCell hidden={hidden.has("coalTon")} readOnly={readOnly} value={entry.coalTon} onChange={(v) => onFieldChange("coalTon", v)} />
-          <NumCell hidden={hidden.has("coalDesignVolume")} readOnly={readOnly} value={entry.coalDesignVolume} onChange={(v) => onFieldChange("coalDesignVolume", v)} />
-          <NumCell hidden={hidden.has("coalDeviation")} readOnly={readOnly} value={entry.coalDeviation} onChange={(v) => onFieldChange("coalDeviation", v)} />
-          <NumCell hidden={hidden.has("coalHaulDistance")} readOnly={readOnly} value={entry.coalHaulDistance} onChange={(v) => onFieldChange("coalHaulDistance", v)} />
-          <NumCell hidden={hidden.has("coalTkm")} readOnly={readOnly} value={entry.coalTkm} onChange={(v) => onFieldChange("coalTkm", v)} />
+          <NumCell hidden={hidden.has("coalM3")} tdProps={ce("coalM3")} readOnly={readOnly} value={entry.coalM3} onChange={(v) => onFieldChange("coalM3", v)} />
+          <NumCell hidden={hidden.has("coalBulkDensity")} tdProps={ce("coalBulkDensity")} readOnly={readOnly} value={entry.coalBulkDensity} onChange={(v) => onFieldChange("coalBulkDensity", v)} />
+          <NumCell hidden={hidden.has("coalTon")} tdProps={ce("coalTon")} readOnly={readOnly} value={entry.coalTon} onChange={(v) => onFieldChange("coalTon", v)} />
+          <NumCell hidden={hidden.has("coalDesignVolume")} tdProps={ce("coalDesignVolume")} readOnly={readOnly} value={entry.coalDesignVolume} onChange={(v) => onFieldChange("coalDesignVolume", v)} />
+          <NumCell hidden={hidden.has("coalDeviation")} tdProps={ce("coalDeviation")} readOnly={readOnly} value={entry.coalDeviation} onChange={(v) => onFieldChange("coalDeviation", v)} />
+          <NumCell hidden={hidden.has("coalHaulDistance")} tdProps={ce("coalHaulDistance")} readOnly={readOnly} value={entry.coalHaulDistance} onChange={(v) => onFieldChange("coalHaulDistance", v)} />
+          <NumCell hidden={hidden.has("coalTkm")} tdProps={ce("coalTkm")} readOnly={readOnly} value={entry.coalTkm} onChange={(v) => onFieldChange("coalTkm", v)} />
         </>
       )}
 
@@ -1279,9 +1386,22 @@ function EntryRow({
   );
 }
 
-function NumCell({ value, onChange, readOnly, hidden }: { value: string; onChange: (v: string) => void; readOnly?: boolean; hidden?: boolean }) {
+function NumCell({
+  value,
+  onChange,
+  readOnly,
+  hidden,
+  tdProps,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  readOnly?: boolean;
+  hidden?: boolean;
+  /** 2026-12-05: thuộc tính ô lỗi theo mẫu chung (`errTd`) */
+  tdProps?: ReturnType<typeof errTd>;
+}) {
   return (
-    <td hidden={hidden}>
+    <td hidden={hidden} {...tdProps}>
       {readOnly ? (
         <span className="entry-text">{value || "—"}</span>
       ) : (

@@ -11,6 +11,8 @@ import { ColResizer, TableLayoutButton, useTableLayout, type LayoutColumn } from
 import { ColumnsMenuButton } from "../design/ViewGrid";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
 import type { CatalogField } from "../types";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
 import { versionLabelOf } from "../vehicleoutput/VehicleOutputYearTable";
@@ -181,6 +183,10 @@ export function FuelAdjustAddModal({
   const [quickOpen, setQuickOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): mẫu báo lỗi theo dòng dùng chung (FlatRowErrors);
+  // khoá dòng = `id` sẵn có (cố định khi sửa / kéo thả)
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
 
   const idRef = useRef(0);
   const nextId = () => ++idRef.current;
@@ -207,6 +213,7 @@ export function FuelAdjustAddModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    rowErrors.clear();
     setAreaGroups(["CS"]);
     if (mode !== "create" && sourceVersions && sourceVersions.length > 0) {
       const first = sourceVersions[0];
@@ -285,6 +292,55 @@ export function FuelAdjustAddModal({
     setRows(d.rows.length ? d.rows.map((r) => ({ ...r, id: nextId() })) : [blankRow()]);
   };
 
+  /**
+   * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm MỌI dòng, gom đủ lỗi
+   * theo số dòng (STT) + cột. Chưa chọn Chủng loại xe / Chất lượng / Phân loại = "thiếu" (chỉ báo khi Xác nhận); hệ số không phải
+   * số, dòng trùng nhau, giá trị không có trong danh mục (chỉ khi Thêm mới — Sửa/Sao chép giữ giá trị cũ để không mất dữ liệu) = báo ngay.
+   */
+  const computeErrors = (): RowErrors[] => {
+    const keyOfRow = (r: Row) => r.rawKey ?? rowKeyOf(r.vehicleCode, r.rankCode, r.classification as FuelAdjustClassification);
+    const complete = (r: Row) => !!r.rawKey || (!!r.vehicleCode && !!r.rankCode && !!r.classification);
+    const keys = rows.map((r) => (complete(r) ? keyOfRow(r) : ""));
+    return rows
+      .map((r, i): RowErrors => {
+        const p: RowProblem[] = [];
+        if (!r.rawKey) {
+          if (!r.vehicleCode) p.push({ keys: ["vehicle"], msg: "thiếu Chủng loại xe" });
+          else if (mode === "create" && vehicles.length && !vehicles.some((v) => v.code === r.vehicleCode))
+            p.push({ keys: ["vehicle"], msg: `Chủng loại xe «${r.vehicleCode}» không có trong danh mục` });
+          if (!r.rankCode) p.push({ keys: ["rank"], msg: "thiếu Chất lượng" });
+          else if (mode === "create" && !QUALITY_OPTIONS.includes(r.rankCode))
+            p.push({ keys: ["rank"], msg: `Chất lượng «${r.rankCode}» phải là A, B hoặc C` });
+          if (!r.classification) p.push({ keys: ["cls"], msg: "thiếu Phân loại" });
+          else if (mode === "create" && classOptionsRaw.length && !classOptionList.some((c) => c.value === r.classification))
+            p.push({ keys: ["cls"], msg: `Phân loại «${r.classification}» không có trong danh mục` });
+        }
+        // Khoá chỉ lấy CHỮ ĐẦU của mã hạng, nên "C" và "C1" cho ra cùng một dòng — báo trùng (đánh dấu mọi dòng liên quan)
+        if (keys[i]) {
+          const others = keys.map((k, j) => (j !== i && k === keys[i] ? j + 1 : 0)).filter(Boolean);
+          if (others.length)
+            p.push({ keys: r.rawKey ? ["vehicle"] : ["vehicle", "rank", "cls"], msg: `trùng Chủng loại xe + Chất lượng + Phân loại với dòng ${others.join(", ")}` });
+        }
+        areaGroups.forEach((a) =>
+          r.months[a].forEach((m, mi) => {
+            const raw = String(m ?? "").trim();
+            if (raw && Number.isNaN(Number(raw.replace(",", "."))))
+              p.push({ keys: [faKey(a, `m${mi + 1}`)], msg: `Tháng ${mi + 1}${areaGroups.length > 1 ? ` — ${a}` : ""}: «${raw}» không phải số` });
+          }),
+        );
+        return { id: String(r.id), n: i + 1, where: "", problems: p };
+      })
+      .filter((e) => e.problems.length > 0);
+  };
+
+  // kiểm ngay khi nhập (300ms sau khi ngừng gõ) — trước lần Xác nhận đầu chỉ báo ô sai, chưa báo ô thiếu
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, rows, areaGroups, mode, vehicles, classOptionsRaw]);
+
   if (!open) return null;
 
   const isEdit = mode === "editYear";
@@ -358,6 +414,7 @@ export function FuelAdjustAddModal({
     setVersionId(id);
     loadGrid(g);
     setError(null);
+    rowErrors.clear();
   };
 
   /** Nhập nhanh (ảnh/Excel): mỗi dòng nguồn = Chủng loại xe, Chất lượng, Phân loại, rồi 12 tháng (cột "HSNL điều chỉnh" phía sau tự bỏ qua) — vào nhóm khu vực chọn ĐẦU TIÊN. */
@@ -384,14 +441,8 @@ export function FuelAdjustAddModal({
       return [...(untouched ? [] : prev), ...added];
     });
 
+  /** Lỗi chung (không gắn với dòng) — lỗi theo dòng đã kiểm ở computeErrors. */
   const validate = (): string | null => {
-    if (rows.some((r) => !r.rawKey && (!r.vehicleCode || !r.rankCode || !r.classification)))
-      return "Có dòng chưa chọn đủ Chủng loại xe (NL) + Chất lượng + Phân loại.";
-    const keys = rows.map(keyOf);
-    // Khoá chỉ lấy CHỮ ĐẦU của mã hạng, nên "C" và "C1" cho ra cùng một dòng
-    // — báo trùng ở đây thay vì để hai dòng âm thầm đè lên nhau khi lưu.
-    if (new Set(keys).size !== keys.length)
-      return "Có dòng bị trùng nhau (cùng Chủng loại xe + chữ đầu Chất lượng + Phân loại).";
     if (!isEdit) {
       const hasAnyValue = rows.some((r) => areaGroups.some((a) => hasValueIn(r, a)));
       if (!hasAnyValue) return "Chưa nhập hệ số tháng nào.";
@@ -402,6 +453,17 @@ export function FuelAdjustAddModal({
   };
 
   const handleSubmit = async () => {
+    const errs = computeErrors();
+    rowErrors.submit(errs); // báo đủ (kể cả ô thiếu) + nháy đỏ
+    if (errs.length) {
+      setError(null);
+      toast.error(
+        errs.length === 1
+          ? `Dòng ${errs[0].n}: ${errs[0].problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu.`,
+      );
+      return;
+    }
     const msg = validate();
     if (msg) {
       setError(msg);
@@ -590,7 +652,11 @@ export function FuelAdjustAddModal({
             <TableLayoutButton layout={layout} columns={faCols} />
           </div>
 
-          <div className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 340px)" }}>
+          {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi theo dòng ngay trên bảng — bấm một dòng lỗi để tới dòng đó */}
+          <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
+            <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+          </div>
+          <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 340px)" }}>
             <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
                 <col style={{ width: STT_W }} />
@@ -646,14 +712,28 @@ export function FuelAdjustAddModal({
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
                 {rows.map((r, ri) => {
+                  const rid = String(r.id);
+                  const sp = rowErrors.sttProps(rid);
+                  const rowErr = !!rowErrors.row(rid);
+                  // thuộc tính ô lỗi theo mẫu chung; nền đỏ nhạt đặt inline vì CSS .entry-clean tô nền hàng chẵn đè lớp bg-red-100
+                  const cell = (key: string, hidden?: boolean, extraClass?: string) => {
+                    const ep = rowErrors.cellProps(rid, key);
+                    return {
+                      ...ep,
+                      hidden,
+                      className: [extraClass, ep.className].filter(Boolean).join(" ") || undefined,
+                      style: { ...ep.style },
+                    };
+                  };
                   return (
-                    <tr key={r.id} {...dnd.rowProps(ri)}>
-                      <td style={{ textAlign: "center", paddingTop: 9 }}>
+                    <tr key={r.id} data-row-id={rid} {...dnd.rowProps(ri)}>
+                      {/* STT + nút thêm/xoá dòng đã ở đầu dòng (cạnh STT) */}
+                      <td {...sp} style={{ textAlign: "center", paddingTop: 9, ...sp.style }}>
                         <div className="entry-stt" style={{ justifyContent: "center" }}>
                           <span className="dnd-handle" {...dnd.handleProps(ri)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
                             <DIcon name="grip" />
                           </span>
-                          <span className="entry-stt-no">{ri + 1}</span>
+                          <span className="entry-stt-no" style={rowErr ? { color: "#fff" } : undefined}>{ri + 1}</span>
                           {!isEdit && (
                           <span className="time-actions">
                             <button className="icon-mini" title="Thêm dòng vào bên dưới" aria-label="Thêm dòng vào bên dưới" onClick={() => addRowAfter(r.id)}>
@@ -669,12 +749,12 @@ export function FuelAdjustAddModal({
                         </div>
                       </td>
                       {r.rawKey ? (
-                        <td colSpan={Math.max(1, shownIn(FA_KEY_COLS))} hidden={shownIn(FA_KEY_COLS) === 0} title="Dòng có khoá ngoài quy ước — giữ nguyên">
+                        <td colSpan={Math.max(1, shownIn(FA_KEY_COLS))} {...cell("vehicle", shownIn(FA_KEY_COLS) === 0)} title={rowErrors.cell(rid, "vehicle") ?? "Dòng có khoá ngoài quy ước — giữ nguyên"}>
                           <span className="entry-text" style={{ fontWeight: 700 }}>{r.rawKey}</span>
                         </td>
                       ) : (
                         <>
-                          <td hidden={hid("vehicle")}>
+                          <td {...cell("vehicle", hid("vehicle"))}>
                             <select className="field" value={r.vehicleCode} onChange={(e) => setRowField(r.id, "vehicleCode", e.target.value)}>
                               <option value="">Chọn xe</option>
                               {vehicleOptions(r.vehicleCode).map((v) => (
@@ -684,7 +764,7 @@ export function FuelAdjustAddModal({
                               ))}
                             </select>
                           </td>
-                          <td hidden={hid("rank")}>
+                          <td {...cell("rank", hid("rank"))}>
                             <select className="field" value={r.rankCode} onChange={(e) => setRowField(r.id, "rankCode", e.target.value)}>
                               <option value="">Chọn</option>
                               {rankOptions(r.rankCode).map((q) => (
@@ -694,7 +774,7 @@ export function FuelAdjustAddModal({
                               ))}
                             </select>
                           </td>
-                          <td hidden={hid("cls")}>
+                          <td {...cell("cls", hid("cls"))}>
                             <select className="field" value={r.classification} onChange={(e) => setRowField(r.id, "classification", e.target.value)}>
                               <option value="">Chọn</option>
                               {classOptionsOf(r.classification).map((c) => (
@@ -712,7 +792,7 @@ export function FuelAdjustAddModal({
                           <Fragment key={a}>
                             <td hidden={hid(faKey(a, "yearly"))} className="fa-avg">{avg !== null ? avg.toFixed(2) : ""}</td>
                             {r.months[a].map((m, mi) => (
-                              <td key={mi} hidden={hid(faKey(a, `m${mi + 1}`))}>
+                              <td key={mi} {...cell(faKey(a, `m${mi + 1}`), hid(faKey(a, `m${mi + 1}`)))}>
                                 <input
                                   className="field"
                                   style={{ textAlign: "center" }}

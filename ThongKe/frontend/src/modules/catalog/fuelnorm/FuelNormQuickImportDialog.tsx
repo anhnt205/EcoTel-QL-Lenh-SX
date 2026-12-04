@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import DIcon from "../design/DIcon";
 import { recognizeImage } from "../design/ocr";
 import { useQuickImportPaste } from "../design/useQuickImportPaste";
@@ -160,23 +162,24 @@ export function FuelNormQuickImportDialog({
     () =>
       dataRows.flatMap((_, i) => {
         if (dropped.has(i)) return [];
-        const problems: string[] = [];
+        // 2026-12-05: mỗi lỗi kèm khoá ô (= chỉ số cột nguồn, chuỗi) cho mẫu báo lỗi chung; trống = lỗi chung của dòng (tô STT)
+        const problems: RowProblem[] = [];
         const badCells = new Set<number>();
         let slope: string | null = null;
         if (distCol >= 0) {
           const dv = cellOf(i, distCol).trim();
           if (dv && normSlope(dv) == null) {
             badCells.add(distCol);
-            problems.push(`Cung độ "${dv}" không phải số`);
+            problems.push({ msg: `Cung độ "${dv}" không phải số`, keys: [String(distCol)] });
           }
         }
-        if (slopeCol < 0) problems.push("Chưa có cột Độ dốc");
+        if (slopeCol < 0) problems.push({ msg: "Chưa có cột Độ dốc" });
         else {
           const sv = cellOf(i, slopeCol).trim();
           slope = sv ? normSlope(sv) : null;
           if (slope == null) {
             badCells.add(slopeCol);
-            problems.push(sv ? `Độ dốc "${sv}" không phải số` : "Thiếu Độ dốc");
+            problems.push({ msg: sv ? `Độ dốc "${sv}" không phải số` : "Thiếu Độ dốc", keys: [String(slopeCol)] });
           }
         }
         const own: { col: string; value: string }[] = [];
@@ -186,10 +189,10 @@ export function FuelNormQuickImportDialog({
           const n = parseNum(v);
           if (n == null) {
             badCells.add(c.j);
-            problems.push(`${c.key} "${v}" không phải số`);
+            problems.push({ msg: `${c.key} "${v}" không phải số`, keys: [String(c.j)] });
           } else own.push({ col: c.key!, value: n });
         });
-        if (own.length === 0 && badCells.size === 0) problems.push("Dòng không có giá trị nào");
+        if (own.length === 0 && badCells.size === 0) problems.push({ msg: "Dòng không có giá trị nào" });
         return [{ i, slope, own, badCells, problems, ok: problems.length === 0 }];
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -197,6 +200,22 @@ export function FuelNormQuickImportDialog({
   );
   const okCount = checks.filter((c) => c.ok).length;
   const badCount = checks.length - okCount;
+
+  // 2026-12-05 (chủ dự án: "trường nào chưa nhận được cũng nháy đỏ", "ghi dòng số: lỗi nhé", "tương tự … nhập liệu thông minh nữa"):
+  // MẪU BÁO LỖI CHUNG (FlatRowErrors) cho LỖI THEO DÒNG — dữ liệu đã dán xong nên báo ĐỦ (kể cả ô thiếu); mỗi lần kết quả đổi thì ô lỗi
+  // nháy đỏ lại. id dòng = vị trí dòng trong dữ liệu nguồn; số dòng = STT đang hiện; khoá ô = chỉ số cột nguồn.
+  // Lỗi theo CỘT (tiêu đề không nhận ra / trùng) giữ danh sách riêng dưới bảng.
+  const rowErrors = useFlatRowErrors();
+  const tableRef = useRef<HTMLDivElement>(null);
+  const errs = useMemo<RowErrors[]>(
+    () => checks.flatMap((c): RowErrors[] => (c.ok ? [] : [{ id: String(c.i), n: c.i + 1, where: "", problems: c.problems }])),
+    [checks],
+  );
+  const errSig = JSON.stringify(errs);
+  useEffect(() => {
+    rowErrors.submit(errs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errSig]);
 
   const load = (all: string[][]) => {
     const data = all.filter((r) => r.some((c) => c !== ""));
@@ -250,6 +269,7 @@ export function FuelNormQuickImportDialog({
     setEdits({});
     setDropped(new Set());
     setError(null);
+    rowErrors.clear();
   };
   const toggleTick = (key: string) => {
     setTicked((prev) => {
@@ -416,11 +436,17 @@ export function FuelNormQuickImportDialog({
                   })}
                 </div>
               )}
-              <div style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
+              {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi chung "Dòng N: lỗi" phía TRÊN bảng, bấm để tới dòng */}
+              <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
+                <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableRef.current, id)} />
+              </div>
+              <div ref={tableRef} style={{ overflow: "auto", maxHeight: "52vh", border: "1px solid #8fa9cc", borderRadius: 8 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%", minWidth: 300 + okValueCols.length * 130, background: "#fff" }}>
                   <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
                     <tr>
                       <th style={{ ...th, width: 44 }}>#</th>
+                      {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): nút bỏ dòng ngay sau STT */}
+                      <th style={{ ...th, width: 40 }} />
                       {distCol >= 0 && <th style={{ ...th, minWidth: 90 }}>Cung độ</th>}
                       <th style={{ ...th, minWidth: 110 }}>Độ dốc *</th>
                       {okValueCols.map((c) => (
@@ -428,15 +454,29 @@ export function FuelNormQuickImportDialog({
                           {c.key}
                         </th>
                       ))}
-                      <th style={{ ...th, width: 40 }} />
                     </tr>
                   </thead>
                   <tbody>
-                    {checks.map((c) => (
-                      <tr key={c.i}>
-                        <td style={{ ...td, textAlign: "center", ...(c.ok ? { color: "#5b6f8f" } : { color: "#b4172b", background: "#fdecee", fontWeight: 700 }) }}>{c.i + 1}</td>
+                    {checks.map((c) => {
+                      const id = String(c.i);
+                      const sp = rowErrors.sttProps(id);
+                      /** thuộc tính <td> ô theo mẫu báo lỗi chung, gộp với kiểu ô sẵn có */
+                      const tdErr = (j: number) => {
+                        const ep = rowErrors.cellProps(id, String(j));
+                        return { ...ep, style: { ...td, ...ep.style } };
+                      };
+                      return (
+                      <tr key={c.i} data-row-id={id}>
+                        <td {...sp} style={{ ...td, textAlign: "center", ...sp.style }}>
+                          {c.i + 1}
+                        </td>
+                        <td style={{ ...td, textAlign: "center" }}>
+                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setDropped((prev) => new Set(prev).add(c.i))}>
+                            <DIcon name="x" />
+                          </button>
+                        </td>
                         {distCol >= 0 && (
-                          <td style={td}>
+                          <td {...tdErr(distCol)}>
                             <input
                               className="field"
                               style={{ height: 30, width: "100%", ...(c.badCells.has(distCol) ? redCell : null) }}
@@ -445,7 +485,7 @@ export function FuelNormQuickImportDialog({
                             />
                           </td>
                         )}
-                        <td style={td}>
+                        <td {...tdErr(slopeCol)}>
                           <input
                             className="field"
                             style={{ height: 30, width: "100%", ...(c.badCells.has(slopeCol) ? redCell : null) }}
@@ -454,7 +494,7 @@ export function FuelNormQuickImportDialog({
                           />
                         </td>
                         {okValueCols.map((vc) => (
-                          <td key={vc.j} style={td}>
+                          <td key={vc.j} {...tdErr(vc.j)}>
                             <input
                               className="field"
                               style={{ height: 30, width: "100%", textAlign: "right", ...(c.badCells.has(vc.j) ? redCell : null) }}
@@ -463,13 +503,9 @@ export function FuelNormQuickImportDialog({
                             />
                           </td>
                         ))}
-                        <td style={{ ...td, textAlign: "center" }}>
-                          <button className="icon-mini x" aria-label="Bỏ dòng này" title="Bỏ dòng này" onClick={() => setDropped((prev) => new Set(prev).add(c.i))}>
-                            <DIcon name="x" />
-                          </button>
-                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -481,11 +517,6 @@ export function FuelNormQuickImportDialog({
                       {cs.length > 6 ? ", …" : ""}): {reason}
                     </li>
                   ))}
-                </ul>
-              )}
-              {badCount > 0 && (
-                <ul style={{ margin: "8px 0 0 18px", padding: 0, fontSize: 12, color: "#d82e40" }}>
-                  {checks.flatMap((c) => (c.ok ? [] : [<li key={c.i}>Dòng {c.i + 1}: {c.problems.join("; ")}</li>])).slice(0, 12)}
                 </ul>
               )}
             </>
