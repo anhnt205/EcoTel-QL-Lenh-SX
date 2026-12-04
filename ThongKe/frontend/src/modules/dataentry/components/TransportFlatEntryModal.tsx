@@ -18,7 +18,7 @@ import {
 } from "@/modules/dataentry/services/transportTripReportService";
 import { useTransportDraftStore } from "../store/useTransportDraftStore.ts";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
-import { validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
+import { transportSessionDraftSchema, validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
 import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, pasteColumnsFrom, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
@@ -30,6 +30,39 @@ import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumn
 import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLogic.ts";
 import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
+import { problemOf, stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
+import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+
+/** Trường của phiếu/chuyến khi kiểm (schema) → cột của bảng (để báo đúng tên cột + tô đỏ ô) — 2026-12-04. */
+const ISSUE_KEYS: Record<string, string[]> = {
+  workingDate: ["year", "month", "day"],
+  shift: ["shift"],
+  vehicleNo: ["vehicleNo"],
+  operatorBadgeNo: ["operatorBadgeNo"],
+  initialFuel: ["initialFuel"],
+  receivedFuel: ["receivedFuel"],
+  finalFuel: ["finalFuel"],
+  excavationArea: ["excavationArea"],
+  excavatorEquipment: ["excavatorEquipment"],
+  pickupLocation: ["pickupLocation"],
+  unloadLocationName: ["unloadLocationName"],
+  cargoType: ["cargoType"],
+  tripCount: ["tripCount"],
+  loadStatus: ["loadStatus"],
+  loadStatusNote: ["loadStatus"],
+  cargoGroup: ["auto_cargoGroup", "cargoType"],
+};
+/** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không tồn tại…") → cột. */
+const BUILD_KEYS: [RegExp, string[]][] = [
+  [/^Ca làm việc/i, ["shift"]],
+  [/^Số xe/i, ["vehicleNo"]],
+  [/^Số thẻ lương/i, ["operatorBadgeNo"]],
+  [/^Khu vực xúc/i, ["excavationArea"]],
+  [/^Máy xúc/i, ["excavatorEquipment"]],
+  [/^Nơi nhận tải/i, ["pickupLocation"]],
+  [/^Nơi dỡ tải/i, ["unloadLocationName"]],
+  [/^Loại hàng/i, ["cargoType"]],
+];
 
 /**
  * Form TẠO MỚI nhập liệu Vận tải — MỘT BẢNG PHẲNG, tạo nhiều dòng một lúc: mỗi dòng là một chuyến, các cột theo đúng thứ tự
@@ -350,7 +383,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
 
   // ── Lọc theo cột (2026-12-04, chủ dự án: "thêm cho tôi nút lọc ở từng cột trong biểu nhập liệu") — xem shared/flatRowFilter.ts
   const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
+  const rowErrors = useFlatRowErrors();
   const rowFilter = useFlatRowFilter(rows, (r, i, key) => {
+    if (key === ERROR_FILTER_KEY) return rowErrors.filterValue(r._id);
     const c = colByKey.get(key);
     if (!c) return "";
     const lead = rows[leaderIdx[i]] ?? r;
@@ -358,12 +393,19 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     return flatCellText(PER_VEHICLE.includes(key) ? lead : r, c, () => autoOf(r, key, lead));
   });
   useEffect(() => {
-    if (isOpen) rowFilter.clear();
+    if (isOpen) {
+      rowFilter.clear();
+      rowErrors.clear();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
-  const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
+  const setCell = useCallback((id: string, key: string, v: string) => {
+    rowErrors.clearRow(id); // sửa ô → bỏ tô đỏ dòng đó
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const addRow = useCallback(() => {
     // dòng mới kế thừa Năm/Tháng/Ngày/Ca của dòng cuối cho đỡ phải chọn lại
     setRows((prev) => {
@@ -618,6 +660,57 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     if (!v.success) throw new Error(`${label}: ${v.errorMsg}`);
     return buildTransportReportRequest(s, mastersAll());
   };
+  /**
+   * KIỂM TỪNG DÒNG trước khi lưu (2026-12-04, chủ dự án: "hiện lỗi ghi rõ dòng nào, thiếu trường gì ra"): báo theo SỐ DÒNG của
+   * bảng + TÊN CỘT, đủ mọi dòng lỗi (trước chỉ báo lỗi đầu tiên, theo số "Bản ghi #/chuyến #" của phiếu đã gom). Mỗi dòng được
+   * kiểm như một phiếu riêng (cùng schema + tra danh mục như lúc lưu); nhiên liệu/thẻ lương lấy theo dòng đầu của xe và chỉ báo
+   * lỗi ở dòng đầu đó.
+   */
+  const labelOfKeys = (keys: string[]) => (keys[0] === "year" ? "Năm/Tháng/Ngày" : (colByKey.get(keys[0])?.label ?? keys[0]));
+  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] =>
+    filled
+      .map(({ r, n }) => {
+        const i = n - 1;
+        const p: RowProblem[] = [];
+        if (!dateOf(r)) p.push({ keys: ["year", "month", "day"], msg: "Năm/Tháng/Ngày không hợp lệ" });
+        if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
+        if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
+        if (!r.cargoType.trim()) p.push({ keys: ["cargoType"], msg: "thiếu Chủng loại hàng" });
+        if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: "Ca xe chỉ được 1, 2 hoặc 3 (hoặc để trống)" });
+        if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
+          p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
+        if (p.length === 0) {
+          const li = leaderIdx[i] ?? i;
+          const lead = rows[li] ?? r;
+          const follower = li !== i;
+          const [s] = sessionsOf([recordOf({ ...r, ...Object.fromEntries(PER_VEHICLE.map((k) => [k, lead[k] ?? ""])) })]);
+          const res = transportSessionDraftSchema.safeParse(s);
+          if (!res.success) {
+            for (const iss of res.error.issues) {
+              const f = [...iss.path].reverse().find((x): x is string => typeof x === "string");
+              if (follower && f && PER_VEHICLE.includes(f)) continue; // báo ở dòng đầu của xe
+              const keys = f ? ISSUE_KEYS[f] : undefined;
+              if (f === "cargoGroup" && r.cargoType.trim())
+                p.push({ keys, msg: `thiếu Nhóm hàng — Chủng loại hàng «${r.cargoType}» chưa được gán Nhóm hàng trong danh mục` });
+              else if (f === "operatorBadgeNo") p.push({ keys, msg: "thiếu Thẻ lương" });
+              else p.push(keys ? problemOf(labelOfKeys(keys), stripLocation(iss.message), keys) : { msg: stripLocation(iss.message) });
+            }
+          } else {
+            try {
+              buildTransportReportRequest(s, mastersAll());
+            } catch (err) {
+              const m = stripLocation(err instanceof Error ? err.message : String(err));
+              const hit = BUILD_KEYS.find(([re]) => re.test(m));
+              if (!(follower && hit?.[1][0] === "operatorBadgeNo")) p.push({ keys: hit?.[1], msg: m });
+            }
+          }
+        }
+        const where = [r.vehicleNo.trim() && `xe ${r.vehicleNo.trim()}`, r.day && r.month && `${r.day}/${r.month}`, r.shift && `ca ${r.shift}`].filter(Boolean).join(", ");
+        return { id: r._id, n, where, problems: uniqProblems(p) };
+      })
+      .filter((e) => e.problems.length > 0);
+
   const saveEdit = async (filled: { r: FlatRow; n: number }[]) => {
     const tripUpdates: { tripId: number; s: TransportSessionDraft }[] = [];
     const updates: TransportReportBulkUpdateItem[] = [];
@@ -686,15 +779,16 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       toast.error("Chưa nhập dòng nào!");
       return;
     }
-    for (const { r, n } of filled) {
-      if (!dateOf(r)) return void toast.error(`Dòng ${n}: Năm/Tháng/Ngày không hợp lệ.`);
-      if (!r.shift.trim()) return void toast.error(`Dòng ${n}: chưa chọn Ca.`);
-      if (!r.vehicleNo.trim()) return void toast.error(`Dòng ${n}: chưa chọn Số xe.`);
-      if (!r.cargoType.trim()) return void toast.error(`Dòng ${n}: chưa chọn Chủng loại hàng.`);
-      if (!(Number(r.tripCount) >= 1)) return void toast.error(`Dòng ${n}: Số chuyến phải từ 1 trở lên.`);
-      if (normVehicleShift(r.vehicleShift) === null) return void toast.error(`Dòng ${n}: Ca xe chỉ được chọn 1, 2 hoặc 3 (hoặc để trống).`);
-      if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
-        return void toast.error(`Dòng ${n}: mức tải "Khác" cần ghi dạng x/y (vd 1/2).`);
+    // kiểm TẤT CẢ các dòng, báo theo số dòng + tên cột (khung đỏ phía trên bảng, ô lỗi tô đỏ)
+    const errs = rowErrorsOf(filled);
+    rowErrors.set(errs);
+    if (errs.length > 0) {
+      const e0 = errs[0];
+      return void toast.error(
+        errs.length === 1
+          ? `Dòng ${e0.n}: ${e0.problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
+      );
     }
     if (isEdit) return void saveEdit(filled);
     const records = filled.map(({ r }) => ({
@@ -860,6 +954,18 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
 
   const filledCount = rows.filter((r) => !isBlank(r)).length;
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
+  /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
+  const jumpToRow = (id: string) => {
+    const i = rows.findIndex((r) => r._id === id);
+    if (i < 0) return;
+    if (rowFilter.isHidden(rows[i])) rowFilter.clear();
+    setTimeout(() => {
+      const root = wrapRef.current;
+      const td = root?.querySelector<HTMLElement>(`td[data-r="${i}"][data-err]`) ?? root?.querySelector<HTMLElement>(`td[data-r="${i}"]`);
+      td?.scrollIntoView({ block: "center", inline: "center" });
+      td?.querySelector<HTMLElement>("input:not([type=checkbox]),select")?.focus();
+    }, 60);
+  };
 
   return (
     <>
@@ -912,6 +1018,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                 <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
+            <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
 
             <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
               {/* gợi ý cho các ô Năm/Tháng/Ngày/Ca (ô gõ, dán được) */}
@@ -951,12 +1058,15 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                 >
                   {rows.map((r, i) => rowFilter.isHidden(r) ? null : (
                     <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
-                      <td className={`${bd} px-1 py-1 text-center text-gray-500`}>{i + 1}</td>
-                      {cols.map((c, ci) => (
-                        <td key={c.key} data-r={i} data-c={ci} className={`${bd} px-1 py-1`}>
-                          {renderCell(r, c, i)}
-                        </td>
-                      ))}
+                      <td className={`${bd} px-1 py-1 text-center ${rowErrors.row(r._id) ? "bg-red-500 text-white font-bold" : "text-gray-500"}`} title={rowErrors.row(r._id)}>{i + 1}</td>
+                      {cols.map((c, ci) => {
+                        const err = rowErrors.cell(r._id, c.key);
+                        return (
+                          <td key={c.key} data-r={i} data-c={ci} data-err={err ? "1" : undefined} title={err} className={`${bd} px-1 py-1 ${err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : ""}`}>
+                            {renderCell(r, c, i)}
+                          </td>
+                        );
+                      })}
                       <td className={`${bd} px-1 py-1`}>
                         <div className="flex items-center justify-center gap-1">
                           <button type="button" title="Nhân đôi dòng / chép sang dòng khác…" onClick={(e) => openPop(e, "rowMenu", i)} className="p-1 rounded hover:bg-blue-100 text-blue-700">

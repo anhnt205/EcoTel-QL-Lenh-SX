@@ -31,6 +31,19 @@ import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } fr
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
 import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
+import { stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
+import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+
+/** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không có trong danh mục") → cột (để tô đỏ ô) — 2026-12-04. */
+const BUILD_KEYS: [RegExp, string[]][] = [
+  [/^Số xe/i, ["vehicleNo"]],
+  [/^Chủng loại hàng/i, ["material"]],
+  [/^Khu vực xúc/i, ["area"]],
+  [/^Nơi nhận tải/i, ["receivingPoint"]],
+  [/^Nơi dỡ tải/i, ["unloadingPoint"]],
+  [/^Ca/i, ["shift"]],
+  [/^Máy xúc/i, ["excavator"]],
+];
 
 /**
  * Form nhập liệu Khai thác — 2026-11-30 (chủ dự án, chốt cuối: "hiển thị trường nhập như phân loại, theo cách ban đầu" +
@@ -453,17 +466,26 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
 
   // ── Lọc theo cột (2026-12-04, chủ dự án: "thêm cho tôi nút lọc ở từng cột trong biểu nhập liệu") — xem shared/flatRowFilter.ts
   const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
+  const rowErrors = useFlatRowErrors();
   const rowFilter = useFlatRowFilter(rows, (r, _i, key) => {
+    if (key === ERROR_FILTER_KEY) return rowErrors.filterValue(r._id);
     const c = colByKey.get(key);
     return c ? flatCellText(r, c, () => autoOf(r, key)) : "";
   });
   useEffect(() => {
-    if (isOpen) rowFilter.clear();
+    if (isOpen) {
+      rowFilter.clear();
+      rowErrors.clear();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
-  const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
+  const setCell = useCallback((id: string, key: string, v: string) => {
+    rowErrors.clearRow(id); // sửa ô → bỏ tô đỏ dòng đó
+    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const inheritOf = (last?: FlatRow) => (last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {});
   const addRow = useCallback(() => {
     setRows((prev) => [...prev, newRow(inheritOf(prev[prev.length - 1]))]);
@@ -707,19 +729,52 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     return [...m.values()];
   };
 
+  /**
+   * KIỂM TỪNG DÒNG trước khi lưu (2026-12-04, chủ dự án: "hiện lỗi ghi rõ dòng nào, thiếu trường gì ra"): báo theo SỐ DÒNG của
+   * bảng + TÊN CỘT, đủ mọi dòng lỗi (trước chỉ báo lỗi đầu tiên). Dòng đủ ô bắt buộc thì thử dựng phiếu riêng cho dòng đó (tra
+   * danh mục y như lúc lưu) để bắt các giá trị không có trong danh mục.
+   */
+  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] =>
+    filled
+      .map(({ r, n }) => {
+        const p: RowProblem[] = [];
+        if (!dateOf(r)) p.push({ keys: ["year", "month", "day"], msg: "Năm/Tháng/Ngày không hợp lệ" });
+        if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
+        if (!r.excavator.trim()) p.push({ keys: ["excavator"], msg: "thiếu Máy xúc" });
+        if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
+        if (!r.material.trim()) p.push({ keys: ["material"], msg: "thiếu Chủng loại hàng" });
+        if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
+          p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
+        if (p.length === 0) {
+          try {
+            reportOf([{ r, n }]);
+          } catch (err) {
+            const m = stripLocation(err instanceof Error ? err.message : String(err));
+            p.push({ keys: BUILD_KEYS.find(([re]) => re.test(m))?.[1], msg: m });
+          }
+        }
+        const where = [r.vehicleNo.trim() && `xe ${r.vehicleNo.trim()}`, r.excavator.trim() && `máy ${r.excavator.trim()}`, r.day && r.month && `${r.day}/${r.month}`, r.shift && `ca ${r.shift}`]
+          .filter(Boolean)
+          .join(", ");
+        return { id: r._id, n, where, problems: uniqProblems(p) };
+      })
+      .filter((e) => e.problems.length > 0);
+
   // ── Lưu ─────────────────────────────────────────────────────────────────────────────
   const handleSave = async (andAddNew: boolean) => {
     const filled = rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r));
     if (filled.length === 0) return void toast.error("Chưa nhập dòng nào!");
-    for (const { r, n } of filled) {
-      if (!dateOf(r)) return void toast.error(`Dòng ${n}: Năm/Tháng/Ngày không hợp lệ.`);
-      if (!r.shift.trim()) return void toast.error(`Dòng ${n}: chưa chọn Ca.`);
-      if (!r.excavator.trim()) return void toast.error(`Dòng ${n}: chưa chọn Máy xúc.`);
-      if (!r.vehicleNo.trim()) return void toast.error(`Dòng ${n}: chưa chọn Số xe.`);
-      if (!r.material.trim()) return void toast.error(`Dòng ${n}: chưa chọn Chủng loại hàng.`);
-      if (!(Number(r.tripCount) >= 1)) return void toast.error(`Dòng ${n}: Số chuyến phải từ 1 trở lên.`);
-      if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
-        return void toast.error(`Dòng ${n}: Roda "Khác" cần ghi dạng x/y (vd 1/2).`);
+    // kiểm TẤT CẢ các dòng, báo theo số dòng + tên cột (khung đỏ phía trên bảng, ô lỗi tô đỏ)
+    const errs = rowErrorsOf(filled);
+    rowErrors.set(errs);
+    if (errs.length > 0) {
+      const e0 = errs[0];
+      return void toast.error(
+        errs.length === 1
+          ? `Dòng ${e0.n}: ${e0.problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
+      );
     }
 
     const tripUpdates: { tripId: number; r: FlatRow; n: number }[] = [];
@@ -865,6 +920,18 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   };
 
   const filledCount = rows.filter((r) => !isBlank(r)).length;
+  /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
+  const jumpToRow = (id: string) => {
+    const i = rows.findIndex((r) => r._id === id);
+    if (i < 0) return;
+    if (rowFilter.isHidden(rows[i])) rowFilter.clear();
+    setTimeout(() => {
+      const root = wrapRef.current;
+      const td = root?.querySelector<HTMLElement>(`td[data-r="${i}"][data-err]`) ?? root?.querySelector<HTMLElement>(`td[data-r="${i}"]`);
+      td?.scrollIntoView({ block: "center", inline: "center" });
+      td?.querySelector<HTMLElement>("input:not([type=checkbox]),select")?.focus();
+    }, 60);
+  };
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const menuBtn = "flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40";
 
@@ -919,6 +986,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
+            <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
 
             <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
               <datalist id="mdl-year">{yearOpts.map((y) => <option key={y} value={y} />)}</datalist>
@@ -959,7 +1027,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                       const warn = metrics[r._id]?.warnings ?? [];
                       return (
                         <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
-                          <td className={`${bd} px-1 py-1 text-center text-gray-500`}>
+                          <td className={`${bd} px-1 py-1 text-center ${rowErrors.row(r._id) ? "bg-red-500 text-white font-bold" : "text-gray-500"}`} title={rowErrors.row(r._id)}>
                             <span className="inline-flex items-center gap-0.5">
                               {i + 1}
                               {warn.length > 0 && (
@@ -969,11 +1037,14 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                               )}
                             </span>
                           </td>
-                          {cols.map((c, ci) => (
-                            <td key={c.key} data-r={i} data-c={ci} className={`${bd} px-1 py-1`}>
-                              {renderCell(r, c)}
-                            </td>
-                          ))}
+                          {cols.map((c, ci) => {
+                            const err = rowErrors.cell(r._id, c.key);
+                            return (
+                              <td key={c.key} data-r={i} data-c={ci} data-err={err ? "1" : undefined} title={err} className={`${bd} px-1 py-1 ${err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : ""}`}>
+                                {renderCell(r, c)}
+                              </td>
+                            );
+                          })}
                           <td className={`${bd} px-1 py-1`}>
                             <div className="flex items-center justify-center gap-1">
                               <button type="button" title="Nhân đôi dòng / chép sang dòng khác…" onClick={(e) => openPop(e, "rowMenu", i)} className="p-1 rounded hover:bg-blue-100 text-blue-700">
