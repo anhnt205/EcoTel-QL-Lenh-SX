@@ -90,9 +90,10 @@ export function useFlatRowErrors() {
         "data-err": err ? "1" : undefined,
         title: err,
         // 2026-12-05 (chủ dự án: "hiện đỏ nhẹ nhàng thôi, nhìn sợ quá"): nền hồng nhạt + viền mảnh đỏ nhạt
-        // "khoanh ô đỏ là được" (2026-12-05): chỉ viền đỏ quanh ô, không tô nền
-        className: err ? "outline outline-1 -outline-offset-1 outline-red-400" : "",
-        style: anim ? { animation: anim } : undefined,
+        // 2026-12-05 (chủ dự án gửi ảnh: "bạn tô đỏ vào ô lỗi thế này này, không cần nháy đỏ"): ô lỗi nền hồng nhạt #fdecee (như
+        // bảng xem trước Nhập liệu thông minh cũ) + viền mảnh; đặt INLINE để không bị nền hàng chẵn của bảng (.entry-clean…) đè mất.
+        className: err ? "outline outline-1 -outline-offset-1 outline-red-300" : "",
+        style: err ? { backgroundColor: "#fdecee", ...(anim ? { animation: anim } : null) } : undefined,
       };
     },
     /** thuộc tính <td> ô STT theo mẫu chung (đỏ đậm khi dòng có lỗi) */
