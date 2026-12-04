@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import DIcon from "../design/DIcon";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
@@ -21,6 +23,17 @@ export interface FuelNormBulkColumn {
   key: string;
   label: string;
 }
+
+// 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi theo TRƯỜNG báo theo mẫu chung của bảng nhập
+// liệu — ô lỗi nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "Tên trường: lỗi"; trường để trống chỉ báo khi bấm Thêm,
+// cung độ gõ sai (không đọc được thành số) báo ngay khi đang gõ.
+const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
+  id: key,
+  n: 0,
+  where: "",
+  label,
+  problems: [{ keys: [key], msg, missing }],
+});
 
 /**
  * Thêm nhiều bộ dữ liệu (Chủng loại xe × Hậu tố) cùng lúc, dùng CHUNG một
@@ -134,13 +147,49 @@ export function FuelNormBulkAddModal({
     return out;
   }, [vehicleCodes, suffixes, existingByKey]);
 
-  const submit = () => {
-    if (vehicleCodes.size === 0) return setError("Chọn ít nhất một chủng loại xe.");
-    if (suffixes.size === 0) return setError("Chọn ít nhất một hậu tố.");
-    if (distances.length === 0) return setError("Nhập ít nhất một cung độ.");
-    if (invalidDistances.length > 0) {
-      return setError(`Cung độ không hợp lệ: ${invalidDistances.join(", ")}`);
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
+  // Quy tắc giữ nguyên như cũ: ≥ 1 chủng loại xe, ≥ 1 hậu tố, ≥ 1 cung độ, mọi cung độ đọc được thành số.
+  const validate = (): RowErrors[] => {
+    const errs: RowErrors[] = [];
+    if (vehicleCodes.size === 0) errs.push(fieldErr("vehicles", "Chủng loại xe", "chưa chọn (chọn ít nhất một)", true));
+    if (suffixes.size === 0) errs.push(fieldErr("suffixes", "Hậu tố", "chưa chọn (chọn ít nhất một)", true));
+    if (distances.length === 0) errs.push(fieldErr("distances", "Cung độ", "chưa nhập (nhập ít nhất một)", true));
+    else if (invalidDistances.length > 0) {
+      // giữ nguyên chữ gốc người dùng gõ để dễ tìm (NaN không hiện được giá trị đã gõ)
+      const bad = distanceText
+        .split(/[\n,;]+/)
+        .map((s) => s.trim())
+        .filter((s) => s && Number.isNaN(Number(s.replace(",", "."))));
+      errs.push(fieldErr("distances", "Cung độ", `không đọc được thành số: ${bad.join(", ")}`, false));
     }
+    return errs;
+  };
+  // gõ cung độ sai báo ngay; sau lần bấm Thêm đầu: sửa xong trường nào hết đỏ trường đó
+  useEffect(() => {
+    rowErrors.live(validate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehicleCodes, suffixes, distanceText]);
+  const errBox = (key: string) => {
+    const ep = rowErrors.cellProps(key, key);
+    // "flex" để không hở dòng dưới ô (select/textarea mặc định inline-block)
+    return { ...ep, "data-row-id": key, style: { display: "flex", ...(ep.style ? { ...ep.style, borderRadius: 7 } : null) } };
+  };
+  // khung ô tích (.fn-box có viền + nền trắng riêng) → gắn thẳng lên khung: nền hồng nhạt + viền đỏ nhạt
+  const errFnBox = (key: string, className: string) => {
+    const ep = rowErrors.cellProps(key, key);
+    return {
+      ...ep,
+      "data-row-id": key,
+      className: `${className} ${ep.className}`.trim(),
+      style: ep.style ? { ...ep.style, borderColor: "#f87171" } : undefined,
+    };
+  };
+
+  const submit = () => {
+    const errs = validate();
+    rowErrors.submit(errs);
+    if (errs.length) return setError(null);
     if (newColumns.length === 0) {
       return setError("Tất cả tổ hợp đã có trong lưới, không có cột mới nào để thêm.");
     }
@@ -155,7 +204,7 @@ export function FuelNormBulkAddModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" style={{ width: "min(900px, 100%)" }} role="dialog" aria-modal="true" aria-label="Thêm bộ định mức">
+      <div ref={formRef} className="modal" style={{ width: "min(900px, 100%)" }} role="dialog" aria-modal="true" aria-label="Thêm bộ định mức">
         <div className="modal-header">
           <div>
             <h2>Thêm bộ định mức</h2>
@@ -174,7 +223,7 @@ export function FuelNormBulkAddModal({
                 {isLoading ? (
                   <p className="entry-empty">Đang tải…</p>
                 ) : (
-                  <div className="fn-box fn-scroll">
+                  <div {...errFnBox("vehicles", "fn-box fn-scroll")}>
                     {vehicles.map((v) => (
                       <label key={v.id} className="fn-item">
                         <input type="checkbox" className="checkbox" checked={vehicleCodes.has(v.code)} onChange={() => toggleVehicle(v.code)} />
@@ -190,7 +239,7 @@ export function FuelNormBulkAddModal({
 
               <div className="form-group" style={{ marginTop: 14 }}>
                 <label>Hậu tố</label>
-                <div className="fn-box fn-row">
+                <div {...errFnBox("suffixes", "fn-box fn-row")}>
                   {FUEL_NORM_SUFFIXES.map((s) => (
                     <label key={s.value} className="fn-item">
                       <input type="checkbox" className="checkbox" checked={suffixes.has(s.value)} onChange={() => toggleSuffix(s.value)} />
@@ -243,13 +292,16 @@ export function FuelNormBulkAddModal({
             <div className="fn-col">
               <div className="form-group">
                 <label>Cung độ (mỗi dòng một giá trị, hoặc cách nhau bởi dấu phẩy)</label>
-                <textarea
-                  rows={10}
-                  value={distanceText}
-                  onChange={(e) => setDistanceText(e.target.value)}
-                  placeholder={"0.05\n0.2\n0.4\n0.6\n0.8\n1"}
-                  className="field fn-textarea"
-                />
+                <div {...errBox("distances")}>
+                  <textarea
+                    rows={10}
+                    value={distanceText}
+                    onChange={(e) => setDistanceText(e.target.value)}
+                    placeholder={"0.05\n0.2\n0.4\n0.6\n0.8\n1"}
+                    className="field fn-textarea"
+                    style={rowErrors.cellProps("distances", "distances").style}
+                  />
+                </div>
               </div>
               <p className="entry-total">
                 {vehicleCodes.size} chủng loại xe × {suffixes.size} hậu tố × {distances.filter((d) => !Number.isNaN(d)).length} cung độ ={" "}
@@ -259,6 +311,12 @@ export function FuelNormBulkAddModal({
             </div>
           </div>
 
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
+            </div>
+          )}
+          {/* lỗi chung (mọi tổ hợp đã có trong lưới) giữ dòng báo cũ */}
           {error && <div className="form-error">{error}</div>}
         </div>
 

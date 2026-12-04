@@ -225,6 +225,12 @@
 td[data-err] input:not([type="checkbox"]),
 td[data-err] select,
 td[data-err] textarea,
-td[data-err] .field {
+td[data-err] .field,
+th[data-err] select,
+th[data-err] input,
+[data-err] > .field,
+[data-err] > input:not([type="checkbox"]),
+[data-err] > select,
+[data-err] > textarea {
   border-color: #f87171 !important; /* "khoanh ô đỏ là được" — chỉ viền đỏ, không tô nền */
 }

@@ -13,6 +13,8 @@ import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix
 import "@/styles/catalog-design.css";
 import { buildColumnKey, parseColumnKey, parseVehicleSuffixKey, vehicleSuffixKeyOf } from "./fuelNormKeys";
 import { refLabel } from "../design/refLookup";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 
@@ -284,6 +286,47 @@ export function FuelNormCreateModal({
     setRows(r2);
     setValues(vals);
   };
+
+  // ── 2026-12-05 (chủ dự án: "làm luôn" — Định mức nhiên liệu theo MẪU BÁO LỖI CHUNG, xem FlatRowErrors): nhóm cột thiếu/trùng
+  // → "Cột k: …" (tô ô tiêu đề nhóm); dòng thiếu Cung độ / Độ dốc → "Dòng N: …". Thiếu chỉ báo khi Xác nhận, trùng báo ngay.
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const computeErrors = (): RowErrors[] => {
+    const out: RowErrors[] = [];
+    const complete = groups.map((g) => !!g.vehicleCode && !!g.suffix);
+    const keys = groups.map((g, i) => (complete[i] ? vehicleSuffixKeyOf(g.vehicleCode, g.suffix) : null));
+    groups.forEach((g, gi) => {
+      const p: RowProblem[] = [];
+      if (!complete[gi]) {
+        const miss = [!g.vehicleCode && "Chủng loại xe", !g.suffix && "Phân loại"].filter(Boolean).join(" + ");
+        p.push({ keys: ["head"], msg: `thiếu ${miss}`, missing: true });
+      } else {
+        const dups = keys.flatMap((k, j) => (j !== gi && k === keys[gi] ? [j + 1] : []));
+        if (dups.length) p.push({ keys: ["head"], msg: `trùng nhóm cột với cột ${dups.join(", ")}` });
+      }
+      if (p.length) out.push({ id: `col:${g.id}`, n: 0, where: "", label: `Cột ${gi + 1}`, problems: p });
+    });
+    rows.forEach((r, si) => {
+      const p: RowProblem[] = [];
+      if (distancesRaw[si] === "") p.push({ keys: ["distance"], msg: "thiếu Cung độ", missing: true });
+      if (r.slope === "") p.push({ keys: ["slope"], msg: "thiếu Độ dốc", missing: true });
+      if (p.length) out.push({ id: `row:${r.id}`, n: si + 1, where: "", problems: p });
+    });
+    distancesRaw.slice(slopesRaw.length).forEach((d, i) => {
+      if (d === "") out.push({ id: `extra:${i}`, n: slopesRaw.length + i + 1, where: "", problems: [{ keys: ["distance"], msg: "thiếu Cung độ", missing: true }] });
+    });
+    return out;
+  };
+  useEffect(() => {
+    if (open) rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, groups, rows, distancesRaw, slopesRaw]);
 
   if (!open) return null;
 
@@ -559,6 +602,14 @@ export function FuelNormCreateModal({
   };
 
   const handleSubmit = async () => {
+    // lỗi theo cột / dòng (mẫu chung) trước, rồi mới tới lỗi chung của cả bảng
+    const errs = computeErrors();
+    rowErrors.submit(errs);
+    if (errs.length) {
+      setError(null);
+      toast.error(`${errs.length} chỗ chưa đủ / sai (${errs.slice(0, 4).map((e) => e.label ?? `dòng ${e.n}`).join(", ")}${errs.length > 4 ? ", …" : ""}) — chưa lưu.`);
+      return;
+    }
     const msg = validate();
     if (msg) return setError(msg);
     setError(null);
@@ -767,7 +818,13 @@ export function FuelNormCreateModal({
             </div>
           )}
 
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
           <div
+              ref={tableWrapRef}
               className="modal-table-scroll entry-clean-wrap"
               // bảng tự cuộn trong khung (tiêu đề dính sát mép trên khung, không hở); chừa chỗ cho phần chọn ở trên + chân cửa sổ
               style={{ width: "fit-content", maxWidth: "100%", overflow: "auto", maxHeight: isFullscreen ? "calc(100vh - 300px)" : "calc(100vh - 340px)" }}
@@ -806,7 +863,13 @@ export function FuelNormCreateModal({
                 </tr>
                 <tr>
                   {groups.map((g) => (
-                    <th key={g.id} colSpan={nDist} className="fa-sub">
+                    <th
+                      key={g.id}
+                      colSpan={nDist}
+                      data-row-id={`col:${g.id}`}
+                      {...rowErrors.cellProps(`col:${g.id}`, "head")}
+                      className={`fa-sub ${rowErrors.cellProps(`col:${g.id}`, "head").className}`}
+                    >
                       <div className="vo-grouphead vo-stack" style={{ position: "sticky", left: 8, width: Math.min(210, COL_W * nDist - 24) }}>
                         <select
                           className="field"
@@ -905,7 +968,7 @@ export function FuelNormCreateModal({
                   // dòng thứ si ↔ mục thứ si của danh sách Độ dốc (Độ dốc trùng = các dòng riêng)
                   const first = true;
                   return (
-                    <tr key={r.id} data-r={si} {...dnd.rowProps(si)}>
+                    <tr key={r.id} data-r={si} data-row-id={`row:${r.id}`} {...dnd.rowProps(si)}>
                       <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                         <div className="entry-stt" style={{ justifyContent: "center" }}>
                           {first ? (
@@ -922,7 +985,7 @@ export function FuelNormCreateModal({
                         {/* cặp +/x DÙNG CHUNG cho cả Cung độ lẫn Độ dốc của dòng — đặt ở cột riêng để không bị hiểu là của riêng cột nào */}
                         {isEdit || r.slope === "" || distancesRaw[si] === "" ? null : actionButtons(() => addRowBelow(si), () => removeRowAt(si), "dòng")}
                       </td>
-                      <td>
+                      <td {...rowErrors.cellProps(`row:${r.id}`, "distance")}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           {distancesRaw[si] === "" ? (
                             blankInput("distance", blankDistance, setBlankDistance)
@@ -933,7 +996,7 @@ export function FuelNormCreateModal({
                           )}
                         </div>
                       </td>
-                      <td>
+                      <td {...rowErrors.cellProps(`row:${r.id}`, "slope")}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           {r.slope === "" ? (
                             blankInput("slope", blankSlope, setBlankSlope)
@@ -969,7 +1032,7 @@ export function FuelNormCreateModal({
                   );
                 })}
                 {extraDistances.map((d, i) => (
-                  <tr key={`extra-${d || "blank"}`}>
+                  <tr key={`extra-${d || "blank"}`} data-row-id={`extra:${i}`}>
                     <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                       <span className="entry-stt-no">{slopesRaw.length + i + 1}</span>
                     </td>
@@ -982,7 +1045,7 @@ export function FuelNormCreateModal({
                             "dòng",
                           )}
                     </td>
-                    <td>
+                    <td {...rowErrors.cellProps(`extra:${i}`, "distance")}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         {d === "" ? (
                           blankInput("distance", blankDistance, setBlankDistance)

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,8 @@ import type { ReconciliationItem } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { LOAD_FULL, LOAD_OTHER, LOAD_STATUS_OPTIONS, isRodaStatus, LOAD_RODA, loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { useSupplementTripMutation } from "../services/reconciliation.service";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 
 /**
  * BỔ SUNG CHUYẾN TỪ ĐỐI CHIẾU (2026-12-04, chủ dự án: "bạn nên cho thêm phương án để 1 trong 2 bên bổ sung chuyến ấy, bổ sung
@@ -33,6 +35,13 @@ const findId = (list: Named[] | undefined, text?: string | null) => {
   return hit ? String(hit.id) : "";
 };
 const nameOrCode = (x: Named) => String(x.name || x.code || x.id);
+const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
+  id: key,
+  n: 0,
+  where: "",
+  label,
+  problems: [{ keys: [key], msg, missing }],
+});
 
 export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) => {
   const md = useMasterData() as unknown as Record<string, Named[] | undefined>;
@@ -49,6 +58,23 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
   const [unloadId, setUnloadId] = useState("");
   const [unloadFloor, setUnloadFloor] = useState("");
   const [employeeId, setEmployeeId] = useState("");
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
+
+  // 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi theo TRƯỜNG báo theo mẫu chung của bảng nhập
+  // liệu — ô lỗi nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "Số chuyến: lỗi". Quy tắc giữ nguyên (số nguyên ≥ 1):
+  // để trống chỉ báo khi bấm Lưu; có nhập mà sai (0, âm, số lẻ) báo ngay khi đang gõ.
+  const validate = (): RowErrors[] => {
+    const errs: RowErrors[] = [];
+    const n = Number(trips);
+    if (!trips.trim()) errs.push(fieldErr("trips", "Số chuyến", "chưa nhập", true));
+    else if (!Number.isInteger(n) || n < 1) errs.push(fieldErr("trips", "Số chuyến", "phải là số nguyên ≥ 1", false));
+    return errs;
+  };
+  useEffect(() => {
+    if (item && side) rowErrors.live(validate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trips]);
 
   useEffect(() => {
     if (!item || !side) return;
@@ -68,6 +94,11 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
     setUnloadFloor(String(b.unloadingFloor ?? ""));
     setEmployeeId("");
   }, [item, side, md.rawCargoTypes, md.rawReceivingPoints, md.rawExcavationAreas, md.rawUnloadingPoints]);
+  // mở cho dòng khác → xoá lỗi cũ (tách riêng: không chạy lại khi danh mục nạp xong)
+  useEffect(() => {
+    rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item, side]);
 
   const options = useMemo(
     () => ({
@@ -86,11 +117,10 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
   const num = (s: string) => (s.trim() ? Number(s) : undefined);
 
   const submit = async () => {
+    const errs = validate();
+    rowErrors.submit(errs);
+    if (errs.length) return;
     const n = Number(trips);
-    if (!Number.isInteger(n) || n < 1) {
-      toast.error("Số chuyến phải là số nguyên ≥ 1");
-      return;
-    }
     const lv = loadStatusToLevel(load, loadNote);
     try {
       await mutation.mutateAsync({
@@ -124,10 +154,15 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
     </label>
   );
   const ck = item.commonKey;
+  // khung bọc ô nhập: "flex" để không hở dòng dưới ô; ô chọn dùng "w-fit" cho viền ôm sát ô
+  const errBox = (key: string, layout = "flex") => {
+    const ep = rowErrors.cellProps(key, key);
+    return { ...ep, "data-row-id": key, className: `${layout} rounded-md ${ep.className}`.trim() };
+  };
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-[640px]">
+      <DialogContent ref={formRef} className="sm:max-w-[640px]">
         <DialogTitle>Bổ sung chuyến {sideLabel}</DialogTitle>
         <DialogDescription>
           Ngày {String(ck.day ?? "").padStart(2, "0")}/{String(ck.month ?? "").padStart(2, "0")}/{ck.year} · {ck.shift} · Xe{" "}
@@ -136,7 +171,12 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
         </DialogDescription>
         <div className="grid grid-cols-2 gap-3 py-2">
           {field("Loại hàng", <SearchSelect value={cargoId} onChange={setCargoId} options={options.cargo} placeholder="Chọn loại hàng" />)}
-          {field("Số chuyến", <Input type="number" min={1} value={trips} onChange={(e) => setTrips(e.target.value)} />)}
+          {field(
+            "Số chuyến",
+            <div {...errBox("trips")}>
+              <Input type="number" min={1} value={trips} onChange={(e) => setTrips(e.target.value)} />
+            </div>,
+          )}
           {field(
             "Roda(2/3T); Khác",
             <div className="flex gap-2">
@@ -164,6 +204,7 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
               "Để trống nếu xe đã có phiếu Vận tải trong ca này (chuyến được thêm vào phiếu đó).",
             )}
         </div>
+        <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Hủy</Button>
           <Button onClick={() => void submit()} disabled={mutation.isPending} className="bg-blue-600 hover:bg-blue-700 text-white">

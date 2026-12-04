@@ -11,6 +11,8 @@ import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import api from "@/config/api.config";
 import { versionLabelOf } from "./VehicleOutputYearTable";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix/matrixService";
 import {
   VEHICLE_OUTPUT_AREAS,
@@ -189,6 +191,43 @@ export function VehicleOutputAddModal({
     setGroups(g2);
     setValues(vals);
   };
+
+  // ── 2026-12-05 (chủ dự án: "làm luôn" — Năng suất xe theo MẪU BÁO LỖI CHUNG, xem FlatRowErrors): lỗi nhóm cột (tiêu đề) ghi
+  // "Cột k: …", dòng Cung độ trống ghi "Dòng N: thiếu Cung độ"; ô lỗi tô hồng nhạt. Thiếu chỉ báo khi Xác nhận, trùng báo ngay.
+  const rowErrors = useFlatRowErrors();
+  const tableWrapRef = useRef<HTMLDivElement>(null);
+  const computeErrors = (): RowErrors[] => {
+    const out: RowErrors[] = [];
+    const complete = groups.map((g) => !!g.rawKey || (!!g.vehicleTypeCode && !!g.classification));
+    const keys = groups.map((g, i) =>
+      complete[i] ? (g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area)) : null,
+    );
+    groups.forEach((g, gi) => {
+      const p: RowProblem[] = [];
+      if (!complete[gi]) {
+        const miss = [!g.vehicleTypeCode && "Chủng loại xe", !g.classification && "Phân loại"].filter(Boolean).join(" + ");
+        p.push({ keys: ["head"], msg: `thiếu ${miss}`, missing: true });
+      } else {
+        const dups = keys.flatMap((k, j) => (j !== gi && k === keys[gi] ? [j + 1] : []));
+        if (dups.length) p.push({ keys: ["head"], msg: `trùng nhóm cột với cột ${dups.join(", ")}` });
+      }
+      if (p.length) out.push({ id: `col:${g.id}`, n: 0, where: "", label: `Cột ${gi + 1}`, problems: p });
+    });
+    distances.forEach((d, ri) => {
+      if (d === "") out.push({ id: `row:${ri}`, n: ri + 1, where: "", problems: [{ keys: ["distance"], msg: "thiếu Cung độ", missing: true }] });
+    });
+    return out;
+  };
+  useEffect(() => {
+    if (open) rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, distances, groups]);
 
   if (!open) return null;
 
@@ -408,6 +447,14 @@ export function VehicleOutputAddModal({
   };
 
   const handleSubmit = async () => {
+    // lỗi theo cột / dòng (mẫu chung) trước, rồi mới tới lỗi chung của cả bảng
+    const errs = computeErrors();
+    rowErrors.submit(errs);
+    if (errs.length) {
+      setError(null);
+      toast.error(`${errs.length} chỗ chưa đủ / sai (${errs.slice(0, 4).map((e) => e.label ?? `dòng ${e.n}`).join(", ")}${errs.length > 4 ? ", …" : ""}) — chưa lưu.`);
+      return;
+    }
     const msg = validate();
     if (msg) {
       setError(msg);
@@ -631,7 +678,12 @@ export function VehicleOutputAddModal({
             </div>
           )}
 
-          <div className="modal-table-scroll entry-clean-wrap" style={{ width: "fit-content" }}>
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            </div>
+          )}
+          <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ width: "fit-content" }}>
             <table className="entry-table entry-clean vo-table" style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
                 <col style={{ width: 64 }} />
@@ -660,7 +712,7 @@ export function VehicleOutputAddModal({
                 </tr>
                 <tr>
                   {groups.map((g, gi) => (
-                    <th key={g.id} className="fa-sub">
+                    <th key={g.id} data-row-id={`col:${g.id}`} {...rowErrors.cellProps(`col:${g.id}`, "head")} className={`fa-sub ${rowErrors.cellProps(`col:${g.id}`, "head").className}`}>
                       <div className="vo-grouphead vo-stack">
                         {g.rawKey ? (
                           <span className="entry-text" style={{ flex: 1, textAlign: "center", fontWeight: 700 }} title="Cột có khoá ngoài quy ước — giữ nguyên">
@@ -749,7 +801,7 @@ export function VehicleOutputAddModal({
                   </>
                 )}
                 {distances.map((d, ri) => (
-                  <tr key={d || "blank"} {...dnd.rowProps(ri)}>
+                  <tr key={d || "blank"} data-row-id={`row:${ri}`} {...dnd.rowProps(ri)}>
                     <td style={{ textAlign: "center", paddingTop: 9 }}>
                       <div className="entry-stt" style={{ justifyContent: "center" }}>
                         <span className="dnd-handle" {...dnd.handleProps(ri)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
@@ -758,7 +810,7 @@ export function VehicleOutputAddModal({
                         <span className="entry-stt-no">{ri + 1}</span>
                       </div>
                     </td>
-                    <td>
+                    <td {...rowErrors.cellProps(`row:${ri}`, "distance")}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         {d === "" ? (
                           <input

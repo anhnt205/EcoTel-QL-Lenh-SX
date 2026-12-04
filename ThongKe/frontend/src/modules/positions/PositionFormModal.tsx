@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +39,16 @@ interface Props {
 
 type PermissionMap = Record<string, PositionPermissionItem>;
 
+// 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi theo TRƯỜNG báo theo mẫu chung của bảng nhập
+// liệu — ô lỗi nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "Tên trường: lỗi"; trường bắt buộc để trống chỉ báo khi bấm Lưu.
+const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
+  id: key,
+  n: 0,
+  where: "",
+  label,
+  problems: [{ keys: [key], msg, missing }],
+});
+
 export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
   const isEdit = editing !== null;
   const [code, setCode] = useState("");
@@ -45,6 +57,8 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
   const [departmentId, setDepartmentId] = useState<string>("");
   const [permissionMap, setPermissionMap] = useState<PermissionMap>({});
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
 
   const { data: departmentsPage } = useQuery({
     queryKey: ["departments-for-position-select"],
@@ -70,7 +84,28 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
       map[p.resource] = p;
     });
     setPermissionMap(map);
+    rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing]);
+
+  // Quy tắc giữ nguyên như cũ: bắt buộc Mã + Tên chức vụ + Phòng ban.
+  const validate = (): RowErrors[] => {
+    const errs: RowErrors[] = [];
+    if (!code.trim()) errs.push(fieldErr("code", "Mã chức vụ", "chưa nhập", true));
+    if (!name.trim()) errs.push(fieldErr("name", "Tên chức vụ", "chưa nhập", true));
+    if (!departmentId) errs.push(fieldErr("departmentId", "Phòng ban", "chưa chọn", true));
+    return errs;
+  };
+  // sau lần bấm Lưu đầu: sửa xong trường nào hết đỏ trường đó
+  useEffect(() => {
+    if (open) rowErrors.live(validate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, name, departmentId]);
+  // khung bọc ô nhập: "flex" để không hở dòng dưới ô; ô chọn dùng "w-fit" cho viền ôm sát ô
+  const errBox = (key: string, layout = "flex") => {
+    const ep = rowErrors.cellProps(key, key);
+    return { ...ep, "data-row-id": key, className: `${layout} rounded-md ${ep.className}`.trim() };
+  };
 
   // Đổi phòng ban thì bỏ luôn các quyền đã tick cho resource KHÔNG còn nằm
   // trong tập chức năng phòng ban mới cho phép — tránh gửi lên quyền vượt
@@ -101,14 +136,9 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
   );
 
   const handleSubmit = async () => {
-    if (!code.trim() || !name.trim()) {
-      toast.error("Vui lòng nhập đủ Mã và Tên chức vụ");
-      return;
-    }
-    if (!departmentId) {
-      toast.error("Vui lòng chọn Phòng ban");
-      return;
-    }
+    const errs = validate();
+    rowErrors.submit(errs);
+    if (errs.length) return;
     setSaving(true);
     try {
       const payload = {
@@ -137,6 +167,7 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
+        ref={formRef}
         className="max-w-3xl"
         windowTitle={isEdit ? `Sửa chức vụ — ${editing?.name}` : "Thêm chức vụ"}
       >
@@ -150,29 +181,35 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="pos-code">Mã chức vụ *</Label>
-            <Input id="pos-code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <div {...errBox("code")}>
+              <Input id="pos-code" value={code} onChange={(e) => setCode(e.target.value)} />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pos-name">Tên chức vụ *</Label>
-            <Input id="pos-name" value={name} onChange={(e) => setName(e.target.value)} />
+            <div {...errBox("name")}>
+              <Input id="pos-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label>Phòng ban *</Label>
-            <Select value={departmentId} onValueChange={handleDepartmentChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Chọn phòng ban…" />
-              </SelectTrigger>
-              <SelectContent>
-                {departments.map((d) => (
-                  <SelectItem key={d.id} value={String(d.id)}>
-                    {d.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div {...errBox("departmentId", "w-fit")}>
+              <Select value={departmentId} onValueChange={handleDepartmentChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn phòng ban…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {departments.map((d) => (
+                    <SelectItem key={d.id} value={String(d.id)}>
+                      {d.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pos-desc">Mô tả</Label>
@@ -195,6 +232,8 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
             />
           )}
         </div>
+
+        <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>

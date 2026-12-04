@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import {
   Dialog,
   DialogContent,
@@ -46,6 +48,16 @@ const toPermissionMap = (items: PositionPermissionItem[] | undefined): Permissio
   return map;
 };
 
+// 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi theo TRƯỜNG báo theo mẫu chung của bảng nhập
+// liệu — ô lỗi nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "Tên trường: lỗi"; trường bắt buộc để trống chỉ báo khi bấm Lưu.
+const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
+  id: key,
+  n: 0,
+  where: "",
+  label,
+  problems: [{ keys: [key], msg, missing }],
+});
+
 export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
   const isEdit = editing !== null;
   const [username, setUsername] = useState("");
@@ -56,6 +68,8 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
   const [active, setActive] = useState(true);
   const [permissionMap, setPermissionMap] = useState<PermissionMap>({});
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
 
   const { data: positionsPage } = useQuery({
     queryKey: ["positions-for-user-select"],
@@ -85,7 +99,30 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
     // (hoặc tài khoản cũ chưa từng set riêng) -> để trống, chờ effect dưới
     // tự điền theo Chức vụ ngay khi có danh sách Chức vụ.
     setPermissionMap(toPermissionMap(editing?.permissions));
+    rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing]);
+
+  // Quy tắc giữ nguyên như cũ: bắt buộc Họ tên, Số thẻ lương, Chức vụ; tạo mới thêm Tên đăng nhập + Mật khẩu.
+  const validate = (): RowErrors[] => {
+    const errs: RowErrors[] = [];
+    if (!isEdit && !username.trim()) errs.push(fieldErr("username", "Tên đăng nhập", "chưa nhập", true));
+    if (!isEdit && !password.trim()) errs.push(fieldErr("password", "Mật khẩu", "chưa nhập", true));
+    if (!salaryCode.trim()) errs.push(fieldErr("salaryCode", "Số thẻ lương", "chưa nhập", true));
+    if (!fullName.trim()) errs.push(fieldErr("fullName", "Họ và tên", "chưa nhập", true));
+    if (!positionId) errs.push(fieldErr("positionId", "Chức vụ", "chưa chọn", true));
+    return errs;
+  };
+  // sau lần bấm Lưu đầu: sửa xong trường nào hết đỏ trường đó
+  useEffect(() => {
+    if (open) rowErrors.live(validate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username, password, salaryCode, fullName, positionId]);
+  // khung bọc ô nhập: "flex" để không hở dòng dưới ô; ô chọn dùng "w-fit" cho viền ôm sát ô
+  const errBox = (key: string, layout = "flex") => {
+    const ep = rowErrors.cellProps(key, key);
+    return { ...ep, "data-row-id": key, className: `${layout} rounded-md ${ep.className}`.trim() };
+  };
 
   // Chọn/đổi Chức vụ (kể cả lần đầu load form sửa) thì hiện SẴN quyền của
   // Chức vụ đó ra để làm gợi ý — chủ dự án chốt 2026-09-10 (lượt 2): "Khi
@@ -124,14 +161,9 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
   );
 
   const handleSubmit = async () => {
-    if (!fullName.trim() || !salaryCode.trim() || !positionId) {
-      toast.error("Vui lòng nhập đủ Họ tên, Số thẻ lương và chọn Chức vụ");
-      return;
-    }
-    if (!isEdit && (!username.trim() || !password.trim())) {
-      toast.error("Vui lòng nhập đủ Tên đăng nhập và Mật khẩu");
-      return;
-    }
+    const errs = validate();
+    rowErrors.submit(errs);
+    if (errs.length) return;
     setSaving(true);
     try {
       if (isEdit && editing?.id) {
@@ -167,6 +199,7 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
+        ref={formRef}
         className="max-w-3xl"
         windowTitle={isEdit ? `Sửa tài khoản — ${editing?.username}` : "Tạo tài khoản"}
       >
@@ -181,52 +214,62 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="user-username">Tên đăng nhập *</Label>
-            <Input
-              id="user-username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              disabled={isEdit}
-            />
+            <div {...errBox("username")}>
+              <Input
+                id="user-username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={isEdit}
+              />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="user-password">
               Mật khẩu {isEdit ? "(để trống nếu không đổi)" : "*"}
             </Label>
-            <Input
-              id="user-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <div {...errBox("password")}>
+              <Input
+                id="user-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="user-salary-code">Số thẻ lương *</Label>
-            <Input id="user-salary-code" value={salaryCode} onChange={(e) => setSalaryCode(e.target.value)} />
+            <div {...errBox("salaryCode")}>
+              <Input id="user-salary-code" value={salaryCode} onChange={(e) => setSalaryCode(e.target.value)} />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="user-fullname">Họ và tên *</Label>
-            <Input id="user-fullname" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            <div {...errBox("fullName")}>
+              <Input id="user-fullname" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label>Chức vụ *</Label>
-            <Select value={positionId} onValueChange={handlePositionChange}>
-              <SelectTrigger>
-                <SelectValue placeholder="Chọn chức vụ…" />
-              </SelectTrigger>
-              <SelectContent>
-                {positions.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div {...errBox("positionId", "w-fit")}>
+              <Select value={positionId} onValueChange={handlePositionChange}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Chọn chức vụ…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {positions.map((p) => (
+                    <SelectItem key={p.id} value={String(p.id)}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label>Phòng ban</Label>
@@ -257,6 +300,8 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
             />
           )}
         </div>
+
+        <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>

@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import {
   Dialog,
   DialogContent,
@@ -24,6 +26,16 @@ interface Props {
   onSaved: () => void;
 }
 
+// 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi theo TRƯỜNG báo theo mẫu chung của bảng nhập
+// liệu — ô lỗi nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "Tên trường: lỗi"; trường bắt buộc để trống chỉ báo khi bấm Lưu.
+const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
+  id: key,
+  n: 0,
+  where: "",
+  label,
+  problems: [{ keys: [key], msg, missing }],
+});
+
 export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) {
   const isEdit = editing !== null;
   const [code, setCode] = useState("");
@@ -31,6 +43,8 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
   const [description, setDescription] = useState("");
   const [selectedResources, setSelectedResources] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
 
   useEffect(() => {
     if (!open) return;
@@ -38,7 +52,27 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
     setName(editing?.name ?? "");
     setDescription(editing?.description ?? "");
     setSelectedResources(new Set(editing?.allowedResources ?? []));
+    rowErrors.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing]);
+
+  // Quy tắc giữ nguyên như cũ: bắt buộc Mã + Tên phòng ban.
+  const validate = (): RowErrors[] => {
+    const errs: RowErrors[] = [];
+    if (!code.trim()) errs.push(fieldErr("code", "Mã phòng ban", "chưa nhập", true));
+    if (!name.trim()) errs.push(fieldErr("name", "Tên phòng ban", "chưa nhập", true));
+    return errs;
+  };
+  // sau lần bấm Lưu đầu: sửa xong trường nào hết đỏ trường đó
+  useEffect(() => {
+    if (open) rowErrors.live(validate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, name]);
+  // khung bọc ô nhập: "flex" để không hở dòng dưới ô; ô chọn dùng "w-fit" cho viền ôm sát ô
+  const errBox = (key: string, layout = "flex") => {
+    const ep = rowErrors.cellProps(key, key);
+    return { ...ep, "data-row-id": key, className: `${layout} rounded-md ${ep.className}`.trim() };
+  };
 
   const toggleResource = (resource: string, checked: boolean) => {
     setSelectedResources((prev) => {
@@ -50,10 +84,9 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
   };
 
   const handleSubmit = async () => {
-    if (!code.trim() || !name.trim()) {
-      toast.error("Vui lòng nhập đủ Mã và Tên phòng ban");
-      return;
-    }
+    const errs = validate();
+    rowErrors.submit(errs);
+    if (errs.length) return;
     setSaving(true);
     try {
       const payload = {
@@ -115,6 +148,7 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
+        ref={formRef}
         className="max-w-2xl"
         windowTitle={isEdit ? `Sửa phòng ban — ${editing?.name}` : "Thêm phòng ban"}
       >
@@ -129,11 +163,15 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="dept-code">Mã phòng ban *</Label>
-            <Input id="dept-code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <div {...errBox("code")}>
+              <Input id="dept-code" value={code} onChange={(e) => setCode(e.target.value)} />
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="dept-name">Tên phòng ban *</Label>
-            <Input id="dept-name" value={name} onChange={(e) => setName(e.target.value)} />
+            <div {...errBox("name")}>
+              <Input id="dept-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
           </div>
         </div>
 
@@ -148,6 +186,8 @@ export function DepartmentFormModal({ open, editing, onClose, onSaved }: Props) 
             {PERMISSION_FEATURE_GROUPS.map((group) => renderGroup(group, 0))}
           </div>
         </div>
+
+        <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>

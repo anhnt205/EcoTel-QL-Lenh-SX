@@ -20,6 +20,8 @@ export interface RowErrors {
   /** mô tả ngắn dòng, vd "xe 12C, 3/12 ca 1" */
   where: string;
   problems: RowProblem[];
+  /** nhãn thay cho "Dòng N" trong danh sách lỗi (vd "Cột 2" ở bảng ma trận, "Họ tên" ở biểu một bản ghi) — 2026-12-05 */
+  label?: string;
 }
 
 /** "X không được để trống" → "thiếu «nhãn cột»"; còn lại → "«nhãn cột»: thông báo". */
@@ -41,7 +43,7 @@ export function uniqProblems(list: RowProblem[]): RowProblem[] {
 /** Chữ của từng dòng lỗi ("Dòng 25 (xe 12C): thiếu Nhóm hàng; …"), tối đa `max` dòng + dòng "… và N dòng khác". */
 export function errorLines(errs: RowErrors[], max = 12): string[] {
   // 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé (không cần 3/1 hay CS)", "cả 2 bảng"): chỉ "Dòng N: …", bỏ phần (xe, ngày, ca)
-  const lines = errs.slice(0, max).map((e) => `Dòng ${e.n}: ${e.problems.map((p) => p.msg).join("; ")}`);
+  const lines = errs.slice(0, max).map((e) => `${e.label ?? `Dòng ${e.n}`}: ${e.problems.map((p) => p.msg).join("; ")}`);
   if (errs.length > max) lines.push(`… và ${errs.length - max} dòng lỗi khác`);
   return lines;
 }

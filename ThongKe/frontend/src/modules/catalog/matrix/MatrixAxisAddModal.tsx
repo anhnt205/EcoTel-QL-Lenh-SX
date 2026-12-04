@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import api from "@/config/api.config";
 import DIcon from "../design/DIcon";
 import "@/styles/catalog-design.css";
@@ -61,8 +63,8 @@ export function MatrixAxisAddModal({
       return next;
     });
 
-  const submit = async () => {
-    const entries = sourcePath
+  const buildEntries = () =>
+    sourcePath
       ? source
           .filter((s) => selected.has(s.code))
           .map((s) => ({ key: s.code, label: s.name }))
@@ -72,24 +74,45 @@ export function MatrixAxisAddModal({
           .filter(Boolean)
           .map((line) => ({ key: line, label: line }));
 
-    if (entries.length === 0) {
-      setError(
-        sourcePath ? "Chưa chọn mục nào." : "Chưa nhập giá trị nào.",
-      );
-      return;
-    }
-
+  // 2026-12-05 (chủ dự án: "làm tất cả các UI tạo mới luôn nếu có vấn đề"): lỗi báo theo mẫu chung của bảng nhập liệu — ô lỗi
+  // nền hồng nhạt + viền mảnh (không nháy), danh sách nhỏ "«Trục»: lỗi". Quy tắc giữ nguyên: phải có ≥ 1 mục; trục SỐ thì mọi
+  // giá trị phải đọc được thành số (gõ sai báo ngay khi đang gõ, để trống chỉ báo khi bấm Xác nhận). Lỗi máy chủ giữ dòng báo cũ.
+  const formRef = useRef<HTMLDivElement>(null);
+  const rowErrors = useFlatRowErrors();
+  const fieldLabel = axisLabel || (isRow ? "Dòng" : "Cột");
+  const validate = (entries: { key: string }[]): RowErrors[] => {
+    const err = (msg: string, missing: boolean): RowErrors[] => [
+      { id: "entries", n: 0, where: "", label: fieldLabel, problems: [{ keys: ["entries"], msg, missing }] },
+    ];
+    if (entries.length === 0) return err(sourcePath ? "chưa chọn mục nào" : "chưa nhập giá trị nào", true);
     if (numeric) {
       const bad = entries.filter((e) => Number.isNaN(Number(e.key.replace(",", "."))));
       if (bad.length > 0) {
-        setError(
-          `Trục này là trục SỐ. Không đọc được thành số: ${bad
+        return err(
+          `trục này là trục SỐ, không đọc được thành số: ${bad
             .slice(0, 3)
             .map((b) => `"${b.key}"`)
             .join(", ")}`,
+          false,
         );
-        return;
       }
+    }
+    return [];
+  };
+  useEffect(() => {
+    rowErrors.live(validate(buildEntries()));
+    // `source` mặc định [] mới mỗi lần render khi chưa có dữ liệu → theo dõi độ dài, tránh vòng lặp render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, manual, source.length]);
+  const ep = rowErrors.cellProps("entries", "entries");
+
+  const submit = async () => {
+    const entries = buildEntries();
+    const errs = validate(entries);
+    rowErrors.submit(errs);
+    if (errs.length) {
+      setError(null);
+      return;
     }
 
     setSubmitting(true);
@@ -115,7 +138,7 @@ export function MatrixAxisAddModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="modal" style={{ width: "min(720px, 100%)" }} role="dialog" aria-modal="true" aria-label={`Thêm ${isRow ? "dòng" : "cột"}`}>
+      <div ref={formRef} className="modal" style={{ width: "min(720px, 100%)" }} role="dialog" aria-modal="true" aria-label={`Thêm ${isRow ? "dòng" : "cột"}`}>
         <div className="modal-header">
           <div>
             <h2>
@@ -137,7 +160,12 @@ export function MatrixAxisAddModal({
             isLoading ? (
               <p className="entry-empty">Đang tải danh mục…</p>
             ) : (
-              <div className="mx-add-list">
+              <div
+                {...ep}
+                data-row-id="entries"
+                className={`mx-add-list ${ep.className}`.trim()}
+                style={ep.style ? { ...ep.style, borderRadius: 7, padding: 6 } : undefined}
+              >
                 {source.map((s) => {
                   const already = existing.has(s.code);
                   return (
@@ -159,15 +187,28 @@ export function MatrixAxisAddModal({
               </div>
             )
           ) : (
-            <textarea
-              rows={10}
-              value={manual}
-              onChange={(e) => setManual(e.target.value)}
-              placeholder={numeric ? "0\n0.5\n1\n1.5" : "Mỗi dòng một giá trị"}
-              className="field mx-add-textarea"
-            />
+            // "flex" để không hở dòng dưới ô (textarea mặc định inline-block)
+            <div
+              {...ep}
+              data-row-id="entries"
+              style={{ display: "flex", ...(ep.style ? { ...ep.style, borderRadius: 7 } : null) }}
+            >
+              <textarea
+                rows={10}
+                value={manual}
+                onChange={(e) => setManual(e.target.value)}
+                placeholder={numeric ? "0\n0.5\n1\n1.5" : "Mỗi dòng một giá trị"}
+                className="field mx-add-textarea"
+                style={ep.style}
+              />
+            </div>
           )}
 
+          {rowErrors.list.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(formRef.current, id)} />
+            </div>
+          )}
           {error && <div className="form-error">{error}</div>}
         </div>
 
