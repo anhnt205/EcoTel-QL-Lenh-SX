@@ -33,6 +33,7 @@ import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 import { stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
 import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
 
 /** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không có trong danh mục") → cột (để tô đỏ ô) — 2026-12-04. */
 const BUILD_KEYS: [RegExp, string[]][] = [
@@ -358,10 +359,15 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // 2026-12-03 (chủ dự án: "b.tron là đất thì phải nhảy ra form đất chứ"): cột riêng Than / Đất (`only`) theo CHỦNG LOẠI HÀNG
   // của các dòng — toàn Đất → ẩn cột Than; toàn Than → ẩn cột Đất; lẫn cả hai hoặc chưa chọn chủng loại hàng → hiện đủ.
   const kindsKey = Array.from(new Set(rows.map((r) => cargoKind(r.material)).filter(Boolean))).sort().join(",");
+  // 2026-12-04: kéo thả tiêu đề đổi THỨ TỰ cột, lưu theo TÀI KHOẢN (xem FlatColumnOrder.tsx)
+  const colOrder = useFlatColumnOrder("mining-flat-entry", isOpen);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const orderedCols = useMemo(() => colOrder.ordered(allCols), [allCols, colOrder.saved]);
+  const orderedKeys = useMemo(() => orderedCols.map((c) => c.key), [orderedCols]);
   const cols = useMemo(() => {
     const kinds = kindsKey ? kindsKey.split(",") : [];
-    return visibleColumns(allCols, hiddenCols).filter((c) => !c.only || kinds.length === 0 || kinds.includes(c.only));
-  }, [allCols, hiddenCols, kindsKey]);
+    return visibleColumns(orderedCols, hiddenCols).filter((c) => !c.only || kinds.length === 0 || kinds.includes(c.only));
+  }, [orderedCols, hiddenCols, kindsKey]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
   // ── Tra id theo mã/tên ──────────────────────────────────────────────────────────────
@@ -999,7 +1005,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                   <Sparkles className="w-3.5 h-3.5" />
                   Nhập liệu thông minh (Ảnh/Excel)
                 </Button>
-                <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
+                <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
+                <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
             <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
@@ -1017,7 +1024,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                         STT
                       </th>
                       {cols.map((c, ci) => (
-                        <th key={c.key} className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""}`} style={{ width: c.w }}>
+                        <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
                           {c.label}
                           {c.req && <span className="text-red-500"> *</span>}
                           {copyable(c) && (

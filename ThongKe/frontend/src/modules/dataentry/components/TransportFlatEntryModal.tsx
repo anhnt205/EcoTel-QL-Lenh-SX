@@ -32,6 +32,7 @@ import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 import { problemOf, stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
 import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
 
 /** Trường của phiếu/chuyến khi kiểm (schema) → cột của bảng (để báo đúng tên cột + tô đỏ ô) — 2026-12-04. */
 const ISSUE_KEYS: Record<string, string[]> = {
@@ -335,7 +336,12 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // 2026-12-03 (chủ dự án): "sẽ tạm ẩn những cột này, khi nào cần người dùng sẽ vào nút chỉnh ẩn cột để bật lên, vì những cột
   // này cũng ít khi nhập" — ẩn sẵn Nâng tải bình quân, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Đổi khoá (.v3 — thêm Roda, Xe bổ túc, Ngày mưa) để áp cho cả máy đã từng chỉnh.
   const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.transport.hiddenCols.v3", TRANSPORT_DEFAULT_HIDDEN);
-  const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
+  // 2026-12-04: kéo thả tiêu đề đổi THỨ TỰ cột, lưu theo TÀI KHOẢN (xem FlatColumnOrder.tsx)
+  const colOrder = useFlatColumnOrder("transport-flat-entry", isOpen);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const orderedCols = useMemo(() => colOrder.ordered(allCols), [allCols, colOrder.saved]);
+  const orderedKeys = useMemo(() => orderedCols.map((c) => c.key), [orderedCols]);
+  const cols = useMemo(() => visibleColumns(orderedCols, hiddenCols), [orderedCols, hiddenCols]);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
 
   // Nhiên liệu và Thẻ lương theo ĐẦU XE (không theo từng chuyến): 1 xe có nhiều chuyến khác điểm nhận/dỡ tải → nhiều dòng chuyến,
@@ -1038,7 +1044,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                   <Sparkles className="w-3.5 h-3.5" />
                   Nhập liệu thông minh (Ảnh/Excel)
                 </Button>
-                <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
+                <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
+                <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
             <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
@@ -1057,7 +1064,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                       STT
                     </th>
                     {cols.map((c, ci) => (
-                      <th key={c.key} className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""}`} style={{ width: c.w }}>
+                      <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
                         {c.label}
                         {c.req && <span className="text-red-500"> *</span>}
                         {copyable(c) && (
