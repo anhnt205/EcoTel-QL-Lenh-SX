@@ -7,7 +7,8 @@ import { ArrowUpDown } from "lucide-react";
 import { LOAD_COLUMN_LABEL } from "@/modules/dataentry/shared/constants";
 
 /**
- * Bảng chuyến Nhập liệu Khai thác — 2026-11-30 (chủ dự án: "hiển thị ở bảng view giống các trường bên trong form nhập"):
+ * Bảng chuyến Nhập liệu Khai thác — 2026-11-30, lại 2026-12-05 (chủ dự án: "hiển thị ở bảng view giống các trường bên trong form nhập",
+ * "đồng bộ bảng view ở ngoài với dữ liệu nhập"):
  * CÙNG CỘT, CÙNG TÊN, CÙNG THỨ TỰ với form nhập `MiningFlatEntryModal` (một form chung than + đất). Cột tự tính lấy từ
  * `metrics` máy chủ tính khi đọc; dòng than để trống cột đất và ngược lại.
  */
@@ -86,57 +87,28 @@ export const getMiningTripsColumns = (
     size: 50,
     enableSorting: false,
   },
-  // 2026-11-30: bỏ cột Trạng thái (xem ở Đối chiếu); bỏ Nơi chất tải / Số thẻ lương / Họ tên / Đơn vị / Người nhập — form không có
-  text("classificationName", "Phân loại", (r) => r.classificationCode || r.classificationName || "", 90, true),
+  // 2026-12-05 (chủ dự án: "đồng bộ bảng view ở ngoài với dữ liệu nhập"): ĐÚNG các cột + thứ tự của form `MiningFlatEntryModal`
+  // (bỏ các cột form đã bỏ: Mô hình, Tỷ trọng, Than xít…, Đất/Bùn/TD…, Hệ số TĐ, Chủng loại xe, Định mức ca). Giá trị hiện MÃ như form.
   text("year", "Năm", (r) => (r.year ? String(r.year) : ""), 70, true),
   text("month", "Tháng", (r) => (r.month ? String(r.month) : ""), 70, true),
   text("day", "Ngày", (r) => (r.day ? String(r.day) : ""), 70, true),
   text("shift", "Ca", (r) => r.shift || "", 70, true),
-  // Thứ tự + tên theo chủ dự án 2026-11-30: "Ngày/Ca/Số xe/Roda/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa xúc)/Nhóm tầng xúc/
-  // Chủng loại hàng/Mô hình/Tỷ trọng/Số chuyến/Nơi dỡ tải" — giống form nhập
-  text("transportVehicleNo", "Số xe", (r) => r.transportVehicleNo || "", 90, true),
-  text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || "", 130),
   text("mineCode", "Máy xúc", (r) => r.mineCode || "", 100, true),
-  text("excavationBench", "Tầng xúc", (r) => r.excavationBench || "", 90),
-  // chủ dự án 2026-11-30: "cho cột Khu vực xúc trước cột Vỉa xúc"
   text("excavationAreaName", "Khu vực xúc", (r) => r.excavationAreaCode || r.excavationAreaName || "", 110),
-  text("receivingPointName", "Nơi nhận tải (Vỉa xúc)", (r) => r.receivingPointName || "", 140),
-  // 2026-12-03 (chủ dự án): "cột chủng loại hàng xếp trước cột nhóm tầng xúc" (giống form nhập)
-  text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
+  text("receivingPointName", "Nơi nhận tải (Vỉa/Kho)", (r) => r.receivingPointName || "", 140),
+  text("excavationBench", "Tầng xúc", (r) => r.excavationBench || "", 90),
   text("floorGroup", "Nhóm tầng xúc", (r) => (r.metrics?.floorGroup != null ? String(r.metrics.floorGroup) : ""), 90),
-  metric("model", "Mô hình", 4),
-  metric("density", "Tỷ trọng", 4),
+  text("transportVehicleNo", "Số xe", (r) => r.transportVehicleNo || "", 90, true),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),
+  text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || "", 130),
   text("unloadingPointName", "Nơi dỡ tải", (r) => r.unloadingPointCode || r.unloadingPointName || "", 130),
-  // Than
-  metric("coalXit", "Than xít"),
-  metric("coalXitSt1", "Than xít ST1"),
-  metric("coalXitSt2", "Than xít ST2"),
-  metric("xitM3", "Xít (m3)"),
-  metric("xitTon", "Xít (tấn)"),
-  metric("xitTonSt1", "Xít (tấn ST1)"),
-  metric("xitTonSt2", "Xít (tấn ST2)"),
-  metric("coal", "Than"),
-  text("surveyFactor", "Hệ số TĐ", (r) => (r.metrics?.kind === "THAN" ? num(r.surveyFactor ?? 1, 6) : ""), 80),
-  metric("coalSurvey", "Than TĐ"),
-  // Đất
-  metric("totalM3", "Tổng m3"),
-  metric("soilBlockM3", "Đất nguyên khối (m3)", 3, 120),
-  metric("mudBlockM3", "Bùn nguyên khối (m3)", 3, 120),
-  metric("mudLooseM3", "Bùn khối rời"),
-  text("surveyFactorSoil", "Hệ số TĐ đất", (r) => (r.metrics?.kind === "DAT" ? num(r.surveyFactorSoil ?? 1, 6) : ""), 90),
-  text("surveyFactorMud", "Hệ số TĐ bùn", (r) => (r.metrics?.kind === "DAT" ? num(r.surveyFactorMud ?? 1, 6) : ""), 90),
-  metric("ddltTon", "Tấn DDLT"),
-  metric("ddltSurveyTon", "TD.Tấn ĐLT"),
-  metric("totalSurveyM3", "Td.Tổng m3"),
-  metric("soilBlockSurveyM3", "TD.Đất nguyên khối (m3)", 3, 130),
-  metric("mudBlockSurveyM3", "TD.Bùn nguyên khối (m3)", 3, 130),
-  metric("mudLooseSurveyM3", "TD.Bùn khối rời (m3)", 3, 120),
-  // 2026-12-03 (chủ dự án): "cho cột Chủng loại xe, ĐVQL xe, ĐVQL máy, Định mức ca theo thứ tự này xuống dưới cùng nhé" (giống form)
-  text("vehicleType", "Chủng loại xe", (r) => r.metrics?.vehicleType || r.vehicleType || "", 110),
+  text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
+  text("deductionAmount", "Trừ vơi (Than – tấn)", (r) => num(r.deductionAmount), 100),
+  text("classificationName", "Phân loại", (r) =>
+    r.metrics?.kind === "THAN" ? "Than" : r.metrics?.kind === "DAT" ? "Đất" : r.classificationName || r.classificationCode || "", 90, true),
   text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
-  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnit || "", 110),
-  metric("shiftNorm", "Định mức ca"),
-  // 2026-12-03 (chủ dự án): cột "Người nhập chuyến" (thẻ lương - Tên) ở cuối bảng — "áp dụng cho cả khai thác"
+  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnitCode || r.excavatorManagementUnit || "", 110),
+  metric("totalM3", "Tổng m3"),
+  metric("totalTon", "Tổng tấn"),
   text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
 ];

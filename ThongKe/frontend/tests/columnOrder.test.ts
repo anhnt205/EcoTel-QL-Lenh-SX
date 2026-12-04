@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { applyColumnOrder, moveColumn, parseColumnOrder } from "../src/modules/dataentry/shared/columnOrder";
+import { applyColumnOrder, moveColumn, parseColumnOrder, serializeColumnOrder } from "../src/modules/dataentry/shared/columnOrder";
 
 // 2026-12-04 — kéo thả đổi thứ tự cột bảng nhập liệu, lưu theo tài khoản
 describe("columnOrder", () => {
@@ -20,6 +20,13 @@ describe("columnOrder", () => {
     expect(moveColumn(def, "vehicleNo", "year", true)).toEqual(["vehicleNo", "year", "month", "day", "shift", "cargoType"]);
     expect(moveColumn(def, "year", "shift", false)).toEqual(["month", "day", "shift", "year", "vehicleNo", "cargoType"]);
     expect(moveColumn(def, "year", "year", true)).toBe(def);
+  });
+
+  it("phiên bản mặc định (2026-12-05): thứ tự lưu theo mặc định cũ bị bỏ qua; lưu/đọc lại cùng phiên bản", () => {
+    expect(parseColumnOrder('["a","b"]', 2)).toBeNull();
+    expect(parseColumnOrder(serializeColumnOrder(["b", "a"], 2), 2)).toEqual(["b", "a"]);
+    expect(parseColumnOrder(serializeColumnOrder(["b", "a"], 2), 3)).toBeNull();
+    expect(serializeColumnOrder(["a"], 1)).toBe('["a"]');
   });
 
   it("đọc JSON đã lưu; hỏng → mặc định", () => {

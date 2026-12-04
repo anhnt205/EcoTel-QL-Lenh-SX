@@ -132,26 +132,13 @@ public class ExcavationTripMetricsService {
                     : rawModel.setScale(1, RoundingMode.HALF_UP).multiply(roda).setScale(4, RoundingMode.HALF_UP));
         }
 
-        // 2026-12-05 (chủ dự án: form Khai thác có "Tổng m3/ Tổng tấn"): CẢ Than lẫn Đất — Tổng m3 = Số chuyến × Mô hình (đã nhân
-        // Roda), Tổng tấn = Tổng m3 × Tỷ trọng (danh mục Tỷ trọng: quy ẩm, trống thì không quy ẩm). Than: Tổng tấn = Than xít.
-        BigDecimal density = densityOf(in, cache, m);
-        // Trừ vơi (tấn) — chỉ dòng Than ("trừ với Than", 2026-12-05): Tổng tấn − Trừ vơi; Tổng m3 − Trừ vơi ÷ Tỷ trọng (QĐ-02)
-        BigDecimal deduction = "THAN".equals(kind) && in.deduction() != null && in.deduction().signum() != 0 ? in.deduction() : null;
-        if (trips != null && m.getModel() != null) {
-            BigDecimal total = m.getModel().multiply(trips);
-            if (density != null) {
-                BigDecimal ton = total.multiply(density);
-                if (deduction != null) {
-                    ton = ton.subtract(deduction);
-                    total = total.subtract(deduction.divide(density, 10, RoundingMode.HALF_UP));
-                }
-                m.setTotalTon(r(ton));
-            }
-            m.setTotalM3(r(total));
-        }
-
+        // 2026-12-05 (chủ dự án: "m3= mô hình * số chuyến (cho đất), tấn = mô hình * số chuyến * tỷ trọng (cho than)"):
+        //   Đất → Tổng m3 = Mô hình (đã nhân Roda) × Số chuyến (computeEarth); Tổng tấn để trống.
+        //   Than → Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (= Than xít, computeCoal); Tổng m3 để trống.
         if ("THAN".equals(kind)) {
+            densityOf(in, cache, m);
             computeCoal(in, month, trips, m, cache);
+            m.setTotalTon(m.getCoalXit());
         } else if ("DAT".equals(kind)) {
             computeEarth(in, month, trips, roda, m, cache);
         }
@@ -160,7 +147,7 @@ public class ExcavationTripMetricsService {
 
     // ── THAN ────────────────────────────────────────────────────────────────
 
-    /** Tỷ trọng của chuyến (đặt vào m.density, thiếu thì cảnh báo) — dùng cho Tổng tấn (Than + Đất) và Than xít. */
+    /** Tỷ trọng của chuyến Than (đặt vào m.density, thiếu thì cảnh báo) — dùng cho Than xít / Tổng tấn. */
     private BigDecimal densityOf(Input in, Cache cache, ExcavationTripMetrics m) {
         BigDecimal density = in.cargoType() == null ? null : cache.get("d|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
                 () -> densityService.findEffective(in.cargoType().getId(), in.areaId(), in.date())

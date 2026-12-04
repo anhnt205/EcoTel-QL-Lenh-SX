@@ -28,13 +28,29 @@ export function moveColumn(order: string[], from: string, to: string, before: bo
   return out;
 }
 
-/** Thứ tự đã lưu (chuỗi JSON từ máy chủ) → mảng khoá cột; hỏng/trống → null (= thứ tự mặc định). */
-export function parseColumnOrder(value: string | null | undefined): string[] | null {
+const isKeys = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/**
+ * Thứ tự đã lưu (chuỗi JSON từ máy chủ) → mảng khoá cột; hỏng/trống → null (= thứ tự mặc định).
+ *
+ * PHIÊN BẢN thứ tự mặc định (2026-12-05): mỗi lần chủ dự án đổi thứ tự MẶC ĐỊNH của một bảng thì tăng `version` của bảng đó —
+ * thứ tự người dùng đã lưu theo mặc định CŨ bị bỏ qua (về mặc định mới), kéo thả sau đó lại được lưu. Lý do: tài khoản đã lưu
+ * thứ tự trước khi đổi mặc định không thấy thứ tự mới ("xếp lại giúp tôi nhé…" phải nhắn lại lần 2).
+ * Lưu: version 1 = mảng (như cũ); version > 1 = {"v": version, "order": [...]}.
+ */
+export function parseColumnOrder(value: string | null | undefined, version = 1): string[] | null {
   if (!value) return null;
   try {
     const v = JSON.parse(value);
-    return Array.isArray(v) && v.every((x) => typeof x === "string") ? v : null;
+    if (isKeys(v)) return version === 1 ? v : null;
+    if (v && typeof v === "object" && v.v === version && isKeys(v.order)) return v.order;
+    return null;
   } catch {
     return null;
   }
+}
+
+/** Chuỗi lưu lên máy chủ cho thứ tự `order` ở phiên bản `version` (xem parseColumnOrder). */
+export function serializeColumnOrder(order: string[], version = 1): string {
+  return JSON.stringify(version === 1 ? order : { v: version, order });
 }

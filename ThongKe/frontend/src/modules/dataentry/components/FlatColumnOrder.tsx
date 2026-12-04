@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { useAuthStore } from "@/stores/authStore";
-import { applyColumnOrder, moveColumn, parseColumnOrder } from "../shared/columnOrder";
+import { applyColumnOrder, moveColumn, parseColumnOrder, serializeColumnOrder } from "../shared/columnOrder";
 
 /**
  * KÉO THẢ ĐỔI THỨ TỰ CỘT của bảng nhập liệu, LƯU THEO TÀI KHOẢN trên máy chủ (`/api/ui-layouts/{key}`) — 2026-12-04, chủ dự án:
@@ -14,22 +14,22 @@ import { applyColumnOrder, moveColumn, parseColumnOrder } from "../shared/column
  *
  * Thứ tự cột = thứ tự DÁN từ Excel (dán theo các cột đang hiện, từ trái sang phải).
  */
-export function useFlatColumnOrder(layoutKey: string, enabled: boolean) {
+export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăng khi đổi thứ tự MẶC ĐỊNH — xem parseColumnOrder */ version = 1) {
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const queryKey = ["uiLayout", layoutKey, user?.username ?? ""];
+  const queryKey = ["uiLayout", layoutKey, user?.username ?? "", version];
   const { data: saved = null } = useQuery({
     queryKey,
     enabled: enabled && !!user,
     staleTime: Infinity,
     queryFn: async () => {
       const res = await api.get(`/ui-layouts/${layoutKey}`);
-      return parseColumnOrder((res.data?.data?.value as string | null | undefined) ?? null);
+      return parseColumnOrder((res.data?.data?.value as string | null | undefined) ?? null, version);
     },
   });
   const save = useMutation({
     mutationFn: async (order: string[] | null) => {
-      await api.put(`/ui-layouts/${layoutKey}`, { value: order ? JSON.stringify(order) : null });
+      await api.put(`/ui-layouts/${layoutKey}`, { value: order ? serializeColumnOrder(order, version) : null });
     },
     onError: () => toast.error("Không lưu được thứ tự cột lên máy chủ — lần sau mở lại có thể về thứ tự cũ."),
   });

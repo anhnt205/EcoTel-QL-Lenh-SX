@@ -20,6 +20,8 @@ public class ExcavationReportResponse {
     private String excavatorDeviceCode;
     private String excavatorDeviceName;
     private String excavatorDeviceDepartmentName;
+    /** Mã ĐVQL máy (bảng hiện MÃ — 2026-12-05) */
+    private String excavatorDeviceDepartmentCode;
 
     private String excavationFloor;
 

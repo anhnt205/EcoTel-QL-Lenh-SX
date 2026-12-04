@@ -131,6 +131,8 @@ export interface MiningRecord {
   tempWeight?: number; // Trọng lượng tạm tính (tấn)
   vehicleManagementUnit?: string; // ĐVQL xe — đơn vị quản lý XE (Auto từ Số xe)
   excavatorManagementUnit?: string; // ĐVQL máy — đơn vị quản lý MÁY XÚC (2026-12-03)
+  excavatorManagementUnitCode?: string; // mã ĐVQL máy (2026-12-05 — bảng hiện mã, giống form)
+  deductionAmount?: number | null; // Trừ vơi (tấn, chỉ dòng Than) — 2026-12-05
   vehicleType?: string; // Chủng loại xe (Auto từ Số xe)
   // 2026-11-30: form Khai thác theo Phân loại
   classificationName?: string; // Phân loại

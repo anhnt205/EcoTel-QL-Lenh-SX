@@ -244,26 +244,25 @@ class ExcavationTripMetricsServiceTest {
     }
 
     @Test
-    @DisplayName("Tổng m3 / Tổng tấn (2026-12-05) cho CẢ Than lẫn Đất: Tổng m3 = Số chuyến × Mô hình; Tổng tấn = Tổng m3 × Tỷ trọng (Than: = Than xít)")
-    void totalsBothKinds() {
+    @DisplayName("Tổng m3 / Tổng tấn (2026-12-05): Đất → Tổng m3 = Mô hình × Số chuyến (không có tấn); Than → Tổng tấn = Mô hình × Số chuyến × Tỷ trọng (= Than xít, không có m3)")
+    void totalsPerKind() {
         model("32");
         DensityParameter d = new DensityParameter();
         d.setDensityWet(new BigDecimal("1.5"));
         when(densityService.findEffective(1L, 2L, DAY)).thenReturn(Optional.of(d));
 
         ExcavationTripMetrics coal = run("THAN", LoadLevelType.FULL_LOAD, 2, null);
-        assertThat(coal.getTotalM3()).isEqualByComparingTo("64");
         assertThat(coal.getTotalTon()).isEqualByComparingTo("96");
         assertThat(coal.getTotalTon()).isEqualByComparingTo(coal.getCoalXit());
+        assertThat(coal.getTotalM3()).isNull();
 
         ExcavationTripMetrics earth = run("DAT", LoadLevelType.FULL_LOAD, 2, null);
         assertThat(earth.getTotalM3()).isEqualByComparingTo("64");
-        assertThat(earth.getTotalTon()).isEqualByComparingTo("96");
-        assertThat(earth.getDensity()).isEqualByComparingTo("1.5");
+        assertThat(earth.getTotalTon()).isNull();
     }
 
     @Test
-    @DisplayName("Trừ vơi (2026-12-05, tấn, chỉ dòng Than): Tổng tấn = Than xít = N×D×TT − vơi; Tổng m3 = N×D − vơi÷TT; dòng Đất bỏ qua")
+    @DisplayName("Trừ vơi (2026-12-05, tấn, chỉ dòng Than): Tổng tấn = Than xít = N×D×TT − vơi; dòng Đất bỏ qua")
     void deductionCoalOnly() {
         model("32");
         DensityParameter d = new DensityParameter();
@@ -277,11 +276,10 @@ class ExcavationTripMetricsServiceTest {
         ExcavationTripMetrics coal = runWith.apply("THAN");
         assertThat(coal.getTotalTon()).isEqualByComparingTo("90");   // 2×32×1,5 − 6
         assertThat(coal.getCoalXit()).isEqualByComparingTo("90");
-        assertThat(coal.getTotalM3()).isEqualByComparingTo("60");    // 64 − 6/1,5
 
         ExcavationTripMetrics earth = runWith.apply("DAT");
-        assertThat(earth.getTotalTon()).isEqualByComparingTo("96");
-        assertThat(earth.getTotalM3()).isEqualByComparingTo("64");
+        assertThat(earth.getTotalM3()).isEqualByComparingTo("64");       // Trừ vơi không áp cho Đất
+        assertThat(earth.getTotalTon()).isNull();
     }
 
     private static ModelPeriodValue mv(String key, String value) {

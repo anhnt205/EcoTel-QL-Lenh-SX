@@ -142,6 +142,7 @@ export interface ExcavationReportResponse {
   excavatorDeviceCode: string;
   excavatorDeviceName: string;
   excavatorDeviceDepartmentName?: string;
+  excavatorDeviceDepartmentCode?: string | null; // mã ĐVQL máy (2026-12-05)
   vehicleId?: number;
   vehicleCode?: string;
   vehicleName?: string;

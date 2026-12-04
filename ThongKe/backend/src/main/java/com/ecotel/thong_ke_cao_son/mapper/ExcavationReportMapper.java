@@ -55,6 +55,7 @@ public interface ExcavationReportMapper {
     @Mapping(target = "excavatorDeviceCode", source = "excavatorDevice.code")
     @Mapping(target = "excavatorDeviceName", source = "excavatorDevice.name")
     @Mapping(target = "excavatorDeviceDepartmentName", source = "excavatorDevice.department.name")
+    @Mapping(target = "excavatorDeviceDepartmentCode", source = "excavatorDevice.department.code")
     @Mapping(target = "receivingLocationId", source = "receivingLocation.id")
     @Mapping(target = "receivingLocationName", source = "receivingLocation.name")
     @Mapping(target = "employeeId", source = "employee.id")

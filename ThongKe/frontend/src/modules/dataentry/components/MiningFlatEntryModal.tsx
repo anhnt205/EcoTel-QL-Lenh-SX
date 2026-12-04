@@ -328,7 +328,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE
       { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
       { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
-      // Tổng m3 = Số chuyến × Mô hình (đã nhân Roda); Tổng tấn = Tổng m3 × Tỷ trọng — cả Than lẫn Đất (ExcavationTripMetricsService)
+      // Đất: Tổng m3 = Mô hình × Số chuyến; Than: Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (ExcavationTripMetricsService)
       { key: "a_totalM3", label: "Tổng m3", w: 90, kind: "auto" },
       { key: "a_totalTon", label: "Tổng tấn", w: 90, kind: "auto" },
       { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
@@ -342,7 +342,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // của các dòng — toàn Đất → ẩn cột Than; toàn Than → ẩn cột Đất; lẫn cả hai hoặc chưa chọn chủng loại hàng → hiện đủ.
   const kindsKey = Array.from(new Set(rows.map((r) => cargoKind(r.material)).filter(Boolean))).sort().join(",");
   // 2026-12-04: kéo thả tiêu đề đổi THỨ TỰ cột, lưu theo TÀI KHOẢN (xem FlatColumnOrder.tsx)
-  const colOrder = useFlatColumnOrder("mining-flat-entry", isOpen);
+  // version 2 (2026-12-05): thứ tự mặc định mới của chủ dự án — thứ tự đã lưu theo mặc định cũ không còn áp (tăng khi đổi lại mặc định)
+  const colOrder = useFlatColumnOrder("mining-flat-entry", isOpen, 2);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const orderedCols = useMemo(() => colOrder.ordered(allCols), [allCols, colOrder.saved]);
   const orderedKeys = useMemo(() => orderedCols.map((c) => c.key), [orderedCols]);

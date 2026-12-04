@@ -212,6 +212,8 @@ export const MiningEntryPage: React.FC = () => {
           vehicleManagementUnit:
             t.vehicleDepartmentName || report.vehicleDepartmentName || "",
           excavatorManagementUnit: report.excavatorDeviceDepartmentName || "", // ĐVQL máy (2026-12-03)
+          excavatorManagementUnitCode: report.excavatorDeviceDepartmentCode || "",
+          deductionAmount: t.deductionAmount ?? null, // Trừ vơi (2026-12-05)
           tripCount: t.tripCount || 1,
           material: t.cargoTypeName || String(t.cargoTypeId),
           loadStatus:
