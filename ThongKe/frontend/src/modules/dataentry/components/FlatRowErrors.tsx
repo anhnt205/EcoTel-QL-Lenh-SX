@@ -55,7 +55,7 @@ export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRow
     <div className="shrink-0 rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/30 dark:border-red-800 px-3 py-2 text-xs text-red-800 dark:text-red-200">
       <div className="flex items-center gap-2">
         <AlertCircle className="w-4 h-4 shrink-0" />
-        <span className="font-bold">{errors.list.length} dòng có lỗi — CHƯA LƯU. Sửa các ô tô đỏ rồi bấm Xác nhận lại.</span>
+        <span className="font-bold">{errors.list.length} dòng chưa đủ / sai dữ liệu — sửa các ô tô đỏ (rê chuột lên ô xem lỗi) thì mới lưu được.</span>
         <button type="button" onClick={onShowOnly} className="ml-auto inline-flex items-center gap-1 rounded border border-red-300 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
           <Filter className="w-3.5 h-3.5" />
           Chỉ hiện dòng lỗi

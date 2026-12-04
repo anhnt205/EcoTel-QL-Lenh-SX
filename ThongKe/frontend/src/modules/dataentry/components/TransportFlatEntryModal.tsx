@@ -27,7 +27,7 @@ import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
 import type { TransportSessionDraft } from "./TransportHeaderDetailModal.tsx";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
-import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLogic.ts";
+import { normVehicleShift } from "../shared/smartEntryLogic.ts";
 import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 import { problemOf, stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
@@ -401,11 +401,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   }, [isOpen]);
 
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
-  const setCell = useCallback((id: string, key: string, v: string) => {
-    rowErrors.clearRow(id); // sửa ô → bỏ tô đỏ dòng đó
-    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // lỗi theo dòng được kiểm lại TỰ ĐỘNG mỗi khi bảng đổi (xem "Kiểm ngay khi nhập") nên sửa ô không cần tự bỏ tô đỏ
+  const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
   const addRow = useCallback(() => {
     // dòng mới kế thừa Năm/Tháng/Ngày/Ca của dòng cuối cho đỡ phải chọn lại
     setRows((prev) => {
@@ -677,10 +674,17 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.cargoType.trim()) p.push({ keys: ["cargoType"], msg: "thiếu Chủng loại hàng" });
         if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
-        if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: "Ca xe chỉ được 1, 2 hoặc 3 (hoặc để trống)" });
+        if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: `Ca xe chỉ nhập số 1, 2 hoặc 3 (đang là «${r.vehicleShift}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
-        if (p.length === 0) {
+        // ô CHỌN theo danh mục mà giá trị (gõ/dán) không có trong danh mục → ô đó "chưa nhận" dữ liệu (2026-12-04)
+        for (const c of allCols) {
+          if (c.kind !== "combo" || c.key === "operatorBadgeNo" || !(c.opts?.length)) continue;
+          const v = (r[c.key] ?? "").trim();
+          if (v && !(c.opts ?? []).some((o) => (typeof o === "string" ? o : o.value) === v)) p.push({ keys: [c.key], msg: `${c.label}: «${v}» không có trong danh mục` });
+        }
+        const has = (k: string) => p.some((x) => x.keys?.includes(k));
+        try {
           const li = leaderIdx[i] ?? i;
           const lead = rows[li] ?? r;
           const follower = li !== i;
@@ -691,12 +695,13 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               const f = [...iss.path].reverse().find((x): x is string => typeof x === "string");
               if (follower && f && PER_VEHICLE.includes(f)) continue; // báo ở dòng đầu của xe
               const keys = f ? ISSUE_KEYS[f] : undefined;
+              if (keys?.some(has)) continue; // ô này đã có lỗi ở trên
               if (f === "cargoGroup" && r.cargoType.trim())
                 p.push({ keys, msg: `thiếu Nhóm hàng — Chủng loại hàng «${r.cargoType}» chưa được gán Nhóm hàng trong danh mục` });
               else if (f === "operatorBadgeNo") p.push({ keys, msg: "thiếu Thẻ lương" });
               else p.push(keys ? problemOf(labelOfKeys(keys), stripLocation(iss.message), keys) : { msg: stripLocation(iss.message) });
             }
-          } else {
+          } else if (p.length === 0) {
             try {
               buildTransportReportRequest(s, mastersAll());
             } catch (err) {
@@ -705,11 +710,27 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               if (!(follower && hit?.[1][0] === "operatorBadgeNo")) p.push({ keys: hit?.[1], msg: m });
             }
           }
+        } catch (err) {
+          if (p.length === 0) p.push({ msg: stripLocation(err instanceof Error ? err.message : String(err)) });
         }
         const where = [r.vehicleNo.trim() && `xe ${r.vehicleNo.trim()}`, r.day && r.month && `${r.day}/${r.month}`, r.shift && `ca ${r.shift}`].filter(Boolean).join(", ");
         return { id: r._id, n, where, problems: uniqProblems(p) };
       })
       .filter((e) => e.problems.length > 0);
+
+  // ── Kiểm ngay khi nhập (2026-12-04, chủ dự án: "hàng nào chưa nhận dữ liệu thì bạn bôi đỏ + hiện lỗi lên"): mỗi khi bảng đổi
+  // (gõ, dán, điền cột, nhập thông minh) — sau 300ms ngừng gõ — kiểm lại mọi dòng đã nhập: tô đỏ ô thiếu/sai + khung lỗi trên
+  // bảng. Chờ danh mục tải xong (chưa có danh mục thì mọi giá trị đều "không có trong danh mục").
+  const catalogsReady = rawShifts.length > 0 && rawVehicles.length > 0 && rawCargoTypes.length > 0;
+  const catalogSig = [rawShifts, rawVehicles, rawCargoTypes, rawExcavators, rawUsers, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints].map((l) => l.length).join("|");
+  useEffect(() => {
+    if (!isOpen || !catalogsReady) return;
+    const t = setTimeout(() => {
+      rowErrors.set(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, rows, catalogsReady, catalogSig]);
 
   const saveEdit = async (filled: { r: FlatRow; n: number }[]) => {
     const tripUpdates: { tripId: number; s: TransportSessionDraft }[] = [];
@@ -907,13 +928,15 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           />
         );
       case "vshift":
-        // Ô GÕ + danh sách gợi ý 1/2/3 (như ô Ca) để dán từ Excel được; giá trị khác bị báo lỗi khi lưu
+        // 2026-12-04 (chủ dự án: "Cột ca xe bạn để nhập số nhé"): ô GÕ SỐ thường, bỏ danh sách gợi ý; chỉ nhận 1/2/3 (CSDL ràng
+        // buộc 1–3), số khác tô đỏ + báo lỗi ngay
         return (
           <input
             className={`${cell} text-center ${normVehicleShift(v) === null ? "border-red-500" : ""}`}
-            list="tdl-vshift"
+            type="text"
             inputMode="numeric"
-            title="Ca xe: 1, 2 hoặc 3"
+            autoComplete="off"
+            title="Ca xe: nhập số 1, 2 hoặc 3 (để trống nếu không có)"
             value={v}
             onChange={(e) => setCell(r._id, c.key, e.target.value)}
             onBlur={(e) => {
@@ -1026,7 +1049,6 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               <datalist id="tdl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-              <datalist id="tdl-vshift">{VEHICLE_SHIFT_OPTIONS.filter(Boolean).map((o) => <option key={o} value={o} />)}</datalist>
             <div className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
               <table className="border-collapse text-xs" style={{ width: totalW, minWidth: totalW }}>
                 <thead className="sticky top-0 z-10">

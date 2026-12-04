@@ -481,11 +481,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   }, [isOpen]);
 
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
-  const setCell = useCallback((id: string, key: string, v: string) => {
-    rowErrors.clearRow(id); // sửa ô → bỏ tô đỏ dòng đó
-    setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // lỗi theo dòng được kiểm lại TỰ ĐỘNG mỗi khi bảng đổi (xem "Kiểm ngay khi nhập") nên sửa ô không cần tự bỏ tô đỏ
+  const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
   const inheritOf = (last?: FlatRow) => (last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {});
   const addRow = useCallback(() => {
     setRows((prev) => [...prev, newRow(inheritOf(prev[prev.length - 1]))]);
@@ -746,6 +743,12 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
+        // ô CHỌN theo danh mục mà giá trị (gõ/dán) không có trong danh mục → ô đó "chưa nhận" dữ liệu (2026-12-04)
+        for (const c of allCols) {
+          if (c.kind !== "combo" || !(c.opts?.length)) continue;
+          const v = (r[c.key] ?? "").trim();
+          if (v && !(c.opts ?? []).some((o) => (typeof o === "string" ? o : o.value) === v)) p.push({ keys: [c.key], msg: `${c.label}: «${v}» không có trong danh mục` });
+        }
         if (p.length === 0) {
           try {
             reportOf([{ r, n }]);
@@ -760,6 +763,19 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         return { id: r._id, n, where, problems: uniqProblems(p) };
       })
       .filter((e) => e.problems.length > 0);
+
+  // ── Kiểm ngay khi nhập (2026-12-04, chủ dự án: "hàng nào chưa nhận dữ liệu thì bạn bôi đỏ + hiện lỗi lên"): mỗi khi bảng đổi
+  // — sau 300ms ngừng gõ — kiểm lại mọi dòng đã nhập: tô đỏ ô thiếu/sai + khung lỗi trên bảng. Chờ danh mục tải xong.
+  const catalogsReady = rawShifts.length > 0 && rawVehicles.length > 0 && rawCargoTypes.length > 0 && rawExcavators.length > 0;
+  const catalogSig = [rawShifts, rawVehicles, rawCargoTypes, rawExcavators, rawUsers].map((l) => l.length).join("|");
+  useEffect(() => {
+    if (!isOpen || !catalogsReady) return;
+    const t = setTimeout(() => {
+      rowErrors.set(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, rows, catalogsReady, catalogSig]);
 
   // ── Lưu ─────────────────────────────────────────────────────────────────────────────
   const handleSave = async (andAddNew: boolean) => {
