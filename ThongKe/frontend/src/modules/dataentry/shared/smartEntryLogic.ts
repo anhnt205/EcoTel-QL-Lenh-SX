@@ -208,6 +208,8 @@ export function parseLoadStatus(raw: string): { loadStatus: string; loadStatusNo
   const s = raw.trim();
   if (!s || /^(đủ tải|du tai)/i.test(s)) return { loadStatus: LOAD_FULL, loadStatusNote: "" };
   if (/roda/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
+  // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé"): "r" / "rd" (hoa thường đều được) = Roda(2/3T)
+  if (/^r(d)?$/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
   // chỉ "2/3T" (có chữ T); "2/3" trần vẫn là Khác (2/3) như cũ — hệ số giống nhưng KHÔNG có phụ cấp Roda (QĐ-25 mục 2)
   if (/^2\s*\/\s*3\s*t$/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
   return { loadStatus: "Khác", loadStatusNote: s.replace(/^khác\s*\(?/i, "").replace(/\)\s*$/, "").trim() };

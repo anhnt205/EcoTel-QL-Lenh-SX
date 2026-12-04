@@ -47,6 +47,10 @@ describe("parseLoadStatus / truthy", () => {
     expect(parseLoadStatus("2/3T")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus("2/3 t")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus("2/3")).toEqual({ loadStatus: "Khác", loadStatusNote: "2/3" });
+    // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé")
+    expect(parseLoadStatus("r")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus(" R ")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("rd")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus("Khác (1/2)")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
     expect(parseLoadStatus("1/2")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
   });

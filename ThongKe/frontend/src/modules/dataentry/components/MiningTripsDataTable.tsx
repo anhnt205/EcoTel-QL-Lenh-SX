@@ -48,7 +48,8 @@ export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
-  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.MiningTripsDataTable.columns");
+  // 2026-12-05: Trừ vơi ẩn sẵn (chủ dự án: "mặc định ẩn cột đi"); khoá ".v2" vì bộ cột đổi hẳn (đồng bộ với form nhập)
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.MiningTripsDataTable.columns.v2", { deductionAmount: false });
 
   const columns = React.useMemo(
     () =>

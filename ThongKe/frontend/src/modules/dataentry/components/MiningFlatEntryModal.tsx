@@ -337,7 +337,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   );
   // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy). Mọi chỉ số cột (dán Excel, điền/chép cột, Enter xuống
   // dòng) tính trên các cột ĐANG HIỆN — dán từ Excel khớp đúng các cột nhìn thấy.
-  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.mining.hiddenCols");
+  // 2026-12-05 (chủ dự án: "Trừ vơi cho người dùng nhập nhé, nhưng cứ mặc định ẩn cột đi"): Trừ vơi ẩn sẵn, bật ở "Hiển thị cột".
+  // Khoá ".v2": bộ cột đổi hẳn hôm nay — chọn ẩn/hiện cũ trên từng máy không còn khớp, và để mặc định ẩn Trừ vơi áp cho mọi máy.
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.mining.hiddenCols.v2", ["deduction"]);
   // 2026-12-03 (chủ dự án: "b.tron là đất thì phải nhảy ra form đất chứ"): cột riêng Than / Đất (`only`) theo CHỦNG LOẠI HÀNG
   // của các dòng — toàn Đất → ẩn cột Than; toàn Than → ẩn cột Đất; lẫn cả hai hoặc chưa chọn chủng loại hàng → hiện đủ.
   const kindsKey = Array.from(new Set(rows.map((r) => cargoKind(r.material)).filter(Boolean))).sort().join(",");
@@ -568,7 +570,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         case "load": {
           const t = v.trim().toLowerCase();
           // 2026-12-03: Roda / 2/3T / Roda(2/3T) (và "rd", "2/3" như trước) → một lựa chọn Roda(2/3T)
-          if (isRodaStatus(t) || t === "rd" || t === "2/3") return { loadStatus: LOAD_RODA, loadStatusNote: "" };
+          // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé"): thêm "r"
+          if (isRodaStatus(t) || t === "r" || t === "rd" || t === "2/3") return { loadStatus: LOAD_RODA, loadStatusNote: "" };
           if (t === "1" || t === "") return { loadStatus: "Đủ tải", loadStatusNote: "" };
           const ls = parseLoadStatus(v);
           return { loadStatus: ls.loadStatus, loadStatusNote: ls.loadStatusNote };
