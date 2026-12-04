@@ -73,9 +73,8 @@ type ColPreset = "fit" | "compact" | "wide" | "equal";
 type RowPreset = "compact" | "normal" | "tall";
 
 const KEY = "tk-tanstack-layout:";
-const MIN_W = 60;
+const DEFAULT_MIN_W = 60;
 const MAX_W = 720;
-const clamp = (n: number) => Math.max(MIN_W, Math.min(MAX_W, Math.round(n)));
 
 interface Stored {
   colPreset: ColPreset;
@@ -102,7 +101,14 @@ const measure = (text: string, bold: boolean): number => {
   return ctx.measureText(text).width;
 };
 
-export function useTanstackLayout(storageKey: string) {
+/**
+ * `opts.minWidth`: bề rộng cột nhỏ nhất (mặc định 60). Bảng có tiêu đề CHỮ DỌC (ô tiêu đề gắn `data-vhead`) — vd Đối chiếu,
+ * 2026-12-04 chủ dự án: "chữ tiêu đề bị khuất bạn để kiểu hàng dọc" — cho cột hẹp hơn; khi đo "vừa nội dung", tiêu đề dọc
+ * tính theo bề rộng THẬT của khối chữ dọc thay vì bề rộng chữ nằm ngang.
+ */
+export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number }) {
+  const MIN_W = opts?.minWidth ?? DEFAULT_MIN_W;
+  const clamp = (n: number) => Math.max(MIN_W, Math.min(MAX_W, Math.round(n)));
   const saved = useMemo(() => load(storageKey), [storageKey]);
   const g = useGlobalTableLayout();
   const scaleRef = useRef(g.scale);
@@ -127,7 +133,7 @@ export function useTanstackLayout(storageKey: string) {
     const out: ColumnSizingState = {};
     for (const k of Object.keys(m)) out[k] = Math.max(m[k], MIN_W);
     return out;
-  }, [rawSizing, g.scale]);
+  }, [rawSizing, g.scale, MIN_W]);
   const setColumnSizing = useCallback((u: Updater<ColumnSizingState>) => {
     setRawSizing((prev) => {
       const shown = scaleMap(prev, scaleRef.current);
@@ -158,7 +164,13 @@ export function useTanstackLayout(storageKey: string) {
       const rec = (out[id] ??= { content: 0, header: 0 });
       if (el.tagName === "TH") {
         if ((el as HTMLTableCellElement).colSpan > 1) return;
-        rec.header = Math.max(rec.header, measure((el.textContent ?? "").trim(), true) + 34);
+        if (el.dataset.vhead != null) {
+          // tiêu đề chữ dọc: bề rộng = khối nội dung đã xoay + lề ô
+          const inner = el.firstElementChild as HTMLElement | null;
+          rec.header = Math.max(rec.header, (inner ? inner.getBoundingClientRect().width : 16) + 14);
+        } else {
+          rec.header = Math.max(rec.header, measure((el.textContent ?? "").trim(), true) + 34);
+        }
       } else {
         rec.content = Math.max(rec.content, el.scrollWidth + 2);
       }

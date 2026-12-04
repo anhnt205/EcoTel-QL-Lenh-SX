@@ -428,7 +428,9 @@ export const ReconciliationComparisonTables: React.FC<
   // ─── 2026-12-04: độ rộng (kéo mép tiêu đề / nút Hiển thị bảng) + ẩn hiện cột — lưu ở trình duyệt, GIỐNG các bảng khác.
   // (Kéo thả tiêu đề đổi chỗ cột đã BỎ cùng ngày — chủ dự án: "khi kéo thả bảng cứ bị giật giật, bỏ cái bàn tay kéo kéo đi",
   // "bạn làm giống các bảng khác ấy"; thứ tự đã lưu ở khoá tk.recon.columnOrder.v1 không còn được dùng.)
-  const layout = useTanstackLayout("reconciliation");
+  // 2026-12-04 tiêu đề chữ dọc ("chữ tiêu đề bị khuất bạn để kiểu hàng dọc"): cột thu hẹp được tới 56px; khoá lưu đổi sang
+  // "-v2" để độ rộng cũ (đo theo chữ tiêu đề NẰM NGANG nên rất rộng) không còn áp — mở lần đầu tự "vừa nội dung" lại.
+  const layout = useTanstackLayout("reconciliation-v2", { minWidth: 56 });
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.recon.columns.v1");
 
   const table = useReactTable({
@@ -466,7 +468,7 @@ export const ReconciliationComparisonTables: React.FC<
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · tick các dòng cùng xe rồi bấm Gộp chuyến.</span>
+        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · tick các dòng có tổng chuyến theo loại hàng khớp nhau rồi bấm Duyệt.</span>
         {layout.button}
         <TanstackColumnToggle
           table={table}
@@ -474,7 +476,9 @@ export const ReconciliationComparisonTables: React.FC<
         />
       </div>
       <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm`}>
-        <Table containerClassName="tks-recon" style={{ minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+        {/* width (không phải minWidth): bảng rộng ĐÚNG tổng các cột — trước đây bảng giãn cho đầy khung nên mọi cột bị kéo rộng
+            ra, "vừa nội dung" đo lại đúng bề rộng đã giãn → không thu gọn được (2026-12-04: "bảng đối chiếu vẫn không cho gọn") */}
+        <Table containerClassName="tks-recon" style={{ width: table.getTotalSize(), tableLayout: "fixed" }}>
           {/* 2026-12-04 LỖI THẬT (chủ dự án: "chỉnh kích thước cột nhỏ bên trong không được", "có cột thì nhảy chữ như cột khu
               vực xúc"): bảng tableLayout fixed lấy độ rộng cột theo HÀNG ĐẦU = hàng VÙNG (colSpan) → chia ĐỀU cho các cột con,
               bỏ qua độ rộng từng cột. <colgroup> khai độ rộng ĐÚNG từng cột con → kéo đổi độ rộng có tác dụng. */}
@@ -529,13 +533,20 @@ export const ReconciliationComparisonTables: React.FC<
 
                   const isLeaf = header.colSpan === 1 && !header.isPlaceholder && header.subHeaders.length === 0;
                   const colId = header.column.id;
+                  // 2026-12-04 (chủ dự án: "chữ tiêu đề bị khuất bạn để kiểu hàng dọc"; "kết quả đối chiếu và chỉnh sửa bị khuất
+                  // chữ"): cột con = chữ DỌC canh đáy; tiêu đề VÙNG được xuống dòng từng chữ (KẾT QUẢ / ĐỐI / CHIẾU) thay vì bị
+                  // cắt — cột hẹp nhất 56px vừa đủ một từ dài nhất ở cỡ chữ chung 13px.
+                  const cls = isLeaf
+                    ? "align-bottom px-1 py-1.5 overflow-hidden"
+                    : "align-middle px-1 py-1.5 whitespace-normal break-words leading-tight tracking-normal text-sm";
                   return (
                     <TableHead
                       key={header.id}
                       colSpan={header.colSpan}
                       data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
                       data-col={isLeaf ? colId : undefined}
-                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 whitespace-nowrap ${isLeaf ? "overflow-hidden" : ""} ${headerBg}`}
+                      data-vhead={isLeaf ? "" : undefined}
+                      className={`text-center font-bold border-r border-gray-200 dark:border-gray-700 last:border-r-0 ${cls} ${headerBg}`}
                       style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative" }}
                     >
                       {header.isPlaceholder

@@ -51,11 +51,24 @@ function ReceivingCell({
   );
 }
 
-/** Tiêu đề cột con có nút ⋮ lọc kiểu Excel (2026-12-04). */
+/**
+ * Chữ tiêu đề DỌC, đọc từ dưới lên (2026-12-04, chủ dự án: "chữ tiêu đề bị khuất bạn để kiểu hàng dọc cho đỡ khuất") — cột
+ * thu hẹp được tới cỡ nội dung mà tiêu đề vẫn đọc đủ. Tiêu đề dài (vd "Cung độ toàn tuyến (km)") cao quá 128px thì xuống
+ * dòng thành 2 cột chữ thay vì kéo hàng tiêu đề cao mãi.
+ */
+export const VLabel = ({ children }: { children: React.ReactNode }) => (
+  <span
+    className="inline-block whitespace-normal text-left leading-tight tracking-normal"
+    style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", maxHeight: 128 }}
+  >
+    {children}
+  </span>
+);
+
+/** Tiêu đề cột con: chữ dọc + nút ⋮ lọc kiểu Excel bên dưới (2026-12-04). */
 const FilterHeader = ({ id, label }: { id: string; label: string }) => (
-  // min-w-0 + truncate: cột hẹp thì chữ tự cắt "…" trong ô, không tràn đè cột bên (2026-12-04: "nhảy chữ như cột khu vực xúc")
-  <div className="flex min-w-0 items-center justify-center gap-0.5" title={label}>
-    <span className="truncate">{label}</span>
+  <div className="inline-flex flex-col items-center justify-end gap-1" title={label}>
+    <VLabel>{label}</VLabel>
     <ReconFilterButton colId={id} label={label} />
   </div>
 );
@@ -64,19 +77,20 @@ const FilterHeader = ({ id, label }: { id: string; label: string }) => (
 // 2026-12-04 (chủ dự án): THÔNG TIN CHUNG = Năm/Tháng/Ngày/Ca/Khu vực xúc/Số xe/Máy xúc/Nơi dỡ tải/Tầng dỡ tải — lấy theo
 // Vận tải (dòng chỉ có Khai thác thì lấy được gì từ Khai thác); bỏ hẳn cự ly/dốc/ngày mưa/xe bổ túc…
 export const SUB_FIELD_WIDTHS: Record<string, number> = {
-  select: 50,
-  stt: 50,
-  year: 74,
-  month: 74,
-  day: 66,
-  shift: 66,
-  excavationArea: 124,
-  vehicleNo: 90,
-  excavatorEquipment: 100,
-  unloadLocationName: 128,
-  unloadBench: 112,
-  routeDistance: 110,
-  routeLift: 110,
+  // tiêu đề chữ dọc (2026-12-04) → độ rộng mặc định theo NỘI DUNG, không theo chữ tiêu đề nữa
+  select: 48,
+  stt: 48,
+  year: 56,
+  month: 50,
+  day: 50,
+  shift: 56,
+  excavationArea: 110,
+  vehicleNo: 60,
+  excavatorEquipment: 80,
+  unloadLocationName: 110,
+  unloadBench: 64,
+  routeDistance: 64,
+  routeLift: 64,
 };
 export const COMMON_INFO_COL_WIDTH = Object.values(SUB_FIELD_WIDTHS).reduce((a, b) => a + b, 0);
 
@@ -319,7 +333,7 @@ export function createReconciliationColumns(
         {
           id: "stt",
           meta: { headerTitle: "STT" },
-          header: "STT",
+          header: () => <VLabel>STT</VLabel>,
           cell: ({ row }) => {
             const item = row.original;
             // chỉ báo chấm xanh động khi dòng có yêu cầu sửa / ghi chú từ Thống kê
@@ -431,7 +445,7 @@ export function createReconciliationColumns(
               <span>{row.original.transportRecord?.tripCount ?? "-"}</span>
             );
           },
-          size: 85,
+          size: 72,
         },
         {
           id: "transLoadStatus",
@@ -497,7 +511,7 @@ export function createReconciliationColumns(
           meta: { headerTitle: "Vận tải – Tầng nhận tải" },
           header: () => <FilterHeader id="transReceivingFloor" label="Tầng nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingFloor" />,
-          size: 100,
+          size: 80,
         },
       ],
     },
@@ -581,7 +595,7 @@ export function createReconciliationColumns(
             }
             return <span>{row.original.miningRecord?.tripCount ?? "-"}</span>;
           },
-          size: 85,
+          size: 72,
         },
         {
           id: "miningLoadStatus",
@@ -646,7 +660,7 @@ export function createReconciliationColumns(
           meta: { headerTitle: "Khai thác – Tầng nhận tải" },
           header: () => <FilterHeader id="miningReceivingFloor" label="Tầng nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingFloor" />,
-          size: 100,
+          size: 80,
         },
       ],
     },
@@ -661,7 +675,7 @@ export function createReconciliationColumns(
         {
           id: "result",
           meta: { headerTitle: "Kết quả" },
-          header: "Kết quả",
+          header: () => <VLabel>Kết quả</VLabel>,
           cell: ({ row }) => {
             const bRow = row.original.backendRow;
             const hasHistory =
@@ -721,7 +735,7 @@ export function createReconciliationColumns(
               </div>
             );
           },
-          size: 90,
+          size: 52,
         },
       ],
     },
@@ -737,7 +751,7 @@ export function createReconciliationColumns(
         {
           id: "editAction",
           meta: { headerTitle: "Chỉnh sửa" },
-          header: "Chỉnh sửa",
+          header: () => <VLabel>Chỉnh sửa</VLabel>,
           cell: ({ row }) => {
             const m = meta();
             const item = row.original;
