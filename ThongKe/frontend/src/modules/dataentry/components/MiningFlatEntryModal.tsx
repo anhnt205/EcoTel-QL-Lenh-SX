@@ -34,7 +34,7 @@ import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumn
 import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 import { stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
-import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
 import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
 
 /** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không có trong danh mục") → cột (để tô đỏ ô) — 2026-12-04. */
@@ -1019,7 +1019,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
-            <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
+            <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
 
             <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
               <datalist id="mdl-year">{yearOpts.map((y) => <option key={y} value={y} />)}</datalist>

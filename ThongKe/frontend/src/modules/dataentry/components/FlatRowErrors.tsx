@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { AlertCircle, Filter, X } from "lucide-react";
+import { AlertCircle, Filter, FilterX, X } from "lucide-react";
+import type { FlatRowFilterApi } from "./FlatRowFilter";
 import { errorLines, type RowErrors, type RowProblem } from "../shared/flatRowErrors";
 
 /** Khoá bộ lọc ẩn "chỉ hiện dòng lỗi" (dùng chung cơ chế lọc cột — xem FlatRowFilter). */
@@ -125,7 +126,21 @@ export function jumpToRowEl(root: HTMLElement | null | undefined, id: string) {
 }
 
 /** Khung "N dòng có lỗi — chưa lưu" + danh sách từng dòng (bấm để tới dòng đó) + nút "Chỉ hiện dòng lỗi" (khi bảng có bộ lọc dòng). */
-export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRowErrorsApi; onShowOnly?: () => void; onJump?: (id: string) => void }) {
+export function FlatErrorPanel({
+  errors,
+  errorFilter,
+  onJump,
+}: {
+  errors: FlatRowErrorsApi;
+  /** bộ lọc dòng của bảng (có thì hiện MỘT nút bật/tắt "Lọc dòng lỗi" / "Bỏ lọc dòng lỗi") */
+  errorFilter?: Pick<FlatRowFilterApi, "filters" | "apply">;
+  onJump?: (id: string) => void;
+}) {
+  // 2026-12-05 (chủ dự án: "Chỉ hiện dòng lỗi > Lọc dòng lỗi/Bỏ lọc dòng lỗi luôn ở 1 nút thôi")
+  const filtering = !!errorFilter?.filters[ERROR_FILTER_KEY];
+  const onShowOnly = errorFilter
+    ? () => errorFilter.apply(ERROR_FILTER_KEY, filtering ? null : [ERROR_FILTER_VALUE])
+    : undefined;
   if (errors.list.length === 0) return null;
   const lines = errorLines(errors.list, 200);
   return (
@@ -147,9 +162,15 @@ export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRow
         ))}
       </ul>
       {onShowOnly && (
-        <button type="button" onClick={onShowOnly} className="shrink-0 inline-flex items-center gap-1 rounded border border-red-200 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-50">
-          <Filter className="w-3.5 h-3.5" />
-          Chỉ hiện dòng lỗi
+        <button
+          type="button"
+          onClick={onShowOnly}
+          className={`shrink-0 inline-flex items-center gap-1 rounded border px-2 py-0.5 font-semibold ${
+            filtering ? "border-red-400 bg-red-100 text-red-800 hover:bg-red-200" : "border-red-200 bg-white dark:bg-gray-900 text-red-700 hover:bg-red-50"
+          }`}
+        >
+          {filtering ? <FilterX className="w-3.5 h-3.5" /> : <Filter className="w-3.5 h-3.5" />}
+          {filtering ? "Bỏ lọc dòng lỗi" : "Lọc dòng lỗi"}
         </button>
       )}
       <button type="button" title="Ẩn danh sách lỗi" onClick={errors.clear} className="shrink-0 rounded p-0.5 hover:bg-red-100">

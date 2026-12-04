@@ -32,7 +32,7 @@ import { normVehicleShift } from "../shared/smartEntryLogic.ts";
 import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 import { problemOf, stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
-import { ERROR_FILTER_KEY, ERROR_FILTER_VALUE, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
+import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
 import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
 
 /** Trường của phiếu/chuyến khi kiểm (schema) → cột của bảng (để báo đúng tên cột + tô đỏ ô) — 2026-12-04. */
@@ -1048,7 +1048,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                 <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
               </div>
             </div>
-            <FlatErrorPanel errors={rowErrors} onShowOnly={() => rowFilter.apply(ERROR_FILTER_KEY, [ERROR_FILTER_VALUE])} onJump={jumpToRow} />
+            <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
 
             <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
               {/* gợi ý cho các ô Năm/Tháng/Ngày/Ca (ô gõ, dán được) */}
