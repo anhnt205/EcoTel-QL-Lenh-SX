@@ -32,6 +32,7 @@ export const excavationTripReportTripRequestSchema = z.object({
   surveyFactor: z.number().nullable().optional(),
   surveyFactorSoil: z.number().nullable().optional(),
   surveyFactorMud: z.number().nullable().optional(),
+  deductionAmount: z.number().nullable().optional(), // Trừ vơi (tấn, chỉ dòng Than) — 2026-12-05
 });
 
 export const excavationTripReportRequestSchema = z.object({
@@ -126,6 +127,8 @@ export interface ExcavationReportTripResponse {
   surveyFactor?: number | null;
   surveyFactorSoil?: number | null;
   surveyFactorMud?: number | null;
+  /** Trừ vơi (tấn, chỉ dòng Than) — 2026-12-05 */
+  deductionAmount?: number | null;
   /** Cột tự tính (máy chủ tính khi đọc, không lưu). */
   metrics?: ExcavationTripMetrics | null;
 }

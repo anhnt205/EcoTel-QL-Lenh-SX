@@ -4,6 +4,7 @@ import type { MasterOption } from "../hooks/useMasterData";
 import { createDefaultSession, newTripRow } from "../store/useMiningDraftStore";
 import { newTransportTripRow } from "../store/useTransportDraftStore";
 import { LOAD_COLUMN_LABEL, LOAD_FULL, LOAD_RODA } from "./constants";
+import { normText } from "@/lib/optionMatch";
 import type { MiningSessionDraft, TripRow } from "../components/MiningBatchEntryModal";
 import type { TransportSessionDraft, TransportTripRow } from "../components/TransportHeaderDetailModal";
 
@@ -164,7 +165,14 @@ export const codeOptions = (list: CodeName[]): { value: string; label: string }[
 export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefined => {
   const k = keyOf(v);
   if (!k) return undefined;
-  return list.find((c) => keyOf(c.code) === k) ?? list.find((c) => keyOf(c.name) === k);
+  const exact = list.find((c) => keyOf(c.code) === k) ?? list.find((c) => keyOf(c.name) === k);
+  if (exact) return exact;
+  // 2026-12-05: cuối cùng mới so BỎ DẤU tiếng Việt (khớp với ô combo — lib/optionMatch), chỉ nhận khi DUY NHẤT
+  const n = normText(v);
+  const byCode = list.filter((c) => normText(c.code ?? "") === n);
+  if (byCode.length === 1) return byCode[0];
+  const byName = list.filter((c) => normText(c.name ?? "") === n);
+  return byName.length === 1 ? byName[0] : undefined;
 };
 /** TÊN để đưa cho phần lưu (đang tra theo tên) từ mã/tên đã nhập; không tra ra thì giữ nguyên chữ nhập để phần lưu báo lỗi rõ. */
 export const nameOfCode = (list: CodeName[], v: string): string => findByCode(list, v)?.name ?? v.trim();

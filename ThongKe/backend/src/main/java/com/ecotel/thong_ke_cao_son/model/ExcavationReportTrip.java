@@ -101,6 +101,10 @@ public class ExcavationReportTrip {
     @Column(name = "survey_factor_mud", precision = 19, scale = 6)
     private java.math.BigDecimal surveyFactorMud;
 
+    /** "Trừ vơi" (tấn, chỉ dòng Than) — 2026-12-05, V17. */
+    @Column(name = "deduction_amount", precision = 19, scale = 6)
+    private java.math.BigDecimal deductionAmount;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private ApprovalStatus status = ApprovalStatus.PENDING;

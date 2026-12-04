@@ -26,6 +26,7 @@ import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
 import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, enteredByLabel, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
 import { useAuthStore } from "@/stores/authStore";
+import { canonicalOption, comboProblem } from "@/lib/optionMatch";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
@@ -69,7 +70,7 @@ const today = () => {
 /** Các ô nhập của dòng. */
 const INPUT_KEYS = [
   "vehicleNo", "material", "excavator", "area", "floor", "receivingPoint", "tripCount", "unloadingPoint",
-  "surveyFactor", "surveyFactorSoil", "surveyFactorMud",
+  "surveyFactor", "surveyFactorSoil", "surveyFactorMud", "deduction",
 ] as const;
 /**
  * Khoá ẩn — KHÔNG hiện thành cột: dữ liệu của phiếu cũ (Nơi chất tải, Số thẻ lương, nhiên liệu) mang theo để sửa không mất;
@@ -192,6 +193,7 @@ const sessionsToRows = (sessions: MiningSessionDraft[]): FlatRow[] => {
           surveyFactor: n(src?.surveyFactor) || "1",
           surveyFactorSoil: n(src?.surveyFactorSoil) || "1",
           surveyFactorMud: n(src?.surveyFactorMud) || "1",
+          deduction: n(src?.deductionAmount),
           _classificationId: src?.classificationId ? String(src.classificationId) : "",
           _enteredBy: enteredByLabel(src?.createdBySalaryCode, src?.createdByFullName), // cột "Người nhập chuyến" (2026-12-05)
         }),
@@ -304,19 +306,24 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       // hiện tại)/Ngày/Ca/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa/Kho)/Số xe/Số chuyến/Roda(2/3T); Khác/ Nơi dỡ tải/ Chủng loại hàng/
       // Phân loại/ĐVQL xe/ĐVQL máy/ Tổng m3/ Tổng tấn", "cột cuối là Người nhập chuyến", "còn lại bỏ hết". Người dùng muốn thứ tự khác
       // thì tự kéo thả (lưu theo tài khoản — FlatColumnOrder). Các ô đã bỏ (Hệ số TĐ…) vẫn giữ mặc định 1 trong dữ liệu dòng.
-      { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
+      // 2026-12-05 (lượt 2, chủ dự án: "xếp lại giúp tôi nhé: Máy xúc, Khu vực xúc, Nơi nhận tải (Vỉa/Kho), Tầng xúc, Nhóm tầng xúc,
+      // Số xe,...." — Năm/Tháng/Ngày/Ca giữ đầu bảng; "thêm cột Trừ vơi (trừ với Than) sau cột chủng loại hàng")
       { key: "year", label: "Năm", w: 72, kind: "year", req: true },
       { key: "month", label: "Tháng", w: 60, kind: "month", req: true },
       { key: "day", label: "Ngày", w: 60, kind: "day", req: true },
       { key: "shift", label: "Ca", w: 66, kind: "shift", req: true },
       { key: "excavator", label: "Máy xúc", w: 110, kind: "combo", opts: md.excavatorCodeOptions, req: true },
-      { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
+      { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
       { key: "receivingPoint", label: "Nơi nhận tải (Vỉa/Kho)", w: 140, kind: "combo", opts: receivingOptions },
+      { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
+      { key: "a_floorGroup", label: "Nhóm tầng xúc", w: 80, kind: "auto" },
       { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
       { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
       { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions },
       { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
+      // Trừ vơi (tấn) — chỉ dòng Than; dòng Đất khoá ô (renderCell)
+      { key: "deduction", label: "Trừ vơi (Than – tấn)", w: 90, kind: "num" },
       { key: "a_kind", label: "Phân loại", w: 70, kind: "auto" },
       // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE
       { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
@@ -375,6 +382,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     surveyFactor: numOrNull(r.surveyFactor),
     surveyFactorSoil: numOrNull(r.surveyFactorSoil),
     surveyFactorMud: numOrNull(r.surveyFactorMud),
+    // Trừ vơi (tấn) chỉ cho dòng Than — dòng Đất bỏ qua (2026-12-05)
+    deductionAmount: cargoKind(r.material) === "THAN" ? numOrNull(r.deduction) : null,
   });
 
   // ── Cột tự tính: máy chủ tính (gõ xong 0,4 giây) ───────────────────────────────────
@@ -384,7 +393,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     () =>
       JSON.stringify([
         classifications.length,
-        rows.map((r) => [r._id, r.year, r.month, r.day, r.vehicleNo, r.material, r.excavator, r.area, r.floor, r.tripCount, r.unloadingPoint, r.loadStatus, r.loadStatusNote, r.surveyFactor, r.receivingPoint, r.surveyFactorSoil, r.surveyFactorMud]),
+        rows.map((r) => [r._id, r.year, r.month, r.day, r.vehicleNo, r.material, r.excavator, r.area, r.floor, r.tripCount, r.unloadingPoint, r.loadStatus, r.loadStatusNote, r.surveyFactor, r.receivingPoint, r.surveyFactorSoil, r.surveyFactorMud, r.deduction]),
         rawVehicles.length,
         rawCargoTypes.length,
       ]),
@@ -419,15 +428,25 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, previewKey]);
 
+  /** Mã (chưa có thì tên) đơn vị quản lý của thiết bị theo số xe / mã máy (khớp như lúc lưu — deviceId). */
+  const unitOf = (list: any[], v: string): string => {
+    const t = (v ?? "").trim();
+    if (!t) return "";
+    const d = list.find((x) => x.code === t || x.vehicleNumber === t || x.name === t || String(x.id) === t)
+      ?? list.find((x) => String(x.code ?? "").toLowerCase() === t.toLowerCase());
+    return d ? String(d.departmentCode || d.departmentName || "") : "";
+  };
   const autoOf = (row: FlatRow, key: string): string => {
     const m = metrics[row._id] ?? {};
     switch (key) {
       case "a_floorGroup":
         return floorGroupOf(row.floor);
+      // 2026-12-05 (chủ dự án: "đvql xe thì lấy theo xe, đvql máy lấy theo máy"): đơn vị quản lý của XE / MÁY XÚC trong danh mục
+      // (hiện MÃ đơn vị — "ở bảng thì hiện mã"; chưa có mã thì tên), không chờ máy chủ tính
       case "a_vehicleUnit":
-        return m.vehicleUnit ?? md.getVehicleDetails(row.vehicleNo).vehicleManagementUnit;
+        return unitOf(rawVehicles, row.vehicleNo) || m.vehicleUnit || md.getVehicleDetails(row.vehicleNo).vehicleManagementUnit;
       case "a_excavatorUnit":
-        return md.getExcavatorDetails(row.excavator).excavatorManagementUnit;
+        return unitOf(rawExcavators, row.excavator) || md.getExcavatorDetails(row.excavator).excavatorManagementUnit;
       case "a_vehicleType":
         return m.vehicleType ?? md.getVehicleDetails(row.vehicleNo).vehicleType;
       case "a_model":
@@ -439,7 +458,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       case "a_shiftNorm":
         return fmt(m.shiftNorm);
       case "a_kind": {
-        const k = (m.kind as Kind | undefined) ?? cargoKind(row.material);
+        // "cột phân loại lấy theo chủng loại hàng" (2026-12-05): Phân loại của Nhóm CLH, chưa gán thì theo Sản phẩm nghiệm thu
+        const k = cargoKind(row.material) ?? (m.kind as Kind | undefined) ?? null;
         return k === "THAN" ? "Than" : k === "DAT" ? "Đất" : "";
       }
       case "a_enteredBy":
@@ -531,19 +551,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     const r0 = Number(td.dataset.r);
     const c0 = Number(td.dataset.c);
     const grid = text.split("\n").map((l) => l.split("\t").map((c) => c.trim()));
-    const canon = (opts: Col["opts"], v: string) => {
-      // khớp CHÍNH XÁC mã trước (vd có cả "V19" lẫn "V19.") rồi mới so lỏng
-      const exact = (opts ?? []).map((o) => (typeof o === "string" ? o : o.value)).find((x) => x === v.trim());
-      if (exact) return exact;
-      const n = (s: string) => s.toLowerCase().trim().replace(/[.\s]+$/, "");
-      const k = n(v);
-      for (const o of opts ?? []) {
-        const val = typeof o === "string" ? o : o.value;
-        const lab = typeof o === "string" ? o : o.label;
-        if (n(val) === k || n(lab) === k || n(lab.split(" - ")[0]) === k || n(lab.split(" - ").slice(1).join(" - ")) === k) return val;
-      }
-      return v;
-    };
+    // khớp theo MÃ hoặc TÊN (lib/optionMatch — 2026-12-05); tên trùng nhiều mã thì giữ chữ để ô báo lỗi "chọn theo mã"
+    const canon = (opts: Col["opts"], v: string) => canonicalOption(opts ?? [], v);
     const patchOf = (c: Col, v: string): Partial<FlatRow> => {
       switch (c.kind) {
         case "month":
@@ -729,13 +738,16 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.material.trim()) p.push({ keys: ["material"], msg: "thiếu Chủng loại hàng" });
         if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if ((r.deduction ?? "").trim() && cargoKind(r.material) !== "DAT" && !(numOrNull(r.deduction)! >= 0))
+          p.push({ keys: ["deduction"], msg: `Trừ vơi phải là số ≥ 0 (đang là «${r.deduction}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
         // ô CHỌN theo danh mục mà giá trị (gõ/dán) không có trong danh mục → ô đó "chưa nhận" dữ liệu (2026-12-04)
+        // 2026-12-05: nhận theo MÃ hoặc TÊN (bỏ dấu, hoa thường) — chỉ báo khi không có trong danh mục hoặc tên trùng nhiều mã
         for (const c of allCols) {
           if (c.kind !== "combo" || !(c.opts?.length)) continue;
-          const v = (r[c.key] ?? "").trim();
-          if (v && !(c.opts ?? []).some((o) => (typeof o === "string" ? o : o.value) === v)) p.push({ keys: [c.key], msg: `${c.label}: «${v}» không có trong danh mục` });
+          const msg = comboProblem(c.label, c.opts ?? [], r[c.key] ?? "");
+          if (msg) p.push({ keys: [c.key], msg });
         }
         if (p.length === 0) {
           try {
@@ -885,6 +897,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       const k = cargoKind(r.material);
       if (k && k !== c.only) return <div className="h-8 w-full rounded bg-gray-100 dark:bg-gray-800" title={c.only === "THAN" ? "Chỉ dùng cho Than" : "Chỉ dùng cho Đất"} />;
     }
+    // Trừ vơi chỉ cho dòng Than ("trừ với Than") — dòng Đất khoá ô (cột vẫn hiện để dán Excel không lệch cột)
+    if (c.key === "deduction" && cargoKind(r.material) === "DAT")
+      return <div className="h-8 w-full rounded bg-gray-100 dark:bg-gray-800" title="Trừ vơi chỉ áp cho Than" />;
     switch (c.kind) {
       case "year":
       case "month":

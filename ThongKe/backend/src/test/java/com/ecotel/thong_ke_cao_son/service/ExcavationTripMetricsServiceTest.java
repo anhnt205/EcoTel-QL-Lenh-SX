@@ -262,6 +262,28 @@ class ExcavationTripMetricsServiceTest {
         assertThat(earth.getDensity()).isEqualByComparingTo("1.5");
     }
 
+    @Test
+    @DisplayName("Trừ vơi (2026-12-05, tấn, chỉ dòng Than): Tổng tấn = Than xít = N×D×TT − vơi; Tổng m3 = N×D − vơi÷TT; dòng Đất bỏ qua")
+    void deductionCoalOnly() {
+        model("32");
+        DensityParameter d = new DensityParameter();
+        d.setDensityWet(new BigDecimal("1.5"));
+        when(densityService.findEffective(1L, 2L, DAY)).thenReturn(Optional.of(d));
+        java.util.function.Function<String, ExcavationTripMetrics> runWith = kind -> service.compute(
+                new ExcavationTripMetricsService.Input(DAY, kind, vehicle, 9L, cargo, 2L, null, 2, LoadLevelType.FULL_LOAD, null,
+                        "+310", null, null, null, null, new BigDecimal("6")),
+                new ExcavationTripMetricsService.Cache());
+
+        ExcavationTripMetrics coal = runWith.apply("THAN");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("90");   // 2×32×1,5 − 6
+        assertThat(coal.getCoalXit()).isEqualByComparingTo("90");
+        assertThat(coal.getTotalM3()).isEqualByComparingTo("60");    // 64 − 6/1,5
+
+        ExcavationTripMetrics earth = runWith.apply("DAT");
+        assertThat(earth.getTotalTon()).isEqualByComparingTo("96");
+        assertThat(earth.getTotalM3()).isEqualByComparingTo("64");
+    }
+
     private static ModelPeriodValue mv(String key, String value) {
         ModelPeriodValue v = new ModelPeriodValue();
         v.setVehicleKey(key);

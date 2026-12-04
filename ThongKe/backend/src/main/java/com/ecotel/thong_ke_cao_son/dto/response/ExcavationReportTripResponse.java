@@ -61,6 +61,8 @@ public class ExcavationReportTripResponse {
     private java.math.BigDecimal surveyFactor;
     private java.math.BigDecimal surveyFactorSoil;
     private java.math.BigDecimal surveyFactorMud;
+    /** Trừ vơi (tấn, chỉ dòng Than) — 2026-12-05. */
+    private java.math.BigDecimal deductionAmount;
     /** Các cột tự tính (không lưu CSDL) — xem ExcavationTripMetricsService. */
     private ExcavationTripMetrics metrics;
 }

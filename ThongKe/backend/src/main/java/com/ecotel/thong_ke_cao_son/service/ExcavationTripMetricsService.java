@@ -53,7 +53,16 @@ public class ExcavationTripMetricsService {
     public record Input(LocalDate date, String classificationCode, Device vehicle, Long excavatorId, CargoType cargoType,
                        Long areaId, Long unloadingPointId, Integer tripCount, LoadLevelType loadType, String loadCustom,
                        String floor, BigDecimal surveyFactor, ReceivingPoint receivingPoint,
-                       BigDecimal surveyFactorSoil, BigDecimal surveyFactorMud) {}
+                       BigDecimal surveyFactorSoil, BigDecimal surveyFactorMud, BigDecimal deduction) {
+        /** Không có Trừ vơi (2026-12-05: trường mới — giữ chữ ký cũ cho các chỗ gọi khác). */
+        public Input(LocalDate date, String classificationCode, Device vehicle, Long excavatorId, CargoType cargoType,
+                     Long areaId, Long unloadingPointId, Integer tripCount, LoadLevelType loadType, String loadCustom,
+                     String floor, BigDecimal surveyFactor, ReceivingPoint receivingPoint,
+                     BigDecimal surveyFactorSoil, BigDecimal surveyFactorMud) {
+            this(date, classificationCode, vehicle, excavatorId, cargoType, areaId, unloadingPointId, tripCount, loadType, loadCustom,
+                    floor, surveyFactor, receivingPoint, surveyFactorSoil, surveyFactorMud, null);
+        }
+    }
 
     /** Bộ nhớ tạm cho một lượt tính nhiều dòng (tránh tra lặp danh mục). */
     public static final class Cache {
@@ -88,7 +97,7 @@ public class ExcavationTripMetricsService {
                 t.getLoadLevel() != null ? t.getLoadLevel().getType() : null,
                 t.getLoadLevel() != null ? t.getLoadLevel().getCustomValue() : null,
                 r != null ? r.getExcavationFloor() : null,
-                t.getSurveyFactor(), t.getReceivingPoint(), t.getSurveyFactorSoil(), t.getSurveyFactorMud()), cache);
+                t.getSurveyFactor(), t.getReceivingPoint(), t.getSurveyFactorSoil(), t.getSurveyFactorMud(), t.getDeductionAmount()), cache);
     }
 
     @Transactional(readOnly = true)
@@ -126,10 +135,19 @@ public class ExcavationTripMetricsService {
         // 2026-12-05 (chủ dự án: form Khai thác có "Tổng m3/ Tổng tấn"): CẢ Than lẫn Đất — Tổng m3 = Số chuyến × Mô hình (đã nhân
         // Roda), Tổng tấn = Tổng m3 × Tỷ trọng (danh mục Tỷ trọng: quy ẩm, trống thì không quy ẩm). Than: Tổng tấn = Than xít.
         BigDecimal density = densityOf(in, cache, m);
+        // Trừ vơi (tấn) — chỉ dòng Than ("trừ với Than", 2026-12-05): Tổng tấn − Trừ vơi; Tổng m3 − Trừ vơi ÷ Tỷ trọng (QĐ-02)
+        BigDecimal deduction = "THAN".equals(kind) && in.deduction() != null && in.deduction().signum() != 0 ? in.deduction() : null;
         if (trips != null && m.getModel() != null) {
             BigDecimal total = m.getModel().multiply(trips);
+            if (density != null) {
+                BigDecimal ton = total.multiply(density);
+                if (deduction != null) {
+                    ton = ton.subtract(deduction);
+                    total = total.subtract(deduction.divide(density, 10, RoundingMode.HALF_UP));
+                }
+                m.setTotalTon(r(ton));
+            }
             m.setTotalM3(r(total));
-            if (density != null) m.setTotalTon(r(total.multiply(density)));
         }
 
         if ("THAN".equals(kind)) {
@@ -161,6 +179,8 @@ public class ExcavationTripMetricsService {
 
         // Excel: P = N × D × F × H — H (Hệ số tải) đã nằm trong D (Mô hình × 2/3 khi Roda) nên KHÔNG nhân lần nữa.
         BigDecimal coalXit = trips.multiply(m.getModel()).multiply(density);
+        // Trừ vơi (tấn, 2026-12-05) trừ thẳng vào Than xít → ST1/ST2, Xít, Than, Than TĐ tính trên khối lượng đã trừ
+        if (in.deduction() != null) coalXit = coalXit.subtract(in.deduction());
         BigDecimal st1 = BigDecimal.ZERO;
         BigDecimal st2 = BigDecimal.ZERO;
         BigDecimal xitSt1 = BigDecimal.ZERO;

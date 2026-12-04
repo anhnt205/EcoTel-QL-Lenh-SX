@@ -128,6 +128,7 @@ public class ExcavationReportService {
         trip.setSurveyFactor(r.getSurveyFactor());
         trip.setSurveyFactorSoil(r.getSurveyFactorSoil());
         trip.setSurveyFactorMud(r.getSurveyFactorMud());
+        trip.setDeductionAmount(r.getDeductionAmount());
     }
 
     private <T> T ref(JpaRepository<T, Long> repo, Long id, String label) {
@@ -160,7 +161,7 @@ public class ExcavationReportService {
                     it.getLoadLevelType(), it.getLoadLevelCustomValue(), it.getExcavationFloor(), it.getSurveyFactor(),
                     it.getReceivingPointId() == null || receivingPointRepository == null ? null
                             : receivingPointRepository.findById(it.getReceivingPointId()).orElse(null),
-                    it.getSurveyFactorSoil(), it.getSurveyFactorMud()), cache));
+                    it.getSurveyFactorSoil(), it.getSurveyFactorMud(), it.getDeductionAmount()), cache));
         }
         return out;
     }

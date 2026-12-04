@@ -4,6 +4,7 @@ import { Input } from "./input.tsx";
 import { Button } from "./button.tsx";
 import { ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
+import { canonicalOption, matchOption, optionContains } from "@/lib/optionMatch";
 
 export interface ComboboxOption {
   value: string;
@@ -39,11 +40,8 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
     typeof opt === "string" ? { value: opt, label: opt } : opt,
   );
 
-  const filteredOptions = normalizedOptions.filter(
-    (opt) =>
-      opt.label.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      opt.value.toLowerCase().includes(searchTerm.toLowerCase()),
-  );
+  // 2026-12-05 (chủ dự án: "check theo mã hoặc tên"): lọc theo mã hoặc nhãn "mã - tên", bỏ dấu tiếng Việt, không phân biệt hoa thường
+  const filteredOptions = normalizedOptions.filter((opt) => optionContains(opt, searchTerm));
 
   // Giá trị đang có khớp ĐÚNG một lựa chọn → coi là đã nhận (hiện ✓ trong ô; mở danh sách thì trỏ thẳng tới nó)
   const matched = value ? normalizedOptions.find((o) => o.value === value) : undefined;
@@ -77,19 +75,12 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
    * trị trước (vd có cả "V19" lẫn "V19."), không thì khớp DUY NHẤT sau chuẩn hoá (không phân biệt hoa thường, bỏ dấu chấm /
    * khoảng trắng cuối) theo giá trị, nhãn, phần mã hoặc phần tên của nhãn "mã - tên". Không khớp thì giữ nguyên chữ.
    */
-  const canonical = (raw: string): string => {
-    const t = raw.trim();
-    if (!t) return t;
-    const exact = normalizedOptions.find((o) => o.value === t) ?? normalizedOptions.find((o) => o.value.toLowerCase() === t.toLowerCase());
-    if (exact) return exact.value;
-    const n = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
-    const k = n(t);
-    const hits = normalizedOptions.filter((o) => {
-      const parts = o.label.split(" - ");
-      return n(o.value) === k || n(o.label) === k || n(parts[0]) === k || (parts.length > 1 && n(parts.slice(1).join(" - ")) === k);
-    });
-    return hits.length === 1 ? hits[0].value : t;
-  };
+  // 2026-12-05: dùng chung lib/optionMatch (mã → tên, bỏ dấu; tên trùng nhiều mã thì giữ nguyên chữ để ô báo lỗi)
+  const canonical = (raw: string): string => canonicalOption(normalizedOptions, raw);
+
+  /** Chữ đang gõ khớp ĐÚNG một mã/tên và người dùng chưa dời dòng chọn (vẫn ở dòng đầu) → lấy đúng lựa chọn đó (vd gõ "Dthai" không bị Enter chọn nhầm "Dthai."). */
+  const exactTyped = (targetIdx: number): string | undefined =>
+    searchTerm && targetIdx === 0 ? matchOption(normalizedOptions, searchTerm).value : undefined;
 
   const handleSelect = (optVal: string) => {
     onChange(optVal);
@@ -129,7 +120,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
             : 0;
         const targetOpt = filteredOptions[targetIdx];
         if (targetOpt) {
-          handleSelect(targetOpt.value);
+          handleSelect(exactTyped(targetIdx) ?? targetOpt.value);
         }
       } else {
         e.preventDefault();
@@ -144,7 +135,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
             : 0;
         const targetOpt = filteredOptions[targetIdx];
         if (targetOpt) {
-          handleSelect(targetOpt.value);
+          handleSelect(exactTyped(targetIdx) ?? targetOpt.value);
         }
       } else {
         setOpen(false);

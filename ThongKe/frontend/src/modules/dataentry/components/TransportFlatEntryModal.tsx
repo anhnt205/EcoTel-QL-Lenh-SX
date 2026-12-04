@@ -22,6 +22,7 @@ import { transportSessionDraftSchema, validateTransportSession } from "@/modules
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
 import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, pasteColumnsFrom, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
+import { canonicalOption, comboProblem } from "@/lib/optionMatch";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
@@ -478,20 +479,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     const c0 = Number(td.dataset.c);
     const target = pasteColumnsFrom(cols, c0);
     const grid = text.split("\n").map((l) => l.split("\t").map((c) => c.trim()));
-    // khớp ô chọn theo giá trị, nhãn, hoặc MÃ đứng đầu nhãn "mã - tên" (không phân biệt hoa/thường, bỏ dấu chấm cuối); không khớp thì giữ nguyên chữ dán
-    const canon = (opts: Col["opts"], v: string) => {
-      // khớp CHÍNH XÁC mã trước (vd có cả "V19" lẫn "V19.") rồi mới so lỏng
-      const exact = (opts ?? []).map((o) => (typeof o === "string" ? o : o.value)).find((x) => x === v.trim());
-      if (exact) return exact;
-      const n = (s: string) => s.toLowerCase().trim().replace(/[.\s]+$/, "");
-      const k = n(v);
-      for (const o of opts ?? []) {
-        const val = typeof o === "string" ? o : o.value;
-        const lab = typeof o === "string" ? o : o.label;
-        if (n(val) === k || n(lab) === k || n(lab.split(" - ")[0]) === k || n(lab.split(" - ").slice(1).join(" - ")) === k) return val;
-      }
-      return v;
-    };
+    // khớp ô chọn theo MÃ hoặc TÊN (lib/optionMatch — 2026-12-05: bỏ dấu, hoa thường, dấu chấm cuối); tên trùng nhiều mã hoặc
+    // không khớp thì giữ nguyên chữ dán để ô báo lỗi
+    const canon = (opts: Col["opts"], v: string) => canonicalOption(opts ?? [], v);
     const patchOf = (c: Col, v: string): Partial<FlatRow> => {
       switch (c.kind) {
         case "year":
@@ -686,8 +676,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         // ô CHỌN theo danh mục mà giá trị (gõ/dán) không có trong danh mục → ô đó "chưa nhận" dữ liệu (2026-12-04)
         for (const c of allCols) {
           if (c.kind !== "combo" || c.key === "operatorBadgeNo" || !(c.opts?.length)) continue;
-          const v = (r[c.key] ?? "").trim();
-          if (v && !(c.opts ?? []).some((o) => (typeof o === "string" ? o : o.value) === v)) p.push({ keys: [c.key], msg: `${c.label}: «${v}» không có trong danh mục` });
+          // 2026-12-05: nhận theo MÃ hoặc TÊN — chỉ báo khi không có trong danh mục hoặc tên trùng nhiều mã (lib/optionMatch)
+          const msg = comboProblem(c.label, c.opts ?? [], r[c.key] ?? "");
+          if (msg) p.push({ keys: [c.key], msg });
         }
         const has = (k: string) => p.some((x) => x.keys?.includes(k));
         try {
