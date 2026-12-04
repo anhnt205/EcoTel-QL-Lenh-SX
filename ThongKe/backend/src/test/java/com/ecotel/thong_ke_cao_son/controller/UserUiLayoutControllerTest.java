@@ -6,7 +6,6 @@ import com.ecotel.thong_ke_cao_son.model.UserUiLayout;
 import com.ecotel.thong_ke_cao_son.permission.PermissionDto;
 import com.ecotel.thong_ke_cao_son.repository.UserUiLayoutRepository;
 import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,7 +24,8 @@ import static org.mockito.Mockito.*;
 class UserUiLayoutControllerTest {
 
     private final UserUiLayoutRepository repo = mock(UserUiLayoutRepository.class);
-    private final UserUiLayoutController controller = new UserUiLayoutController(repo, new ObjectMapper());
+    // chỉ nhận repository: ứng dụng không có bean ObjectMapper để tiêm (tiêm vào đã làm backend không khởi động — 2026-12-04)
+    private final UserUiLayoutController controller = new UserUiLayoutController(repo);
 
     private void login(String userId, String resource) {
         AppUserDetails user = AppUserDetails.builder()

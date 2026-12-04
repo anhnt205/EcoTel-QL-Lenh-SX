@@ -36,8 +36,11 @@ public class UserUiLayoutController {
             "mining-flat-entry", "excavation-reports");
     static final int MAX_LEN = 10_000;
 
+    /** Chỉ để kiểm JSON hợp lệ. Tự tạo — ứng dụng KHÔNG có bean ObjectMapper (Jackson 2) để tiêm: tiêm vào làm backend không
+     *  khởi động được (sự cố deploy 8f3abc3, 2026-12-04). */
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final UserUiLayoutRepository repository;
-    private final ObjectMapper objectMapper;
 
     private String userIdFor(String key) {
         String resource = KEYS.get(key);
@@ -70,7 +73,7 @@ public class UserUiLayoutController {
         } else {
             if (value.length() > MAX_LEN) throw new BadRequestException("Bố cục quá dài");
             try {
-                objectMapper.readTree(value);
+                JSON.readTree(value);
             } catch (Exception e) {
                 throw new BadRequestException("Bố cục không phải JSON hợp lệ");
             }
