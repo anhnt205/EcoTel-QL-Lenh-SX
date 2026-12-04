@@ -59,6 +59,7 @@ import {
   type TripSideData,
 } from "../services/reconciliation.service";
 import { useReconciliationLiveUpdates } from "../hooks/useReconciliationLiveUpdates";
+import { DATE_PARTS, isoDate, reportDatePart } from "../columns/reportDateParts";
 
 export interface StandardTripReport {
   id: string;
@@ -292,7 +293,9 @@ export const StandardTripReportPage: React.FC = () => {
 
     const exportData = filteredReports.map((r, idx) => ({
       STT: idx + 1,
-      "Ngày báo chuyến": r.reportDate,
+      Năm: reportDatePart(r.reportDate, 0),
+      Tháng: reportDatePart(r.reportDate, 1),
+      Ngày: reportDatePart(r.reportDate, 2),
       Ca: r.shift,
       "Số xe": r.vehicleNo,
       "Khu vực xúc": r.excavationArea || "-",
@@ -334,25 +337,26 @@ export const StandardTripReportPage: React.FC = () => {
         enableSorting: false,
         enableHiding: false,
       },
-      {
-        accessorKey: "reportDate",
-        id: "reportDate",
-        meta: { headerTitle: "Thời gian" },
+      // 2026-12-04 (chủ dự án: "tách cột ngày/tháng/năm ra nhé, giống bên tab thống kê sản lượng"): cột "Thời gian" →
+      // Năm / Tháng / Ngày (cùng thứ tự Báo cáo thống kê); bấm sắp xếp cột nào cũng xếp theo cả ngày
+      ...DATE_PARTS.map(({ id, label, index }): ColumnDef<StandardTripReport> => ({
+        id,
+        accessorFn: (r) => reportDatePart(r.reportDate, index),
+        meta: { headerTitle: label },
+        sortingFn: (a, b) => isoDate(a.original.reportDate).localeCompare(isoDate(b.original.reportDate)),
         header: ({ column }) => (
           <Button
             variant="ghost"
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
             className="h-7 px-1 text-sm font-bold hover:bg-transparent"
           >
-            Thời gian
+            {label}
             <ArrowUpDown className="ml-1 h-3 w-3" />
           </Button>
         ),
-        cell: ({ getValue }) => (
-          <span className="font-medium">{getValue<string>()}</span>
-        ),
-        size: 110,
-      },
+        cell: ({ getValue }) => <span className="font-medium tabular-nums">{getValue<string>()}</span>,
+        size: index === 0 ? 70 : 62,
+      })),
       {
         accessorKey: "shift",
         id: "shift",
