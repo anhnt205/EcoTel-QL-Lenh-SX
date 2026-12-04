@@ -28,6 +28,8 @@ import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOption
 import type { TransportSessionDraft } from "./TransportHeaderDetailModal.tsx";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
 import { VEHICLE_SHIFT_OPTIONS, normVehicleShift } from "../shared/smartEntryLogic.ts";
+import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 
 /**
  * Form TẠO MỚI nhập liệu Vận tải — MỘT BẢNG PHẲNG, tạo nhiều dòng một lúc: mỗi dòng là một chuyến, các cột theo đúng thứ tự
@@ -346,6 +348,20 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     }
   };
 
+  // ── Lọc theo cột (2026-12-04, chủ dự án: "thêm cho tôi nút lọc ở từng cột trong biểu nhập liệu") — xem shared/flatRowFilter.ts
+  const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
+  const rowFilter = useFlatRowFilter(rows, (r, i, key) => {
+    const c = colByKey.get(key);
+    if (!c) return "";
+    const lead = rows[leaderIdx[i]] ?? r;
+    // nhiên liệu + thẻ lương theo đầu xe: dòng sau của cùng xe lọc theo giá trị dòng đầu
+    return flatCellText(PER_VEHICLE.includes(key) ? lead : r, c, () => autoOf(r, key, lead));
+  });
+  useEffect(() => {
+    if (isOpen) rowFilter.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
   const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
   const addRow = useCallback(() => {
@@ -458,14 +474,17 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           return { [c.key]: v };
       }
     };
+    const hidden = rowFilter.hidden;
     setRows((prev) => {
       const next = prev.map((r) => ({ ...r }));
       const last = next[next.length - 1];
-      while (next.length < r0 + grid.length) next.push(newRow(last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {}));
+      // đang lọc: dán lần lượt vào các dòng ĐANG HIỆN (bỏ qua dòng bị ẩn), thiếu thì thêm dòng
+      const slots = pasteSlots(prev, r0, grid.length, hidden);
+      for (let k = 0; k < slots.extra; k++) next.push(newRow(last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {}));
       grid.forEach((line, i) => {
         line.forEach((v, j) => {
           const c = target[j];
-          if (c && v !== "") Object.assign(next[r0 + i], patchOf(c, v));
+          if (c && v !== "") Object.assign(next[slots.indices[i]], patchOf(c, v));
         });
       });
       normalizeVehicleGroups(next);
@@ -525,12 +544,13 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     const c = cols[ci];
     if (!copyable(c)) return void toast.info("Cột này tự động / theo đầu xe nên không điền cả cột được.");
     const f = lastFocus.current;
-    const srcIdx = f && f.c === ci && rows[f.r] ? f.r : rows.findIndex((r) => hasVal(r, c));
+    // đang lọc: chỉ điền các dòng ĐANG HIỆN (như Excel)
+    const srcIdx = f && f.c === ci && rows[f.r] && !rowFilter.isHidden(rows[f.r]) ? f.r : rows.findIndex((r) => !rowFilter.isHidden(r) && hasVal(r, c));
     if (srcIdx < 0) return void toast.error("Chưa có ô nào của cột này có giá trị để điền.");
     const src = rows[srcIdx];
     const patch = Object.fromEntries(keysOf(c).map((k) => [k, src[k] ?? ""]));
-    setRows((prev) => prev.map((r) => ({ ...r, ...patch })));
-    toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}.`);
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, ...patch })));
+    toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
   };
   /** Cột nào chép sang được cột nào: cùng loại, hoặc cùng là ô chữ/số/chọn (chép nguyên giá trị). */
   const compatible = (a: Col, b: Col) => a.kind === b.kind || (["text", "num", "combo"].includes(a.kind) && ["text", "num", "combo"].includes(b.kind));
@@ -538,8 +558,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     const s = cols[srcCi];
     const d = cols[dstCi];
     if (!d) return;
-    setRows((prev) => prev.map((r) => ({ ...r, ...(s.kind === "load" ? { loadStatus: r.loadStatus, loadStatusNote: r.loadStatusNote } : { [d.key]: r[s.key] ?? "" }) })));
-    toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}".`);
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, ...(s.kind === "load" ? { loadStatus: r.loadStatus, loadStatusNote: r.loadStatusNote } : { [d.key]: r[s.key] ?? "" }) })));
+    toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}"${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
     setPop(null);
   };
   /** Chép nội dung một dòng sang (các) dòng khác: "3", "3-5" hoặc "2,4,7". Số dòng vượt quá bảng thì tự thêm dòng. Nhiên liệu/thẻ lương theo đầu xe nên không chép. */
@@ -876,7 +896,10 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               />
             )}
             <div className="flex items-center justify-between shrink-0">
-              <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách chuyến ({filledCount} dòng đã nhập)</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách chuyến ({filledCount} dòng đã nhập)</span>
+                <FlatFilterStatus filter={rowFilter} total={rows.length} />
+              </div>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={addRow} className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold">
                   <Plus className="w-3.5 h-3.5" />
@@ -913,6 +936,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                             <MoreHorizontal className="w-4 h-4" />
                           </button>
                         )}
+                        <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
                       </th>
                     ))}
                     <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
@@ -925,7 +949,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                     if (td) lastFocus.current = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
                   }}
                 >
-                  {rows.map((r, i) => (
+                  {rows.map((r, i) => rowFilter.isHidden(r) ? null : (
                     <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
                       <td className={`${bd} px-1 py-1 text-center text-gray-500`}>{i + 1}</td>
                       {cols.map((c, ci) => (

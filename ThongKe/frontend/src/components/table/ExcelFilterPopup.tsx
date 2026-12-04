@@ -24,13 +24,36 @@ export interface ExcelFilterPopupProps {
   onClose: () => void;
   /** Có quá nhiều giá trị nên chỉ hiện một phần. */
   truncated?: boolean;
+  /**
+   * Gắn hộp vào phần tử này thay vì <body> — dùng khi bảng nằm TRONG hộp thoại Radix (gắn ra <body> thì bị khoá chuột/focus,
+   * bấm vào hộp còn đóng luôn hộp thoại). Khi có `container`, Esc chỉ đóng hộp lọc, không đóng hộp thoại. (2026-12-04)
+   */
+  container?: HTMLElement | null;
+}
+
+/** Gốc toạ độ của phần tử `fixed` đặt trong `el`: tổ tiên gần nhất (kể cả chính nó) có transform/filter/perspective/contain. */
+function fixedOrigin(el: HTMLElement | null | undefined): { left: number; top: number } {
+  for (let p = el ?? null; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (
+      (s.transform && s.transform !== "none") ||
+      (s.filter && s.filter !== "none") ||
+      (s.perspective && s.perspective !== "none") ||
+      /paint|layout|strict|content/.test(s.contain || "") ||
+      /transform|filter|perspective/.test(s.willChange || "")
+    ) {
+      const r = p.getBoundingClientRect();
+      return { left: r.left, top: r.top };
+    }
+  }
+  return { left: 0, top: 0 };
 }
 
 /**
  * Hộp lọc cột KIỂU EXCEL dùng chung (cùng mẫu với cột của Lệnh sản xuất): ô tìm kiếm + danh sách giá trị có tick
  * + "(Chọn tất cả)" + Xóa lọc / Hủy / Áp dụng. Hộp gắn vào <body> nên dùng được ở mọi trang (CSS toàn cục: styles/excel-filter.css).
  */
-export default function ExcelFilterPopup({ anchor, title, values, selected, onApply, onClose, truncated }: ExcelFilterPopupProps) {
+export default function ExcelFilterPopup({ anchor, title, values, selected, onApply, onClose, truncated, container }: ExcelFilterPopupProps) {
   const [search, setSearch] = useState("");
   const [sel, setSel] = useState<Set<string>>(() => new Set(selected ?? values));
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -40,7 +63,8 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
     const place = () => {
       if (!anchor.isConnected) return onClose();
       const r = anchor.getBoundingClientRect();
-      setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.right - 280, window.innerWidth - 288)) });
+      const o = container ? fixedOrigin(container) : { left: 0, top: 0 };
+      setPos({ top: r.bottom + 6 - o.top, left: Math.max(8, Math.min(r.right - 280, window.innerWidth - 288)) - o.left });
     };
     place();
     const onDown = (e: MouseEvent) => {
@@ -48,14 +72,20 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
       if (popRef.current?.contains(t) || anchor.contains(t)) return;
       onClose();
     };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (container) e.stopPropagation(); // trong hộp thoại: Esc chỉ đóng hộp lọc
+      onClose();
+    };
+    // trong hộp thoại: bắt Esc ở window pha capture để chạy TRƯỚC trình nghe Esc của hộp thoại Radix
+    const keyTarget: Window | Document = container ? window : document;
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
+    keyTarget.addEventListener("keydown", onKey as EventListener, !!container);
     window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
+      keyTarget.removeEventListener("keydown", onKey as EventListener, !!container);
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
@@ -127,7 +157,7 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
         </button>
       </div>
     </div>,
-    document.body,
+    container ?? document.body,
   );
 }
 

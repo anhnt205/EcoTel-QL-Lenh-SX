@@ -29,6 +29,8 @@ import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
+import { flatCellText, pasteSlots } from "../shared/flatRowFilter.ts";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowFilter.tsx";
 
 /**
  * Form nhập liệu Khai thác — 2026-11-30 (chủ dự án, chốt cuối: "hiển thị trường nhập như phân loại, theo cách ban đầu" +
@@ -449,6 +451,17 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     }
   };
 
+  // ── Lọc theo cột (2026-12-04, chủ dự án: "thêm cho tôi nút lọc ở từng cột trong biểu nhập liệu") — xem shared/flatRowFilter.ts
+  const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
+  const rowFilter = useFlatRowFilter(rows, (r, _i, key) => {
+    const c = colByKey.get(key);
+    return c ? flatCellText(r, c, () => autoOf(r, key)) : "";
+  });
+  useEffect(() => {
+    if (isOpen) rowFilter.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   // ── Thao tác dòng ───────────────────────────────────────────────────────────────────
   const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
   const inheritOf = (last?: FlatRow) => (last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {});
@@ -551,13 +564,16 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     };
     // 2026-12-03 (chủ dự án: "bạn tự động đẩy cột copy vào những cột được nhập liệu nhé"): cột tự tính (xám) không chiếm chỗ khi dán
     const target = pasteColumnsFrom(cols, c0);
+    const hidden = rowFilter.hidden;
     setRows((prev) => {
       const next = prev.map((r) => ({ ...r }));
-      while (next.length < r0 + grid.length) next.push(newRow(inheritOf(next[next.length - 1])));
+      // đang lọc: dán lần lượt vào các dòng ĐANG HIỆN (bỏ qua dòng bị ẩn), thiếu thì thêm dòng
+      const slots = pasteSlots(prev, r0, grid.length, hidden);
+      for (let k = 0; k < slots.extra; k++) next.push(newRow(inheritOf(next[next.length - 1])));
       grid.forEach((line, i) =>
         line.forEach((v, j) => {
           const c = target[j];
-          if (c && v !== "") Object.assign(next[r0 + i], patchOf(c, v));
+          if (c && v !== "") Object.assign(next[slots.indices[i]], patchOf(c, v));
         }),
       );
       return next;
@@ -608,20 +624,21 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     const c = cols[ci];
     if (!copyable(c)) return void toast.info("Cột tự tính không điền được.");
     const f = lastFocus.current;
-    const srcIdx = f && f.c === ci && rows[f.r] ? f.r : rows.findIndex((r) => hasVal(r, c));
+    // đang lọc: chỉ điền các dòng ĐANG HIỆN (như Excel)
+    const srcIdx = f && f.c === ci && rows[f.r] && !rowFilter.isHidden(rows[f.r]) ? f.r : rows.findIndex((r) => !rowFilter.isHidden(r) && hasVal(r, c));
     if (srcIdx < 0) return void toast.error("Chưa có ô nào của cột này có giá trị để điền.");
     const src = rows[srcIdx];
     const patch = Object.fromEntries((c.kind === "load" ? ["loadStatus", "loadStatusNote"] : [c.key]).map((k) => [k, src[k] ?? ""]));
-    setRows((prev) => prev.map((r) => ({ ...r, ...patch })));
-    toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}.`);
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, ...patch })));
+    toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
   };
   const compatible = (a: Col, b: Col) => a.kind === b.kind || (["text", "num", "combo"].includes(a.kind) && ["text", "num", "combo"].includes(b.kind));
   const copyColumn = (srcCi: number, dstCi: number) => {
     const s = cols[srcCi];
     const d = cols[dstCi];
     if (!d) return;
-    setRows((prev) => prev.map((r) => ({ ...r, [d.key]: r[s.key] ?? "" })));
-    toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}".`);
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [d.key]: r[s.key] ?? "" })));
+    toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}"${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
     setPop(null);
   };
   const copyRowTo = (srcI: number, spec: string) => {
@@ -888,6 +905,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="ml-2 text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách chuyến ({filledCount} dòng đã nhập)</span>
+                <FlatFilterStatus filter={rowFilter} total={rows.length} />
               </div>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={addRow} className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold">
@@ -923,6 +941,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                               <MoreHorizontal className="w-4 h-4" />
                             </button>
                           )}
+                          <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
                         </th>
                       ))}
                       <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
@@ -936,6 +955,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                     }}
                   >
                     {rows.map((r, i) => {
+                      if (rowFilter.isHidden(r)) return null;
                       const warn = metrics[r._id]?.warnings ?? [];
                       return (
                         <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
