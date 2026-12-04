@@ -3,6 +3,7 @@ import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { DensityBatch, DensityParameterResponse } from "./types";
 import { byInputOrder, groupKeepOrder } from "../design/keepOrder";
+import { fmtDMY, isoDay } from "../design/dateDMY";
 
 /** Một NĂM tỷ trọng: gom mọi lô (khoảng thời gian × khu vực xúc) bắt đầu trong năm đó. */
 export interface DensityYear {
@@ -28,14 +29,10 @@ export function groupIntoYears(batches: DensityBatch[]): DensityYear[] {
   return [...map.values()].sort((a, b) => b.year - a.year);
 }
 
-/** Cột "Thời gian" của bảng hiện dạng tháng/năm (MM/yyyy). */
-const fmt = (s: string) => {
-  const [y, m] = s.split("-");
-  return `${m}/${y}`;
-};
-
+// 2026-12-04: "Thời gian" (MM/yyyy – MM/yyyy) tách thành Từ ngày / Đến ngày dạng dd/MM/yyyy
 const COLS: ViewColumn[] = [
-  { key: "time", label: "Thời gian", align: "center" },
+  { key: "from", label: "Từ ngày", align: "center" },
+  { key: "to", label: "Đến ngày", align: "center" },
   // Khu vực xúc đã hiện ở dòng năm phía trên nên không lặp lại trong bảng chi tiết
   { key: "code", label: "Mã chủng loại hàng", strong: true },
   { key: "name", label: "Chủng loại hàng" },
@@ -54,8 +51,10 @@ interface Row {
 
 const textOf = (x: Row, k: string): string => {
   switch (k) {
-    case "time":
-      return `${fmt(x.r.effectiveFrom)} – ${fmt(x.r.effectiveTo)}`;
+    case "from":
+      return fmtDMY(x.r.effectiveFrom);
+    case "to":
+      return fmtDMY(x.r.effectiveTo);
     case "code":
       return x.r.cargoTypeCode;
     case "name":
@@ -74,6 +73,8 @@ const textOf = (x: Row, k: string): string => {
       return x.r.note ?? "";
   }
 };
+const sortTextOf = (x: Row, k: string): string =>
+  k === "from" ? isoDay(x.r.effectiveFrom) : k === "to" ? isoDay(x.r.effectiveTo) : textOf(x, k);
 
 /**
  * Bảng tỷ trọng của một NĂM, hiện ngay dưới dòng năm khi bấm Xem (dropdown mở rộng, không cửa sổ): mọi bản ghi của năm
@@ -92,6 +93,7 @@ export function DensityYearTable({ year }: { year: DensityYear }) {
         columns={COLS}
         rows={rows}
         textOf={textOf}
+        sortTextOf={sortTextOf}
         storageKey="view:density-year"
         groupBy={(x) => x.r.cargoTypeCode}
         groupKeys={["code", "name", "group", "spnt", "ttl"]}

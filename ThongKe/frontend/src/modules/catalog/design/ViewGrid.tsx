@@ -224,10 +224,13 @@ export default function ViewGrid<T>({
   columnGroups,
   showCount = true,
   emptyText,
+  sortTextOf,
 }: {
   columns: ViewColumn[];
   rows: T[];
   textOf: (row: T, key: string) => string;
+  /** Chuỗi dùng để SẮP XẾP (mặc định = textOf) — vd cột ngày hiện dd/MM/yyyy nhưng sắp theo yyyy-MM-dd. */
+  sortTextOf?: (row: T, key: string) => string;
   /** Gom các dòng cùng khóa vào MỘT STT (vd cùng mã hàng nhiều khoảng thời gian): STT và các cột `groupKeys` gộp ô (rowSpan), màu xen kẽ theo nhóm. */
   groupBy?: (row: T) => string;
   groupKeys?: string[];
@@ -280,7 +283,8 @@ export default function ViewGrid<T>({
     const f = rows.filter((r) => matches(r, null));
     if (!sort) return f;
     const m = sort.dir === "asc" ? 1 : -1;
-    return [...f].sort((a, b) => m * textOf(a, sort.key).localeCompare(textOf(b, sort.key), "vi", { numeric: true }));
+    const st = sortTextOf ?? textOf;
+    return [...f].sort((a, b) => m * st(a, sort.key).localeCompare(st(b, sort.key), "vi", { numeric: true }));
   }, [rows, filters, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const popValues = useMemo(
     () => (pop ? distinctSorted(rows.filter((r) => matches(r, pop.key)).map((r) => textOf(r, pop.key))) : []),

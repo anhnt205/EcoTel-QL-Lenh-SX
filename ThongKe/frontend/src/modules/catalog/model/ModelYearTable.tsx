@@ -3,6 +3,7 @@ import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { ModelPeriodResponse } from "./types";
 import { byInputOrder, groupKeepOrder } from "../design/keepOrder";
+import { fmtDMY, isoDay } from "../design/dateDMY";
 
 /** Một NĂM mô hình: gom mọi bản ghi `ModelPeriod` có ngày bắt đầu trong năm đó. */
 export interface ModelYear {
@@ -26,11 +27,6 @@ export function groupIntoYears(records: ModelPeriodResponse[]): ModelYear[] {
   return [...map.values()].sort((a, b) => b.year - a.year);
 }
 
-/** Cột "Thời gian" của bảng hiện dạng tháng/năm (MM/yyyy). */
-const fmt = (s: string) => {
-  const [y, m] = s.split("-");
-  return `${m}/${y}`;
-};
 
 /**
  * Bảng mô hình của một NĂM, hiện ngay dưới dòng năm khi bấm Xem (dropdown mở rộng): mỗi mã chủng loại hàng một STT, các khoảng thời gian
@@ -49,7 +45,9 @@ export function ModelYearTable({ year }: { year: ModelYear }) {
   const multiArea = useMemo(() => new Set(year.records.map((r) => r.excavationAreaId ?? null)).size > 1, [year]);
   const columns = useMemo<ViewColumn[]>(
     () => [
-      { key: "time", label: "Thời gian", align: "center" },
+      // 2026-12-04: "Thời gian" (MM/yyyy – MM/yyyy) tách thành Từ ngày / Đến ngày dạng dd/MM/yyyy
+      { key: "from", label: "Từ ngày", align: "center" },
+      { key: "to", label: "Đến ngày", align: "center" },
       ...(multiArea ? [{ key: "area", label: "Khu vực xúc" }] : []),
       { key: "code", label: "Mã chủng loại hàng", strong: true },
       { key: "name", label: "Chủng loại hàng" },
@@ -62,17 +60,21 @@ export function ModelYearTable({ year }: { year: ModelYear }) {
     if (k === "area") return r.excavationAreaName || "Tất cả khu vực";
     if (k === "code") return r.cargoTypeCode;
     if (k === "name") return r.cargoTypeName;
-    if (k === "time") return `${fmt(r.effectiveFrom)} – ${fmt(r.effectiveTo)}`;
+    if (k === "from") return fmtDMY(r.effectiveFrom);
+    if (k === "to") return fmtDMY(r.effectiveTo);
     if (k === "note") return r.note ?? "";
     const v = r.values[k];
     return v == null ? "" : String(v);
   };
+  const sortTextOf = (r: ModelPeriodResponse, k: string): string =>
+    k === "from" ? isoDay(r.effectiveFrom) : k === "to" ? isoDay(r.effectiveTo) : textOf(r, k);
   return (
     <div className="tkc-modal-overlay vg-inline">
       <ViewGrid
         columns={columns}
         rows={rows}
         textOf={textOf}
+        sortTextOf={sortTextOf}
         storageKey="view:model-year"
         groupBy={(r) => `${r.excavationAreaId ?? "null"}|${r.cargoTypeCode}`}
         groupKeys={multiArea ? ["area", "code", "name"] : ["code", "name"]}
