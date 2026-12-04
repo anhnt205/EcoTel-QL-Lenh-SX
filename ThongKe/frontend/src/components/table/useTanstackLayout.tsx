@@ -73,9 +73,8 @@ type ColPreset = "fit" | "compact" | "wide" | "equal";
 type RowPreset = "compact" | "normal" | "tall";
 
 const KEY = "tk-tanstack-layout:";
-const MIN_W = 60;
+const DEFAULT_MIN_W = 60;
 const MAX_W = 720;
-const clamp = (n: number) => Math.max(MIN_W, Math.min(MAX_W, Math.round(n)));
 
 interface Stored {
   colPreset: ColPreset;
@@ -102,7 +101,10 @@ const measure = (text: string, bold: boolean): number => {
   return ctx.measureText(text).width;
 };
 
-export function useTanstackLayout(storageKey: string) {
+/** `opts.minWidth`: bề rộng cột nhỏ nhất (mặc định 60 — các bảng khác giữ nguyên). Đối chiếu cho co ngắn hơn (2026-12-04). */
+export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number }) {
+  const MIN_W = opts?.minWidth ?? DEFAULT_MIN_W;
+  const clamp = (n: number) => Math.max(MIN_W, Math.min(MAX_W, Math.round(n)));
   const saved = useMemo(() => load(storageKey), [storageKey]);
   const g = useGlobalTableLayout();
   const scaleRef = useRef(g.scale);
@@ -127,7 +129,7 @@ export function useTanstackLayout(storageKey: string) {
     const out: ColumnSizingState = {};
     for (const k of Object.keys(m)) out[k] = Math.max(m[k], MIN_W);
     return out;
-  }, [rawSizing, g.scale]);
+  }, [rawSizing, g.scale, MIN_W]);
   const setColumnSizing = useCallback((u: Updater<ColumnSizingState>) => {
     setRawSizing((prev) => {
       const shown = scaleMap(prev, scaleRef.current);

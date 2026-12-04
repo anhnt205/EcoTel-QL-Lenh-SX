@@ -428,7 +428,8 @@ export const ReconciliationComparisonTables: React.FC<
   // ─── 2026-12-04: độ rộng (kéo mép tiêu đề / nút Hiển thị bảng) + ẩn hiện cột — lưu ở trình duyệt, GIỐNG các bảng khác.
   // (Kéo thả tiêu đề đổi chỗ cột đã BỎ cùng ngày — chủ dự án: "khi kéo thả bảng cứ bị giật giật, bỏ cái bàn tay kéo kéo đi",
   // "bạn làm giống các bảng khác ấy"; thứ tự đã lưu ở khoá tk.recon.columnOrder.v1 không còn được dùng.)
-  const layout = useTanstackLayout("reconciliation");
+  // 2026-12-04 (chủ dự án: "cho cột nó co ngắn lại là được"): cột kéo hẹp được tới 40px (chữ tiêu đề dài tự "…", rê chuột xem đủ)
+  const layout = useTanstackLayout("reconciliation", { minWidth: 40 });
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.recon.columns.v1");
 
   const table = useReactTable({
@@ -474,7 +475,9 @@ export const ReconciliationComparisonTables: React.FC<
         />
       </div>
       <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm`}>
-        <Table containerClassName="tks-recon" style={{ minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+        {/* width (không phải minWidth): bảng rộng ĐÚNG tổng các cột. Trước đây bảng giãn cho đầy khung → kéo cột hẹp lại thì
+            bảng lại giãn đều ra, cột không co được (2026-12-04: "bảng đối chiếu vẫn đang không cho gọn được lại") */}
+        <Table containerClassName="tks-recon" style={{ width: table.getTotalSize(), tableLayout: "fixed" }}>
           {/* 2026-12-04 LỖI THẬT (chủ dự án: "chỉnh kích thước cột nhỏ bên trong không được", "có cột thì nhảy chữ như cột khu
               vực xúc"): bảng tableLayout fixed lấy độ rộng cột theo HÀNG ĐẦU = hàng VÙNG (colSpan) → chia ĐỀU cho các cột con,
               bỏ qua độ rộng từng cột. <colgroup> khai độ rộng ĐÚNG từng cột con → kéo đổi độ rộng có tác dụng. */}
