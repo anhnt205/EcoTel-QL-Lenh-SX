@@ -206,7 +206,8 @@ export const fuelOf = (rows: Row[], key: string): string => {
  */
 export function parseLoadStatus(raw: string): { loadStatus: string; loadStatusNote: string } {
   const s = raw.trim();
-  if (!s || /^(đủ tải|du tai)/i.test(s)) return { loadStatus: LOAD_FULL, loadStatusNote: "" };
+  // 2026-12-05 (chủ dự án: "dán chữ d hoặc bỏ trống thì là đủ tải … bình thường cứ để mặc định là đủ tải"): "d" = Đủ tải
+  if (!s || /^(đủ tải|du tai)/i.test(s) || /^(d|đ)$/i.test(s)) return { loadStatus: LOAD_FULL, loadStatusNote: "" };
   if (/roda/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };
   // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé"): "r" / "rd" (hoa thường đều được) = Roda(2/3T)
   if (/^r(d)?$/i.test(s)) return { loadStatus: LOAD_RODA, loadStatusNote: "" };

@@ -10,9 +10,22 @@ export const ERROR_FILTER_VALUE = "Lỗi";
  * Lỗi theo dòng của bảng nhập liệu: tô đỏ STT + ô lỗi, khung danh sách lỗi TRONG biểu nhập (không dùng nút trên thông báo
  * nổi — bấm ra ngoài hộp thoại sẽ đóng luôn biểu nhập).
  */
+/** Lỗi "THIẾU" (ô bắt buộc để trống) — chỉ báo khi bấm Xác nhận; còn lại ("chưa nhận": sai/không có trong danh mục) báo ngay. */
+export const isMissingProblem = (p: RowProblem) => p.missing ?? /^thiếu /i.test(p.msg);
+
+/**
+ * MẪU BÁO LỖI DÙNG CHUNG cho bảng nhập liệu Vận tải + Khai thác (2026-12-05, chủ dự án: "bảng học cách báo lỗi ở bảng nhập liệu vận
+ * tải cho bảng nhập liệu khai thác", "cả 2 bảng nếu thiếu trường thì khi ấn xác nhận phải báo thiếu chỗ nào, nháy đỏ lên, còn nếu
+ * vẫn đang dán thì ko cần báo, trường nào chưa nhận được cũng nháy đỏ", "đồng bộ chung template hiện lỗi"):
+ *  - đang nhập/dán (`live`): CHỈ báo ô chưa nhận được (giá trị sai / không có trong danh mục) — ô còn trống chưa báo;
+ *  - bấm Xác nhận (`submit`): báo ĐỦ (kể cả ô thiếu), ô lỗi + STT NHÁY ĐỎ; từ đó tới khi đóng biểu, kiểm trực tiếp báo đủ để
+ *    sửa xong ô nào hết đỏ ô đó.
+ */
 export function useFlatRowErrors() {
   const [list, setList] = useState<RowErrors[]>([]);
   const [byId, setById] = useState<Record<string, RowProblem[]>>({});
+  const [flash, setFlash] = useState(0);
+  const submitted = useRef(false);
   // đọc trong bộ lọc "chỉ hiện dòng lỗi" ngay sau khi vừa đặt lỗi (state mới chưa kịp render)
   const ref = useRef<Record<string, RowProblem[]>>({});
   const set = (errs: RowErrors[]) => {
@@ -21,6 +34,25 @@ export function useFlatRowErrors() {
     setById(m);
     setList(errs);
   };
+  /** Kiểm trực tiếp khi đang nhập: trước lần Xác nhận đầu chỉ giữ lỗi "chưa nhận" (bỏ lỗi thiếu). */
+  const live = (errs: RowErrors[]) =>
+    set(
+      submitted.current
+        ? errs
+        : errs.map((e) => ({ ...e, problems: e.problems.filter((p) => !isMissingProblem(p)) })).filter((e) => e.problems.length > 0),
+    );
+  /** Bấm Xác nhận: báo đủ + nháy đỏ (đổi tên hiệu ứng để chạy lại mỗi lần bấm). */
+  const submit = (errs: RowErrors[]) => {
+    submitted.current = true;
+    set(errs);
+    if (errs.length) setFlash((n) => n + 1);
+  };
+  const blink = flash > 0 ? `${flash % 2 ? "tk-err-blink-a" : "tk-err-blink-b"} 0.45s ease-in-out 0s 4` : undefined;
+  const cellMsg = (id: string, key: string) => {
+    const ps = byId[id]?.filter((p) => p.keys?.includes(key));
+    return ps?.length ? ps.map((p) => p.msg).join("\n") : undefined;
+  };
+  const rowMsg = (id: string) => (byId[id]?.length ? byId[id].map((p) => p.msg).join("\n") : undefined);
   /** sửa một ô của dòng → bỏ tô đỏ dòng đó (danh sách giữ tới lần bấm Xác nhận sau) */
   const clearRow = (id: string) => {
     if (!(id in ref.current)) return;
@@ -32,16 +64,38 @@ export function useFlatRowErrors() {
   return {
     list,
     set,
-    clear: () => set([]),
+    live,
+    submit,
+    /** mở lại biểu: xoá lỗi + quay về chế độ "chưa bấm Xác nhận" */
+    clear: () => {
+      submitted.current = false;
+      set([]);
+    },
     clearRow,
     /** giá trị cho bộ lọc ẩn ERROR_FILTER_KEY */
     filterValue: (id: string) => (ref.current[id]?.length ? ERROR_FILTER_VALUE : ""),
     /** ô (dòng `id`, cột `key`) có lỗi → các thông báo; không lỗi → undefined */
-    cell: (id: string, key: string) => {
-      const ps = byId[id]?.filter((p) => p.keys?.includes(key));
-      return ps?.length ? ps.map((p) => p.msg).join("\n") : undefined;
+    cell: cellMsg,
+    row: rowMsg,
+    /** thuộc tính <td> của ô dữ liệu theo mẫu chung (viền đỏ + nền đỏ nhạt, nháy khi vừa bấm Xác nhận) */
+    cellProps: (id: string, key: string) => {
+      const err = cellMsg(id, key);
+      return {
+        "data-err": err ? "1" : undefined,
+        title: err,
+        className: err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : "",
+        style: err && blink ? { animation: blink } : undefined,
+      };
     },
-    row: (id: string) => (byId[id]?.length ? byId[id].map((p) => p.msg).join("\n") : undefined),
+    /** thuộc tính <td> ô STT theo mẫu chung (đỏ đậm khi dòng có lỗi) */
+    sttProps: (id: string) => {
+      const err = rowMsg(id);
+      return {
+        title: err,
+        className: err ? "bg-red-500 text-white font-bold" : "text-gray-500",
+        style: err && blink ? { animation: blink } : undefined,
+      };
+    },
   };
 }
 

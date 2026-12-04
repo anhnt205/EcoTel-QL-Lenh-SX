@@ -37,7 +37,7 @@ public class ExcavationTripMetrics {
     private BigDecimal coalSurvey;   // Than TĐ
 
     // ── ĐẤT ──
-    private BigDecimal totalM3;      // Tổng m3 = Mô hình × Số chuyến — chỉ Đất
+    private BigDecimal totalM3;      // Tổng m3 = Mô hình × Số chuyến − Trừ vơi — chỉ Đất
     private BigDecimal totalTon;     // Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi — chỉ Than (= Than xít), 2026-12-05
     private BigDecimal soilBlockM3;  // Đất nguyên khối (m3)
     private BigDecimal mudBlockM3;   // Bùn nguyên khối (m3)

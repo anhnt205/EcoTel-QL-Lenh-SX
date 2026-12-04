@@ -132,14 +132,17 @@ public class ExcavationTripMetricsService {
                     : rawModel.setScale(1, RoundingMode.HALF_UP).multiply(roda).setScale(4, RoundingMode.HALF_UP));
         }
 
-        // 2026-12-05 (chủ dự án: "m3= mô hình * số chuyến (cho đất), tấn = mô hình * số chuyến * tỷ trọng (cho than)"):
-        //   Đất → Tổng m3 = Mô hình (đã nhân Roda) × Số chuyến (computeEarth); Tổng tấn để trống.
+        // 2026-12-05 (chủ dự án: "Trừ vơi (đất-m3, than-tấn), m3 = mô hình * số chuyến - trừ vơi, tấn = mô hình*tỷ trọng* số chuyến - trừ vơi"):
+        //   Đất → Tổng m3 = Mô hình (đã nhân Roda) × Số chuyến − Trừ vơi (computeEarth); Tổng tấn để trống.
         //   Than → Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (= Than xít, computeCoal); Tổng m3 để trống.
         if ("THAN".equals(kind)) {
-            densityOf(in, cache, m);
+            densityOf(in, cache, m, true);
             computeCoal(in, month, trips, m, cache);
             m.setTotalTon(m.getCoalXit());
         } else if ("DAT".equals(kind)) {
+            // 2026-12-05 (chủ dự án: "Hiện thêm cột Mô hình/Tỷ trọng lấy được từ danh mục … để sau này người dùng đối chiếu"):
+            // Tỷ trọng của Đất chỉ để XEM (không dùng tính) — thiếu thì để trống, không cảnh báo
+            densityOf(in, cache, m, false);
             computeEarth(in, month, trips, roda, m, cache);
         }
         return m;
@@ -147,14 +150,14 @@ public class ExcavationTripMetricsService {
 
     // ── THAN ────────────────────────────────────────────────────────────────
 
-    /** Tỷ trọng của chuyến Than (đặt vào m.density, thiếu thì cảnh báo) — dùng cho Than xít / Tổng tấn. */
-    private BigDecimal densityOf(Input in, Cache cache, ExcavationTripMetrics m) {
+    /** Tỷ trọng của chuyến (đặt vào m.density; `warn` = thiếu thì cảnh báo — Than cần để tính Than xít / Tổng tấn). */
+    private BigDecimal densityOf(Input in, Cache cache, ExcavationTripMetrics m, boolean warn) {
         BigDecimal density = in.cargoType() == null ? null : cache.get("d|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
                 () -> densityService.findEffective(in.cargoType().getId(), in.areaId(), in.date())
                         // 2026-12-01 (chủ dự án: "mô hình và tỷ trọng lấy từ danh mục"): tỷ trọng quy ẩm, trống thì không quy ẩm
                         .map(p -> p.getDensityWet() != null ? p.getDensityWet() : p.getDensityDry()).orElse(null));
         m.setDensity(density);
-        if (density == null && in.cargoType() != null) {
+        if (warn && density == null && in.cargoType() != null) {
             m.getWarnings().add("Chưa khai Tỷ trọng cho chủng loại hàng \"" + in.cargoType().getName() + "\"" + areaNote(in));
         }
         return density;
@@ -242,7 +245,9 @@ public class ExcavationTripMetricsService {
         m.setMudBlockSurveyM3(r(mudBlockTd));
         m.setMudLooseSurveyM3(r(mudLoose.multiply(fMud)));
         if (m.getModel() != null) {
-            BigDecimal total = m.getModel().multiply(trips);
+            // 2026-12-05 (chủ dự án: "Trừ vơi (đất-m3, than-tấn), m3 = mô hình * số chuyến - trừ vơi"): Đất trừ vơi theo m3
+            BigDecimal gross = m.getModel().multiply(trips);
+            final BigDecimal total = in.deduction() != null ? gross.subtract(in.deduction()) : gross;
             BigDecimal soil = total.subtract(mudBlock);
             BigDecimal soilTd = soil.multiply(fSoil);
             BigDecimal totalTd = soilTd.add(mudBlockTd);

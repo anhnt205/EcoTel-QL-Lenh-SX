@@ -51,6 +51,8 @@ describe("parseLoadStatus / truthy", () => {
     expect(parseLoadStatus("r")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus(" R ")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
     expect(parseLoadStatus("rd")).toEqual({ loadStatus: "Roda(2/3T)", loadStatusNote: "" });
+    expect(parseLoadStatus("d")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
+    expect(parseLoadStatus("Đ")).toEqual({ loadStatus: "Đủ tải", loadStatusNote: "" });
     expect(parseLoadStatus("Khác (1/2)")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
     expect(parseLoadStatus("1/2")).toEqual({ loadStatus: "Khác", loadStatusNote: "1/2" });
   });

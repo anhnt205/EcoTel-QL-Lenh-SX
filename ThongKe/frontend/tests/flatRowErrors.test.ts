@@ -27,3 +27,14 @@ describe("flatRowErrors", () => {
     expect(errorLines(errs, 3).at(-1)).toBe("… và 2 dòng lỗi khác");
   });
 });
+
+// 2026-12-05 — mẫu báo lỗi chung: lỗi "thiếu" (ô trống) chỉ báo khi bấm Xác nhận
+import { isMissingProblem } from "../src/modules/dataentry/components/FlatRowErrors";
+describe("isMissingProblem", () => {
+  it("ô trống = thiếu; sai/không có trong danh mục = báo ngay; cờ missing ghi đè", () => {
+    expect(isMissingProblem({ msg: "thiếu Số xe" })).toBe(true);
+    expect(isMissingProblem({ msg: "Chủng loại hàng: «XYZ» không có trong danh mục" })).toBe(false);
+    expect(isMissingProblem({ msg: "thiếu Nhóm hàng — CLH chưa gán", missing: false })).toBe(false);
+    expect(isMissingProblem({ msg: "Năm/Tháng/Ngày không hợp lệ", missing: true })).toBe(true);
+  });
+});

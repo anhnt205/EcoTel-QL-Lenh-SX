@@ -128,10 +128,8 @@ export const getTransportTripsColumns = (
   text("vehicleShift", "Ca xe", (r) => r.vehicleShift || "", 64, { sortable: true }),
   check("isTraineeVehicle", "Xe bổ túc", (r) => r.isTraineeVehicle),
   check("isRainyDay", "Ngày mưa", (r) => r.isRainyDay),
-  text("initialFuel", "NL tồn đầu", (r) => num(r.initialFuel), 90, { right: true }),
-  text("finalFuel", "NL tồn cuối", (r) => num(r.finalFuel), 90, { right: true }),
-  text("receivedFuel", "NL lĩnh", (r) => num(r.receivedFuel), 90, { right: true }),
-  text("fuelConsumption", "NL sử dụng", (r) => num(r.fuelConsumption), 90, { right: true }),
+  // 2026-12-05 (chủ dự án: "ở nhập liệu vận tải bảng báo chuyến thì bỏ 4 trường nhiên liệu đi, có riêng bảng nhiên liệu bên dưới
+  // có rồi"): bỏ NL tồn đầu / NL tồn cuối / NL lĩnh / NL sử dụng — xem ở Bảng báo nhiên liệu (transportFuelColumns)
   text("operatorBadgeNo", "Thẻ lương", (r) => r.operatorBadgeNo || "", 100),
   text("operatorName", "Nhân viên", (r) => r.operatorName || "", 150),
   // 2026-12-03 (chủ dự án): "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe", "Đơn vị QLTB > ĐVQL máy, Đơn vị > ĐVQL xe"

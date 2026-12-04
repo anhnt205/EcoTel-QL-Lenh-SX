@@ -262,8 +262,8 @@ class ExcavationTripMetricsServiceTest {
     }
 
     @Test
-    @DisplayName("Trừ vơi (2026-12-05, tấn, chỉ dòng Than): Tổng tấn = Than xít = N×D×TT − vơi; dòng Đất bỏ qua")
-    void deductionCoalOnly() {
+    @DisplayName("Trừ vơi (2026-12-05, đất-m3, than-tấn): Than: Tổng tấn = Than xít = N×D×TT − vơi; Đất: Tổng m3 = N×D − vơi")
+    void deductionBothKinds() {
         model("32");
         DensityParameter d = new DensityParameter();
         d.setDensityWet(new BigDecimal("1.5"));
@@ -278,7 +278,7 @@ class ExcavationTripMetricsServiceTest {
         assertThat(coal.getCoalXit()).isEqualByComparingTo("90");
 
         ExcavationTripMetrics earth = runWith.apply("DAT");
-        assertThat(earth.getTotalM3()).isEqualByComparingTo("64");       // Trừ vơi không áp cho Đất
+        assertThat(earth.getTotalM3()).isEqualByComparingTo("58");       // 2×32 − 6 (m3)
         assertThat(earth.getTotalTon()).isNull();
     }
 

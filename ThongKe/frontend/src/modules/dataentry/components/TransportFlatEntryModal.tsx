@@ -665,11 +665,19 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       .map(({ r, n }) => {
         const i = n - 1;
         const p: RowProblem[] = [];
-        if (!dateOf(r)) p.push({ keys: ["year", "month", "day"], msg: "Năm/Tháng/Ngày không hợp lệ" });
+        // 2026-12-05 mẫu báo lỗi chung (FlatRowErrors): ô TRỐNG = "thiếu" (chỉ báo khi Xác nhận); ô có chữ mà sai = báo ngay
+        const dateBlank = !r.year.trim() || !r.month.trim() || !r.day.trim();
+        if (!dateOf(r))
+          p.push({
+            keys: dateBlank ? (["year", "month", "day"] as const).filter((k) => !r[k].trim()) : ["year", "month", "day"],
+            msg: dateBlank ? `thiếu ${(["year", "month", "day"] as const).filter((k) => !r[k].trim()).map((k) => ({ year: "Năm", month: "Tháng", day: "Ngày" })[k]).join("/")}` : "Năm/Tháng/Ngày không hợp lệ",
+            missing: dateBlank,
+          });
         if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.cargoType.trim()) p.push({ keys: ["cargoType"], msg: "thiếu Chủng loại hàng" });
-        if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if (!r.tripCount.trim()) p.push({ keys: ["tripCount"], msg: "thiếu Số chuyến" });
+        else if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
         if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: `Ca xe chỉ nhập số 1, 2 hoặc 3 (đang là «${r.vehicleShift}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
@@ -694,7 +702,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               const keys = f ? ISSUE_KEYS[f] : undefined;
               if (keys?.some(has)) continue; // ô này đã có lỗi ở trên
               if (f === "cargoGroup" && r.cargoType.trim())
-                p.push({ keys, msg: `thiếu Nhóm hàng — Chủng loại hàng «${r.cargoType}» chưa được gán Nhóm hàng trong danh mục` });
+                // lỗi DANH MỤC (không phải ô trống) → báo ngay
+                p.push({ keys, msg: `thiếu Nhóm hàng — Chủng loại hàng «${r.cargoType}» chưa được gán Nhóm hàng trong danh mục`, missing: false });
               else if (f === "operatorBadgeNo") p.push({ keys, msg: "thiếu Thẻ lương" });
               else p.push(keys ? problemOf(labelOfKeys(keys), stripLocation(iss.message), keys) : { msg: stripLocation(iss.message) });
             }
@@ -723,7 +732,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   useEffect(() => {
     if (!isOpen || !catalogsReady) return;
     const t = setTimeout(() => {
-      rowErrors.set(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
+      rowErrors.live(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
     }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -799,7 +808,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     }
     // kiểm TẤT CẢ các dòng, báo theo số dòng + tên cột (khung đỏ phía trên bảng, ô lỗi tô đỏ)
     const errs = rowErrorsOf(filled);
-    rowErrors.set(errs);
+    rowErrors.submit(errs); // báo đủ (kể cả ô thiếu) + nháy đỏ
     if (errs.length > 0) {
       const e0 = errs[0];
       return void toast.error(
@@ -1078,11 +1087,12 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                 >
                   {rows.map((r, i) => rowFilter.isHidden(r) ? null : (
                     <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
-                      <td className={`${bd} px-1 py-1 text-center ${rowErrors.row(r._id) ? "bg-red-500 text-white font-bold" : "text-gray-500"}`} title={rowErrors.row(r._id)}>{i + 1}</td>
+                      {/* mẫu báo lỗi chung (FlatRowErrors.sttProps / cellProps) — dùng chung với bảng Khai thác */}
+                      <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>{i + 1}</td>
                       {cols.map((c, ci) => {
-                        const err = rowErrors.cell(r._id, c.key);
+                        const ep = rowErrors.cellProps(r._id, c.key);
                         return (
-                          <td key={c.key} data-r={i} data-c={ci} data-err={err ? "1" : undefined} title={err} className={`${bd} px-1 py-1 ${err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : ""}`}>
+                          <td key={c.key} data-r={i} data-c={ci} {...ep} className={`${bd} px-1 py-1 ${ep.className}`}>
                             {renderCell(r, c, i)}
                           </td>
                         );

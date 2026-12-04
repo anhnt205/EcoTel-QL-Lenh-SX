@@ -9,6 +9,8 @@ export interface RowProblem {
   /** khoá cột của bảng (để tô đỏ ô); trống = lỗi chung của dòng */
   keys?: string[];
   msg: string;
+  /** ô bắt buộc để TRỐNG (chỉ báo khi bấm Xác nhận — 2026-12-05). Không đặt thì suy từ chữ "thiếu …" ở đầu thông báo. */
+  missing?: boolean;
 }
 
 export interface RowErrors {

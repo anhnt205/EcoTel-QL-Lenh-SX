@@ -322,13 +322,16 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
       { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions },
       { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
-      // Trừ vơi (tấn) — chỉ dòng Than; dòng Đất khoá ô (renderCell)
-      { key: "deduction", label: "Trừ vơi (Than – tấn)", w: 90, kind: "num" },
+      // Trừ vơi — Đất trừ vào Tổng m3, Than trừ vào Tổng tấn (2026-12-05: "Trừ vơi (đất-m3, than-tấn)"); ẩn sẵn
+      { key: "deduction", label: "Trừ vơi (đất-m3, than-tấn)", w: 110, kind: "num" },
       { key: "a_kind", label: "Phân loại", w: 70, kind: "auto" },
       // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE
       { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
       { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
-      // Đất: Tổng m3 = Mô hình × Số chuyến; Than: Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (ExcavationTripMetricsService)
+      // Đất: Tổng m3 = Mô hình × Số chuyến − Trừ vơi; Than: Tổng tấn = Mô hình × Tỷ trọng × Số chuyến − Trừ vơi (ExcavationTripMetricsService)
+      // 2026-12-05 (chủ dự án: "Hiện thêm cho tôi cột Mô hình/Tỷ trọng lấy được từ danh mục ở trước cột Tổng m3 … để người dùng đối chiếu")
+      { key: "a_model", label: "Mô hình", w: 90, kind: "auto" },
+      { key: "a_density", label: "Tỷ trọng", w: 90, kind: "auto" },
       { key: "a_totalM3", label: "Tổng m3", w: 90, kind: "auto" },
       { key: "a_totalTon", label: "Tổng tấn", w: 90, kind: "auto" },
       { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
@@ -385,8 +388,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     surveyFactor: numOrNull(r.surveyFactor),
     surveyFactorSoil: numOrNull(r.surveyFactorSoil),
     surveyFactorMud: numOrNull(r.surveyFactorMud),
-    // Trừ vơi (tấn) chỉ cho dòng Than — dòng Đất bỏ qua (2026-12-05)
-    deductionAmount: cargoKind(r.material) === "THAN" ? numOrNull(r.deduction) : null,
+    // Trừ vơi: Đất (m3) và Than (tấn) — 2026-12-05
+    deductionAmount: numOrNull(r.deduction),
   });
 
   // ── Cột tự tính: máy chủ tính (gõ xong 0,4 giây) ───────────────────────────────────
@@ -572,7 +575,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           // 2026-12-03: Roda / 2/3T / Roda(2/3T) (và "rd", "2/3" như trước) → một lựa chọn Roda(2/3T)
           // 2026-12-05 (chủ dự án: "cột roda nếu copy chữ r thì là roda nhé"): thêm "r"
           if (isRodaStatus(t) || t === "r" || t === "rd" || t === "2/3") return { loadStatus: LOAD_RODA, loadStatusNote: "" };
-          if (t === "1" || t === "") return { loadStatus: "Đủ tải", loadStatusNote: "" };
+          // "d" / "đ" (2026-12-05) hoặc trống / "1" = Đủ tải
+          if (t === "1" || t === "" || t === "d" || t === "đ") return { loadStatus: "Đủ tải", loadStatusNote: "" };
           const ls = parseLoadStatus(v);
           return { loadStatus: ls.loadStatus, loadStatusNote: ls.loadStatusNote };
         }
@@ -736,13 +740,21 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     filled
       .map(({ r, n }) => {
         const p: RowProblem[] = [];
-        if (!dateOf(r)) p.push({ keys: ["year", "month", "day"], msg: "Năm/Tháng/Ngày không hợp lệ" });
+        // 2026-12-05 mẫu báo lỗi chung (FlatRowErrors): ô TRỐNG = "thiếu" (chỉ báo khi Xác nhận); ô có chữ mà sai = báo ngay
+        const dateBlank = !r.year.trim() || !r.month.trim() || !r.day.trim();
+        if (!dateOf(r))
+          p.push({
+            keys: dateBlank ? (["year", "month", "day"] as const).filter((k) => !r[k].trim()) : ["year", "month", "day"],
+            msg: dateBlank ? `thiếu ${(["year", "month", "day"] as const).filter((k) => !r[k].trim()).map((k) => ({ year: "Năm", month: "Tháng", day: "Ngày" })[k]).join("/")}` : "Năm/Tháng/Ngày không hợp lệ",
+            missing: dateBlank,
+          });
         if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
         if (!r.excavator.trim()) p.push({ keys: ["excavator"], msg: "thiếu Máy xúc" });
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.material.trim()) p.push({ keys: ["material"], msg: "thiếu Chủng loại hàng" });
-        if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
-        if ((r.deduction ?? "").trim() && cargoKind(r.material) !== "DAT" && !(numOrNull(r.deduction)! >= 0))
+        if (!r.tripCount.trim()) p.push({ keys: ["tripCount"], msg: "thiếu Số chuyến" });
+        else if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if ((r.deduction ?? "").trim() && !(numOrNull(r.deduction)! >= 0))
           p.push({ keys: ["deduction"], msg: `Trừ vơi phải là số ≥ 0 (đang là «${r.deduction}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
@@ -775,7 +787,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   useEffect(() => {
     if (!isOpen || !catalogsReady) return;
     const t = setTimeout(() => {
-      rowErrors.set(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
+      rowErrors.live(rowErrorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r))));
     }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -787,7 +799,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     if (filled.length === 0) return void toast.error("Chưa nhập dòng nào!");
     // kiểm TẤT CẢ các dòng, báo theo số dòng + tên cột (khung đỏ phía trên bảng, ô lỗi tô đỏ)
     const errs = rowErrorsOf(filled);
-    rowErrors.set(errs);
+    rowErrors.submit(errs); // báo đủ (kể cả ô thiếu) + nháy đỏ
     if (errs.length > 0) {
       const e0 = errs[0];
       return void toast.error(
@@ -901,9 +913,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       const k = cargoKind(r.material);
       if (k && k !== c.only) return <div className="h-8 w-full rounded bg-gray-100 dark:bg-gray-800" title={c.only === "THAN" ? "Chỉ dùng cho Than" : "Chỉ dùng cho Đất"} />;
     }
-    // Trừ vơi chỉ cho dòng Than ("trừ với Than") — dòng Đất khoá ô (cột vẫn hiện để dán Excel không lệch cột)
-    if (c.key === "deduction" && cargoKind(r.material) === "DAT")
-      return <div className="h-8 w-full rounded bg-gray-100 dark:bg-gray-800" title="Trừ vơi chỉ áp cho Than" />;
     switch (c.kind) {
       case "year":
       case "month":
@@ -1051,7 +1060,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                       const warn = metrics[r._id]?.warnings ?? [];
                       return (
                         <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
-                          <td className={`${bd} px-1 py-1 text-center ${rowErrors.row(r._id) ? "bg-red-500 text-white font-bold" : "text-gray-500"}`} title={rowErrors.row(r._id)}>
+                          {/* mẫu báo lỗi chung (FlatRowErrors.sttProps / cellProps) — giống bảng Vận tải */}
+                          <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>
                             <span className="inline-flex items-center gap-0.5">
                               {i + 1}
                               {warn.length > 0 && (
@@ -1062,9 +1072,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                             </span>
                           </td>
                           {cols.map((c, ci) => {
-                            const err = rowErrors.cell(r._id, c.key);
+                            const ep = rowErrors.cellProps(r._id, c.key);
                             return (
-                              <td key={c.key} data-r={i} data-c={ci} data-err={err ? "1" : undefined} title={err} className={`${bd} px-1 py-1 ${err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : ""}`}>
+                              <td key={c.key} data-r={i} data-c={ci} {...ep} className={`${bd} px-1 py-1 ${ep.className}`}>
                                 {renderCell(r, c)}
                               </td>
                             );

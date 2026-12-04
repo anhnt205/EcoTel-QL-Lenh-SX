@@ -216,3 +216,7 @@
 [data-sonner-toast][data-type="info"] [data-close-button] {
   color: #ffffff !important;
 }
+
+/* 2026-12-05 — bảng nhập liệu: ô lỗi NHÁY ĐỎ khi bấm Xác nhận (FlatRowErrors — 2 tên giống nhau để chạy lại mỗi lần bấm) */
+@keyframes tk-err-blink-a { 0%, 100% { background-color: #fee2e2; } 50% { background-color: #f87171; } }
+@keyframes tk-err-blink-b { 0%, 100% { background-color: #fee2e2; } 50% { background-color: #f87171; } }
