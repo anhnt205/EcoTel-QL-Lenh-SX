@@ -240,22 +240,16 @@ public class ExcavationTripMetricsService {
 
     private BigDecimal rawModel(Input in, Cache cache, ExcavationTripMetrics m) {
         if (in.cargoType() == null || in.vehicle() == null) return null;
+        // 2026-12-05: Mô hình khai THEO SỐ XE; chưa có cột số xe thì dự phòng cột Chủng loại xe (dữ liệu cũ) — ModelPeriodService.valueFor
         VehicleType vt = in.vehicle().getVehicleType();
-        if (vt == null || vt.getCode() == null) {
-            m.getWarnings().add("Xe \"" + in.vehicle().getCode() + "\" chưa khai Chủng loại xe — chưa tra được Mô hình");
-            return null;
-        }
+        String typeCode = vt != null && vt.getCode() != null ? vt.getCode().trim() : null;
         Optional<ModelPeriod> period = cache.get("m|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
                 () -> modelPeriodService.findEffective(in.cargoType().getId(), in.areaId(), in.date()));
-        String code = vt.getCode().trim();
-        BigDecimal value = period.flatMap(p -> p.getValues().stream()
-                .filter(x -> x.getVehicleKey() != null && x.getVehicleKey().trim().equalsIgnoreCase(code))
-                .map(ModelPeriodValue::getValue)
-                .filter(java.util.Objects::nonNull)
-                .findFirst()).orElse(null);
+        BigDecimal value = period.flatMap(p -> ModelPeriodService.valueFor(p, in.vehicle().getCode(), typeCode)).orElse(null);
         if (value == null) {
             m.getWarnings().add("Chưa khai Mô hình cho \"" + in.cargoType().getName() + "\"" + areaNote(in)
-                    + ", chủng loại xe \"" + code + "\" ngày " + in.date());
+                    + ", số xe \"" + in.vehicle().getCode() + "\"" + (typeCode != null ? " (chủng loại xe \"" + typeCode + "\")" : "")
+                    + " ngày " + in.date());
         }
         return value;
     }

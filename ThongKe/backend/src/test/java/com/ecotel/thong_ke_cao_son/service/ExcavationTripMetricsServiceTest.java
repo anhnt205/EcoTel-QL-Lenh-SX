@@ -242,4 +242,32 @@ class ExcavationTripMetricsServiceTest {
         assertThat(ExcavationTripMetricsService.kindOf("BUN")).isEqualTo("DAT");
         assertThat(ExcavationTripMetricsService.kindOf(null)).isNull();
     }
+
+    private static ModelPeriodValue mv(String key, String value) {
+        ModelPeriodValue v = new ModelPeriodValue();
+        v.setVehicleKey(key);
+        v.setValue(new BigDecimal(value));
+        return v;
+    }
+
+    @Test
+    @DisplayName("Mô hình theo SỐ XE (2026-12-05): cột đúng số xe thắng cột chủng loại xe; chưa có cột số xe → dự phòng chủng loại xe; không có cả hai → cảnh báo")
+    void modelPerVehicle() {
+        ModelPeriod p = new ModelPeriod();
+        p.setValues(List.of(mv("HD785", "30"), mv(" 40 ", "35")));
+        when(modelPeriodService.findEffective(eq(1L), eq(2L), eq(DAY))).thenReturn(Optional.of(p));
+        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("35");
+
+        vehicle.setCode("41"); // xe khác cùng chủng loại HD785, chưa có cột riêng
+        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("30");
+
+        vehicle.getVehicleType().setCode("CAT777");
+        ExcavationTripMetrics m = run("THAN", LoadLevelType.FULL_LOAD, 1, null);
+        assertThat(m.getModel()).isNull();
+        assertThat(m.getWarnings()).anyMatch(w -> w.contains("số xe \"41\""));
+
+        vehicle.setVehicleType(null); // chưa khai chủng loại xe nhưng có cột số xe → vẫn tra được
+        vehicle.setCode("40");
+        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("35");
+    }
 }

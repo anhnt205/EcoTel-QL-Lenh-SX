@@ -72,7 +72,8 @@ export default function ModelPeriodsPage() {
   const handleImport = async (file: File) => {
     setIsImporting(true);
     try {
-      const parsed = await parseModelExcel(file, await loadModelRefs());
+      const refs = await loadModelRefs();
+      const parsed = await parseModelExcel(file, refs);
       if (parsed.errors.length > 0) {
         toast.error(
           `File có ${parsed.errors.length} lỗi:\n${parsed.errors.slice(0, 5).join("\n")}${parsed.errors.length > 5 ? `\n… và ${parsed.errors.length - 5} lỗi khác` : ""}`,
@@ -80,7 +81,7 @@ export default function ModelPeriodsPage() {
         );
         if (parsed.items.length === 0) return;
       }
-      const r = await importModelRows(parsed, data ?? []);
+      const r = await importModelRows(parsed, data ?? [], refs.vehicles);
       toast.success(`Đã nhập file mô hình: ${r.created ? `thêm mới ${r.created}` : ""}${r.created && r.updated ? ", " : ""}${r.updated ? `cập nhật ${r.updated}` : ""}.`);
       refetch();
     } catch (e: unknown) {

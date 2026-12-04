@@ -225,37 +225,31 @@ public class TripBaseCalculator {
         if (vehicle == null) {
             throw missing(trip, "phiếu vận tải chưa gắn Số xe nên không tra được lưới Mô hình");
         }
-        // Lưới Mô hình tra theo danh mục "Chủng loại xe" (cột DA), KHÔNG phải
-        // "Chủng loại xe (NL)" (cột DQ, dùng cho ĐMNL) — QĐ-11.
-        if (vehicle.getVehicleType() == null) {
-            throw missing(trip, "xe \"" + vehicle.getCode()
-                    + "\" chưa khai Chủng loại xe (màn Thuộc tính sản lượng — Xe)");
-        }
-        // Khoá cột KHÔNG phải mã trần: bảng tính ghép thêm hậu tố khu vực
-        // (DA5 = mã & IF(D5="CS",".CS",".KC")), nên cột lưới là
-        // "CAT777E.CS" / "CAT777E.KC". Tra bằng mã trần sẽ không khớp ô nào.
-        // 2026-11-27: ưu tiên danh mục Mô hình MỚI (ModelPeriod — có trường Khu vực xúc riêng, khoá giá trị = mã Chủng
-        // loại xe trần, xem modelKeys.ts). Trước đây engine chỉ tra lưới MO_HINH cũ — người dùng khai Mô hình ở danh
-        // mục mới nên tính sản lượng luôn lỗi "Lưới MO_HINH chưa có phiên bản nào có hiệu lực".
+        // 2026-11-27: ưu tiên danh mục Mô hình MỚI (ModelPeriod — có trường Khu vực xúc riêng). Trước đây engine chỉ tra
+        // lưới MO_HINH cũ — người dùng khai Mô hình ở danh mục mới nên tính sản lượng luôn lỗi "Lưới MO_HINH chưa có phiên
+        // bản nào có hiệu lực".
+        // 2026-12-05: khoá giá trị = SỐ XE; chưa có cột số xe thì dự phòng cột Chủng loại xe (dữ liệu cũ) —
+        // ModelPeriodService.valueFor. Chủng loại xe là "Chủng loại xe" (cột DA), KHÔNG phải "(NL)" — QĐ-11.
         LocalDate date = productionDateOf(trip);
-        String vehicleTypeCode = vehicle.getVehicleType().getCode();
+        String vehicleTypeCode = vehicle.getVehicleType() != null ? vehicle.getVehicleType().getCode() : null;
         Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
         if (modelPeriodService != null) {
             Optional<com.ecotel.thong_ke_cao_son.model.ModelPeriod> period =
                     modelPeriodService.findEffective(cargoType.getId(), areaId, date);
             if (period.isPresent()) {
-                String code = vehicleTypeCode == null ? "" : vehicleTypeCode.trim();
-                return period.get().getValues().stream()
-                        .filter(v -> v.getVehicleKey() != null && v.getVehicleKey().trim().equalsIgnoreCase(code))
-                        .map(com.ecotel.thong_ke_cao_son.model.ModelPeriodValue::getValue)
-                        .filter(java.util.Objects::nonNull)
-                        .findFirst()
+                return com.ecotel.thong_ke_cao_son.service.ModelPeriodService.valueFor(period.get(), vehicle.getCode(), vehicleTypeCode)
                         .orElseThrow(() -> missing(trip, "danh mục Mô hình (chủng loại hàng \"" + cargoType.getCode()
                                 + "\", hiệu lực " + period.get().getEffectiveFrom() + " – " + period.get().getEffectiveTo()
-                                + ") chưa có giá trị cho Chủng loại xe \"" + code + "\""));
+                                + ") chưa có giá trị cho Số xe \"" + vehicle.getCode() + "\""
+                                + (vehicleTypeCode != null ? " (chủng loại xe \"" + vehicleTypeCode.trim() + "\")" : "")));
             }
         }
-        // Không có bản Mô hình mới nào → giữ đường cũ (lưới MO_HINH, khoá có hậu tố .CS/.KC).
+        // Không có bản Mô hình mới nào → giữ đường cũ (lưới MO_HINH theo Chủng loại xe, khoá có hậu tố khu vực:
+        // DA5 = mã & IF(D5="CS",".CS",".KC") → "CAT777E.CS" / "CAT777E.KC").
+        if (vehicle.getVehicleType() == null) {
+            throw missing(trip, "xe \"" + vehicle.getCode()
+                    + "\" chưa khai Chủng loại xe (màn Thuộc tính sản lượng — Xe)");
+        }
         String columnKey = ProductionKeys.modelColumnKey(vehicleTypeCode, areaGroupOf(trip));
         try {
             return matrixService.requireCell(MATRIX_MO_HINH, cargoType.getCode(), columnKey, date);
