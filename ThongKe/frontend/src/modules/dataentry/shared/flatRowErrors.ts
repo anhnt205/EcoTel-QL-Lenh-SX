@@ -40,7 +40,8 @@ export function uniqProblems(list: RowProblem[]): RowProblem[] {
 
 /** Chữ của từng dòng lỗi ("Dòng 25 (xe 12C): thiếu Nhóm hàng; …"), tối đa `max` dòng + dòng "… và N dòng khác". */
 export function errorLines(errs: RowErrors[], max = 12): string[] {
-  const lines = errs.slice(0, max).map((e) => `Dòng ${e.n}${e.where ? ` (${e.where})` : ""}: ${e.problems.map((p) => p.msg).join("; ")}`);
+  // 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé (không cần 3/1 hay CS)", "cả 2 bảng"): chỉ "Dòng N: …", bỏ phần (xe, ngày, ca)
+  const lines = errs.slice(0, max).map((e) => `Dòng ${e.n}: ${e.problems.map((p) => p.msg).join("; ")}`);
   if (errs.length > max) lines.push(`… và ${errs.length - max} dòng lỗi khác`);
   return lines;
 }

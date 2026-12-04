@@ -19,7 +19,8 @@ describe("flatRowErrors", () => {
       { id: "a", n: 25, where: "xe 12C, 3/12, ca 1", problems: uniqProblems([{ msg: "thiếu Nhóm hàng" }, { msg: "thiếu Nhóm hàng" }, { msg: "thiếu Thẻ lương" }]) },
       { id: "b", n: 40, where: "", problems: [{ msg: "thiếu Ca" }] },
     ]);
-    expect(lines).toEqual(["Dòng 25 (xe 12C, 3/12, ca 1): thiếu Nhóm hàng; thiếu Thẻ lương", "Dòng 40: thiếu Ca"]);
+    // 2026-12-05: "ghi dòng số: lỗi nhé (không cần 3/1 hay CS)" — bỏ phần (xe, ngày, ca)
+    expect(lines).toEqual(["Dòng 25: thiếu Nhóm hàng; thiếu Thẻ lương", "Dòng 40: thiếu Ca"]);
   });
 
   it("nhiều dòng lỗi → cắt bớt + '… và N dòng lỗi khác'", () => {

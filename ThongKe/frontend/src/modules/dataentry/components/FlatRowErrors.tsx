@@ -48,6 +48,10 @@ export function useFlatRowErrors() {
     if (errs.length) setFlash((n) => n + 1);
   };
   const blink = flash > 0 ? `${flash % 2 ? "tk-err-blink-a" : "tk-err-blink-b"} 0.45s ease-in-out 0s 4` : undefined;
+  // ô "chưa nhận" (sai / không có trong danh mục) nháy đỏ NGAY khi vừa bị phát hiện lúc đang nhập — hiệu ứng chạy khi ô mới có
+  // style này, ô vẫn lỗi ở lần kiểm sau thì không nháy lại (2026-12-05: "trường nào chưa nhận được cũng nháy đỏ")
+  const LIVE_BLINK = "tk-err-blink-live 0.45s ease-in-out 0s 4";
+  const hasLive = (ps?: RowProblem[]) => !!ps?.some((p) => !isMissingProblem(p));
   const cellMsg = (id: string, key: string) => {
     const ps = byId[id]?.filter((p) => p.keys?.includes(key));
     return ps?.length ? ps.map((p) => p.msg).join("\n") : undefined;
@@ -80,20 +84,22 @@ export function useFlatRowErrors() {
     /** thuộc tính <td> của ô dữ liệu theo mẫu chung (viền đỏ + nền đỏ nhạt, nháy khi vừa bấm Xác nhận) */
     cellProps: (id: string, key: string) => {
       const err = cellMsg(id, key);
+      const anim = !err ? undefined : blink ?? (hasLive(byId[id]?.filter((p) => p.keys?.includes(key))) ? LIVE_BLINK : undefined);
       return {
         "data-err": err ? "1" : undefined,
         title: err,
         className: err ? "bg-red-100 dark:bg-red-950/50 outline outline-2 -outline-offset-2 outline-red-500" : "",
-        style: err && blink ? { animation: blink } : undefined,
+        style: anim ? { animation: anim } : undefined,
       };
     },
     /** thuộc tính <td> ô STT theo mẫu chung (đỏ đậm khi dòng có lỗi) */
     sttProps: (id: string) => {
       const err = rowMsg(id);
+      const anim = !err ? undefined : blink ?? (hasLive(byId[id]) ? LIVE_BLINK : undefined);
       return {
         title: err,
         className: err ? "bg-red-500 text-white font-bold" : "text-gray-500",
-        style: err && blink ? { animation: blink } : undefined,
+        style: anim ? { animation: anim } : undefined,
       };
     },
   };
