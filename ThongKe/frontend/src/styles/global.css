@@ -221,3 +221,11 @@
 @keyframes tk-err-blink-a { 0%, 100% { background-color: #fee2e2; } 50% { background-color: #f87171; } }
 @keyframes tk-err-blink-b { 0%, 100% { background-color: #fee2e2; } 50% { background-color: #f87171; } }
 @keyframes tk-err-blink-live { 0%, 100% { background-color: #fee2e2; } 50% { background-color: #f87171; } }
+/* ô lỗi theo mẫu chung: ô nhập bên trong (vd .field của Danh mục có nền trắng che nền đỏ của ô) cũng viền đỏ */
+td[data-err] input:not([type="checkbox"]),
+td[data-err] select,
+td[data-err] textarea,
+td[data-err] .field {
+  border-color: #ef4444 !important;
+  background-color: #fef2f2 !important;
+}

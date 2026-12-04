@@ -1063,6 +1063,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                     <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
                       STT
                     </th>
+                    <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
                     {cols.map((c, ci) => (
                       <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
                         {c.label}
@@ -1075,7 +1076,6 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                         <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
                       </th>
                     ))}
-                    <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
                   </tr>
                 </thead>
                 <tbody
@@ -1089,14 +1089,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                     <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
                       {/* mẫu báo lỗi chung (FlatRowErrors.sttProps / cellProps) — dùng chung với bảng Khai thác */}
                       <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>{i + 1}</td>
-                      {cols.map((c, ci) => {
-                        const ep = rowErrors.cellProps(r._id, c.key);
-                        return (
-                          <td key={c.key} data-r={i} data-c={ci} {...ep} className={`${bd} px-1 py-1 ${ep.className}`}>
-                            {renderCell(r, c, i)}
-                          </td>
-                        );
-                      })}
+                      {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng"): nút dòng ngay sau STT */}
                       <td className={`${bd} px-1 py-1`}>
                         <div className="flex items-center justify-center gap-1">
                           <button type="button" title="Nhân đôi dòng / chép sang dòng khác…" onClick={(e) => openPop(e, "rowMenu", i)} className="p-1 rounded hover:bg-blue-100 text-blue-700">
@@ -1107,6 +1100,14 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                           </button>
                         </div>
                       </td>
+                      {cols.map((c, ci) => {
+                        const ep = rowErrors.cellProps(r._id, c.key);
+                        return (
+                          <td key={c.key} data-r={i} data-c={ci} {...ep} className={`${bd} px-1 py-1 ${ep.className}`}>
+                            {renderCell(r, c, i)}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>

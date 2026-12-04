@@ -107,8 +107,20 @@ export function useFlatRowErrors() {
 
 export type FlatRowErrorsApi = ReturnType<typeof useFlatRowErrors>;
 
-/** Khung "N dòng có lỗi — chưa lưu" + danh sách từng dòng (bấm để tới dòng đó) + nút "Chỉ hiện dòng lỗi". */
-export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRowErrorsApi; onShowOnly: () => void; onJump: (id: string) => void }) {
+/**
+ * Cuộn tới dòng có `data-row-id={id}` trong `root` và đứng vào ô lỗi đầu tiên (không có ô lỗi thì ô nhập đầu tiên) — dùng cho các
+ * bảng KHÔNG có bộ lọc dòng (Danh mục, Nhập liệu thông minh…): gắn `data-row-id` lên <tr>, ô lỗi dùng `cellProps` (có data-err).
+ */
+export function jumpToRowEl(root: HTMLElement | null | undefined, id: string) {
+  const tr = root?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`);
+  if (!tr) return;
+  tr.scrollIntoView({ block: "center" });
+  const el = (tr.querySelector("td[data-err]") ?? tr)?.querySelector<HTMLElement>("input:not([type=checkbox]),select,textarea,button");
+  el?.focus();
+}
+
+/** Khung "N dòng có lỗi — chưa lưu" + danh sách từng dòng (bấm để tới dòng đó) + nút "Chỉ hiện dòng lỗi" (khi bảng có bộ lọc dòng). */
+export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRowErrorsApi; onShowOnly?: () => void; onJump?: (id: string) => void }) {
   if (errors.list.length === 0) return null;
   const lines = errorLines(errors.list, 200);
   return (
@@ -116,20 +128,26 @@ export function FlatErrorPanel({ errors, onShowOnly, onJump }: { errors: FlatRow
       <div className="flex items-center gap-2">
         <AlertCircle className="w-4 h-4 shrink-0" />
         <span className="font-bold">{errors.list.length} dòng chưa đủ / sai dữ liệu — sửa các ô tô đỏ (rê chuột lên ô xem lỗi) thì mới lưu được.</span>
-        <button type="button" onClick={onShowOnly} className="ml-auto inline-flex items-center gap-1 rounded border border-red-300 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
-          <Filter className="w-3.5 h-3.5" />
-          Chỉ hiện dòng lỗi
-        </button>
-        <button type="button" title="Ẩn danh sách lỗi" onClick={errors.clear} className="rounded p-0.5 hover:bg-red-100">
+        {onShowOnly && (
+          <button type="button" onClick={onShowOnly} className="ml-auto inline-flex items-center gap-1 rounded border border-red-300 bg-white dark:bg-gray-900 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
+            <Filter className="w-3.5 h-3.5" />
+            Chỉ hiện dòng lỗi
+          </button>
+        )}
+        <button type="button" title="Ẩn danh sách lỗi" onClick={errors.clear} className={`${onShowOnly ? "" : "ml-auto "}rounded p-0.5 hover:bg-red-100`}>
           <X className="w-4 h-4" />
         </button>
       </div>
       <ul className="mt-1 max-h-28 overflow-auto pl-6 leading-5">
         {errors.list.map((e, i) => (
           <li key={e.id}>
-            <button type="button" className="text-left hover:underline" title="Tới dòng này" onClick={() => onJump(e.id)}>
-              {lines[i]}
-            </button>
+            {onJump ? (
+              <button type="button" className="text-left hover:underline" title="Tới dòng này" onClick={() => onJump(e.id)}>
+                {lines[i]}
+              </button>
+            ) : (
+              lines[i]
+            )}
           </li>
         ))}
       </ul>
