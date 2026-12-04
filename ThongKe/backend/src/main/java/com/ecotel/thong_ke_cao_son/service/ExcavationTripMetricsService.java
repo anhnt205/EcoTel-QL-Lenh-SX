@@ -123,6 +123,15 @@ public class ExcavationTripMetricsService {
                     : rawModel.setScale(1, RoundingMode.HALF_UP).multiply(roda).setScale(4, RoundingMode.HALF_UP));
         }
 
+        // 2026-12-05 (chủ dự án: form Khai thác có "Tổng m3/ Tổng tấn"): CẢ Than lẫn Đất — Tổng m3 = Số chuyến × Mô hình (đã nhân
+        // Roda), Tổng tấn = Tổng m3 × Tỷ trọng (danh mục Tỷ trọng: quy ẩm, trống thì không quy ẩm). Than: Tổng tấn = Than xít.
+        BigDecimal density = densityOf(in, cache, m);
+        if (trips != null && m.getModel() != null) {
+            BigDecimal total = m.getModel().multiply(trips);
+            m.setTotalM3(r(total));
+            if (density != null) m.setTotalTon(r(total.multiply(density)));
+        }
+
         if ("THAN".equals(kind)) {
             computeCoal(in, month, trips, m, cache);
         } else if ("DAT".equals(kind)) {
@@ -133,7 +142,8 @@ public class ExcavationTripMetricsService {
 
     // ── THAN ────────────────────────────────────────────────────────────────
 
-    private void computeCoal(Input in, YearMonth month, BigDecimal trips, ExcavationTripMetrics m, Cache cache) {
+    /** Tỷ trọng của chuyến (đặt vào m.density, thiếu thì cảnh báo) — dùng cho Tổng tấn (Than + Đất) và Than xít. */
+    private BigDecimal densityOf(Input in, Cache cache, ExcavationTripMetrics m) {
         BigDecimal density = in.cargoType() == null ? null : cache.get("d|" + in.cargoType().getId() + "|" + in.areaId() + "|" + in.date(),
                 () -> densityService.findEffective(in.cargoType().getId(), in.areaId(), in.date())
                         // 2026-12-01 (chủ dự án: "mô hình và tỷ trọng lấy từ danh mục"): tỷ trọng quy ẩm, trống thì không quy ẩm
@@ -142,6 +152,11 @@ public class ExcavationTripMetricsService {
         if (density == null && in.cargoType() != null) {
             m.getWarnings().add("Chưa khai Tỷ trọng cho chủng loại hàng \"" + in.cargoType().getName() + "\"" + areaNote(in));
         }
+        return density;
+    }
+
+    private void computeCoal(Input in, YearMonth month, BigDecimal trips, ExcavationTripMetrics m, Cache cache) {
+        BigDecimal density = m.getDensity();
         if (trips == null || m.getModel() == null || density == null) return;
 
         // Excel: P = N × D × F × H — H (Hệ số tải) đã nằm trong D (Mô hình × 2/3 khi Roda) nên KHÔNG nhân lần nữa.

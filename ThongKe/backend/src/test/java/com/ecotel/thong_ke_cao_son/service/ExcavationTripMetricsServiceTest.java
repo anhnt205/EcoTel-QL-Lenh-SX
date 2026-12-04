@@ -243,6 +243,25 @@ class ExcavationTripMetricsServiceTest {
         assertThat(ExcavationTripMetricsService.kindOf(null)).isNull();
     }
 
+    @Test
+    @DisplayName("Tổng m3 / Tổng tấn (2026-12-05) cho CẢ Than lẫn Đất: Tổng m3 = Số chuyến × Mô hình; Tổng tấn = Tổng m3 × Tỷ trọng (Than: = Than xít)")
+    void totalsBothKinds() {
+        model("32");
+        DensityParameter d = new DensityParameter();
+        d.setDensityWet(new BigDecimal("1.5"));
+        when(densityService.findEffective(1L, 2L, DAY)).thenReturn(Optional.of(d));
+
+        ExcavationTripMetrics coal = run("THAN", LoadLevelType.FULL_LOAD, 2, null);
+        assertThat(coal.getTotalM3()).isEqualByComparingTo("64");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("96");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo(coal.getCoalXit());
+
+        ExcavationTripMetrics earth = run("DAT", LoadLevelType.FULL_LOAD, 2, null);
+        assertThat(earth.getTotalM3()).isEqualByComparingTo("64");
+        assertThat(earth.getTotalTon()).isEqualByComparingTo("96");
+        assertThat(earth.getDensity()).isEqualByComparingTo("1.5");
+    }
+
     private static ModelPeriodValue mv(String key, String value) {
         ModelPeriodValue v = new ModelPeriodValue();
         v.setVehicleKey(key);

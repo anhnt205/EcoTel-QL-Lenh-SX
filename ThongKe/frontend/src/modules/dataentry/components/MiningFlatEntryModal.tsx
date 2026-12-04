@@ -24,7 +24,8 @@ import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
-import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, enteredByLabel, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
+import { useAuthStore } from "@/stores/authStore";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
 import { SmartEntryDialog, buildSmartOptions, parseLoadStatus, resolveBadge } from "./SmartEntryImport.tsx";
@@ -192,6 +193,7 @@ const sessionsToRows = (sessions: MiningSessionDraft[]): FlatRow[] => {
           surveyFactorSoil: n(src?.surveyFactorSoil) || "1",
           surveyFactorMud: n(src?.surveyFactorMud) || "1",
           _classificationId: src?.classificationId ? String(src.classificationId) : "",
+          _enteredBy: enteredByLabel(src?.createdBySalaryCode, src?.createdByFullName), // cột "Người nhập chuyến" (2026-12-05)
         }),
       );
     });
@@ -201,6 +203,7 @@ const sessionsToRows = (sessions: MiningSessionDraft[]): FlatRow[] => {
 
 export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSuccess, mode = "add" }) => {
   const isEdit = mode === "edit";
+  const authUser = useAuthStore((s) => s.user);
   const md = useMasterData({ enabled: isOpen });
   const { rawShifts, rawExcavators, rawVehicles, rawUsers, rawCargoTypes, rawPickupPoints, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints } = md;
 
@@ -297,59 +300,31 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // ── Cột theo Phân loại đang chọn (cách ban đầu) — TÊN ĐÚNG NHƯ CHỦ DỰ ÁN GÕ; `only` = trường chỉ có ở Than / Đất ──
   const allCols = useMemo<Col[]>(
     () => ([
-      // 2026-12-03 (chủ dự án): "ở Tạo mới cột khu vực xúc chuyển lên cột đầu tiên cho tôi, để mặc định là CS"
+      // 2026-12-05 (chủ dự án): CHỈ các trường sau, đúng thứ tự — "Khu vực xúc(mặc định là CS)/Năm/Tháng (mặc định theo thời gian
+      // hiện tại)/Ngày/Ca/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa/Kho)/Số xe/Số chuyến/Roda(2/3T); Khác/ Nơi dỡ tải/ Chủng loại hàng/
+      // Phân loại/ĐVQL xe/ĐVQL máy/ Tổng m3/ Tổng tấn", "cột cuối là Người nhập chuyến", "còn lại bỏ hết". Người dùng muốn thứ tự khác
+      // thì tự kéo thả (lưu theo tài khoản — FlatColumnOrder). Các ô đã bỏ (Hệ số TĐ…) vẫn giữ mặc định 1 trong dữ liệu dòng.
       { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
       { key: "year", label: "Năm", w: 72, kind: "year", req: true },
       { key: "month", label: "Tháng", w: 60, kind: "month", req: true },
       { key: "day", label: "Ngày", w: 60, kind: "day", req: true },
       { key: "shift", label: "Ca", w: 66, kind: "shift", req: true },
-      // Thứ tự + tên theo chủ dự án 2026-11-30: "Ngày/Ca/Số xe/Roda/Máy xúc/Tầng xúc/Nơi nhận tải (Vỉa xúc)/Nhóm tầng xúc/
-      // Chủng loại hàng/Mô hình/Tỷ trọng/Số chuyến/Nơi dỡ tải"
-      { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
-      { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
       { key: "excavator", label: "Máy xúc", w: 110, kind: "combo", opts: md.excavatorCodeOptions, req: true },
       { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
-      // Book3: cả sheet THAN lẫn ĐẤT đều có "Vỉa xúc" (+ ghi chú) → Nơi nhận tải cho cả hai; ĐẤT có thêm "Gộp vỉa"
-      // (Khu vực xúc: 2026-11-30 đặt trước Vỉa xúc; 2026-12-03 chuyển lên cột ĐẦU TIÊN — xem đầu danh sách)
-      { key: "receivingPoint", label: "Nơi nhận tải (Vỉa xúc)", w: 140, kind: "combo", opts: receivingOptions },
-      // 2026-12-03 (chủ dự án): "cột chủng loại hàng xếp trước cột nhóm tầng xúc"
-      { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
-      { key: "a_floorGroup", label: "Nhóm tầng xúc", w: 80, kind: "auto" },
-      { key: "a_model", label: "Mô hình", w: 100, kind: "auto" },
-      { key: "a_density", label: "Tỷ trọng", w: 100, kind: "auto", only: "THAN" },
+      { key: "receivingPoint", label: "Nơi nhận tải (Vỉa/Kho)", w: 140, kind: "combo", opts: receivingOptions },
+      { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
-      { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions, only: "THAN" },
-      // Than
-      { key: "a_coalXit", label: "Than xít", w: 90, kind: "auto", only: "THAN" },
-      { key: "a_coalXitSt1", label: "Than xít ST1", w: 90, kind: "auto", only: "THAN" },
-      { key: "a_coalXitSt2", label: "Than xít ST2", w: 90, kind: "auto", only: "THAN" },
-      { key: "a_xitM3", label: "Xít (m3)", w: 80, kind: "auto", only: "THAN" },
-      { key: "a_xitTon", label: "Xít (tấn)", w: 80, kind: "auto", only: "THAN" },
-      { key: "a_xitTonSt1", label: "Xít (tấn ST1)", w: 90, kind: "auto", only: "THAN" },
-      { key: "a_xitTonSt2", label: "Xít (tấn ST2)", w: 90, kind: "auto", only: "THAN" },
-      { key: "a_coal", label: "Than", w: 90, kind: "auto", only: "THAN" },
-      { key: "surveyFactor", label: "Hệ số TĐ", w: 72, kind: "num", only: "THAN" },
-      { key: "a_coalSurvey", label: "Than TĐ", w: 90, kind: "auto", only: "THAN" },
-      // Đất
-      { key: "a_totalM3", label: "Tổng m3", w: 90, kind: "auto", only: "DAT" },
-      { key: "a_soilBlockM3", label: "Đất nguyên khối (m3)", w: 110, kind: "auto", only: "DAT" },
-      { key: "a_mudBlockM3", label: "Bùn nguyên khối (m3)", w: 110, kind: "auto", only: "DAT" },
-      { key: "a_mudLooseM3", label: "Bùn khối rời", w: 90, kind: "auto", only: "DAT" },
-      { key: "surveyFactorSoil", label: "Hệ số TĐ đất", w: 80, kind: "num", only: "DAT" },
-      { key: "surveyFactorMud", label: "Hệ số TĐ bùn", w: 80, kind: "num", only: "DAT" },
-      // Book3 ĐẤT cột T..Y
-      { key: "a_ddltTon", label: "Tấn DDLT", w: 90, kind: "auto", only: "DAT" },
-      { key: "a_ddltSurveyTon", label: "TD.Tấn ĐLT", w: 90, kind: "auto", only: "DAT" },
-      { key: "a_totalSurveyM3", label: "Td.Tổng m3", w: 90, kind: "auto", only: "DAT" },
-      { key: "a_soilBlockSurveyM3", label: "TD.Đất nguyên khối (m3)", w: 120, kind: "auto", only: "DAT" },
-      { key: "a_mudBlockSurveyM3", label: "TD.Bùn nguyên khối (m3)", w: 120, kind: "auto", only: "DAT" },
-      { key: "a_mudLooseSurveyM3", label: "TD.Bùn khối rời (m3)", w: 110, kind: "auto", only: "DAT" },
-      // 2026-12-03 (chủ dự án): "cho cột Chủng loại xe, ĐVQL xe, ĐVQL máy, Định mức ca theo thứ tự này xuống dưới cùng nhé"
-      // (ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE)
-      { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto", only: "DAT" },
+      { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
+      { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions },
+      { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
+      { key: "a_kind", label: "Phân loại", w: 70, kind: "auto" },
+      // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE
       { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
       { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
-      { key: "a_shiftNorm", label: "Định mức ca", w: 90, kind: "auto", only: "DAT" },
+      // Tổng m3 = Số chuyến × Mô hình (đã nhân Roda); Tổng tấn = Tổng m3 × Tỷ trọng — cả Than lẫn Đất (ExcavationTripMetricsService)
+      { key: "a_totalM3", label: "Tổng m3", w: 90, kind: "auto" },
+      { key: "a_totalTon", label: "Tổng tấn", w: 90, kind: "auto" },
+      { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
     ] as Col[]),
     [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions, unloadingOptions],
   );
@@ -463,6 +438,13 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         return m.seamGroup ?? "";
       case "a_shiftNorm":
         return fmt(m.shiftNorm);
+      case "a_kind": {
+        const k = (m.kind as Kind | undefined) ?? cargoKind(row.material);
+        return k === "THAN" ? "Than" : k === "DAT" ? "Đất" : "";
+      }
+      case "a_enteredBy":
+        // dòng đã lưu: người nhập chuyến; dòng mới: tài khoản đang đăng nhập (backend ghi người tạo khi lưu)
+        return row._enteredBy || (row._reportId ? "" : (authUser?.fullName || authUser?.username || ""));
       default: {
         const v = (m as Record<string, unknown>)[key.slice(2)];
         return typeof v === "number" ? fmt(v) : "";

@@ -923,6 +923,8 @@ export interface ExcavationTripMetrics {
   coal?: number | null;
   coalSurvey?: number | null;
   totalM3?: number | null;
+  /** Tổng tấn = Tổng m3 × Tỷ trọng (2026-12-05, cả Than lẫn Đất) */
+  totalTon?: number | null;
   soilBlockM3?: number | null;
   mudBlockM3?: number | null;
   mudLooseM3?: number | null;
