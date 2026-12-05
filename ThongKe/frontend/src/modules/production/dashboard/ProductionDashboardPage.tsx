@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { ALL_TIME_FROM, ALL_TIME_TO, cn } from "@/lib/utils";
 import { productionService } from "../productionService";
-import { AutoCalcNotice, PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "../ProductionAutoCalc";
+import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "../ProductionAutoCalc";
 import {
   DASH_METRICS,
   cumulativeSeries,
@@ -69,7 +69,7 @@ export default function ProductionDashboardPage() {
     staleTime: 60_000,
   });
   // máy chủ TỰ TÍNH (duyệt chuyến / sửa danh mục) — có lượt tính mới thì số liệu tự tải lại; tháng lỗi hiện dòng báo
-  const { data: autoStatus } = useAutoCalcStatus();
+  useAutoCalcStatus(); // có lượt tự tính mới → số liệu tự tải lại
 
   const [dark, setDark] = useState(loadDark);
   const toggleTheme = () => {
@@ -175,7 +175,7 @@ export default function ProductionDashboardPage() {
               : "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này."}
           </p>
         )}
-        <AutoCalcNotice statuses={autoStatus} from={from} to={to} className="mt-1.5 !py-1.5 max-h-16 overflow-y-auto" />
+        {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" */}
       </section>
 
       {/* ── 6 thẻ gọn có màu: một hàng ────────────────────────────────── */}

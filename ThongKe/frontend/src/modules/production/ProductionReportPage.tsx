@@ -36,7 +36,7 @@ import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
 import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
-import { AutoCalcNotice, PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
+import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
 import { DatePickerString } from "@/components/common/DatePickerString";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
@@ -89,7 +89,7 @@ export default function ProductionReportPage() {
   const startDate = fromDate || ALL_TIME_FROM;
   const endDate = toDate || ALL_TIME_TO;
   // trạng thái tự tính (máy chủ tự tính khi duyệt / sửa danh mục) — có lượt tính mới thì bảng tự tải lại
-  const { data: autoStatus } = useAutoCalcStatus();
+  useAutoCalcStatus(); // có lượt tự tính mới → bảng tự tải lại
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -235,7 +235,7 @@ export default function ProductionReportPage() {
         </div>
       </div>
 
-      <AutoCalcNotice statuses={autoStatus} from={fromDate} to={toDate} />
+      {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" — vẫn tự tính + tự làm mới */}
 
       {/* ══ 2. TABLE CARD ═══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
