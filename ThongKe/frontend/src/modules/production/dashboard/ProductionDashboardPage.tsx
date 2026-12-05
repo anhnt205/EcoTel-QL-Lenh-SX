@@ -63,7 +63,7 @@ const todayIso = () => {
 
 export default function ProductionDashboardPage() {
   // GỌI THẬT API Sản lượng thống kê; cùng khoá truy vấn với bảng Sản lượng → mở qua lại không tải lại
-  const { data: rows = [], isLoading, isError } = useQuery({
+  const { data: rows = [], isError } = useQuery({
     queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
     queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
     staleTime: 60_000,
@@ -167,13 +167,12 @@ export default function ProductionDashboardPage() {
             </button>
           </div>
         </div>
-        {(isError || (!isLoading && rows.length === 0) || from > to) && (
+        {/* 2026-12-06 (chủ dự án: "bỏ dòng này đi"): bỏ dòng "Sản lượng thống kê chưa có dòng nào…" — chỉ giữ lỗi tải / sai khoảng ngày */}
+        {(isError || from > to) && (
           <p role="status" className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-300">
             {isError
               ? "Không tải được số liệu Sản lượng thống kê — thử tải lại trang."
-              : from > to
-                ? "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này."
-                : "Sản lượng thống kê chưa có dòng nào (chưa có chuyến đã duyệt, hoặc chưa tính được — xem dòng báo bên dưới)."}
+              : "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này."}
           </p>
         )}
         <AutoCalcNotice statuses={autoStatus} from={from} to={to} className="mt-1.5 !py-1.5 max-h-16 overflow-y-auto" />
