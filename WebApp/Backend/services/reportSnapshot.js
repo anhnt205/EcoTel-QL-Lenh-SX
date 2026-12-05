@@ -73,8 +73,11 @@ const applyFrozenReport = (report) => {
   if (!report || !report.frozen || !report.frozen.data) return report;
   const plain = typeof report.toObject === "function" ? report.toObject() : { ...report };
   const { frozen, ...rest } = plain;
+  // Bản chụp RỖNG (chuyến không có xe/máy xúc/vật liệu lúc chốt, data = {}): toObject() mặc định minimize xoá object
+  // rỗng nên frozen.data mất -> trước đây lỗi "reading 'device'" làm hỏng cả cron sản lượng lẫn xuất Excel (2026-12-06).
+  const data = (frozen && frozen.data) || {};
   REPORT_REF_KEYS.forEach((k) => {
-    const snap = frozen.data[k];
+    const snap = data[k];
     const live = plain[k];
     if (!snap) return;
     if (live === null) {
@@ -86,7 +89,7 @@ const applyFrozenReport = (report) => {
     if (!sameIdSet(live, snap)) return; // chuyến đã đổi sang đối tượng khác sau lần chụp
     rest[k] = shapeLike(snap, live);
   });
-  rest.frozenAt = frozen.at;
+  rest.frozenAt = frozen ? frozen.at : report.frozen.at;
   return withToObject(rest);
 };
 const applyFrozenReportAll = (reports) => (Array.isArray(reports) ? reports.map(applyFrozenReport) : reports);
