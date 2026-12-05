@@ -589,7 +589,7 @@ export const TransportEntryPage: React.FC = () => {
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400" />
               <Input
                 type="text"
-                placeholder="Tìm theo mọi cột của bảng..."
+                placeholder="Tìm kiếm"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 pr-3"

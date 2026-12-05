@@ -744,7 +744,7 @@ export const StandardTripReportPage: React.FC = () => {
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <Input
-                placeholder="Tìm theo mọi cột của bảng..."
+                placeholder="Tìm kiếm"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 pr-3"

@@ -1025,3 +1025,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
   (f) Tải xuống chỉ dòng đã tick: Nhập liệu VT/KT → POST `/transport-reports/export-selected`, `/excavation-reports/export-selected` (quyền "r", body {fromDate,toDate,tripIds}; exporter `export(reports, onlyTripIds)` chỉ lọc lúc ghi); Đối chiếu lọc tableItems theo rowSelection. Danh mục vốn đã tải dòng tick.
   (g) Sửa Tỷ trọng / Mô hình: mở khoá chọn thêm (bớt) Chủng loại hàng, Xe, "Thêm cả chủng loại xe" khi Chỉnh sửa (lưu sửa vốn xoá + tạo lại toàn bộ bản ghi của năm/lô).
   Test: FE 135/135 (+rowSearchText.test), BE 277/277 (sửa test Tỷ trọng: chỉ kiểm không có cảnh báo Tỷ trọng). Harness: 2 khung thẳng hàng, splitter co nhóm Thông tin chung ×0,88 đều mọi cột.
+- #451 (2026-12-05) Ô tìm kiếm (Nhập liệu VT/KT, Báo chuyến chốt, Đối chiếu) chữ gợi ý chỉ ghi "Tìm kiếm" (chủ dự án: "ghi là Tìm kiếm thôi").
