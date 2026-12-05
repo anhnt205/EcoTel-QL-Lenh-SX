@@ -1,4 +1,4 @@
-const { sanitizeBranding, toPublicBranding, MAX_LOGO_CHARS } = require('../utils/branding');
+const { sanitizeBranding, toPublicBranding, MAX_LOGO_CHARS, MAX_BANNER_CHARS } = require('../utils/branding');
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -61,11 +61,42 @@ describe('sanitizeBranding', () => {
 describe('toPublicBranding', () => {
     test('không bao giờ trả nội dung logo, chỉ có cờ và phiên bản', () => {
         const out = toPublicBranding({ logo: PNG, logoUpdatedAt: 1700000000000, softwareName: 'A' });
-        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000 });
+        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000, hasBanner: false, bannerVersion: null });
         expect(JSON.stringify(out)).not.toContain('base64');
     });
 
     test('chưa cấu hình thì toàn giá trị rỗng', () => {
-        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null });
+        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null, hasBanner: false, bannerVersion: null });
+    });
+
+    test('ảnh nền banner: chỉ trả cờ + phiên bản, không trả nội dung ảnh', () => {
+        const out = toPublicBranding({ banner: JPG, bannerUpdatedAt: 1700000000001 });
+        expect(out.hasBanner).toBe(true);
+        expect(out.bannerVersion).toBe(1700000000001);
+        expect(JSON.stringify(out)).not.toContain('base64');
+    });
+});
+
+const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+
+describe('sanitizeBranding: ảnh nền banner (2026-12-05)', () => {
+    test('nhận PNG/JPEG/WEBP hợp lệ', () => {
+        expect(sanitizeBranding({ banner: JPG })).toEqual({ errors: [], changes: { banner: JPG } });
+        expect(sanitizeBranding({ banner: PNG }).errors).toEqual([]);
+        expect(sanitizeBranding({ banner: 'data:image/webp;base64,UklGRg==' }).errors).toEqual([]);
+    });
+    test('rỗng/null -> xoá (về ảnh mặc định); vắng mặt -> không đổi', () => {
+        expect(sanitizeBranding({ banner: null }).changes).toEqual({ banner: '' });
+        expect(sanitizeBranding({ banner: '' }).changes).toEqual({ banner: '' });
+        expect(sanitizeBranding({ softwareName: 'A' }).changes).toEqual({ softwareName: 'A' });
+    });
+    test('từ chối SVG, GIF, html, javascript, đường dẫn http', () => {
+        for (const bad of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/gif;base64,R0lGODlh', 'data:text/html;base64,PGgxPg==', 'javascript:alert(1)', 'http://x/y.png']) {
+            expect(sanitizeBranding({ banner: bad }).errors).toHaveLength(1);
+        }
+    });
+    test('từ chối ảnh quá lớn và kiểu dữ liệu sai', () => {
+        expect(sanitizeBranding({ banner: 'data:image/jpeg;base64,' + 'A'.repeat(MAX_BANNER_CHARS) }).errors).toHaveLength(1);
+        expect(sanitizeBranding({ banner: { $ne: null } }).errors).toHaveLength(1);
     });
 });

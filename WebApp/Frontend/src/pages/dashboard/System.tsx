@@ -32,7 +32,7 @@ import SystemService from "../../services/SystemService";
 import BrandingSettings from "./BrandingSettings";
 import AccessControlSettings from "../../components/permissions/AccessControlSettings";
 import ThongKeFrame from "../../components/thongke/ThongKeFrame";
-import { LEGACY_BACKEND } from "../../config/features";
+import { LEGACY_BACKEND, NO_BRANDING } from "../../config/features";
 
 type CpuPoint = {
   time: string;
@@ -387,7 +387,7 @@ export default function SystemDashboard() {
             sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
           />
           {/* Backend cũ (VITE_LEGACY_BACKEND) chỉ có Giám sát hệ thống; 3 tab còn lại cần API/Thống kê của backend mới */}
-          {!LEGACY_BACKEND && (
+          {!NO_BRANDING && (
             <Tab
               icon={<PaletteIcon fontSize="small" />}
               iconPosition="start"

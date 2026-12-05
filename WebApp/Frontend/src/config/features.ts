@@ -13,3 +13,7 @@ export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta
 // bảng điều hành máy xúc, Năng suất PXVT (Google Sheet), lọc cột kiểu Excel của Lệnh sản xuất, danh mục Chức vụ,
 // Hệ thống > Cấu hình giao diện / Phân quyền, cột "Phần mềm Thống kê". Mặc định TẮT → hành vi như bản dev đầy đủ.
 export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === "true";
+
+// Tab Hệ thống > "Cấu hình giao diện" (tên, logo, ảnh nền banner) + khởi tạo cấu hình giao diện từ /settings/branding cần API của backend
+// (có ở backend bản thật từ 2026-12-05). VITE_BRANDING_API=true hiện lại phần này dù VITE_LEGACY_BACKEND=true.
+export const NO_BRANDING = LEGACY_BACKEND && (import.meta as any).env?.VITE_BRANDING_API !== "true";

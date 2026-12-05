@@ -47,6 +47,8 @@ import {
   WorkOutline,
   Dashboard,
   Settings,
+  KeyboardDoubleArrowUp,
+  KeyboardDoubleArrowDown,
 } from "@mui/icons-material";
 import { ChartNoAxesCombined, ClipboardPaste, MonitorCog } from "lucide-react";
 import { userAtom } from "../atoms/userAtoms";
@@ -63,7 +65,7 @@ import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
 import ThongKeNav from "./ThongKeNav";
 import HeaderBanner from "./HeaderBanner";
 import SideNav from "./SideNav";
-import { useHeaderCollapsed } from "./headerCollapse";
+import { setBannerHidden, useBannerHidden, useHeaderCollapsed } from "./headerCollapse";
 import { setHeaderBottom } from "./headerMetrics";
 
 export default function Header() {
@@ -85,6 +87,8 @@ export default function Header() {
   //  - Trang cuộn cả trang: header dính với `top` = -chiều cao banner => banner cuộn trôi đi, thanh menu dính lại.
   //  - Khung nhúng Thống kê (không cuộn cả trang): Thống kê báo "tk:header" => banner co về 0 (xem headerCollapse.ts).
   const headerCollapsed = useHeaderCollapsed();
+  // Nút "Thu banner" của người dùng (nhớ theo trình duyệt): ẩn hẳn banner, logo hiện ở thanh menu
+  const bannerHidden = useBannerHidden();
   const bannerInnerRef = useRef<HTMLDivElement>(null);
   const [bannerH, setBannerH] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -99,7 +103,7 @@ export default function Header() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [isMobile]);
-  const bannerVisibleH = bannerH === null ? null : headerCollapsed ? 0 : bannerH;
+  const bannerVisibleH = bannerH === null ? null : headerCollapsed || bannerHidden ? 0 : bannerH;
   // Đo mép dưới của header đang hiển thị để thanh menu dọc (SideNav) bám theo: đổi khi banner co/giãn (ResizeObserver),
   // khi trang cuộn làm banner trôi đi (scroll) và khi đổi cỡ cửa sổ.
   const headerElRef = useRef<HTMLDivElement>(null);
@@ -286,6 +290,7 @@ export default function Header() {
               <HeaderBanner
                 logoUrl={branding.logoUrl}
                 hasCustomLogo={branding.hasCustomLogo}
+                bannerImageUrl={branding.bannerUrl}
                 title={branding.loginTitle}
                 companyName={branding.companyName}
                 baseColor={HDR_BG}
@@ -453,7 +458,7 @@ export default function Header() {
                       <ListItemText primary="Báo cáo" />
                     </ListItem>
                   )}
-                  {allowModule(user, "system", [RoleEnum.ADMIN]) && (
+                  {user?.role === RoleEnum.ADMIN && (
                     <ListItem
                       button
                       onClick={() => {
@@ -576,6 +581,27 @@ export default function Header() {
             {/* Các mục menu: tự xuống dòng khi nhiều; chuông + tài khoản luôn ở góc phải hàng đầu */}
             {/* Nhúng Thống kê: hàng nút menu ngang hiện khi CHƯA kéo; khi đã kéo (banner thu) thì ẩn, chỉ còn thanh dọc (SideNav) + chuông/tài khoản */}
             <Box sx={{ display: "flex", alignItems: "stretch", gap: 0.5, flexWrap: "nowrap", flex: 1, minWidth: 0 }}>
+            {/* Banner đã thu: logo hiện ở đầu thanh menu (bấm về Tổng quan) */}
+            {bannerHidden && (
+              <Tooltip title={branding.headerTitle}>
+                <Box
+                  component="img"
+                  src={branding.logoUrl}
+                  alt="logo"
+                  onClick={() => navigate("/")}
+                  sx={{
+                    height: 40,
+                    width: 40,
+                    objectFit: "cover",
+                    alignSelf: "center",
+                    flexShrink: 0,
+                    mr: 1,
+                    cursor: "pointer",
+                    borderRadius: branding.hasCustomLogo ? "8px" : "50%",
+                  }}
+                />
+              </Tooltip>
+            )}
             {showModule(user, "dashboard") && (
             <Button
               color="inherit"
@@ -692,7 +718,17 @@ export default function Header() {
 
             {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 1, ml: "auto", alignSelf: "flex-start", height: 54, flexShrink: 0 }}>
-              {allowModule(user, "system", [RoleEnum.ADMIN]) && (
+              {/* Thu / mở khu vực banner (ảnh nền + tên hệ thống); khi thu, logo hiện ở menu bên trái */}
+              <Tooltip title={bannerHidden ? "Mở banner" : "Thu banner (ẩn ảnh nền, logo hiện ở menu)"}>
+                <IconButton
+                  onClick={() => setBannerHidden(!bannerHidden)}
+                  aria-label={bannerHidden ? "Mở banner" : "Thu banner"}
+                  sx={{ color: "#64748b" }}
+                >
+                  {bannerHidden ? <KeyboardDoubleArrowDown /> : <KeyboardDoubleArrowUp />}
+                </IconButton>
+              </Tooltip>
+              {user?.role === RoleEnum.ADMIN && (
                 <Tooltip title="Hệ thống">
                   <IconButton
                     onClick={() => navigate("/system")}

@@ -56,3 +56,41 @@ export const useVerticalNav = (): boolean => {
   const scrolled = usePageScrolled();
   return collapsed || scrolled;
 };
+
+/**
+ * Nút "Thu banner" do NGƯỜI DÙNG bấm (2026-12-05): ẩn hẳn khu vực banner (ảnh nền, tên công ty, tên hệ thống); logo hiện ở thanh menu.
+ * Nhớ theo trình duyệt (localStorage) nên mở lại trang vẫn giữ lựa chọn. Khác `setHeaderCollapsed` ở trên (tự thu khi lăn chuột
+ * trong khung Thống kê, không lưu).
+ */
+const HIDE_KEY = "dpmm.bannerHidden";
+const readHidden = (): boolean => {
+  try {
+    return localStorage.getItem(HIDE_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+let bannerHidden = readHidden();
+const hiddenSubscribers = new Set<() => void>();
+
+export const setBannerHidden = (value: boolean) => {
+  if (value === bannerHidden) return;
+  bannerHidden = value;
+  try {
+    localStorage.setItem(HIDE_KEY, value ? "1" : "0");
+  } catch {
+    /* không lưu được: vẫn đổi trong phiên này */
+  }
+  hiddenSubscribers.forEach((fn) => fn());
+};
+
+export const useBannerHidden = (): boolean =>
+  useSyncExternalStore(
+    (cb) => {
+      hiddenSubscribers.add(cb);
+      return () => {
+        hiddenSubscribers.delete(cb);
+      };
+    },
+    () => bannerHidden,
+  );

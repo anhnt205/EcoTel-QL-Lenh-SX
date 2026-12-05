@@ -44,6 +44,23 @@ router.get('/branding/logo', async (req, res) => {
     }
 });
 
+// Công khai: ảnh nền banner đầu trang (URL có ?v=<phiên bản> nên cache được lâu, đổi ảnh là URL đổi)
+router.get('/branding/banner', async (req, res) => {
+    try {
+        const { banner } = await loadBranding();
+        const m = typeof banner === 'string' ? /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(banner) : null;
+        if (!m) {
+            return res.status(404).send({ status: 'error', message: 'Chưa có ảnh nền banner tuỳ chỉnh' });
+        }
+        res.set('Content-Type', m[1]);
+        res.set('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+        res.status(200).send(Buffer.from(m[2], 'base64'));
+    } catch (err) {
+        req.logger.error('❌ Lỗi khi lấy ảnh nền banner', err);
+        res.status(500).send({ status: 'error', message: err.message });
+    }
+});
+
 // Chỉ admin được đổi
 router.put('/branding', verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
     try {
@@ -58,6 +75,9 @@ router.put('/branding', verifyToken, restrictTo(ROLE.ADMIN), async (req, res) =>
         if (changes.logo !== undefined) {
             // đổi/xoá logo thì tăng phiên bản để URL ảnh đổi theo
             next.logoUpdatedAt = changes.logo ? Date.now() : null;
+        }
+        if (changes.banner !== undefined) {
+            next.bannerUpdatedAt = changes.banner ? Date.now() : null;
         }
 
         await AppSetting.findOneAndUpdate(

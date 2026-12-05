@@ -27,6 +27,16 @@ const RequireModule = ({ module, children }: Props) => {
       </Box>
     );
   }
+  // Cài đặt hệ thống: CHỈ admin (chủ dự án 2026-12-05) — áp cho mọi chế độ phân quyền, kể cả khi gõ thẳng đường dẫn /system
+  if (module === "system" && user && String(user.role || "").toLowerCase() !== "admin") {
+    return (
+      <Box sx={{ p: 4, textAlign: "center" }}>
+        <Typography variant="h5" gutterBottom>
+          Chỉ quản trị viên (admin) được xem Cài đặt hệ thống
+        </Typography>
+      </Box>
+    );
+  }
   if (!user) return <>{children}</>; // đang tải thông tin người dùng
   const mode = permissionMode(user);
   if (mode === "legacy" || mode === "full") return <>{children}</>;

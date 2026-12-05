@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ThemeProvider, darken } from "@mui/material/styles";
 import { ConfigProvider } from "antd";
 import BrandingService, { BrandingRaw } from "../services/brandingService";
-import { LEGACY_BACKEND } from "../config/features";
+import { NO_BRANDING } from "../config/features";
 import { buildAppTheme, brandHeaderBg, brandOnColor, DEFAULT_PRIMARY } from "../theme";
 
 // Giá trị mặc định (dùng khi quản trị viên chưa tuỳ chỉnh trong Hệ thống > Cấu hình giao diện)
@@ -23,6 +23,8 @@ const EMPTY: BrandingRaw = {
   primaryColor: "",
   hasLogo: false,
   logoVersion: null,
+  hasBanner: false,
+  bannerVersion: null,
 };
 
 // Lần mở trang sau dùng ngay cấu hình đã lưu để không bị chớp giao diện mặc định trước khi máy chủ trả lời
@@ -46,6 +48,9 @@ export interface Branding {
   raw: BrandingRaw;
   logoUrl: string;
   hasCustomLogo: boolean;
+  /** Ảnh nền banner tuỳ chỉnh ("" = dùng ảnh mặc định) */
+  bannerUrl: string;
+  hasCustomBanner: boolean;
   /** Tên phần mềm do quản trị đặt ("" = dùng tên mặc định) */
   softwareName: string;
   headerTitle: string;
@@ -60,6 +65,8 @@ export const resolveBranding = (raw: BrandingRaw): Branding => ({
   raw,
   logoUrl: raw.hasLogo ? BrandingService.logoUrl(raw.logoVersion) : DEFAULT_LOGO,
   hasCustomLogo: raw.hasLogo,
+  bannerUrl: raw.hasBanner ? BrandingService.bannerUrl(raw.bannerVersion) : "",
+  hasCustomBanner: Boolean(raw.hasBanner),
   softwareName: raw.softwareName,
   headerTitle: raw.softwareName || DEFAULT_HEADER_TITLE,
   loginTitle: raw.softwareName || DEFAULT_LOGIN_TITLE,
@@ -99,7 +106,7 @@ export default function BrandingProvider({ children }: { children: React.ReactNo
     staleTime: 60_000,
     retry: 1,
     refetchOnWindowFocus: false,
-    enabled: !LEGACY_BACKEND, // backend cũ chưa có /settings/branding: dùng mặc định, khỏi gọi API không tồn tại
+    enabled: !NO_BRANDING, // backend cũ chưa có /settings/branding: dùng mặc định, khỏi gọi API không tồn tại
   });
   const raw = data ?? EMPTY;
   const branding = useMemo(() => resolveBranding(raw), [raw]);

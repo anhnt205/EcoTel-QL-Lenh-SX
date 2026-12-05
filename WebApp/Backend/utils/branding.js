@@ -6,6 +6,9 @@ const MAX_COMPANY_NAME = 160;
 // Logo lưu dạng data URL; frontend đã thu nhỏ ảnh (<= 256px) nên thường chỉ vài chục KB.
 const MAX_LOGO_CHARS = 1000000;
 const LOGO_RE = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/;
+// Ảnh nền banner đầu trang (2026-12-05): ảnh to hơn logo nhiều; frontend thu nhỏ về <= 1600 px bề rộng và nén JPEG nên thường 150–400 KB.
+const MAX_BANNER_CHARS = 2500000;
+const BANNER_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 /**
@@ -61,6 +64,19 @@ function sanitizeBranding(body) {
     }
   }
 
+  // Ảnh nền banner: cùng quy ước với logo (vắng = giữ nguyên; rỗng/null = về ảnh mặc định)
+  if (src.banner !== undefined) {
+    if (src.banner === null || src.banner === '') {
+      changes.banner = '';
+    } else if (typeof src.banner !== 'string' || !BANNER_RE.test(src.banner)) {
+      errors.push('Ảnh nền banner phải là ảnh PNG, JPG hoặc WEBP');
+    } else if (src.banner.length > MAX_BANNER_CHARS) {
+      errors.push('Ảnh nền banner quá lớn, vui lòng chọn ảnh nhỏ hơn');
+    } else {
+      changes.banner = src.banner;
+    }
+  }
+
   return { errors, changes };
 }
 
@@ -73,6 +89,8 @@ function toPublicBranding(value) {
     primaryColor: v.primaryColor || '',
     hasLogo: Boolean(v.logo),
     logoVersion: v.logo ? v.logoUpdatedAt || 1 : null,
+    hasBanner: Boolean(v.banner),
+    bannerVersion: v.banner ? v.bannerUpdatedAt || 1 : null,
   };
 }
 
@@ -82,4 +100,5 @@ module.exports = {
   MAX_SOFTWARE_NAME,
   MAX_COMPANY_NAME,
   MAX_LOGO_CHARS,
+  MAX_BANNER_CHARS,
 };
