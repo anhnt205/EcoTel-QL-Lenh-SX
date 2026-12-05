@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import api from "../config/api.config";
 import { useAtom } from "jotai";
 import { useQuery } from "@tanstack/react-query";
@@ -47,8 +47,6 @@ import {
   WorkOutline,
   Dashboard,
   Settings,
-  KeyboardDoubleArrowUp,
-  KeyboardDoubleArrowDown,
 } from "@mui/icons-material";
 import { ChartNoAxesCombined, ClipboardPaste, MonitorCog } from "lucide-react";
 import { userAtom } from "../atoms/userAtoms";
@@ -65,7 +63,7 @@ import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
 import ThongKeNav from "./ThongKeNav";
 import HeaderBanner from "./HeaderBanner";
 import SideNav from "./SideNav";
-import { setBannerHidden, useBannerHidden, useHeaderCollapsed } from "./headerCollapse";
+import { useHeaderCollapsed } from "./headerCollapse";
 import { setHeaderBottom } from "./headerMetrics";
 
 export default function Header() {
@@ -87,8 +85,10 @@ export default function Header() {
   //  - Trang cuộn cả trang: header dính với `top` = -chiều cao banner => banner cuộn trôi đi, thanh menu dính lại.
   //  - Khung nhúng Thống kê (không cuộn cả trang): Thống kê báo "tk:header" => banner co về 0 (xem headerCollapse.ts).
   const headerCollapsed = useHeaderCollapsed();
-  // Nút "Thu banner" của người dùng (nhớ theo trình duyệt): ẩn hẳn banner, logo hiện ở thanh menu
-  const bannerHidden = useBannerHidden();
+  // Độ cao banner do admin đặt ở Hệ thống > Cấu hình giao diện (0..100 % so với mặc định; chữ + logo co theo bằng CSS zoom).
+  // 0 = ẩn hẳn banner, logo hiện ở thanh menu.
+  const bannerScale = branding.bannerScale;
+  const bannerHidden = bannerScale === 0;
   const bannerInnerRef = useRef<HTMLDivElement>(null);
   const [bannerH, setBannerH] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -287,6 +287,8 @@ export default function Header() {
             }}
           >
             <div ref={bannerInnerRef}>
+              {/* zoom co cả chữ lẫn logo theo độ cao banner; nội dung vẫn dàn kín bề ngang (zoom đổi cả bề ngang bố cục) */}
+              <div style={bannerScale < 100 ? ({ zoom: Math.max(bannerScale, 1) / 100 } as CSSProperties) : undefined}>
               <HeaderBanner
                 logoUrl={branding.logoUrl}
                 hasCustomLogo={branding.hasCustomLogo}
@@ -331,6 +333,7 @@ export default function Header() {
                   ) : undefined
                 }
               />
+              </div>
             </div>
           </Box>
         )}
@@ -718,26 +721,6 @@ export default function Header() {
 
             {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 1, ml: "auto", alignSelf: "flex-start", height: 54, flexShrink: 0 }}>
-              {/* Thu / mở khu vực banner (ảnh nền + tên hệ thống); khi thu, logo hiện ở menu bên trái */}
-              <Tooltip title={bannerHidden ? "Mở lại khu vực banner" : "Ẩn khu vực banner (logo sẽ hiện ở menu)"}>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => setBannerHidden(!bannerHidden)}
-                  aria-label={bannerHidden ? "Mở banner" : "Thu banner"}
-                  startIcon={bannerHidden ? <KeyboardDoubleArrowDown /> : <KeyboardDoubleArrowUp />}
-                  sx={{
-                    color: HDR_BLUE,
-                    borderColor: alpha(HDR_BLUE, 0.4),
-                    textTransform: "none",
-                    fontWeight: 600,
-                    whiteSpace: "nowrap",
-                    "&:hover": { borderColor: HDR_BLUE, bgcolor: alpha(HDR_BLUE, 0.08) },
-                  }}
-                >
-                  {bannerHidden ? "Mở banner" : "Thu banner"}
-                </Button>
-              </Tooltip>
               {user?.role === RoleEnum.ADMIN && (
                 <Tooltip title="Hệ thống">
                   <IconButton

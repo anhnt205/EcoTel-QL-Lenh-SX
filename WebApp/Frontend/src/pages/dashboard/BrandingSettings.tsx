@@ -8,6 +8,7 @@ import {
   Grid,
   LinearProgress,
   Paper,
+  Slider,
   TextField,
   Tooltip,
   Typography,
@@ -145,6 +146,8 @@ export default function BrandingSettings() {
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
   // Ảnh nền banner: undefined = chưa đổi; null = về ảnh mặc định; chuỗi = ảnh mới
   const [banner, setBanner] = useState<string | null | undefined>(undefined);
+  // Độ cao banner 0..100 % so với mặc định (0 = ẩn banner); kéo thanh trượt để xem trước ngay, lưu mới áp cho mọi người
+  const [bannerScale, setBannerScale] = useState<number>(saved.bannerScale);
   const [processing, setProcessing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
@@ -156,7 +159,8 @@ export default function BrandingSettings() {
     setPrimaryColor(saved.primaryColor);
     setLogo(undefined);
     setBanner(undefined);
-  }, [saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion, saved.raw.hasBanner, saved.raw.bannerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+    setBannerScale(saved.bannerScale);
+  }, [saved.bannerScale, saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion, saved.raw.hasBanner, saved.raw.bannerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const colorValid = HEX_RE.test(primaryColor);
   const previewLogo = logo === undefined ? saved.logoUrl : logo === null ? DEFAULT_LOGO : logo;
@@ -173,7 +177,8 @@ export default function BrandingSettings() {
     companyName.trim() !== saved.raw.companyName ||
     primaryColor.toLowerCase() !== saved.primaryColor.toLowerCase() ||
     logo !== undefined ||
-    banner !== undefined;
+    banner !== undefined ||
+    bannerScale !== saved.bannerScale;
 
   const nameTooLong = softwareName.length > MAX_SOFTWARE_NAME;
   const companyTooLong = companyName.length > MAX_COMPANY_NAME;
@@ -206,6 +211,7 @@ export default function BrandingSettings() {
     };
     if (logo !== undefined) payload.logo = logo; // chỉ gửi logo khi có đổi
     if (banner !== undefined) payload.banner = banner; // chỉ gửi ảnh nền khi có đổi
+    if (bannerScale !== saved.bannerScale) payload.bannerScale = bannerScale;
     saveMutation.mutate(payload);
   };
 
@@ -360,7 +366,38 @@ export default function BrandingSettings() {
               </Box>
             </Box>
             <Typography variant="caption" color="textSecondary" sx={{ display: "block", mb: 2.5 }}>
-              Ảnh PNG, JPG hoặc WEBP (tối đa 10 MB), hiện ở bên phải banner đầu trang và mờ dần vào nền xanh; ảnh được thu nhỏ về tối đa 1600 px. Nên dùng ảnh ngang (tỉ lệ khoảng 3:1). Ở đầu trang có nút thu/mở banner (khi thu banner, logo hiện ở thanh menu).
+              Ảnh PNG, JPG hoặc WEBP (tối đa 10 MB), hiện ở bên phải banner đầu trang và mờ dần vào nền xanh; ảnh được thu nhỏ về tối đa 1600 px. Nên dùng ảnh ngang (tỉ lệ khoảng 3:1).
+            </Typography>
+
+            {/* Độ cao banner */}
+            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 0.5 }}>
+              Độ cao banner
+            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 2, px: 1 }}>
+              <Typography variant="caption" color="textSecondary" sx={{ minWidth: 28 }}>
+                Ẩn
+              </Typography>
+              <Slider
+                value={bannerScale}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(_, v) => setBannerScale(v as number)}
+                valueLabelDisplay="auto"
+                valueLabelFormat={(v) => (v === 0 ? "Ẩn" : `${v}%`)}
+                disabled={busy}
+                aria-label="Độ cao banner"
+                sx={{ flex: 1 }}
+              />
+              <Typography variant="caption" color="textSecondary" sx={{ minWidth: 60 }}>
+                Mặc định
+              </Typography>
+              <Typography sx={{ fontWeight: 700, minWidth: 48, textAlign: "right" }}>
+                {bannerScale === 0 ? "Ẩn" : `${bannerScale}%`}
+              </Typography>
+            </Box>
+            <Typography variant="caption" color="textSecondary" sx={{ display: "block", mb: 2.5 }}>
+              Kéo để thu nhỏ banner đầu trang — chữ và logo co theo. Kéo về 0 là ẩn banner (logo hiện ở thanh menu). Áp dụng cho mọi người dùng sau khi bấm "Lưu thay đổi".
             </Typography>
 
             {/* Tên */}
@@ -462,6 +499,7 @@ export default function BrandingSettings() {
                   setPrimaryColor(saved.primaryColor);
                   setLogo(undefined);
                   setBanner(undefined);
+                  setBannerScale(saved.bannerScale);
                 }}
                 disabled={!dirty || busy}
               >
@@ -503,7 +541,8 @@ export default function BrandingSettings() {
                 sx={{
                   bgcolor: previewHeaderBg,
                   color: previewHeaderFg,
-                  display: "flex",
+                  display: bannerScale === 0 ? "none" : "flex", // 0 = banner ẩn
+                  zoom: Math.max(bannerScale, 1) / 100, // xem trước độ cao banner: chữ + logo co theo
                   alignItems: "center",
                   gap: 1.5,
                   px: 2,

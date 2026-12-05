@@ -10,6 +10,10 @@ const LOGO_RE = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+
 const MAX_BANNER_CHARS = 2500000;
 const BANNER_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+// Độ cao banner đầu trang theo % so với mặc định (2026-12-05, chủ dự án): 100 = mặc định, 0 = ẩn banner (logo hiện ở thanh menu)
+const MIN_BANNER_SCALE = 0;
+const MAX_BANNER_SCALE = 100;
+const DEFAULT_BANNER_SCALE = 100;
 
 /**
  * body: { softwareName?, companyName?, primaryColor?, logo? }
@@ -77,6 +81,17 @@ function sanitizeBranding(body) {
     }
   }
 
+  // Độ cao banner: số nguyên 0..100; null/rỗng = về mặc định (100)
+  if (src.bannerScale !== undefined) {
+    if (src.bannerScale === null || src.bannerScale === '') {
+      changes.bannerScale = DEFAULT_BANNER_SCALE;
+    } else if (Number.isInteger(src.bannerScale) && src.bannerScale >= MIN_BANNER_SCALE && src.bannerScale <= MAX_BANNER_SCALE) {
+      changes.bannerScale = src.bannerScale;
+    } else {
+      errors.push(`Độ cao banner phải là số nguyên từ ${MIN_BANNER_SCALE} đến ${MAX_BANNER_SCALE}`);
+    }
+  }
+
   return { errors, changes };
 }
 
@@ -91,6 +106,7 @@ function toPublicBranding(value) {
     logoVersion: v.logo ? v.logoUpdatedAt || 1 : null,
     hasBanner: Boolean(v.banner),
     bannerVersion: v.banner ? v.bannerUpdatedAt || 1 : null,
+    bannerScale: Number.isInteger(v.bannerScale) && v.bannerScale >= MIN_BANNER_SCALE && v.bannerScale <= MAX_BANNER_SCALE ? v.bannerScale : DEFAULT_BANNER_SCALE,
   };
 }
 
@@ -101,4 +117,7 @@ module.exports = {
   MAX_COMPANY_NAME,
   MAX_LOGO_CHARS,
   MAX_BANNER_CHARS,
+  MIN_BANNER_SCALE,
+  MAX_BANNER_SCALE,
+  DEFAULT_BANNER_SCALE,
 };
