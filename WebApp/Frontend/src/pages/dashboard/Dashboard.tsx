@@ -11,6 +11,7 @@ import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
 import { DeviceTypeEnum } from '../../enums';
 import { NO_BOARD_SHEET } from '../../config/features';
+import { useBannerHidden, useHeaderCollapsed } from '../../layout/headerCollapse';
 
 const MIN_PAGE_HEIGHT = 560;
 const TAB_KEY = 'dpmm.overview.tab';
@@ -116,6 +117,16 @@ const DashBoard: React.FC = () => {
         const t = setTimeout(() => window.dispatchEvent(new Event('resize')), 600);
         return () => clearTimeout(t);
     }, [fitPage]);
+
+    // Nút Thu/Mở banner (và banner tự co khi cuộn) làm header đổi chiều cao theo hiệu ứng ~250ms → đo lại để trang giãn
+    // đầy phần trống (không để trắng phía dưới) hoặc co lại vừa khung nhìn.
+    const bannerHidden = useBannerHidden();
+    const headerCollapsed = useHeaderCollapsed();
+    useEffect(() => {
+        if (!fitPage) return;
+        const ids = [0, 120, 300, 600].map((ms) => setTimeout(() => window.dispatchEvent(new Event('resize')), ms));
+        return () => ids.forEach(clearTimeout);
+    }, [fitPage, bannerHidden, headerCollapsed]);
 
     return (
         <ThemeProvider theme={uiTheme}>
