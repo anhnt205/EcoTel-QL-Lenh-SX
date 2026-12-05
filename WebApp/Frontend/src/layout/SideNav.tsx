@@ -27,7 +27,7 @@ import {
   Notifications,
   WorkOutline,
 } from "@mui/icons-material";
-import { openThongKe, THONGKE_URL } from "../config/features";
+import { openThongKe, SHOW_THONGKE_LINK, THONGKE_URL } from "../config/features";
 import {
   Calculator,
   ChartColumn,
@@ -132,7 +132,8 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
   if (allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
-  entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: openThongKe });
+  if (SHOW_THONGKE_LINK)
+    entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: openThongKe });
   if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 
