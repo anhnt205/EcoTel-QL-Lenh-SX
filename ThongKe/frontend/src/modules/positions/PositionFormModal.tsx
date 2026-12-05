@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import DepartmentService from "@/modules/departments/services/departmentService";
+import { refLabel } from "@/modules/catalog/design/refLookup";
 import PositionService from "./services/positionService";
 import type { Position, PositionPermissionItem } from "@/types";
 import {
@@ -199,12 +200,13 @@ export function PositionFormModal({ open, editing, onClose, onSaved }: Props) {
             <div {...errBox("departmentId", "w-fit")}>
               <Select value={departmentId} onValueChange={handleDepartmentChange}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Chọn phòng ban…" />
+                  {/* 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", ô hiện mã */}
+                  <SelectValue placeholder="Chọn phòng ban…">{selectedDepartment ? selectedDepartment.code || selectedDepartment.name : undefined}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {departments.map((d) => (
                     <SelectItem key={d.id} value={String(d.id)}>
-                      {d.name}
+                      {refLabel(d.code, d.name)}
                     </SelectItem>
                   ))}
                 </SelectContent>

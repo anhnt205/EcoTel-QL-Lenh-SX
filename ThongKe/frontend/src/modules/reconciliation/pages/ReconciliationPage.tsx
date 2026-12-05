@@ -20,6 +20,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -206,6 +207,8 @@ export const ReconciliationPage: React.FC = () => {
     });
     return Array.from(set);
   }, [rawVehicles, rawItems]);
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", thẻ đã chọn hiện mã
+  const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles ?? []), [rawVehicles]);
 
   // 2026-12-04 DUYỆT TAY HÀNG LOẠT (chủ dự án: "user sẽ tự so và duyệt thôi…", "bạn để nút tick duyệt nhé (cho phép duyệt
   // hàng loạt)"): tick các dòng → "Duyệt (n)" → chuyến Vận tải của dòng được duyệt (tính sản lượng theo TỪNG chuyến Vận tải),
@@ -989,6 +992,7 @@ export const ReconciliationPage: React.FC = () => {
             </span>
             <Combobox
               items={availableVehicles}
+              itemToStringLabel={vehicleLabel}
               multiple
               value={selectedVehicles}
               onValueChange={setSelectedVehicles}
@@ -1020,13 +1024,13 @@ export const ReconciliationPage: React.FC = () => {
                   Không tìm thấy xe
                 </ComboboxEmpty>
                 <ComboboxList>
-                  {(item) => (
+                  {(item: string) => (
                     <ComboboxItem
                       key={item}
                       value={item}
                       className="text-xs py-1.5"
                     >
-                      {item}
+                      {vehicleLabel(item)}
                     </ComboboxItem>
                   )}
                 </ComboboxList>

@@ -39,6 +39,12 @@ export interface MxResult {
   entries?: { row: string; cells: { col: string; value: string }[] }[];
 }
 
+/**
+ * Chữ hiện trong ô chọn ĐÃ ĐÓNG (2026-12-05, chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): nhãn dạng
+ * "mã - tên" → chỉ mã; nhãn khác giữ nguyên. Danh sách tìm kiếm vẫn hiện nhãn đầy đủ qua `data-label` (lib/selectSearch).
+ */
+const shortText = (o: MxOpt) => (o.label.startsWith(`${o.value} - `) ? o.value : o.label);
+
 const NUM = /^-?\d+([.,]\d+)?$/;
 /** Số kiểu Excel Việt Nam: "1.054,0" (chấm ngăn nghìn, phẩy thập phân) → "1054.0"; số thường "12,5"/"12.5" → "12.5"; không phải số → null. */
 export const parseNum = (raw: string): string | null => {
@@ -678,8 +684,8 @@ export function MatrixQuickImportDialog({
                                 <option value="">{info.kind === "bad" ? `⚠ ${h.trim() || "(trống)"} — chọn…` : "— bỏ cột —"}</option>
                                 {!hideLabelPicker && <option value="__label">★ {rowAxis.label} (nhãn dòng)</option>}
                                 {colAxis.options.map((o) => (
-                                  <option key={o.value} value={o.value}>
-                                    {o.label}
+                                  <option key={o.value} value={o.value} data-label={o.label}>
+                                    {shortText(o)}
                                   </option>
                                 ))}
                               </select>
@@ -756,8 +762,8 @@ export function MatrixQuickImportDialog({
                                     >
                                       <option value="">{ri.badLabel && (r[j] ?? "").trim() ? `⚠ ${(r[j] ?? "").trim()}` : "—"}</option>
                                       {rowAxis.options.map((o) => (
-                                        <option key={o.value} value={o.value}>
-                                          {o.label}
+                                        <option key={o.value} value={o.value} data-label={o.label}>
+                                          {shortText(o)}
                                         </option>
                                       ))}
                                     </select>

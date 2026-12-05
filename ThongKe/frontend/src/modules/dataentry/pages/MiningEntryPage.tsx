@@ -36,6 +36,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
@@ -80,6 +81,8 @@ export const MiningEntryPage: React.FC = () => {
     () => Array.from(new Set(rawExcavators.map((e) => String(e.code || e.name || e.id)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "vi", { numeric: true })),
     [rawExcavators],
   );
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", thẻ đã chọn hiện mã
+  const excavatorLabel = useMemo(() => codeNameLabeler(rawExcavators), [rawExcavators]);
 
   // Map selected Shift names to Shift IDs for Backend API
   const shiftIds = useMemo(() => {
@@ -484,6 +487,7 @@ export const MiningEntryPage: React.FC = () => {
             </span>
             <Combobox
               items={excavatorFilterOptions}
+              itemToStringLabel={excavatorLabel}
               multiple
               value={selectedExcavators}
               onValueChange={setSelectedExcavators}
@@ -515,13 +519,13 @@ export const MiningEntryPage: React.FC = () => {
                   Không tìm thấy máy xúc nào
                 </ComboboxEmpty>
                 <ComboboxList>
-                  {(item) => (
+                  {(item: string) => (
                     <ComboboxItem
                       key={item}
                       value={item}
                       className="text-xs py-1.5"
                     >
-                      {item}
+                      {excavatorLabel(item)}
                     </ComboboxItem>
                   )}
                 </ComboboxList>

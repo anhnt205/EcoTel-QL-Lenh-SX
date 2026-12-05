@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { ComboboxInput } from "@/components/ui/combobox-input";
+import { refLabel } from "../design/refLookup";
 import DIcon from "../design/DIcon";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import { createCatalogService } from "../catalogService";
@@ -26,7 +27,11 @@ type Mode = "create" | "editYear" | "copyYear";
 interface Line {
   key: number;
   id?: number;
-  excavatorId: string;
+  /**
+   * MÃ máy xúc đang nhập/chọn (2026-12-05, chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"): ô hiện
+   * mã thay vì id; id chỉ tra ra lúc kiểm tra/lưu (`idOf`).
+   */
+  excavatorCode: string;
   from: string;
   to: string;
   norm: string;
@@ -80,13 +85,20 @@ export function ShiftNormYearModal({
     },
     enabled: open,
   });
+  // giá trị = MÃ (không có mã thì tên), nhãn "mã - tên"
+  const keyOfExc = (x: { id: number; code?: string; name?: string }) => (x.code || x.name || String(x.id)).trim();
   const excavatorOpts = useMemo(
-    () => (excavatorsQ.data ?? []).map((x) => ({ value: String(x.id), label: x.code && x.name && x.name !== x.code ? `${x.code} - ${x.name}` : x.code || x.name || String(x.id) })),
+    () => (excavatorsQ.data ?? []).map((x) => ({ value: keyOfExc(x), label: refLabel(x.code, x.name) || keyOfExc(x) })),
     [excavatorsQ.data],
   );
-  const codeOf = (id: string) => (excavatorsQ.data ?? []).find((x) => String(x.id) === id)?.code ?? id;
+  const codeOf = (id: string) => {
+    const x = (excavatorsQ.data ?? []).find((e) => String(e.id) === id);
+    return x ? keyOfExc(x) : id;
+  };
+  /** id máy xúc theo mã đang nhập; undefined = không có trong danh mục. */
+  const idOf = (code: string) => (excavatorsQ.data ?? []).find((x) => keyOfExc(x) === code.trim())?.id;
 
-  const blank = (y: number): Line => ({ key: nextKey(), excavatorId: "", from: `${y}-01-01`, to: `${y}-12-31`, norm: "", note: "" });
+  const blank = (y: number): Line => ({ key: nextKey(), excavatorCode: "", from: `${y}-01-01`, to: `${y}-12-31`, norm: "", note: "" });
 
   // nạp dữ liệu mỗi lần mở
   useEffect(() => {
@@ -107,7 +119,8 @@ export function ShiftNormYearModal({
         return {
           key: nextKey(),
           id: mode === "editYear" ? r.id : undefined,
-          excavatorId: r.excavatorId == null ? "" : String(r.excavatorId),
+          // excavatorName của API là MÃ máy xúc (ShiftNormService.toMap)
+          excavatorCode: r.excavatorId == null ? "" : r.excavatorName ?? codeOf(String(r.excavatorId)),
           from: mode === "copyYear" ? fixFeb(withYear(rg.from, y)) : rg.from,
           to: mode === "copyYear" ? fixFeb(withYear(rg.to, y)) : rg.to,
           norm: r.norm == null ? "" : String(r.norm),
@@ -124,28 +137,31 @@ export function ShiftNormYearModal({
     mode === "create" ? "shift-norm-add" : null,
     draftValue,
     open && mode === "create",
-    (v) => v.lines.every((l) => !l.excavatorId && !l.norm.trim() && !l.note.trim()),
+    (v) => v.lines.every((l) => !l.excavatorCode && !l.norm.trim() && !l.note.trim()),
     { title: "Định mức ca theo máy xúc" },
     (d) => {
       setYear(d.year);
-      setLines(d.lines);
+      // nháp cũ (trước 2026-12-05) lưu id máy xúc ở `excavatorId` → đổi sang mã
+      setLines(d.lines.map((l) => {
+        const old = (l as Line & { excavatorId?: string }).excavatorId;
+        return { ...l, excavatorCode: l.excavatorCode ?? (old ? codeOf(old) : "") };
+      }));
     },
   );
 
-  const isBlankLine = (l: Line) => !(l.excavatorId || l.norm.trim() || l.note.trim());
+  const isBlankLine = (l: Line) => !(l.excavatorCode || l.norm.trim() || l.note.trim());
   /**
    * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm TẤT CẢ dòng (bỏ dòng
    * trống hẳn), số dòng = STT đang thấy (trước: đếm lại sau khi lọc dòng trống nên lệch). Ô trống bắt buộc = "thiếu …" (chỉ báo khi
    * bấm Xác nhận); giá trị sai / không có trong danh mục / chồng thời gian = báo ngay khi đang nhập.
    */
   const computeErrors = (): RowErrors[] => {
-    const excavatorIds = excavatorsQ.data ? new Set(excavatorsQ.data.map((x) => String(x.id))) : null;
     const filled = lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !isBlankLine(l));
     const probs = new Map<number, RowProblem[]>(filled.map(({ l }) => [l.key, []]));
     for (const { l } of filled) {
       const ps = probs.get(l.key)!;
-      if (!l.excavatorId) ps.push({ keys: ["excavatorId"], msg: "thiếu Máy xúc" });
-      else if (excavatorIds && !excavatorIds.has(l.excavatorId)) ps.push({ keys: ["excavatorId"], msg: `Máy xúc "${l.excavatorId}" không có trong danh mục` });
+      if (!l.excavatorCode) ps.push({ keys: ["excavatorId"], msg: "thiếu Máy xúc" });
+      else if (excavatorsQ.data && idOf(l.excavatorCode) == null) ps.push({ keys: ["excavatorId"], msg: `Máy xúc "${l.excavatorCode}" không có trong danh mục` });
       if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) ps.push({ keys: ["time"], msg: "thiếu Thời gian" });
       else if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) ps.push({ keys: ["time"], msg: `Thời gian phải nằm trong năm ${year}` });
       const v = Number(l.norm.replace(",", "."));
@@ -158,9 +174,9 @@ export function ShiftNormYearModal({
       for (let j = i + 1; j < filled.length; j++) {
         const a = filled[i];
         const b = filled[j];
-        if (a.l.excavatorId && a.l.excavatorId === b.l.excavatorId && a.l.from <= b.l.to && b.l.from <= a.l.to) {
-          probs.get(a.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${codeOf(a.l.excavatorId)}" chồng thời gian với dòng ${b.n}` });
-          probs.get(b.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${codeOf(a.l.excavatorId)}" chồng thời gian với dòng ${a.n}` });
+        if (a.l.excavatorCode && a.l.excavatorCode.trim() === b.l.excavatorCode.trim() && a.l.from <= b.l.to && b.l.from <= a.l.to) {
+          probs.get(a.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${a.l.excavatorCode}" chồng thời gian với dòng ${b.n}` });
+          probs.get(b.l.key)!.push({ keys: ["excavatorId", "time"], msg: `máy xúc "${a.l.excavatorCode}" chồng thời gian với dòng ${a.n}` });
         }
       }
     return filled
@@ -205,8 +221,8 @@ export function ShiftNormYearModal({
   };
 
   /** Cột nhập được → trường của dòng. Không cột nào có cột CÙNG LOẠI để chép sang (số ↔ ghi chú là vô nghĩa) — chỉ "Điền cả cột". */
-  const FILL_COLS: { key: string; label: string; fields: ("excavatorId" | "from" | "to" | "norm" | "note")[] }[] = [
-    { key: "excavatorId", label: "Máy xúc", fields: ["excavatorId"] },
+  const FILL_COLS: { key: string; label: string; fields: ("excavatorCode" | "from" | "to" | "norm" | "note")[] }[] = [
+    { key: "excavatorId", label: "Máy xúc", fields: ["excavatorCode"] },
     { key: "time", label: "Thời gian", fields: ["from", "to"] },
     { key: "norm", label: "Định mức ca", fields: ["norm"] },
     { key: "note", label: "Ghi chú", fields: ["note"] },
@@ -235,7 +251,7 @@ export function ShiftNormYearModal({
 
   const payloadOf = (l: Line) => ({
     period: rangeToPeriod(l.from, l.to),
-    excavatorId: Number(l.excavatorId),
+    excavatorId: Number(idOf(l.excavatorCode)),
     norm: Number(l.norm.replace(",", ".")),
     note: l.note.trim() || null,
   });
@@ -368,7 +384,7 @@ export function ShiftNormYearModal({
                         </div>
                       </td>
                       <td {...errTd(id, "excavatorId")}>
-                        <ComboboxInput options={excavatorOpts} value={l.excavatorId} onChange={(v) => set(l.key, { excavatorId: v })} placeholder="Chọn máy xúc" />
+                        <ComboboxInput options={excavatorOpts} value={l.excavatorCode} onChange={(v) => set(l.key, { excavatorCode: v })} placeholder="Chọn máy xúc" />
                       </td>
                       <td {...errTd(id, "time")}>
                         <MonthRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />

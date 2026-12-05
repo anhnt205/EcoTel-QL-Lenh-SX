@@ -101,7 +101,7 @@ export const getMiningTripsColumns = (
   text("transportVehicleNo", "Số xe", (r) => r.transportVehicleNo || "", 90, true),
   text("tripCount", "Số chuyến", (r) => (r.tripCount != null ? String(r.tripCount) : ""), 90, true),
   text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || "", 130),
-  text("unloadingPointName", "Nơi dỡ tải", (r) => r.unloadingPointCode || r.unloadingPointName || "", 130),
+  // Nơi dỡ tải đã bỏ khỏi nhập liệu khai thác (2026-12-05) → bỏ luôn ở bảng ngoài cho đồng bộ
   text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
   text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount), 120),
   text("classificationName", "Phân loại", (r) =>

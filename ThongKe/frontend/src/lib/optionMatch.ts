@@ -5,7 +5,11 @@
  * Thứ tự: đúng mã → mã không phân biệt hoa thường → mã / nhãn / tên sau chuẩn hoá (bỏ dấu tiếng Việt, hoa thường, khoảng trắng,
  * dấu chấm cuối). Tên trùng nhiều mã → `ambiguous` (không tự chọn bừa — người dùng chọn theo mã).
  */
-export type MatchOpt = string | { value: string; label: string };
+/**
+ * `code` (tuỳ chọn, 2026-12-05): MÃ riêng của lựa chọn có GIÁ TRỊ là TÊN (vd ô Đối chiếu lưu tên nơi nhận tải) — gõ/dán mã vẫn
+ * khớp đúng lựa chọn, ô combo hiện mã sau khi chọn. Lựa chọn có giá trị = mã thì không cần trường này.
+ */
+export type MatchOpt = string | { value: string; label: string; code?: string };
 
 export const normText = (s: string) =>
   s
@@ -19,11 +23,12 @@ export const normText = (s: string) =>
 
 const valueOf = (o: MatchOpt) => (typeof o === "string" ? o : o.value);
 const labelOf = (o: MatchOpt) => (typeof o === "string" ? o : o.label);
+const ownCodeOf = (o: MatchOpt) => (typeof o === "string" ? "" : (o.code ?? "").trim());
 /** Phần tên của nhãn "mã - tên" (nhãn không có mã thì chính là nhãn). */
 const nameOf = (o: MatchOpt) => {
   const l = labelOf(o);
-  const v = valueOf(o);
-  return l.startsWith(`${v} - `) ? l.slice(v.length + 3) : l;
+  for (const p of [valueOf(o), ownCodeOf(o)]) if (p && l.startsWith(`${p} - `)) return l.slice(p.length + 3);
+  return l;
 };
 
 export interface OptionMatch {
@@ -43,6 +48,8 @@ export function matchOption(opts: readonly MatchOpt[], raw: string): OptionMatch
   const k = normText(t);
   const byCode = opts.filter((o) => normText(valueOf(o)) === k);
   if (byCode.length === 1) return { value: valueOf(byCode[0]) };
+  const byOwnCode = opts.filter((o) => ownCodeOf(o) && normText(ownCodeOf(o)) === k);
+  if (byOwnCode.length === 1) return { value: valueOf(byOwnCode[0]) };
   const byLabel = opts.filter((o) => normText(labelOf(o)) === k);
   if (byLabel.length === 1) return { value: valueOf(byLabel[0]) };
   const byName = opts.filter((o) => normText(nameOf(o)) === k);

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";import { ComboboxInput } from "@/components/ui/combobox-input";
+import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
@@ -231,8 +231,8 @@ export interface ReconciliationColumnsMeta {
   onApproveItem?: (rowId: string) => void;
   onResubmitItem?: (rowId: string) => void;
   setRequestModalItem: (item: ReconciliationItem | null) => void;
-  availableCargoTypes: string[];
-  availableMaterials: string[];
+  availableCargoTypes: (string | ComboboxOption)[];
+  availableMaterials: (string | ComboboxOption)[];
   operatorOptions: MasterOption[];
   getOperatorDetails?: (badgeNo: string) => {
     operatorName: string;
@@ -263,7 +263,7 @@ export interface ReconciliationColumnsMeta {
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
   saveEdit: (item: ReconciliationItem) => Promise<void>;
-  receivingPointOptions: string[];
+  receivingPointOptions: (string | ComboboxOption)[];
 }
 
 /** @deprecated giữ lại tên cũ để không phải sửa import ở nơi khác */

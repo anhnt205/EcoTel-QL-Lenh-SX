@@ -6,7 +6,7 @@ import DIcon from "../design/DIcon";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
 import { FUEL_NORM_SUFFIXES, type FuelNormSuffix, vehicleSuffixKeyOf } from "./fuelNormKeys";
-import { refLabel } from "../design/refLookup";
+import { refOptionProps } from "../design/refLookup";
 
 interface VehicleFuelClassOption {
   id: number;
@@ -117,9 +117,7 @@ export function FuelNormAddDatasetModal({
                 >
                   <option value="">{isLoading ? "Đang tải…" : "Chọn chủng loại xe"}</option>
                   {vehicles.map((v) => (
-                    <option key={v.id} value={v.code}>
-                      {refLabel(v.code, v.name)}
-                    </option>
+                    <option key={v.id} value={v.code} {...refOptionProps(v.code, v.name)} />
                   ))}
                 </select>
               </div>

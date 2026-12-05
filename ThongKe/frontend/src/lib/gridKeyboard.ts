@@ -15,6 +15,7 @@
  */
 
 import { toast } from "sonner";
+import { optionListLabel } from "./selectSearch";
 
 const CURSOR_ATTR = "data-grid-cursor";
 
@@ -307,7 +308,8 @@ function fillControl(el: HTMLElement, raw: string): boolean {
     if (el.disabled) return false;
     const key = raw.trim().toLowerCase();
     // khớp theo giá trị, nhãn, hoặc MÃ đứng đầu nhãn dạng "mã - tên" (ô chọn danh mục hiện "mã - tên")
-    const opts = Array.from(el.options);
+    // nhãn đầy đủ "mã - tên" (option có `data-label` thì chữ hiện trong ô chỉ là mã — xem selectSearch.optionListLabel)
+    const opts = Array.from(el.options).map((o) => ({ value: o.value, text: optionListLabel(o) }));
     // …hoặc PHẦN TÊN sau "mã - " (copy từ Excel thường là tên), bỏ dấu chấm cuối; phần so lỏng phải khớp DUY NHẤT
     const n = (s: string) => s.trim().toLowerCase().replace(/[.\s]+$/, "");
     const loose = opts.filter((o) => o.value !== "" && (n(o.text.split(" - ")[0]) === n(key) || (o.text.includes(" - ") && n(o.text.split(" - ").slice(1).join(" - ")) === n(key))));

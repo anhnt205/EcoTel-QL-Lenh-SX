@@ -24,7 +24,11 @@ type NumKey = "tronNk" | "tronKr" | "chanNk" | "chanKr";
 
 interface Line {
   key: number;
-  vehicleId: string;
+  /**
+   * MÃ xe đang nhập/chọn (2026-12-05, chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"): ô hiện mã
+   * thay vì id; id chỉ tra ra lúc kiểm tra/lưu (`idOf`).
+   */
+  vehicleCode: string;
   from: string;
   to: string;
   tronNk: string;
@@ -91,7 +95,7 @@ export function MudSplitYearModal({
   const rowErrors = useFlatRowErrors();
   const tableWrapRef = useRef<HTMLDivElement>(null);
 
-  const blank = (y: number): Line => ({ key: nextKey(), vehicleId: "", from: `${y}-01-01`, to: `${y}-12-31`, tronNk: "", tronKr: "", chanNk: "", chanKr: "", note: "", records: [] });
+  const blank = (y: number): Line => ({ key: nextKey(), vehicleCode: "", from: `${y}-01-01`, to: `${y}-12-31`, tronNk: "", tronKr: "", chanNk: "", chanKr: "", note: "", records: [] });
 
   useEffect(() => {
     if (!open) return;
@@ -110,7 +114,8 @@ export function MudSplitYearModal({
         const rg = periodToRange(l.period) ?? { from: `${y0}-01-01`, to: `${y0}-12-31` };
         return {
           key: nextKey(),
-          vehicleId: l.vehicleId == null ? "" : String(l.vehicleId),
+          // vehicleName của API là MÃ xe (MudSplitCoefficientService.toMap)
+          vehicleCode: l.vehicleId == null ? "" : l.vehicleName ?? vehicles.get(l.vehicleId)?.code ?? String(l.vehicleId),
           from: mode === "copyYear" ? fixFeb(withYear(rg.from, y)) : rg.from,
           to: mode === "copyYear" ? fixFeb(withYear(rg.to, y)) : rg.to,
           tronNk: str(l.tronNk),
@@ -126,6 +131,12 @@ export function MudSplitYearModal({
   }, [open, mode, yearLines]);
 
   const codeOf = useMemo(() => (id: string) => vehicles.get(Number(id))?.code ?? id, [vehicles]);
+  /** id xe theo mã đang nhập; undefined = không có trong danh sách. */
+  const idOf = useMemo(() => {
+    const byCode = new Map<string, number>();
+    for (const [id, v] of vehicles) if (!byCode.has(v.code.trim())) byCode.set(v.code.trim(), id);
+    return (code: string) => byCode.get(code.trim());
+  }, [vehicles]);
 
   // 2026-12-04 (chủ dự án: "check hết các UI tạo mới xem cái nào chưa có [lưu bản nháp] thì bổ sung"): nháp của Thêm mới (lib/useDraft.tsx)
   const draftValue = useMemo(() => ({ year, lines }), [year, lines]);
@@ -133,15 +144,19 @@ export function MudSplitYearModal({
     mode === "create" ? "mud-split-add" : null,
     draftValue,
     open && mode === "create",
-    (v) => v.lines.every((l) => !l.vehicleId && ![l.tronNk, l.tronKr, l.chanNk, l.chanKr, l.note].some((s) => s.trim())),
+    (v) => v.lines.every((l) => !l.vehicleCode && ![l.tronNk, l.tronKr, l.chanNk, l.chanKr, l.note].some((s) => s.trim())),
     { title: "Hệ số tách bùn theo xe" },
     (d) => {
       setYear(d.year);
-      setLines(d.lines);
+      // nháp cũ (trước 2026-12-05) lưu id xe ở `vehicleId` → đổi sang mã
+      setLines(d.lines.map((l) => {
+        const old = (l as Line & { vehicleId?: string }).vehicleId;
+        return { ...l, vehicleCode: l.vehicleCode ?? (old ? codeOf(old) : "") };
+      }));
     },
   );
 
-  const isBlankLine = (l: Line) => !(l.vehicleId || NUM_COLS.some((c) => l[c.key].trim()) || l.note.trim());
+  const isBlankLine = (l: Line) => !(l.vehicleCode ||NUM_COLS.some((c) => l[c.key].trim()) || l.note.trim());
   /**
    * 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé", "tương tự các UI tạo mới khác cũng báo thế này nhé"): kiểm TẤT CẢ dòng (bỏ dòng
    * trống hẳn), số dòng = STT đang thấy (trước: đếm lại sau khi lọc dòng trống nên lệch). Ô trống bắt buộc = "thiếu …" (chỉ báo khi
@@ -153,9 +168,9 @@ export function MudSplitYearModal({
     const probs = new Map<number, RowProblem[]>(filled.map(({ l }) => [l.key, []]));
     for (const { l } of filled) {
       const ps = probs.get(l.key)!;
-      if (!l.vehicleId) ps.push({ keys: ["vehicleId"], msg: "thiếu Số xe" });
-      else if ((strict || vehicles.size > 0) && !vehicles.has(Number(l.vehicleId)))
-        ps.push({ keys: ["vehicleId"], msg: `Số xe "${l.vehicleId}" không có trong danh sách` });
+      if (!l.vehicleCode) ps.push({ keys: ["vehicleId"], msg: "thiếu Số xe" });
+      else if ((strict || vehicles.size > 0) && idOf(l.vehicleCode) == null)
+        ps.push({ keys: ["vehicleId"], msg: `Số xe "${l.vehicleCode}" không có trong danh sách` });
       if (!/^\d{4}-\d{2}-\d{2}$/.test(l.from) || !/^\d{4}-\d{2}-\d{2}$/.test(l.to)) ps.push({ keys: ["time"], msg: "thiếu Thời gian" });
       else if (l.from.slice(0, 4) !== String(year) || l.to.slice(0, 4) !== String(year)) ps.push({ keys: ["time"], msg: `Thời gian phải nằm trong năm ${year}` });
       const vals = NUM_COLS.map((c) => parseNum(l[c.key]));
@@ -170,9 +185,9 @@ export function MudSplitYearModal({
       for (let j = i + 1; j < filled.length; j++) {
         const a = filled[i];
         const b = filled[j];
-        if (a.l.vehicleId && a.l.vehicleId === b.l.vehicleId && a.l.from <= b.l.to && b.l.from <= a.l.to) {
-          probs.get(a.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${codeOf(a.l.vehicleId)}" chồng thời gian với dòng ${b.n}` });
-          probs.get(b.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${codeOf(a.l.vehicleId)}" chồng thời gian với dòng ${a.n}` });
+        if (a.l.vehicleCode && a.l.vehicleCode.trim() === b.l.vehicleCode.trim() && a.l.from <= b.l.to && b.l.from <= a.l.to) {
+          probs.get(a.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${a.l.vehicleCode}" chồng thời gian với dòng ${b.n}` });
+          probs.get(b.l.key)!.push({ keys: ["vehicleId", "time"], msg: `xe "${a.l.vehicleCode}" chồng thời gian với dòng ${a.n}` });
         }
       }
     return filled
@@ -218,7 +233,7 @@ export function MudSplitYearModal({
 
   // Menu "⋯" ở tiêu đề cột: Điền cả cột / chép cột (4 cột số chép sang nhau được)
   const FILL_COLS: { key: string; label: string; fields: (keyof Line)[] }[] = [
-    { key: "vehicleId", label: "Số xe", fields: ["vehicleId"] },
+    { key: "vehicleId", label: "Số xe", fields: ["vehicleCode"] },
     { key: "time", label: "Thời gian", fields: ["from", "to"] },
     ...NUM_COLS.map((c) => ({ key: c.key, label: c.label, fields: [c.key] as (keyof Line)[] })),
     { key: "note", label: "Ghi chú", fields: ["note"] },
@@ -262,7 +277,7 @@ export function MudSplitYearModal({
       const v = (k: NumKey) => parseNum(l[k]) as number | null;
       ops.push(
         ...planLine(
-          { vehicleId: Number(l.vehicleId), period: rangeToPeriod(l.from, l.to), tronNk: v("tronNk"), tronKr: v("tronKr"), chanNk: v("chanNk"), chanKr: v("chanKr"), note: l.note.trim() || null },
+          { vehicleId: Number(idOf(l.vehicleCode)), period: rangeToPeriod(l.from, l.to), tronNk: v("tronNk"), tronKr: v("tronKr"), chanNk: v("chanNk"), chanKr: v("chanKr"), note: l.note.trim() || null },
           l.records,
           cargos,
         ),
@@ -389,7 +404,8 @@ export function MudSplitYearModal({
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
                 {lines.map((l, i) => {
-                  const v = l.vehicleId ? vehicles.get(Number(l.vehicleId)) : undefined;
+                  const vid = l.vehicleCode ? idOf(l.vehicleCode) : undefined;
+                  const v = vid != null ? vehicles.get(vid) : undefined;
                   const id = String(l.key);
                   return (
                     <tr key={l.key} data-row-id={id}>
@@ -405,7 +421,7 @@ export function MudSplitYearModal({
                         </div>
                       </td>
                       <td {...errTd(id, "vehicleId")}>
-                        <ComboboxInput options={vehicleOpts} value={l.vehicleId} onChange={(val) => set(l.key, { vehicleId: val })} placeholder="Chọn số xe" />
+                        <ComboboxInput options={vehicleOpts} value={l.vehicleCode} onChange={(val) => set(l.key, { vehicleCode: val })} placeholder="Chọn số xe" />
                       </td>
                       <td style={{ color: "#5b6f8f" }}>{v?.unit ?? ""}</td>
                       <td style={{ color: "#5b6f8f" }}>{v?.type ?? ""}</td>

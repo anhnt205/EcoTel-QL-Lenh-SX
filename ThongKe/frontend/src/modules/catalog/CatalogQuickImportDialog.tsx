@@ -567,8 +567,9 @@ export function CatalogQuickImportDialog({
                                 >
                                   <option value="">{bad && rows[i][ci] ? `⚠ ${rows[i][ci]}` : "—"}</option>
                                   {(options[f.key] ?? []).map((o) => (
-                                    <option key={o.value} value={o.label}>
-                                      {o.label}
+                                    // ô đóng hiện MÃ, danh sách tìm kiếm hiện "mã - tên" (data-label — lib/selectSearch)
+                                    <option key={o.value} value={o.label} data-label={o.label}>
+                                      {o.code || o.label}
                                     </option>
                                   ))}
                                 </select>

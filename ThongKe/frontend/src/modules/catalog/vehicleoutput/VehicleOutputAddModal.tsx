@@ -6,6 +6,7 @@ import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { normText } from "../design/quickLoad";
+import { refOptionProps } from "../design/refLookup";
 import "@/styles/catalog-design.css";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
@@ -729,9 +730,7 @@ export function VehicleOutputAddModal({
                             >
                               <option value="">Chủng loại xe</option>
                               {vehicleOptions(g.vehicleTypeCode).map((c) => (
-                                <option key={c.id} value={c.code} title={c.name}>
-                                  {c.code}
-                                </option>
+                                <option key={c.id} value={c.code} title={c.name} {...refOptionProps(c.code, c.name)} />
                               ))}
                             </select>
                             <select

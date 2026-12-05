@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SearchSelect, type SearchSelectOption } from "@/components/ui/search-select";
+import { refLabel } from "@/modules/catalog/design/refLookup";
 import { toast } from "sonner";
 import type { ReconciliationItem } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
@@ -26,15 +27,18 @@ interface Props {
 }
 
 type Named = { id: number | string; name?: string; code?: string; salaryCode?: string; fullName?: string; username?: string };
-const opt = (list: Named[] | undefined, label: (x: Named) => string): SearchSelectOption[] =>
-  (list ?? []).map((x) => ({ value: String(x.id), label: label(x) }));
+// 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", ô đã chọn hiện mã
+const opt = (list: Named[] | undefined, code: (x: Named) => string | undefined, name: (x: Named) => string | undefined): SearchSelectOption[] =>
+  (list ?? []).map((x) => {
+    const c = String(code(x) ?? "").trim();
+    return { value: String(x.id), label: refLabel(c, name(x)) || String(x.id), ...(c ? { code: c } : null) };
+  });
 const findId = (list: Named[] | undefined, text?: string | null) => {
   const t = String(text ?? "").trim().toLowerCase();
   if (!t) return "";
   const hit = (list ?? []).find((x) => [x.name, x.code].some((v) => String(v ?? "").trim().toLowerCase() === t));
   return hit ? String(hit.id) : "";
 };
-const nameOrCode = (x: Named) => String(x.name || x.code || x.id);
 const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
   id: key,
   n: 0,
@@ -102,11 +106,11 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
 
   const options = useMemo(
     () => ({
-      cargo: opt(md.rawCargoTypes, nameOrCode),
-      point: opt(md.rawReceivingPoints, nameOrCode),
-      area: opt(md.rawExcavationAreas, (x) => String(x.code || x.name || x.id)),
-      unload: opt(md.rawUnloadingPoints, nameOrCode),
-      users: opt(md.rawUsers, (x) => [x.salaryCode || x.username, x.fullName].filter(Boolean).join(" - ") || String(x.id)),
+      cargo: opt(md.rawCargoTypes, (x) => x.code, (x) => x.name),
+      point: opt(md.rawReceivingPoints, (x) => x.code, (x) => x.name),
+      area: opt(md.rawExcavationAreas, (x) => x.code, (x) => x.name),
+      unload: opt(md.rawUnloadingPoints, (x) => x.code, (x) => x.name),
+      users: opt(md.rawUsers, (x) => x.salaryCode || x.username, (x) => x.fullName),
     }),
     [md.rawCargoTypes, md.rawReceivingPoints, md.rawExcavationAreas, md.rawUnloadingPoints, md.rawUsers],
   );

@@ -10,6 +10,7 @@ import DIcon from "../design/DIcon";
 import { recognizeImage } from "../design/ocr";
 import { useQuickImportPaste } from "../design/useQuickImportPaste";
 import { normText } from "../design/quickLoad";
+import { refLabel } from "../design/refLookup";
 import "@/styles/catalog-design.css";
 import { toast } from "sonner";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
@@ -593,11 +594,11 @@ export function StdQuickImportDialog({
                   ))}
                 </div>
               </div>
-              {/* gợi ý mã trong danh mục cho các ô khoá gõ tay được */}
-              <datalist id="tkstd-dl-seamGroup">{catalogs.seamGroups.map((x) => <option key={x.code} value={x.code} />)}</datalist>
-              <datalist id="tkstd-dl-excavator">{catalogs.excavators.map((x) => <option key={x.code} value={x.code} />)}</datalist>
-              <datalist id="tkstd-dl-mudMark">{catalogs.mudMarks.map((x) => <option key={x.name} value={x.name} />)}</datalist>
-              <datalist id="tkstd-dl-excavationArea">{catalogs.excavationAreas.map((x) => <option key={x.code} value={x.code} />)}</datalist>
+              {/* gợi ý mã trong danh mục cho các ô khoá gõ tay được — danh sách hiện "mã - tên" (label), chọn xong ô giữ giá trị như cũ */}
+              <datalist id="tkstd-dl-seamGroup">{catalogs.seamGroups.map((x) => <option key={x.code} value={x.code} label={refLabel(x.code, x.name)} />)}</datalist>
+              <datalist id="tkstd-dl-excavator">{catalogs.excavators.map((x) => <option key={x.code} value={x.code} label={refLabel(x.code, x.name)} />)}</datalist>
+              <datalist id="tkstd-dl-mudMark">{catalogs.mudMarks.map((x) => <option key={x.name} value={x.name} label={refLabel(x.code, x.name)} />)}</datalist>
+              <datalist id="tkstd-dl-excavationArea">{catalogs.excavationAreas.map((x) => <option key={x.code} value={x.code} label={refLabel(x.code, x.name)} />)}</datalist>
               <datalist id="tkstd-dl-suffix">{catalogs.suffixes.map((x) => <option key={x.suffix} value={x.suffix} />)}</datalist>
               {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi chung "Dòng N: lỗi" phía TRÊN bảng, bấm để tới dòng */}
               <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>

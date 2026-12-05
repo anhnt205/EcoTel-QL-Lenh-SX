@@ -22,6 +22,13 @@ const norm = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
+/**
+ * Chữ của lựa chọn trong DANH SÁCH xổ xuống (2026-12-05, chủ dự án: "tất cả các ô combo box hiện theo dạng mã-tên để user chọn,
+ * còn sau khi chọn thì hiện mã trong ô cho gọn"): `<option data-label="mã - tên">mã</option>` → ô đóng hiện MÃ (chữ của option),
+ * danh sách hiện "mã - tên". Option không có `data-label` thì như cũ.
+ */
+export const optionListLabel = (o: HTMLOptionElement): string => (o.dataset.label || o.text).trim();
+
 function eligible(el: EventTarget | null): el is HTMLSelectElement {
   if (!(el instanceof HTMLSelectElement)) return false;
   if (el.disabled || el.multiple) return false;
@@ -169,7 +176,7 @@ function open(select: HTMLSelectElement, initial = "") {
 
   const all: Opt[] = Array.from(select.options)
     .filter((o) => !o.hidden)
-    .map((o) => ({ value: o.value, label: o.text.trim(), disabled: o.disabled }));
+    .map((o) => ({ value: o.value, label: optionListLabel(o), disabled: o.disabled }));
   const onDown = (e: MouseEvent) => {
     const t = e.target as Node | null;
     if (t && (root.contains(t) || t === select)) return;

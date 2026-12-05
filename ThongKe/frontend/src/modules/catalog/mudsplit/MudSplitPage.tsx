@@ -8,6 +8,7 @@ import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { mudSplitCoefficientConfig } from "../configs";
 import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
 import { MudSplitYearModal } from "./MudSplitYearModal";
+import { refLabel } from "../design/refLookup";
 import { MudSplitYearTable, type VehicleInfo } from "./MudSplitYearTable";
 import { groupLinesIntoYears, mudGroupOfCode, toLines, type MudCargo, type MudSplitResponse, type MudYear } from "./mudSplitTypes";
 
@@ -37,7 +38,7 @@ export default function MudSplitPage() {
   const vehicleQ = useQuery({
     queryKey: ["mud-split", "vehicles"],
     queryFn: async () =>
-      listOf<{ id: number; code?: string; departmentCode?: string; departmentName?: string; vehicleTypeCode?: string; vehicleTypeName?: string }>(
+      listOf<{ id: number; code?: string; name?: string; departmentCode?: string; departmentName?: string; vehicleTypeCode?: string; vehicleTypeName?: string }>(
         await api.get("/devices", { params: { categoryGroup: "XE", size: 3000 } }),
       ),
   });
@@ -57,12 +58,16 @@ export default function MudSplitPage() {
       ),
     [vehicleQ.data],
   );
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"): giá trị = MÃ xe, nhãn "mã - tên"
   const vehicleOpts = useMemo(
     () =>
-      [...vehicles.entries()]
-        .map(([id, v]) => ({ value: String(id), label: v.code }))
-        .sort((a, b) => a.label.localeCompare(b.label, "vi", { numeric: true })),
-    [vehicles],
+      (vehicleQ.data ?? [])
+        .map((v) => {
+          const code = v.code ?? String(v.id);
+          return { value: code, label: refLabel(code, v.name) };
+        })
+        .sort((a, b) => a.value.localeCompare(b.value, "vi", { numeric: true })),
+    [vehicleQ.data],
   );
   const years = useMemo(() => {
     const groupOf = new Map(cargos.map((c) => [c.id, c.group]));

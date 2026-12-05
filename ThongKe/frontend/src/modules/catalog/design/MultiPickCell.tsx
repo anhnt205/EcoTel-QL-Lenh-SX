@@ -24,19 +24,33 @@ export const joinPickList = (items: string[]): string => items.join(", ");
  * Ngoài các giá trị trong danh mục, gõ một mẫu kết thúc bằng dấu `*` (vd `HD465*` = bắt đầu bằng HD465) rồi chọn dòng
  * "Mẫu" hiện ra để thêm — để một điều kiện bao được cả nhóm mà không phải tick từng giá trị.
  */
+/** Nhãn của một giá trị trong danh sách: "mã - tên"; `code` = chữ hiện trên thẻ đã chọn khi giá trị là TÊN (vd Chủng loại hàng). */
+export interface PickInfo {
+  label: string;
+  code?: string;
+}
+
 export function MultiPickCell({
   value,
   onChange,
   options,
+  info,
   placeholder,
 }: {
   value: string;
   onChange: (next: string) => void;
   options: string[];
+  /**
+   * 2026-12-05 (chủ dự án: "tất cả các ô combo box hiện theo dạng mã-tên để user chọn, còn sau khi chọn thì hiện mã trong ô cho
+   * gọn"): giá trị → nhãn "mã - tên" cho danh sách (gõ tìm theo cả mã lẫn tên); thẻ đã chọn hiện mã. Giá trị lưu không đổi.
+   */
+  info?: Record<string, PickInfo>;
   placeholder?: string;
 }) {
   const anchor = useComboboxAnchor();
   const [input, setInput] = useState("");
+  const latestInfo = useRef(info);
+  latestInfo.current = info;
   // Dán (Ctrl+V tại ô, hoặc dán nhiều ô từ Excel qua bảng — lib/gridKeyboard) → sự kiện `grid-fill`: chữ "A, B" (cách nhau , ;)
   // THAY danh sách đang chọn; mỗi mục khớp danh mục không phân biệt hoa thường, mẫu kết thúc bằng * giữ nguyên.
   const hostRef = useRef<HTMLDivElement>(null);
@@ -50,8 +64,14 @@ export function MultiPickCell({
       const parts = splitPickList(String((e as CustomEvent).detail ?? ""));
       const picked: string[] = [];
       let missed = false;
+      const inf = latestInfo.current;
+      const lc = (s?: string) => (s ?? "").trim().toLowerCase();
       for (const p of parts) {
-        const hit = opts.find((o) => o === p) ?? opts.find((o) => o.toLowerCase() === p.toLowerCase());
+        // giá trị → (có info) mã hoặc nhãn "mã - tên", đều không phân biệt hoa thường
+        const hit =
+          opts.find((o) => o === p) ??
+          opts.find((o) => o.toLowerCase() === p.toLowerCase()) ??
+          (inf ? opts.find((o) => lc(inf[o]?.code) === lc(p) || lc(inf[o]?.label) === lc(p)) : undefined);
         if (hit) picked.push(hit);
         else if (/\*$/.test(p) && p.length > 1) picked.push(p);
         else missed = true;
@@ -83,6 +103,7 @@ export function MultiPickCell({
       }}
       inputValue={input}
       onInputValueChange={setInput}
+      itemToStringLabel={info ? (item: string) => info[item]?.label ?? item : undefined}
     >
       <ComboboxChips
         ref={anchor}
@@ -91,8 +112,8 @@ export function MultiPickCell({
       >
         <ComboboxValue>
           {selected.slice(0, 2).map((v) => (
-            <ComboboxChip key={v} className="rounded-full bg-[#b8c6dc] px-2.5 py-0.5 text-xs font-medium text-[#16294a]">
-              {v}
+            <ComboboxChip key={v} title={info?.[v]?.label} className="rounded-full bg-[#b8c6dc] px-2.5 py-0.5 text-xs font-medium text-[#16294a]">
+              {info?.[v]?.code || v}
             </ComboboxChip>
           ))}
           {selected.length > 2 && (
@@ -106,7 +127,7 @@ export function MultiPickCell({
         <ComboboxList>
           {(item: string) => (
             <ComboboxItem key={item} value={item} className="text-sm data-selected:bg-[#dde8f7] data-selected:font-medium">
-              {item === typedPattern && !options.includes(item) ? `Mẫu: ${item}` : item}
+              {item === typedPattern && !options.includes(item) ? `Mẫu: ${item}` : (info?.[item]?.label ?? item)}
             </ComboboxItem>
           )}
         </ComboboxList>

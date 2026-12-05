@@ -54,6 +54,31 @@ export function refLabel(code?: string | null, name?: string | null): string {
   return c && n && c !== n ? `${c} - ${n}` : c || n;
 }
 
+/**
+ * Props cho `<option>` của ô chọn gốc (`<select>`) trong màn danh mục (2026-12-05, chủ dự án: "tất cả các ô combo box hiện theo
+ * dạng mã-tên để user chọn, còn sau khi chọn thì hiện mã trong ô cho gọn"): chữ của option = MÃ (ô đóng hiện mã), `data-label` =
+ * "mã - tên" (danh sách tìm kiếm của lib/selectSearch và dán Excel của lib/gridKeyboard đọc nhãn này). Dùng:
+ * `<option key={id} value={id} {...refOptionProps(code, name)} />`. CHỈ dùng trong vùng `.tkc` / `.tkc-modal-overlay` (nơi có
+ * danh sách tìm kiếm) — ngoài vùng đó danh sách gốc của trình duyệt chỉ hiện mã.
+ */
+export function refOptionProps(code?: string | null, name?: string | null): { "data-label": string; children: string } {
+  const c = clean(code);
+  return { "data-label": refLabel(c, name), children: c || clean(name) };
+}
+
+/**
+ * Hàm nhãn cho ô chọn NHIỀU giá trị là MÃ (bộ lọc Số xe / Máy xúc…): mã → "mã - tên" để hiện trong danh sách (thẻ đã chọn vẫn hiện
+ * mã); giá trị không phải mã trong danh mục thì giữ nguyên.
+ */
+export function codeNameLabeler(list: readonly { code?: string | null; name?: string | null }[]): (v: string) => string {
+  const m = new Map<string, string>();
+  for (const it of list) {
+    const c = clean(it.code);
+    if (c && !m.has(c)) m.set(c, refLabel(c, it.name));
+  }
+  return (v: string) => m.get(v) ?? v;
+}
+
 /** Lựa chọn cho ô chọn: nhãn "mã - tên"; khớp theo mã trước. */
 export function toRefOptions(list: RefItem[]): RefOption[] {
   return list.map((it) => {

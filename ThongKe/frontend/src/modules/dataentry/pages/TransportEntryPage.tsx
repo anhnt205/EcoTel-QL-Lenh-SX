@@ -40,6 +40,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
@@ -64,6 +65,13 @@ export const TransportEntryPage: React.FC = () => {
 
   const masterData = useMasterData();
   const { rawShifts = [], rawVehicles = [] } = masterData;
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): bộ lọc Số xe chọn theo MÃ xe (trước: tên),
+  // danh sách hiện "mã - tên", thẻ đã chọn hiện mã. `deviceIds` khớp cả mã lẫn tên nên lọc không đổi.
+  const vehicleFilterItems = useMemo(
+    () => Array.from(new Set(rawVehicles.map((v) => String(v.code || v.name || v.id)).filter(Boolean))),
+    [rawVehicles],
+  );
+  const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles), [rawVehicles]);
 
   const shiftIds = useMemo(() => {
     if (!selectedShifts.length) return;
@@ -513,7 +521,8 @@ export const TransportEntryPage: React.FC = () => {
               Số xe
             </span>
             <Combobox
-              items={rawVehicles.map((v) => v.name || String(v.id))}
+              items={vehicleFilterItems}
+              itemToStringLabel={vehicleLabel}
               multiple
               value={selectedVehicles}
               onValueChange={setSelectedVehicles}
@@ -545,13 +554,13 @@ export const TransportEntryPage: React.FC = () => {
                   Không tìm thấy xe nào
                 </ComboboxEmpty>
                 <ComboboxList>
-                  {(item) => (
+                  {(item: string) => (
                     <ComboboxItem
                       key={item}
                       value={item}
                       className="text-xs py-1.5"
                     >
-                      {item}
+                      {vehicleLabel(item)}
                     </ComboboxItem>
                   )}
                 </ComboboxList>

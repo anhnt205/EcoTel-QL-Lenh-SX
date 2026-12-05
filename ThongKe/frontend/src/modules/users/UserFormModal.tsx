@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import PositionService from "@/modules/positions/services/positionService";
+import { refLabel } from "@/modules/catalog/design/refLookup";
 import UserService from "./services/userService";
 import type { PositionPermissionItem, User } from "@/types";
 import {
@@ -259,12 +260,13 @@ export function UserFormModal({ open, editing, onClose, onSaved }: Props) {
             <div {...errBox("positionId", "w-fit")}>
               <Select value={positionId} onValueChange={handlePositionChange}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Chọn chức vụ…" />
+                  {/* 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", ô hiện mã */}
+                  <SelectValue placeholder="Chọn chức vụ…">{selectedPosition ? selectedPosition.code || selectedPosition.name : undefined}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {positions.map((p) => (
                     <SelectItem key={p.id} value={String(p.id)}>
-                      {p.name}
+                      {refLabel(p.code, p.name)}
                     </SelectItem>
                   ))}
                 </SelectContent>

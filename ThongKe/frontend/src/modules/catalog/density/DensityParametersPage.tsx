@@ -10,7 +10,7 @@ import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { DensityAddModal } from "./DensityAddModal";
 import { groupIntoBatches, type DensityBatch, type DensityParameterResponse } from "./types";
 import { DensityYearTable, groupIntoYears, type DensityYear } from "./DensityYearModal";
-import { refLabel } from "../design/refLookup";
+import { refOptionProps } from "../design/refLookup";
 
 interface ExcavationAreaOption {
   id: number;
@@ -222,9 +222,7 @@ export default function DensityParametersPage() {
             <option value="">Tất cả khu vực xúc</option>
             <option value="NONE">— Áp cho mọi khu vực —</option>
             {excavationAreas.map((a) => (
-              <option key={a.id} value={a.id}>
-                {refLabel(a.code, a.name)}
-              </option>
+              <option key={a.id} value={a.id} {...refOptionProps(a.code, a.name)} />
             ))}
           </select>
         </>

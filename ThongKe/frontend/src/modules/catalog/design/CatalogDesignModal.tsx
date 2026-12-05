@@ -6,11 +6,11 @@ import type { CatalogConfig, CatalogField } from "../types";
 import DIcon from "./DIcon";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { MonthRangePicker } from "./MonthInput";
-import { MultiPickCell } from "./MultiPickCell";
+import { MultiPickCell, type PickInfo } from "./MultiPickCell";
 import { ColResizer, TableLayoutButton, useTableLayout } from "./tableLayout";
 import { moveItem, useRowDnD } from "./useRowDnD";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
-import { toRefOptions, type RefOption } from "./refLookup";
+import { refLabel, toRefOptions, type RefOption } from "./refLookup";
 import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
@@ -354,6 +354,8 @@ export function CatalogDesignModal({
 
   // nguồn cho các ô chọn NHIỀU giá trị (Chủng loại xe / Chủng loại hàng / Số xe)
   const [multiOptions, setMultiOptions] = useState<Record<string, string[]>>({});
+  // giá trị → nhãn "mã - tên" (+ mã cho thẻ đã chọn) của từng nguồn — xem MultiPickCell.info
+  const [multiInfo, setMultiInfo] = useState<Record<string, Record<string, PickInfo>>>({});
   useEffect(() => {
     const listOf = (res: { data?: { data?: { content?: unknown[] } | unknown[] } }): Record<string, unknown>[] => {
       const d = res.data?.data;
@@ -364,19 +366,31 @@ export function CatalogDesignModal({
     sources.forEach(async (src) => {
       try {
         let values: string[] = [];
+        let items: Record<string, unknown>[] = [];
+        // giá trị lưu: MÃ (Chủng loại xe, Số xe) hoặc TÊN (Chủng loại hàng) — giữ nguyên như cũ
+        let valueKey: "code" | "name" = "code";
         if (src === "vehicleTypes") {
           // Chủng loại xe khớp với mã Chủng loại xe HOẶC Chủng loại xe (NL) của xe → cho chọn cả hai danh mục
           const [a, b] = await Promise.all([
             api.get("/vehicle-types", { params: { size: 500 } }),
             api.get("/vehicle-fuel-classes", { params: { size: 500 } }),
           ]);
-          values = [...listOf(a), ...listOf(b)].map((x) => String(x.code ?? ""));
+          items = [...listOf(a), ...listOf(b)];
         } else if (src === "cargoTypes") {
-          values = listOf(await api.get("/cargo-types", { params: { size: 1000 } })).map((x) => String(x.name ?? ""));
+          items = listOf(await api.get("/cargo-types", { params: { size: 1000 } }));
+          valueKey = "name";
         } else if (src === "vehicles") {
-          values = listOf(await api.get("/devices", { params: { categoryGroup: "XE", size: 1000 } })).map((x) => String(x.code ?? ""));
+          items = listOf(await api.get("/devices", { params: { categoryGroup: "XE", size: 1000 } }));
+        }
+        values = items.map((x) => String(x[valueKey] ?? ""));
+        const info: Record<string, PickInfo> = {};
+        for (const x of items) {
+          const v = String(x[valueKey] ?? "").trim();
+          const code = String(x.code ?? "").trim();
+          if (v && !info[v]) info[v] = { label: refLabel(code, String(x.name ?? "")) || v, ...(code ? { code } : null) };
         }
         setMultiOptions((p) => ({ ...p, [src as string]: uniqueSorted(values) }));
+        setMultiInfo((p) => ({ ...p, [src as string]: info }));
       } catch {
         setMultiOptions((p) => ({ ...p, [src as string]: [] }));
       }
@@ -593,9 +607,11 @@ export function CatalogDesignModal({
           onChange={(e) => setCell(i, f.key, e.target.value)}
         >
           <option value="">{enabled ? (f.placeholder ?? `Chọn ${f.label}`) : "—"}</option>
+          {/* 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): ô đóng hiện MÃ, danh sách tìm
+              kiếm (lib/selectSearch) hiện "mã - tên" qua data-label; lựa chọn không có mã (giá trị cố định) hiện nhãn như cũ */}
           {(options[f.key] ?? []).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
+            <option key={o.value} value={o.value} data-label={o.label}>
+              {o.code || o.label}
             </option>
           ))}
         </select>
@@ -620,6 +636,7 @@ export function CatalogDesignModal({
           value={row[f.key] ?? ""}
           onChange={(v) => setCell(i, f.key, v)}
           options={multiOptions[f.multiSource] ?? []}
+          info={multiInfo[f.multiSource]}
           placeholder={f.placeholder}
         />
       );

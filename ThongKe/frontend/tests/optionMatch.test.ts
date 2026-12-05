@@ -33,3 +33,25 @@ describe("optionMatch", () => {
     expect(O.filter((o) => optionContains(o, "TRON")).length).toBe(2);
   });
 });
+
+// 2026-12-05 ("combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): lựa chọn có GIÁ TRỊ là TÊN + `code` riêng
+// (vd ô sửa Nơi nhận tải / Loại hàng ở Đối chiếu lưu tên) — gõ/dán mã vẫn ra đúng tên.
+describe("optionMatch — lựa chọn giá trị là tên, có mã riêng", () => {
+  const N = [
+    { value: "Kho than 1", label: "KT1 - Kho than 1", code: "KT1" },
+    { value: "Vỉa 14", label: "V14 - Vỉa 14", code: "V14" },
+    { value: "Bãi thải", label: "Bãi thải" },
+  ];
+  it("mã → tên; tên vẫn nhận; nhãn đầy đủ vẫn nhận", () => {
+    expect(canonicalOption(N, "KT1")).toBe("Kho than 1");
+    expect(canonicalOption(N, "v14.")).toBe("Vỉa 14");
+    expect(canonicalOption(N, "via 14")).toBe("Vỉa 14");
+    expect(canonicalOption(N, "KT1 - Kho than 1")).toBe("Kho than 1");
+    expect(canonicalOption(N, "bai thai")).toBe("Bãi thải");
+  });
+  it("giá trị đang chọn (tên) giữ nguyên khi rời ô", () => {
+    expect(canonicalOption(N, "Kho than 1")).toBe("Kho than 1");
+    expect(comboProblem("Nơi nhận tải", N, "KT1")).toBeNull();
+    expect(comboProblem("Nơi nhận tải", N, "KT9")).toMatch(/không có trong danh mục/);
+  });
+});

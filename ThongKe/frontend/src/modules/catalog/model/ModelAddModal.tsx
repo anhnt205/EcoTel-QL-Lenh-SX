@@ -25,7 +25,7 @@ import {
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
 import type { ModelPeriodResponse } from "./types";
-import { refLabel } from "../design/refLookup";
+import { refLabel, refOptionProps } from "../design/refLookup";
 import { loadModelVehicles, splitValues, typeCodesOf, typeKeysIn, vehiclesOfType, type ModelVehicle } from "./vehicleSplit";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
@@ -928,9 +928,7 @@ export function ModelAddModal({
                   )}
                   <option value="">Tất cả khu vực</option>
                   {excavationAreas.map((a) => (
-                    <option key={a.id} value={String(a.id)}>
-                      {refLabel(a.code, a.name)}
-                    </option>
+                    <option key={a.id} value={String(a.id)} {...refOptionProps(a.code, a.name)} />
                   ))}
                 </select>
               </div>

@@ -9,6 +9,12 @@ import { canonicalOption, matchOption, optionContains } from "@/lib/optionMatch"
 export interface ComboboxOption {
   value: string;
   label: string;
+  /**
+   * Mã của lựa chọn có GIÁ TRỊ là TÊN (2026-12-05, chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô
+   * cho gọn"): đã chọn thì ô hiện mã thay cho tên (giá trị lưu vẫn là tên); gõ/dán mã vẫn nhận. Giá trị đã là mã thì bỏ trống.
+   * KHÔNG dùng khi giá trị là id số (chữ gõ trùng id sẽ bị hiểu nhầm là đã chọn).
+   */
+  code?: string;
 }
 
 interface ComboboxInputProps {
@@ -33,6 +39,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -45,6 +52,8 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
 
   // Giá trị đang có khớp ĐÚNG một lựa chọn → coi là đã nhận (hiện ✓ trong ô; mở danh sách thì trỏ thẳng tới nó)
   const matched = value ? normalizedOptions.find((o) => o.value === value) : undefined;
+  // Lựa chọn có mã riêng (giá trị là tên): ô hiện MÃ, trừ lúc đang gõ dở trong ô
+  const shown = matched?.code && !(focused && searchTerm) ? matched.code : value || "";
 
   // Auto reset highlightedIndex whenever search term, open state, or filtered options change.
   // 2026-12-01 (chủ dự án: "không thấy nhận theo số xe dù đã gõ đúng"): mở danh sách khi ô ĐÃ có giá trị khớp → tô sáng + cuộn
@@ -160,8 +169,9 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
         <div className="relative w-full flex items-center">
           <Input
             ref={inputRef}
-            value={value || ""}
+            value={shown}
             disabled={disabled}
+            onFocus={() => setFocused(true)}
             onChange={(e) => {
               onChange(e.target.value);
               setSearchTerm(e.target.value);
@@ -177,6 +187,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
               setOpen(false);
             }}
             onBlur={() => {
+              setFocused(false);
               const v = value || "";
               const c = canonical(v);
               if (c !== v) onChange(c);

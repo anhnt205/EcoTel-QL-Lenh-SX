@@ -12,7 +12,7 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix/matrixService";
 import "@/styles/catalog-design.css";
 import { buildColumnKey, parseColumnKey, parseVehicleSuffixKey, vehicleSuffixKeyOf } from "./fuelNormKeys";
-import { refLabel } from "../design/refLookup";
+import { refOptionProps } from "../design/refLookup";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
@@ -880,9 +880,7 @@ export function FuelNormCreateModal({
                         >
                           <option value="">Chủng loại xe</option>
                           {vehicleOptions(g.vehicleCode).map((c) => (
-                            <option key={c.id} value={c.code} title={c.name}>
-                              {refLabel(c.code, c.name)}
-                            </option>
+                            <option key={c.id} value={c.code} title={c.name} {...refOptionProps(c.code, c.name)} />
                           ))}
                         </select>
                         <select
@@ -894,9 +892,7 @@ export function FuelNormCreateModal({
                         >
                           <option value="">{classifications.length === 0 ? "Chưa có phân loại" : "Phân loại"}</option>
                           {suffixOptions(g.suffix).map((c) => (
-                            <option key={c.id} value={c.code} title={c.name}>
-                              {refLabel(c.code, c.name)}
-                            </option>
+                            <option key={c.id} value={c.code} title={c.name} {...refOptionProps(c.code, c.name)} />
                           ))}
                         </select>
                         {!isEdit && (

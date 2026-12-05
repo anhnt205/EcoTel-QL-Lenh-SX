@@ -190,6 +190,8 @@ const sessionsToRows = (sessions: MiningSessionDraft[]): FlatRow[] => {
           area: src?.excavationAreaName ?? "",
           receivingPoint: src?.receivingPointCode ?? "",
           unloadingPoint: src?.unloadingPointCode ?? "",
+          // cột Nơi dỡ tải đã bỏ (2026-12-05) → giữ nguyên id cũ của chuyến khi sửa (kể cả mục đã xoá khỏi danh mục)
+          _unloadingPointId: src?.unloadingPointId ? String(src.unloadingPointId) : "",
           surveyFactor: n(src?.surveyFactor) || "1",
           surveyFactorSoil: n(src?.surveyFactorSoil) || "1",
           surveyFactorMud: n(src?.surveyFactorMud) || "1",
@@ -297,7 +299,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const cargoOptions = useMemo(() => codeOptions(rawCargoTypes), [rawCargoTypes]);
   const areaOptions = useMemo(() => codeOptions(rawExcavationAreas), [rawExcavationAreas]);
   const receivingOptions = useMemo(() => codeOptions(rawReceivingPoints), [rawReceivingPoints]);
-  const unloadingOptions = useMemo(() => codeOptions(rawUnloadingPoints), [rawUnloadingPoints]);
 
   // ── Cột theo Phân loại đang chọn (cách ban đầu) — TÊN ĐÚNG NHƯ CHỦ DỰ ÁN GÕ; `only` = trường chỉ có ở Than / Đất ──
   const allCols = useMemo<Col[]>(
@@ -320,7 +321,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
       { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 140, kind: "load" },
-      { key: "unloadingPoint", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions },
+      // 2026-12-05 (chủ dự án: "nhập liệu khai thác bỏ trường nơi dỡ tải nhé"): bỏ cột Nơi dỡ tải. Sửa chuyến cũ vẫn giữ nguyên
+      // nơi dỡ tải đã có trong dữ liệu dòng (gửi lại unloadingPointId như cũ) — không mất dữ liệu.
       { key: "material", label: "Chủng loại hàng", w: 140, kind: "combo", opts: cargoOptions, req: true },
       // Trừ vơi — Đất trừ vào Tổng m3, Than trừ vào Tổng tấn (2026-12-05: "Trừ vơi (đất-m3, than-tấn)"); ẩn sẵn
       { key: "deduction", label: "Trừ vơi (đất-m3, than-tấn)", w: 110, kind: "num" },
@@ -336,7 +338,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "a_totalTon", label: "Tổng tấn", w: 90, kind: "auto" },
       { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
     ] as Col[]),
-    [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions, unloadingOptions],
+    [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions],
   );
   // Nút "Hiển thị cột": người dùng tự ẩn/hiện cột (nhớ theo máy). Mọi chỉ số cột (dán Excel, điền/chép cột, Enter xuống
   // dòng) tính trên các cột ĐANG HIỆN — dán từ Excel khớp đúng các cột nhìn thấy.
@@ -384,7 +386,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     classificationId: classIdOf(cargoKind(r.material)),
     excavationAreaId: idOf(rawExcavationAreas, r.area),
     receivingPointId: idOf(rawReceivingPoints, r.receivingPoint),
-    unloadingPointId: idOf(rawUnloadingPoints, r.unloadingPoint),
+    unloadingPointId: r._unloadingPointId ? Number(r._unloadingPointId) : idOf(rawUnloadingPoints, r.unloadingPoint ?? ""),
     surveyFactor: numOrNull(r.surveyFactor),
     surveyFactorSoil: numOrNull(r.surveyFactorSoil),
     surveyFactorMud: numOrNull(r.surveyFactorMud),
@@ -701,7 +703,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     const f = kindFields(r);
     if (r.area.trim() && !f.excavationAreaId) throw new Error(`Dòng ${n}: Khu vực xúc "${r.area}" không có trong danh mục`);
     if (r.receivingPoint.trim() && !f.receivingPointId) throw new Error(`Dòng ${n}: Nơi nhận tải (Vỉa xúc) "${r.receivingPoint}" không có trong danh mục`);
-    if (r.unloadingPoint.trim() && !f.unloadingPointId) throw new Error(`Dòng ${n}: Nơi dỡ tải "${r.unloadingPoint}" không có trong danh mục`);
     return { vehicleId, tripCount: Number(r.tripCount), cargoTypeId, ...loadOf(r), ...f };
   };
   const reportOf = (g: { r: FlatRow; n: number }[]): ExcavationTripReportRequest => {

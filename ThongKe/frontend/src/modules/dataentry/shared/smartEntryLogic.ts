@@ -161,6 +161,21 @@ export const codeOptions = (list: CodeName[]): { value: string; label: string }[
     const code = (c.code ?? "").trim();
     return { value: code || c.name, label: code && code !== c.name ? `${code} - ${c.name}` : c.name };
   });
+/**
+ * Lựa chọn cho ô chọn mà phần lưu vẫn LƯU TÊN (vd ô sửa của Đối chiếu): GIÁ TRỊ = TÊN, NHÃN = "mã - tên", `code` = mã → ô combo hiện
+ * mã sau khi chọn, gõ/dán mã vẫn nhận (xem ComboboxOption.code). Tên trùng chỉ giữ lựa chọn đầu.
+ */
+export const nameValueCodeOptions = (list: CodeName[]): { value: string; label: string; code?: string }[] => {
+  const seen = new Set<string>();
+  return list.flatMap((c) => {
+    const name = String(c.name ?? ""); // giữ nguyên chữ như các *Values cũ (giá trị lưu không đổi)
+    if (!name.trim() || seen.has(name)) return [];
+    seen.add(name);
+    const code = (c.code ?? "").trim();
+    const own = code && code !== name.trim();
+    return [{ value: name, label: own ? `${code} - ${name.trim()}` : name, ...(own ? { code } : null) }];
+  });
+};
 /** Tra bản ghi theo MÃ trước, rồi theo tên (không phân biệt hoa/thường, bỏ dấu chấm cuối). */
 export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefined => {
   const k = keyOf(v);

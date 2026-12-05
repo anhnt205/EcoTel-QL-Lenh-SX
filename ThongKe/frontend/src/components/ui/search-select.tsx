@@ -7,6 +7,8 @@ import { cn } from "@/utils/cn";
 export interface SearchSelectOption {
   value: string;
   label: string;
+  /** Mã của lựa chọn danh mục: danh sách hiện `label` ("mã - tên"), đã chọn thì ô chỉ hiện mã cho gọn. */
+  code?: string;
 }
 
 /** Bỏ dấu + chữ thường để tìm không phân biệt dấu ("giam doc" khớp "Giám đốc"). */
@@ -92,7 +94,10 @@ export function SearchSelect({
             className,
           )}
         >
-          <span className={cn("truncate", !current && "text-muted-foreground")}>{current ? current.label : placeholder}</span>
+          {/* 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô cho gọn") */}
+          <span className={cn("truncate", !current && "text-muted-foreground")} title={current?.label}>
+            {current ? current.code || current.label : placeholder}
+          </span>
           <ChevronDown className="size-4 shrink-0 opacity-60" />
         </button>
       </PopoverTrigger>

@@ -1,10 +1,11 @@
 // Phần LOGIC THUẦN của "Nhập liệu thông minh" STD (tách khoá theo danh mục, kiểm tra ô khoá) — không phụ thuộc giao diện nên kiểm thử được (xem stdQuickParse.test.ts).
 /** Thành phần (sách danh mục) dùng để đối chiếu khi tách khoá. */
 export interface QuickCatalogs {
-  seamGroups: { code: string }[];
-  excavators: { code: string }[];
-  excavationAreas: { code: string }[];
-  mudMarks: { name: string }[];
+  // `name` / `code` tuỳ chọn: chỉ để gợi ý "mã - tên" trong ô nhập (khớp vẫn theo mã / tên ký hiệu bùn như cũ)
+  seamGroups: { code: string; name?: string }[];
+  excavators: { code: string; name?: string }[];
+  excavationAreas: { code: string; name?: string }[];
+  mudMarks: { name: string; code?: string }[];
   suffixes: { suffix: string }[];
 }
 

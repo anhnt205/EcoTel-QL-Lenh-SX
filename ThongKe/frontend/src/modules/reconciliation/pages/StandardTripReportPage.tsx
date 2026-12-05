@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import {
   Table,
   TableBody,
@@ -244,6 +245,9 @@ export const StandardTripReportPage: React.FC = () => {
     });
     return Array.from(set);
   }, [rawExcavators, reports]);
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", thẻ đã chọn hiện mã
+  const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles ?? []), [rawVehicles]);
+  const excavatorLabel = useMemo(() => codeNameLabeler(rawExcavators ?? []), [rawExcavators]);
 
   // Filtered reports
   const filteredReports = useMemo(() => {
@@ -640,6 +644,7 @@ export const StandardTripReportPage: React.FC = () => {
             </span>
             <Combobox
               items={uniqueVehicles}
+              itemToStringLabel={vehicleLabel}
               multiple
               value={selectedVehicles}
               onValueChange={setSelectedVehicles}
@@ -671,13 +676,13 @@ export const StandardTripReportPage: React.FC = () => {
                   Không tìm thấy xe
                 </ComboboxEmpty>
                 <ComboboxList>
-                  {(item) => (
+                  {(item: string) => (
                     <ComboboxItem
                       key={item}
                       value={item}
                       className="text-xs py-1.5"
                     >
-                      {item}
+                      {vehicleLabel(item)}
                     </ComboboxItem>
                   )}
                 </ComboboxList>
@@ -692,6 +697,7 @@ export const StandardTripReportPage: React.FC = () => {
             </span>
             <Combobox
               items={uniqueExcavators}
+              itemToStringLabel={excavatorLabel}
               multiple
               value={selectedExcavators}
               onValueChange={setSelectedExcavators}
@@ -723,13 +729,13 @@ export const StandardTripReportPage: React.FC = () => {
                   Không tìm thấy máy xúc
                 </ComboboxEmpty>
                 <ComboboxList>
-                  {(item) => (
+                  {(item: string) => (
                     <ComboboxItem
                       key={item}
                       value={item}
                       className="text-xs py-1.5"
                     >
-                      {item}
+                      {excavatorLabel(item)}
                     </ComboboxItem>
                   )}
                 </ComboboxList>

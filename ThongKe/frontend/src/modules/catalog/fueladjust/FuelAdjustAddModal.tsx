@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { refLabel } from "../design/refLookup";
+import { refLabel, refOptionProps } from "../design/refLookup";
 import DIcon from "../design/DIcon";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
@@ -758,9 +758,7 @@ export function FuelAdjustAddModal({
                             <select className="field" value={r.vehicleCode} onChange={(e) => setRowField(r.id, "vehicleCode", e.target.value)}>
                               <option value="">Chọn xe</option>
                               {vehicleOptions(r.vehicleCode).map((v) => (
-                                <option key={v.id} value={v.code}>
-                                  {refLabel(v.code, v.name)}
-                                </option>
+                                <option key={v.id} value={v.code} {...refOptionProps(v.code, v.name)} />
                               ))}
                             </select>
                           </td>
@@ -778,9 +776,7 @@ export function FuelAdjustAddModal({
                             <select className="field" value={r.classification} onChange={(e) => setRowField(r.id, "classification", e.target.value)}>
                               <option value="">Chọn</option>
                               {classOptionsOf(r.classification).map((c) => (
-                                <option key={c.value} value={c.value}>
-                                  {c.label}
-                                </option>
+                                <option key={c.value} value={c.value} {...refOptionProps(c.code, c.label)} />
                               ))}
                             </select>
                           </td>

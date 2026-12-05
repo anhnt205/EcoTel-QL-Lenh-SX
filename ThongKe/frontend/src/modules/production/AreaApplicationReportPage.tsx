@@ -7,6 +7,7 @@ import api from "@/config/api.config";
 import DesignShell from "../catalog/design/DesignShell";
 import DIcon from "../catalog/design/DIcon";
 import ViewGrid, { type ViewColumn } from "../catalog/design/ViewGrid";
+import { refOptionProps } from "../catalog/design/refLookup";
 import { productionService, type AreaApplicationRow } from "./productionService";
 
 interface NamedOption {
@@ -219,7 +220,8 @@ export default function AreaApplicationReportPage() {
           <select className="select ap-select" value={excavatorCode} onChange={(e) => setExcavatorCode(e.target.value)}>
             <option value="">Tất cả máy xúc</option>
             {excavators.map((m) => (
-              <option key={m.id} value={m.code}>{m.code}</option>
+              // ô đóng hiện mã, danh sách tìm kiếm hiện "mã - tên"
+              <option key={m.id} value={m.code} {...refOptionProps(m.code, m.name)} />
             ))}
           </select>
         </div>

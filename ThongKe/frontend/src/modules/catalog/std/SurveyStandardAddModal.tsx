@@ -9,7 +9,7 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import "@/styles/catalog-design.css";
 import { formatStdCode, type SurveyStandardResponse } from "./types";
 import { StdQuickImportDialog, type QuickRow } from "./StdQuickImportDialog";
-import type { RefOption } from "../design/refLookup";
+import { refOptionProps, type RefOption } from "../design/refLookup";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
@@ -1282,9 +1282,10 @@ function EntryRow({
           <td hidden={hidden.has("seamGroup")} {...ce("seamGroup")}>
             <select className="field" value={entry.seamGroup} onChange={(e) => onFieldChange("seamGroup", e.target.value)}>
               <option value="">—</option>
+              {/* ô đóng hiện MÃ, danh sách hiện "mã - tên" (data-label — lib/selectSearch) */}
               {codeOptions(seamGroups, entry.seamGroup).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
+                <option key={o.value} value={o.value} data-label={o.label}>
+                  {o.value}
                 </option>
               ))}
             </select>
@@ -1303,9 +1304,7 @@ function EntryRow({
             <select className="field" value={entry.excavator} onChange={(e) => onFieldChange("excavator", e.target.value)}>
               <option value="">—</option>
               {excavators.map((m) => (
-                <option key={m.id} value={m.code}>
-                  {m.code}
-                </option>
+                <option key={m.id} value={m.code} {...refOptionProps(m.code, m.name)} />
               ))}
             </select>
           </td>
@@ -1314,10 +1313,9 @@ function EntryRow({
               <option value="">—</option>
               {/* giá trị cũ gõ tay chưa có trong danh mục Ký hiệu bùn vẫn được giữ để không mất dữ liệu */}
               {entry.mudMark && !mudMarks.some((m) => m.name === entry.mudMark) && <option value={entry.mudMark}>{entry.mudMark}</option>}
+              {/* giá trị lưu vẫn là TÊN ký hiệu bùn; ô đóng hiện mã */}
               {mudMarks.map((m) => (
-                <option key={m.id} value={m.name}>
-                  {m.name}
-                </option>
+                <option key={m.id} value={m.name} {...refOptionProps(m.code, m.name)} />
               ))}
             </select>
           </td>
@@ -1325,9 +1323,7 @@ function EntryRow({
             <select className="field" value={entry.excavationArea} onChange={(e) => onFieldChange("excavationArea", e.target.value)}>
               <option value="">—</option>
               {excavationAreas.map((a) => (
-                <option key={a.id} value={a.code}>
-                  {a.code}
-                </option>
+                <option key={a.id} value={a.code} {...refOptionProps(a.code, a.name)} />
               ))}
             </select>
           </td>

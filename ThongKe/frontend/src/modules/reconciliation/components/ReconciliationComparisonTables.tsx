@@ -30,6 +30,8 @@ import { computeCommonSpans } from "../columns/reconSpans";
 import { groupMatchedIds } from "../columns/reconGroupMatch";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { nameValueCodeOptions } from "@/modules/dataentry/shared/smartEntryLogic";
+import type { ComboboxOption } from "@/components/ui/combobox-input";
 import {
   createReconciliationColumns,
   type ReconciliationColumnsMeta,
@@ -79,19 +81,21 @@ export const ReconciliationComparisonTables: React.FC<
     getOperatorDetails,
   } = masterData;
 
-  const availableCargoTypes = useMemo(() => {
-    return cargoTypeValues.length
-      ? cargoTypeValues
-      : ["Than", "Đá mi bụi", "Đá 2x4", "Đá 4x6", "Đất"];
-  }, [cargoTypeValues]);
-
-  const availableMaterials = useMemo(() => {
-    return materialValues.length
-      ? materialValues
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"): giá trị lưu vẫn là TÊN,
+  // danh sách "mã - tên", ô hiện mã (xem nameValueCodeOptions)
+  const rawCargoTypes = masterData.rawCargoTypes;
+  const availableCargoTypes = useMemo<(string | ComboboxOption)[]>(() => {
+    return rawCargoTypes.length
+      ? nameValueCodeOptions(rawCargoTypes)
       : cargoTypeValues.length
         ? cargoTypeValues
         : ["Than", "Đá mi bụi", "Đá 2x4", "Đá 4x6", "Đất"];
-  }, [materialValues, cargoTypeValues]);
+  }, [rawCargoTypes, cargoTypeValues]);
+
+  // danh mục Vật liệu không có mã → giữ tên; chưa có Vật liệu thì dùng Chủng loại hàng ("mã - tên" như trên)
+  const availableMaterials = useMemo(() => {
+    return materialValues.length ? materialValues : availableCargoTypes;
+  }, [materialValues, availableCargoTypes]);
 
   // ─── Local dirty edits per row ─────────────────────────────────────────
   const [dirtyRows, setDirtyRows] = useState<Map<string, ReconciliationItem>>(
@@ -265,10 +269,8 @@ export const ReconciliationComparisonTables: React.FC<
     clearDirtyRow(item.id);
     stopEdit(item.id);
   };
-  const receivingPointOptions = useMemo(
-    () => ((masterData as { receivingPointValues?: string[] }).receivingPointValues ?? []),
-    [masterData],
-  );
+  const rawReceivingPoints = masterData.rawReceivingPoints;
+  const receivingPointOptions = useMemo(() => nameValueCodeOptions(rawReceivingPoints ?? []), [rawReceivingPoints]);
 
   const [internalRowSelection, setInternalRowSelection] = useState<
     Record<string, boolean>
