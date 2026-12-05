@@ -60,6 +60,11 @@ const Report = new mongoose.Schema({
         type: Number,
         default: 0
     },
+    // Tấn vận chuyển của chuyến xe (than + đất, cùng hệ số với Tkm) — mẫu số cung độ bình quân = Σ Tkm / Σ tấn (utils/cron.js)
+    totalTonTransport: {
+        type: Number,
+        default: 0
+    },
     // Bản chụp (chốt) thông tin thiết bị / máy xúc / điểm xúc-đổ / vật liệu của chuyến khi lệnh hoàn thành, để báo cáo
     // cũ không đổi theo dữ liệu gốc (xem services/reportSnapshot.js). Dạng { at, editedAt, source, data }.
     // select:false: mặc định không nạp, nên mọi API không liên quan giữ nguyên kết quả; chỗ cần dùng phải

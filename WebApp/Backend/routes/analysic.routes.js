@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const { ROLE, JOB_TYPE } = require('../config/config');
 const { isFreezeEnabled } = require('../services/freezeConfig');
+const { cungDoSummary } = require('../services/cungDo');
 const { groupTripsVehicle, groupExcavator, groupProduction, groupTripsVehicleProduction, safeQuery } = require('../utils/reportGrouping'); // ⚠️ đường dẫn đúng tới function của bạn nhé
 const {
     runProductionUpdateBackground
@@ -263,11 +264,20 @@ router.get(
                 "totalProduction",
                 "SLD"
             );
+            // Cung độ bình quân = Σ Tkm / Σ tấn vận chuyển (services/cungDo.js); tấn vận chuyển do cron tính (totalTonTransport)
+            const tonSummaries = await summariseVehicleOrdersAggFull(
+                JOB_TYPE.VAN_HANH_XE,
+                selectedDate,
+                startOfMonth,
+                departmentId,
+                "totalTonTransport",
+                "TONVC"
+            );
 
             res.status(200).json({
                 status: 'success',
                 message: 'Tính sản lượng tổng hợp thành công',
-                data: [summaries], // Trả về SLD
+                data: [summaries, cungDoSummary(summaries, tonSummaries)], // SLD (Tkm) + CD (cung độ BQ, km)
             });
         } catch (err) {
             console.error(err);
