@@ -747,7 +747,7 @@ router.put("/:id", verifyToken, async (req, res, next) => {
         const message = {
           reopen: "Lệnh đã hoàn thành nên không thể mở lại hoặc đổi trạng thái.",
           expired:
-            "Lệnh đã hoàn thành quá 48 giờ nên đã bị khoá, không thể thêm hoặc sửa thông tin.",
+            "Lệnh đã hoàn thành quá thời hạn sửa nên đã bị khoá, không thể thêm hoặc sửa thông tin.",
           endTime: "Không được sửa giờ kết thúc của lệnh đã hoàn thành.",
         }[decision.reason];
         return res.status(409).send({

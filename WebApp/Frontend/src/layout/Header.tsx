@@ -719,14 +719,24 @@ export default function Header() {
             {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 1, ml: "auto", alignSelf: "flex-start", height: 54, flexShrink: 0 }}>
               {/* Thu / mở khu vực banner (ảnh nền + tên hệ thống); khi thu, logo hiện ở menu bên trái */}
-              <Tooltip title={bannerHidden ? "Mở banner" : "Thu banner (ẩn ảnh nền, logo hiện ở menu)"}>
-                <IconButton
+              <Tooltip title={bannerHidden ? "Mở lại khu vực banner" : "Ẩn khu vực banner (logo sẽ hiện ở menu)"}>
+                <Button
+                  size="small"
+                  variant="outlined"
                   onClick={() => setBannerHidden(!bannerHidden)}
                   aria-label={bannerHidden ? "Mở banner" : "Thu banner"}
-                  sx={{ color: "#64748b" }}
+                  startIcon={bannerHidden ? <KeyboardDoubleArrowDown /> : <KeyboardDoubleArrowUp />}
+                  sx={{
+                    color: HDR_BLUE,
+                    borderColor: alpha(HDR_BLUE, 0.4),
+                    textTransform: "none",
+                    fontWeight: 600,
+                    whiteSpace: "nowrap",
+                    "&:hover": { borderColor: HDR_BLUE, bgcolor: alpha(HDR_BLUE, 0.08) },
+                  }}
                 >
-                  {bannerHidden ? <KeyboardDoubleArrowDown /> : <KeyboardDoubleArrowUp />}
-                </IconButton>
+                  {bannerHidden ? "Mở banner" : "Thu banner"}
+                </Button>
               </Tooltip>
               {user?.role === RoleEnum.ADMIN && (
                 <Tooltip title="Hệ thống">
