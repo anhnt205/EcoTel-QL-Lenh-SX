@@ -1,3 +1,4 @@
+import { compareViNumeric } from "@/lib/collator";
 import RowsPerPage, { PageArrows, ROW_OPTIONS } from "@/components/table/RowsPerPage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -169,7 +170,7 @@ export function DesignListPage<T>({
       return active.every(([k, sel]) => sel.includes(colByKey.get(k)?.value(r) ?? ""));
     });
     const sc = colByKey.get(sortKey);
-    if (sc) list = [...list].sort((a, b) => sortDir * sc.value(a).localeCompare(sc.value(b), "vi", { numeric: true }));
+    if (sc) list = [...list].sort((a, b) => sortDir * compareViNumeric(sc.value(a), sc.value(b)));
     return list;
   }, [rows, columns, search, colFilters, sortKey, sortDir, extraSearch]);
 

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useDeferredValue } from "react";
+import { compareVi, compareViNumeric } from "@/lib/collator";
 import { isRodaStatus, loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { useAuthStore } from "@/stores/authStore";
 import type {
@@ -80,7 +81,17 @@ const isMatchedItem = (item: ReconciliationItem) => {
 const isKhop = (item: ReconciliationItem) => item.reconciliationStatus === "APPROVED" || isMatchedItem(item);
 
 /** Chữ để TÌM KIẾM của một dòng = chữ đang hiển thị ở MỌI cột của bảng (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở bảng"). */
+// Nhớ sẵn theo dòng (dòng mới sau mỗi lần tải là object mới → tự tính lại): gõ từng phím không dựng lại chữ của 11.000 dòng
+const searchTextCache = new WeakMap<ReconciliationItem, string>();
 const searchTextOf = (item: ReconciliationItem): string => {
+  let s = searchTextCache.get(item);
+  if (s === undefined) {
+    s = buildSearchText(item);
+    searchTextCache.set(item, s);
+  }
+  return s;
+};
+const buildSearchText = (item: ReconciliationItem): string => {
   const parts: string[] = [];
   for (const f of COMMON_SUB_FIELDS) {
     const v = f.render(item);
@@ -211,6 +222,8 @@ export const ReconciliationPage: React.FC = () => {
 
   // 2026-12-05: BỎ nút "Duyệt" tay hàng loạt (chủ dự án: "bỏ nút duyệt chuyến đi vì không cần nữa") — chuyến khớp (cặp 1–1
   // hoặc khớp TỔNG theo loại hàng) được hệ thống tự duyệt (ReconciliationService.autoApproveMatched).
+  // gõ ô tìm kiếm: ô chữ cập nhật ngay, bảng lọc theo sau (không khoá bàn phím khi nhiều dòng)
+  const kw = useDeferredValue(searchKeyword).toLowerCase().trim();
   const baseFilteredRaw = useMemo(() => {
     return rawItems.filter((item) => {
       if (selectedShifts.length > 0) {
@@ -222,25 +235,26 @@ export const ReconciliationPage: React.FC = () => {
         if (!selectedVehicles.includes(itemVehicle)) return false;
       }
       // tìm theo MỌI trường đang hiển thị ở bảng (2026-12-05)
-      const kw = searchKeyword.toLowerCase().trim();
       if (kw && !searchTextOf(item).includes(kw)) return false;
       return true;
     });
-  }, [rawItems, selectedShifts, selectedVehicles, searchKeyword]);
+  }, [rawItems, selectedShifts, selectedVehicles, kw]);
   // Xếp sẵn theo SỐ XE (so số tự nhiên: 96 < 100 < 101A), trong cùng xe theo Ngày, Ca, Máy xúc; rồi gộp nhóm (trừ khi Xem tách)
   const baseFilteredItems = useMemo(() => {
     const ck = (i: ReconciliationItem) => i.commonKey;
+    // 2026-12-05 (tải nhanh): Intl.Collator dùng chung thay localeCompare(…, "vi") — cùng thứ tự, nhanh ~30 lần
     const sorted = [...baseFilteredRaw].sort(
       (a, b) =>
-        String(ck(a).vehicleNo ?? "").localeCompare(String(ck(b).vehicleNo ?? ""), "vi", { numeric: true }) ||
+        compareViNumeric(String(ck(a).vehicleNo ?? ""), String(ck(b).vehicleNo ?? "")) ||
         (ck(a).year ?? 0) - (ck(b).year ?? 0) ||
         (ck(a).month ?? 0) - (ck(b).month ?? 0) ||
         (ck(a).day ?? 0) - (ck(b).day ?? 0) ||
-        String(ck(a).shift ?? "").localeCompare(String(ck(b).shift ?? ""), "vi", { numeric: true }) ||
-        String((a.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? "").localeCompare(
-          String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""), "vi", { numeric: true }) ||
+        compareViNumeric(String(ck(a).shift ?? ""), String(ck(b).shift ?? "")) ||
+        compareViNumeric(
+          String((a.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? ""),
+          String((b.backendRow as { excavatorName?: string } | undefined)?.excavatorName ?? "")) ||
         // 2026-12-04 (chủ dự án: "đầu tiên bạn phải gom theo loại hàng trước"): trong nhóm, các dòng CÙNG LOẠI HÀNG liền nhau
-        rowCargo(a).localeCompare(rowCargo(b), "vi"),
+        compareVi(rowCargo(a), rowCargo(b)),
     );
     return sorted;
   }, [baseFilteredRaw]);

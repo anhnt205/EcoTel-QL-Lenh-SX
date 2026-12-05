@@ -1,3 +1,4 @@
+import { compareVi, compareViNumeric } from "@/lib/collator";
 import RowsPerPage, { PageArrows, ROW_OPTIONS } from "@/components/table/RowsPerPage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -163,7 +164,7 @@ export function CatalogDesignPage({
 
   const filterKey = config.filterField?.key;
   const filterOptions = useMemo(
-    () => (filterKey ? [...new Set(allRows.map((r) => String(r[filterKey] ?? "")).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi")) : []),
+    () => (filterKey ? [...new Set(allRows.map((r) => String(r[filterKey] ?? "")).filter(Boolean))].sort(compareVi) : []),
     [allRows, filterKey],
   );
 
@@ -177,7 +178,7 @@ export function CatalogDesignPage({
     });
     if (sortKey) {
       list = [...list].sort(
-        (a, b) => sortDir * textOf(a, sortKey).localeCompare(textOf(b, sortKey), "vi", { numeric: true }),
+        (a, b) => sortDir * compareViNumeric(textOf(a, sortKey), textOf(b, sortKey)),
       );
     }
     return list;

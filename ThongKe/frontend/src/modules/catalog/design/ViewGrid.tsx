@@ -1,3 +1,4 @@
+import { compareViNumeric } from "@/lib/collator";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import DIcon from "./DIcon";
@@ -284,7 +285,7 @@ export default function ViewGrid<T>({
     if (!sort) return f;
     const m = sort.dir === "asc" ? 1 : -1;
     const st = sortTextOf ?? textOf;
-    return [...f].sort((a, b) => m * st(a, sort.key).localeCompare(st(b, sort.key), "vi", { numeric: true }));
+    return [...f].sort((a, b) => m * compareViNumeric(st(a, sort.key), st(b, sort.key)));
   }, [rows, filters, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const popValues = useMemo(
     () => (pop ? distinctSorted(rows.filter((r) => matches(r, pop.key)).map((r) => textOf(r, pop.key))) : []),

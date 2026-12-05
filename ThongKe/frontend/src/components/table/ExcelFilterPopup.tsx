@@ -1,3 +1,4 @@
+import { compareViNumeric } from "@/lib/collator";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -163,5 +164,5 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
 
 /** Giá trị khác nhau (đã sắp xếp theo tiếng Việt) của một danh sách chuỗi. */
 export function distinctSorted(list: string[]): string[] {
-  return Array.from(new Set(list)).sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+  return Array.from(new Set(list)).sort(compareViNumeric);
 }
