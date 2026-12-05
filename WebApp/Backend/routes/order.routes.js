@@ -38,6 +38,7 @@ const {
 } = require("../services/orderSnapshot");
 const { freezeOrder } = require("../services/orderFreeze");
 const { isFreezeEnabled } = require("../services/freezeConfig");
+const deviceStatusSync = require("../services/deviceStatusSync");
 
 router.get("/", verifyToken, async (req, res, next) => {
   try {
@@ -636,14 +637,21 @@ router.put("/:id", verifyToken, async (req, res, next) => {
 
     // 3. Xử lý logic trạng thái
     req.logger.info(`    - Trạng thái lệnh: ${status}`);
+    // Xe/máy của lệnh = phần tử cuối của device. Lệnh gửi kèm danh sách xe mới (đổi xe) thì xe MỚI là xe đang chạy.
+    const oldLastDevice = deviceStatusSync.lastDevice(order.device);
+    const newLastDevice =
+      body.device !== undefined ? deviceStatusSync.lastDevice(body.device) : oldLastDevice;
+    const deviceChanged =
+      body.device !== undefined && !deviceStatusSync.sameId(oldLastDevice, newLastDevice);
+    const operatingJob = deviceStatusSync.isOperatingJobType(order.job?.type);
     switch (status) {
       case STATUS_ORDER.INPROGRESS:
         if (!order.startTime) {
           updateObject.startTime = new Date();
         }
         updateObject.resumeTime = new Date();
-        if (order.device && order.device.length > 0) {
-          const lastDeviceId = order.device[order.device.length - 1];
+        if (newLastDevice) {
+          const lastDeviceId = newLastDevice;
           req.logger.info(`- Tìm thấy phương tiện: ${lastDeviceId}`);
           let deviceStatus = null;
 
@@ -701,40 +709,11 @@ router.put("/:id", verifyToken, async (req, res, next) => {
         }
         updateObject.endTime = new Date();
         updateObject.status = status;
-        if (order.device && order.device.length > 0) {
-          const lastDeviceId = order.device[order.device.length - 1];
-          req.logger.info(
-            `    - Giải phóng phương tiện cuối cùng: ${lastDeviceId}`,
-          );
-
-          if (order.job?.type) {
-            const type = order.job.type.toLowerCase();
-            if (
-              [
-                JOB_TYPE.VAN_HANH_XE,
-                JOB_TYPE.VAN_HANH_XUC,
-                JOB_TYPE.VAN_HANH_XE_PHUC_VU,
-                JOB_TYPE.VAN_HANH_KHOAN,
-                JOB_TYPE.VAN_HANH_GAT,
-                JOB_TYPE.VAN_HANH_BOM,
-                JOB_TYPE.VAN_HANH_SANG,
-                JOB_TYPE.SUA_CHUA_BAO_DUONG,
-              ]
-                .map((j) => j.toLowerCase())
-                .includes(type)
-            ) {
-              deviceStatus = STATUS_DEVICE.AVAILABLE;
-            }
-          }
-
-          if (deviceStatus) {
-            await Device.updateOne(
-              { _id: lastDeviceId },
-              { status: deviceStatus },
-            );
-            req.logger.info(
-              `✅ Device ${lastDeviceId} cập nhật sang ${deviceStatus}`,
-            );
+        // Giải phóng xe/máy: chỉ về Chờ khi KHÔNG còn lệnh khác đang nhận giữ nó (services/deviceStatusSync.js)
+        if (operatingJob) {
+          for (const dev of new Set([oldLastDevice, newLastDevice].filter(Boolean).map(String))) {
+            req.logger.info(`    - Giải phóng phương tiện cuối cùng: ${dev}`);
+            await deviceStatusSync.releaseDevice(dev, { excludeOrderIds: [id], logger: req.logger });
           }
         }
         if (
@@ -758,47 +737,33 @@ router.put("/:id", verifyToken, async (req, res, next) => {
       case STATUS_ORDER.CANCEL:
       case STATUS_ORDER.WARNING:
         updateObject.status = status;
-        if (order.device && order.device.length > 0) {
-          const lastDeviceId = order.device[order.device.length - 1];
-          req.logger.info(
-            `    - Giải phóng phương tiện cuối cùng: ${lastDeviceId}`,
-          );
-          let deviceStatus = null;
-
-          if (order.job?.type) {
-            const type = order.job.type.toLowerCase();
-            if (
-              [
-                JOB_TYPE.VAN_HANH_XE,
-                JOB_TYPE.VAN_HANH_XUC,
-                JOB_TYPE.VAN_HANH_XE_PHUC_VU,
-                JOB_TYPE.VAN_HANH_KHOAN,
-                JOB_TYPE.VAN_HANH_GAT,
-                JOB_TYPE.VAN_HANH_BOM,
-                JOB_TYPE.VAN_HANH_SANG,
-                JOB_TYPE.SUA_CHUA_BAO_DUONG,
-              ]
-                .map((j) => j.toLowerCase())
-                .includes(type)
-            ) {
-              deviceStatus = STATUS_DEVICE.AVAILABLE;
-            }
-          }
-
-          if (deviceStatus) {
-            await Device.updateOne(
-              { _id: lastDeviceId },
-              { status: deviceStatus },
-            );
-            req.logger.info(
-              `✅ Device ${lastDeviceId} cập nhật sang ${deviceStatus}`,
-            );
+        // Huỷ / báo lỗi: giải phóng xe/máy như kết thúc — chỉ về Chờ khi không còn lệnh khác đang nhận giữ nó
+        if (operatingJob) {
+          for (const dev of new Set([oldLastDevice, newLastDevice].filter(Boolean).map(String))) {
+            req.logger.info(`    - Giải phóng phương tiện cuối cùng: ${dev}`);
+            await deviceStatusSync.releaseDevice(dev, { excludeOrderIds: [id], logger: req.logger });
           }
         }
         break;
       default:
         updateObject.status = status;
         break;
+    }
+
+    // Đổi xe/máy trên lệnh ĐANG NHẬN: xe cũ rời lệnh (về Chờ nếu không còn lệnh khác giữ; không đè SC;BD/niêm cất),
+    // xe mới chạy lệnh (nhánh INPROGRESS ở trên đã đặt xe mới; ở đây lo trường hợp sửa lệnh không gửi kèm trạng thái).
+    if (deviceChanged && operatingJob && order.status === STATUS_ORDER.INPROGRESS) {
+      const effectiveStatus = status || order.status;
+      if (oldLastDevice) {
+        await deviceStatusSync.releaseDevice(oldLastDevice, {
+          excludeOrderIds: [id],
+          onlyIfInUse: true,
+          logger: req.logger,
+        });
+      }
+      if (newLastDevice && effectiveStatus === STATUS_ORDER.INPROGRESS && status !== STATUS_ORDER.INPROGRESS) {
+        await deviceStatusSync.markInUse(newLastDevice, { logger: req.logger });
+      }
     }
 
     // 4. Thực hiện cập nhật
@@ -952,7 +917,8 @@ router.delete(
 
       // Xóa các order và lấy lại để gửi thông báo
       const ordersToDelete = await Order.find({ _id: { $in: ids } })
-        .select("assignedTo")
+        .select("assignedTo status device job")
+        .populate("job", "type")
         .lean();
       const result = await Order.deleteMany({ _id: { $in: ids } });
 
@@ -964,6 +930,26 @@ router.delete(
       }
 
       req.logger.info(`✅ Đã xóa thành công ${result.deletedCount} bản ghi.`);
+
+      // Xoá lệnh ĐANG NHẬN: xe/máy của lệnh về Chờ nếu không còn lệnh khác giữ (không đè SC;BD / niêm cất)
+      const releasedDevices = new Set(
+        ordersToDelete
+          .filter(
+            (o) =>
+              o.status === STATUS_ORDER.INPROGRESS &&
+              deviceStatusSync.isOperatingJobType(o.job?.type),
+          )
+          .map((o) => deviceStatusSync.lastDevice(o.device))
+          .filter(Boolean)
+          .map(String),
+      );
+      for (const dev of releasedDevices) {
+        await deviceStatusSync.releaseDevice(dev, {
+          excludeOrderIds: ids,
+          onlyIfInUse: true,
+          logger: req.logger,
+        });
+      }
 
       // Gửi thông báo cho từng người phụ trách
       // Sử dụng Promise.all để gửi thông báo song song
@@ -1005,15 +991,27 @@ router.delete(
       const user = req.user;
       req.logger.info(`✅ ${user?.username} bắt đầu xóa lệnh`);
 
-      const order = await Order.findByIdAndDelete(req.params.id).populate(
-        "shiftReport",
-      );
+      const order = await Order.findByIdAndDelete(req.params.id)
+        .populate("shiftReport")
+        .populate("job", "type");
 
       if (!order) {
         req.logger.warn("⚠️ Lỗi 404 - Không tìm thấy lệnh để xóa.");
         return res
           .status(404)
           .send({ status: "error", message: "Không tìm thấy bản ghi để xóa" });
+      }
+
+      // Xoá lệnh ĐANG NHẬN: xe/máy của lệnh về Chờ nếu không còn lệnh khác giữ (không đè SC;BD / niêm cất)
+      if (
+        order.status === STATUS_ORDER.INPROGRESS &&
+        deviceStatusSync.isOperatingJobType(order.job?.type)
+      ) {
+        await deviceStatusSync.releaseDevice(deviceStatusSync.lastDevice(order.device), {
+          excludeOrderIds: [order._id],
+          onlyIfInUse: true,
+          logger: req.logger,
+        });
       }
 
       if (order.shiftReport) {
@@ -1281,7 +1279,11 @@ router.post("/scanWork", verifyToken, async (req, res, next) => {
     if (orderUpdate.status === STATUS_ORDER.INPROGRESS) {
       deviceStatus = STATUS_DEVICE.IN_USE;
     } else if (orderUpdate.status === STATUS_ORDER.COMPLETED) {
-      deviceStatus = STATUS_DEVICE.AVAILABLE;
+      // Chỉ về Chờ khi không còn lệnh khác đang nhận giữ xe này (services/deviceStatusSync.js)
+      deviceStatus = await deviceStatusSync.statusAfterRelease(deviceId, {
+        excludeOrderIds: [orderId],
+        logger: req.logger,
+      });
     }
     const device = await Device.findByIdAndUpdate(
       deviceId,
