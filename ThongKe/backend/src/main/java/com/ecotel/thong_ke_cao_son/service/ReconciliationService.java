@@ -139,6 +139,15 @@ public class ReconciliationService {
 
     public PageResponse<ReconciliationRowResponse> search(
             ReconciliationSearchRequest request, Pageable pageable) {
+        return pageRows(buildRows(request), request.getStatus(), pageable);
+    }
+
+    /**
+     * MỌI dòng đối chiếu của bộ lọc (khoảng ngày, ca, xe, máy xúc) theo phạm vi người đang đăng nhập, ĐÃ SẮP XẾP — chưa lọc
+     * trạng thái, chưa phân trang. Tách riêng (2026-12-06, "Chỗ đối chiếu ấn vào load vẫn chậm mất khoảng 3s… < 1s") để
+     * {@code ReconciliationRowsCache} giữ kết quả giữa các lần mở trang; danh sách trả về KHÔNG được sửa (dùng chung).
+     */
+    public List<ReconciliationRowResponse> buildRows(ReconciliationSearchRequest request) {
 
         List<TransportReportTrip> transportTrips = transportReportTripRepository.findForReconciliation(
                 request.getFromDate(), request.getToDate(), request.getShiftIds(), request.getDeviceIds());
@@ -216,6 +225,18 @@ public class ReconciliationService {
             }
         }
 
+        rows.sort(Comparator
+                .comparing(ReconciliationRowResponse::getReportDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ReconciliationRowResponse::getShiftName, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ReconciliationRowResponse::getVehicleCode, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ReconciliationRowResponse::getExcavatorName, Comparator.nullsLast(Comparator.naturalOrder())));
+        return java.util.Collections.unmodifiableList(rows);
+    }
+
+    /** Lọc trạng thái + phân trang trên danh sách dòng đã dựng (đã sắp xếp) của {@link #buildRows}. */
+    public static PageResponse<ReconciliationRowResponse> pageRows(
+            List<ReconciliationRowResponse> allRows, ApprovalStatus status, Pageable pageable) {
+        List<ReconciliationRowResponse> rows = allRows;
         // Lọc theo trạng thái duyệt của chuyến (status trên trip) — đọc thẳng từ
         // row đã dựng (buildRow đã gán transportStatus/excavationStatus), không
         // tự query lại từng dòng như trước.
@@ -231,8 +252,8 @@ public class ReconciliationService {
         // cặp — bên kia null) thì vẫn chỉ cần đúng bên đó APPROVED, không đòi
         // ghép cặp giả. Các trạng thái lọc khác (PENDING, REVISION_REQUESTED)
         // giữ nguyên OR — "còn ít nhất 1 bên ở trạng thái đó" vẫn đúng ý nghĩa.
-        if (request.getStatus() != null) {
-            ApprovalStatus filterStatus = request.getStatus();
+        if (status != null) {
+            ApprovalStatus filterStatus = status;
             rows = rows.stream().filter(row -> {
                 boolean transportMatch = row.getTransportStatus() == filterStatus;
                 boolean excavationMatch = row.getExcavationStatus() == filterStatus;
@@ -243,12 +264,6 @@ public class ReconciliationService {
                 return transportMatch || excavationMatch;
             }).collect(Collectors.toList());
         }
-
-        rows.sort(Comparator
-                .comparing(ReconciliationRowResponse::getReportDate, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ReconciliationRowResponse::getShiftName, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ReconciliationRowResponse::getVehicleCode, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(ReconciliationRowResponse::getExcavatorName, Comparator.nullsLast(Comparator.naturalOrder())));
 
         int start = (int) pageable.getOffset();
         int end = Math.min(start + pageable.getPageSize(), rows.size());

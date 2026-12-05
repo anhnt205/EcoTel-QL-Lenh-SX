@@ -4,6 +4,8 @@ import com.ecotel.thong_ke_cao_son.enums.LoadLevelType;
 import lombok.Builder;
 import lombok.Getter;
 
+// 2026-12-06 (Đối chiếu < 1s): bỏ trường null khỏi JSON — ~11.000 dòng, phần lớn chỉ có một bên → gói tin nhỏ hơn hẳn
+@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 @Getter
 @Builder
 public class ReconciliationTripDataResponse {

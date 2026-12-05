@@ -29,6 +29,41 @@ export const MSG_REQUEST_DEVICE_HOURS = "tk:request-device-hours";
 export const MSG_DEVICE_HOURS = "tk:device-hours";
 export const TK_FRAME_NAME = "tk-embed";
 
+// Token Thống kê nhớ trong bộ nhớ trang Điều phối (2026-12-06, "Chỗ đối chiếu ấn vào load vẫn chậm… < 1s"): mỗi lần khung
+// nạp lại (sang trang Điều phối khác rồi quay lại) Thống kê phải xin token trước khi tải dữ liệu — một vòng gọi máy chủ.
+// Giữ token còn hạn (gắn với ĐÚNG phiên Điều phối hiện tại: đổi tài khoản / đăng nhập lại → token Điều phối khác → xin mới).
+// Chỉ dùng lại tối đa 5 phút (token sống 8 giờ): đổi quyền / tạm dừng tài khoản vẫn có hiệu lực ở lần mở khung kế tiếp sau
+// tối đa 5 phút, như lúc chưa nhớ token.
+let tkTokenCache: { session: string | null; token: string; expiresAt: number } | null = null;
+const REUSE_MARGIN_MS = 60_000;
+const MAX_REUSE_MS = 5 * 60_000;
+
+// Khung xin token lần nữa ngay sau khi vừa nhận (thường do token bị từ chối → Thống kê xin lại) → bỏ qua bộ nhớ, xin mới.
+let lastServedAt = 0;
+const RETRY_WINDOW_MS = 15_000;
+
+export async function getTkToken(): Promise<string> {
+  const session = localStorage.getItem("token");
+  const now = Date.now();
+  const isRetry = now - lastServedAt < RETRY_WINDOW_MS;
+  lastServedAt = now;
+  if (!isRetry && tkTokenCache && tkTokenCache.session === session && tkTokenCache.expiresAt - REUSE_MARGIN_MS > now) {
+    return tkTokenCache.token;
+  }
+  const res = await api.get("/auth/tk-token");
+  const token = res.data?.data?.appToken;
+  const expiresIn = Number(res.data?.data?.expiresIn);
+  // expiresIn tính bằng giây (thiếu thì coi như 5 phút)
+  tkTokenCache = token
+    ? {
+        session,
+        token,
+        expiresAt: now + Math.min(MAX_REUSE_MS + REUSE_MARGIN_MS, Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn * 1000 : 0),
+      }
+    : null;
+  return token;
+}
+
 interface Props {
   /** đường dẫn bên trong Thống kê (kèm query), vd "/nhap-lieu/van-tai" */
   path: string;
@@ -128,11 +163,8 @@ const ThongKeFrame = ({ path, onPathChange, bottomGap = 0 }: Props) => {
 
       if (e.data?.type === MSG_REQUEST_TOKEN) {
         try {
-          const res = await api.get("/auth/tk-token");
-          frameWindow.postMessage(
-            { type: MSG_TOKEN, appToken: res.data?.data?.appToken },
-            window.location.origin,
-          );
+          const appToken = await getTkToken();
+          frameWindow.postMessage({ type: MSG_TOKEN, appToken }, window.location.origin);
         } catch (err: any) {
           frameWindow.postMessage(
             {

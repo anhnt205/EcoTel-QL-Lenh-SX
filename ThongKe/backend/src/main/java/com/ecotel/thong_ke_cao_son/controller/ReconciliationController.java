@@ -26,9 +26,11 @@ import java.util.List;
 @RequestMapping("/api/reconciliation")
 @RequirePermission(resource = "reconciliation")
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class ReconciliationController {
 
     private final ReconciliationService reconciliationService;
+    private final com.ecotel.thong_ke_cao_son.service.ReconciliationRowsCache rowsCache;
     private final com.ecotel.thong_ke_cao_son.service.ReconciliationSupplementService reconciliationSupplementService;
 
     @GetMapping
@@ -53,7 +55,12 @@ public class ReconciliationController {
         Pageable cleanPageable = all
                 ? PageRequest.of(0, Integer.MAX_VALUE)
                 : Pageable.ofSize(pageable.getPageSize()).withPage(pageable.getPageNumber());
-        return ApiResponse.success(reconciliationService.search(request, cleanPageable));
+        // 2026-12-06 (< 1s): dòng đã dựng lấy từ bộ nhớ đệm (dựng lại khi dữ liệu đổi) — xem ReconciliationRowsCache
+        long t0 = System.nanoTime();
+        var rows = rowsCache.rows(request);
+        var page = ReconciliationService.pageRows(rows, status, cleanPageable);
+        log.info("Đối chiếu: {} dòng ({} trả về) trong {} ms", rows.size(), page.getContent().size(), (System.nanoTime() - t0) / 1_000_000);
+        return ApiResponse.success(page);
     }
 
     /** Tổng số chuyến theo Ngày + Ca + Số xe + Máy xúc, so Vận tải với Khai thác (2026-11-30). */
