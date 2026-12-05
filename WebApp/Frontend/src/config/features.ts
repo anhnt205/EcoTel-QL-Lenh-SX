@@ -8,6 +8,13 @@
 // Phải bật cùng lúc với CATALOG_MASTER=thongke ở backend (xem catalogLock.js).
 export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta as any).env?.REACT_APP_TK_EMBED) === "true";
 
+// Menu "Thống kê sản lượng": mở phần mềm Thống kê ở TAB MỚI (chủ dự án yêu cầu 2026-12-06). Đổi địa chỉ khi build bằng
+// VITE_THONGKE_URL; mặc định là bản Thống kê đang chạy trên server.
+export const THONGKE_URL: string = (import.meta as any).env?.VITE_THONGKE_URL || "http://14.225.71.145:6883";
+export const openThongKe = () => {
+  window.open(THONGKE_URL, "_blank", "noopener,noreferrer");
+};
+
 // VITE_LEGACY_BACKEND=true: giao diện MỚI chạy trên backend CŨ (bản `main`, chưa có các API mới). Dùng khi chỉ nâng cấp giao
 // diện lên bản thật mà KHÔNG đổi backend/CSDL (2026-12-05, chủ dự án). Ẩn mọi phần cần API chỉ có ở backend mới:
 // bảng điều hành máy xúc, Năng suất PXVT (Google Sheet), lọc cột kiểu Excel của Lệnh sản xuất, danh mục Chức vụ,

@@ -846,7 +846,7 @@ const OrderFormAdd: React.FC<OrderFormProps> = ({
                         Hủy
                     </Button>
                     <Button type="submit" variant="contained">
-                        Thêm mới
+                        Tạo lệnh
                     </Button>
                 </Box>
             </Box>
