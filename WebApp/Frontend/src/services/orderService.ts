@@ -2,6 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import api from "../config/api.config";
 import { Device, Location, Material, Order } from "../types";
 import { Dayjs } from "dayjs";
+import { showConfirmAlert } from "../components/Alert";
+
+/** Vai trò của người đang đăng nhập (đọc từ bộ nhớ trình duyệt; lỗi/không có = không phải admin). */
+const currentRole = (): string => {
+  try {
+    return String(JSON.parse(localStorage.getItem("user") || "null")?.role || "").toLowerCase();
+  } catch {
+    return "";
+  }
+};
 
 const OrderService = {
   getAll: async (params?: Record<string, any>): Promise<any> => {
@@ -26,8 +36,24 @@ const OrderService = {
     return res.data;
   },
   update: async (data: Partial<Order>): Promise<any> => {
-    const res = await api.put(`/orders/${data?._id}`, data);
-    return res.data;
+    try {
+      const res = await api.put(`/orders/${data?._id}`, data);
+      return res.data;
+    } catch (err: any) {
+      // Lệnh đã hoàn thành quá 48 giờ bị khoá (máy chủ trả 409). CHỈ admin được mở khoá để sửa: hỏi xác nhận rồi gửi lại
+      // kèm forceEditFrozen (máy chủ kiểm lại vai trò và ghi lịch sử thay đổi). Người khác nhận thông báo lỗi như thường.
+      const body = err?.response?.data;
+      if (err?.response?.status === 409 && body?.reason && currentRole() === "admin") {
+        const ok = await showConfirmAlert(
+          `${body.message || "Lệnh đã bị khoá."}\nBạn là quản trị viên: mở khoá để sửa lệnh này? Thay đổi sẽ được ghi lịch sử.`,
+        );
+        if (ok.isConfirmed) {
+          const res = await api.put(`/orders/${data?._id}`, { ...data, forceEditFrozen: true });
+          return res.data;
+        }
+      }
+      throw err;
+    }
   },
   delete: async (ids: string[]): Promise<any> => {
     const res = await api.delete(`/orders`, { data: { ids } });

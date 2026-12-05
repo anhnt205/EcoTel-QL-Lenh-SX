@@ -673,9 +673,14 @@ const Orders: React.FC = () => {
       renderCell: (params: any) => (
         <IconButton
           color="primary"
+          // Lệnh đã hoàn thành: chỉ admin mở sửa (quá 48 giờ máy chủ khoá, admin xác nhận "mở khoá" mới lưu được)
           disabled={
             ![StatusOrderEnum.PENDING, StatusOrderEnum.WARNING].includes(
               params.row?.status,
+            ) &&
+            !(
+              user?.role === RoleEnum.ADMIN &&
+              params.row?.status === StatusOrderEnum.COMPLETED
             )
           }
           onClick={async () => {
