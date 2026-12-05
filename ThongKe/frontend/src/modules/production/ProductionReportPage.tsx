@@ -36,7 +36,8 @@ import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
 import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
-import CalculateProductionButton from "./CalculateProductionButton";
+import { AutoCalcNotice, PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
+import { DatePickerString } from "@/components/common/DatePickerString";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
 
@@ -80,9 +81,15 @@ const saveGrouping = (g: GroupingState) => {
  * Cột dùng chung với file Excel xuất ra.
  */
 export default function ProductionReportPage() {
-  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ
-  const startDate = ALL_TIME_FROM;
-  const endDate = ALL_TIME_TO;
+  // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ.
+  // 2026-12-05 ("Thêm chọn thời gian từ ngày đến ngày ở cạnh tải excel"): ô Từ ngày / Đến ngày (bỏ trống = tất cả) lọc
+  // bảng ở trình duyệt; vẫn tải MỘT lần toàn bộ (chung bộ nhớ đệm với Dashboard).
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const startDate = fromDate || ALL_TIME_FROM;
+  const endDate = toDate || ALL_TIME_TO;
+  // trạng thái tự tính (máy chủ tự tính khi duyệt / sửa danh mục) — có lượt tính mới thì bảng tự tải lại
+  const { data: autoStatus } = useAutoCalcStatus();
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -96,10 +103,20 @@ export default function ProductionReportPage() {
     saveGrouping(g);
   };
 
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["production-rows-by-date", startDate, endDate],
-    queryFn: () => productionService.rowsByDate(startDate, endDate),
+  const { data: allRows = [], isLoading } = useQuery({
+    queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
+    queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
   });
+  const rows = useMemo(
+    () =>
+      fromDate || toDate
+        ? allRows.filter((r) => {
+            const d = (r.productionDate ?? "").slice(0, 10);
+            return !!d && (!fromDate || d >= fromDate) && (!toDate || d <= toDate);
+          })
+        : allRows,
+    [allRows, fromDate, toDate],
+  );
 
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng), lưu theo từng bảng — như các bảng khác
   const layout = useTanstackLayout("production-report");
@@ -198,8 +215,15 @@ export default function ProductionReportPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <CalculateProductionButton />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-36">
+            <DatePickerString value={fromDate} onChange={setFromDate} placeholder="Từ ngày" allowClear />
+          </div>
+          <span className="text-xs text-gray-400">→</span>
+          <div className="w-36">
+            <DatePickerString value={toDate} onChange={setToDate} placeholder="Đến ngày" allowClear />
+          </div>
+          <RecalcIconButton from={fromDate} to={toDate} />
           <Button
             onClick={handleExport}
             size="sm"
@@ -210,6 +234,8 @@ export default function ProductionReportPage() {
           </Button>
         </div>
       </div>
+
+      <AutoCalcNotice statuses={autoStatus} from={fromDate} to={toDate} />
 
       {/* ══ 2. TABLE CARD ═══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">

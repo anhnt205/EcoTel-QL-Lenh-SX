@@ -131,6 +131,18 @@ export interface CalculationSummary {
   excludedTripCount?: number;
 }
 
+/** Kết quả tự tính một tháng — khớp `ProductionAutoRecalculateListener.MonthStatus` phía máy chủ. */
+export interface AutoCalcStatus {
+  /** yyyy-MM */
+  month: string;
+  ok: boolean;
+  /** lý do chưa tính được (ok=false), hoặc ghi chú (ok=true, vd tháng chưa có chuyến đã duyệt) */
+  message: string | null;
+  tripCount: number;
+  excludedTripCount: number;
+  at: string;
+}
+
 export interface ReportPeriodOption {
   id: number;
   year: number;
@@ -251,9 +263,12 @@ export const productionService = {
   ): Promise<CalculationSummary> =>
     unwrap(await api.post("/production/calculate", null, { params: { periodId, onlyApproved } })),
 
-  /** Tính sản lượng CHỦ ĐỘNG cho một tháng (yyyy-MM) — nút "Tính sản lượng" (2026-12-05). */
-  calculateMonth: async (month: string): Promise<CalculationSummary> =>
-    unwrap(await api.post("/production/calculate-month", null, { params: { month } })),
+  /** Icon làm mới: tính lại NGAY các tháng có chuyến đã duyệt trong khoảng ngày (bỏ trống = mọi tháng) — 2026-12-05. */
+  recalculate: async (fromDate?: string, toDate?: string): Promise<AutoCalcStatus[]> =>
+    unwrap(await api.post("/production/recalculate", null, { params: { fromDate: fromDate || undefined, toDate: toDate || undefined } })) ?? [],
+
+  /** Trạng thái lần tự tính gần nhất của từng tháng (tháng nào chưa tính được và vì sao). */
+  autoStatus: async (): Promise<AutoCalcStatus[]> => unwrap(await api.get("/production/auto-status")) ?? [],
 
   /** Chốt kỳ (QĐ-03) — đóng băng kết quả, chặn "Tính lại" cho tới khi mở khoá. */
   lockPeriod: async (periodId: number): Promise<ReportPeriodOption> =>

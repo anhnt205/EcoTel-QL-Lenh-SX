@@ -46,6 +46,27 @@ public class ProductionAutoRecalculateListener {
     /** Chạy từng tháng trong giao dịch MỚI — null trong test đơn vị thì chạy thẳng. */
     private final PlatformTransactionManager transactionManager;
 
+    /**
+     * Kết quả lần tự tính GẦN NHẤT của từng tháng (2026-12-05, chủ dự án bỏ nút tính: "Mọi thứ được cập nhật tự động tính")
+     * — để màn Sản lượng / Dashboard báo "tháng 12 chưa tính được vì thiếu STD…" thay vì chỉ ghi log máy chủ.
+     */
+    public record MonthStatus(String month, boolean ok, String message, int tripCount, int excludedTripCount,
+                              java.time.LocalDateTime at) {}
+
+    private final java.util.Map<YearMonth, MonthStatus> statuses = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Trạng thái tự tính của các tháng đã thử tính, tháng mới nhất trước. */
+    public java.util.List<MonthStatus> statuses() {
+        return statuses.entrySet().stream()
+                .sorted(java.util.Map.Entry.<YearMonth, MonthStatus>comparingByKey().reversed())
+                .map(java.util.Map.Entry::getValue)
+                .toList();
+    }
+
+    public MonthStatus statusOf(YearMonth month) {
+        return statuses.get(month);
+    }
+
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onApproved(ReconciliationApprovedEvent event) {
         recalculateForDates(event.getReportDates(), month -> true);
@@ -71,21 +92,36 @@ public class ProductionAutoRecalculateListener {
         }
     }
 
-    private void recalculateQuietly(YearMonth month) {
+    /**
+     * Tính lại MỘT tháng, nuốt lỗi (ghi trạng thái + log). {@code synchronized}: lượt tính sau khi duyệt (luồng request),
+     * lượt tự tính khi sửa danh mục (luồng nền) và nút làm mới KHÔNG chạy chồng nhau trên cùng dữ liệu kết quả.
+     */
+    public synchronized MonthStatus recalculateQuietly(YearMonth month) {
+        MonthStatus st;
         try {
             ProductionCalculationService.CalculationSummary s =
                     inNewTx(() -> productionCalculationService.calculateMonth(month));
-            log.info("Tự động tính sản lượng tháng {}: {} chuyến đã duyệt, bỏ qua {} chuyến chưa duyệt",
-                    month, s == null ? 0 : s.getTripCount(), s == null ? 0 : s.getExcludedTripCount());
+            int trips = s == null ? 0 : s.getTripCount();
+            int excluded = s == null ? 0 : s.getExcludedTripCount();
+            log.info("Tự động tính sản lượng tháng {}: {} chuyến đã duyệt, bỏ qua {} chuyến chưa duyệt", month, trips, excluded);
+            st = new MonthStatus(month.toString(), true, null, trips, excluded, java.time.LocalDateTime.now());
         } catch (PeriodNotFullyApprovedException e) {
             // Bình thường: tháng chưa có chuyến nào đã duyệt đối chiếu. KHÔNG log lỗi.
             log.debug("Tháng {} chưa có chuyến đã duyệt để tính: {}", month, e.getMessage());
+            st = new MonthStatus(month.toString(), true, e.getMessage(), 0, 0, java.time.LocalDateTime.now());
         } catch (BadRequestException e) {
             // Lỗi nghiệp vụ/dữ liệu THẬT (thiếu STD, tỷ trọng…) — phải thấy được để khai bổ sung.
-            log.error("Tự động tính sản lượng tháng {} thất bại (lỗi nghiệp vụ/dữ liệu): {}", month, e.getMessage());
+            MonthStatus prev = statuses.get(month);
+            if (prev == null || prev.ok() || !e.getMessage().equals(prev.message())) {
+                log.error("Tự động tính sản lượng tháng {} thất bại (lỗi nghiệp vụ/dữ liệu): {}", month, e.getMessage());
+            }
+            st = new MonthStatus(month.toString(), false, e.getMessage(), 0, 0, java.time.LocalDateTime.now());
         } catch (Exception e) {
             log.error("Lỗi không mong đợi khi tự động tính sản lượng tháng {}", month, e);
+            st = new MonthStatus(month.toString(), false, "Lỗi không mong đợi: " + e.getMessage(), 0, 0, java.time.LocalDateTime.now());
         }
+        statuses.put(month, st);
+        return st;
     }
 
     private <T> T inNewTx(Supplier<T> work) {

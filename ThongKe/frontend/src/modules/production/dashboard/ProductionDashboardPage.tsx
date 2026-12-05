@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { ALL_TIME_FROM, ALL_TIME_TO, cn } from "@/lib/utils";
 import { productionService } from "../productionService";
-import CalculateProductionButton from "../CalculateProductionButton";
+import { AutoCalcNotice, PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "../ProductionAutoCalc";
 import {
   DASH_METRICS,
   cumulativeSeries,
@@ -28,11 +28,12 @@ import "./dashboard3d.css";
  * dạng 3D." + "Để nền trắng nhé (cho đổi chế độ sáng tối)" + "Giữ lại 1 bảng lũy kế thôi. Theo ngày thì chọn trùng từ ngày
  * đến ngày là được. Thiết kế gọn để trong thành 1 màn không phải scroll".
  *
- * Bố cục (màn rộng ≥ 1280px gói trong ĐÚNG MỘT MÀN HÌNH): đầu trang + bộ lọc một hàng · 6 thẻ một hàng · bên trái tấm 3D
+ * Bố cục (khung ≥ 1024px — kể cả khi nhúng trong Điều phối cạnh thanh menu — gói trong ĐÚNG MỘT MÀN HÌNH): đầu trang +
+ * bộ lọc một hàng · 6 thẻ một hàng · bên trái tấm 3D
  * nghiêng (bảng sản lượng) trên biểu đồ lũy kế, bên phải kim cương khung lưới (mặt dán ảnh moong, nút sáng ở đỉnh, tự xoay);
  * đường chấm tròn (SVG) chạy từ kim cương tới từng dòng bảng. Màn hẹp: xếp dọc, cuộn bình thường, không vẽ đường nối.
  * Số liệu: GỌI THẬT /production/results/by-date (chung truy vấn với bảng Sản lượng thống kê) rồi cộng — dashboardMath.ts.
- * Chưa có số → nút "Tính sản lượng" ngay trên trang (cùng nút của bảng Sản lượng).
+ * Sản lượng TỰ TÍNH (ProductionAutoCalc.tsx): icon làm mới = tính ngay khoảng ngày đang xem; tháng chưa tính được → dòng báo.
  */
 
 /** Màu nhận diện từng chỉ tiêu — bảng màu phân loại, mỗi chế độ một bậc (sáng/tối). Chữ vẫn màu chữ. */
@@ -63,10 +64,12 @@ const todayIso = () => {
 export default function ProductionDashboardPage() {
   // GỌI THẬT API Sản lượng thống kê; cùng khoá truy vấn với bảng Sản lượng → mở qua lại không tải lại
   const { data: rows = [], isLoading, isError } = useQuery({
-    queryKey: ["production-rows-by-date", ALL_TIME_FROM, ALL_TIME_TO],
+    queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
     queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
     staleTime: 60_000,
   });
+  // máy chủ TỰ TÍNH (duyệt chuyến / sửa danh mục) — có lượt tính mới thì số liệu tự tải lại; tháng lỗi hiện dòng báo
+  const { data: autoStatus } = useAutoCalcStatus();
 
   const [dark, setDark] = useState(loadDark);
   const toggleTheme = () => {
@@ -122,13 +125,13 @@ export default function ProductionDashboardPage() {
     // màn rộng: đúng MỘT màn hình (100dvh), không cuộn; chế độ tối thêm "dark" để ô chọn/nút dùng sẵn kiểu tối
     <div
       className={cn(
-        "tkd-root p-3 md:p-4 flex flex-col gap-3 min-h-screen xl:h-[100dvh] xl:min-h-0 xl:overflow-hidden overflow-x-hidden",
+        "tkd-root p-3 md:p-4 flex flex-col gap-3 lg:gap-2 min-h-screen lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden overflow-x-hidden",
         dark && "is-dark dark",
       )}
     >
       {/* ── Đầu trang + bộ lọc: một hàng ───────────────────────────────── */}
       <section className="tkd-panel px-4 py-2.5 shrink-0">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="tkd-kicker !text-[10px]">◆ CAO SƠN · SẢN LƯỢNG THỐNG KÊ</div>
             {/* màu chữ đặt lại trong dashboard3d.css (tk-skin ép màu h1 bằng !important) */}
@@ -157,7 +160,7 @@ export default function ProductionDashboardPage() {
                 ))}
               </select>
             </Field>
-            <CalculateProductionButton defaultMonth={to.slice(0, 7)} />
+            <RecalcIconButton from={from} to={to} />
             <button type="button" onClick={toggleTheme} className="tkd-toggle" aria-pressed={dark} title="Đổi nền sáng / tối">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {dark ? "Sáng" : "Tối"}
@@ -170,13 +173,14 @@ export default function ProductionDashboardPage() {
               ? "Không tải được số liệu Sản lượng thống kê — thử tải lại trang."
               : from > to
                 ? "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này."
-                : "Sản lượng thống kê chưa có dòng nào (chưa tính, hoặc chưa có chuyến đã duyệt) — bấm \"Tính sản lượng\" để tính."}
+                : "Sản lượng thống kê chưa có dòng nào (chưa có chuyến đã duyệt, hoặc chưa tính được — xem dòng báo bên dưới)."}
           </p>
         )}
+        <AutoCalcNotice statuses={autoStatus} from={from} to={to} className="mt-1.5 !py-1.5 max-h-16 overflow-y-auto" />
       </section>
 
       {/* ── 6 thẻ gọn có màu: một hàng ────────────────────────────────── */}
-      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 shrink-0">
+      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 shrink-0">
         {summary.map((s) => {
           const Icon = METRIC_STYLE[s.metric.key].icon;
           const active = s.metric.key === metric.key;
@@ -213,11 +217,11 @@ export default function ProductionDashboardPage() {
         totalTrips={totalTrips}
         rowCount={shown.length}
         chart={
-          <div className="tkd-panel p-3 flex flex-col min-h-[220px] xl:min-h-0 xl:flex-1">
+          <div className="tkd-panel p-3 flex flex-col min-h-[220px] lg:min-h-0 lg:flex-1">
             <div className="tkd-kicker !text-[10px] mb-1 truncate">
               ◆ LŨY KẾ · {metric.label} ({metric.unit}) · {byShift ? `theo ca, ngày ${rangeLabel}` : `${monthly ? "theo tháng" : "theo ngày"}, ${rangeLabel}`}
             </div>
-            <div className="flex-1 min-h-[180px]">
+            <div className="flex-1 min-h-[180px] lg:min-h-[96px]">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={series} margin={{ top: 6, right: 10, left: 4, bottom: 0 }}>
                   <defs>
@@ -396,9 +400,9 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
   return (
     <section
       ref={wrapRef}
-      className="relative grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,7fr)_minmax(320px,4fr)] gap-4 xl:flex-1 xl:min-h-0"
+      className="relative grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,7fr)_minmax(320px,4fr)] gap-4 lg:flex-1 lg:min-h-0"
     >
-      <div className="flex flex-col gap-3 min-w-0 xl:min-h-0">
+      <div className="flex flex-col gap-3 min-w-0 lg:min-h-0">
         <div className="tkd-tilt-wrap min-w-0 relative z-[1] shrink-0">
           <div className="tkd-tilt">
             <div className="tkd-panel overflow-hidden">
@@ -453,7 +457,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
         {chart}
       </div>
 
-      <div ref={stageRef} className="tkd-stage min-h-[420px] xl:min-h-0">
+      <div ref={stageRef} className="tkd-stage min-h-[420px] lg:min-h-0">
         <Crystal />
         <span className="tkd-tag" style={{ left: "6%", top: "6%" }}>moong-cao-son</span>
         <span className="tkd-tag" style={{ right: "2%", top: "26%" }}>

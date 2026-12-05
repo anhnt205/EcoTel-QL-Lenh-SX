@@ -31,6 +31,8 @@ public class ProductionCalculationController {
     private final ProductionReportService reportService;
     private final SurveyCoefficientRepository coefficientRepository;
     private final AreaApplicationReportService areaApplicationReportService;
+    private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoCalcService autoCalcService;
+    private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener recalculateListener;
 
     /**
      * Tính lại toàn bộ một kỳ. Xoá kết quả cũ của kỳ trước khi tính.
@@ -46,22 +48,22 @@ public class ProductionCalculationController {
     }
 
     /**
-     * Tính sản lượng CHỦ ĐỘNG cho một THÁNG (2026-12-05, chủ dự án: "Chỗ sản lượng thêm nút tính. Ấn vào đó để chủ động
-     * tính") — cùng cách tính tự động sau khi Đối chiếu duyệt ({@link ProductionCalculationService#calculateMonth}): chỉ
-     * chuyến đã duyệt, thay kết quả cũ của tháng. Thiếu khai báo (STD, tỷ trọng…) → lỗi nghiệp vụ liệt kê đủ, không lưu.
+     * Nút LÀM MỚI (icon) — tính lại NGAY các tháng có chuyến đã duyệt trong khoảng ngày (bỏ trống = mọi tháng). 2026-12-05,
+     * chủ dự án: "Bỏ nút: Tính sản lượng … cho tính tự động … Thêm icon (refresh) tương đương chính là nút tính sản lượng".
+     * Cùng cách tính tự động sau khi Đối chiếu duyệt; trả trạng thái từng tháng (lỗi thiếu khai báo nằm trong {@code message}).
      * POST → quyền "Thêm" (c) của production (module Sản lượng thống kê).
-     *
-     * @param month dạng yyyy-MM
      */
-    @PostMapping("/calculate-month")
-    public ApiResponse<ProductionCalculationService.CalculationSummary> calculateMonth(@RequestParam String month) {
-        java.time.YearMonth ym;
-        try {
-            ym = java.time.YearMonth.parse(month);
-        } catch (java.time.format.DateTimeParseException e) {
-            throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException("Tháng không hợp lệ: " + month + " (cần dạng yyyy-MM)");
-        }
-        return ApiResponse.success(calculationService.calculateMonth(ym));
+    @PostMapping("/recalculate")
+    public ApiResponse<List<com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener.MonthStatus>> recalculate(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate) {
+        return ApiResponse.success(autoCalcService.recalculateRange(fromDate, toDate));
+    }
+
+    /** Trạng thái lần tự tính gần nhất của từng tháng (để màn hình báo tháng nào chưa tính được và vì sao). */
+    @GetMapping("/auto-status")
+    public ApiResponse<List<com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener.MonthStatus>> autoStatus() {
+        return ApiResponse.success(recalculateListener.statuses());
     }
 
     /** Phần đầu màn báo cáo: kỳ, thời điểm tính, và các tổng cộng của cả kỳ. */
