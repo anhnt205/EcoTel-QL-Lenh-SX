@@ -91,17 +91,15 @@ io.on("connection", (socket) => {
 });
 
 // Connect to MongoDB, rồi chuyển phân quyền cũ (3 cấp) sang mô hình 2 cấp một lần (services/permissionMigration.js)
-connectDB().then(() =>
+connectDB().then(() => {
   require("./services/permissionMigration")
     .migratePositionPermissions({ logger })
-    .catch((err) => logger.error(`❌ Chuyển đổi phân quyền thất bại: ${err.message}`)),
-);
-// Nạp cấu hình khoá dữ liệu admin đã đặt (Hệ thống > Khóa dữ liệu); lỗi nạp thì dùng biến môi trường/mặc định
-connectDB().then(() =>
+    .catch((err) => logger.error(`❌ Chuyển đổi phân quyền thất bại: ${err.message}`));
+  // Và nạp cấu hình khoá dữ liệu admin đã đặt (Hệ thống > Khóa dữ liệu); lỗi nạp thì dùng biến môi trường/mặc định
   dataLockConfig
     .loadFromDb()
-    .catch((err) => logger.error(`❌ Không nạp được cấu hình khoá dữ liệu: ${err.message}`)),
-);
+    .catch((err) => logger.error(`❌ Không nạp được cấu hình khoá dữ liệu: ${err.message}`));
+});
 
 // Middleware
 app.use(cors());
