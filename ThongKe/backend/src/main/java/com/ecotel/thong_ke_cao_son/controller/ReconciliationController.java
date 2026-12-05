@@ -15,6 +15,7 @@ import com.ecotel.thong_ke_cao_son.enums.ApprovalStatus;
 import com.ecotel.thong_ke_cao_son.service.ReconciliationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.*;
 
@@ -38,6 +39,7 @@ public class ReconciliationController {
             @RequestParam(required = false) List<Long> deviceIds,
             @RequestParam(required = false) List<Long> excavatorIds,
             @RequestParam(required = false) ApprovalStatus status,
+            @RequestParam(required = false, defaultValue = "false") boolean all,
             Pageable pageable) {
         ReconciliationSearchRequest request = new ReconciliationSearchRequest();
         request.setFromDate(fromDate);
@@ -46,7 +48,11 @@ public class ReconciliationController {
         request.setDeviceIds(deviceIds);
         request.setExcavatorIds(excavatorIds);
         request.setStatus(status);
-        Pageable cleanPageable = Pageable.ofSize(pageable.getPageSize()).withPage(pageable.getPageNumber());
+        // all=true: trả MỌI dòng trong MỘT lần gọi (2026-12-05, 6883 mở Đối chiếu ~30s). Trước đó giao diện tải lần lượt
+        // từng trang 2000 dòng (Spring giới hạn cỡ trang 2000) mà mỗi trang máy chủ lại tính lại TOÀN BỘ đối chiếu rồi mới cắt.
+        Pageable cleanPageable = all
+                ? PageRequest.of(0, Integer.MAX_VALUE)
+                : Pageable.ofSize(pageable.getPageSize()).withPage(pageable.getPageNumber());
         return ApiResponse.success(reconciliationService.search(request, cleanPageable));
     }
 

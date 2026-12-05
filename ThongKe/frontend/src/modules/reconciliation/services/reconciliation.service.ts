@@ -1,7 +1,7 @@
 import axiosInstance from '@/lib/axios';
 import { enteredByLabel, rodaLabel } from '@/modules/dataentry/shared/constants';
 import { API } from '@/constants/api-endpoint';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import type {
   DashboardResponse,
   FuelFilters,
@@ -175,23 +175,12 @@ export const reconciliationService = {
   ): Promise<PageResponse<ReconciliationRowResponse>> => {
     // Không chỉ định trang → TẢI HẾT mọi dòng trong khoảng ngày (2026-11-27: "chưa có dữ liệu đối chiếu cũng phải hiện hết lên").
     // Trước đây chỉ lấy MỘT trang 200 dòng rồi hiển thị → tháng có > 200 dòng (kể cả dòng chỉ có MỘT bên) bị mất phần sau.
-    // Máy chủ giới hạn 2000 dòng/trang (mặc định Spring) nên tải lần lượt từng trang 2000 rồi gộp.
-    if (params.page == null && params.size == null) {
-      const first = await reconciliationService.searchReconciliation({ ...params, page: 0, size: 2000 });
-      const all = [...(first?.content ?? [])];
-      const pages = Number((first as { totalPages?: number })?.totalPages ?? 1);
-      for (let p = 1; p < pages && p < 100; p++) {
-        const next = await reconciliationService.searchReconciliation({ ...params, page: p, size: 2000 });
-        all.push(...(next?.content ?? []));
-      }
-      return { ...first, content: all };
-    }
-    const queryParams: Record<string, any> = {
-      fromDate: params.fromDate,
-      toDate: params.toDate,
-      page: params.page ?? 0,
-      size: params.size ?? 2000,
-    };
+    // 2026-12-05 (6883 mở Đối chiếu ~30s): trước đây tải lần lượt từng trang 2000 dòng — mỗi trang máy chủ tính lại TOÀN BỘ
+    // đối chiếu (6 trang ≈ 6 lần tính + 13 MB). Nay gọi MỘT lần với all=true, máy chủ trả hết.
+    const loadAll = params.page == null && params.size == null;
+    const queryParams: Record<string, any> = loadAll
+      ? { fromDate: params.fromDate, toDate: params.toDate, all: true }
+      : { fromDate: params.fromDate, toDate: params.toDate, page: params.page ?? 0, size: params.size ?? 2000 };
     if (params.status) {
       queryParams.status = params.status;
     }
@@ -349,6 +338,10 @@ export function useReconciliationSearchQuery(params: ReconciliationSearchParams,
     queryKey: [RECONCILIATION_QUERY_KEY, params],
     queryFn: () => reconciliationService.searchReconciliation(params),
     enabled: enabled && Boolean(params.fromDate && params.toDate),
+    // quay lại trang trong 1 phút → hiện ngay dữ liệu đã tải (sửa/duyệt vẫn làm mới ngay qua invalidateQueries);
+    // đổi khoảng ngày → giữ bảng cũ trên màn hình tới khi dữ liệu mới về, không nháy trống
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
 }
 

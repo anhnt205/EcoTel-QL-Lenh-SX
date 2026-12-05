@@ -20,6 +20,7 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+        default_batch_fetch_size: 100
         format_sql: true      # bỏ ở production
     show-sql: false           # bật true khi cần debug query
   security:

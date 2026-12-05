@@ -162,35 +162,12 @@ export const ReconciliationPage: React.FC = () => {
   const updateTripsBulkMutation = useUpdateReconciliationTripsBulkMutation();
   const resubmitTripsMutation = useResubmitReconciliationTripsMutation();
 
-  // Map selected Shift names to Shift IDs for API
-  const shiftIds = useMemo(() => {
-    if (selectedShifts.length === 0) return undefined;
-    return rawShifts
-      .filter(
-        (s) =>
-          selectedShifts.includes(`Ca ${s.name}`) ||
-          selectedShifts.includes(String(s.name)),
-      )
-      .map((s) => s.id);
-  }, [selectedShifts, rawShifts]);
-
-  // Map selected Vehicle numbers to Device IDs for API
-  const deviceIds = useMemo(() => {
-    if (selectedVehicles.length === 0) return undefined;
-    return rawVehicles
-      .filter(
-        (v) =>
-          selectedVehicles.includes(v.code) ||
-          (v.vehicleNumber && selectedVehicles.includes(v.vehicleNumber)),
-      )
-      .map((v) => v.id);
-  }, [selectedVehicles, rawVehicles]);
-
-  const { data: apiResponse } = useReconciliationSearchQuery({
+  // 2026-12-05 (tải nhanh): KHÔNG gửi Ca / Số xe lên máy chủ nữa — đổi lọc Ca/Số xe trước đây tải lại TOÀN BỘ dữ liệu.
+  // Lọc hai thứ này ở trình duyệt (baseFilteredRaw bên dưới — vốn đã lọc lại y như vậy); khoá ghép cặp chứa Ca + Số xe
+  // nên ghép trên toàn bộ rồi lọc cho ra đúng các dòng như khi máy chủ lọc trước.
+  const { data: apiResponse, isFetching } = useReconciliationSearchQuery({
     fromDate: apiFromDate(startDate),
     toDate: apiToDate(endDate),
-    shiftIds,
-    deviceIds,
   });
 
   useEffect(() => {
@@ -1008,6 +985,11 @@ export const ReconciliationPage: React.FC = () => {
           </div>
         </div>
 
+        {isFetching && (
+          <div role="status" className="mb-2 text-xs text-blue-700 dark:text-blue-300">
+            Đang tải dữ liệu đối chiếu…
+          </div>
+        )}
         <ReconFilterContext.Provider value={reconFilterCtx}>
         <ReconciliationComparisonTables
           items={tableItems}

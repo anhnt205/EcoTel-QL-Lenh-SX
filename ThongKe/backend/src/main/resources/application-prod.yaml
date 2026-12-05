@@ -22,6 +22,8 @@ spring:
           batch_size: 50
         order_inserts: true
         order_updates: true
+        # nạp quan hệ LAZY (đơn vị của xe/máy xúc, người nhập…) theo lô 100 id/câu thay vì từng câu — 2026-12-05 tải nhanh Đối chiếu
+        default_batch_fetch_size: 100
     show-sql: false
 
   security:
