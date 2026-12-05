@@ -52,7 +52,7 @@ public class QuickProductionService {
     private final MatrixCatalogService matrixService;
 
     public record Row(
-            String date, String shift, String pxvt, String deviceManager, String excavator, String area, String kind,
+            Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String area, String kind,
             String unloadingPoint, String vehicleTypeRank, String vehicleCode, String unloadingFloor, String receivingFloor,
             String cargoType, Integer trips, Integer shiftVehicles, BigDecimal m3, BigDecimal ton, BigDecimal tkm,
             BigDecimal fuel) {}
@@ -113,7 +113,7 @@ public class QuickProductionService {
                 failed++;
                 issues.merge(reasonOf(e.getMessage()), 1, Integer::sum);
             }
-            rows.add(new Row(date, shift, code(v != null ? v.getDepartment() : null),
+            rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
                     code(t.getExcavator() != null ? t.getExcavator().getDepartment() : null),
                     t.getExcavator() != null ? t.getExcavator().getCode() : null,
                     t.getExcavationArea() != null ? t.getExcavationArea().getCode() : null,

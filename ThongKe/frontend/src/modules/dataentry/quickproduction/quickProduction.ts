@@ -13,6 +13,8 @@ export type QuickSide = "transport" | "mining";
 
 /** Một dòng số liệu đã tính (một chuyến). Trường chữ = giá trị để LỌC / GOM; trường số = giá trị để CỘNG. */
 export interface QuickProductionRow {
+  /** id chuyến (để liệt kê chi tiết) */
+  tripId?: number | null;
   /** yyyy-MM-dd */
   date: string;
   /** Ca (1, 2, 3…) */
@@ -196,6 +198,21 @@ export function pivot(rows: QuickProductionRow[], groupBy: DimKey): { lines: Piv
   const order = distinctValues(rows, groupBy);
   return { lines: order.map((k) => map.get(k)!).filter(Boolean), total };
 }
+
+/**
+ * Các dòng (chuyến) CẤU THÀNH một ô của bảng — như nhấp đúp ô PivotTable Excel (2026-12-06, chủ dự án: "khi ấn vào từng
+ * số liệu thì nó sẽ hiện lên các chuyến cấu thành lên số liệu đó"). `key` = null → dòng Tổng cộng (mọi dòng đang lọc).
+ */
+export function rowsOfGroup(rows: QuickProductionRow[], groupBy: DimKey, key: string | null): QuickProductionRow[] {
+  return key == null ? rows : rows.filter((r) => dimValue(r, groupBy) === key);
+}
+
+/** Cột của khung chi tiết chuyến: Ngày · Ca · Số xe đứng đầu, rồi các cột số, rồi các trường còn lại. */
+export const DETAIL_LEAD: DimKey[] = ["day", "shift", "vehicleCode"];
+export const DETAIL_REST: DimKey[] = [
+  "pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint",
+  "cargoType", "kind",
+];
 
 /** Hiển thị số kiểu PivotTable mẫu: 0 → "-", còn lại tách nghìn theo vi-VN. */
 export function formatMeasure(v: number, scale: number): string {

@@ -5,6 +5,7 @@ import {
   distinctValues,
   formatMeasure,
   pivot,
+  rowsOfGroup,
   SIDE_CONFIG,
   type QuickProductionRow,
 } from "../src/modules/dataentry/quickproduction/quickProduction";
@@ -44,6 +45,12 @@ describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
     expect(distinctValues(applyFilters(rows, f, "vehicleCode"), "vehicleCode")).toEqual(["468", "469"]);
     expect(distinctValues(rows, "pxvt")).toEqual(["PXVT1", "PXVT2", "(Trống)"]);
     expect(applyFilters(rows, f)).toHaveLength(1);
+  });
+
+  it("bấm một số → các chuyến cấu thành ô đó (null = Tổng cộng)", () => {
+    expect(rowsOfGroup(rows, "excavator", "P26.").map((r) => r.date)).toEqual(["2026-12-07", "2026-12-10"]);
+    expect(rowsOfGroup(rows, "day", "8")).toHaveLength(1);
+    expect(rowsOfGroup(rows, "day", null)).toHaveLength(rows.length);
   });
 
   it("hiển thị số: 0 → '-', tách nghìn kiểu Việt", () => {

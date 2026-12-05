@@ -1,18 +1,23 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Filter, FilterX, Table2, ChevronDown } from "lucide-react";
+import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
 import { cn } from "@/lib/utils";
 import {
+  DETAIL_LEAD,
+  DETAIL_REST,
   DIM_LABEL,
   MEASURES,
   SIDE_CONFIG,
   applyFilters,
+  dimValue,
   distinctValues,
   formatMeasure,
   pivot,
+  rowsOfGroup,
   type DimKey,
+  type MeasureKey,
   type QuickFilters,
   type QuickProductionRow,
   type QuickSide,
@@ -55,6 +60,10 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const table = useMemo(() => pivot(shown, groupBy), [shown, groupBy]);
   const activeCount = Object.keys(filters).length;
   const groupOptions: DimKey[] = useMemo(() => Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters])), [cfg]);
+
+  // ô đang xem chi tiết: key = giá trị nhóm (vd ngày "7"), null = dòng Tổng cộng
+  const [drill, setDrill] = useState<{ key: string | null } | null>(null);
+  const drillRows = useMemo(() => (drill ? rowsOfGroup(shown, groupBy, drill.key) : []), [drill, shown, groupBy]);
 
   const setFilter = (key: DimKey, values: string[] | null) =>
     setFilters((prev) => {
@@ -143,11 +152,13 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             Theo số liệu đã nhập, chưa cần duyệt Đối chiếu · <strong className="text-gray-800 dark:text-gray-200">{shown.length}</strong> dòng
           </span>
         </div>
+        {/* bảng tổng hợp (trái) + khung xem nhanh các chuyến cấu thành (phải, khi bấm một số) — 2026-12-06 */}
+        <div className={cn("grid gap-3 items-start", drill && "lg:grid-cols-2")}>
         <div className="overflow-auto max-h-[65vh] rounded-lg border border-gray-200 dark:border-gray-800">
           <table className="w-full text-xs border-collapse">
             <thead className="sticky top-0 z-[1]">
               <tr className="bg-blue-600 text-white">
-                <th className="px-3 py-2 text-left font-bold border-r border-blue-400/60 min-w-32">{DIM_LABEL[groupBy]}</th>
+                <th className="px-3 py-2 text-left font-bold border-r border-blue-400/60 min-w-24">{DIM_LABEL[groupBy]}</th>
                 {cfg.measures.map((m) => (
                   <th key={m} className="px-3 py-2 text-right font-bold border-r border-blue-400/60 last:border-r-0 whitespace-nowrap">
                     {MEASURES[m].label}
@@ -170,11 +181,29 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
                 </tr>
               ) : (
                 table.lines.map((l, i) => (
-                  <tr key={l.key} className={cn("border-b border-gray-100 dark:border-gray-800/60", i % 2 ? "bg-gray-50/60 dark:bg-gray-900/40" : "bg-white dark:bg-gray-950")}>
+                  <tr
+                    key={l.key}
+                    className={cn(
+                      "border-b border-gray-100 dark:border-gray-800/60",
+                      drill?.key === l.key
+                        ? "bg-blue-100 dark:bg-blue-900/50"
+                        : i % 2
+                          ? "bg-gray-50/60 dark:bg-gray-900/40"
+                          : "bg-white dark:bg-gray-950",
+                    )}
+                  >
                     <td className="px-3 py-1.5 font-medium text-gray-800 dark:text-gray-200 border-r border-gray-100 dark:border-gray-800">{l.key}</td>
                     {cfg.measures.map((m) => (
-                      <td key={m} className="px-3 py-1.5 text-right tabular-nums border-r border-gray-100 dark:border-gray-800 last:border-r-0">
-                        {formatMeasure(l.values[m], MEASURES[m].scale)}
+                      <td key={m} className="border-r border-gray-100 dark:border-gray-800 last:border-r-0 p-0">
+                        {/* bấm số → các chuyến cấu thành (như nhấp đúp ô PivotTable) */}
+                        <button
+                          type="button"
+                          onClick={() => setDrill({ key: l.key })}
+                          title="Bấm để xem các chuyến cấu thành số liệu này"
+                          className="w-full px-3 py-1.5 text-right tabular-nums hover:bg-blue-50 hover:text-blue-700 hover:underline dark:hover:bg-blue-950/40"
+                        >
+                          {formatMeasure(l.values[m], MEASURES[m].scale)}
+                        </button>
                       </td>
                     ))}
                   </tr>
@@ -186,8 +215,15 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
                 <tr className="bg-blue-50 dark:bg-blue-950/50 font-bold text-gray-900 dark:text-gray-100 border-t-2 border-blue-200 dark:border-blue-800">
                   <td className="px-3 py-2 border-r border-blue-100 dark:border-blue-900">Tổng cộng</td>
                   {cfg.measures.map((m) => (
-                    <td key={m} className="px-3 py-2 text-right tabular-nums border-r border-blue-100 dark:border-blue-900 last:border-r-0">
-                      {formatMeasure(table.total.values[m], MEASURES[m].scale)}
+                    <td key={m} className="border-r border-blue-100 dark:border-blue-900 last:border-r-0 p-0">
+                      <button
+                        type="button"
+                        onClick={() => setDrill({ key: null })}
+                        title="Bấm để xem tất cả các chuyến"
+                        className="w-full px-3 py-2 text-right tabular-nums font-bold hover:bg-blue-100 hover:underline dark:hover:bg-blue-900/50"
+                      >
+                        {formatMeasure(table.total.values[m], MEASURES[m].scale)}
+                      </button>
                     </td>
                   ))}
                 </tr>
@@ -195,10 +231,105 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             )}
           </table>
         </div>
+        {drill && (
+          <TripDetailPanel
+            onClose={() => setDrill(null)}
+            title={drill.key == null ? "Tất cả các chuyến" : `${DIM_LABEL[groupBy]}: ${drill.key}`}
+            rows={drillRows}
+            measures={cfg.measures}
+          />
+        )}
+        </div>
       </div>
     </div>
   );
 }
+
+/**
+ * Khung XEM NHANH bên phải: các chuyến cấu thành một ô (như sheet "Details" Excel tạo khi nhấp đúp ô PivotTable) —
+ * 2026-12-06, chủ dự án: "bảng danh sách để dạng preview bên phải nhé, nhìn cho khách quan".
+ */
+function TripDetailPanel({
+  onClose,
+  title,
+  rows,
+  measures,
+}: {
+  onClose: () => void;
+  title: string;
+  rows: QuickProductionRow[];
+  measures: MeasureKey[];
+}) {
+  const total = useMemo(() => pivot(rows, "month").total, [rows]);
+  const sorted = useMemo(
+    () => [...rows].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || String(a.shift ?? "").localeCompare(String(b.shift ?? "")) || (a.tripId ?? 0) - (b.tripId ?? 0)),
+    [rows],
+  );
+  return (
+    <section aria-label="Các chuyến cấu thành" className="rounded-lg border border-blue-200 dark:border-blue-900 bg-white dark:bg-gray-950 flex flex-col min-w-0 max-h-[65vh]">
+      <div className="flex items-start justify-between gap-2 px-3 py-2 border-b border-blue-100 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 rounded-t-lg">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-gray-900 dark:text-gray-100 truncate">Các chuyến cấu thành — {title}</div>
+          <div className="text-[11px] text-gray-500">{rows.length} dòng chuyến</div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng khung xem chuyến"
+          className="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-800"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+        <div className="flex-1 min-h-0 overflow-auto">
+          <table className="w-full text-xs border-collapse">
+            <thead className="sticky top-0 z-[1]">
+              <tr className="bg-blue-600 text-white">
+                {/* Ngày · Ca · Số xe → các cột số (nhìn ngay, không phải cuộn) → các trường còn lại */}
+                <th className="px-2 py-1.5 text-right font-bold">#</th>
+                {DETAIL_LEAD.map((d) => (
+                  <th key={d} className="px-2 py-1.5 text-left font-bold whitespace-nowrap">{DIM_LABEL[d]}</th>
+                ))}
+                {measures.map((m) => (
+                  <th key={m} className="px-2 py-1.5 text-right font-bold whitespace-nowrap">{MEASURES[m].label}</th>
+                ))}
+                {DETAIL_REST.map((d) => (
+                  <th key={d} className="px-2 py-1.5 text-left font-bold whitespace-nowrap">{DIM_LABEL[d]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((r, i) => (
+                <tr key={r.tripId ?? i} className={cn("border-b border-gray-100 dark:border-gray-800/60", i % 2 ? "bg-gray-50/60 dark:bg-gray-900/40" : "")}>
+                  <td className="px-2 py-1 text-right text-gray-400 tabular-nums">{i + 1}</td>
+                  {DETAIL_LEAD.map((d) => (
+                    <td key={d} className="px-2 py-1 whitespace-nowrap">{d === "day" ? dmyOf(r.date) : dimValue(r, d)}</td>
+                  ))}
+                  {measures.map((m) => (
+                    <td key={m} className="px-2 py-1 text-right tabular-nums">{formatMeasure(Number(r[m] ?? 0), MEASURES[m].scale)}</td>
+                  ))}
+                  {DETAIL_REST.map((d) => (
+                    <td key={d} className="px-2 py-1 whitespace-nowrap">{dimValue(r, d)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="sticky bottom-0">
+              <tr className="bg-blue-50 dark:bg-blue-950/50 font-bold border-t-2 border-blue-200 dark:border-blue-800">
+                <td className="px-2 py-1.5" colSpan={DETAIL_LEAD.length + 1}>Tổng cộng</td>
+                {measures.map((m) => (
+                  <td key={m} className="px-2 py-1.5 text-right tabular-nums">{formatMeasure(total.values[m], MEASURES[m].scale)}</td>
+                ))}
+                <td colSpan={DETAIL_REST.length} />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+    </section>
+  );
+}
+
+const dmyOf = (iso?: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
 
 /** Một ô lọc kiểu PivotTable: nhãn + nút "(Tất cả) ▾" mở hộp tick giá trị. */
 function FilterCell({
