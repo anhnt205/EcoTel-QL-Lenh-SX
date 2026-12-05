@@ -162,5 +162,19 @@ export function rangeSeries(rows: ProductionReportRow[], metric: DashMetric, fro
   return points;
 }
 
-export const formatNumber = (v: number, scale: number) =>
+/**
+ * Chuỗi LŨY KẾ cho biểu đồ duy nhất của Dashboard (2026-12-05: "Giữ lại 1 bảng lũy kế thôi. Theo ngày thì chọn trùng từ
+ * ngày đến ngày là được"): Từ ngày = Đến ngày → lũy kế theo CA trong ngày đó (Ca 1, Ca 1+2, …); khác → theo ngày/tháng.
+ */
+export function cumulativeSeries(rows: ProductionReportRow[], metric: DashMetric, from: string, to: string, shifts: string[]): SeriesPoint[] {
+  if (!from || from !== to) return rangeSeries(rows, metric, from, to, shifts);
+  let run = 0;
+  return shifts.map((s) => {
+    const total = rows.reduce((acc, r) => (dayOf(r) === from && String(r.shiftName ?? "") === s ? acc + metric.value(r) : acc), 0);
+    run += total;
+    return { key: s, label: `Ca ${s}`, total, cumulative: run } as SeriesPoint;
+  });
+}
+
+export const formatNumber =(v: number, scale: number) =>
   v.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: scale });

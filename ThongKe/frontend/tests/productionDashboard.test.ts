@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  cumulativeSeries,
   DASH_METRICS,
   defaultRange,
   filterRows,
@@ -61,5 +62,13 @@ describe("Dashboard sản lượng — cộng từ dòng Sản lượng thống 
     const m = rangeSeries(rows, trips, "2026-10-01", "2027-01-31", []);
     expect(m.map((p) => p.label)).toEqual(["10/2026", "11/2026", "12/2026", "01/2027"]);
     expect(m.map((p) => p.total)).toEqual([0, 9, 8, 0]);
+  });
+
+  it("một biểu đồ lũy kế: Từ ngày = Đến ngày → lũy kế theo ca trong ngày", () => {
+    const trips = DASH_METRICS.find((m) => m.key === "trips")!;
+    const s = cumulativeSeries(rows, trips, "2026-12-02", "2026-12-02", ["1", "2"]);
+    expect(s.map((p) => p.label)).toEqual(["Ca 1", "Ca 2"]);
+    expect(s.map((p) => p.cumulative)).toEqual([2, 3]);
+    expect(cumulativeSeries(rows, trips, "2026-12-01", "2026-12-02", ["1", "2"]).map((p) => p.cumulative)).toEqual([4, 7]);
   });
 });

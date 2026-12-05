@@ -1,31 +1,93 @@
-/* Dashboard sản lượng — giao diện tối kiểu "kim cương 3D" (2026-12-05, theo ảnh mẫu chủ dự án gửi). */
+/*
+ * Dashboard sản lượng — kiểu "kim cương 3D" (2026-12-05, theo ảnh mẫu chủ dự án gửi): bảng sản lượng là TẤM 3D nghiêng
+ * bên trái, kim cương khung lưới phát sáng (mặt dán ảnh moong Cao Sơn) bên phải, đường chấm tròn chạy giữa hai bên.
+ * Mặc định NỀN TRẮNG ("Để nền trắng nhé (cho đổi chế độ sáng tối)") — lớp `.is-dark` đổi sang tối.
+ */
 
 .tkd-root {
+  --bg: #f6f7fb;
+  --grid-line: rgba(98, 80, 214, 0.06);
+  --glow-a: rgba(98, 80, 214, 0.1);
+  --glow-b: rgba(42, 120, 214, 0.08);
+  --panel-bg: rgba(255, 255, 255, 0.92);
+  --panel-border: rgba(98, 80, 214, 0.18);
+  --panel-shadow: 0 18px 40px rgba(40, 30, 110, 0.12), 0 2px 6px rgba(40, 30, 110, 0.06);
+  --ink: #15123a;
+  --ink-2: #4c4870;
+  --ink-3: #8a87a8;
+  --kicker: #5b4bd0;
+  --row-bg: #f7f6ff;
+  --row-border: rgba(98, 80, 214, 0.14);
+  --row-hover: #eeebff;
+  --input-bg: #ffffff;
+  --edge: #6d5bd8;
+  --edge-glow: rgba(109, 91, 216, 0.55);
+  --face-tint: linear-gradient(170deg, rgba(255, 255, 255, 0.55), rgba(160, 145, 255, 0.25) 50%, rgba(98, 80, 214, 0.25));
+  --face-opacity: 0.78;
+  --orbit: rgba(98, 80, 214, 0.35);
+  --node: #6250d6;
+  --chart-grid: #e7e5f3;
+  --chart-ink: #6a6790;
+  --tooltip-bg: #ffffff;
+  --tooltip-border: #dcd7f5;
+  --surface-gap: #ffffff;
   background:
-    radial-gradient(1200px 600px at 30% 35%, rgba(124, 92, 255, 0.18), transparent 60%),
-    radial-gradient(900px 500px at 85% 10%, rgba(57, 135, 229, 0.12), transparent 60%),
-    linear-gradient(rgba(148, 130, 255, 0.05) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, rgba(148, 130, 255, 0.05) 1px, transparent 1px) 0 0 / 32px 32px,
-    #07051a;
+    radial-gradient(1000px 520px at 70% 35%, var(--glow-a), transparent 60%),
+    radial-gradient(800px 420px at 15% 10%, var(--glow-b), transparent 60%),
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--bg);
+  color: var(--ink);
+  color-scheme: light;
+}
+.tkd-root.is-dark {
+  --bg: #07051a;
+  --grid-line: rgba(148, 130, 255, 0.05);
+  --glow-a: rgba(124, 92, 255, 0.2);
+  --glow-b: rgba(57, 135, 229, 0.12);
+  --panel-bg: linear-gradient(160deg, rgba(30, 24, 66, 0.82), rgba(12, 10, 32, 0.9));
+  --panel-border: rgba(146, 128, 255, 0.3);
+  --panel-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  --ink: #f1efff;
+  --ink-2: #c3bde6;
+  --ink-3: #8d88b3;
+  --kicker: #b9adff;
+  --row-bg: rgba(14, 11, 36, 0.7);
+  --row-border: rgba(146, 128, 255, 0.18);
+  --row-hover: rgba(40, 32, 90, 0.6);
+  --input-bg: rgba(10, 8, 28, 0.85);
+  --edge: #d8ccff;
+  --edge-glow: rgba(185, 166, 255, 0.8);
+  --face-tint: linear-gradient(170deg, rgba(186, 164, 255, 0.35), rgba(70, 40, 160, 0.25) 45%, rgba(10, 6, 40, 0.45));
+  --face-opacity: 0.62;
+  --orbit: rgba(185, 168, 255, 0.4);
+  --node: #e4dcff;
+  --chart-grid: #2a2547;
+  --chart-ink: #a9a3c9;
+  --tooltip-bg: #15112b;
+  --tooltip-border: #3b3470;
+  --surface-gap: #0d0a1f;
   color-scheme: dark;
 }
 
-/* tk-skin.css ép màu h1 / h1+p (!important, nền sáng) — trang tối này đặt lại */
+/* tk-skin.css ép màu h1 / h1+p (!important) — trang này đặt lại theo chế độ sáng/tối */
 .tk-skin .tkd-root h1 {
-  color: #ffffff !important;
-  text-shadow: 0 0 18px rgba(164, 140, 255, 0.55);
+  color: var(--ink) !important;
 }
 .tk-skin .tkd-root h1 + p {
-  color: #a9a3c9 !important;
+  color: var(--ink-3) !important;
 }
+
+.tkd-ink { color: var(--ink); }
+.tkd-ink2 { color: var(--ink-2); }
+.tkd-ink3 { color: var(--ink-3); }
 
 .tkd-panel {
   position: relative;
   border-radius: 14px;
-  border: 1px solid rgba(146, 128, 255, 0.28);
-  background: linear-gradient(160deg, rgba(30, 24, 66, 0.78), rgba(12, 10, 32, 0.86));
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35) inset, 0 10px 30px rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(4px);
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  box-shadow: var(--panel-shadow);
 }
 
 .tkd-kicker {
@@ -33,16 +95,16 @@
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #b9adff;
+  color: var(--kicker);
 }
 
 .tkd-select,
 .tkd-input {
   height: 36px;
   border-radius: 8px !important;
-  border: 1px solid rgba(146, 128, 255, 0.35) !important;
-  background: rgba(10, 8, 28, 0.85) !important;
-  color: #e9e6ff !important;
+  border: 1px solid var(--panel-border) !important;
+  background: var(--input-bg) !important;
+  color: var(--ink) !important;
   font-size: 12px;
 }
 .tkd-select {
@@ -51,22 +113,36 @@
   width: 100%;
 }
 .tkd-select:focus,
-.tkd-input:focus-visible {
+.tkd-input:focus-visible,
+.tkd-toggle:focus-visible {
   outline: 2px solid #8b7bff;
   outline-offset: 1px;
+}
+.tkd-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: var(--input-bg);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 /* ── Thẻ gọn có màu ── */
 .tkd-tile {
-  --c: #9085e9;
+  --c: #6250d6;
   position: relative;
   border-radius: 12px;
-  padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
   background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c) 30%, transparent), transparent 60%),
-    linear-gradient(160deg, rgba(28, 22, 60, 0.9), rgba(12, 10, 30, 0.92));
-  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 18%, transparent);
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 62%),
+    var(--panel-bg);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--c) 14%, transparent);
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
   overflow: hidden;
 }
@@ -78,14 +154,13 @@
   bottom: 0;
   width: 3px;
   background: var(--c);
-  box-shadow: 0 0 10px var(--c);
 }
 .tkd-tile:hover {
   transform: translateY(-2px);
 }
 .tkd-tile.is-active {
   border-color: var(--c);
-  box-shadow: 0 0 0 1px var(--c), 0 0 26px color-mix(in srgb, var(--c) 40%, transparent);
+  box-shadow: 0 0 0 1px var(--c), 0 10px 26px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .tkd-tile-icon {
   display: inline-grid;
@@ -94,25 +169,55 @@
   height: 26px;
   border-radius: 8px;
   color: #fff;
-  background: color-mix(in srgb, var(--c) 70%, #0b0920);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--c) 60%, transparent);
+  background: var(--c);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--c) 45%, transparent);
 }
 
-/* ── Bảng sản lượng cạnh kim cương ── */
+/* ── Tấm 3D chứa bảng sản lượng (nghiêng như tấm "CLAUDE CODE" trong ảnh mẫu) ── */
+.tkd-tilt-wrap {
+  perspective: 1400px;
+  perspective-origin: 80% 50%;
+}
+.tkd-tilt {
+  transform-style: preserve-3d;
+  transition: transform 0.4s ease;
+}
+@media (min-width: 1280px) {
+  .tkd-tilt {
+    transform: rotateY(14deg) rotateX(3deg);
+    transform-origin: 0% 50%;
+  }
+  .tkd-tilt:hover {
+    transform: rotateY(6deg) rotateX(1deg);
+  }
+}
+.tkd-tilt .tkd-panel {
+  box-shadow: var(--panel-shadow), 0 0 0 1px color-mix(in srgb, var(--kicker) 10%, transparent);
+}
+.tkd-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--panel-border);
+  background: color-mix(in srgb, var(--kicker) 10%, transparent);
+  border-radius: 14px 14px 0 0;
+}
+
 .tkd-row {
-  --c: #9085e9;
+  --c: #6250d6;
   border-radius: 10px;
-  border: 1px solid rgba(146, 128, 255, 0.16);
-  background: rgba(14, 11, 36, 0.7);
+  border: 1px solid var(--row-border);
+  background: var(--row-bg);
   font-size: 13px;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .tkd-row:hover {
-  background: rgba(40, 32, 90, 0.55);
+  background: var(--row-hover);
 }
 .tkd-row.is-active {
   border-color: var(--c);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent), rgba(14, 11, 36, 0.7) 70%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 16%, transparent), var(--row-bg) 70%);
 }
 .tkd-row:focus-visible {
   outline: 2px solid #8b7bff;
@@ -123,52 +228,45 @@
   border-radius: 999px;
   flex: none;
   background: var(--c);
-  box-shadow: 0 0 8px var(--c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c) 70%, transparent);
 }
 
-/* ── Sân khấu kim cương ── */
+/* ── Sân khấu kim cương (không khung, nổi trên nền) ── */
 .tkd-stage {
-  background:
-    radial-gradient(closest-side at 50% 52%, rgba(139, 115, 255, 0.35), transparent 75%),
-    linear-gradient(160deg, rgba(26, 20, 60, 0.85), rgba(8, 6, 24, 0.92));
+  position: relative;
 }
 .tkd-crystal-wrap {
   position: absolute;
   inset: 0;
-  perspective: 900px;
-  perspective-origin: 50% 40%;
+  perspective: 1000px;
+  perspective-origin: 50% 38%;
 }
 .tkd-crystal {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 56%;
   width: 0;
   height: 0;
   transform-style: preserve-3d;
-  animation: tkd-spin 22s linear infinite;
+  animation: tkd-spin 24s linear infinite;
 }
 @keyframes tkd-spin {
-  from {
-    transform: rotateX(-14deg) rotateY(0deg);
-  }
-  to {
-    transform: rotateX(-14deg) rotateY(360deg);
-  }
+  from { transform: rotateX(-12deg) rotateY(0deg); }
+  to { transform: rotateX(-12deg) rotateY(360deg); }
 }
 .tkd-face {
   position: absolute;
   background-size: cover;
   background-position: center;
-  opacity: 0.92;
+  opacity: var(--face-opacity);
   backface-visibility: visible;
 }
 .tkd-face::before {
-  /* ánh tím pha lê phủ lên ảnh moong */
+  /* ánh pha lê phủ lên ảnh moong */
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(170deg, rgba(186, 164, 255, 0.35), rgba(70, 40, 160, 0.25) 45%, rgba(10, 6, 40, 0.45));
-  mix-blend-mode: screen;
+  background: var(--face-tint);
 }
 .tkd-face-top {
   transform-origin: 50% 100%;
@@ -183,68 +281,100 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  filter: drop-shadow(0 0 3px #b9a6ff);
+  overflow: visible;
 }
-.tkd-core {
-  /* lõi sáng giữa khối */
+.tkd-face-edge polygon {
+  stroke: var(--edge);
+  filter: drop-shadow(0 0 3px var(--edge-glow));
+}
+/* nút sáng ở các đỉnh — luôn quay mặt về người xem (xoay ngược với khối) */
+.tkd-node {
   position: absolute;
-  left: -6px;
-  top: -150px;
-  width: 12px;
-  height: 260px;
-  background: linear-gradient(180deg, transparent, rgba(214, 200, 255, 0.9), transparent);
-  filter: blur(6px);
-  transform: rotateY(0deg);
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+.tkd-node > i {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: radial-gradient(circle, #fff 0 30%, var(--node) 55%, transparent 72%);
+  box-shadow: 0 0 10px var(--edge-glow);
+  animation: tkd-counter 24s linear infinite;
+}
+@keyframes tkd-counter {
+  from { transform: rotateY(0deg) rotateX(12deg); }
+  to { transform: rotateY(-360deg) rotateX(12deg); }
 }
 .tkd-base {
-  /* bệ sáng dưới kim cương */
   position: absolute;
   left: 50%;
-  top: calc(46% + 150px);
+  top: calc(56% + 130px);
   width: 260px;
   height: 46px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(150, 120, 255, 0.55), transparent);
-  filter: blur(2px);
+  background: radial-gradient(closest-side, var(--edge-glow), transparent);
+  opacity: 0.6;
+  filter: blur(4px);
 }
 .tkd-orbit {
   position: absolute;
   left: 50%;
-  top: 46%;
+  top: 56%;
   border-radius: 50%;
-  border: 1px dashed rgba(185, 168, 255, 0.45);
-  transform-style: preserve-3d;
+  border: 1px dashed var(--orbit);
 }
+.tkd-orbit::before,
+.tkd-orbit::after {
+  /* chấm nhỏ chạy trên quỹ đạo */
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--node);
+  box-shadow: 0 0 8px var(--edge-glow);
+}
+.tkd-orbit::before { left: 12%; top: 14%; }
+.tkd-orbit::after { right: 6%; bottom: 30%; }
 .tkd-orbit-a {
-  width: 340px;
-  height: 340px;
-  margin: -170px 0 0 -170px;
-  animation: tkd-orbit-a 30s linear infinite;
+  width: 460px;
+  height: 460px;
+  margin: -230px 0 0 -230px;
+  animation: tkd-orbit-a 32s linear infinite;
 }
 .tkd-orbit-b {
-  width: 250px;
-  height: 250px;
-  margin: -125px 0 0 -125px;
+  width: 320px;
+  height: 320px;
+  margin: -160px 0 0 -160px;
   border-style: solid;
-  border-color: rgba(120, 180, 255, 0.35);
-  animation: tkd-orbit-b 18s linear infinite;
+  animation: tkd-orbit-b 20s linear infinite;
 }
 @keyframes tkd-orbit-a {
-  from {
-    transform: rotateX(74deg) rotateZ(0deg);
-  }
-  to {
-    transform: rotateX(74deg) rotateZ(360deg);
-  }
+  from { transform: rotateX(74deg) rotateZ(0deg); }
+  to { transform: rotateX(74deg) rotateZ(360deg); }
 }
 @keyframes tkd-orbit-b {
-  from {
-    transform: rotateX(68deg) rotateY(14deg) rotateZ(360deg);
-  }
-  to {
-    transform: rotateX(68deg) rotateY(14deg) rotateZ(0deg);
-  }
+  from { transform: rotateX(70deg) rotateY(12deg) rotateZ(360deg); }
+  to { transform: rotateX(70deg) rotateY(12deg) rotateZ(0deg); }
+}
+/* nhãn nhỏ lơ lửng quanh kim cương (như các thẻ trong ảnh mẫu) */
+.tkd-tag {
+  position: absolute;
+  z-index: 3;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  color: var(--ink-2);
+  box-shadow: var(--panel-shadow);
+  white-space: nowrap;
 }
 
 /* ── Đường chấm tròn "truyền dữ liệu" ── */
@@ -254,27 +384,23 @@
 }
 .tkd-link {
   fill: none;
-  stroke-width: 2.5;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-dasharray: 0.1 9;
-  opacity: 0.85;
+  opacity: 0.9;
   animation: tkd-flow 1.2s linear infinite;
 }
 @keyframes tkd-flow {
-  to {
-    stroke-dashoffset: -9.1;
-  }
-}
-.tkd-packet {
-  filter: drop-shadow(0 0 5px currentColor);
+  to { stroke-dashoffset: 9.1; }
 }
 .tkd-hub {
-  fill: #d8ccff;
-  filter: drop-shadow(0 0 8px #a48cff);
+  fill: var(--node);
+  filter: drop-shadow(0 0 8px var(--edge-glow));
 }
 
 @media (prefers-reduced-motion: reduce) {
   .tkd-crystal,
+  .tkd-node > i,
   .tkd-orbit,
   .tkd-link {
     animation: none;
