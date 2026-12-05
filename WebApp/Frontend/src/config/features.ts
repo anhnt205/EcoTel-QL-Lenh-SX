@@ -17,3 +17,6 @@ export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === 
 // Tab Hệ thống > "Cấu hình giao diện" (tên, logo, ảnh nền banner) + khởi tạo cấu hình giao diện từ /settings/branding cần API của backend
 // (có ở backend bản thật từ 2026-12-05). VITE_BRANDING_API=true hiện lại phần này dù VITE_LEGACY_BACKEND=true.
 export const NO_BRANDING = LEGACY_BACKEND && (import.meta as any).env?.VITE_BRANDING_API !== "true";
+
+// Tab Hệ thống > "Khóa dữ liệu" cần API /data-lock của backend (có ở backend bản thật từ 2026-12-05). VITE_DATALOCK_API=true hiện tab dù VITE_LEGACY_BACKEND=true.
+export const NO_DATALOCK = LEGACY_BACKEND && (import.meta as any).env?.VITE_DATALOCK_API !== "true";
