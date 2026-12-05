@@ -41,11 +41,15 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const [filters, setFilters] = useState<QuickFilters>({});
   const [groupBy, setGroupBy] = useState<DimKey>(cfg.groupBy);
 
-  const { data: rows = [], isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["quick-production", side, fromDate, toDate],
-    queryFn: () => quickProductionService.fetchRows(side, fromDate, toDate),
+    queryFn: () => quickProductionService.fetch(side, fromDate, toDate),
     enabled: Boolean(fromDate && toDate && fromDate <= toDate),
+    staleTime: 30_000,
   });
+  const rows = useMemo<QuickProductionRow[]>(() => data?.rows ?? [], [data]);
+  const issues = data?.issues ?? [];
+  const errorText = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
 
   const shown = useMemo(() => applyFilters(rows, filters), [rows, filters]);
   const table = useMemo(() => pivot(shown, groupBy), [shown, groupBy]);
@@ -112,6 +116,22 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         </div>
       </div>
 
+      {/* chuyến chưa tính được (thiếu danh mục…) — vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
+      {issues.length > 0 && (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 max-h-32 overflow-y-auto">
+          <div className="font-semibold mb-0.5">
+            {data?.failedTrips ?? 0} chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):
+          </div>
+          <ul className="list-disc pl-4">
+            {issues.map((it) => (
+              <li key={it.message}>
+                {it.message} <span className="text-amber-700 dark:text-amber-400">({it.count} chuyến)</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* ── Bảng ──────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -142,7 +162,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
                     {isLoading
                       ? "Đang tải…"
                       : isError
-                        ? "Không tải được số liệu sản lượng nhanh."
+                        ? errorText || "Không tải được số liệu sản lượng nhanh."
                         : rows.length === 0
                           ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
                           : "Không có dòng nào khớp bộ lọc."}

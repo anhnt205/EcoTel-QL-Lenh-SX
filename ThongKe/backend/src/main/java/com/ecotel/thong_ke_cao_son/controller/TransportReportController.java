@@ -42,6 +42,18 @@ public class TransportReportController {
     private final TransportReportRepository transportReportRepository;
     private final TransportReportExcelExporter transportReportExcelExporter;
     private final TransportReportExcelImporter transportReportExcelImporter;
+    private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
+
+    /**
+     * Tab "Sản lượng" của Nhập liệu Vận tải — sản lượng NHANH theo chuyến đã nhập, chưa cần duyệt Đối chiếu
+     * (2026-12-06). Mỗi chuyến một dòng; giao diện tự lọc / gom / cộng tổng. Xem QuickProductionService.
+     */
+    @GetMapping("/quick-production")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.Result> quickProduction(
+            @RequestParam LocalDate fromDate,
+            @RequestParam LocalDate toDate) {
+        return ApiResponse.success(quickProductionService.transport(fromDate, toDate));
+    }
 
     @PostMapping
     public ApiResponse<TransportReportResponse> create(@Valid @RequestBody TransportReportRequest request) {

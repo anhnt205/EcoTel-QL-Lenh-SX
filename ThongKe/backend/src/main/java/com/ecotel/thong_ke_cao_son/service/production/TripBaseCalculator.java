@@ -59,6 +59,33 @@ public class TripBaseCalculator {
     /** Danh mục Mô hình MỚI (theo chủng loại hàng + khu vực xúc + kỳ hiệu lực, giá trị theo Chủng loại xe) — 2026-11-27. */
     private final com.ecotel.thong_ke_cao_son.service.ModelPeriodService modelPeriodService;
 
+    /**
+     * Bộ nhớ tạm cho tra danh mục (Tỷ trọng, Mô hình, hệ số than/đá thải) trong MỘT lượt tính nhiều chuyến — CHỈ bật
+     * khi gọi qua {@link #withMemo} (sản lượng nhanh, 2026-12-06: hàng nghìn chuyến/tháng, mỗi chuyến 2–4 truy vấn trùng
+     * khoá). Lượt tính sản lượng chính thức không bật → hành vi không đổi.
+     */
+    private static final ThreadLocal<java.util.Map<String, Object>> MEMO = new ThreadLocal<>();
+
+    public static <T> T withMemo(java.util.function.Supplier<T> work) {
+        java.util.Map<String, Object> prev = MEMO.get();
+        MEMO.set(new java.util.HashMap<>());
+        try {
+            return work.get();
+        } finally {
+            if (prev == null) MEMO.remove(); else MEMO.set(prev);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T memo(String key, java.util.function.Supplier<T> load) {
+        java.util.Map<String, Object> m = MEMO.get();
+        if (m == null) return load.get();
+        if (m.containsKey(key)) return (T) m.get(key);
+        T v = load.get();
+        m.put(key, v);
+        return v;
+    }
+
     public TripBaseResult calculate(TransportReportTrip trip) {
         LocalDate date = productionDateOf(trip);
         CargoType cargoType = require(trip.getCargoType(), "Chủng loại hàng", trip);
@@ -71,7 +98,7 @@ public class TripBaseCalculator {
         // tỷ trọng đang dùng (AI), tỷ trọng ban đầu (CF), không quy ẩm (CC).
         Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
         Optional<DensityParameter> catalogDensity =
-                densityService.findEffective(cargoType.getId(), areaId, date);
+                memo("d|" + cargoType.getId() + "|" + areaId + "|" + date, () -> densityService.findEffective(cargoType.getId(), areaId, date));
 
         BigDecimal density = resolveDensity(trip, catalogDensity, cargoType, areaId, date);
         BigDecimal densityOriginal = catalogDensity.map(DensityParameter::getDensityWet).orElse(null);
@@ -95,7 +122,7 @@ public class TripBaseCalculator {
         // Hệ số "Than tke trừ đá" chỉ áp cho than sản xuất (docx dòng 315).
         // Nhân Hệ số KCS ÷ Hệ số Than TKE trừ đá của THÁNG sản xuất (danh mục Hệ số Than; chưa khai = 1).
         BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct)
-                ? coalCoefficientService.tonMultiplier(java.time.YearMonth.from(date)) : null;
+                ? memo("c|" + java.time.YearMonth.from(date), () -> coalCoefficientService.tonMultiplier(java.time.YearMonth.from(date))) : null;
         BigDecimal totalTon = computeTotalTon(totalM3, density, wasteRock, deduction, coal, coalCoefficient);
         BigDecimal totalTkm = computeTotalTkm(trip, weighed, totalTon);
 
@@ -195,7 +222,7 @@ public class TripBaseCalculator {
             return BigDecimal.ZERO;
         }
         Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
-        return wasteRockCoefficientService.coefficientFor(areaId, java.time.YearMonth.from(date))
+        return memo("w|" + areaId + "|" + java.time.YearMonth.from(date), () -> wasteRockCoefficientService.coefficientFor(areaId, java.time.YearMonth.from(date)))
                 .map(divisor -> wasteRockTon.divide(divisor, 6, RoundingMode.HALF_UP))
                 .orElse(null);
     }
@@ -235,7 +262,7 @@ public class TripBaseCalculator {
         Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
         if (modelPeriodService != null) {
             Optional<com.ecotel.thong_ke_cao_son.model.ModelPeriod> period =
-                    modelPeriodService.findEffective(cargoType.getId(), areaId, date);
+                    memo("m|" + cargoType.getId() + "|" + areaId + "|" + date, () -> modelPeriodService.findEffective(cargoType.getId(), areaId, date));
             if (period.isPresent()) {
                 return com.ecotel.thong_ke_cao_son.service.ModelPeriodService.valueFor(period.get(), vehicle.getCode(), vehicleTypeCode)
                         .orElseThrow(() -> missing(trip, "danh mục Mô hình (chủng loại hàng \"" + cargoType.getCode()

@@ -1,0 +1,87 @@
+package com.ecotel.thong_ke_cao_son.service.production;
+
+import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
+import com.ecotel.thong_ke_cao_son.model.Device;
+import com.ecotel.thong_ke_cao_son.model.Shift;
+import com.ecotel.thong_ke_cao_son.model.TransportReport;
+import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
+import com.ecotel.thong_ke_cao_son.service.MatrixCatalogService;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * 2026-12-06 — sản lượng NHANH Vận tải (tab "Sản lượng" của Nhập liệu Vận tải), mẫu PivotTable NSDX của VT.xlsx:
+ * mỗi chuyến một dòng; Ca xe = 1 ở dòng đầu của mỗi (ngày, ca, số xe); chuyến thiếu danh mục vẫn có dòng, lý do gom lại.
+ */
+class QuickProductionServiceTest {
+
+    private final TripBaseCalculator base = mock(TripBaseCalculator.class);
+    private final FuelCalculator fuel = mock(FuelCalculator.class);
+    private final MatrixCatalogService matrix = mock(MatrixCatalogService.class);
+    private final QuickProductionService service = new QuickProductionService(null, base, fuel, matrix);
+
+    private static TransportReportTrip trip(long id, LocalDate date, int shift, String vehicle, int trips) {
+        Shift s = new Shift();
+        s.setName(shift);
+        Device v = new Device();
+        v.setCode(vehicle);
+        TransportReport h = new TransportReport();
+        h.setReportDate(date);
+        h.setShift(s);
+        h.setVehicle(v);
+        TransportReportTrip t = new TransportReportTrip();
+        t.setId(id);
+        t.setTransportReport(h);
+        t.setTripCount(trips);
+        return t;
+    }
+
+    @Test
+    void oneRowPerTripWithShiftVehicleFlagAndIssues() {
+        LocalDate d = LocalDate.of(2026, 11, 7);
+        TransportReportTrip a = trip(1, d, 1, "468", 2);
+        TransportReportTrip b = trip(2, d, 1, "468", 3);   // cùng xe, cùng ca → Ca xe 0
+        TransportReportTrip c = trip(3, d, 2, "468", 1);   // ca khác → Ca xe 1
+        TransportReportTrip bad = trip(4, d, 1, "469", 4); // thiếu Mô hình
+        when(base.calculate(a)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("65")).totalTon(new BigDecimal("77.48")).totalTkm(new BigDecimal("306.046")).build());
+        when(base.calculate(b)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("97.5")).totalTon(new BigDecimal("116.22")).totalTkm(new BigDecimal("319.6")).build());
+        when(base.calculate(c)).thenReturn(TripBaseResult.builder().acceptanceProduct("THAN SX").coal(true)
+                .totalM3(new BigDecimal("10")).totalTon(new BigDecimal("15")).totalTkm(new BigDecimal("50")).build());
+        when(base.calculate(bad)).thenThrow(new BadRequestException("Chuyến id=4: chưa khai danh mục Mô hình cho \"NKSXLĐ\""));
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới")); // thiếu lưới → NL trống
+
+        QuickProductionService.Result r = service.compute(List.of(a, b, c, bad));
+
+        assertEquals(4, r.rows().size());
+        assertEquals(List.of(1, 0, 1, 1), r.rows().stream().map(QuickProductionService.Row::shiftVehicles).toList());
+        assertEquals(new BigDecimal("65"), r.rows().get(0).m3());
+        assertEquals("DAT", r.rows().get(0).kind());
+        assertEquals("THAN", r.rows().get(2).kind());
+        assertEquals("2026-11-07", r.rows().get(0).date());
+        assertEquals("1", r.rows().get(0).shift());
+        assertNull(r.rows().get(0).fuel());
+        // chuyến lỗi: vẫn có Số chuyến, cột tính trống, lý do bỏ tiền tố "Chuyến id=…"
+        assertEquals(4, r.rows().get(3).trips());
+        assertNull(r.rows().get(3).m3());
+        assertEquals(1, r.failedTrips());
+        assertEquals("chưa khai danh mục Mô hình cho \"NKSXLĐ\"", r.issues().get(0).message());
+    }
+
+    @Test
+    void reasonStripsTripPrefix() {
+        assertEquals("abc", QuickProductionService.reasonOf("Chuyến id=123: abc"));
+        assertEquals("xyz", QuickProductionService.reasonOf("xyz"));
+    }
+}
