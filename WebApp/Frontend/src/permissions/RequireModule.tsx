@@ -4,7 +4,7 @@ import { useAtom } from "jotai";
 import { userAtom } from "../atoms/userAtoms";
 import { hasPermission, permissionMode } from "./access";
 import { canSeeThongKe } from "../layout/thongkeMenu";
-import { LEGACY_BACKEND } from "../config/features";
+import { HIDDEN_MODULES, LEGACY_BACKEND } from "../config/features";
 
 interface Props {
   /** khoá module (config/modules.js); "tk" = có xem ít nhất một màn Thống kê */
@@ -17,8 +17,8 @@ interface Props {
 // lớp bảo vệ thật nằm ở backend (middleware/permission.js, quyền token Thống kê).
 const RequireModule = ({ module, children }: Props) => {
   const [user] = useAtom(userAtom);
-  // Backend cũ chưa có danh mục Chức vụ: chặn cả khi gõ thẳng đường dẫn
-  if (LEGACY_BACKEND && module === "official-positions") {
+  // Backend cũ chưa có danh mục Chức vụ; module bị ẩn ở bản này (VITE_HIDE_MODULES): chặn cả khi gõ thẳng đường dẫn
+  if ((LEGACY_BACKEND && module === "official-positions") || HIDDEN_MODULES.has(module)) {
     return (
       <Box sx={{ p: 4, textAlign: "center" }}>
         <Typography variant="h5" gutterBottom>

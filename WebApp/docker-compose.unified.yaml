@@ -63,6 +63,8 @@ services:
         # Bật menu/khung Thống kê trong giao diện Điều phối (xem Frontend/src/config/features.ts). Thiếu biến này thì
         # giao diện Điều phối như cũ, KHÔNG có menu Thống kê.
         VITE_TK_EMBED: ${VITE_TK_EMBED:-true}
+        # Module ẩn hẳn khỏi menu (vd "dashboard,orders" ở 6883); rỗng = không ẩn gì
+        VITE_HIDE_MODULES: ${VITE_HIDE_MODULES:-}
     environment:
       - TZ=Asia/Ho_Chi_Minh
     restart: unless-stopped

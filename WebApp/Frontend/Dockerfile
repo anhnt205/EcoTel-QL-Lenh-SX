@@ -27,7 +27,10 @@ ARG VITE_MAP_API_KEY
 ARG VITE_TK_EMBED
 # "true" = giao diện mới chạy trên backend CŨ (bản main): ẩn các phần cần API mới (xem src/config/features.ts)
 ARG VITE_LEGACY_BACKEND
+# vd "dashboard,orders" = ẩn module khỏi menu + chặn đường dẫn (bản 6883); bỏ trống = không ẩn gì
+ARG VITE_HIDE_MODULES
 RUN env ${VITE_BASE_API:+VITE_BASE_API="$VITE_BASE_API"} \
+        ${VITE_HIDE_MODULES:+VITE_HIDE_MODULES="$VITE_HIDE_MODULES"} \
         ${VITE_TK_EMBED:+VITE_TK_EMBED="$VITE_TK_EMBED"} \
         ${VITE_LEGACY_BACKEND:+VITE_LEGACY_BACKEND="$VITE_LEGACY_BACKEND"} \
         ${VITE_SOCKET_API:+VITE_SOCKET_API="$VITE_SOCKET_API"} \

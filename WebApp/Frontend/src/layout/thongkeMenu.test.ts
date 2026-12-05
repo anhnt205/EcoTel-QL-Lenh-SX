@@ -4,6 +4,7 @@ import {
   canSeeTkItem,
   canSeeTkModule,
   CATALOG_PATHS_MOVED_TO_TK,
+  firstMenuPath,
   TK_OUTPUT_ROUTE,
   TK_OUTPUT_TABS,
   TK_CATALOG_GROUPS,
@@ -13,6 +14,7 @@ import {
   tkPageRoute,
 } from "./thongkeMenu";
 import { allowAction, allowModule, canUseWeb, hasPermission, permissionMode, setAction, showModule } from "../permissions/access";
+import { parseHiddenModules } from "../config/features";
 
 // người dùng chưa cấu hình quyền mới (chạy theo vai trò cũ)
 const legacy = (role: string) => ({ role, permissionMode: "legacy", permissions: {} });
@@ -205,6 +207,31 @@ describe("admin giữ đúng menu cũ", () => {
     expect(allowModule(admin, "my-tasks", ["manager"])).toBe(false);
     expect(allowModule(admin, "system", ["admin"])).toBe(true);
     expect(showModule(admin, "dashboard")).toBe(true);
+  });
+});
+
+// 2026-12-05 — "Bỏ menu tổng quan và lệnh sản xuất khỏi 6883" (VITE_HIDE_MODULES=dashboard,orders chỉ ở bản 6883)
+describe("ẩn module theo bản build (VITE_HIDE_MODULES)", () => {
+  const hidden = parseHiddenModules(" dashboard, orders ,");
+  test("đọc danh sách module, bỏ khoảng trắng/ô rỗng; không đặt biến = không ẩn gì", () => {
+    expect([...hidden]).toEqual(["dashboard", "orders"]);
+    expect(parseHiddenModules(undefined).size).toBe(0);
+    expect(parseHiddenModules("").size).toBe(0);
+  });
+  test("module bị ẩn không hiện với ai, kể cả admin; module khác như cũ", () => {
+    const admin = { role: "admin", permissionMode: "full", permissions: {} };
+    for (const u of [admin, legacy("manager"), custom("employee", { orders: { r: true }, dashboard: { r: true } })]) {
+      expect(showModule(u, "dashboard", hidden)).toBe(false);
+      expect(showModule(u, "orders", hidden)).toBe(false);
+    }
+    expect(showModule(admin, "dashboard", parseHiddenModules(""))).toBe(true);
+  });
+  test("'/' chuyển sang mục menu đầu tiên người dùng thấy", () => {
+    expect(firstMenuPath(legacy("admin"))).toBe(tkPageRoute("/nhap-lieu/khai-thac"));
+    expect(firstMenuPath(custom("employee", { "tk-reconciliation": { r: true } }))).toBe(tkPageRoute("/nhap-lieu/doi-chieu"));
+    expect(firstMenuPath(custom("employee", { "tk-trip-report": { r: true } }))).toBe(TK_OUTPUT_ROUTE);
+    expect(firstMenuPath(custom("employee", { departments: { r: true } }))).toBe("/departments");
+    expect(firstMenuPath(custom("employee", {}))).toBe("/notifications");
   });
 });
 

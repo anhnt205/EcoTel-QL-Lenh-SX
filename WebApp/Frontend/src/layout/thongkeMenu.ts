@@ -247,6 +247,16 @@ export const canSeeTkModule = (user: any, module: string) => allowModule(user, m
 export const canSeeTkItem = (user: any, item: TkMenuItem) =>
   (item.anyModule || [item.module]).some((m) => canSeeTkModule(user, m));
 
+/**
+ * Trang mở đầu khi "Tổng quan" bị ẩn (VITE_HIDE_MODULES, xem config/features.ts): mục Thống kê đầu tiên người dùng thấy
+ * trên menu, không có thì mục Danh mục đầu tiên, cuối cùng là Thông báo (ai cũng mở được).
+ */
+export function firstMenuPath(user: any): string {
+  const tk = [...TK_NAV_BEFORE_CATALOG, ...TK_NAV_AFTER_CATALOG].find((i) => canSeeTkItem(user, i));
+  if (tk) return tk.route ?? tkPageRoute(tk.to);
+  return buildMergedCatalog(user)[0]?.items[0]?.path ?? "/notifications";
+}
+
 /** Có thấy ít nhất một màn Thống kê không (dùng để quyết định hiện khung nhúng). */
 export const canSeeThongKe = (user: any) =>
   [...TK_TOP_ITEMS, ...TK_CATALOG_GROUPS.flatMap((g) => g.items)].some((i) => canSeeTkItem(user, i));

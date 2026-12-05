@@ -4,6 +4,8 @@
 //   permissions:    { [module]: { c, r, u, d } }
 // Người chưa cấu hình (legacy) chạy theo 4 vai trò cũ như trước đây.
 
+import { HIDDEN_MODULES } from "../config/features";
+
 export type PermAction = "c" | "r" | "u" | "d";
 
 export interface PermRow {
@@ -85,5 +87,5 @@ export const hasAny = (r?: PermRow) => Boolean(r && (r.c || r.r || r.u || r.d));
  * Module luôn hiện với người chưa cấu hình (Tổng quan, Lệnh sản xuất — mọi vai trò đều thấy), còn người đã được
  * cấu hình quyền mới thì theo quyền Xem.
  */
-export const showModule = (user: any, key: string): boolean =>
-  permissionMode(user) === "custom" ? hasPermission(user, key, "r") : true;
+export const showModule = (user: any, key: string, hidden: ReadonlySet<string> = HIDDEN_MODULES): boolean =>
+  !hidden.has(key) && (permissionMode(user) === "custom" ? hasPermission(user, key, "r") : true);

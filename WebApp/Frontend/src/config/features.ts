@@ -18,5 +18,17 @@ export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === 
 // (có ở backend bản thật từ 2026-12-05). VITE_BRANDING_API=true hiện lại phần này dù VITE_LEGACY_BACKEND=true.
 export const NO_BRANDING = LEGACY_BACKEND && (import.meta as any).env?.VITE_BRANDING_API !== "true";
 
+// VITE_HIDE_MODULES="dashboard,orders": ẩn hẳn các module (khoá như config/modules.js) khỏi menu và chặn mở bằng đường dẫn,
+// với MỌI người dùng kể cả admin. Bản 6883 (gdata) đặt "dashboard,orders" — chủ dự án 2026-12-05: "Bỏ menu tổng quan và lệnh
+// sản xuất khỏi 6883". Bản thật không đặt biến này → giữ nguyên. Ẩn "dashboard" thì "/" chuyển sang mục menu đầu tiên.
+export const parseHiddenModules = (raw: unknown): ReadonlySet<string> =>
+  new Set(
+    String(raw ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+export const HIDDEN_MODULES = parseHiddenModules((import.meta as any).env?.VITE_HIDE_MODULES);
+
 // Tab Hệ thống > "Khóa dữ liệu" cần API /data-lock của backend (có ở backend bản thật từ 2026-12-05). VITE_DATALOCK_API=true hiện tab dù VITE_LEGACY_BACKEND=true.
 export const NO_DATALOCK = LEGACY_BACKEND && (import.meta as any).env?.VITE_DATALOCK_API !== "true";

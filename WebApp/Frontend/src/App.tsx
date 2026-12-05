@@ -10,6 +10,8 @@ import { RoleEnum } from "./enums";
 import MainLayout from "./layout/MainLayout";
 import RequireModule from "./permissions/RequireModule";
 import CatalogThemeBoundary from "./theme/catalogTheme";
+import { HIDDEN_MODULES } from "./config/features";
+import { firstMenuPath } from "./layout/thongkeMenu";
 import "./index.css";
 
 // Tải lười (lazy loading) các trang để tối ưu dung lượng tải lần đầu (Code Splitting)
@@ -72,6 +74,14 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({ children }) => {
   );
 };
 
+// Bản ẩn "Tổng quan" (VITE_HIDE_MODULES có "dashboard"): "/" — nơi đăng nhập xong / bấm logo dẫn tới — chuyển sang mục
+// menu đầu tiên người dùng thấy.
+const HomeRedirect: React.FC = () => {
+  const [user] = useAtom(userAtom);
+  if (!user) return <PageLoader />;
+  return <Navigate to={firstMenuPath(user)} replace />;
+};
+
 const App = () => {
   const token = localStorage.getItem("token");
   const [user, setUser] = useAtom(userAtom);
@@ -116,9 +126,13 @@ const App = () => {
           <Route
             path="/"
             element={
+              HIDDEN_MODULES.has("dashboard") ? (
+                <PrivateRoute><HomeRedirect /></PrivateRoute>
+              ) : (
               <PrivateRoute><RequireModule module="dashboard">
                 <DashBoard />
               </RequireModule></PrivateRoute>
+              )
             }
           />
           <Route
