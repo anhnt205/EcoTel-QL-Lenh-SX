@@ -33,6 +33,8 @@ export interface EntryPageHeaderProps {
   isSubmitting?: boolean;
   /** Khác rỗng = đang chọn chuyến của người khác → làm mờ Chỉnh sửa / Xóa, di chuột thấy lý do (2026-12-03). */
   lockedReason?: string;
+  /** Ẩn các nút (Thêm mới, Chỉnh sửa, Xóa, Excel) — tab "Sản lượng" (2026-12-06). */
+  hideActions?: boolean;
 }
 
 /**
@@ -57,6 +59,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   draftCount = 0,
   isSubmitting = false,
   lockedReason,
+  hideActions = false,
 }) => {
   const handleUploadClick = () => {
     if (onUpload) {
@@ -85,8 +88,8 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
         </div>
       </div>
 
-      {/* Nút chức năng — cùng thứ tự/tên với các màn danh mục */}
-      <div className="flex flex-wrap items-center gap-2.5">
+      {/* Nút chức năng — cùng thứ tự/tên với các màn danh mục. Ẩn ở tab "Sản lượng" (nút chỉ dùng cho Báo chuyến). */}
+      <div className={hideActions ? "hidden" : "flex flex-wrap items-center gap-2.5"}>
         {/* Hidden Excel file input if provided */}
         {fileInputRef && onFileInputChange && (
           <input

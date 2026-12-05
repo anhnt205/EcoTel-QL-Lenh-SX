@@ -19,6 +19,8 @@ import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftSto
 import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.tsx";
 import { MiningTripsDataTable } from "@/modules/dataentry/components/MiningTripsDataTable";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
+import { EntryTabs, useEntryTab } from "@/modules/dataentry/quickproduction/EntryTabs";
+import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
 import { useEntryPageLogic } from "@/modules/dataentry/hooks/useEntryPageLogic";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
@@ -45,6 +47,7 @@ import { rowSearchText } from "@/components/table/rowSearchText";
 import { getMiningTripsColumns } from "@/modules/dataentry/columns/miningTripsColumns";
 
 export const MiningEntryPage: React.FC = () => {
+  const [tab, setTab] = useEntryTab();
   const role = "ROLE_MINING";
   const shiftAnchorRef = useComboboxAnchor();
   const excavatorAnchorRef = useComboboxAnchor();
@@ -387,7 +390,7 @@ export const MiningEntryPage: React.FC = () => {
 
   // ════════════════════════════════════════════════════════════════════════
   return (
-    <div className="p-6 space-y-6 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
+    <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
       {/* ══ TOP HEADER BAR ═══════════════════════════════════════════════ */}
       <EntryPageHeader
         title="DANH SÁCH BÁO CHUYẾN CÔNG TRƯỜNG KHAI THÁC"
@@ -403,7 +406,13 @@ export const MiningEntryPage: React.FC = () => {
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
+        hideActions={tab === "san-luong"}
       />
+
+      {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
+      <EntryTabs value={tab} onChange={setTab} />
+      {tab === "san-luong" && <QuickProductionView side="mining" />}
+      <div className={tab === "san-luong" ? "hidden" : "space-y-6"}>
 
       {/* ══ FILTER BAR ═══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -584,6 +593,7 @@ export const MiningEntryPage: React.FC = () => {
       {/* 2026-12-04 (chủ dự án: "bỏ bảng nhiên liệu của nhập liệu khai thác"): BỎ "BẢNG BÁO NHIÊN LIỆU" + nút Thêm mới nhiên liệu
           (#396). Dữ liệu nhiên liệu đã lưu trên phiếu KHÔNG bị xoá; MiningFuelDataTable / MiningFuelEntryModal giữ lại file, chỉ
           không dùng — muốn bật lại thì gắn lại ở đây. */}
+      </div>
 
       {/* Entry Modal */}
       <BatchEntryModal

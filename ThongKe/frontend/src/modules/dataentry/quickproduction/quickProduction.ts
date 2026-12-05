@@ -1,0 +1,204 @@
+/**
+ * SẢN LƯỢNG NHANH ở tab "Sản lượng" của Nhập liệu Vận tải / Khai thác (2026-12-06, chủ dự án: "sau khi khai thác hoặc vận
+ * tải nhập xong thì 2 bên sẽ nhìn được sản lượng nhanh (theo số liệu họ nhập)… khi đã khớp số thì sản lượng cũng sẽ update
+ * theo", "trong mỗi danh mục nhập liệu VT/KT tách thành 2 tab… 1 tab là Báo chuyến (màn hiện tại), 1 tab là Sản lượng",
+ * "form xem Sản lượng nhanh sẽ như thế này" — 2 ảnh PivotTable Excel, "bạn dựng UI lên cho tôi nhé, tôi sẽ đẩy logic sau").
+ *
+ * GIAO DIỆN dựng theo 2 PivotTable: vùng lọc (mỗi trường một ô "(Tất cả) ▾") + bảng gom theo một trường + dòng Tổng cộng.
+ * LOGIC TÍNH chưa có — chủ dự án đẩy sau: chỉ cần trả về các dòng {@link QuickProductionRow} (MỘT dòng = một chuyến / một
+ * dòng báo chuyến đã tính) ở `quickProductionService.fetchRows`; lọc, gom nhóm, cộng tổng do file này làm.
+ */
+
+export type QuickSide = "transport" | "mining";
+
+/** Một dòng số liệu đã tính (một chuyến). Trường chữ = giá trị để LỌC / GOM; trường số = giá trị để CỘNG. */
+export interface QuickProductionRow {
+  /** yyyy-MM-dd */
+  date: string;
+  /** Ca (1, 2, 3…) */
+  shift?: string | null;
+  /** PXVT — phân xưởng vận tải (đơn vị quản lý xe) */
+  pxvt?: string | null;
+  /** QLY THIẾT BỊ — đơn vị quản lý thiết bị */
+  deviceManager?: string | null;
+  /** Máy xúc */
+  excavator?: string | null;
+  /** Khu vực xúc */
+  area?: string | null;
+  /** Phân loại (Đất/Than) */
+  kind?: string | null;
+  /** Tên gọi nơi dỡ tải */
+  unloadingPoint?: string | null;
+  /** Chủng loại xe + Hạng xe */
+  vehicleTypeRank?: string | null;
+  /** Số xe */
+  vehicleCode?: string | null;
+  /** Tầng dỡ tải */
+  unloadingFloor?: string | null;
+  /** Tầng nhận tải */
+  receivingFloor?: string | null;
+  /** Chủng loại hàng */
+  cargoType?: string | null;
+
+  /** Số chuyến */
+  trips?: number | null;
+  /** Ca xe */
+  shiftVehicles?: number | null;
+  /** Tổng m3 */
+  m3?: number | null;
+  /** Tổng KLVC (tấn) */
+  ton?: number | null;
+  /** Tổng Tkm */
+  tkm?: number | null;
+  /** Nhiên liệu tiêu hao theo ĐM (lít) */
+  fuel?: number | null;
+}
+
+/** Trường để lọc / gom nhóm (gồm cả THÁNG và NGÀY suy từ `date`). */
+export type DimKey =
+  | "month"
+  | "day"
+  | "shift"
+  | "pxvt"
+  | "deviceManager"
+  | "excavator"
+  | "area"
+  | "kind"
+  | "unloadingPoint"
+  | "vehicleTypeRank"
+  | "vehicleCode"
+  | "unloadingFloor"
+  | "receivingFloor"
+  | "cargoType";
+
+export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel";
+
+export const DIM_LABEL: Record<DimKey, string> = {
+  month: "Tháng",
+  day: "Ngày",
+  shift: "Ca",
+  pxvt: "PXVT",
+  deviceManager: "QLý thiết bị",
+  excavator: "Máy xúc",
+  area: "Khu vực xúc",
+  kind: "Phân loại (Đất/Than)",
+  unloadingPoint: "Tên gọi nơi dỡ tải",
+  vehicleTypeRank: "Chủng loại xe + Hạng xe",
+  vehicleCode: "Số xe",
+  unloadingFloor: "Tầng dỡ tải",
+  receivingFloor: "Tầng nhận tải",
+  cargoType: "Chủng loại hàng",
+};
+
+export interface MeasureDef {
+  key: MeasureKey;
+  label: string;
+  /** số lẻ khi hiển thị */
+  scale: number;
+}
+
+export const MEASURES: Record<MeasureKey, MeasureDef> = {
+  trips: { key: "trips", label: "Số chuyến", scale: 0 },
+  shiftVehicles: { key: "shiftVehicles", label: "Ca xe", scale: 0 },
+  m3: { key: "m3", label: "Tổng m3", scale: 1 },
+  ton: { key: "ton", label: "Tổng KLVC (tấn)", scale: 2 },
+  tkm: { key: "tkm", label: "Tổng Tkm", scale: 0 },
+  fuel: { key: "fuel", label: "NL tiêu hao theo ĐM (lít)", scale: 0 },
+};
+
+export interface SideConfig {
+  title: string;
+  /** các ô lọc, đúng thứ tự trên PivotTable mẫu */
+  filters: DimKey[];
+  /** gom theo (mặc định) — dòng của bảng */
+  groupBy: DimKey;
+  /** các cột số */
+  measures: MeasureKey[];
+}
+
+/** Bố cục theo đúng 2 PivotTable chủ dự án gửi. */
+export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
+  transport: {
+    title: "SẢN LƯỢNG NHANH — VẬN TẢI",
+    filters: ["month", "pxvt", "deviceManager", "shift", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingFloor", "cargoType"],
+    groupBy: "day",
+    measures: ["trips", "shiftVehicles", "m3", "ton", "tkm", "fuel"],
+  },
+  mining: {
+    title: "SẢN LƯỢNG NHANH — KHAI THÁC",
+    filters: ["unloadingPoint", "month", "deviceManager", "day", "kind", "pxvt", "cargoType", "area", "vehicleCode"],
+    groupBy: "excavator",
+    measures: ["m3", "tkm", "ton"],
+  },
+};
+
+export const BLANK = "(Trống)";
+
+/** Giá trị chữ của một trường trên một dòng (Tháng = MM/yyyy, Ngày = số ngày như PivotTable mẫu). */
+export function dimValue(row: QuickProductionRow, key: DimKey): string {
+  if (key === "month") return row.date ? `${row.date.slice(5, 7)}/${row.date.slice(0, 4)}` : BLANK;
+  if (key === "day") return row.date ? String(Number(row.date.slice(8, 10))) : BLANK;
+  const v = row[key];
+  return v == null || String(v).trim() === "" ? BLANK : String(v).trim();
+}
+
+/** Bộ lọc: trường → các giá trị ĐƯỢC CHỌN; không có trường = (Tất cả). */
+export type QuickFilters = Partial<Record<DimKey, string[]>>;
+
+export function applyFilters(rows: QuickProductionRow[], filters: QuickFilters, except?: DimKey): QuickProductionRow[] {
+  const active = (Object.entries(filters) as [DimKey, string[] | undefined][]).filter(([k, v]) => k !== except && v);
+  if (!active.length) return rows;
+  const sets = active.map(([k, v]) => [k, new Set(v)] as const);
+  return rows.filter((r) => sets.every(([k, s]) => s.has(dimValue(r, k))));
+}
+
+const collator = new Intl.Collator("vi", { numeric: true });
+
+/** Giá trị khác nhau của một trường (sắp tự nhiên, "(Trống)" cuối). */
+export function distinctValues(rows: QuickProductionRow[], key: DimKey): string[] {
+  const set = new Set(rows.map((r) => dimValue(r, key)));
+  const list = [...set].filter((v) => v !== BLANK);
+  if (key === "month") list.sort((a, b) => a.slice(3).localeCompare(b.slice(3)) || a.localeCompare(b));
+  else list.sort(collator.compare);
+  if (set.has(BLANK)) list.push(BLANK);
+  return list;
+}
+
+export interface PivotLine {
+  key: string;
+  values: Record<MeasureKey, number>;
+  /** số dòng số liệu trong nhóm */
+  count: number;
+}
+
+const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0 });
+const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/** Gom theo `groupBy`, cộng các cột số; trả các dòng (sắp như cột lọc) + dòng Tổng cộng. */
+export function pivot(rows: QuickProductionRow[], groupBy: DimKey): { lines: PivotLine[]; total: PivotLine } {
+  const map = new Map<string, PivotLine>();
+  const total: PivotLine = { key: "Tổng cộng", values: zero(), count: 0 };
+  for (const r of rows) {
+    const k = dimValue(r, groupBy);
+    let line = map.get(k);
+    if (!line) {
+      line = { key: k, values: zero(), count: 0 };
+      map.set(k, line);
+    }
+    line.count++;
+    total.count++;
+    for (const m of Object.keys(line.values) as MeasureKey[]) {
+      const v = num(r[m]);
+      line.values[m] += v;
+      total.values[m] += v;
+    }
+  }
+  const order = distinctValues(rows, groupBy);
+  return { lines: order.map((k) => map.get(k)!).filter(Boolean), total };
+}
+
+/** Hiển thị số kiểu PivotTable mẫu: 0 → "-", còn lại tách nghìn theo vi-VN. */
+export function formatMeasure(v: number, scale: number): string {
+  if (!v) return "-";
+  return v.toLocaleString("vi-VN", { minimumFractionDigits: scale, maximumFractionDigits: scale });
+}
