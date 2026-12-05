@@ -201,6 +201,88 @@ export default function OverviewGlobe({ machineCount, vehicleCount, departmentCo
         ro.observe(box);
         resize();
 
+        // ── Ảnh moong khai thác bọc quanh quả cầu (2026-12-05, chủ dự án chọn phương án A) ──
+        // Ảnh /image/moong-than.png được chiếu lên mặt cầu từng điểm ảnh ở độ phân giải nội bộ TEX_N (bảng toạ độ tính MỘT lần,
+        // mỗi khung chỉ cộng góc quay vào kinh độ rồi tra ảnh) → quay mượt, không tốn CPU nhiều. Chưa tải xong/lỗi ảnh: vẽ quả cầu chấm như cũ.
+        const TEX_N = 288;
+        const INV_U = 1 / (1.55 * Math.PI); // ảnh phủ ~1,55π kinh độ rồi lật gương → không bị kéo giãn ở rìa
+        const TWO_PI = Math.PI * 2;
+        const off = document.createElement('canvas');
+        off.width = TEX_N;
+        off.height = TEX_N;
+        const offCtx = off.getContext('2d');
+        const outImg = offCtx ? offCtx.createImageData(TEX_N, TEX_N) : null;
+        let photoReady = false;
+        let rgb: Uint8ClampedArray | null = null; // ảnh đã pha ấm (3 byte/điểm)
+        let tw = 0;
+        let cnt = 0;
+        let dst = new Int32Array(0); // vị trí điểm ảnh trong ImageData
+        let lon0 = new Float32Array(0); // kinh độ gốc (cộng góc quay mỗi khung)
+        let vRow = new Int32Array(0); // dòng ảnh đã nhân chiều rộng
+        let shadeK = new Float32Array(0); // ánh sáng (cố định, từ trên-trái)
+        let rimK = new Float32Array(0); // quầng viền cam
+        let lastTexT = 0;
+        const photo = new Image();
+        photo.onload = () => {
+            if (!outImg) return;
+            try {
+                tw = photo.naturalWidth;
+                const th = photo.naturalHeight;
+                const tmp = document.createElement('canvas');
+                tmp.width = tw;
+                tmp.height = th;
+                const tctx = tmp.getContext('2d');
+                if (!tctx) return;
+                tctx.drawImage(photo, 0, 0);
+                const src = tctx.getImageData(0, 0, tw, th).data;
+                // pha ấm: giảm xanh trời, giữ chi tiết bậc moong
+                rgb = new Uint8ClampedArray(tw * th * 3);
+                for (let i = 0, j = 0; i < src.length; i += 4, j += 3) {
+                    const lum = src[i] * 0.3 + src[i + 1] * 0.55 + src[i + 2] * 0.15;
+                    rgb[j] = (src[i] * 0.45 + lum * 1.12 * 0.55) * 0.9 + 25;
+                    rgb[j + 1] = (src[i + 1] * 0.45 + lum * 0.95 * 0.55) * 0.9 + 13;
+                    rgb[j + 2] = (src[i + 2] * 0.45 + lum * 0.72 * 0.55) * 0.9 + 2;
+                }
+                const tilt = 0.38;
+                const ct = Math.cos(tilt);
+                const st = Math.sin(tilt);
+                const half = TEX_N / 2;
+                const list: number[] = [];
+                const l0: number[] = [];
+                const vr: number[] = [];
+                const sh: number[] = [];
+                const rm: number[] = [];
+                for (let j = 0; j < TEX_N; j++) {
+                    for (let i = 0; i < TEX_N; i++) {
+                        const x = (i + 0.5 - half) / half;
+                        const y = (j + 0.5 - half) / half;
+                        const d = x * x + y * y;
+                        if (d >= 1) continue;
+                        const z = Math.sqrt(1 - d);
+                        const y1 = y * ct - z * st;
+                        const z1 = y * st + z * ct;
+                        const v = Math.max(0, Math.min(0.999, 0.5 + y1 * 0.5));
+                        list.push(j * TEX_N + i);
+                        l0.push(Math.atan2(x, z1));
+                        vr.push(Math.floor(v * th) * tw);
+                        const L = Math.max(0, -0.45 * x - 0.55 * y + 0.7 * z);
+                        sh.push(0.5 + 0.62 * L);
+                        rm.push(Math.pow(1 - z, 2.2));
+                    }
+                }
+                cnt = list.length;
+                dst = Int32Array.from(list);
+                lon0 = Float32Array.from(l0);
+                vRow = Int32Array.from(vr);
+                shadeK = Float32Array.from(sh);
+                rimK = Float32Array.from(rm);
+                photoReady = true;
+            } catch {
+                photoReady = false; // lỗi đọc ảnh: giữ quả cầu chấm
+            }
+        };
+        photo.src = '/image/moong-than.png';
+
         let raf = 0;
         let last = performance.now();
         let spin = 0; // góc quay của quả cầu (luôn chạy)
@@ -280,12 +362,67 @@ export default function OverviewGlobe({ machineCount, vehicleCount, departmentCo
                 ctx.stroke();
             }
 
-            // Quả cầu chấm
+            // Quả cầu ảnh moong (khi ảnh đã tải xong): cập nhật ảnh chiếu tối đa ~33 khung/giây, vẽ lại bản có sẵn ở các khung còn lại
+            const dark = P.mode === 'dark';
+            if (photoReady && rgb && outImg && offCtx) {
+                if (now - lastTexT > 30) {
+                    lastTexT = now;
+                    const data = outImg.data;
+                    const dk = dark ? 0.78 : 1;
+                    for (let k = 0; k < cnt; k++) {
+                        let lon = lon0[k] + spin;
+                        lon -= TWO_PI * Math.floor((lon + Math.PI) / TWO_PI);
+                        let u = 0.5 + lon * INV_U;
+                        if (u < 0) u = -u;
+                        else if (u > 1) u = 2 - u;
+                        const s = (vRow[k] + ((u * (tw - 1)) | 0)) * 3;
+                        const sh = shadeK[k] * dk;
+                        const rm = rimK[k];
+                        const a = (1 - rm * 0.55) * sh;
+                        const o = dst[k] * 4;
+                        data[o] = rgb[s] * a + 114.75 * rm;
+                        data[o + 1] = rgb[s + 1] * a + 63 * rm;
+                        data[o + 2] = rgb[s + 2] * a + 13.5 * rm;
+                        data[o + 3] = 255;
+                    }
+                    offCtx.putImageData(outImg, 0, 0);
+                }
+                ctx.save();
+                ctx.shadowColor = 'rgba(255,120,30,0.45)';
+                ctx.shadowBlur = R * 0.22;
+                ctx.fillStyle = dark ? '#2a1a0e' : '#ffffff';
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, TWO_PI);
+                ctx.fill();
+                ctx.restore();
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, TWO_PI);
+                ctx.clip();
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(off, cx - R, cy - R, 2 * R, 2 * R);
+                // tấm nền mờ ở giữa cho chữ sản lượng dễ đọc trên nền ảnh
+                const plate = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.85);
+                plate.addColorStop(0, dark ? 'rgba(10,6,2,0.55)' : 'rgba(255,255,255,0.55)');
+                plate.addColorStop(0.65, dark ? 'rgba(10,6,2,0.28)' : 'rgba(255,255,255,0.26)');
+                plate.addColorStop(1, dark ? 'rgba(10,6,2,0)' : 'rgba(255,255,255,0)');
+                ctx.fillStyle = plate;
+                ctx.fillRect(cx - R, cy - R, 2 * R, 2 * R);
+                ctx.restore();
+                ctx.strokeStyle = 'rgba(255,140,30,0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(cx, cy, R, 0, TWO_PI);
+                ctx.stroke();
+            }
+
+            // Quả cầu chấm (khi đã có ảnh chỉ giữ vài điểm sáng ở mặt trước để vẫn có "hơi thở" cũ)
             const ang = spin;
             for (let i = 0; i < SPHERE_POINTS; i++) {
                 const p = rotateX(rotateY(SPHERE[i], ang), 0.3);
                 const near = (p.z + 1) / 2; // 0..1
                 const hot = i % 19 === 0;
+                if (photoReady && (!hot || p.z < 0)) continue;
                 const size = (hot ? 1.6 : 0.8) + near * (hot ? 1.8 : 1.1);
                 ctx.globalAlpha = (hot ? 0.45 : 0.14) + near * (hot ? 0.55 : 0.72);
                 ctx.fillStyle = hot ? P.dotHot : near > 0.5 ? P.dotNear : P.dotFar;
