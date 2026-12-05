@@ -10,9 +10,9 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import type { Column, ColumnDef } from "@tanstack/react-table";
-import { fillHeight } from "@/components/table/fillHeight";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
+  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -466,60 +466,6 @@ export const ReconciliationComparisonTables: React.FC<
   metaRef.current.onToggleSelectAll = (checked: boolean) =>
     table.toggleAllRowsSelected(checked);
 
-  // ─── 2026-12-05: hai khung Thông tin chung | phần còn lại (xem ghi chú ở JSX) ───
-  const inPart = (col: Column<ReconciliationItem, unknown>, part: "left" | "right") => {
-    let top = col;
-    while (top.parent) top = top.parent;
-    return (top.id === "group_common_info") === (part === "left");
-  };
-  const partLeaves = (part: "left" | "right") => table.getVisibleLeafColumns().filter((c) => inPart(c, part));
-  const commonGroupHeader = table.getHeaderGroups()[0]?.headers.find((h) => h.column.id === "group_common_info");
-  const leftPaneRef = useRef<HTMLDivElement>(null);
-  const rightPaneRef = useRef<HTMLDivElement>(null);
-  const [paneMax, setPaneMax] = useState<number | undefined>(undefined);
-  // Cuộn dọc khung này → khung kia theo (gán scrollTop bằng nhau thì sự kiện ngược lại không đổi gì nên không lặp)
-  const onLeftScroll = () => {
-    const l = leftPaneRef.current, r = rightPaneRef.current;
-    if (l && r && r.scrollTop !== l.scrollTop) r.scrollTop = l.scrollTop;
-  };
-  const onRightScroll = () => {
-    const l = leftPaneRef.current, r = rightPaneRef.current;
-    if (l && r && l.scrollTop !== r.scrollTop) l.scrollTop = r.scrollTop;
-  };
-  /** Đồng bộ chiều cao TỪNG DÒNG (tiêu đề + thân) hai bảng; nhiều hơn 15 dòng thì khung kéo tới đáy màn hình. */
-  const syncPanes = useCallback(() => {
-    const lp = leftPaneRef.current, rp = rightPaneRef.current;
-    const L = lp?.querySelector<HTMLElement>(":scope > table"), R = rp?.querySelector<HTMLElement>(":scope > table");
-    if (!lp || !rp || !L || !R) return;
-    const sel = ":scope > thead > tr, :scope > tbody > tr";
-    const lr = Array.from(L.querySelectorAll<HTMLElement>(sel));
-    const rr = Array.from(R.querySelectorAll<HTMLElement>(sel));
-    if (lr.length === rr.length) {
-      lr.forEach((tr, i) => { tr.style.height = ""; rr[i].style.height = ""; });
-      const hs = lr.map((tr, i) => Math.max(tr.getBoundingClientRect().height, rr[i].getBoundingClientRect().height));
-      lr.forEach((tr, i) => { tr.style.height = rr[i].style.height = `${hs[i]}px`; });
-    }
-    const body = Array.from(R.querySelectorAll<HTMLElement>(":scope > tbody > tr"));
-    if (body.length <= 15) return setPaneMax((v) => (v === undefined ? v : undefined));
-    let h = R.querySelector<HTMLElement>(":scope > thead")?.offsetHeight ?? 0;
-    for (let i = 0; i < 15; i++) h += body[i].offsetHeight;
-    const next = fillHeight(rp, h + 18); // 18 = thanh cuộn ngang + viền
-    setPaneMax((v) => (v === next ? v : next));
-  }, []);
-  React.useLayoutEffect(() => {
-    syncPanes();
-  });
-  React.useEffect(() => {
-    const tables = [leftPaneRef.current, rightPaneRef.current].map((p) => p?.querySelector(":scope > table")).filter(Boolean) as Element[];
-    const ro = new ResizeObserver(() => syncPanes());
-    tables.forEach((t) => ro.observe(t));
-    window.addEventListener("resize", syncPanes);
-    return () => {
-      ro.disconnect();
-      window.removeEventListener("resize", syncPanes);
-    };
-  });
-
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end gap-2">
@@ -530,42 +476,18 @@ export const ReconciliationComparisonTables: React.FC<
           buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:bg-gray-900"
         />
       </div>
-      {/* 2026-12-05 (chủ dự án: "cột Thông tin chung đang bị khuất, bạn cho thanh kéo ngang vào đó" → chọn "Khung riêng có thanh
-          kéo"): HAI khung cạnh nhau — trái = THÔNG TIN CHUNG (rộng tối đa ~45%, thanh kéo ngang RIÊNG, luôn nhìn thấy), phải = Vận
-          tải / Khai thác / Kết quả / Chỉnh sửa (thanh kéo ngang riêng). Cùng một bảng TanStack (chọn, độ rộng, ẩn hiện, lọc, gộp ô
-          giữ nguyên); hai khung cuộn dọc cùng nhau, chiều cao từng dòng đồng bộ (syncPanes). */}
-      <div ref={layout.containerRef} className={`${layout.rowClass} tks-recon flex items-start border border-[#8fa9cc] dark:border-gray-800 rounded-xl overflow-hidden bg-white dark:bg-gray-900 shadow-sm`}>
-        {(["left", "right"] as const).map((part) => (
-        <React.Fragment key={part}>
-        {/* Thanh kéo GIỮA hai khung = kéo cả nhóm Thông tin chung, các cột giãn/co theo tỷ lệ (2026-12-05, "cho tôi kéo cả cột
-            Thông tin chung … khi kéo thì kéo chung cả nhóm bên dưới tỷ lệ thuận") — mép phải của tiêu đề nhóm thường khuất trong khung */}
-        {part === "right" && commonGroupHeader && (
-          <div
-            className="recon-splitter"
-            role="separator"
-            title="Kéo để đổi độ rộng cả nhóm Thông tin chung — các cột bên dưới giãn / co theo tỷ lệ"
-            onMouseDown={commonGroupHeader.getResizeHandler()}
-            onTouchStart={commonGroupHeader.getResizeHandler()}
-          />
-        )}
-        <div
-          ref={part === "left" ? leftPaneRef : rightPaneRef}
-          onScroll={part === "left" ? onLeftScroll : onRightScroll}
-          className={`recon-pane recon-pane-${part} ${part === "left" ? "shrink-0" : "min-w-0 flex-1"}`}
-          style={{ maxHeight: paneMax, maxWidth: part === "left" ? "45%" : undefined }}
-        >
+      {/* 2026-12-05: thử tách Thông tin chung thành khung riêng có thanh kéo ngang rồi BỎ (chủ dự án: "thôi không cần thanh kéo
+          nữa, bạn cho tôi chỉnh được chiều ngang cột thông tin chung là được") — giữ MỘT bảng; kéo mép phải tiêu đề NHÓM (Thông
+          tin chung, Vận tải, Khai thác…) để đổi độ rộng cả nhóm, các cột con giãn/co theo tỷ lệ (layout.groupResizer). */}
+      <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto  dark:bg-gray-900 shadow-sm`}>
         {/* width (không phải minWidth): bảng rộng ĐÚNG tổng các cột. Trước đây bảng giãn cho đầy khung → kéo cột hẹp lại thì
             bảng lại giãn đều ra, cột không co được (2026-12-04: "bảng đối chiếu vẫn đang không cho gọn được lại") */}
-        <table
-          data-slot="table"
-          className="caption-bottom text-sm border-collapse"
-          style={{ width: partLeaves(part).reduce((s, c) => s + c.getSize(), 0), tableLayout: "fixed" }}
-        >
+        <Table containerClassName="tks-recon" style={{ width: table.getTotalSize(), tableLayout: "fixed" }}>
           {/* 2026-12-04 LỖI THẬT (chủ dự án: "chỉnh kích thước cột nhỏ bên trong không được", "có cột thì nhảy chữ như cột khu
               vực xúc"): bảng tableLayout fixed lấy độ rộng cột theo HÀNG ĐẦU = hàng VÙNG (colSpan) → chia ĐỀU cho các cột con,
               bỏ qua độ rộng từng cột. <colgroup> khai độ rộng ĐÚNG từng cột con → kéo đổi độ rộng có tác dụng. */}
           <colgroup>
-            {partLeaves(part).map((c) => (
+            {table.getVisibleLeafColumns().map((c) => (
               <col key={c.id} style={{ width: c.getSize() }} />
             ))}
           </colgroup>
@@ -575,7 +497,7 @@ export const ReconciliationComparisonTables: React.FC<
                 key={headerGroup.id}
                 className="border-b border-gray-200 dark:border-gray-800 text-sm font-bold"
               >
-                {headerGroup.headers.filter((h) => inPart(h.column, part)).map((header) => {
+                {headerGroup.headers.map((header) => {
                   const isTopLevelGroup = header.depth === 0;
                   const isGroupTransport =
                     header.id === "group_transport_data" ||
@@ -674,12 +596,12 @@ export const ReconciliationComparisonTables: React.FC<
                     key={row.id}
                     className={`border-b border-gray-100 dark:border-gray-800 transition-colors ${rowBg}`}
                   >
-                    {row.getVisibleCells().filter((c) => inPart(c.column, part)).map((cell, cellIdx) => {
+                    {row.getVisibleCells().map((cell, cellIdx) => {
                       const colId = cell.column.id;
                       // GOM NHÓM: ô Thông tin chung nằm trong ô gộp của dòng trên → không vẽ
                       const rowSpan = spanInfo?.spans[colId];
                       if (rowSpan === 0) return null;
-                      const isFirstCell = cellIdx === 0 && part === "left";
+                      const isFirstCell = cellIdx === 0;
                       const isGroupTransport =
                         colId === "group_transport_data" ||
                         cell.column.parent?.id === "group_transport_data" ||
@@ -749,18 +671,15 @@ export const ReconciliationComparisonTables: React.FC<
             ) : (
               <TableRow>
                 <TableCell
-                  colSpan={Math.max(1, partLeaves(part).length)}
+                  colSpan={columns.length + 1}
                   className="h-24 text-center text-gray-500"
                 >
-                  {part === "right" ? "Không có dữ liệu đối chiếu" : ""}
+                  Không có dữ liệu đối chiếu
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
-        </table>
-        </div>
-        </React.Fragment>
-        ))}
+        </Table>
       </div>
 
       {/* ══ Pagination & Footer Controls ════════════════════════════════ */}
