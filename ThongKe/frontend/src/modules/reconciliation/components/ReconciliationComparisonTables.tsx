@@ -76,7 +76,6 @@ export const ReconciliationComparisonTables: React.FC<
   const masterData = useMasterData();
   const {
     cargoTypeValues = [],
-    materialValues = [],
     operatorOptions = [],
     getOperatorDetails,
   } = masterData;
@@ -92,10 +91,10 @@ export const ReconciliationComparisonTables: React.FC<
         : ["Than", "Đá mi bụi", "Đá 2x4", "Đá 4x6", "Đất"];
   }, [rawCargoTypes, cargoTypeValues]);
 
-  // danh mục Vật liệu không có mã → giữ tên; chưa có Vật liệu thì dùng Chủng loại hàng ("mã - tên" như trên)
-  const availableMaterials = useMemo(() => {
-    return materialValues.length ? materialValues : availableCargoTypes;
-  }, [materialValues, availableCargoTypes]);
+  // 2026-12-05 ("dữ liệu ở bảng hiển thị theo mã thôi nhé, có khi chọn thì hiện mã - tên"): Loại hàng bên Khai thác cũng chọn
+  // từ danh mục CHỦNG LOẠI HÀNG ("mã - tên", ô hiện mã) — trước lấy danh sách Vật liệu (chỉ tên), trong khi lưu lại tra theo
+  // Chủng loại hàng
+  const availableMaterials = availableCargoTypes;
 
   // ─── Local dirty edits per row ─────────────────────────────────────────
   const [dirtyRows, setDirtyRows] = useState<Map<string, ReconciliationItem>>(

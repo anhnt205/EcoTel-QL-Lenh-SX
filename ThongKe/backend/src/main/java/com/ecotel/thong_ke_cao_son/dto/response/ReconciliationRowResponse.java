@@ -34,6 +34,11 @@ public class ReconciliationRowResponse {
     /** ĐVQL xe / ĐVQL máy = mã đơn vị quản lý của xe / máy xúc trong danh mục thiết bị (2026-12-05, Thông tin chung). */
     private String vehicleUnitCode;
     private String excavatorUnitCode;
+    /** MÃ danh mục để bảng Đối chiếu hiện mã (2026-12-05, chủ dự án: "dữ liệu ở bảng hiển thị theo mã thôi nhé"). */
+    private String excavationAreaCode;
+    private String excavatorCode;
+    private String loadingPointCode;
+    private String unloadingPointCode;
 
     private ReconciliationTripDataResponse transportData;   // null nếu không có ở Vận tải
     private ReconciliationTripDataResponse excavationData;  // null nếu không có ở Khai thác

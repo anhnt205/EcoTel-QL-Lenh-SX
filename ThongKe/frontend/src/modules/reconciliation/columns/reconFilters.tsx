@@ -17,6 +17,9 @@ const bk = (it: ReconciliationItem) =>
   (it.backendRow ?? {}) as {
     excavationAreaName?: string; excavatorName?: string; unloadingPointName?: string; unloadingFloor?: string;
     vehicleUnitCode?: string; excavatorUnitCode?: string;
+    excavationAreaCode?: string; excavatorCode?: string; unloadingPointCode?: string;
+    transportData?: { cargoTypeCode?: string; receivingPointCode?: string };
+    excavationData?: { cargoTypeCode?: string; receivingPointCode?: string };
   };
 const s = (v: unknown) => (v == null ? "" : String(v));
 
@@ -26,24 +29,25 @@ export const RECON_FILTER_TEXT: Record<string, (it: ReconciliationItem) => strin
   month: (it) => pad2(it.commonKey.month),
   day: (it) => pad2(it.commonKey.day),
   shift: (it) => s(it.commonKey.shift),
-  excavationArea: (it) => s(bk(it).excavationAreaName || it.transportRecord?.excavationArea),
+  // 2026-12-05: các cột danh mục hiện MÃ → lọc theo MÃ (chưa có mã thì tên), đúng chữ ở ô
+  excavationArea: (it) => s(bk(it).excavationAreaCode || bk(it).excavationAreaName || it.transportRecord?.excavationArea),
   vehicleNo: (it) => s(it.commonKey.vehicleNo),
   vehicleUnit: (it) => s(bk(it).vehicleUnitCode),
-  excavatorEquipment: (it) => s(bk(it).excavatorName || it.transportRecord?.excavatorEquipment || it.miningRecord?.mineCode),
+  excavatorEquipment: (it) => s(bk(it).excavatorCode || bk(it).excavatorName || it.transportRecord?.excavatorEquipment || it.miningRecord?.mineCode),
   excavatorUnit: (it) => s(bk(it).excavatorUnitCode),
-  unloadLocationName: (it) => s(bk(it).unloadingPointName || it.transportRecord?.unloadLocationName || it.miningRecord?.dumpLocation),
+  unloadLocationName: (it) => s(bk(it).unloadingPointCode || bk(it).unloadingPointName || it.transportRecord?.unloadLocationName || it.miningRecord?.dumpLocation),
   unloadBench: (it) => s(bk(it).unloadingFloor || it.transportRecord?.unloadBench),
-  transCargo: (it) => s(it.transportRecord?.cargoType),
+  transCargo: (it) => s(it.transportRecord ? bk(it).transportData?.cargoTypeCode || it.transportRecord.cargoType : ""),
   transTrips: (it) => s(it.transportRecord?.tripCount),
   transLoadStatus: (it) => s(it.transportRecord?.loadStatus),
-  transReceivingPoint: (it) => s(it.transportRecord?.receivingPointName),
+  transReceivingPoint: (it) => s(it.transportRecord ? bk(it).transportData?.receivingPointCode || it.transportRecord.receivingPointName : ""),
   transReceivingFloor: (it) => s(it.transportRecord?.receivingFloor),
   transEnteredBy: (it) => s(it.transportRecord?.enteredBy),
   miningEnteredBy: (it) => s(it.miningRecord?.enteredBy),
-  miningCargo: (it) => s(it.miningRecord?.material),
+  miningCargo: (it) => s(it.miningRecord ? bk(it).excavationData?.cargoTypeCode || it.miningRecord.material : ""),
   miningTrips: (it) => s(it.miningRecord?.tripCount),
   miningLoadStatus: (it) => s(it.miningRecord?.loadStatus),
-  miningReceivingPoint: (it) => s(it.miningRecord?.receivingPointName),
+  miningReceivingPoint: (it) => s(it.miningRecord ? bk(it).excavationData?.receivingPointCode || it.miningRecord.receivingPointName : ""),
   miningReceivingFloor: (it) => s(it.miningRecord?.receivingFloor),
 };
 

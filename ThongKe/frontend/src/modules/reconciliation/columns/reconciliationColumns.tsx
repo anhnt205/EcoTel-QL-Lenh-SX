@@ -15,6 +15,17 @@ import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
 
 /**
+ * MÃ để HIỂN THỊ ô Loại hàng / Nơi nhận tải của một bên (2026-12-05, chủ dự án: "dữ liệu ở bảng hiển thị theo mã thôi nhé, có
+ * khi chọn thì hiện mã - tên"): lấy mã máy chủ trả kèm; giá trị dùng để sửa/lưu vẫn là tên như cũ, ô chọn hiện "mã - tên".
+ */
+type TripCodes = { cargoTypeCode?: string; receivingPointCode?: string };
+export const sideCode = (item: ReconciliationItem, side: "t" | "m", field: "cargo" | "receiving"): string | undefined => {
+  const b = (item.backendRow ?? {}) as { transportData?: TripCodes; excavationData?: TripCodes };
+  const d = side === "t" ? b.transportData : b.excavationData;
+  return (field === "cargo" ? d?.cargoTypeCode : d?.receivingPointCode) || undefined;
+};
+
+/**
  * Ô Nơi nhận tải / Tầng nhận tải của một bên — chỉ xem, hoặc sửa được khi dòng đang ở chế độ Chỉnh sửa (2026-12-04).
  * Bên Khai thác: Tầng nhận tải = Tầng xúc ở báo cáo máy xúc — sửa sẽ áp cho mọi chuyến của máy xúc trong ca đó.
  */
@@ -32,7 +43,10 @@ function ReceivingCell({
   const dirty = meta.getDirtyRow(item);
   const rec = side === "t" ? dirty.transportRecord : dirty.miningRecord;
   const val = (rec?.[field] as string | undefined) ?? "";
-  if (!meta.canEdit(item, side) || !rec) return <span className="text-sm">{val || "-"}</span>;
+  if (!meta.canEdit(item, side) || !rec) {
+    const shown = field === "receivingPointName" ? sideCode(item, side, "receiving") || val : val;
+    return <span className="text-sm">{shown || "-"}</span>;
+  }
   const set = (v: string) =>
     meta.setDirtyField(item, (d) => {
       const r = side === "t" ? d.transportRecord : d.miningRecord;
@@ -90,6 +104,9 @@ const bk = (item: ReconciliationItem) => (item.backendRow ?? {}) as {
   unloadingFloor?: string;
   vehicleUnitCode?: string;
   excavatorUnitCode?: string;
+  excavationAreaCode?: string;
+  excavatorCode?: string;
+  unloadingPointCode?: string;
   totalRouteDistanceKm?: number | null;
   totalRouteLiftM?: number | null;
 };
@@ -109,20 +126,21 @@ export const COMMON_SUB_FIELDS: SubField[] = [
   { id: "month", label: "Tháng", render: (item) => pad2(item.commonKey.month) },
   { id: "day", label: "Ngày", render: (item) => pad2(item.commonKey.day) },
   { id: "shift", label: "Ca", render: (item) => item.commonKey.shift || "-" },
-  { id: "excavationArea", label: "Khu vực xúc", render: (item) => bk(item).excavationAreaName || item.transportRecord?.excavationArea || "-" },
+  // 2026-12-05 ("dữ liệu ở bảng hiển thị theo mã thôi nhé"): Khu vực xúc / Máy xúc / Nơi dỡ tải hiện MÃ (chưa có mã thì tên)
+  { id: "excavationArea", label: "Khu vực xúc", render: (item) => bk(item).excavationAreaCode || bk(item).excavationAreaName || item.transportRecord?.excavationArea || "-" },
   { id: "vehicleNo", label: "Số xe", render: (item) => item.commonKey.vehicleNo || "-" },
   // 2026-12-05 (chủ dự án: "bổ sung thêm ĐVQL xe và ĐVQL vào bảng đối chiếu, để ở phần thông tin chung") — mã đơn vị quản lý theo danh mục thiết bị
   { id: "vehicleUnit", label: "ĐVQL xe", render: (item) => bk(item).vehicleUnitCode || "-" },
   {
     id: "excavatorEquipment",
     label: "Máy xúc",
-    render: (item) => bk(item).excavatorName || item.transportRecord?.excavatorEquipment || item.miningRecord?.mineCode || "-",
+    render: (item) => bk(item).excavatorCode || bk(item).excavatorName || item.transportRecord?.excavatorEquipment || item.miningRecord?.mineCode || "-",
   },
   { id: "excavatorUnit", label: "ĐVQL máy", render: (item) => bk(item).excavatorUnitCode || "-" },
   {
     id: "unloadLocationName",
     label: "Nơi dỡ tải",
-    render: (item) => bk(item).unloadingPointName || item.transportRecord?.unloadLocationName || item.miningRecord?.dumpLocation || "-",
+    render: (item) => bk(item).unloadingPointCode || bk(item).unloadingPointName || item.transportRecord?.unloadLocationName || item.miningRecord?.dumpLocation || "-",
   },
   { id: "unloadBench", label: "Tầng dỡ tải", render: (item) => bk(item).unloadingFloor || item.transportRecord?.unloadBench || "-" },
   // 2026-12-04 (chủ dự án: "ở nhóm Thông tin chung hiện thêm Cung độ toàn tuyến + Nâng tải toàn tuyến") — theo chuyến Vận tải
@@ -395,6 +413,7 @@ export function createReconciliationColumns(
                 />
               );
             }
+            const shownT = sideCode(row.original, "t", "cargo") || val; // hiện MÃ (2026-12-05)
             if (
               currentRole === "ROLE_TRANSPORT" &&
               !canEditRecord(row.original)
@@ -404,11 +423,11 @@ export function createReconciliationColumns(
                   className="text-gray-400 text-sm italic"
                   title="Không thuộc đơn vị của bạn"
                 >
-                  {val}
+                  {shownT}
                 </span>
               );
             }
-            return <span className="text-sm">{val}</span>;
+            return <span className="text-sm">{shownT}</span>;
           },
           size: 125,
         },
@@ -558,17 +577,18 @@ export function createReconciliationColumns(
                 />
               );
             }
+            const shownM = sideCode(row.original, "m", "cargo") || val; // hiện MÃ (2026-12-05)
             if (currentRole === "ROLE_MINING" && !canEditRecord(row.original)) {
               return (
                 <span
                   className="text-gray-400 text-sm italic"
                   title="Không thuộc đơn vị của bạn"
                 >
-                  {val}
+                  {shownM}
                 </span>
               );
             }
-            return <span className="text-sm">{val}</span>;
+            return <span className="text-sm">{shownM}</span>;
           },
           size: 125,
         },
@@ -726,7 +746,7 @@ export function createReconciliationColumns(
                   // 2026-12-04: nhóm khớp TỔNG (vd VT 2+4+3 = KT 9) — tick gợi ý, người dùng tự tick dòng rồi bấm Duyệt
                   <div
                     className="w-5 h-5 rounded-full bg-teal-100 text-teal-700 ring-1 ring-teal-400 dark:bg-teal-950 dark:text-teal-300 flex items-center justify-center"
-                    title="Khớp TỔNG nhóm (cùng ngày, ca, xe, máy xúc): tổng số chuyến hai bên bằng nhau, Loại hàng / Roda / Nơi nhận tải / Tầng nhận tải trùng nhau — tick các dòng rồi bấm Duyệt"
+                    title="Khớp TỔNG nhóm (cùng ngày, ca, xe, máy xúc): tổng số chuyến hai bên bằng nhau, Loại hàng / Roda / Nơi nhận tải / Tầng nhận tải trùng nhau — hệ thống tự duyệt"
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
@@ -791,16 +811,16 @@ export function createReconciliationColumns(
                 </div>
               );
             }
-            // 2026-12-04: bỏ GỘP CHUYẾN (chủ dự án: "mỗi chuyến còn liên quan cung độ khác… user sẽ tự so và duyệt thôi, không
-            // cần gộp") — dòng đã duyệt (tự động hoặc người dùng tick duyệt) chỉ hiện trạng thái
-            if (item.reconciliationStatus === "APPROVED" || m.isMatched(item)) {
-              return (
-                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  <Check className="w-3.5 h-3.5" /> {item.reconciliationStatus === "APPROVED" ? "Đã duyệt" : "Khớp"}
-                </span>
-              );
-            }
-            const sup = m.supplementSide(item);
+            // 2026-12-05 (chủ dự án: "cho phép chỉnh sửa đã chuyến đã khớp số"): dòng đã khớp / đã duyệt vẫn hiện trạng thái
+            // VÀ có nút Sửa — lưu thì máy chủ mở lại cặp (hoặc cả nhóm khớp tổng) để so và tự duyệt lại
+            const khop = item.reconciliationStatus === "APPROVED" || m.isMatched(item);
+            const statusTag = khop ? (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                <Check className="w-3.5 h-3.5" /> {item.reconciliationStatus === "APPROVED" ? "Đã duyệt" : "Khớp"}
+              </span>
+            ) : null;
+            if (khop && !m.canEditAnySide(item)) return statusTag;
+            const sup = khop ? null : m.supplementSide(item);
             const supBtn = sup ? (
               <Button
                 size="sm"
@@ -817,12 +837,13 @@ export function createReconciliationColumns(
             }
             return (
               <div className="flex items-center justify-center gap-1.5">
+              {statusTag}
               {supBtn}
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => m.startEdit(item)}
-                title="Sửa số liệu dòng này"
+                title={khop ? "Sửa số liệu dòng đã khớp — lưu xong hệ thống so lại và tự duyệt lại nếu vẫn khớp" : "Sửa số liệu dòng này"}
                 className="h-7 px-2 rounded-lg border-amber-400 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
               >
                 {/* 2026-12-04 (chủ dự án: "bút Sửa để icon bút là được"): chỉ biểu tượng bút */}

@@ -490,6 +490,11 @@ public class ReconciliationService {
                     .localSlopeDistanceKm(tt.getLocalSlopeDistanceKm())
                     .localSlopeM(tt.getLocalSlopeM())
                     .unloadingPointName(tt.getUnloadingPoint().getName())
+                    // mã danh mục — bảng Đối chiếu hiện mã (2026-12-05)
+                    .excavationAreaCode(tt.getExcavationArea().getCode())
+                    .excavatorCode(tt.getExcavator().getCode())
+                    .loadingPointCode(tt.getLoadingPoint().getCode())
+                    .unloadingPointCode(tt.getUnloadingPoint().getCode())
                     .rainyDay(tt.getRainyDay())
                     .supplementaryVehicle(tt.getSupplementaryVehicle());
             // Đang chờ Vận tải sửa lại -> ẨN dữ liệu ở bảng (KHÔNG đụng CSDL thật,
@@ -503,6 +508,8 @@ public class ReconciliationService {
                         .employeeSalaryCode(header.getEmployee() != null ? header.getEmployee().getSalaryCode() : null)
                         .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .receivingPointName(tt.getLoadingPoint() != null ? tt.getLoadingPoint().getName() : null)
+                        .cargoTypeCode(tt.getCargoType().getCode())
+                        .receivingPointCode(tt.getLoadingPoint() != null ? tt.getLoadingPoint().getCode() : null)
                         .receivingFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null)
                         .createdBySalaryCode(tt.getCreatedBy() != null ? tt.getCreatedBy().getSalaryCode() : null)
                         .createdByFullName(tt.getCreatedBy() != null ? tt.getCreatedBy().getFullName() : null)
@@ -519,7 +526,10 @@ public class ReconciliationService {
                     .excavatorUnitCode(departmentCode(header.getExcavatorDevice()))
                     .excavatorName(header.getExcavatorDevice().getName())
                     .excavationAreaName(et.getExcavationArea() != null ? et.getExcavationArea().getName() : null)
-                    .unloadingPointName(et.getUnloadingPoint() != null ? et.getUnloadingPoint().getName() : null);
+                    .unloadingPointName(et.getUnloadingPoint() != null ? et.getUnloadingPoint().getName() : null)
+                    .excavatorCode(header.getExcavatorDevice().getCode())
+                    .excavationAreaCode(et.getExcavationArea() != null ? et.getExcavationArea().getCode() : null)
+                    .unloadingPointCode(et.getUnloadingPoint() != null ? et.getUnloadingPoint().getCode() : null);
         }
 
         if (et != null) {
@@ -534,6 +544,8 @@ public class ReconciliationService {
                         .employeeSalaryCode(header.getEmployee() != null ? header.getEmployee().getSalaryCode() : null)
                         .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .receivingPointName(et.getReceivingPoint() != null ? et.getReceivingPoint().getName() : null)
+                        .cargoTypeCode(et.getCargoType().getCode())
+                        .receivingPointCode(et.getReceivingPoint() != null ? et.getReceivingPoint().getCode() : null)
                         .receivingFloor(blankToNull(header.getExcavationFloor()))
                         .createdBySalaryCode(et.getCreatedBy() != null ? et.getCreatedBy().getSalaryCode() : null)
                         .createdByFullName(et.getCreatedBy() != null ? et.getCreatedBy().getFullName() : null)
@@ -1563,10 +1575,15 @@ public class ReconciliationService {
             // không được sửa" — tháng đã khoá sổ thì chặn; chuyến đã khớp vẫn sửa được, cặp được MỞ LẠI để so lại.
             if (editLockService != null) editLockService.assertEditable(trip.getTransportReport().getReportDate());
             if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                reconciliationDecisionRepository.findByTransportReportTrip_Id(trip.getId()).ifPresent(d -> {
+                reconciliationDecisionRepository.findByTransportReportTrip_Id(trip.getId()).ifPresentOrElse(d -> {
                     d.setStatus(ApprovalStatus.PENDING);
                     reconciliationDecisionRepository.save(d);
                     reopenPair(d);
+                }, () -> {
+                    // duyệt theo khớp tổng mà chuyến không gắn quyết định → mở lại cả nhóm (2026-12-05)
+                    LocalDate day = trip.getTransportReport().getReportDate();
+                    reopenGroup(day, buildTransportKey(trip));
+                    reconciliationEventPublisher.publishApproved(Set.of(day));
                 });
             }
 
@@ -1646,10 +1663,15 @@ public class ReconciliationService {
             // Xem chú thích ở nhánh Vận tải phía trên — cùng lý do.
             if (editLockService != null) editLockService.assertEditable(trip.getExcavationReport().getReportDate());
             if (trip.getStatus() == ApprovalStatus.APPROVED) {
-                reconciliationDecisionRepository.findByExcavationReportTrip_Id(trip.getId()).ifPresent(d -> {
+                reconciliationDecisionRepository.findByExcavationReportTrip_Id(trip.getId()).ifPresentOrElse(d -> {
                     d.setStatus(ApprovalStatus.PENDING);
                     reconciliationDecisionRepository.save(d);
                     reopenPair(d);
+                }, () -> {
+                    // duyệt theo khớp tổng mà chuyến không gắn quyết định → mở lại cả nhóm (2026-12-05)
+                    LocalDate day = trip.getExcavationReport().getReportDate();
+                    reopenGroup(day, buildExcavationKey(trip));
+                    reconciliationEventPublisher.publishApproved(Set.of(day));
                 });
             }
 
@@ -1788,7 +1810,31 @@ public class ReconciliationService {
                 excavationReportTripRepository.save(et);
             }
         }
+        // 2026-12-05 (chủ dự án: "cho phép chỉnh sửa đã chuyến đã khớp số"): quyết định MANUAL = duyệt theo KHỚP TỔNG cả nhóm
+        // (vd VT 2+4+3 = KT 9) → sửa một chuyến thì MỞ LẠI mọi chuyến đã duyệt cùng Ngày/Ca/Số xe/Máy xúc, để lượt tự duyệt so
+        // lại CẢ NHÓM (còn khớp tổng thì duyệt lại, lệch thì về "chưa khớp") — không để các chuyến còn lại vẫn tính sản lượng.
+        if (decision.isManual() && (tt != null || et != null)) {
+            String key = tt != null ? buildTransportKey(tt) : buildExcavationKey(et);
+            LocalDate date = tt != null ? tt.getTransportReport().getReportDate() : et.getExcavationReport().getReportDate();
+            reopenGroup(date, key);
+        }
         reconciliationEventPublisher.publishApproved(dates);
+    }
+
+    /** Đưa MỌI chuyến đã duyệt (không thuộc nhóm gộp) cùng khoá Ngày/Ca/Số xe/Máy xúc về PENDING để so lại cả nhóm (2026-12-05). */
+    void reopenGroup(LocalDate date, String key) {
+        for (TransportReportTrip t : transportReportTripRepository.findForReconciliation(date, date, null, null)) {
+            if (t.getStatus() == ApprovalStatus.APPROVED && t.getMergeGroup() == null && key.equals(buildTransportKey(t))) {
+                t.setStatus(ApprovalStatus.PENDING);
+                transportReportTripRepository.save(t);
+            }
+        }
+        for (ExcavationReportTrip e : excavationReportTripRepository.findForReconciliation(date, date, null, null)) {
+            if (e.getStatus() == ApprovalStatus.APPROVED && e.getMergeGroup() == null && key.equals(buildExcavationKey(e))) {
+                e.setStatus(ApprovalStatus.PENDING);
+                excavationReportTripRepository.save(e);
+            }
+        }
     }
 
     // ================= GỬI LẠI (đúng theo từng bên đang chờ sửa) =================

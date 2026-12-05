@@ -20,4 +20,7 @@ public class ReconciliationTripDataResponse {
     /** Người nhập chuyến = tài khoản đã tạo chuyến (thẻ lương + họ tên), như bảng Nhập liệu — 2026-12-05; chuyến cũ null. */
     private String createdBySalaryCode;
     private String createdByFullName;
+    /** MÃ Loại hàng / Nơi nhận tải để bảng hiện mã (2026-12-05). */
+    private String cargoTypeCode;
+    private String receivingPointCode;
 }

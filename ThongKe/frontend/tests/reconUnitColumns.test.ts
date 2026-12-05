@@ -41,6 +41,24 @@ describe("Đối chiếu — ĐVQL xe / ĐVQL máy ở Thông tin chung", () => 
     expect(RECON_FILTER_TEXT.miningEnteredBy(it3)).toBe("Trần B");
   });
 
+  // 2026-12-05 — "dữ liệu ở bảng hiển thị theo mã thôi nhé"
+  it("Khu vực xúc / Máy xúc / Nơi dỡ tải / Loại hàng / Nơi nhận tải hiện MÃ và lọc theo MÃ; chưa có mã thì tên", () => {
+    const it4 = mapRowResponseToReconciliationItem({
+      reportDate: "2026-12-05", shiftName: 1, vehicleCode: "X01", matched: false, transportReportTripId: 1,
+      excavationAreaName: "Cao Sơn", excavationAreaCode: "CS", excavatorName: "Máy xúc 7", excavatorCode: "MX07",
+      unloadingPointName: "Bãi thải Đông", unloadingPointCode: "BTD",
+      transportData: { tripCount: 3, cargoTypeName: "Đất nổ mìn", cargoTypeCode: "Nomin.", receivingPointName: "Vỉa 14", receivingPointCode: "V14" },
+      excavationData: { tripCount: 3, cargoTypeName: "Đất nổ mìn" },
+    }, 0);
+    const show = (id: string) => COMMON_SUB_FIELDS.find((f) => f.id === id)!.render(it4);
+    expect([show("excavationArea"), show("excavatorEquipment"), show("unloadLocationName")]).toEqual(["CS", "MX07", "BTD"]);
+    expect(RECON_FILTER_TEXT.excavatorEquipment(it4)).toBe("MX07");
+    expect(RECON_FILTER_TEXT.transCargo(it4)).toBe("Nomin.");
+    expect(RECON_FILTER_TEXT.transReceivingPoint(it4)).toBe("V14");
+    expect(RECON_FILTER_TEXT.miningCargo(it4)).toBe("Đất nổ mìn"); // chưa có mã → tên
+    expect(it4.transportRecord?.cargoType).toBe("Đất nổ mìn"); // giá trị để sửa/lưu vẫn là tên
+  });
+
   it("thiết bị chưa gán đơn vị → ô hiện '-', lọc là trống", () => {
     const it2 = item({});
     expect(COMMON_SUB_FIELDS.find((x) => x.id === "vehicleUnit")!.render(it2)).toBe("-");

@@ -202,6 +202,27 @@ class ReconciliationAutoApproveTest {
         assertThat(saved.getValue().get(0).getExcavationReportTrip()).isSameAs(e);
     }
 
+    // 2026-12-05 — "cho phép chỉnh sửa đã chuyến đã khớp số"
+    @Test
+    @DisplayName("Sửa 1 chuyến của nhóm duyệt theo KHỚP TỔNG -> mở lại MỌI chuyến đã duyệt cùng ngày/ca/xe/máy xúc (xe khác giữ nguyên)")
+    void reopeningManualDecisionReopensWholeGroup() {
+        TransportReportTrip t1 = tTrip(1, 10, 20, 5, 2, ApprovalStatus.APPROVED);
+        TransportReportTrip t2 = tTrip(2, 10, 20, 5, 7, ApprovalStatus.APPROVED);
+        TransportReportTrip otherVehicle = tTrip(3, 11, 20, 5, 9, ApprovalStatus.APPROVED);
+        ExcavationReportTrip e = eTrip(9, 10, 20, 5, 9, ApprovalStatus.APPROVED);
+        stubTrips(List.of(t1, t2, otherVehicle), List.of(e));
+        ReconciliationDecision d = new ReconciliationDecision();
+        d.setManual(true);
+        d.setStatus(ApprovalStatus.APPROVED);
+        d.setTransportReportTrip(t1);
+        d.setExcavationReportTrip(e);
+
+        newService().reopenPair(d);
+
+        assertThat(List.of(t1.getStatus(), t2.getStatus(), e.getStatus())).containsOnly(ApprovalStatus.PENDING);
+        assertThat(otherVehicle.getStatus()).isEqualTo(ApprovalStatus.APPROVED);
+    }
+
     @Test
     @DisplayName("Tổng LỆCH (VT 2 + 4 ≠ KT 9) hoặc khác loại hàng -> KHÔNG duyệt")
     void unequalTotalsStay() {

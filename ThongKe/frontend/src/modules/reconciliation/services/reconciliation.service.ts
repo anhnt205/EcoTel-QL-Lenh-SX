@@ -41,6 +41,9 @@ export interface ReconciliationTripDataResponse {
   /** Người nhập chuyến (tài khoản tạo chuyến) — 2026-12-05 */
   createdBySalaryCode?: string;
   createdByFullName?: string;
+  /** Mã Loại hàng / Nơi nhận tải — bảng hiện mã (2026-12-05) */
+  cargoTypeCode?: string;
+  receivingPointCode?: string;
   status?: ApprovalStatus;
   note?: string;
 }
@@ -73,6 +76,11 @@ export interface ReconciliationRowResponse {
   /** ĐVQL xe / ĐVQL máy — mã đơn vị quản lý của xe / máy xúc (2026-12-05) */
   vehicleUnitCode?: string;
   excavatorUnitCode?: string;
+  /** Mã danh mục — bảng hiện mã (2026-12-05) */
+  excavationAreaCode?: string;
+  excavatorCode?: string;
+  loadingPointCode?: string;
+  unloadingPointCode?: string;
   transportData?: ReconciliationTripDataResponse;
   excavationData?: ReconciliationTripDataResponse;
   matched: boolean;

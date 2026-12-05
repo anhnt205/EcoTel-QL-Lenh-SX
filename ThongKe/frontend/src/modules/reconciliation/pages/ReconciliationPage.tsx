@@ -27,7 +27,6 @@ import {
   AlertTriangle,
   Download,
   Search,
-  CheckCheck,
   FileEdit,
   Layers,
 } from "lucide-react";
@@ -35,8 +34,8 @@ import { ReconciliationComparisonTables } from "../components/ReconciliationComp
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, RECON_FILTER_TEXT, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
-import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
-import { approveProblem, rowCargo } from "../columns/reconGroupMatch";
+import { COMMON_SUB_FIELDS, sideCode } from "../columns/reconciliationColumns";
+import { rowCargo } from "../columns/reconGroupMatch";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -50,7 +49,6 @@ import {
   useSaveReconciliationDecisionsBulkMutation,
   useUpdateReconciliationTripsBulkMutation,
   useResubmitReconciliationTripsMutation,
-  useManualApproveMutation,
   mapRowResponseToReconciliationItem,
 } from "../services/reconciliation.service";
 import {
@@ -234,11 +232,8 @@ export const ReconciliationPage: React.FC = () => {
   // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", thẻ đã chọn hiện mã
   const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles ?? []), [rawVehicles]);
 
-  // 2026-12-04 DUYỆT TAY HÀNG LOẠT (chủ dự án: "user sẽ tự so và duyệt thôi…", "bạn để nút tick duyệt nhé (cho phép duyệt
-  // hàng loạt)"): tick các dòng → "Duyệt (n)" → chuyến Vận tải của dòng được duyệt (tính sản lượng theo TỪNG chuyến Vận tải),
-  // chuyến Khai thác cùng dòng (nếu có) duyệt kèm. Cần quyền Duyệt ở Đối chiếu (reconciliation:a).
-  const manualApproveMutation = useManualApproveMutation();
-  const canApprove = Boolean(permissions?.["reconciliation"]?.a);
+  // 2026-12-05: BỎ nút "Duyệt" tay hàng loạt (chủ dự án: "bỏ nút duyệt chuyến đi vì không cần nữa") — chuyến khớp (cặp 1–1
+  // hoặc khớp TỔNG theo loại hàng) được hệ thống tự duyệt (ReconciliationService.autoApproveMatched).
   const baseFilteredRaw = useMemo(() => {
     return rawItems.filter((item) => {
       if (selectedShifts.length > 0) {
@@ -272,43 +267,6 @@ export const ReconciliationPage: React.FC = () => {
     );
     return sorted;
   }, [baseFilteredRaw]);
-
-  // Nút Duyệt LUÔN HIỆN, chỉ bấm được khi các dòng đang tick khớp tổng theo từng loại hàng (chủ dự án: "hiện nút duyệt lên
-  // (để dạng disable), khi nào tổng chuyến vận tải = khai thác thì mới duyệt được (các thông tin khác cũng phải khớp nhau)")
-  const selectedForApprove = useMemo(() => rawItems.filter((i) => rowSelection[i.id]), [rawItems, rowSelection]);
-  const approveBlock = canApprove
-    ? approveProblem(selectedForApprove)
-    : "Bạn chưa có quyền Duyệt ở Đối chiếu";
-
-  /** Duyệt tay các dòng đã tick — mỗi dòng: chuyến Vận tải và/hoặc chuyến Khai thác của dòng. */
-  const handleApproveSelected = async () => {
-    if (approveBlock) {
-      toast.warning(approveBlock);
-      return;
-    }
-    const rows = selectedForApprove
-      .map((i) => i.backendRow as { transportReportTripId?: number; excavationReportTripId?: number } | undefined)
-      .filter((b) => b && (b.transportReportTripId != null || b.excavationReportTripId != null))
-      .map((b) => ({ transportReportTripId: b!.transportReportTripId, excavationReportTripId: b!.excavationReportTripId }));
-    const vtCount = rows.filter((r) => r.transportReportTripId != null).length;
-    const ok = await confirm({
-      title: "Duyệt các dòng đã chọn",
-      description: `Duyệt ${vtCount} chuyến Vận tải (kèm chuyến Khai thác của các dòng đã chọn)? Tổng chuyến theo từng loại hàng hai bên đã khớp. Các chuyến Vận tải sẽ vào Báo chuyến và được tính sản lượng.`,
-      confirmText: "Duyệt",
-      cancelText: "Hủy",
-      variant: "primary",
-      icon: "info",
-    });
-    if (!ok) return;
-    try {
-      await manualApproveMutation.mutateAsync(rows);
-      setRowSelection({});
-      toast.success(`Đã duyệt ${vtCount} chuyến Vận tải`);
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } }; message?: string };
-      toast.error(`Duyệt thất bại: ${e.response?.data?.message || e.message || "lỗi không rõ"}`);
-    }
-  };
 
   // 3 thẻ: Tất cả / Số liệu khớp / Số liệu chưa khớp (2026-12-05) — xem isKhop
   const displayItems = useMemo(() => {
@@ -368,25 +326,26 @@ export const ReconciliationPage: React.FC = () => {
         Tháng: p2(it.commonKey.month),
         Ngày: p2(it.commonKey.day),
         Ca: it.commonKey.shift,
-        "Khu vực xúc": b.excavationAreaName ?? "",
+        // 2026-12-05: hiện MÃ như bảng (chưa có mã thì tên)
+        "Khu vực xúc": b.excavationAreaCode || b.excavationAreaName || "",
         "Số xe": it.commonKey.vehicleNo,
         "ĐVQL xe": b.vehicleUnitCode ?? "",
-        "Máy xúc": b.excavatorName ?? "",
+        "Máy xúc": b.excavatorCode || b.excavatorName || "",
         "ĐVQL máy": b.excavatorUnitCode ?? "",
-        "Nơi dỡ tải": b.unloadingPointName ?? "",
+        "Nơi dỡ tải": b.unloadingPointCode || b.unloadingPointName || "",
         "Tầng dỡ tải": b.unloadingFloor ?? "",
         "Cung độ toàn tuyến (km)": b.totalRouteDistanceKm ?? "",
         "Nâng tải toàn tuyến (m)": b.totalRouteLiftM ?? "",
-        "VT - Loại hàng": t?.cargoType ?? "",
+        "VT - Loại hàng": t ? sideCode(it, "t", "cargo") || t.cargoType || "" : "",
         "VT - Số chuyến": t?.tripCount ?? "",
         "VT - Roda": t?.loadStatus ?? "",
-        "VT - Nơi nhận tải": t?.receivingPointName ?? "",
+        "VT - Nơi nhận tải": t ? sideCode(it, "t", "receiving") || t.receivingPointName || "" : "",
         "VT - Tầng nhận tải": t?.receivingFloor ?? "",
         "VT - Người nhập chuyến": t?.enteredBy ?? "",
-        "KT - Loại hàng": m?.material ?? "",
+        "KT - Loại hàng": m ? sideCode(it, "m", "cargo") || m.material || "" : "",
         "KT - Số chuyến": m?.tripCount ?? "",
         "KT - Roda": m?.loadStatus ?? "",
-        "KT - Nơi nhận tải": m?.receivingPointName ?? "",
+        "KT - Nơi nhận tải": m ? sideCode(it, "m", "receiving") || m.receivingPointName || "" : "",
         "KT - Tầng nhận tải": m?.receivingFloor ?? "",
         "KT - Người nhập chuyến": m?.enteredBy ?? "",
         "Kết quả": isKhop(it) ? "Khớp" : "Chưa khớp",
@@ -1011,17 +970,6 @@ export const ReconciliationPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {/* span bọc để tooltip lý do vẫn hiện khi nút bị mờ (nút disabled không nhận rê chuột) */}
-            <span title={approveBlock ?? "Duyệt các dòng đã tick — tổng chuyến theo từng loại hàng hai bên đã khớp"}>
-              <Button
-                onClick={() => void handleApproveSelected()}
-                disabled={Boolean(approveBlock) || manualApproveMutation.isPending}
-                className="h-9 px-4 text-xs font-bold gap-2 shadow-xs bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:cursor-not-allowed disabled:bg-gray-300 disabled:text-gray-600"
-              >
-                <CheckCheck className="w-4 h-4" />
-                Duyệt{selectedCount > 0 ? ` (${selectedCount})` : ""}
-              </Button>
-            </span>
             {/* 2026-11-30: Thống kê CHỈ XEM — không có thao tác hàng loạt */}
             {selectedCount > 0 && currentRole !== "ROLE_STATISTICIAN" && (
               <>
