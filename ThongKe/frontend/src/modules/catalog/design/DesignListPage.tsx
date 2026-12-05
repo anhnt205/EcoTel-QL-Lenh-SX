@@ -1,4 +1,4 @@
-import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
+import RowsPerPage, { PageArrows, ROW_OPTIONS } from "@/components/table/RowsPerPage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import "@/styles/catalog-design.css";
@@ -22,7 +22,8 @@ export interface DesignColumn<T> {
   sortable?: boolean;
 }
 
-const PAGE_SIZES = [15, 20, 50, 100];
+// dùng chung danh sách số dòng (2026-12-05: thêm 200, 500, 1000)
+const PAGE_SIZES = ROW_OPTIONS;
 
 /**
  * Trang danh mục THEO THIẾT KẾ dùng cho các màn có dữ liệu/thao tác riêng (không cấu hình bằng `CatalogConfig`):

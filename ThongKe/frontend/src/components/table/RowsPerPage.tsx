@@ -2,8 +2,10 @@
  * "Số dòng: [15 ▾]  Hiển thị 1–15 trong tổng 13350 bản ghi" — phần chọn số dòng + câu thống kê của chân trang, ĐÚNG mẫu bảng Lệnh sản xuất
  * (MUI DataGrid). Dùng chung cho mọi bảng (chân trang mỗi bảng giữ nút chuyển trang riêng). CSS: styles/excel-filter.css (`.rpf*`).
  */
-// 2026-12-05 (chủ dự án: "cho hiển thị 200-500 dòng đi") — thêm 200, 500
-export const ROW_OPTIONS = [15, 20, 50, 100, 200, 500];
+/** "Tất cả" = một trang đủ lớn chứa mọi dòng (2026-12-05, chủ dự án: "options hiện tất cả nữa"). */
+export const ALL_ROWS = 1_000_000_000;
+// 2026-12-05 (chủ dự án: "cho hiển thị 200-500 dòng đi", rồi "cho cả option hiện 1000 dòng nhé", "options hiện tất cả nữa")
+export const ROW_OPTIONS = [15, 20, 50, 100, 200, 500, 1000, ALL_ROWS];
 
 export default function RowsPerPage({
   value,
@@ -28,7 +30,7 @@ export default function RowsPerPage({
       <select className="rpf-select" value={value} aria-label="Số dòng mỗi trang" onChange={(e) => onChange(Number(e.target.value))}>
         {opts.map((n) => (
           <option key={n} value={n}>
-            {n}
+            {n >= ALL_ROWS ? "Tất cả" : n}
           </option>
         ))}
       </select>

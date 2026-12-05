@@ -1,4 +1,4 @@
-import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
+import RowsPerPage, { PageArrows, ROW_OPTIONS } from "@/components/table/RowsPerPage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,7 +19,8 @@ type Rec = Record<string, unknown> & { id?: number };
 
 /** Danh mục nhỏ: tải một lần (tối đa 2000 dòng) rồi lọc/sắp xếp/phân trang ở trình duyệt. */
 const FETCH_ALL_SIZE = 2000;
-const PAGE_SIZES = [15, 20, 50, 100];
+// dùng chung danh sách số dòng (2026-12-05: thêm 200, 500, 1000)
+const PAGE_SIZES = ROW_OPTIONS;
 
 const widthPx = (w?: string): number | undefined => {
   const m = /\[(\d+)px\]/.exec(w ?? "");
