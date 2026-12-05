@@ -1,5 +1,6 @@
 // Đồng bộ lại MỘT LẦN trạng thái xe/máy theo lệnh đang nhận (quy tắc services/deviceStatusSync.js):
-//   có lệnh "Đã nhận lệnh" (xe là phần tử cuối, loại công việc vận hành/sửa chữa) -> in_use, không có -> available.
+//   có lệnh "Đã nhận lệnh" từ hôm qua trở đi (xe là phần tử cuối, loại công việc vận hành/sửa chữa) -> in_use,
+//   không có -> available (kể cả xe đặt tay in_use chưa từng có lệnh — chủ dự án chọn 2026-12-06).
 // Chỉ động tới xe/máy đang in_use hoặc available; KHÔNG đổi SC;BD (maintenance) và niêm cất (retired).
 //   node scripts/sync-device-status.js --dry-run   chỉ liệt kê, không ghi
 //   node scripts/sync-device-status.js             ghi thật
@@ -11,14 +12,17 @@ const Order = require("../models/Order");
 const Device = require("../models/Device");
 require("../models/Job");
 const { STATUS_ORDER, STATUS_DEVICE } = require("../config/config");
-const { isOperatingJobType, lastDevice } = require("../services/deviceStatusSync");
+const { isOperatingJobType, lastDevice, openOrderCutoff } = require("../services/deviceStatusSync");
 
 const dryRun = process.argv.includes("--dry-run");
 
 (async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
-    const open = await Order.find({ status: STATUS_ORDER.INPROGRESS })
+    // Chỉ lệnh đang nhận có ngày làm việc từ hôm qua (giờ VN) — lệnh cũ bị bỏ quên không giữ xe (deviceStatusSync.openOrderCutoff)
+    const cutoff = openOrderCutoff();
+    console.log(`Tính lệnh đang nhận có ngày làm việc từ ${cutoff.toISOString().slice(0, 10)}`);
+    const open = await Order.find({ status: STATUS_ORDER.INPROGRESS, workingDate: { $gte: cutoff } })
       .select("device job")
       .populate("job", "type")
       .lean();

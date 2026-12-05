@@ -11,12 +11,14 @@ const {
     markInUse,
     isOperatingJobType,
     lastDevice,
+    openOrderCutoff,
 } = require('../services/deviceStatusSync');
 
 const OID = (c) => String(c).repeat(24).slice(0, 24);
 const XE = OID('a');
 const XE2 = OID('b');
-const order = (id, status, devices, type = 'Vận hành xe') => ({ _id: OID(id), status, device: devices, job: { type } });
+// workingDate mặc định = hôm nay (nằm trong mốc "từ hôm qua")
+const order = (id, status, devices, type = 'Vận hành xe') => ({ _id: OID(id), status, device: devices, job: { type }, workingDate: new Date() });
 const mockOpen = (docs) =>
     Order.find.mockReturnValue({ select: () => ({ populate: () => ({ lean: () => Promise.resolve(docs) }) }) });
 
@@ -41,6 +43,32 @@ describe('hasOtherOpenOrder (thuần)', () => {
     });
     test('device dạng đối tượng populate {_id, code} vẫn so đúng', () => {
         expect(hasOtherOpenOrder([order('2', 'in_progress', [{ _id: XE, code: 'K15' }])], { _id: XE })).toBe(true);
+    });
+});
+
+describe('lệnh cũ bị bỏ quên không giữ xe (chỉ tính từ hôm qua, giờ VN)', () => {
+    test('mốc = 00:00 ngày hôm qua theo giờ Việt Nam', () => {
+        // 06/12 01:30 giờ VN = 05/12 18:30Z -> hôm qua (VN) = 05/12
+        expect(openOrderCutoff(new Date('2026-12-05T18:30:00Z')).toISOString()).toBe('2026-12-05T00:00:00.000Z');
+        // 06/12 08:00 giờ VN = 06/12 01:00Z -> 05/12
+        expect(openOrderCutoff(new Date('2026-12-06T01:00:00Z')).toISOString()).toBe('2026-12-05T00:00:00.000Z');
+        // 06/12 23:59 giờ VN = 06/12 16:59Z -> 05/12
+        expect(openOrderCutoff(new Date('2026-12-06T16:59:00Z')).toISOString()).toBe('2026-12-05T00:00:00.000Z');
+    });
+    test('lệnh đang nhận cũ hơn mốc -> không giữ; từ mốc trở đi -> giữ', () => {
+        const cutoff = new Date('2026-12-05T00:00:00Z');
+        const cu = { ...order('2', 'in_progress', [XE]), workingDate: new Date('2025-09-04T00:00:00Z') };
+        const homQua = { ...order('3', 'in_progress', [XE]), workingDate: new Date('2026-12-05T00:00:00Z') };
+        expect(hasOtherOpenOrder([cu], XE, [], cutoff)).toBe(false);
+        expect(hasOtherOpenOrder([homQua], XE, [], cutoff)).toBe(true);
+        expect(hasOtherOpenOrder([{ ...homQua, workingDate: undefined }], XE, [], cutoff)).toBe(false);
+    });
+    test('truy vấn CSDL lọc workingDate >= mốc', async () => {
+        mockOpen([]);
+        await statusAfterRelease(XE);
+        const q = Order.find.mock.calls[0][0];
+        expect(q.status).toBe('in_progress');
+        expect(q.workingDate.$gte).toBeInstanceOf(Date);
     });
 });
 

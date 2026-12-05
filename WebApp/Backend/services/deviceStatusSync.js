@@ -23,6 +23,18 @@ const OPERATING_JOB_TYPES = [
 
 const isOperatingJobType = (type) => !!type && OPERATING_JOB_TYPES.includes(String(type).toLowerCase());
 
+// Lệnh "Đã nhận lệnh" CŨ bị bỏ quên (không ai kết thúc, có lệnh từ 09/2025) KHÔNG giữ xe: chỉ lệnh có ngày làm việc từ
+// HÔM QUA (giờ Việt Nam) trở đi mới tính là đang chạy (chủ dự án chọn 2026-12-06). Hôm qua = còn bao ca 3 qua nửa đêm.
+const OPEN_ORDER_LOOKBACK_DAYS = 1;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+/** Mốc ngày làm việc nhỏ nhất của lệnh còn được tính (workingDate lưu dạng 00:00Z của ngày làm việc). */
+function openOrderCutoff(now = new Date()) {
+  const vnToday = new Date(now.getTime() + VN_OFFSET_MS).toISOString().slice(0, 10);
+  const d = new Date(`${vnToday}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() - OPEN_ORDER_LOOKBACK_DAYS);
+  return d;
+}
+
 const idOf = (x) => (x && x._id ? x._id : x) || null;
 const sameId = (a, b) => !!a && !!b && String(idOf(a)) === String(idOf(b));
 const lastDevice = (devices) => (Array.isArray(devices) && devices.length ? idOf(devices[devices.length - 1]) : null);
@@ -31,22 +43,23 @@ const lastDevice = (devices) => (Array.isArray(devices) && devices.length ? idOf
  * (Thuần) Trong `orders`, còn lệnh ĐANG NHẬN nào (khác các lệnh `excludeOrderIds`) mà xe/máy cuối của lệnh là `deviceId`
  * và loại công việc là vận hành/sửa chữa không.
  */
-function hasOtherOpenOrder(orders, deviceId, excludeOrderIds = []) {
+function hasOtherOpenOrder(orders, deviceId, excludeOrderIds = [], cutoff = null) {
   const exclude = new Set(excludeOrderIds.filter(Boolean).map((x) => String(idOf(x))));
   return (orders || []).some(
     (o) =>
       o &&
       o.status === STATUS_ORDER.INPROGRESS &&
       !exclude.has(String(o._id)) &&
+      (!cutoff || (o.workingDate && new Date(o.workingDate) >= cutoff)) &&
       sameId(lastDevice(o.device), deviceId) &&
       isOperatingJobType(o.job && o.job.type),
   );
 }
 
-/** Các lệnh đang nhận có chứa xe/máy này (lọc phần tử cuối + loại công việc ở hasOtherOpenOrder). */
-const findOpenOrdersForDevice = (deviceId) =>
-  Order.find({ status: STATUS_ORDER.INPROGRESS, device: deviceId })
-    .select("device job status")
+/** Các lệnh đang nhận (từ mốc openOrderCutoff) có chứa xe/máy này (lọc phần tử cuối + loại công việc ở hasOtherOpenOrder). */
+const findOpenOrdersForDevice = (deviceId, cutoff) =>
+  Order.find({ status: STATUS_ORDER.INPROGRESS, device: deviceId, workingDate: { $gte: cutoff } })
+    .select("device job status workingDate")
     .populate("job", "type")
     .lean();
 
@@ -56,8 +69,9 @@ const findOpenOrdersForDevice = (deviceId) =>
  */
 async function statusAfterRelease(deviceId, { excludeOrderIds = [], logger } = {}) {
   try {
-    const open = await findOpenOrdersForDevice(idOf(deviceId));
-    return hasOtherOpenOrder(open, deviceId, excludeOrderIds) ? STATUS_DEVICE.IN_USE : STATUS_DEVICE.AVAILABLE;
+    const cutoff = openOrderCutoff();
+    const open = await findOpenOrdersForDevice(idOf(deviceId), cutoff);
+    return hasOtherOpenOrder(open, deviceId, excludeOrderIds, cutoff) ? STATUS_DEVICE.IN_USE : STATUS_DEVICE.AVAILABLE;
   } catch (err) {
     if (logger && logger.error) logger.error(`❌ Không kiểm tra được lệnh đang nhận của thiết bị ${deviceId}: ${err.message}`);
     return STATUS_DEVICE.AVAILABLE;
@@ -99,6 +113,8 @@ async function markInUse(deviceId, { logger } = {}) {
 }
 
 module.exports = {
+  OPEN_ORDER_LOOKBACK_DAYS,
+  openOrderCutoff,
   OPERATING_JOB_TYPES,
   isOperatingJobType,
   idOf,
