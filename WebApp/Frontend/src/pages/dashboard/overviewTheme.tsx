@@ -1,5 +1,6 @@
 // Bảng màu sáng/tối của trang Tổng quan (quả cầu + hàng bảng). Chỉ chứa màu — không có logic nghiệp vụ.
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { useBranding } from '../../branding/BrandingProvider';
 import { StatusDeviceEnum } from '../../enums';
 import { MONO } from './overviewShared';
 
@@ -178,11 +179,13 @@ export const LIGHT: Palette = {
 
 const STORAGE_KEY = 'dpmm.overview.mode';
 
-const readMode = (): OverviewMode => {
+// Lựa chọn RIÊNG của người dùng (nút sáng/tối trên trang); chưa chọn → theo nền mặc định do admin đặt ở Cấu hình giao diện
+const readStored = (): OverviewMode | null => {
     try {
-        return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+        const v = localStorage.getItem(STORAGE_KEY);
+        return v === 'dark' || v === 'light' ? v : null;
     } catch {
-        return 'light';
+        return null;
     }
 };
 
@@ -194,10 +197,12 @@ interface Ctx {
 const OverviewThemeContext = createContext<Ctx>({ p: LIGHT, toggle: () => undefined });
 
 export function OverviewThemeProvider({ children }: { children: (ctx: Ctx) => React.ReactNode }) {
-    const [mode, setMode] = useState<OverviewMode>(readMode);
+    const defaultMode = useBranding().overviewMode;
+    const [userMode, setUserMode] = useState<OverviewMode | null>(readStored);
+    const mode: OverviewMode = userMode ?? defaultMode;
     const toggle = useCallback(() => {
-        setMode((m) => {
-            const next = m === 'dark' ? 'light' : 'dark';
+        setUserMode(() => {
+            const next: OverviewMode = mode === 'dark' ? 'light' : 'dark';
             try {
                 localStorage.setItem(STORAGE_KEY, next);
             } catch {
@@ -205,7 +210,7 @@ export function OverviewThemeProvider({ children }: { children: (ctx: Ctx) => Re
             }
             return next;
         });
-    }, []);
+    }, [mode]);
     const value = useMemo(() => ({ p: mode === 'dark' ? DARK : LIGHT, toggle }), [mode, toggle]);
     return <OverviewThemeContext.Provider value={value}>{children(value)}</OverviewThemeContext.Provider>;
 }
