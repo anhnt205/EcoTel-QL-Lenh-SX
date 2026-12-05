@@ -105,3 +105,18 @@ export function sortTripsDayDescEntryAsc<T extends { year?: number; month?: numb
   const dayKey = (r: T) => (r.year ?? 0) * 10000 + (r.month ?? 0) * 100 + (r.day ?? 0);
   return [...rows].sort((a, b) => dayKey(b) - dayKey(a) || (Number(a.tripId) || 0) - (Number(b.tripId) || 0));
 }
+
+/**
+ * Thứ tự Bảng báo nhiên liệu (2026-12-05, chủ dự án: "bảng nhiên liệu khi lọc cũng xếp thứ tự lần lượt nhé", "ca 1,2,3", "ngày
+ * tháng năm cũng vậy"): ngày TĂNG dần (năm → tháng → ngày), cùng ngày theo Ca 1 → 2 → 3, cùng ca theo thứ tự nhập (mã chuyến tăng).
+ */
+export function sortFuelDayShiftAsc<T extends { year?: number; month?: number; day?: number; shift?: string | number; tripId?: number | string }>(rows: T[]): T[] {
+  const dayKey = (r: T) => (r.year ?? 0) * 10000 + (r.month ?? 0) * 100 + (r.day ?? 0);
+  const shiftKey = (r: T) => {
+    const n = parseInt(String(r.shift ?? "").replace(/\D+/g, " ").trim(), 10);
+    return Number.isFinite(n) ? n : 99;
+  };
+  return [...rows].sort(
+    (a, b) => dayKey(a) - dayKey(b) || shiftKey(a) - shiftKey(b) || (Number(a.tripId) || 0) - (Number(b.tripId) || 0),
+  );
+}

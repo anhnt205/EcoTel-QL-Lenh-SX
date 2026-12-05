@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useDraftResume } from "@/lib/useDraft";
-import { enteredByLabel, lockedReasonFor, rodaLabel, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel, sortFuelDayShiftAsc, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -358,9 +358,11 @@ export const TransportEntryPage: React.FC = () => {
   }, [tripRows]);
 
   // ── Table 2 Rows (Báo nhiên liệu - deduplicated by date, shift, vehicleNo) ──
+  // 2026-12-05 ("bảng nhiên liệu khi lọc cũng xếp thứ tự lần lượt nhé", "ca 1,2,3", "ngày tháng năm cũng vậy"): ngày tăng dần →
+  // Ca 1, 2, 3 → thứ tự nhập. Gom từ tripRows (đã xếp theo mã chuyến) để mỗi xe/ca lấy chuyến nhập ĐẦU TIÊN.
   const fuelRows = useMemo(() => {
     const map = new Map<string, TransportRecord>();
-    filteredRecords.forEach((r) => {
+    tripRows.forEach((r) => {
       const key = `${r.month}_${r.day}_${r.shift}_${r.vehicleNo}`;
       if (!map.has(key)) {
         map.set(key, {
@@ -369,8 +371,8 @@ export const TransportEntryPage: React.FC = () => {
         });
       }
     });
-    return Array.from(map.values());
-  }, [filteredRecords]);
+    return sortFuelDayShiftAsc(Array.from(map.values()));
+  }, [tripRows]);
 
   // ── Common Entry Page Logic Hook ──────────────────────────────────────────
   const {
