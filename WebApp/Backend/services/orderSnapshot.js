@@ -246,6 +246,9 @@ const shapeLike = (snap, live) => {
       out[k] = shapeLike(snap[k], live[k]);
     }
   });
+  // Số điện thoại là thông tin LIÊN LẠC (không phải dữ liệu báo cáo): bản chụp lấy từ History cũ có thể trống do lúc đó
+  // người này chưa có số — khi đó giữ số hiện tại để app/web vẫn hiển thị như trước.
+  if (Object.prototype.hasOwnProperty.call(live, "phone") && live.phone && !out.phone) out.phone = live.phone;
   // trường ảo `id` (= _id dạng chuỗi) mà tài liệu populate "sống" có: giữ để dữ liệu trả về cùng hình dạng như trước
   if (Object.prototype.hasOwnProperty.call(live, "id") && out._id !== undefined && out.id === undefined) {
     out.id = String(out._id);

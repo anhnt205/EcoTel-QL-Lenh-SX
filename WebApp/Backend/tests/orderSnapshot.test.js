@@ -174,6 +174,14 @@ describe('shapeLike', () => {
     });
 });
 
+describe('shapeLike: số điện thoại', () => {
+    test('bản chụp trống số điện thoại thì giữ số hiện tại (thông tin liên lạc)', () => {
+        const out = shapeLike({ _id: 'u1', fullName: 'A', phone: '' }, { _id: 'u1', fullName: 'A', phone: '0900' });
+        expect(out.phone).toBe('0900');
+        expect(shapeLike({ _id: 'u1', phone: '0911' }, { _id: 'u1', phone: '0900' }).phone).toBe('0911'); // có số lúc chốt thì giữ số đó
+    });
+});
+
 describe('khôi phục lệnh cũ', () => {
     test('mergeHistoryIntoData: bản chụp History (đúng lúc hoàn thành) thắng dữ liệu hiện tại', () => {
         const live = buildFrozenData({
