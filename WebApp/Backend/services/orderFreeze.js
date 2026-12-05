@@ -304,7 +304,7 @@ const backfillFrozen = async ({ limit = 0, dryRun = false, batchSize = 200, onPr
         if (res.modifiedCount) summary.frozen += 1;
       }
     }
-    if (onProgress) onProgress(summary);
+    if (onProgress) await onProgress(summary); // onProgress có thể trả Promise (script dùng để nghỉ giữa các lô, giảm tải CSDL đang vận hành)
   }
   return summary;
 };
@@ -355,7 +355,7 @@ const backfillReportsFrozen = async ({ limit = 0, dryRun = false, batchSize = 20
         if (res.modifiedCount) summary.frozen += 1;
       }
     }
-    if (onProgress) onProgress(summary);
+    if (onProgress) await onProgress(summary); // onProgress có thể trả Promise (script dùng để nghỉ giữa các lô, giảm tải CSDL đang vận hành)
   }
   return summary;
 };
