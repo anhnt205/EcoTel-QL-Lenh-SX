@@ -28,7 +28,7 @@ class QuickProductionServiceTest {
     private final TripBaseCalculator base = mock(TripBaseCalculator.class);
     private final FuelCalculator fuel = mock(FuelCalculator.class);
     private final MatrixCatalogService matrix = mock(MatrixCatalogService.class);
-    private final QuickProductionService service = new QuickProductionService(null, base, fuel, matrix);
+    private final QuickProductionService service = new QuickProductionService(null, base, fuel, matrix, null, null);
 
     private static TransportReportTrip trip(long id, LocalDate date, int shift, String vehicle, int trips) {
         Shift s = new Shift();

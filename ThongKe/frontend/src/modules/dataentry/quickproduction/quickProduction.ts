@@ -130,7 +130,8 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     title: "SẢN LƯỢNG NHANH — KHAI THÁC",
     filters: ["unloadingPoint", "month", "deviceManager", "day", "kind", "pxvt", "cargoType", "area", "vehicleCode"],
     groupBy: "excavator",
-    measures: ["m3", "tkm", "ton"],
+    // 2026-12-06: theo số Khai thác TỰ NHẬP — không có cung độ nên không có Tkm; thêm Số chuyến
+    measures: ["trips", "m3", "ton"],
   },
 };
 

@@ -39,6 +39,18 @@ public class ExcavationReportController {
 
     private final ExcavationReportExcelExporter excelExporter;
     private final ExcavationReportExcelImporter excelImporter;
+    private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
+
+    /**
+     * Tab "Sản lượng" của Nhập liệu Khai thác — sản lượng NHANH theo số Khai thác tự nhập, chưa cần duyệt (2026-12-06).
+     * Mỗi chuyến một dòng; giao diện tự lọc / gom / cộng tổng. Xem QuickProductionService.mining.
+     */
+    @GetMapping("/quick-production")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.Result> quickProduction(
+            @RequestParam java.time.LocalDate fromDate,
+            @RequestParam java.time.LocalDate toDate) {
+        return ApiResponse.success(quickProductionService.mining(fromDate, toDate));
+    }
 
     /**
      * Tính trước các cột tự tính của các dòng đang nhập (chưa lưu) — form Khai thác theo Phân loại (2026-11-30).

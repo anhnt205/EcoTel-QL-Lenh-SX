@@ -10,7 +10,7 @@ import type { QuickProductionRow, QuickSide } from "./quickProduction";
  *  - Vận tải: GET /transport-reports/quick-production — máy chủ tính từng chuyến bằng đúng phần tính theo chuyến của
  *    sản lượng chính thức (Tổng m3 / KLVC / Tkm + NL tiêu hao theo ĐM), không qua STD; Ca xe = 1 ở dòng đầu mỗi
  *    (ngày, ca, số xe) như cột "Ca xe" của sheet tinh toan.
- *  - Khai thác: CHƯA có (chờ chủ dự án chốt nguồn số) → rỗng.
+ *  - Khai thác: GET /excavation-reports/quick-production — theo số Khai thác TỰ NHẬP (không có Tkm).
  */
 export interface QuickIssue {
   message: string;
@@ -24,12 +24,16 @@ export interface QuickProductionResult {
   failedTrips: number;
 }
 
-const EMPTY: QuickProductionResult = { rows: [], issues: [], failedTrips: 0 };
+// Khai thác (2026-12-06, chủ dự án: "Số KT tự nhập"): theo chuyến Khai thác tự nhập — cột tự tính của form (Tổng m3 Đất,
+// Tổng tấn Than); không có cung độ nên không có Tkm.
+const PATH: Record<QuickSide, string> = {
+  transport: "/transport-reports/quick-production",
+  mining: "/excavation-reports/quick-production",
+};
 
 export const quickProductionService = {
   fetch: async (side: QuickSide, fromDate: string, toDate: string): Promise<QuickProductionResult> => {
-    if (side !== "transport") return EMPTY;
-    const res = await api.get("/transport-reports/quick-production", { params: { fromDate, toDate } });
+    const res = await api.get(PATH[side], { params: { fromDate, toDate } });
     const data = (res.data as { data?: Partial<QuickProductionResult> })?.data ?? {};
     return { rows: data.rows ?? [], issues: data.issues ?? [], failedTrips: data.failedTrips ?? 0 };
   },

@@ -50,6 +50,8 @@ public class QuickProductionService {
     private final TripBaseCalculator baseCalculator;
     private final FuelCalculator fuelCalculator;
     private final MatrixCatalogService matrixService;
+    private final com.ecotel.thong_ke_cao_son.repository.ExcavationReportTripRepository excavationTripRepository;
+    private final com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService excavationMetrics;
 
     public record Row(
             Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String area, String kind,
@@ -61,7 +63,9 @@ public class QuickProductionService {
 
     public record Result(List<Row> rows, List<Issue> issues, int failedTrips) {}
 
-    @Transactional(readOnly = true)
+    // KHÔNG @Transactional (2026-12-06, lỗi thật 500 UnexpectedRollbackException): tra danh mục bên trong là @Transactional
+    // và NÉM lỗi khi thiếu (vd DensityParameterService.resolve) → giao dịch CHUNG bị đánh dấu rollback-only dù đã bắt lỗi từng
+    // chuyến. Không bọc giao dịch: mỗi lần tra có giao dịch riêng; quan hệ LAZY vẫn nạp nhờ open-in-view của request.
     public Result transport(LocalDate from, LocalDate to) {
         if (from == null || to == null || from.isAfter(to)) {
             throw new BadRequestException("Khoảng ngày không hợp lệ");
@@ -123,6 +127,71 @@ public class QuickProductionService {
                     t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null,
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
                     t.getTripCount(), shiftVehicle, m3, ton, tkm, fuel));
+        }
+        List<Issue> list = issues.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                .map(e -> new Issue(e.getKey(), e.getValue())).toList();
+        return new Result(rows, list, failed);
+    }
+
+    /**
+     * SẢN LƯỢNG NHANH — Khai thác, theo số Khai thác TỰ NHẬP (2026-12-06, chủ dự án chọn "Số KT tự nhập"): mỗi chuyến
+     * Khai thác đã nhập (trừ nháp, chưa cần duyệt) → một dòng, số liệu = đúng các cột TỰ TÍNH đang hiện trên form Nhập
+     * liệu Khai thác ({@link com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService}): Tổng m3 (Đất), Tổng tấn
+     * (Than). Khai thác không nhập cung độ → KHÔNG có Tkm. Phạm vi đơn vị như màn Nhập liệu Khai thác (đơn vị người nhập,
+     * chuyến cũ → đơn vị máy xúc).
+     */
+    // KHÔNG @Transactional — cùng lý do với transport() (lỗi tra danh mục không được huỷ cả lượt).
+    public Result mining(LocalDate from, LocalDate to) {
+        if (from == null || to == null || from.isAfter(to)) {
+            throw new BadRequestException("Khoảng ngày không hợp lệ");
+        }
+        if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
+            throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
+        }
+        Long scopeDept = scopeDepartmentId();
+        List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips =
+                excavationTripRepository.findForReconciliation(from, to, null, null).stream()
+                        .filter(t -> scopeDept == null || scopeDept.equals(TripOwnership.scopeDepartmentId(t.getCreatedBy(),
+                                t.getExcavationReport().getExcavatorDevice() != null
+                                        ? t.getExcavationReport().getExcavatorDevice().getDepartment() : null)))
+                        .toList();
+        return computeMining(trips);
+    }
+
+    Result computeMining(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
+        var cache = new com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService.Cache();
+        Set<String> seenVehicleShift = new HashSet<>();
+        Map<String, Integer> issues = new LinkedHashMap<>();
+        int failed = 0;
+        List<Row> rows = new ArrayList<>(trips.size());
+        for (var t : trips) {
+            var h = t.getExcavationReport();
+            Device v = t.getVehicle();
+            Device exc = h.getExcavatorDevice();
+            String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
+            String shift = h.getShift() != null ? String.valueOf(h.getShift().getName()) : null;
+            String vehicleCode = v != null ? v.getCode() : null;
+            int shiftVehicle = seenVehicleShift.add(date + "|" + shift + "|" + vehicleCode) ? 1 : 0;
+
+            var m = excavationMetrics.compute(t, cache);
+            BigDecimal m3 = m.getTotalM3();
+            BigDecimal ton = m.getTotalTon();
+            if (m3 == null && ton == null) {
+                failed++;
+                List<String> w = m.getWarnings();
+                issues.merge(w == null || w.isEmpty() ? "chưa tính được Tổng m3 / Tổng tấn (thiếu Mô hình, Tỷ trọng hoặc Phân loại)"
+                        : w.get(0), 1, Integer::sum);
+            }
+            rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
+                    code(exc != null ? exc.getDepartment() : null),
+                    exc != null ? exc.getCode() : null,
+                    t.getExcavationArea() != null ? t.getExcavationArea().getCode() : null,
+                    m.getKind(),
+                    t.getUnloadingPoint() != null ? firstNonBlank(t.getUnloadingPoint().getCode(), t.getUnloadingPoint().getName()) : null,
+                    vehicleTypeRank(v), vehicleCode, null, h.getExcavationFloor(),
+                    t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
+                    t.getTripCount(), shiftVehicle, m3, ton, null, null));
         }
         List<Issue> list = issues.entrySet().stream()
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
