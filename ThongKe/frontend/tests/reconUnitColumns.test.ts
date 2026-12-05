@@ -1,0 +1,49 @@
+import { describe, it, expect } from "vitest";
+import { COMMON_SUB_FIELDS } from "../src/modules/reconciliation/columns/reconciliationColumns";
+import { RECON_FILTER_TEXT } from "../src/modules/reconciliation/columns/reconFilters";
+import { SPAN_COLS } from "../src/modules/reconciliation/columns/reconSpans";
+import { mapRowResponseToReconciliationItem } from "../src/modules/reconciliation/services/reconciliation.service";
+import type { ReconciliationItem } from "../src/modules/dataentry/types/thong-ke";
+
+// 2026-12-05 — "bổ sung thêm ĐVQL xe và ĐVQL vào bảng đối chiếu nhé, để ở phần thông tin chung"
+const item = (b: Record<string, unknown>) =>
+  ({ commonKey: { year: 2026, month: 12, day: 5, shift: "1", vehicleNo: "X01" }, backendRow: b }) as unknown as ReconciliationItem;
+
+describe("Đối chiếu — ĐVQL xe / ĐVQL máy ở Thông tin chung", () => {
+  it("nằm trong Thông tin chung, ngay sau Số xe / Máy xúc", () => {
+    const ids = COMMON_SUB_FIELDS.map((f) => f.id);
+    expect(ids.indexOf("vehicleUnit")).toBe(ids.indexOf("vehicleNo") + 1);
+    expect(ids.indexOf("excavatorUnit")).toBe(ids.indexOf("excavatorEquipment") + 1);
+    expect(COMMON_SUB_FIELDS.find((f) => f.id === "vehicleUnit")?.label).toBe("ĐVQL xe");
+    expect(COMMON_SUB_FIELDS.find((f) => f.id === "excavatorUnit")?.label).toBe("ĐVQL máy");
+  });
+
+  it("hiện mã đơn vị máy chủ trả về; lọc theo đúng chữ hiển thị; gộp ô như Số xe", () => {
+    const it1 = item({ vehicleUnitCode: "PXVT1", excavatorUnitCode: "PXKT2" });
+    for (const [id, want] of [["vehicleUnit", "PXVT1"], ["excavatorUnit", "PXKT2"]] as const) {
+      const f = COMMON_SUB_FIELDS.find((x) => x.id === id)!;
+      expect(f.render(it1)).toBe(want);
+      expect(RECON_FILTER_TEXT[id](it1)).toBe(want);
+      expect(SPAN_COLS as readonly string[]).toContain(id);
+    }
+  });
+
+  it("Người nhập chuyến ở cả nhóm Vận tải và Khai thác — 'thẻ lương - tên', lọc theo đúng chữ đó", () => {
+    const it3 = mapRowResponseToReconciliationItem({
+      reportDate: "2026-12-05", shiftName: 1, vehicleCode: "X01", matched: false,
+      transportReportTripId: 1, excavationReportTripId: 2,
+      transportData: { tripCount: 3, createdBySalaryCode: "5769", createdByFullName: "Lê Văn Thắng" },
+      excavationData: { tripCount: 3, createdByFullName: "Trần B" },
+    }, 0);
+    expect(it3.transportRecord?.enteredBy).toBe("5769 - Lê Văn Thắng");
+    expect(it3.miningRecord?.enteredBy).toBe("Trần B");
+    expect(RECON_FILTER_TEXT.transEnteredBy(it3)).toBe("5769 - Lê Văn Thắng");
+    expect(RECON_FILTER_TEXT.miningEnteredBy(it3)).toBe("Trần B");
+  });
+
+  it("thiết bị chưa gán đơn vị → ô hiện '-', lọc là trống", () => {
+    const it2 = item({});
+    expect(COMMON_SUB_FIELDS.find((x) => x.id === "vehicleUnit")!.render(it2)).toBe("-");
+    expect(RECON_FILTER_TEXT.excavatorUnit(it2)).toBe("");
+  });
+});

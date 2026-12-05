@@ -11,7 +11,9 @@ export const SPAN_COLS = [
   "shift",
   "excavationArea",
   "vehicleNo",
+  "vehicleUnit",
   "excavatorEquipment",
+  "excavatorUnit",
   "unloadLocationName",
   "unloadBench",
 ] as const;

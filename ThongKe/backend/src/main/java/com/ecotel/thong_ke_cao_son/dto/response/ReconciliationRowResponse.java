@@ -31,6 +31,9 @@ public class ReconciliationRowResponse {
     private String unloadingPointName;
     private Boolean rainyDay;
     private Boolean supplementaryVehicle;
+    /** ĐVQL xe / ĐVQL máy = mã đơn vị quản lý của xe / máy xúc trong danh mục thiết bị (2026-12-05, Thông tin chung). */
+    private String vehicleUnitCode;
+    private String excavatorUnitCode;
 
     private ReconciliationTripDataResponse transportData;   // null nếu không có ở Vận tải
     private ReconciliationTripDataResponse excavationData;  // null nếu không có ở Khai thác

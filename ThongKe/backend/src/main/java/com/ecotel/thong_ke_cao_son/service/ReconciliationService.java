@@ -457,6 +457,11 @@ public class ReconciliationService {
         }
     }
 
+    /** Mã đơn vị quản lý (ĐVQL) của thiết bị — null nếu thiết bị chưa gán đơn vị. */
+    static String departmentCode(com.ecotel.thong_ke_cao_son.model.Device d) {
+        return d != null && d.getDepartment() != null ? d.getDepartment().getCode() : null;
+    }
+
     private ReconciliationRowResponse buildRow(
             TransportReportTrip tt, ExcavationReportTrip et, boolean pairingAmbiguous,
             Map<Long, ReconciliationDecision> decisionByTransportTripId,
@@ -473,6 +478,8 @@ public class ReconciliationService {
                     .reportDate(header.getReportDate())
                     .shiftName(header.getShift().getName())
                     .vehicleCode(header.getVehicle().getCode())
+                    .vehicleUnitCode(departmentCode(header.getVehicle()))
+                    .excavatorUnitCode(departmentCode(tt.getExcavator()))
                     .excavationAreaName(tt.getExcavationArea().getName())
                     .excavatorName(tt.getExcavator().getName())
                     .loadingPointName(tt.getLoadingPoint().getName())
@@ -497,6 +504,8 @@ public class ReconciliationService {
                         .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .receivingPointName(tt.getLoadingPoint() != null ? tt.getLoadingPoint().getName() : null)
                         .receivingFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null)
+                        .createdBySalaryCode(tt.getCreatedBy() != null ? tt.getCreatedBy().getSalaryCode() : null)
+                        .createdByFullName(tt.getCreatedBy() != null ? tt.getCreatedBy().getFullName() : null)
                         .build());
             }
             builder.transportHistoryAvailable(transportIdsWithHistory.contains(tt.getId()));
@@ -506,6 +515,8 @@ public class ReconciliationService {
             builder.reportDate(header.getReportDate())
                     .shiftName(header.getShift().getName())
                     .vehicleCode(et.getVehicle().getCode())
+                    .vehicleUnitCode(departmentCode(et.getVehicle()))
+                    .excavatorUnitCode(departmentCode(header.getExcavatorDevice()))
                     .excavatorName(header.getExcavatorDevice().getName())
                     .excavationAreaName(et.getExcavationArea() != null ? et.getExcavationArea().getName() : null)
                     .unloadingPointName(et.getUnloadingPoint() != null ? et.getUnloadingPoint().getName() : null);
@@ -524,6 +535,8 @@ public class ReconciliationService {
                         .employeeFullName(header.getEmployee() != null ? header.getEmployee().getFullName() : null)
                         .receivingPointName(et.getReceivingPoint() != null ? et.getReceivingPoint().getName() : null)
                         .receivingFloor(blankToNull(header.getExcavationFloor()))
+                        .createdBySalaryCode(et.getCreatedBy() != null ? et.getCreatedBy().getSalaryCode() : null)
+                        .createdByFullName(et.getCreatedBy() != null ? et.getCreatedBy().getFullName() : null)
                         .build());
             }
             builder.excavationHistoryAvailable(excavationIdsWithHistory.contains(et.getId()));

@@ -1,5 +1,5 @@
 import axiosInstance from '@/lib/axios';
-import { rodaLabel } from '@/modules/dataentry/shared/constants';
+import { enteredByLabel, rodaLabel } from '@/modules/dataentry/shared/constants';
 import { API } from '@/constants/api-endpoint';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
@@ -38,6 +38,9 @@ export interface ReconciliationTripDataResponse {
   /** Nơi nhận tải / Tầng nhận tải (Khai thác: Tầng xúc) — 2026-12-04 */
   receivingPointName?: string;
   receivingFloor?: string;
+  /** Người nhập chuyến (tài khoản tạo chuyến) — 2026-12-05 */
+  createdBySalaryCode?: string;
+  createdByFullName?: string;
   status?: ApprovalStatus;
   note?: string;
 }
@@ -67,6 +70,9 @@ export interface ReconciliationRowResponse {
   unloadingPointName?: string;
   rainyDay?: boolean;
   supplementaryVehicle?: boolean;
+  /** ĐVQL xe / ĐVQL máy — mã đơn vị quản lý của xe / máy xúc (2026-12-05) */
+  vehicleUnitCode?: string;
+  excavatorUnitCode?: string;
   transportData?: ReconciliationTripDataResponse;
   excavationData?: ReconciliationTripDataResponse;
   matched: boolean;
@@ -479,6 +485,7 @@ export function mapRowResponseToReconciliationItem(
         employeeFullName: row.transportData.employeeFullName || '',
         receivingPointName: row.transportData.receivingPointName || '',
         receivingFloor: row.transportData.receivingFloor || '',
+        enteredBy: enteredByLabel(row.transportData.createdBySalaryCode, row.transportData.createdByFullName),
         excavationArea: row.excavationAreaName || '',
         excavatorEquipment: row.excavatorName || '',
         pickupLocation: row.loadingPointName || '',
@@ -506,6 +513,7 @@ export function mapRowResponseToReconciliationItem(
         employeeFullName: row.excavationData.employeeFullName || '',
         receivingPointName: row.excavationData.receivingPointName || '',
         receivingFloor: row.excavationData.receivingFloor || '',
+        enteredBy: enteredByLabel(row.excavationData.createdBySalaryCode, row.excavationData.createdByFullName),
         mineCode: row.excavatorName || '',
         dumpLocation: row.unloadingPointName || '',
         pickupLocation: row.loadingPointName || '',

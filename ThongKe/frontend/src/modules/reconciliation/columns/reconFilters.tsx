@@ -14,7 +14,10 @@ export type ReconFilters = Record<string, string[]>;
 
 const pad2 = (n?: number) => (n ? String(n).padStart(2, "0") : "");
 const bk = (it: ReconciliationItem) =>
-  (it.backendRow ?? {}) as { excavationAreaName?: string; excavatorName?: string; unloadingPointName?: string; unloadingFloor?: string };
+  (it.backendRow ?? {}) as {
+    excavationAreaName?: string; excavatorName?: string; unloadingPointName?: string; unloadingFloor?: string;
+    vehicleUnitCode?: string; excavatorUnitCode?: string;
+  };
 const s = (v: unknown) => (v == null ? "" : String(v));
 
 /** Chữ hiển thị của từng cột lọc được — PHẢI khớp cách reconciliationColumns hiển thị. */
@@ -25,7 +28,9 @@ export const RECON_FILTER_TEXT: Record<string, (it: ReconciliationItem) => strin
   shift: (it) => s(it.commonKey.shift),
   excavationArea: (it) => s(bk(it).excavationAreaName || it.transportRecord?.excavationArea),
   vehicleNo: (it) => s(it.commonKey.vehicleNo),
+  vehicleUnit: (it) => s(bk(it).vehicleUnitCode),
   excavatorEquipment: (it) => s(bk(it).excavatorName || it.transportRecord?.excavatorEquipment || it.miningRecord?.mineCode),
+  excavatorUnit: (it) => s(bk(it).excavatorUnitCode),
   unloadLocationName: (it) => s(bk(it).unloadingPointName || it.transportRecord?.unloadLocationName || it.miningRecord?.dumpLocation),
   unloadBench: (it) => s(bk(it).unloadingFloor || it.transportRecord?.unloadBench),
   transCargo: (it) => s(it.transportRecord?.cargoType),
@@ -33,6 +38,8 @@ export const RECON_FILTER_TEXT: Record<string, (it: ReconciliationItem) => strin
   transLoadStatus: (it) => s(it.transportRecord?.loadStatus),
   transReceivingPoint: (it) => s(it.transportRecord?.receivingPointName),
   transReceivingFloor: (it) => s(it.transportRecord?.receivingFloor),
+  transEnteredBy: (it) => s(it.transportRecord?.enteredBy),
+  miningEnteredBy: (it) => s(it.miningRecord?.enteredBy),
   miningCargo: (it) => s(it.miningRecord?.material),
   miningTrips: (it) => s(it.miningRecord?.tripCount),
   miningLoadStatus: (it) => s(it.miningRecord?.loadStatus),

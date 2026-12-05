@@ -17,4 +17,7 @@ public class ReconciliationTripDataResponse {
     private String receivingPointName;
     /** Tầng nhận tải — Vận tải: ô "Tầng nhận tải"; Khai thác: "Tầng xúc" của máy xúc (chủ dự án chốt 2026-12-04). */
     private String receivingFloor;
+    /** Người nhập chuyến = tài khoản đã tạo chuyến (thẻ lương + họ tên), như bảng Nhập liệu — 2026-12-05; chuyến cũ null. */
+    private String createdBySalaryCode;
+    private String createdByFullName;
 }

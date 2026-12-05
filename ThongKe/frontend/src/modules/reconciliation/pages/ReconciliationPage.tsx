@@ -395,7 +395,9 @@ export const ReconciliationPage: React.FC = () => {
         Ca: it.commonKey.shift,
         "Khu vực xúc": b.excavationAreaName ?? "",
         "Số xe": it.commonKey.vehicleNo,
+        "ĐVQL xe": b.vehicleUnitCode ?? "",
         "Máy xúc": b.excavatorName ?? "",
+        "ĐVQL máy": b.excavatorUnitCode ?? "",
         "Nơi dỡ tải": b.unloadingPointName ?? "",
         "Tầng dỡ tải": b.unloadingFloor ?? "",
         "Cung độ toàn tuyến (km)": b.totalRouteDistanceKm ?? "",
@@ -405,11 +407,13 @@ export const ReconciliationPage: React.FC = () => {
         "VT - Roda": t?.loadStatus ?? "",
         "VT - Nơi nhận tải": t?.receivingPointName ?? "",
         "VT - Tầng nhận tải": t?.receivingFloor ?? "",
+        "VT - Người nhập chuyến": t?.enteredBy ?? "",
         "KT - Loại hàng": m?.material ?? "",
         "KT - Số chuyến": m?.tripCount ?? "",
         "KT - Roda": m?.loadStatus ?? "",
         "KT - Nơi nhận tải": m?.receivingPointName ?? "",
         "KT - Tầng nhận tải": m?.receivingFloor ?? "",
+        "KT - Người nhập chuyến": m?.enteredBy ?? "",
         "Kết quả": isMatchedItem(it) ? "Khớp" : "Sai lệch",
       };
     });

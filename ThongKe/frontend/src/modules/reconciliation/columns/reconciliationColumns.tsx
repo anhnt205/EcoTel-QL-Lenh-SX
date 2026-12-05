@@ -72,7 +72,9 @@ export const SUB_FIELD_WIDTHS: Record<string, number> = {
   shift: 66,
   excavationArea: 124,
   vehicleNo: 90,
+  vehicleUnit: 96,
   excavatorEquipment: 100,
+  excavatorUnit: 96,
   unloadLocationName: 128,
   unloadBench: 112,
   routeDistance: 110,
@@ -86,6 +88,8 @@ const bk = (item: ReconciliationItem) => (item.backendRow ?? {}) as {
   excavatorName?: string;
   unloadingPointName?: string;
   unloadingFloor?: string;
+  vehicleUnitCode?: string;
+  excavatorUnitCode?: string;
   totalRouteDistanceKm?: number | null;
   totalRouteLiftM?: number | null;
 };
@@ -107,11 +111,14 @@ export const COMMON_SUB_FIELDS: SubField[] = [
   { id: "shift", label: "Ca", render: (item) => item.commonKey.shift || "-" },
   { id: "excavationArea", label: "Khu vực xúc", render: (item) => bk(item).excavationAreaName || item.transportRecord?.excavationArea || "-" },
   { id: "vehicleNo", label: "Số xe", render: (item) => item.commonKey.vehicleNo || "-" },
+  // 2026-12-05 (chủ dự án: "bổ sung thêm ĐVQL xe và ĐVQL vào bảng đối chiếu, để ở phần thông tin chung") — mã đơn vị quản lý theo danh mục thiết bị
+  { id: "vehicleUnit", label: "ĐVQL xe", render: (item) => bk(item).vehicleUnitCode || "-" },
   {
     id: "excavatorEquipment",
     label: "Máy xúc",
     render: (item) => bk(item).excavatorName || item.transportRecord?.excavatorEquipment || item.miningRecord?.mineCode || "-",
   },
+  { id: "excavatorUnit", label: "ĐVQL máy", render: (item) => bk(item).excavatorUnitCode || "-" },
   {
     id: "unloadLocationName",
     label: "Nơi dỡ tải",
@@ -499,6 +506,14 @@ export function createReconciliationColumns(
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="t" field="receivingFloor" />,
           size: 100,
         },
+        // 2026-12-05 (chủ dự án: "thêm cho tôi cột người nhập chuyến ở 2 nhóm vận tải và khai thác") — tài khoản đã tạo chuyến, chỉ xem
+        {
+          id: "transEnteredBy",
+          meta: { headerTitle: "Vận tải – Người nhập chuyến" },
+          header: () => <FilterHeader id="transEnteredBy" label="Người nhập chuyến" />,
+          cell: ({ row }) => <span className="whitespace-nowrap">{row.original.transportRecord?.enteredBy || "-"}</span>,
+          size: 160,
+        },
       ],
     },
 
@@ -647,6 +662,13 @@ export function createReconciliationColumns(
           header: () => <FilterHeader id="miningReceivingFloor" label="Tầng nhận tải" />,
           cell: ({ row }) => <ReceivingCell meta={meta()} item={row.original} side="m" field="receivingFloor" />,
           size: 100,
+        },
+        {
+          id: "miningEnteredBy",
+          meta: { headerTitle: "Khai thác – Người nhập chuyến" },
+          header: () => <FilterHeader id="miningEnteredBy" label="Người nhập chuyến" />,
+          cell: ({ row }) => <span className="whitespace-nowrap">{row.original.miningRecord?.enteredBy || "-"}</span>,
+          size: 160,
         },
       ],
     },
