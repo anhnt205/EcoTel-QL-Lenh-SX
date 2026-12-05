@@ -180,4 +180,39 @@ class ReconciliationAutoApproveTest {
         assertThat(newService().autoApproveMatched()).isEmpty();
         verify(transportReportTripRepository, never()).findForReconciliation(any(), any(), any(), any());
     }
+
+    // 2026-12-05 — "phần chuyến nếu khớp tổng chuyến của vận tải và chuyến của khai thác thì tự động duyệt"
+    @Test
+    @DisplayName("Khớp TỔNG theo loại hàng (VT 2 + 4 + 3 = KT 9) -> tự duyệt tất cả, quyết định manual")
+    void matchedTotalsAreApproved() {
+        TransportReportTrip t1 = tTrip(1, 10, 20, 5, 2, ApprovalStatus.PENDING);
+        TransportReportTrip t2 = tTrip(2, 10, 20, 5, 4, ApprovalStatus.PENDING);
+        TransportReportTrip t3 = tTrip(3, 10, 20, 5, 3, ApprovalStatus.PENDING);
+        ExcavationReportTrip e = eTrip(9, 10, 20, 5, 9, ApprovalStatus.PENDING);
+        stubTrips(List.of(t1, t2, t3), List.of(e));
+
+        assertThat(newService().autoApproveMatched()).containsExactly(DATE);
+        assertThat(List.of(t1.getStatus(), t2.getStatus(), t3.getStatus(), e.getStatus()))
+                .containsOnly(ApprovalStatus.APPROVED);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ReconciliationDecision>> saved = ArgumentCaptor.forClass(List.class);
+        verify(reconciliationDecisionRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(3).allMatch(d -> d.isManual()
+                && d.getStatus() == ApprovalStatus.APPROVED);
+        assertThat(saved.getValue().get(0).getExcavationReportTrip()).isSameAs(e);
+    }
+
+    @Test
+    @DisplayName("Tổng LỆCH (VT 2 + 4 ≠ KT 9) hoặc khác loại hàng -> KHÔNG duyệt")
+    void unequalTotalsStay() {
+        TransportReportTrip t1 = tTrip(1, 10, 20, 5, 2, ApprovalStatus.PENDING);
+        TransportReportTrip t2 = tTrip(2, 10, 20, 5, 4, ApprovalStatus.PENDING);
+        TransportReportTrip other = tTrip(3, 10, 20, 6, 3, ApprovalStatus.PENDING);
+        ExcavationReportTrip e = eTrip(9, 10, 20, 5, 9, ApprovalStatus.PENDING);
+        stubTrips(List.of(t1, t2, other), List.of(e));
+
+        assertThat(newService().autoApproveMatched()).isEmpty();
+        assertThat(e.getStatus()).isEqualTo(ApprovalStatus.PENDING);
+        verify(reconciliationDecisionRepository, never()).saveAll(any());
+    }
 }

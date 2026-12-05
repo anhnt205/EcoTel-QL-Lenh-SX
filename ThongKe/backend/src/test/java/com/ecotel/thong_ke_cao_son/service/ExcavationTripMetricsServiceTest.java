@@ -115,6 +115,20 @@ class ExcavationTripMetricsServiceTest {
     }
 
     @Test
+    @DisplayName("Dòng chưa rõ Than/Đất vẫn hiện Tỷ trọng lấy từ danh mục (2026-12-05: \"cột tỷ trọng đang trống\")")
+    void densityShownForUnclassifiedRow() {
+        DensityParameter d = new DensityParameter();
+        d.setDensityWet(new BigDecimal("2.617"));
+        when(densityService.findEffective(1L, 2L, DAY)).thenReturn(Optional.of(d));
+
+        ExcavationTripMetrics m = run(null, LoadLevelType.FULL_LOAD, 2, null);
+
+        assertThat(m.getKind()).isNull();
+        assertThat(m.getDensity()).isEqualByComparingTo("2.617");
+        assertThat(m.getWarnings()).isEmpty();
+    }
+
+    @Test
     @DisplayName("THAN Roda: Mô hình × 2/3 MỘT lần; nơi chuyển đến không có hệ số xít → ST1/ST2/xít = 0, Than = Than xít")
     void coalRodaNoXit() {
         model("32");

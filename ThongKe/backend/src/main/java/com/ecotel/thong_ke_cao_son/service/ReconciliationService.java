@@ -860,7 +860,6 @@ public class ReconciliationService {
         }
         Set<String> mine = myVehicleShiftKeys(new ArrayList<>(tById.values()));
         Set<LocalDate> dates = new TreeSet<>();
-        List<ReconciliationDecision> toSave = new ArrayList<>();
         for (ManualApproveRow row : rows) {
             TransportReportTrip t = row.transportReportTripId() == null ? null : tById.get(row.transportReportTripId());
             ExcavationReportTrip e = row.excavationReportTripId() == null ? null : eById.get(row.excavationReportTripId());
@@ -868,6 +867,25 @@ public class ReconciliationService {
             LocalDate date = t != null ? t.getTransportReport().getReportDate() : e.getExcavationReport().getReportDate();
             if (editLockService != null) editLockService.assertEditable(date);
             dates.add(date);
+        }
+        writeApprovedRows(rows, tById, eById, dByT, dByE, MANUAL_APPROVE_NOTE);
+        reconciliationEventPublisher.publishApproved(dates);
+        reconciliationEventPublisher.publishChanged();
+        return rows.size();
+    }
+
+    /**
+     * Ghi DUYỆT cho các dòng (chuyến Vận tải và/hoặc Khai thác) — dùng chung cho duyệt tay và tự duyệt khớp tổng. Quyết
+     * định {@code manual} (engine sản lượng nhận chuyến Vận tải không có cặp Khai thác 1–1). Không kiểm tra quyền / khoá kỳ
+     * — nơi gọi lo.
+     */
+    private void writeApprovedRows(List<ManualApproveRow> rows, Map<Long, TransportReportTrip> tById,
+                                   Map<Long, ExcavationReportTrip> eById, Map<Long, ReconciliationDecision> dByT,
+                                   Map<Long, ReconciliationDecision> dByE, String note) {
+        List<ReconciliationDecision> toSave = new ArrayList<>();
+        for (ManualApproveRow row : rows) {
+            TransportReportTrip t = row.transportReportTripId() == null ? null : tById.get(row.transportReportTripId());
+            ExcavationReportTrip e = row.excavationReportTripId() == null ? null : eById.get(row.excavationReportTripId());
 
             ReconciliationDecision byE = e == null ? null : dByE.get(e.getId());
             ReconciliationDecision d = t == null ? null : dByT.get(t.getId());
@@ -881,7 +899,7 @@ public class ReconciliationService {
             if (linkE) d.setExcavationReportTrip(e);
             d.setStatus(ApprovalStatus.APPROVED);
             d.setManual(true);
-            d.setNote(MANUAL_APPROVE_NOTE);
+            d.setNote(note);
             if (!toSave.contains(d)) toSave.add(d);
             if (t != null) dByT.put(t.getId(), d);
             if (linkE) dByE.put(e.getId(), d);
@@ -891,9 +909,73 @@ public class ReconciliationService {
         reconciliationDecisionRepository.saveAll(toSave);
         if (!tById.isEmpty()) transportReportTripRepository.saveAll(tById.values());
         if (!eById.isEmpty()) excavationReportTripRepository.saveAll(eById.values());
-        reconciliationEventPublisher.publishApproved(dates);
-        reconciliationEventPublisher.publishChanged();
-        return rows.size();
+    }
+
+    static final String AUTO_TOTAL_APPROVE_NOTE = "Tự động: khớp tổng chuyến theo loại hàng (Roda, Nơi nhận tải, Tầng nhận tải trùng)";
+
+    /**
+     * TỰ DUYỆT KHI KHỚP TỔNG (2026-12-05, chủ dự án: "phần chuyến nếu khớp tổng chuyến của vận tải và chuyến của khai thác
+     * thì tự động duyệt, không cần ấn duyệt chuyến nữa"). Trong MỘT khoá Ngày + Ca + Số xe + Máy xúc, các chuyến CÒN CHỜ
+     * (PENDING, không thuộc nhóm gộp) gom theo Loại hàng + Roda + Nơi nhận tải + Tầng nhận tải — đúng điều kiện của nút
+     * Duyệt ({@link #manualApprove}); loại nào có cả hai bên và tổng số chuyến bằng nhau → duyệt hết các chuyến của loại đó.
+     * Để lại cho người xem: kỳ đã khoá, hoặc các chuyến đang gắn với HƠN MỘT quyết định đối chiếu cũ (lịch sử ghép khác nhau).
+     *
+     * @return true nếu có duyệt
+     */
+    private boolean approveMatchedTotals(List<TransportReportTrip> tGroup, List<ExcavationReportTrip> eGroup) {
+        Map<String, List<TransportReportTrip>> tBySig = new LinkedHashMap<>();
+        for (TransportReportTrip t : tGroup) {
+            if (t.getStatus() != ApprovalStatus.PENDING || t.getMergeGroup() != null) continue;
+            tBySig.computeIfAbsent(approveSig(t.getCargoType(), t.getLoadLevel(),
+                    t.getLoadingPoint() != null ? t.getLoadingPoint().getId() : null,
+                    t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null), k -> new ArrayList<>()).add(t);
+        }
+        Map<String, List<ExcavationReportTrip>> eBySig = new LinkedHashMap<>();
+        for (ExcavationReportTrip e : eGroup) {
+            if (e.getStatus() != ApprovalStatus.PENDING || e.getMergeGroup() != null) continue;
+            eBySig.computeIfAbsent(approveSig(e.getCargoType(), e.getLoadLevel(),
+                    e.getReceivingPoint() != null ? e.getReceivingPoint().getId() : null,
+                    e.getExcavationReport().getExcavationFloor()), k -> new ArrayList<>()).add(e);
+        }
+        boolean any = false;
+        for (Map.Entry<String, List<TransportReportTrip>> en : tBySig.entrySet()) {
+            List<TransportReportTrip> ts = new ArrayList<>(en.getValue());
+            List<ExcavationReportTrip> es = new ArrayList<>(eBySig.getOrDefault(en.getKey(), List.of()));
+            if (es.isEmpty()) continue;
+            int vt = ts.stream().mapToInt(t -> t.getTripCount() == null ? 0 : t.getTripCount()).sum();
+            int kt = es.stream().mapToInt(e -> e.getTripCount() == null ? 0 : e.getTripCount()).sum();
+            if (vt != kt) continue;
+            LocalDate date = ts.get(0).getTransportReport().getReportDate();
+            if (editLockService != null && editLockService.isLocked(date)) continue;
+
+            Map<Long, ReconciliationDecision> dByT = new HashMap<>();
+            Map<Long, ReconciliationDecision> dByE = new HashMap<>();
+            Set<Long> decisionIds = new HashSet<>();
+            boolean anonymous = false;
+            for (TransportReportTrip t : ts) {
+                ReconciliationDecision d = reconciliationDecisionRepository.findByTransportReportTrip_Id(t.getId()).orElse(null);
+                if (d != null) { dByT.put(t.getId(), d); if (d.getId() != null) decisionIds.add(d.getId()); else anonymous = true; }
+            }
+            for (ExcavationReportTrip e : es) {
+                ReconciliationDecision d = reconciliationDecisionRepository.findByExcavationReportTrip_Id(e.getId()).orElse(null);
+                if (d != null) { dByE.put(e.getId(), d); if (d.getId() != null) decisionIds.add(d.getId()); else anonymous = true; }
+            }
+            if (decisionIds.size() > 1 || (anonymous && !decisionIds.isEmpty())) continue; // lịch sử ghép khác nhau → để người xem
+
+            ts.sort(Comparator.comparing(TransportReportTrip::getId));
+            es.sort(Comparator.comparing(ExcavationReportTrip::getId));
+            List<ManualApproveRow> rows = new ArrayList<>();
+            for (int i = 0; i < Math.max(ts.size(), es.size()); i++) {
+                rows.add(new ManualApproveRow(i < ts.size() ? ts.get(i).getId() : null, i < es.size() ? es.get(i).getId() : null));
+            }
+            Map<Long, TransportReportTrip> tById = new LinkedHashMap<>();
+            ts.forEach(t -> tById.put(t.getId(), t));
+            Map<Long, ExcavationReportTrip> eById = new LinkedHashMap<>();
+            es.forEach(e -> eById.put(e.getId(), e));
+            writeApprovedRows(rows, tById, eById, dByT, dByE, AUTO_TOTAL_APPROVE_NOTE);
+            any = true;
+        }
+        return any;
     }
 
     /** Chữ ký so ở duyệt tay: Loại hàng + Roda (giá trị phụ chỉ ở mức Khác) + Nơi nhận tải + Tầng nhận tải (theo số). */
@@ -958,6 +1040,8 @@ public class ReconciliationService {
                 for (PairResult pair : pairGroup(entry.getValue(), eGroup)) {
                     if (approveIfMatched(pair)) approvedDates.add(date);
                 }
+                // còn lại: khớp TỔNG chuyến theo loại hàng (vd VT 2 + 4 + 3 = KT 9) → tự duyệt luôn (2026-12-05)
+                if (approveMatchedTotals(entry.getValue(), eGroup)) approvedDates.add(date);
             }
         }
         return approvedDates;

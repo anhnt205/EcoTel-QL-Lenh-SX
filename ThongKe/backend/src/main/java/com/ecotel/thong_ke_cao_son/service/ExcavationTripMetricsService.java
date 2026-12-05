@@ -139,11 +139,12 @@ public class ExcavationTripMetricsService {
             densityOf(in, cache, m, true);
             computeCoal(in, month, trips, m, cache);
             m.setTotalTon(m.getCoalXit());
-        } else if ("DAT".equals(kind)) {
-            // 2026-12-05 (chủ dự án: "Hiện thêm cột Mô hình/Tỷ trọng lấy được từ danh mục … để sau này người dùng đối chiếu"):
-            // Tỷ trọng của Đất chỉ để XEM (không dùng tính) — thiếu thì để trống, không cảnh báo
+        } else {
+            // 2026-12-05 (chủ dự án: "Hiện thêm cột Mô hình/Tỷ trọng lấy được từ danh mục … để sau này người dùng đối chiếu";
+            // rồi "cột tỷ trọng đang trống, bạn lấy tỷ trọng ở trong danh mục tỷ trọng nhé"): ngoài Than, Tỷ trọng chỉ để XEM
+            // (không dùng tính) — tra danh mục theo Chủng loại hàng cho MỌI dòng (cả dòng chưa rõ Than/Đất), thiếu thì để trống
             densityOf(in, cache, m, false);
-            computeEarth(in, month, trips, roda, m, cache);
+            if ("DAT".equals(kind)) computeEarth(in, month, trips, roda, m, cache);
         }
         return m;
     }
