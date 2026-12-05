@@ -243,6 +243,15 @@ export function Header() {
             <Calculator className="h-4 w-4 mr-0.5 text-blue-200" />
             Báo cáo thống kê
           </NavLink>
+
+          {/* Dashboard sản lượng (2026-12-05) */}
+          <NavLink
+            to={ROUTES.BAO_CAO.DASHBOARD}
+            className={({ isActive }) => navItemClass(isActive)}
+          >
+            <Calculator className="h-4 w-4 mr-0.5 text-blue-200" />
+            Dashboard
+          </NavLink>
         </nav>
 
         {/* Mobile menu trigger */}

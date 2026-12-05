@@ -75,6 +75,7 @@ const isGroup = (e: Entry): e is Group => (e as Group).sections !== undefined;
 
 const ICON = 20;
 const TK_ICONS: Record<string, JSX.Element> = {
+  "/bao-cao/dashboard": <Dashboard />,
   "/nhap-lieu/khai-thac": <Pickaxe size={ICON} />,
   "/nhap-lieu/van-tai": <Truck size={ICON} />,
   "/nhap-lieu/doi-chieu": <GitCompareArrows size={ICON} />,

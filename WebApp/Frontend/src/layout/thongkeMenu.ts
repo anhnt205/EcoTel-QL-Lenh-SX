@@ -42,6 +42,9 @@ const MERGED_GROUP_ORDER = [
 
 // Các mục cấp cao nhất (không nằm trong nhóm danh mục).
 export const TK_TOP_ITEMS: TkMenuItem[] = [
+  // Dashboard sản lượng (2026-12-05, chủ dự án: "thêm menu Dashboard … Lấy thông tin từ sản lượng thống kê lên"):
+  // cùng quyền Xem với Sản lượng thống kê; đứng ĐẦU menu (thay chỗ "Tổng quan" đã bỏ ở 6883)
+  { text: "Dashboard", to: "/bao-cao/dashboard", module: "tk-stat-report" },
   { text: "Nhập liệu Khai thác", to: "/nhap-lieu/khai-thac", module: "tk-entry-mining" },
   { text: "Nhập liệu Vận tải", to: "/nhap-lieu/van-tai", module: "tk-entry-transport" },
   // "Định mức nhiên liệu" và "Áp Trắc địa" nay nằm TRONG menu Danh mục (nhóm Thiết bị / Số Trắc địa) — chủ dự án chốt 2026-11-09.
@@ -160,7 +163,7 @@ export const CATALOG_PATHS_MOVED_TO_TK = ["/shifts", "/deviceTypes", "/deviceMod
 
 /** Mục Thống kê đứng TRƯỚC menu Danh mục (theo thứ tự thanh menu của PM Thống kê). */
 export const TK_NAV_BEFORE_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) =>
-  ["/nhap-lieu/khai-thac", "/nhap-lieu/van-tai"].includes(i.to),
+  ["/bao-cao/dashboard", "/nhap-lieu/khai-thac", "/nhap-lieu/van-tai"].includes(i.to),
 );
 // "Thống kê sản lượng" đứng ngoài thanh menu, mở trang có 2 tab: "Sản lượng thống kê" (báo cáo thống kê) và
 // "Báo chuyến" (xem pages/thongke/OutputStats.tsx).

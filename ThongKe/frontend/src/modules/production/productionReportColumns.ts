@@ -230,6 +230,39 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("excavatorDepartmentName", "Đơn vị quản lý (máy)"),
 ];
 
+/**
+ * Cột CỘNG DỒN được — khi nhóm dòng (kéo tiêu đề cột lên thanh nhóm, 2026-12-05) dòng nhóm hiện TỔNG của các cột này.
+ * Cột tỷ lệ / hệ số / định mức / cung độ (Tỷ trọng, Mô hình, HSTĐ, ĐMNL, Cung độ…) cộng lại vô nghĩa nên để trống.
+ */
+export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
+  "tripCount",
+  "weighedWeightTon",
+  "deductionAmount",
+  "totalM3",
+  "totalTon",
+  "totalTkm",
+  "wasteRockTon",
+  "wasteRockM3",
+  "totalKmTransport",
+  "fuelBaseConsumption",
+  "bsnlRoda",
+  "bsnlRainyDay",
+  "bsnlSupplementary",
+  "bsnlMaintenance",
+  "bsnlOther",
+  "bsnlSpnt",
+  "bsnlMud",
+  "fuelTotalBeforeAdjustment",
+  "fuelCurrentNorm",
+  "__chenhCaoNlxM3",
+  "totalTonNoMoisture",
+  "totalTkmNoMoisture",
+  "totalM3Original",
+  "__tkeTonQa",
+  "__tkeTkmQa",
+  "totalTonOriginalBeforeWaste",
+]);
+
 /** Các cột của nút "Chỉ cột chính" — thông tin chuyến lấy thẳng từ phiếu (như trước khi bỏ nhóm). */
 export const MAIN_COLUMN_KEYS: string[] = [
   "shiftName",

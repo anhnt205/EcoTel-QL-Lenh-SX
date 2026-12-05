@@ -7,13 +7,18 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   getFilteredRowModel,
+  getGroupedRowModel,
+  getExpandedRowModel,
   flexRender,
   type ColumnDef,
   type SortingState,
   type ColumnFiltersState,
   type VisibilityState,
+  type GroupingState,
+  type ExpandedState,
 } from "@tanstack/react-table";
-import { BarChart3, Download, ArrowUpDown, Table2 } from "lucide-react";
+import { BarChart3, Download, ArrowUpDown, Table2, ChevronRight, ChevronDown } from "lucide-react";
+import GroupByBar, { groupDragProps } from "@/components/table/GroupByBar";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,10 +34,43 @@ import ColumnFilterButton from "@/components/table/ColumnFilterButton";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
-import { ALL_REPORT_COLUMNS, cellValue, formatCell } from "./productionReportColumns";
+import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
+
+/** Tổng của dòng nhóm: cộng các ô có số; không ô nào có số → null (ô trống). */
+const sumPresent = (columnId: string, leafRows: { getValue: (id: string) => unknown }[]): number | null => {
+  let sum = 0;
+  let any = false;
+  for (const r of leafRows) {
+    const v = r.getValue(columnId);
+    if (typeof v === "number" && Number.isFinite(v)) {
+      sum += v;
+      any = true;
+    }
+  }
+  return any ? sum : null;
+};
+
+// Cột đang nhóm — nhớ theo máy (tiện lợi, không bắt buộc): mở lại trang vẫn giữ cách nhóm
+const GROUPING_KEY = "tk.production-report.grouping";
+const COL_LABEL = new Map(ALL_REPORT_COLUMNS.map((c) => [c.key, c.label]));
+const loadGrouping = (): GroupingState => {
+  try {
+    const v = JSON.parse(localStorage.getItem(GROUPING_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((id) => typeof id === "string" && COL_LABEL.has(id)) : [];
+  } catch {
+    return [];
+  }
+};
+const saveGrouping = (g: GroupingState) => {
+  try {
+    localStorage.setItem(GROUPING_KEY, JSON.stringify(g));
+  } catch {
+    /* trình duyệt chặn lưu — bỏ qua */
+  }
+};
 
 /**
  * Báo cáo thống kê — BẢNG XEM thống kê sản lượng sau khi đã có số liệu (cùng kiểu màn Báo chuyến):
@@ -48,6 +86,14 @@ export default function ProductionReportPage() {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  // Nhóm dòng (2026-12-05): kéo tiêu đề cột lên thanh nhóm. Nhóm mặc định thu gọn — bấm ▸ để mở.
+  const [grouping, setGroupingState] = useState<GroupingState>(loadGrouping);
+  const [expanded, setExpanded] = useState<ExpandedState>({});
+  const setGrouping = (g: GroupingState) => {
+    setGroupingState(g);
+    setExpanded({});
+    saveGrouping(g);
+  };
 
   const { data: rows = [], isLoading } = useQuery({
     queryKey: ["production-rows-by-date", startDate, endDate],
@@ -66,19 +112,29 @@ export default function ProductionReportPage() {
         accessorFn: (row) => cellValue(row, c),
         meta: { headerTitle: c.label },
         header: ({ column }) => (
-          <Button
-            variant="ghost"
-            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-            title={c.excel ? `${c.label} — cột ${c.excel} của sheet tinh toan` : c.label}
-          >
-            {c.label}
-            <ArrowUpDown className="ml-1 h-3 w-3" />
-          </Button>
+          // kéo phần chữ tiêu đề lên thanh nhóm để nhóm theo cột này (bấm vẫn sắp xếp như cũ)
+          <span {...groupDragProps(c.key)} className="inline-flex cursor-grab active:cursor-grabbing">
+            <Button
+              variant="ghost"
+              onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+              className="h-7 px-1 text-sm font-bold hover:bg-transparent"
+              title={`${c.excel ? `${c.label} — cột ${c.excel} của sheet tinh toan` : c.label}. Kéo lên thanh phía trên để nhóm theo cột này`}
+            >
+              {c.label}
+              <ArrowUpDown className="ml-1 h-3 w-3" />
+            </Button>
+          </span>
         ),
         cell: ({ getValue }) => (
           <span className={c.numeric ? "tabular-nums" : undefined}>{formatCell(getValue(), c)}</span>
         ),
+        // dòng nhóm: cột cộng dồn được hiện TỔNG, cột khác để trống
+        // tổng chỉ tính các ô có số; cả nhóm không ô nào có số → để trống (không hiện "0" giả)
+        aggregationFn: SUM_COLUMN_KEYS.has(c.key) ? sumPresent : () => null,
+        aggregatedCell: ({ getValue }) =>
+          SUM_COLUMN_KEYS.has(c.key) ? (
+            <span className="tabular-nums font-semibold">{formatCell(getValue(), c)}</span>
+          ) : null,
         size: Math.max(widthOf(c.width), c.label.length * 9 + 56),
       })),
     ],
@@ -88,7 +144,12 @@ export default function ProductionReportPage() {
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, columnVisibility, columnFilters, columnSizing: layout.columnSizing },
+    state: { sorting, columnVisibility, columnFilters, grouping, expanded, columnSizing: layout.columnSizing },
+    onGroupingChange: (u) => setGrouping(typeof u === "function" ? u(grouping) : u),
+    onExpandedChange: setExpanded,
+    getGroupedRowModel: getGroupedRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
+    autoResetExpanded: false,
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onColumnFiltersChange: setColumnFilters,
@@ -105,10 +166,12 @@ export default function ProductionReportPage() {
   });
 
   const filteredCount = table.getFilteredRowModel().rows.length;
+  // số dòng đang phân trang: khi nhóm là số dòng nhóm (+ dòng con của nhóm đang mở), không nhóm = số dòng dữ liệu
+  const pagedCount = table.getPrePaginationRowModel().rows.length;
 
   const handleExport = () => {
-    // Xuất đúng các dòng đang xem (sau lọc cột), theo thứ tự đang sắp xếp
-    const shown = table.getSortedRowModel().rows.map((r) => r.original);
+    // Xuất đúng các dòng DỮ LIỆU đang xem (sau lọc cột), theo thứ tự đang sắp xếp — kể cả khi đang nhóm (bỏ dòng nhóm)
+    const shown = table.getSortedRowModel().flatRows.filter((r) => !r.getIsGrouped()).map((r) => r.original);
     if (shown.length === 0) {
       toast.warning("Không có dòng thống kê nào để xuất Excel!");
       return;
@@ -164,6 +227,8 @@ export default function ProductionReportPage() {
           </span>
         </div>
 
+        <GroupByBar grouping={grouping} onChange={setGrouping} labelOf={(id) => COL_LABEL.get(id) ?? id} />
+
         <div
           ref={layout.containerRef}
           className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto bg-white dark:bg-gray-900 shadow-sm`}
@@ -206,7 +271,11 @@ export default function ProductionReportPage() {
                   <TableRow
                     key={row.id}
                     className={`border-b border-gray-100 dark:border-gray-800/60 transition-colors ${
-                      row.index % 2 === 0 ? "bg-white dark:bg-gray-950" : "bg-gray-50/50 dark:bg-gray-900/40"
+                      row.getIsGrouped()
+                        ? "bg-blue-50/70 dark:bg-blue-950/30 font-semibold"
+                        : row.index % 2 === 0
+                          ? "bg-white dark:bg-gray-950"
+                          : "bg-gray-50/50 dark:bg-gray-900/40"
                     } hover:bg-blue-50/30 dark:hover:bg-blue-950/20`}
                   >
                     {row.getVisibleCells().map((cell) => (
@@ -216,7 +285,30 @@ export default function ProductionReportPage() {
                         style={{ width: cell.column.getSize() }}
                         className="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-800/60 whitespace-nowrap overflow-hidden text-ellipsis"
                       >
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {cell.getIsGrouped() ? (
+                          // ô của cột đang nhóm: nút mở/thu + giá trị nhóm + số dòng
+                          <button
+                            type="button"
+                            onClick={row.getToggleExpandedHandler()}
+                            className="inline-flex max-w-full items-center gap-1 text-left"
+                            style={{ paddingLeft: row.depth * 12 }}
+                            aria-expanded={row.getIsExpanded()}
+                          >
+                            {row.getIsExpanded() ? (
+                              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                            )}
+                            <span className="truncate">{String(cell.getValue() ?? "") || "(trống)"}</span>
+                            <span className="shrink-0 font-normal text-gray-500" title="Số dòng trong nhóm">
+                              ({row.getLeafRows().filter((r) => !r.getIsGrouped()).length})
+                            </span>
+                          </button>
+                        ) : cell.getIsAggregated() ? (
+                          flexRender(cell.column.columnDef.aggregatedCell ?? cell.column.columnDef.cell, cell.getContext())
+                        ) : cell.getIsPlaceholder() ? null : (
+                          flexRender(cell.column.columnDef.cell, cell.getContext())
+                        )}
                       </TableCell>
                     ))}
                   </TableRow>
@@ -240,9 +332,9 @@ export default function ProductionReportPage() {
           <RowsPerPage
             value={pageState.pageSize}
             onChange={(n) => table.setPageSize(n)}
-            from={filteredCount ? pageState.pageIndex * pageState.pageSize + 1 : 0}
-            to={Math.min((pageState.pageIndex + 1) * pageState.pageSize, filteredCount)}
-            total={filteredCount}
+            from={pagedCount ? pageState.pageIndex * pageState.pageSize + 1 : 0}
+            to={Math.min((pageState.pageIndex + 1) * pageState.pageSize, pagedCount)}
+            total={pagedCount}
           />
           <PageArrows
             canPrev={table.getCanPreviousPage()}

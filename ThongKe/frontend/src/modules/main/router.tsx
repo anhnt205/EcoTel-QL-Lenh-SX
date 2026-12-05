@@ -80,6 +80,7 @@ const VehicleProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/Ve
 const MachineProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/MachineProductionAttrs"));
 
 const ProductionReportPage = lazy(() => import("@/modules/production/ProductionReportPage"));
+const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/ProductionDashboardPage"));
 
 const PageLoader = () => (
   <div className="flex h-screen w-full items-center justify-center bg-background/50 backdrop-blur-xs">
@@ -530,6 +531,15 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <ProductionReportPage />
+          </Suspense>
+        }
+      />
+      {/* Dashboard sản lượng (2026-12-05) — thẻ + biểu đồ từ số liệu Sản lượng thống kê */}
+      <Route
+        path={ROUTES.BAO_CAO.DASHBOARD}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ProductionDashboardPage />
           </Suspense>
         }
       />

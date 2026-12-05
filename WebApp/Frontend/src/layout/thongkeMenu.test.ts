@@ -35,7 +35,10 @@ describe("thongkeMenu", () => {
     tos.forEach((t) => expect(t.startsWith("/")).toBe(true));
     expect(new Set(tos).size).toBe(tos.length);
     all.forEach((i) => expect(i.module.startsWith("tk-")).toBe(true));
-    expect(new Set(all.map((i) => i.module)).size).toBe(all.length);
+    // ngoại lệ duy nhất: Dashboard (2026-12-05) dùng CHUNG quyền Xem với Sản lượng thống kê (cùng dữ liệu)
+    const own = all.filter((i) => i.to !== "/bao-cao/dashboard");
+    expect(new Set(own.map((i) => i.module)).size).toBe(own.length);
+    expect(all.find((i) => i.to === "/bao-cao/dashboard")?.module).toBe("tk-stat-report");
   });
 
   test("trang Điều phối nằm dưới /tk, khác tiền tố /thong-ke của ứng dụng Thống kê", () => {
@@ -64,7 +67,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     for (const i of [...TK_NAV_BEFORE_CATALOG, ...TK_NAV_AFTER_CATALOG]) {
       expect(p).not.toContain(tkPageRoute(i.to));
     }
-    expect(TK_NAV_BEFORE_CATALOG.map((i) => i.text)).toEqual(["Nhập liệu Khai thác", "Nhập liệu Vận tải"]);
+    expect(TK_NAV_BEFORE_CATALOG.map((i) => i.text)).toEqual(["Dashboard", "Nhập liệu Khai thác", "Nhập liệu Vận tải"]);
     expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
   });
 
@@ -227,7 +230,8 @@ describe("ẩn module theo bản build (VITE_HIDE_MODULES)", () => {
     expect(showModule(admin, "dashboard", parseHiddenModules(""))).toBe(true);
   });
   test("'/' chuyển sang mục menu đầu tiên người dùng thấy", () => {
-    expect(firstMenuPath(legacy("admin"))).toBe(tkPageRoute("/nhap-lieu/khai-thac"));
+    expect(firstMenuPath(legacy("admin"))).toBe(tkPageRoute("/bao-cao/dashboard"));
+    expect(firstMenuPath(custom("employee", { "tk-entry-mining": { r: true } }))).toBe(tkPageRoute("/nhap-lieu/khai-thac"));
     expect(firstMenuPath(custom("employee", { "tk-reconciliation": { r: true } }))).toBe(tkPageRoute("/nhap-lieu/doi-chieu"));
     expect(firstMenuPath(custom("employee", { "tk-trip-report": { r: true } }))).toBe(TK_OUTPUT_ROUTE);
     expect(firstMenuPath(custom("employee", { departments: { r: true } }))).toBe("/departments");
