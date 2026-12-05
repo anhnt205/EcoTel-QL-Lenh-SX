@@ -58,7 +58,7 @@ import { RoleEnum } from "../enums";
 import { ThemeProvider, alpha } from "@mui/material/styles";
 import { appFontTheme, uiSansTheme, UI_FONT } from "../theme/uiTheme";
 import { brandAccent, brandHeaderBg, brandNavy, brandOnColor, useBranding } from "../branding/BrandingProvider";
-import { LEGACY_BACKEND, openThongKe, TK_EMBED } from "../config/features";
+import { LEGACY_BACKEND, openThongKe, SHOW_THONGKE_LINK, TK_EMBED } from "../config/features";
 import { allowModule, showModule } from "../permissions/access";
 import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
 import ThongKeNav from "./ThongKeNav";
@@ -463,6 +463,7 @@ export default function Header() {
                     </ListItem>
                   )}
                   {/* Thống kê sản lượng: mở phần mềm Thống kê ở tab mới */}
+                  {SHOW_THONGKE_LINK && (
                   <ListItem
                     button
                     onClick={() => {
@@ -476,6 +477,7 @@ export default function Header() {
                     <ListItemText primary="Thống kê sản lượng" />
                     <OpenInNew fontSize="small" sx={{ color: "text.secondary" }} />
                   </ListItem>
+                  )}
                   {user?.role === RoleEnum.ADMIN && (
                     <ListItem
                       button
@@ -733,6 +735,7 @@ export default function Header() {
               </Button>
             )}
             {/* Thống kê sản lượng: mở phần mềm Thống kê ở tab mới */}
+            {SHOW_THONGKE_LINK && (
             <Button
               color="inherit"
               startIcon={<ChartColumn size={20} style={{ color: "inherit" }} />}
@@ -742,6 +745,7 @@ export default function Header() {
             >
               Thống kê sản lượng
             </Button>
+            )}
             </Box>
 
             {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}

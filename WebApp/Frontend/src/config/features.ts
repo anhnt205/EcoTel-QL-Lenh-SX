@@ -11,6 +11,8 @@ export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta
 // Menu "Thống kê sản lượng": mở phần mềm Thống kê ở TAB MỚI (chủ dự án yêu cầu 2026-12-06). Đổi địa chỉ khi build bằng
 // VITE_THONGKE_URL; mặc định là bản Thống kê đang chạy trên server.
 export const THONGKE_URL: string = (import.meta as any).env?.VITE_THONGKE_URL || "http://14.225.71.145:6883";
+// Bản nhúng Thống kê (TK_EMBED, vd. :6883) đã có sẵn menu Thống kê và chính là địa chỉ trên → không hiện mục mở tab mới (tránh tự trỏ về mình).
+export const SHOW_THONGKE_LINK = !TK_EMBED;
 export const openThongKe = () => {
   window.open(THONGKE_URL, "_blank", "noopener,noreferrer");
 };
