@@ -566,7 +566,17 @@ router.put("/:id", verifyToken, async (req, res, next) => {
   try {
     const user = req.user;
     // `frozen` (bản chụp đã chốt) và `forceEditFrozen` không bao giờ được ghi thẳng từ request
-    const { status, forceEditFrozen, frozen: _ignoredFrozen, ...body } = req.body;
+    // (và các trường mở khoá có thời hạn: chỉ admin đặt qua /api/data-lock, không nhận từ request sửa lệnh)
+    const {
+      status,
+      forceEditFrozen,
+      frozen: _ignoredFrozen,
+      unlockedUntil: _u1,
+      unlockedAt: _u2,
+      unlockedBy: _u3,
+      unlockReason: _u4,
+      ...body
+    } = req.body;
     const { id } = req.params;
     req.logger.info(`🔍 Bắt đầu cập nhật lệnh với ID: ${id}`);
 

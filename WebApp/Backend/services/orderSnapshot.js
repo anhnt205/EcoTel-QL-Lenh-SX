@@ -372,18 +372,20 @@ const applyCreationDepartment = (data) => {
 // chụp lại đúng các trường vừa sửa để màn hình/báo cáo khớp dữ liệu. Giờ kết thúc (endTime) là mốc tính hạn
 // nên LUÔN khoá, không cho sửa để khỏi kéo dài hạn; lệnh không có endTime coi như đã quá hạn (khoá).
 const DEFAULT_EDIT_WINDOW_HOURS = 48;
-const editWindowHours = () => {
-  const raw = process.env.ORDER_EDIT_WINDOW_HOURS;
-  if (raw === undefined || raw === "") return DEFAULT_EDIT_WINDOW_HOURS;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : DEFAULT_EDIT_WINDOW_HOURS;
-};
+// Số giờ: admin đặt ở Hệ thống > Khóa dữ liệu > biến môi trường ORDER_EDIT_WINDOW_HOURS > 48 (xem services/dataLockConfig.js)
+const editWindowHours = () => require("./dataLockConfig").effectiveHours();
 /** Giờ hoàn thành của lệnh (ms) = endTime; null nếu thiếu/không hợp lệ. */
 const completedAtMs = (order) => {
   const t = order && order.endTime ? new Date(order.endTime).getTime() : NaN;
   return Number.isFinite(t) ? t : null;
 };
+/** Admin đã MỞ KHOÁ lệnh này có thời hạn (Hệ thống > Khóa dữ liệu) và chưa hết hạn: ai cũng sửa được như trong hạn 48 giờ. */
+const isUnlockedByAdmin = (order, now = Date.now()) => {
+  const u = order && order.unlockedUntil ? new Date(order.unlockedUntil).getTime() : NaN;
+  return Number.isFinite(u) && u > now;
+};
 const isEditWindowOpen = (order, now = Date.now(), hours = editWindowHours()) => {
+  if (isUnlockedByAdmin(order, now)) return true;
   const t = completedAtMs(order);
   return t !== null && now - t <= hours * 3600 * 1000;
 };
@@ -428,6 +430,7 @@ module.exports = {
   changedProtectedFields,
   frozenEditDecision,
   isEditWindowOpen,
+  isUnlockedByAdmin,
   editWindowHours,
   ALWAYS_LOCKED_KEYS,
   pick,

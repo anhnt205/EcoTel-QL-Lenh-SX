@@ -41,6 +41,8 @@ const AnalysicRoutes = require("./routes/analysic.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const SettingRoutes = require("./routes/setting.routes");
+const DataLockRoutes = require("./routes/dataLock.routes");
+const dataLockConfig = require("./services/dataLockConfig");
 
 require("./utils/cron");
 
@@ -78,8 +80,12 @@ io.on("connection", (socket) => {
   });
 });
 
-// Connect to MongoDB
-connectDB();
+// Connect to MongoDB, rồi nạp cấu hình khoá dữ liệu admin đã đặt (Hệ thống > Khóa dữ liệu); lỗi nạp thì dùng biến môi trường/mặc định
+connectDB().then(() =>
+  dataLockConfig
+    .loadFromDb()
+    .catch((err) => logger.error(`❌ Không nạp được cấu hình khoá dữ liệu: ${err.message}`)),
+);
 
 // Middleware
 app.use(cors());
@@ -157,6 +163,8 @@ app.use("/api/sheet-reports", SheetReportRoutes);
 app.use("/api/dispatch-board", DispatchBoardRoutes);
 // Cấu hình giao diện (tên, logo, ảnh nền banner, màu chủ đạo): GET công khai (trang đăng nhập cần), PUT/DELETE chỉ admin
 app.use("/api/settings", SettingRoutes);
+// Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn
+app.use("/api/data-lock", DataLockRoutes);
 
 let lastCpuInfo = os.cpus();
 
