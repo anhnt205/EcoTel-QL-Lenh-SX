@@ -176,12 +176,16 @@ export const fetchMaterials = async (): Promise<MaterialApiItem[]> => {
 export const fetchUsers = async (): Promise<UserApiItem[]> => {
   const size = 1000;
   const byId = new Map<number, UserApiItem>();
-  for (let page = 0; page < 30; page++) {
-    const res = await api.get(API.MASTER_DATA.USERS, { params: { size, page } });
-    const chunk = extractData<UserApiItem>(res);
-    chunk.forEach((u) => byId.set(u.id, u));
-    if (chunk.length < size) break;
-  }
+  // 2026-12-06 (Đối chiếu < 1s): trang đầu cho biết tổng số trang → các trang còn lại tải SONG SONG (trước: lần lượt 4 trang ≈ 1,5 s)
+  const first = await api.get(API.MASTER_DATA.USERS, { params: { size, page: 0 } });
+  extractData<UserApiItem>(first).forEach((u) => byId.set(u.id, u));
+  const totalPages = Math.min(30, Number((first.data as { data?: { totalPages?: number } })?.data?.totalPages ?? 1));
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) =>
+      api.get(API.MASTER_DATA.USERS, { params: { size, page: i + 1 } }),
+    ),
+  );
+  rest.forEach((res) => extractData<UserApiItem>(res).forEach((u) => byId.set(u.id, u)));
   return [...byId.values()];
 };
 

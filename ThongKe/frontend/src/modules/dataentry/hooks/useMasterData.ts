@@ -79,7 +79,8 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
         queryKey: ["masterData", "users"],
         queryFn: masterDataService.fetchUsers,
         enabled,
-        staleTime: 0,
+        // ~3.000 tài khoản, ít đổi: nhớ 5 phút thay vì tải lại mỗi lần mở trang (2026-12-06)
+        staleTime: 5 * 60_000,
       },
       {
         queryKey: ["masterData", "cargoTypes"],

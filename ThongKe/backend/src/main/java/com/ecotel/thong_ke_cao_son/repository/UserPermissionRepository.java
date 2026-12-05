@@ -14,6 +14,9 @@ public interface UserPermissionRepository extends JpaRepository<UserPermission, 
 
     List<UserPermission> findByUser_Id(Long userId);
 
+    /** Quyền riêng của NHIỀU tài khoản trong MỘT truy vấn — danh sách tài khoản (trước: một truy vấn mỗi người, N+1). */
+    List<UserPermission> findByUser_IdIn(java.util.Collection<Long> userIds);
+
     /**
      * PHẢI dùng {@code @Modifying} + {@code @Query} (bulk DELETE thật, chạy
      * ngay), cùng lý do với {@code PositionPermissionRepository.deleteByPosition_Id}

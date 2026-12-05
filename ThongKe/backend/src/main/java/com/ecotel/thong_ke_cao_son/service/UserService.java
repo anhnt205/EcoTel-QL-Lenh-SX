@@ -37,8 +37,16 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> getAll(String keyword, Long departmentId, Pageable pageable) {
-        Page<UserResponse> page = userRepository.search(keyword, departmentId, pageable)
-                .map(this::toResponseWithPermissions);
+        // 2026-12-06 (Đối chiếu < 1s): trước đây mỗi tài khoản một truy vấn quyền riêng (1.000 truy vấn/trang, ~0,4–0,65 s)
+        // → đọc quyền của CẢ TRANG trong một truy vấn rồi ghép.
+        Page<User> users = userRepository.search(keyword, departmentId, pageable);
+        List<Long> ids = users.getContent().stream().map(User::getId).toList();
+        java.util.Map<Long, List<UserPermission>> permsByUser = ids.isEmpty() ? java.util.Map.of()
+                : userPermissionRepository.findByUser_IdIn(ids).stream()
+                        .collect(java.util.stream.Collectors.groupingBy(p -> p.getUser().getId()));
+        Page<UserResponse> page = users.map(u -> userMapper.toResponse(u).toBuilder()
+                .permissions(userMapper.toPermissionResponseList(permsByUser.getOrDefault(u.getId(), List.of())))
+                .build());
         return PageResponse.from(page);
     }
 
