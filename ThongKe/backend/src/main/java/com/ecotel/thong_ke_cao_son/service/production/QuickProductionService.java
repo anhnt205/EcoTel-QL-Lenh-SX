@@ -59,7 +59,31 @@ public class QuickProductionService {
             String cargoType, Integer trips, Integer shiftVehicles, BigDecimal m3, BigDecimal ton, BigDecimal tkm,
             BigDecimal fuel) {}
 
-    public record Issue(String message, int count) {}
+    /** Một lý do chưa tính được: số chuyến + khoảng ngày (yyyy-MM-dd) các chuyến đó — gộp mọi ngày cùng lý do. */
+    public record Issue(String message, int count, String fromDate, String toDate) {}
+
+    /** Gom lý do: bỏ ngày khỏi câu báo, đếm chuyến, nhớ ngày sớm nhất / muộn nhất. */
+    static final class Issues {
+        private final Map<String, String[]> range = new LinkedHashMap<>();
+        private final Map<String, Integer> count = new LinkedHashMap<>();
+
+        void add(String message, String date) {
+            String key = reasonOf(message);
+            count.merge(key, 1, Integer::sum);
+            String[] r = range.computeIfAbsent(key, k -> new String[]{date, date});
+            if (date != null) {
+                if (r[0] == null || date.compareTo(r[0]) < 0) r[0] = date;
+                if (r[1] == null || date.compareTo(r[1]) > 0) r[1] = date;
+            }
+        }
+
+        List<Issue> list() {
+            return count.entrySet().stream()
+                    .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+                    .map(e -> new Issue(e.getKey(), e.getValue(), range.get(e.getKey())[0], range.get(e.getKey())[1]))
+                    .toList();
+        }
+    }
 
     public record Result(List<Row> rows, List<Issue> issues, int failedTrips) {}
 
@@ -86,7 +110,7 @@ public class QuickProductionService {
         Map<YearMonth, Map<String, MatrixGridResponse>> gridsByMonth = new HashMap<>();
         FuelNormFactorSet factors = fuelCalculator.loadFactors();
         Set<String> seenVehicleShift = new HashSet<>();
-        Map<String, Integer> issues = new LinkedHashMap<>();
+        Issues issues = new Issues();
         int failed = 0;
         List<Row> rows = new ArrayList<>(trips.size());
         for (TransportReportTrip t : trips) {
@@ -115,7 +139,7 @@ public class QuickProductionService {
                 }
             } catch (BadRequestException e) {
                 failed++;
-                issues.merge(reasonOf(e.getMessage()), 1, Integer::sum);
+                issues.add(e.getMessage(), date);
             }
             rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
                     code(t.getExcavator() != null ? t.getExcavator().getDepartment() : null),
@@ -128,10 +152,7 @@ public class QuickProductionService {
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
                     t.getTripCount(), shiftVehicle, m3, ton, tkm, fuel));
         }
-        List<Issue> list = issues.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-                .map(e -> new Issue(e.getKey(), e.getValue())).toList();
-        return new Result(rows, list, failed);
+        return new Result(rows, issues.list(), failed);
     }
 
     /**
@@ -162,7 +183,7 @@ public class QuickProductionService {
     Result computeMining(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
         var cache = new com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService.Cache();
         Set<String> seenVehicleShift = new HashSet<>();
-        Map<String, Integer> issues = new LinkedHashMap<>();
+        Issues issues = new Issues();
         int failed = 0;
         List<Row> rows = new ArrayList<>(trips.size());
         for (var t : trips) {
@@ -180,8 +201,8 @@ public class QuickProductionService {
             if (m3 == null && ton == null) {
                 failed++;
                 List<String> w = m.getWarnings();
-                issues.merge(w == null || w.isEmpty() ? "chưa tính được Tổng m3 / Tổng tấn (thiếu Mô hình, Tỷ trọng hoặc Phân loại)"
-                        : w.get(0), 1, Integer::sum);
+                issues.add(w == null || w.isEmpty() ? "chưa tính được Tổng m3 / Tổng tấn (thiếu Mô hình, Tỷ trọng hoặc Phân loại)"
+                        : w.get(0), date);
             }
             rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
                     code(exc != null ? exc.getDepartment() : null),
@@ -193,10 +214,7 @@ public class QuickProductionService {
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
                     t.getTripCount(), shiftVehicle, m3, ton, null, null));
         }
-        List<Issue> list = issues.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
-                .map(e -> new Issue(e.getKey(), e.getValue())).toList();
-        return new Result(rows, list, failed);
+        return new Result(rows, issues.list(), failed);
     }
 
     private Map<String, MatrixGridResponse> loadFuelGrids(LocalDate date) {
@@ -211,10 +229,16 @@ public class QuickProductionService {
         return grids;
     }
 
-    /** Bỏ tiền tố "Chuyến id=N: " để gom các chuyến cùng lý do. */
+    /**
+     * Bỏ tiền tố "Chuyến id=N: " và NGÀY trong câu báo ("có hiệu lực ngày 2026-12-03") để mọi ngày cùng một lý do gộp
+     * thành một dòng (khoảng ngày ghi riêng ở {@link Issue}) — 2026-12-06, chủ dự án thấy cùng lý do lặp mỗi ngày một dòng.
+     */
     static String reasonOf(String message) {
         if (message == null) return "Lỗi không rõ";
-        return message.replaceFirst("^Chuyến id=\\d+:\\s*", "");
+        return message.replaceFirst("^Chuyến id=\\d+:\\s*", "")
+                .replaceAll("\\s*có hiệu lực ngày \\d{4}-\\d{2}-\\d{2}", "")
+                .replaceAll("\\s*ngày \\d{4}-\\d{2}-\\d{2}", "")
+                .trim();
     }
 
     private static String code(Department d) {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
@@ -15,14 +15,16 @@ import {
   distinctValues,
   formatMeasure,
   pivot,
-  rowsOfGroup,
+  sumLines,
   type DimKey,
   type MeasureKey,
+  type PivotLine,
   type QuickFilters,
   type QuickProductionRow,
   type QuickSide,
 } from "./quickProduction";
 import { quickProductionService } from "./quickProductionService";
+import QuickDataTable, { type QuickCol } from "./QuickDataTable";
 
 /**
  * Tab "Sản lượng" của Nhập liệu Vận tải / Khai thác — sản lượng NHANH theo số liệu đã nhập (chưa cần duyệt Đối chiếu).
@@ -61,9 +63,34 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const activeCount = Object.keys(filters).length;
   const groupOptions: DimKey[] = useMemo(() => Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters])), [cfg]);
 
-  // ô đang xem chi tiết: key = giá trị nhóm (vd ngày "7"), null = dòng Tổng cộng
-  const [drill, setDrill] = useState<{ key: string | null } | null>(null);
-  const drillRows = useMemo(() => (drill ? rowsOfGroup(shown, groupBy, drill.key) : []), [drill, shown, groupBy]);
+  // ô đang xem chi tiết: keys = các giá trị nhóm (vd ngày ["7"]; dòng Tổng cộng khi đang lọc cột = các nhóm còn hiện),
+  // null = tất cả các dòng đang lọc
+  const [drill, setDrill] = useState<{ keys: string[] | null; title: string } | null>(null);
+  const drillRows = useMemo(() => {
+    if (!drill) return [];
+    if (drill.keys == null) return shown;
+    const set = new Set(drill.keys);
+    return shown.filter((r) => set.has(dimValue(r, groupBy)));
+  }, [drill, shown, groupBy]);
+  const openGroup = useCallback(
+    (l: PivotLine) => setDrill({ keys: [l.key], title: `${DIM_LABEL[groupBy]}: ${l.key}` }),
+    [groupBy],
+  );
+  const pivotCols = useMemo<QuickCol<PivotLine>[]>(
+    () => [
+      { id: "group", header: DIM_LABEL[groupBy], text: (l) => l.key, sortValue: (l) => numericKey(l.key), size: 130 },
+      ...cfg.measures.map<QuickCol<PivotLine>>((m) => ({
+        id: m,
+        header: MEASURES[m].label,
+        text: (l) => formatMeasure(l.values[m], MEASURES[m].scale),
+        sortValue: (l) => l.values[m],
+        right: true,
+        clickable: true,
+        size: 120,
+      })),
+    ],
+    [groupBy, cfg.measures],
+  );
 
   const setFilter = (key: DimKey, values: string[] | null) =>
     setFilters((prev) => {
@@ -134,7 +161,10 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
           <ul className="list-disc pl-4">
             {issues.map((it) => (
               <li key={it.message}>
-                {it.message} <span className="text-amber-700 dark:text-amber-400">({it.count} chuyến)</span>
+                {it.message}{" "}
+                <span className="text-amber-700 dark:text-amber-400">
+                  ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
+                </span>
               </li>
             ))}
           </ul>
@@ -152,93 +182,52 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             Theo số liệu đã nhập, chưa cần duyệt Đối chiếu · <strong className="text-gray-800 dark:text-gray-200">{shown.length}</strong> dòng
           </span>
         </div>
-        {/* bảng tổng hợp (trái) + khung xem nhanh các chuyến cấu thành (phải, khi bấm một số) — 2026-12-06 */}
-        <div className={cn("grid gap-3 items-start", drill && "lg:grid-cols-2")}>
-        <div className="overflow-auto max-h-[65vh] rounded-lg border border-gray-200 dark:border-gray-800">
-          <table className="w-full text-xs border-collapse">
-            <thead className="sticky top-0 z-[1]">
-              <tr className="bg-blue-600 text-white">
-                <th className="px-3 py-2 text-left font-bold border-r border-blue-400/60 min-w-24">{DIM_LABEL[groupBy]}</th>
-                {cfg.measures.map((m) => (
-                  <th key={m} className="px-3 py-2 text-right font-bold border-r border-blue-400/60 last:border-r-0 whitespace-nowrap">
-                    {MEASURES[m].label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {table.lines.length === 0 ? (
-                <tr>
-                  <td colSpan={cfg.measures.length + 1} className="h-28 text-center text-gray-400">
-                    {isLoading
-                      ? "Đang tải…"
-                      : isError
-                        ? errorText || "Không tải được số liệu sản lượng nhanh."
-                        : rows.length === 0
-                          ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
-                          : "Không có dòng nào khớp bộ lọc."}
-                  </td>
-                </tr>
-              ) : (
-                table.lines.map((l, i) => (
-                  <tr
-                    key={l.key}
-                    className={cn(
-                      "border-b border-gray-100 dark:border-gray-800/60",
-                      drill?.key === l.key
-                        ? "bg-blue-100 dark:bg-blue-900/50"
-                        : i % 2
-                          ? "bg-gray-50/60 dark:bg-gray-900/40"
-                          : "bg-white dark:bg-gray-950",
-                    )}
-                  >
-                    <td className="px-3 py-1.5 font-medium text-gray-800 dark:text-gray-200 border-r border-gray-100 dark:border-gray-800">{l.key}</td>
-                    {cfg.measures.map((m) => (
-                      <td key={m} className="border-r border-gray-100 dark:border-gray-800 last:border-r-0 p-0">
-                        {/* bấm số → các chuyến cấu thành (như nhấp đúp ô PivotTable) */}
-                        <button
-                          type="button"
-                          onClick={() => setDrill({ key: l.key })}
-                          title="Bấm để xem các chuyến cấu thành số liệu này"
-                          className="w-full px-3 py-1.5 text-right tabular-nums hover:bg-blue-50 hover:text-blue-700 hover:underline dark:hover:bg-blue-950/40"
-                        >
-                          {formatMeasure(l.values[m], MEASURES[m].scale)}
-                        </button>
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
-            {table.lines.length > 0 && (
-              <tfoot className="sticky bottom-0">
-                <tr className="bg-blue-50 dark:bg-blue-950/50 font-bold text-gray-900 dark:text-gray-100 border-t-2 border-blue-200 dark:border-blue-800">
-                  <td className="px-3 py-2 border-r border-blue-100 dark:border-blue-900">Tổng cộng</td>
-                  {cfg.measures.map((m) => (
-                    <td key={m} className="border-r border-blue-100 dark:border-blue-900 last:border-r-0 p-0">
-                      <button
-                        type="button"
-                        onClick={() => setDrill({ key: null })}
-                        title="Bấm để xem tất cả các chuyến"
-                        className="w-full px-3 py-2 text-right tabular-nums font-bold hover:bg-blue-100 hover:underline dark:hover:bg-blue-900/50"
-                      >
-                        {formatMeasure(table.total.values[m], MEASURES[m].scale)}
-                      </button>
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-        {drill && (
-          <TripDetailPanel
-            onClose={() => setDrill(null)}
-            title={drill.key == null ? "Tất cả các chuyến" : `${DIM_LABEL[groupBy]}: ${drill.key}`}
-            rows={drillRows}
-            measures={cfg.measures}
+        {/* bảng tổng hợp (trái) + khung xem nhanh các chuyến cấu thành (phải, khi bấm một số) — 2026-12-06.
+            Cả hai dùng cùng mẫu bảng Báo chuyến: sắp xếp, lọc ⋮ từng cột, kéo độ rộng, ẩn/hiện cột, phân trang. */}
+        {/* khi mở danh sách: bảng sản lượng căn GIỮA theo chiều dọc so với danh sách (chủ dự án 2026-12-06) */}
+        <div className={cn("grid gap-4 items-start", drill && "lg:grid-cols-[fit-content(60%)_minmax(0,1fr)]")}>
+          <div className={cn("min-w-0", drill && "lg:self-center")}>
+          <QuickDataTable<PivotLine>
+            key={groupBy /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
+            storageKey={`quick-${side}-pivot`}
+            data={table.lines}
+            columns={pivotCols}
+            rowId={(l) => l.key}
+            footer={(lines) => {
+              const t = sumLines(lines);
+              return Object.fromEntries(cfg.measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
+            }}
+            onCellClick={openGroup}
+            onFooterClick={(lines) =>
+              setDrill(
+                lines.length === table.lines.length
+                  ? { keys: null, title: "Tất cả các chuyến" }
+                  : { keys: lines.map((l) => l.key), title: `${DIM_LABEL[groupBy]}: ${lines.length} mục đang lọc` },
+              )
+            }
+            highlight={(l) => drill?.keys?.length === 1 && drill.keys[0] === l.key}
+            emptyText={
+              isLoading
+                ? "Đang tải…"
+                : isError
+                  ? errorText || "Không tải được số liệu sản lượng nhanh."
+                  : rows.length === 0
+                    ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
+                    : "Không có dòng nào khớp bộ lọc."
+            }
+            defaultPageSize={50}
+            centered
           />
-        )}
+          </div>
+          {drill && (
+            <TripDetailPanel
+              side={side}
+              onClose={() => setDrill(null)}
+              title={drill.title}
+              rows={drillRows}
+              measures={cfg.measures}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -250,84 +239,80 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
  * 2026-12-06, chủ dự án: "bảng danh sách để dạng preview bên phải nhé, nhìn cho khách quan".
  */
 function TripDetailPanel({
+  side,
   onClose,
   title,
   rows,
   measures,
 }: {
+  side: QuickSide;
   onClose: () => void;
   title: string;
   rows: QuickProductionRow[];
   measures: MeasureKey[];
 }) {
-  const total = useMemo(() => pivot(rows, "month").total, [rows]);
+  const cols = useMemo<QuickCol<QuickProductionRow>[]>(
+    () => [
+      // Ngày · Ca · Số xe → các cột số (nhìn ngay, không phải cuộn) → các trường còn lại
+      ...DETAIL_LEAD.map<QuickCol<QuickProductionRow>>((d) =>
+        d === "day"
+          ? { id: d, header: DIM_LABEL[d], text: (r) => dmyOf(r.date), sortValue: (r) => r.date ?? "", size: 95 }
+          : { id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), sortValue: (r) => numericKey(dimValue(r, d)), size: 80 },
+      ),
+      ...measures.map<QuickCol<QuickProductionRow>>((m) => ({
+        id: m,
+        header: MEASURES[m].label,
+        text: (r) => formatMeasure(Number(r[m] ?? 0), MEASURES[m].scale),
+        sortValue: (r) => (r[m] == null ? null : Number(r[m])),
+        right: true,
+        size: 105,
+      })),
+      ...DETAIL_REST.map<QuickCol<QuickProductionRow>>((d) => ({ id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), size: 120 })),
+    ],
+    [measures],
+  );
   const sorted = useMemo(
     () => [...rows].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || String(a.shift ?? "").localeCompare(String(b.shift ?? "")) || (a.tripId ?? 0) - (b.tripId ?? 0)),
     [rows],
   );
   return (
-    <section aria-label="Các chuyến cấu thành" className="rounded-lg border border-blue-200 dark:border-blue-900 bg-white dark:bg-gray-950 flex flex-col min-w-0 max-h-[65vh]">
-      <div className="flex items-start justify-between gap-2 px-3 py-2 border-b border-blue-100 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 rounded-t-lg">
-        <div className="min-w-0">
-          <div className="text-xs font-bold text-gray-900 dark:text-gray-100 truncate">Các chuyến cấu thành — {title}</div>
-          <div className="text-[11px] text-gray-500">{rows.length} dòng chuyến</div>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Đóng khung xem chuyến"
-          className="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-200 hover:text-gray-800 dark:hover:bg-gray-800"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-        <div className="flex-1 min-h-0 overflow-auto">
-          <table className="w-full text-xs border-collapse">
-            <thead className="sticky top-0 z-[1]">
-              <tr className="bg-blue-600 text-white">
-                {/* Ngày · Ca · Số xe → các cột số (nhìn ngay, không phải cuộn) → các trường còn lại */}
-                <th className="px-2 py-1.5 text-right font-bold">#</th>
-                {DETAIL_LEAD.map((d) => (
-                  <th key={d} className="px-2 py-1.5 text-left font-bold whitespace-nowrap">{DIM_LABEL[d]}</th>
-                ))}
-                {measures.map((m) => (
-                  <th key={m} className="px-2 py-1.5 text-right font-bold whitespace-nowrap">{MEASURES[m].label}</th>
-                ))}
-                {DETAIL_REST.map((d) => (
-                  <th key={d} className="px-2 py-1.5 text-left font-bold whitespace-nowrap">{DIM_LABEL[d]}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.map((r, i) => (
-                <tr key={r.tripId ?? i} className={cn("border-b border-gray-100 dark:border-gray-800/60", i % 2 ? "bg-gray-50/60 dark:bg-gray-900/40" : "")}>
-                  <td className="px-2 py-1 text-right text-gray-400 tabular-nums">{i + 1}</td>
-                  {DETAIL_LEAD.map((d) => (
-                    <td key={d} className="px-2 py-1 whitespace-nowrap">{d === "day" ? dmyOf(r.date) : dimValue(r, d)}</td>
-                  ))}
-                  {measures.map((m) => (
-                    <td key={m} className="px-2 py-1 text-right tabular-nums">{formatMeasure(Number(r[m] ?? 0), MEASURES[m].scale)}</td>
-                  ))}
-                  {DETAIL_REST.map((d) => (
-                    <td key={d} className="px-2 py-1 whitespace-nowrap">{dimValue(r, d)}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-            <tfoot className="sticky bottom-0">
-              <tr className="bg-blue-50 dark:bg-blue-950/50 font-bold border-t-2 border-blue-200 dark:border-blue-800">
-                <td className="px-2 py-1.5" colSpan={DETAIL_LEAD.length + 1}>Tổng cộng</td>
-                {measures.map((m) => (
-                  <td key={m} className="px-2 py-1.5 text-right tabular-nums">{formatMeasure(total.values[m], MEASURES[m].scale)}</td>
-                ))}
-                <td colSpan={DETAIL_REST.length} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+    // 2026-12-06 (chủ dự án: "cho bảng danh sách lui lên trên"): tiêu đề + nút Đóng nằm ngay trên thanh công cụ của bảng →
+    // dòng tiêu đề cột của danh sách ngang hàng với bảng sản lượng bên trái.
+    <section aria-label="Các chuyến cấu thành" className="min-w-0">
+        <QuickDataTable<QuickProductionRow>
+          toolbarLeft={
+            <span className="text-gray-900 dark:text-gray-100" title={title}>
+              Các chuyến cấu thành — {title} · <span className="text-gray-500 font-normal">{rows.length} dòng</span>
+            </span>
+          }
+          toolbarRight={
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng khung xem chuyến"
+              title="Đóng"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:bg-gray-900 dark:hover:bg-gray-800"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          }
+          storageKey={`quick-${side}-trips`}
+          data={sorted}
+          columns={cols}
+          rowId={(r, i) => String(r.tripId ?? `i${i}`)}
+          footer={(list) => {
+            const t = pivot(list, "month").total;
+            return Object.fromEntries(measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
+          }}
+          emptyText="Không có chuyến nào."
+          defaultPageSize={20}
+        />
     </section>
   );
 }
+
+/** Khoá nhóm dạng số ("7", "12") thì sắp theo số; còn lại theo chữ. */
+const numericKey = (k: string): number | string => (/^-?\d+(\.\d+)?$/.test(k) ? Number(k) : k);
 
 const dmyOf = (iso?: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "");
 
@@ -383,3 +368,10 @@ function FilterCell({
 }
 
 export type { QuickProductionRow };
+
+/** ", ngày 01/12" hoặc ", ngày 01/12 – 04/12" (khoảng ngày của một lý do chưa tính được). */
+const issueDays = (from?: string | null, to?: string | null) => {
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  if (!from) return "";
+  return !to || to === from ? `, ngày ${dm(from)}` : `, ngày ${dm(from)} – ${dm(to)}`;
+};

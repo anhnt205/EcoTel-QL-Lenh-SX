@@ -118,8 +118,22 @@ public class ModelPeriodService {
         return findEffective(cargoTypeId, excavationAreaId, date)
                 .orElseThrow(() -> new BadRequestException(
                         "Chưa khai báo Mô hình có hiệu lực ngày " + date
-                                + " cho chủng loại hàng id=" + cargoTypeId
-                                + (excavationAreaId != null ? ", khu vực id=" + excavationAreaId : "")));
+                                + " cho chủng loại hàng " + cargoLabel(cargoTypeId)
+                                + (excavationAreaId != null ? ", khu vực xúc " + areaLabel(excavationAreaId) : "")));
+    }
+
+    // 2026-12-06 (chủ dự án: "ghi rõ chủng loại hàng hay gì gì ra, id thì ai mà biết"): báo lỗi ghi MÃ (tên), không ghi id
+    private String cargoLabel(Long id) {
+        if (id == null) return "(chưa chọn)";
+        return cargoTypeRepository.findById(id)
+                .map(c -> "\"" + c.getCode() + "\"" + (c.getName() != null && !c.getName().equals(c.getCode()) ? " (" + c.getName() + ")" : ""))
+                .orElse("id=" + id);
+    }
+
+    private String areaLabel(Long id) {
+        return excavationAreaRepository.findById(id)
+                .map(a -> "\"" + (a.getCode() != null ? a.getCode() : a.getName()) + "\"")
+                .orElse("id=" + id);
     }
 
     /** Bản có khu vực cụ thể thắng bản "mọi khu vực" (như Tỷ trọng). */

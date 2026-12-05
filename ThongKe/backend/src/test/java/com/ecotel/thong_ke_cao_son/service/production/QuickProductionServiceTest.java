@@ -83,5 +83,21 @@ class QuickProductionServiceTest {
     void reasonStripsTripPrefix() {
         assertEquals("abc", QuickProductionService.reasonOf("Chuyến id=123: abc"));
         assertEquals("xyz", QuickProductionService.reasonOf("xyz"));
+        // 2026-12-06: bỏ ngày để mọi ngày cùng lý do gộp một dòng
+        assertEquals("Chưa khai báo Tỷ trọng cho chủng loại hàng \"NK1.\"",
+                QuickProductionService.reasonOf("Chưa khai báo Tỷ trọng có hiệu lực ngày 2026-12-03 cho chủng loại hàng \"NK1.\""));
+    }
+
+    @Test
+    void sameReasonOnManyDaysIsOneLineWithDateRange() {
+        QuickProductionService.Issues issues = new QuickProductionService.Issues();
+        issues.add("Chưa khai báo Tỷ trọng có hiệu lực ngày 2026-12-03 cho chủng loại hàng \"NK1.\"", "2026-12-03");
+        issues.add("Chưa khai báo Tỷ trọng có hiệu lực ngày 2026-12-01 cho chủng loại hàng \"NK1.\"", "2026-12-01");
+        issues.add("Chuyến id=9: chưa khai danh mục Mô hình có hiệu lực ngày 2026-12-02 cho chủng loại hàng \"NK1.\"", "2026-12-02");
+        issues.add("Chưa khai báo Tỷ trọng có hiệu lực ngày 2026-12-04 cho chủng loại hàng \"NK1.\"", "2026-12-04");
+        List<QuickProductionService.Issue> list = issues.list();
+        assertEquals(2, list.size());
+        assertEquals(new QuickProductionService.Issue("Chưa khai báo Tỷ trọng cho chủng loại hàng \"NK1.\"", 3, "2026-12-01", "2026-12-04"), list.get(0));
+        assertEquals(1, list.get(1).count());
     }
 }

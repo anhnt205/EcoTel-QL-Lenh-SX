@@ -15,6 +15,9 @@ import type { QuickProductionRow, QuickSide } from "./quickProduction";
 export interface QuickIssue {
   message: string;
   count: number;
+  /** khoảng ngày (yyyy-MM-dd) các chuyến cùng lý do */
+  fromDate?: string | null;
+  toDate?: string | null;
 }
 
 export interface QuickProductionResult {

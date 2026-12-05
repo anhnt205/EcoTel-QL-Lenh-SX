@@ -20,7 +20,9 @@ const rows: QuickProductionRow[] = [
 
 describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
   it("Tháng, Ngày suy từ ngày; trường trống = (Trống)", () => {
-    expect(dimValue(rows[0], "month")).toBe("12/2026");
+    // 2026-12-06: ô lọc tách Năm / Tháng như PivotTable mẫu
+    expect(dimValue(rows[0], "month")).toBe("12");
+    expect(dimValue(rows[0], "year")).toBe("2026");
     expect(dimValue(rows[0], "day")).toBe("7");
     expect(dimValue(rows[3], "pxvt")).toBe("(Trống)");
   });

@@ -58,6 +58,7 @@ export interface QuickProductionRow {
 
 /** Trường để lọc / gom nhóm (gồm cả THÁNG và NGÀY suy từ `date`). */
 export type DimKey =
+  | "year"
   | "month"
   | "day"
   | "shift"
@@ -76,15 +77,17 @@ export type DimKey =
 export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel";
 
 export const DIM_LABEL: Record<DimKey, string> = {
+  // tên ô lọc theo chủ dự án (2026-12-06)
+  year: "Năm",
   month: "Tháng",
   day: "Ngày",
   shift: "Ca",
-  pxvt: "PXVT",
-  deviceManager: "QLý thiết bị",
+  pxvt: "ĐVQL xe",
+  deviceManager: "ĐVQL máy",
   excavator: "Máy xúc",
   area: "Khu vực xúc",
-  kind: "Phân loại (Đất/Than)",
-  unloadingPoint: "Tên gọi nơi dỡ tải",
+  kind: "Phân loại",
+  unloadingPoint: "Nơi dỡ tải",
   vehicleTypeRank: "Chủng loại xe + Hạng xe",
   vehicleCode: "Số xe",
   unloadingFloor: "Tầng dỡ tải",
@@ -122,13 +125,16 @@ export interface SideConfig {
 export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
   transport: {
     title: "SẢN LƯỢNG NHANH — VẬN TẢI",
-    filters: ["month", "pxvt", "deviceManager", "shift", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingFloor", "cargoType"],
+    // thứ tự ô lọc theo chủ dự án (2026-12-06): Năm, Tháng, Ca, ĐVQL xe, ĐVQL máy, Máy xúc, Khu vực xúc, Phân loại,
+    // Nơi dỡ tải, Chủng loại xe + Hạng xe, Số xe, Tầng dỡ tải, Tầng nhận tải, Chủng loại hàng
+    filters: ["year", "month", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingFloor", "cargoType"],
     groupBy: "day",
     measures: ["trips", "shiftVehicles", "m3", "ton", "tkm", "fuel"],
   },
   mining: {
     title: "SẢN LƯỢNG NHANH — KHAI THÁC",
-    filters: ["unloadingPoint", "month", "deviceManager", "day", "kind", "pxvt", "cargoType", "area", "vehicleCode"],
+    // cùng tên + thứ tự với Vận tải (thêm Ngày; bỏ Tầng dỡ tải — Khai thác không nhập)
+    filters: ["year", "month", "day", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "receivingFloor", "cargoType"],
     groupBy: "excavator",
     // 2026-12-06: theo số Khai thác TỰ NHẬP — không có cung độ nên không có Tkm; thêm Số chuyến
     measures: ["trips", "m3", "ton"],
@@ -139,7 +145,9 @@ export const BLANK = "(Trống)";
 
 /** Giá trị chữ của một trường trên một dòng (Tháng = MM/yyyy, Ngày = số ngày như PivotTable mẫu). */
 export function dimValue(row: QuickProductionRow, key: DimKey): string {
-  if (key === "month") return row.date ? `${row.date.slice(5, 7)}/${row.date.slice(0, 4)}` : BLANK;
+  if (key === "year") return row.date ? row.date.slice(0, 4) : BLANK;
+  // có ô Năm riêng → Tháng chỉ là số tháng (như cột THANG của PivotTable)
+  if (key === "month") return row.date ? String(Number(row.date.slice(5, 7))) : BLANK;
   if (key === "day") return row.date ? String(Number(row.date.slice(8, 10))) : BLANK;
   const v = row[key];
   return v == null || String(v).trim() === "" ? BLANK : String(v).trim();
@@ -161,8 +169,7 @@ const collator = new Intl.Collator("vi", { numeric: true });
 export function distinctValues(rows: QuickProductionRow[], key: DimKey): string[] {
   const set = new Set(rows.map((r) => dimValue(r, key)));
   const list = [...set].filter((v) => v !== BLANK);
-  if (key === "month") list.sort((a, b) => a.slice(3).localeCompare(b.slice(3)) || a.localeCompare(b));
-  else list.sort(collator.compare);
+  list.sort(collator.compare);
   if (set.has(BLANK)) list.push(BLANK);
   return list;
 }
@@ -214,6 +221,16 @@ export const DETAIL_REST: DimKey[] = [
   "pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint",
   "cargoType", "kind",
 ];
+
+/** Cộng lại các dòng tổng hợp còn hiện (Tổng cộng sau khi lọc cột của bảng). */
+export function sumLines(lines: PivotLine[]): PivotLine {
+  const total: PivotLine = { key: "Tổng cộng", values: zero(), count: 0 };
+  for (const l of lines) {
+    total.count += l.count;
+    for (const m of Object.keys(total.values) as MeasureKey[]) total.values[m] += l.values[m];
+  }
+  return total;
+}
 
 /** Hiển thị số kiểu PivotTable mẫu: 0 → "-", còn lại tách nghìn theo vi-VN. */
 export function formatMeasure(v: number, scale: number): string {
