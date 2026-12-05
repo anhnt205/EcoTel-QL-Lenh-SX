@@ -27,8 +27,10 @@ import {
   Notifications,
   WorkOutline,
 } from "@mui/icons-material";
+import { openThongKe, THONGKE_URL } from "../config/features";
 import {
   Calculator,
+  ChartColumn,
   ChartNoAxesCombined,
   ClipboardPaste,
   GitCompareArrows,
@@ -62,6 +64,8 @@ interface Leaf {
   text: string;
   icon: JSX.Element;
   path: string;
+  /** mục mở trang NGOÀI (tab mới) thay vì chuyển trang trong ứng dụng */
+  external?: () => void;
 }
 interface Group {
   key: string;
@@ -128,6 +132,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
   if (allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
+  entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: openThongKe });
   if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 
@@ -164,9 +169,9 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   });
 
   const leafButton = (e: Leaf) => {
-    const active = onPath(e.path);
+    const active = !e.external && onPath(e.path);
     const btn = (
-      <ListItemButton key={e.key} onClick={() => navigate(e.path)} sx={itemSx(active)}>
+      <ListItemButton key={e.key} onClick={() => (e.external ? e.external() : navigate(e.path))} sx={itemSx(active)}>
         <ListItemIcon>{e.icon}</ListItemIcon>
         {!collapsed && <ListItemText primary={e.text} primaryTypographyProps={{ fontSize: 13, fontWeight: 600, fontFamily: "Arial, Helvetica, sans-serif" }} />}
       </ListItemButton>

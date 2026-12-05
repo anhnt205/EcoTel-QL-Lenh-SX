@@ -217,6 +217,16 @@ export function OverviewThemeProvider({ children }: { children: (ctx: Ctx) => Re
 
 export const useOverviewTheme = () => useContext(OverviewThemeContext);
 
+/**
+ * Vùng luôn NỀN SÁNG (thân hộp chi tiết, bảng kiểu Google Sheet nền trắng): nội dung bên trong dùng bảng màu SÁNG ở cả
+ * hai chế độ — nếu không, ở nền tối chữ trắng (DARK.ink) sẽ lẫn vào nền sáng của hộp.
+ */
+export function LightSurface({ children }: { children: React.ReactNode }) {
+    const { toggle } = useOverviewTheme();
+    const value = useMemo(() => ({ p: LIGHT, toggle }), [toggle]);
+    return <OverviewThemeContext.Provider value={value}>{children}</OverviewThemeContext.Provider>;
+}
+
 /** Danh sách trạng thái thiết bị với màu theo bảng màu hiện tại. */
 export const statusWith = (
     base: { key: StatusDeviceEnum; label: string; short: string }[],

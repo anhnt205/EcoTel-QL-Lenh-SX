@@ -29,7 +29,7 @@ import {
     useDeptCards,
     useProductionMetrics,
 } from './overviewShared';
-import { hudPanelSx, statusWith, useOverviewTheme } from './overviewTheme';
+import { hudPanelSx, LIGHT, LightSurface, statusWith, useOverviewTheme } from './overviewTheme';
 import { errorMessage, pctColor, ProductivityDetail, useProductivityReport } from './ProductivityReport';
 import dayjs from 'dayjs';
 
@@ -362,7 +362,9 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                         <CloseIcon />
                     </IconButton>
                 </Box>
-                <DialogContent sx={{ p: 1.25 }}>
+                {/* Thân hộp luôn nền sáng → chữ bên trong dùng màu của nền sáng ở cả hai chế độ (không lẫn chữ trắng vào nền) */}
+                <DialogContent sx={{ p: 1.25, color: LIGHT.ink }}>
+                    <LightSurface>
                     {detail === 'fleet' && (
                         <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(4, minmax(0,1fr))' } }}>
                             <Box sx={{ gridColumn: { md: 'span 1' } }}>
@@ -395,19 +397,20 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     {detail === 'productivity' && (
                         <>
                             {sheetSync.isError && (
-                                <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.order[3], mb: 0.5 }}>
+                                <Typography sx={{ fontFamily: MONO, fontSize: 12, color: LIGHT.order[3], mb: 0.5 }}>
                                     Đồng bộ thất bại: {errorMessage(sheetSync.error)}
                                 </Typography>
                             )}
                             {sheet.data ? (
                                 <ProductivityDetail data={sheet.data} syncing={sheetSync.isPending} onSync={() => sheetSync.mutate()} fullScreen={fullScreen} />
                             ) : (
-                                <Typography sx={{ fontFamily: MONO, fontSize: 13, color: sheet.isError ? p.order[3] : p.muted }}>
+                                <Typography sx={{ fontFamily: MONO, fontSize: 13, color: sheet.isError ? LIGHT.order[3] : LIGHT.muted }}>
                                     {sheet.isError ? errorMessage(sheet.error) : 'Đang tải Google Sheet…'}
                                 </Typography>
                             )}
                         </>
                     )}
+                    </LightSurface>
                 </DialogContent>
             </Dialog>
         </>

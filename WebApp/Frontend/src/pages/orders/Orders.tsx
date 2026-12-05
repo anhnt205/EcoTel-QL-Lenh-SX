@@ -1001,7 +1001,7 @@ const Orders: React.FC = () => {
         <div className="head-actions">
           <button className="hb hb-primary" onClick={() => handleOpen()}>
             <Plus className="ic-lg" />
-            Thêm mới (F3)
+            Tạo lệnh (F3)
           </button>
           <button className="hb" onClick={handleEditSelected}>
             <Pencil />
