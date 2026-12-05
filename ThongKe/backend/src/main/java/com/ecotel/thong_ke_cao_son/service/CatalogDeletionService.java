@@ -21,8 +21,8 @@ import java.util.regex.Pattern;
  *   <li>"Đang dùng ở đâu" đọc khoá ngoại thật của CSDL ({@code pg_constraint}) trỏ tới bảng đó, đếm số dòng mỗi nơi (bỏ các
  *       dòng con cũng đã xoá mềm).</li>
  *   <li>Xoá mục đang được dùng → KHÔNG xoá dòng (liên kết ở chuyến/hệ số giữ nguyên = truy vết); ghi {@code catalog_deletions}
- *       (mã/tên gốc, nơi dùng, người xoá), gắn hậu tố "(đã xoá #id)" vào mã/tên (giải phóng mã cho mục mới, chỗ tham chiếu thấy
- *       rõ đã xoá), và ẩn khỏi danh sách danh mục + ô chọn ({@link #deletedIds}). Mục KHÔNG ai dùng thì xoá hẳn như cũ.</li>
+ *       (mã/tên gốc, nơi dùng, người xoá) và ẩn khỏi danh sách danh mục + ô chọn ({@link #deletedIds}); mã/tên giữ nguyên
+ *       (2026-12-05). Mục KHÔNG ai dùng thì xoá hẳn như cũ.</li>
  * </ul>
  */
 @Service
@@ -103,7 +103,12 @@ public class CatalogDeletionService {
         return out;
     }
 
-    /** Xoá mềm: ghi truy vết, gắn hậu tố "(đã xoá #id)" vào mã/tên, ẩn khỏi danh mục. Trả về true nếu đã xoá mềm. */
+    /**
+     * Xoá mềm: ghi truy vết + ẩn khỏi danh mục. Mã/tên của mục GIỮ NGUYÊN — chỗ đang dùng vẫn hiện y như trước (2026-12-05,
+     * chủ dự án: "ở những chỗ có sử dụng dữ liệu phải được giữ nguyên, chỉ trường hợp đổi nội dung dữ liệu thì mới ăn theo,
+     * để có tính lưu vết"; trước đây gắn hậu tố "(đã xoá #id)" ngay lúc xoá). Mã chỉ được "nhả" khi có người tạo mục MỚI trùng
+     * mã — xem {@link #releaseForReuse}. Trả về true nếu đã xoá mềm.
+     */
     @Transactional
     public boolean softDelete(String table, long id) {
         Integer exists = jdbc.queryForObject("select count(*) from " + table + " where id = ?", Integer.class, id);
@@ -120,10 +125,38 @@ public class CatalogDeletionService {
         String by = u == null ? null : (u.getFullName() != null ? u.getFullName() : u.getUsername());
         jdbc.update("insert into catalog_deletions(table_name, record_id, original_code, original_name, usage_summary, deleted_by) "
                 + "values (?, ?, ?, ?, ?, ?)", table, id, code, name, summary, by);
-        String suffix = " (đã xoá #" + id + ")";
-        if (hasCode && code != null) jdbc.update("update " + table + " set code = ? where id = ?", code + suffix, id);
-        if (hasName && name != null) jdbc.update("update " + table + " set name = ? where id = ?", name + suffix, id);
         return true;
+    }
+
+    /**
+     * Có người tạo/sửa mục khác với mã (hoặc tên, nếu cột tên là UNIQUE) trùng một mục ĐÃ XOÁ MỀM → lúc này mới gắn hậu tố
+     * "(đã xoá #id)" vào mục đã xoá để nhả ràng buộc UNIQUE (chỗ dùng cũ từ đây hiện kèm hậu tố, phân biệt với mục mới).
+     *
+     * @param values cột ("code"/"name") → các giá trị sắp ghi
+     * @return số mục đã nhả
+     */
+    @Transactional
+    public int releaseForReuse(String table, Map<String, Set<String>> values) {
+        int n = 0;
+        for (Map.Entry<String, Set<String>> e : values.entrySet()) {
+            String col = e.getKey();
+            if (e.getValue().isEmpty() || !SAFE_IDENT.matcher(col).matches() || !hasColumn(table, col) || !isText(table, col)
+                    || !isUnique(table, col)) continue;
+            for (String v : e.getValue()) {
+                n += jdbc.update("update " + table + " x set " + col + " = x." + col + " || ' (đã xoá #' || x.id || ')' "
+                        + "where x." + col + " = ? and exists (select 1 from catalog_deletions d where d.table_name = ? "
+                        + "and d.record_id = x.id)", v, table);
+            }
+        }
+        return n;
+    }
+
+    private boolean isUnique(String table, String column) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists (select 1 from pg_index i
+                  join pg_attribute a on a.attrelid = i.indrelid and a.attnum = i.indkey[0]
+                  where i.indrelid = ?::regclass and i.indisunique and i.indnkeys = 1 and a.attname = ?)
+                """, Boolean.class, table, column));
     }
 
     /** Id các dòng đã xoá mềm của bảng (để ẩn khỏi danh sách). */

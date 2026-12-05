@@ -208,7 +208,7 @@ export function DesignConfirmDelete({
       title="Xác nhận xóa"
       description={
         inUse
-          ? "Mục đang được dùng sẽ được ẩn khỏi danh mục và các ô chọn, nhưng vẫn giữ truy vết ở các nơi liên quan (hiện kèm \"(đã xoá)\") — không mất dữ liệu."
+          ? "Mục đang được dùng sẽ được ẩn khỏi danh mục và các ô chọn, còn ở các nơi đang dùng thì dữ liệu giữ nguyên như cũ (lưu vết) — không mất dữ liệu."
           : "Hành động này sẽ xóa bản ghi khỏi danh mục và không thể hoàn tác."
       }
       small

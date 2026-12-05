@@ -1,5 +1,7 @@
 package com.ecotel.thong_ke_cao_son.config;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.PageResponse;
 import com.ecotel.thong_ke_cao_son.service.CatalogDeletionService;
@@ -82,6 +84,10 @@ public class CatalogSoftDeleteWeb implements WebMvcConfigurer {
 
         @Override
         public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) throws Exception {
+            if (isWrite(req)) {
+                releaseReusedCodes(req);
+                return true;
+            }
             if (!"DELETE".equalsIgnoreCase(req.getMethod())) return true;
             String path = pathOf(req);
             Matcher one = ONE.matcher(path);
@@ -119,6 +125,57 @@ public class CatalogSoftDeleteWeb implements WebMvcConfigurer {
             body.replace("{\"ids\":" + free + "}");
             return true;
         }
+
+        /**
+         * Tạo/sửa danh mục (POST /api/x, /api/x/bulk, PUT /api/x/{id}) với mã trùng mục ĐÃ XOÁ MỀM → nhả mã của mục đã xoá
+         * trước khi controller kiểm trùng (mã/tên mục đã xoá giữ nguyên cho tới lúc này — 2026-12-05).
+         */
+        private void releaseReusedCodes(HttpServletRequest req) {
+            String path = pathOf(req);
+            Matcher m = ONE.matcher(path);
+            if (!m.matches()) m = BULK.matcher(path);
+            if (!m.matches()) m = LIST.matcher(path);
+            if (!m.matches()) return;
+            Optional<String> table = deletions.tableFor(m.group(1));
+            MutableBodyRequest body = WebUtils.getNativeRequest(req, MutableBodyRequest.class);
+            if (table.isEmpty() || body == null) return;
+            try {
+                JsonNode root = JSON.readTree(body.text());
+                Map<String, Set<String>> values = new HashMap<>();
+                collect(root, values);
+                collect(root == null ? null : root.get("items"), values);
+                if (!values.isEmpty()) deletions.releaseForReuse(table.get(), values);
+            } catch (Exception ignored) {
+                // thân không phải JSON đúng dạng → để controller tự báo như cũ
+            }
+        }
+
+        private static void collect(JsonNode node, Map<String, Set<String>> out) {
+            if (node == null) return;
+            if (node.isArray()) {
+                node.forEach(n -> collect(n, out));
+                return;
+            }
+            if (!node.isObject()) return;
+            for (String col : List.of("code", "name")) {
+                JsonNode v = node.get(col);
+                if (v != null && v.isTextual() && !v.asText().isBlank()) {
+                    out.computeIfAbsent(col, k -> new HashSet<>()).add(v.asText().trim());
+                    out.get(col).add(v.asText());
+                }
+            }
+        }
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    static boolean isWrite(HttpServletRequest req) {
+        String method = req.getMethod();
+        String ct = req.getContentType();
+        if (!"POST".equalsIgnoreCase(method) && !"PUT".equalsIgnoreCase(method)) return false;
+        if (ct == null || !ct.toLowerCase(Locale.ROOT).contains("json")) return false;
+        String path = pathOf(req);
+        return ONE.matcher(path).matches() || BULK.matcher(path).matches() || LIST.matcher(path).matches();
     }
 
     /** Bọc thân DELETE …/bulk để đọc trước (và thay bằng danh sách id còn lại) mà controller vẫn đọc được. */
@@ -126,6 +183,7 @@ public class CatalogSoftDeleteWeb implements WebMvcConfigurer {
     public static class BulkBodyFilter extends OncePerRequestFilter {
         @Override
         protected boolean shouldNotFilter(HttpServletRequest request) {
+            if (isWrite(request)) return false; // tạo/sửa danh mục: đọc trước mã để nhả mã của mục đã xoá mềm
             return !"DELETE".equalsIgnoreCase(request.getMethod()) || !BULK.matcher(pathOf(request)).matches();
         }
 
