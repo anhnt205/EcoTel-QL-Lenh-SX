@@ -11,6 +11,7 @@ const { applyFrozen } = require('../services/orderSnapshot');
 const { applyFrozenReport, applyFrozenReportAll } = require('../services/reportSnapshot');
 const { syncReportFrozen } = require('../services/orderFreeze');
 const { isFreezeEnabled } = require('../services/freezeConfig');
+const { rejectIfOrderLocked, rejectIfReportLocked } = require('../services/reportLock');
 
 // Chuyến của lệnh đã hoàn thành được chốt thông tin tham chiếu (xem services/reportSnapshot.js). Gọi sau khi tạo/sửa
 // chuyến để chuyến mới / chuyến bị sửa sang xe, vật liệu... khác được chụp đúng; lỗi ở đây không làm hỏng việc lưu chuyến.
@@ -28,6 +29,8 @@ const syncFrozen = async (req, reportId) => {
 router.post('/', verifyToken, async (req, res, next) => {
     try {
         const { orderId, device, excavator, fromLocation, toLocation, material, quantity, drillDepth, hardnessF, workingMinutes, distanceKm, quantityUpdateTimes } = req.body;
+        // Lệnh đã hoàn thành quá 48 giờ: báo chuyến bị khoá (409); chỉ admin + forceEditFrozen được ép (services/reportLock.js)
+        if (await rejectIfOrderLocked(req, res, orderId)) return;
         const newReport = new Report({
             orderId,
             device,
@@ -89,6 +92,7 @@ router.get('/getByOrder/:orderId', verifyToken, async (req, res, next) => {
 router.delete('/:id', verifyToken, async (req, res, next) => {
     try {
         const user = req.user;
+        if (await rejectIfReportLocked(req, res, req.params.id)) return;
         const reports = await Report.findByIdAndDelete(req.params.id);
         if (!reports) {
             req.logger.warn(`⚠️ Xóa thất bại - Không tìm thấy báo cáo với ID: ${req.params.id}`);
@@ -114,6 +118,7 @@ const trackedFieldsTrip = [
 router.put('/:id', verifyToken, async (req, res) => {
     try {
         const user = req.user;
+        if (await rejectIfReportLocked(req, res, req.params.id)) return;
         const report = await Report.findById(req.params.id).populate("material", "name");;
         if (!report) {
             req.logger.warn(`⚠️ Không tìm thấy báo cáo với ID: ${req.params.id}`);
@@ -121,7 +126,7 @@ router.put('/:id', verifyToken, async (req, res) => {
         }
 
         // `frozen` là bản chụp do hệ thống giữ, request không được ghi đè
-        const { frozen: _ignoredFrozen, frozenAt: _ignoredFrozenAt, ...updates } = req.body;
+        const { frozen: _ignoredFrozen, frozenAt: _ignoredFrozenAt, forceEditFrozen: _ignoredForce, ...updates } = req.body;
         const changes = [];
 
         // So sánh các field cần track
@@ -188,7 +193,8 @@ router.put('/:id', verifyToken, async (req, res) => {
 router.put('/update/:id', verifyToken, async (req, res) => {
     try {
         const user = req.user;
-        const { frozen: _ignoredFrozen, frozenAt: _ignoredFrozenAt, ...body } = req.body;
+        if (await rejectIfReportLocked(req, res, req.params.id)) return;
+        const { frozen: _ignoredFrozen, frozenAt: _ignoredFrozenAt, forceEditFrozen: _ignoredForce, ...body } = req.body;
         const report = await Report.findByIdAndUpdate(req.params.id, body, { new: true });
         if (!report) {
             req.logger.warn(`⚠️ Không tìm thấy báo cáo với ID: ${req.params.id}`);
@@ -222,6 +228,7 @@ router.put('/update/:id', verifyToken, async (req, res) => {
 
 router.put('/:id/add-trip-time', verifyToken, async (req, res) => {
     try {
+        if (await rejectIfReportLocked(req, res, req.params.id)) return;
         const report = await Report.findById(req.params.id)
             .populate({
                 path: "device",
@@ -256,6 +263,7 @@ router.put('/:id/add-trip-time', verifyToken, async (req, res) => {
 });
 router.put('/:id/remove-trip-time/:timeIndex', verifyToken, async (req, res) => {
     try {
+        if (await rejectIfReportLocked(req, res, req.params.id)) return;
         const report = await Report.findById(req.params.id)
             .populate({
                 path: "device",

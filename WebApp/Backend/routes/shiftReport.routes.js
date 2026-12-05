@@ -6,6 +6,7 @@ const Device = require("../models/Device");
 const ReportHistory = require("../models/ReportHistory");
 const { syncShiftDevices } = require("../services/orderFreeze");
 const { isFreezeEnabled } = require("../services/freezeConfig");
+const { rejectIfOrderLocked, rejectIfShiftReportLocked } = require("../services/reportLock");
 
 // Báo cáo ca có thể nộp/sửa sau khi lệnh hoàn thành: bổ sung bản chụp thiết bị (mã xe...) vào lệnh đã chốt để báo cáo
 // cũ không đổi theo dữ liệu thiết bị hiện tại. Lỗi ở đây không làm hỏng việc lưu báo cáo ca.
@@ -34,6 +35,9 @@ router.post("/", verifyToken, async (req, res, next) => {
       shiftHours,
       risks,
     } = req.body;
+
+    // Lệnh đã hoàn thành quá 48 giờ: báo cáo ca (báo công) bị khoá (409); chỉ admin + forceEditFrozen được ép (services/reportLock.js)
+    if (await rejectIfOrderLocked(req, res, orderId)) return;
 
     // make sure numeric values are numbers, not strings or undefined
     const shiftHoursNum =
@@ -143,6 +147,7 @@ const trackedFieldsWork = [
 router.put("/:id", verifyToken, async (req, res) => {
   try {
     const user = req.user;
+    if (await rejectIfShiftReportLocked(req, res, req.params.id)) return;
     const shiftReport = await ShiftReport.findById(req.params.id);
     if (!shiftReport) {
       req.logger.warn(`⚠️ Không tìm thấy báo cáo ca với ID: ${req.params.id}`);
