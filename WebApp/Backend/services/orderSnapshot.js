@@ -413,7 +413,9 @@ const frozenEditDecision = (order, body, { status, adminForce = false, now = Dat
     reason = "endTime";
     fields = editKeys.filter((k) => ALWAYS_LOCKED_KEYS.includes(k));
   }
-  return { blocked: reason !== null && !adminForce, reason, inWindow, editKeys, fields };
+  // Admin mở khoá chỉ để SỬA THÔNG TIN; mở lại / đổi trạng thái lệnh đã hoàn thành thì ai cũng bị chặn (kể cả admin) —
+  // tránh form sửa lệnh (vốn đặt trạng thái "pending") vô tình mở lại lệnh đã hoàn thành khi admin xác nhận mở khoá.
+  return { blocked: reason !== null && (!adminForce || reason === "reopen"), reason, inWindow, editKeys, fields };
 };
 
 module.exports = {
