@@ -308,7 +308,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                           >
                             <div className="flex items-center justify-center gap-2">
                               <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                              <span>SỐ LIỆU BÁO CHUYẾN (VẬN TẢI)</span>
+                              <span>BÁO CHUYẾN VẬN TẢI</span>
                             </div>
                           </th>
                           <th
@@ -317,7 +317,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                           >
                             <div className="flex items-center justify-center gap-2">
                               <HardHat className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                              <span>SỐ LIỆU BÁO CHUYẾN (KHAI THÁC)</span>
+                              <span>BÁO CHUYẾN KHAI THÁC</span>
                             </div>
                           </th>
                           <th

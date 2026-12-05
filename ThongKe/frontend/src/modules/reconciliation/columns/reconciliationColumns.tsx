@@ -360,7 +360,9 @@ export function createReconciliationColumns(
     // 2. SỐ LIỆU BÁO CHUYẾN (VẬN TẢI) (5 cols)
     {
       id: "group_transport_data",
-      header: "SỐ LIỆU BÁO CHUYẾN (VẬN TẢI)",
+      // 2026-12-05 (chủ dự án): "SỐ LIỆU BÁO CHUYẾN (VẬN TẢI) sửa thành BÁO CHUYẾN VẬN TẢI, tương tự BÁO CHUYẾN KHAI THÁC,
+      // KẾT QUẢ ĐỐI CHIẾU > KẾT QUẢ, CHỈNH SỬA > THAO TÁC"
+      header: "BÁO CHUYẾN VẬN TẢI",
       columns: [
         {
           id: "transCargo",
@@ -523,7 +525,7 @@ export function createReconciliationColumns(
     // 3. SỐ LIỆU BÁO CHUYẾN (KHAI THÁC) (5 cols)
     {
       id: "group_mining_data",
-      header: "SỐ LIỆU BÁO CHUYẾN (KHAI THÁC)",
+      header: "BÁO CHUYẾN KHAI THÁC",
       columns: [
         {
           id: "miningCargo",
@@ -679,7 +681,7 @@ export function createReconciliationColumns(
     // 4. KẾT QUẢ ĐỐI CHIẾU (2 cols)
     {
       id: "group_reconciliation_result",
-      header: "KẾT QUẢ ĐỐI CHIẾU",
+      header: "KẾT QUẢ",
       columns: [
         // 2026-12-04 (chủ dự án: "Cột Kết quả, hiện tick hay lỗi là được, không cần tách 2 cột thế"): MỘT cột — tick xanh =
         // khớp / đã tính sản lượng, tam giác vàng = sai lệch, "?" tím = ghép cặp không chắc chắn
@@ -757,7 +759,7 @@ export function createReconciliationColumns(
     // máy chủ so lại; khớp đủ 5 ô thì tự chuyển Khớp. Dòng đã khớp không cần sửa ở đây.
     {
       id: "group_edit",
-      header: "CHỈNH SỬA",
+      header: "THAO TÁC",
       columns: [
         {
           id: "editAction",
