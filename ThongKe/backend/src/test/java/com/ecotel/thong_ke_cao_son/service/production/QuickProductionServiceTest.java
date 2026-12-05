@@ -89,6 +89,20 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void blankDatesMeanNoLimit() {
+        // 2026-12-06: Từ / Đến ngày để trống = không giới hạn phía đó (không chọn sẵn ngày)
+        LocalDate[] all = QuickProductionService.range(null, null);
+        assertEquals(QuickProductionService.OPEN_FROM, all[0]);
+        assertEquals(QuickProductionService.OPEN_TO, all[1]);
+        LocalDate d = LocalDate.of(2026, 12, 1);
+        assertEquals(d, QuickProductionService.range(d, null)[0]);
+        assertEquals(QuickProductionService.OPEN_TO, QuickProductionService.range(d, null)[1]);
+        assertEquals(d, QuickProductionService.range(null, d)[1]);
+        org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
+                () -> QuickProductionService.range(LocalDate.of(2026, 12, 5), d));
+    }
+
+    @Test
     void sameReasonOnManyDaysIsOneLineWithDateRange() {
         QuickProductionService.Issues issues = new QuickProductionService.Issues();
         issues.add("Chưa khai báo Tỷ trọng có hiệu lực ngày 2026-12-03 cho chủng loại hàng \"NK1.\"", "2026-12-03");

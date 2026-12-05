@@ -43,8 +43,26 @@ import java.util.*;
 @RequiredArgsConstructor
 public class QuickProductionService {
 
-    /** Khoảng ngày tối đa một lần xem (bảo vệ máy chủ). */
-    static final int MAX_DAYS = 62;
+    /** Khoảng ngày tối đa khi chọn CẢ Từ ngày và Đến ngày (bảo vệ máy chủ). */
+    static final int MAX_DAYS = 366;
+    static final LocalDate OPEN_FROM = LocalDate.of(2000, 1, 1);
+    static final LocalDate OPEN_TO = LocalDate.of(2100, 12, 31);
+
+    /**
+     * Khoảng ngày xem. 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): Từ ngày / Đến ngày để
+     * TRỐNG = không giới hạn phía đó (xem mọi số liệu đã nhập, lọc tiếp bằng ô Năm / Tháng như PivotTable).
+     */
+    static LocalDate[] range(LocalDate from, LocalDate to) {
+        LocalDate f = from != null ? from : OPEN_FROM;
+        LocalDate t = to != null ? to : OPEN_TO;
+        if (f.isAfter(t)) {
+            throw new BadRequestException("Khoảng ngày không hợp lệ");
+        }
+        if (from != null && to != null && ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
+            throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
+        }
+        return new LocalDate[]{f, t};
+    }
 
     private final TransportReportTripRepository tripRepository;
     private final TripBaseCalculator baseCalculator;
@@ -91,14 +109,9 @@ public class QuickProductionService {
     // và NÉM lỗi khi thiếu (vd DensityParameterService.resolve) → giao dịch CHUNG bị đánh dấu rollback-only dù đã bắt lỗi từng
     // chuyến. Không bọc giao dịch: mỗi lần tra có giao dịch riêng; quan hệ LAZY vẫn nạp nhờ open-in-view của request.
     public Result transport(LocalDate from, LocalDate to) {
-        if (from == null || to == null || from.isAfter(to)) {
-            throw new BadRequestException("Khoảng ngày không hợp lệ");
-        }
-        if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
-            throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
-        }
+        LocalDate[] r = range(from, to);
         Long scopeDept = scopeDepartmentId();
-        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(from, to).stream()
+        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
                 .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
                 .filter(t -> scopeDept == null || scopeDept.equals(TripOwnership.scopeDepartmentId(t.getCreatedBy(),
                         t.getTransportReport().getVehicle() != null ? t.getTransportReport().getVehicle().getDepartment() : null)))
@@ -164,15 +177,10 @@ public class QuickProductionService {
      */
     // KHÔNG @Transactional — cùng lý do với transport() (lỗi tra danh mục không được huỷ cả lượt).
     public Result mining(LocalDate from, LocalDate to) {
-        if (from == null || to == null || from.isAfter(to)) {
-            throw new BadRequestException("Khoảng ngày không hợp lệ");
-        }
-        if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
-            throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
-        }
+        LocalDate[] r = range(from, to);
         Long scopeDept = scopeDepartmentId();
         List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips =
-                excavationTripRepository.findForReconciliation(from, to, null, null).stream()
+                excavationTripRepository.findForReconciliation(r[0], r[1], null, null).stream()
                         .filter(t -> scopeDept == null || scopeDept.equals(TripOwnership.scopeDepartmentId(t.getCreatedBy(),
                                 t.getExcavationReport().getExcavatorDevice() != null
                                         ? t.getExcavationReport().getExcavatorDevice().getDepartment() : null)))

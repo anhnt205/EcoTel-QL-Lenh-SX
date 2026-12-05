@@ -35,8 +35,9 @@ const PATH: Record<QuickSide, string> = {
 };
 
 export const quickProductionService = {
+  /** fromDate / toDate để trống ("") = không giới hạn phía đó (2026-12-06: không chọn sẵn ngày) */
   fetch: async (side: QuickSide, fromDate: string, toDate: string): Promise<QuickProductionResult> => {
-    const res = await api.get(PATH[side], { params: { fromDate, toDate } });
+    const res = await api.get(PATH[side], { params: { fromDate: fromDate || undefined, toDate: toDate || undefined } });
     const data = (res.data as { data?: Partial<QuickProductionResult> })?.data ?? {};
     return { rows: data.rows ?? [], issues: data.issues ?? [], failedTrips: data.failedTrips ?? 0 };
   },

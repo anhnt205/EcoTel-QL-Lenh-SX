@@ -32,26 +32,23 @@ import QuickDataTable, { type QuickCol } from "./QuickDataTable";
  * cùng hộp lọc kiểu Excel của phần mềm) + bảng gom theo một trường (Vận tải: Ngày; Khai thác: Máy xúc — đổi được ở
  * "Gom theo") + dòng Tổng cộng. Số liệu: quickProductionService.fetchRows (logic tính do chủ dự án đẩy sau).
  */
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const monthStart = () => {
-  const d = new Date();
-  return iso(new Date(d.getFullYear(), d.getMonth(), 1));
-};
-
 /** Chữ hiện trong ô lọc, như PivotTable: (Tất cả) / giá trị duy nhất / (Nhiều mục). */
 const filterText = (sel: string[] | undefined) => (!sel ? "(Tất cả)" : sel.length === 1 ? sel[0] : `(Nhiều mục: ${sel.length})`);
 
 export default function QuickProductionView({ side }: { side: QuickSide }) {
   const cfg = SIDE_CONFIG[side];
-  const [fromDate, setFromDate] = useState(monthStart);
-  const [toDate, setToDate] = useState(() => iso(new Date()));
+  // 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): trống = mọi số liệu đã nhập; lọc bằng
+  // ô Năm / Tháng, hoặc tự chọn Từ / Đến ngày (bấm ✕ để bỏ)
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const badRange = Boolean(fromDate && toDate && fromDate > toDate);
   const [filters, setFilters] = useState<QuickFilters>({});
   const [groupBy, setGroupBy] = useState<DimKey>(cfg.groupBy);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["quick-production", side, fromDate, toDate],
     queryFn: () => quickProductionService.fetch(side, fromDate, toDate),
-    enabled: Boolean(fromDate && toDate && fromDate <= toDate),
+    enabled: !badRange,
     staleTime: 30_000,
   });
   const rows = useMemo<QuickProductionRow[]>(() => data?.rows ?? [], [data]);
@@ -107,11 +104,11 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Từ ngày</span>
-            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" />
+            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Đến ngày</span>
-            <DatePickerString value={toDate} onChange={setToDate} className="w-36" />
+            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo</span>
@@ -135,7 +132,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             <FilterX className="h-3.5 w-3.5" />
             Bỏ lọc{activeCount ? ` (${activeCount})` : ""}
           </button>
-          {fromDate > toDate && <span className="text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
+          {badRange && <span className="text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
         </div>
 
         {/* các ô lọc như PivotTable: Nhãn | (Tất cả) ▾ */}
@@ -184,8 +181,9 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         </div>
         {/* bảng tổng hợp (trái) + khung xem nhanh các chuyến cấu thành (phải, khi bấm một số) — 2026-12-06.
             Cả hai dùng cùng mẫu bảng Báo chuyến: sắp xếp, lọc ⋮ từng cột, kéo độ rộng, ẩn/hiện cột, phân trang. */}
-        {/* khi mở danh sách: bảng sản lượng căn GIỮA theo chiều dọc so với danh sách (chủ dự án 2026-12-06) */}
-        <div className={cn("grid gap-4 items-start", drill && "lg:grid-cols-[fit-content(60%)_minmax(0,1fr)]")}>
+        {/* bảng sản lượng hết chiều ngang; bấm một số mới thu lại một nửa, danh sách chuyến bên phải, bảng sản lượng căn
+            giữa theo chiều dọc so với danh sách (chủ dự án 2026-12-06) */}
+        <div className={cn("grid gap-4 items-start", drill && "lg:grid-cols-2")}>
           <div className={cn("min-w-0", drill && "lg:self-center")}>
           <QuickDataTable<PivotLine>
             key={groupBy /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
@@ -216,7 +214,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
                     : "Không có dòng nào khớp bộ lọc."
             }
             defaultPageSize={50}
-            centered
+            fill
           />
           </div>
           {drill && (

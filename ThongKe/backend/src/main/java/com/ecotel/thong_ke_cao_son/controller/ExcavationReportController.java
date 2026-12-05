@@ -47,8 +47,8 @@ public class ExcavationReportController {
      */
     @GetMapping("/quick-production")
     public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.Result> quickProduction(
-            @RequestParam java.time.LocalDate fromDate,
-            @RequestParam java.time.LocalDate toDate) {
+            @RequestParam(required = false) java.time.LocalDate fromDate,
+            @RequestParam(required = false) java.time.LocalDate toDate) {
         return ApiResponse.success(quickProductionService.mining(fromDate, toDate));
     }
 

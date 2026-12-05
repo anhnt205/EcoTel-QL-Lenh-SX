@@ -54,8 +54,11 @@ interface Props<T> {
   toolbarLeft?: React.ReactNode;
   /** nút thêm ở cuối thanh công cụ (vd Đóng) */
   toolbarRight?: React.ReactNode;
-  /** khung bảng ôm vừa các cột và nằm GIỮA vùng chứa (bảng ít cột như bảng sản lượng) */
-  centered?: boolean;
+  /**
+   * Bảng TRẢI HẾT chiều ngang vùng chứa (bảng ít cột như bảng sản lượng — 2026-12-06, chủ dự án: "để bảng hết chiều
+   * ngang, khi nào ấn mới thu lại"): độ rộng cột theo TỈ LỆ (%) nên co giãn theo khung, kéo cột vẫn đổi tỉ lệ.
+   */
+  fill?: boolean;
 }
 
 export default function QuickDataTable<T>({
@@ -71,7 +74,7 @@ export default function QuickDataTable<T>({
   defaultPageSize = 15,
   toolbarLeft,
   toolbarRight,
-  centered,
+  fill,
 }: Props<T>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(`tk.table.${storageKey}.columns`, {});
@@ -145,9 +148,12 @@ export default function QuickDataTable<T>({
   const visible = table.getVisibleLeafColumns();
   const pg = table.getState().pagination;
   const total = table.getFilteredRowModel().rows.length;
+  const sizeSum = visible.reduce((s, c) => s + c.getSize(), 0) || 1;
+  /** độ rộng cột: px (bảng nhiều cột, cuộn ngang) hoặc % (fill) */
+  const colWidth = (size: number) => (fill ? `${((size / sizeSum) * 100).toFixed(3)}%` : size);
 
   return (
-    <div className={cn("space-y-3 min-w-0", centered && "w-fit max-w-full mx-auto")}>
+    <div className="space-y-3 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-gray-500 truncate">
           {toolbarLeft ?? (
@@ -169,13 +175,18 @@ export default function QuickDataTable<T>({
 
       <div
         ref={layout.containerRef}
-        className={`${layout.rowClass} w-fit max-w-full border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto bg-white dark:bg-gray-900 shadow-sm`}
+        // không bo góc / đổ bóng khung bảng (chủ dự án 2026-12-06)
+        className={cn(layout.rowClass, "max-w-full border border-gray-200 dark:border-gray-800 overflow-x-auto bg-white dark:bg-gray-900", fill ? "w-full" : "w-fit")}
       >
-        {/* rộng đúng tổng các cột (không ép 100%: ép thì "vừa nội dung" đo phải độ rộng bị giãn và lưu luôn) */}
-        <Table className="text-xs border-collapse" style={{ width: table.getTotalSize(), tableLayout: "fixed" }}>
+        {/* không fill: rộng đúng tổng các cột (ép 100% thì "vừa nội dung" đo phải độ rộng bị giãn và lưu luôn);
+            fill: 100% khung, cột theo tỉ lệ nên độ rộng đo được dù giãn cũng chỉ đổi tỉ lệ */}
+        <Table
+          className="text-xs border-collapse"
+          style={fill ? { width: "100%", minWidth: visible.length * 90, tableLayout: "fixed" } : { width: table.getTotalSize(), tableLayout: "fixed" }}
+        >
           <colgroup>
             {visible.map((column) => (
-              <col key={column.id} style={{ width: column.getSize() }} />
+              <col key={column.id} style={{ width: colWidth(column.getSize()) }} />
             ))}
           </colgroup>
           <TableHeader className="bg-blue-500 dark:bg-blue-500">
@@ -188,7 +199,7 @@ export default function QuickDataTable<T>({
                   <TableHead
                     key={header.id}
                     colSpan={header.colSpan}
-                    style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
+                    style={{ width: colWidth(header.getSize()), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
                     data-col={header.column.id}
                     className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
                   >
@@ -217,7 +228,7 @@ export default function QuickDataTable<T>({
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      style={{ width: cell.column.getSize() }}
+                      style={{ width: colWidth(cell.column.getSize()) }}
                       data-col={cell.column.id}
                       className="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-800/60 whitespace-nowrap overflow-hidden text-ellipsis"
                     >
