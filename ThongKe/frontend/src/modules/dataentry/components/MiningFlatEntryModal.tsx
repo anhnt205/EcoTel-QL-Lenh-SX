@@ -327,15 +327,17 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       // Trừ vơi — Đất trừ vào Tổng m3, Than trừ vào Tổng tấn (2026-12-05: "Trừ vơi (đất-m3, than-tấn)"); ẩn sẵn
       { key: "deduction", label: "Trừ vơi (đất-m3, than-tấn)", w: 110, kind: "num" },
       { key: "a_kind", label: "Phân loại", w: 70, kind: "auto" },
-      // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE
-      { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
-      { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
       // Đất: Tổng m3 = Mô hình × Số chuyến − Trừ vơi; Than: Tổng tấn = Mô hình × Tỷ trọng × Số chuyến − Trừ vơi (ExcavationTripMetricsService)
       // 2026-12-05 (chủ dự án: "Hiện thêm cho tôi cột Mô hình/Tỷ trọng lấy được từ danh mục ở trước cột Tổng m3 … để người dùng đối chiếu")
       { key: "a_model", label: "Mô hình", w: 90, kind: "auto" },
       { key: "a_density", label: "Tỷ trọng", w: 90, kind: "auto" },
       { key: "a_totalM3", label: "Tổng m3", w: 90, kind: "auto" },
       { key: "a_totalTon", label: "Tổng tấn", w: 90, kind: "auto" },
+      // 2026-12-05 (chủ dự án: "thêm cho tôi trường Chủng loại xe (lấy theo xe), trường ĐVQL xe, ĐVQL máy để sau cột Tổng tấn").
+      // ĐVQL máy = đơn vị quản lý MÁY XÚC, ĐVQL xe = đơn vị quản lý XE; Người nhập chuyến vẫn là cột cuối.
+      { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto" },
+      { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
+      { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
       { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
     ] as Col[]),
     [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions],
@@ -350,7 +352,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const kindsKey = Array.from(new Set(rows.map((r) => cargoKind(r.material)).filter(Boolean))).sort().join(",");
   // 2026-12-04: kéo thả tiêu đề đổi THỨ TỰ cột, lưu theo TÀI KHOẢN (xem FlatColumnOrder.tsx)
   // version 2 (2026-12-05): thứ tự mặc định mới của chủ dự án — thứ tự đã lưu theo mặc định cũ không còn áp (tăng khi đổi lại mặc định)
-  const colOrder = useFlatColumnOrder("mining-flat-entry", isOpen, 2);
+  // version 3 (2026-12-05): thêm Chủng loại xe + dời ĐVQL xe / ĐVQL máy ra sau Tổng tấn
+  const colOrder = useFlatColumnOrder("mining-flat-entry", isOpen, 3);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const orderedCols = useMemo(() => colOrder.ordered(allCols), [allCols, colOrder.saved]);
   const orderedKeys = useMemo(() => orderedCols.map((c) => c.key), [orderedCols]);
@@ -439,11 +442,13 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
 
   /** Mã (chưa có thì tên) đơn vị quản lý của thiết bị theo số xe / mã máy (khớp như lúc lưu — deviceId). */
   const unitOf = (list: any[], v: string): string => {
-    const t = (v ?? "").trim();
-    if (!t) return "";
-    const d = list.find((x) => x.code === t || x.vehicleNumber === t || x.name === t || String(x.id) === t)
-      ?? list.find((x) => String(x.code ?? "").toLowerCase() === t.toLowerCase());
+    const d = resolveDevice(list, v);
     return d ? String(d.departmentCode || d.departmentName || "") : "";
+  };
+  /** Chủng loại xe của XE trong danh mục (mã, chưa có mã thì tên) — 2026-12-05 "thêm cho tôi trường Chủng loại xe (lấy theo xe)". */
+  const vehicleTypeOf = (v: string): string => {
+    const d = resolveDevice(rawVehicles as any[], v);
+    return d ? String(d.vehicleTypeCode || d.vehicleTypeName || "") : "";
   };
   const autoOf = (row: FlatRow, key: string): string => {
     const m = metrics[row._id] ?? {};
@@ -457,7 +462,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       case "a_excavatorUnit":
         return unitOf(rawExcavators, row.excavator) || md.getExcavatorDetails(row.excavator).excavatorManagementUnit;
       case "a_vehicleType":
-        return m.vehicleType ?? md.getVehicleDetails(row.vehicleNo).vehicleType;
+        return vehicleTypeOf(row.vehicleNo) || m.vehicleType || md.getVehicleDetails(row.vehicleNo).vehicleType || "";
       case "a_model":
         return fmt(m.model, 4);
       case "a_density":

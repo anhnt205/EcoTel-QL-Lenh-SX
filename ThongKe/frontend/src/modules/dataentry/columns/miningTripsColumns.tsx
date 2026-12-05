@@ -106,12 +106,14 @@ export const getMiningTripsColumns = (
   text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount), 120),
   text("classificationName", "Phân loại", (r) =>
     r.metrics?.kind === "THAN" ? "Than" : r.metrics?.kind === "DAT" ? "Đất" : r.classificationName || r.classificationCode || "", 90, true),
-  text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
-  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnitCode || r.excavatorManagementUnit || "", 110),
   // Mô hình / Tỷ trọng lấy từ danh mục — để đối chiếu (2026-12-05)
   metric("model", "Mô hình", 4),
   metric("density", "Tỷ trọng", 4),
   metric("totalM3", "Tổng m3"),
   metric("totalTon", "Tổng tấn"),
+  // 2026-12-05 (chủ dự án: "thêm cho tôi trường Chủng loại xe (lấy theo xe), trường ĐVQL xe, ĐVQL máy để sau cột Tổng tấn") — như form
+  text("vehicleTypeCode", "Chủng loại xe", (r) => r.metrics?.vehicleType || "", 110),
+  text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
+  text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnitCode || r.excavatorManagementUnit || "", 110),
   text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
 ];

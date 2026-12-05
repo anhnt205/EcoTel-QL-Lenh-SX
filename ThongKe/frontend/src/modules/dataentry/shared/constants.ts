@@ -106,17 +106,23 @@ export function sortTripsDayDescEntryAsc<T extends { year?: number; month?: numb
   return [...rows].sort((a, b) => dayKey(b) - dayKey(a) || (Number(a.tripId) || 0) - (Number(b.tripId) || 0));
 }
 
+type DayShiftRow = { year?: number; month?: number; day?: number; shift?: string | number; tripId?: number | string };
+const dayKeyOf = (r: DayShiftRow) => (r.year ?? 0) * 10000 + (r.month ?? 0) * 100 + (r.day ?? 0);
+const shiftKeyOf = (r: DayShiftRow) => {
+  const n = parseInt(String(r.shift ?? "").replace(/\D+/g, " ").trim(), 10);
+  return Number.isFinite(n) ? n : 99;
+};
+const entryKeyOf = (r: DayShiftRow) => Number(r.tripId) || 0;
+
 /**
- * Thứ tự Bảng báo nhiên liệu (2026-12-05, chủ dự án: "bảng nhiên liệu khi lọc cũng xếp thứ tự lần lượt nhé", "ca 1,2,3", "ngày
- * tháng năm cũng vậy"): ngày TĂNG dần (năm → tháng → ngày), cùng ngày theo Ca 1 → 2 → 3, cùng ca theo thứ tự nhập (mã chuyến tăng).
+ * Thứ tự "TỪ SỚM ĐẾN MUỘN" (2026-12-05, chủ dự án: "bảng nhiên liệu khi lọc cũng xếp thứ tự lần lượt nhé", "ca 1,2,3", "ngày tháng
+ * năm cũng vậy", rồi "cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn"): dùng cho bảng chuyến + bảng nhiên
+ * liệu KHI ĐANG LỌC — ngày TĂNG dần (năm → tháng → ngày), cùng ngày Ca 1 → 2 → 3, cùng ca theo thứ tự nhập (mã chuyến tăng).
  */
-export function sortFuelDayShiftAsc<T extends { year?: number; month?: number; day?: number; shift?: string | number; tripId?: number | string }>(rows: T[]): T[] {
-  const dayKey = (r: T) => (r.year ?? 0) * 10000 + (r.month ?? 0) * 100 + (r.day ?? 0);
-  const shiftKey = (r: T) => {
-    const n = parseInt(String(r.shift ?? "").replace(/\D+/g, " ").trim(), 10);
-    return Number.isFinite(n) ? n : 99;
-  };
-  return [...rows].sort(
-    (a, b) => dayKey(a) - dayKey(b) || shiftKey(a) - shiftKey(b) || (Number(a.tripId) || 0) - (Number(b.tripId) || 0),
-  );
+export function sortDayShiftAsc<T extends DayShiftRow>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => dayKeyOf(a) - dayKeyOf(b) || shiftKeyOf(a) - shiftKeyOf(b) || entryKeyOf(a) - entryKeyOf(b));
+}
+/** Bảng nhiên liệu chưa lọc: ngày MỚI NHẤT lên trước, cùng ngày Ca 1 → 2 → 3, cùng ca theo thứ tự nhập. */
+export function sortFuelDayDescShiftAsc<T extends DayShiftRow>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => dayKeyOf(b) - dayKeyOf(a) || shiftKeyOf(a) - shiftKeyOf(b) || entryKeyOf(a) - entryKeyOf(b));
 }

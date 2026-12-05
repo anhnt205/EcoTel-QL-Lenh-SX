@@ -305,6 +305,10 @@ export const MiningEntryPage: React.FC = () => {
   // thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu, đúng thứ tự dòng lúc nhập). Trước đây theo phiếu
   // mới nhất trước nên các dòng bị đảo.
   const tripRows = useMemo(() => sortTripsDayDescEntryAsc(filteredRecords), [filteredRecords]);
+  // Đang dùng bộ lọc của trang → bảng xếp SỚM → MUỘN (2026-12-05: "để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn").
+  // Khoảng ngày không tính là lọc (luôn có). Lọc theo cột ở tiêu đề bảng: xem useFilteredOrder.
+  const pageFiltered =
+    selectedShifts.length > 0 || selectedExcavators.length > 0 || selectedPickupLocations.length > 0 || selectedBenches.length > 0 || searchKeyword.trim() !== "";
 
   // Bộ lọc trạng thái dạng checkbox (Tất cả/Đã gửi/Chờ duyệt/Cần sửa) — chỉ
   // lọc phần HIỂN THỊ của Bảng báo chuyến, không đụng gì tới selection
@@ -566,6 +570,7 @@ export const MiningEntryPage: React.FC = () => {
         {/* Table 1 Content using TanStack DataTable */}
         <MiningTripsDataTable
           data={displayedTripRows}
+          pageFiltered={pageFiltered}
           selectedIds={tripSelection.selectedIds}
           onToggleSelectAll={tripSelection.toggleSelectAll}
           onToggleSelectRow={tripSelection.toggleSelect}

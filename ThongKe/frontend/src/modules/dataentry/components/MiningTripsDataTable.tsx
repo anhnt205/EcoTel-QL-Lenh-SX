@@ -24,6 +24,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
+import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
 
 interface MiningTripsDataTableProps {
   data: MiningRecord[];
@@ -34,6 +36,8 @@ interface MiningTripsDataTableProps {
   statusFilterValue: Set<ApprovalStatus>;
   onStatusFilterChange: (next: Set<ApprovalStatus>) => void;
   statusCounts: { all: number; DRAFT: number; APPROVED: number; PENDING: number; REVISION_REQUESTED: number };
+  /** Trang đang lọc (máy xúc, ca, từ khoá…) → xếp sớm → muộn (2026-12-05) */
+  pageFiltered?: boolean;
 }
 
 export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
@@ -45,8 +49,11 @@ export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
   statusFilterValue,
   onStatusFilterChange,
   statusCounts,
+  pageFiltered = false,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
+  // 2026-12-05 ("để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn") — giống bảng Vận tải
+  const { rows, columnFilters, setColumnFilters } = useFilteredOrder(data, sortDayShiftAsc, pageFiltered);
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
   // 2026-12-05: Trừ vơi ẩn sẵn (chủ dự án: "mặc định ẩn cột đi"); khoá ".v2" vì bộ cột đổi hẳn (đồng bộ với form nhập)
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.MiningTripsDataTable.columns.v2", { deductionAmount: false });
@@ -64,14 +71,16 @@ export const MiningTripsDataTable: React.FC<MiningTripsDataTableProps> = ({
 
   const layout = useTanstackLayout("mining-trips");
   const table = useReactTable({
-    data,
+    data: rows,
     columns,
     state: {
       columnSizing: layout.columnSizing,
       sorting,
       columnVisibility,
+      columnFilters,
     },
     onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
     onColumnSizingChange: layout.setColumnSizing,
     enableColumnResizing: true,
     columnResizeMode: "onChange",

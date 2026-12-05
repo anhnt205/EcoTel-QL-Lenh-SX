@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useDraftResume } from "@/lib/useDraft";
-import { enteredByLabel, lockedReasonFor, rodaLabel, sortFuelDayShiftAsc, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel, sortFuelDayDescShiftAsc, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
@@ -331,6 +331,13 @@ export const TransportEntryPage: React.FC = () => {
   // thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu, đúng thứ tự dòng lúc nhập). Trước đây theo phiếu
   // mới nhất trước nên các dòng bị đảo.
   const tripRows = useMemo(() => sortTripsDayDescEntryAsc(filteredRecords), [filteredRecords]);
+  // Đang dùng bộ lọc của trang (ca, số xe, từ khoá, lọc cột) → 2 bảng xếp SỚM → MUỘN (2026-12-05: "cả 2 đều để mới nhất lên nhé, khi
+  // lọc thì xếp thứ tự từ sớm đến muộn"). Khoảng ngày không tính là lọc (luôn có). Lọc theo cột ở tiêu đề bảng: xem useFilteredOrder.
+  const pageFiltered =
+    selectedShifts.length > 0 ||
+    selectedVehicles.length > 0 ||
+    searchKeyword.trim() !== "" ||
+    [colArea, colExcavator, colPickup, colUnload, colCargo, colVehicle, colLoadStatus, colEquipmentUnit, colVehicleType, colOperatorUnit, colCreatedBy].some((v) => v !== "ALL");
 
   // Bộ lọc trạng thái dạng checkbox (Tất cả/Đã gửi/Chờ duyệt/Cần sửa) — chỉ
   // lọc phần HIỂN THỊ của Bảng báo chuyến, không đụng gì tới selection
@@ -358,8 +365,8 @@ export const TransportEntryPage: React.FC = () => {
   }, [tripRows]);
 
   // ── Table 2 Rows (Báo nhiên liệu - deduplicated by date, shift, vehicleNo) ──
-  // 2026-12-05 ("bảng nhiên liệu khi lọc cũng xếp thứ tự lần lượt nhé", "ca 1,2,3", "ngày tháng năm cũng vậy"): ngày tăng dần →
-  // Ca 1, 2, 3 → thứ tự nhập. Gom từ tripRows (đã xếp theo mã chuyến) để mỗi xe/ca lấy chuyến nhập ĐẦU TIÊN.
+  // 2026-12-05 ("ca 1,2,3", "cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn"): ngày mới nhất trước → Ca 1, 2, 3
+  // → thứ tự nhập; đang lọc thì bảng tự xếp sớm → muộn (useFilteredOrder). Gom từ tripRows để mỗi xe/ca lấy chuyến nhập ĐẦU TIÊN.
   const fuelRows = useMemo(() => {
     const map = new Map<string, TransportRecord>();
     tripRows.forEach((r) => {
@@ -371,7 +378,7 @@ export const TransportEntryPage: React.FC = () => {
         });
       }
     });
-    return sortFuelDayShiftAsc(Array.from(map.values()));
+    return sortFuelDayDescShiftAsc(Array.from(map.values()));
   }, [tripRows]);
 
   // ── Common Entry Page Logic Hook ──────────────────────────────────────────
@@ -603,6 +610,7 @@ export const TransportEntryPage: React.FC = () => {
         {/* Table 1 Content */}
         <TransportTripsDataTable
           data={displayedTripRows}
+          pageFiltered={pageFiltered}
           selectedIds={tripSelection.selectedIds}
           onToggleSelectAll={tripSelection.toggleSelectAll}
           onToggleSelectRow={tripSelection.toggleSelect}
@@ -624,6 +632,7 @@ export const TransportEntryPage: React.FC = () => {
         {/* Table 2 Content */}
         <TransportFuelDataTable
           data={fuelRows}
+          pageFiltered={pageFiltered}
           selectedIds={fuelSelection.selectedIds}
           onToggleSelectAll={fuelSelection.toggleSelectAll}
           onToggleSelectRow={fuelSelection.toggleSelect}

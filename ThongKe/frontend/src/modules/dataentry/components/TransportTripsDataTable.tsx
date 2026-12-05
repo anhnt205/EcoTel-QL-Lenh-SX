@@ -24,7 +24,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
-import { TRANSPORT_DEFAULT_HIDDEN } from "@/modules/dataentry/shared/constants";
+import { TRANSPORT_DEFAULT_HIDDEN, sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
+import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
 
 interface TransportTripsDataTableProps {
   data: TransportRecord[];
@@ -35,6 +36,8 @@ interface TransportTripsDataTableProps {
   statusFilterValue: Set<ApprovalStatus>;
   onStatusFilterChange: (next: Set<ApprovalStatus>) => void;
   statusCounts: { all: number; DRAFT: number; APPROVED: number; PENDING: number; REVISION_REQUESTED: number };
+  /** Trang đang lọc (ca, số xe, từ khoá…) → xếp sớm → muộn (2026-12-05) */
+  pageFiltered?: boolean;
 }
 
 export const TransportTripsDataTable: React.FC<
@@ -48,8 +51,11 @@ export const TransportTripsDataTable: React.FC<
   statusFilterValue,
   onStatusFilterChange,
   statusCounts,
+  pageFiltered = false,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
+  // 2026-12-05 ("cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn")
+  const { rows, columnFilters, setColumnFilters } = useFilteredOrder(data, sortDayShiftAsc, pageFiltered);
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
   // 2026-12-03 (chủ dự án: "bên ngoài bảng cũng thế, cần thì user sẽ bật lên"): ẩn sẵn các cột ít nhập như form Tạo mới;
   // đổi khoá (.v2) để áp cả máy đã từng chỉnh cột.
@@ -71,14 +77,16 @@ export const TransportTripsDataTable: React.FC<
 
   const layout = useTanstackLayout("transport-trips");
   const table = useReactTable({
-    data,
+    data: rows,
     columns,
     state: {
       columnSizing: layout.columnSizing,
       sorting,
       columnVisibility,
+      columnFilters,
     },
     onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
     onColumnSizingChange: layout.setColumnSizing,
     enableColumnResizing: true,
     columnResizeMode: "onChange",

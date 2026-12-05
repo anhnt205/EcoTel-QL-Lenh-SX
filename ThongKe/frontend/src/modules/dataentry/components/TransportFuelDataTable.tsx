@@ -21,12 +21,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
+import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
 
 interface TransportFuelDataTableProps {
   data: TransportRecord[];
   selectedIds: Set<string>;
   onToggleSelectAll: (checked: boolean) => void;
   onToggleSelectRow: (id: string) => void;
+  /** Trang đang lọc (ca, số xe, từ khoá…) → xếp sớm → muộn (2026-12-05) */
+  pageFiltered?: boolean;
 }
 
 export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
@@ -34,8 +38,11 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
   selectedIds,
   onToggleSelectAll,
   onToggleSelectRow,
+  pageFiltered = false,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
+  // 2026-12-05 ("cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn")
+  const { rows, columnFilters, setColumnFilters } = useFilteredOrder(data, sortDayShiftAsc, pageFiltered);
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.TransportFuelDataTable.columns");
 
@@ -51,14 +58,16 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
 
   const layout = useTanstackLayout("transport-fuel");
   const table = useReactTable({
-    data,
+    data: rows,
     columns,
     state: {
       columnSizing: layout.columnSizing,
       sorting,
       columnVisibility,
+      columnFilters,
     },
     onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
     onColumnSizingChange: layout.setColumnSizing,
     enableColumnResizing: true,
     columnResizeMode: "onChange",
