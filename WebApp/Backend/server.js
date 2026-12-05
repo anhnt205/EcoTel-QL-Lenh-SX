@@ -51,6 +51,8 @@ const {
   lockMaterialCatalogWrites,
   lockLocationCatalogWrites,
 } = require("./middleware/catalogLock");
+const DataLockRoutes = require("./routes/dataLock.routes");
+const dataLockConfig = require("./services/dataLockConfig");
 
 require("./utils/cron");
 
@@ -93,6 +95,12 @@ connectDB().then(() =>
   require("./services/permissionMigration")
     .migratePositionPermissions({ logger })
     .catch((err) => logger.error(`❌ Chuyển đổi phân quyền thất bại: ${err.message}`)),
+);
+// Nạp cấu hình khoá dữ liệu admin đã đặt (Hệ thống > Khóa dữ liệu); lỗi nạp thì dùng biến môi trường/mặc định
+connectDB().then(() =>
+  dataLockConfig
+    .loadFromDb()
+    .catch((err) => logger.error(`❌ Không nạp được cấu hình khoá dữ liệu: ${err.message}`)),
 );
 
 // Middleware
@@ -213,6 +221,8 @@ app.use("/api/catalog-sync", CatalogSyncRoutes);
 app.use("/api/permissions", PermissionRoutes);
 app.use("/api/sheet-reports", SheetReportRoutes);
 app.use("/api/dispatch-board", DispatchBoardRoutes);
+// Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn
+app.use("/api/data-lock", DataLockRoutes);
 
 let lastCpuInfo = os.cpus();
 

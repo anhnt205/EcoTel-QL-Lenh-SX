@@ -130,6 +130,12 @@ const orderSchema = new mongoose.Schema(
     },
     // Bản chụp ("chốt") thông tin tham chiếu của lệnh khi hoàn thành: đơn vị, nhân viên, thiết bị, công việc...
     // Lệnh đã chốt luôn hiển thị theo bản chụp này, không đổi theo dữ liệu gốc về sau (xem services/orderSnapshot.js).
+    // Admin MỞ KHOÁ lệnh đã hoàn thành có thời hạn (Hệ thống > Khóa dữ liệu): đến `unlockedUntil` lệnh + chuyến + báo công của lệnh sửa được
+    // như trong hạn 48 giờ, hết hạn tự khoá lại. Chỉ ghi qua /api/data-lock (PUT /orders bỏ các trường này khỏi request).
+    unlockedUntil: { type: Date }, // không có default: lệnh chưa từng mở khoá KHÔNG có trường này trong dữ liệu trả về cho app
+    unlockedAt: { type: Date },
+    unlockedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    unlockReason: { type: String },
     frozen: {
       at: { type: Date }, // thời điểm chốt
       editedAt: { type: Date }, // lần admin sửa lệnh đã chốt gần nhất (nếu có)
