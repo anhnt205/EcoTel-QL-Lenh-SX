@@ -61,12 +61,12 @@ describe('sanitizeBranding', () => {
 describe('toPublicBranding', () => {
     test('không bao giờ trả nội dung logo, chỉ có cờ và phiên bản', () => {
         const out = toPublicBranding({ logo: PNG, logoUpdatedAt: 1700000000000, softwareName: 'A' });
-        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000, hasBanner: false, bannerVersion: null });
+        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000, hasBanner: false, bannerVersion: null, bannerScale: 100 });
         expect(JSON.stringify(out)).not.toContain('base64');
     });
 
     test('chưa cấu hình thì toàn giá trị rỗng', () => {
-        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null, hasBanner: false, bannerVersion: null });
+        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null, hasBanner: false, bannerVersion: null, bannerScale: 100 });
     });
 
     test('ảnh nền banner: chỉ trả cờ + phiên bản, không trả nội dung ảnh', () => {
@@ -98,5 +98,26 @@ describe('sanitizeBranding: ảnh nền banner (2026-12-05)', () => {
     test('từ chối ảnh quá lớn và kiểu dữ liệu sai', () => {
         expect(sanitizeBranding({ banner: 'data:image/jpeg;base64,' + 'A'.repeat(MAX_BANNER_CHARS) }).errors).toHaveLength(1);
         expect(sanitizeBranding({ banner: { $ne: null } }).errors).toHaveLength(1);
+    });
+});
+
+describe('độ cao banner (bannerScale, 0..100, 0 = ẩn)', () => {
+    test('nhận số nguyên 0..100; null/rỗng -> 100 (mặc định); vắng mặt -> không đổi', () => {
+        expect(sanitizeBranding({ bannerScale: 0 })).toEqual({ errors: [], changes: { bannerScale: 0 } });
+        expect(sanitizeBranding({ bannerScale: 65 }).changes).toEqual({ bannerScale: 65 });
+        expect(sanitizeBranding({ bannerScale: 100 }).changes).toEqual({ bannerScale: 100 });
+        expect(sanitizeBranding({ bannerScale: null }).changes).toEqual({ bannerScale: 100 });
+        expect(sanitizeBranding({ bannerScale: '' }).changes).toEqual({ bannerScale: 100 });
+        expect(sanitizeBranding({ companyName: 'X' }).changes).not.toHaveProperty('bannerScale');
+    });
+    test.each([-1, 101, 50.5, '50', NaN, {}, [] ])('từ chối giá trị sai: %p', (bad) => {
+        expect(sanitizeBranding({ bannerScale: bad }).errors).toHaveLength(1);
+    });
+    test('toPublicBranding: chưa đặt hoặc giá trị hỏng -> 100; đã đặt (kể cả 0) -> đúng giá trị', () => {
+        expect(toPublicBranding({}).bannerScale).toBe(100);
+        expect(toPublicBranding({ bannerScale: 0 }).bannerScale).toBe(0);
+        expect(toPublicBranding({ bannerScale: 40 }).bannerScale).toBe(40);
+        expect(toPublicBranding({ bannerScale: 'abc' }).bannerScale).toBe(100);
+        expect(toPublicBranding({ bannerScale: 500 }).bannerScale).toBe(100);
     });
 });

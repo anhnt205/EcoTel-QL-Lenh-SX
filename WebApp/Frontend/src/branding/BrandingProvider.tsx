@@ -25,6 +25,7 @@ const EMPTY: BrandingRaw = {
   logoVersion: null,
   hasBanner: false,
   bannerVersion: null,
+  bannerScale: 100,
 };
 
 // Lần mở trang sau dùng ngay cấu hình đã lưu để không bị chớp giao diện mặc định trước khi máy chủ trả lời
@@ -51,6 +52,8 @@ export interface Branding {
   /** Ảnh nền banner tuỳ chỉnh ("" = dùng ảnh mặc định) */
   bannerUrl: string;
   hasCustomBanner: boolean;
+  /** Độ cao banner 0..100 % so với mặc định (0 = ẩn) */
+  bannerScale: number;
   /** Tên phần mềm do quản trị đặt ("" = dùng tên mặc định) */
   softwareName: string;
   headerTitle: string;
@@ -67,6 +70,7 @@ export const resolveBranding = (raw: BrandingRaw): Branding => ({
   hasCustomLogo: raw.hasLogo,
   bannerUrl: raw.hasBanner ? BrandingService.bannerUrl(raw.bannerVersion) : "",
   hasCustomBanner: Boolean(raw.hasBanner),
+  bannerScale: Number.isInteger(raw.bannerScale) && (raw.bannerScale as number) >= 0 && (raw.bannerScale as number) <= 100 ? (raw.bannerScale as number) : 100,
   softwareName: raw.softwareName,
   headerTitle: raw.softwareName || DEFAULT_HEADER_TITLE,
   loginTitle: raw.softwareName || DEFAULT_LOGIN_TITLE,
