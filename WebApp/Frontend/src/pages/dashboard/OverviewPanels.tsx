@@ -51,8 +51,7 @@ const SHORT_PRODUCTION: Record<string, string> = {
     TLT: 'Trọng lượng than (tấn)',
     MKS: 'Mét khoan sâu (mks)',
     SLD: 'Vận chuyển than, đất (Tkm)',
-    TTK: 'Thể tích khối',
-    CD: 'Cung độ',
+    CD: 'Cung độ BQ (km)',
 };
 
 // ───────────────────────── Thành phần nhỏ ─────────────────────────

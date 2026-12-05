@@ -796,13 +796,14 @@ async function caculatorWeight(
   let cubicMeter = 0;
   let ton = 0;
   let production = 0;
+  let tonTransport = 0;
 
   const data = await Model.findOne({
     material: materialId,
     deviceModel: deviceModel,
   }).populate("material", "name acceptedProduct valueHistory");
 
-  if (!data || !data.material) return { cubicMeter, ton, production };
+  if (!data || !data.material) return { cubicMeter, ton, production, tonTransport };
   const material = data?.material;
 
   // 🧠 Tính tỷ trọng tại thời điểm `date`
@@ -817,10 +818,17 @@ async function caculatorWeight(
     cubicMeter = valueModel * (quantity || 0);
     production = (totalDistance || 0) * valueModel * dryDensity;
   }
+  // Tấn VẬN CHUYỂN (cả than lẫn đất, cùng hệ số với Tkm ở trên): mẫu số của cung độ bình quân = Σ Tkm / Σ tấn vận chuyển.
+  // Chỉ tính khi chuyến CÓ cung độ (totalDistance > 0): chuyến không tìm được cung độ có Tkm = 0, nếu vẫn cộng tấn thì
+  // cung độ bình quân bị kéo thấp sai (đo T12/2026: 35% chuyến chưa từng có cung độ cho cặp máy xúc + điểm đổ).
+  if ((product === ACCEPTED_PRODUCT.COAL || product === ACCEPTED_PRODUCT.LAND) && (totalDistance || 0) > 0) {
+    tonTransport = valueModel * (quantity || 0) * dryDensity;
+  }
   return {
     cubicMeter: Number(cubicMeter.toFixed(1)),
     ton: Number(ton.toFixed(1)),
     production: Number(production.toFixed(1)),
+    tonTransport: Number(tonTransport.toFixed(1)),
   };
 }
 
@@ -884,21 +892,26 @@ async function getTravellog(
   location,
   acceptedProduct,
 ) {
+  if (!excavator || !location) return null;
   const { rangeStart, rangeEnd } = rangeTime(workingDate);
-  // 2. Chạy Aggregate tìm bản ghi mới nhất trong khoảng
+  const base = {
+    excavator: new mongoose.Types.ObjectId(excavator),
+    location: new mongoose.Types.ObjectId(location),
+    acceptedProduct: acceptedProduct,
+  };
+  // 1. Bản ghi mới nhất TRONG kỳ của ngày làm việc (ví dụ 10-14) — như trước
+  const inRange = await latestTravelLog({ ...base, workingDate: { $gte: rangeStart, $lte: rangeEnd } });
+  if (inRange) return inRange;
+  // 2. Kỳ này chưa nhập cung độ → dùng cung độ GẦN NHẤT đã nhập trước đó cho cùng máy xúc + điểm đổ + loại sản phẩm
+  //    (chủ dự án chọn 2026-12-06: danh mục Cung độ chỉ có tới 26/10 nên Tkm tháng 11–12 bằng 0). Khi đơn vị nhập cung
+  //    độ cho kỳ, lần tính sau tự dùng số mới (bước 1).
+  const before = await latestTravelLog({ ...base, workingDate: { $lt: rangeStart } });
+  return before ? { ...before, isFallback: true } : null;
+}
+
+async function latestTravelLog(match) {
   const logs = await TravelLog.aggregate([
-    {
-      $match: {
-        excavator: new mongoose.Types.ObjectId(excavator),
-        location: new mongoose.Types.ObjectId(location),
-        acceptedProduct: acceptedProduct,
-        // Chỉ quét trong phạm vi các ngày thuộc mốc (ví dụ 10-14)
-        workingDate: {
-          $gte: rangeStart,
-          $lte: rangeEnd,
-        },
-      },
-    },
+    { $match: match },
     {
       $lookup: {
         from: "shifts",
@@ -922,8 +935,6 @@ async function getTravellog(
     },
     { $limit: 1 },
   ]);
-  console.log(logs);
-
   return logs[0] || null;
 }
 

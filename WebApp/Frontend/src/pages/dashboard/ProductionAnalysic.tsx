@@ -40,8 +40,10 @@ export const productions = [
     { key: 'MKS', name: 'Mét khoan sâu (mks)' },
     { key: 'SLD', name: 'Sản lượng vận chuyển than, đất (Tkm)' },
     // { key: 'SLT', name: 'Sản lượng vận chuyển than (tấn)' },
-    { key: 'TTK', name: 'Thể tích khối thực hiện' },
-    { key: 'CD', name: 'Cung độ thực hiện' },
+    // "Thể tích khối" chưa có định nghĩa/công thức (ô giữ chỗ từ bản gốc, luôn 0) → ẩn theo chủ dự án 2026-12-06
+    // { key: 'TTK', name: 'Thể tích khối thực hiện' },
+    // Cung độ bình quân = Σ Tkm / Σ tấn vận chuyển của chuyến xe (backend services/cungDo.js)
+    { key: 'CD', name: 'Cung độ bình quân (km)' },
 ];
 const DRILLING_STORAGE_KEY = 'drillingData';
 const EXCAVATOR_STORAGE_KEY = 'excavatorData';

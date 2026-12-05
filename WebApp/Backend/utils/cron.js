@@ -73,6 +73,7 @@ async function update_production_report(orders) {
       let totalProduction = 0;
       let totalCubicMeter = 0;
       let totalTon = 0;
+      let totalTonTransport = null; // chỉ chuyến xe (mẫu số cung độ bình quân); null = không ghi
 
       if (order.job?.type === JOB_TYPE.VAN_HANH_KHOAN) {
         totalProduction = report.drillDepth || 0;
@@ -84,6 +85,7 @@ async function update_production_report(orders) {
         totalProduction = value.production;
         totalCubicMeter = value.cubicMeter;
         totalTon = value.ton;
+        totalTonTransport = value.tonTransport || 0;
       } else if (order.job?.type === JOB_TYPE.VAN_HANH_XUC) {
         // Gọi hàm tính toán ASYNC, việc này sẽ chạy song song
         // với các report khác trong cùng một Order
@@ -92,17 +94,17 @@ async function update_production_report(orders) {
         totalTon = value.ton;
       }
 
-      if (totalProduction > 0 || totalCubicMeter > 0 || totalTon > 0) {
+      if (totalProduction > 0 || totalCubicMeter > 0 || totalTon > 0 || totalTonTransport > 0) {
+        const $set = {
+          totalProduction: totalProduction,
+          totalCubicMeter: totalCubicMeter,
+          totalTon: totalTon,
+        };
+        if (totalTonTransport !== null) $set.totalTonTransport = totalTonTransport;
         return {
           updateOne: {
             filter: { _id: report._id },
-            update: {
-              $set: {
-                totalProduction: totalProduction,
-                totalCubicMeter: totalCubicMeter,
-                totalTon: totalTon,
-              },
-            },
+            update: { $set },
           },
         };
       }
