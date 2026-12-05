@@ -45,6 +45,25 @@ public class ProductionCalculationController {
         return ApiResponse.success(calculationService.calculatePeriod(periodId, onlyApproved));
     }
 
+    /**
+     * Tính sản lượng CHỦ ĐỘNG cho một THÁNG (2026-12-05, chủ dự án: "Chỗ sản lượng thêm nút tính. Ấn vào đó để chủ động
+     * tính") — cùng cách tính tự động sau khi Đối chiếu duyệt ({@link ProductionCalculationService#calculateMonth}): chỉ
+     * chuyến đã duyệt, thay kết quả cũ của tháng. Thiếu khai báo (STD, tỷ trọng…) → lỗi nghiệp vụ liệt kê đủ, không lưu.
+     * POST → quyền "Thêm" (c) của production (module Sản lượng thống kê).
+     *
+     * @param month dạng yyyy-MM
+     */
+    @PostMapping("/calculate-month")
+    public ApiResponse<ProductionCalculationService.CalculationSummary> calculateMonth(@RequestParam String month) {
+        java.time.YearMonth ym;
+        try {
+            ym = java.time.YearMonth.parse(month);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException("Tháng không hợp lệ: " + month + " (cần dạng yyyy-MM)");
+        }
+        return ApiResponse.success(calculationService.calculateMonth(ym));
+    }
+
     /** Phần đầu màn báo cáo: kỳ, thời điểm tính, và các tổng cộng của cả kỳ. */
     @GetMapping("/summary")
     public ApiResponse<ProductionReportSummaryResponse> summary(@RequestParam Long periodId) {

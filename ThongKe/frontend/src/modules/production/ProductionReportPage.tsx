@@ -36,6 +36,7 @@ import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
 import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
+import CalculateProductionButton from "./CalculateProductionButton";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
 
@@ -198,6 +199,7 @@ export default function ProductionReportPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <CalculateProductionButton />
           <Button
             onClick={handleExport}
             size="sm"

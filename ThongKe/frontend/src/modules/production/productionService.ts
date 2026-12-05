@@ -251,6 +251,10 @@ export const productionService = {
   ): Promise<CalculationSummary> =>
     unwrap(await api.post("/production/calculate", null, { params: { periodId, onlyApproved } })),
 
+  /** Tính sản lượng CHỦ ĐỘNG cho một tháng (yyyy-MM) — nút "Tính sản lượng" (2026-12-05). */
+  calculateMonth: async (month: string): Promise<CalculationSummary> =>
+    unwrap(await api.post("/production/calculate-month", null, { params: { month } })),
+
   /** Chốt kỳ (QĐ-03) — đóng băng kết quả, chặn "Tính lại" cho tới khi mở khoá. */
   lockPeriod: async (periodId: number): Promise<ReportPeriodOption> =>
     unwrap(await api.post(`/report-periods/${periodId}/lock`)),
