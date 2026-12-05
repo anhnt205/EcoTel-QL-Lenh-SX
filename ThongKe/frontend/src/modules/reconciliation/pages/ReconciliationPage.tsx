@@ -27,16 +27,15 @@ import {
   AlertTriangle,
   Download,
   Search,
-  Clock,
   CheckCheck,
   FileEdit,
   Layers,
-  XCircle,
 } from "lucide-react";
 import { ReconciliationComparisonTables } from "../components/ReconciliationComparisonTables";
 import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
-import { applyReconFilters, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
+import { applyReconFilters, RECON_FILTER_TEXT, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
+import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { approveProblem, rowCargo } from "../columns/reconGroupMatch";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
@@ -73,6 +72,31 @@ const isMatchedItem = (item: ReconciliationItem) => {
     (t.cargoType || "").trim().toLowerCase() ===
       (m.material || "").trim().toLowerCase()
   );
+};
+
+/**
+ * "Số liệu khớp" của thẻ thống kê (2026-12-05, chủ dự án: "sao chưa khớp và sai lệch khác số nhau thế, để cho tôi các trạng thái
+ * sau: Tất cả / Số liệu khớp / Số liệu chưa khớp"): dòng ĐÃ DUYỆT (kể cả hệ thống tự duyệt khi khớp tổng chuyến theo loại hàng)
+ * hoặc cặp khớp 1–1 → khớp; còn lại → chưa khớp. Khớp + chưa khớp = Tất cả.
+ */
+const isKhop = (item: ReconciliationItem) => item.reconciliationStatus === "APPROVED" || isMatchedItem(item);
+
+/** Chữ để TÌM KIẾM của một dòng = chữ đang hiển thị ở MỌI cột của bảng (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở bảng"). */
+const searchTextOf = (item: ReconciliationItem): string => {
+  const parts: string[] = [];
+  for (const f of COMMON_SUB_FIELDS) {
+    const v = f.render(item);
+    if (typeof v === "string" || typeof v === "number") parts.push(String(v));
+  }
+  for (const get of Object.values(RECON_FILTER_TEXT)) parts.push(get(item));
+  parts.push(
+    item.transportRecord?.operatorBadgeNo ?? "",
+    item.transportRecord?.employeeFullName ?? "",
+    item.miningRecord?.operatorBadgeNo ?? "",
+    item.miningRecord?.employeeFullName ?? "",
+    isKhop(item) ? "khớp" : "chưa khớp",
+  );
+  return parts.join(" ").toLowerCase();
 };
 
 // Cặp ghép KHÔNG xác định rõ ràng (backend đã từ chối duyệt/yêu cầu sửa cho
@@ -225,16 +249,9 @@ export const ReconciliationPage: React.FC = () => {
         const itemVehicle = item.commonKey.vehicleNo || "";
         if (!selectedVehicles.includes(itemVehicle)) return false;
       }
-      const v = (item.commonKey.vehicleNo || "").toLowerCase();
-      const badge = (
-        item.transportRecord?.operatorBadgeNo ||
-        item.miningRecord?.operatorBadgeNo ||
-        ""
-      ).toLowerCase();
+      // tìm theo MỌI trường đang hiển thị ở bảng (2026-12-05)
       const kw = searchKeyword.toLowerCase().trim();
-      if (kw && !v.includes(kw) && !badge.includes(kw)) {
-        return false;
-      }
+      if (kw && !searchTextOf(item).includes(kw)) return false;
       return true;
     });
   }, [rawItems, selectedShifts, selectedVehicles, searchKeyword]);
@@ -293,34 +310,10 @@ export const ReconciliationPage: React.FC = () => {
     }
   };
 
+  // 3 thẻ: Tất cả / Số liệu khớp / Số liệu chưa khớp (2026-12-05) — xem isKhop
   const displayItems = useMemo(() => {
-    if (cardFilter === "pending") {
-      // "Chờ đối soát" gộp cả AWAITING_REAPPROVAL (vàng nhạt — đã gửi lại,
-      // đang chờ thống kê viên xem lại) vào chung nhóm "cần thống kê viên
-      // xử lý", không tách card riêng.
-      return baseFilteredItems.filter(
-        (i) =>
-          !i.reconciliationStatus ||
-          i.reconciliationStatus === "PENDING" ||
-          i.reconciliationStatus === "AWAITING_REAPPROVAL",
-      );
-    }
-    if (cardFilter === "approved") {
-      return baseFilteredItems.filter(
-        (i) => i.reconciliationStatus === "APPROVED",
-      );
-    }
-    if (cardFilter === "not_approved") {
-      return baseFilteredItems.filter(
-        (i) => i.reconciliationStatus === "REVISION_REQUESTED",
-      );
-    }
-    if (cardFilter === "matched") {
-      return baseFilteredItems.filter(isMatchedItem);
-    }
-    if (cardFilter === "mismatch") {
-      return baseFilteredItems.filter((i) => !isMatchedItem(i));
-    }
+    if (cardFilter === "matched") return baseFilteredItems.filter(isKhop);
+    if (cardFilter === "mismatch") return baseFilteredItems.filter((i) => !isKhop(i));
     return baseFilteredItems;
   }, [baseFilteredItems, cardFilter]);
 
@@ -344,29 +337,8 @@ export const ReconciliationPage: React.FC = () => {
 
   const totalAllCount = baseFilteredItems.length;
 
-  const pendingCount = useMemo(() => {
-    return baseFilteredItems.filter(
-      (i) =>
-        !i.reconciliationStatus ||
-        i.reconciliationStatus === "PENDING" ||
-        i.reconciliationStatus === "AWAITING_REAPPROVAL",
-    ).length;
-  }, [baseFilteredItems]);
-
-  const approvedCount = useMemo(() => {
-    return baseFilteredItems.filter(
-      (i) => i.reconciliationStatus === "APPROVED",
-    ).length;
-  }, [baseFilteredItems]);
-
-  const notApprovedCount = useMemo(() => {
-    return baseFilteredItems.filter(
-      (i) => i.reconciliationStatus === "REVISION_REQUESTED",
-    ).length;
-  }, [baseFilteredItems]);
-
   const matchedCount = useMemo(() => {
-    return baseFilteredItems.filter(isMatchedItem).length;
+    return baseFilteredItems.filter(isKhop).length;
   }, [baseFilteredItems]);
 
   const totalRows = baseFilteredItems.length;
@@ -383,7 +355,10 @@ export const ReconciliationPage: React.FC = () => {
     // 2026-12-04: xuất đúng 3 vùng của bảng (Thông tin chung theo Vận tải · Vận tải · Khai thác) + kết quả — trước đây ghi
     // thẳng đối tượng lồng nhau nên ra "[object Object]"
     const p2 = (n?: number) => (n ? String(n).padStart(2, "0") : "");
-    const rows = tableItems.map((it, i) => {
+    // 2026-12-05 ("khi tôi tick hàng, tôi ấn tải xuống thì tải hàng tôi tick thôi thay vì tải hết")
+    const ticked = tableItems.filter((it) => rowSelection[it.id]);
+    const source = ticked.length > 0 ? ticked : tableItems;
+    const rows = source.map((it, i) => {
       const b = ((it as { backendRow?: Record<string, unknown> }).backendRow ?? {}) as Record<string, string | undefined>;
       const t = it.transportRecord;
       const m = it.miningRecord;
@@ -414,11 +389,11 @@ export const ReconciliationPage: React.FC = () => {
         "KT - Nơi nhận tải": m?.receivingPointName ?? "",
         "KT - Tầng nhận tải": m?.receivingFloor ?? "",
         "KT - Người nhập chuyến": m?.enteredBy ?? "",
-        "Kết quả": isMatchedItem(it) ? "Khớp" : "Sai lệch",
+        "Kết quả": isKhop(it) ? "Khớp" : "Chưa khớp",
       };
     });
     excelService.exportToExcel(rows, "DoiChieu_BaoChuyen", "ĐỐI CHIẾU");
-    toast.success("Đã xuất báo cáo đối chiếu ra file Excel!");
+    toast.success(ticked.length > 0 ? `Đã xuất ${ticked.length} dòng đã chọn ra file Excel!` : "Đã xuất báo cáo đối chiếu ra file Excel!");
   };
 
   const handleDeleteItem = (id: string) => {
@@ -819,54 +794,10 @@ export const ReconciliationPage: React.FC = () => {
         hover: "hover:border-slate-400 hover:shadow-md",
       },
     },
-    {
-      key: "pending",
-      label: "CHƯA KHỚP",
-      icon: Clock,
-      value: pendingCount,
-      colorClasses: {
-        active:
-          "bg-blue-50/90 dark:bg-blue-950/70 border-blue-500 ring-2 ring-blue-500/40 shadow-md scale-[1.01]",
-        iconBg:
-          "bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400",
-        label: "text-blue-900 dark:text-blue-300",
-        value: "text-blue-700 dark:text-blue-300",
-        hover: "hover:border-blue-400 hover:shadow-md",
-      },
-    },
-    {
-      key: "approved",
-      label: "ĐÃ TÍNH SẢN LƯỢNG",
-      icon: CheckCheck,
-      value: approvedCount,
-      colorClasses: {
-        active:
-          "bg-emerald-50/90 dark:bg-emerald-950/70 border-emerald-500 ring-2 ring-emerald-500/40 shadow-md scale-[1.01]",
-        iconBg:
-          "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400",
-        label: "text-emerald-900 dark:text-emerald-300",
-        value: "text-emerald-700 dark:text-emerald-300",
-        hover: "hover:border-emerald-400 hover:shadow-md",
-      },
-    },
-    {
-      key: "not_approved",
-      label: "CHỜ CHỈNH SỬA",
-      icon: XCircle,
-      value: notApprovedCount,
-      colorClasses: {
-        active:
-          "bg-rose-50/90 dark:bg-rose-950/70 border-rose-500 ring-2 ring-rose-500/40 shadow-md scale-[1.01]",
-        iconBg:
-          "bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400",
-        label: "text-rose-900 dark:text-rose-300",
-        value: "text-rose-700 dark:text-rose-300",
-        hover: "hover:border-rose-400 hover:shadow-md",
-      },
-    },
+    // 2026-12-05: chỉ còn 3 thẻ — Tất cả / Số liệu khớp / Số liệu chưa khớp (khớp + chưa khớp = tất cả)
     {
       key: "matched",
-      label: "KHỚP SỐ LIỆU",
+      label: "SỐ LIỆU KHỚP",
       icon: CheckCircle2,
       value: matchedCount,
       suffix: `(${matchedPct}%)`,
@@ -882,7 +813,7 @@ export const ReconciliationPage: React.FC = () => {
     },
     {
       key: "mismatch",
-      label: "SAI LỆCH",
+      label: "SỐ LIỆU CHƯA KHỚP",
       icon: AlertTriangle,
       value: mismatchCount,
       suffix: `(${mismatchPct}%)`,
@@ -1049,7 +980,7 @@ export const ReconciliationPage: React.FC = () => {
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-gray-400" />
               <Input
-                placeholder="Nhập số xe, thẻ lương..."
+                placeholder="Tìm theo mọi cột của bảng..."
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 bg-white dark:bg-gray-900"
@@ -1059,7 +990,7 @@ export const ReconciliationPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {kpiCards.map((card) => (
           <KpiCard
             key={card.key}

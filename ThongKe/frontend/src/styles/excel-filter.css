@@ -26,6 +26,19 @@
 /* Bảng shadcn (components/ui/table.tsx) có trên 15 dòng: khung cao đúng 15 dòng và cuộn dọc, tiêu đề cột đứng yên */
 [data-slot="table-container"][data-capped="true"] > table > thead { position: sticky; top: 0; z-index: 5; background: var(--card, #fff); }
 
+/* Bảng Đối chiếu — 2 khung cạnh nhau (Thông tin chung | phần còn lại, 2026-12-05): mỗi khung có THANH KÉO NGANG riêng (luôn hiện
+   để hai khung cao bằng nhau), cuộn dọc cùng nhau; tiêu đề đứng yên khi cuộn; khung trái giấu thanh cuộn dọc (khung phải đã có). */
+.recon-pane { overflow-x: scroll; overflow-y: auto; }
+.recon-pane > table > thead { position: sticky; top: 0; z-index: 5; }
+.recon-pane::-webkit-scrollbar { height: 12px; width: 12px; }
+.recon-pane::-webkit-scrollbar-track { background: #eef3fa; }
+.recon-pane::-webkit-scrollbar-thumb { background: #a9bcd8; border-radius: 6px; border: 2px solid #eef3fa; }
+.recon-pane::-webkit-scrollbar-thumb:hover { background: #7f9cc4; }
+.recon-pane-left::-webkit-scrollbar:vertical { width: 0; }
+/* thanh kéo giữa hai khung = kéo cả nhóm Thông tin chung (cột giãn/co theo tỷ lệ) */
+.recon-splitter { flex: 0 0 6px; align-self: stretch; background: #0a2f6e; cursor: col-resize; touch-action: none; user-select: none; }
+.recon-splitter:hover { background: #2563eb; }
+
 /* Chọn số dòng + câu "Hiển thị a–b trong tổng n bản ghi" (components/.../RowsPerPage.tsx) — mẫu chân trang của bảng Lệnh sản xuất */
 .rpf { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #1f2937; white-space: nowrap; font-family: inherit; }
 .rpf-select { appearance: none; -webkit-appearance: none; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E") no-repeat right 4px center; font: inherit; color: inherit; padding: 4px 20px 4px 6px; border-radius: 4px; cursor: pointer; outline: none; }

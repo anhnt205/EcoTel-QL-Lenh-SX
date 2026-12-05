@@ -322,6 +322,9 @@ export function createReconciliationColumns(
             </div>
           ),
           size: SUB_FIELD_WIDTHS.select,
+          // kéo cả nhóm Thông tin chung (2026-12-05) không làm ô tick giãn/co theo
+          minSize: SUB_FIELD_WIDTHS.select,
+          maxSize: SUB_FIELD_WIDTHS.select,
         },
         {
           id: "stt",

@@ -790,6 +790,12 @@ export async function exportTransportReports(params: {
   return res.data;
 }
 
+/** POST /api/transport-reports/export-selected — chỉ các chuyến đã tick (2026-12-05). */
+export async function exportSelectedTransportReports(body: { fromDate: string; toDate: string; tripIds: number[] }): Promise<Blob> {
+  const res = await api.post("/transport-reports/export-selected", body, { responseType: "blob" });
+  return res.data;
+}
+
 /**
  * Gọi API POST /api/transport-reports/import
  */

@@ -37,6 +37,11 @@ public class ExcavationReportExcelExporter {
     private static final String FONT_NAME = "Times New Roman";
 
     public byte[] export(List<ExcavationReport> reports) {
+        return export(reports, null);
+    }
+
+    /** {@code onlyTripIds} khác null → CHỈ ghi các chuyến được chọn (2026-12-05, "tải hàng tôi tick thôi") — xem TransportReportExcelExporter. */
+    public byte[] export(List<ExcavationReport> reports, java.util.Set<Long> onlyTripIds) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Báo cáo khai thác");
 
@@ -60,10 +65,12 @@ public class ExcavationReportExcelExporter {
             int rowIdx = 1;
             for (ExcavationReport report : reports) {
                 if (report.getTrips().isEmpty()) {
+                    if (onlyTripIds != null) continue;
                     writeRow(sheet.createRow(rowIdx++), report, null, dataStyle, numericDataStyle, dateTextStyle);
                     continue;
                 }
                 for (ExcavationReportTrip trip : report.getTrips()) {
+                    if (onlyTripIds != null && !onlyTripIds.contains(trip.getId())) continue;
                     writeRow(sheet.createRow(rowIdx++), report, trip, dataStyle, numericDataStyle, dateTextStyle);
                 }
             }

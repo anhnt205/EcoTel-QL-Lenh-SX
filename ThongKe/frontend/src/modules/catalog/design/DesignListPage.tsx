@@ -201,6 +201,15 @@ export function DesignListPage<T>({
       visible.forEach((r) => (checked ? next.add(idOf(r)) : next.delete(idOf(r))));
       return next;
     });
+  // 2026-12-05 (chủ dự án: "nên có thêm nút tick để người dùng tick tất cả các hàng được thay vì cứ lắt nhắt 100-200 1 lần"):
+  // tick / bỏ tick MỌI dòng của mọi trang (theo tìm kiếm + bộ lọc đang áp)
+  const allFilteredSelected = filtered.length > 0 && filtered.every((r) => selected.has(idOf(r)));
+  const toggleAllFiltered = (checked: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      filtered.forEach((r) => (checked ? next.add(idOf(r)) : next.delete(idOf(r))));
+      return next;
+    });
 
   const selectable = !!(onEdit || onDelete || onExport);
   const hasExcel = !!(onImport || onExport);
@@ -314,6 +323,13 @@ export function DesignListPage<T>({
               <div className="count">
                 Tổng số bản ghi: <strong>{filtered.length}</strong>
               </div>
+              {selectable && filtered.length > 0 && (
+                <label className="select-all-rows" title="Tick / bỏ tick TẤT CẢ các dòng ở mọi trang (theo tìm kiếm, bộ lọc đang áp)">
+                  <input className="checkbox" type="checkbox" checked={allFilteredSelected} onChange={(e) => toggleAllFiltered(e.target.checked)} />
+                  Chọn tất cả {filtered.length} dòng
+                  {selected.size > 0 && <span className="select-all-count">· đã chọn {selected.size}</span>}
+                </label>
+              )}
             </div>
             <div className="toolbar-right">
               {hasExcel && (

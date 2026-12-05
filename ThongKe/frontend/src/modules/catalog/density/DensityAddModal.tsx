@@ -912,7 +912,9 @@ export function DensityAddModal({
               </Field>
 
               <Field label="Mã chủng loại hàng *" style={{ minWidth: 320, flex: 1 }}>
-                <Combobox items={cargoTypes.map((c) => c.code)} multiple disabled={lockStructure} value={cargoTypeCodes} onValueChange={setCargoTypeCodes}>
+                {/* 2026-12-05 (chủ dự án: "bảng tỷ trọng/mô hình, khi ấn chỉnh sửa thì cho chọn thêm chủng loại hàng, xe..."): khi
+                    Chỉnh sửa cũng chọn THÊM (bớt) được mã hàng — lưu sửa vốn thay toàn bộ bản ghi của năm/lô bằng bảng đang thấy */}
+                <Combobox items={cargoTypes.map((c) => c.code)} multiple disabled={isReadOnly} value={cargoTypeCodes} onValueChange={setCargoTypeCodes}>
                   <ComboboxChips ref={cargoAnchorRef} className="min-h-[39px] flex-nowrap overflow-hidden rounded-[8px] border-[#cfdbec] text-sm">
                     <ComboboxValue placeholder="Chọn một hoặc nhiều mã...">
                       {cargoTypeCodes.slice(0, 3).map((code) => (

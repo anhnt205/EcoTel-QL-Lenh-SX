@@ -61,6 +61,7 @@ import {
 } from "../services/reconciliation.service";
 import { useReconciliationLiveUpdates } from "../hooks/useReconciliationLiveUpdates";
 import { DATE_PARTS, isoDate, reportDatePart } from "../columns/reportDateParts";
+import { rowSearchText } from "@/components/table/rowSearchText";
 
 export interface StandardTripReport {
   id: string;
@@ -248,46 +249,6 @@ export const StandardTripReportPage: React.FC = () => {
   // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã"): danh sách "mã - tên", thẻ đã chọn hiện mã
   const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles ?? []), [rawVehicles]);
   const excavatorLabel = useMemo(() => codeNameLabeler(rawExcavators ?? []), [rawExcavators]);
-
-  // Filtered reports
-  const filteredReports = useMemo(() => {
-    return reports.filter((r) => {
-      if (selectedShifts.length > 0 && !selectedShifts.includes(r.shift)) {
-        return false;
-      }
-      if (
-        selectedVehicles.length > 0 &&
-        !selectedVehicles.includes(r.vehicleNo)
-      ) {
-        return false;
-      }
-      if (
-        selectedExcavators.length > 0 &&
-        !selectedExcavators.includes(r.excavatorEquipment)
-      ) {
-        return false;
-      }
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.trim().toLowerCase();
-        const match =
-          r.vehicleNo.toLowerCase().includes(kw) ||
-          r.excavatorEquipment.toLowerCase().includes(kw) ||
-          r.cargoType.toLowerCase().includes(kw) ||
-          r.shift.toLowerCase().includes(kw) ||
-          r.pickupLocation.toLowerCase().includes(kw) ||
-          r.unloadLocationName.toLowerCase().includes(kw) ||
-          (r.excavationArea && r.excavationArea.toLowerCase().includes(kw));
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [
-    reports,
-    selectedShifts,
-    selectedVehicles,
-    selectedExcavators,
-    searchKeyword,
-  ]);
 
   const handleExportExcel = () => {
     if (filteredReports.length === 0) {
@@ -503,6 +464,38 @@ export const StandardTripReportPage: React.FC = () => {
     ],
     [],
   );
+
+  // Filtered reports — đặt SAU `columns`: ô tìm kiếm tìm theo MỌI cột của bảng (2026-12-05, chủ dự án: "ô tìm kiếm nào cũng
+  // cho tìm theo các trường ở bảng nhé"); trước đây chỉ tìm số xe, máy xúc, loại hàng, ca, nơi nhận/dỡ, khu vực
+  const filteredReports = useMemo(() => {
+    const kw = searchKeyword.trim().toLowerCase();
+    return reports.filter((r) => {
+      if (selectedShifts.length > 0 && !selectedShifts.includes(r.shift)) {
+        return false;
+      }
+      if (
+        selectedVehicles.length > 0 &&
+        !selectedVehicles.includes(r.vehicleNo)
+      ) {
+        return false;
+      }
+      if (
+        selectedExcavators.length > 0 &&
+        !selectedExcavators.includes(r.excavatorEquipment)
+      ) {
+        return false;
+      }
+      if (kw && !rowSearchText(columns, r).includes(kw)) return false;
+      return true;
+    });
+  }, [
+    reports,
+    selectedShifts,
+    selectedVehicles,
+    selectedExcavators,
+    searchKeyword,
+    columns,
+  ]);
 
   const table = useReactTable({
     data: filteredReports,
@@ -751,7 +744,7 @@ export const StandardTripReportPage: React.FC = () => {
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
               <Input
-                placeholder="Tìm xe, máy xúc, loại hàng, nơi nhận/dỡ..."
+                placeholder="Tìm theo mọi cột của bảng..."
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 pr-3"

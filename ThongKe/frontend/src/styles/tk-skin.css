@@ -73,6 +73,8 @@
 .tk-skin .tks-resizer { position: absolute; top: 0; right: -4px; bottom: 0; width: 9px; cursor: col-resize; z-index: 6; user-select: none; touch-action: none; }
 .tk-skin .tks-resizer::after { content: ""; position: absolute; top: 22%; bottom: 22%; left: 4px; width: 2px; border-radius: 2px; background: rgba(255,255,255,.3); }
 .tk-skin .tks-resizer:hover::after, .tk-skin .tks-resizer.is-resizing::after { background: #fff; }
+/* tay kéo ô tiêu đề NHÓM (kéo cả nhóm, cột con theo tỷ lệ — 2026-12-05): vạch đậm hơn */
+.tk-skin .tks-resizer-group::after { top: 15%; bottom: 15%; width: 3px; background: rgba(255,255,255,.55); }
 
 /* Chiều cao hàng do người dùng chọn */
 .tk-skin .rows-compact [data-slot="table-cell"] { padding-top: 2px !important; padding-bottom: 2px !important; }

@@ -70,6 +70,10 @@
 .tkc .filter-label svg { color: #1159ca; width: 18px; height: 18px; }
 .tkc .select { height: 39px; border: 1px solid #c2d3ea; border-radius: 7px; padding: 0 34px 0 12px; background: white; color: #294267; min-width: 118px; outline: none; }
 .tkc .count { padding-left: 15px; border-left: 1px solid #d6e1ef; white-space: nowrap; color: #445a7a; }
+/* "☐ Chọn tất cả N dòng" — tick mọi dòng của mọi trang (2026-12-05) */
+.tkc .select-all-rows { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid #c9d8ec; border-radius: 8px; background: #f5f9ff; color: #1a4f9d; font-weight: 600; white-space: nowrap; cursor: pointer; user-select: none; }
+.tkc .select-all-rows:hover { background: #e9f2ff; border-color: #9fbbe2; }
+.tkc .select-all-rows .select-all-count { color: #445a7a; font-weight: 500; }
 .tkc .count strong { color: #113f8b; }
 
 /* Bảng */

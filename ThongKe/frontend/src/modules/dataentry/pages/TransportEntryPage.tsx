@@ -15,6 +15,7 @@ import {
   useBulkDeleteTransportTripsMutation,
   importTransportReports,
   exportTransportReports,
+  exportSelectedTransportReports,
   type TransportReportResponse,
 } from "@/modules/dataentry/services/transportTripReportService";
 import { useTransportDraftStore } from "@/modules/dataentry/store/useTransportDraftStore";
@@ -44,6 +45,9 @@ import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
+import { rowSearchText } from "@/components/table/rowSearchText";
+import { getTransportTripsColumns } from "@/modules/dataentry/columns/transportTripsColumns";
+import { getTransportFuelColumns } from "@/modules/dataentry/columns/transportFuelColumns";
 
 export const TransportEntryPage: React.FC = () => {
   const role = "ROLE_TRANSPORT";
@@ -239,6 +243,12 @@ export const TransportEntryPage: React.FC = () => {
     return list;
   }, [reportsList]);
 
+  // Cột của 2 bảng (chuyến + nhiên liệu) — chỉ để lấy chữ hiển thị cho ô tìm kiếm
+  const searchColumns = useMemo(() => {
+    const noop = () => {};
+    return [...getTransportTripsColumns(new Set(), noop, noop, noop), ...getTransportFuelColumns(new Set(), noop, noop)];
+  }, []);
+
   // ── Filtered Records ─────────────────────────────────────────────────────
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
@@ -269,21 +279,12 @@ export const TransportEntryPage: React.FC = () => {
         return false;
       if (colCreatedBy !== "ALL" && r.createdBy !== colCreatedBy) return false;
 
-      // Global Keyword Search
+      // Tìm kiếm: theo MỌI cột của bảng chuyến + bảng nhiên liệu (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở
+      // bảng nhé"), cộng các trường cũ (người tạo, nhân viên, thẻ lương) để không mất kết quả trước đây vẫn tìm được
       if (searchKeyword.trim()) {
-        const kw = searchKeyword.toLowerCase();
-        const vehicle = (r.vehicleNo || "").toLowerCase();
-        const creator = (r.createdBy || "").toLowerCase();
-        const opName = (r.operatorName || "").toLowerCase();
-        const badge = (r.operatorBadgeNo || "").toLowerCase();
-        if (
-          !vehicle.includes(kw) &&
-          !creator.includes(kw) &&
-          !opName.includes(kw) &&
-          !badge.includes(kw)
-        ) {
-          return false;
-        }
+        const kw = searchKeyword.trim().toLowerCase();
+        const extra = [r.createdBy, r.operatorName, r.operatorBadgeNo].join(" | ").toLowerCase();
+        if (!rowSearchText(searchColumns, r).includes(kw) && !extra.includes(kw)) return false;
       }
 
       return true;
@@ -304,6 +305,7 @@ export const TransportEntryPage: React.FC = () => {
     colOperatorUnit,
     colCreatedBy,
     searchKeyword,
+    searchColumns,
   ]);
   const handleResetFilters = async () => {
     setStartDate("");
@@ -416,6 +418,7 @@ export const TransportEntryPage: React.FC = () => {
         shiftIds,
         deviceIds,
       }),
+    exportSelectedReports: exportSelectedTransportReports,
     loadSessionsForEdit,
     deleteDialogTitle: "Xác nhận xóa báo cáo Vận tải",
     deleteDialogDescription: (count) =>
@@ -586,7 +589,7 @@ export const TransportEntryPage: React.FC = () => {
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400" />
               <Input
                 type="text"
-                placeholder="Tìm kiếm số xe, người nhập chuyến..."
+                placeholder="Tìm theo mọi cột của bảng..."
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 pr-3"

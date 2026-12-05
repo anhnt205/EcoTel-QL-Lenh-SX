@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { cn } from "@/utils/cn";
+import { fillHeight } from "@/components/table/fillHeight";
 
 /** Số dòng hiển thị tối đa không cuộn; nhiều hơn thì khung giữ chiều cao 15 dòng và cuộn dọc (tiêu đề đứng yên). */
 const VISIBLE_ROWS = 15;
@@ -30,14 +31,19 @@ function Table({
       const head = box.querySelector<HTMLElement>(":scope > table > thead");
       let h = head?.offsetHeight ?? 0;
       for (let i = 0; i < VISIBLE_ROWS; i++) h += rows[i].offsetHeight;
-      const next = h + 14; // chỗ cho thanh cuộn ngang + viền
+      // nhiều dòng hơn 15 (chọn 20/50/…/500 dòng) → khung kéo dài tới đáy màn hình (2026-12-05), tối thiểu vẫn đủ 15 dòng
+      const next = fillHeight(box, h + 14); // 14 = chỗ cho thanh cuộn ngang + viền
       setCap((c) => (c === next ? c : next));
     };
     measure();
     const tbl = box.querySelector("table");
     const ro = tbl ? new ResizeObserver(measure) : undefined;
     if (tbl) ro?.observe(tbl);
-    return () => ro?.disconnect();
+    window.addEventListener("resize", measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, [hasOwnMax]);
 
   return (

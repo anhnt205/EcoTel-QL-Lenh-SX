@@ -150,6 +150,22 @@ public class TransportReportController {
                 .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
                 .body(excelBytes);
     }
+    /** Tải xuống CHỈ các chuyến đã tick (2026-12-05). POST vì danh sách mã có thể rất dài; quyền XEM ("r") như /export. */
+    public record ExportSelectedRequest(LocalDate fromDate, LocalDate toDate, List<Long> tripIds) {}
+
+    @PostMapping("/export-selected")
+    @RequirePermission(resource = "transport-reports", action = "r")
+    public ResponseEntity<byte[]> exportSelected(@RequestBody ExportSelectedRequest request) {
+        List<TransportReport> reports = transportReportService.findAllForExport(request.fromDate(), request.toDate(), null, null);
+        java.util.Set<Long> ids = new java.util.HashSet<>(request.tripIds() == null ? List.of() : request.tripIds());
+        byte[] excelBytes = transportReportExcelExporter.export(reports, ids);
+        String filename = "bao-cao-van-tai_da-chon.xlsx";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(excelBytes);
+    }
+
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<ExcelImportResultResponse> importExcel(
             @Parameter(

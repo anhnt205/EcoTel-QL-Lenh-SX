@@ -125,7 +125,8 @@ class ExcavationTripMetricsServiceTest {
 
         assertThat(m.getKind()).isNull();
         assertThat(m.getDensity()).isEqualByComparingTo("2.617");
-        assertThat(m.getWarnings()).isEmpty();
+        // chỉ để XEM — không cảnh báo về Tỷ trọng (cảnh báo thiếu Mô hình của dòng thử này không liên quan)
+        assertThat(m.getWarnings()).noneMatch(w -> w.contains("Tỷ trọng"));
     }
 
     @Test

@@ -289,6 +289,23 @@ export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number
       />
     ) : null;
 
+  /**
+   * Tay nắm kéo mép phải ô tiêu đề NHÓM (2026-12-05, chủ dự án: "cho tôi kéo cả cột Thông tin chung, số liệu báo chuyến vận
+   * tải/khai thác, khi kéo thì kéo chung cả nhóm bên dưới tỷ lệ thuận"): TanStack chia phần kéo thêm/bớt cho MỌI cột con theo
+   * TỶ LỆ độ rộng hiện tại của từng cột.
+   */
+  const groupResizer = (header: Header<any, unknown>) =>
+    header.column.columns.length > 0 && !header.isPlaceholder ? (
+      <div
+        className="tks-resizer tks-resizer-group"
+        role="separator"
+        title="Kéo để đổi độ rộng CẢ NHÓM — các cột bên dưới giãn / co theo tỷ lệ"
+        onMouseDown={header.getResizeHandler()}
+        onTouchStart={header.getResizeHandler()}
+        onClick={(e) => e.stopPropagation()}
+      />
+    ) : null;
+
   const chip = (on: boolean) =>
     `tks-chip ${on ? "on" : ""}`;
 
@@ -428,6 +445,7 @@ export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number
     containerRef,
     rowClass: `rows-${rowPreset}`,
     resizer,
+    groupResizer,
     startResize,
     fitOne,
     button: (

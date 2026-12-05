@@ -29,6 +29,8 @@ export interface UseEntryPageLogicOptions<
   // Import / Export
   importReports: (file: File) => Promise<{ data?: ExcelImportResultData; success?: boolean; message?: string }>;
   exportReports: (params: { fromDate: string; toDate: string }) => Promise<Blob>;
+  /** Tải chỉ các chuyến đang tick (2026-12-05). */
+  exportSelectedReports?: (params: { fromDate: string; toDate: string; tripIds: number[] }) => Promise<Blob>;
 
   // Store actions
   loadSessionsForEdit: (drafts: TDraft[]) => void;
@@ -59,6 +61,7 @@ export function useEntryPageLogic<
   refetch,
   importReports,
   exportReports,
+  exportSelectedReports,
   loadSessionsForEdit,
   initDrafts,
   deleteDialogTitle = "Xác nhận xóa bản ghi",
@@ -81,6 +84,13 @@ export function useEntryPageLogic<
     endDate,
     importFn: importReports,
     exportFn: exportReports,
+    exportSelectedFn: exportSelectedReports,
+    // mã CHUYẾN của các dòng đang tick ở bảng chuyến (dòng chưa có mã chuyến thì bỏ qua)
+    getSelectedTripIds: () =>
+      tripRows
+        .filter((r) => r.id != null && tripSelection.selectedIds.has(String(r.id)))
+        .map((r) => Number((r as { tripId?: number | string }).tripId))
+        .filter((n) => Number.isFinite(n) && n > 0),
     onSuccess: async () => {
       await refetch();
     },

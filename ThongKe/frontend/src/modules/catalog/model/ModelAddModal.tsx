@@ -935,7 +935,9 @@ export function ModelAddModal({
 
               <div className="form-group" style={{ minWidth: 300, flex: 1 }}>
                 <label>Mã chủng loại hàng *</label>
-                <Combobox items={cargoTypes.map((c) => c.code)} multiple disabled={lockStructure} value={cargoCodes} onValueChange={setCargoCodes}>
+                {/* 2026-12-05 (chủ dự án: "bảng tỷ trọng/mô hình, khi ấn chỉnh sửa thì cho chọn thêm chủng loại hàng, xe..."): khi Chỉnh
+                    sửa cũng chọn THÊM (bớt) được mã hàng / xe — lưu sửa vốn thay toàn bộ bản ghi của năm/dòng bằng bảng đang thấy */}
+                <Combobox items={cargoTypes.map((c) => c.code)} multiple value={cargoCodes} onValueChange={setCargoCodes}>
                   <ComboboxChips ref={cargoAnchorRef} className="min-h-[39px] flex-nowrap overflow-hidden rounded-[8px] border-[#cfdbec] text-sm">
                     <ComboboxValue placeholder="Chọn một hoặc nhiều mã...">
                       {cargoCodes.slice(0, 3).map((code) => (
@@ -966,7 +968,7 @@ export function ModelAddModal({
 
               <div className="form-group" style={{ minWidth: 300, flex: 1 }}>
                 <label>Số xe *</label>
-                <Combobox items={vehicles.map((v) => v.code)} multiple disabled={lockStructure} value={vehicleCodes} onValueChange={setVehicleCodes}>
+                <Combobox items={vehicles.map((v) => v.code)} multiple value={vehicleCodes} onValueChange={setVehicleCodes}>
                   <ComboboxChips ref={vehicleAnchorRef} className="min-h-[39px] flex-nowrap overflow-hidden rounded-[8px] border-[#cfdbec] text-sm">
                     <ComboboxValue placeholder="Chọn một hoặc nhiều số xe...">
                       {vehicleCodes.slice(0, 3).map((code) => (
@@ -997,7 +999,7 @@ export function ModelAddModal({
                 </Combobox>
               </div>
 
-              {!lockStructure && (
+              {(
                 <div className="form-group" style={{ width: 230 }}>
                   <label>Thêm cả chủng loại xe</label>
                   <select

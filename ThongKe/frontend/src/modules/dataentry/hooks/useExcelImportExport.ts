@@ -16,6 +16,9 @@ export interface UseExcelImportExportOptions {
   endDate: string;
   importFn: (file: File) => Promise<{ data?: ExcelImportResultData; success?: boolean; message?: string }>;
   exportFn: (params: { fromDate: string; toDate: string }) => Promise<Blob>;
+  /** Tải CHỈ các chuyến đang tick (2026-12-05: "khi tôi tick hàng, tôi ấn tải xuống thì tải hàng tôi tick thôi"). */
+  exportSelectedFn?: (params: { fromDate: string; toDate: string; tripIds: number[] }) => Promise<Blob>;
+  getSelectedTripIds?: () => number[];
   onSuccess?: () => Promise<any> | void;
 }
 
@@ -26,6 +29,8 @@ export function useExcelImportExport({
   endDate,
   importFn,
   exportFn,
+  exportSelectedFn,
+  getSelectedTripIds,
   onSuccess,
 }: UseExcelImportExportOptions) {
   const [isImporting, setIsImporting] = useState(false);
@@ -91,25 +96,34 @@ export function useExcelImportExport({
   const handleExportData = async () => {
     // 2026-12-01: ô ngày trống = xuất TẤT CẢ (không bắt chọn khoảng ngày)
 
+    // Có chuyến đang tick → chỉ tải các chuyến đó; không tick gì → tải hết như cũ
+    const tripIds = exportSelectedFn ? (getSelectedTripIds?.() ?? []) : [];
     setIsExporting(true);
-    const toastId = toast.loading(`Đang xuất file Excel báo cáo ${title} từ máy chủ...`);
+    const toastId = toast.loading(
+      tripIds.length > 0
+        ? `Đang xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel...`
+        : `Đang xuất file Excel báo cáo ${title} từ máy chủ...`,
+    );
 
     try {
-      const blob = await exportFn({
-        fromDate: apiFromDate(startDate),
-        toDate: apiToDate(endDate),
-      });
+      const range = { fromDate: apiFromDate(startDate), toDate: apiToDate(endDate) };
+      const blob = tripIds.length > 0 && exportSelectedFn ? await exportSelectedFn({ ...range, tripIds }) : await exportFn(range);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = startDate || endDate ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx` : `${filePrefix}_tat-ca.xlsx`;
+      a.download =
+        tripIds.length > 0
+          ? `${filePrefix}_da-chon-${tripIds.length}-chuyen.xlsx`
+          : startDate || endDate
+            ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx`
+            : `${filePrefix}_tat-ca.xlsx`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
 
-      toast.success(`Đã xuất danh sách báo chuyến ${title} ra file Excel!`, {
+      toast.success(tripIds.length > 0 ? `Đã xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel!` : `Đã xuất danh sách báo chuyến ${title} ra file Excel!`, {
         id: toastId,
       });
     } catch (err: any) {

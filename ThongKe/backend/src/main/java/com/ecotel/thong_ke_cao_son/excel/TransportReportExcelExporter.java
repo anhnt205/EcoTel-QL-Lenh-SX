@@ -41,6 +41,15 @@ public class TransportReportExcelExporter {
     private static final String FONT_NAME = "Times New Roman";
 
     public byte[] export(List<TransportReport> reports) {
+        return export(reports, null);
+    }
+
+    /**
+     * {@code onlyTripIds} khác null → CHỈ ghi các chuyến có mã trong tập này (phiếu không còn chuyến nào được chọn thì bỏ qua) —
+     * 2026-12-05, chủ dự án: "khi tôi tick hàng, tôi ấn tải xuống thì tải hàng tôi tick thôi thay vì tải hết". Chỉ lọc lúc GHI,
+     * không đụng danh sách chuyến của phiếu (entity đang quản lý).
+     */
+    public byte[] export(List<TransportReport> reports, java.util.Set<Long> onlyTripIds) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Báo cáo vận tải");
 
@@ -64,10 +73,12 @@ public class TransportReportExcelExporter {
             int rowIdx = 1;
             for (TransportReport report : reports) {
                 if (report.getTrips().isEmpty()) {
+                    if (onlyTripIds != null) continue;
                     writeRow(sheet.createRow(rowIdx++), report, null, dataStyle, numericDataStyle, dateTextStyle);
                     continue;
                 }
                 for (TransportReportTrip trip : report.getTrips()) {
+                    if (onlyTripIds != null && !onlyTripIds.contains(trip.getId())) continue;
                     writeRow(sheet.createRow(rowIdx++), report, trip, dataStyle, numericDataStyle, dateTextStyle);
                 }
             }

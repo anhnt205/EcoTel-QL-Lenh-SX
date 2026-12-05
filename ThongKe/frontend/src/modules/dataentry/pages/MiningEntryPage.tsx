@@ -12,6 +12,7 @@ import {
   useBulkDeleteExcavationTripsMutation,
   importExcavationReports,
   exportExcavationReports,
+  exportSelectedExcavationReports,
   type ExcavationReportResponse,
 } from "@/modules/dataentry/services/excavationTripReportService";
 import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftStore";
@@ -40,6 +41,8 @@ import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
+import { rowSearchText } from "@/components/table/rowSearchText";
+import { getMiningTripsColumns } from "@/modules/dataentry/columns/miningTripsColumns";
 
 export const MiningEntryPage: React.FC = () => {
   const role = "ROLE_MINING";
@@ -247,6 +250,12 @@ export const MiningEntryPage: React.FC = () => {
   }, [reportsList]);
 
 
+  // Cột của bảng chuyến Khai thác — chỉ để lấy chữ hiển thị cho ô tìm kiếm
+  const searchColumns = useMemo(() => {
+    const noop = () => {};
+    return getMiningTripsColumns(new Set(), noop, noop, noop);
+  }, []);
+
   // ── Filtered Records ─────────────────────────────────────────────────────
   const filteredRecords = useMemo(() => {
     // Ca, Máy xúc, Nơi chất tải, Tầng xúc đều đã lọc ở Backend — chỉ còn lọc
@@ -260,23 +269,12 @@ export const MiningEntryPage: React.FC = () => {
         if (endDate && rDateStr > endDate) return false;
       }
 
-      // Keyword search (vehicle, excavator, badge, operator name)
+      // Tìm kiếm: theo MỌI cột của bảng chuyến (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở bảng nhé"), cộng
+      // các trường cũ (thẻ lương, nhân viên, đơn vị) để không mất kết quả trước đây vẫn tìm được
       if (searchKeyword.trim()) {
-        const kw = searchKeyword.toLowerCase();
-        const vehicle = (r.transportVehicleNo || "").toLowerCase();
-        const excavator = (r.mineCode || "").toLowerCase();
-        const badge = (r.operatorBadgeNo || "").toLowerCase();
-        const name = (r.operatorName || "").toLowerCase();
-        const unit = (r.operatorUnit || "").toLowerCase();
-        if (
-          !vehicle.includes(kw) &&
-          !excavator.includes(kw) &&
-          !badge.includes(kw) &&
-          !name.includes(kw) &&
-          !unit.includes(kw)
-        ) {
-          return false;
-        }
+        const kw = searchKeyword.trim().toLowerCase();
+        const extra = [r.operatorBadgeNo, r.operatorName, r.operatorUnit].join(" | ").toLowerCase();
+        if (!rowSearchText(searchColumns, r).includes(kw) && !extra.includes(kw)) return false;
       }
 
       return true;
@@ -286,6 +284,7 @@ export const MiningEntryPage: React.FC = () => {
     startDate,
     endDate,
     searchKeyword,
+    searchColumns,
   ]);
   // Reset filters
   const handleResetFilters = async () => {
@@ -374,6 +373,7 @@ export const MiningEntryPage: React.FC = () => {
         receivingLocationIds,
         excavationFloors,
       }),
+    exportSelectedReports: exportSelectedExcavationReports,
     loadSessionsForEdit,
     initDrafts,
     deleteDialogTitle: "Xác nhận xóa bản ghi",
@@ -546,7 +546,7 @@ export const MiningEntryPage: React.FC = () => {
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400" />
               <Input
                 type="text"
-                placeholder="Tìm kiếm máy xúc, số xe, người vận hành..."
+                placeholder="Tìm theo mọi cột của bảng..."
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 className="h-9 text-xs pl-8 pr-3"
