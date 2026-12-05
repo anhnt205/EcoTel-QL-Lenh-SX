@@ -357,6 +357,8 @@ router.get("/:id", verifyToken, async (req, res, next) => {
     }
 
     const travelHoursAgg = await ShiftReport.aggregate([
+      // Lọc trước các báo cáo ca có xe này rồi mới tách (tránh tách toàn bộ báo cáo ca mỗi lần mở chi tiết thiết bị)
+      { $match: { "vehicleSummaries.vehicle": deviceId } },
       { $unwind: "$vehicleSummaries" },
       {
         $match: {
