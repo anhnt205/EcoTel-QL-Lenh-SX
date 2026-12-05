@@ -336,6 +336,15 @@ describe('thời hạn sửa lệnh đã hoàn thành (48 giờ)', () => {
         expect(d.editKeys).toEqual(['assistants']);
     });
 
+    // Hồi quy (rehearsal 2026-12-05): form sửa lệnh luôn gửi status "pending"; admin xác nhận mở khoá đã làm lệnh hoàn thành
+    // quay về "pending". Mở lại lệnh đã hoàn thành phải bị chặn kể cả với admin.
+    test('admin forceEditFrozen KHÔNG mở lại được lệnh đã hoàn thành (status khác completed vẫn 409)', () => {
+        const d = frozenEditDecision(mk(500), { assistants: [] }, { status: 'pending', adminForce: true, now });
+        expect(d.blocked).toBe(true);
+        expect(d.reason).toBe('reopen');
+        expect(frozenEditDecision(mk(500), { assistants: [] }, { status: 'completed', adminForce: true, now }).blocked).toBe(false);
+    });
+
     test('đổi giờ làm việc (workingDate) trong hạn được phép; ngoài hạn bị chặn', () => {
         const body = { workingDate: '2026-10-11' };
         expect(frozenEditDecision(mk(5, { workingDate: '2026-10-10' }), body, { now }).blocked).toBe(false);

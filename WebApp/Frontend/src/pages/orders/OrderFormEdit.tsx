@@ -223,7 +223,12 @@ const OrderFormEdit: React.FC<OrderFormProps> = ({
         workContent: values.workContent,
         safetyMeasure: values.safetyMeasure,
         safetyMeasureSpecific: values.safetyMeasureSpecific,
-        status: StatusOrderEnum.PENDING,
+        // Lệnh đã hoàn thành (chỉ admin mở sửa được): giữ nguyên trạng thái, KHÔNG đưa về "pending" — nếu không việc sửa
+        // sẽ mở lại lệnh đã hoàn thành (máy chủ cũng chặn mở lại, kể cả admin).
+        status:
+          initialValues?.status === StatusOrderEnum.COMPLETED
+            ? StatusOrderEnum.COMPLETED
+            : StatusOrderEnum.PENDING,
         temporaryError: "",
         note: values.note,
         risk: values.risk,

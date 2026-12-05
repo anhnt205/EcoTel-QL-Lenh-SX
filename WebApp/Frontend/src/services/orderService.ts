@@ -43,7 +43,11 @@ const OrderService = {
       // Lệnh đã hoàn thành quá 48 giờ bị khoá (máy chủ trả 409). CHỈ admin được mở khoá để sửa: hỏi xác nhận rồi gửi lại
       // kèm forceEditFrozen (máy chủ kiểm lại vai trò và ghi lịch sử thay đổi). Người khác nhận thông báo lỗi như thường.
       const body = err?.response?.data;
-      if (err?.response?.status === 409 && body?.reason && currentRole() === "admin") {
+      if (
+        err?.response?.status === 409 &&
+        (body?.reason === "expired" || body?.reason === "endTime") &&
+        currentRole() === "admin"
+      ) {
         const ok = await showConfirmAlert(
           `${body.message || "Lệnh đã bị khoá."}\nBạn là quản trị viên: mở khoá để sửa lệnh này? Thay đổi sẽ được ghi lịch sử.`,
         );
