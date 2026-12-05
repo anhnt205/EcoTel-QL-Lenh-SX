@@ -22,7 +22,7 @@ import {
 } from '@mui/icons-material';
 import { LocalizationProvider } from "@mui/x-date-pickers";
 import DatePicker from "../../components/design/DatePicker";
-import dayjs, { Dayjs } from 'dayjs';
+import type { Dayjs } from 'dayjs';
 import api from '../../config/api.config';
 import { AdapterDayjs } from "../../components/design/AdapterDayjs";
 import { useAtom } from 'jotai';
@@ -30,11 +30,12 @@ import { userAtom } from '../../atoms/userAtoms';
 import { AlertSnackbar } from '../../components/Alert';
 import ExpandablePanel from '../../components/ExpandablePanel';
 import { RoleEnum, StatusOrderEnum } from '../../enums';
+import { productionDay } from './productionDay';
 
 export default function OrderAnalysic({ departments }: { departments: any[] }) {
     const [user] = useAtom(userAtom)
     const [department, setDepartment] = useState('');
-    const [date, setDate] = useState<Dayjs | null>(dayjs());
+    const [date, setDate] = useState<Dayjs | null>(() => productionDay()); // ngày sản xuất: trước 07:00 = hôm trước (ca 3)
 
     const orderStatus = [
         { key: StatusOrderEnum.PENDING, name: "Chưa nhận lệnh", color: 'black' },

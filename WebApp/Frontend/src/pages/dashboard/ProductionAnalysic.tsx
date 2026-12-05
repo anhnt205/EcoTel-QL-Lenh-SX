@@ -31,6 +31,7 @@ import { AlertSnackbar } from '../../components/Alert';
 import ExpandablePanel from '../../components/ExpandablePanel';
 import localforage from 'localforage';
 import { RoleEnum } from '../../enums';
+import { productionDay } from './productionDay';
 
 // Danh sách loại sản lượng
 export const productions = [
@@ -50,7 +51,7 @@ const VEHICLE_STORAGE_KEY = 'vehicleData';
 export default function ProductionAnalysic({ departments }: { departments: any[] }) {
     const [user] = useAtom(userAtom);
     const [department, setDepartment] = useState('');
-    const [date, setDate] = useState<Dayjs | null>(dayjs());
+    const [date, setDate] = useState<Dayjs | null>(() => productionDay()); // ngày sản xuất: trước 07:00 = hôm trước (ca 3)
     const [open, setOpen] = useState(false);
     const [selectedKey, setSelectedKey] = useState('MKS');
     const [drillingCache, setDrillingCache] = useState<any[] | null>(null);

@@ -9,6 +9,7 @@ import api from '../../config/api.config';
 // Cùng phông với menu bên trái (SideNav.tsx) để giao diện đồng bộ
 const SANS = 'Arial, Helvetica, sans-serif';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
+import { productionDay } from './productionDay';
 
 export interface BoardVehicle {
     id: string;
@@ -131,7 +132,7 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
 
 export default function ExcavatorBoard() {
     const { p } = useOverviewTheme();
-    const [date, setDate] = useState(() => dayjs().format('YYYY-MM-DD'));
+    const [date, setDate] = useState(() => productionDay().format('YYYY-MM-DD')); // ngày sản xuất: trước 07:00 = hôm trước (ca 3)
     const [q, setQ] = useState('');
     const [dept, setDept] = useState('');
     const board = useBoard(date);
@@ -155,7 +156,7 @@ export default function ExcavatorBoard() {
         [shown],
     );
     const shiftDay = (n: number) => setDate((d) => dayjs(d).add(n, 'day').format('YYYY-MM-DD'));
-    const isToday = date === dayjs().format('YYYY-MM-DD');
+    const isToday = date === productionDay().format('YYYY-MM-DD');
 
     const chip = (label: string, value: string) => (
         <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, px: 1.25, py: 0.5, display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
@@ -180,7 +181,7 @@ export default function ExcavatorBoard() {
                     <IconButton size="small" onClick={() => shiftDay(1)} aria-label="Ngày sau" sx={{ color: p.ink }}><ChevronRight fontSize="small" /></IconButton>
                 </Box>
                 {!isToday && (
-                    <Typography onClick={() => setDate(dayjs().format('YYYY-MM-DD'))} sx={{ fontFamily: SANS, fontSize: 12, color: p.accent, cursor: 'pointer', textDecoration: 'underline' }}>Hôm nay</Typography>
+                    <Typography onClick={() => setDate(productionDay().format('YYYY-MM-DD'))} sx={{ fontFamily: SANS, fontSize: 12, color: p.accent, cursor: 'pointer', textDecoration: 'underline' }}>Hôm nay</Typography>
                 )}
                 <Select
                     size="small"

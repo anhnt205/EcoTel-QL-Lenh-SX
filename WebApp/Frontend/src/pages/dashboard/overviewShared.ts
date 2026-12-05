@@ -1,7 +1,7 @@
 // Hằng số, hàm và hook dùng chung cho quả cầu 3D (OverviewGlobe) và hàng bảng bên dưới (OverviewPanels).
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import dayjs from 'dayjs';
+import { useProductionDay } from './productionDay';
 import api from '../../config/api.config';
 import { StatusDeviceEnum } from '../../enums';
 import { filter as EXCLUDED_DEPARTMENT_NAMES } from './DeviceAnalysis';
@@ -111,9 +111,9 @@ export interface ProductionMetric {
     shifts: number[];
 }
 
-/** Sản lượng ngày hôm nay, tất cả đơn vị (dùng chung queryKey với bảng "Sản lượng"). */
+/** Sản lượng NGÀY SẢN XUẤT hiện tại (trước 07:00 = ngày hôm trước, xem productionDay.ts), tất cả đơn vị (dùng chung queryKey với bảng "Sản lượng"). */
 export function useProductionMetrics() {
-    const today = useMemo(() => dayjs(), []);
+    const today = useProductionDay();
     const dayKey = today.format('YYYY-MM-DD');
     const fetchAnalysis = (path: string) => async () => {
         const res = await api.get(`/analysics/${path}?date=${today.toISOString()}&department=`);
