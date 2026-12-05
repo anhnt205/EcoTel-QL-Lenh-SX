@@ -23,6 +23,7 @@ const dayjs = require("dayjs");
 const { verifyToken, restrictTo } = require("../middleware/auth.middleware");
 const Order = require("../models/Order");
 const { safeRegex } = require("../utils/escapeRegex");
+const deviceStatusSync = require("../services/deviceStatusSync");
 
 router.get("/", verifyToken, async (req, res, next) => {
   try {
@@ -490,6 +491,13 @@ router.post("/update_status", verifyToken, async (req, res) => {
     // 3. Xử lý cập nhật trạng thái
     const bulkOps = []; // Dùng bulkWrite để update nhiều device một lúc cho nhanh
     const logData = [];
+    const repairOps = []; // thiết bị sửa chữa: ghi SAU thiết bị chính (giữ thứ tự cũ: chính trước, sửa chữa sau)
+    const repairLog = [];
+    // ===== DEVICE CHÍNH: tính theo TỪNG XE (không theo từng lệnh) =====
+    // Xe có lệnh đang nhận trong ca -> Đang hoạt động. Xe chỉ có lệnh đã xong/huỷ trong ca -> về Chờ CHỈ KHI không còn
+    // lệnh nào khác (kể cả ca khác) đang nhận giữ nó. Trước đây xét từng lệnh, lệnh xét sau thắng -> sai khi 1 xe có
+    // nhiều lệnh trong ca (services/deviceStatusSync.js).
+    const mainDevices = new Map(); // id -> { code, open }
     for (const order of orders) {
       const lastDeviceId = order.device?.length
         ? order.device[order.device.length - 1]
@@ -499,34 +507,11 @@ router.post("/update_status", verifyToken, async (req, res) => {
         JOB_TYPE.SUA_CHUA_BAO_DUONG.toLowerCase(),
       );
       const vehicleRepairList = order.shiftReport?.vehicleRepair || [];
-      if (lastDeviceId) {
-        // ===== DEVICE CHÍNH =====
-        if (order.status === STATUS_ORDER.INPROGRESS) {
-          bulkOps.push({
-            updateOne: {
-              filter: { _id: lastDeviceId?._id },
-              update: { status: STATUS_DEVICE.IN_USE },
-            },
-          });
-          logData.push({
-            "Mã thiết bị": lastDeviceId?.code,
-            Loại: "Thiết bị vận hành",
-            "Trạng thái mới": STATUS_DEVICE.IN_USE,
-          });
-        } else {
-          // Kết thúc / huỷ → device chính AVAILABLE
-          bulkOps.push({
-            updateOne: {
-              filter: { _id: lastDeviceId?._id },
-              update: { status: STATUS_DEVICE.AVAILABLE },
-            },
-          });
-          logData.push({
-            "Mã thiết bị": lastDeviceId?.code,
-            Loại: "Thiết bị vận hành",
-            "Trạng thái mới": STATUS_DEVICE.AVAILABLE,
-          });
-        }
+      if (lastDeviceId?._id) {
+        const key = String(lastDeviceId._id);
+        const cur = mainDevices.get(key) || { code: lastDeviceId.code, open: false };
+        if (order.status === STATUS_ORDER.INPROGRESS) cur.open = true;
+        mainDevices.set(key, cur);
       }
 
       // ===== THIẾT BỊ SỬA CHỮA =====
@@ -534,7 +519,7 @@ router.post("/update_status", verifyToken, async (req, res) => {
         if (vehicleRepairList.length > 0) {
           // 👉 Có shiftReport → theo report (áp dụng cho cả INPROGRESS & COMPLETED)
           for (const item of vehicleRepairList) {
-            bulkOps.push({
+            repairOps.push({
               updateOne: {
                 filter: { _id: item.device?._id },
                 update: {
@@ -545,7 +530,7 @@ router.post("/update_status", verifyToken, async (req, res) => {
                 },
               },
             });
-            logData.push({
+            repairLog.push({
               "Mã thiết bị": item.device?.code,
               Loại: "Thiết bị sửa chữa",
               "Trạng thái mới":
@@ -558,13 +543,13 @@ router.post("/update_status", verifyToken, async (req, res) => {
           // 👉 Không có shiftReport → luôn MAINTENANCE (kể cả đã kết thúc order)
           const repairDevices = order.repairVehicles || [];
           for (const deviceId of repairDevices) {
-            bulkOps.push({
+            repairOps.push({
               updateOne: {
                 filter: { _id: deviceId.device?._id },
                 update: { status: STATUS_DEVICE.MAINTENANCE },
               },
             });
-            logData.push({
+            repairLog.push({
               "Mã thiết bị": deviceId.device?.code,
               Loại: "Thiết bị sửa chữa",
               "Trạng thái mới": STATUS_DEVICE.MAINTENANCE,
@@ -573,6 +558,16 @@ router.post("/update_status", verifyToken, async (req, res) => {
         }
       }
     }
+
+    for (const [key, info] of mainDevices) {
+      const status = info.open
+        ? STATUS_DEVICE.IN_USE
+        : await deviceStatusSync.statusAfterRelease(key);
+      bulkOps.push({ updateOne: { filter: { _id: key }, update: { status } } });
+      logData.push({ "Mã thiết bị": info.code, Loại: "Thiết bị vận hành", "Trạng thái mới": status });
+    }
+    bulkOps.push(...repairOps);
+    logData.push(...repairLog);
 
     if (bulkOps.length > 0) {
       await Device.bulkWrite(bulkOps);
