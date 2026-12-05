@@ -1,0 +1,72 @@
+# Triển khai cơ chế KHOÁ DỮ LIỆU lên bản thật (gdata, https://dieuhanhquanlythietbitcs.vn) — kế hoạch + kết quả diễn tập
+
+Soạn 2026-12-05. **CHƯA triển khai** — chờ chủ dự án duyệt từng bước. Không liên quan Thống kê (không `VITE_TK_EMBED`, không `CATALOG_MASTER`, không `TK_*`).
+
+## 1. Yêu cầu (chủ dự án 2026-12-05)
+1. Thông tin Lệnh sản xuất **sau 48 giờ bị khoá**.
+2. Sau đó thông tin xe, máy, các danh mục có thay đổi **cũng không làm đổi dữ liệu cũ đã khoá**.
+3. Báo cáo phải **đúng, đủ theo ngày**.
+4. **Chỉ admin** mở khoá để sửa.
+5. Server đang vận hành thật (công nhân dùng điện thoại) → **không gián đoạn**; hỏi trước khi triển khai.
+
+## 2. Phương án: backend TỐI THIỂU trên nền `main` (nhánh `release-lock`)
+Không dùng cả backend `dev`: nhánh `release-lock` = đúng `origin/main` + riêng phần khoá/chốt (19 file, commit `1b28d61`). **Không** mang theo: phạm vi "xem mọi đơn vị",
+`/uploads` bắt token, phân quyền mới, catalog lock, Thống kê, settings/branding, dispatch-board, sheet-reports, dependency mới (`package.json` không đổi so với `main`).
+Nhờ đó các điểm A–E ở `UPGRADE_CHECKLIST.md` §11 (điện thoại thấy rộng hơn, upload cần token…) **không xảy ra**; backend vẫn là bản `main` về mọi luồng, chỉ thêm khoá/chốt.
+Cùng nội dung (cộng sửa lỗi dưới đây) đã được đưa vào `dev` (commit `8a76d5e`, `112c7e4`) để hai nhánh không lệch nhau.
+
+Hành vi mới (công tắc `ORDER_FREEZE_ENABLED=true`, mặc định TẮT):
+- Lệnh `completed`: ghi bản chụp `frozen` (người nhận, đơn vị, thiết bị, máy xúc, ca, công việc, vật liệu, điểm đổ…) ngay khi hoàn thành; mọi API/báo cáo đọc theo bản chụp → đổi mã xe, đơn vị, tên danh mục về sau **không** đổi lệnh/báo chuyến cũ.
+- Trong **48 giờ** kể từ `endTime`: sửa như cũ (thêm phụ máy…), bản chụp tự cập nhật phần vừa sửa. **Quá 48 giờ**: đổi trường bảo vệ → HTTP **409** `reason:"expired"`; gửi lại đúng giá trị cũ vẫn 200 (app hay gửi nguyên form).
+- `endTime` luôn khoá; mở lại / đổi trạng thái lệnh đã hoàn thành luôn bị chặn (**kể cả admin**).
+- **Admin mở khoá**: `PUT /orders/:id` + `forceEditFrozen:true` (chỉ vai trò admin; manager gửi vẫn 409), ghi lịch sử `History` (`forceEditedFrozen`, các trường đã sửa) và chụp lại đúng phần sửa. Giao diện: nút **Sửa** của lệnh hoàn thành chỉ bật cho admin; lưu bị khoá → hộp xác nhận "Bạn là quản trị viên: mở khoá để sửa?" → đồng ý mới gửi (`OrderService.update`).
+- Cron `*/10 * * * *` chốt bù lệnh vừa hoàn thành; báo chuyến/báo cáo ca chụp thông tin xe, máy xúc, điểm, vật liệu; báo cáo/xuất Excel (`export.routes.js`), sản lượng theo thiết bị (`analysic`) và tính lại sản lượng (`cron`, `report.routes`) dùng dữ liệu đã chốt; điểm danh theo đơn vị **tại thời điểm** (`utils/roster.js`).
+
+## 3. Thay đổi trên CSDL thật (cần biết trước)
+Mọi thay đổi chỉ THÊM, đảo ngược được, **không sửa/xoá dữ liệu cũ**:
+| Việc | Chi tiết | Đảo ngược |
+|---|---|---|
+| Chỉ mục mới | `orders{status,frozen.at}`, `reports{frozen.at}` (Mongoose tạo lúc khởi động); `histories{entity,createdAt}` + `histories{snapshot.department._id}` (một phần), `shiftreports{orderId}` — **tạo thủ công trước khi chạy** (xem §5 B1). Build trên bản chụp thật: 9 giây (history), <1 giây (shiftreports) | `dropIndex` |
+| Trường `frozen` trên lệnh/báo chuyến | mỗi lệnh hoàn thành +~1,5–5 KB; toàn bộ ~538 nghìn lệnh + ~516 nghìn chuyến ≈ vài GB | `updateMany({}, {$unset:{frozen:1}})` |
+| Lệnh/chuyến mới hoàn thành về sau | tự có `frozen` | như trên |
+Mongo bản thật hiện không có chỉ mục `histories.entity` / `shiftreports.orderId`: thiếu thì mỗi lệnh khôi phục quét toàn bảng (đã đo: ~1 giây/lệnh ⇒ vài ngày) — vì vậy phải tạo trước.
+
+## 4. Kết quả diễn tập (gdata, mạng riêng `rl_net`, CSDL tạm = bản chụp 6883 của dữ liệu thật 01/12, 545 nghìn lệnh / 492 nghìn chuyến / 1,1 triệu History)
+Backend cũ = ảnh thật `release--ba778e2`; backend mới = `ktv_backend_lock:lock-1b28d61` chạy CÙNG CSDL.
+- **Test đơn vị**: 62/62 (`jest`), gồm test hồi quy cho các lỗi tìm ra bên dưới.
+- **Kịch bản khoá** (`scn.js`, API thật): **18/18 đạt** — 409 sau 48h cho manager/công nhân; gửi lại giá trị cũ 200; admin không kèm mở khoá 409; manager gửi `forceEditFrozen` vẫn 409; đổi giờ kết thúc 409; admin mở khoá 200 + có `History`; trong 48h thêm phụ máy 200; mở lại lệnh 409; **đổi mã thiết bị / mã đơn vị → lệnh, báo chuyến, sản lượng theo ngày (vhk/vhx/tkm) của lệnh đã khoá không đổi** (đối chứng bản cũ: đổi theo).
+- **Luồng ghi như app** (`scn2.js`): nhận lệnh → hoàn thành trên 4 loại công việc (gạt, xe, sửa chữa, khác): 200/200, có `frozen` nguồn `completion`, không lộ `frozen` ra API; bản cũ cùng thao tác 200/200.
+- **So sánh API cũ/mới** (4 vai trò admin/manager/dispatcher/employee × 54 đường điện thoại/web: danh sách lệnh, lệnh của tôi, thiết bị, ca, công việc, vật liệu, điểm, đơn vị, chi tiết lệnh + báo chuyến của 18 lệnh): giống hệt, **trừ** lệnh ĐÃ KHOÁ — khác ở đúng chỗ dữ liệu danh mục đã đổi sau khi lệnh hoàn thành (mã xe, người ra lệnh đã xoá, điểm đổ đã xoá…), tức là đúng mục đích khoá; riêng `_id` phần tử máy xúc là id ngẫu nhiên mỗi lần đọc của Mongoose (không ổn định ở bản cũ).
+- **Giao diện** (rehearsal mạng riêng): admin sửa lệnh quá 48h → hộp xác nhận mở khoá → lưu thành công, **lệnh vẫn "hoàn thành"**, `frozen.editedAt` được ghi.
+- **Chuyển backend không gián đoạn** (thêm alias cho container mới → `nginx -s reload` → dừng container cũ → reload): 520 yêu cầu liên tục qua proxy trong lúc chuyển — **520/520 mã 200**.
+- **Khôi phục lệnh cũ** (`scripts/freeze-completed-orders.js`): mẫu 3000 lệnh + 3000 chuyến: lệnh 2999 từ `history` (đúng thời điểm hoàn thành) + 1 từ `backfill`; chuyến 78% từ bản chụp của lệnh, 22% là `backfill` (không có nguồn lịch sử → chụp dữ liệu HIỆN TẠI). Tốc độ ~70 lệnh/s có `--pause=200` (≈ 2 giờ cho 538 nghìn lệnh + ≈ 2 giờ cho chuyến; chạy nền, ngắt/chạy lại được).
+
+### Lỗi thật tìm ra khi diễn tập (đã sửa, có test)
+1. **Lệnh đã chốt trả máy xúc sai cấu trúc** (`{_id,code}` thay vì `{device:{_id,code},status}`) vì 18.578 History cũ lưu máy xúc dạng thiết bị → làm vỡ chỗ đọc `excavator[i].device.code` (web/app). Sửa `mergeHistoryIntoData` + `shapeLike` (ghép theo thiết bị, giữ trường ảo `id`).
+2. **Khôi phục chậm ~1 giây/lệnh**: `histories` thiếu chỉ mục `entity`, `shiftreports` thiếu `orderId` ⇒ quét toàn bảng 6,4 GB mỗi lệnh. Thêm chỉ mục vào model + tạo thủ công trước khi chạy.
+3. **Admin mở khoá làm lệnh hoàn thành quay về `pending`**: form sửa lệnh luôn gửi `status:"pending"`. Sửa: máy chủ chặn mở lại lệnh hoàn thành kể cả admin; form giữ `completed` khi sửa lệnh hoàn thành; hộp mở khoá chỉ hiện khi lý do là `expired`/`endTime`.
+4. Số điện thoại người nhận lệnh trống trong bản chụp từ History cũ → giữ số hiện tại (thông tin liên lạc).
+
+## 5. Quy trình triển khai (KHI ĐƯỢC DUYỆT) — khung giờ thấp tải 09:30–11:00, tránh 14:00–14:59 (cron tính sản lượng chạy mỗi phút)
+Mọi lệnh chạy từ container `pipeline-worker` qua ssh `factory-deploy@gdata`. Ảnh đã build sẵn trên server: backend `ktv_backend_lock:lock-1b28d61`, giao diện `ktv_frontend_legacy_ui:legacy-ui-112c7e4`.
+- **B0 đọc trước (không ghi)**: dung lượng đĩa, `docker ps`, thời gian, tải Mongo hiện tại. (KHÔNG chạy `--dry-run` trên CSDL thật trước B1: thiếu chỉ mục nó quét toàn bảng History trên Mongo đang vận hành.)
+- **B1 chỉ mục** (chạy bằng một container tạm cùng env backend, không in biến môi trường): `createIndex` 4 chỉ mục ở §3 (background). Theo dõi tải Mongo.
+- **B2 container mới (xanh)** `release-ktv_Backend_service-lock`: ảnh mới, **cùng env** của container thật (`docker inspect` → `--env-file` qua process substitution, không ghi ra file/đĩa, không in) + `ORDER_FREEZE_ENABLED=true`; mạng `release_backnet`, alias chỉ `ktv_Backend_service_lock`; cùng bind `serviceAccountKey.json`; `--restart always`; gắn nhãn compose (`project=release`, `service=ktv_Backend_service`) để lần CI/CD sau `docker compose down` dọn được nó. **Chưa nhận lưu lượng.**
+- **B3 kiểm tra**: sau B1 chạy `--dry-run --limit=3000` trong container mới để xem `bySource` (chỉ đọc); `wget` trong container proxy tới `http://ktv_Backend_service_lock:8080/api/system-info` = 200; log khởi động sạch lỗi.
+- **B4 chuyển**: thêm alias `ktv_Backend_service` cho container mới → `nginx -s reload` (graceful) → `docker stop` container cũ (đổi tên `...-prelock`, GIỮ lại để hoàn tác) → `nginx -s reload` lần nữa. Kiểm `/api/system-info`, đăng nhập admin kiểm tra Tổng quan/Lệnh sản xuất.
+- **B5 giao diện**: `docker cp` bản dựng `legacy-ui-112c7e4` vào `release-ktv_Frontend_service-1` (như lần trước, `index.html` cuối cùng; sao lưu bản đang chạy trước).
+- **B6 khôi phục lệnh/chuyến cũ** (nền, có nghỉ): `docker exec -d release-ktv_Backend_service-lock sh -c 'node scripts/freeze-completed-orders.js --pause=300 > /tmp/backfill.log 2>&1'`; theo dõi log + tải Mongo; dừng bằng `pkill -f freeze-completed-orders` (chạy lại sẽ tiếp tục, bỏ qua lệnh đã chốt).
+- **Theo dõi 24 giờ** qua 3 giờ cao điểm (05–07h, 13–15h, 21–23h): log lỗi backend, số 409 (`docker logs | grep "bị từ chối"`), phản hồi của công nhân/điều độ.
+
+## 6. Hoàn tác
+- Tức thì (vài giây): `docker start release-ktv_Backend_service-1-prelock` → thêm alias → `nginx -s reload` → `docker stop` container mới → reload. Bản cũ bỏ qua trường lạ (`frozen`) nên chạy bình thường trên CSDL đã có `frozen`.
+- Giao diện: `docker cp` lại bản sao lưu (xem `UPGRADE_CHECKLIST.md` §12).
+- Dữ liệu (chỉ khi thật sự cần): `$unset frozen` trên `orders`/`reports`, `dropIndex` các chỉ mục mới. Không cần restore Mongo.
+
+## 7. Giới hạn / việc chủ dự án cần quyết (đã nêu trong tin nhắn)
+1. **Lệnh cũ chỉ khôi phục được từ History + dữ liệu hiện tại**: mọi thay đổi danh mục xảy ra TRƯỚC ngày triển khai mà History không ghi lại thì không lấy lại được (chuyến ≈ 22% lấy dữ liệu hiện tại tại thời điểm chạy). Khoá có hiệu lực đầy đủ từ ngày triển khai.
+2. **Khoá chỉ áp cho LỆNH.** Sửa/thêm/xoá **báo chuyến (báo công)** và báo cáo ca sau 48 giờ vẫn được phép (ReportHistory ghi vết) — để khỏi chặn công nhân báo muộn. Nếu muốn khoá cả báo chuyến: thêm kiểm tra tương tự ở `report.routes.js`/`shiftReport.routes.js` (làm được, nhưng điện thoại sẽ gặp lỗi 409 khi báo muộn).
+3. Tiêu đề báo cáo vẫn lấy MÃ ĐƠN VỊ hiện tại (không có lịch sử đổi mã để chốt).
+4. Cung độ (`TravelLog`) cố ý KHÔNG khoá: sửa cung độ kích hoạt tính lại sản lượng cả kỳ 5 ngày (cơ chế hiệu chỉnh).
+5. Điện thoại: công nhân sửa lệnh hoàn thành quá 48h sẽ nhận lỗi 409 kèm thông báo tiếng Việt; chưa thử với app thật (APK không rõ phiên bản).
+6. Lần push `main` kế tiếp của CI/CD sẽ tạo lại container từ ảnh build của `main` (không có khoá, giao diện cũ) — muốn bền phải đưa `release-lock` + `WebApp/Frontend` (cờ `VITE_LEGACY_BACKEND=true`) vào `main` (chủ dự án duyệt).
