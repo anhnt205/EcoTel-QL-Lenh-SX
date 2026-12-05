@@ -287,15 +287,17 @@ const applyFrozen = (order) => {
   // Lệnh chưa chốt: trả NGUYÊN BẢN (document hoặc đối tượng) như trước khi có tính năng này
   if (!order.frozen || !order.frozen.data) return order;
   const plain = typeof order.toObject === "function" ? order.toObject() : { ...order };
-  const frozen = plain.frozen;
+  // toObject() minimize xoá object rỗng: bản chụp chỉ có shiftDevices {} sẽ mất cả data (xem reportSnapshot.applyFrozenReport)
+  const frozen = plain.frozen || order.frozen;
+  const data = frozen.data || {};
   const { frozen: _drop, ...rest } = plain;
   FROZEN_REF_KEYS.forEach((k) => {
-    if (frozen.data[k] !== undefined && isPopulatedValue(plain[k])) {
-      rest[k] = shapeLike(frozen.data[k], plain[k]);
+    if (data[k] !== undefined && isPopulatedValue(plain[k])) {
+      rest[k] = shapeLike(data[k], plain[k]);
     }
   });
-  if (frozen.data.shiftDevices && isPlainObject(plain.shiftReport)) {
-    rest.shiftReport = overlayShiftDevices(plain.shiftReport, frozen.data.shiftDevices);
+  if (data.shiftDevices && isPlainObject(plain.shiftReport)) {
+    rest.shiftReport = overlayShiftDevices(plain.shiftReport, data.shiftDevices);
   }
   rest.frozenAt = frozen.at;
   rest.frozenSource = frozen.source;
