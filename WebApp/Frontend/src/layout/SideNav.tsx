@@ -128,7 +128,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
   if (allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
-  if (allowModule(user, "system", [RoleEnum.ADMIN]))
+  if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 
   // mục cha / nhóm con đang mở: tự mở nhánh chứa trang hiện tại

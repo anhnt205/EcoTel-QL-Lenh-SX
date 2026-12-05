@@ -18,3 +18,7 @@ export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === 
 // /sheet-reports). Backend bản thật đã có 2 API này (chỉ đọc) nên build bản thật đặt VITE_DASHBOARD_APIS=true để HIỆN lại hai phần
 // dù vẫn VITE_LEGACY_BACKEND=true (các phần khác cần API mới — lọc cột Excel, Chức vụ, Phân quyền… — vẫn ẩn).
 export const NO_BOARD_SHEET = LEGACY_BACKEND && (import.meta as any).env?.VITE_DASHBOARD_APIS !== "true";
+
+// Tab Hệ thống > "Cấu hình giao diện" (tên, logo, ảnh nền banner) + khởi tạo cấu hình giao diện từ /settings/branding cần API của backend
+// (có ở backend bản thật từ 2026-12-05). VITE_BRANDING_API=true hiện lại phần này dù VITE_LEGACY_BACKEND=true.
+export const NO_BRANDING = LEGACY_BACKEND && (import.meta as any).env?.VITE_BRANDING_API !== "true";

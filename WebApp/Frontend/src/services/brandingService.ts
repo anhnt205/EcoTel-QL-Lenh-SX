@@ -7,6 +7,9 @@ export interface BrandingRaw {
   primaryColor: string;
   hasLogo: boolean;
   logoVersion: number | null;
+  /** Ảnh nền banner đầu trang (máy chủ cũ hơn không trả hai trường này → coi như chưa có) */
+  hasBanner?: boolean;
+  bannerVersion?: number | null;
 }
 
 // Trường nào vắng mặt thì giữ nguyên; chuỗi rỗng / null thì xoá về mặc định
@@ -15,6 +18,7 @@ export interface BrandingPayload {
   companyName?: string;
   primaryColor?: string;
   logo?: string | null; // data URL của ảnh logo
+  banner?: string | null; // data URL của ảnh nền banner (null = về ảnh mặc định)
 }
 
 const BrandingService = {
@@ -30,6 +34,8 @@ const BrandingService = {
     const res = await api.delete("/settings/branding");
     return res.data.data;
   },
+  bannerUrl: (version?: number | null): string =>
+    `${api.defaults.baseURL}/settings/branding/banner?v=${version ?? 1}`,
   logoUrl: (version: number | null): string =>
     `${api.defaults.baseURL}/settings/branding/logo?v=${version ?? 1}`,
 };

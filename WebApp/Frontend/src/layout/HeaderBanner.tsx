@@ -31,6 +31,8 @@ interface Props {
   /** Bản gọn theo thiết kế mới (2026-11-09): thấp hơn, không dòng điện thoại/fax, không vạch vàng; kèm `rightSlot` (chuông + tài khoản). */
   compact?: boolean;
   rightSlot?: React.ReactNode;
+  /** Ảnh nền banner do quản trị cấu hình (Hệ thống > Cấu hình giao diện); không có = ảnh mặc định */
+  bannerImageUrl?: string;
 }
 
 const HeaderBanner = ({
@@ -43,6 +45,7 @@ const HeaderBanner = ({
   textColor,
   compact = false,
   rightSlot,
+  bannerImageUrl,
 }: Props) => {
   const background = hasCustomColor
     ? `linear-gradient(100deg, ${darken(baseColor, 0.22)} 0%, ${baseColor} 52%, ${lighten(baseColor, 0.18)} 100%)`
@@ -73,7 +76,7 @@ const HeaderBanner = ({
             top: 0,
             bottom: 0,
             width: "54%",
-            background: `linear-gradient(90deg,#1055bb 0%,rgba(16,85,187,.08) 32%,rgba(5,36,87,.12) 82%,#07357e 100%),url(${HEADER_ART_IMAGE}) center center/cover no-repeat`,
+            background: `linear-gradient(90deg,#1055bb 0%,rgba(16,85,187,.08) 32%,rgba(5,36,87,.12) 82%,#07357e 100%),url(${bannerImageUrl || HEADER_ART_IMAGE}) center center/cover no-repeat`,
             opacity: 0.94,
             pointerEvents: "none",
           },
@@ -138,7 +141,7 @@ const HeaderBanner = ({
       {/* Ảnh toà nhà: mờ dần từ trái sang phải để hoà vào nền xanh */}
       <Box
         component="img"
-        src={HEADER_BUILDING_IMAGE}
+        src={bannerImageUrl || HEADER_BUILDING_IMAGE}
         alt=""
         aria-hidden
         sx={{

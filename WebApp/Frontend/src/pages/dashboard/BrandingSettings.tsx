@@ -32,6 +32,13 @@ import {
   useBranding,
 } from "../../branding/BrandingProvider";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../../components/Alert";
+import { HEADER_BUILDING_IMAGE } from "../../layout/HeaderBanner";
+
+const BANNER_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_BANNER_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_BANNER_W = 1600; // ảnh nền được thu nhỏ về tối đa 1600 px bề rộng rồi nén JPEG
+const MAX_BANNER_H = 600;
+const MAX_BANNER_CHARS = 2300000; // thấp hơn giới hạn 2.500.000 ký tự của máy chủ
 
 const LINE = "#e5e9f0";
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -95,6 +102,28 @@ const fileToLogoDataUrl = async (file: File): Promise<string> => {
   return out;
 };
 
+/** Đọc tệp ảnh nền banner -> data URL JPEG đã thu nhỏ (tối đa 1600x600) và nén dần cho tới khi đủ nhẹ. */
+const fileToBannerDataUrl = async (file: File): Promise<string> => {
+  if (!BANNER_TYPES.includes(file.type)) throw new Error("Ảnh nền chỉ nhận PNG, JPG hoặc WEBP");
+  if (file.size > MAX_BANNER_FILE_BYTES) throw new Error("Ảnh quá lớn (tối đa 10 MB)");
+  const img = await loadImage(await readAsDataUrl(file));
+  // giữ nguyên tỉ lệ ảnh (banner hiển thị kiểu "cover"), chỉ giới hạn bề rộng / chiều cao tối đa
+  const scale = Math.min(1, MAX_BANNER_W / img.width, MAX_BANNER_H / img.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * scale));
+  canvas.height = Math.max(1, Math.round(img.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Trình duyệt không xử lý được ảnh");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  for (const q of [0.88, 0.8, 0.7, 0.6, 0.5]) {
+    const out = canvas.toDataURL("image/jpeg", q);
+    if (out.length <= MAX_BANNER_CHARS) return out;
+  }
+  throw new Error("Ảnh còn quá nặng sau khi thu nhỏ, vui lòng chọn ảnh nhỏ hơn");
+};
+
 const errorMessage = (e: any) => e?.response?.data?.message || e?.message || "Đã xảy ra lỗi";
 
 // Nền ô xem logo: ô vuông xám để thấy rõ phần trong suốt
@@ -114,8 +143,11 @@ export default function BrandingSettings() {
   const [companyName, setCompanyName] = useState(saved.raw.companyName);
   const [primaryColor, setPrimaryColor] = useState(saved.primaryColor);
   const [logo, setLogo] = useState<string | null | undefined>(undefined);
+  // Ảnh nền banner: undefined = chưa đổi; null = về ảnh mặc định; chuỗi = ảnh mới
+  const [banner, setBanner] = useState<string | null | undefined>(undefined);
   const [processing, setProcessing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Nạp lại bản nháp khi cấu hình đã lưu đổi (lưu xong, khôi phục, hoặc dữ liệu tải về muộn)
   useEffect(() => {
@@ -123,7 +155,8 @@ export default function BrandingSettings() {
     setCompanyName(saved.raw.companyName);
     setPrimaryColor(saved.primaryColor);
     setLogo(undefined);
-  }, [saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+    setBanner(undefined);
+  }, [saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion, saved.raw.hasBanner, saved.raw.bannerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const colorValid = HEX_RE.test(primaryColor);
   const previewLogo = logo === undefined ? saved.logoUrl : logo === null ? DEFAULT_LOGO : logo;
@@ -133,12 +166,14 @@ export default function BrandingSettings() {
   const previewHeaderBg = useMemo(() => brandHeaderBg(previewColor), [previewColor]);
   const previewHeaderFg = brandOnColor(previewHeaderBg);
   const hasCustomPreviewLogo = logo === undefined ? saved.hasCustomLogo : logo !== null;
+  const previewBanner = banner === undefined ? saved.bannerUrl || HEADER_BUILDING_IMAGE : banner === null ? HEADER_BUILDING_IMAGE : banner;
 
   const dirty =
     softwareName.trim() !== saved.softwareName ||
     companyName.trim() !== saved.raw.companyName ||
     primaryColor.toLowerCase() !== saved.primaryColor.toLowerCase() ||
-    logo !== undefined;
+    logo !== undefined ||
+    banner !== undefined;
 
   const nameTooLong = softwareName.length > MAX_SOFTWARE_NAME;
   const companyTooLong = companyName.length > MAX_COMPANY_NAME;
@@ -170,12 +205,13 @@ export default function BrandingSettings() {
       primaryColor: primaryColor.toLowerCase() === DEFAULT_PRIMARY ? "" : primaryColor.toLowerCase(),
     };
     if (logo !== undefined) payload.logo = logo; // chỉ gửi logo khi có đổi
+    if (banner !== undefined) payload.banner = banner; // chỉ gửi ảnh nền khi có đổi
     saveMutation.mutate(payload);
   };
 
   const handleReset = async () => {
     const result = await showConfirmAlert(
-      "Khôi phục logo, tên phần mềm, tên công ty và màu chủ đạo về mặc định? Mọi người dùng sẽ thấy giao diện mặc định.",
+      "Khôi phục logo, ảnh nền banner, tên phần mềm, tên công ty và màu chủ đạo về mặc định? Mọi người dùng sẽ thấy giao diện mặc định.",
     );
     if (result.isConfirmed) resetMutation.mutate();
   };
@@ -187,6 +223,20 @@ export default function BrandingSettings() {
     setProcessing(true);
     try {
       setLogo(await fileToLogoDataUrl(file));
+    } catch (err: any) {
+      showErrorAlert(err.message);
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleBannerFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setProcessing(true);
+    try {
+      setBanner(await fileToBannerDataUrl(file));
     } catch (err: any) {
       showErrorAlert(err.message);
     } finally {
@@ -264,6 +314,53 @@ export default function BrandingSettings() {
             </Box>
             <Typography variant="caption" color="textSecondary" sx={{ display: "block", mb: 2.5 }}>
               Ảnh PNG, JPG, WEBP, GIF hoặc SVG (tối đa 5 MB); ảnh sẽ được thu nhỏ về tối đa 256 px. Nên dùng ảnh vuông, nền trong suốt.
+            </Typography>
+
+            {/* Ảnh nền banner đầu trang */}
+            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1 }}>
+              Ảnh nền banner
+            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 0.5 }}>
+              <Box
+                sx={{
+                  width: 220,
+                  height: 64,
+                  borderRadius: 2,
+                  border: `1px solid ${LINE}`,
+                  overflow: "hidden",
+                  backgroundImage: `url(${previewBanner})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                }}
+                aria-label="Ảnh nền banner hiện tại"
+              />
+              <Box sx={{ display: "grid", gap: 1 }}>
+                <input
+                  ref={bannerFileRef}
+                  type="file"
+                  accept={BANNER_TYPES.join(",")}
+                  onChange={handleBannerFile}
+                  hidden
+                />
+                <Button
+                  variant="contained"
+                  startIcon={processing ? <CircularProgress size={16} color="inherit" /> : <CloudUploadIcon />}
+                  onClick={() => bannerFileRef.current?.click()}
+                  disabled={processing || busy}
+                >
+                  Chọn ảnh nền
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => setBanner(null)}
+                  disabled={busy || banner === null || (banner === undefined && !saved.hasCustomBanner)}
+                >
+                  Dùng ảnh nền mặc định
+                </Button>
+              </Box>
+            </Box>
+            <Typography variant="caption" color="textSecondary" sx={{ display: "block", mb: 2.5 }}>
+              Ảnh PNG, JPG hoặc WEBP (tối đa 10 MB), hiện ở bên phải banner đầu trang và mờ dần vào nền xanh; ảnh được thu nhỏ về tối đa 1600 px. Nên dùng ảnh ngang (tỉ lệ khoảng 3:1). Ở đầu trang có nút thu/mở banner (khi thu banner, logo hiện ở thanh menu).
             </Typography>
 
             {/* Tên */}
@@ -364,6 +461,7 @@ export default function BrandingSettings() {
                   setCompanyName(saved.raw.companyName);
                   setPrimaryColor(saved.primaryColor);
                   setLogo(undefined);
+                  setBanner(undefined);
                 }}
                 disabled={!dirty || busy}
               >
@@ -401,7 +499,22 @@ export default function BrandingSettings() {
 
             {/* Thanh đầu trang */}
             <Box sx={{ borderRadius: 2, overflow: "hidden", border: `1px solid ${LINE}`, fontFamily: '"Inter","Segoe UI",Roboto,Arial,sans-serif' }}>
-              <Box sx={{ bgcolor: previewHeaderBg, color: previewHeaderFg, display: "flex", alignItems: "center", gap: 1.5, px: 2, minHeight: 56 }}>
+              <Box
+                sx={{
+                  bgcolor: previewHeaderBg,
+                  color: previewHeaderFg,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 1.5,
+                  px: 2,
+                  minHeight: 56,
+                  // ảnh nền banner mờ dần vào màu nền (giống banner thật)
+                  backgroundImage: `linear-gradient(90deg, ${previewHeaderBg} 30%, ${alpha(previewHeaderBg, 0.15)} 100%), url(${previewBanner})`,
+                  backgroundSize: "100% 100%, cover",
+                  backgroundPosition: "center, right center",
+                  backgroundRepeat: "no-repeat",
+                }}
+              >
                 <img
                   src={previewLogo}
                   alt=""

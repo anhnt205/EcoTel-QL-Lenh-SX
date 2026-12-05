@@ -40,6 +40,7 @@ const ModelRoutes = require("./routes/model.routes");
 const AnalysicRoutes = require("./routes/analysic.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
+const SettingRoutes = require("./routes/setting.routes");
 
 require("./utils/cron");
 
@@ -154,6 +155,8 @@ app.use("/api/analysics", AnalysicRoutes);
 // Tổng quan: Năng suất PXVT (đọc Google Sheet công khai, không ghi DB) và Bảng điều hành máy xúc (chỉ đọc DB)
 app.use("/api/sheet-reports", SheetReportRoutes);
 app.use("/api/dispatch-board", DispatchBoardRoutes);
+// Cấu hình giao diện (tên, logo, ảnh nền banner, màu chủ đạo): GET công khai (trang đăng nhập cần), PUT/DELETE chỉ admin
+app.use("/api/settings", SettingRoutes);
 
 let lastCpuInfo = os.cpus();
 
