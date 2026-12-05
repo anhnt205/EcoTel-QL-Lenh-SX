@@ -12,6 +12,8 @@ export interface BrandingRaw {
   bannerVersion?: number | null;
   /** Độ cao banner 0..100 % so với mặc định (0 = ẩn banner); máy chủ cũ không trả → 100 */
   bannerScale?: number;
+  /** Nền mặc định trang Tổng quan; máy chủ cũ không trả → dark */
+  overviewMode?: "dark" | "light";
 }
 
 // Trường nào vắng mặt thì giữ nguyên; chuỗi rỗng / null thì xoá về mặc định
@@ -22,6 +24,7 @@ export interface BrandingPayload {
   logo?: string | null; // data URL của ảnh logo
   banner?: string | null; // data URL của ảnh nền banner (null = về ảnh mặc định)
   bannerScale?: number | null; // độ cao banner 0..100 % (0 = ẩn, null = mặc định 100)
+  overviewMode?: "dark" | "light" | null; // nền mặc định trang Tổng quan (null = dark)
 }
 
 const BrandingService = {

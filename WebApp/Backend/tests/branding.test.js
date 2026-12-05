@@ -61,12 +61,12 @@ describe('sanitizeBranding', () => {
 describe('toPublicBranding', () => {
     test('không bao giờ trả nội dung logo, chỉ có cờ và phiên bản', () => {
         const out = toPublicBranding({ logo: PNG, logoUpdatedAt: 1700000000000, softwareName: 'A' });
-        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000, hasBanner: false, bannerVersion: null, bannerScale: 100 });
+        expect(out).toEqual({ softwareName: 'A', companyName: '', primaryColor: '', hasLogo: true, logoVersion: 1700000000000, hasBanner: false, bannerVersion: null, bannerScale: 100, overviewMode: 'dark' });
         expect(JSON.stringify(out)).not.toContain('base64');
     });
 
     test('chưa cấu hình thì toàn giá trị rỗng', () => {
-        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null, hasBanner: false, bannerVersion: null, bannerScale: 100 });
+        expect(toPublicBranding(undefined)).toEqual({ softwareName: '', companyName: '', primaryColor: '', hasLogo: false, logoVersion: null, hasBanner: false, bannerVersion: null, bannerScale: 100, overviewMode: 'dark' });
     });
 
     test('ảnh nền banner: chỉ trả cờ + phiên bản, không trả nội dung ảnh', () => {
@@ -119,5 +119,23 @@ describe('độ cao banner (bannerScale, 0..100, 0 = ẩn)', () => {
         expect(toPublicBranding({ bannerScale: 40 }).bannerScale).toBe(40);
         expect(toPublicBranding({ bannerScale: 'abc' }).bannerScale).toBe(100);
         expect(toPublicBranding({ bannerScale: 500 }).bannerScale).toBe(100);
+    });
+});
+
+describe('nền mặc định trang Tổng quan (overviewMode)', () => {
+    test('nhận dark/light; null/rỗng -> dark; vắng mặt -> không đổi', () => {
+        expect(sanitizeBranding({ overviewMode: 'light' }).changes).toEqual({ overviewMode: 'light' });
+        expect(sanitizeBranding({ overviewMode: 'dark' }).changes).toEqual({ overviewMode: 'dark' });
+        expect(sanitizeBranding({ overviewMode: null }).changes).toEqual({ overviewMode: 'dark' });
+        expect(sanitizeBranding({ overviewMode: '' }).changes).toEqual({ overviewMode: 'dark' });
+        expect(sanitizeBranding({ companyName: 'X' }).changes).not.toHaveProperty('overviewMode');
+    });
+    test.each(['blue', 1, true, {}, 'DARK'])('từ chối giá trị sai: %p', (bad) => {
+        expect(sanitizeBranding({ overviewMode: bad }).errors).toHaveLength(1);
+    });
+    test('toPublicBranding: chưa đặt hoặc hỏng -> dark', () => {
+        expect(toPublicBranding({}).overviewMode).toBe('dark');
+        expect(toPublicBranding({ overviewMode: 'light' }).overviewMode).toBe('light');
+        expect(toPublicBranding({ overviewMode: 'x' }).overviewMode).toBe('dark');
     });
 });

@@ -14,6 +14,9 @@ const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const MIN_BANNER_SCALE = 0;
 const MAX_BANNER_SCALE = 100;
 const DEFAULT_BANNER_SCALE = 100;
+// Nền mặc định của trang Tổng quan (2026-12-05, chủ dự án): 'dark' (mặc định) hoặc 'light'; mỗi người vẫn tự đổi bằng nút trên trang
+const OVERVIEW_MODES = ['dark', 'light'];
+const DEFAULT_OVERVIEW_MODE = 'dark';
 
 /**
  * body: { softwareName?, companyName?, primaryColor?, logo? }
@@ -92,6 +95,17 @@ function sanitizeBranding(body) {
     }
   }
 
+  // Nền mặc định trang Tổng quan: 'dark' | 'light'; null/rỗng = về mặc định (dark)
+  if (src.overviewMode !== undefined) {
+    if (src.overviewMode === null || src.overviewMode === '') {
+      changes.overviewMode = DEFAULT_OVERVIEW_MODE;
+    } else if (OVERVIEW_MODES.includes(src.overviewMode)) {
+      changes.overviewMode = src.overviewMode;
+    } else {
+      errors.push('Nền Tổng quan chỉ nhận dark hoặc light');
+    }
+  }
+
   return { errors, changes };
 }
 
@@ -107,6 +121,7 @@ function toPublicBranding(value) {
     hasBanner: Boolean(v.banner),
     bannerVersion: v.banner ? v.bannerUpdatedAt || 1 : null,
     bannerScale: Number.isInteger(v.bannerScale) && v.bannerScale >= MIN_BANNER_SCALE && v.bannerScale <= MAX_BANNER_SCALE ? v.bannerScale : DEFAULT_BANNER_SCALE,
+    overviewMode: OVERVIEW_MODES.includes(v.overviewMode) ? v.overviewMode : DEFAULT_OVERVIEW_MODE,
   };
 }
 
@@ -120,4 +135,5 @@ module.exports = {
   MIN_BANNER_SCALE,
   MAX_BANNER_SCALE,
   DEFAULT_BANNER_SCALE,
+  DEFAULT_OVERVIEW_MODE,
 };

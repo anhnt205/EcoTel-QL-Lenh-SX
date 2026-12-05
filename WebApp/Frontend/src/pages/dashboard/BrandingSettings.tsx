@@ -5,9 +5,12 @@ import {
   Button,
   CircularProgress,
   Divider,
+  FormControlLabel,
   Grid,
   LinearProgress,
   Paper,
+  Radio,
+  RadioGroup,
   Slider,
   TextField,
   Tooltip,
@@ -148,6 +151,8 @@ export default function BrandingSettings() {
   const [banner, setBanner] = useState<string | null | undefined>(undefined);
   // Độ cao banner 0..100 % so với mặc định (0 = ẩn banner); kéo thanh trượt để xem trước ngay, lưu mới áp cho mọi người
   const [bannerScale, setBannerScale] = useState<number>(saved.bannerScale);
+  // Nền mặc định của trang Tổng quan (người dùng vẫn tự đổi được bằng nút sáng/tối trên trang)
+  const [overviewMode, setOverviewMode] = useState<"dark" | "light">(saved.overviewMode);
   const [processing, setProcessing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const bannerFileRef = useRef<HTMLInputElement>(null);
@@ -160,7 +165,8 @@ export default function BrandingSettings() {
     setLogo(undefined);
     setBanner(undefined);
     setBannerScale(saved.bannerScale);
-  }, [saved.bannerScale, saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion, saved.raw.hasBanner, saved.raw.bannerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+    setOverviewMode(saved.overviewMode);
+  }, [saved.overviewMode, saved.bannerScale, saved.softwareName, saved.raw.companyName, saved.primaryColor, saved.raw.hasLogo, saved.raw.logoVersion, saved.raw.hasBanner, saved.raw.bannerVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const colorValid = HEX_RE.test(primaryColor);
   const previewLogo = logo === undefined ? saved.logoUrl : logo === null ? DEFAULT_LOGO : logo;
@@ -178,7 +184,8 @@ export default function BrandingSettings() {
     primaryColor.toLowerCase() !== saved.primaryColor.toLowerCase() ||
     logo !== undefined ||
     banner !== undefined ||
-    bannerScale !== saved.bannerScale;
+    bannerScale !== saved.bannerScale ||
+    overviewMode !== saved.overviewMode;
 
   const nameTooLong = softwareName.length > MAX_SOFTWARE_NAME;
   const companyTooLong = companyName.length > MAX_COMPANY_NAME;
@@ -212,6 +219,7 @@ export default function BrandingSettings() {
     if (logo !== undefined) payload.logo = logo; // chỉ gửi logo khi có đổi
     if (banner !== undefined) payload.banner = banner; // chỉ gửi ảnh nền khi có đổi
     if (bannerScale !== saved.bannerScale) payload.bannerScale = bannerScale;
+    if (overviewMode !== saved.overviewMode) payload.overviewMode = overviewMode;
     saveMutation.mutate(payload);
   };
 
@@ -400,6 +408,23 @@ export default function BrandingSettings() {
               Kéo để thu nhỏ banner đầu trang — chữ và logo co theo. Kéo về 0 là ẩn banner (logo hiện ở thanh menu). Áp dụng cho mọi người dùng sau khi bấm "Lưu thay đổi".
             </Typography>
 
+            {/* Nền mặc định trang Tổng quan */}
+            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 0.5 }}>
+              Nền trang Tổng quan mặc định
+            </Typography>
+            <RadioGroup
+              row
+              aria-label="Nền trang Tổng quan mặc định"
+              value={overviewMode}
+              onChange={(e) => setOverviewMode(e.target.value === "light" ? "light" : "dark")}
+            >
+              <FormControlLabel value="dark" control={<Radio disabled={busy} />} label="Tối" />
+              <FormControlLabel value="light" control={<Radio disabled={busy} />} label="Sáng" />
+            </RadioGroup>
+            <Typography variant="caption" color="textSecondary" sx={{ display: "block", mb: 2.5 }}>
+              Áp dụng cho người dùng chưa tự chọn. Ai đã bấm nút sáng/tối trên trang Tổng quan thì vẫn giữ lựa chọn của người đó.
+            </Typography>
+
             {/* Tên */}
             <TextField
               fullWidth
@@ -500,6 +525,7 @@ export default function BrandingSettings() {
                   setLogo(undefined);
                   setBanner(undefined);
                   setBannerScale(saved.bannerScale);
+                  setOverviewMode(saved.overviewMode);
                 }}
                 disabled={!dirty || busy}
               >
