@@ -13,7 +13,7 @@ const { isFreezeEnabled } = require("./freezeConfig");
 const { isEditWindowOpen, STATUS_COMPLETED } = require("./orderSnapshot");
 
 const LOCK_MESSAGE =
-  "Lệnh đã hoàn thành quá 48 giờ nên báo chuyến / báo công của lệnh đã bị khoá, không thể thêm, sửa hoặc xoá.";
+  "Lệnh đã hoàn thành quá thời hạn sửa nên báo chuyến / báo công của lệnh đã bị khoá, không thể thêm, sửa hoặc xoá.";
 
 /**
  * Quyết định thuần (có test).
