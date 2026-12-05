@@ -14,6 +14,7 @@
 //   node scripts/freeze-completed-orders.js --dry-run     chỉ đếm, không ghi
 //   node scripts/freeze-completed-orders.js               chốt thật
 //   node scripts/freeze-completed-orders.js --limit=500   chốt tối đa 500 mục mỗi giai đoạn mỗi lần
+//   node scripts/freeze-completed-orders.js --pause=300   nghỉ 300 ms sau mỗi lô 200 mục (chạy trên hệ thống đang vận hành)
 // Trong container:  docker exec <container-backend> node scripts/freeze-completed-orders.js --dry-run
 
 const dotenv = require("dotenv");
@@ -25,12 +26,19 @@ const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const limitArg = args.find((a) => a.startsWith("--limit="));
 const limit = limitArg ? parseInt(limitArg.split("=")[1], 10) || 0 : 0;
+// --pause=MS: nghỉ MS mili-giây sau mỗi lô 200 mục (chạy trên CSDL đang vận hành thật: giảm tải; 0 = không nghỉ)
+const pauseArg = args.find((a) => a.startsWith("--pause="));
+const pauseMs = pauseArg ? parseInt(pauseArg.split("=")[1], 10) || 0 : 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
   try {
     await mongoose.connect(process.env.MONGODB_URI);
     console.log(`Kết nối MongoDB xong. ${dryRun ? "[DRY-RUN — không ghi]" : "[GHI THẬT]"} limit=${limit || "không giới hạn"}`);
-    const progress = (label) => (s) => console.log(`  [${label}] đã quét ${s.scanned}, đã chốt ${s.frozen}`);
+    const progress = (label) => async (s) => {
+      console.log(`  [${label}] đã quét ${s.scanned}, đã chốt ${s.frozen}`);
+      if (pauseMs) await sleep(pauseMs);
+    };
     const orders = await backfillFrozen({ limit, dryRun, onProgress: progress("lệnh") });
     const reports = await backfillReportsFrozen({ limit, dryRun, onProgress: progress("chuyến") });
     const shiftDevices = await backfillShiftDevices({ limit, dryRun });
