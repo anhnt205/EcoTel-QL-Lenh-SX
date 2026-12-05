@@ -240,7 +240,7 @@ const OrderFormEdit: React.FC<OrderFormProps> = ({
 
   return (
     <FormikProvider value={formik}>
-      <Box component="form" onSubmit={formik.handleSubmit} sx={{ mt: 2 }}>
+      <Box component="form" className="order-form" onSubmit={formik.handleSubmit} sx={{ mt: 2 }}>
         <Grid container spacing={2}>
           <Grid item xs={12}>
             <Autocomplete

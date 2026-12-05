@@ -215,7 +215,7 @@ const OrderFormAdd: React.FC<OrderFormProps> = ({
     return (
 
         <FormikProvider value={formik}>
-            <Box component="form" onSubmit={formik.handleSubmit} sx={{ mt: 2 }}>
+            <Box component="form" className="order-form" onSubmit={formik.handleSubmit} sx={{ mt: 2 }}>
                 <Autocomplete
                     fullWidth
                     options={jobs}

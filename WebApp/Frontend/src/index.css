@@ -53,3 +53,21 @@
      background-color: #ede7f6 !important
  }
  
+
+/* 2026-12-05 (chủ dự án: "Khi thêm lệnh sản xuất các ô trong form đang bị lệch. Các chữ không đều"): mọi ô nhập trong form
+   Thêm / Sửa / Chuyển lệnh cao BẰNG NHAU (44px), nhãn và chữ nằm giữa ô, các hàng căn lên đầu (ô có thông báo lỗi hoặc ô nhiều dòng
+   không còn kéo lệch ô bên cạnh). Chỉ trong .order-form; ô nhiều dòng (Nội dung công việc...) vẫn tự cao theo số dòng. */
+.order-form .MuiGrid-container { align-items: flex-start !important; }
+.order-form .MuiOutlinedInput-root { min-height: 44px; box-sizing: border-box; }
+.order-form .MuiOutlinedInput-root .MuiOutlinedInput-input {
+    box-sizing: border-box; height: 24px; padding-top: 10px; padding-bottom: 10px; line-height: 24px;
+}
+.order-form .MuiOutlinedInput-root .MuiSelect-select.MuiOutlinedInput-input {
+    min-height: 0; height: 24px; padding-top: 10px; padding-bottom: 10px; padding-right: 32px; line-height: 24px;
+}
+.order-form .MuiOutlinedInput-root.MuiInputBase-multiline { padding: 10px 14px; }
+.order-form .MuiOutlinedInput-root.MuiInputBase-multiline .MuiOutlinedInput-input { height: auto; padding: 0; line-height: 24px; }
+.order-form .MuiAutocomplete-root .MuiOutlinedInput-root { padding-top: 0; padding-bottom: 0; }
+.order-form .MuiAutocomplete-root .MuiOutlinedInput-root .MuiAutocomplete-input { padding: 10px 4px 10px 5px; }
+.order-form .MuiInputLabel-outlined:not(.MuiInputLabel-shrink) { transform: translate(14px, 10px) scale(1); line-height: 24px; }
+.order-form .MuiFormHelperText-root { margin-top: 3px; line-height: 1.3; }
