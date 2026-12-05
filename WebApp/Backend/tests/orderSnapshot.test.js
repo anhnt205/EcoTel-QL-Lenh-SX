@@ -192,6 +192,32 @@ describe('khôi phục lệnh cũ', () => {
         expect(merged.device[0].category.name).toBe('Vận tải'); // trường History không có thì lấy từ dữ liệu hiện tại
     });
 
+    // Hồi quy (rehearsal 2026-12-05 trên bản chụp dữ liệu thật): 18.578 History cũ lưu máy xúc dạng thiết bị
+    // { _id: <id thiết bị>, code } (trước khi chuyển sang { device, status }). Lệnh đã chốt từ History đó từng trả máy xúc
+    // sai cấu trúc ({_id, code} thay vì {device:{_id,code}, status}) làm vỡ web/app đọc excavator[i].device.code.
+    test('mergeHistoryIntoData: History cũ máy xúc dạng thiết bị -> chuyển về { device, status }', () => {
+        const may = { _id: oid(), code: 'P9', department: deptX };
+        const live = buildFrozenData({ ...populatedOrder(), excavator: [{ _id: oid(), device: may, status: true }] });
+        const hist = { status: 'completed', excavator: [{ _id: may._id, code: 'P9-CU' }] };
+        const merged = mergeHistoryIntoData(live, hist);
+        expect(merged.excavator).toHaveLength(1);
+        expect(merged.excavator[0].device._id).toEqual(may._id);
+        expect(merged.excavator[0].device.code).toBe('P9-CU'); // mã tại thời điểm hoàn thành
+        expect(merged.excavator[0].status).toBe(true);
+        expect(merged.excavator[0].code).toBeUndefined(); // không còn phẳng
+    });
+
+    test('applyFrozen: máy xúc đã chốt giữ cấu trúc { device: { _id, code } } và trường ảo id của bản sống', () => {
+        const may = { _id: oid(), code: 'P9', name: 'Máy xúc 9', department: deptX };
+        const orderLive = { ...populatedOrder(), excavator: [{ _id: oid(), id: 'x', device: { _id: may._id, id: String(may._id), code: 'P9-MỚI' }, status: true }] };
+        const frozenData = buildFrozenData({ ...populatedOrder(), excavator: [{ _id: oid(), device: may, status: true }] });
+        const out = applyFrozen({ ...orderLive, status: 'completed', frozen: { at: new Date(), source: 'history', data: frozenData } });
+        expect(out.excavator[0].device.code).toBe('P9'); // đã chốt, không theo mã mới
+        expect(out.excavator[0].device.id).toBe(String(may._id)); // trường ảo id còn
+        expect(out.excavator[0].device.name).toBeUndefined(); // không lộ trường mà truy vấn gốc không trả
+        expect(out.excavator[0].status).toBe(true);
+    });
+
     test('applyCreationDepartment: dùng đơn vị lưu trên lệnh làm đơn vị của người nhận', () => {
         const data = buildFrozenData({ ...populatedOrder(), assignedTo: { ...userA, department: deptY }, department: deptX });
         expect(applyCreationDepartment(data).assignedTo.department.code).toBe('X');

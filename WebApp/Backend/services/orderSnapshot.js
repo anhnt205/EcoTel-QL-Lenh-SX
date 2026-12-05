@@ -220,7 +220,18 @@ const byIdMap = (arr) => {
 const shapeLike = (snap, live) => {
   if (Array.isArray(snap)) {
     const liveMap = byIdMap(live);
-    return snap.map((s) => shapeLike(s, s && s._id ? liveMap.get(String(s._id)) : undefined));
+    // Phần tử { device, status } / { device, note } (máy xúc, xe sửa chữa) KHÔNG có _id cố định trong CSDL (mongoose sinh _id
+    // ngẫu nhiên mỗi lần đọc) nên ghép với bản "sống" theo thiết bị; phần tử khác ghép theo _id.
+    const liveByDevice = new Map();
+    (Array.isArray(live) ? live : []).forEach((x) => {
+      if (x && x.device !== undefined && x.device !== null) liveByDevice.set(String(x.device._id || x.device), x);
+    });
+    return snap.map((s) => {
+      let match;
+      if (s && s.device !== undefined && s.device !== null) match = liveByDevice.get(String(s.device._id || s.device));
+      if (!match && s && s._id) match = liveMap.get(String(s._id));
+      return shapeLike(s, match);
+    });
   }
   if (!isPlainObject(snap)) return snap;
   if (!isPlainObject(live)) {
@@ -235,6 +246,10 @@ const shapeLike = (snap, live) => {
       out[k] = shapeLike(snap[k], live[k]);
     }
   });
+  // trường ảo `id` (= _id dạng chuỗi) mà tài liệu populate "sống" có: giữ để dữ liệu trả về cùng hình dạng như trước
+  if (Object.prototype.hasOwnProperty.call(live, "id") && out._id !== undefined && out.id === undefined) {
+    out.id = String(out._id);
+  }
   return out;
 };
 
@@ -304,6 +319,18 @@ const mergeHistoryIntoData = (data, hist) => {
     if (Array.isArray(h)) {
       const liveMap = byId(live);
       out[k] = h.filter(Boolean).map((item) => {
+        // History CŨ (lệnh tạo trước khi máy xúc / xe sửa chữa đổi sang dạng { device, status }) lưu phần tử dạng thiết bị
+        // { _id: <id thiết bị>, code }: chuyển về đúng hình dạng { device: { _id, code }, status } như dữ liệu populate hiện
+        // nay (nếu không, lệnh đã chốt trả máy xúc sai cấu trúc: thiếu `device`). Trạng thái/ghi chú lấy từ bản hiện tại.
+        if ((k === "excavator" || k === "repairVehicles") && !(item.device && typeof item.device === "object") && item.code !== undefined) {
+          const liveEntry = (Array.isArray(live) ? live : []).find((x) => x && x.device && String(x.device._id) === String(item._id));
+          const { _id: devId, ...devRest } = item;
+          const entry = { device: { ...((liveEntry && liveEntry.device) || {}), _id: devId, ...devRest } };
+          if (liveEntry && liveEntry._id !== undefined) entry._id = liveEntry._id;
+          if (liveEntry && liveEntry.status !== undefined) entry.status = liveEntry.status;
+          if (liveEntry && liveEntry.note !== undefined) entry.note = liveEntry.note;
+          return entry;
+        }
         const base = liveMap.get(String(item._id)) || {};
         const merged = { ...base, ...item };
         // excavator / repairVehicles: { device: {...} } gộp tiếp phần device
