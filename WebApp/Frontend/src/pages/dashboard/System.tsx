@@ -32,6 +32,7 @@ import SystemService from "../../services/SystemService";
 import BrandingSettings from "./BrandingSettings";
 import AccessControlSettings from "../../components/permissions/AccessControlSettings";
 import ThongKeFrame from "../../components/thongke/ThongKeFrame";
+import { LEGACY_BACKEND } from "../../config/features";
 
 type CpuPoint = {
   time: string;
@@ -385,24 +386,31 @@ export default function SystemDashboard() {
             label="Giám sát hệ thống"
             sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
           />
-          <Tab
-            icon={<PaletteIcon fontSize="small" />}
-            iconPosition="start"
-            label="Cấu hình giao diện"
-            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-          />
-          <Tab
-            icon={<AdminPanelSettingsIcon fontSize="small" />}
-            iconPosition="start"
-            label="Phân quyền"
-            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-          />
-          <Tab
-            icon={<LockClockIcon fontSize="small" />}
-            iconPosition="start"
-            label="Cấu hình khoá sổ"
-            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-          />
+          {/* Backend cũ (VITE_LEGACY_BACKEND) chỉ có Giám sát hệ thống; 3 tab còn lại cần API/Thống kê của backend mới */}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<PaletteIcon fontSize="small" />}
+              iconPosition="start"
+              label="Cấu hình giao diện"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<AdminPanelSettingsIcon fontSize="small" />}
+              iconPosition="start"
+              label="Phân quyền"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<LockClockIcon fontSize="small" />}
+              iconPosition="start"
+              label="Cấu hình khoá sổ"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
         </Tabs>
       </Box>
       {tab === 0 && <SystemMonitor />}

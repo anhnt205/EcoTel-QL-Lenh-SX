@@ -21,9 +21,13 @@ import { useAtom } from 'jotai';
 import { userAtom } from '../../atoms/userAtoms';
 import { showErrorAlert } from '../../components/Alert';
 import { canUseWeb } from '../../permissions/access';
+import { LEGACY_BACKEND } from '../../config/features';
 import { useBranding } from '../../branding/BrandingProvider';
 
-const NO_WEB_ACCESS = 'Tài khoản nhân viên chưa được bật "Phần mềm Thống kê" — liên hệ quản trị để bật.';
+// Backend cũ (VITE_LEGACY_BACKEND): công nhân không vào web — giữ đúng thông báo của bản cũ (không nhắc "Phần mềm Thống kê")
+const NO_WEB_ACCESS = LEGACY_BACKEND
+    ? 'Bạn không có quyền truy cập hệ thống.'
+    : 'Tài khoản nhân viên chưa được bật "Phần mềm Thống kê" — liên hệ quản trị để bật.';
 
 const loginValidationSchema = yup.object({
     username: yup.string().required('Vui lòng nhập tên đăng nhập'),

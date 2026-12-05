@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import PositionService from "../../services/positionService";
 import { type DesignColumn } from "../../components/design/DesignListView";
 import SimpleCatalogPage from "../../components/design/SimpleCatalogPage";
+import { LEGACY_BACKEND } from "../../config/features";
 import type { MRField, MRRow } from "../../components/design/MultiRowModal";
 
 const FIELDS: MRField[] = [
@@ -17,13 +18,13 @@ const FIELDS: MRField[] = [
  */
 const Positions: React.FC = () => {
     const columns = useMemo<DesignColumn<any>[]>(
-        () => [
+        () => ([
             { key: "code", label: "Mã chức danh", width: 180, value: (r) => String(r.code ?? "") },
             { key: "name", label: "Chức danh", width: 300, value: (r) => String(r.name ?? "") },
             // chỉ để xem — chọn ở danh mục Chức vụ (1 chức vụ gồm nhiều chức danh)
             { key: "officialPosition", label: "Chức vụ", width: 200, value: (r) => String(r.officialPosition?.name ?? "") },
             { key: "note", label: "Mô tả", width: 300, value: (r) => String(r.note ?? "") },
-        ],
+        ] as DesignColumn<any>[]).filter((c) => !LEGACY_BACKEND || c.key !== "officialPosition"), // backend cũ chưa có danh mục Chức vụ
         [],
     );
     return (

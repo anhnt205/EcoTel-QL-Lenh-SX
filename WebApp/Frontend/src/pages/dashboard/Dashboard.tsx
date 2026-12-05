@@ -10,12 +10,14 @@ import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
 import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
 import { DeviceTypeEnum } from '../../enums';
+import { LEGACY_BACKEND } from '../../config/features';
 
 const MIN_PAGE_HEIGHT = 560;
 const TAB_KEY = 'dpmm.overview.tab';
 type OverviewTab = 'globe' | 'board';
 
 const readTab = (): OverviewTab => {
+    if (LEGACY_BACKEND) return 'globe'; // backend cũ chưa có API Bảng điều hành
     try {
         return localStorage.getItem(TAB_KEY) === 'board' ? 'board' : 'globe';
     } catch {
@@ -137,6 +139,7 @@ const DashBoard: React.FC = () => {
                     >
                         {/* Thanh chọn tab (+ nút sáng/tối khi đang ở Bảng điều hành; ở tab Quả cầu nút này nằm trong khung đồng hồ) */}
                         <Box sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1 }}>
+                            {!LEGACY_BACKEND && (
                             <Tabs
                                 value={tab}
                                 onChange={(_, v: OverviewTab) => changeTab(v)}
@@ -151,6 +154,7 @@ const DashBoard: React.FC = () => {
                                 <Tab value="globe" label="Dashboard" />
                                 <Tab value="board" label="Bảng điều hành" />
                             </Tabs>
+                            )}
                             <Box sx={{ flex: 1 }} />
                             {tab === 'board' && (
                                 <IconButton size="small" onClick={toggle} aria-label="Đổi nền sáng/tối" title="Đổi nền sáng/tối" sx={{ color: p.accent }}>

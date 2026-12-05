@@ -12,6 +12,7 @@ import {
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../config/api.config';
+import { LEGACY_BACKEND } from '../../config/features';
 import { DeviceTypeEnum, StatusOrderEnum } from '../../enums';
 import SummaryCard from './SummaryCard';
 import SummaryCardDevice from './SummaryCardDevice';
@@ -243,7 +244,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 sx={{
                     display: 'grid',
                     gap: 1,
-                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: 'repeat(5, minmax(0,1fr))' },
+                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: LEGACY_BACKEND ? 'repeat(4, minmax(0,1fr))' : 'repeat(5, minmax(0,1fr))' },
                     height: { lg: PANEL_ROW_HEIGHT },
                 }}
             >
@@ -296,7 +297,8 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     ))}
                 </Panel>
 
-                {/* 07 — Năng suất ca xe PXVT (Google Sheet) */}
+                {/* 07 — Năng suất ca xe PXVT (Google Sheet): cần API của backend mới, ẩn khi chạy trên backend cũ */}
+                {!LEGACY_BACKEND && (
                 <Panel
                     no="07"
                     title="NĂNG SUẤT PXVT"
@@ -318,6 +320,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                         />
                     ))}
                 </Panel>
+                )}
             </Box>
 
             {/* Hộp chi tiết: dùng lại đúng các khối đầy đủ của trang chủ cũ */}

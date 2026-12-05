@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ThemeProvider, darken } from "@mui/material/styles";
 import { ConfigProvider } from "antd";
 import BrandingService, { BrandingRaw } from "../services/brandingService";
+import { LEGACY_BACKEND } from "../config/features";
 import { buildAppTheme, brandHeaderBg, brandOnColor, DEFAULT_PRIMARY } from "../theme";
 
 // Giá trị mặc định (dùng khi quản trị viên chưa tuỳ chỉnh trong Hệ thống > Cấu hình giao diện)
@@ -98,6 +99,7 @@ export default function BrandingProvider({ children }: { children: React.ReactNo
     staleTime: 60_000,
     retry: 1,
     refetchOnWindowFocus: false,
+    enabled: !LEGACY_BACKEND, // backend cũ chưa có /settings/branding: dùng mặc định, khỏi gọi API không tồn tại
   });
   const raw = data ?? EMPTY;
   const branding = useMemo(() => resolveBranding(raw), [raw]);

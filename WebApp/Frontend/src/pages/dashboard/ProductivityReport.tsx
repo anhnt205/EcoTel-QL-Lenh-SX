@@ -6,6 +6,7 @@ import { OpenInNew, Sync } from '@mui/icons-material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import api from '../../config/api.config';
+import { LEGACY_BACKEND } from '../../config/features';
 import { MONO } from './overviewShared';
 import { useOverviewTheme } from './overviewTheme';
 import SheetTable from './SheetTable';
@@ -90,6 +91,7 @@ export function useProductivityReport() {
         refetchInterval: REFRESH_MS,
         refetchIntervalInBackground: false,
         retry: 1,
+        enabled: !LEGACY_BACKEND, // backend cũ chưa có API Google Sheet
     });
     const sync = useMutation({
         mutationFn: (): Promise<ProductivityData> => api.post('/sheet-reports/productivity/sync').then((res) => res.data.data),

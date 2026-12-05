@@ -29,6 +29,7 @@ import { userValidationSchema } from "../../utils/validation";
 import UserService from "../../services/userService";
 import PositionService from "../../services/positionService";
 import UserAccessInfo from "../../components/permissions/UserAccessInfo";
+import { LEGACY_BACKEND } from "../../config/features";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
 import { parseAxiosError } from "../../utils/handleApiError";
@@ -342,7 +343,7 @@ const Users: React.FC = () => {
   };
 
   const columns = useMemo<DesignColumn<any>[]>(
-    () => [
+    () => ([
       { key: "fullName", label: "Họ tên", width: 200, value: (r) => String(r.fullName ?? "") },
       { key: "salaryCode", label: "Thẻ lương", width: 120, value: (r) => String(r.salaryCode ?? "") },
       { key: "username", label: "Tài khoản", width: 150, value: (r) => String(r.username ?? "") },
@@ -412,7 +413,7 @@ const Users: React.FC = () => {
             "Không"
           ),
       },
-    ],
+    ] as DesignColumn<any>[]).filter((c) => !LEGACY_BACKEND || (c.key !== "thongKeAccess" && c.key !== "officialPosition")), // backend cũ chưa có Chức vụ / quyền Thống kê
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [isAdmin],
   );
@@ -611,7 +612,7 @@ const Users: React.FC = () => {
         onDone={(count, isEdit) => showSuccessAlert(`${isEdit ? "Đã cập nhật" : "Đã thêm"} ${count} cán bộ nhân viên.`)}
         footer={(rows, setCell) => (
           <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}>
-            {isAdmin && (
+            {isAdmin && !LEGACY_BACKEND && (
               <UserAccessInfo
                 departmentId={rows[0]?.department as string}
                 positionId={officialOfPosition(rows[0]?.position)?.id}

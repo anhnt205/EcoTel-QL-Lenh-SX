@@ -25,8 +25,11 @@ ARG VITE_SOCKET_API
 ARG VITE_MAP_API_KEY
 # "true" = hiện menu/khung Thống kê (config/features.ts); bỏ trống = giao diện Điều phối như cũ
 ARG VITE_TK_EMBED
+# "true" = giao diện mới chạy trên backend CŨ (bản main): ẩn các phần cần API mới (xem src/config/features.ts)
+ARG VITE_LEGACY_BACKEND
 RUN env ${VITE_BASE_API:+VITE_BASE_API="$VITE_BASE_API"} \
         ${VITE_TK_EMBED:+VITE_TK_EMBED="$VITE_TK_EMBED"} \
+        ${VITE_LEGACY_BACKEND:+VITE_LEGACY_BACKEND="$VITE_LEGACY_BACKEND"} \
         ${VITE_SOCKET_API:+VITE_SOCKET_API="$VITE_SOCKET_API"} \
         ${VITE_MAP_API_KEY:+VITE_MAP_API_KEY="$VITE_MAP_API_KEY"} \
     npm run build

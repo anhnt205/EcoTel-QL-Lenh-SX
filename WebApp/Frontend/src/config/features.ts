@@ -7,3 +7,9 @@
 // code vào nhánh không làm đổi bản đang chạy thật cho tới khi bật cờ khi build.
 // Phải bật cùng lúc với CATALOG_MASTER=thongke ở backend (xem catalogLock.js).
 export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta as any).env?.REACT_APP_TK_EMBED) === "true";
+
+// VITE_LEGACY_BACKEND=true: giao diện MỚI chạy trên backend CŨ (bản `main`, chưa có các API mới). Dùng khi chỉ nâng cấp giao
+// diện lên bản thật mà KHÔNG đổi backend/CSDL (2026-12-05, chủ dự án). Ẩn mọi phần cần API chỉ có ở backend mới:
+// bảng điều hành máy xúc, Năng suất PXVT (Google Sheet), lọc cột kiểu Excel của Lệnh sản xuất, danh mục Chức vụ,
+// Hệ thống > Cấu hình giao diện / Phân quyền, cột "Phần mềm Thống kê". Mặc định TẮT → hành vi như bản dev đầy đủ.
+export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === "true";

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { LEGACY_BACKEND } from "../../config/features";
 import {
   Box,
   Button,
@@ -774,20 +775,24 @@ const Orders: React.FC = () => {
   // Bề rộng giữ trong state vì `orderColumns` được dựng lại mỗi lần render (nếu không, mọi chỉnh sửa bề rộng bị đặt lại).
   const [colWidths, setColWidths] = useState<Record<string, number>>({});
   // Các cột máy chủ hỗ trợ lọc (xem tham số của truy vấn danh sách lệnh)
-  const FILTER_FIELDS = [
-    "assignedTo",
-    "salaryCode",
-    "workingDate",
-    "shift",
-    "job",
-    "workContent",
-    "device",
-    "repairVehicles",
-    "excavator",
-    "material",
-    "location",
-    "createdBy",
-  ];
+  // Backend cũ (VITE_LEGACY_BACKEND) chưa có bộ lọc cột kiểu Excel (`field__in`, /orders/column-values) → không hiện nút lọc cột,
+  // tránh người dùng tưởng đã lọc trong khi máy chủ bỏ qua tham số.
+  const FILTER_FIELDS = LEGACY_BACKEND
+    ? []
+    : [
+        "assignedTo",
+        "salaryCode",
+        "workingDate",
+        "shift",
+        "job",
+        "workContent",
+        "device",
+        "repairVehicles",
+        "excavator",
+        "material",
+        "location",
+        "createdBy",
+      ];
   const [filterPop, setFilterPop] = useState<{ field: string; label: string; top: number; left: number } | null>(null);
   // ── Sắp xếp theo cột (nút ⇅ ở tiêu đề, giống màn Chủng loại hàng): sắp xếp các dòng của trang đang xem ──
   const [sortModel, setSortModel] = useState<GridSortModel>([]);

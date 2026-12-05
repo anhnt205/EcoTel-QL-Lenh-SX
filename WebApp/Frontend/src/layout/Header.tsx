@@ -57,7 +57,7 @@ import { RoleEnum } from "../enums";
 import { ThemeProvider, alpha } from "@mui/material/styles";
 import { appFontTheme, uiSansTheme, UI_FONT } from "../theme/uiTheme";
 import { brandAccent, brandHeaderBg, brandNavy, brandOnColor, useBranding } from "../branding/BrandingProvider";
-import { TK_EMBED } from "../config/features";
+import { LEGACY_BACKEND, TK_EMBED } from "../config/features";
 import { allowModule, showModule } from "../permissions/access";
 import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
 import ThongKeNav from "./ThongKeNav";
@@ -201,7 +201,7 @@ export default function Header() {
       icon: <BadgeIcon fontSize="small" />,
       path: "/positions",
     },
-    allowModule(user, "official-positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
+    !LEGACY_BACKEND && allowModule(user, "official-positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Chức vụ",
       icon: <BadgeIcon fontSize="small" />,
       path: "/official-positions",
