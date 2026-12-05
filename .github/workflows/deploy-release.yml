@@ -37,6 +37,7 @@ jobs:
           echo "VITE_LEGACY_BACKEND=true" >> ./WebApp/Frontend/.env
           echo "VITE_DASHBOARD_APIS=true" >> ./WebApp/Frontend/.env
           echo "VITE_BRANDING_API=true" >> ./WebApp/Frontend/.env
+          echo "VITE_DATALOCK_API=true" >> ./WebApp/Frontend/.env
       
       - name: List Files
         run: ls -laR

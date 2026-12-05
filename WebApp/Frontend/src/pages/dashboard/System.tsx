@@ -32,7 +32,8 @@ import SystemService from "../../services/SystemService";
 import BrandingSettings from "./BrandingSettings";
 import AccessControlSettings from "../../components/permissions/AccessControlSettings";
 import ThongKeFrame from "../../components/thongke/ThongKeFrame";
-import { LEGACY_BACKEND, NO_BRANDING } from "../../config/features";
+import DataLockSettings from "./DataLockSettings";
+import { LEGACY_BACKEND, NO_BRANDING, NO_DATALOCK } from "../../config/features";
 
 type CpuPoint = {
   time: string;
@@ -371,54 +372,42 @@ function SystemMonitor() {
 // Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Phân quyền / Cấu hình khoá sổ.
 // Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
 export default function SystemDashboard() {
-  const [tab, setTab] = useState(0);
+  // Tab chọn theo khoá (không theo số thứ tự) vì số tab đổi theo cờ build (backend cũ / mới).
+  const [tab, setTab] = useState<string>("monitor");
+  const tabSx = { textTransform: "none", fontWeight: 600, minHeight: 48 } as const;
   return (
     <Box sx={{ bgcolor: "#f4f6f8", minHeight: "100vh" }}>
       <Box sx={{ bgcolor: "#fff", borderBottom: "1px solid #e5e9f0", px: 2 }}>
         <Tabs
           value={tab}
-          onChange={(_, value: number) => setTab(value)}
+          onChange={(_, value: string) => setTab(value)}
+          variant="scrollable"
+          scrollButtons="auto"
           aria-label="Các tab của trang Hệ thống"
         >
-          <Tab
-            icon={<SpeedIcon fontSize="small" />}
-            iconPosition="start"
-            label="Giám sát hệ thống"
-            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-          />
-          {/* Backend cũ (VITE_LEGACY_BACKEND) chỉ có Giám sát hệ thống; 3 tab còn lại cần API/Thống kê của backend mới */}
+          <Tab value="monitor" icon={<SpeedIcon fontSize="small" />} iconPosition="start" label="Giám sát hệ thống" sx={tabSx} />
+          {/* Backend cũ (VITE_LEGACY_BACKEND) chỉ có Giám sát hệ thống; các tab còn lại cần API tương ứng của backend */}
           {!NO_BRANDING && (
-            <Tab
-              icon={<PaletteIcon fontSize="small" />}
-              iconPosition="start"
-              label="Cấu hình giao diện"
-              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-            />
+            <Tab value="branding" icon={<PaletteIcon fontSize="small" />} iconPosition="start" label="Cấu hình giao diện" sx={tabSx} />
+          )}
+          {!NO_DATALOCK && (
+            <Tab value="datalock" icon={<LockClockIcon fontSize="small" />} iconPosition="start" label="Khóa dữ liệu" sx={tabSx} />
           )}
           {!LEGACY_BACKEND && (
-            <Tab
-              icon={<AdminPanelSettingsIcon fontSize="small" />}
-              iconPosition="start"
-              label="Phân quyền"
-              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-            />
+            <Tab value="access" icon={<AdminPanelSettingsIcon fontSize="small" />} iconPosition="start" label="Phân quyền" sx={tabSx} />
           )}
           {!LEGACY_BACKEND && (
-            <Tab
-              icon={<LockClockIcon fontSize="small" />}
-              iconPosition="start"
-              label="Cấu hình khoá sổ"
-              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
-            />
+            <Tab value="closing" icon={<LockClockIcon fontSize="small" />} iconPosition="start" label="Cấu hình khoá sổ" sx={tabSx} />
           )}
         </Tabs>
       </Box>
-      {tab === 0 && <SystemMonitor />}
-      {tab === 1 && <BrandingSettings />}
-      {tab === 2 && <AccessControlSettings />}
+      {tab === "monitor" && <SystemMonitor />}
+      {tab === "branding" && !NO_BRANDING && <BrandingSettings />}
+      {tab === "datalock" && !NO_DATALOCK && <DataLockSettings />}
+      {tab === "access" && !LEGACY_BACKEND && <AccessControlSettings />}
       {/* 2026-11-30 (chủ dự án: "để ở phần cấu hình trong danh mục hệ thống"): Khoá sổ hằng tháng — trang của Thống kê
           (nơi giữ dữ liệu chuyến và chặn sửa) nhúng vào đây */}
-      {tab === 3 && <ThongKeFrame path="/danh-muc/khoa-so" />}
+      {tab === "closing" && !LEGACY_BACKEND && <ThongKeFrame path="/danh-muc/khoa-so" />}
     </Box>
   );
 }
