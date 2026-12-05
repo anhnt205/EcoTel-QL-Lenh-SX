@@ -45,6 +45,7 @@ import LocationService from "../../services/locationService";
 import { RoleEnum } from "../../enums";
 import CustomDataGrid from "../../components/Table/CustomDataGrid";
 import { parseAxiosError } from "../../utils/handleApiError";
+import SearchInput from "../../components/SearchInput";
 
 const containerStyle = {
     width: "100%",
@@ -307,7 +308,7 @@ const Locations: React.FC = () => {
             <Box
                 sx={{ display: "flex", justifyContent: "space-between", mb: 3, mt: 3 }}
             >
-                <Typography variant="h3" color={"blue"}>
+                <Typography variant="h3" color="brand.title">
                     Điểm đổ tải
                 </Typography>
             </Box>
@@ -355,7 +356,7 @@ const Locations: React.FC = () => {
                                     startIcon={<AddIcon />}
                                     onClick={() => handleOpen()}
                                 >
-                                    Thêm
+                                    Thêm mới
                                 </Button>
                                 <Button
                                     variant="contained"
@@ -380,20 +381,11 @@ const Locations: React.FC = () => {
                                 },
                             }}
                         >
-                            <TextField
-                                fullWidth
-                                size="small"
-                                value={value}
+                            <SearchInput
                                 placeholder="Tìm kiếm theo tên điểm đổ tải"
-                                onChange={(e) => setValue(e.target.value)}
-                                InputProps={{
-                                    endAdornment: (
-                                        <InputAdornment position="end">
-                                            <Search sx={{ fontSize: 24 }} />
-                                        </InputAdornment>
-                                    ),
-                                }}
-                            ></TextField>
+                                value={value}
+                                onChange={setValue}
+                            />
                         </Box>
                         {user?.role === RoleEnum.ADMIN && (
                             <Box
@@ -433,7 +425,7 @@ const Locations: React.FC = () => {
                                         variant="contained"
                                         startIcon={<UploadFile />}
                                     >
-                                        Tải lên excel
+                                        Tải lên (Excel)
                                     </Button>
                                 </label>
                                 <Button
@@ -442,7 +434,7 @@ const Locations: React.FC = () => {
                                     startIcon={<Download />}
                                     onClick={() => exportExcel.mutate()}
                                 >
-                                    Tải xuống
+                                    Tải xuống (Excel)
                                 </Button>
                             </Box>
                         )}

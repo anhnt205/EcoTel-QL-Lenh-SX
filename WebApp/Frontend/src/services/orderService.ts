@@ -8,6 +8,11 @@ const OrderService = {
     const res = await api.get("/orders", { params });
     return res.data;
   },
+  /** Giá trị khác nhau của một cột (hộp lọc kiểu Excel) — kèm đúng các bộ lọc đang áp dụng. */
+  getColumnValues: async (params: Record<string, any>): Promise<{ values: string[]; truncated: boolean }> => {
+    const res = await api.get("/orders/column-values", { params });
+    return { values: res.data.values ?? [], truncated: Boolean(res.data.truncated) };
+  },
   getAllDispatcher: async (params?: Record<string, any>): Promise<any[]> => {
     const res = await api.get("/orders", { params });
     return res.data.data;
@@ -21,6 +26,7 @@ const OrderService = {
     return res.data;
   },
   update: async (data: Partial<Order>): Promise<any> => {
+    // Lệnh đã hoàn thành quá 48 giờ bị khoá (409): admin được hỏi "mở khoá" ở bộ chặn phản hồi chung (config/api.config.ts)
     const res = await api.put(`/orders/${data?._id}`, data);
     return res.data;
   },

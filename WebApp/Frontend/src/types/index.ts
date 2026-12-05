@@ -20,6 +20,8 @@ export interface User {
   department?: string;
   position?: string;
   role?: string;
+  customPermissions?: boolean;
+  permissions?: { module: string; c: boolean; r: boolean; u: boolean; d: boolean }[];
   active: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -30,12 +32,28 @@ export interface Department {
   name: string;
   code: string;
   description?: string;
+  /** module phòng ban được xem (chỉnh ở Hệ thống → Phân quyền); không có/null = chưa giới hạn */
+  allowedModules?: string[] | null;
   createdAt?: string;
   updatedAt?: string;
 }
 export interface Position {
   _id: string;
+  code?: string;
   name: string;
+  note?: string;
+  /** Chức vụ của chức danh (id hoặc đã populate) — cán bộ ăn theo */
+  officialPosition?: string | { _id: string; code?: string; name: string } | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+/** Danh mục Chức vụ (khác Chức danh = Position). */
+export interface OfficialPosition {
+  _id: string;
+  code: string;
+  name: string;
+  /** các chức danh thuộc chức vụ (máy chủ trả kèm) */
+  positions?: { _id: string; code?: string; name: string }[];
   note?: string;
   createdAt?: string;
   updatedAt?: string;

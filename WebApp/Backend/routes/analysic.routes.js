@@ -6,6 +6,7 @@ const Job = require('../models/Job');
 const mongoose = require('mongoose');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const { ROLE, JOB_TYPE } = require('../config/config');
+const { isFreezeEnabled } = require('../services/freezeConfig');
 const { groupTripsVehicle, groupExcavator, groupProduction, groupTripsVehicleProduction, safeQuery } = require('../utils/reportGrouping'); // ⚠️ đường dẫn đúng tới function của bạn nhé
 const {
     runProductionUpdateBackground
@@ -113,7 +114,17 @@ async function summariseVehicleOrdersAggFull(jobType, selectedDate, startOfMonth
                     {
                         $group: {
                             _id: '$device._id',
-                            code: { $first: '$device.code' },
+                            // Mã thiết bị theo bản chụp lúc lệnh hoàn thành (nếu chuyến đã chốt và vẫn là xe đó)
+                            code: {
+                                $first: {
+                                    $cond: [
+                                        // công tắc ORDER_FREEZE_ENABLED tắt (mặc định): luôn dùng mã thiết bị hiện tại
+                                        isFreezeEnabled() ? { $eq: ['$reports.frozen.data.device._id', '$reports.device'] } : false,
+                                        '$reports.frozen.data.device.code',
+                                        '$device.code'
+                                    ]
+                                }
+                            },
                             totalProduction: { $sum: '$productionValue' }
                         }
                     },

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Box,
@@ -9,7 +9,9 @@ import {
     Paper,
     IconButton,
     InputAdornment,
+    useTheme,
 } from '@mui/material';
+import { darken } from '@mui/material/styles';
 import { VisibilityOff, Visibility } from '@mui/icons-material';
 import { useFormik } from 'formik';
 import * as yup from 'yup';
@@ -18,7 +20,14 @@ import api from '../../config/api.config';
 import { useAtom } from 'jotai';
 import { userAtom } from '../../atoms/userAtoms';
 import { showErrorAlert } from '../../components/Alert';
-import { RoleEnum } from '../../enums';
+import { canUseWeb } from '../../permissions/access';
+import { LEGACY_BACKEND } from '../../config/features';
+import { useBranding } from '../../branding/BrandingProvider';
+
+// Backend cũ (VITE_LEGACY_BACKEND): công nhân không vào web — giữ đúng thông báo của bản cũ (không nhắc "Phần mềm Thống kê")
+const NO_WEB_ACCESS = LEGACY_BACKEND
+    ? 'Bạn không có quyền truy cập hệ thống.'
+    : 'Tài khoản nhân viên chưa được bật "Phần mềm Thống kê" — liên hệ quản trị để bật.';
 
 const loginValidationSchema = yup.object({
     username: yup.string().required('Vui lòng nhập tên đăng nhập'),
@@ -30,6 +39,9 @@ const Login = () => {
     const navigate = useNavigate();
     const [, setUser] = useAtom(userAtom)
     const [showPassword, setShowPassword] = useState(false);
+    // Logo, tên phần mềm, màu chủ đạo lấy từ Hệ thống > Cấu hình giao diện
+    const theme = useTheme();
+    const branding = useBranding();
 
     const handleTogglePassword = () => {
         setShowPassword((prev) => !prev);
@@ -38,8 +50,8 @@ const Login = () => {
         mutationFn: (credentials: { username: string; password: string }) =>
             api.post('/auth/login', credentials).then(res => res.data),
         onSuccess: (data) => {
-            if (data.data.user?.role.toLowerCase() === RoleEnum.EMPLOYEE) {
-                showErrorAlert('Bạn không có quyền truy cập hệ thống.');
+            if (!canUseWeb(data.data.user)) {
+                showErrorAlert(NO_WEB_ACCESS);
                 return;
             }
             localStorage.setItem('token', data.data.token);
@@ -50,6 +62,34 @@ const Login = () => {
             showErrorAlert(error.response.data.message || error.message || 'Đăng nhập thất bại')
         }
     });
+
+    // Đăng nhập một lần từ Portal: Portal mở phần mềm với `?code=<mã dùng 1 lần>`. Đổi mã lấy phiên Điều phối (backend: POST
+    // /auth/portal/exchange-code). Mã chỉ dùng được 1 lần nên phải chặn gọi lặp (React StrictMode chạy effect 2 lần ở dev).
+    const portalCodeHandled = useRef(false);
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('code');
+        if (!code || portalCodeHandled.current) return;
+        portalCodeHandled.current = true;
+        params.delete('code');
+        const rest = params.toString();
+        window.history.replaceState({}, '', window.location.pathname + (rest ? `?${rest}` : ''));
+        api.post('/auth/portal/exchange-code', { code })
+            .then(res => {
+                const data = res.data;
+                if (!canUseWeb(data.data.user)) {
+                    showErrorAlert(NO_WEB_ACCESS);
+                    return;
+                }
+                localStorage.setItem('token', data.data.token);
+                setUser(data.data.user);
+                navigate('/');
+            })
+            .catch((error: any) => {
+                showErrorAlert(error?.response?.data?.message || error?.message || 'Đăng nhập qua Portal thất bại');
+            });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const loginFormik = useFormik({
         initialValues: {
@@ -78,7 +118,8 @@ const Login = () => {
         >
             <Box
                 sx={{
-                    background: "#035bb4ff", // màu xanh giống ảnh
+                    // màu xanh giống ảnh; đã chọn màu chủ đạo riêng thì dùng màu đó (làm đậm nhẹ)
+                    background: branding.hasCustomColor ? darken(theme.palette.primary.main, 0.1) : "#035bb4ff",
                     color: "white",
                     py: 2,
                     px: 3,
@@ -95,7 +136,7 @@ const Login = () => {
                                 sm: 20,
                                 xs: 14
                             },
-                        }} textAlign={'center'}>HỆ THỐNG QUẢN LÝ ĐIỀU PHỐI VÀ SỬ DỤNG MÁY MÓC THIẾT BỊ</Typography>
+                        }} textAlign={'center'}>{branding.loginTitle}</Typography>
                     </Box>
                 </Box>
             </Box>
@@ -121,7 +162,7 @@ const Login = () => {
                         }}
                     >
                         <Paper elevation={3} sx={{ p: 4, width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                            <img src="/image/logo.png" style={{ width: 150, height: 150, }} />
+                            <img src={branding.logoUrl} alt="logo" style={{ width: 150, height: 150, objectFit: 'contain' }} />
                             <Typography component="h1" variant="h5" align="center" gutterBottom>
                                 Đăng nhập
                             </Typography>

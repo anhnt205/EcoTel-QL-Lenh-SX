@@ -4,6 +4,21 @@ const { AppError } = require("../utils/errorHandler");
 const ShiftReport = require("../models/ShiftReport");
 const Device = require("../models/Device");
 const ReportHistory = require("../models/ReportHistory");
+const { syncShiftDevices } = require("../services/orderFreeze");
+const { isFreezeEnabled } = require("../services/freezeConfig");
+const { rejectIfOrderLocked, rejectIfShiftReportLocked } = require("../services/reportLock");
+
+// Báo cáo ca có thể nộp/sửa sau khi lệnh hoàn thành: bổ sung bản chụp thiết bị (mã xe...) vào lệnh đã chốt để báo cáo
+// cũ không đổi theo dữ liệu thiết bị hiện tại. Lỗi ở đây không làm hỏng việc lưu báo cáo ca.
+// Công tắc ORDER_FREEZE_ENABLED tắt (mặc định) thì không làm gì.
+const syncFrozenDevices = async (req, orderId) => {
+  if (!isFreezeEnabled()) return;
+  try {
+    await syncShiftDevices(orderId);
+  } catch (err) {
+    req.logger.error(`❌ Lỗi khi chốt thiết bị trong báo cáo ca của lệnh ${orderId}`, err);
+  }
+};
 
 const { verifyToken, restrictTo } = require("../middleware/auth.middleware");
 const { STATUS_DEVICE, STATUS_REPAIR } = require("../config/config");
@@ -20,6 +35,9 @@ router.post("/", verifyToken, async (req, res, next) => {
       shiftHours,
       risks,
     } = req.body;
+
+    // Lệnh đã hoàn thành quá 48 giờ: báo cáo ca (báo công) bị khoá (409); chỉ admin + forceEditFrozen được ép (services/reportLock.js)
+    if (await rejectIfOrderLocked(req, res, orderId)) return;
 
     // make sure numeric values are numbers, not strings or undefined
     const shiftHoursNum =
@@ -90,6 +108,7 @@ router.post("/", verifyToken, async (req, res, next) => {
       risks,
     });
     await newShiftReport.save();
+    await syncFrozenDevices(req, orderId);
     req.logger.info(`✅ Tạo báo cáo ca thành công với Order ID: ${orderId}`);
     res.status(200).send({ status: "success", message: "Tạo thành công" });
   } catch (err) {
@@ -128,6 +147,7 @@ const trackedFieldsWork = [
 router.put("/:id", verifyToken, async (req, res) => {
   try {
     const user = req.user;
+    if (await rejectIfShiftReportLocked(req, res, req.params.id)) return;
     const shiftReport = await ShiftReport.findById(req.params.id);
     if (!shiftReport) {
       req.logger.warn(`⚠️ Không tìm thấy báo cáo ca với ID: ${req.params.id}`);
@@ -293,6 +313,7 @@ router.put("/:id", verifyToken, async (req, res) => {
     // 🔹 Update dữ liệu mới
     Object.assign(shiftReport, updates);
     await shiftReport.save();
+    await syncFrozenDevices(req, shiftReport.orderId);
 
     req.logger.info(
       `✅ ${user?.username} Cập nhật báo cáo ca thành công cho ID: ${req.params.id}`,

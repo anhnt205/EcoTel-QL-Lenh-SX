@@ -9,10 +9,15 @@ import {
   useTheme,
   alpha,
   Chip,
+  Tabs,
+  Tab,
 } from "@mui/material";
 import MemoryIcon from "@mui/icons-material/Memory";
 import StorageIcon from "@mui/icons-material/Storage";
 import SpeedIcon from "@mui/icons-material/Speed";
+import PaletteIcon from "@mui/icons-material/Palette";
+import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import LockClockIcon from "@mui/icons-material/LockClock";
 import {
   AreaChart,
   Area,
@@ -24,6 +29,10 @@ import {
 } from "recharts";
 import { useQuery } from "@tanstack/react-query";
 import SystemService from "../../services/SystemService";
+import BrandingSettings from "./BrandingSettings";
+import AccessControlSettings from "../../components/permissions/AccessControlSettings";
+import ThongKeFrame from "../../components/thongke/ThongKeFrame";
+import { LEGACY_BACKEND } from "../../config/features";
 
 type CpuPoint = {
   time: string;
@@ -58,7 +67,8 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-export default function SystemDashboard() {
+// Tab "Giám sát hệ thống": CPU / RAM / ổ cứng theo thời gian thực (nội dung cũ của trang này)
+function SystemMonitor() {
   const theme = useTheme();
   const [cpuHistory, setCpuHistory] = useState<CpuPoint[]>([]);
 
@@ -354,6 +364,61 @@ export default function SystemDashboard() {
           </Card>
         </Grid>
       </Grid>
+    </Box>
+  );
+}
+
+// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Phân quyền / Cấu hình khoá sổ.
+// Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
+export default function SystemDashboard() {
+  const [tab, setTab] = useState(0);
+  return (
+    <Box sx={{ bgcolor: "#f4f6f8", minHeight: "100vh" }}>
+      <Box sx={{ bgcolor: "#fff", borderBottom: "1px solid #e5e9f0", px: 2 }}>
+        <Tabs
+          value={tab}
+          onChange={(_, value: number) => setTab(value)}
+          aria-label="Các tab của trang Hệ thống"
+        >
+          <Tab
+            icon={<SpeedIcon fontSize="small" />}
+            iconPosition="start"
+            label="Giám sát hệ thống"
+            sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+          />
+          {/* Backend cũ (VITE_LEGACY_BACKEND) chỉ có Giám sát hệ thống; 3 tab còn lại cần API/Thống kê của backend mới */}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<PaletteIcon fontSize="small" />}
+              iconPosition="start"
+              label="Cấu hình giao diện"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<AdminPanelSettingsIcon fontSize="small" />}
+              iconPosition="start"
+              label="Phân quyền"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
+          {!LEGACY_BACKEND && (
+            <Tab
+              icon={<LockClockIcon fontSize="small" />}
+              iconPosition="start"
+              label="Cấu hình khoá sổ"
+              sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }}
+            />
+          )}
+        </Tabs>
+      </Box>
+      {tab === 0 && <SystemMonitor />}
+      {tab === 1 && <BrandingSettings />}
+      {tab === 2 && <AccessControlSettings />}
+      {/* 2026-11-30 (chủ dự án: "để ở phần cấu hình trong danh mục hệ thống"): Khoá sổ hằng tháng — trang của Thống kê
+          (nơi giữ dữ liệu chuyến và chặn sửa) nhúng vào đây */}
+      {tab === 3 && <ThongKeFrame path="/danh-muc/khoa-so" />}
     </Box>
   );
 }

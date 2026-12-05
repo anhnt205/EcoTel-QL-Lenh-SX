@@ -1,0 +1,20 @@
+// Cờ tính năng đọc LÚC BUILD (CRA nhúng REACT_APP_* vào bundle).
+//
+// REACT_APP_TK_EMBED=true: bật chế độ "Thống kê là gốc danh mục" — menu Thống
+// kê (nhúng cùng domain qua /thong-ke/) xuất hiện, các mục danh mục đã chuyển
+// sang Thống kê (đơn vị, chức danh, ca, phân loại/chủng loại thiết bị) bị ẩn
+// khỏi menu Điều phối. Mặc định TẮT → giao diện và hành vi y như cũ, nên gộp
+// code vào nhánh không làm đổi bản đang chạy thật cho tới khi bật cờ khi build.
+// Phải bật cùng lúc với CATALOG_MASTER=thongke ở backend (xem catalogLock.js).
+export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta as any).env?.REACT_APP_TK_EMBED) === "true";
+
+// VITE_LEGACY_BACKEND=true: giao diện MỚI chạy trên backend CŨ (bản `main`, chưa có các API mới). Dùng khi chỉ nâng cấp giao
+// diện lên bản thật mà KHÔNG đổi backend/CSDL (2026-12-05, chủ dự án). Ẩn mọi phần cần API chỉ có ở backend mới:
+// bảng điều hành máy xúc, Năng suất PXVT (Google Sheet), lọc cột kiểu Excel của Lệnh sản xuất, danh mục Chức vụ,
+// Hệ thống > Cấu hình giao diện / Phân quyền, cột "Phần mềm Thống kê". Mặc định TẮT → hành vi như bản dev đầy đủ.
+export const LEGACY_BACKEND = (import.meta as any).env?.VITE_LEGACY_BACKEND === "true";
+
+// Tab "Bảng điều hành" + panel "Năng suất PXVT" (đồng bộ Google Sheet) của Tổng quan cần 2 API của backend (/dispatch-board,
+// /sheet-reports). Backend bản thật đã có 2 API này (chỉ đọc) nên build bản thật đặt VITE_DASHBOARD_APIS=true để HIỆN lại hai phần
+// dù vẫn VITE_LEGACY_BACKEND=true (các phần khác cần API mới — lọc cột Excel, Chức vụ, Phân quyền… — vẫn ẩn).
+export const NO_BOARD_SHEET = LEGACY_BACKEND && (import.meta as any).env?.VITE_DASHBOARD_APIS !== "true";

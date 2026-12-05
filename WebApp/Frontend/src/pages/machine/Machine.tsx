@@ -53,7 +53,9 @@ import DepartmentService from "../../services/departmentService";
 import { DeviceTypeEnum, RoleEnum, StatusDeviceEnum } from "../../enums";
 import CustomDataGrid from "../../components/Table/CustomDataGrid";
 import { GridRenderCellParams } from "@mui/x-data-grid";
+import SearchInput from "../../components/SearchInput";
 import { STATUS_DEVICE_OPTIONS } from "../../utils/const";
+import SearchSelectField from "../../components/design/SearchSelectField";
 
 const containerStyle = {
   width: "100%",
@@ -477,7 +479,7 @@ const Machines: React.FC = () => {
           mt: 3,
         }}
       >
-        <Typography variant="h3" color={"blue"}>
+        <Typography variant="h3" color="brand.title">
           Thông tin máy
         </Typography>
       </Box>
@@ -525,7 +527,7 @@ const Machines: React.FC = () => {
                   startIcon={<AddIcon />}
                   onClick={() => handleOpen()}
                 >
-                  Thêm
+                  Thêm mới
                 </Button>
                 <Button
                   variant="contained"
@@ -551,21 +553,12 @@ const Machines: React.FC = () => {
               }}
             >
               <Box sx={{ display: "flex", gap: 4 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  value={q}
+                <SearchInput
                   placeholder="Tìm kiếm theo tên, biển số, số máy, chủng loại"
-                  onChange={(e) => setQ(e.target.value)}
-                  InputProps={{
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Search sx={{ fontSize: 24 }} />
-                      </InputAdornment>
-                    ),
-                  }}
-                ></TextField>
-                {user?.role !== RoleEnum.MANAGER && (
+                  value={q}
+                  onChange={setQ}
+                />
+                {/* 2026-12-01 "Cho xem mọi đơn vị": ai cũng lọc được theo đơn vị */ (
                   <Autocomplete
                     fullWidth
                     size="small"
@@ -620,7 +613,7 @@ const Machines: React.FC = () => {
                     variant="contained"
                     startIcon={<UploadFile />}
                   >
-                    Tải lên excel
+                    Tải lên (Excel)
                   </Button>
                 </label>
                 <Button
@@ -629,7 +622,7 @@ const Machines: React.FC = () => {
                   startIcon={<Download />}
                   onClick={() => exportExcel.mutate()}
                 >
-                  Tải xuống
+                  Tải xuống (Excel)
                 </Button>
               </Box>
             )}
@@ -751,30 +744,18 @@ const Machines: React.FC = () => {
                   }
                   helperText={formik.touched.fuelType && formik.errors.fuelType}
                 />
-                <TextField
-                  fullWidth
-                  select
-                  id="status"
-                  name="status"
+                <SearchSelectField
                   label="Trạng thái"
-                  value={formik.values.status || StatusDeviceEnum.AVAILABLE}
-                  onChange={formik.handleChange}
+                  value={String(formik.values.status || StatusDeviceEnum.AVAILABLE)}
+                  onChange={(v) => formik.setFieldValue("status", v)}
                   error={formik.touched.status && Boolean(formik.errors.status)}
-                  helperText={formik.touched.status && formik.errors.status}
-                >
-                  {STATUS_DEVICE_OPTIONS.map((o) => (
-                    <MenuItem
-                      key={o.label}
-                      value={o.label}
-                      disabled={
-                        o.label === StatusDeviceEnum.IN_USE &&
-                        user?.role === RoleEnum.MANAGER
-                      }
-                    >
-                      {o.value}
-                    </MenuItem>
-                  ))}
-                </TextField>
+                  helperText={formik.touched.status && (formik.errors.status as string | undefined)}
+                  options={STATUS_DEVICE_OPTIONS.map((o) => ({
+                    value: o.label,
+                    label: o.value,
+                    disabled: o.label === StatusDeviceEnum.IN_USE && user?.role === RoleEnum.MANAGER,
+                  }))}
+                />
                 <Autocomplete
                   fullWidth
                   options={departments}
@@ -911,7 +892,7 @@ const Machines: React.FC = () => {
           />
           <ListItemText
             primary={`Tất cả (${allMachines.length})`}
-            sx={{ color: "blue" }}
+            sx={{ color: "brand.title" }}
           />
         </Box>
         <Box display="flex" alignItems={"center"}>
@@ -976,7 +957,7 @@ const Machines: React.FC = () => {
           width={viewingDevice ? "50%" : "100%"}
           sx={{ overflow: "hidden" }}
         >
-          <CustomDataGrid
+          <CustomDataGrid showIndex={false}
             rows={machines.map((sm, index) => ({
               ...sm,
               stt: index + 1,

@@ -38,6 +38,8 @@ const TravelLogRoutes = require("./routes/travelLog.routes");
 const DeviceModelRoutes = require("./routes/deviceModel.routes");
 const ModelRoutes = require("./routes/model.routes");
 const AnalysicRoutes = require("./routes/analysic.routes");
+const SheetReportRoutes = require("./routes/sheetReport.routes");
+const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 
 require("./utils/cron");
 
@@ -149,6 +151,9 @@ app.use("/api/travellogs", TravelLogRoutes);
 app.use("/api/devicemodels", DeviceModelRoutes);
 app.use("/api/models", ModelRoutes);
 app.use("/api/analysics", AnalysicRoutes);
+// Tổng quan: Năng suất PXVT (đọc Google Sheet công khai, không ghi DB) và Bảng điều hành máy xúc (chỉ đọc DB)
+app.use("/api/sheet-reports", SheetReportRoutes);
+app.use("/api/dispatch-board", DispatchBoardRoutes);
 
 let lastCpuInfo = os.cpus();
 

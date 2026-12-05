@@ -28,9 +28,14 @@ jobs:
 
       - name: Create an .env file in frontend for building image
         run: |
-          echo "REACT_APP_BASE_API=${{ secrets.REACT_APP_BASE_API }}" > ./WebApp/Frontend/.env
-          echo "REACT_APP_SOCKET_API=${{ secrets.REACT_APP_SOCKET_API_RELEASE }}" >> ./WebApp/Frontend/.env
-          echo "REACT_APP_MAP_API_KEY=${{ secrets.REACT_APP_MAP_API_KEY }}" >> ./WebApp/Frontend/.env
+          # Frontend đã chuyển CRA -> Vite (đọc VITE_*). Dùng lại ĐÚNG các secret REACT_APP_* sẵn có (không cần tạo secret mới).
+          echo "VITE_BASE_API=${{ secrets.REACT_APP_BASE_API }}" > ./WebApp/Frontend/.env
+          echo "VITE_SOCKET_API=${{ secrets.REACT_APP_SOCKET_API_RELEASE }}" >> ./WebApp/Frontend/.env
+          echo "VITE_MAP_API_KEY=${{ secrets.REACT_APP_MAP_API_KEY }}" >> ./WebApp/Frontend/.env
+          # Backend bản thật chưa có các API mới của bản dev (lọc cột Excel, Chức vụ, Phân quyền, Thống kê...): ẩn các phần đó,
+          # nhưng giữ Bảng điều hành + Năng suất PXVT (đã có API ở backend).
+          echo "VITE_LEGACY_BACKEND=true" >> ./WebApp/Frontend/.env
+          echo "VITE_DASHBOARD_APIS=true" >> ./WebApp/Frontend/.env
       
       - name: List Files
         run: ls -laR

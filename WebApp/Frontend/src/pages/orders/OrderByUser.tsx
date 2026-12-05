@@ -23,8 +23,9 @@ import {
     RotateLeft,
 } from '@mui/icons-material';
 import dayjs, { Dayjs } from 'dayjs';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { LocalizationProvider } from "@mui/x-date-pickers";
+import DatePicker from "../../components/design/DatePicker";
+import { AdapterDayjs } from "../../components/design/AdapterDayjs";
 import { DataGrid, GridColDef, GridRenderCellParams, GridToolbar } from '@mui/x-data-grid';
 import OrderService from '../../services/orderService';
 import { AlertSnackbar } from '../../components/Alert';
@@ -39,7 +40,7 @@ const OrderByUsers: React.FC = () => {
     const [info, setInfo] = useState(false);
 
     const [paginationModel, setPaginationModel] = useState({
-        pageSize: 50,
+        pageSize: 15,
         page: 0,
     });
     const [total, setTotal] = useState(0);
@@ -184,7 +185,7 @@ const OrderByUsers: React.FC = () => {
     return (
         <Box>
             <AlertSnackbar alert={alert} setAlert={setAlert} />
-            <Typography variant="h3" color='blue'>Công việc của tôi</Typography>
+            <Typography variant="h3" color="brand.title">Công việc của tôi</Typography>
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mt: 3, mb: 3, border: '1px solid white', p: 1, boxShadow: 2 }}>
                 <Box display={'flex'} gap={2} flex={1}>
                     <LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -224,7 +225,7 @@ const OrderByUsers: React.FC = () => {
                 <Box display="flex" alignItems={'center'}>
                     <Checkbox color='info' name="status" checked={status === ''}
                         onChange={() => handleChange('')} />
-                    <ListItemText primary={`Tất cả (${statusCounts.all})`} sx={{ color: 'blue' }} />
+                    <ListItemText primary={`Tất cả (${statusCounts.all})`} sx={{ color: "brand.title" }} />
                 </Box>
                 <Box display="flex" alignItems={'center'}>
                     <Checkbox color='default' name="status" checked={status === StatusOrderEnum.PENDING}
@@ -303,7 +304,7 @@ const OrderByUsers: React.FC = () => {
                     <DataGrid
                         columns={orderColumns.filter((col: GridColDef) => col.field && visibleColumns.includes(col.field.toString()))}
                         rows={orderByUser}
-                        pageSizeOptions={[20, 50, 100]}
+                        pageSizeOptions={[15, 20, 50, 100]}
                         paginationModel={paginationModel}
                         onPaginationModelChange={setPaginationModel}
                         paginationMode="server"
@@ -345,9 +346,16 @@ const OrderByUsers: React.FC = () => {
                             toolbarFilters: 'Bộ lọc',
                             toolbarDensity: 'Mật độ',
                             toolbarExport: 'Xuất dữ liệu',
+                            footerRowSelected: (count) => `Đã chọn ${count} dòng`,
+                            MuiTablePagination: {
+                                labelRowsPerPage: 'Số dòng:',
+                                labelDisplayedRows: ({ from, to, count }) =>
+                                    `Hiển thị ${from}–${to} trong tổng ${count === -1 ? `hơn ${to}` : count} bản ghi`,
+                            },
                         }}
                         disableColumnFilter
                         slotProps={{
+                            pagination: { showFirstButton: true, showLastButton: true } as any,
                             filterPanel: {
                                 disableAddFilterButton: false,
                             },
@@ -425,9 +433,9 @@ const OrderByUsers: React.FC = () => {
                                         <Typography fontWeight="bold">Số thẻ:</Typography>
                                         <Typography>{selectedRow.createdBy?.salaryCode}</Typography>
                                     </Grid>
-                                    {/* Chức vụ */}
+                                    {/* Chức danh */}
                                     <Grid item xs={12} sm={4}>
-                                        <Typography fontWeight="bold">Chức vụ:</Typography>
+                                        <Typography fontWeight="bold">Chức danh:</Typography>
                                         <Typography>{selectedRow.createdBy?.position?.name}</Typography>
                                     </Grid>
                                 </Grid>
@@ -443,9 +451,9 @@ const OrderByUsers: React.FC = () => {
                                         <Typography fontWeight="bold">Số thẻ:</Typography>
                                         <Typography>{selectedRow.assignedTo?.salaryCode}</Typography>
                                     </Grid>
-                                    {/* Chức vụ */}
+                                    {/* Chức danh */}
                                     <Grid item xs={12} sm={4}>
-                                        <Typography fontWeight="bold">Chức vụ:</Typography>
+                                        <Typography fontWeight="bold">Chức danh:</Typography>
                                         <Typography>{selectedRow.assignedTo?.position?.name}</Typography>
                                     </Grid>
                                 </Grid>

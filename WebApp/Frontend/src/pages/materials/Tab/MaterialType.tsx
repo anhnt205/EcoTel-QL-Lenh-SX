@@ -48,9 +48,12 @@ import { RoleEnum } from "../../../enums";
 import { ACCEPTED_PRODUCT_OPTIONS } from "../../../utils/const";
 import CustomDataGrid from "../../../components/Table/CustomDataGrid";
 import { parseAxiosError } from '../../../utils/handleApiError';
+import SearchInput from "../../../components/SearchInput";
 import dayjs from "dayjs";
-import { DatePicker, LocalizationProvider } from "@mui/x-date-pickers";
-import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { LocalizationProvider } from "@mui/x-date-pickers";
+import DatePicker from "../../../components/design/DatePicker";
+import { AdapterDayjs } from "../../../components/design/AdapterDayjs";
+import SearchSelectField from "../../../components/design/SearchSelectField";
 
 interface HistoryTimeSlot {
     id: string;
@@ -428,7 +431,7 @@ export default function MaterialType() {
                                     startIcon={<AddIcon />}
                                     onClick={() => handleOpen()}
                                 >
-                                    Thêm
+                                    Thêm mới
                                 </Button>
                                 <Button
                                     variant="contained"
@@ -457,37 +460,24 @@ export default function MaterialType() {
                                 },
                             }}
                         >
-                            <TextField
-                                fullWidth
-                                size="small"
-                                value={value}
+                            <SearchInput
                                 placeholder="Tìm kiếm theo tên vật liệu"
-                                onChange={(e) => setValue(e.target.value)}
-                                InputProps={{
-                                    endAdornment: (
-                                        <InputAdornment position="end">
-                                            <Search sx={{ fontSize: 24 }} />
-                                        </InputAdornment>
-                                    ),
-                                }}
-                            ></TextField>
-                            <TextField
-                                fullWidth
-                                select
+                                value={value}
+                                onChange={setValue}
+                            />
+                            <SearchSelectField
                                 size="small"
-                                value={selectedTimeSlot?.id || ""}
+                                value={String(selectedTimeSlot?.id || "")}
                                 label="Lọc theo thời gian"
-                                onChange={(e) => {
-                                    const slot = timeSlots.find((s) => s.id === e.target.value);
+                                onChange={(v) => {
+                                    const slot = timeSlots.find((s) => String(s.id) === v);
                                     if (slot) handleSelectSlot(slot);
                                 }}
-                            >
-                                {timeSlots.map((slot) => (
-                                    <MenuItem key={slot.id} value={slot.id}>
-                                        {`Từ ${dayjs(slot.startTime).format("DD/MM/YYYY")} - Đến ${dayjs(slot.endTime).format("DD/MM/YYYY")}`}
-                                    </MenuItem>
-                                ))}
-                            </TextField>
+                                options={timeSlots.map((slot) => ({
+                                    value: String(slot.id),
+                                    label: `Từ ${dayjs(slot.startTime).format("DD/MM/YYYY")} - Đến ${dayjs(slot.endTime).format("DD/MM/YYYY")}`,
+                                }))}
+                            />
 
                         </Box>
                         {user?.role === RoleEnum.ADMIN && (
@@ -528,7 +518,7 @@ export default function MaterialType() {
                                         variant="contained"
                                         startIcon={<UploadFile />}
                                     >
-                                        Tải lên excel
+                                        Tải lên (Excel)
                                     </Button>
                                 </label>
                                 <Button
@@ -537,7 +527,7 @@ export default function MaterialType() {
                                     startIcon={<Download />}
                                     onClick={() => exportExcel.mutate()}
                                 >
-                                    Tải xuống
+                                    Tải xuống (Excel)
                                 </Button>
                             </Box>
                         )}
@@ -561,20 +551,15 @@ export default function MaterialType() {
                                         error={formik.touched.name && Boolean(formik.errors.name)}
                                         helperText={formik.touched.name && formik.errors.name}
                                     />
-                                    <TextField
-                                        fullWidth
-                                        select
-                                        id="acceptedProduct"
-                                        name="acceptedProduct"
+                                    <SearchSelectField
+                                        clearable
                                         label="Sản phẩm nghiệm thu"
-                                        value={formik.values.acceptedProduct ?? ''}
-                                        onChange={formik.handleChange}
+                                        value={String(formik.values.acceptedProduct ?? '')}
+                                        onChange={(v) => formik.setFieldValue("acceptedProduct", v)}
                                         error={formik.touched.acceptedProduct && Boolean(formik.errors.acceptedProduct)}
-                                        helperText={formik.touched.acceptedProduct && formik.errors.acceptedProduct}
-                                    >
-                                        <MenuItem value="Đất">Đất</MenuItem>
-                                        <MenuItem value="Than">Than</MenuItem>
-                                    </TextField>
+                                        helperText={formik.touched.acceptedProduct && (formik.errors.acceptedProduct as string | undefined)}
+                                        options={[{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }]}
+                                    />
                                     {/* <FieldArray
                                         name="valueHistory"
                                         render={({ push, remove }) => (

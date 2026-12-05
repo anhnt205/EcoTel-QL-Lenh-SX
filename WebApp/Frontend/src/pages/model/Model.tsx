@@ -32,8 +32,9 @@ import { showConfirmAlert, showErrorAlert, showSuccessAlert } from '../../compon
 import CustomDataGrid from '../../components/Table/CustomDataGrid';
 import { GridRowModel } from '@mui/x-data-grid';
 import dayjs, { Dayjs } from 'dayjs';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import { LocalizationProvider } from "@mui/x-date-pickers";
+import DatePicker from "../../components/design/DatePicker";
+import { AdapterDayjs } from "../../components/design/AdapterDayjs";
 import ModelEditor from './ModelEditor';
 import { Table, TableColumnsType } from 'antd';
 
@@ -253,7 +254,7 @@ const Models: React.FC = () => {
                 <Typography>Mô hình xe</Typography>
             </Breadcrumbs>
 
-            <Typography variant="h3" color={"blue"} mt={3}>Mô hình xe</Typography>
+            <Typography variant="h3" color="brand.title" mt={3}>Mô hình xe</Typography>
             {/* Nút Lưu và Bảng Dữ liệu */}
             <Box sx={{ mb: 3, mt: 3 }}>
                 <Accordion sx={{ mb: 2 }} expanded={expanded}>

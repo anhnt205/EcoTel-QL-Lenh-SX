@@ -53,4 +53,7 @@ const Shiftreport = new mongoose.Schema(
   },
 );
 
+// Tra báo cáo ca theo lệnh (chốt thiết bị báo cáo ca, khôi phục lệnh cũ) — thiếu chỉ mục thì quét toàn bộ bảng mỗi lệnh.
+Shiftreport.index({ orderId: 1 });
+
 module.exports = mongoose.model("ShiftReport", Shiftreport);

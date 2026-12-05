@@ -1,16 +1,15 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import api from "../config/api.config";
 import { useAtom } from "jotai";
 import { useQuery } from "@tanstack/react-query";
 import {
-  AppBar,
-  Toolbar,
   IconButton,
   Typography,
   Box,
   Avatar,
   Badge,
   Tooltip,
+  ButtonBase,
   Menu,
   MenuItem,
   Button,
@@ -47,6 +46,7 @@ import {
   Category,
   WorkOutline,
   Dashboard,
+  Settings,
 } from "@mui/icons-material";
 import { ChartNoAxesCombined, ClipboardPaste, MonitorCog } from "lucide-react";
 import { userAtom } from "../atoms/userAtoms";
@@ -54,6 +54,17 @@ import { useLocation, useNavigate } from "react-router-dom";
 import ChangePassword from "../components/Modal/ChangePassword";
 import Profile from "../components/Modal/Profile";
 import { RoleEnum } from "../enums";
+import { ThemeProvider, alpha } from "@mui/material/styles";
+import { appFontTheme, uiSansTheme, UI_FONT } from "../theme/uiTheme";
+import { brandAccent, brandHeaderBg, brandNavy, brandOnColor, useBranding } from "../branding/BrandingProvider";
+import { LEGACY_BACKEND, TK_EMBED } from "../config/features";
+import { allowModule, showModule } from "../permissions/access";
+import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
+import ThongKeNav from "./ThongKeNav";
+import HeaderBanner from "./HeaderBanner";
+import SideNav from "./SideNav";
+import { useHeaderCollapsed } from "./headerCollapse";
+import { setHeaderBottom } from "./headerMetrics";
 
 export default function Header() {
   const navigate = useNavigate();
@@ -63,7 +74,50 @@ export default function Header() {
     null,
   );
   const theme = useTheme();
+  // Logo, tên phần mềm, tên công ty và màu chủ đạo lấy từ Hệ thống > Cấu hình giao diện
+  const branding = useBranding();
+  const HDR_BLUE = brandAccent(theme.palette.primary.main);
+  const HDR_BG = brandHeaderBg(theme.palette.primary.main); // nền thanh trên: đúng màu chủ đạo đã chọn
+  const HDR_FG = brandOnColor(HDR_BG); // chữ + biểu tượng trên thanh trên (trắng, hoặc tối nếu nền quá sáng)
+  const HDR_NAVY = brandNavy(theme.palette.primary.main); // sắc đậm cho biểu tượng ảnh đại diện
   const isMobile = useMediaQuery(theme.breakpoints.down("lg"));
+  // Banner phần mềm (màn rộng): tự thu khi lăn chuột xuống để nhường chỗ cho nội dung, chỉ giữ thanh menu.
+  //  - Trang cuộn cả trang: header dính với `top` = -chiều cao banner => banner cuộn trôi đi, thanh menu dính lại.
+  //  - Khung nhúng Thống kê (không cuộn cả trang): Thống kê báo "tk:header" => banner co về 0 (xem headerCollapse.ts).
+  const headerCollapsed = useHeaderCollapsed();
+  const bannerInnerRef = useRef<HTMLDivElement>(null);
+  const [bannerH, setBannerH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = bannerInnerRef.current;
+    if (!el) {
+      setBannerH(null);
+      return;
+    }
+    const measure = () => setBannerH(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isMobile]);
+  const bannerVisibleH = bannerH === null ? null : headerCollapsed ? 0 : bannerH;
+  // Đo mép dưới của header đang hiển thị để thanh menu dọc (SideNav) bám theo: đổi khi banner co/giãn (ResizeObserver),
+  // khi trang cuộn làm banner trôi đi (scroll) và khi đổi cỡ cửa sổ.
+  const headerElRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = headerElRef.current;
+    if (!el) return;
+    const measure = () => setHeaderBottom(Math.max(0, Math.round(el.getBoundingClientRect().bottom)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openProfile, setOpenProfile] = useState(false);
   const [openChangePassword, setOpenChangePassword] = useState(false);
@@ -90,18 +144,18 @@ export default function Header() {
 
   const handleLogout = () => {
     localStorage.removeItem("token");
+    // phiên Thống kê nhúng (nếu có) cũng phải bỏ, tránh người sau dùng nhầm token cũ
+    try { sessionStorage.removeItem("token_portal"); } catch { /* bỏ qua */ }
     setUser(null);
     navigate("/login");
   };
   const menuItems = [
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "safety-measures", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Biện pháp an toàn",
       icon: <Security fontSize="small" />,
       path: "/safetyMeasures",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER].includes(
-      user?.role,
-    ) && {
+    allowModule(user, "device-vehicles", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && {
       text: "Thiết bị",
       icon: <Construction fontSize="small" />,
       path: "#",
@@ -112,131 +166,187 @@ export default function Header() {
         { text: "Thông tin máy", path: "/machines" },
       ],
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "travel-logs", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Cung độ",
       icon: <Route fontSize="small" />,
       path: "/travelLog",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER].includes(
-      user?.role,
-    ) && {
+    allowModule(user, "models", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && {
       text: "Mô hình xe",
       icon: <DirectionsCar fontSize="small" />,
       path: "/models",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "materials", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Vật liệu",
       icon: <Terrain fontSize="small" />,
       path: "/materials",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "locations", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Điểm đổ tải",
       icon: <LocationOn fontSize="small" />,
       path: "/locations",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER].includes(
-      user?.role,
-    ) && {
+    allowModule(user, "users", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && {
       text: "Cán bộ nhân viên",
       icon: <People fontSize="small" />,
       path: "/users",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "jobs", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Công việc",
       icon: <Work fontSize="small" />,
       path: "/jobs",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
-      text: "Chức danh nghề nghiệp",
+    allowModule(user, "positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
+      text: "Chức danh",
       icon: <BadgeIcon fontSize="small" />,
       path: "/positions",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER].includes(
-      user?.role,
-    ) && {
+    !LEGACY_BACKEND && allowModule(user, "official-positions", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
+      text: "Chức vụ",
+      icon: <BadgeIcon fontSize="small" />,
+      path: "/official-positions",
+    },
+    allowModule(user, "departments", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && {
       text: "Đơn vị",
       icon: <Business fontSize="small" />,
       path: "/departments",
     },
-    [RoleEnum.ADMIN, RoleEnum.MANAGER].includes(user?.role) && {
+    allowModule(user, "tk-shifts", [RoleEnum.ADMIN, RoleEnum.MANAGER]) && {
       text: "Ca làm việc",
       icon: <AccessTime fontSize="small" />,
       path: "/shifts",
     },
-  ].filter(Boolean);
+  ]
+    .filter(Boolean)
+    // Khi Thống kê là gốc danh mục (REACT_APP_TK_EMBED): ẩn các mục danh mục đã
+    // chuyển sang Thống kê — đơn vị, chức danh, ca (cả mục "Phân loại/Chủng loại
+    // thiết bị" trong submenu Thiết bị). Màn vận hành xe/máy vẫn giữ.
+    .map((it: any) =>
+      TK_EMBED && it?.submenu
+        ? {
+            ...it,
+            submenu: it.submenu.filter(
+              (s: any) => !CATALOG_PATHS_MOVED_TO_TK.includes(s.path),
+            ),
+          }
+        : it,
+    )
+    .filter(
+      (it: any) => !(TK_EMBED && CATALOG_PATHS_MOVED_TO_TK.includes(it?.path)),
+    );
+
+
+  // ---- Lớp trình bày theo ảnh mẫu: thanh trên xanh đậm + hàng tab trắng ----
+  const isActive = (path: string) => location.pathname === path;
+  const catalogActive = menuItems.some(
+    (it: any) =>
+      it &&
+      (it.path === location.pathname ||
+        it.submenu?.some((s: any) => s.path === location.pathname)),
+  );
+  const displayName = user?.fullName || user?.username || "";
+  const navBtnSx = (active: boolean) => ({
+    height: 54,
+    px: TK_EMBED ? 1.25 : 2,
+    gap: 0.5,
+    borderRadius: 0,
+    textTransform: "none",
+    fontSize: TK_EMBED ? 14 : 15,
+    fontWeight: 600,
+    whiteSpace: "nowrap",
+    color: active ? HDR_BLUE : "#334155",
+    bgcolor: active ? alpha(HDR_BLUE, 0.1) : "transparent",
+    borderBottom: `3px solid ${active ? HDR_BLUE : "transparent"}`,
+    "&:hover": { bgcolor: active ? alpha(HDR_BLUE, 0.1) : "#f6f8fb" },
+    "& .MuiButton-startIcon": { mr: 0.75, color: HDR_BLUE },
+  });
+
 
   return (
-    <>
+    <ThemeProvider theme={uiSansTheme}>
       <Box
+        ref={headerElRef}
         sx={{
-          background:
-            "linear-gradient(to right, #0b109aff, #709727ff, #644921ff, #0b109aff)",
-          color: "white",
-          py: 2,
-          px: 3,
+          position: "sticky",
+          top: bannerVisibleH === null ? 0 : -bannerVisibleH,
+          zIndex: (t) => t.zIndex.appBar,
+          fontFamily: UI_FONT,
         }}
       >
-        <Box
-          display="flex"
-          justifyContent="center"
-          alignItems={"center"}
-          gap={2}
-        >
-          <img
-            src="/image/logo.png"
-            style={{ width: 100, height: 100 }}
-            alt="logo"
-          />
-          <Box>
-            <Typography
-              variant="h6"
-              sx={{
-                fontWeight: "bold",
-                fontSize: {
-                  md: 30,
-                  xs: 18,
-                },
-              }}
-              textAlign={"center"}
-            >
-              HỆ THỐNG QUẢN LÝ ĐIỀU PHỐI VÀ SỬ DỤNG MÁY MÓC THIẾT BỊ
-            </Typography>
-            <Typography
-              variant="h5"
-              textAlign={"center"}
-              sx={{
-                fontWeight: "bold",
-                mt: 1,
-                fontSize: { xs: 14, md: 22 },
-              }}
-            >
-              CÔNG TY CP THAN CAO SƠN - KTV
-            </Typography>
-            <Box
-              display="flex"
-              alignItems="center"
-              justifyContent={"center"}
-              sx={{ mt: 1.5, gap: 4 }}
-            >
-              <Box display="flex" alignItems="center" gap={0.5}>
-                <Typography variant="body1">
-                  Điện thoại: 024.35180141
-                </Typography>
-              </Box>
-              <Box display="flex" alignItems="center" gap={0.5}>
-                <Typography variant="body1">Fax: 024.38510724</Typography>
-              </Box>
-            </Box>
+        {/* Màn rộng: banner theo ảnh mẫu (logo, tên công ty, tên hệ thống, ảnh toà nhà). */}
+        {!isMobile && (
+          <Box
+            sx={{
+              overflow: "hidden",
+              height: bannerVisibleH === null ? "auto" : bannerVisibleH,
+              transition: "height .25s ease",
+            }}
+          >
+            <div ref={bannerInnerRef}>
+              <HeaderBanner
+                logoUrl={branding.logoUrl}
+                hasCustomLogo={branding.hasCustomLogo}
+                title={branding.loginTitle}
+                companyName={branding.companyName}
+                baseColor={HDR_BG}
+                hasCustomColor={branding.hasCustomColor}
+                textColor={HDR_FG}
+                compact={TK_EMBED}
+                rightSlot={
+                  TK_EMBED ? (
+                    <>
+                      <Tooltip
+                        title={`Thông báo${notificationCount ? ` (${notificationCount} chưa đọc)` : ""}`}
+                      >
+                        <IconButton color="inherit" onClick={() => navigate("/notifications")}>
+                          <Badge variant="dot" color="error" invisible={!notificationCount} overlap="circular">
+                            <Notifications />
+                          </Badge>
+                        </IconButton>
+                      </Tooltip>
+                      <ButtonBase
+                        onClick={(e) => setAvatarAnchorEl(e.currentTarget)}
+                        sx={{
+                          gap: 1,
+                          px: 1,
+                          py: 0.5,
+                          borderRadius: "999px",
+                          color: HDR_FG,
+                          "&:hover": { bgcolor: alpha(HDR_FG, 0.12) },
+                        }}
+                      >
+                        <Avatar
+                          src={url}
+                          sx={{ width: 34, height: 34, bgcolor: "#fff", color: "#0a4db6" }}
+                        />
+                        <Typography sx={{ fontSize: 13, fontWeight: 700, fontFamily: "Arial, Helvetica, sans-serif" }}>{displayName}</Typography>
+                        <ExpandMore fontSize="small" />
+                      </ButtonBase>
+                    </>
+                  ) : undefined
+                }
+              />
+            </div>
           </Box>
-        </Box>
-      </Box>
+        )}
 
-      <AppBar position="sticky">
-        <Toolbar sx={{ justifyContent: "space-between" }}>
-          {isMobile ? (
+        {/* Thanh trên GỌN (60px): logo + tên hệ thống + chuông + tài khoản. Màn hẹp thêm nút mở ngăn kéo; màn rộng nhúng Thống kê thì menu nằm ở thanh dọc bên trái (không banner lớn, không menu ngang) để nhường chỗ cho nội dung */}
+        {isMobile && (
+        <Box
+          sx={{
+            bgcolor: HDR_BG,
+            color: HDR_FG,
+            display: "flex",
+            alignItems: "center",
+            gap: { xs: 1, lg: 2 },
+            px: { xs: 1.5, lg: 3 },
+            minHeight: { xs: 56, lg: 60 },
+          }}
+        >
+          {isMobile && (
             <>
               <IconButton color="inherit" onClick={() => setDrawerOpen(true)}>
-                <MenuOpen sx={{ fontSize: 40 }} />
+                <MenuOpen sx={{ fontSize: 30 }} />
               </IconButton>
               <Drawer
                 anchor="left"
@@ -244,6 +354,7 @@ export default function Header() {
                 onClose={() => setDrawerOpen(false)}
               >
                 <List sx={{ width: 280 }}>
+                  {showModule(user, "dashboard") && (
                   <ListItem
                     button
                     onClick={() => {
@@ -256,6 +367,8 @@ export default function Header() {
                     </ListItemIcon>
                     <ListItemText primary="Tổng quan" />
                   </ListItem>
+                  )}
+                  {showModule(user, "orders") && (
                   <ListItem
                     button
                     onClick={() => {
@@ -268,7 +381,8 @@ export default function Header() {
                     </ListItemIcon>
                     <ListItemText primary="Lệnh sản xuất" />
                   </ListItem>
-                  {[RoleEnum.MANAGER].includes(user?.role) && (
+                  )}
+                  {allowModule(user, "my-tasks", [RoleEnum.MANAGER]) && (
                     <ListItem
                       button
                       onClick={() => {
@@ -282,7 +396,7 @@ export default function Header() {
                       <ListItemText primary="Công việc của tôi" />
                     </ListItem>
                   )}
-                  {menuItems.map((item: any) => {
+                  {!TK_EMBED && menuItems.map((item: any) => {
                     if (!item) return null;
                     if (item.submenu) {
                       return (
@@ -318,11 +432,14 @@ export default function Header() {
                       </ListItem>
                     );
                   })}
-                  {[
-                    RoleEnum.ADMIN,
-                    RoleEnum.MANAGER,
-                    RoleEnum.DISPATCHER,
-                  ].includes(user?.role) && (
+                  {TK_EMBED && (
+                    <ThongKeNav
+                      user={user}
+                      variant="drawer"
+                      onNavigate={() => setDrawerOpen(false)}
+                    />
+                  )}
+                  {allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
                     <ListItem
                       button
                       onClick={() => {
@@ -336,7 +453,7 @@ export default function Header() {
                       <ListItemText primary="Báo cáo" />
                     </ListItem>
                   )}
-                  {[RoleEnum.ADMIN].includes(user?.role) && (
+                  {allowModule(user, "system", [RoleEnum.ADMIN]) && (
                     <ListItem
                       button
                       onClick={() => {
@@ -353,64 +470,158 @@ export default function Header() {
                 </List>
               </Drawer>
             </>
-          ) : (
-            <Box display="flex" gap={2} maxWidth="xl" justifyContent="center">
+          )}
+          <img
+            src={branding.logoUrl}
+            alt="logo"
+            style={{
+              width: 40,
+              height: 40,
+              objectFit: "contain",
+              // logo mặc định là huy hiệu tròn; logo tuỳ chỉnh có thể chữ nhật nên không cắt tròn
+              borderRadius: branding.hasCustomLogo ? 6 : "50%",
+            }}
+          />
+          {!isMobile && (
+            <Box
+              sx={{ width: "1px", height: 30, bgcolor: alpha(HDR_FG, 0.28) }}
+            />
+          )}
+          <Box
+            sx={{ minWidth: 0 }}
+            title="Điện thoại: 024.35180141 · Fax: 024.38510724"
+          >
+            <Typography
+              noWrap
+              sx={{
+                fontSize: { xs: 13, lg: 17 },
+                fontWeight: 800,
+                letterSpacing: 0.3,
+                lineHeight: 1.25,
+              }}
+            >
+              {branding.headerTitle}
+            </Typography>
+            <Typography
+              noWrap
+              sx={{
+                fontSize: { xs: 11, lg: 12.5 },
+                color: alpha(HDR_FG, 0.82),
+                lineHeight: 1.3,
+              }}
+            >
+              {branding.companyName}
+            </Typography>
+          </Box>
+          <Box sx={{ flex: 1 }} />
+
+          {/* Thông báo + tài khoản (giữ nguyên chức năng cũ) */}
+          <Tooltip
+            title={`Thông báo${notificationCount ? ` (${notificationCount} chưa đọc)` : ""}`}
+          >
+            <IconButton color="inherit" onClick={() => navigate("/notifications")}>
+              <Badge
+                variant="dot"
+                color="error"
+                invisible={!notificationCount}
+                overlap="circular"
+              >
+                <Notifications />
+              </Badge>
+            </IconButton>
+          </Tooltip>
+          <Box
+            sx={{ width: "1px", height: 30, bgcolor: alpha(HDR_FG, 0.28) }}
+          />
+          <Tooltip title="Tài khoản">
+            <ButtonBase
+              onClick={(e) => setAvatarAnchorEl(e.currentTarget)}
+              sx={{
+                gap: 1,
+                px: 1,
+                py: 0.5,
+                borderRadius: "10px",
+                color: HDR_FG,
+                "&:hover": { bgcolor: alpha(HDR_FG, 0.1) },
+              }}
+            >
+              <Avatar
+                src={url}
+                sx={{ width: 34, height: 34, bgcolor: "#e2e8f0", color: HDR_NAVY }}
+              />
+              {!isMobile && (
+                <Typography sx={{ fontSize: 14, fontWeight: 700 }}>
+                  {displayName}
+                </Typography>
+              )}
+              <ExpandMore fontSize="small" />
+            </ButtonBase>
+          </Tooltip>
+        </Box>
+        )}
+
+        {/* Hàng tab điều hướng (màn rộng); màn hẹp dùng ngăn kéo ở trên */}
+        {!isMobile && !TK_EMBED && (
+          <Box
+            sx={{
+              bgcolor: "#fff",
+              borderBottom: "1px solid #e5e9f0",
+              boxShadow: "0 1px 2px rgba(15,23,42,.05)",
+              px: 3,
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+            }}
+          >
+            {/* Các mục menu: tự xuống dòng khi nhiều; chuông + tài khoản luôn ở góc phải hàng đầu */}
+            {/* Nhúng Thống kê: hàng nút menu ngang hiện khi CHƯA kéo; khi đã kéo (banner thu) thì ẩn, chỉ còn thanh dọc (SideNav) + chuông/tài khoản */}
+            <Box sx={{ display: "flex", alignItems: "stretch", gap: 0.5, flexWrap: "nowrap", flex: 1, minWidth: 0 }}>
+            {showModule(user, "dashboard") && (
+            <Button
+              color="inherit"
+              startIcon={<Dashboard />}
+              sx={navBtnSx(isActive("/"))}
+              onClick={() => navigate("/")}
+            >
+              Tổng quan
+            </Button>
+            )}
+            {showModule(user, "orders") && (
+            <Button
+              color="inherit"
+              startIcon={<ClipboardPaste size={20} style={{ color: "inherit" }} />}
+              sx={navBtnSx(isActive("/orders"))}
+              onClick={() => navigate("/orders")}
+            >
+              Lệnh sản xuất
+            </Button>
+            )}
+            {allowModule(user, "my-tasks", [RoleEnum.MANAGER]) && (
               <Button
                 color="inherit"
-                startIcon={<Dashboard />}
-                sx={{
-                  fontSize: 20,
-                  borderBottom:
-                    location.pathname === "/" ? "5px solid red" : "",
-                }}
-                onClick={() => navigate("/")}
+                startIcon={<WorkOutline />}
+                sx={navBtnSx(isActive("/orderByUsers"))}
+                onClick={() => navigate("/orderByUsers")}
               >
-                Tổng quan
+                Công việc của tôi
               </Button>
-              <Button
-                color="inherit"
-                startIcon={<ClipboardPaste style={{ color: "inherit" }} />}
-                sx={{
-                  fontSize: 20,
-                  borderBottom:
-                    location.pathname === "/orders" ? "5px solid red" : "",
-                }}
-                onClick={() => navigate("/orders")}
-              >
-                Lệnh sản xuất
-              </Button>
-              {[RoleEnum.MANAGER].includes(user?.role) && (
+            )}
+            {!TK_EMBED && menuItems.length > 0 && (
+              <>
                 <Button
                   color="inherit"
-                  startIcon={<WorkOutline />}
-                  sx={{
-                    fontSize: 20,
-                    borderBottom:
-                      location.pathname === "/orderByUsers"
-                        ? "5px solid red"
-                        : "",
-                  }}
-                  onClick={() => navigate("/orderByUsers")}
+                  sx={navBtnSx(catalogActive)}
+                  onClick={(e) => setMenuAnchorEl(e.currentTarget)}
+                  startIcon={<Category />}
+                  endIcon={<ExpandMore />}
                 >
-                  Công việc của tôi
+                  Danh mục
                 </Button>
-              )}
-              {menuItems.length > 0 && (
-                <>
-                  <Button
-                    color="inherit"
-                    sx={{ fontSize: 20 }}
-                    onClick={(e) => setMenuAnchorEl(e.currentTarget)}
-                    startIcon={<Category />}
-                    endIcon={<ExpandMore />}
-                  >
-                    Danh mục
-                  </Button>
-                  <Menu
-                    anchorEl={menuAnchorEl}
-                    open={Boolean(menuAnchorEl)}
-                    onClose={() => setMenuAnchorEl(null)}
-                  >
+                <Menu
+                  anchorEl={menuAnchorEl}
+                  open={Boolean(menuAnchorEl)}
+                  onClose={() => setMenuAnchorEl(null)}
+                >
                     {menuItems.map((item: any) => {
                       if (!item) return null;
                       if (item.submenu) {
@@ -443,7 +654,7 @@ export default function Header() {
                           sx={{
                             borderLeft:
                               location.pathname === item.path
-                                ? "4px solid red"
+                                ? `4px solid ${HDR_BLUE}`
                                 : "4px solid transparent",
                             display: "flex",
                             gap: 1.5,
@@ -461,67 +672,101 @@ export default function Header() {
                         </MenuItem>
                       );
                     })}
-                  </Menu>
-                </>
-              )}
-              {[RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER].includes(
-                user?.role,
-              ) && (
-                <Button
-                  color="inherit"
-                  startIcon={
-                    <ChartNoAxesCombined style={{ color: "inherit" }} />
-                  }
-                  sx={{
-                    fontSize: 20,
-                    borderBottom:
-                      location.pathname === "/reports" ? "5px solid red" : "",
-                  }}
-                  onClick={() => navigate("/reports")}
-                >
-                  Báo cáo
-                </Button>
-              )}
-              {[RoleEnum.ADMIN].includes(user?.role) && (
-                <Button
-                  color="inherit"
-                  startIcon={<MonitorCog style={{ color: "inherit" }} />}
-                  sx={{
-                    fontSize: 20,
-                    borderBottom:
-                      location.pathname === "/system" ? "5px solid red" : "",
-                  }}
-                  onClick={() => navigate("/system")}
-                >
-                  Hệ thống
-                </Button>
-              )}
-            </Box>
-          )}
-
-          {/* Avatar, thông báo giữ nguyên */}
-          <Box display="flex" alignItems="center" gap={2}>
-            <Tooltip title="Thông báo">
-              <IconButton
+                </Menu>
+              </>
+            )}
+            {TK_EMBED && (
+              <ThongKeNav user={user} variant="bar" navBtnSx={navBtnSx} />
+            )}
+            {allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
+              <Button
                 color="inherit"
-                onClick={() => navigate("/notifications")}
+                startIcon={<ChartNoAxesCombined size={20} style={{ color: "inherit" }} />}
+                sx={navBtnSx(isActive("/reports"))}
+                onClick={() => navigate("/reports")}
               >
-                <Badge badgeContent={notificationCount} color="error">
-                  <Notifications />
-                </Badge>
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="Tài khoản">
-              <IconButton onClick={(e) => setAvatarAnchorEl(e.currentTarget)}>
-                <Avatar src={url} sx={{ bgcolor: "white" }} />
-              </IconButton>
-            </Tooltip>
+                Báo cáo
+              </Button>
+            )}
+            </Box>
+
+            {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, pl: 1, ml: "auto", alignSelf: "flex-start", height: 54, flexShrink: 0 }}>
+              {allowModule(user, "system", [RoleEnum.ADMIN]) && (
+                <Tooltip title="Hệ thống">
+                  <IconButton
+                    onClick={() => navigate("/system")}
+                    aria-label="Hệ thống"
+                    sx={{
+                      color: HDR_BLUE,
+                      bgcolor: isActive("/system") ? alpha(HDR_BLUE, 0.12) : "transparent",
+                    }}
+                  >
+                    <Settings />
+                  </IconButton>
+                </Tooltip>
+              )}
+              <Tooltip
+                title={`Thông báo${notificationCount ? ` (${notificationCount} chưa đọc)` : ""}`}
+              >
+                <IconButton onClick={() => navigate("/notifications")} sx={{ color: HDR_BLUE }}>
+                  <Badge
+                    variant="dot"
+                    color="error"
+                    invisible={!notificationCount}
+                    overlap="circular"
+                  >
+                    <Notifications />
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+              <Box sx={{ width: "1px", height: 34, bgcolor: "#dbe2ec" }} />
+              <Tooltip title="Tài khoản">
+                <ButtonBase
+                  onClick={(e) => setAvatarAnchorEl(e.currentTarget)}
+                  sx={{
+                    gap: 1,
+                    px: 1,
+                    py: 0.5,
+                    borderRadius: "10px",
+                    color: "#1e293b",
+                    "&:hover": { bgcolor: "#f6f8fb" },
+                  }}
+                >
+                  <Avatar
+                    src={url || branding.logoUrl}
+                    sx={{ width: 38, height: 38, bgcolor: "#e2e8f0", color: HDR_NAVY }}
+                  />
+                  <Typography sx={{ fontSize: 14, fontWeight: 700 }}>
+                    {displayName}
+                  </Typography>
+                  <ExpandMore fontSize="small" />
+                </ButtonBase>
+              </Tooltip>
+            </Box>
+          </Box>
+        )}
+
+        {/* Màn rộng + nhúng Thống kê: thanh menu DỌC bên trái LUÔN hiện (không còn menu ngang), đứng cố định ngay dưới thanh trên; MainLayout chừa lề trái cho nội dung */}
+        {!isMobile && TK_EMBED && (
+          <SideNav
+            user={user}
+            displayName={displayName}
+            avatarSrc={url || branding.logoUrl}
+            notificationCount={notificationCount}
+            onBell={() => navigate("/notifications")}
+            onAccount={(el) => setAvatarAnchorEl(el)}
+            showAccount={headerCollapsed}
+          />
+        )}
+
             <Popover
               open={Boolean(avatarAnchorEl)}
               anchorEl={avatarAnchorEl}
               onClose={() => setAvatarAnchorEl(null)}
-              anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-              transformOrigin={{ vertical: "top", horizontal: "right" }}
+              // tài khoản nằm ở banner (xuống dưới, căn phải); khi banner thu thì nằm ở CHÂN thanh dọc (bung lên trên)
+              anchorOrigin={!isMobile && TK_EMBED && headerCollapsed ? { vertical: "top", horizontal: "right" } : { vertical: "bottom", horizontal: "right" }}
+              transformOrigin={!isMobile && TK_EMBED && headerCollapsed ? { vertical: "bottom", horizontal: "left" } : { vertical: "top", horizontal: "right" }}
             >
               <Box padding={2} display="flex" flexDirection="column" gap={1}>
                 <Typography variant="h6" align="center">
@@ -587,14 +832,16 @@ export default function Header() {
                 ))}
               </MenuList>
             </Popover>
-          </Box>
-        </Toolbar>
-        <ChangePassword
-          open={openChangePassword}
-          setOpen={setOpenChangePassword}
-        />
-        <Profile open={openProfile} setOpen={setOpenProfile} />
-      </AppBar>
-    </>
+
+        {/* Đổi mật khẩu / thông tin cá nhân giữ nguyên theme gốc */}
+        <ThemeProvider theme={appFontTheme}>
+          <ChangePassword
+            open={openChangePassword}
+            setOpen={setOpenChangePassword}
+          />
+          <Profile open={openProfile} setOpen={setOpenProfile} />
+        </ThemeProvider>
+      </Box>
+    </ThemeProvider>
   );
 }

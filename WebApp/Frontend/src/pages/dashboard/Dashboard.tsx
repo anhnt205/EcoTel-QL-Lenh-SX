@@ -1,34 +1,48 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-    Grid,
-    Box,
-    Paper,
-} from '@mui/material';
-import {
-    Construction,
-    Business as DepartmentIcon,
-    DirectionsCar,
-    Person2 as PersonIcon,
-} from '@mui/icons-material';
+import { Box, IconButton, Tab, Tabs, useMediaQuery } from '@mui/material';
+import { DarkModeOutlined, LightModeOutlined } from '@mui/icons-material';
+import { ThemeProvider } from '@mui/material/styles';
 import api from '../../config/api.config';
-import GoogleMap from './GoogleMap';
-import OrderAnalysic from './OrderAnalysic';
-import DeviceAnalysic from './DeviceAnalysis';
-import ProductionAnalysic from './ProductionAnalysic';
-import SummaryCard from './SummaryCard';
-import SummaryCardDevice from './SummaryCardDevice';
+import uiTheme from '../../theme/uiTheme';
+import OverviewGlobe from './OverviewGlobe';
+import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
+import ExcavatorBoard from './ExcavatorBoard';
+import { OverviewThemeProvider } from './overviewTheme';
 import { DeviceTypeEnum } from '../../enums';
+import { NO_BOARD_SHEET } from '../../config/features';
+
+const MIN_PAGE_HEIGHT = 560;
+const TAB_KEY = 'dpmm.overview.tab';
+type OverviewTab = 'globe' | 'board';
+
+const readTab = (): OverviewTab => {
+    if (NO_BOARD_SHEET) return 'globe'; // backend cũ chưa có API Bảng điều hành
+    try {
+        return localStorage.getItem(TAB_KEY) === 'board' ? 'board' : 'globe';
+    } catch {
+        return 'globe';
+    }
+};
 
 const DashBoard: React.FC = () => {
-    const [tabIndex, setTabIndex] = useState(0);
+    // Hai tab của Tổng quan: "Dashboard" (quả cầu 3D + 5 bảng, cái đang có; mã tab nội bộ vẫn là 'globe') và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
+    const [tab, setTab] = useState<OverviewTab>(readTab);
+    const changeTab = (t: OverviewTab) => {
+        setTab(t);
+        try {
+            localStorage.setItem(TAB_KEY, t);
+        } catch {
+            /* bộ nhớ trình duyệt bị chặn: vẫn đổi được trong phiên này */
+        }
+    };
 
-    const { data: departments = [], isLoading: isLoadingDepartments } = useQuery({
+    const { data: departments = [] } = useQuery({
         queryKey: ['departments'],
         queryFn: () => api.get('/departments').then(res => res.data.data),
     });
 
-    const { data: userCount = 0, isLoading: isLoadingUsers } = useQuery({
+    const { data: userCount = 0 } = useQuery({
         queryKey: ['userCount'],
         queryFn: () => api.get('/users/count').then(res => res.data.data),
     });
@@ -65,73 +79,119 @@ const DashBoard: React.FC = () => {
         [devices, oldestDepartmentIds]
     );
 
+    const machineDevices = useMemo(
+        () => filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.MACHINE),
+        [filteredDevices]
+    );
+    const vehicleDevices = useMemo(
+        () => filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.VEHICLE),
+        [filteredDevices]
+    );
+
+    // Màn rộng: cả trang vừa khít khung nhìn (không cuộn) — chiều cao = phần còn lại dưới thanh tiêu đề.
+    const fitPage = useMediaQuery('(min-width:1200px)');
+    const rootRef = useRef<HTMLDivElement>(null);
+    const [pageHeight, setPageHeight] = useState<number | undefined>(undefined);
+
+    useLayoutEffect(() => {
+        if (!fitPage) {
+            setPageHeight(undefined);
+            return;
+        }
+        const measure = () => {
+            const el = rootRef.current;
+            if (!el) return;
+            const top = el.getBoundingClientRect().top + window.scrollY;
+            // 4px = phần đệm còn lại của MainLayout sau khi trang bù lề âm.
+            setPageHeight(Math.max(MIN_PAGE_HEIGHT, window.innerHeight - top - 4));
+        };
+        measure();
+        window.addEventListener('resize', measure);
+        return () => window.removeEventListener('resize', measure);
+    }, [fitPage]);
+
+    // Thanh tiêu đề (banner) có thể đổi chiều cao khi ảnh/phông tải xong → đo lại sau khi tải trang.
+    useEffect(() => {
+        if (!fitPage) return;
+        const t = setTimeout(() => window.dispatchEvent(new Event('resize')), 600);
+        return () => clearTimeout(t);
+    }, [fitPage]);
+
     return (
-        <Box sx={{ p: 4, bgcolor: '#f5f7fa', minHeight: '100vh' }}>
-            <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                    <SummaryCardDevice
-                        title="Thông tin máy"
-                        value={filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.MACHINE).length}
-                        icon={<Construction />}
-                        color="#e4d52cff"
-                        data={filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.MACHINE)}
-                        type={DeviceTypeEnum.MACHINE}
-                    />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                    <SummaryCardDevice
-                        title="Thông tin xe"
-                        value={filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.VEHICLE).length}
-                        icon={<DirectionsCar />}
-                        color="#f34f21ff"
-                        data={filteredDevices.filter((d: any) => d.category?.group === DeviceTypeEnum.VEHICLE)}
-                        type={DeviceTypeEnum.VEHICLE}
-                    />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                    <SummaryCard
-                        title="Đơn vị"
-                        value={departments.length}
-                        icon={<DepartmentIcon />}
-                        color="#4caf50"
-                        type="department"
-                    />
-                </Grid>
-                <Grid item xs={12} sm={6}>
-                    <SummaryCard
-                        title="Nhân viên"
-                        value={userCount}
-                        icon={<PersonIcon />}
-                        color="#2196f3"
-                        type="user"
-                    />
-                </Grid>
-            </Grid>
-            <Box mt={6}>
-                {tabIndex === 0 && (
-                    <Box>
-                        <Grid container spacing={4}>
-                            <Grid item xs={12}>
-                                <Paper sx={{ borderRadius: 3, p: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                                    <OrderAnalysic departments={departments} />
-                                </Paper>
-                            </Grid>
-                            <Grid item xs={12}>
-                                <Paper sx={{ borderRadius: 3, p: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                                    <ProductionAnalysic departments={departments} />
-                                </Paper>
-                            </Grid>
-                            <Grid item xs={12}>
-                                <Paper sx={{ borderRadius: 3, p: 3, boxShadow: '0 4px 20px rgba(0,0,0,0.05)' }}>
-                                    <DeviceAnalysic departments={departments} />
-                                </Paper>
-                            </Grid>
-                        </Grid>
+        <ThemeProvider theme={uiTheme}>
+            <OverviewThemeProvider>
+                {({ p, toggle }) => (
+                    /* Bù lại padding 24px của MainLayout để trang tận dụng được bề ngang/dọc */
+                    <Box
+                        ref={rootRef}
+                        sx={{
+                            bgcolor: p.pageBg,
+                            transition: 'background-color .25s',
+                            m: -2.5,
+                            p: 1.25,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 1,
+                            boxSizing: 'border-box',
+                            height: pageHeight,
+                            overflow: pageHeight ? 'hidden' : 'visible',
+                        }}
+                    >
+                        {/* Thanh chọn tab (+ nút sáng/tối khi đang ở Bảng điều hành; ở tab Quả cầu nút này nằm trong khung đồng hồ) */}
+                        <Box sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1 }}>
+                            {!NO_BOARD_SHEET && (
+                            <Tabs
+                                value={tab}
+                                onChange={(_, v: OverviewTab) => changeTab(v)}
+                                aria-label="Chế độ xem Tổng quan"
+                                sx={{
+                                    minHeight: 34,
+                                    '& .MuiTabs-indicator': { bgcolor: p.accent },
+                                    '& .MuiTab-root': { minHeight: 34, py: 0.25, textTransform: 'none', fontFamily: 'Arial, Helvetica, sans-serif', fontWeight: 700, fontSize: 13, color: p.muted },
+                                    '& .Mui-selected': { color: `${p.accent} !important` },
+                                }}
+                            >
+                                <Tab value="globe" label="Dashboard" />
+                                <Tab value="board" label="Bảng điều hành" />
+                            </Tabs>
+                            )}
+                            <Box sx={{ flex: 1 }} />
+                            {tab === 'board' && (
+                                <IconButton size="small" onClick={toggle} aria-label="Đổi nền sáng/tối" title="Đổi nền sáng/tối" sx={{ color: p.accent }}>
+                                    {p.mode === 'dark' ? <LightModeOutlined fontSize="small" /> : <DarkModeOutlined fontSize="small" />}
+                                </IconButton>
+                            )}
+                        </Box>
+                        {tab === 'globe' ? (
+                            <>
+                                {/* Quả cầu 3D: thẻ đơn vị chạy quanh, sản lượng nổi ở giữa */}
+                                <Box sx={{ flex: 1, minHeight: 0 }}>
+                                    <OverviewGlobe
+                                        machineCount={machineDevices.length}
+                                        vehicleCount={vehicleDevices.length}
+                                        departmentCount={departments.length}
+                                        userCount={userCount}
+                                    />
+                                </Box>
+                                {/* Hàng bảng bên dưới: bấm vào bảng để xem chi tiết */}
+                                <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>
+                                    <OverviewPanels
+                                        departments={departments}
+                                        machineDevices={machineDevices}
+                                        vehicleDevices={vehicleDevices}
+                                        userCount={userCount}
+                                    />
+                                </Box>
+                            </>
+                        ) : (
+                            <Box sx={{ flex: 1, minHeight: 520 }}>
+                                <ExcavatorBoard />
+                            </Box>
+                        )}
                     </Box>
                 )}
-                {tabIndex === 1 && <GoogleMap />}
-            </Box>
-        </Box>
+            </OverviewThemeProvider>
+        </ThemeProvider>
     );
 };
 

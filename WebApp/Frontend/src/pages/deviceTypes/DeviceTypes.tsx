@@ -40,6 +40,8 @@ import DeviceTypeService from "../../services/deviceTypeService";
 import { RoleEnum } from "../../enums";
 import CustomDataGrid from "../../components/Table/CustomDataGrid";
 import { DEVICE_TYPE_OPTIONS } from "../../utils/const";
+import SearchInput from "../../components/SearchInput";
+import SearchSelectField from "../../components/design/SearchSelectField";
 
 const DeviceTypes: React.FC = () => {
     const [open, setOpen] = useState(false);
@@ -215,7 +217,7 @@ const DeviceTypes: React.FC = () => {
             <Box
                 sx={{ display: "flex", justifyContent: "space-between", mb: 3, mt: 3 }}
             >
-                <Typography variant="h3" color={"blue"}>
+                <Typography variant="h3" color="brand.title">
                     Phân loại thiết bị
                 </Typography>
             </Box>
@@ -267,7 +269,7 @@ const DeviceTypes: React.FC = () => {
                                     startIcon={<AddIcon />}
                                     onClick={() => handleOpen()}
                                 >
-                                    Thêm
+                                    Thêm mới
                                 </Button>
                                 <Button
                                     variant="contained"
@@ -280,20 +282,11 @@ const DeviceTypes: React.FC = () => {
                             </Box>
                         )}
                         <Box sx={{ display: "flex", flex: 1, width: "100%" }}>
-                            <TextField
-                                fullWidth
-                                size="small"
-                                value={value}
+                            <SearchInput
                                 placeholder="Tìm kiếm theo tên loại thiết bị"
-                                onChange={(e) => setValue(e.target.value)}
-                                InputProps={{
-                                    endAdornment: (
-                                        <InputAdornment position="end">
-                                            <Search sx={{ fontSize: 24 }} />
-                                        </InputAdornment>
-                                    ),
-                                }}
-                            ></TextField>
+                                value={value}
+                                onChange={setValue}
+                            />
                         </Box>
                     </Box>
                 </AccordionSummary>
@@ -314,21 +307,14 @@ const DeviceTypes: React.FC = () => {
                                     error={formik.touched.name && Boolean(formik.errors.name)}
                                     helperText={formik.touched.name && formik.errors.name}
                                 />
-                                <TextField
-                                    fullWidth
-                                    id="group"
-                                    select
-                                    name="group"
+                                <SearchSelectField
                                     label="Nhóm thiết bị"
-                                    value={formik.values.group}
-                                    onChange={formik.handleChange}
+                                    value={String(formik.values.group ?? "")}
+                                    onChange={(v) => formik.setFieldValue("group", v)}
                                     error={formik.touched.group && Boolean(formik.errors.group)}
-                                    helperText={formik.touched.group && formik.errors.group}
-                                >
-                                    {DEVICE_TYPE_OPTIONS.map(o => (
-                                        <MenuItem key={o.label} value={o.value}>{o.label}</MenuItem>
-                                    ))}
-                                </TextField>
+                                    helperText={formik.touched.group && (formik.errors.group as string | undefined)}
+                                    options={DEVICE_TYPE_OPTIONS.map((o) => ({ value: String(o.value), label: String(o.label) }))}
+                                />
                             </Box>
                         </Box>
                     </DialogContent>

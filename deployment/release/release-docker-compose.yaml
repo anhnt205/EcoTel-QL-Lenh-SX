@@ -68,6 +68,8 @@ services:
     stdin_open: true
     environment:
       - TZ=Asia/Ho_Chi_Minh
+      # Khoá dữ liệu (2026-12-05): lệnh hoàn thành chốt thông tin, quá 48 giờ khoá lệnh/báo chuyến/báo công, chỉ admin mở khoá
+      - ORDER_FREEZE_ENABLED=true
     volumes:
       # For development only, to synced src code to container
       # - ./Backend:/usr/src/app
@@ -87,7 +89,9 @@ services:
         max-file: "30"
 
   ktv_db:
-    image: mongo
+    # GHIM phiên bản (2026-12-05): trước đây `image: mongo` + start-app.sh luôn `docker compose pull` nên mỗi lần deploy có thể kéo
+    # Mongo mới hơn lên dữ liệu thật. Đây đúng là ảnh đang chạy (mongod v9.0.2, FCV 8.0); muốn nâng cấp Mongo phải làm có chủ ý.
+    image: mongo@sha256:bac22ea7710d774103dcad3ec8ac13cba1eb378f488e3ce8a6b3a1adf2ba9dcc
     container_name: ktv_mongo_db
     restart: always
     env_file:

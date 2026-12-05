@@ -1,44 +1,20 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Box,
-  Button,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   IconButton,
-  Paper,
   Typography,
   TextField,
   MenuItem,
   Autocomplete,
   InputAdornment,
   Grid,
-  Checkbox,
-  AccordionDetails,
-  AccordionSummary,
-  Accordion,
-  Breadcrumbs,
   LinearProgress,
-  ListItemText,
 } from "@mui/material";
-import {
-  Add as AddIcon,
-  Edit as EditIcon,
-  Delete as DeleteIcon,
-  Visibility,
-  VisibilityOff,
-  UploadFile,
-  Close,
-  InfoOutlined,
-  Download,
-  Search,
-  ResetTv,
-} from "@mui/icons-material";
+import { Visibility, VisibilityOff } from "@mui/icons-material";
 import { useFormik } from "formik";
 import api from "../../config/api.config";
 import { Department, Position, User } from "../../types";
-import { DataGrid, GridColDef, GridToolbar } from "@mui/x-data-grid";
 import { useAtom } from "jotai";
 import { userAtom } from "../../atoms/userAtoms";
 import imageCompression from "browser-image-compression";
@@ -52,44 +28,48 @@ import { StyledPopper } from "../../ui/poppers";
 import { userValidationSchema } from "../../utils/validation";
 import UserService from "../../services/userService";
 import PositionService from "../../services/positionService";
+import UserAccessInfo from "../../components/permissions/UserAccessInfo";
+import { LEGACY_BACKEND } from "../../config/features";
 import DepartmentService from "../../services/departmentService";
 import { RoleEnum } from "../../enums";
-import { ROLE_TYPE_OPTIONS } from "../../utils/const";
 import { parseAxiosError } from "../../utils/handleApiError";
 import ImageUploadBox from "../../components/ImageUploadBox";
+import { DesignListView, type DesignColumn } from "../../components/design/DesignListView";
+import DesignModal from "../../components/design/DesignModal";
+import MultiRowModal, { type MRField, type MRRow } from "../../components/design/MultiRowModal";
+import { useDraftResume } from "../../lib/useDraft";
+import DIcon from "../../components/design/DIcon";
 
+/** Danh mục Cán bộ nhân viên — bảng/cửa sổ theo thiết kế (cùng giao diện danh mục Thống kê). */
 const Users: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [history, setHistory] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [selectedUsers, setSelectedUsers] = useState<string[]>([]);
-  const [value, setValue] = useState("");
   const [department, setDepartment] = useState("");
   const [active, setActive] = useState("");
   const [avatar, setAvatar] = useState("");
   const queryClient = useQueryClient();
   const [user] = useAtom(userAtom);
+  const isAdmin = user?.role === RoleEnum.ADMIN;
 
   const [showPassword, setShowPassword] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const formRef = useRef<HTMLDivElement>(null);
   const handleTogglePassword = () => {
     setShowPassword((prev) => !prev);
   };
 
-  const { data: users = [], isLoading } = useQuery({
-    queryKey: ["users", value, department, active],
+  // Lọc theo đơn vị ở máy chủ; tìm kiếm và lọc cột ở trình duyệt
+  const { data: users = [], isLoading, refetch } = useQuery({
+    queryKey: ["users", "", department],
     queryFn: () =>
       UserService.getAll({
-        q: value,
+        q: "",
         department: department,
       }),
   });
-  const filteredOrders = React.useMemo(() => {
+  const filteredUsers = React.useMemo(() => {
     if (!active) return users;
-    return users.filter(
-      (o: User) => o.active === (active === "true" ? true : false),
-    );
+    return users.filter((o: User) => o.active === (active === "true"));
   }, [users, active]);
 
   const { data: positions = [] } = useQuery({
@@ -100,6 +80,13 @@ const Users: React.FC = () => {
     queryKey: ["departments"],
     queryFn: DepartmentService.getAll,
   });
+  // Chức vụ ăn theo Chức danh (danh mục Chức danh, 2026-11-30): chức danh -> chức vụ, dùng cho khối Phân quyền của form
+  const officialOfPosition = (positionId?: string): { id: string; name: string } | null => {
+    const p: any = (positions as any[]).find((x) => String(x._id) === String(positionId ?? ""));
+    const op = p?.officialPosition;
+    if (!op) return null;
+    return typeof op === "object" ? { id: String(op._id), name: String(op.name ?? "") } : { id: String(op), name: "" };
+  };
 
   const createMutation = useMutation({
     mutationFn: UserService.create,
@@ -173,6 +160,22 @@ const Users: React.FC = () => {
       showErrorAlert(error.response.data.message || error.message || "Lỗi");
     },
   });
+  // Nút bật/tắt "Dùng Thống kê" (2026-11-30) — chỉ admin; ghi qua API phân quyền riêng
+  const toggleThongKe = useMutation({
+    mutationFn: async ({ id, enabled }: { id: string; enabled: boolean }) =>
+      (await api.put(`/permissions/users/${id}/thong-ke-access`, { enabled })).data,
+    onSuccess: (_d, v) => {
+      // 2026-12-01 (chủ dự án: "khi ấn tắt nó vẫn hiện"): cập nhật NGAY dòng trong bộ nhớ đệm rồi mới tải lại từ máy chủ
+      queryClient.setQueriesData({ queryKey: ["users"] }, (old: unknown) =>
+        Array.isArray(old) ? old.map((u: any) => (u?._id === v.id ? { ...u, thongKeAccess: v.enabled } : u)) : old,
+      );
+      queryClient.invalidateQueries({ queryKey: ["users"], refetchType: "all" });
+      showSuccessAlert(v.enabled ? "Đã bật quyền dùng Thống kê" : "Đã tắt quyền dùng Thống kê");
+    },
+    onError: (error: any) => {
+      showErrorAlert(error?.response?.data?.message || error?.message || "Lỗi");
+    },
+  });
   const resetMutation = useMutation({
     mutationFn: UserService.resetPass,
     onSuccess: () => {
@@ -189,9 +192,7 @@ const Users: React.FC = () => {
     mutationFn: UserService.delete,
     onSuccess: (message) => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
-      setSelectedUsers([]);
       showSuccessAlert(message || "Xóa thành công");
-      handleClose();
     },
     onError: (error: any) => {
       showErrorAlert(error.response.data.message || error.message || "Lỗi");
@@ -247,46 +248,64 @@ const Users: React.FC = () => {
       });
       setAvatar(user.avatar);
     } else {
+      // Thêm mới: cửa sổ dạng bảng nhiều dòng (đồng bộ các danh mục khác); Chỉnh sửa vẫn dùng biểu mẫu đầy đủ (ảnh đại diện, quyền riêng)
       setSelectedUser(null);
       formik.resetForm();
+      setCreateOpen(true);
+      return;
     }
-    setExpanded(true);
     setOpen(true);
-    setTimeout(() => {
-      if (formRef.current) {
-        formRef.current.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }
-    }, 500);
   };
 
   const handleClose = () => {
     setOpen(false);
     setSelectedUser(null);
     setAvatar("");
-    setExpanded(false);
     formik.resetForm();
   };
 
-  const handleDelete = () => {
-    if (selectedUsers.length === 0) {
+    // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
+    const resumeRef = useRef<{ ids?: string[] } | null>(null);
+    const tryResume = () => {
+        const r = resumeRef.current;
+        if (!r) return;
+        if (!r.ids) {
+            resumeRef.current = null;
+            handleOpen();
+            return;
+        }
+        const rec = (users as any[]).find((x) => r.ids!.includes(String(x._id)));
+        if (!rec) return; // danh sách chưa tải xong — thử lại khi có dữ liệu
+        resumeRef.current = null;
+        handleOpen(rec);
+    };
+    useDraftResume(
+        (k) => k === "users" || k.startsWith("users:edit:"),
+        (rid) => {
+            resumeRef.current = { ids: rid ? String(rid).split(",") : undefined };
+            tryResume();
+        },
+    );
+    useEffect(tryResume, [users]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleDelete = (rows: any[]) => {
+    // không xóa tài khoản quản trị hệ thống
+    const ids = rows.filter((r) => r.role !== RoleEnum.ADMIN).map((r) => r._id);
+    if (ids.length === 0) {
       showErrorAlert("Không tìm thấy bản ghi cần xóa");
       return;
     }
-    showConfirmAlert(`Bạn có muốn xóa ${selectedUsers.length} bản ghi?`).then(
-      (result) => {
-        if (result.isConfirmed) {
-          deleteMutation.mutate(selectedUsers);
-        }
-      },
-    );
+    showConfirmAlert(`Bạn có muốn xóa ${ids.length} bản ghi?`).then((result) => {
+      if (result.isConfirmed) {
+        deleteMutation.mutate(ids);
+      }
+    });
   };
 
   const handleImageUpload = async (
     file: File,
     type: "avatar" | "signature",
+    onKey?: (fileKey: string) => void,
   ) => {
     try {
       const resizedFile = await imageCompression(file, {
@@ -312,8 +331,9 @@ const Users: React.FC = () => {
       }
       setAvatar(fileKey);
       formik.setFieldValue("avatar", fileKey);
+      onKey?.(fileKey);
     } catch (err) {
-      // ✅ Không set key nếu có lỗi bất kỳ bước nào
+      // Không set key nếu có lỗi bất kỳ bước nào
       showErrorAlert(
         err instanceof Error
           ? err.message
@@ -322,708 +342,305 @@ const Users: React.FC = () => {
     }
   };
 
-  const userColumns: GridColDef[] = [
-    {
-      field: "fullName",
-      headerName: "Họ tên",
-      flex: 1,
-      minWidth: 150,
-      headerAlign: "center",
-    },
-    {
-      field: "salaryCode",
-      headerName: "Thẻ lương",
-      align: "center",
-      minWidth: 150,
-      resizable: true,
-      headerAlign: "center",
-    },
-    {
-      field: "username",
-      headerName: "Tài khoản",
-      flex: 1,
-      minWidth: 150,
-      headerAlign: "center",
-    },
-    {
-      field: "gender",
-      headerName: "Giới tính",
-      minWidth: 120,
-      headerAlign: "center",
-      align: "center",
-    },
-    {
-      field: "phone",
-      headerName: "Số điện thoại",
-      minWidth: 150,
-      headerAlign: "center",
-      align: "center",
-    },
-    {
-      field: "email",
-      headerName: "Email",
-      minWidth: 150,
-      headerAlign: "center",
-      align: "center",
-    },
-    {
-      field: "position",
-      headerName: "Chức danh, nghề nghiệp",
-      renderCell: (params: any) => params?.row?.position?.name || "",
-      minWidth: 250,
-      headerAlign: "center",
-    },
-    {
-      field: "department",
-      headerName: "Đơn vị",
-      renderCell: (params: any) => {
-        const dept = params?.row?.department;
-        return typeof dept === "object" && dept !== null
-          ? dept.name
-          : "Chưa có";
+  const columns = useMemo<DesignColumn<any>[]>(
+    () => ([
+      { key: "fullName", label: "Họ tên", width: 200, value: (r) => String(r.fullName ?? "") },
+      { key: "salaryCode", label: "Thẻ lương", width: 120, value: (r) => String(r.salaryCode ?? "") },
+      { key: "username", label: "Tài khoản", width: 150, value: (r) => String(r.username ?? "") },
+      { key: "gender", label: "Giới tính", width: 100, value: (r) => String(r.gender ?? "") },
+      { key: "phone", label: "Số điện thoại", width: 140, value: (r) => String(r.phone ?? "") },
+      { key: "email", label: "Email", width: 210, value: (r) => String(r.email ?? "") },
+      { key: "position", label: "Chức danh, nghề nghiệp", width: 220, value: (r) => r?.position?.name || "" },
+      // ăn theo chức danh (không chọn riêng ở đây)
+      { key: "officialPosition", label: "Chức vụ", width: 170, value: (r) => r?.position?.officialPosition?.name || "" },
+      {
+        key: "department",
+        label: "Đơn vị",
+        width: 200,
+        value: (r) => (typeof r.department === "object" && r.department !== null ? r.department.name : "Chưa có"),
       },
-      minWidth: 250,
-      flex: 1,
-      headerAlign: "center",
-    },
-    {
-      field: "role",
-      headerName: "Phân quyền",
-      width: 150,
-      headerAlign: "center",
-      renderCell: (params) => (
-        <Typography>
-          {params.row.role === RoleEnum.ADMIN
-            ? "Quản trị hệ thống"
-            : params.row.role === RoleEnum.DISPATCHER
-              ? "Điều hành sản xuất"
-              : params.row.role === RoleEnum.MANAGER
-                ? "Quản lý"
-                : "Nhân viên"}
-        </Typography>
-      ),
-    },
-    {
-      field: "active",
-      headerName: "Trạng thái",
-      width: 100,
-      headerAlign: "center",
-      align: "center",
-      renderCell: (params) => (
-        <Checkbox
-          checked={params.row?.active}
-          onChange={(e) =>
-            updateMutation.mutate({
-              _id: params.row?._id,
-              active: e.target.checked,
-            })
-          }
-        />
-      ),
-    },
-    {
-      field: "info",
-      headerName: "Xem",
-      width: 60,
-      headerAlign: "center",
-      renderCell: (params) => (
-        <>
-          <IconButton
-            color="info"
-            onClick={() => {
-              setSelectedUser(params.row);
-              setHistory(true);
-            }}
-          >
-            <InfoOutlined />
-          </IconButton>
-        </>
-      ),
-      sortable: false,
-      filterable: false,
-    },
-    {
-      field: "edit",
-      headerName: "Sửa",
-      width: 60,
-      headerAlign: "center",
-      renderCell: (params) => (
-        <>
-          <IconButton
-            color="primary"
-            onClick={async () => {
-              if (open) {
-                const result = await showConfirmAlert(
-                  "Bạn đang cập nhật một mục. Nếu tiếp tục chỉnh sửa, dữ liệu hiện tại sẽ bị ghi đè. Bạn có chắc chắn muốn tiếp tục?",
-                );
-                if (result.isConfirmed) {
-                  handleOpen(params.row);
-                }
-              } else {
-                handleOpen(params.row);
-              }
-            }}
-          >
-            <EditIcon />
-          </IconButton>
-        </>
-      ),
-      sortable: false,
-      filterable: false,
-    },
-    {
-      field: "resetpass",
-      headerName: "Reset MK",
-      width: 100,
-      headerAlign: "center",
-      renderCell: (params) => (
-        <>
-          <IconButton
-            color="primary"
-            onClick={async () => {
-              const result = await showConfirmAlert(
-                `Bạn có muốn reset mật khẩu cho người dùng ${params.row?.username}?`,
-              );
-              if (result.isConfirmed) {
-                resetMutation.mutate(params.row._id);
-              }
-            }}
-          >
-            <ResetTv />
-          </IconButton>
-        </>
-      ),
-      sortable: false,
-      filterable: false,
-    },
-  ];
-  const visibleColumns =
-    user?.role === RoleEnum.ADMIN
-      ? userColumns
-      : userColumns.filter(
-          (col: GridColDef) =>
-            col.field !== "resetpass" &&
-            col.field !== "active" &&
-            col.field !== "edit",
-        );
+      // 2026-11-30 (chủ dự án: "xóa giúp tôi cột phân quyền"): bỏ cột vai trò — phân quyền theo Phòng ban → Chức vụ → Tài khoản (Hệ thống)
+      {
+        key: "active",
+        label: "Trạng thái",
+        width: 130,
+        value: (r) => (r.active ? "Hoạt động" : "Không hoạt động"),
+        render: (r) =>
+          isAdmin ? (
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+              <input
+                className="checkbox"
+                type="checkbox"
+                checked={!!r.active}
+                onChange={(e) => updateMutation.mutate({ _id: r._id, active: e.target.checked })}
+              />
+              {r.active ? "Hoạt động" : "Tạm dừng"}
+            </label>
+          ) : r.active ? (
+            "Hoạt động"
+          ) : (
+            "Không hoạt động"
+          ),
+      },
+      // 2026-11-30 (chủ dự án: "tôi active tài khoản nào thì tài khoản đó mới vào được PM thống kê", "cho nút tắt bật"):
+      // nút bật/tắt quyền dùng phần mềm Thống kê — mặc định tắt; quản trị viên luôn vào được.
+      {
+        key: "thongKeAccess",
+        label: "Phần mềm Thống kê",
+        width: 140,
+        value: (r) => (r.role === RoleEnum.ADMIN || r.thongKeAccess ? "Có" : "Không"),
+        render: (r) =>
+          r.role === RoleEnum.ADMIN ? (
+            <span title="Quản trị viên luôn được dùng phần mềm Thống kê">Luôn có</span>
+          ) : isAdmin ? (
+            // 2026-12-01 (chủ dự án): chữ cạnh ô là VIỆC SẼ LÀM khi bấm — đang tick (đang được dùng) thì "Tắt", chưa tick thì "Bật"
+            <label
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: toggleThongKe.isPending ? "wait" : "pointer" }}
+              title={r.thongKeAccess ? "Đang được dùng phần mềm Thống kê — bấm để tắt" : "Chưa được dùng phần mềm Thống kê — bấm để bật"}
+            >
+              <input
+                className="checkbox"
+                type="checkbox"
+                checked={!!r.thongKeAccess}
+                disabled={toggleThongKe.isPending}
+                onChange={(e) => toggleThongKe.mutate({ id: r._id, enabled: e.target.checked })}
+              />
+              {r.thongKeAccess ? "Tắt" : "Bật"}
+            </label>
+          ) : r.thongKeAccess ? (
+            "Có"
+          ) : (
+            "Không"
+          ),
+      },
+    ] as DesignColumn<any>[]).filter((c) => !LEGACY_BACKEND || (c.key !== "thongKeAccess" && c.key !== "officialPosition")), // backend cũ chưa có Chức vụ / quyền Thống kê
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isAdmin],
+  );
+
+  const saving = createMutation.isPending || updateMutation.isPending;
+
+  // Cột của bảng Thêm mới nhiều dòng
+  const ownDepartmentId = (user as any)?.department?._id ? String((user as any).department._id) : "";
+  const createFields = useMemo<MRField[]>(
+    () => [
+      { key: "username", label: "Tên đăng nhập", required: true, width: 160 },
+      { key: "password", label: "Mật khẩu", required: true, type: "password", width: 150 },
+      { key: "fullName", label: "Họ tên", required: true, width: 200 },
+      { key: "gender", label: "Giới tính", type: "select", width: 110, options: [{ value: "Nam", label: "Nam" }, { value: "Nữ", label: "Nữ" }] },
+      { key: "salaryCode", label: "Mã thẻ lương", required: true, width: 130 },
+      { key: "email", label: "Email", width: 200 },
+      { key: "phone", label: "Số điện thoại", width: 140 },
+      { key: "position", label: "Chức danh", required: true, type: "select", width: 240, options: (positions as Position[]).map((p) => ({ value: p._id, label: p.name })) },
+      {
+        key: "department",
+        label: "Đơn vị",
+        required: true,
+        type: "select",
+        width: 200,
+        disabled: user?.role === RoleEnum.MANAGER,
+        options: (departments as Department[]).map((d: any) => ({ value: d._id, label: d.name })),
+      },
+      // 2026-11-30: bỏ ô "Vai trò (quyền cơ bản)" — tài khoản mới mặc định nhân viên, quyền theo Chức vụ (Hệ thống → Phân quyền)
+    ],
+    [positions, departments, user?.role],
+  );
+  // Chỉnh sửa: cùng các cột như Thêm mới (trừ Mật khẩu); cán bộ quản trị hệ thống không đổi vai trò
+  const editFields = useMemo<MRField[]>(
+    () =>
+      createFields
+        .filter((f) => f.key !== "password")
+        .filter((f) => f.key !== "role"),
+    [createFields, selectedUser?.role],
+  );
+  const idOf = (v: any): string => (v !== null && typeof v === "object" ? String(v._id ?? "") : String(v ?? ""));
+  const editRows = useMemo<MRRow[] | null>(
+    () =>
+      selectedUser
+        ? [
+            {
+              __id: String(selectedUser._id),
+              username: String(selectedUser.username ?? ""),
+              fullName: String(selectedUser.fullName ?? ""),
+              gender: String(selectedUser.gender ?? ""),
+              salaryCode: String(selectedUser.salaryCode ?? ""),
+              email: String((selectedUser as any).email ?? ""),
+              phone: String((selectedUser as any).phone ?? ""),
+              position: idOf((selectedUser as any).position),
+              department: idOf((selectedUser as any).department),
+              // vai trò không còn sửa ở đây (2026-11-30)
+              avatar: String((selectedUser as any).avatar ?? ""),
+            },
+          ]
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedUser?._id],
+  );
+  const createDefaults = useMemo(() => (ownDepartmentId ? { department: ownDepartmentId } : undefined), [ownDepartmentId]);
+  const countActive = users.filter((o: User) => o.active).length;
 
   return (
-    <Box>
-      <Breadcrumbs aria-label="breadcrumb">
-        <Typography>Danh mục</Typography>
-        <Typography>Người dùng</Typography>
-      </Breadcrumbs>
-      <Box
-        sx={{ display: "flex", justifyContent: "space-between", mb: 3, mt: 3 }}
-      >
-        <Typography variant="h3" color={"blue"}>
-          Người dùng
-        </Typography>
-      </Box>
-      <Accordion expanded={expanded} ref={formRef}>
-        <AccordionSummary
-          expandIcon={<></>}
-          aria-controls="panel1-content"
-          id="panel1-header"
-          sx={{
-            backgroundColor: "white",
-            "&.Mui-focusVisible": {
-              backgroundColor: "white",
-            },
-          }}
-        >
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2,
-              alignItems: "center",
-              width: "100%",
-              flexDirection: {
-                xs: "column",
-                md: "row",
-              },
-            }}
-          >
-            {user?.role === RoleEnum.ADMIN && (
-              <Box
-                display="flex"
-                gap={2}
-                sx={{
-                  flexDirection: {
-                    xs: "column",
-                    md: "row",
-                  },
-                  width: {
-                    xs: "100%", // Group này chiếm 100% khi xếp dọc
-                    md: "auto",
-                  },
+    <DesignListView
+      trail={["Danh mục", "Đơn vị"]}
+      title="Cán bộ nhân viên"
+      description="Quản lý tài khoản, đơn vị, chức danh và phân quyền của cán bộ nhân viên"
+      noun="cán bộ nhân viên"
+      rows={filteredUsers}
+      getId={(r: any) => r._id}
+      columns={columns}
+      loading={isLoading}
+      onRefresh={() => refetch()}
+      onAdd={isAdmin ? () => handleOpen() : undefined}
+      onEdit={isAdmin ? (r) => handleOpen(r) : undefined}
+      onView={(r) => {
+        setSelectedUser(r);
+        setHistory(true);
+      }}
+      onDelete={isAdmin ? handleDelete : undefined}
+      isRowSelectable={(r) => r.role !== RoleEnum.ADMIN}
+      onImport={isAdmin ? (file) => {
+        const formData = new FormData();
+        formData.append("file", file);
+        importFile.mutate(formData);
+      } : undefined}
+      isImporting={isUploading}
+      onExport={isAdmin ? () => exportExcel.mutate() : undefined}
+      extraRowActions={
+        isAdmin
+          ? (r: any) => (
+              <button
+                className="row-action copy"
+                title="Reset mật khẩu"
+                onClick={async () => {
+                  const result = await showConfirmAlert(
+                    `Bạn có muốn reset mật khẩu cho người dùng ${r?.username}?`,
+                  );
+                  if (result.isConfirmed) {
+                    resetMutation.mutate(r._id);
+                  }
                 }}
               >
-                <Button
-                  variant="contained"
-                  startIcon={<AddIcon />}
-                  onClick={() => handleOpen()}
-                >
-                  Thêm
-                </Button>
-                <Button
-                  variant="contained"
-                  startIcon={<DeleteIcon />}
-                  color="error"
-                  onClick={handleDelete}
-                >
-                  Xóa
-                </Button>
-              </Box>
-            )}
-            <Box
-              flex={1}
-              sx={{
-                flexDirection: {
-                  xs: "column",
-                  md: "row",
-                },
-                width: {
-                  xs: "100%", // Group này chiếm 100% khi xếp dọc
-                  md: "auto",
-                },
-              }}
-            >
-              <Box sx={{ display: "flex", gap: 4 }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  value={value}
-                  placeholder="Tìm kiếm theo tên, mã thẻ lương cán bộ, nhân viên"
-                  onChange={(e) => setValue(e.target.value)}
-                  InputProps={{
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Search sx={{ fontSize: 24 }} />
-                      </InputAdornment>
-                    ),
-                  }}
-                ></TextField>
-                {user?.role === RoleEnum.ADMIN && (
-                  <Autocomplete
-                    fullWidth
-                    size="small"
-                    options={departments}
-                    getOptionLabel={(option: Department) => option.code || ""}
-                    onChange={(event, newValue) => {
-                      setDepartment(newValue?._id || "");
-                    }}
-                    PopperComponent={StyledPopper}
-                    renderInput={(params) => (
-                      <TextField {...params} label="Tìm kiếm theo đơn vị" />
-                    )}
-                  />
-                )}
-              </Box>
-            </Box>
-            {user?.role === RoleEnum.ADMIN && (
-              <Box
-                display="flex"
-                gap={2}
-                sx={{
-                  flexDirection: {
-                    xs: "column",
-                    md: "row",
-                  },
-                  width: {
-                    xs: "100%", // Group này chiếm 100% khi xếp dọc
-                    md: "auto",
-                  },
-                }}
-              >
-                <input
-                  id="upload-excel"
-                  type="file"
-                  accept=".xlsx, .xls"
-                  style={{ display: "none" }}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) {
-                      const formData = new FormData();
-                      formData.append("file", file);
-                      importFile.mutate(formData);
-                    }
-                    e.target.value = "";
-                  }}
-                />
-
-                <label htmlFor="upload-excel">
-                  <Button
-                    fullWidth
-                    component="span"
-                    variant="contained"
-                    startIcon={<UploadFile />}
-                  >
-                    Tải lên excel
-                  </Button>
-                </label>
-                <Button
-                  component="span"
-                  variant="contained"
-                  startIcon={<Download />}
-                  onClick={() => exportExcel.mutate()}
-                >
-                  Tải xuống
-                </Button>
-              </Box>
-            )}
-          </Box>
-        </AccordionSummary>
-        <AccordionDetails>
-          <DialogTitle>
-            {selectedUser ? "Sửa người dùng" : "Thêm người dùng"}
-          </DialogTitle>
-          <DialogContent>
-            <Box component="form" onSubmit={formik.handleSubmit} sx={{ mt: 2 }}>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                <TextField
-                  fullWidth
-                  id="username"
-                  name="username"
-                  label="Tên đăng nhập"
-                  value={formik.values.username}
-                  onChange={formik.handleChange}
-                  error={
-                    formik.touched.username && Boolean(formik.errors.username)
-                  }
-                  helperText={formik.touched.username && formik.errors.username}
-                />
-                {!selectedUser && (
-                  <TextField
-                    fullWidth
-                    id="password"
-                    name="password"
-                    label="Mật khẩu"
-                    type={showPassword ? "text" : "password"}
-                    InputProps={{
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <IconButton onClick={handleTogglePassword} edge="end">
-                            {showPassword ? (
-                              <Visibility />
-                            ) : (
-                              <VisibilityOff />
-                            )}{" "}
-                          </IconButton>
-                        </InputAdornment>
-                      ),
-                    }}
-                    value={formik.values.password}
-                    onChange={formik.handleChange}
-                    error={
-                      formik.touched.password && Boolean(formik.errors.password)
-                    }
-                    helperText={
-                      formik.touched.password && formik.errors.password
-                    }
-                  />
-                )}
-                <TextField
-                  fullWidth
-                  id="fullName"
-                  name="fullName"
-                  label="Họ tên"
-                  value={formik.values.fullName}
-                  onChange={formik.handleChange}
-                  error={
-                    formik.touched.fullName && Boolean(formik.errors.fullName)
-                  }
-                  helperText={formik.touched.fullName && formik.errors.fullName}
-                />
-                <TextField
-                  fullWidth
-                  select
-                  id="gender"
-                  name="gender"
-                  label="Giới tính"
-                  value={formik.values.gender}
-                  onChange={formik.handleChange}
-                  error={formik.touched.gender && Boolean(formik.errors.gender)}
-                  helperText={formik.touched.gender && formik.errors.gender}
-                >
-                  <MenuItem value="Nam">Nam</MenuItem>
-                  <MenuItem value="Nữ">Nữ</MenuItem>
-                </TextField>
-                <TextField
-                  fullWidth
-                  id="salaryCode"
-                  name="salaryCode"
-                  label="Mã thẻ lương"
-                  value={formik.values.salaryCode}
-                  onChange={formik.handleChange}
-                  error={
-                    formik.touched.salaryCode &&
-                    Boolean(formik.errors.salaryCode)
-                  }
-                  helperText={
-                    formik.touched.salaryCode && formik.errors.salaryCode
-                  }
-                />
-                <TextField
-                  fullWidth
-                  id="email"
-                  name="email"
-                  label="Email"
-                  value={formik.values.email || ""}
-                  onChange={formik.handleChange}
-                  error={formik.touched.email && Boolean(formik.errors.email)}
-                  helperText={formik.touched.email && formik.errors.email}
-                />
-                <TextField
-                  fullWidth
-                  id="phone"
-                  name="phone"
-                  label="Số điện thoại"
-                  value={formik.values.phone || ""}
-                  onChange={formik.handleChange}
-                  error={formik.touched.phone && Boolean(formik.errors.phone)}
-                  helperText={formik.touched.phone && formik.errors.phone}
-                />
-                <Autocomplete
-                  fullWidth
-                  options={positions}
-                  getOptionLabel={(option: Position) => option.name || ""}
-                  value={
-                    positions.find(
-                      (d: Position) => d._id === formik.values.position,
-                    ) || null
-                  }
-                  onChange={(event, newValue) => {
-                    formik.setFieldValue("position", newValue?._id || "");
-                  }}
-                  PopperComponent={StyledPopper}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Chức danh, nghề nghiệp"
-                      error={
-                        formik.touched.position &&
-                        Boolean(formik.errors.position)
-                      }
-                      helperText={
-                        formik.touched.position &&
-                        typeof formik.errors.position === "string"
-                          ? formik.errors.position
-                          : ""
-                      }
-                    />
-                  )}
-                />
-                <Autocomplete
-                  fullWidth
-                  options={departments}
-                  getOptionLabel={(option: Department) => option.name || ""}
-                  value={
-                    departments.find(
-                      (p: any) =>
-                        p._id ===
-                        (user?.role === RoleEnum.MANAGER
-                          ? user?.department?._id
-                          : formik.values.department),
-                    ) || null
-                  }
-                  onChange={(event, newValue) => {
-                    formik.setFieldValue("department", newValue?._id || "");
-                  }}
-                  PopperComponent={StyledPopper}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Đơn vị"
-                      error={
-                        formik.touched.department &&
-                        Boolean(formik.errors.department)
-                      }
-                      helperText={
-                        formik.touched.department &&
-                        typeof formik.errors.department === "string"
-                          ? formik.errors.department
-                          : ""
-                      }
-                    />
-                  )}
-                />
-                <TextField
-                  fullWidth
-                  select
-                  id="role"
-                  name="role"
-                  label="Phân quyền"
-                  SelectProps={{
-                    displayEmpty: true,
-                    MenuProps: {
-                      style: {
-                        maxHeight: 300,
-                      },
-                    },
-                  }}
-                  value={formik.values.role || ""}
-                  onChange={formik.handleChange}
-                  error={formik.touched.role && Boolean(formik.errors.role)}
-                  helperText={formik.touched.role && formik.errors.role}
-                  disabled={selectedUser?.role === RoleEnum.ADMIN}
-                >
-                  {ROLE_TYPE_OPTIONS.map((i) => (
-                    <MenuItem
-                      key={i.label}
-                      value={i.label}
-                      hidden={user?.role !== RoleEnum.ADMIN}
-                    >
-                      {i.value}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <Grid container spacing={2}>
-                  <Grid item>
-                    <ImageUploadBox
-                      type="avatar"
-                      currentKey={avatar}
-                      onClear={() => {
-                        setAvatar("");
-                        formik.setFieldValue("avatar", "");
-                      }}
-                      onUpload={handleImageUpload}
-                    />
-                  </Grid>
-                </Grid>
-              </Box>
-            </Box>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={handleClose}>Hủy</Button>
-            <Button onClick={() => formik.handleSubmit()} variant="contained">
-              {selectedUser ? "Cập nhật" : "Thêm mới"}
-            </Button>
-          </DialogActions>
-        </AccordionDetails>
-      </Accordion>
-      {isUploading && (
-        <Box sx={{ mt: 2 }}>
-          {progress < 100 ? (
-            <>
-              <Typography variant="body2" align="center">
-                Đang tải lên... {progress}%
-              </Typography>
-              <LinearProgress variant="determinate" value={progress} />
-            </>
-          ) : (
-            <>
-              <Typography variant="body2" align="center">
-                Đang xử lý dữ liệu trên server...
-              </Typography>
-              <LinearProgress />
-            </>
+                <DIcon name="refresh" />
+              </button>
+            )
+          : undefined
+      }
+      toolbarSlot={
+        <>
+          <select className="select" aria-label="Lọc theo trạng thái" value={active} onChange={(e) => setActive(e.target.value)}>
+            <option value="">{`Tất cả (${users.length})`}</option>
+            <option value="true">{`Hoạt động (${countActive})`}</option>
+            <option value="false">{`Không hoạt động (${users.length - countActive})`}</option>
+          </select>
+          {/* 2026-12-01 "Cho xem mọi đơn vị" */ (
+            <select className="select" aria-label="Lọc theo đơn vị" value={department} onChange={(e) => setDepartment(e.target.value)}>
+              <option value="">Tất cả đơn vị</option>
+              {departments.map((d: Department) => (
+                <option key={d._id} value={d._id}>
+                  {d.code}
+                </option>
+              ))}
+            </select>
           )}
-        </Box>
-      )}
-      <Paper sx={{ width: "100%", overflowX: "auto", mt: 3 }}>
-        <Box display="flex" justifyContent={"space-between"}>
-          <Typography variant="h4">Bảng người dùng</Typography>
-          <Box
-            display="flex"
-            gap={2}
-            alignItems={"center"}
-            justifyContent="flex-end"
-          >
-            <Box display="flex" alignItems={"center"}>
-              <Checkbox
-                color="info"
-                name="status"
-                checked={active === ""}
-                onChange={() => setActive("")}
-              />
-              <ListItemText
-                primary={`Tất cả (${users.length})`}
-                sx={{ color: "blue" }}
-              />
-            </Box>
-            <Box display="flex" alignItems={"center"}>
-              <Checkbox
-                color="default"
-                name="status"
-                checked={active === "true"}
-                onChange={() => setActive("true")}
-              />
-              <ListItemText
-                primary={`Hoạt động (${users.filter((o: User) => o.active).length})`}
-                sx={{ color: "grey" }}
-              />
-            </Box>
-            <Box display="flex" alignItems={"center"}>
-              <Checkbox
-                color="default"
-                name="status"
-                checked={active === "false"}
-                onChange={() => setActive("false")}
-              />
-              <ListItemText
-                primary={`Không hoạt động (${users.filter((o: User) => !o.active).length})`}
-                sx={{ color: "grey" }}
-              />
-            </Box>
+        </>
+      }
+      belowToolbar={
+        isUploading ? (
+          <Box sx={{ mb: 2 }}>
+            {progress < 100 ? (
+              <>
+                <Typography variant="body2" align="center">
+                  Đang tải lên... {progress}%
+                </Typography>
+                <LinearProgress variant="determinate" value={progress} />
+              </>
+            ) : (
+              <>
+                <Typography variant="body2" align="center">
+                  Đang xử lý dữ liệu trên server...
+                </Typography>
+                <LinearProgress />
+              </>
+            )}
           </Box>
-        </Box>
-        <DataGrid
-          rows={filteredOrders}
-          columns={visibleColumns}
-          getRowId={(row) => row._id}
-          pageSizeOptions={[10, 20, 50]}
-          autoHeight
-          disableRowSelectionOnClick
-          checkboxSelection={user?.role === RoleEnum.ADMIN}
-          isRowSelectable={(params) => params.row.role !== RoleEnum.ADMIN}
-          onRowSelectionModelChange={(newSelection) => {
-            setSelectedUsers(newSelection as string[]);
-          }}
-          slots={{ toolbar: GridToolbar }}
-          localeText={{
-            toolbarColumns: "Cột",
-            toolbarFilters: "Bộ lọc",
-            toolbarDensity: "Mật độ",
-          }}
-          slotProps={{
-            filterPanel: { disableAddFilterButton: false },
-            toolbar: {
-              csvOptions: { disableToolbarButton: true },
-              printOptions: { disableToolbarButton: true },
-            },
-          }}
-          initialState={{
-            pagination: {
-              paginationModel: { pageSize: 10, page: 0 },
-            },
-            density: "compact",
-          }}
-          loading={isLoading}
-          sx={{
-            "& .MuiDataGrid-columnHeaderTitle": {
-              // width: '100%',
-              textAlign: "center",
-              fontWeight: "bold",
-              fontSize: 18,
-            },
-            "& .MuiDataGrid-row:nth-of-type(odd)": {
-              backgroundColor: "#e3f2fd",
-            },
-            "& .MuiDataGrid-row:nth-of-type(even)": {
-              backgroundColor: "white",
-            },
-          }}
-        />
-      </Paper>
+        ) : null
+      }
+    >
+
+      <MultiRowModal
+        open={createOpen || open}
+        title={selectedUser ? "Chỉnh sửa cán bộ nhân viên" : "Thêm mới cán bộ nhân viên"}
+        description={
+          selectedUser
+            ? "Cập nhật cán bộ đã chọn. Các trường có dấu * là bắt buộc. Mật khẩu đổi bằng chức năng Reset mật khẩu."
+            : "Có thể thêm nhiều cán bộ cùng lúc. Các trường có dấu * là bắt buộc. Ảnh đại diện và quyền riêng cập nhật sau ở màn Chỉnh sửa."
+        }
+        noun="cán bộ nhân viên"
+        fields={selectedUser ? editFields : createFields}
+        initialRows={editRows}
+        defaults={createDefaults}
+        draftKey="users"
+        secretKeys={["password"]}
+        onClose={() => {
+          setCreateOpen(false);
+          handleClose();
+        }}
+        onSaveRow={async (row, isEdit) => {
+          const payload = {
+            username: row.username.trim(),
+            fullName: row.fullName.trim(),
+            gender: row.gender,
+            salaryCode: row.salaryCode.trim(),
+            email: row.email.trim(),
+            phone: row.phone.trim(),
+            position: row.position,
+            department: row.department,
+            // vai trò không gửi nữa (2026-11-30): máy chủ giữ nguyên vai trò hiện có, tài khoản mới mặc định nhân viên
+            avatar: row.avatar ?? "",
+          };
+          try {
+            if (isEdit) {
+              const { password: _pw, ...rest } = (selectedUser ?? {}) as any;
+              return await UserService.update({ ...rest, ...payload, _id: row.__id } as any);
+            }
+            return await UserService.create({ ...payload, password: row.password } as any);
+          } catch (e) {
+            throw new Error(await parseAxiosError(e));
+          }
+        }}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ["users"] })}
+        onDone={(count, isEdit) => showSuccessAlert(`${isEdit ? "Đã cập nhật" : "Đã thêm"} ${count} cán bộ nhân viên.`)}
+        footer={(rows, setCell) => (
+          <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 2 }}>
+            {isAdmin && !LEGACY_BACKEND && (
+              <UserAccessInfo
+                departmentId={rows[0]?.department as string}
+                positionId={officialOfPosition(rows[0]?.position)?.id}
+                officialPositionName={officialOfPosition(rows[0]?.position)?.name}
+                hasTitle={Boolean(rows[0]?.position)}
+                userId={selectedUser?._id}
+                hasCustomPermissions={Boolean((selectedUser as any)?.customPermissions)}
+                onCleared={() => {
+                  refetch();
+                }}
+              />
+            )}
+            <ImageUploadBox
+              type="avatar"
+              currentKey={rows[0]?.avatar ?? ""}
+              onClear={() => setCell(0, "avatar", "")}
+              onUpload={(file, type) => handleImageUpload(file, type, (k) => setCell(0, "avatar", k))}
+            />
+          </Box>
+        )}
+      />
 
       <UserHistories
         open={history}
         setOpen={setHistory}
         initialValues={selectedUser}
       />
-    </Box>
+    </DesignListView>
   );
 };
 

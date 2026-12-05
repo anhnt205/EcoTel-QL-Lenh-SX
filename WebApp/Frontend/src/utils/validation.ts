@@ -50,7 +50,7 @@ export const userValidationSchema = yup.object({
     }),
     fullName: yup.string().required('Vui lòng nhập họ tên'),
     salaryCode: yup.string().required('Vui lòng nhập mã thẻ lương'),
-    position: yup.string().required('Vui lòng chọn chức vụ'),
+    position: yup.string().required('Vui lòng chọn chức danh'),
     department: yup.string().required('Vui lòng chọn đơn vị'),
     role: yup.string().required('Vui lòng chọn quyền hạn'),
 });
@@ -74,7 +74,15 @@ export const safetyMeasureValidationSchema = yup.object({
 
 // chuc danh
 export const positionValidationSchema = yup.object({
-    name: yup.string().required('Vui lòng nhập tên chức danh'),
+    code: yup.string().trim(),
+    name: yup.string().required('Vui lòng nhập chức danh'),
+    note: yup.string(),
+});
+
+// chuc vu
+export const officialPositionValidationSchema = yup.object({
+    code: yup.string().trim().required('Vui lòng nhập mã chức vụ'),
+    name: yup.string().trim().required('Vui lòng nhập chức vụ'),
     note: yup.string(),
 });
 
