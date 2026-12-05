@@ -4,13 +4,16 @@ import { compareViNumeric } from "@/lib/collator";
 
 /**
  * Số liệu trang Dashboard (2026-12-05, chủ dự án: "thêm menu Dashboard: Card thông tin: Sản lượng đất đá, mét khoan ...
- * Biểu đồ tương ứng. Lấy thông tin từ sản lượng thống kê lên"). CHỈ cộng các dòng của bảng Sản lượng thống kê
- * (`/production/results/by-date`) — không tính gì mới. Đất/Than phân loại đúng quy tắc của bảng (classifyEarthCoal).
+ * Biểu đồ tương ứng. Lấy thông tin từ sản lượng thống kê lên"; vẽ lại cùng ngày: "Ngày xem: Từ ngày đến ngày, Lọc theo đơn
+ * vị phân xưởng, lọc theo chủng loại xe"). CHỈ cộng các dòng của bảng Sản lượng thống kê (`/production/results/by-date`)
+ * — không tính gì mới. Đất/Than phân loại đúng quy tắc của bảng (classifyEarthCoal).
  * "Mét khoan" KHÔNG có trong số liệu Thống kê (không có nguồn) nên chưa có thẻ.
  */
 export interface DashMetric {
   key: string;
   label: string;
+  /** nhãn ngắn cho thẻ */
+  short: string;
   unit: string;
   /** số lẻ khi hiển thị */
   scale: number;
@@ -21,18 +24,18 @@ const num = (v: number | null | undefined) => (typeof v === "number" && Number.i
 const isEarth = (r: ProductionReportRow) => classifyEarthCoal(r.acceptanceProduct) === "Đất";
 
 export const DASH_METRICS: DashMetric[] = [
-  { key: "earthM3", label: "Khối lượng đất đá thực hiện", unit: "m³", scale: 1, value: (r) => (isEarth(r) ? num(r.totalM3) : 0) },
-  { key: "coalTon", label: "Trọng lượng than thực hiện", unit: "tấn", scale: 1, value: (r) => (isEarth(r) ? 0 : num(r.totalTon)) },
-  { key: "tkm", label: "Sản lượng vận chuyển than, đất", unit: "Tkm", scale: 1, value: (r) => num(r.totalTkm) },
-  { key: "trips", label: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
-  { key: "km", label: "Tổng km vận chuyển", unit: "km", scale: 1, value: (r) => num(r.totalKmTransport) },
-  { key: "fuel", label: "NL tiêu hao theo ĐM", unit: "lít", scale: 1, value: (r) => num(r.fuelBaseConsumption) },
+  { key: "earthM3", label: "Khối lượng đất đá thực hiện", short: "Đất đá", unit: "m³", scale: 1, value: (r) => (isEarth(r) ? num(r.totalM3) : 0) },
+  { key: "coalTon", label: "Trọng lượng than thực hiện", short: "Than", unit: "tấn", scale: 1, value: (r) => (isEarth(r) ? 0 : num(r.totalTon)) },
+  { key: "tkm", label: "Sản lượng vận chuyển than, đất", short: "Vận chuyển", unit: "Tkm", scale: 1, value: (r) => num(r.totalTkm) },
+  { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
+  { key: "km", label: "Tổng km vận chuyển", short: "Km vận chuyển", unit: "km", scale: 1, value: (r) => num(r.totalKmTransport) },
+  { key: "fuel", label: "NL tiêu hao theo ĐM", short: "Nhiên liệu ĐM", unit: "lít", scale: 1, value: (r) => num(r.fuelBaseConsumption) },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */
 export const dayOf = (r: ProductionReportRow): string => (r.productionDate ?? "").slice(0, 10);
 
-/** Ngày gần nhất có số liệu (mặc định của Dashboard) — không có dòng nào thì null. */
+/** Ngày gần nhất có số liệu — không có dòng nào thì null. */
 export function latestDate(rows: ProductionReportRow[]): string | null {
   let best: string | null = null;
   for (const r of rows) {
@@ -42,69 +45,112 @@ export function latestDate(rows: ProductionReportRow[]): string | null {
   return best;
 }
 
-/** Các ca có trong số liệu, xếp tự nhiên (1, 2, 3, …). */
-export function shiftsOf(rows: ProductionReportRow[]): string[] {
-  return Array.from(new Set(rows.map((r) => String(r.shiftName ?? "")).filter(Boolean))).sort(compareViNumeric);
+/** Khoảng mặc định: từ ngày 1 tới ngày gần nhất có số liệu (không có số liệu: tháng hiện tại tới hôm nay). */
+export function defaultRange(rows: ProductionReportRow[], today: string): { from: string; to: string } {
+  const to = latestDate(rows) ?? today;
+  return { from: `${to.slice(0, 7)}-01`, to };
 }
+
+export interface DashFilter {
+  from: string;
+  to: string;
+  /** đơn vị quản lý (phân xưởng) của XE hoặc của MÁY XÚC; rỗng = tất cả */
+  unit?: string;
+  /** chủng loại xe; rỗng = tất cả */
+  vehicleType?: string;
+}
+
+/** Dòng thoả khoảng ngày + đơn vị + chủng loại xe. */
+export function filterRows(rows: ProductionReportRow[], f: DashFilter): ProductionReportRow[] {
+  return rows.filter((r) => {
+    const d = dayOf(r);
+    if (!d || d < f.from || d > f.to) return false;
+    if (f.unit && r.vehicleDepartmentName !== f.unit && r.excavatorDepartmentName !== f.unit) return false;
+    if (f.vehicleType && r.vehicleTypeName !== f.vehicleType) return false;
+    return true;
+  });
+}
+
+const distinct = (xs: (string | null | undefined)[]) =>
+  Array.from(new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))).sort(compareViNumeric);
+
+/** Danh sách đơn vị (phân xưởng) có trong số liệu — đơn vị của xe và của máy xúc. */
+export const unitsOf = (rows: ProductionReportRow[]) =>
+  distinct(rows.flatMap((r) => [r.vehicleDepartmentName, r.excavatorDepartmentName]));
+/** Danh sách chủng loại xe có trong số liệu. */
+export const vehicleTypesOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => r.vehicleTypeName));
+/** Các ca có trong số liệu, xếp tự nhiên (1, 2, 3, …). */
+export const shiftsOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => (r.shiftName == null ? "" : String(r.shiftName))));
 
 export interface MetricSummary {
   metric: DashMetric;
   byShift: Record<string, number>;
-  day: number;
-  /** lũy kế từ ngày 1 của tháng tới hết ngày đang xem */
-  monthToDate: number;
+  total: number;
 }
 
-/** Từng chỉ tiêu: theo ca của NGÀY `date`, cả ngày, lũy kế tháng tới ngày đó. */
-export function summarize(rows: ProductionReportRow[], date: string): MetricSummary[] {
-  const monthStart = `${date.slice(0, 7)}-01`;
-  const out = DASH_METRICS.map((metric) => ({ metric, byShift: {} as Record<string, number>, day: 0, monthToDate: 0 }));
+/** Từng chỉ tiêu trên các dòng ĐÃ LỌC: theo ca + tổng. */
+export function summarize(rows: ProductionReportRow[]): MetricSummary[] {
+  const out = DASH_METRICS.map((metric) => ({ metric, byShift: {} as Record<string, number>, total: 0 }));
   for (const r of rows) {
-    const d = dayOf(r);
-    if (!d || d < monthStart || d > date) continue;
-    const shift = String(r.shiftName ?? "");
+    const shift = r.shiftName == null ? "" : String(r.shiftName);
     for (const s of out) {
       const v = s.metric.value(r);
-      s.monthToDate += v;
-      if (d === date) {
-        s.day += v;
-        s.byShift[shift] = (s.byShift[shift] ?? 0) + v;
-      }
+      s.total += v;
+      s.byShift[shift] = (s.byShift[shift] ?? 0) + v;
     }
   }
   return out;
 }
 
-export interface DayPoint {
-  /** yyyy-MM-dd */
-  date: string;
-  /** dd/MM */
+export interface SeriesPoint {
+  /** yyyy-MM-dd (theo ngày) hoặc yyyy-MM (theo tháng) */
+  key: string;
+  /** dd/MM hoặc MM/yyyy */
   label: string;
-  /** giá trị trong ngày, tách theo ca: khoá `ca:<tên ca>` */
-  [shiftKey: `ca:${string}`]: number;
   total: number;
   cumulative: number;
+  /** giá trị tách theo ca: khoá `ca:<tên ca>` */
+  [shiftKey: `ca:${string}`]: number;
 }
 
-/** Mỗi ngày của tháng chứa `date` (từ ngày 1 tới `date`): giá trị theo ca, cả ngày, lũy kế. */
-export function monthSeries(rows: ProductionReportRow[], metric: DashMetric, date: string, shifts: string[]): DayPoint[] {
-  const [y, m, d] = date.split("-").map(Number);
-  if (!y || !m || !d) return [];
-  const prefix = date.slice(0, 7);
-  const points: DayPoint[] = [];
-  const index = new Map<string, DayPoint>();
-  for (let day = 1; day <= d; day++) {
-    const iso = `${prefix}-${String(day).padStart(2, "0")}`;
-    const p = { date: iso, label: `${String(day).padStart(2, "0")}/${String(m).padStart(2, "0")}`, total: 0, cumulative: 0 } as DayPoint;
+/** Khoảng dài hơn số ngày này thì biểu đồ gộp theo THÁNG (không vẽ hàng trăm cột ngày). */
+export const DAILY_LIMIT_DAYS = 62;
+
+const addDays = (iso: string, n: number) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+const daysBetween = (a: string, b: string) =>
+  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+/** Chuỗi theo ngày (khoảng ≤ 62 ngày) hoặc theo tháng trong [from, to]: giá trị theo ca, tổng, lũy kế. */
+export function rangeSeries(rows: ProductionReportRow[], metric: DashMetric, from: string, to: string, shifts: string[]): SeriesPoint[] {
+  if (!from || !to || from > to) return [];
+  const monthly = daysBetween(from, to) + 1 > DAILY_LIMIT_DAYS;
+  const points: SeriesPoint[] = [];
+  const index = new Map<string, SeriesPoint>();
+  const push = (key: string, label: string) => {
+    const p = { key, label, total: 0, cumulative: 0 } as SeriesPoint;
     for (const s of shifts) p[`ca:${s}`] = 0;
     points.push(p);
-    index.set(iso, p);
+    index.set(key, p);
+  };
+  if (monthly) {
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7); ) {
+      push(m, `${m.slice(5, 7)}/${m.slice(0, 4)}`);
+      const [y, mm] = m.split("-").map(Number);
+      m = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, "0")}`;
+    }
+  } else {
+    for (let d = from; d <= to; d = addDays(d, 1)) push(d, `${d.slice(8, 10)}/${d.slice(5, 7)}`);
   }
   for (const r of rows) {
-    const p = index.get(dayOf(r));
+    const d = dayOf(r);
+    const p = index.get(monthly ? d.slice(0, 7) : d);
     if (!p) continue;
     const v = metric.value(r);
-    const k = `ca:${String(r.shiftName ?? "")}` as const;
+    const k = `ca:${r.shiftName == null ? "" : String(r.shiftName)}` as const;
     p[k] = (p[k] ?? 0) + v;
     p.total += v;
   }
