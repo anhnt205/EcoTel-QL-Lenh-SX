@@ -176,10 +176,21 @@ export const nameValueCodeOptions = (list: CodeName[]): { value: string; label: 
     return [{ value: name, label: own ? `${code} - ${name.trim()}` : name, ...(own ? { code } : null) }];
   });
 };
-/** Tra bản ghi theo MÃ trước, rồi theo tên (không phân biệt hoa/thường, bỏ dấu chấm cuối). */
+/**
+ * Tra bản ghi theo MÃ trước, rồi theo tên (không phân biệt hoa/thường, bỏ dấu chấm cuối).
+ * 2026-12-05 (chủ dự án: "copy có dấu . (ví dụ P2.) mà trong danh mục chỉ có P2 thì nhận theo P2 còn trong danh mục có P2. thì
+ * nhận theo P2."): ĐÚNG Y chữ trước (mã → tên, rồi không phân biệt hoa thường), sau đó mới bỏ dấu chấm cuối — trước đây bỏ dấu
+ * chấm ngay từ đầu nên khi danh mục có cả "P2" lẫn "P2." thì lấy mục nào đứng trước.
+ */
 export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefined => {
   const k = keyOf(v);
   if (!k) return undefined;
+  const t = v.trim();
+  const same = list.find((c) => (c.code ?? "").trim() === t) ?? list.find((c) => (c.name ?? "").trim() === t);
+  if (same) return same;
+  const tl = t.toLowerCase();
+  const sameCi = list.find((c) => (c.code ?? "").trim().toLowerCase() === tl) ?? list.find((c) => (c.name ?? "").trim().toLowerCase() === tl);
+  if (sameCi) return sameCi;
   const exact = list.find((c) => keyOf(c.code) === k) ?? list.find((c) => keyOf(c.name) === k);
   if (exact) return exact;
   // 2026-12-05: cuối cùng mới so BỎ DẤU tiếng Việt (khớp với ô combo — lib/optionMatch), chỉ nhận khi DUY NHẤT
@@ -188,6 +199,37 @@ export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefi
   if (byCode.length === 1) return byCode[0];
   const byName = list.filter((c) => normText(c.name ?? "") === n);
   return byName.length === 1 ? byName[0] : undefined;
+};
+/** Thiết bị (xe / máy xúc) của danh sách thô. */
+export interface DeviceLike {
+  id: number | string;
+  code?: string | null;
+  vehicleNumber?: string | null;
+  name?: string | null;
+}
+/**
+ * Tra XE / MÁY XÚC theo chữ đã nhập (2026-12-05, chủ dự án: "copy có dấu . (ví dụ P2.) mà trong danh mục chỉ có P2 thì nhận theo
+ * P2 còn trong danh mục có P2. thì nhận theo P2."). Thứ tự: đúng y MÃ → số xe → tên → id; không có mới so BỎ DẤU CHẤM CUỐI / hoa
+ * thường, chỉ nhận khi DUY NHẤT. Trước đây tìm một lượt "mã HOẶC số xe HOẶC tên" nên có thể lấy nhầm xe khác có TÊN trùng mã
+ * (vd xe "P19-KT1." tên "P19." ↔ xe mã "P19.").
+ */
+export const resolveDevice = <T extends DeviceLike>(list: T[], v: string): T | undefined => {
+  const t = (v ?? "").trim();
+  if (!t) return undefined;
+  const fields: ((d: T) => string | null | undefined)[] = [(d) => d.code, (d) => d.vehicleNumber, (d) => d.name];
+  for (const f of fields) {
+    const hit = list.find((d) => (f(d) ?? "").trim() === t);
+    if (hit) return hit;
+  }
+  const byId = list.find((d) => String(d.id) === t);
+  if (byId) return byId;
+  const k = keyOf(t);
+  for (const f of fields) {
+    const hits = list.filter((d) => keyOf(f(d)) === k);
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) return undefined; // vd "p2" khi có cả "P2." lẫn "p2." — không đoán
+  }
+  return undefined;
 };
 /** TÊN để đưa cho phần lưu (đang tra theo tên) từ mã/tên đã nhập; không tra ra thì giữ nguyên chữ nhập để phần lưu báo lỗi rõ. */
 export const nameOfCode = (list: CodeName[], v: string): string => findByCode(list, v)?.name ?? v.trim();

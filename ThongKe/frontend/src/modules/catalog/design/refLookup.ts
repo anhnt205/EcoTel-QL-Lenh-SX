@@ -43,9 +43,20 @@ export function matchRefOption<T extends RefOption>(opts: T[], raw: string): T |
     (() => {
       const byName = opts.filter((o) => o.alt?.some((a) => norm(a) === k));
       return byName.length === 1 ? byName[0] : undefined;
+    })() ??
+    // 2026-12-05 (chủ dự án: "copy có dấu . (ví dụ P2.) mà trong danh mục chỉ có P2 thì nhận theo P2 còn trong danh mục có P2.
+    // thì nhận theo P2."): không khớp đúng y thì so BỎ DẤU CHẤM CUỐI — chỉ nhận khi DUY NHẤT (mã trước, rồi tên)
+    (() => {
+      const d = noDot(k);
+      if (!d) return undefined;
+      const byCode = opts.filter((o) => o.code && noDot(norm(o.code)) === d);
+      if (byCode.length) return byCode.length === 1 ? byCode[0] : undefined;
+      const byName = opts.filter((o) => o.alt?.some((a) => noDot(norm(a)) === d));
+      return byName.length === 1 ? byName[0] : undefined;
     })()
   );
 }
+const noDot = (s: string) => s.replace(/[.\s]+$/, "");
 
 /** Nhãn hiển thị của MỌI ô chọn danh mục: "mã - tên" (chỉ có một trong hai thì hiện cái đó; mã trùng tên thì hiện một lần). */
 export function refLabel(code?: string | null, name?: string | null): string {

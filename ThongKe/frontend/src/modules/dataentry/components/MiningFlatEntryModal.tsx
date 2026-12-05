@@ -22,7 +22,7 @@ import {
 } from "@/modules/dataentry/services/excavationTripReportService.ts";
 import { useMiningDraftStore } from "../store/useMiningDraftStore.ts";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
-import { codeOptions, findByCode } from "../shared/smartEntryLogic.ts";
+import { codeOptions, findByCode, resolveDevice } from "../shared/smartEntryLogic.ts";
 import type { MiningSessionDraft } from "./MiningBatchEntryModal.tsx";
 import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_RODA, LOAD_STATUS_OPTIONS, enteredByLabel, isRodaStatus, loadStatusToLevel, pasteColumnsFrom } from "../shared/constants.ts";
 import { useAuthStore } from "@/stores/authStore";
@@ -368,7 +368,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const deviceId = (list: any[], v: string) => {
     const t = (v ?? "").trim();
     if (!t) return null;
-    const hit = list.find((x) => x.code === t || x.vehicleNumber === t || x.name === t || String(x.id) === t);
+    // 2026-12-05: đúng y mã → số xe → tên → id, rồi mới bỏ dấu chấm cuối (P2 ↔ P2.) — resolveDevice
+    const hit = resolveDevice(list, t);
     return hit ? Number(hit.id) : null;
   };
   const shiftIdOf = (v: string) => {

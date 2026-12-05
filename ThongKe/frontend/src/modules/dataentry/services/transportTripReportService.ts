@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
+import { resolveDevice } from "../shared/smartEntryLogic.ts";
 import type {
   TransportSessionDraft,
   TransportTripRow,
@@ -243,12 +244,8 @@ export function buildTransportTripRequestItem(
   const excavationAreaId = Number(areaItem.id);
 
   // Map excavatorDeviceId (Máy xúc)
-  const excavatorItem = masterData.rawExcavators.find(
-    (d) =>
-      d.code === t.excavatorEquipment ||
-      d.name === t.excavatorEquipment ||
-      String(d.id) === String(t.excavatorEquipment),
-  );
+  // 2026-12-05: đúng y mã trước, rồi mới bỏ dấu chấm cuối (P2 ↔ P2.) — resolveDevice
+  const excavatorItem = resolveDevice(masterData.rawExcavators, String(t.excavatorEquipment ?? ""));
   if (!excavatorItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Máy xúc "${t.excavatorEquipment}" không tồn tại trong hệ thống`,
@@ -385,13 +382,8 @@ export function buildTransportReportRequest(
   const shiftId = Number(shiftItem.id);
 
   // 2. Map vehicleId (Header)
-  const vehicleItem = masterData.rawVehicles.find(
-    (v) =>
-      v.code === sess.vehicleNo ||
-      v.vehicleNumber === sess.vehicleNo ||
-      v.name === sess.vehicleNo ||
-      String(v.id) === String(sess.vehicleNo),
-  );
+  // 2026-12-05: đúng y mã → số xe → tên → id, rồi mới bỏ dấu chấm cuối (P2 ↔ P2.) — resolveDevice
+  const vehicleItem = resolveDevice(masterData.rawVehicles, String(sess.vehicleNo ?? ""));
   if (!vehicleItem) {
     throw new Error(
       `Số xe "${sess.vehicleNo}" không tồn tại trong hệ thống`,
