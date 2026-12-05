@@ -31,6 +31,13 @@ const { verifyToken, restrictTo } = require("../middleware/auth.middleware");
 const { paginateQuery } = require("../utils/pagination");
 const CheckIn = require("../models/CheckIn");
 const sendPushNotification = require("../utils/sendNotification");
+const {
+  applyFrozen,
+  applyFrozenAll,
+  frozenEditDecision,
+} = require("../services/orderSnapshot");
+const { freezeOrder } = require("../services/orderFreeze");
+const { isFreezeEnabled } = require("../services/freezeConfig");
 
 router.get("/", verifyToken, async (req, res, next) => {
   try {
@@ -247,6 +254,9 @@ router.get("/", verifyToken, async (req, res, next) => {
       dataFilter,
       req.query,
     );
+
+    // Lệnh đã hoàn thành hiển thị theo bản chụp đã chốt (xem services/orderSnapshot.js)
+    paginationResult.data = applyFrozenAll(paginationResult.data);
 
     // ---- Sort bổ sung theo shift.name ở JS ----
     paginationResult.data.sort((a, b) => {
@@ -555,7 +565,8 @@ router.post(
 router.put("/:id", verifyToken, async (req, res, next) => {
   try {
     const user = req.user;
-    const { status, ...body } = req.body;
+    // `frozen` (bản chụp đã chốt) và `forceEditFrozen` không bao giờ được ghi thẳng từ request
+    const { status, forceEditFrozen, frozen: _ignoredFrozen, ...body } = req.body;
     const { id } = req.params;
     req.logger.info(`🔍 Bắt đầu cập nhật lệnh với ID: ${id}`);
 
@@ -570,6 +581,40 @@ router.put("/:id", verifyToken, async (req, res, next) => {
       return res
         .status(404)
         .send({ status: "error", message: "Không tìm thấy lệnh với ID này." });
+    }
+
+    // Lệnh đã hoàn thành = đã chốt thông tin. Trong 48 giờ kể từ giờ kết thúc (ORDER_EDIT_WINDOW_HOURS) vẫn được sửa
+    // (kể cả thêm/sửa phụ máy) và bản chụp được chụp lại đúng phần vừa sửa; quá hạn thì khoá (409), không mở lại
+    // được, giờ kết thúc luôn khoá. Gửi lại đúng giá trị cũ thì không tính là sửa (vd app gửi nguyên lệnh). Chỉ
+    // admin gửi forceEditFrozen: true mới sửa được lệnh đã khoá. Xem services/orderSnapshot.js#frozenEditDecision.
+    // Công tắc ORDER_FREEZE_ENABLED TẮT (mặc định): bỏ qua toàn bộ khoá/chốt, giữ đúng hành vi cũ của `main`.
+    const freezeOn = isFreezeEnabled();
+    const wasFrozen = freezeOn && order.status === STATUS_ORDER.COMPLETED;
+    const adminForce =
+      wasFrozen && user?.role === ROLE.ADMIN && forceEditFrozen === true;
+    let frozenEditKeys = [];
+    let editedInWindow = false;
+    if (wasFrozen) {
+      const decision = frozenEditDecision(order, body, { status, adminForce });
+      frozenEditKeys = decision.editKeys;
+      editedInWindow = decision.inWindow;
+      if (decision.blocked) {
+        req.logger.warn(
+          `⚠️ ${user?.username} sửa lệnh đã hoàn thành ${id} bị từ chối (${decision.reason}: ${decision.fields.join(", ")})`,
+        );
+        const message = {
+          reopen: "Lệnh đã hoàn thành nên không thể mở lại hoặc đổi trạng thái.",
+          expired:
+            "Lệnh đã hoàn thành quá 48 giờ nên đã bị khoá, không thể thêm hoặc sửa thông tin.",
+          endTime: "Không được sửa giờ kết thúc của lệnh đã hoàn thành.",
+        }[decision.reason];
+        return res.status(409).send({
+          status: "error",
+          message,
+          reason: decision.reason,
+          fields: decision.fields,
+        });
+      }
     }
 
     // 2. Chuẩn bị đối tượng cập nhật
@@ -638,6 +683,12 @@ router.put("/:id", verifyToken, async (req, res, next) => {
         break;
 
       case STATUS_ORDER.COMPLETED:
+        if (wasFrozen) {
+          // Báo hoàn thành lại một lệnh đã hoàn thành: giữ nguyên giờ kết thúc và KHÔNG giải phóng thiết bị
+          // lần nữa (thiết bị có thể đã được giao cho lệnh khác)
+          updateObject.status = status;
+          break;
+        }
         updateObject.endTime = new Date();
         updateObject.status = status;
         if (order.device && order.device.length > 0) {
@@ -766,6 +817,34 @@ router.put("/:id", verifyToken, async (req, res, next) => {
       })
       .populate({ path: "createdBy", select: "_id fullName phone salaryCode" })
       .sort("-createdAt");
+
+    // 4b. Lệnh hoàn thành thì chốt thông tin ngay (hoặc chụp lại phần admin vừa sửa). Lỗi ở bước này không
+    // làm hỏng việc hoàn thành lệnh: bộ quét định kỳ (utils/cron.js) sẽ chốt bù.
+    if (freezeOn && updatedOrder.status === STATUS_ORDER.COMPLETED) {
+      try {
+        const refreeze = (adminForce || editedInWindow) && frozenEditKeys.length > 0;
+        await freezeOrder(id, {
+          source: "completion",
+          refreeze,
+          keys: frozenEditKeys,
+          editedBy: req.user._id,
+        });
+        if (refreeze) {
+          await new History({
+            entity: updatedOrder._id,
+            changedBy: req.userId,
+            snapshot: {
+              ...updatedOrder.toObject(),
+              forceEditedFrozen: adminForce,
+              editedInWindow: !adminForce,
+              forceEditedFields: frozenEditKeys,
+            },
+          }).save();
+        }
+      } catch (freezeErr) {
+        req.logger.error("❌ Không chốt được thông tin lệnh", freezeErr);
+      }
+    }
 
     // 5. Tạo lịch sử và thông báo (chỉ khi có thay đổi trạng thái cần ghi nhận)
     if (order.status !== updatedOrder.status) {
@@ -1060,6 +1139,9 @@ router.get("/user", verifyToken, async (req, res, next) => {
       req.query,
     );
 
+    // Lệnh đã hoàn thành hiển thị theo bản chụp đã chốt (xem services/orderSnapshot.js)
+    paginationResult.data = applyFrozenAll(paginationResult.data);
+
     paginationResult.data?.sort((a, b) => {
       // 1. So sánh workingDate (DESC)
       const dateA = new Date(a.workingDate);
@@ -1098,7 +1180,7 @@ router.get("/:id", verifyToken, async (req, res, next) => {
     }
 
     req.logger.info("✅ Đã tìm thấy chi tiết lệnh.");
-    res.status(200).send({ status: "success", data: order });
+    res.status(200).send({ status: "success", data: applyFrozen(order) });
   } catch (err) {
     req.logger.error("❌ Lỗi khi lấy chi tiết lệnh", err);
     res
@@ -1349,7 +1431,9 @@ router.post(
           select: "fullName",
         })
         .sort("-workingDate")
-        .lean();
+        .lean()
+        // lệnh đã hoàn thành dùng bản chụp đã chốt (đơn vị, nhân viên... không đổi theo dữ liệu gốc về sau)
+        .then(applyFrozenAll);
 
       // 3. Nhóm Orders theo Department Code
       const ordersByDepartment = orders.reduce((acc, order) => {
@@ -1583,7 +1667,9 @@ router.post(
           select: "fullName",
         })
         .sort("-workingDate") // Tăng dần: ngày cũ lên trước, ngày mới xuống sau
-        .lean();
+        .lean()
+        // lệnh đã hoàn thành dùng bản chụp đã chốt (đơn vị, nhân viên... không đổi theo dữ liệu gốc về sau)
+        .then(applyFrozenAll);
 
       // Lấy danh sách các kỳ trong tháng (theo thứ tự)
       const periods = getPeriodsInMonth(localYear, localMonth);
