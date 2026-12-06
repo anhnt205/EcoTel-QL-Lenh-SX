@@ -51,7 +51,9 @@ export function installChunkReload() {
       storage = undefined;
     }
     if (!shouldReloadNow(storage)) return;
-    ev?.preventDefault?.();
+    // KHÔNG preventDefault: nếu chặn, Vite trả module `undefined` cho React.lazy → log ghi lỗi khó hiểu
+    // "Cannot read properties of undefined (reading 'default')" (bản thật 2026-12-06 13:51) thay vì đúng lỗi tải chunk.
+    void ev;
     window.location.reload();
   };
   // Vite phát sự kiện này khi import động / preload thất bại
