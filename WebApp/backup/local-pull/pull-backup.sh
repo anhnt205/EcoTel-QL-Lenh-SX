@@ -22,6 +22,14 @@ export MSYS_NO_PATHCONV=1   # Git Bash không được tự đổi "/out/..." th
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 
+# chẩn đoán: có file .selftest -> chỉ thử tính sha256 bản đang có (trong đúng môi trường Task Scheduler) rồi thoát
+if [ -f "$DIR/.selftest" ]; then
+  rm -f "$DIR/.selftest"
+  f=$(ls "$DIR"/mongodump-*.gz 2>/dev/null | head -1)
+  { echo "SELFTEST $(date '+%F %T') f=$f"; echo "stdin=[$(sha256sum < "$f" | cut -c1-64)]"; } >> "$LOG" 2>&1
+  exit 0
+fi
+
 # khoá chống chạy chồng (không có flock trên Git Bash): thư mục khoá, coi là treo nếu > 3 giờ
 LOCK="$DIR/.pull.lock"
 if ! mkdir "$LOCK" 2>/dev/null; then
@@ -72,9 +80,11 @@ for TRY in 1 2 3; do
   rm -f "$DIR/$FILE.part"
   if ! docker cp "$CN:/tmp/b.gz" "$WIN_DIR/$FILE.part" >>"$LOG" 2>&1; then log "docker cp lần $TRY thất bại"; sleep 20; continue; fi
   [ -z "$SHA" ] && { OKCP=1; break; }
-  GOT=$(sha256sum "$DIR/$FILE.part" | cut -c1-64)
+  # đọc qua stdin: chạy dưới Task Scheduler (conhost --headless), `sha256sum <tệp>` lỗi "failed to set file descriptor
+  # text/binary mode: Bad file descriptor" và in RỖNG -> trước 2026-12-06 13:20 mọi lượt theo lịch đều bị coi là "lệch sha256".
+  GOT=$(sha256sum < "$DIR/$FILE.part" | cut -c1-64)
   if [ "$GOT" = "$SHA" ]; then OKCP=1; break; fi
-  log "sha256 lệch sau khi chép ra Windows (lần $TRY, $(stat -c %s "$DIR/$FILE.part") bytes) — chép lại"
+  log "sha256 lệch sau khi chép ra Windows (lần $TRY, $(stat -c %s "$DIR/$FILE.part") bytes, nhận='${GOT:0:16}' cần='${SHA:0:16}', sha256sum=$(command -v sha256sum)) — chép lại"
   sleep 20
 done
 docker rm -f "$CN" >/dev/null 2>&1
