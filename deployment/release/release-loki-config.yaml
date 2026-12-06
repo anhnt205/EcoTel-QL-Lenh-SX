@@ -17,7 +17,22 @@ common:
       store: inmemory
 
 limits_config:
-  retention_period: 168h    # 7 ngày. Tăng/giảm để khớp ~3GB thực tế
+  # Giữ log 2 ngày (chủ dự án 2026-12-06: "chỉ cần log trong 2 ngày gần nhất"). Trước đây đặt 168h nhưng KHÔNG có
+  # compactor bật retention nên Loki không bao giờ xoá (đã phình 20,5 GB). Đổi số ngày: sửa dòng này.
+  retention_period: 48h
+  # nhật ký truy cập [REQ] ghi mọi yêu cầu: nâng hạn mức nhận để giờ cao điểm không bị Loki từ chối
+  ingestion_rate_mb: 16
+  ingestion_burst_size_mb: 32
+  per_stream_rate_limit: 8MB
+  per_stream_rate_limit_burst: 16MB
+
+compactor:
+  working_directory: /loki/compactor
+  shared_store: filesystem
+  compaction_interval: 10m
+  retention_enabled: true          # BẮT BUỘC để retention_period có hiệu lực
+  retention_delete_delay: 2h
+  retention_delete_worker_count: 50
 
 query_range:
   results_cache:

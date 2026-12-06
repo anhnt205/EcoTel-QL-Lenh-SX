@@ -60,7 +60,8 @@ def run_backup():
         f"--gzip",
     ]
     
-    logger.info(f"Running command: {' '.join(mongodump_command)}")    
+    # KHÔNG ghi mật khẩu ra log (2026-12-06: trước đây dòng này in nguyên --password=... vào backup.log và stdout -> Loki)
+    logger.info("Running command: " + " ".join("--password=***" if a.startswith("--password=") else a for a in mongodump_command))
     subprocess.run(mongodump_command, check=True)
                                 
     time.sleep(10)  # Wait a bit for everything to settle 

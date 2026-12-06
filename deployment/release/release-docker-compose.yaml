@@ -180,6 +180,34 @@ services:
       - .mongodb_restore:/app/restore
     # This keeps the cron container running
     command: ["cron", "-f"]
+
+  # Nhật ký hệ thống (2026-12-06): ghi ra stdout -> promtail -> Loki (giữ 2 ngày)
+  #  - [EVENT] mọi sự kiện container: khởi động / dừng / chết (mã thoát) / hết RAM (oom) / kiểm tra sức khoẻ
+  #  - [STATS] mỗi 5 phút: CPU, RAM, mạng, đĩa của từng container — để tra "lúc đó hệ thống chậm/treo vì sao"
+  # Lệnh chạy chỉ ĐỌC (docker events / docker stats), không điều khiển container nào. Lưu ý: ":ro" trên docker.sock
+  # KHÔNG giới hạn quyền gọi API — giống ktv_promtail, container này có quyền docker đầy đủ; chỉ dùng ảnh docker CLI chính thức.
+  ktv_events:
+    image: docker:27.3.1-cli
+    container_name: ktv_events
+    restart: unless-stopped
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command:
+      - sh
+      - -c
+      - |
+        (while true; do
+           docker stats --no-stream --format '[STATS] {{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}} memPct={{.MemPerc}} net={{.NetIO}} disk={{.BlockIO}}' 2>&1
+           sleep 300
+         done) &
+        exec docker events --filter type=container --filter event=start --filter event=stop --filter event=die --filter event=kill --filter event=oom --filter event=restart --filter event=health_status --format '[EVENT] {{.Action}} {{.Actor.Attributes.name}} image={{.Actor.Attributes.image}} exitCode={{index .Actor.Attributes "exitCode"}}'
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
 networks:
   frontnet:
   backnet:
