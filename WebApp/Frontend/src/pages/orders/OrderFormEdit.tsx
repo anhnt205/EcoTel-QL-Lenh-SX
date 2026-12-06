@@ -290,7 +290,9 @@ const OrderFormEdit: React.FC<OrderFormProps> = ({
                       );
                       return {
                         device: ex._id,
-                        status: old.status || true, // giữ lại note cũ nếu có
+                        // old = undefined khi máy xúc vừa được CHỌN THÊM (chưa có trong lệnh) — trước đây `old.status` làm
+                        // lỗi form, không thêm được máy (bản thật 2026-12-06 22:03). Máy mới: status = true như cũ.
+                        status: old?.status || true, // giữ lại note cũ nếu có
                       };
                     });
                     formik.setFieldValue("excavator", mapped);
