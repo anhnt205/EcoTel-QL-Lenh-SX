@@ -108,7 +108,9 @@ services:
     image: grafana/grafana
     container_name: ktv_grafana
     ports:
-      - "4000:3000"
+      # chỉ trong máy chủ (2026-12-06, chủ dự án: "Đóng cả hai") — trước đây mở Internet với admin/admin.
+      # Xem Grafana: ssh -L 4000:127.0.0.1:4000 <user>@14.225.71.145 rồi mở http://localhost:4000
+      - "127.0.0.1:4000:3000"
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
@@ -129,7 +131,9 @@ services:
     environment:
       - TZ=Asia/Ho_Chi_Minh
     ports:
-      - "3100:3100"
+      # chỉ trong máy chủ (2026-12-06): trước đây đọc được toàn bộ log từ Internet, không cần mật khẩu.
+      # promtail/grafana gọi qua mạng "monitoring", không cần cổng này.
+      - "127.0.0.1:3100:3100"
     command: -config.file=/etc/loki/loki-config.yaml
     volumes:
       - ./release-loki-config.yaml:/etc/loki/loki-config.yaml:ro
