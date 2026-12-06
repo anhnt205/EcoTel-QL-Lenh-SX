@@ -64,13 +64,21 @@ if ! docker compose --progress quiet --profile agent run --name "$CN" --no-deps 
      if [ -n "$3" ] && [ "$(sha256sum /tmp/b.gz | cut -c1-64)" != "$3" ]; then exit 3; fi' sh "$LIMIT_KBIT" "$HOST:$REMOTE_DIR/$FILE" "$SHA" >>"$LOG" 2>&1; then
   log "LỖI: tải $FILE thất bại hoặc sha256 sai ngay khi tải (giữ bản cũ)"; docker rm -f "$CN" >/dev/null 2>&1; exit 1
 fi
-docker cp "$CN:/tmp/b.gz" "$WIN_DIR/$FILE.part" >>"$LOG" 2>&1; RC=$?
-docker rm -f "$CN" >/dev/null 2>&1
-[ $RC -eq 0 ] || { log "LỖI: docker cp $FILE thất bại (giữ bản cũ)"; rm -f "$DIR/$FILE.part"; exit 1; }
-if [ -n "$SHA" ]; then
+# Chép ra Windows có lúc lệch nội dung (CHẬP CHỜN: 12:15 lệch, cùng file chép lại 12:37 đúng từng byte cả ổ C: lẫn E: —
+# nghi do Docker Desktop đang bị các phiên khác chiếm tài nguyên). Bản trong container đã đúng sha256 → chép lại tối đa 3 lần,
+# không phải tải lại từ server.
+OKCP=0
+for TRY in 1 2 3; do
+  rm -f "$DIR/$FILE.part"
+  if ! docker cp "$CN:/tmp/b.gz" "$WIN_DIR/$FILE.part" >>"$LOG" 2>&1; then log "docker cp lần $TRY thất bại"; sleep 20; continue; fi
+  [ -z "$SHA" ] && { OKCP=1; break; }
   GOT=$(sha256sum "$DIR/$FILE.part" | cut -c1-64)
-  if [ "$GOT" != "$SHA" ]; then log "LỖI: sha256 không khớp ($FILE, nhận $(stat -c %s "$DIR/$FILE.part") bytes) — bỏ bản tải, giữ bản cũ"; rm -f "$DIR/$FILE.part"; exit 1; fi
-fi
+  if [ "$GOT" = "$SHA" ]; then OKCP=1; break; fi
+  log "sha256 lệch sau khi chép ra Windows (lần $TRY, $(stat -c %s "$DIR/$FILE.part") bytes) — chép lại"
+  sleep 20
+done
+docker rm -f "$CN" >/dev/null 2>&1
+[ $OKCP -eq 1 ] || { log "LỖI: chép $FILE ra Windows 3 lần đều sai — bỏ bản tải, giữ bản cũ"; rm -f "$DIR/$FILE.part"; exit 1; }
 mv "$DIR/$FILE.part" "$DIR/$FILE"
 SIZE=$(stat -c %s "$DIR/$FILE")
 for old in "$DIR"/mongodump-*.gz; do
