@@ -17,6 +17,13 @@ export const openThongKe = () => {
   window.open(THONGKE_URL, "_blank", "noopener,noreferrer");
 };
 
+// Menu "Quản lý thiết bị": mở phần mềm Quản lý thiết bị ở TAB MỚI (chủ dự án yêu cầu 2026-12-06), cách làm như "Thống kê sản lượng".
+// Đổi địa chỉ khi build bằng VITE_THIETBI_URL. Là phần mềm khác → hiện ở MỌI bản (kể cả bản nhúng Thống kê :6883).
+export const THIETBI_URL: string = (import.meta as any).env?.VITE_THIETBI_URL || "http://14.225.71.145:6886";
+export const openThietBi = () => {
+  window.open(THIETBI_URL, "_blank", "noopener,noreferrer");
+};
+
 // VITE_LEGACY_BACKEND=true: giao diện MỚI chạy trên backend CŨ (bản `main`, chưa có các API mới). Dùng khi chỉ nâng cấp giao
 // diện lên bản thật mà KHÔNG đổi backend/CSDL (2026-12-05, chủ dự án). Ẩn mọi phần cần API chỉ có ở backend mới:
 // bảng điều hành máy xúc, Năng suất PXVT (Google Sheet), lọc cột kiểu Excel của Lệnh sản xuất, danh mục Chức vụ,

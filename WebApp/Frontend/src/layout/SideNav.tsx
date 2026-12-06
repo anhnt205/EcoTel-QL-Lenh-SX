@@ -27,7 +27,7 @@ import {
   Notifications,
   WorkOutline,
 } from "@mui/icons-material";
-import { openThongKe, SHOW_THONGKE_LINK, THONGKE_URL } from "../config/features";
+import { openThietBi, openThongKe, SHOW_THONGKE_LINK, THIETBI_URL, THONGKE_URL } from "../config/features";
 import {
   Calculator,
   ChartColumn,
@@ -37,6 +37,7 @@ import {
   MonitorCog,
   Pickaxe,
   Truck,
+  Wrench,
 } from "lucide-react";
 import { brandAccent, brandNavy } from "../branding/BrandingProvider";
 import { RoleEnum } from "../enums";
@@ -134,6 +135,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
   if (SHOW_THONGKE_LINK)
     entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: openThongKe });
+  entries.push({ key: "thietbi-ext", text: "Quản lý thiết bị", icon: <Wrench size={ICON} />, path: THIETBI_URL, external: openThietBi });
   if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 

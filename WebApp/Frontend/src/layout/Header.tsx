@@ -49,7 +49,7 @@ import {
   Settings,
   OpenInNew,
 } from "@mui/icons-material";
-import { ChartColumn, ChartNoAxesCombined, ClipboardPaste, MonitorCog } from "lucide-react";
+import { ChartColumn, ChartNoAxesCombined, ClipboardPaste, MonitorCog, Wrench } from "lucide-react";
 import { userAtom } from "../atoms/userAtoms";
 import { useLocation, useNavigate } from "react-router-dom";
 import ChangePassword from "../components/Modal/ChangePassword";
@@ -58,7 +58,7 @@ import { RoleEnum } from "../enums";
 import { ThemeProvider, alpha } from "@mui/material/styles";
 import { appFontTheme, uiSansTheme, UI_FONT } from "../theme/uiTheme";
 import { brandAccent, brandHeaderBg, brandNavy, brandOnColor, useBranding } from "../branding/BrandingProvider";
-import { LEGACY_BACKEND, openThongKe, SHOW_THONGKE_LINK, TK_EMBED } from "../config/features";
+import { LEGACY_BACKEND, openThietBi, openThongKe, SHOW_THONGKE_LINK, TK_EMBED } from "../config/features";
 import { allowModule, showModule } from "../permissions/access";
 import { CATALOG_PATHS_MOVED_TO_TK } from "./thongkeMenu";
 import ThongKeNav from "./ThongKeNav";
@@ -478,6 +478,20 @@ export default function Header() {
                     <OpenInNew fontSize="small" sx={{ color: "text.secondary" }} />
                   </ListItem>
                   )}
+                  {/* Quản lý thiết bị: mở phần mềm Quản lý thiết bị ở tab mới */}
+                  <ListItem
+                    button
+                    onClick={() => {
+                      openThietBi();
+                      setDrawerOpen(false);
+                    }}
+                  >
+                    <ListItemIcon sx={{ color: "primary.main" }}>
+                      <Wrench color="currentColor" />
+                    </ListItemIcon>
+                    <ListItemText primary="Quản lý thiết bị" />
+                    <OpenInNew fontSize="small" sx={{ color: "text.secondary" }} />
+                  </ListItem>
                   {user?.role === RoleEnum.ADMIN && (
                     <ListItem
                       button
@@ -746,6 +760,16 @@ export default function Header() {
               Thống kê sản lượng
             </Button>
             )}
+            {/* Quản lý thiết bị: mở phần mềm Quản lý thiết bị ở tab mới */}
+            <Button
+              color="inherit"
+              startIcon={<Wrench size={20} style={{ color: "inherit" }} />}
+              endIcon={<OpenInNew sx={{ fontSize: "14px !important", opacity: 0.7 }} />}
+              sx={navBtnSx(false)}
+              onClick={openThietBi}
+            >
+              Quản lý thiết bị
+            </Button>
             </Box>
 
             {/* Thông báo + tài khoản nằm bên phải hàng menu (theo ảnh mẫu) */}
