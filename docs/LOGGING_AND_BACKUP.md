@@ -53,6 +53,7 @@ Mỗi bản là `mongodump --gzip --archive` ĐẦY ĐỦ toàn bộ Mongo (~1,7
 | S3 `backups/mongodb/Lenh_sx/daily/` | **1 bản/ngày × 3 ngày** | lần sao lưu 23:30 (hoặc khi > 26 giờ chưa đẩy); quy tắc vòng đời bucket `delete_backup` tự xoá sau 3 ngày |
 
 An toàn của chế độ "1 bản": dump vào `.part` → kiểm tra (≥ 1 MB) → đổi tên → ghi `latest.json` (tên, dung lượng, sha256) → rồi mới xoá bản cũ. Bản mới nhỏ hơn 1/2 bản trước (nghi xoá hàng loạt) → GIỮ bản cũ, ghi tên vào `hold.txt` (xoá dòng đó sau khi kiểm tra). Máy local chỉ tải bản có trong `latest.json`, kiểm sha256, tải vào `.part`, đúng mới thay bản cũ. Giới hạn tốc độ tải ~4 MB/s (`scp -O -l 32000`; server không bật SFTP nên phải `-O`).
+Tải vào đĩa TRONG container pipeline-worker, kiểm sha256 ở đó, rồi đẩy ra stdout cho Git Bash ghi file — KHÔNG ghi thẳng qua thư mục Windows gắn vào container (`-v E:/...`): 2026-12-06 Docker Desktop báo `Cannot allocate memory` giữa chừng khi ghi file ~1,7 GB qua thư mục chia sẻ, 3 lượt liền bị lệch sha256 (cơ chế kiểm tra đã chặn, giữ bản cũ).
 
 **Rủi ro chủ dự án đã chấp nhận:** chỉ giữ 1 bản ⇒ sự cố logic (xoá nhầm, sửa sai hàng loạt) phát hiện SAU > 30 phút thì bản server + local đều đã chứa trạng thái sai; còn lại bản S3 cuối ngày (tối đa 3 ngày trước).
 

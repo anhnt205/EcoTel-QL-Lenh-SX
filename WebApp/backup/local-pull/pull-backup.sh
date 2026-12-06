@@ -11,7 +11,6 @@
 # Nhật ký: pull.log cùng thư mục.
 set -u
 DIR=/e/Backups/DIEU-PHOI-MM
-WIN_DIR="E:/Backups/DIEU-PHOI-MM"
 LOG="$DIR/pull.log"
 FACTORY=/e/Projects/AI_Software_Factory
 HOST=factory-deploy@14.225.71.145
@@ -54,9 +53,14 @@ if [ -f "$DIR/$FILE" ]; then exit 0; fi   # đã có bản mới nhất
 log "Tải $FILE ..."
 rm -f "$DIR"/*.part
 T0=$(date +%s)
-if ! docker compose --progress quiet --profile agent run --rm --no-deps -T -v "$WIN_DIR:/out" pipeline-worker \
-     scp -O -q -l "$LIMIT_KBIT" -o BatchMode=yes "$HOST:$REMOTE_DIR/$FILE" "/out/$FILE.part" 2>>"$LOG"; then
-  log "LỖI: tải $FILE thất bại (giữ bản cũ)"; rm -f "$DIR/$FILE.part"; exit 1
+# KHÔNG ghi thẳng vào thư mục Windows gắn vào container (-v E:/...:/out): 2026-12-06 Docker Desktop báo "Cannot allocate
+# memory" giữa chừng khi ghi file ~1,7 GB qua thư mục chia sẻ -> file hỏng (sha256 lệch 3 lần liền). Cách làm: scp vào đĩa
+# TRONG container, kiểm sha256 ngay trong đó (sai -> thoát mã 3, không xuất gì), đúng mới đẩy ra stdout -> Git Bash ghi file.
+if ! docker compose --progress quiet --profile agent run --rm --no-deps -T pipeline-worker sh -c '
+     scp -O -q -l "$1" -o BatchMode=yes "$2" /tmp/b.gz || exit 2
+     if [ -n "$3" ] && [ "$(sha256sum /tmp/b.gz | cut -c1-64)" != "$3" ]; then exit 3; fi
+     cat /tmp/b.gz' sh "$LIMIT_KBIT" "$HOST:$REMOTE_DIR/$FILE" "$SHA" > "$DIR/$FILE.part" 2>>"$LOG"; then
+  log "LỖI: tải $FILE thất bại hoặc sha256 sai ngay khi tải (giữ bản cũ)"; rm -f "$DIR/$FILE.part"; exit 1
 fi
 if [ -n "$SHA" ]; then
   GOT=$(sha256sum "$DIR/$FILE.part" | cut -c1-64)
