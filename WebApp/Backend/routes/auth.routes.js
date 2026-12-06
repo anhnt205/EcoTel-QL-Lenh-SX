@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const { AppError } = require('../utils/errorHandler');
 const { sendPasswordResetEmail } = require('../utils/email');
 const User = require('../models/User');
+const { findUserForLogin } = require('../services/loginLookup');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 
 /**
@@ -117,7 +118,7 @@ router.post('/register', async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '1d' }
         );
-        req.logger.info(`🔥  Tạo người dùng thành công user${username} pass${password}`);
+        req.logger.info(`🔥  Tạo người dùng thành công user ${username}`); // KHÔNG ghi mật khẩu ra log
         res.status(201).json({
             success: true,
             data: {
@@ -164,7 +165,8 @@ router.post('/login', async (req, res) => {
 
 
         // Check if user exists
-        const user = await User.findOne({ username }).populate("position").populate("department")
+        // khớp đúng trước; không thấy thì bỏ phân biệt hoa/thường (bàn phím điện thoại tự viết hoa) — services/loginLookup.js
+        const user = await findUserForLogin(User, username, (q) => q.populate("position").populate("department"))
         if (!user) {
             req.logger.error(`❌ Không tìm thấy người dùng ${username}`);
             return res.status(404).send({
@@ -175,7 +177,7 @@ router.post('/login', async (req, res) => {
         // Check password
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
-            req.logger.error(`❌ Mật khẩu ${password} không đúng cho ${username}`);
+            req.logger.error(`❌ Mật khẩu không đúng cho ${user.username}`); // KHÔNG ghi mật khẩu ra log
             return res.status(400).send({
                 status: 'error', message: 'Mật khẩu không đúng'
             });
@@ -194,7 +196,7 @@ router.post('/login', async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
-        req.logger.info(`🔥 Login thành công user ${username}`);
+        req.logger.info(`🔥 Login thành công user ${user.username}`);
         res.json({
             success: true,
             data: {
