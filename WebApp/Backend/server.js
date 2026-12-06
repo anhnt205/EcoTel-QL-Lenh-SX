@@ -43,6 +43,8 @@ const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const SettingRoutes = require("./routes/setting.routes");
 const DataLockRoutes = require("./routes/dataLock.routes");
 const dataLockConfig = require("./services/dataLockConfig");
+const { accessLog } = require("./services/accessLog");
+const ClientLogRoutes = require("./routes/clientLog.routes");
 
 require("./utils/cron");
 
@@ -95,6 +97,9 @@ app.use(express.urlencoded({ limit: "50mb", extended: true }));
 // app.use(morgan('dev'));
 
 app.set("trust proxy", 1);
+// Nhật ký truy cập: 1 dòng [REQ] cho mỗi yêu cầu /api (ai, app/web, làm gì, kết quả, thời gian) — services/accessLog.js.
+// Đặt TRƯỚC bộ giới hạn tần suất để cả yêu cầu bị chặn (429) cũng được ghi.
+app.use(accessLog(logger));
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
@@ -165,6 +170,7 @@ app.use("/api/dispatch-board", DispatchBoardRoutes);
 app.use("/api/settings", SettingRoutes);
 // Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn
 app.use("/api/data-lock", DataLockRoutes);
+app.use("/api/client-logs", ClientLogRoutes); // lỗi JS phía trình duyệt web -> log [WEB-ERR]
 
 let lastCpuInfo = os.cpus();
 

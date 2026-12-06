@@ -11,7 +11,9 @@ import './styles/calendar-design.css';
 import './styles/excel-filter.css';
 import { installGridKeyboard } from './lib/gridKeyboard';
 import BrandingProvider from './branding/BrandingProvider';
+import { installClientErrorReporter } from './utils/clientErrorReporter';
 
+installClientErrorReporter(); // lỗi JS của trình duyệt -> log máy chủ [WEB-ERR]
 installGridKeyboard();
 
 const root = ReactDOM.createRoot(
