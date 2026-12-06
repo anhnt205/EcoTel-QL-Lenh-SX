@@ -14,6 +14,7 @@ const { ROLE, JOB_TYPE } = require("../config/config");
 const { sweepRecentlyCompleted } = require("../services/orderFreeze");
 const { applyFrozenReportAll } = require("../services/reportSnapshot");
 const { isFreezeEnabled } = require("../services/freezeConfig");
+const { makeExclusive } = require("../services/cronGuard");
 
 // cron
 
@@ -30,7 +31,9 @@ cron.schedule("*/10 * * * *", async () => {
   }
 });
 
-cron.schedule("* 14 * * *", async () => {
+// makeExclusive: lượt trước (50–80s) chưa xong thì bỏ qua lượt phút này — không chạy chồng (xem services/cronGuard.js).
+cron.schedule("* 14 * * *", makeExclusive("tính sản lượng", async () => {
+  const t0 = Date.now();
   console.log("Bắt đầu tiến hành tính sản lượng...");
 
   try {
@@ -60,8 +63,8 @@ cron.schedule("* 14 * * *", async () => {
   } catch (error) {
     console.error("[CRON ERROR] Lỗi trong quá trình Cron Job:", error);
   }
-  console.log("Kết thúc tính sản lượng...");
-});
+  console.log(`Kết thúc tính sản lượng... (${Math.round((Date.now() - t0) / 1000)}s)`);
+}));
 
 // ham tinh
 async function update_production_report(orders) {
