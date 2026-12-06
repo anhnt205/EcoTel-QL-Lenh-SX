@@ -12,8 +12,10 @@ import './styles/excel-filter.css';
 import { installGridKeyboard } from './lib/gridKeyboard';
 import BrandingProvider from './branding/BrandingProvider';
 import { installClientErrorReporter } from './utils/clientErrorReporter';
+import { installChunkReload } from './utils/chunkReload';
 
 installClientErrorReporter(); // lỗi JS của trình duyệt -> log máy chủ [WEB-ERR]
+installChunkReload(); // sau triển khai: tab cũ không tải được file giao diện cũ -> tự tải lại trang 1 lần (đăng ký SAU để lỗi vẫn kịp gửi log)
 installGridKeyboard();
 
 const root = ReactDOM.createRoot(
