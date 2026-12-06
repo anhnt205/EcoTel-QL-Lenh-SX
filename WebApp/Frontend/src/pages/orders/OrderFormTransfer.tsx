@@ -313,7 +313,8 @@ const OrderFormTransfer: React.FC<OrderFormProps> = ({
                     );
                     return {
                       device: ex._id,
-                      status: old.status || true,
+                      // old = undefined khi máy xúc vừa được chọn thêm — `old.status` làm lỗi form (xem OrderFormEdit).
+                      status: old?.status || true,
                     };
                   });
                   formik.setFieldValue("excavator", mapped);
