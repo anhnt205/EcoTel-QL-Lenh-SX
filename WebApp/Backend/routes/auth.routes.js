@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 const { AppError } = require('../utils/errorHandler');
 const { sendPasswordResetEmail } = require('../utils/email');
 const User = require('../models/User');
+const { findUserForLogin } = require('../services/loginLookup');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const { permissionsForClient, DEPARTMENT_ACCESS_POPULATE } = require("../services/permissions");
 const portalSso = require("../services/portalSso");
@@ -171,7 +172,8 @@ router.post('/login', async (req, res) => {
 
 
         // Check if user exists
-        const user = await User.findOne({ username }).populate("position").populate("department")
+        // khớp đúng trước; không thấy thì bỏ phân biệt hoa/thường (bàn phím điện thoại tự viết hoa) — services/loginLookup.js
+        const user = await findUserForLogin(User, username, (q) => q.populate("position").populate("department"))
         if (!user) {
             req.logger.error(`❌ Không tìm thấy người dùng ${username}`);
             return res.status(404).send({
@@ -202,7 +204,7 @@ router.post('/login', async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
-        req.logger.info(`🔥 Login thành công user ${username}`);
+        req.logger.info(`🔥 Login thành công user ${user.username}`);
         res.json({
             success: true,
             data: {
