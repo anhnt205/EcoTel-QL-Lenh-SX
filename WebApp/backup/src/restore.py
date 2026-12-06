@@ -103,6 +103,29 @@ def restore_backup(daily_version=None):
 
     
     
+def restore_local(path, expected_sha256=None):
+    '''Khôi phục từ một file dump có sẵn trên máy (không tải S3). GHI ĐÈ toàn bộ DB thật (--drop).'''
+    if not os.path.exists(path):
+        raise Exception(f"❌ Không thấy file {path}")
+    if expected_sha256:
+        logger.info("Kiểm tra sha256 trước khi khôi phục...")
+        if sha256sum(path) != expected_sha256:
+            raise Exception("❌ sha256 không khớp latest.json — file hỏng, DỪNG")
+    restore_cmd = [
+        "mongorestore", "--drop", "--verbose",
+        f"--host={os.getenv('MONGODB_HOST', 'mongodb')}",
+        f"--port={os.getenv('MONGODB_PORT', '27017')}",
+        f"--username={os.getenv('MONGO_INITDB_ROOT_USERNAME', 'user')}",
+        f"--password={os.getenv('MONGO_INITDB_ROOT_PASSWORD', 'password')}",
+        f"--authenticationDatabase={os.getenv('MONGODB_AUTH_DB', 'admin')}",
+        "--gzip", f"--archive={path}",
+        "--noIndexRestore", "--noOptionsRestore",
+    ]
+    logger.info(f"🔄 Restoring MongoDB from local {os.path.basename(path)}...")
+    subprocess.run(restore_cmd, check=True)
+    logger.info("✅ MongoDB restore complete.")
+
+
 ############ Main Execution Block ############
 if __name__ == "__main__":
     try:
@@ -110,7 +133,12 @@ if __name__ == "__main__":
         load_env_file('/app/src/env.list')
         
         # Restore from the backup
-        if len(sys.argv) > 1:
+        if len(sys.argv) > 1 and sys.argv[1] == "--local":
+            # (2026-12-06) bản MỚI NHẤT trên server (sao lưu 30 phút/lần, chỉ giữ 1 bản; S3 chỉ 1 bản/ngày)
+            import json
+            info = json.load(open("/app/backup/dump/latest.json"))
+            restore_local(os.path.join("/app/backup/dump", info["file"]), info.get("sha256"))
+        elif len(sys.argv) > 1:
             # if pass a version, we will download the backup file from "daily" folder
             restore_version = sys.argv[1]
             restore_backup(daily_version=restore_version)

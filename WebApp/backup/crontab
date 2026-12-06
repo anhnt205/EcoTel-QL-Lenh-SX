@@ -1,5 +1,6 @@
-### Run the backup Python script to use Boto3 for uploading to S3
-### Run the command as root at 2:00 AM every day
-0 7,10,13,16,19,22,2 * * * /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1
+### Sao lưu MongoDB mỗi 30 phút (giờ VN, TZ=Asia/Ho_Chi_Minh) — chính sách trong src/backup.py:
+### server chỉ giữ 1 bản mới nhất, S3 1 bản/ngày (lần 23:30), máy local tải bản mới nhất về.
+### flock: lần trước chưa xong (DB lớn/chậm) thì bỏ lượt này, không chạy chồng 2 mongodump.
+0,30 * * * * /usr/bin/flock -n /tmp/mongo-backup.lock /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1
 ### Test scenario
 #* * * * * /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1
