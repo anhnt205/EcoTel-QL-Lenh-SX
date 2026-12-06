@@ -11,6 +11,7 @@
 # Nhật ký: pull.log cùng thư mục.
 set -u
 DIR=/e/Backups/DIEU-PHOI-MM
+WIN_DIR="E:/Backups/DIEU-PHOI-MM"
 LOG="$DIR/pull.log"
 FACTORY=/e/Projects/AI_Software_Factory
 HOST=factory-deploy@14.225.71.145
@@ -53,18 +54,22 @@ if [ -f "$DIR/$FILE" ]; then exit 0; fi   # đã có bản mới nhất
 log "Tải $FILE ..."
 rm -f "$DIR"/*.part
 T0=$(date +%s)
-# KHÔNG ghi thẳng vào thư mục Windows gắn vào container (-v E:/...:/out): 2026-12-06 Docker Desktop báo "Cannot allocate
-# memory" giữa chừng khi ghi file ~1,7 GB qua thư mục chia sẻ -> file hỏng (sha256 lệch 3 lần liền). Cách làm: scp vào đĩa
-# TRONG container, kiểm sha256 ngay trong đó (sai -> thoát mã 3, không xuất gì), đúng mới đẩy ra stdout -> Git Bash ghi file.
-if ! docker compose --progress quiet --profile agent run --rm --no-deps -T pipeline-worker sh -c '
+# 2026-12-06: KHÔNG ghi file ~1,7 GB qua thư mục Windows gắn vào container (-v E:/...:/out — Docker Desktop báo "Cannot
+# allocate memory", file hỏng) và KHÔNG qua stdout của `docker compose run` (cũng ra file lệch sha256). Cách làm: scp vào đĩa
+# TRONG container (không --rm), kiểm sha256 ngay trong đó (sai -> mã 3), rồi `docker cp` (luồng tar qua API Docker) ra E:.
+CN="dpmm-backup-pull"
+docker rm -f "$CN" >/dev/null 2>&1
+if ! docker compose --progress quiet --profile agent run --name "$CN" --no-deps -T pipeline-worker sh -c '
      scp -O -q -l "$1" -o BatchMode=yes "$2" /tmp/b.gz || exit 2
-     if [ -n "$3" ] && [ "$(sha256sum /tmp/b.gz | cut -c1-64)" != "$3" ]; then exit 3; fi
-     cat /tmp/b.gz' sh "$LIMIT_KBIT" "$HOST:$REMOTE_DIR/$FILE" "$SHA" > "$DIR/$FILE.part" 2>>"$LOG"; then
-  log "LỖI: tải $FILE thất bại hoặc sha256 sai ngay khi tải (giữ bản cũ)"; rm -f "$DIR/$FILE.part"; exit 1
+     if [ -n "$3" ] && [ "$(sha256sum /tmp/b.gz | cut -c1-64)" != "$3" ]; then exit 3; fi' sh "$LIMIT_KBIT" "$HOST:$REMOTE_DIR/$FILE" "$SHA" >>"$LOG" 2>&1; then
+  log "LỖI: tải $FILE thất bại hoặc sha256 sai ngay khi tải (giữ bản cũ)"; docker rm -f "$CN" >/dev/null 2>&1; exit 1
 fi
+docker cp "$CN:/tmp/b.gz" "$WIN_DIR/$FILE.part" >>"$LOG" 2>&1; RC=$?
+docker rm -f "$CN" >/dev/null 2>&1
+[ $RC -eq 0 ] || { log "LỖI: docker cp $FILE thất bại (giữ bản cũ)"; rm -f "$DIR/$FILE.part"; exit 1; }
 if [ -n "$SHA" ]; then
   GOT=$(sha256sum "$DIR/$FILE.part" | cut -c1-64)
-  if [ "$GOT" != "$SHA" ]; then log "LỖI: sha256 không khớp ($FILE) — bỏ bản tải, giữ bản cũ"; rm -f "$DIR/$FILE.part"; exit 1; fi
+  if [ "$GOT" != "$SHA" ]; then log "LỖI: sha256 không khớp ($FILE, nhận $(stat -c %s "$DIR/$FILE.part") bytes) — bỏ bản tải, giữ bản cũ"; rm -f "$DIR/$FILE.part"; exit 1; fi
 fi
 mv "$DIR/$FILE.part" "$DIR/$FILE"
 SIZE=$(stat -c %s "$DIR/$FILE")
