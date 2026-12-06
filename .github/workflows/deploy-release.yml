@@ -44,7 +44,7 @@ jobs:
           make release
           cd ../
           ls -al WebApp/.env
-          cat WebApp/.env
+          # (2026-12-06) KHÔNG in .env ra log CI — chứa secret; chỉ kiểm tra tồn tại
           cp WebApp/.env deployment/release/
 
       - name: Ensure target directory exists
