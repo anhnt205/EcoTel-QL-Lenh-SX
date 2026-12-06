@@ -27,12 +27,23 @@ export function shouldReloadNow(storage: Pick<Storage, "getItem" | "setItem"> | 
   }
 }
 
+/** Đang mở hộp thoại (vd. "Nhập nhanh" tải thư viện Excel theo kiểu chậm) → KHÔNG tự tải lại, để không mất dữ liệu đang
+ *  nhập/dán; hộp thoại tự báo lỗi như trước. Chủ dự án 2026-12-06: cập nhật không được làm ảnh hưởng việc mọi người đang làm. */
+export function hasOpenDialog(doc: Pick<Document, "querySelector"> | undefined): boolean {
+  try {
+    return !!doc?.querySelector('[role="dialog"], [role="alertdialog"]');
+  } catch {
+    return true; // không chắc → coi như đang mở, không tự tải lại
+  }
+}
+
 let installed = false;
 export function installChunkReload() {
   if (installed || typeof window === "undefined") return;
   installed = true;
   const tryReload = (reason: unknown, ev?: Event) => {
     if (!isChunkLoadError(reason)) return;
+    if (hasOpenDialog(document)) return;
     let storage: Storage | undefined;
     try {
       storage = window.sessionStorage;
