@@ -714,7 +714,6 @@ export function FuelAdjustAddModal({
                 {rows.map((r, ri) => {
                   const rid = String(r.id);
                   const sp = rowErrors.sttProps(rid);
-                  const rowErr = !!rowErrors.row(rid);
                   // thuộc tính ô lỗi theo mẫu chung; nền đỏ nhạt đặt inline vì CSS .entry-clean tô nền hàng chẵn đè lớp bg-red-100
                   const cell = (key: string, hidden?: boolean, extraClass?: string) => {
                     const ep = rowErrors.cellProps(rid, key);
@@ -733,7 +732,7 @@ export function FuelAdjustAddModal({
                           <span className="dnd-handle" {...dnd.handleProps(ri)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
                             <DIcon name="grip" />
                           </span>
-                          <span className="entry-stt-no" style={rowErr ? { color: "#fff" } : undefined}>{ri + 1}</span>
+                          <span className="entry-stt-no">{ri + 1}</span>
                           {!isEdit && (
                           <span className="time-actions">
                             <button className="icon-mini" title="Thêm dòng vào bên dưới" aria-label="Thêm dòng vào bên dưới" onClick={() => addRowAfter(r.id)}>

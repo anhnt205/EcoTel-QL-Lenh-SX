@@ -1050,7 +1050,7 @@ export function DensityAddModal({
                               ) : (
                                 <span className="dnd-handle ghost" />
                               )}
-                              <span className="entry-stt-no" style={st.title ? { color: "#fff" } : undefined}>{pi === 0 ? gi + 1 : ""}</span>
+                              <span className="entry-stt-no">{pi === 0 ? gi + 1 : ""}</span>
                             </div>
                           </td>
                           <td hidden={hid("time")} {...ce("time")}>

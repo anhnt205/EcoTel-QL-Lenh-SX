@@ -328,6 +328,40 @@ export function CatalogDesignModal({
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const rowIdOf = (row: Row, i: number) => row.__k || `i${i}`;
 
+  /**
+   * 2026-12-07 (chủ dự án: "check các danh mục, mã nào báo trùng thì báo đỏ cho tôi dễ tìm"): mã ĐÃ CÓ trong danh mục → tô đỏ
+   * đúng dòng ngay khi nhập (trước chỉ hiện 1 dòng chữ "đã tồn tại: X" cuối hộp, phải tự dò trong hàng chục dòng).
+   * Chỉ áp cho cột MÃ thật (uniqueCodeKey khai rõ, hoặc cột tên "mã…"/key "…code") — máy chủ so khớp đúng chuỗi.
+   */
+  const codeFieldDef = fields.find((f) => f.key === codeField);
+  const checkExisting = !!codeFieldDef && (!!config.uniqueCodeKey || isCodeField(codeFieldDef));
+  const [existingCodes, setExistingCodes] = useState<Map<string, string>>(() => new Map()); // mã → id bản ghi
+  useEffect(() => {
+    if (!checkExisting || !codeField) return;
+    let alive = true;
+    (async () => {
+      const map = new Map<string, string>();
+      try {
+        for (let page = 0; page < 20; page++) {
+          const res = await service.getAll({ page, size: 2000 });
+          for (const r of res.content as Record<string, unknown>[]) {
+            const c = String(r[codeField] ?? "").trim();
+            if (c) map.set(c, String(r.id ?? ""));
+          }
+          if (res.last || !res.content.length) break;
+        }
+      } catch {
+        return; // không tải được → vẫn còn kiểm của máy chủ khi Xác nhận
+      }
+      if (alive) setExistingCodes(map);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [checkExisting, codeField, service]);
+  /** mã máy chủ vừa báo "đã tồn tại" (phòng khi danh sách tải trước chưa có — người khác vừa thêm) */
+  const [serverTaken, setServerTaken] = useState<Set<string>>(() => new Set());
+
   // nguồn cho các ô chọn (danh mục khác theo id, hoặc danh sách chuỗi)
   const loadOptions = useCallback(() => {
     fields
@@ -498,7 +532,7 @@ export function CatalogDesignModal({
    * theo số dòng (STT) + cột. Ô bắt buộc để trống / khoảng tháng chọn dở = "thiếu" (chỉ báo khi Xác nhận); giá trị sai (không phải
    * số, mã trùng, mã trùng bản gốc) = báo ngay khi đang nhập.
    */
-  const computeErrors = (): RowErrors[] => {
+  const computeErrors = (taken: Set<string> = serverTaken): RowErrors[] => {
     const codeLabel = fields.find((f) => f.key === codeField)?.label ?? "Mã";
     const codes = codeField ? rows.map((r) => (r[codeField] ?? "").trim()) : [];
     const original = new Set(
@@ -520,6 +554,12 @@ export function CatalogDesignModal({
           if (others.length) p.push({ keys: [codeField], msg: `${codeLabel} "${codes[i]}" trùng với dòng ${others.join(", ")}` });
           // Sao chép = tạo bản MỚI: mã phải khác mã của bản gốc
           if (original.has(codes[i])) p.push({ keys: [codeField], msg: `${codeLabel} "${codes[i]}" trùng với bản gốc — nhập mã mới để tạo bản sao` });
+          // đã có trong danh mục (trừ chính bản ghi đang sửa)
+          else if (checkExisting) {
+            const ownerId = existingCodes.get(codes[i]);
+            const dupDb = ownerId !== undefined ? ownerId !== (row.__id || "") : taken.has(codes[i]);
+            if (dupDb) p.push({ keys: [codeField], msg: `${codeLabel} "${codes[i]}" đã có trong danh mục` });
+          }
         }
         return { id: rowIdOf(row, i), n: i + 1, where: "", problems: p };
       })
@@ -531,7 +571,7 @@ export function CatalogDesignModal({
     const t = setTimeout(() => rowErrors.live(computeErrors()), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows]);
+  }, [rows, existingCodes]);
 
   const submit = async () => {
     const errs = computeErrors();
@@ -571,6 +611,16 @@ export function CatalogDesignModal({
               ? "Không kết nối được máy chủ (có thể đang khởi động lại) — thử lại sau ít giây."
               : null;
       setError(res?.data?.message || byStatus || "Lưu thất bại. Kiểm tra lại dữ liệu.");
+      // máy chủ báo "…đã tồn tại: <mã>" → tô đỏ đúng dòng có mã đó (2026-12-07)
+      const taken = /đã tồn tại:\s*(.+?)\s*$/.exec(res?.data?.message ?? "")?.[1];
+      if (taken && codeField) {
+        const next = new Set(serverTaken).add(taken);
+        setServerTaken(next);
+        const errs = computeErrors(next);
+        rowErrors.submit(errs);
+        const hit = errs.find((er) => er.problems.some((p) => p.msg.includes(`"${taken}"`)));
+        if (hit) jumpToRowEl(tableWrapRef.current, hit.id);
+      }
       // có thể đã lưu một phần (cập nhật xong, tạo mới lỗi) → làm mới danh sách phía sau
       onSaved();
     } finally {
@@ -759,7 +809,6 @@ export function CatalogDesignModal({
             {rows.map((row, i) => {
               const rid = rowIdOf(row, i);
               const sp = rowErrors.sttProps(rid);
-              const rowErr = !!rowErrors.row(rid);
               return (
               <tr key={rid} data-row-id={rid} {...dnd.rowProps(i)}>
                 <td {...sp} style={{ textAlign: "center", paddingTop: 9, ...sp.style }}>
@@ -767,7 +816,7 @@ export function CatalogDesignModal({
                     <span className="dnd-handle" {...dnd.handleProps(i)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
                       <DIcon name="grip" />
                     </span>
-                    <span className="entry-stt-no" style={rowErr ? { color: "#fff" } : undefined}>{i + 1}</span>
+                    <span className="entry-stt-no">{i + 1}</span>
                   </div>
                 </td>
                 <td style={{ textAlign: "center" }}>
