@@ -72,6 +72,7 @@ import { JobTypeEnum, RoleEnum, StatusOrderEnum } from "../../enums/index";
 import OrderHistories from "../../components/Modal/OrderHistories";
 import ShiftReport from "../../components/Modal/ShiftReport";
 import DepartmentService from "../../services/departmentService";
+import ShiftService from "../../services/shiftService";
 import OrderService from "../../services/orderService";
 import { parseAxiosError } from "../../utils/handleApiError";
 import { Download, FileSpreadsheet, Pencil, Plus, Route, Trash2 } from "lucide-react";
@@ -171,6 +172,12 @@ const Orders: React.FC = () => {
     queryKey: ["departments"],
     queryFn: () => DepartmentService.getAll(),
   });
+  // Ô lọc "Ca" trên thanh lọc: dùng CHUNG bộ lọc với nút lọc cột "Ca" (serverFilters.shift = tên ca → API shift__in),
+  // chọn ở đâu thì chỗ kia cũng thấy. Cùng queryKey/dữ liệu với form Sửa / Chuyển lệnh (res.data.data).
+  const { data: shifts = [] } = useQuery({
+    queryKey: ["shifts"],
+    queryFn: () => ShiftService.getAll(),
+  });
 
   // Bộ lọc hiện hành (ngày, đơn vị, trạng thái, tìm kiếm, các cột đã tick) — dùng cho cả danh sách lệnh lẫn danh sách giá trị của hộp lọc cột
   const baseParams: Record<string, any> = {
@@ -181,6 +188,12 @@ const Orders: React.FC = () => {
     q: value,
   };
   Object.entries(serverFilters).forEach(([f, arr]) => {
+    // Backend cũ (bản thật, VITE_LEGACY_BACKEND) không có `field__in`, chỉ có `shift=<số ca>` (khớp đúng 1 ca) → ô lọc Ca
+    // ở bản đó chỉ chọn 1 ca và gửi theo tham số cũ.
+    if (LEGACY_BACKEND && f === "shift") {
+      if (arr && arr.length === 1) baseParams.shift = arr[0];
+      return;
+    }
     if (arr && arr.length) baseParams[`${f}__in`] = JSON.stringify(arr);
   });
 
@@ -1098,6 +1111,44 @@ const Orders: React.FC = () => {
             />
           </div>
         )}
+        <div className="date-field">
+          <span className="date-field-label">Ca</span>
+          {LEGACY_BACKEND ? (
+            // Bản thật (backend cũ): chọn 1 ca — tham số `shift` của backend cũ chỉ khớp đúng 1 ca.
+            <Autocomplete
+              sx={{ width: 180 }}
+              options={shifts}
+              getOptionLabel={(option: any) => `Ca ${option.name}${option.startTime ? ` (${option.startTime})` : ""}`}
+              isOptionEqualToValue={(a: any, b: any) => String(a.name) === String(b.name)}
+              value={shifts.find((s: any) => (serverFilters.shift || [])[0] === String(s.name)) || null}
+              onChange={(event, newValue: any) => {
+                setColumnFilter("shift", newValue ? [String(newValue.name)] : null);
+              }}
+              PopperComponent={StyledPopper}
+              renderInput={(params) => <TextField {...params} size="small" placeholder="Tất cả ca" />}
+            />
+          ) : (
+          <Autocomplete
+            multiple
+            disableCloseOnSelect
+            sx={{ width: 220 }}
+            options={shifts}
+            getOptionLabel={(option: any) => `Ca ${option.name}${option.startTime ? ` (${option.startTime})` : ""}`}
+            isOptionEqualToValue={(a: any, b: any) => String(a.name) === String(b.name)}
+            value={shifts.filter((s: any) => (serverFilters.shift || []).includes(String(s.name)))}
+            onChange={(event, newValue: any[]) => {
+              setColumnFilter("shift", newValue.map((s) => String(s.name)));
+            }}
+            renderTags={(vals: any[], getTagProps) =>
+              vals.map((s, i) => <Chip {...getTagProps({ index: i })} key={s._id} size="small" label={`Ca ${s.name}`} />)
+            }
+            PopperComponent={StyledPopper}
+            renderInput={(params) => (
+              <TextField {...params} size="small" placeholder={(serverFilters.shift || []).length ? "" : "Tất cả ca"} />
+            )}
+          />
+          )}
+        </div>
         <Box sx={{ flex: "1 1 280px", minWidth: 240 }}>
           <SearchInput
             placeholder="Tìm theo thẻ lương, công việc ..."
