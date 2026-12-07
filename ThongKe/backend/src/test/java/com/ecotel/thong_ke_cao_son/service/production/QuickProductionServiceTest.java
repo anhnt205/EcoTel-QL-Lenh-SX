@@ -80,6 +80,23 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void shiftVehicleGoesToEarliestEnteredTripNotListOrder() {
+        // 2026-12-07 "làm giống excel": số 1 ở chuyến NHẬP ĐẦU TIÊN (id nhỏ nhất) của (ngày, ca, xe), dù danh sách trả về lộn xộn
+        LocalDate d = LocalDate.of(2026, 12, 3);
+        TransportReportTrip late = trip(30, d, 1, "468", 2);
+        TransportReportTrip early = trip(10, d, 1, "468", 3);
+        TransportReportTrip mid = trip(20, d, 1, "468", 1);
+        TransportReportTrip other = trip(5, d, 1, "469", 1);
+        when(base.calculate(any())).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX").build());
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới"));
+
+        QuickProductionService.Result r = service.compute(List.of(late, mid, other, early));
+
+        assertEquals(List.of(0, 0, 1, 1), r.rows().stream().map(QuickProductionService.Row::shiftVehicles).toList());
+        assertEquals(10L, r.rows().get(3).tripId());
+    }
+
+    @Test
     void reasonStripsTripPrefix() {
         assertEquals("abc", QuickProductionService.reasonOf("Chuyến id=123: abc"));
         assertEquals("xyz", QuickProductionService.reasonOf("xyz"));

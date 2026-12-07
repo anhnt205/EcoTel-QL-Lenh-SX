@@ -33,8 +33,8 @@ import java.util.*;
  * ĐÚNG phần tính theo chuyến của sản lượng chính thức: {@link TripBaseCalculator} (lượt 1) + {@link FuelCalculator} —
  * KHÔNG qua bước STD / hệ số trắc địa (đó là phần chốt tháng). Không lưu gì.
  *
- * <p>Ca xe (cột W "Ca xe" của sheet tinh toan): 1 ở dòng ĐẦU TIÊN của mỗi (ngày, ca, số xe), còn lại 0 — đúng cách
- * bảng tính đánh dấu (đã đối chiếu 2.038/2.042 nhóm trong VT.xlsx).
+ * <p>Ca xe (cột W "Ca xe" của sheet tinh toan): 1 ở chuyến NHẬP ĐẦU TIÊN (id nhỏ nhất) của mỗi (ngày, ca, số xe), còn
+ * lại 0 — đúng cách bảng tính đánh dấu (đã đối chiếu 2.038/2.042 nhóm trong VT.xlsx). Xem {@link #firstEntered}.
  *
  * <p>Chuyến thiếu danh mục (Mô hình, Tỷ trọng…) vẫn có dòng (Số chuyến, Ca xe) nhưng các cột tính để trống, lý do gom
  * vào {@code issues}. Phạm vi: như màn Nhập liệu — người xem theo đơn vị chỉ thấy chuyến của đơn vị mình.
@@ -122,7 +122,8 @@ public class QuickProductionService {
     Result compute(List<TransportReportTrip> trips) {
         Map<YearMonth, Map<String, MatrixGridResponse>> gridsByMonth = new HashMap<>();
         FuelNormFactorSet factors = fuelCalculator.loadFactors();
-        Set<String> seenVehicleShift = new HashSet<>();
+        Set<TransportReportTrip> firstOfShift = firstEntered(trips, t -> shiftVehicleKey(t.getTransportReport().getReportDate(),
+                t.getTransportReport().getShift(), t.getTransportReport().getVehicle()), TransportReportTrip::getId);
         Issues issues = new Issues();
         int failed = 0;
         List<Row> rows = new ArrayList<>(trips.size());
@@ -132,7 +133,7 @@ public class QuickProductionService {
             String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
             String shift = h.getShift() != null ? String.valueOf(h.getShift().getName()) : null;
             String vehicleCode = v != null ? v.getCode() : null;
-            int shiftVehicle = seenVehicleShift.add(date + "|" + shift + "|" + vehicleCode) ? 1 : 0;
+            int shiftVehicle = firstOfShift.contains(t) ? 1 : 0;
 
             BigDecimal m3 = null, ton = null, tkm = null, fuel = null;
             String kind = null;
@@ -190,7 +191,9 @@ public class QuickProductionService {
 
     Result computeMining(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
         var cache = new com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService.Cache();
-        Set<String> seenVehicleShift = new HashSet<>();
+        Set<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> firstOfShift = firstEntered(trips,
+                t -> shiftVehicleKey(t.getExcavationReport().getReportDate(), t.getExcavationReport().getShift(), t.getVehicle()),
+                com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip::getId);
         Issues issues = new Issues();
         int failed = 0;
         List<Row> rows = new ArrayList<>(trips.size());
@@ -201,7 +204,7 @@ public class QuickProductionService {
             String date = h.getReportDate() != null ? h.getReportDate().toString() : null;
             String shift = h.getShift() != null ? String.valueOf(h.getShift().getName()) : null;
             String vehicleCode = v != null ? v.getCode() : null;
-            int shiftVehicle = seenVehicleShift.add(date + "|" + shift + "|" + vehicleCode) ? 1 : 0;
+            int shiftVehicle = firstOfShift.contains(t) ? 1 : 0;
 
             var m = excavationMetrics.compute(t, cache);
             BigDecimal m3 = m.getTotalM3();
@@ -223,6 +226,30 @@ public class QuickProductionService {
                     t.getTripCount(), shiftVehicle, m3, ton, null, null));
         }
         return new Result(rows, issues.list(), failed);
+    }
+
+    /**
+     * Ca xe GIỐNG EXCEL (2026-12-07, chủ dự án: "bạn làm giống excel thế đi"): trong bảng tính người thống kê gõ số 1 vào
+     * dòng chuyến NHẬP ĐẦU TIÊN của mỗi xe trong mỗi ca (cột W sheet nhập liệu, sheet tinh toan chỉ chép lại), PivotTable
+     * cộng các số 1 đó. Ở đây: chuyến có mã (id) NHỎ NHẤT — tức nhập sớm nhất — của mỗi (ngày, ca, số xe) mang số 1, không
+     * phụ thuộc thứ tự cơ sở dữ liệu trả về. Chuyến chưa có id (chỉ có trong test) xếp sau.
+     */
+    static <T> Set<T> firstEntered(List<T> trips, java.util.function.Function<T, String> key,
+                                   java.util.function.Function<T, Long> id) {
+        Map<String, T> first = new HashMap<>();
+        for (T t : trips) {
+            first.merge(key.apply(t), t, (cur, nxt) -> {
+                Long a = id.apply(cur), b = id.apply(nxt);
+                return b != null && (a == null || b < a) ? nxt : cur;
+            });
+        }
+        Set<T> out = Collections.newSetFromMap(new IdentityHashMap<>());
+        out.addAll(first.values());
+        return out;
+    }
+
+    private static String shiftVehicleKey(LocalDate date, com.ecotel.thong_ke_cao_son.model.Shift shift, Device vehicle) {
+        return date + "|" + (shift != null ? String.valueOf(shift.getName()) : null) + "|" + (vehicle != null ? vehicle.getCode() : null);
     }
 
     private Map<String, MatrixGridResponse> loadFuelGrids(LocalDate date) {
