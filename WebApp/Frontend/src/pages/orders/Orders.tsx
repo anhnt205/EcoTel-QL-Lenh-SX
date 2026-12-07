@@ -188,6 +188,12 @@ const Orders: React.FC = () => {
     q: value,
   };
   Object.entries(serverFilters).forEach(([f, arr]) => {
+    // Backend cũ (bản thật, VITE_LEGACY_BACKEND) không có `field__in`, chỉ có `shift=<số ca>` (khớp đúng 1 ca) → ô lọc Ca
+    // ở bản đó chỉ chọn 1 ca và gửi theo tham số cũ.
+    if (LEGACY_BACKEND && f === "shift") {
+      if (arr && arr.length === 1) baseParams.shift = arr[0];
+      return;
+    }
     if (arr && arr.length) baseParams[`${f}__in`] = JSON.stringify(arr);
   });
 
@@ -1107,6 +1113,21 @@ const Orders: React.FC = () => {
         )}
         <div className="date-field">
           <span className="date-field-label">Ca</span>
+          {LEGACY_BACKEND ? (
+            // Bản thật (backend cũ): chọn 1 ca — tham số `shift` của backend cũ chỉ khớp đúng 1 ca.
+            <Autocomplete
+              sx={{ width: 180 }}
+              options={shifts}
+              getOptionLabel={(option: any) => `Ca ${option.name}${option.startTime ? ` (${option.startTime})` : ""}`}
+              isOptionEqualToValue={(a: any, b: any) => String(a.name) === String(b.name)}
+              value={shifts.find((s: any) => (serverFilters.shift || [])[0] === String(s.name)) || null}
+              onChange={(event, newValue: any) => {
+                setColumnFilter("shift", newValue ? [String(newValue.name)] : null);
+              }}
+              PopperComponent={StyledPopper}
+              renderInput={(params) => <TextField {...params} size="small" placeholder="Tất cả ca" />}
+            />
+          ) : (
           <Autocomplete
             multiple
             disableCloseOnSelect
@@ -1126,6 +1147,7 @@ const Orders: React.FC = () => {
               <TextField {...params} size="small" placeholder={(serverFilters.shift || []).length ? "" : "Tất cả ca"} />
             )}
           />
+          )}
         </div>
         <Box sx={{ flex: "1 1 280px", minWidth: 240 }}>
           <SearchInput
