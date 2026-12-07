@@ -33,7 +33,6 @@ class ExcavationTripMetricsServiceTest {
     @Mock private DensityParameterService densityService;
     @Mock private WasteRockCoefficientService wasteRockService;
     @Mock private XitCoefficientService xitService;
-    @Mock private MudSplitCoefficientService mudSplitService;
     @Mock private ShiftNormService shiftNormService;
     @Mock private DdltCoefficientService ddltService;
 
@@ -46,7 +45,7 @@ class ExcavationTripMetricsServiceTest {
     @BeforeEach
     void setUp() {
         service = new ExcavationTripMetricsService(modelPeriodService, densityService, wasteRockService, xitService,
-                mudSplitService, shiftNormService, ddltService);
+                shiftNormService, ddltService);
         VehicleType vt = new VehicleType();
         vt.setCode("HD785");
         vt.setName("HD785-7");
@@ -147,13 +146,9 @@ class ExcavationTripMetricsServiceTest {
     }
 
     @Test
-    @DisplayName("ĐẤT: Tổng m3 = Mô hình × Số chuyến; Bùn NK/KR theo hệ số tách bùn × chuyến × Roda; Đất NK = Tổng − Bùn NK; Định mức ca theo máy xúc")
+    @DisplayName("ĐẤT: Tổng m3 = Mô hình × Số chuyến; Bùn NK/KR = 0 (2026-12-07 bỏ Hệ số tách bùn theo xe); Đất NK = Tổng; Định mức ca theo máy xúc")
     void earth() {
         model("22.4");
-        MudSplitCoefficient s = new MudSplitCoefficient();
-        s.setMudBlock(new BigDecimal("5.5"));
-        s.setMudLoose(new BigDecimal("12.7"));
-        when(mudSplitService.find(40L, 1L, MONTH)).thenReturn(Optional.of(s));
         when(shiftNormService.normFor(9L, MONTH)).thenReturn(Optional.of(new BigDecimal("1000")));
 
         ExcavationTripMetrics m = run("DAT", LoadLevelType.RODA_2_3, 3, null);
@@ -161,25 +156,23 @@ class ExcavationTripMetricsServiceTest {
         assertThat(m.getKind()).isEqualTo("DAT");
         assertThat(m.getModel()).isEqualByComparingTo("14.93"); // ROUND(22,4 × 2/3; 2)
         assertThat(m.getTotalM3()).isEqualByComparingTo("44.790");
-        assertThat(m.getMudBlockM3()).isEqualByComparingTo("11.000");
-        assertThat(m.getMudLooseM3()).isEqualByComparingTo("25.400");
-        assertThat(m.getSoilBlockM3()).isEqualByComparingTo("33.790");
+        assertThat(m.getMudBlockM3()).isEqualByComparingTo("0");
+        assertThat(m.getMudLooseM3()).isEqualByComparingTo("0");
+        assertThat(m.getSoilBlockM3()).isEqualByComparingTo("44.790");
         assertThat(m.getShiftNorm()).isEqualByComparingTo("1000");
         assertThat(m.getVehicleType()).isEqualTo("HD785");
         // Trắc địa (hệ số trống = 1) và Tấn DDLT (chưa khai = 0) — Book3 ĐẤT cột T..Y
-        assertThat(m.getSoilBlockSurveyM3()).isEqualByComparingTo("33.790");
+        assertThat(m.getSoilBlockSurveyM3()).isEqualByComparingTo("44.790");
         assertThat(m.getTotalSurveyM3()).isEqualByComparingTo("44.790");
-        assertThat(m.getMudLooseSurveyM3()).isEqualByComparingTo("25.400");
+        assertThat(m.getMudLooseSurveyM3()).isEqualByComparingTo("0");
         assertThat(m.getDdltTon()).isEqualByComparingTo("0");
+        assertThat(m.getWarnings()).noneMatch(w -> w.contains("tách bùn"));
     }
 
     @Test
     @DisplayName("ĐẤT trắc địa + DDLT: TD.Đất NK = HS TĐ đất × Đất NK; TD.Bùn = Bùn × HS TĐ bùn; Td.Tổng = TD.Đất NK + TD.Bùn NK; Tấn DDLT = Tổng m3 × hệ số")
     void earthSurveyAndDdlt() {
         model("20");
-        MudSplitCoefficient s = new MudSplitCoefficient();
-        s.setMudBlock(new BigDecimal("5"));
-        when(mudSplitService.find(40L, 1L, MONTH)).thenReturn(Optional.of(s));
         DdltCoefficient d = new DdltCoefficient();
         d.setTonFactor(new BigDecimal("2.282"));
         d.setSurveyTonFactor(new BigDecimal("2.284"));
@@ -194,13 +187,13 @@ class ExcavationTripMetricsServiceTest {
                 2, LoadLevelType.FULL_LOAD, null, "-20", null, rp, new BigDecimal("1.1"), new BigDecimal("0.9")),
                 new ExcavationTripMetricsService.Cache());
 
-        // Tổng 40; Bùn NK 10; Đất NK 30; TD.Đất NK 33; TD.Bùn NK 9; Td.Tổng 42
+        // Tổng 40; Bùn NK 0 (bỏ tách bùn 2026-12-07); Đất NK 40; TD.Đất NK 44; TD.Bùn NK 0; Td.Tổng 44
         assertThat(m.getTotalM3()).isEqualByComparingTo("40");
-        assertThat(m.getSoilBlockSurveyM3()).isEqualByComparingTo("33");
-        assertThat(m.getMudBlockSurveyM3()).isEqualByComparingTo("9");
-        assertThat(m.getTotalSurveyM3()).isEqualByComparingTo("42");
+        assertThat(m.getSoilBlockSurveyM3()).isEqualByComparingTo("44");
+        assertThat(m.getMudBlockSurveyM3()).isEqualByComparingTo("0");
+        assertThat(m.getTotalSurveyM3()).isEqualByComparingTo("44");
         assertThat(m.getDdltTon()).isEqualByComparingTo("91.28");
-        assertThat(m.getDdltSurveyTon()).isEqualByComparingTo("95.928");
+        assertThat(m.getDdltSurveyTon()).isEqualByComparingTo("100.496"); // 44 × 2,284
         assertThat(m.getSeamGroup()).isEqualTo("10.");
         assertThat(m.getFloorGroup()).isEqualTo(-30);
     }

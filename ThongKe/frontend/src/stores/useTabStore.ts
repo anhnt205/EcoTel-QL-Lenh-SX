@@ -15,7 +15,6 @@ export const MAIN_TABS: { path: string; title: string }[] = [
   { path: "/danh-muc/dinh-muc-nhien-lieu", title: "Định mức nhiên liệu" },
   { path: "/danh-muc/khoa-so", title: "Khoá sổ hằng tháng" },
   { path: "/danh-muc/he-so-xit", title: "Hệ số xít" },
-  { path: "/danh-muc/he-so-tach-bun", title: "Hệ số tách bùn theo xe" },
   { path: "/danh-muc/dinh-muc-ca", title: "Định mức ca theo máy xúc" },
   { path: "/danh-muc/he-so-tan-ddlt", title: "Hệ số tấn DDLT" },
 ];

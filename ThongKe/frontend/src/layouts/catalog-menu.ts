@@ -69,7 +69,6 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Hệ số Than TKE trừ đá / KCS", to: ROUTES.DANH_MUC.HE_SO_THAN },
       { label: "Hệ số đá thải", to: ROUTES.DANH_MUC.HE_SO_DA_THAI },
       { label: "Hệ số xít", to: ROUTES.DANH_MUC.HE_SO_XIT },
-      { label: "Hệ số tách bùn theo xe", to: ROUTES.DANH_MUC.HE_SO_TACH_BUN },
       { label: "Định mức ca theo máy xúc", to: ROUTES.DANH_MUC.DINH_MUC_CA },
       { label: "Hệ số tấn DDLT", to: ROUTES.DANH_MUC.HE_SO_TAN_DDLT },
       { label: "Hệ số ĐMNL theo mùa", to: ROUTES.DANH_MUC.HE_SO_DMNL_MUA },

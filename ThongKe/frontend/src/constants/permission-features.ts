@@ -105,7 +105,6 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "coal-coefficients", label: "Hệ số Than TKE trừ đá / KCS" },
           { resource: "waste-rock-coefficients", label: "Hệ số đá thải" },
           { resource: "xit-coefficients", label: "Hệ số xít" },
-          { resource: "mud-split-coefficients", label: "Hệ số tách bùn theo xe" },
           { resource: "shift-norms", label: "Định mức ca theo máy xúc" },
           { resource: "ddlt-coefficients", label: "Hệ số tấn DDLT" },
           { resource: "fuel-season-factors", label: "Hệ số ĐMNL theo mùa" },

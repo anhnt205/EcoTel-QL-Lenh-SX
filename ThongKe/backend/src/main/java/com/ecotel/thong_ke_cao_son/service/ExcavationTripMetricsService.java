@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
  *   <li>Tỷ trọng (tạm tính): danh mục <b>Tỷ trọng</b> (tỷ trọng quy ẩm) theo Chủng loại hàng + Khu vực xúc.</li>
  *   <li>Xít (m3) = Xít (tấn) ÷ <b>Hệ số đá thải</b> của Khu vực xúc trong tháng (Excel: ô S4 = 2,617).</li>
  *   <li>Xít (tấn ST1/ST2) = Than xít ST1/ST2 × <b>Hệ số xít</b> của Nơi chuyển đến trong tháng (Excel: U1, V1).</li>
- *   <li>Bùn nguyên khối / Bùn khối rời = giá trị m3/chuyến ở <b>Hệ số tách bùn theo xe</b> × Số chuyến × Roda.</li>
+ *   <li>Bùn nguyên khối / Bùn khối rời = 0 (2026-12-07 bỏ danh mục Hệ số tách bùn theo xe).</li>
  *   <li>Định mức ca: danh mục <b>Định mức ca theo máy xúc</b>.</li>
  * </ul>
  * Kết quả không lưu CSDL (đổi danh mục là số tự đổi theo). Thiếu danh mục → ô trống + lời nhắc trong {@code warnings}.
@@ -45,7 +45,6 @@ public class ExcavationTripMetricsService {
     private final DensityParameterService densityService;
     private final WasteRockCoefficientService wasteRockService;
     private final XitCoefficientService xitService;
-    private final MudSplitCoefficientService mudSplitService;
     private final ShiftNormService shiftNormService;
     private final DdltCoefficientService ddltService;
 
@@ -224,19 +223,10 @@ public class ExcavationTripMetricsService {
         }
         if (trips == null) return;
 
+        // 2026-12-07 (chủ dự án: "bỏ danh mục hệ số tách bùn theo xe đi", chọn "Bỏ hẳn, Bùn = 0"): không còn tách bùn theo xe
+        // ⇒ Bùn nguyên khối / Bùn khối rời = 0, Đất = toàn bộ m3. Bảng mud_split_coefficients giữ nguyên dữ liệu, không dùng.
         BigDecimal mudBlock = BigDecimal.ZERO;
         BigDecimal mudLoose = BigDecimal.ZERO;
-        if (in.vehicle() != null && in.cargoType() != null) {
-            Optional<MudSplitCoefficient> split = cache.get("b|" + in.vehicle().getId() + "|" + in.cargoType().getId() + "|" + month,
-                    () -> mudSplitService.find(in.vehicle().getId(), in.cargoType().getId(), month));
-            if (split.isPresent()) {
-                if (split.get().getMudBlock() != null) mudBlock = split.get().getMudBlock().multiply(trips).multiply(roda);
-                if (split.get().getMudLoose() != null) mudLoose = split.get().getMudLoose().multiply(trips).multiply(roda);
-            } else if (looksLikeMud(in.cargoType())) {
-                m.getWarnings().add("Chưa khai Hệ số tách bùn theo xe cho xe \"" + in.vehicle().getCode() + "\" + \""
-                        + in.cargoType().getName() + "\" tháng " + month + " — Bùn tính bằng 0");
-            }
-        }
         m.setMudBlockM3(r(mudBlock));
         m.setMudLooseM3(r(mudLoose));
         // Trắc địa (Book3 ĐẤT cột W, X, Y, V): hệ số trống = 1
@@ -326,11 +316,6 @@ public class ExcavationTripMetricsService {
         }
         if (m != null) m.getWarnings().add("Roda \"Khác\" không đọc được \"" + custom + "\" — tạm tính đủ tải");
         return BigDecimal.ONE;
-    }
-
-    private static boolean looksLikeMud(CargoType c) {
-        String s = ((c.getName() == null ? "" : c.getName()) + " " + (c.getCode() == null ? "" : c.getCode())).toLowerCase(Locale.ROOT);
-        return s.contains("bùn") || s.contains("bcđ");
     }
 
     private static String areaNote(Input in) {

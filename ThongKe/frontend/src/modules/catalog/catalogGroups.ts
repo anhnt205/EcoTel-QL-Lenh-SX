@@ -37,7 +37,6 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   "Hệ số Than TKE trừ đá / KCS": { group: "Danh mục khác" },
   "Hệ số đá thải": { group: "Danh mục khác" },
   "Hệ số xít": { group: "Danh mục khác" },
-  "Hệ số tách bùn theo xe": { group: "Danh mục khác" },
   "Định mức ca theo máy xúc": { group: "Danh mục khác" },
   "Hệ số tấn DDLT": { group: "Danh mục khác" },
   "Hệ số ĐMNL theo mùa": { group: "Danh mục khác" },

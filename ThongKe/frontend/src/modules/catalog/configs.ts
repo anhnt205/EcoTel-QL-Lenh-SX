@@ -815,26 +815,6 @@ export const xitCoefficientConfig: CatalogConfig = {
   ],
 };
 
-// Thay bảng theo từng số xe của sheet ĐẤT: Bùn nguyên khối / Bùn khối rời (m3) = giá trị m3/chuyến × Số chuyến × Roda.
-export const mudSplitCoefficientConfig: CatalogConfig = {
-  basePath: "/mud-split-coefficients",
-  title: "Hệ số tách bùn theo xe",
-  nounPhrase: "hệ số tách bùn",
-  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
-  searchPlaceholder: "Tìm kiếm theo thời gian, số xe, chủng loại hàng",
-  description: "Theo tháng, theo Số xe + Chủng loại hàng (loại bùn): m3/chuyến của Bùn nguyên khối và Bùn khối rời. Dùng ở Nhập liệu Khai thác đất.",
-  uniqueCodeKey: null,
-  labelKey: "period",
-  fields: [
-    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
-    { key: "vehicleId", label: "Số xe", required: true, type: "select", optionsPath: "/devices", optionsParams: { categoryGroup: "XE" }, width: "min-w-[130px]" },
-    { key: "cargoTypeId", label: "Chủng loại hàng", required: true, type: "select", optionsPath: "/cargo-types", width: "min-w-[180px]" },
-    { key: "mudBlock", label: "Bùn nguyên khối (m3/chuyến)", type: "number", width: "min-w-[200px]" },
-    { key: "mudLoose", label: "Bùn khối rời (m3/chuyến)", type: "number", width: "min-w-[190px]" },
-    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
-  ],
-};
-
 // Sheet ĐẤT cột "định mức ca" = VLOOKUP(Máy xúc, bảng định mức).
 export const shiftNormConfig: CatalogConfig = {
   basePath: "/shift-norms",
