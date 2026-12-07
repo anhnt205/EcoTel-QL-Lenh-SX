@@ -42,6 +42,7 @@ const { isFreezeEnabled } = require("../services/freezeConfig");
 const { safeRegex, escapeRegex } = require("../utils/escapeRegex");
 const deviceStatusSync = require("../services/deviceStatusSync");
 const { matchShiftIds } = require("../services/shiftFilter");
+const { creatorLabel, matchCreatorIds } = require("../services/creatorFilter");
 
 /**
  * Dựng bộ lọc (query Mongo) cho danh sách lệnh sản xuất từ tham số URL.
@@ -122,14 +123,8 @@ async function buildOrderListQuery(req, skipField) {
       };
     }
     if (hasF("createdBy")) {
-      const regex = rxF("createdBy");
-
-      // tìm user theo salaryCode
-      const matchedUsers = await User.find(
-        { fullName: regex },
-        { _id: 1 },
-      ).lean();
-      const userIds = matchedUsers.map((u) => u._id);
+      // tìm theo nhãn "số thẻ lương - họ tên" (gõ số thẻ hoặc tên đều được) — services/creatorFilter.js
+      const userIds = await matchCreatorIds(User, rxF("createdBy"));
       query.createdBy = {
         $in: userIds.map((id) => new mongoose.Types.ObjectId(id)),
       };
@@ -276,7 +271,7 @@ router.get("/column-values", verifyToken, async (req, res) => {
         values = await byIds(await Order.distinct("assignedTo", query), User, { select: "salaryCode", value: (u) => u.salaryCode });
         break;
       case "createdBy":
-        values = await byIds(await Order.distinct("createdBy", query), User, { select: "fullName", value: (u) => u.fullName });
+        values = await byIds(await Order.distinct("createdBy", query), User, { select: "fullName salaryCode", value: creatorLabel });
         break;
       case "shift":
         values = await byIds(await Order.distinct("shift", query), Shift, { select: "name", value: (s) => s.name });

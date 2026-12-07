@@ -77,6 +77,13 @@ import { parseAxiosError } from "../../utils/handleApiError";
 import { Download, FileSpreadsheet, Pencil, Plus, Route, Trash2 } from "lucide-react";
 import SearchInput from "../../components/SearchInput";
 
+/** "số thẻ lương - họ tên" của người ra lệnh — PHẢI trùng dạng với backend services/creatorFilter.js (hộp lọc cột). */
+const creatorLabel = (u: any): string => {
+  const code = String(u?.salaryCode ?? "").trim();
+  const name = String(u?.fullName ?? "").trim();
+  return code && name ? `${code} - ${name}` : code || name;
+};
+
 /**
  * Bảng Lệnh sản xuất: mặc định 15 dòng/trang, khung bảng cao đúng 15 dòng (không cuộn). Chọn nhiều dòng hơn ở ô "Số dòng"
  * (chân trang) thì khung giữ nguyên chiều cao 15 dòng và CUỘN DỌC bên trong bảng.
@@ -564,8 +571,9 @@ const Orders: React.FC = () => {
     {
       headerName: "Người ra lệnh",
       field: "createdBy",
-      width: 150,
-      renderCell: (params: any) => params.row.createdBy?.fullName || "",
+      width: 190,
+      // dạng "số thẻ lương - họ tên" — trùng nhãn trong hộp lọc cột (backend services/creatorFilter.js)
+      renderCell: (params: any) => creatorLabel(params.row.createdBy),
     },
     {
       headerName: "Thời gian tạo lệnh",
@@ -827,7 +835,7 @@ const Orders: React.FC = () => {
       case "location":
         return codes(row.location, (l) => l.name);
       case "createdBy":
-        return row.createdBy?.fullName ?? "";
+        return creatorLabel(row.createdBy);
       case "deviceStatus":
         return codes(row.shiftReport?.vehicleSummaries, (i) => (i.status === "good" ? "Tốt" : "Hỏng"));
       default:
