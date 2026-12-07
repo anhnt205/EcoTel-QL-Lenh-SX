@@ -8,6 +8,7 @@ import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { ModelAddModal } from "./ModelAddModal";
 import { ModelYearTable, groupIntoYears, type ModelYear } from "./ModelYearTable";
 import { downloadModelExcel, importModelRows, loadModelRefs, parseModelExcel } from "./modelExcel";
+import { EMPTY_TEMPLATE_MSG } from "../catalogExcel";
 import type { ModelPeriodResponse } from "./types";
 
 const BASE_PATH = "/model-periods";
@@ -55,14 +56,12 @@ export default function ModelPeriodsPage() {
   };
 
   // ── Xuất / nhập Excel — thao tác trên BẢN GHI PHẲNG (mỗi dòng = một khoảng thời gian của một chủng loại hàng), xem modelExcel.ts ──
-  /** Tải xuống: các năm đang chọn, không chọn năm nào thì TẤT CẢ dữ liệu đã có — kèm ô chọn lấy từ danh mục. */
+  /** Tải xuống: các năm đang chọn; không chọn năm nào = FILE TRỐNG chỉ có tiêu đề cột (2026-12-07) — kèm ô chọn lấy từ danh mục. */
   const handleExport = async (selected: ModelYear[]) => {
     try {
-      const recs = selected.length > 0 ? selected.flatMap((y) => y.records) : (data ?? []);
+      const recs = selected.flatMap((y) => y.records);
       const { count } = await downloadModelExcel(recs, await loadModelRefs());
-      toast.success(
-        selected.length > 0 ? `Đã tải ${count} dòng từ ${selected.length} năm đã chọn.` : `Đã tải toàn bộ ${count} dòng mô hình kèm dòng trống để nhập thêm.`,
-      );
+      toast.success(selected.length > 0 ? `Đã tải ${count} dòng từ ${selected.length} năm đã chọn.` : EMPTY_TEMPLATE_MSG);
     } catch {
       toast.error("Tải file thất bại.");
     }

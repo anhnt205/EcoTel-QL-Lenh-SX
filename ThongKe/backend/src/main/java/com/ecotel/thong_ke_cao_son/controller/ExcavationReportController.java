@@ -202,9 +202,10 @@ public class ExcavationReportController {
     @PostMapping("/export-selected")
     @RequirePermission(resource = "excavation-reports", action = "r")
     public ResponseEntity<byte[]> exportSelected(@RequestBody ExportSelectedRequest request) {
-        List<ExcavationReport> reports = excavationReportService
-                .findAllForExport(request.fromDate(), request.toDate(), null, null, null, null);
         java.util.Set<Long> ids = new java.util.HashSet<>(request.tripIds() == null ? List.of() : request.tripIds());
+        // 2026-12-07: không tick chuyến nào = file TRỐNG chỉ có tiêu đề → khỏi đọc dữ liệu
+        List<ExcavationReport> reports = ids.isEmpty() ? List.of() : excavationReportService
+                .findAllForExport(request.fromDate(), request.toDate(), null, null, null, null);
         byte[] excelBytes = excelExporter.export(reports, ids);
         String filename = "bao-cao-khai-thac_da-chon.xlsx";
         return ResponseEntity.ok()

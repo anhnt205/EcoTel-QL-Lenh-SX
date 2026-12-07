@@ -6,7 +6,7 @@ import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
 import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { shiftNormConfig } from "../configs";
-import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
+import { EMPTY_TEMPLATE_MSG, downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
 import { ShiftNormYearModal } from "./ShiftNormYearModal";
 import { ShiftNormYearTable } from "./ShiftNormYearTable";
 import { groupIntoYears, type ShiftNormResponse, type ShiftNormYear } from "./shiftNormTypes";
@@ -46,9 +46,10 @@ export default function ShiftNormsPage() {
 
   const handleExport = async (selected: ShiftNormYear[]) => {
     try {
-      const recs = selected.length > 0 ? selected.flatMap((y) => y.records) : (data ?? []);
+      // không chọn năm nào = FILE TRỐNG chỉ có tiêu đề cột (2026-12-07)
+      const recs = selected.flatMap((y) => y.records);
       const { count } = await downloadCatalogExcel(shiftNormConfig, recs as never[], await loadCatalogRefs(shiftNormConfig));
-      toast.success(selected.length > 0 ? `Đã tải ${count} dòng từ ${selected.length} năm đã chọn.` : `Đã tải toàn bộ ${count} định mức ca kèm dòng trống để nhập thêm.`);
+      toast.success(selected.length > 0 ? `Đã tải ${count} dòng từ ${selected.length} năm đã chọn.` : EMPTY_TEMPLATE_MSG);
     } catch {
       toast.error("Tải file thất bại.");
     }

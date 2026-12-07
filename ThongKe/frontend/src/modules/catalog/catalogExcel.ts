@@ -16,6 +16,12 @@ import type { CatalogConfig, CatalogField } from "./types";
  *    trùng MÃ của dòng đã có). Nhờ vậy tải xuống → sửa → tải lên lại không bị báo trùng/nhân đôi.
  */
 
+/**
+ * 2026-12-07 (chủ dự án: "nếu tôi tick dòng thì tải xuống file mới có dữ liệu, còn không để trống giúp tôi, để tiêu đề cột thôi"):
+ * KHÔNG chọn dòng nào → file trống (tiêu đề + dòng trống đã gắn ô chọn danh mục), không còn tải toàn bộ dữ liệu.
+ */
+export const EMPTY_TEMPLATE_MSG = "Đã tải file trống (chỉ có tiêu đề cột, ô danh mục là ô chọn) — tick dòng nếu muốn tải kèm dữ liệu.";
+
 /** Tiêu đề cột mã hệ thống ở cuối file. */
 export const ID_HEADER = "ID";
 
@@ -127,7 +133,9 @@ export async function loadCatalogRefs(config: CatalogConfig): Promise<CatalogRef
           const opts = toRefOptions(list);
           refs.lookups[f.key] = buildRefLookup(list);
           refs.lists[f.key] = opts.map((o) => o.label);
-          refs.labels[f.key] = new Map(opts.map((o) => [Number(o.value), o.label]));
+          // 2026-12-07 (chủ dự án: "dữ liệu ở excel để dạng mã thôi"): ô dữ liệu ghi MÃ (không có mã thì tên); danh sách thả xuống
+          // vẫn "mã - tên" ("còn ấn chọn thì dạng mã-tên")
+          refs.labels[f.key] = new Map(opts.map((o) => [Number(o.value), o.code || o.label]));
         } else if (f.optionsFrom) {
           refs.lists[f.key] = await service.options(f.optionsFrom);
         } else if (f.multiSource) {
@@ -173,7 +181,12 @@ const columnOf = (f: CatalogField, refs: CatalogRefs): XlsxColumn => {
     col.hint = "Tự động lấy theo ô chọn khác — không nhập.";
     return col;
   }
-  if (f.optionsPath) col.list = refs.lists[f.key] ? [...(allLabelOf(f) ? [allLabelOf(f) as string] : []), ...refs.lists[f.key]] : undefined;
+  if (f.optionsPath) {
+    col.list = refs.lists[f.key] ? [...(allLabelOf(f) ? [allLabelOf(f) as string] : []), ...refs.lists[f.key]] : undefined;
+    // ô ghi MÃ, danh sách "mã - tên" → không chặn cứng (ô chỉ có mã vẫn hợp lệ); khi tải lên nhận cả mã lẫn "mã - tên"
+    col.strict = false;
+    col.hint = "Chọn trong danh sách (mã - tên) hoặc gõ MÃ.";
+  }
   else if (f.options) col.list = f.options.map((o) => o.label);
   else if (f.type === "checkbox") col.list = ["Có", "Không"];
   else if (f.optionsFrom || f.multiSource) {
@@ -209,7 +222,7 @@ export async function downloadCatalogExcel(config: CatalogConfig, rows: Rec[], r
       f.derived
         ? "Tự động theo ô chọn khác — chỉ để xem, không nhập"
         : f.optionsPath
-          ? "Chọn trong danh sách thả xuống (hiện \"mã - tên\"); gõ MÃ cũng được"
+          ? "Dữ liệu ghi MÃ; chọn trong danh sách thả xuống (hiện \"mã - tên\") hoặc gõ MÃ"
           : f.options || f.type === "checkbox"
             ? "Chọn trong danh sách thả xuống"
             : f.optionsFrom || f.multiSource

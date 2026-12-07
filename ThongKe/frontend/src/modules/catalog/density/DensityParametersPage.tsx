@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
-import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
+import { EMPTY_TEMPLATE_MSG, downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "../catalogExcel";
 import { densityParameterConfig } from "../configs";
 import { DesignListPage, type DesignColumn } from "../design/DesignListPage";
 import { DensityAddModal } from "./DensityAddModal";
@@ -124,15 +124,13 @@ export default function DensityParametersPage() {
   };
 
   // ── Xuất / nhập Excel — vẫn thao tác trên BẢN GHI PHẲNG bên dưới lô ───────
-  /** Tải xuống: các năm đang chọn, không chọn năm nào thì TẤT CẢ dữ liệu đã có — kèm ô chọn lấy từ danh mục (xem catalogExcel.ts). */
+  /** Tải xuống: các năm đang chọn; không chọn năm nào = FILE TRỐNG chỉ có tiêu đề cột (2026-12-07) — kèm ô chọn lấy từ danh mục. */
   const handleExport = async (selectedRows: DensityYear[]) => {
     try {
-      const flat = (selectedRows.length > 0 ? selectedRows.flatMap((y) => y.records) : (data ?? [])) as unknown as Record<string, unknown>[];
+      const flat = selectedRows.flatMap((y) => y.records) as unknown as Record<string, unknown>[];
       const { count } = await downloadCatalogExcel(densityParameterConfig, flat, await loadCatalogRefs(densityParameterConfig));
       toast.success(
-        selectedRows.length > 0
-          ? `Đã tải ${count} dòng dữ liệu từ ${selectedRows.length} năm đã chọn.`
-          : `Đã tải toàn bộ ${count} dòng tỷ trọng kèm dòng trống để nhập thêm.`,
+        selectedRows.length > 0 ? `Đã tải ${count} dòng dữ liệu từ ${selectedRows.length} năm đã chọn.` : EMPTY_TEMPLATE_MSG,
       );
     } catch {
       toast.error("Tải file thất bại.");

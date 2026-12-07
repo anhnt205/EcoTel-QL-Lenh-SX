@@ -57,15 +57,17 @@ export async function loadModelRefs(): Promise<ModelRefs> {
 export async function downloadModelExcel(records: ModelPeriodResponse[], refs: ModelRefs): Promise<{ count: number }> {
   const areaOpts = toRefOptions(refs.areas);
   const cargoOpts = toRefOptions(refs.cargos);
-  const areaLabelById = new Map(areaOpts.map((o) => [Number(o.value), o.label]));
-  const cargoLabelById = new Map(cargoOpts.map((o) => [Number(o.value), o.label]));
+  // 2026-12-07 (chủ dự án: "dữ liệu ở excel để dạng mã thôi", "còn ấn chọn thì dạng mã-tên"): ô ghi MÃ; danh sách thả xuống "mã - tên"
+  // (không chặn cứng để ô chỉ có mã vẫn hợp lệ; khi tải lên nhận cả mã lẫn "mã - tên")
+  const areaLabelById = new Map(areaOpts.map((o) => [Number(o.value), o.code || o.label]));
+  const cargoLabelById = new Map(cargoOpts.map((o) => [Number(o.value), o.code || o.label]));
 
   // Cột xe: toàn bộ SỐ XE trong danh mục Xe + mọi khoá đã có giá trị (vd cột chủng loại xe của dữ liệu cũ, số xe đã bị xoá — để không mất dữ liệu)
   const vehicleCols = Array.from(new Set([...refs.vehicles.map((v) => v.code), ...records.flatMap((r) => Object.keys(r.values ?? {}))]));
 
   const columns: XlsxColumn[] = [
-    { header: H_AREA, width: 24, list: [ALL_AREAS, ...areaOpts.map((o) => o.label)], strict: true, hint: "Để trống hoặc chọn \"Tất cả khu vực\" = áp cho mọi khu vực." },
-    { header: H_CARGO, width: 30, required: true, list: cargoOpts.map((o) => o.label), strict: true },
+    { header: H_AREA, width: 24, list: [ALL_AREAS, ...areaOpts.map((o) => o.label)], strict: false, hint: "Để trống hoặc chọn \"Tất cả khu vực\" = áp cho mọi khu vực. Gõ MÃ cũng được." },
+    { header: H_CARGO, width: 30, required: true, list: cargoOpts.map((o) => o.label), strict: false, hint: "Chọn trong danh sách (mã - tên) hoặc gõ MÃ." },
     { header: H_FROM, width: 14, required: true, kind: "date", hint: "Dạng dd/MM/yyyy." },
     { header: H_TO, width: 14, required: true, kind: "date", hint: "Dạng dd/MM/yyyy." },
     { header: H_NOTE, width: 24 },
@@ -75,7 +77,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
 
   const body = records.map((r) => [
     r.excavationAreaId ? (areaLabelById.get(r.excavationAreaId) ?? r.excavationAreaName ?? "") : ALL_AREAS,
-    cargoLabelById.get(r.cargoTypeId) ?? (r.cargoTypeCode ? `${r.cargoTypeCode} - ${r.cargoTypeName}` : r.cargoTypeName),
+    cargoLabelById.get(r.cargoTypeId) ?? r.cargoTypeCode ?? r.cargoTypeName,
     isoToExcelDate(r.effectiveFrom),
     isoToExcelDate(r.effectiveTo),
     r.note ?? "",

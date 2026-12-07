@@ -30,7 +30,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { createCatalogService } from "./catalogService";
 import { CatalogFormModal } from "./CatalogFormModal";
-import { downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "./catalogExcel";
+import { EMPTY_TEMPLATE_MSG, downloadCatalogExcel, importCatalogRows, importSummary, loadCatalogRefs, parseCatalogExcel } from "./catalogExcel";
 import { catalogBreadcrumbTrail } from "./catalogGroups";
 import type { CatalogConfig } from "./types";
 import { CatalogDesignPage } from "./design/CatalogDesignPage";
@@ -173,14 +173,11 @@ function CatalogPageLegacy({
   // ── Excel ───────────────────────────────────────────────────────────────
   const [isImporting, setIsImporting] = useState(false);
 
-  /** Tải xuống: các dòng đang chọn, không chọn dòng nào thì TẤT CẢ dữ liệu đã có — kèm ô chọn lấy từ danh mục (xem catalogExcel.ts). */
+  /** Tải xuống: các dòng đang chọn; không chọn dòng nào = FILE TRỐNG chỉ có tiêu đề cột (2026-12-07) — kèm ô chọn lấy từ danh mục. */
   const handleExport = async (selectedRows: Rec[]) => {
     try {
-      const rowsOut = selectedRows.length > 0 ? selectedRows : rows;
-      const { count } = await downloadCatalogExcel(config, rowsOut, await loadCatalogRefs(config));
-      toast.success(
-        selectedRows.length > 0 ? `Đã tải ${count} dòng đã chọn.` : `Đã tải toàn bộ ${count} ${config.nounPhrase} kèm dòng trống để nhập thêm.`,
-      );
+      const { count } = await downloadCatalogExcel(config, selectedRows, await loadCatalogRefs(config));
+      toast.success(selectedRows.length > 0 ? `Đã tải ${count} dòng đã chọn.` : EMPTY_TEMPLATE_MSG);
     } catch {
       toast.error("Tải file thất bại.");
     }

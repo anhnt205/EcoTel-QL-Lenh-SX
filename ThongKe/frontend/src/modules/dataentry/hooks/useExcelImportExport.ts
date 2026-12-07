@@ -96,18 +96,19 @@ export function useExcelImportExport({
   const handleExportData = async () => {
     // 2026-12-01: ô ngày trống = xuất TẤT CẢ (không bắt chọn khoảng ngày)
 
-    // Có chuyến đang tick → chỉ tải các chuyến đó; không tick gì → tải hết như cũ
+    // Có chuyến đang tick → chỉ tải các chuyến đó. 2026-12-07 (chủ dự án: "nếu tôi tick dòng thì tải xuống file mới có dữ liệu,
+    // còn không để trống giúp tôi, để tiêu đề cột thôi"): không tick gì → FILE TRỐNG chỉ có tiêu đề (tải theo danh sách chuyến rỗng).
     const tripIds = exportSelectedFn ? (getSelectedTripIds?.() ?? []) : [];
     setIsExporting(true);
     const toastId = toast.loading(
       tripIds.length > 0
         ? `Đang xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel...`
-        : `Đang xuất file Excel báo cáo ${title} từ máy chủ...`,
+        : `Đang tạo file Excel trống ${title}...`,
     );
 
     try {
       const range = { fromDate: apiFromDate(startDate), toDate: apiToDate(endDate) };
-      const blob = tripIds.length > 0 && exportSelectedFn ? await exportSelectedFn({ ...range, tripIds }) : await exportFn(range);
+      const blob = exportSelectedFn ? await exportSelectedFn({ ...range, tripIds }) : await exportFn(range);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -115,15 +116,17 @@ export function useExcelImportExport({
       a.download =
         tripIds.length > 0
           ? `${filePrefix}_da-chon-${tripIds.length}-chuyen.xlsx`
-          : startDate || endDate
-            ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx`
-            : `${filePrefix}_tat-ca.xlsx`;
+          : exportSelectedFn
+            ? `${filePrefix}_mau-trong.xlsx`
+            : startDate || endDate
+              ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx`
+              : `${filePrefix}_tat-ca.xlsx`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
 
-      toast.success(tripIds.length > 0 ? `Đã xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel!` : `Đã xuất danh sách báo chuyến ${title} ra file Excel!`, {
+      toast.success(tripIds.length > 0 ? `Đã xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel!` : `Đã tải file trống (chỉ có tiêu đề cột) — tick dòng nếu muốn tải kèm dữ liệu.`, {
         id: toastId,
       });
     } catch (err: any) {
