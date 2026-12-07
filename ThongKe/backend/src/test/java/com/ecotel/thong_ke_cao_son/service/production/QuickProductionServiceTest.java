@@ -1,5 +1,6 @@
 package com.ecotel.thong_ke_cao_son.service.production;
 
+import com.ecotel.thong_ke_cao_son.dto.response.MatrixGridResponse;
 import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.model.Device;
 import com.ecotel.thong_ke_cao_son.model.Shift;
@@ -94,6 +95,25 @@ class QuickProductionServiceTest {
 
         assertEquals(List.of(0, 0, 1, 1), r.rows().stream().map(QuickProductionService.Row::shiftVehicles).toList());
         assertEquals(10L, r.rows().get(3).tripId());
+    }
+
+    @Test
+    void fuelStillComputedWhenOnlyAdjustmentGridMissing() {
+        // 2026-12-07 lỗi thật: thiếu lưới HS_DIEU_CHINH_NLDM làm cả cột NL tiêu hao theo ĐM trống — chỉ cần DMNL
+        LocalDate d = LocalDate.of(2026, 12, 3);
+        TransportReportTrip a = trip(1, d, 1, "468", 2);
+        TripBaseResult b = TripBaseResult.builder().acceptanceProduct("DAT SX").totalTkm(new BigDecimal("300")).build();
+        when(base.calculate(a)).thenReturn(b);
+        MatrixGridResponse dmnl = MatrixGridResponse.builder().code("DMNL").build();
+        when(matrix.getGridAt(org.mockito.ArgumentMatchers.eq("DMNL"), any())).thenReturn(dmnl);
+        when(matrix.getGridAt(org.mockito.ArgumentMatchers.eq("NANG_SUAT_XE"), any())).thenReturn(dmnl);
+        when(matrix.getGridAt(org.mockito.ArgumentMatchers.eq("HS_DIEU_CHINH_NLDM"), any())).thenThrow(new RuntimeException("chưa có lưới"));
+        when(fuel.calculate(any(), any(), org.mockito.ArgumentMatchers.argThat(g -> g.containsKey("DMNL") && !g.containsKey("HS_DIEU_CHINH_NLDM")), any()))
+                .thenReturn(FuelResult.builder().baseConsumption(new BigDecimal("46.5")).build());
+
+        QuickProductionService.Result r = service.compute(List.of(a));
+
+        assertEquals(new BigDecimal("46.5"), r.rows().get(0).fuel());
     }
 
     @Test

@@ -252,13 +252,19 @@ public class QuickProductionService {
         return date + "|" + (shift != null ? String.valueOf(shift.getName()) : null) + "|" + (vehicle != null ? vehicle.getCode() : null);
     }
 
+    /**
+     * Lưới nào có thì nạp, lưới nào thiếu thì BỎ QUA — như ProductionCalculationService.loadFuelGrids. Lỗi thật 2026-12-07
+     * (chủ dự án: "sao nhiên liệu định mức chưa lên"): bản cũ trả RỖNG khi thiếu BẤT KỲ lưới nào ⇒ chưa khai lưới
+     * HS_DIEU_CHINH_NLDM (chỉ dùng cho ĐM hiện hành, không dùng cho cột này) làm cột "NL tiêu hao theo ĐM" trống toàn bộ,
+     * dù NL tiêu hao theo ĐM chỉ cần lưới DMNL (FuelCalculator tự bỏ qua lưới null).
+     */
     private Map<String, MatrixGridResponse> loadFuelGrids(LocalDate date) {
         Map<String, MatrixGridResponse> grids = new LinkedHashMap<>();
         for (String code : List.of("DMNL", "NANG_SUAT_XE", "HS_DIEU_CHINH_NLDM")) {
             try {
                 grids.put(code, matrixService.getGridAt(code, date));
             } catch (RuntimeException e) {
-                return Map.of(); // thiếu lưới → cột nhiên liệu để trống (như sản lượng chính thức)
+                // thiếu lưới này → phần dùng lưới đó để trống, phần khác vẫn tính
             }
         }
         return grids;
