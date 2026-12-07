@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { LEGACY_BACKEND } from "../../config/features";
+import { NO_COLUMN_FILTER } from "../../config/features";
 import {
   Box,
   Button,
@@ -188,9 +188,9 @@ const Orders: React.FC = () => {
     q: value,
   };
   Object.entries(serverFilters).forEach(([f, arr]) => {
-    // Backend cũ (bản thật, VITE_LEGACY_BACKEND) không có `field__in`, chỉ có `shift=<số ca>` (khớp đúng 1 ca) → ô lọc Ca
+    // Backend không có `field__in` (NO_COLUMN_FILTER), chỉ có `shift=<số ca>` (khớp đúng 1 ca) → ô lọc Ca
     // ở bản đó chỉ chọn 1 ca và gửi theo tham số cũ.
-    if (LEGACY_BACKEND && f === "shift") {
+    if (NO_COLUMN_FILTER && f === "shift") {
       if (arr && arr.length === 1) baseParams.shift = arr[0];
       return;
     }
@@ -795,7 +795,8 @@ const Orders: React.FC = () => {
   // Các cột máy chủ hỗ trợ lọc (xem tham số của truy vấn danh sách lệnh)
   // Backend cũ (VITE_LEGACY_BACKEND) chưa có bộ lọc cột kiểu Excel (`field__in`, /orders/column-values) → không hiện nút lọc cột,
   // tránh người dùng tưởng đã lọc trong khi máy chủ bỏ qua tham số.
-  const FILTER_FIELDS = LEGACY_BACKEND
+  // Bản thật có API này từ 2026-12-07 (VITE_COLUMN_FILTER_API=true) → hiện nút lọc cột như bản Thống kê.
+  const FILTER_FIELDS = NO_COLUMN_FILTER
     ? []
     : [
         "assignedTo",
@@ -1113,7 +1114,7 @@ const Orders: React.FC = () => {
         )}
         <div className="date-field">
           <span className="date-field-label">Ca</span>
-          {LEGACY_BACKEND ? (
+          {NO_COLUMN_FILTER ? (
             // Bản thật (backend cũ): chọn 1 ca — tham số `shift` của backend cũ chỉ khớp đúng 1 ca.
             <Autocomplete
               sx={{ width: 180 }}

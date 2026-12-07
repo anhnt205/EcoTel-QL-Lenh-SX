@@ -48,3 +48,7 @@ export const HIDDEN_MODULES = parseHiddenModules((import.meta as any).env?.VITE_
 
 // Tab Hệ thống > "Khóa dữ liệu" cần API /data-lock của backend (có ở backend bản thật từ 2026-12-05). VITE_DATALOCK_API=true hiện tab dù VITE_LEGACY_BACKEND=true.
 export const NO_DATALOCK = LEGACY_BACKEND && (import.meta as any).env?.VITE_DATALOCK_API !== "true";
+
+// Nút ba chấm lọc kiểu Excel ở tiêu đề cột bảng lệnh cần API `field__in` + /orders/column-values của backend (có ở backend
+// bản thật từ 2026-12-07). VITE_COLUMN_FILTER_API=true hiện lại nút lọc cột dù VITE_LEGACY_BACKEND=true.
+export const NO_COLUMN_FILTER = LEGACY_BACKEND && (import.meta as any).env?.VITE_COLUMN_FILTER_API !== "true";
