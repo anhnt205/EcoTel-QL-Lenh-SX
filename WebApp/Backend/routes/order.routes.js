@@ -41,6 +41,7 @@ const { freezeOrder } = require("../services/orderFreeze");
 const { isFreezeEnabled } = require("../services/freezeConfig");
 const { safeRegex, escapeRegex } = require("../utils/escapeRegex");
 const deviceStatusSync = require("../services/deviceStatusSync");
+const { matchShiftIds } = require("../services/shiftFilter");
 
 /**
  * Dựng bộ lọc (query Mongo) cho danh sách lệnh sản xuất từ tham số URL.
@@ -218,11 +219,9 @@ async function buildOrderListQuery(req, skipField) {
       }
     }
     if (hasF("shift")) {
-      const matchedShifts = await Shift.find(
-        { name: rxF("shift") },
-        { _id: 1 },
-      ).lean();
-      const shiftIds = matchedShifts.map((u) => u._id);
+      // Shift.name là KIỂU SỐ (1, 2, 3) — đưa regex vào truy vấn Mongo bị "Cast to Number failed" (500), nên lọc cột Ca
+      // trước đây luôn lỗi. Ít ca → lấy hết rồi so tên dạng chuỗi bằng chính regex của bộ lọc (tick chọn hoặc gõ chứa).
+      const shiftIds = await matchShiftIds(Shift, rxF("shift"));
       query.shift = {
         $in: shiftIds.map((id) => new mongoose.Types.ObjectId(id)),
       };

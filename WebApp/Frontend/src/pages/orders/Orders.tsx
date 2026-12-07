@@ -72,6 +72,7 @@ import { JobTypeEnum, RoleEnum, StatusOrderEnum } from "../../enums/index";
 import OrderHistories from "../../components/Modal/OrderHistories";
 import ShiftReport from "../../components/Modal/ShiftReport";
 import DepartmentService from "../../services/departmentService";
+import ShiftService from "../../services/shiftService";
 import OrderService from "../../services/orderService";
 import { parseAxiosError } from "../../utils/handleApiError";
 import { Download, FileSpreadsheet, Pencil, Plus, Route, Trash2 } from "lucide-react";
@@ -170,6 +171,12 @@ const Orders: React.FC = () => {
   const { data: departments = [] } = useQuery({
     queryKey: ["departments"],
     queryFn: () => DepartmentService.getAll(),
+  });
+  // Ô lọc "Ca" trên thanh lọc: dùng CHUNG bộ lọc với nút lọc cột "Ca" (serverFilters.shift = tên ca → API shift__in),
+  // chọn ở đâu thì chỗ kia cũng thấy. Cùng queryKey/dữ liệu với form Sửa / Chuyển lệnh (res.data.data).
+  const { data: shifts = [] } = useQuery({
+    queryKey: ["shifts"],
+    queryFn: () => ShiftService.getAll(),
   });
 
   // Bộ lọc hiện hành (ngày, đơn vị, trạng thái, tìm kiếm, các cột đã tick) — dùng cho cả danh sách lệnh lẫn danh sách giá trị của hộp lọc cột
@@ -1098,6 +1105,28 @@ const Orders: React.FC = () => {
             />
           </div>
         )}
+        <div className="date-field">
+          <span className="date-field-label">Ca</span>
+          <Autocomplete
+            multiple
+            disableCloseOnSelect
+            sx={{ width: 220 }}
+            options={shifts}
+            getOptionLabel={(option: any) => `Ca ${option.name}${option.startTime ? ` (${option.startTime})` : ""}`}
+            isOptionEqualToValue={(a: any, b: any) => String(a.name) === String(b.name)}
+            value={shifts.filter((s: any) => (serverFilters.shift || []).includes(String(s.name)))}
+            onChange={(event, newValue: any[]) => {
+              setColumnFilter("shift", newValue.map((s) => String(s.name)));
+            }}
+            renderTags={(vals: any[], getTagProps) =>
+              vals.map((s, i) => <Chip {...getTagProps({ index: i })} key={s._id} size="small" label={`Ca ${s.name}`} />)
+            }
+            PopperComponent={StyledPopper}
+            renderInput={(params) => (
+              <TextField {...params} size="small" placeholder={(serverFilters.shift || []).length ? "" : "Tất cả ca"} />
+            )}
+          />
+        </div>
         <Box sx={{ flex: "1 1 280px", minWidth: 240 }}>
           <SearchInput
             placeholder="Tìm theo thẻ lương, công việc ..."
