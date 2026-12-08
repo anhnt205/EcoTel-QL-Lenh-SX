@@ -212,13 +212,18 @@ public class ReconciliationRowsCache implements PostInsertEventListener, PostUpd
         }
     }
 
-    /** Dựng sẵn bộ lọc mặc định, phạm vi toàn bộ (luồng nền không có người đăng nhập = toàn bộ). */
+    /**
+     * Dựng sẵn bộ lọc mặc định, phạm vi toàn bộ đơn vị (luồng nền không có người đăng nhập). 2026-12-08: dựng THÁNG HIỆN TẠI
+     * (= khoảng mặc định của màn Đối chiếu, khớp khoá bộ nhớ đệm) thay vì toàn bộ lịch sử — mỗi lần dữ liệu đổi chỉ dựng lại
+     * một tháng, không lớn dần theo năm.
+     */
     void warmDefault() {
         warmScheduled.set(false);
         try {
             ReconciliationSearchRequest req = new ReconciliationSearchRequest();
-            req.setFromDate(ALL_FROM);
-            req.setToDate(ALL_TO);
+            LocalDate today = LocalDate.now();
+            req.setFromDate(today.withDayOfMonth(1));
+            req.setToDate(today.withDayOfMonth(today.lengthOfMonth()));
             long t0 = System.nanoTime();
             Supplier<List<ReconciliationRowResponse>> build = () -> service.buildRows(req);
             List<ReconciliationRowResponse> rows = transactionManager == null ? get(keyOf(req, "ALL"), build)

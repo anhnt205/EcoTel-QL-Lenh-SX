@@ -43,6 +43,8 @@ public class ReconciliationController {
             @RequestParam(required = false) ApprovalStatus status,
             @RequestParam(required = false, defaultValue = "false") boolean all,
             Pageable pageable) {
+        // 2026-12-08 ("Đối chiếu trước … Đảm bảo luôn nhanh"): tối đa 93 ngày một lần — không còn dựng/trả toàn bộ lịch sử
+        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(fromDate, toDate);
         ReconciliationSearchRequest request = new ReconciliationSearchRequest();
         request.setFromDate(fromDate);
         request.setToDate(toDate);
@@ -71,6 +73,7 @@ public class ReconciliationController {
             @RequestParam(required = false) List<Long> shiftIds,
             @RequestParam(required = false) List<Long> deviceIds,
             @RequestParam(required = false) List<Long> excavatorIds) {
+        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(fromDate, toDate);
         ReconciliationSearchRequest request = new ReconciliationSearchRequest();
         request.setFromDate(fromDate);
         request.setToDate(toDate);

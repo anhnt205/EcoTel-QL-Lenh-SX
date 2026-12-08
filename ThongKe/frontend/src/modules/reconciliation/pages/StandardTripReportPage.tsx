@@ -49,7 +49,7 @@ import {
   Truck,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiFromDate, apiToDate } from "@/lib/utils";
+import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { ApprovalStatusBadge } from "@/modules/dataentry/components/ApprovalStatusBadge";
 import type { ApprovalStatus } from "@/modules/dataentry/types/thong-ke";
@@ -101,8 +101,11 @@ export const StandardTripReportPage: React.FC = () => {
   // dữ liệu ở tháng khác "biến mất" khỏi màn này; cùng lỗi thật vừa gặp ở
   // màn Khai thác, 2026-09-08).
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  // 2026-12-08 (chủ dự án: "Đối chiếu trước … Đảm bảo luôn nhanh") THAY chốt 2026-12-01: mặc định THÁNG HIỆN TẠI, ô trống = theo tháng
+  // của ô còn lại, tối đa MAX_LIST_DAYS ngày (máy chủ cũng chặn) — không còn dựng/tải toàn bộ Đối chiếu từ trước tới nay.
+  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
+  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
+  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
   const [reports, setReports] = useState<StandardTripReport[]>([]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
@@ -170,8 +173,8 @@ export const StandardTripReportPage: React.FC = () => {
   const {
     data: apiResponse,
   } = useReconciliationSearchQuery({
-    fromDate: apiFromDate(startDate),
-    toDate: apiToDate(endDate),
+    fromDate: range.from,
+    toDate: range.to,
     shiftIds,
     deviceIds,
     excavatorIds,
@@ -579,6 +582,11 @@ export const StandardTripReportPage: React.FC = () => {
               className="w-36"
             />
           </div>
+          {range.clamped && (
+            <span className="pb-2 text-xs text-amber-700 dark:text-amber-400">
+              Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang hiện {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
+            </span>
+          )}
 
           {/* Ca */}
           <div className="flex flex-col gap-1 min-w-[150px] max-w-[240px]">
