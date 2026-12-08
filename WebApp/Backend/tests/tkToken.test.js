@@ -62,6 +62,11 @@ describe('tkToken: claim và chữ ký', () => {
         expect(buildTkClaims(user('employee')).fullDataScope).toBe(true);
     });
 
+    test('2026-12-08: vai trò Nhân viên chỉ XEM dữ liệu mình/đơn vị mình nhập (ownUnitView); vai trò khác thấy hết', () => {
+        expect(buildTkClaims(user('employee')).ownUnitView).toBe(true);
+        for (const r of ['admin', 'manager', 'dispatcher']) expect(buildTkClaims(user(r)).ownUnitView).toBe(false);
+    });
+
     test('quản lý chưa gắn đơn vị với Thống kê -> departmentId null (fail-closed)', () => {
         expect(buildTkClaims(user('manager', { department: {} })).departmentId).toBeNull();
         expect(buildTkClaims(user('manager', { department: undefined })).departmentId).toBeNull();

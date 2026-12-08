@@ -90,6 +90,9 @@ function buildTkClaims(user, nowSec = Math.floor(Date.now() / 1000), appCode = "
     // vào Thống kê đều có phạm vi toàn bộ đơn vị — được nhập cho đơn vị bất kỳ và thấy dữ liệu đã nhập; việc được xem/thêm/sửa/xoá
     // module nào vẫn do quyền theo Phòng ban → Chức vụ → Tài khoản quyết định (claim `permissions`). Trước: chỉ admin + điều độ.
     fullDataScope: true,
+    // 2026-12-08 (chủ dự án: "account phân quyền nhân viên thì chỉ nhìn được dữ liệu mình nhập/người trong đơn vị mình nhập
+    // thôi"): vai trò Nhân viên chỉ XEM dữ liệu do mình/người cùng đơn vị nhập; vẫn nhập tự do như trên. Vai trò khác thấy hết.
+    ownUnitView: user.role === "employee",
     iat: nowSec,
     exp: nowSec + TTL_SECONDS,
   };

@@ -301,7 +301,7 @@ public class QuickProductionService {
     private static Long scopeDepartmentId() {
         AppUserDetails user = SecurityUtils.currentUser();
         if (user == null) throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
-        if (user.hasFullDataScope()) return null;
+        if (user.hasFullViewScope()) return null; // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình
         if (user.getDepartmentId() == null) {
             throw new ForbiddenException("Tài khoản chưa gán đơn vị — không có quyền xem dữ liệu Vận tải");
         }

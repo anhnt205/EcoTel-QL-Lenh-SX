@@ -106,6 +106,15 @@ public class AppTokenFilter extends OncePerRequestFilter {
                     fullDataScope = scope.fullDataScope();
                 }
 
+                // 2026-12-08: tài khoản Nhân viên (claim "ownUnitView" do Điều phối cấp) chỉ XEM dữ liệu của mình/đơn vị mình.
+                // Đơn vị lấy theo bảng users của Thống kê (cùng nguồn với "đơn vị người nhập" của chuyến) để chắc chắn luôn
+                // thấy chuyến chính mình nhập; tài khoản Thống kê chưa gán đơn vị thì dùng đơn vị trong token.
+                boolean ownUnitView = Boolean.TRUE.equals(jwt.getClaim("ownUnitView"));
+                if (ownUnitView && portalUserScopeResolver != null) {
+                    Long localDept = portalUserScopeResolver.resolve(jwt.getClaim("username")).departmentId();
+                    if (localDept != null) departmentId = localDept;
+                }
+
                 AppUserDetails principal = new AppUserDetails(
                         jwt.getSubject(),
                         jwt.getClaim("username"),
@@ -114,7 +123,8 @@ public class AppTokenFilter extends OncePerRequestFilter {
                         jwt.getClaim("app"),
                         permissions,
                         departmentId,
-                        fullDataScope
+                        fullDataScope,
+                        ownUnitView
                 );
                 UsernamePasswordAuthenticationToken newAuth =
                         new UsernamePasswordAuthenticationToken(

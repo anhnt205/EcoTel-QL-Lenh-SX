@@ -1145,3 +1145,10 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Nguyên nhân: TransportFlatEntryModal recordOf đổi MÃ → TÊN (nameOfCode) rồi buildTransportTripRequestItem tra ngược theo TÊN (find đầu tiên) → 2 mục trùng tên lưu nhầm. Cùng cơ chế cho Khu vực xúc / Nơi nhận tải / Nơi dỡ tải. KT không bị (idOf = findByCode, mã trước).
 - Sửa: `idOfCode` (smartEntryLogic) — mã → id dạng chữ, builder khớp `String(id)`; useMasterData.getCargoGroupDetails nhận id/mã trước tên. Test idOfCode.test.ts. FE 157.
 - Danh mục 6883 trùng tên: ĐĐLT.VIA/SPNT_UOT.VIA; NKSXLĐ./NKSXLĐ/NK1. ("Than vỉa nguyên khai"); B.TRON*; XitLoai*; DBTron.CN*. VT: SPNT_UOT.VIA 360 chuyến (11-02→12-07), ĐĐLT.VIA 8; KT: ĐĐLT.VIA 108. Dữ liệu cũ CHƯA sửa (CSDL prod chỉ đọc) — chờ chủ dự án duyệt cách sửa.
+
+## #523 (2026-12-08) Tài khoản Nhân viên chỉ XEM dữ liệu mình/đơn vị mình nhập
+- Hiện trạng trước: Điều phối cấp token Thống kê `fullDataScope: true` cho MỌI tài khoản (QĐ 2026-12-01 "nhập tự do, nhập gì thấy đó") → Nhân viên thấy hết. Bảng departments của Thống kê không đơn vị nào bật full_data_scope.
+- Sửa: claim mới `ownUnitView` (tkToken.js: role === "employee"). Thống kê: AppUserDetails.ownUnitView + hasFullViewScope()/canViewDepartment(). Đơn vị của Nhân viên lấy theo bảng users Thống kê (PortalUserScopeResolver, cùng nguồn "đơn vị người nhập" của chuyến), thiếu thì dùng departmentId trong token.
+- CHỈ thu hẹp phần XEM: tìm/bảng phân trang/giá trị lọc/xuất Excel/tầng/getById/getTrip (VT+KT), Đối chiếu (canSeeRow, khoá cache), Sản lượng nhanh. Phần NHẬP vẫn theo fullDataScope (nhập tự do) + luật "ai nhập người đó sửa". Thao tác Đối chiếu (canSeeRow ở 894/1169/1172) giờ theo phạm vi xem.
+- Không lọc: các trang Sản lượng/Áp trắc địa/Báo cáo (số liệu tổng công ty) — do quyền chức năng quyết định.
+- Token cũ (≤8 giờ) chưa có claim → Nhân viên vẫn thấy hết tới lúc token được cấp lại. Test: AppTokenFilterTest, ReconciliationCreatorScopeTest, TransportReportServiceDepartmentScopeTest, tkToken.test.js. TK BE 318, ĐP BE 346.

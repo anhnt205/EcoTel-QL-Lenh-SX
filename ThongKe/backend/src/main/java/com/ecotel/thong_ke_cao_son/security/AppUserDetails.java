@@ -31,9 +31,25 @@ public class AppUserDetails implements UserDetails {
     private Long departmentId;
     /** true = bỏ qua lọc dữ liệu theo đơn vị (đơn vị kiểu Thống kê). */
     private Boolean fullDataScope;
+    /**
+     * true = chỉ XEM dữ liệu do mình / người cùng đơn vị nhập (tài khoản vai trò Nhân viên ở Điều phối — chủ dự án 2026-12-08:
+     * "account phân quyền nhân viên thì chỉ nhìn được dữ liệu mình nhập/người trong đơn vị mình nhập thôi"). Chỉ thu hẹp phần
+     * XEM; phần NHẬP vẫn theo {@link #fullDataScope} ("cho phép nhập tự do", 2026-12-01) và luật "ai nhập người đó sửa".
+     */
+    private Boolean ownUnitView;
 
     public boolean hasFullDataScope() {
         return Boolean.TRUE.equals(fullDataScope);
+    }
+
+    /** Thấy dữ liệu của mọi đơn vị (đọc/tìm/xuất/Đối chiếu). */
+    public boolean hasFullViewScope() {
+        return hasFullDataScope() && !Boolean.TRUE.equals(ownUnitView);
+    }
+
+    /** Được XEM dữ liệu thuộc đơn vị {@code targetDepartmentId} (đơn vị người nhập) không. */
+    public boolean canViewDepartment(Long targetDepartmentId) {
+        return hasFullViewScope() || (departmentId != null && departmentId.equals(targetDepartmentId));
     }
 
     /**

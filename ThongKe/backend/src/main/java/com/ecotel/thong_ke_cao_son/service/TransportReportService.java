@@ -89,6 +89,20 @@ public class TransportReportService {
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
     }
 
+    /** Chặn XEM phiếu của đơn vị khác — tài khoản Nhân viên chỉ xem dữ liệu mình/đơn vị mình nhập (2026-12-08). */
+    private void assertReportView(TransportReport report) {
+        User creator = report.getTrips() == null ? null : report.getTrips().stream()
+                .map(TransportReportTrip::getCreatedBy).filter(Objects::nonNull).findFirst().orElse(null);
+        assertDepartmentView(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
+    }
+
+    private void assertDepartmentView(Long targetDepartmentId) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user == null || !user.canViewDepartment(targetDepartmentId)) {
+            throw new ForbiddenException("Không có quyền xem dữ liệu Vận tải của đơn vị khác");
+        }
+    }
+
     /**
      * null = full-scope thật, KHÔNG lọc. Quality Gate lượt 3 của Codex
      * (2026-09-10) — sửa lỗi thật ở lượt trước: trước đây user null hoặc
@@ -104,7 +118,7 @@ public class TransportReportService {
         if (user == null) {
             throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
         }
-        if (user.hasFullDataScope()) {
+        if (user.hasFullViewScope()) { // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình (AppUserDetails.ownUnitView)
             return null;
         }
         if (user.getDepartmentId() == null) {
@@ -221,6 +235,7 @@ public class TransportReportService {
         TransportReport report = transportReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertReportAccess(report);
+        assertReportView(report);
         return transportReportMapper.toResponse(report);
     }
 
@@ -398,6 +413,8 @@ public class TransportReportService {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
+        assertDepartmentView(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
+                trip.getTransportReport().getVehicle().getDepartment()));
         TransportReportTripResponse response = transportReportMapper.toTripResponse(trip);
 
         // Chuyến đang bị yêu cầu sửa thì kèm luôn ghi chú Thống kê đã gửi, để

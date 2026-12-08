@@ -92,6 +92,33 @@ class AppTokenFilterTest {
     }
 
     @Test
+    @DisplayName("2026-12-08: token Nhân viên (ownUnitView) -> vẫn nhập tự do nhưng chỉ XEM đơn vị mình; đơn vị lấy theo bảng users Thống kê")
+    void employeeOwnUnitViewUsesLocalDepartment() throws Exception {
+        org.mockito.Mockito.when(scopeResolver.resolve("nv01")).thenReturn(new PortalUserScopeResolver.Scope(1L, false));
+        authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 104, "fullDataScope", true, "ownUnitView", true)));
+
+        AppUserDetails p = runFilterAndGetPrincipal();
+
+        assertThat(p.getDepartmentId()).isEqualTo(1L);
+        assertThat(p.hasFullDataScope()).isTrue();   // nhập tự do giữ nguyên
+        assertThat(p.hasFullViewScope()).isFalse();
+        assertThat(p.canViewDepartment(1L)).isTrue();
+        assertThat(p.canViewDepartment(2L)).isFalse();
+    }
+
+    @Test
+    @DisplayName("2026-12-08: Nhân viên chưa gán đơn vị ở Thống kê -> dùng đơn vị trong token; token không có ownUnitView -> thấy hết")
+    void employeeWithoutLocalDepartmentKeepsTokenDepartment() throws Exception {
+        authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 104, "fullDataScope", true, "ownUnitView", true)));
+        assertThat(runFilterAndGetPrincipal().getDepartmentId()).isEqualTo(104L);
+
+        authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 104, "fullDataScope", true)));
+        AppUserDetails manager = runFilterAndGetPrincipal();
+        assertThat(manager.hasFullViewScope()).isTrue();
+        assertThat(manager.canViewDepartment(2L)).isTrue();
+    }
+
+    @Test
     @DisplayName("Token CÓ claim fullDataScope=false, departmentId=7 -> parse đúng, KHÔNG bị mặc định true")
     void explicitFalseIsRespected() throws Exception {
         authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 7, "fullDataScope", false)));

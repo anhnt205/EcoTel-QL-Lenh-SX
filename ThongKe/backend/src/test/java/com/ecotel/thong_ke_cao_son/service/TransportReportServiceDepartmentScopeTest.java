@@ -139,6 +139,20 @@ class TransportReportServiceDepartmentScopeTest {
         }
 
         @Test
+        @DisplayName("2026-12-08: Nhân viên (nhập tự do nhưng ownUnitView) xem phiếu đơn vị khác -> 403; đơn vị mình -> được")
+        void employeeOwnUnitViewOnly() {
+            AppUserDetails nv = AppUserDetails.builder()
+                    .permissions(Map.of("transport-reports", PermissionDto.builder().r(true).build()))
+                    .departmentId(1L).fullDataScope(true).ownUnitView(true).build();
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(nv, null, nv.getAuthorities()));
+            when(transportReportRepository.findById(100L)).thenReturn(Optional.of(reportOfDepartment(2L)));
+            assertThatThrownBy(() -> newService().getById(100L)).isInstanceOf(ForbiddenException.class);
+
+            when(transportReportRepository.findById(100L)).thenReturn(Optional.of(reportOfDepartment(1L)));
+            newService().getById(100L);
+        }
+
+        @Test
         @DisplayName("Xe CHƯA gán đơn vị + tài khoản SCOPED -> 403 (cách ly — Quality Gate lượt 3, sửa lại quyết định SAI ở lượt 2)")
         void deviceWithoutDepartmentIsQuarantinedFromScopedAccounts() {
             loginAs(1L, false);

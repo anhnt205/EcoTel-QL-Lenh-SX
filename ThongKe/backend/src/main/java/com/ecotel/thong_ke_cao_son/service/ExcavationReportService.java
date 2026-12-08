@@ -67,6 +67,14 @@ public class ExcavationReportService {
         }
     }
 
+    /** Chặn XEM dữ liệu đơn vị khác — tài khoản Nhân viên chỉ xem dữ liệu mình/đơn vị mình nhập (2026-12-08). */
+    private void assertDepartmentView(Long targetDepartmentId) {
+        AppUserDetails user = SecurityUtils.currentUser();
+        if (user == null || !user.canViewDepartment(targetDepartmentId)) {
+            throw new ForbiddenException("Không có quyền xem dữ liệu Khai thác của đơn vị khác");
+        }
+    }
+
     /** 2026-12-03 (chủ dự án): đơn vị của chuyến = đơn vị NGƯỜI NHẬP; chuyến cũ chưa ghi người nhập → đơn vị của máy xúc. */
     private void assertTripAccess(ExcavationReportTrip trip) {
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
@@ -97,7 +105,7 @@ public class ExcavationReportService {
         if (user == null) {
             throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
         }
-        if (user.hasFullDataScope()) {
+        if (user.hasFullViewScope()) { // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình (AppUserDetails.ownUnitView)
             return null;
         }
         if (user.getDepartmentId() == null) {
@@ -333,6 +341,9 @@ public class ExcavationReportService {
         ExcavationReport report = excavationReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertReportAccess(report);
+        User creator = report.getTrips() == null ? null : report.getTrips().stream()
+                .map(ExcavationReportTrip::getCreatedBy).filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        assertDepartmentView(TripOwnership.scopeDepartmentId(creator, report.getExcavatorDevice().getDepartment()));
         return toFullResponse(report);
     }
 
@@ -532,6 +543,8 @@ public class ExcavationReportService {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
+        assertDepartmentView(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
+                trip.getExcavationReport().getExcavatorDevice().getDepartment()));
         ExcavationReportTripResponse response = withMetrics(excavationReportMapper.toTripResponse(trip), trip);
 
         // Xem chú thích bên TransportReportService.getTrip — cùng lý do.

@@ -191,7 +191,7 @@ public class ReconciliationRowsCache implements PostInsertEventListener, PostUpd
 
     /** Phạm vi dữ liệu của người xem: toàn bộ, hoặc theo đơn vị (dòng thấy được chỉ phụ thuộc đơn vị). */
     public static String scopeKey(AppUserDetails user) {
-        if (user == null || user.hasFullDataScope()) return "ALL";
+        if (user == null || user.hasFullViewScope()) return "ALL";
         return "D" + user.getDepartmentId();
     }
 

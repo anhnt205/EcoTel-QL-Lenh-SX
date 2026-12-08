@@ -417,11 +417,12 @@ public class ReconciliationService {
      */
     private boolean canSeeRow(TransportReportTrip tt, ExcavationReportTrip et, Set<String> myVehicleShiftKeys) {
         AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null || user.hasFullDataScope()) {
+        // 2026-12-08: theo phạm vi XEM — tài khoản Nhân viên chỉ thấy dòng có chuyến của mình/đơn vị mình (AppUserDetails.ownUnitView)
+        if (user == null || user.hasFullViewScope()) {
             return true;
         }
-        boolean transportOk = tt != null && user.canAccessDepartment(transportDepartmentId(tt));
-        boolean excavationOk = et != null && (user.canAccessDepartment(excavationDepartmentId(et))
+        boolean transportOk = tt != null && user.canViewDepartment(transportDepartmentId(tt));
+        boolean excavationOk = et != null && (user.canViewDepartment(excavationDepartmentId(et))
                 || myVehicleShiftKeys.contains(vehicleShiftKey(et)));
         return transportOk || excavationOk;
     }
@@ -449,9 +450,9 @@ public class ReconciliationService {
     /** (ngày_ca_số xe) đơn vị người đang đăng nhập đã báo Vận tải — tài khoản thấy toàn bộ thì không cần (trả rỗng). */
     private Set<String> myVehicleShiftKeys(List<TransportReportTrip> transportTrips) {
         AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null || user.hasFullDataScope()) return Set.of();
+        if (user == null || user.hasFullViewScope()) return Set.of();
         return transportTrips.stream()
-                .filter(t -> user.canAccessDepartment(transportDepartmentId(t)))
+                .filter(t -> user.canViewDepartment(transportDepartmentId(t)))
                 .map(ReconciliationService::vehicleShiftKey)
                 .collect(Collectors.toSet());
     }

@@ -170,4 +170,32 @@ class ReconciliationCreatorScopeTest {
         req.setToDate(DATE);
         assertThat(newService().vehicleSummary(req)).isEmpty();
     }
+
+    /** 2026-12-08: tài khoản Nhân viên (nhập tự do = fullDataScope, nhưng ownUnitView) chỉ THẤY chuyến mình/đơn vị mình nhập. */
+    @Test
+    void nhanVienChiThayChuyenDonViMinhNhapDuNhapTuDo() {
+        Department vt1 = dept(1), vt3 = dept(3), kt = dept(7);
+        Device xe938 = device(938, vt3), xe940 = device(940, vt3);
+        TransportReportTrip cuaVt1 = transport(1, xe938, device(20, kt), userIn(100, vt1));
+        TransportReportTrip cuaVt3 = transport(2, xe940, device(20, kt), userIn(300, vt3));
+        when(transportReportTripRepository.findForReconciliation(DATE, DATE, null, null)).thenReturn(List.of(cuaVt1, cuaVt3));
+        when(excavationReportTripRepository.findForReconciliation(DATE, DATE, null, null)).thenReturn(List.of());
+        ReconciliationSearchRequest req = new ReconciliationSearchRequest();
+        req.setFromDate(DATE);
+        req.setToDate(DATE);
+
+        login(AppUserDetails.builder().departmentId(1L).fullDataScope(true).ownUnitView(true));
+        assertThat(newService().vehicleSummary(req)).extracting(ReconciliationVehicleSummaryResponse::getVehicleCode)
+                .containsOnly("938");
+
+        login(AppUserDetails.builder().departmentId(1L).fullDataScope(true).ownUnitView(false)); // quản lý/điều độ/admin
+        assertThat(newService().vehicleSummary(req)).extracting(ReconciliationVehicleSummaryResponse::getVehicleCode)
+                .containsOnly("938", "940");
+    }
+
+    private static void login(AppUserDetails.AppUserDetailsBuilder b) {
+        AppUserDetails user = b.permissions(Map.of("reconciliation", PermissionDto.builder().r(true).build())).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
+    }
 }
