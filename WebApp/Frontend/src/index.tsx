@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+import AutoLoginGate from './components/AutoLoginGate';
 import reportWebVitals from './reportWebVitals';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import 'leaflet/dist/leaflet.css';
@@ -29,7 +30,10 @@ root.render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrandingProvider>
-        <App />
+        {/* mở từ menu phần mềm Điều phối (?tudong=1): đăng nhập xong mới dựng ứng dụng */}
+        <AutoLoginGate>
+          <App />
+        </AutoLoginGate>
       </BrandingProvider>
     </QueryClientProvider>
   </React.StrictMode>

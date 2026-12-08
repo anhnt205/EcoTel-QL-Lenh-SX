@@ -84,7 +84,8 @@ const th = (top: number, extra: object = {}) =>
         whiteSpace: 'normal', height: H, ...extra,
     }) as const;
 
-export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', accent = '#ea6a0a' }: { rows: RowFull[]; maxHeight?: string; accent?: string }) {
+/** `fill`: bảng chiếm hết chiều cao còn lại của khung cha (cha là flex cột) thay vì giới hạn theo `maxHeight`. */
+export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', accent = '#ea6a0a', fill = false }: { rows: RowFull[]; maxHeight?: string; accent?: string; fill?: boolean }) {
     const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
     const [copied, setCopied] = useState('');
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -126,12 +127,13 @@ export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', acc
     const fixName = { width: W_NAME, minWidth: W_NAME, maxWidth: W_NAME, left: W_TT, zIndex: 5 } as const;
 
     return (
-        <Box>
+        // `&&&`: thắng quy tắc "không co" mà khung cha đặt cho các khối con khi toàn màn hình
+        <Box sx={fill ? { '&&&': { flex: '1 1 0', minHeight: 0 }, display: 'flex', flexDirection: 'column' } : undefined}>
             <Box
                 ref={wrapRef}
                 tabIndex={0}
                 onKeyDown={onKeyDown}
-                sx={{ overflow: 'auto', maxHeight, minHeight: 220, border: `1px solid ${HEAD_LINE}`, bgcolor: '#fff', outline: 'none', '&:focus-visible': { borderColor: accent } }}
+                sx={{ overflow: 'auto', ...(fill ? { flex: '1 1 0' } : { maxHeight }), minHeight: 220, border: `1px solid ${HEAD_LINE}`, bgcolor: '#fff', outline: 'none', '&:focus-visible': { borderColor: accent } }}
             >
                 <Box component="table" sx={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%', fontFamily: SERIF, fontSize: 13.5, color: BLACK }}>
                     <thead>
