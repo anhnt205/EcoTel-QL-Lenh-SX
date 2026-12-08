@@ -1097,3 +1097,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #511 (2026-12-08) Sửa phiếu có chuyến đã khớp → "Data integrity violation"
 - Lỗi thật 6883 08:07: PUT /excavation-reports/bulk (sửa phiếu 10088) xoá-thay toàn bộ chuyến, chuyến 16766 APPROVED còn quyết định Đối chiếu → FK reconciliation_decisions chặn.
 - Sửa: `releaseDecisions()` trong ExcavationReportService + TransportReportService.update — gỡ quyết định của chuyến cũ (APPROVED thì reopenPair) + flush trước khi clear chuyến. Test ReportUpdateReleasesDecisionsTest. BE 296/296. Deploy adf1ce6.
+
+## #512 (2026-12-08) Lỗi tiếng Việt + trùng chuyến đã báo → cập nhật bản mới nhất
+- GlobalExceptionHandler: DataIntegrity → câu tiếng Việt theo loại (khoá ngoại/trùng/thiếu/quá dài); "Validation failed"/"Internal server error" → tiếng Việt; TransactionSystemException(ConstraintViolation) → 400. Thông điệp @NotBlank trên entity + vài câu tiếng Anh lẻ → tiếng Việt. FE `lib/axios.ts` `vietnameseErrorMessage`: lỗi mạng/hết giờ/401/403/404/409/413/5xx không kèm câu từ máy chủ → tiếng Việt.
+- Chủ dự án chốt: "số liệu thay đổi liên tục → cho update liên tục; trùng thì update bản mới nhất"; khoá khi chốt sổ = làm sau.
+- `shared/savedTripDuplicates.ts`: form Nhập liệu VT/KT tải chuyến đã lưu trong khoảng ngày; dòng MỚI trùng khoá nhận diện (KT: Ngày·Ca·Máy xúc·Tầng·Xe·Chủng loại·Nơi nhận; VT: Ngày·Ca·Xe·Máy xúc·Nơi nhận·Nơi dỡ·Chủng loại — KHÔNG gồm Số chuyến/tải) → lưu = PUT /trips/{id} (cập nhật chuyến đó, Đối chiếu mở lại), mỗi chuyến nhận 1 dòng theo thứ tự, dòng dư tạo mới. Hạn chế: nhiên liệu cấp phiếu không cập nhật qua đường này.
+- Ban đầu làm "báo lỗi trùng để xoá" rồi chủ dự án đổi ý trong cùng lượt → bỏ. Test FE 151/151, BE 300/300. Deploy 24ef891.
