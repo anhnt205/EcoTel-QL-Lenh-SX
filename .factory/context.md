@@ -1129,3 +1129,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #518 (2026-12-08) Đối chiếu luôn nhanh
 - ReconciliationPage + StandardTripReportPage: mặc định tháng hiện tại, `boundedRange` ≤ 93 ngày; GET /reconciliation và /vehicle-summary qua `DateRangeGuard`; ReconciliationRowsCache.warmDefault dựng sẵn THÁNG HIỆN TẠI (khớp khoá mặc định) thay vì 2000–2099. Đo 6883: 4.664 dòng 619 ms (trước 14.231 dòng 1,5–2 s, tăng mãi). Deploy 567c1db.
 - Ghi nhận P6 (chưa làm): ProductionDashboardPage / ProductionReportPage tải rowsByDate(ALL_TIME).
+
+## #519 (2026-12-08) Nhập liệu VT/KT phân trang tại máy chủ ("Đổi như bảng lệnh … Làm ngay")
+- BE: `service/grid/GridEngine` (lọc từ khoá + ⋮ theo chữ ô, thứ tự mặc định/đang lọc/bấm cột, cắt trang, giá trị ⋮ ≤2000), `service/grid/TripGridText` (chữ từng cột = port đúng transportTripsColumns/transportFuelColumns/miningTripsColumns + ghép dòng ở 2 trang; số kiểu vi-VN HALF_UP), `TripGridService` (dựng dòng 1 lần/khoảng+bộ lọc trang+phạm vi, cache LRU 12, vô hiệu theo ReconciliationRowsCache.version(); canModify tính theo người xem lúc trả trang). Endpoints POST /transport-reports/grid/{trips,fuel,values?table=}, /excavation-reports/grid/{trips,values} (quyền r). GridSource ở 2 service.
+- FE: `shared/serverGrid.ts` (useServerGrid, serverTableOptions, debounce 350ms, TableMeta.fetchFilterValues), 3 bảng có prop `server`, cột ưu tiên `cells` của máy chủ, STT nối tiếp trang, hộp ⋮ xin giá trị từ máy chủ, chọn dòng nhớ qua trang (useEntryPageLogic knownRef; "chọn tất cả" = trang đang xem).
+- Kiểm: BE 312/312 (GridEngineTest), FE 154/154, harness giả lập (trang 2 STT 16, tick giữ qua trang, ⋮ gửi filters + về trang 1, tìm kiếm 1 yêu cầu/bảng). Deploy 389f1ba. CHƯA thấy người dùng thật mở sau deploy.
