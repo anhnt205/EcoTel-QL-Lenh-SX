@@ -13,6 +13,7 @@ import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";impor
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
+import { reconResultKind } from "./reconResult";
 
 /**
  * MÃ để HIỂN THỊ ô Loại hàng / Nơi nhận tải của một bên (2026-12-05, chủ dự án: "dữ liệu ở bảng hiển thị theo mã thôi nhé, có
@@ -708,41 +709,35 @@ export function createReconciliationColumns(
         {
           id: "result",
           meta: { headerTitle: "Kết quả" },
-          header: "Kết quả",
+          // 2026-12-08 (chủ dự án: "cho tôi lọc ở cột Kết quả nhé") — lọc theo đúng biểu tượng ô đang hiện (reconResult.ts)
+          header: () => <FilterHeader id="result" label="Kết quả" />,
           cell: ({ row }) => {
             const bRow = row.original.backendRow;
             const hasHistory =
               bRow?.transportHistoryAvailable || bRow?.excavationHistoryAvailable;
-            // Dòng đã duyệt thì coi như đã chốt xong: hiện dấu tích xanh thay
-            // cho cảnh báo lệch — thống kê viên đã xem và chấp nhận số liệu,
-            // để nguyên tam giác vàng sẽ gây hiểu nhầm là còn việc phải xử lý.
-            // Chốt 2026-09-09.
-            const isApproved =
-              row.original.reconciliationStatus === "APPROVED";
-            // Cặp ghép KHÔNG xác định rõ ràng (nhiều chuyến cùng khoá, không
-            // đúng 1 chuyến khớp nội dung) — backend đã chặn duyệt/yêu cầu
-            // sửa cho cặp này, FE phải cảnh báo RIÊNG (khác hẳn tam giác "sai
-            // lệch" thường — đây không phải lỗi số liệu mà là không chắc
-            // chắn đúng cặp). Quality Gate lượt 4 của Codex, 2026-09-15.
-            // nhóm khớp TỔNG thì không cảnh báo "ghép không chắc" nữa — đã so được ở mức nhóm (2026-12-04)
-            const isAmbiguous = !!bRow?.pairingAmbiguous && !isApproved && !meta().isGroupMatched(row.original);
+            // Thứ tự ưu tiên (reconResultKind — dùng chung với bộ lọc cột):
+            // - "?" tím: cặp ghép KHÔNG xác định rõ ràng (nhiều chuyến cùng khoá, không đúng 1 chuyến khớp nội dung) — backend
+            //   chặn duyệt/yêu cầu sửa; cảnh báo RIÊNG, không phải lỗi số liệu (Quality Gate lượt 4, 2026-09-15). Nhóm khớp TỔNG
+            //   thì không cảnh báo nữa (2026-12-04).
+            // - tick xanh lá: đã duyệt = đã chốt, thay cho cảnh báo lệch (2026-09-09).
+            const kind = reconResultKind(row.original, meta().isMatched, meta().isGroupMatched);
             return (
               <div className="flex items-center justify-center gap-1">
-                {isAmbiguous ? (
+                {kind === "ambiguous" ? (
                   <div
                     className="w-5 h-5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 flex items-center justify-center"
                     title="Ghép cặp không chắc chắn — nhiều chuyến cùng ngày/ca/xe/máy xúc, không đúng 1 chuyến khớp nội dung. Không thể duyệt/yêu cầu sửa cho tới khi làm rõ dữ liệu."
                   >
                     <span className="text-[11px] font-bold leading-none">?</span>
                   </div>
-                ) : isApproved ? (
+                ) : kind === "approved" ? (
                   <div
                     className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 flex items-center justify-center"
                     title="Khớp — đã tính sản lượng"
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
-                ) : !meta().isMatched(row.original) && meta().isGroupMatched(row.original) ? (
+                ) : kind === "group" ? (
                   // 2026-12-04: nhóm khớp TỔNG (vd VT 2+4+3 = KT 9) — tick gợi ý, người dùng tự tick dòng rồi bấm Duyệt
                   <div
                     className="w-5 h-5 rounded-full bg-teal-100 text-teal-700 ring-1 ring-teal-400 dark:bg-teal-950 dark:text-teal-300 flex items-center justify-center"
@@ -750,7 +745,7 @@ export function createReconciliationColumns(
                   >
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </div>
-                ) : !meta().isMatched(row.original) ? (
+                ) : kind === "mismatch" ? (
                   <div className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 flex items-center justify-center" title="Sai lệch / thiếu một bên">
                     <AlertTriangle className="w-3.5 h-3.5 fill-amber-500 text-amber-100" />
                   </div>
@@ -768,7 +763,7 @@ export function createReconciliationColumns(
               </div>
             );
           },
-          size: 90,
+          size: 100, // chừa chỗ nút ⋮ lọc (2026-12-08)
         },
       ],
     },

@@ -3,6 +3,8 @@ import { EllipsisVertical } from "lucide-react";
 import type { ReconciliationItem } from "@/modules/dataentry/types/thong-ke";
 import ExcelFilterPopup, { BLANK_LABEL, distinctSorted } from "@/components/table/ExcelFilterPopup";
 import { cn } from "@/lib/utils";
+import { groupMatchedIds } from "./reconGroupMatch";
+import { pairMatched, RECON_RESULT_LABEL, reconResultKind } from "./reconResult";
 
 /**
  * Lọc KIỂU EXCEL theo từng cột của bảng Đối chiếu (2026-12-04, chủ dự án: "thêm cho tôi nút ba chấm lọc ở từng tiêu đề cột
@@ -51,20 +53,41 @@ export const RECON_FILTER_TEXT: Record<string, (it: ReconciliationItem) => strin
   miningReceivingFloor: (it) => s(it.miningRecord?.receivingFloor),
 };
 
-const shown = (it: ReconciliationItem, colId: string) => RECON_FILTER_TEXT[colId]?.(it) || BLANK_LABEL;
+/**
+ * Cột KẾT QUẢ (2026-12-08, chủ dự án: "cho tôi lọc ở cột Kết quả nhé") — lọc theo đúng biểu tượng ô đang hiện. "Khớp tổng
+ * nhóm" phụ thuộc cả nhóm dòng nên cần tập `groupMatched` (tính trên toàn bộ dòng trước bộ lọc cột). Không nằm trong
+ * RECON_FILTER_TEXT để ô tìm kiếm không khớp nhầm chữ "Khớp" của mọi dòng.
+ */
+export const RESULT_COL = "result";
+const isFilterable = (colId: string) => colId === RESULT_COL || !!RECON_FILTER_TEXT[colId];
 
-/** Dòng thoả MỌI bộ lọc cột (trừ cột `exceptId` — để liệt kê giá trị của chính cột đó như Excel). */
-export function applyReconFilters(items: ReconciliationItem[], filters: ReconFilters, exceptId?: string): ReconciliationItem[] {
-  const active = Object.entries(filters).filter(([id, v]) => id !== exceptId && v && RECON_FILTER_TEXT[id]);
+const shown = (it: ReconciliationItem, colId: string, groupMatched: Set<string>) =>
+  colId === RESULT_COL
+    ? RECON_RESULT_LABEL[reconResultKind(it, pairMatched, (i) => groupMatched.has(i.id))]
+    : RECON_FILTER_TEXT[colId]?.(it) || BLANK_LABEL;
+
+/**
+ * Dòng thoả MỌI bộ lọc cột (trừ cột `exceptId` — để liệt kê giá trị của chính cột đó như Excel). `groupMatched` = id dòng
+ * khớp tổng nhóm của TOÀN BỘ dòng trước lọc cột (không truyền thì tự tính trên `items`).
+ */
+export function applyReconFilters(
+  items: ReconciliationItem[],
+  filters: ReconFilters,
+  exceptId?: string,
+  groupMatched?: Set<string>,
+): ReconciliationItem[] {
+  const active = Object.entries(filters).filter(([id, v]) => id !== exceptId && v && isFilterable(id));
   if (!active.length) return items;
+  const gm = groupMatched ?? (active.some(([id]) => id === RESULT_COL) ? groupMatchedIds(items) : new Set<string>());
   const sets = active.map(([id, v]) => [id, new Set(v)] as const);
-  return items.filter((it) => sets.every(([id, set]) => set.has(shown(it, id))));
+  return items.filter((it) => sets.every(([id, set]) => set.has(shown(it, id, gm))));
 }
 
 interface Ctx {
   items: ReconciliationItem[];
   filters: ReconFilters;
   setFilter: (colId: string, values: string[] | null) => void;
+  groupMatched?: Set<string>;
 }
 export const ReconFilterContext = createContext<Ctx | null>(null);
 
@@ -76,10 +99,11 @@ export function ReconFilterButton({ colId, label, light }: { colId: string; labe
   const selected = ctx?.filters[colId] ?? null;
   const values = useMemo(() => {
     if (!open || !ctx) return [] as string[];
-    return distinctSorted(applyReconFilters(ctx.items, ctx.filters, colId).map((it) => shown(it, colId)));
+    const gm = ctx.groupMatched ?? groupMatchedIds(ctx.items);
+    return distinctSorted(applyReconFilters(ctx.items, ctx.filters, colId, gm).map((it) => shown(it, colId, gm)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  if (!ctx || !RECON_FILTER_TEXT[colId]) return null;
+  if (!ctx || !isFilterable(colId)) return null;
   return (
     <>
       <button

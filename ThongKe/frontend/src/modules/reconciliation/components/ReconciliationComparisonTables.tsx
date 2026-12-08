@@ -28,6 +28,7 @@ import { loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { computeCommonSpans } from "../columns/reconSpans";
 import { groupMatchedIds } from "../columns/reconGroupMatch";
+import { pairMatched } from "../columns/reconResult";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { codeOptions, resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
@@ -41,6 +42,8 @@ import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/component
 
 interface ReconciliationComparisonTablesProps {
   items: ReconciliationItem[];
+  /** id dòng khớp tổng nhóm (tính trên mọi dòng trước lọc cột — trang truyền để ô và bộ lọc cột Kết quả dùng chung); không có thì tự tính trên `items` */
+  groupMatched?: Set<string>;
   onDeleteItem?: (id: string) => void;
   onUpdateItem?: (updatedItem: ReconciliationItem) => void;
   onRequestChangeSubmit?: (
@@ -61,6 +64,7 @@ export const ReconciliationComparisonTables: React.FC<
   ReconciliationComparisonTablesProps
 > = ({
   items,
+  groupMatched: propGroupMatched,
   onDeleteItem,
   onUpdateItem,
   onRequestChangeSubmit,
@@ -279,19 +283,9 @@ export const ReconciliationComparisonTables: React.FC<
   const [requestModalItem, setRequestModalItem] =
     useState<ReconciliationItem | null>(null);
 
-  const isMatched = useCallback((item: ReconciliationItem) => {
-    const t = item.transportRecord;
-    const m = item.miningRecord;
-    if (!t || !m) return false;
-    // Dùng ĐÚNG kết quả "khớp" máy chủ tính (Loại hàng + Số chuyến + Roda; 2026-11-27 bỏ so Số thẻ lương) — cùng ReconciliationPage.isMatchedItem
-    const backendMatched = (item as { backendRow?: { matched?: boolean } }).backendRow?.matched;
-    if (typeof backendMatched === "boolean") return backendMatched;
-    const sameTrips = (t.tripCount ?? 0) === (m.tripCount ?? 0);
-    const sameCargo =
-      (t.cargoType || "").trim().toLowerCase() ===
-      (m.material || "").trim().toLowerCase();
-    return sameTrips && sameCargo;
-  }, []);
+  // Dùng ĐÚNG kết quả "khớp" máy chủ tính (Loại hàng + Số chuyến + Roda; 2026-11-27 bỏ so Số thẻ lương) — một nguồn với bộ
+  // lọc cột Kết quả (reconResult.pairMatched, 2026-12-08)
+  const isMatched = pairMatched;
 
   // ─── Sync Scroll Refs ───────────────────────────────────────────────────
   const headerScrollRef = useRef<HTMLDivElement | null>(null);
@@ -377,7 +371,8 @@ export const ReconciliationComparisonTables: React.FC<
   // Cập nhật ngay trong thân render (không cần useEffect) nên luôn là giá
   // trị mới nhất tại thời điểm React gọi cell() để vẽ lại UI.
   // Nhóm khớp TỔNG trên toàn bộ dòng đang lọc (không chỉ trang hiện tại) — tick gợi ý ở cột Kết quả (2026-12-04)
-  const groupMatched = useMemo(() => groupMatchedIds(items), [items]);
+  const ownGroupMatched = useMemo(() => (propGroupMatched ? null : groupMatchedIds(items)), [items, propGroupMatched]);
+  const groupMatched = propGroupMatched ?? ownGroupMatched!;
   const metaRef = useRef<ReconciliationColumnsMeta>(null as any);
   metaRef.current = {
     currentRole,

@@ -37,7 +37,7 @@ import { RequestChangeModal } from "../components/RequestChangeModal";
 import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, RECON_FILTER_TEXT, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
 import { COMMON_SUB_FIELDS, sideCode } from "../columns/reconciliationColumns";
-import { rowCargo } from "../columns/reconGroupMatch";
+import { groupMatchedIds, rowCargo } from "../columns/reconGroupMatch";
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -272,10 +272,17 @@ export const ReconciliationPage: React.FC = () => {
 
   // 2026-12-04 (chủ dự án: "thêm cho tôi nút ba chấm lọc ở từng tiêu đề cột bên trong"): lọc kiểu Excel theo từng cột
   const [colFilters, setColFilters] = useState<ReconFilters>({});
-  const tableItems = useMemo(() => applyReconFilters(displayItems, colFilters), [displayItems, colFilters]);
+  // Khớp tổng nhóm tính trên MỌI dòng trước lọc cột (2026-12-08, lọc cột Kết quả): biểu tượng ở ô và bộ lọc cột Kết quả dùng
+  // chung tập này → lọc cột khác (vd Người nhập) không làm mất tick khớp tổng của nhóm.
+  const groupMatched = useMemo(() => groupMatchedIds(displayItems), [displayItems]);
+  const tableItems = useMemo(
+    () => applyReconFilters(displayItems, colFilters, undefined, groupMatched),
+    [displayItems, colFilters, groupMatched],
+  );
   const reconFilterCtx = useMemo(
     () => ({
       items: displayItems,
+      groupMatched,
       filters: colFilters,
       setFilter: (colId: string, values: string[] | null) =>
         setColFilters((prev) => {
@@ -285,7 +292,7 @@ export const ReconciliationPage: React.FC = () => {
           return next;
         }),
     }),
-    [displayItems, colFilters],
+    [displayItems, colFilters, groupMatched],
   );
 
   const totalAllCount = baseFilteredItems.length;
@@ -1009,6 +1016,7 @@ export const ReconciliationPage: React.FC = () => {
         <ReconFilterContext.Provider value={reconFilterCtx}>
         <ReconciliationComparisonTables
           items={tableItems}
+          groupMatched={groupMatched}
           rowSelection={rowSelection}
           onRowSelectionChange={setRowSelection}
           onDeleteItem={handleDeleteItem}
