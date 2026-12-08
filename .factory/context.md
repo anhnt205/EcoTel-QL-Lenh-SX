@@ -1244,3 +1244,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Đợt sao lưu 01:30 bị cắt (còn file .part); bản 01:00 nguyên vẹn.
 - Sửa nhảy màn: scrollIntoView đưa biểu mẫu sát mép trên nên thanh menu dính che ô "Công việc", chỉ thấy Hủy/Tạo lệnh. utils/revealForm.ts (đang thấy thì không cuộn) dùng cho Orders + DispatcherOrders; test dev 71/71, main 68/68, thử Chromium với server giả. dev 6aaa3c2; main-local dff611a hẹn đẩy ~04:00 ngày 09/12. Không deploy 6883 (module orders bị ẩn ở đó). Các trang Danh mục còn cùng kiểu cuộn, chưa sửa.
 - docs/LOGGING_AND_BACKUP.md: ví dụ lọc `| json | status >= 500` SAI (dòng log không phải JSON thuần → đếm cả dòng thường) — cần sửa.
+- 09/12 04:06 đã đẩy main dff611a (sửa nhảy màn) sau khi sao lưu 04:00 xong. Lên bản thật ~04:12; gián đoạn đo được 131 s (04:10:14–04:12:25), 5xx=0, web 200, bundle có revealForm. Quy trình deploy CHƯA đổi → lần đẩy sau vẫn gián đoạn ~2 phút.
