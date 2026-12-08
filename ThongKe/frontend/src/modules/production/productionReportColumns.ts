@@ -290,8 +290,10 @@ export function formatCell(value: unknown, col: ReportColumn): string {
   if (!col.numeric) return String(value);
   const num = Number(value);
   if (Number.isNaN(num)) return String(value);
+  // 2026-12-08 (chủ dự án: "bỏ bớt số 0 ở bảng sản lượng thống kê"): không còn bù số 0 cuối — 5,200 → 5,2; 315,000 → 315;
+  // 0,000000 → 0. Vẫn làm tròn tối đa `scale` chữ số lẻ như cũ.
   return num.toLocaleString("vi-VN", {
-    minimumFractionDigits: col.minScale ?? col.scale ?? 0,
+    minimumFractionDigits: 0,
     maximumFractionDigits: col.scale ?? 0,
   });
 }

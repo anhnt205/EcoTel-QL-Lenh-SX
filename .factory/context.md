@@ -1137,3 +1137,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #520 (2026-12-08) Sản lượng: thiếu STD không chặn (QĐ-31)
 - Trước: tự tính T12/2026 thất bại "còn 42 chỗ thiếu khai báo" (toàn bộ là STD). Nay ProductionCalculationService gom thiếu STD vào `stdMissing` (không ném lỗi): HS + số trắc địa + Thể trọng = null cho khoá thiếu, còn lại tính và lưu; thông báo liệt kê khoá. Test missingStdDoesNotBlockMonth. BE 313/313.
+
+## #521 (2026-12-08) Bảng Sản lượng thống kê bỏ số 0 cuối; HSTĐ thiếu STD để trống
+- productionReportColumns.formatCell: minimumFractionDigits 0 (5,200→5,2; 315,000→315; 0,000000→0), tối đa vẫn `scale`. AreaApplicationReportService.ratio: tử null (chưa có STD) → null (trước 0) → cột HSTĐ ở Sản lượng thống kê + Áp trắc địa để trống. Test productionFormat.test.ts, AreaApplicationRatioTest. FE 155, BE 314.

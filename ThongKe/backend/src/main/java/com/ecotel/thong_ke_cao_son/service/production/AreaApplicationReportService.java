@@ -149,9 +149,13 @@ public class AreaApplicationReportService {
         return v == null ? BigDecimal.ZERO : v;
     }
 
-    /** Hệ số = tử ÷ mẫu; mẫu bằng 0 (hoặc tử trống) thì bằng 0 — khớp quy ước của {@code ProductionCalculationService}. */
-    private static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
-        if (numerator == null || denominator == null || denominator.signum() == 0) {
+    /**
+     * Hệ số = tử ÷ mẫu; mẫu bằng 0 thì bằng 0. Tử TRỐNG (khoá chưa có STD) → hệ số TRỐNG (2026-12-08, QĐ-31: "khi có STD thì update
+     * sau") — trước đây ghi 0,000000 làm tưởng hệ số thật bằng 0; khớp ProductionCalculationService (HS null khi thiếu STD).
+     */
+    static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
+        if (numerator == null) return null;
+        if (denominator == null || denominator.signum() == 0) {
             return BigDecimal.ZERO;
         }
         return numerator.divide(denominator, 10, java.math.RoundingMode.HALF_UP);
