@@ -1140,3 +1140,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #521 (2026-12-08) Bảng Sản lượng thống kê bỏ số 0 cuối; HSTĐ thiếu STD để trống
 - productionReportColumns.formatCell: minimumFractionDigits 0 (5,200→5,2; 315,000→315; 0,000000→0), tối đa vẫn `scale`. AreaApplicationReportService.ratio: tử null (chưa có STD) → null (trước 0) → cột HSTĐ ở Sản lượng thống kê + Áp trắc địa để trống. Test productionFormat.test.ts, AreaApplicationRatioTest. FE 155, BE 314.
+
+## #522 (2026-12-08) Nhập liệu VT lưu NHẦM loại hàng trùng tên (ĐĐLT.VIA → SPNT_UOT.VIA)
+- Nguyên nhân: TransportFlatEntryModal recordOf đổi MÃ → TÊN (nameOfCode) rồi buildTransportTripRequestItem tra ngược theo TÊN (find đầu tiên) → 2 mục trùng tên lưu nhầm. Cùng cơ chế cho Khu vực xúc / Nơi nhận tải / Nơi dỡ tải. KT không bị (idOf = findByCode, mã trước).
+- Sửa: `idOfCode` (smartEntryLogic) — mã → id dạng chữ, builder khớp `String(id)`; useMasterData.getCargoGroupDetails nhận id/mã trước tên. Test idOfCode.test.ts. FE 157.
+- Danh mục 6883 trùng tên: ĐĐLT.VIA/SPNT_UOT.VIA; NKSXLĐ./NKSXLĐ/NK1. ("Than vỉa nguyên khai"); B.TRON*; XitLoai*; DBTron.CN*. VT: SPNT_UOT.VIA 360 chuyến (11-02→12-07), ĐĐLT.VIA 8; KT: ĐĐLT.VIA 108. Dữ liệu cũ CHƯA sửa (CSDL prod chỉ đọc) — chờ chủ dự án duyệt cách sửa.

@@ -233,6 +233,14 @@ export const resolveDevice = <T extends DeviceLike>(list: T[], v: string): T | u
 };
 /** TÊN để đưa cho phần lưu (đang tra theo tên) từ mã/tên đã nhập; không tra ra thì giữ nguyên chữ nhập để phần lưu báo lỗi rõ. */
 export const nameOfCode = (list: CodeName[], v: string): string => findByCode(list, v)?.name ?? v.trim();
+/**
+ * Mã (hoặc tên) → MÃ SỐ (id) của mục danh mục, dạng chữ — dùng khi lưu (2026-12-08). Trước đây đổi mã → TÊN rồi tra ngược theo tên:
+ * hai mục TRÙNG TÊN (vd ĐĐLT.VIA và SPNT_UOT.VIA cùng tên "Đất đá lẫn than vỉa") thì lưu nhầm sang mục kia. Không tìm thấy → giữ nguyên chữ.
+ */
+export const idOfCode = (list: (CodeName & { id: number | string })[], v: string): string => {
+  const hit = findByCode(list, v);
+  return hit ? String(hit.id) : v.trim();
+};
 
 // ── Gom dòng thành phiếu ────────────────────────────────────────────────────────────────────────────────
 const num = (s?: string): number | "" => {

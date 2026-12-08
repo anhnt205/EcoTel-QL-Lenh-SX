@@ -26,7 +26,8 @@ import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSP
 import { canonicalOption, comboProblem } from "@/lib/optionMatch";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
-import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, nameOfCode, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
+import { SmartEntryDialog, buildSmartOptions, buildTransportSessions, codeOptions, findByCode, firstOf, fuelOf, parseLoadStatus, truthy, resolveBadge } from "./SmartEntryImport.tsx";
+import { idOfCode } from "../shared/smartEntryLogic.ts";
 import type { TransportSessionDraft } from "./TransportHeaderDetailModal.tsx";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "./FlatColumnToggle.tsx";
 import { normVehicleShift } from "../shared/smartEntryLogic.ts";
@@ -387,7 +388,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         return r.pickupLocation ? (findByCode(rawReceivingPoints, r.pickupLocation)?.seamGroupName ?? "") : "";
       case "auto_cargoGroup":
         // Nhóm hàng theo Chủng loại hàng (nhập mã "Nomin." hay tên "Đất nổ mìn" đều được)
-        return r.cargoType ? md.getCargoGroupDetails(nameOfCode(rawCargoTypes, r.cargoType)) : "";
+        return r.cargoType ? md.getCargoGroupDetails(idOfCode(rawCargoTypes, r.cargoType)) : "";
       default:
         // Nhóm tầng nhận tải — công thức dùng chung với máy chủ (xem shared/floorGroup.ts)
         return receivingFloorGroup(r.pickupBench, findByCode(rawExcavationAreas, r.excavationArea) as { areaGroup?: string; code?: string } | undefined);
@@ -634,10 +635,10 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   /** Dòng → bản ghi cho phần gom phiếu (mã → tên, ngày ISO, tải trọng dạng chữ). */
   const recordOf = (r: FlatRow) => ({
     ...r,
-    cargoType: nameOfCode(rawCargoTypes, r.cargoType),
-    excavationArea: nameOfCode(rawExcavationAreas, r.excavationArea),
-    pickupLocation: nameOfCode(rawReceivingPoints, r.pickupLocation),
-    unloadLocationName: nameOfCode(rawUnloadingPoints, r.unloadLocationName),
+    cargoType: idOfCode(rawCargoTypes, r.cargoType), // 2026-12-08: lưu theo MÃ SỐ, không tra ngược theo tên (tên có thể trùng)
+    excavationArea: idOfCode(rawExcavationAreas, r.excavationArea),
+    pickupLocation: idOfCode(rawReceivingPoints, r.pickupLocation),
+    unloadLocationName: idOfCode(rawUnloadingPoints, r.unloadLocationName),
     operatorBadgeNo: resolveBadge(md.rawUsers, r.operatorBadgeNo),
     workingDate: dateOf(r),
     loadStatus: r.loadStatus === "Khác" ? `Khác (${r.loadStatusNote.trim()})` : r.loadStatus,
@@ -887,10 +888,10 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     const records = rest.map(({ r }) => ({
       ...r,
       // tra theo MÃ rồi đổi sang TÊN cho phần lưu (đang tra theo tên)
-      cargoType: nameOfCode(rawCargoTypes, r.cargoType),
-      excavationArea: nameOfCode(rawExcavationAreas, r.excavationArea),
-      pickupLocation: nameOfCode(rawReceivingPoints, r.pickupLocation),
-      unloadLocationName: nameOfCode(rawUnloadingPoints, r.unloadLocationName),
+      cargoType: idOfCode(rawCargoTypes, r.cargoType), // 2026-12-08: lưu theo MÃ SỐ, không tra ngược theo tên (tên có thể trùng)
+      excavationArea: idOfCode(rawExcavationAreas, r.excavationArea),
+      pickupLocation: idOfCode(rawReceivingPoints, r.pickupLocation),
+      unloadLocationName: idOfCode(rawUnloadingPoints, r.unloadLocationName),
       operatorBadgeNo: resolveBadge(md.rawUsers, r.operatorBadgeNo),
       workingDate: dateOf(r),
       loadStatus: r.loadStatus === "Khác" ? `Khác (${r.loadStatusNote.trim()})` : r.loadStatus,

@@ -342,10 +342,12 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     if (!cargoType) return "";
     const trimmed = cargoType.trim().toLowerCase();
 
-    // 1. Tra cứu trực tiếp từ danh mục Loại hàng (Loại hàng thuộc về Nhóm hàng cha)
-    const foundType = rawCargoTypes.find(
-      (t) => t.name.trim().toLowerCase() === trimmed,
-    );
+    // 1. Tra cứu trực tiếp từ danh mục Loại hàng (Loại hàng thuộc về Nhóm hàng cha) — 2026-12-08: nhận cả MÃ SỐ (id) và MÃ
+    // trước tên (form Vận tải giờ lưu theo mã số vì hai loại hàng có thể TRÙNG TÊN)
+    const foundType =
+      rawCargoTypes.find((t) => String(t.id) === cargoType.trim()) ??
+      rawCargoTypes.find((t) => (t.code ?? "").trim().toLowerCase() === trimmed) ??
+      rawCargoTypes.find((t) => t.name.trim().toLowerCase() === trimmed);
     if (foundType?.cargoGroupName) return foundType.cargoGroupName;
 
     // 2. Tra cứu qua danh mục Nhóm hàng nếu có khớp tên
