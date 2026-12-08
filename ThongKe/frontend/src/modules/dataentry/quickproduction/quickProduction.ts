@@ -15,6 +15,8 @@ export type QuickSide = "transport" | "mining";
 export interface QuickProductionRow {
   /** id chuyến (để liệt kê chi tiết) */
   tripId?: number | null;
+  /** lý do chuyến này chưa tính được (trùng QuickIssue.message) — máy chủ gửi riêng cho chuyến bị báo */
+  issue?: string | null;
   /** yyyy-MM-dd */
   date: string;
   /** Ca (1, 2, 3…) */
@@ -237,3 +239,11 @@ export function formatMeasure(v: number, scale: number): string {
   if (!v) return "-";
   return v.toLocaleString("vi-VN", { minimumFractionDigits: scale, maximumFractionDigits: scale });
 }
+
+/**
+ * Lọc các chuyến BỊ BÁO (2026-12-09, chủ dự án: "khi hiện báo vàng cho phép ấn vào vùng đó để lọc những chuyến bị báo").
+ * `sel`: null = không lọc · ALL_ISSUES = mọi chuyến bị báo · còn lại = đúng một lý do.
+ */
+export const ALL_ISSUES = "*";
+export const filterByIssue = (rows: QuickProductionRow[], sel: string | null): QuickProductionRow[] =>
+  sel == null ? rows : rows.filter((r) => !!r.issue && (sel === ALL_ISSUES || r.issue === sel));

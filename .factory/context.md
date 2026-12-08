@@ -1208,5 +1208,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Nhanh hơn: biểu KT chỉ gửi metrics-preview dòng vừa đổi (shared/incrementalPreview; đo: mở 200, sửa 1 ô → 1 dòng); toast "Đang tải" chỉ hiện nếu >400 ms.
 - Số thật 6883 (log nginx): by-ids 148 ms; nén gzip đã bật. Còn chậm: tab Sản lượng 0,7–1,1 s, Dashboard tới 1,9 s (tính theo chuyến ở máy chủ — muốn nhanh cần cache có vô hiệu đúng), lưu bulk KT 1,2–1,6 s. Thấy thêm: GET /api/uploads/get?key=avatar/... trả 500 sau 8,7 s (ảnh đại diện Điều phối) — chưa xử lý.
 
+## #533 (2026-12-09) Sản lượng nhanh VT/KT: bấm khung báo vàng để lọc chuyến bị báo + sổ nguyên nhân chậm
+- "khi hiện báo vàng cho phép ấn vào vùng đó để lọc những chuyến bị báo": QuickProductionService.Row thêm `issue` (= Issue.message, chỉ gửi cho dòng bị báo); khung vàng bấm được (tiêu đề = mọi chuyến bị báo, mỗi dòng = một lý do) → lọc bảng + mở danh sách chuyến; bấm lại / "Bỏ lọc" để thôi. Test quickIssueFilter + QuickProductionServiceTest.
+- "lưu lại những issue gây chậm, báo Technical Leader Officer": `ThongKe/docs/PERFORMANCE_ISSUES.md`; đã gửi tin cho phiên "Technical Leader Offcice" (xếp hàng).
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).

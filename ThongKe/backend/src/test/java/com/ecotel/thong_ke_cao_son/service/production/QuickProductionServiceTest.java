@@ -77,6 +77,9 @@ class QuickProductionServiceTest {
         assertEquals(4, r.rows().get(3).trips());
         assertNull(r.rows().get(3).m3());
         assertEquals(1, r.failedTrips());
+        // dòng bị báo mang đúng lý do (để bấm khung vàng lọc ra); dòng tính được thì không
+        assertEquals(r.issues().get(0).message(), r.rows().get(3).issue());
+        assertNull(r.rows().get(0).issue());
         assertEquals("chưa khai danh mục Mô hình cho \"NKSXLĐ\"", r.issues().get(0).message());
     }
 

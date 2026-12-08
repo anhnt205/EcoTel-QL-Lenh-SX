@@ -10,7 +10,9 @@ import {
   DIM_LABEL,
   MEASURES,
   SIDE_CONFIG,
+  ALL_ISSUES,
   applyFilters,
+  filterByIssue,
   dimValue,
   distinctValues,
   formatMeasure,
@@ -58,9 +60,13 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const issues = data?.issues ?? [];
   const errorText = (error as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
 
-  const shown = useMemo(() => applyFilters(rows, filters), [rows, filters]);
+  // 2026-12-09 (chủ dự án: "khi hiện báo vàng cho phép ấn vào vùng đó để lọc những chuyến bị báo"): lọc theo lý do bị báo
+  const [issueSel, setIssueSel] = useState<string | null>(null);
+  const activeIssue = issueSel && (issueSel === ALL_ISSUES ? issues.length > 0 : issues.some((i) => i.message === issueSel)) ? issueSel : null;
+  const base = useMemo(() => filterByIssue(rows, activeIssue), [rows, activeIssue]);
+  const shown = useMemo(() => applyFilters(base, filters), [base, filters]);
   const table = useMemo(() => pivot(shown, groupBy), [shown, groupBy]);
-  const activeCount = Object.keys(filters).length;
+  const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0);
   const groupOptions: DimKey[] = useMemo(() => Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters])), [cfg]);
 
   // ô đang xem chi tiết: keys = các giá trị nhóm (vd ngày ["7"]; dòng Tổng cộng khi đang lọc cột = các nhóm còn hiện),
@@ -91,6 +97,21 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
     ],
     [groupBy, cfg.measures],
   );
+
+  /** Bấm khung báo: lọc đúng các chuyến bị báo (bỏ bộ lọc ô để số chuyến khớp con số trong khung) + mở danh sách; bấm lại để bỏ. */
+  const pickIssue = (sel: string) => {
+    const next = sel === activeIssue ? null : sel;
+    setIssueSel(next);
+    setFilters({});
+    setDrill(next ? { keys: null, title: next === ALL_ISSUES ? "các chuyến bị báo" : `chuyến bị báo: ${next}` } : null);
+  };
+  const clearAll = () => {
+    setFilters({});
+    if (activeIssue) {
+      setIssueSel(null);
+      setDrill(null);
+    }
+  };
 
   const setFilter = (key: DimKey, values: string[] | null) =>
     setFilters((prev) => {
@@ -133,7 +154,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
           </label>
           <button
             type="button"
-            onClick={() => setFilters({})}
+            onClick={clearAll}
             disabled={!activeCount}
             className="h-9 inline-flex items-center gap-1.5 rounded-md border border-gray-300 dark:border-gray-700 px-3 text-gray-600 hover:bg-gray-50 disabled:opacity-40 dark:hover:bg-gray-800"
           >
@@ -150,7 +171,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               key={key}
               label={DIM_LABEL[key]}
               selected={filters[key]}
-              values={() => distinctValues(applyFilters(rows, filters, key), key)}
+              values={() => distinctValues(applyFilters(base, filters, key), key)}
               onApply={(v) => setFilter(key, v)}
             />
           ))}
@@ -160,16 +181,36 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
       {/* chuyến chưa tính được (thiếu danh mục…) — vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
       {issues.length > 0 && (
         <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 max-h-32 overflow-y-auto">
-          <div className="font-semibold mb-0.5">
+          <button
+            type="button"
+            onClick={() => pickIssue(ALL_ISSUES)}
+            aria-pressed={activeIssue === ALL_ISSUES}
+            title="Bấm để lọc tất cả chuyến bị báo"
+            className={cn("mb-0.5 block w-full text-left font-semibold hover:underline", activeIssue === ALL_ISSUES && "underline")}
+          >
             {data?.failedTrips ?? 0} chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):
-          </div>
+            <span className="ml-2 font-normal text-amber-700 dark:text-amber-400">
+              {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : "bấm để xem các chuyến này"}
+            </span>
+          </button>
           <ul className="list-disc pl-4">
             {issues.map((it) => (
               <li key={it.message}>
-                {it.message}{" "}
-                <span className="text-amber-700 dark:text-amber-400">
-                  ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
-                </span>
+                <button
+                  type="button"
+                  onClick={() => pickIssue(it.message)}
+                  aria-pressed={activeIssue === it.message}
+                  title="Bấm để lọc các chuyến bị báo lý do này"
+                  className={cn(
+                    "w-full rounded px-1 text-left hover:bg-amber-100 dark:hover:bg-amber-900/40",
+                    activeIssue === it.message && "bg-amber-200 font-semibold dark:bg-amber-900/60",
+                  )}
+                >
+                  {it.message}{" "}
+                  <span className="text-amber-700 dark:text-amber-400">
+                    ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
+                  </span>
+                </button>
               </li>
             ))}
           </ul>

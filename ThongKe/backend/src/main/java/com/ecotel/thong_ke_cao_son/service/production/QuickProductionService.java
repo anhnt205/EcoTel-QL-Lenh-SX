@@ -75,7 +75,9 @@ public class QuickProductionService {
             Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String area, String kind,
             String unloadingPoint, String vehicleTypeRank, String vehicleCode, String unloadingFloor, String receivingFloor,
             String cargoType, Integer trips, Integer shiftVehicles, BigDecimal m3, BigDecimal ton, BigDecimal tkm,
-            BigDecimal fuel) {}
+            BigDecimal fuel,
+            /** Lý do chuyến này chưa tính được (trùng {@link Issue#message}) — bấm khung báo vàng để lọc (2026-12-09). */
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String issue) {}
 
     /** Một lý do chưa tính được: số chuyến + khoảng ngày (yyyy-MM-dd) các chuyến đó — gộp mọi ngày cùng lý do. */
     public record Issue(String message, int count, String fromDate, String toDate) {}
@@ -194,6 +196,7 @@ public class QuickProductionService {
 
             BigDecimal m3 = null, ton = null, tkm = null, fuel = null;
             String kind = null;
+            String issue = null;
             try {
                 TripBaseResult base = baseCalculator.calculate(t);
                 m3 = base.getTotalM3();
@@ -211,6 +214,7 @@ public class QuickProductionService {
             } catch (BadRequestException e) {
                 failed++;
                 issues.add(e.getMessage(), date);
+                issue = reasonOf(e.getMessage());
             }
             rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
                     code(t.getExcavator() != null ? t.getExcavator().getDepartment() : null),
@@ -221,7 +225,7 @@ public class QuickProductionService {
                     vehicleTypeRank(v), vehicleCode, t.getUnloadingFloor(),
                     t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null,
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
-                    t.getTripCount(), shiftVehicle, m3, ton, tkm, fuel));
+                    t.getTripCount(), shiftVehicle, m3, ton, tkm, fuel, issue));
         }
         return new Result(rows, issues.list(), failed);
     }
@@ -267,11 +271,14 @@ public class QuickProductionService {
             var m = excavationMetrics.compute(t, cache);
             BigDecimal m3 = m.getTotalM3();
             BigDecimal ton = m.getTotalTon();
+            String issue = null;
             if (m3 == null && ton == null) {
                 failed++;
                 List<String> w = m.getWarnings();
-                issues.add(w == null || w.isEmpty() ? "chưa tính được Tổng m3 / Tổng tấn (thiếu Mô hình, Tỷ trọng hoặc Phân loại)"
-                        : w.get(0), date);
+                String message = w == null || w.isEmpty() ? "chưa tính được Tổng m3 / Tổng tấn (thiếu Mô hình, Tỷ trọng hoặc Phân loại)"
+                        : w.get(0);
+                issues.add(message, date);
+                issue = reasonOf(message);
             }
             rows.add(new Row(t.getId(), date, shift, code(v != null ? v.getDepartment() : null),
                     code(exc != null ? exc.getDepartment() : null),
@@ -281,7 +288,7 @@ public class QuickProductionService {
                     t.getUnloadingPoint() != null ? firstNonBlank(t.getUnloadingPoint().getCode(), t.getUnloadingPoint().getName()) : null,
                     vehicleTypeRank(v), vehicleCode, null, h.getExcavationFloor(),
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
-                    t.getTripCount(), shiftVehicle, m3, ton, null, null));
+                    t.getTripCount(), shiftVehicle, m3, ton, null, null, issue));
         }
         return new Result(rows, issues.list(), failed);
     }
