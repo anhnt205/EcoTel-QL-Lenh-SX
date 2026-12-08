@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Plus, Sparkles, Trash2, Truck, X } from "lucide-react";
 import { toast } from "sonner";
+import { MemoBlock } from "@/components/common/MemoBlock";
+import { useRowWindow } from "@/components/common/useRowWindow";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog.tsx";
 import { Button } from "../../../components/ui/button.tsx";
@@ -269,15 +271,18 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       const hit = k ? (rawExcavators as { code?: string; name?: string }[]).find((e) => (e.code ?? "").toLowerCase() === k || (e.name ?? "").toLowerCase() === k) : undefined;
       return hit?.code || v;
     };
+    // dòng KHÔNG đổi giữ nguyên đối tượng (2026-12-08, hiệu năng: dòng ghi nhớ không phải vẽ lại; trước mọi dòng thành đối tượng mới)
     setRows((prev) =>
-      prev.map((r) => ({
-        ...r,
-        cargoType: codeOf(rawCargoTypes, r.cargoType),
-        excavationArea: codeOf(rawExcavationAreas, r.excavationArea),
-        pickupLocation: codeOf(rawReceivingPoints, r.pickupLocation),
-        unloadLocationName: codeOf(rawUnloadingPoints, r.unloadLocationName),
-        excavatorEquipment: excavatorCode(r.excavatorEquipment),
-      })),
+      prev.map((r) => {
+        const next = {
+          cargoType: codeOf(rawCargoTypes, r.cargoType),
+          excavationArea: codeOf(rawExcavationAreas, r.excavationArea),
+          pickupLocation: codeOf(rawReceivingPoints, r.pickupLocation),
+          unloadLocationName: codeOf(rawUnloadingPoints, r.unloadLocationName),
+          excavatorEquipment: excavatorCode(r.excavatorEquipment),
+        };
+        return (Object.keys(next) as (keyof typeof next)[]).every((k) => next[k] === r[k]) ? r : { ...r, ...next };
+      }),
     );
   }, [isOpen, isEdit, rawCargoTypes, rawExcavators, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints]);
 
@@ -539,12 +544,33 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // Ô đang đứng (để nút "Điền cả cột" biết lấy giá trị ô nào) — ghi lại mỗi lần một ô trong bảng nhận focus.
   const lastFocus = useRef<{ r: number; c: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  // 2026-12-08 (hiệu năng): chỉ dựng dòng đang thấy khi bảng > 80 dòng (components/common/useRowWindow.ts)
+  const shownIdx = useMemo(
+    () => rows.map((r, i) => (rowFilter.isHidden(r) ? -1 : i)).filter((i) => i >= 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, rowFilter.active, rowFilter.hidden],
+  );
+  const win = useRowWindow(shownIdx.length);
+  /** Dòng `i` (chỉ số trong rows) chưa được dựng (ngoài vùng thấy) → cuộn tới để có ô mà đặt con trỏ. */
+  const revealRow = (i: number) => {
+    const pos = shownIdx.indexOf(i);
+    if (pos >= 0) win.ensureVisible(pos);
+  };
+  const revealRef = useRef(revealRow);
+  revealRef.current = revealRow;
   /** Enter trong một ô → xuống ô CÙNG CỘT ở dòng dưới (bỏ qua dòng chỉ xem); đang ở dòng cuối thì tự THÊM DÒNG rồi đứng vào đó. */
   const focusDown = (r: number, c: number) => {
     const root = wrapRef.current;
     const tryFocus = (from: number, upto: number) => {
       for (let rr = from; rr < upto; rr++) {
-        const el = root?.querySelector(`td[data-r="${rr}"][data-c="${c}"]`)?.querySelector<HTMLElement>("input:not([type=checkbox]),select");
+        const td = root?.querySelector(`td[data-r="${rr}"][data-c="${c}"]`);
+        if (!td && win.enabled && rows[rr] && !rowFilter.isHidden(rows[rr])) {
+          // dòng dưới chưa dựng (ngoài vùng thấy) → cuộn tới rồi đứng vào
+          revealRow(rr);
+          setTimeout(() => tryFocus(rr, rr + 1), 50);
+          return true;
+        }
+        const el = td?.querySelector<HTMLElement>("input:not([type=checkbox]),select");
         if (el) {
           el.focus();
           if (el instanceof HTMLInputElement) el.select();
@@ -765,6 +791,12 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   // bảng. Chờ danh mục tải xong (chưa có danh mục thì mọi giá trị đều "không có trong danh mục").
   const catalogsReady = rawShifts.length > 0 && rawVehicles.length > 0 && rawCargoTypes.length > 0;
   const catalogSig = [rawShifts, rawVehicles, rawCargoTypes, rawExcavators, rawUsers, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints].map((l) => l.length).join("|");
+  // Đổi khi DANH MỤC đổi (cột tự tính — tên nhân viên, ĐVQL, nhóm hàng… — tra từ các danh mục này) → dòng ghi nhớ vẽ lại (2026-12-08)
+  const rowCtx = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawShifts, rawVehicles, rawCargoTypes, rawExcavators, rawUsers, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints],
+  );
   useEffect(() => {
     if (!isOpen || !catalogsReady) return;
     const t = setTimeout(() => {
@@ -1056,13 +1088,21 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   const jumpToRow = (id: string) => {
     const i = rows.findIndex((r) => r._id === id);
     if (i < 0) return;
-    if (rowFilter.isHidden(rows[i])) rowFilter.clear();
-    setTimeout(() => {
+    const wasHidden = rowFilter.isHidden(rows[i]);
+    if (wasHidden) rowFilter.clear();
+    const focusTd = () => {
       const root = wrapRef.current;
       const td = root?.querySelector<HTMLElement>(`td[data-r="${i}"][data-err]`) ?? root?.querySelector<HTMLElement>(`td[data-r="${i}"]`);
       td?.scrollIntoView({ block: "center", inline: "center" });
       td?.querySelector<HTMLElement>("input:not([type=checkbox]),select")?.focus();
-    }, 60);
+    };
+    // dòng có thể chưa dựng (bảng > 80 dòng chỉ dựng phần đang thấy) → cuộn tới (bản mới nhất sau khi bỏ lọc) rồi đứng vào ô
+    const go = () => {
+      revealRef.current(i);
+      setTimeout(focusTd, 60);
+    };
+    if (wasHidden) setTimeout(go, 30);
+    else go();
   };
 
   return (
@@ -1125,7 +1165,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               <datalist id="tdl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="tdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-            <div className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+            <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
               <table className="border-collapse text-xs" style={{ width: totalW, minWidth: totalW }}>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
@@ -1148,14 +1188,25 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                   </tr>
                 </thead>
                 <tbody
+                  ref={win.tbodyRef}
                   onKeyDown={onCellKeyDown}
                   onFocusCapture={(e) => {
                     const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
                     if (td) lastFocus.current = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
                   }}
                 >
-                  {rows.map((r, i) => rowFilter.isHidden(r) ? null : (
-                    <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
+                  {/* 2026-12-08 (hiệu năng — "chọn 200 dòng ấn chỉnh sửa thì treo và giật"): CHỈ dựng dòng đang thấy (useRowWindow,
+                      > 80 dòng) + mỗi dòng GHI NHỚ — gõ một ô chỉ vẽ lại dòng đó. deps: dữ liệu dòng, vị trí, dòng đầu cùng xe (nhiên
+                      liệu/thẻ lương theo đầu xe), cột, danh mục, lỗi. */}
+                  {win.padTop > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padTop }}>
+                      <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                  {shownIdx.slice(win.start, win.end).map((i) => { const r = rows[i]; return (
+                    <MemoBlock key={r._id} deps={[r, i, rows[leaderIdx[i]], leaderIdx[i] === i, cols, rowCtx, rowErrors.sig(r._id)]}>
+                    {() => (
+                    <tr data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
                       {/* mẫu báo lỗi chung (FlatRowErrors.sttProps / cellProps) — dùng chung với bảng Khai thác */}
                       <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>{i + 1}</td>
                       {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng"): nút dòng ngay sau STT */}
@@ -1178,7 +1229,14 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                         );
                       })}
                     </tr>
-                  ))}
+                    )}
+                    </MemoBlock>
+                  ); })}
+                  {win.padBottom > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padBottom }}>
+                      <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
                 </tbody>
               </table>
               <div ref={bottomRef} />

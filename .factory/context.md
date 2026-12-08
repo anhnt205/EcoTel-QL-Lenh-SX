@@ -1195,5 +1195,12 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Đo bản production 200 dòng (harness dữ liệu giả, máy này): VT chọn tất cả 324→21 ms, tick 1 dòng 332→16 ms; Đối chiếu 239→16 / 96→16 ms; Danh mục 30→16 / 25→30 (vốn nhanh). Chưa tính phần vẽ lại DOM (cũ thay 5.800 ô) nên thực tế còn chênh nhiều hơn. Kiểm tra hồi quy trên harness: STT nối trang (201), chọn giữ qua trang, Xóa (n), header tick/indeterminate, màu dòng chọn.
 - Quy ước mới: PERFORMANCE_CONVENTIONS mục 15. Test: rowSelection.test.ts. FE 166.
 
+## #531 (2026-12-08/09) Chỉnh sửa 200 dòng không còn treo/giật
+- Chủ dự án: "Khi chọn 200 dòng ấn chỉnh sửa thì bị treo và giật … rà soát mọi case".
+- Sửa: `POST /api/{transport,excavation}-reports/by-ids` (≤2000, cùng kiểm quyền getById) thay N lần GET; useRowWindow (ảo hoá >80 dòng) + MemoBlock cho 2 biểu nhập; useMasterData memo + hàm tra nhớ kết quả; findByCode/resolveDevice/matchOption/normText có bảng nhớ; ComboboxInput chỉ dựng Popover khi mở (virtualRef; Popover phải nằm NGOÀI khung ô kẻo bấm mục lại mở), danh sách ≤500 mục.
+- Lỗi tự bắt được khi thử: bộ nghe cuộn không gắn (Dialog dựng muộn → dùng ref dạng hàm); bấm mục danh sách lại mở (nổi bọt qua portal).
+- Đo bản production, dữ liệu giả 200 dòng: mở ~180–300 ms (trước ≥1,5 s + 200 yêu cầu), gõ 1 phím 11–16 ms (trước 175–430). Thử thật: ô chọn (chuột/gõ+Enter/bấm ngoài/mũi tên), cuộn, giữ giá trị, Enter qua dòng chưa dựng, nhảy tới dòng lỗi 190; biểu KT mở + cuộn.
+- Còn lại: dòng MỚI trùng chuyến đã báo vẫn cập nhật tuần tự từng chuyến khi Lưu (hiếm; muốn gộp cần API riêng).
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).

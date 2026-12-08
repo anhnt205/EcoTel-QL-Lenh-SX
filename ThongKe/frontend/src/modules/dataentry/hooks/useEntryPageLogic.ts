@@ -19,6 +19,8 @@ export interface UseEntryPageLogicOptions<
 
   // API operations
   fetchReportById: (id: number) => Promise<{ data?: TResponse; success?: boolean }>;
+  /** Nhiều phiếu trong MỘT yêu cầu (2026-12-08) — có thì "Chỉnh sửa" nhiều dòng dùng hàm này thay cho N lần fetchReportById */
+  fetchReportsByIds?: (ids: number[]) => Promise<TResponse[]>;
   mapReportResponseToDraft: (data: TResponse) => TDraft;
   fetchTripById?: (tripId: number) => Promise<{ data?: any; success?: boolean }>;
   mapTripResponseToDraft?: (data: any, baseRecord?: TRow) => TDraft;
@@ -53,6 +55,7 @@ export function useEntryPageLogic<
   tripRows,
   fuelRows,
   fetchReportById,
+  fetchReportsByIds,
   mapReportResponseToDraft,
   fetchTripById,
   mapTripResponseToDraft,
@@ -224,18 +227,24 @@ export function useEntryPageLogic<
     );
 
     try {
-      const responses = await Promise.all(
-        selectedIdsArray.map((id) =>
-          fetchReportById(id).catch((err) => {
-            console.error(`Lỗi tải báo cáo #${id}:`, err);
-            return null;
-          }),
-        ),
-      );
+      // 2026-12-08 (chủ dự án: "chọn 200 dòng ấn chỉnh sửa thì bị treo và giật"): MỘT yêu cầu cho mọi phiếu (POST /by-ids) thay
+      // cho N lần GET /{id} (trình duyệt chỉ chạy ~6 yêu cầu song song → 200 phiếu = hàng chục lượt chờ nối tiếp)
+      const datas: TResponse[] = fetchReportsByIds
+        ? await fetchReportsByIds(selectedIdsArray)
+        : (
+            await Promise.all(
+              selectedIdsArray.map((id) =>
+                fetchReportById(id).catch((err) => {
+                  console.error(`Lỗi tải báo cáo #${id}:`, err);
+                  return null;
+                }),
+              ),
+            )
+          )
+            .map((res) => res?.data)
+            .filter((d): d is TResponse => Boolean(d));
 
-      const drafts = responses
-        .filter((res) => Boolean(res?.data))
-        .map((res) => mapReportResponseToDraft(res!.data!));
+      const drafts = datas.map((d) => mapReportResponseToDraft(d));
 
       if (drafts.length === 0) {
         toast.error("Không tải được thông tin chi tiết của bản ghi nào!", {

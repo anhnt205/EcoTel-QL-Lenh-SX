@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "./popover.tsx";
+import { Popover, PopoverAnchor, PopoverContent } from "./popover.tsx";
 import { Input } from "./input.tsx";
 import { Button } from "./button.tsx";
 import { ChevronDown, Check } from "lucide-react";
@@ -15,6 +15,29 @@ export interface ComboboxOption {
    * KHÔNG dùng khi giá trị là id số (chữ gõ trùng id sẽ bị hiểu nhầm là đã chọn).
    */
   code?: string;
+}
+
+const NO_OPTIONS: ComboboxOption[] = [];
+const MAX_SHOWN = 500;
+// Danh sách chuẩn hoá + bảng giá trị → lựa chọn: dựng MỘT lần cho mỗi mảng lựa chọn (mọi ô combo cùng cột dùng chung mảng)
+const normCache = new WeakMap<readonly (string | ComboboxOption)[], ComboboxOption[]>();
+function normalizeOptions(options: readonly (string | ComboboxOption)[]): ComboboxOption[] {
+  let n = normCache.get(options);
+  if (!n) {
+    n = options.map((opt) => (typeof opt === "string" ? { value: opt, label: opt } : opt));
+    normCache.set(options, n);
+  }
+  return n;
+}
+const valueIndexCache = new WeakMap<ComboboxOption[], Map<string, ComboboxOption>>();
+function valueIndexOf(opts: ComboboxOption[]): Map<string, ComboboxOption> {
+  let m = valueIndexCache.get(opts);
+  if (!m) {
+    m = new Map();
+    for (const o of opts) if (!m.has(o.value)) m.set(o.value, o); // như .find: lấy mục ĐẦU TIÊN trùng giá trị
+    valueIndexCache.set(opts, m);
+  }
+  return m;
 }
 
 interface ComboboxInputProps {
@@ -42,16 +65,24 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
   const [focused, setFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
-  const normalizedOptions: ComboboxOption[] = options.map((opt) =>
-    typeof opt === "string" ? { value: opt, label: opt } : opt,
-  );
+  // 2026-12-08 (hiệu năng — "chọn 200 dòng ấn chỉnh sửa thì treo và giật"): trước MỖI lần vẽ (kể cả ô đang ĐÓNG) chuẩn hoá +
+  // lọc + tìm trên TOÀN BỘ danh sách (Thẻ lương, Số xe… hàng nghìn mục) → biểu 200 dòng × 7 ô combo = hàng trăm nghìn phép bỏ
+  // dấu mỗi lần gõ. Nay: danh sách chuẩn hoá ghi nhớ theo mảng lựa chọn, CHỈ lọc khi đang mở, tra giá trị đã chọn bằng bảng băm.
+  const normalizedOptions = React.useMemo(() => normalizeOptions(options), [options]);
 
   // 2026-12-05 (chủ dự án: "check theo mã hoặc tên"): lọc theo mã hoặc nhãn "mã - tên", bỏ dấu tiếng Việt, không phân biệt hoa thường
-  const filteredOptions = normalizedOptions.filter((opt) => optionContains(opt, searchTerm));
+  // Danh sách mở ra vẽ tối đa MAX_SHOWN mục khớp (danh mục nhân viên hàng nghìn người: mở ra không phải dựng hàng nghìn dòng);
+  // gõ thêm để thu hẹp — dòng cuối báo còn bao nhiêu mục.
+  const { list: filteredOptions, more: moreCount } = React.useMemo(() => {
+    if (!open) return { list: NO_OPTIONS, more: 0 };
+    const all = normalizedOptions.filter((opt) => optionContains(opt, searchTerm));
+    return all.length > MAX_SHOWN ? { list: all.slice(0, MAX_SHOWN), more: all.length - MAX_SHOWN } : { list: all, more: 0 };
+  }, [open, normalizedOptions, searchTerm]);
 
   // Giá trị đang có khớp ĐÚNG một lựa chọn → coi là đã nhận (hiện ✓ trong ô; mở danh sách thì trỏ thẳng tới nó)
-  const matched = value ? normalizedOptions.find((o) => o.value === value) : undefined;
+  const matched = value ? valueIndexOf(normalizedOptions).get(value) : undefined;
   // Lựa chọn có mã riêng (giá trị là tên): ô hiện MÃ, trừ lúc đang gõ dở trong ô
   const shown = matched?.code && !(focused && searchTerm) ? matched.code : value || "";
 
@@ -156,17 +187,22 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
   };
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (nextOpen) {
-          setSearchTerm("");
-        }
-      }}
-    >
-      <PopoverTrigger asChild>
-        <div className="relative w-full flex items-center">
+    // 2026-12-08 (hiệu năng — đo thật: biểu 27 dòng × 7 ô combo vẽ lại ≈ 0,5 s, phần lớn là bộ Popover Radix của từng ô kể cả khi
+    // ĐÓNG): ô đóng chỉ còn ô nhập + nút mũi tên; bộ Popover chỉ dựng lúc MỞ, neo vào khung ô bằng `virtualRef` — ô nhập giữ nguyên
+    // (không dựng lại, không mất con trỏ). Bấm vào khung ô = bật/tắt danh sách như Trigger cũ (nút mũi tên tự xử lý, chặn nổi bọt
+    // bằng preventDefault như Radix).
+    <>
+        <div
+          ref={wrapRef}
+          className="relative w-full flex items-center"
+          onClick={(e) => {
+            if (e.defaultPrevented || disabled) return;
+            setOpen((o) => {
+              if (!o) setSearchTerm("");
+              return !o;
+            });
+          }}
+        >
           <Input
             ref={inputRef}
             value={shown}
@@ -229,11 +265,24 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
             <ChevronDown className="w-3.5 h-3.5" />
           </Button>
         </div>
-      </PopoverTrigger>
+      {/* Danh sách nằm NGOÀI khung ô: sự kiện từ cổng (portal) lan theo cây React — để trong khung thì bấm chọn một mục sẽ lan lên onClick của khung và mở lại danh sách */}
+          {open && (
+      <Popover
+        open
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (nextOpen) setSearchTerm("");
+        }}
+      >
+      <PopoverAnchor virtualRef={wrapRef as React.RefObject<HTMLDivElement>} />
       <PopoverContent
         ref={listRef}
         align="start"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        // bấm vào chính khung ô (đã là "nút mở") → để onClick của khung bật/tắt, không coi là bấm ra ngoài (như Trigger cũ)
+        onInteractOutside={(e) => {
+          if (wrapRef.current?.contains(e.target as Node)) e.preventDefault();
+        }}
         className="w-[var(--radix-popover-trigger-width)] min-w-[200px] p-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg max-h-56 min-h-0 overflow-y-auto overscroll-contain z-[9999]"
         onWheel={(e) => e.stopPropagation()}
       >
@@ -272,7 +321,14 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
             );
           })
         )}
+        {moreCount > 0 && (
+          <div className="px-2.5 py-1.5 text-[11px] text-gray-500 italic text-center border-t border-gray-100 dark:border-gray-800">
+            Còn {moreCount.toLocaleString("vi-VN")} mục — gõ mã hoặc tên để lọc
+          </div>
+        )}
       </PopoverContent>
-    </Popover>
+      </Popover>
+          )}
+    </>
   );
 };

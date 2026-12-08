@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import * as masterDataService from "../services/masterDataService";
 import { resolveDevice } from "../shared/smartEntryLogic";
@@ -8,7 +9,20 @@ export interface MasterOption<T = any> {
   rawData?: T;
 }
 
-const deduplicateOptions = <T extends { value: string }>(options: T[]): T[] => {
+/** Hàm tra một tham số chuỗi → nhớ kết quả (danh mục cố định trong vòng đời `derived`). Kết quả là đối tượng/chuỗi chỉ đọc. */
+const memoLookup = <R,>(fn: (v: string) => R): ((v: string) => R) => {
+  const cache = new Map<string, R>();
+  return (v: string) => {
+    const k = v ?? "";
+    if (cache.has(k)) return cache.get(k) as R;
+    const r = fn(k);
+    if (cache.size > 20_000) cache.clear();
+    cache.set(k, r);
+    return r;
+  };
+};
+
+const deduplicateOptions =<T extends { value: string }>(options: T[]): T[] => {
   const seen = new Set<string>();
   return options.filter((opt) => {
     if (!opt.value || seen.has(opt.value)) return false;
@@ -142,6 +156,10 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     pickupPointsQ,
   ] = results;
 
+  // 2026-12-08 (hiệu năng — "chọn 200 dòng ấn chỉnh sửa thì treo và giật"): mọi mảng lựa chọn + hàm tra được tính LẠI ở MỖI lần
+  // vẽ (3.500 nhân viên, 600 xe… → mảng mới mỗi phím gõ ⇒ cột của biểu nhập đổi ⇒ mọi dòng + mọi ô combo vẽ lại, bảng tra dựng
+  // lại). Nay chỉ tính lại khi DỮ LIỆU danh mục đổi; các hàm tra nhớ kết quả theo từng giá trị tra.
+  const derived = useMemo(() => {
   const rawShifts = shiftsQ.data ?? [];
   const rawDepartments = deptQ.data ?? [];
   const rawLocations = locQ.data ?? [];
@@ -423,13 +441,21 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     receivingPointValues,
     unloadingPointValues,
 
-    // Lookup functions
-    getVehicleDetails,
-    getExcavatorDetails,
-    getOperatorDetails,
-    getCargoGroupDetails,
-    getCargoTypesByGroup,
+    // Lookup functions (nhớ kết quả theo giá trị tra — danh mục không đổi thì tra lại tức thì)
+    getVehicleDetails: memoLookup(getVehicleDetails),
+    getExcavatorDetails: memoLookup(getExcavatorDetails),
+    getOperatorDetails: memoLookup(getOperatorDetails),
+    getCargoGroupDetails: memoLookup(getCargoGroupDetails),
+    getCargoTypesByGroup: memoLookup(getCargoTypesByGroup),
+  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    shiftsQ.data, deptQ.data, locQ.data, excavatorsQ.data, transportVehiclesQ.data, materialsQ.data, usersQ.data,
+    cargoTypesQ.data, cargoGroupsQ.data, excavationAreasQ.data, receivingPointsQ.data, unloadingPointsQ.data, pickupPointsQ.data,
+  ]);
 
+  return {
+    ...derived,
     // Status flags
     isLoading: results.some((r) => r.isLoading),
     isError: results.some((r) => r.isError),

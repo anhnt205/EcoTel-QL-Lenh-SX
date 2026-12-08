@@ -78,6 +78,11 @@ export function useFlatRowErrors() {
       set([]);
     },
     clearRow,
+    /** "chữ ký" lỗi của một dòng — đổi khi lỗi của dòng đó đổi (để dòng ghi nhớ biết phải vẽ lại; 2026-12-08) */
+    sig: (id: string) => {
+      const ps = byId[id];
+      return ps?.length ? JSON.stringify(ps) : "";
+    },
     /** giá trị cho bộ lọc ẩn ERROR_FILTER_KEY */
     filterValue: (id: string) => (ref.current[id]?.length ? ERROR_FILTER_VALUE : ""),
     /** ô (dòng `id`, cột `key`) có lỗi → các thông báo; không lỗi → undefined */

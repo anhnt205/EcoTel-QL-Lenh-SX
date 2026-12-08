@@ -84,6 +84,13 @@ public class ExcavationReportController {
         return ApiResponse.created(excavationReportService.create(request));
     }
 
+    /** Nhiều phiếu một lần — mở "Chỉnh sửa" nhiều dòng (2026-12-08, thay N lần GET /{id}). Quyền "Xem" như GET /{id}. */
+    @PostMapping("/by-ids")
+    @RequirePermission(resource = "excavation-reports", action = "r")
+    public ApiResponse<java.util.List<ExcavationReportResponse>> getByIds(@RequestBody java.util.List<Long> ids) {
+        return ApiResponse.success(excavationReportService.getByIds(ids));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<ExcavationReportResponse> getById(@PathVariable Long id) {
         return ApiResponse.success(excavationReportService.getById(id));

@@ -632,6 +632,12 @@ export async function fetchTransportReportById(
   return res.data;
 }
 
+/** NHIỀU phiếu trong MỘT yêu cầu (2026-12-08 — mở "Chỉnh sửa" nhiều dòng; trước gọi GET /{id} cho từng phiếu). */
+export async function fetchTransportReportsByIds(ids: number[]): Promise<TransportReportResponse[]> {
+  const res = await api.post("/transport-reports/by-ids", ids);
+  return (res.data?.data as TransportReportResponse[]) ?? [];
+}
+
 /**
  * Gọi API GET /api/transport-reports/trips/{tripId} (Lấy chi tiết 1 chuyến)
  */

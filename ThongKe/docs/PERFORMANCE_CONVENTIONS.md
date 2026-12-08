@@ -80,6 +80,14 @@ ghép cho thứ tự sắp; trang Điều phối gọi `/orders` không phân tr
       (chọn, độ rộng, cột ẩn hiện, STT…). Hàm xử lý của trang truyền qua ref (đối tượng ổn định), không truyền hàm viết tại chỗ.
     - **Không tra cứu O(n) trong ô** (vd `rows.findIndex` cho STT → O(trang × tổng)); dùng bảng băm dựng một lần (`Map`/`WeakMap`).
     - **Ô chỉ hiển thị dùng phần tử tĩnh**, không dùng component tương tác nặng (Radix Checkbox bị khoá…).
+16. **Biểu nhập nhiều dòng** (2026-12-08, "chọn 200 dòng ấn chỉnh sửa thì bị treo và giật"):
+    - Mở nhiều bản ghi bằng **MỘT yêu cầu gộp** (`POST /…/by-ids`), không gọi `GET /{id}` từng cái.
+    - **Chỉ dựng dòng đang thấy** (`components/common/useRowWindow`, > 80 dòng). Tìm ô trong DOM (Enter, nhảy tới lỗi) phải
+      cuộn tới dòng trước (`ensureVisible`).
+    - **Mỗi dòng ghi nhớ** (`MemoBlock`): `deps` liệt kê đủ mọi thứ phần giao diện đọc.
+    - **Dữ liệu dẫn xuất từ danh mục tính một lần** (`useMasterData` bọc `useMemo`); tra mã/tên dùng bảng băm hoặc nhớ kết quả —
+      không quét cả danh mục cho từng ô ở mỗi lần vẽ.
+    - **Phần chỉ cần khi mở (popover của ô chọn) chỉ dựng khi mở**; danh sách thả xuống vẽ tối đa 500 mục.
 
 ### D. Quy trình mỗi lần code
 - Trước khi gộp một thay đổi đụng tới đọc/ghi dữ liệu, tự hỏi và ghi vào commit/context: *"Ở 500.000 chuyến, thay đổi này gọi

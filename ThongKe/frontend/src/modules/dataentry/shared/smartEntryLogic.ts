@@ -182,7 +182,7 @@ export const nameValueCodeOptions = (list: CodeName[]): { value: string; label: 
  * nhận theo P2."): ĐÚNG Y chữ trước (mã → tên, rồi không phân biệt hoa thường), sau đó mới bỏ dấu chấm cuối — trước đây bỏ dấu
  * chấm ngay từ đầu nên khi danh mục có cả "P2" lẫn "P2." thì lấy mục nào đứng trước.
  */
-export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefined => {
+const findByCodeRaw = <T extends CodeName>(list: T[], v: string): T | undefined => {
   const k = keyOf(v);
   if (!k) return undefined;
   const t = v.trim();
@@ -218,7 +218,7 @@ export interface DeviceLike {
  * thường, chỉ nhận khi DUY NHẤT. Trước đây tìm một lượt "mã HOẶC số xe HOẶC tên" nên có thể lấy nhầm xe khác có TÊN trùng mã
  * (vd xe "P19-KT1." tên "P19." ↔ xe mã "P19.").
  */
-export const resolveDevice = <T extends DeviceLike>(list: T[], v: string): T | undefined => {
+const resolveDeviceRaw = <T extends DeviceLike>(list: T[], v: string): T | undefined => {
   const t = (v ?? "").trim();
   if (!t) return undefined;
   const fields: ((d: T) => string | null | undefined)[] = [(d) => d.code, (d) => d.vehicleNumber, (d) => d.name];
@@ -236,6 +236,34 @@ export const resolveDevice = <T extends DeviceLike>(list: T[], v: string): T | u
   }
   return undefined;
 };
+
+/**
+ * NHỚ KẾT QUẢ TRA theo (danh sách, chữ tra) — 2026-12-08 (hiệu năng, chủ dự án: "chọn 200 dòng ấn chỉnh sửa thì treo và giật"):
+ * findByCode / resolveDevice quét cả danh mục nhiều lượt (mỗi lượt bỏ dấu từng mục) và được gọi cho TỪNG dòng × từng cột khi vẽ
+ * cột tự tính, kiểm lỗi, dựng phiếu lưu. Danh mục là mảng cố định từ máy chủ (react-query) → cùng chữ tra lại lấy ngay kết quả cũ;
+ * danh mục tải lại = mảng mới = tính lại. Logic khớp KHÔNG đổi (vẫn gọi đúng hàm gốc lần đầu).
+ */
+function memoByList<L extends object, R>(fn: (list: L, v: string) => R): (list: L, v: string) => R {
+  const cache = new WeakMap<L, Map<string, R>>();
+  return (list, v) => {
+    let m = cache.get(list);
+    if (!m) cache.set(list, (m = new Map()));
+    const key = v ?? "";
+    if (m.has(key)) return m.get(key) as R;
+    const r = fn(list, key);
+    if (m.size > 20_000) m.clear();
+    m.set(key, r);
+    return r;
+  };
+}
+const findByCodeMemo = memoByList((list: CodeName[], v: string) => findByCodeRaw(list, v));
+const resolveDeviceMemo = memoByList((list: DeviceLike[], v: string) => resolveDeviceRaw(list, v));
+/** Tra mục danh mục theo MÃ (tên chỉ khi duy nhất) — xem findByCodeRaw. Kết quả được nhớ theo danh sách. */
+export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefined =>
+  (Array.isArray(list) ? findByCodeMemo(list, v) : findByCodeRaw(list, v)) as T | undefined;
+/** Tra XE / MÁY XÚC — xem resolveDeviceRaw. Kết quả được nhớ theo danh sách. */
+export const resolveDevice = <T extends DeviceLike>(list: T[], v: string): T | undefined =>
+  (Array.isArray(list) ? resolveDeviceMemo(list, v) : resolveDeviceRaw(list, v)) as T | undefined;
 /** TÊN để đưa cho phần lưu (đang tra theo tên) từ mã/tên đã nhập; không tra ra thì giữ nguyên chữ nhập để phần lưu báo lỗi rõ. */
 export const nameOfCode = (list: CodeName[], v: string): string => findByCode(list, v)?.name ?? v.trim();
 /**

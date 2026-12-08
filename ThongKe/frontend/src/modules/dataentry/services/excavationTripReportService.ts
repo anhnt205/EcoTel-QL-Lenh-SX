@@ -538,6 +538,12 @@ export async function fetchExcavationReportById(
   return res.data;
 }
 
+/** NHIỀU phiếu trong MỘT yêu cầu (2026-12-08 — mở "Chỉnh sửa" nhiều dòng; trước gọi GET /{id} cho từng phiếu). */
+export async function fetchExcavationReportsByIds(ids: number[]): Promise<ExcavationReportResponse[]> {
+  const res = await api.post("/excavation-reports/by-ids", ids);
+  return (res.data?.data as ExcavationReportResponse[]) ?? [];
+}
+
 /**
  * Gọi API PUT /api/excavation-reports/{id}
  */

@@ -242,6 +242,38 @@ public class TransportReportService {
         return transportReportMapper.toResponse(report);
     }
 
+    /** Tối đa số phiếu một lần mở "Chỉnh sửa" nhiều dòng. */
+    public static final int MAX_BATCH_IDS = 2000;
+
+    /**
+     * NHIỀU phiếu trong MỘT yêu cầu (2026-12-08, chủ dự án: "Khi chọn 200 dòng ấn chỉnh sửa thì bị treo và giật"): trước giao
+     * diện gọi `GET /{id}` cho TỪNG phiếu (200 yêu cầu, trình duyệt chỉ chạy ~6 song song). Một truy vấn kèm chuyến + danh mục
+     * (findAllByIdWithDetails), cùng kiểm quyền như getById; phiếu không có / không được xem thì bỏ qua. Giữ thứ tự `ids`.
+     */
+    @Transactional(readOnly = true)
+    public List<TransportReportResponse> getByIds(List<Long> ids) {
+        List<Long> distinct = ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) return List.of();
+        if (distinct.size() > MAX_BATCH_IDS) {
+            throw new BadRequestException("Chỉ mở tối đa " + MAX_BATCH_IDS + " phiếu một lần — bỏ bớt dòng đã chọn.");
+        }
+        Map<Long, TransportReport> byId = transportReportRepository.findAllByIdWithDetails(distinct).stream()
+                .collect(Collectors.toMap(TransportReport::getId, r -> r, (a, b) -> a));
+        List<TransportReportResponse> out = new ArrayList<>(byId.size());
+        for (Long id : distinct) {
+            TransportReport report = byId.get(id);
+            if (report == null) continue;
+            try {
+                assertReportAccess(report);
+                assertReportView(report);
+            } catch (ForbiddenException e) {
+                continue;
+            }
+            out.add(transportReportMapper.toResponse(report));
+        }
+        return out;
+    }
+
     @Transactional(readOnly = true)
     public TransportReportResponse getById(Long id) {
         TransportReport report = transportReportRepository.findById(id)

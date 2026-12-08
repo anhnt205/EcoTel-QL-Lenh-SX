@@ -4,6 +4,7 @@ import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   fetchExcavationReportById,
+  fetchExcavationReportsByIds,
   mapReportResponseToDraft,
   fetchExcavationTripById,
   mapExcavationTripResponseToDraft,
@@ -232,6 +233,7 @@ export const MiningEntryPage: React.FC = () => {
     tripRows,
     fuelRows,
     fetchReportById: fetchExcavationReportById,
+    fetchReportsByIds: fetchExcavationReportsByIds,
     mapReportResponseToDraft,
     fetchTripById: fetchExcavationTripById,
     mapTripResponseToDraft: mapExcavationTripResponseToDraft,

@@ -7,6 +7,7 @@ import type {
 } from "@/modules/dataentry/types/thong-ke";
 import {
   fetchTransportReportById,
+  fetchTransportReportsByIds,
   mapReportResponseToDraft,
   fetchTransportTripById,
   mapTransportTripResponseToDraft,
@@ -201,6 +202,7 @@ export const TransportEntryPage: React.FC = () => {
     tripRows,
     fuelRows,
     fetchReportById: fetchTransportReportById,
+    fetchReportsByIds: fetchTransportReportsByIds,
     mapReportResponseToDraft,
     fetchTripById: fetchTransportTripById,
     mapTripResponseToDraft: mapTransportTripResponseToDraft,

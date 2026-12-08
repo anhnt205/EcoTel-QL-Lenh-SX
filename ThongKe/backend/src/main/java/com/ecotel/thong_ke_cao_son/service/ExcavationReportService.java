@@ -356,6 +356,36 @@ public class ExcavationReportService {
         return toFullResponse(report);
     }
 
+    /**
+     * NHIỀU phiếu trong MỘT yêu cầu (2026-12-08, "chọn 200 dòng ấn chỉnh sửa thì bị treo") — như TransportReportService.getByIds:
+     * một truy vấn (chuyến/danh mục nạp theo lô — default_batch_fetch_size), cùng kiểm quyền như getById, phiếu không xem được
+     * thì bỏ qua, giữ thứ tự `ids`.
+     */
+    @Transactional(readOnly = true)
+    public List<ExcavationReportResponse> getByIds(List<Long> ids) {
+        List<Long> distinct = ids == null ? List.of() : ids.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (distinct.isEmpty()) return List.of();
+        if (distinct.size() > TransportReportService.MAX_BATCH_IDS) {
+            throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException(
+                    "Chỉ mở tối đa " + TransportReportService.MAX_BATCH_IDS + " phiếu một lần — bỏ bớt dòng đã chọn.");
+        }
+        java.util.Map<Long, ExcavationReport> byId = new java.util.HashMap<>();
+        for (ExcavationReport r : excavationReportRepository.findAllById(distinct)) byId.put(r.getId(), r);
+        List<ExcavationReportResponse> out = new java.util.ArrayList<>(byId.size());
+        for (Long id : distinct) {
+            ExcavationReport report = byId.get(id);
+            if (report == null) continue;
+            try {
+                assertReportAccess(report);
+                assertReportView(report);
+            } catch (com.ecotel.thong_ke_cao_son.exception.ForbiddenException e) {
+                continue;
+            }
+            out.add(toFullResponse(report));
+        }
+        return out;
+    }
+
     @Transactional(readOnly = true)
     public ExcavationReportResponse getById(Long id) {
         ExcavationReport report = excavationReportRepository.findById(id)

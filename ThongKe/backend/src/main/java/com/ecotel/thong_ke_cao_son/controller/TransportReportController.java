@@ -87,6 +87,13 @@ public class TransportReportController {
         return ApiResponse.created(transportReportService.create(request));
     }
 
+    /** Nhiều phiếu một lần — mở "Chỉnh sửa" nhiều dòng (2026-12-08, thay N lần GET /{id}). Quyền "Xem" như GET /{id}. */
+    @PostMapping("/by-ids")
+    @RequirePermission(resource = "transport-reports", action = "r")
+    public ApiResponse<List<TransportReportResponse>> getByIds(@RequestBody List<Long> ids) {
+        return ApiResponse.success(transportReportService.getByIds(ids));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<TransportReportResponse> getById(@PathVariable Long id) {
         return ApiResponse.success(transportReportService.getById(id));

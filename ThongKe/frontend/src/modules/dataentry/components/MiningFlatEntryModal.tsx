@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Pickaxe, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { MemoBlock } from "@/components/common/MemoBlock";
+import { useRowWindow } from "@/components/common/useRowWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog.tsx";
@@ -289,7 +291,14 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       const hit = v.trim() ? findByCode(list, v) : undefined;
       return (hit?.code ?? "").trim() || v;
     };
-    setRows((prev) => prev.map((r) => ({ ...r, material: codeOf(rawCargoTypes, r.material), area: codeOf(rawExcavationAreas, r.area) })));
+    // dòng KHÔNG đổi giữ nguyên đối tượng (2026-12-08, hiệu năng: dòng ghi nhớ không phải vẽ lại)
+    setRows((prev) =>
+      prev.map((r) => {
+        const material = codeOf(rawCargoTypes, r.material);
+        const area = codeOf(rawExcavationAreas, r.area);
+        return material === r.material && area === r.area ? r : { ...r, material, area };
+      }),
+    );
   }, [isOpen, isEdit, rawCargoTypes, rawExcavationAreas]);
 
   const year = new Date().getFullYear();
@@ -617,11 +626,31 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // ── Sao chép cột/dòng (menu "⋯"), Enter xuống dòng ─────────────────────────────────
   const lastFocus = useRef<{ r: number; c: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  // 2026-12-08 (hiệu năng): chỉ dựng dòng đang thấy khi bảng > 80 dòng (components/common/useRowWindow.ts) — như bảng Vận tải
+  const shownIdx = useMemo(
+    () => rows.map((r, i) => (rowFilter.isHidden(r) ? -1 : i)).filter((i) => i >= 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, rowFilter.active, rowFilter.hidden],
+  );
+  const win = useRowWindow(shownIdx.length);
+  const revealRow = (i: number) => {
+    const pos = shownIdx.indexOf(i);
+    if (pos >= 0) win.ensureVisible(pos);
+  };
+  const revealRef = useRef(revealRow);
+  revealRef.current = revealRow;
   const focusDown = (r: number, c: number) => {
     const root = wrapRef.current;
     const tryFocus = (from: number, upto: number) => {
       for (let rr = from; rr < upto; rr++) {
-        const el = root?.querySelector(`td[data-r="${rr}"][data-c="${c}"]`)?.querySelector<HTMLElement>("input:not([type=checkbox]),select");
+        const td = root?.querySelector(`td[data-r="${rr}"][data-c="${c}"]`);
+        if (!td && win.enabled && rows[rr] && !rowFilter.isHidden(rows[rr])) {
+          // dòng dưới chưa dựng (ngoài vùng thấy) → cuộn tới rồi đứng vào
+          revealRow(rr);
+          setTimeout(() => tryFocus(rr, rr + 1), 50);
+          return true;
+        }
+        const el = td?.querySelector<HTMLElement>("input:not([type=checkbox]),select");
         if (el) {
           el.focus();
           if (el instanceof HTMLInputElement) el.select();
@@ -814,6 +843,12 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // — sau 300ms ngừng gõ — kiểm lại mọi dòng đã nhập: tô đỏ ô thiếu/sai + khung lỗi trên bảng. Chờ danh mục tải xong.
   const catalogsReady = rawShifts.length > 0 && rawVehicles.length > 0 && rawCargoTypes.length > 0 && rawExcavators.length > 0;
   const catalogSig = [rawShifts, rawVehicles, rawCargoTypes, rawExcavators, rawUsers].map((l) => l.length).join("|");
+  // Đổi khi DANH MỤC đổi (cột tự tính tra từ các danh mục này) → dòng ghi nhớ vẽ lại (2026-12-08)
+  const rowCtx = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawShifts, rawExcavators, rawVehicles, rawUsers, rawCargoTypes, rawPickupPoints, rawExcavationAreas, rawReceivingPoints, rawUnloadingPoints],
+  );
   useEffect(() => {
     if (!isOpen || !catalogsReady) return;
     const t = setTimeout(() => {
@@ -999,13 +1034,21 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const jumpToRow = (id: string) => {
     const i = rows.findIndex((r) => r._id === id);
     if (i < 0) return;
-    if (rowFilter.isHidden(rows[i])) rowFilter.clear();
-    setTimeout(() => {
+    const wasHidden = rowFilter.isHidden(rows[i]);
+    if (wasHidden) rowFilter.clear();
+    const focusTd = () => {
       const root = wrapRef.current;
       const td = root?.querySelector<HTMLElement>(`td[data-r="${i}"][data-err]`) ?? root?.querySelector<HTMLElement>(`td[data-r="${i}"]`);
       td?.scrollIntoView({ block: "center", inline: "center" });
       td?.querySelector<HTMLElement>("input:not([type=checkbox]),select")?.focus();
-    }, 60);
+    };
+    // dòng có thể chưa dựng (bảng > 80 dòng chỉ dựng phần đang thấy) → cuộn tới (bản mới nhất sau khi bỏ lọc) rồi đứng vào ô
+    const go = () => {
+      revealRef.current(i);
+      setTimeout(focusTd, 60);
+    };
+    if (wasHidden) setTimeout(go, 30);
+    else go();
   };
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const menuBtn = "flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40";
@@ -1069,7 +1112,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
               <datalist id="mdl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="mdl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="mdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-              <div className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+              <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
                 <table className="border-collapse text-xs" style={{ width: totalW, minWidth: totalW }}>
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
@@ -1092,17 +1135,29 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                     </tr>
                   </thead>
                   <tbody
+                    ref={win.tbodyRef}
                     onKeyDown={onCellKeyDown}
                     onFocusCapture={(e) => {
                       const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
                       if (td) lastFocus.current = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
                     }}
                   >
-                    {rows.map((r, i) => {
-                      if (rowFilter.isHidden(r)) return null;
+                    {/* 2026-12-08 (hiệu năng — "chọn 200 dòng ấn chỉnh sửa thì treo và giật"): mỗi dòng GHI NHỚ — gõ một ô chỉ vẽ lại
+                        dòng đó. deps: dữ liệu dòng, vị trí, cột, danh mục, chỉ số tự tính của dòng (máy chủ), lỗi. */}
+                    {win.padTop > 0 && (
+                      <tr aria-hidden="true" style={{ height: win.padTop }}>
+                        <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                      </tr>
+                    )}
+                    {shownIdx.slice(win.start, win.end).map((i) => {
+                      const r = rows[i];
+                      const m = metrics[r._id];
+                      return (
+                        <MemoBlock key={r._id} deps={[r, i, cols, rowCtx, m ? JSON.stringify(m) : "", rowErrors.sig(r._id)]}>
+                        {() => {
                       const warn = metrics[r._id]?.warnings ?? [];
                       return (
-                        <tr key={r._id} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
+                        <tr data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
                           {/* mẫu báo lỗi chung (FlatRowErrors.sttProps / cellProps) — giống bảng Vận tải */}
                           <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>
                             <span className="inline-flex items-center gap-0.5">
@@ -1135,7 +1190,15 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                           })}
                         </tr>
                       );
+                        }}
+                        </MemoBlock>
+                      );
                     })}
+                    {win.padBottom > 0 && (
+                      <tr aria-hidden="true" style={{ height: win.padBottom }}>
+                        <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                      </tr>
+                    )}
                   </tbody>
                 </table>
                 <div ref={bottomRef} />
