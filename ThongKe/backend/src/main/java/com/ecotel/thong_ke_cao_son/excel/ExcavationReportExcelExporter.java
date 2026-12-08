@@ -13,7 +13,15 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Component
+@lombok.RequiredArgsConstructor
 public class ExcavationReportExcelExporter {
+
+    /** Danh mục cho sheet + ô chọn (2026-12-08). */
+    private final ExcelCatalogSource catalogs;
+
+    // vị trí (0-based) các cột chọn danh mục trong HEADERS
+    static final int COL_SHIFT = 1, COL_EXCAVATOR = 2, COL_PICKUP = 5, COL_SALARY = 6, COL_VEHICLE = 12, COL_CARGO = 16,
+            COL_LOAD_LEVEL = 18;
 
     private static final String[] HEADERS = {
             "Thời gian", "Ca", "Máy xúc", "Đơn vị quản lý thiết bị", "Tầng xúc", "Nơi nhận tải",
@@ -77,6 +85,17 @@ public class ExcavationReportExcelExporter {
 
             sheet.createFreezePane(0, 1);
 
+            // 2026-12-08: mỗi danh mục một sheet + ô chọn theo MÃ — xem TransportReportExcelExporter / ExcelCatalogDropdowns
+            ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
+            int last = rowIdx - 1;
+            dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
+            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
+            dd.add("Nơi nhận tải", COL_PICKUP, catalogs.pickupPoints(), last);
+            dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
+            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
+            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
+            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+
             workbook.write(out);
             return out.toByteArray();
         } catch (Exception e) {
@@ -98,7 +117,9 @@ public class ExcavationReportExcelExporter {
         setText(row, c++, report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getName() : "", dataStyle);
         setText(row, c++, report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);
-        setText(row, c++, report.getReceivingLocation() != null ? report.getReceivingLocation().getName() : "", dataStyle);
+        // ô danh mục ghi MÃ (2026-12-08) — khớp ô chọn; bộ nhập tra theo mã (CatalogLookup)
+        setText(row, c++, report.getReceivingLocation() != null
+                ? TransportReportExcelExporter.codeOr(report.getReceivingLocation().getCode(), report.getReceivingLocation().getName()) : "", dataStyle);
         setText(row, c++, report.getEmployee() != null ? report.getEmployee().getSalaryCode() : "", dataStyle);
         setText(row, c++, report.getEmployee() != null ? report.getEmployee().getFullName() : "", dataStyle);
         setNumeric(row, c++, report.getFuelBeginning(), numericDataStyle);
@@ -121,7 +142,7 @@ public class ExcavationReportExcelExporter {
                 ? trip.getVehicle().getCategory().getName() : "", dataStyle);
 
         setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
-        setText(row, c++, trip.getCargoType().getName(), dataStyle);
+        setText(row, c++, TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
         setText(row, c++, trip.getCargoGroup().getName(), dataStyle);
         setText(row, c++, loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
     }

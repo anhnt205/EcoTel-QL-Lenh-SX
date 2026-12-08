@@ -13,7 +13,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 @Component
+@lombok.RequiredArgsConstructor
 public class TransportReportExcelExporter {
+
+    /** Danh mục cho sheet + ô chọn (2026-12-08). */
+    private final ExcelCatalogSource catalogs;
 
     private static final String[] HEADERS = {
             "Thời gian", "Ca", "Số thẻ lương", "Họ và tên",
@@ -36,6 +40,10 @@ public class TransportReportExcelExporter {
             16, 12, 16, 16, 16,
             10, 14
     };
+
+    // vị trí (0-based) các cột chọn danh mục trong HEADERS
+    static final int COL_SHIFT = 1, COL_SALARY = 2, COL_VEHICLE = 8, COL_AREA = 13, COL_EXCAVATOR = 14, COL_RECEIVING = 15,
+            COL_UNLOADING = 23, COL_CARGO = 24, COL_LOAD_LEVEL = 27;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String FONT_NAME = "Times New Roman";
@@ -85,6 +93,20 @@ public class TransportReportExcelExporter {
 
             sheet.createFreezePane(0, 1);
 
+            // 2026-12-08 (chủ dự án: "cột nào chọn danh mục thì bạn xuất cả danh sách danh mục, đặt là các sheet bên cạnh …
+            // các ô nhập excel ở danh sách chuyến sẽ đổ xuống để chọn"): mỗi danh mục một sheet + ô chọn theo MÃ
+            ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
+            int last = rowIdx - 1;
+            dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
+            dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
+            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
+            dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
+            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
+            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last);
+            dd.add("Nơi dỡ tải", COL_UNLOADING, catalogs.unloadingPoints(), last);
+            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
+            dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+
             workbook.write(out);
             return out.toByteArray();
         } catch (Exception e) {
@@ -126,9 +148,10 @@ public class TransportReportExcelExporter {
 
         setText(row, c++, Boolean.TRUE.equals(trip.getRainyDay()) ? "x" : "", dataStyle);
         setText(row, c++, Boolean.TRUE.equals(trip.getSupplementaryVehicle()) ? "x" : "", dataStyle);
-        setText(row, c++, trip.getExcavationArea().getName(), dataStyle);
+        // ô danh mục ghi MÃ (2026-12-08) — khớp ô chọn ở sheet danh mục; bộ nhập tra theo mã (CatalogLookup)
+        setText(row, c++, codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()), dataStyle);
         setText(row, c++, trip.getExcavator().getCode(), dataStyle);
-        setText(row, c++, trip.getLoadingPoint().getName(), dataStyle);
+        setText(row, c++, codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()), dataStyle);
         setNumeric(row, c++, trip.getReceivingFloor() != null ? trip.getReceivingFloor().doubleValue() : null, numericDataStyle);
         setNumeric(row, c++, trip.getReceivingFloorGroup() != null ? trip.getReceivingFloorGroup().doubleValue() : null, numericDataStyle);
         setText(row, c++, trip.getUnloadingFloor() != null ? trip.getUnloadingFloor() : "", dataStyle);
@@ -136,8 +159,8 @@ public class TransportReportExcelExporter {
         setNumeric(row, c++, trip.getTotalRouteLiftM(), numericDataStyle);
         setNumeric(row, c++, trip.getLocalSlopeDistanceKm(), numericDataStyle);
         setNumeric(row, c++, trip.getLocalSlopeM(), numericDataStyle);
-        setText(row, c++, trip.getUnloadingPoint().getName(), dataStyle);
-        setText(row, c++, trip.getCargoType().getName(), dataStyle);
+        setText(row, c++, codeOr(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()), dataStyle);
+        setText(row, c++, codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
         setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
         setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
         setText(row, c++, loadLevelLabel(trip.getLoadLevel()), dataStyle);
@@ -176,6 +199,10 @@ public class TransportReportExcelExporter {
 
         // Không gọi applyBorder() ở đây — đây chính là điểm khác biệt giải quyết vấn đề border lan ra dòng trống
         return style;
+    }
+
+    static String codeOr(String code, String name) {
+        return code != null && !code.isBlank() ? code.trim() : name;
     }
 
     private void setText(Row row, int col, String value, CellStyle style) {

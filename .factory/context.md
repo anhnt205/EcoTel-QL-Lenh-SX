@@ -1180,4 +1180,13 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #528 (2026-12-08) Đầu trang Nhập liệu không nhảy nút + Sản lượng nhanh bấm cả dòng
 - "Khi ấn tích chọn thì nút tải excel bị nhảy xuống … xem responsive": EntryPageHeader (Nhập liệu VT + KT) — tiêu đề và hàng nút chia một hàng, hàng nút flex-wrap → "Xóa (1)" đẩy nút cuối xuống. Nay container query theo khung nội dung: ≥1180px tiêu đề trái + nút phải KHÔNG xuống dòng; hẹp hơn: tiêu đề trên, nút một hàng dưới. Nút Xóa min-w 92px; lý do khoá (lockedReason) thành dòng riêng dưới hàng nút.
+- Tô dòng: rule tk-skin dùng `tr[data-slot=table-row][data-active=true]` (+transition none) — `:nth-child(n)` bị bộ tối ưu CSS bỏ; transition-colors còn làm màu "kẹt" ở khung ẩn.
+
+## #529 (2026-12-08) Tải xuống Excel Nhập liệu VT/KT: sheet danh mục + ô chọn
+- Chủ dự án: "cột nào chọn danh mục thì bạn xuất cả danh sách danh mục, đặt là các sheet bên cạnh … ô nhập excel ở danh sách chuyến sẽ đổ xuống để chọn".
+- `excel/ExcelCatalogDropdowns` (sheet Mã|Tên, Data Validation danh sách trỏ cột Mã, STOP khi gõ ngoài danh mục, phủ thêm 1000 dòng trống; Mức tải = danh sách gợi ý không chặn) + `ExcelCatalogSource` (xe = nhóm XE, máy xúc = MAY "Máy xúc", STL = user có STL đang hoạt động). VT: Ca, Số thẻ lương, Số xe, Khu vực xúc, Máy xúc, Nơi nhận tải, Nơi dỡ tải, Chủng loại hàng; KT: Ca, Máy xúc, Nơi nhận tải (pickup), Số thẻ lương, Số xe, Chủng loại hàng. Ô danh mục trong file nay ghi MÃ (trước ghi tên).
+- PHÁT HIỆN CŨ, CHƯA SỬA: bộ nhập Excel VT/KT đọc cột LỆCH so với file xuất (VT xuất 28 cột, nhập đọc 27 — nhiên liệu từ cột 5 vs 6, Số xe 8 vs 10…; KT tương tự sau cột Số xe) → file tải xuống không nhập lại được nguyên trạng. Chờ chủ dự án quyết.
+- Test: ExcelCatalogDropdownsTest (mở lại file xuất thật). BE 328.
+
+## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).
