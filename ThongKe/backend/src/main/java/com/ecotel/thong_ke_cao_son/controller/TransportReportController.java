@@ -43,6 +43,33 @@ public class TransportReportController {
     private final TransportReportExcelExporter transportReportExcelExporter;
     private final TransportReportExcelImporter transportReportExcelImporter;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
+    private final com.ecotel.thong_ke_cao_son.service.TripGridService tripGridService;
+
+    /**
+     * Bảng Nhập liệu PHÂN TRANG TẠI MÁY CHỦ (2026-12-08, chủ dự án: "Đổi như bảng lệnh … Làm ngay"): trả đúng MỘT trang đã lọc /
+     * sắp + tổng số dòng; `/grid/values` = giá trị cho hộp lọc ⋮ của một cột. Xem TripGridService.
+     */
+    @PostMapping("/grid/trips")
+    @RequirePermission(resource = "transport-reports", action = "r")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Page> gridTrips(
+            @RequestBody com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request request) {
+        return ApiResponse.success(tripGridService.transportTrips(request));
+    }
+
+    @PostMapping("/grid/fuel")
+    @RequirePermission(resource = "transport-reports", action = "r")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Page> gridFuel(
+            @RequestBody com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request request) {
+        return ApiResponse.success(tripGridService.transportFuel(request));
+    }
+
+    @PostMapping("/grid/values")
+    @RequirePermission(resource = "transport-reports", action = "r")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Values> gridValues(
+            @RequestParam(defaultValue = "trips") String table,
+            @RequestBody com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request request) {
+        return ApiResponse.success(tripGridService.transportValues(request, "fuel".equals(table)));
+    }
 
     /**
      * Tab "Sản lượng" của Nhập liệu Vận tải — sản lượng NHANH theo chuyến đã nhập, chưa cần duyệt Đối chiếu

@@ -312,7 +312,7 @@ export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number
   // ── Lọc theo cột: nút ba chấm dọc ở tiêu đề → hộp lọc KIỂU EXCEL (danh sách giá trị có tick), GIỐNG danh mục Chủng loại
   // hàng (chủ dự án 2026-11-30: "cả 2 nhập liệu lọc giống danh mục chủng loại hàng nhé (lọc tiêu đề cột)"). Trước đây là
   // ô gõ chữ. Danh sách giá trị thu hẹp theo bộ lọc của CÁC cột khác (như Excel); hàm lọc displayTextFilter nhận mảng.
-  const [filterPop, setFilterPop] = useState<{ column: Column<any, unknown>; label: string; anchor: HTMLElement; values: string[] } | null>(null);
+  const [filterPop, setFilterPop] = useState<{ column: Column<any, unknown>; label: string; anchor: HTMLElement; values: string[]; truncated?: boolean } | null>(null);
 
   const filterButton = (header: Header<any, unknown>) => {
     if (header.colSpan !== 1 || !header.column.getCanFilter()) return null;
@@ -334,6 +334,16 @@ export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number
           }
           // giá trị của cột trong những dòng còn lại sau khi áp bộ lọc của các cột KHÁC (như Excel)
           const table = header.getContext().table;
+          // 2026-12-08: bảng phân trang máy chủ — trình duyệt chỉ có 1 trang, nên xin danh sách giá trị từ máy chủ
+          const fetchValues = (table.options.meta as { fetchFilterValues?: (col: string) => Promise<{ values: string[]; truncated: boolean }> } | undefined)
+            ?.fetchFilterValues;
+          if (fetchValues) {
+            const anchor = e.currentTarget;
+            fetchValues(header.column.id)
+              .then((v) => setFilterPop({ column: header.column, label, anchor, values: v.values, truncated: v.truncated }))
+              .catch(() => setFilterPop({ column: header.column, label, anchor, values: [], truncated: false }));
+            return;
+          }
           const others = table.getState().columnFilters.filter((f) => f.id !== header.column.id);
           const list: string[] = [];
           for (const row of table.getPreFilteredRowModel().rows) {
@@ -357,6 +367,7 @@ export function useTanstackLayout(storageKey: string, opts?: { minWidth?: number
       anchor={filterPop.anchor}
       title={filterPop.label}
       values={filterPop.values}
+      truncated={filterPop.truncated}
       selected={Array.isArray(filterPop.column.getFilterValue()) ? (filterPop.column.getFilterValue() as string[]) : null}
       onApply={(sel) => {
         filterPop.column.setFilterValue(sel ?? undefined);

@@ -11,6 +11,8 @@ export type ApprovalStatus = "DRAFT" | "PENDING" | "APPROVED" | "REVISION_REQUES
 
 // 2. Bản ghi Nhập liệu bên VẬN TẢI (Xe) - Header & Detail
 export interface TransportRecord {
+  /** Chữ hiển thị từng cột do máy chủ tính (bảng phân trang máy chủ, 2026-12-08) — có thì bảng hiện đúng chữ này. */
+  cells?: Record<string, string>;
   /** Đối chiếu (2026-12-04): Nơi nhận tải / Tầng nhận tải của chuyến (để so với Khai thác) */
   receivingPointName?: string;
   receivingFloor?: string;
@@ -100,6 +102,8 @@ export interface TransportRecord {
 
 // 3. Bản ghi Nhập liệu bên KHAI THÁC
 export interface MiningRecord {
+  /** Chữ hiển thị từng cột do máy chủ tính (bảng phân trang máy chủ, 2026-12-08). */
+  cells?: Record<string, string>;
   /** Đối chiếu (2026-12-04): Tầng nhận tải (= Tầng xúc của máy xúc); Nơi nhận tải dùng `receivingPointName` bên dưới */
   receivingFloor?: string;
   // A. Thông tin chung ca

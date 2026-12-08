@@ -40,6 +40,22 @@ public class ExcavationReportController {
     private final ExcavationReportExcelExporter excelExporter;
     private final ExcavationReportExcelImporter excelImporter;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
+    private final com.ecotel.thong_ke_cao_son.service.TripGridService tripGridService;
+
+    /** Bảng Nhập liệu Khai thác PHÂN TRANG TẠI MÁY CHỦ (2026-12-08) — xem TransportReportController.gridTrips. */
+    @PostMapping("/grid/trips")
+    @RequirePermission(resource = "excavation-reports", action = "r")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Page> gridTrips(
+            @RequestBody com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request request) {
+        return ApiResponse.success(tripGridService.miningTrips(request));
+    }
+
+    @PostMapping("/grid/values")
+    @RequirePermission(resource = "excavation-reports", action = "r")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Values> gridValues(
+            @RequestBody com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request request) {
+        return ApiResponse.success(tripGridService.miningValues(request));
+    }
 
     /**
      * Tab "Sản lượng" của Nhập liệu Khai thác — sản lượng NHANH theo số Khai thác tự nhập, chưa cần duyệt (2026-12-06).

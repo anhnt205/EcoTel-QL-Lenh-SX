@@ -1,12 +1,11 @@
 import React, { useState, useMemo } from "react";
 import { useDraftResume } from "@/lib/useDraft";
-import { enteredByLabel, lockedReasonFor, rodaLabel, sortFuelDayDescShiftAsc, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type {
   ApprovalStatus,
   TransportRecord,
 } from "@/modules/dataentry/types/thong-ke";
 import {
-  useTransportReportsQuery,
   fetchTransportReportById,
   mapReportResponseToDraft,
   fetchTransportTripById,
@@ -47,9 +46,7 @@ import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
-import { rowSearchText } from "@/components/table/rowSearchText";
-import { getTransportTripsColumns } from "@/modules/dataentry/columns/transportTripsColumns";
-import { getTransportFuelColumns } from "@/modules/dataentry/columns/transportFuelColumns";
+import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
 
 export const TransportEntryPage: React.FC = () => {
   const [tab, setTab] = useEntryTab();
@@ -112,26 +109,29 @@ export const TransportEntryPage: React.FC = () => {
   }, [selectedVehicles, rawVehicles]);
 
 
-  // ── Table 1 Inline Header Filters ─────────────────────────────────────────
-  const [colArea, setColArea] = useState("ALL");
-  const [colExcavator, setColExcavator] = useState("ALL");
-  const [colPickup, setColPickup] = useState("ALL");
-  const [colUnload, setColUnload] = useState("ALL");
-  const [colCargo, setColCargo] = useState("ALL");
-  const [colVehicle, setColVehicle] = useState("ALL");
-  const [colLoadStatus, setColLoadStatus] = useState("ALL");
-  const [colEquipmentUnit, setColEquipmentUnit] = useState("ALL");
-  const [colVehicleType, setColVehicleType] = useState("ALL");
-  const [colOperatorUnit, setColOperatorUnit] = useState("ALL");
-  const [colCreatedBy, setColCreatedBy] = useState("ALL");
-
-  // ── Query Backend API ───────────────────────────────────────────────────
-  const { data: apiResponse, refetch } = useTransportReportsQuery({
-    fromDate: range.from,
-    toDate: range.to,
-    shiftIds,
-    deviceIds,
+  // ── Bảng PHÂN TRANG TẠI MÁY CHỦ (2026-12-08, chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh" → "Làm ngay") ─────────────
+  // Trình duyệt chỉ tải ĐÚNG TRANG đang xem; lọc ⋮ theo cột, ô Tìm kiếm, sắp xếp, đếm tổng, gom bảng nhiên liệu đều do máy chủ làm
+  // (TripGridService.java) — chữ từng ô cũng do máy chủ tính (`cells`). Trước đây tải cả khoảng ngày rồi lọc ở trình duyệt.
+  const debouncedKeyword = useDebouncedValue(searchKeyword, 350);
+  // Đang dùng bộ lọc của trang (ca, số xe, từ khoá) → 2 bảng xếp SỚM → MUỘN (2026-12-05) — máy chủ xếp theo cờ này
+  const pageFiltered = selectedShifts.length > 0 || selectedVehicles.length > 0 || debouncedKeyword.trim() !== "";
+  const gridBase = useMemo<GridBase>(
+    () => ({ fromDate: range.from, toDate: range.to, shiftIds, deviceIds, q: debouncedKeyword, pageFiltered }),
+    [range.from, range.to, shiftIds, deviceIds, debouncedKeyword, pageFiltered],
+  );
+  const tripGrid = useServerGrid<TransportReportResponse>({
+    url: "/transport-reports/grid/trips",
+    valuesUrl: "/transport-reports/grid/values?table=trips",
+    queryKey: ["transportReports", "grid", "trips"],
+    base: gridBase,
   });
+  const fuelGrid = useServerGrid<TransportReportResponse>({
+    url: "/transport-reports/grid/fuel",
+    valuesUrl: "/transport-reports/grid/values?table=fuel",
+    queryKey: ["transportReports", "grid", "fuel"],
+    base: gridBase,
+  });
+  const refetch = () => Promise.all([tripGrid.query.refetch(), fuelGrid.query.refetch()]);
   // Đối chiếu yêu cầu chỉnh sửa (hoặc duyệt) 1 chuyến Vận tải thì trạng thái
   // ở đây phải tự cập nhật ngay — chủ dự án chốt 2026-09-10 (lượt 2), trước
   // đó chỉ áp cho màn Đối chiếu nên bên Vận tải phải tự tải lại trang mới
@@ -142,252 +142,41 @@ export const TransportEntryPage: React.FC = () => {
   const bulkDeleteTripsMutation = useBulkDeleteTransportTripsMutation();
   const { loadSessionsForEdit } = useTransportDraftStore();
 
-  const reportsList = useMemo<TransportReportResponse[]>(() => {
-    const raw = apiResponse?.data;
-    if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    return raw.content || [];
-  }, [apiResponse]);
+  /** Dòng máy chủ → bản ghi bảng (giữ cách ghép cũ để Sửa / Xoá / Tải xuống dùng như trước) + chữ ô do máy chủ tính. */
+  const toRecords = (page: GridPage<TransportReportResponse> | undefined, fuel: boolean): TransportRecord[] => {
+    if (!page) return [];
+    const reportById = new Map(page.reports.map((r) => [r.id, r]));
+    const out: TransportRecord[] = [];
+    for (const row of page.rows) {
+      const report = row.reportId != null ? reportById.get(row.reportId) : undefined;
+      if (!report) continue;
+      const trips = report.trips || [];
+      const t = fuel ? trips[0] : trips.find((x) => x.id === row.tripId);
+      if (!t) continue;
+      out.push({ ...transportRecordOf(report, t, 0), id: row.id, canModify: row.canModify, cells: row.cells });
+    }
+    return out;
+  };
+  const tripRows = useMemo(() => toRecords(tripGrid.data, false), [tripGrid.data]);
+  const fuelRows = useMemo(() => toRecords(fuelGrid.data, true), [fuelGrid.data]);
 
-  // Convert TransportReportResponse items to TransportRecord format for table display
-  const records = useMemo<TransportRecord[]>(() => {
-    if (!reportsList || reportsList.length === 0) return [];
-    const list: TransportRecord[] = [];
-
-    reportsList.forEach((report) => {
-      const d = new Date(report.reportDate);
-      const year = !isNaN(d.getTime()) ? d.getFullYear() : undefined;
-      const month = !isNaN(d.getTime()) ? d.getMonth() + 1 : undefined;
-      const day = !isNaN(d.getTime()) ? d.getDate() : undefined;
-      const rawShift = String(report.shiftName || report.shiftId || "");
-      const shiftStr = rawShift.replace(/^ca\s+/i, "").trim();
-
-      (report.trips || []).forEach((t, tIdx) => {
-        const record: TransportRecord = {
-          id: t.id ? `trip_${t.id}` : `rep_${report.id}_trip_${tIdx}`,
-          reportId: report.id,
-          tripId: t.id,
-          status: t.status || "PENDING",
-          note: t.note,
-          year,
-          month,
-          day,
-          shift: shiftStr,
-          vehicleNo:
-            report.vehicleCode ||
-            report.vehicleName ||
-            t.vehicleCode ||
-            t.vehicleName ||
-            "",
-          // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): không dùng nhóm thiết bị ("Xe")
-          vehicleType: report.vehicleTypeName || report.vehicleMaterialName || "",
-          // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe"; đổi tên "ĐVQL máy" / "ĐVQL xe"):
-          // equipmentUnit = ĐVQL máy (đơn vị của MÁY XÚC của chuyến), operatorUnit = ĐVQL xe (đơn vị của XE)
-          equipmentUnit: t.excavatorDepartmentName || "",
-          operatorBadgeNo: report.employeeSalaryCode || "",
-          operatorName: report.employeeFullName || "",
-          operatorUnit: report.vehicleDepartmentCode || report.vehicleDepartmentName || "", // ĐVQL xe — bảng hiện mã
-          departmentId: report.departmentId,
-          departmentName: report.departmentName,
-          isRainyDay: Boolean(t.rainyDay),
-          vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
-          isTraineeVehicle: Boolean(t.supplementaryVehicle),
-          averageLift: t.averageLift ?? null,
-          enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName),
-          canModify: t.canModify !== false,
-          weighedWeightTon: t.weighedWeightTon ?? null,
-          provisionalModel: t.provisionalModel ?? null,
-          provisionalDensity: t.provisionalDensity ?? null,
-          wasteRockTon: t.wasteRockTon ?? null,
-          initialFuel: report.fuelBeginning ?? 0,
-          receivedFuel: report.fuelReceived ?? 0,
-          finalFuel: report.fuelEnding ?? 0,
-          fuelConsumption:
-            report.fuelUsed ??
-            Math.max(
-              0,
-              (report.fuelBeginning || 0) +
-                (report.fuelReceived || 0) -
-                (report.fuelEnding || 0),
-            ),
-          excavationArea: t.excavationAreaName || "",
-          excavatorEquipment: t.excavatorDeviceName || "",
-          pickupLocation: t.loadingPointName || "",
-          pickupBench: t.receivingFloor != null ? String(t.receivingFloor) : "",
-          pickupBenchGroup:
-            t.receivingFloorGroup != null ? t.receivingFloorGroup : "",
-          unloadLocationName: t.unloadingPointName || "",
-          unloadBench: t.unloadingFloor || "",
-          fullRouteDistance: t.totalRouteDistanceKm ?? 0,
-          fullRouteElevate: t.totalRouteLiftM ?? 0,
-          localSlopeDist: t.localSlopeDistanceKm ?? 0,
-          localSlopeDegree: t.localSlopeM ?? 0,
-          cargoType: t.cargoTypeName || "",
-          // mã chỉ để bảng hiển thị (2026-11-30)
-          cargoTypeCode: t.cargoTypeCode || "",
-          excavationAreaCode: t.excavationAreaCode || "",
-          excavatorCode: t.excavatorDeviceCode || "",
-          pickupLocationCode: t.loadingPointCode || "",
-          unloadLocationCode: t.unloadingPointCode || "",
-          cargoGroup: t.cargoGroupName || "",
-          seamGroup: t.seamGroupName || "",
-          deductionAmount: t.deductionAmount ?? null,
-          tripCount: t.tripCount || 1,
-          loadStatus:
-            t.loadLevelType === "OTHER"
-              ? `Khác${t.loadLevelCustomValue ? ` (${t.loadLevelCustomValue})` : ""}`
-              : t.loadLevelType === "RODA_2_3"
-                ? rodaLabel(t.loadLevelCustomValue)
-                : "Đủ tải",
-          createdBy: report.employeeFullName || report.employeeSalaryCode || "",
-          createdAt: report.reportDate,
-        };
-        list.push(record);
-      });
-    });
-
-    return list;
-  }, [reportsList]);
-
-  // Cột của 2 bảng (chuyến + nhiên liệu) — chỉ để lấy chữ hiển thị cho ô tìm kiếm
-  const searchColumns = useMemo(() => {
-    const noop = () => {};
-    return [...getTransportTripsColumns(new Set(), noop, noop, noop), ...getTransportFuelColumns(new Set(), noop, noop)];
-  }, []);
-
-  // ── Filtered Records ─────────────────────────────────────────────────────
-  const filteredRecords = useMemo(() => {
-    return records.filter((r) => {
-      // Date range filter
-      if (r.month && r.day) {
-        const rYear = r.year || new Date().getFullYear();
-        const rDateStr = `${rYear}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`;
-        if (startDate && rDateStr < startDate) return false;
-        if (endDate && rDateStr > endDate) return false;
-      }
-
-      // Inline column filters
-      if (colArea !== "ALL" && r.excavationArea !== colArea) return false;
-      if (colExcavator !== "ALL" && r.excavatorEquipment !== colExcavator)
-        return false;
-      if (colPickup !== "ALL" && r.pickupLocation !== colPickup) return false;
-      if (colUnload !== "ALL" && r.unloadLocationName !== colUnload)
-        return false;
-      if (colCargo !== "ALL" && r.cargoType !== colCargo) return false;
-      if (colVehicle !== "ALL" && r.vehicleNo !== colVehicle) return false;
-      if (colLoadStatus !== "ALL" && r.loadStatus !== colLoadStatus)
-        return false;
-      if (colEquipmentUnit !== "ALL" && r.equipmentUnit !== colEquipmentUnit)
-        return false;
-      if (colVehicleType !== "ALL" && r.vehicleType !== colVehicleType)
-        return false;
-      if (colOperatorUnit !== "ALL" && r.operatorUnit !== colOperatorUnit)
-        return false;
-      if (colCreatedBy !== "ALL" && r.createdBy !== colCreatedBy) return false;
-
-      // Tìm kiếm: theo MỌI cột của bảng chuyến + bảng nhiên liệu (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở
-      // bảng nhé"), cộng các trường cũ (người tạo, nhân viên, thẻ lương) để không mất kết quả trước đây vẫn tìm được
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.trim().toLowerCase();
-        const extra = [r.createdBy, r.operatorName, r.operatorBadgeNo].join(" | ").toLowerCase();
-        if (!rowSearchText(searchColumns, r).includes(kw) && !extra.includes(kw)) return false;
-      }
-
-      return true;
-    });
-  }, [
-    records,
-    startDate,
-    endDate,
-    colArea,
-    colExcavator,
-    colPickup,
-    colUnload,
-    colCargo,
-    colVehicle,
-    colLoadStatus,
-    colEquipmentUnit,
-    colVehicleType,
-    colOperatorUnit,
-    colCreatedBy,
-    searchKeyword,
-    searchColumns,
-  ]);
   const handleResetFilters = async () => {
     setStartDate(currentMonthRange().from);
     setEndDate(currentMonthRange().to);
     setSelectedShifts([]);
     setSelectedVehicles([]);
-    setColArea("ALL");
-    setColExcavator("ALL");
-    setColPickup("ALL");
-    setColUnload("ALL");
-    setColCargo("ALL");
-    setColVehicle("ALL");
-    setColLoadStatus("ALL");
-    setColEquipmentUnit("ALL");
-    setColVehicleType("ALL");
-    setColOperatorUnit("ALL");
-    setColCreatedBy("ALL");
     setSearchKeyword("");
+    tripGrid.server.setColumnFilters([]);
+    tripGrid.server.setSorting([]);
+    fuelGrid.server.setColumnFilters([]);
+    fuelGrid.server.setSorting([]);
     await refetch();
     toast.info("Đã làm mới các bộ lọc!");
   };
 
-  // ── Table 1 Rows (Báo chuyến) ────────────────────────────────────────────
-  // 2026-12-04 (chủ dự án: "nhập liệu thứ tự như thế này thì ở bảng view giữ nguyên như thế" → chọn "Ngày mới trước, trong ngày theo
-  // thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu, đúng thứ tự dòng lúc nhập). Trước đây theo phiếu
-  // mới nhất trước nên các dòng bị đảo.
-  const tripRows = useMemo(() => sortTripsDayDescEntryAsc(filteredRecords), [filteredRecords]);
-  // Đang dùng bộ lọc của trang (ca, số xe, từ khoá, lọc cột) → 2 bảng xếp SỚM → MUỘN (2026-12-05: "cả 2 đều để mới nhất lên nhé, khi
-  // lọc thì xếp thứ tự từ sớm đến muộn"). Khoảng ngày không tính là lọc (luôn có). Lọc theo cột ở tiêu đề bảng: xem useFilteredOrder.
-  const pageFiltered =
-    selectedShifts.length > 0 ||
-    selectedVehicles.length > 0 ||
-    searchKeyword.trim() !== "" ||
-    [colArea, colExcavator, colPickup, colUnload, colCargo, colVehicle, colLoadStatus, colEquipmentUnit, colVehicleType, colOperatorUnit, colCreatedBy].some((v) => v !== "ALL");
-
-  // Bộ lọc trạng thái dạng checkbox (Tất cả/Đã gửi/Chờ duyệt/Cần sửa) — chỉ
-  // lọc phần HIỂN THỊ của Bảng báo chuyến, không đụng gì tới selection
-  // (tripSelection vẫn giữ nguyên toàn bộ tripRows như trước). Set rỗng =
-  // đang xem "Tất cả".
-  const [statusFilter, setStatusFilter] = useState<Set<ApprovalStatus>>(
-    new Set(),
-  );
-  const displayedTripRows = useMemo(() => {
-    if (statusFilter.size === 0) return tripRows;
-    return tripRows.filter((r) =>
-      statusFilter.has((r.status || "PENDING") as ApprovalStatus),
-    );
-  }, [tripRows, statusFilter]);
-
-  // Đếm theo trạng thái từ TOÀN BỘ tripRows (không phải displayedTripRows đã
-  // lọc) — để số đếm cạnh mỗi nhãn luôn ổn định, không co lại khi đang lọc.
-  const statusCounts = useMemo(() => {
-    const counts = { all: tripRows.length, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
-    tripRows.forEach((r) => {
-      const status = (r.status || "PENDING") as ApprovalStatus;
-      counts[status] = (counts[status] ?? 0) + 1;
-    });
-    return counts;
-  }, [tripRows]);
-
-  // ── Table 2 Rows (Báo nhiên liệu - deduplicated by date, shift, vehicleNo) ──
-  // 2026-12-05 ("ca 1,2,3", "cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn"): ngày mới nhất trước → Ca 1, 2, 3
-  // → thứ tự nhập; đang lọc thì bảng tự xếp sớm → muộn (useFilteredOrder). Gom từ tripRows để mỗi xe/ca lấy chuyến nhập ĐẦU TIÊN.
-  const fuelRows = useMemo(() => {
-    const map = new Map<string, TransportRecord>();
-    tripRows.forEach((r) => {
-      const key = `${r.month}_${r.day}_${r.shift}_${r.vehicleNo}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          ...r,
-          id: `fuel_${r.reportId || r.id}`,
-        });
-      }
-    });
-    return sortFuelDayDescShiftAsc(Array.from(map.values()));
-  }, [tripRows]);
+  // Bộ lọc trạng thái dạng checkbox đã bỏ (2026-11-30) — giữ tham số cho bảng
+  const [statusFilter, setStatusFilter] = useState<Set<ApprovalStatus>>(new Set());
+  const statusCounts = { all: tripGrid.server.total, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
 
   // ── Common Entry Page Logic Hook ──────────────────────────────────────────
   const {
@@ -401,6 +190,7 @@ export const TransportEntryPage: React.FC = () => {
     tripSelection,
     fuelSelection,
     selectedCount,
+    selectedTripRows,
     excel,
     ConfirmDialogComponent,
   } = useEntryPageLogic({
@@ -448,7 +238,7 @@ export const TransportEntryPage: React.FC = () => {
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
         onDelete={handleDeleteSelected}
-        lockedReason={lockedReasonFor(tripRows, tripSelection.selectedIds)}
+        lockedReason={lockedReasonFor(selectedTripRows, tripSelection.selectedIds)}
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
@@ -629,8 +419,9 @@ export const TransportEntryPage: React.FC = () => {
 
         {/* Table 1 Content */}
         <TransportTripsDataTable
-          data={displayedTripRows}
+          data={tripRows}
           pageFiltered={pageFiltered}
+          server={tripGrid.server}
           selectedIds={tripSelection.selectedIds}
           onToggleSelectAll={tripSelection.toggleSelectAll}
           onToggleSelectRow={tripSelection.toggleSelect}
@@ -653,6 +444,7 @@ export const TransportEntryPage: React.FC = () => {
         <TransportFuelDataTable
           data={fuelRows}
           pageFiltered={pageFiltered}
+          server={fuelGrid.server}
           selectedIds={fuelSelection.selectedIds}
           onToggleSelectAll={fuelSelection.toggleSelectAll}
           onToggleSelectRow={fuelSelection.toggleSelect}
@@ -676,3 +468,98 @@ export const TransportEntryPage: React.FC = () => {
     </div>
   );
 };
+
+/** Một chuyến (phiếu + chuyến) → bản ghi bảng Vận tải — cách ghép giữ nguyên như trước (2026-12-08 tách ra cho bảng máy chủ). */
+function transportRecordOf(
+  report: TransportReportResponse,
+  t: NonNullable<TransportReportResponse["trips"]>[number],
+  tIdx: number,
+): TransportRecord {
+  const d = new Date(report.reportDate);
+  const year = !isNaN(d.getTime()) ? d.getFullYear() : undefined;
+  const month = !isNaN(d.getTime()) ? d.getMonth() + 1 : undefined;
+  const day = !isNaN(d.getTime()) ? d.getDate() : undefined;
+  const rawShift = String(report.shiftName || report.shiftId || "");
+  const shiftStr = rawShift.replace(/^ca\s+/i, "").trim();
+
+  const record: TransportRecord = {
+    id: t.id ? `trip_${t.id}` : `rep_${report.id}_trip_${tIdx}`,
+    reportId: report.id,
+    tripId: t.id,
+    status: t.status || "PENDING",
+    note: t.note,
+    year,
+    month,
+    day,
+    shift: shiftStr,
+    vehicleNo:
+      report.vehicleCode ||
+      report.vehicleName ||
+      t.vehicleCode ||
+      t.vehicleName ||
+      "",
+    // 2026-12-03 (chủ dự án: "cột chủng loại xe bạn phải lấy theo danh mục thiết bị"): không dùng nhóm thiết bị ("Xe")
+    vehicleType: report.vehicleTypeName || report.vehicleMaterialName || "",
+    // 2026-12-03 (chủ dự án: "Đơn vị QLTB là đơn vị quản lý máy, Đơn vị là đơn vị quản lý xe"; đổi tên "ĐVQL máy" / "ĐVQL xe"):
+    // equipmentUnit = ĐVQL máy (đơn vị của MÁY XÚC của chuyến), operatorUnit = ĐVQL xe (đơn vị của XE)
+    equipmentUnit: t.excavatorDepartmentName || "",
+    operatorBadgeNo: report.employeeSalaryCode || "",
+    operatorName: report.employeeFullName || "",
+    operatorUnit: report.vehicleDepartmentCode || report.vehicleDepartmentName || "", // ĐVQL xe — bảng hiện mã
+    departmentId: report.departmentId,
+    departmentName: report.departmentName,
+    isRainyDay: Boolean(t.rainyDay),
+    vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
+    isTraineeVehicle: Boolean(t.supplementaryVehicle),
+    averageLift: t.averageLift ?? null,
+    enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName),
+    canModify: t.canModify !== false,
+    weighedWeightTon: t.weighedWeightTon ?? null,
+    provisionalModel: t.provisionalModel ?? null,
+    provisionalDensity: t.provisionalDensity ?? null,
+    wasteRockTon: t.wasteRockTon ?? null,
+    initialFuel: report.fuelBeginning ?? 0,
+    receivedFuel: report.fuelReceived ?? 0,
+    finalFuel: report.fuelEnding ?? 0,
+    fuelConsumption:
+      report.fuelUsed ??
+      Math.max(
+        0,
+        (report.fuelBeginning || 0) +
+          (report.fuelReceived || 0) -
+          (report.fuelEnding || 0),
+      ),
+    excavationArea: t.excavationAreaName || "",
+    excavatorEquipment: t.excavatorDeviceName || "",
+    pickupLocation: t.loadingPointName || "",
+    pickupBench: t.receivingFloor != null ? String(t.receivingFloor) : "",
+    pickupBenchGroup:
+      t.receivingFloorGroup != null ? t.receivingFloorGroup : "",
+    unloadLocationName: t.unloadingPointName || "",
+    unloadBench: t.unloadingFloor || "",
+    fullRouteDistance: t.totalRouteDistanceKm ?? 0,
+    fullRouteElevate: t.totalRouteLiftM ?? 0,
+    localSlopeDist: t.localSlopeDistanceKm ?? 0,
+    localSlopeDegree: t.localSlopeM ?? 0,
+    cargoType: t.cargoTypeName || "",
+    // mã chỉ để bảng hiển thị (2026-11-30)
+    cargoTypeCode: t.cargoTypeCode || "",
+    excavationAreaCode: t.excavationAreaCode || "",
+    excavatorCode: t.excavatorDeviceCode || "",
+    pickupLocationCode: t.loadingPointCode || "",
+    unloadLocationCode: t.unloadingPointCode || "",
+    cargoGroup: t.cargoGroupName || "",
+    seamGroup: t.seamGroupName || "",
+    deductionAmount: t.deductionAmount ?? null,
+    tripCount: t.tripCount || 1,
+    loadStatus:
+      t.loadLevelType === "OTHER"
+        ? `Khác${t.loadLevelCustomValue ? ` (${t.loadLevelCustomValue})` : ""}`
+        : t.loadLevelType === "RODA_2_3"
+          ? rodaLabel(t.loadLevelCustomValue)
+          : "Đủ tải",
+    createdBy: report.employeeFullName || report.employeeSalaryCode || "",
+    createdAt: report.reportDate,
+  };
+  return record;
+}

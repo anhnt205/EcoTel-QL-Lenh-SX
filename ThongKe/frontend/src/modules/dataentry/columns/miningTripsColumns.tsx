@@ -19,7 +19,7 @@ const num = (v: number | null | undefined, digits = 3) =>
 /** Cột chữ/số thường: giá trị hiển thị cũng là giá trị lọc. */
 const text = (id: string, header: string, get: (r: MiningRecord) => string, size: number, sortable = false): ColumnDef<MiningRecord> => ({
   id,
-  accessorFn: get,
+  accessorFn: (r) => r.cells?.[id] ?? get(r), // 2026-12-08: bảng máy chủ — chữ do máy chủ tính
   meta: { headerTitle: header },
   header: sortable
     ? ({ column }) => (
@@ -36,7 +36,7 @@ const text = (id: string, header: string, get: (r: MiningRecord) => string, size
 /** Cột tự tính (số) — căn phải. */
 const metric = (key: keyof ExcavationTripMetrics, header: string, digits = 3, size = 100): ColumnDef<MiningRecord> => ({
   id: `m_${key}`,
-  accessorFn: (r) => num(r.metrics?.[key] as number | null | undefined, digits),
+  accessorFn: (r) => r.cells?.[`m_${key}`] ?? num(r.metrics?.[key] as number | null | undefined, digits),
   meta: { headerTitle: header },
   header,
   cell: ({ getValue }) => <span className="block text-right tabular-nums">{getValue<string>()}</span>,
@@ -83,7 +83,12 @@ export const getMiningTripsColumns = (
   {
     id: "stt",
     header: "STT",
-    cell: ({ row }) => <span className="text-gray-500">{row.index + 1}</span>,
+    cell: ({ row, table }) => (
+      // bảng máy chủ: số thứ tự nối tiếp qua các trang (2026-12-08)
+      <span className="text-gray-500">
+        {(table.options.manualPagination ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize : 0) + row.index + 1}
+      </span>
+    ),
     size: 50,
     enableSorting: false,
   },

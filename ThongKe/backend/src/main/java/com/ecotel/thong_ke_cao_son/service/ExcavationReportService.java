@@ -350,6 +350,24 @@ public class ExcavationReportService {
                 .map(r -> markCanModify(toFullResponse(r), r, me)));
     }
 
+    /** Nguồn cho bảng phân trang máy chủ (TripGridService, 2026-12-08): phiếu (kèm cột tự tính) + người nhập của từng chuyến. */
+    public record GridSource(ExcavationReportResponse report, java.util.Map<Long, Long> creatorByTrip) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> excavatorIds,
+                                       List<Long> receivingLocationIds, List<String> excavationFloors) {
+        DateRangeGuard.requireBounded(fromDate, toDate);
+        List<GridSource> out = new ArrayList<>();
+        for (ExcavationReport r : excavationReportRepository.search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,
+                excavationFloors, currentScopeDepartmentId(), Pageable.unpaged()).getContent()) {
+            java.util.Map<Long, Long> creators = new java.util.HashMap<>();
+            r.getTrips().forEach(t -> creators.put(t.getId(), t.getCreatedBy() != null ? t.getCreatedBy().getId() : null));
+            out.add(new GridSource(toFullResponse(r), creators));
+        }
+        return out;
+    }
+
     /** Gắn cờ canModify cho từng chuyến — giao diện làm mờ nút Sửa/Xoá khi chọn chuyến của người khác (2026-12-03). */
     private ExcavationReportResponse markCanModify(ExcavationReportResponse resp, ExcavationReport report, User me) {
         if (resp.getTrips() == null || report.getTrips() == null) return resp;

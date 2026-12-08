@@ -26,6 +26,7 @@ import {
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 import { TRANSPORT_DEFAULT_HIDDEN, sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
 import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
+import { serverTableOptions, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
 
 interface TransportTripsDataTableProps {
   data: TransportRecord[];
@@ -38,6 +39,8 @@ interface TransportTripsDataTableProps {
   statusCounts: { all: number; DRAFT: number; APPROVED: number; PENDING: number; REVISION_REQUESTED: number };
   /** Trang đang lọc (ca, số xe, từ khoá…) → xếp sớm → muộn (2026-12-05) */
   pageFiltered?: boolean;
+  /** Phân trang / lọc / sắp TẠI MÁY CHỦ (2026-12-08) — `data` chỉ là trang đang xem. */
+  server?: ServerTableState;
 }
 
 export const TransportTripsDataTable: React.FC<
@@ -52,6 +55,7 @@ export const TransportTripsDataTable: React.FC<
   onStatusFilterChange,
   statusCounts,
   pageFiltered = false,
+  server,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
   // 2026-12-05 ("cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn")
@@ -77,16 +81,18 @@ export const TransportTripsDataTable: React.FC<
 
   const layout = useTanstackLayout("transport-trips");
   const table = useReactTable({
-    data: rows,
+    data: server ? data : rows,
     columns,
     state: {
       columnSizing: layout.columnSizing,
-      sorting,
+      sorting: server ? server.sorting : sorting,
       columnVisibility,
-      columnFilters,
+      columnFilters: server ? server.columnFilters : columnFilters,
+      ...(server ? { pagination: server.pagination } : {}),
     },
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
+    onSortingChange: server ? server.setSorting : setSorting,
+    onColumnFiltersChange: server ? server.setColumnFilters : setColumnFilters,
+    ...serverTableOptions(server),
     onColumnSizingChange: layout.setColumnSizing,
     enableColumnResizing: true,
     columnResizeMode: "onChange",
@@ -105,6 +111,9 @@ export const TransportTripsDataTable: React.FC<
     },
   });
 
+  // tổng số dòng sau lọc: máy chủ đếm (bảng máy chủ) hoặc đếm tại chỗ
+  const shownTotal = server ? server.total : table.getFilteredRowModel().rows.length;
+
   // bộ lọc trạng thái đã bỏ (2026-11-30) — giữ tham số để không đổi chỗ gọi
   void statusFilterValue;
   void onStatusFilterChange;
@@ -119,7 +128,7 @@ export const TransportTripsDataTable: React.FC<
         <span className="text-xs font-semibold text-gray-500">
           Tổng số bản ghi:{" "}
           <strong className="text-gray-900 dark:text-gray-100">
-            {data.length}
+            {server ? server.total : data.length}
           </strong>
         </span>
 
@@ -217,9 +226,9 @@ export const TransportTripsDataTable: React.FC<
         <RowsPerPage
           value={table.getState().pagination.pageSize}
           onChange={(n) => table.setPageSize(n)}
-          from={table.getFilteredRowModel().rows.length ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1 : 0}
-          to={Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, table.getFilteredRowModel().rows.length)}
-          total={table.getFilteredRowModel().rows.length}
+          from={shownTotal ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1 : 0}
+          to={Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, shownTotal)}
+          total={shownTotal}
         />
 
         <PageArrows canPrev={table.getCanPreviousPage()} canNext={table.getCanNextPage()} onPrev={() => table.previousPage()} onNext={() => table.nextPage()} onFirst={() => table.setPageIndex(0)} onLast={() => table.setPageIndex(Math.max(0, table.getPageCount() - 1))} />

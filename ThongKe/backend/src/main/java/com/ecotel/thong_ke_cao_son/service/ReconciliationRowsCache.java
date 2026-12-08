@@ -164,7 +164,7 @@ public class ReconciliationRowsCache implements PostInsertEventListener, PostUpd
         }
     }
 
-    long version() {
+    public long version() {
         return version.get();
     }
 
@@ -190,7 +190,7 @@ public class ReconciliationRowsCache implements PostInsertEventListener, PostUpd
     }
 
     /** Phạm vi dữ liệu của người xem: toàn bộ, hoặc theo đơn vị (dòng thấy được chỉ phụ thuộc đơn vị). */
-    static String scopeKey(AppUserDetails user) {
+    public static String scopeKey(AppUserDetails user) {
         if (user == null || user.hasFullDataScope()) return "ALL";
         return "D" + user.getDepartmentId();
     }

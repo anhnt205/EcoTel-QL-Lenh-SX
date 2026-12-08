@@ -247,6 +247,25 @@ public class TransportReportService {
         return PageResponse.from(new PageImpl<>(content, pageable, idPage.getTotalElements()));
     }
 
+    /** Nguồn cho bảng phân trang máy chủ (TripGridService, 2026-12-08): phiếu + người nhập của từng chuyến. */
+    public record GridSource(TransportReportResponse report, Map<Long, Long> creatorByTrip) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds) {
+        DateRangeGuard.requireBounded(fromDate, toDate);
+        List<Long> ids = transportReportRepository.searchIds(
+                fromDate, toDate, shiftIds, deviceIds, currentScopeDepartmentId(), Pageable.unpaged()).getContent();
+        if (ids.isEmpty()) return List.of();
+        List<GridSource> out = new ArrayList<>();
+        for (TransportReport r : transportReportRepository.findAllByIdWithDetails(ids)) {
+            Map<Long, Long> creators = new HashMap<>();
+            r.getTrips().forEach(t -> creators.put(t.getId(), t.getCreatedBy() != null ? t.getCreatedBy().getId() : null));
+            out.add(new GridSource(transportReportMapper.toResponse(r), creators));
+        }
+        return out;
+    }
+
     /** Gắn cờ canModify cho từng chuyến — giao diện làm mờ nút Sửa/Xoá khi chọn chuyến của người khác (2026-12-03). */
     private TransportReportResponse markCanModify(TransportReportResponse resp, TransportReport report, User me) {
         if (resp.getTrips() == null || report.getTrips() == null) return resp;

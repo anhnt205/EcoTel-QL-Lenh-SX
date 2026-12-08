@@ -1,9 +1,8 @@
 import React, { useState, useMemo } from "react";
 import { useDraftResume } from "@/lib/useDraft";
-import { enteredByLabel, lockedReasonFor, rodaLabel, sortTripsDayDescEntryAsc } from "@/modules/dataentry/shared/constants";
+import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
-  useExcavationReportsQuery,
   fetchExcavationReportById,
   mapReportResponseToDraft,
   fetchExcavationTripById,
@@ -43,8 +42,7 @@ import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
-import { rowSearchText } from "@/components/table/rowSearchText";
-import { getMiningTripsColumns } from "@/modules/dataentry/columns/miningTripsColumns";
+import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
 
 export const MiningEntryPage: React.FC = () => {
   const [tab, setTab] = useEntryTab();
@@ -139,15 +137,33 @@ export const MiningEntryPage: React.FC = () => {
     return selectedBenches.length > 0 ? selectedBenches : undefined;
   }, [selectedBenches]);
 
-  // ── Query Backend API ───────────────────────────────────────────────────
-  const { data: apiResponse, refetch } = useExcavationReportsQuery({
-    fromDate: range.from,
-    toDate: range.to,
-    shiftIds,
-    excavatorIds,
-    receivingLocationIds,
-    excavationFloors,
+  // ── Bảng PHÂN TRANG TẠI MÁY CHỦ (2026-12-08, chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh" → "Làm ngay") ─────────────
+  // Trình duyệt chỉ tải ĐÚNG TRANG đang xem; lọc ⋮ theo cột, ô Tìm kiếm, sắp xếp, đếm tổng do máy chủ làm (TripGridService.java);
+  // chữ từng ô cũng do máy chủ tính (`cells`). Trước đây tải cả khoảng ngày rồi lọc ở trình duyệt.
+  const debouncedKeyword = useDebouncedValue(searchKeyword, 350);
+  // Đang dùng bộ lọc của trang → bảng xếp SỚM → MUỘN (2026-12-05) — máy chủ xếp theo cờ này
+  const pageFiltered =
+    selectedShifts.length > 0 || selectedExcavators.length > 0 || selectedPickupLocations.length > 0 || selectedBenches.length > 0 || debouncedKeyword.trim() !== "";
+  const gridBase = useMemo<GridBase>(
+    () => ({
+      fromDate: range.from,
+      toDate: range.to,
+      shiftIds,
+      deviceIds: excavatorIds,
+      receivingLocationIds,
+      excavationFloors,
+      q: debouncedKeyword,
+      pageFiltered,
+    }),
+    [range.from, range.to, shiftIds, excavatorIds, receivingLocationIds, excavationFloors, debouncedKeyword, pageFiltered],
+  );
+  const tripGrid = useServerGrid<ExcavationReportResponse>({
+    url: "/excavation-reports/grid/trips",
+    valuesUrl: "/excavation-reports/grid/values",
+    queryKey: ["excavationReports", "grid", "trips"],
+    base: gridBase,
   });
+  const refetch = () => tripGrid.query.refetch();
   // Đối chiếu yêu cầu chỉnh sửa (hoặc duyệt) 1 chuyến Khai thác thì trạng
   // thái ở đây phải tự cập nhật ngay — chủ dự án chốt 2026-09-10 (lượt 2),
   // trước đó chỉ áp cho màn Đối chiếu nên bên Khai thác phải tự tải lại
@@ -158,141 +174,21 @@ export const MiningEntryPage: React.FC = () => {
   const bulkDeleteTripsMutation = useBulkDeleteExcavationTripsMutation();
   const { loadSessionsForEdit, initDrafts } = useMiningDraftStore();
 
-  const reportsList = useMemo<ExcavationReportResponse[]>(() => {
-    const raw = apiResponse?.data;
-    if (!raw) return [];
-    if (Array.isArray(raw)) return raw;
-    return raw.content || [];
-  }, [apiResponse]);
+  /** Dòng máy chủ → bản ghi bảng (giữ cách ghép cũ để Sửa / Xoá / Tải xuống dùng như trước) + chữ ô do máy chủ tính. */
+  const tripRows = useMemo<MiningRecord[]>(() => {
+    const page: GridPage<ExcavationReportResponse> | undefined = tripGrid.data;
+    if (!page) return [];
+    const reportById = new Map(page.reports.map((r) => [r.id, r]));
+    const out: MiningRecord[] = [];
+    for (const row of page.rows) {
+      const report = row.reportId != null ? reportById.get(row.reportId) : undefined;
+      const t = report?.trips?.find((x) => x.id === row.tripId);
+      if (!report || !t) continue;
+      out.push({ ...miningRecordOf(report, t, 0), id: row.id, canModify: row.canModify, cells: row.cells });
+    }
+    return out;
+  }, [tripGrid.data]);
 
-  // Convert ExcavationReportResponse items to MiningRecord format for table display
-  const records = useMemo<MiningRecord[]>(() => {
-    if (!reportsList || reportsList.length === 0) return [];
-    const list: MiningRecord[] = [];
-    reportsList.forEach((report) => {
-      const d = new Date(report.reportDate);
-      const year = !isNaN(d.getTime()) ? d.getFullYear() : undefined;
-      const m = !isNaN(d.getTime()) ? d.getMonth() + 1 : undefined;
-      const day = !isNaN(d.getTime()) ? d.getDate() : undefined;
-      (report.trips || []).forEach((t, tIdx) => {
-        list.push({
-          id: t.id ? `trip_${t.id}` : `rep_${report.id}_trip_${tIdx}`,
-          reportId: report.id,
-          tripId: t.id,
-          status: t.status || "PENDING",
-          note: t.note,
-          year,
-          month: m,
-          day: day,
-          shift: report.shiftName || String(report.shiftId),
-          mineCode:
-            report.excavatorDeviceCode ||
-            report.excavatorDeviceName ||
-            String(report.excavatorDeviceId),
-          excavationBench: report.excavationFloor || "",
-          // 2026-11-30: phiếu mới không có Nơi chất tải / Số thẻ lương → để trống (trước đây hiện chữ "null")
-          pickupLocation: report.receivingLocationName || "",
-          classificationName: t.classificationName || "",
-          excavationAreaName: t.excavationAreaName || "",
-          receivingPointName: t.receivingPointCode || t.receivingPointName || "",
-          unloadingPointName: t.unloadingPointName || "",
-          // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): mã để hiển thị trên bảng
-          classificationCode: t.classificationCode || "",
-          cargoTypeCode: t.cargoTypeCode || "",
-          excavationAreaCode: t.excavationAreaCode || "",
-          unloadingPointCode: t.unloadingPointCode || "",
-          metrics: t.metrics ?? undefined,
-          surveyFactor: t.surveyFactor ?? undefined,
-          surveyFactorSoil: t.surveyFactorSoil ?? undefined,
-          surveyFactorMud: t.surveyFactorMud ?? undefined,
-          transportVehicleNo:
-            t.vehicleCode ||
-            t.vehicleName ||
-            (t.vehicleId ? String(t.vehicleId) : "") ||
-            report.vehicleCode ||
-            report.vehicleName ||
-            "",
-          vehicleNo:
-            t.vehicleCode ||
-            t.vehicleName ||
-            (t.vehicleId ? String(t.vehicleId) : "") ||
-            report.vehicleCode ||
-            report.vehicleName ||
-            "",
-          vehicleType:
-            t.vehicleCategoryName || report.vehicleCategoryName || "",
-          vehicleManagementUnit:
-            t.vehicleDepartmentName || report.vehicleDepartmentName || "",
-          excavatorManagementUnit: report.excavatorDeviceDepartmentName || "", // ĐVQL máy (2026-12-03)
-          excavatorManagementUnitCode: report.excavatorDeviceDepartmentCode || "",
-          deductionAmount: t.deductionAmount ?? null, // Trừ vơi (2026-12-05)
-          tripCount: t.tripCount || 1,
-          material: t.cargoTypeName || String(t.cargoTypeId),
-          loadStatus:
-            t.loadLevelType === "OTHER"
-              ? t.loadLevelCustomValue || "Khác"
-              : t.loadLevelType === "RODA_2_3"
-                ? rodaLabel(t.loadLevelCustomValue)
-                : "Đủ tải",
-          // nhiên liệu được phép để trống (null) — hiển thị trống, tính NL sử dụng coi trống là 0
-          initialFuel: report.fuelBeginning ?? undefined,
-          receivedFuel: report.fuelReceived ?? undefined,
-          finalFuel: report.fuelEnding ?? undefined,
-          fuelConsumption:
-            report.fuelUsed ??
-            (report.fuelBeginning ?? 0) + (report.fuelReceived ?? 0) - (report.fuelEnding ?? 0),
-          operatorBadgeNo: report.employeeSalaryCode || "",
-          operatorName: report.employeeFullName || "",
-          operatorUnit: report.employeeDepartmentName || "",
-          departmentId: report.departmentId,
-          departmentName: report.departmentName,
-          createdAt: report.reportDate,
-          enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName), // Người nhập chuyến (2026-12-03)
-          canModify: t.canModify !== false,
-        });
-      });
-    });
-    return list;
-  }, [reportsList]);
-
-
-  // Cột của bảng chuyến Khai thác — chỉ để lấy chữ hiển thị cho ô tìm kiếm
-  const searchColumns = useMemo(() => {
-    const noop = () => {};
-    return getMiningTripsColumns(new Set(), noop, noop, noop);
-  }, []);
-
-  // ── Filtered Records ─────────────────────────────────────────────────────
-  const filteredRecords = useMemo(() => {
-    // Ca, Máy xúc, Nơi chất tải, Tầng xúc đều đã lọc ở Backend — chỉ còn lọc
-    // theo khoảng ngày (an toàn) và tìm kiếm từ khoá ở client.
-    return records.filter((r) => {
-      // Date filter
-      if (r.month && r.day) {
-        const rYear = r.year || new Date().getFullYear();
-        const rDateStr = `${rYear}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`;
-        if (startDate && rDateStr < startDate) return false;
-        if (endDate && rDateStr > endDate) return false;
-      }
-
-      // Tìm kiếm: theo MỌI cột của bảng chuyến (2026-12-05: "ô tìm kiếm nào cũng cho tìm theo các trường ở bảng nhé"), cộng
-      // các trường cũ (thẻ lương, nhân viên, đơn vị) để không mất kết quả trước đây vẫn tìm được
-      if (searchKeyword.trim()) {
-        const kw = searchKeyword.trim().toLowerCase();
-        const extra = [r.operatorBadgeNo, r.operatorName, r.operatorUnit].join(" | ").toLowerCase();
-        if (!rowSearchText(searchColumns, r).includes(kw) && !extra.includes(kw)) return false;
-      }
-
-      return true;
-    });
-  }, [
-    records,
-    startDate,
-    endDate,
-    searchKeyword,
-    searchColumns,
-  ]);
-  // Reset filters
   const handleResetFilters = async () => {
     setStartDate(currentMonthRange().from);
     setEndDate(currentMonthRange().to);
@@ -301,46 +197,17 @@ export const MiningEntryPage: React.FC = () => {
     setSelectedPickupLocations([]);
     setSelectedBenches([]);
     setSearchKeyword("");
+    tripGrid.server.setColumnFilters([]);
+    tripGrid.server.setSorting([]);
     await refetch();
     toast.info("Đã làm mới các bộ lọc!");
   };
 
-  // ── Table 1 Data: Báo chuyến ──────────────────────────────────────────────
-  // 2026-12-04 (chủ dự án: "nhập liệu thứ tự như thế này thì ở bảng view giữ nguyên như thế" → chọn "Ngày mới trước, trong ngày theo
-  // thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu, đúng thứ tự dòng lúc nhập). Trước đây theo phiếu
-  // mới nhất trước nên các dòng bị đảo.
-  const tripRows = useMemo(() => sortTripsDayDescEntryAsc(filteredRecords), [filteredRecords]);
-  // Đang dùng bộ lọc của trang → bảng xếp SỚM → MUỘN (2026-12-05: "để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn").
-  // Khoảng ngày không tính là lọc (luôn có). Lọc theo cột ở tiêu đề bảng: xem useFilteredOrder.
-  const pageFiltered =
-    selectedShifts.length > 0 || selectedExcavators.length > 0 || selectedPickupLocations.length > 0 || selectedBenches.length > 0 || searchKeyword.trim() !== "";
+  // Bộ lọc trạng thái dạng checkbox đã bỏ (2026-11-30) — giữ tham số cho bảng
+  const [statusFilter, setStatusFilter] = useState<Set<ApprovalStatus>>(new Set());
+  const statusCounts = { all: tripGrid.server.total, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
 
-  // Bộ lọc trạng thái dạng checkbox (Tất cả/Đã gửi/Chờ duyệt/Cần sửa) — chỉ
-  // lọc phần HIỂN THỊ của Bảng báo chuyến, không đụng gì tới selection
-  // (tripSelection vẫn giữ nguyên toàn bộ tripRows như trước). Set rỗng =
-  // đang xem "Tất cả".
-  const [statusFilter, setStatusFilter] = useState<Set<ApprovalStatus>>(
-    new Set(),
-  );
-  const displayedTripRows = useMemo(() => {
-    if (statusFilter.size === 0) return tripRows;
-    return tripRows.filter((r) =>
-      statusFilter.has((r.status || "PENDING") as ApprovalStatus),
-    );
-  }, [tripRows, statusFilter]);
-
-  // Đếm theo trạng thái từ TOÀN BỘ tripRows (không phải displayedTripRows đã
-  // lọc) — để số đếm cạnh mỗi nhãn luôn ổn định, không co lại khi đang lọc.
-  const statusCounts = useMemo(() => {
-    const counts = { all: tripRows.length, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
-    tripRows.forEach((r) => {
-      const status = (r.status || "PENDING") as ApprovalStatus;
-      counts[status] = (counts[status] ?? 0) + 1;
-    });
-    return counts;
-  }, [tripRows]);
-
-  // 2026-12-04 (chủ dự án: "bỏ bảng nhiên liệu của nhập liệu khai thác"): BỎ bảng Báo nhiên liệu → không còn dòng nhiên liệu để chọn.
+  // Khai thác không có bảng nhiên liệu ở trang này (báo nhiên liệu riêng)
   const fuelRows = useMemo<MiningRecord[]>(() => [], []);
 
   // ── Common Entry Page Logic Hook
@@ -354,6 +221,7 @@ export const MiningEntryPage: React.FC = () => {
     handleDeleteSelected,
     tripSelection,
     selectedCount,
+    selectedTripRows,
     excel,
     ConfirmDialogComponent,
   } = useEntryPageLogic({
@@ -405,7 +273,7 @@ export const MiningEntryPage: React.FC = () => {
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
         onDelete={handleDeleteSelected}
-        lockedReason={lockedReasonFor(tripRows, tripSelection.selectedIds)}
+        lockedReason={lockedReasonFor(selectedTripRows, tripSelection.selectedIds)}
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
@@ -586,8 +454,9 @@ export const MiningEntryPage: React.FC = () => {
 
         {/* Table 1 Content using TanStack DataTable */}
         <MiningTripsDataTable
-          data={displayedTripRows}
+          data={tripRows}
           pageFiltered={pageFiltered}
+          server={tripGrid.server}
           selectedIds={tripSelection.selectedIds}
           onToggleSelectAll={tripSelection.toggleSelectAll}
           onToggleSelectRow={tripSelection.toggleSelect}
@@ -619,3 +488,90 @@ export const MiningEntryPage: React.FC = () => {
     </div>
   );
 };
+
+/** Một chuyến (phiếu + chuyến) → bản ghi bảng Khai thác — cách ghép giữ nguyên như trước (2026-12-08 tách ra cho bảng máy chủ). */
+function miningRecordOf(
+  report: ExcavationReportResponse,
+  t: NonNullable<ExcavationReportResponse["trips"]>[number],
+  tIdx: number,
+): MiningRecord {
+  const d = new Date(report.reportDate);
+  const year = !isNaN(d.getTime()) ? d.getFullYear() : undefined;
+  const m = !isNaN(d.getTime()) ? d.getMonth() + 1 : undefined;
+  const day = !isNaN(d.getTime()) ? d.getDate() : undefined;
+  return {
+    id: t.id ? `trip_${t.id}` : `rep_${report.id}_trip_${tIdx}`,
+    reportId: report.id,
+    tripId: t.id,
+    status: t.status || "PENDING",
+    note: t.note,
+    year,
+    month: m,
+    day: day,
+    shift: report.shiftName || String(report.shiftId),
+    mineCode:
+      report.excavatorDeviceCode ||
+      report.excavatorDeviceName ||
+      String(report.excavatorDeviceId),
+    excavationBench: report.excavationFloor || "",
+    // 2026-11-30: phiếu mới không có Nơi chất tải / Số thẻ lương → để trống (trước đây hiện chữ "null")
+    pickupLocation: report.receivingLocationName || "",
+    classificationName: t.classificationName || "",
+    excavationAreaName: t.excavationAreaName || "",
+    receivingPointName: t.receivingPointCode || t.receivingPointName || "",
+    unloadingPointName: t.unloadingPointName || "",
+    // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): mã để hiển thị trên bảng
+    classificationCode: t.classificationCode || "",
+    cargoTypeCode: t.cargoTypeCode || "",
+    excavationAreaCode: t.excavationAreaCode || "",
+    unloadingPointCode: t.unloadingPointCode || "",
+    metrics: t.metrics ?? undefined,
+    surveyFactor: t.surveyFactor ?? undefined,
+    surveyFactorSoil: t.surveyFactorSoil ?? undefined,
+    surveyFactorMud: t.surveyFactorMud ?? undefined,
+    transportVehicleNo:
+      t.vehicleCode ||
+      t.vehicleName ||
+      (t.vehicleId ? String(t.vehicleId) : "") ||
+      report.vehicleCode ||
+      report.vehicleName ||
+      "",
+    vehicleNo:
+      t.vehicleCode ||
+      t.vehicleName ||
+      (t.vehicleId ? String(t.vehicleId) : "") ||
+      report.vehicleCode ||
+      report.vehicleName ||
+      "",
+    vehicleType:
+      t.vehicleCategoryName || report.vehicleCategoryName || "",
+    vehicleManagementUnit:
+      t.vehicleDepartmentName || report.vehicleDepartmentName || "",
+    excavatorManagementUnit: report.excavatorDeviceDepartmentName || "", // ĐVQL máy (2026-12-03)
+    excavatorManagementUnitCode: report.excavatorDeviceDepartmentCode || "",
+    deductionAmount: t.deductionAmount ?? null, // Trừ vơi (2026-12-05)
+    tripCount: t.tripCount || 1,
+    material: t.cargoTypeName || String(t.cargoTypeId),
+    loadStatus:
+      t.loadLevelType === "OTHER"
+        ? t.loadLevelCustomValue || "Khác"
+        : t.loadLevelType === "RODA_2_3"
+          ? rodaLabel(t.loadLevelCustomValue)
+          : "Đủ tải",
+    // nhiên liệu được phép để trống (null) — hiển thị trống, tính NL sử dụng coi trống là 0
+    initialFuel: report.fuelBeginning ?? undefined,
+    receivedFuel: report.fuelReceived ?? undefined,
+    finalFuel: report.fuelEnding ?? undefined,
+    fuelConsumption:
+      report.fuelUsed ??
+      (report.fuelBeginning ?? 0) + (report.fuelReceived ?? 0) - (report.fuelEnding ?? 0),
+    operatorBadgeNo: report.employeeSalaryCode || "",
+    operatorName: report.employeeFullName || "",
+    operatorUnit: report.employeeDepartmentName || "",
+    departmentId: report.departmentId,
+    departmentName: report.departmentName,
+    createdAt: report.reportDate,
+    enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName), // Người nhập chuyến (2026-12-03)
+    canModify: t.canModify !== false,
+  };
+}

@@ -25,7 +25,7 @@ const text = (
   opts: { sortable?: boolean; right?: boolean } = {},
 ): ColumnDef<TransportRecord> => ({
   id,
-  accessorFn: get,
+  accessorFn: (r) => r.cells?.[id] ?? get(r), // 2026-12-08: bảng máy chủ — chữ do máy chủ tính
   meta: { headerTitle: header },
   header: opts.sortable
     ? ({ column }) => (
@@ -84,7 +84,12 @@ export const getTransportFuelColumns = (
   {
     id: "stt",
     header: "STT",
-    cell: ({ row }) => <span className="text-gray-500">{row.index + 1}</span>,
+    cell: ({ row, table }) => (
+      // bảng máy chủ: số thứ tự nối tiếp qua các trang (2026-12-08)
+      <span className="text-gray-500">
+        {(table.options.manualPagination ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize : 0) + row.index + 1}
+      </span>
+    ),
     size: 50,
     enableSorting: false,
   },

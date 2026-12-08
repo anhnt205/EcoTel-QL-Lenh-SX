@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRowSelection } from "./useRowSelection";
@@ -76,6 +76,16 @@ export function useEntryPageLogic<
 
   const selectedCount = tripSelection.selectedIds.size + fuelSelection.selectedIds.size;
 
+  // 2026-12-08 (bảng phân trang máy chủ): `tripRows`/`fuelRows` chỉ là TRANG đang xem — nhớ mọi dòng đã thấy để Sửa / Xoá / Tải xuống
+  // vẫn biết các dòng đã tick ở trang khác.
+  const knownRef = useRef(new Map<string, TRow>());
+  for (const r of tripRows) if (r.id != null) knownRef.current.set(String(r.id), r);
+  for (const r of fuelRows) if (r.id != null) knownRef.current.set(String(r.id), r);
+  const knownOf = (ids: Set<string>): TRow[] =>
+    Array.from(ids).map((id) => knownRef.current.get(id)).filter((r): r is TRow => r !== undefined);
+  const selectedTripRows = knownOf(tripSelection.selectedIds);
+  const selectedFuelRows = knownOf(fuelSelection.selectedIds);
+
   // Excel import / export hook
   const excel = useExcelImportExport({
     title,
@@ -87,8 +97,7 @@ export function useEntryPageLogic<
     exportSelectedFn: exportSelectedReports,
     // mã CHUYẾN của các dòng đang tick ở bảng chuyến (dòng chưa có mã chuyến thì bỏ qua)
     getSelectedTripIds: () =>
-      tripRows
-        .filter((r) => r.id != null && tripSelection.selectedIds.has(String(r.id)))
+      knownOf(tripSelection.selectedIds)
         .map((r) => Number((r as { tripId?: number | string }).tripId))
         .filter((n) => Number.isFinite(n) && n > 0),
     onSuccess: async () => {
@@ -181,18 +190,11 @@ export function useEntryPageLogic<
       Boolean(mapTripResponseToDraft);
 
     if (isSingleTripSelected) {
-      const selectedTripRow = tripRows.find(
-        (r) => r.id && tripSelection.selectedIds.has(String(r.id)),
-      );
+      const selectedTripRow = selectedTripRows[0];
       await editTripByRow(selectedTripRow);
       return;
     }
-    const selectedRows = [...tripRows, ...fuelRows].filter(
-      (r) =>
-        r.id &&
-        (tripSelection.selectedIds.has(String(r.id)) ||
-          fuelSelection.selectedIds.has(String(r.id))),
-    );
+    const selectedRows = [...selectedTripRows, ...selectedFuelRows];
 
     const selectedIdsArray = Array.from(
       new Set(
@@ -266,9 +268,7 @@ export function useEntryPageLogic<
 
     if (isOnlyTripSelected) {
       // Xóa ở cấp độ Chuyến xe (Bảng 1)
-      const selectedTrips = tripRows.filter(
-        (r) => r.id && tripSelection.selectedIds.has(String(r.id)),
-      );
+      const selectedTrips = selectedTripRows;
 
       const tripIds = Array.from(
         new Set(
@@ -324,12 +324,7 @@ export function useEntryPageLogic<
     }
 
     // Xóa ở cấp độ Báo cáo ca (Bảng 2 hoặc fallback)
-    const selectedRows = [...tripRows, ...fuelRows].filter(
-      (r) =>
-        r.id &&
-        (tripSelection.selectedIds.has(String(r.id)) ||
-          fuelSelection.selectedIds.has(String(r.id))),
-    );
+    const selectedRows = [...selectedTripRows, ...selectedFuelRows];
 
     const selectedIdsArray = Array.from(
       new Set(
@@ -396,6 +391,8 @@ export function useEntryPageLogic<
     tripSelection,
     fuelSelection,
     selectedCount,
+    /** dòng đang tick (kể cả ở trang khác) — để tính khoá Sửa/Xoá */
+    selectedTripRows,
     excel,
     ConfirmDialogComponent,
   };

@@ -23,6 +23,7 @@ import {
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 import { sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
 import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
+import { serverTableOptions, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
 
 interface TransportFuelDataTableProps {
   data: TransportRecord[];
@@ -31,6 +32,8 @@ interface TransportFuelDataTableProps {
   onToggleSelectRow: (id: string) => void;
   /** Trang đang lọc (ca, số xe, từ khoá…) → xếp sớm → muộn (2026-12-05) */
   pageFiltered?: boolean;
+  /** Phân trang / lọc / sắp TẠI MÁY CHỦ (2026-12-08) — `data` chỉ là trang đang xem. */
+  server?: ServerTableState;
 }
 
 export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
@@ -39,6 +42,7 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
   onToggleSelectAll,
   onToggleSelectRow,
   pageFiltered = false,
+  server,
 }) => {
   const [sorting, setSorting] = useState<SortingState>([]);
   // 2026-12-05 ("cả 2 đều để mới nhất lên nhé, khi lọc thì xếp thứ tự từ sớm đến muộn")
@@ -58,16 +62,18 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
 
   const layout = useTanstackLayout("transport-fuel");
   const table = useReactTable({
-    data: rows,
+    data: server ? data : rows,
     columns,
     state: {
       columnSizing: layout.columnSizing,
-      sorting,
+      sorting: server ? server.sorting : sorting,
       columnVisibility,
-      columnFilters,
+      columnFilters: server ? server.columnFilters : columnFilters,
+      ...(server ? { pagination: server.pagination } : {}),
     },
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
+    onSortingChange: server ? server.setSorting : setSorting,
+    onColumnFiltersChange: server ? server.setColumnFilters : setColumnFilters,
+    ...serverTableOptions(server),
     onColumnSizingChange: layout.setColumnSizing,
     enableColumnResizing: true,
     columnResizeMode: "onChange",
@@ -86,6 +92,9 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
     },
   });
 
+  // tổng số dòng sau lọc: máy chủ đếm (bảng máy chủ) hoặc đếm tại chỗ
+  const shownTotal = server ? server.total : table.getFilteredRowModel().rows.length;
+
   return (
     <div className="space-y-3">
       {/* Top Toolbar (Column visibility toggle) */}
@@ -93,7 +102,7 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
         <span className="text-xs font-semibold text-gray-500">
           Tổng số bản ghi:{" "}
           <strong className="text-gray-900 dark:text-gray-100">
-            {data.length}
+            {server ? server.total : data.length}
           </strong>
         </span>
 
@@ -191,9 +200,9 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
         <RowsPerPage
           value={table.getState().pagination.pageSize}
           onChange={(n) => table.setPageSize(n)}
-          from={table.getFilteredRowModel().rows.length ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1 : 0}
-          to={Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, table.getFilteredRowModel().rows.length)}
-          total={table.getFilteredRowModel().rows.length}
+          from={shownTotal ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1 : 0}
+          to={Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, shownTotal)}
+          total={shownTotal}
         />
 
         <PageArrows canPrev={table.getCanPreviousPage()} canNext={table.getCanNextPage()} onPrev={() => table.previousPage()} onNext={() => table.nextPage()} onFirst={() => table.setPageIndex(0)} onLast={() => table.setPageIndex(Math.max(0, table.getPageCount() - 1))} />
