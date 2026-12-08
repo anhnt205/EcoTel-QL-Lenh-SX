@@ -13,6 +13,7 @@ import api from "@/config/api.config";
 import { createCatalogService } from "./catalogService";
 import type { CatalogConfig, CatalogField } from "./types";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 type Row = Record<string, string>;
@@ -95,17 +96,6 @@ export function CatalogFormModal({
     const kind = (f: CatalogField) => (f.type === "select" ? `select:${f.optionsPath ?? JSON.stringify(f.options ?? [])}` : f.type === "date" ? "date" : "text");
     return kind(a) === kind(b);
   };
-  const fillColumn = (f: CatalogField) => {
-    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(r[f.key]));
-    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
-    setRows((prev) => fillColumnRows(prev, src, [f.key]));
-    toast.success(`Đã điền cả cột "${f.label}" theo dòng ${src + 1}.`);
-  };
-  const copyColumn = (f: CatalogField, dstKey: string) => {
-    const d = fields.find((x) => x.key === dstKey);
-    setRows((prev) => copyColumnRows(prev, f.key, dstKey).map((r) => ({ ...r, [dstKey]: r[dstKey] ?? "" })));
-    toast.success(`Đã chép cột "${f.label}" sang cột "${d?.label ?? dstKey}".`);
-  };
   // Không reset theo `open`: giữ nguyên lựa chọn toàn màn hình giữa các lần
   // mở modal trong cùng phiên xem — danh mục nhiều cột thì không phải bấm
   // lại mỗi lần "Thêm mới".
@@ -114,6 +104,34 @@ export function CatalogFormModal({
   const [error, setError] = useState<string | null>(null);
   /** Lựa chọn cho các trường select: key trường -> danh sách {value,label}. */
   const [options, setOptions] = useState<Record<string, RefOption[]>>({});
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng,
+  // Lưu vẫn lưu tất cả; ô chọn lọc theo chữ hiển thị ("mã - tên"), ô ngày theo dd/MM/yyyy
+  const cellText = (row: Row, _i: number, key: string): string => {
+    const v = (row[key] ?? "").trim();
+    const f = fields.find((x) => x.key === key);
+    if (f?.type === "select") return (options[key] ?? f.options)?.find((o) => o.value === v)?.label ?? v;
+    if (f?.type === "date") return v.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1");
+    return v;
+  };
+  const rowFilter = useFlatRowFilter(rows, cellText, ridOf);
+  const fillColumn = (f: CatalogField) => {
+    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(r[f.key]) && !rowFilter.isHidden(r, rows.indexOf(r)));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
+    // đang lọc: chỉ điền dòng đang hiện
+    setRows((prev) => {
+      const filled = fillColumnRows(prev, src, [f.key]);
+      return prev.map((r, i) => (rowFilter.isHidden(r, i) ? r : filled[i]));
+    });
+    toast.success(`Đã điền cả cột "${f.label}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (f: CatalogField, dstKey: string) => {
+    const d = fields.find((x) => x.key === dstKey);
+    setRows((prev) => {
+      const copied = copyColumnRows(prev, f.key, dstKey).map((r) => ({ ...r, [dstKey]: r[dstKey] ?? "" }));
+      return prev.map((r, i) => (rowFilter.isHidden(r, i) ? r : copied[i]));
+    });
+    toast.success(`Đã chép cột "${f.label}" sang cột "${d?.label ?? dstKey}".`);
+  };
   // Nháp bản nhập dở (chỉ Thêm mới thuần: không Sửa / Sao chép) — xem lib/useDraft.tsx
   // Sửa: nháp theo TỪNG bản ghi, chỉ lưu khi đã khác bản gốc; nút "Bản nháp" ở góc phải mở lại đúng màn này.
   const editId = isEdit ? String(editing?.id ?? "") : "";
@@ -130,6 +148,13 @@ export function CatalogFormModal({
   // 2026-12-05 (chủ dự án: "tương tự các UI tạo mới khác cũng báo thế này nhé"): mẫu báo lỗi chung theo dòng (FlatRowErrors)
   const rowErrors = useFlatRowErrors();
   const tableWrapRef = useRef<HTMLDivElement>(null);
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
 
   // Nạp lại dữ liệu mỗi lần mở
   useEffect(() => {
@@ -414,17 +439,20 @@ export function CatalogFormModal({
             />
           )}
           {!isEdit && (
-            <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-              Tổng số{" "}
-              <span className="font-semibold text-blue-700 dark:text-blue-400">
-                {config.nounPhrase}: {rows.length}
-              </span>
-            </p>
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                Tổng số{" "}
+                <span className="font-semibold text-blue-700 dark:text-blue-400">
+                  {config.nounPhrase}: {rows.length}
+                </span>
+              </p>
+              <FlatFilterStatus filter={rowFilter} total={rows.length} />
+            </div>
           )}
 
           {rowErrors.list.length > 0 && (
             <div className="mb-3">
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
 
@@ -446,6 +474,7 @@ export function CatalogFormModal({
                     >
                       {f.label}
                       {f.required && <span className="text-red-500"> *</span>}
+                      {!isEdit && <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />}
                       {!isEdit && (
                         <ColumnFillMenu
                           label={f.label}
@@ -461,11 +490,13 @@ export function CatalogFormModal({
               <tbody onFocusCapture={onFocusCapture}>
                 {rows.map((row, idx) => {
                   const rid = ridOf(row, idx);
+                  if (rowFilter.isHidden(row, idx)) return null;
                   const sp = rowErrors.sttProps(rid);
                   return (
                     <tr
                       key={rid}
                       data-row-id={rid}
+                      data-r={idx}
                       className={
                         idx % 2 === 0
                           ? "bg-white dark:bg-gray-950"

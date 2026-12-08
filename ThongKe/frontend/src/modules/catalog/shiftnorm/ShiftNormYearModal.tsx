@@ -13,6 +13,7 @@ import "@/styles/catalog-design.css";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { periodToRange, rangeToPeriod, type ShiftNormResponse } from "./shiftNormTypes";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 /**
@@ -97,6 +98,26 @@ export function ShiftNormYearModal({
   };
   /** id máy xúc theo mã đang nhập; undefined = không có trong danh mục. */
   const idOf = (code: string) => (excavatorsQ.data ?? []).find((x) => keyOfExc(x) === code.trim())?.id;
+
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng, Lưu
+  // vẫn lưu tất cả; ô Máy xúc lọc theo chữ "mã - tên", Thời gian theo "MM/yyyy – MM/yyyy"
+  const monthText = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  const lineText = (l: Line, _i: number, key: string): string => {
+    if (key === "excavatorId") {
+      const v = l.excavatorCode.trim();
+      return excavatorOpts.find((o) => o.value === v)?.label ?? v;
+    }
+    if (key === "time") return l.from && l.to ? `${monthText(l.from)} – ${monthText(l.to)}` : "";
+    return (key === "norm" ? l.norm : key === "note" ? l.note : "").trim();
+  };
+  const rowFilter = useFlatRowFilter(lines, lineText, (l) => String(l.key));
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
 
   const blank = (y: number): Line => ({ key: nextKey(), excavatorCode: "", from: `${y}-01-01`, to: `${y}-12-31`, norm: "", note: "" });
 
@@ -235,14 +256,15 @@ export function ShiftNormYearModal({
       <ColumnFillMenu
         label={c.label}
         onFill={() => {
-          const src = pickSourceRow(lines, focusedRow.current, (l) => c.fields.every((f) => isFilled(l[f])));
+          const src = pickSourceRow(lines, focusedRow.current, (l) => !rowFilter.isHidden(l) && c.fields.every((f) => isFilled(l[f])));
           if (src < 0) return void toast.error(`Chưa có ô nào của cột "${c.label}" có giá trị để điền.`);
-          setLines((p) => fillColumnRows(p, src, c.fields));
+          // đang lọc: chỉ điền dòng đang hiện
+          setLines((p) => fillColumnRows(p, src, c.fields).map((x, i) => (rowFilter.isHidden(p[i]) ? p[i] : x)));
           toast.success(`Đã điền cả cột "${c.label}" theo dòng ${src + 1}.`);
         }}
         copyTargets={targets.length ? targets.map((x) => ({ key: x.key, label: x.label })) : undefined}
         onCopyTo={(dst) => {
-          setLines((p) => copyColumnRows(p, colKey, dst));
+          setLines((p) => copyColumnRows(p, colKey, dst).map((x, i) => (rowFilter.isHidden(p[i]) ? p[i] : x)));
           toast.success(`Đã chép cột "${c.label}" sang cột "${FILL_COLS.find((x) => x.key === dst)?.label ?? dst}".`);
         }}
       />
@@ -338,11 +360,12 @@ export function ShiftNormYearModal({
             <button className="btn" type="button" onClick={() => setLines((p) => [...p, blank(year)])}>
               + Thêm máy xúc
             </button>
+            <FlatFilterStatus filter={rowFilter} total={lines.length} />
           </div>
 
           {rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
 
@@ -361,15 +384,28 @@ export function ShiftNormYearModal({
                 <tr>
                   <th style={{ textAlign: "center" }}>STT</th>
                   <th />
-                  <th>Máy xúc *{fillMenu("excavatorId")}</th>
-                  <th style={{ textAlign: "center" }}>Thời gian *{fillMenu("time")}</th>
-                  <th>Định mức ca *{fillMenu("norm")}</th>
-                  <th>Ghi chú{fillMenu("note")}</th>
+                  <th>
+                    Máy xúc *<FlatFilterButton filter={rowFilter} colKey="excavatorId" title="Máy xúc" container={tableWrapRef} />
+                    {fillMenu("excavatorId")}
+                  </th>
+                  <th style={{ textAlign: "center" }}>
+                    Thời gian *<FlatFilterButton filter={rowFilter} colKey="time" title="Thời gian" container={tableWrapRef} />
+                    {fillMenu("time")}
+                  </th>
+                  <th>
+                    Định mức ca *<FlatFilterButton filter={rowFilter} colKey="norm" title="Định mức ca" container={tableWrapRef} />
+                    {fillMenu("norm")}
+                  </th>
+                  <th>
+                    Ghi chú<FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
+                    {fillMenu("note")}
+                  </th>
                 </tr>
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
                 {lines.map((l, i) => {
                   const id = String(l.key);
+                  if (rowFilter.isHidden(l, i)) return null; // 2026-12-08: dòng bị lọc chỉ ẩn, STT giữ số gốc
                   return (
                     <tr key={l.key} data-row-id={id}>
                       <td {...sttTd(id)}>{i + 1}</td>

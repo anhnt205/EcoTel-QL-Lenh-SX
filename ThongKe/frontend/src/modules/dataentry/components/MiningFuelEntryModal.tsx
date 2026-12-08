@@ -6,6 +6,7 @@ import { ComboboxInput } from "@/components/ui/combobox-input";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 
 /**
  * THÊM MỚI BÁO NHIÊN LIỆU KHAI THÁC — báo RIÊNG, không qua form chuyến (2026-12-04, chủ dự án: "Nhiên liệu của khai thác sẽ báo
@@ -70,6 +71,27 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
     if (b === "bad" || g === "bad" || e === "bad" || (b == null && g == null && e == null)) return "";
     return String(Math.round(((b ?? 0) + (g ?? 0) - (e ?? 0)) * 1000) / 1000);
   };
+
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng,
+  // Lưu vẫn lưu tất cả; Ca / Máy xúc / Thẻ lương lọc theo chữ hiển thị, NL sử dụng theo số đã tính
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const cellText = (r: Row, _i: number, key: string): string => {
+    const v = String(r[key as keyof Row] ?? "").trim();
+    switch (key) {
+      case "shift":
+        return md.shiftOptions.find((o) => o.value === v)?.label ?? v;
+      case "excavator":
+        return excavatorOpts.find((o) => o.value === v)?.label ?? v;
+      case "badge":
+        return operatorOpts.find((o) => o.value === v)?.label ?? v;
+      case "used":
+        return used(r);
+      default:
+        return v;
+    }
+  };
+  const rowFilter = useFlatRowFilter(rows, cellText, (r) => String(r.key));
+  const fh = (key: string, label: string) => <FlatFilterButton filter={rowFilter} colKey={key} title={label} container={scrollRef} />;
 
   const lookups = useMemo(() => {
     const shiftId = (v: string) => {
@@ -160,7 +182,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
           </button>
         </div>
 
-        <div className="flex-1 overflow-auto px-5 py-4">
+        <div ref={scrollRef} className="flex-1 overflow-auto px-5 py-4">
           {draft.pending && (
             <DraftBanner
               savedAt={draft.pending.savedAt}
@@ -172,25 +194,30 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
               onDiscard={draft.discard}
             />
           )}
+          {rowFilter.active && (
+            <div className="mb-2">
+              <FlatFilterStatus filter={rowFilter} total={rows.length} />
+            </div>
+          )}
           <table className="w-full min-w-[1000px] border-collapse text-xs">
             <thead className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
               <tr>
                 <th className={th} style={{ width: 44 }}>STT</th>
-                <th className={th} style={{ width: 74 }}>Năm *</th>
-                <th className={th} style={{ width: 62 }}>Tháng *</th>
-                <th className={th} style={{ width: 62 }}>Ngày *</th>
-                <th className={th} style={{ width: 76 }}>Ca *</th>
-                <th className={th} style={{ width: 150 }}>Máy xúc *</th>
-                <th className={th} style={{ width: 190 }}>Thẻ lương</th>
-                <th className={th} style={{ width: 110 }}>NL tồn đầu (lít)</th>
-                <th className={th} style={{ width: 100 }}>NL lĩnh (lít)</th>
-                <th className={th} style={{ width: 110 }}>NL tồn cuối (lít)</th>
-                <th className={`${th} bg-gray-200/70 dark:bg-gray-700`} style={{ width: 110 }}>NL sử dụng (lít)</th>
+                <th className={th} style={{ width: 74 }}>Năm *{fh("year", "Năm")}</th>
+                <th className={th} style={{ width: 62 }}>Tháng *{fh("month", "Tháng")}</th>
+                <th className={th} style={{ width: 62 }}>Ngày *{fh("day", "Ngày")}</th>
+                <th className={th} style={{ width: 76 }}>Ca *{fh("shift", "Ca")}</th>
+                <th className={th} style={{ width: 150 }}>Máy xúc *{fh("excavator", "Máy xúc")}</th>
+                <th className={th} style={{ width: 190 }}>Thẻ lương{fh("badge", "Thẻ lương")}</th>
+                <th className={th} style={{ width: 110 }}>NL tồn đầu (lít){fh("begin", "NL tồn đầu (lít)")}</th>
+                <th className={th} style={{ width: 100 }}>NL lĩnh (lít){fh("received", "NL lĩnh (lít)")}</th>
+                <th className={th} style={{ width: 110 }}>NL tồn cuối (lít){fh("end", "NL tồn cuối (lít)")}</th>
+                <th className={`${th} bg-gray-200/70 dark:bg-gray-700`} style={{ width: 110 }}>NL sử dụng (lít){fh("used", "NL sử dụng (lít)")}</th>
                 <th className={th} style={{ width: 44 }} />
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {rows.map((r, i) => rowFilter.isHidden(r, i) ? null : (
                 <tr key={r.key}>
                   <td className={`${td} text-center text-gray-500`}>{i + 1}</td>
                   <td className={td}><input className={cell} inputMode="numeric" value={r.year} onChange={(e) => set(r.key, { year: e.target.value })} /></td>

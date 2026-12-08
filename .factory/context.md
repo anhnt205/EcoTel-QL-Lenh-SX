@@ -1106,3 +1106,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #513 (2026-12-08) Trùng chuyến đã báo → "cập nhật tất cả" (kể cả nhiên liệu)
 - PUT /trips/{id} (VT + KT) nhận thêm fuelBeginning/fuelEnding/fuelReceived (tuỳ chọn, trống = giữ nguyên) → ghi lên phiếu đích + recalculateFuelUsed (`applyFuel`). Form gửi kèm nhiên liệu của dòng (VT lấy dòng đầu của xe) cho dòng trùng và cả "sửa 1 chuyến". Mọi trường cấp chuyến vốn đã cập nhật qua updateTripFields. BE 301/301, FE 151/151.
+
+## #514 (2026-12-08) Lọc theo cột (phễu kiểu Excel) trong các bảng Thêm mới/Sửa
+- `useFlatRowFilter` / `hiddenRowIds` nhận `idOf` tuỳ chọn (mặc định `_id` như VT/KT) và dòng kiểu object bất kỳ.
+- Gắn FlatFilterButton/FlatFilterStatus vào: CatalogDesignModal (danh mục chung), CatalogFormModal, Tỷ trọng, Mô hình, Định mức ca, Hệ số ĐC NL, Chuẩn khảo sát, Sản lượng xe, Báo nhiên liệu KT. Lọc chỉ ẨN dòng (Lưu vẫn lưu hết); Điền/Chép cột chỉ áp dòng đang hiện; tới dòng lỗi đang ẩn thì tự bỏ lọc; `data-r` trên <tr> để useFocusedRow lấy đúng dòng nguồn khi đang lọc. FE 152/152. Chưa thử tay trên trình duyệt.

@@ -43,3 +43,16 @@ describe("flatCellText", () => {
     expect(flatCellText({}, { key: "auto_cargoGroup", kind: "auto" }, () => " Đất ")).toBe("Đất");
   });
 });
+
+// 2026-12-08 — lọc theo cột trong bảng Thêm mới danh mục: dòng dùng khoá riêng (`__k`), không có `_id`
+describe("hiddenRowIds với idOf riêng", () => {
+  it("ẩn theo khoá dòng do bảng truyền vào", () => {
+    const rows = [
+      { __k: "a", code: "X1" },
+      { __k: "b", code: "X2" },
+      { __k: "c", code: "X1" },
+    ];
+    const hidden = hiddenRowIds(rows, { code: ["X1"] }, (r, _i, k) => String((r as Record<string, string>)[k]), (r) => r.__k);
+    expect([...hidden]).toEqual(["b"]);
+  });
+});

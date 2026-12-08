@@ -8,7 +8,7 @@ import ViewGrid, { ColumnsMenuButton, type ViewColumn } from "../design/ViewGrid
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
-import { copyColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
 import {
   Combobox,
@@ -28,6 +28,7 @@ import { densityParameterConfig } from "../configs";
 import type { DensityBatch, DensityParameterResponse } from "./types";
 import { refLabel, refOptionProps } from "../design/refLookup";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 interface CargoTypeOption {
@@ -476,6 +477,22 @@ export function DensityAddModal({
       }),
     [groups, cargoByCode],
   );
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột của bảng nhập — mỗi
+  // khoảng thời gian một dòng (id = id khoảng, khớp data-row-id); chỉ ẨN dòng, Lưu vẫn lưu tất cả
+  const rowFilter = useFlatRowFilter(
+    viewRows,
+    (r, _i, k) => (k === "time" && !(r.p.effectiveFrom && r.p.effectiveTo) ? "" : densityViewText(r, k).trim()),
+    (r) => String(r.p.id),
+  );
+  /** Khoảng thời gian đang bị lọc ẩn? */
+  const filteredOut = (p: Period) => rowFilter.hidden.has(String(p.id));
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
   const cols = DENSITY_COLS;
   // Kéo thả đổi vị trí NHÓM mã hàng (hàm di chuyển gán sau early return qua ref)
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
@@ -713,17 +730,18 @@ export function DensityAddModal({
   const fillColumn = (colKey: string, label: string) => {
     const keys = DENSITY_FILL[colKey];
     const flat = groups.flatMap((g) => g.periods);
-    const src = pickSourceRow(flat, focusedRow.current, (p) => keys.every((k) => isFilled(p[k])));
+    const src = pickSourceRow(flat, focusedRow.current, (p) => !filteredOut(p) && keys.every((k) => isFilled(p[k])));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
     const patch = Object.fromEntries(keys.map((k) => [k, flat[src][k]])) as Partial<Period>;
-    setGroups((prev) => prev.map((g) => ({ ...g, periods: g.periods.map((p) => ({ ...p, ...patch })) })));
+    // đang lọc: chỉ điền dòng đang hiện
+    setGroups((prev) => prev.map((g) => ({ ...g, periods: g.periods.map((p) => (filteredOut(p) ? p : { ...p, ...patch })) })));
     toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
   };
-  /** Chép cả cột: trên từng dòng, cột đích = giá trị cột nguồn của chính dòng đó. */
+  /** Chép cả cột: trên từng dòng, cột đích = giá trị cột nguồn của chính dòng đó (đang lọc: chỉ dòng đang hiện). */
   const copyColumn = (srcCol: string, srcLabel: string, dstCol: string) => {
     const [s] = DENSITY_FILL[srcCol];
     const [d] = DENSITY_FILL[dstCol];
-    setGroups((prev) => prev.map((g) => ({ ...g, periods: copyColumnRows(g.periods, s, d) })));
+    setGroups((prev) => prev.map((g) => ({ ...g, periods: g.periods.map((p) => (filteredOut(p) ? p : { ...p, [d]: p[s] })) })));
     toast.success(`Đã chép cột "${srcLabel}" sang cột "${cols.find((c) => c.key === dstCol)?.label ?? dstCol}".`);
   };
 
@@ -971,11 +989,12 @@ export function DensityAddModal({
                 )}
                 <ColumnsMenuButton layout={layout} columns={cols.filter((c) => c.key !== "time")} />
                 <TableLayoutButton layout={layout} columns={cols} />
+                <FlatFilterStatus filter={rowFilter} total={viewRows.length} />
               </div>
               {/* 2026-12-05: khung lỗi theo dòng (mẫu chung) ngay trên bảng — bấm một dòng lỗi để tới đúng dòng đó */}
               {rowErrors.list.length > 0 && (
                 <div style={{ marginBottom: 8 }}>
-                  <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+                  <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
                 </div>
               )}
               <div className="modal-table-scroll entry-clean-wrap" ref={tableWrapRef}>
@@ -995,6 +1014,7 @@ export function DensityAddModal({
                       {cols.map((c) => (
                         <th key={c.key} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
                           {c.label}
+                          <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                           {DENSITY_FILL[c.key] && (
                             <ColumnFillMenu
                               label={c.label}
@@ -1034,23 +1054,27 @@ export function DensityAddModal({
                     )}
                     {groups.map((g, gi) => {
                       const cargo = cargoByCode.get(g.cargoTypeCode);
+                      // 2026-12-08: đang lọc — STT + nút kéo hiện ở khoảng ĐẦU TIÊN còn hiện của mã (số giữ nguyên, không đánh lại)
+                      const leadId = g.periods.find((x) => !filteredOut(x))?.id;
                       return g.periods.map((p, pi) => {
                         // 2026-12-05: lỗi theo dòng (mẫu chung) — id = id khoảng thời gian (mỗi khoảng một <tr>)
                         const rid = String(p.id);
+                        if (filteredOut(p)) return null;
+                        const lead = p.id === leadId;
                         const ce = (k: string, className = "", style?: React.CSSProperties) => errTd(rowErrors.cellProps(rid, k), className, style);
                         const st = errStt(rowErrors.sttProps(rid), { textAlign: "center", fontWeight: 700, color: "#5b6f8f" });
                         return (
                         <tr key={p.id} data-r={rowBase[gi] + pi} data-row-id={rid} {...dnd.rowProps(gi)}>
                           <td {...st}>
                             <div className="entry-stt" style={{ justifyContent: "center" }}>
-                              {pi === 0 ? (
+                              {lead ? (
                                 <span className="dnd-handle" {...dnd.handleProps(gi)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
                                   <DIcon name="grip" />
                                 </span>
                               ) : (
                                 <span className="dnd-handle ghost" />
                               )}
-                              <span className="entry-stt-no">{pi === 0 ? gi + 1 : ""}</span>
+                              <span className="entry-stt-no">{lead ? gi + 1 : ""}</span>
                             </div>
                           </td>
                           <td hidden={hid("time")} {...ce("time")}>

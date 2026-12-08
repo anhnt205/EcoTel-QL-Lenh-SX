@@ -12,6 +12,7 @@ import { ColumnsMenuButton } from "../design/ViewGrid";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
 import type { CatalogField } from "../types";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
@@ -271,6 +272,38 @@ export function FuelAdjustAddModal({
   const classOptionsOf = (current: string) =>
     current && !classOptionList.some((c) => c.value === current) ? [{ code: current, value: current, label: current }, ...classOptionList] : classOptionList;
 
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng, Lưu vẫn
+  // lưu tất cả; ô chọn danh mục lọc theo chữ "mã - tên", cột HSNL điều chỉnh theo số trung bình đang hiện
+  const rowText = (r: Row, _i: number, key: string): string => {
+    if (key === "vehicle") {
+      if (r.rawKey) return r.rawKey;
+      const v = vehicles.find((x) => x.code === r.vehicleCode);
+      return v ? refLabel(v.code, v.name) : r.vehicleCode.trim();
+    }
+    if (key === "rank") return r.rawKey ? "" : r.rankCode.trim();
+    if (key === "cls") {
+      if (r.rawKey) return "";
+      const c = classOptionList.find((x) => x.value === r.classification);
+      return c ? refLabel(c.code, c.label) : r.classification.trim();
+    }
+    const [a, k] = key.split(".") as [AreaGroup, string];
+    if (!r.months[a]) return "";
+    if (k === "yearly") {
+      const avg = averageOf(r.months[a]);
+      return avg !== null ? avg.toFixed(2) : "";
+    }
+    const m = /^m(\d+)$/.exec(k ?? "");
+    return m ? String(r.months[a][Number(m[1]) - 1] ?? "").trim() : "";
+  };
+  const rowFilter = useFlatRowFilter(rows, rowText, (r) => String(r.id));
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
+
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx
   const draftValue = useMemo(() => ({ year, areaGroups, rows }), [year, areaGroups, rows]);
   const draft = useDraft(
@@ -384,18 +417,21 @@ export function FuelAdjustAddModal({
     const mo = monthOf(colKey);
     // dòng có khoá ngoài quy ước (rawKey) không có ô Chủng loại xe/Chất lượng/Phân loại → bỏ qua ở các cột này
     const get = (r: Row): string => (field ? (r.rawKey ? "" : r[field]) : mo ? r.months[mo.a][mo.i] : "");
-    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(get(r)));
+    const src = pickSourceRow(rows, focusedRow.current, (r) => !rowFilter.isHidden(r) && isFilled(get(r)));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
     const v = get(rows[src]);
+    // đang lọc: chỉ điền dòng đang hiện
     setRows((prev) =>
       prev.map((r) =>
-        field
-          ? r.rawKey
-            ? r
-            : { ...r, [field]: v }
-          : mo
-            ? { ...r, months: { ...r.months, [mo.a]: r.months[mo.a].map((m, i) => (i === mo.i ? v : m)) } }
-            : r,
+        rowFilter.isHidden(r)
+          ? r
+          : field
+            ? r.rawKey
+              ? r
+              : { ...r, [field]: v }
+            : mo
+              ? { ...r, months: { ...r.months, [mo.a]: r.months[mo.a].map((m, i) => (i === mo.i ? v : m)) } }
+              : r,
       ),
     );
     toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
@@ -404,7 +440,11 @@ export function FuelAdjustAddModal({
     const s = monthOf(srcKey);
     const d = monthOf(dstKey);
     if (!s || !d) return;
-    setRows((prev) => prev.map((r) => ({ ...r, months: { ...r.months, [d.a]: r.months[d.a].map((m, i) => (i === d.i ? r.months[s.a][s.i] : m)) } })));
+    setRows((prev) =>
+      prev.map((r) =>
+        rowFilter.isHidden(r) ? r : { ...r, months: { ...r.months, [d.a]: r.months[d.a].map((m, i) => (i === d.i ? r.months[s.a][s.i] : m)) } },
+      ),
+    ); // đang lọc: chỉ chép dòng đang hiện
     toast.success(`Đã chép cột "${colLabelOf(srcKey)}" sang cột "${colLabelOf(dstKey)}".`);
   };
 
@@ -650,11 +690,12 @@ export function FuelAdjustAddModal({
             )}
             <ColumnsMenuButton layout={layout} columns={faCols} />
             <TableLayoutButton layout={layout} columns={faCols} />
+            <FlatFilterStatus filter={rowFilter} total={rows.length} />
           </div>
 
           {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi theo dòng ngay trên bảng — bấm một dòng lỗi để tới dòng đó */}
           <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
-            <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+            <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
           </div>
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 340px)" }}>
             <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
@@ -691,6 +732,7 @@ export function FuelAdjustAddModal({
                         style={{ position: "relative" }}
                       >
                         {isKey ? c.label : faShortLabel(c.key)}
+                        <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                         {(isKey || monthOf(c.key)) && (
                           <ColumnFillMenu
                             label={c.label}
@@ -713,6 +755,7 @@ export function FuelAdjustAddModal({
               <tbody onFocusCapture={onFocusCapture}>
                 {rows.map((r, ri) => {
                   const rid = String(r.id);
+                  if (rowFilter.isHidden(r, ri)) return null; // 2026-12-08: dòng bị lọc chỉ ẩn, STT giữ số gốc
                   const sp = rowErrors.sttProps(rid);
                   // thuộc tính ô lỗi theo mẫu chung; nền đỏ nhạt đặt inline vì CSS .entry-clean tô nền hàng chẵn đè lớp bg-red-100
                   const cell = (key: string, hidden?: boolean, extraClass?: string) => {

@@ -13,6 +13,7 @@ import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import api from "@/config/api.config";
 import { versionLabelOf } from "./VehicleOutputYearTable";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix/matrixService";
 import {
@@ -197,6 +198,22 @@ export function VehicleOutputAddModal({
   // "Cột k: …", dòng Cung độ trống ghi "Dòng N: thiếu Cung độ"; ô lỗi tô hồng nhạt. Thiếu chỉ báo khi Xác nhận, trùng báo ngay.
   const rowErrors = useFlatRowErrors();
   const tableWrapRef = useRef<HTMLDivElement>(null);
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở cột Cung độ và từng nhóm cột —
+  // chỉ ẨN dòng Cung độ, Lưu vẫn lưu tất cả. Dòng = một cung độ (khoá dòng là chính cung độ, không trùng); cột nhóm = `g:<id>`.
+  // (bộ lọc chung nhận mảng đối tượng → bọc cung độ thành { d })
+  const distRows = useMemo(() => distances.map((d) => ({ d })), [distances]);
+  const distText = ({ d }: { d: string }, _i: number, key: string): string =>
+    key === "distance" ? d : key.startsWith("g:") ? (values[d]?.[Number(key.slice(2))] ?? "").trim() : "";
+  const rowFilter = useFlatRowFilter(distRows, distText, ({ d }) => d || "__blank");
+  const distHidden = (d: string) => rowFilter.isHidden({ d });
+  /** Tới chỗ lỗi — dòng Cung độ đang bị lọc ẩn thì bỏ lọc trước (lỗi nhóm cột ở tiêu đề, luôn hiện). */
+  const jumpTo = (id: string) => {
+    const ri = id.startsWith("row:") ? Number(id.slice(4)) : -1;
+    if (ri >= 0 && ri < distances.length && distHidden(distances[ri])) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
   const computeErrors = (): RowErrors[] => {
     const out: RowErrors[] = [];
     const complete = groups.map((g) => !!g.rawKey || (!!g.vehicleTypeCode && !!g.classification));
@@ -325,13 +342,13 @@ export function VehicleOutputAddModal({
   // (dòng Cung độ đang gõ dở — khoá "" — bỏ qua: giá trị của nó sẽ mất khi chốt cung độ)
   const groupLabel = (g: ColumnGroup, i: number) => (g.rawKey || (g.vehicleTypeCode && g.classification) ? groupKey(g) : `Cột ${i + 1}`);
   const fillGroup = (g: ColumnGroup, gi: number) => {
-    const src = pickSourceRow(distances, focusedRow.current, (d) => d !== "" && isFilled(values[d]?.[g.id]));
+    const src = pickSourceRow(distances, focusedRow.current, (d) => d !== "" && isFilled(values[d]?.[g.id]) && !distHidden(d));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${groupLabel(g, gi)}" có giá trị để điền.`);
     const v = values[distances[src]][g.id];
     setValues((prev) => {
       const out = { ...prev };
       distances.forEach((d) => {
-        if (d !== "") out[d] = { ...(out[d] ?? {}), [g.id]: v };
+        if (d !== "" && !distHidden(d)) out[d] = { ...(out[d] ?? {}), [g.id]: v }; // đang lọc: chỉ điền dòng đang hiện
       });
       return out;
     });
@@ -344,7 +361,7 @@ export function VehicleOutputAddModal({
     setValues((prev) => {
       const out = { ...prev };
       distances.forEach((d) => {
-        if (d !== "") out[d] = { ...(out[d] ?? {}), [dst.id]: prev[d]?.[g.id] ?? "" };
+        if (d !== "" && !distHidden(d)) out[d] = { ...(out[d] ?? {}), [dst.id]: prev[d]?.[g.id] ?? "" };
       });
       return out;
     });
@@ -671,17 +688,20 @@ export function VehicleOutputAddModal({
             </div>
           </div>
 
-          {mode === "create" && (
-            <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 12 }}>
-              <button className="btn" type="button" onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách cung độ, nhóm cột và giá trị">
-                <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
-              </button>
+          {(mode === "create" || rowFilter.active) && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 8, marginBottom: 12 }}>
+              {mode === "create" && (
+                <button className="btn" type="button" onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách cung độ, nhóm cột và giá trị">
+                  <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
+                </button>
+              )}
+              <FlatFilterStatus filter={rowFilter} total={distances.length} />
             </div>
           )}
 
           {rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ width: "fit-content" }}>
@@ -699,7 +719,10 @@ export function VehicleOutputAddModal({
                   <th rowSpan={2} className="fa-group">
                     STT
                   </th>
-                  <th rowSpan={2}>Cung độ (km)</th>
+                  <th rowSpan={2}>
+                    Cung độ (km)
+                    {hasRows && <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ (km)" container={tableWrapRef} />}
+                  </th>
                   <th colSpan={groups.length} className="fa-group">
                     <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + Phân loại</div>
                   </th>
@@ -753,6 +776,7 @@ export function VehicleOutputAddModal({
                         )}
                         {(!isEdit || hasRows) && (
                         <span className="time-actions">
+                          {hasRows && <FlatFilterButton filter={rowFilter} colKey={`g:${g.id}`} title={groupLabel(g, gi)} container={tableWrapRef} />}
                           {hasRows && (
                             <ColumnFillMenu
                               label={groupLabel(g, gi)}
@@ -799,8 +823,8 @@ export function VehicleOutputAddModal({
                     ))}
                   </>
                 )}
-                {distances.map((d, ri) => (
-                  <tr key={d || "blank"} data-row-id={`row:${ri}`} {...dnd.rowProps(ri)}>
+                {distances.map((d, ri) => distHidden(d) ? null : (
+                  <tr key={d || "blank"} data-row-id={`row:${ri}`} data-r={ri} {...dnd.rowProps(ri)}>
                     <td style={{ textAlign: "center", paddingTop: 9 }}>
                       <div className="entry-stt" style={{ justifyContent: "center" }}>
                         <span className="dnd-handle" {...dnd.handleProps(ri)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">

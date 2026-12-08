@@ -1,10 +1,17 @@
 import React, { useMemo, useState } from "react";
 import { Filter, FilterX } from "lucide-react";
 import ExcelFilterPopup, { distinctSorted } from "@/components/table/ExcelFilterPopup";
-import { hiddenRowIds, type FlatFilterMap } from "../shared/flatRowFilter";
+import { defaultRowId, hiddenRowIds, type FlatFilterMap } from "../shared/flatRowFilter";
 
-/** Bộ lọc theo cột của bảng nhập liệu nhiều dòng — xem shared/flatRowFilter.ts. */
-export function useFlatRowFilter<R extends Record<string, unknown>>(rows: R[], valueOf: (row: R, index: number, key: string) => string) {
+/**
+ * Bộ lọc theo cột của bảng nhập liệu nhiều dòng — xem shared/flatRowFilter.ts. Lọc chỉ ẨN dòng (Lưu vẫn lưu tất cả); dòng ẩn
+ * được tính lúc bấm Áp dụng (sửa ô sau đó không làm dòng biến mất giữa chừng). `idOf` mặc định là `_id` của dòng.
+ */
+export function useFlatRowFilter<R extends object>(
+  rows: R[],
+  valueOf: (row: R, index: number, key: string) => string,
+  idOf: (row: R, index: number) => string = defaultRowId,
+) {
   const [filters, setFilters] = useState<FlatFilterMap>({});
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const active = Object.keys(filters).length > 0;
@@ -13,13 +20,13 @@ export function useFlatRowFilter<R extends Record<string, unknown>>(rows: R[], v
     if (keep === null) delete next[key];
     else next[key] = keep;
     setFilters(next);
-    setHidden(hiddenRowIds(rows, next, valueOf));
+    setHidden(hiddenRowIds(rows, next, valueOf, idOf));
   };
   const clear = () => {
     setFilters({});
     setHidden(new Set());
   };
-  const isHidden = (r: R) => active && hidden.has(String(r._id));
+  const isHidden = (r: R, i = -1) => active && hidden.has(idOf(r, i));
   return {
     active,
     filters,
@@ -27,7 +34,7 @@ export function useFlatRowFilter<R extends Record<string, unknown>>(rows: R[], v
     apply,
     clear,
     isHidden,
-    shownCount: active ? rows.filter((r) => !hidden.has(String(r._id))).length : rows.length,
+    shownCount: active ? rows.filter((r, i) => !hidden.has(idOf(r, i))).length : rows.length,
     values: (key: string) => distinctSorted(rows.map((r, i) => valueOf(r, i, key))),
   };
 }

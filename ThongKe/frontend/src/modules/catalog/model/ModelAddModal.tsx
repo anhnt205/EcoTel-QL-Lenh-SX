@@ -28,6 +28,7 @@ import type { ModelPeriodResponse } from "./types";
 import { refLabel, refOptionProps } from "../design/refLookup";
 import { loadModelVehicles, splitValues, typeCodesOf, typeKeysIn, vehiclesOfType, type ModelVehicle } from "./vehicleSplit";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 const BASE_PATH = "/model-periods";
@@ -433,6 +434,34 @@ export function ModelAddModal({
     const byCode = new Map(cargoTypes.map((c) => [c.code, c]));
     return rows.flatMap((r) => r.periods.map((p) => ({ r, p, name: byCode.get(r.cargoTypeCode)?.name ?? "" })));
   }, [rows, cargoTypes]);
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột của bảng nhập — mỗi
+  // khoảng thời gian một dòng (id = id khoảng, khớp data-row-id); chỉ ẨN dòng, Lưu vẫn lưu tất cả
+  const rowFilter = useFlatRowFilter(
+    viewRows,
+    (x, _i, k) =>
+      (k === "time"
+        ? x.p.effectiveFrom && x.p.effectiveTo
+          ? `${formatVN(x.p.effectiveFrom)} – ${formatVN(x.p.effectiveTo)}`
+          : ""
+        : k === "code"
+          ? x.r.cargoTypeCode
+          : k === "name"
+            ? x.name
+            : k === "note"
+              ? x.p.note
+              : (x.p.values[k] ?? "")
+      ).trim(),
+    (x) => String(x.p.id),
+  );
+  /** Khoảng thời gian đang bị lọc ẩn? */
+  const filteredOut = (p: SubPeriod) => rowFilter.hidden.has(String(p.id));
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
   // "vừa nội dung": chỉ đo cột tên (tĩnh); cột chọn mã/ngày/ô số dùng bề rộng tối thiểu để không nhảy khi gõ
   // Kéo thả đổi vị trí DÒNG mã hàng (hàm di chuyển gán sau early return qua ref)
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
@@ -691,22 +720,28 @@ export function ModelAddModal({
   const fillColumn = (colKey: string, label: string) => {
     const get = (p: SubPeriod) => (colKey === "time" ? (isFilled(p.effectiveFrom) && isFilled(p.effectiveTo) ? p.effectiveFrom : "") : colKey === "note" ? p.note : p.values[colKey]);
     const flat = rows.flatMap((r) => r.periods);
-    const src = pickSourceRow(flat, focusedRow.current, (p) => isFilled(get(p)));
+    const src = pickSourceRow(flat, focusedRow.current, (p) => !filteredOut(p) && isFilled(get(p)));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
     const s = flat[src];
+    // đang lọc: chỉ điền dòng đang hiện
     const apply = (p: SubPeriod): SubPeriod =>
-      colKey === "time"
-        ? { ...p, effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo }
-        : colKey === "note"
-          ? { ...p, note: s.note }
-          : { ...p, values: { ...p.values, [colKey]: s.values[colKey] } };
+      filteredOut(p)
+        ? p
+        : colKey === "time"
+          ? { ...p, effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo }
+          : colKey === "note"
+            ? { ...p, note: s.note }
+            : { ...p, values: { ...p.values, [colKey]: s.values[colKey] } };
     setRows((prev) => prev.map((r) => ({ ...r, periods: r.periods.map(apply) })));
     toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
   };
-  /** Chép cả cột giá trị của một chủng loại xe sang cột của chủng loại xe khác (trên từng khoảng thời gian). */
+  /** Chép cả cột giá trị của một chủng loại xe sang cột của chủng loại xe khác (trên từng khoảng thời gian; đang lọc: chỉ dòng đang hiện). */
   const copyVehicleColumn = (srcKey: string, dstKey: string) => {
     setRows((prev) =>
-      prev.map((r) => ({ ...r, periods: r.periods.map((p) => ({ ...p, values: { ...p.values, [dstKey]: p.values[srcKey] ?? "" } })) })),
+      prev.map((r) => ({
+        ...r,
+        periods: r.periods.map((p) => (filteredOut(p) ? p : { ...p, values: { ...p.values, [dstKey]: p.values[srcKey] ?? "" } })),
+      })),
     );
     toast.success(`Đã chép cột "${srcKey}" sang cột "${dstKey}".`);
   };
@@ -1043,13 +1078,14 @@ export function ModelAddModal({
               )}
               <ColumnsMenuButton layout={layout} columns={modelCols.filter((c) => c.key !== "time")} />
               <TableLayoutButton layout={layout} columns={modelCols} />
+              <FlatFilterStatus filter={rowFilter} total={viewRows.length} />
             </div>
           )}
 
           {/* 2026-12-05: khung lỗi theo dòng (mẫu chung) ngay trên bảng — bấm một dòng lỗi để tới đúng dòng đó */}
           {!isReadOnly && rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 8 }}>
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
 
@@ -1087,6 +1123,7 @@ export function ModelAddModal({
                       <th key={c.key} rowSpan={headRows} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
                         {c.label}
                         {c.key === "code" ? " *" : ""}
+                        <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                         {c.key === "time" && <ColumnFillMenu label={c.label} onFill={() => fillColumn("time", c.label)} />}
                         <ColResizer colKey={c.key} layout={layout} />
                       </th>
@@ -1096,6 +1133,7 @@ export function ModelAddModal({
                     </th>
                     <th rowSpan={headRows} hidden={hid("note")} style={{ position: "relative" }}>
                       Ghi chú
+                      <FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
                       <ColumnFillMenu label="Ghi chú" onFill={() => fillColumn("note", "Ghi chú")} />
                       <ColResizer colKey="note" layout={layout} />
                     </th>
@@ -1105,6 +1143,7 @@ export function ModelAddModal({
                       shownVehicleCols.map((k) => (
                         <th key={k} style={{ position: "relative", textAlign: "center" }}>
                           {k}
+                          <FlatFilterButton filter={rowFilter} colKey={k} title={`Số xe ${k}`} container={tableWrapRef} />
                           <ColumnFillMenu
                             label={k}
                             onFill={() => fillColumn(k, k)}
@@ -1138,24 +1177,28 @@ export function ModelAddModal({
                       ))}
                     </>
                   )}
-                  {rows.map((r, ri) =>
-                    r.periods.map((p, pi) => {
+                  {rows.map((r, ri) => {
+                    // 2026-12-08: đang lọc — STT + nút kéo hiện ở khoảng ĐẦU TIÊN còn hiện của dòng (số giữ nguyên, không đánh lại)
+                    const leadId = r.periods.find((x) => !filteredOut(x))?.id;
+                    return r.periods.map((p, pi) => {
                       // 2026-12-05: lỗi theo dòng (mẫu chung) — id = id khoảng thời gian (mỗi khoảng một <tr>)
                       const rid = String(p.id);
+                      if (filteredOut(p)) return null;
+                      const lead = p.id === leadId;
                       const ce = (k: string, className = "", style?: React.CSSProperties) => errTd(rowErrors.cellProps(rid, k), className, style);
                       const st = errStt(rowErrors.sttProps(rid), { textAlign: "center", fontWeight: 700, color: "#5b6f8f" });
                       return (
                       <tr key={p.id} data-r={rowBase[ri] + pi} data-row-id={rid} {...dnd.rowProps(ri)}>
                         <td {...st}>
                           <div className="entry-stt" style={{ justifyContent: "center" }}>
-                            {pi === 0 ? (
+                            {lead ? (
                               <span className="dnd-handle" {...dnd.handleProps(ri)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
                                 <DIcon name="grip" />
                               </span>
                             ) : (
                               <span className="dnd-handle ghost" />
                             )}
-                            <span className="entry-stt-no">{pi === 0 ? ri + 1 : ""}</span>
+                            <span className="entry-stt-no">{lead ? ri + 1 : ""}</span>
                           </div>
                         </td>
                         <td hidden={hid("time")} {...ce("time")}>
@@ -1228,8 +1271,8 @@ export function ModelAddModal({
                         </td>
                       </tr>
                       );
-                    }),
-                  )}
+                    });
+                  })}
                 </tbody>
               </table>
             </div>

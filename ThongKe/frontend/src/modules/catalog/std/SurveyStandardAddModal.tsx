@@ -9,11 +9,12 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import "@/styles/catalog-design.css";
 import { formatStdCode, type SurveyStandardResponse } from "./types";
 import { StdQuickImportDialog, type QuickRow } from "./StdQuickImportDialog";
-import { refOptionProps, type RefOption } from "../design/refLookup";
+import { refLabel, refOptionProps, type RefOption } from "../design/refLookup";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { copyColumnRows, fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors, type FlatRowErrorsApi } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 /** Lựa chọn khoá theo MÃ: đóng hiện mã, mở danh sách hiện "mã - tên". Giá trị cũ gõ tay chưa có trong danh mục vẫn được giữ để không mất dữ liệu. */
@@ -616,6 +617,38 @@ export function SurveyStandardAddModal({
   // Menu "⋯" ở tiêu đề cột (điền cả cột / chép cột) — hook phải gọi TRƯỚC early return
   const { focusedRow, onFocusCapture } = useFocusedRow();
 
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng,
+  // Lưu vẫn lưu tất cả; ô chọn danh mục lọc theo chữ "mã - tên", cột Khoá theo khoá đã ghép. Hook gọi TRƯỚC early return.
+  const entryText = (e: Entry, _i: number, k: string): string => {
+    const named = (list: NamedOption[], by: "code" | "name") => {
+      const v = String((e as unknown as Record<string, unknown>)[k] ?? "").trim();
+      const it = list.find((x) => x[by] === v);
+      return it ? refLabel(it.code, it.name) : v;
+    };
+    switch (k) {
+      case "seamGroup":
+        return named(seamGroups, "code");
+      case "excavator":
+        return named(excavators, "code");
+      case "mudMark":
+        return named(mudMarks, "name");
+      case "excavationArea":
+        return named(excavationAreas, "code");
+      case "key":
+        return e.composedKey.trim();
+      default:
+        return String((e as unknown as Record<string, unknown>)[k] ?? "").trim();
+    }
+  };
+  const rowFilter = useFlatRowFilter(entries, entryText, (e) => String(e.id));
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
+
   // Chế độ XEM: bảng phẳng gọn (lọc cột, ẩn/hiện cột). Nhãn cột con trùng tên giữa Đất và Than được thêm tên nhóm cho khỏi lẫn.
   const viewCols: ViewColumn[] = useMemo(
     () =>
@@ -933,19 +966,27 @@ export function SurveyStandardAddModal({
   const typedKeys = ["benchGroup", ...earthKeys, ...(variant.hasCoal ? coalKeys : [])];
   const colLabel = (k: string) => viewCols.find((c) => c.key === k)?.label ?? k;
   const fillColumn = (k: string) => {
-    const src = pickSourceRow(entries, focusedRow.current, (e) => isFilled((e as unknown as Record<string, unknown>)[k]));
+    const src = pickSourceRow(entries, focusedRow.current, (e) => isFilled((e as unknown as Record<string, unknown>)[k]) && !rowFilter.isHidden(e));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${colLabel(k)}" có giá trị để điền.`);
-    setEntries((prev) => fillColumnRows(prev, src, [k]));
+    // đang lọc: chỉ điền / chép vào dòng đang hiện
+    setEntries((prev) => {
+      const filled = fillColumnRows(prev, src, [k]);
+      return prev.map((e, i) => (rowFilter.isHidden(e) ? e : filled[i]));
+    });
     toast.success(`Đã điền cả cột "${colLabel(k)}" theo dòng ${src + 1}.`);
   };
   const copyColumn = (k: string, dst: string) => {
-    setEntries((prev) => copyColumnRows(prev, k, dst));
+    setEntries((prev) => {
+      const copied = copyColumnRows(prev, k, dst);
+      return prev.map((e, i) => (rowFilter.isHidden(e) ? e : copied[i]));
+    });
     toast.success(`Đã chép cột "${colLabel(k)}" sang cột "${colLabel(dst)}".`);
   };
 
   const leafTh = (key: string, rowSpan: 1 | 2) => (
     <th key={key} hidden={hid(key)} rowSpan={rowSpan} style={{ position: "relative", textAlign: "center" }}>
       {key === "key" ? "" : stdCols.find((c) => c.key === key)?.label}
+      <FlatFilterButton filter={rowFilter} colKey={key} title={colLabel(key)} container={tableWrapRef} />
       {showFillMenu && key !== "key" && (
         <ColumnFillMenu
           label={colLabel(key)}
@@ -1080,12 +1121,13 @@ export function SurveyStandardAddModal({
             )}
             <ColumnsMenuButton layout={layout} columns={editCols} />
             <TableLayoutButton layout={layout} columns={editCols} />
+            <FlatFilterStatus filter={rowFilter} total={entries.length} />
           </div>
 
           {/* 2026-12-05: khung lỗi theo dòng (mẫu chung) ngay trên bảng — bấm một dòng lỗi để tới đúng dòng đó */}
           {rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 8 }}>
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
 
@@ -1127,7 +1169,7 @@ export function SurveyStandardAddModal({
                 </tr>
               </thead>
               <tbody onFocusCapture={onFocusCapture}>
-                {entries.map((e, i) => (
+                {entries.map((e, i) => rowFilter.isHidden(e, i) ? null : (
                   <EntryRow
                     key={e.id}
                     entry={e}
@@ -1244,7 +1286,7 @@ function EntryRow({
   const ce = (k: string) => errTd(rowErrors.cellProps(rid, k));
   const st = errStt(rowErrors.sttProps(rid), { textAlign: "center", paddingTop: readOnly ? 12 : 9 });
   return (
-    <tr {...rowProps} data-row-id={rid}>
+    <tr {...rowProps} data-row-id={rid} data-r={index}>
       <td {...st}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 2 }}>
           {dragHandleProps && (

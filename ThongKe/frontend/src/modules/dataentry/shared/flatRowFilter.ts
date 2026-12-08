@@ -28,20 +28,24 @@ export function flatCellText(row: Record<string, string>, col: { key: string; ki
 }
 
 /** Id các dòng KHÔNG thoả mọi bộ lọc (bị ẩn). */
-export function hiddenRowIds<R extends Record<string, unknown>>(
+export function hiddenRowIds<R extends object>(
   rows: R[],
   filters: FlatFilterMap,
   valueOf: (row: R, index: number, key: string) => string,
+  idOf: (row: R, index: number) => string = defaultRowId,
 ): Set<string> {
   const keys = Object.keys(filters);
   const hidden = new Set<string>();
   if (keys.length === 0) return hidden;
   const sets = keys.map((k) => [k, new Set(filters[k])] as const);
   rows.forEach((r, i) => {
-    if (sets.some(([k, keep]) => !keep.has(valueOf(r, i, k)))) hidden.add(String(r._id));
+    if (sets.some(([k, keep]) => !keep.has(valueOf(r, i, k)))) hidden.add(idOf(r, i));
   });
   return hidden;
 }
+
+/** Id dòng mặc định: trường `_id` (bảng Vận tải/Khai thác). Bảng khác truyền `idOf` riêng (vd `__k` của danh mục). */
+export const defaultRowId = (r: object): string => String((r as { _id?: unknown })._id);
 
 /**
  * Chỗ đổ `count` dòng dán bắt đầu từ dòng `start`: lần lượt các dòng ĐANG HIỆN (bỏ dòng bị lọc ẩn) từ `start`; thiếu thì

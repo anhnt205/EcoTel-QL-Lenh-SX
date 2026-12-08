@@ -15,6 +15,7 @@ import { DraftBanner, rowsAllBlank, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 
 type Row = Record<string, string>;
@@ -327,6 +328,23 @@ export function CatalogDesignModal({
   const rowErrors = useFlatRowErrors();
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const rowIdOf = (row: Row, i: number) => row.__k || `i${i}`;
+  // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột — chỉ ẨN dòng, Lưu vẫn
+  // lưu tất cả; ô chọn danh mục lọc theo chữ hiển thị "mã - tên"
+  const cellText = (row: Row, _i: number, key: string): string => {
+    const v = (row[key] ?? "").trim();
+    const f = fields.find((x) => x.key === key);
+    if (f?.type === "checkbox") return v ? "Có" : "Không";
+    const o = options[key]?.find((x) => x.value === v);
+    return o ? o.label : v;
+  };
+  const rowFilter = useFlatRowFilter(rows, cellText, rowIdOf);
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
 
   /**
    * 2026-12-07 (chủ dự án: "check các danh mục, mã nào báo trùng thì báo đỏ cho tôi dễ tìm"): mã ĐÃ CÓ trong danh mục → tô đỏ
@@ -497,16 +515,16 @@ export function CatalogDesignModal({
   /** Ô dùng được ở dòng này (ô bị khoá theo điều kiện thì bỏ qua khi điền/chép). */
   const writable = (r: Row, f: CatalogField) => !f.enabledWhen || isEnabled(r, f);
   const fillColumn = (f: CatalogField) => {
-    const src = pickSourceRow(rows, focusedRow.current, (r) => writable(r, f) && isFilled(r[f.key]));
+    const src = pickSourceRow(rows, focusedRow.current, (r) => writable(r, f) && isFilled(r[f.key]) && !rowFilter.isHidden(r, rows.indexOf(r)));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
     const v = rows[src][f.key];
-    setRows((prev) => prev.map((r) => (writable(r, f) ? applyCell(r, f.key, v) : r)));
+    setRows((prev) => prev.map((r, i) => (writable(r, f) && !rowFilter.isHidden(r, i) ? applyCell(r, f.key, v) : r))); // đang lọc: chỉ điền dòng đang hiện
     toast.success(`Đã điền cả cột "${f.label}" theo dòng ${src + 1}.`);
   };
   const copyColumn = (f: CatalogField, dstKey: string) => {
     const d = fields.find((x) => x.key === dstKey);
     if (!d) return;
-    setRows((prev) => prev.map((r) => (writable(r, d) ? applyCell(r, dstKey, r[f.key] ?? "") : r)));
+    setRows((prev) => prev.map((r, i) => (writable(r, d) && !rowFilter.isHidden(r, i) ? applyCell(r, dstKey, r[f.key] ?? "") : r)));
     toast.success(`Đã chép cột "${f.label}" sang cột "${d.label}".`);
   };
   /** Chỉ hiện menu khi bảng nhập nhiều dòng (Thêm mới / Sao chép, hoặc Sửa nhiều bản ghi). */
@@ -619,7 +637,7 @@ export function CatalogDesignModal({
         const errs = computeErrors(next);
         rowErrors.submit(errs);
         const hit = errs.find((er) => er.problems.some((p) => p.msg.includes(`"${taken}"`)));
-        if (hit) jumpToRowEl(tableWrapRef.current, hit.id);
+        if (hit) jumpTo(hit.id);
       }
       // có thể đã lưu một phần (cập nhật xong, tạo mới lỗi) → làm mới danh sách phía sau
       onSaved();
@@ -762,10 +780,11 @@ export function CatalogDesignModal({
           </button>
         )}
         <TableLayoutButton layout={layout} columns={fieldCols} />
+        <FlatFilterStatus filter={rowFilter} total={rows.length} />
       </div>
       {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi theo dòng ngay trên bảng — bấm một dòng lỗi để tới dòng đó */}
       <div style={{ marginBottom: rowErrors.list.length ? 8 : 0 }}>
-        <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+        <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
       </div>
       <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 330px)" }}>
         <table
@@ -790,6 +809,7 @@ export function CatalogDesignModal({
                 <th key={f.key} style={{ position: "relative" }}>
                   {f.label}
                   {f.required ? " *" : ""}
+                  <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />
                   {showFillMenu && !f.derived && (
                     <ColumnFillMenu
                       label={f.label}
@@ -808,9 +828,10 @@ export function CatalogDesignModal({
           <tbody onFocusCapture={onFocusCapture}>
             {rows.map((row, i) => {
               const rid = rowIdOf(row, i);
+              if (rowFilter.isHidden(row, i)) return null;
               const sp = rowErrors.sttProps(rid);
               return (
-              <tr key={rid} data-row-id={rid} {...dnd.rowProps(i)}>
+              <tr key={rid} data-row-id={rid} data-r={i} {...dnd.rowProps(i)}>
                 <td {...sp} style={{ textAlign: "center", paddingTop: 9, ...sp.style }}>
                   <div className="entry-stt" style={{ justifyContent: "center" }}>
                     <span className="dnd-handle" {...dnd.handleProps(i)} title="Kéo để đổi vị trí" aria-label="Kéo để đổi vị trí">
