@@ -502,6 +502,9 @@ function AppDataTableImpl<TData>({
   React.useEffect(() => {
     setToggleSlot(columnToggleSlotId ? document.getElementById(columnToggleSlotId) : null);
   }, [columnToggleSlotId]);
+  // hàm bấm dòng của trang cha thường viết tại chỗ (đổi mỗi lần vẽ) → đọc qua ref để dòng ghi nhớ không phải vẽ lại
+  const onRowClickRef = React.useRef(onRowClick);
+  onRowClickRef.current = onRowClick;
   const selectionCbRef = React.useRef(onSelectionChange);
   selectionCbRef.current = onSelectionChange;
   React.useEffect(() => {
@@ -746,87 +749,27 @@ function AppDataTableImpl<TData>({
             </TableHeader>
 
             <TableBody className={cn(gridLines && "divide-slate-300 dark:divide-slate-600")}>
+              {/* dòng GHI NHỚ (2026-12-08, hiệu năng bảng lớn): tick chọn / trang cha vẽ lại chỉ vẽ lại dòng có thay đổi */}
               {table.getRowModel().rows.map((row, index) => (
-                <React.Fragment key={row.id}>
-                  <TableRow
-                    data-state={row.getIsSelected() ? "selected" : undefined}
-                    onClick={() => onRowClick?.(row.original)}
-                    className={cn(
-                      "transition-colors",
-                      gridLines && "border-b border-slate-300 dark:border-slate-600",
-                      hoverable && "hover:bg-muted/50",
-                      row.getIsSelected() && "bg-muted/80",
-                      striped &&
-                        index % 2 === 1 &&
-                        !row.getIsSelected() &&
-                        "bg-muted/20",
-                      onRowClick && "cursor-pointer",
-                    )}
-                  >
-                    {row.getVisibleCells().map((cell) => {
-                      const meta = cell.column.columnDef.meta;
-                      const align = meta?.align ?? "center";
-                      const alignClass =
-                        align === "left"
-                          ? "text-left"
-                          : align === "right"
-                          ? "text-right"
-                          : "text-center";
-
-                      return (
-                        <TableCell
-                          key={cell.id}
-                          style={{
-                            width:
-                              fitContent && cell.column.columnDef.size === undefined
-                                ? undefined
-                                : cell.column.getSize(),
-                            minWidth: fitContent
-                              ? undefined
-                              : (cell.column.columnDef as { minSize?: number })
-                                  .minSize,
-                          }}
-                          className={cn(
-                            "px-4 py-3 text-sm border-r last:border-r-0 overflow-hidden text-ellipsis whitespace-nowrap align-middle",
-                            gridLines && "border-slate-300 dark:border-slate-600",
-                            compact && "px-2 py-1",
-                            fitContent && "max-w-[420px]",
-                            alignClass,
-                            meta?.className
-                          )}
-                        >
-                          {flexRender(
-                            cell.column.columnDef.cell,
-                            cell.getContext(),
-                          )}
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-
-                  <AnimatePresence initial={false}>
-                    {row.getIsExpanded() && renderSubComponent && (
-                      <TableRow>
-                        <TableCell
-                          colSpan={row.getVisibleCells().length}
-                          className="p-0 border-b border-border bg-muted/5"
-                        >
-                          <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2, ease: "easeInOut" }}
-                            className="overflow-hidden"
-                          >
-                            <div className="p-4 shadow-inner border-t border-border">
-                              {renderSubComponent(row)}
-                            </div>
-                          </motion.div>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </AnimatePresence>
-                </React.Fragment>
+                <AppBodyRow
+                  key={row.id}
+                  row={row}
+                  index={index}
+                  selected={row.getIsSelected()}
+                  expanded={row.getIsExpanded()}
+                  editDraft={editingRowId === row.id ? editingRowDraft : null}
+                  cols={table.getVisibleLeafColumns()}
+                  sizing={columnSizing}
+                  pageStart={pagination.pageIndex * pagination.pageSize}
+                  gridLines={gridLines}
+                  hoverable={hoverable}
+                  striped={striped}
+                  compact={compact}
+                  fitContent={fitContent}
+                  onRowClickRef={onRowClickRef}
+                  clickable={!!onRowClick}
+                  renderSubComponent={renderSubComponent}
+                />
               ))}
             </TableBody>
           </Table>
@@ -847,3 +790,123 @@ function AppDataTableImpl<TData>({
     </div>
   );
 }
+
+/**
+ * Một dòng thân bảng, GHI NHỚ (2026-12-08, chủ dự án: "200 dòng ấn chọn tất cả là treo … rà soát tất cả các trang có bảng").
+ * Vẽ lại CHỈ khi thứ dòng hiển thị thay đổi: dữ liệu dòng (`row` — TanStack giữ nguyên đối tượng khi dữ liệu không đổi), chọn,
+ * mở rộng, đang sửa nội dòng (kèm bản nháp), bộ cột / độ rộng / cột ẩn hiện (`cols`, `sizing`), vị trí trang (STT), kiểu bảng.
+ * Tick một dòng: 1 dòng vẽ lại thay vì cả trang (trước đó trang Danh mục 200 dòng vẽ lại toàn bộ — hai lần — mỗi lần tick).
+ */
+interface AppBodyRowProps<TData> {
+  row: Row<TData>;
+  index: number;
+  selected: boolean;
+  expanded: boolean;
+  editDraft: unknown;
+  cols: unknown;
+  sizing: unknown;
+  pageStart: number;
+  gridLines?: boolean;
+  hoverable?: boolean;
+  striped?: boolean;
+  compact?: boolean;
+  fitContent?: boolean;
+  onRowClickRef: React.MutableRefObject<((row: TData) => void) | undefined>;
+  clickable: boolean;
+  renderSubComponent?: (row: Row<TData>) => React.ReactNode;
+}
+
+function AppBodyRowInner<TData>({
+  row,
+  index,
+  selected,
+  expanded,
+  gridLines,
+  hoverable,
+  striped,
+  compact,
+  fitContent,
+  onRowClickRef,
+  clickable,
+  renderSubComponent,
+}: AppBodyRowProps<TData>) {
+  return (
+    <>
+      <TableRow
+        data-state={selected ? "selected" : undefined}
+        onClick={() => onRowClickRef.current?.(row.original)}
+        className={cn(
+          "transition-colors",
+          gridLines && "border-b border-slate-300 dark:border-slate-600",
+          hoverable && "hover:bg-muted/50",
+          selected && "bg-muted/80",
+          striped && index % 2 === 1 && !selected && "bg-muted/20",
+          clickable && "cursor-pointer",
+        )}
+      >
+        {row.getVisibleCells().map((cell) => {
+          const meta = cell.column.columnDef.meta;
+          const align = meta?.align ?? "center";
+          const alignClass = align === "left" ? "text-left" : align === "right" ? "text-right" : "text-center";
+          return (
+            <TableCell
+              key={cell.id}
+              style={{
+                width: fitContent && cell.column.columnDef.size === undefined ? undefined : cell.column.getSize(),
+                minWidth: fitContent ? undefined : (cell.column.columnDef as { minSize?: number }).minSize,
+              }}
+              className={cn(
+                "px-4 py-3 text-sm border-r last:border-r-0 overflow-hidden text-ellipsis whitespace-nowrap align-middle",
+                gridLines && "border-slate-300 dark:border-slate-600",
+                compact && "px-2 py-1",
+                fitContent && "max-w-[420px]",
+                alignClass,
+                meta?.className,
+              )}
+            >
+              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+            </TableCell>
+          );
+        })}
+      </TableRow>
+
+      <AnimatePresence initial={false}>
+        {expanded && renderSubComponent && (
+          <TableRow>
+            <TableCell colSpan={row.getVisibleCells().length} className="p-0 border-b border-border bg-muted/5">
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2, ease: "easeInOut" }}
+                className="overflow-hidden"
+              >
+                <div className="p-4 shadow-inner border-t border-border">{renderSubComponent(row)}</div>
+              </motion.div>
+            </TableCell>
+          </TableRow>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+const AppBodyRow = React.memo(
+  AppBodyRowInner,
+  (a, b) =>
+    a.row === b.row &&
+    a.index === b.index &&
+    a.selected === b.selected &&
+    a.expanded === b.expanded &&
+    a.editDraft === b.editDraft &&
+    a.cols === b.cols &&
+    a.sizing === b.sizing &&
+    a.pageStart === b.pageStart &&
+    a.gridLines === b.gridLines &&
+    a.hoverable === b.hoverable &&
+    a.striped === b.striped &&
+    a.compact === b.compact &&
+    a.fitContent === b.fitContent &&
+    a.clickable === b.clickable &&
+    a.renderSubComponent === b.renderSubComponent,
+) as typeof AppBodyRowInner;

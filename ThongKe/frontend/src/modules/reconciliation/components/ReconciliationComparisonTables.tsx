@@ -39,6 +39,7 @@ import {
 } from "../columns";
 import { useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { createSelectionStore, type SelectionStore } from "@/components/table/rowSelection";
 
 interface ReconciliationComparisonTablesProps {
   items: ReconciliationItem[];
@@ -53,14 +54,40 @@ interface ReconciliationComparisonTablesProps {
   ) => void;
   onApproveItem?: (rowId: string) => void;
   onResubmitItem?: (rowId: string) => void;
-  rowSelection?: Record<string, boolean>;
-  onRowSelectionChange?: React.Dispatch<
-    React.SetStateAction<Record<string, boolean>>
-  >;
+  /**
+   * Kho chọn dòng (2026-12-08, hiệu năng: "200 dòng ấn chọn tất cả là treo" — đo ở Đối chiếu: chọn tất cả ~1 s, tick một ô
+   * 0,76 s). Ô tick tự đăng ký id của mình, màu dòng đã chọn bằng CSS → chọn không vẽ lại bảng. Không truyền = kho riêng.
+   */
+  selection?: SelectionStore;
 }
 
 /** * Vùng màu của bảng Đối chiếu (để phân biệt nhanh khi nhìn): Thông tin chung (xanh dương đậm) · Số liệu báo chuyến Vận tải (xanh lá) · * Số liệu báo chuyến Khai thác (xanh da trời) · Kết quả đối chiếu (tím) · Thao tác/Trạng thái (xám xanh). Màu dòng theo trạng thái * (đỏ/vàng/đã chọn) vẫn thắng màu vùng — xem tk-skin.css (`.tks-recon`). */const zoneOf = (id: string): string => {  if (id === "group_transport_data" || id.startsWith("trans")) return "transport";  if (id === "group_mining_data" || id.startsWith("mining")) return "mining";  if (id === "group_reconciliation_result" || id === "result" || id === "matched" || id === "mismatched") return "result";  if (id === "group_workflow_action" || id === "workflowAction" || id === "actions" || id === "group_edit" || id === "editAction") return "action";  return "common";};
-export const ReconciliationComparisonTables: React.FC<
+/**
+ * GHI NHỚ cả bảng (2026-12-08): trang Đối chiếu vẽ lại mỗi lần chọn dòng (đếm số chọn, nút Yêu cầu sửa…) — bảng chỉ vẽ lại khi
+ * DỮ LIỆU đổi (items, khớp tổng nhóm, kho chọn). Các hàm xử lý của trang là hàm viết tại chỗ (đổi mỗi lần vẽ) nên gọi qua ref —
+ * luôn là bản mới nhất (đọc state mới nhất của trang) mà không làm bảng vẽ lại.
+ */
+export const ReconciliationComparisonTables = React.memo(
+  function ReconciliationComparisonTablesMemo(props: ReconciliationComparisonTablesProps) {
+    const latest = useRef(props);
+    latest.current = props;
+    const handlers = useMemo(
+      () => ({
+        onDeleteItem: (id: string) => latest.current.onDeleteItem?.(id),
+        onUpdateItem: (it: ReconciliationItem) => latest.current.onUpdateItem?.(it),
+        onRequestChangeSubmit: (rowId: string, note: string, target: DepartmentTarget) =>
+          latest.current.onRequestChangeSubmit?.(rowId, note, target),
+        onApproveItem: (rowId: string) => latest.current.onApproveItem?.(rowId),
+        onResubmitItem: (rowId: string) => latest.current.onResubmitItem?.(rowId),
+      }),
+      [],
+    );
+    return <ReconciliationComparisonTablesInner items={props.items} groupMatched={props.groupMatched} selection={props.selection} {...handlers} />;
+  },
+  (a, b) => a.items === b.items && a.groupMatched === b.groupMatched && a.selection === b.selection,
+);
+
+const ReconciliationComparisonTablesInner: React.FC<
   ReconciliationComparisonTablesProps
 > = ({
   items,
@@ -70,8 +97,7 @@ export const ReconciliationComparisonTables: React.FC<
   onRequestChangeSubmit,
   onApproveItem,
   onResubmitItem,
-  rowSelection: propRowSelection,
-  onRowSelectionChange: propOnRowSelectionChange,
+  selection: propSelection,
 }) => {
   const currentRole = useRoleStore((state) => state.currentRole);
   const { user } = useAuth();
@@ -274,11 +300,10 @@ export const ReconciliationComparisonTables: React.FC<
   const rawReceivingPoints = masterData.rawReceivingPoints;
   const receivingPointOptions = useMemo(() => codeOptions(rawReceivingPoints ?? []), [rawReceivingPoints]);
 
-  const [internalRowSelection, setInternalRowSelection] = useState<
-    Record<string, boolean>
-  >({});
-  const rowSelection = propRowSelection ?? internalRowSelection;
-  const setRowSelection = propOnRowSelectionChange ?? setInternalRowSelection;
+  const [ownSelection] = useState<SelectionStore>(createSelectionStore);
+  const selection = propSelection ?? ownSelection;
+  // "chọn tất cả" = mọi dòng đang lọc (như trước: toggleAllRowsSelected), không chỉ trang đang xem
+  const allItemIds = useMemo(() => items.map((it) => it.id), [items]);
 
   const [requestModalItem, setRequestModalItem] =
     useState<ReconciliationItem | null>(null);
@@ -406,6 +431,8 @@ export const ReconciliationComparisonTables: React.FC<
     supplementSide,
     startSupplement,
     isGroupMatched: (item: ReconciliationItem) => groupMatched.has(item.id),
+    selection,
+    allItemIds,
   };
 
   // ─── Column Definitions ─────────────────────────────────────────────────
@@ -431,9 +458,8 @@ export const ReconciliationComparisonTables: React.FC<
     data: items,
     columns,
     getRowId: (row) => row.id,
-    state: { rowSelection, columnSizing: layout.columnSizing, columnVisibility },
+    state: { columnSizing: layout.columnSizing, columnVisibility },
     initialState: { pagination: { pageSize: 15 } },
-    onRowSelectionChange: setRowSelection,
     onColumnSizingChange: layout.setColumnSizing,
     onColumnVisibilityChange: setColumnVisibility,
     enableColumnResizing: true,
@@ -454,10 +480,7 @@ export const ReconciliationComparisonTables: React.FC<
     (it, colId) => String(COMMON_SUB_FIELDS.find((f) => f.id === colId)?.render(it) ?? ""),
   );
 
-  metaRef.current.isAllSelected = table.getIsAllRowsSelected();
-  metaRef.current.isSomeSelected = table.getIsSomeRowsSelected();
-  metaRef.current.onToggleSelectAll = (checked: boolean) =>
-    table.toggleAllRowsSelected(checked);
+  // chọn / chọn tất cả: ô tick đọc thẳng kho chọn (meta().selection) — xem components/table/rowSelection.tsx (2026-12-08)
 
   return (
     <div className="space-y-3">
@@ -557,7 +580,8 @@ export const ReconciliationComparisonTables: React.FC<
             {table.getRowModel().rows?.length ? (
               table.getRowModel().rows.map((row, rowIdx) => {
                 const item = row.original;
-                const isSelected = row.getIsSelected();
+                // màu dòng ĐÃ CHỌN làm bằng CSS theo ô tick (tk-skin.css `.tks-recon tr:has(:checked)`) — chọn không vẽ lại bảng (2026-12-08)
+                const isSelected = false;
                 const spanInfo = pageSpans[rowIdx];
                 // Màu dòng theo luồng chủ dự án chốt 2026-09-09:
                 //   ĐỎ   = đang chờ ĐƠN VỊ sửa (còn ít nhất 1 bên bị yêu cầu sửa)

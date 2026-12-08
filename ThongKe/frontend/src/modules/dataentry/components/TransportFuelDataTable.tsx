@@ -24,23 +24,22 @@ import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/component
 import { sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
 import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
 import { serverTableOptions, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
+import { MemoTableRow, type SelectionStore } from "@/components/table/rowSelection";
+import { ENTRY_CELL_CLASS } from "@/modules/dataentry/shared/constants";
 
 interface TransportFuelDataTableProps {
   data: TransportRecord[];
-  selectedIds: Set<string>;
-  onToggleSelectAll: (checked: boolean) => void;
-  onToggleSelectRow: (id: string) => void;
+  /** Kho chọn dòng (2026-12-08, components/table/rowSelection.tsx) */
+  selection: SelectionStore;
   /** Trang đang lọc (ca, số xe, từ khoá…) → xếp sớm → muộn (2026-12-05) */
   pageFiltered?: boolean;
   /** Phân trang / lọc / sắp TẠI MÁY CHỦ (2026-12-08) — `data` chỉ là trang đang xem. */
   server?: ServerTableState;
 }
 
-export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
+const TransportFuelDataTableInner: React.FC<TransportFuelDataTableProps> = ({
   data,
-  selectedIds,
-  onToggleSelectAll,
-  onToggleSelectRow,
+  selection,
   pageFiltered = false,
   server,
 }) => {
@@ -50,15 +49,8 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
   // ẩn/hiện cột nhớ theo máy (2026-12-01)
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.TransportFuelDataTable.columns");
 
-  const columns = React.useMemo(
-    () =>
-      getTransportFuelColumns(
-        selectedIds,
-        onToggleSelectAll,
-        onToggleSelectRow,
-      ),
-    [selectedIds, onToggleSelectAll, onToggleSelectRow],
-  );
+  // dựng MỘT lần — không phụ thuộc tập chọn (2026-12-08)
+  const columns = React.useMemo(() => getTransportFuelColumns(selection), [selection]);
 
   const layout = useTanstackLayout("transport-fuel");
   const table = useReactTable({
@@ -152,35 +144,19 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row, idx) => {
-                const isSelected = selectedIds.has(row.original.id || "");
-                return (
-                  <TableRow
-                    key={row.id}
-                    className={`border-b border-gray-100 dark:border-gray-800/60 transition-colors ${
-                      isSelected
-                        ? "bg-blue-50/60 dark:bg-blue-950/30"
-                        : idx % 2 === 0
-                          ? "bg-white dark:bg-gray-900"
-                          : "bg-slate-50/40 dark:bg-gray-900/50"
-                    } hover:bg-blue-50/30 dark:hover:bg-blue-950/20`}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        style={{ width: cell.column.getSize() }}
-                        data-col={cell.column.id}
-                        className="px-2 py-2 text-center border-r border-gray-100 dark:border-gray-800/60 whitespace-nowrap overflow-hidden text-ellipsis"
-                      >
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext(),
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                );
-              })
+              // dòng GHI NHỚ + màu chọn bằng CSS — xem TransportTripsDataTable (2026-12-08)
+              table.getRowModel().rows.map((row, idx) => (
+                <MemoTableRow
+                  key={row.id}
+                  row={row}
+                  sizing={table.getState().columnSizing}
+                  visibility={table.getState().columnVisibility}
+                  className={`border-b border-gray-100 dark:border-gray-800/60 ${
+                    idx % 2 === 0 ? "bg-white dark:bg-gray-900" : "bg-slate-50/40 dark:bg-gray-900/50"
+                  } hover:bg-blue-50/30 dark:hover:bg-blue-950/20`}
+                  cellClassName={ENTRY_CELL_CLASS}
+                />
+              ))
             ) : (
               <TableRow>
                 <TableCell
@@ -210,3 +186,13 @@ export const TransportFuelDataTable: React.FC<TransportFuelDataTableProps> = ({
     </div>
   );
 };
+
+/**
+ * GHI NHỚ bảng (2026-12-08, hiệu năng "200 dòng ấn chọn tất cả là treo"): trang Nhập liệu vẽ lại mỗi lần tick (đếm số chọn, nút
+ * Xóa (n)…) — bảng chỉ vẽ lại khi dữ liệu trang / trạng thái máy chủ (trang, sắp, lọc) / kho chọn đổi. Các tham số còn lại
+ * (onEditRow, bộ lọc trạng thái cũ) không dùng trong bảng.
+ */
+export const TransportFuelDataTable = React.memo(
+  TransportFuelDataTableInner,
+  (a, b) => a.data === b.data && a.pageFiltered === b.pageFiltered && a.server === b.server && a.selection === b.selection,
+);

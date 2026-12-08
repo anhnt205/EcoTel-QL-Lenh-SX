@@ -38,6 +38,7 @@ import { excelService } from "@/modules/report/utils/excel-exporter";
 import { applyReconFilters, RECON_FILTER_TEXT, ReconFilterContext, type ReconFilters } from "../columns/reconFilters";
 import { COMMON_SUB_FIELDS, sideCode } from "../columns/reconciliationColumns";
 import { groupMatchedIds, rowCargo } from "../columns/reconGroupMatch";
+import { createSelectionStore, useSelectedIds, type SelectionStore } from "@/components/table/rowSelection";
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -147,7 +148,17 @@ export const ReconciliationPage: React.FC = () => {
   // và duyệt thôi, không cần gộp làm gì, vì sẽ dựa theo từng chuyến của vận tải để tính sản lượng".)
 
   const [rawItems, setRawItems] = useState<ReconciliationItem[]>([]);
-  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
+  // 2026-12-08 (hiệu năng: "200 dòng ấn chọn tất cả là treo"): tập chọn ở KHO NGOÀI — ô tick tự cập nhật, bảng không vẽ lại khi
+  // chọn (components/table/rowSelection.tsx). `rowSelection[id]` giữ như cũ cho các chỗ đọc (đếm, Yêu cầu sửa, Tải xuống).
+  const [selectionStore] = useState<SelectionStore>(createSelectionStore);
+  const selectedIdSet = useSelectedIds(selectionStore);
+  const rowSelection = useMemo<Record<string, boolean>>(() => {
+    const o: Record<string, boolean> = {};
+    selectedIdSet.forEach((id) => (o[id] = true));
+    return o;
+  }, [selectedIdSet]);
+  const setRowSelection = (next: Record<string, boolean>) =>
+    selectionStore.replace(new Set(Object.keys(next).filter((k) => next[k])));
   const [isBulkRequestModalOpen, setIsBulkRequestModalOpen] = useState(false);
   const { currentRole, setRole } = useRoleStore();
 
@@ -1017,8 +1028,7 @@ export const ReconciliationPage: React.FC = () => {
         <ReconciliationComparisonTables
           items={tableItems}
           groupMatched={groupMatched}
-          rowSelection={rowSelection}
-          onRowSelectionChange={setRowSelection}
+          selection={selectionStore}
           onDeleteItem={handleDeleteItem}
           onUpdateItem={handleUpdateItem}
           onApproveItem={handleApproveItem}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnFiltersState, PaginationState, RowData, SortingState } from "@tanstack/react-table";
 import api from "@/config/api.config";
@@ -131,20 +131,19 @@ export function useServerGrid<R>(opts: { url: string; valuesUrl: string; queryKe
     staleTime: 10_000,
   });
 
-  const fetchValues = async (column: string): Promise<GridValues> =>
-    ((await api.post(valuesUrl, { ...req, page: 0, column })).data?.data as GridValues) ?? { values: [], truncated: false };
+  const fetchValues = useCallback(
+    async (column: string): Promise<GridValues> =>
+      ((await api.post(valuesUrl, { ...req, page: 0, column })).data?.data as GridValues) ?? { values: [], truncated: false },
+    [valuesUrl, req],
+  );
 
-  const server: ServerTableState = {
-    total: query.data?.total ?? 0,
-    pagination,
-    setPagination,
-    sorting,
-    setSorting,
-    columnFilters,
-    setColumnFilters,
-    fetchValues,
-    isFetching: query.isFetching,
-  };
+  // ỔN ĐỊNH tham chiếu (2026-12-08, hiệu năng): bảng Nhập liệu được ghi nhớ theo `server` — trang vẽ lại vì việc khác (vd tick
+  // chọn dòng) thì bảng không vẽ lại. Chỉ đổi khi tổng / trang / sắp / lọc / đang tải đổi.
+  const total = query.data?.total ?? 0;
+  const server = useMemo<ServerTableState>(
+    () => ({ total, pagination, setPagination, sorting, setSorting, columnFilters, setColumnFilters, fetchValues, isFetching: query.isFetching }),
+    [total, pagination, sorting, columnFilters, fetchValues, query.isFetching],
+  );
   return { query, data: query.data, server, req };
 }
 

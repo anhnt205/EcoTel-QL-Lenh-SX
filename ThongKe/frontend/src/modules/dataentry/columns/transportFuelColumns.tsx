@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { selectColumn, type SelectionStore } from "@/components/table/rowSelection";
 import { ArrowUpDown } from "lucide-react";
 
 /**
@@ -47,40 +47,9 @@ const fuelUsed = (r: TransportRecord): string => {
   return num((Number(r.initialFuel) || 0) + (Number(r.receivedFuel) || 0) - (Number(r.finalFuel) || 0));
 };
 
-export const getTransportFuelColumns = (
-  selectedIds: Set<string>,
-  onToggleSelectAll: (checked: boolean) => void,
-  onToggleSelectRow: (id: string) => void,
-): ColumnDef<TransportRecord>[] => [
-  {
-    id: "select",
-    header: ({ table }) => {
-      const pageRows = table.getRowModel().rows;
-      const isAllSelected = pageRows.length > 0 && pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
-      const isSomeSelected = pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) && !isAllSelected;
-      return (
-        <div className="flex justify-center">
-          <Checkbox
-            checked={isAllSelected ? true : isSomeSelected ? "indeterminate" : false}
-            onCheckedChange={(v) => onToggleSelectAll(!!v)}
-            aria-label="Select all"
-            className="border-white data-[state=checked]:bg-white data-[state=checked]:text-blue-600 dark:border-white"
-          />
-        </div>
-      );
-    },
-    cell: ({ row }) => {
-      const rowId = row.original.id;
-      return (
-        <div className="flex justify-center">
-          <Checkbox checked={!!(rowId && selectedIds.has(rowId))} onCheckedChange={() => rowId && onToggleSelectRow(rowId)} aria-label="Select row" />
-        </div>
-      );
-    },
-    size: 50,
-    enableSorting: false,
-    enableHiding: false,
-  },
+/** 2026-12-08: cột dựng một lần, ô tick đọc kho chọn (xem transportTripsColumns / components/table/rowSelection.tsx). */
+export const getTransportFuelColumns = (selection: SelectionStore): ColumnDef<TransportRecord>[] => [
+  selectColumn<TransportRecord>(selection, (r) => r.id),
   {
     id: "stt",
     header: "STT",

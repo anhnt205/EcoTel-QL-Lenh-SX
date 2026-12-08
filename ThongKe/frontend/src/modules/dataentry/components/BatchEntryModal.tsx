@@ -13,7 +13,20 @@ interface BatchEntryModalProps {
   mode?: "add" | "edit";
 }
 
-export const BatchEntryModal: React.FC<BatchEntryModalProps> = ({
+/**
+ * 2026-12-08 (hiệu năng, "200 dòng ấn chọn tất cả là treo"): form Tạo mới/Chỉnh sửa luôn được dựng (đóng vẫn giữ bản nháp) nên
+ * mỗi lần trang Nhập liệu vẽ lại (vd tick một dòng) nó cũng vẽ lại theo. Ghi nhớ theo (role, isOpen, mode); onClose / onSuccess là
+ * hàm viết tại chỗ ở trang (đổi mỗi lần vẽ) nên đọc qua ref — luôn gọi bản mới nhất mà không làm form vẽ lại.
+ */
+export const BatchEntryModal = React.memo(function BatchEntryModal(props: BatchEntryModalProps) {
+  const handlers = React.useRef(props);
+  handlers.current = props;
+  const onClose = React.useCallback(() => handlers.current.onClose(), []);
+  const onSuccess = React.useCallback(() => handlers.current.onSuccess(), []);
+  return <BatchEntryModalInner role={props.role} isOpen={props.isOpen} mode={props.mode} onClose={onClose} onSuccess={onSuccess} />;
+}, (a, b) => a.role === b.role && a.isOpen === b.isOpen && a.mode === b.mode);
+
+const BatchEntryModalInner: React.FC<BatchEntryModalProps> = ({
   role,
   isOpen,
   onClose,

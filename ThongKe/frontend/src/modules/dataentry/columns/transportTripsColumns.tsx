@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { selectColumn, type SelectionStore } from "@/components/table/rowSelection";
 import { ArrowUpDown, Check } from "lucide-react";
 import { LOAD_COLUMN_LABEL, LOAD_FULL } from "@/modules/dataentry/shared/constants";
 
@@ -56,42 +56,12 @@ const check = (id: string, header: string, get: (r: TransportRecord) => boolean 
   size: 75,
 });
 
-export const getTransportTripsColumns = (
-  selectedIds: Set<string>,
-  onToggleSelectAll: (checked: boolean) => void,
-  onToggleSelectRow: (id: string) => void,
-  _onEditRow: (row: TransportRecord) => void,
-): ColumnDef<TransportRecord>[] => [
-  {
-    id: "select",
-    header: ({ table }) => {
-      const pageRows = table.getRowModel().rows;
-      const isAllSelected = pageRows.length > 0 && pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
-      const isSomeSelected = pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) && !isAllSelected;
-      return (
-        <div className="flex justify-center">
-          <Checkbox
-            checked={isAllSelected ? true : isSomeSelected ? "indeterminate" : false}
-            onCheckedChange={(v) => onToggleSelectAll(!!v)}
-            aria-label="Select all"
-            className="border-white data-[state=checked]:bg-white data-[state=checked]:text-blue-600 dark:border-white"
-          />
-        </div>
-      );
-    },
-    cell: ({ row }) => {
-      const rowId = row.original.id;
-      return (
-        // 2026-12-04 (chủ dự án: "bỏ icon bút chỉnh sửa ở đầu dòng chỗ nhập liệu vận tải") — sửa bằng nút Chỉnh sửa trên thanh
-        <div className="flex items-center justify-center">
-          <Checkbox checked={!!(rowId && selectedIds.has(rowId))} onCheckedChange={() => rowId && onToggleSelectRow(rowId)} aria-label="Select row" />
-        </div>
-      );
-    },
-    size: 50,
-    enableSorting: false,
-    enableHiding: false,
-  },
+/**
+ * 2026-12-08 ("200 dòng ấn chọn tất cả là treo"): cột KHÔNG còn phụ thuộc tập chọn — dựng một lần; ô tick đọc kho chọn
+ * (components/table/rowSelection.tsx). 2026-12-04: bỏ icon bút ở đầu dòng — sửa bằng nút Chỉnh sửa trên thanh.
+ */
+export const getTransportTripsColumns = (selection: SelectionStore): ColumnDef<TransportRecord>[] => [
+  selectColumn<TransportRecord>(selection, (r) => r.id),
   {
     id: "stt",
     header: "STT",

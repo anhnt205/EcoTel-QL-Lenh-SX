@@ -13,8 +13,15 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+
+/** Ô tick CHỈ HIỂN THỊ (Ngày mưa / Xe bổ túc) — vẽ tĩnh thay Radix Checkbox bị khoá: 2 Radix mỗi dòng × 200 dòng là nặng (2026-12-08). */
+const StaticCheck = ({ on }: { on: boolean }) =>
+  on ? (
+    <span role="img" aria-label="Có" className="inline-flex h-4 w-4 items-center justify-center rounded bg-blue-600 text-[11px] font-bold leading-none text-white">✓</span>
+  ) : (
+    <span role="img" aria-label="Không" className="inline-block h-4 w-4 rounded border border-gray-400 dark:border-gray-500" />
+  );
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import {
@@ -425,11 +432,7 @@ export const StandardTripReportPage: React.FC = () => {
         header: "Ngày mưa",
         cell: ({ row }) => (
           <div className="flex justify-center">
-            <Checkbox
-              checked={row.original.isRainyDay ?? false}
-              disabled
-              className="border-gray-400 dark:border-gray-500 disabled:opacity-100 disabled:cursor-default"
-            />
+            <StaticCheck on={row.original.isRainyDay ?? false} />
           </div>
         ),
         size: 75,
@@ -440,11 +443,7 @@ export const StandardTripReportPage: React.FC = () => {
         header: "Xe bổ túc",
         cell: ({ row }) => (
           <div className="flex justify-center">
-            <Checkbox
-              checked={row.original.isTraineeVehicle ?? false}
-              disabled
-              className="border-gray-400 dark:border-gray-500 disabled:opacity-100 disabled:cursor-default"
-            />
+            <StaticCheck on={row.original.isTraineeVehicle ?? false} />
           </div>
         ),
         size: 75,

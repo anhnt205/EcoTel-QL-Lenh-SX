@@ -422,9 +422,7 @@ export const TransportEntryPage: React.FC = () => {
           data={tripRows}
           pageFiltered={pageFiltered}
           server={tripGrid.server}
-          selectedIds={tripSelection.selectedIds}
-          onToggleSelectAll={tripSelection.toggleSelectAll}
-          onToggleSelectRow={tripSelection.toggleSelect}
+          selection={tripSelection.store}
           onEditRow={handleEditRow}
           statusFilterValue={statusFilter}
           onStatusFilterChange={setStatusFilter}
@@ -445,9 +443,7 @@ export const TransportEntryPage: React.FC = () => {
           data={fuelRows}
           pageFiltered={pageFiltered}
           server={fuelGrid.server}
-          selectedIds={fuelSelection.selectedIds}
-          onToggleSelectAll={fuelSelection.toggleSelectAll}
-          onToggleSelectRow={fuelSelection.toggleSelect}
+          selection={fuelSelection.store}
         />
       </div>
       </div>

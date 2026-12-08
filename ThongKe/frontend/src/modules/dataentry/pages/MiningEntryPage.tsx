@@ -457,9 +457,7 @@ export const MiningEntryPage: React.FC = () => {
           data={tripRows}
           pageFiltered={pageFiltered}
           server={tripGrid.server}
-          selectedIds={tripSelection.selectedIds}
-          onToggleSelectAll={tripSelection.toggleSelectAll}
-          onToggleSelectRow={tripSelection.toggleSelect}
+          selection={tripSelection.store}
           onEditRow={handleEditRow}
           statusFilterValue={statusFilter}
           onStatusFilterChange={setStatusFilter}

@@ -62,6 +62,12 @@
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:nth-child(even) { background: #eef5ff !important; }
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:nth-child(odd) { background: #fff !important; }
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:hover { background: #e1eeff !important; }
+/* dòng ĐÃ TICK (2026-12-08, hiệu năng chọn tất cả): tô bằng CSS theo ô tick của chính dòng — React không phải vẽ lại dòng.
+   Có `tr` để thắng sọc chẵn/lẻ + hover (cùng !important). Không có .tk-skin thì vẫn tô nhẹ. */
+tr:has(> td input[data-row-select]:checked) { background-color: rgb(239 246 255 / 0.85); }
+.tk-skin [data-slot="table-body"] tr[data-slot="table-row"]:has(> td input[data-row-select]:checked) {
+  background: #dbeafe !important;
+}
 /* dòng ĐANG XEM chi tiết (2026-12-08, chủ dự án: "dòng ở bảng bên trái highlight màu xanh nhạt để biết đang ấn dòng nào") —
    cùng !important với sọc chẵn/lẻ + hover ở trên nên phải ĐỘ ƯU TIÊN CAO HƠN (thêm thẻ `tr`) — chỉ đứng sau là chưa đủ: đã đo
    thật, sọc lẻ (trắng) vẫn thắng; `:nth-child(n)` cũng không được vì bộ tối ưu CSS bỏ nó đi (luôn đúng) */
@@ -139,6 +145,12 @@
 .tk-skin .tks-recon [data-slot="table-cell"][data-zone="result"]:not([data-status]) { background: #f5f1fd !important; }
 .tk-skin .tks-recon [data-slot="table-cell"][data-zone="action"]:not([data-status]) { background: #f3f5f8 !important; }
 .tk-skin .tks-recon [data-slot="table-row"]:hover [data-slot="table-cell"]:not([data-status]) { filter: brightness(.96); }
+/* Đối chiếu — dòng ĐÃ TICK (2026-12-08, hiệu năng): tô theo ô tick bằng CSS, thắng màu vùng + đỏ/vàng trạng thái như trước
+   (trước React tô từng ô theo row.getIsSelected → mỗi lần tick vẽ lại cả bảng) */
+.tks-recon tr:has(> td input[data-row-select]:checked) > td { background-color: rgb(219 234 254 / 0.8); }
+.tk-skin .tks-recon tr[data-slot="table-row"]:has(> td input[data-row-select]:checked) > td[data-slot="table-cell"] {
+  background: #dbeafe !important;
+}
 /* Ngăn cách rõ giữa các vùng */
 .tk-skin .tks-recon [data-slot="table-head"][data-zone], .tk-skin .tks-recon [data-slot="table-cell"][data-zone] { border-right-width: 1px; }
 

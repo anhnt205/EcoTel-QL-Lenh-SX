@@ -68,6 +68,18 @@ ghép cho thứ tự sắp; trang Điều phối gọi `/orders` không phân tr
 13. **Ô tìm kiếm/lọc gõ chữ: debounce ≥ 300 ms.** Truy vấn phụ (gợi ý, kiểm trùng, xem trước) phải có `staleTime`, chỉ chạy khi
     hộp thoại mở, và giới hạn theo khoảng ngày của dữ liệu đang nhập (xem `useSavedTripIndex`).
 14. **Không `invalidateQueries` trong vòng lặp**; không để mutation của từng dòng kéo theo tải lại cả danh sách.
+15. **Bảng: thao tác trên dòng (tick chọn, tô dòng…) chỉ được vẽ lại ĐÚNG phần đổi** (2026-12-08, chủ dự án: "200 dòng ấn chọn tất
+    cả là treo luôn … dùng thuật toán tốt nhất"; đo bản production 200 dòng: chọn tất cả 324 ms → 21 ms, tick một dòng 332 ms →
+    16 ms ở Nhập liệu VT; Đối chiếu 239 → 16 ms):
+    - **Cột TanStack dựng MỘT lần** — `useMemo(columns)` KHÔNG được phụ thuộc state hay đổi (tập chọn, bản nháp…); dữ liệu động đọc
+      qua kho/ref (`metaRef` của Đối chiếu). Cột đổi tham chiếu = React gỡ/lắp lại MỌI ô (lỗi gốc: 5.800 ô mỗi lần tick).
+    - **Chọn dòng dùng kho ngoài** `components/table/rowSelection.tsx` (`createSelectionStore`, `selectColumn`,
+      `RowSelectCheckbox`, `SelectAllCheckbox`, `useSelectedIds`): ô tick tự đăng ký id; màu dòng đã chọn bằng CSS
+      `tr:has(input[data-row-select]:checked)` (tk-skin.css), không qua React.
+    - **Dòng thân bảng ghi nhớ** (`MemoTableRow`, `AppBodyRow`, `DesignRow`, `ListRow`): so dữ liệu dòng + những gì ô hiển thị
+      (chọn, độ rộng, cột ẩn hiện, STT…). Hàm xử lý của trang truyền qua ref (đối tượng ổn định), không truyền hàm viết tại chỗ.
+    - **Không tra cứu O(n) trong ô** (vd `rows.findIndex` cho STT → O(trang × tổng)); dùng bảng băm dựng một lần (`Map`/`WeakMap`).
+    - **Ô chỉ hiển thị dùng phần tử tĩnh**, không dùng component tương tác nặng (Radix Checkbox bị khoá…).
 
 ### D. Quy trình mỗi lần code
 - Trước khi gộp một thay đổi đụng tới đọc/ghi dữ liệu, tự hỏi và ghi vào commit/context: *"Ở 500.000 chuyến, thay đổi này gọi

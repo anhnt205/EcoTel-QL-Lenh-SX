@@ -6,7 +6,22 @@ import type { ColumnDef } from "@tanstack/react-table";
  * nên cột nào thêm/bớt ở bảng thì ô tìm kiếm tự theo. Trả về chữ thường, các giá trị cách nhau bằng " | " để cụm tìm không
  * dính qua hai cột.
  */
+// 2026-12-08 (hiệu năng bảng lớn): nhớ chữ tìm kiếm theo (bộ cột, dòng) — gõ từng phím không dựng lại chữ của hàng nghìn dòng
+// (trước: mỗi phím O(số dòng × số cột) phép ghép chuỗi). Dòng mới sau mỗi lần tải là đối tượng mới → tự tính lại.
+const cache = new WeakMap<object, WeakMap<object, string>>();
+
 export function rowSearchText<T>(columns: ColumnDef<T, any>[], row: T): string {
+  if (row !== null && typeof row === "object") {
+    let byRow = cache.get(columns);
+    if (!byRow) cache.set(columns, (byRow = new WeakMap()));
+    let s = byRow.get(row as object);
+    if (s === undefined) byRow.set(row as object, (s = buildRowSearchText(columns, row)));
+    return s;
+  }
+  return buildRowSearchText(columns, row);
+}
+
+function buildRowSearchText<T>(columns: ColumnDef<T, any>[], row: T): string {
   const out: string[] = [];
   const walk = (cols: ColumnDef<T, any>[]) => {
     for (const c of cols) {

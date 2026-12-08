@@ -14,6 +14,7 @@ import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusR
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
 import { reconResultKind } from "./reconResult";
+import { RowSelectCheckbox, SelectAllCheckbox, type SelectionStore } from "@/components/table/rowSelection";
 
 /**
  * MÃ để HIỂN THỊ ô Loại hàng / Nơi nhận tải của một bên (2026-12-05, chủ dự án: "dữ liệu ở bảng hiển thị theo mã thôi nhé, có
@@ -286,6 +287,9 @@ export interface ReconciliationColumnsMeta {
   /** Dòng thuộc nhóm KHỚP TỔNG (cùng ngày/ca/xe/máy xúc, tổng chuyến hai bên bằng nhau, các trường trùng) — 2026-12-04 */
   isGroupMatched: (item: ReconciliationItem) => boolean;
   startSupplement: (item: ReconciliationItem) => void;
+  /** Kho chọn dòng + id mọi dòng đang lọc (cho ô "chọn tất cả") — 2026-12-08 */
+  selection: SelectionStore;
+  allItemIds: readonly string[];
   startEdit: (item: ReconciliationItem) => void;
   cancelEdit: (item: ReconciliationItem) => void;
   saveEdit: (item: ReconciliationItem) => Promise<void>;
@@ -322,22 +326,15 @@ export function createReconciliationColumns(
           meta: { headerTitle: "Chọn" },
           enableHiding: false,
           enableResizing: false,
+          // 2026-12-08 (hiệu năng chọn dòng): ô tick đọc KHO CHỌN — tick một ô chỉ vẽ lại ô đó; "chọn tất cả" = mọi dòng đang lọc
           header: () => (
             <div className="flex justify-center">
-              <Checkbox
-                checked={meta().isAllSelected ? true : meta().isSomeSelected ? "indeterminate" : false}
-                onCheckedChange={(checked) => meta().onToggleSelectAll?.(Boolean(checked))}
-                className="border-gray-400 dark:border-gray-500"
-              />
+              <SelectAllCheckbox store={meta().selection} ids={meta().allItemIds} />
             </div>
           ),
           cell: ({ row }) => (
             <div className="flex justify-center">
-              <Checkbox
-                checked={row.getIsSelected()}
-                onCheckedChange={() => row.toggleSelected(!row.getIsSelected())}
-                className="border-gray-400 dark:border-gray-500"
-              />
+              <RowSelectCheckbox store={meta().selection} id={row.original.id} />
             </div>
           ),
           size: SUB_FIELD_WIDTHS.select,

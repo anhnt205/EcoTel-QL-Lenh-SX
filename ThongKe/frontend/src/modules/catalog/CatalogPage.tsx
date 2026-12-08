@@ -45,6 +45,18 @@ type Rec = Record<string, unknown> & { id?: number };
 const FETCH_ALL_SIZE = 2000;
 
 /** "min-w-[150px]" -> 150 (bề rộng gợi ý của cột trong cấu hình danh mục). */
+/** Vị trí (0-based) của dòng `id` trong danh sách đã lọc/sắp — bảng tra dựng một lần cho mỗi mảng (TanStack giữ nguyên mảng khi
+ *  dữ liệu/lọc/sắp không đổi), thay `findIndex` O(n) ở từng ô STT (2026-12-08). */
+const positionCache = new WeakMap<readonly { id: string }[], Map<string, number>>();
+function positionOf(rows: readonly { id: string }[], id: string): number {
+  let m = positionCache.get(rows);
+  if (!m) {
+    m = new Map(rows.map((r, i) => [r.id, i]));
+    positionCache.set(rows, m);
+  }
+  return m.get(id) ?? -1;
+}
+
 const widthPx = (w?: string): number | undefined => {
   const m = /\[(\d+)px\]/.exec(w ?? "");
   return m ? Number(m[1]) : undefined;
@@ -249,8 +261,9 @@ function CatalogPageLegacy({
         header: "STT",
         size: 60,
         // Số thứ tự theo thứ tự đang hiển thị (sau lọc/sắp xếp), liên tục qua các trang.
-        cell: ({ row, table }) =>
-          table.getPrePaginationRowModel().rows.findIndex((r) => r.id === row.id) + 1,
+        // 2026-12-08 (hiệu năng): trước `findIndex` trên CẢ danh sách cho MỖI ô → O(trang × tổng) mỗi lần vẽ (200 × 10.000 =
+        // 2 triệu phép so, lặp lại mỗi lần tick chọn). Nay tra bảng id → vị trí, dựng 1 lần cho mỗi danh sách (O(1) mỗi ô).
+        cell: ({ row, table }) => positionOf(table.getPrePaginationRowModel().rows, row.id) + 1,
       },
       ...config.fields.map<ColumnDef<Rec, unknown>>((f) => ({
         id: f.key,

@@ -1188,5 +1188,12 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - PHÁT HIỆN CŨ, CHƯA SỬA: bộ nhập Excel VT/KT đọc cột LỆCH so với file xuất (VT xuất 28 cột, nhập đọc 27 — nhiên liệu từ cột 5 vs 6, Số xe 8 vs 10…; KT tương tự sau cột Số xe) → file tải xuống không nhập lại được nguyên trạng. Chờ chủ dự án quyết.
 - Test: ExcelCatalogDropdownsTest (mở lại file xuất thật). BE 328.
 
+## #530 (2026-12-08) Hiệu năng bảng: chọn dòng / chọn tất cả không còn treo — rà soát mọi trang có bảng
+- Chủ dự án: "200 dòng ấn chọn tất cả là treo luôn. Rà soát tất cả các trang có bảng … dùng thuật toán tốt nhất".
+- Gốc (đo thật): bảng Nhập liệu dựng lại `columns` mỗi lần tập chọn đổi (useMemo phụ thuộc selectedIds) → gỡ/lắp lại 200×29 ô + 200 Radix Checkbox mỗi lần tick. Đối chiếu: không gỡ/lắp nhưng cả trang + mọi ô vẽ lại mỗi lần tick.
+- Sửa: `components/table/rowSelection.tsx` (kho chọn ngoài + ô tick native tự đăng ký id + selectColumn + MemoTableRow); useRowSelection dùng kho; cột VT chuyến/nhiên liệu, KT chuyến dựng 1 lần; bảng Nhập liệu React.memo (server grid ổn định tham chiếu bằng useMemo/useCallback); BatchEntryModal memo (form đóng không vẽ lại). Đối chiếu: kho chọn ở trang (rowSelection dẫn xuất cho chỗ đọc cũ), ReconciliationComparisonTables memo (handler qua ref), ô tick đọc kho, màu dòng chọn bằng CSS `.tks-recon tr:has(:checked) > td`. AppDataTable: AppBodyRow memo. CatalogDesignPage/DesignListPage: dòng memo + thao tác qua ref; textOf tra Map. CatalogPage STT bỏ findIndex O(n²). rowSearchText nhớ theo WeakMap. Báo chuyến: bỏ 2 Radix Checkbox khoá mỗi dòng.
+- Đo bản production 200 dòng (harness dữ liệu giả, máy này): VT chọn tất cả 324→21 ms, tick 1 dòng 332→16 ms; Đối chiếu 239→16 / 96→16 ms; Danh mục 30→16 / 25→30 (vốn nhanh). Chưa tính phần vẽ lại DOM (cũ thay 5.800 ô) nên thực tế còn chênh nhiều hơn. Kiểm tra hồi quy trên harness: STT nối trang (201), chọn giữ qua trang, Xóa (n), header tick/indeterminate, màu dòng chọn.
+- Quy ước mới: PERFORMANCE_CONVENTIONS mục 15. Test: rowSelection.test.ts. FE 166.
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).

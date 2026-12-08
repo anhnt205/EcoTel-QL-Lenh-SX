@@ -26,6 +26,107 @@ export interface DesignColumn<T> {
 // dùng chung danh sách số dòng (2026-12-05: thêm 200, 500, 1000)
 const PAGE_SIZES = ROW_OPTIONS;
 
+interface ListRowActions<T> {
+  toggle: (id: string) => void;
+  view: (r: T, id: string) => void;
+  edit: (r: T) => void;
+  copy: (r: T) => void;
+  remove: (r: T) => void;
+}
+
+/**
+ * Một dòng của DesignListPage, GHI NHỚ (2026-12-08, chủ dự án: "200 dòng ấn chọn tất cả là treo … rà soát tất cả các trang có
+ * bảng"): vẽ lại chỉ khi dữ liệu dòng, STT, chọn, mở chi tiết hoặc bộ cột đổi.
+ */
+function ListRowInner<T>({
+  r,
+  id,
+  stt,
+  checked,
+  isOpen,
+  shownColumns,
+  selectable,
+  hasRowActions,
+  hasView,
+  hasEdit,
+  hasCopy,
+  hasDelete,
+  extraRowActions,
+  renderDetail,
+  actions,
+}: {
+  r: T;
+  id: string;
+  stt: number;
+  checked: boolean;
+  isOpen: boolean;
+  shownColumns: DesignColumn<T>[];
+  selectable: boolean;
+  hasRowActions: boolean;
+  hasView: boolean;
+  hasEdit: boolean;
+  hasCopy: boolean;
+  hasDelete: boolean;
+  extraRowActions?: (row: T) => React.ReactNode;
+  renderDetail?: (row: T) => React.ReactNode;
+  actions: ListRowActions<T>;
+}) {
+  return (
+    <>
+      <tr className={checked ? "checked" : undefined}>
+        {selectable && (
+          <td className="center">
+            <input className="checkbox" type="checkbox" aria-label="Chọn dòng" checked={checked} onChange={() => actions.toggle(id)} />
+          </td>
+        )}
+        <td className="center">{stt}</td>
+        {shownColumns.map((c, ci) => (
+          <td key={c.key} className={ci === 0 ? "code" : undefined} title={c.value(r)}>
+            {c.render ? c.render(r) : c.value(r)}
+          </td>
+        ))}
+        {hasRowActions && (
+          <td className="actions-cell">
+            <div className="row-actions">
+              {hasView && (
+                <button
+                  className={`row-action view ${isOpen ? "on" : ""}`}
+                  title={renderDetail ? (isOpen ? "Thu gọn" : "Xem chi tiết") : "Xem chi tiết"}
+                  onClick={() => actions.view(r, id)}
+                >
+                  <DIcon name="eye" />
+                </button>
+              )}
+              {hasEdit && (
+                <button className="row-action edit" title="Chỉnh sửa" onClick={() => actions.edit(r)}>
+                  <DIcon name="edit" />
+                </button>
+              )}
+              {hasCopy && (
+                <button className="row-action copy" title="Sao chép" onClick={() => actions.copy(r)}>
+                  <DIcon name="copy" />
+                </button>
+              )}
+              {extraRowActions?.(r)}
+              {hasDelete && (
+                <button className="row-action delete" title="Xóa" onClick={() => actions.remove(r)}>
+                  <DIcon name="trash" />
+                </button>
+              )}
+            </div>
+          </td>
+        )}
+      </tr>
+      {isOpen && renderDetail && (
+        <tr className="detail-row">
+          <td colSpan={(selectable ? 1 : 0) + 1 + shownColumns.length + (hasRowActions ? 1 : 0)}>{renderDetail(r)}</td>
+        </tr>
+      )}
+    </>
+  );
+}
+const ListRow = React.memo(ListRowInner) as typeof ListRowInner;
+
 /**
  * Trang danh mục THEO THIẾT KẾ dùng cho các màn có dữ liệu/thao tác riêng (không cấu hình bằng `CatalogConfig`):
  * đường dẫn, thẻ trắng (tiêu đề + mô tả + Thêm mới/Chỉnh sửa/Xóa), thanh công cụ (tìm kiếm đủ tên cột, Tổng số bản ghi,
@@ -218,7 +319,28 @@ export function DesignListPage<T>({
   const importRef = useRef<HTMLInputElement>(null);
   // Hiển thị bảng do người dùng chọn (mặc định: vừa nội dung — hiện đủ ký tự), lưu theo từng bảng
   const layout = useTableLayout<T>(`list:${trail.join("/")}:${title}`, columns, rows, (r, key) => columns.find((c) => c.key === key)?.value(r) ?? "");
-  const shownColumns = columns.filter((c) => !layout.hidden.has(c.key));
+  // ghi nhớ để dòng bảng không vẽ lại khi chỉ tick chọn (2026-12-08)
+  const shownColumns = useMemo(() => columns.filter((c) => !layout.hidden.has(c.key)), [columns, layout.hidden]);
+  // thao tác dòng: MỘT đối tượng ổn định, gọi bản mới nhất qua ref (2026-12-08)
+  const rowActionsImpl: ListRowActions<T> = {
+    toggle: toggleOne,
+    view: (r, id) => (renderDetail ? toggleExpanded(id) : onView?.(r)),
+    edit: (r) => onEdit?.(r),
+    copy: (r) => onCopy?.(r),
+    remove: (r) => setConfirm([r]),
+  };
+  const rowActionsRef = useRef(rowActionsImpl);
+  rowActionsRef.current = rowActionsImpl;
+  const rowActions = useMemo<ListRowActions<T>>(
+    () => ({
+      toggle: (id) => rowActionsRef.current.toggle(id),
+      view: (r, id) => rowActionsRef.current.view(r, id),
+      edit: (r) => rowActionsRef.current.edit(r),
+      copy: (r) => rowActionsRef.current.copy(r),
+      remove: (r) => rowActionsRef.current.remove(r),
+    }),
+    [],
+  );
   const tableMinWidth = (selectable ? 46 : 0) + 62 + shownColumns.reduce((s, c) => s + layout.widthOf(c.key), 0) + 124;
   const hasRowActions = !!(onView || renderDetail || onEdit || onCopy || onDelete || extraRowActions);
 
@@ -437,61 +559,28 @@ export function DesignListPage<T>({
                 </tr>
               </thead>
               <tbody>
+                {/* dòng GHI NHỚ (2026-12-08, hiệu năng: "200 dòng ấn chọn tất cả là treo"): tick một dòng chỉ vẽ lại dòng đó */}
                 {visible.map((r, idx) => {
                   const id = idOf(r);
-                  const isOpen = !!renderDetail && expanded.has(id);
                   return (
-                    <React.Fragment key={id}>
-                    <tr className={selected.has(id) ? "checked" : undefined}>
-                      {selectable && (
-                        <td className="center">
-                          <input className="checkbox" type="checkbox" aria-label="Chọn dòng" checked={selected.has(id)} onChange={() => toggleOne(id)} />
-                        </td>
-                      )}
-                      <td className="center">{start + idx + 1}</td>
-                      {shownColumns.map((c, ci) => (
-                        <td key={c.key} className={ci === 0 ? "code" : undefined} title={c.value(r)}>
-                          {c.render ? c.render(r) : c.value(r)}
-                        </td>
-                      ))}
-                      {hasRowActions && (
-                        <td className="actions-cell">
-                          <div className="row-actions">
-                            {(onView || renderDetail) && (
-                              <button
-                                className={`row-action view ${isOpen ? "on" : ""}`}
-                                title={renderDetail ? (isOpen ? "Thu gọn" : "Xem chi tiết") : "Xem chi tiết"}
-                                onClick={() => (renderDetail ? toggleExpanded(id) : onView?.(r))}
-                              >
-                                <DIcon name="eye" />
-                              </button>
-                            )}
-                            {onEdit && (
-                              <button className="row-action edit" title="Chỉnh sửa" onClick={() => onEdit(r)}>
-                                <DIcon name="edit" />
-                              </button>
-                            )}
-                            {onCopy && (
-                              <button className="row-action copy" title="Sao chép" onClick={() => onCopy(r)}>
-                                <DIcon name="copy" />
-                              </button>
-                            )}
-                            {extraRowActions?.(r)}
-                            {onDelete && (
-                              <button className="row-action delete" title="Xóa" onClick={() => setConfirm([r])}>
-                                <DIcon name="trash" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                    {isOpen && renderDetail && (
-                      <tr className="detail-row">
-                        <td colSpan={(selectable ? 1 : 0) + 1 + shownColumns.length + (hasRowActions ? 1 : 0)}>{renderDetail(r)}</td>
-                      </tr>
-                    )}
-                    </React.Fragment>
+                    <ListRow<T>
+                      key={id}
+                      r={r}
+                      id={id}
+                      stt={start + idx + 1}
+                      checked={selected.has(id)}
+                      isOpen={!!renderDetail && expanded.has(id)}
+                      shownColumns={shownColumns}
+                      selectable={selectable}
+                      hasRowActions={hasRowActions}
+                      hasView={!!(onView || renderDetail)}
+                      hasEdit={!!onEdit}
+                      hasCopy={!!onCopy}
+                      hasDelete={!!onDelete}
+                      extraRowActions={extraRowActions}
+                      renderDetail={renderDetail}
+                      actions={rowActions as ListRowActions<T>}
+                    />
                   );
                 })}
               </tbody>

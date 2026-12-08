@@ -1,8 +1,8 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import type { ExcavationTripMetrics } from "@/modules/dataentry/services/excavationTripReportService";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { selectColumn, type SelectionStore } from "@/components/table/rowSelection";
 import { ArrowUpDown } from "lucide-react";
 import { LOAD_COLUMN_LABEL } from "@/modules/dataentry/shared/constants";
 
@@ -43,43 +43,12 @@ const metric = (key: keyof ExcavationTripMetrics, header: string, digits = 3, si
   size,
 });
 
-export const getMiningTripsColumns = (
-  selectedIds: Set<string>,
-  onToggleSelectAll: (checked: boolean) => void,
-  onToggleSelectRow: (id: string) => void,
-  onEditRow: (row: MiningRecord) => void,
-): ColumnDef<MiningRecord>[] => [
-  {
-    id: "select",
-    header: ({ table }) => {
-      const pageRows = table.getRowModel().rows;
-      const isAllSelected = pageRows.length > 0 && pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
-      const isSomeSelected = pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) && !isAllSelected;
-      return (
-        <div className="flex justify-center">
-          <Checkbox
-            checked={isAllSelected ? true : isSomeSelected ? "indeterminate" : false}
-            onCheckedChange={(v) => onToggleSelectAll(!!v)}
-            aria-label="Select all"
-            className="border-white data-[state=checked]:bg-white data-[state=checked]:text-blue-600 dark:border-white"
-          />
-        </div>
-      );
-    },
-    cell: ({ row }) => {
-      const rowId = row.original.id;
-      // 2026-11-30 (chủ dự án: "bỏ bút Sửa ở từng chuyến"): sửa bằng cách chọn dòng rồi bấm "Chỉnh sửa" trên đầu trang
-      void onEditRow;
-      return (
-        <div className="flex items-center justify-center">
-          <Checkbox checked={!!(rowId && selectedIds.has(rowId))} onCheckedChange={() => rowId && onToggleSelectRow(rowId)} aria-label="Select row" />
-        </div>
-      );
-    },
-    size: 50,
-    enableSorting: false,
-    enableHiding: false,
-  },
+/**
+ * 2026-12-08: cột dựng một lần, ô tick đọc kho chọn (components/table/rowSelection.tsx). 2026-11-30 (chủ dự án: "bỏ bút Sửa ở
+ * từng chuyến"): sửa bằng cách chọn dòng rồi bấm "Chỉnh sửa" trên đầu trang.
+ */
+export const getMiningTripsColumns = (selection: SelectionStore): ColumnDef<MiningRecord>[] => [
+  selectColumn<MiningRecord>(selection, (r) => r.id),
   {
     id: "stt",
     header: "STT",

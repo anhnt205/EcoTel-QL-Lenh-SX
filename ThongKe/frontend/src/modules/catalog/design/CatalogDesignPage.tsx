@@ -18,6 +18,76 @@ import { DraftButton, useDraftResume } from "@/lib/useDraft";
 
 type Rec = Record<string, unknown> & { id?: number };
 
+/** Thao tác của một dòng (ổn định — gọi bản mới nhất qua ref ở trang). */
+interface RowActions {
+  toggle: (id: number) => void;
+  edit: (r: Rec) => void;
+  copy: (r: Rec) => void;
+  remove: (r: Rec) => void;
+}
+
+/**
+ * Một dòng bảng danh mục, GHI NHỚ (2026-12-08, chủ dự án: "200 dòng ấn chọn tất cả là treo … rà soát tất cả các trang có bảng").
+ * Vẽ lại chỉ khi dữ liệu dòng, STT, trạng thái chọn hoặc bộ cột đổi — tick một dòng không vẽ lại cả trang 200 dòng.
+ */
+const DesignRow = React.memo(function DesignRow({
+  r,
+  stt,
+  checked,
+  shownCols,
+  canCreate,
+  canDelete,
+  extraRowActions,
+  actions,
+  textOf,
+}: {
+  r: Rec;
+  stt: number;
+  checked: boolean;
+  shownCols: { key: string; checkbox?: boolean }[];
+  canCreate: boolean;
+  canDelete: boolean;
+  extraRowActions?: (row: Rec) => React.ReactNode;
+  actions: RowActions;
+  textOf: (r: Rec, key: string) => string;
+}) {
+  const id = Number(r.id);
+  return (
+    <tr className={checked ? "checked" : undefined}>
+      <td className="center">
+        <input className="checkbox" type="checkbox" aria-label="Chọn dòng" checked={checked} onChange={() => actions.toggle(id)} />
+      </td>
+      <td className="center">{stt}</td>
+      {shownCols.map((c, ci) => {
+        const text = textOf(r, c.key);
+        return (
+          <td key={c.key} className={ci === 0 ? "code" : undefined} title={text}>
+            {c.checkbox && text ? <DIcon name="check" style={{ color: "#12a26d", width: 18, height: 18 }} /> : text}
+          </td>
+        );
+      })}
+      <td className="actions-cell">
+        <div className="row-actions">
+          <button className="row-action edit" title="Chỉnh sửa" onClick={() => actions.edit(r)}>
+            <DIcon name="edit" />
+          </button>
+          {extraRowActions?.(r)}
+          {canCreate && (
+            <button className="row-action copy" title="Sao chép" onClick={() => actions.copy(r)}>
+              <DIcon name="copy" />
+            </button>
+          )}
+          {canDelete && (
+            <button className="row-action delete" title="Xóa" onClick={() => actions.remove(r)}>
+              <DIcon name="trash" />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+});
+
 /** Danh mục nhỏ: tải một lần (tối đa 2000 dòng) rồi lọc/sắp xếp/phân trang ở trình duyệt. */
 const FETCH_ALL_SIZE = 2000;
 // dùng chung danh sách số dòng (2026-12-05: thêm 200, 500, 1000)
@@ -113,16 +183,22 @@ export function CatalogDesignPage({
     [config],
   );
   /** Giá trị chữ của ô: cột chọn từ danh sách cố định (vd trạng thái) hiển thị NHÃN thay vì mã. */
-  const textOf = (r: Rec, key: string): string => {
-    const raw = String(r[key] ?? "");
-    const col = cols.find((c) => c.key === key);
-    if (col?.checkbox) return raw.trim() === "" ? "" : "Có"; // cột tick: có giá trị = đã tick
-    return col?.options?.find((o) => o.value === raw)?.label ?? raw;
-  };
+  // 2026-12-08 (hiệu năng): tra cột theo khoá bằng bảng băm (trước `cols.find` cho MỖI ô — tìm kiếm/lọc chạy textOf trên hàng
+  // nghìn dòng × mọi cột); hàm ổn định để dòng bảng ghi nhớ được
+  const colByKey = useMemo(() => new Map(cols.map((c) => [c.key, c])), [cols]);
+  const textOf = React.useCallback(
+    (r: Rec, key: string): string => {
+      const raw = String(r[key] ?? "");
+      const col = colByKey.get(key);
+      if (col?.checkbox) return raw.trim() === "" ? "" : "Có"; // cột tick: có giá trị = đã tick
+      return col?.options?.find((o) => o.value === raw)?.label ?? raw;
+    },
+    [colByKey],
+  );
   // Hiển thị bảng do người dùng chọn (mặc định: vừa nội dung — hiện đủ ký tự), lưu theo từng danh mục
   const layout = useTableLayout(`catalog:${config.basePath}:${config.title}`, cols, allRows, textOf);
-  // Cột người dùng chọn hiển thị (nút "Hiển thị cột")
-  const shownCols = cols.filter((c) => !layout.hidden.has(c.key));
+  // Cột người dùng chọn hiển thị (nút "Hiển thị cột") — ghi nhớ để dòng bảng không vẽ lại khi chỉ tick chọn
+  const shownCols = useMemo(() => cols.filter((c) => !layout.hidden.has(c.key)), [cols, layout.hidden]);
   const shownTotal = shownCols.reduce((s, c) => s + layout.widthOf(c.key), 0);
 
   /** Gợi ý ô tìm kiếm: liệt kê đủ tên các cột (giữ nguyên từ viết hoa toàn bộ như "TTL CLH"). */
@@ -237,6 +313,25 @@ export function CatalogDesignPage({
     });
 
   const selectedRows = allRows.filter((r) => selected.has(Number(r.id)));
+
+  // Hàm thao tác của từng dòng — MỘT đối tượng ổn định, gọi bản mới nhất qua ref → dòng ghi nhớ không phải vẽ lại (2026-12-08)
+  const rowActionsImpl = {
+    toggle: toggleOne,
+    edit: (r: Rec) => setModal({ type: "edit", records: [r] }),
+    copy: (r: Rec) => setModal({ type: "copy", records: [r] }),
+    remove: (r: Rec) => setModal({ type: "delete", ids: [Number(r.id)], label: labelOf(r) }),
+  };
+  const rowActionsRef = useRef(rowActionsImpl);
+  rowActionsRef.current = rowActionsImpl;
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      toggle: (id) => rowActionsRef.current.toggle(id),
+      edit: (r) => rowActionsRef.current.edit(r),
+      copy: (r) => rowActionsRef.current.copy(r),
+      remove: (r) => rowActionsRef.current.remove(r),
+    }),
+    [],
+  );
 
   // Mở từ nút "Bản nháp" góc phải: mở lại đúng cửa sổ Thêm mới / Chỉnh sửa đang làm dở
   const resumeRef = useRef<{ ids?: string[] } | null>(null);
@@ -543,51 +638,22 @@ export function CatalogDesignPage({
                 </tr>
               </thead>
               <tbody>
+                {/* dòng GHI NHỚ (2026-12-08, hiệu năng: "200 dòng ấn chọn tất cả là treo"): tick một dòng chỉ vẽ lại dòng đó */}
                 {visible.map((r, idx) => {
                   const id = Number(r.id);
                   return (
-                    <tr key={id} className={selected.has(id) ? "checked" : undefined}>
-                      <td className="center">
-                        <input
-                          className="checkbox"
-                          type="checkbox"
-                          aria-label="Chọn dòng"
-                          checked={selected.has(id)}
-                          onChange={() => toggleOne(id)}
-                        />
-                      </td>
-                      <td className="center">{start + idx + 1}</td>
-                      {shownCols.map((c, ci) => {
-                        const text = textOf(r, c.key);
-                        return (
-                          <td key={c.key} className={ci === 0 ? "code" : undefined} title={text}>
-                            {c.checkbox && text ? <DIcon name="check" style={{ color: "#12a26d", width: 18, height: 18 }} /> : text}
-                          </td>
-                        );
-                      })}
-                      <td className="actions-cell">
-                        <div className="row-actions">
-                          <button className="row-action edit" title="Chỉnh sửa" onClick={() => setModal({ type: "edit", records: [r] })}>
-                            <DIcon name="edit" />
-                          </button>
-                          {extraRowActions?.(r)}
-                          {canCreate && (
-                            <button className="row-action copy" title="Sao chép" onClick={() => setModal({ type: "copy", records: [r] })}>
-                              <DIcon name="copy" />
-                            </button>
-                          )}
-                          {canDelete && (
-                            <button
-                              className="row-action delete"
-                              title="Xóa"
-                              onClick={() => setModal({ type: "delete", ids: [id], label: labelOf(r) })}
-                            >
-                              <DIcon name="trash" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                    <DesignRow
+                      key={id}
+                      r={r}
+                      stt={start + idx + 1}
+                      checked={selected.has(id)}
+                      shownCols={shownCols}
+                      canCreate={canCreate}
+                      canDelete={canDelete}
+                      extraRowActions={extraRowActions}
+                      actions={rowActions}
+                      textOf={textOf}
+                    />
                   );
                 })}
               </tbody>

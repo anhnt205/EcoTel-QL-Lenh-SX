@@ -2,6 +2,10 @@
 // chọn mặc định là Đủ tải"): Roda và 2/3T GỘP thành một lựa chọn "Roda(2/3T)" = mức RODA_2_3 (hệ số 2/3 + phụ cấp Roda,
 // tính như cũ). Áp cho cả Vận tải và Khai thác. Chữ cũ "Roda", "2/3T", "Roda (2/3)" đều đọc thành Roda(2/3T).
 // (Bản 2026-12-01 tách Roda / 2/3T bằng giá trị phụ "2/3T" — giá trị đó vẫn có thể còn trong CSDL, giờ bỏ qua.)
+/** Lớp ô thân bảng Nhập liệu (VT/KT, chuyến/nhiên liệu) — một chuỗi dùng chung để dòng ghi nhớ so sánh rẻ (2026-12-08). */
+export const ENTRY_CELL_CLASS =
+  "px-2 py-2 text-center border-r border-gray-100 dark:border-gray-800/60 whitespace-nowrap overflow-hidden text-ellipsis";
+
 export const LOAD_FULL = "Đủ tải";
 export const LOAD_RODA = "Roda(2/3T)";
 export const LOAD_OTHER = "Khác";
