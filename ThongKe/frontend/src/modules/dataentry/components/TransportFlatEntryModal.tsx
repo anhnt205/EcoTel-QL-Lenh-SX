@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Plus, Sparkles, Trash2, Truck, X } from "lucide-react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog.tsx";
 import { Button } from "../../../components/ui/button.tsx";
 import { ComboboxInput } from "../../../components/ui/combobox-input.tsx";
@@ -12,7 +13,7 @@ import {
   useBulkUpdateTransportReportMutation,
   useCreateTransportReportMutation,
   useUpdateTransportReportMutation,
-  useUpdateTransportTripMutation,
+  updateTransportTrip,
   type TransportReportBulkUpdateItem,
   type TransportReportRequest,
 } from "@/modules/dataentry/services/transportTripReportService";
@@ -219,7 +220,11 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
   const bulkCreateMutation = useBulkCreateTransportReportMutation();
   const updateReportMutation = useUpdateTransportReportMutation();
   const bulkUpdateReportMutation = useBulkUpdateTransportReportMutation();
-  const updateTripMutation = useUpdateTransportTripMutation();
+  const qc = useQueryClient();
+  /** Sau khi sửa từng chuyến bằng API thẳng (2026-12-08: không tải lại cả danh sách sau MỖI chuyến) — tải lại một lần. */
+  const refreshAfterTripUpdates = (k: number) => {
+    if (k > 0) for (const key of ["transportReports", "reconciliation", "statistics"]) void qc.invalidateQueries({ queryKey: [key] });
+  };
   const editSessions = useTransportDraftStore((s) => s.sessions);
 
   const [rows, setRows] = useState<FlatRow[]>(() => [newRow()]);
@@ -773,9 +778,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     for (const { tripId, r, n } of list) {
       const [s] = sessionsOf([recordOf(withLead(r, n))]);
       const req = buildTransportReportRequest(s, mastersAll());
-      await updateTripMutation.mutateAsync({
-        tripId,
-        payload: {
+      await updateTransportTrip(tripId, {
           ...buildTransportTripRequestItem(s.trips[0], mastersAll()),
           reportDate: req.reportDate || undefined,
           shiftId: req.shiftId ?? undefined,
@@ -784,9 +787,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           fuelBeginning: req.fuelBeginning ?? null,
           fuelEnding: req.fuelEnding ?? null,
           fuelReceived: req.fuelReceived ?? null,
-        },
       });
     }
+    refreshAfterTripUpdates(list.length);
   };
 
   const saveEdit = async (filled: { r: FlatRow; n: number }[], approved: { tripId: number; r: FlatRow; n: number }[] = []) => {
@@ -826,9 +829,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       await updateApprovedTrips(approved);
       for (const { tripId, s } of tripUpdates) {
         const req = buildTransportReportRequest(s, mastersAll());
-        await updateTripMutation.mutateAsync({
-          tripId,
-          payload: {
+        await updateTransportTrip(tripId, {
             ...buildTransportTripRequestItem(s.trips[0], mastersAll()),
             reportDate: req.reportDate || undefined,
             shiftId: req.shiftId ?? undefined,
@@ -837,9 +838,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
             fuelBeginning: req.fuelBeginning ?? null,
             fuelEnding: req.fuelEnding ?? null,
             fuelReceived: req.fuelReceived ?? null,
-          },
         });
       }
+      refreshAfterTripUpdates(tripUpdates.length);
       if (updates.length === 1) await updateReportMutation.mutateAsync({ id: updates[0].id, payload: updates[0].data });
       else if (updates.length > 1) await bulkUpdateReportMutation.mutateAsync(updates);
       if (creates.length === 1) await createMutation.mutateAsync(creates[0]);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Pickaxe, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog.tsx";
 import { Button } from "../../../components/ui/button.tsx";
@@ -12,7 +12,7 @@ import {
   useBulkCreateExcavationTripReportMutation,
   useBulkUpdateExcavationTripReportMutation,
   useCreateExcavationTripReportMutation,
-  useUpdateExcavationTripMutation,
+  updateExcavationTrip,
   useUpdateExcavationTripReportMutation,
   type ExcavationMetricsPreviewItem,
   type ExcavationReportBulkUpdateItem,
@@ -249,7 +249,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   const bulkCreateMutation = useBulkCreateExcavationTripReportMutation();
   const updateReportMutation = useUpdateExcavationTripReportMutation();
   const bulkUpdateReportMutation = useBulkUpdateExcavationTripReportMutation();
-  const updateTripMutation = useUpdateExcavationTripMutation();
+  const qc = useQueryClient();
   const editSessions = useMiningDraftStore((s) => s.sessions);
 
   const [rows, setRows] = useState<FlatRow[]>(() => [newRow()]);
@@ -882,21 +882,20 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       for (const { tripId, r, n } of tripUpdates) {
         const badge = r.operatorBadgeNo.trim() ? resolveBadge(rawUsers, r.operatorBadgeNo) : "";
         const user = badge ? rawUsers.find((u: any) => u.salaryCode === badge || u.username === badge || String(u.id) === badge) : null;
-        await updateTripMutation.mutateAsync({
-          tripId,
-          payload: {
-            ...tripOf(r, n),
-            // Ngày/Ca/Máy xúc nằm trên PHIẾU — gửi kèm để máy chủ chuyển chuyến sang đúng phiếu
-            reportDate: dateOf(r) || undefined,
-            shiftId: shiftIdOf(r.shift) ?? undefined,
-            excavatorDeviceId: deviceId(rawExcavators, r.excavator) ?? undefined,
-            employeeId: user ? Number(user.id) : undefined,
-            fuelBeginning: numOrNull(r.initialFuel),
-            fuelEnding: numOrNull(r.finalFuel),
-            fuelReceived: numOrNull(r.receivedFuel),
-          },
+        // 2026-12-08: gọi thẳng API (không qua mutation) — mutation tải lại TOÀN BỘ danh sách sau MỖI chuyến; tải lại một lần ở dưới
+        await updateExcavationTrip(tripId, {
+          ...tripOf(r, n),
+          // Ngày/Ca/Máy xúc nằm trên PHIẾU — gửi kèm để máy chủ chuyển chuyến sang đúng phiếu
+          reportDate: dateOf(r) || undefined,
+          shiftId: shiftIdOf(r.shift) ?? undefined,
+          excavatorDeviceId: deviceId(rawExcavators, r.excavator) ?? undefined,
+          employeeId: user ? Number(user.id) : undefined,
+          fuelBeginning: numOrNull(r.initialFuel),
+          fuelEnding: numOrNull(r.finalFuel),
+          fuelReceived: numOrNull(r.receivedFuel),
         });
       }
+      if (tripUpdates.length > 0) for (const key of ["excavationReports", "reconciliation", "statistics"]) void qc.invalidateQueries({ queryKey: [key] });
       if (updates.length === 1) await updateReportMutation.mutateAsync({ id: updates[0].id, payload: updates[0].data });
       else if (updates.length > 1) await bulkUpdateReportMutation.mutateAsync(updates);
       if (creates.length === 1) await createMutation.mutateAsync(creates[0]);

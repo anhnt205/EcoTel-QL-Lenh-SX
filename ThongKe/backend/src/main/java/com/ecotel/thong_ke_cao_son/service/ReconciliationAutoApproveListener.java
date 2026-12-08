@@ -33,9 +33,35 @@ public class ReconciliationAutoApproveListener {
     private final ReconciliationEventPublisher eventPublisher;
     private final PlatformTransactionManager transactionManager;
 
+    /**
+     * 2026-12-08 (chủ dự án: "đang lưu dữ liệu rất chậm, xử lý chỉnh sửa cũng chậm"): trước đây lượt tự duyệt (quét toàn bộ Đối
+     * chiếu, 1–3 giây) chạy NGAY TRÊN request lưu/sửa — mỗi lần lưu phải chờ thêm. Nay chạy trên MỘT luồng nền, GỘP các lần gọi
+     * dồn dập (nhiều lần lưu trong ~0,3 giây = một lượt; đang chạy mà có thay đổi mới thì chạy thêm đúng một lượt sau đó).
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onChanged(ReconciliationChangedEvent event) {
-        run();
+        requestRun();
+    }
+
+    private final java.util.concurrent.ScheduledExecutorService executor =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "reconciliation-auto-approve");
+                t.setDaemon(true);
+                return t;
+            });
+    private final java.util.concurrent.atomic.AtomicBoolean scheduled = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    void requestRun() {
+        if (!scheduled.compareAndSet(false, true)) return; // đã hẹn một lượt chưa chạy → lượt đó sẽ thấy cả thay đổi này
+        executor.schedule(() -> {
+            scheduled.set(false); // từ đây thay đổi mới sẽ hẹn thêm một lượt (chạy sau lượt này trên cùng luồng)
+            run();
+        }, 300, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    @jakarta.annotation.PreDestroy
+    void shutdown() {
+        executor.shutdownNow();
     }
 
     @EventListener(ApplicationReadyEvent.class)

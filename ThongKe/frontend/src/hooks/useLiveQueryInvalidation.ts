@@ -23,6 +23,8 @@ import { tokenService } from "@/auth/tokenService";
  *   backend báo `/topic/reconciliation` có thay đổi. Mỗi trang tự truyền
  *   đúng key của mình — hook này không biết trước trang nào cần key nào.
  */
+const LIVE_DEBOUNCE_MS = 1500;
+
 export function useLiveQueryInvalidation(queryKeys: QueryKey[]) {
   const queryClient = useQueryClient();
   // Backend chỉ phát 1 tín hiệu chung (không kèm chi tiết đổi gì), nên so
@@ -42,6 +44,7 @@ export function useLiveQueryInvalidation(queryKeys: QueryKey[]) {
     const wsBase = /^https?:\/\//i.test(apiBase)
       ? apiBase.replace(/^http/i, "ws")
       : `${protocol}//${window.location.host}${apiBase}`;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const client = new Client({
       brokerURL: `${wsBase}/ws`,
       // JWT gửi trong header STOMP CONNECT (không phải header HTTP lúc bắt
@@ -51,9 +54,16 @@ export function useLiveQueryInvalidation(queryKeys: QueryKey[]) {
       reconnectDelay: 3000,
       onConnect: () => {
         client.subscribe("/topic/reconciliation", () => {
-          for (const key of queryKeys) {
-            queryClient.invalidateQueries({ queryKey: key });
-          }
+          // 2026-12-08 (chủ dự án: "đang lưu dữ liệu rất chậm"): GỘP tín hiệu dồn dập — trước đây mỗi tín hiệu tải lại NGAY toàn
+          // bộ dữ liệu (huỷ lượt đang tải dở rồi tải lại từ đầu), lưu hàng loạt bắn nhiều tín hiệu → ~800 yêu cầu/phút đè máy chủ.
+          // Nay chờ yên 1,5 giây mới tải lại một lần; lượt đang tải dở không bị huỷ.
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            timer = null;
+            for (const key of queryKeys) {
+              queryClient.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
+            }
+          }, LIVE_DEBOUNCE_MS);
         });
       },
       // Mất kết nối tạm thời không cần báo ồn ào — thư viện tự nối lại theo
@@ -63,6 +73,7 @@ export function useLiveQueryInvalidation(queryKeys: QueryKey[]) {
 
     client.activate();
     return () => {
+      if (timer) clearTimeout(timer);
       client.deactivate();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
