@@ -66,6 +66,24 @@ class ReportUpdateReleasesDecisionsTest {
         verify(reconciliationService, never()).reopenPair(pending);
     }
 
+    /** 2026-12-08 "cập nhật tất cả": dòng trùng chuyến đã báo ghi cả nhiên liệu lên phiếu; ô trống giữ nguyên số cũ. */
+    @Test
+    void fuelFromTripUpdateWritesNonBlankOnly() {
+        com.ecotel.thong_ke_cao_son.model.ExcavationReport rep = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
+        rep.setFuelBeginning(100.0);
+        rep.setFuelReceived(50.0);
+        rep.setFuelEnding(80.0);
+        ExcavationReportService.applyFuel(rep, null, 60.0, null);
+        org.assertj.core.api.Assertions.assertThat(rep.getFuelBeginning()).isEqualTo(100.0);
+        org.assertj.core.api.Assertions.assertThat(rep.getFuelReceived()).isEqualTo(50.0);
+        org.assertj.core.api.Assertions.assertThat(rep.getFuelEnding()).isEqualTo(60.0);
+
+        com.ecotel.thong_ke_cao_son.model.TransportReport tr = new com.ecotel.thong_ke_cao_son.model.TransportReport();
+        tr.setFuelBeginning(10.0);
+        TransportReportService.applyFuel(tr, null, null, null);
+        org.assertj.core.api.Assertions.assertThat(tr.getFuelBeginning()).isEqualTo(10.0);
+    }
+
     @Test
     void noDecisionsNothingTouched() {
         when(reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(List.of(1L))).thenReturn(List.of());

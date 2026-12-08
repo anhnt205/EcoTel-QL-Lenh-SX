@@ -22,4 +22,12 @@ public class ExcavationReportTripUpdateRequest extends ExcavationReportTripReque
     private Long shiftId;
     private Long excavatorDeviceId;
     private Long employeeId;
+
+    /**
+     * Nhiên liệu đầu xe (cấp PHIẾU) — 2026-12-08: dòng mới trùng chuyến đã báo thì "cập nhật tất cả", kể cả nhiên liệu.
+     * Trống = giữ nguyên số trên phiếu (form "sửa 1 chuyến" không gửi các trường này).
+     */
+    private Double fuelBeginning;
+    private Double fuelEnding;
+    private Double fuelReceived;
 }

@@ -781,6 +781,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           shiftId: req.shiftId ?? undefined,
           vehicleId: req.vehicleId ?? undefined,
           employeeId: req.employeeId ?? undefined,
+          fuelBeginning: req.fuelBeginning ?? null,
+          fuelEnding: req.fuelEnding ?? null,
+          fuelReceived: req.fuelReceived ?? null,
         },
       });
     }
@@ -831,6 +834,9 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
             shiftId: req.shiftId ?? undefined,
             vehicleId: req.vehicleId ?? undefined,
             employeeId: req.employeeId ?? undefined,
+            fuelBeginning: req.fuelBeginning ?? null,
+            fuelEnding: req.fuelEnding ?? null,
+            fuelReceived: req.fuelReceived ?? null,
           },
         });
       }

@@ -1103,3 +1103,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án chốt: "số liệu thay đổi liên tục → cho update liên tục; trùng thì update bản mới nhất"; khoá khi chốt sổ = làm sau.
 - `shared/savedTripDuplicates.ts`: form Nhập liệu VT/KT tải chuyến đã lưu trong khoảng ngày; dòng MỚI trùng khoá nhận diện (KT: Ngày·Ca·Máy xúc·Tầng·Xe·Chủng loại·Nơi nhận; VT: Ngày·Ca·Xe·Máy xúc·Nơi nhận·Nơi dỡ·Chủng loại — KHÔNG gồm Số chuyến/tải) → lưu = PUT /trips/{id} (cập nhật chuyến đó, Đối chiếu mở lại), mỗi chuyến nhận 1 dòng theo thứ tự, dòng dư tạo mới. Hạn chế: nhiên liệu cấp phiếu không cập nhật qua đường này.
 - Ban đầu làm "báo lỗi trùng để xoá" rồi chủ dự án đổi ý trong cùng lượt → bỏ. Test FE 151/151, BE 300/300. Deploy 24ef891.
+
+## #513 (2026-12-08) Trùng chuyến đã báo → "cập nhật tất cả" (kể cả nhiên liệu)
+- PUT /trips/{id} (VT + KT) nhận thêm fuelBeginning/fuelEnding/fuelReceived (tuỳ chọn, trống = giữ nguyên) → ghi lên phiếu đích + recalculateFuelUsed (`applyFuel`). Form gửi kèm nhiên liệu của dòng (VT lấy dòng đầu của xe) cho dòng trùng và cả "sửa 1 chuyến". Mọi trường cấp chuyến vốn đã cập nhật qua updateTripFields. BE 301/301, FE 151/151.

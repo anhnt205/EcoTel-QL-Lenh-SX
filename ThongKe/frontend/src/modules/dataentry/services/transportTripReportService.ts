@@ -88,6 +88,10 @@ export const transportReportTripUpdateRequestSchema =
     shiftId: z.number().optional(),
     vehicleId: z.number().optional(),
     employeeId: z.number().optional(),
+    // 2026-12-08: nhiên liệu đầu xe (cấp phiếu) — dòng trùng chuyến đã báo "cập nhật tất cả"; trống = giữ nguyên
+    fuelBeginning: z.number().nullable().optional(),
+    fuelEnding: z.number().nullable().optional(),
+    fuelReceived: z.number().nullable().optional(),
   });
 
 export type TransportReportTripUpdateRequest = z.infer<

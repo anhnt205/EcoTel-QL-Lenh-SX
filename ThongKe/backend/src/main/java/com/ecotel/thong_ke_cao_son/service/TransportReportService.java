@@ -407,6 +407,7 @@ public class TransportReportService {
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
+        applyFuel(trip.getTransportReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         transportReportTripRepository.save(trip);
@@ -482,6 +483,15 @@ public class TransportReportService {
         if (current.getTrips().isEmpty()) {
             transportReportRepository.delete(current);
         }
+    }
+
+    /** Ghi nhiên liệu đầu xe lên phiếu khi sửa chuyến có gửi kèm (2026-12-08) — ô trống giữ nguyên. */
+    static void applyFuel(TransportReport report, Double beginning, Double ending, Double received) {
+        if (report == null || (beginning == null && ending == null && received == null)) return;
+        if (beginning != null) report.setFuelBeginning(beginning);
+        if (ending != null) report.setFuelEnding(ending);
+        if (received != null) report.setFuelReceived(received);
+        report.recalculateFuelUsed();
     }
 
     /** Gỡ quyết định Đối chiếu của các chuyến sắp bị thay (sửa phiếu) — xem ExcavationReportService.releaseDecisions. */

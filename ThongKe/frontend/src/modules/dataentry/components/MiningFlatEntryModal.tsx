@@ -891,6 +891,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
             shiftId: shiftIdOf(r.shift) ?? undefined,
             excavatorDeviceId: deviceId(rawExcavators, r.excavator) ?? undefined,
             employeeId: user ? Number(user.id) : undefined,
+            fuelBeginning: numOrNull(r.initialFuel),
+            fuelEnding: numOrNull(r.finalFuel),
+            fuelReceived: numOrNull(r.receivedFuel),
           },
         });
       }

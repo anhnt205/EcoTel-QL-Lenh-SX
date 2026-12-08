@@ -279,6 +279,15 @@ public class ExcavationReportService {
         reconciliationDecisionRepository.flush(); // xoá quyết định xuống CSDL trước khi chuyến cũ bị xoá
     }
 
+    /** Ghi nhiên liệu lên phiếu khi sửa chuyến có gửi kèm (2026-12-08, dòng trùng chuyến đã báo "cập nhật tất cả") — ô trống giữ nguyên. */
+    static void applyFuel(ExcavationReport report, Double beginning, Double ending, Double received) {
+        if (report == null || (beginning == null && ending == null && received == null)) return;
+        if (beginning != null) report.setFuelBeginning(beginning);
+        if (ending != null) report.setFuelEnding(ending);
+        if (received != null) report.setFuelReceived(received);
+        report.recalculateFuelUsed();
+    }
+
     /** Tầng so theo SỐ: "+310" = "310"; trống = "". */
     static String floorKey(String v) {
         if (v == null) return "";
@@ -532,6 +541,7 @@ public class ExcavationReportService {
 
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request);
+        applyFuel(trip.getExcavationReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         excavationReportTripRepository.save(trip);
