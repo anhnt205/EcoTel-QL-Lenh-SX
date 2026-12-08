@@ -35,8 +35,13 @@ public class PortalUserScopeResolver {
     /** Chặn cache phình vô hạn nếu bị dò username lạ liên tục. */
     private static final int MAX_ENTRIES = 20_000;
 
-    public record Scope(Long departmentId, boolean fullDataScope) {
+    /** {@code userId}: id tài khoản Thống kê (phạm vi "Dữ liệu của chính người dùng", 2026-12-08); null nếu không tìm thấy. */
+    public record Scope(Long departmentId, boolean fullDataScope, Long userId) {
         public static final Scope NONE = new Scope(null, false);
+
+        public Scope(Long departmentId, boolean fullDataScope) {
+            this(departmentId, fullDataScope, null);
+        }
     }
 
     private record Entry(Scope scope, Instant expiresAt) {}
@@ -79,6 +84,6 @@ public class PortalUserScopeResolver {
     }
 
     private static Scope toScope(UserScopeView view) {
-        return new Scope(view.getDepartmentId(), Boolean.TRUE.equals(view.getFullDataScope()));
+        return new Scope(view.getDepartmentId(), Boolean.TRUE.equals(view.getFullDataScope()), view.getUserId());
     }
 }

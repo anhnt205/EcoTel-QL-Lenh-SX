@@ -200,7 +200,8 @@ public class ExcavationReportController {
         List<ExcavationReport> reports = excavationReportService
                 .findAllForExport(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors);
 
-        byte[] excelBytes = excelExporter.export(reports);
+        java.util.Set<Long> inScope = excavationReportService.tripIdsInScope(reports); // Phạm vi dữ liệu (2026-12-08)
+        byte[] excelBytes = inScope == null ? excelExporter.export(reports) : excelExporter.export(reports, inScope);
 
         String filename = "bao-cao-khai-thac_" + fromDate + "_" + toDate + ".xlsx";
         String encodedFilename = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
@@ -222,6 +223,8 @@ public class ExcavationReportController {
         // 2026-12-07: không tick chuyến nào = file TRỐNG chỉ có tiêu đề → khỏi đọc dữ liệu
         List<ExcavationReport> reports = ids.isEmpty() ? List.of() : excavationReportService
                 .findAllForExport(request.fromDate(), request.toDate(), null, null, null, null);
+        java.util.Set<Long> inScope = excavationReportService.tripIdsInScope(reports);
+        if (inScope != null) ids.retainAll(inScope);
         byte[] excelBytes = excelExporter.export(reports, ids);
         String filename = "bao-cao-khai-thac_da-chon.xlsx";
         return ResponseEntity.ok()

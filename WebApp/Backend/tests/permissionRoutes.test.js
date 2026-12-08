@@ -247,3 +247,32 @@ describe('Nút tắt/bật "Dùng Thống kê" (2026-11-30)', () => {
         expect((await put({ enabled: true })).status).toBe(404);
     });
 });
+
+describe('POST /departments/:id/copy-from — sao chép phân quyền phòng ban (2026-12-08)', () => {
+    const D2 = OID('e');
+    const post = (body, id = D1) => request(app).post(`/api/permissions/departments/${id}/copy-from`).send(body);
+
+    test('phòng ban đích nhận y hệt chức năng + chức vụ + quyền (kèm Phạm vi dữ liệu) của phòng ban nguồn', async () => {
+        const target = mkDept({ allowedModules: ['orders'], officialPositionGrants: [{ officialPosition: P2, permissions: [] }] });
+        const source = { _id: D2, name: 'NGUON', allowedModules: ['tk-entry-transport', 'orders'],
+            officialPositionGrants: [{ officialPosition: P1, permissions: [{ module: 'tk-entry-transport', c: true, r: true, u: false, d: false, scope: 'own' }] }, { officialPosition: P2 }] };
+        Department.findById.mockImplementation((id) => ({
+            select: jest.fn(() => (String(id) === D1 ? Promise.resolve(target) : { lean: () => Promise.resolve(source) })),
+        }));
+        const r = await post({ sourceId: D2 });
+        expect(r.status).toBe(200);
+        expect(target.allowedModules).toEqual(['tk-entry-transport', 'orders']);
+        expect(target.officialPositionGrants).toEqual([
+            { officialPosition: P1, permissions: [{ module: 'tk-entry-transport', c: true, r: true, u: false, d: false, scope: 'own' }] },
+            { officialPosition: P2, permissions: undefined },
+        ]);
+        expect(target.save).toHaveBeenCalled();
+    });
+
+    test('nguồn trùng đích / id sai -> 400; không phải admin -> 403', async () => {
+        expect((await post({ sourceId: D1 })).status).toBe(400);
+        expect((await post({ sourceId: 'x' })).status).toBe(400);
+        mockUser = { role: 'manager', username: 'm' };
+        expect((await post({ sourceId: OID('e') })).status).toBe(403);
+    });
+});

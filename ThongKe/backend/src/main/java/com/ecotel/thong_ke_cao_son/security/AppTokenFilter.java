@@ -110,9 +110,13 @@ public class AppTokenFilter extends OncePerRequestFilter {
                 // Đơn vị lấy theo bảng users của Thống kê (cùng nguồn với "đơn vị người nhập" của chuyến) để chắc chắn luôn
                 // thấy chuyến chính mình nhập; tài khoản Thống kê chưa gán đơn vị thì dùng đơn vị trong token.
                 boolean ownUnitView = Boolean.TRUE.equals(jwt.getClaim("ownUnitView"));
-                if (ownUnitView && portalUserScopeResolver != null) {
-                    Long localDept = portalUserScopeResolver.resolve(jwt.getClaim("username")).departmentId();
-                    if (localDept != null) departmentId = localDept;
+                Map<String, String> dataScopes = parseScopes(jwt.getClaim("dataScopes"));
+                Long localUserId = null;
+                boolean narrowed = ownUnitView || dataScopes.values().stream().anyMatch(s -> !"all".equals(s));
+                if (narrowed && portalUserScopeResolver != null) {
+                    PortalUserScopeResolver.Scope local = portalUserScopeResolver.resolve(jwt.getClaim("username"));
+                    if (local.departmentId() != null) departmentId = local.departmentId();
+                    localUserId = local.userId();
                 }
 
                 AppUserDetails principal = new AppUserDetails(
@@ -124,7 +128,9 @@ public class AppTokenFilter extends OncePerRequestFilter {
                         permissions,
                         departmentId,
                         fullDataScope,
-                        ownUnitView
+                        ownUnitView,
+                        dataScopes,
+                        localUserId
                 );
                 UsernamePasswordAuthenticationToken newAuth =
                         new UsernamePasswordAuthenticationToken(
@@ -134,6 +140,18 @@ public class AppTokenFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    /** Claim {@code dataScopes} = {resource: "own"|"unit"|"all"}; thiếu/sai kiểu → rỗng. */
+    @SuppressWarnings("unchecked")
+    static Map<String, String> parseScopes(Object raw) {
+        Map<String, String> out = new HashMap<>();
+        if (raw instanceof Map<?, ?> m) {
+            m.forEach((k, v) -> {
+                if (k != null && v != null) out.put(String.valueOf(k), String.valueOf(v));
+            });
+        }
+        return out;
     }
 
     private Map<String, PermissionDto> parsePermissions(Map<String, Object> rawPerms) {

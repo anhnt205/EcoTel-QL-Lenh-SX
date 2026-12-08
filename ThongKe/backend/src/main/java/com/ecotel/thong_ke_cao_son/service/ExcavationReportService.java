@@ -28,6 +28,7 @@ import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
 import com.ecotel.thong_ke_cao_son.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
@@ -67,12 +68,54 @@ public class ExcavationReportService {
         }
     }
 
-    /** Chặn XEM dữ liệu đơn vị khác — tài khoản Nhân viên chỉ xem dữ liệu mình/đơn vị mình nhập (2026-12-08). */
-    private void assertDepartmentView(Long targetDepartmentId) {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null || !user.canViewDepartment(targetDepartmentId)) {
-            throw new ForbiddenException("Không có quyền xem dữ liệu Khai thác của đơn vị khác");
+    /** Chặn XEM phiếu ngoài Phạm vi dữ liệu (2026-12-08): thấy được khi có ít nhất 1 chuyến trong phạm vi. */
+    private void assertReportView(ExcavationReport report) {
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        var fallback = report.getExcavatorDevice().getDepartment();
+        boolean ok = report.getTrips() == null || report.getTrips().isEmpty()
+                ? scope.allows(null, fallback)
+                : report.getTrips().stream().anyMatch(t -> scope.allows(t.getCreatedBy(), fallback));
+        if (!ok) throw new ForbiddenException("Không có quyền xem dữ liệu Khai thác này (ngoài phạm vi dữ liệu của bạn)");
+    }
+
+    private void assertTripView(ExcavationReportTrip trip) {
+        if (!DataScope.of(DataScope.EXCAVATION).allows(trip.getCreatedBy(),
+                trip.getExcavationReport().getExcavatorDevice().getDepartment())) {
+            throw new ForbiddenException("Không có quyền xem chuyến Khai thác này (ngoài phạm vi dữ liệu của bạn)");
         }
+    }
+
+    private Page<ExcavationReport> scopedSearch(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> excavatorIds,
+                                                List<Long> receivingLocationIds, List<String> excavationFloors,
+                                                DataScope scope, Pageable pageable) {
+        return scope.creatorFilter() != null
+                ? excavationReportRepository.searchByCreator(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,
+                        excavationFloors, scope.creatorFilter(), pageable)
+                : excavationReportRepository.search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,
+                        excavationFloors, scope.departmentFilter(), pageable);
+    }
+
+    /** Bỏ khỏi phiếu (bản trả về) các chuyến ngoài phạm vi — phiếu có chuyến của nhiều người nhập. */
+    private static ExcavationReportResponse keepInScope(ExcavationReportResponse resp, ExcavationReport report, DataScope scope) {
+        if (scope.isAll() || resp.getTrips() == null || report.getTrips() == null) return resp;
+        java.util.Map<Long, User> creatorById = new java.util.HashMap<>();
+        report.getTrips().forEach(t -> creatorById.put(t.getId(), t.getCreatedBy()));
+        var fallback = report.getExcavatorDevice().getDepartment();
+        resp.getTrips().removeIf(t -> !scope.allows(creatorById.get(t.getId()), fallback));
+        return resp;
+    }
+
+    /** Id các chuyến trong Phạm vi dữ liệu (xuất Excel); null = phạm vi Toàn bộ. */
+    public java.util.Set<Long> tripIdsInScope(List<ExcavationReport> reports) {
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        if (scope.isAll()) return null;
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (ExcavationReport r : reports) {
+            for (ExcavationReportTrip t : r.getTrips()) {
+                if (scope.allows(t.getCreatedBy(), r.getExcavatorDevice().getDepartment())) ids.add(t.getId());
+            }
+        }
+        return ids;
     }
 
     /** 2026-12-03 (chủ dự án): đơn vị của chuyến = đơn vị NGƯỜI NHẬP; chuyến cũ chưa ghi người nhập → đơn vị của máy xúc. */
@@ -88,31 +131,8 @@ public class ExcavationReportService {
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getExcavatorDevice().getDepartment()));
     }
 
-    /**
-     * null = full-scope, KHÔNG lọc. Quality Gate lượt 3 của Codex
-     * (2026-09-10) — sửa lỗi thật ở lượt trước: tài khoản null cũng được coi
-     * là "không lọc" GIỐNG HỆT full-scope (bất kể lý do — chưa xác thực,
-     * hay tài khoản scoped nhưng CHƯA GÁN đơn vị) khiến {@code getById} thì
-     * fail-closed (chặn) trong khi {@code search}/{@code export} lại
-     * fail-open (thấy hết) cho ĐÚNG những tài khoản đó — không nhất quán,
-     * tạo đường vòng qua search/export để lách chặn ở getById. Giờ CHỈ
-     * full-scope thật (đã xác thực + {@code hasFullDataScope()}) mới trả
-     * null; mọi trường hợp khác — kể cả tài khoản scoped chưa gán đơn vị —
-     * ném {@link ForbiddenException} NGAY, khớp đúng {@code assertDepartmentAccess}.
-     */
-    private Long currentScopeDepartmentId() {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null) {
-            throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
-        }
-        if (user.hasFullViewScope()) { // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình (AppUserDetails.ownUnitView)
-            return null;
-        }
-        if (user.getDepartmentId() == null) {
-            throw new ForbiddenException("Tài khoản chưa gán đơn vị — không có quyền xem dữ liệu Khai thác");
-        }
-        return user.getDepartmentId();
-    }
+    // Lọc XEM theo DataScope — fail-closed (Quality Gate lượt 3 của Codex, 2026-09-10): tài khoản không xác định / chưa
+    // gán đơn vị mà phạm vi là "đơn vị" → 403 ngay, không bao giờ "không lọc".
 
     // 2026-11-30 (chủ dự án): form Khai thác theo Phân loại — danh mục cho các trường mới của chuyến. Tiêm qua trường
     // (không bắt buộc) để test đơn vị cũ dựng service bằng constructor không phải đổi.
@@ -341,9 +361,7 @@ public class ExcavationReportService {
         ExcavationReport report = excavationReportRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertReportAccess(report);
-        User creator = report.getTrips() == null ? null : report.getTrips().stream()
-                .map(ExcavationReportTrip::getCreatedBy).filter(java.util.Objects::nonNull).findFirst().orElse(null);
-        assertDepartmentView(TripOwnership.scopeDepartmentId(creator, report.getExcavatorDevice().getDepartment()));
+        assertReportView(report);
         return toFullResponse(report);
     }
 
@@ -355,10 +373,10 @@ public class ExcavationReportService {
                                                              Pageable pageable) {
         DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
         User me = currentCreator();
-        return PageResponse.from(excavationReportRepository
-                .search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
-                        currentScopeDepartmentId(), pageable)
-                .map(r -> markCanModify(toFullResponse(r), r, me)));
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        return PageResponse.from(scopedSearch(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
+                        scope, pageable)
+                .map(r -> keepInScope(markCanModify(toFullResponse(r), r, me), r, scope)));
     }
 
     /** Nguồn cho bảng phân trang máy chủ (TripGridService, 2026-12-08): phiếu (kèm cột tự tính) + người nhập của từng chuyến. */
@@ -370,11 +388,12 @@ public class ExcavationReportService {
                                        List<Long> receivingLocationIds, List<String> excavationFloors) {
         DateRangeGuard.requireBounded(fromDate, toDate);
         List<GridSource> out = new ArrayList<>();
-        for (ExcavationReport r : excavationReportRepository.search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,
-                excavationFloors, currentScopeDepartmentId(), Pageable.unpaged()).getContent()) {
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        for (ExcavationReport r : scopedSearch(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,
+                excavationFloors, scope, Pageable.unpaged()).getContent()) {
             java.util.Map<Long, Long> creators = new java.util.HashMap<>();
             r.getTrips().forEach(t -> creators.put(t.getId(), t.getCreatedBy() != null ? t.getCreatedBy().getId() : null));
-            out.add(new GridSource(toFullResponse(r), creators));
+            out.add(new GridSource(keepInScope(toFullResponse(r), r, scope), creators));
         }
         return out;
     }
@@ -391,7 +410,11 @@ public class ExcavationReportService {
     /** Toàn bộ giá trị Tầng xúc trong khoảng ngày — xem javadoc repository. */
     @Transactional(readOnly = true)
     public List<String> getDistinctExcavationFloors(LocalDate fromDate, LocalDate toDate) {
-        return excavationReportRepository.findDistinctExcavationFloors(fromDate, toDate, currentScopeDepartmentId());
+        // Phạm vi "của tôi" dùng đơn vị làm giới hạn trên (chỉ là danh sách gợi ý Tầng xúc)
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        Long dept = scope.isAll() ? null : scope.departmentId();
+        if (!scope.isAll() && dept == null) throw new ForbiddenException("Tài khoản chưa gán đơn vị — không có quyền xem dữ liệu Khai thác");
+        return excavationReportRepository.findDistinctExcavationFloors(fromDate, toDate, dept);
     }
 
     /**
@@ -406,10 +429,8 @@ public class ExcavationReportService {
                                                     List<Long> shiftIds, List<Long> excavatorIds,
                                                     List<Long> receivingLocationIds,
                                                     List<String> excavationFloors) {
-        return excavationReportRepository
-                .search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
-                        currentScopeDepartmentId(), Pageable.unpaged())
-                .getContent();
+        return scopedSearch(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
+                DataScope.of(DataScope.EXCAVATION), Pageable.unpaged()).getContent();
     }
 
     @Transactional
@@ -543,8 +564,7 @@ public class ExcavationReportService {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
-        assertDepartmentView(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
-                trip.getExcavationReport().getExcavatorDevice().getDepartment()));
+        assertTripView(trip);
         ExcavationReportTripResponse response = withMetrics(excavationReportMapper.toTripResponse(trip), trip);
 
         // Xem chú thích bên TransportReportService.getTrip — cùng lý do.

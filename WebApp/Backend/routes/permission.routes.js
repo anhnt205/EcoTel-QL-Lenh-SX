@@ -31,7 +31,8 @@ const DEPT_FIELDS = "+officialPositionGrants name code allowedModules";
 router.get("/modules", verifyToken, (req, res) => {
   res.status(200).json({
     status: "success",
-    data: MODULES.map(({ key, label, group, legacy }) => ({ key, label, group, legacy })),
+    // dataScope: module có cột "Phạm vi dữ liệu" (2026-12-08)
+    data: MODULES.map(({ key, label, group, legacy, dataScope }) => ({ key, label, group, legacy, dataScope: dataScope === true })),
   });
 });
 
@@ -116,6 +117,49 @@ router.put("/departments/:id", verifyToken, adminOnly, async (req, res) => {
     res.status(200).json({ status: "success", data: shapeDepartment(dept) });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi lưu phân quyền phòng ban", err);
+    res.status(500).send({ status: "error", message: err.message });
+  }
+});
+
+// Sao chép phân quyền phòng ban (2026-12-08, chủ dự án: "thêm tính năng copy phân quyền giữa các phòng ban và các chức vụ"):
+// phòng ban ĐÍCH nhận y hệt của phòng ban NGUỒN — chức năng được xem + các chức vụ + quyền đã tick (kèm Phạm vi dữ liệu).
+// Cấu hình cũ của phòng ban đích bị THAY HẲN (giao diện hỏi xác nhận trước). Quyền riêng của tài khoản trong phòng ban đích
+// vẫn giữ, chỉ bị cắt theo phạm vi chức năng mới (như khi lưu phòng ban).
+//   body: { sourceId }
+router.post("/departments/:id/copy-from", verifyToken, adminOnly, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const sourceId = req.body && req.body.sourceId;
+    if (!isOid(id) || !isOid(sourceId)) return bad(res, "Phòng ban không hợp lệ");
+    if (String(id) === String(sourceId)) return bad(res, "Phòng ban nguồn và đích trùng nhau");
+    const [dept, src] = await Promise.all([
+      Department.findById(id).select(DEPT_FIELDS),
+      Department.findById(sourceId).select(DEPT_FIELDS).lean(),
+    ]);
+    if (!dept || !src) return res.status(404).send({ status: "error", message: "Không tìm thấy phòng ban" });
+
+    const allowed = Array.isArray(src.allowedModules) ? [...src.allowedModules] : null;
+    dept.allowedModules = allowed === null ? undefined : allowed;
+    dept.officialPositionGrants = (src.officialPositionGrants || []).map((g) => ({
+      officialPosition: idOf(g.officialPosition),
+      permissions: Array.isArray(g.permissions) ? normalizeRows(g.permissions) : undefined,
+    }));
+    dept.markModified("officialPositionGrants");
+    await dept.save();
+
+    if (allowed !== null) {
+      const customs = await User.find({ department: dept._id, customPermissions: true }).select("permissions");
+      for (const u of customs) {
+        const clamped = clampRows(u.permissions || [], allowed);
+        if (JSON.stringify(clamped) !== JSON.stringify(normalizeRows(u.permissions || []))) {
+          await User.updateOne({ _id: u._id }, { $set: { permissions: clamped } });
+        }
+      }
+    }
+    req.logger?.info(`✅ ${req.user?.username} sao chép phân quyền phòng ban ${src.name} → ${dept.name}`);
+    res.status(200).json({ status: "success", data: shapeDepartment(dept) });
+  } catch (err) {
+    req.logger?.error("❌ Lỗi khi sao chép phân quyền phòng ban", err);
     res.status(500).send({ status: "error", message: err.message });
   }
 });

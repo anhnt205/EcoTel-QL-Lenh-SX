@@ -44,6 +44,23 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
             @Param("departmentId") Long departmentId,
             Pageable pageable);
 
+    /** Phạm vi "Dữ liệu của chính người dùng" (2026-12-08): phiếu có ít nhất 1 chuyến do {@code creatorId} nhập. */
+    @Query("""
+    SELECT r.id FROM TransportReport r
+    WHERE r.reportDate BETWEEN :fromDate AND :toDate
+      AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
+      AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
+      AND EXISTS (SELECT t.id FROM TransportReportTrip t WHERE t.transportReport = r AND t.createdBy.id = :creatorId)
+    ORDER BY r.reportDate DESC, r.id DESC
+    """)
+    Page<Long> searchIdsByCreator(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("shiftIds") List<Long> shiftIds,
+            @Param("deviceIds") List<Long> deviceIds,
+            @Param("creatorId") Long creatorId,
+            Pageable pageable);
+
     @Query("""
         SELECT r FROM TransportReport r
         JOIN FETCH r.shift

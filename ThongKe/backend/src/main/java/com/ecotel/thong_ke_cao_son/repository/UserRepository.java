@@ -25,7 +25,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * không tồn tại -> {@code Optional.empty()}.
      */
     @Query("""
-        SELECT d.id AS departmentId, d.fullDataScope AS fullDataScope
+        SELECT u.id AS userId, d.id AS departmentId, d.fullDataScope AS fullDataScope
         FROM User u LEFT JOIN u.department d
         WHERE u.username = :username AND u.active = true
         """)

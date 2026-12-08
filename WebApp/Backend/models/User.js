@@ -19,7 +19,7 @@ const userSchema = new mongoose.Schema({
     // (vẫn bị giới hạn trong các chức năng phòng ban được xem). Chỉ ghi qua /api/permissions/users/:id (admin).
     customPermissions: { type: Boolean, default: false },
     permissions: {
-        type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
+        type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean, scope: String }],
         default: undefined,
     },
     active: {

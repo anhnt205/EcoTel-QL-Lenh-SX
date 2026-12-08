@@ -193,6 +193,28 @@ class ReconciliationCreatorScopeTest {
                 .containsOnly("938", "940");
     }
 
+    /** 2026-12-08: "đối chiếu thì nhìn được dữ liệu nhập theo đầu xe" — Khai thác (phạm vi của tôi) thấy chuyến Vận tải của xe mình báo. */
+    @Test
+    void khaiThacThayVanTaiCuaDauXeMinhBao() {
+        Department vt3 = dept(3), kt = dept(7);
+        User toiKt = userIn(200, kt);
+        Device xe938 = device(938, vt3), xe940 = device(940, vt3);
+        Device mx20 = device(20, kt), mx21 = device(21, kt);
+        TransportReportTrip vt938 = transport(1, xe938, mx21, userIn(300, vt3)); // khác máy xúc → không ghép cặp
+        TransportReportTrip vt940 = transport(2, xe940, mx20, userIn(300, vt3));
+        ExcavationReportTrip kt938 = excavation(11, xe938, mx20, toiKt);
+        when(transportReportTripRepository.findForReconciliation(DATE, DATE, null, null)).thenReturn(List.of(vt938, vt940));
+        when(excavationReportTripRepository.findForReconciliation(DATE, DATE, null, null)).thenReturn(List.of(kt938));
+        ReconciliationSearchRequest req = new ReconciliationSearchRequest();
+        req.setFromDate(DATE);
+        req.setToDate(DATE);
+
+        login(AppUserDetails.builder().departmentId(7L).fullDataScope(true).localUserId(200L)
+                .dataScopes(Map.of("reconciliation", "own")));
+        assertThat(newService().vehicleSummary(req)).extracting(ReconciliationVehicleSummaryResponse::getVehicleCode)
+                .containsOnly("938"); // KT của mình + VT xe 938 (đầu xe mình báo); xe 940 ẩn
+    }
+
     private static void login(AppUserDetails.AppUserDetailsBuilder b) {
         AppUserDetails user = b.permissions(Map.of("reconciliation", PermissionDto.builder().r(true).build())).build();
         SecurityContextHolder.getContext().setAuthentication(

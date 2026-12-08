@@ -34,6 +34,11 @@ const AccessControlService = {
     const res = await api.put(`/permissions/departments/${departmentId}`, body);
     return res.data.data;
   },
+  /** Sao chép toàn bộ phân quyền (chức năng + chức vụ + quyền) của phòng ban nguồn sang phòng ban đích (2026-12-08). */
+  copyDepartment: async (targetId: string, sourceId: string): Promise<AccessDepartment> => {
+    const res = await api.post(`/permissions/departments/${targetId}/copy-from`, { sourceId });
+    return res.data.data;
+  },
   /** Cấp 2: quyền C/R/U/D của một chức vụ trong một phòng ban. */
   savePositionPermissions: async (
     departmentId: string,

@@ -101,9 +101,23 @@ class AppTokenFilterTest {
 
         assertThat(p.getDepartmentId()).isEqualTo(1L);
         assertThat(p.hasFullDataScope()).isTrue();   // nhập tự do giữ nguyên
-        assertThat(p.hasFullViewScope()).isFalse();
-        assertThat(p.canViewDepartment(1L)).isTrue();
-        assertThat(p.canViewDepartment(2L)).isFalse();
+        assertThat(p.viewScope("transport-reports")).isEqualTo("unit");
+    }
+
+    @Test
+    @DisplayName("2026-12-08: claim dataScopes theo resource (Phạm vi dữ liệu ở Phân quyền) + id tài khoản Thống kê cho mức 'của tôi'")
+    void dataScopesClaimPerResource() throws Exception {
+        org.mockito.Mockito.when(scopeResolver.resolve("nv01")).thenReturn(new PortalUserScopeResolver.Scope(1L, false, 55L));
+        authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 104, "fullDataScope", true,
+                "dataScopes", Map.of("transport-reports", "own", "excavation-reports", "unit", "reconciliation", "all"))));
+
+        AppUserDetails p = runFilterAndGetPrincipal();
+
+        assertThat(p.getLocalUserId()).isEqualTo(55L);
+        assertThat(p.getDepartmentId()).isEqualTo(1L);
+        assertThat(p.viewScope("transport-reports")).isEqualTo("own");
+        assertThat(p.viewScope("excavation-reports")).isEqualTo("unit");
+        assertThat(p.viewScope("reconciliation")).isEqualTo("all");
     }
 
     @Test
@@ -114,8 +128,7 @@ class AppTokenFilterTest {
 
         authenticateWithJwt(jwtWithClaims(Map.of("departmentId", 104, "fullDataScope", true)));
         AppUserDetails manager = runFilterAndGetPrincipal();
-        assertThat(manager.hasFullViewScope()).isTrue();
-        assertThat(manager.canViewDepartment(2L)).isTrue();
+        assertThat(manager.viewScope("transport-reports")).isEqualTo("all");
     }
 
     @Test

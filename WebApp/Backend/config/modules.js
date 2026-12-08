@@ -115,6 +115,14 @@ const MODULES = [
   m("models", "Mô hình xe", G_DPMM, ADM_DISP),
 ];
 
+// Phạm vi dữ liệu (2026-12-08, chủ dự án: "phân quyền thêm mục Phạm vi dữ liệu gồm option: Dữ liệu của chính người dùng,
+// Đơn vị của người dùng, Toàn bộ … cho từng module"): chỉ các module có dữ liệu CHUYẾN do người dùng nhập mới có phạm vi —
+// Thống kê lọc theo người nhập / đơn vị người nhập. Danh mục dùng chung và các trang Sản lượng ("thống kê thì theo thống kê")
+// không có phạm vi.
+const DATA_SCOPES = ["own", "unit", "all"];
+const DATA_SCOPE_MODULES = ["tk-entry-mining", "tk-entry-transport", "tk-reconciliation", "tk-trip-report"];
+for (const mod of MODULES) if (DATA_SCOPE_MODULES.includes(mod.key)) mod.dataScope = true;
+
 const MODULE_KEYS = MODULES.map((x) => x.key);
 const MODULE_BY_KEY = Object.fromEntries(MODULES.map((x) => [x.key, x]));
 
@@ -134,4 +142,4 @@ const TK_RESOURCES = [
 
 const isTkModule = (key) => key.startsWith("tk-");
 
-module.exports = { MODULES, MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES, isTkModule, ADM, ADM_DISP, ALL };
+module.exports = { MODULES, MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES, isTkModule, ADM, ADM_DISP, ALL, DATA_SCOPES, DATA_SCOPE_MODULES };

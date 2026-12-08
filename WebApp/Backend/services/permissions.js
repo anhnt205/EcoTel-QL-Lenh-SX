@@ -1,4 +1,11 @@
-const { MODULES, MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES } = require("../config/modules");
+const { MODULES, MODULE_KEYS, MODULE_BY_KEY, TK_RESOURCES, DATA_SCOPES, DATA_SCOPE_MODULES } = require("../config/modules");
+
+// Phạm vi dữ liệu (2026-12-08): own = Dữ liệu của chính người dùng, unit = Đơn vị của người dùng, all = Toàn bộ.
+// Gộp nhiều nguồn cho cùng 1 module/resource thì lấy phạm vi RỘNG nhất.
+const SCOPE_RANK = { own: 0, unit: 1, all: 2 };
+const widerScope = (a, b) => (!a ? b : !b ? a : SCOPE_RANK[a] >= SCOPE_RANK[b] ? a : b);
+/** Phạm vi khi CHƯA chọn: Nhân viên → đơn vị mình (2026-12-08), vai trò khác → toàn bộ (như trước). */
+const defaultDataScope = (user) => (user && user.role === "employee" ? "unit" : "all");
 
 // Quyền hiệu lực của người dùng theo mô hình 3 cấp: Phòng ban -> Chức vụ -> Tài khoản (xem config/modules.js).
 //
@@ -30,13 +37,17 @@ const idOf = (v) => (v && typeof v === "object" && v._id ? String(v._id) : v ? S
 // nơi tính quyền.
 const DEPARTMENT_ACCESS_POPULATE = { path: "department", select: "+positionGrants +officialPositionGrants" };
 
-/** Chuẩn hoá danh sách quyền: bỏ module lạ, gộp trùng, ép boolean, C/U/D => R. */
+/**
+ * Chuẩn hoá danh sách quyền: bỏ module lạ, gộp trùng, ép boolean, C/U/D => R. Giữ `scope` (Phạm vi dữ liệu) hợp lệ cho
+ * module có phạm vi (config/modules.js DATA_SCOPE_MODULES); module khác bỏ `scope`.
+ */
 const normalizeRows = (rows) => {
   const out = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || !MODULE_BY_KEY[row.module]) continue;
     const cur = out.get(row.module) || { ...NONE };
     for (const a of ACTIONS) cur[a] = cur[a] || row[a] === true;
+    if (MODULE_BY_KEY[row.module].dataScope && DATA_SCOPES.includes(row.scope)) cur.scope = widerScope(cur.scope, row.scope);
     out.set(row.module, cur);
   }
   const result = [];
@@ -150,6 +161,34 @@ const toTkPermissions = (eff) => {
   return perms;
 };
 
+/**
+ * Phạm vi XEM dữ liệu theo resource của Thống kê (claim `dataScopes` của token Thống kê, 2026-12-08):
+ *   { "transport-reports": "own"|"unit"|"all", "excavation-reports": …, "reconciliation": … }.
+ *  - admin (full): toàn bộ; chưa cấu hình (legacy): theo vai trò (defaultDataScope);
+ *  - custom: mỗi resource = phạm vi RỘNG nhất trong các module có phạm vi được quyền Xem điều khiển resource đó; module chưa
+ *    chọn phạm vi → mặc định theo vai trò.
+ */
+const toTkScopes = (eff, user) => {
+  const def = defaultDataScope(user);
+  const resources = [...new Set(DATA_SCOPE_MODULES.flatMap((k) => MODULE_BY_KEY[k].tk || []))];
+  const out = {};
+  for (const res of resources) {
+    if (eff.mode === "full") {
+      out[res] = "all";
+      continue;
+    }
+    let scope = null;
+    if (eff.mode === "custom") {
+      for (const key of DATA_SCOPE_MODULES) {
+        const f = eff.modules[key];
+        if (f && f.r && (MODULE_BY_KEY[key].tk || []).includes(res)) scope = widerScope(scope, f.scope || def);
+      }
+    }
+    out[res] = scope || def;
+  }
+  return out;
+};
+
 /** Có quyền xem ít nhất 1 màn Thống kê (mode custom/full). */
 const canAccessThongKeCustom = (eff) =>
   eff.mode === "full" ||
@@ -187,6 +226,8 @@ module.exports = {
   DEPARTMENT_ACCESS_POPULATE,
   hasModulePermission,
   toTkPermissions,
+  toTkScopes,
+  defaultDataScope,
   canAccessThongKeCustom,
   permissionsForClient,
   stripPermissionFields,

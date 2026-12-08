@@ -29,7 +29,7 @@ const departmentSchema = new mongoose.Schema({
                 _id: false,
                 position: { type: mongoose.Schema.Types.ObjectId, ref: 'Position', required: true },
                 permissions: {
-                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
+                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean, scope: String }],
                     default: undefined,
                 },
             },
@@ -46,7 +46,7 @@ const departmentSchema = new mongoose.Schema({
                 _id: false,
                 officialPosition: { type: mongoose.Schema.Types.ObjectId, ref: 'OfficialPosition', required: true },
                 permissions: {
-                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean }],
+                    type: [{ _id: false, module: String, c: Boolean, r: Boolean, u: Boolean, d: Boolean, scope: String }],
                     default: undefined,
                 },
             },

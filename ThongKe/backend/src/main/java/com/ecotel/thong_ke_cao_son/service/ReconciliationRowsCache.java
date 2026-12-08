@@ -189,10 +189,10 @@ public class ReconciliationRowsCache implements PostInsertEventListener, PostUpd
         return rows;
     }
 
-    /** Phạm vi dữ liệu của người xem: toàn bộ, hoặc theo đơn vị (dòng thấy được chỉ phụ thuộc đơn vị). */
+    /** Phạm vi dữ liệu Đối chiếu của người xem (2026-12-08: toàn bộ / đơn vị / của tôi) — dòng thấy được chỉ phụ thuộc phạm vi. */
     public static String scopeKey(AppUserDetails user) {
-        if (user == null || user.hasFullViewScope()) return "ALL";
-        return "D" + user.getDepartmentId();
+        if (user == null) return "ALL";
+        return DataScope.of(DataScope.RECONCILIATION, user).key();
     }
 
     static String keyOf(ReconciliationSearchRequest r, String scope) {

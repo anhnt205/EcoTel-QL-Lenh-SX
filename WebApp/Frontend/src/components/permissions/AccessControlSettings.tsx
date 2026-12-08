@@ -5,6 +5,10 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   InputAdornment,
   LinearProgress,
   List,
@@ -17,6 +21,7 @@ import {
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccessControlService, { AccessDepartment, AccessUser } from "../../services/accessControlService";
 import OfficialPositionService from "../../services/officialPositionService";
@@ -92,6 +97,58 @@ const PickList = ({
   );
 };
 
+/**
+ * Hộp chọn nguồn để SAO CHÉP phân quyền (2026-12-08, chủ dự án: "thêm tính năng copy phân quyền giữa các phòng ban và các
+ * chức vụ").
+ */
+const CopyFromDialog = ({
+  open,
+  title,
+  note,
+  options,
+  onClose,
+  onPick,
+  busy,
+}: {
+  open: boolean;
+  title: string;
+  note: React.ReactNode;
+  options: { id: string; label: string; sub?: string }[];
+  onClose: () => void;
+  onPick: (id: string) => void;
+  busy?: boolean;
+}) => {
+  const [picked, setPicked] = useState<{ id: string; label: string; sub?: string } | null>(null);
+  useEffect(() => {
+    if (open) setPicked(null);
+  }, [open]);
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle sx={{ fontWeight: 700 }}>{title}</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          {note}
+        </Typography>
+        <Autocomplete
+          options={options}
+          value={picked}
+          onChange={(_, v) => setPicked(v)}
+          getOptionLabel={(o) => (o.sub ? `${o.label} — ${o.sub}` : o.label)}
+          isOptionEqualToValue={(a, b) => a.id === b.id}
+          noOptionsText="Không có nguồn nào để sao chép"
+          renderInput={(params) => <TextField {...params} size="small" autoFocus placeholder="Chọn nguồn…" />}
+        />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Huỷ</Button>
+        <Button variant="contained" disabled={!picked || busy} onClick={() => picked && onPick(picked.id)}>
+          Sao chép
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const sameModules = (a: string[] | null, b: string[] | null) =>
   a === null || b === null ? a === b : sameSet(a, b);
@@ -145,6 +202,26 @@ const DepartmentTab = ({
     save.mutate();
   };
 
+  // Sao chép phân quyền từ phòng ban khác (2026-12-08)
+  const [copyOpen, setCopyOpen] = useState(false);
+  const copy = useMutation({
+    mutationFn: (sourceId: string) => AccessControlService.copyDepartment(dept!._id, sourceId),
+    onSuccess: (_, sourceId) => {
+      setCopyOpen(false);
+      queryClient.invalidateQueries({ queryKey: OVERVIEW_KEY });
+      const src = departments.find((d) => d._id === sourceId);
+      showSuccessAlert(`Đã sao chép phân quyền của "${src?.name ?? "phòng ban nguồn"}" sang "${dept?.name}"`);
+    },
+    onError: (e: any) => showErrorAlert(e?.response?.data?.message || e?.message || "Sao chép thất bại"),
+  });
+  const onCopy = async (sourceId: string) => {
+    const src = departments.find((d) => d._id === sourceId);
+    const r = await showConfirmAlert(
+      `Thay TOÀN BỘ phân quyền của "${dept?.name}" bằng của "${src?.name}" (chức năng được xem, chức vụ, quyền đã tick và phạm vi dữ liệu)?`,
+    );
+    if (r.isConfirmed) copy.mutate(sourceId);
+  };
+
   const posById = useMemo(() => Object.fromEntries(positions.map((p) => [p._id, p])), [positions]);
   const selectedPositions = positionIds.map((id) => posById[id]).filter(Boolean);
   const unconfigured = dept ? dept.positions.filter((p) => positionIds.includes(p.position) && !p.configured).length : 0;
@@ -169,10 +246,29 @@ const DepartmentTab = ({
                 {dept.name} <Typography component="span" color="text.secondary">({dept.code})</Typography>
               </Typography>
               {dirty && <Chip size="small" color="warning" label="Chưa lưu" />}
+              <Button variant="outlined" startIcon={<ContentCopyIcon />} disabled={copy.isPending} onClick={() => setCopyOpen(true)}>
+                Sao chép từ phòng ban…
+              </Button>
               <Button variant="contained" disabled={!dirty || save.isPending} onClick={confirmSave}>
                 Lưu phòng ban
               </Button>
             </Box>
+            <CopyFromDialog
+              open={copyOpen}
+              title={`Sao chép phân quyền sang "${dept.name}"`}
+              note={
+                <>
+                  Phòng ban <b>{dept.name}</b> sẽ nhận y hệt phân quyền của phòng ban được chọn: chức năng được xem, các chức vụ, quyền
+                  Thêm/Xem/Sửa/Xoá và Phạm vi dữ liệu của từng chức vụ. Cấu hình hiện tại của {dept.name} bị thay hẳn.
+                </>
+              }
+              options={departments
+                .filter((d) => d._id !== dept._id)
+                .map((d) => ({ id: d._id, label: d.name, sub: `${d.code} · ${d.positions.filter((p) => p.configured).length} chức vụ đã phân quyền` }))}
+              onClose={() => setCopyOpen(false)}
+              onPick={onCopy}
+              busy={copy.isPending}
+            />
 
             <Typography fontWeight={700} sx={{ mt: 2 }}>
               1. Chức năng phòng ban được xem
@@ -211,10 +307,42 @@ const DepartmentTab = ({
 
 // ───────────────────────── Tab 2: Chức vụ ─────────────────────────
 /** Một phòng ban của chức vụ: bảng tick C/R/U/D theo các chức năng phòng ban được xem. */
-const PositionInDepartment = ({ dept, positionId, positionName }: { dept: AccessDepartment; positionId: string; positionName: string }) => {
+const PositionInDepartment = ({
+  dept,
+  positionId,
+  positionName,
+  departments,
+  posName,
+}: {
+  dept: AccessDepartment;
+  positionId: string;
+  positionName: string;
+  departments: AccessDepartment[];
+  posName: Record<string, string>;
+}) => {
   const queryClient = useQueryClient();
   const grant = dept.positions.find((p) => p.position === positionId)!;
   const [rows, setRows] = useState<PermRow[]>(grant.permissions ?? []);
+
+  // Sao chép quyền từ một chức vụ (ở phòng ban bất kỳ) vào bản nháp — xem lại rồi bấm Lưu (2026-12-08)
+  const [copyOpen, setCopyOpen] = useState(false);
+  const copySources = departments.flatMap((d) =>
+    d.positions
+      .filter((p) => p.configured && !(d._id === dept._id && p.position === positionId))
+      .map((p) => ({ id: `${d._id}|${p.position}`, label: posName[p.position] ?? "?", sub: d.name, rows: p.permissions ?? [] })),
+  );
+  const onCopy = (id: string) => {
+    const src = copySources.find((s) => s.id === id);
+    if (!src) return;
+    const allowed = dept.allowedModules;
+    const next = src.rows.filter((r) => !Array.isArray(allowed) || allowed.includes(r.module)).map((r) => ({ ...r }));
+    const dropped = src.rows.length - next.length;
+    setRows(next);
+    setCopyOpen(false);
+    showSuccessAlert(
+      `Đã chép quyền của "${src.label}" (${src.sub}) vào bản nháp${dropped ? ` — bỏ ${dropped} chức năng ${dept.name} không được xem` : ""}. Bấm Lưu để áp dụng.`,
+    );
+  };
 
   const serverKey = JSON.stringify([dept.allowedModules, grant.permissions]);
   useEffect(() => {
@@ -257,6 +385,9 @@ const PositionInDepartment = ({ dept, positionId, positionName }: { dept: Access
           label={grant.configured ? "Đã phân quyền" : "Chưa phân quyền (theo vai trò cũ)"}
         />
         {dirty && <Chip size="small" color="warning" label="Chưa lưu" />}
+        <Button size="small" startIcon={<ContentCopyIcon fontSize="small" />} disabled={noModules} onClick={() => setCopyOpen(true)}>
+          Sao chép từ…
+        </Button>
         <Button size="small" disabled={!dirty} onClick={() => setRows(grant.permissions ?? [])}>
           Hoàn tác
         </Button>
@@ -269,6 +400,19 @@ const PositionInDepartment = ({ dept, positionId, positionName }: { dept: Access
       ) : (
         <PermissionMatrix value={rows} onChange={setRows} allowedKeys={dept.allowedModules} maxHeight={460} />
       )}
+      <CopyFromDialog
+        open={copyOpen}
+        title={`Sao chép quyền cho "${positionName}" ở ${dept.name}`}
+        note={
+          <>
+            Chép quyền Thêm/Xem/Sửa/Xoá và Phạm vi dữ liệu của một chức vụ khác (ở phòng ban bất kỳ) vào bảng bên dưới. Chức năng mà{" "}
+            {dept.name} không được xem sẽ bị bỏ. Xem lại rồi bấm <b>Lưu</b>.
+          </>
+        }
+        options={copySources}
+        onClose={() => setCopyOpen(false)}
+        onPick={onCopy}
+      />
     </Paper>
   );
 };
@@ -286,6 +430,7 @@ const PositionTab = ({
   const position = positions.find((p) => p._id === selectedId) ?? null;
 
   const deptsOf = (positionId: string) => departments.filter((d) => d.positions.some((p) => p.position === positionId));
+  const posName = useMemo(() => Object.fromEntries(positions.map((p) => [p._id, p.name])), [positions]);
   const items: NamedItem[] = positions.map((p) => {
     const n = deptsOf(p._id).length;
     return { _id: p._id, name: p.name, badge: n ? `${n} phòng ban` : undefined };
@@ -317,7 +462,14 @@ const PositionTab = ({
                   ban đó được xem.
                 </Typography>
                 {mine.map((d) => (
-                  <PositionInDepartment key={d._id} dept={d} positionId={position._id} positionName={position.name} />
+                  <PositionInDepartment
+                    key={d._id}
+                    dept={d}
+                    positionId={position._id}
+                    positionName={position.name}
+                    departments={departments}
+                    posName={posName}
+                  />
                 ))}
               </>
             )}

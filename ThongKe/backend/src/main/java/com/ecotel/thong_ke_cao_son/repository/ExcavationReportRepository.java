@@ -42,6 +42,27 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
             @Param("departmentId") Long departmentId,
             Pageable pageable);
 
+    /** Phạm vi "Dữ liệu của chính người dùng" (2026-12-08): phiếu có ít nhất 1 chuyến do {@code creatorId} nhập. */
+    @Query("""
+        SELECT r FROM ExcavationReport r
+        WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
+          AND (:excavatorIds IS NULL OR r.excavatorDevice.id IN :excavatorIds)
+          AND (:receivingLocationIds IS NULL OR r.receivingLocation.id IN :receivingLocationIds)
+          AND (:excavationFloors IS NULL OR r.excavationFloor IN :excavationFloors)
+          AND EXISTS (SELECT t.id FROM ExcavationReportTrip t WHERE t.excavationReport = r AND t.createdBy.id = :creatorId)
+        ORDER BY r.reportDate DESC, r.id DESC
+        """)
+    Page<ExcavationReport> searchByCreator(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("shiftIds") List<Long> shiftIds,
+            @Param("excavatorIds") List<Long> excavatorIds,
+            @Param("receivingLocationIds") List<Long> receivingLocationIds,
+            @Param("excavationFloors") List<String> excavationFloors,
+            @Param("creatorId") Long creatorId,
+            Pageable pageable);
+
     Optional<ExcavationReport> findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
             LocalDate reportDate, Long shiftId, Long excavatorDeviceId, Long employeeId);
 

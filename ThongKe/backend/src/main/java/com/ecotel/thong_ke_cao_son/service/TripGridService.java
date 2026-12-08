@@ -98,7 +98,7 @@ public class TripGridService {
 
     private Built transportBuilt(Request r) {
         DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
-        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope();
+        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope(DataScope.TRANSPORT);
         return cached(key, () -> {
             long t0 = System.nanoTime();
             List<Row> rows = new ArrayList<>();
@@ -137,7 +137,7 @@ public class TripGridService {
     private Built miningBuilt(Request r) {
         DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
         String key = "KT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|"
-                + ids(r.receivingLocationIds()) + "|" + (r.excavationFloors() == null ? "*" : new TreeSet<>(r.excavationFloors())) + "|" + scope();
+                + ids(r.receivingLocationIds()) + "|" + (r.excavationFloors() == null ? "*" : new TreeSet<>(r.excavationFloors())) + "|" + scope(DataScope.EXCAVATION);
         return cached(key, () -> {
             long t0 = System.nanoTime();
             List<Row> rows = new ArrayList<>();
@@ -194,8 +194,9 @@ public class TripGridService {
         return b;
     }
 
-    private static String scope() {
-        return ReconciliationRowsCache.scopeKey(SecurityUtils.currentUser());
+    /** Khoá cache theo Phạm vi dữ liệu của người xem (2026-12-08): người cùng khoá thấy đúng cùng tập chuyến. */
+    private static String scope(String resource) {
+        return DataScope.of(resource, SecurityUtils.currentUser()).key();
     }
 
     private static String ids(List<Long> ids) {

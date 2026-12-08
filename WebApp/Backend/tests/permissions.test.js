@@ -214,3 +214,43 @@ describe('Chức vụ ăn theo Chức danh (2026-11-30)', () => {
         expect(a.modules).toEqual(b.modules);
     });
 });
+
+describe('Phạm vi dữ liệu (2026-12-08): Dữ liệu của chính người dùng / Đơn vị / Toàn bộ', () => {
+    const { toTkScopes } = require('../services/permissions');
+    const scoped = (module, scope) => ({ module, c: true, r: true, u: true, d: false, scope });
+
+    test('normalizeRows giữ scope hợp lệ cho module có phạm vi, bỏ scope ở module khác / giá trị lạ, gộp trùng lấy rộng nhất', () => {
+        const out = normalizeRows([
+            scoped('tk-entry-transport', 'own'),
+            scoped('tk-entry-transport', 'unit'),
+            scoped('tk-entry-mining', 'xyz'),
+            { module: 'orders', r: true, scope: 'own' },
+        ]);
+        const by = Object.fromEntries(out.map((r) => [r.module, r]));
+        expect(by['tk-entry-transport'].scope).toBe('unit');
+        expect(by['tk-entry-mining'].scope).toBeUndefined();
+        expect(by.orders.scope).toBeUndefined();
+    });
+
+    test('token: phạm vi theo resource lấy từ module; chưa chọn thì Nhân viên → đơn vị, vai trò khác → toàn bộ', () => {
+        const rows = [scoped('tk-entry-transport', 'own'), scoped('tk-reconciliation', 'all'), row('tk-entry-mining', false, true, false, false)];
+        const emp = withGrant(rows, null, { role: 'employee' });
+        expect(toTkScopes(effectivePermissions(emp), emp)).toEqual({
+            'transport-reports': 'own', 'excavation-reports': 'unit', reconciliation: 'all',
+        });
+        const mgr = withGrant(rows, null, { role: 'manager' });
+        expect(toTkScopes(effectivePermissions(mgr), mgr)['excavation-reports']).toBe('all');
+    });
+
+    test('Đối chiếu + Báo chuyến cùng resource → lấy phạm vi rộng nhất; admin luôn toàn bộ', () => {
+        const u = withGrant([scoped('tk-reconciliation', 'own'), scoped('tk-trip-report', 'unit')], null, { role: 'employee' });
+        expect(toTkScopes(effectivePermissions(u), u).reconciliation).toBe('unit');
+        const adm = usr({ role: 'admin' });
+        expect(Object.values(toTkScopes(effectivePermissions(adm), adm))).toEqual(['all', 'all', 'all']);
+    });
+
+    test('danh sách module: chỉ module dữ liệu chuyến có Phạm vi dữ liệu', () => {
+        const keys = MODULE_KEYS.filter((k) => MODULE_BY_KEY[k].dataScope);
+        expect(keys.sort()).toEqual(['tk-entry-mining', 'tk-entry-transport', 'tk-reconciliation', 'tk-trip-report']);
+    });
+});

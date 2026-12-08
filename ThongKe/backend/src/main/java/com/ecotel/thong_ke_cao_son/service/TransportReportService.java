@@ -89,43 +89,55 @@ public class TransportReportService {
         assertDepartmentAccess(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
     }
 
-    /** Chặn XEM phiếu của đơn vị khác — tài khoản Nhân viên chỉ xem dữ liệu mình/đơn vị mình nhập (2026-12-08). */
+    /** Chặn XEM phiếu ngoài Phạm vi dữ liệu (2026-12-08): thấy được khi có ít nhất 1 chuyến trong phạm vi. */
     private void assertReportView(TransportReport report) {
-        User creator = report.getTrips() == null ? null : report.getTrips().stream()
-                .map(TransportReportTrip::getCreatedBy).filter(Objects::nonNull).findFirst().orElse(null);
-        assertDepartmentView(TripOwnership.scopeDepartmentId(creator, report.getVehicle().getDepartment()));
+        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        var fallback = report.getVehicle().getDepartment();
+        boolean ok = report.getTrips() == null || report.getTrips().isEmpty()
+                ? scope.allows(null, fallback)
+                : report.getTrips().stream().anyMatch(t -> scope.allows(t.getCreatedBy(), fallback));
+        if (!ok) throw new ForbiddenException("Không có quyền xem dữ liệu Vận tải này (ngoài phạm vi dữ liệu của bạn)");
     }
 
-    private void assertDepartmentView(Long targetDepartmentId) {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null || !user.canViewDepartment(targetDepartmentId)) {
-            throw new ForbiddenException("Không có quyền xem dữ liệu Vận tải của đơn vị khác");
+    private void assertTripView(TransportReportTrip trip) {
+        if (!DataScope.of(DataScope.TRANSPORT).allows(trip.getCreatedBy(), trip.getTransportReport().getVehicle().getDepartment())) {
+            throw new ForbiddenException("Không có quyền xem chuyến Vận tải này (ngoài phạm vi dữ liệu của bạn)");
         }
     }
 
-    /**
-     * null = full-scope thật, KHÔNG lọc. Quality Gate lượt 3 của Codex
-     * (2026-09-10) — sửa lỗi thật ở lượt trước: trước đây user null hoặc
-     * scoped-nhưng-chưa-gán-đơn-vị cũng trả null giống full-scope, khiến
-     * {@code getById} fail-closed (chặn) trong khi {@code search}/
-     * {@code export} lại fail-open (thấy hết) cho ĐÚNG những tài khoản đó —
-     * tạo đường vòng qua search/export để lách chặn ở getById. Giờ CHỈ
-     * full-scope thật mới trả null; mọi trường hợp khác ném
-     * {@link ForbiddenException} NGAY, khớp đúng {@code assertDepartmentAccess}.
-     */
-    private Long currentScopeDepartmentId() {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null) {
-            throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
-        }
-        if (user.hasFullViewScope()) { // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình (AppUserDetails.ownUnitView)
-            return null;
-        }
-        if (user.getDepartmentId() == null) {
-            throw new ForbiddenException("Tài khoản chưa gán đơn vị — không có quyền xem dữ liệu Vận tải");
-        }
-        return user.getDepartmentId();
+    /** Ids phiếu theo Phạm vi dữ liệu: "của tôi" lọc theo người nhập, "đơn vị" theo đơn vị người nhập. */
+    private Page<Long> scopedIds(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds,
+                                 DataScope scope, Pageable pageable) {
+        return scope.creatorFilter() != null
+                ? transportReportRepository.searchIdsByCreator(fromDate, toDate, shiftIds, deviceIds, scope.creatorFilter(), pageable)
+                : transportReportRepository.searchIds(fromDate, toDate, shiftIds, deviceIds, scope.departmentFilter(), pageable);
     }
+
+    /** Bỏ khỏi phiếu (bản trả về) các chuyến ngoài phạm vi — phiếu có chuyến của nhiều người nhập. */
+    private static TransportReportResponse keepInScope(TransportReportResponse resp, TransportReport report, DataScope scope) {
+        if (scope.isAll() || resp.getTrips() == null || report.getTrips() == null) return resp;
+        Map<Long, User> creatorById = new HashMap<>();
+        report.getTrips().forEach(t -> creatorById.put(t.getId(), t.getCreatedBy()));
+        var fallback = report.getVehicle().getDepartment();
+        resp.getTrips().removeIf(t -> !scope.allows(creatorById.get(t.getId()), fallback)); // MapStruct trả ArrayList
+        return resp;
+    }
+
+    /** Id các chuyến trong Phạm vi dữ liệu của người đang đăng nhập (xuất Excel); null = phạm vi Toàn bộ, không cần lọc. */
+    public java.util.Set<Long> tripIdsInScope(List<TransportReport> reports) {
+        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        if (scope.isAll()) return null;
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (TransportReport r : reports) {
+            for (TransportReportTrip t : r.getTrips()) {
+                if (scope.allows(t.getCreatedBy(), r.getVehicle().getDepartment())) ids.add(t.getId());
+            }
+        }
+        return ids;
+    }
+
+    // Lọc XEM (tìm/bảng/xuất) theo DataScope — fail-closed như cũ (Quality Gate lượt 3 của Codex, 2026-09-10): tài khoản
+    // không xác định / chưa gán đơn vị mà phạm vi là "đơn vị" → 403 ngay, không bao giờ "không lọc".
 
     /** Khoá sổ hằng tháng (2026-11-30) — tiêm qua setter để test đơn vị cũ không phải đổi; null thì bỏ qua. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -245,8 +257,8 @@ public class TransportReportService {
                                                        List<Long> shiftIds, List<Long> deviceIds,
                                                        Pageable pageable) {
         DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
-        Page<Long> idPage = transportReportRepository.searchIds(
-                fromDate, toDate, shiftIds, deviceIds, currentScopeDepartmentId(), pageable);
+        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        Page<Long> idPage = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, pageable);
         List<TransportReport> reports = transportReportRepository.findAllByIdWithDetails(idPage.getContent());
 
         // Giữ đúng thứ tự theo idPage (JPA IN không đảm bảo thứ tự trả về)
@@ -256,7 +268,7 @@ public class TransportReportService {
         List<TransportReportResponse> content = idPage.getContent().stream()
                 .map(reportById::get)
                 .filter(Objects::nonNull)
-                .map(r -> markCanModify(transportReportMapper.toResponse(r), r, me))
+                .map(r -> keepInScope(markCanModify(transportReportMapper.toResponse(r), r, me), r, scope))
                 .toList();
 
         return PageResponse.from(new PageImpl<>(content, pageable, idPage.getTotalElements()));
@@ -269,14 +281,14 @@ public class TransportReportService {
     @Transactional(readOnly = true)
     public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds) {
         DateRangeGuard.requireBounded(fromDate, toDate);
-        List<Long> ids = transportReportRepository.searchIds(
-                fromDate, toDate, shiftIds, deviceIds, currentScopeDepartmentId(), Pageable.unpaged()).getContent();
+        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        List<Long> ids = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, Pageable.unpaged()).getContent();
         if (ids.isEmpty()) return List.of();
         List<GridSource> out = new ArrayList<>();
         for (TransportReport r : transportReportRepository.findAllByIdWithDetails(ids)) {
             Map<Long, Long> creators = new HashMap<>();
             r.getTrips().forEach(t -> creators.put(t.getId(), t.getCreatedBy() != null ? t.getCreatedBy().getId() : null));
-            out.add(new GridSource(transportReportMapper.toResponse(r), creators));
+            out.add(new GridSource(keepInScope(transportReportMapper.toResponse(r), r, scope), creators));
         }
         return out;
     }
@@ -294,8 +306,10 @@ public class TransportReportService {
     @Transactional(readOnly = true)
     public List<TransportReport> findAllForExport(LocalDate fromDate, LocalDate toDate,
                                                   List<Long> shiftIds, List<Long> deviceIds) {
-        List<Long> ids = transportReportRepository.searchAllIds(
-                fromDate, toDate, shiftIds, deviceIds, currentScopeDepartmentId());
+        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        List<Long> ids = scope.creatorFilter() != null
+                ? scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, Pageable.unpaged()).getContent()
+                : transportReportRepository.searchAllIds(fromDate, toDate, shiftIds, deviceIds, scope.departmentFilter());
         return transportReportRepository.findAllByIdWithDetails(ids);
     }
 
@@ -413,8 +427,7 @@ public class TransportReportService {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
-        assertDepartmentView(TripOwnership.scopeDepartmentId(trip.getCreatedBy(),
-                trip.getTransportReport().getVehicle().getDepartment()));
+        assertTripView(trip);
         TransportReportTripResponse response = transportReportMapper.toTripResponse(trip);
 
         // Chuyến đang bị yêu cầu sửa thì kèm luôn ghi chú Thống kê đã gửi, để

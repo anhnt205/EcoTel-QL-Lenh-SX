@@ -178,7 +178,9 @@ public class TransportReportController {
             @RequestParam(required = false) List<Long> deviceIds) {
 
         List<TransportReport> reports = transportReportService.findAllForExport(fromDate, toDate, shiftIds, deviceIds);
-        byte[] excelBytes = transportReportExcelExporter.export(reports);
+        java.util.Set<Long> inScope = transportReportService.tripIdsInScope(reports); // Phạm vi dữ liệu (2026-12-08)
+        byte[] excelBytes = inScope == null ? transportReportExcelExporter.export(reports)
+                : transportReportExcelExporter.export(reports, inScope);
 
         String filename = "bao-cao-van-tai_" + fromDate + "_" + toDate + ".xlsx";
         String encodedFilename = URLEncoder.encode(filename, StandardCharsets.UTF_8).replace("+", "%20");
@@ -199,6 +201,8 @@ public class TransportReportController {
         // 2026-12-07: không tick chuyến nào = file TRỐNG chỉ có tiêu đề → khỏi đọc dữ liệu
         List<TransportReport> reports = ids.isEmpty() ? List.of()
                 : transportReportService.findAllForExport(request.fromDate(), request.toDate(), null, null);
+        java.util.Set<Long> inScope = transportReportService.tripIdsInScope(reports);
+        if (inScope != null) ids.retainAll(inScope);
         byte[] excelBytes = transportReportExcelExporter.export(reports, ids);
         String filename = "bao-cao-van-tai_da-chon.xlsx";
         return ResponseEntity.ok()

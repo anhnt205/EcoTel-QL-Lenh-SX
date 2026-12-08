@@ -77,13 +77,13 @@ public class ReconciliationService {
         excavationTrips.forEach(et -> eBy.computeIfAbsent(buildExcavationKey(et), k -> new ArrayList<>()).add(et));
         Set<String> keys = new LinkedHashSet<>(tBy.keySet());
         keys.addAll(eBy.keySet());
-        Set<String> myVehicles = myVehicleShiftKeys(transportTrips);
+        Set<String> myVehicles = myVehicleShiftKeys(transportTrips, excavationTrips);
 
         List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse> out = new ArrayList<>();
         for (String key : keys) {
             List<TransportReportTrip> ts = tBy.getOrDefault(key, List.of());
             List<ExcavationReportTrip> es = eBy.getOrDefault(key, List.of());
-            boolean visible = ts.stream().anyMatch(t -> canSeeRow(t, null)) || es.stream().anyMatch(e -> canSeeRow(null, e, myVehicles));
+            boolean visible = ts.stream().anyMatch(t -> canSeeRow(t, null, myVehicles)) || es.stream().anyMatch(e -> canSeeRow(null, e, myVehicles));
             if (!visible) continue;
             Integer tSum = ts.isEmpty() ? null : ts.stream().mapToInt(t -> t.getTripCount() == null ? 0 : t.getTripCount()).sum();
             Integer eSum = es.isEmpty() ? null : es.stream().mapToInt(e -> e.getTripCount() == null ? 0 : e.getTripCount()).sum();
@@ -206,7 +206,7 @@ public class ReconciliationService {
         allKeys.addAll(transportByKey.keySet());
         allKeys.addAll(excavationByKey.keySet());
 
-        Set<String> myVehicles = myVehicleShiftKeys(transportTrips);
+        Set<String> myVehicles = myVehicleShiftKeys(transportTrips, excavationTrips);
         for (String key : allKeys) {
             List<TransportReportTrip> tGroup = transportByKey.getOrDefault(key, List.of());
             List<ExcavationReportTrip> eGroup = excavationByKey.getOrDefault(key, List.of());
@@ -416,15 +416,24 @@ public class ReconciliationService {
      * ghép được cặp (khác máy xúc).
      */
     private boolean canSeeRow(TransportReportTrip tt, ExcavationReportTrip et, Set<String> myVehicleShiftKeys) {
-        AppUserDetails user = SecurityUtils.currentUser();
-        // 2026-12-08: theo phạm vi XEM — tài khoản Nhân viên chỉ thấy dòng có chuyến của mình/đơn vị mình (AppUserDetails.ownUnitView)
-        if (user == null || user.hasFullViewScope()) {
+        // 2026-12-08: theo Phạm vi dữ liệu của mục Đối chiếu (của tôi / đơn vị / toàn bộ — cấu hình ở Phân quyền), và
+        // "đối chiếu thì nhìn được dữ liệu nhập theo đầu xe": chuyến (bên nào cũng vậy) cùng ngày/ca/đầu xe với chuyến
+        // trong phạm vi của mình cũng hiện để đối chiếu.
+        DataScope scope = reconciliationScope();
+        if (scope == null || scope.isAll()) {
             return true;
         }
-        boolean transportOk = tt != null && user.canViewDepartment(transportDepartmentId(tt));
-        boolean excavationOk = et != null && (user.canViewDepartment(excavationDepartmentId(et))
+        boolean transportOk = tt != null && (scope.allows(tt.getCreatedBy(), tt.getTransportReport().getVehicle().getDepartment())
+                || myVehicleShiftKeys.contains(vehicleShiftKey(tt)));
+        boolean excavationOk = et != null && (scope.allows(et.getCreatedBy(), et.getExcavationReport().getExcavatorDevice().getDepartment())
                 || myVehicleShiftKeys.contains(vehicleShiftKey(et)));
         return transportOk || excavationOk;
+    }
+
+    /** Phạm vi XEM của mục Đối chiếu; null = không có người đăng nhập (việc nền như tự duyệt) → không lọc. */
+    private static DataScope reconciliationScope() {
+        AppUserDetails user = SecurityUtils.currentUser();
+        return user == null ? null : DataScope.of(DataScope.RECONCILIATION, user);
     }
 
     /** Đơn vị của chuyến Vận tải: đơn vị người nhập (2026-12-03), chuyến cũ chưa ghi người nhập → đơn vị của xe. */
@@ -447,14 +456,27 @@ public class ReconciliationService {
         return h.getReportDate() + "_" + h.getShift().getId() + "_" + (et.getVehicle() != null ? et.getVehicle().getId() : null);
     }
 
-    /** (ngày_ca_số xe) đơn vị người đang đăng nhập đã báo Vận tải — tài khoản thấy toàn bộ thì không cần (trả rỗng). */
+    /** (ngày_ca_số xe) của các chuyến Vận tải trong phạm vi người đang đăng nhập — phạm vi Toàn bộ thì không cần (rỗng). */
     private Set<String> myVehicleShiftKeys(List<TransportReportTrip> transportTrips) {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null || user.hasFullViewScope()) return Set.of();
-        return transportTrips.stream()
-                .filter(t -> user.canViewDepartment(transportDepartmentId(t)))
-                .map(ReconciliationService::vehicleShiftKey)
-                .collect(Collectors.toSet());
+        return myVehicleShiftKeys(transportTrips, List.of());
+    }
+
+    /**
+     * (ngày_ca_đầu xe) của các chuyến Vận tải VÀ Khai thác nằm trong phạm vi người đang đăng nhập (2026-12-08, "đối chiếu thì
+     * nhìn được dữ liệu nhập theo đầu xe") — phạm vi Toàn bộ thì rỗng (không cần).
+     */
+    private Set<String> myVehicleShiftKeys(List<TransportReportTrip> transportTrips, List<ExcavationReportTrip> excavationTrips) {
+        DataScope scope = reconciliationScope();
+        if (scope == null || scope.isAll()) return Set.of();
+        Set<String> keys = new HashSet<>();
+        transportTrips.stream()
+                .filter(t -> scope.allows(t.getCreatedBy(), t.getTransportReport().getVehicle().getDepartment()))
+                .forEach(t -> keys.add(vehicleShiftKey(t)));
+        excavationTrips.stream()
+                .filter(e -> e.getVehicle() != null
+                        && scope.allows(e.getCreatedBy(), e.getExcavationReport().getExcavatorDevice().getDepartment()))
+                .forEach(e -> keys.add(vehicleShiftKey(e)));
+        return keys;
     }
 
     private void assertTransportTripAccess(TransportReportTrip trip) {
@@ -886,7 +908,7 @@ public class ReconciliationService {
         if (!eIds.isEmpty()) {
             reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(eIds).forEach(d -> dByE.put(d.getExcavationReportTrip().getId(), d));
         }
-        Set<String> mine = myVehicleShiftKeys(new ArrayList<>(tById.values()));
+        Set<String> mine = myVehicleShiftKeys(new ArrayList<>(tById.values()), new ArrayList<>(eById.values()));
         Set<LocalDate> dates = new TreeSet<>();
         for (ManualApproveRow row : rows) {
             TransportReportTrip t = row.transportReportTripId() == null ? null : tById.get(row.transportReportTripId());
@@ -1164,7 +1186,7 @@ public class ReconciliationService {
         }
         String problem = mergeProblem(ts, es, true);
         if (problem != null) throw new BadRequestException(problem);
-        Set<String> mine = myVehicleShiftKeys(ts);
+        Set<String> mine = myVehicleShiftKeys(ts, es);
         for (TransportReportTrip t : ts) {
             if (!canSeeRow(t, null, mine)) throw new ForbiddenException("Không có quyền với chuyến Vận tải của đơn vị khác");
         }

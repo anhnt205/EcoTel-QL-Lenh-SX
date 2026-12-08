@@ -46,6 +46,7 @@ class PortalUserScopeResolverTest {
 
     private static UserScopeView view(Long departmentId, Boolean fullDataScope) {
         return new UserScopeView() {
+            @Override public Long getUserId() { return null; }
             @Override public Long getDepartmentId() { return departmentId; }
             @Override public Boolean getFullDataScope() { return fullDataScope; }
         };

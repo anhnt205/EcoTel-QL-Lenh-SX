@@ -37,19 +37,30 @@ public class AppUserDetails implements UserDetails {
      * XEM; phần NHẬP vẫn theo {@link #fullDataScope} ("cho phép nhập tự do", 2026-12-01) và luật "ai nhập người đó sửa".
      */
     private Boolean ownUnitView;
+    /**
+     * Phạm vi XEM theo resource (2026-12-08, chủ dự án: "phân quyền thêm mục Phạm vi dữ liệu gồm option: Dữ liệu của chính
+     * người dùng, Đơn vị của người dùng, Toàn bộ … cho từng module"): {@code "transport-reports" -> "own"|"unit"|"all"}.
+     * Do Điều phối cấp theo cấu hình Phân quyền (claim {@code dataScopes}). Thiếu resource → theo {@link #ownUnitView}.
+     */
+    private Map<String, String> dataScopes;
+    /** Id tài khoản Thống kê của người đăng nhập (tra theo username) — cần cho phạm vi "own". */
+    private Long localUserId;
 
     public boolean hasFullDataScope() {
         return Boolean.TRUE.equals(fullDataScope);
     }
 
-    /** Thấy dữ liệu của mọi đơn vị (đọc/tìm/xuất/Đối chiếu). */
-    public boolean hasFullViewScope() {
-        return hasFullDataScope() && !Boolean.TRUE.equals(ownUnitView);
-    }
-
-    /** Được XEM dữ liệu thuộc đơn vị {@code targetDepartmentId} (đơn vị người nhập) không. */
-    public boolean canViewDepartment(Long targetDepartmentId) {
-        return hasFullViewScope() || (departmentId != null && departmentId.equals(targetDepartmentId));
+    /**
+     * Phạm vi XEM dữ liệu của {@code resource}: "own" (chuyến mình nhập), "unit" (chuyến người cùng đơn vị nhập) hoặc "all".
+     * Tài khoản không có {@link #fullDataScope} không bao giờ rộng hơn "unit" (đăng nhập cục bộ, đơn vị không "thấy toàn bộ").
+     * Giá trị lạ → "unit" (an toàn).
+     */
+    public String viewScope(String resource) {
+        String s = dataScopes == null ? null : dataScopes.get(resource);
+        if (s == null) s = Boolean.TRUE.equals(ownUnitView) ? "unit" : "all";
+        if (!"own".equals(s) && !"unit".equals(s) && !"all".equals(s)) s = "unit";
+        if (!hasFullDataScope() && "all".equals(s)) return "unit";
+        return s;
     }
 
     /**

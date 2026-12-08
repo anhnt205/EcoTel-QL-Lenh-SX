@@ -8,12 +8,23 @@ import { HIDDEN_MODULES } from "../config/features";
 
 export type PermAction = "c" | "r" | "u" | "d";
 
+/** Phạm vi dữ liệu (2026-12-08): của chính người dùng / đơn vị của người dùng / toàn bộ. */
+export type DataScope = "own" | "unit" | "all";
+
+export const DATA_SCOPE_OPTIONS: { value: DataScope; label: string }[] = [
+  { value: "own", label: "Dữ liệu của chính người dùng" },
+  { value: "unit", label: "Đơn vị của người dùng" },
+  { value: "all", label: "Toàn bộ" },
+];
+
 export interface PermRow {
   module: string;
   c: boolean;
   r: boolean;
   u: boolean;
   d: boolean;
+  /** chỉ có ở module có Phạm vi dữ liệu; không có = mặc định (Nhân viên: đơn vị, vai trò khác: toàn bộ) */
+  scope?: DataScope;
 }
 
 export interface ModuleDef {
@@ -22,6 +33,8 @@ export interface ModuleDef {
   group: string;
   /** vai trò thấy module khi chưa cấu hình quyền mới (hành vi cũ) */
   legacy: string[];
+  /** module có cột Phạm vi dữ liệu */
+  dataScope?: boolean;
 }
 
 export const permissionMode = (user: any): "full" | "custom" | "legacy" =>

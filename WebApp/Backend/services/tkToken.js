@@ -1,6 +1,6 @@
 const jwt = require("jsonwebtoken");
 const { TK_RESOURCES } = require("../config/modules");
-const { effectivePermissions, toTkPermissions, canAccessThongKeCustom } = require("./permissions");
+const { effectivePermissions, toTkPermissions, toTkScopes, canAccessThongKeCustom } = require("./permissions");
 
 // Đăng nhập MỘT LẦN ở Điều phối: sau khi người dùng đã đăng nhập Điều phối, backend
 // Điều phối cấp cho khung Thống kê một token mà Thống kê chấp nhận, nên khung nhúng
@@ -93,6 +93,8 @@ function buildTkClaims(user, nowSec = Math.floor(Date.now() / 1000), appCode = "
     // 2026-12-08 (chủ dự án: "account phân quyền nhân viên thì chỉ nhìn được dữ liệu mình nhập/người trong đơn vị mình nhập
     // thôi"): vai trò Nhân viên chỉ XEM dữ liệu do mình/người cùng đơn vị nhập; vẫn nhập tự do như trên. Vai trò khác thấy hết.
     ownUnitView: user.role === "employee",
+    // 2026-12-08: Phạm vi dữ liệu theo cấu hình Phân quyền (Dữ liệu của chính người dùng / Đơn vị / Toàn bộ) cho từng module
+    dataScopes: toTkScopes(effectivePermissions(user), user),
     iat: nowSec,
     exp: nowSec + TTL_SECONDS,
   };

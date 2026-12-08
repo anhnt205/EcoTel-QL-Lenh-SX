@@ -110,11 +110,12 @@ public class QuickProductionService {
     // chuyến. Không bọc giao dịch: mỗi lần tra có giao dịch riêng; quan hệ LAZY vẫn nạp nhờ open-in-view của request.
     public Result transport(LocalDate from, LocalDate to) {
         LocalDate[] r = range(from, to);
-        Long scopeDept = scopeDepartmentId();
+        com.ecotel.thong_ke_cao_son.service.DataScope scope = com.ecotel.thong_ke_cao_son.service.DataScope.of(
+                com.ecotel.thong_ke_cao_son.service.DataScope.TRANSPORT); // Phạm vi dữ liệu (2026-12-08)
         List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
                 .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
-                .filter(t -> scopeDept == null || scopeDept.equals(TripOwnership.scopeDepartmentId(t.getCreatedBy(),
-                        t.getTransportReport().getVehicle() != null ? t.getTransportReport().getVehicle().getDepartment() : null)))
+                .filter(t -> scope.allows(t.getCreatedBy(),
+                        t.getTransportReport().getVehicle() != null ? t.getTransportReport().getVehicle().getDepartment() : null))
                 .toList();
         return TripBaseCalculator.withMemo(() -> compute(trips));
     }
@@ -179,12 +180,13 @@ public class QuickProductionService {
     // KHÔNG @Transactional — cùng lý do với transport() (lỗi tra danh mục không được huỷ cả lượt).
     public Result mining(LocalDate from, LocalDate to) {
         LocalDate[] r = range(from, to);
-        Long scopeDept = scopeDepartmentId();
+        com.ecotel.thong_ke_cao_son.service.DataScope scope = com.ecotel.thong_ke_cao_son.service.DataScope.of(
+                com.ecotel.thong_ke_cao_son.service.DataScope.EXCAVATION); // Phạm vi dữ liệu (2026-12-08)
         List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips =
                 excavationTripRepository.findForReconciliation(r[0], r[1], null, null).stream()
-                        .filter(t -> scopeDept == null || scopeDept.equals(TripOwnership.scopeDepartmentId(t.getCreatedBy(),
+                        .filter(t -> scope.allows(t.getCreatedBy(),
                                 t.getExcavationReport().getExcavatorDevice() != null
-                                        ? t.getExcavationReport().getExcavatorDevice().getDepartment() : null)))
+                                        ? t.getExcavationReport().getExcavatorDevice().getDepartment() : null))
                         .toList();
         return computeMining(trips);
     }
@@ -298,13 +300,4 @@ public class QuickProductionService {
         return a != null && !a.isBlank() ? a.trim() : b;
     }
 
-    private static Long scopeDepartmentId() {
-        AppUserDetails user = SecurityUtils.currentUser();
-        if (user == null) throw new ForbiddenException("Không xác định được tài khoản đăng nhập");
-        if (user.hasFullViewScope()) return null; // 2026-12-08: tài khoản Nhân viên chỉ xem đơn vị mình
-        if (user.getDepartmentId() == null) {
-            throw new ForbiddenException("Tài khoản chưa gán đơn vị — không có quyền xem dữ liệu Vận tải");
-        }
-        return user.getDepartmentId();
-    }
 }
