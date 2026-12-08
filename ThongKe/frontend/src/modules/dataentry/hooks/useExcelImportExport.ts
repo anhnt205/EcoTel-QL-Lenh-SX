@@ -6,6 +6,8 @@ export interface ExcelImportResultData {
   totalRows?: number;
   successReportCount?: number;
   errorRowCount?: number;
+  addedTripCount?: number;
+  skippedTripCount?: number;
   errors?: string[];
 }
 
@@ -61,16 +63,16 @@ export function useExcelImportExport({
       const data = response.data;
 
       if (data) {
-        if (data.errorRowCount && data.errorRowCount > 0 && data.errors && data.errors.length > 0) {
+        // 2026-12-09: nhập Excel chỉ THÊM chuyến chưa có — báo rõ thêm bao nhiêu, bỏ qua bao nhiêu dòng đã có
+        const summary = `Đã thêm ${data.addedTripCount ?? 0} chuyến từ file "${file.name}"` +
+          (data.skippedTripCount ? `; ${data.skippedTripCount} dòng đã có sẵn nên bỏ qua` : "");
+        if (data.errors && data.errors.length > 0) {
           toast.warning(
-            `Nhập dữ liệu hoàn tất! Thành công: ${data.successReportCount ?? 0}/${data.totalRows ?? 0} báo cáo. Có ${data.errorRowCount} dòng lỗi:\n${data.errors.slice(0, 3).join("\n")}${data.errors.length > 3 ? "\n..." : ""}`,
-            { id: toastId, duration: 6000 },
+            `${summary}. ${data.errorRowCount ?? data.errors.length} dòng lỗi:\n${data.errors.slice(0, 5).join("\n")}${data.errors.length > 5 ? "\n…" : ""}`,
+            { id: toastId, duration: 15000, style: { whiteSpace: "pre-line" } },
           );
         } else {
-          toast.success(
-            `Đã nạp thành công ${data.successReportCount ?? 0}/${data.totalRows ?? 0} báo cáo từ file "${file.name}"!`,
-            { id: toastId },
-          );
+          toast.success(`${summary}.`, { id: toastId, duration: 6000 });
         }
       } else {
         toast.success(`Đã nạp dữ liệu từ file "${file.name}" thành công!`, {

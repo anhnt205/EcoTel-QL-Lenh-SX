@@ -27,7 +27,9 @@ public class TransportReportExcelExporter {
             "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Nhóm tầng nhận tải",
             "Tầng dỡ tải", "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)",
             "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)", "Nơi dỡ tải", "Loại hàng", "Nhóm hàng",
-            "Số chuyến", "Mức tải"
+            "Số chuyến", "Mức tải",
+            // 2026-12-09: các ô còn lại của form (thêm ở CUỐI để không đổi chỗ cột cũ)
+            "Ca xe", "Nâng tải bình quân", "KL qua cân (tấn)", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi"
     };
 
     private static final int[] COLUMN_WIDTHS = {
@@ -38,7 +40,8 @@ public class TransportReportExcelExporter {
             16, 12, 16, 12, 14,
             14, 16, 16,
             16, 12, 16, 16, 16,
-            10, 14
+            10, 14,
+            8, 14, 14, 14, 14, 10
     };
 
     // vị trí (0-based) các cột chọn danh mục trong HEADERS
@@ -164,6 +167,12 @@ public class TransportReportExcelExporter {
         setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
         setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
         setText(row, c++, loadLevelLabel(trip.getLoadLevel()), dataStyle);
+        setNumeric(row, c++, trip.getVehicleShift() != null ? trip.getVehicleShift().intValue() : null, numericDataStyle);
+        setNumeric(row, c++, dbl(trip.getAverageLift()), numericDataStyle);
+        setNumeric(row, c++, dbl(trip.getWeighedWeightTon()), numericDataStyle);
+        setNumeric(row, c++, dbl(trip.getProvisionalModel()), numericDataStyle);
+        setNumeric(row, c++, dbl(trip.getProvisionalDensity()), numericDataStyle);
+        setNumeric(row, c++, dbl(trip.getDeductionAmount()), numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {
@@ -199,6 +208,10 @@ public class TransportReportExcelExporter {
 
         // Không gọi applyBorder() ở đây — đây chính là điểm khác biệt giải quyết vấn đề border lan ra dòng trống
         return style;
+    }
+
+    private static Double dbl(java.math.BigDecimal v) {
+        return v == null ? null : v.doubleValue();
     }
 
     static String codeOr(String code, String name) {

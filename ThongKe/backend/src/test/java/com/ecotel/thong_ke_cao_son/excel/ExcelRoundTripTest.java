@@ -1,0 +1,290 @@
+package com.ecotel.thong_ke_cao_son.excel;
+
+import com.ecotel.thong_ke_cao_son.dto.request.ExcavationReportRequest;
+import com.ecotel.thong_ke_cao_son.dto.request.TransportReportRequest;
+import com.ecotel.thong_ke_cao_son.dto.response.ExcelImportResultResponse;
+import com.ecotel.thong_ke_cao_son.enums.LoadLevelType;
+import com.ecotel.thong_ke_cao_son.model.*;
+import com.ecotel.thong_ke_cao_son.repository.*;
+import com.ecotel.thong_ke_cao_son.service.ExcavationReportService;
+import com.ecotel.thong_ke_cao_son.service.TransportReportService;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.PlatformTransactionManager;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * 2026-12-09 — chủ dự án: "Sửa luôn" (file tải xuống không nhập lại được). Vòng tròn THẬT: xuất bằng bộ tải xuống rồi nạp lại bằng
+ * bộ nhập; kiểm dữ liệu đọc ra đúng y, chuyến đã có thì không nhân đôi, hệ thống trống thì vào đủ (kể cả hai dòng giống nhau).
+ */
+class ExcelRoundTripTest {
+
+    private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+    private final PlatformTransactionManager tm = mock(PlatformTransactionManager.class);
+
+    private final ShiftRepository shifts = mock(ShiftRepository.class);
+    private final DeviceRepository devices = mock(DeviceRepository.class);
+    private final UserRepository users = mock(UserRepository.class);
+    private final ExcavationAreaRepository areas = mock(ExcavationAreaRepository.class);
+    private final ReceivingPointRepository receiving = mock(ReceivingPointRepository.class);
+    private final UnloadingPointRepository unloading = mock(UnloadingPointRepository.class);
+    private final CargoTypeRepository cargoes = mock(CargoTypeRepository.class);
+
+    private final Shift shift = new Shift();
+    private final User employee = new User();
+    private final Device vehicle = device(11L, "108");
+    private final Device excavator = device(21L, "P28.");
+    private final ExcavationArea area = new ExcavationArea();
+    private final ReceivingPoint point = new ReceivingPoint();
+    private final UnloadingPoint dump = new UnloadingPoint();
+    private final CargoType cargo = new CargoType();
+
+    ExcelRoundTripTest() {
+        shift.setId(1L);
+        shift.setName(2);
+        employee.setId(5L);
+        employee.setSalaryCode("5769");
+        employee.setFullName("Lê Văn Thắng");
+        area.setId(31L);
+        area.setCode("CS");
+        area.setName("Cao Sơn");
+        point.setId(41L);
+        point.setCode("11.ĐCS");
+        point.setName("Vỉa 11");
+        dump.setId(51L);
+        dump.setCode("BT");
+        dump.setName("Bãi thải");
+        cargo.setId(61L);
+        cargo.setCode("ĐĐLT.VIA");
+        cargo.setName("Đất đá lẫn than vỉa");
+        when(shifts.findByName(2)).thenReturn(Optional.of(shift));
+        when(users.findBySalaryCode("5769")).thenReturn(Optional.of(employee));
+        when(devices.findByCode("108")).thenReturn(Optional.of(vehicle));
+        when(devices.findByCode("P28.")).thenReturn(Optional.of(excavator));
+        when(areas.findByCode("CS")).thenReturn(Optional.of(area));
+        when(receiving.findByCode("11.ĐCS")).thenReturn(Optional.of(point));
+        when(unloading.findByCode("BT")).thenReturn(Optional.of(dump));
+        when(cargoes.findByCode("ĐĐLT.VIA")).thenReturn(Optional.of(cargo));
+    }
+
+    private static Device device(Long id, String code) {
+        Device d = new Device();
+        d.setId(id);
+        d.setCode(code);
+        d.setName(code);
+        return d;
+    }
+
+    private static LoadLevel load(LoadLevelType type, String value) {
+        LoadLevel l = new LoadLevel();
+        l.setType(type);
+        l.setCustomValue(value);
+        return l;
+    }
+
+    private static MockMultipartFile file(byte[] bytes) {
+        return new MockMultipartFile("file", "x.xlsx", null, bytes);
+    }
+
+    // ── Vận tải ─────────────────────────────────────────────────────────────────────────
+
+    private TransportReportTrip vtTrip(LoadLevel level) {
+        TransportReportTrip t = new TransportReportTrip();
+        t.setExcavationArea(area);
+        t.setExcavator(excavator);
+        t.setLoadingPoint(point);
+        t.setUnloadingPoint(dump);
+        t.setCargoType(cargo);
+        t.setTripCount(5);
+        t.setReceivingFloor(-65);
+        t.setUnloadingFloor(null);
+        t.setTotalRouteDistanceKm(3.15);
+        t.setTotalRouteLiftM(120.0);
+        t.setVehicleShift((short) 2);
+        t.setDeductionAmount(new BigDecimal("1.5"));
+        t.setRainyDay(true);
+        t.setLoadLevel(level);
+        return t;
+    }
+
+    private TransportReport vtReport(TransportReportTrip... trips) {
+        TransportReport h = new TransportReport();
+        h.setReportDate(LocalDate.of(2026, 12, 7));
+        h.setShift(shift);
+        h.setEmployee(employee);
+        h.setVehicle(vehicle);
+        h.setFuelBeginning(100.0);
+        h.setFuelEnding(40.0);
+        h.setTrips(new ArrayList<>(List.of(trips)));
+        return h;
+    }
+
+    private final TransportReportRepository vtRepo = mock(TransportReportRepository.class);
+    private final TransportReportService vtService = mock(TransportReportService.class);
+
+    private TransportReportExcelImporter vtImporter() {
+        return new TransportReportExcelImporter(vtRepo, shifts, devices, users, areas, receiving, unloading, cargoes,
+                vtService, validator, tm, mock(jakarta.persistence.EntityManager.class));
+    }
+
+    private byte[] vtExport(TransportReport report) {
+        return new TransportReportExcelExporter(mock(ExcelCatalogSource.class)).export(List.of(report));
+    }
+
+    @Test
+    void transportFileImportsBackIntoAnEmptySystemWithTheSameValues() {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)), vtTrip(load(LoadLevelType.FULL_LOAD, null)),
+                vtTrip(load(LoadLevelType.OTHER, "1/2")));
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(vtExport(report)));
+
+        assertEquals(List.of(), result.getErrors());
+        assertEquals(3, result.getAddedTripCount()); // hai dòng giống nhau vẫn là hai chuyến
+        ArgumentCaptor<TransportReportRequest> sent = ArgumentCaptor.forClass(TransportReportRequest.class);
+        verify(vtService).create(sent.capture());
+        TransportReportRequest r = sent.getValue();
+        assertEquals(LocalDate.of(2026, 12, 7), r.getReportDate());
+        assertEquals(11L, r.getVehicleId());
+        assertEquals(5L, r.getEmployeeId());
+        assertEquals(100.0, r.getFuelBeginning());
+        assertEquals(40.0, r.getFuelEnding());
+        var t = r.getTrips().get(0);
+        assertEquals(31L, t.getExcavationAreaId());
+        assertEquals(21L, t.getExcavatorDeviceId());
+        assertEquals(41L, t.getLoadingPointId());
+        assertEquals(51L, t.getUnloadingPointId());
+        assertEquals(61L, t.getCargoTypeId());
+        assertEquals(5, t.getTripCount());
+        assertEquals(-65, t.getReceivingFloor());
+        assertEquals(3.15, t.getTotalRouteDistanceKm());
+        assertEquals(120.0, t.getTotalRouteLiftM());
+        assertEquals((short) 2, t.getVehicleShift());
+        assertEquals(0, new BigDecimal("1.5").compareTo(t.getDeductionAmount()));
+        assertTrue(t.getRainyDay());
+        assertEquals(LoadLevelType.FULL_LOAD, t.getLoadLevelType());
+        assertEquals(LoadLevelType.OTHER, r.getTrips().get(2).getLoadLevelType());
+        assertEquals("1/2", r.getTrips().get(2).getLoadLevelCustomValue());
+    }
+
+    @Test
+    void transportReImportOfExistingDataAddsNothing() {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)), vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        report.getTrips().get(0).setUnloadingFloor(""); // dữ liệu cũ lưu chuỗi rỗng vẫn nhận ra là cùng chuyến
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.of(report));
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(vtExport(report)));
+
+        assertEquals(0, result.getAddedTripCount());
+        assertEquals(2, result.getSkippedTripCount());
+        verifyNoInteractions(vtService);
+    }
+
+    @Test
+    void transportBadRowReportsItsLineAndSavesNothingOfThatReport() {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)), vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        byte[] bytes = vtExport(report);
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.empty());
+        when(cargoes.findByCode("ĐĐLT.VIA")).thenReturn(Optional.of(cargo), Optional.empty()); // dòng 3 tra không ra
+        when(cargoes.findAllByName(any())).thenReturn(List.of());
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
+
+        assertEquals(2, result.getErrorRowCount());
+        assertTrue(result.getErrors().get(0).startsWith("Dòng 3: Không tìm thấy Loại hàng"), result.getErrors().get(0));
+        verifyNoInteractions(vtService);
+    }
+
+    // ── Khai thác ───────────────────────────────────────────────────────────────────────
+
+    private final ExcavationReportRepository ktRepo = mock(ExcavationReportRepository.class);
+    private final ExcavationReportService ktService = mock(ExcavationReportService.class);
+    private final ClassificationRepository classifications = mock(ClassificationRepository.class);
+
+    private ExcavationReportExcelImporter ktImporter() {
+        return new ExcavationReportExcelImporter(ktRepo, shifts, devices, users, cargoes, areas, receiving, classifications,
+                ktService, validator, tm, mock(jakarta.persistence.EntityManager.class));
+    }
+
+    /** Phiếu Khai thác như dữ liệu thật: không Số thẻ lương, không "Nơi chất tải"; khu vực + nơi nhận tải theo chuyến. */
+    private ExcavationReport ktReport() {
+        ExcavationReport h = new ExcavationReport();
+        h.setReportDate(LocalDate.of(2026, 12, 7));
+        h.setShift(shift);
+        h.setExcavatorDevice(excavator);
+        h.setExcavationFloor("-130");
+        ExcavationReportTrip t = new ExcavationReportTrip();
+        t.setVehicle(vehicle);
+        t.setTripCount(9);
+        t.setCargoType(cargo);
+        t.setExcavationArea(area);
+        t.setReceivingPoint(point);
+        t.setLoadLevel(load(LoadLevelType.RODA_2_3, null));
+        h.setTrips(new ArrayList<>(List.of(t)));
+        return h;
+    }
+
+    private byte[] ktExport(ExcavationReport report) {
+        return new ExcavationReportExcelExporter(mock(ExcelCatalogSource.class)).export(List.of(report));
+    }
+
+    @Test
+    void excavationFileWithoutSalaryCodeImportsWithAreaAndReceivingPoint() {
+        when(ktRepo.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(any(), any(), any())).thenReturn(List.of());
+
+        ExcelImportResultResponse result = ktImporter().importFile(file(ktExport(ktReport())));
+
+        assertEquals(List.of(), result.getErrors());
+        assertEquals(1, result.getAddedTripCount());
+        ArgumentCaptor<ExcavationReportRequest> sent = ArgumentCaptor.forClass(ExcavationReportRequest.class);
+        verify(ktService).createOrAppend(sent.capture());
+        ExcavationReportRequest r = sent.getValue();
+        assertNull(r.getEmployeeId());
+        assertEquals("-130", r.getExcavationFloor());
+        assertEquals(21L, r.getExcavatorDeviceId());
+        var t = r.getTrips().get(0);
+        assertEquals(11L, t.getVehicleId());
+        assertEquals(9, t.getTripCount());
+        assertEquals(31L, t.getExcavationAreaId());
+        assertEquals(41L, t.getReceivingPointId());
+        assertEquals(LoadLevelType.RODA_2_3, t.getLoadLevelType());
+        assertEquals(BigDecimal.ONE, t.getSurveyFactor());
+    }
+
+    @Test
+    void excavationReImportOfExistingDataAddsNothingEvenWithSeveralReportsOfTheSameKey() {
+        ExcavationReport other = ktReport();
+        other.setExcavationFloor("40"); // cùng ngày/ca/máy xúc, khác tầng — dữ liệu thật có nhiều phiếu như vậy
+        when(ktRepo.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(any(), any(), any()))
+                .thenReturn(List.of(other, ktReport()));
+
+        ExcelImportResultResponse result = ktImporter().importFile(file(ktExport(ktReport())));
+
+        assertEquals(0, result.getAddedTripCount());
+        assertEquals(1, result.getSkippedTripCount());
+        verifyNoInteractions(ktService);
+    }
+
+    @Test
+    void wrongFileSaysWhichColumnsAreMissing() throws Exception {
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(); var out = new java.io.ByteArrayOutputStream()) {
+            wb.createSheet("x").createRow(0).createCell(0).setCellValue("Thời gian");
+            wb.write(out);
+            Exception e = assertThrows(com.ecotel.thong_ke_cao_son.exception.BadRequestException.class,
+                    () -> vtImporter().importFile(file(out.toByteArray())));
+            assertTrue(e.getMessage().startsWith("File thiếu cột: Ca,"), e.getMessage());
+        }
+    }
+}

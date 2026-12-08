@@ -20,25 +20,25 @@ public class ExcavationReportExcelExporter {
     private final ExcelCatalogSource catalogs;
 
     // vị trí (0-based) các cột chọn danh mục trong HEADERS
-    static final int COL_SHIFT = 1, COL_EXCAVATOR = 2, COL_PICKUP = 5, COL_SALARY = 6, COL_VEHICLE = 12, COL_CARGO = 16,
-            COL_LOAD_LEVEL = 18;
+    static final int COL_SHIFT = 1, COL_EXCAVATOR = 2, COL_AREA = 5, COL_RECEIVING = 6, COL_SALARY = 7, COL_VEHICLE = 13, COL_CARGO = 17,
+            COL_LOAD_LEVEL = 19;
 
     private static final String[] HEADERS = {
-            "Thời gian", "Ca", "Máy xúc", "Đơn vị quản lý thiết bị", "Tầng xúc", "Nơi nhận tải",
+            "Thời gian", "Ca", "Máy xúc", "Đơn vị quản lý thiết bị", "Tầng xúc", "Khu vực xúc", "Nơi nhận tải",
             "Số thẻ lương", "Họ và tên",
             "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Nhiên liệu sử dụng",
             "Số xe", "Đơn vị công tác", "Chủng loại xe",
             "Số chuyến", "Loại hàng", "Nhóm hàng",
-            "Mức tải"
+            "Mức tải", "Trừ vơi"
     };
 
     private static final int[] COLUMN_WIDTHS = {
-            12, 6, 12, 20, 12, 16,
+            12, 6, 12, 20, 12, 16, 16,
             14, 22,
             14, 14, 12, 14,
             12, 20, 16,
             10, 16, 16,
-            18
+            18, 10
     };
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -90,7 +90,8 @@ public class ExcavationReportExcelExporter {
             int last = rowIdx - 1;
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
-            dd.add("Nơi nhận tải", COL_PICKUP, catalogs.pickupPoints(), last);
+            dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
+            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last);
             dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
             dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
@@ -117,9 +118,12 @@ public class ExcavationReportExcelExporter {
         setText(row, c++, report.getExcavatorDevice().getDepartment() != null
                 ? report.getExcavatorDevice().getDepartment().getName() : "", dataStyle);
         setText(row, c++, report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);
-        // ô danh mục ghi MÃ (2026-12-08) — khớp ô chọn; bộ nhập tra theo mã (CatalogLookup)
-        setText(row, c++, report.getReceivingLocation() != null
-                ? TransportReportExcelExporter.codeOr(report.getReceivingLocation().getCode(), report.getReceivingLocation().getName()) : "", dataStyle);
+        // ô danh mục ghi MÃ (2026-12-08). 2026-12-09: Khu vực xúc + Nơi nhận tải lấy theo TỪNG CHUYẾN như form (trước cột "Nơi nhận
+        // tải" lấy "Nơi chất tải" của phiếu — form không còn nhập nên luôn trống, và không có cột Khu vực xúc)
+        setText(row, c++, trip != null && trip.getExcavationArea() != null
+                ? TransportReportExcelExporter.codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()) : "", dataStyle);
+        setText(row, c++, trip != null && trip.getReceivingPoint() != null
+                ? TransportReportExcelExporter.codeOr(trip.getReceivingPoint().getCode(), trip.getReceivingPoint().getName()) : "", dataStyle);
         setText(row, c++, report.getEmployee() != null ? report.getEmployee().getSalaryCode() : "", dataStyle);
         setText(row, c++, report.getEmployee() != null ? report.getEmployee().getFullName() : "", dataStyle);
         setNumeric(row, c++, report.getFuelBeginning(), numericDataStyle);
@@ -143,8 +147,9 @@ public class ExcavationReportExcelExporter {
 
         setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
         setText(row, c++, TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
-        setText(row, c++, trip.getCargoGroup().getName(), dataStyle);
+        setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
         setText(row, c++, loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
+        setNumeric(row, c++, trip.getDeductionAmount() != null ? trip.getDeductionAmount().doubleValue() : null, numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {

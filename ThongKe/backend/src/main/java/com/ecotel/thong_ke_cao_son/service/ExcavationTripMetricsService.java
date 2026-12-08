@@ -273,7 +273,7 @@ public class ExcavationTripMetricsService {
     }
 
     /** THAN/DAT theo chữ đầu Sản phẩm nghiệm thu (S, D = Đất; còn lại = Than); null nếu chưa khai. */
-    static String kindOfCargo(CargoType c) {
+    public static String kindOfCargo(CargoType c) {
         if (c == null) return null;
         // 2026-11-30 (chủ dự án: "phân loại chỉ có Than/Đất ... chủng loại hàng có phân loại"): ưu tiên Phân loại của Nhóm
         // chủng loại hàng (danh mục Nhóm CLH có trường Phân loại); chỉ khi nhóm chưa gán mới xét Sản phẩm nghiệm thu.

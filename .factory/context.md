@@ -1212,5 +1212,11 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - "khi hiện báo vàng cho phép ấn vào vùng đó để lọc những chuyến bị báo": QuickProductionService.Row thêm `issue` (= Issue.message, chỉ gửi cho dòng bị báo); khung vàng bấm được (tiêu đề = mọi chuyến bị báo, mỗi dòng = một lý do) → lọc bảng + mở danh sách chuyến; bấm lại / "Bỏ lọc" để thôi. Test quickIssueFilter + QuickProductionServiceTest.
 - "lưu lại những issue gây chậm, báo Technical Leader Officer": `ThongKe/docs/PERFORMANCE_ISSUES.md`; đã gửi tin cho phiên "Technical Leader Offcice" (xếp hàng).
 
+## #534 (2026-12-09) Nhập Excel VT/KT nhập lại được file tải xuống
+- Chủ dự án: "Sửa luôn". Gốc: bộ nhập đọc cột theo vị trí lệch file xuất; KT bắt buộc Thẻ lương + "Nơi chất tải" trong khi 401/401 phiếu thật để trống; lưu NHÁP (không còn nút Báo chuyến), không ghi người nhập, bỏ qua khoá sổ/quyền đơn vị.
+- Mới: `excel/ExcelImportSupport` (đọc theo TÊN cột), 2 bộ nhập lưu qua `TransportReportService.create` / `ExcavationReportService.createOrAppend` (PENDING → vào Đối chiếu ngay, có người nhập, khoá sổ, quyền), mỗi phiếu 1 giao dịch + entityManager.clear, CHỈ THÊM chuyến chưa có (so khớp theo đếm; không sửa/xoá). File xuất KT thêm Khu vực xúc, "Nơi nhận tải" theo chuyến (trước trống), Trừ vơi; VT thêm Ca xe, Nâng tải BQ, KL qua cân, Mô hình, Tỷ trọng, Trừ vơi. Kết quả trả addedTripCount / skippedTripCount.
+- HẠN CHẾ (đã báo chủ dự án): sửa số trên một dòng của file tải xuống rồi nhập lại sẽ thành chuyến MỚI (hoặc bị bỏ qua nếu chỉ đổi cột không so như cung độ) — muốn cập nhật tại chỗ cần cột mã chuyến.
+- Test: ExcelRoundTripTest (xuất → nhập). BE 334, FE 171.
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).

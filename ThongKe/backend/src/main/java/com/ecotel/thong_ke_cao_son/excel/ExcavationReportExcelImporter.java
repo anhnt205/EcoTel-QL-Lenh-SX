@@ -1,23 +1,34 @@
 package com.ecotel.thong_ke_cao_son.excel;
 
+import com.ecotel.thong_ke_cao_son.dto.request.ExcavationReportRequest;
+import com.ecotel.thong_ke_cao_son.dto.request.ExcavationReportTripRequest;
 import com.ecotel.thong_ke_cao_son.dto.response.ExcelImportResultResponse;
+import com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.Line;
 import com.ecotel.thong_ke_cao_son.model.*;
-import com.ecotel.thong_ke_cao_son.enums.LoadLevelType;
-import com.ecotel.thong_ke_cao_son.repository.PickupPointRepository;
-import com.ecotel.thong_ke_cao_son.model.PickupPoint;
 import com.ecotel.thong_ke_cao_son.repository.*;
+import com.ecotel.thong_ke_cao_son.service.ExcavationReportService;
+import com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService;
+import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
-import org.apache.poi.ss.usermodel.*;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+import static com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.*;
+
+/**
+ * Nhập Excel Báo chuyến Khai thác. Viết lại 2026-12-09 (chủ dự án: "Sửa luôn") — như {@link TransportReportExcelImporter}:
+ * đọc theo TÊN cột, lưu qua đúng đường của form ({@link ExcavationReportService#createOrAppend}: thêm vào phiếu cùng Ngày + Ca +
+ * Máy xúc + Thẻ lương + Tầng xúc nếu đã có), chỉ thêm chuyến chưa có, mỗi phiếu một giao dịch.
+ *
+ * <p>Số thẻ lương KHÔNG bắt buộc (form Khai thác không có trường này — bản cũ bắt buộc nên mọi phiếu đều lỗi). Khu vực xúc,
+ * Nơi nhận tải, Trừ vơi đọc theo từng chuyến như form; Phân loại suy từ chủng loại hàng như form; hệ số trắc địa = 1.
+ */
 @Component
 @RequiredArgsConstructor
 public class ExcavationReportExcelImporter {
@@ -26,254 +37,170 @@ public class ExcavationReportExcelImporter {
     private final ShiftRepository shiftRepository;
     private final DeviceRepository deviceRepository;
     private final UserRepository userRepository;
-    private final LocationRepository locationRepository;
-    private final PickupPointRepository pickupPointRepository;
     private final CargoTypeRepository cargoTypeRepository;
+    private final ExcavationAreaRepository excavationAreaRepository;
+    private final ReceivingPointRepository receivingPointRepository;
+    private final ClassificationRepository classificationRepository;
+    private final ExcavationReportService excavationReportService;
+    private final Validator validator;
+    private final PlatformTransactionManager transactionManager;
+    private final jakarta.persistence.EntityManager entityManager;
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
-    // Khớp "Khác (3/4)" -> nhóm 1 = "3/4"
-    private static final Pattern OTHER_LOAD_LEVEL_PATTERN = Pattern.compile("^Khác\\s*\\(([^)]*)\\)$");
-
-    @Transactional
     public ExcelImportResultResponse importFile(MultipartFile file) {
+        ExcelImportSupport.Sheet0 sheet = read(file, "Thời gian", "Ca", "Máy xúc", "Số xe", "Số chuyến", "Loại hàng", "Mức tải");
+        List<Line> lines = sheet.lines().stream().filter(l -> !l.blank("Số xe", "Số chuyến", "Loại hàng")).toList();
+        Map<String, List<Line>> groups = new LinkedHashMap<>();
+        for (Line l : lines) {
+            groups.computeIfAbsent(String.join("|", l.get("Thời gian"), l.get("Ca"), l.get("Máy xúc"), l.get("Số thẻ lương"),
+                    floorKey(l.get("Tầng xúc"))), k -> new ArrayList<>()).add(l);
+        }
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
         List<String> errors = new ArrayList<>();
-        List<Map<String, String>> rawRows = new ArrayList<>();
-
-        try (Workbook workbook = WorkbookFactory.create(file.getInputStream())) {
-            Sheet sheet = workbook.getSheetAt(0);
-            DataFormatter formatter = new DataFormatter();
-
-            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
-                Row row = sheet.getRow(r);
-                if (row == null || isRowEmpty(row, formatter)) continue;
-
-                Map<String, String> rowData = new LinkedHashMap<>();
-                rowData.put("_excelRow", String.valueOf(r + 1));
-
-                LocalDate reportDate = readDateCell(row.getCell(0));
-                rowData.put("reportDate", reportDate.toString());
-
-                // Layout mới (khớp đúng ExcavationReportExcelExporter đã sửa):
-                // 0:Thời gian 1:Ca 2:Máy xúc 3:Tầng xúc 4:Nơi nhận tải
-                // 5:Số thẻ lương 6:Họ và tên 7:Đơn vị
-                // 8:Nhiên liệu tồn đầu 9:Nhiên liệu tồn cuối 10:Nhiên liệu lĩnh 11:Nhiên liệu sử dụng
-                // 12:Số xe 13:Số chuyến 14:Loại hàng 15:Nhóm hàng
-                // 16:Mức tải
-                // 17:Đơn vị quản lý thiết bị 18:Chủng loại xe
-                rowData.put("shiftName", formatter.formatCellValue(row.getCell(1)).trim());
-                rowData.put("excavatorCode", formatter.formatCellValue(row.getCell(2)).trim());
-                rowData.put("excavationFloor", formatter.formatCellValue(row.getCell(3)).trim());
-                rowData.put("receivingLocationName", formatter.formatCellValue(row.getCell(4)).trim());
-                rowData.put("salaryCode", formatter.formatCellValue(row.getCell(5)).trim());
-                rowData.put("fuelBeginning", formatter.formatCellValue(row.getCell(8)).trim());
-                rowData.put("fuelEnding", formatter.formatCellValue(row.getCell(9)).trim());
-                rowData.put("fuelReceived", formatter.formatCellValue(row.getCell(10)).trim());
-                rowData.put("vehicleCode", formatter.formatCellValue(row.getCell(12)).trim());
-                rowData.put("tripCount", formatter.formatCellValue(row.getCell(13)).trim());
-                rowData.put("cargoTypeName", formatter.formatCellValue(row.getCell(14)).trim());
-                // Cột "Nhóm hàng" (15) chỉ để hiển thị/đối chiếu, KHÔNG dùng để import —
-                // Nhóm hàng luôn tự lấy theo Loại hàng (cargoType.getCargoGroup()), giữ đúng nghiệp vụ đã thống nhất.
-                rowData.put("loadLevelDisplay", formatter.formatCellValue(row.getCell(16)).trim());
-
-                rawRows.add(rowData);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Không đọc được file Excel: " + e.getMessage(), e);
-        }
-
-        List<List<Map<String, String>>> groups = groupRows(rawRows);
-
-        int successCount = 0;
-        for (List<Map<String, String>> group : groups) {
+        int reports = 0, added = 0, skipped = 0, errorRows = 0;
+        for (List<Line> group : groups.values()) {
+            int[] current = {group.get(0).number()};
             try {
-                processGroup(group);
-                successCount++;
-            } catch (Exception e) {
-                String excelRow = group.get(0).get("_excelRow");
-                errors.add("Dòng " + excelRow + ": " + e.getMessage());
+                int[] counts = tx.execute(status -> importReport(sheet, group, current));
+                added += counts[0];
+                skipped += counts[1];
+                reports++;
+            } catch (RuntimeException e) {
+                errorRows += group.size();
+                errors.add("Dòng " + current[0] + ": " + e.getMessage()
+                        + (group.size() > 1 ? " (cả phiếu " + group.size() + " dòng chưa nhập)" : ""));
+            } finally {
+                // máy chủ giữ bộ nhớ phiên suốt yêu cầu (open-in-view): dọn sau MỖI phiếu để phiếu lỗi (đã huỷ giao dịch) không bị
+                // ghi lẫn ở lần lưu sau, và file lớn không chậm dần
+                entityManager.clear();
             }
         }
-
         return ExcelImportResultResponse.builder()
-                .totalRows(rawRows.size())
-                .successReportCount(successCount)
-                .errorRowCount(errors.size())
+                .totalRows(lines.size())
+                .successReportCount(reports)
+                .addedTripCount(added)
+                .skippedTripCount(skipped)
+                .errorRowCount(errorRows)
                 .errors(errors)
                 .build();
     }
 
-    private LocalDate readDateCell(Cell cell) {
-        if (cell == null) {
-            throw new IllegalArgumentException("Thời gian không được để trống");
-        }
+    /** @return {số chuyến thêm mới, số chuyến đã có nên bỏ qua} */
+    private int[] importReport(ExcelImportSupport.Sheet0 sheet, List<Line> group, int[] currentLine) {
+        Line first = group.get(0);
+        LocalDate reportDate = date(first.get("Thời gian"));
+        Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
+        Device excavator = found(deviceRepository.findByCode(first.get("Máy xúc")), "Máy xúc", first.get("Máy xúc"));
+        String salary = first.get("Số thẻ lương");
+        User employee = salary.isEmpty() ? null : found(userRepository.findBySalaryCode(salary), "Số thẻ lương", salary);
+        String floor = floorKey(first.get("Tầng xúc"));
 
-        if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
-            return cell.getLocalDateTimeCellValue().toLocalDate();
-        }
+        List<ExcavationReport> candidates = employee != null
+                ? excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
+                        reportDate, shift.getId(), excavator.getId(), employee.getId()).map(List::of).orElse(List.of())
+                : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
+                        reportDate, shift.getId(), excavator.getId());
+        // file cũ không có 2 cột này thì không đem ra so (tránh coi chuyến đã có là chuyến mới)
+        boolean byArea = sheet.has("Khu vực xúc");
+        boolean byPoint = sheet.has("Nơi nhận tải");
+        Map<String, Integer> existing = new HashMap<>();
+        candidates.stream().filter(r -> floorKey(r.getExcavationFloor()).equals(floor)).flatMap(r -> r.getTrips().stream())
+                .forEach(t -> existing.merge(signature(t, byArea, byPoint), 1, Integer::sum));
 
-        String raw = new DataFormatter().formatCellValue(cell).trim();
-        try {
-            return LocalDate.parse(raw, DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-        } catch (Exception e) {
-            throw new IllegalArgumentException(
-                    "Thời gian không hợp lệ: '" + raw + "' (định dạng dd/MM/yyyy)");
-        }
-    }
-
-    private LocalDate parseDate(String value) {
-        return LocalDate.parse(value); // ISO yyyy-MM-dd
-    }
-
-    private List<List<Map<String, String>>> groupRows(List<Map<String, String>> rows) {
-        List<List<Map<String, String>>> groups = new ArrayList<>();
-        List<Map<String, String>> current = null;
-        String lastKey = null;
-
-        for (Map<String, String> row : rows) {
-            String groupKey = buildHeaderKey(row);
-            if (current == null || !groupKey.equals(lastKey)) {
-                current = new ArrayList<>();
-                groups.add(current);
-                lastKey = groupKey;
-            }
-            current.add(row);
-        }
-        return groups;
-    }
-
-    private String buildHeaderKey(Map<String, String> row) {
-        return row.get("reportDate") + "|" + row.get("shiftName") + "|"
-                + row.get("excavatorCode") + "|" + row.get("salaryCode");
-    }
-
-    private void processGroup(List<Map<String, String>> group) {
-        Map<String, String> firstRow = group.get(0);
-
-        LocalDate reportDate = parseDate(firstRow.get("reportDate"));
-        Shift shift = findOrThrow(shiftRepository.findByName(parseInt(firstRow.get("shiftName"))), "Ca", firstRow.get("shiftName"));
-        Device excavatorDevice = findOrThrow(deviceRepository.findByCode(firstRow.get("excavatorCode")), "Máy xúc", firstRow.get("excavatorCode"));
-        User employee = findOrThrow(userRepository.findBySalaryCode(firstRow.get("salaryCode")), "Số thẻ lương", firstRow.get("salaryCode"));
-
-        ExcavationReport report = excavationReportRepository
-                .findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(reportDate, shift.getId(), excavatorDevice.getId(), employee.getId())
-                .orElseGet(ExcavationReport::new);
-
-        report.setReportDate(reportDate);
-        report.setShift(shift);
-        report.setExcavatorDevice(excavatorDevice);
-        report.setExcavationFloor(emptyToNull(firstRow.get("excavationFloor")));
-        report.setReceivingLocation(findOrThrow(CatalogLookup.byCodeThenName(firstRow.get("receivingLocationName"), pickupPointRepository::findByCode, pickupPointRepository::findAllByName), "Nơi chất tải", firstRow.get("receivingLocationName")));
-        report.setEmployee(employee);
-        report.setFuelBeginning(parseDouble(firstRow.get("fuelBeginning")));
-        report.setFuelEnding(parseDouble(firstRow.get("fuelEnding")));
-        report.setFuelReceived(parseDouble(firstRow.get("fuelReceived")));
-        report.recalculateFuelUsed();
-
-        for (Map<String, String> row : group) {
-            ExcavationReportTrip newTrip = buildTrip(row);
-            boolean alreadyExists = report.getTrips().stream().anyMatch(existing -> isSameTrip(existing, newTrip));
-            if (!alreadyExists) {
-                newTrip.setExcavationReport(report);
-                report.getTrips().add(newTrip);
+        List<ExcavationReportTripRequest> fresh = new ArrayList<>();
+        int skipped = 0;
+        for (Line line : group) {
+            currentLine[0] = line.number();
+            ExcavationReportTripRequest trip = tripOf(line);
+            String sig = signature(trip, byArea, byPoint);
+            if (existing.getOrDefault(sig, 0) > 0) {
+                existing.merge(sig, -1, Integer::sum);
+                skipped++;
+            } else {
+                fresh.add(trip);
             }
         }
+        if (fresh.isEmpty()) return new int[]{0, skipped};
 
-        excavationReportRepository.save(report);
+        ExcavationReportRequest request = new ExcavationReportRequest();
+        request.setReportDate(reportDate);
+        request.setShiftId(shift.getId());
+        request.setExcavatorDeviceId(excavator.getId());
+        request.setEmployeeId(employee == null ? null : employee.getId());
+        request.setExcavationFloor(first.get("Tầng xúc").isEmpty() ? null : first.get("Tầng xúc"));
+        request.setFuelBeginning(fuel(group, "Nhiên liệu tồn đầu"));
+        request.setFuelEnding(fuel(group, "Nhiên liệu tồn cuối"));
+        request.setFuelReceived(fuel(group, "Nhiên liệu lĩnh"));
+        request.setTrips(fresh);
+        currentLine[0] = first.number();
+        validate(validator, request);
+        excavationReportService.createOrAppend(request);
+        return new int[]{fresh.size(), skipped};
     }
 
-    private ExcavationReportTrip buildTrip(Map<String, String> row) {
-        ExcavationReportTrip trip = new ExcavationReportTrip();
-        trip.setStatus(com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT); // nhập Excel cũng = NHÁP, "Báo chuyến" mới vào Đối chiếu
-
-        trip.setVehicle(findOrThrow(deviceRepository.findByCode(row.get("vehicleCode")), "Số xe", row.get("vehicleCode")));
-        trip.setTripCount(parseIntOrNull(row.get("tripCount")));
-
-        CargoType cargoType = findOrThrow(CatalogLookup.byCodeThenName(row.get("cargoTypeName"), cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName), "Loại hàng", row.get("cargoTypeName"));
-        trip.setCargoType(cargoType);
-        trip.setCargoGroup(cargoType.getCargoGroup()); // luôn tự lấy theo Loại hàng, không đọc từ cột Excel
-
-        LoadLevel loadLevel = parseLoadLevelDisplay(row.get("loadLevelDisplay"));
-        trip.setLoadLevel(loadLevel);
-
-        return trip;
+    private Double fuel(List<Line> group, String header) {
+        return group.stream().map(l -> l.get(header)).filter(v -> !v.isEmpty()).findFirst()
+                .map(v -> number(header, v)).orElse(null);
     }
 
-    /**
-     * Parse ngược chuỗi hiển thị gộp từ cột "Mức tải":
-     * - "Đủ tải"       -> FULL_LOAD
-     * - "Roda(2/3T)" / "Roda" / "2/3T" / "Roda (2/3)" -> RODA_2_3 (2026-12-03: một lựa chọn)
-     * - "Khác (3/4)"   -> OTHER, customValue = "3/4"
-     */
-    private LoadLevel parseLoadLevelDisplay(String display) {
-        LoadLevel loadLevel = new LoadLevel();
-
-        if ("Đủ tải".equals(display)) {
-            loadLevel.setType(LoadLevelType.FULL_LOAD);
-            loadLevel.setCustomValue(null);
-            return loadLevel;
+    private ExcavationReportTripRequest tripOf(Line line) {
+        ExcavationReportTripRequest t = new ExcavationReportTripRequest();
+        t.setVehicleId(found(deviceRepository.findByCode(line.get("Số xe")), "Số xe", line.get("Số xe")).getId());
+        Integer trips = integer("Số chuyến", line.get("Số chuyến"));
+        if (trips == null || trips < 1) throw new IllegalArgumentException("Số chuyến phải từ 1 trở lên");
+        t.setTripCount(trips);
+        CargoType cargo = found(CatalogLookup.byCodeThenName(line.get("Loại hàng"), cargoTypeRepository::findByCode,
+                cargoTypeRepository::findAllByName), "Loại hàng", line.get("Loại hàng"));
+        t.setCargoTypeId(cargo.getId());
+        LoadLevel load = loadLevel(line.get("Mức tải"));
+        t.setLoadLevelType(load.getType());
+        t.setLoadLevelCustomValue(load.getCustomValue());
+        String area = line.get("Khu vực xúc");
+        if (!area.isEmpty()) {
+            t.setExcavationAreaId(found(CatalogLookup.byCodeThenName(area, excavationAreaRepository::findByCode,
+                    excavationAreaRepository::findAllByName), "Khu vực xúc", area).getId());
         }
-
-        LoadLevel roda = LoadLevel.parseRodaLabel(display); // Roda(2/3T) / Roda / 2/3T / "Roda (2/3)" cũ (2026-12-03)
-        if (roda != null) {
-            return roda;
+        String point = line.get("Nơi nhận tải");
+        if (!point.isEmpty()) {
+            t.setReceivingPointId(found(CatalogLookup.byCodeThenName(point, receivingPointRepository::findByCode,
+                    receivingPointRepository::findAllByName), "Nơi nhận tải", point).getId());
         }
-
-        Matcher matcher = OTHER_LOAD_LEVEL_PATTERN.matcher(display != null ? display.trim() : "");
-        if (matcher.matches()) {
-            String customValue = matcher.group(1).trim();
-            if (!customValue.matches("^\\d+/\\d+$")) {
-                throw new IllegalArgumentException(
-                        "Mức tải 'Khác' cần giá trị dạng x/y, ví dụ 'Khác (1/2)' — nhận được: '" + display + "'");
-            }
-            loadLevel.setType(LoadLevelType.OTHER);
-            loadLevel.setCustomValue(customValue);
-            return loadLevel;
-        }
-
-        throw new IllegalArgumentException(
-                "Mức tải không hợp lệ: '" + display + "' (chấp nhận: 'Đủ tải', 'Roda', '2/3T', hoặc 'Khác (x/y)')");
+        // Phân loại THAN / DAT theo chủng loại hàng — đúng quy tắc form (nhóm chủng loại hàng, chưa gán thì Sản phẩm nghiệm thu)
+        String kind = ExcavationTripMetricsService.kindOfCargo(cargo);
+        if (kind != null) classificationRepository.findByCode(kind).ifPresent(c -> t.setClassificationId(c.getId()));
+        t.setSurveyFactor(BigDecimal.ONE);
+        t.setSurveyFactorSoil(BigDecimal.ONE);
+        t.setSurveyFactorMud(BigDecimal.ONE);
+        t.setDeductionAmount(decimal("Trừ vơi", line.get("Trừ vơi")));
+        return t;
     }
 
-    private boolean isSameTrip(ExcavationReportTrip a, ExcavationReportTrip b) {
-        return Objects.equals(a.getVehicle().getId(), b.getVehicle().getId())
-                && Objects.equals(a.getTripCount(), b.getTripCount())
-                && Objects.equals(a.getCargoType().getId(), b.getCargoType().getId())
-                && a.getLoadLevel().getType() == b.getLoadLevel().getType()
-                && Objects.equals(a.getLoadLevel().getCustomValue(), b.getLoadLevel().getCustomValue());
+    /** Tầng xúc so theo SỐ ("-130" = "-130.0" = "Tầng -130") — như ExcavationReportService.floorKey. */
+    static String floorKey(String v) {
+        if (v == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[-+]?\\d+(?:[.,]\\d+)?").matcher(v.trim());
+        if (!m.find()) return v.trim().toLowerCase();
+        return new BigDecimal(m.group().replace(",", ".")).stripTrailingZeros().toPlainString();
     }
 
-    private String emptyToNull(String value) {
-        return (value == null || value.isBlank()) ? null : value;
+    private static String signature(Long vehicle, Integer trips, Long cargo, Object loadType, String loadValue, Long area,
+                                    Long point, boolean byArea, boolean byPoint) {
+        return vehicle + "|" + trips + "|" + cargo + "|" + loadType + "|" + (loadValue == null ? "" : loadValue.trim())
+                + "|" + (byArea ? area : "") + "|" + (byPoint ? point : "");
     }
 
-    private <T> T findOrThrow(Optional<T> optional, String label, String value) {
-        return optional.orElseThrow(() -> new IllegalArgumentException(
-                "Không tìm thấy " + label + " '" + value + "'"));
+    private static String signature(ExcavationReportTripRequest t, boolean byArea, boolean byPoint) {
+        return signature(t.getVehicleId(), t.getTripCount(), t.getCargoTypeId(), t.getLoadLevelType(),
+                LoadLevel.customValueFor(t.getLoadLevelType(), t.getLoadLevelCustomValue()),
+                t.getExcavationAreaId(), t.getReceivingPointId(), byArea, byPoint);
     }
 
-    private Integer parseInt(String value) {
-        try {
-            return (int) Double.parseDouble(value);
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Giá trị số không hợp lệ: '" + value + "'");
-        }
-    }
-
-    private Integer parseIntOrNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return (int) Double.parseDouble(value);
-    }
-
-    private Double parseDouble(String value) {
-        if (value == null || value.isBlank()) return null;
-        return Double.parseDouble(value);
-    }
-
-    private boolean isRowEmpty(Row row, DataFormatter formatter) {
-        for (int c = 0; c < 5; c++) {
-            if (!formatter.formatCellValue(row.getCell(c)).trim().isEmpty()) return false;
-        }
-        return true;
+    private static String signature(ExcavationReportTrip t, boolean byArea, boolean byPoint) {
+        LoadLevel load = t.getLoadLevel();
+        return signature(t.getVehicle() == null ? null : t.getVehicle().getId(), t.getTripCount(),
+                t.getCargoType() == null ? null : t.getCargoType().getId(),
+                load == null ? null : load.getType(), load == null ? null : load.getCustomValue(),
+                t.getExcavationArea() == null ? null : t.getExcavationArea().getId(),
+                t.getReceivingPoint() == null ? null : t.getReceivingPoint().getId(), byArea, byPoint);
     }
 }
