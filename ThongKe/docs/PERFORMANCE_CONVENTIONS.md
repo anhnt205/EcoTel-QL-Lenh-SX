@@ -81,8 +81,8 @@ ghép cho thứ tự sắp; trang Điều phối gọi `/orders` không phân tr
 
 | # | Chỗ | Vấn đề | Hướng sửa |
 |---|---|---|---|
-| P1 | Nhập liệu Vận tải / Khai thác (`TransportEntryPage`, `MiningEntryPage`) | Ô ngày trống = tải **TẤT CẢ** phiếu từ trước tới nay (13 trang × 500 hôm nay, sẽ là hàng trăm trang), lọc/sắp ở trình duyệt | Mặc định khoảng ngày hẹp + phân trang/lọc máy chủ như bảng Lệnh. ⚠ "Ô ngày trống = tất cả" là chốt 2026-12-01 của chủ dự án — đổi phải hỏi |
+| P1 | Nhập liệu Vận tải / Khai thác (`TransportEntryPage`, `MiningEntryPage`) | ✅ 2026-12-08 phần chính: mặc định tháng hiện tại, tối đa 93 ngày (`DateRangeGuard` chặn ở máy chủ) — chi phí không còn lớn theo lịch sử. CÒN: trong khoảng ngày vẫn tải đủ chuyến rồi lọc ⋮/tìm/đếm ở trình duyệt (bảng chỉ vẽ 15 dòng/trang) | Giai đoạn 2 nếu 1 tháng vượt ~50k chuyến: API chuyến phân trang + lọc ⋮/tìm/đếm trạng thái + giá trị ⋮ ở máy chủ như `/orders` + `/orders/column-values` |
 | P2 | Đối chiếu (`GET /api/reconciliation`) | Trả toàn bộ ~14.000 dòng mỗi lần, dựng lại cache 1–2 s sau mỗi thay đổi | Phân trang/khoảng ngày máy chủ; cache theo ngày thay vì cả bảng |
 | P3 | `ReconciliationService.autoApproveMatched` | Quét mọi ngày còn chuyến chờ duyệt sau MỖI thay đổi (đã đưa ra luồng nền + gộp, nhưng vẫn quét rộng) | Chỉ xét các ngày vừa đổi |
-| P4 | Chỉ mục | `transport_report_trips` / `excavation_report_trips` chưa có chỉ mục cho `status` (truy vấn `findDistinctPendingReportDates`) | Migration thêm chỉ mục (có thể partial `WHERE status='PENDING'`) |
+| P4 | Chỉ mục | ✅ 2026-12-08 V19: chỉ mục riêng phần chuyến PENDING cho lượt tự duyệt | — |
 | P5 | Tự tính sản lượng | Tính lại CẢ tháng sau mỗi lần duyệt | Tính gia tăng theo ngày/nhóm bị ảnh hưởng |

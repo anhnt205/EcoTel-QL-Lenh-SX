@@ -1119,3 +1119,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #516 (2026-12-08) Quy ước tối ưu tải
 - Chủ dự án: "lưu coding convention lại, mỗi lần code nhớ tối ưu workload — dữ liệu sẽ rất nhiều; xem cách phần mềm Lệnh quản lý bảng lệnh (vài trăm nghìn vẫn ok)".
 - Viết `ThongKe/docs/PERFORMANCE_CONVENTIONS.md` (mẫu bảng Lệnh: trang 15 dòng phân trang máy chủ, mặc định tháng hiện tại, chỉ mục cột lọc, lọc id-trước, giá trị ⋮ từ máy chủ; 14 quy tắc A–D; mục 3 nợ tải P1–P5 đã đo). Gắn vào "Đọc trước" của ThongKe/CLAUDE.md.
+
+## #517 (2026-12-08) "Đổi như bảng lệnh. Đảm bảo luôn nhanh" — giai đoạn 1
+- Chủ dự án THAY chốt 2026-12-01 ("ô trống = tất cả"): Nhập liệu VT/KT + tab Sản lượng mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô còn lại; tối đa 93 ngày (FE `boundedRange` lùi Từ ngày + báo; BE `DateRangeGuard` chặn ở GET /transport-reports, /excavation-reports; QuickProductionService.range null→tháng, max 93). Tải xuống theo khoảng đang xem.
+- V19: chỉ mục partial chuyến PENDING (VT/KT) cho findDistinctPendingReportDates.
+- Số đo: ~600 chuyến VT/ngày → 1 tháng ≈ 18k chuyến ≈ 4 trang × 500 phiếu; trước đây mỗi lần tải = toàn bộ lịch sử (13 trang và tăng mãi).
+- Còn lại (giai đoạn 2, chưa làm): phân trang/lọc ⋮/tìm/đếm ở máy chủ cho bảng chuyến như /orders. BE 306/306, FE 154/154. Deploy ba3478e, V19 đã chạy.
