@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
 import DesignShell from "../catalog/design/DesignShell";
@@ -166,7 +166,7 @@ export default function AreaApplicationReportPage() {
     return "";
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     if (rows.length === 0) {
       toast.warning("Chưa có dữ liệu để tải xuống.");
       return;
@@ -184,6 +184,7 @@ export default function AreaApplicationReportPage() {
       }
       return row;
     });
+    const XLSX = await loadXlsx();
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "AP Tdia");

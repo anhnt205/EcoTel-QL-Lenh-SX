@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRowSelection } from "./useRowSelection";
@@ -98,6 +98,20 @@ export function useEntryPageLogic<
     Array.from(ids).map((id) => knownRef.current.get(id)).filter((r): r is TRow => r !== undefined);
   const selectedTripRows = knownOf(tripSelection.selectedIds);
   const selectedFuelRows = knownOf(fuelSelection.selectedIds);
+
+  const clearAllSelection = () => {
+    tripSelection.clearSelection();
+    fuelSelection.clearSelection();
+    knownRef.current.clear();
+  };
+  // 2026-12-09: đổi khoảng ngày thì bỏ tick — dòng ngoài khoảng không còn thấy mà vẫn bị Sửa/Xoá, tải xuống thiếu dòng
+  const rangeRef = useRef(`${startDate}|${endDate}`);
+  useEffect(() => {
+    const range = `${startDate}|${endDate}`;
+    if (rangeRef.current === range) return;
+    rangeRef.current = range;
+    clearAllSelection();
+  });
 
   // Excel import / export hook
   const excel = useExcelImportExport({
@@ -404,8 +418,16 @@ export function useEntryPageLogic<
     }
   };
 
+  // 2026-12-09: sửa phiếu = máy chủ tạo lại chuyến (mã mới) nên tick cũ trỏ vào chuyến không còn → lưu xong thì bỏ tick
+  const handleSaved = () => {
+    if (entryModalMode === "edit") clearAllSelection();
+    setIsEntryModalOpen(false);
+    void refetch();
+  };
+
   return {
     isEntryModalOpen,
+    handleSaved,
     entryModalMode,
     setIsEntryModalOpen,
     setEntryModalMode,

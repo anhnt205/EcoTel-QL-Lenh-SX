@@ -44,6 +44,9 @@ Kết quả B: mở form ≥1,5 s → 0,2–0,3 s; gõ 175–430 ms → ~15 ms.
 - 13 danh mục `staleTime: 0` tải lại mỗi lần mở trang/form (nhẹ, chạy nền).
 - 2026-12-09 — rê/lăn chuột bảng Đối chiếu giật: nguyên nhân `tr:hover td { filter: brightness() }` (mỗi lần chuột sang dòng phải dựng lại lớp vẽ). Dùng đổi `background`, không `filter`/`transition` trên ô bảng lớn.
 - 2026-12-09 — ảo hoá dòng KHÔNG phải lúc nào cũng nhanh hơn: bảng Đối chiếu mỗi dòng ~30 ô tốn ~25 ms dựng mới (CPU×4), lăn chuột giật hơn giữ đủ 200 dòng. Đo trước khi áp.
+- 2026-12-09 — gói khởi động nặng vì thư viện lớn bị import tĩnh (`xlsx`) và một trang không tải lười: thư viện chỉ dùng khi bấm nút phải `await import()`; mọi route `lazy()`.
+- 2026-12-09 — tệp tĩnh Điều phối không có `Cache-Control` → mỗi lần vào tải lại; tệp có băm trong tên cache 1 năm, `index.html` no-cache.
+- 2026-12-09 — thiếu cấu hình dịch vụ ngoài (S3) phải trả lỗi NGAY, không để SDK thử lại ~9 giây.
 
 ## E. Quy ước áp cho sản phẩm khác
 

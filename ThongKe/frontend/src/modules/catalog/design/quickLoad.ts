@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 
 /** So khớp không phân biệt hoa/thường, dấu tiếng Việt và dấu cách thừa. */
 export const normText = (s: string): string =>
@@ -27,6 +27,7 @@ export const textToCells = (text: string): string[][] =>
 
 /** File Excel/CSV (trang đầu) → bảng ô; bỏ dòng trống. */
 export async function excelToCells(file: File): Promise<string[][]> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const sheet = wb.Sheets[wb.SheetNames[0]];
   const data = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: "" });

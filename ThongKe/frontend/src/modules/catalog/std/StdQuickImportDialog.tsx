@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import type { RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import { CatalogFormModal } from "../CatalogFormModal";
 import api from "@/config/api.config";
 import { excavationAreaConfig, machineConfig, mudMarkConfig, seamGroupConfig, suffixConfig } from "../configs";
@@ -244,6 +244,7 @@ export function StdQuickImportDialog({
     setError(null);
     try {
       setBusy("Đang đọc file Excel…");
+      const XLSX = await loadXlsx();
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: "" });

@@ -41,6 +41,7 @@ class ExcelUpdateByCodeDbTest {
     @Autowired EntityManager em;
     @Autowired PlatformTransactionManager tm;
     @Autowired JdbcTemplate db;
+    @Autowired com.ecotel.thong_ke_cao_son.service.ReconciliationService reconciliation;
 
     private void signIn() {
         PermissionDto all = new PermissionDto();
@@ -210,5 +211,33 @@ class ExcelUpdateByCodeDbTest {
         assertEquals(1, db.queryForObject("select count(*) from excavation_reports", Integer.class), String.valueOf(ktRows()));
         assertEquals(2, db.queryForObject("select count(*) from excavation_report_trips", Integer.class), String.valueOf(ktRows()));
         assertEquals(List.of("2026-12-01 tang=-160 xe=108 chuyen=9 nl=50", "2026-12-01 tang=-160 xe=109 chuyen=9 nl=50"), ktRows());
+
+        // ── 2026-12-09: sửa một chuyến của nhóm "khớp TỔNG" (VT 4 + 5 = KT 9) phải mở lại CẢ NHÓM theo khoá CŨ ──
+        var part = new java.util.HashMap<>(first);
+        part.putAll(Map.of("Thời gian", "03/12/2026", "Số chuyến", "4", "Tầng nhận tải", "-130"));
+        var rest = new java.util.HashMap<>(part);
+        rest.put("Số chuyến", "5");
+        upload(sheet(template, List.of(part, rest)));
+        var whole = new java.util.HashMap<>(kt);
+        whole.putAll(Map.of("Thời gian", "03/12/2026", "Nơi nhận tải", "V11"));
+        ktUpload(sheet(ktTemplate, List.of(whole)));
+        new TransactionTemplate(tm).executeWithoutResult(s -> reconciliation.autoApproveMatched());
+        assertEquals(List.of("APPROVED", "APPROVED"), statuses("2026-12-03"));
+
+        // 2 dòng ngày 02/12 đứng trước; đổi Số xe của chuyến 4 chuyến ngày 03/12
+        upload(sheet(download(), List.of(Map.of(), Map.of(), Map.of("Số xe", "109"))));
+        assertEquals(List.of("PENDING", "PENDING"), statuses("2026-12-03"));
+
+        // ── bổ sung chuyến vào phiếu Khai thác đã có thì ghi cả nhiên liệu nhập kèm ──
+        var more = new java.util.HashMap<>(whole);
+        more.putAll(Map.of("Số chuyến", "2", "Nhiên liệu tồn đầu", "70"));
+        ktUpload(sheet(ktTemplate, List.of(more)));
+        assertEquals(70.0, db.queryForObject("select fuel_beginning from excavation_reports where report_date = date '2026-12-03'",
+                Double.class));
+    }
+
+    private List<String> statuses(String date) {
+        return db.queryForList("select t.status from transport_report_trips t join transport_reports r "
+                + "on r.id=t.transport_report_id where r.report_date = date '" + date + "' order by t.trip_count", String.class);
     }
 }

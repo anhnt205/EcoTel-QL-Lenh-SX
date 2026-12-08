@@ -260,7 +260,7 @@ export const StandardTripReportPage: React.FC = () => {
   const vehicleLabel = useMemo(() => codeNameLabeler(rawVehicles ?? []), [rawVehicles]);
   const excavatorLabel = useMemo(() => codeNameLabeler(rawExcavators ?? []), [rawExcavators]);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (filteredReports.length === 0) {
       toast.warning("Không có bản ghi báo chuyến nào để xuất Excel!");
       return;
@@ -291,7 +291,7 @@ export const StandardTripReportPage: React.FC = () => {
         r.status === "APPROVED" ? "Đã duyệt" : r.status === "REVISION_REQUESTED" ? "Cần sửa" : "Đang đối chiếu",
     }));
 
-    excelService.exportToExcel(
+    await excelService.exportToExcel(
       exportData,
       "DanhSach_BaoChuyen_Chuan",
       "BÁO CHUYẾN CHUẨN",

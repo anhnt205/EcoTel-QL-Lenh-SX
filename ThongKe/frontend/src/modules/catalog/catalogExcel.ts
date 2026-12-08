@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import api from "@/config/api.config";
 import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBook";
 import { createCatalogService } from "./catalogService";
@@ -280,6 +280,7 @@ export async function parseCatalogExcel(
   file: File,
   lookups: Record<string, Map<string, number>>,
 ): Promise<ParsedImport> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   // Ưu tiên sheet tên "DuLieu"; không có thì lấy sheet đầu.
   const sheetName = wb.SheetNames.includes("DuLieu")

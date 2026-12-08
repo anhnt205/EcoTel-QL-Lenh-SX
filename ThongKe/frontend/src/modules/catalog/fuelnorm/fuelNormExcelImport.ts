@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import { downloadWorkbook, type XlsxColumn } from "@/lib/excelBook";
 import { matrixService, type MatrixGrid } from "../matrix/matrixService";
 import { cellText, parseMatrixRows } from "../matrix/matrixExcel";
@@ -87,6 +87,7 @@ function scanSheet(grid: MatrixGrid, rows: unknown[][]): ScanResult {
 }
 
 async function readSheetRows(grid: MatrixGrid, file: File): Promise<unknown[][]> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const sheetName = wb.SheetNames.includes("Luoi") ? "Luoi" : wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], { header: 1, blankrows: false });

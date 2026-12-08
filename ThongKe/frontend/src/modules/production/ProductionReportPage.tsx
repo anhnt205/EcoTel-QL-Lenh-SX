@@ -187,14 +187,14 @@ export default function ProductionReportPage() {
   // số dòng đang phân trang: khi nhóm là số dòng nhóm (+ dòng con của nhóm đang mở), không nhóm = số dòng dữ liệu
   const pagedCount = table.getPrePaginationRowModel().rows.length;
 
-  const handleExport = () => {
+  const handleExport = async () => {
     // Xuất đúng các dòng DỮ LIỆU đang xem (sau lọc cột), theo thứ tự đang sắp xếp — kể cả khi đang nhóm (bỏ dòng nhóm)
     const shown = table.getSortedRowModel().flatRows.filter((r) => !r.getIsGrouped()).map((r) => r.original);
     if (shown.length === 0) {
       toast.warning("Không có dòng thống kê nào để xuất Excel!");
       return;
     }
-    downloadProductionRows(shown, startDate, endDate);
+    await downloadProductionRows(shown, startDate, endDate);
     toast.success(`Đã xuất ${shown.length} dòng ra file Excel.`);
   };
 

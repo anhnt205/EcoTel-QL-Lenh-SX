@@ -1,7 +1,11 @@
-import { Suspense } from "react";
+import { lazy, Suspense } from "react";
 import { Route, Outlet } from "react-router-dom";
 import { ROUTES } from "@/constants/routes";
-import { TransportEntryPage } from "@/modules/dataentry/pages/TransportEntryPage";
+
+// 2026-12-09: nạp theo nhu cầu như các trang khác — import thẳng ở đây kéo cả trang Nhập liệu + thư viện Excel vào gói khởi động
+const TransportEntryPage = lazy(() =>
+  import("@/modules/dataentry/pages/TransportEntryPage").then((m) => ({ default: m.TransportEntryPage })),
+);
 
 const PageLoader = () => (
   <div className="flex h-screen w-full items-center justify-center bg-background/50 backdrop-blur-xs">

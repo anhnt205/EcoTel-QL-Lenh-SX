@@ -322,7 +322,7 @@ export const ReconciliationPage: React.FC = () => {
     setCardFilter((prev) => (prev === type ? "all" : type));
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     // 2026-12-04: xuất đúng 3 vùng của bảng (Thông tin chung theo Vận tải · Vận tải · Khai thác) + kết quả — trước đây ghi
     // thẳng đối tượng lồng nhau nên ra "[object Object]"
     const p2 = (n?: number) => (n ? String(n).padStart(2, "0") : "");
@@ -364,7 +364,7 @@ export const ReconciliationPage: React.FC = () => {
         "Kết quả": isKhop(it) ? "Khớp" : "Chưa khớp",
       };
     });
-    excelService.exportToExcel(rows, "DoiChieu_BaoChuyen", "ĐỐI CHIẾU");
+    await excelService.exportToExcel(rows, "DoiChieu_BaoChuyen", "ĐỐI CHIẾU");
     toast.success(ticked.length > 0 ? `Đã xuất ${ticked.length} dòng đã chọn ra file Excel!` : "Đã xuất báo cáo đối chiếu ra file Excel!");
   };
 

@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { loadXlsx } from '@/lib/xlsx';
 import type { RoleType } from '@/modules/dataentry/types/thong-ke';
 
 // Standard column headers for Transport Template & Export
@@ -104,7 +104,8 @@ const SAMPLE_MINING_ROWS = [
 
 export const excelService = {
   // 1. Tải file Excel mẫu cho từng vai trò
-  generateTemplate: (role: RoleType) => {
+  generateTemplate: async (role: RoleType) => {
+    const XLSX = await loadXlsx();
     const headers = role === 'ROLE_TRANSPORT' ? TRANSPORT_EXCEL_HEADERS : MINING_EXCEL_HEADERS;
     const sampleRows = role === 'ROLE_TRANSPORT' ? SAMPLE_TRANSPORT_ROWS : SAMPLE_MINING_ROWS;
     const sheetName = role === 'ROLE_TRANSPORT' ? 'Vận Tải' : 'NHAP SO';
@@ -122,8 +123,9 @@ export const excelService = {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
 
-      reader.onload = (e) => {
+      reader.onload = async (e) => {
         try {
+          const XLSX = await loadXlsx();
           const data = new Uint8Array(e.target?.result as ArrayBuffer);
           const workbook = XLSX.read(data, { type: 'array' });
 
@@ -149,7 +151,8 @@ export const excelService = {
   },
 
   // 3. Export mảng dữ liệu ra file Excel
-  exportToExcel: (data: any[], fileName: string, sheetName: string = 'Data') => {
+  exportToExcel: async (data: any[], fileName: string, sheetName: string = 'Data') => {
+    const XLSX = await loadXlsx();
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);

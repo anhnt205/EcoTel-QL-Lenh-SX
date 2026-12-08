@@ -74,23 +74,40 @@ export function indexSavedTrips(kind: Kind, reports: any[]): SavedTripIndex {
   return idx;
 }
 
-/** Các chuyến đã lưu trong khoảng ngày của các dòng đang nhập (tải lại khi khoảng ngày đổi; lỗi mạng = coi như chưa có). */
+/**
+ * Chia các ngày đang nhập thành từng khoảng ≤ 93 ngày (2026-12-09): máy chủ từ chối khoảng dài hơn, trước đây lỗi đó bị coi là
+ * "chưa có chuyến nào" nên dòng trùng được lưu thành chuyến thứ hai.
+ */
+export function dateWindows(dates: string[], maxDays = 93): [string, string][] {
+  const sorted = [...new Set(dates.filter(Boolean))].sort();
+  const out: [string, string][] = [];
+  for (const d of sorted) {
+    const last = out[out.length - 1];
+    if (last && (Date.parse(d) - Date.parse(last[0])) / 86_400_000 < maxDays) last[1] = d;
+    else out.push([d, d]);
+  }
+  return out;
+}
+
+/** Các chuyến đã lưu quanh các ngày của những dòng đang nhập (tải lại khi ngày đổi; lỗi mạng = coi như chưa có). */
 export function useSavedTripIndex(kind: Kind, dates: string[], enabled: boolean): { index: SavedTripIndex; refresh: () => void } {
   const qc = useQueryClient();
-  const valid = dates.filter(Boolean).sort();
-  const from = valid[0];
-  const to = valid[valid.length - 1];
+  const windows = dateWindows(dates);
   const path = kind === "mining" ? "/excavation-reports" : "/transport-reports";
   const { data } = useQuery({
-    queryKey: [SAVED_TRIP_INDEX_KEY, kind, from, to],
-    enabled: enabled && !!from,
+    queryKey: [SAVED_TRIP_INDEX_KEY, kind, windows],
+    enabled: enabled && windows.length > 0,
     staleTime: 20_000,
     queryFn: async () => {
-      const reports = await fetchAllPages<any>(async (page, size) => {
-        const r = await api.get(path, { params: { fromDate: from, toDate: to, page, size } });
-        return r.data?.data;
-      });
-      return indexSavedTrips(kind, reports.content);
+      const reports: any[] = [];
+      for (const [fromDate, toDate] of windows) {
+        const found = await fetchAllPages<any>(async (page, size) => {
+          const r = await api.get(path, { params: { fromDate, toDate, page, size } });
+          return r.data?.data;
+        });
+        reports.push(...found.content);
+      }
+      return indexSavedTrips(kind, reports);
     },
   });
   return { index: data ?? EMPTY, refresh: () => void qc.invalidateQueries({ queryKey: [SAVED_TRIP_INDEX_KEY, kind] }) };

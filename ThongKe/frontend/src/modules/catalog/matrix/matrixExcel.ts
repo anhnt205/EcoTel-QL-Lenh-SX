@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import { downloadWorkbook, type XlsxColumn } from "@/lib/excelBook";
 import type { MatrixCellUpsert, MatrixGrid } from "./matrixService";
 
@@ -127,6 +127,7 @@ export function parseMatrixRows(grid: MatrixGrid, rows: unknown[][], sheetName =
 
 /** Đọc file lưới thành danh sách ô cần ghi — xem `parseMatrixRows`. */
 export async function parseMatrixExcel(grid: MatrixGrid, file: File): Promise<ParsedMatrix> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const sheetName = wb.SheetNames.includes("Luoi") ? "Luoi" : wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[sheetName], {

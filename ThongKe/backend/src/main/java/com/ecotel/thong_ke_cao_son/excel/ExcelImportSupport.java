@@ -86,9 +86,7 @@ public final class ExcelImportSupport {
                 for (Map.Entry<String, Integer> e : columns.entrySet()) {
                     Cell cell = row.getCell(e.getValue());
                     if (cell == null) continue;
-                    String v = cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)
-                            ? cell.getLocalDateTimeCellValue().toLocalDate().format(DATE_FMT)
-                            : formatter.formatCellValue(cell).trim();
+                    String v = cellText(cell, formatter);
                     if (!v.isEmpty()) values.put(e.getKey(), v);
                 }
                 if (!values.isEmpty()) lines.add(new Line(r + 1, values));
@@ -99,6 +97,28 @@ public final class ExcelImportSupport {
         } catch (Exception e) {
             throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException("Không đọc được file Excel: " + e.getMessage());
         }
+    }
+
+    /**
+     * Chữ của một ô. Ô SỐ (kể cả công thức) lấy GIÁ TRỊ THẬT, không lấy chữ đã định dạng (2026-12-09): định dạng #,##0 ghi
+     * 1234 thành "1,234" (đọc ra 1.234), định dạng làm tròn thì ô không sửa bị coi là đã sửa, công thức thì đọc ra chữ công
+     * thức. Giữ chữ hiển thị khi định dạng mang nghĩa: số 0 đệm đầu (mã "007"), phân số "1/2", phần trăm.
+     */
+    private static String cellText(Cell cell, DataFormatter formatter) {
+        CellType type = cell.getCellType() == CellType.FORMULA ? cell.getCachedFormulaResultType() : cell.getCellType();
+        if (type == CellType.NUMERIC) {
+            if (DateUtil.isCellDateFormatted(cell)) return cell.getLocalDateTimeCellValue().toLocalDate().format(DATE_FMT);
+            String format = cell.getCellStyle().getDataFormatString();
+            double value = cell.getNumericCellValue();
+            if (cell.getCellType() != CellType.FORMULA && format != null && format.matches("0{2,}|.*[?/%].*")) {
+                return formatter.formatCellValue(cell).trim();
+            }
+            return new java.math.BigDecimal(value).round(new java.math.MathContext(12)).stripTrailingZeros().toPlainString();
+        }
+        if (cell.getCellType() == CellType.FORMULA) {
+            return type == CellType.STRING ? cell.getStringCellValue().trim() : "";
+        }
+        return formatter.formatCellValue(cell).trim();
     }
 
     // ── 2026-12-09 (chủ dự án: "Cập nhật theo mã chuyến") ────────────────────────────────

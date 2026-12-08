@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import api from "@/config/api.config";
 import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBook";
 import { ID_HEADER, toIsoDate } from "../catalogExcel";
@@ -131,6 +131,7 @@ export interface ParsedModelImport {
 }
 
 export async function parseModelExcel(file: File, refs: ModelRefs): Promise<ParsedModelImport> {
+  const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
   const sheetName = wb.SheetNames.includes("DuLieu") ? "DuLieu" : wb.SheetNames[0];
   const raw = XLSX.utils.sheet_to_json<Rec>(wb.Sheets[sheetName]);

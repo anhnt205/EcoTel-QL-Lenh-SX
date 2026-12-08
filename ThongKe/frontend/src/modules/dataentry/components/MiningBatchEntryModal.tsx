@@ -27,7 +27,7 @@ import {
   Download,
   MessageSquare,
 } from "lucide-react";
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 
 import { toast } from "sonner";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData.ts";
@@ -192,7 +192,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
   // API): hai nút này chỉ thao tác trên bảng chuyến của phiếu hiện tại.
   const tripFileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleExportTrips = useCallback(() => {
+  const handleExportTrips = useCallback(async () => {
     const rows = (sessions[activeIdx]?.trips ?? []).map((t, i) => ({
       STT: i + 1,
       "Số xe": t.vehicleNo ?? "",
@@ -209,6 +209,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
       toast.error("Chưa có chuyến nào để xuất!");
       return;
     }
+    const XLSX = await loadXlsx();
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Chuyen");
     const s = sessions[activeIdx];
@@ -225,6 +226,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
       e.target.value = ""; // cho phép chọn lại đúng file đó lần sau
       if (!file) return;
       try {
+        const XLSX = await loadXlsx();
         const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
         const sheet = wb.Sheets[wb.SheetNames[0]];
         const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);

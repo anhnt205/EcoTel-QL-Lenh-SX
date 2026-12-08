@@ -219,9 +219,18 @@ public class TransportReportService {
         assertReportAccess(report);
         assertEditable(report.getReportDate(), request.getReportDate());
         assertOwnerAll(report.getTrips(), "sửa");
-        // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
-        User originalCreator = report.getTrips().stream().map(TransportReportTrip::getCreatedBy)
-                .filter(Objects::nonNull).findFirst().orElse(null);
+        // Sửa phiếu = thay toàn bộ chuyến → mỗi chuyến giữ đúng người nhập của nó (xem TripCreators)
+        List<User> creators = TripCreators.keep(
+                report.getTrips().stream().map(t -> new TripCreators.Key(java.util.Arrays.asList(
+                        t.getExcavator() == null ? null : t.getExcavator().getId(),
+                        t.getLoadingPoint() == null ? null : t.getLoadingPoint().getId(),
+                        t.getUnloadingPoint() == null ? null : t.getUnloadingPoint().getId(),
+                        t.getCargoType() == null ? null : t.getCargoType().getId()), t.getTripCount())).toList(),
+                report.getTrips().stream().map(TransportReportTrip::getCreatedBy).toList(),
+                request.getTrips().stream().map(t -> new TripCreators.Key(java.util.Arrays.asList(
+                        t.getExcavatorDeviceId(), t.getLoadingPointId(), t.getUnloadingPointId(), t.getCargoTypeId()),
+                        t.getTripCount())).toList(),
+                this::currentCreator);
 
         transportReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -231,9 +240,10 @@ public class TransportReportService {
         // trước (cặp đã khớp thì mở lại bên kia), nếu không phiếu có chuyến đã khớp sửa lỗi "Data integrity violation" (khoá ngoại).
         releaseDecisions(report.getTrips());
         report.getTrips().clear();
+        int index = 0;
         for (TransportReportTripRequest tripReq : request.getTrips()) {
             TransportReportTrip trip = buildTrip(report, tripReq);
-            trip.setCreatedBy(originalCreator);
+            trip.setCreatedBy(creators.get(index++));
             report.getTrips().add(trip);
         }
 
@@ -523,15 +533,15 @@ public class TransportReportService {
         assertEditable(trip.getTransportReport().getReportDate(), request.getReportDate());
         assertOwnerAll(List.of(trip), "sửa");
 
+        // Mở lại quyết định Đối chiếu TRƯỚC khi sửa (2026-12-09): nhóm "khớp tổng" được tìm theo Ngày/Ca/Số xe/Máy xúc CŨ
+        reconciliationService.syncTripStatusToPending(trip.getId(), true);
+
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request, fromExcel);
         applyFuel(trip.getTransportReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         transportReportTripRepository.save(trip);
-
-        // Sync reconciliation decision về PENDING
-        reconciliationService.syncTripStatusToPending(trip.getId(), true);
         reconciliationEventPublisher.publishChanged();
         return trip;
     }
@@ -668,13 +678,12 @@ public class TransportReportService {
             assertEditable(trip.getTransportReport().getReportDate());
             assertOwnerAll(List.of(trip), "sửa");
 
+            // Mở lại quyết định Đối chiếu theo giá trị CŨ rồi mới sửa (xem applyTripUpdate)
+            reconciliationService.syncTripStatusToPending(trip.getId(), true);
             updateTripFields(trip, item.getData());
             // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
             trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
             results.add(transportReportMapper.toTripResponse(trip));
-
-            // Sync reconciliation decision về PENDING
-            reconciliationService.syncTripStatusToPending(trip.getId(), true);
         }
 
         transportReportTripRepository.saveAll(results.stream()

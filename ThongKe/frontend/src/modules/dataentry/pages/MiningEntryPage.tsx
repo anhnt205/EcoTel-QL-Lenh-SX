@@ -216,6 +216,7 @@ export const MiningEntryPage: React.FC = () => {
     isEntryModalOpen,
     entryModalMode,
     setIsEntryModalOpen,
+    handleSaved,
     handleAddNew,
     handleEditSelected,
     handleEditRow,
@@ -478,10 +479,7 @@ export const MiningEntryPage: React.FC = () => {
         isOpen={isEntryModalOpen}
         mode={entryModalMode}
         onClose={() => setIsEntryModalOpen(false)}
-        onSuccess={() => {
-          refetch();
-          setIsEntryModalOpen(false);
-        }}
+        onSuccess={handleSaved}
       />
 
       {ConfirmDialogComponent}

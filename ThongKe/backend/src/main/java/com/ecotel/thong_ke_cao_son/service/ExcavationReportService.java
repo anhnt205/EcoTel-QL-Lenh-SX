@@ -279,6 +279,7 @@ public class ExcavationReportService {
         if (existing == null) return create(request);
         assertReportAccess(existing);
         assertEditable(existing.getReportDate());
+        applyFuel(existing, request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived()); // như Vận tải: ô trống giữ nguyên
         User creator = currentCreator();
         for (ExcavationReportTripRequest tripReq : request.getTrips()) {
             ExcavationReportTrip trip = buildTrip(existing, tripReq);
@@ -335,9 +336,18 @@ public class ExcavationReportService {
         assertReportAccess(report);
         assertEditable(report.getReportDate(), request.getReportDate());
         assertOwnerAll(report.getTrips(), "sửa");
-        // Sửa phiếu = thay toàn bộ chuyến → giữ NGUYÊN người nhập ban đầu (chuyến cũ chưa ghi thì vẫn để trống)
-        User originalCreator = report.getTrips().stream().map(ExcavationReportTrip::getCreatedBy)
-                .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        // Sửa phiếu = thay toàn bộ chuyến → mỗi chuyến giữ đúng người nhập của nó (xem TripCreators)
+        List<User> creators = TripCreators.keep(
+                report.getTrips().stream().map(t -> new TripCreators.Key(java.util.Arrays.asList(
+                        t.getVehicle() == null ? null : t.getVehicle().getId(),
+                        t.getReceivingPoint() == null ? null : t.getReceivingPoint().getId(),
+                        t.getUnloadingPoint() == null ? null : t.getUnloadingPoint().getId(),
+                        t.getCargoType() == null ? null : t.getCargoType().getId()), t.getTripCount())).toList(),
+                report.getTrips().stream().map(ExcavationReportTrip::getCreatedBy).toList(),
+                request.getTrips().stream().map(t -> new TripCreators.Key(java.util.Arrays.asList(
+                        t.getVehicleId(), t.getReceivingPointId(), t.getUnloadingPointId(), t.getCargoTypeId()),
+                        t.getTripCount())).toList(),
+                this::currentCreator);
 
         excavationReportMapper.updateEntity(request, report);
         applyRelations(report, request);
@@ -345,9 +355,10 @@ public class ExcavationReportService {
 
         releaseDecisions(report.getTrips());
         report.getTrips().clear();
+        int index = 0;
         for (ExcavationReportTripRequest tripReq : request.getTrips()) {
             ExcavationReportTrip trip = buildTrip(report, tripReq);
-            trip.setCreatedBy(originalCreator);
+            trip.setCreatedBy(creators.get(index++));
             report.getTrips().add(trip);
         }
 
@@ -658,15 +669,15 @@ public class ExcavationReportService {
         assertEditable(trip.getExcavationReport().getReportDate(), request.getReportDate());
         assertOwnerAll(List.of(trip), "sửa");
 
+        // Mở lại quyết định Đối chiếu TRƯỚC khi sửa (2026-12-09): nhóm "khớp tổng" được tìm theo Ngày/Ca/Số xe/Máy xúc CŨ
+        reconciliationService.syncTripStatusToPending(trip.getId(), false);
+
         updateTripFields(trip, request);
         moveTripToTargetReport(trip, request, fromExcel, newFloor);
         applyFuel(trip.getExcavationReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         excavationReportTripRepository.save(trip);
-
-        // Sync reconciliation decision về PENDING
-        reconciliationService.syncTripStatusToPending(trip.getId(), false);
         reconciliationEventPublisher.publishChanged();
         return trip;
     }
@@ -797,13 +808,12 @@ public class ExcavationReportService {
             assertEditable(trip.getExcavationReport().getReportDate());
             assertOwnerAll(List.of(trip), "sửa");
 
+            // Mở lại quyết định Đối chiếu theo giá trị CŨ rồi mới sửa (xem applyTripUpdate)
+            reconciliationService.syncTripStatusToPending(trip.getId(), false);
             updateTripFields(trip, item.getData());
             // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
             trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
             results.add(withMetrics(excavationReportMapper.toTripResponse(trip), trip));
-
-            // Sync reconciliation decision về PENDING
-            reconciliationService.syncTripStatusToPending(trip.getId(), false);
         }
 
         excavationReportTripRepository.saveAll(results.stream()

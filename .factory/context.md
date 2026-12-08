@@ -1223,6 +1223,15 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Test: ExcelRoundTripTest (+6), `ExcelUpdateByCodeDbTest` (PostgreSQL thật, chỉ chạy khi EXCEL_DB_TEST=1 + CSDL TẠM) — ĐÃ CHẠY ĐẠT. BE 340.
 - "kéo chuột lên xuống bị giật": `filter: brightness` khi rê trên từng ô → đổi nền + bỏ transition (tk-skin.css). Đo 200 dòng: lăn p95 41-46 → 20-23 ms, không khung nào > 33 ms. Đã THỬ ảo hoá dòng bảng Đối chiếu rồi BỎ: dựng dòng mới tốn hơn giữ sẵn (CPU×4 p95 448 ms).
 
+## #537 (2026-12-09) Rà soát hiệu năng + lỗi logic (chủ dự án: "check Hiệu năng, performance, non-functional")
+
+- Tải trang: `xlsx` chỉ tải khi bấm Excel (`lib/xlsx.ts`), trang Vận tải tải lười → gói khởi động ~674 → 156 KB (gzip). nginx Điều phối: `/assets/` cache 1 năm, `index.html` no-cache.
+- Điều phối 6883 không cấu hình S3: `/api/uploads/get` treo ~9 giây rồi 500 → nay trả 404 ngay (`utils/uploadImage.js`).
+- Đo cuộn/rê/tick 7 màn (200 dòng, CPU chậm 4 lần, dữ liệu giả): lăn p95 34–70 ms, không màn treo; nặng nhất "chọn tất cả" ở Đối chiếu ~420 ms. Dashboard / Sản lượng thống kê chưa đo.
+- Lỗi logic ĐÃ SỬA: (1) sửa 1 chuyến của nhóm "khớp tổng" làm chuyến còn lại vẫn Đã duyệt — nay mở lại quyết định TRƯỚC khi sửa; (2) bổ sung chuyến vào phiếu Khai thác đã có bỏ mất nhiên liệu; (3) Excel đọc ô số theo chữ định dạng ("1,234" → 1.234); (4) sửa cả phiếu gán mọi chuyến cho người nhập đầu tiên (`TripCreators`); (5) dò trùng chuyến khi dòng trải > 93 ngày bị coi là không trùng; (6) tick cũ còn lại sau khi lưu sửa / đổi khoảng ngày.
+- CÒN LẠI, chưa sửa (đã báo chủ dự án): mở phiếu để sửa hiện cả chuyến ngoài phạm vi dữ liệu (lọc mà không đổi đường lưu sẽ xoá nhầm); tự duyệt nền có thể ghi đè sửa đồng thời (cần cột version); nhập lại file tải xuống CŨ ghi đè số mới hơn.
+- Test: BE 344 + test Postgres thật (`ExcelUpdateByCodeDbTest`), FE 172, Điều phối jest 353.
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).
 

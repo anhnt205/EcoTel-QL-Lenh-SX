@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx";
+import { loadXlsx } from "@/lib/xlsx";
 import { ALL_REPORT_COLUMNS, cellValue, formatCell } from "./productionReportColumns";
 import type { ProductionReportRow, ProductionReportSummary } from "./productionService";
 
@@ -9,10 +9,11 @@ import type { ProductionReportRow, ProductionReportSummary } from "./productionS
  * Dùng chung định nghĩa cột với bảng hiển thị, nên file và màn hình không
  * bao giờ lệch nhau về thứ tự hay nhãn.
  */
-export function downloadProductionReport(
+export async function downloadProductionReport(
   summary: ProductionReportSummary,
   rows: ProductionReportRow[],
-): void {
+): Promise<void> {
+  const XLSX = await loadXlsx();
   const headerRow = ALL_REPORT_COLUMNS.map((c) => c.label);
 
   // Ô số xuất ra dạng SỐ THẬT, không phải chuỗi đã định dạng — người nhận
@@ -62,7 +63,8 @@ export function downloadProductionReport(
 }
 
 /** Xuất các dòng đang xem (đã lọc) của bảng thống kê theo khoảng ngày — không kèm sheet thông tin kỳ. */
-export function downloadProductionRows(rows: ProductionReportRow[], from: string, to: string): void {
+export async function downloadProductionRows(rows: ProductionReportRow[], from: string, to: string): Promise<void> {
+  const XLSX = await loadXlsx();
   const headerRow = ALL_REPORT_COLUMNS.map((c) => c.label);
   const body = rows.map((r) => [
     ...ALL_REPORT_COLUMNS.map((c) => {

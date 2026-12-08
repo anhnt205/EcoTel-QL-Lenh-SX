@@ -10,6 +10,11 @@ const s3 = new AWS.S3({
   signatureVersion: "v4",
 });
 
+// 2026-12-09 (rà tốc độ tải): máy chủ chưa cấu hình S3 thì trả lời NGAY. Trước đây thư viện AWS đi dò khoá ~9 giây rồi mới lỗi 500,
+// mỗi lần mở trang có ảnh đại diện là một yêu cầu treo giữ một trong 6 kết nối của trình duyệt.
+const NO_STORAGE = "Máy chủ chưa cấu hình kho ảnh (S3_BUCKET_NAME)";
+const storageMissing = () => !process.env.S3_BUCKET_NAME;
+
 // Bản đồ phần mở rộng → content-type
 const contentTypes = {
   webp: "image/webp",
@@ -28,6 +33,7 @@ const contentTypes = {
 };
 
 exports.getPresignedUrl = async (req, res) => {
+  if (storageMissing()) return res.status(404).json({ status: "error", message: NO_STORAGE });
   const { fileName, type } = req.query;
 
   const prefix = {
@@ -93,13 +99,16 @@ exports.getPresignedUrl = async (req, res) => {
 // Ký URL tải file từ S3 (dùng chung cho API /uploads/get và cho nơi xuất Excel trong backend, để
 // xuất Excel không phải gọi HTTP vòng qua route đã yêu cầu đăng nhập).
 exports.getSignedDownloadUrl = (key) =>
-  s3.getSignedUrlPromise("getObject", {
-    Bucket: process.env.S3_BUCKET_NAME,
-    Key: key,
-    Expires: 60 * 30,
-  });
+  storageMissing()
+    ? Promise.reject(new Error(NO_STORAGE))
+    : s3.getSignedUrlPromise("getObject", {
+        Bucket: process.env.S3_BUCKET_NAME,
+        Key: key,
+        Expires: 60 * 30,
+      });
 
 exports.getDownloadUrl = async (req, res) => {
+  if (storageMissing()) return res.status(404).json({ status: "error", message: NO_STORAGE });
   try {
     const { key } = req.query; // FE gửi key = "checkin/abc.webp"
     if (!key) {
