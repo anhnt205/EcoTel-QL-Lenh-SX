@@ -125,8 +125,8 @@ public class QuickProductionService {
      * Theo tương đương đơn vị tính" + "Km = Tổng CĐ toàn tuyến trong bảng nhập liệu vận tải"). Cùng chuyến + cùng cách tính với
      * {@link #transport} (một dòng/chuyến), rồi CỘNG SẴN tại máy chủ theo (ngày, ca, đơn vị xe, đơn vị máy xúc, chủng loại xe) —
      * trình duyệt chỉ nhận vài trăm dòng gom, không phải từng chuyến (PERFORMANCE_CONVENTIONS: không trả tất cả).
-     * m³ = Tổng m3, tấn = Tổng KLVC, Tkm = Tổng Tkm, chuyến = Số chuyến, lít = NL tiêu hao theo ĐM, km = Tổng "CĐ toàn tuyến (km)"
-     * (cột nhập ở Báo chuyến). Không áp Phạm vi dữ liệu: Dashboard là trang thống kê ("thống kê thì theo thống kê thôi").
+     * m³ = Tổng m3, tấn = Tổng KLVC, Tkm = Tổng Tkm, chuyến = Số chuyến, lít = NL tiêu hao theo ĐM, km = Σ "CĐ toàn tuyến (km)"
+     * × Số chuyến (cột nhập ở Báo chuyến; chủ dự án chốt "CĐ x số chuyến"). Không áp Phạm vi dữ liệu: Dashboard là trang thống kê ("thống kê thì theo thống kê thôi").
      */
     public record DashRow(String productionDate, String shiftName, String vehicleDepartmentName,
                           String excavatorDepartmentName, String vehicleTypeName, int tripCount, BigDecimal totalM3,
@@ -160,7 +160,9 @@ public class QuickProductionService {
             add(s, 0, row.m3());
             add(s, 1, row.ton());
             add(s, 2, row.tkm());
-            add(s, 3, t.getTotalRouteDistanceKm() != null ? BigDecimal.valueOf(t.getTotalRouteDistanceKm()) : null);
+            // km = CĐ toàn tuyến × Số chuyến (2026-12-08, chủ dự án chốt "CĐ x số chuyến") — như totalKmTransport của Sản lượng thống kê
+            add(s, 3, t.getTotalRouteDistanceKm() != null && row.trips() != null
+                    ? BigDecimal.valueOf(t.getTotalRouteDistanceKm()).multiply(BigDecimal.valueOf(row.trips())) : null);
             add(s, 4, row.fuel());
             tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);
         }

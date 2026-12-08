@@ -203,7 +203,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               const t = sumLines(lines);
               return Object.fromEntries(cfg.measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
             }}
-            onCellClick={openGroup}
+            onRowClick={openGroup /* bấm bất kỳ đâu trên dòng (2026-12-08) — trước chỉ các ô số */}
             onFooterClick={(lines) =>
               setDrill(
                 lines.length === table.lines.length

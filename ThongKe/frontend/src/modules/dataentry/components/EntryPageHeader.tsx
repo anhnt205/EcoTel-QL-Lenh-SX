@@ -69,15 +69,21 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
     }
   };
 
+  // Bố cục (2026-12-08, chủ dự án: "Khi ấn tích chọn thì nút tải excel bị nhảy xuống … xem responsive cho chuẩn"): trước đây
+  // tiêu đề và hàng nút chia nhau một hàng, hàng nút tự xuống dòng → "Xóa" thành "Xóa (1)" là nút cuối rơi xuống dòng dưới.
+  // Nay đo theo bề rộng KHUNG NỘI DUNG (container query — đúng cả khi có thanh menu hay nhúng trong Điều phối), không theo cửa
+  // sổ: khung ≥ 1180px thì tiêu đề trái + hàng nút phải KHÔNG xuống dòng; hẹp hơn thì tiêu đề ở trên, hàng nút trọn một hàng
+  // bên dưới (chỉ điện thoại mới xuống dòng). Nút Xóa giữ bề rộng tối thiểu để hiện số chọn không xô các nút khác.
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 dark:border-gray-800">
+    <div className="@container">
+    <div className="flex flex-col @min-[1180px]:flex-row @min-[1180px]:items-center justify-between gap-3 @min-[1180px]:gap-6 pb-2 dark:border-gray-800">
       {/* Title & Icon */}
-      <div className="flex items-center gap-3">
-        <div className="tks-heading-icon p-2.5 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="tks-heading-icon shrink-0 p-2.5 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400">
           {icon ?? <FileSpreadsheet className="w-7 h-7" />}
         </div>
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100 tracking-tight leading-tight">
             {title}
           </h1>
           {subtitle && (
@@ -89,7 +95,8 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
       </div>
 
       {/* Nút chức năng — cùng thứ tự/tên với các màn danh mục. Ẩn ở tab "Sản lượng" (nút chỉ dùng cho Báo chuyến). */}
-      <div className={hideActions ? "hidden" : "flex flex-wrap items-center gap-2.5"}>
+      <div className={hideActions ? "hidden" : "flex flex-col gap-1 @min-[1180px]:items-end shrink-0"}>
+      <div className="flex flex-wrap @min-[1180px]:flex-nowrap items-center gap-2.5">
         {/* Hidden Excel file input if provided */}
         {fileInputRef && onFileInputChange && (
           <input
@@ -99,10 +106,6 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
             onChange={onFileInputChange}
             className="hidden"
           />
-        )}
-
-        {lockedReason && (
-          <span className="text-xs text-amber-700 dark:text-amber-400 max-w-xs">{lockedReason}</span>
         )}
 
         <Button
@@ -131,7 +134,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           onClick={onDelete}
           disabled={!!lockedReason}
           title={lockedReason}
-          className="h-9 text-xs gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 dark:border-red-950 dark:hover:bg-red-950/30 font-bold"
+          className="h-9 min-w-[92px] justify-center tabular-nums text-xs gap-1.5 border-red-200 text-red-600 hover:bg-red-50 hover:border-red-300 dark:border-red-950 dark:hover:bg-red-950/30 font-bold"
         >
           <Trash2 className="w-3.5 h-3.5" />
           Xóa {selectedCount > 0 ? `(${selectedCount})` : ""}
@@ -174,6 +177,12 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           Tải xuống (Excel)
         </Button>
       </div>
+        {/* lý do khoá Chỉnh sửa/Xóa: dòng riêng dưới hàng nút — không chen vào giữa làm nút xô lệch */}
+        {lockedReason && (
+          <span className="text-xs text-amber-700 dark:text-amber-400 @min-[1180px]:text-right">{lockedReason}</span>
+        )}
+      </div>
+    </div>
     </div>
   );
 };

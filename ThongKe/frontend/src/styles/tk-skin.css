@@ -62,6 +62,13 @@
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:nth-child(even) { background: #eef5ff !important; }
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:nth-child(odd) { background: #fff !important; }
 .tk-skin [data-slot="table-body"] [data-slot="table-row"]:hover { background: #e1eeff !important; }
+/* dòng ĐANG XEM chi tiết (2026-12-08, chủ dự án: "dòng ở bảng bên trái highlight màu xanh nhạt để biết đang ấn dòng nào") —
+   phải đứng SAU sọc chẵn/lẻ + hover ở trên (cùng !important) thì mới thắng */
+.tk-skin [data-slot="table-body"] [data-slot="table-row"][data-active="true"] {
+  background: #cfe3ff !important;
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+.tk-skin [data-slot="table-body"] [data-slot="table-row"][data-active="true"] [data-slot="table-cell"] { font-weight: 600; }
 .tk-skin [data-slot="table-cell"] {
   font-size: 13px !important;
   color: #223653;

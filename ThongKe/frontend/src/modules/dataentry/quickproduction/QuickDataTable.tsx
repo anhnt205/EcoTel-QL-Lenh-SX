@@ -44,6 +44,11 @@ interface Props<T> {
   /** dòng Tổng cộng: chữ cho từng cột (theo các dòng đang lọc); bỏ trống = không có dòng tổng */
   footer?: (filtered: T[]) => Record<string, string>;
   onCellClick?: (row: T, colId: string) => void;
+  /**
+   * Bấm BẤT KỲ chỗ nào trên dòng (2026-12-08, chủ dự án: "ấn vào dòng nào thì nhảy ra bảng chi tiết bên cạnh … hiện tại phải
+   * ấn vào cột chuyến mới nhảy"). Dòng `highlight` tô xanh nhạt (data-active — tk-skin.css).
+   */
+  onRowClick?: (row: T) => void;
   /** bấm ô ở dòng Tổng cộng (nhận các dòng đang lọc) */
   onFooterClick?: (filtered: T[], colId: string) => void;
   highlight?: (row: T) => boolean;
@@ -67,6 +72,7 @@ export default function QuickDataTable<T>({
   columns: cols,
   footer,
   onCellClick,
+  onRowClick,
   onFooterClick,
   highlight,
   rowId,
@@ -213,12 +219,30 @@ export default function QuickDataTable<T>({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row, idx) => (
+              table.getRowModel().rows.map((row, idx) => {
+                const active = !!highlight?.(row.original);
+                return (
                 <TableRow
                   key={row.id}
+                  data-active={active || undefined}
+                  aria-selected={onRowClick ? active : undefined}
+                  tabIndex={onRowClick ? 0 : undefined}
+                  title={onRowClick ? "Bấm để xem các chuyến cấu thành dòng này" : undefined}
+                  onClick={onRowClick ? () => onRowClick(row.original) : undefined}
+                  onKeyDown={
+                    onRowClick
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onRowClick(row.original);
+                          }
+                        }
+                      : undefined
+                  }
                   className={cn(
                     "border-b border-gray-100 dark:border-gray-800/60 transition-colors hover:bg-blue-50/30 dark:hover:bg-blue-950/20",
-                    highlight?.(row.original)
+                    onRowClick && "cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-500",
+                    active
                       ? "bg-blue-100 dark:bg-blue-900/50"
                       : idx % 2 === 0
                         ? "bg-white dark:bg-gray-900"
@@ -236,7 +260,8 @@ export default function QuickDataTable<T>({
                     </TableCell>
                   ))}
                 </TableRow>
-              ))
+                );
+              })
             ) : (
               <TableRow>
                 <TableCell colSpan={visible.length || 1} className="h-24 text-center text-xs text-gray-400">

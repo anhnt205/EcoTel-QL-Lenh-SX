@@ -117,7 +117,7 @@ class QuickProductionServiceTest {
     }
 
     @Test
-    void dashboardSumsQuickRowsPerDayShiftAndKmIsRouteDistanceSum() {
+    void dashboardSumsQuickRowsPerDayShiftAndKmIsRouteDistanceTimesTrips() {
         // 2026-12-08: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải" + "Km = Tổng CĐ toàn tuyến"
         LocalDate d = LocalDate.of(2026, 12, 7);
         TransportReportTrip a = trip(1, d, 1, "468", 2);
@@ -147,7 +147,8 @@ class QuickProductionServiceTest {
         assertEquals(new BigDecimal("162.5"), ca1.totalM3());
         assertEquals(new BigDecimal("193.70"), ca1.totalTon());
         assertEquals(new BigDecimal("625.646"), ca1.totalTkm());
-        assertEquals(0, new BigDecimal("10.5").compareTo(ca1.totalKmTransport())); // 5,35 + 3,15 + 2,0
+        // km = CĐ × Số chuyến: 5,35×2 + 3,15×3 + 2,0×4 = 28,15
+        assertEquals(0, new BigDecimal("28.15").compareTo(ca1.totalKmTransport()));
         assertEquals(0, new BigDecimal("4.3").compareTo(rows.get(1).totalKmTransport()));
     }
 
