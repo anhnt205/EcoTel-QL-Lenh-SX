@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
-import { cn } from "@/lib/utils";
+import { boundedRange, cn, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import {
   DETAIL_LEAD,
   DETAIL_REST,
@@ -39,15 +39,18 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const cfg = SIDE_CONFIG[side];
   // 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): trống = mọi số liệu đã nhập; lọc bằng
   // ô Năm / Tháng, hoặc tự chọn Từ / Đến ngày (bấm ✕ để bỏ)
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const badRange = Boolean(fromDate && toDate && fromDate > toDate);
+  // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI, tối đa MAX_LIST_DAYS ngày;
+  // ô trống = theo tháng của ô còn lại (máy chủ cũng làm vậy) — không còn tính toàn bộ lịch sử mỗi lần mở tab.
+  const [fromDate, setFromDate] = useState(() => currentMonthRange().from);
+  const [toDate, setToDate] = useState(() => currentMonthRange().to);
+  const range = useMemo(() => boundedRange(fromDate, toDate), [fromDate, toDate]);
+  const badRange = range.from > range.to;
   const [filters, setFilters] = useState<QuickFilters>({});
   const [groupBy, setGroupBy] = useState<DimKey>(cfg.groupBy);
 
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["quick-production", side, fromDate, toDate],
-    queryFn: () => quickProductionService.fetch(side, fromDate, toDate),
+    queryKey: ["quick-production", side, range.from, range.to],
+    queryFn: () => quickProductionService.fetch(side, range.from, range.to),
     enabled: !badRange,
     staleTime: 30_000,
   });
@@ -104,12 +107,17 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Từ ngày</span>
-            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
+            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Theo tháng)" allowClear />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Đến ngày</span>
-            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
+            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Theo tháng)" allowClear />
           </label>
+          {range.clamped && (
+            <span className="pb-2 text-amber-700 dark:text-amber-400">
+              Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang tính {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
+            </span>
+          )}
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo</span>
             <select

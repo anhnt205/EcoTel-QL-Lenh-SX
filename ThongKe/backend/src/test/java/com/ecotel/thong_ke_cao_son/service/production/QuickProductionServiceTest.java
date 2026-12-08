@@ -126,17 +126,26 @@ class QuickProductionServiceTest {
     }
 
     @Test
-    void blankDatesMeanNoLimit() {
-        // 2026-12-06: Từ / Đến ngày để trống = không giới hạn phía đó (không chọn sẵn ngày)
-        LocalDate[] all = QuickProductionService.range(null, null);
-        assertEquals(QuickProductionService.OPEN_FROM, all[0]);
-        assertEquals(QuickProductionService.OPEN_TO, all[1]);
-        LocalDate d = LocalDate.of(2026, 12, 1);
+    void blankDatesFallBackToOneMonthNeverAllHistory() {
+        // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh"): trống KHÔNG còn = toàn bộ lịch sử mà = tháng
+        LocalDate[] cur = QuickProductionService.range(null, null);
+        assertEquals(LocalDate.now().withDayOfMonth(1), cur[0]);
+        assertEquals(LocalDate.now().withDayOfMonth(LocalDate.now().lengthOfMonth()), cur[1]);
+        LocalDate d = LocalDate.of(2026, 12, 10);
         assertEquals(d, QuickProductionService.range(d, null)[0]);
-        assertEquals(QuickProductionService.OPEN_TO, QuickProductionService.range(d, null)[1]);
-        assertEquals(d, QuickProductionService.range(null, d)[1]);
+        assertEquals(LocalDate.of(2026, 12, 31), QuickProductionService.range(d, null)[1]);
+        assertEquals(LocalDate.of(2026, 12, 1), QuickProductionService.range(null, d)[0]);
         org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
-                () -> QuickProductionService.range(LocalDate.of(2026, 12, 5), d));
+                () -> QuickProductionService.range(LocalDate.of(2026, 12, 15), d));
+        org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
+                () -> QuickProductionService.range(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31)));
+    }
+
+    @Test
+    void listRangeGuardRejectsAllTime() {
+        org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
+                () -> com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31)));
+        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
     }
 
     @Test

@@ -46,7 +46,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
-import { apiFromDate, apiToDate } from "@/lib/utils";
+import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { rowSearchText } from "@/components/table/rowSearchText";
 import { getTransportTripsColumns } from "@/modules/dataentry/columns/transportTripsColumns";
 import { getTransportFuelColumns } from "@/modules/dataentry/columns/transportFuelColumns";
@@ -64,8 +64,11 @@ export const TransportEntryPage: React.FC = () => {
   // `useState` chỉ đọc giá trị khởi tạo ở lần render đầu, nên tháng không tự
   // nhảy khi đồng hồ máy khách sang ngày mới giữa phiên làm việc.
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô
+  // còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không còn tải toàn bộ lịch sử. Xem docs/PERFORMANCE_CONVENTIONS.md.
+  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
+  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
+  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -124,8 +127,8 @@ export const TransportEntryPage: React.FC = () => {
 
   // ── Query Backend API ───────────────────────────────────────────────────
   const { data: apiResponse, refetch } = useTransportReportsQuery({
-    fromDate: apiFromDate(startDate),
-    toDate: apiToDate(endDate),
+    fromDate: range.from,
+    toDate: range.to,
     shiftIds,
     deviceIds,
   });
@@ -311,8 +314,8 @@ export const TransportEntryPage: React.FC = () => {
     searchColumns,
   ]);
   const handleResetFilters = async () => {
-    setStartDate("");
-    setEndDate("");
+    setStartDate(currentMonthRange().from);
+    setEndDate(currentMonthRange().to);
     setSelectedShifts([]);
     setSelectedVehicles([]);
     setColArea("ALL");
@@ -403,8 +406,8 @@ export const TransportEntryPage: React.FC = () => {
   } = useEntryPageLogic({
     title: "Vận tải",
     filePrefix: "Bao-cao-van-tai",
-    startDate,
-    endDate,
+    startDate: range.from, // tải xuống theo đúng khoảng đang xem (không còn "tất cả")
+    endDate: range.to,
     tripRows,
     fuelRows,
     fetchReportById: fetchTransportReportById,
@@ -608,6 +611,11 @@ export const TransportEntryPage: React.FC = () => {
 
           {/* Reset button */}
           <FilterResetButton onReset={handleResetFilters} />
+          {range.clamped && (
+            <span className="pb-2 text-amber-700 dark:text-amber-400">
+              Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang hiện {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
+            </span>
+          )}
         </div>
       </div>
 

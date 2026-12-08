@@ -43,22 +43,22 @@ import java.util.*;
 @RequiredArgsConstructor
 public class QuickProductionService {
 
-    /** Khoảng ngày tối đa khi chọn CẢ Từ ngày và Đến ngày (bảo vệ máy chủ). */
-    static final int MAX_DAYS = 366;
-    static final LocalDate OPEN_FROM = LocalDate.of(2000, 1, 1);
-    static final LocalDate OPEN_TO = LocalDate.of(2100, 12, 31);
+    /** Khoảng ngày tối đa một lần xem (bảo vệ máy chủ) — cùng giới hạn với danh sách Nhập liệu. */
+    static final int MAX_DAYS = com.ecotel.thong_ke_cao_son.service.DateRangeGuard.MAX_LIST_DAYS;
 
     /**
-     * Khoảng ngày xem. 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): Từ ngày / Đến ngày để
-     * TRỐNG = không giới hạn phía đó (xem mọi số liệu đã nhập, lọc tiếp bằng ô Năm / Tháng như PivotTable).
+     * Khoảng ngày xem. 2026-12-06 trống = không giới hạn; 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh"): mỗi
+     * lần chỉ tính tối đa {@link #MAX_DAYS} ngày — bỏ trống một/hai phía thì lấy theo THÁNG của phía còn lại (hoặc tháng hiện tại),
+     * không còn quét toàn bộ lịch sử (mỗi chuyến phải tính qua danh mục nên quét hết là chậm dần theo năm).
      */
     static LocalDate[] range(LocalDate from, LocalDate to) {
-        LocalDate f = from != null ? from : OPEN_FROM;
-        LocalDate t = to != null ? to : OPEN_TO;
+        LocalDate today = LocalDate.now();
+        LocalDate f = from != null ? from : (to != null ? to : today).withDayOfMonth(1);
+        LocalDate t = to != null ? to : f.withDayOfMonth(f.lengthOfMonth());
         if (f.isAfter(t)) {
             throw new BadRequestException("Khoảng ngày không hợp lệ");
         }
-        if (from != null && to != null && ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
+        if (ChronoUnit.DAYS.between(f, t) + 1 > MAX_DAYS) {
             throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
         }
         return new LocalDate[]{f, t};

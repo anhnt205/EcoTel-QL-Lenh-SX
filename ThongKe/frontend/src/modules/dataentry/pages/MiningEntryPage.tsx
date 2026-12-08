@@ -42,7 +42,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
-import { apiFromDate, apiToDate } from "@/lib/utils";
+import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { rowSearchText } from "@/components/table/rowSearchText";
 import { getMiningTripsColumns } from "@/modules/dataentry/columns/miningTripsColumns";
 
@@ -60,8 +60,11 @@ export const MiningEntryPage: React.FC = () => {
   // khách sang ngày mới giữa phiên làm việc — người dùng tự đổi lại nếu cần
   // xem tháng khác.
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô
+  // còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không còn tải toàn bộ lịch sử. Xem docs/PERFORMANCE_CONVENTIONS.md.
+  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
+  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
+  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedExcavators, setSelectedExcavators] = useState<string[]>([]);
   const [selectedPickupLocations, setSelectedPickupLocations] = useState<
@@ -138,8 +141,8 @@ export const MiningEntryPage: React.FC = () => {
 
   // ── Query Backend API ───────────────────────────────────────────────────
   const { data: apiResponse, refetch } = useExcavationReportsQuery({
-    fromDate: apiFromDate(startDate),
-    toDate: apiToDate(endDate),
+    fromDate: range.from,
+    toDate: range.to,
     shiftIds,
     excavatorIds,
     receivingLocationIds,
@@ -291,8 +294,8 @@ export const MiningEntryPage: React.FC = () => {
   ]);
   // Reset filters
   const handleResetFilters = async () => {
-    setStartDate("");
-    setEndDate("");
+    setStartDate(currentMonthRange().from);
+    setEndDate(currentMonthRange().to);
     setSelectedShifts([]);
     setSelectedExcavators([]);
     setSelectedPickupLocations([]);
@@ -356,8 +359,8 @@ export const MiningEntryPage: React.FC = () => {
   } = useEntryPageLogic({
     title: "Khai thác",
     filePrefix: "bao-cao-khai-thac",
-    startDate,
-    endDate,
+    startDate: range.from, // tải xuống theo đúng khoảng đang xem (không còn "tất cả")
+    endDate: range.to,
     tripRows,
     fuelRows,
     fetchReportById: fetchExcavationReportById,
@@ -565,6 +568,11 @@ export const MiningEntryPage: React.FC = () => {
 
           {/* Reset button */}
           <FilterResetButton onReset={handleResetFilters} />
+          {range.clamped && (
+            <span className="pb-2 text-amber-700 dark:text-amber-400">
+              Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang hiện {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
+            </span>
+          )}
         </div>
       </div>
 

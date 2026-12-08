@@ -342,6 +342,7 @@ public class ExcavationReportService {
                                                              List<Long> receivingLocationIds,
                                                              List<String> excavationFloors,
                                                              Pageable pageable) {
+        DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
         User me = currentCreator();
         return PageResponse.from(excavationReportRepository
                 .search(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,

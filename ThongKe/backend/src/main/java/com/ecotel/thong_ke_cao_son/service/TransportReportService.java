@@ -229,6 +229,7 @@ public class TransportReportService {
     public PageResponse<TransportReportResponse> search(LocalDate fromDate, LocalDate toDate,
                                                        List<Long> shiftIds, List<Long> deviceIds,
                                                        Pageable pageable) {
+        DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
         Page<Long> idPage = transportReportRepository.searchIds(
                 fromDate, toDate, shiftIds, deviceIds, currentScopeDepartmentId(), pageable);
         List<TransportReport> reports = transportReportRepository.findAllByIdWithDetails(idPage.getContent());

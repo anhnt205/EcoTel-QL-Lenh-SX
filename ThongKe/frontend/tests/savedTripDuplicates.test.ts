@@ -52,3 +52,16 @@ describe("Lỗi tiếng Việt khi máy chủ không gửi câu nào", () => {
     expect(vietnameseErrorMessage(500, undefined)).toMatch(/Lỗi máy chủ/);
   });
 });
+
+// 2026-12-08 — "Đổi như bảng lệnh. Đảm bảo luôn nhanh": không còn "ô trống = tất cả"
+import { boundedRange, monthRangeOf } from "../src/lib/utils";
+describe("boundedRange — khoảng ngày xem có giới hạn", () => {
+  it("ô trống theo tháng của ô còn lại", () => {
+    expect(boundedRange("2026-11-10", "")).toEqual({ from: "2026-11-10", to: "2026-11-30", clamped: false });
+    expect(boundedRange("", "2026-02-10")).toEqual({ from: "2026-02-01", to: "2026-02-10", clamped: false });
+    expect(monthRangeOf("2028-02-05")).toEqual({ from: "2028-02-01", to: "2028-02-29" });
+  });
+  it("rộng quá 93 ngày thì giữ Đến ngày, lùi Từ ngày", () => {
+    expect(boundedRange("2000-01-01", "2026-12-31")).toEqual({ from: "2026-09-30", to: "2026-12-31", clamped: true });
+  });
+});
