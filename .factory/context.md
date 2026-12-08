@@ -1202,5 +1202,11 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Đo bản production, dữ liệu giả 200 dòng: mở ~180–300 ms (trước ≥1,5 s + 200 yêu cầu), gõ 1 phím 11–16 ms (trước 175–430). Thử thật: ô chọn (chuột/gõ+Enter/bấm ngoài/mũi tên), cuộn, giữ giá trị, Enter qua dòng chưa dựng, nhảy tới dòng lỗi 190; biểu KT mở + cuộn.
 - Còn lại: dòng MỚI trùng chuyến đã báo vẫn cập nhật tuần tự từng chuyến khi Lưu (hiếm; muốn gộp cần API riêng).
 
+## #532 (2026-12-09) Form nhập: 2 dấu x, nút lọc lệch hàng, tính trước tăng dần
+- Chủ dự án (ảnh form KT): "Có 2 dấu x ở góc. Các cột phễu lọc nhảy lung tung không thẳng hàng. Tôi thấy nhanh hơn rồi. Tiếp tục tối ưu".
+- 2 dấu x: DialogContent đã có − ⤢ × (là <div>) nên mẹo `[&>button:last-child]:hidden` hết tác dụng → bỏ nút × tự vẽ ở 2 biểu nhập, header chừa pr-32. Tiêu đề cột 2 tầng (th h-px + flex-col justify-between) → nút ⋯/phễu cùng một hàng. (Ghi chú JSX phải trong `{/* */}` — lần đầu thiếu ngoặc hiện thành chữ, tsc không bắt.)
+- Nhanh hơn: biểu KT chỉ gửi metrics-preview dòng vừa đổi (shared/incrementalPreview; đo: mở 200, sửa 1 ô → 1 dòng); toast "Đang tải" chỉ hiện nếu >400 ms.
+- Số thật 6883 (log nginx): by-ids 148 ms; nén gzip đã bật. Còn chậm: tab Sản lượng 0,7–1,1 s, Dashboard tới 1,9 s (tính theo chuyến ở máy chủ — muốn nhanh cần cache có vô hiệu đúng), lưu bulk KT 1,2–1,6 s. Thấy thêm: GET /api/uploads/get?key=avatar/... trả 500 sau 8,7 s (ảnh đại diện Điều phối) — chưa xử lý.
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).

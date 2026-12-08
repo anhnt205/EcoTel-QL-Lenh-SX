@@ -43,6 +43,16 @@ export interface UseEntryPageLogicOptions<
   deleteDialogDescription?: (count: number) => string;
 }
 
+/**
+ * Thông báo "Đang tải…" CHỈ hiện khi phải chờ quá 400 ms (2026-12-09, hiệu năng): tải nhanh thì mở thẳng form, không dựng rồi gỡ
+ * thông báo (đo bản dev: riêng việc đó ~150 ms). Gọi `cancel()` khi xong.
+ */
+function slowToast(message: string) {
+  const id = `slow-${Date.now()}`;
+  const timer = setTimeout(() => toast.loading(message, { id }), 400);
+  return { id, cancel: () => clearTimeout(timer) };
+}
+
 export function useEntryPageLogic<
   TRow extends { id?: string | number; status?: string },
   TResponse = any,
@@ -149,7 +159,8 @@ export function useEntryPageLogic<
       return true;
     }
 
-    const toastId = toast.loading("Đang tải dữ liệu chi tiết chuyến...");
+    const slow = slowToast("Đang tải dữ liệu chi tiết chuyến...");
+    const toastId = slow.id;
     try {
       const res = await fetchTripById(tripId);
       if (!res?.data) {
@@ -170,6 +181,8 @@ export function useEntryPageLogic<
         `Không thể tải chi tiết chuyến: ${err.message || "Lỗi máy chủ"}`,
         { id: toastId },
       );
+    } finally {
+      slow.cancel();
     }
     return true;
   };
@@ -220,11 +233,12 @@ export function useEntryPageLogic<
 
     // 2026-11-30: chuyến đã khớp cũng sửa được (máy chủ chỉ chặn tháng đã khoá sổ)
 
-    const toastId = toast.loading(
+    const slow = slowToast(
       selectedIdsArray.length === 1
         ? "Đang tải dữ liệu chi tiết báo cáo..."
         : `Đang tải dữ liệu ${selectedIdsArray.length} báo cáo...`,
     );
+    const toastId = slow.id;
 
     try {
       // 2026-12-08 (chủ dự án: "chọn 200 dòng ấn chỉnh sửa thì bị treo và giật"): MỘT yêu cầu cho mọi phiếu (POST /by-ids) thay
@@ -263,6 +277,8 @@ export function useEntryPageLogic<
         `Không thể tải chi tiết báo cáo: ${err.message || "Lỗi máy chủ"}`,
         { id: toastId },
       );
+    } finally {
+      slow.cancel();
     }
   };
 

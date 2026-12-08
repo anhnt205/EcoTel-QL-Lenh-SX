@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Pickaxe, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ClipboardCopy, Copy, MoreHorizontal, Pickaxe, Plus, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MemoBlock } from "@/components/common/MemoBlock";
+import { createIncrementalPreview } from "../shared/incrementalPreview";
 import { useRowWindow } from "@/components/common/useRowWindow";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
@@ -411,6 +412,11 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
   // ── Cột tự tính: máy chủ tính (gõ xong 0,4 giây) ───────────────────────────────────
   const [metrics, setMetrics] = useState<Record<string, ExcavationTripMetrics>>({});
   const reqSeq = useRef(0);
+  const [preview] = useState(() => createIncrementalPreview<ExcavationMetricsPreviewItem, ExcavationTripMetrics>(previewExcavationMetrics));
+  // mở lại form hoặc danh mục đổi → bỏ kết quả đã nhớ
+  useEffect(() => {
+    preview.clear();
+  }, [preview, isOpen, rawVehicles, rawExcavators, rawCargoTypes, md.rawCargoGroups, classifications.length]);
   const previewKey = useMemo(
     () =>
       JSON.stringify([
@@ -439,7 +445,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         ...kindFields(r),
       }));
       try {
-        const res = await previewExcavationMetrics(items);
+        // chỉ hỏi máy chủ những dòng vừa đổi (2026-12-09) — xem shared/incrementalPreview.ts
+        const res = await preview.resolve(items);
         if (seq !== reqSeq.current) return;
         setMetrics(Object.fromEntries(list.map((r, i) => [r._id, res[i] ?? {}])));
       } catch {
@@ -1057,8 +1064,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     <>
       {smartOpen && <SmartEntryDialog kind="mining" options={smartOptions} onAdd={handleSmartAdd} onClose={() => setSmartOpen(false)} />}
       <Dialog open={isOpen && !smartOpen} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden [&>button:last-child]:hidden">
-          <DialogHeader className="flex flex-row items-center justify-between px-5 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
+        <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
+          <DialogHeader className="flex flex-row items-center justify-between pl-5 pr-32 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
                 <Pickaxe className="w-5 h-5" />
@@ -1070,9 +1077,6 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 </p>
               </div>
             </div>
-            <button type="button" onClick={onClose} aria-label="Đóng" className="p-1.5 rounded-md hover:bg-gray-100 dark:hover:bg-gray-800">
-              <X className="w-5 h-5" />
-            </button>
           </DialogHeader>
 
           <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
@@ -1121,15 +1125,23 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                       </th>
                       <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
                       {cols.map((c, ci) => (
-                        <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} px-1.5 py-2 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
-                          {c.label}
-                          {c.req && <span className="text-red-500"> *</span>}
-                          {copyable(c) && (
-                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="ml-1 inline-flex align-middle p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-                          )}
-                          <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
+                        <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} h-px px-1.5 py-1.5 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
+
+                          {/* 2026-12-09 (chủ dự án: "các cột phễu lọc nhảy lung tung không thẳng hàng"): nút luôn ở hàng đáy của tiêu đề */}
+                          <div className="flex h-full flex-col justify-between gap-1">
+                            <span className="leading-tight">
+                              {c.label}
+                              {c.req && <span className="text-red-500"> *</span>}
+                            </span>
+                            <span className="flex h-5 items-center gap-1">
+                              {copyable(c) && (
+                                <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
+                                  <MoreHorizontal className="w-4 h-4" />
+                                </button>
+                              )}
+                              <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
+                            </span>
+                          </div>
                         </th>
                       ))}
                     </tr>
