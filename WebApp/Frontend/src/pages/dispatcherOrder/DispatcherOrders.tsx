@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { revealForm } from "../../utils/revealForm";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     Box,
@@ -298,10 +299,7 @@ const DispatcherOrders: React.FC = () => {
         setOpen(true);
         setTimeout(() => {
             if (formRef.current) {
-                formRef.current.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
+                revealForm(formRef.current);
             }
         }, 500);
     };
@@ -312,10 +310,7 @@ const DispatcherOrders: React.FC = () => {
         setTransfer(true)
         setTimeout(() => {
             if (formRef.current) {
-                formRef.current.scrollIntoView({
-                    behavior: 'smooth',
-                    block: 'start'
-                });
+                revealForm(formRef.current);
             }
         }, 500);
 
@@ -370,10 +365,7 @@ const DispatcherOrders: React.FC = () => {
         if (transfer && formRef.current) {
             setTimeout(() => {
                 if (formRef.current) {
-                    formRef.current.scrollIntoView({
-                        behavior: 'smooth',
-                        block: 'start'
-                    });
+                    revealForm(formRef.current);
                 }
             }, 500);
         }
