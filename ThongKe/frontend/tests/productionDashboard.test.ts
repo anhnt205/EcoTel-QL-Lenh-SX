@@ -11,28 +11,30 @@ import {
   unitsOf,
   vehicleTypesOf,
 } from "../src/modules/production/dashboard/dashboardMath";
-import type { ProductionReportRow } from "../src/modules/production/productionService";
+import type { DashRow } from "../src/modules/production/dashboard/dashboardMath";
 
 // 2026-12-05 — Dashboard: "Ngày xem: Từ ngày đến ngày, Lọc theo đơn vị phân xưởng, lọc theo chủng loại xe"
-const row = (p: Partial<ProductionReportRow>) => ({ rainyDay: false, supplementaryVehicle: false, ...p }) as ProductionReportRow;
+// 2026-12-08 — nguồn = Sản lượng nhanh Vận tải, máy chủ cộng sẵn; "Theo tương đương đơn vị tính", "Km = Tổng CĐ toàn tuyến"
+const row = (p: Partial<DashRow>) => p as DashRow;
 const rows = [
-  row({ productionDate: "2026-12-01", shiftName: "1", acceptanceProduct: "Dat SX", totalM3: 100, totalTon: 250, totalTkm: 10, tripCount: 4, vehicleDepartmentName: "PXVT1", excavatorDepartmentName: "PXKT2", vehicleTypeName: "HD785" }),
-  row({ productionDate: "2026-12-02", shiftName: "1", acceptanceProduct: "Dat SX", totalM3: 50, totalTon: 120, totalTkm: 5, tripCount: 2, vehicleDepartmentName: "PXVT1", vehicleTypeName: "CAT777" }),
-  row({ productionDate: "2026-12-02", shiftName: "2", acceptanceProduct: "Than cam", totalM3: 30, totalTon: 40, totalTkm: 3, tripCount: 1, vehicleDepartmentName: "PXVT2", vehicleTypeName: "HD785" }),
-  row({ productionDate: "2026-11-30", shiftName: "3", acceptanceProduct: "Dat SX", totalM3: 999, tripCount: 9, vehicleDepartmentName: "PXVT1" }),
-  row({ productionDate: "2026-12-03", shiftName: "10", acceptanceProduct: "Dat SX", totalM3: 7, tripCount: 1 }),
+  row({ productionDate: "2026-12-01", shiftName: "1", totalM3: 100, totalTon: 250, totalTkm: 10, totalKmTransport: 5.35, tripCount: 4, vehicleDepartmentName: "PXVT1", excavatorDepartmentName: "PXKT2", vehicleTypeName: "HD785" }),
+  row({ productionDate: "2026-12-02", shiftName: "1", totalM3: 50, totalTon: 120, totalTkm: 5, totalKmTransport: 3.15, tripCount: 2, vehicleDepartmentName: "PXVT1", vehicleTypeName: "CAT777" }),
+  row({ productionDate: "2026-12-02", shiftName: "2", totalM3: 30, totalTon: 40, totalTkm: 3, tripCount: 1, vehicleDepartmentName: "PXVT2", vehicleTypeName: "HD785" }),
+  row({ productionDate: "2026-11-30", shiftName: "3", totalM3: 999, tripCount: 9, vehicleDepartmentName: "PXVT1" }),
+  row({ productionDate: "2026-12-03", shiftName: "10", totalM3: 7, tripCount: 1 }),
 ];
-const sum = (rs: ProductionReportRow[], key: string) => summarize(rs).find((s) => s.metric.key === key)!;
+const sum = (rs: DashRow[], key: string) => summarize(rs).find((s) => s.metric.key === key)!;
 
-describe("Dashboard sản lượng — cộng từ dòng Sản lượng thống kê", () => {
-  it("lọc theo khoảng ngày; đất = Tổng m3 dòng Đất, than = Tổng tấn dòng Than", () => {
+describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận tải", () => {
+  it("lọc theo khoảng ngày; m³ = Tổng m3, tấn = Tổng KLVC, km = Tổng CĐ toàn tuyến", () => {
     const f = filterRows(rows, { from: "2026-12-01", to: "2026-12-02" });
     expect(f).toHaveLength(3);
-    expect(sum(f, "earthM3").total).toBe(150);
-    expect(sum(f, "coalTon").total).toBe(40);
-    expect(sum(f, "coalTon").byShift).toEqual({ "1": 0, "2": 40 });
+    expect(sum(f, "earthM3").total).toBe(180);
+    expect(sum(f, "coalTon").total).toBe(410);
+    expect(sum(f, "coalTon").byShift).toEqual({ "1": 370, "2": 40 });
     expect(sum(f, "trips").byShift).toEqual({ "1": 6, "2": 1 });
     expect(sum(f, "tkm").total).toBe(18);
+    expect(sum(f, "km").total).toBeCloseTo(8.5);
   });
 
   it("lọc đơn vị (của xe HOẶC của máy xúc) và chủng loại xe", () => {

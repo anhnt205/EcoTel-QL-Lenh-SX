@@ -1,14 +1,28 @@
-import type { ProductionReportRow } from "../productionService";
-import { classifyEarthCoal } from "../productionReportColumns";
 import { compareViNumeric } from "@/lib/collator";
 
 /**
- * Số liệu trang Dashboard (2026-12-05, chủ dự án: "thêm menu Dashboard: Card thông tin: Sản lượng đất đá, mét khoan ...
- * Biểu đồ tương ứng. Lấy thông tin từ sản lượng thống kê lên"; vẽ lại cùng ngày: "Ngày xem: Từ ngày đến ngày, Lọc theo đơn
- * vị phân xưởng, lọc theo chủng loại xe"). CHỈ cộng các dòng của bảng Sản lượng thống kê (`/production/results/by-date`)
- * — không tính gì mới. Đất/Than phân loại đúng quy tắc của bảng (classifyEarthCoal).
- * "Mét khoan" KHÔNG có trong số liệu Thống kê (không có nguồn) nên chưa có thẻ.
+ * Số liệu trang Dashboard (2026-12-05, chủ dự án: "thêm menu Dashboard: Card thông tin … Ngày xem: Từ ngày đến ngày, Lọc theo
+ * đơn vị phân xưởng, lọc theo chủng loại xe").
+ *
+ * 2026-12-08 (chủ dự án: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải. Theo tương đương đơn vị tính" + "Km =
+ * Tổng CĐ toàn tuyến trong bảng nhập liệu vận tải"): nguồn = Sản lượng nhanh — Vận tải (chưa cần duyệt Đối chiếu), máy chủ
+ * cộng sẵn theo ngày/ca/đơn vị/chủng loại xe (`/production/quick-transport`, QuickProductionService.transportDashboard).
+ * m³ = Tổng m3 · tấn = Tổng KLVC · Tkm = Tổng Tkm · chuyến = Số chuyến · km = Tổng CĐ toàn tuyến · lít = NL tiêu hao theo ĐM.
  */
+export interface DashRow {
+  productionDate: string | null;
+  shiftName: string | null;
+  vehicleDepartmentName: string | null;
+  excavatorDepartmentName: string | null;
+  vehicleTypeName: string | null;
+  tripCount: number | null;
+  totalM3: number | null;
+  totalTon: number | null;
+  totalTkm: number | null;
+  totalKmTransport: number | null;
+  fuelBaseConsumption: number | null;
+}
+type ProductionReportRow = DashRow;
 export interface DashMetric {
   key: string;
   label: string;
@@ -20,12 +34,16 @@ export interface DashMetric {
   value: (r: ProductionReportRow) => number;
 }
 
-const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
-const isEarth = (r: ProductionReportRow) => classifyEarthCoal(r.acceptanceProduct) === "Đất";
+// số từ máy chủ có thể là chuỗi (BigDecimal) hoặc số
+const num = (v: number | string | null | undefined) => {
+  const n = typeof v === "string" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : 0;
+};
 
+// Nhãn m³ / tấn theo đúng cột Sản lượng nhanh (Tổng m3 / Tổng KLVC gồm cả đất lẫn than — không còn tách "đất đá" / "than")
 export const DASH_METRICS: DashMetric[] = [
-  { key: "earthM3", label: "Khối lượng đất đá thực hiện", short: "Đất đá", unit: "m³", scale: 1, value: (r) => (isEarth(r) ? num(r.totalM3) : 0) },
-  { key: "coalTon", label: "Trọng lượng than thực hiện", short: "Than", unit: "tấn", scale: 1, value: (r) => (isEarth(r) ? 0 : num(r.totalTon)) },
+  { key: "earthM3", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.totalM3) },
+  { key: "coalTon", label: "Tổng khối lượng vận chuyển", short: "Tổng KLVC", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
   { key: "tkm", label: "Sản lượng vận chuyển than, đất", short: "Vận chuyển", unit: "Tkm", scale: 1, value: (r) => num(r.totalTkm) },
   { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
   { key: "km", label: "Tổng km vận chuyển", short: "Km vận chuyển", unit: "km", scale: 1, value: (r) => num(r.totalKmTransport) },

@@ -1170,3 +1170,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - `columns/reconResult.ts` (mới): `reconResultKind` + `pairMatched` — một nguồn cho ô Kết quả và bộ lọc (ComparisonTables.isMatched = pairMatched). `reconFilters`: cột `result` lọc riêng (không đưa vào RECON_FILTER_TEXT để ô tìm kiếm không dính chữ "Khớp").
 - Khớp tổng nhóm giờ tính trên MỌI dòng TRƯỚC lọc cột (ReconciliationPage `groupMatched` → prop của ComparisonTables); trước tính sau lọc cột nên lọc cột khác (vd Người nhập) có thể làm mất tick nhóm. Thẻ Khớp/Chưa khớp vẫn trước đó → không đổi.
 - Test: reconResultFilter.test.ts. FE 162.
+
+## #527 (2026-12-08) Dashboard sản lượng = Sản lượng nhanh — Vận tải
+- Chủ dự án: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải. Theo tương đương đơn vị tính" + "Km = Tổng CĐ toàn tuyến trong bảng nhập liệu vận tải" (thay câu trước "Km = Tkm / Tấn").
+- BE: `QuickProductionService.transportDashboard` + `aggregate` — cùng chuyến/cách tính với tab Sản lượng nhanh VT (trừ nháp, chưa cần duyệt), cộng SẴN theo (ngày, ca, đơn vị xe, đơn vị máy xúc, chủng loại xe); km = Σ totalRouteDistanceKm (cột "CĐ toàn tuyến" — KHÔNG nhân số chuyến). `GET /api/production/quick-transport` (quyền production, ≤93 ngày, KHÔNG áp Phạm vi dữ liệu — trang thống kê).
+- FE: dashboardMath `DashRow` (tên trường giữ như dòng Sản lượng thống kê); m³ = Tổng m3, tấn = Tổng KLVC (nhãn đổi thành "Tổng khối lượng" / "Tổng khối lượng vận chuyển" — không còn tách đất/than), Tkm, chuyến, km, lít. Trang tải theo khoảng ngày (mặc định ngày 1 tháng này → hôm nay); bỏ icon tính lại Sản lượng thống kê khỏi Dashboard.
+- Test: QuickProductionServiceTest.dashboardSums…, productionDashboard.test.ts. BE 326, FE 162.

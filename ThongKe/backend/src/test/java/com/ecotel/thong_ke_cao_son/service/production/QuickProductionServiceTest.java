@@ -117,6 +117,41 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void dashboardSumsQuickRowsPerDayShiftAndKmIsRouteDistanceSum() {
+        // 2026-12-08: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải" + "Km = Tổng CĐ toàn tuyến"
+        LocalDate d = LocalDate.of(2026, 12, 7);
+        TransportReportTrip a = trip(1, d, 1, "468", 2);
+        TransportReportTrip b = trip(2, d, 1, "468", 3);
+        TransportReportTrip c = trip(3, d, 2, "468", 1);
+        TransportReportTrip bad = trip(4, d, 1, "468", 4);
+        a.setTotalRouteDistanceKm(5.35);
+        b.setTotalRouteDistanceKm(3.15);
+        c.setTotalRouteDistanceKm(4.3);
+        bad.setTotalRouteDistanceKm(2.0);
+        when(base.calculate(a)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("65")).totalTon(new BigDecimal("77.48")).totalTkm(new BigDecimal("306.046")).build());
+        when(base.calculate(b)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("97.5")).totalTon(new BigDecimal("116.22")).totalTkm(new BigDecimal("319.6")).build());
+        when(base.calculate(c)).thenReturn(TripBaseResult.builder().acceptanceProduct("THAN SX").coal(true)
+                .totalM3(new BigDecimal("10")).totalTon(new BigDecimal("15")).totalTkm(new BigDecimal("50")).build());
+        when(base.calculate(bad)).thenThrow(new BadRequestException("thiếu Mô hình"));
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới"));
+
+        List<TransportReportTrip> trips = List.of(a, b, c, bad);
+        List<QuickProductionService.DashRow> rows = QuickProductionService.aggregate(trips, service.compute(trips).rows());
+
+        assertEquals(2, rows.size());
+        QuickProductionService.DashRow ca1 = rows.get(0);
+        assertEquals("1", ca1.shiftName());
+        assertEquals(9, ca1.tripCount()); // chuyến lỗi vẫn tính Số chuyến, như bảng Sản lượng nhanh
+        assertEquals(new BigDecimal("162.5"), ca1.totalM3());
+        assertEquals(new BigDecimal("193.70"), ca1.totalTon());
+        assertEquals(new BigDecimal("625.646"), ca1.totalTkm());
+        assertEquals(0, new BigDecimal("10.5").compareTo(ca1.totalKmTransport())); // 5,35 + 3,15 + 2,0
+        assertEquals(0, new BigDecimal("4.3").compareTo(rows.get(1).totalKmTransport()));
+    }
+
+    @Test
     void reasonStripsTripPrefix() {
         assertEquals("abc", QuickProductionService.reasonOf("Chuyến id=123: abc"));
         assertEquals("xyz", QuickProductionService.reasonOf("xyz"));

@@ -120,6 +120,60 @@ public class QuickProductionService {
         return TripBaseCalculator.withMemo(() -> compute(trips));
     }
 
+    /**
+     * DASHBOARD = Sản lượng nhanh Vận tải (2026-12-08, chủ dự án: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải.
+     * Theo tương đương đơn vị tính" + "Km = Tổng CĐ toàn tuyến trong bảng nhập liệu vận tải"). Cùng chuyến + cùng cách tính với
+     * {@link #transport} (một dòng/chuyến), rồi CỘNG SẴN tại máy chủ theo (ngày, ca, đơn vị xe, đơn vị máy xúc, chủng loại xe) —
+     * trình duyệt chỉ nhận vài trăm dòng gom, không phải từng chuyến (PERFORMANCE_CONVENTIONS: không trả tất cả).
+     * m³ = Tổng m3, tấn = Tổng KLVC, Tkm = Tổng Tkm, chuyến = Số chuyến, lít = NL tiêu hao theo ĐM, km = Tổng "CĐ toàn tuyến (km)"
+     * (cột nhập ở Báo chuyến). Không áp Phạm vi dữ liệu: Dashboard là trang thống kê ("thống kê thì theo thống kê thôi").
+     */
+    public record DashRow(String productionDate, String shiftName, String vehicleDepartmentName,
+                          String excavatorDepartmentName, String vehicleTypeName, int tripCount, BigDecimal totalM3,
+                          BigDecimal totalTon, BigDecimal totalTkm, BigDecimal totalKmTransport,
+                          BigDecimal fuelBaseConsumption) {}
+
+    public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
+
+    public Dashboard transportDashboard(LocalDate from, LocalDate to) {
+        LocalDate[] r = range(from, to);
+        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
+                .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
+                .toList();
+        Result res = TripBaseCalculator.withMemo(() -> compute(trips));
+        return new Dashboard(aggregate(trips, res.rows()), res.failedTrips(), r[0].toString(), r[1].toString());
+    }
+
+    /** Gom từng dòng chuyến (rows[i] ứng với trips[i] — {@link #compute} giữ đúng thứ tự). */
+    static List<DashRow> aggregate(List<TransportReportTrip> trips, List<Row> rows) {
+        Map<List<String>, BigDecimal[]> sums = new LinkedHashMap<>();
+        Map<List<String>, Integer> tripCounts = new HashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            TransportReportTrip t = trips.get(i);
+            Device v = t.getTransportReport().getVehicle();
+            String type = v != null && v.getVehicleType() != null
+                    ? firstNonBlank(v.getVehicleType().getCode(), v.getVehicleType().getName()) : null;
+            List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type);
+            BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            add(s, 0, row.m3());
+            add(s, 1, row.ton());
+            add(s, 2, row.tkm());
+            add(s, 3, t.getTotalRouteDistanceKm() != null ? BigDecimal.valueOf(t.getTotalRouteDistanceKm()) : null);
+            add(s, 4, row.fuel());
+            tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);
+        }
+        List<DashRow> out = new ArrayList<>(sums.size());
+        sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4),
+                tripCounts.get(k), s[0], s[1], s[2], s[3], s[4])));
+        return out;
+    }
+
+    private static void add(BigDecimal[] s, int i, BigDecimal v) {
+        if (v != null) s[i] = s[i].add(v);
+    }
+
     Result compute(List<TransportReportTrip> trips) {
         Map<YearMonth, Map<String, MatrixGridResponse>> gridsByMonth = new HashMap<>();
         FuelNormFactorSet factors = fuelCalculator.loadFactors();

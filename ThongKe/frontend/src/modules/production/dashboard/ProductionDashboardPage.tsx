@@ -3,9 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Mountain, Gem, Truck, Route, Hash, Fuel, Sun, Moon, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DatePickerString } from "@/components/common/DatePickerString";
-import { ALL_TIME_FROM, ALL_TIME_TO, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { productionService } from "../productionService";
-import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "../ProductionAutoCalc";
 import {
   DASH_METRICS,
   cumulativeSeries,
@@ -32,8 +31,8 @@ import "./dashboard3d.css";
  * bộ lọc một hàng · 6 thẻ một hàng · bên trái tấm 3D
  * nghiêng (bảng sản lượng) trên biểu đồ lũy kế, bên phải kim cương khung lưới (mặt dán ảnh moong, nút sáng ở đỉnh, tự xoay);
  * đường chấm tròn (SVG) chạy từ kim cương tới từng dòng bảng. Màn hẹp: xếp dọc, cuộn bình thường, không vẽ đường nối.
- * Số liệu: GỌI THẬT /production/results/by-date (chung truy vấn với bảng Sản lượng thống kê) rồi cộng — dashboardMath.ts.
- * Sản lượng TỰ TÍNH (ProductionAutoCalc.tsx): icon làm mới = tính ngay khoảng ngày đang xem; tháng chưa tính được → dòng báo.
+ * Số liệu (2026-12-08): Sản lượng nhanh — Vận tải (tab Sản lượng của Nhập liệu Vận tải, chưa cần duyệt), máy chủ cộng sẵn
+ * — GET /production/quick-transport, xem dashboardMath.ts. Bỏ icon "tính lại" (chỉ dùng cho Sản lượng thống kê chính thức).
  */
 
 /** Màu nhận diện từng chỉ tiêu — bảng màu phân loại, mỗi chế độ một bậc (sáng/tối). Chữ vẫn màu chữ. */
@@ -62,15 +61,6 @@ const todayIso = () => {
 };
 
 export default function ProductionDashboardPage() {
-  // GỌI THẬT API Sản lượng thống kê; cùng khoá truy vấn với bảng Sản lượng → mở qua lại không tải lại
-  const { data: rows = [], isError } = useQuery({
-    queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
-    queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
-    staleTime: 60_000,
-  });
-  // máy chủ TỰ TÍNH (duyệt chuyến / sửa danh mục) — có lượt tính mới thì số liệu tự tải lại; tháng lỗi hiện dòng báo
-  useAutoCalcStatus(); // có lượt tự tính mới → số liệu tự tải lại
-
   const [dark, setDark] = useState(loadDark);
   const toggleTheme = () => {
     setDark((d) => {
@@ -85,13 +75,29 @@ export default function ProductionDashboardPage() {
   const mode = dark ? "dark" : "light";
   const colorOf = (key: string) => METRIC_STYLE[key]?.[mode] ?? "#6250d6";
 
-  const def = useMemo(() => defaultRange(rows, todayIso()), [rows]);
+  // mặc định: ngày 1 của tháng hiện tại → hôm nay
+  const def = useMemo(() => defaultRange([], todayIso()), []);
   const [fromPicked, setFrom] = useState("");
   const [toPicked, setTo] = useState("");
   const [unit, setUnit] = useState("");
   const [vehicleType, setVehicleType] = useState("");
   const from = fromPicked || def.from;
   const to = toPicked || def.to;
+
+  // 2026-12-08 (chủ dự án: "nối Dashboard với sản lượng trong tab của nhập liệu vận tải"): số Sản lượng nhanh — Vận tải của
+  // khoảng ngày đang xem, máy chủ cộng sẵn (không tải từng chuyến). Lọc đơn vị / chủng loại xe làm ngay trên các dòng gom.
+  const { data, isError, error, isFetching } = useQuery({
+    queryKey: ["dashboard-quick-transport", from, to],
+    queryFn: () => productionService.quickTransportDashboard(from, to),
+    enabled: !!from && !!to && from <= to,
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
+  });
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const errorText = isError
+    ? ((error as { response?: { data?: { message?: string } } })?.response?.data?.message ??
+      "Không tải được số liệu Sản lượng nhanh — thử tải lại trang.")
+    : "";
 
   const units = useMemo(() => unitsOf(rows), [rows]);
   const vehicleTypes = useMemo(() => vehicleTypesOf(rows), [rows]);
@@ -133,7 +139,7 @@ export default function ProductionDashboardPage() {
       <section className="tkd-panel px-4 py-2.5 shrink-0">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="tkd-kicker !text-[10px]">◆ CAO SƠN · SẢN LƯỢNG THỐNG KÊ</div>
+            <div className="tkd-kicker !text-[10px]">◆ CAO SƠN · SẢN LƯỢNG NHANH — VẬN TẢI{isFetching ? " · đang tải…" : ""}</div>
             {/* màu chữ đặt lại trong dashboard3d.css (tk-skin ép màu h1 bằng !important) */}
             <h1 className="text-lg font-bold tracking-tight leading-tight">DASHBOARD SẢN LƯỢNG</h1>
           </div>
@@ -160,7 +166,6 @@ export default function ProductionDashboardPage() {
                 ))}
               </select>
             </Field>
-            <RecalcIconButton from={from} to={to} />
             <button type="button" onClick={toggleTheme} className="tkd-toggle" aria-pressed={dark} title="Đổi nền sáng / tối">
               {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               {dark ? "Sáng" : "Tối"}
@@ -170,9 +175,7 @@ export default function ProductionDashboardPage() {
         {/* 2026-12-06 (chủ dự án: "bỏ dòng này đi"): bỏ dòng "Sản lượng thống kê chưa có dòng nào…" — chỉ giữ lỗi tải / sai khoảng ngày */}
         {(isError || from > to) && (
           <p role="status" className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-300">
-            {isError
-              ? "Không tải được số liệu Sản lượng thống kê — thử tải lại trang."
-              : "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này."}
+            {from > to ? "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này." : errorText}
           </p>
         )}
         {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" */}
@@ -460,7 +463,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
         <Crystal />
         <span className="tkd-tag" style={{ left: "6%", top: "6%" }}>moong-cao-son</span>
         <span className="tkd-tag" style={{ right: "2%", top: "26%" }}>
-          {formatNumber(totalTrips, 0)} chuyến · {formatNumber(rowCount, 0)} dòng
+          {formatNumber(totalTrips, 0)} chuyến{rowCount ? "" : " · chưa có số liệu"}
         </span>
         <span className="tkd-tag" style={{ left: "8%", bottom: "6%" }}>{rangeLabel}</span>
       </div>

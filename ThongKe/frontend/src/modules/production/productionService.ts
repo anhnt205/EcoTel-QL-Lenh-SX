@@ -1,4 +1,5 @@
 import api from "@/config/api.config";
+import type { DashRow } from "./dashboard/dashboardMath";
 
 export interface ProductionReportRow {
   id: number;
@@ -253,6 +254,10 @@ export const productionService = {
   /** Dòng thống kê theo khoảng NGÀY sản xuất (không theo kỳ) — bảng xem Báo cáo thống kê. */
   rowsByDate: async (fromDate: string, toDate: string): Promise<ProductionReportRow[]> =>
     unwrap(await api.get("/production/results/by-date", { params: { fromDate, toDate } })) ?? [],
+
+  /** Dashboard (2026-12-08): Sản lượng nhanh — Vận tải cộng sẵn theo ngày/ca/đơn vị/chủng loại xe (máy chủ, ≤ 93 ngày). */
+  quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number }> =>
+    unwrap(await api.get("/production/quick-transport", { params: { fromDate, toDate } })) ?? { rows: [], failedTrips: 0 },
 
   coefficients: async (periodId: number): Promise<SurveyCoefficientRow[]> =>
     unwrap(await api.get("/production/survey-coefficients", { params: { periodId } })) ?? [],
