@@ -1125,3 +1125,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - V19: chỉ mục partial chuyến PENDING (VT/KT) cho findDistinctPendingReportDates.
 - Số đo: ~600 chuyến VT/ngày → 1 tháng ≈ 18k chuyến ≈ 4 trang × 500 phiếu; trước đây mỗi lần tải = toàn bộ lịch sử (13 trang và tăng mãi).
 - Còn lại (giai đoạn 2, chưa làm): phân trang/lọc ⋮/tìm/đếm ở máy chủ cho bảng chuyến như /orders. BE 306/306, FE 154/154. Deploy ba3478e, V19 đã chạy.
+
+## #518 (2026-12-08) Đối chiếu luôn nhanh
+- ReconciliationPage + StandardTripReportPage: mặc định tháng hiện tại, `boundedRange` ≤ 93 ngày; GET /reconciliation và /vehicle-summary qua `DateRangeGuard`; ReconciliationRowsCache.warmDefault dựng sẵn THÁNG HIỆN TẠI (khớp khoá mặc định) thay vì 2000–2099. Đo 6883: 4.664 dòng 619 ms (trước 14.231 dòng 1,5–2 s, tăng mãi). Deploy 567c1db.
+- Ghi nhận P6 (chưa làm): ProductionDashboardPage / ProductionReportPage tải rowsByDate(ALL_TIME).

@@ -82,7 +82,7 @@ ghép cho thứ tự sắp; trang Điều phối gọi `/orders` không phân tr
 | # | Chỗ | Vấn đề | Hướng sửa |
 |---|---|---|---|
 | P1 | Nhập liệu Vận tải / Khai thác (`TransportEntryPage`, `MiningEntryPage`) | ✅ 2026-12-08 phần chính: mặc định tháng hiện tại, tối đa 93 ngày (`DateRangeGuard` chặn ở máy chủ) — chi phí không còn lớn theo lịch sử. CÒN: trong khoảng ngày vẫn tải đủ chuyến rồi lọc ⋮/tìm/đếm ở trình duyệt (bảng chỉ vẽ 15 dòng/trang) | Giai đoạn 2 nếu 1 tháng vượt ~50k chuyến: API chuyến phân trang + lọc ⋮/tìm/đếm trạng thái + giá trị ⋮ ở máy chủ như `/orders` + `/orders/column-values` |
-| P2 | Đối chiếu (`GET /api/reconciliation`) | Trả toàn bộ ~14.000 dòng mỗi lần, dựng lại cache 1–2 s sau mỗi thay đổi | Phân trang/khoảng ngày máy chủ; cache theo ngày thay vì cả bảng |
+| P2 | Đối chiếu (`GET /api/reconciliation`) | ✅ 2026-12-08: Đối chiếu + Báo chuyến chuẩn mặc định tháng hiện tại, tối đa 93 ngày (máy chủ chặn); bộ nhớ đệm dựng sẵn tháng hiện tại (4.664 dòng 0,6 s thay vì 14.231 dòng 1,5–2 s) | Phân trang/khoảng ngày máy chủ; cache theo ngày thay vì cả bảng |
 | P3 | `ReconciliationService.autoApproveMatched` | Quét mọi ngày còn chuyến chờ duyệt sau MỖI thay đổi (đã đưa ra luồng nền + gộp, nhưng vẫn quét rộng) | Chỉ xét các ngày vừa đổi |
 | P4 | Chỉ mục | ✅ 2026-12-08 V19: chỉ mục riêng phần chuyến PENDING cho lượt tự duyệt | — |
 | P5 | Tự tính sản lượng | Tính lại CẢ tháng sau mỗi lần duyệt | Tính gia tăng theo ngày/nhóm bị ảnh hưởng |
