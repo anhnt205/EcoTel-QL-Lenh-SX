@@ -1041,3 +1041,11 @@ Chủ dự án chốt: các hằng số của chuỗi ĐMNL và BSNL không nằ
 Quy tắc chung: **chưa khai = mặc định** — hệ số ĐMNL = 1, BSNL = 0 (kết quả tính kỳ kèm lời nhắc nhóm nào chưa có dòng). Điều kiện dạng chữ nhận nhiều giá trị cách nhau `,`/`;`, dấu `*` ở cuối = "bắt đầu bằng", không phân biệt hoa thường; Chủng loại xe khớp với mã Chủng loại xe (NL) HOẶC Chủng loại xe của xe. Nhóm theo mùa / hạng xe / cải tạo ben không được chồng lấn thời gian. Thay thế: `HS.BUN` (danh mục Hệ số cũ) — chỉ còn ghi chú "không còn dùng". Danh mục để TRỐNG, chủ dự án tự nhập.
 
 **Bổ sung QĐ-30 (2026-11-19) — trường theo từng loại/dạng điều kiện.** Màn Hệ số BSNL tách tab theo 7 loại, màn Hệ số Than (CN-NK) tách tab theo 3 dạng điều kiện; mỗi tab chỉ có các trường phù hợp, backend xoá trắng trường không thuộc loại/dạng đó (không để điều kiện ẩn ảnh hưởng tính toán). BSNL: Roda / Ngày mưa / Bổ túc chỉ có Thời gian + Tỷ lệ (đã có cờ riêng của chuyến); SC, BD = + Chủng loại xe, Thứ tự xét; Khác = + Số xe, Thứ tự xét; SPNT = + Chủng loại xe, Chủng loại hàng, Thứ tự xét; Bùn = như SPNT + Làm tròn. HS Than: (1) Chủng loại xe; (2) Khu vực xúc CS/KC + Chủng loại hàng + Chủng loại xe; (3) Cung độ nhỏ hơn + Chủng loại xe; thứ tự xét chính là thứ tự 1 → 2 → 3 (thoả dạng nào thì không xét tiếp), không còn ô Thứ tự xét. Cột mới `fuel_norm_factors.coal_condition`.
+
+## QĐ-31 (2026-12-08) — Thiếu STD KHÔNG chặn tính sản lượng (nới QĐ-04/QĐ-06 cho riêng STD)
+
+Chủ dự án: *"ở Sản lượng thống kê trong Thống kê sản lượng, đâu cần STD, bạn cứ lên những số liệu nào có trước, khi có STD thì
+update sau"*. Khoá (nhóm vỉa–máy xúc–khu vực / sản phẩm) chưa có STD: vẫn tính và LƯU tháng; các cột theo STD — m3/tấn/tkm trắc
+địa, HSTĐ (m3/tấn/tkm), Thể trọng TĐ — để TRỐNG (null, không ghi 0); chuyến CTNB vẫn tính trắc địa bằng hệ số riêng. Thông báo
+liệt kê các khoá thiếu STD. Khai STD xong → ProductionAutoCalcService thấy danh mục đổi → tự tính lại tháng. Các tham số bắt
+buộc KHÁC (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-06. Code: ProductionCalculationService (`stdMissing`).

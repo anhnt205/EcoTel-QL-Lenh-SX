@@ -143,4 +143,43 @@ class ProductionCalculationSurveyTotalsTest {
                 new BigDecimal("72").multiply(r1.getHsTon()).setScale(6, java.math.RoundingMode.HALF_UP));
         assertThat(r1.getHsTon()).isNotEqualByComparingTo(r1.getHsM3());
     }
+
+    @Test
+    @DisplayName("2026-12-08: chưa có STD vẫn tính + lưu — cột theo STD để trống, m3/tấn/tkm vẫn có, thông báo liệt kê khoá thiếu")
+    void missingStdDoesNotBlockMonth() {
+        ReportPeriod period = new ReportPeriod();
+        period.setId(1L);
+        period.setYear(2026);
+        period.setMonth(9);
+        period.setPeriodIndex(1);
+        period.setFromDate(FROM);
+        period.setToDate(TO);
+        period.setLocked(false);
+        period.setDisplayName("Kỳ 01");
+        when(periodRepository.findById(1L)).thenReturn(Optional.of(period));
+        when(periodRepository.findByYearAndMonthOrderByPeriodIndexAsc(2026, 9)).thenReturn(List.of(period));
+
+        TransportReportTrip t1 = trip(1L);
+        when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(t1));
+        when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L))).thenReturn(List.of(approvedDecision(t1)));
+        when(baseCalculator.calculate(t1)).thenReturn(base(t1, "40", "72", "360"));
+        when(surveyStandardRepository.findEffective(any(SurveyStandard.CatalogType.class), any(), any())).thenReturn(Optional.empty());
+        when(matrixService.getGridAt(any(), any())).thenThrow(new RuntimeException("chưa khai"));
+
+        var summary = new ProductionCalculationService(periodRepository, tripRepository, surveyStandardRepository,
+                coefficientRepository, resultRepository, reconciliationDecisionRepository,
+                baseCalculator, fuelCalculator, matrixService)
+                .calculatePeriod(1L, true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ProductionResult>> captor = ArgumentCaptor.forClass(List.class);
+        verify(resultRepository).saveAll(captor.capture());
+        ProductionResult r = captor.getValue().get(0);
+        assertThat(r.getTotalM3()).isEqualByComparingTo("40");
+        assertThat(r.getTotalTon()).isEqualByComparingTo("72");
+        assertThat(r.getSurveyM3()).isNull();
+        assertThat(r.getSurveyTon()).isNull();
+        assertThat(r.getHsM3()).isNull();
+        assertThat(summary.getWarnings()).anyMatch(n -> n.contains("Chưa có STD cho"));
+    }
 }

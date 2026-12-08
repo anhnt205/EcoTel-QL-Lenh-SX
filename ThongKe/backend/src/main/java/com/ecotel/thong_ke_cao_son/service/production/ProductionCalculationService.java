@@ -284,6 +284,11 @@ public class ProductionCalculationService {
         // phần tử thì NÉM LỖI TỔNG HỢP thay vì lưu — xem khối kiểm tra ngay
         // trước `coefficientRepository.saveAll(...)`.
         List<String> warnings = new ArrayList<>();
+        // 2026-12-08 (chủ dự án: "Sản lượng thống kê đâu cần STD, cứ lên những số liệu nào có trước, khi có STD thì update sau"):
+        // thiếu STD KHÔNG còn chặn cả tháng — các cột theo STD (m3/tấn/tkm trắc địa, HSTĐ, Thể trọng) của khoá đó để TRỐNG (null,
+        // không phải 0), các cột khác vẫn tính; danh sách khoá thiếu báo lại ở thông báo. Khai STD xong, ProductionAutoCalcService
+        // thấy danh mục đổi và tự tính lại tháng. Các tham số khác (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-06.
+        List<String> stdMissing = new ArrayList<>();
 
         // ── LƯỢT 1 ──────────────────────────────────────────────────────────
         List<TripBaseResult> base = eligibleTrips.stream().map(baseCalculator::calculate).toList();
@@ -299,14 +304,14 @@ public class ProductionCalculationService {
         Map<GroupKey, SurveyCoefficient> apTdia = new LinkedHashMap<>();
         for (Map.Entry<GroupKey, List<TripBaseResult>> e : groups.entrySet()) {
             apTdia.put(e.getKey(),
-                    buildApTdia(scope, e.getKey(), e.getValue(), warnings));
+                    buildApTdia(scope, e.getKey(), e.getValue(), stdMissing));
         }
 
         // ── LƯỢT 2 ──────────────────────────────────────────────────────────
         List<Stage2> stage2 = new ArrayList<>();
         for (TripBaseResult r : base) {
             GroupKey gk = new GroupKey(r.getSeamGroupExcavatorKey(), r.getAcceptanceProduct());
-            stage2.add(applyStage2(r, apTdia.get(gk), warnings));
+            stage2.add(applyStage2(r, apTdia.get(gk), stdMissing));
         }
 
         // ── Nhánh nhiên liệu: nạp ba lưới MỘT LẦN cho cả kỳ ─────────────────
@@ -350,6 +355,11 @@ public class ProductionCalculationService {
                             + " chỗ thiếu khai báo:", warnings));
         }
 
+        if (!stdMissing.isEmpty()) {
+            List<String> keys = stdMissing.stream().distinct().toList();
+            log.info("Tính sản lượng {}: {} khoá chưa có STD — để trống các cột theo STD", scope.label(), keys.size());
+        }
+
         coefficientRepository.saveAll(apTdia.values());
         resultRepository.saveAll(results);
 
@@ -368,6 +378,11 @@ public class ProductionCalculationService {
                 scope.label(), results.size(), apTdia.size(), excludedTripCount);
 
         List<String> notices = new ArrayList<>(warnings);
+        if (!stdMissing.isEmpty()) {
+            List<String> keys = stdMissing.stream().distinct().toList();
+            notices.add(buildAggregateError("Chưa có STD cho " + keys.size() + " khoá — đã tính các số liệu khác; cột m3/tấn/tkm trắc địa,"
+                    + " HSTĐ và Thể trọng của các khoá này để TRỐNG, khai STD xong hệ thống tự tính lại:", keys));
+        }
         if (onlyApproved && !fuelWarnings.isEmpty()) {
             notices.add(summarizeFuelWarnings(fuelWarnings));
         }
@@ -622,11 +637,12 @@ public class ProductionCalculationService {
             // định mức phải BÁO LỖI NGHIỆP VỤ, "tuyệt đối không âm thầm lấy
             // 0". Ghi vào `warnings`; `calculatePeriod` ném lỗi tổng hợp và
             // không lưu gì nếu list này còn phần tử sau khi tính xong cả kỳ.
+            // 2026-12-08: không chặn nữa — ghi vào danh sách "thiếu STD" (báo lại), HS + số trắc địa để TRỐNG (null) tới khi có STD
             warnings.add("Chưa khai báo STD cho khoá \"" + key.key()
                     + "\" / " + key.product() + ".");
-            c.setHsM3(BigDecimal.ZERO);
-            c.setHsTon(BigDecimal.ZERO);
-            c.setHsTkm(BigDecimal.ZERO);
+            c.setHsM3(null);
+            c.setHsTon(null);
+            c.setHsTkm(null);
             return c;
         }
 
@@ -655,11 +671,12 @@ public class ProductionCalculationService {
         // Nhánh CTNB dùng hệ số chênh lệch của chính chuyến, KHÔNG dùng hệ số
         // trắc địa — DS5 = IF(LEFT(J5,3)="TCN", AF5*AL5, AL5*S5).
         BigDecimal ctnbFactor = ctnbFactor(trip);
-        BigDecimal hsM3 = nz(apTdia.getHsM3());
+        // 2026-12-08: khoá chưa có STD → HS = null → số trắc địa của chuyến để TRỐNG (CTNB dùng hệ số riêng nên vẫn tính)
+        boolean noStd = !ctnb && apTdia.getHsM3() == null;
 
         BigDecimal ds = ctnb
                 ? r.getTotalM3().multiply(ctnbFactor)
-                : r.getTotalM3().multiply(hsM3);
+                : noStd ? null : r.getTotalM3().multiply(nz(apTdia.getHsM3()));
 
         // Thể trọng (TĐ) chỉ còn là cột tham chiếu của báo cáo — không còn tham gia phép tính tấn.
         BigDecimal bulkDensity = resolveBulkDensity(r, warnings);
@@ -670,19 +687,15 @@ public class ProductionCalculationService {
         // CTNB vẫn nhân hệ số chênh lệch riêng của chuyến (DW5 = IF(TCN, AM5*AF5, …)).
         BigDecimal dw = ctnb
                 ? r.getTotalTon().multiply(ctnbFactor)
-                : r.getTotalTon().multiply(nz(apTdia.getHsTon()));
+                : noStd ? null : r.getTotalTon().multiply(nz(apTdia.getHsTon()));
 
         BigDecimal distance = trip.getTotalRouteDistanceKm() != null
                 ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : BigDecimal.ZERO;
         BigDecimal dx = ctnb
                 ? dw.multiply(distance)
-                : r.getTotalTkm().multiply(nz(apTdia.getHsTkm()));
+                : noStd ? null : r.getTotalTkm().multiply(nz(apTdia.getHsTkm()));
 
-        return new Stage2(r,
-                ds.setScale(VALUE_SCALE, RoundingMode.HALF_UP),
-                dw.setScale(VALUE_SCALE, RoundingMode.HALF_UP),
-                dx.setScale(VALUE_SCALE, RoundingMode.HALF_UP),
-                bulkDensity);
+        return new Stage2(r, scaled(ds), scaled(dw), scaled(dx), bulkDensity);
     }
 
     /**
@@ -709,9 +722,10 @@ public class ProductionCalculationService {
             // Đây MỚI là tra trượt thật (QĐ-04) — trước 2026-09-07 hàm này
             // âm thầm trả 0 mà không hề báo, im lặng hơn cả hai chỗ kia cùng
             // tra STD trong file này. Phát hiện qua Quality Gate của Codex.
+            // 2026-12-08: báo vào danh sách "thiếu STD" (không chặn), Thể trọng để TRỐNG tới khi có STD
             warnings.add("Chưa khai báo STD (Thể trọng) cho khoá \""
                     + r.getSeamGroupExcavatorKey() + "\" / " + product + ".");
-            return BigDecimal.ZERO;
+            return null;
         }
 
         SurveyStandard s = std.get();
@@ -756,9 +770,10 @@ public class ProductionCalculationService {
         out.setModelUsed(r.getModel());
         out.setBulkDensityUsed(s.bulkDensity());
         // HSTĐ = số trắc địa ÷ tổng của khoá (cùng con số ở màn Áp Trắc địa); không còn hệ số lượt 3.
-        out.setHsM3(nz(apTdia.getHsM3()));
-        out.setHsTon(nz(apTdia.getHsTon()));
-        out.setHsTkm(nz(apTdia.getHsTkm()));
+        // 2026-12-08: khoá chưa có STD → để TRỐNG (null), không ghi 0
+        out.setHsM3(apTdia.getHsM3());
+        out.setHsTon(apTdia.getHsTon());
+        out.setHsTkm(apTdia.getHsTkm());
         out.setCalculatedAt(now);
         return out;
     }
@@ -817,6 +832,10 @@ public class ProductionCalculationService {
 
     private static BigDecimal nz(BigDecimal v) {
         return v == null ? BigDecimal.ZERO : v;
+    }
+
+    private static BigDecimal scaled(BigDecimal v) {
+        return v == null ? null : v.setScale(VALUE_SCALE, RoundingMode.HALF_UP);
     }
 
     private static boolean equalsAny(String value, String... candidates) {
