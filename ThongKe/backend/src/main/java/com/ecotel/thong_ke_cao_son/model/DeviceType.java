@@ -35,7 +35,7 @@ public class DeviceType {
     @Column(name = "external_nhom_tai_san_id", unique = true)
     private String externalNhomTaiSanId;
 
-    @NotBlank(message = "DeviceType is required")
+    @NotBlank(message = "Loại thiết bị là bắt buộc")
     @Column(name = "name", nullable = false)
     private String name;
 

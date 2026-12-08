@@ -29,7 +29,7 @@ public class Location {
     @Column(name = "mongo_id", unique = true)
     private String mongoId;
 
-    @NotBlank(message = "Location name is required")
+    @NotBlank(message = "Tên vị trí là bắt buộc")
     @Column(name = "name", nullable = false)
     private String name;
 

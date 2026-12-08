@@ -30,11 +30,11 @@ public class Department {
     @Column(name = "mongo_id", unique = true)
     String mongoId;
 
-    @NotBlank(message = "Department name is required")
+    @NotBlank(message = "Tên đơn vị là bắt buộc")
     @Column(name = "name", nullable = false, unique = true)
     String name;
 
-    @NotBlank(message = "Department code is required")
+    @NotBlank(message = "Mã đơn vị là bắt buộc")
     @Column(name = "code", nullable = false, unique = true)
     String code;
 

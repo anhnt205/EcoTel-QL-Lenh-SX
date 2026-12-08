@@ -31,7 +31,7 @@ public class Material {
     @Column(name = "mongo_id", unique = true)
     private String mongoId;
 
-    @NotBlank(message = "Material name is required")
+    @NotBlank(message = "Tên vật liệu là bắt buộc")
     @Column(name = "name", nullable = false)
     private String name;
 

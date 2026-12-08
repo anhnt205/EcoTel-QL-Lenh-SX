@@ -33,16 +33,16 @@ public class User {
     @Column(name = "mongo_id", unique = true)
     private String mongoId;
 
-    @NotBlank(message = "Username is required")
+    @NotBlank(message = "Tên đăng nhập là bắt buộc")
     @Column(name = "username", nullable = false, unique = true)
     private String username;
 
-    @NotBlank(message = "Password is required")
+    @NotBlank(message = "Mật khẩu là bắt buộc")
     @JsonIgnore
     @Column(name = "password", nullable = false)
     private String password;
 
-    @NotBlank(message = "Full name is required")
+    @NotBlank(message = "Họ tên là bắt buộc")
     @Column(name = "full_name", nullable = false)
     private String fullName;
 
@@ -61,7 +61,7 @@ public class User {
     @Column(name = "signature", columnDefinition = "TEXT")
     private String signature;
 
-    @NotBlank(message = "Salary code is required")
+    @NotBlank(message = "Số thẻ lương là bắt buộc")
     @Column(name = "salary_code", nullable = false, unique = true)
     private String salaryCode;
 

@@ -26,7 +26,7 @@ public class LocationService {
 
     public LocationResponse getById(Long id) {
         Location location = locationRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Location not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vị trí: " + id));
         return locationMapper.toResponse(location);
     }
 }

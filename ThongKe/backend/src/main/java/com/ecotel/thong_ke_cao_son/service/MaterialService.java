@@ -26,7 +26,7 @@ public class MaterialService {
 
     public MaterialResponse getById(Long id) {
         Material material = materialRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Material not found with id: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy vật liệu: " + id));
         return materialMapper.toResponse(material);
     }
 }

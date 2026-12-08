@@ -34,6 +34,7 @@ import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowF
 import { problemOf, stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
 import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
 import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
+import { planDuplicates, transportTripKey, updatedNote, useSavedTripIndex } from "../shared/savedTripDuplicates.ts";
 
 /** Trường của phiếu/chuyến khi kiểm (schema) → cột của bảng (để báo đúng tên cột + tô đỏ ô) — 2026-12-04. */
 const ISSUE_KEYS: Record<string, string[]> = {
@@ -660,8 +661,36 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
    * lỗi ở dòng đầu đó.
    */
   const labelOfKeys = (keys: string[]) => (keys[0] === "year" ? "Năm/Tháng/Ngày" : (colByKey.get(keys[0])?.label ?? keys[0]));
-  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] =>
-    filled
+  // chuyến đã lưu trong khoảng ngày đang nhập — để báo "Trùng chuyến đã báo"; khi sửa, chuyến của chính phiếu/chuyến đang sửa không tính
+  const { index: savedIdx, refresh: refreshSavedIdx } = useSavedTripIndex("transport", rows.map(dateOf), isOpen);
+  const ownReportIds = new Set(rows.map((r) => Number(r._reportId)).filter((x) => x > 0));
+  const ownTripIds = new Set(rows.map((r) => Number(r._singleTripId)).filter((x) => x > 0));
+  /** Dòng kèm nhiên liệu/thẻ lương của dòng đầu cùng xe (như lúc lưu). */
+  const withLead = (r: FlatRow, n: number): FlatRow => {
+    const lead = rows[leaderIdx[n - 1] ?? n - 1] ?? r;
+    return { ...r, ...Object.fromEntries(PER_VEHICLE.map((k) => [k, lead[k] ?? ""])) } as FlatRow;
+  };
+  /** Khoá "trùng chuyến" của một dòng (theo mã danh mục) — null nếu dòng chưa dựng được phiếu (còn lỗi khác). */
+  const tripKeyOf = (r: FlatRow, n: number): string | null => {
+    try {
+      const [s] = sessionsOf([recordOf(withLead(r, n))]);
+      if (!transportSessionDraftSchema.safeParse(s).success) return null;
+      const rep = buildTransportReportRequest(s, mastersAll());
+      const t = rep.trips?.[0];
+      return t ? transportTripKey({ ...rep, ...t, reportDate: String(rep.reportDate) }) : null;
+    } catch {
+      return null;
+    }
+  };
+  /** Dòng mới trùng chuyến đã báo → id chuyến sẽ cập nhật số liệu mới (xem planDuplicates). */
+  const duplicatePlanOf = (filled: { r: FlatRow; n: number }[]) =>
+    planDuplicates(
+      filled.map(({ r, n }) => ({ id: r._id, key: tripKeyOf(r, n), isNew: !r._sKey })),
+      savedIdx,
+      (x) => ownReportIds.has(x.reportId) || ownTripIds.has(x.tripId),
+    );
+  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] => {
+    return filled
       .map(({ r, n }) => {
         const i = n - 1;
         const p: RowProblem[] = [];
@@ -723,6 +752,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         return { id: r._id, n, where, problems: uniqProblems(p) };
       })
       .filter((e) => e.problems.length > 0);
+  };
 
   // ── Kiểm ngay khi nhập (2026-12-04, chủ dự án: "hàng nào chưa nhận dữ liệu thì bạn bôi đỏ + hiện lỗi lên"): mỗi khi bảng đổi
   // (gõ, dán, điền cột, nhập thông minh) — sau 300ms ngừng gõ — kiểm lại mọi dòng đã nhập: tô đỏ ô thiếu/sai + khung lỗi trên
@@ -738,7 +768,25 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, rows, catalogsReady, catalogSig]);
 
-  const saveEdit = async (filled: { r: FlatRow; n: number }[]) => {
+  /** Dòng mới trùng chuyến đã báo → cập nhật số liệu mới vào chuyến đó (2026-12-08) — gọi API sửa chuyến như "sửa 1 chuyến". */
+  const updateApprovedTrips = async (list: { tripId: number; r: FlatRow; n: number }[]) => {
+    for (const { tripId, r, n } of list) {
+      const [s] = sessionsOf([recordOf(withLead(r, n))]);
+      const req = buildTransportReportRequest(s, mastersAll());
+      await updateTripMutation.mutateAsync({
+        tripId,
+        payload: {
+          ...buildTransportTripRequestItem(s.trips[0], mastersAll()),
+          reportDate: req.reportDate || undefined,
+          shiftId: req.shiftId ?? undefined,
+          vehicleId: req.vehicleId ?? undefined,
+          employeeId: req.employeeId ?? undefined,
+        },
+      });
+    }
+  };
+
+  const saveEdit = async (filled: { r: FlatRow; n: number }[], approved: { tripId: number; r: FlatRow; n: number }[] = []) => {
     const tripUpdates: { tripId: number; s: TransportSessionDraft }[] = [];
     const updates: TransportReportBulkUpdateItem[] = [];
     const creates: TransportReportRequest[] = [];
@@ -772,6 +820,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     }
     setSaving(true);
     try {
+      await updateApprovedTrips(approved);
       for (const { tripId, s } of tripUpdates) {
         const req = buildTransportReportRequest(s, mastersAll());
         await updateTripMutation.mutateAsync({
@@ -789,7 +838,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       else if (updates.length > 1) await bulkUpdateReportMutation.mutateAsync(updates);
       if (creates.length === 1) await createMutation.mutateAsync(creates[0]);
       else if (creates.length > 1) await bulkCreateMutation.mutateAsync(creates);
-      toast.success(`Đã cập nhật ${filled.length} dòng — Đối chiếu và Báo chuyến tự cập nhật theo.`);
+      toast.success(`Đã cập nhật ${filled.length + approved.length} dòng — Đối chiếu và Báo chuyến tự cập nhật theo.${updatedNote(approved.length)}`);
+      refreshSavedIdx();
       onSuccess();
       onClose();
     } catch (err) {
@@ -817,8 +867,17 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
       );
     }
-    if (isEdit) return void saveEdit(filled);
-    const records = filled.map(({ r }) => ({
+    // 2026-12-08: dòng mới trùng chuyến đã báo → CẬP NHẬT số liệu mới vào chuyến đó, không tạo chuyến thứ hai (nhiên liệu/thẻ
+    // lương của xe vẫn lấy từ dòng đầu của xe — chép sang các dòng còn lại trước khi tách)
+    const plan = duplicatePlanOf(filled);
+    const approved: { tripId: number; r: FlatRow; n: number }[] = [];
+    for (const { r, n } of filled) {
+      const tripId = plan.get(r._id);
+      if (tripId != null) approved.push({ tripId, r, n });
+    }
+    const rest = approved.length === 0 ? filled : filled.filter(({ r }) => !plan.has(r._id)).map(({ r, n }) => ({ r: withLead(r, n), n }));
+    if (isEdit) return void saveEdit(rest, approved);
+    const records = rest.map(({ r }) => ({
       ...r,
       // tra theo MÃ rồi đổi sang TÊN cho phần lưu (đang tra theo tên)
       cargoType: nameOfCode(rawCargoTypes, r.cargoType),
@@ -863,10 +922,12 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
     }
     setSaving(true);
     try {
+      await updateApprovedTrips(approved);
       if (payloads.length === 1) await createMutation.mutateAsync(payloads[0]);
-      else await bulkCreateMutation.mutateAsync(payloads);
-      toast.success(`Đã lưu ${filled.length} dòng (${payloads.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.`);
+      else if (payloads.length > 1) await bulkCreateMutation.mutateAsync(payloads);
+      toast.success(`Đã lưu ${filled.length} dòng (${payloads.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.${updatedNote(approved.length)}`);
       draft.clear();
+      refreshSavedIdx();
       onSuccess();
       if (andAddNew) setRows([newRow()]);
       else onClose();

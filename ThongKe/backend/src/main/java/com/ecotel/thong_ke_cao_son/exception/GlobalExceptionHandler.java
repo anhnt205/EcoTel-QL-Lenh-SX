@@ -82,7 +82,7 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.<Map<String, String>>builder()
                         .status(400)
                         .success(false)
-                        .message("Validation failed")
+                        .message("Dữ liệu chưa hợp lệ: " + String.join("; ", new java.util.LinkedHashSet<>(errors.values())))
                         .data(errors)
                         .build());
     }
@@ -90,17 +90,57 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiResponse<String>> handleConstraintViolation(ConstraintViolationException ex) {
         String message = ex.getConstraintViolations().stream()
-                .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                .map(v -> v.getMessage()).distinct()
                 .collect(Collectors.joining("; "));
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(400, message));
+                .body(ApiResponse.error(400, "Dữ liệu chưa hợp lệ: " + message));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.error("Data integrity violation", ex);
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(409, "Data integrity violation, please check your input"));
+                .body(ApiResponse.error(409, integrityMessage(ex)));
+    }
+
+    /**
+     * Lỗi ràng buộc CSDL → câu tiếng Việt người dùng hiểu được (2026-12-08, chủ dự án: "hiển thị tất cả các lỗi tiếng việt").
+     * Đoán loại lỗi theo thông báo gốc của PostgreSQL (khoá ngoại / trùng khoá duy nhất / thiếu giá trị bắt buộc).
+     */
+    static String integrityMessage(Throwable ex) {
+        StringBuilder all = new StringBuilder();
+        for (Throwable t = ex; t != null && all.length() < 4000; t = t.getCause()) {
+            if (t.getMessage() != null) all.append(t.getMessage()).append('\n');
+            if (t.getCause() == t) break;
+        }
+        String m = all.toString().toLowerCase();
+        if (m.contains("violates foreign key") && (m.contains("update or delete") || m.contains("delete from")))
+            return "Không xoá/sửa được: dữ liệu này đang được dùng ở nơi khác (ví dụ chuyến đã khớp ở Đối chiếu, "
+                    + "hoặc mục danh mục đang được phiếu nhập liệu sử dụng).";
+        if (m.contains("violates foreign key"))
+            return "Dữ liệu tham chiếu không tồn tại (mục danh mục đã bị xoá hoặc không hợp lệ) — vui lòng chọn lại.";
+        if (m.contains("duplicate key") || m.contains("unique constraint"))
+            return "Dữ liệu bị trùng: đã có bản ghi giống hệt trong hệ thống — vui lòng kiểm tra lại.";
+        if (m.contains("not-null") || m.contains("null value in column"))
+            return "Thiếu dữ liệu bắt buộc — vui lòng nhập đủ các ô có dấu *.";
+        if (m.contains("value too long"))
+            return "Có ô nhập quá dài so với giới hạn cho phép — vui lòng rút gọn.";
+        if (m.contains("check constraint"))
+            return "Giá trị nhập không hợp lệ (ngoài phạm vi cho phép) — vui lòng kiểm tra lại.";
+        return "Dữ liệu không hợp lệ hoặc bị trùng — vui lòng kiểm tra lại.";
+    }
+
+    /** Lỗi kiểm tra ràng buộc trên thực thể lúc lưu (bọc trong TransactionSystemException) → 400 tiếng Việt thay vì 500. */
+    @ExceptionHandler(org.springframework.transaction.TransactionSystemException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTransaction(org.springframework.transaction.TransactionSystemException ex) {
+        Throwable root = ex.getRootCause();
+        if (root instanceof ConstraintViolationException cve) {
+            String message = cve.getConstraintViolations().stream().map(v -> v.getMessage())
+                    .distinct().collect(Collectors.joining("; "));
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Dữ liệu chưa hợp lệ: " + message));
+        }
+        return handleGeneral(ex);
     }
 
     /**
@@ -140,6 +180,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleGeneral(Exception ex) {
         log.error("Unhandled exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(500, "Internal server error"));
+                .body(ApiResponse.error(500, "Lỗi máy chủ — vui lòng thử lại; nếu vẫn lỗi, báo quản trị hệ thống."));
     }
 }

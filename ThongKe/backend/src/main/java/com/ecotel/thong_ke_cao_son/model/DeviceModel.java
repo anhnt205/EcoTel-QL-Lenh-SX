@@ -29,7 +29,7 @@ public class DeviceModel {
     @Column(name = "mongo_id", unique = true)
     private String mongoId;
 
-    @NotBlank(message = "Model name is required")
+    @NotBlank(message = "Tên model là bắt buộc")
     @Column(name = "name", nullable = false)
     private String name;
 

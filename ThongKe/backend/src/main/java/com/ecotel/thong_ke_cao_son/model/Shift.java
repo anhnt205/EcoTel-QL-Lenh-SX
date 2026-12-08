@@ -28,7 +28,7 @@ public class Shift {
     @Column(name = "mongo_id", unique = true)
     String mongoId;
 
-    @NotNull(message = "Shift name is required")
+    @NotNull(message = "Tên ca là bắt buộc")
     @Column(name = "name", nullable = false)
     Integer name;
 

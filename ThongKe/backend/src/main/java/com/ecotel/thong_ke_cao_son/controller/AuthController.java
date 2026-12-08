@@ -58,7 +58,7 @@ public class AuthController {
     ) {
         OtcStore.OtcEntry entry = otcStore.consume(request.code())
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Invalid or expired code"
+                        HttpStatus.UNAUTHORIZED, "Mã đăng nhập không hợp lệ hoặc đã hết hạn — vui lòng đăng nhập lại"
                 ));
 
         return ResponseEntity.ok(new ExchangeCodeResponse(

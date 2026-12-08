@@ -45,7 +45,7 @@ public class Device {
     @Column(name = "external_tai_san_id", unique = true)
     private String externalTaiSanId;
 
-    @NotBlank(message = "Device code is required")
+    @NotBlank(message = "Mã thiết bị là bắt buộc")
     @Column(name = "code", nullable = false)
     private String code;
 

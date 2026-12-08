@@ -36,6 +36,7 @@ import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowF
 import { stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
 import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
 import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
+import { miningTripKey, planDuplicates, updatedNote, useSavedTripIndex } from "../shared/savedTripDuplicates.ts";
 
 /** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không có trong danh mục") → cột (để tô đỏ ô) — 2026-12-04. */
 const BUILD_KEYS: [RegExp, string[]][] = [
@@ -743,8 +744,29 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
    * bảng + TÊN CỘT, đủ mọi dòng lỗi (trước chỉ báo lỗi đầu tiên). Dòng đủ ô bắt buộc thì thử dựng phiếu riêng cho dòng đó (tra
    * danh mục y như lúc lưu) để bắt các giá trị không có trong danh mục.
    */
-  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] =>
-    filled
+  // chuyến đã lưu trong khoảng ngày đang nhập — để báo "Trùng chuyến đã báo"; khi sửa, chuyến của chính phiếu/chuyến đang sửa không tính
+  const { index: savedIdx, refresh: refreshSavedIdx } = useSavedTripIndex("mining", rows.map(dateOf), isOpen);
+  const ownReportIds = new Set(rows.map((r) => Number(r._reportId)).filter((x) => x > 0));
+  const ownTripIds = new Set(rows.map((r) => Number(r._singleTripId)).filter((x) => x > 0));
+  /** Khoá "trùng chuyến" của một dòng (theo mã danh mục) — null nếu dòng chưa dựng được phiếu (còn lỗi khác). */
+  const tripKeyOf = (r: FlatRow, n: number): string | null => {
+    try {
+      const rep = reportOf([{ r, n }]);
+      const t = rep.trips[0];
+      return miningTripKey({ ...rep, ...t, receivingPointId: (t as { receivingPointId?: number | null }).receivingPointId });
+    } catch {
+      return null;
+    }
+  };
+  /** Dòng mới trùng chuyến đã báo → id chuyến sẽ cập nhật số liệu mới (xem planDuplicates). */
+  const duplicatePlanOf = (filled: { r: FlatRow; n: number }[]) =>
+    planDuplicates(
+      filled.map(({ r, n }) => ({ id: r._id, key: tripKeyOf(r, n), isNew: !r._sKey })),
+      savedIdx,
+      (s) => ownReportIds.has(s.reportId) || ownTripIds.has(s.tripId),
+    );
+  const rowErrorsOf = (filled: { r: FlatRow; n: number }[]): RowErrors[] => {
+    return filled
       .map(({ r, n }) => {
         const p: RowProblem[] = [];
         // 2026-12-05 mẫu báo lỗi chung (FlatRowErrors): ô TRỐNG = "thiếu" (chỉ báo khi Xác nhận); ô có chữ mà sai = báo ngay
@@ -786,6 +808,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
         return { id: r._id, n, where, problems: uniqProblems(p) };
       })
       .filter((e) => e.problems.length > 0);
+  };
 
   // ── Kiểm ngay khi nhập (2026-12-04, chủ dự án: "hàng nào chưa nhận dữ liệu thì bạn bôi đỏ + hiện lỗi lên"): mỗi khi bảng đổi
   // — sau 300ms ngừng gõ — kiểm lại mọi dòng đã nhập: tô đỏ ô thiếu/sai + khung lỗi trên bảng. Chờ danh mục tải xong.
@@ -819,10 +842,20 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     const tripUpdates: { tripId: number; r: FlatRow; n: number }[] = [];
     const updates: ExcavationReportBulkUpdateItem[] = [];
     const creates: ExcavationTripReportRequest[] = [];
+    // 2026-12-08: dòng mới trùng chuyến đã báo → CẬP NHẬT số liệu mới vào chuyến đó (không tạo chuyến thứ hai)
+    const plan = duplicatePlanOf(filled);
+    let dupUpdated = 0;
+    const rest = filled.filter(({ r, n }) => {
+      const tripId = plan.get(r._id);
+      if (tripId == null) return true;
+      tripUpdates.push({ tripId, r, n });
+      dupUpdated++;
+      return false;
+    });
     try {
       if (isEdit) {
         // dòng gom theo PHIẾU GỐC: "sửa 1 chuyến" → API sửa chuyến; phiếu → cập nhật phiếu (phần tách ra khác Ngày/Ca/Máy/Tầng → phiếu mới)
-        const byOrigin = groupBy(filled.filter(({ r }) => r._sKey), ({ r }) => r._sKey);
+        const byOrigin = groupBy(rest.filter(({ r }) => r._sKey), ({ r }) => r._sKey);
         for (const g of byOrigin) {
           if (g[0].r._singleTripId) {
             tripOf(g[0].r, g[0].n); // kiểm trước
@@ -836,9 +869,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
             else creates.push(p);
           });
         }
-        groupBy(filled.filter(({ r }) => !r._sKey), ({ r }) => headerKey(r)).forEach((sg) => creates.push(reportOf(sg)));
+        groupBy(rest.filter(({ r }) => !r._sKey), ({ r }) => headerKey(r)).forEach((sg) => creates.push(reportOf(sg)));
       } else {
-        groupBy(filled, ({ r }) => headerKey(r)).forEach((sg) => creates.push(reportOf(sg)));
+        groupBy(rest, ({ r }) => headerKey(r)).forEach((sg) => creates.push(reportOf(sg)));
       }
     } catch (err) {
       return void toast.error(err instanceof Error ? err.message : "Dữ liệu không hợp lệ");
@@ -866,11 +899,12 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       if (creates.length === 1) await createMutation.mutateAsync(creates[0]);
       else if (creates.length > 1) await bulkCreateMutation.mutateAsync(creates);
       toast.success(
-        isEdit
+        (isEdit
           ? `Đã cập nhật ${filled.length} dòng — Đối chiếu và Báo chuyến tự cập nhật theo.`
-          : `Đã lưu ${filled.length} dòng (${creates.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.`,
+          : `Đã lưu ${filled.length} dòng (${creates.length} phiếu) — đã vào Đối chiếu, xem ở trang Báo chuyến.`) + updatedNote(dupUpdated),
       );
       if (!isEdit) draft.clear();
+      refreshSavedIdx();
       onSuccess();
       if (andAddNew && !isEdit) setRows([newRow()]);
       else onClose();
