@@ -1115,3 +1115,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Đo 6883 12:34–12:38: POST /excavation-reports/bulk 234s; PUT /trips/{id} 2–4s/chuyến. Nguyên nhân: (1) mỗi phiếu trong cùng giao dịch phát 1 ReconciliationChangedEvent → sau commit N lượt autoApproveMatched (1–3s, chạy TRÊN request) + N tín hiệu WebSocket; (2) mỗi tín hiệu làm MỌI màn đang mở tải lại toàn bộ (VT all-time 13 trang×500 + Đối chiếu 14k dòng), ~790 yêu cầu/phút, cancelRefetch huỷ-tải-lại liên tục; (3) sửa từng chuyến qua mutation → mỗi chuyến tải lại cả danh sách.
 - Sửa: ReconciliationEventPublisher 1 "changed" + 1 "approved" (gộp ngày) MỖI giao dịch (dấu đặt trong danh sách TransactionSynchronization, giao dịch lồng REQUIRES_NEW vẫn phát riêng); ReconciliationAutoApproveListener chạy trên 1 luồng nền, gộp lần gọi (300ms); FE useLiveQueryInvalidation gộp tín hiệu 1,5s + cancelRefetch:false; form VT/KT sửa từng chuyến gọi API thẳng rồi invalidate 1 lần. BE 305/305, FE 152/152. Deploy 6f3545e.
 - Ghi nhận (chưa xử lý, có sẵn): tự tính sản lượng T12/2026 thất bại "còn 42 chỗ thiếu khai báo" (danh mục).
+
+## #516 (2026-12-08) Quy ước tối ưu tải
+- Chủ dự án: "lưu coding convention lại, mỗi lần code nhớ tối ưu workload — dữ liệu sẽ rất nhiều; xem cách phần mềm Lệnh quản lý bảng lệnh (vài trăm nghìn vẫn ok)".
+- Viết `ThongKe/docs/PERFORMANCE_CONVENTIONS.md` (mẫu bảng Lệnh: trang 15 dòng phân trang máy chủ, mặc định tháng hiện tại, chỉ mục cột lọc, lọc id-trước, giá trị ⋮ từ máy chủ; 14 quy tắc A–D; mục 3 nợ tải P1–P5 đã đo). Gắn vào "Đọc trước" của ThongKe/CLAUDE.md.

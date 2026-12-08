@@ -15,7 +15,10 @@ CLAUDE.md gốc ở root repo factory — đọc cả hai trước khi làm vi�
    thống, luồng auth qua Portal (đã bật lại).
 4. **`docs/DESIGN_SANLUONG.md`** — thiết kế mô hình dữ liệu + kiến trúc
    tính toán sản lượng (chưa code). Đọc trước khi đụng vào phần sản lượng.
-5. `docs/TECHNICAL_DEBT.md` — phần "Đã sửa" ghi rõ những gì đã thay đổi
+5. **`docs/PERFORMANCE_CONVENTIONS.md` — QUY ƯỚC TỐI ƯU TẢI, BẮT BUỘC theo mỗi lần code** (chủ dự án chốt 2026-12-08: dữ
+   liệu sẽ lên hàng trăm nghìn chuyến; mẫu tham chiếu là bảng Lệnh sản xuất ở `WebApp/`). Không có API "trả tất cả", lọc/sắp
+   ở máy chủ, chỉ mục đúng cột lọc, 1 sự kiện mỗi giao dịch, việc nặng chạy nền, realtime gộp tín hiệu. Mục 3 = nợ tải đang có.
+6. `docs/TECHNICAL_DEBT.md` — phần "Đã sửa" ghi rõ những gì đã thay đổi
    2026-08-29 (lượt 2), phần còn lại là các phát hiện chưa xử lý.
 
 ## Yêu cầu nghiệp vụ (thêm 2026-08-30) — có tài liệu gốc từ khách hàng
