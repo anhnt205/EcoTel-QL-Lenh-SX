@@ -56,7 +56,9 @@ describe("Đối chiếu — ĐVQL xe / ĐVQL máy ở Thông tin chung", () => 
     expect(RECON_FILTER_TEXT.transCargo(it4)).toBe("Nomin.");
     expect(RECON_FILTER_TEXT.transReceivingPoint(it4)).toBe("V14");
     expect(RECON_FILTER_TEXT.miningCargo(it4)).toBe("Đất nổ mìn"); // chưa có mã → tên
-    expect(it4.transportRecord?.cargoType).toBe("Đất nổ mìn"); // giá trị để sửa/lưu vẫn là tên
+    // 2026-12-08 ("phải tra theo mã chứ, mã là duy nhất"): giá trị để sửa/lưu là MÃ, chưa có mã mới dùng tên
+    expect(it4.transportRecord?.cargoType).toBe("Nomin.");
+    expect(it4.miningRecord?.material).toBe("Đất nổ mìn");
   });
 
   it("thiết bị chưa gán đơn vị → ô hiện '-', lọc là trống", () => {

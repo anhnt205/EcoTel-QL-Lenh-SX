@@ -7,6 +7,7 @@ import { refLabel } from "@/modules/catalog/design/refLookup";
 import { toast } from "sonner";
 import type { ReconciliationItem } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
 import { LOAD_FULL, LOAD_OTHER, LOAD_STATUS_OPTIONS, isRodaStatus, LOAD_RODA, loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { useSupplementTripMutation } from "../services/reconciliation.service";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
@@ -33,10 +34,9 @@ const opt = (list: Named[] | undefined, code: (x: Named) => string | undefined, 
     const c = String(code(x) ?? "").trim();
     return { value: String(x.id), label: refLabel(c, name(x)) || String(x.id), ...(c ? { code: c } : null) };
   });
+// 2026-12-08: tra theo MÃ, tên chỉ khi duy nhất (trước lấy mục đầu khớp tên hoặc mã — hai mục trùng tên thì chọn nhầm)
 const findId = (list: Named[] | undefined, text?: string | null) => {
-  const t = String(text ?? "").trim().toLowerCase();
-  if (!t) return "";
-  const hit = (list ?? []).find((x) => [x.name, x.code].some((v) => String(v ?? "").trim().toLowerCase() === t));
+  const hit = resolveCatalog((list ?? []).map((x) => ({ ...x, name: String(x.name ?? "") })), text);
   return hit ? String(hit.id) : "";
 };
 const fieldErr = (key: string, label: string, msg: string, missing: boolean): RowErrors => ({
@@ -93,8 +93,8 @@ export const SupplementTripModal: React.FC<Props> = ({ item, side, onClose }) =>
     setLoadNote(/Khác\s*\((.*)\)/.exec(ls)?.[1] ?? "");
     setPointId(findId(md.rawReceivingPoints, src?.receivingPointName));
     setFloor(String(src?.receivingFloor ?? ""));
-    setAreaId(findId(md.rawExcavationAreas, b.excavationAreaName as string));
-    setUnloadId(findId(md.rawUnloadingPoints, b.unloadingPointName as string));
+    setAreaId(findId(md.rawExcavationAreas, (b.excavationAreaCode || b.excavationAreaName) as string));
+    setUnloadId(findId(md.rawUnloadingPoints, (b.unloadingPointCode || b.unloadingPointName) as string));
     setUnloadFloor(String(b.unloadingFloor ?? ""));
     setEmployeeId("");
   }, [item, side, md.rawCargoTypes, md.rawReceivingPoints, md.rawExcavationAreas, md.rawUnloadingPoints]);

@@ -529,19 +529,19 @@ function transportRecordOf(
           (report.fuelReceived || 0) -
           (report.fuelEnding || 0),
       ),
-    excavationArea: t.excavationAreaName || "",
+    excavationArea: t.excavationAreaCode || t.excavationAreaName || "",
     excavatorEquipment: t.excavatorDeviceName || "",
-    pickupLocation: t.loadingPointName || "",
+    pickupLocation: t.loadingPointCode || t.loadingPointName || "",
     pickupBench: t.receivingFloor != null ? String(t.receivingFloor) : "",
     pickupBenchGroup:
       t.receivingFloorGroup != null ? t.receivingFloorGroup : "",
-    unloadLocationName: t.unloadingPointName || "",
+    unloadLocationName: t.unloadingPointCode || t.unloadingPointName || "",
     unloadBench: t.unloadingFloor || "",
     fullRouteDistance: t.totalRouteDistanceKm ?? 0,
     fullRouteElevate: t.totalRouteLiftM ?? 0,
     localSlopeDist: t.localSlopeDistanceKm ?? 0,
     localSlopeDegree: t.localSlopeM ?? 0,
-    cargoType: t.cargoTypeName || "",
+    cargoType: t.cargoTypeCode || t.cargoTypeName || "",
     // mã chỉ để bảng hiển thị (2026-11-30)
     cargoTypeCode: t.cargoTypeCode || "",
     excavationAreaCode: t.excavationAreaCode || "",

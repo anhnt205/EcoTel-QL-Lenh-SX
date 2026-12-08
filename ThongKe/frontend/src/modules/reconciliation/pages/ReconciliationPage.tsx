@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useDeferredValue } from "react";
 import { compareVi, compareViNumeric } from "@/lib/collator";
 import { isRodaStatus, loadStatusToLevel } from "@/modules/dataentry/shared/constants";
+import { resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
 import { useAuthStore } from "@/stores/authStore";
 import type {
   ReconciliationItem,
@@ -383,9 +384,8 @@ export const ReconciliationPage: React.FC = () => {
     const receivingExtras = (now?: { receivingPointName?: string; receivingFloor?: string }, before?: { receivingPointName?: string; receivingFloor?: string }) => {
       const out: { receivingPointId?: number; receivingFloor?: string } = {};
       if ((now?.receivingPointName ?? "") !== (before?.receivingPointName ?? "") && now?.receivingPointName) {
-        const rp = (masterData.rawReceivingPoints as { id: number; name?: string; code?: string }[] | undefined)?.find(
-          (p) => p.name === now.receivingPointName || p.code === now.receivingPointName,
-        );
+        // 2026-12-08: ô giữ MÃ — tra theo mã, tên chỉ khi duy nhất
+        const rp = resolveCatalog(masterData.rawReceivingPoints as { id: number; name: string; code?: string }[] | undefined, now.receivingPointName);
         if (!rp) throw new Error(`Không tìm thấy Nơi nhận tải "${now.receivingPointName}" trong danh mục`);
         out.receivingPointId = Number(rp.id);
       }
@@ -423,12 +423,10 @@ export const ReconciliationPage: React.FC = () => {
         const tRec = updatedItem.transportRecord!;
         const loadInfo = parseLoadLevel(tRec.loadStatus);
 
-        const cargoType = masterData.rawCargoTypes?.find(
-          (c: any) =>
-            c.name === tRec.cargoType ||
-            String(c.id) === String(tRec.cargoType) ||
-            c.name === bRow.transportData?.cargoTypeName,
-        );
+        // 2026-12-08 (chủ dự án: "phải tra theo mã chứ, mã là duy nhất"): trước tra theo TÊN → sửa bất kỳ ô nào của dòng cũng
+        // có thể đổi ĐĐLT.VIA thành SPNT_UOT.VIA (cùng tên). Giờ ô giữ MÃ, tra theo mã; không ra thì giữ nguyên loại hàng cũ.
+        const cargoType = resolveCatalog(masterData.rawCargoTypes, tRec.cargoType || bRow.transportData?.cargoTypeCode);
+        if (tRec.cargoType && !cargoType) throw new Error(`Không tìm thấy Loại hàng "${tRec.cargoType}" trong danh mục`);
 
         const employee = masterData.rawUsers?.find(
           (u: any) =>
@@ -456,12 +454,8 @@ export const ReconciliationPage: React.FC = () => {
         const mRec = updatedItem.miningRecord!;
         const loadInfo = parseLoadLevel(mRec.loadStatus);
 
-        const cargoType = masterData.rawCargoTypes?.find(
-          (c: any) =>
-            c.name === mRec.material ||
-            String(c.id) === String(mRec.material) ||
-            c.name === bRow.excavationData?.cargoTypeName,
-        );
+        const cargoType = resolveCatalog(masterData.rawCargoTypes, mRec.material || bRow.excavationData?.cargoTypeCode);
+        if (mRec.material && !cargoType) throw new Error(`Không tìm thấy Loại hàng "${mRec.material}" trong danh mục`);
 
         const employee = masterData.rawUsers?.find(
           (u: any) =>

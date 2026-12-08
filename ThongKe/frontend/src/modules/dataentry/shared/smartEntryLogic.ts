@@ -186,12 +186,17 @@ export const findByCode = <T extends CodeName>(list: T[], v: string): T | undefi
   const k = keyOf(v);
   if (!k) return undefined;
   const t = v.trim();
-  const same = list.find((c) => (c.code ?? "").trim() === t) ?? list.find((c) => (c.name ?? "").trim() === t);
+  // 2026-12-08 (chủ dự án: "bạn phải tra theo mã chứ, mã là duy nhất … tên mang tính hiển thị"): MÃ là khoá; TÊN chỉ dùng khi
+  // DUY NHẤT — hai mục trùng tên (vd ĐĐLT.VIA / SPNT_UOT.VIA cùng "Đất đá lẫn than vỉa") thì không đoán, coi như không tìm thấy.
+  const one = (hits: T[]) => (hits.length === 1 ? hits[0] : undefined);
+  const same = list.find((c) => (c.code ?? "").trim() === t) ?? one(list.filter((c) => (c.name ?? "").trim() === t));
   if (same) return same;
   const tl = t.toLowerCase();
-  const sameCi = list.find((c) => (c.code ?? "").trim().toLowerCase() === tl) ?? list.find((c) => (c.name ?? "").trim().toLowerCase() === tl);
+  const sameCi =
+    one(list.filter((c) => (c.code ?? "").trim().toLowerCase() === tl)) ??
+    one(list.filter((c) => (c.name ?? "").trim().toLowerCase() === tl));
   if (sameCi) return sameCi;
-  const exact = list.find((c) => keyOf(c.code) === k) ?? list.find((c) => keyOf(c.name) === k);
+  const exact = one(list.filter((c) => keyOf(c.code) === k)) ?? one(list.filter((c) => keyOf(c.name) === k));
   if (exact) return exact;
   // 2026-12-05: cuối cùng mới so BỎ DẤU tiếng Việt (khớp với ô combo — lib/optionMatch), chỉ nhận khi DUY NHẤT
   const n = normText(v);
@@ -240,6 +245,19 @@ export const nameOfCode = (list: CodeName[], v: string): string => findByCode(li
 export const idOfCode = (list: (CodeName & { id: number | string })[], v: string): string => {
   const hit = findByCode(list, v);
   return hit ? String(hit.id) : v.trim();
+};
+/**
+ * Mục danh mục từ giá trị form khi LƯU (2026-12-08): MÃ SỐ (id) trước — form gửi id qua `idOfCode` — rồi MÃ, cuối cùng TÊN khi
+ * duy nhất (xem findByCode). Không bao giờ lấy "mục đầu tiên trùng tên".
+ */
+export const resolveCatalog = <T extends CodeName & { id: number | string }>(list: T[] | undefined, v: unknown): T | undefined => {
+  const t = String(v ?? "").trim();
+  if (!t || !list) return undefined;
+  return (
+    list.find((c) => (c.code ?? "").trim() === t) ?? // mã đúng y — khoá chính
+    list.find((c) => String(c.id) === t) ?? // mã số do form gửi (idOfCode); danh mục 6883 không có mã toàn chữ số
+    findByCode(list, t)
+  );
 };
 
 // ── Gom dòng thành phiếu ────────────────────────────────────────────────────────────────────────────────

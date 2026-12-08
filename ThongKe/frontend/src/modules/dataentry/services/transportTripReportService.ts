@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
-import { resolveDevice } from "../shared/smartEntryLogic.ts";
+import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
 import type {
   TransportSessionDraft,
   TransportTripRow,
@@ -236,10 +236,8 @@ export function buildTransportTripRequestItem(
   // (FK thật của cột excavation_area_id), KHÔNG tra rawLocations/rawDepartments
   // như trước đây (2 danh sách đó là danh mục KHÁC, id không tương ứng nên
   // backend luôn từ chối với "Khu vực xúc không tồn tại: <id>").
-  const areaItem = (masterData.rawExcavationAreas || []).find(
-    (a) =>
-      a.name === t.excavationArea || String(a.id) === String(t.excavationArea),
-  );
+  // 2026-12-08 (chủ dự án: "tất cả danh mục nhập liệu luôn tra theo mã"): mã / mã số, tên chỉ khi duy nhất — xem resolveCatalog
+  const areaItem = resolveCatalog(masterData.rawExcavationAreas, t.excavationArea);
   if (!areaItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Khu vực xúc "${t.excavationArea}" không tồn tại trong hệ thống`,
@@ -259,10 +257,7 @@ export function buildTransportTripRequestItem(
 
   // Map loadingPointId (Nơi nhận tải) — tra danh mục "receiving_points"
   // (FK thật của loading_point_id), không phải rawLocations.
-  const loadingLocItem = (masterData.rawReceivingPoints || []).find(
-    (l) =>
-      l.name === t.pickupLocation || String(l.id) === String(t.pickupLocation),
-  );
+  const loadingLocItem = resolveCatalog(masterData.rawReceivingPoints, t.pickupLocation);
   if (!loadingLocItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Nơi nhận tải "${t.pickupLocation}" không tồn tại trong hệ thống`,
@@ -272,11 +267,7 @@ export function buildTransportTripRequestItem(
 
   // Map unloadingPointId (Nơi dỡ tải) — tra danh mục "unloading_points"
   // (FK thật của unloading_point_id), không phải rawLocations.
-  const unloadingLocItem = (masterData.rawUnloadingPoints || []).find(
-    (l) =>
-      l.name === t.unloadLocationName ||
-      String(l.id) === String(t.unloadLocationName),
-  );
+  const unloadingLocItem = resolveCatalog(masterData.rawUnloadingPoints, t.unloadLocationName);
   if (!unloadingLocItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Nơi dỡ tải "${t.unloadLocationName}" không tồn tại trong hệ thống`,
@@ -285,9 +276,7 @@ export function buildTransportTripRequestItem(
   const unloadingPointId = Number(unloadingLocItem.id);
 
   // Map cargoTypeId
-  const cargoTypeItem = masterData.rawCargoTypes.find(
-    (c) => c.name === t.cargoType || String(c.id) === String(t.cargoType),
-  );
+  const cargoTypeItem = resolveCatalog(masterData.rawCargoTypes, t.cargoType);
   if (!cargoTypeItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Loại hàng "${t.cargoType}" không tồn tại trong hệ thống`,
@@ -466,9 +455,9 @@ export function mapReportResponseToDraft(
     operatorUnit: report.employeeDepartmentName || "",
     trips: (report.trips || []).map((t, idx) => ({
       _tempId: `trip_edit_${t.id || idx}`,
-      excavationArea: t.excavationAreaName || "",
+      excavationArea: t.excavationAreaCode || t.excavationAreaName || "",
       excavatorEquipment: t.excavatorDeviceName || "",
-      pickupLocation: t.loadingPointName || "",
+      pickupLocation: t.loadingPointCode || t.loadingPointName || "",
       pickupBench: t.receivingFloor != null ? String(t.receivingFloor) : "",
       pickupBenchGroup: t.receivingFloorGroup != null ? t.receivingFloorGroup : "",
       unloadBench: t.unloadingFloor || "",
@@ -476,8 +465,8 @@ export function mapReportResponseToDraft(
       fullRouteElevate: t.totalRouteLiftM ?? "",
       localSlopeDist: t.localSlopeDistanceKm ?? "",
       localSlopeDegree: t.localSlopeM ?? "",
-      unloadLocationName: t.unloadingPointName || "",
-      cargoType: t.cargoTypeName || "",
+      unloadLocationName: t.unloadingPointCode || t.unloadingPointName || "",
+      cargoType: t.cargoTypeCode || t.cargoTypeName || "",
       cargoGroup: t.cargoGroupName || "",
       tripCount: t.tripCount || 1,
       loadStatus:
@@ -543,9 +532,9 @@ export function mapTransportTripResponseToDraft(
     trips: [
       {
         _tempId: `trip_${tripRes.id}_${Date.now()}`,
-        excavationArea: tripRes.excavationAreaName || "",
+        excavationArea: tripRes.excavationAreaCode || tripRes.excavationAreaName || "",
         excavatorEquipment: tripRes.excavatorDeviceName || "",
-        pickupLocation: tripRes.loadingPointName || "",
+        pickupLocation: tripRes.loadingPointCode || tripRes.loadingPointName || "",
         pickupBench:
           tripRes.receivingFloor != null ? String(tripRes.receivingFloor) : "",
         pickupBenchGroup:
@@ -557,8 +546,8 @@ export function mapTransportTripResponseToDraft(
         fullRouteElevate: tripRes.totalRouteLiftM ?? "",
         localSlopeDist: tripRes.localSlopeDistanceKm ?? "",
         localSlopeDegree: tripRes.localSlopeM ?? "",
-        unloadLocationName: tripRes.unloadingPointName || "",
-        cargoType: tripRes.cargoTypeName || "",
+        unloadLocationName: tripRes.unloadingPointCode || tripRes.unloadingPointName || "",
+        cargoType: tripRes.cargoTypeCode || tripRes.cargoTypeName || "",
         cargoGroup: tripRes.cargoGroupName || "",
         tripCount: tripRes.tripCount || 1,
         loadStatus:

@@ -476,7 +476,7 @@ export function mapRowResponseToReconciliationItem(
 
   const transportRecord = row.transportData
     ? {
-        cargoType: row.transportData.cargoTypeName || 'Than',
+        cargoType: row.transportData.cargoTypeCode || row.transportData.cargoTypeName || 'Than',
         tripCount: row.transportData.tripCount || 0,
         loadStatus: mapLoadLevel(
           row.transportData.loadLevelType,
@@ -484,19 +484,19 @@ export function mapRowResponseToReconciliationItem(
         ),
         operatorBadgeNo: row.transportData.employeeSalaryCode || '',
         employeeFullName: row.transportData.employeeFullName || '',
-        receivingPointName: row.transportData.receivingPointName || '',
+        receivingPointName: row.transportData.receivingPointCode || row.transportData.receivingPointName || '',
         receivingFloor: row.transportData.receivingFloor || '',
         enteredBy: enteredByLabel(row.transportData.createdBySalaryCode, row.transportData.createdByFullName),
-        excavationArea: row.excavationAreaName || '',
+        excavationArea: row.excavationAreaCode || row.excavationAreaName || '',
         excavatorEquipment: row.excavatorName || '',
-        pickupLocation: row.loadingPointName || '',
+        pickupLocation: row.loadingPointCode || row.loadingPointName || '',
         unloadBench: row.unloadingFloor || '',
         pickupBench: row.receivingFloor ? String(row.receivingFloor) : '',
         fullRouteDistance: row.totalRouteDistanceKm ?? 0,
         fullRouteElevate: row.totalRouteLiftM ?? 0,
         localSlopeDist: row.localSlopeDistanceKm ?? 0,
         localSlopeDegree: row.localSlopeM ?? 0,
-        unloadLocationName: row.unloadingPointName || '',
+        unloadLocationName: row.unloadingPointCode || row.unloadingPointName || '',
         isRainyDay: row.rainyDay ?? false,
         isTraineeVehicle: row.supplementaryVehicle ?? false,
       }
@@ -504,7 +504,7 @@ export function mapRowResponseToReconciliationItem(
 
   const miningRecord = row.excavationData
     ? {
-        material: row.excavationData.cargoTypeName || 'Than',
+        material: row.excavationData.cargoTypeCode || row.excavationData.cargoTypeName || 'Than',
         tripCount: row.excavationData.tripCount || 0,
         loadStatus: mapLoadLevel(
           row.excavationData.loadLevelType,
@@ -512,12 +512,12 @@ export function mapRowResponseToReconciliationItem(
         ),
         operatorBadgeNo: row.excavationData.employeeSalaryCode || '',
         employeeFullName: row.excavationData.employeeFullName || '',
-        receivingPointName: row.excavationData.receivingPointName || '',
+        receivingPointName: row.excavationData.receivingPointCode || row.excavationData.receivingPointName || '',
         receivingFloor: row.excavationData.receivingFloor || '',
         enteredBy: enteredByLabel(row.excavationData.createdBySalaryCode, row.excavationData.createdByFullName),
         mineCode: row.excavatorName || '',
         dumpLocation: row.unloadingPointName || '',
-        pickupLocation: row.loadingPointName || '',
+        pickupLocation: row.loadingPointCode || row.loadingPointName || '',
       }
     : undefined;
 

@@ -195,11 +195,11 @@ public class TransportReportExcelImporter {
         trip.setSupplementaryVehicle("x".equalsIgnoreCase(row.get("supplementaryVehicle")));
 
         ExcavationArea excavationArea = findOrThrow(
-                excavationAreaRepository.findByName(row.get("excavationAreaName")), "Khu vực xúc", row.get("excavationAreaName"));
+                CatalogLookup.byCodeThenName(row.get("excavationAreaName"), excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName), "Khu vực xúc", row.get("excavationAreaName"));
         trip.setExcavationArea(excavationArea);
         trip.setExcavator(findOrThrow(deviceRepository.findByCode(row.get("excavatorCode")), "Máy xúc", row.get("excavatorCode")));
-        trip.setLoadingPoint(findOrThrow(receivingPointRepository.findByName(row.get("loadingPointName")), "Nơi nhận tải", row.get("loadingPointName")));
-        trip.setUnloadingPoint(findOrThrow(unloadingPointRepository.findByName(row.get("unloadingPointName")), "Nơi dỡ tải", row.get("unloadingPointName")));
+        trip.setLoadingPoint(findOrThrow(CatalogLookup.byCodeThenName(row.get("loadingPointName"), receivingPointRepository::findByCode, receivingPointRepository::findAllByName), "Nơi nhận tải", row.get("loadingPointName")));
+        trip.setUnloadingPoint(findOrThrow(CatalogLookup.byCodeThenName(row.get("unloadingPointName"), unloadingPointRepository::findByCode, unloadingPointRepository::findAllByName), "Nơi dỡ tải", row.get("unloadingPointName")));
 
         Integer receivingFloor = parseIntOrNull(row.get("receivingFloor"));
         trip.setReceivingFloor(receivingFloor);
@@ -211,7 +211,7 @@ public class TransportReportExcelImporter {
         trip.setLocalSlopeDistanceKm(parseDouble(row.get("localSlopeDistanceKm")));
         trip.setLocalSlopeM(parseDouble(row.get("localSlopeM")));
 
-        CargoType cargoType = findOrThrow(cargoTypeRepository.findByName(row.get("cargoTypeName")), "Loại hàng", row.get("cargoTypeName"));
+        CargoType cargoType = findOrThrow(CatalogLookup.byCodeThenName(row.get("cargoTypeName"), cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName), "Loại hàng", row.get("cargoTypeName"));
         trip.setCargoType(cargoType);
         trip.setCargoGroup(cargoType.getCargoGroup());
 

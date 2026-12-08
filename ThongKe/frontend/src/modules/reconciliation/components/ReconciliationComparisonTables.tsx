@@ -30,7 +30,7 @@ import { computeCommonSpans } from "../columns/reconSpans";
 import { groupMatchedIds } from "../columns/reconGroupMatch";
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
-import { nameValueCodeOptions } from "@/modules/dataentry/shared/smartEntryLogic";
+import { codeOptions, resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
 import type { ComboboxOption } from "@/components/ui/combobox-input";
 import {
   createReconciliationColumns,
@@ -80,12 +80,12 @@ export const ReconciliationComparisonTables: React.FC<
     getOperatorDetails,
   } = masterData;
 
-  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"): giá trị lưu vẫn là TÊN,
-  // danh sách "mã - tên", ô hiện mã (xem nameValueCodeOptions)
+  // 2026-12-05 (chủ dự án: "combo box hiện mã-tên để chọn, sau khi chọn thì hiện mã trong ô"); 2026-12-08 ("phải tra theo mã
+  // chứ, mã là duy nhất"): GIÁ TRỊ = MÃ (trước là tên — hai mục trùng tên thì chỉ còn chọn được mục đầu), nhãn "mã - tên"
   const rawCargoTypes = masterData.rawCargoTypes;
   const availableCargoTypes = useMemo<(string | ComboboxOption)[]>(() => {
     return rawCargoTypes.length
-      ? nameValueCodeOptions(rawCargoTypes)
+      ? codeOptions(rawCargoTypes)
       : cargoTypeValues.length
         ? cargoTypeValues
         : ["Than", "Đá mi bụi", "Đá 2x4", "Đá 4x6", "Đất"];
@@ -222,12 +222,11 @@ export const ReconciliationComparisonTables: React.FC<
     const dirty = dirtyRowsRef.current.get(item.id) ?? item;
     const rec = (side === "m" ? dirty.miningRecord : dirty.transportRecord) as Record<string, unknown> | undefined;
     const b = (item.backendRow ?? {}) as { transportReportTripId?: number; excavationReportTripId?: number };
-    const cargoName = String((side === "m" ? rec?.material : rec?.cargoType) ?? "");
-    const cargo = (masterData.rawCargoTypes as { id: number; name?: string }[] | undefined)?.find((c) => c.name === cargoName);
-    const pointName = String(rec?.receivingPointName ?? "");
-    const point = (masterData.rawReceivingPoints as { id: number; name?: string; code?: string }[] | undefined)?.find(
-      (p) => p.name === pointName || p.code === pointName,
-    );
+    // 2026-12-08: ô giữ MÃ — tra theo mã, tên chỉ khi duy nhất (resolveCatalog)
+    const cargo = resolveCatalog(masterData.rawCargoTypes as { id: number; name: string; code?: string }[] | undefined,
+      (side === "m" ? rec?.material : rec?.cargoType) ?? "");
+    const point = resolveCatalog(masterData.rawReceivingPoints as { id: number; name: string; code?: string }[] | undefined,
+      rec?.receivingPointName ?? "");
     const trips = Number(rec?.tripCount);
     if (!Number.isInteger(trips) || trips < 1) {
       toast.error("Số chuyến phải là số nguyên ≥ 1");
@@ -269,7 +268,7 @@ export const ReconciliationComparisonTables: React.FC<
     stopEdit(item.id);
   };
   const rawReceivingPoints = masterData.rawReceivingPoints;
-  const receivingPointOptions = useMemo(() => nameValueCodeOptions(rawReceivingPoints ?? []), [rawReceivingPoints]);
+  const receivingPointOptions = useMemo(() => codeOptions(rawReceivingPoints ?? []), [rawReceivingPoints]);
 
   const [internalRowSelection, setInternalRowSelection] = useState<
     Record<string, boolean>

@@ -185,10 +185,10 @@ const sessionsToRows = (sessions: MiningSessionDraft[]): FlatRow[] => {
           ...head,
           vehicleNo: t?.vehicleNo ?? "",
           tripCount: t && t.tripCount !== "" ? String(t.tripCount) : "",
-          material: src?.cargoTypeName ?? t?.material ?? "",
+          material: src?.cargoTypeCode || src?.cargoTypeName || t?.material || "",
           loadStatus: t?.loadStatus || "Đủ tải",
           loadStatusNote: t?.loadStatusNote ?? "",
-          area: src?.excavationAreaName ?? "",
+          area: src?.excavationAreaCode || src?.excavationAreaName || "",
           receivingPoint: src?.receivingPointCode ?? "",
           unloadingPoint: src?.unloadingPointCode ?? "",
           // cột Nơi dỡ tải đã bỏ (2026-12-05) → giữ nguyên id cũ của chuyến khi sửa (kể cả mục đã xoá khỏi danh mục)

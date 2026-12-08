@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import * as masterDataService from "../services/masterDataService";
+import { resolveDevice } from "../shared/smartEntryLogic";
 
 export interface MasterOption<T = any> {
   value: string;
@@ -252,7 +253,8 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
   ): { vehicleManagementUnit: string; vehicleType: string } => {
     if (!vehicleNo) return { vehicleManagementUnit: "", vehicleType: "" };
     const trimmed = vehicleNo.trim().toLowerCase();
-    const found = rawDevices.find(
+    // 2026-12-08: đúng y MÃ trước (resolveDevice), chữ gần đúng chỉ là dự phòng
+    const found = resolveDevice(rawDevices, vehicleNo) ?? rawDevices.find(
       (d) =>
         (d.vehicleNumber && d.vehicleNumber.toLowerCase() === trimmed) ||
         (d.code && d.code.toLowerCase() === trimmed) ||
@@ -276,6 +278,7 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
     if (!excavatorCode) return { excavatorManagementUnit: "" };
     const trimmed = excavatorCode.trim().toLowerCase();
     const found =
+      resolveDevice(rawExcavators, excavatorCode) ?? (
       rawExcavators.find(
         (d) =>
           (d.code && d.code.toLowerCase() === trimmed) ||
@@ -287,7 +290,7 @@ export function useMasterData(options: UseMasterDataOptions = {}) {
           (d.code && d.code.toLowerCase() === trimmed) ||
           (d.name && d.name.toLowerCase() === trimmed) ||
           (d.name && d.name.toLowerCase().includes(trimmed)),
-      );
+      ));
 
     if (found) {
       return {

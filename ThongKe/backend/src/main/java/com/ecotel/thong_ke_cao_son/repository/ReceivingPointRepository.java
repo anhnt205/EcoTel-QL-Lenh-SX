@@ -19,6 +19,9 @@ public interface ReceivingPointRepository extends JpaRepository<ReceivingPoint, 
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<ReceivingPoint> findByName(String name);
 
+    /** Mọi mục mang tên này — nhập Excel chỉ nhận tên khi DUY NHẤT (2026-12-08, CatalogLookup). */
+    java.util.List<ReceivingPoint> findAllByName(String name);
+
     boolean existsByCodeAndIdNot(String code, Long id);
 
     @Query("""

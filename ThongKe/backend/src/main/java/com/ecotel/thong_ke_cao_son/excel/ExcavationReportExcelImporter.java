@@ -163,7 +163,7 @@ public class ExcavationReportExcelImporter {
         report.setShift(shift);
         report.setExcavatorDevice(excavatorDevice);
         report.setExcavationFloor(emptyToNull(firstRow.get("excavationFloor")));
-        report.setReceivingLocation(findOrThrow(pickupPointRepository.findByName(firstRow.get("receivingLocationName")), "Nơi chất tải", firstRow.get("receivingLocationName")));
+        report.setReceivingLocation(findOrThrow(CatalogLookup.byCodeThenName(firstRow.get("receivingLocationName"), pickupPointRepository::findByCode, pickupPointRepository::findAllByName), "Nơi chất tải", firstRow.get("receivingLocationName")));
         report.setEmployee(employee);
         report.setFuelBeginning(parseDouble(firstRow.get("fuelBeginning")));
         report.setFuelEnding(parseDouble(firstRow.get("fuelEnding")));
@@ -189,7 +189,7 @@ public class ExcavationReportExcelImporter {
         trip.setVehicle(findOrThrow(deviceRepository.findByCode(row.get("vehicleCode")), "Số xe", row.get("vehicleCode")));
         trip.setTripCount(parseIntOrNull(row.get("tripCount")));
 
-        CargoType cargoType = findOrThrow(cargoTypeRepository.findByName(row.get("cargoTypeName")), "Loại hàng", row.get("cargoTypeName"));
+        CargoType cargoType = findOrThrow(CatalogLookup.byCodeThenName(row.get("cargoTypeName"), cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName), "Loại hàng", row.get("cargoTypeName"));
         trip.setCargoType(cargoType);
         trip.setCargoGroup(cargoType.getCargoGroup()); // luôn tự lấy theo Loại hàng, không đọc từ cột Excel
 

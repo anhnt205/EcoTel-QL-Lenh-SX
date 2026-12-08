@@ -26,6 +26,9 @@ public interface CargoTypeRepository extends JpaRepository<CargoType, Long> {
 
     Optional<CargoType> findByName(String name);
 
+    /** Mọi mục mang tên này — nhập Excel chỉ nhận tên khi DUY NHẤT (2026-12-08, CatalogLookup). */
+    java.util.List<CargoType> findAllByName(String name);
+
     Optional<CargoType> findByCode(String code);
 
     boolean existsByCodeAndIdNot(String code, Long id);

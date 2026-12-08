@@ -517,9 +517,9 @@ function miningRecordOf(
     // 2026-11-30: phiếu mới không có Nơi chất tải / Số thẻ lương → để trống (trước đây hiện chữ "null")
     pickupLocation: report.receivingLocationName || "",
     classificationName: t.classificationName || "",
-    excavationAreaName: t.excavationAreaName || "",
+    excavationAreaName: t.excavationAreaCode || t.excavationAreaName || "",
     receivingPointName: t.receivingPointCode || t.receivingPointName || "",
-    unloadingPointName: t.unloadingPointName || "",
+    unloadingPointName: t.unloadingPointCode || t.unloadingPointName || "",
     // 2026-11-30 (chủ dự án: "ở bảng thì hiện mã"): mã để hiển thị trên bảng
     classificationCode: t.classificationCode || "",
     cargoTypeCode: t.cargoTypeCode || "",
@@ -551,7 +551,7 @@ function miningRecordOf(
     excavatorManagementUnitCode: report.excavatorDeviceDepartmentCode || "",
     deductionAmount: t.deductionAmount ?? null, // Trừ vơi (2026-12-05)
     tripCount: t.tripCount || 1,
-    material: t.cargoTypeName || String(t.cargoTypeId),
+    material: t.cargoTypeCode || t.cargoTypeName || String(t.cargoTypeId),
     loadStatus:
       t.loadLevelType === "OTHER"
         ? t.loadLevelCustomValue || "Khác"

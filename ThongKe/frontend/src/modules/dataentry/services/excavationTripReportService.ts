@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
+import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
 import type {
   MiningSessionDraft,
   TripRow,
@@ -207,13 +208,8 @@ export function buildExcavationTripRequestItem(
   idx: number = 0,
 ): ExcavationTripReportTripRequest {
   // Map vehicleId cho từng chuyến
-  const vehicleItem = masterData.rawVehicles?.find(
-    (v) =>
-      v.code === t.vehicleNo ||
-      v.vehicleNumber === t.vehicleNo ||
-      v.name === t.vehicleNo ||
-      String(v.id) === String(t.vehicleNo),
-  );
+  // 2026-12-08: đúng y mã → số xe → tên → id (resolveDevice), không lấy "xe đầu tiên khớp một trong các trường"
+  const vehicleItem = resolveDevice(masterData.rawVehicles ?? [], String(t.vehicleNo ?? ""));
   if (!vehicleItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Số xe "${t.vehicleNo}" không tồn tại trong hệ thống`,
@@ -222,9 +218,8 @@ export function buildExcavationTripRequestItem(
   const vehicleId = Number(vehicleItem.id);
 
   // Map cargoTypeId
-  const cargoTypeItem = masterData.rawCargoTypes.find(
-    (c) => c.name === t.material || String(c.id) === String(t.material),
-  );
+  // 2026-12-08 (chủ dự án: "tất cả danh mục nhập liệu luôn tra theo mã"): mã / mã số, tên chỉ khi duy nhất — xem resolveCatalog
+  const cargoTypeItem = resolveCatalog(masterData.rawCargoTypes, t.material);
   if (!cargoTypeItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Loại hàng "${t.material}" không tồn tại trong hệ thống`,
@@ -293,23 +288,14 @@ export function buildExcavationReportRequest(
   const shiftId = Number(shiftItem.id);
 
   // 2. Map excavatorDeviceId
-  const excavatorItem = masterData.rawExcavators.find(
-    (d) =>
-      d.code === sess.excavator ||
-      d.name === sess.excavator ||
-      String(d.id) === String(sess.excavator),
-  );
+  const excavatorItem = resolveDevice(masterData.rawExcavators ?? [], String(sess.excavator ?? ""));
   if (!excavatorItem) {
     throw new Error(`Máy xúc "${sess.excavator}" không tồn tại trong hệ thống`);
   }
   const excavatorDeviceId = Number(excavatorItem.id);
 
   // 3. Map receivingLocationId (Nơi chất tải)
-  const receivingLocItem = masterData.rawLocations.find(
-    (l) =>
-      l.name === sess.pickupLocation ||
-      String(l.id) === String(sess.pickupLocation),
-  );
+  const receivingLocItem = resolveCatalog(masterData.rawLocations, sess.pickupLocation);
   if (!receivingLocItem) {
     throw new Error(
       `Nơi chất tải "${sess.pickupLocation}" không tồn tại trong hệ thống`,
@@ -389,7 +375,7 @@ export function mapReportResponseToDraft(
       vehicleManagementUnit: t.vehicleDepartmentName || fallbackVehicleManagementUnit,
       vehicleType: t.vehicleCategoryName || fallbackVehicleType,
       tripCount: t.tripCount || 1,
-      material: t.cargoTypeName || "",
+      material: t.cargoTypeCode || t.cargoTypeName || "",
       loadStatus:
         t.loadLevelType === "OTHER"
           ? "Khác"
@@ -464,7 +450,7 @@ export function mapExcavationTripResponseToDraft(
           baseRecord?.vehicleType ||
           "",
         tripCount: tripRes.tripCount || 1,
-        material: tripRes.cargoTypeName || "",
+        material: tripRes.cargoTypeCode || tripRes.cargoTypeName || "",
         loadStatus:
           tripRes.loadLevelType === "OTHER"
             ? "Khác"
