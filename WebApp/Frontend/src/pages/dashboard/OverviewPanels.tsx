@@ -362,7 +362,8 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     </IconButton>
                 </Box>
                 {/* Thân hộp luôn nền sáng → chữ bên trong dùng màu của nền sáng ở cả hai chế độ (không lẫn chữ trắng vào nền) */}
-                <DialogContent sx={{ p: 1.25, color: LIGHT.ink }}>
+                {/* toàn màn hình: xếp cột để bảng năng suất kéo xuống sát mép dưới */}
+                <DialogContent sx={{ p: 1.25, color: LIGHT.ink, ...(fullScreen ? { display: 'flex', flexDirection: 'column' } : {}) }}>
                     <LightSurface>
                     {detail === 'fleet' && (
                         <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(4, minmax(0,1fr))' } }}>

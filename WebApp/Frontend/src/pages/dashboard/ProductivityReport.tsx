@@ -207,7 +207,7 @@ export function ProductivityDetail({
             : { header: month?.header ?? data.header, title: month?.header?.title ?? month?.title ?? data.header?.title ?? data.title, subtitle: month?.header?.subtitle ?? data.header?.subtitle };
 
     return (
-        <Box>
+        <Box sx={fullScreen ? { flex: '1 1 0', minHeight: 0, display: 'flex', flexDirection: 'column', '& > *': { flexShrink: 0 } } : undefined}>
             <SheetHeaderBlock {...headerProps} />
 
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 0.5 }}>
@@ -256,7 +256,7 @@ export function ProductivityDetail({
                 </Tabs>
             )}
 
-            {active === SUMMARY && hasSummary ? <ProductivitySummary months={months} /> : <SheetTable rows={rows} accent={p.accent} maxHeight={fullScreen ? 'calc(100vh - 380px)' : 'calc(92vh - 400px)'} />}
+            {active === SUMMARY && hasSummary ? <ProductivitySummary months={months} /> : <SheetTable rows={rows} accent={p.accent} fill={fullScreen} maxHeight="calc(92vh - 400px)" />}
         </Box>
     );
 }
