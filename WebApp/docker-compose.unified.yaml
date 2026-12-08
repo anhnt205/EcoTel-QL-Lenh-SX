@@ -65,6 +65,8 @@ services:
         VITE_TK_EMBED: ${VITE_TK_EMBED:-true}
         # Module ẩn hẳn khỏi menu (vd "dashboard,orders" ở 6883); rỗng = không ẩn gì
         VITE_HIDE_MODULES: ${VITE_HIDE_MODULES:-}
+        # Địa chỉ được phép gửi tài khoản tự đăng nhập (menu "Thống kê sản lượng" của bản thật); rỗng = tắt
+        VITE_AUTOLOGIN_FROM: ${VITE_AUTOLOGIN_FROM:-}
     environment:
       - TZ=Asia/Ho_Chi_Minh
     restart: unless-stopped

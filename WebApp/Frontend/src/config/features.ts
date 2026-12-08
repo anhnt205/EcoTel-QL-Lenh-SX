@@ -1,3 +1,5 @@
+import { openWithAutoLogin } from "../utils/autoLogin";
+
 // Cờ tính năng đọc LÚC BUILD (CRA nhúng REACT_APP_* vào bundle).
 //
 // REACT_APP_TK_EMBED=true: bật chế độ "Thống kê là gốc danh mục" — menu Thống
@@ -13,16 +15,14 @@ export const TK_EMBED = ((import.meta as any).env?.VITE_TK_EMBED ?? (import.meta
 export const THONGKE_URL: string = (import.meta as any).env?.VITE_THONGKE_URL || "http://14.225.71.145:6883";
 // Bản nhúng Thống kê (TK_EMBED, vd. :6883) đã có sẵn menu Thống kê và chính là địa chỉ trên → không hiện mục mở tab mới (tránh tự trỏ về mình).
 export const SHOW_THONGKE_LINK = !TK_EMBED;
-export const openThongKe = () => {
-  window.open(THONGKE_URL, "_blank", "noopener,noreferrer");
-};
+// Vào thẳng, không qua màn đăng nhập (chủ dự án 2026-12-09): tên đăng nhập đang dùng + mật khẩu mặc định — utils/autoLogin.ts.
+export const openThongKe = (username?: unknown) => openWithAutoLogin(THONGKE_URL, username);
 
 // Menu "Quản lý thiết bị": mở phần mềm Quản lý thiết bị ở TAB MỚI (chủ dự án yêu cầu 2026-12-06), cách làm như "Thống kê sản lượng".
 // Đổi địa chỉ khi build bằng VITE_THIETBI_URL. Là phần mềm khác → hiện ở MỌI bản (kể cả bản nhúng Thống kê :6883).
 export const THIETBI_URL: string = (import.meta as any).env?.VITE_THIETBI_URL || "http://14.225.71.145:6886";
-export const openThietBi = () => {
-  window.open(THIETBI_URL, "_blank", "noopener,noreferrer");
-};
+// Bên Quản lý thiết bị tên đăng nhập là SỐ THẺ LƯƠNG.
+export const openThietBi = (salaryCode?: unknown) => openWithAutoLogin(THIETBI_URL, salaryCode);
 
 // VITE_LEGACY_BACKEND=true: giao diện MỚI chạy trên backend CŨ (bản `main`, chưa có các API mới). Dùng khi chỉ nâng cấp giao
 // diện lên bản thật mà KHÔNG đổi backend/CSDL (2026-12-05, chủ dự án). Ẩn mọi phần cần API chỉ có ở backend mới:

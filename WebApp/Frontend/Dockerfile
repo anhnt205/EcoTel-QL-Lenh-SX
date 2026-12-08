@@ -29,7 +29,10 @@ ARG VITE_TK_EMBED
 ARG VITE_LEGACY_BACKEND
 # vd "dashboard,orders" = ẩn module khỏi menu + chặn đường dẫn (bản 6883); bỏ trống = không ẩn gì
 ARG VITE_HIDE_MODULES
+# địa chỉ được phép gửi tài khoản để tự đăng nhập (utils/autoLogin.ts); bỏ trống = không nhận
+ARG VITE_AUTOLOGIN_FROM
 RUN env ${VITE_BASE_API:+VITE_BASE_API="$VITE_BASE_API"} \
+        ${VITE_AUTOLOGIN_FROM:+VITE_AUTOLOGIN_FROM="$VITE_AUTOLOGIN_FROM"} \
         ${VITE_HIDE_MODULES:+VITE_HIDE_MODULES="$VITE_HIDE_MODULES"} \
         ${VITE_TK_EMBED:+VITE_TK_EMBED="$VITE_TK_EMBED"} \
         ${VITE_LEGACY_BACKEND:+VITE_LEGACY_BACKEND="$VITE_LEGACY_BACKEND"} \
