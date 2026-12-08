@@ -262,6 +262,23 @@ public class ExcavationReportService {
         return toFullResponse(existing);
     }
 
+    /**
+     * Sửa phiếu = THAY toàn bộ chuyến (chuyến cũ bị xoá) → phải gỡ quyết định Đối chiếu của chuyến cũ TRƯỚC, giống xoá chuyến
+     * (cặp đã khớp thì mở lại bên kia). Thiếu bước này, phiếu có chuyến đã khớp sửa không được: "Data integrity violation"
+     * (khoá ngoại reconciliation_decisions → excavation_report_trips) — lỗi thật trên 6883 ngày 2026-12-08.
+     */
+    void releaseDecisions(List<ExcavationReportTrip> oldTrips) {
+        List<Long> ids = oldTrips.stream().map(ExcavationReportTrip::getId).filter(java.util.Objects::nonNull).toList();
+        if (ids.isEmpty()) return;
+        var decisions = reconciliationDecisionRepository.findByExcavationReportTrip_IdIn(ids);
+        if (decisions.isEmpty()) return;
+        decisions.forEach(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+        });
+        reconciliationDecisionRepository.deleteAll(decisions);
+        reconciliationDecisionRepository.flush(); // xoá quyết định xuống CSDL trước khi chuyến cũ bị xoá
+    }
+
     /** Tầng so theo SỐ: "+310" = "310"; trống = "". */
     static String floorKey(String v) {
         if (v == null) return "";
@@ -289,6 +306,7 @@ public class ExcavationReportService {
         applyRelations(report, request);
         report.recalculateFuelUsed();
 
+        releaseDecisions(report.getTrips());
         report.getTrips().clear();
         for (ExcavationReportTripRequest tripReq : request.getTrips()) {
             ExcavationReportTrip trip = buildTrip(report, tripReq);

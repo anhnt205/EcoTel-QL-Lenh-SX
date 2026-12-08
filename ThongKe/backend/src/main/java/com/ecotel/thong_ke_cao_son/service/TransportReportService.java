@@ -201,7 +201,9 @@ public class TransportReportService {
         applyRelations(report, request);
         report.recalculateFuelUsed();
 
-        // Replace toàn bộ trips cũ — orphanRemoval=true tự xóa trip cũ khi flush
+        // Replace toàn bộ trips cũ — orphanRemoval=true tự xóa trip cũ khi flush. 2026-12-08: gỡ quyết định Đối chiếu của chuyến cũ
+        // trước (cặp đã khớp thì mở lại bên kia), nếu không phiếu có chuyến đã khớp sửa lỗi "Data integrity violation" (khoá ngoại).
+        releaseDecisions(report.getTrips());
         report.getTrips().clear();
         for (TransportReportTripRequest tripReq : request.getTrips()) {
             TransportReportTrip trip = buildTrip(report, tripReq);
@@ -480,6 +482,19 @@ public class TransportReportService {
         if (current.getTrips().isEmpty()) {
             transportReportRepository.delete(current);
         }
+    }
+
+    /** Gỡ quyết định Đối chiếu của các chuyến sắp bị thay (sửa phiếu) — xem ExcavationReportService.releaseDecisions. */
+    void releaseDecisions(List<TransportReportTrip> oldTrips) {
+        List<Long> ids = oldTrips.stream().map(TransportReportTrip::getId).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) return;
+        var decisions = reconciliationDecisionRepository.findByTransportReportTrip_IdIn(ids);
+        if (decisions.isEmpty()) return;
+        decisions.forEach(d -> {
+            if (d.getStatus() == ApprovalStatus.APPROVED) reconciliationService.reopenPair(d);
+        });
+        reconciliationDecisionRepository.deleteAll(decisions);
+        reconciliationDecisionRepository.flush();
     }
 
     @Transactional
