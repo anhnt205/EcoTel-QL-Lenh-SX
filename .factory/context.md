@@ -1218,6 +1218,11 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - HẠN CHẾ (đã báo chủ dự án): sửa số trên một dòng của file tải xuống rồi nhập lại sẽ thành chuyến MỚI (hoặc bị bỏ qua nếu chỉ đổi cột không so như cung độ) — muốn cập nhật tại chỗ cần cột mã chuyến.
 - Test: ExcelRoundTripTest (xuất → nhập). BE 334, FE 171.
 
+## #535 (2026-12-09) Excel "Cập nhật theo mã chuyến" + rê chuột bảng Đối chiếu hết giật
+- File tải xuống VT/KT có cột cuối "Mã chuyến": dòng có mã = cập nhật đúng chuyến, dòng trống mã = thêm mới; dòng không sửa thì không đụng (không mở lại Đối chiếu). Cần quyền sửa; theo khoá sổ + chủ chuyến; nhiên liệu để trống = giữ. Sửa phiếu trên form làm đổi mã → tải file mới. Code: `ExcelImportRun`, `updateTripFromExcel` / `updateFuelFromExcel` trong 2 service.
+- Test: ExcelRoundTripTest (+6), `ExcelUpdateByCodeDbTest` (PostgreSQL thật, chỉ chạy khi EXCEL_DB_TEST=1 + CSDL TẠM) — ĐÃ CHẠY ĐẠT. BE 340.
+- "kéo chuột lên xuống bị giật": `filter: brightness` khi rê trên từng ô → đổi nền + bỏ transition (tk-skin.css). Đo 200 dòng: lăn p95 41-46 → 20-23 ms, không khung nào > 33 ms. Đã THỬ ảo hoá dòng bảng Đối chiếu rồi BỎ: dựng dòng mới tốn hơn giữ sẵn (CPU×4 p95 448 ms).
+
 ## (cũ) #528 tiếp
 - "ấn vào dòng nào thì nhảy ra bảng chi tiết … highlight màu xanh nhạt": QuickDataTable `onRowClick` (cả dòng, phím Enter/Space); bảng sản lượng dùng onRowClick thay onCellClick. Dòng đang xem `data-active` → tk-skin.css #cfe3ff + vạch xanh trái (trước có bg-blue-100 nhưng bị sọc chẵn/lẻ !important của tk-skin đè nên không thấy).
 

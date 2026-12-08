@@ -2,6 +2,7 @@ package com.ecotel.thong_ke_cao_son.excel;
 
 import com.ecotel.thong_ke_cao_son.dto.request.TransportReportRequest;
 import com.ecotel.thong_ke_cao_son.dto.request.TransportReportTripRequest;
+import com.ecotel.thong_ke_cao_son.dto.request.TransportReportTripUpdateRequest;
 import com.ecotel.thong_ke_cao_son.dto.response.ExcelImportResultResponse;
 import com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.Line;
 import com.ecotel.thong_ke_cao_son.model.*;
@@ -9,24 +10,27 @@ import com.ecotel.thong_ke_cao_son.repository.*;
 import com.ecotel.thong_ke_cao_son.service.TransportReportService;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 
 import static com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.*;
 
 /**
- * Nhập Excel Báo chuyến Vận tải. Viết lại 2026-12-09 (chủ dự án: "Sửa luôn"):
+ * Nhập Excel Báo chuyến Vận tải. Viết lại 2026-12-09 (chủ dự án: "Sửa luôn", rồi "Cập nhật theo mã chuyến"):
  * <ul>
  *   <li>đọc cột theo TÊN ở dòng tiêu đề — file tải xuống nhập lại được;</li>
- *   <li>lưu qua ĐÚNG đường của form ({@link TransportReportService#create}): chuyến vào Đối chiếu ngay (trước lưu "Nháp" mà không
- *       còn nút Báo chuyến để gửi), ghi người nhập, theo khoá sổ và quyền đơn vị, cùng ràng buộc như form;</li>
- *   <li>CHỈ THÊM chuyến chưa có: dòng trùng một chuyến đã lưu thì bỏ qua (mỗi chuyến đã lưu chỉ "nhận" một dòng, nên hai dòng giống
- *       nhau trong file vẫn là hai chuyến); không sửa, không xoá dữ liệu đã có;</li>
+ *   <li>lưu qua ĐÚNG đường của form ({@link TransportReportService}): chuyến vào Đối chiếu ngay, ghi người nhập, theo khoá sổ và
+ *       quyền đơn vị, cùng ràng buộc như form;</li>
+ *   <li>dòng CÓ Mã chuyến = CẬP NHẬT đúng chuyến đó; dòng không đổi gì thì không đụng tới (không mở lại Đối chiếu); cần thêm
+ *       quyền "sửa";</li>
+ *   <li>dòng KHÔNG mã = thêm mới; trùng một chuyến đã lưu thì bỏ qua (mỗi chuyến đã lưu chỉ "nhận" một dòng, nên hai dòng giống
+ *       nhau trong file vẫn là hai chuyến); không bao giờ xoá;</li>
  *   <li>mỗi phiếu một giao dịch: phiếu lỗi thì không lưu dở dang, phiếu khác vẫn vào.</li>
  * </ul>
  */
@@ -46,52 +50,198 @@ public class TransportReportExcelImporter {
     private final Validator validator;
     private final PlatformTransactionManager transactionManager;
     private final jakarta.persistence.EntityManager entityManager;
+    private final TransportReportTripRepository transportReportTripRepository;
 
     public ExcelImportResultResponse importFile(MultipartFile file) {
         ExcelImportSupport.Sheet0 sheet = read(file, "Thời gian", "Ca", "Số thẻ lương", "Số xe", "Khu vực xúc", "Máy xúc",
                 "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến", "Mức tải");
         // dòng phiếu không có chuyến (file tải xuống vẫn ghi) thì bỏ qua
         List<Line> lines = sheet.lines().stream()
-                .filter(l -> !l.blank("Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến"))
+                .filter(l -> !l.blank(TRIP_CODE, "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến"))
                 .toList();
+        List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
+        ExcelImportRun run = new ExcelImportRun(transactionManager, entityManager);
+
+        // 1) dòng có Mã chuyến → cập nhật
+        for (List<Line> group : run.byCurrentReport(coded,
+                id -> transportReportTripRepository.findById(id).map(t -> t.getTransportReport().getId()))) {
+            run.report(group, "chưa cập nhật", current -> updateReport(sheet, group, current));
+        }
+
+        // 2) dòng không mã → thêm chuyến chưa có
+        Set<Long> codes = ExcelImportRun.codesOf(coded);
         Map<String, List<Line>> groups = new LinkedHashMap<>();
         for (Line l : lines) {
+            if (!l.blank(TRIP_CODE)) continue;
             groups.computeIfAbsent(String.join("|", l.get("Thời gian"), l.get("Ca"), l.get("Số xe"), l.get("Số thẻ lương")),
                     k -> new ArrayList<>()).add(l);
         }
-
-        TransactionTemplate tx = new TransactionTemplate(transactionManager);
-        List<String> errors = new ArrayList<>();
-        int reports = 0, added = 0, skipped = 0, errorRows = 0;
         for (List<Line> group : groups.values()) {
-            int[] current = {group.get(0).number()};
-            try {
-                int[] counts = tx.execute(status -> importReport(group, current));
-                added += counts[0];
-                skipped += counts[1];
-                reports++;
-            } catch (RuntimeException e) {
-                errorRows += group.size();
-                errors.add("Dòng " + current[0] + ": " + e.getMessage()
-                        + (group.size() > 1 ? " (cả phiếu " + group.size() + " dòng chưa nhập)" : ""));
-            } finally {
-                // máy chủ giữ bộ nhớ phiên suốt yêu cầu (open-in-view): dọn sau MỖI phiếu để phiếu lỗi (đã huỷ giao dịch) không bị
-                // ghi lẫn ở lần lưu sau, và file lớn không chậm dần
-                entityManager.clear();
-            }
+            run.report(group, "chưa nhập", current -> importReport(group, current, codes));
         }
-        return ExcelImportResultResponse.builder()
-                .totalRows(lines.size())
-                .successReportCount(reports)
-                .addedTripCount(added)
-                .skippedTripCount(skipped)
-                .errorRowCount(errorRows)
-                .errors(errors)
-                .build();
+        return run.result(lines.size());
     }
 
-    /** @return {số chuyến thêm mới, số chuyến đã có nên bỏ qua} */
-    private int[] importReport(List<Line> group, int[] currentLine) {
+    // ── Cập nhật theo Mã chuyến ─────────────────────────────────────────────────────────
+
+    /** {@code request} null = chỉ sửa nhiên liệu của phiếu (không đụng chuyến, không mở lại Đối chiếu). */
+    private record Change(int line, Long tripId, TransportReportTripUpdateRequest request, String target,
+                          Double fuelBeginning, Double fuelEnding, Double fuelReceived) {
+    }
+
+    private int[] updateReport(ExcelImportSupport.Sheet0 sheet, List<Line> group, int[] currentLine) {
+        // đọc và so TẤT CẢ dòng trước khi ghi: ghi dòng trước làm đổi phiếu, dòng sau sẽ bị so nhầm
+        List<Change> changes = new ArrayList<>();
+        Map<String, Double> fuels = new HashMap<>();
+        int unchanged = 0;
+        for (Line line : group) {
+            currentLine[0] = line.number();
+            Long id = tripCode(line);
+            TransportReportTrip trip = found(transportReportTripRepository.findById(id), "Mã chuyến", String.valueOf(id));
+            Change change = changeOf(sheet, line, trip);
+            if (change == null) {
+                unchanged++;
+                continue;
+            }
+            ExcelImportRun.sameFuel(fuels, change.target(), "Nhiên liệu tồn đầu", change.fuelBeginning());
+            ExcelImportRun.sameFuel(fuels, change.target(), "Nhiên liệu tồn cuối", change.fuelEnding());
+            ExcelImportRun.sameFuel(fuels, change.target(), "Nhiên liệu lĩnh", change.fuelReceived());
+            changes.add(change);
+        }
+        for (Change c : changes) {
+            currentLine[0] = c.line();
+            if (c.request() == null) {
+                transportReportService.updateFuelFromExcel(c.tripId(), c.fuelBeginning(), c.fuelEnding(), c.fuelReceived());
+            } else {
+                transportReportService.updateTripFromExcel(c.tripId(), c.request());
+            }
+        }
+        return new int[]{0, changes.size(), unchanged};
+    }
+
+    private Change changeOf(ExcelImportSupport.Sheet0 sheet, Line line, TransportReportTrip trip) {
+        TransportReport report = trip.getTransportReport();
+
+        // Ngày / Ca / Số xe / Số thẻ lương: chỉ gửi ô đã đổi (null = giữ phiếu hiện tại)
+        LocalDate day = date(line.get("Thời gian"));
+        LocalDate newDay = day.equals(report.getReportDate()) ? null : day;
+        Long newShift = null;
+        if (!line.get("Ca").equals(String.valueOf(report.getShift().getName()))) {
+            Long id = found(shiftRepository.findByName(integer("Ca", line.get("Ca"))), "Ca", line.get("Ca")).getId();
+            if (!id.equals(report.getShift().getId())) newShift = id;
+        }
+        Long newVehicle = null;
+        if (!line.get("Số xe").equals(report.getVehicle().getCode())) {
+            Long id = found(deviceRepository.findByCode(line.get("Số xe")), "Số xe", line.get("Số xe")).getId();
+            if (!id.equals(report.getVehicle().getId())) newVehicle = id;
+        }
+        Long newEmployee = null;
+        String salary = line.get("Số thẻ lương");
+        if (!salary.equals(String.valueOf(report.getEmployee().getSalaryCode()).trim())) {
+            Long id = found(userRepository.findBySalaryCode(salary), "Số thẻ lương", salary).getId();
+            if (!id.equals(report.getEmployee().getId())) newEmployee = id;
+        }
+        boolean moved = newDay != null || newShift != null || newVehicle != null || newEmployee != null;
+
+        TransportReportTripRequest before = requestOf(trip);
+        TransportReportTripUpdateRequest after = new TransportReportTripUpdateRequest();
+        BeanUtils.copyProperties(before, after); // ô không có trong file giữ nguyên số đang lưu
+        apply(sheet, line, trip, after);
+        boolean edited = !fullSignature(before).equals(fullSignature(after));
+
+        Double beginning = editedFuel(sheet, line, "Nhiên liệu tồn đầu", report.getFuelBeginning());
+        Double ending = editedFuel(sheet, line, "Nhiên liệu tồn cuối", report.getFuelEnding());
+        Double received = editedFuel(sheet, line, "Nhiên liệu lĩnh", report.getFuelReceived());
+        if (!moved && !edited && beginning == null && ending == null && received == null) return null;
+
+        String target = newDay + "|" + newShift + "|" + newVehicle + "|" + newEmployee;
+        if (!moved && !edited) return new Change(line.number(), trip.getId(), null, target, beginning, ending, received);
+        after.setReportDate(newDay);
+        after.setShiftId(newShift);
+        after.setVehicleId(newVehicle);
+        after.setEmployeeId(newEmployee);
+        after.setFuelBeginning(beginning);
+        after.setFuelEnding(ending);
+        after.setFuelReceived(received);
+        validate(validator, after);
+        return new Change(line.number(), trip.getId(), after, target, beginning, ending, received);
+    }
+
+    private void apply(ExcelImportSupport.Sheet0 sheet, Line line, TransportReportTrip trip, TransportReportTripRequest t) {
+        if (sheet.has("Ngày mưa")) t.setRainyDay("x".equalsIgnoreCase(line.get("Ngày mưa")));
+        if (sheet.has("Xe bổ túc")) t.setSupplementaryVehicle("x".equalsIgnoreCase(line.get("Xe bổ túc")));
+        t.setExcavationAreaId(keep(sheet, line, "Khu vực xúc",
+                TransportReportExcelExporter.codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()),
+                t.getExcavationAreaId(), this::areaId));
+        t.setExcavatorDeviceId(keep(sheet, line, "Máy xúc", trip.getExcavator().getCode(), t.getExcavatorDeviceId(),
+                v -> found(deviceRepository.findByCode(v), "Máy xúc", v).getId()));
+        t.setLoadingPointId(keep(sheet, line, "Nơi nhận tải",
+                TransportReportExcelExporter.codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()),
+                t.getLoadingPointId(), this::loadingPointId));
+        t.setUnloadingPointId(keep(sheet, line, "Nơi dỡ tải",
+                TransportReportExcelExporter.codeOr(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()),
+                t.getUnloadingPointId(), this::unloadingPointId));
+        t.setCargoTypeId(keep(sheet, line, "Loại hàng",
+                TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()),
+                t.getCargoTypeId(), this::cargoId));
+        t.setReceivingFloor(keep(sheet, line, "Tầng nhận tải",
+                t.getReceivingFloor() == null ? "" : String.valueOf(t.getReceivingFloor()), t.getReceivingFloor(),
+                v -> integer("Tầng nhận tải", v)));
+        t.setUnloadingFloor(keep(sheet, line, "Tầng dỡ tải", t.getUnloadingFloor(), t.getUnloadingFloor(), v -> v));
+        t.setTotalRouteDistanceKm(keepNumber(sheet, line, "Cung độ toàn tuyến (km)", t.getTotalRouteDistanceKm()));
+        t.setTotalRouteLiftM(keepNumber(sheet, line, "Nâng tải toàn tuyến (m)", t.getTotalRouteLiftM()));
+        t.setLocalSlopeDistanceKm(keepNumber(sheet, line, "Cung độ dốc cục bộ (km)", t.getLocalSlopeDistanceKm()));
+        t.setLocalSlopeM(keepNumber(sheet, line, "Dốc cục bộ (m)", t.getLocalSlopeM()));
+        t.setTripCount(keep(sheet, line, "Số chuyến", t.getTripCount() == null ? "" : String.valueOf(t.getTripCount()),
+                t.getTripCount(), v -> integer("Số chuyến", v)));
+        if (!line.get("Mức tải").equals(TransportReportExcelExporter.loadLevelLabel(trip.getLoadLevel()))) {
+            LoadLevel load = loadLevel(line.get("Mức tải"));
+            t.setLoadLevelType(load.getType());
+            t.setLoadLevelCustomValue(load.getCustomValue());
+        }
+        t.setVehicleShift(keep(sheet, line, "Ca xe", t.getVehicleShift() == null ? "" : String.valueOf(t.getVehicleShift()),
+                t.getVehicleShift(), TransportReportExcelImporter::vehicleShift));
+        t.setAverageLift(keepDecimal(sheet, line, "Nâng tải bình quân", t.getAverageLift()));
+        t.setWeighedWeightTon(keepDecimal(sheet, line, "KL qua cân (tấn)", t.getWeighedWeightTon()));
+        t.setProvisionalModel(keepDecimal(sheet, line, "Mô hình (tạm tính)", t.getProvisionalModel()));
+        t.setProvisionalDensity(keepDecimal(sheet, line, "Tỷ trọng (tạm tính)", t.getProvisionalDensity()));
+        t.setDeductionAmount(keepDecimal(sheet, line, "Trừ vơi", t.getDeductionAmount()));
+    }
+
+    /** Đủ mọi trường cấp chuyến đang lưu (kể cả trường file không có) — để sửa không làm mất dữ liệu. */
+    private static TransportReportTripRequest requestOf(TransportReportTrip t) {
+        TransportReportTripRequest r = new TransportReportTripRequest();
+        r.setRainyDay(Boolean.TRUE.equals(t.getRainyDay()));
+        r.setSupplementaryVehicle(Boolean.TRUE.equals(t.getSupplementaryVehicle()));
+        r.setVehicleShift(t.getVehicleShift());
+        r.setExcavationAreaId(t.getExcavationArea().getId());
+        r.setExcavatorDeviceId(t.getExcavator().getId());
+        r.setLoadingPointId(t.getLoadingPoint().getId());
+        r.setUnloadingPointId(t.getUnloadingPoint().getId());
+        r.setReceivingFloor(t.getReceivingFloor());
+        r.setUnloadingFloor(t.getUnloadingFloor());
+        r.setTotalRouteDistanceKm(t.getTotalRouteDistanceKm());
+        r.setTotalRouteLiftM(t.getTotalRouteLiftM());
+        r.setLocalSlopeDistanceKm(t.getLocalSlopeDistanceKm());
+        r.setLocalSlopeM(t.getLocalSlopeM());
+        r.setCargoTypeId(t.getCargoType().getId());
+        r.setTripCount(t.getTripCount());
+        r.setAverageLift(t.getAverageLift());
+        r.setWeighedWeightTon(t.getWeighedWeightTon());
+        r.setProvisionalModel(t.getProvisionalModel());
+        r.setProvisionalDensity(t.getProvisionalDensity());
+        r.setCtnbDeviationCoefficient(t.getCtnbDeviationCoefficient());
+        r.setDeductionAmount(t.getDeductionAmount());
+        r.setWasteRockTon(t.getWasteRockTon());
+        r.setLoadLevelType(t.getLoadLevel().getType());
+        r.setLoadLevelCustomValue(t.getLoadLevel().getCustomValue());
+        return r;
+    }
+
+    // ── Thêm chuyến mới ────────────────────────────────────────────────────────────────
+
+    /** @return {thêm mới, cập nhật = 0, đã có nên bỏ qua} */
+    private int[] importReport(List<Line> group, int[] currentLine, Set<Long> codes) {
         Line first = group.get(0);
         LocalDate reportDate = date(first.get("Thời gian"));
         Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
@@ -101,7 +251,8 @@ public class TransportReportExcelImporter {
         Map<String, Integer> existing = new HashMap<>();
         transportReportRepository
                 .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(reportDate, shift.getId(), vehicle.getId(), employee.getId())
-                .ifPresent(r -> r.getTrips().forEach(t -> existing.merge(signature(t), 1, Integer::sum)));
+                .ifPresent(r -> r.getTrips().stream().filter(t -> !codes.contains(t.getId()))
+                        .forEach(t -> existing.merge(signature(t), 1, Integer::sum)));
 
         List<TransportReportTripRequest> fresh = new ArrayList<>();
         int skipped = 0;
@@ -116,7 +267,7 @@ public class TransportReportExcelImporter {
                 fresh.add(trip);
             }
         }
-        if (fresh.isEmpty()) return new int[]{0, skipped};
+        if (fresh.isEmpty()) return new int[]{0, 0, skipped};
 
         TransportReportRequest request = new TransportReportRequest();
         request.setReportDate(reportDate);
@@ -130,7 +281,7 @@ public class TransportReportExcelImporter {
         currentLine[0] = first.number();
         validate(validator, request);
         transportReportService.create(request);
-        return new int[]{fresh.size(), skipped};
+        return new int[]{fresh.size(), 0, skipped};
     }
 
     private Double fuel(List<Line> group, String header) {
@@ -142,15 +293,11 @@ public class TransportReportExcelImporter {
         TransportReportTripRequest t = new TransportReportTripRequest();
         t.setRainyDay("x".equalsIgnoreCase(line.get("Ngày mưa")));
         t.setSupplementaryVehicle("x".equalsIgnoreCase(line.get("Xe bổ túc")));
-        t.setExcavationAreaId(found(CatalogLookup.byCodeThenName(line.get("Khu vực xúc"), excavationAreaRepository::findByCode,
-                excavationAreaRepository::findAllByName), "Khu vực xúc", line.get("Khu vực xúc")).getId());
+        t.setExcavationAreaId(areaId(line.get("Khu vực xúc")));
         t.setExcavatorDeviceId(found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId());
-        t.setLoadingPointId(found(CatalogLookup.byCodeThenName(line.get("Nơi nhận tải"), receivingPointRepository::findByCode,
-                receivingPointRepository::findAllByName), "Nơi nhận tải", line.get("Nơi nhận tải")).getId());
-        t.setUnloadingPointId(found(CatalogLookup.byCodeThenName(line.get("Nơi dỡ tải"), unloadingPointRepository::findByCode,
-                unloadingPointRepository::findAllByName), "Nơi dỡ tải", line.get("Nơi dỡ tải")).getId());
-        t.setCargoTypeId(found(CatalogLookup.byCodeThenName(line.get("Loại hàng"), cargoTypeRepository::findByCode,
-                cargoTypeRepository::findAllByName), "Loại hàng", line.get("Loại hàng")).getId());
+        t.setLoadingPointId(loadingPointId(line.get("Nơi nhận tải")));
+        t.setUnloadingPointId(unloadingPointId(line.get("Nơi dỡ tải")));
+        t.setCargoTypeId(cargoId(line.get("Loại hàng")));
         t.setReceivingFloor(integer("Tầng nhận tải", line.get("Tầng nhận tải")));
         t.setUnloadingFloor(line.get("Tầng dỡ tải").isEmpty() ? null : line.get("Tầng dỡ tải"));
         t.setTotalRouteDistanceKm(number("Cung độ toàn tuyến", line.get("Cung độ toàn tuyến (km)")));
@@ -161,17 +308,39 @@ public class TransportReportExcelImporter {
         LoadLevel load = loadLevel(line.get("Mức tải"));
         t.setLoadLevelType(load.getType());
         t.setLoadLevelCustomValue(load.getCustomValue());
-        Integer vehicleShift = integer("Ca xe", line.get("Ca xe"));
-        if (vehicleShift != null && (vehicleShift < 1 || vehicleShift > 3)) {
-            throw new IllegalArgumentException("Ca xe chỉ nhận 1, 2 hoặc 3: '" + line.get("Ca xe") + "'");
-        }
-        t.setVehicleShift(vehicleShift == null ? null : vehicleShift.shortValue());
+        t.setVehicleShift(vehicleShift(line.get("Ca xe")));
         t.setAverageLift(decimal("Nâng tải bình quân", line.get("Nâng tải bình quân")));
         t.setWeighedWeightTon(decimal("KL qua cân", line.get("KL qua cân (tấn)")));
         t.setProvisionalModel(decimal("Mô hình (tạm tính)", line.get("Mô hình (tạm tính)")));
         t.setProvisionalDensity(decimal("Tỷ trọng (tạm tính)", line.get("Tỷ trọng (tạm tính)")));
         t.setDeductionAmount(decimal("Trừ vơi", line.get("Trừ vơi")));
         return t;
+    }
+
+    private Long areaId(String v) {
+        return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName),
+                "Khu vực xúc", v).getId();
+    }
+
+    private Long loadingPointId(String v) {
+        return found(CatalogLookup.byCodeThenName(v, receivingPointRepository::findByCode, receivingPointRepository::findAllByName),
+                "Nơi nhận tải", v).getId();
+    }
+
+    private Long unloadingPointId(String v) {
+        return found(CatalogLookup.byCodeThenName(v, unloadingPointRepository::findByCode, unloadingPointRepository::findAllByName),
+                "Nơi dỡ tải", v).getId();
+    }
+
+    private Long cargoId(String v) {
+        return found(CatalogLookup.byCodeThenName(v, cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName),
+                "Loại hàng", v).getId();
+    }
+
+    private static Short vehicleShift(String v) {
+        Integer n = integer("Ca xe", v);
+        if (n != null && (n < 1 || n > 3)) throw new IllegalArgumentException("Ca xe chỉ nhận 1, 2 hoặc 3: '" + v + "'");
+        return n == null ? null : n.shortValue();
     }
 
     // "chuyến giống nhau": các trường nghiệp vụ chính (như trước) — chuẩn hoá trống/null, tick trống = không
@@ -188,6 +357,18 @@ public class TransportReportExcelImporter {
                 t.getExcavatorDeviceId(), t.getLoadingPointId(), t.getUnloadingPointId(), t.getReceivingFloor(), t.getUnloadingFloor(),
                 t.getCargoTypeId(), t.getTripCount(), t.getLoadLevelType(),
                 LoadLevel.customValueFor(t.getLoadLevelType(), t.getLoadLevelCustomValue()));
+    }
+
+    /** Mọi ô sửa được — để biết một dòng có mã đã bị sửa hay chưa. */
+    private static String fullSignature(TransportReportTripRequest t) {
+        return signature(t) + "|" + t.getVehicleShift() + "|" + t.getTotalRouteDistanceKm() + "|" + t.getTotalRouteLiftM() + "|"
+                + t.getLocalSlopeDistanceKm() + "|" + t.getLocalSlopeM() + "|" + plain(t.getAverageLift()) + "|"
+                + plain(t.getWeighedWeightTon()) + "|" + plain(t.getProvisionalModel()) + "|" + plain(t.getProvisionalDensity()) + "|"
+                + plain(t.getDeductionAmount());
+    }
+
+    private static String plain(BigDecimal v) {
+        return v == null ? "" : v.stripTrailingZeros().toPlainString();
     }
 
     private static String signature(TransportReportTrip t) {

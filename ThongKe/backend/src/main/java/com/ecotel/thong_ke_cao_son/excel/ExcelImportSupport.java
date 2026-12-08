@@ -101,6 +101,68 @@ public final class ExcelImportSupport {
         }
     }
 
+    // ── 2026-12-09 (chủ dự án: "Cập nhật theo mã chuyến") ────────────────────────────────
+
+    /** Cột mã chuyến ở cuối file tải xuống: có mã = cập nhật đúng chuyến đó; trống = chuyến mới. */
+    public static final String TRIP_CODE = "Mã chuyến";
+
+    /** Ghi chú trên tiêu đề cột mã chuyến. */
+    static void tripCodeNote(Sheet sheet, Cell header) {
+        CreationHelper helper = sheet.getWorkbook().getCreationHelper();
+        ClientAnchor anchor = helper.createClientAnchor();
+        anchor.setCol1(header.getColumnIndex() - 3);
+        anchor.setCol2(header.getColumnIndex());
+        anchor.setRow1(1);
+        anchor.setRow2(6);
+        Comment note = sheet.createDrawingPatriarch().createCellComment(anchor);
+        note.setString(helper.createRichTextString("Giữ nguyên mã để nhập lại là CẬP NHẬT đúng chuyến này.\n"
+                + "Muốn thêm chuyến mới (kể cả khi chép từ dòng cũ): để trống ô mã."));
+        header.setCellComment(note);
+    }
+
+    static Long tripCode(Line line) {
+        String raw = line.get(TRIP_CODE);
+        if (raw.isEmpty()) return null;
+        if (!raw.matches("\\d{1,18}")) throw new IllegalArgumentException("Mã chuyến không hợp lệ: '" + raw + "'");
+        return Long.parseLong(raw);
+    }
+
+    static boolean same(Double a, Double b) {
+        if (a == null || b == null) return a == null && b == null;
+        return Math.abs(a - b) <= 1e-8 * Math.max(1, Math.abs(a)); // sai số do Excel làm tròn khi hiển thị
+    }
+
+    /**
+     * Ô còn đúng chữ mà file tải xuống ghi cho giá trị đang lưu → giữ nguyên giá trị (không tra lại danh mục, dòng không sửa không
+     * bao giờ bị coi là sửa). File không có cột đó → giữ nguyên. Ô bị xoá trống → null.
+     */
+    static <T> T keep(Sheet0 sheet, Line line, String header, String exported, T current, java.util.function.Function<String, T> parse) {
+        if (!sheet.has(header)) return current;
+        String raw = line.get(header);
+        if (raw.equals(exported == null ? "" : exported.trim())) return current;
+        return raw.isEmpty() ? null : parse.apply(raw);
+    }
+
+    static Double keepNumber(Sheet0 sheet, Line line, String header, Double current) {
+        if (!sheet.has(header)) return current;
+        Double value = number(header, line.get(header));
+        return same(current, value) ? current : value;
+    }
+
+    static java.math.BigDecimal keepDecimal(Sheet0 sheet, Line line, String header, java.math.BigDecimal current) {
+        if (!sheet.has(header)) return current;
+        Double value = number(header, line.get(header));
+        if (same(current == null ? null : current.doubleValue(), value)) return current;
+        return value == null ? null : java.math.BigDecimal.valueOf(value);
+    }
+
+    /** Ô nhiên liệu ĐÃ SỬA (khác số trên phiếu); trống hoặc không đổi → null = giữ nguyên. */
+    static Double editedFuel(Sheet0 sheet, Line line, String header, Double current) {
+        if (!sheet.has(header)) return null;
+        Double value = number(header, line.get(header));
+        return value == null || same(current, value) ? null : value;
+    }
+
     public static LocalDate date(String raw) {
         if (raw == null || raw.isBlank()) throw new IllegalArgumentException("Thời gian không được để trống");
         try {

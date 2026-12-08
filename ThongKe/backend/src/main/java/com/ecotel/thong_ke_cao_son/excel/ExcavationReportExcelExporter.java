@@ -29,7 +29,9 @@ public class ExcavationReportExcelExporter {
             "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Nhiên liệu sử dụng",
             "Số xe", "Đơn vị công tác", "Chủng loại xe",
             "Số chuyến", "Loại hàng", "Nhóm hàng",
-            "Mức tải", "Trừ vơi"
+            "Mức tải", "Trừ vơi",
+            // 2026-12-09: nhập lại theo mã này = CẬP NHẬT đúng chuyến
+            ExcelImportSupport.TRIP_CODE
     };
 
     private static final int[] COLUMN_WIDTHS = {
@@ -38,7 +40,7 @@ public class ExcavationReportExcelExporter {
             14, 14, 12, 14,
             12, 20, 16,
             10, 16, 16,
-            18, 10
+            18, 10, 12
     };
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -67,6 +69,7 @@ public class ExcavationReportExcelExporter {
                 cell.setCellStyle(headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
+            ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
 
             sheet.setDefaultColumnStyle(0, dateColumnDefaultStyle);
 
@@ -150,6 +153,7 @@ public class ExcavationReportExcelExporter {
         setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
         setText(row, c++, loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
         setNumeric(row, c++, trip.getDeductionAmount() != null ? trip.getDeductionAmount().doubleValue() : null, numericDataStyle);
+        setNumeric(row, c++, trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {
@@ -204,7 +208,7 @@ public class ExcavationReportExcelExporter {
     }
 
     // Gộp Mức tải + Giá trị khác vào cùng 1 cột — ví dụ "Khác (3/4)"
-    private String loadLevelDisplay(LoadLevelType type, String customValue) {
+    static String loadLevelDisplay(LoadLevelType type, String customValue) {
         return switch (type) {
             case FULL_LOAD -> "Đủ tải";
             case RODA_2_3 -> LoadLevel.label(type, customValue);

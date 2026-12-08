@@ -42,6 +42,8 @@ Kết quả B: mở form ≥1,5 s → 0,2–0,3 s; gõ 175–430 ms → ~15 ms.
 - Tab Sản lượng 0,7–1,1 s; Dashboard tới 1,9 s: máy chủ tính từng chuyến mỗi lần xem → cần bộ nhớ đệm vô hiệu đúng lúc.
 - Lưu hàng loạt KT 1,2–1,6 s.
 - 13 danh mục `staleTime: 0` tải lại mỗi lần mở trang/form (nhẹ, chạy nền).
+- 2026-12-09 — rê/lăn chuột bảng Đối chiếu giật: nguyên nhân `tr:hover td { filter: brightness() }` (mỗi lần chuột sang dòng phải dựng lại lớp vẽ). Dùng đổi `background`, không `filter`/`transition` trên ô bảng lớn.
+- 2026-12-09 — ảo hoá dòng KHÔNG phải lúc nào cũng nhanh hơn: bảng Đối chiếu mỗi dòng ~30 ô tốn ~25 ms dựng mới (CPU×4), lăn chuột giật hơn giữ đủ 200 dòng. Đo trước khi áp.
 
 ## E. Quy ước áp cho sản phẩm khác
 

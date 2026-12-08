@@ -133,10 +133,11 @@ class ExcelRoundTripTest {
 
     private final TransportReportRepository vtRepo = mock(TransportReportRepository.class);
     private final TransportReportService vtService = mock(TransportReportService.class);
+    private final TransportReportTripRepository vtTrips = mock(TransportReportTripRepository.class);
 
     private TransportReportExcelImporter vtImporter() {
         return new TransportReportExcelImporter(vtRepo, shifts, devices, users, areas, receiving, unloading, cargoes,
-                vtService, validator, tm, mock(jakarta.persistence.EntityManager.class));
+                vtService, validator, tm, mock(jakarta.persistence.EntityManager.class), vtTrips);
     }
 
     private byte[] vtExport(TransportReport report) {
@@ -211,11 +212,12 @@ class ExcelRoundTripTest {
 
     private final ExcavationReportRepository ktRepo = mock(ExcavationReportRepository.class);
     private final ExcavationReportService ktService = mock(ExcavationReportService.class);
+    private final ExcavationReportTripRepository ktTrips = mock(ExcavationReportTripRepository.class);
     private final ClassificationRepository classifications = mock(ClassificationRepository.class);
 
     private ExcavationReportExcelImporter ktImporter() {
         return new ExcavationReportExcelImporter(ktRepo, shifts, devices, users, cargoes, areas, receiving, classifications,
-                ktService, validator, tm, mock(jakarta.persistence.EntityManager.class));
+                ktService, validator, tm, mock(jakarta.persistence.EntityManager.class), ktTrips);
     }
 
     /** Phiếu Khai thác như dữ liệu thật: không Số thẻ lương, không "Nơi chất tải"; khu vực + nơi nhận tải theo chuyến. */
@@ -275,6 +277,135 @@ class ExcelRoundTripTest {
         assertEquals(0, result.getAddedTripCount());
         assertEquals(1, result.getSkippedTripCount());
         verifyNoInteractions(ktService);
+    }
+
+    // ── Cập nhật theo Mã chuyến ─────────────────────────────────────────────────────────
+
+    /** Sửa ô theo tên cột ở dòng dữ liệu thứ row (1 = dòng đầu) — như người dùng sửa file tải xuống. */
+    private static byte[] edit(byte[] bytes, int row, String header, String value) throws Exception {
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes));
+             var out = new java.io.ByteArrayOutputStream()) {
+            var sheet = wb.getSheetAt(0);
+            for (var cell : sheet.getRow(0)) {
+                if (!cell.getStringCellValue().equals(header)) continue;
+                sheet.getRow(row).createCell(cell.getColumnIndex()).setCellValue(value);
+                wb.write(out);
+                return out.toByteArray();
+            }
+            throw new AssertionError("Không có cột " + header);
+        }
+    }
+
+    private TransportReport savedVtReport() {
+        TransportReportTrip a = vtTrip(load(LoadLevelType.FULL_LOAD, null));
+        TransportReportTrip b = vtTrip(load(LoadLevelType.OTHER, "1/2"));
+        a.setCtnbDeviationCoefficient(new BigDecimal("0.97")); // trường file không có
+        TransportReport report = vtReport(a, b);
+        report.setId(7L);
+        long id = 101;
+        for (TransportReportTrip t : report.getTrips()) {
+            t.setId(id++);
+            t.setTransportReport(report);
+            when(vtTrips.findById(t.getId())).thenReturn(Optional.of(t));
+        }
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.of(report));
+        return report;
+    }
+
+    @Test
+    void codedFileNotEditedChangesNothing() {
+        byte[] bytes = vtExport(savedVtReport());
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
+
+        assertEquals(List.of(), result.getErrors());
+        assertEquals(0, result.getUpdatedTripCount());
+        assertEquals(0, result.getAddedTripCount());
+        assertEquals(2, result.getSkippedTripCount());
+        verifyNoInteractions(vtService);
+    }
+
+    @Test
+    void editedRowUpdatesThatTripAndKeepsWhatTheFileDoesNotHave() throws Exception {
+        byte[] bytes = edit(vtExport(savedVtReport()), 1, "Số chuyến", "8");
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
+
+        assertEquals(List.of(), result.getErrors());
+        assertEquals(1, result.getUpdatedTripCount());
+        assertEquals(1, result.getSkippedTripCount());
+        var sent = ArgumentCaptor.forClass(com.ecotel.thong_ke_cao_son.dto.request.TransportReportTripUpdateRequest.class);
+        verify(vtService).updateTripFromExcel(org.mockito.ArgumentMatchers.eq(101L), sent.capture());
+        var r = sent.getValue();
+        assertEquals(8, r.getTripCount());
+        assertEquals(0, new BigDecimal("0.97").compareTo(r.getCtnbDeviationCoefficient()));
+        assertEquals(3.15, r.getTotalRouteDistanceKm());
+        assertNull(r.getReportDate()); // ô cấp phiếu không sửa thì không gửi
+        assertNull(r.getVehicleId());
+        assertNull(r.getFuelBeginning());
+        verifyNoMoreInteractions(vtService);
+    }
+
+    @Test
+    void editingOnlyFuelDoesNotTouchTheTrip() throws Exception {
+        byte[] bytes = edit(vtExport(savedVtReport()), 1, "Nhiên liệu tồn cuối", "35");
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
+
+        assertEquals(1, result.getUpdatedTripCount());
+        verify(vtService).updateFuelFromExcel(101L, null, 35.0, null);
+        verifyNoMoreInteractions(vtService);
+    }
+
+    @Test
+    void copiedRowWithTheCodeClearedIsANewTripButWithTheCodeKeptIsAnError() throws Exception {
+        TransportReport report = savedVtReport();
+        TransportReportTrip copy = vtTrip(load(LoadLevelType.FULL_LOAD, null));
+        copy.setId(101L); // dòng chép còn nguyên mã của dòng đầu
+        TransportReport asExported = vtReport(report.getTrips().get(0), copy);
+
+        ExcelImportResultResponse kept = vtImporter().importFile(file(vtExport(asExported)));
+        assertEquals(2, kept.getErrorRowCount());
+        assertTrue(kept.getErrors().get(0).startsWith("Dòng 2, 3: cùng Mã chuyến 101"), kept.getErrors().get(0));
+        verifyNoInteractions(vtService);
+
+        ExcelImportResultResponse cleared = vtImporter().importFile(file(edit(vtExport(asExported), 2, "Mã chuyến", "")));
+        assertEquals(List.of(), cleared.getErrors());
+        assertEquals(1, cleared.getAddedTripCount()); // giống hệt chuyến 101 nhưng chuyến đó đã có dòng riêng
+        verify(vtService).create(any());
+    }
+
+    @Test
+    void codeOfADeletedTripIsReportedAndNothingIsAdded() throws Exception {
+        byte[] bytes = edit(vtExport(savedVtReport()), 1, "Mã chuyến", "999");
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
+
+        assertEquals(1, result.getErrorRowCount());
+        assertTrue(result.getErrors().get(0).contains("Mã chuyến 999 không còn"), result.getErrors().get(0));
+        assertEquals(0, result.getAddedTripCount());
+        verifyNoInteractions(vtService);
+    }
+
+    @Test
+    void excavationFloorEditIsSentWithTheTripAndUneditedFileChangesNothing() throws Exception {
+        ExcavationReport report = ktReport();
+        report.setId(8L);
+        ExcavationReportTrip trip = report.getTrips().get(0);
+        trip.setId(201L);
+        trip.setExcavationReport(report);
+        when(ktTrips.findById(201L)).thenReturn(Optional.of(trip));
+
+        ExcelImportResultResponse same = ktImporter().importFile(file(ktExport(report)));
+        assertEquals(List.of(), same.getErrors());
+        assertEquals(1, same.getSkippedTripCount());
+        verifyNoInteractions(ktService);
+
+        ExcelImportResultResponse moved = ktImporter().importFile(file(edit(ktExport(report), 1, "Tầng xúc", "-145")));
+        assertEquals(List.of(), moved.getErrors());
+        assertEquals(1, moved.getUpdatedTripCount());
+        verify(ktService).updateTripFromExcel(org.mockito.ArgumentMatchers.eq(201L), any(),
+                org.mockito.ArgumentMatchers.eq("-145"));
     }
 
     @Test

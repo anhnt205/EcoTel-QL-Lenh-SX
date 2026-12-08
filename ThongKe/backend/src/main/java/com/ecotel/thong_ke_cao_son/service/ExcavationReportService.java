@@ -607,6 +607,43 @@ public class ExcavationReportService {
 
     @Transactional
     public ExcavationReportTripResponse updateTrip(Long tripId, ExcavationReportTripUpdateRequest request) {
+        ExcavationReportTrip trip = applyTripUpdate(tripId, request, false, null);
+        return withMetrics(excavationReportMapper.toTripResponse(trip), trip);
+    }
+
+    /**
+     * Cập nhật 1 chuyến theo Mã chuyến từ file Excel (2026-12-09) — xem TransportReportService.updateTripFromExcel.
+     * {@code newFloor}: null = giữ Tầng xúc, "" = bỏ trống.
+     */
+    @Transactional
+    public void updateTripFromExcel(Long tripId, ExcavationReportTripUpdateRequest request, String newFloor) {
+        assertCanUpdate();
+        applyTripUpdate(tripId, request, true, newFloor);
+    }
+
+    /** Chỉ sửa nhiên liệu của phiếu chứa chuyến — không đụng chuyến nên không mở lại Đối chiếu. */
+    @Transactional
+    public void updateFuelFromExcel(Long tripId, Double beginning, Double ending, Double received) {
+        assertCanUpdate();
+        ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
+        assertTripAccess(trip);
+        assertEditable(trip.getExcavationReport().getReportDate());
+        assertOwnerAll(List.of(trip), "sửa");
+        applyFuel(trip.getExcavationReport(), beginning, ending, received);
+        excavationReportRepository.save(trip.getExcavationReport());
+        reconciliationEventPublisher.publishChanged();
+    }
+
+    private void assertCanUpdate() {
+        AppUserDetails me = SecurityUtils.currentUser();
+        if (me == null || !me.hasPermission("excavation-reports", "u")) {
+            throw new ForbiddenException("Bạn không có quyền sửa báo chuyến Khai thác — file chỉ thêm được chuyến mới");
+        }
+    }
+
+    private ExcavationReportTrip applyTripUpdate(Long tripId, ExcavationReportTripUpdateRequest request, boolean fromExcel,
+                                                 String newFloor) {
         ExcavationReportTrip trip = excavationReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
@@ -622,7 +659,7 @@ public class ExcavationReportService {
         assertOwnerAll(List.of(trip), "sửa");
 
         updateTripFields(trip, request);
-        moveTripToTargetReport(trip, request);
+        moveTripToTargetReport(trip, request, fromExcel, newFloor);
         applyFuel(trip.getExcavationReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
@@ -631,8 +668,7 @@ public class ExcavationReportService {
         // Sync reconciliation decision về PENDING
         reconciliationService.syncTripStatusToPending(trip.getId(), false);
         reconciliationEventPublisher.publishChanged();
-
-        return withMetrics(excavationReportMapper.toTripResponse(trip), trip);
+        return trip;
     }
 
     /**
@@ -641,7 +677,8 @@ public class ExcavationReportService {
      * Số thẻ lương); "Số xe" là trường cấp chuyến nên do
      * {@code updateTripFields} xử lý, không liên quan tới việc chuyển phiếu.
      */
-    private void moveTripToTargetReport(ExcavationReportTrip trip, ExcavationReportTripUpdateRequest request) {
+    private void moveTripToTargetReport(ExcavationReportTrip trip, ExcavationReportTripUpdateRequest request, boolean fromExcel,
+                                        String newFloor) {
         ExcavationReport current = trip.getExcavationReport();
 
         LocalDate targetDate = request.getReportDate() != null
@@ -653,19 +690,38 @@ public class ExcavationReportService {
         Long currentEmployeeId = current.getEmployee() != null ? current.getEmployee().getId() : null;
         Long targetEmployeeId = request.getEmployeeId() != null ? request.getEmployeeId() : currentEmployeeId;
 
+        // Tầng xúc chỉ đổi được từ file Excel; đường form giữ nguyên tầng của phiếu
+        String targetFloor = newFloor == null ? current.getExcavationFloor() : newFloor.isBlank() ? null : newFloor.trim();
         boolean unchanged = targetDate.equals(current.getReportDate())
                 && targetShiftId.equals(current.getShift().getId())
                 && targetExcavatorId.equals(current.getExcavatorDevice().getId())
-                && java.util.Objects.equals(targetEmployeeId, currentEmployeeId);
+                && java.util.Objects.equals(targetEmployeeId, currentEmployeeId)
+                && floorKey(targetFloor).equals(floorKey(current.getExcavationFloor()));
         if (unchanged) {
             return;
         }
 
-        // Phiếu không có Số thẻ lương (form Khai thác 2026-11-30) không định danh duy nhất được → luôn tạo phiếu mới
-        ExcavationReport target = (targetEmployeeId == null ? java.util.Optional.<ExcavationReport>empty()
-                : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
-                        targetDate, targetShiftId, targetExcavatorId, targetEmployeeId))
-                .orElseGet(() -> {
+        // Phiếu không có Số thẻ lương (form Khai thác 2026-11-30) không định danh duy nhất được → luôn tạo phiếu mới.
+        // Từ Excel (sửa nhiều dòng một lượt) thì dùng lại phiếu cùng Ngày + Ca + Máy xúc + Tầng để các chuyến không bị tách vụn.
+        java.util.Optional<ExcavationReport> found = targetEmployeeId != null
+                ? excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
+                        targetDate, targetShiftId, targetExcavatorId, targetEmployeeId)
+                : !fromExcel ? java.util.Optional.empty()
+                : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
+                                targetDate, targetShiftId, targetExcavatorId).stream()
+                        .filter(r -> !r.getId().equals(current.getId()) && floorKey(r.getExcavationFloor()).equals(floorKey(targetFloor)))
+                        .findFirst();
+        if (fromExcel && targetEmployeeId != null && found.isPresent()
+                && !floorKey(found.get().getExcavationFloor()).equals(floorKey(targetFloor))) {
+            // có thẻ lương thì (Ngày, Ca, Máy xúc, Thẻ lương) chỉ có MỘT phiếu — một phiếu một tầng
+            if (found.get().getId().equals(current.getId()) && current.getTrips().size() == 1) {
+                current.setExcavationFloor(targetFloor);
+                excavationReportRepository.save(current);
+                return;
+            }
+            throw new BadRequestException("Phiếu cùng Ngày, Ca, Máy xúc, Số thẻ lương đang ở Tầng xúc khác — sửa trên phần mềm");
+        }
+        ExcavationReport target = found.orElseGet(() -> {
                     ExcavationReport created = new ExcavationReport();
                     created.setReportDate(targetDate);
                     created.setShift(shiftRepository.findById(targetShiftId)
@@ -674,12 +730,14 @@ public class ExcavationReportService {
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy máy xúc: " + targetExcavatorId)));
                     created.setEmployee(targetEmployeeId == null ? null : userRepository.findById(targetEmployeeId)
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên: " + targetEmployeeId)));
-                    created.setExcavationFloor(current.getExcavationFloor());
+                    created.setExcavationFloor(targetFloor);
                     created.setReceivingLocation(current.getReceivingLocation());
-                    created.setFuelBeginning(current.getFuelBeginning());
-                    created.setFuelEnding(current.getFuelEnding());
-                    created.setFuelReceived(current.getFuelReceived());
-                    created.recalculateFuelUsed();
+                    if (!fromExcel) {
+                        created.setFuelBeginning(current.getFuelBeginning());
+                        created.setFuelEnding(current.getFuelEnding());
+                        created.setFuelReceived(current.getFuelReceived());
+                        created.recalculateFuelUsed();
+                    }
                     return excavationReportRepository.save(created);
                 });
 
@@ -693,6 +751,11 @@ public class ExcavationReportService {
         // nhiên liệu bị đếm hai lần).
         excavationReportTripRepository.saveAndFlush(trip);
         if (current.getTrips().isEmpty()) {
+            if (fromExcel) {
+                applyFuel(target, target.getFuelBeginning() == null ? current.getFuelBeginning() : null,
+                        target.getFuelEnding() == null ? current.getFuelEnding() : null,
+                        target.getFuelReceived() == null ? current.getFuelReceived() : null);
+            }
             excavationReportRepository.delete(current);
         }
     }

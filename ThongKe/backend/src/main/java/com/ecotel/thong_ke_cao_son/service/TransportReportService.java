@@ -474,6 +474,42 @@ public class TransportReportService {
 
     @Transactional
     public TransportReportTripResponse updateTrip(Long tripId, TransportReportTripUpdateRequest request) {
+        return transportReportMapper.toTripResponse(applyTripUpdate(tripId, request, false));
+    }
+
+    /**
+     * Cập nhật 1 chuyến theo Mã chuyến từ file Excel (2026-12-09) — như {@link #updateTrip}, thêm kiểm quyền "sửa" (đường nhập
+     * Excel chỉ đòi quyền "thêm"). Chuyển phiếu thì nhiên liệu KHÔNG chép sang phiếu đích khi phiếu cũ còn chuyến (tránh đếm hai
+     * lần khi sửa nhiều dòng); phiếu cũ hết chuyến thì nhiên liệu đi theo.
+     */
+    @Transactional
+    public void updateTripFromExcel(Long tripId, TransportReportTripUpdateRequest request) {
+        assertCanUpdate();
+        applyTripUpdate(tripId, request, true);
+    }
+
+    /** Chỉ sửa nhiên liệu của phiếu chứa chuyến — không đụng chuyến nên không mở lại Đối chiếu. */
+    @Transactional
+    public void updateFuelFromExcel(Long tripId, Double beginning, Double ending, Double received) {
+        assertCanUpdate();
+        TransportReportTrip trip = transportReportTripRepository.findById(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
+        assertTripAccess(trip);
+        assertEditable(trip.getTransportReport().getReportDate());
+        assertOwnerAll(List.of(trip), "sửa");
+        applyFuel(trip.getTransportReport(), beginning, ending, received);
+        transportReportRepository.save(trip.getTransportReport());
+        reconciliationEventPublisher.publishChanged();
+    }
+
+    private void assertCanUpdate() {
+        AppUserDetails me = SecurityUtils.currentUser();
+        if (me == null || !me.hasPermission("transport-reports", "u")) {
+            throw new ForbiddenException("Bạn không có quyền sửa báo chuyến Vận tải — file chỉ thêm được chuyến mới");
+        }
+    }
+
+    private TransportReportTrip applyTripUpdate(Long tripId, TransportReportTripUpdateRequest request, boolean fromExcel) {
         TransportReportTrip trip = transportReportTripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chuyến: " + tripId));
         assertTripAccess(trip);
@@ -488,7 +524,7 @@ public class TransportReportService {
         assertOwnerAll(List.of(trip), "sửa");
 
         updateTripFields(trip, request);
-        moveTripToTargetReport(trip, request);
+        moveTripToTargetReport(trip, request, fromExcel);
         applyFuel(trip.getTransportReport(), request.getFuelBeginning(), request.getFuelEnding(), request.getFuelReceived());
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
@@ -497,8 +533,7 @@ public class TransportReportService {
         // Sync reconciliation decision về PENDING
         reconciliationService.syncTripStatusToPending(trip.getId(), true);
         reconciliationEventPublisher.publishChanged();
-
-        return transportReportMapper.toTripResponse(trip);
+        return trip;
     }
 
     /**
@@ -515,7 +550,7 @@ public class TransportReportService {
      * chuyến), kèm theo số liệu nhiên liệu đã được chép sang phiếu mới nên bị
      * đếm hai lần.
      */
-    private void moveTripToTargetReport(TransportReportTrip trip, TransportReportTripUpdateRequest request) {
+    private void moveTripToTargetReport(TransportReportTrip trip, TransportReportTripUpdateRequest request, boolean fromExcel) {
         TransportReport current = trip.getTransportReport();
 
         LocalDate targetDate = request.getReportDate() != null
@@ -547,10 +582,12 @@ public class TransportReportService {
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy xe: " + targetVehicleId)));
                     created.setEmployee(userRepository.findById(targetEmployeeId)
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên: " + targetEmployeeId)));
-                    created.setFuelBeginning(current.getFuelBeginning());
-                    created.setFuelEnding(current.getFuelEnding());
-                    created.setFuelReceived(current.getFuelReceived());
-                    created.recalculateFuelUsed();
+                    if (!fromExcel) {
+                        created.setFuelBeginning(current.getFuelBeginning());
+                        created.setFuelEnding(current.getFuelEnding());
+                        created.setFuelReceived(current.getFuelReceived());
+                        created.recalculateFuelUsed();
+                    }
                     return transportReportRepository.save(created);
                 });
 
@@ -563,6 +600,11 @@ public class TransportReportService {
         // không sẽ vi phạm ràng buộc khoá ngoại lúc flush.
         transportReportTripRepository.saveAndFlush(trip);
         if (current.getTrips().isEmpty()) {
+            if (fromExcel) {
+                applyFuel(target, target.getFuelBeginning() == null ? current.getFuelBeginning() : null,
+                        target.getFuelEnding() == null ? current.getFuelEnding() : null,
+                        target.getFuelReceived() == null ? current.getFuelReceived() : null);
+            }
             transportReportRepository.delete(current);
         }
     }

@@ -7,6 +7,7 @@ export interface ExcelImportResultData {
   successReportCount?: number;
   errorRowCount?: number;
   addedTripCount?: number;
+  updatedTripCount?: number;
   skippedTripCount?: number;
   errors?: string[];
 }
@@ -63,9 +64,9 @@ export function useExcelImportExport({
       const data = response.data;
 
       if (data) {
-        // 2026-12-09: nhập Excel chỉ THÊM chuyến chưa có — báo rõ thêm bao nhiêu, bỏ qua bao nhiêu dòng đã có
-        const summary = `Đã thêm ${data.addedTripCount ?? 0} chuyến từ file "${file.name}"` +
-          (data.skippedTripCount ? `; ${data.skippedTripCount} dòng đã có sẵn nên bỏ qua` : "");
+        // 2026-12-09: dòng có Mã chuyến = cập nhật, dòng không mã = thêm mới — báo rõ từng loại
+        const summary = `File "${file.name}": thêm ${data.addedTripCount ?? 0} chuyến, cập nhật ${data.updatedTripCount ?? 0} chuyến` +
+          (data.skippedTripCount ? `; ${data.skippedTripCount} dòng không đổi hoặc đã có nên bỏ qua` : "");
         if (data.errors && data.errors.length > 0) {
           toast.warning(
             `${summary}. ${data.errorRowCount ?? data.errors.length} dòng lỗi:\n${data.errors.slice(0, 5).join("\n")}${data.errors.length > 5 ? "\n…" : ""}`,

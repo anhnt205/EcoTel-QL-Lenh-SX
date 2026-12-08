@@ -144,7 +144,10 @@ tr:has(> td input[data-row-select]:checked) { background-color: rgb(239 246 255 
 .tk-skin .tks-recon [data-slot="table-cell"][data-zone="mining"]:not([data-status]) { background: #eef8fd !important; }
 .tk-skin .tks-recon [data-slot="table-cell"][data-zone="result"]:not([data-status]) { background: #f5f1fd !important; }
 .tk-skin .tks-recon [data-slot="table-cell"][data-zone="action"]:not([data-status]) { background: #f3f5f8 !important; }
-.tk-skin .tks-recon [data-slot="table-row"]:hover [data-slot="table-cell"]:not([data-status]) { filter: brightness(.96); }
+/* Rê chuột chỉ đổi màu nền, không hiệu ứng chuyển (2026-12-09, "kéo chuột lên xuống bị giật": filter: brightness trên từng ô
+   buộc dựng lại bố cục mỗi khi chuột sang dòng khác — đo khung hình max 325 ms, đổi nền còn 30 ms) */
+.tk-skin .tks-recon [data-slot="table-row"]:hover > [data-slot="table-cell"]:not([data-status]) { background: #e1eeff !important; }
+.tk-skin .tks-recon [data-slot="table-body"] :is([data-slot="table-row"], [data-slot="table-cell"]) { transition: none !important; }
 /* Đối chiếu — dòng ĐÃ TICK (2026-12-08, hiệu năng): tô theo ô tick bằng CSS, thắng màu vùng + đỏ/vàng trạng thái như trước
    (trước React tô từng ô theo row.getIsSelected → mỗi lần tick vẽ lại cả bảng) */
 .tks-recon tr:has(> td input[data-row-select]:checked) > td { background-color: rgb(219 234 254 / 0.8); }

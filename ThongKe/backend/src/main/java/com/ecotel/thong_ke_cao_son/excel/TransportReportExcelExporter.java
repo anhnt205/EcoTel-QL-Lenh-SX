@@ -29,7 +29,9 @@ public class TransportReportExcelExporter {
             "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)", "Nơi dỡ tải", "Loại hàng", "Nhóm hàng",
             "Số chuyến", "Mức tải",
             // 2026-12-09: các ô còn lại của form (thêm ở CUỐI để không đổi chỗ cột cũ)
-            "Ca xe", "Nâng tải bình quân", "KL qua cân (tấn)", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi"
+            "Ca xe", "Nâng tải bình quân", "KL qua cân (tấn)", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi",
+            // 2026-12-09: nhập lại theo mã này = CẬP NHẬT đúng chuyến
+            ExcelImportSupport.TRIP_CODE
     };
 
     private static final int[] COLUMN_WIDTHS = {
@@ -41,7 +43,7 @@ public class TransportReportExcelExporter {
             14, 16, 16,
             16, 12, 16, 16, 16,
             10, 14,
-            8, 14, 14, 14, 14, 10
+            8, 14, 14, 14, 14, 10, 12
     };
 
     // vị trí (0-based) các cột chọn danh mục trong HEADERS
@@ -78,6 +80,7 @@ public class TransportReportExcelExporter {
                 cell.setCellStyle(headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
+            ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
 
             sheet.setDefaultColumnStyle(0, dateColumnDefaultStyle);
 
@@ -173,6 +176,7 @@ public class TransportReportExcelExporter {
         setNumeric(row, c++, dbl(trip.getProvisionalModel()), numericDataStyle);
         setNumeric(row, c++, dbl(trip.getProvisionalDensity()), numericDataStyle);
         setNumeric(row, c++, dbl(trip.getDeductionAmount()), numericDataStyle);
+        setNumeric(row, c++, trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {
@@ -237,7 +241,7 @@ public class TransportReportExcelExporter {
     }
 
     // Với mức tải OTHER, chỉ hiển thị giá trị dạng x/y (không kèm chữ "Khác")
-    private String loadLevelLabel(LoadLevel loadLevel) {
+    static String loadLevelLabel(LoadLevel loadLevel) {
         return switch (loadLevel.getType()) {
             case FULL_LOAD -> "Đủ tải";
             case RODA_2_3 -> LoadLevel.label(loadLevel.getType(), loadLevel.getCustomValue());
