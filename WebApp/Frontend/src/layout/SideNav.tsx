@@ -1,3 +1,4 @@
+import AddShortcutButton from "../components/AddShortcutButton";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -375,6 +376,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
             </Badge>
           </IconButton>
         </Tooltip>
+        <AddShortcutButton size="small" color="#cbd5e1" placement="right" />
         <Tooltip title={displayName || "Tài khoản"} placement="right">
           <ButtonBase
             onClick={(e) => onAccount?.(e.currentTarget)}

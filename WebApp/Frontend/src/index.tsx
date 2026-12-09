@@ -14,10 +14,12 @@ import { installGridKeyboard } from './lib/gridKeyboard';
 import BrandingProvider from './branding/BrandingProvider';
 import { installClientErrorReporter } from './utils/clientErrorReporter';
 import { installChunkReload } from './utils/chunkReload';
+import { installPwaPromptCapture } from './utils/pwaInstall';
 
 installClientErrorReporter(); // lỗi JS của trình duyệt -> log máy chủ [WEB-ERR]
 installChunkReload(); // sau triển khai: tab cũ không tải được file giao diện cũ -> tự tải lại trang 1 lần (đăng ký SAU để lỗi vẫn kịp gửi log)
 installGridKeyboard();
+installPwaPromptCapture(); // bắt sự kiện cài ứng dụng sớm để nút cài đặt cạnh chuông dùng được
 
 const root = ReactDOM.createRoot(
   document.getElementById('root') as HTMLElement
