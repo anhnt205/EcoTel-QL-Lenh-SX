@@ -50,10 +50,44 @@ public final class ExcelImportSupport {
     }
 
     /** Toàn bộ sheet đầu tiên: tên các cột có trong file + các dòng có dữ liệu. */
-    public record Sheet0(Set<String> headers, List<Line> lines) {
+    public record Sheet0(Set<String> headers, List<Line> lines, Map<String, Set<Long>> exported) {
         public boolean has(String header) {
             return headers.contains(key(header));
         }
+
+        /** Mã chuyến đã ghi vào file lúc tải xuống mà nay không còn ở dòng nào = người dùng đã xoá dòng đó. */
+        public Set<Long> removedCodes(String kind) {
+            if (!has(TRIP_CODE)) return Set.of(); // xoá cả CỘT mã không phải là xoá các chuyến
+            Set<Long> removed = new LinkedHashSet<>(exported.getOrDefault(kind, Set.of()));
+            removed.removeAll(ExcelImportRun.codesOf(lines));
+            return removed;
+        }
+    }
+
+    /** Sheet ẩn của file tải xuống: các Mã chuyến đã ghi vào file — CHỈ các mã này mới có thể bị coi là "đã xoá dòng". */
+    private static final String EXPORTED_SHEET = "_ma_da_tai_";
+
+    static void writeExportedCodes(Workbook workbook, String kind, Collection<Long> ids) {
+        Sheet sheet = workbook.createSheet(EXPORTED_SHEET + kind);
+        int r = 0;
+        for (Long id : ids) {
+            if (id != null) sheet.createRow(r++).createCell(0).setCellValue(id);
+        }
+        workbook.setSheetVisibility(workbook.getSheetIndex(sheet), SheetVisibility.VERY_HIDDEN);
+    }
+
+    private static Map<String, Set<Long>> exportedCodes(Workbook workbook) {
+        Map<String, Set<Long>> found = new HashMap<>();
+        for (Sheet sheet : workbook) {
+            if (!sheet.getSheetName().startsWith(EXPORTED_SHEET)) continue;
+            Set<Long> ids = new LinkedHashSet<>();
+            for (Row row : sheet) {
+                Cell cell = row.getCell(0);
+                if (cell != null && cell.getCellType() == CellType.NUMERIC) ids.add((long) cell.getNumericCellValue());
+            }
+            found.put(sheet.getSheetName().substring(EXPORTED_SHEET.length()), ids);
+        }
+        return found;
     }
 
     static String key(String header) {
@@ -91,7 +125,7 @@ public final class ExcelImportSupport {
                 }
                 if (!values.isEmpty()) lines.add(new Line(r + 1, values));
             }
-            return new Sheet0(columns.keySet(), lines);
+            return new Sheet0(columns.keySet(), lines, exportedCodes(workbook));
         } catch (IllegalArgumentException e) {
             throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException(e.getMessage());
         } catch (Exception e) {

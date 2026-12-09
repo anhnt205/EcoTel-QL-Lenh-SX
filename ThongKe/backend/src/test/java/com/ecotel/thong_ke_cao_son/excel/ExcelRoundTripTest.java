@@ -223,6 +223,89 @@ class ExcelRoundTripTest {
         verifyNoInteractions(vtService);
     }
 
+    // ── Xoá chuyến đã bỏ dòng (2026-12-09, chủ dự án: "khi tôi tải lên, id dòng nào bị xóa thì ở pm cũng sẽ bị xóa") ──
+
+    /** Xoá hẳn dòng dữ liệu thứ row khỏi file — như người dùng xoá dòng trong Excel. */
+    private static byte[] withoutRow(byte[] bytes, int row) throws Exception {
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(bytes));
+             var out = new java.io.ByteArrayOutputStream()) {
+            var sheet = wb.getSheetAt(0);
+            sheet.removeRow(sheet.getRow(row));
+            wb.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    /** Hai chuyến đã lưu 101, 102 + tra theo danh sách mã. */
+    private byte[] downloadedVtFile() {
+        TransportReport report = savedVtReport();
+        when(vtTrips.findAllById(any())).thenAnswer(call -> {
+            var wanted = new java.util.HashSet<Long>();
+            call.<Iterable<Long>>getArgument(0).forEach(wanted::add);
+            return report.getTrips().stream().filter(t -> wanted.contains(t.getId())).toList();
+        });
+        return vtExport(report);
+    }
+
+    @Test
+    void removedRowIsOnlyReportedWhenAskingAndNothingIsWritten() throws Exception {
+        byte[] bytes = withoutRow(downloadedVtFile(), 2);
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes), RemovedRows.ASK);
+
+        assertEquals(1, result.getPendingDeleteCount());
+        assertTrue(result.getPendingDeletes().get(0).contains("mã 102"), result.getPendingDeletes().get(0));
+        assertNull(result.getDeleteNote());
+        verify(vtService).assertCanDeleteFromExcel(List.of(102L));
+        verifyNoMoreInteractions(vtService);
+    }
+
+    @Test
+    void removedRowIsDeletedOnlyWhenTheUserChoseTo() throws Exception {
+        byte[] bytes = withoutRow(downloadedVtFile(), 2);
+
+        assertEquals(0, vtImporter().importFile(file(bytes), RemovedRows.KEEP).getDeletedTripCount());
+        verifyNoInteractions(vtService);
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes), RemovedRows.DELETE);
+        assertEquals(1, result.getDeletedTripCount());
+        assertEquals(1, result.getSkippedTripCount());
+        verify(vtService).deleteTripsFromExcel(List.of(102L));
+    }
+
+    @Test
+    void untouchedFileAsksNothingAndDeletesNothing() {
+        byte[] bytes = downloadedVtFile();
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes), RemovedRows.ASK);
+
+        assertEquals(0, result.getPendingDeleteCount());
+        assertEquals(2, result.getSkippedTripCount());
+        verifyNoInteractions(vtService);
+    }
+
+    @Test
+    void clearingOnlyTheCodeCellKeepsThatTrip() throws Exception {
+        byte[] bytes = edit(downloadedVtFile(), 2, "Mã chuyến", "");
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes), RemovedRows.DELETE);
+
+        assertEquals(0, result.getDeletedTripCount());
+        verifyNoInteractions(vtService);
+    }
+
+    @Test
+    void nothingIsDeletedWhileTheFileStillHasBadRows() throws Exception {
+        byte[] bytes = edit(withoutRow(downloadedVtFile(), 2), 1, "Số xe", "KHONG-CO");
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(bytes), RemovedRows.DELETE);
+
+        assertEquals(1, result.getErrorRowCount());
+        assertEquals(0, result.getDeletedTripCount());
+        assertTrue(result.getDeleteNote().contains("còn dòng lỗi"), result.getDeleteNote());
+        verifyNoInteractions(vtService);
+    }
+
     // ── Khai thác ───────────────────────────────────────────────────────────────────────
 
     private final ExcavationReportRepository ktRepo = mock(ExcavationReportRepository.class);
@@ -436,6 +519,21 @@ class ExcelRoundTripTest {
         assertEquals(1, noPoint.getErrorRowCount());
         assertTrue(noPoint.getErrors().get(0).contains("Thiếu Nơi nhận tải"), noPoint.getErrors().get(0));
         verifyNoInteractions(ktService);
+    }
+
+    @Test
+    void excavationRemovedRowIsDeleted() throws Exception {
+        ExcavationReport report = ktReport();
+        report.setId(8L);
+        ExcavationReportTrip trip = report.getTrips().get(0);
+        trip.setId(201L);
+        trip.setExcavationReport(report);
+        when(ktTrips.findAllById(any())).thenReturn(List.of(trip));
+
+        ExcelImportResultResponse result = ktImporter().importFile(file(withoutRow(ktExport(report), 1)), RemovedRows.DELETE);
+
+        assertEquals(1, result.getDeletedTripCount());
+        verify(ktService).deleteTripsFromExcel(List.of(201L));
     }
 
     @Test

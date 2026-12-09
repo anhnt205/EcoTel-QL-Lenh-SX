@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRowSelection } from "./useRowSelection";
 import { useExcelImportExport, type ExcelImportResultData } from "./useExcelImportExport";
+import type { RemovedRowsMode } from "../shared/removedRows";
 
 export interface UseEntryPageLogicOptions<
   TRow extends { id?: string | number; status?: string },
@@ -29,7 +30,7 @@ export interface UseEntryPageLogicOptions<
   refetch: () => Promise<any> | void;
 
   // Import / Export
-  importReports: (file: File) => Promise<{ data?: ExcelImportResultData; success?: boolean; message?: string }>;
+  importReports: (file: File, removed: RemovedRowsMode) => Promise<{ data?: ExcelImportResultData; success?: boolean; message?: string }>;
   exportReports: (params: { fromDate: string; toDate: string }) => Promise<Blob>;
   /** Tải chỉ các chuyến đang tick (2026-12-05). */
   exportSelectedReports?: (params: { fromDate: string; toDate: string; tripIds: number[] }) => Promise<Blob>;
@@ -113,8 +114,11 @@ export function useEntryPageLogic<
     clearAllSelection();
   });
 
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+
   // Excel import / export hook
   const excel = useExcelImportExport({
+    confirm,
     title,
     filePrefix,
     startDate,
@@ -297,8 +301,6 @@ export function useEntryPageLogic<
   };
 
   // Delete selected records
-  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
-
   const handleDeleteSelected = async () => {
     const isOnlyTripSelected =
       tripSelection.selectedIds.size > 0 &&

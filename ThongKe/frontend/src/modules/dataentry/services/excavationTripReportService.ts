@@ -700,9 +700,11 @@ export async function exportSelectedExcavationReports(body: { fromDate: string; 
  */
 export async function importExcavationReports(
   file: File,
+  removed: "ASK" | "DELETE" | "KEEP" = "KEEP", // dòng đã xoá khỏi file — xem shared/removedRows
 ): Promise<ApiResponse<ExcelImportResultResponse>> {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("removed", removed);
   const res = await api.post("/excavation-reports/import", formData, {
     headers: {
       "Content-Type": "multipart/form-data",

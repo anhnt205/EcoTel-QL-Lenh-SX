@@ -9,6 +9,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { AlertTriangle, Info, CheckCircle2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,9 @@ export interface ConfirmOptions {
   cancelText?: string;
   variant?: "destructive" | "primary" | "warning";
   icon?: "warning" | "info" | "success";
+  /** Nút thứ ba (giữa Huỷ và nút chính): bấm thì gọi onAlt rồi confirm() trả false. */
+  altText?: string;
+  onAlt?: () => void;
 }
 
 interface ConfirmState extends ConfirmOptions {
@@ -53,6 +57,11 @@ export function useConfirmDialog() {
           resolve(true);
         },
         onCancel: () => {
+          setDialogState((prev) => ({ ...prev, isOpen: false }));
+          resolve(false);
+        },
+        onAlt: () => {
+          options.onAlt?.();
           setDialogState((prev) => ({ ...prev, isOpen: false }));
           resolve(false);
         },
@@ -103,7 +112,7 @@ export function useConfirmDialog() {
             </AlertDialogTitle>
           </div>
           {dialogState.description && (
-            <AlertDialogDescription className="text-sm text-muted-foreground leading-relaxed pt-1">
+            <AlertDialogDescription className="text-sm text-muted-foreground leading-relaxed pt-1 whitespace-pre-line max-h-[45vh] overflow-y-auto">
               {dialogState.description}
             </AlertDialogDescription>
           )}
@@ -115,6 +124,11 @@ export function useConfirmDialog() {
           >
             {dialogState.cancelText}
           </AlertDialogCancel>
+          {dialogState.altText && (
+            <Button type="button" variant="outline" onClick={dialogState.onAlt} className="rounded-xl px-4 py-2 text-sm cursor-pointer">
+              {dialogState.altText}
+            </Button>
+          )}
           <AlertDialogAction
             onClick={dialogState.onConfirm}
             className={cn(

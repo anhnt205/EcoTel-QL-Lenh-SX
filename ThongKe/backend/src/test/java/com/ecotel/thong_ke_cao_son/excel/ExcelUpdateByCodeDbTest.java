@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Vòng THẬT trên PostgreSQL: nhập file → tải xuống → sửa ô → nhập lại. Chỉ chạy khi có CSDL TẠM (rỗng, bỏ đi được):
@@ -42,6 +43,8 @@ class ExcelUpdateByCodeDbTest {
     @Autowired PlatformTransactionManager tm;
     @Autowired JdbcTemplate db;
     @Autowired com.ecotel.thong_ke_cao_son.service.ReconciliationService reconciliation;
+    @Autowired com.ecotel.thong_ke_cao_son.service.TransportReportService vtService;
+    @Autowired com.ecotel.thong_ke_cao_son.service.ExcavationReportService ktService;
 
     private void signIn() {
         PermissionDto all = new PermissionDto();
@@ -162,7 +165,8 @@ class ExcelUpdateByCodeDbTest {
         Map<String, String> base = Map.of("Thời gian", "01/12/2026", "Ca", "2", "Số thẻ lương", "5769", "Số xe", "108",
                 "Khu vực xúc", "CS", "Máy xúc", "P28", "Nơi nhận tải", "V11", "Nơi dỡ tải", "BT", "Loại hàng", "DD");
         var first = new java.util.HashMap<>(base);
-        first.putAll(Map.of("Số chuyến", "5", "Mức tải", "Đủ tải", "Cung độ toàn tuyến (km)", "3.15", "Nhiên liệu tồn đầu", "100"));
+        first.putAll(Map.of("Số chuyến", "5", "Mức tải", "Đủ tải", "Cung độ toàn tuyến (km)", "3.15", "Nhiên liệu tồn đầu", "100",
+                "Nhiên liệu tồn cuối", "40", "Nhiên liệu lĩnh", "0"));
         var second = new java.util.HashMap<>(first);
         second.put("Số chuyến", "7");
         byte[] template = exporter.export(List.of());
@@ -184,15 +188,18 @@ class ExcelUpdateByCodeDbTest {
 
         // chuyển cả hai sang ngày khác trong một file: không mất, không nhân đôi, nhiên liệu đi theo
         byte[] both = download();
-        assertEquals(2, upload(sheet(both, List.of(Map.of("Thời gian", "02/12/2026"), Map.of("Thời gian", "02/12/2026"))))
-                .getUpdatedTripCount());
-        assertEquals(List.of("2026-12-02 xe=108 chuyen=7 km=3.15 nl=100", "2026-12-02 xe=109 chuyen=6 km=3.15 nl=-"), vtRows());
+        // phiếu vừa tách (xe 109) chưa có nhiên liệu → sửa nó phải điền đủ ba số (2026-12-09)
+        assertEquals(2, upload(sheet(both, List.of(Map.of("Thời gian", "02/12/2026"), Map.of("Thời gian", "02/12/2026",
+                "Nhiên liệu tồn đầu", "0", "Nhiên liệu tồn cuối", "0", "Nhiên liệu lĩnh", "0")))).getUpdatedTripCount());
+        assertEquals(List.of("2026-12-02 xe=108 chuyen=7 km=3.15 nl=100", "2026-12-02 xe=109 chuyen=6 km=3.15 nl=0"), vtRows());
         assertEquals(2, db.queryForObject("select count(*) from transport_reports", Integer.class));
 
         // ── Khai thác ──
         byte[] ktTemplate = ktExporter.export(List.of());
-        var kt = Map.of("Thời gian", "01/12/2026", "Ca", "2", "Máy xúc", "P28", "Tầng xúc", "-130", "Số xe", "108",
-                "Số chuyến", "9", "Loại hàng", "DD", "Mức tải", "Đủ tải", "Nhiên liệu tồn đầu", "50");
+        var kt = Map.ofEntries(Map.entry("Thời gian", "01/12/2026"), Map.entry("Ca", "2"), Map.entry("Máy xúc", "P28"),
+                Map.entry("Tầng xúc", "-130"), Map.entry("Nơi nhận tải", "V11"), Map.entry("Số xe", "108"),
+                Map.entry("Số chuyến", "9"), Map.entry("Loại hàng", "DD"), Map.entry("Mức tải", "Đủ tải"),
+                Map.entry("Nhiên liệu tồn đầu", "50"));
         var kt2 = new java.util.HashMap<>(kt);
         kt2.put("Số xe", "109");
         assertEquals(2, ktUpload(sheet(ktTemplate, List.of(kt, kt2))).getAddedTripCount());
@@ -234,6 +241,82 @@ class ExcelUpdateByCodeDbTest {
         ktUpload(sheet(ktTemplate, List.of(more)));
         assertEquals(70.0, db.queryForObject("select fuel_beginning from excavation_reports where report_date = date '2026-12-03'",
                 Double.class));
+
+        deletingMatchedTripsWorks(part, whole, template, ktTemplate);
+    }
+
+    /**
+     * 2026-12-09 (lỗi thật trên 6883): chuyến ĐÃ KHỚP có dòng sản lượng + lịch sử đối chiếu vẫn phải xoá được — qua xoá dòng
+     * trong file Excel và qua xoá cả phiếu; bên còn lại mở lại để so khớp.
+     */
+    private void deletingMatchedTripsWorks(Map<String, String> part, Map<String, String> whole, byte[] template,
+                                           byte[] ktTemplate) throws Exception {
+        db.update("insert into report_periods(id, from_date, to_date, period_month, period_index, period_year) "
+                + "values (900001, date '2026-12-01', date '2026-12-31', 12, 9, 2026)");
+        long next = 900001;
+        for (String day : List.of("10/12/2026", "11/12/2026")) {
+            var vt = new java.util.HashMap<>(part);
+            vt.putAll(Map.of("Thời gian", day, "Số chuyến", "9"));
+            upload(sheet(template, List.of(vt)));
+            var ex = new java.util.HashMap<>(whole);
+            ex.put("Thời gian", day);
+            ktUpload(sheet(ktTemplate, List.of(ex)));
+        }
+        new TransactionTemplate(tm).executeWithoutResult(s -> reconciliation.autoApproveMatched());
+        for (String date : List.of("2026-12-10", "2026-12-11")) {
+            assertEquals(List.of("APPROVED"), statuses(date));
+            long trip = vtTripId(date);
+            Long decision = db.queryForObject("select id from reconciliation_decisions where transport_report_trip_id = ?",
+                    Long.class, trip);
+            db.update("insert into production_results(id, production_date, seam_group_excavator_key, tke_mode, report_period_id, "
+                    + "transport_trip_id) values (?, cast(? as date), 'k', false, 900001, ?)", next, date, trip);
+            db.update("insert into reconciliation_data_history(id, side, trip_id, reconciliation_decision_id) "
+                    + "values (?, 'TRANSPORT', ?, ?)", next, trip, decision);
+            next++;
+        }
+
+        // xoá dòng trong file tải xuống
+        long first = vtTripId("2026-12-10");
+        ExcelImportResultResponse removed = importer.importFile(file(withoutTrip(download(), first)), RemovedRows.DELETE);
+        assertEquals(List.of(), removed.getErrors());
+        assertNull(removed.getDeleteNote());
+        assertEquals(1, removed.getDeletedTripCount());
+        assertEquals(0, db.queryForObject("select count(*) from transport_report_trips where id = ?", Integer.class, first));
+
+        // xoá cả phiếu
+        Long report = db.queryForObject("select id from transport_reports where report_date = date '2026-12-11'", Long.class);
+        vtService.bulkDelete(List.of(report));
+        Long ktReport = db.queryForObject("select id from excavation_reports where report_date = date '2026-12-11'", Long.class);
+        ktService.bulkDelete(List.of(ktReport));
+
+        assertEquals(0, db.queryForObject("select count(*) from production_results", Integer.class));
+        assertEquals(0, db.queryForObject("select count(*) from reconciliation_data_history", Integer.class));
+        assertEquals("PENDING", db.queryForObject("select t.status from excavation_report_trips t join excavation_reports r "
+                + "on r.id=t.excavation_report_id where r.report_date = date '2026-12-10'", String.class));
+    }
+
+    private long vtTripId(String date) {
+        return db.queryForObject("select t.id from transport_report_trips t join transport_reports r "
+                + "on r.id=t.transport_report_id where r.report_date = date '" + date + "'", Long.class);
+    }
+
+    /** File tải xuống bị xoá mất dòng của một Mã chuyến. */
+    private static byte[] withoutTrip(byte[] bytes, long tripId) throws Exception {
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(bytes));
+             var out = new ByteArrayOutputStream()) {
+            var s = wb.getSheetAt(0);
+            int column = -1;
+            for (var head : s.getRow(0)) if (head.getStringCellValue().equals("Mã chuyến")) column = head.getColumnIndex();
+            for (int i = 1; i <= s.getLastRowNum(); i++) {
+                var row = s.getRow(i);
+                if (row != null && row.getCell(column) != null && (long) row.getCell(column).getNumericCellValue() == tripId) {
+                    s.removeRow(row);
+                    break;
+                }
+            }
+            wb.write(out);
+            return out.toByteArray();
+        }
     }
 
     private List<String> statuses(String date) {

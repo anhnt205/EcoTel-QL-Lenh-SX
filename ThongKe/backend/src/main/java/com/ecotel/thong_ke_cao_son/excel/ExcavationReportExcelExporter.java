@@ -74,6 +74,7 @@ public class ExcavationReportExcelExporter {
             sheet.setDefaultColumnStyle(0, dateColumnDefaultStyle);
 
             int rowIdx = 1;
+            java.util.List<Long> written = new java.util.ArrayList<>();
             for (ExcavationReport report : reports) {
                 if (report.getTrips().isEmpty()) {
                     if (onlyTripIds != null) continue;
@@ -82,6 +83,7 @@ public class ExcavationReportExcelExporter {
                 }
                 for (ExcavationReportTrip trip : report.getTrips()) {
                     if (onlyTripIds != null && !onlyTripIds.contains(trip.getId())) continue;
+                    written.add(trip.getId());
                     writeRow(sheet.createRow(rowIdx++), report, trip, dataStyle, numericDataStyle, dateTextStyle);
                 }
             }
@@ -99,6 +101,8 @@ public class ExcavationReportExcelExporter {
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
             dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
             dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+            // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
+            ExcelImportSupport.writeExportedCodes(workbook, "KT", written);
 
             workbook.write(out);
             return out.toByteArray();

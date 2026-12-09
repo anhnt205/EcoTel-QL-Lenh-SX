@@ -228,7 +228,8 @@ public class TransportReportController {
                             schema = @Schema(type = "string", format = "binary")
                     )
             )
-            @RequestParam("file") MultipartFile file) {
-        return ApiResponse.success(transportReportExcelImporter.importFile(file));
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "removed", defaultValue = "KEEP") com.ecotel.thong_ke_cao_son.excel.RemovedRows removed) {
+        return ApiResponse.success(transportReportExcelImporter.importFile(file, removed));
     }
 }

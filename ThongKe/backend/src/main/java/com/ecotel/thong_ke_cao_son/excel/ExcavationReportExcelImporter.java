@@ -50,9 +50,20 @@ public class ExcavationReportExcelImporter {
     private final ExcavationReportTripRepository excavationReportTripRepository;
 
     public ExcelImportResultResponse importFile(MultipartFile file) {
+        return importFile(file, RemovedRows.KEEP);
+    }
+
+    public ExcelImportResultResponse importFile(MultipartFile file, RemovedRows removedRows) {
         ExcelImportSupport.Sheet0 sheet = read(file, "Thời gian", "Ca", "Máy xúc", "Số xe", "Số chuyến", "Loại hàng", "Mức tải");
         List<Line> lines = sheet.lines().stream().filter(l -> !l.blank(TRIP_CODE, "Số xe", "Số chuyến", "Loại hàng")).toList();
         List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
+        // chuyến có trong file lúc tải xuống mà nay đã bị xoá dòng (2026-12-09)
+        Set<Long> removed = removedRows == RemovedRows.KEEP ? Set.of() : sheet.removedCodes("KT");
+        if (removedRows == RemovedRows.ASK && !removed.isEmpty()) {
+            ExcelImportResultResponse ask = askBeforeDelete(lines.size(), removed);
+            if (ask != null) return ask;
+        }
+        Set<Long> claimed = new HashSet<>(); // chuyến "đã bỏ" nhưng còn một dòng không mã giống hệt → giữ lại
         ExcelImportRun run = new ExcelImportRun(transactionManager, entityManager);
 
         // 1) dòng có Mã chuyến → cập nhật
@@ -70,9 +81,51 @@ public class ExcavationReportExcelImporter {
                     floorKey(l.get("Tầng xúc"))), k -> new ArrayList<>()).add(l);
         }
         for (List<Line> group : groups.values()) {
-            run.report(group, "chưa nhập", current -> importReport(sheet, group, current, codes));
+            run.report(group, "chưa nhập", current -> importReport(sheet, group, current, codes, removed, claimed));
+        }
+        if (removedRows == RemovedRows.DELETE) {
+            run.delete(stillSaved(removed.stream().filter(id -> !claimed.contains(id)).toList()), excavationReportService::deleteTripsFromExcel);
         }
         return run.result(lines.size());
+    }
+
+    // ── Xoá chuyến đã bỏ dòng ───────────────────────────────────────────────────────────
+
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private List<Long> stillSaved(List<Long> ids) {
+        return ids.isEmpty() ? List.of() : excavationReportTripRepository.findAllById(ids).stream().map(ExcavationReportTrip::getId).toList();
+    }
+
+    /** @return null = các chuyến bỏ dòng đều không còn trong hệ thống → không phải hỏi gì. */
+    private ExcelImportResultResponse askBeforeDelete(int totalRows, Set<Long> removed) {
+        List<Long> ids = new ArrayList<>();
+        List<String> descriptions = new ArrayList<>();
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                excavationReportTripRepository.findAllById(removed).forEach(trip -> {
+                    ids.add(trip.getId());
+                    if (descriptions.size() < 10) descriptions.add(describe(trip));
+                }));
+        if (ids.isEmpty()) return null;
+        try {
+            excavationReportService.assertCanDeleteFromExcel(ids);
+        } catch (RuntimeException e) {
+            return ExcelImportRun.askFirst(totalRows, ids.size(), List.of(), e.getMessage()); // không lộ chi tiết chuyến
+        }
+        return ExcelImportRun.askFirst(totalRows, ids.size(), descriptions, null);
+    }
+
+    private static String describe(ExcavationReportTrip trip) {
+        var report = trip.getExcavationReport();
+        return String.format("%s · ca %s · máy %s · xe %s · %s · %d chuyến (mã %d)", report.getReportDate().format(DAY), report.getShift().getName(),
+                    report.getExcavatorDevice().getCode(), trip.getVehicle().getCode(), trip.getCargoType().getCode(), trip.getTripCount(), trip.getId());
+    }
+
+    /** Chuyến đã lưu chờ "nhận" một dòng không mã giống hệt; chuyến đã bị xoá dòng xếp sau cùng. */
+    private static void remember(Map<String, LinkedList<Long>> existing, String signature, Long id, Set<Long> removed) {
+        LinkedList<Long> ids = existing.computeIfAbsent(signature, k -> new LinkedList<>());
+        if (id != null && removed.contains(id)) ids.addLast(id);
+        else ids.addFirst(id);
     }
 
     // ── Cập nhật theo Mã chuyến ─────────────────────────────────────────────────────────
@@ -223,7 +276,8 @@ public class ExcavationReportExcelImporter {
     // ── Thêm chuyến mới ────────────────────────────────────────────────────────────────
 
     /** @return {thêm mới, cập nhật = 0, đã có nên bỏ qua} */
-    private int[] importReport(ExcelImportSupport.Sheet0 sheet, List<Line> group, int[] currentLine, Set<Long> codes) {
+    private int[] importReport(ExcelImportSupport.Sheet0 sheet, List<Line> group, int[] currentLine, Set<Long> codes,
+                               Set<Long> removed, Set<Long> claimed) {
         Line first = group.get(0);
         LocalDate reportDate = date(first.get("Thời gian"));
         Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
@@ -240,10 +294,10 @@ public class ExcavationReportExcelImporter {
         // file cũ không có 2 cột này thì không đem ra so (tránh coi chuyến đã có là chuyến mới)
         boolean byArea = sheet.has("Khu vực xúc");
         boolean byPoint = sheet.has("Nơi nhận tải");
-        Map<String, Integer> existing = new HashMap<>();
+        Map<String, LinkedList<Long>> existing = new HashMap<>();
         candidates.stream().filter(r -> floorKey(r.getExcavationFloor()).equals(floor)).flatMap(r -> r.getTrips().stream())
                 .filter(t -> !codes.contains(t.getId()))
-                .forEach(t -> existing.merge(signature(t, byArea, byPoint), 1, Integer::sum));
+                .forEach(t -> remember(existing, signature(t, byArea, byPoint), t.getId(), removed));
 
         List<ExcavationReportTripRequest> fresh = new ArrayList<>();
         int skipped = 0;
@@ -251,8 +305,9 @@ public class ExcavationReportExcelImporter {
             currentLine[0] = line.number();
             ExcavationReportTripRequest trip = tripOf(line);
             String sig = signature(trip, byArea, byPoint);
-            if (existing.getOrDefault(sig, 0) > 0) {
-                existing.merge(sig, -1, Integer::sum);
+            LinkedList<Long> same = existing.get(sig);
+            if (same != null && !same.isEmpty()) {
+                claimed.add(same.poll());
                 skipped++;
             } else {
                 requireFloorAndPoint(line.get("Tầng xúc"), trip.getReceivingPointId());

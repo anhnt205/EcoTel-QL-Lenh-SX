@@ -8,6 +8,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -22,7 +23,8 @@ final class ExcelImportRun {
     private final TransactionTemplate tx;
     private final EntityManager entityManager;
     private final List<String> errors = new ArrayList<>();
-    private int reports, added, updated, skipped, errorRows;
+    private int reports, added, updated, skipped, errorRows, deleted;
+    private String deleteNote;
 
     ExcelImportRun(PlatformTransactionManager transactionManager, EntityManager entityManager) {
         this.tx = new TransactionTemplate(transactionManager);
@@ -47,6 +49,34 @@ final class ExcelImportRun {
             // ghi lẫn ở lần lưu sau, và file lớn không chậm dần
             entityManager.clear();
         }
+    }
+
+    /** Xoá các chuyến đã bị bỏ dòng, MỘT giao dịch. File còn dòng lỗi thì không xoá gì (dòng lỗi có thể là dòng thay thế). */
+    void delete(List<Long> ids, Consumer<List<Long>> delete) {
+        if (ids.isEmpty()) return;
+        if (errorRows > 0) {
+            deleteNote = "Chưa xoá chuyến nào vì file còn dòng lỗi — sửa rồi tải lên lại để xoá " + ids.size() + " chuyến đã bỏ dòng.";
+            return;
+        }
+        try {
+            tx.executeWithoutResult(status -> delete.accept(ids));
+            deleted = ids.size();
+        } catch (RuntimeException e) {
+            deleteNote = "Chưa xoá chuyến nào: " + e.getMessage();
+        } finally {
+            entityManager.clear();
+        }
+    }
+
+    /** Chế độ HỎI: chưa ghi gì, trả các chuyến sẽ bị xoá ({@code blocked} khác null = người này không xoá được). */
+    static ExcelImportResultResponse askFirst(int totalRows, int count, List<String> descriptions, String blocked) {
+        return ExcelImportResultResponse.builder()
+                .totalRows(totalRows)
+                .pendingDeleteCount(count)
+                .pendingDeletes(descriptions)
+                .deleteNote(blocked)
+                .errors(List.of())
+                .build();
     }
 
     private void fail(int rows, String message) {
@@ -112,6 +142,9 @@ final class ExcelImportRun {
                 .updatedTripCount(updated)
                 .skippedTripCount(skipped)
                 .errorRowCount(errorRows)
+                .deletedTripCount(deleted)
+                .deleteNote(deleteNote)
+                .pendingDeletes(List.of())
                 .errors(errors)
                 .build();
     }

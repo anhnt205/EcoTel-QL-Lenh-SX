@@ -89,7 +89,7 @@ class ExcelCatalogDropdownsTest {
             List<String> names = new ArrayList<>();
             wb.forEach(s -> names.add(s.getSheetName()));
             assertEquals(List.of("Báo cáo vận tải", "Ca", "Số thẻ lương", "Số xe", "Khu vực xúc", "Máy xúc", "Nơi nhận tải",
-                    "Nơi dỡ tải", "Chủng loại hàng"), names);
+                    "Nơi dỡ tải", "Chủng loại hàng", "_ma_da_tai_VT"), names); // sheet ẩn: mã chuyến đã tải (2026-12-09)
 
             // sheet danh mục: Mã | Tên, trùng mã chỉ giữ một, không mã bị bỏ, xếp tự nhiên (96 trước 108)
             Sheet veh = wb.getSheet("Số xe");

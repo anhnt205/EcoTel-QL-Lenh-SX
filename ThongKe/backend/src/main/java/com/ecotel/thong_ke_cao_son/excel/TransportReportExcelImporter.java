@@ -30,7 +30,7 @@ import static com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.*;
  *   <li>dòng CÓ Mã chuyến = CẬP NHẬT đúng chuyến đó; dòng không đổi gì thì không đụng tới (không mở lại Đối chiếu); cần thêm
  *       quyền "sửa";</li>
  *   <li>dòng KHÔNG mã = thêm mới; trùng một chuyến đã lưu thì bỏ qua (mỗi chuyến đã lưu chỉ "nhận" một dòng, nên hai dòng giống
- *       nhau trong file vẫn là hai chuyến); không bao giờ xoá;</li>
+ *       nhau trong file vẫn là hai chuyến); chuyến bị XOÁ DÒNG khỏi file tải xuống chỉ bị xoá khi người dùng đồng ý ({@link RemovedRows});</li>
  *   <li>mỗi phiếu một giao dịch: phiếu lỗi thì không lưu dở dang, phiếu khác vẫn vào.</li>
  * </ul>
  */
@@ -53,6 +53,10 @@ public class TransportReportExcelImporter {
     private final TransportReportTripRepository transportReportTripRepository;
 
     public ExcelImportResultResponse importFile(MultipartFile file) {
+        return importFile(file, RemovedRows.KEEP);
+    }
+
+    public ExcelImportResultResponse importFile(MultipartFile file, RemovedRows removedRows) {
         ExcelImportSupport.Sheet0 sheet = read(file, "Thời gian", "Ca", "Số thẻ lương", "Số xe", "Khu vực xúc", "Máy xúc",
                 "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến", "Mức tải");
         // dòng phiếu không có chuyến (file tải xuống vẫn ghi) thì bỏ qua
@@ -60,6 +64,13 @@ public class TransportReportExcelImporter {
                 .filter(l -> !l.blank(TRIP_CODE, "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến"))
                 .toList();
         List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
+        // chuyến có trong file lúc tải xuống mà nay đã bị xoá dòng (2026-12-09)
+        Set<Long> removed = removedRows == RemovedRows.KEEP ? Set.of() : sheet.removedCodes("VT");
+        if (removedRows == RemovedRows.ASK && !removed.isEmpty()) {
+            ExcelImportResultResponse ask = askBeforeDelete(lines.size(), removed);
+            if (ask != null) return ask;
+        }
+        Set<Long> claimed = new HashSet<>(); // chuyến "đã bỏ" nhưng còn một dòng không mã giống hệt → giữ lại
         ExcelImportRun run = new ExcelImportRun(transactionManager, entityManager);
 
         // 1) dòng có Mã chuyến → cập nhật
@@ -77,9 +88,51 @@ public class TransportReportExcelImporter {
                     k -> new ArrayList<>()).add(l);
         }
         for (List<Line> group : groups.values()) {
-            run.report(group, "chưa nhập", current -> importReport(group, current, codes));
+            run.report(group, "chưa nhập", current -> importReport(group, current, codes, removed, claimed));
+        }
+        if (removedRows == RemovedRows.DELETE) {
+            run.delete(stillSaved(removed.stream().filter(id -> !claimed.contains(id)).toList()), transportReportService::deleteTripsFromExcel);
         }
         return run.result(lines.size());
+    }
+
+    // ── Xoá chuyến đã bỏ dòng ───────────────────────────────────────────────────────────
+
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private List<Long> stillSaved(List<Long> ids) {
+        return ids.isEmpty() ? List.of() : transportReportTripRepository.findAllById(ids).stream().map(TransportReportTrip::getId).toList();
+    }
+
+    /** @return null = các chuyến bỏ dòng đều không còn trong hệ thống → không phải hỏi gì. */
+    private ExcelImportResultResponse askBeforeDelete(int totalRows, Set<Long> removed) {
+        List<Long> ids = new ArrayList<>();
+        List<String> descriptions = new ArrayList<>();
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                transportReportTripRepository.findAllById(removed).forEach(trip -> {
+                    ids.add(trip.getId());
+                    if (descriptions.size() < 10) descriptions.add(describe(trip));
+                }));
+        if (ids.isEmpty()) return null;
+        try {
+            transportReportService.assertCanDeleteFromExcel(ids);
+        } catch (RuntimeException e) {
+            return ExcelImportRun.askFirst(totalRows, ids.size(), List.of(), e.getMessage()); // không lộ chi tiết chuyến
+        }
+        return ExcelImportRun.askFirst(totalRows, ids.size(), descriptions, null);
+    }
+
+    private static String describe(TransportReportTrip trip) {
+        var report = trip.getTransportReport();
+        return String.format("%s · ca %s · xe %s · %s · %d chuyến (mã %d)", report.getReportDate().format(DAY), report.getShift().getName(),
+                    report.getVehicle().getCode(), trip.getCargoType().getCode(), trip.getTripCount(), trip.getId());
+    }
+
+    /** Chuyến đã lưu chờ "nhận" một dòng không mã giống hệt; chuyến đã bị xoá dòng xếp sau cùng. */
+    private static void remember(Map<String, LinkedList<Long>> existing, String signature, Long id, Set<Long> removed) {
+        LinkedList<Long> ids = existing.computeIfAbsent(signature, k -> new LinkedList<>());
+        if (id != null && removed.contains(id)) ids.addLast(id);
+        else ids.addFirst(id);
     }
 
     // ── Cập nhật theo Mã chuyến ─────────────────────────────────────────────────────────
@@ -243,7 +296,7 @@ public class TransportReportExcelImporter {
     // ── Thêm chuyến mới ────────────────────────────────────────────────────────────────
 
     /** @return {thêm mới, cập nhật = 0, đã có nên bỏ qua} */
-    private int[] importReport(List<Line> group, int[] currentLine, Set<Long> codes) {
+    private int[] importReport(List<Line> group, int[] currentLine, Set<Long> codes, Set<Long> removed, Set<Long> claimed) {
         Line first = group.get(0);
         LocalDate reportDate = date(first.get("Thời gian"));
         Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
@@ -252,9 +305,9 @@ public class TransportReportExcelImporter {
 
         Optional<TransportReport> current = transportReportRepository
                 .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(reportDate, shift.getId(), vehicle.getId(), employee.getId());
-        Map<String, Integer> existing = new HashMap<>();
+        Map<String, LinkedList<Long>> existing = new HashMap<>();
         current.ifPresent(r -> r.getTrips().stream().filter(t -> !codes.contains(t.getId()))
-                        .forEach(t -> existing.merge(signature(t), 1, Integer::sum)));
+                        .forEach(t -> remember(existing, signature(t), t.getId(), removed)));
 
         List<TransportReportTripRequest> fresh = new ArrayList<>();
         int skipped = 0;
@@ -262,8 +315,9 @@ public class TransportReportExcelImporter {
             currentLine[0] = line.number();
             TransportReportTripRequest trip = tripOf(line);
             String sig = signature(trip);
-            if (existing.getOrDefault(sig, 0) > 0) {
-                existing.merge(sig, -1, Integer::sum);
+            LinkedList<Long> same = existing.get(sig);
+            if (same != null && !same.isEmpty()) {
+                claimed.add(same.poll());
                 skipped++;
             } else {
                 fresh.add(trip);

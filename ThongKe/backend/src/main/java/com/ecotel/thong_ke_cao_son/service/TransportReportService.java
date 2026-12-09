@@ -362,6 +362,7 @@ public class TransportReportService {
         assertReportAccess(report);
         assertEditable(report.getReportDate());
         assertOwnerAll(report.getTrips(), "xoá");
+        releaseDecisions(report.getTrips()); // chuyến đã khớp: mở lại bên kia + tính lại sản lượng (2026-12-09)
         transportReportRepository.delete(report);
         reconciliationEventPublisher.publishChanged();
     }
@@ -454,6 +455,7 @@ public class TransportReportService {
         reports.forEach(this::assertReportAccess);
         assertEditable(reports.stream().map(TransportReport::getReportDate).toArray(LocalDate[]::new));
         reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
+        releaseDecisions(reports.stream().flatMap(r -> r.getTrips().stream()).toList());
         transportReportRepository.deleteAll(reports);
         reconciliationEventPublisher.publishChanged();
         return BulkDeleteResponse.builder()
@@ -510,6 +512,25 @@ public class TransportReportService {
         applyFuel(trip.getTransportReport(), beginning, ending, received);
         transportReportRepository.save(trip.getTransportReport());
         reconciliationEventPublisher.publishChanged();
+    }
+
+    /** Xoá chuyến đã bị bỏ dòng khỏi file Excel (2026-12-09): như xoá nhiều chuyến, thêm kiểm quyền "xoá" (đường nhập chỉ đòi "thêm"). */
+    @Transactional
+    public void deleteTripsFromExcel(List<Long> tripIds) {
+        assertCanDeleteFromExcel(tripIds);
+        bulkDeleteTrips(tripIds);
+    }
+
+    @Transactional(readOnly = true)
+    public void assertCanDeleteFromExcel(List<Long> tripIds) {
+        AppUserDetails me = SecurityUtils.currentUser();
+        if (me == null || !me.hasPermission("transport-reports", "d")) {
+            throw new ForbiddenException("Bạn không có quyền xoá báo chuyến Vận tải");
+        }
+        List<TransportReportTrip> trips = transportReportTripRepository.findAllById(tripIds);
+        trips.forEach(this::assertTripAccess);
+        assertEditable(trips.stream().map(t -> t.getTransportReport().getReportDate()).toArray(LocalDate[]::new));
+        assertOwnerAll(trips, "xoá");
     }
 
     private void assertCanUpdate() {
