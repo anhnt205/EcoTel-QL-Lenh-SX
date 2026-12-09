@@ -1346,3 +1346,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án: "đưa hết các cột cần nhập lên phía trước, cột suy luận phía sau để tiện copy paste". KT: Nhóm tầng xúc chuyển từ sau Tầng xúc ra đầu nhóm cột tự tính. VT đã đúng. Mã chuyến vẫn cuối + ẩn.
 - Chủ dự án hỏi "khoá sheet để làm gì": khóa sheet đã gỡ ở #554 (không còn trong code); còn lại chỉ chặn GÕ vào cột xám/Mã chuyến bằng kiểm tra dữ liệu (dán và xoá vẫn được).
 - 09/12 Tự đăng nhập cho tài khoản `admin`: tab Thống kê và tab Quản lý thiết bị vào thẳng bằng admin của từng phần mềm (mật khẩu nằm trong utils/autoLogin.ts theo lựa chọn của chủ dự án, giống cơ chế 123456; repo GitHub công khai nên ai tải mã web đều đọc được). Người khác giữ nguyên (tên đăng nhập / số thẻ lương + 123456). Mật khẩu bị đổi → bên kia báo lỗi + nút "Đăng nhập bằng tay" (AutoLoginGate có sẵn). `openForUser` trong autoLogin.ts; 5 chỗ gọi ở Header/SideNav. dev 3cbc34c2 (đã push), main-local 33d30c3a (chưa đẩy bản thật, chờ duyệt + chọn giờ vì deploy gián đoạn ~2 phút). Chưa deploy 6883. Chưa thử với tài khoản thật.
+
+## #556 (2026-12-09) Tải lên Vận tải: 3 cột nhiên liệu KHÔNG bắt buộc
+- Chủ dự án: "3 cột nhiên liệu để không bắt buộc nhập". Gỡ `requireFuel` (TransportReportExcelImporter) — cả thêm chuyến mới lẫn sửa chuyến đều chạy khi thiếu NL tồn đầu/cuối/lĩnh (để trống = null, NL sử dụng tính như 0). Chỉ áp cho nhập bằng Excel; form nhập tay không đổi.
+- Kiểm thử: BE 360 qua (test "thiếu NL bị từ chối" đổi thành "thiếu NL vẫn nhận"), DB test qua.

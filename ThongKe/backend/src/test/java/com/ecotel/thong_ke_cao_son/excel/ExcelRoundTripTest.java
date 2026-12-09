@@ -209,18 +209,20 @@ class ExcelRoundTripTest {
         verifyNoInteractions(vtService);
     }
 
-    // 2026-12-09 (chủ dự án: vận tải bắt buộc nhập NL tồn đầu / tồn cuối / lĩnh)
+    // 2026-12-09 (chủ dự án: "3 cột nhiên liệu để không bắt buộc nhập") — thiếu số nhiên liệu vẫn thêm được chuyến
     @Test
-    void transportNewReportWithoutAllThreeFuelFiguresIsRejected() {
+    void transportNewReportWithoutFuelFiguresIsAccepted() {
         TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        report.setFuelBeginning(null);
+        report.setFuelEnding(null);
         report.setFuelReceived(null);
         when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.empty());
 
         ExcelImportResultResponse result = vtImporter().importFile(file(vtExport(report)));
 
-        assertEquals(1, result.getErrorRowCount());
-        assertTrue(result.getErrors().get(0).contains("Thiếu Nhiên liệu lĩnh"), result.getErrors().get(0));
-        verifyNoInteractions(vtService);
+        assertEquals(List.of(), result.getErrors());
+        assertEquals(1, result.getAddedTripCount());
+        verify(vtService).create(any());
     }
 
     // ── Xoá chuyến đã bỏ dòng (2026-12-09, chủ dự án: "khi tôi tải lên, id dòng nào bị xóa thì ở pm cũng sẽ bị xóa") ──

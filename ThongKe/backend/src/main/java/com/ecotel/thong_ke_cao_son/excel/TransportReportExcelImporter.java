@@ -209,8 +209,6 @@ public class TransportReportExcelImporter {
         if (!moved && !edited && beginning == null && ending == null && received == null) return null;
 
         String target = newDay + "|" + newShift + "|" + newVehicle + "|" + newEmployee;
-        requireFuel(beginning != null ? beginning : report.getFuelBeginning(), ending != null ? ending : report.getFuelEnding(),
-                received != null ? received : report.getFuelReceived());
         if (!moved && !edited) return new Change(line.number(), trip.getId(), null, target, beginning, ending, received);
         after.setReportDate(newDay);
         after.setShiftId(newShift);
@@ -336,24 +334,9 @@ public class TransportReportExcelImporter {
         request.setFuelReceived(fuel(group, "Nhiên liệu lĩnh"));
         request.setTrips(fresh);
         currentLine[0] = first.number();
-        // thêm vào phiếu đã có thì ô trống trong file dùng số của phiếu
-        requireFuel(orElse(request.getFuelBeginning(), current.map(TransportReport::getFuelBeginning)),
-                orElse(request.getFuelEnding(), current.map(TransportReport::getFuelEnding)),
-                orElse(request.getFuelReceived(), current.map(TransportReport::getFuelReceived)));
         validate(validator, request);
         transportReportService.create(request);
         return new int[]{fresh.size(), 0, skipped};
-    }
-
-    private static Double orElse(Double fromFile, Optional<Double> saved) {
-        return fromFile != null ? fromFile : saved.orElse(null);
-    }
-
-    /** Phiếu thêm mới / được sửa phải đủ ba số nhiên liệu (nhập 0 được), như form Nhập liệu Vận tải (2026-12-09). */
-    private static void requireFuel(Double beginning, Double ending, Double received) {
-        if (beginning == null) throw new IllegalArgumentException("Thiếu Nhiên liệu tồn đầu");
-        if (ending == null) throw new IllegalArgumentException("Thiếu Nhiên liệu tồn cuối");
-        if (received == null) throw new IllegalArgumentException("Thiếu Nhiên liệu lĩnh");
     }
 
     private Double fuel(List<Line> group, String header) {
