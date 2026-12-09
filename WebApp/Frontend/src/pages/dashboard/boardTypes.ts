@@ -1,6 +1,7 @@
 // Kiểu dữ liệu + hàm dùng chung của Bảng điều hành (ExcavatorBoard, BoardPanels, BoardCard). Dữ liệu: GET /api/dispatch-board/excavators.
 import type { Output } from './boardSummary';
 import type { Palette } from './overviewTheme';
+import { UI_FONT } from '../../theme/uiTheme';
 
 export interface BoardVehicle {
     id: string;
@@ -42,8 +43,8 @@ export interface BoardData {
     totals: { excavators: number; vehicles: number; trips: number; cubicMeter: number; ton: number; land?: Output; coal?: Output };
 }
 
-// Cùng phông với menu bên trái (SideNav.tsx) để giao diện đồng bộ
-export const SANS = 'Arial, Helvetica, sans-serif';
+// Cùng phông với menu trên cùng (Header.tsx dùng UI_FONT) để giao diện đồng bộ
+export const SANS = UI_FONT;
 
 // Ảnh trong public/image/board (ảnh chủ dự án cung cấp)
 export const IMG = {

@@ -100,8 +100,8 @@ export default function ExcavatorBoard() {
                     onChange={(ev) => setDept(String(ev.target.value))}
                     sx={{ fontFamily: SANS, fontSize: 13, color: p.ink, bgcolor: p.panelBg, minWidth: 150, '& .MuiOutlinedInput-notchedOutline': { borderColor: p.hudBorder } }}
                 >
-                    <MenuItem value="">Tất cả đơn vị</MenuItem>
-                    {depts.map((d) => <MenuItem key={d} value={d}>{d}</MenuItem>)}
+                    <MenuItem value="" sx={{ fontFamily: SANS, fontSize: 13 }}>Tất cả đơn vị</MenuItem>
+                    {depts.map((d) => <MenuItem key={d} value={d} sx={{ fontFamily: SANS, fontSize: 13 }}>{d}</MenuItem>)}
                 </Select>
                 <InputBase
                     placeholder="Tìm máy xúc, xe, điểm xúc, điểm đổ…"
@@ -127,7 +127,7 @@ export default function ExcavatorBoard() {
             </Box>
 
             {/* Sàn 3D: cả trang vừa một màn hình, không cuộn trang (từng khối cuộn trong khung) */}
-            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1.25, perspective: '1800px', perspectiveOrigin: '50% 20%' }}>
+            <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                 {board.isLoading && <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.muted, p: 2 }}>Đang tải bảng điều hành…</Typography>}
                 {board.isError && !data && (
                     <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.order[3], p: 2 }}>
@@ -144,7 +144,7 @@ export default function ExcavatorBoard() {
                 {data && shown.length > 0 && (
                     <>
                         {/* Hàng trên: Máy xúc | Xe vận tải — cùng rộng, cùng cao */}
-                        <Box sx={{ flex: '1.45 1 0', minHeight: 250, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', transformStyle: 'preserve-3d' }}>
+                        <Box sx={{ flex: '1.45 1 0', minHeight: 250, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))'}}>
                             <ExcavatorPanel rows={shown} land={sums.land} coal={sums.coal} />
                             <VehiclePanel rows={vehicleRows} total={sums.vehicles} active={sums.activeVehicles} trips={sums.trips} />
                         </Box>
@@ -155,11 +155,12 @@ export default function ExcavatorBoard() {
                                 minHeight: 190,
                                 display: 'grid',
                                 gap: 1.5,
-                                transformStyle: 'preserve-3d',
                                 gridTemplateColumns:
-                                    groups.length <= 4
-                                        ? groups.map((g) => `minmax(0, ${1 + Math.min(1, g.excavators.length / 12)}fr)`).join(' ')
-                                        : 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+                                    groups.length <= 2
+                                        ? 'repeat(2, minmax(0, 1fr))' // thẳng cột với hàng trên (cùng chiều ngang)
+                                        : groups.length <= 4
+                                          ? groups.map((g) => `minmax(0, ${1 + Math.min(1, g.excavators.length / 12)}fr)`).join(' ')
+                                          : 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
                             }}
                         >
                             {groups.map((g) => <UnitPanel key={g.key || 'none'} group={g} />)}
