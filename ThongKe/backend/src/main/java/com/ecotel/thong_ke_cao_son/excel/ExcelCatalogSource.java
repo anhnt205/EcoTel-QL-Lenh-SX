@@ -48,12 +48,12 @@ public class ExcelCatalogSource {
 
     @Transactional(readOnly = true)
     public List<Item> vehicles() {
-        return devices(deviceRepository.search(null, null, DeviceGroup.XE, null, Pageable.unpaged()).getContent());
+        return vehicleItems(deviceRepository.search(null, null, DeviceGroup.XE, null, Pageable.unpaged()).getContent());
     }
 
     @Transactional(readOnly = true)
     public List<Item> excavators() {
-        return devices(deviceRepository.search(null, "Máy xúc", DeviceGroup.MAY, null, Pageable.unpaged()).getContent());
+        return excavatorItems(deviceRepository.search(null, "Máy xúc", DeviceGroup.MAY, null, Pageable.unpaged()).getContent());
     }
 
     @Transactional(readOnly = true)
@@ -63,7 +63,7 @@ public class ExcelCatalogSource {
 
     @Transactional(readOnly = true)
     public List<Item> receivingPoints() {
-        return alive("receiving_points", receivingPointRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("receiving_points", receivingPointRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName(), List.of(x.getSeamGroup() != null ? nz(x.getSeamGroup().getCode()) : ""))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -78,7 +78,13 @@ public class ExcelCatalogSource {
 
     @Transactional(readOnly = true)
     public List<Item> cargoTypes() {
-        return alive("cargo_types", cargoTypeRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("cargo_types", cargoTypeRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName(), List.of(
+                x.getCargoGroup() != null ? nz(x.getCargoGroup().getName()) : "",
+                switch (String.valueOf(com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService.kindOfCargo(x))) {
+                    case "THAN" -> "Than";
+                    case "DAT" -> "Đất";
+                    default -> "";
+                }))).toList();
     }
 
     /** Bỏ mục đã xoá khỏi danh mục (xoá mềm): ô chọn trong file Excel không được mời chọn lại. */
@@ -87,7 +93,20 @@ public class ExcelCatalogSource {
         return all.stream().filter(x -> !hidden.contains(id.apply(x))).toList();
     }
 
-    private static List<Item> devices(List<Device> list) {
-        return list.stream().map(d -> new Item(d.getCode(), d.getName())).toList();
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
+    /** Xe: cột phụ = ĐVQL xe (mã đơn vị), Chủng loại xe (mã) — như bảng trên màn hình. */
+    private static List<Item> vehicleItems(List<Device> list) {
+        return list.stream().map(d -> new Item(d.getCode(), d.getName(), List.of(
+                d.getDepartment() != null ? nz(d.getDepartment().getCode()) : "",
+                d.getVehicleType() != null ? nz(d.getVehicleType().getCode()) : ""))).toList();
+    }
+
+    /** Máy xúc: cột phụ = ĐVQL máy (mã đơn vị). */
+    private static List<Item> excavatorItems(List<Device> list) {
+        return list.stream().map(d -> new Item(d.getCode(), d.getName(), List.of(
+                d.getDepartment() != null ? nz(d.getDepartment().getCode()) : ""))).toList();
     }
 }

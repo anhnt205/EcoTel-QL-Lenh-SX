@@ -21,7 +21,17 @@ public final class ExcelCatalogDropdowns {
     /** Số dòng trống phía dưới dữ liệu vẫn có ô chọn (để nhập thêm chuyến). */
     static final int EXTRA_ROWS = 1000;
 
-    public record Item(Object code, String name) {}
+    /** {@code attrs} = các cột phụ ghi từ cột C của sheet danh mục (vd ĐVQL, Chủng loại xe) — để ô tính tra theo mã đã chọn. */
+    public record Item(Object code, String name, List<String> attrs) {
+        public Item(Object code, String name) {
+            this(code, name, List.of());
+        }
+    }
+
+    /** Sheet danh mục đã ghi: tên sheet + dòng Excel cuối (dùng dựng công thức tra). */
+    private record Sheet0(String sheetName, int endRow) {}
+
+    private final java.util.Map<String, Sheet0> sheets = new java.util.HashMap<>();
 
     private final Workbook workbook;
     private final Sheet dataSheet;
@@ -41,6 +51,11 @@ public final class ExcelCatalogDropdowns {
      * {@code lastDataRow} + {@link #EXTRA_ROWS}. Mục trùng mã chỉ giữ một; mục không có mã bị bỏ (không chọn được).
      */
     public void add(String title, int column, List<Item> items, int lastDataRow) {
+        add(title, column, items, lastDataRow, new String[0]);
+    }
+
+    /** {@code attrHeaders}: tiêu đề các cột phụ (cột C trở đi) của sheet danh mục — xem {@link Item#attrs()}. */
+    public void add(String title, int column, List<Item> items, int lastDataRow, String... attrHeaders) {
         List<Item> list = items.stream()
                 .filter(i -> i.code() != null && !String.valueOf(i.code()).isBlank())
                 .collect(java.util.stream.Collectors.toMap(i -> String.valueOf(i.code()).trim(), i -> i, (a, b) -> a,
@@ -53,6 +68,10 @@ public final class ExcelCatalogDropdowns {
         Row head = sheet.createRow(0);
         cell(head, 0, "Mã", headerStyle);
         cell(head, 1, "Tên", headerStyle);
+        for (int a = 0; a < attrHeaders.length; a++) {
+            cell(head, 2 + a, attrHeaders[a], headerStyle);
+            sheet.setColumnWidth(2 + a, 22 * 256);
+        }
         sheet.setColumnWidth(0, 18 * 256);
         sheet.setColumnWidth(1, 42 * 256);
         int r = 1;
@@ -66,10 +85,15 @@ public final class ExcelCatalogDropdowns {
                 c.setCellStyle(textStyle);
             }
             row.createCell(1).setCellValue(it.name() != null ? it.name() : "");
+            for (int a = 0; a < attrHeaders.length; a++) {
+                String v = a < it.attrs().size() ? it.attrs().get(a) : null;
+                row.createCell(2 + a).setCellValue(v != null ? v : "");
+            }
         }
         sheet.createFreezePane(0, 1);
 
         int endRow = list.isEmpty() ? 2 : r; // dòng Excel cuối có mã (r = số dòng đã ghi kể cả tiêu đề); rỗng vẫn trỏ 1 ô
+        sheets.put(title, new Sheet0(sheet.getSheetName(), endRow));
         String ref = "'" + sheet.getSheetName().replace("'", "''") + "'!$A$2:$A$" + endRow;
         // cột chứa MÃ dạng chữ ở sheet dữ liệu: định dạng Text để gõ "106" vẫn là chữ "106", khớp danh sách
         boolean textCodes = list.stream().anyMatch(i -> !(i.code() instanceof Number));
@@ -89,12 +113,50 @@ public final class ExcelCatalogDropdowns {
      * luôn sai: GÕ giá trị vào bị chặn, nhưng XOÁ ô vẫn được (Excel không kiểm tra khi xoá). Dán đè thì Excel không chặn.
      */
     public void lockColumn(int column, int lastDataRow) {
+        lockColumn(column, lastDataRow, "Cột do phần mềm ghi", "Không được sửa ô này — chỉ được xoá. Để trống ô = chuyến mới.");
+    }
+
+    public void lockColumn(int column, int lastDataRow, String title, String message) {
         DataValidationHelper helper = dataSheet.getDataValidationHelper();
         DataValidation v = helper.createValidation(helper.createCustomConstraint("FALSE"), rows(column, lastDataRow));
         v.setShowErrorBox(true);
         v.setErrorStyle(DataValidation.ErrorStyle.STOP);
-        v.createErrorBox("Cột do phần mềm ghi", "Không được sửa ô này — chỉ được xoá. Để trống ô = chuyến mới.");
+        v.createErrorBox(title, message);
         dataSheet.addValidationData(v);
+    }
+
+    /**
+     * Cột TỰ TÍNH tra theo danh mục (2026-12-09, chủ dự án: "chọn máy xúc A thì nó nhảy ĐVQL của máy xúc đó trong excel luôn"):
+     * công thức INDEX/MATCH trên sheet danh mục {@code title}, cột {@code sheetColumn} (0 = Mã, 1 = Tên, 2.. = cột phụ), theo mã ở
+     * cột {@code keyColumn} của cùng dòng. Ghi cho cả dòng trống phía dưới (như ô chọn). Ô tô xám + khóa gõ.
+     */
+    public void lookupColumn(int column, String title, int sheetColumn, int keyColumn, int lastDataRow, CellStyle style) {
+        Sheet0 s = Objects.requireNonNull(sheets.get(title), "Chưa có sheet danh mục " + title);
+        String q = "'" + s.sheetName().replace("'", "''") + "'!";
+        String col = org.apache.poi.ss.util.CellReference.convertNumToColString(sheetColumn);
+        String key = org.apache.poi.ss.util.CellReference.convertNumToColString(keyColumn);
+        for (int r = 1; r <= Math.min(Math.max(lastDataRow, 1) + EXTRA_ROWS, 1_048_575); r++) {
+            String k = key + (r + 1);
+            String values = q + "$" + col + "$2:$" + col + "$" + s.endRow();
+            String codes = q + "$A$2:$A$" + s.endRow();
+            formula(r, column, "IF(" + k + "=\"\",\"\",IFERROR(INDEX(" + values + ",MATCH(" + k + "," + codes + ",0)),\"\"))", style);
+        }
+        lockColumn(column, lastDataRow, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính theo ô bạn chọn.");
+    }
+
+    /** Cột tự tính theo công thức tuỳ ý ({@code template} dùng {@code {r}} = số dòng Excel). */
+    public void formulaColumn(int column, String template, int lastDataRow, CellStyle style) {
+        for (int r = 1; r <= Math.min(Math.max(lastDataRow, 1) + EXTRA_ROWS, 1_048_575); r++) {
+            formula(r, column, template.replace("{r}", String.valueOf(r + 1)), style);
+        }
+        lockColumn(column, lastDataRow, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính theo ô bạn nhập.");
+    }
+
+    private void formula(int rowIdx, int column, String formula, CellStyle style) {
+        Row row = dataSheet.getRow(rowIdx) != null ? dataSheet.getRow(rowIdx) : dataSheet.createRow(rowIdx);
+        Cell c = row.getCell(column) != null ? row.getCell(column) : row.createCell(column);
+        c.setCellFormula(formula);
+        if (style != null) c.setCellStyle(style);
     }
 
     /** Ô chọn từ danh sách cố định (vd Mức tải) — CHỈ gợi ý, vẫn cho gõ giá trị khác (vd mức tải dạng x/y). */

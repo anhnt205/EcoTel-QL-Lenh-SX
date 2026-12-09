@@ -110,7 +110,7 @@ class ExcelCatalogDropdownsTest {
             assertEquals("'Số xe'!$A$2:$A$3", lists.get(TransportReportExcelExporter.COL_VEHICLE));
             assertEquals("'Nơi nhận tải'!$A$2:$A$2", lists.get(TransportReportExcelExporter.COL_RECEIVING));
             assertEquals("\"Đủ tải,Roda(2/3T)\"", lists.get(TransportReportExcelExporter.COL_LOAD_LEVEL)); // danh sách cố định
-            assertEquals(10, lists.size()); // 9 ô chọn + cột Mã chuyến khóa
+            assertEquals(17, lists.size()); // 9 ô chọn + khóa Mã chuyến + 7 cột tự tính khóa gõ
             // ô chọn phủ cả dòng trống phía dưới để nhập thêm
             assertEquals(1 + ExcelCatalogDropdowns.EXTRA_ROWS, data.getDataValidations().get(0).getRegions().getCellRangeAddress(0).getLastRow());
 
@@ -130,5 +130,42 @@ class ExcelCatalogDropdownsTest {
         assertTrue(ExcelCatalogDropdowns.naturalCompare("96", "100") < 0);
         assertTrue(ExcelCatalogDropdowns.naturalCompare("100", "101A") < 0);
         assertTrue(ExcelCatalogDropdowns.naturalCompare("P10.", "P9.") > 0);
+    }
+
+    /** Mở file thật, TÍNH các công thức tự tính: chọn máy xúc thì ĐVQL máy nhảy theo; dòng trống thì để trống. */
+    @Test
+    void derivedColumnsFollowTheChosenCatalogItem() throws Exception {
+        ExcelCatalogSource s = catalogs();
+        when(s.excavators()).thenReturn(List.of(new Item("P28.", "Máy xúc P28", List.of("QLTB1"))));
+        when(s.vehicles()).thenReturn(List.of(new Item("108", "HD785 108", List.of("VT9", "HD785"))));
+        when(s.cargoTypes()).thenReturn(List.of(new Item("ĐĐLT.VIA", "Đất đá", List.of("Nhóm đất", "Đất"))));
+        byte[] bytes = new TransportReportExcelExporter(s).export(List.of(report()));
+
+        try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
+            XSSFSheet data = wb.getSheet("Báo cáo vận tải");
+            FormulaEvaluator ev = wb.getCreationHelper().createFormulaEvaluator();
+            Row head = data.getRow(0);
+            java.util.function.Function<String, Integer> col = h -> {
+                for (Cell c : head) if (c.getStringCellValue().equals(h)) return c.getColumnIndex();
+                throw new AssertionError(h);
+            };
+            assertEquals("QLTB1", ev.evaluate(data.getRow(1).getCell(col.apply("ĐVQL máy"))).getStringValue());
+            assertEquals("VT9", ev.evaluate(data.getRow(1).getCell(col.apply("ĐVQL xe"))).getStringValue());
+            assertEquals("HD785", ev.evaluate(data.getRow(1).getCell(col.apply("Chủng loại xe"))).getStringValue());
+            assertEquals("Nhóm đất", ev.evaluate(data.getRow(1).getCell(col.apply("Nhóm hàng"))).getStringValue());
+            assertEquals("Lê Văn Thắng", ev.evaluate(data.getRow(1).getCell(col.apply("Nhân viên"))).getStringValue());
+            // dòng trống phía dưới: chưa chọn thì để trống; chọn máy xúc thì nhảy ĐVQL
+            Row blank = data.getRow(6);
+            assertEquals("", ev.evaluate(blank.getCell(col.apply("ĐVQL máy"))).getStringValue());
+            blank.createCell(col.apply("Máy xúc")).setCellValue("P28.");
+            ev.clearAllCachedResultValues();
+            assertEquals("QLTB1", ev.evaluate(blank.getCell(col.apply("ĐVQL máy"))).getStringValue());
+            // Nhóm tầng = bậc 15 m
+            blank.createCell(col.apply("Tầng nhận tải")).setCellValue(40);
+            assertEquals(30, (int) ev.evaluate(blank.getCell(col.apply("Nhóm tầng nhận tải"))).getNumberValue());
+            blank.getCell(col.apply("Tầng nhận tải")).setCellValue(-5);
+            ev.clearAllCachedResultValues();
+            assertEquals(-15, (int) ev.evaluate(blank.getCell(col.apply("Nhóm tầng nhận tải"))).getNumberValue());
+        }
     }
 }

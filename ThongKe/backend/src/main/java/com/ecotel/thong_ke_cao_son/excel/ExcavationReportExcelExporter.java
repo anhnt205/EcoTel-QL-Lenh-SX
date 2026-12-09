@@ -1,5 +1,7 @@
 package com.ecotel.thong_ke_cao_son.excel;
 
+import com.ecotel.thong_ke_cao_son.dto.response.ExcavationTripMetrics;
+import com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService;
 import com.ecotel.thong_ke_cao_son.model.LoadLevel;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReport;
 import com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip;
@@ -19,6 +21,10 @@ public class ExcavationReportExcelExporter {
     /** Danh mục cho sheet + ô chọn (2026-12-08). */
     private final ExcelCatalogSource catalogs;
 
+    /** Tính cột tự tính (Mô hình, Tỷ trọng, Tổng) — tiêm qua setter để test đơn vị tạo bằng new vẫn chạy; null thì bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExcavationTripMetricsService metricsService;
+
     /**
      * 2026-12-09 (chủ dự án: "tải xuống phải theo thứ tự hàng cột trong phần mềm", "xuất excel chỉ xuất cột cần nhập"): CHỈ các
      * cột NHẬP của form Tạo mới nhập liệu khai thác, đúng thứ tự cột của form/bảng (Năm-Tháng-Ngày gộp một cột "Thời gian"). Cột
@@ -27,8 +33,10 @@ public class ExcavationReportExcelExporter {
      */
     /** Tên GỐC các cột (bộ nhập gọi theo tên này); tiêu đề ghi ra file = tên bảng trên màn hình (ExcelImportSupport.screenLabel). */
     private static final String[] FIELDS = {
-            "Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
+            "Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Nhóm tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
             "Trừ vơi",
+            // cột PHẦN MỀM TỰ TÍNH (tô xám, khóa gõ) theo thứ tự bảng trên màn hình — 2026-12-09
+            "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn", "Chủng loại xe", "ĐVQL xe", "ĐVQL máy",
             // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
@@ -36,7 +44,7 @@ public class ExcavationReportExcelExporter {
     /** Tiêu đề trong file: ĐÚNG tiêu đề bảng trên màn hình (2026-12-09). */
     private static final String[] HEADERS = java.util.Arrays.stream(FIELDS).map(ExcelImportSupport::screenLabel).toArray(String[]::new);
 
-    private static final int[] COLUMN_WIDTHS = {8, 8, 8, 6, 12, 16, 16, 12, 12, 10, 18, 16, 10, 12};
+    private static final int[] COLUMN_WIDTHS = {8, 8, 8, 6, 12, 16, 16, 12, 12, 12, 10, 18, 16, 10, 12, 12, 12, 12, 12, 14, 14, 14, 12};
 
     private static int col(String header) {
         for (int i = 0; i < FIELDS.length; i++) if (FIELDS[i].equals(header)) return i;
@@ -100,13 +108,17 @@ public class ExcavationReportExcelExporter {
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);
+            CellStyle derivedHeaderStyle = TransportReportExcelExporter.buildHeaderStyle(workbook, TransportReportExcelExporter.DERIVED_HEADER_RGB);
+            CellStyle derivedStyle = TransportReportExcelExporter.buildDerivedStyle(workbook, dataStyle);
+            CellStyle derivedNumericStyle = TransportReportExcelExporter.buildDerivedStyle(workbook, numericDataStyle);
+            ExcavationTripMetricsService.Cache metricsCache = new ExcavationTripMetricsService.Cache();
 
             Row headerRow = sheet.createRow(0);
             headerRow.setHeightInPoints(32);
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(headerStyle);
+                cell.setCellStyle(TransportReportExcelExporter.isDerived(FIELDS[i]) ? derivedHeaderStyle : headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
@@ -118,7 +130,8 @@ public class ExcavationReportExcelExporter {
             java.util.List<Long> written = new java.util.ArrayList<>();
             for (Entry e : entries) {
                 if (e.trip() != null) written.add(e.trip().getId());
-                writeRow(sheet.createRow(rowIdx++), e.report(), e.trip(), dataStyle, numericDataStyle, dateTextStyle);
+                writeRow(sheet.createRow(rowIdx++), e.report(), e.trip(), dataStyle, numericDataStyle, dateTextStyle, derivedNumericStyle,
+                        metricsOf(e.trip(), metricsCache));
             }
 
             sheet.createFreezePane(0, 1);
@@ -128,12 +141,24 @@ public class ExcavationReportExcelExporter {
             int last = rowIdx - 1;
             dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
-            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
+            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last, "ĐVQL máy");
             dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
-            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last);
-            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
-            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
+            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last, "Nhóm vỉa");
+            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last, "ĐVQL xe", "Chủng loại xe");
+            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last, "Nhóm hàng", "Phân loại");
             dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+            // 2026-12-09: cột tự tính — tra theo danh mục đã chọn (tô xám, khóa gõ)
+            dd.lookupColumn(col("Phân loại"), "Chủng loại hàng", 3, COL_CARGO, last, derivedStyle);
+            dd.lookupColumn(col("Chủng loại xe"), "Số xe", 3, COL_VEHICLE, last, derivedStyle);
+            dd.lookupColumn(col("ĐVQL xe"), "Số xe", 2, COL_VEHICLE, last, derivedStyle);
+            dd.lookupColumn(col("ĐVQL máy"), "Máy xúc", 2, COL_EXCAVATOR, last, derivedStyle);
+            dd.formulaColumn(col("Nhóm tầng xúc"), TransportReportExcelExporter.floorGroupFormula(
+                    TransportReportExcelExporter.columnLetter(col("Tầng xúc")) + "{r}"), last, derivedStyle);
+            // Mô hình / Tỷ trọng / Tổng phụ thuộc bảng kỳ mô hình, tỷ trọng → ghi giá trị lúc tải xuống (không nhảy theo ô chọn)
+            for (String f : new String[]{"Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn"}) {
+                dd.lockColumn(col(f), last, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính khi lưu.");
+            }
+            workbook.setForceFormulaRecalculation(true);
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
             ExcelImportSupport.writeExportedCodes(workbook, "KT", written);
 
@@ -146,7 +171,8 @@ public class ExcavationReportExcelExporter {
 
     /** Ghi một dòng theo ĐÚNG thứ tự {@link #HEADERS}. */
     private void writeRow(Row row, ExcavationReport report, ExcavationReportTrip trip,
-                          CellStyle dataStyle, CellStyle numericDataStyle, CellStyle dateTextStyle) {
+                          CellStyle dataStyle, CellStyle numericDataStyle, CellStyle dateTextStyle, CellStyle derivedNumericStyle,
+                          ExcavationTripMetrics metrics) {
         row.setHeightInPoints(-1);
         for (int i = 0; i < HEADERS.length; i++) row.createCell(i).setCellStyle(dataStyle);
 
@@ -169,7 +195,27 @@ public class ExcavationReportExcelExporter {
         setText(row, col("Mức tải"), loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
         setText(row, col("Loại hàng"), TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
         setNumeric(row, col("Trừ vơi"), trip.getDeductionAmount() != null ? trip.getDeductionAmount().doubleValue() : null, numericDataStyle);
+        if (metrics != null) {
+            setNumeric(row, col("Mô hình"), dbl(metrics.getModel()), derivedNumericStyle);
+            setNumeric(row, col("Tỷ trọng"), dbl(metrics.getDensity()), derivedNumericStyle);
+            setNumeric(row, col("Tổng m3"), dbl(metrics.getTotalM3()), derivedNumericStyle);
+            setNumeric(row, col("Tổng tấn"), dbl(metrics.getTotalTon()), derivedNumericStyle);
+        }
         setNumeric(row, col(ExcelImportSupport.TRIP_CODE), trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
+    }
+
+    /** Cột tự tính theo kỳ mô hình/tỷ trọng — máy chủ tính; lỗi tính thì để trống, không làm hỏng file tải xuống. */
+    private ExcavationTripMetrics metricsOf(ExcavationReportTrip trip, ExcavationTripMetricsService.Cache cache) {
+        if (trip == null || metricsService == null) return null;
+        try {
+            return metricsService.compute(trip, cache);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static Double dbl(java.math.BigDecimal v) {
+        return v == null ? null : v.doubleValue();
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {

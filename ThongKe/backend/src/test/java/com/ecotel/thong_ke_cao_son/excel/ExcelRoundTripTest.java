@@ -572,8 +572,10 @@ class ExcelRoundTripTest {
                 "CĐ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "CĐ dốc cục bộ (km)", "Dốc cục bộ (m)",
                 "Nơi dỡ tải", "Chủng loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Roda(2/3T); Khác",
                 "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi (đất-m3, than-tấn)", "Ca xe", "Xe bổ túc", "Ngày mưa",
-                "NL tồn đầu", "NL tồn cuối", "NL lĩnh", "Thẻ lương", "Mã chuyến"), headers);
-        assertTrue(headers.stream().noneMatch(h -> h.equals("Họ và tên") || h.equals("Nhiên liệu sử dụng") || h.startsWith("Nhóm")));
+                "NL tồn đầu", "NL tồn cuối", "NL lĩnh", "Thẻ lương",
+                // cột phần mềm tự tính — tô xám, công thức tra danh mục
+                "Nhân viên", "ĐVQL xe", "ĐVQL máy", "Nhóm tầng nhận tải", "Chủng loại xe", "Nhóm vỉa", "Nhóm hàng", "Mã chuyến"), headers);
+        assertEquals("FF7F7F7F", fillOf(file, headers.indexOf("ĐVQL máy")), "tiêu đề cột tự tính màu xám");
         assertEquals("FF2F75B5", fillOf(file, headers.indexOf("Ca")), "tiêu đề xanh");
         assertEquals("FF2F75B5", fillOf(file, headers.indexOf("Tầng dỡ tải")), "mọi tiêu đề cùng một màu xanh");
         try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
@@ -591,8 +593,33 @@ class ExcelRoundTripTest {
     @Test
     void excavationDownloadHasOnlyInputColumnsInFormOrder() throws Exception {
         List<String> headers = headersOf(ktExport(ktReport()));
-        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Số xe", "Số chuyến",
-                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Mã chuyến"), headers);
+        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Nhóm tầng xúc", "Số xe", "Số chuyến",
+                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn",
+                "Chủng loại xe", "ĐVQL xe", "ĐVQL máy", "Mã chuyến"), headers);
+    }
+
+    /** Cột tự tính: công thức tra danh mục (cả dòng trống phía dưới), khóa gõ. */
+    @Test
+    void derivedColumnsAreFormulasAndLocked() throws Exception {
+        byte[] file = vtExport(vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null))));
+        List<String> headers = headersOf(file);
+        int unit = headers.indexOf("ĐVQL máy");
+        String keyLetter = org.apache.poi.ss.util.CellReference.convertNumToColString(headers.indexOf("Máy xúc"));
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
+            var sheet = wb.getSheetAt(0);
+            for (int r : new int[]{1, 5}) { // dòng có dữ liệu và dòng trống để nhập thêm
+                var cell = sheet.getRow(r).getCell(unit);
+                assertEquals(org.apache.poi.ss.usermodel.CellType.FORMULA, cell.getCellType());
+                String f = cell.getCellFormula();
+                assertTrue(f.contains("INDEX(") && f.contains("MATCH(") && f.contains("'Máy xúc'!"), f);
+                assertTrue(f.contains(keyLetter + (r + 1)), "tra theo ô Máy xúc cùng dòng: " + f);
+            }
+            String group = sheet.getRow(5).getCell(headers.indexOf("Nhóm tầng nhận tải")).getCellFormula();
+            assertTrue(group.contains("TRUNC"), group);
+            boolean locked = sheet.getDataValidations().stream().anyMatch(v ->
+                    "FALSE".equals(v.getValidationConstraint().getFormula1()) && v.getRegions().getCellRangeAddress(0).getFirstColumn() == unit);
+            assertTrue(locked, "cột tự tính khóa gõ");
+        }
     }
 
     @Test
@@ -607,7 +634,9 @@ class ExcelRoundTripTest {
         try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
             var sheet = wb.getSheetAt(0);
             int col = headersOf(file).indexOf("Mã chuyến");
-            assertEquals(2, sheet.getLastRowNum());
+            // dòng 3 trở đi chỉ có ô công thức tự tính (dòng trống để nhập thêm), không có Mã chuyến
+            var third = sheet.getRow(3);
+            assertTrue(third == null || third.getCell(col) == null || third.getCell(col).getCellType() == org.apache.poi.ss.usermodel.CellType.BLANK);
             assertEquals(7L, (long) sheet.getRow(1).getCell(col).getNumericCellValue());
             assertEquals(3L, (long) sheet.getRow(2).getCell(col).getNumericCellValue());
         }

@@ -1322,3 +1322,11 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Cách làm: ô có kiểm tra dữ liệu luôn sai (custom `FALSE`) → gõ giá trị bị chặn, xoá ô thì vẫn được. Không dùng bảo vệ sheet (sẽ chặn cả xoá dòng, lọc, sửa các cột khác). Nhập: `ExcelCatalogDropdowns.lockColumn` cho cột Mã chuyến (VT + KT). Danh mục: cờ `locked` trong `XlsxColumn` (excelBook.ts) cho cột ID ở file danh mục và file mô hình.
 - Giới hạn: dán đè (Ctrl+V) Excel không kiểm tra nên vẫn lọt; phía máy chủ chưa chặn mã lạ.
 - Kiểm thử: BE 357 + DB test qua, FE 186 qua, tsc sạch.
+
+## #552 (2026-12-09) File tải Nhập liệu: có lại cột TỰ TÍNH — tô xám, khóa gõ, nhảy theo danh mục
+- Chủ dự án: "những cột do phần mềm suy luận thì bôi (xám) không cho chỉnh sửa, chọn danh mục thì danh mục liên quan nó nhảy theo (chọn máy xúc A thì nhảy ĐVQL máy trong excel)". Đảo một phần #549 (trước đó bỏ hết cột tự tính).
+- Sheet danh mục có thêm cột phụ từ cột C (`Item.attrs`, `ExcelCatalogSource`): Số xe → ĐVQL xe + Chủng loại xe (mã); Máy xúc → ĐVQL máy; Nơi nhận tải → Nhóm vỉa; Chủng loại hàng → Nhóm hàng + Phân loại (Than/Đất).
+- Cột tự tính = công thức INDEX/MATCH theo mã ở ô chọn cùng dòng, ghi cả ~1000 dòng trống (`ExcelCatalogDropdowns.lookupColumn/formulaColumn`); nền xám, tiêu đề xám 7F7F7F, khóa gõ bằng kiểm tra dữ liệu luôn sai (như Mã chuyến). Nhóm tầng = bậc 15 m (công thức giống `floorGroup`).
+- VT thêm sau Thẻ lương: Nhân viên, ĐVQL xe, ĐVQL máy, Nhóm tầng nhận tải, Chủng loại xe, Nhóm vỉa, Nhóm hàng. KT: Nhóm tầng xúc (sau Tầng xúc) + Phân loại, Mô hình, Tỷ trọng, Tổng m3, Tổng tấn, Chủng loại xe, ĐVQL xe, ĐVQL máy. Mô hình/Tỷ trọng/Tổng KT là GIÁ TRỊ lúc tải xuống (phụ thuộc kỳ mô hình/tỷ trọng, `ExcavationTripMetricsService`), không nhảy theo ô chọn; dòng mới để trống.
+- `ExcelImportSupport.read` bỏ qua các cột tự tính (`DERIVED_COLUMNS`) — công thức chưa tính (file chưa mở bằng Excel) đọc ra "0" sẽ làm dòng trống thành dòng có dữ liệu. Bật `setForceFormulaRecalculation`.
+- Kiểm thử: BE 359 (có test tính công thức bằng FormulaEvaluator: máy xúc → ĐVQL, nhóm tầng 40→30, -5→-15), DB test qua.

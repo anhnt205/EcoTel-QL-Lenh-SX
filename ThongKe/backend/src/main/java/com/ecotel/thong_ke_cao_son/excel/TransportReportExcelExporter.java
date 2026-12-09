@@ -33,6 +33,8 @@ public class TransportReportExcelExporter {
             "Nâng tải bình quân", "KL qua cân (tấn)", "Mức tải", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi",
             "Ca xe", "Xe bổ túc", "Ngày mưa",
             "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương",
+            // cột PHẦN MỀM TỰ TÍNH (tô xám, khóa gõ) theo thứ tự bảng trên màn hình — 2026-12-09
+            "Nhân viên", "ĐVQL xe", "ĐVQL máy", "Nhóm tầng nhận tải", "Chủng loại xe", "Nhóm vỉa", "Nhóm hàng",
             // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
@@ -47,8 +49,37 @@ public class TransportReportExcelExporter {
             14, 14, 14, 14, 14, 10,
             8, 10, 10,
             14, 14, 12, 14,
+            22, 14, 14, 14, 14, 14, 18,
             12
     };
+
+    /** Cột phần mềm tự tính (tô xám, khóa gõ). */
+    static boolean isDerived(String field) {
+        return DERIVED.contains(field);
+    }
+
+    static final java.util.Set<String> DERIVED = java.util.Set.of("Nhân viên", "ĐVQL xe", "ĐVQL máy", "Nhóm tầng nhận tải", "Chủng loại xe",
+            "Nhóm vỉa", "Nhóm hàng", "Nhóm tầng xúc", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn");
+
+    static final byte[] DERIVED_HEADER_RGB = {(byte) 0x7F, (byte) 0x7F, (byte) 0x7F};
+
+    static String columnLetter(int col) {
+        return org.apache.poi.ss.util.CellReference.convertNumToColString(col);
+    }
+
+    /** Nhóm tầng = bậc 15 m của tầng (công thức Excel gốc, như ExcavationTripMetricsService.floorGroup): trống nếu tầng không phải số. */
+    static String floorGroupFormula(String cell) {
+        return "IFERROR(IF(VALUE(" + cell + ")<0,-1+TRUNC((VALUE(" + cell + ")+1)/15),TRUNC(VALUE(" + cell + ")/15))*15,\"\")";
+    }
+
+    /** Ô tự tính: kiểu dữ liệu + nền xám nhạt. */
+    static CellStyle buildDerivedStyle(Workbook workbook, CellStyle base) {
+        CellStyle style = workbook.createCellStyle();
+        style.cloneStyleFrom(base);
+        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        return style;
+    }
 
     private static int col(String header) {
         for (int i = 0; i < FIELDS.length; i++) if (FIELDS[i].equals(header)) return i;
@@ -118,13 +149,15 @@ public class TransportReportExcelExporter {
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);          // Text + border — dùng cho cell có dữ liệu
+            CellStyle derivedHeaderStyle = buildHeaderStyle(workbook, DERIVED_HEADER_RGB);
+            CellStyle derivedStyle = buildDerivedStyle(workbook, dataStyle);
 
             Row headerRow = sheet.createRow(0);
             headerRow.setHeightInPoints(32);
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(headerStyle);
+                cell.setCellStyle(isDerived(FIELDS[i]) ? derivedHeaderStyle : headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
@@ -148,13 +181,22 @@ public class TransportReportExcelExporter {
             dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
-            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
+            dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last, "ĐVQL xe", "Chủng loại xe");
             dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
-            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
-            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last);
+            dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last, "ĐVQL máy");
+            dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last, "Nhóm vỉa");
             dd.add("Nơi dỡ tải", COL_UNLOADING, catalogs.unloadingPoints(), last);
-            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
+            dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last, "Nhóm hàng", "Phân loại");
             dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
+            // 2026-12-09 (chủ dự án: "những cột do phần mềm suy luận thì bôi xám không cho chỉnh sửa, chọn danh mục thì danh mục liên quan nhảy theo")
+            dd.lookupColumn(col("Nhân viên"), "Số thẻ lương", 1, COL_SALARY, last, derivedStyle);
+            dd.lookupColumn(col("ĐVQL xe"), "Số xe", 2, COL_VEHICLE, last, derivedStyle);
+            dd.lookupColumn(col("Chủng loại xe"), "Số xe", 3, COL_VEHICLE, last, derivedStyle);
+            dd.lookupColumn(col("ĐVQL máy"), "Máy xúc", 2, COL_EXCAVATOR, last, derivedStyle);
+            dd.lookupColumn(col("Nhóm vỉa"), "Nơi nhận tải", 2, COL_RECEIVING, last, derivedStyle);
+            dd.lookupColumn(col("Nhóm hàng"), "Chủng loại hàng", 2, COL_CARGO, last, derivedStyle);
+            dd.formulaColumn(col("Nhóm tầng nhận tải"), floorGroupFormula(columnLetter(col("Tầng nhận tải")) + "{r}"), last, derivedStyle);
+            workbook.setForceFormulaRecalculation(true);
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
             ExcelImportSupport.writeExportedCodes(workbook, "VT", written);
 

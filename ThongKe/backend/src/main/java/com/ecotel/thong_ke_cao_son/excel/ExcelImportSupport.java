@@ -51,6 +51,10 @@ public final class ExcelImportSupport {
         });
     }
 
+    /** Cột TỰ TÍNH của file tải xuống (tô xám): bộ nhập bỏ qua — giá trị công thức không phải dữ liệu người dùng nhập. */
+    private static final Set<String> DERIVED_COLUMNS = Set.of("nhân viên", "đvql xe", "đvql máy", "nhóm tầng nhận tải", "chủng loại xe",
+            "nhóm vỉa", "nhóm hàng", "nhóm tầng xúc", "phân loại", "mô hình", "tỷ trọng", "tổng m3", "tổng tấn");
+
     /** Tiêu đề hiện trong file cho cột có tên gốc {@code original}. */
     public static String screenLabel(String original) {
         return SCREEN_LABEL.getOrDefault(original, original);
@@ -182,6 +186,7 @@ public final class ExcelImportSupport {
                 if (row == null) continue;
                 Map<String, String> values = new HashMap<>();
                 for (Map.Entry<String, Integer> e : columns.entrySet()) {
+                    if (DERIVED_COLUMNS.contains(e.getKey())) continue; // cột phần mềm tự tính: công thức Excel, không phải dữ liệu nhập
                     Cell cell = row.getCell(e.getValue());
                     if (cell == null) continue;
                     String v = cellText(cell, formatter);
