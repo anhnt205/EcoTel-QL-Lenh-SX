@@ -83,7 +83,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(v.fields.map((f) => f.label)).toEqual([
       "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Khu vực xúc", "Vị trí xuất", "Vị trí nhập",
       "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập", "Trừ vơi (m3)", "KL qua cân/TĐ (tấn)",
-      "Chủng loại xe", "Mô hình", "Tỷ trọng (QA)", "Tỷ trọng (Không QA)", "Tổng m3", "Tổng tấn (QA)", "Trọng tải TT", "ĐVQL xe", "ĐVQL máy",
+      "Chủng loại xe", "Mô hình", "Tỷ trọng (QA)", "Tỷ trọng (Không QA)", "Tổng m3", "Tổng tấn (QA)", "Tấn (TT)", "Trọng tải TT", "ĐVQL xe", "ĐVQL máy",
     ]);
     const src = Object.fromEntries(v.fields.filter((f) => f.source).map((f) => [f.key, f.source]));
     expect(src).toMatchObject({ fromPoint: "receivingPoints", toPoint: "unloadingPoints", excavator: "excavators", vehicleNo: "vehicles" });
@@ -169,16 +169,16 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(hasComputed(v)).toBe(true);
     expect(hasComputed(KHOAN_CONFIG)).toBe(false);
     const flags = Object.fromEntries(buildColumns(v).map((c) => [c.key, !!c.derived]));
-    expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: true, tripCount: false, deductM3: false });
+    expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: true, tonTt: true, tripCount: false, deductM3: false });
     const r = newRow(v, { year: "2026", month: "12", day: "10", cargoType: "THAN-A", vehicleNo: "473", tripCount: "8", deductM3: "3,5" });
-    expect(deriveRequestOf(r)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5 });
+    expect(deriveRequestOf(r)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5, weighedTon: null });
     expect(deriveSigOf(newRow(v, {}))).toBe(""); // dòng trống: không gọi máy chủ
     const sig = deriveSigOf(r);
     expect(deriveSigOf({ ...r, model: "99", note: "x" })).toBe(sig); // ô đầu ra / ghi chú không đổi chữ ký
     expect(deriveSigOf({ ...r, tripCount: "9" })).not.toBe(sig);
-    const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100, loadTt: 17.5 });
-    expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100", loadTt: "17.5" });
-    expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100, loadTt: 17.5 })).toBe(filled); // không đổi → cùng đối tượng
+    const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100, loadTt: 17.5, tonTt: 140 });
+    expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100", loadTt: "17.5", tonTt: "140" });
+    expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100, loadTt: 17.5, tonTt: 140 })).toBe(filled); // không đổi → cùng đối tượng
     expect(applyComputed(v, filled, undefined)).toMatchObject({ model: "", totalTonQa: "" });
   });
 

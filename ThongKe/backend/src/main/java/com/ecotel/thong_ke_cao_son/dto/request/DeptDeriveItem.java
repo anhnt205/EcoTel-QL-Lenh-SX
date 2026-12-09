@@ -14,5 +14,6 @@ public record DeptDeriveItem(
         String excavator,
         String excavationArea,
         Integer tripCount,
-        BigDecimal deduction) {
+        BigDecimal deduction,
+        BigDecimal weighedTon) {
 }

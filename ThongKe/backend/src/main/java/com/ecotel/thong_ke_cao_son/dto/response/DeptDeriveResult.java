@@ -11,9 +11,10 @@ public record DeptDeriveResult(
         BigDecimal totalM3,
         BigDecimal totalTonQa,
         BigDecimal loadTt,
+        BigDecimal tonTt,
         List<String> warnings) {
 
     public static DeptDeriveResult empty() {
-        return new DeptDeriveResult(null, null, null, null, null, null, List.of());
+        return new DeptDeriveResult(null, null, null, null, null, null, null, List.of());
     }
 }

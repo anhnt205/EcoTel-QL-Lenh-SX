@@ -134,8 +134,11 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "model", label: "Mô hình", type: "number", width: 100, computed: true },
         { key: "densityQa", label: "Tỷ trọng (QA)", type: "number", width: 120, computed: true },
         { key: "densityNoQa", label: "Tỷ trọng (Không QA)", type: "number", width: 150, computed: true },
+        // Tổng m3: KL qua cân > 0 → KL qua cân ÷ Tỷ trọng (QA); không thì Mô hình × Số chuyến − Trừ vơi (2026-12-10, chủ dự án) — máy chủ tính
         { key: "totalM3", label: "Tổng m3", type: "number", width: 110, computed: true },
         { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130, computed: true },
+        // Tấn (TT) = KL qua cân (tấn) nếu khác 0, còn = 0 thì Mô hình × Tỷ trọng × Số chuyến (2026-12-10, chủ dự án) — máy chủ tính
+        { key: "tonTt", label: "Tấn (TT)", type: "number", width: 110, computed: true },
         { key: "loadTt", label: "Trọng tải TT", type: "number", width: 120, computed: true }, // = Mô hình × Tỷ trọng (2026-12-10)
         { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120, deriveFrom: { field: "vehicleNo", link: "departmentName" } },
         { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120, deriveFrom: { field: "excavator", link: "departmentName" } },

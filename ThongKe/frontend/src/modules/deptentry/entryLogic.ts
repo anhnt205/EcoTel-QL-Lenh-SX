@@ -215,7 +215,7 @@ export function overrideDerived(config: EntryConfig, maps: DeriveMaps, row: Dept
 
 // ── Ô tính ở máy chủ (EntryField.computed) ──────────────────────────────────────────────────────────────────────
 /** Khoá các ô máy chủ tính — trùng tên với trường của DeptDeriveResult ở máy chủ. */
-export const COMPUTED_KEYS = ["model", "densityQa", "densityNoQa", "totalM3", "totalTonQa", "loadTt"] as const;
+export const COMPUTED_KEYS = ["model", "densityQa", "densityNoQa", "totalM3", "totalTonQa", "loadTt", "tonTt"] as const;
 export const hasComputed = (config: EntryConfig) => config.fields.some((f) => f.computed);
 
 /** Yêu cầu tính của một dòng (khớp DeptDeriveItem ở máy chủ). Số chuyến / Trừ vơi không đọc được thì bỏ. */
@@ -227,6 +227,8 @@ export interface DeriveRequestItem {
   excavationArea: string;
   tripCount: number | null;
   deduction: number | null;
+  /** KL qua cân/TĐ (tấn) — Tấn (TT) lấy nó nếu khác 0 */
+  weighedTon: number | null;
 }
 const numOrNull = (s: string | undefined) => {
   const t = (s ?? "").trim().replace(/,/g, ".");
@@ -241,6 +243,7 @@ export function deriveRequestOf(r: DeptRow): DeriveRequestItem {
     excavationArea: (r.excavationArea ?? "").trim(),
     tripCount: numOrNull(r.tripCount),
     deduction: numOrNull(r.deductM3),
+    weighedTon: numOrNull(r.weighedTon),
   };
 }
 /** Chữ ký đầu vào: đổi thì phải tính lại. Dòng chưa có gì để tính = "" (không gọi máy chủ). */

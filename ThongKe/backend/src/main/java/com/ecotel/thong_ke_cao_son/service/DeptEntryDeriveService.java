@@ -77,7 +77,27 @@ public class DeptEntryDeriveService {
             BigDecimal density = qa != null ? qa : noQa;
             BigDecimal loadTt = m.getModel() == null || density == null ? null
                     : m.getModel().multiply(density).setScale(3, java.math.RoundingMode.HALF_UP);
-            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), loadTt,
+            // 2026-12-10 (chủ dự án): Tấn (TT) = KL qua cân (tấn) nếu khác 0; =0 hoặc trống thì = Mô hình × Tỷ trọng × Số chuyến
+            BigDecimal tonTt;
+            if (it.weighedTon() != null && it.weighedTon().signum() != 0) {
+                tonTt = it.weighedTon().setScale(3, java.math.RoundingMode.HALF_UP);
+            } else if (m.getModel() == null || density == null || it.tripCount() == null) {
+                tonTt = null;
+            } else {
+                tonTt = m.getModel().multiply(density).multiply(BigDecimal.valueOf(it.tripCount())).setScale(3, java.math.RoundingMode.HALF_UP);
+            }
+            // 2026-12-10 (chủ dự án, thay công thức Tổng m3 "chỉ hàng Đất" của Vận tải cho Sàng tuyển): KL qua cân > 0 → m3 = KL qua cân ÷ Tỷ trọng (QA);
+            // không thì m3 = Mô hình × Số chuyến − Trừ vơi (m3). Chỉ Tỷ trọng (QA) — thiếu thì để trống, không thay bằng Không QA.
+            BigDecimal totalM3;
+            if (it.weighedTon() != null && it.weighedTon().signum() > 0) {
+                totalM3 = qa == null || qa.signum() == 0 ? null : it.weighedTon().divide(qa, 3, java.math.RoundingMode.HALF_UP);
+            } else if (m.getModel() == null || it.tripCount() == null) {
+                totalM3 = null;
+            } else {
+                BigDecimal gross = m.getModel().multiply(BigDecimal.valueOf(it.tripCount()));
+                totalM3 = (it.deduction() == null ? gross : gross.subtract(it.deduction())).setScale(3, java.math.RoundingMode.HALF_UP);
+            }
+            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, totalM3, m.getTotalTon(), loadTt, tonTt,
                     List.copyOf(m.getWarnings())));
         }
         return out;
