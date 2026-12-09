@@ -1,6 +1,6 @@
 // Chạy bằng `npx vitest run --globals`; dùng describe/it/expect toàn cục nên `tsc` của frontend không cần thư viện vitest.
 
-import { openWithAutoLogin, parseOrigins, waitForCredentials, wantsAutoLogin } from "./autoLogin";
+import { openForUser, openWithAutoLogin, parseOrigins, waitForCredentials, wantsAutoLogin } from "./autoLogin";
 
 /** hàm giả ghi lại các lần gọi */
 const spy = (result?: unknown) => {
@@ -52,6 +52,35 @@ describe("tự đăng nhập — bên gửi", () => {
     openWithAutoLogin(TARGET, "  ", win);
     expect(win.open.calls).toEqual([[TARGET, "_blank", "noopener,noreferrer"]]);
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe("tự đăng nhập — theo người đang dùng", () => {
+  const sent = (target: "thongke" | "thietbi", user: any) => {
+    const { win, child, emit } = fakeWindow();
+    openForUser(target, TARGET, user, win);
+    emit({ origin: TARGET, source: child, data: { type: "ecotel-autologin-ready" } });
+    return child.postMessage.calls.map((c) => c[0]);
+  };
+
+  it("admin: Thống kê vào bằng admin / tcs@2025", () => {
+    expect(sent("thongke", { username: "admin", salaryCode: "1" })).toEqual([{ type: "ecotel-autologin", username: "admin", password: "tcs@2025" }]);
+  });
+  it("admin: Quản lý thiết bị vào bằng admin / admin (không dùng số thẻ lương)", () => {
+    expect(sent("thietbi", { username: "Admin ", salaryCode: "1" })).toEqual([{ type: "ecotel-autologin", username: "admin", password: "admin" }]);
+  });
+  it("người khác giữ nguyên như cũ: tên đăng nhập / số thẻ lương + 123456", () => {
+    const u = { username: "pxvt4_anh9244", salaryCode: "9244" };
+    expect(sent("thongke", u)).toEqual([{ type: "ecotel-autologin", username: "pxvt4_anh9244", password: "123456" }]);
+    expect(sent("thietbi", u)).toEqual([{ type: "ecotel-autologin", username: "9244", password: "123456" }]);
+  });
+  it("tài khoản chỉ có chữ admin trong tên (vd admin2) không bị coi là admin", () => {
+    expect(sent("thongke", { username: "admin2" })).toEqual([{ type: "ecotel-autologin", username: "admin2", password: "123456" }]);
+  });
+  it("chưa đăng nhập / không có tên thì mở thường", () => {
+    const { win } = fakeWindow();
+    openForUser("thietbi", TARGET, null, win);
+    expect(win.open.calls).toEqual([[TARGET, "_blank", "noopener,noreferrer"]]);
   });
 });
 
