@@ -1,7 +1,8 @@
 // Các khối giao diện 3D của Bảng điều hành (màn hình phòng điều khiển): nền mỏ, khối "máy xúc", khối "xe vận tải" có ảnh nổi
 // và bảng đơn vị. Chỉ là giao diện — số liệu tính ở boardSummary.ts, dữ liệu lấy ở ExcavatorBoard.tsx.
 import React from 'react';
-import { Box, Tooltip, Typography } from '@mui/material';
+import { Box, Dialog, IconButton, Tooltip, Typography } from '@mui/material';
+import { CloseFullscreen, OpenInFull } from '@mui/icons-material';
 import { Palette, useOverviewTheme } from './overviewTheme';
 import { excavatorState, Output, UnitGroup, VehicleTypeRow } from './boardSummary';
 import { BoardExcavator, coalText, fmt, IMG, kindColors, landText, SANS } from './boardTypes';
@@ -15,6 +16,7 @@ export const slabSx = (p: Palette) => {
         : ['inset 0 1px 0 rgba(255,255,255,.9)', '0 1px 0 rgba(234,106,10,.35)', '0 2px 0 rgba(200,100,20,.28)', '0 3px 0 rgba(150,80,20,.22)', '0 16px 28px rgba(15,23,42,.16)'];
     return {
         position: 'relative',
+        flex: '1 1 auto', // trong hộp mở rộng toàn màn hình thì khối lấp kín chiều cao
         minWidth: 0,
         minHeight: 0,
         display: 'flex',
@@ -56,13 +58,42 @@ export function Backdrop() {
     );
 }
 
-function SlabHeader({ title, right }: { title: string; right?: React.ReactNode }) {
+/** Trạng thái mở rộng của một khối, truyền cho khối vẽ bên trong. */
+interface ExpandProps { expanded?: boolean; onToggle?: () => void }
+
+/** Bọc một khối: nút ở góc khối mở nó ra toàn màn hình (Esc hoặc nút thu nhỏ để đóng). */
+function Expandable({ render }: { render: (x: Required<ExpandProps>) => React.ReactNode }) {
+    const { p } = useOverviewTheme();
+    const [open, setOpen] = React.useState(false);
+    const toggle = React.useCallback(() => setOpen((v) => !v), []);
+    return (
+        <>
+            {render({ expanded: false, onToggle: toggle })}
+            <Dialog
+                open={open}
+                fullScreen
+                onClose={() => setOpen(false)}
+                PaperProps={{ sx: { bgcolor: p.mode === 'dark' ? '#0b0807' : '#eef2f6', backgroundImage: 'none', p: 1.5, display: 'flex', flexDirection: 'column' } }}
+            >
+                {/* toàn màn hình thì phóng chữ/số lên cho đứng xa vẫn đọc được */}
+                <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', zoom: 1.3 }}>{render({ expanded: true, onToggle: toggle })}</Box>
+            </Dialog>
+        </>
+    );
+}
+
+function SlabHeader({ title, right, expanded, onToggle }: { title: string; right?: React.ReactNode } & ExpandProps) {
     const { p } = useOverviewTheme();
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.9, borderBottom: `2px solid ${p.accent}`, background: p.cardSolid, flex: 'none', position: 'relative' }}>
             <Box sx={{ width: 4, alignSelf: 'stretch', borderRadius: 2, bgcolor: p.accent, boxShadow: `0 0 10px ${p.accent}` }} />
             <Typography noWrap sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 14.5, letterSpacing: '.09em', textTransform: 'uppercase', color: p.ink, flex: 1, minWidth: 0 }}>{title}</Typography>
             {right && <Typography component="div" sx={{ fontFamily: SANS, fontSize: 12.5, color: p.soft, whiteSpace: 'nowrap' }}>{right}</Typography>}
+            {onToggle && (
+                <IconButton size="small" onClick={onToggle} aria-label={expanded ? 'Thu nhỏ' : 'Mở rộng toàn màn hình'} title={expanded ? 'Thu nhỏ (Esc)' : 'Mở rộng toàn màn hình'} sx={{ color: p.soft, '&:hover': { color: p.accent }, p: 0.5 }}>
+                    {expanded ? <CloseFullscreen sx={{ fontSize: 18 }} /> : <OpenInFull sx={{ fontSize: 18 }} />}
+                </IconButton>
+            )}
         </Box>
     );
 }
@@ -106,9 +137,8 @@ function Rail({ side, image, photo, big, caption, children }: { side: 'left' | '
                     alt=""
                     draggable={false}
                     sx={{
-                        maxWidth: '100%',
-                        maxHeight: '100%',
-                        objectFit: 'contain',
+                        // ảnh chụp: lấp kín cùng một khung ở cả hai cột → ảnh máy xúc và ảnh xe tải cùng cỡ
+                        ...(photo ? { width: '100%', height: '100%', objectFit: 'cover' } : { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }),
                         userSelect: 'none',
                         borderRadius: photo ? '12px' : 0,
                         // ảnh chụp có nền → mờ dần ra mép để hoà vào khối
@@ -118,10 +148,10 @@ function Rail({ side, image, photo, big, caption, children }: { side: 'left' | '
             </Box>
             <Box sx={{ textAlign: 'center', lineHeight: 1 }}>
                 <Typography sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 'clamp(34px, 5.6vh, 64px)', lineHeight: 1, color: p.centerBig }}>{big}</Typography>
-                <Typography sx={{ fontFamily: SANS, fontSize: 10.5, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: p.muted, mt: 0.6 }}>{caption}</Typography>
+                {/* luôn chiếm 2 dòng để hai cột ảnh cao bằng nhau dù chú thích dài hay ngắn */}
+                <Typography sx={{ fontFamily: SANS, fontSize: 10.5, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: p.muted, mt: 0.6, minHeight: '2.5em' }}>{caption}</Typography>
             </Box>
-            <Box sx={{ width: '100%', display: 'grid', gridTemplateColumns: `repeat(${React.Children.count(children)}, minmax(0, 1fr))`,
-                flex: 'none', gap: 0.6 }}>{children}</Box>
+            <Box sx={{ width: '100%', display: 'grid', gridTemplateColumns: `repeat(${React.Children.count(children)}, minmax(0, 1fr))`, flex: 'none', gap: 0.6, minHeight: 60 }}>{children}</Box>
         </Box>
     );
 }
@@ -171,14 +201,16 @@ const ScrollBody = ({ children }: { children: React.ReactNode }) => (
 const headRow = (p: Palette, cols: object) => ({ ...ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', position: 'sticky', top: 0, zIndex: 1, background: p.mode === 'dark' ? 'rgba(14,11,9,.96)' : 'rgba(244,247,250,.97)', borderBottom: `1px solid ${p.hudBorder}` } as const);
 
 /** Khối 1: có bao nhiêu máy xúc; mỗi máy xúc ở đâu, cho bao nhiêu xe vận tải, sản lượng Đất / Than. */
-export function ExcavatorPanel({ rows, land, coal }: { rows: BoardExcavator[]; land: Output; coal: Output }) {
+interface ExcavatorPanelProps { rows: BoardExcavator[]; land: Output; coal: Output }
+export const ExcavatorPanel = (props: ExcavatorPanelProps) => <Expandable render={(x) => <ExcavatorSlab {...props} {...x} />} />;
+function ExcavatorSlab({ rows, land, coal, expanded, onToggle }: ExcavatorPanelProps & ExpandProps) {
     const { p } = useOverviewTheme();
     const k = kindColors(p);
     const max = Math.max(0, ...rows.map((e) => e.cubicMeter));
     const running = rows.filter((e) => excavatorState(e) === 'running').length;
     return (
         <Box sx={slabSx(p)}>
-            <SlabHeader title="Máy xúc" right={<Legend />} />
+            <SlabHeader title="Máy xúc" right={<Legend />} expanded={expanded} onToggle={onToggle} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
                 <Rail side="left" image={IMG.excavator} photo big={String(rows.length)} caption={`máy xúc · ${running} đang chạy`}>
                     <Tile color={k.land} label="Đất" value={landText(land)} sub={`${fmt(land.trips, 0)} chuyến`} />
@@ -214,13 +246,15 @@ export function ExcavatorPanel({ rows, land, coal }: { rows: BoardExcavator[]; l
 }
 
 /** Khối 2: tổng số xe vận tải; mỗi chủng loại bao nhiêu con, chở bao nhiêu Đất / Than. */
-export function VehiclePanel({ rows, total, active, trips }: { rows: VehicleTypeRow[]; total: number; active: number; trips: number }) {
+interface VehiclePanelProps { rows: VehicleTypeRow[]; total: number; active: number; trips: number }
+export const VehiclePanel = (props: VehiclePanelProps) => <Expandable render={(x) => <VehicleSlab {...props} {...x} />} />;
+function VehicleSlab({ rows, total, active, trips, expanded, onToggle }: VehiclePanelProps & ExpandProps) {
     const { p } = useOverviewTheme();
     const k = kindColors(p);
     const max = Math.max(0, ...rows.map((r) => r.cubicMeter));
     return (
         <Box sx={slabSx(p)}>
-            <SlabHeader title="Xe vận tải" right={<Legend />} />
+            <SlabHeader title="Xe vận tải" right={<Legend />} expanded={expanded} onToggle={onToggle} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
                 <ScrollBody>
                     <Box sx={headRow(p, VT_COLS)}>
@@ -246,7 +280,9 @@ export function VehiclePanel({ rows, total, active, trips }: { rows: VehicleType
 }
 
 /** Khối 3: một đơn vị phân xưởng — bao nhiêu máy; rê chuột vào máy để xem máy đó đang xúc cho những xe nào. */
-export function UnitPanel({ group }: { group: UnitGroup<BoardExcavator> }) {
+interface UnitPanelProps { group: UnitGroup<BoardExcavator> }
+export const UnitPanel = (props: UnitPanelProps) => <Expandable render={(x) => <UnitSlab {...props} {...x} />} />;
+function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
     const { p } = useOverviewTheme();
     const k = kindColors(p);
     const vehicles = new Set(group.excavators.flatMap((e) => e.vehicles.map((v) => v.id))).size;
@@ -259,6 +295,8 @@ export function UnitPanel({ group }: { group: UnitGroup<BoardExcavator> }) {
         <Box sx={slabSx(p)}>
             <SlabHeader
                 title={group.label}
+                expanded={expanded}
+                onToggle={onToggle}
                 right={
                     <>
                         <b style={{ color: p.ink }}>{group.excavators.length}</b> máy · <b style={{ color: p.order[1] }}>{running}</b> chạy · <b style={{ color: p.ink }}>{vehicles}</b> xe VT
