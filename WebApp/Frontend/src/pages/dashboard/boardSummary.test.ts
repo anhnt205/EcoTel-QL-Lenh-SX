@@ -1,4 +1,4 @@
-import { excavatorState, groupByUnit, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
+import { excavatorState, groupByUnit, subgroupByDepartment, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
 
 const Z = { trips: 0, cubicMeter: 0, ton: 0 };
 const v = (id: string, model: string, trips = 0, m3 = 0): SumVehicle => ({ id, model, trips, cubicMeter: m3, ton: 0 });
@@ -48,6 +48,18 @@ describe('gom máy xúc theo đơn vị', () => {
         const [g] = groupByUnit([ex('1', 'P18', 'CTKT2', [v('a', 'x')]), ex('2', 'P25', 'CTKT3', []), ex('3', 'P27', 'CTKT1', [v('b', 'x')]), ex('4', 'P29', 'CTKT1', [v('c', 'x'), v('d', 'x')])]);
         expect(g.excavators.map((e) => e.code)).toEqual(['P29', 'P27', 'P18', 'P25']);
     });
+});
+
+describe('cây công trường / phân xưởng trong bảng đơn vị', () => {
+    it('chia theo mã công trường (CTKT1, CTKT2, CTKT3), giữ thứ tự máy; máy chưa có đơn vị xuống cuối', () => {
+        const nodes = subgroupByDepartment([ex('1', 'P25', 'CTKT3', []), ex('2', 'X', null, []), ex('3', 'P27', 'CTKT1', []), ex('4', 'P29', 'CTKT1', []), ex('5', 'P18', 'CTKT2', [])]);
+        expect(nodes.map((n) => [n.code, n.excavators.map((e) => e.code)])).toEqual([['CTKT1', ['P27', 'P29']], ['CTKT2', ['P18']], ['CTKT3', ['P25']], ['Chưa rõ', ['X']]]);
+    });
+    it('mã số xếp theo số (CTKT2 trước CTKT10)', () => {
+        const nodes = subgroupByDepartment([ex('1', 'a', 'CTKT10', []), ex('2', 'b', 'CTKT2', [])]);
+        expect(nodes.map((n) => n.code)).toEqual(['CTKT2', 'CTKT10']);
+    });
+    it('một công trường duy nhất → một nhánh', () => expect(subgroupByDepartment([ex('1', 'a', 'STTT', []), ex('2', 'b', 'STTT', [])])).toHaveLength(1));
 });
 
 describe('trạng thái máy xúc', () => {

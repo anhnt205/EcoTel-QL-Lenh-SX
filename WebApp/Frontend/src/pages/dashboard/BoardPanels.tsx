@@ -2,9 +2,9 @@
 // và bảng đơn vị. Chỉ là giao diện — số liệu tính ở boardSummary.ts, dữ liệu lấy ở ExcavatorBoard.tsx.
 import React from 'react';
 import { Box, Dialog, IconButton, Tooltip, Typography } from '@mui/material';
-import { CloseFullscreen, OpenInFull } from '@mui/icons-material';
+import { CloseFullscreen, ExpandMore, ChevronRight, OpenInFull } from '@mui/icons-material';
 import { Palette, useOverviewTheme } from './overviewTheme';
-import { excavatorState, Output, UnitGroup, VehicleTypeRow } from './boardSummary';
+import { excavatorState, Output, subgroupByDepartment, UnitGroup, VehicleTypeRow } from './boardSummary';
 import { BoardExcavator, coalText, fmt, IMG, kindColors, landText, SANS } from './boardTypes';
 import { ExcavatorCard } from './BoardCard';
 
@@ -312,15 +312,18 @@ function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
     const coalTon = group.excavators.reduce((s, e) => s + (e.coal?.ton ?? 0), 0);
     const coalM3 = group.excavators.reduce((s, e) => s + (e.coal?.cubicMeter ?? 0), 0);
     const hasKinds = group.excavators.some((e) => e.land || e.coal);
-    const { selected, select } = useSelected(group.excavators);
-    const list = (
-        <ScrollBody>
-            {group.excavators.map((e) => {
+    // dạng cây: công trường / phân xưởng (CTKT1, CTKT2...) là nhánh, máy xúc là lá. Bảng chỉ có một công trường thì liệt kê thẳng.
+    const nodes = React.useMemo(() => subgroupByDepartment(group.excavators), [group.excavators]);
+    const tree = nodes.length > 1;
+    const [folded, setFolded] = React.useState<Set<string>>(() => new Set());
+    const toggleNode = (key: string) => setFolded((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; });
+    const { selected, select } = useSelected(React.useMemo(() => nodes.flatMap((n) => n.excavators), [nodes]));
+    const machine = (e: BoardExcavator, nested: boolean) => {
                 const on = excavatorState(e) === 'running';
                 const row = (
-                    <Box onClick={expanded ? () => select(e.id) : undefined} sx={{ display: 'flex', alignItems: 'center', gap: 0.9, px: 1.5, py: 0.55, fontFamily: SANS, fontSize: 13, color: p.ink, cursor: expanded ? 'pointer' : 'default', bgcolor: expanded && selected?.id === e.id ? p.track : undefined, borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, '&:hover': { bgcolor: p.track } }}>
+                    <Box onClick={expanded ? () => select(e.id) : undefined} sx={{ display: 'flex', alignItems: 'center', gap: 0.9, pl: nested ? 4 : 1.5, pr: 1.5, py: 0.55, fontFamily: SANS, fontSize: 13, color: p.ink, cursor: expanded ? 'pointer' : 'default', bgcolor: expanded && selected?.id === e.id ? p.track : undefined, borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, '&:hover': { bgcolor: p.track } }}>
                         <Box title={on ? 'Đang chạy' : 'Chưa chạy'} sx={{ width: 9, height: 9, borderRadius: '50%', flex: 'none', bgcolor: on ? p.order[1] : p.order[0], boxShadow: on ? `0 0 8px ${p.order[1]}` : 'none' }} />
-                        <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
+                        <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{!nested && e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
                         <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{e.model}</Typography>
                         <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{e.activeCount}/{e.vehicleCount} xe VT</Box>
                         <Box component="span" sx={{ fontWeight: 800, minWidth: 66, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmt(e.cubicMeter, 0)} m³</Box>
@@ -342,7 +345,36 @@ function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
                         {row}
                     </Tooltip>
                 );
-            })}
+    };
+    const list = (
+        <ScrollBody>
+            {tree
+                ? nodes.map((n) => {
+                      const open = !folded.has(n.key);
+                      const nRun = n.excavators.filter((e) => excavatorState(e) === 'running').length;
+                      const nVeh = new Set(n.excavators.flatMap((e) => e.vehicles.map((v) => v.id))).size;
+                      return (
+                          <React.Fragment key={n.key || 'none'}>
+                              <Box
+                                  onClick={() => toggleNode(n.key)}
+                                  role="button"
+                                  aria-expanded={open}
+                                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 1, py: 0.6, fontFamily: SANS, fontSize: 13, color: p.ink, cursor: 'pointer', position: 'sticky', top: 0, zIndex: 1, bgcolor: p.mode === 'dark' ? 'rgba(30,22,15,.97)' : 'rgba(232,238,245,.98)', borderBottom: `1px solid ${p.hudBorder}`, '&:hover': { bgcolor: p.track } }}
+                              >
+                                  {open ? <ExpandMore sx={{ fontSize: 20, color: p.accent }} /> : <ChevronRight sx={{ fontSize: 20, color: p.accent }} />}
+                                  <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{n.code}</Box>
+                                  {n.name && n.name !== n.code && <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{n.name}</Typography>}
+                                  {(!n.name || n.name === n.code) && <Box sx={{ flex: 1 }} />}
+                                  <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                                      <b style={{ color: p.ink }}>{n.excavators.length}</b> máy · <b style={{ color: p.order[1] }}>{nRun}</b> chạy · <b style={{ color: p.ink }}>{nVeh}</b> xe VT
+                                  </Box>
+                                  <Box component="span" sx={{ fontWeight: 800, color: p.ink, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', minWidth: 66, textAlign: 'right' }}>{fmt(n.excavators.reduce((s, e) => s + e.cubicMeter, 0), 0)} m³</Box>
+                              </Box>
+                              {open && n.excavators.map((e) => machine(e, true))}
+                          </React.Fragment>
+                      );
+                  })
+                : group.excavators.map((e) => machine(e, false))}
         </ScrollBody>
     );
     return (
