@@ -1350,3 +1350,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #556 (2026-12-09) Tải lên Vận tải: 3 cột nhiên liệu KHÔNG bắt buộc
 - Chủ dự án: "3 cột nhiên liệu để không bắt buộc nhập". Gỡ `requireFuel` (TransportReportExcelImporter) — cả thêm chuyến mới lẫn sửa chuyến đều chạy khi thiếu NL tồn đầu/cuối/lĩnh (để trống = null, NL sử dụng tính như 0). Chỉ áp cho nhập bằng Excel; form nhập tay không đổi.
 - Kiểm thử: BE 360 qua (test "thiếu NL bị từ chối" đổi thành "thiếu NL vẫn nhận"), DB test qua.
+- 09/12 12:42 đã đẩy main 33d30c3 (tự đăng nhập admin). Web mất ~12:46–12:47, lên lại 12:47:19. Ngay sau khi lên, 1 máy bị 3 lỗi 504 (/api/orders, /api/devices) và vài yêu cầu chậm 10–14 s do Mongo nguội; sau đó về 70–190 ms, tạo/sửa lệnh 201/200 bình thường. Bundle mới có đoạn tự đăng nhập. Chưa thử với tài khoản admin thật.
