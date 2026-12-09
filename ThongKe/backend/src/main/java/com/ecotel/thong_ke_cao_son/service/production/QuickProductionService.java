@@ -132,8 +132,8 @@ public class QuickProductionService {
      */
     /**
      * Thêm 2026-12-09 (chủ dự án: tách Than / Đất, Km bình quân, Nhiên liệu bình quân): {@code kmTripCount} = số chuyến CÓ khai CĐ
-     * toàn tuyến (mẫu số của Km bình quân); {@code vtTonThan/vtFuelThan} = tấn và NL ĐM của các chuyến Vận tải THAN (có tính được
-     * NL), {@code vtM3Dat/vtFuelDat} = m³ và NL ĐM của các chuyến ĐẤT — để trình duyệt chia ra lít/tấn, lít/m³; {@code ktThanTon}
+     * toàn tuyến (mẫu số của Km bình quân); {@code vtTonThan/vtFuelThan} = tấn của các chuyến Vận tải THAN và NL LĨNH của phiếu chia theo số chuyến (đổi 2026-12-09 từ NL ĐM; chỉ tính phiếu đã nhập NL lĩnh),
+     * {@code vtM3Dat/vtFuelDat} = m³ và NL lĩnh phân bổ của các chuyến ĐẤT — để trình duyệt chia ra lít/tấn, lít/m³; {@code ktThanTon}
      * / {@code ktDatM3} = tấn Than và m³ Đất theo bảng KHAI THÁC (cột Tổng tấn / Tổng m3 của form Nhập liệu Khai thác).
      */
     public record DashRow(String productionDate, String shiftName, String vehicleDepartmentName,
@@ -181,6 +181,11 @@ public class QuickProductionService {
         Map<List<String>, BigDecimal[]> sums = new LinkedHashMap<>();
         Map<List<String>, Integer> tripCounts = new HashMap<>();
         Map<List<String>, Integer> kmTrips = new HashMap<>();
+        // tổng Số chuyến (đã phân loại Than/Đất) của từng phiếu — để chia NL lĩnh của phiếu cho các chuyến (một lượt, không O(n²))
+        Map<TransportReport, Long> headerWeight = new IdentityHashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).kind() != null) headerWeight.merge(trips.get(i).getTransportReport(), weightOf(rows.get(i)), Long::sum);
+        }
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             TransportReportTrip t = trips.get(i);
@@ -198,10 +203,15 @@ public class QuickProductionService {
             add(s, 3, t.getTotalRouteDistanceKm() != null && row.trips() != null
                     ? BigDecimal.valueOf(t.getTotalRouteDistanceKm()).multiply(BigDecimal.valueOf(row.trips())) : null);
             add(s, 4, row.fuel());
-            // NL bình quân (2026-12-09): lít/tấn của chuyến THAN, lít/m³ của chuyến ĐẤT — chỉ chuyến đã tính được NL vào mẫu số
-            if (row.fuel() != null) {
-                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, row.fuel()); }
-                else if ("DAT".equals(row.kind())) { add(s, 7, row.m3()); add(s, 8, row.fuel()); }
+            // NL bình quân (2026-12-09, chủ dự án: "Nhiên liệu bình quân = Tổng nhiên liệu lĩnh / sản lượng"; bản cũ chia NL theo ĐM nên
+            // Than = 0 khi chưa có lưới ĐM): lít/tấn của chuyến THAN, lít/m³ của chuyến ĐẤT. Tử số = NL LĨNH của phiếu (ngày-ca-xe) chia cho
+            // các chuyến của phiếu theo số chuyến; mẫu số = sản lượng của đúng các chuyến đó — phiếu chưa nhập NL lĩnh thì không vào cả hai.
+            Double received = t.getTransportReport().getFuelReceived();
+            if (received != null && row.kind() != null) {
+                BigDecimal share = BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
+                        .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(t.getTransportReport(), 1L), 1L)), 6, java.math.RoundingMode.HALF_UP);
+                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); }
+                else { add(s, 7, row.m3()); add(s, 8, share); }
             }
             if (t.getTotalRouteDistanceKm() != null && row.trips() != null) kmTrips.merge(key, row.trips(), Integer::sum);
             tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);
@@ -211,6 +221,10 @@ public class QuickProductionService {
                 tripCounts.get(k), s[0], s[1], s[2], s[3], s[4], kmTrips.getOrDefault(k, 0), s[5], s[6], s[7], s[8],
                 BigDecimal.ZERO, BigDecimal.ZERO)));
         return out;
+    }
+
+    private static long weightOf(Row row) {
+        return row.trips() != null && row.trips() > 0 ? row.trips() : 1;
     }
 
     private static void add(BigDecimal[] s, int i, BigDecimal v) {

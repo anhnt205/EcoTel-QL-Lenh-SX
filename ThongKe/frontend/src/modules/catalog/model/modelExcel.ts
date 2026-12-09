@@ -72,7 +72,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
     { header: H_TO, width: 14, required: true, kind: "date", hint: "Dạng dd/MM/yyyy." },
     { header: H_NOTE, width: 24 },
     ...vehicleCols.map<XlsxColumn>((code) => ({ header: code, kind: "number", width: Math.max(code.length + 2, 12), hint: "Giá trị m3/chuyến; để trống = không khai báo." })),
-    { header: ID_HEADER, info: true, locked: true, width: 10, hint: "Mã hệ thống của dòng đã có — KHÔNG sửa. Để trống = thêm dòng mới." },
+    { header: ID_HEADER, info: true, locked: true, hidden: true, width: 10, hint: "Mã hệ thống của dòng đã có — KHÔNG sửa. Để trống = thêm dòng mới." },
   ];
 
   const body = records.map((r) => [

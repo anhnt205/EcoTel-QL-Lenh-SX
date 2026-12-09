@@ -31,6 +31,8 @@ export interface XlsxColumn {
   locked?: boolean;
   /** Ghi chú hiện khi rê chuột vào tiêu đề. */
   hint?: string;
+  /** Ẩn cột trong file (vẫn nằm trong file để Tải lên đọc được) — 2026-12-09, như cột Mã chuyến của file Khai thác/Vận tải. */
+  hidden?: boolean;
 }
 
 export interface XlsxSheet {
@@ -102,6 +104,9 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
       views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }],
     });
     ws.columns = s.columns.map((c) => ({ width: c.width ?? Math.max(c.header.length + 4, 16) }));
+    s.columns.forEach((c, i) => {
+      if (c.hidden) ws.getColumn(i + 1).hidden = true;
+    });
 
     // Tiêu đề
     const head = ws.getRow(1);

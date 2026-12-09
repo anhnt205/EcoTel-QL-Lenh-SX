@@ -156,6 +156,33 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void dashboardAverageFuelIsFuelReceivedOverOutputNotNorm() {
+        // 2026-12-09 (chủ dự án): "Nhiên liệu bình quân = Tổng nhiên liệu lĩnh / sản lượng" — Than từng = 0 vì bản cũ chia NL theo ĐM
+        LocalDate d = LocalDate.of(2026, 12, 7);
+        TransportReportTrip coal = trip(1, d, 1, "468", 2);
+        TransportReportTrip earth = trip(2, d, 1, "468", 6);
+        earth.setTransportReport(coal.getTransportReport()); // cùng một phiếu (ngày-ca-xe): NL lĩnh 80 chia theo số chuyến 2:6
+        coal.getTransportReport().setFuelReceived(80.0);
+        TransportReportTrip other = trip(3, d, 1, "469", 4); // phiếu khác, chưa nhập NL lĩnh → không vào tử/mẫu số
+        TransportReportTrip bad = trip(4, d, 1, "470", 3);   // chuyến lỗi (chưa phân loại) → không nhận phần NL
+        bad.getTransportReport().setFuelReceived(50.0);
+        when(base.calculate(coal)).thenReturn(TripBaseResult.builder().acceptanceProduct("THAN SX").coal(true)
+                .totalM3(new BigDecimal("10")).totalTon(new BigDecimal("20")).totalTkm(new BigDecimal("1")).build());
+        when(base.calculate(earth)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("30")).totalTon(new BigDecimal("40")).totalTkm(new BigDecimal("1")).build());
+        when(base.calculate(other)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("99")).totalTon(new BigDecimal("99")).totalTkm(new BigDecimal("1")).build());
+        when(base.calculate(bad)).thenThrow(new BadRequestException("thiếu Mô hình"));
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới")); // không có NL theo ĐM vẫn tính được
+        List<TransportReportTrip> trips = List.of(coal, earth, other, bad);
+        QuickProductionService.DashRow r = QuickProductionService.aggregate(trips, service.compute(trips).rows()).get(0);
+        assertEquals(0, new BigDecimal("20").compareTo(r.vtTonThan()));
+        assertEquals(0, new BigDecimal("20").compareTo(r.vtFuelThan())); // 80 × 2/8
+        assertEquals(0, new BigDecimal("30").compareTo(r.vtM3Dat()));    // phiếu "other" không có NL lĩnh nên bị loại
+        assertEquals(0, new BigDecimal("60").compareTo(r.vtFuelDat()));  // 80 × 6/8
+    }
+
+    @Test
     void dashboardAveragesAndKhaiThacSplit() {
         // 2026-12-09: Than / Đất theo bảng Khai thác; Km bình quân (mẫu = chuyến có khai CĐ); NL bình quân lít/tấn, lít/m³
         LocalDate d = LocalDate.of(2026, 12, 7);
