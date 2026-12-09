@@ -1298,3 +1298,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Khai thác Đ.UOT.PA (31), D.UOT.C6 (11) → D.UOT; Vận tải B.TRON.CN.PA.cũ (2) → B.TRON.CN, DBTron.CN.PA (2) → DBTron.CN. Không còn chuyến nào dùng mã đã ẩn. Sao lưu: gdata ~/tk-fixes/chuyen_46_ma_cu_truoc_doi_20261209.csv. Restart tk_backend 10:48 để so khớp: 1 dòng khớp, 45 chưa.
 - Xoá hẳn 32 dòng density_parameters (còn 88 dòng / 88 mã). Sao lưu đủ cột: gdata ~/tk-fixes/ty_trong_32_ma_cu_truoc_xoa_20261209.csv.
 - Còn 7 dòng model_periods (Mô hình) gắn mã đã ẩn — chưa xoá (chưa được yêu cầu).
+
+## #548 (2026-12-09) 6883: xoá 7 dòng Mô hình của mã đã ẩn (chủ dự án "Xoá luôn")
+- Xoá 7 model_periods + 74 model_period_values con (còn 71 / 929). Mã: Than ướt, NKQS.ST., NKLoc, Cục MG, XitLoai(Tu NK)>300, XitLoai(Tu SPNT)>300, NK2.
+- Sao lưu gdata ~/tk-fixes/mo_hinh_7_ma_cu_truoc_xoa_20261209.csv + mo_hinh_gia_tri_ma_cu_truoc_xoa_20261209.csv.
