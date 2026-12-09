@@ -83,8 +83,8 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
   {
     label: "Vị trí",
     items: [
-      { text: "Nơi nhận tải", to: "/danh-muc/noi-nhan-tai", module: "tk-receiving-points" },
-      { text: "Nơi dỡ tải", to: "/danh-muc/noi-do-tai", module: "tk-unloading-points" },
+      { text: "Nơi nhận tải / Vị trí xuất", to: "/danh-muc/noi-nhan-tai", module: "tk-receiving-points" },
+      { text: "Nơi dỡ tải / Vị trí nhập", to: "/danh-muc/noi-do-tai", module: "tk-unloading-points" },
       { text: "Nơi chất tải", to: "/danh-muc/noi-chat-tai", module: "tk-pickup-points" },
       { text: "Vị trí khoan", to: "/danh-muc/vi-tri-khoan", module: "tk-drilling-points" },
       { text: "Khu vực xúc", to: "/danh-muc/khu-vuc-xuc", module: "tk-excavation-areas" },

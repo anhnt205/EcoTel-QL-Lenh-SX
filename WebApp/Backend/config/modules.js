@@ -56,8 +56,8 @@ const MODULES = [
   m("materials", "Vật liệu — tỷ trọng (Điều phối)", G_MATERIAL, ADM),
 
   // --- Danh mục: Vị trí ---
-  m("tk-receiving-points", "Nơi nhận tải", G_LOCATION, ADM_DISP, ["receiving-points"]),
-  m("tk-unloading-points", "Nơi dỡ tải", G_LOCATION, ADM_DISP, ["unloading-points"]),
+  m("tk-receiving-points", "Nơi nhận tải / Vị trí xuất", G_LOCATION, ADM_DISP, ["receiving-points"]),
+  m("tk-unloading-points", "Nơi dỡ tải / Vị trí nhập", G_LOCATION, ADM_DISP, ["unloading-points"]),
   m("tk-pickup-points", "Nơi chất tải", G_LOCATION, ADM_DISP, ["pickup-points"]),
   m("tk-drilling-points", "Vị trí khoan", G_LOCATION, ADM_DISP, ["drilling-points"]),
   m("tk-excavation-areas", "Khu vực xúc", G_LOCATION, ADM_DISP, ["excavation-areas"]),

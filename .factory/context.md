@@ -1424,3 +1424,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - CHƯA ĐỔI TÊN danh mục Nơi nhận tải / Nơi dỡ tải: chủ dự án nhắn "Nơi dỡ tải > Nơi dỡ tải/ Vị trí xuất, Nơi nhận tải > Nơi nhận tải/ Vị trí nhập" nhưng trước đó chốt Vị trí xuất = Nơi nhận tải, Vị trí nhập = Nơi dỡ tải (và Nhóm kho xuất gắn Nơi nhận tải) → mâu thuẫn, đang hỏi lại.
 - Test: mvn 423, vitest TK 222, WebApp vitest menu 28, jest 358; V24 chạy 2 lần trên PG16 trống sau V1: sạch.
 - 09/12 23:16 đã đẩy main b119cc9a (nút mở rộng toàn màn hình + ảnh máy xúc/xe tải cùng cỡ). Chờ sao lưu 23:00 xong mới đẩy. Sau đẩy: 4 container chạy, site 200, API 401, lưu lệnh OK.
+
+## #569 (2026-12-09) Đổi tên danh mục: "Nơi nhận tải / Vị trí xuất", "Nơi dỡ tải / Vị trí nhập"
+- Chủ dự án chốt theo ý các lần trước (không theo từng chữ tin nhắn): Nơi nhận tải = Vị trí xuất (gắn Nhóm kho xuất); Nơi dỡ tải = Vị trí nhập (gắn Nhóm kho nhập + Tầng nhập). Chỉ đổi TÊN DANH MỤC (title / menu / quyền / catalogGroups ThongKe + menu & modules.js WebApp); nhãn cột trong các bảng nhập liệu / đối chiếu / Excel giữ "Nơi nhận tải" / "Nơi dỡ tải" như cũ.

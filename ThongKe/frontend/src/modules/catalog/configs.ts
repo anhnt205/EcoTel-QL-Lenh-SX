@@ -32,7 +32,7 @@ export const excavationAreaConfig: CatalogConfig = {
 
 export const receivingPointConfig: CatalogConfig = {
   basePath: "/receiving-points",
-  title: "Nơi nhận tải",
+  title: "Nơi nhận tải / Vị trí xuất",
   nounPhrase: "nơi nhận tải",
   breadcrumb: ["Danh mục", "Khai thác"],
   searchPlaceholder: "Tìm kiếm theo mã nơi nhận tải, nơi nhận tải, nhóm vỉa",
@@ -48,7 +48,7 @@ export const receivingPointConfig: CatalogConfig = {
 
 export const unloadingPointConfig: CatalogConfig = {
   basePath: "/unloading-points",
-  title: "Nơi dỡ tải",
+  title: "Nơi dỡ tải / Vị trí nhập",
   nounPhrase: "nơi dỡ tải",
   breadcrumb: ["Danh mục", "Khai thác"],
   searchPlaceholder: "Tìm kiếm theo mã nơi dỡ tải, nơi dỡ tải",

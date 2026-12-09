@@ -31,7 +31,7 @@ describe("danh mục kho xuất / kho nhập / tầng nhập", () => {
   it("Nơi nhận tải: thêm Nhóm kho xuất sau Nhóm vỉa (giữ Nhóm vỉa)", () => {
     expect(receivingPointConfig.fields.map((f) => f.key)).toEqual(["code", "name", "seamGroupId", "warehouseExportGroupId", "note"]);
     expect(receivingPointConfig.fields.find((f) => f.key === "warehouseExportGroupId")).toMatchObject({ type: "select", optionsPath: "/warehouse-export-groups" });
-    expect(receivingPointConfig.title).toBe("Nơi nhận tải");
+    expect(receivingPointConfig.title).toBe("Nơi nhận tải / Vị trí xuất");
   });
 
   it("Nơi dỡ tải: thêm Nhóm kho nhập + Tầng nhập trước Ghi chú; các danh mục dùng chung placeFields không đổi", () => {
@@ -40,7 +40,7 @@ describe("danh mục kho xuất / kho nhập / tầng nhập", () => {
     expect(unloadingPointConfig.fields.find((f) => f.key === "name")).toMatchObject({ label: "Nơi dỡ tải", required: true });
     expect(unloadingPointConfig.fields.find((f) => f.key === "warehouseImportGroupId")).toMatchObject({ type: "select", optionsPath: "/warehouse-import-groups" });
     expect(unloadingPointConfig.fields.find((f) => f.key === "importFloorId")).toMatchObject({ type: "select", optionsPath: "/import-floors" });
-    expect(unloadingPointConfig.title).toBe("Nơi dỡ tải");
+    expect(unloadingPointConfig.title).toBe("Nơi dỡ tải / Vị trí nhập");
     expect(pickupPointConfig.fields.map((f) => f.key)).toEqual(["code", "name", "note"]);
     expect(drillingPointConfig.fields.map((f) => f.key)).toEqual(["code", "name", "note"]);
   });

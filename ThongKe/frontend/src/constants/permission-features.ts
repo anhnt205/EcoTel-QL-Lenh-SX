@@ -83,8 +83,8 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
       {
         label: "Vị trí",
         items: [
-          { resource: "receiving-points", label: "Nơi nhận tải" },
-          { resource: "unloading-points", label: "Nơi dỡ tải" },
+          { resource: "receiving-points", label: "Nơi nhận tải / Vị trí xuất" },
+          { resource: "unloading-points", label: "Nơi dỡ tải / Vị trí nhập" },
           { resource: "pickup-points", label: "Nơi chất tải" },
           { resource: "drilling-points", label: "Vị trí khoan" },
           { resource: "warehouse-export-groups", label: "Nhóm kho xuất" },

@@ -34,8 +34,8 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
   {
     label: "Vị trí",
     items: [
-      { label: "Nơi nhận tải", to: ROUTES.DANH_MUC.NOI_NHAN_TAI },
-      { label: "Nơi dỡ tải", to: ROUTES.DANH_MUC.NOI_DO_TAI },
+      { label: "Nơi nhận tải / Vị trí xuất", to: ROUTES.DANH_MUC.NOI_NHAN_TAI },
+      { label: "Nơi dỡ tải / Vị trí nhập", to: ROUTES.DANH_MUC.NOI_DO_TAI },
       { label: "Nơi chất tải", to: ROUTES.DANH_MUC.NOI_CHAT_TAI },
       { label: "Vị trí khoan", to: ROUTES.DANH_MUC.VI_TRI_KHOAN },
       { label: "Nhóm kho xuất", to: ROUTES.DANH_MUC.NHOM_KHO_XUAT },
