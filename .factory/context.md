@@ -1427,3 +1427,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #569 (2026-12-09) Đổi tên danh mục: "Nơi nhận tải / Vị trí xuất", "Nơi dỡ tải / Vị trí nhập"
 - Chủ dự án chốt theo ý các lần trước (không theo từng chữ tin nhắn): Nơi nhận tải = Vị trí xuất (gắn Nhóm kho xuất); Nơi dỡ tải = Vị trí nhập (gắn Nhóm kho nhập + Tầng nhập). Chỉ đổi TÊN DANH MỤC (title / menu / quyền / catalogGroups ThongKe + menu & modules.js WebApp); nhãn cột trong các bảng nhập liệu / đối chiếu / Excel giữ "Nơi nhận tải" / "Nơi dỡ tải" như cũ.
+- 09/12 (đêm) Bảng điều hành, mở rộng toàn màn hình: chia đôi trang — trái danh sách máy, phải chi tiết máy đang chọn (bấm vào máy để đổi; mặc định máy đầu); thay cho thẻ rê chuột bị ẩn dưới hộp mở rộng. Áp dụng cho khối Máy xúc và các khối đơn vị; khối Xe vận tải không có chi tiết máy. Chế độ thường vẫn rê chuột. Mới push dev, chưa lên bản thật (bản thật: main b119cc9a).
