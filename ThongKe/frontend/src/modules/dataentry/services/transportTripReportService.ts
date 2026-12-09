@@ -790,7 +790,8 @@ export async function exportTransportReports(params: {
 }
 
 /** POST /api/transport-reports/export-selected — chỉ các chuyến đã tick (2026-12-05). */
-export async function exportSelectedTransportReports(body: { fromDate: string; toDate: string; tripIds: number[] }): Promise<Blob> {
+/** `grid` = bộ lọc + sắp xếp của bảng đang xem → máy chủ xếp hàng của file đúng thứ tự bảng (2026-12-09). */
+export async function exportSelectedTransportReports(body: { fromDate: string; toDate: string; tripIds: number[]; grid?: unknown }): Promise<Blob> {
   const res = await api.post("/transport-reports/export-selected", body, { responseType: "blob" });
   return res.data;
 }

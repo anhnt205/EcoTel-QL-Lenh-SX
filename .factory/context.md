@@ -1302,3 +1302,11 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #548 (2026-12-09) 6883: xoá 7 dòng Mô hình của mã đã ẩn (chủ dự án "Xoá luôn")
 - Xoá 7 model_periods + 74 model_period_values con (còn 71 / 929). Mã: Than ướt, NKQS.ST., NKLoc, Cục MG, XitLoai(Tu NK)>300, XitLoai(Tu SPNT)>300, NK2.
 - Sao lưu gdata ~/tk-fixes/mo_hinh_7_ma_cu_truoc_xoa_20261209.csv + mo_hinh_gia_tri_ma_cu_truoc_xoa_20261209.csv.
+
+## #549 (2026-12-09) File Excel tải xuống: đúng thứ tự cột/hàng của phần mềm, chỉ cột NHẬP, tiêu đề có màu
+- Chủ dự án: "tải xuống phải theo thứ tự hàng cột trong phần mềm", "xuất excel chỉ xuất cột cần nhập, chứ các cột do pm logic thì không cần xuất", "tiêu đề ở excel để màu".
+- Nhập liệu Vận tải/Khai thác (`TransportReportExcelExporter`/`ExcavationReportExcelExporter`): cột = ô NHẬP của form Tạo mới, đúng thứ tự form (Năm-Tháng-Ngày gộp "Thời gian"; Vận tải: nhiên liệu + Số thẻ lương nằm sau Ngày mưa như form). Bỏ cột tự tính (Họ và tên, NL sử dụng, Đơn vị, Chủng loại xe, Nhóm…). Khai thác bỏ luôn Số thẻ lương + nhiên liệu (form khai thác không nhập) → tải lên file Khai thác không còn sửa nhiên liệu. Bộ nhập tra theo TÊN cột nên đổi chỗ an toàn. Tiêu đề: cam = bắt buộc, xanh đậm = thường (cùng màu file Danh mục).
+- Thứ tự HÀNG: `export-selected` nhận thêm `grid` (bộ lọc + sắp xếp bảng đang xem) → `TripGridService.{transport,mining}OrderedTripIds` → `exportOrdered`. Không gửi grid thì theo mã chuyến; mặc định bảng = ngày mới nhất trước.
+- Danh mục: `excelFieldsOf` chỉ cột không `readOnly` (bỏ cột `derived`); `AppDataTable` báo dòng tick theo thứ tự ĐANG HIỂN THỊ (`selectedOrder.ts`); `CatalogDesignPage.selectedRows` theo bảng đã lọc/sắp.
+- Các file ghi bằng SheetJS (không tô được màu) chuyển sang `downloadPlainWorkbook` (ExcelJS): báo cáo thống kê (2 hàm), Áp trắc địa, xuất chuyến ở BatchEntry, excel-exporter chung (mẫu + exportToExcel).
+- Kiểm thử: BE 356 (0 lỗi), DB test ExcelUpdateByCodeDbTest qua, FE 186 qua, tsc sạch.

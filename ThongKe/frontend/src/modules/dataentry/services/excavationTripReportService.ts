@@ -690,7 +690,8 @@ export async function exportExcavationReports(params: {
 }
 
 /** POST /api/excavation-reports/export-selected — chỉ các chuyến đã tick (2026-12-05). */
-export async function exportSelectedExcavationReports(body: { fromDate: string; toDate: string; tripIds: number[] }): Promise<Blob> {
+/** `grid` = bộ lọc + sắp xếp của bảng đang xem → file ra đúng thứ tự hàng của bảng (2026-12-09). */
+export async function exportSelectedExcavationReports(body: { fromDate: string; toDate: string; tripIds: number[]; grid?: unknown }): Promise<Blob> {
   const res = await api.post("/excavation-reports/export-selected", body, { responseType: "blob" });
   return res.data;
 }

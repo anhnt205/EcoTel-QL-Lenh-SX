@@ -19,43 +19,85 @@ public class ExcavationReportExcelExporter {
     /** Danh mục cho sheet + ô chọn (2026-12-08). */
     private final ExcelCatalogSource catalogs;
 
-    // vị trí (0-based) các cột chọn danh mục trong HEADERS
-    static final int COL_SHIFT = 1, COL_EXCAVATOR = 2, COL_AREA = 5, COL_RECEIVING = 6, COL_SALARY = 7, COL_VEHICLE = 13, COL_CARGO = 17,
-            COL_LOAD_LEVEL = 19;
-
+    /**
+     * 2026-12-09 (chủ dự án: "tải xuống phải theo thứ tự hàng cột trong phần mềm", "xuất excel chỉ xuất cột cần nhập"): CHỈ các
+     * cột NHẬP của form Tạo mới nhập liệu khai thác, đúng thứ tự cột của form/bảng (Năm-Tháng-Ngày gộp một cột "Thời gian"). Cột
+     * phần mềm tự tính (Nhóm tầng xúc, Phân loại, Mô hình, Tỷ trọng, Tổng, Chủng loại xe, Đơn vị, Nhóm hàng) và cột form không còn
+     * nhập (Số thẻ lương, nhiên liệu) không ghi. Bộ nhập tra theo TÊN cột nên đổi chỗ / bớt cột đều an toàn.
+     */
     private static final String[] HEADERS = {
-            "Thời gian", "Ca", "Máy xúc", "Đơn vị quản lý thiết bị", "Tầng xúc", "Khu vực xúc", "Nơi nhận tải",
-            "Số thẻ lương", "Họ và tên",
-            "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Nhiên liệu sử dụng",
-            "Số xe", "Đơn vị công tác", "Chủng loại xe",
-            "Số chuyến", "Loại hàng", "Nhóm hàng",
-            "Mức tải", "Trừ vơi",
-            // 2026-12-09: nhập lại theo mã này = CẬP NHẬT đúng chuyến
+            "Thời gian", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
+            "Trừ vơi",
+            // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
 
-    private static final int[] COLUMN_WIDTHS = {
-            12, 6, 12, 20, 12, 16, 16,
-            14, 22,
-            14, 14, 12, 14,
-            12, 20, 16,
-            10, 16, 16,
-            18, 10, 12
-    };
+    private static final int[] COLUMN_WIDTHS = {12, 6, 12, 16, 16, 12, 12, 10, 18, 16, 10, 12};
+
+    /** Cột BẮT BUỘC (tiêu đề màu cam) — các cột bộ nhập đòi hỏi + Nơi nhận tải/Tầng xúc (bắt buộc từ #543). */
+    private static final java.util.Set<String> REQUIRED = java.util.Set.of(
+            "Thời gian", "Ca", "Máy xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng");
+
+    private static int col(String header) {
+        for (int i = 0; i < HEADERS.length; i++) if (HEADERS[i].equals(header)) return i;
+        throw new IllegalStateException("Thiếu cột " + header);
+    }
+
+    // vị trí (0-based) các cột chọn danh mục trong HEADERS
+    static final int COL_SHIFT = col("Ca"), COL_EXCAVATOR = col("Máy xúc"), COL_AREA = col("Khu vực xúc"),
+            COL_RECEIVING = col("Nơi nhận tải"), COL_VEHICLE = col("Số xe"), COL_CARGO = col("Loại hàng"), COL_LOAD_LEVEL = col("Mức tải");
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String FONT_NAME = "Times New Roman";
 
-    public byte[] export(List<ExcavationReport> reports) {
-        return export(reports, null);
+    /** Một dòng file: phiếu + chuyến (chuyến null = phiếu chưa có chuyến nào). */
+    private record Entry(ExcavationReport report, ExcavationReportTrip trip) {
     }
 
-    /** {@code onlyTripIds} khác null → CHỈ ghi các chuyến được chọn (2026-12-05, "tải hàng tôi tick thôi") — xem TransportReportExcelExporter. */
+    public byte[] export(List<ExcavationReport> reports) {
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (ExcavationReport report : reports) {
+            if (report.getTrips().isEmpty()) entries.add(new Entry(report, null));
+            else report.getTrips().forEach(t -> entries.add(new Entry(report, t)));
+        }
+        return write(entries);
+    }
+
+    /**
+     * {@code onlyTripIds} khác null → CHỈ ghi các chuyến được chọn (2026-12-05, "tải hàng tôi tick thôi"), theo thứ tự mặc định
+     * của bảng: ngày mới nhất trước, trong ngày theo thứ tự nhập.
+     */
     public byte[] export(List<ExcavationReport> reports, java.util.Set<Long> onlyTripIds) {
+        if (onlyTripIds == null) return export(reports);
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (ExcavationReport report : reports) {
+            for (ExcavationReportTrip t : report.getTrips()) if (onlyTripIds.contains(t.getId())) entries.add(new Entry(report, t));
+        }
+        entries.sort(java.util.Comparator.<Entry, java.time.LocalDate>comparing(e -> e.report().getReportDate()).reversed()
+                .thenComparing(e -> e.trip().getId()));
+        return write(entries);
+    }
+
+    /** Ghi đúng các chuyến trong {@code orderedTripIds}, ĐÚNG THỨ TỰ danh sách (thứ tự bảng đang xem) — xem TransportReportExcelExporter. */
+    public byte[] exportOrdered(List<ExcavationReport> reports, List<Long> orderedTripIds) {
+        java.util.Map<Long, Entry> byId = new java.util.HashMap<>();
+        for (ExcavationReport report : reports) {
+            for (ExcavationReportTrip t : report.getTrips()) byId.put(t.getId(), new Entry(report, t));
+        }
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (Long id : orderedTripIds) {
+            Entry e = byId.get(id);
+            if (e != null) entries.add(e);
+        }
+        return write(entries);
+    }
+
+    private byte[] write(List<Entry> entries) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Báo cáo khai thác");
 
-            CellStyle headerStyle = buildHeaderStyle(workbook);
+            CellStyle headerStyle = TransportReportExcelExporter.buildHeaderStyle(workbook, TransportReportExcelExporter.HEADER_RGB);
+            CellStyle requiredHeaderStyle = TransportReportExcelExporter.buildHeaderStyle(workbook, TransportReportExcelExporter.REQUIRED_RGB);
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);
@@ -66,7 +108,7 @@ public class ExcavationReportExcelExporter {
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(headerStyle);
+                cell.setCellStyle(REQUIRED.contains(HEADERS[i]) ? requiredHeaderStyle : headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
@@ -75,17 +117,9 @@ public class ExcavationReportExcelExporter {
 
             int rowIdx = 1;
             java.util.List<Long> written = new java.util.ArrayList<>();
-            for (ExcavationReport report : reports) {
-                if (report.getTrips().isEmpty()) {
-                    if (onlyTripIds != null) continue;
-                    writeRow(sheet.createRow(rowIdx++), report, null, dataStyle, numericDataStyle, dateTextStyle);
-                    continue;
-                }
-                for (ExcavationReportTrip trip : report.getTrips()) {
-                    if (onlyTripIds != null && !onlyTripIds.contains(trip.getId())) continue;
-                    written.add(trip.getId());
-                    writeRow(sheet.createRow(rowIdx++), report, trip, dataStyle, numericDataStyle, dateTextStyle);
-                }
+            for (Entry e : entries) {
+                if (e.trip() != null) written.add(e.trip().getId());
+                writeRow(sheet.createRow(rowIdx++), e.report(), e.trip(), dataStyle, numericDataStyle, dateTextStyle);
             }
 
             sheet.createFreezePane(0, 1);
@@ -97,7 +131,6 @@ public class ExcavationReportExcelExporter {
             dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
             dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
             dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last);
-            dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);
             dd.add("Chủng loại hàng", COL_CARGO, catalogs.cargoTypes(), last);
             dd.addFixed(COL_LOAD_LEVEL, new String[]{"Đủ tải", "Roda(2/3T)"}, last);
@@ -106,58 +139,36 @@ public class ExcavationReportExcelExporter {
 
             workbook.write(out);
             return out.toByteArray();
-        } catch (Exception e) {
-            throw new RuntimeException("Lỗi khi xuất Excel báo cáo khai thác", e);
+        } catch (Exception ex) {
+            throw new RuntimeException("Lỗi khi xuất Excel báo cáo khai thác", ex);
         }
     }
 
+    /** Ghi một dòng theo ĐÚNG thứ tự {@link #HEADERS}. */
     private void writeRow(Row row, ExcavationReport report, ExcavationReportTrip trip,
                           CellStyle dataStyle, CellStyle numericDataStyle, CellStyle dateTextStyle) {
         row.setHeightInPoints(-1);
-        int c = 0;
+        for (int i = 0; i < HEADERS.length; i++) row.createCell(i).setCellStyle(dataStyle);
 
-        Cell dateCell = row.createCell(c++);
+        Cell dateCell = row.getCell(0);
         dateCell.setCellValue(report.getReportDate().format(DATE_FMT));
         dateCell.setCellStyle(dateTextStyle);
+        setNumeric(row, col("Ca"), report.getShift().getName(), numericDataStyle);
+        setText(row, col("Máy xúc"), report.getExcavatorDevice().getCode(), dataStyle);
+        setText(row, col("Tầng xúc"), report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);
+        if (trip == null) return;
 
-        setNumeric(row, c++, report.getShift().getName(), numericDataStyle);
-        setText(row, c++, report.getExcavatorDevice().getCode(), dataStyle);
-        setText(row, c++, report.getExcavatorDevice().getDepartment() != null
-                ? report.getExcavatorDevice().getDepartment().getName() : "", dataStyle);
-        setText(row, c++, report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);
-        // ô danh mục ghi MÃ (2026-12-08). 2026-12-09: Khu vực xúc + Nơi nhận tải lấy theo TỪNG CHUYẾN như form (trước cột "Nơi nhận
-        // tải" lấy "Nơi chất tải" của phiếu — form không còn nhập nên luôn trống, và không có cột Khu vực xúc)
-        setText(row, c++, trip != null && trip.getExcavationArea() != null
+        // ô danh mục ghi MÃ (2026-12-08). Khu vực xúc + Nơi nhận tải lấy theo TỪNG CHUYẾN như form
+        setText(row, col("Khu vực xúc"), trip.getExcavationArea() != null
                 ? TransportReportExcelExporter.codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()) : "", dataStyle);
-        setText(row, c++, trip != null && trip.getReceivingPoint() != null
+        setText(row, col("Nơi nhận tải"), trip.getReceivingPoint() != null
                 ? TransportReportExcelExporter.codeOr(trip.getReceivingPoint().getCode(), trip.getReceivingPoint().getName()) : "", dataStyle);
-        setText(row, c++, report.getEmployee() != null ? report.getEmployee().getSalaryCode() : "", dataStyle);
-        setText(row, c++, report.getEmployee() != null ? report.getEmployee().getFullName() : "", dataStyle);
-        setNumeric(row, c++, report.getFuelBeginning(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelEnding(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelReceived(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelUsed(), numericDataStyle);
-
-        if (trip == null) {
-            for (int i = c; i < HEADERS.length; i++) {
-                Cell cell = row.createCell(i);
-                cell.setCellStyle(dataStyle);
-            }
-            return;
-        }
-
-        setText(row, c++, trip.getVehicle().getCode(), dataStyle);
-        setText(row, c++, trip.getVehicle().getDepartment() != null
-                ? trip.getVehicle().getDepartment().getName() : "", dataStyle);
-        setText(row, c++, trip.getVehicle().getCategory() != null
-                ? trip.getVehicle().getCategory().getName() : "", dataStyle);
-
-        setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
-        setText(row, c++, TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
-        setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
-        setText(row, c++, loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
-        setNumeric(row, c++, trip.getDeductionAmount() != null ? trip.getDeductionAmount().doubleValue() : null, numericDataStyle);
-        setNumeric(row, c++, trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
+        setText(row, col("Số xe"), trip.getVehicle().getCode(), dataStyle);
+        setNumeric(row, col("Số chuyến"), trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
+        setText(row, col("Mức tải"), loadLevelDisplay(trip.getLoadLevel().getType(), trip.getLoadLevel().getCustomValue()), dataStyle);
+        setText(row, col("Loại hàng"), TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
+        setNumeric(row, col("Trừ vơi"), trip.getDeductionAmount() != null ? trip.getDeductionAmount().doubleValue() : null, numericDataStyle);
+        setNumeric(row, col(ExcelImportSupport.TRIP_CODE), trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {
@@ -218,24 +229,6 @@ public class ExcavationReportExcelExporter {
             case RODA_2_3 -> LoadLevel.label(type, customValue);
             case OTHER -> "Khác (" + (customValue != null ? customValue : "") + ")";
         };
-    }
-
-    private CellStyle buildHeaderStyle(Workbook workbook) {
-        Font font = workbook.createFont();
-        font.setFontName(FONT_NAME);
-        font.setBold(true);
-        font.setFontHeightInPoints((short) 11);
-
-        CellStyle style = workbook.createCellStyle();
-        style.setFont(font);
-        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-        style.setAlignment(HorizontalAlignment.CENTER);
-        style.setVerticalAlignment(VerticalAlignment.CENTER);
-        style.setWrapText(true);
-        applyBorder(style);
-        applyPadding(style);
-        return style;
     }
 
     private CellStyle buildDataStyle(Workbook workbook, boolean numeric) {

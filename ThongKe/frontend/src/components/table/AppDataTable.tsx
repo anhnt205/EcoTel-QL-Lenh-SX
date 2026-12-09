@@ -1,5 +1,6 @@
 "use client";
 
+import { selectedInScreenOrder } from "./selectedOrder";
 import React, { useState } from "react";
 import {
   useReactTable,
@@ -508,11 +509,9 @@ function AppDataTableImpl<TData>({
   const selectionCbRef = React.useRef(onSelectionChange);
   selectionCbRef.current = onSelectionChange;
   React.useEffect(() => {
-    selectionCbRef.current?.(
-      table.getFilteredSelectedRowModel().rows.map((r) => r.original),
-    );
+    selectionCbRef.current?.(selectedInScreenOrder(table));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowSelection, data, columnFilters]);
+  }, [rowSelection, data, columnFilters, sorting]);
 
   const showEmptyState = !loading && data.length === 0;
   const showTable = !loading && data.length > 0;
@@ -547,9 +546,7 @@ function AppDataTableImpl<TData>({
           onExportCsv={
             onExportCsv
               ? () => {
-                  const selectedRows = table
-                    .getFilteredSelectedRowModel()
-                    .rows.map((r) => r.original);
+                  const selectedRows = selectedInScreenOrder(table);
                   onExportCsv(selectedRows);
                 }
               : undefined

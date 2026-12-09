@@ -546,4 +546,65 @@ class ExcelRoundTripTest {
             assertTrue(e.getMessage().startsWith("File thiếu cột: Ca,"), e.getMessage());
         }
     }
+
+    // ── Bố cục file tải xuống (2026-12-09) ──────────────────────────────────────────────
+
+    private static List<String> headersOf(byte[] bytes) throws Exception {
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(bytes))) {
+            List<String> out = new ArrayList<>();
+            wb.getSheetAt(0).getRow(0).forEach(c -> out.add(c.getStringCellValue()));
+            return out;
+        }
+    }
+
+    private static String fillOf(byte[] bytes, int column) throws Exception {
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(bytes))) {
+            var color = (org.apache.poi.xssf.usermodel.XSSFColor) wb.getSheetAt(0).getRow(0).getCell(column).getCellStyle().getFillForegroundColorColor();
+            return color.getARGBHex();
+        }
+    }
+
+    @Test
+    void transportDownloadHasOnlyInputColumnsInFormOrderWithColouredHeaders() throws Exception {
+        byte[] file = vtExport(vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null))));
+        List<String> headers = headersOf(file);
+        assertEquals(List.of("Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Tầng dỡ tải",
+                "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)",
+                "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Mức tải",
+                "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi", "Ca xe", "Xe bổ túc", "Ngày mưa",
+                "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương", "Mã chuyến"), headers);
+        assertTrue(headers.stream().noneMatch(h -> h.equals("Họ và tên") || h.equals("Nhiên liệu sử dụng") || h.startsWith("Nhóm")));
+        assertEquals("FFC55A11", fillOf(file, headers.indexOf("Ca")), "cột bắt buộc = cam");
+        assertEquals("FF1F4E79", fillOf(file, headers.indexOf("Tầng dỡ tải")), "cột thường = xanh đậm");
+    }
+
+    @Test
+    void excavationDownloadHasOnlyInputColumnsInFormOrder() throws Exception {
+        List<String> headers = headersOf(ktExport(ktReport()));
+        assertEquals(List.of("Thời gian", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến",
+                "Mức tải", "Loại hàng", "Trừ vơi", "Mã chuyến"), headers);
+    }
+
+    @Test
+    void downloadedRowsFollowTheGivenScreenOrder() throws Exception {
+        TransportReportTrip a = vtTrip(load(LoadLevelType.FULL_LOAD, null));
+        a.setId(7L);
+        TransportReportTrip b = vtTrip(load(LoadLevelType.FULL_LOAD, null));
+        b.setId(3L);
+        TransportReport report = vtReport(a, b);
+        var exporter = new TransportReportExcelExporter(mock(ExcelCatalogSource.class));
+        byte[] file = exporter.exportOrdered(List.of(report), List.of(7L, 3L, 99L));
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
+            var sheet = wb.getSheetAt(0);
+            int col = headersOf(file).indexOf("Mã chuyến");
+            assertEquals(2, sheet.getLastRowNum());
+            assertEquals(7L, (long) sheet.getRow(1).getCell(col).getNumericCellValue());
+            assertEquals(3L, (long) sheet.getRow(2).getCell(col).getNumericCellValue());
+        }
+        byte[] reversed = exporter.exportOrdered(List.of(report), List.of(3L, 7L));
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(reversed))) {
+            int col = headersOf(reversed).indexOf("Mã chuyến");
+            assertEquals(3L, (long) wb.getSheetAt(0).getRow(1).getCell(col).getNumericCellValue());
+        }
+    }
 }

@@ -312,7 +312,13 @@ export function CatalogDesignPage({
       return next;
     });
 
-  const selectedRows = allRows.filter((r) => selected.has(Number(r.id)));
+  // Thứ tự = thứ tự bảng ĐANG HIỂN THỊ (đã lọc + bấm sắp xếp cột) — 2026-12-09, "tải xuống phải theo thứ tự hàng cột trong phần mềm";
+  // dòng đã tick mà đang bị bộ lọc ẩn xếp sau cùng
+  const selectedRows = (() => {
+    const shown = filtered.filter((r) => selected.has(Number(r.id)));
+    const seen = new Set(shown.map((r) => Number(r.id)));
+    return [...shown, ...allRows.filter((r) => selected.has(Number(r.id)) && !seen.has(Number(r.id)))];
+  })();
 
   // Hàm thao tác của từng dòng — MỘT đối tượng ổn định, gọi bản mới nhất qua ref → dòng ghi nhớ không phải vẽ lại (2026-12-08)
   const rowActionsImpl = {

@@ -19,54 +19,104 @@ public class TransportReportExcelExporter {
     /** Danh mục cho sheet + ô chọn (2026-12-08). */
     private final ExcelCatalogSource catalogs;
 
+    /**
+     * 2026-12-09 (chủ dự án: "tải xuống phải theo thứ tự hàng cột trong phần mềm", "xuất excel chỉ xuất cột cần nhập, chứ các cột
+     * do pm logic thì không cần xuất"): CHỈ các cột NHẬP của form Tạo mới, đúng thứ tự cột của form/bảng (Năm-Tháng-Ngày gộp một
+     * cột "Thời gian"). Các cột phần mềm tự tính (Nhiên liệu sử dụng, Họ và tên, Đơn vị, Chủng loại xe, Nhóm tầng/hàng…) không ghi.
+     * Bộ nhập tra theo TÊN cột nên đổi chỗ cột không ảnh hưởng.
+     */
     private static final String[] HEADERS = {
-            "Thời gian", "Ca", "Số thẻ lương", "Họ và tên",
-            "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Nhiên liệu sử dụng",
-            "Số xe", "Đơn vị công tác", "Chủng loại xe",
-            "Ngày mưa", "Xe bổ túc",
-            "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Nhóm tầng nhận tải",
-            "Tầng dỡ tải", "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)",
-            "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)", "Nơi dỡ tải", "Loại hàng", "Nhóm hàng",
-            "Số chuyến", "Mức tải",
-            // 2026-12-09: các ô còn lại của form (thêm ở CUỐI để không đổi chỗ cột cũ)
-            "Ca xe", "Nâng tải bình quân", "KL qua cân (tấn)", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi",
-            // 2026-12-09: nhập lại theo mã này = CẬP NHẬT đúng chuyến
+            "Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Tầng dỡ tải",
+            "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)",
+            "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến",
+            "Nâng tải bình quân", "KL qua cân (tấn)", "Mức tải", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi",
+            "Ca xe", "Xe bổ túc", "Ngày mưa",
+            "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương",
+            // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
 
     private static final int[] COLUMN_WIDTHS = {
-            12, 6, 14, 22,
+            12, 6, 12, 12, 16, 12, 14,
+            16, 16, 16, 12,
+            16, 16, 12, 10,
+            14, 14, 14, 14, 14, 10,
+            8, 10, 10,
             14, 14, 12, 14,
-            12, 20, 16,
-            10, 10,
-            16, 12, 16, 12, 14,
-            14, 16, 16,
-            16, 12, 16, 16, 16,
-            10, 14,
-            8, 14, 14, 14, 14, 10, 12
+            12
     };
 
+    /** Cột BẮT BUỘC (tiêu đề màu cam, như file tải xuống của Danh mục) — đúng các cột bộ nhập đòi hỏi. */
+    private static final java.util.Set<String> REQUIRED = java.util.Set.of(
+            "Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến", "Mức tải",
+            "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương");
+
+    private static int col(String header) {
+        for (int i = 0; i < HEADERS.length; i++) if (HEADERS[i].equals(header)) return i;
+        throw new IllegalStateException("Thiếu cột " + header);
+    }
+
     // vị trí (0-based) các cột chọn danh mục trong HEADERS
-    static final int COL_SHIFT = 1, COL_SALARY = 2, COL_VEHICLE = 8, COL_AREA = 13, COL_EXCAVATOR = 14, COL_RECEIVING = 15,
-            COL_UNLOADING = 23, COL_CARGO = 24, COL_LOAD_LEVEL = 27;
+    static final int COL_SHIFT = col("Ca"), COL_SALARY = col("Số thẻ lương"), COL_VEHICLE = col("Số xe"), COL_AREA = col("Khu vực xúc"),
+            COL_EXCAVATOR = col("Máy xúc"), COL_RECEIVING = col("Nơi nhận tải"), COL_UNLOADING = col("Nơi dỡ tải"),
+            COL_CARGO = col("Loại hàng"), COL_LOAD_LEVEL = col("Mức tải");
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String FONT_NAME = "Times New Roman";
 
+    /** Một dòng file: phiếu + chuyến (chuyến null = phiếu chưa có chuyến nào). */
+    private record Entry(TransportReport report, TransportReportTrip trip) {
+    }
+
+    /** Tất cả phiếu/chuyến theo thứ tự đã đọc (dùng cho kiểm thử và gọi nội bộ). */
     public byte[] export(List<TransportReport> reports) {
-        return export(reports, null);
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (TransportReport report : reports) {
+            if (report.getTrips().isEmpty()) entries.add(new Entry(report, null));
+            else report.getTrips().forEach(t -> entries.add(new Entry(report, t)));
+        }
+        return write(entries);
     }
 
     /**
-     * {@code onlyTripIds} khác null → CHỈ ghi các chuyến có mã trong tập này (phiếu không còn chuyến nào được chọn thì bỏ qua) —
-     * 2026-12-05, chủ dự án: "khi tôi tick hàng, tôi ấn tải xuống thì tải hàng tôi tick thôi thay vì tải hết". Chỉ lọc lúc GHI,
-     * không đụng danh sách chuyến của phiếu (entity đang quản lý).
+     * {@code onlyTripIds} khác null → CHỈ ghi các chuyến có mã trong tập này (2026-12-05, chủ dự án: "khi tôi tick hàng, tôi ấn tải
+     * xuống thì tải hàng tôi tick thôi"). Thứ tự = mặc định của bảng trên màn hình: ngày mới nhất trước, trong ngày theo thứ tự nhập.
      */
     public byte[] export(List<TransportReport> reports, java.util.Set<Long> onlyTripIds) {
+        if (onlyTripIds == null) return export(reports);
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (TransportReport report : reports) {
+            for (TransportReportTrip t : report.getTrips()) if (onlyTripIds.contains(t.getId())) entries.add(new Entry(report, t));
+        }
+        entries.sort(java.util.Comparator.<Entry, java.time.LocalDate>comparing(e -> e.report().getReportDate()).reversed()
+                .thenComparing(e -> e.trip().getId()));
+        return write(entries);
+    }
+
+    /**
+     * Ghi đúng các chuyến trong {@code orderedTripIds}, ĐÚNG THỨ TỰ danh sách (2026-12-09: "tải xuống phải theo thứ tự hàng
+     * cột trong phần mềm" — danh sách do máy chủ sắp như bảng đang xem: bộ lọc, bấm sắp xếp cột…). Mã không có trong
+     * {@code reports} thì bỏ qua.
+     */
+    public byte[] exportOrdered(List<TransportReport> reports, List<Long> orderedTripIds) {
+        java.util.Map<Long, Entry> byId = new java.util.HashMap<>();
+        for (TransportReport report : reports) {
+            for (TransportReportTrip t : report.getTrips()) byId.put(t.getId(), new Entry(report, t));
+        }
+        List<Entry> entries = new java.util.ArrayList<>();
+        for (Long id : orderedTripIds) {
+            Entry e = byId.get(id);
+            if (e != null) entries.add(e);
+        }
+        return write(entries);
+    }
+
+    private byte[] write(List<Entry> entries) {
         try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Báo cáo vận tải");
 
-            CellStyle headerStyle = buildHeaderStyle(workbook);
+            CellStyle headerStyle = buildHeaderStyle(workbook, HEADER_RGB);
+            CellStyle requiredHeaderStyle = buildHeaderStyle(workbook, REQUIRED_RGB);
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);          // Text + border — dùng cho cell có dữ liệu
@@ -77,7 +127,7 @@ public class TransportReportExcelExporter {
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(headerStyle);
+                cell.setCellStyle(REQUIRED.contains(HEADERS[i]) ? requiredHeaderStyle : headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
@@ -86,17 +136,9 @@ public class TransportReportExcelExporter {
 
             int rowIdx = 1;
             java.util.List<Long> written = new java.util.ArrayList<>();
-            for (TransportReport report : reports) {
-                if (report.getTrips().isEmpty()) {
-                    if (onlyTripIds != null) continue;
-                    writeRow(sheet.createRow(rowIdx++), report, null, dataStyle, numericDataStyle, dateTextStyle);
-                    continue;
-                }
-                for (TransportReportTrip trip : report.getTrips()) {
-                    if (onlyTripIds != null && !onlyTripIds.contains(trip.getId())) continue;
-                    written.add(trip.getId());
-                    writeRow(sheet.createRow(rowIdx++), report, trip, dataStyle, numericDataStyle, dateTextStyle);
-                }
+            for (Entry e : entries) {
+                if (e.trip() != null) written.add(e.trip().getId());
+                writeRow(sheet.createRow(rowIdx++), e.report(), e.trip(), dataStyle, numericDataStyle, dateTextStyle);
             }
 
             sheet.createFreezePane(0, 1);
@@ -119,68 +161,51 @@ public class TransportReportExcelExporter {
 
             workbook.write(out);
             return out.toByteArray();
-        } catch (Exception e) {
-            throw new RuntimeException("Lỗi khi xuất Excel báo cáo vận tải", e);
+        } catch (Exception ex) {
+            throw new RuntimeException("Lỗi khi xuất Excel báo cáo vận tải", ex);
         }
     }
 
+    /** Ghi một dòng theo ĐÚNG thứ tự {@link #HEADERS}. */
     private void writeRow(Row row, TransportReport report, TransportReportTrip trip,
                           CellStyle dataStyle, CellStyle numericDataStyle, CellStyle dateTextStyle) {
         row.setHeightInPoints(-1);
-        int c = 0;
+        for (int i = 0; i < HEADERS.length; i++) row.createCell(i).setCellStyle(dataStyle);
 
-        // Cột "Thời gian" — dùng style Text riêng thay vì dataStyle thường
-        Cell dateCell = row.createCell(c++);
+        Cell dateCell = row.getCell(0);
         dateCell.setCellValue(report.getReportDate().format(DATE_FMT));
         dateCell.setCellStyle(dateTextStyle);
+        setNumeric(row, col("Ca"), report.getShift().getName(), numericDataStyle);
+        setNumeric(row, col("Nhiên liệu tồn đầu"), report.getFuelBeginning(), numericDataStyle);
+        setNumeric(row, col("Nhiên liệu tồn cuối"), report.getFuelEnding(), numericDataStyle);
+        setNumeric(row, col("Nhiên liệu lĩnh"), report.getFuelReceived(), numericDataStyle);
+        setText(row, col("Số thẻ lương"), report.getEmployee().getSalaryCode(), dataStyle);
+        setText(row, col("Số xe"), report.getVehicle().getCode(), dataStyle);
+        if (trip == null) return;
 
-        setNumeric(row, c++, report.getShift().getName(), numericDataStyle);
-        setText(row, c++, report.getEmployee().getSalaryCode(), dataStyle);
-        setText(row, c++, report.getEmployee().getFullName(), dataStyle);
-        setNumeric(row, c++, report.getFuelBeginning(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelEnding(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelReceived(), numericDataStyle);
-        setNumeric(row, c++, report.getFuelUsed(), numericDataStyle);
-
-        setText(row, c++, report.getVehicle().getCode(), dataStyle);
-        setText(row, c++, report.getVehicle().getDepartment() != null
-                ? report.getVehicle().getDepartment().getName() : "", dataStyle);
-        setText(row, c++, report.getVehicle().getCategory() != null
-                ? report.getVehicle().getCategory().getName() : "", dataStyle);
-
-        if (trip == null) {
-            for (int i = c; i < HEADERS.length; i++) {
-                Cell cell = row.createCell(i);
-                cell.setCellStyle(dataStyle);
-            }
-            return;
-        }
-
-        setText(row, c++, Boolean.TRUE.equals(trip.getRainyDay()) ? "x" : "", dataStyle);
-        setText(row, c++, Boolean.TRUE.equals(trip.getSupplementaryVehicle()) ? "x" : "", dataStyle);
         // ô danh mục ghi MÃ (2026-12-08) — khớp ô chọn ở sheet danh mục; bộ nhập tra theo mã (CatalogLookup)
-        setText(row, c++, codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()), dataStyle);
-        setText(row, c++, trip.getExcavator().getCode(), dataStyle);
-        setText(row, c++, codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()), dataStyle);
-        setNumeric(row, c++, trip.getReceivingFloor() != null ? trip.getReceivingFloor().doubleValue() : null, numericDataStyle);
-        setNumeric(row, c++, trip.getReceivingFloorGroup() != null ? trip.getReceivingFloorGroup().doubleValue() : null, numericDataStyle);
-        setText(row, c++, trip.getUnloadingFloor() != null ? trip.getUnloadingFloor() : "", dataStyle);
-        setNumeric(row, c++, trip.getTotalRouteDistanceKm(), numericDataStyle);
-        setNumeric(row, c++, trip.getTotalRouteLiftM(), numericDataStyle);
-        setNumeric(row, c++, trip.getLocalSlopeDistanceKm(), numericDataStyle);
-        setNumeric(row, c++, trip.getLocalSlopeM(), numericDataStyle);
-        setText(row, c++, codeOr(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()), dataStyle);
-        setText(row, c++, codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
-        setText(row, c++, trip.getCargoGroup() != null ? trip.getCargoGroup().getName() : "", dataStyle);
-        setNumeric(row, c++, trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
-        setText(row, c++, loadLevelLabel(trip.getLoadLevel()), dataStyle);
-        setNumeric(row, c++, trip.getVehicleShift() != null ? trip.getVehicleShift().intValue() : null, numericDataStyle);
-        setNumeric(row, c++, dbl(trip.getAverageLift()), numericDataStyle);
-        setNumeric(row, c++, dbl(trip.getWeighedWeightTon()), numericDataStyle);
-        setNumeric(row, c++, dbl(trip.getProvisionalModel()), numericDataStyle);
-        setNumeric(row, c++, dbl(trip.getProvisionalDensity()), numericDataStyle);
-        setNumeric(row, c++, dbl(trip.getDeductionAmount()), numericDataStyle);
-        setNumeric(row, c++, trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
+        setText(row, col("Khu vực xúc"), codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()), dataStyle);
+        setText(row, col("Máy xúc"), trip.getExcavator().getCode(), dataStyle);
+        setText(row, col("Nơi nhận tải"), codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()), dataStyle);
+        setNumeric(row, col("Tầng nhận tải"), trip.getReceivingFloor() != null ? trip.getReceivingFloor().doubleValue() : null, numericDataStyle);
+        setText(row, col("Tầng dỡ tải"), trip.getUnloadingFloor() != null ? trip.getUnloadingFloor() : "", dataStyle);
+        setNumeric(row, col("Cung độ toàn tuyến (km)"), trip.getTotalRouteDistanceKm(), numericDataStyle);
+        setNumeric(row, col("Nâng tải toàn tuyến (m)"), trip.getTotalRouteLiftM(), numericDataStyle);
+        setNumeric(row, col("Cung độ dốc cục bộ (km)"), trip.getLocalSlopeDistanceKm(), numericDataStyle);
+        setNumeric(row, col("Dốc cục bộ (m)"), trip.getLocalSlopeM(), numericDataStyle);
+        setText(row, col("Nơi dỡ tải"), codeOr(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()), dataStyle);
+        setText(row, col("Loại hàng"), codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName()), dataStyle);
+        setNumeric(row, col("Số chuyến"), trip.getTripCount() != null ? trip.getTripCount().doubleValue() : null, numericDataStyle);
+        setNumeric(row, col("Nâng tải bình quân"), dbl(trip.getAverageLift()), numericDataStyle);
+        setNumeric(row, col("KL qua cân (tấn)"), dbl(trip.getWeighedWeightTon()), numericDataStyle);
+        setText(row, col("Mức tải"), loadLevelLabel(trip.getLoadLevel()), dataStyle);
+        setNumeric(row, col("Mô hình (tạm tính)"), dbl(trip.getProvisionalModel()), numericDataStyle);
+        setNumeric(row, col("Tỷ trọng (tạm tính)"), dbl(trip.getProvisionalDensity()), numericDataStyle);
+        setNumeric(row, col("Trừ vơi"), dbl(trip.getDeductionAmount()), numericDataStyle);
+        setNumeric(row, col("Ca xe"), trip.getVehicleShift() != null ? trip.getVehicleShift().intValue() : null, numericDataStyle);
+        setText(row, col("Xe bổ túc"), Boolean.TRUE.equals(trip.getSupplementaryVehicle()) ? "x" : "", dataStyle);
+        setText(row, col("Ngày mưa"), Boolean.TRUE.equals(trip.getRainyDay()) ? "x" : "", dataStyle);
+        setNumeric(row, col(ExcelImportSupport.TRIP_CODE), trip.getId() != null ? trip.getId().doubleValue() : null, numericDataStyle);
     }
 
     private CellStyle buildDateTextStyle(Workbook workbook) {
@@ -253,21 +278,29 @@ public class TransportReportExcelExporter {
         };
     }
 
-    private CellStyle buildHeaderStyle(Workbook workbook) {
+    /** Màu tiêu đề như file tải xuống của Danh mục: xanh đậm = cột nhập thường, cam = cột bắt buộc (chữ trắng đậm). */
+    static final byte[] HEADER_RGB = {(byte) 0x1F, (byte) 0x4E, (byte) 0x79};
+    static final byte[] REQUIRED_RGB = {(byte) 0xC5, (byte) 0x5A, (byte) 0x11};
+
+    static CellStyle buildHeaderStyle(Workbook workbook, byte[] rgb) {
         Font font = workbook.createFont();
         font.setFontName(FONT_NAME);
         font.setBold(true);
+        font.setColor(IndexedColors.WHITE.getIndex());
         font.setFontHeightInPoints((short) 11);
 
-        CellStyle style = workbook.createCellStyle();
+        org.apache.poi.xssf.usermodel.XSSFCellStyle style = (org.apache.poi.xssf.usermodel.XSSFCellStyle) workbook.createCellStyle();
         style.setFont(font);
-        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillForegroundColor(new org.apache.poi.xssf.usermodel.XSSFColor(rgb, null));
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         style.setAlignment(HorizontalAlignment.CENTER);
         style.setVerticalAlignment(VerticalAlignment.CENTER);
         style.setWrapText(true);
-        applyBorder(style);
-        applyPadding(style);
+        style.setBorderTop(BorderStyle.THIN);
+        style.setBorderBottom(BorderStyle.THIN);
+        style.setBorderLeft(BorderStyle.THIN);
+        style.setBorderRight(BorderStyle.THIN);
+        style.setIndention((short) 1);
         return style;
     }
 

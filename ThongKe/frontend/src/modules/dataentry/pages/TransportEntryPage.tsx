@@ -217,7 +217,7 @@ export const TransportEntryPage: React.FC = () => {
         shiftIds,
         deviceIds,
       }),
-    exportSelectedReports: exportSelectedTransportReports,
+    exportSelectedReports: (params) => exportSelectedTransportReports({ ...params, grid: tripGrid.req }), // hàng file = thứ tự bảng đang xem
     loadSessionsForEdit,
     deleteDialogTitle: "Xác nhận xóa báo cáo Vận tải",
     deleteDialogDescription: (count) =>

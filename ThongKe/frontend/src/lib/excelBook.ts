@@ -213,3 +213,75 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+/** Một sheet bảng đơn giản: dòng 1 = tiêu đề TÔ MÀU (xanh đậm, chữ trắng đậm), các dòng sau là dữ liệu. */
+export interface PlainSheet {
+  name: string;
+  headers: string[];
+  rows: (string | number | null | undefined)[][];
+  /** Độ rộng từng cột (ký tự); thiếu thì tự theo độ dài tiêu đề. */
+  widths?: number[];
+  /** Số cột bên trái đóng băng (mặc định 0). */
+  freezeCols?: number;
+}
+
+/** Sheet ghi chú (không có dòng tiêu đề màu): mỗi dòng là mảng ô; dòng đầu in đậm. */
+export interface NoteSheet {
+  name: string;
+  lines: (string | number | null | undefined)[][];
+  widths?: number[];
+}
+
+/**
+ * Tải về file Excel gồm các sheet bảng/ghi chú — dùng cho báo cáo xuất từ màn hình (không có ô chọn danh mục).
+ * 2026-12-09 (chủ dự án: "tiêu đề ở excel để màu cho tôi"): thay `xlsx` (SheetJS bản miễn phí không tô được màu ô) bằng ExcelJS.
+ * Số giữ là SỐ THẬT (người nhận còn cộng/lọc được).
+ */
+export async function downloadPlainWorkbook(fileName: string, sheets: (PlainSheet | NoteSheet)[]): Promise<void> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Thống kê Cao Sơn";
+  for (const s of sheets) {
+    if ("headers" in s) {
+      const ws = wb.addWorksheet(sheetName(s.name), { views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }] });
+      ws.columns = s.headers.map((h, i) => ({ width: s.widths?.[i] ?? Math.max(h.length + 4, 12) }));
+      const head = ws.getRow(1);
+      s.headers.forEach((h, i) => {
+        const cell = head.getCell(i + 1);
+        cell.value = h;
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: HEADER_FILL } };
+        cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      });
+      head.height = 30;
+      s.rows.forEach((r, ri) => {
+        const row = ws.getRow(ri + 2);
+        r.forEach((v, ci) => {
+          if (v === undefined || v === null || v === "") return;
+          row.getCell(ci + 1).value = v;
+        });
+      });
+    } else {
+      const ws = wb.addWorksheet(sheetName(s.name));
+      ws.columns = (s.widths ?? [24, 46]).map((width) => ({ width }));
+      s.lines.forEach((r, ri) => {
+        const row = ws.getRow(ri + 1);
+        r.forEach((v, ci) => {
+          if (v === undefined || v === null || v === "") return;
+          row.getCell(ci + 1).value = v;
+        });
+        if (ri === 0) row.font = { bold: true, size: 13 };
+      });
+    }
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: MIME });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

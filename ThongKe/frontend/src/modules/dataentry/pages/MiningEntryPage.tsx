@@ -250,7 +250,7 @@ export const MiningEntryPage: React.FC = () => {
         receivingLocationIds,
         excavationFloors,
       }),
-    exportSelectedReports: exportSelectedExcavationReports,
+    exportSelectedReports: (params) => exportSelectedExcavationReports({ ...params, grid: tripGrid.req }), // hàng file = thứ tự bảng đang xem
     loadSessionsForEdit,
     initDrafts,
     deleteDialogTitle: "Xác nhận xóa bản ghi",

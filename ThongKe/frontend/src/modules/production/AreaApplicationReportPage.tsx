@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { loadXlsx } from "@/lib/xlsx";
+import { downloadPlainWorkbook } from "@/lib/excelBook";
 import "@/styles/catalog-design.css";
 import api from "@/config/api.config";
 import DesignShell from "../catalog/design/DesignShell";
@@ -184,11 +184,11 @@ export default function AreaApplicationReportPage() {
       }
       return row;
     });
-    const XLSX = await loadXlsx();
-    const ws = XLSX.utils.json_to_sheet(data);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "AP Tdia");
-    XLSX.writeFile(wb, `AP_Tdia_${String(month).padStart(2, "0")}_${searchYear}.xlsx`);
+    // tiêu đề TÔ MÀU (2026-12-09); số giữ là số thật
+    const headers = Object.keys(data[0]);
+    await downloadPlainWorkbook(`AP_Tdia_${String(month).padStart(2, "0")}_${searchYear}.xlsx`, [
+      { name: "AP Tdia", headers, rows: data.map((r) => headers.map((h) => r[h] as string | number | null)), freezeCols: 0 },
+    ]);
     toast.success(`Đã tải ${rows.length} dòng.`);
   };
 

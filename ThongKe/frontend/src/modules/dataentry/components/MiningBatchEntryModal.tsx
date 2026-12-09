@@ -209,14 +209,14 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
       toast.error("Chưa có chuyến nào để xuất!");
       return;
     }
-    const XLSX = await loadXlsx();
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Chuyen");
+    const { downloadPlainWorkbook } = await import("@/lib/excelBook");
     const s = sessions[activeIdx];
     const name = ["danh-sach-chuyen", s?.workingDate, s?.excavator]
       .filter(Boolean)
       .join("_");
-    XLSX.writeFile(wb, `${name}.xlsx`);
+    const headers = Object.keys(rows[0]);
+    // tiêu đề TÔ MÀU (2026-12-09)
+    await downloadPlainWorkbook(`${name}.xlsx`, [{ name: "Chuyen", headers, rows: rows.map((r) => headers.map((h) => (r as Record<string, string | number>)[h])) }]);
     toast.success(`Đã xuất ${rows.length} chuyến.`);
   }, [sessions, activeIdx]);
 

@@ -54,6 +54,22 @@ public class TripGridService {
 
     // ═════════════════════════════ VẬN TẢI ═════════════════════════════
 
+    /** Mã chuyến Vận tải theo ĐÚNG thứ tự bảng đang xem (cùng bộ lọc, sắp xếp) — để tải xuống ra file đúng thứ tự hàng (2026-12-09). */
+    public List<Long> transportOrderedTripIds(Request r) {
+        return tripIds(GridEngine.order(GridEngine.filter(transportBuilt(r).trips(), r.q(), r.filters(), null), r, GridEngine.TRIPS_DEFAULT));
+    }
+
+    /** Như {@link #transportOrderedTripIds} cho bảng Khai thác. */
+    public List<Long> miningOrderedTripIds(Request r) {
+        return tripIds(GridEngine.order(GridEngine.filter(miningBuilt(r).trips(), r.q(), r.filters(), null), r, GridEngine.TRIPS_DEFAULT));
+    }
+
+    private static List<Long> tripIds(List<Row> rows) {
+        List<Long> ids = new ArrayList<>(rows.size());
+        for (Row row : rows) if (row.tripId() != null) ids.add(row.tripId());
+        return ids;
+    }
+
     public GridEngine.Page transportTrips(Request r) {
         Built b = transportBuilt(r);
         List<Row> rows = GridEngine.order(GridEngine.filter(b.trips(), r.q(), r.filters(), null), r, GridEngine.TRIPS_DEFAULT);

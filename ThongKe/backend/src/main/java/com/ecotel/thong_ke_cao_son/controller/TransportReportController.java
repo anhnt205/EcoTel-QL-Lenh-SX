@@ -199,7 +199,24 @@ public class TransportReportController {
                 .body(excelBytes);
     }
     /** Tải xuống CHỈ các chuyến đã tick (2026-12-05). POST vì danh sách mã có thể rất dài; quyền XEM ("r") như /export. */
-    public record ExportSelectedRequest(LocalDate fromDate, LocalDate toDate, List<Long> tripIds) {}
+    public record ExportSelectedRequest(LocalDate fromDate, LocalDate toDate, List<Long> tripIds,
+                                         /** Bộ lọc + cách sắp của bảng đang xem (không bắt buộc): file ra ĐÚNG thứ tự hàng của bảng — 2026-12-09. */
+                                         com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request grid) {}
+
+    /** Thứ tự hàng của file = thứ tự bảng đang xem; chuyến không còn trong bảng (hoặc không gửi bộ lọc) xếp sau, theo mã. */
+    private List<Long> orderLikeScreen(com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request grid, java.util.Set<Long> ids) {
+        List<Long> ordered = new java.util.ArrayList<>();
+        java.util.Set<Long> left = new java.util.TreeSet<>(ids);
+        if (grid != null) {
+            try {
+                for (Long id : tripGridService.transportOrderedTripIds(grid)) if (left.remove(id)) ordered.add(id);
+            } catch (RuntimeException e) {
+                // khoảng ngày không hợp lệ cho bảng… → xếp theo mã
+            }
+        }
+        ordered.addAll(left);
+        return ordered;
+    }
 
     @PostMapping("/export-selected")
     @RequirePermission(resource = "transport-reports", action = "r")
@@ -210,7 +227,7 @@ public class TransportReportController {
                 : transportReportService.findAllForExport(request.fromDate(), request.toDate(), null, null);
         java.util.Set<Long> inScope = transportReportService.tripIdsInScope(reports);
         if (inScope != null) ids.retainAll(inScope);
-        byte[] excelBytes = transportReportExcelExporter.export(reports, ids);
+        byte[] excelBytes = transportReportExcelExporter.exportOrdered(reports, orderLikeScreen(request.grid(), ids));
         String filename = "bao-cao-van-tai_da-chon.xlsx";
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")

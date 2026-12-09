@@ -198,8 +198,7 @@ class ExcelUpdateByCodeDbTest {
         byte[] ktTemplate = ktExporter.export(List.of());
         var kt = Map.ofEntries(Map.entry("Thời gian", "01/12/2026"), Map.entry("Ca", "2"), Map.entry("Máy xúc", "P28"),
                 Map.entry("Tầng xúc", "-130"), Map.entry("Nơi nhận tải", "V11"), Map.entry("Số xe", "108"),
-                Map.entry("Số chuyến", "9"), Map.entry("Loại hàng", "DD"), Map.entry("Mức tải", "Đủ tải"),
-                Map.entry("Nhiên liệu tồn đầu", "50"));
+                Map.entry("Số chuyến", "9"), Map.entry("Loại hàng", "DD"), Map.entry("Mức tải", "Đủ tải"));
         var kt2 = new java.util.HashMap<>(kt);
         kt2.put("Số xe", "109");
         assertEquals(2, ktUpload(sheet(ktTemplate, List.of(kt, kt2))).getAddedTripCount());
@@ -217,7 +216,7 @@ class ExcelUpdateByCodeDbTest {
         ktUpload(sheet(split, List.of(Map.of("Tầng xúc", "-160"), Map.of("Tầng xúc", "-160"))));
         assertEquals(1, db.queryForObject("select count(*) from excavation_reports", Integer.class), String.valueOf(ktRows()));
         assertEquals(2, db.queryForObject("select count(*) from excavation_report_trips", Integer.class), String.valueOf(ktRows()));
-        assertEquals(List.of("2026-12-01 tang=-160 xe=108 chuyen=9 nl=50", "2026-12-01 tang=-160 xe=109 chuyen=9 nl=50"), ktRows());
+        assertEquals(List.of("2026-12-01 tang=-160 xe=108 chuyen=9 nl=-", "2026-12-01 tang=-160 xe=109 chuyen=9 nl=-"), ktRows());
 
         // ── 2026-12-09: sửa một chuyến của nhóm "khớp TỔNG" (VT 4 + 5 = KT 9) phải mở lại CẢ NHÓM theo khoá CŨ ──
         var part = new java.util.HashMap<>(first);
@@ -235,12 +234,11 @@ class ExcelUpdateByCodeDbTest {
         upload(sheet(download(), List.of(Map.of(), Map.of(), Map.of("Số xe", "109"))));
         assertEquals(List.of("PENDING", "PENDING"), statuses("2026-12-03"));
 
-        // ── bổ sung chuyến vào phiếu Khai thác đã có thì ghi cả nhiên liệu nhập kèm ──
+        // ── bổ sung chuyến vào phiếu Khai thác đã có (file Khai thác không còn cột nhiên liệu — form không nhập) ──
         var more = new java.util.HashMap<>(whole);
-        more.putAll(Map.of("Số chuyến", "2", "Nhiên liệu tồn đầu", "70"));
+        more.put("Số chuyến", "2");
         ktUpload(sheet(ktTemplate, List.of(more)));
-        assertEquals(70.0, db.queryForObject("select fuel_beginning from excavation_reports where report_date = date '2026-12-03'",
-                Double.class));
+        assertEquals(1, db.queryForObject("select count(*) from excavation_reports where report_date = date '2026-12-03'", Integer.class));
 
         deletingMatchedTripsWorks(part, whole, template, ktTemplate);
     }

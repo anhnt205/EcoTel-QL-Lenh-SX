@@ -30,8 +30,12 @@ type Rec = Record<string, unknown>;
 /** Nhãn cột trong file Excel = nhãn hiển thị trên giao diện. */
 const headerOf = (f: CatalogField) => f.label;
 
-/** Cột có trong file: đúng các ô của màn Thêm mới (kể cả cột định danh `formHidden`; ô kéo theo `derived` chỉ để xem). */
-const excelFieldsOf = (config: CatalogConfig) => config.fields.filter((f) => !f.readOnly || f.derived);
+/**
+ * Cột có trong file: CHỈ các ô NHẬP của màn Thêm mới, đúng thứ tự cột của bảng (kể cả cột định danh `formHidden`).
+ * 2026-12-09 (chủ dự án: "xuất excel chỉ xuất cột cần nhập, chứ các cột do pm logic thì không cần xuất"): ô kéo theo `derived` /
+ * chỉ đọc do phần mềm tự tính nên không ghi ra file.
+ */
+const excelFieldsOf = (config: CatalogConfig) => config.fields.filter((f) => !f.readOnly);
 
 /** Cột được ĐỌC khi tải lên (bỏ cột chỉ đọc/kéo theo). */
 const importFieldsOf = (config: CatalogConfig) => config.fields.filter((f) => !f.readOnly);

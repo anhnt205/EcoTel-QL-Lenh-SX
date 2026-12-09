@@ -105,17 +105,18 @@ const SAMPLE_MINING_ROWS = [
 export const excelService = {
   // 1. Tải file Excel mẫu cho từng vai trò
   generateTemplate: async (role: RoleType) => {
-    const XLSX = await loadXlsx();
     const headers = role === 'ROLE_TRANSPORT' ? TRANSPORT_EXCEL_HEADERS : MINING_EXCEL_HEADERS;
     const sampleRows = role === 'ROLE_TRANSPORT' ? SAMPLE_TRANSPORT_ROWS : SAMPLE_MINING_ROWS;
     const sheetName = role === 'ROLE_TRANSPORT' ? 'Vận Tải' : 'NHAP SO';
     const fileName = role === 'ROLE_TRANSPORT' ? 'Mau_Import_VanTai.xlsx' : 'Mau_Import_KhaiThac.xlsx';
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleRows, { header: headers });
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-
-    XLSX.writeFile(workbook, fileName);
+    // tiêu đề TÔ MÀU (2026-12-09)
+    const { downloadPlainWorkbook } = await import('@/lib/excelBook');
+    await downloadPlainWorkbook(fileName, [{
+      name: sheetName,
+      headers: [...headers],
+      rows: sampleRows.map((r) => headers.map((h) => (r as Record<string, string | number>)[h] ?? '')),
+    }]);
   },
 
   // 2. Parse file Excel được tải lên từ phía Client
@@ -152,10 +153,13 @@ export const excelService = {
 
   // 3. Export mảng dữ liệu ra file Excel
   exportToExcel: async (data: any[], fileName: string, sheetName: string = 'Data') => {
-    const XLSX = await loadXlsx();
-    const worksheet = XLSX.utils.json_to_sheet(data);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-    XLSX.writeFile(workbook, `${fileName}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    // tiêu đề TÔ MÀU (2026-12-09)
+    const { downloadPlainWorkbook } = await import('@/lib/excelBook');
+    const headers = data.length > 0 ? Object.keys(data[0]) : [];
+    await downloadPlainWorkbook(`${fileName}_${new Date().toISOString().slice(0, 10)}.xlsx`, [{
+      name: sheetName,
+      headers,
+      rows: data.map((r) => headers.map((h) => r[h])),
+    }]);
   },
 };
