@@ -1270,3 +1270,10 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Test: ĐP BE 357, web FE 71, tsc OK; xem giao diện bằng harness dữ liệu giả (chọn Toàn bộ → Lưu gửi dataScope=all).
 - CHƯA bật cho Phòng Kế toán Tài chính Thống kê (38 tài khoản, chủ yếu vai trò Nhân viên → đang chỉ thấy chuyến của đơn vị) — chờ chủ dự án. Đổi xong người dùng phải đăng nhập lại.
 - Phát hiện có sẵn, CHƯA sửa: PUT /api/departments/:id (vai trò manager) nhận nguyên req.body nên manager sửa được allowedModules / officialPositionGrants của phòng ban.
+
+## #543 (2026-12-09) Nhập liệu Khai thác / Vận tải: thêm trường bắt buộc — 3170f16, đã deploy gdata 6883
+- Chủ dự án: Khai thác bắt buộc Tầng xúc + Nơi nhận tải; Vận tải bắt buộc Thẻ lương, Nơi nhận tải, Nơi dỡ tải, NL tồn đầu, NL tồn cuối, NL lĩnh.
+- Vận tải: Thẻ lương / Nơi nhận tải / Nơi dỡ tải vốn đã bắt buộc (chỉ thiếu dấu *). Mới thật sự: 3 số nhiên liệu, nhập 0 được (thay quyết định "cho để trống" 2026-11-27).
+- Áp dụng ở form thêm/sửa và nhập Excel (dòng mới + dòng được sửa; dòng không đổi vẫn bỏ qua). KHÔNG thêm @NotNull ở DTO (đường Đối chiếu bổ sung giữ nguyên).
+- Dữ liệu cũ trên 6883: 198/2823 chuyến khai thác thiếu Tầng xúc / Nơi nhận tải; 499/6355 phiếu vận tải thiếu ít nhất 1 số nhiên liệu (lĩnh 462, tồn cuối 39, tồn đầu 2). Sửa các phiếu này phải điền đủ mới lưu được.
+- Test: TK BE 347 (1 skip), TK FE 181, tsc OK; xem 2 form bằng harness dữ liệu giả.
