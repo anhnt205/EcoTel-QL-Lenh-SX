@@ -326,8 +326,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "shift", label: "Ca", w: 66, kind: "shift", req: true },
       { key: "excavator", label: "Máy xúc", w: 110, kind: "combo", opts: md.excavatorCodeOptions, req: true },
       { key: "area", label: "Khu vực xúc", w: 120, kind: "combo", opts: areaOptions },
-      { key: "receivingPoint", label: "Nơi nhận tải (Vỉa/Kho)", w: 140, kind: "combo", opts: receivingOptions },
-      { key: "floor", label: "Tầng xúc", w: 80, kind: "text" },
+      { key: "receivingPoint", label: "Nơi nhận tải (Vỉa/Kho)", w: 140, kind: "combo", opts: receivingOptions, req: true },
+      { key: "floor", label: "Tầng xúc", w: 80, kind: "text", req: true },
       { key: "a_floorGroup", label: "Nhóm tầng xúc", w: 80, kind: "auto" },
       { key: "vehicleNo", label: "Số xe", w: 100, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 76, kind: "num", req: true },
@@ -815,6 +815,9 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           });
         if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
         if (!r.excavator.trim()) p.push({ keys: ["excavator"], msg: "thiếu Máy xúc" });
+        // 2026-12-09 (chủ dự án: "bắt buộc nhập trường tầng xúc và nơi nhận tải")
+        if (!r.receivingPoint.trim()) p.push({ keys: ["receivingPoint"], msg: "thiếu Nơi nhận tải" });
+        if (!r.floor.trim()) p.push({ keys: ["floor"], msg: "thiếu Tầng xúc" });
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.material.trim()) p.push({ keys: ["material"], msg: "thiếu Chủng loại hàng" });
         if (!r.tripCount.trim()) p.push({ keys: ["tripCount"], msg: "thiếu Số chuyến" });

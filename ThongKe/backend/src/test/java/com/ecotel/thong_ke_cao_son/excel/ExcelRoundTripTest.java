@@ -127,6 +127,7 @@ class ExcelRoundTripTest {
         h.setVehicle(vehicle);
         h.setFuelBeginning(100.0);
         h.setFuelEnding(40.0);
+        h.setFuelReceived(0.0);
         h.setTrips(new ArrayList<>(List.of(trips)));
         return h;
     }
@@ -205,6 +206,20 @@ class ExcelRoundTripTest {
 
         assertEquals(2, result.getErrorRowCount());
         assertTrue(result.getErrors().get(0).startsWith("Dòng 3: Không tìm thấy Loại hàng"), result.getErrors().get(0));
+        verifyNoInteractions(vtService);
+    }
+
+    // 2026-12-09 (chủ dự án: vận tải bắt buộc nhập NL tồn đầu / tồn cuối / lĩnh)
+    @Test
+    void transportNewReportWithoutAllThreeFuelFiguresIsRejected() {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        report.setFuelReceived(null);
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+        ExcelImportResultResponse result = vtImporter().importFile(file(vtExport(report)));
+
+        assertEquals(1, result.getErrorRowCount());
+        assertTrue(result.getErrors().get(0).contains("Thiếu Nhiên liệu lĩnh"), result.getErrors().get(0));
         verifyNoInteractions(vtService);
     }
 
@@ -406,6 +421,21 @@ class ExcelRoundTripTest {
         assertEquals(1, moved.getUpdatedTripCount());
         verify(ktService).updateTripFromExcel(org.mockito.ArgumentMatchers.eq(201L), any(),
                 org.mockito.ArgumentMatchers.eq("-145"));
+    }
+
+    // 2026-12-09 (chủ dự án: "ở nhập liệu khai thác, bạn bắt buộc nhập trường tầng xúc và nơi nhận tải")
+    @Test
+    void excavationNewRowWithoutFloorOrReceivingPointIsRejected() throws Exception {
+        when(ktRepo.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(any(), any(), any())).thenReturn(List.of());
+
+        ExcelImportResultResponse noFloor = ktImporter().importFile(file(edit(ktExport(ktReport()), 1, "Tầng xúc", "")));
+        assertEquals(1, noFloor.getErrorRowCount());
+        assertTrue(noFloor.getErrors().get(0).contains("Thiếu Tầng xúc"), noFloor.getErrors().get(0));
+
+        ExcelImportResultResponse noPoint = ktImporter().importFile(file(edit(ktExport(ktReport()), 1, "Nơi nhận tải", "")));
+        assertEquals(1, noPoint.getErrorRowCount());
+        assertTrue(noPoint.getErrors().get(0).contains("Thiếu Nơi nhận tải"), noPoint.getErrors().get(0));
+        verifyNoInteractions(ktService);
     }
 
     @Test

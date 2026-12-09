@@ -159,6 +159,7 @@ public class ExcavationReportExcelImporter {
         if (!Objects.equals(before.getTripCount(), after.getTripCount()) && (after.getTripCount() == null || after.getTripCount() < 1)) {
             throw new IllegalArgumentException("Số chuyến phải từ 1 trở lên");
         }
+        requireFloorAndPoint(newFloor != null ? newFloor : report.getExcavationFloor(), after.getReceivingPointId());
         after.setReportDate(newDay);
         after.setShiftId(newShift);
         after.setExcavatorDeviceId(newExcavator);
@@ -254,6 +255,7 @@ public class ExcavationReportExcelImporter {
                 existing.merge(sig, -1, Integer::sum);
                 skipped++;
             } else {
+                requireFloorAndPoint(line.get("Tầng xúc"), trip.getReceivingPointId());
                 fresh.add(trip);
             }
         }
@@ -273,6 +275,12 @@ public class ExcavationReportExcelImporter {
         validate(validator, request);
         excavationReportService.createOrAppend(request);
         return new int[]{fresh.size(), 0, skipped};
+    }
+
+    /** Chuyến thêm mới / được sửa phải có đủ hai trường này, như form Nhập liệu Khai thác (2026-12-09). */
+    private static void requireFloorAndPoint(String floor, Long receivingPointId) {
+        if (floor == null || floor.isBlank()) throw new IllegalArgumentException("Thiếu Tầng xúc");
+        if (receivingPointId == null) throw new IllegalArgumentException("Thiếu Nơi nhận tải");
     }
 
     private Double fuel(List<Line> group, String header) {
