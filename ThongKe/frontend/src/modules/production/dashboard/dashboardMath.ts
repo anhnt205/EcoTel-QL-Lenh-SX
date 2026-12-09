@@ -21,6 +21,14 @@ export interface DashRow {
   totalTkm: number | null;
   totalKmTransport: number | null;
   fuelBaseConsumption: number | null;
+  /** 2026-12-09 — mẫu/tử số cho các chỉ tiêu BÌNH QUÂN và Than / Đất theo bảng Khai thác (xem QuickProductionService.DashRow) */
+  kmTripCount?: number | null;
+  vtTonThan?: number | null;
+  vtFuelThan?: number | null;
+  vtM3Dat?: number | null;
+  vtFuelDat?: number | null;
+  ktThanTon?: number | null;
+  ktDatM3?: number | null;
 }
 type ProductionReportRow = DashRow;
 export interface DashMetric {
@@ -32,6 +40,8 @@ export interface DashMetric {
   /** số lẻ khi hiển thị */
   scale: number;
   value: (r: ProductionReportRow) => number;
+  /** có mẫu số = chỉ tiêu BÌNH QUÂN: hiển thị Σ value ÷ Σ den (không phải tổng) — 0 khi mẫu số = 0 */
+  den?: (r: ProductionReportRow) => number;
 }
 
 // số từ máy chủ có thể là chuỗi (BigDecimal) hoặc số
@@ -44,10 +54,14 @@ const num = (v: number | string | null | undefined) => {
 export const DASH_METRICS: DashMetric[] = [
   { key: "earthM3", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.totalM3) },
   { key: "coalTon", label: "Tổng khối lượng vận chuyển", short: "Tổng KLVC", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
-  { key: "tkm", label: "Sản lượng vận chuyển than, đất", short: "Vận chuyển", unit: "Tkm", scale: 1, value: (r) => num(r.totalTkm) },
+  // 2026-12-09: Than / Đất theo bảng KHAI THÁC (Tổng tấn của chuyến Than, Tổng m3 của chuyến Đất)
+  { key: "thanKT", label: "Khối lượng vận chuyển than", short: "Than (KT)", unit: "tấn", scale: 1, value: (r) => num(r.ktThanTon) },
+  { key: "datKT", label: "Khối lượng vận chuyển đất", short: "Đất (KT)", unit: "m³", scale: 1, value: (r) => num(r.ktDatM3) },
   { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
-  { key: "km", label: "Tổng km vận chuyển", short: "Km vận chuyển", unit: "km", scale: 1, value: (r) => num(r.totalKmTransport) },
-  { key: "fuel", label: "NL tiêu hao theo ĐM", short: "Nhiên liệu ĐM", unit: "lít", scale: 1, value: (r) => num(r.fuelBaseConsumption) },
+  // 2026-12-09: Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ; NL bình quân = NL theo ĐM ÷ tấn (chuyến Than) / ÷ m³ (chuyến Đất)
+  { key: "kmAvg", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
+  { key: "fuelTon", label: "Nhiên liệu bình quân (than)", short: "NL bình quân /tấn", unit: "lít/tấn", scale: 2, value: (r) => num(r.vtFuelThan), den: (r) => num(r.vtTonThan) },
+  { key: "fuelM3", label: "Nhiên liệu bình quân (đất)", short: "NL bình quân /m³", unit: "lít/m³", scale: 2, value: (r) => num(r.vtFuelDat), den: (r) => num(r.vtM3Dat) },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */
@@ -109,16 +123,28 @@ export interface MetricSummary {
 /** Từng chỉ tiêu trên các dòng ĐÃ LỌC: theo ca + tổng. */
 export function summarize(rows: ProductionReportRow[]): MetricSummary[] {
   const out = DASH_METRICS.map((metric) => ({ metric, byShift: {} as Record<string, number>, total: 0 }));
+  const num = DASH_METRICS.map(() => ({ all: 0, den: 0, byShift: {} as Record<string, [number, number]> }));
   for (const r of rows) {
     const shift = r.shiftName == null ? "" : String(r.shiftName);
-    for (const s of out) {
+    out.forEach((s, i) => {
       const v = s.metric.value(r);
-      s.total += v;
-      s.byShift[shift] = (s.byShift[shift] ?? 0) + v;
-    }
+      const d = s.metric.den ? s.metric.den(r) : 0;
+      num[i].all += v;
+      num[i].den += d;
+      const cell = (num[i].byShift[shift] ??= [0, 0]);
+      cell[0] += v;
+      cell[1] += d;
+    });
   }
+  out.forEach((s, i) => {
+    s.total = ratioOf(s.metric, num[i].all, num[i].den);
+    for (const [sh, [v, d]] of Object.entries(num[i].byShift)) s.byShift[sh] = ratioOf(s.metric, v, d);
+  });
   return out;
 }
+
+/** Giá trị hiển thị từ tử số / mẫu số cộng dồn: chỉ tiêu bình quân = tử ÷ mẫu (0 khi chưa có mẫu), còn lại = tổng. */
+const ratioOf = (metric: DashMetric, sum: number, den: number): number => (metric.den ? (den > 0 ? sum / den : 0) : sum);
 
 export interface SeriesPoint {
   /** yyyy-MM-dd (theo ngày) hoặc yyyy-MM (theo tháng) */
@@ -163,19 +189,32 @@ export function rangeSeries(rows: ProductionReportRow[], metric: DashMetric, fro
   } else {
     for (let d = from; d <= to; d = addDays(d, 1)) push(d, `${d.slice(8, 10)}/${d.slice(5, 7)}`);
   }
+  // tử / mẫu số cộng dồn theo điểm và theo ca (chỉ tiêu bình quân chia ở cuối; chỉ tiêu tổng thì mẫu số bỏ qua)
+  const acc = new Map<string, { v: number; d: number; ca: Record<string, [number, number]> }>();
+  for (const p of points) acc.set(p.key, { v: 0, d: 0, ca: {} });
   for (const r of rows) {
-    const d = dayOf(r);
-    const p = index.get(monthly ? d.slice(0, 7) : d);
-    if (!p) continue;
+    const day = dayOf(r);
+    const key = monthly ? day.slice(0, 7) : day;
+    const a = acc.get(key);
+    if (!a) continue;
     const v = metric.value(r);
-    const k = `ca:${r.shiftName == null ? "" : String(r.shiftName)}` as const;
-    p[k] = (p[k] ?? 0) + v;
-    p.total += v;
+    const dd = metric.den ? metric.den(r) : 0;
+    const sh = r.shiftName == null ? "" : String(r.shiftName);
+    a.v += v;
+    a.d += dd;
+    const c = (a.ca[sh] ??= [0, 0]);
+    c[0] += v;
+    c[1] += dd;
   }
-  let run = 0;
+  let runV = 0;
+  let runD = 0;
   for (const p of points) {
-    run += p.total;
-    p.cumulative = run;
+    const a = acc.get(p.key)!;
+    for (const [sh, [v, dd]] of Object.entries(a.ca)) p[`ca:${sh}`] = ratioOf(metric, v, dd);
+    p.total = ratioOf(metric, a.v, a.d);
+    runV += a.v;
+    runD += a.d;
+    p.cumulative = ratioOf(metric, runV, runD);
   }
   return points;
 }
@@ -186,11 +225,19 @@ export function rangeSeries(rows: ProductionReportRow[], metric: DashMetric, fro
  */
 export function cumulativeSeries(rows: ProductionReportRow[], metric: DashMetric, from: string, to: string, shifts: string[]): SeriesPoint[] {
   if (!from || from !== to) return rangeSeries(rows, metric, from, to, shifts);
-  let run = 0;
+  let runV = 0;
+  let runD = 0;
   return shifts.map((s) => {
-    const total = rows.reduce((acc, r) => (dayOf(r) === from && String(r.shiftName ?? "") === s ? acc + metric.value(r) : acc), 0);
-    run += total;
-    return { key: s, label: `Ca ${s}`, total, cumulative: run } as SeriesPoint;
+    let v = 0;
+    let dd = 0;
+    for (const r of rows) {
+      if (dayOf(r) !== from || String(r.shiftName ?? "") !== s) continue;
+      v += metric.value(r);
+      dd += metric.den ? metric.den(r) : 0;
+    }
+    runV += v;
+    runD += dd;
+    return { key: s, label: `Ca ${s}`, total: ratioOf(metric, v, dd), cumulative: ratioOf(metric, runV, runD) } as SeriesPoint;
   });
 }
 

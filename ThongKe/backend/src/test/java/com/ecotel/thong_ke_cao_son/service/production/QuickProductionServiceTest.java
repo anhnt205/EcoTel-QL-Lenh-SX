@@ -156,6 +156,49 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void dashboardAveragesAndKhaiThacSplit() {
+        // 2026-12-09: Than / Đất theo bảng Khai thác; Km bình quân (mẫu = chuyến có khai CĐ); NL bình quân lít/tấn, lít/m³
+        LocalDate d = LocalDate.of(2026, 12, 7);
+        TransportReportTrip coal = trip(1, d, 1, "468", 2);
+        TransportReportTrip earth = trip(2, d, 1, "468", 3);
+        TransportReportTrip noKm = trip(3, d, 1, "468", 5);
+        coal.setTotalRouteDistanceKm(4.0);
+        earth.setTotalRouteDistanceKm(6.0);
+        when(base.calculate(coal)).thenReturn(TripBaseResult.builder().acceptanceProduct("THAN SX").coal(true)
+                .totalM3(new BigDecimal("10")).totalTon(new BigDecimal("20")).totalTkm(new BigDecimal("1")).build());
+        when(base.calculate(earth)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("30")).totalTon(new BigDecimal("40")).totalTkm(new BigDecimal("1")).build());
+        when(base.calculate(noKm)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("5")).totalTon(new BigDecimal("6")).totalTkm(new BigDecimal("1")).build());
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới")); // chưa tính được NL
+        List<TransportReportTrip> trips = List.of(coal, earth, noKm);
+        QuickProductionService.DashRow r = QuickProductionService.aggregate(trips, service.compute(trips).rows()).get(0);
+        assertEquals(5, r.kmTripCount()); // 2 + 3 chuyến có khai CĐ; 5 chuyến không khai CĐ không vào mẫu số
+        assertEquals(0, BigDecimal.ZERO.compareTo(r.vtFuelThan())); // chưa có NL → không vào tử/mẫu số
+        assertEquals(0, BigDecimal.ZERO.compareTo(r.vtTonThan()));
+
+        // bảng Khai thác: chỉ điền hai cột Khai thác, cộng theo khoá chung; chuyến chưa phân loại (kind null) bị bỏ
+        var ktRows = List.of(
+                ktRow("THAN", null, "12.5"), ktRow("THAN", null, "7.5"), ktRow("DAT", "80", null), ktRow(null, "9", "9"));
+        var kt = QuickProductionService.aggregateMining(ktTrips(4), ktRows);
+        assertEquals(1, kt.size());
+        assertEquals(0, new BigDecimal("20.0").compareTo(kt.get(0).ktThanTon()));
+        assertEquals(0, new BigDecimal("80").compareTo(kt.get(0).ktDatM3()));
+        assertEquals(0, kt.get(0).tripCount()); // không cộng thêm Số chuyến vào dòng Vận tải
+    }
+
+    private static QuickProductionService.Row ktRow(String kind, String m3, String ton) {
+        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null,
+                null, 1, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);
+    }
+
+    private static List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> ktTrips(int n) {
+        List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> l = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) l.add(new com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip());
+        return l;
+    }
+
+    @Test
     void reasonStripsTripPrefix() {
         assertEquals("abc", QuickProductionService.reasonOf("Chuyến id=123: abc"));
         assertEquals("xyz", QuickProductionService.reasonOf("xyz"));

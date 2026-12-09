@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mountain, Gem, Truck, Route, Hash, Fuel, Sun, Moon, type LucideIcon } from "lucide-react";
+import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Droplets, Sun, Moon, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { cn } from "@/lib/utils";
@@ -39,10 +39,12 @@ import "./dashboard3d.css";
 const METRIC_STYLE: Record<string, { light: string; dark: string; icon: LucideIcon }> = {
   earthM3: { light: "#2a78d6", dark: "#3987e5", icon: Mountain },
   coalTon: { light: "#eb6834", dark: "#d95926", icon: Gem },
-  tkm: { light: "#1baf7a", dark: "#199e70", icon: Truck },
+  thanKT: { light: "#1baf7a", dark: "#199e70", icon: Flame },
+  datKT: { light: "#a07a3a", dark: "#b88c44", icon: Layers },
   trips: { light: "#eda100", dark: "#c98500", icon: Hash },
-  km: { light: "#e87ba4", dark: "#d55181", icon: Route },
-  fuel: { light: "#6250d6", dark: "#9085e9", icon: Fuel },
+  kmAvg: { light: "#e87ba4", dark: "#d55181", icon: Route },
+  fuelTon: { light: "#6250d6", dark: "#9085e9", icon: Fuel },
+  fuelM3: { light: "#2aa3c4", dark: "#3bb5d6", icon: Droplets },
 };
 
 const THEME_KEY = "tk.dashboard.theme";
@@ -181,8 +183,8 @@ export default function ProductionDashboardPage() {
         {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" */}
       </section>
 
-      {/* ── 6 thẻ gọn có màu: một hàng ────────────────────────────────── */}
-      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 shrink-0">
+      {/* ── 8 thẻ gọn có màu (4 cột; ≥ 2xl một hàng) ────────────────────────────────── */}
+      <section className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-8 gap-3 shrink-0">
         {summary.map((s) => {
           const Icon = METRIC_STYLE[s.metric.key].icon;
           const active = s.metric.key === metric.key;

@@ -33,8 +33,27 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     expect(sum(f, "coalTon").total).toBe(410);
     expect(sum(f, "coalTon").byShift).toEqual({ "1": 370, "2": 40 });
     expect(sum(f, "trips").byShift).toEqual({ "1": 6, "2": 1 });
-    expect(sum(f, "tkm").total).toBe(18);
-    expect(sum(f, "km").total).toBeCloseTo(8.5);
+    expect(sum(f, "tkm")).toBeUndefined(); // 2026-12-09: bỏ dòng Tkm, thay bằng Than / Đất theo Khai thác
+  });
+
+  it("2026-12-09: Than / Đất lấy theo bảng Khai thác, Km và Nhiên liệu là BÌNH QUÂN", () => {
+    const rs = [
+      row({ productionDate: "2026-12-01", shiftName: "1", tripCount: 4, totalKmTransport: 10, kmTripCount: 4, vtTonThan: 100, vtFuelThan: 250, vtM3Dat: 40, vtFuelDat: 120 }),
+      row({ productionDate: "2026-12-01", shiftName: "2", tripCount: 6, totalKmTransport: 20, kmTripCount: 5, vtTonThan: 100, vtFuelThan: 150, vtM3Dat: 0, vtFuelDat: 0 }),
+      row({ productionDate: "2026-12-01", shiftName: "1", ktThanTon: 300.5, ktDatM3: 80 }), // dòng của bảng Khai thác
+    ];
+    expect(sum(rs, "thanKT").total).toBeCloseTo(300.5);
+    expect(sum(rs, "datKT").total).toBe(80);
+    expect(sum(rs, "trips").total).toBe(10); // dòng Khai thác không cộng thêm chuyến
+    // Km bình quân = 30 km ÷ 9 chuyến có khai CĐ (không chia cho chuyến chưa khai CĐ)
+    expect(sum(rs, "kmAvg").total).toBeCloseTo(30 / 9);
+    expect(sum(rs, "kmAvg").byShift["1"]).toBeCloseTo(10 / 4);
+    expect(sum(rs, "fuelTon").total).toBeCloseTo(400 / 200); // lít/tấn
+    expect(sum(rs, "fuelM3").total).toBeCloseTo(3); // lít/m³
+    expect(sum([], "fuelM3").total).toBe(0); // chưa có mẫu số → 0, không NaN
+    const km = DASH_METRICS.find((m) => m.key === "kmAvg")!;
+    const s = rangeSeries(rs, km, "2026-12-01", "2026-12-01", ["1", "2"]);
+    expect(s[0].cumulative).toBeCloseTo(30 / 9);
   });
 
   it("lọc đơn vị (của xe HOẶC của máy xúc) và chủng loại xe", () => {
