@@ -7,8 +7,8 @@ import { excavatorState, Output, UnitGroup, VehicleTypeRow } from './boardSummar
 import { BoardExcavator, coalText, fmt, IMG, kindColors, landText, SANS } from './boardTypes';
 import { ExcavatorCard } from './BoardCard';
 
-/** Khung nổi 3D: viền dày giả khối, vệt sáng phía trên, hơi nghiêng vào trong; rê chuột thì nổi lên. */
-export const slabSx = (p: Palette, tilt: string, origin: string) => {
+/** Khung nổi 3D: viền dày giả khối + vệt sáng phía trên. Tĩnh hoàn toàn (không nghiêng, không hiệu ứng khi rê) để cuộn và làm mới không bị giật. */
+export const slabSx = (p: Palette) => {
     const dark = p.mode === 'dark';
     const edge = dark
         ? ['inset 0 1px 0 rgba(255,255,255,.14)', '0 1px 0 rgba(255,138,31,.30)', '0 2px 0 rgba(130,66,12,.55)', '0 3px 0 rgba(60,30,6,.75)', '0 20px 34px rgba(0,0,0,.6)']
@@ -21,16 +21,13 @@ export const slabSx = (p: Palette, tilt: string, origin: string) => {
         flexDirection: 'column',
         overflow: 'hidden',
         borderRadius: '14px',
+        // vệt sáng phía trên nằm TRONG nền (không dùng lớp phủ ::before — lớp đó đè lên chữ làm chữ bị lóa)
         background: dark
-            ? 'linear-gradient(165deg, rgba(42,29,18,.93) 0%, rgba(15,12,10,.95) 55%, rgba(10,8,7,.97) 100%)'
-            : 'linear-gradient(165deg, rgba(255,255,255,.97) 0%, rgba(238,243,248,.97) 100%)',
+            ? `linear-gradient(180deg, rgba(255,255,255,.05) 0%, transparent 22%), linear-gradient(165deg, rgba(42,29,18,.93) 0%, rgba(15,12,10,.95) 55%, rgba(10,8,7,.97) 100%)`
+            : `linear-gradient(180deg, rgba(255,255,255,.6) 0%, transparent 22%), linear-gradient(165deg, rgba(255,255,255,.97) 0%, rgba(238,243,248,.97) 100%)`,
         border: `1px solid ${p.cardBorder}`,
         boxShadow: edge.join(','),
-        transform: tilt,
-        transformOrigin: origin,
-        transition: 'transform .3s ease, box-shadow .3s ease',
-        '&::before': { content: '""', position: 'absolute', inset: 0, pointerEvents: 'none', background: `linear-gradient(180deg, ${dark ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.7)'} 0%, transparent 24%)` },
-        '&:hover': { transform: `${tilt} translateY(-3px)`, boxShadow: [...edge.slice(0, 4), `0 26px 40px rgba(0,0,0,${dark ? 0.62 : 0.2})`, `0 0 26px ${dark ? 'rgba(255,138,31,.22)' : 'rgba(234,106,10,.2)'}`].join(',') },
+        contain: 'layout paint',
     } as const;
 };
 
@@ -44,7 +41,7 @@ export function Backdrop() {
     return (
         <Box aria-hidden sx={{ position: 'absolute', inset: 0, zIndex: -1, overflow: 'hidden', borderRadius: '10px' }}>
             {/* ảnh gốc có chữ ở sát mép dưới → neo ảnh lên trên để phần đó nằm ngoài khung */}
-            <Box sx={{ position: 'absolute', inset: '-4%', backgroundImage: `${veil}, url(${IMG.mine})`, backgroundSize: 'cover', backgroundPosition: 'center 18%', filter: dark ? 'saturate(.85) blur(1.5px)' : 'saturate(.6) blur(2px)' }} />
+            <Box sx={{ position: 'absolute', inset: '-4%', backgroundImage: `${veil}, url(${IMG.mine})`, backgroundSize: 'cover', backgroundPosition: 'center 18%', filter: dark ? 'saturate(.85)' : 'saturate(.6)' }} />
             <Box
                 sx={{
                     position: 'absolute',
@@ -76,7 +73,7 @@ function Tile({ color, label, value, sub }: { color: string; label: string; valu
     return (
         <Box sx={{ width: '100%', px: 1, py: 0.6, borderRadius: '9px', bgcolor: p.mode === 'dark' ? 'rgba(255,255,255,.045)' : 'rgba(15,23,42,.045)', border: `1px solid ${p.hudBorder}`, borderLeft: `3px solid ${color}`, minWidth: 0 }}>
             <Typography noWrap sx={{ fontFamily: SANS, fontSize: 10.5, fontWeight: 700, letterSpacing: '.08em', textTransform: 'uppercase', color }}>{label}</Typography>
-            <Typography noWrap sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 17, lineHeight: 1.15, color: p.ink }}>{value}</Typography>
+            <Typography noWrap sx={{ fontFamily: SANS, fontWeight: 800, fontSize: { xs: 13, xl: 15 }, lineHeight: 1.15, color: p.ink }}>{value}</Typography>
             {sub && <Typography noWrap sx={{ fontFamily: SANS, fontSize: 10.5, color: p.muted }}>{sub}</Typography>}
         </Box>
     );
@@ -86,12 +83,12 @@ function Tile({ color, label, value, sub }: { color: string; label: string; valu
 function Rail({ side, image, photo, big, caption, children }: { side: 'left' | 'right'; image: string; photo?: boolean; big: string; caption: string; children: React.ReactNode }) {
     const { p } = useOverviewTheme();
     const dark = p.mode === 'dark';
-    const turn = side === 'left' ? -14 : 14;
     return (
         <Box
             sx={{
                 flex: 'none',
-                width: 'clamp(156px, 23%, 284px)',
+                width: 'clamp(150px, 22%, 270px)',
+                overflow: 'hidden',
                 minHeight: 0,
                 p: 1.25,
                 display: 'flex',
@@ -100,20 +97,14 @@ function Rail({ side, image, photo, big, caption, children }: { side: 'left' | '
                 gap: 0.75,
                 [side === 'left' ? 'borderRight' : 'borderLeft']: `1px solid ${p.hudBorder}`,
                 background: `radial-gradient(circle at 50% 28%, ${dark ? 'rgba(255,138,31,.2)' : 'rgba(234,106,10,.14)'} 0%, transparent 62%)`,
-                '@keyframes bdFloat': {
-                    '0%, 100%': { transform: `translateY(0) translateZ(40px) rotateY(${turn}deg)` },
-                    '50%': { transform: `translateY(-7px) translateZ(40px) rotateY(${turn}deg)` },
-                },
-                '@media (prefers-reduced-motion: reduce)': { '& .bd-float': { animation: 'none !important' } },
             }}
         >
-            <Box sx={{ flex: '0 0 auto', height: 'clamp(76px, 14vh, 150px)', width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', perspective: '700px' }}>
+            <Box sx={{ flex: '1 1 0', minHeight: 44, maxHeight: 160, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Box
                     component="img"
                     src={image}
                     alt=""
                     draggable={false}
-                    className="bd-float"
                     sx={{
                         maxWidth: '100%',
                         maxHeight: '100%',
@@ -122,24 +113,22 @@ function Rail({ side, image, photo, big, caption, children }: { side: 'left' | '
                         borderRadius: photo ? '12px' : 0,
                         // ảnh chụp có nền → mờ dần ra mép để hoà vào khối
                         ...(photo ? { maskImage: 'radial-gradient(ellipse 78% 78% at 50% 50%, #000 58%, transparent 100%)', WebkitMaskImage: 'radial-gradient(ellipse 78% 78% at 50% 50%, #000 58%, transparent 100%)' } : {}),
-                        filter: 'drop-shadow(0 16px 12px rgba(0,0,0,.6)) drop-shadow(0 0 20px rgba(255,138,31,.22))',
-                        transform: `translateZ(40px) rotateY(${turn}deg)`,
-                        animation: 'bdFloat 6s ease-in-out infinite',
                     }}
                 />
             </Box>
             <Box sx={{ textAlign: 'center', lineHeight: 1 }}>
-                <Typography sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 'clamp(38px, 6.4vh, 70px)', lineHeight: 1, color: p.centerBig, textShadow: p.centerBigShadow }}>{big}</Typography>
+                <Typography sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 'clamp(34px, 5.6vh, 64px)', lineHeight: 1, color: p.centerBig }}>{big}</Typography>
                 <Typography sx={{ fontFamily: SANS, fontSize: 10.5, fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', color: p.muted, mt: 0.6 }}>{caption}</Typography>
             </Box>
-            <Box sx={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(104px, 1fr))', gap: 0.6 }}>{children}</Box>
+            <Box sx={{ width: '100%', display: 'grid', gridTemplateColumns: `repeat(${React.Children.count(children)}, minmax(0, 1fr))`,
+                flex: 'none', gap: 0.6 }}>{children}</Box>
         </Box>
     );
 }
 
 // Cột bảng: ở màn hẹp bỏ cột thanh tỉ lệ cho đủ chỗ
-const EX_COLS = { xs: 'minmax(84px,1fr) minmax(64px,1.2fr) 48px 74px 74px', xl: 'minmax(104px,1fr) minmax(120px,1.5fr) 58px 92px 92px minmax(70px,.8fr)' };
-const VT_COLS = { xs: 'minmax(84px,1fr) 52px 76px 76px', xl: 'minmax(104px,1fr) 58px 92px 92px minmax(70px,.9fr)' };
+const EX_COLS = { xs: 'minmax(84px,1fr) minmax(64px,1.2fr) 48px 74px 74px', xl: 'minmax(96px,1fr) minmax(110px,1.4fr) 54px 88px 88px minmax(36px,.7fr)' };
+const VT_COLS = { xs: 'minmax(84px,1fr) 52px 76px 76px', xl: 'minmax(96px,1fr) 54px 88px 88px minmax(36px,.9fr)' };
 const ROW = { display: 'grid', alignItems: 'center', columnGap: 1.25, px: 1.5, py: 0.5, fontFamily: SANS, fontSize: 13 } as const;
 const Num = ({ children, color, bold }: { children: React.ReactNode; color?: string; bold?: boolean }) => (
     <Box component="span" sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: bold ? 800 : 500, color, whiteSpace: 'nowrap' }}>{children}</Box>
@@ -176,7 +165,7 @@ const Legend = () => {
 };
 
 const ScrollBody = ({ children }: { children: React.ReactNode }) => (
-    <Box sx={{ overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0, pb: 0.5 }}>{children}</Box>
+    <Box sx={{ overflowY: 'auto', overflowX: 'hidden', flex: 1, minHeight: 0, minWidth: 0, pb: 0.5 }}>{children}</Box>
 );
 
 const headRow = (p: Palette, cols: object) => ({ ...ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', position: 'sticky', top: 0, zIndex: 1, background: p.mode === 'dark' ? 'rgba(14,11,9,.96)' : 'rgba(244,247,250,.97)', borderBottom: `1px solid ${p.hudBorder}` } as const);
@@ -188,7 +177,7 @@ export function ExcavatorPanel({ rows, land, coal }: { rows: BoardExcavator[]; l
     const max = Math.max(0, ...rows.map((e) => e.cubicMeter));
     const running = rows.filter((e) => excavatorState(e) === 'running').length;
     return (
-        <Box sx={slabSx(p, 'rotateY(2.4deg)', 'right center')}>
+        <Box sx={slabSx(p)}>
             <SlabHeader title="Máy xúc" right={<Legend />} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
                 <Rail side="left" image={IMG.excavator} photo big={String(rows.length)} caption={`máy xúc · ${running} đang chạy`}>
@@ -230,7 +219,7 @@ export function VehiclePanel({ rows, total, active, trips }: { rows: VehicleType
     const k = kindColors(p);
     const max = Math.max(0, ...rows.map((r) => r.cubicMeter));
     return (
-        <Box sx={slabSx(p, 'rotateY(-2.4deg)', 'left center')}>
+        <Box sx={slabSx(p)}>
             <SlabHeader title="Xe vận tải" right={<Legend />} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
                 <ScrollBody>
@@ -267,7 +256,7 @@ export function UnitPanel({ group }: { group: UnitGroup<BoardExcavator> }) {
     const coalM3 = group.excavators.reduce((s, e) => s + (e.coal?.cubicMeter ?? 0), 0);
     const hasKinds = group.excavators.some((e) => e.land || e.coal);
     return (
-        <Box sx={slabSx(p, 'rotateX(1.8deg)', 'center top')}>
+        <Box sx={slabSx(p)}>
             <SlabHeader
                 title={group.label}
                 right={
