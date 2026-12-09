@@ -1360,3 +1360,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Đối chiếu: so khớp vẫn đúng 5 ô (Số chuyến, Loại hàng, Roda, Nơi nhận tải, Tầng nhận tải) ở hai bên Vận tải / Khai thác; Thông tin chung (gồm Nơi dỡ tải) KHÔNG nằm trong so khớp. Khi tìm cặp để khôi phục chỉ dùng khóa ghép ngày/ca/máy xúc/xe + tầng, không so Nơi dỡ tải.
 - Sửa kèm: công thức Excel "Nhóm tầng nhận tải" (VT) thêm nhánh KC tầng < -195 → -200 theo Nhóm khu vực (cột phụ sheet Khu vực xúc), đúng `ReceivingFloorGroupCalculator`.
 - Kiểm thử: BE 360, FE 188, tsc sạch. Deploy khởi động lại tk_backend để ghép lại đối chiếu.
+
+## #558 (2026-12-09) 3 cột nhiên liệu không bắt buộc ở form nhập tay Vận tải
+- Trước đó chỉ tắt bắt buộc ở TẢI LÊN Excel (#556); form nhập tay Vận tải vẫn bắt buộc (schema `transportSessionDraftSchema` + cờ `req: true` 3 cột ở `TransportFlatEntryModal`). Đã bỏ cả hai; Khai thác đã không bắt buộc từ 2026-11-27. Ô trống gửi null (không thành 0), tính NL sử dụng coi trống là 0. Test `transportRequiredFields.test.ts` đảo lại. FE 188 test, tsc sạch. Backend không có ràng buộc nhiên liệu.

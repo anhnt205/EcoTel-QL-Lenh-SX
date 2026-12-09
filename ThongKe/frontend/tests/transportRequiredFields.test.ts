@@ -33,8 +33,12 @@ describe("Nhập liệu Vận tải — trường bắt buộc", () => {
     expect(badFields(session)).toEqual([]);
   });
 
-  it.each(["initialFuel", "receivedFuel", "finalFuel", "operatorBadgeNo"])("để trống %s bị báo thiếu", (key) => {
-    expect(badFields({ ...session, [key]: "" })).toEqual([key]);
+  it.each(["initialFuel", "receivedFuel", "finalFuel"])("để trống %s KHÔNG bị báo thiếu (2026-12-09: 3 cột nhiên liệu không bắt buộc)", (key) => {
+    expect(badFields({ ...session, [key]: "" })).toEqual([]);
+  });
+
+  it("để trống operatorBadgeNo bị báo thiếu", () => {
+    expect(badFields({ ...session, operatorBadgeNo: "" })).toEqual(["operatorBadgeNo"]);
   });
 
   it.each(["pickupLocation", "unloadLocationName"])("chuyến để trống %s bị báo thiếu", (key) => {
