@@ -48,6 +48,8 @@ interface ComboboxInputProps {
   className?: string;
   disabled?: boolean;
   hasError?: boolean;
+  /** Danh sách thả xuống rộng ít nhất ~380px (không bị cắt theo bề rộng ô hẹp) để đọc đủ "mã - tên" — dùng cho ô nằm trong cột hẹp. */
+  wideList?: boolean;
 }
 
 export const ComboboxInput: React.FC<ComboboxInputProps> = ({
@@ -58,6 +60,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
   className,
   disabled = false,
   hasError = false,
+  wideList = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -283,7 +286,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
         onInteractOutside={(e) => {
           if (wrapRef.current?.contains(e.target as Node)) e.preventDefault();
         }}
-        className="w-[var(--radix-popover-trigger-width)] min-w-[200px] p-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg max-h-56 min-h-0 overflow-y-auto overscroll-contain z-[9999]"
+        className={cn(wideList ? "w-[max(var(--radix-popover-trigger-width),380px)] max-w-[95vw]" : "w-[var(--radix-popover-trigger-width)]", "min-w-[200px] p-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-lg max-h-56 min-h-0 overflow-y-auto overscroll-contain z-[9999]")}
         onWheel={(e) => e.stopPropagation()}
       >
         {filteredOptions.length === 0 ? (

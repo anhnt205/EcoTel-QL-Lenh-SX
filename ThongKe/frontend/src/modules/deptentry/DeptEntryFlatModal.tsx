@@ -439,7 +439,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
           />
         );
       case "combo":
-        return <ComboboxInput options={c.opts ?? []} value={v} onChange={(x) => setCell(r._id, c.key, x)} placeholder="" />;
+        return <ComboboxInput wideList options={c.opts ?? []} value={v} onChange={(x) => setCell(r._id, c.key, x)} placeholder="" />;
       case "num":
         return <input className={`${cell} text-right`} inputMode="decimal" value={v} onChange={(e) => setCell(r._id, c.key, e.target.value)} />;
       case "check":
