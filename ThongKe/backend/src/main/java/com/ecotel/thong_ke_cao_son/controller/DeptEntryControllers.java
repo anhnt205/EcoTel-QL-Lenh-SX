@@ -3,6 +3,9 @@ package com.ecotel.thong_ke_cao_son.controller;
 import com.ecotel.thong_ke_cao_son.annotation.RequirePermission;
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.enums.DeptEntryKind;
+import com.ecotel.thong_ke_cao_son.dto.request.DeptDeriveItem;
+import com.ecotel.thong_ke_cao_son.dto.response.DeptDeriveResult;
+import com.ecotel.thong_ke_cao_son.service.DeptEntryDeriveService;
 import com.ecotel.thong_ke_cao_son.service.DeptEntryService;
 import com.ecotel.thong_ke_cao_son.service.grid.GridEngine;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,6 +30,16 @@ public final class DeptEntryControllers {
     public static class SangTuyen extends DeptEntryControllerBase {
         public SangTuyen(DeptEntryService service) {
             super(service, DeptEntryKind.SANG_TUYEN);
+        }
+
+        @org.springframework.beans.factory.annotation.Autowired(required = false)
+        private DeptEntryDeriveService deriveService;
+
+        /** Tính cột suy luận (Mô hình, Tỷ trọng QA / không QA, Tổng m3, Tổng tấn) cho các dòng ĐANG NHẬP — ĐỌC dù dùng POST. */
+        @PostMapping("/derive")
+        @RequirePermission(resource = "entry-sang-tuyen", action = "r")
+        public ApiResponse<java.util.List<DeptDeriveResult>> derive(@RequestBody java.util.List<DeptDeriveItem> items) {
+            return ApiResponse.success(deriveService == null ? java.util.List.of() : deriveService.derive(items));
         }
 
         @PostMapping("/grid")

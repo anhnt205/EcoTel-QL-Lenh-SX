@@ -53,6 +53,11 @@ export interface EntryField {
    * tay được; chỉ điền lại khi ô nguồn đổi (2026-12-10).
    */
   deriveFrom?: { field: string; link: string };
+  /**
+   * Ô TÍNH Ở MÁY CHỦ (chỉ đọc, tô xám): Mô hình / Tỷ trọng / Tổng m3 / Tổng tấn — máy chủ tra danh mục có hiệu lực theo ngày rồi tính
+   * như Vận tải (POST /dept-entries/{slug}/derive). Khoá trường PHẢI là một trong COMPUTED_KEYS (entryLogic.ts).
+   */
+  computed?: boolean;
 }
 
 /**
@@ -124,22 +129,21 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "toFloor", label: "Tầng nhập", type: "select", source: "importFloors", width: 100, deriveFrom: { field: "toPoint", link: "importFloorId" } },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
         { key: "weighedTon", label: "KL qua cân/TĐ (tấn)", type: "number", width: 150 },
-        // 2026-12-09, chủ dự án bổ sung thêm (ô nhập tay, chưa tự tính): Chủng loại xe … Trọng tải TT, rồi ĐVQL xe / ĐVQL máy
-        { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130 },
-        { key: "model", label: "Mô hình", type: "number", width: 100 },
-        { key: "densityQa", label: "Tỷ trọng (QA)", type: "number", width: 120 },
-        { key: "densityNoQa", label: "Tỷ trọng (Không QA)", type: "number", width: 150 },
-        { key: "totalM3", label: "Tổng m3", type: "number", width: 110 },
-        { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130 },
+        // 2026-12-09, chủ dự án bổ sung: Chủng loại xe … Trọng tải TT (nhập tay), ĐVQL xe / ĐVQL máy. 2026-12-10: "suy ra như Nhập liệu Vận tải" → Chủng loại xe / ĐVQL xe / ĐVQL máy tự điền theo Số xe / Máy xúc; Mô hình, Tỷ trọng, Tổng m3, Tổng tấn do máy chủ tính (chỉ đọc)
+        { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130, deriveFrom: { field: "vehicleNo", link: "vehicleTypeName|materialName" } },
+        { key: "model", label: "Mô hình", type: "number", width: 100, computed: true },
+        { key: "densityQa", label: "Tỷ trọng (QA)", type: "number", width: 120, computed: true },
+        { key: "densityNoQa", label: "Tỷ trọng (Không QA)", type: "number", width: 150, computed: true },
+        { key: "totalM3", label: "Tổng m3", type: "number", width: 110, computed: true },
+        { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130, computed: true },
         { key: "loadTt", label: "Trọng tải TT", type: "number", width: 120 },
-        { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120 },
-        { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120 },
+        { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120, deriveFrom: { field: "vehicleNo", link: "departmentName" } },
+        { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120, deriveFrom: { field: "excavator", link: "departmentName" } },
       ],
     },
     {
       // 2026-12-09, chủ dự án chốt thứ tự: Năm, Tháng, Ngày, Ca, Máy xúc, Chủng loại hàng, Số xe, Số chuyến, Nơi dỡ tải, Trừ vơi (m3),
-      // Chủng loại xe, Mô hình, Tổng m3, Tổng tấn (QA), ĐVQL xe, ĐVQL máy. Mô hình / Tổng m3 / Tổng tấn (QA) / Chủng loại xe / ĐVQL xe /
-      // ĐVQL máy hiện là Ô NHẬP TAY (chưa tự tính / tự kéo theo Số xe, Máy xúc — chủ dự án sẽ bổ sung công thức sau).
+      // ĐVQL xe / ĐVQL máy / Chủng loại xe tự điền, Mô hình / Tổng m3 / Tổng tấn (QA) máy chủ tính — chỉ đọc (2026-12-10, "suy ra như Nhập liệu Vận tải").
       id: "than-sx-spnt",
       label: "Nhập Than SX & SPNT",
       fields: [
@@ -149,12 +153,12 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "tripCount", label: "Số chuyến", type: "number", width: 90 },
         { key: "toPoint", label: "Nơi dỡ tải", type: "select", source: "unloadingPoints", width: 160 },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
-        { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130 },
-        { key: "model", label: "Mô hình", type: "number", width: 100 },
-        { key: "totalM3", label: "Tổng m3", type: "number", width: 110 },
-        { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130 },
-        { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120 },
-        { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120 },
+        { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130, deriveFrom: { field: "vehicleNo", link: "vehicleTypeName|materialName" } },
+        { key: "model", label: "Mô hình", type: "number", width: 100, computed: true },
+        { key: "totalM3", label: "Tổng m3", type: "number", width: 110, computed: true },
+        { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130, computed: true },
+        { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120, deriveFrom: { field: "vehicleNo", link: "departmentName" } },
+        { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120, deriveFrom: { field: "excavator", link: "departmentName" } },
       ],
     },
   ],

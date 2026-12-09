@@ -10,7 +10,12 @@ import {
   IMPORT_MAX_ROWS,
   buildColumns,
   chunk,
-  fillBlankDerived,
+  overrideDerived,
+  hasComputed,
+  applyComputed,
+  deriveRequestOf,
+  type DeriveRequestItem,
+  type DeriveResultItem,
   excelCellValue,
   headerLookup,
   normHeader,
@@ -19,6 +24,7 @@ import {
   rowToPayload,
   shiftIdOf,
   type DeptEntry,
+  type DeptRow,
   type DeptPayload,
 } from "./entryLogic";
 import type { DeptLookups } from "./deptSources";
@@ -31,6 +37,13 @@ const base = (slug: string) => `/dept-entries/${slug}`;
 
 export async function bulkCreate(slug: string, items: DeptPayload[]): Promise<DeptEntry[]> {
   return ((await api.post(`${base(slug)}/bulk`, items)).data?.data ?? []) as DeptEntry[];
+}
+
+/** Máy chủ tính các ô suy luận (Mô hình, Tỷ trọng, Tổng m3, Tổng tấn) cho các dòng đang nhập — chỉ có ở Sàng tuyển. */
+export async function deriveRows(slug: string, items: DeriveRequestItem[]): Promise<DeriveResultItem[]> {
+  const out: DeriveResultItem[] = [];
+  for (const part of chunk(items, 500)) out.push(...(((await api.post(`${base(slug)}/derive`, part)).data?.data ?? []) as DeriveResultItem[]));
+  return out;
 }
 
 export async function getEntry(slug: string, id: number): Promise<DeptEntry> {
@@ -151,11 +164,11 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   if (raw.length > 0 && known.length === 0) {
     return { rows: 0, created: 0, errors: [`File không đúng mẫu: không thấy cột nào của màn này (cần: ${buildColumns(config).map((c) => c.label).join(", ")}). Dùng nút Tải xuống để lấy file mẫu.`] };
   }
-  const items: { line: number; payload: DeptPayload }[] = [];
+  const items: { line: number; payload: DeptPayload; row: DeptRow; rowConfig: EntryConfig }[] = [];
   const errors: string[] = [];
   raw.forEach((rec, i) => {
     const { row: raw0, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
-    const row = fillBlankDerived(config, lookups.derive, raw0);
+    const row = overrideDerived(config, lookups.derive, raw0);
     if (!any) return;
     const line = i + 2; // dòng 1 là tiêu đề
     // màn nhiều loại nhập: cột "Loại nhập" quyết định bộ trường để kiểm và lưu của từng dòng
@@ -174,12 +187,26 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
       errors.push(`Dòng ${line}: ${problems.map((p) => p.msg).join("; ")}`);
       return;
     }
-    items.push({ line, payload: rowToPayload(rowConfig, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift)) });
+    items.push({ line, row, rowConfig, payload: rowToPayload(rowConfig, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift)) });
   });
   const filled = items.length + errors.length;
   if (filled > IMPORT_MAX_ROWS) return { rows: filled, created: 0, errors: [`File có ${filled.toLocaleString("vi-VN")} dòng — mỗi lần tải lên tối đa ${IMPORT_MAX_ROWS.toLocaleString("vi-VN")} dòng. Chia file rồi tải lên từng phần.`] };
   if (errors.length) return { rows: filled, created: 0, errors };
   if (!items.length) return { rows: 0, created: 0, errors: ["File không có dòng dữ liệu nào."] };
+
+  // Ô máy chủ tính (Mô hình, Tỷ trọng, Tổng…): chỉ đọc nên GIÁ TRỊ TRONG FILE BỊ BỎ QUA, tính lại theo đúng danh mục như khi nhập tay
+  const needCompute = items.filter((x) => hasComputed(x.rowConfig));
+  if (needCompute.length) {
+    try {
+      const res = await deriveRows(config.slug, needCompute.map((x) => deriveRequestOf(x.row)));
+      needCompute.forEach((x, i) => {
+        x.payload = rowToPayload(x.rowConfig, applyComputed(x.rowConfig, x.row, res[i]), lookups.ctx, shiftIdOf(lookups.rawShifts, x.row.shift));
+      });
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ");
+      return { rows: filled, created: 0, errors: [`Không tính được Mô hình / Tỷ trọng / Tổng cho file (chưa lưu dòng nào): ${msg}`] };
+    }
+  }
 
   let created = 0;
   try {

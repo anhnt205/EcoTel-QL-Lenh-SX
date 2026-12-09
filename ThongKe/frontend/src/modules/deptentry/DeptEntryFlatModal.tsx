@@ -18,7 +18,7 @@ import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRow
 import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
-import { bulkCreate, updateEntry } from "./deptEntryService";
+import { bulkCreate, deriveRows, updateEntry } from "./deptEntryService";
 import {
   BULK_BATCH,
   asCopy,
@@ -31,7 +31,11 @@ import {
   newRow,
   parseDateLoose,
   pastePatch,
+  applyComputed,
   applyDerived,
+  deriveRequestOf,
+  deriveSigOf,
+  hasComputed,
   seedDerivedSeen,
   rowProblems,
   rowToPayload,
@@ -93,6 +97,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   // trước nên không bị đè; mọi đường nhập (chọn, dán, điền cả cột, thêm dòng) đều đi qua đây vì xét theo thay đổi của ô nguồn.
   const derivedSeen = useRef<Map<string, string> | null>(null);
   useEffect(() => {
+    if (!ready) return; // bảng tra chưa tải xong thì chưa tự điền / chưa ghi nhớ (tránh xoá nhầm ô suy luận)
     if (!derivedSeen.current) {
       derivedSeen.current = new Map();
       seedDerivedSeen(config, derivedSeen.current, rows);
@@ -100,7 +105,40 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     }
     const next = applyDerived(config, derive, derivedSeen.current, rows);
     if (next) setRows(next);
-  }, [rows, derive, config]);
+  }, [rows, derive, config, ready]);
+  // Ô MÁY CHỦ TÍNH (Mô hình, Tỷ trọng, Tổng m3, Tổng tấn — EntryField.computed): khi đầu vào của dòng đổi (ngày, chủng loại hàng, số xe, máy xúc,
+  // khu vực xúc, số chuyến, trừ vơi) và ngừng gõ 400ms thì gọi máy chủ MỘT lần cho các dòng đổi. Dòng có sẵn (Sửa / Sao chép / nháp) được ghi nhớ
+  // trước nên giữ nguyên giá trị đã lưu cho tới khi người dùng đổi đầu vào của dòng đó.
+  const computedSeen = useRef<Map<string, string> | null>(null);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  useEffect(() => {
+    if (!ready || !hasComputed(config)) return;
+    if (!computedSeen.current) {
+      computedSeen.current = new Map(rows.map((r) => [r._id, deriveSigOf(r)]));
+      return;
+    }
+    const seen = computedSeen.current;
+    const pending = rows.filter((r) => (seen.get(r._id) ?? "") !== deriveSigOf(r));
+    if (!pending.length) return;
+    const t = setTimeout(async () => {
+      const batch = pending.map((r) => ({ id: r._id, sig: deriveSigOf(r), req: deriveRequestOf(r) }));
+      batch.forEach((b) => seen.set(b.id, b.sig));
+      try {
+        const res = await deriveRows(config.slug, batch.map((b) => b.req));
+        const byId = new Map(batch.map((b, i) => [b.id, { sig: b.sig, res: res[i] }]));
+        // chỉ ghi cho dòng CHƯA đổi đầu vào kể từ lúc gửi (người dùng gõ tiếp thì lượt sau sẽ tính lại)
+        setRows((prev) => prev.map((r) => {
+          const hit = byId.get(r._id);
+          return hit && deriveSigOf(r) === hit.sig ? applyComputed(config, r, hit.res) : r;
+        }));
+      } catch {
+        batch.forEach((b) => seen.delete(b.id)); // lỗi mạng: lần đổi sau tính lại
+        toast.error("Không tính được Mô hình / Tỷ trọng / Tổng — thử lại sau giây lát.");
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [rows, ready, config]);
   const [saving, setSaving] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -224,6 +262,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     const f = lastFocus.current;
     const srcIdx = f && f.c === ci && rows[f.r] && !rowFilter.isHidden(rows[f.r]) ? f.r : rows.findIndex((r) => !rowFilter.isHidden(r) && hasVal(r, c));
     if (srcIdx < 0) return void toast.error("Chưa có ô nào của cột này có giá trị để điền.");
+    if (c.derived) return void toast.error(`Cột "${c.label}" tự điền theo ô khác, không điền tay được.`);
     const v = rows[srcIdx][c.key] ?? "";
     setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [c.key]: v })));
     toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
@@ -235,6 +274,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     const s = cols[srcCi];
     const d = cols[dstCi];
     if (!d) return;
+    if (d.derived) return void toast.error(`Cột "${d.label}" tự điền theo ô khác, không chép vào được.`);
     setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [d.key]: r[s.key] ?? "" })));
     toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}"${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
     setPop(null);
@@ -280,7 +320,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       grid.forEach((line, i) => {
         line.forEach((v, j) => {
           const c = target[j] as Col | undefined;
-          if (c && v !== "") Object.assign(next[slots.indices[i]], pastePatch(c, v, ctx, c.opts));
+          if (c && !c.derived && v !== "") Object.assign(next[slots.indices[i]], pastePatch(c, v, ctx, c.opts));
         });
       });
       return next;
@@ -381,6 +421,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   }, []);
   const renderCell = (r: DeptRow, c: Col) => {
     const v = r[c.key] ?? "";
+    if (c.derived)
+      return <input readOnly tabIndex={-1} title="Tự điền theo ô bên cạnh — không sửa tay" className={`${cell} cursor-not-allowed !border-gray-200 !bg-gray-100 text-gray-600 dark:!border-gray-700 dark:!bg-gray-800 dark:text-gray-400`} value={v} />;
     switch (c.kind) {
       case "year":
       case "month":
@@ -616,7 +658,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                       <select className={cell} value={popVal} onChange={(e) => setPopVal(e.target.value)}>
                         <option value="">— chọn cột đích —</option>
                         {cols.map((c, ci) =>
-                          ci !== pop.idx && compatible(cols[pop.idx], c) ? (
+                          ci !== pop.idx && !c.derived && compatible(cols[pop.idx], c) ? (
                             <option key={c.key} value={String(ci)}>
                               {c.label}
                             </option>

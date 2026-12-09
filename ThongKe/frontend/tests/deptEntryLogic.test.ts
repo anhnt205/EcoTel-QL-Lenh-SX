@@ -5,10 +5,14 @@ import {
   buildColumns,
   canonShift,
   chunk,
+  applyComputed,
   applyDerived,
+  deriveRequestOf,
+  deriveSigOf,
+  hasComputed,
   configProblems,
   deriveMapsOf,
-  fillBlankDerived,
+  overrideDerived,
   seedDerivedSeen,
   dateOfRow,
   defaultHiddenKeys,
@@ -125,13 +129,57 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     const edited = { ...existing, toPoint: "Kho Sàng 1 " }; // cùng giá trị sau trim → vẫn không đổi
     expect(applyDerived(v, maps, seen, [edited])).toBeNull();
     const changed = { ...existing, toPoint: "kho sàng 1" };
-    expect(applyDerived(v, maps, seen, [{ ...changed, toPoint: "" }])).toBeNull(); // xoá nguồn: giữ nguyên ô đích
     const out = applyDerived(v, maps, seen, [changed]);
     expect(out?.[0]).toMatchObject({ toWarehouseGroup: "Sàng 1", toFloor: "Tầng Sàng 1" });
     expect(applyDerived(v, maps, seen, out!)).toBeNull(); // ổn định, không lặp
+    // ô đích chỉ đọc: đổi sang vị trí không có nhóm / xoá vị trí thì XOÁ ô đích, không để giá trị cũ
+    const unknown = applyDerived(v, maps, seen, [{ ...out![0], toPoint: "Vị trí lạ" }]);
+    expect(unknown?.[0]).toMatchObject({ toWarehouseGroup: "", toFloor: "" });
+    const cleared = applyDerived(v, maps, seen, [{ ...out![0], toPoint: "" }]);
+    expect(cleared?.[0]).toMatchObject({ toWarehouseGroup: "", toFloor: "" });
     const fresh = newRow(v, { fromPoint: "Cảng - HC" }); // dòng mới (dán) có nguồn → điền
     expect(applyDerived(v, maps, new Map(), [fresh])?.[0].fromWarehouseGroup).toBe("Cảng");
-    expect(fillBlankDerived(v, maps, newRow(v, { toPoint: "Kho Sàng 1", toFloor: "Giữ" }))).toMatchObject({ toWarehouseGroup: "Sàng 1", toFloor: "Giữ" });
+    // Excel: giá trị trong file bị bỏ qua, luôn theo Vị trí
+    expect(overrideDerived(v, maps, newRow(v, { toPoint: "Kho Sàng 1", toFloor: "Nhập tay" }))).toMatchObject({ toWarehouseGroup: "Sàng 1", toFloor: "Tầng Sàng 1" });
+    expect(overrideDerived(v, maps, newRow(v, { toPoint: "Vị trí lạ", toFloor: "Nhập tay" })).toFloor).toBe("");
+    // cột suy luận được đánh dấu để biểu hiển thị chỉ đọc
+    const flags = Object.fromEntries(buildColumns(v).map((c) => [c.key, !!c.derived]));
+    expect(flags).toMatchObject({ fromWarehouseGroup: true, toWarehouseGroup: true, toFloor: true, fromPoint: false, toPoint: false });
+  });
+
+  it("Chủng loại xe / ĐVQL xe / ĐVQL máy tự điền theo Số xe, Máy xúc như Vận tải (tên đơn vị, chủng loại xe rồi mới tới vật liệu)", () => {
+    const v = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
+    const maps = deriveMapsOf(v, {
+      vehicles: [
+        { id: 1, code: "473", name: "Xe 473", departmentName: "PXVT 1", vehicleTypeName: "CAT773E" },
+        { id: 2, code: "99", name: "Xe 99", departmentName: "PXVT 2", vehicleTypeName: "", materialName: "Than" },
+      ],
+      excavators: [{ id: 3, code: "MX1", name: "Máy 1", departmentName: "PXMX" }],
+    } as never);
+    expect(maps.vehicleType.get("473")).toBe("CAT773E");
+    expect(maps.vehicleType.get("99")).toBe("Than"); // không có chủng loại xe → vật liệu (như Vận tải)
+    expect(maps.vehicleDept.get("473")).toBe("PXVT 1");
+    expect(maps.excavatorDept.get("mx1")).toBe("PXMX");
+    const out = applyDerived(v, maps, new Map(), [newRow(v, { vehicleNo: "473", excavator: "MX1" })]);
+    expect(out?.[0]).toMatchObject({ vehicleType: "CAT773E", vehicleDept: "PXVT 1", excavatorDept: "PXMX" });
+  });
+
+  it("ô máy chủ tính (Mô hình, Tỷ trọng, Tổng): đánh dấu chỉ đọc, chữ ký theo đầu vào, kết quả ghi vào ô và null → trống", () => {
+    const v = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
+    expect(hasComputed(v)).toBe(true);
+    expect(hasComputed(KHOAN_CONFIG)).toBe(false);
+    const flags = Object.fromEntries(buildColumns(v).map((c) => [c.key, !!c.derived]));
+    expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: false, tripCount: false, deductM3: false });
+    const r = newRow(v, { year: "2026", month: "12", day: "10", cargoType: "THAN-A", vehicleNo: "473", tripCount: "8", deductM3: "3,5" });
+    expect(deriveRequestOf(r)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5 });
+    expect(deriveSigOf(newRow(v, {}))).toBe(""); // dòng trống: không gọi máy chủ
+    const sig = deriveSigOf(r);
+    expect(deriveSigOf({ ...r, model: "99", note: "x" })).toBe(sig); // ô đầu ra / ghi chú không đổi chữ ký
+    expect(deriveSigOf({ ...r, tripCount: "9" })).not.toBe(sig);
+    const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100 });
+    expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100" });
+    expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100 })).toBe(filled); // không đổi → cùng đối tượng
+    expect(applyComputed(v, filled, undefined)).toMatchObject({ model: "", totalTonQa: "" });
   });
 
   it("slug / route / resource khớp thoả thuận với backend và không trùng nhau", () => {

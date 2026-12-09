@@ -27,6 +27,8 @@ export interface DeptCol {
   req?: boolean;
   /** ẩn sẵn */
   hidden?: boolean;
+  /** cột SUY LUẬN từ ô khác (EntryField.deriveFrom): chỉ đọc, tô xám, không dán / điền cột / chép cột vào */
+  derived?: boolean;
 }
 
 /** Máy chủ trả về cho một bản ghi (xem hợp đồng API /dept-entries). */
@@ -74,7 +76,7 @@ export function buildColumns(config: EntryConfig): DeptCol[] {
     { key: "day", label: "Ngày", w: 66, kind: "day", req: true },
     { key: "shift", label: "Ca", w: 80, kind: "shift", req: true },
     ...config.fields.map(
-      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required }),
+      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required, derived: !!f.deriveFrom || !!f.computed }),
     ),
     { key: "note", label: "Ghi chú", w: 220, kind: "note" },
   ];
@@ -128,17 +130,28 @@ const valueOfItem = (it: CodeNameLike) => (it.code ?? "").trim() || (it.vehicleN
 export function deriveMapsOf(config: EntryConfig, data: Partial<Record<EntrySource, LinkedItem[]>>): DeriveMaps {
   const out: DeriveMaps = {};
   for (const f of config.fields) {
-    if (!f.deriveFrom || !f.source) continue;
+    if (!f.deriveFrom) continue;
     const srcField = config.fields.find((x) => x.key === f.deriveFrom!.field);
     if (!srcField?.source) continue;
-    const targetCodeById = new Map<number, string>();
-    for (const t of data[f.source] ?? []) if (typeof t.id === "number" && valueOfItem(t)) targetCodeById.set(t.id, valueOfItem(t));
     const m = new Map<string, string>();
-    for (const it of data[srcField.source] ?? []) {
-      const link = it[f.deriveFrom.link];
-      const code = valueOfItem(it);
-      const target = typeof link === "number" ? targetCodeById.get(link) : undefined;
-      if (code && target) m.set(code.toLowerCase(), target);
+    if (f.source) {
+      // ô chọn danh mục: thuộc tính của nguồn là ID bản ghi ở danh mục của chính ô này
+      const targetCodeById = new Map<number, string>();
+      for (const t of data[f.source] ?? []) if (typeof t.id === "number" && valueOfItem(t)) targetCodeById.set(t.id, valueOfItem(t));
+      for (const it of data[srcField.source] ?? []) {
+        const link = it[f.deriveFrom.link];
+        const code = valueOfItem(it);
+        const target = typeof link === "number" ? targetCodeById.get(link) : undefined;
+        if (code && target) m.set(code.toLowerCase(), target);
+      }
+    } else {
+      // ô chữ: lấy thẳng thuộc tính chữ của bản ghi nguồn (nhiều tên cách nhau "|" = thử lần lượt, như Vận tải: chủng loại xe, không có thì vật liệu)
+      const props = f.deriveFrom.link.split("|");
+      for (const it of data[srcField.source] ?? []) {
+        const code = valueOfItem(it);
+        const target = props.map((p) => it[p]).find((x) => typeof x === "string" && x.trim());
+        if (code && typeof target === "string") m.set(code.toLowerCase(), target.trim());
+      }
     }
     out[f.key] = m;
   }
@@ -147,7 +160,7 @@ export function deriveMapsOf(config: EntryConfig, data: Partial<Record<EntrySour
 
 /**
  * Áp tự điền cho các dòng: ô nguồn của dòng ĐỔI so với lần thấy trước (`seen`: "mã dòng|khoá nguồn" → giá trị) và có trong bảng thì điền
- * ô đích. Trả về mảng dòng MỚI nếu có dòng đổi, ngược lại null (để không vẽ lại thừa). `seen` được cập nhật tại chỗ.
+ * ô đích; KHÔNG có trong bảng (hoặc ô nguồn bị xoá) thì XOÁ ô đích — vì ô đích chỉ đọc, không được để giá trị cũ của vị trí khác. Trả về mảng dòng MỚI nếu có dòng đổi, ngược lại null (để không vẽ lại thừa). `seen` được cập nhật tại chỗ.
  */
 export function applyDerived(config: EntryConfig, maps: DeriveMaps, seen: Map<string, string>, rows: DeptRow[]): DeptRow[] | null {
   const derived = config.fields.filter((f) => f.deriveFrom);
@@ -161,11 +174,10 @@ export function applyDerived(config: EntryConfig, maps: DeriveMaps, seen: Map<st
       const k = `${r._id}|${srcKey}`;
       if ((seen.get(k) ?? "") === cur) continue;
       seen.set(k, cur);
-      if (!cur) continue; // xoá ô nguồn: giữ nguyên các ô đích
       for (const f of derived) {
         if (f.deriveFrom!.field !== srcKey) continue; // một ô nguồn có thể điền nhiều ô đích (Nhóm kho nhập + Tầng nhập)
-        const target = maps[f.key]?.get(cur.toLowerCase());
-        if (target && (row[f.key] ?? "") !== target) {
+        const target = (cur && maps[f.key]?.get(cur.toLowerCase())) || "";
+        if ((row[f.key] ?? "") !== target) {
           if (row === r) row = { ...r };
           row[f.key] = target;
           changed = true;
@@ -185,16 +197,68 @@ export function seedDerivedSeen(config: EntryConfig, seen: Map<string, string>, 
   }
 }
 
-/** Dòng đọc từ Excel: ô đích TRỐNG mà ô nguồn có trong bảng thì điền. */
-export function fillBlankDerived(config: EntryConfig, maps: DeriveMaps, row: DeptRow): DeptRow {
+/** Dòng đọc từ Excel: ô suy luận LUÔN theo ô nguồn (chỉ đọc — giá trị trong file bị bỏ qua; không có trong bảng thì để trống). */
+export function overrideDerived(config: EntryConfig, maps: DeriveMaps, row: DeptRow): DeptRow {
   let out = row;
   for (const f of config.fields) {
-    if (!f.deriveFrom || (row[f.key] ?? "").trim()) continue;
+    if (!f.deriveFrom) continue;
     const cur = (row[f.deriveFrom.field] ?? "").trim();
-    const target = cur ? maps[f.key]?.get(cur.toLowerCase()) : undefined;
-    if (target) {
+    const target = (cur && maps[f.key]?.get(cur.toLowerCase())) || "";
+    if ((out[f.key] ?? "") !== target) {
       if (out === row) out = { ...row };
       out[f.key] = target;
+    }
+  }
+  return out;
+}
+
+// ── Ô tính ở máy chủ (EntryField.computed) ──────────────────────────────────────────────────────────────────────
+/** Khoá các ô máy chủ tính — trùng tên với trường của DeptDeriveResult ở máy chủ. */
+export const COMPUTED_KEYS = ["model", "densityQa", "densityNoQa", "totalM3", "totalTonQa"] as const;
+export const hasComputed = (config: EntryConfig) => config.fields.some((f) => f.computed);
+
+/** Yêu cầu tính của một dòng (khớp DeptDeriveItem ở máy chủ). Số chuyến / Trừ vơi không đọc được thì bỏ. */
+export interface DeriveRequestItem {
+  reportDate: string | null;
+  cargoType: string;
+  vehicleNo: string;
+  excavator: string;
+  excavationArea: string;
+  tripCount: number | null;
+  deduction: number | null;
+}
+const numOrNull = (s: string | undefined) => {
+  const t = (s ?? "").trim().replace(/,/g, ".");
+  return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
+};
+export function deriveRequestOf(r: DeptRow): DeriveRequestItem {
+  return {
+    reportDate: dateOfRow(r) || null,
+    cargoType: (r.cargoType ?? "").trim(),
+    vehicleNo: (r.vehicleNo ?? "").trim(),
+    excavator: (r.excavator ?? "").trim(),
+    excavationArea: (r.excavationArea ?? "").trim(),
+    tripCount: numOrNull(r.tripCount),
+    deduction: numOrNull(r.deductM3),
+  };
+}
+/** Chữ ký đầu vào: đổi thì phải tính lại. Dòng chưa có gì để tính = "" (không gọi máy chủ). */
+export function deriveSigOf(r: DeptRow): string {
+  const q = deriveRequestOf(r);
+  if (!q.reportDate && !q.cargoType && !q.vehicleNo) return "";
+  return JSON.stringify(q);
+}
+export type DeriveResultItem = Partial<Record<(typeof COMPUTED_KEYS)[number], number | string | null>>;
+/** Ghi kết quả máy chủ vào các ô tính của dòng (null → ô trống). Giữ nguyên dòng nếu không có gì đổi. */
+export function applyComputed(config: EntryConfig, row: DeptRow, res: DeriveResultItem | undefined): DeptRow {
+  let out = row;
+  for (const f of config.fields) {
+    if (!f.computed) continue;
+    const raw = res?.[f.key as (typeof COMPUTED_KEYS)[number]];
+    const v = raw === null || raw === undefined || raw === "" || !Number.isFinite(Number(raw)) ? "" : String(Number(raw));
+    if ((out[f.key] ?? "") !== v) {
+      if (out === row) out = { ...row };
+      out[f.key] = v;
     }
   }
   return out;

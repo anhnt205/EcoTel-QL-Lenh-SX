@@ -1447,3 +1447,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 
 ## #573 (2026-12-10) Đổi nhãn tab "Nhập than SX & SPNT" → "Nhập Than SX & SPNT" (viết hoa Than SX)
 - Nhãn loại nhập = giá trị lưu `data.entryType`; bảng `dept_entries` trên gdata đang trống (0 dòng) nên không cần chuyển dữ liệu. Sau này đổi nhãn nữa mà đã có dữ liệu thì phải UPDATE `data->>'entryType'` cùng lúc.
+
+## #574 (2026-12-10) Sàng tuyển tiêu thụ: cột suy luận chỉ đọc (tô xám) + suy ra như Nhập liệu Vận tải
+- Chủ dự án: cột suy luận phải **chỉ đọc, tô xám**; "Chủng loại xe, Mô hình, Tỷ trọng QA, Tỷ trọng không QA, m3, tấn, ĐVQL xe, ĐVQL máy suy ra như vận tải"; áp cho CẢ 2 tab (Nhập chuyển tải, Nhập Than SX & SPNT).
+- Chỉ đọc (cột `derived`): Nhóm kho xuất / Nhóm kho nhập / Tầng nhập (theo Vị trí xuất/nhập, `deriveFrom` link ID danh mục); Chủng loại xe (theo Số xe: chủng loại xe, không có thì vật liệu), ĐVQL xe (theo Số xe), ĐVQL máy (theo Máy xúc) — lấy tên từ danh mục thiết bị đã tải, giống Vận tải; Mô hình / Tỷ trọng (QA) / Tỷ trọng (Không QA) / Tổng m3 / Tổng tấn (QA) do MÁY CHỦ tính (`computed`): `POST /api/dept-entries/sang-tuyen/derive` (quyền entry-sang-tuyen:r) → `DeptEntryDeriveService` dùng lại `ExcavationTripMetricsService` của Khai thác/Vận tải (Mô hình theo chủng loại hàng + khu vực xúc + số xe có hiệu lực theo ngày; Đất: Tổng m3 = Mô hình×chuyến−trừ vơi; Than: Tổng tấn = Mô hình×chuyến×tỷ trọng QA−trừ vơi; hàng Than để trống Tổng m3, hàng Đất để trống Tổng tấn — đúng Vận tải).
+- Đổi ô nguồn ⇒ xoá/ghi lại ô suy luận (kể cả khi vị trí không có nhóm ⇒ ô trống); dán/điền cột/chép cột vào cột suy luận bị chặn; Excel nhập: giá trị trong file ở cột suy luận bị BỎ QUA, tính lại. Biểu gọi máy chủ gộp 1 lần/400ms cho các dòng đổi đầu vào; dòng Sửa/Sao chép giữ giá trị đã lưu tới khi đổi đầu vào.
+- Chưa suy luận được: Trọng tải TT (không có thuộc tính trọng tải trong danh mục xe), KL qua cân/TĐ, Trừ vơi, Số chuyến — ô nhập tay.
