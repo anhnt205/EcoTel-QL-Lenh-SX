@@ -1316,3 +1316,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - `ExcelImportSupport.SCREEN_LABEL` ánh xạ tên gốc → tên màn hình (Nơi nhận tải (Vỉa/Kho), Chủng loại hàng, "Roda(2/3T); Khác" = cột Mức tải, Thẻ lương, CĐ…, NL tồn đầu/cuối/lĩnh, Trừ vơi (đất-m3, than-tấn)). `read()` đổi tên màn hình về tên gốc và ghép Năm/Tháng/Ngày thành "Thời gian" → file cũ (tên cũ + cột Thời gian) vẫn tải lên được. Bộ nhập không đổi.
 - Hai exporter: `FIELDS` (tên gốc) → `HEADERS = screenLabel(...)`. Cột Mã chuyến `setColumnHidden` (ẩn thường, Unhide hiện lại). Mọi tiêu đề một màu xanh 2F75B5, chữ trắng đậm (bỏ màu cam bắt buộc).
 - Kiểm thử: BE 357 + DB test qua; thêm test file tên cũ vẫn tải lên.
+
+## #551 (2026-12-09) Cột ID / Mã chuyến trong file tải xuống: không cho gõ sửa, chỉ cho xoá
+- Chủ dự án: "cột id dữ liệu ở file excel tải xuống ko cho chỉnh sửa, chỉ được xoá đi".
+- Cách làm: ô có kiểm tra dữ liệu luôn sai (custom `FALSE`) → gõ giá trị bị chặn, xoá ô thì vẫn được. Không dùng bảo vệ sheet (sẽ chặn cả xoá dòng, lọc, sửa các cột khác). Nhập: `ExcelCatalogDropdowns.lockColumn` cho cột Mã chuyến (VT + KT). Danh mục: cờ `locked` trong `XlsxColumn` (excelBook.ts) cho cột ID ở file danh mục và file mô hình.
+- Giới hạn: dán đè (Ctrl+V) Excel không kiểm tra nên vẫn lọt; phía máy chủ chưa chặn mã lạ.
+- Kiểm thử: BE 357 + DB test qua, FE 186 qua, tsc sạch.

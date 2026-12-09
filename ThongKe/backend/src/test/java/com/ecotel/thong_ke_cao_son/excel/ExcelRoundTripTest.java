@@ -578,6 +578,12 @@ class ExcelRoundTripTest {
         assertEquals("FF2F75B5", fillOf(file, headers.indexOf("Tầng dỡ tải")), "mọi tiêu đề cùng một màu xanh");
         try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
             assertTrue(wb.getSheetAt(0).isColumnHidden(headers.indexOf("Mã chuyến")), "cột Mã chuyến ẩn");
+            int codeCol = headers.indexOf("Mã chuyến");
+            boolean locked = wb.getSheetAt(0).getDataValidations().stream().anyMatch(v ->
+                    v.getValidationConstraint().getValidationType() == org.apache.poi.ss.usermodel.DataValidationConstraint.ValidationType.FORMULA
+                            && "FALSE".equals(v.getValidationConstraint().getFormula1())
+                            && v.getRegions().getCellRangeAddress(0).getFirstColumn() == codeCol);
+            assertTrue(locked, "cột Mã chuyến khóa: chỉ được xoá, không gõ sửa");
             assertFalse(wb.getSheetAt(0).isColumnHidden(headers.indexOf("Ca")));
         }
     }

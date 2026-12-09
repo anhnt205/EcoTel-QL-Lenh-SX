@@ -27,6 +27,8 @@ export interface XlsxColumn {
   strict?: boolean;
   /** Cột chỉ để xem/đối chiếu (tô xám), phần Tải lên bỏ qua. */
   info?: boolean;
+  /** Cột do phần mềm ghi (ID): không cho GÕ/sửa giá trị, chỉ được xoá ô. */
+  locked?: boolean;
   /** Ghi chú hiện khi rê chuột vào tiêu đề. */
   hint?: string;
 }
@@ -140,6 +142,18 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
         const cell = ws.getCell(r, col);
         if (c.info) {
           cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
+          if (c.locked) {
+            // ô kiểm tra luôn sai: gõ vào bị chặn, xoá thì vẫn được
+            cell.dataValidation = {
+              type: "custom",
+              allowBlank: true,
+              formulae: ["FALSE"],
+              showErrorMessage: true,
+              errorStyle: "stop",
+              errorTitle: "Cột do phần mềm ghi",
+              error: "Không được sửa ô này — chỉ được xoá. Để trống ô = thêm dòng mới.",
+            };
+          }
           continue;
         }
         if (c.kind === "date") cell.numFmt = "dd/mm/yyyy";

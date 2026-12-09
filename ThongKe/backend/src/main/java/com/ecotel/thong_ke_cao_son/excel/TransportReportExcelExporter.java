@@ -145,6 +145,7 @@ public class TransportReportExcelExporter {
             // các ô nhập excel ở danh sách chuyến sẽ đổ xuống để chọn"): mỗi danh mục một sheet + ô chọn theo MÃ
             ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
             int last = rowIdx - 1;
+            dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last);

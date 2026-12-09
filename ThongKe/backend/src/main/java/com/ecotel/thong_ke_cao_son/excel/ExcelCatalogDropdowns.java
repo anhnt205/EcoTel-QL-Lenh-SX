@@ -84,6 +84,19 @@ public final class ExcelCatalogDropdowns {
         dataSheet.addValidationData(v);
     }
 
+    /**
+     * Khóa cột do hệ thống ghi (Mã chuyến) — 2026-12-09, chủ dự án: "cột id ... ko cho chỉnh sửa, chỉ được xoá đi". Ô có kiểm tra
+     * luôn sai: GÕ giá trị vào bị chặn, nhưng XOÁ ô vẫn được (Excel không kiểm tra khi xoá). Dán đè thì Excel không chặn.
+     */
+    public void lockColumn(int column, int lastDataRow) {
+        DataValidationHelper helper = dataSheet.getDataValidationHelper();
+        DataValidation v = helper.createValidation(helper.createCustomConstraint("FALSE"), rows(column, lastDataRow));
+        v.setShowErrorBox(true);
+        v.setErrorStyle(DataValidation.ErrorStyle.STOP);
+        v.createErrorBox("Cột do phần mềm ghi", "Không được sửa ô này — chỉ được xoá. Để trống ô = chuyến mới.");
+        dataSheet.addValidationData(v);
+    }
+
     /** Ô chọn từ danh sách cố định (vd Mức tải) — CHỈ gợi ý, vẫn cho gõ giá trị khác (vd mức tải dạng x/y). */
     public void addFixed(int column, String[] values, int lastDataRow) {
         DataValidationHelper helper = dataSheet.getDataValidationHelper();

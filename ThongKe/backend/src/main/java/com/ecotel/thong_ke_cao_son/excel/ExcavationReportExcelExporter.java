@@ -126,6 +126,7 @@ public class ExcavationReportExcelExporter {
             // 2026-12-08: mỗi danh mục một sheet + ô chọn theo MÃ — xem TransportReportExcelExporter / ExcelCatalogDropdowns
             ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
             int last = rowIdx - 1;
+            dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last);
             dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);

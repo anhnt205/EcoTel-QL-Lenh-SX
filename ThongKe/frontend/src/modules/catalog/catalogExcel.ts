@@ -212,7 +212,7 @@ export async function downloadCatalogExcel(config: CatalogConfig, rows: Rec[], r
   const fields = excelFieldsOf(config);
   const columns = [
     ...fields.map((f) => columnOf(f, refs)),
-    { header: ID_HEADER, info: true, width: 10, hint: "Mã hệ thống của dòng đã có — KHÔNG sửa. Để trống = thêm dòng mới; có ID = cập nhật đúng dòng đó." } as XlsxColumn,
+    { header: ID_HEADER, info: true, locked: true, width: 10, hint: "Mã hệ thống của dòng đã có — KHÔNG sửa. Để trống = thêm dòng mới; có ID = cập nhật đúng dòng đó." } as XlsxColumn,
   ];
   const body = rows.map((r) => [...fields.map((f) => cellOf(r, f, config, refs)), r.id ?? ""]);
 
