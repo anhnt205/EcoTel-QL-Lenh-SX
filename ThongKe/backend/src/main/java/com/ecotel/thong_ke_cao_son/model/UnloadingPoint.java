@@ -43,6 +43,16 @@ public class UnloadingPoint {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** Nhóm kho nhập (2026-12-09) — danh mục riêng, có thể để trống. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "warehouse_import_group_id")
+    private WarehouseImportGroup warehouseImportGroup;
+
+    /** Tầng nhập (2026-12-09) — danh mục riêng, có thể để trống. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "import_floor_id")
+    private ImportFloor importFloor;
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

@@ -17,6 +17,8 @@ public class ReceivingPointResponse {
     Long seamGroupId;
     /** Tên — bảng danh mục hiển thị theo quy ước "<khoá bỏ Id>Name". */
     String seamGroupName;
+    Long warehouseExportGroupId;
+    String warehouseExportGroupName;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

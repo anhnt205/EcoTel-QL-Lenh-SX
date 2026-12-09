@@ -89,6 +89,9 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Vị trí khoan", to: "/danh-muc/vi-tri-khoan", module: "tk-drilling-points" },
       { text: "Khu vực xúc", to: "/danh-muc/khu-vuc-xuc", module: "tk-excavation-areas" },
       { text: "Nhóm vỉa", to: "/danh-muc/nhom-via", module: "tk-seam-groups" },
+      { text: "Nhóm kho xuất", to: "/danh-muc/nhom-kho-xuat", module: "tk-warehouse-export-groups" },
+      { text: "Nhóm kho nhập", to: "/danh-muc/nhom-kho-nhap", module: "tk-warehouse-import-groups" },
+      { text: "Tầng nhập", to: "/danh-muc/tang-nhap", module: "tk-import-floors" },
     ],
   },
   {

@@ -54,6 +54,7 @@ public class CatalogDeletionService {
             Map.entry("cargo_types", "Chủng loại hàng"),
             Map.entry("cargo_groups", "Nhóm chủng loại hàng"),
             Map.entry("receiving_points", "Nơi nhận tải"),
+            Map.entry("unloading_points", "Nơi dỡ tải"),
             Map.entry("devices", "Thông tin xe / máy"),
             Map.entry("survey_standards", "STD"),
             Map.entry("production_results", "Kết quả sản lượng"),

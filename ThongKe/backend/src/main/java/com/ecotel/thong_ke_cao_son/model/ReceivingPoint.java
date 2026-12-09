@@ -56,6 +56,11 @@ public class ReceivingPoint {
     @JoinColumn(name = "seam_group_id")
     private SeamGroup seamGroup;
 
+    /** Nhóm kho xuất (2026-12-09) — danh mục riêng, có thể để trống. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "warehouse_export_group_id")
+    private WarehouseExportGroup warehouseExportGroup;
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

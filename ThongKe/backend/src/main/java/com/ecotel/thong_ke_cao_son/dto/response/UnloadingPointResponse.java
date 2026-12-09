@@ -14,6 +14,10 @@ public class UnloadingPointResponse {
     Long id;
     String code;
     String name;
+    Long warehouseImportGroupId;
+    String warehouseImportGroupName;
+    Long importFloorId;
+    String importFloorName;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

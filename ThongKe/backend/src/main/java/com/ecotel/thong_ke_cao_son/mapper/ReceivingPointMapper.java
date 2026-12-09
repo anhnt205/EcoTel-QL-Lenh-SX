@@ -13,14 +13,18 @@ public interface ReceivingPointMapper {
     // Bảng hiển thị TÊN nhóm vỉa; chỉ biểu mẫu mới cần id.
     @Mapping(target = "seamGroupId", source = "seamGroup.id")
     @Mapping(target = "seamGroupName", source = "seamGroup.name")
+    @Mapping(target = "warehouseExportGroupId", source = "warehouseExportGroup.id")
+    @Mapping(target = "warehouseExportGroupName", source = "warehouseExportGroup.name")
     ReceivingPointResponse toResponse(ReceivingPoint entity);
 
-    /** Nhóm vỉa do service tự resolve từ seamGroupId. */
+    /** Nhóm vỉa / nhóm kho xuất do service tự resolve từ id. */
     @Mapping(target = "seamGroup", ignore = true)
+    @Mapping(target = "warehouseExportGroup", ignore = true)
     @Mapping(target = "id", ignore = true)
     ReceivingPoint toEntity(ReceivingPointRequest request);
 
     @Mapping(target = "seamGroup", ignore = true)
+    @Mapping(target = "warehouseExportGroup", ignore = true)
     @Mapping(target = "id", ignore = true)
     void updateEntity(@MappingTarget ReceivingPoint entity, ReceivingPointRequest request);
 }

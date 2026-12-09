@@ -15,11 +15,12 @@ import { fieldOptions, optionsOf, shiftOptionsOf, type Opt, type RowCtx } from "
 type Item = { id?: number; code?: string | null; name?: string | null; vehicleNumber?: string | null };
 
 /** "Vị trí khoan" (/drilling-points) chưa có trong masterDataService — lấy ở đây (dùng chung khoá masterData). */
-const fetchDrillingPoints = async (): Promise<Item[]> => {
-  const res = await api.get(API.MASTER_DATA.DRILLING_POINTS, { params: { size: 1000 } });
+const fetchCatalog = (path: string) => async (): Promise<Item[]> => {
+  const res = await api.get(path, { params: { size: 1000 } });
   const d = res.data?.data;
   return ((Array.isArray(d) ? d : d?.content) ?? []) as Item[];
 };
+const fetchDrillingPoints = fetchCatalog(API.MASTER_DATA.DRILLING_POINTS);
 
 const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }> = {
   vehicles: { key: "transportVehicles", fetch: masterData.fetchTransportVehicles },
@@ -30,6 +31,10 @@ const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }
   pickupPoints: { key: "pickupPoints", fetch: masterData.fetchPickupPoints },
   drillingPoints: { key: "drillingPoints", fetch: fetchDrillingPoints },
   excavationAreas: { key: "excavationAreas", fetch: masterData.fetchExcavationAreas },
+  // 3 danh mục mới của Khai thác (2026-12-09): Nhóm kho xuất / Nhóm kho nhập / Tầng nhập (giá trị lưu là MÃ)
+  warehouseExportGroups: { key: "warehouseExportGroups", fetch: fetchCatalog(API.MASTER_DATA.WAREHOUSE_EXPORT_GROUPS) },
+  warehouseImportGroups: { key: "warehouseImportGroups", fetch: fetchCatalog(API.MASTER_DATA.WAREHOUSE_IMPORT_GROUPS) },
+  importFloors: { key: "importFloors", fetch: fetchCatalog(API.MASTER_DATA.IMPORT_FLOORS) },
 };
 
 const STALE = 5 * 60_000;

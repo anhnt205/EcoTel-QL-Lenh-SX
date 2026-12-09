@@ -29,7 +29,10 @@ export type EntrySource =
   | "unloadingPoints"
   | "pickupPoints"
   | "drillingPoints"
-  | "excavationAreas";
+  | "excavationAreas"
+  | "warehouseExportGroups"
+  | "warehouseImportGroups"
+  | "importFloors";
 
 export interface EntryField {
   key: string;
@@ -99,7 +102,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
     {
       // 2026-12-09, chủ dự án chốt thứ tự: Năm, Tháng, Ngày, Ca, Máy xúc, Chủng loại hàng, Số xe, Số chuyến, Khu vực xúc, Vị trí xuất
       // (danh mục Nơi nhận tải), Vị trí nhập (danh mục Nơi dỡ tải), Nhóm kho xuất, Nhóm kho nhập, Tầng nhập, Trừ vơi (m3), KL qua cân/TĐ (tấn).
-      // "Nhóm kho xuất/nhập" tạm là ô gõ chữ (chưa rõ lấy từ danh mục nào); "Tầng nhập" tạm là ô gõ chữ.
+      // "Nhóm kho xuất" / "Nhóm kho nhập" / "Tầng nhập" là ô chọn từ 3 danh mục cùng tên (lưu MÃ).
       id: "chuyen-tai",
       label: "Nhập chuyển tải",
       fields: [
@@ -110,9 +113,9 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "excavationArea", label: "Khu vực xúc", type: "select", source: "excavationAreas", width: 140 },
         { key: "fromPoint", label: "Vị trí xuất", type: "select", source: "receivingPoints", width: 160 },
         { key: "toPoint", label: "Vị trí nhập", type: "select", source: "unloadingPoints", width: 160 },
-        { key: "fromWarehouseGroup", label: "Nhóm kho xuất", type: "text", width: 140 },
-        { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "text", width: 140 },
-        { key: "toFloor", label: "Tầng nhập", type: "text", width: 100 },
+        { key: "fromWarehouseGroup", label: "Nhóm kho xuất", type: "select", source: "warehouseExportGroups", width: 140 },
+        { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "select", source: "warehouseImportGroups", width: 140 },
+        { key: "toFloor", label: "Tầng nhập", type: "select", source: "importFloors", width: 110 },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
         { key: "weighedTon", label: "KL qua cân/TĐ (tấn)", type: "number", width: 150 },
         // 2026-12-09, chủ dự án bổ sung thêm (ô nhập tay, chưa tự tính): Chủng loại xe … Trọng tải TT, rồi ĐVQL xe / ĐVQL máy

@@ -17,5 +17,11 @@ public class UnloadingPointRequest {
     @NotBlank(message = "Tên nơi dỡ tải là bắt buộc")
     String name;
 
+    /** Nhóm kho nhập — chọn từ combobox, có thể để trống. */
+    Long warehouseImportGroupId;
+
+    /** Tầng nhập — chọn từ combobox, có thể để trống. */
+    Long importFloorId;
+
     String note;
 }

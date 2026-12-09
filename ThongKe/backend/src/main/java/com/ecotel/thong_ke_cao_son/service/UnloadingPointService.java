@@ -8,7 +8,9 @@ import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.mapper.UnloadingPointMapper;
 import com.ecotel.thong_ke_cao_son.model.UnloadingPoint;
+import com.ecotel.thong_ke_cao_son.repository.ImportFloorRepository;
 import com.ecotel.thong_ke_cao_son.repository.UnloadingPointRepository;
+import com.ecotel.thong_ke_cao_son.repository.WarehouseImportGroupRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +25,8 @@ public class UnloadingPointService {
 
     private final UnloadingPointRepository repository;
     private final UnloadingPointMapper mapper;
+    private final WarehouseImportGroupRepository warehouseImportGroupRepository;
+    private final ImportFloorRepository importFloorRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<UnloadingPointResponse> getAll(String keyword, Pageable pageable) {
@@ -38,7 +42,9 @@ public class UnloadingPointService {
     @Transactional
     public UnloadingPointResponse create(UnloadingPointRequest request) {
         ensureCodeAvailable(request.getCode(), null);
-        return mapper.toResponse(repository.save(mapper.toEntity(request)));
+        UnloadingPoint entity = mapper.toEntity(request);
+        applyRefs(entity, request);
+        return mapper.toResponse(repository.save(entity));
     }
 
     /** Tạo nhiều bản ghi trong một lần — màn "Thêm mới" cho nhập nhiều dòng. */
@@ -51,7 +57,11 @@ public class UnloadingPointService {
             throw new BadRequestException("Có mã nơi dỡ tải bị trùng nhau trong danh sách gửi lên");
         }
         requests.forEach(r -> ensureCodeAvailable(r.getCode(), null));
-        return repository.saveAll(requests.stream().map(mapper::toEntity).toList())
+        return repository.saveAll(requests.stream().map(r -> {
+                    UnloadingPoint e = mapper.toEntity(r);
+                    applyRefs(e, r);
+                    return e;
+                }).toList())
                 .stream().map(mapper::toResponse).toList();
     }
 
@@ -60,6 +70,7 @@ public class UnloadingPointService {
         UnloadingPoint entity = find(id);
         ensureCodeAvailable(request.getCode(), id);
         mapper.updateEntity(entity, request);
+        applyRefs(entity, request);
         return mapper.toResponse(repository.save(entity));
     }
 
@@ -76,6 +87,21 @@ public class UnloadingPointService {
                 .requestedCount(ids.size())
                 .deletedCount(found.size())
                 .build();
+    }
+
+    /**
+     * Gắn Nhóm kho nhập + Tầng nhập từ id — MapStruct cố tình bỏ qua hai quan hệ này.
+     * Cho phép để trống; gửi id thì id đó phải tồn tại.
+     */
+    private void applyRefs(UnloadingPoint entity, UnloadingPointRequest request) {
+        entity.setWarehouseImportGroup(request.getWarehouseImportGroupId() == null ? null
+                : warehouseImportGroupRepository.findById(request.getWarehouseImportGroupId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy nhóm kho nhập với id: "
+                                + request.getWarehouseImportGroupId())));
+        entity.setImportFloor(request.getImportFloorId() == null ? null
+                : importFloorRepository.findById(request.getImportFloorId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy tầng nhập với id: "
+                                + request.getImportFloorId())));
     }
 
     private UnloadingPoint find(Long id) {

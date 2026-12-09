@@ -44,6 +44,9 @@ const ReceivingPointsPage = lazy(() => import("@/modules/catalog/pages/Receiving
 const UnloadingPointsPage = lazy(() => import("@/modules/catalog/pages/UnloadingPoints"));
 const PickupPointsPage = lazy(() => import("@/modules/catalog/pages/PickupPoints"));
 const DrillingPointsPage = lazy(() => import("@/modules/catalog/pages/DrillingPoints"));
+const WarehouseExportGroupsPage = lazy(() => import("@/modules/catalog/pages/WarehouseExportGroups"));
+const WarehouseImportGroupsPage = lazy(() => import("@/modules/catalog/pages/WarehouseImportGroups"));
+const ImportFloorsPage = lazy(() => import("@/modules/catalog/pages/ImportFloors"));
 const CargoTypesCatalogPage = lazy(() => import("@/modules/catalog/pages/CargoTypesCatalog"));
 const CargoGroupsCatalogPage = lazy(() => import("@/modules/catalog/pages/CargoGroupsCatalog"));
 const ClassificationsPage = lazy(() => import("@/modules/catalog/pages/Classifications"));
@@ -240,6 +243,30 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <DrillingPointsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.NHOM_KHO_XUAT}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <WarehouseExportGroupsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.NHOM_KHO_NHAP}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <WarehouseImportGroupsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.TANG_NHAP}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ImportFloorsPage />
           </Suspense>
         }
       />

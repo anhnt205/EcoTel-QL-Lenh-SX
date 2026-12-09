@@ -79,6 +79,9 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     ]);
     const src = Object.fromEntries(v.fields.filter((f) => f.source).map((f) => [f.key, f.source]));
     expect(src).toMatchObject({ fromPoint: "receivingPoints", toPoint: "unloadingPoints", excavator: "excavators", vehicleNo: "vehicles" });
+    // 2026-12-09: 3 ô trước là ô gõ chữ, nay chọn từ danh mục Nhóm kho xuất / Nhóm kho nhập / Tầng nhập
+    expect(src).toMatchObject({ fromWarehouseGroup: "warehouseExportGroups", toWarehouseGroup: "warehouseImportGroups", toFloor: "importFloors" });
+    expect(v.fields.filter((f) => ["fromWarehouseGroup", "toWarehouseGroup", "toFloor"].includes(f.key)).every((f) => f.type === "select")).toBe(true);
     expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
     expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập than sản xuất & SPNT"]);
     expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than sản xuất & SPNT").fields.map((f) => f.label)).toEqual([

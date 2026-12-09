@@ -40,6 +40,8 @@ export const receivingPointConfig: CatalogConfig = {
     { key: "code", label: "Mã nơi nhận tải", required: true, type: "text", width: "min-w-[160px]" },
     { key: "name", label: "Nơi nhận tải", required: true, type: "text", width: "min-w-[160px]" },
     { key: "seamGroupId", label: "Nhóm vỉa", type: "select", optionsPath: "/seam-groups", width: "min-w-[140px]" },
+    // 2026-12-09 (chủ dự án: "ở danh mục Nơi nhận tải chọn thêm Nhóm kho xuất")
+    { key: "warehouseExportGroupId", label: "Nhóm kho xuất", type: "select", optionsPath: "/warehouse-export-groups", width: "min-w-[150px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[180px]" },
   ],
 };
@@ -50,7 +52,13 @@ export const unloadingPointConfig: CatalogConfig = {
   nounPhrase: "nơi dỡ tải",
   breadcrumb: ["Danh mục", "Khai thác"],
   searchPlaceholder: "Tìm kiếm theo mã nơi dỡ tải, nơi dỡ tải",
-  fields: placeFields("nơi dỡ tải"),
+  // 2026-12-09 (chủ dự án: "ở danh mục Nơi dỡ tải chọn thêm Nhóm kho nhập và Tầng nhập") — chèn trước "Ghi chú" (cột cuối của placeFields)
+  fields: [
+    ...placeFields("nơi dỡ tải").slice(0, 2),
+    { key: "warehouseImportGroupId", label: "Nhóm kho nhập", type: "select", optionsPath: "/warehouse-import-groups", width: "min-w-[150px]" },
+    { key: "importFloorId", label: "Tầng nhập", type: "select", optionsPath: "/import-floors", width: "min-w-[130px]" },
+    ...placeFields("nơi dỡ tải").slice(2),
+  ],
 };
 
 export const pickupPointConfig: CatalogConfig = {
@@ -70,6 +78,46 @@ export const drillingPointConfig: CatalogConfig = {
   breadcrumb: ["Danh mục", "Vị trí"],
   searchPlaceholder: "Tìm kiếm theo mã vị trí khoan, vị trí khoan",
   fields: placeFields("vị trí khoan"),
+};
+
+// 2026-12-09 (chủ dự án: "thêm danh mục Nhóm kho xuất, Nhóm kho nhập (giống Nhóm vỉa), danh mục Tầng nhập")
+export const warehouseExportGroupConfig: CatalogConfig = {
+  basePath: "/warehouse-export-groups",
+  title: "Nhóm kho xuất",
+  nounPhrase: "nhóm kho xuất",
+  breadcrumb: ["Danh mục", "Khai thác"],
+  searchPlaceholder: "Tìm kiếm theo mã nhóm kho xuất, nhóm kho xuất",
+  fields: [
+    { key: "code", label: "Mã nhóm kho xuất", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "name", label: "Nhóm kho xuất", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+export const warehouseImportGroupConfig: CatalogConfig = {
+  basePath: "/warehouse-import-groups",
+  title: "Nhóm kho nhập",
+  nounPhrase: "nhóm kho nhập",
+  breadcrumb: ["Danh mục", "Khai thác"],
+  searchPlaceholder: "Tìm kiếm theo mã nhóm kho nhập, nhóm kho nhập",
+  fields: [
+    { key: "code", label: "Mã nhóm kho nhập", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "name", label: "Nhóm kho nhập", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+export const importFloorConfig: CatalogConfig = {
+  basePath: "/import-floors",
+  title: "Tầng nhập",
+  nounPhrase: "tầng nhập",
+  breadcrumb: ["Danh mục", "Khai thác"],
+  searchPlaceholder: "Tìm kiếm theo mã tầng nhập, tầng nhập",
+  fields: [
+    { key: "code", label: "Mã tầng nhập", required: true, type: "text", width: "min-w-[160px]" },
+    { key: "name", label: "Tầng nhập", required: true, type: "text", width: "min-w-[160px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
 };
 
 export const cargoTypeConfig: CatalogConfig = {

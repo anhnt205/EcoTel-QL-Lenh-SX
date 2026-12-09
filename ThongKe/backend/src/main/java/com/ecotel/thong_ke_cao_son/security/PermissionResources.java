@@ -32,6 +32,7 @@ public final class PermissionResources {
             "density-parameters", "device-production-attributes", "excavation-areas",
             "matrix-catalogs", "model-periods", "pickup-points", "drilling-points", "production",
             "receiving-points", "report-periods", "seam-groups", "survey-standards",
+            "warehouse-export-groups", "warehouse-import-groups", "import-floors",
             "ttl-clh-items", "unloading-points", "vehicle-category-classes",
             "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
             "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",

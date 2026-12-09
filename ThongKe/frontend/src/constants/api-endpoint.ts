@@ -32,6 +32,9 @@ export const API = {
     UNLOADING_POINTS: "/unloading-points",
     PICKUP_POINTS: "/pickup-points",
     DRILLING_POINTS: "/drilling-points",
+    WAREHOUSE_EXPORT_GROUPS: "/warehouse-export-groups",
+    WAREHOUSE_IMPORT_GROUPS: "/warehouse-import-groups",
+    IMPORT_FLOORS: "/import-floors",
   },
   RECONCILIATION: {
     SEARCH: "/reconciliation",

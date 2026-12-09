@@ -10,6 +10,7 @@ import com.ecotel.thong_ke_cao_son.mapper.ReceivingPointMapper;
 import com.ecotel.thong_ke_cao_son.model.ReceivingPoint;
 import com.ecotel.thong_ke_cao_son.repository.ReceivingPointRepository;
 import com.ecotel.thong_ke_cao_son.repository.SeamGroupRepository;
+import com.ecotel.thong_ke_cao_son.repository.WarehouseExportGroupRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -25,6 +26,7 @@ public class ReceivingPointService {
     private final ReceivingPointRepository repository;
     private final ReceivingPointMapper mapper;
     private final SeamGroupRepository seamGroupRepository;
+    private final WarehouseExportGroupRepository warehouseExportGroupRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<ReceivingPointResponse> getAll(String keyword, Pageable pageable) {
@@ -41,7 +43,7 @@ public class ReceivingPointService {
     public ReceivingPointResponse create(ReceivingPointRequest request) {
         ensureCodeAvailable(request.getCode(), null);
         ReceivingPoint entity = mapper.toEntity(request);
-        applySeamGroup(entity, request);
+        applyRefs(entity, request);
         return mapper.toResponse(repository.save(entity));
     }
 
@@ -57,7 +59,7 @@ public class ReceivingPointService {
         requests.forEach(r -> ensureCodeAvailable(r.getCode(), null));
         return repository.saveAll(requests.stream().map(r -> {
                     ReceivingPoint e = mapper.toEntity(r);
-                    applySeamGroup(e, r);
+                    applyRefs(e, r);
                     return e;
                 }).toList())
                 .stream().map(mapper::toResponse).toList();
@@ -68,7 +70,7 @@ public class ReceivingPointService {
         ReceivingPoint entity = find(id);
         ensureCodeAvailable(request.getCode(), id);
         mapper.updateEntity(entity, request);
-        applySeamGroup(entity, request);
+        applyRefs(entity, request);
         return mapper.toResponse(repository.save(entity));
     }
 
@@ -93,6 +95,15 @@ public class ReceivingPointService {
      * <p>Cho phép để trống: dữ liệu nơi nhận tải có sẵn từ trước, không thể
      * bắt khai đủ ngay. Nhưng gửi id thì id đó phải tồn tại.
      */
+    private void applyRefs(ReceivingPoint entity, ReceivingPointRequest request) {
+        applySeamGroup(entity, request);
+        // Nhóm kho xuất (2026-12-09): cũng cho để trống, nhưng gửi id thì id đó phải tồn tại.
+        entity.setWarehouseExportGroup(request.getWarehouseExportGroupId() == null ? null
+                : warehouseExportGroupRepository.findById(request.getWarehouseExportGroupId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy nhóm kho xuất với id: "
+                                + request.getWarehouseExportGroupId())));
+    }
+
     private void applySeamGroup(ReceivingPoint entity, ReceivingPointRequest request) {
         entity.setSeamGroup(request.getSeamGroupId() == null ? null
                 : seamGroupRepository.findById(request.getSeamGroupId()).orElseThrow(

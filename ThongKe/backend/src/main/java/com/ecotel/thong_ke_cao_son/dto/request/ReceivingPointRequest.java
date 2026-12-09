@@ -20,5 +20,8 @@ public class ReceivingPointRequest {
     /** Nhóm vỉa — chọn từ combobox, có thể để trống. */
     Long seamGroupId;
 
+    /** Nhóm kho xuất — chọn từ combobox, có thể để trống. */
+    Long warehouseExportGroupId;
+
     String note;
 }
