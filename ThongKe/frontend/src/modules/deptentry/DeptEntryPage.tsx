@@ -28,6 +28,7 @@ import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
 import { ENTRY_TYPE_KEY, variantConfigOf, type EntryConfig } from "./entryConfigs";
 import { DeptEntryTable } from "./DeptEntryTable";
+import { DeptProductionView } from "./DeptProductionView";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, getEntry, importDeptExcel } from "./deptEntryService";
@@ -41,6 +42,8 @@ import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
  */
 
 const EMPTY: never[] = [];
+/** Tab thêm cuối của Sàng tuyển tiêu thụ (2026-12-10): bảng Sản lượng gom ở máy chủ, lọc ĐVQL máy / Số xe / ngày. */
+const PRODUCTION_TAB = "Sản lượng";
 const MAX_EDIT = 500;
 
 interface ModalState {
@@ -70,7 +73,9 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
     },
   );
   if (!variants?.length) return <DeptEntryBody config={baseConfig} />;
-  const config = variantConfigOf(baseConfig, tab);
+  const hasProduction = baseConfig.slug === "sang-tuyen";
+  const onProduction = hasProduction && tab === PRODUCTION_TAB;
+  const config = variantConfigOf(baseConfig, onProduction ? variants[0].label : tab);
   const tabs = (
     <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800">
       {variants.map((v) => (
@@ -79,7 +84,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
           type="button"
           onClick={() => setTab(v.label)}
           className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-            v.label === config.variantLabel
+            !onProduction && v.label === config.variantLabel
               ? "border-blue-600 text-blue-700 dark:text-blue-400"
               : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
           }`}
@@ -87,8 +92,28 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
           {v.label}
         </button>
       ))}
+      {hasProduction && (
+        <button
+          type="button"
+          onClick={() => setTab(PRODUCTION_TAB)}
+          className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+            onProduction ? "border-blue-600 text-blue-700 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+          }`}
+        >
+          {PRODUCTION_TAB}
+        </button>
+      )}
     </div>
   );
+  if (onProduction) {
+    return (
+      <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
+        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{baseConfig.title}</h1>
+        {tabs}
+        <DeptProductionView config={baseConfig} />
+      </div>
+    );
+  }
   return <DeptEntryBody key={config.variantLabel} config={config} tabs={tabs} />;
 };
 

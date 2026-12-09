@@ -41,6 +41,14 @@ public class DeptEntryDeriveService {
     private final CargoTypeRepository cargoTypeRepository;
     private final ExcavationAreaRepository excavationAreaRepository;
 
+    /** Chủng loại hàng (mã) mà Trọng tải TT được làm tròn 3 chữ số thập phân; loại khác giữ nguyên — chủ dự án chốt 2026-12-10 (đã chuẩn hoá khoảng trắng / hoa thường). */
+    static final java.util.Set<String> ROUND3_LOAD_TT_CARGOS = java.util.Set.of(
+            normCode("NK2-kho ST2-ST1"), normCode("NK1-kho ST2-ST1"), normCode("NKST-2 kho ST2->ST1"));
+
+    static String normCode(String s) {
+        return s == null ? "" : java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC).trim().replaceAll("\s+", " ").toLowerCase(java.util.Locale.ROOT);
+    }
+
     @Transactional(readOnly = true)
     public List<DeptDeriveResult> derive(List<DeptDeriveItem> items) {
         if (items == null || items.isEmpty()) return List.of();
@@ -75,8 +83,12 @@ public class DeptEntryDeriveService {
             BigDecimal noQa = dp.map(DensityParameter::getDensityDry).orElse(null);
             // 2026-12-10 (chủ dự án: "Trọng tải TT = mô hình * tỷ trọng"): dùng Tỷ trọng (QA), trống thì Không QA — cùng quy tắc tỷ trọng của Vận tải
             BigDecimal density = qa != null ? qa : noQa;
-            BigDecimal loadTt = m.getModel() == null || density == null ? null
-                    : m.getModel().multiply(density).setScale(3, java.math.RoundingMode.HALF_UP);
+            // 2026-12-10 (chủ dự án): Trọng tải TT = Tỷ trọng (QA) × Mô hình cho mọi chủng loại hàng; riêng 3 loại "kho ST2-ST1" LẤY 3 CHỮ SỐ THẬP PHÂN,
+            // loại khác GIỮ NGUYÊN (không làm tròn)
+            BigDecimal loadTt = m.getModel() == null || qa == null ? null : m.getModel().multiply(qa); // chỉ Tỷ trọng (QA), thiếu thì trống
+            if (loadTt != null && ROUND3_LOAD_TT_CARGOS.contains(normCode(it.cargoType()))) {
+                loadTt = loadTt.setScale(3, java.math.RoundingMode.HALF_UP);
+            }
             // 2026-12-10 (chủ dự án): Tấn (TT) = KL qua cân (tấn) nếu khác 0; =0 hoặc trống thì = Mô hình × Tỷ trọng × Số chuyến
             BigDecimal tonTt;
             if (it.weighedTon() != null && it.weighedTon().signum() != 0) {

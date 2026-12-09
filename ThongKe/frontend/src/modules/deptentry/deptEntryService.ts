@@ -15,6 +15,7 @@ import {
   applyComputed,
   deriveRequestOf,
   type DeriveRequestItem,
+  type SummaryResult,
   type DeriveResultItem,
   excelCellValue,
   headerLookup,
@@ -44,6 +45,14 @@ export async function deriveRows(slug: string, items: DeriveRequestItem[]): Prom
   const out: DeriveResultItem[] = [];
   for (const part of chunk(items, 500)) out.push(...(((await api.post(`${base(slug)}/derive`, part)).data?.data ?? []) as DeriveResultItem[]));
   return out;
+}
+
+/** Sản lượng đã GOM tại máy chủ cho tab "Sản lượng" (khoảng ngày tối đa 93 ngày; ĐVQL máy / Số xe rỗng = tất cả). */
+export async function fetchSummary(
+  slug: string,
+  body: { fromDate: string; toDate: string; excavatorDepts: string[]; vehicleNos: string[] },
+): Promise<SummaryResult> {
+  return ((await api.post(`${base(slug)}/summary`, body)).data?.data ?? { lines: [], excavatorDeptOptions: [], vehicleNoOptions: [] }) as SummaryResult;
 }
 
 export async function getEntry(slug: string, id: number): Promise<DeptEntry> {

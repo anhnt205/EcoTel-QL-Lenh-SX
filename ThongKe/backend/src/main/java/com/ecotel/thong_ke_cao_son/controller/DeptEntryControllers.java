@@ -30,10 +30,20 @@ public final class DeptEntryControllers {
     public static class SangTuyen extends DeptEntryControllerBase {
         public SangTuyen(DeptEntryService service) {
             super(service, DeptEntryKind.SANG_TUYEN);
+            this.entryService = service;
+        }
+
+        /** Tab "Sản lượng": Tổng tấn (QA) gom theo Máy xúc × Ca × Loại hàng × Vị trí xuất × Vị trí nhập — ĐỌC dù dùng POST. */
+        @PostMapping("/summary")
+        @RequirePermission(resource = "entry-sang-tuyen", action = "r")
+        public ApiResponse<com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse> summary(
+                @RequestBody com.ecotel.thong_ke_cao_son.dto.request.DeptSummaryRequest request) {
+            return ApiResponse.success(entryService.summary(DeptEntryKind.SANG_TUYEN, request));
         }
 
         @org.springframework.beans.factory.annotation.Autowired(required = false)
         private DeptEntryDeriveService deriveService;
+        private final DeptEntryService entryService;
 
         /** Tính cột suy luận (Mô hình, Tỷ trọng QA / không QA, Tổng m3, Tổng tấn) cho các dòng ĐANG NHẬP — ĐỌC dù dùng POST. */
         @PostMapping("/derive")

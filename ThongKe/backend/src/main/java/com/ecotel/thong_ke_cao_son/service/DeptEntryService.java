@@ -64,6 +64,16 @@ public class DeptEntryService {
         return new GridEngine.Page(rows, reports, total, r.pageOr0(), r.sizeOrDefault());
     }
 
+    /** Sản lượng gom tại máy chủ cho tab "Sản lượng" (khoảng ngày tối đa {@link DateRangeGuard#MAX_LIST_DAYS}). */
+    @Transactional(readOnly = true)
+    public com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse summary(DeptEntryKind kind, com.ecotel.thong_ke_cao_son.dto.request.DeptSummaryRequest r) {
+        DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
+        return new com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse(
+                gridRepository.summary(kind, r.fromDate(), r.toDate(), r.excavatorDepts(), r.vehicleNos()),
+                gridRepository.distinctData(kind, r.fromDate(), r.toDate(), "excavatorDept"),
+                gridRepository.distinctData(kind, r.fromDate(), r.toDate(), "vehicleNo"));
+    }
+
     @Transactional(readOnly = true)
     public GridEngine.Values values(DeptEntryKind kind, Request r) {
         List<String> distinct = new ArrayList<>(gridRepository.values(kind, r, r.column()));

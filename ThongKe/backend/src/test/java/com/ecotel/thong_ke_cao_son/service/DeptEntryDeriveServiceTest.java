@@ -159,6 +159,30 @@ class DeptEntryDeriveServiceTest {
     }
 
     @Test
+    void loadTtRoundedTo3OnlyForTheThreeKhoCargosOthersKeepFullPrecision() {
+        Device truck = withId(new Device(), 1L);
+        CargoType kho = withId(new CargoType(), 2L);
+        CargoType other = withId(new CargoType(), 3L);
+        when(devices.findByCode("473")).thenReturn(Optional.of(truck));
+        when(cargos.findByCode("nk2-KHO  ST2-ST1")).thenReturn(Optional.of(kho)); // gõ khác hoa thường / khoảng trắng
+        when(cargos.findByCode("Nomin.")).thenReturn(Optional.of(other));
+        ExcavationTripMetrics m = new ExcavationTripMetrics();
+        m.setModel(new BigDecimal("12.3456"));
+        when(metrics.compute(any(ExcavationTripMetricsService.Input.class), any(ExcavationTripMetricsService.Cache.class))).thenReturn(m);
+        DensityParameter dp = new DensityParameter();
+        dp.setDensityWet(new BigDecimal("1.2345"));
+        when(density.findEffective(any(), any(), any())).thenReturn(Optional.of(dp));
+        LocalDate d = LocalDate.of(2026, 12, 10);
+        BigDecimal exact = new BigDecimal("12.3456").multiply(new BigDecimal("1.2345")); // 15.24064320
+        List<DeptDeriveResult> out = service.derive(List.of(
+                new DeptDeriveItem(d, "nk2-KHO  ST2-ST1 ", "473", null, null, 1, null, null, null, null, null),
+                new DeptDeriveItem(d, "Nomin.", "473", null, null, 1, null, null, null, null, null)));
+        assertThat(out.get(0).loadTt()).isEqualTo(exact.setScale(3, java.math.RoundingMode.HALF_UP)); // 15.241
+        assertThat(out.get(1).loadTt()).isEqualByComparingTo(exact); // giữ nguyên, không làm tròn
+        assertThat(out.get(1).loadTt().scale()).isGreaterThan(3);
+    }
+
+    @Test
     void rowWithoutDateOrUnknownCodesGivesEmptyColumnsAndDoesNotCallMetricsForNoDate() {
         List<DeptDeriveResult> out = service.derive(List.of(new DeptDeriveItem(null, "X", "1", null, null, 1, null, null, null, null, null)));
         assertThat(out.get(0).model()).isNull();
