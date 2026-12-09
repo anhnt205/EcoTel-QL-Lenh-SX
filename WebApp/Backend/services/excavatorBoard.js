@@ -18,27 +18,47 @@ const round = (v) => Math.round(v * 100) / 100;
 /**
  * @param {object} input
  * @param {Array} input.orders   lệnh (lean): { _id, status, device:[id], excavator:[{device,status}], location:[id] }
- * @param {Array} input.reports  báo chuyến (lean): { orderId, device, excavator, quantity, totalCubicMeter, totalTon, toLocation }
+ * @param {Array} input.reports  báo chuyến (lean): { orderId, device, excavator, material, quantity, totalCubicMeter, totalTon, fromLocation, toLocation }
+ * @param {Map|object} [input.materials] id vật liệu -> "land" (Đất) | "coal" (Than); khác/không có thì chỉ vào tổng, không vào đất/than
  * @param {Map|object} input.devices    id -> { code, name, vehicleNumber, model, department:{code,name}, category:{name} }
  * @param {Map|object} input.locations  id -> tên điểm
  * @param {string} [input.department]   chỉ giữ máy xúc thuộc đơn vị (id) này
  */
-function buildExcavatorBoard({ orders = [], reports = [], devices = {}, locations = {}, department } = {}) {
+function buildExcavatorBoard({ orders = [], reports = [], devices = {}, locations = {}, materials = {}, department } = {}) {
   const dev = (id) => (devices instanceof Map ? devices.get(id) : devices[id]) || null;
   const loc = (id) => (locations instanceof Map ? locations.get(id) : locations[id]) || null;
+  const kindOf = (id) => (id && (materials instanceof Map ? materials.get(id) : materials[id])) || "";
   const byEx = new Map();
 
+  // Sản lượng tách theo loại vật liệu: Đất (land) / Than (coal); vật liệu khác chỉ nằm trong tổng
+  const bucket = () => ({ trips: 0, cubicMeter: 0, ton: 0 });
+  const addTo = (b, trips, m3, ton) => {
+    b.trips += trips;
+    b.cubicMeter += m3;
+    b.ton += ton;
+  };
+  const addKind = (o, kind, trips, m3, ton) => {
+    if (kind === "land" || kind === "coal") addTo(o[kind], trips, m3, ton);
+  };
+  const roundBucket = (b) => ({ trips: b.trips, cubicMeter: round(b.cubicMeter), ton: round(b.ton) });
+  const sumBuckets = (list) => list.reduce((s, b) => (addTo(s, b.trips, b.cubicMeter, b.ton), s), bucket());
+
   const ensureEx = (exId) => {
-    if (!byEx.has(exId)) byEx.set(exId, { id: exId, vehicles: new Map(), locations: new Map(), trips: 0, cubicMeter: 0, ton: 0 });
+    if (!byEx.has(exId))
+      byEx.set(exId, { id: exId, vehicles: new Map(), locations: new Map(), fromLocations: new Map(), trips: 0, cubicMeter: 0, ton: 0, land: bucket(), coal: bucket() });
     return byEx.get(exId);
   };
   const ensureVeh = (ex, vId) => {
-    if (!ex.vehicles.has(vId)) ex.vehicles.set(vId, { id: vId, status: null, trips: 0, cubicMeter: 0, ton: 0 });
+    if (!ex.vehicles.has(vId)) ex.vehicles.set(vId, { id: vId, status: null, trips: 0, cubicMeter: 0, ton: 0, land: bucket(), coal: bucket() });
     return ex.vehicles.get(vId);
   };
   const addLoc = (ex, lId) => {
     const name = lId && loc(lId);
     if (name) ex.locations.set(lId, name);
+  };
+  const addFrom = (ex, lId) => {
+    const name = lId && loc(lId);
+    if (name) ex.fromLocations.set(lId, name);
   };
 
   // 1) Quan hệ máy xúc ⇄ xe theo lệnh
@@ -69,13 +89,17 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
     ex.trips += trips;
     ex.cubicMeter += m3;
     ex.ton += ton;
+    const kind = kindOf(idOf(r.material));
+    addKind(ex, kind, trips, m3, ton);
     addLoc(ex, idOf(r.toLocation));
+    addFrom(ex, idOf(r.fromLocation));
     const vId = idOf(r.device);
     if (vId) {
       const v = ensureVeh(ex, vId);
       v.trips += trips;
       v.cubicMeter += m3;
       v.ton += ton;
+      addKind(v, kind, trips, m3, ton);
     }
   });
 
@@ -97,6 +121,8 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
           trips: v.trips,
           cubicMeter: round(v.cubicMeter),
           ton: round(v.ton),
+          land: roundBucket(v.land),
+          coal: roundBucket(v.coal),
         };
       })
       .sort((a, b) => (STATUS_RANK[b.status] || 0) - (STATUS_RANK[a.status] || 0) || String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));
@@ -107,11 +133,14 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
       model: (d && d.model) || "",
       department: d && d.department ? { code: d.department.code || "", name: d.department.name || "" } : null,
       locations: [...ex.locations.values()],
+      fromLocations: [...ex.fromLocations.values()], // điểm xúc (nơi máy xúc đang làm), theo báo chuyến
       vehicleCount: vehicles.length,
       activeCount: vehicles.filter((v) => v.status === "in_progress").length,
       trips: ex.trips,
       cubicMeter: round(ex.cubicMeter),
       ton: round(ex.ton),
+      land: roundBucket(ex.land),
+      coal: roundBucket(ex.coal),
       vehicles,
     });
   });
@@ -130,6 +159,8 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
       trips: excavators.reduce((s, e) => s + e.trips, 0),
       cubicMeter: round(excavators.reduce((s, e) => s + e.cubicMeter, 0)),
       ton: round(excavators.reduce((s, e) => s + e.ton, 0)),
+      land: roundBucket(sumBuckets(excavators.map((e) => e.land))),
+      coal: roundBucket(sumBuckets(excavators.map((e) => e.coal))),
     },
   };
 }

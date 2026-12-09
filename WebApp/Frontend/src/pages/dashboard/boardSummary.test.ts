@@ -1,6 +1,7 @@
-import { excavatorState, groupByUnit, unitOf, vehicleTypeRows } from './boardSummary';
+import { excavatorState, groupByUnit, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
 
-const v = (id: string, model: string, trips = 0, m3 = 0) => ({ id, model, trips, cubicMeter: m3, ton: 0 });
+const Z = { trips: 0, cubicMeter: 0, ton: 0 };
+const v = (id: string, model: string, trips = 0, m3 = 0): SumVehicle => ({ id, model, trips, cubicMeter: m3, ton: 0 });
 const ex = (id: string, code: string, dept: string | null, vehicles: ReturnType<typeof v>[], activeCount = 0) => ({
     id,
     code,
@@ -17,8 +18,8 @@ describe('bảng Xe vận tải theo chủng loại', () => {
             ex('e2', 'P27', 'CTKT1', [v('a', 'CAT 777E', 3, 111)]),
         ]);
         expect(rows).toEqual([
-            { model: 'CAT 777E', count: 1, trips: 8, cubicMeter: 296, ton: 0 },
-            { model: 'CAT 773E', count: 1, trips: 1, cubicMeter: 37, ton: 0 },
+            { model: 'CAT 777E', count: 1, trips: 8, cubicMeter: 296, ton: 0, land: Z, coal: Z },
+            { model: 'CAT 773E', count: 1, trips: 1, cubicMeter: 37, ton: 0, land: Z, coal: Z },
         ]);
     });
     it('nhiều xe nhất xếp trước; xe chưa có loại gom vào "Chưa rõ loại"', () => {
@@ -53,5 +54,19 @@ describe('trạng thái máy xúc', () => {
     it('đang chạy khi còn xe đang chạy', () => {
         expect(excavatorState({ activeCount: 1 })).toBe('running');
         expect(excavatorState({ activeCount: 0 })).toBe('idle');
+    });
+});
+
+describe('Đất / Than', () => {
+    const out = (trips: number, m3: number, ton: number) => ({ trips, cubicMeter: m3, ton });
+    it('chủng loại xe cộng đất / than của từng xe; máy chủ cũ thiếu trường thì coi như 0', () => {
+        const rows = vehicleTypeRows([
+            ex('e1', 'P1', 'CTKT1', [{ ...v('a', 'CAT 777E', 4, 148), land: out(3, 111, 0), coal: out(1, 37, 40) }, v('b', 'CAT 777E', 1, 37)]),
+            ex('e2', 'P2', 'CTKT1', [{ ...v('a', 'CAT 777E', 2, 74), coal: out(2, 74, 80) }]),
+        ]);
+        expect(rows[0]).toMatchObject({ model: 'CAT 777E', count: 2, land: out(3, 111, 0), coal: out(3, 111, 120) });
+    });
+    it('sumKinds cộng theo danh sách', () => {
+        expect(sumKinds([{ land: out(1, 10, 0) }, { coal: out(2, 20, 30) }, {}])).toEqual({ land: out(1, 10, 0), coal: out(2, 20, 30) });
     });
 });

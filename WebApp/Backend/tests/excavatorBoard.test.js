@@ -74,8 +74,29 @@ describe('buildExcavatorBoard', () => {
         expect(buildExcavatorBoard({ orders, devices, locations, department: OID('d1') }).excavators.map((e) => e.code)).toEqual(['V6']);
     });
 
+    test('sản lượng tách Đất / Than theo vật liệu của chuyến; vật liệu lạ hoặc thiếu chỉ vào tổng; điểm xúc lấy từ chuyến', () => {
+        const orders = [{ _id: OID('o1'), status: 'in_progress', device: [OID('1'), OID('3')], excavator: [exa('a')], location: [] }];
+        const materials = { [OID('m1')]: 'land', [OID('m2')]: 'coal', [OID('m3')]: 'other' };
+        const reports = [
+            { orderId: OID('o1'), device: OID('1'), excavator: OID('a'), material: OID('m1'), quantity: 3, totalCubicMeter: 111, totalTon: 0, fromLocation: OID('l1') },
+            { orderId: OID('o1'), device: OID('1'), excavator: OID('a'), material: OID('m2'), quantity: 1, totalCubicMeter: 37, totalTon: 40 },
+            { orderId: OID('o1'), device: OID('3'), excavator: OID('a'), material: OID('m2'), quantity: 2, totalCubicMeter: 80, totalTon: 85 },
+            { orderId: OID('o1'), device: OID('3'), excavator: OID('a'), material: OID('m3'), quantity: 1, totalCubicMeter: 10, totalTon: 0 },
+            { orderId: OID('o1'), device: OID('3'), excavator: OID('a'), quantity: 1, totalCubicMeter: 5, totalTon: 0 },
+        ];
+        const { excavators, totals } = buildExcavatorBoard({ orders, reports, devices, locations, materials });
+        const v6 = excavators[0];
+        expect(v6).toMatchObject({ trips: 8, cubicMeter: 243, ton: 125, fromLocations: ['Sàng 2A'] });
+        expect(v6.land).toEqual({ trips: 3, cubicMeter: 111, ton: 0 });
+        expect(v6.coal).toEqual({ trips: 3, cubicMeter: 117, ton: 125 });
+        expect(v6.vehicles.find((v) => v.code === '00912')).toMatchObject({ land: { trips: 3, cubicMeter: 111, ton: 0 }, coal: { trips: 1, cubicMeter: 37, ton: 40 } });
+        expect(totals.land.cubicMeter).toBe(111);
+        expect(totals.coal.ton).toBe(125);
+    });
+
     test('đầu vào rỗng / Map thay cho object / id là đối tượng populate đều không lỗi', () => {
-        expect(buildExcavatorBoard()).toEqual({ excavators: [], totals: { excavators: 0, vehicles: 0, trips: 0, cubicMeter: 0, ton: 0 } });
+        const zero = { trips: 0, cubicMeter: 0, ton: 0 };
+        expect(buildExcavatorBoard()).toEqual({ excavators: [], totals: { excavators: 0, vehicles: 0, trips: 0, cubicMeter: 0, ton: 0, land: zero, coal: zero } });
         const m = new Map(Object.entries(devices));
         const orders = [{ _id: OID('o1'), status: 'in_progress', device: [{ _id: OID('1') }], excavator: [{ device: { _id: OID('a') } }], location: [] }];
         expect(buildExcavatorBoard({ orders, devices: m, locations: new Map() }).excavators[0].code).toBe('V6');

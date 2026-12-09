@@ -7,6 +7,7 @@ const Report = require("../models/Report");
 const Device = require("../models/Device");
 const DeviceModel = require("../models/DeviceModel");
 const Location = require("../models/Location");
+const Material = require("../models/material");
 require("../models/Department"); // populate("department") cần mô hình đã đăng ký, không phụ thuộc thứ tự nạp route
 const { buildExcavatorBoard } = require("../services/excavatorBoard");
 
@@ -15,6 +16,8 @@ const { buildExcavatorBoard } = require("../services/excavatorBoard");
 //     -> mỗi máy xúc đang xúc cho bao nhiêu xe (xe nào, đơn vị nào), đổ ở đâu, sản lượng (chuyến, m³, tấn) — theo LỆNH
 //        của ngày làm việc (mặc định hôm nay, giờ Việt Nam). Chi tiết cách tính: services/excavatorBoard.js.
 
+// Loại vật liệu nghiệm thu: Material.acceptedProduct = "Đất" | "Than" (config ACCEPTED_PRODUCT)
+const KIND_OF = { "Đất": "land", "Than": "coal" };
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 const isIdLike = (v) => v != null && (v._bsontype === "ObjectId" || (typeof v === "string" && OBJECT_ID_RE.test(v)));
 const todayVN = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -39,7 +42,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
     const orderIds = orders.map((o) => o._id);
     const reports = orderIds.length
       ? await Report.find({ orderId: { $in: orderIds } })
-          .select("orderId device excavator quantity totalCubicMeter totalTon toLocation")
+          .select("orderId device excavator material quantity totalCubicMeter totalTon fromLocation toLocation")
           .lean()
       : [];
 
@@ -55,6 +58,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
       if (r.device) devIds.add(String(r.device));
       if (r.excavator) devIds.add(String(r.excavator));
       if (r.toLocation) locIds.add(String(r.toLocation));
+      if (r.fromLocation) locIds.add(String(r.fromLocation));
     });
 
     // `material` của thiết bị là kiểu máy: có thể là mã DeviceModel HOẶC chữ tự do (dữ liệu thật) -> không populate
@@ -75,7 +79,11 @@ router.get("/excavators", verifyToken, async (req, res) => {
     const locDocs = locIds.size ? await Location.find({ _id: { $in: [...locIds] } }).select("name").lean() : [];
     const locations = new Map(locDocs.map((l) => [String(l._id), l.name]));
 
-    const board = buildExcavatorBoard({ orders, reports, devices, locations, department });
+    const matIds = [...new Set(reports.map((r) => r.material).filter(Boolean).map(String))];
+    const matDocs = matIds.length ? await Material.find({ _id: { $in: matIds } }).select("acceptedProduct").lean() : [];
+    const materials = new Map(matDocs.map((m) => [String(m._id), KIND_OF[m.acceptedProduct] || "other"]));
+
+    const board = buildExcavatorBoard({ orders, reports, devices, locations, materials, department });
     res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng bảng điều hành máy xúc", err);
