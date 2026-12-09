@@ -44,7 +44,6 @@ public final class ExcelCatalogDropdowns {
         this.headerStyle = headerStyle;
         this.textStyle = workbook.createCellStyle();
         this.textStyle.setDataFormat(workbook.createDataFormat().getFormat("@"));
-        this.textStyle.setLocked(false);
     }
 
     /**
@@ -158,30 +157,6 @@ public final class ExcelCatalogDropdowns {
         Cell c = row.getCell(column) != null ? row.getCell(column) : row.createCell(column);
         c.setCellFormula(formula);
         if (style != null) c.setCellStyle(style);
-    }
-
-    /**
-     * KHÓA SHEET (2026-12-09, chủ dự án: "chặn từ excel đi" — dán đè Ctrl+V cũng không lọt): chỉ ô KHÔNG mở khóa mới bị chặn (cột tự
-     * tính + Mã chuyến); không mật khẩu. Vẫn cho định dạng cột (Unhide cột Mã chuyến), lọc, sắp xếp, thêm dòng. Xoá cả dòng cần
-     * Review → Unprotect Sheet (Excel không xoá được dòng có ô khóa).
-     */
-    public void protect() {
-        org.apache.poi.xssf.usermodel.XSSFSheet s = (org.apache.poi.xssf.usermodel.XSSFSheet) dataSheet;
-        s.enableLocking();
-        s.lockFormatColumns(false);
-        s.lockFormatRows(false);
-        s.lockFormatCells(false);
-        s.lockAutoFilter(false);
-        s.lockSort(false);
-        s.lockInsertRows(false);
-        s.lockDeleteRows(false);
-    }
-
-    /** Cột nhập mở khóa cả ở dòng trống phía dưới (nhập thêm chuyến). */
-    public void unlockInputColumns(java.util.Collection<Integer> columns) {
-        CellStyle blank = workbook.createCellStyle();
-        blank.setLocked(false);
-        for (int c : columns) dataSheet.setDefaultColumnStyle(c, blank);
     }
 
     /** Ô chọn từ danh sách cố định (vd Mức tải) — CHỈ gợi ý, vẫn cho gõ giá trị khác (vd mức tải dạng x/y). */

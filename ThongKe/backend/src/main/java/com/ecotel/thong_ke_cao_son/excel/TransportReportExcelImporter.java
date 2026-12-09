@@ -64,6 +64,7 @@ public class TransportReportExcelImporter {
                 .filter(l -> !l.blank(TRIP_CODE, "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến"))
                 .toList();
         List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
+        sheet.assertCodesFromDownload("VT", coded);
         // chuyến có trong file lúc tải xuống mà nay đã bị xoá dòng (2026-12-09)
         Set<Long> removed = removedRows == RemovedRows.KEEP ? Set.of() : sheet.removedCodes("VT");
         if (removedRows == RemovedRows.ASK && !removed.isEmpty()) {

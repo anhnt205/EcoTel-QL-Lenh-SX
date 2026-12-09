@@ -57,6 +57,7 @@ public class ExcavationReportExcelImporter {
         ExcelImportSupport.Sheet0 sheet = read(file, "Thời gian", "Ca", "Máy xúc", "Số xe", "Số chuyến", "Loại hàng", "Mức tải");
         List<Line> lines = sheet.lines().stream().filter(l -> !l.blank(TRIP_CODE, "Số xe", "Số chuyến", "Loại hàng")).toList();
         List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
+        sheet.assertCodesFromDownload("KT", coded);
         // chuyến có trong file lúc tải xuống mà nay đã bị xoá dòng (2026-12-09)
         Set<Long> removed = removedRows == RemovedRows.KEEP ? Set.of() : sheet.removedCodes("KT");
         if (removedRows == RemovedRows.ASK && !removed.isEmpty()) {

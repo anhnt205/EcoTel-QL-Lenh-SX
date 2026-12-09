@@ -76,7 +76,6 @@ public class TransportReportExcelExporter {
     static CellStyle buildDerivedStyle(Workbook workbook, CellStyle base) {
         CellStyle style = workbook.createCellStyle();
         style.cloneStyleFrom(base);
-        style.setLocked(true);
         style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
         style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
         return style;
@@ -179,19 +178,6 @@ public class TransportReportExcelExporter {
             // các ô nhập excel ở danh sách chuyến sẽ đổ xuống để chọn"): mỗi danh mục một sheet + ô chọn theo MÃ
             ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
             int last = rowIdx - 1;
-            // KHÓA SHEET (2026-12-09 "chặn từ excel đi"): mở khóa cột nhập, chỉ cột tự tính + Mã chuyến bị khóa
-            java.util.List<Integer> inputCols = new java.util.ArrayList<>();
-            for (int i = 0; i < FIELDS.length; i++) {
-                if (!TransportReportExcelExporter.isDerived(FIELDS[i]) && !FIELDS[i].equals(ExcelImportSupport.TRIP_CODE)) inputCols.add(i);
-            }
-            dd.unlockInputColumns(inputCols);
-            CellStyle lockedCode = workbook.createCellStyle();
-            lockedCode.cloneStyleFrom(numericDataStyle);
-            lockedCode.setLocked(true);
-            for (int r = 1; r <= last; r++) {
-                Cell codeCell = sheet.getRow(r) == null ? null : sheet.getRow(r).getCell(col(ExcelImportSupport.TRIP_CODE));
-                if (codeCell != null) codeCell.setCellStyle(lockedCode);
-            }
             dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
@@ -211,7 +197,6 @@ public class TransportReportExcelExporter {
             dd.lookupColumn(col("Nhóm hàng"), "Chủng loại hàng", 2, COL_CARGO, last, derivedStyle);
             dd.formulaColumn(col("Nhóm tầng nhận tải"), floorGroupFormula(columnLetter(col("Tầng nhận tải")) + "{r}"), last, derivedStyle);
             workbook.setForceFormulaRecalculation(true);
-            dd.protect();
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
             ExcelImportSupport.writeExportedCodes(workbook, "VT", written);
 
@@ -372,7 +357,6 @@ public class TransportReportExcelExporter {
         style.setWrapText(true);
         applyBorder(style);
         applyPadding(style);
-        style.setLocked(false); // ô nhập: mở khóa (sheet được khóa ở cột tự tính + Mã chuyến)
         return style;
     }
 

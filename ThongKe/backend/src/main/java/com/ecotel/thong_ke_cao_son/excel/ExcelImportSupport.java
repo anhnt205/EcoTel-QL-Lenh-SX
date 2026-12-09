@@ -117,6 +117,25 @@ public final class ExcelImportSupport {
             return headers.contains(key(header));
         }
 
+        /**
+         * Mã chuyến ở dòng nào KHÔNG có trong danh sách đã ghi lúc tải xuống = ô mã bị sửa / dán đè từ nơi khác (2026-12-09, chủ dự án:
+         * "khoá dán vào các cột ấy"; Excel không chặn được dán đè mà vẫn cho xoá dòng) → từ chối cả file, nêu số dòng. File không có
+         * danh sách (file cũ) thì bỏ qua.
+         */
+        public void assertCodesFromDownload(String kind, List<Line> coded) {
+            Set<Long> known = exported.getOrDefault(kind, Set.of());
+            if (known.isEmpty()) return;
+            List<String> bad = new ArrayList<>();
+            for (Line line : coded) {
+                String raw = line.get(TRIP_CODE);
+                if (raw.matches("\\d{1,18}") && !known.contains(Long.parseLong(raw))) bad.add(String.valueOf(line.number()));
+            }
+            if (!bad.isEmpty()) {
+                throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException("Cột Mã chuyến bị sửa ở dòng " + String.join(", ", bad.subList(0, Math.min(bad.size(), 10)))
+                        + (bad.size() > 10 ? "…" : "") + " — mã không có trong file đã tải xuống. Không sửa/dán cột Mã chuyến; chuyến mới thì để trống ô mã.");
+            }
+        }
+
         /** Mã chuyến đã ghi vào file lúc tải xuống mà nay không còn ở dòng nào = người dùng đã xoá dòng đó. */
         public Set<Long> removedCodes(String kind) {
             if (!has(TRIP_CODE)) return Set.of(); // xoá cả CỘT mã không phải là xoá các chuyến

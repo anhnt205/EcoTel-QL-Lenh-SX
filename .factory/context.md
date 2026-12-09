@@ -1336,3 +1336,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - `ExcelCatalogDropdowns.protect()` + `unlockInputColumns()`: sheet khóa không mật khẩu; ô nhập mở khóa (kể cả dòng trống nhờ kiểu mặc định của cột), chỉ cột tự tính (xám) + Mã chuyến khóa. Vẫn cho định dạng cột/dòng (Unhide Mã chuyến), lọc, sắp xếp, thêm dòng. Sheet danh mục không khóa.
 - File Danh mục (ID) chưa khóa sheet — vẫn chỉ chặn gõ bằng kiểm tra dữ liệu.
 - Kiểm thử: BE 360 qua, DB test qua.
+
+## #554 (2026-12-09) Bỏ khóa sheet (#553) — cho xoá chuyến; chặn dán đè Mã chuyến ở máy chủ
+- Chủ dự án: "khoá dán vào các cột ấy thôi, chứ cho xoá chuyến chứ". Excel không cho vừa chặn dán đè vừa xoá cả dòng (khóa sheet chặn xoá dòng có ô khóa; chặn dán đè chỉ làm được bằng macro .xlsm). Gỡ khóa sheet; giữ chặn GÕ (kiểm tra dữ liệu) + tô xám.
+- Dán đè được chặn ở máy chủ: `Sheet0.assertCodesFromDownload` — Mã chuyến ở dòng nào không có trong sheet ẩn `_ma_da_tai_*` (ghi lúc tải xuống) → từ chối cả file, nêu số dòng. File cũ không có sheet ẩn thì bỏ qua. Cột tự tính vẫn bị `read()` bỏ qua.
+- Kiểm thử: BE 360 qua; sửa test "mã chuyến đã bị xoá" cho đúng kịch bản (chuyến có trong file nhưng đã xoá khỏi hệ thống).

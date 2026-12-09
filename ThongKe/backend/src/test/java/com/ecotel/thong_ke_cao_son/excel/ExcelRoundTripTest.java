@@ -475,12 +475,15 @@ class ExcelRoundTripTest {
 
     @Test
     void codeOfADeletedTripIsReportedAndNothingIsAdded() throws Exception {
-        byte[] bytes = edit(vtExport(savedVtReport()), 1, "Mã chuyến", "999");
+        TransportReport saved = savedVtReport();
+        byte[] bytes = vtExport(saved);
+        Long deleted = saved.getTrips().get(0).getId(); // chuyến có trong file tải xuống nhưng đã bị xoá khỏi hệ thống sau đó
+        when(vtTrips.findById(deleted)).thenReturn(Optional.empty());
 
         ExcelImportResultResponse result = vtImporter().importFile(file(bytes));
 
         assertEquals(1, result.getErrorRowCount());
-        assertTrue(result.getErrors().get(0).contains("Mã chuyến 999 không còn"), result.getErrors().get(0));
+        assertTrue(result.getErrors().get(0).contains("Mã chuyến " + deleted + " không còn"), result.getErrors().get(0));
         assertEquals(0, result.getAddedTripCount());
         verifyNoInteractions(vtService);
     }
@@ -622,27 +625,6 @@ class ExcelRoundTripTest {
         }
     }
 
-    /** Khóa sheet thật (chặn cả dán đè): chỉ cột tự tính + Mã chuyến bị khóa, ô nhập (kể cả dòng trống) mở khóa. */
-    @Test
-    void sheetIsProtectedOnlyDerivedColumnsAndTripCodeAreLocked() throws Exception {
-        byte[] file = vtExport(vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null))));
-        List<String> headers = headersOf(file);
-        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
-            var sheet = wb.getSheetAt(0);
-            assertTrue(sheet.getProtect(), "sheet khóa");
-            for (String h : List.of("ĐVQL máy", "Nhân viên", "Mã chuyến")) {
-                assertTrue(sheet.getRow(1).getCell(headers.indexOf(h)).getCellStyle().getLocked(), h + " khóa");
-            }
-            assertTrue(sheet.getRow(5).getCell(headers.indexOf("ĐVQL máy")).getCellStyle().getLocked(), "cột tự tính khóa cả dòng trống");
-            for (String h : List.of("Máy xúc", "Số xe", "Số chuyến", "Ngày", "Thẻ lương", "Nơi nhận tải (Vỉa/Kho)")) {
-                assertFalse(sheet.getRow(1).getCell(headers.indexOf(h)).getCellStyle().getLocked(), h + " mở khóa");
-                var blank = sheet.getColumnStyle(headers.indexOf(h));
-                assertTrue(blank != null && !blank.getLocked(), h + " dòng trống mở khóa");
-            }
-            assertTrue(sheet.getColumnStyle(headers.indexOf("Mã chuyến")).getLocked(), "Mã chuyến dòng trống khóa (mặc định)");
-        }
-    }
-
     @Test
     void downloadedRowsFollowTheGivenScreenOrder() throws Exception {
         TransportReportTrip a = vtTrip(load(LoadLevelType.FULL_LOAD, null));
@@ -685,5 +667,17 @@ class ExcelRoundTripTest {
             assertEquals(0, result.getAddedTripCount());
             assertEquals(2, result.getSkippedTripCount());
         }
+    }
+
+    /** Mã chuyến bị sửa/dán đè (không có trong danh sách ghi lúc tải xuống) → từ chối cả file, nêu số dòng. */
+    @Test
+    void tripCodeNotFromTheDownloadIsRejected() throws Exception {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        report.getTrips().get(0).setId(11L);
+        byte[] file = vtExport(report);
+        byte[] forged = edit(file, 1, "Mã chuyến", "99999");
+        Exception e = assertThrows(com.ecotel.thong_ke_cao_son.exception.BadRequestException.class, () -> vtImporter().importFile(file(forged)));
+        assertTrue(e.getMessage().contains("dòng 2") && e.getMessage().contains("Mã chuyến"), e.getMessage());
+        verifyNoInteractions(vtService);
     }
 }
