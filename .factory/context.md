@@ -1462,3 +1462,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án: "cứ hiện mã - tên (kể cả trùng)" → `optionsOf(items, alwaysCodeName)` chỉ bật cho nguồn `cargoTypes` của nhập liệu phân xưởng (giá trị lưu vẫn là mã).
 - "Trọng tải TT = mô hình * tỷ trọng" (đọc là Trọng tải TT; chỉ tab Nhập chuyển tải có cột này) → ô máy chủ tính `loadTt` = Mô hình × Tỷ trọng (QA, thiếu thì Không QA) làm tròn 3 chữ số, chỉ đọc. ĐÃ GIẢ ĐỊNH dùng Tỷ trọng (QA).
 - CHƯA LÀM (chưa rõ yêu cầu): chủ dự án nhắn "đối với những loại hàng này: NK2-kho ST2-ST1, NK1-kho ST2-ST1, NKST-2 kho ST2->ST1, Khe Chàm 2 … và lấy 3 chữ số thập phân" — thiếu câu "làm gì"; đã hỏi lại. Ba loại hàng đầu có thật trong danh mục (mã = tên); "Khe Chàm 2" là Nhóm kho nhập.
+
+## #577 (2026-12-10) Nhập Than SX & SPNT: thêm trường "Số cân" (nhập số) sau Số chuyến
+- Khoá `scaleNo`, kiểu số, chỉ ở tab Nhập Than SX & SPNT (chưa dùng vào công thức nào). Chủ dự án trả lời "nhập số" khi hỏi kiểu ô.

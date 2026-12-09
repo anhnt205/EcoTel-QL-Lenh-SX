@@ -151,6 +151,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
         { key: "vehicleNo", label: "Số xe", type: "select", source: "vehicles", width: 120 },
         { key: "tripCount", label: "Số chuyến", type: "number", width: 90 },
+        { key: "scaleNo", label: "Số cân", type: "number", width: 90 }, // 2026-12-10, chủ dự án: thêm sau Số chuyến (nhập số)
         { key: "toPoint", label: "Nơi dỡ tải", type: "select", source: "unloadingPoints", width: 160 },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
         { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130, deriveFrom: { field: "vehicleNo", link: "vehicleTypeName|materialName" } },

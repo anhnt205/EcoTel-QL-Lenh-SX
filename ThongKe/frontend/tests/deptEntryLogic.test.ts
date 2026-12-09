@@ -93,7 +93,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
     expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập Than SX & SPNT"]);
     expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập Than SX & SPNT").fields.map((f) => f.label)).toEqual([
-      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Nơi dỡ tải", "Trừ vơi (m3)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
+      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Số cân", "Nơi dỡ tải", "Trừ vơi (m3)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
     ]);
   });
 
