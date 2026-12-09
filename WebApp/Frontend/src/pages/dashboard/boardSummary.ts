@@ -1,12 +1,22 @@
 // Tính toán cho Bảng điều hành (ExcavatorBoard): bảng Máy xúc, bảng Chủng loại xe và các bảng theo đơn vị.
 // Thuần (không React, không gọi API) để kiểm thử. Dữ liệu vào là kết quả GET /api/dispatch-board/excavators.
 
+/** Sản lượng một loại vật liệu (backend tách Đất / Than theo Material.acceptedProduct). */
+export interface Output {
+    trips: number;
+    cubicMeter: number;
+    ton: number;
+}
+export const ZERO_OUTPUT: Output = { trips: 0, cubicMeter: 0, ton: 0 };
+
 export interface SumVehicle {
     id: string;
     model: string;
     trips: number;
     cubicMeter: number;
     ton: number;
+    land?: Output; // máy chủ cũ chưa tách Đất / Than thì thiếu — coi như 0
+    coal?: Output;
 }
 
 export interface SumExcavator {
@@ -24,6 +34,15 @@ export interface VehicleTypeRow {
     trips: number;
     cubicMeter: number;
     ton: number;
+    land: Output;
+    coal: Output;
+}
+
+const addOut = (a: Output, b?: Output): Output => ({ trips: a.trips + (b?.trips || 0), cubicMeter: a.cubicMeter + (b?.cubicMeter || 0), ton: a.ton + (b?.ton || 0) });
+
+/** Cộng sản lượng Đất / Than của một danh sách (máy xúc hoặc xe). */
+export function sumKinds(items: { land?: Output; coal?: Output }[]): { land: Output; coal: Output } {
+    return items.reduce<{ land: Output; coal: Output }>((s, it) => ({ land: addOut(s.land, it.land), coal: addOut(s.coal, it.coal) }), { land: ZERO_OUTPUT, coal: ZERO_OUTPUT });
 }
 
 /** Bảng "Xe vận tải": theo chủng loại xe → số lượng và sản lượng chạy được. Nhiều xe nhất trước. */
@@ -33,8 +52,10 @@ export function vehicleTypeRows(excavators: SumExcavator[]): VehicleTypeRow[] {
         e.vehicles.forEach((v) => {
             const model = (v.model || '').trim() || 'Chưa rõ loại';
             let row = byModel.get(model);
-            if (!row) byModel.set(model, (row = { model, count: 0, trips: 0, cubicMeter: 0, ton: 0, ids: new Set() }));
+            if (!row) byModel.set(model, (row = { model, count: 0, trips: 0, cubicMeter: 0, ton: 0, land: ZERO_OUTPUT, coal: ZERO_OUTPUT, ids: new Set() }));
             row.ids.add(v.id);
+            row.land = addOut(row.land, v.land);
+            row.coal = addOut(row.coal, v.coal);
             // sản lượng ghi theo cặp (máy xúc, xe) nên cộng thẳng không bị trùng
             row.trips += v.trips;
             row.cubicMeter += v.cubicMeter;
