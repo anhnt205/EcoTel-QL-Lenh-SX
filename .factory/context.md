@@ -1284,3 +1284,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Excel: file tải xuống có sheet ẩn _ma_da_tai_VT/KT (mã đã ghi). POST /…/import?removed=KEEP|ASK|DELETE; web gửi ASK → bớt dòng thì hỏi (Xoá N chuyến / Nhập không xoá / Huỷ). Không xoá khi: file tải TRƯỚC bản này, mất cột Mã chuyến, còn dòng lỗi, còn dòng không mã giống hệt. Chuyến thêm sau lúc tải file không bao giờ bị xoá.
 - Quyền GIỮ NGUYÊN: quyền "xoá", phạm vi, khoá sổ tháng, "ai nhập người đó sửa/xoá" (QĐ 2026-12-03). Chủ dự án xác nhận 2026-12-09: GIỮ NGUYÊN luật người nhập.
 - Test: TK BE 353 (1 skip), ExcelUpdateByCodeDbTest trên Postgres tạm ĐẠT (xoá chuyến đã khớp; cần APP_AUTH_JWTSECRET thử), TK FE 184, tsc OK; hộp hỏi xem bằng harness dữ liệu giả.
+
+## #545 (2026-12-09) Danh mục Chủng loại hàng trên 6883 còn đúng 96 mã theo file chủ dự án gửi
+- File cargo-types (96 dòng, khớp ID/mã/tên với CSDL). Xoá mềm (catalog_deletions) 44 mã không có trong file → còn hiện 96 (tổng đang ẩn 46). Không đụng chuyến/hệ số. Sao lưu: gdata ~/tk-fixes/cargo_types_44_ngoai_file_20261209.csv. Khôi phục = xoá dòng catalog_deletions tương ứng.
+- Chuyến cũ vẫn dùng mã đã ẩn: Khai thác 132 dòng/785 chuyến (Nomin.PA 90, Đ.UOT.PA 31, D.UOT.C6 11); Vận tải 4 dòng/4 chuyến (DBTron.CN.PA, B.TRON.CN.PA.cũ). Chưa đổi mã — chờ chủ dự án.
+- Nhập Excel danh mục chỉ thêm/sửa, không xoá mục thiếu trong file; nhập Excel chuyến vẫn nhận mã đã ẩn.
