@@ -1,7 +1,9 @@
-// "Bảng điều hành" của Tổng quan: mỗi MÁY XÚC một thẻ — đang xúc cho bao nhiêu xe (mã xe, kiểu, đơn vị), đổ ở đâu và sản
-// lượng (chuyến, m³, tấn) trong ngày, căn cứ theo LỆNH SẢN XUẤT + báo chuyến. Dữ liệu: GET /api/dispatch-board/excavators.
+// "Bảng điều hành" của Tổng quan (bố cục theo ảnh vẽ tay của chủ dự án, 2026-12-09): trên cùng bảng Máy xúc (sản lượng, số
+// xe, điểm đổ) và bảng Xe vận tải (chủng loại: số lượng – sản lượng); bên dưới mỗi đơn vị một bảng liệt kê máy xúc + trạng
+// thái, rê chuột vào một máy thì hiện THẺ CHI TIẾT của máy đó (danh sách xe, chuyến, m³, tấn). Căn cứ theo LỆNH SẢN XUẤT +
+// báo chuyến. Dữ liệu: GET /api/dispatch-board/excavators. Phần tính gom nhóm nằm ở boardSummary.ts (có test).
 import React, { useMemo, useState } from 'react';
-import { Box, IconButton, InputBase, MenuItem, Select, Typography } from '@mui/material';
+import { Box, IconButton, InputBase, MenuItem, Select, Tooltip, Typography } from '@mui/material';
 import { ChevronLeft, ChevronRight, Refresh } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
@@ -10,6 +12,7 @@ import api from '../../config/api.config';
 const SANS = 'Arial, Helvetica, sans-serif';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
 import { productionDay } from './productionDay';
+import { excavatorState, groupByUnit, UnitGroup, VehicleTypeRow, vehicleTypeRows } from './boardSummary';
 
 export interface BoardVehicle {
     id: string;
@@ -130,6 +133,103 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
     );
 }
 
+/** Khung một bảng: đầu bảng (tên + số liệu tóm tắt) và phần thân. */
+function BoardPanel({ title, right, maxHeight, children }: { title: string; right?: React.ReactNode; maxHeight?: number; children: React.ReactNode }) {
+    const { p } = useOverviewTheme();
+    return (
+        <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, px: 1.25, py: 0.75, borderBottom: `2px solid ${p.accent}`, bgcolor: p.cardSolid, flex: 'none' }}>
+                <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 14, color: p.ink, flex: 1, minWidth: 0 }} noWrap>{title}</Typography>
+                {right && <Typography sx={{ fontFamily: SANS, fontSize: 12, color: p.soft, whiteSpace: 'nowrap' }}>{right}</Typography>}
+            </Box>
+            <Box sx={{ overflowY: 'auto', maxHeight, py: 0.5 }}>{children}</Box>
+        </Box>
+    );
+}
+
+const TABLE_ROW = { display: 'grid', alignItems: 'baseline', columnGap: 1.5, px: 1.25, py: 0.35, fontFamily: SANS, fontSize: 12.5 } as const;
+
+/** Bảng "Máy xúc": máy xúc (sản lượng) : số lượng xe (điểm đổ). */
+function ExcavatorTable({ rows }: { rows: BoardExcavator[] }) {
+    const { p } = useOverviewTheme();
+    const cols = 'minmax(90px, 1fr) 80px 56px minmax(0, 1.6fr)';
+    return (
+        <BoardPanel title="Máy xúc" right={`${rows.length} máy`} maxHeight={230}>
+            <Box sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11 }}>
+                <span>Máy xúc</span><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Số xe</Box><span>Điểm đổ</span>
+            </Box>
+            {rows.map((e) => (
+                <Box key={e.id} sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.ink }}>
+                    <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 700 }} title={e.model || undefined}>
+                        {e.code}{e.model && <Box component="span" sx={{ fontWeight: 400, color: p.muted, ml: 0.75 }}>{e.model}</Box>}
+                    </Typography>
+                    <Box component="span" sx={{ textAlign: 'right', fontWeight: 700 }}>{fmt(e.cubicMeter, 0)} <Box component="span" sx={{ fontWeight: 400, color: p.muted, fontSize: 11 }}>m³</Box></Box>
+                    <Box component="span" sx={{ textAlign: 'right' }}>{e.vehicleCount}</Box>
+                    <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', color: p.soft }} title={e.locations.join(', ') || undefined}>
+                        {e.locations.length ? e.locations.join(', ') : '—'}
+                    </Typography>
+                </Box>
+            ))}
+        </BoardPanel>
+    );
+}
+
+/** Bảng "Xe vận tải": chủng loại xe : số lượng – sản lượng chạy được. */
+function VehicleTypeTable({ rows }: { rows: VehicleTypeRow[] }) {
+    const { p } = useOverviewTheme();
+    const cols = 'minmax(0, 1fr) 56px 120px';
+    const total = rows.reduce((s, r) => s + r.count, 0);
+    return (
+        <BoardPanel title="Xe vận tải" right={`${total} xe`} maxHeight={230}>
+            <Box sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11 }}>
+                <span>Chủng loại xe</span><Box component="span" sx={{ textAlign: 'right' }}>Số lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box>
+            </Box>
+            {rows.map((r) => (
+                <Box key={r.model} sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.ink }}>
+                    <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 700 }}>{r.model}</Typography>
+                    <Box component="span" sx={{ textAlign: 'right' }}>{r.count}</Box>
+                    <Box component="span" sx={{ textAlign: 'right', fontWeight: 700 }}>
+                        {fmt(r.cubicMeter, 0)} <Box component="span" sx={{ fontWeight: 400, color: p.muted, fontSize: 11 }}>m³</Box>
+                    </Box>
+                </Box>
+            ))}
+        </BoardPanel>
+    );
+}
+
+/** Bảng một đơn vị: liệt kê máy xúc của đơn vị + trạng thái; rê chuột vào một máy thì hiện thẻ chi tiết của máy đó. */
+function UnitPanel({ group }: { group: UnitGroup<BoardExcavator> }) {
+    const { p } = useOverviewTheme();
+    const vehicles = new Set(group.excavators.flatMap((e) => e.vehicles.map((v) => v.id))).size;
+    const m3 = group.excavators.reduce((s, e) => s + e.cubicMeter, 0);
+    return (
+        <BoardPanel title={group.label} right={`${group.excavators.length} máy xúc · ${vehicles} xe · ${fmt(m3, 0)} m³`}>
+            {group.excavators.map((e) => {
+                const running = excavatorState(e) === 'running';
+                return (
+                    <Tooltip
+                        key={e.id}
+                        placement="right-start"
+                        enterDelay={120}
+                        enterTouchDelay={0}
+                        leaveTouchDelay={6000}
+                        componentsProps={{ tooltip: { sx: { bgcolor: 'transparent', p: 0, m: 0, maxWidth: 'none' } } }}
+                        title={<Box sx={{ width: 460, maxWidth: '92vw' }}><ExcavatorCard e={e} /></Box>}
+                    >
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.4, fontFamily: SANS, fontSize: 12.5, color: p.ink, cursor: 'default', '&:hover': { bgcolor: p.track } }}>
+                            <Box title={running ? 'Đang chạy' : 'Chưa chạy'} sx={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', bgcolor: running ? p.order[1] : p.order[0] }} />
+                            <Box component="span" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
+                            <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', color: p.soft, flex: 1, minWidth: 0 }}>{e.model}</Typography>
+                            <Box component="span" sx={{ color: p.muted, fontSize: 11.5, whiteSpace: 'nowrap' }}>{e.activeCount}/{e.vehicleCount} xe</Box>
+                            <Box component="span" sx={{ fontWeight: 700, minWidth: 64, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(e.cubicMeter, 0)} m³</Box>
+                        </Box>
+                    </Tooltip>
+                );
+            })}
+        </BoardPanel>
+    );
+}
+
 export default function ExcavatorBoard() {
     const { p } = useOverviewTheme();
     const [date, setDate] = useState(() => productionDay().format('YYYY-MM-DD')); // ngày sản xuất: trước 07:00 = hôm trước (ca 3)
@@ -155,6 +255,8 @@ export default function ExcavatorBoard() {
         }),
         [shown],
     );
+    const vehicleRows = useMemo(() => vehicleTypeRows(shown), [shown]);
+    const groups = useMemo(() => groupByUnit(shown), [shown]);
     const shiftDay = (n: number) => setDate((d) => dayjs(d).add(n, 'day').format('YYYY-MM-DD'));
     const isToday = date === productionDay().format('YYYY-MM-DD');
 
@@ -224,9 +326,19 @@ export default function ExcavatorBoard() {
                             : 'Không có máy xúc khớp bộ lọc.'}
                     </Typography>
                 )}
-                <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 440px), 1fr))' }}>
-                    {shown.map((e) => <ExcavatorCard key={e.id} e={e} />)}
-                </Box>
+                {data && shown.length > 0 && (
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        {/* Trên cùng: bảng Máy xúc và bảng Xe vận tải */}
+                        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,3fr) minmax(0,2fr)' }, alignItems: 'start' }}>
+                            <ExcavatorTable rows={shown} />
+                            <VehicleTypeTable rows={vehicleRows} />
+                        </Box>
+                        {/* Bên dưới: mỗi đơn vị một bảng, xếp từ trái qua phải (Khai thác, STTT, Khoan…) */}
+                        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start' }}>
+                            {groups.map((g) => <UnitPanel key={g.key || 'none'} group={g} />)}
+                        </Box>
+                    </Box>
+                )}
             </Box>
         </Box>
     );
