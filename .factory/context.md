@@ -1289,3 +1289,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - File cargo-types (96 dòng, khớp ID/mã/tên với CSDL). Xoá mềm (catalog_deletions) 44 mã không có trong file → còn hiện 96 (tổng đang ẩn 46). Không đụng chuyến/hệ số. Sao lưu: gdata ~/tk-fixes/cargo_types_44_ngoai_file_20261209.csv. Khôi phục = xoá dòng catalog_deletions tương ứng.
 - Chuyến cũ vẫn dùng mã đã ẩn: Khai thác 132 dòng/785 chuyến (Nomin.PA 90, Đ.UOT.PA 31, D.UOT.C6 11); Vận tải 4 dòng/4 chuyến (DBTron.CN.PA, B.TRON.CN.PA.cũ). Chưa đổi mã — chờ chủ dự án.
 - Nhập Excel danh mục chỉ thêm/sửa, không xoá mục thiếu trong file; nhập Excel chuyến vẫn nhận mã đã ẩn.
+
+## #546 (2026-12-09) 6883: đổi 90 dòng Khai thác Nomin.PA → Nomin. (chủ dự án duyệt "Đổi sang Nomin.")
+- Đổi cả cargo_type_id (352→202) và cargo_group_id (53→52); phân loại không đổi. Sao lưu: gdata ~/tk-fixes/kt_nomin_pa_90_truoc_doi_20261209.csv. Khởi động lại tk_backend để so khớp lại (SQL trực tiếp không phát sự kiện, cache Đối chiếu không tự mới).
+- Kết quả: 37 dòng khớp. 53 chưa khớp: 36 không có chuyến Vận tải (P19. 01–03/12); 5 khác nơi nhận tải (02/12: KT 10.ĐCS, VT 10.ĐCS.PA); 12 phiếu 07/12 P10. Khai thác thiếu Nơi nhận tải + Tầng xúc (VT: 13-1.NCS/.PA, tầng 30).
