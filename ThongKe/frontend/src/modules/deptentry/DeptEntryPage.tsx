@@ -1,0 +1,335 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ClipboardList, Copy, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from "@/components/ui/combobox";
+import { useConfirmDialog } from "@/components/ui/confirm-dialog";
+import { DatePickerString } from "@/components/common/DatePickerString";
+import { createSelectionStore, useSelectedIds } from "@/components/table/rowSelection";
+import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
+import { useDraftResume } from "@/lib/useDraft";
+import { useLiveQueryInvalidation } from "@/hooks/useLiveQueryInvalidation";
+import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
+import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
+import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
+import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
+import type { EntryConfig } from "./entryConfigs";
+import { DeptEntryTable } from "./DeptEntryTable";
+import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
+import { loadDeptLookups } from "./deptSources";
+import { deleteEntries, entryIdOfRow, exportDeptExcel, getEntry, importDeptExcel } from "./deptEntryService";
+import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
+
+/**
+ * Trang NHẬP LIỆU PHÂN XƯỞNG dùng chung (Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường…) — 2026-12-09, chủ dự án: "giống Nhập liệu
+ * Vận tải". Bố cục như TransportEntryPage rút gọn: thanh tiêu đề (Thêm mới, Chỉnh sửa, Xoá, Tải lên/Tải xuống Excel), thanh lọc
+ * (Thời gian bắt đầu/kết thúc, Ca nhiều lựa chọn, Tìm kiếm, làm mới bộ lọc) và MỘT bảng phân trang tại máy chủ. KHÔNG có bảng nhiên
+ * liệu, tab Sản lượng, đối chiếu. Cột / trường theo `config` (entryConfigs.ts).
+ */
+
+const EMPTY: never[] = [];
+const MAX_EDIT = 500;
+
+interface ModalState {
+  mode: "add" | "edit";
+  seed: DeptEntry[] | null;
+  /** đổi mỗi lần mở → dựng biểu mới */
+  nonce: number;
+}
+
+export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config }) => {
+  const qc = useQueryClient();
+  const shiftAnchorRef = useComboboxAnchor();
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog();
+
+  // ── Bộ lọc trên cùng ──────────────────────────────────────────────────────────────────────────────────────────
+  // Mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không tải
+  // toàn bộ lịch sử (docs/PERFORMANCE_CONVENTIONS.md mục 10).
+  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
+  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
+  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
+  const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const debouncedKeyword = useDebouncedValue(searchKeyword, 350);
+
+  const shiftsQ = useQuery({ queryKey: ["masterData", "shifts"], queryFn: fetchShifts, staleTime: 5 * 60_000 });
+  const rawShifts = shiftsQ.data ?? EMPTY;
+  const shiftOpts = useMemo(() => shiftOptionsOf(rawShifts), [rawShifts]);
+  const shiftIds = useMemo(() => {
+    if (!selectedShifts.length) return undefined;
+    const labels = new Set(selectedShifts);
+    const values = new Set(shiftOpts.filter((o) => labels.has(o.label)).map((o) => o.value));
+    const ids = rawShifts.filter((s) => values.has(String(s.name ?? "").replace(/^ca\s*/i, "").trim())).map((s) => s.id);
+    return ids.length ? ids : undefined;
+  }, [selectedShifts, shiftOpts, rawShifts]);
+
+  // ── Bảng PHÂN TRANG TẠI MÁY CHỦ ───────────────────────────────────────────────────────────────────────────────
+  const pageFiltered = selectedShifts.length > 0 || debouncedKeyword.trim() !== "";
+  const gridBase = useMemo<GridBase>(
+    () => ({ fromDate: range.from, toDate: range.to, shiftIds, q: debouncedKeyword, pageFiltered }),
+    [range.from, range.to, shiftIds, debouncedKeyword, pageFiltered],
+  );
+  const grid = useServerGrid<DeptEntry>({
+    url: `/dept-entries/${config.slug}/grid`,
+    valuesUrl: `/dept-entries/${config.slug}/grid/values`,
+    queryKey: ["deptEntries", config.slug, "grid"],
+    base: gridBase,
+  });
+  const rows = grid.data?.rows ?? EMPTY;
+  // tín hiệu realtime (máy chủ báo có thay đổi) → tải lại trang đang xem, gộp tín hiệu (hook tự chờ yên 1,5 s)
+  useLiveQueryInvalidation([["deptEntries"]]);
+
+  // ── Chọn dòng (kho ngoài — chọn không vẽ lại bảng) ────────────────────────────────────────────────────────────
+  const [selection] = useState(createSelectionStore);
+  const selectedIds = useSelectedIds(selection);
+  // đổi khoảng ngày thì bỏ tick — dòng ngoài khoảng không còn thấy mà vẫn bị Sửa / Xoá
+  const rangeRef = useRef(`${range.from}|${range.to}`);
+  useEffect(() => {
+    const sig = `${range.from}|${range.to}`;
+    if (rangeRef.current === sig) return;
+    rangeRef.current = sig;
+    selection.clear();
+  }, [range.from, range.to, selection]);
+
+  // ── Biểu Tạo mới / Sửa / Sao chép ─────────────────────────────────────────────────────────────────────────────
+  const [modal, setModal] = useState<ModalState | null>(null);
+  const nonce = useRef(0);
+  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
+  const handleAddNew = () => openModal("add");
+  // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở
+  useDraftResume((k) => k === draftKeyOf(config.slug), () => openModal("add"));
+
+  /** Các bản ghi đang tick: dòng ở trang đang xem lấy từ `reports` (mới nhất), dòng ở trang khác tải theo mã. */
+  const loadSelected = async (): Promise<DeptEntry[] | null> => {
+    const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
+    if (ids.length === 0) {
+      toast.warning("Vui lòng chọn bản ghi!");
+      return null;
+    }
+    if (ids.length > MAX_EDIT) {
+      toast.warning(`Mỗi lần chỉ chọn tối đa ${MAX_EDIT} bản ghi để chỉnh sửa / sao chép (đang chọn ${ids.length}).`);
+      return null;
+    }
+    const onPage = new Map((grid.data?.reports ?? []).map((r) => [r.id, r]));
+    const missing = ids.filter((id) => !onPage.has(id));
+    const toastId = missing.length > 5 ? toast.loading(`Đang tải ${ids.length} bản ghi…`) : undefined;
+    try {
+      const fetched = new Map<number, DeptEntry>();
+      await Promise.all(missing.map(async (id) => void fetched.set(id, await getEntry(config.slug, id))));
+      return ids.map((id) => onPage.get(id) ?? fetched.get(id)).filter((e): e is DeptEntry => !!e);
+    } catch (err) {
+      toast.error(`Không tải được bản ghi: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`);
+      return null;
+    } finally {
+      if (toastId !== undefined) toast.dismiss(toastId);
+    }
+  };
+  const handleEdit = async () => {
+    const list = await loadSelected();
+    if (list?.length) openModal("edit", list);
+  };
+  const handleCopy = async () => {
+    const list = await loadSelected();
+    if (list?.length) openModal("add", list);
+  };
+
+  const handleDelete = async () => {
+    const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
+    if (ids.length === 0) return void toast.warning("Vui lòng chọn ít nhất 1 dòng để xóa!");
+    const ok = await confirm({
+      title: `Xác nhận xóa nhập liệu ${config.name}`,
+      description: `Bạn có chắc chắn muốn xóa ${ids.length} bản ghi đã chọn? Hành động này không thể hoàn tác trên CSDL.`,
+      confirmText: "Xóa bản ghi",
+      cancelText: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    const toastId = toast.loading("Đang xóa các bản ghi đã chọn...");
+    try {
+      await deleteEntries(config.slug, ids);
+      selection.clear();
+      toast.success(`Đã xóa ${ids.length} bản ghi.`, { id: toastId });
+      await grid.query.refetch();
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi khi xóa");
+      toast.error(`Xóa thất bại: ${msg}`, { id: toastId });
+    }
+  };
+
+  const handleSaved = () => {
+    if (modal?.mode === "edit") selection.clear(); // sửa xong: bỏ tick (bản ghi có thể đã đổi)
+    void grid.query.refetch();
+  };
+
+  // ── Excel ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    const toastId = toast.loading("Đang tạo file Excel…");
+    try {
+      const lookups = await loadDeptLookups(qc, config);
+      const name = `${config.filePrefix}_${range.from}_${range.to}.xlsx`;
+      const res = await exportDeptExcel(config, grid.req, lookups, name);
+      toast.success(
+        res.count === 0
+          ? "Không có dòng nào theo bộ lọc — đã tải file trống (chỉ có tiêu đề cột) làm mẫu."
+          : res.truncated
+            ? `Đã xuất ${res.count.toLocaleString("vi-VN")}/${res.total.toLocaleString("vi-VN")} dòng (giới hạn mỗi lần) — thu hẹp bộ lọc để tải phần còn lại.`
+            : `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng ra file Excel.`,
+        { id: toastId, duration: res.truncated ? 12000 : 5000 },
+      );
+    } catch (err) {
+      toast.error(`Lỗi khi xuất file Excel: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`, { id: toastId });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // cho phép chọn lại cùng file
+    if (!file) return;
+    if (!/\.xlsx?$/i.test(file.name)) return void toast.error("Vui lòng chọn file Excel (.xlsx hoặc .xls)");
+    setIsImporting(true);
+    const toastId = toast.loading(`Đang đọc file "${file.name}"…`);
+    try {
+      const lookups = await loadDeptLookups(qc, config);
+      const res = await importDeptExcel(config, file, lookups, (done, total) => toast.loading(`Đang lưu ${done}/${total} dòng…`, { id: toastId }));
+      if (res.errors.length) {
+        const shown = res.errors.slice(0, 8).join("\n") + (res.errors.length > 8 ? `\n… và ${res.errors.length - 8} lỗi khác` : "");
+        const head = res.created > 0 ? `Đã lưu ${res.created} dòng nhưng có lỗi` : `File có ${res.errors.length} dòng lỗi — chưa lưu dòng nào`;
+        toast.error(`${head}:\n${shown}`, { id: toastId, duration: 20000, style: { whiteSpace: "pre-line" } });
+      } else {
+        toast.success(`Đã thêm ${res.created} dòng từ file "${file.name}".`, { id: toastId, duration: 6000 });
+      }
+      if (res.created > 0) await grid.query.refetch();
+    } catch (err) {
+      toast.error(`Lỗi khi nạp file Excel: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`, { id: toastId });
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
+  const handleResetFilters = async () => {
+    setStartDate(currentMonthRange().from);
+    setEndDate(currentMonthRange().to);
+    setSelectedShifts([]);
+    setSearchKeyword("");
+    grid.server.setColumnFilters([]);
+    grid.server.setSorting([]);
+    await grid.query.refetch();
+    toast.info("Đã làm mới các bộ lọc!");
+  };
+
+  return (
+    <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
+      <EntryPageHeader
+        title={config.title}
+        fileInputRef={fileInputRef}
+        onFileInputChange={handleUploadFile}
+        onUpload={() => fileInputRef.current?.click()}
+        onExport={handleExport}
+        onAddNew={handleAddNew}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        selectedCount={selectedIds.size}
+        isImporting={isImporting}
+        isExporting={isExporting}
+      />
+
+      {/* ══ THANH LỌC ═════════════════════════════════════════════════════════════════════════════════════════ */}
+      <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian bắt đầu</span>
+            <DatePickerString value={startDate} onChange={(v) => setStartDate(v)} className="w-36" />
+          </div>
+          <span className="pb-2 text-gray-400 font-bold">-</span>
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian kết thúc</span>
+            <DatePickerString value={endDate} onChange={(v) => setEndDate(v)} className="w-36" />
+          </div>
+
+          {/* Ca (chọn nhiều) */}
+          <div className="flex flex-col gap-1 min-w-[170px] max-w-[280px]">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Ca</span>
+            <Combobox items={shiftOpts.map((o) => o.label)} multiple value={selectedShifts} onValueChange={setSelectedShifts}>
+              <ComboboxChips ref={shiftAnchorRef} className="min-h-9 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-xs py-1">
+                <ComboboxValue placeholder="Tất cả ca">
+                  {selectedShifts.map((item) => (
+                    <ComboboxChip key={item} className="text-xs py-0.5">
+                      {item}
+                    </ComboboxChip>
+                  ))}
+                </ComboboxValue>
+                <ComboboxChipsInput placeholder={selectedShifts.length === 0 ? "Chọn ca..." : ""} className="text-xs" />
+              </ComboboxChips>
+              <ComboboxContent anchor={shiftAnchorRef} sideOffset={4} align="start">
+                <ComboboxEmpty className="text-xs py-2 text-gray-400">Không tìm thấy ca</ComboboxEmpty>
+                <ComboboxList>
+                  {(item: string) => (
+                    <ComboboxItem key={item} value={item} className="text-xs py-1.5">
+                      {item}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+
+          {/* Tìm kiếm (chờ 350 ms sau khi ngừng gõ rồi mới hỏi máy chủ) */}
+          <div className="flex-1 min-w-[220px] flex flex-col gap-1">
+            <span className="font-medium text-transparent select-none">Tìm kiếm</span>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400" />
+              <Input type="text" placeholder="Tìm kiếm" value={searchKeyword} onChange={(e) => setSearchKeyword(e.target.value)} className="h-9 text-xs pl-8 pr-3" />
+            </div>
+          </div>
+
+          <FilterResetButton onReset={handleResetFilters} />
+          {range.clamped && (
+            <span className="pb-2 text-amber-700 dark:text-amber-400">
+              Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang hiện {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* ══ BẢNG ═════════════════════════════════════════════════════════════════════════════════════════════ */}
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 text-sm font-bold text-gray-900 dark:text-gray-100">
+            <ClipboardList className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <span>{config.tableTitle}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleCopy} disabled={selectedIds.size === 0} title="Sao chép các dòng đang chọn thành dòng mới (mở biểu Tạo mới có sẵn nội dung)" className="h-8 text-xs gap-1.5 border-gray-300 text-blue-700 hover:bg-blue-50 font-bold">
+            <Copy className="w-3.5 h-3.5" />
+            Sao chép
+          </Button>
+        </div>
+        <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
+      </div>
+
+      {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
+      {ConfirmDialogComponent}
+    </div>
+  );
+};
+
+export default DeptEntryPage;

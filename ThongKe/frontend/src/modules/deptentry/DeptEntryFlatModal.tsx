@@ -1,0 +1,648 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { ComboboxInput } from "@/components/ui/combobox-input";
+import { MemoBlock } from "@/components/common/MemoBlock";
+import { useRowWindow } from "@/components/common/useRowWindow";
+import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { ModalFooterActions } from "@/modules/dataentry/components/ModalFooterActions";
+import { useModalShortcuts } from "@/modules/dataentry/hooks/useModalShortcuts";
+import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "@/modules/dataentry/components/FlatColumnToggle";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
+import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
+import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, useFlatColumnWidths, useFlatRowDensity } from "@/modules/dataentry/components/FlatTableLayout";
+import { flatCellText, pasteSlots } from "@/modules/dataentry/shared/flatRowFilter";
+import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
+import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
+import type { EntryConfig } from "./entryConfigs";
+import { useDeptLookups } from "./deptSources";
+import { bulkCreate, updateEntry } from "./deptEntryService";
+import {
+  BULK_BATCH,
+  asCopy,
+  buildColumns,
+  chunk,
+  defaultHiddenKeys,
+  entryToRow,
+  isBlankRow,
+  isoToDMY,
+  newRow,
+  parseDateLoose,
+  pastePatch,
+  rowProblems,
+  rowToPayload,
+  shiftIdOf,
+  type ColKind,
+  type DeptCol,
+  type DeptEntry,
+  type DeptRow,
+  type Opt,
+} from "./entryLogic";
+
+/**
+ * BIỂU TẠO MỚI / CHỈNH SỬA / SAO CHÉP của Nhập liệu phân xưởng — MỘT biểu dùng chung cho mọi màn, cột theo cấu hình (entryConfigs.ts).
+ * 2026-12-09, chủ dự án: "giống Nhập liệu Vận tải". Mô phỏng `TransportFlatEntryModal` với đủ bộ chức năng chuẩn của biểu Tạo mới:
+ *  (A) phễu lọc ở từng cột (chỉ ẨN dòng, Lưu vẫn lưu tất cả) + "Lọc dòng lỗi";
+ *  (B) menu ⋯ ở tiêu đề cột: điền cả cột / sao chép cả cột sang cột khác; menu ⋯ ở đầu dòng: nhân đôi dòng / chép sang dòng khác; xoá dòng;
+ *  (C) kéo mép tiêu đề đổi độ rộng cột + chọn chiều cao hàng (Hiển thị bảng);
+ *  (D) ẩn/hiện cột (cột bắt buộc không ẩn được; ẩn không xoá dữ liệu đã nhập);
+ *  + dán nhiều ô / nhiều dòng từ Excel (Ctrl+V), kiểm từng dòng báo "Dòng N: …" + tô đỏ ô lỗi (FlatRowErrors), lưu NHÁP tự động
+ *  (nút "Bản nháp" ở góc phải mở lại), phím tắt Enter (xuống dòng dưới / thêm dòng), chỉ dựng dòng đang thấy khi > 80 dòng.
+ * Khác Vận tải: không gom phiếu, không cột tự tính, không kiểm trùng chuyến. Gửi: POST /bulk theo lô 200 (tạo mới / sao chép), PUT /{id} (sửa).
+ * KHÔNG dùng lại bảng cột kéo-thả đổi thứ tự (FlatColumnOrder) — thứ tự cột theo cấu hình.
+ */
+
+interface Props {
+  config: EntryConfig;
+  mode: "add" | "edit";
+  /** Sửa: các bản ghi đang sửa. Thêm mới + có `seed`: SAO CHÉP nội dung các bản ghi này thành dòng mới. */
+  seed?: DeptEntry[] | null;
+  onClose: () => void;
+  /** đã lưu (một phần hoặc tất cả) → trang tải lại danh sách */
+  onSuccess: () => void;
+}
+
+type Col = DeptCol & { opts?: Opt[] };
+
+/** Chạy `fn` cho từng phần tử, tối đa `n` việc cùng lúc. */
+async function runPool<T>(list: T[], n: number, fn: (x: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, list.length) }, async () => {
+      while (next < list.length) await fn(list[next++]);
+    }),
+  );
+}
+
+export const draftKeyOf = (slug: string) => `dept-flat-add:${slug}`;
+
+export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClose, onSuccess }) => {
+  const isEdit = mode === "edit";
+  const isCopy = !isEdit && !!seed?.length;
+  const lookups = useDeptLookups(config, true);
+  const { ctx, rawShifts, ready } = lookups;
+
+  const [rows, setRows] = useState<DeptRow[]>(() =>
+    seed?.length ? seed.map((e) => (isEdit ? entryToRow(config, e) : asCopy(entryToRow(config, e)))) : [newRow(config)],
+  );
+  const [saving, setSaving] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Nháp bản nhập dở của TẠO MỚI (không áp cho Sửa / Sao chép): tự lưu khi ngừng gõ, mở lại thì hiện thanh Khôi phục / Bỏ nháp,
+  // nút "Bản nháp" ở góc phải mở lại đúng biểu này; lưu thành công thì xoá nháp (lib/useDraft.tsx)
+  const isBlank = useCallback((r: DeptRow) => !r._entryId && isBlankRow(config, r), [config]);
+  const draft = useDraft<DeptRow[]>(
+    isEdit || isCopy ? null : draftKeyOf(config.slug),
+    rows,
+    !isEdit && !isCopy,
+    (v) => v.every(isBlank),
+    { title: `Nhập liệu ${config.name}` },
+    (d) => d.length && setRows(d),
+  );
+
+  // ── Cột ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  const allCols = useMemo<Col[]>(
+    () => buildColumns(config).map((c) => ({ ...c, opts: c.kind === "combo" ? ctx.opts[c.key] : c.kind === "shift" ? ctx.shifts : undefined })),
+    [config, ctx],
+  );
+  // Nút "Hiển thị cột": nhớ theo máy; cột bắt buộc luôn hiện; ẩn sẵn các trường `defaultHidden` của cấu hình
+  const [hiddenCols, setHiddenCols] = useHiddenColumns(`tk.flatEntry.dept.${config.slug}.hiddenCols.v1`, defaultHiddenKeys(config));
+  const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
+  const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
+  // Độ rộng cột + chiều cao hàng (nhớ theo máy)
+  const colW = useFlatColumnWidths(`tk.flatEntry.dept.${config.slug}.colWidths.v1`);
+  const [rowDensity, setRowDensity] = useFlatRowDensity(`tk.flatEntry.dept.${config.slug}.rowDensity.v1`);
+  const totalW = 44 + 70 + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
+
+  // ── Lọc theo cột (A) ────────────────────────────────────────────────────────────────────────────────────────
+  const rowErrors = useFlatRowErrors();
+  const rowFilter = useFlatRowFilter(rows, (r, _i, key) => {
+    if (key === ERROR_FILTER_KEY) return rowErrors.filterValue(r._id);
+    const c = colByKey.get(key);
+    return c ? flatCellText(r, c, () => "") : "";
+  });
+
+  // ── Thao tác dòng (B) ───────────────────────────────────────────────────────────────────────────────────────
+  const setCell = useCallback((id: string, key: string, v: string) => setRows((prev) => prev.map((r) => (r._id === id ? { ...r, [key]: v } : r))), []);
+  /** dòng mới kế thừa Năm/Tháng/Ngày/Ca của dòng cuối cho đỡ phải chọn lại */
+  const inherit = (last?: DeptRow): Partial<DeptRow> => (last ? { year: last.year, month: last.month, day: last.day, shift: last.shift } : {});
+  const addRow = useCallback(() => {
+    setRows((prev) => [...prev, newRow(config, inherit(prev[prev.length - 1]))]);
+    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 60);
+  }, [config]);
+  const copyRow = (id: string) =>
+    setRows((prev) => {
+      const i = prev.findIndex((r) => r._id === id);
+      if (i < 0) return prev;
+      const next = [...prev];
+      next.splice(i + 1, 0, asCopy(prev[i])); // bản sao là dòng MỚI (không mang mã bản ghi)
+      return next;
+    });
+  const removeRow = (id: string) => setRows((prev) => (prev.length <= 1 ? [newRow(config)] : prev.filter((r) => r._id !== id)));
+
+  const lastFocus = useRef<{ r: number; c: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // chỉ dựng dòng đang thấy khi bảng > 80 dòng (components/common/useRowWindow.ts)
+  const shownIdx = useMemo(
+    () => rows.map((r, i) => (rowFilter.isHidden(r) ? -1 : i)).filter((i) => i >= 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, rowFilter.active, rowFilter.hidden],
+  );
+  const win = useRowWindow(shownIdx.length);
+  const revealRow = (i: number) => {
+    const pos = shownIdx.indexOf(i);
+    if (pos >= 0) win.ensureVisible(pos);
+  };
+  const revealRef = useRef(revealRow);
+  revealRef.current = revealRow;
+
+  /** Enter trong một ô → xuống ô CÙNG CỘT ở dòng dưới; đang ở dòng cuối thì tự THÊM DÒNG rồi đứng vào đó. */
+  const focusDown = (r: number, c: number) => {
+    const root = wrapRef.current;
+    const tryFocus = (from: number, upto: number) => {
+      for (let rr = from; rr < upto; rr++) {
+        const td = root?.querySelector(`td[data-r="${rr}"][data-c="${c}"]`);
+        if (!td && win.enabled && rows[rr] && !rowFilter.isHidden(rows[rr])) {
+          revealRow(rr);
+          setTimeout(() => tryFocus(rr, rr + 1), 50);
+          return true;
+        }
+        const el = td?.querySelector<HTMLElement>("input:not([type=checkbox]),select");
+        if (el) {
+          el.focus();
+          if (el instanceof HTMLInputElement) el.select();
+          return true;
+        }
+      }
+      return false;
+    };
+    if (tryFocus(r + 1, rows.length)) return;
+    addRow();
+    setTimeout(() => tryFocus(rows.length, rows.length + 1), 80);
+  };
+  const onCellKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    // ô chọn đang mở danh sách tự xử lý Enter và chặn nổi bọt
+    if (e.key !== "Enter" || e.shiftKey || e.defaultPrevented) return;
+    const t = e.target as HTMLElement;
+    if (!/^(INPUT|SELECT)$/.test(t.tagName) || (t as HTMLInputElement).type === "checkbox") return;
+    const td = t.closest("td[data-c]") as HTMLElement | null;
+    if (!td) return;
+    e.preventDefault();
+    focusDown(Number(td.dataset.r), Number(td.dataset.c));
+  };
+
+  // colMenu/rowMenu = menu "⋯"; col/row = bước chọn cột/dòng đích khi sao chép
+  const [pop, setPop] = useState<{ kind: "colMenu" | "col" | "rowMenu" | "row"; idx: number; x: number; y: number } | null>(null);
+  const [popVal, setPopVal] = useState("");
+  const openPop = (e: React.MouseEvent<HTMLElement>, kind: "colMenu" | "rowMenu", idx: number) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    const w = wrapRef.current?.getBoundingClientRect();
+    const x = Math.max(4, Math.min(b.left - (w?.left ?? 0), (w?.width ?? 600) - 300));
+    setPopVal("");
+    setPop({ kind, idx, x, y: b.bottom - (w?.top ?? 0) + 4 });
+  };
+  const hasVal = (r: DeptRow, c: Col) => c.kind === "check" || (r[c.key] ?? "").trim() !== "";
+  /** Điền cả cột theo ô đang đứng (hoặc ô đầu tiên có giá trị); đang lọc: chỉ điền các dòng ĐANG HIỆN (như Excel). */
+  const fillDown = (ci: number) => {
+    const c = cols[ci];
+    const f = lastFocus.current;
+    const srcIdx = f && f.c === ci && rows[f.r] && !rowFilter.isHidden(rows[f.r]) ? f.r : rows.findIndex((r) => !rowFilter.isHidden(r) && hasVal(r, c));
+    if (srcIdx < 0) return void toast.error("Chưa có ô nào của cột này có giá trị để điền.");
+    const v = rows[srcIdx][c.key] ?? "";
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [c.key]: v })));
+    toast.success(`Đã điền cả cột "${c.label}" theo dòng ${srcIdx + 1}${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
+  };
+  /** Cột nào chép sang được cột nào: cùng loại, hoặc cùng là ô chữ / số / chọn / ghi chú (chép nguyên giá trị). */
+  const FREE: ColKind[] = ["text", "num", "combo", "note"];
+  const compatible = (a: Col, b: Col) => a.kind === b.kind || (FREE.includes(a.kind) && FREE.includes(b.kind));
+  const copyColumn = (srcCi: number, dstCi: number) => {
+    const s = cols[srcCi];
+    const d = cols[dstCi];
+    if (!d) return;
+    setRows((prev) => prev.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [d.key]: r[s.key] ?? "" })));
+    toast.success(`Đã chép cột "${s.label}" sang cột "${d.label}"${rowFilter.active ? " (các dòng đang hiện)" : ""}.`);
+    setPop(null);
+  };
+  /** Chép nội dung một dòng sang (các) dòng khác: "3", "3-5" hoặc "2,4,7". Số dòng vượt quá bảng thì tự thêm dòng. */
+  const copyRowTo = (srcI: number, spec: string) => {
+    const targets = new Set<number>();
+    for (const t of spec.split(/[,;\s]+/).filter(Boolean)) {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(t);
+      if (!m) return void toast.error(`"${t}" không hợp lệ. Nhập số dòng, vd 3 hoặc 3-5 hoặc 2,4.`);
+      const a = Number(m[1]);
+      const b = m[2] ? Number(m[2]) : a;
+      for (let n = Math.min(a, b); n <= Math.max(a, b) && n <= 2000; n++) if (n >= 1 && n !== srcI + 1) targets.add(n);
+    }
+    if (targets.size === 0) return void toast.error("Chưa chọn dòng đích nào (khác dòng nguồn).");
+    const max = Math.max(...targets);
+    setRows((prev) => {
+      const next = prev.map((r) => ({ ...r }));
+      while (next.length < max) next.push(newRow(config, inherit(next[next.length - 1])));
+      const src = next[srcI];
+      const keep = Object.fromEntries(Object.entries(src).filter(([k]) => !k.startsWith("_"))); // không chép khoá nội bộ (mã dòng / mã bản ghi)
+      for (const n of targets) Object.assign(next[n - 1], keep);
+      return next;
+    });
+    toast.success(`Đã chép dòng ${srcI + 1} sang ${targets.size} dòng.`);
+    setPop(null);
+  };
+
+  // ── DÁN thẳng vào bảng (Ctrl+V nhiều ô / nhiều dòng copy từ Excel) ─────────────────────────────────────────────
+  // Điền từ ô đang đứng, tự THÊM DÒNG cho đủ số dòng dán; thứ tự cột dán = thứ tự cột ĐANG HIỆN. Bắt MỘT chỗ duy nhất (window, pha
+  // capture) để cả dán thường lẫn "dán dạng văn bản thuần" đều đi cùng một đường, kể cả khi đứng ở ô gõ có danh sách gợi ý.
+  const doPaste = (text: string, td: HTMLElement) => {
+    const r0 = Number(td.dataset.r);
+    const c0 = Number(td.dataset.c);
+    const target = pasteColumnsFrom(cols, c0);
+    const grid = text.split("\n").map((l) => l.split("\t").map((c) => c.trim()));
+    const hidden = rowFilter.hidden;
+    setRows((prev) => {
+      const next = prev.map((r) => ({ ...r }));
+      // đang lọc: dán lần lượt vào các dòng ĐANG HIỆN (bỏ dòng bị ẩn), thiếu thì thêm dòng
+      const slots = pasteSlots(prev, r0, grid.length, hidden);
+      for (let k = 0; k < slots.extra; k++) next.push(newRow(config, inherit(next[next.length - 1])));
+      grid.forEach((line, i) => {
+        line.forEach((v, j) => {
+          const c = target[j] as Col | undefined;
+          if (c && v !== "") Object.assign(next[slots.indices[i]], pastePatch(c, v, ctx, c.opts));
+        });
+      });
+      return next;
+    });
+    toast.success(`Đã dán ${grid.length} dòng vào bảng.`);
+  };
+  const pasteRef = useRef(doPaste);
+  pasteRef.current = doPaste;
+  useEffect(() => {
+    const onDocPaste = (e: ClipboardEvent) => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const act = document.activeElement as HTMLElement | null;
+      const src = act && wrap.contains(act) ? act : (e.target as HTMLElement | null);
+      if (!src || !wrap.contains(src)) return;
+      const td = src.closest("td[data-c]") as HTMLElement | null;
+      if (!td) return;
+      const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
+      // một ô → để ô tự dán như thường; nhiều ô / nhiều dòng → điền qua doPaste
+      if (!/[\t\n]/.test(text)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pasteRef.current(text, td);
+    };
+    window.addEventListener("paste", onDocPaste, true);
+    return () => window.removeEventListener("paste", onDocPaste, true);
+  }, []);
+
+  // ── Kiểm từng dòng ─────────────────────────────────────────────────────────────────────────────────────────
+  const errorsOf = (filled: { r: DeptRow; n: number }[]): RowErrors[] =>
+    filled.map(({ r, n }) => ({ id: r._id, n, where: "", problems: uniqProblems(rowProblems(config, r, ctx)) })).filter((e) => e.problems.length > 0);
+  // kiểm ngay khi nhập (300 ms sau khi ngừng gõ): ô sai tô đỏ + khung lỗi trên bảng; chờ danh mục tải xong (chưa có thì mọi giá trị đều "không có trong danh mục")
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => rowErrors.live(errorsOf(rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r)))), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, ready, ctx]);
+
+  // ── Lưu ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  const handleSave = async () => {
+    const filled = rows.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => !isBlank(r));
+    if (filled.length === 0) return void toast.error("Chưa nhập dòng nào!");
+    if (!ready) return void toast.error("Danh mục đang tải — thử lại sau giây lát.");
+    const errs = errorsOf(filled);
+    rowErrors.submit(errs); // báo đủ (kể cả ô thiếu)
+    if (errs.length > 0)
+      return void toast.error(
+        errs.length === 1
+          ? `Dòng ${errs[0].n}: ${errs[0].problems.map((p) => p.msg).join("; ")} — chưa lưu.`
+          : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
+      );
+    const payloadOf = (r: DeptRow) => rowToPayload(config, r, ctx, shiftIdOf(rawShifts, r.shift), !!r._entryId);
+    const updates = filled.filter(({ r }) => r._entryId);
+    const creates = filled.filter(({ r }) => !r._entryId);
+    const done = new Set<string>();
+    setSaving(true);
+    try {
+      // sửa: PUT từng bản ghi (tối đa 4 yêu cầu cùng lúc); tạo mới / sao chép: POST /bulk theo lô
+      await runPool(updates, 4, async ({ r }) => {
+        await updateEntry(config.slug, Number(r._entryId), payloadOf(r));
+        done.add(r._id);
+      });
+      for (const part of chunk(creates, BULK_BATCH)) {
+        await bulkCreate(config.slug, part.map(({ r }) => payloadOf(r)));
+        part.forEach(({ r }) => done.add(r._id));
+      }
+      toast.success(
+        `Đã lưu ${filled.length} dòng${updates.length && creates.length ? ` (sửa ${updates.length}, thêm ${creates.length})` : updates.length ? " (đã cập nhật)" : ""}.`,
+      );
+      draft.clear();
+      onSuccess();
+      onClose();
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi kết nối máy chủ API");
+      if (done.size > 0) {
+        // đã lưu một phần: bỏ các dòng đã lưu khỏi bảng để bấm lại không bị lưu trùng
+        setRows((prev) => {
+          const left = prev.filter((r) => !done.has(r._id));
+          return left.length ? left : [newRow(config)];
+        });
+        onSuccess();
+        toast.error(`Lưu thất bại sau ${done.size}/${filled.length} dòng — ${done.size} dòng đã lưu được bỏ khỏi bảng, các dòng còn lại chưa lưu: ${msg}`);
+      } else toast.error(`${isEdit ? "Cập nhật" : "Tạo mới"} thất bại: ${msg}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveRef = useRef(handleSave);
+  saveRef.current = handleSave;
+  useModalShortcuts({ isOpen: true, mode, onAddTrip: addRow, onSave: () => saveRef.current(), noSaveAndNew: true, enterAddsRow: true, noSaveHotkey: true });
+
+  // ── Hiển thị ô ─────────────────────────────────────────────────────────────────────────────────────────────
+  const cell = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
+  const yearOpts = useMemo(() => {
+    const y = new Date().getFullYear();
+    return Array.from({ length: 6 }, (_, i) => String(y - 3 + i));
+  }, []);
+  const renderCell = (r: DeptRow, c: Col) => {
+    const v = r[c.key] ?? "";
+    switch (c.kind) {
+      case "year":
+      case "month":
+      case "day":
+      case "shift":
+        // ô GÕ có danh sách gợi ý (không dùng ô chọn: trình duyệt không cho DÁN vào ô chọn)
+        return (
+          <input
+            className={`${cell} text-center`}
+            list={`dept-dl-${c.kind}`}
+            inputMode={c.kind === "shift" ? undefined : "numeric"}
+            value={v}
+            onChange={(e) => setCell(r._id, c.key, c.kind === "shift" ? e.target.value.replace(/^\s*ca\s+(?=\d)/i, "") : e.target.value)}
+          />
+        );
+      case "combo":
+        return <ComboboxInput options={c.opts ?? []} value={v} onChange={(x) => setCell(r._id, c.key, x)} placeholder="" />;
+      case "num":
+        return <input className={`${cell} text-right`} inputMode="decimal" value={v} onChange={(e) => setCell(r._id, c.key, e.target.value)} />;
+      case "check":
+        return (
+          <div className="flex justify-center">
+            <input type="checkbox" className="h-4 w-4" checked={v === "1"} onChange={(e) => setCell(r._id, c.key, e.target.checked ? "1" : "")} />
+          </div>
+        );
+      case "date":
+        return (
+          <input
+            className={`${cell} text-center`}
+            placeholder="dd/MM/yyyy"
+            value={v}
+            onChange={(e) => setCell(r._id, c.key, e.target.value)}
+            onBlur={(e) => {
+              const iso = parseDateLoose(e.target.value);
+              if (iso && isoToDMY(iso) !== e.target.value) setCell(r._id, c.key, isoToDMY(iso)); // gõ 1/2/2026 → 01/02/2026
+            }}
+          />
+        );
+      default:
+        return <input className={cell} value={v} onChange={(e) => setCell(r._id, c.key, e.target.value)} />;
+    }
+  };
+
+  const filledCount = rows.filter((r) => !isBlank(r)).length;
+  const bd = "border-r border-b border-gray-200 dark:border-gray-700";
+  /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
+  const jumpToRow = (id: string) => {
+    const i = rows.findIndex((r) => r._id === id);
+    if (i < 0) return;
+    const wasHidden = rowFilter.isHidden(rows[i]);
+    if (wasHidden) rowFilter.clear();
+    const focusTd = () => {
+      const root = wrapRef.current;
+      const td = root?.querySelector<HTMLElement>(`td[data-r="${i}"][data-err]`) ?? root?.querySelector<HTMLElement>(`td[data-r="${i}"]`);
+      td?.scrollIntoView({ block: "center", inline: "center" });
+      td?.querySelector<HTMLElement>("input:not([type=checkbox]),select")?.focus();
+    };
+    const go = () => {
+      revealRef.current(i);
+      setTimeout(focusTd, 60);
+    };
+    if (wasHidden) setTimeout(go, 30);
+    else go();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
+        <DialogHeader className="flex flex-row items-center justify-between pl-5 pr-32 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              <ClipboardList className="w-5 h-5" />
+            </div>
+            <div>
+              <DialogTitle className="text-base font-bold">
+                {isEdit ? "Chỉnh sửa" : isCopy ? "Sao chép" : "Tạo mới"} nhập liệu {config.name.toLowerCase()}
+              </DialogTitle>
+              <p className="text-xs text-gray-500">Nhập nhiều dòng một lúc — mỗi dòng một bản ghi. Có thể dán nhiều ô / nhiều dòng từ Excel (Ctrl+V) vào bảng.</p>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
+          {draft.pending && (
+            <DraftBanner
+              savedAt={draft.pending.savedAt}
+              summary={`${draft.pending.data.filter((r) => !isBlank(r)).length} dòng`}
+              onRestore={() => {
+                const d = draft.restore();
+                if (d?.length) setRows(d);
+              }}
+              onDiscard={draft.discard}
+            />
+          )}
+          <div className="flex items-center justify-between shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách ({filledCount} dòng đã nhập)</span>
+              <FlatFilterStatus filter={rowFilter} total={rows.length} />
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={addRow} className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold">
+                <Plus className="w-3.5 h-3.5" />
+                Thêm dòng (Enter)
+              </Button>
+              <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
+              <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
+            </div>
+          </div>
+          <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
+
+          <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
+            {/* gợi ý cho các ô Năm/Tháng/Ngày/Ca (ô gõ, dán được) */}
+            <datalist id="dept-dl-year">{yearOpts.map((y) => <option key={y} value={y} />)}</datalist>
+            <datalist id="dept-dl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
+            <datalist id="dept-dl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
+            <datalist id="dept-dl-shift">{ctx.shifts.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
+            <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+              <FlatLayoutStyle />
+              <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: totalW, minWidth: totalW }}>
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                    <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
+                      STT
+                    </th>
+                    <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
+                    {cols.map((c, ci) => (
+                      <th key={c.key} className={`${bd} relative h-px px-1.5 py-1.5 text-left align-top`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                        <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
+                        {/* nút luôn ở hàng đáy của tiêu đề để phễu lọc thẳng hàng giữa các cột */}
+                        <div className="flex h-full flex-col justify-between gap-1">
+                          <span className="leading-tight">
+                            {c.label}
+                            {c.req && <span className="text-red-500"> *</span>}
+                          </span>
+                          <span className="flex h-5 items-center gap-1">
+                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                            <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
+                          </span>
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody
+                  ref={win.tbodyRef}
+                  onKeyDown={onCellKeyDown}
+                  onFocusCapture={(e) => {
+                    const td = (e.target as HTMLElement).closest("td[data-c]") as HTMLElement | null;
+                    if (td) lastFocus.current = { r: Number(td.dataset.r), c: Number(td.dataset.c) };
+                  }}
+                >
+                  {/* CHỈ dựng dòng đang thấy (useRowWindow, > 80 dòng) + mỗi dòng GHI NHỚ — gõ một ô chỉ vẽ lại dòng đó.
+                      deps: dữ liệu dòng, vị trí, cột (kèm danh mục), lỗi của dòng. */}
+                  {win.padTop > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padTop }}>
+                      <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                  {shownIdx.slice(win.start, win.end).map((i) => {
+                    const r = rows[i];
+                    return (
+                      <MemoBlock key={r._id} deps={[r, i, cols, rowErrors.sig(r._id)]}>
+                        {() => (
+                          <tr data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
+                            <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>
+                              {i + 1}
+                            </td>
+                            <td className={`${bd} px-1 py-1`}>
+                              <div className="flex items-center justify-center gap-1">
+                                <button type="button" title="Nhân đôi dòng / chép sang dòng khác…" onClick={(e) => openPop(e, "rowMenu", i)} className="p-1 rounded hover:bg-blue-100 text-blue-700">
+                                  <MoreHorizontal className="w-4 h-4" />
+                                </button>
+                                <button type="button" title="Xoá dòng" onClick={() => removeRow(r._id)} className="p-1 rounded hover:bg-red-100 text-red-600">
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                            {cols.map((c, ci) => {
+                              const ep = rowErrors.cellProps(r._id, c.key);
+                              return (
+                                <td key={c.key} data-r={i} data-c={ci} {...ep} className={`${bd} px-1 py-1 ${ep.className}`}>
+                                  {renderCell(r, c)}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        )}
+                      </MemoBlock>
+                    );
+                  })}
+                  {win.padBottom > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padBottom }}>
+                      <td colSpan={cols.length + 2} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <div ref={bottomRef} />
+            </div>
+
+            {/* Hộp nhỏ: menu ⋯ của cột / dòng + chọn cột/dòng đích khi sao chép */}
+            {pop && (
+              <>
+                <div className="absolute inset-0 z-20" onMouseDown={() => setPop(null)} />
+                <div className="absolute z-30 w-72 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 shadow-xl text-xs" style={{ left: pop.x, top: pop.y }}>
+                  {pop.kind === "colMenu" ? (
+                    <div className="flex flex-col gap-1">
+                      <button type="button" className="flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { fillDown(pop.idx); setPop(null); }}>
+                        <ArrowDown className="w-3.5 h-3.5 text-blue-700" />
+                        Điền cả cột theo ô đang chọn
+                      </button>
+                      <button type="button" className="flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { setPopVal(""); setPop({ ...pop, kind: "col" }); }}>
+                        <ArrowRight className="w-3.5 h-3.5 text-blue-700" />
+                        Sao chép cả cột sang cột khác…
+                      </button>
+                    </div>
+                  ) : pop.kind === "rowMenu" ? (
+                    <div className="flex flex-col gap-1">
+                      <button type="button" className="flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { copyRow(rows[pop.idx]._id); setPop(null); }}>
+                        <Copy className="w-3.5 h-3.5 text-blue-700" />
+                        Nhân đôi dòng (thêm dòng mới bên dưới)
+                      </button>
+                      <button type="button" className="flex items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40" onClick={() => { setPopVal(""); setPop({ ...pop, kind: "row" }); }}>
+                        <ClipboardCopy className="w-3.5 h-3.5 text-blue-700" />
+                        Chép nội dung sang dòng khác…
+                      </button>
+                    </div>
+                  ) : pop.kind === "col" ? (
+                    <>
+                      <div className="mb-2 font-semibold">Chép cả cột «{cols[pop.idx].label}» sang cột:</div>
+                      <select className={cell} value={popVal} onChange={(e) => setPopVal(e.target.value)}>
+                        <option value="">— chọn cột đích —</option>
+                        {cols.map((c, ci) =>
+                          ci !== pop.idx && compatible(cols[pop.idx], c) ? (
+                            <option key={c.key} value={String(ci)}>
+                              {c.label}
+                            </option>
+                          ) : null,
+                        )}
+                      </select>
+                      <div className="mt-2 flex justify-end gap-2">
+                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setPop(null)}>
+                          Huỷ
+                        </Button>
+                        <Button size="sm" className="h-7 text-xs bg-blue-600 text-white hover:bg-blue-700" disabled={popVal === ""} onClick={() => copyColumn(pop.idx, Number(popVal))}>
+                          Sao chép
+                        </Button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mb-2 font-semibold">Chép dòng {pop.idx + 1} sang dòng số:</div>
+                      <input autoFocus className={cell} placeholder="vd 3  hoặc  3-5  hoặc  2,4,7" value={popVal} onChange={(e) => setPopVal(e.target.value)} onKeyDown={(e) => e.key === "Enter" && copyRowTo(pop.idx, popVal)} />
+                      <div className="mt-1 text-[11px] text-gray-500">Số dòng vượt quá bảng thì tự thêm dòng.</div>
+                      <div className="mt-2 flex justify-end gap-2">
+                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setPop(null)}>
+                          Huỷ
+                        </Button>
+                        <Button size="sm" className="h-7 text-xs bg-blue-600 text-white hover:bg-blue-700" disabled={!popVal.trim()} onClick={() => copyRowTo(pop.idx, popVal)}>
+                          Sao chép
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 gap-2">
+          <ModalFooterActions mode={mode} sessionsCount={filledCount} isSaving={saving} onCancel={onClose} onSaveAndNew={() => void handleSave()} onSave={() => void handleSave()} hideSaveAndNew saveLabel="Xác nhận" showSaveHotkey={false} />
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};

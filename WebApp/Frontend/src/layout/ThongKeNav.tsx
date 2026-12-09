@@ -12,6 +12,7 @@ import {
   MenuItem,
 } from "@mui/material";
 import { Category, ExpandLess, ExpandMore } from "@mui/icons-material";
+import { ClipboardList } from "lucide-react";
 import {
   Calculator,
   GitCompareArrows,
@@ -24,6 +25,8 @@ import {
   buildMergedCatalog,
   canSeeTkItem,
   MergedCatalogItem,
+  TK_ENTRY_ITEMS,
+  TK_ENTRY_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
   TkMenuItem,
@@ -58,12 +61,16 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   const { pathname } = useLocation();
   const [anchor, setAnchor] = useState<null | HTMLElement>(null);
   const [open, setOpen] = useState(false);
+  const [entryAnchor, setEntryAnchor] = useState<null | HTMLElement>(null);
+  const [entryOpen, setEntryOpen] = useState(false);
 
   // chỉ hiện các mục người dùng có quyền Xem (đã cấu hình quyền mới) hoặc theo vai trò cũ (chưa cấu hình)
   const before = TK_NAV_BEFORE_CATALOG.filter((i) => canSeeTkItem(user, i));
   const after = TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i));
+  // 2026-12-09 (chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng")
+  const entry = TK_ENTRY_ITEMS.filter((i) => canSeeTkItem(user, i));
   const groups = buildMergedCatalog(user);
-  if (before.length === 0 && after.length === 0 && groups.length === 0) return null;
+  if (before.length === 0 && after.length === 0 && entry.length === 0 && groups.length === 0) return null;
 
   const go = (path: string) => {
     navigate(path);
@@ -72,6 +79,8 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   };
   const onPath = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
   const catalogActive = groups.some((g) => g.items.some((i) => onPath(i.path)));
+  const entryPath = (i: TkMenuItem) => i.route ?? tkPageRoute(i.to);
+  const entryActive = entry.some((i) => onPath(entryPath(i)));
   // Nút thu gọn hơn cho thanh menu dài (nhiều mục hơn bản gốc của Điều phối).
   const compact = (active: boolean) => ({
     ...(navBtnSx ? navBtnSx(active) : {}),
@@ -110,6 +119,24 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
     return (
       <>
         {before.map(drawerTop)}
+        {entry.length > 0 && (
+          <>
+            <ListItem button onClick={() => setEntryOpen((v) => !v)}>
+              <ListItemIcon sx={{ color: "primary.main" }}>
+                <ClipboardList size={20} />
+              </ListItemIcon>
+              <ListItemText primary={TK_ENTRY_MENU_LABEL} />
+              {entryOpen ? <ExpandLess /> : <ExpandMore />}
+            </ListItem>
+            <Collapse in={entryOpen} timeout="auto" unmountOnExit>
+              {entry.map((i) => (
+                <ListItem button key={i.to} sx={{ pl: 6 }} selected={onPath(entryPath(i))} onClick={() => go(entryPath(i))}>
+                  <ListItemText primary={i.text} />
+                </ListItem>
+              ))}
+            </Collapse>
+          </>
+        )}
         {groups.length > 0 && (
           <>
             <ListItem button onClick={() => setOpen((v) => !v)}>
@@ -141,6 +168,33 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   return (
     <>
       {before.map(topButton)}
+      {entry.length > 0 && (
+        <>
+          <Button
+            color="inherit"
+            startIcon={<ClipboardList size={20} />}
+            endIcon={<ExpandMore />}
+            sx={compact(entryActive)}
+            onClick={(e) => setEntryAnchor(e.currentTarget)}
+          >
+            {TK_ENTRY_MENU_LABEL}
+          </Button>
+          <Menu anchorEl={entryAnchor} open={Boolean(entryAnchor)} onClose={() => setEntryAnchor(null)} PaperProps={{ sx: { minWidth: 260 } }}>
+            {entry.map((i) => (
+              <MenuItem
+                key={i.to}
+                selected={onPath(entryPath(i))}
+                onClick={() => {
+                  setEntryAnchor(null);
+                  go(entryPath(i));
+                }}
+              >
+                {i.text}
+              </MenuItem>
+            ))}
+          </Menu>
+        </>
+      )}
       {groups.length > 0 && (
         <>
           <Button

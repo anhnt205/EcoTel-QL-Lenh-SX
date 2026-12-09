@@ -38,6 +38,9 @@ const MODULES = [
   // --- Thống kê: nhập liệu & báo cáo ---
   m("tk-entry-mining", "Nhập liệu Khai thác", G_TK_ENTRY, ADM_DISP, ["excavation-reports"]),
   m("tk-entry-transport", "Nhập liệu Vận tải", G_TK_ENTRY, ADM_DISP, ["transport-reports"]),
+  m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", G_TK_ENTRY, ADM_DISP, ["entry-sang-tuyen"]),
+  m("tk-entry-drilling", "Nhập liệu Khoan", G_TK_ENTRY, ADM_DISP, ["entry-khoan"]),
+  m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", G_TK_ENTRY, ADM_DISP, ["entry-co-khi"]),
   m("tk-reconciliation", "Đối chiếu", G_TK_ENTRY, ADM_DISP, ["reconciliation"]),
   m("tk-fuel-norm", "Định mức nhiên liệu", G_TK_ENTRY, ADM_DISP, ["matrix-catalogs"]),
   m("tk-survey", "Áp Trắc Địa", G_TK_ENTRY, ADM_DISP, ["production"]),
@@ -133,7 +136,7 @@ const TK_RESOURCES = [
   "materials", "cargo-groups", "cargo-types", "excavation-reports", "transport-reports",
   "reconciliation", "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
   "density-parameters", "device-production-attributes", "excavation-areas", "matrix-catalogs",
-  "model-periods", "pickup-points", "drilling-points", "production", "receiving-points", "report-periods",
+  "model-periods", "pickup-points", "drilling-points", "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "production", "receiving-points", "report-periods",
   "seam-groups", "survey-standards", "ttl-clh-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",

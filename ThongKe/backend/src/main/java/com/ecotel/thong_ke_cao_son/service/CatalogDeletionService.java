@@ -63,6 +63,7 @@ public class CatalogDeletionService {
             Map.entry("vehicle_ranks", "Hạng xe/máy"),
             Map.entry("seam_groups", "Nhóm vỉa"),
             Map.entry("seam_group_keys", "Khoá nhóm vỉa"),
+            Map.entry("dept_entries", "Nhập liệu phân xưởng"),
             Map.entry("reconciliation_decisions", "Đối chiếu"));
 
     private final JdbcTemplate jdbc;

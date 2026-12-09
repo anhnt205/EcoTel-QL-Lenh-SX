@@ -6,6 +6,7 @@ import { RoleGuard as ModuleRoleGuard } from "@/modules/auth/components/RoleGuar
 import { MainLayout } from "@/layouts/main-layout";
 
 import { statisticsRoutes } from "@/modules/dataentry/router";
+import { ENTRY_CONFIGS } from "@/modules/deptentry/entryConfigs";
 
 const TransportEntryPage = lazy(() =>
   import("@/modules/dataentry/pages/TransportEntryPage").then((m) => ({
@@ -17,6 +18,8 @@ const MiningEntryPage = lazy(() =>
     default: m.MiningEntryPage,
   }))
 );
+// Nhập liệu phân xưởng (2026-12-09): MỘT trang dùng chung, mỗi route truyền cấu hình riêng (modules/deptentry/entryConfigs.ts)
+const DeptEntryPage = lazy(() => import("@/modules/deptentry/DeptEntryPage"));
 const ReconciliationPage = lazy(() =>
   import("@/modules/reconciliation/pages/ReconciliationPage").then((m) => ({
     default: m.ReconciliationPage,
@@ -113,6 +116,20 @@ export const mainRoutes = (
           </ModuleRoleGuard>
         }
       />
+      {/* Nhập liệu phân xưởng: Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường — cùng một trang, khác cấu hình */}
+      {ENTRY_CONFIGS.map((config) => (
+        <Route
+          key={config.slug}
+          path={config.route}
+          element={
+            <ModuleRoleGuard allowedRoles={["ROLE_TRANSPORT"]}>
+              <Suspense fallback={<PageLoader />}>
+                <DeptEntryPage key={config.slug} config={config} />
+              </Suspense>
+            </ModuleRoleGuard>
+          }
+        />
+      ))}
       <Route
         path={ROUTES.DATA_ENTRY.RECONCILIATION}
         element={

@@ -1,0 +1,262 @@
+import { describe, it, expect } from "vitest";
+import { CO_KHI_CONFIG, ENTRY_CONFIGS, KHOAN_CONFIG, SANG_TUYEN_CONFIG, type EntryConfig } from "../src/modules/deptentry/entryConfigs";
+import {
+  asCopy,
+  buildColumns,
+  canonShift,
+  chunk,
+  configProblems,
+  dateOfRow,
+  defaultHiddenKeys,
+  entryToRow,
+  excelCellValue,
+  fieldOptions,
+  headerLookup,
+  isBlankRow,
+  isoToDMY,
+  newRow,
+  optionsOf,
+  parseDateLoose,
+  parseNumber,
+  pastePatch,
+  rowFromExcelRecord,
+  rowProblems,
+  rowToPayload,
+  shiftIdOf,
+  shiftOptionsOf,
+  type RowCtx,
+} from "../src/modules/deptentry/entryLogic";
+
+// 2026-12-09 — Nhập liệu phân xưởng: logic thuần (cấu hình → cột, dòng nhập ↔ payload máy chủ, kiểm dòng, đọc dòng Excel)
+
+const cfg = SANG_TUYEN_CONFIG;
+const ctx: RowCtx = {
+  shifts: [
+    { value: "1", label: "Ca 1" },
+    { value: "2", label: "Ca 2" },
+  ],
+  opts: {
+    vehicleNo: [
+      { value: "XE01", label: "XE01 - Xe tải 1" },
+      { value: "XE02", label: "XE02 - Xe tải 2" },
+    ],
+    cargoType: [{ value: "THAN", label: "THAN - Than cục" }],
+    receivingPoint: [{ value: "V1", label: "V1 - Vỉa 1" }],
+  },
+};
+const okRow = () => newRow(cfg, { year: "2026", month: "12", day: "9", shift: "1", vehicleNo: "XE01", cargoType: "THAN", receivingPoint: "V1", weightTon: "12,5" });
+
+describe("cấu hình nhập liệu phân xưởng", () => {
+  it("3 cấu hình hợp lệ: khoá trường không trùng / không trùng cột cố định, ô chọn có nguồn", () => {
+    for (const c of ENTRY_CONFIGS) expect(configProblems(c), c.slug).toEqual([]);
+    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi"]);
+  });
+
+  it("slug / route / resource khớp thoả thuận với backend và không trùng nhau", () => {
+    expect(SANG_TUYEN_CONFIG).toMatchObject({ slug: "sang-tuyen", route: "/nhap-lieu/sang-tuyen-tieu-thu", resource: "entry-sang-tuyen" });
+    expect(KHOAN_CONFIG).toMatchObject({ slug: "khoan", route: "/nhap-lieu/khoan", resource: "entry-khoan" });
+    expect(CO_KHI_CONFIG).toMatchObject({ slug: "co-khi", route: "/nhap-lieu/co-khi-cau-duong", resource: "entry-co-khi" });
+    expect(new Set(ENTRY_CONFIGS.map((c) => c.route)).size).toBe(3);
+  });
+
+  it("bắt lỗi cấu hình sai (khoá trùng, trùng cột cố định, ô chọn thiếu nguồn)", () => {
+    const bad: EntryConfig = {
+      ...cfg,
+      fields: [
+        { key: "a", label: "A", type: "text" },
+        { key: "a", label: "A2", type: "text" },
+        { key: "note", label: "N", type: "text" },
+        { key: "s", label: "S", type: "select" },
+      ],
+    };
+    expect(configProblems(bad)).toEqual(['khoá "a" bị trùng', 'khoá "note" trùng cột cố định', 'ô chọn "s" thiếu source/options']);
+  });
+});
+
+describe("cột theo cấu hình", () => {
+  it("thứ tự: Năm, Tháng, Ngày, Ca, các trường, Ghi chú; Năm/Tháng/Ngày/Ca bắt buộc", () => {
+    const cols = buildColumns(cfg);
+    expect(cols.map((c) => c.key)).toEqual(["year", "month", "day", "shift", "vehicleNo", "cargoType", "receivingPoint", "weightTon", "note"]);
+    expect(cols.map((c) => c.kind)).toEqual(["year", "month", "day", "shift", "combo", "combo", "combo", "num", "note"]);
+    expect(cols.slice(0, 4).every((c) => c.req)).toBe(true);
+    expect(cols.at(-1)?.label).toBe("Ghi chú");
+  });
+
+  it("trường defaultHidden ẩn sẵn, trừ trường bắt buộc", () => {
+    const c: EntryConfig = {
+      ...cfg,
+      fields: [
+        { key: "a", label: "A", type: "text", defaultHidden: true },
+        { key: "b", label: "B", type: "text", defaultHidden: true, required: true },
+      ],
+    };
+    expect(defaultHiddenKeys(c)).toEqual(["a"]);
+    expect(buildColumns(c).find((x) => x.key === "b")?.hidden).toBe(false);
+  });
+
+  it("lựa chọn ô chọn: giá trị = mã, nhãn = 'mã - tên'; trùng mã chỉ giữ mục đầu; xe thiếu mã lấy số xe", () => {
+    expect(optionsOf([{ code: "XE01", name: "Xe 1" }, { code: "XE01", name: "trùng" }, { code: "", vehicleNumber: "29C-1", name: "Xe 2" }, { name: "Chỉ tên" }, { code: "A", name: "A" }])).toEqual([
+      { value: "XE01", label: "XE01 - Xe 1" },
+      { value: "29C-1", label: "29C-1 - Xe 2" },
+      { value: "Chỉ tên", label: "Chỉ tên" },
+      { value: "A", label: "A" },
+    ]);
+    const c: EntryConfig = { ...cfg, fields: [{ key: "k", label: "K", type: "select", options: ["Đạt", "Không đạt"] }, { key: "v", label: "V", type: "select", source: "vehicles" }] };
+    expect(fieldOptions(c, { vehicles: [{ value: "X", label: "X" }] })).toEqual({ k: [{ value: "Đạt", label: "Đạt" }, { value: "Không đạt", label: "Không đạt" }], v: [{ value: "X", label: "X" }] });
+  });
+});
+
+describe("ca", () => {
+  const shifts = [{ id: 7, name: "Ca 2" }, { id: 5, name: 1 }, { id: 9, name: "3" }];
+  it("danh mục ca sắp tăng dần, nhãn 'Ca N'; tra id theo '1' hoặc 'Ca 1'", () => {
+    expect(shiftOptionsOf(shifts)).toEqual([{ value: "1", label: "Ca 1" }, { value: "2", label: "Ca 2" }, { value: "3", label: "Ca 3" }]);
+    expect(shiftIdOf(shifts, "2")).toBe(7);
+    expect(shiftIdOf(shifts, "Ca 1")).toBe(5);
+    expect(shiftIdOf(shifts, "9")).toBeUndefined();
+  });
+  it("quy chữ gõ/dán về giá trị ca", () => {
+    expect(canonShift(ctx.shifts, "ca 2")).toBe("2");
+    expect(canonShift(ctx.shifts, "Ca 1")).toBe("1");
+    expect(canonShift(ctx.shifts, "x")).toBe("x");
+  });
+});
+
+describe("số / ngày", () => {
+  it("parseNumber nhận dấu phẩy thập phân kiểu Việt và cả hai dấu", () => {
+    expect(parseNumber("12,5")).toBe(12.5);
+    expect(parseNumber("12.5")).toBe(12.5);
+    expect(parseNumber("1.234,5")).toBe(1234.5);
+    expect(parseNumber("1,234.5")).toBe(1234.5);
+    expect(parseNumber(" -3 ")).toBe(-3);
+    expect(parseNumber("")).toBeNull();
+    expect(parseNumber("abc")).toBeNull();
+    expect(parseNumber("1,2,3")).toBeNull();
+  });
+  it("parseDateLoose nhận dd/MM/yyyy, yyyy-MM-dd, số sê-ri Excel; từ chối ngày sai", () => {
+    expect(parseDateLoose("9/12/2026")).toBe("2026-12-09");
+    expect(parseDateLoose("09-12-2026")).toBe("2026-12-09");
+    expect(parseDateLoose("2026-12-09")).toBe("2026-12-09");
+    expect(parseDateLoose("45000")).toBe("2023-03-15");
+    expect(parseDateLoose("30/02/2026")).toBeNull();
+    expect(parseDateLoose("9/12/26")).toBeNull();
+    expect(parseDateLoose("abc")).toBeNull();
+    expect(isoToDMY("2026-12-09")).toBe("09/12/2026");
+  });
+  it("dateOfRow ghép Năm/Tháng/Ngày thành ISO, ngày không tồn tại → rỗng", () => {
+    expect(dateOfRow({ year: "2026", month: "2", day: "5" })).toBe("2026-02-05");
+    expect(dateOfRow({ year: "2026", month: "2", day: "30" })).toBe("");
+    expect(dateOfRow({ year: "2026", month: "", day: "5" })).toBe("");
+  });
+});
+
+describe("kiểm từng dòng", () => {
+  it("dòng đầy đủ không lỗi", () => {
+    expect(rowProblems(cfg, okRow(), ctx)).toEqual([]);
+  });
+  it("thiếu Ngày/Ca → báo 'thiếu', đánh dấu missing (chỉ báo khi bấm Xác nhận)", () => {
+    const p = rowProblems(cfg, newRow(cfg, { year: "2026", month: "12" }), ctx);
+    expect(p).toEqual([
+      { keys: ["day"], msg: "thiếu Ngày", missing: true },
+      { keys: ["shift"], msg: "thiếu Ca", missing: true },
+    ]);
+  });
+  it("giá trị sai báo ngay: số, ngày, mã không có trong danh mục, ca lạ", () => {
+    const r = { ...okRow(), day: "31", month: "2", weightTon: "abc", vehicleNo: "ZZ", shift: "9" };
+    const msgs = rowProblems(cfg, r, ctx).map((x) => x.msg);
+    expect(msgs).toContain("Năm/Tháng/Ngày không hợp lệ (31/2/2026)");
+    expect(msgs).toContain("Ca: «9» không có trong danh mục");
+    expect(msgs).toContain("Khối lượng (tấn): «abc» không phải số");
+    expect(msgs.some((m) => m.startsWith("Số xe: «ZZ» không có trong danh mục"))).toBe(true);
+  });
+  it("nhận ô chọn theo MÃ hoặc TÊN (không phân biệt hoa thường/dấu)", () => {
+    expect(rowProblems(cfg, { ...okRow(), vehicleNo: "xe01" }, ctx)).toEqual([]);
+    expect(rowProblems(cfg, { ...okRow(), vehicleNo: "Xe tải 2" }, ctx)).toEqual([]);
+  });
+  it("trường bắt buộc để trống → thiếu", () => {
+    const c: EntryConfig = { ...cfg, fields: [{ key: "x", label: "Số giờ", type: "number", required: true }] };
+    expect(rowProblems(c, { ...newRow(c, { year: "2026", month: "1", day: "2", shift: "1" }) }, ctx)).toEqual([{ keys: ["x"], msg: "thiếu Số giờ", missing: true }]);
+  });
+  it("dòng chưa nhập phần dữ liệu = dòng trống (bỏ qua khi lưu); có Ghi chú thì không trống", () => {
+    expect(isBlankRow(cfg, newRow(cfg, { day: "3", shift: "1" }))).toBe(true);
+    expect(isBlankRow(cfg, newRow(cfg, { note: "x" }))).toBe(false);
+    expect(isBlankRow(cfg, newRow(cfg, { weightTon: "1" }))).toBe(false);
+  });
+});
+
+describe("dòng ↔ payload máy chủ", () => {
+  it("tạo mới: ô chọn lưu MÃ, số là số, ô trống bỏ khỏi data, Ghi chú trống bỏ", () => {
+    const r = { ...okRow(), vehicleNo: "xe tải 1", cargoType: "", receivingPoint: "v1" };
+    expect(rowToPayload(cfg, r, ctx, 5)).toEqual({ reportDate: "2026-12-09", shiftId: 5, data: { vehicleNo: "XE01", receivingPoint: "V1", weightTon: 12.5 } });
+    expect(rowToPayload(cfg, { ...r, note: "  ghi chú " }, ctx, 5).note).toBe("ghi chú");
+  });
+  it("sửa (PUT): ô trống gửi null để xoá giá trị cũ, Ghi chú luôn gửi", () => {
+    const r = { ...okRow(), cargoType: "", weightTon: "" };
+    const p = rowToPayload(cfg, r, ctx, 5, true);
+    expect(p.data).toEqual({ vehicleNo: "XE01", cargoType: null, receivingPoint: "V1", weightTon: null });
+    expect(p.note).toBe("");
+  });
+  it("ô tích luôn là true/false; ô ngày đổi về ISO", () => {
+    const c: EntryConfig = { ...cfg, fields: [{ key: "ok", label: "Đạt", type: "checkbox" }, { key: "d", label: "Hạn", type: "date" }] };
+    const r = newRow(c, { year: "2026", month: "1", day: "2", shift: "1", ok: "1", d: "5/1/2026" });
+    expect(rowToPayload(c, r, { opts: {}, shifts: ctx.shifts }, 1).data).toEqual({ ok: true, d: "2026-01-05" });
+    expect(rowToPayload(c, { ...r, ok: "", d: "" }, { opts: {}, shifts: ctx.shifts }, 1).data).toEqual({ ok: false });
+  });
+  it("bản ghi máy chủ → dòng → payload giữ nguyên nội dung (Sửa không làm mất dữ liệu)", () => {
+    const e = { id: 77, reportDate: "2026-12-09", shiftId: 5, shiftName: "Ca 1", note: "n", data: { vehicleNo: "XE02", weightTon: 3.25, extra: "x" } };
+    const row = entryToRow(cfg, e);
+    expect(row).toMatchObject({ _entryId: "77", year: "2026", month: "12", day: "9", shift: "1", note: "n", vehicleNo: "XE02", weightTon: "3.25", cargoType: "" });
+    expect(rowToPayload(cfg, row, ctx, 5, true)).toEqual({
+      reportDate: "2026-12-09",
+      shiftId: 5,
+      note: "n",
+      data: { vehicleNo: "XE02", cargoType: null, receivingPoint: null, weightTon: 3.25 },
+    });
+  });
+  it("sao chép bỏ mã bản ghi và đổi mã dòng", () => {
+    const row = entryToRow(cfg, { id: 1, reportDate: "2026-12-09", shiftName: "Ca 2", data: {} });
+    const copy = asCopy(row);
+    expect(copy._entryId).toBeUndefined();
+    expect(copy._id).not.toBe(row._id);
+    expect(copy.shift).toBe("2");
+  });
+  it("chia lô", () => {
+    expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunk([], 3)).toEqual([]);
+  });
+});
+
+describe("dán và Excel", () => {
+  const cols = buildColumns(cfg);
+  const col = (k: string) => cols.find((c) => c.key === k)!;
+  it("dán: ca, ô chọn theo mã/tên, số, ngày", () => {
+    expect(pastePatch(col("shift"), "Ca 2", ctx)).toEqual({ shift: "2" });
+    expect(pastePatch(col("vehicleNo"), "xe01", ctx, ctx.opts.vehicleNo)).toEqual({ vehicleNo: "XE01" });
+    expect(pastePatch(col("day"), "09", ctx)).toEqual({ day: "9" });
+    expect(pastePatch(col("weightTon"), "1,5", ctx)).toEqual({ weightTon: "1,5" });
+    const d: EntryConfig = { ...cfg, fields: [{ key: "d", label: "D", type: "date" }, { key: "c", label: "C", type: "checkbox" }] };
+    expect(pastePatch(buildColumns(d).find((x) => x.key === "d")!, "5/1/2026", ctx)).toEqual({ d: "05/01/2026" });
+    expect(pastePatch(buildColumns(d).find((x) => x.key === "c")!, "Có", ctx)).toEqual({ c: "1" });
+    expect(pastePatch(buildColumns(d).find((x) => x.key === "c")!, "không", ctx)).toEqual({ c: "" });
+  });
+
+  it("đọc dòng Excel theo TIÊU ĐỀ (không theo vị trí), bỏ qua cột lạ, số/ngày kiểu Excel", () => {
+    const lookup = headerLookup(cfg);
+    const { row, any } = rowFromExcelRecord(cfg, { "Ghi chú": "ok", Ngày: 9, Tháng: 12, Năm: 2026, Ca: "Ca 1", "Khối lượng (tấn)": 12.5, "Số xe": "xe tải 1", "Cột lạ": "bỏ", "Chủng loại hàng": "" }, lookup, ctx);
+    expect(any).toBe(true);
+    expect(row).toMatchObject({ year: "2026", month: "12", day: "9", shift: "1", vehicleNo: "XE01", weightTon: "12.5", note: "ok", cargoType: "" });
+    expect(rowProblems(cfg, row, ctx)).toEqual([]);
+  });
+  it("tiêu đề bỏ dấu / có dấu * vẫn nhận; dòng toàn ô trống = bỏ qua", () => {
+    const lookup = headerLookup(cfg);
+    expect(rowFromExcelRecord(cfg, { "NAM *": 2026, "ngay": 1 }, lookup, ctx).row).toMatchObject({ year: "2026", day: "1" });
+    expect(rowFromExcelRecord(cfg, { Năm: "", Ngày: "", "Cột lạ": "x" }, lookup, ctx).any).toBe(false);
+  });
+
+  it("xuất Excel: số lấy giá trị thật, năm/tháng/ngày là số, còn lại là chữ máy chủ tính", () => {
+    expect(excelCellValue(col("weightTon"), { weightTon: "12,5" }, { weightTon: 12.5 })).toBe(12.5);
+    expect(excelCellValue(col("weightTon"), { weightTon: "1.234,5" }, {})).toBe(1234.5);
+    expect(excelCellValue(col("year"), { year: "2026" }, undefined)).toBe(2026);
+    expect(excelCellValue(col("vehicleNo"), { vehicleNo: "XE01" }, undefined)).toBe("XE01");
+    expect(excelCellValue(col("note"), undefined, undefined)).toBe("");
+  });
+});

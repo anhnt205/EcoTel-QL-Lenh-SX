@@ -20,6 +20,10 @@ export const ROUTES = {
     MINING: '/nhap-lieu/khai-thac',
     RECONCILIATION: '/nhap-lieu/doi-chieu',
     TRIP_REPORT: '/nhap-lieu/bao-chuyen',
+    // 2026-12-09: Nhập liệu phân xưởng (một trang dùng chung theo cấu hình — modules/deptentry/entryConfigs.ts)
+    SANG_TUYEN: '/nhap-lieu/sang-tuyen-tieu-thu',
+    KHOAN: '/nhap-lieu/khoan',
+    CO_KHI: '/nhap-lieu/co-khi-cau-duong',
   },
   DANH_MUC: {
     DON_VI: '/danh-muc/don-vi',

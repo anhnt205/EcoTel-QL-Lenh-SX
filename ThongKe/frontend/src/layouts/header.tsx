@@ -14,6 +14,7 @@ import {
   Calculator,
   FileCheck,
   Ruler,
+  ClipboardList,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -29,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { CATALOG_MENU } from "./catalog-menu";
+import { ENTRY_CONFIGS } from "@/modules/deptentry/entryConfigs";
 import { useRoleStore, ROLE_DETAILS } from "@/stores/useRoleStore";
 import type { RoleType } from "@/modules/dataentry/types/thong-ke";
 
@@ -131,6 +133,24 @@ export function Header() {
             <Truck className="h-4 w-4 mr-0.5" />
             Nhập liệu Vận tải
           </NavLink>
+
+          {/* Nhập liệu phân xưởng ∨ — Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường (2026-12-09; danh sách theo ENTRY_CONFIGS) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger className={dropdownTriggerClass(ENTRY_CONFIGS.some((c) => pathname.startsWith(c.route)))}>
+              <ClipboardList className="h-4 w-4 mr-0.5" />
+              Nhập liệu phân xưởng
+              <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-64 p-1 bg-white text-gray-800 shadow-xl border border-gray-200 rounded-lg">
+              {ENTRY_CONFIGS.map((c) => (
+                <DropdownMenuItem asChild key={c.slug}>
+                  <NavLink to={c.route} className="flex items-center gap-2 px-2.5 py-2 text-sm rounded hover:bg-blue-50 cursor-pointer">
+                    {c.name}
+                  </NavLink>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           {/* Danh mục ∨ */}
           <DropdownMenu>
@@ -289,6 +309,13 @@ export function Header() {
                   tải
                 </NavLink>
               </DropdownMenuItem>
+              {ENTRY_CONFIGS.map((c) => (
+                <DropdownMenuItem asChild key={c.slug}>
+                  <NavLink to={c.route} className="flex items-center gap-2 px-2 py-2 text-sm font-medium">
+                    <ClipboardList className="h-4 w-4 text-sky-600" /> Nhập liệu {c.name}
+                  </NavLink>
+                </DropdownMenuItem>
+              ))}
               <DropdownMenuItem asChild>
                 <NavLink
                   to="/nhap-lieu/doi-chieu"

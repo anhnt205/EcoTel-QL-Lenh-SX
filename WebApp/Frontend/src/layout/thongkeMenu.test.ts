@@ -8,6 +8,8 @@ import {
   TK_OUTPUT_ROUTE,
   TK_OUTPUT_TABS,
   TK_CATALOG_GROUPS,
+  TK_ENTRY_ITEMS,
+  TK_ENTRY_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
   TK_TOP_ITEMS,
@@ -67,7 +69,13 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     for (const i of [...TK_NAV_BEFORE_CATALOG, ...TK_NAV_AFTER_CATALOG]) {
       expect(p).not.toContain(tkPageRoute(i.to));
     }
-    expect(TK_NAV_BEFORE_CATALOG.map((i) => i.text)).toEqual(["Dashboard", "Nhập liệu Khai thác", "Nhập liệu Vận tải"]);
+    expect(TK_NAV_BEFORE_CATALOG.map((i) => i.text)).toEqual(["Dashboard"]);
+    // 2026-12-09: các màn Nhập liệu gom vào MỘT menu "Nhập liệu sản lượng"
+    expect(TK_ENTRY_MENU_LABEL).toBe("Nhập liệu sản lượng");
+    expect(TK_ENTRY_ITEMS.map((i) => i.text)).toEqual([
+      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Khoan", "Nhập liệu Cơ khí cầu đường",
+    ]);
+    for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
     expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
   });
 
@@ -85,7 +93,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     expect(texts("Loại hàng")).toEqual([
       "Chủng loại hàng", "Nhóm chủng loại hàng", "Phân loại", "Ký hiệu bùn", "Sản phẩm nghiệm thu", "TTL CLH", "Mô hình", "Tỷ trọng",
     ]);
-    expect(texts("Vị trí")).toEqual(["Nơi nhận tải", "Nơi dỡ tải", "Nơi chất tải", "Khu vực xúc", "Nhóm vỉa"]);
+    expect(texts("Vị trí")).toEqual(["Nơi nhận tải", "Nơi dỡ tải", "Nơi chất tải", "Vị trí khoan", "Khu vực xúc", "Nhóm vỉa"]);
     expect(texts("Thiết bị")).toEqual([
       "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe", "Định mức nhiên liệu",
     ]);

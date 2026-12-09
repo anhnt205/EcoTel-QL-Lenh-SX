@@ -33,6 +33,7 @@ import {
   Calculator,
   ChartColumn,
   ChartNoAxesCombined,
+  ClipboardList,
   ClipboardPaste,
   GitCompareArrows,
   MonitorCog,
@@ -46,6 +47,8 @@ import { allowModule, showModule } from "../permissions/access";
 import {
   buildMergedCatalog,
   canSeeTkItem,
+  TK_ENTRY_ITEMS,
+  TK_ENTRY_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
   tkPageRoute,
@@ -124,6 +127,16 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   if (allowModule(user, "my-tasks", [RoleEnum.MANAGER]))
     entries.push({ key: "/orderByUsers", text: "Công việc của tôi", icon: <WorkOutline />, path: "/orderByUsers" });
   TK_NAV_BEFORE_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
+  // 2026-12-09 (chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng"): các màn Nhập liệu gom vào MỘT menu có mục con
+  const entryItems = TK_ENTRY_ITEMS.filter((i) => canSeeTkItem(user, i));
+  if (entryItems.length > 0) {
+    entries.push({
+      key: "entry",
+      text: TK_ENTRY_MENU_LABEL,
+      icon: <ClipboardList size={ICON} />,
+      sections: [{ label: "", items: entryItems.map((i) => ({ text: i.text, path: i.route ?? tkPageRoute(i.to) })) }],
+    });
+  }
   const catalog = buildMergedCatalog(user);
   if (catalog.length > 0) {
     entries.push({
@@ -227,11 +240,12 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
         <Collapse in={open} timeout="auto" unmountOnExit>
           <Box sx={{ background: "#09234d90", borderRadius: "11px", p: "8px 7px 10px", mt: "6px", mb: "4px" }}>
             {e.sections.map((s) => {
-              const secOpen = openSection === s.label;
+              const flat = s.label === ""; // nhóm không nhãn: hiện thẳng các mục (menu Nhập liệu sản lượng)
+              const secOpen = flat || openSection === s.label;
               return (
-                <Box key={s.label}>
+                <Box key={s.label || "flat"}>
                   {/* Tiêu đề nhóm con: bold, chữ #eef6ff, mũi tên mở/thu */}
-                  <ListItemButton
+                  {!flat && <ListItemButton
                     onClick={() => setOpenSection(secOpen ? null : s.label)}
                     sx={{
                       p: "10px 15px",
@@ -243,7 +257,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
                   >
                     <ListItemText primary={s.label} primaryTypographyProps={{ fontSize: 13, fontWeight: 700, fontFamily: "Arial, Helvetica, sans-serif" }} />
                     {secOpen ? <ExpandLess sx={{ fontSize: 14 }} /> : <ExpandMore sx={{ fontSize: 14 }} />}
-                  </ListItemButton>
+                  </ListItemButton>}
                   <Collapse in={secOpen} timeout="auto" unmountOnExit>
                     {s.items.map((i) => {
                       const a = onPath(i.path);
