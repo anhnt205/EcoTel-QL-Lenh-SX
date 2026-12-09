@@ -1263,3 +1263,10 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #541 (2026-12-09) Bỏ NK1. và B.TRON.cũ khỏi danh mục + ô chọn Excel ẩn mục đã xoá
 - Chủ dự án: "bỏ cả nhé". Hai mã còn 0 chuyến nhưng mỗi mã 1 dòng Tỷ trọng dùng → xoá mềm đúng cách của phần mềm (catalog_deletions, record_id 302 + 367 của cargo_types); khôi phục = xoá 2 dòng đó trong catalog_deletions.
 - Sửa: ExcelCatalogSource lọc mục đã xoá mềm (chủng loại hàng, khu vực xúc, nơi nhận/dỡ tải, điểm nhận) — trước đây file Excel tải xuống vẫn mời chọn. Test ExcelCatalogSourceDeletedTest; BE 345 (1 skip). Nhập Excel vẫn CHẤP NHẬN mã đã xoá mềm nếu file cũ ghi mã đó (chưa đổi).
+
+## #542 (2026-12-09) Phạm vi dữ liệu đặt được ở PHÒNG BAN
+- Chủ dự án: "phạm vi dữ liệu bạn phải để ở phòng ban chứ, giờ tôi muốn cả phòng thống kê xem dữ liệu chuyến toàn công ty thì làm thế nào".
+- Department.dataScope ("own"|"unit"|"all", không có = theo vai trò) + mục "3. Phạm vi dữ liệu của phòng ban" ở Phân quyền → tab Phòng ban. Thứ tự: chức vụ/tài khoản chọn riêng (ô trong bảng quyền, nhãn mặc định đổi thành "Theo phòng ban") → phòng ban → vai trò. Sao chép phòng ban chép cả mục này. PUT /api/departments/:id bỏ qua dataScope (chỉ admin đặt ở Phân quyền).
+- Test: ĐP BE 357, web FE 71, tsc OK; xem giao diện bằng harness dữ liệu giả (chọn Toàn bộ → Lưu gửi dataScope=all).
+- CHƯA bật cho Phòng Kế toán Tài chính Thống kê (38 tài khoản, chủ yếu vai trò Nhân viên → đang chỉ thấy chuyến của đơn vị) — chờ chủ dự án. Đổi xong người dùng phải đăng nhập lại.
+- Phát hiện có sẵn, CHƯA sửa: PUT /api/departments/:id (vai trò manager) nhận nguyên req.body nên manager sửa được allowedModules / officialPositionGrants của phòng ban.

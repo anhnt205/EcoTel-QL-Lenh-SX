@@ -164,12 +164,15 @@ const toTkPermissions = (eff) => {
 /**
  * Phạm vi XEM dữ liệu theo resource của Thống kê (claim `dataScopes` của token Thống kê, 2026-12-08):
  *   { "transport-reports": "own"|"unit"|"all", "excavation-reports": …, "reconciliation": … }.
- *  - admin (full): toàn bộ; chưa cấu hình (legacy): theo vai trò (defaultDataScope);
+ *  - admin (full): toàn bộ;
+ *  - mặc định = Phạm vi dữ liệu của PHÒNG BAN (Department.dataScope), phòng ban không chọn thì theo vai trò (defaultDataScope);
+ *    chưa cấu hình quyền (legacy) dùng mặc định đó;
  *  - custom: mỗi resource = phạm vi RỘNG nhất trong các module có phạm vi được quyền Xem điều khiển resource đó; module chưa
- *    chọn phạm vi → mặc định theo vai trò.
+ *    chọn phạm vi → mặc định nói trên.
  */
 const toTkScopes = (eff, user) => {
-  const def = defaultDataScope(user);
+  const deptScope = user && user.department && user.department.dataScope;
+  const def = DATA_SCOPES.includes(deptScope) ? deptScope : defaultDataScope(user);
   const resources = [...new Set(DATA_SCOPE_MODULES.flatMap((k) => MODULE_BY_KEY[k].tk || []))];
   const out = {};
   for (const res of resources) {

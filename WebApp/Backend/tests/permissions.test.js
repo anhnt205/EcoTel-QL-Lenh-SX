@@ -254,3 +254,26 @@ describe('Phạm vi dữ liệu (2026-12-08): Dữ liệu của chính người 
         expect(keys.sort()).toEqual(['tk-entry-mining', 'tk-entry-transport', 'tk-reconciliation', 'tk-trip-report']);
     });
 });
+
+describe('Phạm vi dữ liệu của PHÒNG BAN (2026-12-09): "cả phòng thống kê xem dữ liệu chuyến toàn công ty"', () => {
+    const { toTkScopes } = require('../services/permissions');
+    const scopesOf = (u) => toTkScopes(effectivePermissions(u), u);
+    const view = (module, scope) => ({ module, c: false, r: true, u: false, d: false, scope });
+    const inDept = (rows, dataScope) => {
+        const u = withGrant(rows, null, { role: 'employee' });
+        u.department = { ...u.department, dataScope };
+        return u;
+    };
+
+    test('phòng ban chọn Toàn bộ → Nhân viên thấy toàn bộ, kể cả khi chức vụ chưa phân quyền', () => {
+        const configured = inDept([view('tk-entry-transport'), view('tk-reconciliation')], 'all');
+        expect(scopesOf(configured)).toEqual({ 'transport-reports': 'all', 'excavation-reports': 'all', reconciliation: 'all' });
+        const legacy = usr({ role: 'employee', department: { _id: 'd1', dataScope: 'all' } });
+        expect(scopesOf(legacy)['transport-reports']).toBe('all');
+    });
+
+    test('chức vụ chọn riêng thì theo lựa chọn riêng; phòng ban không chọn thì theo vai trò', () => {
+        expect(scopesOf(inDept([view('tk-entry-transport', 'own')], 'all'))['transport-reports']).toBe('own');
+        expect(scopesOf(inDept([view('tk-entry-transport')], undefined))['transport-reports']).toBe('unit');
+    });
+});

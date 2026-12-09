@@ -276,3 +276,27 @@ describe('POST /departments/:id/copy-from — sao chép phân quyền phòng ban
         expect((await post({ sourceId: OID('e') })).status).toBe(403);
     });
 });
+
+describe('Phạm vi dữ liệu của phòng ban (2026-12-09)', () => {
+    const put = (body) => request(app).put(`/api/permissions/departments/${D1}`).send({ allowedModules: null, positionIds: [], ...body });
+
+    test('lưu, giữ nguyên khi không gửi, bỏ khi gửi null, giá trị lạ -> 400', async () => {
+        const d = mkDept();
+        findByIdReturns(d);
+        expect((await put({ dataScope: 'all' })).body.data.dataScope).toBe('all');
+        expect((await put({})).body.data.dataScope).toBe('all');
+        expect((await put({ dataScope: null })).body.data.dataScope).toBeNull();
+        expect((await put({ dataScope: 'xyz' })).status).toBe(400);
+    });
+
+    test('sao chép phòng ban chép cả phạm vi dữ liệu', async () => {
+        const target = mkDept();
+        const source = { _id: OID('e'), name: 'NGUON', dataScope: 'all', officialPositionGrants: [] };
+        Department.findById.mockImplementation((id) => ({
+            select: jest.fn(() => (String(id) === D1 ? Promise.resolve(target) : { lean: () => Promise.resolve(source) })),
+        }));
+        const r = await request(app).post(`/api/permissions/departments/${D1}/copy-from`).send({ sourceId: OID('e') });
+        expect(r.status).toBe(200);
+        expect(target.dataScope).toBe('all');
+    });
+});

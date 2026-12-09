@@ -176,9 +176,11 @@ router.get('/:id', verifyToken, async (req, res, next) => {
 router.put('/:id', verifyToken, restrictTo(ROLE.MANAGER, ROLE.ADMIN), async (req, res, next) => {
     try {
         const user = req.user;
+        // Phạm vi dữ liệu của phòng ban chỉ đặt được ở Phân quyền (quản trị viên), không qua sửa danh mục
+        const { dataScope, ...changes } = req.body || {};
         const department = await Department.findByIdAndUpdate(
             req.params.id,
-            req.body,
+            changes,
             {
                 new: true,
                 runValidators: true

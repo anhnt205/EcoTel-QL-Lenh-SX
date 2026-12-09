@@ -2,7 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const router = express.Router();
 const { verifyToken } = require("../middleware/auth.middleware");
-const { MODULES } = require("../config/modules");
+const { MODULES, DATA_SCOPES } = require("../config/modules");
 const Department = require("../models/Department");
 const OfficialPosition = require("../models/OfficialPosition");
 const User = require("../models/User");
@@ -24,7 +24,7 @@ const adminOnly = (req, res, next) =>
 const isOid = (v) => mongoose.isValidObjectId(String(v || ""));
 const bad = (res, message) => res.status(400).send({ status: "error", message });
 
-const DEPT_FIELDS = "+officialPositionGrants name code allowedModules";
+const DEPT_FIELDS = "+officialPositionGrants name code allowedModules dataScope";
 
 // Danh sách module (chức năng) để màn hình phân quyền hiển thị — một nguồn duy nhất cho backend và giao diện.
 // `tk` (resource bên Thống kê) là chi tiết nội bộ nên không trả ra ngoài.
@@ -42,6 +42,7 @@ const shapeDepartment = (d) => ({
   name: d.name,
   code: d.code,
   allowedModules: Array.isArray(d.allowedModules) ? d.allowedModules : null,
+  dataScope: d.dataScope || null,
   positions: (d.officialPositionGrants || []).map((g) => ({
     position: idOf(g.officialPosition),
     configured: Array.isArray(g.permissions),
@@ -65,7 +66,8 @@ router.get("/overview", verifyToken, adminOnly, async (req, res) => {
 });
 
 // Cấp 1: đặt module được xem + danh sách chức vụ của MỘT phòng ban.
-//   body: { allowedModules: string[] | null (null = chưa giới hạn), positionIds: string[] (id danh mục Chức vụ) }
+//   body: { allowedModules: string[] | null (null = chưa giới hạn), positionIds: string[] (id danh mục Chức vụ),
+//           dataScope?: "own"|"unit"|"all"|null (Phạm vi dữ liệu của phòng ban; null = theo vai trò; không gửi = giữ nguyên) }
 // Chức vụ giữ lại thì giữ nguyên quyền đã tick (bị cắt theo phạm vi module mới); chức vụ mới thêm chưa có quyền
 // (chưa cấu hình -> cán bộ vẫn theo vai trò cũ cho tới khi tick ở tab Chức vụ); chức vụ bị bỏ chọn thì mất quyền.
 // Quyền riêng của tài khoản (cấp 3) trong phòng ban cũng bị cắt theo phạm vi module mới.
@@ -73,13 +75,14 @@ router.put("/departments/:id", verifyToken, adminOnly, async (req, res) => {
   try {
     const { id } = req.params;
     if (!isOid(id)) return bad(res, "Phòng ban không hợp lệ");
-    const { allowedModules, positionIds } = req.body || {};
+    const { allowedModules, positionIds, dataScope } = req.body || {};
 
     if (allowedModules !== null && !Array.isArray(allowedModules)) return bad(res, "allowedModules phải là danh sách hoặc null");
     if (!Array.isArray(positionIds)) return bad(res, "positionIds phải là danh sách");
     const unknown = unknownModules(allowedModules || []);
     if (unknown.length) return bad(res, `Module không hợp lệ: ${unknown.join(", ")}`);
     if (positionIds.some((p) => !isOid(p))) return bad(res, "Có chức vụ không hợp lệ");
+    if (dataScope !== undefined && dataScope !== null && !DATA_SCOPES.includes(dataScope)) return bad(res, "Phạm vi dữ liệu không hợp lệ");
 
     const wanted = [...new Set(positionIds.map(String))];
     if (wanted.length) {
@@ -93,6 +96,7 @@ router.put("/departments/:id", verifyToken, adminOnly, async (req, res) => {
     const allowed = allowedModules === null ? null : [...new Set(allowedModules)];
     const existing = new Map((dept.officialPositionGrants || []).map((g) => [idOf(g.officialPosition), g]));
     dept.allowedModules = allowed === null ? undefined : allowed;
+    if (dataScope !== undefined) dept.dataScope = dataScope === null ? undefined : dataScope;
     dept.officialPositionGrants = wanted.map((pid) => {
       const old = existing.get(pid);
       return {
@@ -140,6 +144,7 @@ router.post("/departments/:id/copy-from", verifyToken, adminOnly, async (req, re
 
     const allowed = Array.isArray(src.allowedModules) ? [...src.allowedModules] : null;
     dept.allowedModules = allowed === null ? undefined : allowed;
+    dept.dataScope = src.dataScope || undefined;
     dept.officialPositionGrants = (src.officialPositionGrants || []).map((g) => ({
       officialPosition: idOf(g.officialPosition),
       permissions: Array.isArray(g.permissions) ? normalizeRows(g.permissions) : undefined,

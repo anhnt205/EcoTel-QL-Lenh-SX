@@ -1,5 +1,5 @@
 import api from "../config/api.config";
-import { PermRow } from "../permissions/access";
+import { DataScope, PermRow } from "../permissions/access";
 
 // Phân quyền 3 cấp Phòng ban -> Chức vụ -> Tài khoản (cài đặt hệ thống -> Phân quyền).
 // API: backend routes/permission.routes.js (chỉ admin).
@@ -18,6 +18,8 @@ export interface AccessDepartment {
   code: string;
   /** module phòng ban được xem; null = chưa giới hạn */
   allowedModules: string[] | null;
+  /** Phạm vi dữ liệu chung của phòng ban; null = theo vai trò */
+  dataScope: DataScope | null;
   positions: AccessPositionGrant[];
 }
 
@@ -29,7 +31,7 @@ const AccessControlService = {
   /** Cấp 1: module được xem + danh sách chức vụ của một phòng ban. */
   saveDepartment: async (
     departmentId: string,
-    body: { allowedModules: string[] | null; positionIds: string[] },
+    body: { allowedModules: string[] | null; positionIds: string[]; dataScope: DataScope | null },
   ): Promise<AccessDepartment> => {
     const res = await api.put(`/permissions/departments/${departmentId}`, body);
     return res.data.data;

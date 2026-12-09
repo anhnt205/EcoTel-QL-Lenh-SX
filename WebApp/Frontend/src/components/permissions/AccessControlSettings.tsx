@@ -25,7 +25,7 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import AccessControlService, { AccessDepartment, AccessUser } from "../../services/accessControlService";
 import OfficialPositionService from "../../services/officialPositionService";
-import { PermRow } from "../../permissions/access";
+import { DATA_SCOPE_OPTIONS, DataScope, PermRow } from "../../permissions/access";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../Alert";
 import ModuleChecklist from "./ModuleChecklist";
 import PermissionMatrix from "./PermissionMatrix";
@@ -167,22 +167,26 @@ const DepartmentTab = ({
 
   const [modules, setModules] = useState<string[] | null>(null);
   const [positionIds, setPositionIds] = useState<string[]>([]);
+  const [dataScope, setDataScope] = useState<DataScope | null>(null);
 
   // nạp lại bản nháp khi đổi phòng ban hoặc sau khi lưu (dữ liệu máy chủ đổi)
-  const serverKey = dept ? JSON.stringify([dept._id, dept.allowedModules, dept.positions.map((p) => p.position)]) : "";
+  const serverKey = dept ? JSON.stringify([dept._id, dept.allowedModules, dept.dataScope, dept.positions.map((p) => p.position)]) : "";
   useEffect(() => {
     if (!dept) return;
     setModules(dept.allowedModules);
     setPositionIds(dept.positions.map((p) => p.position));
+    setDataScope(dept.dataScope ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverKey]);
 
   const dirty =
     !!dept &&
-    (!sameModules(modules, dept.allowedModules) || !sameSet(positionIds, dept.positions.map((p) => p.position)));
+    (!sameModules(modules, dept.allowedModules) ||
+      !sameSet(positionIds, dept.positions.map((p) => p.position)) ||
+      dataScope !== (dept.dataScope ?? null));
 
   const save = useMutation({
-    mutationFn: () => AccessControlService.saveDepartment(dept!._id, { allowedModules: modules, positionIds }),
+    mutationFn: () => AccessControlService.saveDepartment(dept!._id, { allowedModules: modules, positionIds, dataScope }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: OVERVIEW_KEY });
       showSuccessAlert("Đã lưu phân quyền phòng ban");
@@ -298,6 +302,30 @@ const DepartmentTab = ({
                 Trong lúc đó cán bộ ở chức vụ này vẫn theo quyền vai trò cũ.
               </Alert>
             )}
+
+            <Typography fontWeight={700} sx={{ mt: 3 }}>
+              3. Phạm vi dữ liệu của phòng ban
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              Người trong phòng ban được XEM chuyến của ai (Nhập liệu, Đối chiếu, Báo chuyến). Chức vụ hoặc tài khoản đã chọn riêng
+              ở bảng quyền thì theo lựa chọn riêng đó.
+            </Typography>
+            <TextField
+              select
+              size="small"
+              sx={{ minWidth: 320 }}
+              SelectProps={{ native: true }}
+              inputProps={{ "aria-label": "Phạm vi dữ liệu của phòng ban" }}
+              value={dataScope ?? ""}
+              onChange={(e) => setDataScope((e.target.value || null) as DataScope | null)}
+            >
+              <option value="">Theo vai trò (Nhân viên: đơn vị mình, vai trò khác: toàn bộ)</option>
+              {DATA_SCOPE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </TextField>
           </>
         )}
       </Paper>
@@ -741,7 +769,7 @@ const AccessControlSettings = () => {
         Phân quyền
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        Ba cấp: <b>Phòng ban</b> chọn các chức năng (module) được dùng và các chức vụ; <b>Chức vụ</b> tick Thêm/Xem/Sửa/Xoá cho từng
+        Ba cấp: <b>Phòng ban</b> chọn các chức năng (module) được dùng, các chức vụ và Phạm vi dữ liệu; <b>Chức vụ</b> tick Thêm/Xem/Sửa/Xoá cho từng
         chức năng; <b>Tài khoản</b> chỉnh riêng cho người cùng chức vụ nhưng thao tác khác. Cán bộ chọn đơn vị + chức vụ ở Danh mục →
         Cán bộ nhân viên sẽ tự được phân quyền theo đó (quản trị viên luôn toàn quyền).
       </Typography>

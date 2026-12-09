@@ -60,7 +60,7 @@ const ScopeSelect = ({
     }}
   >
     {mixed && <option value={MIXED}>— khác nhau —</option>}
-    <option value="">Mặc định</option>
+    <option value="">Theo phòng ban</option>
     {DATA_SCOPE_OPTIONS.map((o) => (
       <option key={o.value} value={o.value}>
         {o.label}
@@ -241,8 +241,8 @@ const PermissionMatrix = ({ value, onChange, allowedKeys, readOnly, maxHeight = 
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
           <b>Phạm vi dữ liệu</b> giới hạn những chuyến được XEM: <b>của chính người dùng</b> (chuyến mình nhập), <b>đơn vị của
           người dùng</b> (chuyến người cùng đơn vị nhập) hoặc <b>toàn bộ</b>. Đối chiếu còn thấy chuyến cùng ngày/ca/đầu xe với chuyến
-          trong phạm vi để đối chiếu. Sửa/xoá luôn chỉ với chuyến mình nhập. <b>Mặc định</b>: Nhân viên theo đơn vị, vai trò khác
-          toàn bộ.
+          trong phạm vi để đối chiếu. Sửa/xoá luôn chỉ với chuyến mình nhập. <b>Theo phòng ban</b>: lấy lựa chọn ở tab Phòng ban; phòng ban không
+          chọn thì Nhân viên theo đơn vị, vai trò khác toàn bộ.
         </Typography>
       )}
     </>

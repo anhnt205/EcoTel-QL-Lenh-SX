@@ -19,6 +19,9 @@ const departmentSchema = new mongoose.Schema({
     // Các module (chức năng/menu) mà phòng ban này được NHÌN THẤY — xem config/modules.js. Không có = chưa cấu hình
     // (người dùng chạy theo vai trò cũ). Quyền C/R/U/D của chức vụ trong phòng ban chỉ nằm trong phạm vi này.
     allowedModules: { type: [String], default: undefined },
+    // Phạm vi XEM dữ liệu chung của phòng ban (2026-12-09, chủ dự án: "phạm vi dữ liệu bạn phải để ở phòng ban"). Không có =
+    // theo vai trò. Chức vụ / tài khoản chọn riêng ở bảng quyền thì theo lựa chọn riêng đó.
+    dataScope: { type: String, enum: ['own', 'unit', 'all'], default: undefined },
     // Các CHỨC VỤ được chọn trong phòng ban này + quyền C/R/U/D của từng chức vụ theo module (trong phạm vi
     // allowedModules). `permissions` không có = chưa cấu hình (cán bộ chạy theo vai trò cũ).
     // select:false + bỏ khỏi JSON: không làm phình các API danh sách phòng ban (Mobile cũng gọi) — chỉ phần

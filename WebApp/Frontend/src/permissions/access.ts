@@ -23,7 +23,7 @@ export interface PermRow {
   r: boolean;
   u: boolean;
   d: boolean;
-  /** chỉ có ở module có Phạm vi dữ liệu; không có = mặc định (Nhân viên: đơn vị, vai trò khác: toàn bộ) */
+  /** chỉ có ở module có Phạm vi dữ liệu; không có = theo phòng ban (phòng ban không chọn: Nhân viên đơn vị, vai trò khác toàn bộ) */
   scope?: DataScope;
 }
 
