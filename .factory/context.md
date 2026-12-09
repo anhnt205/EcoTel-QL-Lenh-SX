@@ -1423,3 +1423,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Màn Nhập liệu Sàng tuyển tiêu thụ → Nhập chuyển tải: Nhóm kho xuất / Nhóm kho nhập / Tầng nhập nay là ô CHỌN từ 3 danh mục mới (lưu mã). Chưa tự điền theo Vị trí xuất/nhập đã chọn (chưa được yêu cầu). Bản ghi cũ nhập chữ tay có thể không khớp mã danh mục (mới chỉ thử nghiệm, chưa có dữ liệu thật).
 - CHƯA ĐỔI TÊN danh mục Nơi nhận tải / Nơi dỡ tải: chủ dự án nhắn "Nơi dỡ tải > Nơi dỡ tải/ Vị trí xuất, Nơi nhận tải > Nơi nhận tải/ Vị trí nhập" nhưng trước đó chốt Vị trí xuất = Nơi nhận tải, Vị trí nhập = Nơi dỡ tải (và Nhóm kho xuất gắn Nơi nhận tải) → mâu thuẫn, đang hỏi lại.
 - Test: mvn 423, vitest TK 222, WebApp vitest menu 28, jest 358; V24 chạy 2 lần trên PG16 trống sau V1: sạch.
+- 09/12 23:16 đã đẩy main b119cc9a (nút mở rộng toàn màn hình + ảnh máy xúc/xe tải cùng cỡ). Chờ sao lưu 23:00 xong mới đẩy. Sau đẩy: 4 container chạy, site 200, API 401, lưu lệnh OK.
