@@ -1249,3 +1249,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #538 (2026-12-09) Menu Báo chuyến: cột Loại hàng hiện MÃ
 - Chủ dự án: "bạn chưa sửa cho tôi loại hàng spnt_uot.via thành đđlt_via à" → "sửa trong báo chuyến ấy". Dữ liệu 6883 đã sửa từ #525 (tra lại: VT/KT 0 chuyến SPNT_UOT.VIA; VT ĐĐLT.VIA 309, trong đó 117 đã duyệt). Trang Báo chuyến chỉ hiện TÊN, hai mã trùng tên nên không phân biệt được.
 - Sửa (giao diện): sideData trả cargoTypeCode (thiếu mới tên) + cargoName; cột "Loại hàng" + file Excel xuất hiện mã, rê chuột thấy tên, ô tìm kiếm vẫn tìm được theo tên. Test tripReportCargoCode.test.ts; FE 174/174, tsc OK. Mã SPNT_UOT.VIA vẫn còn trong danh mục Chủng loại hàng (chưa được yêu cầu bỏ).
+
+## #539 (2026-12-09) Bù phần sót của #525: "Nhóm hàng" lưu trên chuyến vẫn là nhóm cũ
+- Chủ dự án gửi ảnh Nhập liệu Vận tải: cột Nhóm hàng còn "SPNT-ƯỚT.VIA". Nguyên nhân: transport_report_trips.cargo_group_id là BẢN SAO nhóm lấy lúc lưu (setCargoGroup(cargoType.getCargoGroup())); lượt sửa SQL #525 chỉ đổi cargo_type_id, sót nhóm. (Tính sản lượng lấy nhóm theo danh mục nên không bị ảnh hưởng.)
+- Đã sửa trên 6883: 505 chuyến VT (301 ĐĐLT.VIA: SPNT-ƯỚT.VIA→ĐĐLT.VIA; 204 NKSXLĐ.: than_CN→THANV), đúng các chuyến đã đổi ở #525. Sao lưu: gdata ~/tk-fixes/cargo_group_fix_20261209_before.csv. Sau sửa: 0 chuyến VT/KT lệch nhóm so với danh mục.
+- Lần sau sửa cargo_type_id bằng SQL phải cập nhật cả cargo_group_id.
