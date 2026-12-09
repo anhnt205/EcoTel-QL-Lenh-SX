@@ -4,12 +4,15 @@ import com.ecotel.thong_ke_cao_son.enums.DeviceGroup;
 import com.ecotel.thong_ke_cao_son.excel.ExcelCatalogDropdowns.Item;
 import com.ecotel.thong_ke_cao_son.model.Device;
 import com.ecotel.thong_ke_cao_son.repository.*;
+import com.ecotel.thong_ke_cao_son.service.CatalogDeletionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Danh mục cho các sheet + ô chọn của file Excel tải xuống ({@link ExcelCatalogDropdowns}) — đúng các danh sách ô chọn ở form
@@ -27,6 +30,7 @@ public class ExcelCatalogSource {
     private final UnloadingPointRepository unloadingPointRepository;
     private final PickupPointRepository pickupPointRepository;
     private final CargoTypeRepository cargoTypeRepository;
+    private final CatalogDeletionService deletions;
 
     @Transactional(readOnly = true)
     public List<Item> shifts() {
@@ -54,27 +58,33 @@ public class ExcelCatalogSource {
 
     @Transactional(readOnly = true)
     public List<Item> excavationAreas() {
-        return excavationAreaRepository.findAll().stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("excavation_areas", excavationAreaRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Item> receivingPoints() {
-        return receivingPointRepository.findAll().stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("receiving_points", receivingPointRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Item> unloadingPoints() {
-        return unloadingPointRepository.findAll().stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("unloading_points", unloadingPointRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Item> pickupPoints() {
-        return pickupPointRepository.findAll().stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("pickup_points", pickupPointRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Item> cargoTypes() {
-        return cargoTypeRepository.findAll().stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("cargo_types", cargoTypeRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+    }
+
+    /** Bỏ mục đã xoá khỏi danh mục (xoá mềm): ô chọn trong file Excel không được mời chọn lại. */
+    private <T> List<T> alive(String table, List<T> all, Function<T, Long> id) {
+        Set<Long> hidden = deletions.deletedIds(table);
+        return all.stream().filter(x -> !hidden.contains(id.apply(x))).toList();
     }
 
     private static List<Item> devices(List<Device> list) {

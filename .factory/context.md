@@ -1259,3 +1259,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án: "bỏ mã đó cho tôi". Mã không còn chuyến / hệ số nào dùng → xoá hẳn dòng id 372 (như nút Xoá của phần mềm với mục không ai dùng). Sao lưu dòng: gdata ~/tk-fixes/cargo_type_SPNT_UOT_VIA_deleted_20261209.json. Nhóm "SPNT-ƯỚT.VIA" (Nhóm chủng loại hàng) giữ nguyên.
 - Kiểm lại theo câu hỏi "sửa mấy chủng loại hàng khác chưa": NK1. và B.TRON.cũ còn 0 chuyến VT/KT (đã chuyển sang NKSXLĐ. / B.TRON ở #525 + #539). Hai mã này vẫn còn trong danh mục, mỗi mã 1 dòng Tỷ trọng dùng — chưa được yêu cầu bỏ.
 - Deploy 4aee818 (#538) xong, đã reload nginx: / và /tk/ 200, API không token 401.
+
+## #541 (2026-12-09) Bỏ NK1. và B.TRON.cũ khỏi danh mục + ô chọn Excel ẩn mục đã xoá
+- Chủ dự án: "bỏ cả nhé". Hai mã còn 0 chuyến nhưng mỗi mã 1 dòng Tỷ trọng dùng → xoá mềm đúng cách của phần mềm (catalog_deletions, record_id 302 + 367 của cargo_types); khôi phục = xoá 2 dòng đó trong catalog_deletions.
+- Sửa: ExcelCatalogSource lọc mục đã xoá mềm (chủng loại hàng, khu vực xúc, nơi nhận/dỡ tải, điểm nhận) — trước đây file Excel tải xuống vẫn mời chọn. Test ExcelCatalogSourceDeletedTest; BE 345 (1 skip). Nhập Excel vẫn CHẤP NHẬN mã đã xoá mềm nếu file cũ ghi mã đó (chưa đổi).
