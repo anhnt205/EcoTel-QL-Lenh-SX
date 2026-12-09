@@ -648,7 +648,10 @@ export function mapRowResponseToStandardTripReport(
 
 /** Số liệu một bên (Vận tải / Khai thác) của 1 dòng Báo chuyến; null = bên đó chưa nhập. */
 export interface TripSideData {
+  /** MÃ loại hàng (thiếu mới dùng tên) — nhiều mã trùng tên nên bảng phải hiện mã */
   cargoType: string;
+  /** Tên loại hàng — chỉ để rê chuột xem và tìm kiếm */
+  cargoName: string;
   tripCount: number | null;
   loadStatus: string;
   badgeNo: string;
@@ -661,7 +664,8 @@ function sideData(
 ): TripSideData | null {
   if (!d) return null;
   return {
-    cargoType: d.cargoTypeName || '-',
+    cargoType: d.cargoTypeCode || d.cargoTypeName || '-',
+    cargoName: d.cargoTypeName || '',
     tripCount: d.tripCount ?? null,
     loadStatus: mapLoadLevel(d.loadLevelType, d.loadLevelCustomValue),
     badgeNo: d.employeeSalaryCode || '-',

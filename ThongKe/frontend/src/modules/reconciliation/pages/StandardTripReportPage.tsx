@@ -91,6 +91,7 @@ export interface StandardTripReport {
   finalOption: "TRANSPORT" | "EXCAVATION" | "OTHER";
   finalOptionLabel: string;
   cargoType: string;
+  cargoName?: string;
   tripCount: number;
   loadStatus: string;
   approvedAt: string;
@@ -199,6 +200,7 @@ export const StandardTripReportPage: React.FC = () => {
         .map((r) => ({
           ...r,
           cargoType: r.transport?.cargoType ?? r.cargoType,
+          cargoName: r.transport?.cargoName,
           tripCount: r.transport?.tripCount ?? r.tripCount,
           loadStatus: r.transport?.loadStatus ?? r.loadStatus,
           operatorBadgeNo: r.transport?.badgeNo || r.operatorBadgeNo,
@@ -450,7 +452,7 @@ export const StandardTripReportPage: React.FC = () => {
       },
       // 2026-12-04 (chủ dự án: "không cần hiện thêm khai thác, lấy theo các đầu thông tin của vận tải"): bỏ 2 nhóm cột
       // Vận tải / Khai thác đặt cạnh nhau (2026-11-30) — chỉ còn số liệu Vận tải
-      { accessorKey: "cargoType", id: "cargoType", header: "Loại hàng", size: 120, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
+      { accessorKey: "cargoType", id: "cargoType", header: "Loại hàng", size: 120, cell: ({ getValue, row }) => <span title={row.original.cargoName}>{getValue<string>() || "-"}</span> },
       { accessorKey: "tripCount", id: "tripCount", header: "Số chuyến", size: 80, cell: ({ getValue }) => <span className="font-bold tabular-nums">{getValue<number>() ?? "-"}</span> },
       { accessorKey: "loadStatus", id: "loadStatus", header: "Roda(2/3T); Khác", size: 110, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
       { accessorKey: "operatorBadgeNo", id: "operatorBadgeNo", header: "Thẻ lương", size: 90, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
@@ -487,7 +489,8 @@ export const StandardTripReportPage: React.FC = () => {
       ) {
         return false;
       }
-      if (kw && !rowSearchText(columns, r).includes(kw)) return false;
+      // cột Loại hàng hiện mã; gõ tên loại hàng vẫn phải tìm ra
+      if (kw && !rowSearchText(columns, r).includes(kw) && !(r.cargoName ?? "").toLowerCase().includes(kw)) return false;
       return true;
     });
   }, [

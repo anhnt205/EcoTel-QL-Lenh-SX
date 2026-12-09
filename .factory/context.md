@@ -1245,3 +1245,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Sửa nhảy màn: scrollIntoView đưa biểu mẫu sát mép trên nên thanh menu dính che ô "Công việc", chỉ thấy Hủy/Tạo lệnh. utils/revealForm.ts (đang thấy thì không cuộn) dùng cho Orders + DispatcherOrders; test dev 71/71, main 68/68, thử Chromium với server giả. dev 6aaa3c2; main-local dff611a hẹn đẩy ~04:00 ngày 09/12. Không deploy 6883 (module orders bị ẩn ở đó). Các trang Danh mục còn cùng kiểu cuộn, chưa sửa.
 - docs/LOGGING_AND_BACKUP.md: ví dụ lọc `| json | status >= 500` SAI (dòng log không phải JSON thuần → đếm cả dòng thường) — cần sửa.
 - 09/12 04:06 đã đẩy main dff611a (sửa nhảy màn) sau khi sao lưu 04:00 xong. Lên bản thật ~04:12; gián đoạn đo được 131 s (04:10:14–04:12:25), 5xx=0, web 200, bundle có revealForm. Quy trình deploy CHƯA đổi → lần đẩy sau vẫn gián đoạn ~2 phút.
+
+## #538 (2026-12-09) Menu Báo chuyến: cột Loại hàng hiện MÃ
+- Chủ dự án: "bạn chưa sửa cho tôi loại hàng spnt_uot.via thành đđlt_via à" → "sửa trong báo chuyến ấy". Dữ liệu 6883 đã sửa từ #525 (tra lại: VT/KT 0 chuyến SPNT_UOT.VIA; VT ĐĐLT.VIA 309, trong đó 117 đã duyệt). Trang Báo chuyến chỉ hiện TÊN, hai mã trùng tên nên không phân biệt được.
+- Sửa (giao diện): sideData trả cargoTypeCode (thiếu mới tên) + cargoName; cột "Loại hàng" + file Excel xuất hiện mã, rê chuột thấy tên, ô tìm kiếm vẫn tìm được theo tên. Test tripReportCargoCode.test.ts; FE 174/174, tsc OK. Mã SPNT_UOT.VIA vẫn còn trong danh mục Chủng loại hàng (chưa được yêu cầu bỏ).
