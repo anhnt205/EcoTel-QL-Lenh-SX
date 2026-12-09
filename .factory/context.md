@@ -1277,3 +1277,10 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Áp dụng ở form thêm/sửa và nhập Excel (dòng mới + dòng được sửa; dòng không đổi vẫn bỏ qua). KHÔNG thêm @NotNull ở DTO (đường Đối chiếu bổ sung giữ nguyên).
 - Dữ liệu cũ trên 6883: 198/2823 chuyến khai thác thiếu Tầng xúc / Nơi nhận tải; 499/6355 phiếu vận tải thiếu ít nhất 1 số nhiên liệu (lĩnh 462, tồn cuối 39, tồn đầu 2). Sửa các phiếu này phải điền đủ mới lưu được.
 - Test: TK BE 347 (1 skip), TK FE 181, tsc OK; xem 2 form bằng harness dữ liệu giả.
+
+## #544 (2026-12-09) Xoá dòng trong file Excel = xoá chuyến; chuyến đã khớp xoá/sửa được — 884ad12, đã deploy gdata 6883 (Flyway V20)
+- Chủ dự án: "id dòng nào bị xóa thì ở pm cũng sẽ bị xóa"; "phần duyệt chỉ là check khớp số thôi… khớp thì đẩy sang sản lượng, còn cho phép họ xóa sửa tùy ý". "Duyệt" KHÔNG phải luồng phê duyệt — đừng chặn xoá/sửa theo trạng thái APPROVED.
+- LỖI THẬT đã sửa: xoá chuyến VT đã khớp bị FK production_results chặn (6 lần trong log sáng 2026-12-09; sửa cả phiếu cũng dính). V20: production_results.transport_trip_id và reconciliation_data_history.decision ON DELETE CASCADE + chỉ mục. Xoá cả phiếu VT/KT giờ gọi releaseDecisions (trước không gỡ → FK).
+- Excel: file tải xuống có sheet ẩn _ma_da_tai_VT/KT (mã đã ghi). POST /…/import?removed=KEEP|ASK|DELETE; web gửi ASK → bớt dòng thì hỏi (Xoá N chuyến / Nhập không xoá / Huỷ). Không xoá khi: file tải TRƯỚC bản này, mất cột Mã chuyến, còn dòng lỗi, còn dòng không mã giống hệt. Chuyến thêm sau lúc tải file không bao giờ bị xoá.
+- Quyền GIỮ NGUYÊN: quyền "xoá", phạm vi, khoá sổ tháng, "ai nhập người đó sửa/xoá" (QĐ 2026-12-03) — đã hỏi chủ dự án có muốn bỏ ràng buộc người nhập không.
+- Test: TK BE 353 (1 skip), ExcelUpdateByCodeDbTest trên Postgres tạm ĐẠT (xoá chuyến đã khớp; cần APP_AUTH_JWTSECRET thử), TK FE 184, tsc OK; hộp hỏi xem bằng harness dữ liệu giả.
