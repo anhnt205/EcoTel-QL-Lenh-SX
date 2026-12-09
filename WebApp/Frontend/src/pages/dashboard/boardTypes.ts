@@ -45,7 +45,7 @@ export interface BoardData {
 // Cùng phông với menu bên trái (SideNav.tsx) để giao diện đồng bộ
 export const SANS = 'Arial, Helvetica, sans-serif';
 
-// Ảnh trong public/image/board (ảnh chủ dự án cung cấp; máy xúc đã tách nền)
+// Ảnh trong public/image/board (ảnh chủ dự án cung cấp)
 export const IMG = {
     excavator: '/image/board/may-xuc.png',
     truck: '/image/board/xe-tai.png',

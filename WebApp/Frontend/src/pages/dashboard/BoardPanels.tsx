@@ -191,7 +191,7 @@ export function ExcavatorPanel({ rows, land, coal }: { rows: BoardExcavator[]; l
         <Box sx={slabSx(p, 'rotateY(2.4deg)', 'right center')}>
             <SlabHeader title="Máy xúc" right={<Legend />} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
-                <Rail side="left" image={IMG.excavator} big={String(rows.length)} caption={`máy xúc · ${running} đang chạy`}>
+                <Rail side="left" image={IMG.excavator} photo big={String(rows.length)} caption={`máy xúc · ${running} đang chạy`}>
                     <Tile color={k.land} label="Đất" value={landText(land)} sub={`${fmt(land.trips, 0)} chuyến`} />
                     <Tile color={k.coal} label="Than" value={coalText(coal)} sub={`${fmt(coal.trips, 0)} chuyến`} />
                 </Rail>
