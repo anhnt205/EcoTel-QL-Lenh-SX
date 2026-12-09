@@ -33,10 +33,10 @@ public class ExcavationReportExcelExporter {
      */
     /** Tên GỐC các cột (bộ nhập gọi theo tên này); tiêu đề ghi ra file = tên bảng trên màn hình (ExcelImportSupport.screenLabel). */
     private static final String[] FIELDS = {
-            "Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Nhóm tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
+            "Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
             "Trừ vơi",
             // cột PHẦN MỀM TỰ TÍNH (tô xám, khóa gõ) theo thứ tự bảng trên màn hình — 2026-12-09
-            "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn", "Chủng loại xe", "ĐVQL xe", "ĐVQL máy",
+            "Nhóm tầng xúc", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn", "Chủng loại xe", "ĐVQL xe", "ĐVQL máy",
             // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
@@ -44,7 +44,7 @@ public class ExcavationReportExcelExporter {
     /** Tiêu đề trong file: ĐÚNG tiêu đề bảng trên màn hình (2026-12-09). */
     private static final String[] HEADERS = java.util.Arrays.stream(FIELDS).map(ExcelImportSupport::screenLabel).toArray(String[]::new);
 
-    private static final int[] COLUMN_WIDTHS = {8, 8, 8, 6, 12, 16, 16, 12, 12, 12, 10, 18, 16, 10, 12, 12, 12, 12, 12, 14, 14, 14, 12};
+    private static final int[] COLUMN_WIDTHS = {8, 8, 8, 6, 12, 16, 16, 12, 12, 10, 18, 16, 10, 12, 12, 12, 12, 12, 12, 14, 14, 14, 12};
 
     private static int col(String header) {
         for (int i = 0; i < FIELDS.length; i++) if (FIELDS[i].equals(header)) return i;

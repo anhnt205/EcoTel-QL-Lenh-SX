@@ -1341,3 +1341,7 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án: "khoá dán vào các cột ấy thôi, chứ cho xoá chuyến chứ". Excel không cho vừa chặn dán đè vừa xoá cả dòng (khóa sheet chặn xoá dòng có ô khóa; chặn dán đè chỉ làm được bằng macro .xlsm). Gỡ khóa sheet; giữ chặn GÕ (kiểm tra dữ liệu) + tô xám.
 - Dán đè được chặn ở máy chủ: `Sheet0.assertCodesFromDownload` — Mã chuyến ở dòng nào không có trong sheet ẩn `_ma_da_tai_*` (ghi lúc tải xuống) → từ chối cả file, nêu số dòng. File cũ không có sheet ẩn thì bỏ qua. Cột tự tính vẫn bị `read()` bỏ qua.
 - Kiểm thử: BE 360 qua; sửa test "mã chuyến đã bị xoá" cho đúng kịch bản (chuyến có trong file nhưng đã xoá khỏi hệ thống).
+
+## #555 (2026-12-09) File tải Nhập liệu: mọi cột NHẬP lên trước, cột tự tính phía sau
+- Chủ dự án: "đưa hết các cột cần nhập lên phía trước, cột suy luận phía sau để tiện copy paste". KT: Nhóm tầng xúc chuyển từ sau Tầng xúc ra đầu nhóm cột tự tính. VT đã đúng. Mã chuyến vẫn cuối + ẩn.
+- Chủ dự án hỏi "khoá sheet để làm gì": khóa sheet đã gỡ ở #554 (không còn trong code); còn lại chỉ chặn GÕ vào cột xám/Mã chuyến bằng kiểm tra dữ liệu (dán và xoá vẫn được).

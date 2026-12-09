@@ -596,8 +596,8 @@ class ExcelRoundTripTest {
     @Test
     void excavationDownloadHasOnlyInputColumnsInFormOrder() throws Exception {
         List<String> headers = headersOf(ktExport(ktReport()));
-        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Nhóm tầng xúc", "Số xe", "Số chuyến",
-                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn",
+        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Số xe", "Số chuyến",
+                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Nhóm tầng xúc", "Phân loại", "Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn",
                 "Chủng loại xe", "ĐVQL xe", "ĐVQL máy", "Mã chuyến"), headers);
     }
 
