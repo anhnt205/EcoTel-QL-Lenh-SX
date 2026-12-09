@@ -103,6 +103,28 @@ export function groupByUnit<E extends SumExcavator>(excavators: E[]): UnitGroup<
     return [...groups.values()].sort((a, b) => a.rank - b.rank || byCode(a.label, b.label));
 }
 
+/** Một nhánh của cây trong bảng đơn vị: một công trường / phân xưởng (CTKT1, CTKT2, ...) và các máy xúc của nó. */
+export interface DeptNode<E extends SumExcavator = SumExcavator> {
+    key: string;
+    code: string;
+    name: string;
+    excavators: E[];
+}
+
+/** Chia máy xúc của một bảng đơn vị theo công trường / phân xưởng (dạng cây), xếp theo mã; máy chưa có đơn vị xuống cuối. */
+export function subgroupByDepartment<E extends SumExcavator>(excavators: E[]): DeptNode<E>[] {
+    const nodes = new Map<string, DeptNode<E>>();
+    excavators.forEach((e) => {
+        const code = e.department?.code || '';
+        const name = e.department?.name || '';
+        const key = code || name;
+        let n = nodes.get(key);
+        if (!n) nodes.set(key, (n = { key, code: code || name || 'Chưa rõ', name: code ? name : '', excavators: [] }));
+        n.excavators.push(e);
+    });
+    return [...nodes.values()].sort((a, c) => (a.key === '' ? 1 : 0) - (c.key === '' ? 1 : 0) || byCode(a.code, c.code));
+}
+
 export type ExcavatorState = 'running' | 'idle';
 
 /** Máy xúc đang chạy khi còn ít nhất một xe của nó đang chạy lệnh. */
