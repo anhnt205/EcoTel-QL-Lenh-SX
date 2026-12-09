@@ -1444,3 +1444,6 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án: "nối logic vào phần nhập liệu" (sau khi điền Tầng nhập / Nhóm kho nhập cho Nơi dỡ tải). Hiểu là: chọn Vị trí xuất → tự điền Nhóm kho xuất (từ Nơi nhận tải); chọn Vị trí nhập → tự điền Nhóm kho nhập + Tầng nhập (từ Nơi dỡ tải). Cấu hình: `EntryField.deriveFrom {field, link}` trong `entryConfigs.ts`; logic thuần `deriveMapsOf/applyDerived/seedDerivedSeen/fillBlankDerived` ở `entryLogic.ts`; biểu Tạo mới dùng 1 effect theo thay đổi ô nguồn (mọi đường nhập: chọn, dán, điền cột đều qua), Excel nạp điền ô đích TRỐNG. Dòng đang Sửa/Sao chép/nháp mở lại KHÔNG bị đè; người dùng vẫn sửa tay ô đích được; xoá ô nguồn giữ nguyên ô đích.
 - Chưa nối (chưa được yêu cầu / chưa có công thức): Chủng loại xe, ĐVQL xe, ĐVQL máy, Mô hình, Tổng m3, Tổng tấn (QA), Tỷ trọng… vẫn là ô nhập tay.
 - 10/12 00:16 đã đẩy main 88f5a9ed (bảng đơn vị dạng cây công trường/phân xưởng). Chờ sao lưu 00:00 xong mới đẩy. Sau đẩy: 4 container chạy, site 200, API 401.
+
+## #573 (2026-12-10) Đổi nhãn tab "Nhập than SX & SPNT" → "Nhập Than SX & SPNT" (viết hoa Than SX)
+- Nhãn loại nhập = giá trị lưu `data.entryType`; bảng `dept_entries` trên gdata đang trống (0 dòng) nên không cần chuyển dữ liệu. Sau này đổi nhãn nữa mà đã có dữ liệu thì phải UPDATE `data->>'entryType'` cùng lúc.

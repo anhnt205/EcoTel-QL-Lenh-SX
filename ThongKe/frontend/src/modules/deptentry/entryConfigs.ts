@@ -56,7 +56,7 @@ export interface EntryField {
 }
 
 /**
- * Một LOẠI NHẬP của màn (vd Sàng tuyển tiêu thụ: "Nhập chuyển tải" / "Nhập than SX & SPNT") = MỘT TAB của trang, biểu Thêm mới hiện
+ * Một LOẠI NHẬP của màn (vd Sàng tuyển tiêu thụ: "Nhập chuyển tải" / "Nhập Than SX & SPNT") = MỘT TAB của trang, biểu Thêm mới hiện
  * đúng trường của loại đó. Mọi loại lưu chung bảng của màn, phân biệt bằng `data.entryType` (= `label`); máy chủ lọc từng tab theo khoá này
  * (không có cột "Loại nhập"). Đổi trường của một loại = chỉ sửa `fields` của loại đó.
  */
@@ -141,7 +141,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
       // Chủng loại xe, Mô hình, Tổng m3, Tổng tấn (QA), ĐVQL xe, ĐVQL máy. Mô hình / Tổng m3 / Tổng tấn (QA) / Chủng loại xe / ĐVQL xe /
       // ĐVQL máy hiện là Ô NHẬP TAY (chưa tự tính / tự kéo theo Số xe, Máy xúc — chủ dự án sẽ bổ sung công thức sau).
       id: "than-sx-spnt",
-      label: "Nhập than SX & SPNT",
+      label: "Nhập Than SX & SPNT",
       fields: [
         { key: "excavator", label: "Máy xúc", type: "select", source: "excavators", width: 130 },
         { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
