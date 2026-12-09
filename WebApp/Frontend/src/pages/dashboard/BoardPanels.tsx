@@ -104,7 +104,7 @@ function SlabHeader({ title, right, expanded, onToggle }: { title: string; right
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.5, py: 0.9, borderBottom: `2px solid ${p.accent}`, background: p.cardSolid, flex: 'none', position: 'relative' }}>
             <Box sx={{ width: 4, alignSelf: 'stretch', borderRadius: 2, bgcolor: p.accent, boxShadow: `0 0 10px ${p.accent}` }} />
-            <Typography noWrap sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 14.5, letterSpacing: '.09em', textTransform: 'uppercase', color: p.ink, flex: 1, minWidth: 0 }}>{title}</Typography>
+            <Typography noWrap title={title} sx={{ fontFamily: SANS, fontWeight: 800, fontSize: 14.5, letterSpacing: '.09em', textTransform: 'uppercase', color: p.ink, flex: 1, minWidth: 0 }}>{title}</Typography>
             {right && <Typography component="div" sx={{ fontFamily: SANS, fontSize: 12.5, color: p.soft, whiteSpace: 'nowrap' }}>{right}</Typography>}
             {onToggle && (
                 <IconButton size="small" onClick={onToggle} aria-label={expanded ? 'Thu nhỏ' : 'Mở rộng toàn màn hình'} title={expanded ? 'Thu nhỏ (Esc)' : 'Mở rộng toàn màn hình'} sx={{ color: p.soft, '&:hover': { color: p.accent }, p: 0.5 }}>
@@ -325,7 +325,7 @@ function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
                         <Box title={on ? 'Đang chạy' : 'Chưa chạy'} sx={{ width: 9, height: 9, borderRadius: '50%', flex: 'none', bgcolor: on ? p.order[1] : p.order[0], boxShadow: on ? `0 0 8px ${p.order[1]}` : 'none' }} />
                         <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{!nested && e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
                         <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{e.model}</Typography>
-                        <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{e.activeCount}/{e.vehicleCount} xe VT</Box>
+                        <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{e.vehicleCount === 0 ? (e.selfActive ? 'Đang làm việc' : 'Chưa có lệnh') : `${e.activeCount}/${e.vehicleCount} xe VT`}</Box>
                         <Box component="span" sx={{ fontWeight: 800, minWidth: 66, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmt(e.cubicMeter, 0)} m³</Box>
                     </Box>
                 );

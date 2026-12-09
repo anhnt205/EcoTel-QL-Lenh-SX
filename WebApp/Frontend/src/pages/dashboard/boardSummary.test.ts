@@ -66,6 +66,8 @@ describe('trạng thái máy xúc', () => {
     it('đang chạy khi còn xe đang chạy', () => {
         expect(excavatorState({ activeCount: 1 })).toBe('running');
         expect(excavatorState({ activeCount: 0 })).toBe('idle');
+        expect(excavatorState({ activeCount: 0, selfActive: true })).toBe('running'); // máy tự làm việc (không có xe)
+        expect(excavatorState({ activeCount: 0, selfActive: false })).toBe('idle');
     });
 });
 
