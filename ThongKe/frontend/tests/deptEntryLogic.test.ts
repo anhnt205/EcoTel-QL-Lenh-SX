@@ -75,11 +75,15 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(v.fields.map((f) => f.label)).toEqual([
       "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Khu vực xúc", "Vị trí xuất", "Vị trí nhập",
       "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập", "Trừ vơi (m3)", "KL qua cân/TĐ (tấn)",
+      "Chủng loại xe", "Mô hình", "Tỷ trọng (QA)", "Tỷ trọng (Không QA)", "Tổng m3", "Tổng tấn (QA)", "Trọng tải TT", "ĐVQL xe", "ĐVQL máy",
     ]);
     const src = Object.fromEntries(v.fields.filter((f) => f.source).map((f) => [f.key, f.source]));
     expect(src).toMatchObject({ fromPoint: "receivingPoints", toPoint: "unloadingPoints", excavator: "excavators", vehicleNo: "vehicles" });
     expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
     expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập than sản xuất & SPNT"]);
+    expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than sản xuất & SPNT").fields.map((f) => f.label)).toEqual([
+      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Nơi dỡ tải", "Trừ vơi (m3)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
+    ]);
   });
 
   it("màn nhiều loại: danh sách = cột 'Loại nhập' + hợp trường (không trùng khoá); biểu từng loại có khoá lưu riêng và ghi tên loại vào data", () => {

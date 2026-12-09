@@ -1412,3 +1412,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - CHƯA có: trường thật của "Nhập than sản xuất & SPNT" (đang 2 trường TẠM: Chủng loại hàng, Khối lượng tấn — chủ dự án sẽ gửi). "Nhóm kho xuất/nhập" và "Tầng nhập" tạm là ô gõ chữ (chưa rõ nguồn danh mục). Đổi tên loại (label) = bản ghi cũ mất liên kết loại.
 - Test: vitest TK 218.
 - 09/12 (tối) Bảng điều hành: thêm nút mở rộng toàn màn hình ở góc mỗi khối (Máy xúc / Xe vận tải / từng đơn vị) — Dialog fullScreen, phóng 1.3x, Esc hoặc nút thu nhỏ để đóng (BoardPanels.tsx: Expandable); ảnh máy xúc và xe tải cùng khung/cỡ (objectFit cover, chú thích 2 dòng cố định). Mới push dev, chưa lên bản thật (bản thật đang ở main 7b485ec6).
+
+## #567 (2026-12-09) Sàng tuyển tiêu thụ: trường thật "Nhập than sản xuất & SPNT" + mở rộng "Nhập chuyển tải"
+- "Nhập than sản xuất & SPNT": Máy xúc, Chủng loại hàng, Số xe, Số chuyến, Nơi dỡ tải, Trừ vơi (m3), Chủng loại xe, Mô hình, Tổng m3, Tổng tấn (QA), ĐVQL xe, ĐVQL máy.
+- "Nhập chuyển tải" bổ sung sau KL qua cân/TĐ: Chủng loại xe, Mô hình, Tỷ trọng (QA), Tỷ trọng (Không QA), Tổng m3, Tổng tấn (QA), Trọng tải TT, rồi ĐVQL xe, ĐVQL máy. (Chủ dự án gửi tin rời "Chủng loại xe, Mô hình, Tỷ trọng… Trọng tải TT nữa" — ĐÃ GIẢ ĐỊNH thuộc Nhập chuyển tải, vị trí sau KL qua cân; hỏi lại nếu sai.)
+- TẤT CẢ các ô Mô hình / Tổng m3 / Tổng tấn / Tỷ trọng / Chủng loại xe / ĐVQL là Ô NHẬP TAY — chưa tự tính, chưa kéo theo Số xe/Máy xúc (chủ dự án nói đối chiếu/tính toán bổ sung sau). Nhóm kho xuất/nhập + Tầng nhập: chờ chủ dự án chỉ danh mục nguồn.
