@@ -25,6 +25,10 @@ public class ExcavationReportExcelExporter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ExcavationTripMetricsService metricsService;
 
+    /** Bảng Mô hình / Tỷ trọng cho công thức trong file; null thì ghi giá trị. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ExcelMetricsTables tables;
+
     /**
      * 2026-12-09 (chủ dự án: "tải xuống phải theo thứ tự hàng cột trong phần mềm", "xuất excel chỉ xuất cột cần nhập"): CHỈ các
      * cột NHẬP của form Tạo mới nhập liệu khai thác, đúng thứ tự cột của form/bảng (Năm-Tháng-Ngày gộp một cột "Thời gian"). Cột
@@ -154,9 +158,14 @@ public class ExcavationReportExcelExporter {
             dd.lookupColumn(col("ĐVQL máy"), "Máy xúc", 2, COL_EXCAVATOR, last, derivedStyle);
             dd.formulaColumn(col("Nhóm tầng xúc"), TransportReportExcelExporter.floorGroupFormula(
                     TransportReportExcelExporter.columnLetter(col("Tầng xúc")) + "{r}"), last, derivedStyle);
-            // Mô hình / Tỷ trọng / Tổng phụ thuộc bảng kỳ mô hình, tỷ trọng → ghi giá trị lúc tải xuống (không nhảy theo ô chọn)
-            for (String f : new String[]{"Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn"}) {
-                dd.lockColumn(col(f), last, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính khi lưu.");
+            // 2026-12-09 (chủ dự án: "thử xem có nặng hơn nhiều không"): Mô hình / Tỷ trọng / Tổng m3 / Tổng tấn là CÔNG THỨC tra 2 sheet ẩn
+            // (bảng Mô hình, Tỷ trọng) nên dòng gõ thêm trong Excel cũng tự nhảy. Không có bảng (test/mock) → ghi giá trị như cũ.
+            if (tables != null) {
+                writeMetricFormulas(workbook, sheet, dd, last, derivedNumericStyle);
+            } else {
+                for (String f : new String[]{"Mô hình", "Tỷ trọng", "Tổng m3", "Tổng tấn"}) {
+                    dd.lockColumn(col(f), last, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính khi lưu.");
+                }
             }
             workbook.setForceFormulaRecalculation(true);
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
@@ -167,6 +176,84 @@ public class ExcavationReportExcelExporter {
         } catch (Exception ex) {
             throw new RuntimeException("Lỗi khi xuất Excel báo cáo khai thác", ex);
         }
+    }
+
+    private static final String SHEET_MODEL = "KH_MoHinh";
+    private static final String SHEET_DENSITY = "KH_TyTrong";
+
+    /**
+     * Cột Mô hình / Tỷ trọng / Tổng m3 / Tổng tấn bằng CÔNG THỨC (cùng quy tắc {@link ExcavationTripMetricsService}): tra 2 sheet ẩn
+     * {@value #SHEET_MODEL} (Chủng loại hàng, Khu vực, Số xe/Chủng loại xe, từ ngày, đến ngày, giá trị) và {@value #SHEET_DENSITY}.
+     * Thứ tự tra Mô hình: (khu vực, số xe) → (mọi khu vực, số xe) → (khu vực, chủng loại xe) → (mọi khu vực, chủng loại xe).
+     */
+    private void writeMetricFormulas(Workbook workbook, Sheet dataSheet, ExcelCatalogDropdowns dd, int last, CellStyle style) {
+        var model = tables.modelRows();
+        var density = tables.densityRows();
+        Sheet ms = workbook.createSheet(SHEET_MODEL);
+        Sheet ds = workbook.createSheet(SHEET_DENSITY);
+        String[] mh = {"Chủng loại hàng", "Khu vực xúc", "Số xe / Chủng loại xe", "Từ ngày", "Đến ngày", "Mô hình"};
+        String[] dh = {"Chủng loại hàng", "Khu vực xúc", "Từ ngày", "Đến ngày", "Tỷ trọng"};
+        Row r0 = ms.createRow(0);
+        for (int i = 0; i < mh.length; i++) r0.createCell(i).setCellValue(mh[i]);
+        Row d0 = ds.createRow(0);
+        for (int i = 0; i < dh.length; i++) d0.createCell(i).setCellValue(dh[i]);
+        int i = 1;
+        for (var m : model) {
+            Row r = ms.createRow(i++);
+            r.createCell(0).setCellValue(m.cargo());
+            r.createCell(1).setCellValue(m.area());
+            r.createCell(2).setCellValue(m.vehicleKey());
+            r.createCell(3).setCellValue(org.apache.poi.ss.usermodel.DateUtil.getExcelDate(m.from()));
+            r.createCell(4).setCellValue(org.apache.poi.ss.usermodel.DateUtil.getExcelDate(m.to()));
+            r.createCell(5).setCellValue(m.value().doubleValue());
+        }
+        int mEnd = Math.max(i, 2);
+        i = 1;
+        for (var d : density) {
+            Row r = ds.createRow(i++);
+            r.createCell(0).setCellValue(d.cargo());
+            r.createCell(1).setCellValue(d.area());
+            r.createCell(2).setCellValue(org.apache.poi.ss.usermodel.DateUtil.getExcelDate(d.from()));
+            r.createCell(3).setCellValue(org.apache.poi.ss.usermodel.DateUtil.getExcelDate(d.to()));
+            r.createCell(4).setCellValue(d.value().doubleValue());
+        }
+        int dEnd = Math.max(i, 2);
+        workbook.setSheetHidden(workbook.getSheetIndex(ms), true);
+        workbook.setSheetHidden(workbook.getSheetIndex(ds), true);
+
+        java.util.function.Function<String, String> c = h -> "$" + TransportReportExcelExporter.columnLetter(col(h)) + "{r}";
+        String cargo = c.apply("Loại hàng"), area = c.apply("Khu vực xúc"), veh = c.apply("Số xe"), vtype = c.apply("Chủng loại xe");
+        String load = c.apply("Mức tải"), trips = c.apply("Số chuyến"), ded = c.apply("Trừ vơi"), kind = c.apply("Phân loại");
+        String mdl = c.apply("Mô hình"), dens = c.apply("Tỷ trọng");
+        String ymd = "$A{r}:$C{r}";
+        String date = "DATE($A{r},$B{r},$C{r})";
+        String all = "\"" + ExcelMetricsTables.ALL_AREAS + "\"";
+
+        java.util.function.BiFunction<String, String, String> avgModel = (a, v) -> "AVERAGEIFS(" + SHEET_MODEL + "!$F$2:$F$" + mEnd
+                + "," + SHEET_MODEL + "!$A$2:$A$" + mEnd + "," + cargo + "," + SHEET_MODEL + "!$B$2:$B$" + mEnd + "," + a
+                + "," + SHEET_MODEL + "!$C$2:$C$" + mEnd + "," + v
+                + "," + SHEET_MODEL + "!$D$2:$D$" + mEnd + ",\"<=\"&" + date + "," + SHEET_MODEL + "!$E$2:$E$" + mEnd + ",\">=\"&" + date + ")";
+        String raw = "IFERROR(" + avgModel.apply(area, veh) + ",IFERROR(" + avgModel.apply(all, veh) + ",IFERROR("
+                + avgModel.apply(area, vtype) + ",IFERROR(" + avgModel.apply(all, vtype) + ",\"\"))))";
+        String s = "SUBSTITUTE(SUBSTITUTE(" + load + ",\"Khác (\",\"\"),\")\",\"\")";
+        String roda = "IF(" + load + "=\"Roda(2/3T)\",0.6666666667,IF(" + load + "=\"Đủ tải\",1,IFERROR(LEFT(" + s + ",FIND(\"/\"," + s
+                + ")-1)/MID(" + s + ",FIND(\"/\"," + s + ")+1,9),1)))";
+        // ĐẤT: làm tròn sau khi nhân Roda (2 số); THAN/chưa rõ: làm tròn mô hình 1 số rồi nhân Roda (4 số) — như ExcavationTripMetricsService
+        String model1 = "IF(OR(" + cargo + "=\"\"," + veh + "=\"\",COUNT(" + ymd + ")<3),\"\",IFERROR(IF(" + kind + "=\"Đất\",ROUND(" + raw + "*" + roda
+                + ",2),ROUND(ROUND(" + raw + ",1)*" + roda + ",4)),\"\"))";
+
+        java.util.function.Function<String, String> avgDens = a -> "AVERAGEIFS(" + SHEET_DENSITY + "!$E$2:$E$" + dEnd
+                + "," + SHEET_DENSITY + "!$A$2:$A$" + dEnd + "," + cargo + "," + SHEET_DENSITY + "!$B$2:$B$" + dEnd + "," + a
+                + "," + SHEET_DENSITY + "!$C$2:$C$" + dEnd + ",\"<=\"&" + date + "," + SHEET_DENSITY + "!$D$2:$D$" + dEnd + ",\">=\"&" + date + ")";
+        String dens1 = "IF(OR(" + cargo + "=\"\",COUNT(" + ymd + ")<3),\"\",IFERROR(" + avgDens.apply(area) + ",IFERROR(" + avgDens.apply(all) + ",\"\")))";
+
+        String m3 = "IF(AND(" + kind + "=\"Đất\",ISNUMBER(" + mdl + "),ISNUMBER(" + trips + ")),ROUND(" + mdl + "*" + trips + "-IF(ISNUMBER(" + ded + ")," + ded + ",0),3),\"\")";
+        String ton = "IF(AND(" + kind + "=\"Than\",ISNUMBER(" + mdl + "),ISNUMBER(" + dens + "),ISNUMBER(" + trips + ")),ROUND(" + trips + "*" + mdl + "*" + dens
+                + "-IF(ISNUMBER(" + ded + ")," + ded + ",0),3),\"\")";
+        dd.formulaColumn(col("Mô hình"), model1, last, style);
+        dd.formulaColumn(col("Tỷ trọng"), dens1, last, style);
+        dd.formulaColumn(col("Tổng m3"), m3, last, style);
+        dd.formulaColumn(col("Tổng tấn"), ton, last, style);
     }
 
     /** Ghi một dòng theo ĐÚNG thứ tự {@link #HEADERS}. */
@@ -206,7 +293,7 @@ public class ExcavationReportExcelExporter {
 
     /** Cột tự tính theo kỳ mô hình/tỷ trọng — máy chủ tính; lỗi tính thì để trống, không làm hỏng file tải xuống. */
     private ExcavationTripMetrics metricsOf(ExcavationReportTrip trip, ExcavationTripMetricsService.Cache cache) {
-        if (trip == null || metricsService == null) return null;
+        if (trip == null || metricsService == null || tables != null) return null;
         try {
             return metricsService.compute(trip, cache);
         } catch (RuntimeException ex) {
