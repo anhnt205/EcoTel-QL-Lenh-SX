@@ -14,13 +14,14 @@ export function StatusDot({ status }: { status: string | null }) {
 
 const shortList = (list: string[], n = 2) => (list.length > n ? `${list.slice(0, n).join(', ')} +${list.length - n}` : list.join(', '));
 
-export function ExcavatorCard({ e }: { e: BoardExcavator }) {
+/** full: dùng làm ngăn chi tiết bên phải khi khối mở toàn màn hình (lấp kín chiều cao, không giới hạn 340px). */
+export function ExcavatorCard({ e, full }: { e: BoardExcavator; full?: boolean }) {
     const { p } = useOverviewTheme();
     const k = kindColors(p);
     const dump = shortList(e.locations);
     const dig = shortList(e.fromLocations ?? []);
     return (
-        <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, maxHeight: 340, boxShadow: `0 18px 40px rgba(0,0,0,.55), 0 0 0 1px ${p.cardBorder}` }}>
+        <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0, ...(full ? { flex: 1, minHeight: 0 } : { maxHeight: 340, boxShadow: `0 18px 40px rgba(0,0,0,.55), 0 0 0 1px ${p.cardBorder}` }) }}>
             {/* Đầu thẻ: đơn vị – mã máy xúc, xúc ở đâu → đổ ở đâu, tổng số xe vận tải */}
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 1.25, py: 0.75, borderBottom: `2px solid ${p.accent}`, bgcolor: p.cardSolid, flex: 'none' }}>
                 <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 14, color: p.ink, whiteSpace: 'nowrap' }}>

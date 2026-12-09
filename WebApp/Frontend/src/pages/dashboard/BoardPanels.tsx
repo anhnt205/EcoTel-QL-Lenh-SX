@@ -82,6 +82,23 @@ function Expandable({ render }: { render: (x: Required<ExpandProps>) => React.Re
     );
 }
 
+/** Chọn máy để xem chi tiết (mở toàn màn hình): mặc định máy đầu tiên; máy đang chọn biến mất sau khi làm mới thì quay về máy đầu. */
+function useSelected(list: BoardExcavator[]) {
+    const [id, setId] = React.useState<string | null>(null);
+    const selected = list.find((e) => e.id === id) ?? list[0] ?? null;
+    return { selected, select: setId };
+}
+
+/** Nửa phải của khối mở toàn màn hình: chi tiết máy đang chọn (xúc ở đâu, đổ ở đâu, cho những xe nào, sản lượng). */
+function DetailPane({ e }: { e: BoardExcavator | null }) {
+    const { p } = useOverviewTheme();
+    return (
+        <Box sx={{ flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', p: 1.5, borderLeft: `1px solid ${p.hudBorder}` }}>
+            {e ? <ExcavatorCard e={e} full /> : <Typography sx={{ fontFamily: SANS, color: p.muted, fontSize: 14 }}>Bấm vào một máy để xem chi tiết.</Typography>}
+        </Box>
+    );
+}
+
 function SlabHeader({ title, right, expanded, onToggle }: { title: string; right?: React.ReactNode } & ExpandProps) {
     const { p } = useOverviewTheme();
     return (
@@ -208,10 +225,12 @@ function ExcavatorSlab({ rows, land, coal, expanded, onToggle }: ExcavatorPanelP
     const k = kindColors(p);
     const max = Math.max(0, ...rows.map((e) => e.cubicMeter));
     const running = rows.filter((e) => excavatorState(e) === 'running').length;
+    const { selected, select } = useSelected(rows);
     return (
         <Box sx={slabSx(p)}>
             <SlabHeader title="Máy xúc" right={<Legend />} expanded={expanded} onToggle={onToggle} />
             <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+              <Box sx={{ display: 'flex', flex: expanded ? '1 1 0' : 1, minWidth: 0, minHeight: 0 }}>
                 <Rail side="left" image={IMG.excavator} photo big={String(rows.length)} caption={`máy xúc · ${running} đang chạy`}>
                     <Tile color={k.land} label="Đất" value={landText(land)} sub={`${fmt(land.trips, 0)} chuyến`} />
                     <Tile color={k.coal} label="Than" value={coalText(coal)} sub={`${fmt(coal.trips, 0)} chuyến`} />
@@ -222,7 +241,7 @@ function ExcavatorSlab({ rows, land, coal, expanded, onToggle }: ExcavatorPanelP
                         <Box component="span" sx={{ display: { xs: 'none', xl: 'block' } }} />
                     </Box>
                     {rows.map((e) => (
-                        <Box key={e.id} sx={{ ...ROW, gridTemplateColumns: EX_COLS, color: p.ink, borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, '&:hover': { bgcolor: p.track } }}>
+                        <Box key={e.id} onClick={expanded ? () => select(e.id) : undefined} sx={{ ...ROW, gridTemplateColumns: EX_COLS, color: p.ink, borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, cursor: expanded ? 'pointer' : 'default', bgcolor: expanded && selected?.id === e.id ? p.track : undefined, '&:hover': { bgcolor: p.track } }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
                                 <Box sx={{ width: 8, height: 8, borderRadius: '50%', flex: 'none', bgcolor: excavatorState(e) === 'running' ? p.order[1] : p.order[0], boxShadow: excavatorState(e) === 'running' ? `0 0 8px ${p.order[1]}` : 'none' }} />
                                 <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 800 }} title={e.model || undefined}>
@@ -240,6 +259,8 @@ function ExcavatorSlab({ rows, land, coal, expanded, onToggle }: ExcavatorPanelP
                         </Box>
                     ))}
                 </ScrollBody>
+              </Box>
+              {expanded && <DetailPane e={selected} />}
             </Box>
         </Box>
     );
@@ -291,6 +312,39 @@ function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
     const coalTon = group.excavators.reduce((s, e) => s + (e.coal?.ton ?? 0), 0);
     const coalM3 = group.excavators.reduce((s, e) => s + (e.coal?.cubicMeter ?? 0), 0);
     const hasKinds = group.excavators.some((e) => e.land || e.coal);
+    const { selected, select } = useSelected(group.excavators);
+    const list = (
+        <ScrollBody>
+            {group.excavators.map((e) => {
+                const on = excavatorState(e) === 'running';
+                const row = (
+                    <Box onClick={expanded ? () => select(e.id) : undefined} sx={{ display: 'flex', alignItems: 'center', gap: 0.9, px: 1.5, py: 0.55, fontFamily: SANS, fontSize: 13, color: p.ink, cursor: expanded ? 'pointer' : 'default', bgcolor: expanded && selected?.id === e.id ? p.track : undefined, borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, '&:hover': { bgcolor: p.track } }}>
+                        <Box title={on ? 'Đang chạy' : 'Chưa chạy'} sx={{ width: 9, height: 9, borderRadius: '50%', flex: 'none', bgcolor: on ? p.order[1] : p.order[0], boxShadow: on ? `0 0 8px ${p.order[1]}` : 'none' }} />
+                        <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
+                        <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{e.model}</Typography>
+                        <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{e.activeCount}/{e.vehicleCount} xe VT</Box>
+                        <Box component="span" sx={{ fontWeight: 800, minWidth: 66, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmt(e.cubicMeter, 0)} m³</Box>
+                    </Box>
+                );
+                // bình thường: rê chuột hiện thẻ chi tiết; toàn màn hình: bấm vào máy thì chi tiết hiện ở nửa phải
+                return expanded ? (
+                    <React.Fragment key={e.id}>{row}</React.Fragment>
+                ) : (
+                    <Tooltip
+                        key={e.id}
+                        placement="right-start"
+                        enterDelay={120}
+                        enterTouchDelay={0}
+                        leaveTouchDelay={6000}
+                        componentsProps={{ tooltip: { sx: { bgcolor: 'transparent', p: 0, m: 0, maxWidth: 'none' } } }}
+                        title={<Box sx={{ width: 480, maxWidth: '92vw' }}><ExcavatorCard e={e} /></Box>}
+                    >
+                        {row}
+                    </Tooltip>
+                );
+            })}
+        </ScrollBody>
+    );
     return (
         <Box sx={slabSx(p)}>
             <SlabHeader
@@ -309,30 +363,14 @@ function UnitSlab({ group, expanded, onToggle }: UnitPanelProps & ExpandProps) {
                     <Box component="span" sx={{ color: k.coal }}>Than {coalTon > 0 ? `${fmt(coalTon, 0)} tấn` : `${fmt(coalM3, 0)} m³`}</Box>
                 </Box>
             )}
-            <ScrollBody>
-                {group.excavators.map((e) => {
-                    const on = excavatorState(e) === 'running';
-                    return (
-                        <Tooltip
-                            key={e.id}
-                            placement="right-start"
-                            enterDelay={120}
-                            enterTouchDelay={0}
-                            leaveTouchDelay={6000}
-                            componentsProps={{ tooltip: { sx: { bgcolor: 'transparent', p: 0, m: 0, maxWidth: 'none' } } }}
-                            title={<Box sx={{ width: 480, maxWidth: '92vw' }}><ExcavatorCard e={e} /></Box>}
-                        >
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.9, px: 1.5, py: 0.55, fontFamily: SANS, fontSize: 13, color: p.ink, cursor: 'default', borderBottom: `1px solid ${p.mode === 'dark' ? 'rgba(255,255,255,.04)' : 'rgba(15,23,42,.05)'}`, '&:hover': { bgcolor: p.track } }}>
-                                <Box title={on ? 'Đang chạy' : 'Chưa chạy'} sx={{ width: 9, height: 9, borderRadius: '50%', flex: 'none', bgcolor: on ? p.order[1] : p.order[0], boxShadow: on ? `0 0 8px ${p.order[1]}` : 'none' }} />
-                                <Box component="span" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>{e.department?.code ? `${e.department.code} – ` : ''}{e.code}</Box>
-                                <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{e.model}</Typography>
-                                <Box component="span" sx={{ color: p.soft, fontSize: 12, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{e.activeCount}/{e.vehicleCount} xe VT</Box>
-                                <Box component="span" sx={{ fontWeight: 800, minWidth: 66, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{fmt(e.cubicMeter, 0)} m³</Box>
-                            </Box>
-                        </Tooltip>
-                    );
-                })}
-            </ScrollBody>
+            {expanded ? (
+                <Box sx={{ display: 'flex', flex: 1, minHeight: 0 }}>
+                    <Box sx={{ flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex' }}>{list}</Box>
+                    <DetailPane e={selected} />
+                </Box>
+            ) : (
+                list
+            )}
         </Box>
     );
 }
