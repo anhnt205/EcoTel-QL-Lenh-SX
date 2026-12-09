@@ -27,6 +27,7 @@ export interface BoardExcavator {
     fromLocations?: string[]; // điểm xúc (nơi máy xúc làm việc)
     vehicleCount: number;
     activeCount: number;
+    selfActive?: boolean; // máy tự làm việc, không phục vụ xe vận tải
     trips: number;
     cubicMeter: number;
     ton: number;

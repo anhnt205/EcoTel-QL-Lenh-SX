@@ -101,4 +101,24 @@ describe('buildExcavatorBoard', () => {
         const orders = [{ _id: OID('o1'), status: 'in_progress', device: [{ _id: OID('1') }], excavator: [{ device: { _id: OID('a') } }], location: [] }];
         expect(buildExcavatorBoard({ orders, devices: m, locations: new Map() }).excavators[0].code).toBe('V6');
     });
+
+    test('máy xúc trong danh sách (roster) hiện cả khi hôm nay chưa có lệnh: 0 xe, chưa chạy; máy tự làm việc thì selfActive', () => {
+        const ck = { [OID('c')]: { code: 'H6', name: 'Máy xúc', model: 'Komatsu', department: { code: 'CKCĐ', name: 'Cơ khí Cầu đường' } }, [OID('e')]: { code: 'C3', name: 'Máy xúc', model: '', department: { code: 'CKCĐ', name: 'Cơ khí Cầu đường' } } };
+        const orders = [{ _id: OID('o1'), status: 'in_progress', device: [OID('1')], excavator: [exa('a')], location: [] }];
+        const { excavators, totals } = buildExcavatorBoard({ orders, devices: { ...devices, ...ck }, locations, roster: [OID('a'), OID('c'), OID('e')], working: new Set([OID('c')]) });
+        const h6 = excavators.find((e) => e.code === 'H6');
+        expect(h6).toMatchObject({ vehicleCount: 0, activeCount: 0, trips: 0, cubicMeter: 0, selfActive: true, department: { code: 'CKCĐ', name: 'Cơ khí Cầu đường' } });
+        expect(excavators.find((e) => e.code === 'C3')).toMatchObject({ vehicleCount: 0, selfActive: false });
+        expect(excavators.find((e) => e.code === 'V6')).toMatchObject({ vehicleCount: 1, selfActive: false }); // máy có lệnh không bị nhân đôi
+        expect(excavators).toHaveLength(3);
+        expect(excavators[0].code).toBe('V6'); // máy có xe xếp trước máy chưa có lệnh
+        expect(totals.excavators).toBe(3);
+        expect(totals.vehicles).toBe(1);
+    });
+
+    test('lọc theo đơn vị cũng áp dụng cho máy trong roster', () => {
+        const ck = { [OID('c')]: { code: 'H6', name: 'Máy xúc', model: '', department: { _id: OID('d9'), code: 'CKCĐ', name: 'Cơ khí Cầu đường' } } };
+        const { excavators } = buildExcavatorBoard({ devices: { ...devices, ...ck }, roster: [OID('a'), OID('c')], department: OID('d9') });
+        expect(excavators.map((e) => e.code)).toEqual(['H6']);
+    });
 });

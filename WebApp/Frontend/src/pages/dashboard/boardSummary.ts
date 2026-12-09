@@ -25,6 +25,8 @@ export interface SumExcavator {
     department: { code: string; name: string } | null;
     vehicleCount: number;
     activeCount: number;
+    /** máy tự làm việc (không phục vụ xe vận tải nào) — vd. máy của Cơ khí Cầu đường */
+    selfActive?: boolean;
     vehicles: SumVehicle[];
 }
 
@@ -127,5 +129,5 @@ export function subgroupByDepartment<E extends SumExcavator>(excavators: E[]): D
 
 export type ExcavatorState = 'running' | 'idle';
 
-/** Máy xúc đang chạy khi còn ít nhất một xe của nó đang chạy lệnh. */
-export const excavatorState = (e: Pick<SumExcavator, 'activeCount'>): ExcavatorState => (e.activeCount > 0 ? 'running' : 'idle');
+/** Máy xúc đang chạy khi còn ít nhất một xe của nó đang chạy lệnh, hoặc máy đang tự làm việc theo lệnh. */
+export const excavatorState = (e: Pick<SumExcavator, 'activeCount' | 'selfActive'>): ExcavatorState => (e.activeCount > 0 || e.selfActive ? 'running' : 'idle');

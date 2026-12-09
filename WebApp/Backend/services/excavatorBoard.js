@@ -22,9 +22,12 @@ const round = (v) => Math.round(v * 100) / 100;
  * @param {Map|object} [input.materials] id vật liệu -> "land" (Đất) | "coal" (Than); khác/không có thì chỉ vào tổng, không vào đất/than
  * @param {Map|object} input.devices    id -> { code, name, vehicleNumber, model, department:{code,name}, category:{name} }
  * @param {Map|object} input.locations  id -> tên điểm
+ * @param {Array} [input.roster]        id các máy xúc cần hiện dù hôm nay chưa có lệnh gắn xe (máy chưa có lệnh hiện 0 xe, chưa chạy)
+ * @param {Set|Array} [input.working]   id máy xúc đang tự làm việc trong ngày (nằm ở ô "thiết bị" của lệnh đang chạy, không phục vụ xe nào)
  * @param {string} [input.department]   chỉ giữ máy xúc thuộc đơn vị (id) này
  */
-function buildExcavatorBoard({ orders = [], reports = [], devices = {}, locations = {}, materials = {}, department } = {}) {
+function buildExcavatorBoard({ orders = [], reports = [], devices = {}, locations = {}, materials = {}, roster = [], working = [], department } = {}) {
+  const workingSet = working instanceof Set ? working : new Set((working || []).map(String));
   const dev = (id) => (devices instanceof Map ? devices.get(id) : devices[id]) || null;
   const loc = (id) => (locations instanceof Map ? locations.get(id) : locations[id]) || null;
   const kindOf = (id) => (id && (materials instanceof Map ? materials.get(id) : materials[id])) || "";
@@ -103,6 +106,9 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
     }
   });
 
+  // Máy xúc trong danh sách đơn vị nhưng hôm nay chưa có lệnh/báo chuyến: vẫn hiện (0 xe, 0 sản lượng)
+  (roster || []).map(String).forEach((id) => id && ensureEx(id));
+
   // 3) Dựng kết quả
   const excavators = [];
   byEx.forEach((ex) => {
@@ -136,6 +142,7 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
       fromLocations: [...ex.fromLocations.values()], // điểm xúc (nơi máy xúc đang làm), theo báo chuyến
       vehicleCount: vehicles.length,
       activeCount: vehicles.filter((v) => v.status === "in_progress").length,
+      selfActive: workingSet.has(ex.id), // đang làm việc nhưng không phục vụ xe vận tải (vd. máy của Cơ khí Cầu đường)
       trips: ex.trips,
       cubicMeter: round(ex.cubicMeter),
       ton: round(ex.ton),

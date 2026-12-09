@@ -37,6 +37,11 @@ export function ExcavatorCard({ e, full }: { e: BoardExcavator; full?: boolean }
             <Box sx={{ display: 'flex', minHeight: 0, flex: 1 }}>
                 {/* Danh sách xe vận tải đang phục vụ */}
                 <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', py: 0.5 }}>
+                    {e.vehicles.length === 0 && (
+                        <Typography sx={{ fontFamily: SANS, fontSize: 12.5, color: p.muted, px: 1.25, py: 1 }}>
+                            {e.selfActive ? 'Máy đang làm việc theo lệnh, không phục vụ xe vận tải nào.' : 'Hôm nay máy chưa có lệnh gắn xe vận tải.'}
+                        </Typography>
+                    )}
                     {e.vehicles.map((v) => (
                         <Box key={v.id} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.25, fontFamily: SANS, fontSize: 12.5, color: p.ink }}>
                             <StatusDot status={v.status} />

@@ -6,6 +6,7 @@ const Order = require("../models/Order");
 const Report = require("../models/Report");
 const Device = require("../models/Device");
 const DeviceModel = require("../models/DeviceModel");
+const DeviceType = require("../models/DeviceType");
 const Location = require("../models/Location");
 const Material = require("../models/material");
 require("../models/Department"); // populate("department") cần mô hình đã đăng ký, không phụ thuộc thứ tự nạp route
@@ -18,6 +19,8 @@ const { buildExcavatorBoard } = require("../services/excavatorBoard");
 
 // Loại vật liệu nghiệm thu: Material.acceptedProduct = "Đất" | "Than" (config ACCEPTED_PRODUCT)
 const KIND_OF = { "Đất": "land", "Than": "coal" };
+// Máy thanh lý (đơn vị "Thanh Lý Xe Máy") không còn làm việc → không đưa vào danh sách máy xúc luôn hiện
+const RETIRED_RE = /thanh\s*l[ýy]/i;
 const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
 const isIdLike = (v) => v != null && (v._bsontype === "ObjectId" || (typeof v === "string" && OBJECT_ID_RE.test(v)));
 const todayVN = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -39,6 +42,17 @@ router.get("/excavators", verifyToken, async (req, res) => {
       .select("status device excavator location")
       .lean();
 
+    // Danh sách máy xúc của mọi đơn vị (loại thiết bị có chữ "máy xúc"): hiện cả khi hôm nay chưa có lệnh gắn xe
+    const excTypes = (await DeviceType.find({ name: /máy xúc/i }).select("_id").lean()).map((t) => t._id);
+    const rosterDocs = excTypes.length ? await Device.find({ category: { $in: excTypes } }).select("code name department").populate("department", "code name").lean() : [];
+    const rosterIds = rosterDocs.filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || "")))).map((d) => String(d._id));
+    // Máy xúc tự làm việc (nằm ở ô "thiết bị" của lệnh đang chạy, không phục vụ xe nào) — vd. máy của Cơ khí Cầu đường
+    const working = new Set();
+    if (rosterIds.length) {
+      const selfOrders = await Order.find({ workingDate: { $gte: start, $lt: end }, status: "in_progress", device: { $in: rosterIds } }).select("device").lean();
+      selfOrders.forEach((o) => (o.device || []).forEach((d) => rosterIds.includes(String(d)) && working.add(String(d))));
+    }
+
     const orderIds = orders.map((o) => o._id);
     const reports = orderIds.length
       ? await Report.find({ orderId: { $in: orderIds } })
@@ -47,7 +61,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
       : [];
 
     // Thiết bị + điểm đổ liên quan (một lần truy vấn mỗi loại)
-    const devIds = new Set();
+    const devIds = new Set(rosterIds);
     const locIds = new Set();
     orders.forEach((o) => {
       (o.device || []).forEach((d) => devIds.add(String(d)));
@@ -83,7 +97,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
     const matDocs = matIds.length ? await Material.find({ _id: { $in: matIds } }).select("acceptedProduct").lean() : [];
     const materials = new Map(matDocs.map((m) => [String(m._id), KIND_OF[m.acceptedProduct] || "other"]));
 
-    const board = buildExcavatorBoard({ orders, reports, devices, locations, materials, department });
+    const board = buildExcavatorBoard({ orders, reports, devices, locations, materials, roster: rosterIds, working, department });
     res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng bảng điều hành máy xúc", err);
