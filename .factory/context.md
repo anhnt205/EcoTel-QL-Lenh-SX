@@ -1293,3 +1293,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 ## #546 (2026-12-09) 6883: đổi 90 dòng Khai thác Nomin.PA → Nomin. (chủ dự án duyệt "Đổi sang Nomin.")
 - Đổi cả cargo_type_id (352→202) và cargo_group_id (53→52); phân loại không đổi. Sao lưu: gdata ~/tk-fixes/kt_nomin_pa_90_truoc_doi_20261209.csv. Khởi động lại tk_backend để so khớp lại (SQL trực tiếp không phát sự kiện, cache Đối chiếu không tự mới).
 - Kết quả: 37 dòng khớp. 53 chưa khớp: 36 không có chuyến Vận tải (P19. 01–03/12); 5 khác nơi nhận tải (02/12: KT 10.ĐCS, VT 10.ĐCS.PA); 12 phiếu 07/12 P10. Khai thác thiếu Nơi nhận tải + Tầng xúc (VT: 13-1.NCS/.PA, tầng 30).
+
+## #547 (2026-12-09) 6883: đổi 46 dòng chuyến còn dùng mã cũ + xoá 32 dòng Tỷ trọng của mã đã ẩn (chủ dự án yêu cầu)
+- Khai thác Đ.UOT.PA (31), D.UOT.C6 (11) → D.UOT; Vận tải B.TRON.CN.PA.cũ (2) → B.TRON.CN, DBTron.CN.PA (2) → DBTron.CN. Không còn chuyến nào dùng mã đã ẩn. Sao lưu: gdata ~/tk-fixes/chuyen_46_ma_cu_truoc_doi_20261209.csv. Restart tk_backend 10:48 để so khớp: 1 dòng khớp, 45 chưa.
+- Xoá hẳn 32 dòng density_parameters (còn 88 dòng / 88 mã). Sao lưu đủ cột: gdata ~/tk-fixes/ty_trong_32_ma_cu_truoc_xoa_20261209.csv.
+- Còn 7 dòng model_periods (Mô hình) gắn mã đã ẩn — chưa xoá (chưa được yêu cầu).
