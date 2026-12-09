@@ -24,6 +24,7 @@ import {
   MenuList,
   ListItemIcon,
 } from "@mui/material";
+import AddShortcutButton from "../components/AddShortcutButton";
 import {
   Work,
   People,
@@ -313,6 +314,7 @@ export default function Header() {
                           </Badge>
                         </IconButton>
                       </Tooltip>
+                      <AddShortcutButton />
                       <ButtonBase
                         onClick={(e) => setAvatarAnchorEl(e.currentTarget)}
                         sx={{
@@ -570,6 +572,7 @@ export default function Header() {
               </Badge>
             </IconButton>
           </Tooltip>
+          <AddShortcutButton />
           <Box
             sx={{ width: "1px", height: 30, bgcolor: alpha(HDR_FG, 0.28) }}
           />
@@ -803,6 +806,7 @@ export default function Header() {
                   </Badge>
                 </IconButton>
               </Tooltip>
+              <AddShortcutButton color={HDR_BLUE} />
               <Box sx={{ width: "1px", height: 34, bgcolor: "#dbe2ec" }} />
               <Tooltip title="Tài khoản">
                 <ButtonBase
