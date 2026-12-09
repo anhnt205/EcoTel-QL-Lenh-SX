@@ -15,8 +15,28 @@ export interface AutoCredentials {
   password: string;
 }
 
+// Tài khoản quản trị `admin` (chủ dự án 2026-12-09): mỗi phần mềm bên kia có mật khẩu admin riêng, không phải 123456.
+// Mật khẩu đã đổi thì bên kia báo "Không tự đăng nhập được" và cho đăng nhập bằng tay (AutoLoginGate).
+export const ADMIN_USERNAME = "admin";
+const ADMIN_PASSWORDS = { thongke: "tcs@2025", thietbi: "admin" } as const;
+export type AutoTarget = keyof typeof ADMIN_PASSWORDS;
+
+export interface AutoUser {
+  username?: unknown;
+  salaryCode?: unknown;
+}
+
+/** Mở phần mềm đích bằng tài khoản người đang dùng: admin → admin của bên kia; người khác → thẻ lương (Thiết bị) / tên đăng nhập (Thống kê) + 123456. */
+export function openForUser(target: AutoTarget, baseUrl: string, user: AutoUser | null | undefined, win: Window = window): void {
+  if (String(user?.username ?? "").trim().toLowerCase() === ADMIN_USERNAME) {
+    openWithAutoLogin(baseUrl, ADMIN_USERNAME, win, ADMIN_PASSWORDS[target]);
+    return;
+  }
+  openWithAutoLogin(baseUrl, target === "thietbi" ? user?.salaryCode : user?.username, win);
+}
+
 /** Bên GỬI: mở phần mềm đích ở tab mới, kèm tự đăng nhập. Không có tên đăng nhập thì mở thường như trước. */
-export function openWithAutoLogin(baseUrl: string, username: unknown, win: Window = window): void {
+export function openWithAutoLogin(baseUrl: string, username: unknown, win: Window = window, password: string = DEFAULT_PASSWORD): void {
   const name = String(username ?? "").trim();
   if (!name) {
     win.open(baseUrl, "_blank", "noopener,noreferrer");
@@ -34,7 +54,7 @@ export function openWithAutoLogin(baseUrl: string, username: unknown, win: Windo
   const onMessage = (e: MessageEvent) => {
     if (e.origin !== url.origin || e.source !== child || e.data?.type !== MSG_READY) return;
     cleanup(); // chỉ gửi đúng một lần
-    child?.postMessage({ type: MSG_LOGIN, username: name, password: DEFAULT_PASSWORD }, url.origin);
+    child?.postMessage({ type: MSG_LOGIN, username: name, password }, url.origin);
   };
 
   win.addEventListener("message", onMessage);

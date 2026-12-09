@@ -135,8 +135,8 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   if (allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
   if (SHOW_THONGKE_LINK)
-    entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: () => openThongKe(user?.username) });
-  entries.push({ key: "thietbi-ext", text: "Quản lý thiết bị", icon: <Wrench size={ICON} />, path: THIETBI_URL, external: () => openThietBi(user?.salaryCode) });
+    entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: () => openThongKe(user) });
+  entries.push({ key: "thietbi-ext", text: "Quản lý thiết bị", icon: <Wrench size={ICON} />, path: THIETBI_URL, external: () => openThietBi(user) });
   if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 

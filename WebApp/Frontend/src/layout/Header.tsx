@@ -467,7 +467,7 @@ export default function Header() {
                   <ListItem
                     button
                     onClick={() => {
-                      openThongKe(user?.username);
+                      openThongKe(user);
                       setDrawerOpen(false);
                     }}
                   >
@@ -482,7 +482,7 @@ export default function Header() {
                   <ListItem
                     button
                     onClick={() => {
-                      openThietBi(user?.salaryCode);
+                      openThietBi(user);
                       setDrawerOpen(false);
                     }}
                   >
@@ -755,7 +755,7 @@ export default function Header() {
               startIcon={<ChartColumn size={20} style={{ color: "inherit" }} />}
               endIcon={<OpenInNew sx={{ fontSize: "14px !important", opacity: 0.7 }} />}
               sx={navBtnSx(false)}
-              onClick={() => openThongKe(user?.username)}
+              onClick={() => openThongKe(user)}
             >
               Thống kê sản lượng
             </Button>
@@ -766,7 +766,7 @@ export default function Header() {
               startIcon={<Wrench size={20} style={{ color: "inherit" }} />}
               endIcon={<OpenInNew sx={{ fontSize: "14px !important", opacity: 0.7 }} />}
               sx={navBtnSx(false)}
-              onClick={() => openThietBi(user?.salaryCode)}
+              onClick={() => openThietBi(user)}
             >
               Quản lý thiết bị
             </Button>
