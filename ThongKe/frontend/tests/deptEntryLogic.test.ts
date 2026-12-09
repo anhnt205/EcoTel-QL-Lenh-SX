@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CO_KHI_CONFIG, ENTRY_CONFIGS, KHOAN_CONFIG, SANG_TUYEN_CONFIG, type EntryConfig } from "../src/modules/deptentry/entryConfigs";
+import { CO_KHI_CONFIG, ENTRY_CONFIGS, ENTRY_TYPE_KEY, KHOAN_CONFIG, SANG_TUYEN_CONFIG, listConfigOf, variantConfigOf, type EntryConfig } from "../src/modules/deptentry/entryConfigs";
 import {
   asCopy,
   buildColumns,
@@ -29,7 +29,22 @@ import {
 
 // 2026-12-09 — Nhập liệu phân xưởng: logic thuần (cấu hình → cột, dòng nhập ↔ payload máy chủ, kiểm dòng, đọc dòng Excel)
 
-const cfg = SANG_TUYEN_CONFIG;
+// cấu hình mẫu một loại (độc lập với trường thật của các màn, để test logic chung không phải sửa mỗi khi đổi trường)
+const cfg: EntryConfig = {
+  slug: "sang-tuyen",
+  name: "Mẫu",
+  title: "T",
+  tableTitle: "T",
+  filePrefix: "mau",
+  route: "/x",
+  resource: "entry-sang-tuyen",
+  fields: [
+    { key: "vehicleNo", label: "Số xe", type: "select", source: "vehicles" },
+    { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes" },
+    { key: "receivingPoint", label: "Nơi nhận tải", type: "select", source: "receivingPoints" },
+    { key: "weightTon", label: "Khối lượng (tấn)", type: "number" },
+  ],
+};
 const ctx: RowCtx = {
   shifts: [
     { value: "1", label: "Ca 1" },
@@ -48,8 +63,39 @@ const okRow = () => newRow(cfg, { year: "2026", month: "12", day: "9", shift: "1
 
 describe("cấu hình nhập liệu phân xưởng", () => {
   it("3 cấu hình hợp lệ: khoá trường không trùng / không trùng cột cố định, ô chọn có nguồn", () => {
-    for (const c of ENTRY_CONFIGS) expect(configProblems(c), c.slug).toEqual([]);
+    for (const c of ENTRY_CONFIGS) {
+      expect(configProblems(listConfigOf(c)), c.slug).toEqual([]);
+      for (const v of c.variants ?? []) expect(configProblems(variantConfigOf(c, v.label)), `${c.slug}/${v.id}`).toEqual([]);
+    }
     expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi"]);
+  });
+
+  it("Sàng tuyển tiêu thụ: loại 'Nhập chuyển tải' đúng thứ tự trường chủ dự án chốt, nguồn danh mục đúng", () => {
+    const v = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
+    expect(v.fields.map((f) => f.label)).toEqual([
+      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Khu vực xúc", "Vị trí xuất", "Vị trí nhập",
+      "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập", "Trừ vơi (m3)", "KL qua cân/TĐ (tấn)",
+    ]);
+    const src = Object.fromEntries(v.fields.filter((f) => f.source).map((f) => [f.key, f.source]));
+    expect(src).toMatchObject({ fromPoint: "receivingPoints", toPoint: "unloadingPoints", excavator: "excavators", vehicleNo: "vehicles" });
+    expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
+    expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập than sản xuất & SPNT"]);
+  });
+
+  it("màn nhiều loại: danh sách = cột 'Loại nhập' + hợp trường (không trùng khoá); biểu từng loại có khoá lưu riêng và ghi tên loại vào data", () => {
+    const list = listConfigOf(SANG_TUYEN_CONFIG);
+    expect(list).toBe(listConfigOf(SANG_TUYEN_CONFIG)); // ổn định → bảng không dựng lại
+    expect(list.fields[0]).toMatchObject({ key: ENTRY_TYPE_KEY, label: "Loại nhập" });
+    const keys = list.fields.map((f) => f.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(list.fields.every((f) => !f.required)).toBe(true);
+    const v1 = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
+    const v2 = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than sản xuất & SPNT");
+    expect(v1.storeKey).not.toBe(v2.storeKey);
+    expect(variantConfigOf(SANG_TUYEN_CONFIG, "không có")).toBe(v1); // tên lạ → loại đầu
+    const row = newRow(v1, { year: "2026", month: "12", day: "9", shift: "1", tripCount: "3", weighedTon: "10,5" });
+    expect(rowToPayload(v1, row, { shifts: ctx.shifts, opts: {} }, 5).data).toEqual({ [ENTRY_TYPE_KEY]: "Nhập chuyển tải", tripCount: 3, weighedTon: 10.5 });
+    expect(variantConfigOf(KHOAN_CONFIG)).toBe(KHOAN_CONFIG); // màn một loại giữ nguyên
   });
 
   it("slug / route / resource khớp thoả thuận với backend và không trùng nhau", () => {

@@ -46,6 +46,19 @@ export interface EntryField {
   defaultHidden?: boolean;
 }
 
+/**
+ * Một LOẠI NHẬP của màn (vd Sàng tuyển tiêu thụ: "Nhập chuyển tải" / "Nhập than sản xuất & SPNT"): bấm Thêm mới → chọn loại → biểu
+ * hiện đúng trường của loại đó. Mọi loại lưu chung bảng của màn, phân biệt bằng `data.entryType` (= `label`); danh sách hiện cột "Loại nhập"
+ * và hợp các trường của mọi loại. Đổi trường của một loại = chỉ sửa `fields` của loại đó.
+ */
+export interface EntryVariant {
+  /** mã ngắn (chỉ chữ/số/gạch ngang) — dùng đặt khoá bản nháp / cỡ cột của riêng loại; đặt một lần rồi đừng đổi */
+  id: string;
+  /** tên loại — hiện ở lựa chọn khi Thêm mới, cột "Loại nhập" và ĐƯỢC LƯU vào dữ liệu: đổi tên = bản ghi cũ mất liên kết loại */
+  label: string;
+  fields: EntryField[];
+}
+
 export interface EntryConfig {
   /** khớp đúng slug của API `/dept-entries/{slug}` */
   slug: string;
@@ -62,6 +75,12 @@ export interface EntryConfig {
   /** resource phân quyền (khớp PermissionResources phía máy chủ) */
   resource: string;
   fields: EntryField[];
+  /** màn có nhiều loại nhập (xem EntryVariant); `fields` của màn khi đó được SINH ra (hợp các loại) — xem listConfigOf */
+  variants?: EntryVariant[];
+  /** chỉ có ở cấu hình SINH cho một loại (variantConfigOf): tên loại đang nhập */
+  variantLabel?: string;
+  /** khoá lưu bản nháp / cỡ cột trên trình duyệt (mặc định = slug) — loại nhập có khoá riêng */
+  storeKey?: string;
 }
 
 /** Khoá cột cố định — trường cấu hình không được trùng. */
@@ -75,12 +94,38 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
   filePrefix: "Bao-cao-sang-tuyen-tieu-thu",
   route: ROUTES.DATA_ENTRY.SANG_TUYEN,
   resource: "entry-sang-tuyen",
-  // trường tạm — chủ dự án sẽ gửi danh sách thật
-  fields: [
-    { key: "vehicleNo", label: "Số xe", type: "select", source: "vehicles", width: 120 },
-    { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
-    { key: "receivingPoint", label: "Nơi nhận tải", type: "select", source: "receivingPoints", width: 150 },
-    { key: "weightTon", label: "Khối lượng (tấn)", type: "number", width: 110 },
+  fields: [], // sinh từ `variants` (listConfigOf) — không sửa ở đây
+  variants: [
+    {
+      // 2026-12-09, chủ dự án chốt thứ tự: Năm, Tháng, Ngày, Ca, Máy xúc, Chủng loại hàng, Số xe, Số chuyến, Khu vực xúc, Vị trí xuất
+      // (danh mục Nơi nhận tải), Vị trí nhập (danh mục Nơi dỡ tải), Nhóm kho xuất, Nhóm kho nhập, Tầng nhập, Trừ vơi (m3), KL qua cân/TĐ (tấn).
+      // "Nhóm kho xuất/nhập" tạm là ô gõ chữ (chưa rõ lấy từ danh mục nào); "Tầng nhập" tạm là ô gõ chữ.
+      id: "chuyen-tai",
+      label: "Nhập chuyển tải",
+      fields: [
+        { key: "excavator", label: "Máy xúc", type: "select", source: "excavators", width: 130 },
+        { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
+        { key: "vehicleNo", label: "Số xe", type: "select", source: "vehicles", width: 120 },
+        { key: "tripCount", label: "Số chuyến", type: "number", width: 90 },
+        { key: "excavationArea", label: "Khu vực xúc", type: "select", source: "excavationAreas", width: 140 },
+        { key: "fromPoint", label: "Vị trí xuất", type: "select", source: "receivingPoints", width: 160 },
+        { key: "toPoint", label: "Vị trí nhập", type: "select", source: "unloadingPoints", width: 160 },
+        { key: "fromWarehouseGroup", label: "Nhóm kho xuất", type: "text", width: 140 },
+        { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "text", width: 140 },
+        { key: "toFloor", label: "Tầng nhập", type: "text", width: 100 },
+        { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
+        { key: "weighedTon", label: "KL qua cân/TĐ (tấn)", type: "number", width: 150 },
+      ],
+    },
+    {
+      // trường TẠM — chủ dự án sẽ gửi danh sách thật của loại này
+      id: "than-sx-spnt",
+      label: "Nhập than sản xuất & SPNT",
+      fields: [
+        { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
+        { key: "weightTon", label: "Khối lượng (tấn)", type: "number", width: 120 },
+      ],
+    },
   ],
 };
 
@@ -116,6 +161,47 @@ export const CO_KHI_CONFIG: EntryConfig = {
     { key: "hours", label: "Số giờ", type: "number", width: 90 },
   ],
 };
+
+/** Khoá dữ liệu lưu tên loại nhập. */
+export const ENTRY_TYPE_KEY = "entryType";
+
+const listCache = new WeakMap<EntryConfig, EntryConfig>();
+const variantCache = new Map<string, EntryConfig>();
+
+/**
+ * Cấu hình để HIỂN THỊ DANH SÁCH / Excel: màn không có loại nhập → chính nó; có → thêm cột "Loại nhập" + hợp các trường của mọi loại
+ * (trùng khoá giữ lần đầu; "bắt buộc" bỏ vì mỗi loại bắt buộc khác nhau — kiểm theo từng loại). Kết quả được nhớ để React không dựng lại.
+ */
+export function listConfigOf(config: EntryConfig): EntryConfig {
+  if (!config.variants?.length) return config;
+  const hit = listCache.get(config);
+  if (hit) return hit;
+  const seen = new Set<string>([ENTRY_TYPE_KEY]);
+  const fields: EntryField[] = [{ key: ENTRY_TYPE_KEY, label: "Loại nhập", type: "select", options: config.variants.map((v) => v.label), width: 190 }];
+  for (const v of config.variants) {
+    for (const f of v.fields) {
+      if (seen.has(f.key)) continue;
+      seen.add(f.key);
+      fields.push({ ...f, required: false });
+    }
+  }
+  const out: EntryConfig = { ...config, fields };
+  listCache.set(config, out);
+  return out;
+}
+
+/** Cấu hình của MỘT loại nhập (cho biểu Tạo mới / Sửa). Không có loại tên đó → loại đầu tiên. */
+export function variantConfigOf(config: EntryConfig, label?: string | null): EntryConfig {
+  const vs = config.variants ?? [];
+  const v = vs.find((x) => x.label === label) ?? vs[0];
+  if (!v) return config;
+  const key = `${config.slug}|${v.id}`;
+  const hit = variantCache.get(key);
+  if (hit && hit.fields === v.fields) return hit;
+  const out: EntryConfig = { ...config, variants: undefined, variantLabel: v.label, storeKey: `${config.slug}-${v.id}`, fields: v.fields };
+  variantCache.set(key, out);
+  return out;
+}
 
 /** Mọi màn nhập liệu phân xưởng — thứ tự = thứ tự menu. Thêm màn mới: thêm cấu hình + route + resource quyền. */
 export const ENTRY_CONFIGS: EntryConfig[] = [SANG_TUYEN_CONFIG, KHOAN_CONFIG, CO_KHI_CONFIG];

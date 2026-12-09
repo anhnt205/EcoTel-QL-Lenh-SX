@@ -26,7 +26,8 @@ import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader"
 import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
 import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
-import type { EntryConfig } from "./entryConfigs";
+import { ENTRY_TYPE_KEY, listConfigOf, variantConfigOf, type EntryConfig } from "./entryConfigs";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DeptEntryTable } from "./DeptEntryTable";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
@@ -46,11 +47,15 @@ const MAX_EDIT = 500;
 interface ModalState {
   mode: "add" | "edit";
   seed: DeptEntry[] | null;
+  /** loại nhập (màn nhiều loại) — null = màn một loại */
+  variant: string | null;
   /** đổi mỗi lần mở → dựng biểu mới */
   nonce: number;
 }
 
-export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config }) => {
+export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseConfig }) => {
+  // màn nhiều loại nhập: danh sách / Excel dùng cấu hình HỢP (thêm cột "Loại nhập"); biểu Tạo mới dùng cấu hình của từng loại
+  const config = listConfigOf(baseConfig);
   const qc = useQueryClient();
   const shiftAnchorRef = useComboboxAnchor();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -107,10 +112,35 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config }) => 
   // ── Biểu Tạo mới / Sửa / Sao chép ─────────────────────────────────────────────────────────────────────────────
   const [modal, setModal] = useState<ModalState | null>(null);
   const nonce = useRef(0);
-  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
-  const handleAddNew = () => openModal("add");
-  // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở
-  useDraftResume((k) => k === draftKeyOf(config.slug), () => openModal("add"));
+  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null, variant: string | null = null) =>
+    setModal({ mode, seed, variant, nonce: ++nonce.current });
+  const [chooser, setChooser] = useState(false);
+  // màn nhiều loại: Thêm mới → hỏi loại nhập trước
+  const handleAddNew = () => (config.variants?.length ? setChooser(true) : openModal("add"));
+  /** Loại nhập chung của các bản ghi (Sửa / Sao chép): null = màn một loại; undefined = lẫn nhiều loại (đã báo). */
+  const variantOfEntries = (list: DeptEntry[]): string | null | undefined => {
+    if (!config.variants?.length) return null;
+    const labels = new Set(list.map((e) => String(e.data?.[ENTRY_TYPE_KEY] ?? config.variants![0].label)));
+    if (labels.size > 1) {
+      toast.warning(`Các bản ghi đang chọn thuộc nhiều loại nhập (${[...labels].join(" / ")}) — chọn các bản ghi cùng một loại.`);
+      return undefined;
+    }
+    return [...labels][0];
+  };
+  // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở (màn nhiều loại: nháp riêng từng loại)
+  const draftKeys = useMemo(
+    () => (baseConfig.variants?.length ? baseConfig.variants.map((v) => ({ key: draftKeyOf(`${baseConfig.slug}-${v.id}`), label: v.label })) : [{ key: draftKeyOf(baseConfig.slug), label: null as string | null }]),
+    [baseConfig],
+  );
+  const resumeKey = useRef<string | null>(null);
+  useDraftResume(
+    (k) => {
+      const hit = draftKeys.some((d) => d.key === k);
+      if (hit) resumeKey.current = k;
+      return hit;
+    },
+    () => openModal("add", null, draftKeys.find((d) => d.key === resumeKey.current)?.label ?? null),
+  );
 
   /** Các bản ghi đang tick: dòng ở trang đang xem lấy từ `reports` (mới nhất), dòng ở trang khác tải theo mã. */
   const loadSelected = async (): Promise<DeptEntry[] | null> => {
@@ -139,11 +169,15 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config }) => 
   };
   const handleEdit = async () => {
     const list = await loadSelected();
-    if (list?.length) openModal("edit", list);
+    if (!list?.length) return;
+    const variant = variantOfEntries(list);
+    if (variant !== undefined) openModal("edit", list, variant);
   };
   const handleCopy = async () => {
     const list = await loadSelected();
-    if (list?.length) openModal("add", list);
+    if (!list?.length) return;
+    const variant = variantOfEntries(list);
+    if (variant !== undefined) openModal("add", list, variant);
   };
 
   const handleDelete = async () => {
@@ -326,7 +360,32 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config }) => 
         <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
       </div>
 
-      {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
+      {config.variants && (
+        <Dialog open={chooser} onOpenChange={setChooser}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Thêm mới — chọn loại nhập</DialogTitle>
+              <DialogDescription>Mỗi loại có bộ trường riêng.</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              {config.variants.map((v) => (
+                <Button
+                  key={v.id}
+                  variant="outline"
+                  className="h-11 justify-start text-sm font-semibold"
+                  onClick={() => {
+                    setChooser(false);
+                    openModal("add", null, v.label);
+                  }}
+                >
+                  {v.label}
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      {modal && <DeptEntryFlatModal key={modal.nonce} config={modal.variant ? variantConfigOf(config, modal.variant) : config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {ConfirmDialogComponent}
     </div>
   );

@@ -94,11 +94,11 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   // nút "Bản nháp" ở góc phải mở lại đúng biểu này; lưu thành công thì xoá nháp (lib/useDraft.tsx)
   const isBlank = useCallback((r: DeptRow) => !r._entryId && isBlankRow(config, r), [config]);
   const draft = useDraft<DeptRow[]>(
-    isEdit || isCopy ? null : draftKeyOf(config.slug),
+    isEdit || isCopy ? null : draftKeyOf(config.storeKey ?? config.slug),
     rows,
     !isEdit && !isCopy,
     (v) => v.every(isBlank),
-    { title: `Nhập liệu ${config.name}` },
+    { title: `Nhập liệu ${config.name}${config.variantLabel ? ` — ${config.variantLabel}` : ""}` },
     (d) => d.length && setRows(d),
   );
 
@@ -108,12 +108,12 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     [config, ctx],
   );
   // Nút "Hiển thị cột": nhớ theo máy; cột bắt buộc luôn hiện; ẩn sẵn các trường `defaultHidden` của cấu hình
-  const [hiddenCols, setHiddenCols] = useHiddenColumns(`tk.flatEntry.dept.${config.slug}.hiddenCols.v1`, defaultHiddenKeys(config));
+  const [hiddenCols, setHiddenCols] = useHiddenColumns(`tk.flatEntry.dept.${config.storeKey ?? config.slug}.hiddenCols.v1`, defaultHiddenKeys(config));
   const cols = useMemo(() => visibleColumns(allCols, hiddenCols), [allCols, hiddenCols]);
   const colByKey = useMemo(() => new Map(allCols.map((c) => [c.key, c])), [allCols]);
   // Độ rộng cột + chiều cao hàng (nhớ theo máy)
-  const colW = useFlatColumnWidths(`tk.flatEntry.dept.${config.slug}.colWidths.v1`);
-  const [rowDensity, setRowDensity] = useFlatRowDensity(`tk.flatEntry.dept.${config.slug}.rowDensity.v1`);
+  const colW = useFlatColumnWidths(`tk.flatEntry.dept.${config.storeKey ?? config.slug}.colWidths.v1`);
+  const [rowDensity, setRowDensity] = useFlatRowDensity(`tk.flatEntry.dept.${config.storeKey ?? config.slug}.rowDensity.v1`);
   const totalW = 44 + 70 + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
 
   // ── Lọc theo cột (A) ────────────────────────────────────────────────────────────────────────────────────────
@@ -442,7 +442,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
             </div>
             <div>
               <DialogTitle className="text-base font-bold">
-                {isEdit ? "Chỉnh sửa" : isCopy ? "Sao chép" : "Tạo mới"} nhập liệu {config.name.toLowerCase()}
+                {isEdit ? "Chỉnh sửa" : isCopy ? "Sao chép" : "Tạo mới"} nhập liệu {config.name.toLowerCase()}{config.variantLabel ? ` — ${config.variantLabel.toLowerCase()}` : ""}
               </DialogTitle>
               <p className="text-xs text-gray-500">Nhập nhiều dòng một lúc — mỗi dòng một bản ghi. Có thể dán nhiều ô / nhiều dòng từ Excel (Ctrl+V) vào bảng.</p>
             </div>

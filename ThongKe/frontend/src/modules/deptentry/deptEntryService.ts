@@ -2,7 +2,7 @@ import api from "@/config/api.config";
 import { loadXlsx } from "@/lib/xlsx";
 import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBook";
 import type { GridPage, GridRequest } from "@/modules/dataentry/shared/serverGrid";
-import type { EntryConfig } from "./entryConfigs";
+import { variantConfigOf, type EntryConfig } from "./entryConfigs";
 import {
   BULK_BATCH,
   EXPORT_MAX_ROWS,
@@ -156,12 +156,23 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
     const { row, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
     if (!any) return;
     const line = i + 2; // dòng 1 là tiêu đề
-    const problems = rowProblems(config, row, lookups.ctx);
+    // màn nhiều loại nhập: cột "Loại nhập" quyết định bộ trường để kiểm và lưu của từng dòng
+    let rowConfig = config;
+    if (config.variants?.length) {
+      const typed = (row.entryType ?? "").trim().toLowerCase();
+      const v = config.variants.find((x) => x.label.toLowerCase() === typed);
+      if (!v) {
+        errors.push(`Dòng ${line}: ${typed ? `Loại nhập «${row.entryType}» không có (chọn: ${config.variants.map((x) => x.label).join(" / ")})` : "thiếu Loại nhập"}`);
+        return;
+      }
+      rowConfig = variantConfigOf(config, v.label);
+    }
+    const problems = rowProblems(rowConfig, row, lookups.ctx);
     if (problems.length) {
       errors.push(`Dòng ${line}: ${problems.map((p) => p.msg).join("; ")}`);
       return;
     }
-    items.push({ line, payload: rowToPayload(config, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift)) });
+    items.push({ line, payload: rowToPayload(rowConfig, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift)) });
   });
   const filled = items.length + errors.length;
   if (filled > IMPORT_MAX_ROWS) return { rows: filled, created: 0, errors: [`File có ${filled.toLocaleString("vi-VN")} dòng — mỗi lần tải lên tối đa ${IMPORT_MAX_ROWS.toLocaleString("vi-VN")} dòng. Chia file rồi tải lên từng phần.`] };

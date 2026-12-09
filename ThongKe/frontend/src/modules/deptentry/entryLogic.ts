@@ -1,6 +1,6 @@
 import type { RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { canonicalOption, comboProblem, matchOption, normText, type MatchOpt } from "@/lib/optionMatch";
-import type { EntryConfig, EntryField, EntrySource } from "./entryConfigs";
+import { ENTRY_TYPE_KEY, type EntryConfig, type EntryField, type EntrySource } from "./entryConfigs";
 
 /**
  * LOGIC THUẦN (không React, không gọi máy chủ) của biểu nhập liệu phân xưởng — cấu hình → cột, dòng nhập ↔ payload máy chủ,
@@ -324,6 +324,7 @@ const codeOf = (opts: readonly MatchOpt[] | undefined, raw: string) => (opts?.le
  */
 export function rowToPayload(config: EntryConfig, r: DeptRow, ctx: RowCtx, shiftId: number | undefined, forUpdate = false): DeptPayload {
   const data: Record<string, unknown> = {};
+  if (config.variantLabel) data[ENTRY_TYPE_KEY] = config.variantLabel; // loại nhập (màn nhiều loại)
   for (const f of config.fields) {
     const raw = (r[f.key] ?? "").trim();
     let v: unknown = null;
