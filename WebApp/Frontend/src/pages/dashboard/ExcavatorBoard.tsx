@@ -134,7 +134,7 @@ function ExcavatorCard({ e }: { e: BoardExcavator }) {
 }
 
 /** Khung một bảng: đầu bảng (tên + số liệu tóm tắt) và phần thân. */
-function BoardPanel({ title, right, maxHeight, children }: { title: string; right?: React.ReactNode; maxHeight?: number; children: React.ReactNode }) {
+function BoardPanel({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
     const { p } = useOverviewTheme();
     return (
         <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, overflow: 'hidden', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -142,27 +142,41 @@ function BoardPanel({ title, right, maxHeight, children }: { title: string; righ
                 <Typography sx={{ fontFamily: SANS, fontWeight: 700, fontSize: 14, color: p.ink, flex: 1, minWidth: 0 }} noWrap>{title}</Typography>
                 {right && <Typography sx={{ fontFamily: SANS, fontSize: 12, color: p.soft, whiteSpace: 'nowrap' }}>{right}</Typography>}
             </Box>
-            <Box sx={{ overflowY: 'auto', maxHeight, py: 0.5 }}>{children}</Box>
+            {/* thân bảng chiếm hết chỗ còn lại của khung, dài hơn thì cuộn trong khung → các bảng cùng hàng luôn bằng nhau */}
+            <Box sx={{ overflowY: 'auto', flex: 1, minHeight: 0, py: 0.5 }}>{children}</Box>
         </Box>
     );
 }
 
-const TABLE_ROW = { display: 'grid', alignItems: 'baseline', columnGap: 1.5, px: 1.25, py: 0.35, fontFamily: SANS, fontSize: 12.5 } as const;
+const TABLE_ROW = { display: 'grid', alignItems: 'center', columnGap: 1.5, px: 1.25, py: 0.35, fontFamily: SANS, fontSize: 12.5 } as const;
+
+/** Thanh tỉ lệ nhỏ (so với giá trị lớn nhất trong bảng) — lấp chỗ trống giữa các cột, giúp so nhanh bằng mắt. */
+function ShareBar({ value, max }: { value: number; max: number }) {
+    const { p } = useOverviewTheme();
+    const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+    return (
+        <Box sx={{ height: 6, borderRadius: 3, bgcolor: p.track, overflow: 'hidden' }}>
+            <Box sx={{ width: `${pct}%`, height: '100%', bgcolor: p.accent, opacity: 0.75 }} />
+        </Box>
+    );
+}
 
 /** Bảng "Máy xúc": máy xúc (sản lượng) : số lượng xe (điểm đổ). */
 function ExcavatorTable({ rows }: { rows: BoardExcavator[] }) {
     const { p } = useOverviewTheme();
-    const cols = 'minmax(90px, 1fr) 80px 56px minmax(0, 1.6fr)';
+    const cols = 'minmax(110px, 0.9fr) minmax(60px, 1fr) 84px 52px minmax(0, 1.5fr)';
+    const max = Math.max(0, ...rows.map((e) => e.cubicMeter));
     return (
-        <BoardPanel title="Máy xúc" right={`${rows.length} máy`} maxHeight={230}>
+        <BoardPanel title="Máy xúc" right={`${rows.length} máy`}>
             <Box sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11 }}>
-                <span>Máy xúc</span><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Số xe</Box><span>Điểm đổ</span>
+                <span>Máy xúc</span><span /><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Số xe</Box><span>Điểm đổ</span>
             </Box>
             {rows.map((e) => (
                 <Box key={e.id} sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.ink }}>
                     <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 700 }} title={e.model || undefined}>
                         {e.code}{e.model && <Box component="span" sx={{ fontWeight: 400, color: p.muted, ml: 0.75 }}>{e.model}</Box>}
                     </Typography>
+                    <ShareBar value={e.cubicMeter} max={max} />
                     <Box component="span" sx={{ textAlign: 'right', fontWeight: 700 }}>{fmt(e.cubicMeter, 0)} <Box component="span" sx={{ fontWeight: 400, color: p.muted, fontSize: 11 }}>m³</Box></Box>
                     <Box component="span" sx={{ textAlign: 'right' }}>{e.vehicleCount}</Box>
                     <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', color: p.soft }} title={e.locations.join(', ') || undefined}>
@@ -177,16 +191,18 @@ function ExcavatorTable({ rows }: { rows: BoardExcavator[] }) {
 /** Bảng "Xe vận tải": chủng loại xe : số lượng – sản lượng chạy được. */
 function VehicleTypeTable({ rows }: { rows: VehicleTypeRow[] }) {
     const { p } = useOverviewTheme();
-    const cols = 'minmax(0, 1fr) 56px 120px';
+    const cols = 'minmax(110px, 0.9fr) minmax(60px, 1fr) 64px 84px';
     const total = rows.reduce((s, r) => s + r.count, 0);
+    const max = Math.max(0, ...rows.map((r) => r.cubicMeter));
     return (
-        <BoardPanel title="Xe vận tải" right={`${total} xe`} maxHeight={230}>
+        <BoardPanel title="Xe vận tải" right={`${total} xe`}>
             <Box sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.muted, fontSize: 11 }}>
-                <span>Chủng loại xe</span><Box component="span" sx={{ textAlign: 'right' }}>Số lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box>
+                <span>Chủng loại xe</span><span /><Box component="span" sx={{ textAlign: 'right' }}>Số lượng</Box><Box component="span" sx={{ textAlign: 'right' }}>Sản lượng</Box>
             </Box>
             {rows.map((r) => (
                 <Box key={r.model} sx={{ ...TABLE_ROW, gridTemplateColumns: cols, color: p.ink }}>
                     <Typography noWrap component="span" sx={{ fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 700 }}>{r.model}</Typography>
+                    <ShareBar value={r.cubicMeter} max={max} />
                     <Box component="span" sx={{ textAlign: 'right' }}>{r.count}</Box>
                     <Box component="span" sx={{ textAlign: 'right', fontWeight: 700 }}>
                         {fmt(r.cubicMeter, 0)} <Box component="span" sx={{ fontWeight: 400, color: p.muted, fontSize: 11 }}>m³</Box>
@@ -312,7 +328,7 @@ export default function ExcavatorBoard() {
             </Box>
 
             {/* Lưới thẻ máy xúc */}
-            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5 }}>
+            <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', pr: 0.5, display: 'flex', flexDirection: 'column' }}>
                 {board.isLoading && <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.muted, p: 2 }}>Đang tải bảng điều hành…</Typography>}
                 {board.isError && !data && (
                     <Typography sx={{ fontFamily: SANS, fontSize: 13, color: p.order[3], p: 2 }}>
@@ -327,14 +343,26 @@ export default function ExcavatorBoard() {
                     </Typography>
                 )}
                 {data && shown.length > 0 && (
-                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                        {/* Trên cùng: bảng Máy xúc và bảng Xe vận tải */}
-                        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'minmax(0,3fr) minmax(0,2fr)' }, alignItems: 'start' }}>
+                    <Box sx={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        {/* Trên cùng: bảng Máy xúc và bảng Xe vận tải — hai bảng cùng rộng, cùng cao */}
+                        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2, minmax(0,1fr))' }, height: { xs: 'auto', md: 'clamp(210px, 30vh, 300px)' }, flex: 'none' }}>
                             <ExcavatorTable rows={shown} />
                             <VehicleTypeTable rows={vehicleRows} />
                         </Box>
-                        {/* Bên dưới: mỗi đơn vị một bảng, xếp từ trái qua phải (Khai thác, STTT, Khoan…) */}
-                        <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', alignItems: 'start' }}>
+                        {/* Bên dưới: mỗi đơn vị một bảng, xếp từ trái qua phải (Khai thác, STTT, Khoan…); cùng cao, chiếm hết chỗ còn lại.
+                            Bảng nhiều máy hơn thì rộng hơn một chút để các cột nhìn cân. */}
+                        <Box
+                            sx={{
+                                display: 'grid',
+                                gap: 1,
+                                flex: '1 1 auto',
+                                minHeight: 260,
+                                gridTemplateColumns: {
+                                    xs: 'minmax(0,1fr)',
+                                    md: groups.length <= 4 ? groups.map((g) => `minmax(0, ${1 + Math.min(1, g.excavators.length / 12)}fr)`).join(' ') : 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
+                                },
+                            }}
+                        >
                             {groups.map((g) => <UnitPanel key={g.key || 'none'} group={g} />)}
                         </Box>
                     </Box>
