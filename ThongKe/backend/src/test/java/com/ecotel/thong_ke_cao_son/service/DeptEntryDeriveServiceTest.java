@@ -72,6 +72,7 @@ class DeptEntryDeriveServiceTest {
         assertThat(r.densityQa()).isEqualByComparingTo("1.40");
         assertThat(r.densityNoQa()).isEqualByComparingTo("1.30");
         assertThat(r.totalTonQa()).isEqualByComparingTo("100");
+        assertThat(r.loadTt()).isEqualByComparingTo("17.5"); // Mô hình 12.5 × Tỷ trọng (QA) 1.40
         assertThat(r.totalM3()).isNull(); // hàng THAN: Tổng m3 để trống như Vận tải
         assertThat(r.warnings()).containsExactly("canh bao");
     }

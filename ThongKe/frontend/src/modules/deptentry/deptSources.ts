@@ -56,7 +56,7 @@ export interface DeptLookups {
 
 export function buildLookups(config: EntryConfig, rawShifts: masterData.ShiftApiItem[], data: Partial<Record<EntrySource, Item[]>>, ready: boolean): DeptLookups {
   const sources: Partial<Record<EntrySource, Opt[]>> = {};
-  for (const s of sourcesOf(config)) sources[s] = optionsOf(data[s] ?? []);
+  for (const s of sourcesOf(config)) sources[s] = optionsOf(data[s] ?? [], s === "cargoTypes");
   return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts) }, ready, derive: deriveMapsOf(config, data as never) };
 }
 

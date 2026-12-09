@@ -106,7 +106,7 @@ interface CodeNameLike {
   vehicleNumber?: string | null;
 }
 /** GIÁ TRỊ = MÃ (không có mã thì số xe / tên), NHÃN = "mã - tên". Trùng giá trị chỉ giữ mục đầu. */
-export function optionsOf(items: CodeNameLike[]): Opt[] {
+export function optionsOf(items: CodeNameLike[], alwaysCodeName = false): Opt[] {
   const seen = new Set<string>();
   const out: Opt[] = [];
   for (const it of items) {
@@ -115,7 +115,8 @@ export function optionsOf(items: CodeNameLike[]): Opt[] {
     const value = code || (it.vehicleNumber ?? "").trim() || name;
     if (!value || seen.has(value)) continue;
     seen.add(value);
-    out.push({ value, label: name && name !== value ? `${value} - ${name}` : value });
+    // alwaysCodeName (Chủng loại hàng, 2026-12-10 chủ dự án: "cứ hiện mã - tên, kể cả trùng"): có tên là LUÔN "mã - tên", kể cả mã trùng tên
+    out.push({ value, label: name && (alwaysCodeName || name !== value) ? `${value} - ${name}` : value });
   }
   return out;
 }
@@ -214,7 +215,7 @@ export function overrideDerived(config: EntryConfig, maps: DeriveMaps, row: Dept
 
 // ── Ô tính ở máy chủ (EntryField.computed) ──────────────────────────────────────────────────────────────────────
 /** Khoá các ô máy chủ tính — trùng tên với trường của DeptDeriveResult ở máy chủ. */
-export const COMPUTED_KEYS = ["model", "densityQa", "densityNoQa", "totalM3", "totalTonQa"] as const;
+export const COMPUTED_KEYS = ["model", "densityQa", "densityNoQa", "totalM3", "totalTonQa", "loadTt"] as const;
 export const hasComputed = (config: EntryConfig) => config.fields.some((f) => f.computed);
 
 /** Yêu cầu tính của một dòng (khớp DeptDeriveItem ở máy chủ). Số chuyến / Trừ vơi không đọc được thì bỏ. */

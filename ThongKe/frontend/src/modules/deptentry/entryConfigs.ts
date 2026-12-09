@@ -136,7 +136,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "densityNoQa", label: "Tỷ trọng (Không QA)", type: "number", width: 150, computed: true },
         { key: "totalM3", label: "Tổng m3", type: "number", width: 110, computed: true },
         { key: "totalTonQa", label: "Tổng tấn (QA)", type: "number", width: 130, computed: true },
-        { key: "loadTt", label: "Trọng tải TT", type: "number", width: 120 },
+        { key: "loadTt", label: "Trọng tải TT", type: "number", width: 120, computed: true }, // = Mô hình × Tỷ trọng (2026-12-10)
         { key: "vehicleDept", label: "ĐVQL xe", type: "text", width: 120, deriveFrom: { field: "vehicleNo", link: "departmentName" } },
         { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 120, deriveFrom: { field: "excavator", link: "departmentName" } },
       ],

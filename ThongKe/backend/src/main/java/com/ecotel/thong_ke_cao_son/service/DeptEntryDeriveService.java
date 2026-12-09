@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -70,12 +71,13 @@ public class DeptEntryDeriveService {
             Optional<DensityParameter> dp = cargo == null ? Optional.empty()
                     : cache.get("dp|" + cargo.getId() + "|" + areaId + "|" + it.reportDate(),
                             () -> densityService.findEffective(cargo.getId(), areaId, it.reportDate()));
-            out.add(new DeptDeriveResult(
-                    m.getModel(),
-                    dp.map(DensityParameter::getDensityWet).orElse(null),
-                    dp.map(DensityParameter::getDensityDry).orElse(null),
-                    m.getTotalM3(),
-                    m.getTotalTon(),
+            BigDecimal qa = dp.map(DensityParameter::getDensityWet).orElse(null);
+            BigDecimal noQa = dp.map(DensityParameter::getDensityDry).orElse(null);
+            // 2026-12-10 (chủ dự án: "Trọng tải TT = mô hình * tỷ trọng"): dùng Tỷ trọng (QA), trống thì Không QA — cùng quy tắc tỷ trọng của Vận tải
+            BigDecimal density = qa != null ? qa : noQa;
+            BigDecimal loadTt = m.getModel() == null || density == null ? null
+                    : m.getModel().multiply(density).setScale(3, java.math.RoundingMode.HALF_UP);
+            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), loadTt,
                     List.copyOf(m.getWarnings())));
         }
         return out;

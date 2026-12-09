@@ -169,17 +169,24 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(hasComputed(v)).toBe(true);
     expect(hasComputed(KHOAN_CONFIG)).toBe(false);
     const flags = Object.fromEntries(buildColumns(v).map((c) => [c.key, !!c.derived]));
-    expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: false, tripCount: false, deductM3: false });
+    expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: true, tripCount: false, deductM3: false });
     const r = newRow(v, { year: "2026", month: "12", day: "10", cargoType: "THAN-A", vehicleNo: "473", tripCount: "8", deductM3: "3,5" });
     expect(deriveRequestOf(r)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5 });
     expect(deriveSigOf(newRow(v, {}))).toBe(""); // dòng trống: không gọi máy chủ
     const sig = deriveSigOf(r);
     expect(deriveSigOf({ ...r, model: "99", note: "x" })).toBe(sig); // ô đầu ra / ghi chú không đổi chữ ký
     expect(deriveSigOf({ ...r, tripCount: "9" })).not.toBe(sig);
-    const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100 });
-    expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100" });
-    expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100 })).toBe(filled); // không đổi → cùng đối tượng
+    const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100, loadTt: 17.5 });
+    expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100", loadTt: "17.5" });
+    expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100, loadTt: 17.5 })).toBe(filled); // không đổi → cùng đối tượng
     expect(applyComputed(v, filled, undefined)).toMatchObject({ model: "", totalTonQa: "" });
+  });
+
+  it("ô Chủng loại hàng luôn hiện «mã - tên» kể cả mã trùng tên; nguồn khác vẫn gộp khi trùng", () => {
+    const items = [{ code: "Nomin.", name: "Đất nổ mìn" }, { code: "Dat da lan B43", name: "Dat da lan B43" }];
+    expect(optionsOf(items, true).map((o) => o.label)).toEqual(["Nomin. - Đất nổ mìn", "Dat da lan B43 - Dat da lan B43"]);
+    expect(optionsOf(items).map((o) => o.label)).toEqual(["Nomin. - Đất nổ mìn", "Dat da lan B43"]);
+    expect(optionsOf(items, true).map((o) => o.value)).toEqual(["Nomin.", "Dat da lan B43"]); // giá trị lưu vẫn là mã
   });
 
   it("slug / route / resource khớp thoả thuận với backend và không trùng nhau", () => {
