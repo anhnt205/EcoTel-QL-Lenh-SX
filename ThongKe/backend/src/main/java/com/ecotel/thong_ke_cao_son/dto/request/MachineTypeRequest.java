@@ -17,5 +17,7 @@ public class MachineTypeRequest {
     @NotBlank(message = "Tên chủng loại máy là bắt buộc")
     String name;
 
+    java.math.BigDecimal fuelNormFactor;
+
     String note;
 }

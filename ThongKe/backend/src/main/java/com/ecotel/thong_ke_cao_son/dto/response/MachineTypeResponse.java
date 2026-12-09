@@ -14,6 +14,7 @@ public class MachineTypeResponse {
     Long id;
     String code;
     String name;
+    java.math.BigDecimal fuelNormFactor;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

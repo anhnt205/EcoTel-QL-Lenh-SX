@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Fuel, Plus, Trash2, X } from "lucide-react";
+import { Copy, Fuel, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ComboboxInput } from "@/components/ui/combobox-input";
+import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
+import { FlatColumnToggle, useHiddenColumns, visibleColumns, type ToggleCol } from "@/modules/dataentry/components/FlatColumnToggle";
+import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, useFlatColumnWidths, useFlatRowDensity } from "@/modules/dataentry/components/FlatTableLayout";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
@@ -27,6 +31,26 @@ interface Row {
   received: string;
   end: string;
 }
+
+/**
+ * Cột của bảng (2026-12-09, chủ dự án: rà soát biểu Tạo mới phải đủ lọc cột / điền-chép cột & dòng / chỉnh độ rộng-chiều cao /
+ * ẩn-hiện cột). `req` = cột bắt buộc, luôn hiện (không ẩn được). `fill` = có menu "⋯" điền cả cột; `copyTo` = chép cả cột sang
+ * các cột cùng loại (chỉ 3 cột nhiên liệu — các cột còn lại mỗi cột một nguồn danh sách riêng nên chỉ "điền").
+ */
+type FuelCol = ToggleCol & { w: number; fill?: boolean; copyTo?: string[]; auto?: boolean };
+const FUEL_KEYS = ["begin", "received", "end"];
+const FUEL_COLS: FuelCol[] = [
+  { key: "year", label: "Năm", w: 74, req: true, fill: true },
+  { key: "month", label: "Tháng", w: 62, req: true, fill: true },
+  { key: "day", label: "Ngày", w: 62, req: true, fill: true },
+  { key: "shift", label: "Ca", w: 76, req: true, fill: true },
+  { key: "excavator", label: "Máy xúc", w: 150, req: true, fill: true },
+  { key: "badge", label: "Thẻ lương", w: 190, fill: true },
+  { key: "begin", label: "NL tồn đầu (lít)", w: 110, fill: true, copyTo: FUEL_KEYS },
+  { key: "received", label: "NL lĩnh (lít)", w: 100, fill: true, copyTo: FUEL_KEYS },
+  { key: "end", label: "NL tồn cuối (lít)", w: 110, fill: true, copyTo: FUEL_KEYS },
+  { key: "used", label: "NL sử dụng (lít)", w: 110, auto: true },
+];
 
 const num = (s: string): number | null | "bad" => {
   const t = s.trim().replace(/\s/g, "").replace(",", ".");
@@ -92,6 +116,40 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
   };
   const rowFilter = useFlatRowFilter(rows, cellText, (r) => String(r.key));
   const fh = (key: string, label: string) => <FlatFilterButton filter={rowFilter} colKey={key} title={label} container={scrollRef} />;
+
+  // ── Ẩn/hiện cột, độ rộng cột, chiều cao hàng (nhớ theo máy) — cùng bộ với hai biểu nhập Vận tải/Khai thác
+  const [hiddenCols, setHiddenCols] = useHiddenColumns("tk.flatEntry.miningFuel.hiddenCols.v1");
+  const cols = useMemo(() => visibleColumns(FUEL_COLS, hiddenCols), [hiddenCols]);
+  const colW = useFlatColumnWidths("tk.flatEntry.miningFuel.colWidths.v1");
+  const [rowDensity, setRowDensity] = useFlatRowDensity("tk.flatEntry.miningFuel.rowDensity.v1");
+  const ACTION_W = 70;
+  const totalW = 44 + ACTION_W + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
+
+  // ── Điền cả cột / sao chép cả cột (menu "⋯" ở tiêu đề — components/table/ColumnFillMenu, hàm thuần ở lib/columnFill) ──
+  // Đang lọc thì chỉ tác động các dòng ĐANG HIỆN (giống các biểu Danh mục). Ô nguồn = ô đang đứng, không có thì dòng đầu có giá trị.
+  const { focusedRow, onFocusCapture } = useFocusedRow();
+  const colLabel = (key: string) => FUEL_COLS.find((c) => c.key === key)?.label ?? key;
+  const fillColumn = (key: string) => {
+    const get = (r: Row) => r[key as keyof Row] as string;
+    const src = pickSourceRow(rows, focusedRow.current, (r) => !rowFilter.isHidden(r) && isFilled(get(r)));
+    if (src < 0) return void toast.error(`Chưa có ô nào của cột "${colLabel(key)}" có giá trị để điền.`);
+    const v = get(rows[src]);
+    setRows((p) => p.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [key]: v })));
+    toast.success(`Đã điền cả cột "${colLabel(key)}" theo dòng ${src + 1}.`);
+  };
+  const copyColumn = (srcKey: string, dstKey: string) => {
+    setRows((p) => p.map((r) => (rowFilter.isHidden(r) ? r : { ...r, [dstKey]: r[srcKey as keyof Row] })));
+    toast.success(`Đã chép cột "${colLabel(srcKey)}" sang cột "${colLabel(dstKey)}".`);
+  };
+  /** Nhân đôi dòng: bản sao nằm ngay dưới, chép đủ nội dung (người dùng sửa tiếp máy xúc / số liệu). */
+  const copyRow = (key: number) =>
+    setRows((p) => {
+      const i = p.findIndex((r) => r.key === key);
+      if (i < 0) return p;
+      const next = [...p];
+      next.splice(i + 1, 0, { ...p[i], key: seq.current++ });
+      return next;
+    });
 
   const lookups = useMemo(() => {
     const shiftId = (v: string) => {
@@ -182,7 +240,14 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
           </button>
         </div>
 
-        <div ref={scrollRef} className="flex-1 overflow-auto px-5 py-4">
+        <div className="flex min-h-0 flex-1 flex-col">
+        {/* thanh công cụ: ẩn/hiện cột + chiều cao hàng / độ rộng cột (cùng nút với biểu nhập Vận tải/Khai thác) */}
+        <div className="flex shrink-0 items-center justify-end gap-2 px-5 pt-3">
+          <FlatColumnToggle cols={FUEL_COLS} hidden={hiddenCols} onChange={setHiddenCols} />
+          <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
+        </div>
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto px-5 py-4">
+          <FlatLayoutStyle />
           {draft.pending && (
             <DraftBanner
               savedAt={draft.pending.savedAt}
@@ -199,48 +264,74 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
               <FlatFilterStatus filter={rowFilter} total={rows.length} />
             </div>
           )}
-          <table className="w-full min-w-[1000px] border-collapse text-xs">
+          <table
+            className={`border-collapse text-xs ${colW.custom ? "" : "w-full"} ${flatDensityClass(rowDensity)}`}
+            style={{ minWidth: colW.custom ? totalW : 1000, width: colW.custom ? totalW : undefined }}
+          >
             <thead className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
               <tr>
                 <th className={th} style={{ width: 44 }}>STT</th>
-                <th className={th} style={{ width: 74 }}>Năm *{fh("year", "Năm")}</th>
-                <th className={th} style={{ width: 62 }}>Tháng *{fh("month", "Tháng")}</th>
-                <th className={th} style={{ width: 62 }}>Ngày *{fh("day", "Ngày")}</th>
-                <th className={th} style={{ width: 76 }}>Ca *{fh("shift", "Ca")}</th>
-                <th className={th} style={{ width: 150 }}>Máy xúc *{fh("excavator", "Máy xúc")}</th>
-                <th className={th} style={{ width: 190 }}>Thẻ lương{fh("badge", "Thẻ lương")}</th>
-                <th className={th} style={{ width: 110 }}>NL tồn đầu (lít){fh("begin", "NL tồn đầu (lít)")}</th>
-                <th className={th} style={{ width: 100 }}>NL lĩnh (lít){fh("received", "NL lĩnh (lít)")}</th>
-                <th className={th} style={{ width: 110 }}>NL tồn cuối (lít){fh("end", "NL tồn cuối (lít)")}</th>
-                <th className={`${th} bg-gray-200/70 dark:bg-gray-700`} style={{ width: 110 }}>NL sử dụng (lít){fh("used", "NL sử dụng (lít)")}</th>
-                <th className={th} style={{ width: 44 }} />
+                <th className={th} style={{ width: ACTION_W }} />
+                {cols.map((c) => (
+                  <th key={c.key} className={`${th} relative ${c.auto ? "bg-gray-200/70 dark:bg-gray-700" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                    <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
+                    {c.label}{c.req ? " *" : ""}
+                    {c.fill && (
+                      <ColumnFillMenu
+                        label={c.label}
+                        onFill={() => fillColumn(c.key)}
+                        copyTargets={c.copyTo?.filter((k) => k !== c.key && cols.some((x) => x.key === k)).map((k) => ({ key: k, label: colLabel(k) }))}
+                        onCopyTo={(k) => copyColumn(c.key, k)}
+                      />
+                    )}
+                    {fh(c.key, c.label)}
+                  </th>
+                ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody onFocusCapture={onFocusCapture}>
               {rows.map((r, i) => rowFilter.isHidden(r, i) ? null : (
-                <tr key={r.key}>
+                <tr key={r.key} data-r={i}>
                   <td className={`${td} text-center text-gray-500`}>{i + 1}</td>
-                  <td className={td}><input className={cell} inputMode="numeric" value={r.year} onChange={(e) => set(r.key, { year: e.target.value })} /></td>
-                  <td className={td}><input className={cell} inputMode="numeric" value={r.month} onChange={(e) => set(r.key, { month: e.target.value })} /></td>
-                  <td className={td}><input className={cell} inputMode="numeric" value={r.day} onChange={(e) => set(r.key, { day: e.target.value })} /></td>
-                  <td className={td}>
-                    <select className={cell} value={r.shift} onChange={(e) => set(r.key, { shift: e.target.value })}>
-                      {md.shiftOptions.map((o) => (
-                        <option key={o.value} value={o.value}>{o.label}</option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>
-                  <td className={td}><ComboboxInput options={operatorOpts} value={r.badge} onChange={(v) => set(r.key, { badge: v })} placeholder="Thẻ lương" className="h-8 text-xs" /></td>
-                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.begin} onChange={(e) => set(r.key, { begin: e.target.value })} /></td>
-                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.received} onChange={(e) => set(r.key, { received: e.target.value })} /></td>
-                  <td className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r.end} onChange={(e) => set(r.key, { end: e.target.value })} /></td>
-                  <td className={`${td} bg-gray-50 text-right font-semibold dark:bg-gray-800/60`}>{used(r)}</td>
+                  {/* nút dòng ngay sau STT (giống biểu Vận tải/Khai thác): nhân đôi dòng + xoá dòng */}
                   <td className={`${td} text-center`}>
-                    <button type="button" title="Xoá dòng" onClick={() => setRows((p) => (p.length <= 1 ? [blank()] : p.filter((x) => x.key !== r.key)))} className="rounded p-1 text-red-600 hover:bg-red-50">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="flex items-center justify-center gap-1">
+                      <button type="button" title="Nhân đôi dòng (thêm dòng mới bên dưới, chép nội dung)" onClick={() => copyRow(r.key)} className="rounded p-1 text-blue-700 hover:bg-blue-100">
+                        <Copy className="h-3.5 w-3.5" />
+                      </button>
+                      <button type="button" title="Xoá dòng" onClick={() => setRows((p) => (p.length <= 1 ? [blank()] : p.filter((x) => x.key !== r.key)))} className="rounded p-1 text-red-600 hover:bg-red-50">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
+                  {cols.map((c) => {
+                    switch (c.key) {
+                      case "year":
+                      case "month":
+                      case "day":
+                        return <td key={c.key} className={td}><input className={cell} inputMode="numeric" value={r[c.key]} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
+                      case "shift":
+                        return (
+                          <td key={c.key} className={td}>
+                            <select className={cell} value={r.shift} onChange={(e) => set(r.key, { shift: e.target.value })}>
+                              {md.shiftOptions.map((o) => (
+                                <option key={o.value} value={o.value}>{o.label}</option>
+                              ))}
+                            </select>
+                          </td>
+                        );
+                      case "excavator":
+                        return <td key={c.key} className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>;
+                      case "badge":
+                        return <td key={c.key} className={td}><ComboboxInput options={operatorOpts} value={r.badge} onChange={(v) => set(r.key, { badge: v })} placeholder="Thẻ lương" className="h-8 text-xs" /></td>;
+                      case "begin":
+                      case "received":
+                      case "end":
+                        return <td key={c.key} className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r[c.key]} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
+                      default:
+                        return <td key={c.key} className={`${td} bg-gray-50 text-right font-semibold dark:bg-gray-800/60`}>{used(r)}</td>;
+                    }
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -248,6 +339,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
           <Button variant="ghost" size="sm" onClick={addRow} className="mt-3 gap-1.5 text-sm text-blue-700 hover:bg-blue-50 dark:text-blue-400">
             <Plus className="h-4 w-4" /> Thêm dòng
           </Button>
+        </div>
         </div>
 
         <div className="flex justify-end gap-3 border-t border-gray-200 px-5 py-4 dark:border-gray-800">

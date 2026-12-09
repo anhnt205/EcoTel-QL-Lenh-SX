@@ -3,8 +3,8 @@ import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { toast } from "sonner";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import DIcon from "../design/DIcon";
-import { ColResizer, TableLayoutButton, useTableLayout } from "../design/tableLayout";
-import ViewGrid, { ColumnsMenuButton, type ViewColumn } from "../design/ViewGrid";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "../design/tableLayout";
+import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
@@ -88,6 +88,8 @@ const DENSITY_COLS = [
   { key: "wet", label: "Tỷ trọng (QA)" },
   { key: "note", label: "Ghi chú" },
 ];
+/** Cột được phép ẩn ở bảng NHẬP (không bắt buộc, không định danh) — xem `hid`. */
+const DENSITY_HIDEABLE = new Set(["name", "group", "spnt", "ttl", "note"]);
 const DENSITY_VIEW_COLS: ViewColumn[] = DENSITY_COLS.map((c) => ({
   ...c,
   align: c.key === "dry" || c.key === "wet" ? "right" : "left",
@@ -842,7 +844,9 @@ export function DensityAddModal({
         : "Chọn năm, khu vực xúc và các mã chủng loại hàng — bảng tự điền, chỉ cần gõ tỷ trọng";
 
   const mixedAreas = new Set(groups.map((g) => g.areaId ?? null)).size > 1;
-  const hid = (k: string) => k !== "time" && layout.hidden.has(k);
+  // 2026-12-09: ô "Hiển thị cột" chuẩn (ColumnToggleButton) — chỉ cột KHÔNG bắt buộc/không định danh được ẩn (ẩn không xoá dữ liệu;
+  // kiểm tra/lưu vẫn chạy mọi cột). Không cho ẩn: Thời gian, Mã chủng loại hàng, 2 cột Tỷ trọng (bắt buộc nhập ít nhất một).
+  const hid = (k: string) => DENSITY_HIDEABLE.has(k) && layout.hidden.has(k);
   const shownWidth = cols.reduce((s, c) => (hid(c.key) ? s : s + layout.widthOf(c.key)), 0);
 
   return (
@@ -987,7 +991,7 @@ export function DensityAddModal({
                     <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
                   </button>
                 )}
-                <ColumnsMenuButton layout={layout} columns={cols.filter((c) => c.key !== "time")} />
+                <ColumnToggleButton layout={layout} columns={cols.filter((c) => DENSITY_HIDEABLE.has(c.key))} />
                 <TableLayoutButton layout={layout} columns={cols} />
                 <FlatFilterStatus filter={rowFilter} total={viewRows.length} />
               </div>

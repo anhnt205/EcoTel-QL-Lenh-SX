@@ -31,6 +31,7 @@ export const API = {
     RECEIVING_POINTS: "/receiving-points",
     UNLOADING_POINTS: "/unloading-points",
     PICKUP_POINTS: "/pickup-points",
+    DRILLING_POINTS: "/drilling-points",
   },
   RECONCILIATION: {
     SEARCH: "/reconciliation",

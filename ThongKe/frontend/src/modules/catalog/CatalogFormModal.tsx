@@ -15,6 +15,9 @@ import type { CatalogConfig, CatalogField } from "./types";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "./design/tableLayout";
+// style của nút "Hiển thị bảng/cột" + cửa sổ chỉnh (`.tkc .btn`, `.tkc .layout-pop`…) — modal này nằm ngoài `.tkc` nên bọc riêng ở thanh công cụ
+import "@/styles/catalog-design.css";
 
 type Row = Record<string, string>;
 
@@ -155,6 +158,37 @@ export function CatalogFormModal({
       setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
     } else jumpToRowEl(tableWrapRef.current, id);
   };
+
+  // Hiển thị bảng nhập (kéo cột, kiểu cột, chiều cao hàng, ẩn/hiện cột) — nhớ theo từng danh mục trên trình duyệt
+  const fieldCols = useMemo(() => fields.map((f) => ({ key: f.key, label: f.label + (f.required ? " *" : "") })), [fields]);
+  // Cột bắt buộc (*) và cột mã/định danh KHÔNG được ẩn — chỉ các cột còn lại vào danh sách "Hiển thị cột"
+  const hideableCols = useMemo(
+    () => fields.filter((f) => !f.required && f.key !== codeField).map((f) => ({ key: f.key, label: f.label })),
+    [fields, codeField],
+  );
+  const layout = useTableLayout(
+    `catalogform:${config.basePath}`,
+    fieldCols,
+    [] as Row[],
+    () => "",
+    (k) => {
+      const w = fields.find((f) => f.key === k)?.width?.match(/\[(\d+)px\]/)?.[1];
+      return w ? Number(w) + 20 : 160;
+    },
+  );
+  // Ẩn cột chỉ ẩn khỏi màn hình (tiêu đề + từng ô); dữ liệu đã nhập, kiểm tra và lưu vẫn chạy trên MỌI cột (`fields`)
+  const visibleFields = useMemo(() => {
+    const canHide = new Set(hideableCols.map((c) => c.key));
+    return fields.filter((f) => !(canHide.has(f.key) && layout.hidden.has(f.key)));
+  }, [fields, hideableCols, layout.hidden]);
+  const shownWidth = visibleFields.reduce((s, f) => s + layout.widthOf(f.key), 0);
+  // Chiều cao hàng: CSS của kiểu này chỉ áp trong `.tkc-modal-overlay` nên modal Tailwind này tự đặt theo kiểu đang chọn
+  const rowSizeClass =
+    layout.rowPreset === "compact"
+      ? "[&_td]:py-0.5! [&_td_input]:h-7!"
+      : layout.rowPreset === "tall"
+        ? "[&_td]:py-3! [&_td_input]:h-12!"
+        : "";
 
   // Nạp lại dữ liệu mỗi lần mở
   useEffect(() => {
@@ -438,16 +472,32 @@ export function CatalogFormModal({
               onDiscard={draft.discard}
             />
           )}
-          {!isEdit && (
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                Tổng số{" "}
-                <span className="font-semibold text-blue-700 dark:text-blue-400">
-                  {config.nounPhrase}: {rows.length}
-                </span>
-              </p>
-              <FlatFilterStatus filter={rowFilter} total={rows.length} />
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            {!isEdit && (
+              <>
+                <p className="text-sm text-gray-600 dark:text-gray-400">
+                  Tổng số{" "}
+                  <span className="font-semibold text-blue-700 dark:text-blue-400">
+                    {config.nounPhrase}: {rows.length}
+                  </span>
+                </p>
+                <FlatFilterStatus filter={rowFilter} total={rows.length} />
+              </>
+            )}
+            {/* Hiển thị bảng (độ rộng cột / chiều cao hàng) + Hiển thị cột: bọc `.tkc` (đã bỏ nền/đệm) để dùng đúng style nút + cửa sổ chỉnh của màn danh mục */}
+            <div
+              className="tkc ml-auto"
+              style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "none", padding: 0, minHeight: 0 }}
+            >
+              <TableLayoutButton layout={layout} columns={fieldCols} />
+              {hideableCols.length > 0 && <ColumnToggleButton layout={layout} columns={hideableCols} />}
             </div>
+          </div>
+          {/* ẩn cột nào thì báo để người dùng không tưởng mất dữ liệu */}
+          {visibleFields.length < fields.length && (
+            <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
+              Đang ẩn {fields.length - visibleFields.length} cột (dữ liệu đã nhập vẫn được kiểm tra và lưu) — bấm biểu tượng cột để hiện lại.
+            </p>
           )}
 
           {rowErrors.list.length > 0 && (
@@ -456,8 +506,21 @@ export function CatalogFormModal({
             </div>
           )}
 
-          <div ref={tableWrapRef} className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-            <table className="w-full min-w-[720px] border-collapse text-sm">
+          <div
+            ref={tableWrapRef}
+            className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 [&_.col-resizer]:absolute [&_.col-resizer]:top-0 [&_.col-resizer]:-right-1 [&_.col-resizer]:bottom-0 [&_.col-resizer]:z-[6] [&_.col-resizer]:w-[9px] [&_.col-resizer]:cursor-col-resize [&_.col-resizer]:after:absolute [&_.col-resizer]:after:top-[22%] [&_.col-resizer]:after:bottom-[22%] [&_.col-resizer]:after:left-1 [&_.col-resizer]:after:w-0.5 [&_.col-resizer]:after:rounded [&_.col-resizer]:after:bg-gray-300 [&_.col-resizer]:after:content-[''] [&_.col-resizer:hover]:after:bg-blue-500"
+          >
+            <table
+              className={`border-collapse text-sm ${layout.tableClass} ${rowSizeClass}`}
+              style={{ tableLayout: "fixed", width: 48 + (isEdit ? 0 : 64) + shownWidth, minWidth: 0 }}
+            >
+              <colgroup>
+                <col style={{ width: 48 }} />
+                {!isEdit && <col style={{ width: 64 }} />}
+                {visibleFields.map((f) => (
+                  <col key={f.key} style={{ width: layout.widthOf(f.key) }} />
+                ))}
+              </colgroup>
               <thead>
                 <tr className="bg-gray-100 dark:bg-gray-900 text-left text-sm font-bold text-gray-800 dark:text-gray-100">
                   <th className="w-12 border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5 text-center">
@@ -467,10 +530,10 @@ export function CatalogFormModal({
                   {!isEdit && (
                     <th className="w-16 border-b border-r border-gray-200 dark:border-gray-700" />
                   )}
-                  {fields.map((f) => (
+                  {visibleFields.map((f) => (
                     <th
                       key={f.key}
-                      className={`border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5 ${f.width ?? ""}`}
+                      className="relative border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5"
                     >
                       {f.label}
                       {f.required && <span className="text-red-500"> *</span>}
@@ -479,10 +542,11 @@ export function CatalogFormModal({
                         <ColumnFillMenu
                           label={f.label}
                           onFill={() => fillColumn(f)}
-                          copyTargets={fields.filter((x) => x.key !== f.key && sameKind(f, x)).map((x) => ({ key: x.key, label: x.label }))}
+                          copyTargets={visibleFields.filter((x) => x.key !== f.key && sameKind(f, x)).map((x) => ({ key: x.key, label: x.label }))}
                           onCopyTo={(k) => copyColumn(f, k)}
                         />
                       )}
+                      <ColResizer colKey={f.key} layout={layout} />
                     </th>
                   ))}
                 </tr>
@@ -526,7 +590,7 @@ export function CatalogFormModal({
                           </div>
                         </td>
                       )}
-                      {fields.map((f) => {
+                      {visibleFields.map((f) => {
                         const ep = rowErrors.cellProps(rid, f.key);
                         return (
                           <td

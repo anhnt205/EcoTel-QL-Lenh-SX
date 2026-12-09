@@ -37,6 +37,7 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Nơi nhận tải", to: ROUTES.DANH_MUC.NOI_NHAN_TAI },
       { label: "Nơi dỡ tải", to: ROUTES.DANH_MUC.NOI_DO_TAI },
       { label: "Nơi chất tải", to: ROUTES.DANH_MUC.NOI_CHAT_TAI },
+      { label: "Vị trí khoan", to: ROUTES.DANH_MUC.VI_TRI_KHOAN },
       { label: "Khu vực xúc", to: ROUTES.DANH_MUC.KHU_VUC_XUC },
     ],
   },

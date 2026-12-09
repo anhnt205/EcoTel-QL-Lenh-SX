@@ -40,6 +40,10 @@ public class MachineType {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** Hệ số định mức nhiên liệu (2026-12-09, chủ dự án: "với chủng loại máy khoan thêm trường nhập Hệ số định mức nhiên liệu") — nhập cho chủng loại máy khoan; trống = chưa khai. */
+    @Column(name = "fuel_norm_factor", precision = 19, scale = 6)
+    private java.math.BigDecimal fuelNormFactor;
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

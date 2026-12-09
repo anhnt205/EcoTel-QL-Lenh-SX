@@ -953,10 +953,15 @@ export function SurveyStandardAddModal({
           : `Có thể thêm nhiều dòng ${variant.title} và lưu một lần`;
 
   /** Ô tiêu đề của một cột lá (kèm tay nắm kéo độ rộng); `rowSpan` = 2 với cột đứng một mình, 1 với cột con của nhóm. */
-  const hid = (k: string) => layout.hidden.has(k);
   const earthKeys = ["earthM3", "earthDesignVolume", "earthDeviation", "earthTon", "earthHaulDistance", "earthBulkDensity", "earthTkm"];
   const coalKeys = ["coalM3", "coalBulkDensity", "coalTon", "coalDesignVolume", "coalDeviation", "coalHaulDistance", "coalTkm"];
   const keyKeys = ["seamGroup", "benchGroup", "excavator", "mudMark", "excavationArea", "suffix"];
+  // Sáu ô ghép khoá + cột Khoá là cột BẮT BUỘC / định danh → KHÔNG cho ẩn (nút "Hiển thị cột" chỉ liệt kê cột số liệu + Ghi chú).
+  // Ẩn cột chỉ che hiển thị, không xoá dữ liệu đã nhập; kiểm tra và lưu vẫn chạy trên mọi cột.
+  const lockedKeys = [...keyKeys, "key"];
+  const toggleCols = editCols.filter((c) => !lockedKeys.includes(c.key));
+  const effHidden = new Set([...layout.hidden].filter((k) => !lockedKeys.includes(k)));
+  const hid = (k: string) => effHidden.has(k);
 
   // ── Menu "⋯" ở tiêu đề cột: điền cả cột theo ô đang chọn / chép cả cột sang cột khác ──
   // Ô gõ (Nhóm tầng, các ô số liệu, Ghi chú) chép qua lại được; mỗi ô chọn (Nhóm vỉa, Máy xúc…) có danh mục riêng nên chỉ điền.
@@ -1119,7 +1124,7 @@ export function SurveyStandardAddModal({
                 Nhập liệu thông minh (Ảnh/Excel)
               </button>
             )}
-            <ColumnsMenuButton layout={layout} columns={editCols} />
+            <ColumnsMenuButton layout={layout} columns={toggleCols} />
             <TableLayoutButton layout={layout} columns={editCols} />
             <FlatFilterStatus filter={rowFilter} total={entries.length} />
           </div>
@@ -1181,7 +1186,7 @@ export function SurveyStandardAddModal({
                     suffixes={suffixes}
                     readOnly={isReadOnly}
                     lockRows={mode === "edit"}
-                    hidden={layout.hidden}
+                    hidden={effHidden}
                     hasCoal={variant.hasCoal}
                     canRemove={entries.length > 1}
                     onRemove={() => removeEntry(e.id)}

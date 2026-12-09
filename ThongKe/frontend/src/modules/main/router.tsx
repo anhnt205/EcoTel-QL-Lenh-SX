@@ -40,6 +40,7 @@ const ExcavationAreasPage = lazy(() => import("@/modules/catalog/pages/Excavatio
 const ReceivingPointsPage = lazy(() => import("@/modules/catalog/pages/ReceivingPoints"));
 const UnloadingPointsPage = lazy(() => import("@/modules/catalog/pages/UnloadingPoints"));
 const PickupPointsPage = lazy(() => import("@/modules/catalog/pages/PickupPoints"));
+const DrillingPointsPage = lazy(() => import("@/modules/catalog/pages/DrillingPoints"));
 const CargoTypesCatalogPage = lazy(() => import("@/modules/catalog/pages/CargoTypesCatalog"));
 const CargoGroupsCatalogPage = lazy(() => import("@/modules/catalog/pages/CargoGroupsCatalog"));
 const ClassificationsPage = lazy(() => import("@/modules/catalog/pages/Classifications"));
@@ -214,6 +215,14 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <PickupPointsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.VI_TRI_KHOAN}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <DrillingPointsPage />
           </Suspense>
         }
       />

@@ -30,7 +30,7 @@ public final class PermissionResources {
             "excavation-reports", "transport-reports", "reconciliation",
             "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
             "density-parameters", "device-production-attributes", "excavation-areas",
-            "matrix-catalogs", "model-periods", "pickup-points", "production",
+            "matrix-catalogs", "model-periods", "pickup-points", "drilling-points", "production",
             "receiving-points", "report-periods", "seam-groups", "survey-standards",
             "ttl-clh-items", "unloading-points", "vehicle-category-classes",
             "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",

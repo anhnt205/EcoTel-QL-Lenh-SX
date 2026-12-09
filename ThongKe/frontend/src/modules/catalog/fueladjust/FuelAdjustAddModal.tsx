@@ -7,8 +7,7 @@ import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
-import { ColResizer, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
-import { ColumnsMenuButton } from "../design/ViewGrid";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
 import type { CatalogField } from "../types";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
@@ -262,7 +261,10 @@ export function FuelAdjustAddModal({
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng, ẩn/hiện cột) — như các bảng nhập khác
   const faCols = useMemo(() => faColsFor(areaGroups), [areaGroups]);
   const layout = useTableLayout<Row>("popup:fuel-adjust", faCols, rows, (r, k) => (k === "vehicle" ? r.vehicleCode : ""), (k) => FA_FLOOR[k.split(".").pop() ?? k] ?? 84, 48);
-  const hid = (k: string) => layout.hidden.has(k);
+  // 2026-12-09: ô "Hiển thị cột" chuẩn (ColumnToggleButton) — 3 cột khoá/bắt buộc (Chủng loại xe, Chất lượng, Phân loại) KHÔNG cho ẩn;
+  // chỉ ẩn được cột hệ số năm / các cột Tháng (ẩn không xoá dữ liệu; kiểm tra/lưu vẫn chạy mọi cột).
+  const faHideable = useMemo(() => faCols.filter((c) => !FA_KEY_COLS.includes(c.key)), [faCols]);
+  const hid = (k: string) => !FA_KEY_COLS.includes(k) && layout.hidden.has(k);
   const shownIn = (keys: string[]) => keys.filter((k) => !hid(k)).length;
   // danh sách Phân loại theo danh mục (chưa nạp xong/danh mục trống thì lùi về Đất/Than để form vẫn dùng được)
   const classOptionList: { code: string; value: string; label: string }[] = classOptionsRaw.length
@@ -688,7 +690,7 @@ export function FuelAdjustAddModal({
                 <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
               </button>
             )}
-            <ColumnsMenuButton layout={layout} columns={faCols} />
+            <ColumnToggleButton layout={layout} columns={faHideable} />
             <TableLayoutButton layout={layout} columns={faCols} />
             <FlatFilterStatus filter={rowFilter} total={rows.length} />
           </div>

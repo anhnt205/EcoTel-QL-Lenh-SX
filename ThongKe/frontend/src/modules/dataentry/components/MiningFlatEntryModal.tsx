@@ -39,6 +39,7 @@ import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "./FlatRowF
 import { stripLocation, uniqProblems, type RowErrors, type RowProblem } from "../shared/flatRowErrors.ts";
 import { ERROR_FILTER_KEY, FlatErrorPanel, useFlatRowErrors } from "./FlatRowErrors.tsx";
 import { ColumnOrderReset, useFlatColumnOrder } from "./FlatColumnOrder.tsx";
+import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, useFlatColumnWidths, useFlatRowDensity } from "./FlatTableLayout.tsx";
 import { miningTripKey, planDuplicates, updatedNote, useSavedTripIndex } from "../shared/savedTripDuplicates.ts";
 
 /** Lỗi tra danh mục khi dựng phiếu ("Số xe "…" không có trong danh mục") → cột (để tô đỏ ô) — 2026-12-04. */
@@ -372,7 +373,11 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
     const kinds = kindsKey ? kindsKey.split(",") : [];
     return visibleColumns(orderedCols, hiddenCols).filter((c) => !c.only || kinds.length === 0 || kinds.includes(c.only));
   }, [orderedCols, hiddenCols, kindsKey]);
-  const totalW = 44 + 70 + cols.reduce((n, c) => n + c.w, 0);
+  // 2026-12-09 (chủ dự án: rà soát biểu Tạo mới phải có ô điều chỉnh hàng/cột): kéo mép tiêu đề đổi độ rộng cột + chọn chiều cao
+  // hàng (FlatTableLayout.tsx). Chỉ GHI ĐÈ bề rộng hiển thị theo khoá cột — `cols`/thứ tự/ẩn cột/dán Excel không đổi.
+  const colW = useFlatColumnWidths("tk.flatEntry.mining.colWidths.v1");
+  const [rowDensity, setRowDensity] = useFlatRowDensity("tk.flatEntry.mining.rowDensity.v1");
+  const totalW = 44 + 70 + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
 
   // ── Tra id theo mã/tên ──────────────────────────────────────────────────────────────
   const idOf = (list: { id: number | string; code?: string | null; name: string }[], v: string) => {
@@ -1110,6 +1115,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 </Button>
                 <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
                 <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
+                <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
               </div>
             </div>
             <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
@@ -1120,7 +1126,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
               <datalist id="mdl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
               <datalist id="mdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
               <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
-                <table className="border-collapse text-xs" style={{ width: totalW, minWidth: totalW }}>
+                <FlatLayoutStyle />
+                <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: totalW, minWidth: totalW }}>
                   <thead className="sticky top-0 z-10">
                     <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
                       <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
@@ -1128,7 +1135,8 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                       </th>
                       <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
                       {cols.map((c, ci) => (
-                        <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} h-px px-1.5 py-1.5 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: c.w }}>
+                        <th key={c.key} {...colOrder.thProps(c.key, orderedKeys)} title="Kéo tiêu đề sang trái/phải để đổi thứ tự cột (lưu theo tài khoản)" className={`${bd} relative h-px px-1.5 py-1.5 text-left align-top ${c.kind === "auto" ? "bg-gray-200/70 dark:bg-gray-800" : ""} ${colOrder.thClass(c.key)}`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                          <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
 
                           {/* 2026-12-09 (chủ dự án: "các cột phễu lọc nhảy lung tung không thẳng hàng"): nút luôn ở hàng đáy của tiêu đề */}
                           <div className="flex h-full flex-col justify-between gap-1">

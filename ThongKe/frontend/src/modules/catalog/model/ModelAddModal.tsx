@@ -879,7 +879,10 @@ export function ModelAddModal({
             ? "Sao chép cả bảng mô hình của năm cũ — đổi ô Năm để dời toàn bộ ngày sang năm mới, chỉnh sửa rồi bấm Xác nhận để tạo."
         : "Chọn Năm, Mã chủng loại hàng và Số xe (hoặc thêm cả chủng loại xe) — bảng tự sinh dòng theo mã đã chọn, mỗi số xe là một cột; mỗi dòng tách được nhiều khoảng thời gian.";
 
-  const hid = (k: string) => k !== "time" && layout.hidden.has(k);
+  // Thời gian + Mã chủng loại hàng (có dấu *) là cột BẮT BUỘC / định danh dòng → không cho ẩn; các cột còn lại (tên, số xe, ghi chú) ẩn được.
+  // Ẩn chỉ che hiển thị, không xoá dữ liệu đã nhập; kiểm tra và lưu vẫn chạy trên mọi cột.
+  const lockedCols = ["time", "code"];
+  const hid = (k: string) => !lockedCols.includes(k) && layout.hidden.has(k);
   const shownVehicleCols = activeColumns.filter((k) => !hid(k));
   const headRows = 2;
   const shownWidth = modelCols.reduce((s, c) => (hid(c.key) ? s : s + layout.widthOf(c.key)), 0);
@@ -1076,7 +1079,7 @@ export function ModelAddModal({
                   <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
                 </button>
               )}
-              <ColumnsMenuButton layout={layout} columns={modelCols.filter((c) => c.key !== "time")} />
+              <ColumnsMenuButton layout={layout} columns={modelCols.filter((c) => c.key !== "time" && c.key !== "code")} />
               <TableLayoutButton layout={layout} columns={modelCols} />
               <FlatFilterStatus filter={rowFilter} total={viewRows.length} />
             </div>
@@ -1154,7 +1157,7 @@ export function ModelAddModal({
                         </th>
                       ))
                     ) : (
-                      <th style={{ textAlign: "center", fontWeight: 400, fontStyle: "italic", color: "#8aa0bd" }}>Chọn số xe</th>
+                      <th style={{ textAlign: "center", fontWeight: 400, fontStyle: "italic", color: "#8aa0bd" }}>{activeColumns.length > 0 ? "Đã ẩn cột số xe" : "Chọn số xe"}</th>
                     )}
                   </tr>
                 </thead>

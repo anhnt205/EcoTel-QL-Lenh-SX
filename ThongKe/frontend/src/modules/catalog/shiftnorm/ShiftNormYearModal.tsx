@@ -5,6 +5,7 @@ import api from "@/config/api.config";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { refLabel } from "../design/refLookup";
 import DIcon from "../design/DIcon";
+import { ColResizer, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import { createCatalogService } from "../catalogService";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
@@ -42,6 +43,14 @@ interface Line {
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
 const service = createCatalogService<ShiftNormResponse>("/shift-norms");
+/** Cột dữ liệu của bảng (không gồm STT / nút Tách-Xoá) cho "Hiển thị bảng"; bề rộng tối thiểu theo ô nhập (px). */
+const LAYOUT_COLS: LayoutColumn[] = [
+  { key: "excavatorId", label: "Máy xúc *" },
+  { key: "time", label: "Thời gian *" },
+  { key: "norm", label: "Định mức ca *" },
+  { key: "note", label: "Ghi chú" },
+];
+const LAYOUT_FLOOR: Record<string, number> = { excavatorId: 230, time: 260, norm: 150, note: 220 };
 const withYear = (iso: string, y: number) => `${y}${iso.slice(4)}`;
 const ERR_STT_BG = {}; // 2026-12-05: "không cần tô ở số thứ tự" — STT không tô
 const ERR_CELL_BG = {}; // 2026-12-05: "khoanh ô đỏ là được" — chỉ viền (mẫu chung), không tô nền
@@ -111,6 +120,16 @@ export function ShiftNormYearModal({
     return (key === "norm" ? l.norm : key === "note" ? l.note : "").trim();
   };
   const rowFilter = useFlatRowFilter(lines, lineText, (l) => String(l.key));
+
+  // 2026-12-09 (chủ dự án: mọi biểu "Tạo mới" dạng lưới phải có ô điều chỉnh hàng/cột): kéo mép cột, kiểu cột, chiều cao hàng (nhớ theo trình duyệt)
+  const layout = useTableLayout(
+    "popup:shift-norm-year",
+    LAYOUT_COLS,
+    [] as never[],
+    () => "",
+    (k) => LAYOUT_FLOOR[k] ?? 150,
+    0,
+  );
   /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
   const jumpTo = (id: string) => {
     if (rowFilter.hidden.has(id)) {
@@ -360,6 +379,7 @@ export function ShiftNormYearModal({
             <button className="btn" type="button" onClick={() => setLines((p) => [...p, blank(year)])}>
               + Thêm máy xúc
             </button>
+            <TableLayoutButton layout={layout} columns={LAYOUT_COLS} />
             <FlatFilterStatus filter={rowFilter} total={lines.length} />
           </div>
 
@@ -370,15 +390,14 @@ export function ShiftNormYearModal({
           )}
 
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap">
-            <table className="entry-table entry-clean" style={{ tableLayout: "fixed", width: "100%", minWidth: 860 }}>
+            <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 56 + 110 + layout.totalWidth, minWidth: 0 }}>
               {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút Tách / Xoá đứng ngay sau STT */}
               <colgroup>
                 <col style={{ width: 56 }} />
                 <col style={{ width: 110 }} />
-                <col style={{ width: 230 }} />
-                <col style={{ width: 260 }} />
-                <col style={{ width: 150 }} />
-                <col />
+                {LAYOUT_COLS.map((c) => (
+                  <col key={c.key} style={{ width: layout.widthOf(c.key) }} />
+                ))}
               </colgroup>
               <thead>
                 <tr>
@@ -387,18 +406,22 @@ export function ShiftNormYearModal({
                   <th>
                     Máy xúc *<FlatFilterButton filter={rowFilter} colKey="excavatorId" title="Máy xúc" container={tableWrapRef} />
                     {fillMenu("excavatorId")}
+                    <ColResizer colKey="excavatorId" layout={layout} />
                   </th>
                   <th style={{ textAlign: "center" }}>
                     Thời gian *<FlatFilterButton filter={rowFilter} colKey="time" title="Thời gian" container={tableWrapRef} />
                     {fillMenu("time")}
+                    <ColResizer colKey="time" layout={layout} />
                   </th>
                   <th>
                     Định mức ca *<FlatFilterButton filter={rowFilter} colKey="norm" title="Định mức ca" container={tableWrapRef} />
                     {fillMenu("norm")}
+                    <ColResizer colKey="norm" layout={layout} />
                   </th>
                   <th>
                     Ghi chú<FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
                     {fillMenu("note")}
+                    <ColResizer colKey="note" layout={layout} />
                   </th>
                 </tr>
               </thead>

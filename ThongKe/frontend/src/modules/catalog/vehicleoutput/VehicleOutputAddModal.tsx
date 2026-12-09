@@ -3,6 +3,7 @@ import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import DIcon from "../design/DIcon";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout, type LayoutColumn } from "../design/tableLayout";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { normText } from "../design/quickLoad";
@@ -44,6 +45,10 @@ interface ColumnGroup {
 }
 
 export type VehicleOutputModalMode = "create" | "editYear" | "copyYear";
+
+/** Bề rộng mặc định của một nhóm cột / cột Cung độ (px) — nền cho "Hiển thị bảng". */
+const GROUP_W = 150;
+const DIST_W = 150;
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
@@ -206,8 +211,53 @@ export function VehicleOutputAddModal({
     key === "distance" ? d : key.startsWith("g:") ? (values[d]?.[Number(key.slice(2))] ?? "").trim() : "";
   const rowFilter = useFlatRowFilter(distRows, distText, ({ d }) => d || "__blank");
   const distHidden = (d: string) => rowFilter.isHidden({ d });
-  /** Tới chỗ lỗi — dòng Cung độ đang bị lọc ẩn thì bỏ lọc trước (lỗi nhóm cột ở tiêu đề, luôn hiện). */
+
+  // 2026-12-09 (chủ dự án: mọi biểu "Tạo mới" dạng lưới phải có ô điều chỉnh hàng/cột + ô hiển thị cột): kéo mép cột, kiểu cột, chiều
+  // cao hàng, ẨN/HIỆN nhóm cột (nhớ theo trình duyệt). Khoá cột ẩn theo NỘI DUNG nhóm (xe + phân loại + khu vực) để nhớ được qua các lần
+  // mở; nhóm chưa chọn đủ dùng `n:<id>`. Cột "Cung độ" là cột định danh → KHÔNG cho ẩn. Ẩn cột chỉ che ô, không xoá dữ liệu: kiểm tra /
+  // lưu vẫn chạy trên mọi nhóm.
+  const groupColKeys = useMemo(() => {
+    const seen = new Set<string>();
+    return groups.map((g) => {
+      const done = !!g.rawKey || (!!g.vehicleTypeCode && !!g.classification);
+      let k = done ? `k:${g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area)}` : `n:${g.id}`;
+      if (seen.has(k)) k = `${k}#${g.id}`; // nhóm trùng nhau (đang báo lỗi) vẫn có khoá riêng
+      seen.add(k);
+      return k;
+    });
+  }, [groups]);
+  const groupCols = useMemo<LayoutColumn[]>(
+    () =>
+      groups.map((g, i) => ({
+        key: groupColKeys[i],
+        label: g.rawKey || (g.vehicleTypeCode && g.classification)
+          ? (g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area))
+          : `Cột ${i + 1}`,
+      })),
+    [groups, groupColKeys],
+  );
+  const layoutCols = useMemo<LayoutColumn[]>(() => [{ key: "distance", label: "Cung độ (km)" }, ...groupCols], [groupCols]);
+  const layout = useTableLayout(
+    "popup:vehicle-output-add",
+    layoutCols,
+    [] as never[],
+    () => "",
+    (k) => (k === "distance" ? DIST_W : GROUP_W),
+    0,
+  );
+  /** Nhóm cột đang hiện (chưa bị người dùng ẩn). */
+  const visibleGroups = groups.filter((_, i) => !layout.hidden.has(groupColKeys[i]));
+
+  /** Tới chỗ lỗi — dòng Cung độ đang bị lọc ẩn thì bỏ lọc trước; nhóm cột đang bị ẩn thì hiện lại (lỗi nhóm cột ở tiêu đề). */
   const jumpTo = (id: string) => {
+    if (id.startsWith("col:")) {
+      const gi = groups.findIndex((g) => `col:${g.id}` === id);
+      if (gi >= 0 && layout.hidden.has(groupColKeys[gi])) {
+        layout.toggleHidden(groupColKeys[gi]);
+        setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+        return;
+      }
+    }
     const ri = id.startsWith("row:") ? Number(id.slice(4)) : -1;
     if (ri >= 0 && ri < distances.length && distHidden(distances[ri])) {
       rowFilter.clear();
@@ -550,9 +600,8 @@ export function VehicleOutputAddModal({
     }
   };
 
-  const GROUP_W = 150;
-  const tableWidth = 64 + 150 + GROUP_W * groups.length + 130;
-  const bodyCols = 2 + groups.length + 1;
+  const tableWidth = 64 + layout.widthOf("distance") + visibleGroups.reduce((s, g) => s + layout.widthOf(groupColKeys[groups.indexOf(g)]), 0) + 130;
+  const bodyCols = 2 + visibleGroups.length + 1;
   const vehicleOptions = (current: string) =>
     current && !vehicleTypes.some((c) => c.code === current) ? [{ id: -1, code: current, name: "" }, ...vehicleTypes] : vehicleTypes;
 
@@ -688,16 +737,17 @@ export function VehicleOutputAddModal({
             </div>
           </div>
 
-          {(mode === "create" || rowFilter.active) && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 8, marginBottom: 12 }}>
-              {mode === "create" && (
-                <button className="btn" type="button" onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách cung độ, nhóm cột và giá trị">
-                  <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
-                </button>
-              )}
-              <FlatFilterStatus filter={rowFilter} total={distances.length} />
-            </div>
-          )}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 8, marginBottom: 12 }}>
+            {mode === "create" && (
+              <button className="btn" type="button" onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách cung độ, nhóm cột và giá trị">
+                <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
+              </button>
+            )}
+            <TableLayoutButton layout={layout} columns={layoutCols} />
+            {/* chỉ các nhóm cột (giá trị) mới ẩn được — cột Cung độ là cột định danh nên không đưa vào danh sách */}
+            {groups.length > 1 && <ColumnToggleButton layout={layout} columns={groupCols} />}
+            <FlatFilterStatus filter={rowFilter} total={distances.length} />
+          </div>
 
           {rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 10 }}>
@@ -705,13 +755,13 @@ export function VehicleOutputAddModal({
             </div>
           )}
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ width: "fit-content" }}>
-            <table className="entry-table entry-clean vo-table" style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
+            <table className={`entry-table entry-clean vo-table ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
                 <col style={{ width: 64 }} />
-                <col style={{ width: 150 }} />
-                {groups.map((g) => (
-                  <col key={g.id} style={{ width: GROUP_W }} />
-                ))}
+                <col style={{ width: layout.widthOf("distance") }} />
+                {groups.map((g, gi) =>
+                  layout.hidden.has(groupColKeys[gi]) ? null : <col key={g.id} style={{ width: layout.widthOf(groupColKeys[gi]) }} />,
+                )}
                 <col style={{ width: 130 }} />
               </colgroup>
               <thead>
@@ -722,8 +772,9 @@ export function VehicleOutputAddModal({
                   <th rowSpan={2}>
                     Cung độ (km)
                     {hasRows && <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ (km)" container={tableWrapRef} />}
+                    <ColResizer colKey="distance" layout={layout} />
                   </th>
-                  <th colSpan={groups.length} className="fa-group">
+                  <th colSpan={visibleGroups.length} className="fa-group">
                     <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + Phân loại</div>
                   </th>
                   <th rowSpan={2} className="fa-group">
@@ -735,7 +786,7 @@ export function VehicleOutputAddModal({
                   </th>
                 </tr>
                 <tr>
-                  {groups.map((g, gi) => (
+                  {groups.map((g, gi) => layout.hidden.has(groupColKeys[gi]) ? null : (
                     <th key={g.id} data-row-id={`col:${g.id}`} {...rowErrors.cellProps(`col:${g.id}`, "head")} className={`fa-sub ${rowErrors.cellProps(`col:${g.id}`, "head").className}`}>
                       <div className="vo-grouphead vo-stack">
                         {g.rawKey ? (
@@ -800,6 +851,7 @@ export function VehicleOutputAddModal({
                         </span>
                         )}
                       </div>
+                      <ColResizer colKey={groupColKeys[gi]} layout={layout} />
                     </th>
                   ))}
                 </tr>
@@ -872,7 +924,7 @@ export function VehicleOutputAddModal({
                         )}
                       </div>
                     </td>
-                    {groups.map((g) => (
+                    {groups.map((g, gi) => layout.hidden.has(groupColKeys[gi]) ? null : (
                       <td key={g.id}>
                         <input
                           className="field"

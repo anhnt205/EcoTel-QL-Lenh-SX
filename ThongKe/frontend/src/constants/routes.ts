@@ -32,6 +32,7 @@ export const ROUTES = {
     NOI_NHAN_TAI: '/danh-muc/noi-nhan-tai',
     NOI_DO_TAI: '/danh-muc/noi-do-tai',
     NOI_CHAT_TAI: '/danh-muc/noi-chat-tai',
+    VI_TRI_KHOAN: '/danh-muc/vi-tri-khoan',
     CHUNG_LOAI_HANG: '/danh-muc/chung-loai-hang',
     NHOM_CHUNG_LOAI_HANG: '/danh-muc/nhom-chung-loai-hang',
     PHAN_LOAI: '/danh-muc/phan-loai',

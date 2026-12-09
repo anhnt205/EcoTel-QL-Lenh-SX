@@ -17,6 +17,8 @@ import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataent
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
+import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "../design/tableLayout";
 
 const DMNL_CODE = "DMNL";
 
@@ -50,6 +52,17 @@ interface Row {
   /** khoá dòng đã có trong lưới (Sửa) — dòng mới tự sinh khoá riêng, nên Độ dốc trùng vẫn là các dòng riêng */
   rowKey?: string;
 }
+
+/** Mảng rỗng cố định cho useTableLayout (bảng này không đo chữ theo dòng — bề rộng cột theo tiêu đề + mức tối thiểu). */
+const NO_ROWS: Row[] = [];
+/** Bề rộng cột "Thao tác" (+ / chép / x) và cột "Thêm nhóm" cuối bảng. */
+const ACT_W = 108;
+const ADDGROUP_W = 130;
+/** Bề rộng nhóm cột khi chưa có giá trị cột nào (chỉ hiện dòng gợi ý). */
+const EMPTY_GROUP_W = 260;
+/** Khoá "ẩn cột" theo GIÁ TRỊ CỘT (đuôi `_<giá trị>`): ẩn/hiện cột đó ở mọi nhóm cùng lúc — nhóm luôn còn ít nhất một cột. */
+const hideKeyOf = (d: string) => `hv:${d}`;
+const insertAt = <T,>(arr: T[], index: number, v: T): T[] => [...arr.slice(0, index), v, ...arr.slice(index)];
 
 const currentYear = new Date().getFullYear();
 const YEAR_OPTIONS = Array.from({ length: 7 }, (_, i) => currentYear - 3 + i);
@@ -328,6 +341,37 @@ export function FuelNormCreateModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, groups, rows, distancesRaw, slopesRaw]);
 
+  // ── 2026-12-09 (chủ dự án: các biểu tạo mới lưới nhiều dòng phải đủ lọc cột / chép cột-dòng / chỉnh hàng-cột / ẩn cột) ──
+  // Lọc kiểu Excel ở tiêu đề cột (Cung độ, Độ dốc, từng cột giá trị): chỉ ẨN dòng, Lưu vẫn lưu tất cả. Khoá dòng = `row:<id>` (khớp khung lỗi).
+  const rowFilter = useFlatRowFilter(
+    rows,
+    (r, i, key) => (key === "distance" ? (distancesRaw[i] ?? "").trim() : key === "slope" ? r.slope.trim() : (values[r.id]?.[key] ?? "").trim()),
+    (r) => `row:${r.id}`,
+  );
+  // Bố cục bảng: kéo cột / kiểu cột / chiều cao hàng, nhớ theo trình duyệt. Khoá cột giá trị theo "<xe>.<phân loại>_<giá trị>" (bền qua các lần mở);
+  // nhóm chưa chọn đủ xe + phân loại dùng khoá tạm theo id nhóm.
+  const layoutKeyOf = (g: ColumnGroup, d: string) => (g.vehicleCode && g.suffix ? `v:${buildColumnKey(vehicleSuffixKeyOf(g.vehicleCode, g.suffix), Number(d))}` : `g${g.id}:${d}`);
+  const layoutCols = useMemo(
+    () => [
+      { key: "distance", label: "Cung độ" },
+      { key: "slope", label: "Độ dốc" },
+      ...groups.flatMap((g) =>
+        colVals.map((d) => ({ key: layoutKeyOf(g, d), label: g.vehicleCode && g.suffix ? buildColumnKey(vehicleSuffixKeyOf(g.vehicleCode, g.suffix), Number(d)) : `…_${d}` })),
+      ),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, colVals],
+  );
+  const layout = useTableLayout(
+    "fuelnorm-create",
+    layoutCols,
+    NO_ROWS,
+    () => "",
+    // mỗi nhóm cột phải đủ rộng chứa 2 ô chọn (Chủng loại xe, Phân loại) + nút "+"/"x": ít giá trị cột thì nới từng cột ra
+    (k) => (k === "distance" || k === "slope" ? 130 : Math.max(128, Math.ceil(260 / Math.max(1, colVals.length)))),
+    70,
+  );
+
   if (!open) return null;
 
   /** "+" ở ô: chèn một mục trống ngay dưới vị trí `index` để gõ giá trị mới (chỉ một mục trống mỗi danh sách). */
@@ -379,11 +423,16 @@ export function FuelNormCreateModal({
       }}
     />
   );
-  const actionButtons = (onAdd: () => void, onRemove: (() => void) | null, what: string) => (
+  const actionButtons = (onAdd: () => void, onRemove: (() => void) | null, what: string, onCopy?: () => void) => (
     <span className="time-actions">
       <button className="icon-mini" onClick={onAdd} title={`Thêm ${what} vào dòng dưới`} aria-label={`Thêm ${what} vào dòng dưới`}>
         <DIcon name="plus" />
       </button>
+      {onCopy && (
+        <button className="icon-mini" onClick={onCopy} title="Chép dòng này (kèm giá trị) xuống dòng dưới" aria-label="Chép dòng này xuống dòng dưới">
+          <DIcon name="copy" />
+        </button>
+      )}
       {onRemove && (
         <button className="icon-mini x" onClick={onRemove} title={`Xoá ${what} này`} aria-label={`Xoá ${what} này`}>
           <DIcon name="x" />
@@ -414,6 +463,24 @@ export function FuelNormCreateModal({
     setBlankSlope("");
     insertBlank(setDistances, () => undefined, index);
     insertBlank(setSlopes, () => undefined, index);
+  };
+  /**
+   * "Chép dòng": thêm ngay dưới dòng `index` một dòng cùng Cung độ + Độ dốc và cùng các giá trị đã nhập. Chèn ĐỒNG THỜI vào danh sách
+   * dòng, hai danh sách Cung độ / Độ dốc và bảng giá trị (cùng một lần cập nhật) để bước đồng bộ dòng theo Độ dốc khớp đúng từng dòng
+   * theo thứ tự — kể cả khi Độ dốc trùng nhau.
+   */
+  const copyRowAt = (index: number) => {
+    const src = rows[index];
+    if (!src) return;
+    const id = nextId();
+    setRows((prev) => {
+      const at = prev.findIndex((x) => x.id === src.id);
+      return insertAt(prev, at < 0 ? prev.length : at + 1, { ...src, id, versionId: undefined, rowKey: undefined });
+    });
+    setValues((prev) => ({ ...prev, [id]: { ...(prev[src.id] ?? {}) } }));
+    setSlopes((prev) => insertAt(prev, index + 1, src.slope));
+    if (index < distancesRaw.length) setDistances((prev) => insertAt(prev, index + 1, prev[index] ?? ""));
+    toast.success(`Đã chép dòng ${index + 1} xuống dòng ${index + 2}.`);
   };
   /** "x" dùng chung: xoá cả Cung độ lẫn Độ dốc của dòng `index`. */
   const removeRowAt = (index: number) => {
@@ -447,15 +514,16 @@ export function FuelNormCreateModal({
 
   // ── Menu "⋯" ở tiêu đề cột giá trị (mỗi ô lá = một cột `<nhóm>|<giá trị cột>`; Cung độ/Độ dốc chỉ hiển thị nên không có menu) ──
   const valueColLabel = (g: ColumnGroup, d: string) => (g.vehicleCode && g.suffix ? colKeyOf(g, d) : `…_${d}`);
-  const valueCols = groups.flatMap((g) => colVals.map((d) => ({ key: cellKey(g.id, d), label: valueColLabel(g, d) })));
+  const valueCols = groups.flatMap((g) => colVals.map((d) => ({ key: cellKey(g.id, d), label: valueColLabel(g, d), d })));
   const fillValueColumn = (ck: string) => {
     const label = valueCols.find((c) => c.key === ck)?.label ?? ck;
-    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(values[r.id]?.[ck]));
+    const src = pickSourceRow(rows, focusedRow.current, (r) => isFilled(values[r.id]?.[ck]) && !rowFilter.isHidden(r, rows.indexOf(r)));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${label}" có giá trị để điền.`);
     const v = values[rows[src].id]?.[ck] ?? "";
     setValues((prev) => {
       const out = { ...prev };
-      rows.forEach((r) => {
+      rows.forEach((r, i) => {
+        if (rowFilter.isHidden(r, i)) return; // đang lọc: chỉ điền dòng đang hiện
         out[r.id] = { ...(prev[r.id] ?? {}), [ck]: v };
       });
       return out;
@@ -465,7 +533,8 @@ export function FuelNormCreateModal({
   const copyValueColumn = (srcCk: string, dstCk: string) => {
     setValues((prev) => {
       const out = { ...prev };
-      rows.forEach((r) => {
+      rows.forEach((r, i) => {
+        if (rowFilter.isHidden(r, i)) return; // đang lọc: chỉ chép dòng đang hiện
         out[r.id] = { ...(prev[r.id] ?? {}), [dstCk]: prev[r.id]?.[srcCk] ?? "" };
       });
       return out;
@@ -722,12 +791,23 @@ export function FuelNormCreateModal({
     : mode === "copyYear"
       ? "Chọn năm đích, chỉnh lại nếu cần rồi lưu — bảng sẽ được tạo mới cho năm đó."
       : "Chọn năm, cung độ và độ dốc; mỗi nhóm cột chọn chủng loại xe + phân loại — rồi nhập định mức.";
-  const nDist = Math.max(1, colVals.length);
-  // mỗi nhóm cột phải đủ rộng chứa 2 ô chọn (Chủng loại xe, Phân loại) + nút "+"/"x": ít cung độ thì nới từng cột ra
-  const GROUP_MIN_W = 260;
-  const COL_W = Math.max(128, Math.ceil(GROUP_MIN_W / nDist));
-  const tableWidth = 76 + 72 + 130 + 130 + COL_W * nDist * groups.length + 130;
+  // Cột giá trị đang hiện (nút "Hiển thị cột" ẩn theo giá trị cột, áp cho mọi nhóm; ẩn không xoá số đã nhập — kiểm tra/lưu vẫn chạy trên mọi cột).
+  // Nếu bộ ẩn đã nhớ từ lần trước trùng cả các giá trị cột hiện có thì hiện hết, để nhóm cột không bị mất.
+  const visVals = (() => {
+    const v = colVals.filter((d) => !layout.hidden.has(hideKeyOf(d)));
+    return v.length ? v : colVals;
+  })();
+  const nDist = Math.max(1, visVals.length);
+  const groupW = (g: ColumnGroup) => (visVals.length === 0 ? EMPTY_GROUP_W : visVals.reduce((s, d) => s + layout.widthOf(layoutKeyOf(g, d)), 0));
+  const tableWidth = 76 + ACT_W + layout.widthOf("distance") + layout.widthOf("slope") + groups.reduce((s, g) => s + groupW(g), 0) + ADDGROUP_W;
   const bodyCols = 4 + nDist * groups.length + 1;
+  /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
+  const jumpTo = (id: string) => {
+    if (rowFilter.hidden.has(id)) {
+      rowFilter.clear();
+      setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
+    } else jumpToRowEl(tableWrapRef.current, id);
+  };
   // Cung độ nằm cạnh Độ dốc theo THỨ TỰ (như Excel); danh sách Cung độ dài hơn Độ dốc thì các dòng thừa chỉ hiện cung độ
   const extraDistances = distancesRaw.slice(slopesRaw.length);
   const vehicleOptions = (current: string) =>
@@ -810,17 +890,24 @@ export function FuelNormCreateModal({
             </div>
           </div>
 
-          {mode === "create" && (
-            <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+            {mode === "create" && (
               <button className="btn" type="button" onClick={() => setQuickOpen(true)} title="Chụp ảnh bảng / chọn file Excel — tự tách độ dốc, nhóm cột, cung độ và giá trị">
                 <DIcon name="upload" /> Nhập liệu thông minh (Ảnh/Excel)
               </button>
-            </div>
-          )}
+            )}
+            <TableLayoutButton
+              layout={layout}
+              columns={layoutCols.filter((c) => c.key === "distance" || c.key === "slope" || visVals.some((d) => groups.some((g) => layoutKeyOf(g, d) === c.key)))}
+            />
+            {/* chỉ cột giá trị (không bắt buộc) được ẩn; Cung độ / Độ dốc / nhóm cột (chủng loại xe, phân loại) là định danh nên luôn hiện */}
+            <ColumnToggleButton layout={layout} columns={colVals.map((d) => ({ key: hideKeyOf(d), label: `Cột giá trị ${d} (mọi nhóm)` }))} />
+            <FlatFilterStatus filter={rowFilter} total={rows.length} />
+          </div>
 
           {rowErrors.list.length > 0 && (
             <div style={{ marginBottom: 10 }}>
-              <FlatErrorPanel errors={rowErrors} onJump={(id) => jumpToRowEl(tableWrapRef.current, id)} />
+              <FlatErrorPanel errors={rowErrors} onJump={jumpTo} />
             </div>
           )}
           <div
@@ -829,16 +916,18 @@ export function FuelNormCreateModal({
               // bảng tự cuộn trong khung (tiêu đề dính sát mép trên khung, không hở); chừa chỗ cho phần chọn ở trên + chân cửa sổ
               style={{ width: "fit-content", maxWidth: "100%", overflow: "auto", maxHeight: isFullscreen ? "calc(100vh - 300px)" : "calc(100vh - 340px)" }}
             >
-            <table className="entry-table entry-clean vo-table vo-table-3" style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
+            <table className={`entry-table entry-clean vo-table vo-table-3 ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
                 <col style={{ width: 76 }} />
-                <col style={{ width: 72 }} />
-                <col style={{ width: 130 }} />
-                <col style={{ width: 130 }} />
+                <col style={{ width: ACT_W }} />
+                <col style={{ width: layout.widthOf("distance") }} />
+                <col style={{ width: layout.widthOf("slope") }} />
                 {groups.flatMap((g) =>
-                  Array.from({ length: nDist }).map((_, i) => <col key={`${g.id}-${i}`} style={{ width: COL_W }} />),
+                  visVals.length === 0
+                    ? [<col key={`${g.id}-empty`} style={{ width: EMPTY_GROUP_W }} />]
+                    : visVals.map((d) => <col key={`${g.id}-${d}`} style={{ width: layout.widthOf(layoutKeyOf(g, d)) }} />),
                 )}
-                <col style={{ width: 130 }} />
+                <col style={{ width: ADDGROUP_W }} />
               </colgroup>
               <thead>
                 <tr>
@@ -848,8 +937,16 @@ export function FuelNormCreateModal({
                   <th rowSpan={3} style={{ textAlign: "center" }}>
                     Thao tác
                   </th>
-                  <th rowSpan={3}>Cung độ</th>
-                  <th rowSpan={3}>Độ dốc</th>
+                  <th rowSpan={3} style={{ position: "relative" }}>
+                    Cung độ
+                    <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ" container={tableWrapRef} />
+                    <ColResizer colKey="distance" layout={layout} />
+                  </th>
+                  <th rowSpan={3} style={{ position: "relative" }}>
+                    Độ dốc
+                    <FlatFilterButton filter={rowFilter} colKey="slope" title="Độ dốc" container={tableWrapRef} />
+                    <ColResizer colKey="slope" layout={layout} />
+                  </th>
                   <th colSpan={nDist * groups.length} className="fa-group" style={{ textAlign: "center" }}>
                     <div style={{ position: "sticky", left: 8, width: "fit-content", textAlign: "left" }}>Chủng loại xe. Phân loại_Giá trị</div>
                   </th>
@@ -870,7 +967,7 @@ export function FuelNormCreateModal({
                       {...rowErrors.cellProps(`col:${g.id}`, "head")}
                       className={`fa-sub ${rowErrors.cellProps(`col:${g.id}`, "head").className}`}
                     >
-                      <div className="vo-grouphead vo-stack" style={{ position: "sticky", left: 8, width: Math.min(210, COL_W * nDist - 24) }}>
+                      <div className="vo-grouphead vo-stack" style={{ position: "sticky", left: 8, width: Math.min(210, groupW(g) - 24) }}>
                         <select
                           className="field"
                           style={{ width: "100%", paddingLeft: 8, paddingRight: 22, textOverflow: "ellipsis" }}
@@ -919,22 +1016,25 @@ export function FuelNormCreateModal({
                             Chọn giá trị cột ...
                           </th>,
                         ]
-                      : colVals.map((d) => {
+                      : visVals.map((d) => {
                           const ready = g.vehicleCode && g.suffix;
                           return (
-                            <th key={`${g.id}-${d}`} className="fa-sub" style={{ textAlign: "center" }} title={ready ? colKeyOf(g, d) : `_${d}`}>
+                            <th key={`${g.id}-${d}`} className="fa-sub" style={{ textAlign: "center", position: "relative" }} title={ready ? colKeyOf(g, d) : `_${d}`}>
                               <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
                                 <span style={{ display: "block", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: ready ? undefined : "#8aa0bd" }}>
                                   {ready ? colKeyOf(g, d) : `…_${d}`}
                                 </span>
+                                <FlatFilterButton filter={rowFilter} colKey={cellKey(g.id, d)} title={valueColLabel(g, d)} container={tableWrapRef} />
                                 <ColumnFillMenu
                                   label={valueColLabel(g, d)}
                                   onFill={() => fillValueColumn(cellKey(g.id, d))}
-                                  copyTargets={valueCols.filter((c) => c.key !== cellKey(g.id, d))}
+                                  // chỉ chép sang các cột đang hiện (cột đã ẩn không thấy kết quả nên không đưa vào)
+                                  copyTargets={valueCols.filter((c) => c.key !== cellKey(g.id, d) && visVals.includes(c.d))}
                                   onCopyTo={(k) => copyValueColumn(cellKey(g.id, d), k)}
                                   className="ml-0.5 inline-flex shrink-0 rounded p-0 text-blue-700 hover:bg-blue-100"
                                 />
                               </div>
+                              <ColResizer colKey={layoutKeyOf(g, d)} layout={layout} />
                             </th>
                           );
                         }),
@@ -963,6 +1063,7 @@ export function FuelNormCreateModal({
                 {rows.map((r, si) => {
                   // dòng thứ si ↔ mục thứ si của danh sách Độ dốc (Độ dốc trùng = các dòng riêng)
                   const first = true;
+                  if (rowFilter.isHidden(r, si)) return null; // bị lọc ẩn (Lưu vẫn lưu tất cả dòng)
                   return (
                     <tr key={r.id} data-r={si} data-row-id={`row:${r.id}`} {...dnd.rowProps(si)}>
                       <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
@@ -979,7 +1080,7 @@ export function FuelNormCreateModal({
                       </td>
                       <td style={{ textAlign: "center" }}>
                         {/* cặp +/x DÙNG CHUNG cho cả Cung độ lẫn Độ dốc của dòng — đặt ở cột riêng để không bị hiểu là của riêng cột nào */}
-                        {isEdit || r.slope === "" || distancesRaw[si] === "" ? null : actionButtons(() => addRowBelow(si), () => removeRowAt(si), "dòng")}
+                        {isEdit || r.slope === "" || distancesRaw[si] === "" ? null : actionButtons(() => addRowBelow(si), () => removeRowAt(si), "dòng", () => copyRowAt(si))}
                       </td>
                       <td {...rowErrors.cellProps(`row:${r.id}`, "distance")}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -1009,7 +1110,7 @@ export function FuelNormCreateModal({
                         </td>
                       ) : (
                         groups.flatMap((g) =>
-                          colVals.map((d) => (
+                          visVals.map((d) => (
                             <td key={`${g.id}-${d}`}>
                               <input
                                 className="field"
@@ -1027,7 +1128,7 @@ export function FuelNormCreateModal({
                     </tr>
                   );
                 })}
-                {extraDistances.map((d, i) => (
+                {extraDistances.map((d, i) => rowFilter.active ? null : (
                   <tr key={`extra-${d || "blank"}`} data-row-id={`extra:${i}`}>
                     <td style={{ textAlign: "center", fontWeight: 700, color: "#5b6f8f" }}>
                       <span className="entry-stt-no">{slopesRaw.length + i + 1}</span>

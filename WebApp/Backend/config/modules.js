@@ -56,6 +56,7 @@ const MODULES = [
   m("tk-receiving-points", "Nơi nhận tải", G_LOCATION, ADM_DISP, ["receiving-points"]),
   m("tk-unloading-points", "Nơi dỡ tải", G_LOCATION, ADM_DISP, ["unloading-points"]),
   m("tk-pickup-points", "Nơi chất tải", G_LOCATION, ADM_DISP, ["pickup-points"]),
+  m("tk-drilling-points", "Vị trí khoan", G_LOCATION, ADM_DISP, ["drilling-points"]),
   m("tk-excavation-areas", "Khu vực xúc", G_LOCATION, ADM_DISP, ["excavation-areas"]),
   m("locations", "Điểm đổ tải — khoảng cách, toạ độ (Điều phối)", G_LOCATION, ADM),
 
@@ -132,7 +133,7 @@ const TK_RESOURCES = [
   "materials", "cargo-groups", "cargo-types", "excavation-reports", "transport-reports",
   "reconciliation", "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
   "density-parameters", "device-production-attributes", "excavation-areas", "matrix-catalogs",
-  "model-periods", "pickup-points", "production", "receiving-points", "report-periods",
+  "model-periods", "pickup-points", "drilling-points", "production", "receiving-points", "report-periods",
   "seam-groups", "survey-standards", "ttl-clh-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",

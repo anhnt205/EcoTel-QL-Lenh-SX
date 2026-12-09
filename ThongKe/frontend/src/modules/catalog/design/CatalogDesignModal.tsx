@@ -7,7 +7,7 @@ import DIcon from "./DIcon";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { MonthRangePicker } from "./MonthInput";
 import { MultiPickCell, type PickInfo } from "./MultiPickCell";
-import { ColResizer, TableLayoutButton, useTableLayout } from "./tableLayout";
+import { ColResizer, ColumnToggleButton, TableLayoutButton, useTableLayout } from "./tableLayout";
 import { moveItem, useRowDnD } from "./useRowDnD";
 import { CatalogQuickImportDialog } from "../CatalogQuickImportDialog";
 import { refLabel, toRefOptions, type RefOption } from "./refLookup";
@@ -745,6 +745,12 @@ export function CatalogDesignModal({
       return w ? Number(w) + 20 : 160;
     },
   );
+  // 2026-12-09 (chủ dự án: ô "Hiển thị cột" cho mọi biểu tạo mới dạng lưới): chỉ cho ẩn cột KHÔNG bắt buộc và không phải cột mã
+  // (định danh). Ẩn chỉ là không vẽ cột — dữ liệu đã nhập vẫn giữ, kiểm tra/lưu vẫn chạy trên mọi cột (`fields`).
+  const hideableCols = useMemo(() => fieldCols.filter((c) => !fields.find((f) => f.key === c.key)?.required && c.key !== codeField), [fieldCols, fields, codeField]);
+  const hideableKeys = useMemo(() => new Set(hideableCols.map((c) => c.key)), [hideableCols]);
+  const visFields = useMemo(() => fields.filter((f) => !(hideableKeys.has(f.key) && layout.hidden.has(f.key))), [fields, hideableKeys, layout.hidden]);
+  const visWidth = visFields.reduce((s, f) => s + layout.widthOf(f.key), 0);
   const title = isEdit ? `Chỉnh sửa ${config.nounPhrase}` : copyFrom?.length ? `Sao chép ${config.nounPhrase}` : `Thêm mới ${config.nounPhrase}`;
   const description = isEdit
     ? "Cập nhật các bản ghi đã chọn (không thêm/bớt dòng). Các trường có dấu * là bắt buộc."
@@ -780,6 +786,7 @@ export function CatalogDesignModal({
           </button>
         )}
         <TableLayoutButton layout={layout} columns={fieldCols} />
+        {hideableCols.length > 0 && <ColumnToggleButton layout={layout} columns={hideableCols} />}
         <FlatFilterStatus filter={rowFilter} total={rows.length} />
       </div>
       {/* 2026-12-05 (chủ dự án: "ghi dòng số: lỗi nhé"): khung lỗi theo dòng ngay trên bảng — bấm một dòng lỗi để tới dòng đó */}
@@ -789,14 +796,14 @@ export function CatalogDesignModal({
       <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 330px)" }}>
         <table
           className={`entry-table entry-clean ${layout.tableClass}`}
-          style={{ tableLayout: "fixed", width: 76 + (identFields.length > 0 ? 230 : 0) + layout.totalWidth + 43, minWidth: 0 }}
+          style={{ tableLayout: "fixed", width: 76 + (identFields.length > 0 ? 230 : 0) + visWidth + 43, minWidth: 0 }}
         >
           <colgroup>
             <col style={{ width: 76 }} />
             {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút xoá dòng ngay sau STT */}
             <col style={{ width: 43 }} />
             {identFields.length > 0 && <col style={{ width: 230 }} />}
-            {fields.map((f) => (
+            {visFields.map((f) => (
               <col key={f.key} style={{ width: layout.widthOf(f.key) }} />
             ))}
           </colgroup>
@@ -805,7 +812,7 @@ export function CatalogDesignModal({
               <th>STT</th>
               <th />
               {identFields.length > 0 && <th>{identFields.map((f) => f.label).join(" / ")}</th>}
-              {fields.map((f) => (
+              {visFields.map((f) => (
                 <th key={f.key} style={{ position: "relative" }}>
                   {f.label}
                   {f.required ? " *" : ""}
@@ -814,7 +821,7 @@ export function CatalogDesignModal({
                     <ColumnFillMenu
                       label={f.label}
                       onFill={() => fillColumn(f)}
-                      copyTargets={fields
+                      copyTargets={visFields
                         .filter((x) => x.key !== f.key && !x.derived && fillKind(x) === fillKind(f))
                         .map((x) => ({ key: x.key, label: x.label }))}
                       onCopyTo={(k) => copyColumn(f, k)}
@@ -855,7 +862,7 @@ export function CatalogDesignModal({
                 {identFields.length > 0 && (
                   <td style={{ paddingTop: 15, whiteSpace: "nowrap", fontWeight: 700, color: "#1a4f9d" }}>{row.__ident || "—"}</td>
                 )}
-                {fields.map((f) => {
+                {visFields.map((f) => {
                   const ep = rowErrors.cellProps(rid, f.key);
                   // nền đỏ nhạt đặt inline: CSS .entry-clean tô nền hàng chẵn đè lớp bg-red-100
                   return (

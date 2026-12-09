@@ -62,6 +62,16 @@ export const pickupPointConfig: CatalogConfig = {
   fields: placeFields("nơi chất tải"),
 };
 
+// 2026-12-09 (chủ dự án: "thêm danh mục Vị trí khoan vào nhóm Vị trí, gồm Mã vị trí khoan, Vị trí khoan, Ghi chú")
+export const drillingPointConfig: CatalogConfig = {
+  basePath: "/drilling-points",
+  title: "Vị trí khoan",
+  nounPhrase: "vị trí khoan",
+  breadcrumb: ["Danh mục", "Vị trí"],
+  searchPlaceholder: "Tìm kiếm theo mã vị trí khoan, vị trí khoan",
+  fields: placeFields("vị trí khoan"),
+};
+
 export const cargoTypeConfig: CatalogConfig = {
   basePath: "/cargo-types",
   title: "Chủng loại hàng",
@@ -157,7 +167,13 @@ export const machineTypeConfig: CatalogConfig = {
   nounPhrase: "chủng loại máy",
   breadcrumb: ["Danh mục", "Thống kê sản lượng"],
   searchPlaceholder: "Tìm kiếm theo mã chủng loại máy, chủng loại máy",
-  fields: placeFields("chủng loại máy"),
+  // 2026-12-09: thêm "Hệ số định mức nhiên liệu" (nhập cho chủng loại máy khoan, các loại khác để trống)
+  fields: [
+    { key: "code", label: "Mã chủng loại máy", required: true, type: "text", width: "min-w-[160px]" },
+    { key: "name", label: "Chủng loại máy", required: true, type: "text", width: "min-w-[180px]" },
+    { key: "fuelNormFactor", label: "Hệ số định mức nhiên liệu", type: "number", width: "min-w-[200px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
 };
 
 /** Chủng loại máy xúc (2026-11-24): mã, tên, Gầu xúc (m³), ghi chú. Gán cho máy ở cột "Chủng loại máy xúc" của danh mục Máy; Gầu xúc của máy lấy theo đây. */
