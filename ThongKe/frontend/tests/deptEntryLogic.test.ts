@@ -82,7 +82,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     const v = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
     expect(v.fields.map((f) => f.label)).toEqual([
       "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Khu vực xúc", "Vị trí xuất", "Vị trí nhập",
-      "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập", "Trừ vơi (m3)", "KL qua cân/TĐ (tấn)",
+      "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập", "Trừ vơi (m3)", "Trừ vơi (tấn)", "KL qua cân/TĐ (tấn)",
       "Chủng loại xe", "Mô hình", "Tỷ trọng (QA)", "Tỷ trọng (Không QA)", "Tổng m3", "Tổng tấn (QA)", "Tấn (TT)", "Trọng tải TT", "ĐVQL xe", "ĐVQL máy",
     ]);
     const src = Object.fromEntries(v.fields.filter((f) => f.source).map((f) => [f.key, f.source]));
@@ -93,7 +93,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
     expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập Than SX & SPNT"]);
     expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập Than SX & SPNT").fields.map((f) => f.label)).toEqual([
-      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Số cân", "Nơi dỡ tải", "Trừ vơi (m3)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
+      "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Số cân", "Nơi dỡ tải", "Trừ vơi (m3)", "Trừ vơi (tấn)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
     ]);
   });
 
@@ -171,11 +171,16 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     const flags = Object.fromEntries(buildColumns(v).map((c) => [c.key, !!c.derived]));
     expect(flags).toMatchObject({ model: true, densityQa: true, densityNoQa: true, totalM3: true, totalTonQa: true, vehicleType: true, loadTt: true, tonTt: true, tripCount: false, deductM3: false });
     const r = newRow(v, { year: "2026", month: "12", day: "10", cargoType: "THAN-A", vehicleNo: "473", tripCount: "8", deductM3: "3,5" });
-    expect(deriveRequestOf(r)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5, weighedTon: null });
-    expect(deriveSigOf(newRow(v, {}))).toBe(""); // dòng trống: không gọi máy chủ
-    const sig = deriveSigOf(r);
-    expect(deriveSigOf({ ...r, model: "99", note: "x" })).toBe(sig); // ô đầu ra / ghi chú không đổi chữ ký
-    expect(deriveSigOf({ ...r, tripCount: "9" })).not.toBe(sig);
+    expect(deriveRequestOf(r, v)).toMatchObject({ reportDate: "2026-12-10", cargoType: "THAN-A", vehicleNo: "473", tripCount: 8, deduction: 3.5, weighedTon: null });
+    // yêu cầu gửi máy chủ: chế độ theo tab (tab Than SX có Số cân), kèm Trừ vơi (tấn) / KL qua cân / Số cân
+    expect(deriveRequestOf(newRow(v, { deductTon: "4", weighedTon: "55,5" }), v)).toMatchObject({ mode: "CHUYEN_TAI", deductionTon: 4, weighedTon: 55.5, scaleNo: null });
+    const sx = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập Than SX & SPNT");
+    expect(deriveRequestOf(newRow(sx, { scaleNo: "77,7", deductTon: "1" }), sx)).toMatchObject({ mode: "THAN_SX", scaleNo: 77.7, deductionTon: 1 });
+    expect(deriveSigOf(sx, { ...newRow(sx, { year: "2026", month: "12", day: "10", cargoType: "A" }), deductTon: "1" })).not.toBe(deriveSigOf(sx, newRow(sx, { year: "2026", month: "12", day: "10", cargoType: "A" })));
+    expect(deriveSigOf(v, newRow(v, {}))).toBe(""); // dòng trống: không gọi máy chủ
+    const sig = deriveSigOf(v, r);
+    expect(deriveSigOf(v, { ...r, model: "99", note: "x" })).toBe(sig); // ô đầu ra / ghi chú không đổi chữ ký
+    expect(deriveSigOf(v, { ...r, tripCount: "9" })).not.toBe(sig);
     const filled = applyComputed(v, r, { model: 12.5, densityQa: 1.4, densityNoQa: null, totalM3: null, totalTonQa: 100, loadTt: 17.5, tonTt: 140 });
     expect(filled).toMatchObject({ model: "12.5", densityQa: "1.4", densityNoQa: "", totalM3: "", totalTonQa: "100", loadTt: "17.5", tonTt: "140" });
     expect(applyComputed(v, filled, { model: 12.5, densityQa: 1.4, totalTonQa: 100, loadTt: 17.5, tonTt: 140 })).toBe(filled); // không đổi → cùng đối tượng

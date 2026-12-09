@@ -115,14 +115,14 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   useEffect(() => {
     if (!ready || !hasComputed(config)) return;
     if (!computedSeen.current) {
-      computedSeen.current = new Map(rows.map((r) => [r._id, deriveSigOf(r)]));
+      computedSeen.current = new Map(rows.map((r) => [r._id, deriveSigOf(config, r)]));
       return;
     }
     const seen = computedSeen.current;
-    const pending = rows.filter((r) => (seen.get(r._id) ?? "") !== deriveSigOf(r));
+    const pending = rows.filter((r) => (seen.get(r._id) ?? "") !== deriveSigOf(config, r));
     if (!pending.length) return;
     const t = setTimeout(async () => {
-      const batch = pending.map((r) => ({ id: r._id, sig: deriveSigOf(r), req: deriveRequestOf(r) }));
+      const batch = pending.map((r) => ({ id: r._id, sig: deriveSigOf(config, r), req: deriveRequestOf(r, config) }));
       batch.forEach((b) => seen.set(b.id, b.sig));
       try {
         const res = await deriveRows(config.slug, batch.map((b) => b.req));
@@ -130,7 +130,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
         // chỉ ghi cho dòng CHƯA đổi đầu vào kể từ lúc gửi (người dùng gõ tiếp thì lượt sau sẽ tính lại)
         setRows((prev) => prev.map((r) => {
           const hit = byId.get(r._id);
-          return hit && deriveSigOf(r) === hit.sig ? applyComputed(config, r, hit.res) : r;
+          return hit && deriveSigOf(config, r) === hit.sig ? applyComputed(config, r, hit.res) : r;
         }));
       } catch {
         batch.forEach((b) => seen.delete(b.id)); // lỗi mạng: lần đổi sau tính lại

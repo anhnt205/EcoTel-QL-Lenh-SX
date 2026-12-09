@@ -128,6 +128,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "select", source: "warehouseImportGroups", width: 140, deriveFrom: { field: "toPoint", link: "warehouseImportGroupId" } },
         { key: "toFloor", label: "Tầng nhập", type: "select", source: "importFloors", width: 100, deriveFrom: { field: "toPoint", link: "importFloorId" } },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
+        { key: "deductTon", label: "Trừ vơi (tấn)", type: "number", width: 110 },
         { key: "weighedTon", label: "KL qua cân/TĐ (tấn)", type: "number", width: 150 },
         // 2026-12-09, chủ dự án bổ sung: Chủng loại xe … Trọng tải TT (nhập tay), ĐVQL xe / ĐVQL máy. 2026-12-10: "suy ra như Nhập liệu Vận tải" → Chủng loại xe / ĐVQL xe / ĐVQL máy tự điền theo Số xe / Máy xúc; Mô hình, Tỷ trọng, Tổng m3, Tổng tấn do máy chủ tính (chỉ đọc)
         { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130, deriveFrom: { field: "vehicleNo", link: "vehicleTypeName|materialName" } },
@@ -157,6 +158,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "scaleNo", label: "Số cân", type: "number", width: 90 }, // 2026-12-10, chủ dự án: thêm sau Số chuyến (nhập số)
         { key: "toPoint", label: "Nơi dỡ tải", type: "select", source: "unloadingPoints", width: 160 },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
+        { key: "deductTon", label: "Trừ vơi (tấn)", type: "number", width: 110 },
         { key: "vehicleType", label: "Chủng loại xe", type: "text", width: 130, deriveFrom: { field: "vehicleNo", link: "vehicleTypeName|materialName" } },
         { key: "model", label: "Mô hình", type: "number", width: 100, computed: true },
         { key: "totalM3", label: "Tổng m3", type: "number", width: 110, computed: true },

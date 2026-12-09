@@ -1470,3 +1470,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - **Tấn (TT)** (khoá `tonTt`, sau Tổng tấn (QA), chỉ tab Nhập chuyển tải, chỉ đọc, máy chủ tính, 3 chữ số): KL qua cân (tấn) ≠ 0 → lấy KL qua cân; = 0/trống → Mô hình × Tỷ trọng × Số chuyến (Tỷ trọng QA, thiếu thì Không QA như Vận tải; không trừ vơi).
 - **Tổng m3** (cả 2 tab; thay công thức "chỉ hàng Đất" của Vận tải): KL qua cân > 0 → KL qua cân ÷ Tỷ trọng (QA) (chỉ QA, thiếu thì trống, KHÔNG trừ vơi); ngược lại → Mô hình × Số chuyến − Trừ vơi (m3) (trừ vơi trống = 0). Tab Nhập Than SX & SPNT không có KL qua cân nên luôn theo nhánh sau.
 - Backend: `DeptEntryDeriveService` (`weighedTon` thêm vào `DeptDeriveItem`, `tonTt` vào `DeptDeriveResult`); Tổng tấn (QA) và Trọng tải TT giữ nguyên.
+
+## #579 (2026-12-10) Sàng tuyển: cột Trừ vơi (tấn) ở cả 2 tab; công thức Tổng tấn (QA) / Tổng m3 theo từng tab
+- Thêm cột **Trừ vơi (tấn)** (khoá `deductTon`, ô nhập số) sau Trừ vơi (m3) ở CẢ 2 tab.
+- **Nhập chuyển tải**: Tổng m3 = KL qua cân > 0 → KL qua cân ÷ Tỷ trọng (QA), không thì Mô hình × Số chuyến − Trừ vơi (m3) (#578); **Tổng tấn (QA)** = Trọng tải TT × Số chuyến − Trừ vơi (tấn) khi KL qua cân ≠ 0, KL qua cân = 0/trống thì = 0 (thay công thức Khai thác trước đó); Tấn (TT) (#578) và Trọng tải TT = Mô hình × Tỷ trọng giữ nguyên.
+- **Nhập Than SX & SPNT** (máy chủ biết tab qua `mode=THAN_SX`, FE gửi khi cấu hình có trường Số cân): Tổng m3 = Mô hình × Số chuyến − Trừ vơi (m3); Tổng tấn (QA) = Số cân nếu ≠ 0, không thì (Mô hình × Tỷ trọng QA làm tròn 3 chữ số) × Số chuyến, trừ thêm Trừ vơi (tấn) nếu ≠ 0. Không có Tấn (TT)/Trọng tải TT ở tab này.
+- Mọi kết quả làm tròn 3 chữ số. `DeptDeriveItem` thêm `deductionTon`, `scaleNo`, `mode`; Trừ vơi (tấn) cũng là `deduction` truyền vào công thức Khai thác (vốn là "than-tấn").

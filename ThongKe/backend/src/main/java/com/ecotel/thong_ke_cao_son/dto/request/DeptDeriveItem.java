@@ -15,5 +15,15 @@ public record DeptDeriveItem(
         String excavationArea,
         Integer tripCount,
         BigDecimal deduction,
-        BigDecimal weighedTon) {
+        BigDecimal weighedTon,
+        BigDecimal deductionTon,
+        BigDecimal scaleNo,
+        String mode) {
+
+    /** Tab "Nhập Than SX & SPNT" (có Số cân, không có KL qua cân) — công thức Tổng m3 / Tổng tấn (QA) riêng. */
+    public static final String MODE_THAN_SX = "THAN_SX";
+
+    public boolean thanSx() {
+        return MODE_THAN_SX.equalsIgnoreCase(mode);
+    }
 }

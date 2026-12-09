@@ -229,12 +229,18 @@ export interface DeriveRequestItem {
   deduction: number | null;
   /** KL qua cân/TĐ (tấn) — Tấn (TT) lấy nó nếu khác 0 */
   weighedTon: number | null;
+  /** Trừ vơi (tấn) */
+  deductionTon: number | null;
+  /** Số cân (tab Nhập Than SX & SPNT) — Tổng tấn (QA) lấy nó nếu khác 0 */
+  scaleNo: number | null;
+  /** "THAN_SX" cho tab Nhập Than SX & SPNT (có trường Số cân), còn lại = tab Nhập chuyển tải */
+  mode: "THAN_SX" | "CHUYEN_TAI";
 }
 const numOrNull = (s: string | undefined) => {
   const t = (s ?? "").trim().replace(/,/g, ".");
   return t !== "" && Number.isFinite(Number(t)) ? Number(t) : null;
 };
-export function deriveRequestOf(r: DeptRow): DeriveRequestItem {
+export function deriveRequestOf(r: DeptRow, config: EntryConfig): DeriveRequestItem {
   return {
     reportDate: dateOfRow(r) || null,
     cargoType: (r.cargoType ?? "").trim(),
@@ -244,11 +250,14 @@ export function deriveRequestOf(r: DeptRow): DeriveRequestItem {
     tripCount: numOrNull(r.tripCount),
     deduction: numOrNull(r.deductM3),
     weighedTon: numOrNull(r.weighedTon),
+    deductionTon: numOrNull(r.deductTon),
+    scaleNo: numOrNull(r.scaleNo),
+    mode: config.fields.some((f) => f.key === "scaleNo") ? "THAN_SX" : "CHUYEN_TAI",
   };
 }
 /** Chữ ký đầu vào: đổi thì phải tính lại. Dòng chưa có gì để tính = "" (không gọi máy chủ). */
-export function deriveSigOf(r: DeptRow): string {
-  const q = deriveRequestOf(r);
+export function deriveSigOf(config: EntryConfig, r: DeptRow): string {
+  const q = deriveRequestOf(r, config);
   if (!q.reportDate && !q.cargoType && !q.vehicleNo) return "";
   return JSON.stringify(q);
 }

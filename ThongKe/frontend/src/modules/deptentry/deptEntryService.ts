@@ -198,7 +198,7 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   const needCompute = items.filter((x) => hasComputed(x.rowConfig));
   if (needCompute.length) {
     try {
-      const res = await deriveRows(config.slug, needCompute.map((x) => deriveRequestOf(x.row)));
+      const res = await deriveRows(config.slug, needCompute.map((x) => deriveRequestOf(x.row, x.rowConfig)));
       needCompute.forEach((x, i) => {
         x.payload = rowToPayload(x.rowConfig, applyComputed(x.rowConfig, x.row, res[i]), lookups.ctx, shiftIdOf(lookups.rawShifts, x.row.shift));
       });
