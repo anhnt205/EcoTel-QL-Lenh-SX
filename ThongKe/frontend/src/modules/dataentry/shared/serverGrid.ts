@@ -98,14 +98,22 @@ export function filtersOf(columnFilters: ColumnFiltersState): Record<string, str
  * Trạng thái + truy vấn một bảng máy chủ. `queryKey` nên bắt đầu bằng khoá danh sách cũ ("transportReports" / "excavationReports")
  * để các thao tác lưu/xoá và tín hiệu realtime đang invalidate khoá đó tự làm mới bảng.
  */
-export function useServerGrid<R>(opts: { url: string; valuesUrl: string; queryKey: unknown[]; base: GridBase; enabled?: boolean }) {
-  const { url, valuesUrl, queryKey, base, enabled = true } = opts;
+export function useServerGrid<R>(opts: {
+  url: string;
+  valuesUrl: string;
+  queryKey: unknown[];
+  base: GridBase;
+  enabled?: boolean;
+  /** bộ lọc CỐ ĐỊNH của màn (vd tab "loại nhập"): luôn gửi kèm, người dùng không bỏ được (2026-12-09) */
+  fixedFilters?: Record<string, string[]>;
+}) {
+  const { url, valuesUrl, queryKey, base, enabled = true, fixedFilters } = opts;
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE });
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
   // đổi bộ lọc / khoảng ngày / sắp xếp → về trang 1
-  const resetSig = JSON.stringify([base, columnFilters, sorting]);
+  const resetSig = JSON.stringify([base, columnFilters, sorting, fixedFilters]);
   useEffect(() => {
     setPagination((p) => (p.pageIndex === 0 ? p : { ...p, pageIndex: 0 }));
   }, [resetSig]);
@@ -114,13 +122,13 @@ export function useServerGrid<R>(opts: { url: string; valuesUrl: string; queryKe
     () => ({
       ...base,
       q: base.q?.trim() || undefined,
-      filters: filtersOf(columnFilters),
+      filters: { ...filtersOf(columnFilters), ...(fixedFilters ?? {}) },
       sortCol: sorting[0]?.id ?? null,
       sortDesc: sorting[0]?.desc ?? false,
       page: pagination.pageIndex,
       size: pagination.pageSize,
     }),
-    [base, columnFilters, sorting, pagination],
+    [base, columnFilters, sorting, pagination, fixedFilters],
   );
 
   const query = useQuery({

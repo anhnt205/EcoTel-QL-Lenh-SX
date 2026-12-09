@@ -50,14 +50,14 @@ export interface EntryField {
 }
 
 /**
- * Một LOẠI NHẬP của màn (vd Sàng tuyển tiêu thụ: "Nhập chuyển tải" / "Nhập than sản xuất & SPNT"): bấm Thêm mới → chọn loại → biểu
- * hiện đúng trường của loại đó. Mọi loại lưu chung bảng của màn, phân biệt bằng `data.entryType` (= `label`); danh sách hiện cột "Loại nhập"
- * và hợp các trường của mọi loại. Đổi trường của một loại = chỉ sửa `fields` của loại đó.
+ * Một LOẠI NHẬP của màn (vd Sàng tuyển tiêu thụ: "Nhập chuyển tải" / "Nhập than SX & SPNT") = MỘT TAB của trang, biểu Thêm mới hiện
+ * đúng trường của loại đó. Mọi loại lưu chung bảng của màn, phân biệt bằng `data.entryType` (= `label`); máy chủ lọc từng tab theo khoá này
+ * (không có cột "Loại nhập"). Đổi trường của một loại = chỉ sửa `fields` của loại đó.
  */
 export interface EntryVariant {
   /** mã ngắn (chỉ chữ/số/gạch ngang) — dùng đặt khoá bản nháp / cỡ cột của riêng loại; đặt một lần rồi đừng đổi */
   id: string;
-  /** tên loại — hiện ở lựa chọn khi Thêm mới, cột "Loại nhập" và ĐƯỢC LƯU vào dữ liệu: đổi tên = bản ghi cũ mất liên kết loại */
+  /** tên loại — tên tab và ĐƯỢC LƯU vào dữ liệu: đổi tên = bản ghi cũ mất liên kết loại */
   label: string;
   fields: EntryField[];
 }
@@ -78,7 +78,7 @@ export interface EntryConfig {
   /** resource phân quyền (khớp PermissionResources phía máy chủ) */
   resource: string;
   fields: EntryField[];
-  /** màn có nhiều loại nhập (xem EntryVariant); `fields` của màn khi đó được SINH ra (hợp các loại) — xem listConfigOf */
+  /** màn có nhiều loại nhập (xem EntryVariant); để `[]` — trường nằm trong từng loại */
   variants?: EntryVariant[];
   /** chỉ có ở cấu hình SINH cho một loại (variantConfigOf): tên loại đang nhập */
   variantLabel?: string;
@@ -97,7 +97,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
   filePrefix: "Bao-cao-sang-tuyen-tieu-thu",
   route: ROUTES.DATA_ENTRY.SANG_TUYEN,
   resource: "entry-sang-tuyen",
-  fields: [], // sinh từ `variants` (listConfigOf) — không sửa ở đây
+  fields: [], // trường nằm trong `variants`
   variants: [
     {
       // 2026-12-09, chủ dự án chốt thứ tự: Năm, Tháng, Ngày, Ca, Máy xúc, Chủng loại hàng, Số xe, Số chuyến, Khu vực xúc, Vị trí xuất
@@ -135,7 +135,7 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
       // Chủng loại xe, Mô hình, Tổng m3, Tổng tấn (QA), ĐVQL xe, ĐVQL máy. Mô hình / Tổng m3 / Tổng tấn (QA) / Chủng loại xe / ĐVQL xe /
       // ĐVQL máy hiện là Ô NHẬP TAY (chưa tự tính / tự kéo theo Số xe, Máy xúc — chủ dự án sẽ bổ sung công thức sau).
       id: "than-sx-spnt",
-      label: "Nhập than sản xuất & SPNT",
+      label: "Nhập than SX & SPNT",
       fields: [
         { key: "excavator", label: "Máy xúc", type: "select", source: "excavators", width: 130 },
         { key: "cargoType", label: "Chủng loại hàng", type: "select", source: "cargoTypes", width: 160 },
@@ -187,33 +187,10 @@ export const CO_KHI_CONFIG: EntryConfig = {
   ],
 };
 
-/** Khoá dữ liệu lưu tên loại nhập. */
+/** Khoá dữ liệu lưu tên loại nhập (máy chủ lọc tab theo khoá này). */
 export const ENTRY_TYPE_KEY = "entryType";
 
-const listCache = new WeakMap<EntryConfig, EntryConfig>();
 const variantCache = new Map<string, EntryConfig>();
-
-/**
- * Cấu hình để HIỂN THỊ DANH SÁCH / Excel: màn không có loại nhập → chính nó; có → thêm cột "Loại nhập" + hợp các trường của mọi loại
- * (trùng khoá giữ lần đầu; "bắt buộc" bỏ vì mỗi loại bắt buộc khác nhau — kiểm theo từng loại). Kết quả được nhớ để React không dựng lại.
- */
-export function listConfigOf(config: EntryConfig): EntryConfig {
-  if (!config.variants?.length) return config;
-  const hit = listCache.get(config);
-  if (hit) return hit;
-  const seen = new Set<string>([ENTRY_TYPE_KEY]);
-  const fields: EntryField[] = [{ key: ENTRY_TYPE_KEY, label: "Loại nhập", type: "select", options: config.variants.map((v) => v.label), width: 190 }];
-  for (const v of config.variants) {
-    for (const f of v.fields) {
-      if (seen.has(f.key)) continue;
-      seen.add(f.key);
-      fields.push({ ...f, required: false });
-    }
-  }
-  const out: EntryConfig = { ...config, fields };
-  listCache.set(config, out);
-  return out;
-}
 
 /** Cấu hình của MỘT loại nhập (cho biểu Tạo mới / Sửa). Không có loại tên đó → loại đầu tiên. */
 export function variantConfigOf(config: EntryConfig, label?: string | null): EntryConfig {

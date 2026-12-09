@@ -26,8 +26,7 @@ import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader"
 import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
 import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
-import { ENTRY_TYPE_KEY, listConfigOf, variantConfigOf, type EntryConfig } from "./entryConfigs";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ENTRY_TYPE_KEY, variantConfigOf, type EntryConfig } from "./entryConfigs";
 import { DeptEntryTable } from "./DeptEntryTable";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
@@ -47,15 +46,53 @@ const MAX_EDIT = 500;
 interface ModalState {
   mode: "add" | "edit";
   seed: DeptEntry[] | null;
-  /** loại nhập (màn nhiều loại) — null = màn một loại */
-  variant: string | null;
   /** đổi mỗi lần mở → dựng biểu mới */
   nonce: number;
 }
 
+/**
+ * Màn nhiều LOẠI NHẬP (vd Sàng tuyển tiêu thụ) = mỗi loại một TAB (2026-12-09, chủ dự án: "tách thành 2 tab, không để cột loại nhập"):
+ * thân trang dựng lại theo tab (khoá = loại) nên bộ lọc / chọn dòng / cột của mỗi tab độc lập; máy chủ lọc theo `data.entryType`.
+ */
 export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseConfig }) => {
-  // màn nhiều loại nhập: danh sách / Excel dùng cấu hình HỢP (thêm cột "Loại nhập"); biểu Tạo mới dùng cấu hình của từng loại
-  const config = listConfigOf(baseConfig);
+  const variants = baseConfig.variants;
+  const [tab, setTab] = useState(() => variants?.[0]?.label ?? "");
+  // nút "Bản nháp" của loại khác → chuyển sang tab đó (thân trang của tab sẽ tự mở lại biểu nháp)
+  const resumeTab = useRef<string | null>(null);
+  useDraftResume(
+    (k) => {
+      const hit = variants?.find((v) => k === draftKeyOf(variantConfigOf(baseConfig, v.label).storeKey ?? baseConfig.slug));
+      if (hit) resumeTab.current = hit.label;
+      return !!hit;
+    },
+    () => {
+      if (resumeTab.current) setTab(resumeTab.current);
+    },
+  );
+  if (!variants?.length) return <DeptEntryBody config={baseConfig} />;
+  const config = variantConfigOf(baseConfig, tab);
+  const tabs = (
+    <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800">
+      {variants.map((v) => (
+        <button
+          key={v.id}
+          type="button"
+          onClick={() => setTab(v.label)}
+          className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+            v.label === config.variantLabel
+              ? "border-blue-600 text-blue-700 dark:text-blue-400"
+              : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+          }`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+  return <DeptEntryBody key={config.variantLabel} config={config} tabs={tabs} />;
+};
+
+const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> = ({ config, tabs }) => {
   const qc = useQueryClient();
   const shiftAnchorRef = useComboboxAnchor();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -90,8 +127,9 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
   const grid = useServerGrid<DeptEntry>({
     url: `/dept-entries/${config.slug}/grid`,
     valuesUrl: `/dept-entries/${config.slug}/grid/values`,
-    queryKey: ["deptEntries", config.slug, "grid"],
+    queryKey: ["deptEntries", config.slug, config.variantLabel ?? "", "grid"],
     base: gridBase,
+    fixedFilters: config.variantLabel ? { [ENTRY_TYPE_KEY]: [config.variantLabel] } : undefined,
   });
   const rows = grid.data?.rows ?? EMPTY;
   // tín hiệu realtime (máy chủ báo có thay đổi) → tải lại trang đang xem, gộp tín hiệu (hook tự chờ yên 1,5 s)
@@ -112,35 +150,10 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
   // ── Biểu Tạo mới / Sửa / Sao chép ─────────────────────────────────────────────────────────────────────────────
   const [modal, setModal] = useState<ModalState | null>(null);
   const nonce = useRef(0);
-  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null, variant: string | null = null) =>
-    setModal({ mode, seed, variant, nonce: ++nonce.current });
-  const [chooser, setChooser] = useState(false);
-  // màn nhiều loại: Thêm mới → hỏi loại nhập trước
-  const handleAddNew = () => (config.variants?.length ? setChooser(true) : openModal("add"));
-  /** Loại nhập chung của các bản ghi (Sửa / Sao chép): null = màn một loại; undefined = lẫn nhiều loại (đã báo). */
-  const variantOfEntries = (list: DeptEntry[]): string | null | undefined => {
-    if (!config.variants?.length) return null;
-    const labels = new Set(list.map((e) => String(e.data?.[ENTRY_TYPE_KEY] ?? config.variants![0].label)));
-    if (labels.size > 1) {
-      toast.warning(`Các bản ghi đang chọn thuộc nhiều loại nhập (${[...labels].join(" / ")}) — chọn các bản ghi cùng một loại.`);
-      return undefined;
-    }
-    return [...labels][0];
-  };
-  // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở (màn nhiều loại: nháp riêng từng loại)
-  const draftKeys = useMemo(
-    () => (baseConfig.variants?.length ? baseConfig.variants.map((v) => ({ key: draftKeyOf(`${baseConfig.slug}-${v.id}`), label: v.label })) : [{ key: draftKeyOf(baseConfig.slug), label: null as string | null }]),
-    [baseConfig],
-  );
-  const resumeKey = useRef<string | null>(null);
-  useDraftResume(
-    (k) => {
-      const hit = draftKeys.some((d) => d.key === k);
-      if (hit) resumeKey.current = k;
-      return hit;
-    },
-    () => openModal("add", null, draftKeys.find((d) => d.key === resumeKey.current)?.label ?? null),
-  );
+  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
+  const handleAddNew = () => openModal("add");
+  // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
+  useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
 
   /** Các bản ghi đang tick: dòng ở trang đang xem lấy từ `reports` (mới nhất), dòng ở trang khác tải theo mã. */
   const loadSelected = async (): Promise<DeptEntry[] | null> => {
@@ -169,15 +182,11 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
   };
   const handleEdit = async () => {
     const list = await loadSelected();
-    if (!list?.length) return;
-    const variant = variantOfEntries(list);
-    if (variant !== undefined) openModal("edit", list, variant);
+    if (list?.length) openModal("edit", list);
   };
   const handleCopy = async () => {
     const list = await loadSelected();
-    if (!list?.length) return;
-    const variant = variantOfEntries(list);
-    if (variant !== undefined) openModal("add", list, variant);
+    if (list?.length) openModal("add", list);
   };
 
   const handleDelete = async () => {
@@ -286,6 +295,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
         isImporting={isImporting}
         isExporting={isExporting}
       />
+      {tabs}
 
       {/* ══ THANH LỌC ═════════════════════════════════════════════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -360,32 +370,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
         <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
       </div>
 
-      {config.variants && (
-        <Dialog open={chooser} onOpenChange={setChooser}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Thêm mới — chọn loại nhập</DialogTitle>
-              <DialogDescription>Mỗi loại có bộ trường riêng.</DialogDescription>
-            </DialogHeader>
-            <div className="flex flex-col gap-2">
-              {config.variants.map((v) => (
-                <Button
-                  key={v.id}
-                  variant="outline"
-                  className="h-11 justify-start text-sm font-semibold"
-                  onClick={() => {
-                    setChooser(false);
-                    openModal("add", null, v.label);
-                  }}
-                >
-                  {v.label}
-                </Button>
-              ))}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
-      {modal && <DeptEntryFlatModal key={modal.nonce} config={modal.variant ? variantConfigOf(config, modal.variant) : config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
+      {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {ConfirmDialogComponent}
     </div>
   );

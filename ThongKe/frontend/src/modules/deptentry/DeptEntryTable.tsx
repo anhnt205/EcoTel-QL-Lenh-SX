@@ -67,12 +67,12 @@ interface Props {
 const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server }) => {
   // ẩn/hiện cột nhớ theo máy; ẩn sẵn các trường `defaultHidden` của cấu hình
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(
-    `tk.table.DeptEntryTable.${config.slug}.columns.v1`,
+    `tk.table.DeptEntryTable.${config.storeKey ?? config.slug}.columns.v1`,
     Object.fromEntries(defaultHiddenKeys(config).map((k) => [k, false])),
   );
   // dựng MỘT lần — không phụ thuộc tập chọn (docs/PERFORMANCE_CONVENTIONS.md mục 15)
   const columns = React.useMemo(() => getDeptColumns(config, selection), [config, selection]);
-  const layout = useTanstackLayout(`dept-${config.slug}`);
+  const layout = useTanstackLayout(`dept-${config.storeKey ?? config.slug}`);
 
   const table = useReactTable({
     data,

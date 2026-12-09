@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CO_KHI_CONFIG, ENTRY_CONFIGS, ENTRY_TYPE_KEY, KHOAN_CONFIG, SANG_TUYEN_CONFIG, listConfigOf, variantConfigOf, type EntryConfig } from "../src/modules/deptentry/entryConfigs";
+import { CO_KHI_CONFIG, ENTRY_CONFIGS, ENTRY_TYPE_KEY, KHOAN_CONFIG, SANG_TUYEN_CONFIG, variantConfigOf, type EntryConfig } from "../src/modules/deptentry/entryConfigs";
 import {
   asCopy,
   buildColumns,
@@ -64,7 +64,7 @@ const okRow = () => newRow(cfg, { year: "2026", month: "12", day: "9", shift: "1
 describe("cấu hình nhập liệu phân xưởng", () => {
   it("3 cấu hình hợp lệ: khoá trường không trùng / không trùng cột cố định, ô chọn có nguồn", () => {
     for (const c of ENTRY_CONFIGS) {
-      expect(configProblems(listConfigOf(c)), c.slug).toEqual([]);
+      expect(configProblems(c), c.slug).toEqual([]);
       for (const v of c.variants ?? []) expect(configProblems(variantConfigOf(c, v.label)), `${c.slug}/${v.id}`).toEqual([]);
     }
     expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi"]);
@@ -83,21 +83,16 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(src).toMatchObject({ fromWarehouseGroup: "warehouseExportGroups", toWarehouseGroup: "warehouseImportGroups", toFloor: "importFloors" });
     expect(v.fields.filter((f) => ["fromWarehouseGroup", "toWarehouseGroup", "toFloor"].includes(f.key)).every((f) => f.type === "select")).toBe(true);
     expect(buildColumns(v).slice(0, 4).map((c) => c.label)).toEqual(["Năm", "Tháng", "Ngày", "Ca"]);
-    expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập than sản xuất & SPNT"]);
-    expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than sản xuất & SPNT").fields.map((f) => f.label)).toEqual([
+    expect(SANG_TUYEN_CONFIG.variants?.map((x) => x.label)).toEqual(["Nhập chuyển tải", "Nhập than SX & SPNT"]);
+    expect(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than SX & SPNT").fields.map((f) => f.label)).toEqual([
       "Máy xúc", "Chủng loại hàng", "Số xe", "Số chuyến", "Nơi dỡ tải", "Trừ vơi (m3)", "Chủng loại xe", "Mô hình", "Tổng m3", "Tổng tấn (QA)", "ĐVQL xe", "ĐVQL máy",
     ]);
   });
 
-  it("màn nhiều loại: danh sách = cột 'Loại nhập' + hợp trường (không trùng khoá); biểu từng loại có khoá lưu riêng và ghi tên loại vào data", () => {
-    const list = listConfigOf(SANG_TUYEN_CONFIG);
-    expect(list).toBe(listConfigOf(SANG_TUYEN_CONFIG)); // ổn định → bảng không dựng lại
-    expect(list.fields[0]).toMatchObject({ key: ENTRY_TYPE_KEY, label: "Loại nhập" });
-    const keys = list.fields.map((f) => f.key);
-    expect(new Set(keys).size).toBe(keys.length);
-    expect(list.fields.every((f) => !f.required)).toBe(true);
+  it("màn nhiều loại: mỗi loại một tab — khoá lưu riêng, ghi tên loại vào data, lọc tab theo entryType", () => {
     const v1 = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
-    const v2 = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than sản xuất & SPNT");
+    const v2 = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập than SX & SPNT");
+    expect(v1).toBe(variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải")); // ổn định → bảng không dựng lại
     expect(v1.storeKey).not.toBe(v2.storeKey);
     expect(variantConfigOf(SANG_TUYEN_CONFIG, "không có")).toBe(v1); // tên lạ → loại đầu
     const row = newRow(v1, { year: "2026", month: "12", day: "9", shift: "1", tripCount: "3", weighedTon: "10,5" });
