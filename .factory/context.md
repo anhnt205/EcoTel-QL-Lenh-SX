@@ -1254,3 +1254,8 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án gửi ảnh Nhập liệu Vận tải: cột Nhóm hàng còn "SPNT-ƯỚT.VIA". Nguyên nhân: transport_report_trips.cargo_group_id là BẢN SAO nhóm lấy lúc lưu (setCargoGroup(cargoType.getCargoGroup())); lượt sửa SQL #525 chỉ đổi cargo_type_id, sót nhóm. (Tính sản lượng lấy nhóm theo danh mục nên không bị ảnh hưởng.)
 - Đã sửa trên 6883: 505 chuyến VT (301 ĐĐLT.VIA: SPNT-ƯỚT.VIA→ĐĐLT.VIA; 204 NKSXLĐ.: than_CN→THANV), đúng các chuyến đã đổi ở #525. Sao lưu: gdata ~/tk-fixes/cargo_group_fix_20261209_before.csv. Sau sửa: 0 chuyến VT/KT lệch nhóm so với danh mục.
 - Lần sau sửa cargo_type_id bằng SQL phải cập nhật cả cargo_group_id.
+
+## #540 (2026-12-09) Bỏ mã SPNT_UOT.VIA khỏi danh mục Chủng loại hàng (6883)
+- Chủ dự án: "bỏ mã đó cho tôi". Mã không còn chuyến / hệ số nào dùng → xoá hẳn dòng id 372 (như nút Xoá của phần mềm với mục không ai dùng). Sao lưu dòng: gdata ~/tk-fixes/cargo_type_SPNT_UOT_VIA_deleted_20261209.json. Nhóm "SPNT-ƯỚT.VIA" (Nhóm chủng loại hàng) giữ nguyên.
+- Kiểm lại theo câu hỏi "sửa mấy chủng loại hàng khác chưa": NK1. và B.TRON.cũ còn 0 chuyến VT/KT (đã chuyển sang NKSXLĐ. / B.TRON ở #525 + #539). Hai mã này vẫn còn trong danh mục, mỗi mã 1 dòng Tỷ trọng dùng — chưa được yêu cầu bỏ.
+- Deploy 4aee818 (#538) xong, đã reload nginx: / và /tk/ 200, API không token 401.
