@@ -182,7 +182,7 @@ public class TransportReportExcelExporter {
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Số thẻ lương", COL_SALARY, catalogs.employees(), last);
             dd.add("Số xe", COL_VEHICLE, catalogs.vehicles(), last, "ĐVQL xe", "Chủng loại xe");
-            dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last);
+            dd.add("Khu vực xúc", COL_AREA, catalogs.excavationAreas(), last, "Nhóm khu vực");
             dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last, "ĐVQL máy");
             dd.add("Nơi nhận tải", COL_RECEIVING, catalogs.receivingPoints(), last, "Nhóm vỉa");
             dd.add("Nơi dỡ tải", COL_UNLOADING, catalogs.unloadingPoints(), last);
@@ -195,7 +195,11 @@ public class TransportReportExcelExporter {
             dd.lookupColumn(col("ĐVQL máy"), "Máy xúc", 2, COL_EXCAVATOR, last, derivedStyle);
             dd.lookupColumn(col("Nhóm vỉa"), "Nơi nhận tải", 2, COL_RECEIVING, last, derivedStyle);
             dd.lookupColumn(col("Nhóm hàng"), "Chủng loại hàng", 2, COL_CARGO, last, derivedStyle);
-            dd.formulaColumn(col("Nhóm tầng nhận tải"), floorGroupFormula(columnLetter(col("Tầng nhận tải")) + "{r}"), last, derivedStyle);
+            // Nhóm tầng nhận tải = công thức của máy chủ (ReceivingFloorGroupCalculator): khu vực nhóm KC và tầng < -195 → -200
+            String floorCell = columnLetter(col("Tầng nhận tải")) + "{r}";
+            String areaGroup = "IF(" + dd.lookupExpression("Khu vực xúc", 2, COL_AREA) + "=\"CS\",\"CS\",\"KC\")";
+            dd.formulaColumn(col("Nhóm tầng nhận tải"), "IFERROR(IF(AND(" + areaGroup + "=\"KC\",VALUE(" + floorCell + ")<-195),-200,"
+                    + "IF(VALUE(" + floorCell + ")<0,-1+TRUNC((VALUE(" + floorCell + ")+1)/15),TRUNC(VALUE(" + floorCell + ")/15))*15),\"\")", last, derivedStyle);
             workbook.setForceFormulaRecalculation(true);
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
             ExcelImportSupport.writeExportedCodes(workbook, "VT", written);

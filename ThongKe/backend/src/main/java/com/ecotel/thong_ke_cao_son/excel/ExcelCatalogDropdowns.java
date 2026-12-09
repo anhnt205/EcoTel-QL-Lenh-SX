@@ -144,6 +144,15 @@ public final class ExcelCatalogDropdowns {
         lockColumn(column, lastDataRow, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính theo ô bạn chọn.");
     }
 
+    /** Biểu thức tra danh mục (không có dấu =), {r} = số dòng Excel; không tìm thấy hoặc ô khóa trống thì trả "". */
+    public String lookupExpression(String title, int sheetColumn, int keyColumn) {
+        Sheet0 s = Objects.requireNonNull(sheets.get(title), "Chưa có sheet danh mục " + title);
+        String q = "'" + s.sheetName().replace("'", "''") + "'!";
+        String col = org.apache.poi.ss.util.CellReference.convertNumToColString(sheetColumn);
+        String key = org.apache.poi.ss.util.CellReference.convertNumToColString(keyColumn) + "{r}";
+        return "IFERROR(INDEX(" + q + "$" + col + "$2:$" + col + "$" + s.endRow() + ",MATCH(" + key + "," + q + "$A$2:$A$" + s.endRow() + ",0)),\"\")";
+    }
+
     /** Cột tự tính theo công thức tuỳ ý ({@code template} dùng {@code {r}} = số dòng Excel). */
     public void formulaColumn(int column, String template, int lastDataRow, CellStyle style) {
         for (int r = 1; r <= Math.min(Math.max(lastDataRow, 1) + EXTRA_ROWS, 1_048_575); r++) {

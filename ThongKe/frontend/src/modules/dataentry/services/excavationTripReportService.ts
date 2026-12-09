@@ -4,6 +4,7 @@ import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
 import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
+import { numberOrBlank } from "../shared/zeroSafe.ts";
 import type {
   MiningSessionDraft,
   TripRow,
@@ -362,7 +363,7 @@ export function mapReportResponseToDraft(
     pickupLocation: report.receivingLocationName || "",
     excavator: report.excavatorDeviceCode || report.excavatorDeviceName || "",
     excavatorManagementUnit: report.excavatorDeviceDepartmentName || "",
-    totalScoops: report.excavationFloor ? Number(report.excavationFloor) || "" : "",
+    totalScoops: numberOrBlank(report.excavationFloor), // Tầng xúc 0 giữ là 0 (2026-12-09)
     initialFuel: report.fuelBeginning ?? "",
     receivedFuel: report.fuelReceived ?? "",
     finalFuel: report.fuelEnding ?? "",
@@ -425,7 +426,7 @@ export function mapExcavationTripResponseToDraft(
     totalScoops:
       baseRecord?.totalScoops !== undefined && baseRecord?.totalScoops !== ""
         ? baseRecord.totalScoops
-        : (baseRecord?.excavationBench ? Number(baseRecord.excavationBench) || "" : ""),
+        : numberOrBlank(baseRecord?.excavationBench),
     initialFuel: baseRecord?.initialFuel ?? "",
     receivedFuel: baseRecord?.receivedFuel ?? "",
     finalFuel: baseRecord?.finalFuel ?? "",

@@ -139,6 +139,7 @@ class ExcelCatalogDropdownsTest {
         when(s.excavators()).thenReturn(List.of(new Item("P28.", "Máy xúc P28", List.of("QLTB1"))));
         when(s.vehicles()).thenReturn(List.of(new Item("108", "HD785 108", List.of("VT9", "HD785"))));
         when(s.cargoTypes()).thenReturn(List.of(new Item("ĐĐLT.VIA", "Đất đá", List.of("Nhóm đất", "Đất"))));
+        when(s.excavationAreas()).thenReturn(List.of(new Item("CS", "Cao Sơn", List.of("CS")), new Item("KC1", "Khe Chàm 1", List.of("KC"))));
         byte[] bytes = new TransportReportExcelExporter(s).export(List.of(report()));
 
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
@@ -166,6 +167,14 @@ class ExcelCatalogDropdownsTest {
             blank.getCell(col.apply("Tầng nhận tải")).setCellValue(-5);
             ev.clearAllCachedResultValues();
             assertEquals(-15, (int) ev.evaluate(blank.getCell(col.apply("Nhóm tầng nhận tải"))).getNumberValue());
+            // khu vực nhóm KC: tầng < -195 → -200; khu vực nhóm CS thì theo bậc 15 m (như ReceivingFloorGroupCalculator)
+            blank.getCell(col.apply("Tầng nhận tải")).setCellValue(-200);
+            blank.createCell(col.apply("Khu vực xúc")).setCellValue("KC1");
+            ev.clearAllCachedResultValues();
+            assertEquals(-200, (int) ev.evaluate(blank.getCell(col.apply("Nhóm tầng nhận tải"))).getNumberValue());
+            blank.getCell(col.apply("Khu vực xúc")).setCellValue("CS");
+            ev.clearAllCachedResultValues();
+            assertEquals(-210, (int) ev.evaluate(blank.getCell(col.apply("Nhóm tầng nhận tải"))).getNumberValue());
         }
     }
 }

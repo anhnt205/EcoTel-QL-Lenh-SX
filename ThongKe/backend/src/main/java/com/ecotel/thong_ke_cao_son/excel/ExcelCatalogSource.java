@@ -58,7 +58,7 @@ public class ExcelCatalogSource {
 
     @Transactional(readOnly = true)
     public List<Item> excavationAreas() {
-        return alive("excavation_areas", excavationAreaRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName())).toList();
+        return alive("excavation_areas", excavationAreaRepository.findAll(), x -> x.getId()).stream().map(x -> new Item(x.getCode(), x.getName(), List.of(com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.areaGroup(x.getAreaGroup(), x.getCode())))).toList();
     }
 
     @Transactional(readOnly = true)

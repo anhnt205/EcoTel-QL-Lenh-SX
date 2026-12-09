@@ -4,6 +4,7 @@ import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
 import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
 import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
+import { integerOrNull, numberOrNull } from "../shared/zeroSafe.ts";
 import type {
   TransportSessionDraft,
   TransportTripRow,
@@ -313,25 +314,13 @@ export function buildTransportTripRequestItem(
     loadingPointId,
     receivingFloor:
       t.pickupBench !== "" && t.pickupBench !== undefined && t.pickupBench !== null
-        ? parseInt(String(t.pickupBench), 10) || null
+        ? integerOrNull(t.pickupBench) // 0 giữ là 0 (2026-12-09), chỉ ô trống mới là null
         : null,
     unloadingFloor: t.unloadBench || null,
-    totalRouteDistanceKm:
-      t.fullRouteDistance !== "" && t.fullRouteDistance !== undefined
-        ? Number(t.fullRouteDistance) || null
-        : null,
-    totalRouteLiftM:
-      t.fullRouteElevate !== "" && t.fullRouteElevate !== undefined
-        ? Number(t.fullRouteElevate) || null
-        : null,
-    localSlopeDistanceKm:
-      t.localSlopeDist !== "" && t.localSlopeDist !== undefined
-        ? Number(t.localSlopeDist) || null
-        : null,
-    localSlopeM:
-      t.localSlopeDegree !== "" && t.localSlopeDegree !== undefined
-        ? Number(t.localSlopeDegree) || null
-        : null,
+    totalRouteDistanceKm: numberOrNull(t.fullRouteDistance),
+    totalRouteLiftM: numberOrNull(t.fullRouteElevate),
+    localSlopeDistanceKm: numberOrNull(t.localSlopeDist),
+    localSlopeM: numberOrNull(t.localSlopeDegree),
     unloadingPointId,
     cargoTypeId,
     tripCount: Number(t.tripCount) || 1,
