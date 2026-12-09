@@ -52,6 +52,7 @@ import {
 } from "./thongkeMenu";
 import { setSidebarCollapsed, sidebarWidth, useSidebarCollapsed } from "./sidebarState";
 import { useHeaderBottom } from "./headerMetrics";
+import { SHOW_REPORTS_PAGE } from "./reportsPage";
 
 /**
  * Thanh menu DỌC bên trái (màn rộng, chế độ nhúng Thống kê) — thay thanh menu ngang. Cấu trúc theo ảnh mẫu: nền xanh
@@ -132,7 +133,7 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
     });
   }
   TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
-  if (allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
+  if (SHOW_REPORTS_PAGE && allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
   if (SHOW_THONGKE_LINK)
     entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: () => openThongKe(user) });

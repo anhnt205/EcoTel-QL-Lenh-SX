@@ -12,6 +12,7 @@ import RequireModule from "./permissions/RequireModule";
 import CatalogThemeBoundary from "./theme/catalogTheme";
 import { HIDDEN_MODULES } from "./config/features";
 import { firstMenuPath } from "./layout/thongkeMenu";
+import { SHOW_REPORTS_PAGE } from "./layout/reportsPage";
 import "./index.css";
 
 // Tải lười (lazy loading) các trang để tối ưu dung lượng tải lần đầu (Code Splitting)
@@ -254,9 +255,13 @@ const App = () => {
           <Route
             path="/reports"
             element={
-              <PrivateRoute><RequireModule module="reports">
-                <Reports />
-              </RequireModule></PrivateRoute>
+              SHOW_REPORTS_PAGE ? (
+                <PrivateRoute><RequireModule module="reports">
+                  <Reports />
+                </RequireModule></PrivateRoute>
+              ) : (
+                <Navigate to="/" replace />
+              )
             }
           />
           <Route

@@ -66,6 +66,7 @@ import HeaderBanner from "./HeaderBanner";
 import SideNav from "./SideNav";
 import { useHeaderCollapsed } from "./headerCollapse";
 import { setHeaderBottom } from "./headerMetrics";
+import { SHOW_REPORTS_PAGE } from "./reportsPage";
 
 export default function Header() {
   const navigate = useNavigate();
@@ -448,7 +449,7 @@ export default function Header() {
                       onNavigate={() => setDrawerOpen(false)}
                     />
                   )}
-                  {allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
+                  {SHOW_REPORTS_PAGE && allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
                     <ListItem
                       button
                       onClick={() => {
@@ -738,7 +739,7 @@ export default function Header() {
             {TK_EMBED && (
               <ThongKeNav user={user} variant="bar" navBtnSx={navBtnSx} />
             )}
-            {allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
+            {SHOW_REPORTS_PAGE && allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]) && (
               <Button
                 color="inherit"
                 startIcon={<ChartNoAxesCombined size={20} style={{ color: "inherit" }} />}
