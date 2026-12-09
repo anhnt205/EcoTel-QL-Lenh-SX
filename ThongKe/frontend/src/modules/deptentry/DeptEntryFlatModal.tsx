@@ -31,6 +31,8 @@ import {
   newRow,
   parseDateLoose,
   pastePatch,
+  applyDerived,
+  seedDerivedSeen,
   rowProblems,
   rowToPayload,
   shiftIdOf,
@@ -82,11 +84,23 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   const isEdit = mode === "edit";
   const isCopy = !isEdit && !!seed?.length;
   const lookups = useDeptLookups(config, true);
-  const { ctx, rawShifts, ready } = lookups;
+  const { ctx, rawShifts, ready, derive } = lookups;
 
   const [rows, setRows] = useState<DeptRow[]>(() =>
     seed?.length ? seed.map((e) => (isEdit ? entryToRow(config, e) : asCopy(entryToRow(config, e)))) : [newRow(config)],
   );
+  // TỰ ĐIỀN theo ô khác (EntryField.deriveFrom): chọn Vị trí → điền Nhóm kho / Tầng. Dòng có sẵn (Sửa / Sao chép / nháp mở lại) được ghi nhớ
+  // trước nên không bị đè; mọi đường nhập (chọn, dán, điền cả cột, thêm dòng) đều đi qua đây vì xét theo thay đổi của ô nguồn.
+  const derivedSeen = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!derivedSeen.current) {
+      derivedSeen.current = new Map();
+      seedDerivedSeen(config, derivedSeen.current, rows);
+      return;
+    }
+    const next = applyDerived(config, derive, derivedSeen.current, rows);
+    if (next) setRows(next);
+  }, [rows, derive, config]);
   const [saving, setSaving] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 

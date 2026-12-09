@@ -118,6 +118,88 @@ export function optionsOf(items: CodeNameLike[]): Opt[] {
   return out;
 }
 
+// ── Tự điền theo ô khác (EntryField.deriveFrom) ─────────────────────────────────────────────────────────────────
+/** khoá trường đích → (mã ô nguồn viết thường → mã cần điền) */
+export type DeriveMaps = Record<string, Map<string, string>>;
+type LinkedItem = CodeNameLike & { id?: number } & Record<string, unknown>;
+const valueOfItem = (it: CodeNameLike) => (it.code ?? "").trim() || (it.vehicleNumber ?? "").trim() || (it.name ?? "").trim();
+
+/** Dựng bảng tự điền từ các danh mục đã tải (mỗi ô có `deriveFrom` một bảng). */
+export function deriveMapsOf(config: EntryConfig, data: Partial<Record<EntrySource, LinkedItem[]>>): DeriveMaps {
+  const out: DeriveMaps = {};
+  for (const f of config.fields) {
+    if (!f.deriveFrom || !f.source) continue;
+    const srcField = config.fields.find((x) => x.key === f.deriveFrom!.field);
+    if (!srcField?.source) continue;
+    const targetCodeById = new Map<number, string>();
+    for (const t of data[f.source] ?? []) if (typeof t.id === "number" && valueOfItem(t)) targetCodeById.set(t.id, valueOfItem(t));
+    const m = new Map<string, string>();
+    for (const it of data[srcField.source] ?? []) {
+      const link = it[f.deriveFrom.link];
+      const code = valueOfItem(it);
+      const target = typeof link === "number" ? targetCodeById.get(link) : undefined;
+      if (code && target) m.set(code.toLowerCase(), target);
+    }
+    out[f.key] = m;
+  }
+  return out;
+}
+
+/**
+ * Áp tự điền cho các dòng: ô nguồn của dòng ĐỔI so với lần thấy trước (`seen`: "mã dòng|khoá nguồn" → giá trị) và có trong bảng thì điền
+ * ô đích. Trả về mảng dòng MỚI nếu có dòng đổi, ngược lại null (để không vẽ lại thừa). `seen` được cập nhật tại chỗ.
+ */
+export function applyDerived(config: EntryConfig, maps: DeriveMaps, seen: Map<string, string>, rows: DeptRow[]): DeptRow[] | null {
+  const derived = config.fields.filter((f) => f.deriveFrom);
+  if (!derived.length) return null;
+  const srcKeys = [...new Set(derived.map((f) => f.deriveFrom!.field))];
+  let changed = false;
+  const next = rows.map((r) => {
+    let row = r;
+    for (const srcKey of srcKeys) {
+      const cur = (r[srcKey] ?? "").trim();
+      const k = `${r._id}|${srcKey}`;
+      if ((seen.get(k) ?? "") === cur) continue;
+      seen.set(k, cur);
+      if (!cur) continue; // xoá ô nguồn: giữ nguyên các ô đích
+      for (const f of derived) {
+        if (f.deriveFrom!.field !== srcKey) continue; // một ô nguồn có thể điền nhiều ô đích (Nhóm kho nhập + Tầng nhập)
+        const target = maps[f.key]?.get(cur.toLowerCase());
+        if (target && (row[f.key] ?? "") !== target) {
+          if (row === r) row = { ...r };
+          row[f.key] = target;
+          changed = true;
+        }
+      }
+    }
+    return row;
+  });
+  return changed ? next : null;
+}
+
+/** Ghi nhớ giá trị nguồn HIỆN CÓ của các dòng (dòng đang Sửa / Sao chép không bị tự điền đè). */
+export function seedDerivedSeen(config: EntryConfig, seen: Map<string, string>, rows: DeptRow[]) {
+  for (const f of config.fields) {
+    if (!f.deriveFrom) continue;
+    for (const r of rows) seen.set(`${r._id}|${f.deriveFrom.field}`, (r[f.deriveFrom.field] ?? "").trim());
+  }
+}
+
+/** Dòng đọc từ Excel: ô đích TRỐNG mà ô nguồn có trong bảng thì điền. */
+export function fillBlankDerived(config: EntryConfig, maps: DeriveMaps, row: DeptRow): DeptRow {
+  let out = row;
+  for (const f of config.fields) {
+    if (!f.deriveFrom || (row[f.key] ?? "").trim()) continue;
+    const cur = (row[f.deriveFrom.field] ?? "").trim();
+    const target = cur ? maps[f.key]?.get(cur.toLowerCase()) : undefined;
+    if (target) {
+      if (out === row) out = { ...row };
+      out[f.key] = target;
+    }
+  }
+  return out;
+}
+
 /** Lựa chọn cho từng ô chọn của cấu hình: theo `source` (danh mục đã tải) hoặc `options` cố định. */
 export function fieldOptions(config: EntryConfig, sources: Partial<Record<EntrySource, Opt[]>>): Record<string, Opt[]> {
   const out: Record<string, Opt[]> = {};

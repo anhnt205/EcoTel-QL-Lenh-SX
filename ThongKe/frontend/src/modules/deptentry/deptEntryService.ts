@@ -10,6 +10,7 @@ import {
   IMPORT_MAX_ROWS,
   buildColumns,
   chunk,
+  fillBlankDerived,
   excelCellValue,
   headerLookup,
   normHeader,
@@ -153,7 +154,8 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   const items: { line: number; payload: DeptPayload }[] = [];
   const errors: string[] = [];
   raw.forEach((rec, i) => {
-    const { row, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
+    const { row: raw0, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
+    const row = fillBlankDerived(config, lookups.derive, raw0);
     if (!any) return;
     const line = i + 2; // dòng 1 là tiêu đề
     // màn nhiều loại nhập: cột "Loại nhập" quyết định bộ trường để kiểm và lưu của từng dòng

@@ -47,6 +47,12 @@ export interface EntryField {
   source?: EntrySource;
   /** ẩn sẵn (bảng + biểu Tạo mới) — người dùng bật lại ở nút "Hiển thị cột" */
   defaultHidden?: boolean;
+  /**
+   * TỰ ĐIỀN khi chọn ô `field` (một ô chọn danh mục của cùng loại nhập): lấy thuộc tính `link` (tên trường id trong bản ghi danh mục
+   * của ô đó, vd "warehouseImportGroupId") rồi tra bản ghi trùng id ở danh mục của CHÍNH ô này (`source`) → điền mã. Người dùng vẫn sửa
+   * tay được; chỉ điền lại khi ô nguồn đổi (2026-12-10).
+   */
+  deriveFrom?: { field: string; link: string };
 }
 
 /**
@@ -113,9 +119,9 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
         { key: "excavationArea", label: "Khu vực xúc", type: "select", source: "excavationAreas", width: 140 },
         { key: "fromPoint", label: "Vị trí xuất", type: "select", source: "receivingPoints", width: 160 },
         { key: "toPoint", label: "Vị trí nhập", type: "select", source: "unloadingPoints", width: 160 },
-        { key: "fromWarehouseGroup", label: "Nhóm kho xuất", type: "select", source: "warehouseExportGroups", width: 140 },
-        { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "select", source: "warehouseImportGroups", width: 140 },
-        { key: "toFloor", label: "Tầng nhập", type: "select", source: "importFloors", width: 110 },
+        { key: "fromWarehouseGroup", label: "Nhóm kho xuất", type: "select", source: "warehouseExportGroups", width: 140, deriveFrom: { field: "fromPoint", link: "warehouseExportGroupId" } },
+        { key: "toWarehouseGroup", label: "Nhóm kho nhập", type: "select", source: "warehouseImportGroups", width: 140, deriveFrom: { field: "toPoint", link: "warehouseImportGroupId" } },
+        { key: "toFloor", label: "Tầng nhập", type: "select", source: "importFloors", width: 100, deriveFrom: { field: "toPoint", link: "importFloorId" } },
         { key: "deductM3", label: "Trừ vơi (m3)", type: "number", width: 110 },
         { key: "weighedTon", label: "KL qua cân/TĐ (tấn)", type: "number", width: 150 },
         // 2026-12-09, chủ dự án bổ sung thêm (ô nhập tay, chưa tự tính): Chủng loại xe … Trọng tải TT, rồi ĐVQL xe / ĐVQL máy

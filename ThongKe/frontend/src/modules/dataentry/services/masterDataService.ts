@@ -85,6 +85,8 @@ export interface ReceivingPointApiItem {
   name: string;
   seamGroupId?: number;
   seamGroupName?: string;
+  /** Nhóm kho xuất của nơi nhận tải (danh mục /warehouse-export-groups) */
+  warehouseExportGroupId?: number | null;
   note?: string;
 }
 
@@ -92,6 +94,9 @@ export interface UnloadingPointApiItem {
   id: number;
   code?: string;
   name: string;
+  /** Nhóm kho nhập / Tầng nhập của nơi dỡ tải (danh mục /warehouse-import-groups, /import-floors) */
+  warehouseImportGroupId?: number | null;
+  importFloorId?: number | null;
   note?: string;
 }
 

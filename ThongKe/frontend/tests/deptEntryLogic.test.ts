@@ -5,7 +5,11 @@ import {
   buildColumns,
   canonShift,
   chunk,
+  applyDerived,
   configProblems,
+  deriveMapsOf,
+  fillBlankDerived,
+  seedDerivedSeen,
   dateOfRow,
   defaultHiddenKeys,
   entryToRow,
@@ -98,6 +102,36 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     const row = newRow(v1, { year: "2026", month: "12", day: "9", shift: "1", tripCount: "3", weighedTon: "10,5" });
     expect(rowToPayload(v1, row, { shifts: ctx.shifts, opts: {} }, 5).data).toEqual({ [ENTRY_TYPE_KEY]: "Nhập chuyển tải", tripCount: 3, weighedTon: 10.5 });
     expect(variantConfigOf(KHOAN_CONFIG)).toBe(KHOAN_CONFIG); // màn một loại giữ nguyên
+  });
+
+  it("tự điền Nhóm kho / Tầng theo Vị trí: bảng dựng từ danh mục, chỉ điền khi ô nguồn ĐỔI, dòng có sẵn không bị đè", () => {
+    const v = variantConfigOf(SANG_TUYEN_CONFIG, "Nhập chuyển tải");
+    const maps = deriveMapsOf(v, {
+      receivingPoints: [{ id: 1, code: "Cảng - HC", name: "Cảng - HC", warehouseExportGroupId: 7 }, { id: 2, code: "X", name: "X" }],
+      warehouseExportGroups: [{ id: 7, code: "Cảng", name: "Cảng" }],
+      unloadingPoints: [{ id: 5, code: "Kho Sàng 1", name: "Kho Sàng 1", warehouseImportGroupId: 3, importFloorId: 9 }],
+      warehouseImportGroups: [{ id: 3, code: "Sàng 1", name: "Sàng 1" }],
+      importFloors: [{ id: 9, code: "Tầng Sàng 1", name: "Tầng Sàng 1" }],
+    });
+    expect(maps.fromWarehouseGroup.get("cảng - hc")).toBe("Cảng");
+    expect(maps.fromWarehouseGroup.has("x")).toBe(false); // chưa gắn nhóm → không điền
+    expect(maps.toWarehouseGroup.get("kho sàng 1")).toBe("Sàng 1");
+    expect(maps.toFloor.get("kho sàng 1")).toBe("Tầng Sàng 1");
+
+    const seen = new Map<string, string>();
+    const existing = newRow(v, { toPoint: "Kho Sàng 1", toWarehouseGroup: "Khác" });
+    seedDerivedSeen(v, seen, [existing]);
+    expect(applyDerived(v, maps, seen, [existing])).toBeNull(); // dòng đang sửa: không đè giá trị có sẵn
+    const edited = { ...existing, toPoint: "Kho Sàng 1 " }; // cùng giá trị sau trim → vẫn không đổi
+    expect(applyDerived(v, maps, seen, [edited])).toBeNull();
+    const changed = { ...existing, toPoint: "kho sàng 1" };
+    expect(applyDerived(v, maps, seen, [{ ...changed, toPoint: "" }])).toBeNull(); // xoá nguồn: giữ nguyên ô đích
+    const out = applyDerived(v, maps, seen, [changed]);
+    expect(out?.[0]).toMatchObject({ toWarehouseGroup: "Sàng 1", toFloor: "Tầng Sàng 1" });
+    expect(applyDerived(v, maps, seen, out!)).toBeNull(); // ổn định, không lặp
+    const fresh = newRow(v, { fromPoint: "Cảng - HC" }); // dòng mới (dán) có nguồn → điền
+    expect(applyDerived(v, maps, new Map(), [fresh])?.[0].fromWarehouseGroup).toBe("Cảng");
+    expect(fillBlankDerived(v, maps, newRow(v, { toPoint: "Kho Sàng 1", toFloor: "Giữ" }))).toMatchObject({ toWarehouseGroup: "Sàng 1", toFloor: "Giữ" });
   });
 
   it("slug / route / resource khớp thoả thuận với backend và không trùng nhau", () => {

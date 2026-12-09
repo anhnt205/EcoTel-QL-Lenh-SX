@@ -4,7 +4,7 @@ import api from "@/config/api.config";
 import { API } from "@/constants/api-endpoint";
 import * as masterData from "@/modules/dataentry/services/masterDataService";
 import type { EntryConfig, EntrySource } from "./entryConfigs";
-import { fieldOptions, optionsOf, shiftOptionsOf, type Opt, type RowCtx } from "./entryLogic";
+import { deriveMapsOf, fieldOptions, optionsOf, shiftOptionsOf, type DeriveMaps, type Opt, type RowCtx } from "./entryLogic";
 
 /**
  * Nguồn danh mục cho các ô chọn của biểu nhập liệu phân xưởng (2026-12-09). CHỈ tải đúng những danh mục mà cấu hình đang dùng
@@ -50,12 +50,14 @@ export interface DeptLookups {
   ctx: RowCtx;
   /** các danh mục đã tải xong (Ca + mọi nguồn) */
   ready: boolean;
+  /** bảng tự điền theo ô khác (EntryField.deriveFrom) */
+  derive: DeriveMaps;
 }
 
 export function buildLookups(config: EntryConfig, rawShifts: masterData.ShiftApiItem[], data: Partial<Record<EntrySource, Item[]>>, ready: boolean): DeptLookups {
   const sources: Partial<Record<EntrySource, Opt[]>> = {};
   for (const s of sourcesOf(config)) sources[s] = optionsOf(data[s] ?? []);
-  return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts) }, ready };
+  return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts) }, ready, derive: deriveMapsOf(config, data as never) };
 }
 
 /** Hook cho trang / biểu: tải danh mục Ca + các nguồn của cấu hình (chỉ khi `enabled`). */
