@@ -1330,3 +1330,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - VT thêm sau Thẻ lương: Nhân viên, ĐVQL xe, ĐVQL máy, Nhóm tầng nhận tải, Chủng loại xe, Nhóm vỉa, Nhóm hàng. KT: Nhóm tầng xúc (sau Tầng xúc) + Phân loại, Mô hình, Tỷ trọng, Tổng m3, Tổng tấn, Chủng loại xe, ĐVQL xe, ĐVQL máy. Mô hình/Tỷ trọng/Tổng KT là GIÁ TRỊ lúc tải xuống (phụ thuộc kỳ mô hình/tỷ trọng, `ExcavationTripMetricsService`), không nhảy theo ô chọn; dòng mới để trống.
 - `ExcelImportSupport.read` bỏ qua các cột tự tính (`DERIVED_COLUMNS`) — công thức chưa tính (file chưa mở bằng Excel) đọc ra "0" sẽ làm dòng trống thành dòng có dữ liệu. Bật `setForceFormulaRecalculation`.
 - Kiểm thử: BE 359 (có test tính công thức bằng FormulaEvaluator: máy xúc → ĐVQL, nhóm tầng 40→30, -5→-15), DB test qua.
+
+## #553 (2026-12-09) File tải Nhập liệu: KHÓA SHEET (chặn cả dán đè)
+- Chủ dự án: "chặn từ excel đi" (sau khi báo dán đè Ctrl+V lọt kiểm tra dữ liệu); chọn "Khoá sheet" (đánh đổi: không xoá được cả dòng cho tới khi Review → Unprotect Sheet, không mật khẩu).
+- `ExcelCatalogDropdowns.protect()` + `unlockInputColumns()`: sheet khóa không mật khẩu; ô nhập mở khóa (kể cả dòng trống nhờ kiểu mặc định của cột), chỉ cột tự tính (xám) + Mã chuyến khóa. Vẫn cho định dạng cột/dòng (Unhide Mã chuyến), lọc, sắp xếp, thêm dòng. Sheet danh mục không khóa.
+- File Danh mục (ID) chưa khóa sheet — vẫn chỉ chặn gõ bằng kiểm tra dữ liệu.
+- Kiểm thử: BE 360 qua, DB test qua.

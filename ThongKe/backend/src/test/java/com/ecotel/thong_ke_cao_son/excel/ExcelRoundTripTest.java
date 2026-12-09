@@ -622,6 +622,27 @@ class ExcelRoundTripTest {
         }
     }
 
+    /** Khóa sheet thật (chặn cả dán đè): chỉ cột tự tính + Mã chuyến bị khóa, ô nhập (kể cả dòng trống) mở khóa. */
+    @Test
+    void sheetIsProtectedOnlyDerivedColumnsAndTripCodeAreLocked() throws Exception {
+        byte[] file = vtExport(vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null))));
+        List<String> headers = headersOf(file);
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
+            var sheet = wb.getSheetAt(0);
+            assertTrue(sheet.getProtect(), "sheet khóa");
+            for (String h : List.of("ĐVQL máy", "Nhân viên", "Mã chuyến")) {
+                assertTrue(sheet.getRow(1).getCell(headers.indexOf(h)).getCellStyle().getLocked(), h + " khóa");
+            }
+            assertTrue(sheet.getRow(5).getCell(headers.indexOf("ĐVQL máy")).getCellStyle().getLocked(), "cột tự tính khóa cả dòng trống");
+            for (String h : List.of("Máy xúc", "Số xe", "Số chuyến", "Ngày", "Thẻ lương", "Nơi nhận tải (Vỉa/Kho)")) {
+                assertFalse(sheet.getRow(1).getCell(headers.indexOf(h)).getCellStyle().getLocked(), h + " mở khóa");
+                var blank = sheet.getColumnStyle(headers.indexOf(h));
+                assertTrue(blank != null && !blank.getLocked(), h + " dòng trống mở khóa");
+            }
+            assertTrue(sheet.getColumnStyle(headers.indexOf("Mã chuyến")).getLocked(), "Mã chuyến dòng trống khóa (mặc định)");
+        }
+    }
+
     @Test
     void downloadedRowsFollowTheGivenScreenOrder() throws Exception {
         TransportReportTrip a = vtTrip(load(LoadLevelType.FULL_LOAD, null));

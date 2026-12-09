@@ -139,6 +139,19 @@ public class ExcavationReportExcelExporter {
             // 2026-12-08: mỗi danh mục một sheet + ô chọn theo MÃ — xem TransportReportExcelExporter / ExcelCatalogDropdowns
             ExcelCatalogDropdowns dd = new ExcelCatalogDropdowns(workbook, sheet, headerStyle);
             int last = rowIdx - 1;
+            // KHÓA SHEET (2026-12-09 "chặn từ excel đi"): mở khóa cột nhập, chỉ cột tự tính + Mã chuyến bị khóa
+            java.util.List<Integer> inputCols = new java.util.ArrayList<>();
+            for (int i = 0; i < FIELDS.length; i++) {
+                if (!TransportReportExcelExporter.isDerived(FIELDS[i]) && !FIELDS[i].equals(ExcelImportSupport.TRIP_CODE)) inputCols.add(i);
+            }
+            dd.unlockInputColumns(inputCols);
+            CellStyle lockedCode = workbook.createCellStyle();
+            lockedCode.cloneStyleFrom(numericDataStyle);
+            lockedCode.setLocked(true);
+            for (int r = 1; r <= last; r++) {
+                Cell codeCell = sheet.getRow(r) == null ? null : sheet.getRow(r).getCell(col(ExcelImportSupport.TRIP_CODE));
+                if (codeCell != null) codeCell.setCellStyle(lockedCode);
+            }
             dd.lockColumn(col(ExcelImportSupport.TRIP_CODE), last);
             dd.add("Ca", COL_SHIFT, catalogs.shifts(), last);
             dd.add("Máy xúc", COL_EXCAVATOR, catalogs.excavators(), last, "ĐVQL máy");
@@ -159,6 +172,7 @@ public class ExcavationReportExcelExporter {
                 dd.lockColumn(col(f), last, "Cột do phần mềm tự tính", "Không sửa ô này — phần mềm tự tính khi lưu.");
             }
             workbook.setForceFormulaRecalculation(true);
+            dd.protect();
             // để lúc tải lên biết dòng nào đã bị xoá khỏi file (2026-12-09)
             ExcelImportSupport.writeExportedCodes(workbook, "KT", written);
 
@@ -290,6 +304,7 @@ public class ExcavationReportExcelExporter {
         style.setWrapText(true);
         applyBorder(style);
         applyPadding(style);
+        style.setLocked(false); // ô nhập: mở khóa
         return style;
     }
 
