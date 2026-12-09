@@ -864,7 +864,7 @@ export const MiningBatchEntryModal: React.FC<MiningBatchEntryModalProps> = ({
             finalFuel={sess.finalFuel}
             fuelUsed={fuelUsed}
             onChange={handleUpdateSession}
-            required
+            required={false}
           />
 
           {/* ══ NGƯỜI VẬN HÀNH ══════════════════════════════════════════ */}
