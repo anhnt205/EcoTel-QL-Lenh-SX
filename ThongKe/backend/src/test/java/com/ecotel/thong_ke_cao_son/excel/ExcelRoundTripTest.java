@@ -385,7 +385,7 @@ class ExcelRoundTripTest {
              var out = new java.io.ByteArrayOutputStream()) {
             var sheet = wb.getSheetAt(0);
             for (var cell : sheet.getRow(0)) {
-                if (!cell.getStringCellValue().equals(header)) continue;
+                if (!com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.originalName(cell.getStringCellValue()).equals(header)) continue; // tên cột = tiêu đề bảng trên màn hình
                 sheet.getRow(row).createCell(cell.getColumnIndex()).setCellValue(value);
                 wb.write(out);
                 return out.toByteArray();
@@ -568,21 +568,25 @@ class ExcelRoundTripTest {
     void transportDownloadHasOnlyInputColumnsInFormOrderWithColouredHeaders() throws Exception {
         byte[] file = vtExport(vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null))));
         List<String> headers = headersOf(file);
-        assertEquals(List.of("Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Tầng dỡ tải",
-                "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)",
-                "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Mức tải",
-                "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi", "Ca xe", "Xe bổ túc", "Ngày mưa",
-                "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương", "Mã chuyến"), headers);
+        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng nhận tải", "Tầng dỡ tải",
+                "CĐ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "CĐ dốc cục bộ (km)", "Dốc cục bộ (m)",
+                "Nơi dỡ tải", "Chủng loại hàng", "Số xe", "Số chuyến", "Nâng tải bình quân", "KL qua cân (tấn)", "Roda(2/3T); Khác",
+                "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi (đất-m3, than-tấn)", "Ca xe", "Xe bổ túc", "Ngày mưa",
+                "NL tồn đầu", "NL tồn cuối", "NL lĩnh", "Thẻ lương", "Mã chuyến"), headers);
         assertTrue(headers.stream().noneMatch(h -> h.equals("Họ và tên") || h.equals("Nhiên liệu sử dụng") || h.startsWith("Nhóm")));
-        assertEquals("FFC55A11", fillOf(file, headers.indexOf("Ca")), "cột bắt buộc = cam");
-        assertEquals("FF1F4E79", fillOf(file, headers.indexOf("Tầng dỡ tải")), "cột thường = xanh đậm");
+        assertEquals("FF2F75B5", fillOf(file, headers.indexOf("Ca")), "tiêu đề xanh");
+        assertEquals("FF2F75B5", fillOf(file, headers.indexOf("Tầng dỡ tải")), "mọi tiêu đề cùng một màu xanh");
+        try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(file))) {
+            assertTrue(wb.getSheetAt(0).isColumnHidden(headers.indexOf("Mã chuyến")), "cột Mã chuyến ẩn");
+            assertFalse(wb.getSheetAt(0).isColumnHidden(headers.indexOf("Ca")));
+        }
     }
 
     @Test
     void excavationDownloadHasOnlyInputColumnsInFormOrder() throws Exception {
         List<String> headers = headersOf(ktExport(ktReport()));
-        assertEquals(List.of("Thời gian", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến",
-                "Mức tải", "Loại hàng", "Trừ vơi", "Mã chuyến"), headers);
+        assertEquals(List.of("Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải (Vỉa/Kho)", "Tầng xúc", "Số xe", "Số chuyến",
+                "Roda(2/3T); Khác", "Chủng loại hàng", "Trừ vơi (đất-m3, than-tấn)", "Mã chuyến"), headers);
     }
 
     @Test
@@ -605,6 +609,25 @@ class ExcelRoundTripTest {
         try (var wb = org.apache.poi.ss.usermodel.WorkbookFactory.create(new java.io.ByteArrayInputStream(reversed))) {
             int col = headersOf(reversed).indexOf("Mã chuyến");
             assertEquals(3L, (long) wb.getSheetAt(0).getRow(1).getCell(col).getNumericCellValue());
+        }
+    }
+
+    @Test
+    void fileWithOldColumnNamesStillUploads() throws Exception {
+        TransportReport report = vtReport(vtTrip(load(LoadLevelType.FULL_LOAD, null)), vtTrip(load(LoadLevelType.FULL_LOAD, null)));
+        when(vtRepo.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(any(), any(), any(), any())).thenReturn(Optional.of(report));
+        byte[] file = vtExport(report);
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(file)); var out = new java.io.ByteArrayOutputStream()) {
+            for (var cell : wb.getSheetAt(0).getRow(0)) {
+                String name = cell.getStringCellValue();
+                if (name.equals("Chủng loại hàng")) cell.setCellValue("Loại hàng");
+                if (name.equals("Thẻ lương")) cell.setCellValue("Số thẻ lương");
+                if (name.equals("Roda(2/3T); Khác")) cell.setCellValue("Mức tải");
+            }
+            wb.write(out);
+            ExcelImportResultResponse result = vtImporter().importFile(file(out.toByteArray()));
+            assertEquals(0, result.getAddedTripCount());
+            assertEquals(2, result.getSkippedTripCount());
         }
     }
 }

@@ -25,21 +25,21 @@ public class ExcavationReportExcelExporter {
      * phần mềm tự tính (Nhóm tầng xúc, Phân loại, Mô hình, Tỷ trọng, Tổng, Chủng loại xe, Đơn vị, Nhóm hàng) và cột form không còn
      * nhập (Số thẻ lương, nhiên liệu) không ghi. Bộ nhập tra theo TÊN cột nên đổi chỗ / bớt cột đều an toàn.
      */
-    private static final String[] HEADERS = {
-            "Thời gian", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
+    /** Tên GỐC các cột (bộ nhập gọi theo tên này); tiêu đề ghi ra file = tên bảng trên màn hình (ExcelImportSupport.screenLabel). */
+    private static final String[] FIELDS = {
+            "Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "Khu vực xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng",
             "Trừ vơi",
             // nhập lại theo mã này = CẬP NHẬT đúng chuyến
             ExcelImportSupport.TRIP_CODE
     };
 
-    private static final int[] COLUMN_WIDTHS = {12, 6, 12, 16, 16, 12, 12, 10, 18, 16, 10, 12};
+    /** Tiêu đề trong file: ĐÚNG tiêu đề bảng trên màn hình (2026-12-09). */
+    private static final String[] HEADERS = java.util.Arrays.stream(FIELDS).map(ExcelImportSupport::screenLabel).toArray(String[]::new);
 
-    /** Cột BẮT BUỘC (tiêu đề màu cam) — các cột bộ nhập đòi hỏi + Nơi nhận tải/Tầng xúc (bắt buộc từ #543). */
-    private static final java.util.Set<String> REQUIRED = java.util.Set.of(
-            "Thời gian", "Ca", "Máy xúc", "Nơi nhận tải", "Tầng xúc", "Số xe", "Số chuyến", "Mức tải", "Loại hàng");
+    private static final int[] COLUMN_WIDTHS = {8, 8, 8, 6, 12, 16, 16, 12, 12, 10, 18, 16, 10, 12};
 
     private static int col(String header) {
-        for (int i = 0; i < HEADERS.length; i++) if (HEADERS[i].equals(header)) return i;
+        for (int i = 0; i < FIELDS.length; i++) if (FIELDS[i].equals(header)) return i;
         throw new IllegalStateException("Thiếu cột " + header);
     }
 
@@ -97,23 +97,22 @@ public class ExcavationReportExcelExporter {
             Sheet sheet = workbook.createSheet("Báo cáo khai thác");
 
             CellStyle headerStyle = TransportReportExcelExporter.buildHeaderStyle(workbook, TransportReportExcelExporter.HEADER_RGB);
-            CellStyle requiredHeaderStyle = TransportReportExcelExporter.buildHeaderStyle(workbook, TransportReportExcelExporter.REQUIRED_RGB);
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);
-            CellStyle dateColumnDefaultStyle = buildDateColumnDefaultStyle(workbook);
 
             Row headerRow = sheet.createRow(0);
             headerRow.setHeightInPoints(32);
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(REQUIRED.contains(HEADERS[i]) ? requiredHeaderStyle : headerStyle);
+                cell.setCellStyle(headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
+            // 2026-12-09 (chủ dự án: "cột mã chuyến bạn để ẩn đi"): cột Mã chuyến ẩn nhưng vẫn nằm trong file để tải lên nhận ra chuyến
+            sheet.setColumnHidden(col(ExcelImportSupport.TRIP_CODE), true);
 
-            sheet.setDefaultColumnStyle(0, dateColumnDefaultStyle);
 
             int rowIdx = 1;
             java.util.List<Long> written = new java.util.ArrayList<>();
@@ -150,9 +149,10 @@ public class ExcavationReportExcelExporter {
         row.setHeightInPoints(-1);
         for (int i = 0; i < HEADERS.length; i++) row.createCell(i).setCellStyle(dataStyle);
 
-        Cell dateCell = row.getCell(0);
-        dateCell.setCellValue(report.getReportDate().format(DATE_FMT));
-        dateCell.setCellStyle(dateTextStyle);
+        // Thời gian = ba cột Năm / Tháng / Ngày như bảng trên màn hình
+        setNumeric(row, col("Năm"), report.getReportDate().getYear(), numericDataStyle);
+        setNumeric(row, col("Tháng"), report.getReportDate().getMonthValue(), numericDataStyle);
+        setNumeric(row, col("Ngày"), report.getReportDate().getDayOfMonth(), numericDataStyle);
         setNumeric(row, col("Ca"), report.getShift().getName(), numericDataStyle);
         setText(row, col("Máy xúc"), report.getExcavatorDevice().getCode(), dataStyle);
         setText(row, col("Tầng xúc"), report.getExcavationFloor() != null ? report.getExcavationFloor() : "", dataStyle);

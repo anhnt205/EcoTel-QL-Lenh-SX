@@ -23,6 +23,64 @@ public final class ExcelImportSupport {
     private ExcelImportSupport() {
     }
 
+    /**
+     * TÊN CỘT trong file Excel = TIÊU ĐỀ BẢNG trên màn hình (2026-12-09, chủ dự án: "xuất đúng tiêu đề bảng trong pm cho tôi, ví dụ
+     * nơi nhận tải (vỉa/kho)"). Bộ nhập vẫn gọi cột theo tên gốc (cột trái); file mới ghi tên màn hình (cột phải), file cũ (tên gốc)
+     * vẫn tải lên được.
+     */
+    private static final Map<String, String> SCREEN_LABEL = Map.ofEntries(
+            Map.entry("Nơi nhận tải", "Nơi nhận tải (Vỉa/Kho)"),
+            Map.entry("Loại hàng", "Chủng loại hàng"),
+            Map.entry("Mức tải", "Roda(2/3T); Khác"),
+            Map.entry("Số thẻ lương", "Thẻ lương"),
+            Map.entry("Cung độ toàn tuyến (km)", "CĐ toàn tuyến (km)"),
+            Map.entry("Cung độ dốc cục bộ (km)", "CĐ dốc cục bộ (km)"),
+            Map.entry("Trừ vơi", "Trừ vơi (đất-m3, than-tấn)"),
+            Map.entry("Nhiên liệu tồn đầu", "NL tồn đầu"),
+            Map.entry("Nhiên liệu tồn cuối", "NL tồn cuối"),
+            Map.entry("Nhiên liệu lĩnh", "NL lĩnh"));
+    /** Tên màn hình (đã chuẩn hoá) → tên gốc đã chuẩn hoá. */
+    private static final Map<String, String> ALIAS = new HashMap<>();
+    /** Tên màn hình (đã chuẩn hoá) → tên gốc để hiển thị. */
+    private static final Map<String, String> ORIGINAL_NAME = new HashMap<>();
+
+    static {
+        SCREEN_LABEL.forEach((original, screen) -> {
+            ALIAS.put(key(screen), key(original));
+            ORIGINAL_NAME.put(key(screen), original);
+        });
+    }
+
+    /** Tiêu đề hiện trong file cho cột có tên gốc {@code original}. */
+    public static String screenLabel(String original) {
+        return SCREEN_LABEL.getOrDefault(original, original);
+    }
+
+    /** Tên gốc của một tiêu đề (tên màn hình hoặc tên cũ) — dùng cho kiểm thử và thông báo. */
+    public static String originalName(String header) {
+        return ORIGINAL_NAME.getOrDefault(key(header), header);
+    }
+
+    private static String canonicalKey(String header) {
+        String k = key(header);
+        return ALIAS.getOrDefault(k, k);
+    }
+
+    /** Ngày ghép từ ba cột Năm / Tháng / Ngày ("dd/MM/yyyy"); thiếu cả ba → rỗng; thiếu/sai một → chuỗi để báo "không hợp lệ". */
+    static String dayOf(String year, String month, String day) {
+        if (isEmpty(year) && isEmpty(month) && isEmpty(day)) return "";
+        try {
+            return String.format("%02d/%02d/%04d", (int) Double.parseDouble(day.trim().replace(',', '.')),
+                    (int) Double.parseDouble(month.trim().replace(',', '.')), (int) Double.parseDouble(year.trim().replace(',', '.')));
+        } catch (RuntimeException e) {
+            return (day == null ? "" : day) + "/" + (month == null ? "" : month) + "/" + (year == null ? "" : year);
+        }
+    }
+
+    private static boolean isEmpty(String s) {
+        return s == null || s.isBlank();
+    }
+
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("d/M/yyyy");
     private static final Pattern OTHER = Pattern.compile("^(?:Khác\\s*\\()?\\s*(\\d+\\s*/\\s*[1-9]\\d*)\\s*\\)?$", Pattern.CASE_INSENSITIVE);
 
@@ -103,13 +161,19 @@ public final class ExcelImportSupport {
             Map<String, Integer> columns = new LinkedHashMap<>();
             if (head != null) {
                 for (Cell c : head) {
-                    String k = key(formatter.formatCellValue(c));
+                    String k = canonicalKey(formatter.formatCellValue(c)); // tên màn hình → tên gốc
                     if (!k.isEmpty()) columns.putIfAbsent(k, c.getColumnIndex());
                 }
             }
-            List<String> missing = Arrays.stream(requiredHeaders).filter(h -> !columns.containsKey(key(h))).toList();
+            // file mới ghi Thời gian thành ba cột Năm / Tháng / Ngày (2026-12-09)
+            boolean splitDate = !columns.containsKey("thời gian") && columns.containsKey("năm") && columns.containsKey("tháng")
+                    && columns.containsKey("ngày");
+            Set<String> present = new LinkedHashSet<>(columns.keySet());
+            if (splitDate) present.add("thời gian");
+            List<String> missing = Arrays.stream(requiredHeaders).filter(h -> !present.contains(key(h))).toList();
             if (!missing.isEmpty()) {
-                throw new IllegalArgumentException("File thiếu cột: " + String.join(", ", missing)
+                throw new IllegalArgumentException("File thiếu cột: " + String.join(", ", missing.stream()
+                        .map(h -> h.equals("Thời gian") ? "Năm, Tháng, Ngày" : screenLabel(h)).toList())
                         + " — hãy dùng file tải xuống từ phần mềm (giữ nguyên dòng tiêu đề).");
             }
             List<Line> lines = new ArrayList<>();
@@ -123,9 +187,13 @@ public final class ExcelImportSupport {
                     String v = cellText(cell, formatter);
                     if (!v.isEmpty()) values.put(e.getKey(), v);
                 }
+                if (splitDate) {
+                    String day = dayOf(values.get("năm"), values.get("tháng"), values.get("ngày"));
+                    if (!day.isEmpty()) values.put("thời gian", day);
+                }
                 if (!values.isEmpty()) lines.add(new Line(r + 1, values));
             }
-            return new Sheet0(columns.keySet(), lines, exportedCodes(workbook));
+            return new Sheet0(present, lines, exportedCodes(workbook));
         } catch (IllegalArgumentException e) {
             throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException(e.getMessage());
         } catch (Exception e) {

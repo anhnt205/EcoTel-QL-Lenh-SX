@@ -25,8 +25,9 @@ public class TransportReportExcelExporter {
      * cột "Thời gian"). Các cột phần mềm tự tính (Nhiên liệu sử dụng, Họ và tên, Đơn vị, Chủng loại xe, Nhóm tầng/hàng…) không ghi.
      * Bộ nhập tra theo TÊN cột nên đổi chỗ cột không ảnh hưởng.
      */
-    private static final String[] HEADERS = {
-            "Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Tầng dỡ tải",
+    /** Tên GỐC các cột (bộ nhập gọi theo tên này); tiêu đề ghi ra file = tên bảng trên màn hình (ExcelImportSupport.screenLabel). */
+    private static final String[] FIELDS = {
+            "Năm", "Tháng", "Ngày", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Tầng nhận tải", "Tầng dỡ tải",
             "Cung độ toàn tuyến (km)", "Nâng tải toàn tuyến (m)", "Cung độ dốc cục bộ (km)", "Dốc cục bộ (m)",
             "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến",
             "Nâng tải bình quân", "KL qua cân (tấn)", "Mức tải", "Mô hình (tạm tính)", "Tỷ trọng (tạm tính)", "Trừ vơi",
@@ -36,8 +37,11 @@ public class TransportReportExcelExporter {
             ExcelImportSupport.TRIP_CODE
     };
 
+    /** Tiêu đề trong file: ĐÚNG tiêu đề bảng trên màn hình (2026-12-09). */
+    private static final String[] HEADERS = java.util.Arrays.stream(FIELDS).map(ExcelImportSupport::screenLabel).toArray(String[]::new);
+
     private static final int[] COLUMN_WIDTHS = {
-            12, 6, 12, 12, 16, 12, 14,
+            8, 8, 8, 6, 12, 12, 16, 12, 14,
             16, 16, 16, 12,
             16, 16, 12, 10,
             14, 14, 14, 14, 14, 10,
@@ -46,13 +50,8 @@ public class TransportReportExcelExporter {
             12
     };
 
-    /** Cột BẮT BUỘC (tiêu đề màu cam, như file tải xuống của Danh mục) — đúng các cột bộ nhập đòi hỏi. */
-    private static final java.util.Set<String> REQUIRED = java.util.Set.of(
-            "Thời gian", "Ca", "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số xe", "Số chuyến", "Mức tải",
-            "Nhiên liệu tồn đầu", "Nhiên liệu tồn cuối", "Nhiên liệu lĩnh", "Số thẻ lương");
-
     private static int col(String header) {
-        for (int i = 0; i < HEADERS.length; i++) if (HEADERS[i].equals(header)) return i;
+        for (int i = 0; i < FIELDS.length; i++) if (FIELDS[i].equals(header)) return i;
         throw new IllegalStateException("Thiếu cột " + header);
     }
 
@@ -116,23 +115,22 @@ public class TransportReportExcelExporter {
             Sheet sheet = workbook.createSheet("Báo cáo vận tải");
 
             CellStyle headerStyle = buildHeaderStyle(workbook, HEADER_RGB);
-            CellStyle requiredHeaderStyle = buildHeaderStyle(workbook, REQUIRED_RGB);
             CellStyle dataStyle = buildDataStyle(workbook, false);
             CellStyle numericDataStyle = buildDataStyle(workbook, true);
             CellStyle dateTextStyle = buildDateTextStyle(workbook);          // Text + border — dùng cho cell có dữ liệu
-            CellStyle dateColumnDefaultStyle = buildDateColumnDefaultStyle(workbook); // Chỉ Text, KHÔNG border — dùng cho cả cột
 
             Row headerRow = sheet.createRow(0);
             headerRow.setHeightInPoints(32);
             for (int i = 0; i < HEADERS.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(HEADERS[i]);
-                cell.setCellStyle(REQUIRED.contains(HEADERS[i]) ? requiredHeaderStyle : headerStyle);
+                cell.setCellStyle(headerStyle);
                 sheet.setColumnWidth(i, COLUMN_WIDTHS[i] * 256);
             }
             ExcelImportSupport.tripCodeNote(sheet, headerRow.getCell(HEADERS.length - 1));
+            // 2026-12-09 (chủ dự án: "cột mã chuyến bạn để ẩn đi"): cột Mã chuyến ẩn nhưng vẫn nằm trong file để tải lên nhận ra chuyến
+            sheet.setColumnHidden(col(ExcelImportSupport.TRIP_CODE), true);
 
-            sheet.setDefaultColumnStyle(0, dateColumnDefaultStyle);
 
             int rowIdx = 1;
             java.util.List<Long> written = new java.util.ArrayList<>();
@@ -172,9 +170,10 @@ public class TransportReportExcelExporter {
         row.setHeightInPoints(-1);
         for (int i = 0; i < HEADERS.length; i++) row.createCell(i).setCellStyle(dataStyle);
 
-        Cell dateCell = row.getCell(0);
-        dateCell.setCellValue(report.getReportDate().format(DATE_FMT));
-        dateCell.setCellStyle(dateTextStyle);
+        // Thời gian = ba cột Năm / Tháng / Ngày như bảng trên màn hình
+        setNumeric(row, col("Năm"), report.getReportDate().getYear(), numericDataStyle);
+        setNumeric(row, col("Tháng"), report.getReportDate().getMonthValue(), numericDataStyle);
+        setNumeric(row, col("Ngày"), report.getReportDate().getDayOfMonth(), numericDataStyle);
         setNumeric(row, col("Ca"), report.getShift().getName(), numericDataStyle);
         setNumeric(row, col("Nhiên liệu tồn đầu"), report.getFuelBeginning(), numericDataStyle);
         setNumeric(row, col("Nhiên liệu tồn cuối"), report.getFuelEnding(), numericDataStyle);
@@ -278,9 +277,8 @@ public class TransportReportExcelExporter {
         };
     }
 
-    /** Màu tiêu đề như file tải xuống của Danh mục: xanh đậm = cột nhập thường, cam = cột bắt buộc (chữ trắng đậm). */
-    static final byte[] HEADER_RGB = {(byte) 0x1F, (byte) 0x4E, (byte) 0x79};
-    static final byte[] REQUIRED_RGB = {(byte) 0xC5, (byte) 0x5A, (byte) 0x11};
+    /** Màu tiêu đề file tải xuống Nhập liệu: xanh dương, chữ trắng đậm (chủ dự án 2026-12-09: "màu tiêu đề màu xanh xanh"). */
+    static final byte[] HEADER_RGB = {(byte) 0x2F, (byte) 0x75, (byte) 0xB5};
 
     static CellStyle buildHeaderStyle(Workbook workbook, byte[] rgb) {
         Font font = workbook.createFont();

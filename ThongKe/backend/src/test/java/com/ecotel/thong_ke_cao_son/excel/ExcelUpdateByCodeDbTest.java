@@ -103,6 +103,21 @@ class ExcelUpdateByCodeDbTest {
     }
 
     /** Dựng file nhập mới: lấy file mẫu có đúng tiêu đề của bộ tải xuống rồi ghi các dòng theo tên cột. */
+    /** Giá trị của cột theo tên GỐC; file mới có tiêu đề bảng trên màn hình và Thời gian tách Năm / Tháng / Ngày. */
+    private static String valueFor(Map<String, String> row, String header) {
+        String original = com.ecotel.thong_ke_cao_son.excel.ExcelImportSupport.originalName(header);
+        String v = row.get(original);
+        if (v != null) return v;
+        String day = row.get("Thời gian");
+        if (day != null) {
+            String[] p = day.split("/");
+            if (original.equals("Ngày")) return String.valueOf(Integer.parseInt(p[0]));
+            if (original.equals("Tháng")) return String.valueOf(Integer.parseInt(p[1]));
+            if (original.equals("Năm")) return p[2];
+        }
+        return null;
+    }
+
     private static byte[] sheet(byte[] template, List<Map<String, String>> rows) throws Exception {
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new ByteArrayInputStream(template));
              var out = new ByteArrayOutputStream()) {
@@ -110,7 +125,7 @@ class ExcelUpdateByCodeDbTest {
             for (int i = 0; i < rows.size(); i++) {
                 var row = s.getRow(i + 1) == null ? s.createRow(i + 1) : s.getRow(i + 1);
                 for (var head : s.getRow(0)) {
-                    String value = rows.get(i).get(head.getStringCellValue());
+                    String value = valueFor(rows.get(i), head.getStringCellValue());
                     if (value != null) row.createCell(head.getColumnIndex()).setCellValue(value);
                 }
             }

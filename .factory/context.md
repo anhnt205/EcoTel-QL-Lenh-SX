@@ -1310,3 +1310,9 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Danh mục: `excelFieldsOf` chỉ cột không `readOnly` (bỏ cột `derived`); `AppDataTable` báo dòng tick theo thứ tự ĐANG HIỂN THỊ (`selectedOrder.ts`); `CatalogDesignPage.selectedRows` theo bảng đã lọc/sắp.
 - Các file ghi bằng SheetJS (không tô được màu) chuyển sang `downloadPlainWorkbook` (ExcelJS): báo cáo thống kê (2 hàm), Áp trắc địa, xuất chuyến ở BatchEntry, excel-exporter chung (mẫu + exportToExcel).
 - Kiểm thử: BE 356 (0 lỗi), DB test ExcelUpdateByCodeDbTest qua, FE 186 qua, tsc sạch.
+
+## #550 (2026-12-09) File tải Nhập liệu: tiêu đề = tiêu đề bảng màn hình, Năm/Tháng/Ngày tách 3 cột, Mã chuyến ẩn, tiêu đề xanh
+- Chủ dự án: "thời gian thì 3 cột năm tháng ngày", "xuất đúng tiêu đề bảng trong pm (vd Nơi nhận tải (Vỉa/Kho))", "mã chuyến để dạng hide, unhide là hiện ra", "tiêu đề màu xanh xanh".
+- `ExcelImportSupport.SCREEN_LABEL` ánh xạ tên gốc → tên màn hình (Nơi nhận tải (Vỉa/Kho), Chủng loại hàng, "Roda(2/3T); Khác" = cột Mức tải, Thẻ lương, CĐ…, NL tồn đầu/cuối/lĩnh, Trừ vơi (đất-m3, than-tấn)). `read()` đổi tên màn hình về tên gốc và ghép Năm/Tháng/Ngày thành "Thời gian" → file cũ (tên cũ + cột Thời gian) vẫn tải lên được. Bộ nhập không đổi.
+- Hai exporter: `FIELDS` (tên gốc) → `HEADERS = screenLabel(...)`. Cột Mã chuyến `setColumnHidden` (ẩn thường, Unhide hiện lại). Mọi tiêu đề một màu xanh 2F75B5, chữ trắng đậm (bỏ màu cam bắt buộc).
+- Kiểm thử: BE 357 + DB test qua; thêm test file tên cũ vẫn tải lên.
