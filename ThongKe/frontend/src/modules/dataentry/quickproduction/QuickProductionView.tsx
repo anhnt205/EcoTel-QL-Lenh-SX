@@ -5,8 +5,6 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
 import { boundedRange, cn, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import {
-  DETAIL_LEAD,
-  DETAIL_REST,
   DIM_LABEL,
   MEASURES,
   SIDE_CONFIG,
@@ -298,10 +296,11 @@ function TripDetailPanel({
   rows: QuickProductionRow[];
   measures: MeasureKey[];
 }) {
+  const detail = SIDE_CONFIG[side];
   const cols = useMemo<QuickCol<QuickProductionRow>[]>(
     () => [
       // Ngày · Ca · Số xe → các cột số (nhìn ngay, không phải cuộn) → các trường còn lại
-      ...DETAIL_LEAD.map<QuickCol<QuickProductionRow>>((d) =>
+      ...detail.detailLead.map<QuickCol<QuickProductionRow>>((d) =>
         d === "day"
           ? { id: d, header: DIM_LABEL[d], text: (r) => dmyOf(r.date), sortValue: (r) => r.date ?? "", size: 95 }
           : { id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), sortValue: (r) => numericKey(dimValue(r, d)), size: 80 },
@@ -314,9 +313,9 @@ function TripDetailPanel({
         right: true,
         size: 105,
       })),
-      ...DETAIL_REST.map<QuickCol<QuickProductionRow>>((d) => ({ id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), size: 120 })),
+      ...detail.detailRest.map<QuickCol<QuickProductionRow>>((d) => ({ id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), size: 120 })),
     ],
-    [measures],
+    [measures, detail],
   );
   const sorted = useMemo(
     () => [...rows].sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || String(a.shift ?? "").localeCompare(String(b.shift ?? "")) || (a.tripId ?? 0) - (b.tripId ?? 0)),

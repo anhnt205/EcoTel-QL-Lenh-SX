@@ -9,7 +9,7 @@
  * dòng báo chuyến đã tính) ở `quickProductionService.fetchRows`; lọc, gom nhóm, cộng tổng do file này làm.
  */
 
-export type QuickSide = "transport" | "mining";
+export type QuickSide = "transport" | "mining" | "sangTuyen";
 
 /** Một dòng số liệu đã tính (một chuyến). Trường chữ = giá trị để LỌC / GOM; trường số = giá trị để CỘNG. */
 export interface QuickProductionRow {
@@ -43,6 +43,12 @@ export interface QuickProductionRow {
   receivingFloor?: string | null;
   /** Chủng loại hàng */
   cargoType?: string | null;
+  /** Vị trí xuất (Sàng tuyển tiêu thụ) */
+  fromPoint?: string | null;
+  /** Vị trí nhập (Sàng tuyển tiêu thụ) */
+  toPoint?: string | null;
+  /** Loại nhập: Nhập chuyển tải / Nhập Than SX & SPNT (Sàng tuyển tiêu thụ) */
+  entryType?: string | null;
 
   /** Số chuyến */
   trips?: number | null;
@@ -56,6 +62,10 @@ export interface QuickProductionRow {
   tkm?: number | null;
   /** Nhiên liệu tiêu hao theo ĐM (lít) */
   fuel?: number | null;
+  /** Tổng tấn (QA) — Sàng tuyển tiêu thụ */
+  tonQa?: number | null;
+  /** Tấn (TT) — Sàng tuyển tiêu thụ */
+  tonTt?: number | null;
 }
 
 /** Trường để lọc / gom nhóm (gồm cả THÁNG và NGÀY suy từ `date`). */
@@ -74,9 +84,12 @@ export type DimKey =
   | "vehicleCode"
   | "unloadingFloor"
   | "receivingFloor"
-  | "cargoType";
+  | "cargoType"
+  | "fromPoint"
+  | "toPoint"
+  | "entryType";
 
-export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel";
+export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt";
 
 export const DIM_LABEL: Record<DimKey, string> = {
   // tên ô lọc theo chủ dự án (2026-12-06)
@@ -95,6 +108,9 @@ export const DIM_LABEL: Record<DimKey, string> = {
   unloadingFloor: "Tầng dỡ tải",
   receivingFloor: "Tầng nhận tải",
   cargoType: "Chủng loại hàng",
+  fromPoint: "Vị trí xuất",
+  toPoint: "Vị trí nhập",
+  entryType: "Loại nhập",
 };
 
 export interface MeasureDef {
@@ -111,6 +127,8 @@ export const MEASURES: Record<MeasureKey, MeasureDef> = {
   ton: { key: "ton", label: "Tổng KLVC (tấn)", scale: 2 },
   tkm: { key: "tkm", label: "Tổng Tkm", scale: 0 },
   fuel: { key: "fuel", label: "NL tiêu hao theo ĐM (lít)", scale: 0 },
+  tonQa: { key: "tonQa", label: "Tổng tấn (QA)", scale: 3 },
+  tonTt: { key: "tonTt", label: "Tấn (TT)", scale: 3 },
 };
 
 export interface SideConfig {
@@ -121,6 +139,9 @@ export interface SideConfig {
   groupBy: DimKey;
   /** các cột số */
   measures: MeasureKey[];
+  /** khung xem chuyến: các cột đứng đầu (trước cột số) và các cột còn lại (sau cột số) */
+  detailLead: DimKey[];
+  detailRest: DimKey[];
 }
 
 /** Bố cục theo đúng 2 PivotTable chủ dự án gửi. */
@@ -132,6 +153,8 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     filters: ["year", "month", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingFloor", "cargoType"],
     groupBy: "day",
     measures: ["trips", "shiftVehicles", "m3", "ton", "tkm", "fuel"],
+    detailLead: ["day", "shift", "vehicleCode"],
+    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
   },
   mining: {
     title: "SẢN LƯỢNG NHANH — KHAI THÁC",
@@ -140,6 +163,18 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     groupBy: "excavator",
     // 2026-12-06: theo số Khai thác TỰ NHẬP — không có cung độ nên không có Tkm; thêm Số chuyến
     measures: ["trips", "m3", "ton"],
+    detailLead: ["day", "shift", "vehicleCode"],
+    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
+  },
+  // 2026-12-10 (chủ dự án: "biểu diễn sản lượng STTT giống bên Vận tải", PivotTable lọc ĐVQL máy / Số xe / Ngày): cùng mẫu, số liệu theo
+  // dòng nhập Sàng tuyển tiêu thụ — Tổng tấn (QA) và Tấn (TT) do máy chủ tính sẵn khi nhập.
+  sangTuyen: {
+    title: "SẢN LƯỢNG NHANH — SÀNG TUYỂN TIÊU THỤ",
+    filters: ["year", "month", "day", "shift", "entryType", "deviceManager", "excavator", "area", "pxvt", "vehicleTypeRank", "vehicleCode", "cargoType", "fromPoint", "toPoint"],
+    groupBy: "excavator",
+    measures: ["trips", "m3", "tonQa", "tonTt"],
+    detailLead: ["day", "shift", "vehicleCode"],
+    detailRest: ["entryType", "excavator", "deviceManager", "pxvt", "vehicleTypeRank", "area", "cargoType", "fromPoint", "toPoint"],
   },
 };
 
@@ -183,7 +218,7 @@ export interface PivotLine {
   count: number;
 }
 
-const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0 });
+const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0 });
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** Gom theo `groupBy`, cộng các cột số; trả các dòng (sắp như cột lọc) + dòng Tổng cộng. */
@@ -216,13 +251,6 @@ export function pivot(rows: QuickProductionRow[], groupBy: DimKey): { lines: Piv
 export function rowsOfGroup(rows: QuickProductionRow[], groupBy: DimKey, key: string | null): QuickProductionRow[] {
   return key == null ? rows : rows.filter((r) => dimValue(r, groupBy) === key);
 }
-
-/** Cột của khung chi tiết chuyến: Ngày · Ca · Số xe đứng đầu, rồi các cột số, rồi các trường còn lại. */
-export const DETAIL_LEAD: DimKey[] = ["day", "shift", "vehicleCode"];
-export const DETAIL_REST: DimKey[] = [
-  "pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint",
-  "cargoType", "kind",
-];
 
 /** Cộng lại các dòng tổng hợp còn hiện (Tổng cộng sau khi lọc cột của bảng). */
 export function sumLines(lines: PivotLine[]): PivotLine {

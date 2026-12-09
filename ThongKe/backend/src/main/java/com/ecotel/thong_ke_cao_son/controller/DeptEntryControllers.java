@@ -33,12 +33,13 @@ public final class DeptEntryControllers {
             this.entryService = service;
         }
 
-        /** Tab "Sản lượng": Tổng tấn (QA) gom theo Máy xúc × Ca × Loại hàng × Vị trí xuất × Vị trí nhập — ĐỌC dù dùng POST. */
-        @PostMapping("/summary")
+        /** Tab "Sản lượng": mỗi dòng nhập = một dòng số liệu, giao diện lọc / gom (như sản lượng nhanh Vận tải). */
+        @org.springframework.web.bind.annotation.GetMapping("/quick-production")
         @RequirePermission(resource = "entry-sang-tuyen", action = "r")
-        public ApiResponse<com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse> summary(
-                @RequestBody com.ecotel.thong_ke_cao_son.dto.request.DeptSummaryRequest request) {
-            return ApiResponse.success(entryService.summary(DeptEntryKind.SANG_TUYEN, request));
+        public ApiResponse<com.ecotel.thong_ke_cao_son.dto.response.DeptQuickProductionResponse> quickProduction(
+                @org.springframework.web.bind.annotation.RequestParam java.time.LocalDate fromDate,
+                @org.springframework.web.bind.annotation.RequestParam java.time.LocalDate toDate) {
+            return ApiResponse.success(entryService.quickProduction(DeptEntryKind.SANG_TUYEN, fromDate, toDate));
         }
 
         @org.springframework.beans.factory.annotation.Autowired(required = false)

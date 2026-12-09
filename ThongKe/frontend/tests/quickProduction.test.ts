@@ -61,3 +61,26 @@ describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
     expect(formatMeasure(4703, 0)).toBe("4.703");
   });
 });
+
+describe("Sản lượng nhanh — Sàng tuyển tiêu thụ (2026-12-10)", () => {
+  const st: QuickProductionRow[] = [
+    { date: "2026-12-01", shift: "1", entryType: "Nhập chuyển tải", excavator: "V12.", deviceManager: "QLTBi_MX", vehicleCode: "STTT-1", cargoType: "Than A", fromPoint: "ĐB Sàng 2B", toPoint: "Tuyến KC", trips: 3, m3: 10, tonQa: 1303.05, tonTt: 1300 },
+    { date: "2026-12-01", shift: "1", entryType: "Nhập chuyển tải", excavator: "V12.", deviceManager: "QLTBi_MX", vehicleCode: "STTT-1", cargoType: "Than A", fromPoint: "ĐB Sàng 2B", toPoint: "Bãi 33 MT", trips: 1, tonQa: 513.555 },
+    { date: "2026-12-07", shift: "2", entryType: "Nhập Than SX & SPNT", excavator: "V10.", deviceManager: "QLTBi_MX", vehicleCode: "STTT-2", trips: 2, tonQa: 49.98 },
+  ];
+  it("gom theo Máy xúc theo cấu hình, cộng Tổng tấn (QA) / Tấn (TT)", () => {
+    expect(SIDE_CONFIG.sangTuyen.groupBy).toBe("excavator");
+    const { lines, total } = pivot(st, SIDE_CONFIG.sangTuyen.groupBy);
+    expect(lines.map((l) => l.key)).toEqual(["V10.", "V12."]);
+    expect(lines[1].values.tonQa).toBeCloseTo(1816.605, 3);
+    expect(lines[1].values.tonTt).toBe(1300);
+    expect(total.values.tonQa).toBeCloseTo(1866.585, 3);
+    expect(total.values.trips).toBe(6);
+  });
+  it("lọc theo ĐVQL máy / Số xe / Vị trí nhập", () => {
+    expect(applyFilters(st, { vehicleCode: ["STTT-1"] })).toHaveLength(2);
+    expect(applyFilters(st, { toPoint: ["Tuyến KC"] })).toHaveLength(1);
+    expect(distinctValues(st, "toPoint")).toEqual(["Bãi 33 MT", "Tuyến KC", "(Trống)"]);
+    expect(distinctValues(st, "deviceManager")).toEqual(["QLTBi_MX"]);
+  });
+});

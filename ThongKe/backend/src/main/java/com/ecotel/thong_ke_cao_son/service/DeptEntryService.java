@@ -3,6 +3,7 @@ package com.ecotel.thong_ke_cao_son.service;
 import com.ecotel.thong_ke_cao_son.dto.request.DeptEntryRequest;
 import com.ecotel.thong_ke_cao_son.dto.response.BulkDeleteResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.DeptEntryResponse;
+import com.ecotel.thong_ke_cao_son.dto.response.DeptQuickProductionResponse;
 import com.ecotel.thong_ke_cao_son.enums.DeptEntryKind;
 import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
@@ -64,14 +65,43 @@ public class DeptEntryService {
         return new GridEngine.Page(rows, reports, total, r.pageOr0(), r.sizeOrDefault());
     }
 
-    /** Sản lượng gom tại máy chủ cho tab "Sản lượng" (khoảng ngày tối đa {@link DateRangeGuard#MAX_LIST_DAYS}). */
+    /** Số dòng tối đa của tab Sản lượng một lần (93 ngày × số dòng nhập/ngày) — quá thì bắt thu hẹp khoảng ngày thay vì tải chậm. */
+    static final int MAX_QUICK_ROWS = 50_000;
+
+    /** Tab "Sản lượng" của Sàng tuyển tiêu thụ: mỗi dòng nhập = một dòng số liệu (giao diện lọc / gom / cộng). Khoảng ngày tối đa {@link DateRangeGuard#MAX_LIST_DAYS}. */
     @Transactional(readOnly = true)
-    public com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse summary(DeptEntryKind kind, com.ecotel.thong_ke_cao_son.dto.request.DeptSummaryRequest r) {
-        DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
-        return new com.ecotel.thong_ke_cao_son.dto.response.DeptSummaryResponse(
-                gridRepository.summary(kind, r.fromDate(), r.toDate(), r.excavatorDepts(), r.vehicleNos()),
-                gridRepository.distinctData(kind, r.fromDate(), r.toDate(), "excavatorDept"),
-                gridRepository.distinctData(kind, r.fromDate(), r.toDate(), "vehicleNo"));
+    public DeptQuickProductionResponse quickProduction(DeptEntryKind kind, java.time.LocalDate from, java.time.LocalDate to) {
+        DateRangeGuard.requireBounded(from, to);
+        List<DeptEntryGridRepository.QuickRaw> raws = gridRepository.quickRows(kind, from, to, MAX_QUICK_ROWS + 1);
+        if (raws.size() > MAX_QUICK_ROWS) {
+            throw new BadRequestException("Có hơn " + MAX_QUICK_ROWS + " dòng trong khoảng ngày này — thu hẹp Từ ngày / Đến ngày.");
+        }
+        List<DeptQuickProductionResponse.Row> rows = new ArrayList<>(raws.size());
+        for (DeptEntryGridRepository.QuickRaw raw : raws) rows.add(toQuickRow(raw));
+        return new DeptQuickProductionResponse(rows, List.of(), 0);
+    }
+
+    static DeptQuickProductionResponse.Row toQuickRow(DeptEntryGridRepository.QuickRaw raw) {
+        Map<String, Object> d = DeptEntryText.parseData(raw.dataJson());
+        return new DeptQuickProductionResponse.Row(raw.id(), raw.reportDate(), raw.shiftName() == null ? null : String.valueOf(raw.shiftName()),
+                text(d, "entryType"), text(d, "excavator"), text(d, "excavatorDept"), text(d, "vehicleDept"), text(d, "vehicleNo"),
+                text(d, "vehicleType"), text(d, "excavationArea"), text(d, "cargoType"), text(d, "fromPoint"), text(d, "toPoint"),
+                number(d, "tripCount"), number(d, "totalM3"), number(d, "totalTonQa"), number(d, "tonTt"));
+    }
+
+    private static String text(Map<String, Object> d, String key) {
+        Object v = d == null ? null : d.get(key);
+        return v == null || String.valueOf(v).isBlank() ? null : String.valueOf(v).trim();
+    }
+
+    private static java.math.BigDecimal number(Map<String, Object> d, String key) {
+        String t = text(d, key);
+        if (t == null) return null;
+        try {
+            return new java.math.BigDecimal(t.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)

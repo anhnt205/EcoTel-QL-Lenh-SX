@@ -28,7 +28,7 @@ import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
 import { ENTRY_TYPE_KEY, variantConfigOf, type EntryConfig } from "./entryConfigs";
 import { DeptEntryTable } from "./DeptEntryTable";
-import { DeptProductionView } from "./DeptProductionView";
+import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, getEntry, importDeptExcel } from "./deptEntryService";
@@ -42,7 +42,7 @@ import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
  */
 
 const EMPTY: never[] = [];
-/** Tab thêm cuối của Sàng tuyển tiêu thụ (2026-12-10): bảng Sản lượng gom ở máy chủ, lọc ĐVQL máy / Số xe / ngày. */
+/** Tab thêm cuối của Sàng tuyển tiêu thụ (2026-12-10): Sản lượng nhanh cùng mẫu Vận tải (lọc từng trường, gom theo, bấm số xem dòng nhập). */
 const PRODUCTION_TAB = "Sản lượng";
 const MAX_EDIT = 500;
 
@@ -110,7 +110,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
       <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
         <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{baseConfig.title}</h1>
         {tabs}
-        <DeptProductionView config={baseConfig} />
+        <QuickProductionView side="sangTuyen" />
       </div>
     );
   }

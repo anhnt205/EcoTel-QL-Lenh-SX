@@ -32,6 +32,7 @@ export interface QuickProductionResult {
 const PATH: Record<QuickSide, string> = {
   transport: "/transport-reports/quick-production",
   mining: "/excavation-reports/quick-production",
+  sangTuyen: "/dept-entries/sang-tuyen/quick-production",
 };
 
 export const quickProductionService = {

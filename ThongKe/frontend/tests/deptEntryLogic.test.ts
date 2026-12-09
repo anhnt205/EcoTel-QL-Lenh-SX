@@ -402,27 +402,3 @@ describe("dán và Excel", () => {
     expect(excelCellValue(col("note"), undefined, undefined)).toBe("");
   });
 });
-
-describe("buildProductionPivot (tab Sản lượng)", () => {
-  it("gom Máy xúc → Ca với dòng tổng theo Ca, theo Máy xúc và Tổng cộng", async () => {
-    const { buildProductionPivot } = await import("../src/modules/deptentry/entryLogic");
-    const l = (excavator: string, shift: number | null, cargo: string, from: string, to: string, tonQa: number | null) => ({ excavator, shift, cargoType: cargo, fromPoint: from, toPoint: to, tonQa, entries: 1 });
-    const rows = buildProductionPivot([
-      l("V12.", 2, "Than A", "ĐB", "Bãi 33", 390.915),
-      l("V12.", 1, "Than A", "ĐB", "Tuyến KC", 1303.05),
-      l("V12.", 1, "Than A", "ĐB", "Bãi 33", 513.555),
-      l("V10.", 1, "Than B", "Bãi 33", "KC2", null),
-    ]);
-    expect(rows.map((r) => r.kind)).toEqual(["detail", "shift", "excavator", "detail", "detail", "shift", "detail", "shift", "excavator", "grand"]);
-    expect(rows[0].excavatorLabel).toBe("V10.");
-    expect(rows[2]).toMatchObject({ excavatorLabel: "V10. Total", ton: 0 });
-    expect(rows[3]).toMatchObject({ excavatorLabel: "V12.", shiftLabel: "1", toPoint: "Bãi 33" }); // sắp theo vị trí nhập
-    expect(rows[5]).toMatchObject({ shiftLabel: "1 Total", ton: 1816.605 });
-    expect(rows[8]).toMatchObject({ excavatorLabel: "V12. Total", ton: 2207.52 });
-    expect(rows[9]).toMatchObject({ excavatorLabel: "Tổng cộng", ton: 2207.52 });
-  });
-  it("không có dòng → rỗng", async () => {
-    const { buildProductionPivot } = await import("../src/modules/deptentry/entryLogic");
-    expect(buildProductionPivot([])).toEqual([]);
-  });
-});
