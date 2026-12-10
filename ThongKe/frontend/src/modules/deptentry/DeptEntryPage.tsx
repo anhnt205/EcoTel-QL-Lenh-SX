@@ -281,12 +281,16 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
       const res = await importDeptExcel(config, file, lookups, (done, total) => toast.loading(`Đang lưu ${done}/${total} dòng…`, { id: toastId }));
       if (res.errors.length) {
         const shown = res.errors.slice(0, 8).join("\n") + (res.errors.length > 8 ? `\n… và ${res.errors.length - 8} lỗi khác` : "");
-        const head = res.created > 0 ? `Đã lưu ${res.created} dòng nhưng có lỗi` : `File có ${res.errors.length} dòng lỗi — chưa lưu dòng nào`;
+        const saved = res.created + (res.updated ?? 0);
+        const head = saved > 0 ? `Đã lưu ${saved} dòng (thêm ${res.created}, cập nhật ${res.updated ?? 0}) nhưng có lỗi` : `File có ${res.errors.length} dòng lỗi — chưa lưu dòng nào`;
         toast.error(`${head}:\n${shown}`, { id: toastId, duration: 20000, style: { whiteSpace: "pre-line" } });
       } else {
-        toast.success(`Đã thêm ${res.created} dòng từ file "${file.name}".`, { id: toastId, duration: 6000 });
+        toast.success(`File "${file.name}": thêm ${res.created} dòng, cập nhật ${res.updated ?? 0} dòng.`, { id: toastId, duration: 6000 });
       }
-      if (res.created > 0) await grid.query.refetch();
+      if (res.created + (res.updated ?? 0) > 0) {
+        selection.clear();
+        await grid.query.refetch();
+      }
     } catch (err) {
       toast.error(`Lỗi khi nạp file Excel: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`, { id: toastId });
     } finally {
