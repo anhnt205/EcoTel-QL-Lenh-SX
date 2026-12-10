@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import NoticeIcon from "@/components/common/NoticeIcon";
-import { applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
+import { allShiftRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -78,6 +78,8 @@ interface Props {
 }
 
 type Col = DeptCol & { opts?: Opt[] };
+/** Giá trị riêng của lựa chọn "Tất cả các ca" ở ô Ca (cả bảng). */
+const ALL_SHIFTS = "__all__";
 
 /** Chạy `fn` cho từng phần tử, tối đa `n` việc cùng lúc. */
 async function runPool<T>(list: T[], n: number, fn: (x: T) => Promise<void>) {
@@ -215,7 +217,17 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     const [y, m, d] = iso.split("-").map(Number);
     if (y && m && d) setRows((prev) => prev.map((r) => ({ ...r, year: String(y), month: String(m), day: String(d) })));
   };
-  const setAllShift = (v: string) => setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+  const setAllShift = (v: string) => {
+    if (!sheet) return setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+    if (v === ALL_SHIFTS) return setRows((prev) => allShiftRows(config, prev, ctx.shifts.map((o) => o.value), ctx.factors));
+    const several = new Set(rows.map((r) => r.shift).filter(Boolean)).size > 1;
+    if (!several) return setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+    if (!v) return;
+    const next = onlyShiftRows(config, rows, v, ctx.factors);
+    const kept = next.filter((r) => r.shift !== v).length;
+    if (kept) toast.warning(`Giữ lại ${kept} dòng ca khác đã có số liệu.`);
+    setRows(next);
+  };
   const dragId = useRef<string | null>(null);
 
   // ── Cột ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -687,13 +699,14 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               </label>
               <label className="flex items-center gap-1.5 font-semibold">
                 Ca (cả bảng)
-                <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={shiftsInSheet > 1 ? "" : (rows[0]?.shift ?? "")} onChange={(e) => setAllShift(e.target.value)}>
+                <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={shiftsInSheet > 1 ? (shiftsInSheet >= ctx.shifts.length && !isEdit ? ALL_SHIFTS : "") : (rows[0]?.shift ?? "")} onChange={(e) => setAllShift(e.target.value)}>
                   <option value="">{shiftsInSheet > 1 ? "— nhiều ca —" : "— chọn ca —"}</option>
                   {ctx.shifts.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>
                   ))}
+                  {!isEdit && ctx.shifts.length > 1 && <option value={ALL_SHIFTS}>Tất cả ({ctx.shifts.length} ca)</option>}
                 </select>
               </label>
               {noFactor.length > 0 && (

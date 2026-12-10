@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KHOAN_CONFIG } from "@/modules/deptentry/entryConfigs";
 import { missingCatalogValues } from "@/modules/deptentry/missingCatalog";
 import { applyFormulas, buildColumns, headerSegments, newRow, type DeptEntry } from "@/modules/deptentry/entryLogic";
-import { applySheetPaste, machineKey, parseClipboardGrid, positionalLines, readSheetPaste, drillMachineItems, factorsOf, latestSheet, moveRow, sheetOrders, sheetRows, totalsOf } from "@/modules/deptentry/sheetLogic";
+import { allShiftRows, onlyShiftRows, applySheetPaste, machineKey, parseClipboardGrid, positionalLines, readSheetPaste, drillMachineItems, factorsOf, latestSheet, moveRow, sheetOrders, sheetRows, totalsOf } from "@/modules/deptentry/sheetLogic";
 
 const types = factorsOf([{ name: "Máy khoan CAT MD", fuelNormFactor: 5.3 }, { name: "Máy khoan điện", fuelNormFactor: null }]);
 const items = drillMachineItems([
@@ -101,6 +101,19 @@ describe("bảng ca Công trường Khoan", () => {
     // không kèm tiêu đề: lặp lại cả danh sách → lần thứ k là Ca k
     const bare = readSheetPaste(parseClipboardGrid("CBW 9\t1\nCBW 10\t2\nCBW 9\t3\nCBW 10\t4"), machines)!;
     expect(bare.lines.map((l) => l.when?.shift)).toEqual(["1", "1", "2", "2"]);
+  });
+
+  it("chọn Tất cả 3 ca: mỗi ca đủ máy; chọn lại một ca không mất số đã nhập", () => {
+    const rows = sheetRows(KHOAN_CONFIG, [], machines, { year: "2026", month: "12", day: "11" }, types);
+    rows[0] = { ...rows[0], hardness: "12", meters: "50" };
+    const all = allShiftRows(KHOAN_CONFIG, rows, ["1", "2", "3"]);
+    expect(all).toHaveLength(rows.length * 3);
+    expect(all.map((r) => r.shift)).toEqual(["1", "2", "3"].flatMap((s) => rows.map(() => s)));
+    expect([all[rows.length].hardness, all[rows.length].meters, all[rows.length].day]).toEqual(["12", "", "11"]);
+    expect(allShiftRows(KHOAN_CONFIG, all, ["1", "2", "3"])).toHaveLength(all.length);
+    const back = onlyShiftRows(KHOAN_CONFIG, all, "2");
+    expect(back).toHaveLength(rows.length + 1);
+    expect(back.filter((r) => r.shift === "1").map((r) => r.meters)).toEqual(["50"]);
   });
 
   it("kéo đổi dòng, đánh lại thứ tự, tổng", () => {

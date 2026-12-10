@@ -100,6 +100,47 @@ export function totalsOf(rows: DeptRow[], keys: string[]): Record<string, number
   return Object.fromEntries(keys.map((k) => [k, Math.round(rows.reduce((n, r) => n + (parseNumber(r[k] ?? "") ?? 0), 0) * 100) / 100]));
 }
 
+/** Dòng đã được nhập số / ghi chú (ngoài máy, nhóm, ô lấy lại từ ca trước và ô tự tính). */
+export function hasEntered(config: EntryConfig, r: DeptRow): boolean {
+  const s = config.sheet!;
+  const skip = new Set([s.machineField, s.groupField, ...s.carry]);
+  return !!r.note?.trim() || config.fields.some((f) => !skip.has(f.key) && !f.formula && !!r[f.key]?.trim());
+}
+
+/**
+ * "Tất cả (3 ca)" (2026-12-11): mỗi ca đủ danh sách máy của bảng, xếp theo ca. Dòng đang có giữ nguyên (chưa chọn ca → ca đầu);
+ * máy ca nào còn thiếu thì thêm, lấy lại các ô `carry` (vị trí, độ cứng, ĐM).
+ */
+export function allShiftRows(config: EntryConfig, rows: DeptRow[], shifts: string[], factors?: Map<string, number>): DeptRow[] {
+  const s = config.sheet!;
+  const cur = rows.filter((r) => !isBlankRow(config, r)).map((r) => (r.shift ? r : { ...r, shift: shifts[0] }));
+  const roster = new Map<string, DeptRow>();
+  for (const r of cur) if (r[s.machineField] && !roster.has(machineCode(r[s.machineField]))) roster.set(machineCode(r[s.machineField]), r);
+  const out: DeptRow[] = [];
+  for (const shift of shifts) {
+    const mine = cur.filter((r) => r.shift === shift);
+    for (const [code, src] of roster) {
+      const have = mine.filter((r) => machineCode(r[s.machineField] ?? "") === code);
+      if (have.length) out.push(...have);
+      else {
+        const carried = Object.fromEntries(s.carry.map((k) => [k, src[k] ?? ""]));
+        const machine = { value: src[s.machineField], group: src[s.groupField] ?? "" };
+        out.push(applyFormulas(config, machineRow(config, machine, { year: src.year, month: src.month, day: src.day, shift, ...carried }), factors));
+      }
+    }
+    out.push(...mine.filter((r) => !r[s.machineField]));
+  }
+  return [...out, ...cur.filter((r) => !shifts.includes(r.shift))];
+}
+
+/**
+ * Đang nhiều ca mà chọn lại MỘT ca: bỏ dòng ca khác chưa nhập gì; dòng đã nhập số giữ nguyên ca của nó (không đè, không mất).
+ */
+export function onlyShiftRows(config: EntryConfig, rows: DeptRow[], shift: string, factors?: Map<string, number>): DeptRow[] {
+  const shifts = [...new Set([...rows.map((r) => r.shift).filter(Boolean), shift])].sort();
+  return allShiftRows(config, rows, shifts, factors).filter((r) => r.shift === shift || hasEntered(config, r));
+}
+
 /** "A. Máy khoan điện", "B. …" theo thứ tự nhóm xuất hiện trong bảng. */
 export function groupTitles(groups: string[]): Map<string, string> {
   const out = new Map<string, string>();
