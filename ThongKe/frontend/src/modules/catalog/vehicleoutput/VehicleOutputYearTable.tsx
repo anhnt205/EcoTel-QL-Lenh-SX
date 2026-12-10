@@ -77,7 +77,7 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
       showCount={false}
       // tiêu đề nhóm có nút ⋮ để lọc theo nhóm "Chủng loại xe + Phân loại" (bỏ qua hậu tố khu vực)
       groupHeader={{
-        label: "Chủng loại xe + Phân loại",
+        label: "Chủng loại xe + Nhóm hạng xe",
         keys: cols.map((c) => c.key),
         groupOf: (k) => {
           const p = parseVehicleOutputKey(k);

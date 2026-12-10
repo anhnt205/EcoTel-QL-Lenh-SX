@@ -81,7 +81,7 @@ export default function VehicleOutputMatrix() {
       renderDetail={(y) => <VehicleOutputYearTable year={y} />}
       onDelete={handleDelete}
       extraSearch={(y) => y.versions.flatMap((v) => v.cols.map((c) => c.key)).join(" ")}
-      extraSearchLabel="chủng loại xe, phân loại"
+      extraSearchLabel="chủng loại xe, nhóm hạng xe"
     >
       <VehicleOutputAddModal open={createOpen} mode="create" onClose={() => setCreateOpen(false)} onSaved={refetch} />
       <VehicleOutputAddModal open={!!yearEdit} mode="editYear" versions={yearEdit?.versions} onClose={() => setEditKey(null)} onSaved={refetch} />

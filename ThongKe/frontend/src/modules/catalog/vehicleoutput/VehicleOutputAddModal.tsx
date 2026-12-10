@@ -276,7 +276,7 @@ export function VehicleOutputAddModal({
     groups.forEach((g, gi) => {
       const p: RowProblem[] = [];
       if (!complete[gi]) {
-        const miss = [!g.vehicleTypeCode && "Chủng loại xe", !g.classification && "Phân loại"].filter(Boolean).join(" + ");
+        const miss = [!g.vehicleTypeCode && "Chủng loại xe", !g.classification && "Nhóm hạng xe"].filter(Boolean).join(" + ");
         p.push({ keys: ["head"], msg: `thiếu ${miss}`, missing: true });
       } else {
         const dups = keys.flatMap((k, j) => (j !== gi && k === keys[gi] ? [j + 1] : []));
@@ -523,9 +523,9 @@ export function VehicleOutputAddModal({
     if (distances.length === 0) return "Chưa chọn Cung độ.";
     if (distances.includes("")) return "Có dòng chưa nhập Cung độ.";
     if (groups.some((g) => !g.rawKey && (!g.vehicleTypeCode || !g.classification)))
-      return "Có nhóm cột chưa chọn đủ Chủng loại xe + Phân loại.";
+      return "Có nhóm cột chưa chọn đủ Chủng loại xe + Nhóm hạng xe.";
     const keys = groups.map(groupKey);
-    if (new Set(keys).size !== keys.length) return "Có nhóm cột bị trùng nhau (cùng Chủng loại xe + Phân loại + Khu vực).";
+    if (new Set(keys).size !== keys.length) return "Có nhóm cột bị trùng nhau (cùng Chủng loại xe + Nhóm hạng xe + Khu vực).";
     if (!isEdit) {
       const hasAnyValue = distances.some((d) => groups.some((g) => values[d]?.[g.id]?.trim()));
       if (!hasAnyValue) return "Chưa nhập giá trị nào.";
@@ -797,7 +797,7 @@ export function VehicleOutputAddModal({
                     <ColResizer colKey="distance" layout={layout} />
                   </th>
                   <th colSpan={visibleGroups.length} className="fa-group">
-                    <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + Phân loại</div>
+                    <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + Nhóm hạng xe</div>
                   </th>
                   <th rowSpan={2} className="fa-group">
                     {!isEdit && (
@@ -835,7 +835,7 @@ export function VehicleOutputAddModal({
                               value={g.classification}
                               onChange={(e) => setGroupField(g.id, "classification", e.target.value)}
                             >
-                              <option value="">Phân loại</option>
+                              <option value="">Nhóm hạng xe</option>
                               {/* Chỉ hai giá trị: công thức AD5 tự suy DAT/Than
                                   từ Sản phẩm nghiệm thu, không có danh mục
                                   "Phân loại" ở đây (QĐ-10). */}
@@ -983,7 +983,7 @@ export function VehicleOutputAddModal({
       <MatrixQuickImportDialog
         title="năng suất xe"
         rowAxis={{ label: "Cung độ (km)", options: [], free: normDistance }}
-        colAxis={{ label: "Chủng loại xe + Phân loại", options: [], free: quickColKey }}
+        colAxis={{ label: "Chủng loại xe + Nhóm hạng xe", options: [], free: quickColKey }}
         colCreate={{ missingOf: missingColParts, onChanged: () => void queryClient.invalidateQueries({ queryKey: ["vehicle-types-options"] }) }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}
