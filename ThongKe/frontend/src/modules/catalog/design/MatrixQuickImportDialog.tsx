@@ -16,6 +16,8 @@ export interface MxOpt {
   value: string;
   label: string;
   alt?: string[];
+  /** Có thì các ô chọn gom lựa chọn theo nhóm (vd "Chủng loại xe" / "Số xe") — nhóm xuất hiện theo thứ tự đầu tiên của nó. */
+  group?: string;
 }
 
 /** Một trục của bảng (dòng hoặc cột). */
@@ -113,6 +115,22 @@ export function MatrixQuickImportDialog({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  /** Các <option> của ô chọn cột; có `group` thì bọc <optgroup> theo nhóm (2026-12-10: "cho tôi chọn theo CHỦNG LOẠI XE" — chủng loại xe đứng đầu, số xe sau). */
+  const renderOpts = (opts: MxOpt[], text: (o: MxOpt) => string, withLabel = false) => {
+    const opt = (o: MxOpt) => (
+      <option key={o.value} value={o.value} {...(withLabel ? { "data-label": o.label } : null)}>
+        {text(o)}
+      </option>
+    );
+    if (!opts.some((o) => o.group)) return opts.map(opt);
+    const groups = [...new Set(opts.map((o) => o.group ?? ""))];
+    return groups.map((g) => (
+      <optgroup key={g} label={g || "Khác"}>
+        {opts.filter((o) => (o.group ?? "") === g).map(opt)}
+      </optgroup>
+    ));
+  };
 
   const makeResolver = (axis: MxAxis) => {
     const map = new Map<string, string>();
@@ -629,7 +647,7 @@ export function MatrixQuickImportDialog({
                               <select className="field" style={{ height: 28, width: "100%", fontWeight: 700 }} value="__label" disabled={hideLabelPicker} onChange={(e) => setRole(j, e.target.value)}>
                                 <option value="__label">★ {rowAxis.label}</option>
                                 <option value="">— bỏ cột —</option>
-                                {colAxis.free ? <option value="__data">Cột dữ liệu (theo tiêu đề)</option> : colAxis.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                {colAxis.free ? <option value="__data">Cột dữ liệu (theo tiêu đề)</option> : renderOpts(colAxis.options, (o) => o.label)}
                               </select>
                               <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f", marginTop: 2 }}>{h.trim() ? `(cột “${h.trim()}”)` : ""}</div>
                             </th>
@@ -683,11 +701,7 @@ export function MatrixQuickImportDialog({
                               >
                                 <option value="">{info.kind === "bad" ? `⚠ ${h.trim() || "(trống)"} — chọn…` : "— bỏ cột —"}</option>
                                 {!hideLabelPicker && <option value="__label">★ {rowAxis.label} (nhãn dòng)</option>}
-                                {colAxis.options.map((o) => (
-                                  <option key={o.value} value={o.value} data-label={o.label}>
-                                    {shortText(o)}
-                                  </option>
-                                ))}
+                                {renderOpts(colAxis.options, shortText, true)}
                               </select>
                             )}
                             <div style={{ fontWeight: 400, fontSize: 11, color: "#5b6f8f", marginTop: 2 }}>

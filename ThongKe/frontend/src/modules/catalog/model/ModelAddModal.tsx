@@ -1353,13 +1353,15 @@ export function ModelAddModal({
         colAxis={{
           // 2026-12-05: tiêu đề cột = SỐ XE; hoặc mã CHỦNG LOẠI XE → tách ra mọi số xe của chủng loại đó (applyQuick)
           label: "Số xe / Chủng loại xe",
+          // 2026-12-10 (chủ dự án: "phần này cho tôi chọn theo CHỦNG LOẠI XE"): CHỦNG LOẠI XE đứng đầu danh sách (nhóm riêng, nhãn gọn), số xe ở nhóm sau
           options: [
-            ...vehicles.map((v) => ({ value: v.code, label: v.typeCode ? `${v.code} (${v.typeCode})` : v.code })),
             ...typeOptions.map((t) => ({
               value: `${TYPE_PREFIX}${t}`,
-              label: `${t} — chủng loại xe, tách ra ${vehiclesOfType(vehicles, t).length} xe`,
+              label: `${t} — tách ra ${vehiclesOfType(vehicles, t).length} xe`,
               alt: [t],
+              group: "Chủng loại xe",
             })),
+            ...vehicles.map((v) => ({ value: v.code, label: v.typeCode ? `${v.code} (${v.typeCode})` : v.code, group: "Số xe" })),
           ],
         }}
         onApply={applyQuick}
