@@ -30,8 +30,10 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     const f = filterRows(rows, { from: "2026-12-01", to: "2026-12-02" });
     expect(f).toHaveLength(3);
     expect(sum(f, "earthM3").total).toBe(180);
-    expect(sum(f, "coalTon").total).toBe(410);
-    expect(sum(f, "coalTon").byShift).toEqual({ "1": 370, "2": 40 });
+    // 2026-12-10: "Khối lượng vận chuyển" tính bằng Tkm (Tổng Tkm), không phải tấn
+    expect(sum(f, "coalTon").total).toBe(18);
+    expect(sum(f, "coalTon").byShift).toEqual({ "1": 15, "2": 3 });
+    expect(DASH_METRICS.find((m) => m.key === "coalTon")!.unit).toBe("Tkm");
     expect(sum(f, "trips").byShift).toEqual({ "1": 6, "2": 1 });
     expect(sum(f, "tkm")).toBeUndefined(); // 2026-12-09: bỏ dòng Tkm, thay bằng Than / Đất theo Khai thác
   });

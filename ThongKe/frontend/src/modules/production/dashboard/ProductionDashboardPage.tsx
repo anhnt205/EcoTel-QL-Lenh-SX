@@ -132,16 +132,18 @@ export default function ProductionDashboardPage() {
   return (
     // màn rộng: đúng MỘT màn hình (100dvh), không cuộn; chế độ tối thêm "dark" để ô chọn/nút dùng sẵn kiểu tối
     <div
+      aria-busy={isFetching}
       className={cn(
         "tkd-root p-3 md:p-4 flex flex-col gap-3 lg:gap-2 min-h-screen lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden overflow-x-hidden",
         dark && "is-dark dark",
+        isFetching && "tkd-loading",
       )}
     >
       {/* ── Đầu trang + bộ lọc: một hàng ───────────────────────────────── */}
       <section className="tkd-panel px-4 py-2.5 shrink-0">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="tkd-kicker !text-[10px]">◆ CAO SƠN · SẢN LƯỢNG NHANH — VẬN TẢI{isFetching ? " · đang tải…" : ""}</div>
+            <div className="tkd-kicker !text-[10px]">◆ CAO SƠN · SẢN LƯỢNG NHANH — VẬN TẢI{isFetching ? " · ĐANG TẢI SỐ LIỆU KHOẢNG NGÀY MỚI…" : ""}</div>
             {/* màu chữ đặt lại trong dashboard3d.css (tk-skin ép màu h1 bằng !important) */}
             <h1 className="text-lg font-bold tracking-tight leading-tight">DASHBOARD SẢN LƯỢNG</h1>
           </div>

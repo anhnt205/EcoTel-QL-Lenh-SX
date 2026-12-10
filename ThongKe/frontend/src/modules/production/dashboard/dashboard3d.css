@@ -409,3 +409,13 @@
     display: none;
   }
 }
+
+/* 2026-12-10 (chủ dự án: "đổi ngày thì dữ liệu không chuyển"): máy chủ cộng số liệu cả khoảng ngày mất vài giây — trong lúc chờ,
+   số cũ được làm mờ + thanh chạy ở đầu trang để nhìn là biết ĐANG tải số mới, không tưởng bộ lọc không ăn. */
+.tkd-loading > *:not(:first-child) { opacity: 0.4; transition: opacity 0.15s; pointer-events: none; }
+.tkd-loading > section:first-child { position: relative; overflow: hidden; }
+.tkd-loading > section:first-child::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 35%;
+  background: linear-gradient(90deg, transparent, #6250d6, transparent); animation: tkd-load-bar 1s linear infinite;
+}
+@keyframes tkd-load-bar { from { left: -35%; } to { left: 100%; } }

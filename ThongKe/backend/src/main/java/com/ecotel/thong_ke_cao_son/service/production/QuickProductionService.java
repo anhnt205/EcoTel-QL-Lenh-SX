@@ -144,6 +144,15 @@ public class QuickProductionService {
     public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
 
     public Dashboard transportDashboard(LocalDate from, LocalDate to) {
+        long t0 = System.nanoTime();
+        Dashboard d = transportDashboardInner(from, to);
+        // đo thời gian dựng Dashboard (2026-12-10: "đổi ngày dữ liệu không chuyển" — nghi máy chủ chậm khi cộng cả khoảng ngày)
+        org.slf4j.LoggerFactory.getLogger(QuickProductionService.class).info("[DASHBOARD] {} → {}: {} dòng gom trong {} ms",
+                d.fromDate(), d.toDate(), d.rows().size(), (System.nanoTime() - t0) / 1_000_000);
+        return d;
+    }
+
+    private Dashboard transportDashboardInner(LocalDate from, LocalDate to) {
         LocalDate[] r = range(from, to);
         List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
                 .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
@@ -177,7 +186,10 @@ public class QuickProductionService {
                 // 2026-12-10 (chủ dự án: nhóm Khai thác "NL bình quân L/100m³", "dùng nhiên liệu tiêu hao"): NL TIÊU HAO của báo cáo máy xúc (đầu + lĩnh − cuối)
                 // chia theo số chuyến, mẫu số = m³ của đúng các chuyến Đất đó — báo cáo chưa có NL tiêu hao thì không vào cả hai
                 var h = trips.get(i).getExcavationReport();
-                Double received = h == null ? null : h.getFuelUsed();
+                // chỉ tính báo cáo ĐÃ KHAI nhiên liệu (có ít nhất một trong tồn đầu / lĩnh / tồn cuối) — fuelUsed của báo cáo chưa khai vẫn lưu 0,
+                // nếu tính vào thì m³ của chúng làm loãng mẫu số (2026-12-10: "NL bình quân khai thác không lên")
+                boolean fuelEntered = h != null && (h.getFuelBeginning() != null || h.getFuelReceived() != null || h.getFuelEnding() != null);
+                Double received = fuelEntered ? h.getFuelUsed() : null;
                 if (received != null) {
                     add(s, 3, row.m3());
                     add(s, 2, BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))

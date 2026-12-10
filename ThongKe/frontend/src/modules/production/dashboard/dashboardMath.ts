@@ -64,7 +64,8 @@ const num = (v: number | string | null | undefined) => {
 // L/1000Tkm (Σ NL lĩnh ÷ Σ Tkm × 1000, bảng Nhập liệu Vận tải); Khai thác = m³, Than, Đất, NL bình quân L/100m³ (Σ NL tiêu hao máy xúc ÷ Σ m³ Đất × 100).
 export const DASH_METRICS: DashMetric[] = [
   { key: "trips", group: "Vận tải", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
-  { key: "coalTon", group: "Vận tải", label: "Khối lượng vận chuyển", short: "KL vận chuyển", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
+  // 2026-12-10 (chủ dự án: "Khối lượng vận chuyển đơn vị là TKm chứ không phải tấn"): cộng Tổng Tkm của bảng Nhập liệu Vận tải, đơn vị Tkm
+  { key: "coalTon", group: "Vận tải", label: "Khối lượng vận chuyển", short: "KL vận chuyển", unit: "Tkm", scale: 1, value: (r) => num(r.totalTkm) },
   // Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ
   { key: "kmAvg", group: "Vận tải", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
   { key: "fuelTkm", group: "Vận tải", label: "Nhiên liệu bình quân (vận tải)", short: "NL bình quân (VT)", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan) + num(r.vtFuelDat), den: (r) => num(r.vtTkm), perUnit: 1000 },
