@@ -1,5 +1,5 @@
 import type { EntryConfig } from "./entryConfigs";
-import { applyFormulas, cleanShift, newRow, parseNumber, type DeptEntry, type DeptRow } from "./entryLogic";
+import { applyFormulas, buildColumns, cleanShift, isBlankRow, newRow, parseNumber, type DeptEntry, type DeptRow } from "./entryLogic";
 
 /** Logic thuần của màn BẢNG CA (Công trường Khoan): danh sách máy, đổ bảng, nhóm, tổng, thứ tự. */
 
@@ -104,5 +104,163 @@ export function totalsOf(rows: DeptRow[], keys: string[]): Record<string, number
 export function groupTitles(groups: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const g of groups) if (!out.has(g)) out.set(g, `${String.fromCharCode(65 + (out.size % 26))}. ${g || "Chưa chọn máy"}`);
+  return out;
+}
+
+// ── Dán nguyên bảng ca từ Excel (2026-12-11, chủ dự án: "bạn phải làm sao để tôi copy vào khớp nhất nhé") ──────────
+
+/**
+ * Chữ chép từ Excel → bảng ô. Ô có xuống dòng (Alt+Enter) được Excel bọc trong ngoặc kép: giữ trong MỘT ô (đổi xuống dòng thành
+ * dấu cách), không tách thành dòng mới.
+ */
+export function parseClipboardGrid(text: string): string[][] {
+  const s = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  const grid: string[][] = [];
+  let row: string[] = [];
+  let i = 0;
+  while (i <= s.length) {
+    let cell = "";
+    // ô bắt đầu bằng " và có " đóng ngay trước Tab / xuống dòng / hết → ô nhiều dòng của Excel
+    let quoted = false;
+    if (s[i] === '"') {
+      let j = i + 1;
+      let buf = "";
+      while (j < s.length) {
+        if (s[j] === '"') {
+          if (s[j + 1] === '"') {
+            buf += '"';
+            j += 2;
+            continue;
+          }
+          break;
+        }
+        buf += s[j++];
+      }
+      if (s[j] === '"' && (j + 1 >= s.length || s[j + 1] === "\t" || s[j + 1] === "\n") && buf.includes("\n")) {
+        cell = buf;
+        i = j + 1;
+        quoted = true;
+      }
+    }
+    if (!quoted) {
+      let j = i;
+      while (j < s.length && s[j] !== "\t" && s[j] !== "\n") j++;
+      cell = s.slice(i, j);
+      i = j;
+    }
+    row.push(cell.replace(/\s+/g, " ").trim());
+    if (i >= s.length) break;
+    if (s[i] === "\n") {
+      grid.push(row);
+      row = [];
+    }
+    i++;
+  }
+  grid.push(row);
+  return grid;
+}
+
+/**
+ * Khoá so khớp máy, khớp GẦN ĐÚNG giữa tên trong Excel và danh mục: bỏ đuôi hạng ("(Loại C)", "- Loại C"), chữ trong ngoặc một ký
+ * tự "(C)", dấu cách / gạch / chấm, số 0 đứng đầu, không phân biệt hoa thường ("DML K04 (Loại C)" = "DML K4").
+ */
+export const machineKey = (v: string) =>
+  v
+    .normalize("NFC")
+    .replace(/\s*[(\-–—]?\s*loại\s*[a-z0-9]{0,3}\s*\)?\s*$/i, "")
+    .replace(/\([a-z]\)/gi, "")
+    .toLowerCase()
+    .replace(/(^|\D)0+(?=\d)/g, "$1")
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+export interface SheetPaste {
+  /** dòng có tên máy khớp danh mục: máy + các ô ĐỨNG SAU cột tên máy */
+  lines: { machine: SheetMachine; cells: string[] }[];
+  /** tên máy trên dòng có STT mà danh mục không có */
+  unknown: string[];
+  /** "Ca 1, Ngày 01 tháng 12 năm 2026" nếu chép kèm tiêu đề biểu */
+  when: { shift: string; day: string; month: string; year: string } | null;
+}
+
+/** Đọc khối dán có cột Tên thiết bị; không dòng nào khớp máy → null (dán theo vị trí ô như thường). */
+export function readSheetPaste(grid: string[][], machines: SheetMachine[]): SheetPaste | null {
+  const byKey = new Map(machines.map((m) => [machineKey(m.value), m]));
+  const hits = new Map<number, number>();
+  for (const line of grid) {
+    const j = line.findIndex((c) => c && byKey.has(machineKey(c)));
+    if (j >= 0) hits.set(j, (hits.get(j) ?? 0) + 1);
+  }
+  if (!hits.size) return null;
+  const nameCol = [...hits].sort((a, b) => b[1] - a[1])[0][0];
+  const out: SheetPaste = { lines: [], unknown: [], when: null };
+  for (const line of grid) {
+    for (const c of line) {
+      const w = /ca\s*(\d)\D{0,6}ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i.exec(c.normalize("NFC"));
+      if (w) out.when = { shift: w[1], day: String(Number(w[2])), month: String(Number(w[3])), year: w[4] };
+    }
+    const name = line[nameCol] ?? "";
+    const machine = name ? byKey.get(machineKey(name)) : undefined;
+    if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1) });
+    else if (name && (nameCol > 0 ? /^\d+$/.test(line[nameCol - 1] ?? "") : /\d/.test(name))) out.unknown.push(name);
+  }
+  return out;
+}
+
+/**
+ * Đổ khối dán vào bảng THEO TÊN MÁY (không theo vị trí): dòng của máy nào nhận số của máy đó; máy xuất hiện thêm lần nữa (khoan hai
+ * vị trí) hoặc chưa có trong bảng → thêm dòng ngay trong nhóm của nó. Dòng nhóm / TỔNG / tiêu đề bị bỏ qua; ô trống giữ số cũ.
+ * Cột tự tính (so sánh %, NL ĐM, CL) không lấy từ Excel.
+ */
+export function applySheetPaste(
+  config: EntryConfig,
+  rows: DeptRow[],
+  paste: SheetPaste,
+  patch: (key: string, value: string) => Partial<DeptRow>,
+  base: Partial<DeptRow>,
+): DeptRow[] {
+  const s = config.sheet!;
+  const keys = buildColumns(config).map((c) => c.key);
+  const after = keys.slice(keys.indexOf(s.machineField) + 1);
+  const next = rows.filter((r) => !isBlankRow(config, r)).map((r) => ({ ...r }));
+  const used = new Set<string>();
+  for (const { machine, cells } of paste.lines) {
+    let row = next.find((r) => !used.has(r._id) && machineKey(r[s.machineField] ?? "") === machineKey(machine.value));
+    if (!row) {
+      row = machineRow(config, machine, base);
+      let at = next.length;
+      for (let i = next.length - 1; i >= 0; i--)
+        if ((next[i][s.groupField] ?? "") === machine.group) {
+          at = i + 1;
+          break;
+        }
+      next.splice(at, 0, row);
+    }
+    used.add(row._id);
+    cells.slice(0, after.length).forEach((v, j) => {
+      if (v !== "") Object.assign(row!, patch(after[j], v));
+    });
+  }
+  const w = paste.when;
+  return w ? next.map((r) => ({ ...r, shift: w.shift, day: w.day, month: w.month, year: w.year })) : next;
+}
+
+/**
+ * Dán theo vị trí (không có cột tên máy): hàng TRỐNG HẲN là hàng tên chủng loại máy trong Excel → cắt đi (chủ dự án: "cắt những hàng
+ * cả hàng trống dữ liệu đi"). Chép 1–2 cột thì ô trống có thể là số liệu thật, nên chỉ cắt hàng trống đứng đúng chỗ đổi nhóm
+ * (`groups` = chủng loại của từng dòng bảng tính từ ô đang đứng).
+ */
+export function positionalLines(grid: string[][], groups: string[]): string[][] {
+  const blank = (l: string[]) => l.every((c) => c === "");
+  if (Math.max(...grid.map((l) => l.length)) >= 3) return grid.filter((l) => !blank(l));
+  const inner = groups.filter((g, i) => i > 0 && g !== groups[i - 1]).length;
+  const leading = grid.length - inner === groups.length + 1; // chép cả hàng "A …" đứng trên máy đầu tiên
+  const out: string[][] = [];
+  let skippedAt = -1;
+  grid.forEach((line, i) => {
+    const k = out.length;
+    const boundary = i === 0 ? leading : k > 0 && k < groups.length && groups[k] !== groups[k - 1];
+    if (boundary && skippedAt !== k && blank(line)) skippedAt = k;
+    else out.push(line);
+  });
   return out;
 }

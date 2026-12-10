@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import NoticeIcon from "@/components/common/NoticeIcon";
-import { groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
+import { applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -380,12 +380,38 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   // ── DÁN thẳng vào bảng (Ctrl+V nhiều ô / nhiều dòng copy từ Excel) ─────────────────────────────────────────────
   // Điền từ ô đang đứng, tự THÊM DÒNG cho đủ số dòng dán; thứ tự cột dán = thứ tự cột ĐANG HIỆN. Bắt MỘT chỗ duy nhất (window, pha
   // capture) để cả dán thường lẫn "dán dạng văn bản thuần" đều đi cùng một đường, kể cả khi đứng ở ô gõ có danh sách gợi ý.
-  const doPaste = (text: string, td: HTMLElement) => {
+  const doPaste = (text: string, td: HTMLElement | null): boolean => {
+    let grid = parseClipboardGrid(text);
+    // Bảng ca: khối chép có tên máy → đổ theo TÊN MÁY, đứng ở ô nào cũng được
+    const paste = sheet ? readSheetPaste(grid, machines) : null;
+    if (sheet && paste) {
+      const patch = (key: string, v: string): Partial<DeptRow> => {
+        const c = colByKey.get(key);
+        if (!c || c.derived) return {};
+        return pastePatch(c, c.kind === "num" && v === "-" ? "0" : v, ctx, c.opts); // "-" = số 0 theo định dạng kế toán của Excel
+      };
+      setRows((prev) => applySheetPaste(config, prev, paste, patch, inherit(prev[prev.length - 1])));
+      toast.success(`Đã dán số liệu của ${paste.lines.length} máy theo tên thiết bị.`);
+      if (paste.unknown.length) toast.error(`Máy không có trong danh mục (đã bỏ qua): ${paste.unknown.join(", ")}`);
+      return true;
+    }
+    if (!td) return false;
     const r0 = Number(td.dataset.r);
     const c0 = Number(td.dataset.c);
     const target = pasteColumnsFrom(cols, c0);
-    const grid = text.split("\n").map((l) => l.split("\t").map((c) => c.trim()));
     const hidden = rowFilter.hidden;
+    // bảng ca không tự đẻ thêm dòng (dòng không có máy): chỉ điền vào các dòng đang có
+    if (sheet) {
+      grid = positionalLines(
+        grid,
+        rows.slice(r0).filter((r) => !hidden.has(r._id)).map((r) => r[sheet.groupField] ?? ""),
+      );
+      const room = pasteSlots(rows, r0, grid.length, hidden);
+      if (room.extra > 0) {
+        grid = grid.slice(0, grid.length - room.extra);
+        toast.warning(`Khối dán dài hơn bảng ${room.extra} dòng — đã bỏ phần thừa. Chép cả cột Tên TB để khớp theo máy.`);
+      }
+    }
     setRows((prev) => {
       const next = prev.map((r) => ({ ...r }));
       // đang lọc: dán lần lượt vào các dòng ĐANG HIỆN (bỏ dòng bị ẩn), thiếu thì thêm dòng
@@ -400,24 +426,29 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       return next;
     });
     toast.success(`Đã dán ${grid.length} dòng vào bảng.`);
+    return true;
   };
   const pasteRef = useRef(doPaste);
   pasteRef.current = doPaste;
+  const sheetPasteRef = useRef(false);
+  sheetPasteRef.current = !!sheet;
   useEffect(() => {
     const onDocPaste = (e: ClipboardEvent) => {
       const wrap = wrapRef.current;
       if (!wrap) return;
       const act = document.activeElement as HTMLElement | null;
       const src = act && wrap.contains(act) ? act : (e.target as HTMLElement | null);
-      if (!src || !wrap.contains(src)) return;
+      // bảng ca nhận cả khi con trỏ không đứng trong ô (dán theo tên máy) — miễn là đang ở trong biểu này
+      const root = (sheetPasteRef.current ? wrap.closest('[role="dialog"]') : null) ?? wrap;
+      if (!src || !root.contains(src)) return;
       const td = src.closest("td[data-c]") as HTMLElement | null;
-      if (!td) return;
+      if (!td && !sheetPasteRef.current) return;
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
       // một ô → để ô tự dán như thường; nhiều ô / nhiều dòng → điền qua doPaste
       if (!/[\t\n]/.test(text)) return;
+      if (!pasteRef.current(text, td)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      pasteRef.current(text, td);
     };
     window.addEventListener("paste", onDocPaste, true);
     return () => window.removeEventListener("paste", onDocPaste, true);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KHOAN_CONFIG } from "@/modules/deptentry/entryConfigs";
 import { missingCatalogValues } from "@/modules/deptentry/missingCatalog";
 import { applyFormulas, buildColumns, headerSegments, newRow, type DeptEntry } from "@/modules/deptentry/entryLogic";
-import { drillMachineItems, factorsOf, latestSheet, moveRow, sheetOrders, sheetRows, totalsOf } from "@/modules/deptentry/sheetLogic";
+import { applySheetPaste, machineKey, parseClipboardGrid, positionalLines, readSheetPaste, drillMachineItems, factorsOf, latestSheet, moveRow, sheetOrders, sheetRows, totalsOf } from "@/modules/deptentry/sheetLogic";
 
 const types = factorsOf([{ name: "Máy khoan CAT MD", fuelNormFactor: 5.3 }, { name: "Máy khoan điện", fuelNormFactor: null }]);
 const items = drillMachineItems([
@@ -54,6 +54,38 @@ describe("bảng ca Công trường Khoan", () => {
     const opts = { drillingPoint: [{ value: "+35/NCS", label: "+35/NCS - +35/NCS" }] };
     expect(missingCatalogValues(KHOAN_CONFIG, rows, opts, () => true).map((m) => [m.resource, m.values])).toEqual([["drilling-points", ["+80/ĐCS"]]]);
     expect(missingCatalogValues(KHOAN_CONFIG, rows, opts, () => false)).toEqual([]);
+  });
+
+  it("dán nguyên bảng Excel: khớp theo tên máy, bỏ dòng nhóm / tổng, không đẻ dòng", () => {
+    const rows = sheetRows(KHOAN_CONFIG, [], machines, { year: "2026", month: "12", day: "11" }, types);
+    const text = [
+      "Ca 1, Ngày 01 tháng 12 năm 2026",
+      "STT\tTên TB\tVị trí Khoan\tĐộ cứng (f)",
+      "A\tKhoan điện",
+      "1\tCat- MD (C)-01\t+35/NCS\t12,0\t112\t100\t89\t530\t\t459\t-71\t6,5\t",
+      '2\tCBW 9 - Loại C\t\t\t60\t0\t0\t\t\t-\t\t\t"Trung\ntu"',
+      "3\tCBW 99 (Loại C)\t\t\t60",
+      "\tTỔNG\t\t\t172\t100",
+    ].join("\r\n");
+    const paste = readSheetPaste(parseClipboardGrid(text), machines)!;
+    expect(paste.lines.map((l) => l.machine.value)).toEqual(["Cat- MD (C)-01 - Loại C", "CBW 9 - Loại C"]);
+    expect(paste.unknown).toEqual(["CBW 99 (Loại C)"]);
+    const out = applySheetPaste(KHOAN_CONFIG, rows, paste, (key, v) => ({ [key]: v }), {});
+    expect(out).toHaveLength(rows.length);
+    const cat = out.find((r) => r.drillName.startsWith("Cat"))!;
+    expect([cat.drillingPoint, cat.hardness, cat.planMeters, cat.meters, cat.fuelActual, cat.hours]).toEqual(["+35/NCS", "12,0", "112", "100", "459", "6,5"]);
+    expect([cat.day, cat.month, cat.shift]).toEqual(["1", "12", "1"]);
+    expect(out.find((r) => r.drillName.startsWith("CBW 9"))!.note).toBe("Trung tu");
+    expect(readSheetPaste(parseClipboardGrid("60\t118\n\n60\t0"), machines)).toBeNull();
+    expect(positionalLines(parseClipboardGrid("60\t118\t1\n\t\t\n60\t0\t2"), [])).toHaveLength(2);
+    // một cột: chỉ cắt hàng trống ở chỗ đổi nhóm, ô trống của máy nghỉ thì giữ
+    const groups = ["điện", "điện", "cat"];
+    expect(positionalLines([["", ""], ["6"], [""], [""], ["7"]], groups)).toEqual([["6"], [""], ["7"]]);
+    expect(positionalLines([["6"], [""], [""], ["7"]], groups)).toEqual([["6"], [""], ["7"]]);
+    expect(positionalLines([[""], ["5"], ["7"]], groups)).toEqual([[""], ["5"], ["7"]]);
+    expect(machineKey("DML K04 (Loại C)")).toBe(machineKey("dml k4"));
+    expect(machineKey("Cat- MD (C)-01")).toBe(machineKey("Cat-MD-1 - Loại C"));
+    expect(machineKey("CBW 9")).not.toBe(machineKey("CBW 19"));
   });
 
   it("kéo đổi dòng, đánh lại thứ tự, tổng", () => {
