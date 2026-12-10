@@ -29,6 +29,8 @@ export interface DashRow {
   vtFuelDat?: number | null;
   ktThanTon?: number | null;
   ktDatM3?: number | null;
+  /** Tkm của các chuyến có NL lĩnh — mẫu số của Nhiên liệu bình quân (lít/1000Tkm) */
+  vtTkm?: number | null;
 }
 type ProductionReportRow = DashRow;
 export interface DashMetric {
@@ -42,6 +44,8 @@ export interface DashMetric {
   value: (r: ProductionReportRow) => number;
   /** có mẫu số = chỉ tiêu BÌNH QUÂN: hiển thị Σ value ÷ Σ den (không phải tổng) — 0 khi mẫu số = 0 */
   den?: (r: ProductionReportRow) => number;
+  /** nhân tử ÷ mẫu với hệ số này (vd 1000 → "lít / 1000 Tkm"); mặc định 1 */
+  perUnit?: number;
 }
 
 // số từ máy chủ có thể là chuỗi (BigDecimal) hoặc số
@@ -60,8 +64,8 @@ export const DASH_METRICS: DashMetric[] = [
   { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
   // 2026-12-09: Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ; NL bình quân = NL theo ĐM ÷ tấn (chuyến Than) / ÷ m³ (chuyến Đất)
   { key: "kmAvg", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
-  { key: "fuelTon", label: "Nhiên liệu bình quân (than)", short: "NL bình quân /tấn", unit: "lít/tấn", scale: 2, value: (r) => num(r.vtFuelThan), den: (r) => num(r.vtTonThan) },
-  { key: "fuelM3", label: "Nhiên liệu bình quân (đất)", short: "NL bình quân /m³", unit: "lít/m³", scale: 2, value: (r) => num(r.vtFuelDat), den: (r) => num(r.vtM3Dat) },
+  // 2026-12-10 (chủ dự án: "dòng nhiên liệu bình quân để L/1000Tkm; công thức tổng nhiên liệu / Tkm trong bảng nhập liệu vận tải"): thay 2 thẻ lít/tấn, lít/m³
+  { key: "fuelTkm", label: "Nhiên liệu bình quân", short: "NL bình quân", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan) + num(r.vtFuelDat), den: (r) => num(r.vtTkm), perUnit: 1000 },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */
@@ -144,7 +148,7 @@ export function summarize(rows: ProductionReportRow[]): MetricSummary[] {
 }
 
 /** Giá trị hiển thị từ tử số / mẫu số cộng dồn: chỉ tiêu bình quân = tử ÷ mẫu (0 khi chưa có mẫu), còn lại = tổng. */
-const ratioOf = (metric: DashMetric, sum: number, den: number): number => (metric.den ? (den > 0 ? sum / den : 0) : sum);
+const ratioOf = (metric: DashMetric, sum: number, den: number): number => (metric.den ? (den > 0 ? (sum * (metric.perUnit ?? 1)) / den : 0) : sum);
 
 export interface SeriesPoint {
   /** yyyy-MM-dd (theo ngày) hoặc yyyy-MM (theo tháng) */

@@ -180,6 +180,7 @@ class QuickProductionServiceTest {
         assertEquals(0, new BigDecimal("20").compareTo(r.vtFuelThan())); // 80 × 2/8
         assertEquals(0, new BigDecimal("30").compareTo(r.vtM3Dat()));    // phiếu "other" không có NL lĩnh nên bị loại
         assertEquals(0, new BigDecimal("60").compareTo(r.vtFuelDat()));  // 80 × 6/8
+        assertEquals(0, new BigDecimal("2").compareTo(r.vtTkm()));       // Tkm của đúng các chuyến có NL lĩnh (mẫu số L/1000Tkm); "other" bị loại
     }
 
     @Test

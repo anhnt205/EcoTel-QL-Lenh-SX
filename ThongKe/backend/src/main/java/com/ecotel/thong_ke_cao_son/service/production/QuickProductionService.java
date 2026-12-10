@@ -140,7 +140,8 @@ public class QuickProductionService {
                           String excavatorDepartmentName, String vehicleTypeName, int tripCount, BigDecimal totalM3,
                           BigDecimal totalTon, BigDecimal totalTkm, BigDecimal totalKmTransport,
                           BigDecimal fuelBaseConsumption, int kmTripCount, BigDecimal vtTonThan, BigDecimal vtFuelThan,
-                          BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3) {}
+                          BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
+                          BigDecimal vtTkm) {}
 
     public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
 
@@ -172,7 +173,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4), 0,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1])));
+                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO)));
         return out;
     }
 
@@ -195,7 +196,7 @@ public class QuickProductionService {
             List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type);
             BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{
                     BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+                    BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             add(s, 0, row.m3());
             add(s, 1, row.ton());
             add(s, 2, row.tkm());
@@ -212,6 +213,8 @@ public class QuickProductionService {
                         .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(t.getTransportReport(), 1L), 1L)), 6, java.math.RoundingMode.HALF_UP);
                 if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); }
                 else { add(s, 7, row.m3()); add(s, 8, share); }
+                // 2026-12-10 (chủ dự án: "nhiên liệu bình quân L/1000Tkm = tổng nhiên liệu / Tkm trong bảng nhập liệu vận tải"): Tkm của đúng các chuyến có NL lĩnh
+                add(s, 9, row.tkm());
             }
             if (t.getTotalRouteDistanceKm() != null && row.trips() != null) kmTrips.merge(key, row.trips(), Integer::sum);
             tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);
@@ -219,7 +222,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4),
                 tripCounts.get(k), s[0], s[1], s[2], s[3], s[4], kmTrips.getOrDefault(k, 0), s[5], s[6], s[7], s[8],
-                BigDecimal.ZERO, BigDecimal.ZERO)));
+                BigDecimal.ZERO, BigDecimal.ZERO, s[9])));
         return out;
     }
 
