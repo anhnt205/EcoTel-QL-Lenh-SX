@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Droplets, Sun, Moon, type LucideIcon } from "lucide-react";
+import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Droplets, Truck, Pickaxe, Sun, Moon, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { cn } from "@/lib/utils";
@@ -184,10 +184,18 @@ export default function ProductionDashboardPage() {
       </section>
 
       {/* ── 8 thẻ gọn có màu, chia 2 nhóm Vận tải / Khai thác (2026-12-10) ─────────────────────────────────── */}
-      <div className="flex flex-col gap-2 shrink-0">
-        {(["Vận tải", "Khai thác"] as const).map((g) => (
-          <section key={g} aria-label={g} className="flex flex-col gap-1.5">
-            <span className="tkd-kicker !text-[10px]">{g}</span>
+      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3 shrink-0">
+        {(["Vận tải", "Khai thác"] as const).map((g) => {
+          const GroupIcon = g === "Vận tải" ? Truck : Pickaxe;
+          const accent = g === "Vận tải" ? "#2a78d6" : "#1baf7a";
+          return (
+          // nhóm CHA: khung riêng có tiêu đề to (2026-12-10, chủ dự án: "chia nhóm thêm chữ Vận tải, Khai thác dạng group parent cho rõ ràng")
+          <section key={g} aria-label={g} className="tkd-panel flex flex-col gap-2 p-3" style={{ borderTop: `3px solid ${accent}` }}>
+            <div className="flex items-center gap-2">
+              <span className="inline-grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: accent }}><GroupIcon className="h-3.5 w-3.5" /></span>
+              <h2 className="text-sm font-extrabold uppercase tracking-[0.14em] tkd-ink">{g}</h2>
+              <span className="text-[11px] tkd-ink3">{g === "Vận tải" ? "theo bảng Nhập liệu Vận tải" : "theo bảng Nhập liệu Khai thác"}</span>
+            </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {summary.filter((s) => s.metric.group === g).map((s) => {
                 const Icon = METRIC_STYLE[s.metric.key].icon;
@@ -214,7 +222,8 @@ export default function ProductionDashboardPage() {
               })}
             </div>
           </section>
-        ))}
+          );
+        })}
       </div>
 
       {/* ── Tấm 3D bảng sản lượng + biểu đồ lũy kế ⟵ đường chấm tròn ⟵ kim cương ── */}
