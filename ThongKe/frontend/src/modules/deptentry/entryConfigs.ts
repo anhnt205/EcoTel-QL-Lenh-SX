@@ -60,6 +60,9 @@ export interface EntryField {
    * như Vận tải (POST /dept-entries/{slug}/derive). Khoá trường PHẢI là một trong COMPUTED_KEYS (entryLogic.ts).
    */
   computed?: boolean;
+  /** tiêu đề NHÓM hai tầng: các cột liền nhau cùng `group` nằm dưới một ô chung, tầng dưới ghi `short` (tên đầy đủ vẫn dùng ở Excel, lọc, báo lỗi) */
+  group?: string;
+  short?: string;
   /** Ô TỰ TÍNH TRÊN MÁY NGƯỜI DÙNG (chỉ đọc): percent = a/b×100; minus = a−b; factor = a × hệ số của chủng loại ở ô `type` */
   formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string };
 }
@@ -209,13 +212,13 @@ export const KHOAN_CONFIG: EntryConfig = {
     { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
     { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
     { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },
-    { key: "planMeters", label: "SL ĐM", type: "number", width: 90 },
-    { key: "meters", label: "SL TH", type: "number", width: 90 },
-    { key: "ratio", label: "So sánh (%)", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
-    { key: "fuelPlan", label: "NL ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType" } },
-    { key: "fuelMove", label: "NL di chuyển", type: "number", width: 100 },
-    { key: "fuelActual", label: "NL TH", type: "number", width: 90 },
-    { key: "fuelDiff", label: "CL (TH-ĐM)", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },
+    { key: "planMeters", label: "SL ĐM", group: "Sản lượng", short: "ĐM", type: "number", width: 90 },
+    { key: "meters", label: "SL TH", group: "Sản lượng", short: "TH", type: "number", width: 90 },
+    { key: "ratio", label: "So sánh (%)", group: "Sản lượng", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
+    { key: "fuelPlan", label: "NL ĐM", group: "Nhiên liệu", short: "ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType" } },
+    { key: "fuelMove", label: "NL di chuyển", group: "Nhiên liệu", short: "Di chuyển", type: "number", width: 100 },
+    { key: "fuelActual", label: "NL TH", group: "Nhiên liệu", short: "TH", type: "number", width: 90 },
+    { key: "fuelDiff", label: "CL (TH-ĐM)", group: "Nhiên liệu", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },
     { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
   ],
 };

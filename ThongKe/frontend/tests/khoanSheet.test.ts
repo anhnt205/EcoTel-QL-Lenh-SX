@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KHOAN_CONFIG } from "@/modules/deptentry/entryConfigs";
-import { applyFormulas, newRow, type DeptEntry } from "@/modules/deptentry/entryLogic";
+import { missingCatalogValues } from "@/modules/deptentry/missingCatalog";
+import { applyFormulas, buildColumns, headerSegments, newRow, type DeptEntry } from "@/modules/deptentry/entryLogic";
 import { drillMachineItems, factorsOf, latestSheet, moveRow, sheetOrders, sheetRows, totalsOf } from "@/modules/deptentry/sheetLogic";
 
 const types = factorsOf([{ name: "Máy khoan CAT MD", fuelNormFactor: 5.3 }, { name: "Máy khoan điện", fuelNormFactor: null }]);
@@ -38,6 +39,21 @@ describe("bảng ca Công trường Khoan", () => {
     const list = [e(1, "2026-12-02", "1"), e(7, "2026-12-02", "2"), e(8, "2026-12-02", "2"), e(9, "2026-12-01", "3")];
     expect(latestSheet(list).map((x) => x.id)).toEqual([7, 8]);
     expect(latestSheet([])).toEqual([]);
+  });
+
+  it("tiêu đề hai tầng: Sản lượng và Nhiên liệu gom đúng cột", () => {
+    const segs = headerSegments(buildColumns(KHOAN_CONFIG)).filter((s) => s.group);
+    expect(segs.map((s) => [s.group, s.cols.map((c) => c.short ?? c.label)])).toEqual([
+      ["Sản lượng", ["ĐM", "TH", "So sánh (%)"]],
+      ["Nhiên liệu", ["ĐM", "Di chuyển", "TH", "CL (TH-ĐM)"]],
+    ]);
+  });
+
+  it("chữ chưa có trong danh mục Vị trí khoan: gom để tạo ngay, chỉ khi có quyền Thêm", () => {
+    const rows = ["+80/ĐCS", "+35/NCS", "+80/đcs", ""].map((drillingPoint) => newRow(KHOAN_CONFIG, { drillingPoint, drillName: "máy lạ" }));
+    const opts = { drillingPoint: [{ value: "+35/NCS", label: "+35/NCS - +35/NCS" }] };
+    expect(missingCatalogValues(KHOAN_CONFIG, rows, opts, () => true).map((m) => [m.resource, m.values])).toEqual([["drilling-points", ["+80/ĐCS"]]]);
+    expect(missingCatalogValues(KHOAN_CONFIG, rows, opts, () => false)).toEqual([]);
   });
 
   it("kéo đổi dòng, đánh lại thứ tự, tổng", () => {

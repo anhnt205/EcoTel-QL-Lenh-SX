@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ENTRY_CELL_CLASS } from "@/modules/dataentry/shared/constants";
 import { serverTableOptions, type GridRowOut, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
 import type { EntryConfig } from "./entryConfigs";
-import { buildColumns, defaultHiddenKeys } from "./entryLogic";
+import { buildColumns, headerSegments, defaultHiddenKeys } from "./entryLogic";
 
 /**
  * Bảng danh sách Nhập liệu phân xưởng — DÙNG CHUNG cho mọi màn, cột dựng theo cấu hình (entryConfigs.ts): STT / ô chọn, Năm, Tháng,
@@ -40,6 +40,13 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
     },
     size: Math.max(60, Math.round(c.w * 0.95)),
   }));
+  // tiêu đề hai tầng: gói các cột cùng nhóm vào một cột cha, tầng dưới ghi tên ngắn (lọc / ẩn hiện vẫn theo cột lá)
+  const grouped: ColumnDef<GridRowOut>[] = headerSegments(buildColumns(config)).flatMap((seg) => {
+    const leaves = data.slice(seg.start, seg.start + seg.cols.length);
+    if (!seg.group) return leaves;
+    const short = leaves.map((d, k) => ({ ...d, header: sortable(seg.cols[k].short ?? seg.cols[k].label) }) as ColumnDef<GridRowOut>);
+    return [{ id: `grp_${seg.start}`, header: seg.group, columns: short } as ColumnDef<GridRowOut>];
+  });
   return [
     selectColumn<GridRowOut>(selection, (r) => r.id),
     {
@@ -52,20 +59,17 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
       size: 45,
       enableSorting: false,
     },
-    ...data,
-    // 2026-12-11 (chủ dự án: "Nhập liệu STTT thêm Người nhập chuyến vào") — cột cuối, chữ do máy chủ tính nên lọc / sắp được như cột khác
-    ...(config.slug === "sang-tuyen"
-      ? [
-          {
-            id: "enteredBy",
-            accessorFn: (r: GridRowOut) => r.cells?.enteredBy ?? "",
-            meta: { headerTitle: "Người nhập chuyến" },
-            header: sortable("Người nhập chuyến"),
-            cell: ({ getValue }) => <span>{getValue<string>()}</span>,
-            size: 180,
-          } as ColumnDef<GridRowOut>,
-        ]
-      : []),
+    ...grouped,
+    // 2026-12-11 (chủ dự án: "Nhập liệu STTT thêm Người nhập chuyến vào", rồi "thêm cột người nhập chuyến cho tôi") — cột cuối của MỌI
+    // màn Nhập liệu phân xưởng; chữ do máy chủ tính nên lọc / sắp được như cột khác
+    {
+      id: "enteredBy",
+      accessorFn: (r: GridRowOut) => r.cells?.enteredBy ?? "",
+      meta: { headerTitle: "Người nhập chuyến" },
+      header: sortable("Người nhập chuyến"),
+      cell: ({ getValue }) => <span>{getValue<string>()}</span>,
+      size: 180,
+    } as ColumnDef<GridRowOut>,
   ];
 }
 
@@ -137,12 +141,18 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
             ))}
           </colgroup>
           <TableHeader className="bg-blue-500 dark:bg-blue-500">
-            {table.getHeaderGroups().map((headerGroup) => (
+            {table.getHeaderGroups().map((headerGroup, level, levels) => (
               <TableRow key={headerGroup.id} className="bg-blue-500 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-500 text-white text-sm font-bold border-b border-blue-600 dark:border-blue-600">
-                {headerGroup.headers.map((header) => (
+                {headerGroup.headers.map((top) => {
+                  // cột không thuộc nhóm: ô tiêu đề đứng ở tầng trên và cao cả hai tầng (tầng dưới bỏ qua)
+                  const tall = levels.length > 1 && top.column.depth === 0 && top.column.columns.length === 0;
+                  if (tall && level > 0) return null;
+                  const header = tall ? levels[levels.length - 1].headers.find((h) => h.column.id === top.column.id)! : top;
+                  return (
                   <TableHead
                     key={header.id}
                     colSpan={header.colSpan}
+                    rowSpan={tall ? levels.length : 1}
                     style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
                     data-col={header.column.id}
                     className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
@@ -150,8 +160,10 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                     {layout.filterButton(header)}
                     {layout.resizer(header)}
+                    {layout.groupResizer(header)}
                   </TableHead>
-                ))}
+                  );
+                })}
               </TableRow>
             ))}
           </TableHeader>
@@ -180,7 +192,7 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
               ))
             ) : (
               <TableRow>
-                <TableCell colSpan={columns.length} className="h-24 text-center text-xs text-gray-400">
+                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center text-xs text-gray-400">
                   {server.isFetching ? "Đang tải…" : "Không có bản ghi nào phù hợp bộ lọc!"}
                 </TableCell>
               </TableRow>

@@ -27,6 +27,9 @@ export interface DeptCol {
   req?: boolean;
   /** ẩn sẵn */
   hidden?: boolean;
+  /** tiêu đề nhóm / tên ngắn dưới nhóm (EntryField.group, EntryField.short) */
+  group?: string;
+  short?: string;
   /** cột SUY LUẬN từ ô khác (EntryField.deriveFrom): chỉ đọc, tô xám, không dán / điền cột / chép cột vào */
   derived?: boolean;
 }
@@ -107,6 +110,17 @@ export const uid = () => `d_${Date.now().toString(36)}_${(++seq).toString(36)}_$
 
 // ── Cột ───────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Cột của biểu Tạo mới, đúng thứ tự: Năm, Tháng, Ngày, Ca, các trường cấu hình, Ghi chú. */
+/** Chia cột đang hiện thành đoạn cho tiêu đề hai tầng: cột liền nhau cùng nhóm → một đoạn; cột không nhóm → đoạn riêng. */
+export function headerSegments<T extends { group?: string }>(cols: T[]): { group?: string; start: number; cols: T[] }[] {
+  const out: { group?: string; start: number; cols: T[] }[] = [];
+  cols.forEach((c, i) => {
+    const last = out[out.length - 1];
+    if (c.group && last?.group === c.group) last.cols.push(c);
+    else out.push({ group: c.group, start: i, cols: [c] });
+  });
+  return out;
+}
+
 export function buildColumns(config: EntryConfig): DeptCol[] {
   return [
     { key: "year", label: "Năm", w: 78, kind: "year", req: true },
@@ -114,7 +128,7 @@ export function buildColumns(config: EntryConfig): DeptCol[] {
     { key: "day", label: "Ngày", w: 66, kind: "day", req: true },
     { key: "shift", label: "Ca", w: 80, kind: "shift", req: true },
     ...config.fields.map(
-      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required, derived: !!f.deriveFrom || !!f.computed || !!f.formula }),
+      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required, group: f.group, short: f.short, derived: !!f.deriveFrom || !!f.computed || !!f.formula }),
     ),
     { key: "note", label: config.noteLabel ?? "Ghi chú", w: config.noteLabel ? 280 : 220, kind: "note" },
   ];

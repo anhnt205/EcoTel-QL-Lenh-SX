@@ -20,6 +20,7 @@ import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRow
 import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
+import { MissingCatalogBar } from "./MissingCatalogBar";
 import { bulkCreate, deriveRows, recentEntries, updateEntry } from "./deptEntryService";
 import {
   BULK_BATCH,
@@ -38,6 +39,7 @@ import {
   applyFormulas,
   formulaSig,
   hasFormula,
+  headerSegments,
   deriveRequestOf,
   deriveSigOf,
   hasComputed,
@@ -544,6 +546,27 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   };
 
   const filledCount = rows.filter((r) => !isBlank(r)).length;
+  // tiêu đề hai tầng (Sản lượng, Nhiên liệu) — một ô tiêu đề cột lá dùng chung cho cả hai tầng
+  const segments = headerSegments(cols);
+  const grouped = segments.some((seg) => seg.group);
+  const colHead = (c: Col, ci: number, rowSpan: number, label: string) => (
+                      <th key={c.key} rowSpan={rowSpan} className={`${bd} relative h-px px-1.5 py-1.5 text-left align-top`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                        <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
+                        {/* nút luôn ở hàng đáy của tiêu đề để phễu lọc thẳng hàng giữa các cột */}
+                        <div className="flex h-full flex-col justify-between gap-1">
+                          <span className="leading-tight">
+                            {label}
+                            {c.req && <span className="text-red-500"> *</span>}
+                          </span>
+                          <span className="flex h-5 items-center gap-1">
+                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                            <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
+                          </span>
+                        </div>
+                      </th>
+  );
   const titles = sheet ? groupTitles(rows.map((r) => r[sheet.groupField] ?? "")) : null;
   const totals = sheet ? totalsOf(rows, sheet.totals) : null;
   const noFactor = sheet && ready ? [...new Set(rows.map((r) => r[sheet.groupField] ?? "").filter((g) => g && !ctx.factors?.has(g.toLowerCase())))] : [];
@@ -647,6 +670,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               <span className="text-gray-500">Kéo ⠿ để đổi thứ tự; bảng ca sau giữ đúng danh sách và thứ tự này.</span>
             </div>
           )}
+          {ready && <MissingCatalogBar config={config} rows={rows} opts={ctx.opts} />}
           <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
 
           <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
@@ -660,29 +684,25 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: totalW, minWidth: totalW }}>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
-                    <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
+                    <th rowSpan={grouped ? 2 : 1} className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
                       STT
                     </th>
-                    <th className={`${bd} px-1 py-2`} style={{ width: actionW }} />
-                    {cols.map((c, ci) => (
-                      <th key={c.key} className={`${bd} relative h-px px-1.5 py-1.5 text-left align-top`} style={{ width: colW.widthOf(c.key, c.w) }}>
-                        <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
-                        {/* nút luôn ở hàng đáy của tiêu đề để phễu lọc thẳng hàng giữa các cột */}
-                        <div className="flex h-full flex-col justify-between gap-1">
-                          <span className="leading-tight">
-                            {c.label}
-                            {c.req && <span className="text-red-500"> *</span>}
-                          </span>
-                          <span className="flex h-5 items-center gap-1">
-                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </button>
-                            <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />
-                          </span>
-                        </div>
-                      </th>
-                    ))}
+                    <th rowSpan={grouped ? 2 : 1} className={`${bd} px-1 py-2`} style={{ width: actionW }} />
+                    {segments.map((seg) =>
+                      seg.group ? (
+                        <th key={`grp_${seg.start}`} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
+                          {seg.group}
+                        </th>
+                      ) : (
+                        colHead(seg.cols[0], seg.start, grouped ? 2 : 1, seg.cols[0].label)
+                      ),
+                    )}
                   </tr>
+                  {grouped && (
+                    <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                      {segments.flatMap((seg) => (seg.group ? seg.cols.map((c, k) => colHead(c, seg.start + k, 1, c.short ?? c.label)) : []))}
+                    </tr>
+                  )}
                 </thead>
                 <tbody
                   ref={win.tbodyRef}
