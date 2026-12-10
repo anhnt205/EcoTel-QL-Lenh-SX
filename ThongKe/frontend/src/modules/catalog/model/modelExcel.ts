@@ -4,15 +4,15 @@ import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBo
 import { ID_HEADER, toIsoDate } from "../catalogExcel";
 import { buildRefLookup, toRefOptions, type RefItem } from "../design/refLookup";
 import type { ModelPeriodResponse } from "./types";
-import { loadModelVehicles, resolveColumn, splitValues, type ModelVehicle } from "./vehicleSplit";
+import { loadModelVehicles, typeCodesOf, type ModelVehicle } from "./vehicleSplit";
 
 /**
  * Xuất/nhập Excel cho danh mục Mô hình.
  *
  * File phẳng, MỖI DÒNG = một khoảng thời gian của một chủng loại hàng (đúng một bản ghi `ModelPeriod`) với các cột như màn Thêm mới:
- * Khu vực xúc | Chủng loại hàng | Từ ngày | Đến ngày | Ghi chú | <mỗi Số xe một cột, giá trị m3/chuyến> | ID.
- * Cột tham chiếu (Khu vực xúc, Chủng loại hàng) là ô chọn lấy từ danh mục; tiêu đề các cột xe là SỐ XE (danh mục Xe) — từ 2026-12-05.
- * Nhập file có cột mã CHỦNG LOẠI XE vẫn được: cột đó tự tách ra cho từng số xe thuộc chủng loại (vehicleSplit.ts).
+ * Khu vực xúc | Chủng loại hàng | Từ ngày | Đến ngày | Ghi chú | <mỗi CHỦNG LOẠI XE một cột, giá trị m3/chuyến> | ID.
+ * Cột tham chiếu (Khu vực xúc, Chủng loại hàng) là ô chọn lấy từ danh mục; tiêu đề các cột xe là mã CHỦNG LOẠI XE (danh mục Xe) —
+ * 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi, không phải số xe"; trước đó theo số xe từ 2026-12-05). Không còn tách ra số xe.
  * Cột ID (xám): dòng có ID → cập nhật bản ghi đó; không có → thêm mới (hoặc cập nhật nếu trùng khu vực + chủng loại hàng + từ ngày + đến ngày).
  */
 
@@ -36,7 +36,7 @@ const listOf = (res: { data?: { data?: { content?: unknown[] } | unknown[] } }):
 export interface ModelRefs {
   areas: RefItem[];
   cargos: RefItem[];
-  /** Các XE (số xe + chủng loại xe) — cột giá trị là SỐ XE từ 2026-12-05 (xem vehicleSplit.ts). */
+  /** Các XE (số xe + chủng loại xe) — dùng để lấy danh sách CHỦNG LOẠI XE (cột giá trị của Mô hình). */
   vehicles: ModelVehicle[];
 }
 
@@ -62,8 +62,8 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
   const areaLabelById = new Map(areaOpts.map((o) => [Number(o.value), o.code || o.label]));
   const cargoLabelById = new Map(cargoOpts.map((o) => [Number(o.value), o.code || o.label]));
 
-  // Cột xe: toàn bộ SỐ XE trong danh mục Xe + mọi khoá đã có giá trị (vd cột chủng loại xe của dữ liệu cũ, số xe đã bị xoá — để không mất dữ liệu)
-  const vehicleCols = Array.from(new Set([...refs.vehicles.map((v) => v.code), ...records.flatMap((r) => Object.keys(r.values ?? {}))]));
+  // Cột xe: toàn bộ CHỦNG LOẠI XE trong danh mục Xe + mọi khoá đã có giá trị (vd cột số xe của dữ liệu cũ — để không mất dữ liệu)
+  const vehicleCols = Array.from(new Set([...typeCodesOf(refs.vehicles), ...records.flatMap((r) => Object.keys(r.values ?? {}))]));
 
   const columns: XlsxColumn[] = [
     { header: H_AREA, width: 24, list: [ALL_AREAS, ...areaOpts.map((o) => o.label)], strict: false, hint: "Để trống hoặc chọn \"Tất cả khu vực\" = áp cho mọi khu vực. Gõ MÃ cũng được." },
@@ -94,13 +94,12 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
     [H_FROM, "Có", "Dạng dd/MM/yyyy"],
     [H_TO, "Có", "Dạng dd/MM/yyyy"],
     [H_NOTE, "Không", "Nhập tự do"],
-    ["<Số xe>", "Ít nhất 1 cột", "Mỗi cột là một SỐ XE trong danh mục Xe, giá trị m3/chuyến; để trống = không khai báo"],
-    ["<Chủng loại xe>", "Không", "Được dùng mã CHỦNG LOẠI XE làm tiêu đề cột: khi nhập, cột đó tự TÁCH ra cho từng số xe thuộc chủng loại (cùng giá trị). Cột số xe có sẵn được ưu tiên."],
+    ["<Chủng loại xe>", "Ít nhất 1 cột", "Mỗi cột là một mã CHỦNG LOẠI XE trong danh mục Xe, giá trị m3/chuyến; để trống = không khai báo. Tính sản lượng lấy chủng loại xe của Số xe trên phiếu rồi tra cột này."],
     [ID_HEADER, "Không", "Mã hệ thống của dòng đã có — không sửa. Để trống = thêm mới"],
     [],
     ["Lưu ý:"],
     ["- Mỗi dòng là MỘT khoảng thời gian của một chủng loại hàng (một khu vực xúc). Cần tách khoảng thời gian thì thêm dòng mới."],
-    ["- Giữ nguyên dòng tiêu đề. Tiêu đề màu cam là cột bắt buộc, màu xám chỉ để xem. Cột xe phải là số xe hoặc chủng loại xe có trong danh mục."],
+    ["- Giữ nguyên dòng tiêu đề. Tiêu đề màu cam là cột bắt buộc, màu xám chỉ để xem. Cột xe phải là mã chủng loại xe có trong danh mục."],
     ["- Dòng có ID → cập nhật đúng dòng đó. Dòng không có ID → thêm mới (trùng khu vực + chủng loại hàng + từ ngày + đến ngày với dòng đã có thì cập nhật dòng đó)."],
     ["- Các khoảng thời gian của cùng (khu vực xúc, chủng loại hàng) không được chồng lấn nhau."],
     ["- Xoá dòng trong file KHÔNG xoá dữ liệu trong hệ thống."],
@@ -143,22 +142,22 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
 
   const areaLookup = buildRefLookup(refs.areas);
   const cargoLookup = buildRefLookup(refs.cargos);
-  // Cột xe = mọi tiêu đề không thuộc nhóm cố định: SỐ XE, hoặc mã CHỦNG LOẠI XE (tự tách ra từng số xe của chủng loại đó — 2026-12-05)
+  // Cột xe = mọi tiêu đề không thuộc nhóm cố định, phải là mã CHỦNG LOẠI XE có trong danh mục (2026-12-10; không còn số xe)
+  const typeByLower = new Map(typeCodesOf(refs.vehicles).map((t) => [t.toLowerCase(), t]));
   const vehicleHeaders: { header: string; code: string }[] = [];
-  // cột "phủ" bởi file: số xe (kể cả số xe tách từ chủng loại) + chính mã chủng loại (để khoá chủng loại cũ bị thay khi cập nhật)
+  // cột "phủ" bởi file: chính các mã chủng loại xe có trong file (để khoá cũ của cùng cột bị thay khi cập nhật)
   const fileVehicleCols = new Set<string>();
   for (const h of headers) {
     if (FIXED.has(h.toLowerCase())) continue;
-    const ref = resolveColumn(h, refs.vehicles);
-    if (!ref) {
-      errors.push(`Cột "${h}": không phải số xe hay chủng loại xe (có xe) trong danh mục (hoặc sai tên cột) — cột này bị bỏ qua.`);
+    const code = typeByLower.get(h.trim().toLowerCase());
+    if (!code) {
+      errors.push(`Cột "${h}": không phải chủng loại xe có trong danh mục Xe (hoặc sai tên cột) — cột này bị bỏ qua.`);
       continue;
     }
-    vehicleHeaders.push({ header: h, code: ref.code });
-    fileVehicleCols.add(ref.code);
-    if (ref.kind === "type") ref.vehicles.forEach((c) => fileVehicleCols.add(c));
+    vehicleHeaders.push({ header: h, code });
+    fileVehicleCols.add(code);
   }
-  if (vehicleHeaders.length === 0) errors.push("File không có cột số xe / chủng loại xe nào — kiểm tra lại dòng tiêu đề.");
+  if (vehicleHeaders.length === 0) errors.push("File không có cột chủng loại xe nào — kiểm tra lại dòng tiêu đề.");
 
   const seenIds = new Set<number>();
   raw.forEach((r, i) => {
@@ -212,17 +211,16 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
     else if (!to) fail(`"${H_TO}" = "${toRaw}" không phải ngày hợp lệ (dùng dd/MM/yyyy).`);
     if (from && to && from > to) fail(`"${H_FROM}" phải trước hoặc bằng "${H_TO}".`);
 
-    // Giá trị theo cột xe → tách cột chủng loại xe ra từng số xe (cột số xe thắng)
-    const rawValues: Record<string, number> = {};
+    // Giá trị theo cột chủng loại xe
+    const values: Record<string, number> = {};
     for (const v of vehicleHeaders) {
       const t = String(r[v.header] ?? "").trim();
       if (!t) continue;
       const n = Number(t.replace(",", "."));
       if (Number.isNaN(n)) fail(`cột "${v.header}" = "${t}" không phải số.`);
-      else rawValues[v.code] = n;
+      else values[v.code] = n;
     }
-    const values = splitValues(rawValues, refs.vehicles);
-    if (!bad && Object.keys(values).length === 0) fail("chưa nhập giá trị cho số xe nào.");
+    if (!bad && Object.keys(values).length === 0) fail("chưa nhập giá trị cho chủng loại xe nào.");
 
     if (!bad && cargoId !== null && from && to) {
       items.push({
@@ -261,8 +259,6 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
 export async function importModelRows(
   parsed: ParsedModelImport,
   existing: ModelPeriodResponse[],
-  /** danh mục xe — có thì khoá CHỦNG LOẠI XE cũ được bỏ khi MỌI xe của chủng loại đó đã có giá trị riêng (2026-12-05) */
-  vehicles: ModelVehicle[] = [],
 ): Promise<{ updated: number; created: number }> {
   const keyOf = (area: number | null | undefined, cargo: number, from: string, to: string) => `${area ?? "all"}|${cargo}|${from.slice(0, 10)}|${to.slice(0, 10)}`;
   const byId = new Map(existing.map((r) => [r.id, r]));
@@ -288,10 +284,7 @@ export async function importModelRows(
     const values = { ...it.payload.values };
     Object.entries(cur.values ?? {}).forEach(([code, v]) => {
       if (it.fileVehicleCols.has(code) || values[code] !== undefined) return;
-      // khoá chủng loại xe cũ: mọi xe của chủng loại đã có giá trị riêng → bỏ (không còn dùng tới, tránh hiện thừa cột)
-      const ref = resolveColumn(code, vehicles);
-      if (ref?.kind === "type" && ref.vehicles.every((c) => values[c] !== undefined)) return;
-      values[code] = v;
+      values[code] = v; // cột chủng loại xe không có trong file → giữ nguyên giá trị cũ
     });
     updates.push({ id: cur.id, body: { ...it.payload, values } });
   }

@@ -80,7 +80,7 @@ export default function ModelPeriodsPage() {
         );
         if (parsed.items.length === 0) return;
       }
-      const r = await importModelRows(parsed, data ?? [], refs.vehicles);
+      const r = await importModelRows(parsed, data ?? []);
       toast.success(`Đã nhập file mô hình: ${r.created ? `thêm mới ${r.created}` : ""}${r.created && r.updated ? ", " : ""}${r.updated ? `cập nhật ${r.updated}` : ""}.`);
       refetch();
     } catch (e: unknown) {
