@@ -34,6 +34,7 @@ public class ProductionCalculationController {
     private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoCalcService autoCalcService;
     private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener recalculateListener;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
+    private final com.ecotel.thong_ke_cao_son.service.production.DashboardCache dashboardCache;
 
     /**
      * Tính lại toàn bộ một kỳ. Xoá kết quả cũ của kỳ trước khi tính.
@@ -98,13 +99,13 @@ public class ProductionCalculationController {
 
     /**
      * DASHBOARD sản lượng (2026-12-08): số của tab Sản lượng nhanh — Vận tải, đã cộng sẵn theo ngày/ca/đơn vị/chủng loại xe.
-     * Xem QuickProductionService.transportDashboard. Tối đa 93 ngày một lần.
+     * Xem QuickProductionService.transportDashboard; kết quả giữ trong DashboardCache tới khi dữ liệu đổi. Không giới hạn số ngày.
      */
     @GetMapping("/quick-transport")
     public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.QuickProductionService.Dashboard> quickTransport(
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate) {
-        return ApiResponse.success(quickProductionService.transportDashboard(fromDate, toDate));
+        return ApiResponse.success(dashboardCache.get(fromDate, toDate));
     }
 
     /** Bảng hệ số trắc địa hệ tự sinh (AP Tdia và Ap Tkm) của kỳ. */

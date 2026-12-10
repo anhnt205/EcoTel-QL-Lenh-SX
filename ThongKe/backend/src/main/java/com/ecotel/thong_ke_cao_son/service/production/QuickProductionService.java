@@ -154,14 +154,22 @@ public class QuickProductionService {
 
     private Dashboard transportDashboardInner(LocalDate from, LocalDate to) {
         LocalDate[] r = range(from, to);
+        long t0 = System.nanoTime();
         List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(r[0], r[1]).stream()
                 .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
                 .toList();
+        long t1 = System.nanoTime();
         Result res = TripBaseCalculator.withMemo(() -> compute(trips));
+        long t2 = System.nanoTime();
         List<DashRow> out = new ArrayList<>(aggregate(trips, res.rows()));
         // Than / Đất theo bảng KHAI THÁC (2026-12-09): cùng khoảng ngày, trừ nháp, không áp Phạm vi dữ liệu (Dashboard là trang thống kê)
         List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> ktTrips = excavationTripRepository.findForReconciliation(r[0], r[1], null, null);
+        long t3 = System.nanoTime();
         out.addAll(aggregateMining(ktTrips, computeMining(ktTrips).rows()));
+        long t4 = System.nanoTime();
+        org.slf4j.LoggerFactory.getLogger(QuickProductionService.class).info(
+                "[DASHBOARD] giai đoạn: đọc {} chuyến VT {} ms · tính VT {} ms · đọc {} chuyến KT {} ms · tính KT {} ms",
+                trips.size(), (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, ktTrips.size(), (t3 - t2) / 1_000_000, (t4 - t3) / 1_000_000);
         return new Dashboard(out, res.failedTrips(), r[0].toString(), r[1].toString());
     }
 
