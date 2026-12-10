@@ -1,6 +1,8 @@
 import api from "@/config/api.config";
 import { loadXlsx } from "@/lib/xlsx";
-import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBook";
+import { downloadWorkbook, isoToExcelDate, saveWorkbook, type XlsxColumn } from "@/lib/excelBook";
+import { daysInMonth, fillKhoanWorkbook, hasData, planKhoanImport, readKhoanSheets, type BookRead } from "./khoanWorkbook";
+import { latestSheet, type SheetMachine } from "./sheetLogic";
 import type { GridPage, GridRequest } from "@/modules/dataentry/shared/serverGrid";
 import { variantConfigOf, type EntryConfig } from "./entryConfigs";
 import {
@@ -166,6 +168,86 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
   return { count: rows.length, total, truncated: false };
 }
 
+// ── Công trường Khoan: file theo mẫu "mỗi ngày một sheet" ─────────────────────────────────────────────────────
+const errMsg = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ");
+
+/** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
+async function entriesBetween(slug: string, fromDate: string, toDate: string): Promise<DeptEntry[]> {
+  const out = new Map<number, DeptEntry>();
+  for (let page = 0; out.size < EXPORT_MAX_ROWS; page++) {
+    const g = (await api.post(`${base(slug)}/grid`, { fromDate, toDate, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
+    for (const e of g?.reports ?? []) out.set(e.id, e);
+    if (!g?.rows?.length || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
+  }
+  return [...out.values()];
+}
+
+const machinesOf = (config: EntryConfig, lookups: DeptLookups): SheetMachine[] =>
+  (lookups.ctx.opts[config.sheet!.machineField] ?? []).map((o) => ({ value: o.value, group: lookups.derive[config.sheet!.groupField]?.get(o.value.toLowerCase()) ?? "" }));
+
+/** Tải xuống một tháng: mỗi ngày một sheet, đã điền số liệu đang có, kèm hai sheet cộng tháng. Trả số bản ghi đã đưa vào file. */
+export async function exportKhoanMonth(config: EntryConfig, year: number, month: number, lookups: DeptLookups): Promise<number> {
+  const mm = String(month).padStart(2, "0");
+  const [ExcelJS, entries, recent] = await Promise.all([
+    import("exceljs").then((m) => m.default),
+    entriesBetween(config.slug, `${year}-${mm}-01`, `${year}-${mm}-${daysInMonth(year, month)}`),
+    recentEntries(config.slug),
+  ]);
+  const wb = new ExcelJS.Workbook();
+  fillKhoanWorkbook(wb, config, {
+    year,
+    month,
+    shifts: lookups.ctx.shifts.map((o) => o.value),
+    machines: machinesOf(config, lookups),
+    latest: latestSheet(recent),
+    entries,
+    factors: lookups.ctx.factors ?? new Map(),
+  });
+  await saveWorkbook(wb, `${config.filePrefix}_T${mm}-${year}.xlsx`);
+  return entries.length;
+}
+
+/** Tải lên file mỗi ngày một sheet: thêm / cập nhật đúng ngày, ca, máy. Có lỗi thì không lưu dòng nào. */
+async function importKhoanBook(config: EntryConfig, read: BookRead, lookups: DeptLookups, onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
+  const fail = (rows: number, errors: string[]): ImportResult => ({ rows, created: 0, errors });
+  const data = read.lines.filter(hasData);
+  if (read.unknown.length) return fail(data.length, [...new Set(read.unknown.map((u) => `Máy không có trong danh mục: ${u.replace(/ \(sheet [^)]*\)$/, "")}`))]);
+  if (!data.length) return fail(0, ["File không có dòng nào có số liệu."]);
+  if (data.length > IMPORT_MAX_ROWS) return fail(data.length, [`File có ${data.length.toLocaleString("vi-VN")} dòng — mỗi lần tải lên tối đa ${IMPORT_MAX_ROWS.toLocaleString("vi-VN")} dòng.`]);
+  const dates = read.lines.map((l) => l.date).sort();
+  const existing = await entriesBetween(config.slug, dates[0], dates[dates.length - 1]);
+  const plan = planKhoanImport(config, read.lines, existing, lookups.ctx, (name) => shiftIdOf(lookups.rawShifts, name));
+  if (plan.errors.length) return fail(data.length, plan.errors);
+
+  const total = plan.creates.length + plan.updates.length;
+  let created = 0;
+  let updated = 0;
+  try {
+    for (const part of chunk(plan.creates, BULK_BATCH)) {
+      await bulkCreate(config.slug, part);
+      created += part.length;
+      onProgress?.(created, total);
+    }
+  } catch (err) {
+    return { rows: data.length, created, updated, errors: [`Lưu thất bại sau ${created}/${plan.creates.length} dòng mới: ${errMsg(err)}. Tải lại cùng file được, dòng đã lưu không bị thêm lần nữa.`] };
+  }
+  const errors: string[] = [];
+  for (const part of chunk(plan.updates, 10)) {
+    await Promise.all(
+      part.map(async (u) => {
+        try {
+          await updateEntry(config.slug, u.id, u.payload);
+          updated++;
+        } catch (err) {
+          errors.push(`${u.label}: không cập nhật được — ${errMsg(err)}`);
+        }
+      }),
+    );
+    onProgress?.(created + updated, total);
+  }
+  return { rows: data.length, created, updated, errors };
+}
+
 // ── Tải lên Excel ─────────────────────────────────────────────────────────────────────────────────────────────
 export interface ImportResult {
   /** số dòng có dữ liệu trong file */
@@ -186,6 +268,17 @@ export interface ImportResult {
 export async function importDeptExcel(config: EntryConfig, file: File, lookups: DeptLookups, onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
   const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  if (config.sheet) {
+    // sheet ẩn bỏ qua; mỗi ô thành chữ để đọc các bảng ca
+    const sheets = wb.SheetNames.filter((_, i) => !wb.Workbook?.Sheets?.[i]?.Hidden).map((name) => ({
+      name,
+      grid: XLSX.utils
+        .sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: "", raw: true, blankrows: true, range: 0 })
+        .map((line) => Array.from(line, (v) => String(v ?? "").replace(/\s+/g, " ").trim())),
+    }));
+    const read = readKhoanSheets(config, sheets, machinesOf(config, lookups));
+    if (read.found) return importKhoanBook(config, read, lookups, onProgress);
+  }
   const sheet = wb.SheetNames.includes("DuLieu") ? "DuLieu" : wb.SheetNames[0];
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[sheet], { defval: "" });
   const lookup = headerLookup(config);

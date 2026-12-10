@@ -222,7 +222,7 @@ export interface SheetWhen {
 
 export interface SheetPaste {
   /** dòng có tên máy khớp danh mục: máy + các ô ĐỨNG SAU cột tên máy + ca của khối chứa dòng */
-  lines: { machine: SheetMachine; cells: string[]; when: SheetWhen | null }[];
+  lines: { machine: SheetMachine; cells: string[]; when: SheetWhen | null; row: number }[];
   /** tên máy trên dòng có STT mà danh mục không có */
   unknown: string[];
 }
@@ -231,7 +231,10 @@ const TITLE = /ca\s*(\d)\D{0,6}ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(
 const whenKey = (w: SheetWhen | null) => (w ? `${w.shift}|${w.day ?? ""}|${w.month ?? ""}|${w.year ?? ""}` : "");
 
 /** Đọc khối dán có cột Tên thiết bị; không dòng nào khớp máy → null (dán theo vị trí ô như thường). */
-export function readSheetPaste(grid: string[][], machines: SheetMachine[]): SheetPaste | null {
+export function readSheetPaste(all: string[][], machines: SheetMachine[]): SheetPaste | null {
+  // dưới "TỔNG NGÀY" / ô ký là bảng cộng cả ngày theo máy — không phải số của ca nào
+  const end = all.findIndex((l) => l.some((c) => /^(tổng ngày|quản đốc)/i.test(c.normalize("NFC").trim())));
+  const grid = end < 0 ? all : all.slice(0, end);
   const byKey = new Map(machines.map((m) => [machineKey(m.value), m]));
   const hits = new Map<number, number>();
   for (const line of grid) {
@@ -242,14 +245,14 @@ export function readSheetPaste(grid: string[][], machines: SheetMachine[]): Shee
   const nameCol = [...hits].sort((a, b) => b[1] - a[1])[0][0];
   const out: SheetPaste = { lines: [], unknown: [] };
   let when: SheetWhen | null = null;
-  for (const line of grid) {
+  for (const [i, line] of grid.entries()) {
     for (const c of line) {
       const w = TITLE.exec(c.normalize("NFC"));
       if (w) when = { shift: w[1], day: String(Number(w[2])), month: String(Number(w[3])), year: w[4] };
     }
     const name = line[nameCol] ?? "";
     const machine = name ? byKey.get(machineKey(name)) : undefined;
-    if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1), when });
+    if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1), when, row: i });
     else if (name && (nameCol > 0 ? /^\d+$/.test(line[nameCol - 1] ?? "") : /\d/.test(name))) out.unknown.push(name);
   }
   // chép cả ngày mà không kèm tiêu đề: quá nửa số máy lặp lại → lần xuất hiện thứ k là Ca k

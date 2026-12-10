@@ -28,10 +28,11 @@ import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
 import { ENTRY_TYPE_KEY, variantConfigOf, type EntryConfig } from "./entryConfigs";
 import { DeptEntryTable } from "./DeptEntryTable";
+import { MonthExportDialog } from "./MonthExportDialog";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
-import { deleteEntries, entryIdOfRow, exportDeptExcel, getEntry, importDeptExcel } from "./deptEntryService";
+import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 
 /**
@@ -247,7 +248,24 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   const [isImporting, setIsImporting] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
+  const [pickMonth, setPickMonth] = useState(false);
+  const handleExportMonth = async (year: number, month: number) => {
+    setPickMonth(false);
+    setIsExporting(true);
+    const toastId = toast.loading(`Đang tạo file tháng ${month}/${year}…`);
+    try {
+      const count = await exportKhoanMonth(config, year, month, await loadDeptLookups(qc, config));
+      toast.success(`Đã tải file tháng ${month}/${year}: mỗi ngày một sheet, có sẵn ${count.toLocaleString("vi-VN")} dòng đã nhập.`, { id: toastId, duration: 5000 });
+    } catch (err) {
+      toast.error(`Lỗi khi xuất file Excel: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`, { id: toastId });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const handleExport = async () => {
+    // bảng ca: hỏi tải tháng nào rồi tải file mỗi ngày một sheet
+    if (config.sheet) return setPickMonth(true);
     // như Khai thác: tick dòng → chỉ tải các dòng đó; không tick → file trống chỉ có tiêu đề cột
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     setIsExporting(true);
@@ -400,6 +418,7 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
       </div>
 
       {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
+      {pickMonth && <MonthExportDialog title={config.name} initial={startDate} onClose={() => setPickMonth(false)} onConfirm={handleExportMonth} />}
       {ConfirmDialogComponent}
     </div>
   );

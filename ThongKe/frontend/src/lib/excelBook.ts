@@ -57,6 +57,18 @@ export interface XlsxSheet {
 
 const MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
+/** Lưu một workbook ExcelJS đã dựng xong về máy người dùng. */
+export async function saveWorkbook(wb: import("exceljs").Workbook, fileName: string): Promise<void> {
+  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: MIME }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
 const HEADER_FILL = "FF1F4E79"; // xanh đậm: cột thường
 const REQUIRED_FILL = "FFC55A11"; // cam: cột bắt buộc
 const INFO_FILL = "FF7F7F7F"; // xám: cột chỉ xem
