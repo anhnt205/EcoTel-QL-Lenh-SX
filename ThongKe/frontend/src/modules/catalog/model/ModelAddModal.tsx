@@ -833,16 +833,6 @@ export function ModelAddModal({
     setError(null);
     setSubmitting(true);
     try {
-      // Sao chép = tạo bản MỚI: năm đích không được trùng năm đã có dữ liệu
-      if (mode === "copyYear") {
-        const all = await api.get(BASE_PATH, { params: { size: 1000 } });
-        const existing = (all.data?.data?.content ?? all.data?.data ?? []) as { effectiveFrom: string }[];
-        if (existing.some((r) => r.effectiveFrom.startsWith(`${year}-`))) {
-          setError(`Năm ${year} đã có dữ liệu mô hình — chọn năm khác để sao chép (hoặc dùng Sửa).`);
-          setSubmitting(false);
-          return;
-        }
-      }
       const payloads: ModelPeriodPayload[] = rows.flatMap((r) => {
         const cargoTypeId = cargoByCode.get(r.cargoTypeCode)!.id;
         return r.periods.map((p) => ({
@@ -858,6 +848,23 @@ export function ModelAddModal({
           ),
         }));
       });
+      // Sao chép = tạo bản MỚI. 2026-12-10 (chủ dự án: "tôi tạo cho khu vực xúc khác mà"): chỉ chặn khi năm đích ĐÃ CÓ mô hình của đúng
+      // (khu vực xúc, mã hàng) sắp tạo — khu vực xúc khác trong cùng năm vẫn sao chép được (trước đây chặn cả năm).
+      if (mode === "copyYear") {
+        const all = await api.get(BASE_PATH, { params: { size: 1000 } });
+        const existing = (all.data?.data?.content ?? all.data?.data ?? []) as { effectiveFrom: string; cargoTypeId: number; excavationAreaId?: number | null; excavationAreaName?: string }[];
+        const taken = new Map<string, string>();
+        for (const r of existing) {
+          if (!r.effectiveFrom.startsWith(`${year}-`)) continue;
+          taken.set(`${r.excavationAreaId ?? "null"}|${r.cargoTypeId}`, r.excavationAreaName ?? "Tất cả khu vực");
+        }
+        const clash = payloads.find((p) => taken.has(`${p.excavationAreaId ?? "null"}|${p.cargoTypeId}`));
+        if (clash) {
+          setError(`Năm ${year} đã có mô hình của khu vực xúc "${taken.get(`${clash.excavationAreaId ?? "null"}|${clash.cargoTypeId}`)}" cho một số mã hàng trong bảng này — đổi khu vực xúc hoặc năm khác (hoặc dùng Sửa).`);
+          setSubmitting(false);
+          return;
+        }
+      }
       if ((mode === "edit" && record) || (mode === "editYear" && yearRecords?.length)) {
         const deleteIds = mode === "editYear" ? (yearRecords ?? []).map((r) => r.id) : [record!.id];
         const res = await api.put(`${BASE_PATH}/batch`, { deleteIds, creates: payloads });

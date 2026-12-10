@@ -791,18 +791,6 @@ export function DensityAddModal({
     setError(null);
     setSubmitting(true);
     try {
-      // Sao chép = tạo bản MỚI: năm đích không được trùng năm đã có dữ liệu
-      // Sửa cả năm mà ĐỔI sang năm khác cũng cần kiểm tra y hệt (năm đích không được đang có dữ liệu)
-      const srcYear = yearRecords?.length ? Number(yearRecords[0].effectiveFrom.slice(0, 4)) : year;
-      if (mode === "copyYear" || (mode === "editYear" && year !== srcYear)) {
-        const all = await api.get(densityParameterConfig.basePath, { params: { size: 1000 } });
-        const existing = (all.data?.data?.content ?? all.data?.data ?? []) as { effectiveFrom: string }[];
-        if (existing.some((r) => r.effectiveFrom.startsWith(`${year}-`))) {
-          setError(`Năm ${year} đã có dữ liệu tỷ trọng — chọn năm khác${mode === "copyYear" ? " để sao chép (hoặc dùng Sửa)" : ""}.`);
-          setSubmitting(false);
-          return;
-        }
-      }
       const areaId = excavationAreaId ? Number(excavationAreaId) : null;
       const payloads = groups.flatMap((g) => {
         const cargoTypeId = cargoByCode.get(g.cargoTypeCode)!.id;
@@ -816,6 +804,27 @@ export function DensityAddModal({
           note: p.note.trim() || null,
         }));
       });
+      // Sao chép = tạo bản MỚI; sửa cả năm mà đổi sang năm khác cũng vậy. 2026-12-10 (chủ dự án: "tôi tạo cho khu vực xúc khác mà"):
+      // chỉ chặn khi năm đích ĐÃ CÓ tỷ trọng của đúng (khu vực xúc, mã hàng) sắp tạo — khu vực xúc khác trong cùng năm vẫn tạo được
+      // (trước đây chặn cả năm nếu bất kỳ khu vực nào đã có dữ liệu).
+      const srcYear = yearRecords?.length ? Number(yearRecords[0].effectiveFrom.slice(0, 4)) : year;
+      if (mode === "copyYear" || (mode === "editYear" && year !== srcYear)) {
+        const all = await api.get(densityParameterConfig.basePath, { params: { size: 1000 } });
+        const existing = (all.data?.data?.content ?? all.data?.data ?? []) as { id: number; effectiveFrom: string; cargoTypeId: number; excavationAreaId: number | null; excavationAreaName?: string }[];
+        const replacing = new Set(mode === "editYear" ? (yearRecords ?? []).map((r) => r.id) : []);
+        const taken = new Map<string, string>();
+        for (const r of existing) {
+          if (replacing.has(r.id) || !r.effectiveFrom.startsWith(`${year}-`)) continue;
+          taken.set(`${r.excavationAreaId ?? "null"}|${r.cargoTypeId}`, r.excavationAreaName ?? "Tất cả khu vực");
+        }
+        const clash = payloads.find((p) => taken.has(`${p.excavationAreaId ?? "null"}|${p.cargoTypeId}`));
+        if (clash) {
+          const where = taken.get(`${clash.excavationAreaId ?? "null"}|${clash.cargoTypeId}`);
+          setError(`Năm ${year} đã có tỷ trọng của khu vực xúc "${where}" cho một số mã hàng trong bảng này — đổi khu vực xúc hoặc năm khác${mode === "copyYear" ? " (hoặc dùng Sửa)" : ""}.`);
+          setSubmitting(false);
+          return;
+        }
+      }
       if ((mode === "edit" && batch) || (mode === "editYear" && yearRecords?.length)) {
         // "Sửa" = thay THẲNG cả lô, một giao dịch backend duy nhất — KHÔNG
         // gọi tạo-rồi-xoá rời nhau ở đây. Trường hợp sửa phổ biến nhất là
