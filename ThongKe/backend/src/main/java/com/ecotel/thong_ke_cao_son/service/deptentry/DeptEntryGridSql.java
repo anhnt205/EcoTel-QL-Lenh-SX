@@ -48,6 +48,7 @@ public final class DeptEntryGridSql {
             case "day" -> "CAST(CAST(EXTRACT(DAY FROM e.report_date) AS integer) AS text)";
             case "shift" -> "COALESCE(CAST(s.name AS text), '')";
             case "note" -> "COALESCE(e.note, '')";
+            case "enteredBy" -> "COALESCE(e.created_by_name, '')";
             default -> {
                 requireKey(col);
                 params.addValue(paramName, col);
@@ -103,7 +104,8 @@ public final class DeptEntryGridSql {
         if (!q.isEmpty()) {
             if (q.length() > MAX_Q_LENGTH) q = q.substring(0, MAX_Q_LENGTH);
             p.addValue("q", likePattern(q));
-            w.append(" AND (COALESCE(e.note, '') ILIKE :q ESCAPE '\\'")
+            w.append(" AND (COALESCE(e.created_by_name, '') ILIKE :q ESCAPE '\\'")
+                    .append(" OR COALESCE(e.note, '') ILIKE :q ESCAPE '\\'")
                     .append(" OR COALESCE(CAST(s.name AS text), '') ILIKE :q ESCAPE '\\'")
                     .append(" OR EXISTS (SELECT 1 FROM jsonb_each(e.data) kv WHERE ").append(VALUE_TEXT).append(" ILIKE :q ESCAPE '\\'))");
         }
@@ -148,6 +150,7 @@ public final class DeptEntryGridSql {
                 case "day" -> keys.add("EXTRACT(DAY FROM e.report_date)" + dir);
                 case "shift" -> keys.add("s.name" + dir + " NULLS LAST");
                 case "note" -> keys.add("COALESCE(e.note, '')" + dir);
+                case "enteredBy" -> keys.add("COALESCE(e.created_by_name, '')" + dir);
                 default -> {
                     String text = cellText(col, "sk0", p);
                     // số: chuỗi toàn chữ số (≤ 15 chữ số + ≤ 12 thập phân) → numeric; không phải số → NULL (đứng sau khi ASC)

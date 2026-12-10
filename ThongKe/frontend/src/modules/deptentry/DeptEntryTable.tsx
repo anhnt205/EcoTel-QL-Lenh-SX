@@ -53,6 +53,19 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
       enableSorting: false,
     },
     ...data,
+    // 2026-12-11 (chủ dự án: "Nhập liệu STTT thêm Người nhập chuyến vào") — cột cuối, chữ do máy chủ tính nên lọc / sắp được như cột khác
+    ...(config.slug === "sang-tuyen"
+      ? [
+          {
+            id: "enteredBy",
+            accessorFn: (r: GridRowOut) => r.cells?.enteredBy ?? "",
+            meta: { headerTitle: "Người nhập chuyến" },
+            header: sortable("Người nhập chuyến"),
+            cell: ({ getValue }) => <span>{getValue<string>()}</span>,
+            size: 180,
+          } as ColumnDef<GridRowOut>,
+        ]
+      : []),
   ];
 }
 

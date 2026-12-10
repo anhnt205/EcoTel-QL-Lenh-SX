@@ -30,7 +30,7 @@ public final class DeptEntryValidator {
     /** Khoá cột / khoá data hợp lệ: chữ, số, gạch dưới, 1–40 ký tự. Cũng là whitelist chống chèn SQL cho tên cột gửi lên khi lọc / sắp. */
     public static final Pattern KEY = Pattern.compile("^[A-Za-z0-9_]{1," + MAX_KEY_LENGTH + "}$");
     /** Cột hệ thống của bảng — không dùng làm khoá trong data. */
-    public static final Set<String> SYSTEM_COLUMNS = Set.of("year", "month", "day", "shift", "note");
+    public static final Set<String> SYSTEM_COLUMNS = Set.of("year", "month", "day", "shift", "note", "enteredBy");
 
     private static final LocalDate MIN_DATE = LocalDate.of(2000, 1, 1);
     private static final LocalDate MAX_DATE = LocalDate.of(2100, 12, 31);

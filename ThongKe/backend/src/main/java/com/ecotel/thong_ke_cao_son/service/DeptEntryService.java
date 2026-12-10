@@ -55,8 +55,9 @@ public class DeptEntryService {
         if (offset < total) {
             for (DeptEntryGridRepository.RawRow raw : gridRepository.page(kind, r)) {
                 Map<String, Object> data = DeptEntryText.parseData(raw.dataJson());
-                rows.add(new GridEngine.RowOut("e_" + raw.id(), raw.id(), null, true,
-                        DeptEntryText.cells(raw.reportDate(), raw.shiftName(), raw.note(), data)));
+                Map<String, String> cells = DeptEntryText.cells(raw.reportDate(), raw.shiftName(), raw.note(), data);
+                cells.put("enteredBy", raw.createdByName() == null ? "" : raw.createdByName()); // Người nhập chuyến (2026-12-11)
+                rows.add(new GridEngine.RowOut("e_" + raw.id(), raw.id(), null, true, cells));
                 reports.add(DeptEntryResponse.builder().id(raw.id()).kind(kind.name()).reportDate(raw.reportDate())
                         .shiftId(raw.shiftId()).shiftName(raw.shiftName()).note(raw.note()).data(data)
                         .createdAt(raw.createdAt()).updatedAt(raw.updatedAt()).createdByName(raw.createdByName()).build());
