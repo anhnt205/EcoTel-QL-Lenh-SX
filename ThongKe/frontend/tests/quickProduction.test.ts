@@ -27,8 +27,12 @@ describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
     expect(dimValue(rows[3], "pxvt")).toBe("(Trống)");
   });
 
-  it("gom theo Ngày (Vận tải) + Tổng cộng; ngày xếp tự nhiên", () => {
-    const { lines, total } = pivot(rows.slice(0, 3), SIDE_CONFIG.transport.groupBy);
+  it("Vận tải mặc định gom theo Số xe (như PivotTable NSĐX)", () => {
+    expect(SIDE_CONFIG.transport.groupBy).toBe("vehicleCode");
+  });
+
+  it("gom theo Ngày + Tổng cộng; ngày xếp tự nhiên", () => {
+    const { lines, total } = pivot(rows.slice(0, 3), "day");
     expect(lines.map((l) => l.key)).toEqual(["7", "8", "10"]);
     expect(total.values.trips).toBe(4);
     expect(total.values.m3).toBe(130);
