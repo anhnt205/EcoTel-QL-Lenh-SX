@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { Copy, Maximize, Minimize, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -535,17 +536,17 @@ export function CatalogFormModal({
                       key={f.key}
                       className="relative border-b border-r border-gray-200 dark:border-gray-700 px-3 py-2.5"
                     >
-                      {f.label}
-                      {f.required && <span className="text-red-500"> *</span>}
-                      {!isEdit && <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />}
-                      {!isEdit && (
-                        <ColumnFillMenu
-                          label={f.label}
-                          onFill={() => fillColumn(f)}
-                          copyTargets={visibleFields.filter((x) => x.key !== f.key && sameKind(f, x)).map((x) => ({ key: x.key, label: x.label }))}
-                          onCopyTo={(k) => copyColumn(f, k)}
-                        />
-                      )}
+                      <ThHead label={<>{f.label}{f.required && <span className="text-red-500"> *</span>}</>}>
+                        {!isEdit && <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />}
+                        {!isEdit && (
+                          <ColumnFillMenu
+                            label={f.label}
+                            onFill={() => fillColumn(f)}
+                            copyTargets={visibleFields.filter((x) => x.key !== f.key && sameKind(f, x)).map((x) => ({ key: x.key, label: x.label }))}
+                            onCopyTo={(k) => copyColumn(f, k)}
+                          />
+                        )}
+                      </ThHead>
                       <ColResizer colKey={f.key} layout={layout} />
                     </th>
                   ))}

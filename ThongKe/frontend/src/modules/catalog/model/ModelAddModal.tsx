@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { toast } from "sonner";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import DIcon from "../design/DIcon";
@@ -1124,10 +1125,10 @@ export function ModelAddModal({
                     <th rowSpan={headRows} style={{ textAlign: "center" }}>STT</th>
                     {modelCols.slice(0, 3).map((c) => (
                       <th key={c.key} rowSpan={headRows} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
-                        {c.label}
-                        {c.key === "code" ? " *" : ""}
+                        <ThHead label={<>{c.label}{c.key === "code" ? " *" : ""}</>} center={c.key === "time"}>
                         <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                         {c.key === "time" && <ColumnFillMenu label={c.label} onFill={() => fillColumn("time", c.label)} />}
+                        </ThHead>
                         <ColResizer colKey={c.key} layout={layout} />
                       </th>
                     ))}
@@ -1135,9 +1136,10 @@ export function ModelAddModal({
                       <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Số xe *</div>
                     </th>
                     <th rowSpan={headRows} hidden={hid("note")} style={{ position: "relative" }}>
-                      Ghi chú
+                      <ThHead label="Ghi chú">
                       <FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
                       <ColumnFillMenu label="Ghi chú" onFill={() => fillColumn("note", "Ghi chú")} />
+                      </ThHead>
                       <ColResizer colKey="note" layout={layout} />
                     </th>
                   </tr>
@@ -1145,7 +1147,7 @@ export function ModelAddModal({
                     {shownVehicleCols.length > 0 ? (
                       shownVehicleCols.map((k) => (
                         <th key={k} style={{ position: "relative", textAlign: "center" }}>
-                          {k}
+                          <ThHead label={<>{k}</>} center>
                           <FlatFilterButton filter={rowFilter} colKey={k} title={`Số xe ${k}`} container={tableWrapRef} />
                           <ColumnFillMenu
                             label={k}
@@ -1153,6 +1155,7 @@ export function ModelAddModal({
                             copyTargets={shownVehicleCols.length > 1 ? shownVehicleCols.filter((x) => x !== k).map((x) => ({ key: x, label: x })) : undefined}
                             onCopyTo={(dst) => copyVehicleColumn(k, dst)}
                           />
+                          </ThHead>
                           <ColResizer colKey={k} layout={layout} />
                         </th>
                       ))

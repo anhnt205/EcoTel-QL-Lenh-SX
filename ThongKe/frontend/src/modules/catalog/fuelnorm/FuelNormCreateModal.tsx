@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -938,13 +939,15 @@ export function FuelNormCreateModal({
                     Thao tác
                   </th>
                   <th rowSpan={3} style={{ position: "relative" }}>
-                    Cung độ
+                    <ThHead label="Cung độ">
                     <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ" container={tableWrapRef} />
+                    </ThHead>
                     <ColResizer colKey="distance" layout={layout} />
                   </th>
                   <th rowSpan={3} style={{ position: "relative" }}>
-                    Độ dốc
+                    <ThHead label="Độ dốc">
                     <FlatFilterButton filter={rowFilter} colKey="slope" title="Độ dốc" container={tableWrapRef} />
+                    </ThHead>
                     <ColResizer colKey="slope" layout={layout} />
                   </th>
                   <th colSpan={nDist * groups.length} className="fa-group" style={{ textAlign: "center" }}>

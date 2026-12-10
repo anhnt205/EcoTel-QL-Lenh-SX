@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -814,8 +815,7 @@ export function CatalogDesignModal({
               {identFields.length > 0 && <th>{identFields.map((f) => f.label).join(" / ")}</th>}
               {visFields.map((f) => (
                 <th key={f.key} style={{ position: "relative" }}>
-                  {f.label}
-                  {f.required ? " *" : ""}
+                  <ThHead label={<>{f.label}{f.required ? " *" : ""}</>}>
                   <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />
                   {showFillMenu && !f.derived && (
                     <ColumnFillMenu
@@ -827,6 +827,7 @@ export function CatalogDesignModal({
                       onCopyTo={(k) => copyColumn(f, k)}
                     />
                   )}
+                  </ThHead>
                   <ColResizer colKey={f.key} layout={layout} />
                 </th>
               ))}

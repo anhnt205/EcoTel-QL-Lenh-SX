@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -770,8 +771,9 @@ export function VehicleOutputAddModal({
                     STT
                   </th>
                   <th rowSpan={2}>
-                    Cung độ (km)
-                    {hasRows && <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ (km)" container={tableWrapRef} />}
+                    <ThHead label="Cung độ (km)">
+                      {hasRows && <FlatFilterButton filter={rowFilter} colKey="distance" title="Cung độ (km)" container={tableWrapRef} />}
+                    </ThHead>
                     <ColResizer colKey="distance" layout={layout} />
                   </th>
                   <th colSpan={visibleGroups.length} className="fa-group">

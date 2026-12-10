@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { refLabel, refOptionProps } from "../design/refLookup";
@@ -733,7 +734,7 @@ export function FuelAdjustAddModal({
                         className={`fa-sub${isKey ? "" : " fa-center"}${c.key.endsWith(".yearly") ? " fa-yearly" : ""}`}
                         style={{ position: "relative" }}
                       >
-                        {isKey ? c.label : faShortLabel(c.key)}
+                        <ThHead label={<>{isKey ? c.label : faShortLabel(c.key)}</>} center={!isKey}>
                         <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
                         {(isKey || monthOf(c.key)) && (
                           <ColumnFillMenu
@@ -748,6 +749,7 @@ export function FuelAdjustAddModal({
                             className={isKey ? undefined : "ml-0.5 inline-flex rounded p-0 text-blue-700 hover:bg-blue-100"}
                           />
                         )}
+                        </ThHead>
                         <ColResizer colKey={c.key} layout={layout} />
                       </th>
                     );

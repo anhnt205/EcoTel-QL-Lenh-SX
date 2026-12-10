@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -990,7 +991,7 @@ export function SurveyStandardAddModal({
 
   const leafTh = (key: string, rowSpan: 1 | 2) => (
     <th key={key} hidden={hid(key)} rowSpan={rowSpan} style={{ position: "relative", textAlign: "center" }}>
-      {key === "key" ? "" : stdCols.find((c) => c.key === key)?.label}
+      <ThHead label={<>{key === "key" ? "" : stdCols.find((c) => c.key === key)?.label}</>} center>
       <FlatFilterButton filter={rowFilter} colKey={key} title={colLabel(key)} container={tableWrapRef} />
       {showFillMenu && key !== "key" && (
         <ColumnFillMenu
@@ -1000,6 +1001,7 @@ export function SurveyStandardAddModal({
           onCopyTo={(d) => copyColumn(key, d)}
         />
       )}
+      </ThHead>
       <ColResizer colKey={key} layout={layout} />
     </th>
   );

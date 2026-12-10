@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ThHead } from "@/components/table/ThHead";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -404,23 +405,31 @@ export function ShiftNormYearModal({
                   <th style={{ textAlign: "center" }}>STT</th>
                   <th />
                   <th>
-                    Máy xúc *<FlatFilterButton filter={rowFilter} colKey="excavatorId" title="Máy xúc" container={tableWrapRef} />
+                    <ThHead label="Máy xúc *">
+                    <FlatFilterButton filter={rowFilter} colKey="excavatorId" title="Máy xúc" container={tableWrapRef} />
                     {fillMenu("excavatorId")}
+                    </ThHead>
                     <ColResizer colKey="excavatorId" layout={layout} />
                   </th>
                   <th style={{ textAlign: "center" }}>
-                    Thời gian *<FlatFilterButton filter={rowFilter} colKey="time" title="Thời gian" container={tableWrapRef} />
+                    <ThHead label="Thời gian *" center>
+                    <FlatFilterButton filter={rowFilter} colKey="time" title="Thời gian" container={tableWrapRef} />
                     {fillMenu("time")}
+                    </ThHead>
                     <ColResizer colKey="time" layout={layout} />
                   </th>
                   <th>
-                    Định mức ca *<FlatFilterButton filter={rowFilter} colKey="norm" title="Định mức ca" container={tableWrapRef} />
+                    <ThHead label="Định mức ca *">
+                    <FlatFilterButton filter={rowFilter} colKey="norm" title="Định mức ca" container={tableWrapRef} />
                     {fillMenu("norm")}
+                    </ThHead>
                     <ColResizer colKey="norm" layout={layout} />
                   </th>
                   <th>
-                    Ghi chú<FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
+                    <ThHead label="Ghi chú">
+                    <FlatFilterButton filter={rowFilter} colKey="note" title="Ghi chú" container={tableWrapRef} />
                     {fillMenu("note")}
+                    </ThHead>
                     <ColResizer colKey="note" layout={layout} />
                   </th>
                 </tr>
