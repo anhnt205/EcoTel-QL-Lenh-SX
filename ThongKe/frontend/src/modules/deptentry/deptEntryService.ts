@@ -7,6 +7,7 @@ import {
   BULK_BATCH,
   EXPORT_MAX_ROWS,
   EXPORT_PAGE_SIZE,
+  cellsOfEntry,
   IMPORT_MAX_ROWS,
   buildColumns,
   chunk,
@@ -72,31 +73,42 @@ export interface ExportResult {
 }
 
 /**
- * Tải xuống Excel theo ĐÚNG bộ lọc đang xem (`req` của bảng: khoảng ngày, Ca, tìm kiếm, lọc cột, sắp xếp): lấy lần lượt từng trang
- * `/grid` (1.000 dòng/trang, tối đa 50.000 dòng) rồi ghi file với tiêu đề cột đúng như bảng. Không có dòng nào → file trống chỉ có
- * tiêu đề + ô chọn (làm mẫu để Tải lên).
+ * Tải xuống Excel — LÀM NHƯ KHAI THÁC (2026-12-10, chủ dự án: "file Tải xuống Sàng tuyển tiêu thụ làm tương tự khai thác"): có dòng đang TICK
+ * → file chỉ gồm các dòng đó (theo thứ tự bảng đang xem); KHÔNG tick gì → file TRỐNG chỉ có tiêu đề cột + ô chọn (mẫu để Tải lên).
+ * Dòng tick nằm trong bộ lọc đang xem được lấy qua `/grid` (`req`: khoảng ngày, Ca, tìm kiếm, lọc cột, sắp xếp; 1.000 dòng/trang); dòng tick
+ * nhưng không còn trong bộ lọc (đổi lọc sau khi tick) được tải riêng theo mã.
  */
-export async function exportDeptExcel(config: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string): Promise<ExportResult> {
+export async function exportDeptExcel(config: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string, selectedIds: number[] = []): Promise<ExportResult> {
   const cols = buildColumns(config);
   const rows: unknown[][] = [];
-  let total = 0;
-  for (let page = 0; rows.length < EXPORT_MAX_ROWS; page++) {
-    const g = (await api.post(`${base(config.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
-    total = g?.total ?? 0;
-    if (!g?.rows?.length) break;
-    const reports = new Map((g.reports ?? []).map((r) => [r.id, r]));
-    for (const row of g.rows) {
-      const rep = row.reportId != null ? reports.get(row.reportId) : undefined;
-      rows.push(
-        cols.map((c) => {
-          const v = excelCellValue(c, row.cells, rep?.data ?? undefined);
-          return c.kind === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToExcelDate(v) : v;
-        }),
-      );
+  const toRow = (cells: Record<string, string> | undefined, data: Record<string, unknown> | undefined) =>
+    cols.map((c) => {
+      const v = excelCellValue(c, cells, data);
+      return c.kind === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToExcelDate(v) : v;
+    });
+  const want = new Set(selectedIds);
+  if (want.size > 0) {
+    const found = new Set<number>();
+    for (let page = 0; found.size < want.size && found.size < EXPORT_MAX_ROWS; page++) {
+      const g = (await api.post(`${base(config.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
+      if (!g?.rows?.length) break;
+      const reports = new Map((g.reports ?? []).map((r) => [r.id, r]));
+      for (const row of g.rows) {
+        const id = entryIdOfRow(row.id);
+        if (!want.has(id) || found.has(id)) continue;
+        found.add(id);
+        const rep = row.reportId != null ? reports.get(row.reportId) : undefined;
+        rows.push(toRow(row.cells, rep?.data ?? undefined));
+      }
+      if (g.rows.length < EXPORT_PAGE_SIZE || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
     }
-    if (rows.length >= total || g.rows.length < EXPORT_PAGE_SIZE) break;
+    const missing = [...want].filter((id) => !found.has(id));
+    for (let i = 0; i < missing.length; i += 20) {
+      const part = await Promise.all(missing.slice(i, i + 20).map((id) => getEntry(config.slug, id)));
+      for (const e of part) rows.push(toRow(cellsOfEntry(e), e.data ?? undefined));
+    }
   }
-  if (rows.length > EXPORT_MAX_ROWS) rows.length = EXPORT_MAX_ROWS;
+  const total = rows.length;
 
   const columns: XlsxColumn[] = cols.map((c) => {
     const col: XlsxColumn = {
@@ -136,7 +148,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
     ["- Có dòng lỗi thì hệ thống báo đúng số dòng và KHÔNG lưu dòng nào — sửa file rồi tải lên lại."],
   ];
   await downloadWorkbook(fileName, [{ name: "DuLieu", columns, rows, spareRows: 200, freezeCols: 4 }], guide);
-  return { count: rows.length, total, truncated: total > EXPORT_MAX_ROWS };
+  return { count: rows.length, total, truncated: false };
 }
 
 // ── Tải lên Excel ─────────────────────────────────────────────────────────────────────────────────────────────

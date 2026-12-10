@@ -248,19 +248,19 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   const [isExporting, setIsExporting] = useState(false);
 
   const handleExport = async () => {
+    // như Khai thác: tick dòng → chỉ tải các dòng đó; không tick → file trống chỉ có tiêu đề cột
+    const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     setIsExporting(true);
-    const toastId = toast.loading("Đang tạo file Excel…");
+    const toastId = toast.loading(ids.length > 0 ? `Đang xuất ${ids.length} dòng đã chọn ra file Excel…` : "Đang tạo file Excel trống…");
     try {
       const lookups = await loadDeptLookups(qc, config);
-      const name = `${config.filePrefix}_${range.from}_${range.to}.xlsx`;
-      const res = await exportDeptExcel(config, grid.req, lookups, name);
+      const name = ids.length > 0 ? `${config.filePrefix}_da-chon-${ids.length}-dong.xlsx` : `${config.filePrefix}_mau-trong.xlsx`;
+      const res = await exportDeptExcel(config, grid.req, lookups, name, ids);
       toast.success(
-        res.count === 0
-          ? "Không có dòng nào theo bộ lọc — đã tải file trống (chỉ có tiêu đề cột) làm mẫu."
-          : res.truncated
-            ? `Đã xuất ${res.count.toLocaleString("vi-VN")}/${res.total.toLocaleString("vi-VN")} dòng (giới hạn mỗi lần) — thu hẹp bộ lọc để tải phần còn lại.`
-            : `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng ra file Excel.`,
-        { id: toastId, duration: res.truncated ? 12000 : 5000 },
+        ids.length === 0
+          ? "Đã tải file trống (chỉ có tiêu đề cột) — tick dòng nếu muốn tải kèm dữ liệu."
+          : `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng đã chọn ra file Excel.`,
+        { id: toastId, duration: 5000 },
       );
     } catch (err) {
       toast.error(`Lỗi khi xuất file Excel: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ")}`, { id: toastId });

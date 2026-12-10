@@ -402,3 +402,12 @@ describe("dán và Excel", () => {
     expect(excelCellValue(col("note"), undefined, undefined)).toBe("");
   });
 });
+
+describe("cellsOfEntry (Tải xuống dòng ngoài trang đang xem)", () => {
+  it("dựng chữ các cột như máy chủ: năm/tháng/ngày/ca/ghi chú + data", async () => {
+    const { cellsOfEntry } = await import("../src/modules/deptentry/entryLogic");
+    const c = cellsOfEntry({ id: 5, reportDate: "2026-12-07", shiftName: "2", note: "ghi", data: { excavator: "V12.", tripCount: 3, totalTonQa: 1303.05, flag: true, empty: null } });
+    expect(c).toMatchObject({ year: "2026", month: "12", day: "7", shift: "2", note: "ghi", excavator: "V12.", tripCount: "3", totalTonQa: "1303.05", flag: "Có", empty: "" });
+    expect(cellsOfEntry({ id: 6, reportDate: "" }).year).toBe("");
+  });
+});

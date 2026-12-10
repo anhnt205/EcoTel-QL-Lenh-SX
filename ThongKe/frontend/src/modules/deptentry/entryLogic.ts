@@ -582,6 +582,20 @@ export function excelCellValue(col: DeptCol, cells: Record<string, string> | und
   return text;
 }
 
+/** Chữ các cột của MỘT bản ghi (năm / tháng / ngày / ca / ghi chú + mọi khoá trong data) — cùng dạng `cells` máy chủ trả cho bảng; dùng khi Tải xuống dòng không nằm trong trang đang xem. */
+export function cellsOfEntry(e: DeptEntry): Record<string, string> {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(e.reportDate ?? "");
+  const c: Record<string, string> = {
+    year: m ? String(Number(m[1])) : "",
+    month: m ? String(Number(m[2])) : "",
+    day: m ? String(Number(m[3])) : "",
+    shift: e.shiftName == null ? "" : String(e.shiftName),
+    note: e.note ?? "",
+  };
+  for (const [k, v] of Object.entries(e.data ?? {})) if (!(k in c)) c[k] = v === null || v === undefined ? "" : typeof v === "boolean" ? (v ? "Có" : "") : String(v);
+  return c;
+}
+
 /** Khoảng giới hạn một lần Tải xuống / Tải lên. */
 export const EXPORT_MAX_ROWS = 50_000;
 export const EXPORT_PAGE_SIZE = 1000;
