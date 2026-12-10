@@ -183,32 +183,39 @@ export default function ProductionDashboardPage() {
         {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" */}
       </section>
 
-      {/* ── 8 thẻ gọn có màu (4 cột; ≥ 2xl một hàng) ────────────────────────────────── */}
-      <section className="grid grid-cols-2 md:grid-cols-4 2xl:grid-cols-8 gap-3 shrink-0">
-        {summary.map((s) => {
-          const Icon = METRIC_STYLE[s.metric.key].icon;
-          const active = s.metric.key === metric.key;
-          return (
-            <button
-              key={s.metric.key}
-              type="button"
-              onClick={() => setMetricKey(s.metric.key)}
-              aria-pressed={active}
-              className={cn("tkd-tile text-left", active && "is-active")}
-              style={{ "--c": colorOf(s.metric.key) } as React.CSSProperties}
-            >
-              <div className="flex items-center gap-2">
-                <span className="tkd-tile-icon"><Icon className="h-4 w-4" /></span>
-                <span className="text-[11px] font-semibold uppercase tracking-wide tkd-ink2 truncate">{s.metric.short}</span>
-              </div>
-              <div className="mt-1.5 flex items-baseline gap-1 min-w-0">
-                <span className="text-xl font-bold tabular-nums tkd-ink truncate">{formatNumber(s.total, s.metric.scale)}</span>
-                <span className="text-xs tkd-ink3 shrink-0">{s.metric.unit}</span>
-              </div>
-            </button>
-          );
-        })}
-      </section>
+      {/* ── 8 thẻ gọn có màu, chia 2 nhóm Vận tải / Khai thác (2026-12-10) ─────────────────────────────────── */}
+      <div className="flex flex-col gap-2 shrink-0">
+        {(["Vận tải", "Khai thác"] as const).map((g) => (
+          <section key={g} aria-label={g} className="flex flex-col gap-1.5">
+            <span className="tkd-kicker !text-[10px]">{g}</span>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {summary.filter((s) => s.metric.group === g).map((s) => {
+                const Icon = METRIC_STYLE[s.metric.key].icon;
+                const active = s.metric.key === metric.key;
+                return (
+                  <button
+                    key={s.metric.key}
+                    type="button"
+                    onClick={() => setMetricKey(s.metric.key)}
+                    aria-pressed={active}
+                    className={cn("tkd-tile text-left", active && "is-active")}
+                    style={{ "--c": colorOf(s.metric.key) } as React.CSSProperties}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="tkd-tile-icon"><Icon className="h-4 w-4" /></span>
+                      <span className="text-[11px] font-semibold uppercase tracking-wide tkd-ink2 truncate">{s.metric.short}</span>
+                    </div>
+                    <div className="mt-1.5 flex items-baseline gap-1 min-w-0">
+                      <span className="text-xl font-bold tabular-nums tkd-ink truncate">{formatNumber(s.total, s.metric.scale)}</span>
+                      <span className="text-xs tkd-ink3 shrink-0">{s.metric.unit}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
 
       {/* ── Tấm 3D bảng sản lượng + biểu đồ lũy kế ⟵ đường chấm tròn ⟵ kim cương ── */}
       <CrystalStage

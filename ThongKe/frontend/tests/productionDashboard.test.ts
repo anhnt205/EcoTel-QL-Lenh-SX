@@ -38,8 +38,8 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
 
   it("2026-12-09: Than / Đất lấy theo bảng Khai thác, Km và Nhiên liệu là BÌNH QUÂN", () => {
     const rs = [
-      row({ productionDate: "2026-12-01", shiftName: "1", tripCount: 4, totalKmTransport: 10, kmTripCount: 4, vtTonThan: 100, vtFuelThan: 250, vtM3Dat: 40, vtFuelDat: 120, vtTkmThan: 2000 }),
-      row({ productionDate: "2026-12-01", shiftName: "2", tripCount: 6, totalKmTransport: 20, kmTripCount: 5, vtTonThan: 100, vtFuelThan: 150, vtM3Dat: 0, vtFuelDat: 0, vtTkmThan: 1000 }),
+      row({ productionDate: "2026-12-01", shiftName: "1", tripCount: 4, totalKmTransport: 10, kmTripCount: 4, vtTonThan: 100, vtFuelThan: 250, vtM3Dat: 40, vtFuelDat: 120, vtTkm: 2000, ktFuelDat: 60, ktM3Fuel: 30 }),
+      row({ productionDate: "2026-12-01", shiftName: "2", tripCount: 6, totalKmTransport: 20, kmTripCount: 5, vtTonThan: 100, vtFuelThan: 150, vtM3Dat: 0, vtFuelDat: 0, vtTkm: 1000 }),
       row({ productionDate: "2026-12-01", shiftName: "1", ktThanTon: 300.5, ktDatM3: 80 }), // dòng của bảng Khai thác
     ];
     expect(sum(rs, "thanKT").total).toBeCloseTo(300.5);
@@ -48,10 +48,13 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     // Km bình quân = 30 km ÷ 9 chuyến có khai CĐ (không chia cho chuyến chưa khai CĐ)
     expect(sum(rs, "kmAvg").total).toBeCloseTo(30 / 9);
     expect(sum(rs, "kmAvg").byShift["1"]).toBeCloseTo(10 / 4);
-    // Than: NL lĩnh ÷ Tkm chuyến Than × 1000 = 400 ÷ 3000 × 1000 (L/1000Tkm); Đất: NL lĩnh ÷ m³ × 100 = 120 ÷ 40 × 100 (L/100m³)
-    expect(sum(rs, "fuelTkm").total).toBeCloseTo((400 / 3000) * 1000);
-    expect(sum(rs, "fuelTkm").byShift["1"]).toBeCloseTo((250 / 2000) * 1000);
-    expect(sum(rs, "fuelM3").total).toBeCloseTo((120 / 40) * 100);
+    // Vận tải: Σ NL lĩnh (than + đất) ÷ Σ Tkm × 1000 = (400 + 120) ÷ 3000 × 1000 (L/1000Tkm)
+    expect(sum(rs, "fuelTkm").total).toBeCloseTo((520 / 3000) * 1000);
+    expect(sum(rs, "fuelTkm").byShift["1"]).toBeCloseTo((370 / 2000) * 1000);
+    // Khai thác: Σ NL lĩnh máy xúc ÷ Σ m³ Đất × 100 = 60 ÷ 30 × 100 (L/100m³)
+    expect(sum(rs, "fuelM3").total).toBeCloseTo((60 / 30) * 100);
+    expect(DASH_METRICS.filter((m) => m.group === "Vận tải").map((m) => m.key)).toEqual(["trips", "coalTon", "kmAvg", "fuelTkm"]);
+    expect(DASH_METRICS.filter((m) => m.group === "Khai thác").map((m) => m.key)).toEqual(["earthM3", "thanKT", "datKT", "fuelM3"]);
     expect(sum(rs, "fuelTon")).toBeUndefined(); // thẻ lít/tấn đã đổi thành L/1000Tkm
     expect(sum([], "fuelTkm").total).toBe(0); // chưa có mẫu số → 0, không NaN
     expect(sum([], "fuelM3").total).toBe(0);

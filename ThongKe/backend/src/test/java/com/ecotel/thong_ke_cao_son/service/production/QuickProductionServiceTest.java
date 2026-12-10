@@ -180,7 +180,7 @@ class QuickProductionServiceTest {
         assertEquals(0, new BigDecimal("20").compareTo(r.vtFuelThan())); // 80 × 2/8
         assertEquals(0, new BigDecimal("30").compareTo(r.vtM3Dat()));    // phiếu "other" không có NL lĩnh nên bị loại
         assertEquals(0, new BigDecimal("60").compareTo(r.vtFuelDat()));  // 80 × 6/8
-        assertEquals(0, new BigDecimal("1").compareTo(r.vtTkmThan()));   // Tkm của chuyến THAN có NL lĩnh (mẫu số L/1000Tkm); chuyến Đất không vào
+        assertEquals(0, new BigDecimal("2").compareTo(r.vtTkm()));       // Tkm của MỌI chuyến (Than + Đất) thuộc phiếu có NL lĩnh (mẫu số L/1000Tkm); phiếu "other" không có NL lĩnh nên bị loại
     }
 
     @Test
@@ -213,11 +213,31 @@ class QuickProductionServiceTest {
         assertEquals(0, new BigDecimal("20.0").compareTo(kt.get(0).ktThanTon()));
         assertEquals(0, new BigDecimal("80").compareTo(kt.get(0).ktDatM3()));
         assertEquals(0, kt.get(0).tripCount()); // không cộng thêm Số chuyến vào dòng Vận tải
+        assertEquals(0, BigDecimal.ZERO.compareTo(kt.get(0).ktFuelDat())); // báo cáo chưa có NL lĩnh → không vào tử/mẫu số
+    }
+
+    @Test
+    void miningFuelReceivedIsSharedByTripsAndPairedWithDatM3() {
+        // 2026-12-10: NL lĩnh của báo cáo máy xúc 90 lít chia theo số chuyến (Đất 1 + Đất 2 + Than 3 = 6): phần Đất = 90 × 1/6 + 90 × 2/6 = 45 lít
+        var report = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
+        report.setFuelReceived(90.0);
+        var trips = ktTrips(3);
+        trips.forEach(t -> t.setExcavationReport(report));
+        var rows = List.of(ktRowTrips("DAT", "30", null, 1), ktRowTrips("DAT", "60", null, 2), ktRowTrips("THAN", null, "12", 3));
+        var kt = QuickProductionService.aggregateMining(trips, rows);
+        assertEquals(1, kt.size());
+        assertEquals(0, new BigDecimal("45").compareTo(kt.get(0).ktFuelDat()));
+        assertEquals(0, new BigDecimal("90").compareTo(kt.get(0).ktM3Fuel()));   // 30 + 60 m³ Đất
     }
 
     private static QuickProductionService.Row ktRow(String kind, String m3, String ton) {
         return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null,
                 null, 1, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);
+    }
+
+    private static QuickProductionService.Row ktRowTrips(String kind, String m3, String ton, int trips) {
+        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null,
+                null, trips, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);
     }
 
     private static List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> ktTrips(int n) {

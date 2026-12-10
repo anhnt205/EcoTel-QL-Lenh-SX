@@ -29,8 +29,11 @@ export interface DashRow {
   vtFuelDat?: number | null;
   ktThanTon?: number | null;
   ktDatM3?: number | null;
-  /** Tkm của các chuyến THAN có NL lĩnh — mẫu số của Nhiên liệu bình quân (than) = L/1000Tkm */
-  vtTkmThan?: number | null;
+  /** Tkm của các chuyến (Than + Đất) thuộc phiếu có NL lĩnh — mẫu số của Nhiên liệu bình quân Vận tải = L/1000Tkm */
+  vtTkm?: number | null;
+  /** NL lĩnh của báo cáo máy xúc (chia theo số chuyến) và m³ của đúng các chuyến Đất đó — NL bình quân Khai thác = L/100m³ */
+  ktFuelDat?: number | null;
+  ktM3Fuel?: number | null;
 }
 type ProductionReportRow = DashRow;
 export interface DashMetric {
@@ -44,6 +47,8 @@ export interface DashMetric {
   value: (r: ProductionReportRow) => number;
   /** có mẫu số = chỉ tiêu BÌNH QUÂN: hiển thị Σ value ÷ Σ den (không phải tổng) — 0 khi mẫu số = 0 */
   den?: (r: ProductionReportRow) => number;
+  /** nhóm thẻ trên Dashboard (2026-12-10): Vận tải / Khai thác */
+  group: "Vận tải" | "Khai thác";
   /** nhân tử ÷ mẫu với hệ số này (vd 1000 → "lít / 1000 Tkm"); mặc định 1 */
   perUnit?: number;
 }
@@ -55,18 +60,19 @@ const num = (v: number | string | null | undefined) => {
 };
 
 // Nhãn m³ / tấn theo đúng cột Sản lượng nhanh (Tổng m3 / Tổng KLVC gồm cả đất lẫn than — không còn tách "đất đá" / "than")
+// 2026-12-10 (chủ dự án: "Bảng đó chia nhóm ra: Vận tải và khai thác"): Vận tải = số chuyến, khối lượng vận chuyển, km bình quân, NL bình quân
+// L/1000Tkm (Σ NL lĩnh ÷ Σ Tkm × 1000, bảng Nhập liệu Vận tải); Khai thác = m³, Than, Đất, NL bình quân L/100m³ (Σ NL lĩnh máy xúc ÷ Σ m³ Đất × 100).
 export const DASH_METRICS: DashMetric[] = [
-  { key: "earthM3", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.totalM3) },
-  { key: "coalTon", label: "Tổng khối lượng vận chuyển", short: "Tổng KLVC", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
+  { key: "trips", group: "Vận tải", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
+  { key: "coalTon", group: "Vận tải", label: "Khối lượng vận chuyển", short: "KL vận chuyển", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
+  // Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ
+  { key: "kmAvg", group: "Vận tải", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
+  { key: "fuelTkm", group: "Vận tải", label: "Nhiên liệu bình quân (vận tải)", short: "NL bình quân (VT)", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan) + num(r.vtFuelDat), den: (r) => num(r.vtTkm), perUnit: 1000 },
+  { key: "earthM3", group: "Khai thác", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.totalM3) },
   // 2026-12-09: Than / Đất theo bảng KHAI THÁC (Tổng tấn của chuyến Than, Tổng m3 của chuyến Đất)
-  { key: "thanKT", label: "Khối lượng vận chuyển than", short: "Than (KT)", unit: "tấn", scale: 1, value: (r) => num(r.ktThanTon) },
-  { key: "datKT", label: "Khối lượng vận chuyển đất", short: "Đất (KT)", unit: "m³", scale: 1, value: (r) => num(r.ktDatM3) },
-  { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
-  // 2026-12-09: Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ; NL bình quân = NL theo ĐM ÷ tấn (chuyến Than) / ÷ m³ (chuyến Đất)
-  { key: "kmAvg", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
-  // 2026-12-10 (chủ dự án): Than = L/1000Tkm (NL lĩnh ÷ Tkm bảng nhập liệu vận tải × 1000), Đất = lít/100m³ (NL lĩnh ÷ m³ × 100) — "chia thêm 1000 và 100"
-  { key: "fuelTkm", label: "Nhiên liệu bình quân (than)", short: "NL bình quân (than)", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan), den: (r) => num(r.vtTkmThan), perUnit: 1000 },
-  { key: "fuelM3", label: "Nhiên liệu bình quân (đất)", short: "NL bình quân (đất)", unit: "L/100m³", scale: 2, value: (r) => num(r.vtFuelDat), den: (r) => num(r.vtM3Dat), perUnit: 100 },
+  { key: "thanKT", group: "Khai thác", label: "Khối lượng khai thác than", short: "Than (KT)", unit: "tấn", scale: 1, value: (r) => num(r.ktThanTon) },
+  { key: "datKT", group: "Khai thác", label: "Khối lượng khai thác đất", short: "Đất (KT)", unit: "m³", scale: 1, value: (r) => num(r.ktDatM3) },
+  { key: "fuelM3", group: "Khai thác", label: "Nhiên liệu bình quân (khai thác)", short: "NL bình quân (KT)", unit: "L/100m³", scale: 2, value: (r) => num(r.ktFuelDat), den: (r) => num(r.ktM3Fuel), perUnit: 100 },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */

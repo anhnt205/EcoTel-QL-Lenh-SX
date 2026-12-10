@@ -141,7 +141,7 @@ public class QuickProductionService {
                           BigDecimal totalTon, BigDecimal totalTkm, BigDecimal totalKmTransport,
                           BigDecimal fuelBaseConsumption, int kmTripCount, BigDecimal vtTonThan, BigDecimal vtFuelThan,
                           BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
-                          BigDecimal vtTkmThan) {}
+                          BigDecimal vtTkm, BigDecimal ktFuelDat, BigDecimal ktM3Fuel) {}
 
     public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
 
@@ -161,19 +161,36 @@ public class QuickProductionService {
     /** Gom dòng Khai thác theo cùng khoá (ngày, ca, đơn vị xe, đơn vị máy xúc, chủng loại xe) — chỉ điền hai cột Khai thác. */
     static List<DashRow> aggregateMining(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips, List<Row> rows) {
         Map<List<String>, BigDecimal[]> sums = new LinkedHashMap<>();
+        // tổng Số chuyến (đã phân loại) của từng báo cáo máy xúc — để chia NL lĩnh của báo cáo cho các chuyến (như Vận tải)
+        Map<com.ecotel.thong_ke_cao_son.model.ExcavationReport, Long> headerWeight = new IdentityHashMap<>();
+        for (int i = 0; i < rows.size(); i++) {
+            var h = trips.get(i).getExcavationReport();
+            if (h != null && rows.get(i).kind() != null) headerWeight.merge(h, weightOf(rows.get(i)), Long::sum);
+        }
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
             Device v = trips.get(i).getVehicle();
             String type = v != null && v.getVehicleType() != null ? firstNonBlank(v.getVehicleType().getCode(), v.getVehicleType().getName()) : null;
             List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type);
-            BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             if ("THAN".equals(row.kind())) add(s, 0, row.ton());
-            else if ("DAT".equals(row.kind())) add(s, 1, row.m3());
+            else if ("DAT".equals(row.kind())) {
+                add(s, 1, row.m3());
+                // 2026-12-10 (chủ dự án: nhóm Khai thác "NL bình quân L/100m³"): NL LĨNH của báo cáo máy xúc chia theo số chuyến, mẫu số = m³ của đúng các chuyến Đất
+                // đó — báo cáo chưa nhập NL lĩnh thì không vào cả hai
+                var h = trips.get(i).getExcavationReport();
+                Double received = h == null ? null : h.getFuelReceived();
+                if (received != null) {
+                    add(s, 3, row.m3());
+                    add(s, 2, BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
+                            .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(h, 1L), 1L)), 6, java.math.RoundingMode.HALF_UP));
+                }
+            }
         }
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4), 0,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO)));
+                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO, s[2], s[3])));
         return out;
     }
 
@@ -211,9 +228,10 @@ public class QuickProductionService {
             if (received != null && row.kind() != null) {
                 BigDecimal share = BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
                         .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(t.getTransportReport(), 1L), 1L)), 6, java.math.RoundingMode.HALF_UP);
-                // 2026-12-10 (chủ dự án): Than = L/1000Tkm (NL lĩnh ÷ Tkm của chuyến Than có NL lĩnh × 1000); Đất = lít/100m³ (NL lĩnh ÷ m³ × 100)
-                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); add(s, 9, row.tkm()); }
+                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); }
                 else { add(s, 7, row.m3()); add(s, 8, share); }
+                // 2026-12-10 (chủ dự án: "Tổng nhiên liệu / Tkm / 1000", nhóm Vận tải): Tkm của ĐÚNG các chuyến (Than + Đất) thuộc phiếu có NL lĩnh — mẫu số L/1000Tkm
+                add(s, 9, row.tkm());
             }
             if (t.getTotalRouteDistanceKm() != null && row.trips() != null) kmTrips.merge(key, row.trips(), Integer::sum);
             tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);
@@ -221,7 +239,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4),
                 tripCounts.get(k), s[0], s[1], s[2], s[3], s[4], kmTrips.getOrDefault(k, 0), s[5], s[6], s[7], s[8],
-                BigDecimal.ZERO, BigDecimal.ZERO, s[9])));
+                BigDecimal.ZERO, BigDecimal.ZERO, s[9], BigDecimal.ZERO, BigDecimal.ZERO)));
         return out;
     }
 
