@@ -110,8 +110,6 @@ export interface EntryConfig {
   sheet?: {
     machineField: string;
     groupField: string;
-    /** ô lấy lại từ bảng ca gần nhất của cùng máy */
-    carry: string[];
     totals: string[];
     /** danh mục chứa hệ số định mức nhiên liệu (`fuelNormFactor`) */
     factorSource: EntrySource;
@@ -204,7 +202,6 @@ export const KHOAN_CONFIG: EntryConfig = {
   sheet: {
     machineField: "drillName",
     groupField: "machineType",
-    carry: ["drillingPoint", "hardness", "planMeters"],
     totals: ["meters", "fuelPlan", "fuelMove", "fuelActual", "fuelDiff", "hours"],
     factorSource: "machineTypes",
   },

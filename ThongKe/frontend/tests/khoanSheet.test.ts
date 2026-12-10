@@ -30,7 +30,7 @@ describe("bảng ca Công trường Khoan", () => {
       ({ id, reportDate: "2026-12-01", shiftName: "1", data: { drillName, sheetOrder, planMeters: 60, meters: 50 } }) as unknown as DeptEntry;
     const rows = sheetRows(KHOAN_CONFIG, [e(1, "CBW 10 - Loại C", 2), e(2, "Cat- MD (C)-01 - Loại B", 1)], machines, {}, types);
     expect(rows.map((r) => r.drillName)).toEqual(["Cat- MD (C)-01 - Loại C", "CBW 10 - Loại C"]);
-    expect([rows[0].planMeters, rows[0].meters]).toEqual(["60", ""]);
+    expect([rows[0].planMeters, rows[0].meters]).toEqual(["", ""]); // chỉ để sẵn tên máy, ô số tự nhập
     expect(sheetRows(KHOAN_CONFIG, [], machines, {}, types)).toHaveLength(3);
   });
 
@@ -109,11 +109,31 @@ describe("bảng ca Công trường Khoan", () => {
     const all = allShiftRows(KHOAN_CONFIG, rows, ["1", "2", "3"]);
     expect(all).toHaveLength(rows.length * 3);
     expect(all.map((r) => r.shift)).toEqual(["1", "2", "3"].flatMap((s) => rows.map(() => s)));
-    expect([all[rows.length].hardness, all[rows.length].meters, all[rows.length].day]).toEqual(["12", "", "11"]);
+    expect([all[rows.length].hardness, all[rows.length].meters, all[rows.length].day]).toEqual(["", "", "11"]);
     expect(allShiftRows(KHOAN_CONFIG, all, ["1", "2", "3"])).toHaveLength(all.length);
     const back = onlyShiftRows(KHOAN_CONFIG, all, "2");
     expect(back).toHaveLength(rows.length + 1);
     expect(back.filter((r) => r.shift === "1").map((r) => r.meters)).toEqual(["50"]);
+  });
+
+  it("tô khối Vị trí khoan → Giờ HĐ rồi dán: hàng nhóm (kể cả có số 0 tự tính) bị cắt, máy nào đúng số máy nấy", () => {
+    // như ảnh chủ dự án: 4 hàng nhóm A–D, hàng C và D còn số 0 ở NL ĐM / CL
+    const sizes = [12, 3, 6, 2];
+    const groups = sizes.flatMap((n, g) => Array.from({ length: n }, () => `1|g${g}`));
+    const computed = [false, false, false, false, true, true, false, false, true, false];
+    const header = (g: number) => ["", "", "", "", "", g === 3 ? "0" : "", "", "", g >= 2 ? "0" : "", ""];
+    let id = 0;
+    const machine = () => ["", "12,0", "60", String(++id), "0", "", "", "", "", ""];
+    const grid = sizes.flatMap((n, g) => [header(g), ...Array.from({ length: n }, machine)]);
+    const out = positionalLines(grid, groups, computed);
+    expect(out.map((l) => l[3])).toEqual(groups.map((_, i) => String(i + 1)));
+    // bảng 3 ca: dán khối ca 1 vào đầu bảng vẫn đúng
+    const three = ["1", "2", "3"].flatMap((s) => groups.map((g) => g.replace("1|", `${s}|`)));
+    expect(positionalLines(grid, three, computed)).toHaveLength(23);
+    // máy đầu chưa có số, chỉ chép cột TH: không được cắt mất dòng máy
+    const th = [[""], ...Array.from({ length: 11 }, () => ["5"]), [""], ["7"], ["8"], ["9"]];
+    expect(positionalLines(th, groups)).toHaveLength(15);
+    expect(positionalLines(th, groups)[0]).toEqual([""]);
   });
 
   it("kéo đổi dòng, đánh lại thứ tự, tổng", () => {

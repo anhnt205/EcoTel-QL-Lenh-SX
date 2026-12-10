@@ -48,8 +48,8 @@ export function machineRow(config: EntryConfig, m: SheetMachine, base: Partial<D
 }
 
 /**
- * Bảng ca mới: theo đúng máy + thứ tự của bảng ca gần nhất (người dùng thêm / bớt / kéo đổi thì ca sau giữ nguyên), lấy lại các ô
- * `carry`; chưa có bảng nào thì đổ đủ máy trong danh mục.
+ * Bảng ca mới: theo đúng máy + thứ tự của bảng ca gần nhất (người dùng thêm / bớt / kéo đổi thì ca sau giữ nguyên);
+ * chưa có bảng nào thì đổ đủ máy trong danh mục. Chỉ để sẵn TÊN MÁY — vị trí khoan, độ cứng, định mức người dùng tự nhập.
  */
 export function sheetRows(config: EntryConfig, last: DeptEntry[], machines: SheetMachine[], base: Partial<DeptRow>, factors?: Map<string, number>): DeptRow[] {
   const s = config.sheet!;
@@ -60,8 +60,7 @@ export function sheetRows(config: EntryConfig, last: DeptEntry[], machines: Shee
     const m = matchMachine(String(e.data?.[s.machineField] ?? ""), machines);
     if (!m || used.has(m.value)) continue;
     used.add(m.value);
-    const carried = Object.fromEntries(s.carry.map((k) => [k, e.data?.[k] == null ? "" : String(e.data[k])]));
-    rows.push(applyFormulas(config, machineRow(config, m, { ...base, ...carried }), factors));
+    rows.push(applyFormulas(config, machineRow(config, m, base), factors));
   }
   return rows.length ? rows : machines.map((m) => machineRow(config, m, base));
 }
@@ -103,13 +102,13 @@ export function totalsOf(rows: DeptRow[], keys: string[]): Record<string, number
 /** Dòng đã được nhập số / ghi chú (ngoài máy, nhóm, ô lấy lại từ ca trước và ô tự tính). */
 export function hasEntered(config: EntryConfig, r: DeptRow): boolean {
   const s = config.sheet!;
-  const skip = new Set([s.machineField, s.groupField, ...s.carry]);
+  const skip = new Set([s.machineField, s.groupField]);
   return !!r.note?.trim() || config.fields.some((f) => !skip.has(f.key) && !f.formula && !!r[f.key]?.trim());
 }
 
 /**
  * "Tất cả (3 ca)" (2026-12-11): mỗi ca đủ danh sách máy của bảng, xếp theo ca. Dòng đang có giữ nguyên (chưa chọn ca → ca đầu);
- * máy ca nào còn thiếu thì thêm, lấy lại các ô `carry` (vị trí, độ cứng, ĐM).
+ * máy ca nào còn thiếu thì thêm (chỉ tên máy, các ô số để trống).
  */
 export function allShiftRows(config: EntryConfig, rows: DeptRow[], shifts: string[], factors?: Map<string, number>): DeptRow[] {
   const s = config.sheet!;
@@ -123,9 +122,8 @@ export function allShiftRows(config: EntryConfig, rows: DeptRow[], shifts: strin
       const have = mine.filter((r) => machineCode(r[s.machineField] ?? "") === code);
       if (have.length) out.push(...have);
       else {
-        const carried = Object.fromEntries(s.carry.map((k) => [k, src[k] ?? ""]));
         const machine = { value: src[s.machineField], group: src[s.groupField] ?? "" };
-        out.push(applyFormulas(config, machineRow(config, machine, { year: src.year, month: src.month, day: src.day, shift, ...carried }), factors));
+        out.push(applyFormulas(config, machineRow(config, machine, { year: src.year, month: src.month, day: src.day, shift }), factors));
       }
     }
     out.push(...mine.filter((r) => !r[s.machineField]));
@@ -315,22 +313,38 @@ export function applySheetPaste(
 }
 
 /**
- * Dán theo vị trí (không có cột tên máy): hàng TRỐNG HẲN là hàng tên chủng loại máy trong Excel → cắt đi (chủ dự án: "cắt những hàng
- * cả hàng trống dữ liệu đi"). Chép 1–2 cột thì ô trống có thể là số liệu thật, nên chỉ cắt hàng trống đứng đúng chỗ đổi nhóm
- * (`groups` = chủng loại của từng dòng bảng tính từ ô đang đứng).
+ * Dán theo vị trí (không có cột tên máy): người dùng tô khối trong Excel (cột Vị trí khoan → Giờ HĐ) rồi chép, khối lẫn các hàng tên
+ * chủng loại máy. Hàng đó TRỐNG ở mọi ô nhập — cột tự tính vẫn có thể hiện 0 — nên cắt đi, hàng dưới dồn lên (chủ dự án: "tự động
+ * dồn hàng khi loại bỏ những hàng trống dữ liệu, phải cả hàng trống"). Chỉ cắt ở đúng chỗ đổi nhóm của bảng, để dòng máy chưa có số
+ * không bị mất làm số nhảy sang máy khác.
+ * `groups` = ca + chủng loại của từng dòng bảng tính từ ô đang đứng; `computed[j]` = cột thứ j của khối là cột tự tính.
  */
-export function positionalLines(grid: string[][], groups: string[]): string[][] {
-  const blank = (l: string[]) => l.every((c) => c === "");
-  if (Math.max(...grid.map((l) => l.length)) >= 3) return grid.filter((l) => !blank(l));
-  const inner = groups.filter((g, i) => i > 0 && g !== groups[i - 1]).length;
-  const leading = grid.length - inner === groups.length + 1; // chép cả hàng "A …" đứng trên máy đầu tiên
-  const out: string[][] = [];
-  let skippedAt = -1;
-  grid.forEach((line, i) => {
-    const k = out.length;
-    const boundary = i === 0 ? leading : k > 0 && k < groups.length && groups[k] !== groups[k - 1];
-    if (boundary && skippedAt !== k && blank(line)) skippedAt = k;
-    else out.push(line);
-  });
-  return out;
+export function positionalLines(grid: string[][], groups: string[], computed: boolean[] = []): string[][] {
+  const blank = (l: string[]) => l.every((c, j) => computed[j] || c === "");
+  const walk = (leading: boolean) => {
+    const out: string[][] = [];
+    let skippedAt = -1;
+    let matched = 0;
+    grid.forEach((line, i) => {
+      const k = out.length;
+      const boundary = i === 0 ? leading : k > 0 && k < groups.length && groups[k] !== groups[k - 1];
+      if (boundary && skippedAt !== k && blank(line)) {
+        skippedAt = k;
+        matched++;
+      } else out.push(line);
+    });
+    return { out, matched };
+  };
+  let out = walk(false).out;
+  if (grid.length && blank(grid[0])) {
+    // hàng đầu trống: là hàng "A …" hay là máy đầu chưa có số? chọn cách khớp được nhiều chỗ đổi nhóm hơn
+    const lead = walk(true);
+    const next = groups.findIndex((g) => g !== groups[0]);
+    const firstSize = next < 0 ? groups.length : next;
+    const wide = Math.max(...grid.map((l) => l.length)) >= 3; // chép 1–2 cột: ô đầu trống nhiều khả năng là số liệu thật
+    if (lead.matched > walk(false).matched && (lead.matched > 1 || (wide && grid.length > firstSize))) out = lead.out;
+  }
+  // vẫn dài hơn bảng → bỏ tiếp các hàng trống còn lại
+  let extra = out.length - groups.length;
+  return extra > 0 ? out.filter((l) => !(extra > 0 && blank(l) && extra-- > 0)) : out;
 }

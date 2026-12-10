@@ -411,13 +411,18 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     if (!td) return false;
     const r0 = Number(td.dataset.r);
     const c0 = Number(td.dataset.c);
-    const target = pasteColumnsFrom(cols, c0);
+    // bảng ca: khối rộng đúng từ Vị trí khoan → Giờ HĐ (hoặc → Nguyên nhân) thì tự đặt vào đúng cột, đứng ở ô nào cũng được
+    const width = Math.max(...grid.map((l) => l.length));
+    const sheetStart = sheet ? cols.findIndex((c) => c.key === sheet.machineField) + 1 : 0;
+    const span = sheet ? cols.length - sheetStart : 0;
+    const target = pasteColumnsFrom(cols, sheetStart > 0 && (width === span || width === span - 1) ? sheetStart : c0);
     const hidden = rowFilter.hidden;
     // bảng ca không tự đẻ thêm dòng (dòng không có máy): chỉ điền vào các dòng đang có
     if (sheet) {
       grid = positionalLines(
         grid,
-        rows.slice(r0).filter((r) => !hidden.has(r._id)).map((r) => r[sheet.groupField] ?? ""),
+        rows.slice(r0).filter((r) => !hidden.has(r._id)).map((r) => `${r.shift}|${r[sheet.groupField] ?? ""}`),
+        target.map((c) => !!c.derived),
       );
       const room = pasteSlots(rows, r0, grid.length, hidden);
       if (room.extra > 0) {
