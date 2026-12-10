@@ -59,6 +59,7 @@ public class CatalogDeletionService {
             Map.entry("survey_standards", "STD"),
             Map.entry("production_results", "Kết quả sản lượng"),
             Map.entry("survey_coefficients", "Áp trắc địa"),
+            Map.entry("device_files", "Tệp đính kèm của xe"),
             Map.entry("vehicle_types", "Chủng loại xe"),
             Map.entry("excavator_types", "Chủng loại máy xúc"),
             Map.entry("vehicle_ranks", "Hạng xe/máy"),
@@ -81,6 +82,14 @@ public class CatalogDeletionService {
                 "select exists (select 1 from information_schema.columns where table_schema = current_schema() "
                         + "and table_name = ? and column_name = 'id')", Boolean.class, k)));
         return ok ? Optional.of(t) : Optional.empty();
+    }
+
+    /** Bảng của đoạn đường dẫn API để TRA "đang dùng ở đâu" — kể cả bảng không áp xoá mềm (vd {@code devices}). */
+    public Optional<String> tableForUsage(String segment) {
+        if (segment == null) return Optional.empty();
+        String t = segment.trim().toLowerCase(Locale.ROOT).replace('-', '_');
+        if (!SAFE_IDENT.matcher(t).matches() || "catalog_deletions".equals(t)) return Optional.empty();
+        return hasId(t) ? Optional.of(t) : Optional.empty();
     }
 
     /** Các nơi đang tham chiếu tới dòng {@code id} của bảng (theo khoá ngoại thật), chỉ nơi có ≥ 1 dòng. */

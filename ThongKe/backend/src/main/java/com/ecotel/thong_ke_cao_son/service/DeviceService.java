@@ -54,6 +54,32 @@ public class DeviceService {
     private final VehicleCategoryClassService categoryClassService;
     private final VehicleRankRepository vehicleRankRepository;
     private final ExcavatorBucketRepository bucketRepository;
+    private final CatalogDeletionService catalogDeletions;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Bảng DỮ LIỆU THẬT tham chiếu tới xe — còn dòng ở đây thì không được xoá xe (mất truy vết sản lượng). */
+    public static final java.util.Set<String> BUSINESS_TABLES = java.util.Set.of(
+            "excavation_reports", "transport_reports", "excavation_report_trips", "transport_report_trips");
+    /** Bảng CẤU HÌNH riêng của xe — xoá xe thì xoá kèm (không có chuyến nào dựa vào). */
+    private static final java.util.List<String[]> OWNED_CONFIG = java.util.List.of(
+            new String[]{"mud_split_coefficients", "vehicle_device_id"}, new String[]{"shift_norms", "excavator_device_id"});
+
+    /**
+     * Xoá xe: còn phiếu / chuyến thật → báo rõ bằng tiếng Việt; chỉ còn cấu hình (hệ số tách bùn, định mức ca) → xoá kèm.
+     * Trước đây vi phạm khoá ngoại ở CSDL → thông báo chung chung dù hộp xác nhận ghi "không có nơi nào đang sử dụng" (2026-12-10).
+     */
+    private void prepareDelete(List<Device> devices) {
+        for (Device d : devices) {
+            List<CatalogDeletionService.Usage> real = catalogDeletions.usage("devices", d.getId()).stream()
+                    .filter(u -> BUSINESS_TABLES.contains(u.table())).toList();
+            if (!real.isEmpty()) {
+                String where = real.stream().map(u -> u.label() + ": " + u.count()).reduce((a, b) -> a + "; " + b).orElse("");
+                throw new BadRequestException("Không xóa được xe \"" + d.getCode() + "\": xe đã có dữ liệu thật (" + where
+                        + "). Hãy xóa hoặc chuyển các phiếu đó sang xe khác trước.");
+            }
+        }
+        for (Device d : devices) for (String[] t : OWNED_CONFIG) jdbc.update("delete from " + t[0] + " where " + t[1] + " = ?", d.getId());
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<DeviceResponse> getAll(String keyword, String categoryName, DeviceGroup categoryGroup, Long departmentId, Pageable pageable) {
@@ -118,12 +144,15 @@ public class DeviceService {
 
     @Transactional
     public void delete(Long id) {
-        deviceRepository.delete(find(id));
+        Device device = find(id);
+        prepareDelete(List.of(device));
+        deviceRepository.delete(device);
     }
 
     @Transactional
     public BulkDeleteResponse bulkDelete(List<Long> ids) {
         List<Device> found = deviceRepository.findAllById(ids);
+        prepareDelete(found);
         deviceRepository.deleteAll(found);
         return BulkDeleteResponse.builder().requestedCount(ids.size()).deletedCount(found.size()).build();
     }

@@ -34,10 +34,20 @@ public class CatalogUsageController {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         var table = deletions.tableFor(segment);
-        List<CatalogDeletionService.Usage> usages = table.map(t -> deletions.usage(t, id)).orElse(List.of());
+        // Bảng không xoá mềm (vd Xe) vẫn tra nơi đang dùng — để hộp xác nhận nói đúng cái sẽ xảy ra khi xoá (2026-12-10)
+        List<CatalogDeletionService.Usage> usages = table.or(() -> deletions.tableForUsage(segment))
+                .map(t -> deletions.usage(t, id)).orElse(List.of());
         out.put("softDeleteSupported", table.isPresent());
         out.put("usages", usages);
         out.put("total", usages.stream().mapToLong(CatalogDeletionService.Usage::count).sum());
+        if (table.isEmpty() && "devices".equals(segment) && !usages.isEmpty()) {
+            long real = usages.stream().filter(u -> com.ecotel.thong_ke_cao_son.service.DeviceService.BUSINESS_TABLES.contains(u.table()))
+                    .mapToLong(CatalogDeletionService.Usage::count).sum();
+            out.put("blocked", real > 0);
+            out.put("note", real > 0
+                    ? "KHÔNG xóa được: xe này đã có phiếu / chuyến thật. Hãy xóa hoặc chuyển các phiếu đó sang xe khác trước."
+                    : "Các dòng cấu hình ở trên sẽ được xóa kèm theo xe.");
+        }
         return ApiResponse.success(out);
     }
 }

@@ -177,7 +177,7 @@ export function DesignConfirmDelete({
   basePath?: string;
   ids?: number[];
 }) {
-  const [usage, setUsage] = useState<{ used: number; items: CatalogUsageItem[] } | null>(null);
+  const [usage, setUsage] = useState<{ used: number; items: CatalogUsageItem[]; notes: string[]; blocked: boolean } | null>(null);
   useEffect(() => {
     const segment = (basePath ?? "").replace(/^\//, "").split("/")[0];
     const list = (ids ?? []).filter((x) => Number.isFinite(x)).slice(0, 50);
@@ -187,18 +187,22 @@ export function DesignConfirmDelete({
       list.map((id) =>
         api
           .get(`/catalog-usage/${segment}/${id}`)
-          .then((r) => (r.data?.data?.usages ?? []) as CatalogUsageItem[])
-          .catch(() => [] as CatalogUsageItem[]),
+          .then((r) => ({ usages: (r.data?.data?.usages ?? []) as CatalogUsageItem[], note: (r.data?.data?.note ?? "") as string, blocked: !!r.data?.data?.blocked }))
+          .catch(() => ({ usages: [] as CatalogUsageItem[], note: "", blocked: false })),
       ),
     ).then((all) => {
       if (cancelled) return;
       const sum = new Map<string, number>();
+      const notes = new Set<string>();
       let used = 0;
-      for (const u of all) {
+      let blocked = false;
+      for (const { usages: u, note, blocked: b } of all) {
         if (u.length) used++;
+        if (note) notes.add(note);
+        if (b) blocked = true;
         for (const x of u) sum.set(x.label, (sum.get(x.label) ?? 0) + x.count);
       }
-      setUsage({ used, items: [...sum.entries()].map(([l, c]) => ({ label: l, count: c })) });
+      setUsage({ used, items: [...sum.entries()].map(([l, c]) => ({ label: l, count: c })), notes: [...notes], blocked });
     });
     return () => {
       cancelled = true;
@@ -211,7 +215,9 @@ export function DesignConfirmDelete({
     <Shell
       title="Xác nhận xóa"
       description={
-        inUse
+        inUse && usage?.notes.length
+          ? "Xe được xóa hẳn khỏi danh mục khi chưa có phiếu / chuyến thật nào dùng."
+          : inUse
           ? "Mục đang được dùng sẽ được ẩn khỏi danh mục và các ô chọn, còn ở các nơi đang dùng thì dữ liệu giữ nguyên như cũ (lưu vết) — không mất dữ liệu."
           : "Hành động này sẽ xóa bản ghi khỏi danh mục và không thể hoàn tác."
       }
@@ -241,6 +247,11 @@ export function DesignConfirmDelete({
                 </li>
               ))}
             </ul>
+            {usage.notes.map((n) => (
+              <p key={n} style={{ margin: "8px 0 0", fontWeight: 600, color: usage.blocked ? "#b91c1c" : "#92400e" }}>
+                {n}
+              </p>
+            ))}
           </div>
         ) : (
           <p style={{ margin: "8px 0 0", color: "#64748b" }}>Không có nơi nào đang sử dụng — sẽ xóa hẳn.</p>
