@@ -29,7 +29,7 @@ import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
 import type { ModelPeriodResponse } from "./types";
 import { refLabel, refOptionProps } from "../design/refLookup";
-import { loadModelVehicles, typeCodesOf, type ModelVehicle } from "./vehicleSplit";
+import { loadModelVehicles, loadVehicleTypeCodes, mergeTypeCodes, type ModelVehicle } from "./vehicleSplit";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
@@ -266,6 +266,9 @@ export function ModelAddModal({
   const [cargoReload, setCargoReload] = useState(0);
   // 2026-12-05: cột giá trị = SỐ XE (danh mục Xe), không còn là Chủng loại xe — xem vehicleSplit.ts
   const [vehicles, setVehicles] = useState<ModelVehicle[]>([]);
+  /** Mã chủng loại xe trong DANH MỤC (kể cả chủng loại chưa có xe nào) + bộ đếm tải lại sau khi tạo mới ngay trong Nhập liệu thông minh. */
+  const [typeCatalog, setTypeCatalog] = useState<string[]>([]);
+  const [typeReload, setTypeReload] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -386,13 +389,20 @@ export function ModelAddModal({
     })();
     (async () => {
       try {
+        setTypeCatalog(await loadVehicleTypeCodes());
+      } catch {
+        toast.error("Không tải được danh mục chủng loại xe.");
+      }
+    })();
+    (async () => {
+      try {
         const res = await api.get("/excavation-areas", { params: { size: 500 } });
         setExcavationAreas((res.data?.data?.content ?? res.data?.data ?? []) as ExcavationAreaOption[]);
       } catch {
         toast.error("Không tải được danh sách khu vực xúc.");
       }
     })();
-  }, [open, cargoReload]);
+  }, [open, cargoReload, typeReload]);
 
   // Đồng bộ dòng theo ô "Mã chủng loại hàng": chọn mã nào là có dòng của mã đó (theo ĐÚNG thứ tự chọn), giữ nguyên dữ liệu đã nhập
   // của dòng còn được chọn (khi sửa cả năm một mã có thể có nhiều dòng theo khu vực — giữ hết), bỏ dòng của mã bị bỏ chọn;
@@ -596,7 +606,7 @@ export function ModelAddModal({
   // 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi, không phải số xe"): mỗi CHỦNG LOẠI XE đã chọn = MỘT cột, khoá giá trị = mã chủng loại xe
   // (tính sản lượng tra chủng loại của Số xe trên phiếu). Biến `vehicleCodes` giữ tên cũ nhưng nay chứa MÃ CHỦNG LOẠI XE. (cũ: số xe, 2026-12-05). Dữ liệu cũ còn cột mã chủng loại xe → nút "Tách theo số xe".
   const activeColumns = vehicleCodes;
-  const typeOptions = typeCodesOf(vehicles);
+  const typeOptions = mergeTypeCodes(typeCatalog, vehicles);
 
   /**
    * Nhập nhanh (ảnh/Excel): thêm mã hàng + số xe thấy trong bảng nguồn vào các ô chọn, rồi điền giá trị vào khoảng thời gian ĐẦU TIÊN
@@ -1298,6 +1308,11 @@ export function ModelAddModal({
           // 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi"): tiêu đề cột = mã CHỦNG LOẠI XE (không còn số xe)
           label: "Chủng loại xe",
           options: typeOptions.map((t) => ({ value: t, label: t })),
+        }}
+        // chủng loại xe chưa có trong danh mục → tạo ngay tại đây (không phải sang danh mục Chủng loại xe rồi quay lại)
+        colCreate={{
+          missingOf: (raw) => [{ path: "/vehicle-types", label: "Chủng loại xe", value: raw }],
+          onChanged: () => setTypeReload((n) => n + 1),
         }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}

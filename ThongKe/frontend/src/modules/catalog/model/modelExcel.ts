@@ -4,7 +4,7 @@ import { downloadWorkbook, isoToExcelDate, type XlsxColumn } from "@/lib/excelBo
 import { ID_HEADER, toIsoDate } from "../catalogExcel";
 import { buildRefLookup, toRefOptions, type RefItem } from "../design/refLookup";
 import type { ModelPeriodResponse } from "./types";
-import { loadModelVehicles, typeCodesOf, type ModelVehicle } from "./vehicleSplit";
+import { loadModelVehicles, loadVehicleTypeCodes, mergeTypeCodes, type ModelVehicle } from "./vehicleSplit";
 
 /**
  * Xuất/nhập Excel cho danh mục Mô hình.
@@ -38,18 +38,22 @@ export interface ModelRefs {
   cargos: RefItem[];
   /** Các XE (số xe + chủng loại xe) — dùng để lấy danh sách CHỦNG LOẠI XE (cột giá trị của Mô hình). */
   vehicles: ModelVehicle[];
+  /** Mã chủng loại xe trong danh mục (kể cả chủng loại chưa có xe) — cột giá trị của Mô hình. */
+  typeCodes: string[];
 }
 
 export async function loadModelRefs(): Promise<ModelRefs> {
-  const [a, c, vehicles] = await Promise.all([
+  const [a, c, vehicles, catalogTypes] = await Promise.all([
     api.get("/excavation-areas", { params: { size: 500 } }),
     api.get("/cargo-types", { params: { size: 1000 } }),
     loadModelVehicles(),
+    loadVehicleTypeCodes(),
   ]);
   return {
     areas: listOf(a) as unknown as RefItem[],
     cargos: listOf(c) as unknown as RefItem[],
     vehicles,
+    typeCodes: mergeTypeCodes(catalogTypes, vehicles),
   };
 }
 
@@ -63,7 +67,7 @@ export async function downloadModelExcel(records: ModelPeriodResponse[], refs: M
   const cargoLabelById = new Map(cargoOpts.map((o) => [Number(o.value), o.code || o.label]));
 
   // Cột xe: toàn bộ CHỦNG LOẠI XE trong danh mục Xe + mọi khoá đã có giá trị (vd cột số xe của dữ liệu cũ — để không mất dữ liệu)
-  const vehicleCols = Array.from(new Set([...typeCodesOf(refs.vehicles), ...records.flatMap((r) => Object.keys(r.values ?? {}))]));
+  const vehicleCols = Array.from(new Set([...refs.typeCodes, ...records.flatMap((r) => Object.keys(r.values ?? {}))]));
 
   const columns: XlsxColumn[] = [
     { header: H_AREA, width: 24, list: [ALL_AREAS, ...areaOpts.map((o) => o.label)], strict: false, hint: "Để trống hoặc chọn \"Tất cả khu vực\" = áp cho mọi khu vực. Gõ MÃ cũng được." },
@@ -143,7 +147,7 @@ export async function parseModelExcel(file: File, refs: ModelRefs): Promise<Pars
   const areaLookup = buildRefLookup(refs.areas);
   const cargoLookup = buildRefLookup(refs.cargos);
   // Cột xe = mọi tiêu đề không thuộc nhóm cố định, phải là mã CHỦNG LOẠI XE có trong danh mục (2026-12-10; không còn số xe)
-  const typeByLower = new Map(typeCodesOf(refs.vehicles).map((t) => [t.toLowerCase(), t]));
+  const typeByLower = new Map(refs.typeCodes.map((t) => [t.toLowerCase(), t]));
   const vehicleHeaders: { header: string; code: string }[] = [];
   // cột "phủ" bởi file: chính các mã chủng loại xe có trong file (để khoá cũ của cùng cột bị thay khi cập nhật)
   const fileVehicleCols = new Set<string>();

@@ -36,6 +36,22 @@ export async function loadModelVehicles(): Promise<ModelVehicle[]> {
   return out.sort((a, b) => byCode(a.code, b.code));
 }
 
+/**
+ * Mã CHỦNG LOẠI XE trong DANH MỤC "Chủng loại xe" (2026-12-10, chủ dự án: "danh mục có đây" — chủng loại đã khai trong danh mục nhưng chưa có xe nào
+ * gắn vẫn phải chọn được ở Mô hình, vì Mô hình nay khai theo chủng loại xe).
+ */
+export async function loadVehicleTypeCodes(): Promise<string[]> {
+  const res = await api.get("/vehicle-types", { params: { size: 2000 } });
+  return [...new Set(listOf(res).map((x) => String(x.code ?? "").trim()).filter(Boolean))].sort(byCode);
+}
+
+/** Gộp danh mục chủng loại xe với chủng loại đang có xe (không trùng, xếp theo mã). */
+export function mergeTypeCodes(catalog: string[], vehicles: ModelVehicle[]): string[] {
+  const seen = new Map<string, string>();
+  [...catalog, ...typeCodesOf(vehicles)].forEach((t) => !seen.has(t.toLowerCase()) && seen.set(t.toLowerCase(), t));
+  return [...seen.values()].sort(byCode);
+}
+
 /** Mã chủng loại xe (không trùng, xếp theo mã) có ít nhất một xe. */
 export function typeCodesOf(vehicles: ModelVehicle[]): string[] {
   return [...new Set(vehicles.map((v) => v.typeCode).filter(Boolean))].sort(byCode);
