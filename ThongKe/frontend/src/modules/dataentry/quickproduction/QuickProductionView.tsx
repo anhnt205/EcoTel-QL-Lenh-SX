@@ -1,6 +1,7 @@
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
+import { Filter, AlertTriangle, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
 import { fullRange, cn, MAX_LIST_DAYS } from "@/lib/utils";
@@ -60,6 +61,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
 
   // 2026-12-09 (chủ dự án: "khi hiện báo vàng cho phép ấn vào vùng đó để lọc những chuyến bị báo"): lọc theo lý do bị báo
   const [issueSel, setIssueSel] = useState<string | null>(null);
+  const [issueOpen, setIssueOpen] = useState(false);
   const activeIssue = issueSel && (issueSel === ALL_ISSUES ? issues.length > 0 : issues.some((i) => i.message === issueSel)) ? issueSel : null;
   const base = useMemo(() => filterByIssue(rows, activeIssue), [rows, activeIssue]);
   const shown = useMemo(() => applyFilters(base, filters), [base, filters]);
@@ -100,6 +102,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const pickIssue = (sel: string) => {
     const next = sel === activeIssue ? null : sel;
     setIssueSel(next);
+    setIssueOpen(false); // đóng khung để nhìn thấy danh sách chuyến vừa lọc
     setFilters({});
     setDrill(next ? { keys: null, title: next === ALL_ISSUES ? "các chuyến bị báo" : `chuyến bị báo: ${next}` } : null);
   };
@@ -176,51 +179,66 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         </div>
       </div>
 
-      {/* chuyến chưa tính được (thiếu danh mục…) — vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
-      {issues.length > 0 && (
-        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 max-h-32 overflow-y-auto">
-          <button
-            type="button"
-            onClick={() => pickIssue(ALL_ISSUES)}
-            aria-pressed={activeIssue === ALL_ISSUES}
-            title="Bấm để lọc tất cả chuyến bị báo"
-            className={cn("mb-0.5 block w-full text-left font-semibold hover:underline", activeIssue === ALL_ISSUES && "underline")}
-          >
-            {data?.failedTrips ?? 0} chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):
-            <span className="ml-2 font-normal text-amber-700 dark:text-amber-400">
-              {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : "bấm để xem các chuyến này"}
-            </span>
-          </button>
-          <ul className="list-disc pl-4">
-            {issues.map((it) => (
-              <li key={it.message}>
-                <button
-                  type="button"
-                  onClick={() => pickIssue(it.message)}
-                  aria-pressed={activeIssue === it.message}
-                  title="Bấm để lọc các chuyến bị báo lý do này"
-                  className={cn(
-                    "w-full rounded px-1 text-left hover:bg-amber-100 dark:hover:bg-amber-900/40",
-                    activeIssue === it.message && "bg-amber-200 font-semibold dark:bg-amber-900/60",
-                  )}
-                >
-                  {it.message}{" "}
-                  <span className="text-amber-700 dark:text-amber-400">
-                    ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       {/* ── Bảng ──────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-sm font-bold text-gray-900 dark:text-gray-100">
             <Table2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <span>{cfg.title}</span>
+            {/* chuyến chưa tính được (thiếu danh mục…) — 2026-12-11 (chủ dự án: "để icon warning là được rồi, ấn vào thì hiện,
+                không lỗi thì không hiện icon"): vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
+            {issues.length > 0 && (
+              <Popover open={issueOpen} onOpenChange={setIssueOpen}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Cảnh báo: ${data?.failedTrips ?? 0} chuyến chưa tính được`}
+                    title={`${data?.failedTrips ?? 0} chuyến chưa tính được — bấm để xem`}
+                    className={cn(
+                      "inline-flex h-7 w-7 items-center justify-center rounded-md border border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40",
+                      activeIssue && "bg-amber-200 ring-2 ring-amber-400 dark:bg-amber-900/60",
+                    )}
+                  >
+                    <AlertTriangle className="h-4 w-4" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" role="alert" className="w-[min(92vw,40rem)] max-h-72 gap-1 overflow-y-auto border-amber-300 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                  <button
+                    type="button"
+                    onClick={() => pickIssue(ALL_ISSUES)}
+                    aria-pressed={activeIssue === ALL_ISSUES}
+                    title="Bấm để lọc tất cả chuyến bị báo"
+                    className={cn("mb-0.5 block w-full text-left font-semibold hover:underline", activeIssue === ALL_ISSUES && "underline")}
+                  >
+                    {data?.failedTrips ?? 0} chuyến chưa tính được m3 / tấn / Tkm (vẫn tính Số chuyến, Ca xe):
+                    <span className="ml-2 font-normal text-amber-700 dark:text-amber-400">
+                      {activeIssue ? "đang lọc — bấm lại dòng đã chọn để bỏ" : "bấm để xem các chuyến này"}
+                    </span>
+                  </button>
+                  <ul className="list-disc pl-4">
+                    {issues.map((it) => (
+                      <li key={it.message}>
+                        <button
+                          type="button"
+                          onClick={() => pickIssue(it.message)}
+                          aria-pressed={activeIssue === it.message}
+                          title="Bấm để lọc các chuyến bị báo lý do này"
+                          className={cn(
+                            "w-full rounded px-1 text-left hover:bg-amber-100 dark:hover:bg-amber-900/40",
+                            activeIssue === it.message && "bg-amber-200 font-semibold dark:bg-amber-900/60",
+                          )}
+                        >
+                          {it.message}{" "}
+                          <span className="text-amber-700 dark:text-amber-400">
+                            ({it.count} chuyến{issueDays(it.fromDate, it.toDate)})
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+            )}
           </div>
           <span className="text-xs text-gray-500">
             Theo số liệu đã nhập, chưa cần duyệt Đối chiếu · <strong className="text-gray-800 dark:text-gray-200">{shown.length}</strong> dòng

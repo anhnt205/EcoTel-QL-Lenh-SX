@@ -1521,3 +1521,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - **STTT — cột "Người nhập chuyến" (2026-12-11)**: bảng Sàng tuyển tiêu thụ thêm cột cuối `enteredBy` = `dept_entries.created_by_name` (lọc/sắp/tìm ở máy chủ: `DeptEntryGridSql`).
 - **Menu "Báo cáo" (2026-12-11)**: danh mục mới `report_heads` (V26, `/api/report-heads`, quyền `report-heads`), màn `/bao-cao/dau-bao-cao` để người dùng tự tạo đầu báo cáo; mỗi đầu hiện trong menu Báo cáo, mở `/bao-cao/dau-bao-cao/:id` — CHƯA có nội dung (chờ yêu cầu từng báo cáo). "Báo cáo thống kê" cũ giữ nguyên.
 - **Sản lượng nhanh Vận tải (2026-12-11)**: mặc định gom theo **Số xe** (chủ dự án gửi PivotTable NSĐX mỗi dòng một số xe); "Ngày" vẫn chọn ở "Gom theo". Khai thác / STTT giữ mặc định Máy xúc.
+- **Cảnh báo chuyến chưa tính được (2026-12-11, chủ dự án)**: không còn khung vàng; chỉ hiện icon ⚠ cạnh tiêu đề bảng Sản lượng khi có lỗi, bấm mới mở danh sách. Quy ước cho cảnh báo cùng loại về sau.
