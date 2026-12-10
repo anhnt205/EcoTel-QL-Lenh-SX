@@ -213,14 +213,15 @@ class QuickProductionServiceTest {
         assertEquals(0, new BigDecimal("20.0").compareTo(kt.get(0).ktThanTon()));
         assertEquals(0, new BigDecimal("80").compareTo(kt.get(0).ktDatM3()));
         assertEquals(0, kt.get(0).tripCount()); // không cộng thêm Số chuyến vào dòng Vận tải
-        assertEquals(0, BigDecimal.ZERO.compareTo(kt.get(0).ktFuelDat())); // báo cáo chưa có NL lĩnh → không vào tử/mẫu số
+        assertEquals(0, BigDecimal.ZERO.compareTo(kt.get(0).ktFuelDat())); // báo cáo chưa có NL tiêu hao → không vào tử/mẫu số
     }
 
     @Test
     void miningFuelReceivedIsSharedByTripsAndPairedWithDatM3() {
-        // 2026-12-10: NL lĩnh của báo cáo máy xúc 90 lít chia theo số chuyến (Đất 1 + Đất 2 + Than 3 = 6): phần Đất = 90 × 1/6 + 90 × 2/6 = 45 lít
+        // 2026-12-10: NL TIÊU HAO của báo cáo máy xúc 90 lít (NL lĩnh 500 không dùng) chia theo số chuyến (Đất 1 + Đất 2 + Than 3 = 6): phần Đất = 90 × 1/6 + 90 × 2/6 = 45 lít
         var report = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
-        report.setFuelReceived(90.0);
+        report.setFuelReceived(500.0);
+        report.setFuelUsed(90.0);
         var trips = ktTrips(3);
         trips.forEach(t -> t.setExcavationReport(report));
         var rows = List.of(ktRowTrips("DAT", "30", null, 1), ktRowTrips("DAT", "60", null, 2), ktRowTrips("THAN", null, "12", 3));

@@ -176,10 +176,10 @@ public class QuickProductionService {
             if ("THAN".equals(row.kind())) add(s, 0, row.ton());
             else if ("DAT".equals(row.kind())) {
                 add(s, 1, row.m3());
-                // 2026-12-10 (chủ dự án: nhóm Khai thác "NL bình quân L/100m³"): NL LĨNH của báo cáo máy xúc chia theo số chuyến, mẫu số = m³ của đúng các chuyến Đất
-                // đó — báo cáo chưa nhập NL lĩnh thì không vào cả hai
+                // 2026-12-10 (chủ dự án: nhóm Khai thác "NL bình quân L/100m³", "dùng nhiên liệu tiêu hao"): NL TIÊU HAO của báo cáo máy xúc (đầu + lĩnh − cuối)
+                // chia theo số chuyến, mẫu số = m³ của đúng các chuyến Đất đó — báo cáo chưa có NL tiêu hao thì không vào cả hai
                 var h = trips.get(i).getExcavationReport();
-                Double received = h == null ? null : h.getFuelReceived();
+                Double received = h == null ? null : h.getFuelUsed();
                 if (received != null) {
                     add(s, 3, row.m3());
                     add(s, 2, BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))

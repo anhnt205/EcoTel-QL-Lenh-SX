@@ -31,7 +31,7 @@ export interface DashRow {
   ktDatM3?: number | null;
   /** Tkm của các chuyến (Than + Đất) thuộc phiếu có NL lĩnh — mẫu số của Nhiên liệu bình quân Vận tải = L/1000Tkm */
   vtTkm?: number | null;
-  /** NL lĩnh của báo cáo máy xúc (chia theo số chuyến) và m³ của đúng các chuyến Đất đó — NL bình quân Khai thác = L/100m³ */
+  /** NL TIÊU HAO của báo cáo máy xúc (chia theo số chuyến) và m³ của đúng các chuyến Đất đó — NL bình quân Khai thác = L/100m³ */
   ktFuelDat?: number | null;
   ktM3Fuel?: number | null;
 }
@@ -61,7 +61,7 @@ const num = (v: number | string | null | undefined) => {
 
 // Nhãn m³ / tấn theo đúng cột Sản lượng nhanh (Tổng m3 / Tổng KLVC gồm cả đất lẫn than — không còn tách "đất đá" / "than")
 // 2026-12-10 (chủ dự án: "Bảng đó chia nhóm ra: Vận tải và khai thác"): Vận tải = số chuyến, khối lượng vận chuyển, km bình quân, NL bình quân
-// L/1000Tkm (Σ NL lĩnh ÷ Σ Tkm × 1000, bảng Nhập liệu Vận tải); Khai thác = m³, Than, Đất, NL bình quân L/100m³ (Σ NL lĩnh máy xúc ÷ Σ m³ Đất × 100).
+// L/1000Tkm (Σ NL lĩnh ÷ Σ Tkm × 1000, bảng Nhập liệu Vận tải); Khai thác = m³, Than, Đất, NL bình quân L/100m³ (Σ NL tiêu hao máy xúc ÷ Σ m³ Đất × 100).
 export const DASH_METRICS: DashMetric[] = [
   { key: "trips", group: "Vận tải", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
   { key: "coalTon", group: "Vận tải", label: "Khối lượng vận chuyển", short: "KL vận chuyển", unit: "tấn", scale: 1, value: (r) => num(r.totalTon) },
