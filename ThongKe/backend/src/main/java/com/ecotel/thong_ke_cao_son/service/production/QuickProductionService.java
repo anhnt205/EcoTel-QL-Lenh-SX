@@ -343,6 +343,11 @@ public class QuickProductionService {
     }
 
     Result computeMining(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
+        // một giao dịch đọc chung cho cả lượt (xem ExcavationTripMetricsService.inReadTransaction) — nhanh gấp nhiều lần
+        return excavationMetrics.inReadTransaction(() -> computeMiningInner(trips));
+    }
+
+    private Result computeMiningInner(List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> trips) {
         var cache = new com.ecotel.thong_ke_cao_son.service.ExcavationTripMetricsService.Cache();
         Set<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> firstOfShift = firstEntered(trips,
                 t -> shiftVehicleKey(t.getExcavationReport().getReportDate(), t.getExcavationReport().getShift(), t.getVehicle()),

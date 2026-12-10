@@ -76,6 +76,16 @@ public class ExcavationTripMetricsService {
         }
     }
 
+    /**
+     * Chạy {@code work} trong MỘT giao dịch đọc chung (2026-12-10, chủ dự án: "dashboard load rất chậm" — đo 4,6 giây cho 4.119
+     * chuyến Khai thác): mỗi lần {@link #compute} riêng lẻ tự mở/đóng một giao dịch (vài vòng đi về CSDL mỗi chuyến); gọi cả
+     * lượt tính trong đây thì các lần gọi con chỉ tham gia giao dịch đang có — không tốn thêm.
+     */
+    @Transactional(readOnly = true)
+    public <R> R inReadTransaction(Supplier<R> work) {
+        return work.get();
+    }
+
     @Transactional(readOnly = true)
     public ExcavationTripMetrics compute(ExcavationReportTrip t) {
         return compute(t, new Cache());

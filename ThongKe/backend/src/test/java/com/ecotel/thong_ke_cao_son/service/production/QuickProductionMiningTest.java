@@ -28,6 +28,11 @@ class QuickProductionMiningTest {
     private final ExcavationTripMetricsService metrics = mock(ExcavationTripMetricsService.class);
     private final QuickProductionService service = new QuickProductionService(null, null, null, null, null, metrics);
 
+    {
+        // inReadTransaction chỉ bọc giao dịch — ở test chạy thẳng công việc
+        when(metrics.inReadTransaction(any())).thenAnswer(i -> ((java.util.function.Supplier<?>) i.getArgument(0)).get());
+    }
+
     private static ExcavationReportTrip trip(long id, int shift, String excavator, String vehicle, int trips) {
         Shift s = new Shift();
         s.setName(shift);
