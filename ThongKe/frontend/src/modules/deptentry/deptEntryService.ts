@@ -65,7 +65,7 @@ export async function deleteEntries(slug: string, ids: number[]): Promise<number
 export const entryIdOfRow = (rowId: string): number => Number(String(rowId).replace(/^e_/, ""));
 
 /** Cột đầu của file Excel: mã dòng nhập. Có mã = Tải lên CẬP NHẬT dòng đó; để trống = THÊM MỚI (như "Mã chuyến" của Khai thác). */
-export const ID_HEADER = "Mã dòng";
+export const ID_HEADER = "Mã chuyến";
 
 // ── Tải xuống Excel ───────────────────────────────────────────────────────────────────────────────────────────
 export interface ExportResult {
@@ -113,7 +113,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
   }
   const total = rows.length;
 
-  const columns: XlsxColumn[] = [{ header: ID_HEADER, width: 11, kind: "number", required: false, hint: "Có mã = Tải lên cập nhật dòng này; để trống = thêm mới. Đừng sửa mã." }, ...cols.map((c) => {
+  const columns: XlsxColumn[] = [{ header: ID_HEADER, width: 11, kind: "number", required: false, hidden: true, locked: true, hint: "Có mã = Tải lên cập nhật dòng này; để trống = thêm mới. Đừng sửa mã." }, ...cols.map((c) => {
     const col: XlsxColumn = {
       header: c.label,
       width: Math.max(c.label.length + 4, Math.round(c.w / 7)),
@@ -139,7 +139,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
     [`HƯỚNG DẪN NHẬP ${config.name.toUpperCase()}`],
     [],
     ["Cột", "Bắt buộc", "Ghi chú"],
-    [ID_HEADER, "Không", "Có mã = cập nhật dòng đã nhập; để trống = thêm dòng mới. Đừng sửa mã."],
+    [ID_HEADER, "Không", "Cột ẨN: có mã = cập nhật dòng đã nhập; để trống = thêm dòng mới. Đừng sửa mã."],
     ...cols.map((c) => [
       c.label,
       c.req ? "Có" : "Không",
@@ -148,7 +148,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
     [],
     ["Lưu ý:"],
     ["- Giữ nguyên dòng tiêu đề, không đổi tên cột. Tiêu đề màu cam là cột bắt buộc."],
-    ["- Tải lên: dòng CÓ cột Mã dòng thì CẬP NHẬT dòng đó, dòng để trống Mã dòng thì THÊM MỚI. Dòng bị bỏ khỏi file không bị xoá."],
+    ["- Tải lên: dòng CÓ cột Mã chuyến thì CẬP NHẬT dòng đó, dòng để trống Mã chuyến thì THÊM MỚI. Dòng bị bỏ khỏi file không bị xoá."],
     ["- Có dòng lỗi thì hệ thống báo đúng số dòng và KHÔNG lưu dòng nào — sửa file rồi tải lên lại."],
   ];
   await downloadWorkbook(fileName, [{ name: "DuLieu", columns, rows, spareRows: 200, freezeCols: 5 }], guide);
@@ -161,7 +161,7 @@ export interface ImportResult {
   rows: number;
   /** số dòng đã lưu (thêm mới) */
   created: number;
-  /** số dòng đã cập nhật (dòng có cột Mã dòng) */
+  /** số dòng đã cập nhật (dòng có cột Mã chuyến) */
   updated?: number;
   /** lỗi từng dòng (không lưu gì) hoặc thông báo lỗi lô lưu */
   errors: string[];
@@ -184,7 +184,7 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   }
   const items: { line: number; id?: number; payload: DeptPayload; row: DeptRow; rowConfig: EntryConfig }[] = [];
   const errors: string[] = [];
-  const idKey = raw.length ? Object.keys(raw[0]).find((h) => normHeader(h) === normHeader(ID_HEADER)) : undefined;
+  const idKey = raw.length ? Object.keys(raw[0]).find((h) => normHeader(h) === normHeader(ID_HEADER) || normHeader(h) === normHeader("Mã dòng") /* file tải xuống trước 2026-12-10 */) : undefined;
   const seenIds = new Set<number>();
   raw.forEach((rec, i) => {
     const { row: raw0, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
@@ -207,11 +207,11 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
     if (idText !== "") {
       id = Number(idText);
       if (!Number.isInteger(id) || id <= 0) {
-        errors.push(`Dòng ${line}: Mã dòng «${idText}» không hợp lệ (để trống nếu là dòng mới)`);
+        errors.push(`Dòng ${line}: Mã chuyến «${idText}» không hợp lệ (để trống nếu là dòng mới)`);
         return;
       }
       if (seenIds.has(id)) {
-        errors.push(`Dòng ${line}: Mã dòng ${id} bị lặp trong file`);
+        errors.push(`Dòng ${line}: Mã chuyến ${id} bị lặp trong file`);
         return;
       }
       seenIds.add(id);
@@ -256,7 +256,7 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   } catch (err) {
     return { rows: filled, created, updated, errors: [`Lưu thất bại sau ${created}/${fresh.length} dòng mới (các dòng sau dòng ${fresh[created]?.line ?? "?"} chưa lưu — đừng tải lại cả file): ${errMsg(err)}`] };
   }
-  // dòng có Mã dòng → cập nhật từng dòng (song song 10 dòng một lượt); lỗi từng dòng được gom lại, các dòng khác vẫn lưu
+  // dòng có Mã chuyến → cập nhật từng dòng (song song 10 dòng một lượt); lỗi từng dòng được gom lại, các dòng khác vẫn lưu
   const updateErrors: string[] = [];
   for (const part of chunk(existing, 10)) {
     await Promise.all(
@@ -265,7 +265,7 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
           await updateEntry(config.slug, x.id as number, x.payload);
           updated++;
         } catch (err) {
-          updateErrors.push(`Dòng ${x.line}: không cập nhật được Mã dòng ${x.id} — ${errMsg(err)}`);
+          updateErrors.push(`Dòng ${x.line}: không cập nhật được Mã chuyến ${x.id} — ${errMsg(err)}`);
         }
       }),
     );
