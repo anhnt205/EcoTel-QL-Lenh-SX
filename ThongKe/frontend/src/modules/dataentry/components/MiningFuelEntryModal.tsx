@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, Fuel, Plus, Trash2, X } from "lucide-react";
+import { Fuel, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { ThHead } from "@/components/table/ThHead";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns, type ToggleCol } from "@/modules/dataentry/components/FlatColumnToggle";
 import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, useFlatColumnWidths, useFlatRowDensity } from "@/modules/dataentry/components/FlatTableLayout";
@@ -151,6 +154,26 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
       return next;
     });
 
+  /** Sao chép NGANG (2026-12-10): chép nội dung MỘT dòng sang các dòng khác theo số dòng ("3", "3-5", "2,4,7"); số dòng vượt bảng thì tự thêm dòng. */
+  const copyRowTo = (key: number, spec: string) => {
+    const at = rows.findIndex((r) => r.key === key);
+    if (at < 0) return;
+    const parsed = parseRowSpec(spec, at + 1, 2000);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const max = Math.max(...parsed.targets);
+    setRows((p) => {
+      const next = p.map((r) => ({ ...r }));
+      while (next.length < max) next.push(blank());
+      const src = next[at];
+      for (const n of parsed.targets) {
+        const { key: _k, ...keep } = src;
+        Object.assign(next[n - 1], keep);
+      }
+      return next;
+    });
+    toast.success(`Đã chép dòng ${at + 1} sang ${parsed.targets.length} dòng.`);
+  };
+
   const lookups = useMemo(() => {
     const shiftId = (v: string) => {
       const k = v.trim().toLowerCase().replace(/^ca\s+/, "");
@@ -275,16 +298,17 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
                 {cols.map((c) => (
                   <th key={c.key} className={`${th} relative ${c.auto ? "bg-gray-200/70 dark:bg-gray-700" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
                     <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
-                    {c.label}{c.req ? " *" : ""}
-                    {c.fill && (
-                      <ColumnFillMenu
-                        label={c.label}
-                        onFill={() => fillColumn(c.key)}
-                        copyTargets={c.copyTo?.filter((k) => k !== c.key && cols.some((x) => x.key === k)).map((k) => ({ key: k, label: colLabel(k) }))}
-                        onCopyTo={(k) => copyColumn(c.key, k)}
-                      />
-                    )}
-                    {fh(c.key, c.label)}
+                    <ThHead label={<>{c.label}{c.req ? " *" : ""}</>}>
+                      {c.fill && (
+                        <ColumnFillMenu
+                          label={c.label}
+                          onFill={() => fillColumn(c.key)}
+                          copyTargets={c.copyTo?.filter((k) => k !== c.key && cols.some((x) => x.key === k)).map((k) => ({ key: k, label: colLabel(k) }))}
+                          onCopyTo={(k) => copyColumn(c.key, k)}
+                        />
+                      )}
+                      {fh(c.key, c.label)}
+                    </ThHead>
                   </th>
                 ))}
               </tr>
@@ -296,9 +320,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
                   {/* nút dòng ngay sau STT (giống biểu Vận tải/Khai thác): nhân đôi dòng + xoá dòng */}
                   <td className={`${td} text-center`}>
                     <div className="flex items-center justify-center gap-1">
-                      <button type="button" title="Nhân đôi dòng (thêm dòng mới bên dưới, chép nội dung)" onClick={() => copyRow(r.key)} className="rounded p-1 text-blue-700 hover:bg-blue-100">
-                        <Copy className="h-3.5 w-3.5" />
-                      </button>
+                      <RowCopyMenu rowNo={i + 1} onDuplicate={() => copyRow(r.key)} onCopyTo={(spec) => copyRowTo(r.key, spec)} />
                       <button type="button" title="Xoá dòng" onClick={() => setRows((p) => (p.length <= 1 ? [blank()] : p.filter((x) => x.key !== r.key)))} className="rounded p-1 text-red-600 hover:bg-red-50">
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
