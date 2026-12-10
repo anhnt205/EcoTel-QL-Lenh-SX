@@ -29,8 +29,8 @@ export interface DashRow {
   vtFuelDat?: number | null;
   ktThanTon?: number | null;
   ktDatM3?: number | null;
-  /** Tkm của các chuyến có NL lĩnh — mẫu số của Nhiên liệu bình quân (lít/1000Tkm) */
-  vtTkm?: number | null;
+  /** Tkm của các chuyến THAN có NL lĩnh — mẫu số của Nhiên liệu bình quân (than) = L/1000Tkm */
+  vtTkmThan?: number | null;
 }
 type ProductionReportRow = DashRow;
 export interface DashMetric {
@@ -64,8 +64,9 @@ export const DASH_METRICS: DashMetric[] = [
   { key: "trips", label: "Số chuyến", short: "Số chuyến", unit: "chuyến", scale: 0, value: (r) => num(r.tripCount) },
   // 2026-12-09: Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ; NL bình quân = NL theo ĐM ÷ tấn (chuyến Than) / ÷ m³ (chuyến Đất)
   { key: "kmAvg", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
-  // 2026-12-10 (chủ dự án: "dòng nhiên liệu bình quân để L/1000Tkm; công thức tổng nhiên liệu / Tkm trong bảng nhập liệu vận tải"): thay 2 thẻ lít/tấn, lít/m³
-  { key: "fuelTkm", label: "Nhiên liệu bình quân", short: "NL bình quân", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan) + num(r.vtFuelDat), den: (r) => num(r.vtTkm), perUnit: 1000 },
+  // 2026-12-10 (chủ dự án): Than = L/1000Tkm (NL lĩnh ÷ Tkm bảng nhập liệu vận tải × 1000), Đất = lít/100m³ (NL lĩnh ÷ m³ × 100) — "chia thêm 1000 và 100"
+  { key: "fuelTkm", label: "Nhiên liệu bình quân (than)", short: "NL bình quân (than)", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan), den: (r) => num(r.vtTkmThan), perUnit: 1000 },
+  { key: "fuelM3", label: "Nhiên liệu bình quân (đất)", short: "NL bình quân (đất)", unit: "L/100m³", scale: 2, value: (r) => num(r.vtFuelDat), den: (r) => num(r.vtM3Dat), perUnit: 100 },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */

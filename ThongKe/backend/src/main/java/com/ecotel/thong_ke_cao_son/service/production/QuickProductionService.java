@@ -141,7 +141,7 @@ public class QuickProductionService {
                           BigDecimal totalTon, BigDecimal totalTkm, BigDecimal totalKmTransport,
                           BigDecimal fuelBaseConsumption, int kmTripCount, BigDecimal vtTonThan, BigDecimal vtFuelThan,
                           BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
-                          BigDecimal vtTkm) {}
+                          BigDecimal vtTkmThan) {}
 
     public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
 
@@ -211,10 +211,9 @@ public class QuickProductionService {
             if (received != null && row.kind() != null) {
                 BigDecimal share = BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
                         .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(t.getTransportReport(), 1L), 1L)), 6, java.math.RoundingMode.HALF_UP);
-                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); }
+                // 2026-12-10 (chủ dự án): Than = L/1000Tkm (NL lĩnh ÷ Tkm của chuyến Than có NL lĩnh × 1000); Đất = lít/100m³ (NL lĩnh ÷ m³ × 100)
+                if ("THAN".equals(row.kind())) { add(s, 5, row.ton()); add(s, 6, share); add(s, 9, row.tkm()); }
                 else { add(s, 7, row.m3()); add(s, 8, share); }
-                // 2026-12-10 (chủ dự án: "nhiên liệu bình quân L/1000Tkm = tổng nhiên liệu / Tkm trong bảng nhập liệu vận tải"): Tkm của đúng các chuyến có NL lĩnh
-                add(s, 9, row.tkm());
             }
             if (t.getTotalRouteDistanceKm() != null && row.trips() != null) kmTrips.merge(key, row.trips(), Integer::sum);
             tripCounts.merge(key, row.trips() != null ? row.trips() : 0, Integer::sum);

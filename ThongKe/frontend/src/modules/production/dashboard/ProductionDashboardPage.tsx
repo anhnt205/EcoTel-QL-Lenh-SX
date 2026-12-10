@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Sun, Moon, type LucideIcon } from "lucide-react";
+import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Droplets, Sun, Moon, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { cn } from "@/lib/utils";
@@ -44,6 +44,7 @@ const METRIC_STYLE: Record<string, { light: string; dark: string; icon: LucideIc
   trips: { light: "#eda100", dark: "#c98500", icon: Hash },
   kmAvg: { light: "#e87ba4", dark: "#d55181", icon: Route },
   fuelTkm: { light: "#6250d6", dark: "#9085e9", icon: Fuel },
+  fuelM3: { light: "#2aa3c4", dark: "#3bb5d6", icon: Droplets },
 };
 
 const THEME_KEY = "tk.dashboard.theme";
