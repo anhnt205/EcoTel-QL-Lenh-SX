@@ -39,13 +39,14 @@ const MODULES = [
   m("tk-entry-mining", "Nhập liệu Khai thác", G_TK_ENTRY, ADM_DISP, ["excavation-reports"]),
   m("tk-entry-transport", "Nhập liệu Vận tải", G_TK_ENTRY, ADM_DISP, ["transport-reports"]),
   m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", G_TK_ENTRY, ADM_DISP, ["entry-sang-tuyen"]),
-  m("tk-entry-drilling", "Nhập liệu Khoan", G_TK_ENTRY, ADM_DISP, ["entry-khoan"]),
+  m("tk-entry-drilling", "Nhập liệu Công trường Khoan", G_TK_ENTRY, ADM_DISP, ["entry-khoan"]),
   m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", G_TK_ENTRY, ADM_DISP, ["entry-co-khi"]),
   m("tk-reconciliation", "Đối chiếu", G_TK_ENTRY, ADM_DISP, ["reconciliation"]),
   m("tk-fuel-norm", "Định mức nhiên liệu", G_TK_ENTRY, ADM_DISP, ["matrix-catalogs"]),
   m("tk-survey", "Áp Trắc Địa", G_TK_ENTRY, ADM_DISP, ["production"]),
   m("tk-stat-report", "Sản lượng thống kê (tính sản lượng, chốt kỳ)", G_TK_ENTRY, ADM_DISP, ["production", "report-periods"]),
   m("tk-trip-report", "Báo chuyến", G_TK_ENTRY, ADM_DISP, ["reconciliation"]),
+  m("tk-report-heads", "Báo cáo (đầu báo cáo)", G_TK_ENTRY, ADM_DISP, ["report-heads"]),
 
   // --- Danh mục: Vật liệu, hàng hoá ---
   m("tk-cargo-types", "Chủng loại hàng", G_MATERIAL, ADM_DISP, ["cargo-types"]),
@@ -101,7 +102,8 @@ const MODULES = [
   m("tk-fuel-bsnl-factors", "Hệ số BSNL", G_OTHER, ADM_DISP, ["fuel-bsnl-factors"]),
   m("tk-report-periods", "Kỳ báo cáo", G_SYSTEM, ADM_DISP, ["report-periods"]),
   m("tk-model-periods", "Mô hình", G_OTHER, ADM_DISP, ["model-periods"]),
-  m("tk-matrix-996", "Năng suất xe (996)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
+  m("tk-matrix-996", "Năng suất xe (3305)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
+  m("tk-matrix-966", "Năng suất xe (966)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
   m("tk-matrix-nldm", "HS điều chỉnh NLĐM", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
   m("tk-density", "Tỷ trọng", G_OTHER, ADM_DISP, ["density-parameters"]),
   m("tk-attrs-vehicle", "Thuộc tính sản lượng — Xe", G_OTHER, ADM_DISP, ["device-production-attributes"]),
@@ -144,7 +146,7 @@ const TK_RESOURCES = [
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
-  "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients",
+  "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "report-heads",
 ];
 
 const isTkModule = (key) => key.startsWith("tk-");

@@ -73,10 +73,10 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     // 2026-12-09: các màn Nhập liệu gom vào MỘT menu "Nhập liệu sản lượng"
     expect(TK_ENTRY_MENU_LABEL).toBe("Nhập liệu sản lượng");
     expect(TK_ENTRY_ITEMS.map((i) => i.text)).toEqual([
-      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Khoan", "Nhập liệu Cơ khí cầu đường",
+      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
-    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
+    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng", "Báo cáo"]);
   });
 
   test("bố cục nhóm/thứ tự chốt 2026-11-09: 6 nhóm theo thứ tự, không còn nhóm tạm gom", () => {
@@ -95,14 +95,14 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     ]);
     expect(texts("Vị trí")).toEqual(["Nơi nhận tải / Vị trí xuất", "Nơi dỡ tải / Vị trí nhập", "Nơi chất tải", "Vị trí khoan", "Khu vực xúc", "Nhóm vỉa", "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập"]);
     expect(texts("Thiết bị")).toEqual([
-      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe", "Định mức nhiên liệu",
+      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
     expect(texts("Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
     expect(texts("Đơn vị")).toEqual([
       "Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn", "Ca làm việc", "Kỳ báo cáo",
     ]);
     expect(texts("Danh mục khác")).toEqual([
-      "Hệ số điều chỉnh", "Hệ số Than TKE trừ đá / KCS", "Hệ số đá thải", "Hệ số xít", "Hệ số tách bùn theo xe", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
+      "Hệ số điều chỉnh", "Hệ số Than TKE trừ đá / KCS", "Hệ số đá thải", "Hệ số xít", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
       "Hệ số ĐMNL theo cải tạo ben", "Hệ số Than (CN-NK)", "Hệ số BSNL", "Hệ số điều chỉnh DMNL", "Hậu tố",
     ]);
   });

@@ -49,7 +49,7 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
   { text: "Nhập liệu Khai thác", to: "/nhap-lieu/khai-thac", module: "tk-entry-mining" },
   { text: "Nhập liệu Vận tải", to: "/nhap-lieu/van-tai", module: "tk-entry-transport" },
   { text: "Nhập liệu Sàng tuyển tiêu thụ", to: "/nhap-lieu/sang-tuyen-tieu-thu", module: "tk-entry-screening" },
-  { text: "Nhập liệu Khoan", to: "/nhap-lieu/khoan", module: "tk-entry-drilling" },
+  { text: "Nhập liệu Công trường Khoan", to: "/nhap-lieu/khoan", module: "tk-entry-drilling" },
   { text: "Nhập liệu Cơ khí cầu đường", to: "/nhap-lieu/co-khi-cau-duong", module: "tk-entry-mechanical" },
   // "Định mức nhiên liệu" và "Áp Trắc địa" nay nằm TRONG menu Danh mục (nhóm Thiết bị / Số Trắc địa) — chủ dự án chốt 2026-11-09.
   { text: "Đối chiếu", to: "/nhap-lieu/doi-chieu", module: "tk-reconciliation" },
@@ -61,6 +61,8 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
     route: "/thong-ke-san-luong",
     anyModule: ["tk-stat-report", "tk-trip-report"],
   },
+  // 2026-12-11 (chủ dự án: "Tạo menu Báo cáo cho tôi, để tôi tạo các đầu báo cáo")
+  { text: "Báo cáo", to: "/bao-cao/dau-bao-cao", module: "tk-report-heads" },
 ];
 
 // Nhóm "Danh mục" của Thống kê — danh mục gốc dùng chung, Điều phối chỉ giữ bản sao chỉ-đọc.
@@ -105,7 +107,8 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Chủng loại máy xúc", to: "/danh-muc/chung-loai-may-xuc", module: "tk-excavator-types" },
       { text: "Hạng xe/máy", to: "/danh-muc/hang-xe", module: "tk-vehicle-ranks" },
       { text: "Nhóm hạng xe/máy", to: "/danh-muc/nhom-hang-xe", module: "tk-vehicle-rank-groups" },
-      { text: "Năng suất xe", to: "/danh-muc/nang-suat-xe", module: "tk-matrix-996" },
+      { text: "Năng suất xe (3305)", to: "/danh-muc/nang-suat-xe", module: "tk-matrix-996" },
+      { text: "Năng suất xe (966)", to: "/danh-muc/nang-suat-xe-966", module: "tk-matrix-966" },
       { text: "Định mức nhiên liệu", to: "/danh-muc/dinh-muc-nhien-lieu", module: "tk-fuel-norm" },
     ],
   },
@@ -124,7 +127,6 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Hệ số Than TKE trừ đá / KCS", to: "/danh-muc/he-so-than", module: "tk-coal-coefficients" },
       { text: "Hệ số đá thải", to: "/danh-muc/he-so-da-thai", module: "tk-waste-rock-coefficients" },
       { text: "Hệ số xít", to: "/danh-muc/he-so-xit", module: "tk-xit-coefficients" },
-      { text: "Hệ số tách bùn theo xe", to: "/danh-muc/he-so-tach-bun", module: "tk-mud-split-coefficients" },
       { text: "Định mức ca theo máy xúc", to: "/danh-muc/dinh-muc-ca", module: "tk-shift-norms" },
       { text: "Hệ số tấn DDLT", to: "/danh-muc/he-so-tan-ddlt", module: "tk-ddlt-coefficients" },
       { text: "Hệ số ĐMNL theo mùa", to: "/danh-muc/he-so-dmnl-mua", module: "tk-fuel-season-factors" },
