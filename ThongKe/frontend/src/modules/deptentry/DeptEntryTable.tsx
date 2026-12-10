@@ -73,11 +73,6 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
   ];
 }
 
-const groupLine = (r: GridRowOut, field: string) => {
-  const c = r.cells ?? {};
-  return `${c.day}/${c.month}/${c.year} — Ca ${c.shift} — ${c[field] || "Chưa chọn máy"}`;
-};
-
 interface Props {
   config: EntryConfig;
   /** trang đang xem (mỗi dòng có `cells` do máy chủ tính) */
@@ -89,8 +84,12 @@ interface Props {
 const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server }) => {
   // ẩn/hiện cột nhớ theo máy; ẩn sẵn các trường `defaultHidden` của cấu hình
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(
-    `tk.table.DeptEntryTable.${config.storeKey ?? config.slug}.columns.v1`,
-    Object.fromEntries(defaultHiddenKeys(config).map((k) => [k, false])),
+    `tk.table.DeptEntryTable.${config.storeKey ?? config.slug}.columns.${config.sheet ? "v2" : "v1"}`,
+    Object.fromEntries(
+      defaultHiddenKeys(config)
+        .filter((k) => !config.fields.find((f) => f.key === k)?.listVisible)
+        .map((k) => [k, false]),
+    ),
   );
   // dựng MỘT lần — không phụ thuộc tập chọn (docs/PERFORMANCE_CONVENTIONS.md mục 15)
   const columns = React.useMemo(() => getDeptColumns(config, selection), [config, selection]);
@@ -170,16 +169,8 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
           <TableBody>
             {table.getRowModel().rows?.length ? (
               // dòng GHI NHỚ — chọn dòng chỉ vẽ lại ô tick; màu dòng đã chọn bằng CSS (tk-skin.css :has(:checked))
-              table.getRowModel().rows.map((row, idx, all) => (
+              table.getRowModel().rows.map((row, idx) => (
                 <React.Fragment key={row.id}>
-                {/* bảng ca: dòng nhóm "ngày — ca — chủng loại máy" khi đổi nhóm */}
-                {config.sheet && (idx === 0 || groupLine(all[idx - 1].original, config.sheet.groupField) !== groupLine(row.original, config.sheet.groupField)) && (
-                  <TableRow className="bg-amber-50/60 hover:bg-amber-50/60 dark:bg-gray-900">
-                    <TableCell colSpan={table.getVisibleLeafColumns().length} className="px-2 py-1 font-bold">
-                      {groupLine(row.original, config.sheet.groupField)}
-                    </TableCell>
-                  </TableRow>
-                )}
                 <MemoTableRow
                   row={row}
                   sizing={table.getState().columnSizing}

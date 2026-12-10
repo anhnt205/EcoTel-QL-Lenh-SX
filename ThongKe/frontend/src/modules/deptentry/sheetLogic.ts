@@ -173,14 +173,23 @@ export const machineKey = (v: string) =>
     .replace(/(^|\D)0+(?=\d)/g, "$1")
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
+/** Ca (và ngày) của một khối trong biểu: đọc từ tiêu đề "Ca 1, Ngày 01 tháng 12 năm 2026". */
+export interface SheetWhen {
+  shift: string;
+  day?: string;
+  month?: string;
+  year?: string;
+}
+
 export interface SheetPaste {
-  /** dòng có tên máy khớp danh mục: máy + các ô ĐỨNG SAU cột tên máy */
-  lines: { machine: SheetMachine; cells: string[] }[];
+  /** dòng có tên máy khớp danh mục: máy + các ô ĐỨNG SAU cột tên máy + ca của khối chứa dòng */
+  lines: { machine: SheetMachine; cells: string[]; when: SheetWhen | null }[];
   /** tên máy trên dòng có STT mà danh mục không có */
   unknown: string[];
-  /** "Ca 1, Ngày 01 tháng 12 năm 2026" nếu chép kèm tiêu đề biểu */
-  when: { shift: string; day: string; month: string; year: string } | null;
 }
+
+const TITLE = /ca\s*(\d)\D{0,6}ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i;
+const whenKey = (w: SheetWhen | null) => (w ? `${w.shift}|${w.day ?? ""}|${w.month ?? ""}|${w.year ?? ""}` : "");
 
 /** Đọc khối dán có cột Tên thiết bị; không dòng nào khớp máy → null (dán theo vị trí ô như thường). */
 export function readSheetPaste(grid: string[][], machines: SheetMachine[]): SheetPaste | null {
@@ -192,24 +201,36 @@ export function readSheetPaste(grid: string[][], machines: SheetMachine[]): Shee
   }
   if (!hits.size) return null;
   const nameCol = [...hits].sort((a, b) => b[1] - a[1])[0][0];
-  const out: SheetPaste = { lines: [], unknown: [], when: null };
+  const out: SheetPaste = { lines: [], unknown: [] };
+  let when: SheetWhen | null = null;
   for (const line of grid) {
     for (const c of line) {
-      const w = /ca\s*(\d)\D{0,6}ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(\d{4})/i.exec(c.normalize("NFC"));
-      if (w) out.when = { shift: w[1], day: String(Number(w[2])), month: String(Number(w[3])), year: w[4] };
+      const w = TITLE.exec(c.normalize("NFC"));
+      if (w) when = { shift: w[1], day: String(Number(w[2])), month: String(Number(w[3])), year: w[4] };
     }
     const name = line[nameCol] ?? "";
     const machine = name ? byKey.get(machineKey(name)) : undefined;
-    if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1) });
+    if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1), when });
     else if (name && (nameCol > 0 ? /^\d+$/.test(line[nameCol - 1] ?? "") : /\d/.test(name))) out.unknown.push(name);
+  }
+  // chép cả ngày mà không kèm tiêu đề: quá nửa số máy lặp lại → lần xuất hiện thứ k là Ca k
+  if (!out.lines.some((l) => l.when)) {
+    const seen = new Map<string, number>();
+    const nth = out.lines.map((l) => {
+      const n = (seen.get(l.machine.value) ?? 0) + 1;
+      seen.set(l.machine.value, n);
+      return n;
+    });
+    const repeated = [...seen.values()].filter((n) => n > 1).length;
+    if (repeated * 2 > seen.size && Math.max(...nth) <= 3) out.lines.forEach((l, i) => (l.when = { shift: String(nth[i]) }));
   }
   return out;
 }
 
 /**
  * Đổ khối dán vào bảng THEO TÊN MÁY (không theo vị trí): dòng của máy nào nhận số của máy đó; máy xuất hiện thêm lần nữa (khoan hai
- * vị trí) hoặc chưa có trong bảng → thêm dòng ngay trong nhóm của nó. Dòng nhóm / TỔNG / tiêu đề bị bỏ qua; ô trống giữ số cũ.
- * Cột tự tính (so sánh %, NL ĐM, CL) không lấy từ Excel.
+ * vị trí, hoặc ca khác trong cùng ngày) hoặc chưa có trong bảng → thêm dòng. Dòng nhóm / TỔNG / tiêu đề bị bỏ qua; ô trống giữ số
+ * cũ. Cột tự tính (so sánh %, NL ĐM, CL) không lấy từ Excel.
  */
 export function applySheetPaste(
   config: EntryConfig,
@@ -223,25 +244,33 @@ export function applySheetPaste(
   const after = keys.slice(keys.indexOf(s.machineField) + 1);
   const next = rows.filter((r) => !isBlankRow(config, r)).map((r) => ({ ...r }));
   const used = new Set<string>();
-  for (const { machine, cells } of paste.lines) {
-    let row = next.find((r) => !used.has(r._id) && machineKey(r[s.machineField] ?? "") === machineKey(machine.value));
+  const blocks = [...new Set(paste.lines.map((l) => whenKey(l.when)))];
+  const firstWhen = paste.lines.find((l) => l.when)?.when ?? null;
+  for (const { machine, cells, when } of paste.lines) {
+    const first = whenKey(when) === blocks[0];
+    const same = next.filter((r) => !used.has(r._id) && machineKey(r[s.machineField] ?? "") === machineKey(machine.value));
+    let row = (when ? same.find((r) => r.shift === when.shift) : undefined) ?? same.find((r) => first || !r.shift);
     if (!row) {
       row = machineRow(config, machine, base);
       let at = next.length;
-      for (let i = next.length - 1; i >= 0; i--)
-        if ((next[i][s.groupField] ?? "") === machine.group) {
-          at = i + 1;
-          break;
-        }
+      // khối đầu: chèn ngay trong nhóm của máy; khối ca sau: nối xuống cuối, giữ đúng thứ tự trong Excel
+      if (first)
+        for (let i = next.length - 1; i >= 0; i--)
+          if ((next[i][s.groupField] ?? "") === machine.group) {
+            at = i + 1;
+            break;
+          }
       next.splice(at, 0, row);
     }
     used.add(row._id);
     cells.slice(0, after.length).forEach((v, j) => {
       if (v !== "") Object.assign(row!, patch(after[j], v));
     });
+    if (when) Object.assign(row, when);
   }
-  const w = paste.when;
-  return w ? next.map((r) => ({ ...r, shift: w.shift, day: w.day, month: w.month, year: w.year })) : next;
+  if (!firstWhen) return next;
+  // một khối = cả bảng cùng ca/ngày; nhiều khối thì chỉ điền cho dòng còn trống ca
+  return next.map((r) => (blocks.length === 1 || (!used.has(r._id) && !r.shift) ? { ...r, ...firstWhen } : r));
 }
 
 /**

@@ -63,6 +63,8 @@ export interface EntryField {
   /** tiêu đề NHÓM hai tầng: các cột liền nhau cùng `group` nằm dưới một ô chung, tầng dưới ghi `short` (tên đầy đủ vẫn dùng ở Excel, lọc, báo lỗi) */
   group?: string;
   short?: string;
+  /** ẩn ở biểu nhập (defaultHidden) nhưng HIỆN ở bảng danh sách để lọc */
+  listVisible?: boolean;
   /** Ô TỰ TÍNH TRÊN MÁY NGƯỜI DÙNG (chỉ đọc): percent = a/b×100; minus = a−b; factor = a × hệ số của chủng loại ở ô `type` */
   formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string };
 }
@@ -208,7 +210,7 @@ export const KHOAN_CONFIG: EntryConfig = {
   },
   // 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
   fields: [
-    { key: "machineType", label: "Chủng loại máy", type: "text", width: 160, defaultHidden: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
+    { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
     { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
     { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
     { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },

@@ -391,7 +391,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
         return pastePatch(c, c.kind === "num" && v === "-" ? "0" : v, ctx, c.opts); // "-" = số 0 theo định dạng kế toán của Excel
       };
       setRows((prev) => applySheetPaste(config, prev, paste, patch, inherit(prev[prev.length - 1])));
-      toast.success(`Đã dán số liệu của ${paste.lines.length} máy theo tên thiết bị.`);
+      const shiftCount = new Set(paste.lines.map((l) => l.when?.shift).filter(Boolean)).size;
+      toast.success(`Đã dán ${paste.lines.length} dòng máy theo tên thiết bị${shiftCount > 1 ? ` (${shiftCount} ca)` : ""}.`);
       if (paste.unknown.length) toast.error(`Máy không có trong danh mục (đã bỏ qua): ${paste.unknown.join(", ")}`);
       return true;
     }
@@ -600,6 +601,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   );
   const titles = sheet ? groupTitles(rows.map((r) => r[sheet.groupField] ?? "")) : null;
   const totals = sheet ? totalsOf(rows, sheet.totals) : null;
+  // dán cả ngày: nhiều ca trong một bảng → dòng nhóm ghi thêm Ca
+  const shiftsInSheet = sheet ? new Set(rows.map((r) => r.shift).filter(Boolean)).size : 0;
   const noFactor = sheet && ready ? [...new Set(rows.map((r) => r[sheet.groupField] ?? "").filter((g) => g && !ctx.factors?.has(g.toLowerCase())))] : [];
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
@@ -684,8 +687,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               </label>
               <label className="flex items-center gap-1.5 font-semibold">
                 Ca (cả bảng)
-                <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={rows[0]?.shift ?? ""} onChange={(e) => setAllShift(e.target.value)}>
-                  <option value="">— chọn ca —</option>
+                <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={shiftsInSheet > 1 ? "" : (rows[0]?.shift ?? "")} onChange={(e) => setAllShift(e.target.value)}>
+                  <option value="">{shiftsInSheet > 1 ? "— nhiều ca —" : "— chọn ca —"}</option>
                   {ctx.shifts.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -753,12 +756,13 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   {shownIdx.slice(win.start, win.end).map((i) => {
                     const r = rows[i];
                     const group = sheet ? (r[sheet.groupField] ?? "") : "";
-                    const newGroup = !!sheet && (i === 0 || (rows[i - 1][sheet.groupField] ?? "") !== group);
+                    const newGroup = !!sheet && (i === 0 || (rows[i - 1][sheet.groupField] ?? "") !== group || rows[i - 1].shift !== r.shift);
                     return (
                       <React.Fragment key={r._id}>
                       {newGroup && (
                         <tr className="bg-amber-50/60 dark:bg-gray-900">
                           <td colSpan={cols.length + 2} className={`${bd} px-2 py-1 font-bold`}>
+                            {shiftsInSheet > 1 && r.shift ? `Ca ${r.shift} — ` : ""}
                             {titles?.get(group)}
                           </td>
                         </tr>

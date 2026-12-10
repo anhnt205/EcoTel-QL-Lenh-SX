@@ -88,6 +88,21 @@ describe("bảng ca Công trường Khoan", () => {
     expect(machineKey("CBW 9")).not.toBe(machineKey("CBW 19"));
   });
 
+  it("dán cả ngày 3 ca: mỗi khối một ca, không lẫn dòng", () => {
+    const rows = sheetRows(KHOAN_CONFIG, [], machines, { year: "2026", month: "12", day: "11" }, types);
+    const block = (ca: number) => [`Ca ${ca}, Ngày 01 tháng 12 năm 2026`, "A\tKhoan điện", `1\tCBW 9\t\t\t60\t${ca}0`, `2\tCBW 10\t\t\t60\t${ca}1`];
+    const day = [1, 2, 3].flatMap(block).join("\n");
+    const out = applySheetPaste(KHOAN_CONFIG, rows, readSheetPaste(parseClipboardGrid(day), machines)!, (key, v) => ({ [key]: v }), {});
+    const pick = (ca: string) => out.filter((r) => r.shift === ca && r.meters).map((r) => [r.drillName.split(" - ")[0], r.meters, r.day]);
+    expect(pick("1")).toEqual([["CBW 9", "10", "1"], ["CBW 10", "11", "1"]]);
+    expect(pick("2")).toEqual([["CBW 9", "20", "1"], ["CBW 10", "21", "1"]]);
+    expect(pick("3")).toEqual([["CBW 9", "30", "1"], ["CBW 10", "31", "1"]]);
+    expect(out).toHaveLength(rows.length + 4);
+    // không kèm tiêu đề: lặp lại cả danh sách → lần thứ k là Ca k
+    const bare = readSheetPaste(parseClipboardGrid("CBW 9\t1\nCBW 10\t2\nCBW 9\t3\nCBW 10\t4"), machines)!;
+    expect(bare.lines.map((l) => l.when?.shift)).toEqual(["1", "1", "2", "2"]);
+  });
+
   it("kéo đổi dòng, đánh lại thứ tự, tổng", () => {
     const rows = sheetRows(KHOAN_CONFIG, [], machines, {}, types);
     const moved = moveRow(rows, rows[2]._id, rows[0]._id);
