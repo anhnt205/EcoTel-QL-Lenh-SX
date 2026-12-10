@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { toast } from "sonner";
 import { MonthRangePicker, splitByMonth } from "../design/MonthInput";
 import DIcon from "../design/DIcon";
@@ -736,6 +738,27 @@ export function ModelAddModal({
     setRows((prev) => prev.map((r) => ({ ...r, periods: r.periods.map(apply) })));
     toast.success(`Đã điền cả cột "${label}" theo dòng ${src + 1}.`);
   };
+  /**
+   * Sao chép NGANG (2026-12-10): chép nội dung MỘT dòng (thời gian, số xe từng chủng loại, ghi chú) sang các dòng khác theo số dòng
+   * ("3", "3-5", "2,4,7"; đếm từng khoảng thời gian như cột STT). Mã chủng loại hàng giữ nguyên.
+   */
+  const copyRowTo = (srcPeriodId: number, spec: string) => {
+    const flat = rows.flatMap((r) => r.periods);
+    const srcIdx = flat.findIndex((p) => p.id === srcPeriodId);
+    if (srcIdx < 0) return;
+    const parsed = parseRowSpec(spec, srcIdx + 1, flat.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const ids = new Set(parsed.targets.map((n) => flat[n - 1]?.id).filter((x): x is number => x != null));
+    if (ids.size === 0) return void toast.error(`Bảng chỉ có ${flat.length} dòng.`);
+    const s = flat[srcIdx];
+    setRows((prev) =>
+      prev.map((r) => ({
+        ...r,
+        periods: r.periods.map((p) => (ids.has(p.id) ? { ...p, effectiveFrom: s.effectiveFrom, effectiveTo: s.effectiveTo, note: s.note, values: { ...s.values } } : p)),
+      })),
+    );
+    toast.success(`Đã chép dòng ${srcIdx + 1} sang ${ids.size} dòng.`);
+  };
   /** Chép cả cột giá trị của một chủng loại xe sang cột của chủng loại xe khác (trên từng khoảng thời gian; đang lọc: chỉ dòng đang hiện). */
   const copyVehicleColumn = (srcKey: string, dstKey: string) => {
     setRows((prev) =>
@@ -1112,10 +1135,10 @@ export function ModelAddModal({
             <div className="modal-table-scroll entry-clean-wrap" ref={tableWrapRef}>
               <table
                 className={`entry-table entry-clean ${layout.tableClass}`}
-                style={{ tableLayout: "fixed", width: 76 + shownWidth }}
+                style={{ tableLayout: "fixed", width: (isReadOnly ? 76 : 104) + shownWidth }}
               >
                 <colgroup>
-                  <col style={{ width: 76 }} />
+                  <col style={{ width: isReadOnly ? 76 : 104 }} />
                   {modelCols.map((c) => (
                     <col key={c.key} hidden={hid(c.key)} style={{ width: layout.widthOf(c.key) }} />
                   ))}
@@ -1205,6 +1228,7 @@ export function ModelAddModal({
                               <span className="dnd-handle ghost" />
                             )}
                             <span className="entry-stt-no">{lead ? ri + 1 : ""}</span>
+                            {!isReadOnly && <RowCopyMenu rowNo={rowBase[ri] + pi + 1} onCopyTo={(spec) => copyRowTo(p.id, spec)} />}
                           </div>
                         </td>
                         <td hidden={hid("time")} {...ce("time")}>

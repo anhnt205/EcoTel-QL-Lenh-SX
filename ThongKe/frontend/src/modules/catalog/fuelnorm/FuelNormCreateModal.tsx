@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -483,6 +485,25 @@ export function FuelNormCreateModal({
     if (index < distancesRaw.length) setDistances((prev) => insertAt(prev, index + 1, prev[index] ?? ""));
     toast.success(`Đã chép dòng ${index + 1} xuống dòng ${index + 2}.`);
   };
+  /**
+   * Sao chép NGANG (2026-12-10): chép thời gian + mọi giá trị của MỘT dòng sang các dòng khác theo số dòng ("3", "3-5", "2,4,7").
+   * Cung độ và Độ dốc là khoá của dòng nên giữ nguyên.
+   */
+  const copyRowTo = (index: number, spec: string) => {
+    const src = rows[index];
+    if (!src) return;
+    const parsed = parseRowSpec(spec, index + 1, rows.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const ids = new Set(parsed.targets.map((n) => rows[n - 1]?.id).filter((x): x is number => x != null));
+    if (ids.size === 0) return void toast.error(`Bảng chỉ có ${rows.length} dòng.`);
+    setRows((prev) => prev.map((r) => (ids.has(r.id) ? { ...r, from: src.from, to: src.to } : r)));
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const id of ids) next[id] = { ...(prev[src.id] ?? {}) };
+      return next;
+    });
+    toast.success(`Đã chép dòng ${index + 1} sang ${ids.size} dòng.`);
+  };
   /** "x" dùng chung: xoá cả Cung độ lẫn Độ dốc của dòng `index`. */
   const removeRowAt = (index: number) => {
     removeAt(setDistances, index);
@@ -800,7 +821,7 @@ export function FuelNormCreateModal({
   })();
   const nDist = Math.max(1, visVals.length);
   const groupW = (g: ColumnGroup) => (visVals.length === 0 ? EMPTY_GROUP_W : visVals.reduce((s, d) => s + layout.widthOf(layoutKeyOf(g, d)), 0));
-  const tableWidth = 76 + ACT_W + layout.widthOf("distance") + layout.widthOf("slope") + groups.reduce((s, g) => s + groupW(g), 0) + ADDGROUP_W;
+  const tableWidth = 104 + ACT_W + layout.widthOf("distance") + layout.widthOf("slope") + groups.reduce((s, g) => s + groupW(g), 0) + ADDGROUP_W;
   const bodyCols = 4 + nDist * groups.length + 1;
   /** Tới dòng lỗi — dòng đang bị lọc ẩn thì bỏ lọc trước. */
   const jumpTo = (id: string) => {
@@ -919,7 +940,7 @@ export function FuelNormCreateModal({
             >
             <table className={`entry-table entry-clean vo-table vo-table-3 ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
-                <col style={{ width: 76 }} />
+                <col style={{ width: 104 }} />
                 <col style={{ width: ACT_W }} />
                 <col style={{ width: layout.widthOf("distance") }} />
                 <col style={{ width: layout.widthOf("slope") }} />
@@ -1079,6 +1100,7 @@ export function FuelNormCreateModal({
                             <span className="dnd-handle ghost" />
                           )}
                           <span className="entry-stt-no">{first ? si + 1 : ""}</span>
+                          <RowCopyMenu rowNo={si + 1} onCopyTo={(spec) => copyRowTo(si, spec)} />
                         </div>
                       </td>
                       <td style={{ textAlign: "center" }}>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -530,6 +532,32 @@ export function CatalogDesignModal({
   };
   /** Chỉ hiện menu khi bảng nhập nhiều dòng (Thêm mới / Sao chép, hoặc Sửa nhiều bản ghi). */
   const showFillMenu = !isEdit || (records?.length ?? 0) > 1;
+  /**
+   * Sao chép NGANG (2026-12-10, chủ dự án: "chưa có nút sao chép dọc ngang"): nhân đôi một dòng (dòng mới ngay dưới, là bản ghi MỚI)
+   * hoặc chép nội dung dòng sang các dòng khác theo số dòng. Ô kéo theo (derived) tự tính lại; ô bị khoá theo điều kiện bỏ qua.
+   */
+  const duplicateRow = (i: number) =>
+    setRows((prev) => {
+      const clone: Row = { ...prev[i], __k: newRowKey(), __id: "" };
+      return [...prev.slice(0, i + 1), clone, ...prev.slice(i + 1)];
+    });
+  const copyRowTo = (i: number, spec: string) => {
+    const parsed = parseRowSpec(spec, i + 1, rows.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const want = new Set(parsed.targets.filter((n) => n <= rows.length));
+    if (want.size === 0) return void toast.error(`Bảng chỉ có ${rows.length} dòng.`);
+    const src = rows[i];
+    setRows((prev) =>
+      prev.map((r, idx) => {
+        if (!want.has(idx + 1)) return r;
+        let next = r;
+        for (const f of fields) if (!f.derived && writable(next, f)) next = applyCell(next, f.key, src[f.key] ?? "");
+        return next;
+      }),
+    );
+    toast.success(`Đã chép dòng ${i + 1} sang ${want.size} dòng.`);
+  };
+  const sttW = showFillMenu ? 104 : 76;
 
   const toPayload = (row: Row) => {
     const out: Record<string, unknown> = {};
@@ -797,10 +825,10 @@ export function CatalogDesignModal({
       <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ overflow: "auto", maxHeight: "calc(100vh - 330px)" }}>
         <table
           className={`entry-table entry-clean ${layout.tableClass}`}
-          style={{ tableLayout: "fixed", width: 76 + (identFields.length > 0 ? 230 : 0) + visWidth + 43, minWidth: 0 }}
+          style={{ tableLayout: "fixed", width: sttW + (identFields.length > 0 ? 230 : 0) + visWidth + 43, minWidth: 0 }}
         >
           <colgroup>
-            <col style={{ width: 76 }} />
+            <col style={{ width: sttW }} />
             {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút xoá dòng ngay sau STT */}
             <col style={{ width: 43 }} />
             {identFields.length > 0 && <col style={{ width: 230 }} />}
@@ -846,6 +874,7 @@ export function CatalogDesignModal({
                       <DIcon name="grip" />
                     </span>
                     <span className="entry-stt-no">{i + 1}</span>
+                    {showFillMenu && <RowCopyMenu rowNo={i + 1} onDuplicate={isEdit ? undefined : () => duplicateRow(i)} onCopyTo={(spec) => copyRowTo(i, spec)} />}
                   </div>
                 </td>
                 <td style={{ textAlign: "center" }}>

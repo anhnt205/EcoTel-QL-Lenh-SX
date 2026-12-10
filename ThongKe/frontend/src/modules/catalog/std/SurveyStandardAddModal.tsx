@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -58,7 +60,7 @@ export const STD_VARIANTS: Record<StdCatalogType, { title: string; earthLabel: s
 const BASE_PATH = "/survey-standards";
 
 /** Bề rộng cột STT của bảng nhập: tay nắm kéo + số + hai nút + / x. */
-const STT_W = 150;
+const STT_W = 178;
 
 /**
  * Các cột LÁ của bảng nhập (không kể STT và nút xoá), theo đúng thứ tự hiển thị — dùng cho "Hiển thị bảng"
@@ -823,6 +825,28 @@ export function SurveyStandardAddModal({
       return next;
     });
 
+  /**
+   * Sao chép NGANG (2026-12-10): nhân đôi dòng xuống dưới (bản ghi MỚI — không giữ id gốc) / chép nội dung dòng sang các dòng khác
+   * ("3", "3-5", "2,4,7"; giữ nguyên id từng dòng đích).
+   */
+  const duplicateEntry = (id: number) =>
+    setEntries((prev) => {
+      const idx = prev.findIndex((e) => e.id === id);
+      if (idx < 0) return prev;
+      return [...prev.slice(0, idx + 1), { ...prev[idx], id: nextEntryId(), originalId: undefined }, ...prev.slice(idx + 1)];
+    });
+  const copyEntryTo = (id: number, spec: string) => {
+    const at = entries.findIndex((e) => e.id === id);
+    if (at < 0) return;
+    const parsed = parseRowSpec(spec, at + 1, entries.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const want = new Set(parsed.targets.filter((n) => n <= entries.length));
+    if (want.size === 0) return void toast.error(`Bảng chỉ có ${entries.length} dòng.`);
+    const src = entries[at];
+    setEntries((prev) => prev.map((e, i) => (want.has(i + 1) ? { ...src, id: e.id, originalId: e.originalId } : e)));
+    toast.success(`Đã chép dòng ${at + 1} sang ${want.size} dòng.`);
+  };
+
   /** Lỗi chung (không gắn dòng) — vẫn hiện ở khung lỗi cuối biểu như cũ; lỗi theo dòng ở `computeRowErrors`. */
   const globalError = (): string | null => {
     if (entries.length === 0) return "Chưa có dòng nào.";
@@ -1193,6 +1217,8 @@ export function SurveyStandardAddModal({
                     canRemove={entries.length > 1}
                     onRemove={() => removeEntry(e.id)}
                     onAddBelow={() => addEntryAfter(e.id)}
+                    onDuplicate={() => duplicateEntry(e.id)}
+                    onCopyTo={(spec) => copyEntryTo(e.id, spec)}
                     onFieldChange={(field, value) => setField(e.id, field, value)}
                     rowProps={isReadOnly ? undefined : dnd.rowProps(i)}
                     dragHandleProps={isReadOnly ? undefined : dnd.handleProps(i)}
@@ -1261,6 +1287,8 @@ function EntryRow({
   canRemove,
   onRemove,
   onAddBelow,
+  onDuplicate,
+  onCopyTo,
   onFieldChange,
   rowProps,
   dragHandleProps,
@@ -1282,6 +1310,8 @@ function EntryRow({
   canRemove: boolean;
   onRemove: () => void;
   onAddBelow: () => void;
+  onDuplicate: () => void;
+  onCopyTo: (spec: string) => void;
   onFieldChange: (field: keyof Omit<Entry, "id">, value: string) => void;
   /** kéo thả đổi vị trí dòng (chỉ create/edit): thuộc tính của `<tr>` và của tay nắm ở ô STT */
   rowProps?: React.HTMLAttributes<HTMLTableRowElement>;
@@ -1302,6 +1332,7 @@ function EntryRow({
             </span>
           )}
           <span style={{ fontWeight: 700, color: st.title ? "#fff" : "#5b6f8f", minWidth: 18 }}>{index + 1}</span>
+          {!readOnly && <RowCopyMenu rowNo={index + 1} onDuplicate={lockRows ? undefined : onDuplicate} onCopyTo={onCopyTo} />}
           {!readOnly && !lockRows && (
             <span className="time-actions">
               <button className="icon-mini" onClick={onAddBelow} title="Thêm dòng vào bên dưới" aria-label="Thêm dòng vào bên dưới">

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -250,6 +252,24 @@ export function ShiftNormYearModal({
       return next;
     });
   };
+  /** Sao chép NGANG (2026-12-10): nhân đôi dòng xuống dưới (bản ghi MỚI) / chép nội dung dòng sang các dòng khác ("3", "3-5", "2,4,7"). */
+  const duplicate = (key: number) =>
+    setLines((p) => {
+      const i = p.findIndex((l) => l.key === key);
+      if (i < 0) return p;
+      return [...p.slice(0, i + 1), { ...p[i], key: nextKey(), id: undefined }, ...p.slice(i + 1)];
+    });
+  const copyRowTo = (key: number, spec: string) => {
+    const at = lines.findIndex((l) => l.key === key);
+    if (at < 0) return;
+    const parsed = parseRowSpec(spec, at + 1, lines.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const want = new Set(parsed.targets.filter((n) => n <= lines.length));
+    if (want.size === 0) return void toast.error(`Bảng chỉ có ${lines.length} dòng.`);
+    const s = lines[at];
+    setLines((p) => p.map((l, i) => (want.has(i + 1) ? { ...l, excavatorCode: s.excavatorCode, from: s.from, to: s.to, norm: s.norm, note: s.note } : l)));
+    toast.success(`Đã chép dòng ${at + 1} sang ${want.size} dòng.`);
+  };
   const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(year)] : p.filter((l) => l.key !== key)));
   // Ô STT / ô dữ liệu theo mẫu báo lỗi chung. Bảng .entry-clean tô nền dòng chẵn bằng CSS (thắng lớp bg-red-*) → nền đỏ đặt bằng style.
   const sttTd = (id: string) => {
@@ -391,10 +411,10 @@ export function ShiftNormYearModal({
           )}
 
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap">
-            <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 56 + 110 + layout.totalWidth, minWidth: 0 }}>
+            <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 84 + 110 + layout.totalWidth, minWidth: 0 }}>
               {/* 2026-12-05 (chủ dự án: "đưa icon xóa/sao chép lên đầu dòng nhé"): cột nút Tách / Xoá đứng ngay sau STT */}
               <colgroup>
-                <col style={{ width: 56 }} />
+                <col style={{ width: 84 }} />
                 <col style={{ width: 110 }} />
                 {LAYOUT_COLS.map((c) => (
                   <col key={c.key} style={{ width: layout.widthOf(c.key) }} />
@@ -440,7 +460,12 @@ export function ShiftNormYearModal({
                   if (rowFilter.isHidden(l, i)) return null; // 2026-12-08: dòng bị lọc chỉ ẩn, STT giữ số gốc
                   return (
                     <tr key={l.key} data-row-id={id}>
-                      <td {...sttTd(id)}>{i + 1}</td>
+                      <td {...sttTd(id)}>
+                        <span className="inline-flex items-center justify-center gap-1">
+                          {i + 1}
+                          <RowCopyMenu rowNo={i + 1} onDuplicate={() => duplicate(l.key)} onCopyTo={(spec) => copyRowTo(l.key, spec)} />
+                        </span>
+                      </td>
                       <td>
                         <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
                           <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>

@@ -26,7 +26,7 @@ type Props = {
 };
 
 /** Khung chứa (containing block) của phần tử `fixed`: tổ tiên gần nhất có transform/filter/perspective/contain. */
-function fixedContainerRect(el: HTMLElement | null): { left: number; top: number } {
+export function fixedContainerRect(el: HTMLElement | null): { left: number; top: number } {
   for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
     const s = getComputedStyle(p);
     if (

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { Copy, Maximize, Minimize, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -319,6 +321,19 @@ export function CatalogFormModal({
       return [...prev.slice(0, idx + 1), clone, ...prev.slice(idx + 1)];
     });
 
+  /** Sao chép NGANG (2026-12-10): chép nội dung MỘT dòng sang các dòng khác theo số dòng ("3", "3-5", "2,4,7"). */
+  const copyRowTo = (idx: number, spec: string) => {
+    const parsed = parseRowSpec(spec, idx + 1, rows.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const want = new Set(parsed.targets.filter((n) => n <= rows.length));
+    if (want.size === 0) return void toast.error(`Bảng chỉ có ${rows.length} dòng.`);
+    const src = rows[idx];
+    setRows((prev) =>
+      prev.map((r, i) => (want.has(i + 1) ? { ...r, ...Object.fromEntries(fields.map((f) => [f.key, src[f.key] ?? ""])) } : r)),
+    );
+    toast.success(`Đã chép dòng ${idx + 1} sang ${want.size} dòng.`);
+  };
+
   const removeRow = (idx: number) =>
     setRows((prev) =>
       prev.length === 1 ? prev : prev.filter((_, i) => i !== idx),
@@ -513,10 +528,10 @@ export function CatalogFormModal({
           >
             <table
               className={`border-collapse text-sm ${layout.tableClass} ${rowSizeClass}`}
-              style={{ tableLayout: "fixed", width: 48 + (isEdit ? 0 : 64) + shownWidth, minWidth: 0 }}
+              style={{ tableLayout: "fixed", width: (rows.length > 1 ? 76 : 48) + (isEdit ? 0 : 64) + shownWidth, minWidth: 0 }}
             >
               <colgroup>
-                <col style={{ width: 48 }} />
+                <col style={{ width: rows.length > 1 ? 76 : 48 }} />
                 {!isEdit && <col style={{ width: 64 }} />}
                 {visibleFields.map((f) => (
                   <col key={f.key} style={{ width: layout.widthOf(f.key) }} />
@@ -569,7 +584,10 @@ export function CatalogFormModal({
                       }
                     >
                       <td {...sp} className={`border-b border-r border-gray-200 dark:border-gray-700 px-2 py-2 text-center ${sp.className}`}>
-                        <span className="font-semibold">{idx + 1}</span>
+                        <span className="inline-flex items-center justify-center gap-1">
+                          <span className="font-semibold">{idx + 1}</span>
+                          {rows.length > 1 && <RowCopyMenu rowNo={idx + 1} onCopyTo={(spec) => copyRowTo(idx, spec)} />}
+                        </span>
                       </td>
                       {!isEdit && (
                         <td className="border-b border-r border-gray-200 dark:border-gray-700 px-1 py-1.5">

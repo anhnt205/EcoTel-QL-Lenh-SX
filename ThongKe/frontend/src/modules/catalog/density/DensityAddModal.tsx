@@ -8,6 +8,8 @@ import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import { MatrixQuickImportDialog, type MxResult } from "../design/MatrixQuickImportDialog";
 import { moveItem, useRowDnD } from "../design/useRowDnD";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import "@/styles/catalog-design.css";
 import {
@@ -747,6 +749,25 @@ export function DensityAddModal({
     toast.success(`Đã chép cột "${srcLabel}" sang cột "${cols.find((c) => c.key === dstCol)?.label ?? dstCol}".`);
   };
 
+  /**
+   * Chép NỘI DUNG MỘT dòng (thời gian, tỷ trọng không QA / QA, ghi chú) sang các dòng khác theo số dòng ("3", "3-5", "2,4,7") — chiều NGANG
+   * đi cặp với "Điền / sao chép cả cột" (chiều DỌC). Mã chủng loại hàng giữ nguyên (không thêm / bớt mã). 2026-12-10.
+   */
+  const copyRowTo = (srcPeriodId: number, spec: string) => {
+    const flat = groups.flatMap((g) => g.periods);
+    const srcIdx = flat.findIndex((p) => p.id === srcPeriodId);
+    if (srcIdx < 0) return;
+    const parsed = parseRowSpec(spec, srcIdx + 1, flat.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const over = spec.match(/d+/g)?.map(Number).filter((n) => n > flat.length) ?? [];
+    if (over.length && parsed.targets.length === 0) return void toast.error(`Bảng chỉ có ${flat.length} dòng.`);
+    const src = flat[srcIdx];
+    const patch = { effectiveFrom: src.effectiveFrom, effectiveTo: src.effectiveTo, densityDry: src.densityDry, densityWet: src.densityWet, note: src.note };
+    const targetIds = new Set(parsed.targets.map((n) => flat[n - 1]?.id).filter((x): x is number => x != null));
+    setGroups((prev) => prev.map((g) => ({ ...g, periods: g.periods.map((p) => (targetIds.has(p.id) ? { ...p, ...patch } : p)) })));
+    toast.success(`Đã chép dòng ${srcIdx + 1} sang ${targetIds.size} dòng.`);
+  };
+
   const handleSubmit = async () => {
     // lỗi chung (không gắn dòng) vẫn hiện ở khung lỗi cuối biểu như cũ
     if (groups.length === 0) {
@@ -1004,10 +1025,10 @@ export function DensityAddModal({
               <div className="modal-table-scroll entry-clean-wrap" ref={tableWrapRef}>
                 <table
                   className={`entry-table entry-clean ${layout.tableClass}`}
-                  style={{ tableLayout: "fixed", width: 76 + shownWidth }}
+                  style={{ tableLayout: "fixed", width: (isReadOnly ? 76 : 104) + shownWidth }}
                 >
                   <colgroup>
-                    <col style={{ width: 76 }} />
+                    <col style={{ width: isReadOnly ? 76 : 104 }} />
                     {cols.map((c) => (
                       <col key={c.key} hidden={hid(c.key)} style={{ width: layout.widthOf(c.key) }} />
                     ))}
@@ -1087,6 +1108,8 @@ export function DensityAddModal({
                                 <span className="dnd-handle ghost" />
                               )}
                               <span className="entry-stt-no">{lead ? gi + 1 : ""}</span>
+                              {/* sao chép NGANG: chép nội dung dòng này sang dòng khác (cặp với ⋯ ở tiêu đề cột = DỌC) */}
+                              {!isReadOnly && <RowCopyMenu rowNo={rowBase[gi] + pi + 1} onCopyTo={(spec) => copyRowTo(p.id, spec)} />}
                             </div>
                           </td>
                           <td hidden={hid("time")} {...ce("time")}>

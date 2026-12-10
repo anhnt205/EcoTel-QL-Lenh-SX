@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -386,6 +388,24 @@ export function VehicleOutputAddModal({
   const groupKey = (g: ColumnGroup) =>
     g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area);
 
+  /**
+   * Sao chép NGANG (2026-12-10): chép toàn bộ giá trị các cột của MỘT dòng Cung độ sang các dòng Cung độ khác ("3", "3-5", "2,4,7").
+   * Cung độ là khoá của dòng nên giữ nguyên, không có "nhân đôi dòng".
+   */
+  const copyRowTo = (ri: number, spec: string) => {
+    const parsed = parseRowSpec(spec, ri + 1, distances.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const targets = parsed.targets.map((n) => distances[n - 1]).filter((d): d is string => d != null && d !== "");
+    const src = distances[ri];
+    if (targets.length === 0) return void toast.error(`Bảng chỉ có ${distances.length} dòng (dòng cung độ chưa gõ xong không chép được).`);
+    if (src === "") return void toast.error("Dòng này chưa có Cung độ — nhập Cung độ trước khi chép.");
+    setValues((prev) => {
+      const next = { ...prev };
+      for (const d of targets) next[d] = { ...(prev[src] ?? {}) };
+      return next;
+    });
+    toast.success(`Đã chép dòng ${ri + 1} sang ${targets.length} dòng.`);
+  };
   const setCellValue = (distance: string, groupId: number, value: string) =>
     setValues((prev) => ({ ...prev, [distance]: { ...(prev[distance] ?? {}), [groupId]: value } }));
 
@@ -601,7 +621,7 @@ export function VehicleOutputAddModal({
     }
   };
 
-  const tableWidth = 64 + layout.widthOf("distance") + visibleGroups.reduce((s, g) => s + layout.widthOf(groupColKeys[groups.indexOf(g)]), 0) + 130;
+  const tableWidth = 92 + layout.widthOf("distance") + visibleGroups.reduce((s, g) => s + layout.widthOf(groupColKeys[groups.indexOf(g)]), 0) + 130;
   const bodyCols = 2 + visibleGroups.length + 1;
   const vehicleOptions = (current: string) =>
     current && !vehicleTypes.some((c) => c.code === current) ? [{ id: -1, code: current, name: "" }, ...vehicleTypes] : vehicleTypes;
@@ -758,7 +778,7 @@ export function VehicleOutputAddModal({
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap" style={{ width: "fit-content" }}>
             <table className={`entry-table entry-clean vo-table ${layout.tableClass}`} style={{ tableLayout: "fixed", width: tableWidth, minWidth: 0 }}>
               <colgroup>
-                <col style={{ width: 64 }} />
+                <col style={{ width: 92 }} />
                 <col style={{ width: layout.widthOf("distance") }} />
                 {groups.map((g, gi) =>
                   layout.hidden.has(groupColKeys[gi]) ? null : <col key={g.id} style={{ width: layout.widthOf(groupColKeys[gi]) }} />,
@@ -885,6 +905,7 @@ export function VehicleOutputAddModal({
                           <DIcon name="grip" />
                         </span>
                         <span className="entry-stt-no">{ri + 1}</span>
+                        <RowCopyMenu rowNo={ri + 1} onCopyTo={(spec) => copyRowTo(ri, spec)} />
                       </div>
                     </td>
                     <td {...rowErrors.cellProps(`row:${ri}`, "distance")}>

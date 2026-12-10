@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
+import { RowCopyMenu } from "@/components/table/RowCopyMenu";
+import { parseRowSpec } from "@/lib/rowCopy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { refLabel, refOptionProps } from "../design/refLookup";
@@ -391,6 +393,28 @@ export function FuelAdjustAddModal({
       return next;
     });
   const removeRow = (id: number) => setRows((prev) => (prev.length === 1 ? prev : prev.filter((r) => r.id !== id)));
+  /** Sao chép NGANG (2026-12-10): nhân đôi dòng xuống dưới (chép cả khoá + 12 tháng, sửa khoá sau) / chép 12 tháng sang dòng khác (khoá dòng đích giữ nguyên). */
+  const duplicateRow = (id: number) =>
+    setRows((prev) => {
+      const at = prev.findIndex((r) => r.id === id);
+      if (at < 0) return prev;
+      const s = prev[at];
+      const clone: Row = { ...s, id: nextId(), months: Object.fromEntries(Object.entries(s.months).map(([a, m]) => [a, [...m]])) as Row["months"] };
+      return [...prev.slice(0, at + 1), clone, ...prev.slice(at + 1)];
+    });
+  const copyRowTo = (id: number, spec: string) => {
+    const at = rows.findIndex((r) => r.id === id);
+    if (at < 0) return;
+    const parsed = parseRowSpec(spec, at + 1, rows.length);
+    if (!parsed.ok) return void toast.error(parsed.error);
+    const want = new Set(parsed.targets.filter((n) => n <= rows.length));
+    if (want.size === 0) return void toast.error(`Bảng chỉ có ${rows.length} dòng.`);
+    const src = rows[at];
+    setRows((prev) =>
+      prev.map((r, idx) => (want.has(idx + 1) ? { ...r, months: Object.fromEntries(Object.entries(src.months).map(([a, m]) => [a, [...m]])) as Row["months"] } : r)),
+    );
+    toast.success(`Đã chép 12 tháng của dòng ${at + 1} sang ${want.size} dòng.`);
+  };
   const setRowField = (id: number, field: "vehicleCode" | "rankCode" | "classification", value: string) =>
     setRows((prev) => prev.map((r) => (r.id !== id ? r : { ...r, [field]: value })));
 
@@ -601,7 +625,7 @@ export function FuelAdjustAddModal({
   const rankOptions = (current: string) =>
     current && !QUALITY_OPTIONS.includes(current) ? [current, ...QUALITY_OPTIONS] : QUALITY_OPTIONS;
 
-  const STT_W = 96;
+  const STT_W = 124;
   const ACTION_W = 43;
   const tableWidth = STT_W + ACTION_W + faCols.reduce((s, c) => (hid(c.key) ? s : s + layout.widthOf(c.key)), 0);
 
@@ -780,6 +804,7 @@ export function FuelAdjustAddModal({
                             <DIcon name="grip" />
                           </span>
                           <span className="entry-stt-no">{ri + 1}</span>
+                          <RowCopyMenu rowNo={ri + 1} onDuplicate={isEdit ? undefined : () => duplicateRow(r.id)} onCopyTo={(spec) => copyRowTo(r.id, spec)} />
                           {!isEdit && (
                           <span className="time-actions">
                             <button className="icon-mini" title="Thêm dòng vào bên dưới" aria-label="Thêm dòng vào bên dưới" onClick={() => addRowAfter(r.id)}>
