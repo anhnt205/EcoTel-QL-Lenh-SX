@@ -12,6 +12,7 @@ import {
   buildColumns,
   chunk,
   overrideDerived,
+  applyFormulas,
   hasComputed,
   applyComputed,
   deriveRequestOf,
@@ -45,6 +46,12 @@ export async function deriveRows(slug: string, items: DeriveRequestItem[]): Prom
   const out: DeriveResultItem[] = [];
   for (const part of chunk(items, 500)) out.push(...(((await api.post(`${base(slug)}/derive`, part)).data?.data ?? []) as DeriveResultItem[]));
   return out;
+}
+
+/** Các bản ghi mới nhất (theo thứ tự mặc định của máy chủ) — dùng đổ lại danh sách máy của bảng ca gần nhất. */
+export async function recentEntries(slug: string): Promise<DeptEntry[]> {
+  const g = (await api.post(`${base(slug)}/grid`, { fromDate: "2000-01-01", toDate: "2100-12-31", page: 0, size: 500 })).data?.data as GridPage<DeptEntry>;
+  return g?.reports ?? [];
 }
 
 export async function getEntry(slug: string, id: number): Promise<DeptEntry> {
@@ -192,7 +199,7 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   const seenIds = new Set<number>();
   raw.forEach((rec, i) => {
     const { row: raw0, any } = rowFromExcelRecord(config, rec, lookup, lookups.ctx);
-    const row = overrideDerived(config, lookups.derive, raw0);
+    const row = applyFormulas(config, overrideDerived(config, lookups.derive, raw0), lookups.ctx.factors);
     if (!any) return;
     const line = i + 2; // dòng 1 là tiêu đề
     // màn nhiều loại nhập: cột "Loại nhập" quyết định bộ trường để kiểm và lưu của từng dòng

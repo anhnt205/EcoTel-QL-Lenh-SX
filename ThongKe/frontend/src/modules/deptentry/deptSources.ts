@@ -4,6 +4,7 @@ import api from "@/config/api.config";
 import { API } from "@/constants/api-endpoint";
 import * as masterData from "@/modules/dataentry/services/masterDataService";
 import type { EntryConfig, EntrySource } from "./entryConfigs";
+import { drillMachineItems, factorsOf } from "./sheetLogic";
 import { deriveMapsOf, fieldOptions, optionsOf, shiftOptionsOf, type DeriveMaps, type Opt, type RowCtx } from "./entryLogic";
 
 /**
@@ -22,6 +23,13 @@ const fetchCatalog = (path: string) => async (): Promise<Item[]> => {
 };
 const fetchDrillingPoints = fetchCatalog(API.MASTER_DATA.DRILLING_POINTS);
 
+/** Máy khoan = thiết bị nhóm MÁY có chủng loại "Máy khoan …"; chữ chọn "mã - Loại hạng" như mẫu bảng ca, xếp theo nhóm rồi theo mã. */
+const fetchDrillMachines = async (): Promise<Item[]> => {
+  const res = await api.get(API.MASTER_DATA.DEVICES, { params: { categoryGroup: "MAY", size: 1000 } });
+  const d = res.data?.data;
+  return drillMachineItems(((Array.isArray(d) ? d : d?.content) ?? []) as Parameters<typeof drillMachineItems>[0]);
+};
+
 const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }> = {
   vehicles: { key: "transportVehicles", fetch: masterData.fetchTransportVehicles },
   excavators: { key: "excavators", fetch: masterData.fetchExcavators },
@@ -30,6 +38,8 @@ const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }
   unloadingPoints: { key: "unloadingPoints", fetch: masterData.fetchUnloadingPoints },
   pickupPoints: { key: "pickupPoints", fetch: masterData.fetchPickupPoints },
   drillingPoints: { key: "drillingPoints", fetch: fetchDrillingPoints },
+  drillMachines: { key: "drillMachines", fetch: fetchDrillMachines },
+  machineTypes: { key: "machineTypesFactor", fetch: fetchCatalog("/machine-types") },
   excavationAreas: { key: "excavationAreas", fetch: masterData.fetchExcavationAreas },
   // 3 danh mục mới của Khai thác (2026-12-09): Nhóm kho xuất / Nhóm kho nhập / Tầng nhập (giá trị lưu là MÃ)
   warehouseExportGroups: { key: "warehouseExportGroups", fetch: fetchCatalog(API.MASTER_DATA.WAREHOUSE_EXPORT_GROUPS) },
@@ -41,7 +51,12 @@ const STALE = 5 * 60_000;
 
 /** Các nguồn danh mục mà cấu hình dùng (không trùng). */
 export const sourcesOf = (config: EntryConfig): EntrySource[] =>
-  Array.from(new Set(config.fields.filter((f) => f.type === "select" && f.source).map((f) => f.source as EntrySource)));
+  Array.from(
+    new Set([
+      ...config.fields.filter((f) => f.type === "select" && f.source).map((f) => f.source as EntrySource),
+      ...(config.sheet ? [config.sheet.factorSource] : []),
+    ]),
+  );
 
 export interface DeptLookups {
   /** danh mục Ca thô (để tra id ca khi lưu) */
@@ -57,7 +72,8 @@ export interface DeptLookups {
 export function buildLookups(config: EntryConfig, rawShifts: masterData.ShiftApiItem[], data: Partial<Record<EntrySource, Item[]>>, ready: boolean): DeptLookups {
   const sources: Partial<Record<EntrySource, Opt[]>> = {};
   for (const s of sourcesOf(config)) sources[s] = optionsOf(data[s] ?? [], s === "cargoTypes");
-  return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts) }, ready, derive: deriveMapsOf(config, data as never) };
+  const factors = config.sheet ? factorsOf((data[config.sheet.factorSource] ?? []) as never) : undefined;
+  return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts), factors }, ready, derive: deriveMapsOf(config, data as never) };
 }
 
 /** Hook cho trang / biểu: tải danh mục Ca + các nguồn của cấu hình (chỉ khi `enabled`). */

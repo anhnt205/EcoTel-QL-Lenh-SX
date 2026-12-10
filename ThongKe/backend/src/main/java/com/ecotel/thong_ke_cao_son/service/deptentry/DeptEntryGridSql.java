@@ -139,7 +139,7 @@ public final class DeptEntryGridSql {
      * Bấm tiêu đề cột: sắp theo cột đó, hoà thì theo thứ tự mặc định. Cột data: giá trị số (số thật hoặc chuỗi toàn chữ số) xếp
      * theo GIÁ TRỊ SỐ và đứng trước chữ; chữ xếp theo collation của CSDL.
      */
-    private static String orderBy(Request r, MapSqlParameterSource p) {
+    private static String orderBy(DeptEntryKind kind, Request r, MapSqlParameterSource p) {
         String dir = Boolean.TRUE.equals(r.sortDesc()) ? " DESC" : " ASC";
         List<String> keys = new ArrayList<>();
         String col = r.sortCol();
@@ -162,7 +162,13 @@ public final class DeptEntryGridSql {
                 }
             }
         }
-        if (isFiltered(r)) {
+        if (kind == DeptEntryKind.KHOAN) {
+            // bảng ca Công trường Khoan: trong một ca giữ đúng thứ tự máy người dùng đã xếp (data.sheetOrder)
+            keys.add(isFiltered(r) ? "e.report_date ASC" : "e.report_date DESC");
+            keys.add("s.name ASC NULLS LAST");
+            keys.add("(CASE WHEN e.data ->> 'sheetOrder' ~ '^[0-9]{1,9}$' THEN CAST(e.data ->> 'sheetOrder' AS integer) END) ASC NULLS LAST");
+            keys.add("e.id ASC");
+        } else if (isFiltered(r)) {
             keys.add("e.report_date ASC");
             keys.add("s.name ASC NULLS LAST");
             keys.add("e.id ASC");
@@ -184,7 +190,7 @@ public final class DeptEntryGridSql {
     public static Query page(DeptEntryKind kind, Request r) {
         MapSqlParameterSource p = new MapSqlParameterSource();
         String w = where(kind, r, null, p);
-        String order = orderBy(r, p);
+        String order = orderBy(kind, r, p);
         if (r.pageOr0() > MAX_PAGE_INDEX) throw new BadRequestException("Trang quá lớn");
         long offset = (long) r.pageOr0() * r.sizeOrDefault();
         p.addValue("limit", r.sizeOrDefault());

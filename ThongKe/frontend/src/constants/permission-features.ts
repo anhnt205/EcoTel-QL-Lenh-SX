@@ -60,7 +60,7 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
   },
   {
     label: "Nhập liệu Khoan",
-    items: [{ resource: "entry-khoan", label: "Nhập liệu Khoan" }],
+    items: [{ resource: "entry-khoan", label: "Nhập liệu Công trường Khoan" }],
   },
   {
     label: "Nhập liệu Cơ khí cầu đường",

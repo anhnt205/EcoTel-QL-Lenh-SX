@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import NoticeIcon from "@/components/common/NoticeIcon";
+import { groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRow
 import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
-import { bulkCreate, deriveRows, updateEntry } from "./deptEntryService";
+import { bulkCreate, deriveRows, recentEntries, updateEntry } from "./deptEntryService";
 import {
   BULK_BATCH,
   asCopy,
@@ -33,6 +35,9 @@ import {
   pastePatch,
   applyComputed,
   applyDerived,
+  applyFormulas,
+  formulaSig,
+  hasFormula,
   deriveRequestOf,
   deriveSigOf,
   hasComputed,
@@ -91,8 +96,35 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   const { ctx, rawShifts, ready, derive } = lookups;
 
   const [rows, setRows] = useState<DeptRow[]>(() =>
-    seed?.length ? seed.map((e) => (isEdit ? entryToRow(config, e) : asCopy(entryToRow(config, e)))) : [newRow(config)],
+    seed?.length
+      ? seed
+          .map((e) => (isEdit ? entryToRow(config, e) : asCopy(entryToRow(config, e))))
+          .sort((a, b) => (config.sheet ? Number(a._order ?? 1e9) - Number(b._order ?? 1e9) : 0))
+      : [newRow(config)],
   );
+  // ── Màn BẢNG CA: danh sách máy (đúng thứ tự nhóm) ───────────────────────────────────────────────────────────
+  const sheet = config.sheet;
+  const machines = useMemo<SheetMachine[]>(
+    () => (sheet ? (ctx.opts[sheet.machineField] ?? []).map((o) => ({ value: o.value, group: derive[sheet.groupField]?.get(o.value.toLowerCase()) ?? "" })) : []),
+    [sheet, ctx, derive],
+  );
+  // Ô tự tính (so sánh %, NL ĐM, chênh lệch): tính lại khi đầu vào của dòng đổi; dòng đang Sửa giữ số đã lưu cho tới khi đổi
+  const formulaSeen = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!ready || !hasFormula(config)) return;
+    if (!formulaSeen.current) formulaSeen.current = new Map(rows.filter((r) => r._entryId).map((r) => [r._id, formulaSig(config, r)]));
+    const seen = formulaSeen.current;
+    let changed = false;
+    const next = rows.map((r) => {
+      const sig = formulaSig(config, r);
+      if (seen.get(r._id) === sig) return r;
+      seen.set(r._id, sig);
+      const out = applyFormulas(config, r, ctx.factors);
+      if (out !== r) changed = true;
+      return out;
+    });
+    if (changed) setRows(next);
+  }, [rows, ready, config, ctx]);
   // TỰ ĐIỀN theo ô khác (EntryField.deriveFrom): chọn Vị trí → điền Nhóm kho / Tầng. Dòng có sẵn (Sửa / Sao chép / nháp mở lại) được ghi nhớ
   // trước nên không bị đè; mọi đường nhập (chọn, dán, điền cả cột, thêm dòng) đều đi qua đây vì xét theo thay đổi của ô nguồn.
   const derivedSeen = useRef<Map<string, string> | null>(null);
@@ -145,14 +177,44 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   // Nháp bản nhập dở của TẠO MỚI (không áp cho Sửa / Sao chép): tự lưu khi ngừng gõ, mở lại thì hiện thanh Khôi phục / Bỏ nháp,
   // nút "Bản nháp" ở góc phải mở lại đúng biểu này; lưu thành công thì xoá nháp (lib/useDraft.tsx)
   const isBlank = useCallback((r: DeptRow) => !r._entryId && isBlankRow(config, r), [config]);
+  // bảng đổ sẵn máy mà chưa sửa gì thì chưa phải nháp (không ghi đè nháp cũ của người dùng)
+  const prefillSig = useRef("");
+  const sigOfRows = (v: DeptRow[]) => JSON.stringify(v.map(({ _id, ...rest }) => (void _id, rest)));
   const draft = useDraft<DeptRow[]>(
     isEdit || isCopy ? null : draftKeyOf(config.storeKey ?? config.slug),
     rows,
     !isEdit && !isCopy,
-    (v) => v.every(isBlank),
+    (v) => v.every(isBlank) || sigOfRows(v) === prefillSig.current,
     { title: `Nhập liệu ${config.name}${config.variantLabel ? ` — ${config.variantLabel}` : ""}` },
     (d) => d.length && setRows(d),
   );
+
+  // Tạo mới bảng ca: đổ sẵn máy theo bảng gần nhất (chưa có thì đủ máy trong danh mục), ngày hôm nay, Ca chọn sau
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!sheet || isEdit || isCopy || !ready || prefilled.current || !machines.length) return;
+    prefilled.current = true;
+    const today = new Date();
+    const base = { year: String(today.getFullYear()), month: String(today.getMonth() + 1), day: String(today.getDate()) };
+    void recentEntries(config.slug)
+      .catch(() => [] as DeptEntry[])
+      .then((list) => {
+        const next = sheetRows(config, latestSheet(list), machines, base, ctx.factors);
+        setRows((prev) => {
+          if (!(prev.length === 1 && isBlankRow(config, prev[0]))) return prev; // người dùng đã nhập / đã mở nháp → giữ
+          prefillSig.current = sigOfRows(next);
+          return next;
+        });
+      });
+  }, [sheet, isEdit, isCopy, ready, machines, config, ctx]);
+
+  /** Ngày / Ca áp cho CẢ BẢNG (bảng ca: một lần chọn cho mọi máy). */
+  const setAllDate = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    if (y && m && d) setRows((prev) => prev.map((r) => ({ ...r, year: String(y), month: String(m), day: String(d) })));
+  };
+  const setAllShift = (v: string) => setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+  const dragId = useRef<string | null>(null);
 
   // ── Cột ─────────────────────────────────────────────────────────────────────────────────────────────────────
   const allCols = useMemo<Col[]>(
@@ -166,7 +228,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   // Độ rộng cột + chiều cao hàng (nhớ theo máy)
   const colW = useFlatColumnWidths(`tk.flatEntry.dept.${config.storeKey ?? config.slug}.colWidths.v1`);
   const [rowDensity, setRowDensity] = useFlatRowDensity(`tk.flatEntry.dept.${config.storeKey ?? config.slug}.rowDensity.v1`);
-  const totalW = 44 + 70 + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
+  const actionW = sheet ? 92 : 70;
+  const totalW = 44 + actionW + cols.reduce((n, c) => n + colW.widthOf(c.key, c.w), 0);
 
   // ── Lọc theo cột (A) ────────────────────────────────────────────────────────────────────────────────────────
   const rowErrors = useFlatRowErrors();
@@ -192,6 +255,15 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       next.splice(i + 1, 0, asCopy(prev[i])); // bản sao là dòng MỚI (không mang mã bản ghi)
       return next;
     });
+  const addMissingMachines = () => {
+    const missing = missingMachines(config, rows, machines);
+    if (!missing.length) return void toast.info("Bảng đã có đủ máy trong danh mục.");
+    setRows((prev) => {
+      const keep = prev.filter((r) => !isBlank(r));
+      return [...keep, ...missing.map((m) => machineRow(config, m, inherit(prev[prev.length - 1])))];
+    });
+    toast.success(`Đã thêm ${missing.length} máy còn thiếu.`);
+  };
   const removeRow = (id: string) => setRows((prev) => (prev.length <= 1 ? [newRow(config)] : prev.filter((r) => r._id !== id)));
 
   const lastFocus = useRef<{ r: number; c: number } | null>(null);
@@ -373,7 +445,12 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
           ? `Dòng ${errs[0].n}: ${errs[0].problems.map((p) => p.msg).join("; ")} — chưa lưu.`
           : `${errs.length} dòng có lỗi (dòng ${errs.slice(0, 5).map((e) => e.n).join(", ")}${errs.length > 5 ? ", …" : ""}) — chưa lưu. Xem danh sách lỗi phía trên bảng.`,
       );
-    const payloadOf = (r: DeptRow) => rowToPayload(config, r, ctx, shiftIdOf(rawShifts, r.shift), !!r._entryId);
+    const orders = sheet ? sheetOrders(filled.map((x) => x.r), isEdit) : null;
+    const payloadOf = (r: DeptRow) => {
+      const p = rowToPayload(config, r, ctx, shiftIdOf(rawShifts, r.shift), !!r._entryId);
+      if (orders) p.data.sheetOrder = orders.get(r._id);
+      return p;
+    };
     const updates = filled.filter(({ r }) => r._entryId);
     const creates = filled.filter(({ r }) => !r._entryId);
     const done = new Set<string>();
@@ -467,6 +544,9 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   };
 
   const filledCount = rows.filter((r) => !isBlank(r)).length;
+  const titles = sheet ? groupTitles(rows.map((r) => r[sheet.groupField] ?? "")) : null;
+  const totals = sheet ? totalsOf(rows, sheet.totals) : null;
+  const noFactor = sheet && ready ? [...new Set(rows.map((r) => r[sheet.groupField] ?? "").filter((g) => g && !ctx.factors?.has(g.toLowerCase())))] : [];
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
   const jumpToRow = (id: string) => {
@@ -527,10 +607,46 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                 <Plus className="w-3.5 h-3.5" />
                 Thêm dòng (Enter)
               </Button>
+              {sheet && (
+                <Button variant="outline" size="sm" onClick={addMissingMachines} className="h-8 text-xs gap-1.5">
+                  <ListPlus className="w-3.5 h-3.5" />
+                  Đổ đủ máy khoan
+                </Button>
+              )}
               <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
               <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} colW={colW} columns={cols} />
             </div>
           </div>
+          {sheet && (
+            <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+              <label className="flex items-center gap-1.5 font-semibold">
+                Ngày (cả bảng)
+                <input
+                  type="date"
+                  className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2"
+                  value={rows[0] ? `${rows[0].year}-${(rows[0].month || "").padStart(2, "0")}-${(rows[0].day || "").padStart(2, "0")}` : ""}
+                  onChange={(e) => setAllDate(e.target.value)}
+                />
+              </label>
+              <label className="flex items-center gap-1.5 font-semibold">
+                Ca (cả bảng)
+                <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={rows[0]?.shift ?? ""} onChange={(e) => setAllShift(e.target.value)}>
+                  <option value="">— chọn ca —</option>
+                  {ctx.shifts.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {noFactor.length > 0 && (
+                <NoticeIcon label="Chủng loại máy chưa khai hệ số nhiên liệu">
+                  Chưa khai «Hệ số định mức nhiên liệu» ở danh mục Chủng loại máy nên cột NL ĐM để trống: {noFactor.join(", ")}.
+                </NoticeIcon>
+              )}
+              <span className="text-gray-500">Kéo ⠿ để đổi thứ tự; bảng ca sau giữ đúng danh sách và thứ tự này.</span>
+            </div>
+          )}
           <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />
 
           <div ref={wrapRef} data-grid-paste="off" className="relative flex-1 min-h-0 flex flex-col">
@@ -547,7 +663,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                     <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
                       STT
                     </th>
-                    <th className={`${bd} px-1 py-2`} style={{ width: 70 }} />
+                    <th className={`${bd} px-1 py-2`} style={{ width: actionW }} />
                     {cols.map((c, ci) => (
                       <th key={c.key} className={`${bd} relative h-px px-1.5 py-1.5 text-left align-top`} style={{ width: colW.widthOf(c.key, c.w) }}>
                         <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
@@ -585,15 +701,54 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   )}
                   {shownIdx.slice(win.start, win.end).map((i) => {
                     const r = rows[i];
+                    const group = sheet ? (r[sheet.groupField] ?? "") : "";
+                    const newGroup = !!sheet && (i === 0 || (rows[i - 1][sheet.groupField] ?? "") !== group);
                     return (
-                      <MemoBlock key={r._id} deps={[r, i, cols, rowErrors.sig(r._id)]}>
+                      <React.Fragment key={r._id}>
+                      {newGroup && (
+                        <tr className="bg-amber-50/60 dark:bg-gray-900">
+                          <td colSpan={cols.length + 2} className={`${bd} px-2 py-1 font-bold`}>
+                            {titles?.get(group)}
+                          </td>
+                        </tr>
+                      )}
+                      <MemoBlock deps={[r, i, cols, rowErrors.sig(r._id)]}>
                         {() => (
-                          <tr data-row="" className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
+                          <tr
+                            data-row=""
+                            className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20"
+                            onDragOver={sheet ? (e) => dragId.current && e.preventDefault() : undefined}
+                            onDrop={
+                              sheet
+                                ? (e) => {
+                                    e.preventDefault();
+                                    const from = dragId.current;
+                                    dragId.current = null;
+                                    if (from) setRows((prev) => moveRow(prev, from, r._id));
+                                  }
+                                : undefined
+                            }
+                          >
                             <td {...rowErrors.sttProps(r._id)} className={`${bd} px-1 py-1 text-center ${rowErrors.sttProps(r._id).className}`}>
                               {i + 1}
                             </td>
                             <td className={`${bd} px-1 py-1`}>
                               <div className="flex items-center justify-center gap-1">
+                                {sheet && (
+                                  <span
+                                    draggable
+                                    title="Kéo để đổi thứ tự"
+                                    onDragStart={(e) => {
+                                      dragId.current = r._id;
+                                      e.dataTransfer.effectAllowed = "move";
+                                      e.dataTransfer.setData("text/plain", r._id);
+                                    }}
+                                    onDragEnd={() => (dragId.current = null)}
+                                    className="inline-flex cursor-grab p-0.5 text-gray-400 hover:text-gray-700"
+                                  >
+                                    <GripVertical className="w-3.5 h-3.5" />
+                                  </span>
+                                )}
                                 <button type="button" title="Nhân đôi dòng / chép sang dòng khác…" onClick={(e) => openPop(e, "rowMenu", i)} className="p-1 rounded hover:bg-blue-100 text-blue-700">
                                   <MoreHorizontal className="w-4 h-4" />
                                 </button>
@@ -613,6 +768,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                           </tr>
                         )}
                       </MemoBlock>
+                      </React.Fragment>
                     );
                   })}
                   {win.padBottom > 0 && (
@@ -621,6 +777,19 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                     </tr>
                   )}
                 </tbody>
+                {totals && (
+                  <tfoot className="sticky bottom-0 z-10">
+                    <tr className="bg-gray-100 dark:bg-gray-900 font-bold">
+                      <td className={`${bd} px-1 py-1.5`} />
+                      <td className={`${bd} px-1 py-1.5 text-center`}>TỔNG</td>
+                      {cols.map((c) => (
+                        <td key={c.key} className={`${bd} px-2 py-1.5 text-right tabular-nums`}>
+                          {c.key in totals ? totals[c.key].toLocaleString("vi-VN") : ""}
+                        </td>
+                      ))}
+                    </tr>
+                  </tfoot>
+                )}
               </table>
               <div ref={bottomRef} />
             </div>

@@ -69,6 +69,11 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
   ];
 }
 
+const groupLine = (r: GridRowOut, field: string) => {
+  const c = r.cells ?? {};
+  return `${c.day}/${c.month}/${c.year} — Ca ${c.shift} — ${c[field] || "Chưa chọn máy"}`;
+};
+
 interface Props {
   config: EntryConfig;
   /** trang đang xem (mỗi dòng có `cells` do máy chủ tính) */
@@ -153,9 +158,17 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
           <TableBody>
             {table.getRowModel().rows?.length ? (
               // dòng GHI NHỚ — chọn dòng chỉ vẽ lại ô tick; màu dòng đã chọn bằng CSS (tk-skin.css :has(:checked))
-              table.getRowModel().rows.map((row, idx) => (
+              table.getRowModel().rows.map((row, idx, all) => (
+                <React.Fragment key={row.id}>
+                {/* bảng ca: dòng nhóm "ngày — ca — chủng loại máy" khi đổi nhóm */}
+                {config.sheet && (idx === 0 || groupLine(all[idx - 1].original, config.sheet.groupField) !== groupLine(row.original, config.sheet.groupField)) && (
+                  <TableRow className="bg-amber-50/60 hover:bg-amber-50/60 dark:bg-gray-900">
+                    <TableCell colSpan={table.getVisibleLeafColumns().length} className="px-2 py-1 font-bold">
+                      {groupLine(row.original, config.sheet.groupField)}
+                    </TableCell>
+                  </TableRow>
+                )}
                 <MemoTableRow
-                  key={row.id}
                   row={row}
                   sizing={table.getState().columnSizing}
                   visibility={table.getState().columnVisibility}
@@ -163,6 +176,7 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
                   className={`border-b border-gray-100 dark:border-gray-800/60 ${idx % 2 === 0 ? "bg-white dark:bg-gray-900" : "bg-slate-50/40 dark:bg-gray-900/50"} hover:bg-blue-50/30 dark:hover:bg-blue-950/20`}
                   cellClassName={ENTRY_CELL_CLASS}
                 />
+                </React.Fragment>
               ))
             ) : (
               <TableRow>

@@ -22,6 +22,8 @@ export type EntryFieldType = "text" | "number" | "select" | "checkbox" | "date";
 
 /** Danh mục có sẵn dùng làm nguồn cho ô chọn (xem deptSources.ts). */
 export type EntrySource =
+  | "drillMachines"
+  | "machineTypes"
   | "vehicles"
   | "excavators"
   | "cargoTypes"
@@ -58,6 +60,8 @@ export interface EntryField {
    * như Vận tải (POST /dept-entries/{slug}/derive). Khoá trường PHẢI là một trong COMPUTED_KEYS (entryLogic.ts).
    */
   computed?: boolean;
+  /** Ô TỰ TÍNH TRÊN MÁY NGƯỜI DÙNG (chỉ đọc): percent = a/b×100; minus = a−b; factor = a × hệ số của chủng loại ở ô `type` */
+  formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string };
 }
 
 /**
@@ -95,6 +99,18 @@ export interface EntryConfig {
   variantLabel?: string;
   /** khoá lưu bản nháp / cỡ cột trên trình duyệt (mặc định = slug) — loại nhập có khoá riêng */
   storeKey?: string;
+  /** đổi tên cột Ghi chú cuối bảng */
+  noteLabel?: string;
+  /** màn dạng BẢNG CA (Công trường Khoan): đổ sẵn danh sách máy, nhóm theo chủng loại, kéo đổi thứ tự, dòng Tổng */
+  sheet?: {
+    machineField: string;
+    groupField: string;
+    /** ô lấy lại từ bảng ca gần nhất của cùng máy */
+    carry: string[];
+    totals: string[];
+    /** danh mục chứa hệ số định mức nhiên liệu (`fuelNormFactor`) */
+    factorSource: EntrySource;
+  };
 }
 
 /** Khoá cột cố định — trường cấu hình không được trùng. */
@@ -172,18 +188,35 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
 
 export const KHOAN_CONFIG: EntryConfig = {
   slug: "khoan",
-  name: "Khoan",
-  title: "DANH SÁCH BÁO CÁO PHÂN XƯỞNG KHOAN",
-  tableTitle: "BẢNG BÁO CÁO KHOAN",
-  filePrefix: "Bao-cao-khoan",
+  name: "Công trường Khoan",
+  title: "DANH SÁCH BÁO CÁO CÔNG TRƯỜNG KHOAN",
+  tableTitle: "BẢNG BÁO CÁO CÔNG TRƯỜNG KHOAN",
+  filePrefix: "Bao-cao-cong-truong-khoan",
   route: ROUTES.DATA_ENTRY.KHOAN,
   resource: "entry-khoan",
-  // trường tạm — chủ dự án sẽ gửi danh sách thật
+  storeKey: "khoan-sheet",
+  noteLabel: "Nguyên nhân không đạt ĐM (ghi rõ cụ thể)",
+  sheet: {
+    machineField: "drillName",
+    groupField: "machineType",
+    carry: ["drillingPoint", "hardness", "planMeters"],
+    totals: ["meters", "fuelPlan", "fuelMove", "fuelActual", "fuelDiff", "hours"],
+    factorSource: "machineTypes",
+  },
+  // 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
   fields: [
-    { key: "drillName", label: "Máy khoan", type: "text", width: 130 },
-    { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 150 },
-    { key: "meters", label: "Số mét khoan", type: "number", width: 110 },
-    { key: "hours", label: "Số giờ", type: "number", width: 90 },
+    { key: "machineType", label: "Chủng loại máy", type: "text", width: 160, defaultHidden: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
+    { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
+    { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
+    { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },
+    { key: "planMeters", label: "SL ĐM", type: "number", width: 90 },
+    { key: "meters", label: "SL TH", type: "number", width: 90 },
+    { key: "ratio", label: "So sánh (%)", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
+    { key: "fuelPlan", label: "NL ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType" } },
+    { key: "fuelMove", label: "NL di chuyển", type: "number", width: 100 },
+    { key: "fuelActual", label: "NL TH", type: "number", width: 90 },
+    { key: "fuelDiff", label: "CL (TH-ĐM)", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },
+    { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
   ],
 };
 

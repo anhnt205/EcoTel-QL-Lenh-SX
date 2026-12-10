@@ -59,6 +59,44 @@ export interface RowCtx {
   opts: Record<string, Opt[]>;
   /** lựa chọn Ca (giá trị "1", nhãn "Ca 1") */
   shifts: Opt[];
+  /** hệ số định mức nhiên liệu theo tên chủng loại máy (chữ thường) */
+  factors?: Map<string, number>;
+}
+
+// ── Ô tự tính trên máy người dùng (EntryField.formula) ───────────────────────────────────────────────────────
+export const hasFormula = (config: EntryConfig) => config.fields.some((f) => f.formula);
+
+/** Đầu vào của mọi công thức của dòng — đổi thì tính lại; dòng đang Sửa giữ số đã lưu cho tới khi đổi đầu vào. */
+export const formulaSig = (config: EntryConfig, r: DeptRow): string =>
+  config.fields
+    .flatMap((f) => (!f.formula ? [] : f.formula.op === "factor" ? [r[f.formula.a], r[f.formula.type]] : [r[f.formula.a], r[f.formula.b]]))
+    .map((v) => (v ?? "").trim())
+    .join("|");
+
+export function applyFormulas(config: EntryConfig, row: DeptRow, factors: Map<string, number> | undefined): DeptRow {
+  let out = row;
+  for (const f of config.fields) {
+    const fm = f.formula;
+    if (!fm) continue;
+    const a = parseNumber(out[fm.a] ?? "");
+    let v: number | null = null;
+    if (fm.op === "factor") {
+      const k = factors?.get((out[fm.type] ?? "").trim().toLowerCase());
+      if (a !== null && k !== undefined) v = Math.round(a * k * 100) / 100;
+    } else {
+      const b = parseNumber(out[fm.b] ?? "");
+      if (a !== null && b !== null) {
+        if (fm.op === "minus") v = Math.round((a - b) * 100) / 100;
+        else if (b !== 0) v = Math.round((a / b) * 100);
+      }
+    }
+    const text = v === null ? "" : String(v);
+    if ((out[f.key] ?? "") !== text) {
+      if (out === row) out = { ...row };
+      out[f.key] = text;
+    }
+  }
+  return out;
 }
 
 const FIELD_W: Record<string, number> = { text: 140, number: 100, select: 150, checkbox: 70, date: 110 };
@@ -76,9 +114,9 @@ export function buildColumns(config: EntryConfig): DeptCol[] {
     { key: "day", label: "Ngày", w: 66, kind: "day", req: true },
     { key: "shift", label: "Ca", w: 80, kind: "shift", req: true },
     ...config.fields.map(
-      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required, derived: !!f.deriveFrom || !!f.computed }),
+      (f): DeptCol => ({ key: f.key, label: f.label, w: f.width ?? FIELD_W[f.type] ?? 130, kind: KIND_OF[f.type], req: !!f.required, hidden: !!f.defaultHidden && !f.required, derived: !!f.deriveFrom || !!f.computed || !!f.formula }),
     ),
-    { key: "note", label: "Ghi chú", w: 220, kind: "note" },
+    { key: "note", label: config.noteLabel ?? "Ghi chú", w: config.noteLabel ? 280 : 220, kind: "note" },
   ];
 }
 
@@ -417,6 +455,7 @@ export function entryToRow(config: EntryConfig, e: DeptEntry): DeptRow {
     shift: cleanShift(e.shiftName),
     note: e.note ?? "",
   };
+  if (config.sheet && data.sheetOrder !== null && data.sheetOrder !== undefined) row._order = String(data.sheetOrder);
   for (const f of config.fields) {
     const v = data[f.key];
     if (v === null || v === undefined) row[f.key] = "";

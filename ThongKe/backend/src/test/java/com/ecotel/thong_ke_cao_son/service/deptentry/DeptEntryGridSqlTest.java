@@ -53,24 +53,33 @@ class DeptEntryGridSqlTest {
 
     @Test
     void defaultOrderNewestFirst_filteredOrderOldestFirst() {
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, plain()).sql()).contains("ORDER BY e.report_date DESC, e.id DESC");
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req(null, null, null, null, true, 0, 15)).sql())
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, plain()).sql()).contains("ORDER BY e.report_date DESC, e.id DESC");
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req(null, null, null, null, true, 0, 15)).sql())
                 .contains("ORDER BY e.report_date ASC, s.name ASC NULLS LAST, e.id ASC");
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req("abc", null, null, null, null, 0, 15)).sql())
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req("abc", null, null, null, null, 0, 15)).sql())
                 .contains("ORDER BY e.report_date ASC");
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req(null, Map.of("a", List.of("x")), null, null, null, 0, 15)).sql())
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req(null, Map.of("a", List.of("x")), null, null, null, 0, 15)).sql())
                 .contains("ORDER BY e.report_date ASC");
     }
 
     @Test
     void sortByColumnThenDefaultOrderAsTieBreak() {
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req(null, null, "day", true, null, 0, 15)).sql())
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req(null, null, "day", true, null, 0, 15)).sql())
                 .contains("ORDER BY EXTRACT(DAY FROM e.report_date) DESC, e.report_date DESC, e.id DESC");
-        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req(null, null, "shift", false, null, 0, 15)).sql())
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req(null, null, "shift", false, null, 0, 15)).sql())
                 .contains("ORDER BY s.name ASC NULLS LAST, e.report_date DESC");
-        var byKey = DeptEntryGridSql.page(DeptEntryKind.KHOAN, req(null, null, "so_gio", false, null, 0, 15));
+        var byKey = DeptEntryGridSql.page(DeptEntryKind.CO_KHI, req(null, null, "so_gio", false, null, 0, 15));
         assertThat(byKey.sql()).contains("IS NULL) ASC").contains("~ '^-?[0-9]{1,15}");
         assertThat(byKey.params().getValue("sk0")).isEqualTo("so_gio");
+    }
+
+    @Test
+    void drillingSheetKeepsMachineOrderInsideShift() {
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, plain()).sql())
+                .contains("ORDER BY e.report_date DESC, s.name ASC NULLS LAST, (CASE WHEN e.data ->> 'sheetOrder'")
+                .contains("END) ASC NULLS LAST, e.id ASC");
+        assertThat(DeptEntryGridSql.page(DeptEntryKind.KHOAN, req("abc", null, null, null, null, 0, 15)).sql())
+                .contains("ORDER BY e.report_date ASC, s.name ASC NULLS LAST, (CASE WHEN e.data ->> 'sheetOrder'");
     }
 
     @Test
