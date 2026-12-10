@@ -10,6 +10,7 @@ import DIcon from "../design/DIcon";
 import { MatrixQuickImportDialog, type MxAxis, type MxOpt, type MxResult } from "../design/MatrixQuickImportDialog";
 import { ColResizer, TableLayoutButton, useTableLayout } from "../design/tableLayout";
 import { cn } from "@/lib/utils";
+import NoticeIcon from "@/components/common/NoticeIcon";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { downloadMatrixExcel, parseMatrixExcel } from "./matrixExcel";
@@ -279,7 +280,16 @@ export function MatrixCatalogPage({
                 <DIcon name="boxes" />
               </span>
               <div>
-                <h1>{grid.name}</h1>
+                <h1>
+                  {grid.name}
+                  {grid.note && (
+                    <span className="ml-2">
+                      <NoticeIcon label="Ghi chú của lưới" tone="info">
+                        {grid.note}
+                      </NoticeIcon>
+                    </span>
+                  )}
+                </h1>
                 <p>
                   Dòng: {grid.rowAxisLabel} · Cột: {grid.colAxisLabel} · Đơn vị: {grid.valueLabel}
                 </p>
@@ -346,12 +356,6 @@ export function MatrixCatalogPage({
               }}
             />
           </div>
-
-          {grid.note && (
-            <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              {grid.note}
-            </p>
-          )}
 
           {empty ? (
             <div className="empty-state">

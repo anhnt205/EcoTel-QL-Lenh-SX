@@ -15,6 +15,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { cn } from "@/lib/utils";
+import NoticeIcon from "@/components/common/NoticeIcon";
 import { ROUTES } from "@/constants/routes";
 import { matrixService, type MatrixCellUpsert } from "../matrix/matrixService";
 import { MatrixAxisAddModal } from "../matrix/MatrixAxisAddModal";
@@ -689,9 +690,11 @@ export default function FuelNormAddPage() {
                       </p>
                     )}
                     {preview.warnings.length > 0 && (
-                      <p className="whitespace-pre-line rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                        {preview.warnings.slice(0, 5).join("\n")}
-                      </p>
+                      <div>
+                        <NoticeIcon label={`${preview.warnings.length} cảnh báo`} className="whitespace-pre-line">
+                          {preview.warnings.slice(0, 5).join("\n")}
+                        </NoticeIcon>
+                      </div>
                     )}
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" size="sm" onClick={() => { setPreview(null); setPendingFile(null); }}>

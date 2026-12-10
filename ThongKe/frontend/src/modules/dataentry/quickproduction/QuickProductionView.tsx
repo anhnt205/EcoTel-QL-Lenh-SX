@@ -1,8 +1,8 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Filter, AlertTriangle, FilterX, Table2, ChevronDown, X } from "lucide-react";
+import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import NoticeIcon from "@/components/common/NoticeIcon";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
 import { fullRange, cn, MAX_LIST_DAYS } from "@/lib/utils";
 import {
@@ -188,21 +188,12 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             {/* chuyến chưa tính được (thiếu danh mục…) — 2026-12-11 (chủ dự án: "để icon warning là được rồi, ấn vào thì hiện,
                 không lỗi thì không hiện icon"): vẫn đếm Số chuyến / Ca xe, các cột tính để trống */}
             {issues.length > 0 && (
-              <Popover open={issueOpen} onOpenChange={setIssueOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Cảnh báo: ${data?.failedTrips ?? 0} chuyến chưa tính được`}
-                    title={`${data?.failedTrips ?? 0} chuyến chưa tính được — bấm để xem`}
-                    className={cn(
-                      "inline-flex h-7 w-7 items-center justify-center rounded-md border border-amber-300 bg-amber-50 text-amber-600 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40",
-                      activeIssue && "bg-amber-200 ring-2 ring-amber-400 dark:bg-amber-900/60",
-                    )}
-                  >
-                    <AlertTriangle className="h-4 w-4" />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="start" role="alert" className="w-[min(92vw,40rem)] max-h-72 gap-1 overflow-y-auto border-amber-300 bg-amber-50 px-3 py-2 text-xs font-normal text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              <NoticeIcon
+                label={`Cảnh báo: ${data?.failedTrips ?? 0} chuyến chưa tính được`}
+                active={!!activeIssue}
+                open={issueOpen}
+                onOpenChange={setIssueOpen}
+              >
                   <button
                     type="button"
                     onClick={() => pickIssue(ALL_ISSUES)}
@@ -236,8 +227,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
                       </li>
                     ))}
                   </ul>
-                </PopoverContent>
-              </Popover>
+              </NoticeIcon>
             )}
           </div>
           <span className="text-xs text-gray-500">
