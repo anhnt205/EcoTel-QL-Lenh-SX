@@ -272,6 +272,16 @@ export const classificationConfig: CatalogConfig = {
   fields: placeFields("phân loại"),
 };
 
+/** Đầu báo cáo do người dùng tự tạo — hiện ở menu Báo cáo (2026-12-11). */
+export const reportHeadConfig: CatalogConfig = {
+  basePath: "/report-heads",
+  title: "Đầu báo cáo",
+  nounPhrase: "đầu báo cáo",
+  breadcrumb: ["Báo cáo"],
+  searchPlaceholder: "Tìm kiếm theo mã, tên đầu báo cáo",
+  fields: placeFields("đầu báo cáo"),
+};
+
 export const vehicleRankGroupConfig: CatalogConfig = {
   basePath: "/vehicle-rank-groups",
   title: "Nhóm hạng xe/máy",

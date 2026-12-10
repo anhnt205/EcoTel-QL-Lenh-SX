@@ -85,5 +85,6 @@ export const ROUTES = {
   BAO_CAO: {
     THONG_KE: '/bao-cao/thong-ke',
     DASHBOARD: '/bao-cao/dashboard',
+    DAU_BAO_CAO: '/bao-cao/dau-bao-cao',
   },
 } as const;

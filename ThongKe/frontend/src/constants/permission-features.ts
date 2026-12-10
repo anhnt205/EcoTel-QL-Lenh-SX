@@ -130,6 +130,7 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "fuel-coal-factors", label: "Hệ số Than (CN-NK)" },
           { resource: "fuel-bsnl-factors", label: "Hệ số BSNL" },
           { resource: "report-periods", label: "Kỳ báo cáo" },
+          { resource: "report-heads", label: "Đầu báo cáo (menu Báo cáo)" },
           { resource: "model-periods", label: "Mô hình" },
           { resource: "matrix-catalogs", label: "Năng suất xe (3305)", sharedWith: "Định mức nhiên liệu" },
           { resource: "matrix-catalogs", label: "HS điều chỉnh NLĐM", sharedWith: "Định mức nhiên liệu" },

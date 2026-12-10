@@ -30,6 +30,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { CATALOG_MENU } from "./catalog-menu";
+import ReportHeadMenuItems from "./ReportHeadMenuItems";
 import { ENTRY_CONFIGS } from "@/modules/deptentry/entryConfigs";
 import { useRoleStore, ROLE_DETAILS } from "@/stores/useRoleStore";
 import type { RoleType } from "@/modules/dataentry/types/thong-ke";
@@ -252,6 +253,18 @@ export function Header() {
             Báo chuyến
           </NavLink>
 
+          {/* Báo cáo ∨ — các đầu báo cáo người dùng tự tạo (2026-12-11) */}
+          <DropdownMenu>
+            <DropdownMenuTrigger className={dropdownTriggerClass(pathname.startsWith(ROUTES.BAO_CAO.DAU_BAO_CAO))}>
+              <ClipboardList className="h-4 w-4 mr-0.5 text-blue-200" />
+              Báo cáo
+              <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-72 p-1 bg-white text-gray-800 shadow-xl border border-gray-200 rounded-lg max-h-[70vh] overflow-y-auto">
+              <ReportHeadMenuItems itemClass="flex items-center gap-2 px-2.5 py-2 text-sm rounded hover:bg-blue-50 cursor-pointer" />
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           {/* Báo cáo thống kê — đầu ra cuối cùng, để ở cấp cao nhất chứ không
               nằm trong nhóm Danh mục */}
           <NavLink
@@ -333,6 +346,12 @@ export function Header() {
                   <FileCheck className="h-4 w-4 text-teal-600" /> Báo chuyến
                 </NavLink>
               </DropdownMenuItem>
+
+              <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
+              <DropdownMenuLabel className="text-[10px] font-bold uppercase text-zinc-400 px-2 py-0.5">
+                Báo cáo
+              </DropdownMenuLabel>
+              <ReportHeadMenuItems itemClass="flex items-center gap-2 px-2 py-2 text-sm font-medium" />
 
               <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
               <DropdownMenuLabel className="text-[10px] font-bold uppercase text-zinc-400 px-2 py-0.5">

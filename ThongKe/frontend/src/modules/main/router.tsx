@@ -59,6 +59,8 @@ const VehicleTypesPage = lazy(() => import("@/modules/catalog/pages/VehicleTypes
 const MachineTypesPage = lazy(() => import("@/modules/catalog/pages/MachineTypes"));
 const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorTypes"));
 const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
+const ReportHeadsPage = lazy(() => import("@/modules/catalog/pages/ReportHeads"));
+const ReportHeadViewPage = lazy(() => import("@/modules/catalog/pages/ReportHeadView"));
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
@@ -596,6 +598,22 @@ export const mainRoutes = (
         }
       />
       {/* Dashboard sản lượng (2026-12-05) — thẻ + biểu đồ từ số liệu Sản lượng thống kê */}
+      <Route
+        path={ROUTES.BAO_CAO.DAU_BAO_CAO}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ReportHeadsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={`${ROUTES.BAO_CAO.DAU_BAO_CAO}/:id`}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ReportHeadViewPage />
+          </Suspense>
+        }
+      />
       <Route
         path={ROUTES.BAO_CAO.DASHBOARD}
         element={
