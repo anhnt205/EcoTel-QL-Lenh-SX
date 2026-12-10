@@ -81,24 +81,52 @@ const sortTextOf = (x: Row, k: string): string =>
  * (mỗi dòng một mã hàng × khoảng thời gian), bảng gọn có lọc cột / hiển thị cột / chỉnh bảng. Chỉ XEM — sửa/sao chép/xóa ở danh sách ngoài.
  */
 export function DensityYearTable({ year }: { year: DensityYear }) {
-  // THỨ TỰ ĐÃ NHẬP (id tăng dần); các khoảng của cùng một mã đứng liền nhau (gộp vào một STT) theo lần xuất hiện đầu tiên — muốn sắp xếp thì bấm sắp xếp ở tiêu đề cột
-  const rows = useMemo<Row[]>(() => {
+  // 2026-12-10 (chủ dự án: "tách trong bảng ấy thành 2 group dọc" — nhìn bảng không biết dòng nào của Cao Sơn, dòng nào của Khe Chàm):
+  // mỗi KHU VỰC XÚC một nhóm riêng xếp dọc, có tiêu đề tên khu vực + số dòng; trong nhóm vẫn là bảng cũ.
+  const sections = useMemo(() => {
     const bOf = new Map<number, DensityBatch>();
     year.batches.forEach((b) => b.records.forEach((r) => bOf.set(r.id, b)));
-    return groupKeepOrder(byInputOrder(year.records), (r) => r.cargoTypeCode).map((r) => ({ r, b: bOf.get(r.id)! }));
+    const byArea = new Map<string, { name: string; records: DensityParameterResponse[] }>();
+    for (const r of year.records) {
+      const k = String(r.excavationAreaId ?? "null");
+      let g = byArea.get(k);
+      if (!g) byArea.set(k, (g = { name: r.excavationAreaName || "Tất cả khu vực", records: [] }));
+      g.records.push(r);
+    }
+    return [...byArea.entries()]
+      .sort((a, b) => a[1].name.localeCompare(b[1].name, "vi"))
+      .map(([key, g]) => ({
+        key,
+        name: g.name,
+        // THỨ TỰ ĐÃ NHẬP (id tăng dần); các khoảng của cùng một mã đứng liền nhau (gộp vào một STT)
+        rows: groupKeepOrder(byInputOrder(g.records), (r) => r.cargoTypeCode).map((r) => ({ r, b: bOf.get(r.id)! }) as Row),
+      }));
   }, [year]);
   return (
     <div className="tkc-modal-overlay vg-inline">
-      <ViewGrid
-        columns={COLS}
-        rows={rows}
-        textOf={textOf}
-        sortTextOf={sortTextOf}
-        storageKey="view:density-year"
-        groupBy={(x) => x.r.cargoTypeCode}
-        groupKeys={["code", "name", "group", "spnt", "ttl"]}
-        showCount={false}
-      />
+      {/* khối bọc đủ bề rộng, không co theo bảng (lớp ngoài căn giữa nên bảng rộng hơn khung sẽ tràn ra hai bên) */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 14, width: "100%", minWidth: 0 }}>
+      {sections.map((sec) => (
+        <section key={sec.key} aria-label={`Khu vực xúc ${sec.name}`} style={{ width: "100%", minWidth: 0 }}>
+          <div
+            style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", marginBottom: 6, borderLeft: "4px solid #2a78d6", background: "rgba(42,120,214,0.08)", borderRadius: 6, fontWeight: 700 }}
+          >
+            <span>Khu vực xúc: {sec.name}</span>
+            <span style={{ fontWeight: 400, opacity: 0.7, fontSize: 12 }}>· {sec.rows.length} dòng</span>
+          </div>
+          <ViewGrid
+            columns={COLS}
+            rows={sec.rows}
+            textOf={textOf}
+            sortTextOf={sortTextOf}
+            storageKey="view:density-year"
+            groupBy={(x) => x.r.cargoTypeCode}
+            groupKeys={["code", "name", "group", "spnt", "ttl"]}
+            showCount={false}
+          />
+        </section>
+      ))}
+      </div>
     </div>
   );
 }
