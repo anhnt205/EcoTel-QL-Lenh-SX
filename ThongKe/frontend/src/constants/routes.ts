@@ -73,6 +73,7 @@ export const ROUTES = {
     DINH_MUC_NHIEN_LIEU_THEM_MOI: '/danh-muc/dinh-muc-nhien-lieu/them-moi',
     DINH_MUC_NHIEN_LIEU_LUOI: '/danh-muc/dinh-muc-nhien-lieu/luoi-day-du',
     NANG_SUAT_XE: '/danh-muc/nang-suat-xe',
+    NANG_SUAT_XE_966: '/danh-muc/nang-suat-xe-966',
     HS_DIEU_CHINH_NLDM: '/danh-muc/hs-dieu-chinh-nldm',
     TY_TRONG: '/danh-muc/ty-trong',
     STD_DAT_CN: '/danh-muc/std-dat-cn',

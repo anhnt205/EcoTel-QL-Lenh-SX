@@ -28,8 +28,8 @@ import {
   type VehicleOutputArea,
   type VehicleOutputClassification,
 } from "./vehicleOutputKeys";
+import type { VehicleOutputVariant } from "./vehicleOutputKeys";
 
-const CODE = "NANG_SUAT_XE";
 
 interface VehicleTypeOption {
   id: number;
@@ -81,7 +81,10 @@ export function VehicleOutputAddModal({
   versions: sourceVersions,
   onClose,
   onSaved,
+  variant,
 }: {
+  /** Danh mục nào (3305 hay 966). */
+  variant: VehicleOutputVariant;
   open: boolean;
   mode?: VehicleOutputModalMode;
   /** Các phiên bản (đủ lưới) của năm nguồn — dùng cho editYear / copyYear. */
@@ -165,19 +168,19 @@ export function VehicleOutputAddModal({
   });
 
   const { data: versions = [] } = useQuery({
-    queryKey: ["matrix-versions", CODE],
-    queryFn: () => matrixService.versions(CODE),
+    queryKey: ["matrix-versions", variant.code],
+    queryFn: () => matrixService.versions(variant.code),
     enabled: open,
   });
 
   // Nháp bản nhập dở (chỉ Thêm mới) — xem lib/useDraft.tsx; nút "Bản nháp" ở góc phải mở lại đúng cửa sổ này.
   const draftValue = useMemo(() => ({ year, distances, groups, values }), [year, distances, groups, values]);
   const draft = useDraft(
-    "vehicle-output-add",
+    variant.draftKey,
     draftValue,
     open && mode === "create",
     (v) => v.distances.length === 0 && v.groups.every((g) => !g.vehicleTypeCode && !g.classification),
-    { title: "Thêm mới Năng suất xe" },
+    { title: `Thêm mới ${variant.title}` },
     (d) => applyDraft(d),
   );
   /** Đổ nháp vào bảng: cấp lại id nhóm cột (bộ đếm id khởi đầu từ 0 sau khi tải lại trang) và đổi khoá ô theo id mới. */
@@ -276,7 +279,7 @@ export function VehicleOutputAddModal({
     groups.forEach((g, gi) => {
       const p: RowProblem[] = [];
       if (!complete[gi]) {
-        const miss = [!g.vehicleTypeCode && "Chủng loại xe", !g.classification && "Nhóm hạng xe"].filter(Boolean).join(" + ");
+        const miss = [!g.vehicleTypeCode && "Chủng loại xe", !g.classification && variant.secondLabel].filter(Boolean).join(" + ");
         p.push({ keys: ["head"], msg: `thiếu ${miss}`, missing: true });
       } else {
         const dups = keys.flatMap((k, j) => (j !== gi && k === keys[gi] ? [j + 1] : []));
@@ -523,9 +526,9 @@ export function VehicleOutputAddModal({
     if (distances.length === 0) return "Chưa chọn Cung độ.";
     if (distances.includes("")) return "Có dòng chưa nhập Cung độ.";
     if (groups.some((g) => !g.rawKey && (!g.vehicleTypeCode || !g.classification)))
-      return "Có nhóm cột chưa chọn đủ Chủng loại xe + Nhóm hạng xe.";
+      return `Có nhóm cột chưa chọn đủ Chủng loại xe + ${variant.secondLabel}.`;
     const keys = groups.map(groupKey);
-    if (new Set(keys).size !== keys.length) return "Có nhóm cột bị trùng nhau (cùng Chủng loại xe + Nhóm hạng xe + Khu vực).";
+    if (new Set(keys).size !== keys.length) return `Có nhóm cột bị trùng nhau (cùng Chủng loại xe + ${variant.secondLabel} + Khu vực).`;
     if (!isEdit) {
       const hasAnyValue = distances.some((d) => groups.some((g) => values[d]?.[g.id]?.trim()));
       if (!hasAnyValue) return "Chưa nhập giá trị nào.";
@@ -554,14 +557,14 @@ export function VehicleOutputAddModal({
     try {
       let grid: MatrixGrid;
       if (isEdit) {
-        grid = await matrixService.getGrid(CODE, versionId ?? undefined);
+        grid = await matrixService.getGrid(variant.code, versionId ?? undefined);
       } else {
         const effectiveFrom = `${year}-01-01`;
         const effectiveTo = `${year}-12-31`;
         const existingVersion = versions.find((v) => v.effectiveFrom === effectiveFrom);
         grid = existingVersion
-          ? await matrixService.getGrid(CODE, existingVersion.versionId)
-          : await matrixService.createVersion(CODE, { effectiveFrom, effectiveTo, note: `Năng suất xe năm ${year}`, copyCells: false });
+          ? await matrixService.getGrid(variant.code, existingVersion.versionId)
+          : await matrixService.createVersion(variant.code, { effectiveFrom, effectiveTo, note: `Năng suất xe năm ${year}`, copyCells: false });
       }
       const original = grid;
 
@@ -574,22 +577,22 @@ export function VehicleOutputAddModal({
 
       if (isEdit) {
         for (const r of original.rows) {
-          if (!wantedRowKeys.has(r.key)) grid = await matrixService.removeRow(CODE, grid.versionId, r.key);
+          if (!wantedRowKeys.has(r.key)) grid = await matrixService.removeRow(variant.code, grid.versionId, r.key);
         }
         for (const c of original.cols) {
-          if (!wantedColKeys.has(c.key)) grid = await matrixService.removeCol(CODE, grid.versionId, c.key);
+          if (!wantedColKeys.has(c.key)) grid = await matrixService.removeCol(variant.code, grid.versionId, c.key);
         }
       }
 
       const haveRows = new Set(grid.rows.map((r) => r.key));
       const newRows = [...wantedRowKeys].filter((k) => !haveRows.has(k));
       if (newRows.length > 0) {
-        grid = await matrixService.addRows(CODE, grid.versionId, newRows.map((k) => ({ key: k, label: k })));
+        grid = await matrixService.addRows(variant.code, grid.versionId, newRows.map((k) => ({ key: k, label: k })));
       }
       const haveCols = new Set(grid.cols.map((c) => c.key));
       const newCols = [...wantedColKeys].filter((k) => !haveCols.has(k));
       if (newCols.length > 0) {
-        grid = await matrixService.addCols(CODE, grid.versionId, newCols.map((k) => ({ key: k, label: k })));
+        grid = await matrixService.addCols(variant.code, grid.versionId, newCols.map((k) => ({ key: k, label: k })));
       }
 
       const cellPayload: MatrixCellUpsert[] = [];
@@ -604,7 +607,7 @@ export function VehicleOutputAddModal({
         }
       }
       if (cellPayload.length > 0) {
-        await matrixService.saveCells(CODE, grid.versionId, cellPayload);
+        await matrixService.saveCells(variant.code, grid.versionId, cellPayload);
       }
 
       toast.success(
@@ -797,7 +800,7 @@ export function VehicleOutputAddModal({
                     <ColResizer colKey="distance" layout={layout} />
                   </th>
                   <th colSpan={visibleGroups.length} className="fa-group">
-                    <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + Nhóm hạng xe</div>
+                    <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe + {variant.secondLabel}</div>
                   </th>
                   <th rowSpan={2} className="fa-group">
                     {!isEdit && (
@@ -835,7 +838,7 @@ export function VehicleOutputAddModal({
                               value={g.classification}
                               onChange={(e) => setGroupField(g.id, "classification", e.target.value)}
                             >
-                              <option value="">Nhóm hạng xe</option>
+                              <option value="">{variant.secondLabel}</option>
                               {/* Chỉ hai giá trị: công thức AD5 tự suy DAT/Than
                                   từ Sản phẩm nghiệm thu, không có danh mục
                                   "Phân loại" ở đây (QĐ-10). */}
@@ -983,7 +986,7 @@ export function VehicleOutputAddModal({
       <MatrixQuickImportDialog
         title="năng suất xe"
         rowAxis={{ label: "Cung độ (km)", options: [], free: normDistance }}
-        colAxis={{ label: "Chủng loại xe + Nhóm hạng xe", options: [], free: quickColKey }}
+        colAxis={{ label: `Chủng loại xe + ${variant.secondLabel}`, options: [], free: quickColKey }}
         colCreate={{ missingOf: missingColParts, onChanged: () => void queryClient.invalidateQueries({ queryKey: ["vehicle-types-options"] }) }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}

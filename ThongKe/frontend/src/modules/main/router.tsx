@@ -77,6 +77,7 @@ const ModelPeriodsPage = lazy(() => import("@/modules/catalog/model/ModelPeriods
 const FuelNormMatrixPage = lazy(() => import("@/modules/catalog/pages/FuelNormMatrix"));
 const FuelNormYearsPage = lazy(() => import("@/modules/catalog/fuelnorm/FuelNormYearsPage"));
 const FuelNormAddPage = lazy(() => import("@/modules/catalog/fuelnorm/FuelNormAddPage"));
+import { VEHICLE_OUTPUT_966 } from "@/modules/catalog/vehicleoutput/vehicleOutputKeys";
 const VehicleOutputMatrixPage = lazy(() => import("@/modules/catalog/pages/VehicleOutputMatrix"));
 const FuelAdjustMatrixPage = lazy(() => import("@/modules/catalog/pages/FuelAdjustMatrix"));
 const DensityParametersPage = lazy(() => import("@/modules/catalog/pages/DensityParameters"));
@@ -516,7 +517,15 @@ export const mainRoutes = (
         path={ROUTES.DANH_MUC.NANG_SUAT_XE}
         element={
           <Suspense fallback={<PageLoader />}>
-            <VehicleOutputMatrixPage />
+            <VehicleOutputMatrixPage key="3305" />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.NANG_SUAT_XE_966}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <VehicleOutputMatrixPage key="966" variant={VEHICLE_OUTPUT_966} />
           </Suspense>
         }
       />

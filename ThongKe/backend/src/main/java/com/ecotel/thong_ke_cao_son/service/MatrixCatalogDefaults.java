@@ -28,6 +28,9 @@ final class MatrixCatalogDefaults {
             case "DMNL" -> Optional.of(of(code, "Định mức nhiên liệu", "Độ dốc (dải)", "Chủng loại xe + cung độ", "lít",
                     null, null, true, false, 4,
                     "DÒNG là dải ĐỘ DỐC (trục số); CỘT ghép chủng loại xe, phân loại và giá trị thành một khoá, vd CAT777E.BK_3."));
+            // 2026-12-10: bản sao "Năng suất xe (966)" — nhóm cột Chủng loại xe + Phân loại; engine KHÔNG đọc lưới này
+            case "NANG_SUAT_XE_966" -> Optional.of(of(code, "Năng suất xe (966)", "Cung độ (dải)", "Chủng loại xe + phân loại", "năng suất",
+                    null, null, true, false, 4, "Trục DÒNG là dải cung độ; khoá cột = mã Chủng loại xe . Phân loại [. khu vực]."));
             case "NANG_SUAT_XE" -> Optional.of(of(code, "Năng suất xe (996)", "Cung độ (dải)", "Chủng loại xe + phân loại", "năng suất",
                     null, null, true, false, 4, // cột = "Chủng loại xe" (danh mục /vehicle-types) + phân loại — KHÔNG phải Chủng loại xe (NL); khoá ghép nên không có một danh mục nguồn duy nhất
                     "Trục DÒNG là dải cung độ (trục số); khoá cột là mã CHỦNG LOẠI XE (danh mục Chủng loại xe, không phải Chủng loại xe (NL)) nối \".\" với phân loại, vd CAT777E.DAT."));

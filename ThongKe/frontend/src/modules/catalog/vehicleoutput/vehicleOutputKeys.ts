@@ -68,3 +68,30 @@ export function parseVehicleOutputKey(
   }
   return null;
 }
+
+/**
+ * Hai danh mục Năng suất xe dùng chung màn (2026-12-10, chủ dự án: "clone cho tôi 1 danh mục Năng suất xe 966 (giống 3305 khác là
+ * nhóm là chủng loại xe + phân loại)"). Mỗi danh mục một lưới riêng (`code`), nháp và nhớ bố cục riêng.
+ */
+export interface VehicleOutputVariant {
+  code: string;
+  title: string;
+  /** Phần thứ hai của tiêu đề nhóm cột: "Chủng loại xe + <secondLabel>". */
+  secondLabel: string;
+  draftKey: string;
+  viewKey: string;
+}
+export const VEHICLE_OUTPUT_3305: VehicleOutputVariant = {
+  code: "NANG_SUAT_XE",
+  title: "Năng suất xe (3305)",
+  secondLabel: "Nhóm hạng xe",
+  draftKey: "vehicle-output-add",
+  viewKey: "view:vehicle-output",
+};
+export const VEHICLE_OUTPUT_966: VehicleOutputVariant = {
+  code: "NANG_SUAT_XE_966",
+  title: "Năng suất xe (966)",
+  secondLabel: "Phân loại",
+  draftKey: "vehicle-output-966-add",
+  viewKey: "view:vehicle-output-966",
+};

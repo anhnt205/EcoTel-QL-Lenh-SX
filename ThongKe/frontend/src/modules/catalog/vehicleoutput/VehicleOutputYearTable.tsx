@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import ViewGrid, { type ViewColumn } from "../design/ViewGrid";
 import "@/styles/catalog-design.css";
 import type { MatrixGrid } from "../matrix/matrixService";
+import type { VehicleOutputVariant } from "./vehicleOutputKeys";
 import { parseVehicleOutputKey } from "./vehicleOutputKeys";
 
 /** Một NĂM năng suất xe: gom các phiên bản lưới (đủ dòng/cột/ô) có ngày hiệu lực bắt đầu trong năm đó. */
@@ -46,7 +47,7 @@ interface DistanceRow {
 }
 
 /** Bảng của MỘT phiên bản: dòng = Cung độ, cột = chủng loại xe + phân loại (+ khu vực). */
-function VersionGrid({ grid }: { grid: MatrixGrid }) {
+function VersionGrid({ grid, variant }: { grid: MatrixGrid; variant: VehicleOutputVariant }) {
   const rows = useMemo<DistanceRow[]>(
     () =>
       [...grid.rows]
@@ -73,11 +74,11 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
       columns={columns}
       rows={rows}
       textOf={textOf}
-      storageKey="view:vehicle-output"
+      storageKey={variant.viewKey}
       showCount={false}
       // tiêu đề nhóm có nút ⋮ để lọc theo nhóm "Chủng loại xe + Phân loại" (bỏ qua hậu tố khu vực)
       groupHeader={{
-        label: "Chủng loại xe + Nhóm hạng xe",
+        label: `Chủng loại xe + ${variant.secondLabel}`,
         keys: cols.map((c) => c.key),
         groupOf: (k) => {
           const p = parseVehicleOutputKey(k);
@@ -92,13 +93,13 @@ function VersionGrid({ grid }: { grid: MatrixGrid }) {
  * Bảng năng suất xe của một NĂM, hiện ngay dưới dòng năm khi bấm Xem (dropdown mở rộng). Năm có nhiều phiên bản thì mỗi phiên bản một bảng
  * kèm dòng tiêu đề thời gian. Chỉ XEM — sửa/sao chép/xóa ở danh sách ngoài.
  */
-export function VehicleOutputYearTable({ year }: { year: VehicleOutputYear }) {
+export function VehicleOutputYearTable({ year, variant }: { year: VehicleOutputYear; variant: VehicleOutputVariant }) {
   return (
     <div className="tkc-modal-overlay vg-inline">
       {year.versions.map((g, i) => (
         <div key={g.versionId}>
           {year.versions.length > 1 && <div className="vg-version-title">{`Năm ${year.year} — ${versionLabelOf(g, i)}`}</div>}
-          <VersionGrid grid={g} />
+          <VersionGrid grid={g} variant={variant} />
         </div>
       ))}
     </div>

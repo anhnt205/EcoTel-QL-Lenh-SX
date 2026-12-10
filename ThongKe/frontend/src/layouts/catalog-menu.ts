@@ -83,6 +83,7 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Kỳ báo cáo", to: ROUTES.DANH_MUC.KY_BAO_CAO },
       { label: "Mô hình", to: ROUTES.DANH_MUC.MO_HINH },
       { label: "Năng suất xe (3305)", to: ROUTES.DANH_MUC.NANG_SUAT_XE },
+      { label: "Năng suất xe (966)", to: ROUTES.DANH_MUC.NANG_SUAT_XE_966 },
       { label: "HS điều chỉnh NLĐM", to: ROUTES.DANH_MUC.HS_DIEU_CHINH_NLDM },
       { label: "Tỷ trọng", to: ROUTES.DANH_MUC.TY_TRONG },
       { label: "Ca làm việc", to: ROUTES.DANH_MUC.CA_LAM_VIEC },
