@@ -297,7 +297,7 @@ public class ReconciliationService {
     private String buildTransportKey(TransportReportTrip tt) {
         TransportReport header = tt.getTransportReport();
         return header.getReportDate() + "_" + header.getShift().getId() + "_"
-                + header.getVehicle().getId() + "_" + tt.getExcavator().getId();
+                + header.getVehicle().getId() + "_" + (tt.getExcavator() == null ? "none" : tt.getExcavator().getId());
     }
 
     /** Xem javadoc {@link #buildTransportKey} — cùng bốn thành phần, cùng thứ tự. */
@@ -519,7 +519,7 @@ public class ReconciliationService {
                     .vehicleUnitCode(departmentCode(header.getVehicle()))
                     .excavatorUnitCode(departmentCode(tt.getExcavator()))
                     .excavationAreaName(tt.getExcavationArea().getName())
-                    .excavatorName(tt.getExcavator().getName())
+                    .excavatorName(tt.getExcavator() == null ? null : tt.getExcavator().getName())
                     .loadingPointName(tt.getLoadingPoint().getName())
                     .unloadingFloor(tt.getUnloadingFloor())
                     .receivingFloor(tt.getReceivingFloor())
@@ -530,7 +530,7 @@ public class ReconciliationService {
                     .unloadingPointName(tt.getUnloadingPoint().getName())
                     // mã danh mục — bảng Đối chiếu hiện mã (2026-12-05)
                     .excavationAreaCode(tt.getExcavationArea().getCode())
-                    .excavatorCode(tt.getExcavator().getCode())
+                    .excavatorCode(tt.getExcavator() == null ? null : tt.getExcavator().getCode())
                     .loadingPointCode(tt.getLoadingPoint().getCode())
                     .unloadingPointCode(tt.getUnloadingPoint().getCode())
                     .rainyDay(tt.getRainyDay())

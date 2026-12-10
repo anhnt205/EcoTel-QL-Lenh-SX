@@ -267,7 +267,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
         {/* thanh công cụ: ẩn/hiện cột + chiều cao hàng / độ rộng cột (cùng nút với biểu nhập Vận tải/Khai thác) */}
         <div className="flex shrink-0 items-center justify-end gap-2 px-5 pt-3">
           <FlatColumnToggle cols={FUEL_COLS} hidden={hiddenCols} onChange={setHiddenCols} />
-          <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
+          <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} colW={colW} columns={cols} />
         </div>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto px-5 py-4">
           <FlatLayoutStyle />

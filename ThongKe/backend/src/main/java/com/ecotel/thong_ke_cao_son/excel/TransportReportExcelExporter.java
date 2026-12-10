@@ -231,7 +231,7 @@ public class TransportReportExcelExporter {
 
         // ô danh mục ghi MÃ (2026-12-08) — khớp ô chọn ở sheet danh mục; bộ nhập tra theo mã (CatalogLookup)
         setText(row, col("Khu vực xúc"), codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()), dataStyle);
-        setText(row, col("Máy xúc"), trip.getExcavator().getCode(), dataStyle);
+        setText(row, col("Máy xúc"), trip.getExcavator() == null ? "" : trip.getExcavator().getCode(), dataStyle);
         setText(row, col("Nơi nhận tải"), codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()), dataStyle);
         setNumeric(row, col("Tầng nhận tải"), trip.getReceivingFloor() != null ? trip.getReceivingFloor().doubleValue() : null, numericDataStyle);
         setText(row, col("Tầng dỡ tải"), trip.getUnloadingFloor() != null ? trip.getUnloadingFloor() : "", dataStyle);

@@ -24,9 +24,8 @@ export const transportReportTripRequestSchema = z.object({
   excavationAreaId: z
     .number({ message: "Khu vực xúc không hợp lệ" })
     .min(1, "Khu vực xúc là bắt buộc"),
-  excavatorDeviceId: z
-    .number({ message: "Máy xúc không hợp lệ" })
-    .min(1, "Máy xúc là bắt buộc"),
+  // không bắt buộc (2026-12-10): để trống = chuyến chưa gán Máy xúc
+  excavatorDeviceId: z.number({ message: "Máy xúc không hợp lệ" }).nullable().optional(),
   loadingPointId: z
     .number({ message: "Nơi nhận tải không hợp lệ" })
     .min(1, "Nơi nhận tải là bắt buộc"),
@@ -136,8 +135,8 @@ export interface TransportReportTripResponse {
   wasteRockTon?: number | null;
   excavationAreaId: number;
   excavationAreaName: string;
-  excavatorDeviceId: number;
-  excavatorDeviceName: string;
+  excavatorDeviceId?: number | null;
+  excavatorDeviceName?: string | null;
   loadingPointId: number;
   loadingPointName: string;
   receivingFloor?: number | null;
@@ -248,13 +247,16 @@ export function buildTransportTripRequestItem(
 
   // Map excavatorDeviceId (Máy xúc)
   // 2026-12-05: đúng y mã trước, rồi mới bỏ dấu chấm cuối (P2 ↔ P2.) — resolveDevice
-  const excavatorItem = resolveDevice(masterData.rawExcavators, String(t.excavatorEquipment ?? ""));
-  if (!excavatorItem) {
-    throw new Error(
-      `Chuyến #${idx + 1}: Máy xúc "${t.excavatorEquipment}" không tồn tại trong hệ thống`,
-    );
+  // Máy xúc không bắt buộc (2026-12-10): để trống → null; có gõ mà không có trong danh mục vẫn báo lỗi
+  const excavatorText = String(t.excavatorEquipment ?? "").trim();
+  let excavatorDeviceId: number | null = null;
+  if (excavatorText) {
+    const excavatorItem = resolveDevice(masterData.rawExcavators, excavatorText);
+    if (!excavatorItem) {
+      throw new Error(`Chuyến #${idx + 1}: Máy xúc "${t.excavatorEquipment}" không tồn tại trong hệ thống`);
+    }
+    excavatorDeviceId = Number(excavatorItem.id);
   }
-  const excavatorDeviceId = Number(excavatorItem.id);
 
   // Map loadingPointId (Nơi nhận tải) — tra danh mục "receiving_points"
   // (FK thật của loading_point_id), không phải rawLocations.

@@ -175,9 +175,8 @@ export const transportTripRowSchema = z.object({
   excavationArea: z.string({ message: 'Khu vực xúc không được để trống' })
     .trim()
     .min(1, 'Khu vực xúc không được để trống'),
-  excavatorEquipment: z.string({ message: 'Máy xúc không được để trống' })
-    .trim()
-    .min(1, 'Máy xúc không được để trống'),
+  // Máy xúc KHÔNG bắt buộc ở Vận tải (2026-12-10, chủ dự án: "máy xúc không bắt buộc nhập") — để trống = chuyến chưa gán Máy xúc
+  excavatorEquipment: z.string().trim().optional(),
   pickupLocation: z.string({ message: 'Nơi nhận tải không được để trống' })
     .trim()
     .min(1, 'Nơi nhận tải không được để trống'),

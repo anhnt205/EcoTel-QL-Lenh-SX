@@ -22,7 +22,7 @@ public class TransportReportTripRequest {
     @NotNull(message = "Khu vực xúc là bắt buộc")
     private Long excavationAreaId;
 
-    @NotNull(message = "Máy xúc là bắt buộc")
+    /** Không bắt buộc (2026-12-10, chủ dự án: "máy xúc không bắt buộc nhập") — để trống = chuyến chưa gán Máy xúc. */
     private Long excavatorDeviceId;
 
     @NotNull(message = "Nơi nhận tải là bắt buộc")

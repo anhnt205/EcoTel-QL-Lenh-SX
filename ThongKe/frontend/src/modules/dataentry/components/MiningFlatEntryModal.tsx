@@ -1115,7 +1115,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 </Button>
                 <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
                 <FlatColumnToggle cols={orderedCols} hidden={hiddenCols} onChange={setHiddenCols} />
-                <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
+                <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} colW={colW} columns={cols} />
               </div>
             </div>
             <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />

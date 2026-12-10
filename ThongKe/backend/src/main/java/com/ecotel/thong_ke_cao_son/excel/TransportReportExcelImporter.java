@@ -227,7 +227,7 @@ public class TransportReportExcelImporter {
         t.setExcavationAreaId(keep(sheet, line, "Khu vực xúc",
                 TransportReportExcelExporter.codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()),
                 t.getExcavationAreaId(), this::areaId));
-        t.setExcavatorDeviceId(keep(sheet, line, "Máy xúc", trip.getExcavator().getCode(), t.getExcavatorDeviceId(),
+        t.setExcavatorDeviceId(keep(sheet, line, "Máy xúc", trip.getExcavator() == null ? null : trip.getExcavator().getCode(), t.getExcavatorDeviceId(),
                 v -> found(deviceRepository.findByCode(v), "Máy xúc", v).getId()));
         t.setLoadingPointId(keep(sheet, line, "Nơi nhận tải",
                 TransportReportExcelExporter.codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()),
@@ -269,7 +269,7 @@ public class TransportReportExcelImporter {
         r.setSupplementaryVehicle(Boolean.TRUE.equals(t.getSupplementaryVehicle()));
         r.setVehicleShift(t.getVehicleShift());
         r.setExcavationAreaId(t.getExcavationArea().getId());
-        r.setExcavatorDeviceId(t.getExcavator().getId());
+        r.setExcavatorDeviceId(t.getExcavator() == null ? null : t.getExcavator().getId());
         r.setLoadingPointId(t.getLoadingPoint().getId());
         r.setUnloadingPointId(t.getUnloadingPoint().getId());
         r.setReceivingFloor(t.getReceivingFloor());
@@ -349,7 +349,7 @@ public class TransportReportExcelImporter {
         t.setRainyDay("x".equalsIgnoreCase(line.get("Ngày mưa")));
         t.setSupplementaryVehicle("x".equalsIgnoreCase(line.get("Xe bổ túc")));
         t.setExcavationAreaId(areaId(line.get("Khu vực xúc")));
-        t.setExcavatorDeviceId(found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId());
+        t.setExcavatorDeviceId(line.get("Máy xúc").isEmpty() ? null : found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId());
         t.setLoadingPointId(loadingPointId(line.get("Nơi nhận tải")));
         t.setUnloadingPointId(unloadingPointId(line.get("Nơi dỡ tải")));
         t.setCargoTypeId(cargoId(line.get("Loại hàng")));

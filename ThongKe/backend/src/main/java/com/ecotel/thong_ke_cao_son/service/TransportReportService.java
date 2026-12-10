@@ -401,7 +401,7 @@ public class TransportReportService {
 
         ExcavationArea excavationArea = getOrThrow(excavationAreaRepository, tripReq.getExcavationAreaId(), "Khu vực xúc");
         trip.setExcavationArea(excavationArea);
-        trip.setExcavator(getOrThrow(deviceRepository, tripReq.getExcavatorDeviceId(), "Máy xúc"));
+        trip.setExcavator(tripReq.getExcavatorDeviceId() == null ? null : getOrThrow(deviceRepository, tripReq.getExcavatorDeviceId(), "Máy xúc"));
         trip.setLoadingPoint(getOrThrow(receivingPointRepository, tripReq.getLoadingPointId(), "Nơi nhận tải"));
         trip.setUnloadingPoint(getOrThrow(unloadingPointRepository, tripReq.getUnloadingPointId(), "Nơi dỡ tải"));
 
@@ -781,7 +781,7 @@ public class TransportReportService {
         trip.setVehicleShift(request.getVehicleShift());
 
         trip.setExcavationArea(getOrThrow(excavationAreaRepository, request.getExcavationAreaId(), "Khu vực xúc"));
-        trip.setExcavator(getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc"));
+        trip.setExcavator(request.getExcavatorDeviceId() == null ? null : getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc"));
         trip.setLoadingPoint(getOrThrow(receivingPointRepository, request.getLoadingPointId(), "Nơi nhận tải"));
         trip.setUnloadingPoint(getOrThrow(unloadingPointRepository, request.getUnloadingPointId(), "Nơi dỡ tải"));
 

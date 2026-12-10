@@ -37,6 +37,12 @@ describe("Nhập liệu Vận tải — trường bắt buộc", () => {
     expect(badFields({ ...session, [key]: "" })).toEqual([]);
   });
 
+  it("Máy xúc KHÔNG bắt buộc (2026-12-10): để trống hoặc không có khoá đều qua", () => {
+    expect(badFields({ ...session, trips: [{ ...trip, excavatorEquipment: "" }] })).toEqual([]);
+    const { excavatorEquipment: _omit, ...noExcavator } = trip;
+    expect(badFields({ ...session, trips: [noExcavator] })).toEqual([]);
+  });
+
   it("để trống operatorBadgeNo bị báo thiếu", () => {
     expect(badFields({ ...session, operatorBadgeNo: "" })).toEqual(["operatorBadgeNo"]);
   });

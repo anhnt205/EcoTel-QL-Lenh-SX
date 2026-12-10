@@ -528,7 +528,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                 Thêm dòng (Enter)
               </Button>
               <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />
-              <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} widthsCustom={colW.custom} onResetWidths={colW.reset} />
+              <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} colW={colW} columns={cols} />
             </div>
           </div>
           <FlatErrorPanel errors={rowErrors} errorFilter={rowFilter} onJump={jumpToRow} />

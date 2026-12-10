@@ -64,7 +64,7 @@ public class TransportReportTrip {
     private ExcavationArea excavationArea;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "excavator_device_id", nullable = false)
+    @JoinColumn(name = "excavator_device_id")
     private Device excavator;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

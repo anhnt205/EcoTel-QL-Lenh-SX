@@ -25,7 +25,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
         LEFT JOIN FETCH r.employee
         JOIN FETCH r.vehicle
         JOIN FETCH t.excavationArea
-        JOIN FETCH t.excavator
+        LEFT JOIN FETCH t.excavator
         JOIN FETCH t.loadingPoint
         JOIN FETCH t.unloadingPoint
         JOIN FETCH t.cargoType
