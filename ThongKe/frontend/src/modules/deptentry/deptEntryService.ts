@@ -101,24 +101,26 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
         if (!want.has(id) || found.has(id)) continue;
         found.add(id);
         const rep = row.reportId != null ? reports.get(row.reportId) : undefined;
-        rows.push([id, ...toRow(row.cells, rep?.data ?? undefined)]);
+        rows.push([...toRow(row.cells, rep?.data ?? undefined), id]);
       }
       if (g.rows.length < EXPORT_PAGE_SIZE || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
     }
     const missing = [...want].filter((id) => !found.has(id));
     for (let i = 0; i < missing.length; i += 20) {
       const part = await Promise.all(missing.slice(i, i + 20).map((id) => getEntry(config.slug, id)));
-      for (const e of part) rows.push([e.id, ...toRow(cellsOfEntry(e), e.data ?? undefined)]);
+      for (const e of part) rows.push([...toRow(cellsOfEntry(e), e.data ?? undefined), e.id]);
     }
   }
   const total = rows.length;
 
-  const columns: XlsxColumn[] = [{ header: ID_HEADER, width: 11, kind: "number", required: false, hidden: true, locked: true, hint: "Có mã = Tải lên cập nhật dòng này; để trống = thêm mới. Đừng sửa mã." }, ...cols.map((c) => {
+  const columns: XlsxColumn[] = [...cols.map((c) => {
     const col: XlsxColumn = {
       header: c.label,
       width: Math.max(c.label.length + 4, Math.round(c.w / 7)),
       kind: c.kind === "num" || c.kind === "year" || c.kind === "month" || c.kind === "day" ? "number" : c.kind === "date" ? "date" : "text",
       required: !!c.req,
+      // cột tự tính (Trọng tải TT, Tổng m3, Tổng tấn…): tô xám + khoá gõ như file Khai thác; Tải lên bỏ qua giá trị, máy chủ tính lại
+      ...(c.derived ? { info: true, locked: true, lockedError: "Không sửa ô này — phần mềm tự tính khi lưu." } : {}),
     };
     if (c.kind === "shift") {
       col.list = lookups.ctx.shifts.map((o) => o.label);
@@ -127,14 +129,16 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
       const list = lookups.ctx.opts[c.key]?.map((o) => o.label);
       if (list?.length) {
         col.list = list;
+        // mỗi danh mục một sheet riêng (Mã | Tên) như Khai thác; ô chọn theo MÃ
+        col.catalog = (lookups.ctx.opts[c.key] ?? []).map((o) => ({ code: o.value, name: o.label.startsWith(`${o.value} - `) ? o.label.slice(o.value.length + 3) : o.label }));
         col.strict = false; // ô ghi MÃ, danh sách "mã - tên": gõ mã vẫn hợp lệ
-        col.hint = "Chọn trong danh sách (mã - tên) hoặc gõ MÃ.";
+        col.hint = "Chọn MÃ trong danh sách (xem sheet cùng tên cột) hoặc gõ MÃ.";
       }
     } else if (c.kind === "check") {
       col.list = ["Có", "Không"];
     } else if (c.kind === "date") col.hint = "Dạng dd/MM/yyyy.";
     return col;
-  })];
+  }), { header: ID_HEADER, width: 11, kind: "number", required: false, hidden: true, info: true, locked: true, hint: "Có mã = Tải lên cập nhật dòng này; để trống = thêm mới. Đừng sửa mã." }];
   const guide: string[][] = [
     [`HƯỚNG DẪN NHẬP ${config.name.toUpperCase()}`],
     [],
@@ -151,7 +155,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
     ["- Tải lên: dòng CÓ cột Mã chuyến thì CẬP NHẬT dòng đó, dòng để trống Mã chuyến thì THÊM MỚI. Dòng bị bỏ khỏi file không bị xoá."],
     ["- Có dòng lỗi thì hệ thống báo đúng số dòng và KHÔNG lưu dòng nào — sửa file rồi tải lên lại."],
   ];
-  await downloadWorkbook(fileName, [{ name: "DuLieu", columns, rows, spareRows: 200, freezeCols: 5 }], guide);
+  await downloadWorkbook(fileName, [{ name: "DuLieu", columns, rows, spareRows: 200, report: true }], guide);
   return { count: rows.length, total, truncated: false };
 }
 

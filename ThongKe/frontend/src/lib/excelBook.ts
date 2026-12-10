@@ -33,9 +33,18 @@ export interface XlsxColumn {
   hint?: string;
   /** Ẩn cột trong file (vẫn nằm trong file để Tải lên đọc được) — 2026-12-09, như cột Mã chuyến của file Khai thác/Vận tải. */
   hidden?: boolean;
+  /** (chỉ sheet `report`) Danh mục Mã/Tên → sheet riêng nhìn thấy được + ô chọn theo Mã, như file Khai thác. */
+  catalog?: { code: string; name: string }[];
+  /** Thông báo khi gõ vào ô khoá (cột `locked`); mặc định nói về cột mã. */
+  lockedError?: string;
 }
 
 export interface XlsxSheet {
+  /**
+   * Kiểu "báo cáo" như file Tải xuống của Khai thác/Vận tải (2026-12-10): font Times New Roman 11, viền mảnh quanh ô, tiêu đề xanh
+   * (cột tự tính xám, không tô cam cột bắt buộc), không đóng băng cột. Mặc định tắt để các file danh mục giữ kiểu cũ.
+   */
+  report?: boolean;
   name: string;
   columns: XlsxColumn[];
   /** Mỗi dòng theo thứ tự `columns`. Số → ô số; Date → ô ngày; còn lại → chữ. */
@@ -51,6 +60,10 @@ const MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 const HEADER_FILL = "FF1F4E79"; // xanh đậm: cột thường
 const REQUIRED_FILL = "FFC55A11"; // cam: cột bắt buộc
 const INFO_FILL = "FF7F7F7F"; // xám: cột chỉ xem
+const REPORT_HEADER_FILL = "FF2F75B5"; // xanh tiêu đề kiểu báo cáo (như Khai thác/Vận tải)
+const REPORT_FONT = "Times New Roman";
+const THIN = { style: "thin" as const };
+const THIN_BORDER = { top: THIN, left: THIN, bottom: THIN, right: THIN };
 
 /** Cột Excel (1 = A) → chữ cái, dùng dựng địa chỉ vùng danh sách. */
 export function colLetter(n: number): string {
@@ -77,6 +90,32 @@ function sheetName(name: string): string {
   return name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";
 }
 
+/** Sheet danh mục kiểu Khai thác (cột A = Mã, B = Tên; tiêu đề xanh, viền, Times New Roman). Trả vùng Mã để gắn ô chọn. */
+function catalogSheet(wb: import("exceljs").Workbook, title: string, items: { code: string; name: string }[], used: Set<string>): string {
+  let name = sheetName(title);
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = sheetName(`${title} ${n}`);
+  used.add(name.toLowerCase());
+  const seen = new Set<string>();
+  const list = items.filter((i) => i.code.trim() && !seen.has(i.code.trim()) && seen.add(i.code.trim()));
+  const ws = wb.addWorksheet(name, { views: [{ state: "frozen", xSplit: 0, ySplit: 1 }] });
+  ws.columns = [{ width: 18 }, { width: 42 }];
+  ["Mã", "Tên"].forEach((h, i) => {
+    const cell = ws.getCell(1, i + 1);
+    cell.value = h;
+    cell.font = { name: REPORT_FONT, size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: REPORT_HEADER_FILL } };
+    cell.alignment = { vertical: "middle", horizontal: "center" };
+    cell.border = THIN_BORDER;
+  });
+  list.forEach((it, i) => {
+    const a = ws.getCell(i + 2, 1);
+    a.value = it.code.trim();
+    a.numFmt = "@";
+    ws.getCell(i + 2, 2).value = it.name;
+  });
+  return `'${name.replace(/'/g, "''")}'!$A$2:$A$${Math.max(list.length + 1, 2)}`;
+}
+
 /**
  * Dựng workbook và tải về trình duyệt.
  * @param guide các dòng của sheet "HuongDan" (mỗi dòng là mảng ô).
@@ -99,6 +138,7 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
     return `DanhMuc!$${colLetter(idx + 1)}$2:$${colLetter(idx + 1)}$${Math.max(clean.length + 1, 2)}`;
   };
 
+  const usedNames = new Set<string>(sheets.map((s) => sheetName(s.name).toLowerCase()).concat(["huongdan", "danhmuc"]));
   for (const s of sheets) {
     const ws = wb.addWorksheet(sheetName(s.name), {
       views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }],
@@ -113,13 +153,14 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
     s.columns.forEach((c, i) => {
       const cell = head.getCell(i + 1);
       cell.value = c.header;
-      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.info ? INFO_FILL : c.required ? REQUIRED_FILL : HEADER_FILL } };
+      cell.font = s.report ? { name: REPORT_FONT, size: 11, bold: true, color: { argb: "FFFFFFFF" } } : { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.info ? INFO_FILL : s.report ? REPORT_HEADER_FILL : c.required ? REQUIRED_FILL : HEADER_FILL } };
       cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      if (s.report) cell.border = THIN_BORDER;
       const tip = [c.required ? "Bắt buộc." : "", c.info ? "Chỉ để xem — không nhập." : "", c.hint ?? ""].filter(Boolean).join(" ");
       if (tip) cell.note = tip;
     });
-    head.height = 30;
+    head.height = s.report ? 32 : 30;
 
     // Dữ liệu đã có
     s.rows.forEach((r, ri) => {
@@ -141,10 +182,20 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
     const total = s.rows.length + (s.spareRows ?? 300);
     s.columns.forEach((c, ci) => {
       const col = ci + 1;
-      const ref = c.list && c.list.length > 0 ? listRef(c.header, c.list) : null;
+      // Danh mục có Mã + Tên (kiểu Khai thác): một sheet RIÊNG nhìn thấy được, ô chọn trỏ vào cột Mã
+      const catRef = s.report && !c.info && c.catalog && c.catalog.length > 0 ? catalogSheet(wb, c.header, c.catalog, usedNames) : null;
+      const ref = catRef ?? (c.list && c.list.length > 0 ? listRef(c.header, c.list) : null);
       const strict = c.strict ?? true;
       for (let r = 2; r <= total + 1; r++) {
         const cell = ws.getCell(r, col);
+        if (catRef) cell.numFmt = "@"; // mã dạng chữ: gõ 106 vẫn là chữ "106", khớp danh sách
+        if (s.report) {
+          cell.font = { name: REPORT_FONT, size: 11 };
+          if (r - 2 < s.rows.length) {
+            cell.border = THIN_BORDER;
+            cell.alignment = { vertical: "middle", horizontal: c.kind === "number" ? "right" : "left", indent: 1 };
+          }
+        }
         if (c.info) {
           cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F2F2" } };
           if (c.locked) {
@@ -156,7 +207,7 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
               showErrorMessage: true,
               errorStyle: "stop",
               errorTitle: "Cột do phần mềm ghi",
-              error: "Không được sửa ô này — chỉ được xoá. Để trống ô = thêm dòng mới.",
+              error: c.lockedError ?? "Không được sửa ô này — chỉ được xoá. Để trống ô = thêm dòng mới.",
             };
           }
           continue;
