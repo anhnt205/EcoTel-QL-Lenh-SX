@@ -1017,21 +1017,29 @@ export function DensityAddModal({
                       <th style={{ textAlign: "center" }}>STT</th>
                       {cols.map((c) => (
                         <th key={c.key} hidden={hid(c.key)} style={{ position: "relative", ...(c.key === "time" ? { textAlign: "center" } : null) }}>
-                          {c.label}
-                          <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
-                          {DENSITY_FILL[c.key] && (
-                            <ColumnFillMenu
-                              label={c.label}
-                              onFill={() => fillColumn(c.key, c.label)}
-                              copyTargets={
-                                // chỉ chép giữa 2 cột tỷ trọng (số); Thời gian, Ghi chú không có cột cùng loại
-                                ["dry", "wet"].includes(c.key)
-                                  ? cols.filter((x) => x.key !== c.key && ["dry", "wet"].includes(x.key) && !hid(x.key)).map((x) => ({ key: x.key, label: x.label }))
-                                  : undefined
-                              }
-                              onCopyTo={(k) => copyColumn(c.key, c.label, k)}
-                            />
-                          )}
+                          {/* 2026-12-10 (chủ dự án: "tôi thấy có nút lọc / sao chép đâu"): tiêu đề dài bị cắt "…" làm MẤT nút Lọc / ⋯ ở các cột hẹp
+                              (Mã chủng loại hàng, Tỷ trọng (không QA)…). Tiêu đề co lại bằng "…", hai nút luôn nằm cạnh, không bị cắt. */}
+                          <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0, justifyContent: c.key === "time" ? "center" : "flex-start" }}>
+                            <span title={c.label} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {c.label}
+                            </span>
+                            <span style={{ display: "inline-flex", alignItems: "center", flex: "none" }}>
+                              <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={tableWrapRef} />
+                              {DENSITY_FILL[c.key] && (
+                                <ColumnFillMenu
+                                  label={c.label}
+                                  onFill={() => fillColumn(c.key, c.label)}
+                                  copyTargets={
+                                    // chỉ chép giữa 2 cột tỷ trọng (số); Thời gian, Ghi chú không có cột cùng loại
+                                    ["dry", "wet"].includes(c.key)
+                                      ? cols.filter((x) => x.key !== c.key && ["dry", "wet"].includes(x.key) && !hid(x.key)).map((x) => ({ key: x.key, label: x.label }))
+                                      : undefined
+                                  }
+                                  onCopyTo={(k) => copyColumn(c.key, c.label, k)}
+                                />
+                              )}
+                            </span>
+                          </div>
                           <ColResizer colKey={c.key} layout={layout} />
                         </th>
                       ))}
