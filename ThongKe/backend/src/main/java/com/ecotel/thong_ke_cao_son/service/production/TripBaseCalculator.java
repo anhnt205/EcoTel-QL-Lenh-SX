@@ -475,7 +475,7 @@ public class TripBaseCalculator {
         // Dùng TÊN chứ không dùng mã: công thức so giá trị này với các hằng
         // nghiệp vụ (Dat_SX, Than_SX, Dat_CN…), mà những hằng đó chính là TÊN
         // trong danh mục Sản phẩm nghiệm thu, không phải mã SPNT001…
-        return product.getName();
+        return ProductionKeys.canonicalProduct(product.getName()); // danh mục ghi "Dat CN" / "Than  SX" → "Dat_CN" / "Than_SX"
     }
 
     /**

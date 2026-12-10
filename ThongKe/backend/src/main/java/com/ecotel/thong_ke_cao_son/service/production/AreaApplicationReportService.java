@@ -96,7 +96,7 @@ public class AreaApplicationReportService {
         BigDecimal coalSurveyM3, coalSurveyTon, coalSurveyTkm;
 
         void add(SurveyCoefficient c) {
-            String product = c.getAcceptanceProduct();
+            String product = ProductionKeys.canonicalProduct(c.getAcceptanceProduct());
             if ("Dat_CN".equalsIgnoreCase(product)) {
                 cnM3 = cnM3.add(nz(c.getTotalM3()));
                 cnTon = cnTon.add(nz(c.getTotalTon()));

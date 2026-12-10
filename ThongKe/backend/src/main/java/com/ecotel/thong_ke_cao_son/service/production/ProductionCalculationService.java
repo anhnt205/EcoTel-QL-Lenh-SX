@@ -706,7 +706,7 @@ public class ProductionCalculationService {
      * thì lấy cột Thể trọng tương ứng trong danh mục STD; còn lại bằng 0.
      */
     private BigDecimal resolveBulkDensity(TripBaseResult r, List<String> warnings) {
-        String product = r.getAcceptanceProduct();
+        String product = ProductionKeys.canonicalProduct(r.getAcceptanceProduct());
         if (equalsAny(product, "Dat_TCN", "Than_CN")) {
             return r.getDensity();
         }
@@ -790,7 +790,7 @@ public class ProductionCalculationService {
     }
 
     private static SurveyStandard.CatalogType standardTypeOf(String product) {
-        return "Dat_CN".equalsIgnoreCase(product)
+        return "Dat_CN".equals(ProductionKeys.canonicalProduct(product))
                 ? SurveyStandard.CatalogType.DAT_CN
                 : SurveyStandard.CatalogType.DAT_SX_THAN_SX;
     }

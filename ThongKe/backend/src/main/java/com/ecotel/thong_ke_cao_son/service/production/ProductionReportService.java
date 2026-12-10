@@ -62,7 +62,7 @@ public class ProductionReportService {
     /** Khối của Áp Trắc địa theo Sản phẩm nghiệm thu — cùng quy tắc chia khối với {@code AreaApplicationReportService}. */
     private static BigDecimal[] apHs(AreaApplicationRowResponse a, String product) {
         if (a == null) return new BigDecimal[]{null, null, null};
-        if ("Dat_CN".equalsIgnoreCase(product)) return new BigDecimal[]{a.getEarthCnHsM3(), a.getEarthCnHsTon(), a.getEarthCnHsTkm()};
+        if ("Dat_CN".equals(ProductionKeys.canonicalProduct(product))) return new BigDecimal[]{a.getEarthCnHsM3(), a.getEarthCnHsTon(), a.getEarthCnHsTkm()};
         if (ProductionKeys.isCoal(product)) return new BigDecimal[]{a.getCoalHsM3(), a.getCoalHsTon(), a.getCoalHsTkm()};
         return new BigDecimal[]{a.getEarthSxHsM3(), a.getEarthSxHsTon(), a.getEarthSxHsTkm()};
     }

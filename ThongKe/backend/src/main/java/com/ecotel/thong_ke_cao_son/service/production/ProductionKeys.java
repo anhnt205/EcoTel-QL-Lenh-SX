@@ -197,7 +197,7 @@ public final class ProductionKeys {
         if (equalsAny(dc, DIRT_VEHICLE_DC)
                 && (startsWith(cargo, "bundac")
                     || startsWith(unload, "Cạp")
-                    || "Dat_CN".equalsIgnoreCase(trim(acceptanceProduct)))) {
+                    || "Dat_CN".equals(canonicalProduct(acceptanceProduct)))) {
             return base + ".Dat";
         }
         // 3 — băng tải / SPNT vỉa
@@ -261,6 +261,32 @@ public final class ProductionKeys {
         if (v.isEmpty()) return CLASS_COAL;
         char first = Character.toUpperCase(v.charAt(0));
         return (first == 'S' || first == 'D') ? CLASS_EARTH : CLASS_COAL;
+    }
+
+    private static final String[] CANONICAL_PRODUCTS = {"Dat_CN", "Dat_SX", "Dat_TCN", "Than_SX", "Than_CN"};
+
+    /**
+     * Đưa tên Sản phẩm nghiệm thu về đúng mã mà công thức so khớp. Danh mục thật ghi "Dat CN", "Than  SX" (dấu cách, có khi hai
+     * dấu cách), "Đất CN" — so đúng chữ "Dat_CN" thì Đất CN bị cộng nhầm vào Đất SX (2026-12-11, chủ dự án: "áp trắc địa không
+     * thấy đất CN và Than SX"). Bỏ qua hoa thường, dấu tiếng Việt, dấu cách / gạch dưới. Tên khác trả nguyên (đã cắt khoảng trắng).
+     */
+    public static String canonicalProduct(String acceptanceProduct) {
+        String raw = trim(acceptanceProduct);
+        String k = productKey(raw);
+        for (String c : CANONICAL_PRODUCTS) {
+            if (productKey(c).equals(k)) return c;
+        }
+        return raw;
+    }
+
+    private static String productKey(String v) {
+        StringBuilder out = new StringBuilder();
+        java.text.Normalizer.normalize(v, java.text.Normalizer.Form.NFD).codePoints()
+                // bỏ dấu (ký tự kết hợp), mọi loại dấu cách và gạch dưới
+                .filter(c -> Character.getType(c) != Character.NON_SPACING_MARK && c != '_'
+                        && !Character.isWhitespace(c) && !Character.isSpaceChar(c))
+                .forEach(c -> out.appendCodePoint(c == 'đ' || c == 'Đ' ? 'd' : c));
+        return out.toString().toLowerCase(java.util.Locale.ROOT);
     }
 
     public static boolean isEarth(String acceptanceProduct) {

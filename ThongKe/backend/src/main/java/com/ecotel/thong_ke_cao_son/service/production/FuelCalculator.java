@@ -133,7 +133,7 @@ public class FuelCalculator {
         BigDecimal bd = bc.multiply("CaiToa".equalsIgnoreCase(trim(vehicle.getCarRenovation()))
                 ? factors.renovationFactor(month) : BigDecimal.ONE);
         // HS Than (CN-NK) chỉ xét khi SPNT/CN = Than_CN, còn lại bằng 1
-        BigDecimal be = "Than_CN".equalsIgnoreCase(trim(base.getAcceptanceProduct()))
+        BigDecimal be = "Than_CN".equals(ProductionKeys.canonicalProduct(base.getAcceptanceProduct()))
                 ? factors.coalFactor(ctx) : BigDecimal.ONE;
         BigDecimal bf = bd.multiply(be);
 
