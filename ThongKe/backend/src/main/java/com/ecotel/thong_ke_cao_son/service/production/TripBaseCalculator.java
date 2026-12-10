@@ -255,7 +255,7 @@ public class TripBaseCalculator {
         // 2026-11-27: ưu tiên danh mục Mô hình MỚI (ModelPeriod — có trường Khu vực xúc riêng). Trước đây engine chỉ tra
         // lưới MO_HINH cũ — người dùng khai Mô hình ở danh mục mới nên tính sản lượng luôn lỗi "Lưới MO_HINH chưa có phiên
         // bản nào có hiệu lực".
-        // 2026-12-05: khoá giá trị = SỐ XE; chưa có cột số xe thì dự phòng cột Chủng loại xe (dữ liệu cũ) —
+        // 2026-12-10: khoá giá trị = CHỦNG LOẠI XE của Số xe trên phiếu (trước đó: số xe, dự phòng chủng loại) —
         // ModelPeriodService.valueFor. Chủng loại xe là "Chủng loại xe" (cột DA), KHÔNG phải "(NL)" — QĐ-11.
         LocalDate date = productionDateOf(trip);
         String vehicleTypeCode = vehicle.getVehicleType() != null ? vehicle.getVehicleType().getCode() : null;
@@ -264,11 +264,11 @@ public class TripBaseCalculator {
             Optional<com.ecotel.thong_ke_cao_son.model.ModelPeriod> period =
                     memo("m|" + cargoType.getId() + "|" + areaId + "|" + date, () -> modelPeriodService.findEffective(cargoType.getId(), areaId, date));
             if (period.isPresent()) {
-                return com.ecotel.thong_ke_cao_son.service.ModelPeriodService.valueFor(period.get(), vehicle.getCode(), vehicleTypeCode)
+                return com.ecotel.thong_ke_cao_son.service.ModelPeriodService.valueFor(period.get(), vehicleTypeCode)
                         .orElseThrow(() -> missing(trip, "danh mục Mô hình (chủng loại hàng \"" + cargoType.getCode()
                                 + "\", hiệu lực " + period.get().getEffectiveFrom() + " – " + period.get().getEffectiveTo()
-                                + ") chưa có giá trị cho Số xe \"" + vehicle.getCode() + "\""
-                                + (vehicleTypeCode != null ? " (chủng loại xe \"" + vehicleTypeCode.trim() + "\")" : "")));
+                                + ") chưa có giá trị cho " + (vehicleTypeCode != null ? "chủng loại xe \"" + vehicleTypeCode.trim() + "\" (của Số xe \"" + vehicle.getCode() + "\")"
+                                        : "Số xe \"" + vehicle.getCode() + "\" (xe chưa khai Chủng loại xe)")));
             }
         }
         // Không có bản Mô hình mới nào → giữ đường cũ (lưới MO_HINH theo Chủng loại xe, khoá có hậu tố khu vực:

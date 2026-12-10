@@ -144,24 +144,19 @@ public class ModelPeriodService {
     }
 
     /**
-     * Giá trị Mô hình của MỘT XE trong một bản Mô hình (2026-12-05, chủ dự án: "bảng Mô hình sẽ set theo số xe thay vì chủng loại
-     * xe", "tôi sẽ nạp cho bạn bản theo chủng loại xe, xong bạn phân tách theo đầu xe"). Khoá giá trị nay là SỐ XE ({@code Device.code});
-     * thứ tự tra: ① cột đúng số xe → ② cột mã Chủng loại xe của xe (dữ liệu cũ khai theo chủng loại, còn dùng làm dự phòng cho tới khi
-     * được thay bằng bản theo số xe). So khớp không phân biệt hoa thường, bỏ khoảng trắng hai đầu.
+     * Giá trị Mô hình của MỘT XE trong một bản Mô hình — 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi, không phải số xe",
+     * "ở sản lượng check chủng loại xe theo số xe để lấy mô hình"): khoá giá trị là MÃ CHỦNG LOẠI XE; tính sản lượng lấy chủng loại xe của
+     * Số xe trên phiếu (Device.vehicleType.code) rồi tra cột đó. KHÔNG còn tra theo số xe (trước 2026-12-10: số xe → dự phòng chủng loại).
+     * So khớp không phân biệt hoa thường, bỏ khoảng trắng hai đầu.
      */
-    public static Optional<BigDecimal> valueFor(ModelPeriod period, String vehicleCode, String vehicleTypeCode) {
-        if (period == null || period.getValues() == null) return Optional.empty();
-        for (String key : new String[] {vehicleCode, vehicleTypeCode}) {
-            if (key == null || key.isBlank()) continue;
-            String k = key.trim();
-            Optional<BigDecimal> v = period.getValues().stream()
-                    .filter(x -> x.getVehicleKey() != null && x.getVehicleKey().trim().equalsIgnoreCase(k))
-                    .map(ModelPeriodValue::getValue)
-                    .filter(java.util.Objects::nonNull)
-                    .findFirst();
-            if (v.isPresent()) return v;
-        }
-        return Optional.empty();
+    public static Optional<BigDecimal> valueFor(ModelPeriod period, String vehicleTypeCode) {
+        if (period == null || period.getValues() == null || vehicleTypeCode == null || vehicleTypeCode.isBlank()) return Optional.empty();
+        String k = vehicleTypeCode.trim();
+        return period.getValues().stream()
+                .filter(x -> x.getVehicleKey() != null && x.getVehicleKey().trim().equalsIgnoreCase(k))
+                .map(ModelPeriodValue::getValue)
+                .filter(java.util.Objects::nonNull)
+                .findFirst();
     }
 
     @Transactional(readOnly = true)

@@ -298,23 +298,26 @@ class ExcavationTripMetricsServiceTest {
     }
 
     @Test
-    @DisplayName("Mô hình theo SỐ XE (2026-12-05): cột đúng số xe thắng cột chủng loại xe; chưa có cột số xe → dự phòng chủng loại xe; không có cả hai → cảnh báo")
-    void modelPerVehicle() {
+    @DisplayName("Mô hình theo CHỦNG LOẠI XE (2026-12-10): tra chủng loại xe của Số xe; cột theo số xe KHÔNG còn được dùng; xe chưa khai chủng loại → cảnh báo")
+    void modelPerVehicleType() {
         ModelPeriod p = new ModelPeriod();
-        p.setValues(List.of(mv("HD785", "30"), mv(" 40 ", "35")));
+        p.setValues(List.of(mv(" hd785 ", "30"), mv("40", "35"))); // "40" là SỐ XE — không còn được tra
         when(modelPeriodService.findEffective(eq(1L), eq(2L), eq(DAY))).thenReturn(Optional.of(p));
-        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("35");
-
-        vehicle.setCode("41"); // xe khác cùng chủng loại HD785, chưa có cột riêng
+        // xe 40 chủng loại HD785 → lấy cột chủng loại (không lấy cột "40")
         assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("30");
 
-        vehicle.getVehicleType().setCode("CAT777");
+        vehicle.setCode("41"); // xe khác cùng chủng loại HD785 → cùng giá trị
+        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("30");
+
+        vehicle.getVehicleType().setCode("CAT777"); // chủng loại chưa có cột → cảnh báo nêu chủng loại
         ExcavationTripMetrics m = run("THAN", LoadLevelType.FULL_LOAD, 1, null);
         assertThat(m.getModel()).isNull();
-        assertThat(m.getWarnings()).anyMatch(w -> w.contains("số xe \"41\""));
+        assertThat(m.getWarnings()).anyMatch(w -> w.contains("chủng loại xe \"CAT777\""));
 
-        vehicle.setVehicleType(null); // chưa khai chủng loại xe nhưng có cột số xe → vẫn tra được
+        vehicle.setVehicleType(null); // chưa khai chủng loại xe: có cột số xe "40" cũng không dùng
         vehicle.setCode("40");
-        assertThat(run("THAN", LoadLevelType.FULL_LOAD, 1, null).getModel()).isEqualByComparingTo("35");
+        ExcavationTripMetrics none = run("THAN", LoadLevelType.FULL_LOAD, 1, null);
+        assertThat(none.getModel()).isNull();
+        assertThat(none.getWarnings()).anyMatch(w -> w.contains("chưa khai Chủng loại xe"));
     }
 }

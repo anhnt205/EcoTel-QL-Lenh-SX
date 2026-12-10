@@ -29,7 +29,7 @@ import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
 import type { ModelPeriodResponse } from "./types";
 import { refLabel, refOptionProps } from "../design/refLookup";
-import { loadModelVehicles, splitValues, typeCodesOf, typeKeysIn, vehiclesOfType, type ModelVehicle } from "./vehicleSplit";
+import { loadModelVehicles, typeCodesOf, type ModelVehicle } from "./vehicleSplit";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import { uniqProblems, type RowErrors, type RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
@@ -42,8 +42,6 @@ interface CargoTypeOption {
   name: string;
 }
 
-/** Giá trị cột ở Nhập liệu thông minh khi tiêu đề là mã CHỦNG LOẠI XE (sẽ tách ra từng số xe) — phân biệt với số xe. */
-const TYPE_PREFIX = "@type:";
 
 /** Payload gửi lên — khớp `ModelPeriodRequest` phía backend. */
 interface ModelPeriodPayload {
@@ -524,9 +522,9 @@ export function ModelAddModal({
         if (!p.effectiveFrom || !p.effectiveTo) add(p.id, { keys: ["time"], msg: "thiếu Thời gian", missing: true });
         else if (p.effectiveFrom > p.effectiveTo) add(p.id, { keys: ["time"], msg: "Thời gian: tháng đầu phải trước tháng cuối", missing: false });
         const bad = vehicleCodes.filter((k) => notNumber(p.values[k]));
-        bad.forEach((k) => add(p.id, { keys: [k], msg: `xe ${k}: giá trị không phải số`, missing: false }));
+        bad.forEach((k) => add(p.id, { keys: [k], msg: `chủng loại xe ${k}: giá trị không phải số`, missing: false }));
         if (vehicleCodes.length > 0 && !vehicleCodes.some((k) => p.values[k]?.trim()))
-          add(p.id, { keys: vehicleCodes, msg: "thiếu giá trị (chưa nhập cho số xe nào)", missing: true });
+          add(p.id, { keys: vehicleCodes, msg: "thiếu giá trị (chưa nhập cho chủng loại xe nào)", missing: true });
       });
     });
     // chồng lấn: trong cùng dòng, và giữa các dòng cùng (khu vực xúc, mã hàng) — tô đỏ MỌI khoảng liên quan
@@ -595,40 +593,20 @@ export function ModelAddModal({
   };
 
   const cargoByCode = new Map(cargoTypes.map((c) => [c.code, c]));
-  // mỗi SỐ XE đã chọn = MỘT cột, khoá giá trị chính là số xe (2026-12-05). Dữ liệu cũ còn cột mã chủng loại xe → nút "Tách theo số xe".
+  // 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi, không phải số xe"): mỗi CHỦNG LOẠI XE đã chọn = MỘT cột, khoá giá trị = mã chủng loại xe
+  // (tính sản lượng tra chủng loại của Số xe trên phiếu). Biến `vehicleCodes` giữ tên cũ nhưng nay chứa MÃ CHỦNG LOẠI XE. (cũ: số xe, 2026-12-05). Dữ liệu cũ còn cột mã chủng loại xe → nút "Tách theo số xe".
   const activeColumns = vehicleCodes;
-  const vehicleByCode = new Map(vehicles.map((v) => [v.code, v]));
-  const typeCols = typeKeysIn(vehicleCodes, vehicles);
   const typeOptions = typeCodesOf(vehicles);
-
-  /** Thay mỗi cột CHỦNG LOẠI XE bằng các cột SỐ XE của chủng loại đó (giữ vị trí), giá trị chép sang từng xe; ô số xe đã có giữ nguyên. */
-  const splitTypeColumns = () => {
-    if (typeCols.length === 0) return;
-    const nextCodes: string[] = [];
-    for (const k of vehicleCodes) {
-      const list = typeCols.includes(k) ? vehiclesOfType(vehicles, k) : [k];
-      list.forEach((c) => !nextCodes.includes(c) && nextCodes.push(c));
-    }
-    setRows((prev) => prev.map((r) => ({ ...r, periods: r.periods.map((p) => ({ ...p, values: splitValues(p.values, vehicles) })) })));
-    setVehicleCodes(nextCodes);
-    toast.success(`Đã tách ${typeCols.length} cột chủng loại xe thành ${nextCodes.length - (vehicleCodes.length - typeCols.length)} cột số xe.`);
-  };
-  /** Thêm mọi số xe của một chủng loại xe vào các cột. */
-  const addVehiclesOfType = (typeCode: string) => {
-    const list = vehiclesOfType(vehicles, typeCode);
-    setVehicleCodes((prev) => [...prev, ...list.filter((c) => !prev.includes(c))]);
-  };
 
   /**
    * Nhập nhanh (ảnh/Excel): thêm mã hàng + số xe thấy trong bảng nguồn vào các ô chọn, rồi điền giá trị vào khoảng thời gian ĐẦU TIÊN
    * của mỗi mã hàng (mã đã có thì ghi đè đúng các ô có trong nguồn, ô khác giữ nguyên). Cột tiêu đề là mã CHỦNG LOẠI XE → tách ra từng số xe.
    */
   const applyQuick = (res: MxResult) => {
-    const colKey = (c: string) => (c.startsWith(TYPE_PREFIX) ? c.slice(TYPE_PREFIX.length) : c);
-    const rawByRow = new Map<string, Record<string, string>>();
-    res.cells.forEach((c) => rawByRow.set(c.row, { ...(rawByRow.get(c.row) ?? {}), [colKey(c.col)]: c.value }));
-    const byRow = new Map([...rawByRow].map(([k, v]) => [k, splitValues(v, vehicles)]));
-    const vcodes = [...new Set(res.cols.flatMap((c) => (c.startsWith(TYPE_PREFIX) ? vehiclesOfType(vehicles, colKey(c)) : [c])))];
+    // cột = mã CHỦNG LOẠI XE, giữ nguyên (không tách ra số xe)
+    const byRow = new Map<string, Record<string, string>>();
+    res.cells.forEach((c) => byRow.set(c.row, { ...(byRow.get(c.row) ?? {}), [c.col]: c.value }));
+    const vcodes = [...new Set(res.cols)];
     setRows((prev) => {
       const have = new Set(prev.map((r) => r.cargoTypeCode));
       const added: Row[] = res.rows
@@ -805,8 +783,7 @@ export function ModelAddModal({
   /** Lỗi chung (không gắn dòng) — vẫn hiện ở khung lỗi cuối biểu như cũ. */
   const globalError = (): string | null => {
     if (rows.length === 0) return "Chọn ít nhất một mã chủng loại hàng.";
-    if (vehicleCodes.length === 0) return "Chọn ít nhất một số xe.";
-    if (typeCols.length > 0) return `Còn cột theo chủng loại xe (${typeCols.join(", ")}) — bấm "Tách theo số xe" trước khi lưu.`;
+    if (vehicleCodes.length === 0) return "Chọn ít nhất một chủng loại xe.";
     return null;
   };
 
@@ -905,10 +882,10 @@ export function ModelAddModal({
       : mode === "edit"
         ? "Sửa xong bấm Lưu thay đổi — hệ thay toàn bộ dữ liệu cũ bằng dữ liệu mới."
         : mode === "editYear"
-          ? "Sửa cả bảng mô hình của năm: đổi thời gian và giá trị đã có (không thêm/bớt mã hàng, số xe). Lưu thay toàn bộ dữ liệu của năm này bằng bảng mới."
+          ? "Sửa cả bảng mô hình của năm: đổi thời gian và giá trị đã có (không thêm/bớt mã hàng, chủng loại xe). Lưu thay toàn bộ dữ liệu của năm này bằng bảng mới."
           : mode === "copyYear"
             ? "Sao chép cả bảng mô hình của năm cũ — đổi ô Năm để dời toàn bộ ngày sang năm mới, chỉnh sửa rồi bấm Xác nhận để tạo."
-        : "Chọn Năm, Mã chủng loại hàng và Số xe (hoặc thêm cả chủng loại xe) — bảng tự sinh dòng theo mã đã chọn, mỗi số xe là một cột; mỗi dòng tách được nhiều khoảng thời gian.";
+        : "Chọn Năm, Mã chủng loại hàng và Chủng loại xe — bảng tự sinh dòng theo mã đã chọn, mỗi chủng loại xe là một cột; mỗi dòng tách được nhiều khoảng thời gian.";
 
   // Thời gian + Mã chủng loại hàng (có dấu *) là cột BẮT BUỘC / định danh dòng → không cho ẩn; các cột còn lại (tên, số xe, ghi chú) ẩn được.
   // Ẩn chỉ che hiển thị, không xoá dữ liệu đã nhập; kiểm tra và lưu vẫn chạy trên mọi cột.
@@ -1036,10 +1013,10 @@ export function ModelAddModal({
               </div>
 
               <div className="form-group" style={{ minWidth: 300, flex: 1 }}>
-                <label>Số xe *</label>
-                <Combobox items={vehicles.map((v) => v.code)} multiple value={vehicleCodes} onValueChange={setVehicleCodes}>
+                <label>Chủng loại xe *</label>
+                <Combobox items={typeOptions} multiple value={vehicleCodes} onValueChange={setVehicleCodes}>
                   <ComboboxChips ref={vehicleAnchorRef} className="min-h-[39px] flex-nowrap overflow-hidden rounded-[8px] border-[#cfdbec] text-sm">
-                    <ComboboxValue placeholder="Chọn một hoặc nhiều số xe...">
+                    <ComboboxValue placeholder="Chọn một hoặc nhiều chủng loại xe...">
                       {vehicleCodes.slice(0, 3).map((code) => (
                         <ComboboxChip key={code} className="rounded-full bg-[#b8c6dc] px-2.5 py-0.5 text-xs font-medium text-[#16294a]">
                           {code}
@@ -1049,17 +1026,15 @@ export function ModelAddModal({
                         <span className="rounded-full bg-[#dde8f7] px-2.5 py-0.5 text-xs font-semibold text-[#16294a]">+{vehicleCodes.length - 3}</span>
                       )}
                     </ComboboxValue>
-                    <ComboboxChipsInput placeholder={vehicleCodes.length === 0 ? "Chọn một hoặc nhiều số xe..." : ""} className="text-sm" />
+                    <ComboboxChipsInput placeholder={vehicleCodes.length === 0 ? "Chọn một hoặc nhiều chủng loại xe..." : ""} className="text-sm" />
                   </ComboboxChips>
                   <ComboboxContent anchor={vehicleAnchorRef} sideOffset={4} align="start" className="z-[120]">
-                    <ComboboxEmpty className="py-2 text-xs text-gray-400">Không tìm thấy số xe</ComboboxEmpty>
+                    <ComboboxEmpty className="py-2 text-xs text-gray-400">Không tìm thấy chủng loại xe</ComboboxEmpty>
                     <ComboboxList>
                       {(code: string) => {
-                        const v = vehicleByCode.get(code);
                         return (
                           <ComboboxItem key={code} value={code} className="text-sm data-selected:bg-[#dde8f7] data-selected:font-medium">
                             <span className="font-mono text-xs">{code}</span>
-                            {v?.typeCode ? <span className="text-xs text-gray-500">{" — "}{v.typeCode}</span> : null}
                           </ComboboxItem>
                         );
                       }}
@@ -1068,37 +1043,6 @@ export function ModelAddModal({
                 </Combobox>
               </div>
 
-              {(
-                <div className="form-group" style={{ width: 230 }}>
-                  <label>Thêm cả chủng loại xe</label>
-                  <select
-                    className="field"
-                    value=""
-                    onChange={(e) => e.target.value && addVehiclesOfType(e.target.value)}
-                    title="Chọn một chủng loại xe để thêm TẤT CẢ số xe thuộc chủng loại đó vào các cột"
-                  >
-                    <option value="">Chọn chủng loại xe...</option>
-                    {typeOptions.map((t) => (
-                      <option key={t} value={t}>
-                        {t} ({vehiclesOfType(vehicles, t).length} xe)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Dữ liệu cũ khai theo CHỦNG LOẠI XE (trước 2026-12-05) hoặc vừa nhập theo chủng loại → tách ra từng số xe */}
-          {!isReadOnly && typeCols.length > 0 && (
-            <div className="form-error" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-              <span>
-                Có {typeCols.length} cột đang theo <b>chủng loại xe</b> ({typeCols.join(", ")}). Mô hình nay khai theo <b>số xe</b> — tách để mỗi xe
-                thuộc chủng loại nhận cùng giá trị, rồi sửa riêng từng xe nếu cần.
-              </span>
-              <button className="btn btn-primary" type="button" onClick={splitTypeColumns}>
-                Tách theo số xe
-              </button>
             </div>
           )}
 
@@ -1133,7 +1077,7 @@ export function ModelAddModal({
               summary={
                 <div className="vg-summary">
                   <span>Thời gian<strong>{record ? `${formatVN(record.effectiveFrom)} – ${formatVN(record.effectiveTo)}` : "—"}</strong></span>
-                  <span>Số xe<strong>{vehicleCodes.join(", ") || "—"}</strong></span>
+                  <span>Chủng loại xe<strong>{vehicleCodes.join(", ") || "—"}</strong></span>
                 </div>
               }
               textOf={(x, k) => (k === "time" ? `${formatVN(x.p.effectiveFrom)} – ${formatVN(x.p.effectiveTo)}` : k === "code" ? x.r.cargoTypeCode : k === "name" ? x.name : k === "note" ? x.p.note : (x.p.values[k] ?? ""))}
@@ -1163,7 +1107,7 @@ export function ModelAddModal({
                       </th>
                     ))}
                     <th colSpan={Math.max(1, shownVehicleCols.length)} style={{ textAlign: "center" }}>
-                      <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Số xe *</div>
+                      <div style={{ position: "sticky", left: 8, width: "fit-content", margin: "0 auto" }}>Chủng loại xe *</div>
                     </th>
                     <th rowSpan={headRows} hidden={hid("note")} style={{ position: "relative" }}>
                       <ThHead label="Ghi chú">
@@ -1178,7 +1122,7 @@ export function ModelAddModal({
                       shownVehicleCols.map((k) => (
                         <th key={k} style={{ position: "relative", textAlign: "center" }}>
                           <ThHead label={<>{k}</>} center>
-                          <FlatFilterButton filter={rowFilter} colKey={k} title={`Số xe ${k}`} container={tableWrapRef} />
+                          <FlatFilterButton filter={rowFilter} colKey={k} title={`Chủng loại xe ${k}`} container={tableWrapRef} />
                           <ColumnFillMenu
                             label={k}
                             onFill={() => fillColumn(k, k)}
@@ -1190,7 +1134,7 @@ export function ModelAddModal({
                         </th>
                       ))
                     ) : (
-                      <th style={{ textAlign: "center", fontWeight: 400, fontStyle: "italic", color: "#8aa0bd" }}>{activeColumns.length > 0 ? "Đã ẩn cột số xe" : "Chọn số xe"}</th>
+                      <th style={{ textAlign: "center", fontWeight: 400, fontStyle: "italic", color: "#8aa0bd" }}>{activeColumns.length > 0 ? "Đã ẩn cột chủng loại xe" : "Chọn chủng loại xe"}</th>
                     )}
                   </tr>
                 </thead>
@@ -1199,7 +1143,7 @@ export function ModelAddModal({
                     <>
                       <tr className="entry-ghost">
                         <td colSpan={modelCols.slice(0, 3).filter((c) => !hid(c.key)).length + 1 + Math.max(1, shownVehicleCols.length) + (hid("note") ? 0 : 1)} className="entry-ghost-hint">
-                          Chọn mã chủng loại hàng, chọn số xe ...
+                          Chọn mã chủng loại hàng, chọn chủng loại xe ...
                         </td>
                       </tr>
                       {[0, 1].map((i) => (
@@ -1351,18 +1295,9 @@ export function ModelAddModal({
         rowCreate={{ basePath: "/cargo-types", onChanged: () => setCargoReload((n) => n + 1) }}
         rowAxis={{ label: "Mã chủng loại hàng", options: cargoTypes.map((c) => ({ value: c.code, label: refLabel(c.code, c.name), alt: [c.name] })) }}
         colAxis={{
-          // 2026-12-05: tiêu đề cột = SỐ XE; hoặc mã CHỦNG LOẠI XE → tách ra mọi số xe của chủng loại đó (applyQuick)
-          label: "Số xe / Chủng loại xe",
-          // 2026-12-10 (chủ dự án: "phần này cho tôi chọn theo CHỦNG LOẠI XE"): CHỦNG LOẠI XE đứng đầu danh sách (nhóm riêng, nhãn gọn), số xe ở nhóm sau
-          options: [
-            ...typeOptions.map((t) => ({
-              value: `${TYPE_PREFIX}${t}`,
-              label: `${t} — tách ra ${vehiclesOfType(vehicles, t).length} xe`,
-              alt: [t],
-              group: "Chủng loại xe",
-            })),
-            ...vehicles.map((v) => ({ value: v.code, label: v.typeCode ? `${v.code} (${v.typeCode})` : v.code, group: "Số xe" })),
-          ],
+          // 2026-12-10 (chủ dự án: "mô hình giờ theo chủng loại xe thôi"): tiêu đề cột = mã CHỦNG LOẠI XE (không còn số xe)
+          label: "Chủng loại xe",
+          options: typeOptions.map((t) => ({ value: t, label: t })),
         }}
         onApply={applyQuick}
         onClose={() => setQuickOpen(false)}
