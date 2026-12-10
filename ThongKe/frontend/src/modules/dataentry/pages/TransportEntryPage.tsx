@@ -46,7 +46,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import { Search, Truck, Fuel } from "lucide-react";
 import { toast } from "sonner";
-import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
+import { fullRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
 
 export const TransportEntryPage: React.FC = () => {
@@ -64,9 +64,9 @@ export const TransportEntryPage: React.FC = () => {
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
   // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô
   // còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không còn tải toàn bộ lịch sử. Xem docs/PERFORMANCE_CONVENTIONS.md.
-  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
-  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
-  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const range = useMemo(() => fullRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -162,8 +162,8 @@ export const TransportEntryPage: React.FC = () => {
   const fuelRows = useMemo(() => toRecords(fuelGrid.data, true), [fuelGrid.data]);
 
   const handleResetFilters = async () => {
-    setStartDate(currentMonthRange().from);
-    setEndDate(currentMonthRange().to);
+    setStartDate("");
+    setEndDate("");
     setSelectedShifts([]);
     setSelectedVehicles([]);
     setSearchKeyword("");
@@ -264,7 +264,7 @@ export const TransportEntryPage: React.FC = () => {
             <DatePickerString
               value={startDate}
               onChange={(v) => setStartDate(v)}
-              className="w-36"
+              className="w-36" placeholder="(Tất cả)" allowClear
             />
           </div>
 
@@ -278,7 +278,7 @@ export const TransportEntryPage: React.FC = () => {
             <DatePickerString
               value={endDate}
               onChange={(v) => setEndDate(v)}
-              className="w-36"
+              className="w-36" placeholder="(Tất cả)" allowClear
             />
           </div>
 

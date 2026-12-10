@@ -298,7 +298,7 @@ public class TransportReportService {
     public PageResponse<TransportReportResponse> search(LocalDate fromDate, LocalDate toDate,
                                                        List<Long> shiftIds, List<Long> deviceIds,
                                                        Pageable pageable) {
-        DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
+        DateRangeGuard.requireOrdered(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
         DataScope scope = DataScope.of(DataScope.TRANSPORT);
         Page<Long> idPage = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, pageable);
         List<TransportReport> reports = transportReportRepository.findAllByIdWithDetails(idPage.getContent());
@@ -322,7 +322,7 @@ public class TransportReportService {
 
     @Transactional(readOnly = true)
     public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds) {
-        DateRangeGuard.requireBounded(fromDate, toDate);
+        DateRangeGuard.requireOrdered(fromDate, toDate);
         DataScope scope = DataScope.of(DataScope.TRANSPORT);
         List<Long> ids = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, Pageable.unpaged()).getContent();
         if (ids.isEmpty()) return List.of();

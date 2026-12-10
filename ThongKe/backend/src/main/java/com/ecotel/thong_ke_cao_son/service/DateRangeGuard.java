@@ -19,6 +19,19 @@ public final class DateRangeGuard {
     private DateRangeGuard() {
     }
 
+    /**
+     * Màn Nhập liệu (Vận tải / Khai thác / phân xưởng) và các tab Sản lượng — 2026-12-10, chủ dự án: "để ô lọc thời gian mặc định mà
+     * hiển thị hết ra" (đổi lại quyết định 2026-12-08): chỉ kiểm hợp lệ, KHÔNG giới hạn số ngày. Ô trống ở giao diện = 2000..2099.
+     */
+    public static void requireOrdered(LocalDate from, LocalDate to) {
+        if (from == null || to == null) {
+            throw new BadRequestException("Cần chọn Từ ngày và Đến ngày.");
+        }
+        if (from.isAfter(to)) {
+            throw new BadRequestException("Khoảng ngày không hợp lệ: Từ ngày sau Đến ngày.");
+        }
+    }
+
     public static void requireBounded(LocalDate from, LocalDate to) {
         if (from == null || to == null) {
             throw new BadRequestException("Cần chọn Từ ngày và Đến ngày (tối đa " + MAX_LIST_DAYS + " ngày một lần).");

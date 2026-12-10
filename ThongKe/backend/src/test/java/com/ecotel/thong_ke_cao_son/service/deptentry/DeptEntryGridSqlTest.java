@@ -30,9 +30,10 @@ class DeptEntryGridSqlTest {
     @Test
     void rangeIsBoundedAndRequired() {
         Request wide = new Request(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), null, null, null, null, null, null, null, null, null, 0, 15, null);
-        assertThatThrownBy(() -> DeptEntryGridSql.page(DeptEntryKind.KHOAN, wide)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> DeptEntryGridSql.count(DeptEntryKind.KHOAN, wide)).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> DeptEntryGridSql.values(DeptEntryKind.KHOAN, wide, "a")).isInstanceOf(BadRequestException.class);
+        // 2026-12-10 (chủ dự án: "để ô lọc thời gian mặc định mà hiển thị hết ra"): khoảng rộng KHÔNG còn bị chặn; vẫn bắt buộc có ngày và đúng thứ tự
+        assertThat(DeptEntryGridSql.count(DeptEntryKind.KHOAN, wide).sql()).contains("e.kind = :kind");
+        Request reversed = new Request(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 1), null, null, null, null, null, null, null, null, null, 0, 15, null);
+        assertThatThrownBy(() -> DeptEntryGridSql.count(DeptEntryKind.KHOAN, reversed)).isInstanceOf(BadRequestException.class);
         Request noDates = new Request(null, null, null, null, null, null, null, null, null, null, null, 0, 15, null);
         assertThatThrownBy(() -> DeptEntryGridSql.page(DeptEntryKind.KHOAN, noDates)).isInstanceOf(BadRequestException.class);
         Request exactly93 = new Request(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1).plusDays(92), null, null, null, null, null, null, null, null, null, 0, 15, null);

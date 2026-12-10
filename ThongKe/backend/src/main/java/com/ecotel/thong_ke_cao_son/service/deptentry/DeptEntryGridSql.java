@@ -89,7 +89,7 @@ public final class DeptEntryGridSql {
 
     /** Điều kiện lọc (kind + ngày + ca + từ khoá + lọc ⋮); bỏ bộ lọc của cột {@code exceptCol} khi lấy giá trị của chính cột đó. */
     private static String where(DeptEntryKind kind, Request r, String exceptCol, MapSqlParameterSource p) {
-        DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
+        DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
         StringBuilder w = new StringBuilder(" WHERE e.kind = :kind AND e.report_date BETWEEN :fromDate AND :toDate");
         p.addValue("kind", kind.name());
         p.addValue("fromDate", r.fromDate());

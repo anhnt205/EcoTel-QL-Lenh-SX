@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Filter, FilterX, Table2, ChevronDown, X } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
-import { boundedRange, cn, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
+import { fullRange, cn, MAX_LIST_DAYS } from "@/lib/utils";
 import {
   DIM_LABEL,
   MEASURES,
@@ -41,9 +41,9 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   // ô Năm / Tháng, hoặc tự chọn Từ / Đến ngày (bấm ✕ để bỏ)
   // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI, tối đa MAX_LIST_DAYS ngày;
   // ô trống = theo tháng của ô còn lại (máy chủ cũng làm vậy) — không còn tính toàn bộ lịch sử mỗi lần mở tab.
-  const [fromDate, setFromDate] = useState(() => currentMonthRange().from);
-  const [toDate, setToDate] = useState(() => currentMonthRange().to);
-  const range = useMemo(() => boundedRange(fromDate, toDate), [fromDate, toDate]);
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const range = useMemo(() => fullRange(fromDate, toDate), [fromDate, toDate]);
   const badRange = range.from > range.to;
   const [filters, setFilters] = useState<QuickFilters>({});
   const [groupBy, setGroupBy] = useState<DimKey>(cfg.groupBy);
@@ -126,11 +126,11 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Từ ngày</span>
-            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Theo tháng)" allowClear />
+            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Đến ngày</span>
-            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Theo tháng)" allowClear />
+            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           {range.clamped && (
             <span className="pb-2 text-amber-700 dark:text-amber-400">

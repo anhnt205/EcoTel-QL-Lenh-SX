@@ -268,15 +268,18 @@ class QuickProductionServiceTest {
         assertEquals(LocalDate.of(2026, 12, 1), QuickProductionService.range(null, d)[0]);
         org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
                 () -> QuickProductionService.range(LocalDate.of(2026, 12, 15), d));
-        org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
-                () -> QuickProductionService.range(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31)));
+        // 2026-12-10: không còn giới hạn số ngày — ô lọc trống ở giao diện (2000..2099) xem được toàn bộ
+        assertEquals(LocalDate.of(2099, 12, 31), QuickProductionService.range(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31))[1]);
     }
 
     @Test
-    void listRangeGuardRejectsAllTime() {
+    void listRangeGuardAllowsAllTimeButStillChecksOrderForListScreens() {
+        // Đối chiếu vẫn giới hạn 93 ngày; các màn Nhập liệu / Sản lượng chỉ kiểm thứ tự (2026-12-10)
         org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
                 () -> com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31)));
-        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireBounded(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireOrdered(LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 31));
+        org.junit.jupiter.api.Assertions.assertThrows(BadRequestException.class,
+                () -> com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireOrdered(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 1)));
     }
 
     @Test

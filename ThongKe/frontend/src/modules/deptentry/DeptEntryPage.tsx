@@ -19,7 +19,7 @@ import {
 import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { createSelectionStore, useSelectedIds } from "@/components/table/rowSelection";
-import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
+import { fullRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useDraftResume } from "@/lib/useDraft";
 import { useLiveQueryInvalidation } from "@/hooks/useLiveQueryInvalidation";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
@@ -125,9 +125,9 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   // ── Bộ lọc trên cùng ──────────────────────────────────────────────────────────────────────────────────────────
   // Mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không tải
   // toàn bộ lịch sử (docs/PERFORMANCE_CONVENTIONS.md mục 10).
-  const [startDate, setStartDate] = useState(() => currentMonthRange().from);
-  const [endDate, setEndDate] = useState(() => currentMonthRange().to);
-  const range = useMemo(() => boundedRange(startDate, endDate), [startDate, endDate]);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const range = useMemo(() => fullRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [searchKeyword, setSearchKeyword] = useState("");
   const debouncedKeyword = useDebouncedValue(searchKeyword, 350);
@@ -299,8 +299,8 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   };
 
   const handleResetFilters = async () => {
-    setStartDate(currentMonthRange().from);
-    setEndDate(currentMonthRange().to);
+    setStartDate("");
+    setEndDate("");
     setSelectedShifts([]);
     setSearchKeyword("");
     grid.server.setColumnFilters([]);
@@ -331,12 +331,12 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian bắt đầu</span>
-            <DatePickerString value={startDate} onChange={(v) => setStartDate(v)} className="w-36" />
+            <DatePickerString value={startDate} onChange={(v) => setStartDate(v)} className="w-36" placeholder="(Tất cả)" allowClear />
           </div>
           <span className="pb-2 text-gray-400 font-bold">-</span>
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian kết thúc</span>
-            <DatePickerString value={endDate} onChange={(v) => setEndDate(v)} className="w-36" />
+            <DatePickerString value={endDate} onChange={(v) => setEndDate(v)} className="w-36" placeholder="(Tất cả)" allowClear />
           </div>
 
           {/* Ca (chọn nhiều) */}

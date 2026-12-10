@@ -113,7 +113,7 @@ public class TripGridService {
     }
 
     private Built transportBuilt(Request r) {
-        DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
+        DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
         String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope(DataScope.TRANSPORT);
         return cached(key, () -> {
             long t0 = System.nanoTime();
@@ -151,7 +151,7 @@ public class TripGridService {
     }
 
     private Built miningBuilt(Request r) {
-        DateRangeGuard.requireBounded(r.fromDate(), r.toDate());
+        DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
         String key = "KT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|"
                 + ids(r.receivingLocationIds()) + "|" + (r.excavationFloors() == null ? "*" : new TreeSet<>(r.excavationFloors())) + "|" + scope(DataScope.EXCAVATION);
         return cached(key, () -> {

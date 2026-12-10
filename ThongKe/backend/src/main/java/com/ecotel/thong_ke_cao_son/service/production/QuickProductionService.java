@@ -58,9 +58,7 @@ public class QuickProductionService {
         if (f.isAfter(t)) {
             throw new BadRequestException("Khoảng ngày không hợp lệ");
         }
-        if (ChronoUnit.DAYS.between(f, t) + 1 > MAX_DAYS) {
-            throw new BadRequestException("Chỉ xem tối đa " + MAX_DAYS + " ngày một lần — thu hẹp Từ ngày / Đến ngày.");
-        }
+        // 2026-12-10 (chủ dự án: "để ô lọc thời gian mặc định mà hiển thị hết ra"): không còn giới hạn số ngày một lần xem
         return new LocalDate[]{f, t};
     }
 

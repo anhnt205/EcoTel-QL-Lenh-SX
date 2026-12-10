@@ -60,6 +60,13 @@ const parseIso = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 };
+/**
+ * 2026-12-10 (chủ dự án: "để ô lọc thời gian mặc định mà hiển thị hết ra"): màn Nhập liệu + tab Sản lượng — ô ngày TRỐNG = tất cả
+ * (2000..2099), không còn giới hạn số ngày. Đối chiếu vẫn dùng {@link boundedRange}.
+ */
+export function fullRange(from?: string | null, to?: string | null): { from: string; to: string; clamped: boolean } {
+  return { from: apiFromDate(from), to: apiToDate(to), clamped: false };
+}
 export function monthRangeOf(iso?: string | null): { from: string; to: string } {
   const base = iso && iso.trim() ? parseIso(iso) : new Date();
   return { from: isoLocal(new Date(base.getFullYear(), base.getMonth(), 1)), to: isoLocal(new Date(base.getFullYear(), base.getMonth() + 1, 0)) };

@@ -412,7 +412,7 @@ public class ExcavationReportService {
                                                              List<Long> receivingLocationIds,
                                                              List<String> excavationFloors,
                                                              Pageable pageable) {
-        DateRangeGuard.requireBounded(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
+        DateRangeGuard.requireOrdered(fromDate, toDate); // 2026-12-08: không còn "tải tất cả"
         User me = currentCreator();
         DataScope scope = DataScope.of(DataScope.EXCAVATION);
         return PageResponse.from(scopedSearch(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds, excavationFloors,
@@ -427,7 +427,7 @@ public class ExcavationReportService {
     @Transactional(readOnly = true)
     public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> excavatorIds,
                                        List<Long> receivingLocationIds, List<String> excavationFloors) {
-        DateRangeGuard.requireBounded(fromDate, toDate);
+        DateRangeGuard.requireOrdered(fromDate, toDate);
         List<GridSource> out = new ArrayList<>();
         DataScope scope = DataScope.of(DataScope.EXCAVATION);
         for (ExcavationReport r : scopedSearch(fromDate, toDate, shiftIds, excavatorIds, receivingLocationIds,

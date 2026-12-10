@@ -71,7 +71,7 @@ public class DeptEntryService {
     /** Tab "Sản lượng" của Sàng tuyển tiêu thụ: mỗi dòng nhập = một dòng số liệu (giao diện lọc / gom / cộng). Khoảng ngày tối đa {@link DateRangeGuard#MAX_LIST_DAYS}. */
     @Transactional(readOnly = true)
     public DeptQuickProductionResponse quickProduction(DeptEntryKind kind, java.time.LocalDate from, java.time.LocalDate to) {
-        DateRangeGuard.requireBounded(from, to);
+        DateRangeGuard.requireOrdered(from, to);
         List<DeptEntryGridRepository.QuickRaw> raws = gridRepository.quickRows(kind, from, to, MAX_QUICK_ROWS + 1);
         if (raws.size() > MAX_QUICK_ROWS) {
             throw new BadRequestException("Có hơn " + MAX_QUICK_ROWS + " dòng trong khoảng ngày này — thu hẹp Từ ngày / Đến ngày.");
