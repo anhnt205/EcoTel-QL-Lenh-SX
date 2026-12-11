@@ -40,6 +40,8 @@ export interface VersionSnapshot {
 export interface VersionDetail extends VersionMeta {
   data: Partial<ConveyorDoc> | null;
   snapshot: Partial<VersionSnapshot> | null;
+  /** true: nội dung trùng một phiên bản đã có nên server không tạo thêm Ver mới, trả về bản trùng đó */
+  duplicate?: boolean;
 }
 
 export interface VersionBody {

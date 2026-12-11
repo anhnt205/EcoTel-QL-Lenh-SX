@@ -630,7 +630,7 @@ export default function BrandingSettings() {
                   <Box
                     sx={{ px: 1.75, py: 0.75, borderRadius: "10px", border: `1px solid ${previewAccent}`, color: previewAccent, fontSize: 13.5, fontWeight: 600, fontFamily: "inherit" }}
                   >
-                    Xuất Excel
+                    Tải xuống (Excel)
                   </Box>
                   <Box
                     sx={{ px: 1.25, py: 0.5, borderRadius: "999px", bgcolor: alpha(previewAccent, 0.12), color: previewAccent, fontSize: 12.5, fontWeight: 700, fontFamily: "inherit" }}

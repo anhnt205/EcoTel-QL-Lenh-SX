@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, Layers, Save, X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { CopyPlus, Download, FilePlus2, Pencil, Save, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import ConveyorForm from "./ConveyorForm";
 import ConveyorPaper from "./ConveyorPaper";
 import ListFilter from "./ListFilter";
-import VersionList, { VERSIONS_KEY, versionLabel } from "./VersionList";
+import { VERSIONS_KEY, versionLabel } from "./versionLabel";
 import { exportConveyor } from "./conveyorExcel";
 import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden } from "./conveyorLogic";
 import { conveyorService, type VersionDetail, type VersionSnapshot } from "./conveyorService";
@@ -20,7 +20,32 @@ const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHid
  * Màn của MỘT báo cáo trong danh sách: trái nhập chữ / người ký, phải xem trước tờ báo cáo đổi theo ngay.
  * reportKey "bang-tai" = Băng tải – Bản kê (có bảng số liệu); "head-<id>" = báo cáo mới tạo, chưa có bảng.
  */
-export default function ConveyorReportPage({ name, reportKey, leading }: { name: string; reportKey: string; leading?: ReactNode }) {
+/** Lệnh từ cây báo cáo bên trái: mở báo cáo gốc ("new"), xem hay chỉnh sửa một phiên bản đã lưu. nonce đổi = lệnh mới (bấm lại cùng chỗ vẫn chạy). */
+export interface ReportCommand {
+  /** khóa báo cáo nhận lệnh (lệnh của báo cáo khác bị bỏ qua) */
+  key: string;
+  mode: "new" | "view" | "edit";
+  id?: number;
+  nonce: number;
+}
+
+export default function ConveyorReportPage({
+  name,
+  reportKey,
+  leading,
+  command,
+  onSaved,
+  onActiveVersion,
+}: {
+  name: string;
+  reportKey: string;
+  leading?: ReactNode;
+  command?: ReportCommand | null;
+  /** đã lưu xong một phiên bản: cây mở nhánh báo cáo này */
+  onSaved?: () => void;
+  /** phiên bản đang xem / sửa (null = báo cáo gốc) để cây tô sáng */
+  onActiveVersion?: (id: number | null) => void;
+}) {
   const hasData = reportKey === "bang-tai";
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -59,7 +84,7 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
     }
   };
   // Phiên bản báo cáo (2026-12-12): Lưu → danh sách Ver.01, 02…; Sửa một bản dùng ảnh chụp số liệu lúc lưu của bản đó.
-  const [screen, setScreen] = useState<"edit" | "list" | "view">("edit");
+  const [screen, setScreen] = useState<"edit" | "view">("edit");
   const [editing, setEditing] = useState<VersionDetail | null>(null);
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
   const snapshotRows = editing?.snapshot?.rows ?? null;
@@ -81,9 +106,8 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
   };
 
   const [busy, setBusy] = useState(false);
-  const versionCount = useQuery({ queryKey: [VERSIONS_KEY, reportKey], queryFn: () => conveyorService.versions(reportKey), staleTime: 0 });
   const snapshot = (): VersionSnapshot => ({ rows: sourceRows, hidden });
-  /** asNew: tạo phiên bản mới (mặc định); ngược lại ghi đè bản đang sửa. Xong → hiện danh sách. */
+  /** asNew: tạo phiên bản mới (mặc định); ngược lại ghi đè bản đang sửa. Xong → xem bản vừa lưu, cây bên trái mở nhánh báo cáo. */
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
@@ -94,8 +118,11 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
       setHidden(loadHidden());
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
-      toast.success(`Đã lưu ${versionLabel(name, result)}`);
-      setScreen("list");
+      if (result.duplicate) toast.info(`Nội dung trùng ${versionLabel(name, result)} — không tạo thêm phiên bản.`);
+      else toast.success(`Đã lưu ${versionLabel(name, result)}`);
+      setViewing(result);
+      setScreen("view");
+      onSaved?.();
     } catch (e) {
       const status = (e as { response?: { status?: number } }).response?.status;
       toast.error(status === 403 ? "Bạn chưa có quyền Sửa ở mục Đầu báo cáo." : "Không lưu được, thử lại.");
@@ -116,27 +143,54 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
     if (editing) setDrafts(({ [editing.period]: _x, ...rest }) => rest);
     setEditing(null);
     setHidden(loadHidden());
-    setScreen("list");
+    if (editing) {
+      setViewing(editing);
+      setScreen("view");
+    } else setScreen("edit");
   };
+  /** Về báo cáo gốc (soạn mới). */
+  const openOriginal = () => {
+    setEditing(null);
+    setHidden(loadHidden());
+    setScreen("edit");
+  };
+
+  // Lệnh từ cây bên trái
+  const lastNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (!command || command.key !== reportKey || command.nonce === lastNonce.current) return;
+    lastNonce.current = command.nonce;
+    if (command.mode === "new" || command.id == null) {
+      openOriginal();
+      return;
+    }
+    let live = true;
+    conveyorService
+      .version(reportKey, command.id)
+      .then((v) => {
+        if (!live) return;
+        if (command.mode === "edit") startEdit(v);
+        else {
+          setEditing(null);
+          setViewing(v);
+          setScreen("view");
+        }
+      })
+      .catch(() => toast.error("Không mở được phiên bản này."));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [command]);
+  const activeId = screen === "view" ? (viewing?.id ?? null) : (editing?.id ?? null);
+  useEffect(() => {
+    onActiveVersion?.(activeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeId]);
 
   const years = [now.getFullYear() - 2, now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
   const select = "h-8 rounded border bg-white px-2 text-sm";
 
-  if (screen === "list") {
-    return (
-      <VersionList
-        reportKey={reportKey}
-        name={name}
-        leading={leading}
-        onBack={() => setScreen("edit")}
-        onView={(v) => {
-          setViewing(v);
-          setScreen("view");
-        }}
-        onEdit={startEdit}
-      />
-    );
-  }
   if (screen === "view" && viewing) {
     const [vy, vm] = viewing.period.split("-").map(Number);
     const vDoc = normalizeDoc(viewing.data, false, hasData ? defaultDoc(vy, vm) : blankDoc(name, vy, vm), vy, vm);
@@ -145,14 +199,16 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
           {leading}
-          <Button size="sm" variant="outline" onClick={() => setScreen("list")}>
-            <ArrowLeft className="h-4 w-4" /> Danh sách
+          <Button size="sm" variant="outline" onClick={openOriginal}>
+            <FilePlus2 className="h-4 w-4" /> Báo cáo gốc
           </Button>
           <h1 className="min-w-0 flex-1 truncate text-sm font-bold text-slate-800" title={versionLabel(name, viewing)}>{versionLabel(name, viewing)}</h1>
-          <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>Sửa bản này</Button>
+          <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
+            <Pencil className="h-4 w-4" /> Chỉnh sửa
+          </Button>
           {hasData && (
             <Button size="sm" variant="outline" onClick={() => void exportConveyor(vSheet, vDoc, vy, vm).catch(() => toast.error("Không tạo được file Excel."))}>
-              <Download className="h-4 w-4" /> Tải Excel
+              <Download className="h-4 w-4" /> Tải xuống (Excel)
             </Button>
           )}
         </div>
@@ -198,20 +254,17 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
           </>
         )}
         <div className="ml-auto flex gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setScreen("list")} title="Xem danh sách các phiên bản đã lưu">
-            <Layers className="h-4 w-4" /> Đã lưu{versionCount.data ? ` (${versionCount.data.length})` : ""}
-          </Button>
           <Button size="sm" variant="outline" className="border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white" disabled={!ready || busy || (hasData && !editing && !rows.isSuccess)} onClick={() => void save(false)}>
             <Save className="h-4 w-4" /> Lưu
           </Button>
           {editing && (
-            <Button size="sm" variant="outline" disabled={!ready || busy} onClick={() => void save(true)}>
-              Lưu thành bản mới
+            <Button size="sm" variant="outline" className="border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700 hover:text-white" disabled={!ready || busy} onClick={() => void save(true)}>
+              <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
           {hasData && (
             <Button size="sm" variant="outline" disabled={!ready || (!editing && !rows.isSuccess)} onClick={() => void exportConveyor(sheet, doc, year, month).catch(() => toast.error("Không tạo được file Excel."))}>
-              <Download className="h-4 w-4" /> Tải Excel
+              <Download className="h-4 w-4" /> Tải xuống (Excel)
             </Button>
           )}
         </div>

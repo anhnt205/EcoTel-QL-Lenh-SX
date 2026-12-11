@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
+import { ChevronRight, FileText, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { createCatalogService } from "@/modules/catalog/catalogService";
+import type { ReportCommand } from "./conveyor/ConveyorReportPage";
+import ReportVersionNodes from "./ReportVersionNodes";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; note?: string }>("/report-heads");
@@ -39,7 +41,25 @@ export default function ReportWorkspace() {
       .filter(({ h }) => !key || fold(h.name).includes(key) || fold(h.code).includes(key) || fold(h.note).includes(key));
   }, [heads, q]);
   const current = heads.find((h) => String(h.id) === id);
-  const reportKey = current ? ((current.code ?? "").trim().toUpperCase() === "BANG-TAI" ? "bang-tai" : `head-${current.id}`) : "";
+  // Cây: mỗi báo cáo thả xuống các phiên bản đã lưu; bấm tên báo cáo = bản gốc, bấm nhánh = xem / chỉnh sửa bản đó
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [command, setCommand] = useState<ReportCommand | null>(null);
+  const [activeVersion, setActiveVersion] = useState<number | null>(null);
+  const keyOf = (h: { id?: number; code?: string }) => ((h.code ?? "").trim().toUpperCase() === "BANG-TAI" ? "bang-tai" : `head-${h.id}`);
+  const setOpen = (k: string, open: boolean) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(k);
+      else next.delete(k);
+      return next;
+    });
+  const send = (mode: ReportCommand["mode"], key: string, vid?: number) => setCommand({ key, mode, id: vid, nonce: Date.now() });
+  /** Mở một phiên bản của báo cáo h: chuyển sang báo cáo đó (nếu đang ở báo cáo khác) rồi gửi lệnh. */
+  const openVersion = (h: { id?: number; code?: string }, mode: "view" | "edit", vid: number) => {
+    if (String(h.id) !== id) navigate(`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${h.id}`);
+    send(mode, keyOf(h), vid);
+  };
+  const reportKey = current ? keyOf(current) : "";
 
   const toggle = (
     <button
@@ -80,21 +100,48 @@ export default function ReportWorkspace() {
               )}
               {shown.map(({ h, no }) => {
                 const active = String(h.id) === id;
+                const k = keyOf(h);
+                const open = expanded.has(k);
                 return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => navigate(`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${h.id}`)}
-                    className={`group relative mb-0.5 flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left text-sm transition-colors ${
-                      active ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {active && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-blue-600" />}
-                    <span className={`flex h-6 min-w-[28px] items-center justify-center rounded-md px-1 text-[11px] font-bold ${active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"}`}>
-                      {String(no).padStart(2, "0")}
-                    </span>
-                    <span className="leading-snug">{h.name}</span>
-                  </button>
+                  <div key={h.id} className="mb-0.5">
+                    <div className={`group relative flex items-center rounded-lg transition-colors ${active && activeVersion == null ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-50"}`}>
+                      {active && activeVersion == null && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-blue-600" />}
+                      <button
+                        type="button"
+                        onClick={() => setOpen(k, !open)}
+                        className="ml-1 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                        title={open ? "Thu gọn các bản đã lưu" : "Xem các bản đã lưu"}
+                        aria-expanded={open}
+                      >
+                        <ChevronRight className={`h-4 w-4 transition-transform ${open ? "rotate-90" : ""}`} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!active) navigate(`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${h.id}`);
+                          send("new", k);
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pl-1 pr-2.5 text-left text-sm"
+                      >
+                        <span className={`flex h-6 min-w-[28px] items-center justify-center rounded-md px-1 text-[11px] font-bold ${active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"}`}>
+                          {String(no).padStart(2, "0")}
+                        </span>
+                        <span className="leading-snug">{h.name}</span>
+                      </button>
+                    </div>
+                    {open && (
+                      <ReportVersionNodes
+                        reportKey={k}
+                        name={h.name ?? ""}
+                        activeId={active ? activeVersion : null}
+                        onView={(vid) => openVersion(h, "view", vid)}
+                        onEdit={(vid) => openVersion(h, "edit", vid)}
+                        onDeleted={(vid) => {
+                          if (active && activeVersion === vid) send("new", k);
+                        }}
+                      />
+                    )}
+                  </div>
                 );
               })}
             </nav>
@@ -104,7 +151,15 @@ export default function ReportWorkspace() {
         <div className="min-w-0">
           {current ? (
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
-              <ReportPage key={reportKey} name={current.name ?? ""} reportKey={reportKey} leading={collapsed ? toggle : undefined} />
+              <ReportPage
+                key={reportKey}
+                name={current.name ?? ""}
+                reportKey={reportKey}
+                leading={collapsed ? toggle : undefined}
+                command={command}
+                onSaved={() => setOpen(reportKey, true)}
+                onActiveVersion={setActiveVersion}
+              />
             </Suspense>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -113,7 +168,7 @@ export default function ReportWorkspace() {
                 <h1 className="text-sm font-bold text-slate-800">{id && !list.isLoading ? "Không tìm thấy báo cáo" : "Chưa chọn báo cáo"}</h1>
                 <div className="ml-auto flex gap-2">
                   <Button size="sm" variant="outline" disabled><Save className="h-4 w-4" /> Lưu chữ và người ký</Button>
-                  <Button size="sm" variant="outline" disabled><Download className="h-4 w-4" /> Tải Excel</Button>
+                  <Button size="sm" variant="outline" disabled><Download className="h-4 w-4" /> Tải xuống (Excel)</Button>
                 </div>
               </div>
               <div className="flex min-h-[420px] flex-col items-center justify-center gap-2 bg-slate-50/70 px-6 py-16 text-center">

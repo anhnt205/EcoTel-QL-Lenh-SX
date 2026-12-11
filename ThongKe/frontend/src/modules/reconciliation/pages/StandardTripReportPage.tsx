@@ -551,7 +551,7 @@ export const StandardTripReportPage: React.FC = () => {
             className="h-9 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs"
           >
             <Download className="w-3.5 h-3.5" />
-            Tải Excel
+            Tải xuống (Excel)
           </Button>
         </div>
       </div>

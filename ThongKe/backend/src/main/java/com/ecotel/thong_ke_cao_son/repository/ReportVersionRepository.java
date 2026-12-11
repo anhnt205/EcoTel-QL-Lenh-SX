@@ -11,6 +11,8 @@ public interface ReportVersionRepository extends JpaRepository<ReportVersion, Lo
 
     List<ReportVersion> findByReportKeyOrderByCreatedAtDescIdDesc(String reportKey);
 
+    List<ReportVersion> findByReportKeyAndPeriodOrderByVersionDesc(String reportKey, String period);
+
     Optional<ReportVersion> findByIdAndReportKey(Long id, String reportKey);
 
     /** Số phiên bản lớn nhất đang có của báo cáo trong tháng (0 nếu chưa có) — bản mới = số này + 1. */

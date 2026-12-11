@@ -50,4 +50,38 @@ class ReportVersionServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service.delete("bang-tai", 404L));
         verify(repo, never()).delete(any());
     }
+
+    @Test
+    void noiDungTrungMotPhienBanDaCoThiKhongTaoThem() {
+        ReportVersion old = new ReportVersion();
+        old.setId(3L);
+        old.setReportKey("bang-tai");
+        old.setPeriod("2026-12");
+        old.setVersion(1);
+        // đã lưu qua jsonb: số nguyên và số thực khác kiểu nhưng cùng giá trị
+        old.setData(Map.of("title", "A", "extra", " "));
+        old.setSnapshot(Map.of("rows", java.util.List.of(Map.of("m3", 10.0, "area", "VIA 10"))));
+        when(repo.findByReportKeyAndPeriodOrderByVersionDesc("bang-tai", "2026-12")).thenReturn(java.util.List.of(old));
+        var d = service.create("bang-tai", "2026-12", Map.of("title", "A "),
+                Map.of("rows", java.util.List.of(Map.of("area", "VIA 10", "m3", 10))), "An");
+        assertTrue(d.duplicate());
+        assertEquals(1, d.version());
+        assertEquals(3L, d.id());
+        verify(repo, never()).save(any());
+        verifyNoInteractions(documents);
+    }
+
+    @Test
+    void khacMotConSoThiVanTaoBanMoi() {
+        ReportVersion old = new ReportVersion();
+        old.setPeriod("2026-12");
+        old.setVersion(1);
+        old.setData(Map.of("title", "A"));
+        old.setSnapshot(Map.of("m3", 10));
+        when(repo.findByReportKeyAndPeriodOrderByVersionDesc("bang-tai", "2026-12")).thenReturn(java.util.List.of(old));
+        when(repo.maxVersion("bang-tai", "2026-12")).thenReturn(1);
+        var d = service.create("bang-tai", "2026-12", Map.of("title", "A"), Map.of("m3", 11), "An");
+        assertFalse(d.duplicate());
+        assertEquals(2, d.version());
+    }
 }
