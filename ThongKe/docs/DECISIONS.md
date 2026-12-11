@@ -1054,12 +1054,11 @@ buộc KHÁC (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-0
 
 NL ĐM = SL thực hiện × hệ số điều chỉnh định mức của Chủng loại máy **+ NL di chuyển** (đúng file Excel của Công trường Khoan). CL = NL TH − NL ĐM. Chủng loại chưa có hệ số (khoan điện) thì để trống.
 
-## QĐ-33 (2026-12-12) — Sản lượng tính ngay khi có dữ liệu, không chờ khớp/duyệt Đối chiếu
+## QĐ-33 (2026-12-12) — Luồng sản lượng: báo xong có số nhanh; khớp số mới ra bảng thống kê
 
-Chủ dự án: "từ giờ không cần phải khớp mới tính sản lượng, có dữ liệu tới đâu tính tới đó, Khai thác/Vận tải nhập → sản lượng nhanh"; "nhiệm vụ của PM là check đúng sai, điều chỉnh số". Đối chiếu chỉ để soi đúng/sai và chỉnh số hai chiều, **không phải cổng duyệt**.
+Chủ dự án: "Vận tải báo → sản lượng nhanh; Khai thác báo → sản lượng nhanh; hai bên khớp số liệu (chỉnh lại bản gốc từ menu Đối chiếu hoặc Báo chuyến, hai bên tự cập nhật ngược nhau) → bản khớp số → ra bảng sản lượng thống kê, áp thêm trắc địa và các số liệu khác". "Nhiệm vụ của PM là check đúng sai, điều chỉnh số" — không có "logic duyệt" của người dùng; Đối chiếu chỉ soi đúng/sai và chỉnh số.
 
-- Sản lượng tháng (`calculateMonth`) tính **mọi chuyến Vận tải đã báo chuyến** (trừ nháp), không xét duyệt hay ghép cặp. Nhập/sửa/xoá chuyến → tự tính lại đúng tháng đó (nền, gộp 10 giây). Lúc khởi động luôn tính lại tháng này và tháng trước.
-- Đường "kỳ" cũ (QĐ-16/QĐ-25) giữ nguyên, không còn dùng.
-- Báo cáo Băng tải – Bản kê lấy số theo **chuyến Khai thác** (Mô hình × số chuyến, tỷ trọng theo danh mục), cũng không cần ghép.
-- Áp trắc địa: tính trên mọi chuyến đã báo (hệ số = STD ÷ tổng của khoá), số tăng dần khi có thêm dữ liệu. Chưa tách "chỉ chuyến đã khớp" — chủ dự án chưa chốt.
-- Chưa gỡ phần tự duyệt ở Đối chiếu (chỉ còn là nhãn trạng thái, không ảnh hưởng sản lượng).
+- **Sản lượng nhanh** (không cần khớp): Vận tải = `QuickProductionService`; Khai thác = các cột tự tính ở Nhập liệu Khai thác. **Báo cáo Băng tải – Bản kê: tạm thời lấy theo số liệu Vận tải** (chủ dự án 2026-12-12; tính nhanh từng chuyến Vận tải đã báo bằng `TripBaseCalculator`, không cần khớp). Đã thử lấy theo Khai thác rồi đổi lại theo lời chủ dự án.
+- **Bảng Thống kê sản lượng** (kèm trắc địa) ra từ bản đã khớp số (cặp khớp tự duyệt như QĐ trước) — giữ nguyên.
+- Thử tính bảng thống kê trên MỌI chuyến đã báo (2026-12-12) rồi gỡ ngay: một chuyến chưa khớp thiếu Tỷ trọng làm cả tháng không tính được.
+- **Chưa làm (yêu cầu 2026-12-12):** bảng Thống kê sản lượng cho nhân viên thống kê chỉnh sửa trực tiếp, sửa ở đó ghi ngược về chuyến Vận tải và Khai thác (và Báo chuyến, Đối chiếu).

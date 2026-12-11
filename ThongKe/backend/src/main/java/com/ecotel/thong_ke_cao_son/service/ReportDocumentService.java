@@ -1,14 +1,15 @@
 package com.ecotel.thong_ke_cao_son.service;
 
-import com.ecotel.thong_ke_cao_son.dto.response.ExcavationTripMetrics;
-import com.ecotel.thong_ke_cao_son.model.ExcavationReport;
-import com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip;
+import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.model.ReportDocument;
 import com.ecotel.thong_ke_cao_son.model.SeamGroup;
+import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
 import com.ecotel.thong_ke_cao_son.model.User;
-import com.ecotel.thong_ke_cao_son.repository.ExcavationReportTripRepository;
 import com.ecotel.thong_ke_cao_son.repository.ReportDocumentRepository;
+import com.ecotel.thong_ke_cao_son.repository.TransportReportTripRepository;
 import com.ecotel.thong_ke_cao_son.repository.UserRepository;
+import com.ecotel.thong_ke_cao_son.service.production.TripBaseCalculator;
+import com.ecotel.thong_ke_cao_son.service.production.TripBaseResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -21,14 +22,13 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
- * Báo cáo "Băng tải – Bản kê" (2026-12-11): chuyến KHAI THÁC (đổi từ Vận tải 2026-12-12) có Chủng loại hàng mã DaBunKe, Nơi NHẬN tải "Băng tải" (chủ dự án sửa 2026-12-12),
+ * Báo cáo "Băng tải – Bản kê" (2026-12-11): chuyến VẬN TẢI (tính nhanh, không cần khớp) có Chủng loại hàng mã DaBunKe, Nơi NHẬN tải "Băng tải" (chủ dự án sửa 2026-12-12),
  * cộng theo Nhóm vỉa → Tầng xúc → Máy xúc → Tỷ trọng; cùng chữ/người ký của báo cáo lưu theo tháng.
  */
 @Service
@@ -41,40 +41,39 @@ public class ReportDocumentService {
     private final ReportDocumentRepository repository;
     private final UserRepository userRepository;
     private final NamedParameterJdbcTemplate jdbc;
-    private final ExcavationReportTripRepository tripRepository;
-    private final ExcavationTripMetricsService metricsService;
+    private final TransportReportTripRepository tripRepository;
+    private final TripBaseCalculator baseCalculator;
 
     /** m3/tan: số tính sản lượng; m3Td/tanTd: đã nhân hệ số trắc địa (chưa có hệ số thì giữ nguyên). pending = số dòng chưa tính được. */
     public record ConveyorRow(String seamGroup, Integer floor, String excavator, BigDecimal density,
                               BigDecimal m3, BigDecimal ton, BigDecimal m3Td, BigDecimal tonTd, long pending) {}
 
     /**
-     * Mã các chuyến KHAI THÁC của báo cáo (đã báo chuyến, bỏ nháp). Số liệu lấy theo phía Khai thác (chủ dự án 2026-12-12: "lấy theo khai thác,
-     * dù khớp số hay không họ sẽ chỉnh lại bản ban đầu") nên không cần chuyến Vận tải đã ghép/duyệt. Lọc ở CSDL — chỉ vài chục dòng mỗi tháng.
+     * Mã các chuyến VẬN TẢI của báo cáo (đã báo chuyến, bỏ nháp). Chủ dự án 2026-12-12: "tạm thời báo cáo lấy theo số liệu Vận tải" —
+     * số tính NHANH theo từng chuyến (cùng công thức sản lượng nhanh của Vận tải), không cần khớp Đối chiếu hay duyệt. Lọc ở CSDL.
      */
     static final String TRIP_IDS_SQL = """
-            SELECT e.id
-            FROM excavation_reports er
-            JOIN excavation_report_trips e ON e.excavation_report_id = er.id
-            JOIN cargo_types ct ON ct.id = e.cargo_type_id
-            JOIN receiving_points rp ON rp.id = e.receiving_point_id
-            WHERE er.report_date BETWEEN :from AND :to
+            SELECT t.id
+            FROM transport_reports tr
+            JOIN transport_report_trips t ON t.transport_report_id = tr.id
+            JOIN cargo_types ct ON ct.id = t.cargo_type_id
+            JOIN receiving_points lp ON lp.id = t.loading_point_id
+            WHERE tr.report_date BETWEEN :from AND :to
               AND lower(ct.code) = :cargo
-              AND lower(rtrim(trim(rp.name), '. ')) = :loading
-              AND e.status <> 'DRAFT'
+              AND lower(rtrim(trim(lp.name), '. ')) = :loading
+              AND t.status <> 'DRAFT'
             """;
 
-    /** Một chuyến Khai thác đã tính xong (Mô hình × số chuyến, Tỷ trọng theo danh mục), trước khi cộng. */
+    /** Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. */
+    static final String HS_SQL = """
+            SELECT DISTINCT ON (transport_trip_id) transport_trip_id, hs_m3
+            FROM production_results
+            WHERE transport_trip_id IN (:ids)
+            ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC
+            """;
+
+    /** Một chuyến Vận tải đã tính nhanh (m3, tỷ trọng), trước khi cộng. */
     record Line(String seamGroup, Integer floor, String excavator, BigDecimal density, BigDecimal m3, BigDecimal m3Td) {}
-
-    private static final Pattern FLOOR_NUMBER = Pattern.compile("[-+]?\\d+");
-
-    /** Tầng xúc ghi chữ ("55", "+310", "-90") → số; không có số thì null. */
-    static Integer floorNumber(String text) {
-        if (text == null) return null;
-        Matcher m = FLOOR_NUMBER.matcher(text);
-        return m.find() ? Integer.valueOf(m.group().replace("+", "")) : null;
-    }
 
     private static final class Sum {
         BigDecimal m3, ton, m3Td, tonTd;
@@ -117,18 +116,27 @@ public class ReportDocumentService {
                 .addValue("loading", LOADING_NAME);
         List<Long> ids = jdbc.queryForList(TRIP_IDS_SQL, params, Long.class);
         if (ids.isEmpty()) return List.of();
-        var cache = new ExcavationTripMetricsService.Cache();
-        List<Line> lines = new ArrayList<>();
-        for (ExcavationReportTrip t : tripRepository.findAllById(ids)) {
-            ExcavationTripMetrics m = metricsService.compute(t, cache);
-            SeamGroup sg = t.getReceivingPoint() == null ? null : t.getReceivingPoint().getSeamGroup();
-            String seam = sg == null ? null : (sg.getName() != null && !sg.getName().isBlank() ? sg.getName().trim() : sg.getCode());
-            ExcavationReport r = t.getExcavationReport();
-            lines.add(new Line(seam, floorNumber(r.getExcavationFloor()),
-                    r.getExcavatorDevice() == null ? null : r.getExcavatorDevice().getCode(),
-                    m.getDensity(), m.getTotalM3(), m.getTotalSurveyM3()));
-        }
-        return aggregate(lines);
+        Map<Long, BigDecimal> hs = new HashMap<>();
+        jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {
+            hs.put(rs.getLong("transport_trip_id"), rs.getBigDecimal("hs_m3"));
+        });
+        return TripBaseCalculator.withMemo(() -> {
+            List<Line> lines = new ArrayList<>();
+            for (TransportReportTrip t : tripRepository.findAllById(ids)) {
+                SeamGroup sg = t.getLoadingPoint() == null ? null : t.getLoadingPoint().getSeamGroup();
+                String seam = sg == null ? null : (sg.getName() != null && !sg.getName().isBlank() ? sg.getName().trim() : sg.getCode());
+                String excavator = t.getExcavator() == null ? null : t.getExcavator().getCode();
+                try {
+                    TripBaseResult base = baseCalculator.calculate(t);
+                    BigDecimal factor = hs.get(t.getId());
+                    BigDecimal m3Td = factor == null || base.getTotalM3() == null ? null : base.getTotalM3().multiply(factor);
+                    lines.add(new Line(seam, t.getReceivingFloor(), excavator, base.getDensity(), base.getTotalM3(), m3Td));
+                } catch (BadRequestException e) { // thiếu Mô hình / Tỷ trọng… → đếm vào pending, không để cả báo cáo hỏng
+                    lines.add(new Line(seam, t.getReceivingFloor(), excavator, null, null, null));
+                }
+            }
+            return aggregate(lines);
+        });
     }
 
     /** data = null khi chưa lưu lần nào; savedPeriod khác period = đang lấy từ tháng trước. */

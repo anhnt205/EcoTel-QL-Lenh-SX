@@ -44,13 +44,4 @@ class ReportDocumentServiceAggregateTest {
         assertThat(p9.ton()).isNull();
         assertThat(p9.m3()).isEqualByComparingTo("50");
     }
-
-    @Test
-    void floorTextBecomesNumber() {
-        assertThat(ReportDocumentService.floorNumber("55")).isEqualTo(55);
-        assertThat(ReportDocumentService.floorNumber("+310")).isEqualTo(310);
-        assertThat(ReportDocumentService.floorNumber("-90")).isEqualTo(-90);
-        assertThat(ReportDocumentService.floorNumber("tầng A")).isNull();
-        assertThat(ReportDocumentService.floorNumber(null)).isNull();
-    }
 }
