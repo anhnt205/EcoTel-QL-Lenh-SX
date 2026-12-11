@@ -1,10 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Save } from "lucide-react";
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ROUTES } from "@/constants/routes";
 import ConveyorForm from "./ConveyorForm";
 import ConveyorPaper from "./ConveyorPaper";
 import { exportConveyor } from "./conveyorExcel";
@@ -15,7 +13,7 @@ import { conveyorService } from "./conveyorService";
  * Màn của MỘT báo cáo trong danh sách: trái nhập chữ / người ký, phải xem trước tờ báo cáo đổi theo ngay.
  * reportKey "bang-tai" = Băng tải – Bản kê (có bảng số liệu); "head-<id>" = báo cáo mới tạo, chưa có bảng.
  */
-export default function ConveyorReportPage({ name, reportKey }: { name: string; reportKey: string }) {
+export default function ConveyorReportPage({ name, reportKey, leading }: { name: string; reportKey: string; leading?: ReactNode }) {
   const hasData = reportKey === "bang-tai";
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -61,12 +59,10 @@ export default function ConveyorReportPage({ name, reportKey }: { name: string; 
   const select = "h-8 rounded border bg-white px-2 text-sm";
 
   return (
-    <div className="p-3">
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-        <div className="mr-2">
-          <Link to={ROUTES.BAO_CAO.DAU_BAO_CAO} className="text-xs text-blue-700 hover:underline">← Danh sách báo cáo</Link>
-          <h1 className="text-lg font-bold uppercase">{name}</h1>
-        </div>
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
+        {leading}
+        <h1 className="mr-2 text-sm font-bold uppercase text-slate-800">{name}</h1>
         <label className="flex items-center gap-1">
           Tháng
           <select className={select} value={month} onChange={(e) => setMonth(Number(e.target.value))}>
@@ -100,7 +96,7 @@ export default function ConveyorReportPage({ name, reportKey }: { name: string; 
           )}
         </div>
       </div>
-      <div className="mb-2 text-xs text-gray-500">
+      <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {hasData && (
           <>
             Số liệu: Chủng loại hàng <b>DaBunKe</b>, Nơi nhận tải <b>Băng tải</b>, lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
@@ -112,11 +108,11 @@ export default function ConveyorReportPage({ name, reportKey }: { name: string; 
         {(rows.isError || saved.isError) && <span className="text-red-600"> Không tải được số liệu.</span>}
       </div>
 
-      <div className="grid items-start gap-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <aside className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[calc(100vh-1rem)] lg:overflow-y-auto">
+      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <aside className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
           {ready ? <ConveyorForm doc={doc} edit={edit} hasData={hasData} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
-        <div className="min-w-0 rounded border bg-gray-100 p-3">
+        <div className="min-w-0 rounded-lg">
           <ConveyorPaper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} hasData={hasData} onFocusField={focusField} />
         </div>
       </div>

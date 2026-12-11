@@ -29,6 +29,12 @@ export default function ReportHeadMenuItems({ itemClass }: { itemClass: string }
           </NavLink>
         </DropdownMenuItem>
       ))}
+      <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
+      <DropdownMenuItem asChild>
+        <NavLink to={ROUTES.BAO_CAO.QUAN_LY} className={itemClass}>
+          Quản lý danh sách báo cáo
+        </NavLink>
+      </DropdownMenuItem>
     </>
   );
 }

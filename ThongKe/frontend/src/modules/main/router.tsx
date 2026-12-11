@@ -60,7 +60,7 @@ const MachineTypesPage = lazy(() => import("@/modules/catalog/pages/MachineTypes
 const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorTypes"));
 const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
 const ReportHeadsPage = lazy(() => import("@/modules/catalog/pages/ReportHeads"));
-const ReportHeadViewPage = lazy(() => import("@/modules/catalog/pages/ReportHeadView"));
+const ReportWorkspacePage = lazy(() => import("@/modules/report/ReportWorkspace"));
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
@@ -602,6 +602,14 @@ export const mainRoutes = (
         path={ROUTES.BAO_CAO.DAU_BAO_CAO}
         element={
           <Suspense fallback={<PageLoader />}>
+            <ReportWorkspacePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.BAO_CAO.QUAN_LY}
+        element={
+          <Suspense fallback={<PageLoader />}>
             <ReportHeadsPage />
           </Suspense>
         }
@@ -610,7 +618,7 @@ export const mainRoutes = (
         path={`${ROUTES.BAO_CAO.DAU_BAO_CAO}/:id`}
         element={
           <Suspense fallback={<PageLoader />}>
-            <ReportHeadViewPage />
+            <ReportWorkspacePage />
           </Suspense>
         }
       />
