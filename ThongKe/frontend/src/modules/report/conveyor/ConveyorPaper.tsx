@@ -1,0 +1,149 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { fillText, fmt0, fmt3, parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
+
+const PAPER_WIDTH = 1040;
+const TD = "border border-black px-1.5 py-0.5";
+const TH = `${TD} font-bold text-center align-middle`;
+
+interface Props {
+  doc: ConveyorDoc;
+  sheet: ConveyorSheet;
+  year: number;
+  month: number;
+  loading: boolean;
+  /** bấm vào một chỗ trên tờ giấy → nhảy tới ô nhập tương ứng bên trái */
+  onFocusField: (id: string) => void;
+}
+
+/** Tờ báo cáo xem trước: đổi theo từng phím gõ ở khung nhập, tự thu nhỏ vừa khung bên phải. */
+export default function ConveyorPaper({ doc, sheet, year, month, loading, onFocusField }: Props) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const fit = () => el.clientWidth && setZoom(Math.min(1, el.clientWidth / PAPER_WIDTH));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  const line = (id: string, value: string, className: string, empty = "") => (
+    <div onClick={() => onFocusField(id)} className={`cursor-pointer whitespace-pre-wrap rounded hover:bg-blue-50 ${className}`}>
+      {fillText(value, year, month) || <span className="text-gray-300">{empty}</span>}
+    </div>
+  );
+  const outM3 = parseQuantity(doc.outM3);
+  const outTon = parseQuantity(doc.outTon);
+  const t = doc.texts;
+
+  return (
+    <div ref={frame} className="min-w-0">
+      <div
+        data-testid="conveyor-paper"
+        className="mx-auto border bg-white px-8 py-10 text-[14px] text-black shadow-md"
+        style={{ width: PAPER_WIDTH, zoom, fontFamily: "'Times New Roman', serif" }}
+      >
+        <div className="grid grid-cols-2 gap-8 text-center text-[15px]">
+          <div>
+            {line("f-leftTop", t.leftTop, "")}
+            {line("f-leftOrg", t.leftOrg, "font-bold underline underline-offset-4")}
+          </div>
+          <div>
+            {line("f-rightTop", t.rightTop, "font-bold")}
+            {line("f-motto", t.motto, "font-bold underline underline-offset-4")}
+            {line("f-placeDate", t.placeDate, "mt-1 italic")}
+          </div>
+        </div>
+        <div className="my-4 text-center">
+          {line("f-title", t.title, "text-lg font-bold")}
+          {line("f-subtitle", t.subtitle, "text-[15px] font-bold")}
+          {line("f-attach", t.attach, "mt-1 text-[15px] italic text-blue-800")}
+        </div>
+
+        <table className="w-full border-collapse">
+          <thead>
+            <tr>
+              <th rowSpan={2} className={`${TH} w-9`}>TT</th>
+              <th rowSpan={2} className={TH}>Khu vực</th>
+              <th rowSpan={2} className={TH}>Tầng xúc</th>
+              <th rowSpan={2} className={TH}>Máy xúc</th>
+              <th className={TH}>V đất đá đổ vào bunke băng tải</th>
+              <th className={TH}>Thể trọng</th>
+              <th className={TH}>Khối lượng đất đá đổ vào bunke băng tải</th>
+              <th colSpan={2} className={TH}>Khối lượng đá đã xúc ra khỏi bunke được xe Cao Sơn vận chuyển ra bãi thải</th>
+              <th className={TH}>Khối lượng nghiệm thu</th>
+            </tr>
+            <tr>
+              {["V(m³)", "(Tấn/m³)", "(Tấn)", "(m³)", "(Tấn)", "(Tấn)"].map((u, i) => (
+                <th key={i} className={`${TD} font-normal`}>{u}</th>
+              ))}
+            </tr>
+            <tr className="italic">
+              {["1", "2", "3", "4", "5", "6", "7=5*6", "8", "9", "10=7-9"].map((n) => (
+                <th key={n} className={`${TD} font-normal`}>{n}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sheet.lines.map((l, i) => (
+              <tr key={i} className={l.kind === "floor" ? "font-bold text-red-600" : l.kind === "seam" ? "font-bold" : ""}>
+                {l.kind === "seam" ? (
+                  <td colSpan={4} className={`${TD} text-center`}>{l.label}</td>
+                ) : (
+                  <>
+                    <td className={TD} />
+                    <td className={`${TD} text-center font-bold`}>{l.area}</td>
+                    <td className={`${TD} ${l.kind === "floor" ? "whitespace-nowrap" : "text-right"}`}>{l.floor}</td>
+                    <td className={TD}>{l.excavator}</td>
+                  </>
+                )}
+                <td className={`${TD} text-right`}>{fmt0(l.m3)}</td>
+                <td className={`${TD} text-right`}>{fmt3(l.density)}</td>
+                <td className={`${TD} text-right`}>{fmt0(l.ton)}</td>
+                <td className={TD} />
+                <td className={TD} />
+                <td className={TD} />
+              </tr>
+            ))}
+            {sheet.lines.length === 0 && (
+              <tr>
+                <td colSpan={10} className={`${TD} py-4 text-center font-sans text-sm text-gray-500`}>
+                  {loading ? "Đang tải…" : `Chưa có chuyến DaBunKe dỡ tại Băng tải trong tháng ${month}/${year}.`}
+                </td>
+              </tr>
+            )}
+            <tr className="font-bold">
+              <td colSpan={4} className={`${TD} text-center`}>TỔNG SỐ</td>
+              <td className={`${TD} text-right`}>{fmt0(sheet.total.m3)}</td>
+              <td className={`${TD} text-right`}>{fmt3(sheet.total.density)}</td>
+              <td className={`${TD} text-right`}>{fmt0(sheet.total.ton)}</td>
+              <td className={`${TD} cursor-pointer text-right hover:bg-blue-50`} onClick={() => onFocusField("f-outM3")}>{fmt0(outM3)}</td>
+              <td className={`${TD} cursor-pointer text-right hover:bg-blue-50`} onClick={() => onFocusField("f-outTon")}>{fmt0(outTon)}</td>
+              <td className={`${TD} text-right`}>{fmt0(sheet.total.ton - (outTon ?? 0))}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[15px] font-bold">
+          {doc.signers.map((s, i) => (
+            <div key={i} className="flex flex-col">
+              {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
+              {line(`f-signer-${i}-title`, s.title, "", "(chức danh)")}
+              <div className="mt-auto min-h-6 pt-16">{s.name}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 space-y-1">
+          {doc.reviewers.map((p, i) => (
+            <div key={i} onClick={() => onFocusField(`f-reviewer-${i}`)} className="cursor-pointer rounded hover:bg-blue-50">
+              {fillText(p.title, year, month)}:......................{p.name}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
