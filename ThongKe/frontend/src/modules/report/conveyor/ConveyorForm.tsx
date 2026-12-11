@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ConveyorDoc, Reviewer, SignerBlock, TextKey } from "./conveyorLogic";
 import SignerPicker from "./SignerPicker";
 
-const FIELD = "mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100";
+const FIELD = "mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-sky-500 focus:bg-sky-50 focus:ring-2 focus:ring-sky-200";
 const PICK = "mt-0.5 w-full !border !border-solid !border-slate-300 bg-white py-1.5 text-left text-sm shadow-sm";
 
 type Tone = "blue" | "slate" | "amber" | "emerald" | "violet";

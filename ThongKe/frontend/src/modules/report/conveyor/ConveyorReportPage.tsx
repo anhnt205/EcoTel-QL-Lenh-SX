@@ -65,6 +65,8 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
     const el = document.getElementById(id) ?? wrap?.querySelector<HTMLElement>("input, textarea, button");
     el?.scrollIntoView({ block: "nearest" });
     el?.focus({ preventScroll: true });
+    // nháy xanh nhạt để thấy ô vừa nhảy tới
+    el?.animate?.([{ backgroundColor: "#bae6fd" }, { backgroundColor: "#f0f9ff" }], { duration: 900, easing: "ease-out" });
   };
 
   const [busy, setBusy] = useState(false);
