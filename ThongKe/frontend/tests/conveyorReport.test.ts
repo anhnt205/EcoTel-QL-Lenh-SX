@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { fillConveyorSheet } from "@/modules/report/conveyor/conveyorExcel";
-import { areaLabel, blankDoc, buildConveyorSheet, defaultDoc, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
+import { areaLabel, autoMergeName, blankDoc, buildConveyorSheet, defaultDoc, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
 
 const row = (seamGroup: string, floor: number, excavator: string, density: number, m3: number, extra: Partial<ConveyorRow> = {}): ConveyorRow => ({
   seamGroup, floor, excavator, density, m3, ton: m3 * density, m3Td: m3 * 2, tonTd: m3 * density * 2, pending: 0, ...extra,
@@ -39,10 +39,7 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect([areaLabel("10."), areaLabel("13-1+13-2."), areaLabel("13-2."), areaLabel("14-5."), areaLabel("Ngoài Ktr"), areaLabel(null)]).toEqual([
       "VỈA 10", "VỈA 13-1+13-2", "VỈA 13-2", "VỈA 14-5", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA",
     ]);
-    // bật "Gộp nhóm vỉa"
-    expect([areaLabel("13-1+13-2.", true), areaLabel("13-2.", true), areaLabel("13-1", true), areaLabel("10.", true)]).toEqual([
-      "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "VỈA 10",
-    ]);
+    expect([autoMergeName(["VỈA 13-2", "VỈA 13-1"]), autoMergeName(["Ngoài Ktr", "VỈA 10"])]).toEqual(["CỤM VỈA 13-2, 13-1", "CỤM Ngoài Ktr, VỈA 10"]);
   });
 
   it("hiện mọi nhóm vỉa tách riêng theo thứ tự quen thuộc, bật Gộp nhóm vỉa thì 13-1/13-2 thành cụm; ẩn theo bộ lọc thì bỏ khỏi bảng và tổng", () => {
@@ -56,14 +53,19 @@ describe("báo cáo Băng tải – Bản kê", () => {
     // mặc định: tách riêng từng vỉa
     const split = buildConveyorSheet(data);
     expect(split.options.areas).toEqual(["VỈA 12", "VỈA 13-1", "VỈA 13-1+13-2", "VỈA 14-5", "Ngoài Ktr"]);
-    const all = buildConveyorSheet(data, undefined, true); // bật "Gộp nhóm vỉa"
-    expect(all.options.areas).toEqual(["VỈA 12", "CỤM VỈA 13-2, 13-1", "VỈA 14-5", "Ngoài Ktr"]);
+    // người dùng chọn gộp 3 vỉa 13 thành một dòng
+    const merges = [{ name: "", members: ["VỈA 13-1", "VỈA 13-1+13-2"] }];
+    const all = buildConveyorSheet(data, undefined, merges);
+    expect(all.options.areas).toEqual(["VỈA 12", "CỤM VỈA 13-1, 13-1+13-2", "VỈA 14-5", "Ngoài Ktr"]);
+    // gộp chưa đủ 2 vỉa thì không có tác dụng; đặt tên riêng thì dùng tên đó
+    expect(buildConveyorSheet(data, undefined, [{ name: "", members: ["VỈA 12"] }]).options.areas).toEqual(split.options.areas);
+    expect(buildConveyorSheet(data, undefined, [{ name: "Cụm 13", members: ["VỈA 13-1", "VỈA 13-1+13-2"] }]).options.areas[1]).toBe("Cụm 13");
     expect(all.options.floors).toEqual(["90", "55", "45", "-15"]);
     expect(all.options.excavators).toEqual(["HT6.", "P16.", "P28."]);
     expect(all.lines.filter((l) => l.kind === "seam").map((l) => [l.label, l.m3])).toEqual([
-      ["Σ VỈA 12", 30], ["Σ CỤM VỈA 13-2, 13-1", 25], ["Σ VỈA 14-5", 10], ["Σ Ngoài Ktr", 1848],
+      ["Σ VỈA 12", 30], ["Σ CỤM VỈA 13-1, 13-1+13-2", 25], ["Σ VỈA 14-5", 10], ["Σ Ngoài Ktr", 1848],
     ]);
-    const filtered = buildConveyorSheet(data, { areas: ["Ngoài Ktr", "VỈA 12"], floors: [], excavators: [] }, true);
+    const filtered = buildConveyorSheet(data, { areas: ["Ngoài Ktr", "VỈA 12"], floors: [], excavators: [] }, merges);
     expect(filtered.total.m3).toBe(35);
     expect(filtered.options).toEqual(all.options); // bộ lọc vẫn thấy đủ giá trị để bật lại
     // lọc theo tầng và máy xúc

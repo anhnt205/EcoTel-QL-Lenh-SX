@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CopyPlus, Download, FilePlus2, Layers, Pencil, Save, X } from "lucide-react";
+import { CopyPlus, Download, FilePlus2, Pencil, Save, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import ConveyorPaper from "./ConveyorPaper";
 import ListFilter from "./ListFilter";
 import { VERSIONS_KEY, versionLabel } from "./versionLabel";
 import { exportConveyor } from "./conveyorExcel";
-import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden } from "./conveyorLogic";
+import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden, type SeamMerge } from "./conveyorLogic";
+import SeamMergeButton from "./SeamMergeButton";
 import { conveyorService, NO_SOURCE, type ConveyorSource, type SourceOption, type VersionDetail, type VersionSnapshot } from "./conveyorService";
 
 const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHidden => {
@@ -16,6 +17,12 @@ const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHid
   return v ? { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators) } : NO_HIDDEN;
 };
 
+const cleanMerges = (v: unknown): SeamMerge[] =>
+  Array.isArray(v)
+    ? v
+        .filter((m): m is Partial<SeamMerge> => !!m && typeof m === "object")
+        .map((m) => ({ name: typeof m.name === "string" ? m.name : "", members: Array.isArray(m.members) ? m.members.filter((x): x is string => typeof x === "string") : [] }))
+    : [];
 const cleanSource = (v: Partial<ConveyorSource> | null | undefined): ConveyorSource => {
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => typeof n === "number") : []);
   return v ? { cargoIds: ids(v.cargoIds), loadingIds: ids(v.loadingIds), unloadingIds: ids(v.unloadingIds), areaIds: ids(v.areaIds) } : NO_SOURCE;
@@ -97,21 +104,21 @@ export default function ConveyorReportPage({
     }
   };
   const [hidden, setHidden] = useState<ConveyorHidden>(loadHidden);
-  // Nút "Gộp nhóm vỉa": mặc định tách riêng từng vỉa; bật thì 13-1, 13-2, 13-1+13-2 gộp thành "CỤM VỈA 13-2, 13-1"
-  const mergeKey = `tk.report.${reportKey}.merge`;
-  const loadMerge = () => {
+  // Nút "Gộp nhóm vỉa": mặc định tách riêng từng vỉa; người dùng chọn những vỉa nào gộp thành một dòng (nhớ theo máy)
+  const mergeKey = `tk.report.${reportKey}.merges`;
+  const loadMerges = (): SeamMerge[] => {
     try {
-      return localStorage.getItem(mergeKey) === "1";
+      return cleanMerges(JSON.parse(localStorage.getItem(mergeKey) ?? "null"));
     } catch {
-      return false;
+      return [];
     }
   };
-  const [mergeSeams, setMergeSeams] = useState<boolean>(loadMerge);
-  const changeMerge = (on: boolean) => {
-    setMergeSeams(on);
-    changeHidden({ areas: [] }); // nhãn nhóm vỉa đổi theo chế độ nên bỏ lọc nhóm vỉa cũ
+  const [merges, setMerges] = useState<SeamMerge[]>(loadMerges);
+  const changeMerges = (next: SeamMerge[]) => {
+    setMerges(next);
+    changeHidden({ areas: [] }); // nhãn nhóm vỉa đổi theo nhóm gộp nên bỏ lọc nhóm vỉa cũ
     try {
-      localStorage.setItem(mergeKey, on ? "1" : "0");
+      localStorage.setItem(mergeKey, JSON.stringify(next));
     } catch {
       /* trình duyệt chặn lưu — bỏ qua */
     }
@@ -152,7 +159,9 @@ export default function ConveyorReportPage({
   const areaSelected = source.areaIds.length ? source.areaIds : (sourceOpts.data?.excavationAreas ?? []).map((o) => o.id);
   const unloadingOptions = (sourceOpts.data?.unloadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
   const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
-  const sheet = useMemo(() => buildConveyorSheet(sourceRows, hidden, mergeSeams), [sourceRows, hidden, mergeSeams]);
+  const sheet = useMemo(() => buildConveyorSheet(sourceRows, hidden, merges), [sourceRows, hidden, merges]);
+  /** Các nhóm vỉa gốc (chưa gộp) để người dùng chọn gộp */
+  const rawSeams = useMemo(() => buildConveyorSheet(sourceRows, NO_HIDDEN, []).options.areas, [sourceRows]);
   const hiddenCount =
     hidden.areas.filter((a) => sheet.options.areas.includes(a)).length +
     hidden.floors.filter((a) => sheet.options.floors.includes(a)).length +
@@ -169,7 +178,7 @@ export default function ConveyorReportPage({
   };
 
   const [busy, setBusy] = useState(false);
-  const snapshot = (): VersionSnapshot => ({ rows: sourceRows, hidden, source, mergeSeams });
+  const snapshot = (): VersionSnapshot => ({ rows: sourceRows, hidden, source, merges });
   /** asNew: tạo phiên bản mới (mặc định); ngược lại ghi đè bản đang sửa. Xong → xem bản vừa lưu, cây bên trái mở nhánh báo cáo. */
   const save = async (asNew: boolean) => {
     setBusy(true);
@@ -181,7 +190,7 @@ export default function ConveyorReportPage({
       setEditLive(false);
       setHidden(loadHidden());
       setSource(loadSource());
-      setMergeSeams(loadMerge());
+      setMerges(loadMerges());
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
       if (result.duplicate) toast.info(`Nội dung trùng ${versionLabel(name, result)} — không tạo thêm phiên bản.`);
@@ -203,7 +212,7 @@ export default function ConveyorReportPage({
     setDrafts((d) => ({ ...d, [v.period]: normalizeDoc(v.data, false, hasData ? defaultDoc(y, m) : blankDoc(name, y, m), y, m) }));
     setHidden(cleanHidden(v.snapshot?.hidden));
     setSource(cleanSource(v.snapshot?.source));
-    setMergeSeams(v.snapshot?.mergeSeams === true);
+    setMerges(cleanMerges(v.snapshot?.merges));
     setEditLive(false);
     setEditing(v);
     setScreen("edit");
@@ -214,7 +223,7 @@ export default function ConveyorReportPage({
     setEditLive(false);
     setHidden(loadHidden());
     setSource(loadSource());
-    setMergeSeams(loadMerge());
+    setMerges(loadMerges());
     if (editing) {
       setViewing(editing);
       setScreen("view");
@@ -226,7 +235,7 @@ export default function ConveyorReportPage({
     setEditLive(false);
     setHidden(loadHidden());
     setSource(loadSource());
-    setMergeSeams(loadMerge());
+    setMerges(loadMerges());
     setScreen("edit");
   };
 
@@ -269,7 +278,7 @@ export default function ConveyorReportPage({
   if (screen === "view" && viewing) {
     const [vy, vm] = viewing.period.split("-").map(Number);
     const vDoc = normalizeDoc(viewing.data, false, hasData ? defaultDoc(vy, vm) : blankDoc(name, vy, vm), vy, vm);
-    const vSheet = buildConveyorSheet(viewing.snapshot?.rows ?? [], cleanHidden(viewing.snapshot?.hidden), viewing.snapshot?.mergeSeams === true);
+    const vSheet = buildConveyorSheet(viewing.snapshot?.rows ?? [], cleanHidden(viewing.snapshot?.hidden), cleanMerges(viewing.snapshot?.merges));
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -321,62 +330,6 @@ export default function ConveyorReportPage({
             ))}
           </select>
         </label>
-        {hasData && (
-          <>
-            <ListFilter
-              title="Khu vực xúc"
-              hint="Chọn khu vực xúc lấy vào báo cáo"
-              options={areaOptions}
-              hidden={areaOptions.map((o) => o.value).filter((v) => !areaSelected.includes(Number(v)))}
-              onChange={(hid) => {
-                const sel = areaOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-                changeSource({ ...source, areaIds: sel.length === 0 || sel.length === areaOptions.length ? [] : sel });
-              }}
-            />
-            <ListFilter
-              title="Chủng loại hàng"
-              hint="Chọn chủng loại hàng lấy vào báo cáo"
-              options={cargoOptions}
-              hidden={cargoOptions.map((o) => o.value).filter((v) => !cargoSelected.includes(Number(v)))}
-              onChange={(hid) => {
-                const sel = cargoOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-                changeSource({ ...source, cargoIds: sel.length === 0 || sameIds(sel, defaultCargoIds) ? [] : sel });
-              }}
-            />
-            <ListFilter
-              title="Nơi nhận tải"
-              hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"
-              options={loadingOptions}
-              hidden={loadingOptions.map((o) => o.value).filter((v) => !loadingSelected.includes(Number(v)))}
-              onChange={(hid) => {
-                const sel = loadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-                changeSource({ ...source, loadingIds: sel.length === 0 || sameIds(sel, defaultLoadingIds) ? [] : sel });
-              }}
-            />
-            <ListFilter
-              title="Nơi dỡ tải"
-              hint="Chọn nơi dỡ tải lấy vào báo cáo"
-              options={unloadingOptions}
-              hidden={unloadingOptions.map((o) => o.value).filter((v) => !unloadingSelected.includes(Number(v)))}
-              onChange={(hid) => {
-                const sel = unloadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-                changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
-              }}
-            />
-            <ListFilter title="Nhóm vỉa" options={sheet.options.areas.map((v) => ({ value: v, label: v }))} hidden={hidden.areas} onChange={(areas) => changeHidden({ areas })} />
-            <button
-              type="button"
-              onClick={() => changeMerge(!mergeSeams)}
-              aria-pressed={mergeSeams}
-              title="Gộp 13-1, 13-2, 13-1+13-2 thành một dòng CỤM VỈA 13-2, 13-1 (tắt: tách riêng từng vỉa)"
-              className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium shadow-sm ${mergeSeams ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
-            >
-              <Layers className="h-4 w-4" /> Gộp nhóm vỉa
-            </button>
-            <ListFilter title="Máy xúc" options={sheet.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={hidden.excavators} onChange={(excavators) => changeHidden({ excavators })} />
-            <ListFilter title="Tầng xúc" options={sheet.options.floors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng)" : v }))} hidden={hidden.floors} onChange={(floors) => changeHidden({ floors })} />
-          </>
-        )}
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" className="border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white" disabled={!ready || busy || (hasData && !editing && !rows.isSuccess)} onClick={() => void save(false)}>
             <Save className="h-4 w-4" /> Lưu
@@ -393,6 +346,54 @@ export default function ConveyorReportPage({
           )}
         </div>
       </div>
+      {hasData && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
+        <ListFilter
+          title="Khu vực xúc"
+          hint="Chọn khu vực xúc lấy vào báo cáo"
+          options={areaOptions}
+          hidden={areaOptions.map((o) => o.value).filter((v) => !areaSelected.includes(Number(v)))}
+          onChange={(hid) => {
+            const sel = areaOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+            changeSource({ ...source, areaIds: sel.length === 0 || sel.length === areaOptions.length ? [] : sel });
+          }}
+        />
+        <ListFilter
+          title="Chủng loại hàng"
+          hint="Chọn chủng loại hàng lấy vào báo cáo"
+          options={cargoOptions}
+          hidden={cargoOptions.map((o) => o.value).filter((v) => !cargoSelected.includes(Number(v)))}
+          onChange={(hid) => {
+            const sel = cargoOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+            changeSource({ ...source, cargoIds: sel.length === 0 || sameIds(sel, defaultCargoIds) ? [] : sel });
+          }}
+        />
+        <ListFilter
+          title="Nơi nhận tải"
+          hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"
+          options={loadingOptions}
+          hidden={loadingOptions.map((o) => o.value).filter((v) => !loadingSelected.includes(Number(v)))}
+          onChange={(hid) => {
+            const sel = loadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+            changeSource({ ...source, loadingIds: sel.length === 0 || sameIds(sel, defaultLoadingIds) ? [] : sel });
+          }}
+        />
+        <ListFilter
+          title="Nơi dỡ tải"
+          hint="Chọn nơi dỡ tải lấy vào báo cáo"
+          options={unloadingOptions}
+          hidden={unloadingOptions.map((o) => o.value).filter((v) => !unloadingSelected.includes(Number(v)))}
+          onChange={(hid) => {
+            const sel = unloadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+            changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
+          }}
+        />
+        <ListFilter title="Nhóm vỉa" options={sheet.options.areas.map((v) => ({ value: v, label: v }))} hidden={hidden.areas} onChange={(areas) => changeHidden({ areas })} />
+        <SeamMergeButton seams={rawSeams} merges={merges} onChange={changeMerges} />
+        <ListFilter title="Máy xúc" options={sheet.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={hidden.excavators} onChange={(excavators) => changeHidden({ excavators })} />
+        <ListFilter title="Tầng xúc" options={sheet.options.floors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng)" : v }))} hidden={hidden.floors} onChange={(floors) => changeHidden({ floors })} />
+        </div>
+      )}
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {hasData && (
           <>

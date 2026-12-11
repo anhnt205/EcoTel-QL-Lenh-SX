@@ -1,5 +1,5 @@
 import api from "@/config/api.config";
-import type { ConveyorDoc, ConveyorHidden, ConveyorRow } from "./conveyorLogic";
+import type { ConveyorDoc, ConveyorHidden, ConveyorRow, SeamMerge } from "./conveyorLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -37,8 +37,8 @@ export interface VersionSnapshot {
   hidden: ConveyorHidden;
   /** nguồn số liệu lúc lưu (chủng loại hàng, nơi dỡ tải người dùng đã chọn) */
   source?: ConveyorSource;
-  /** bật "Gộp nhóm vỉa" lúc lưu */
-  mergeSeams?: boolean;
+  /** các nhóm gộp vỉa người dùng chọn lúc lưu */
+  merges?: SeamMerge[];
 }
 
 /** Chủng loại hàng / Nơi dỡ tải người dùng chọn; rỗng = mặc định (cargo: DaBunKe, nơi dỡ tải: tất cả). */

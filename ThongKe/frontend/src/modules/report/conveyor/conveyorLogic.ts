@@ -47,15 +47,22 @@ export interface ConveyorSheet {
  * gộp thành một dòng "CỤM VỈA 13-2, 13-1" như file Excel mẫu. Không cố định danh sách nhóm vỉa: báo cáo hiện mọi nhóm có số liệu,
  * người dùng tự lọc nhóm muốn xem.
  */
-const CLUSTER_LABEL = "CỤM VỈA 13-2, 13-1";
-const CLUSTER_NAMES = ["13-1", "13-2", "13-1+13-2", "13-2+13-1"];
-/** Thứ tự các nhóm quen thuộc như mẫu; nhóm khác xếp sau theo tên. */
-const KNOWN_ORDER = ["VỈA 10", "VỈA 11", "VỈA 12", CLUSTER_LABEL, "VỈA 13-2", "VỈA 13-1", "VỈA 13-1+13-2", "VỈA 13-2+13-1", "VỈA 14-5"];
+/** Một nhóm gộp do người dùng chọn: các nhóm vỉa (nhãn gốc, vd "VỈA 13-1") gộp thành một dòng. name rỗng = tự đặt tên. */
+export interface SeamMerge {
+  name: string;
+  members: string[];
+}
 
-/** Nhãn khu vực: "10." → "VỈA 10"; merge = bật "Gộp nhóm vỉa" thì 13-1/13-2 thành cụm; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên. */
-export const areaLabel = (seamGroup: string | null, merge = false): string => {
+/** Tên tự đặt cho dòng gộp: ["VỈA 13-2","VỈA 13-1"] → "CỤM VỈA 13-2, 13-1". */
+export const autoMergeName = (members: string[]): string =>
+  members.every((m) => /^VỈA\s/i.test(m)) ? `CỤM VỈA ${members.map((m) => m.replace(/^VỈA\s+/i, "")).join(", ")}` : `CỤM ${members.join(", ")}`;
+export const mergeName = (m: SeamMerge): string => m.name.trim() || autoMergeName(m.members);
+/** Thứ tự các nhóm quen thuộc như mẫu; nhóm khác xếp sau theo tên. */
+const KNOWN_ORDER = ["VỈA 10", "VỈA 11", "VỈA 12", "VỈA 13-2", "VỈA 13-1", "VỈA 13-1+13-2", "VỈA 13-2+13-1", "VỈA 14-5"];
+
+/** Nhãn khu vực: "10." → "VỈA 10"; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên. */
+export const areaLabel = (seamGroup: string | null): string => {
   const name = (seamGroup ?? "").trim().replace(/[.\s]+$/, "");
-  if (merge && CLUSTER_NAMES.includes(name.toUpperCase())) return CLUSTER_LABEL;
   return name ? (/^\d/.test(name) ? `VỈA ${name}` : name) : "CHƯA CÓ NHÓM VỈA";
 };
 
@@ -75,10 +82,18 @@ export interface ConveyorHidden {
 }
 export const NO_HIDDEN: ConveyorHidden = { areas: [], floors: [], excavators: [] };
 
-export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden = NO_HIDDEN, mergeSeams = false): ConveyorSheet {
+export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden = NO_HIDDEN, merges: SeamMerge[] = []): ConveyorSheet {
+  // Nhóm gộp (từ 2 vỉa): vỉa thành viên đổi sang tên dòng gộp; dòng gộp xếp theo vỉa đứng đầu của nó
+  const toGroup = new Map<string, string>();
+  const orderKeyOf = new Map<string, string>();
+  for (const m of merges.filter((x) => x.members.length >= 2)) {
+    const name = mergeName(m);
+    m.members.forEach((s) => toGroup.set(s, name));
+    orderKeyOf.set(name, [...m.members].sort((a, b) => areaRank(a) - areaRank(b) || natural(a, b))[0]);
+  }
   const all = rows
     .map((r) => ({
-      area: areaLabel(r.seamGroup, mergeSeams),
+      area: ((raw) => toGroup.get(raw) ?? raw)(areaLabel(r.seamGroup)),
       floor: r.floor,
       excavator: r.excavator ?? "",
       density: r.density,
@@ -86,7 +101,8 @@ export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden =
       ton: Number(r.ton ?? 0),
     }))
     .filter((r) => r.m3 || r.ton);
-  const sortAreas = (a: string, b: string) => areaRank(a) - areaRank(b) || natural(a, b);
+  const orderKey = (a: string) => orderKeyOf.get(a) ?? a;
+  const sortAreas = (a: string, b: string) => areaRank(orderKey(a)) - areaRank(orderKey(b)) || natural(orderKey(a), orderKey(b));
   const options = {
     areas: [...new Set(all.map((r) => r.area))].sort(sortAreas),
     floors: [...new Set(all.map((r) => (r.floor === null ? "" : String(r.floor))))].sort((a, b) => (b === "" ? -Infinity : Number(b)) - (a === "" ? -Infinity : Number(a))),
