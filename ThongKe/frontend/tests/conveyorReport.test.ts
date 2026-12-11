@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { fillConveyorSheet } from "@/modules/report/conveyor/conveyorExcel";
-import { areaLabel, blankDoc, buildConveyorSheet, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
+import { areaLabel, blankDoc, buildConveyorSheet, defaultDoc, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
 
 const row = (seamGroup: string, floor: number, excavator: string, density: number, m3: number, extra: Partial<ConveyorRow> = {}): ConveyorRow => ({
   seamGroup, floor, excavator, density, m3, ton: m3 * density, m3Td: m3 * 2, tonTd: m3 * density * 2, pending: 0, ...extra,
@@ -10,7 +10,7 @@ const rows = [row("11.", -15, "P15.", 2.638, 100), row("10.", -105, "HT7.", 2.63
 
 describe("báo cáo Băng tải – Bản kê", () => {
   it("nhóm vỉa → tầng cao trước → máy xúc; cộng tầng, cộng vỉa, tổng", () => {
-    const sheet = buildConveyorSheet([...rows, row("10.", -90, "X", 2.6, 0, { m3: null, ton: null, pending: 3 })], false);
+    const sheet = buildConveyorSheet([...rows, row("10.", -90, "X", 2.6, 0, { m3: null, ton: null, pending: 3 })]);
     expect(sheet.lines.map((l) => [l.kind, l.area, l.floor, l.excavator || l.label, l.m3])).toEqual([
       ["item", "VỈA 10", "-90", "E12.", 10],
       ["floor", "", "-90 Cộng:", "", 10],
@@ -25,7 +25,6 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect(sheet.total.m3).toBe(160);
     expect(sheet.total.density).toBe(2.637);
     expect(sheet.pending).toBe(3);
-    expect(buildConveyorSheet(rows, true).total.m3).toBe(320); // áp hệ số trắc địa
   });
 
   it("chữ theo tháng, số gõ tay, và mang chữ sang tháng mới thì bỏ số nhập tay", () => {
@@ -35,13 +34,45 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect([normalizeDoc(saved, false).outM3, normalizeDoc(saved, true).outM3]).toEqual(["5", ""]);
     expect(normalizeDoc(saved, true).texts.title).toBe("KHÁC");
     expect(normalizeDoc(saved, true).texts.motto).toBe("Độc lập - Tự do - Hạnh phúc");
-    expect(normalizeDoc(null, false, blankDoc("Báo cáo than")).texts.title).toBe("BÁO CÁO THAN");
-    expect([areaLabel("10."), areaLabel("Ngoài Ktr"), areaLabel(null)]).toEqual(["VỈA 10", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA"]);
+    expect(normalizeDoc(null, false, blankDoc("Báo cáo than", 2026, 1)).texts.title).toBe("BÁO CÁO THAN");
+    expect([areaLabel("10."), areaLabel("13-1+13-2."), areaLabel("13-2."), areaLabel("14-5."), areaLabel("Ngoài Ktr"), areaLabel(null)]).toEqual([
+      "VỈA 10", "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "VỈA 14-5", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA",
+    ]);
+  });
+
+  it("hiện mọi nhóm vỉa theo thứ tự quen thuộc, nhóm 13-1/13-2 gộp thành cụm; ẩn theo bộ lọc thì bỏ khỏi bảng và tổng", () => {
+    const data = [
+      row("14-5.", -15, "P28.", 2.641, 10),
+      row("Ngoài Ktr", 55, "P16.", 2.617, 1848),
+      row("13-1+13-2.", 45, "HT6.", 2.637, 20),
+      row("13-1.", 45, "HT6.", 2.637, 5),
+      row("12.", 90, "P16.", 2.639, 30),
+    ];
+    const all = buildConveyorSheet(data);
+    expect(all.options.areas).toEqual(["VỈA 12", "CỤM VỈA 13-2, 13-1", "VỈA 14-5", "Ngoài Ktr"]);
+    expect(all.options.floors).toEqual(["90", "55", "45", "-15"]);
+    expect(all.options.excavators).toEqual(["HT6.", "P16.", "P28."]);
+    expect(all.lines.filter((l) => l.kind === "seam").map((l) => [l.label, l.m3])).toEqual([
+      ["Σ VỈA 12", 30], ["Σ CỤM VỈA 13-2, 13-1", 25], ["Σ VỈA 14-5", 10], ["Σ Ngoài Ktr", 1848],
+    ]);
+    const filtered = buildConveyorSheet(data, { areas: ["Ngoài Ktr", "VỈA 12"], floors: [], excavators: [] });
+    expect(filtered.total.m3).toBe(35);
+    expect(filtered.options).toEqual(all.options); // bộ lọc vẫn thấy đủ giá trị để bật lại
+    // lọc theo tầng và máy xúc
+    expect(buildConveyorSheet(data, { areas: [], floors: ["-15", "55"], excavators: [] }).total.m3).toBe(55);
+    expect(buildConveyorSheet(data, { areas: [], floors: [], excavators: ["P16."] }).total.m3).toBe(35);
+  });
+
+  it("chữ mặc định ghi thẳng tháng/năm, không còn cú pháp {thang}/{nam}; bản lưu cũ còn {thang} được đổi thành chữ", () => {
+    const d = defaultDoc(2026, 1);
+    expect(d.texts.subtitle).toContain("tháng 01-2026");
+    expect(Object.values(d.texts).some((t) => t.includes("{"))).toBe(false);
+    expect(normalizeDoc({ texts: { subtitle: "tháng {thang}-{nam}" } as never }, false, defaultDoc(2026, 3), 2026, 3).texts.subtitle).toBe("tháng 03-2026");
   });
 
   it("file Excel: công thức cộng đúng ô, J = G − I, người ký ở dưới bảng", () => {
-    const doc = normalizeDoc({ outTon: "100", signers: [{ org: "A", title: "GĐ", name: "Ông A" }, { org: "B", title: "PGĐ", name: "Bà B" }], reviewers: [{ title: "2. TP", name: "C" }] }, false);
-    const ws = fillConveyorSheet(new ExcelJS.Workbook(), buildConveyorSheet(rows, false), doc, 2026, 1);
+    const doc = normalizeDoc({ outTon: "100", signers: [{ org: "A", title: "GĐ", name: "Ông A" }, { org: "B", title: "PGĐ", name: "Bà B" }], reviewers: [{ title: "2. TP", name: "C" }] }, false, defaultDoc(2026, 1));
+    const ws = fillConveyorSheet(new ExcelJS.Workbook(), buildConveyorSheet(rows), doc, 2026, 1);
     expect(ws.name).toBe("T01 2026");
     const formula = (a: string) => (ws.getCell(a).value as { formula: string }).formula;
     expect([ws.getCell("B14").value, ws.getCell("C14").value, ws.getCell("D14").value, ws.getCell("E14").value]).toEqual(["VỈA 10", -90, "E12.", 10]);

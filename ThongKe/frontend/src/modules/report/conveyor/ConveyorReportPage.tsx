@@ -5,8 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import ConveyorForm from "./ConveyorForm";
 import ConveyorPaper from "./ConveyorPaper";
+import ListFilter from "./ListFilter";
 import { exportConveyor } from "./conveyorExcel";
-import { blankDoc, buildConveyorSheet, normalizeDoc, type ConveyorDoc } from "./conveyorLogic";
+import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden } from "./conveyorLogic";
 import { conveyorService } from "./conveyorService";
 
 /**
@@ -27,14 +28,41 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
   /** Bản đang sửa chưa lưu, theo từng tháng — đổi tháng rồi quay lại không mất chữ đã gõ. */
   const [drafts, setDrafts] = useState<Record<string, ConveyorDoc>>({});
   const fromOtherMonth = !!saved.data?.savedPeriod && saved.data.savedPeriod !== period;
-  const doc = drafts[period] ?? normalizeDoc(saved.data?.data, fromOtherMonth, hasData ? undefined : blankDoc(name));
+  const doc = drafts[period] ?? normalizeDoc(saved.data?.data, fromOtherMonth, hasData ? defaultDoc(year, month) : blankDoc(name, year, month), year, month);
   const dirty = !!drafts[period];
   const ready = saved.isSuccess;
   const edit = (patch: Partial<ConveyorDoc>) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? doc), ...patch } }));
 
-  const sheet = useMemo(() => buildConveyorSheet(rows.data ?? [], doc.adjusted), [rows.data, doc.adjusted]);
+  // Bộ lọc nhóm vỉa / tầng xúc / máy xúc: giá trị người dùng tắt — nhớ theo máy và theo báo cáo
+  const hiddenKey = `tk.report.${reportKey}.hidden`;
+  const [hidden, setHidden] = useState<ConveyorHidden>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(hiddenKey) ?? "null");
+      const list = (x: unknown) => (Array.isArray(x) ? x.filter((s) => typeof s === "string") : []);
+      return v ? { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators) } : NO_HIDDEN;
+    } catch {
+      return NO_HIDDEN;
+    }
+  });
+  const changeHidden = (patch: Partial<ConveyorHidden>) => {
+    const next = { ...hidden, ...patch };
+    setHidden(next);
+    try {
+      localStorage.setItem(hiddenKey, JSON.stringify(next));
+    } catch {
+      /* trình duyệt chặn lưu — bỏ qua */
+    }
+  };
+  const sheet = useMemo(() => buildConveyorSheet(rows.data ?? [], hidden), [rows.data, hidden]);
+  const hiddenCount =
+    hidden.areas.filter((a) => sheet.options.areas.includes(a)).length +
+    hidden.floors.filter((a) => sheet.options.floors.includes(a)).length +
+    hidden.excavators.filter((a) => sheet.options.excavators.includes(a)).length;
+  // ô đang gõ bên trái → làm sáng chỗ tương ứng trên tờ giấy bên phải
+  const [active, setActive] = useState<string | null>(null);
   const focusField = (id: string) => {
-    const el = document.getElementById(id);
+    const wrap = document.querySelector<HTMLElement>(`[data-field="${id}"]`);
+    const el = document.getElementById(id) ?? wrap?.querySelector<HTMLElement>("input, textarea, button");
     el?.scrollIntoView({ block: "nearest" });
     el?.focus({ preventScroll: true });
   };
@@ -80,14 +108,15 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
           </select>
         </label>
         {hasData && (
-          <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={doc.adjusted} onChange={(e) => edit({ adjusted: e.target.checked })} />
-            Áp hệ số trắc địa
-          </label>
+          <>
+            <ListFilter title="Nhóm vỉa" options={sheet.options.areas.map((v) => ({ value: v, label: v }))} hidden={hidden.areas} onChange={(areas) => changeHidden({ areas })} />
+            <ListFilter title="Tầng xúc" options={sheet.options.floors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng)" : v }))} hidden={hidden.floors} onChange={(floors) => changeHidden({ floors })} />
+            <ListFilter title="Máy xúc" options={sheet.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={hidden.excavators} onChange={(excavators) => changeHidden({ excavators })} />
+          </>
         )}
         <div className="ml-auto flex gap-2">
           <Button size="sm" variant="outline" className={dirty ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white" : ""} disabled={!ready || busy} onClick={save}>
-            <Save className="h-4 w-4" /> Lưu chữ và người ký
+            <Save className="h-4 w-4" /> Lưu
           </Button>
           {hasData && (
             <Button size="sm" variant="outline" disabled={!ready || !rows.isSuccess} onClick={() => void exportConveyor(sheet, doc, year, month).catch(() => toast.error("Không tạo được file Excel."))}>
@@ -104,16 +133,23 @@ export default function ConveyorReportPage({ name, reportKey, leading }: { name:
         )}
         Gõ ở khung trái, tờ bên phải đổi theo; bấm vào một chỗ trên tờ giấy để nhảy tới ô của nó.
         {fromOtherMonth && !dirty && <span className="text-amber-700"> Đang dùng chữ và người ký của tháng {saved.data!.savedPeriod!.split("-").reverse().join("/")}.</span>}
+        {hiddenCount > 0 && <span className="text-blue-700"> Đang lọc bớt ({hiddenCount} giá trị bị ẩn): bảng và tổng chỉ tính phần đang hiện.</span>}
         {sheet.pending > 0 && <span className="text-amber-700"> Có {sheet.pending} chuyến Vận tải chưa tính được (thiếu Mô hình hoặc Tỷ trọng trong danh mục) nên chưa nằm đủ trong bảng.</span>}
         {(rows.isError || saved.isError) && <span className="text-red-600"> Không tải được số liệu.</span>}
       </div>
 
       <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <aside className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
+        <aside
+          onFocusCapture={(e) => {
+            const t = e.target as HTMLElement;
+            setActive(t.closest<HTMLElement>("[data-field]")?.dataset.field ?? t.id ?? null);
+          }}
+          onBlurCapture={() => setActive(null)}
+          className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
           {ready ? <ConveyorForm doc={doc} edit={edit} hasData={hasData} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
         <div className="min-w-0 rounded-lg">
-          <ConveyorPaper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} hasData={hasData} onFocusField={focusField} />
+          <ConveyorPaper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} hasData={hasData} activeField={active} onFocusField={focusField} />
         </div>
       </div>
     </div>

@@ -9,11 +9,11 @@ const PICK = "mt-0.5 w-full !border !border-solid !border-slate-300 bg-white py-
 type Tone = "blue" | "slate" | "amber" | "emerald" | "violet";
 // Tailwind cần thấy nguyên chuỗi class nên liệt kê đủ từng màu, không ghép chuỗi.
 const TONES: Record<Tone, { card: string; head: string; icon: string }> = {
-  blue: { card: "border-blue-200 bg-blue-50/40", head: "bg-blue-600 text-white", icon: "bg-white/20" },
-  slate: { card: "border-slate-200 bg-slate-50/60", head: "bg-slate-600 text-white", icon: "bg-white/20" },
-  amber: { card: "border-amber-200 bg-amber-50/50", head: "bg-amber-500 text-white", icon: "bg-white/25" },
-  emerald: { card: "border-emerald-200 bg-emerald-50/40", head: "bg-emerald-600 text-white", icon: "bg-white/20" },
-  violet: { card: "border-violet-200 bg-violet-50/40", head: "bg-violet-600 text-white", icon: "bg-white/20" },
+  blue: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
+  slate: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
+  amber: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
+  emerald: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
+  violet: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
 };
 
 /** Một khối nhập: thanh tiêu đề màu + biểu tượng + dòng giải thích ngắn "khối này để làm gì". */
@@ -68,9 +68,8 @@ export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc;
         {text("title", "Tên báo cáo")}
         {text("subtitle", "Nội dung")}
         {text("attach", "Kèm theo biên bản")}
-        <p className="rounded-md bg-blue-100/70 px-2 py-1 text-xs text-blue-800">Mẹo: viết <b>{"{thang}"}</b> và <b>{"{nam}"}</b> để tự đổi theo tháng đang chọn.</p>
-      </Section>
-      <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="slate" icon={Building2}>
+              </Section>
+      <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
         {text("leftTop", "Cơ quan chủ quản")}
         {text("leftOrg", "Đơn vị")}
         {text("rightTop", "Quốc hiệu")}
@@ -78,16 +77,16 @@ export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc;
         {text("placeDate", "Nơi, ngày lập")}
       </Section>
       {hasData && (
-        <Section title="3. Đá xúc ra khỏi bunke (cột 8, 9)" hint="Hai số này nhập tay vì chưa có số liệu để tự tính; nhập xong bảng tự cộng vào dòng tổng." tone="amber" icon={Mountain}>
+        <Section title="3. Đá xúc ra khỏi bunke (cột 8, 9)" hint="Hai số này nhập tay vì chưa có số liệu để tự tính; nhập xong bảng tự cộng vào dòng tổng." tone="blue" icon={Mountain}>
           <div className="flex gap-2">
             {quantity("outM3", "Khối lượng (m³)")}
             {quantity("outTon", "Khối lượng (tấn)")}
           </div>
         </Section>
       )}
-      <Section title="4. Người ký" hint="Mỗi khối là một đơn vị ký. Đơn vị mình thì chọn từ danh sách tài khoản; công ty ngoài thì chỉ gõ tên người ký." tone="emerald" icon={PenLine}>
+      <Section title="4. Người ký" hint="Mỗi khối là một đơn vị ký. Đơn vị mình thì chọn từ danh sách tài khoản; công ty ngoài thì chỉ gõ tên người ký." tone="blue" icon={PenLine}>
         {doc.signers.map((s, i) => (
-          <div key={i} className="space-y-1.5 rounded-lg border border-emerald-200 bg-white p-2.5 shadow-sm">
+          <div key={i} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
             <div className="flex items-center gap-1">
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOwnOrg(s.org) ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800"}`}>
                 {isOwnOrg(s.org) ? "Đơn vị mình" : "Công ty ngoài"}
@@ -102,22 +101,22 @@ export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc;
             </div>
             <textarea id={`f-signer-${i}-title`} aria-label="Chức danh" value={s.title} onChange={(e) => setSigner(i, { title: e.target.value })} rows={Math.max(1, s.title.split("\n").length)} className={`${FIELD} resize-y`} />
             {isOwnOrg(s.org) ? (
-              <SignerPicker name={s.name} onPick={(name, userId) => setSigner(i, { name, userId })} className={PICK} />
+              <div data-field={`f-signer-${i}-name`}><SignerPicker name={s.name} onPick={(name, userId) => setSigner(i, { name, userId })} className={PICK} /></div>
             ) : (
               <input id={`f-signer-${i}-name`} aria-label="Tên người ký" value={s.name} onChange={(e) => setSigner(i, { name: e.target.value, userId: null })} placeholder="Gõ tên người ký (ví dụ: Nguyễn Văn A)" className={`${PICK} !border-orange-300 px-2.5 focus:!border-orange-500 focus:ring-2 focus:ring-orange-100`} />
             )}
           </div>
         ))}
-        <button type="button" className={`${addBtn} border-emerald-400 text-emerald-700 hover:bg-emerald-50`} onClick={() => edit({ signers: [...doc.signers, { org: "ĐƠN VỊ", title: "CHỨC DANH", name: "" }] })}>
+        <button type="button" className={`${addBtn} border-blue-400 text-blue-700 hover:bg-blue-50`} onClick={() => edit({ signers: [...doc.signers, { org: "ĐƠN VỊ", title: "CHỨC DANH", name: "" }] })}>
           <Plus className="h-3.5 w-3.5" /> Thêm người ký
         </button>
       </Section>
-      <Section title="5. Ký nháy cuối trang" hint="Các dòng chức danh nhỏ ở cuối tờ: người soát số liệu ký nháy." tone="violet" icon={Stamp}>
+      <Section title="5. Ký nháy cuối trang" hint="Các dòng chức danh nhỏ ở cuối tờ: người soát số liệu ký nháy." tone="blue" icon={Stamp}>
         {doc.reviewers.map((p, i) => (
-          <div key={i} className="flex items-center gap-1 rounded-lg border border-violet-200 bg-white p-1.5 shadow-sm">
-            <UserRound className="h-4 w-4 shrink-0 text-violet-400" />
+          <div key={i} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/60 p-1.5">
+            <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
             <input id={`f-reviewer-${i}`} aria-label="Chức danh ký nháy" value={p.title} onChange={(e) => setReviewer(i, { title: e.target.value })} className={`${FIELD} !mt-0 flex-1`} />
-            <div className="flex-1">
+            <div className="flex-1" data-field={`f-reviewer-${i}`}>
               <SignerPicker name={p.name} onPick={(name, userId) => setReviewer(i, { name, userId })} className={PICK} />
             </div>
             <button type="button" title="Bỏ dòng này" onClick={() => edit({ reviewers: doc.reviewers.filter((_, n) => n !== i) })} className="rounded p-1 text-red-500 hover:bg-red-50">
@@ -125,7 +124,7 @@ export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc;
             </button>
           </div>
         ))}
-        <button type="button" className={`${addBtn} border-violet-400 text-violet-700 hover:bg-violet-50`} onClick={() => edit({ reviewers: [...doc.reviewers, { title: `${doc.reviewers.length + 2}. Chức danh`, name: "" }] })}>
+        <button type="button" className={`${addBtn} border-blue-400 text-blue-700 hover:bg-blue-50`} onClick={() => edit({ reviewers: [...doc.reviewers, { title: `${doc.reviewers.length + 2}. Chức danh`, name: "" }] })}>
           <Plus className="h-3.5 w-3.5" /> Thêm dòng ký nháy
         </button>
       </Section>

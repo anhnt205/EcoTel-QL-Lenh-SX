@@ -38,31 +38,64 @@ export interface ConveyorSheet {
   lines: SheetLine[];
   total: { m3: number; ton: number; density: number | null };
   pending: number;
+  /** MỌI giá trị có số liệu (kể cả đang ẩn), theo thứ tự hiển thị — để dựng bộ lọc. Tầng: "" = chưa có tầng. */
+  options: { areas: string[]; floors: string[]; excavators: string[] };
 }
 
+/**
+ * Nhóm vỉa HỢP lại với nhau như file Excel mẫu (2026-12-12): "13-1", "13-2", "13-1+13-2" gộp thành một dòng "CỤM VỈA 13-2, 13-1".
+ * Không cố định danh sách nhóm vỉa: báo cáo hiện mọi nhóm có số liệu, người dùng tự lọc nhóm muốn xem (chủ dự án: "đừng cố định nhóm vỉa").
+ */
+const CLUSTER_LABEL = "CỤM VỈA 13-2, 13-1";
+const CLUSTER_NAMES = ["13-1", "13-2", "13-1+13-2", "13-2+13-1"];
+/** Thứ tự các nhóm quen thuộc như mẫu; nhóm khác xếp sau theo tên. */
+const KNOWN_ORDER = ["VỈA 10", "VỈA 11", "VỈA 12", CLUSTER_LABEL, "VỈA 14-5"];
+
+/** Nhãn khu vực: "10." → "VỈA 10"; nhóm hợp (13-1/13-2) → cụm; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên. */
 export const areaLabel = (seamGroup: string | null): string => {
   const name = (seamGroup ?? "").trim().replace(/[.\s]+$/, "");
-  // "10." → "VỈA 10"; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên
+  if (CLUSTER_NAMES.includes(name.toUpperCase())) return CLUSTER_LABEL;
   return name ? (/^\d/.test(name) ? `VỈA ${name}` : name) : "CHƯA CÓ NHÓM VỈA";
+};
+
+const areaRank = (label: string) => {
+  const i = KNOWN_ORDER.indexOf(label);
+  return i < 0 ? KNOWN_ORDER.length : i;
 };
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
 const densityOf = (m3: number, ton: number) => (m3 ? Math.round((ton / m3) * 1000) / 1000 : null);
 
-export function buildConveyorSheet(rows: ConveyorRow[], adjusted: boolean): ConveyorSheet {
-  const items = rows
+/** Giá trị người dùng TẮT trong bộ lọc — dòng có giá trị đó không vào bảng và tổng. */
+export interface ConveyorHidden {
+  areas: string[];
+  floors: string[];
+  excavators: string[];
+}
+export const NO_HIDDEN: ConveyorHidden = { areas: [], floors: [], excavators: [] };
+
+export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden = NO_HIDDEN): ConveyorSheet {
+  const all = rows
     .map((r) => ({
       area: areaLabel(r.seamGroup),
       floor: r.floor,
       excavator: r.excavator ?? "",
       density: r.density,
-      m3: Number((adjusted ? r.m3Td : r.m3) ?? 0),
-      ton: Number((adjusted ? r.tonTd : r.ton) ?? 0),
+      m3: Number(r.m3 ?? 0),
+      ton: Number(r.ton ?? 0),
     }))
-    .filter((r) => r.m3 || r.ton)
+    .filter((r) => r.m3 || r.ton);
+  const sortAreas = (a: string, b: string) => areaRank(a) - areaRank(b) || natural(a, b);
+  const options = {
+    areas: [...new Set(all.map((r) => r.area))].sort(sortAreas),
+    floors: [...new Set(all.map((r) => (r.floor === null ? "" : String(r.floor))))].sort((a, b) => (b === "" ? -Infinity : Number(b)) - (a === "" ? -Infinity : Number(a))),
+    excavators: [...new Set(all.map((r) => r.excavator))].sort(natural),
+  };
+  const items = all
+    .filter((r) => !hidden.areas.includes(r.area) && !hidden.floors.includes(r.floor === null ? "" : String(r.floor)) && !hidden.excavators.includes(r.excavator))
     .sort(
       (a, b) =>
-        natural(a.area, b.area) ||
+        sortAreas(a.area, b.area) ||
         (b.floor ?? -Infinity) - (a.floor ?? -Infinity) || // tầng cao trước, như mẫu: -90, -105, -135…
         natural(a.excavator, b.excavator) ||
         (a.density ?? 0) - (b.density ?? 0),
@@ -87,7 +120,12 @@ export function buildConveyorSheet(rows: ConveyorRow[], adjusted: boolean): Conv
     }
     lines.push({ kind: "seam", area: "", floor: "", excavator: "", label: `Σ ${area}`, ...sum(inArea) });
   }
-  return { lines, total: sum(items), pending: rows.reduce((s, r) => s + (r.pending ?? 0), 0) };
+  return {
+    lines,
+    total: sum(items),
+    pending: rows.reduce((s, r) => s + (r.pending ?? 0), 0),
+    options,
+  };
 }
 
 // ── Chữ ngoài bảng + người ký ───────────────────────────────────────────────────────────────────────────────
@@ -114,8 +152,21 @@ export interface ConveyorDoc {
   /** khối lượng đá đã xúc ra khỏi bunke (nhập tay ở dòng TỔNG SỐ): m3, tấn */
   outM3: string;
   outTon: string;
-  adjusted: boolean;
 }
+
+/** Chữ mặc định ghi THẲNG tháng/năm đang xem (2026-12-12: không dùng cú pháp {thang}/{nam} nữa — người dùng gõ thẳng vào ô). */
+export const defaultDoc = (year: number, month: number): ConveyorDoc => {
+  const mm = String(month).padStart(2, "0");
+  return {
+    ...DEFAULT_DOC,
+    texts: {
+      ...DEFAULT_DOC.texts,
+      placeDate: `Cửa Ông, ngày ...... tháng ...... năm ${year}`,
+      subtitle: `Khối lượng đất đá Công ty cổ phần Tân Phú Xuân vận chuyển thuê cho Công ty cổ phần Than Cao Sơn – TKV\nbằng hệ thống băng tải tháng ${mm}-${year}`,
+      attach: `( Kèm theo biên bản số: ........../BB-TCS-KT ngày ...../...../${year})`,
+    },
+  };
+};
 
 export const DEFAULT_DOC: ConveyorDoc = {
   texts: {
@@ -123,11 +174,11 @@ export const DEFAULT_DOC: ConveyorDoc = {
     leftOrg: "CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV",
     rightTop: "CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM",
     motto: "Độc lập - Tự do - Hạnh phúc",
-    placeDate: "Cửa Ông, ngày ...... tháng ...... năm {nam}",
+    placeDate: "Cửa Ông, ngày ...... tháng ...... năm",
     title: "TỔNG HỢP",
     subtitle:
-      "Khối lượng đất đá Công ty cổ phần Tân Phú Xuân vận chuyển thuê cho Công ty cổ phần Than Cao Sơn – TKV\nbằng hệ thống băng tải tháng {thang}-{nam}",
-    attach: "( Kèm theo biên bản số: ........../BB-TCS-KT ngày ...../...../{nam})",
+      "Khối lượng đất đá Công ty cổ phần Tân Phú Xuân vận chuyển thuê cho Công ty cổ phần Than Cao Sơn – TKV\nbằng hệ thống băng tải tháng",
+    attach: "( Kèm theo biên bản số: ........../BB-TCS-KT ngày ...../...../)",
   },
   signers: [
     { org: "CÔNG TY CP THAN CAO SƠN - TKV", title: "KT GIÁM ĐỐC\nPHÓ GIÁM ĐỐC", name: "" },
@@ -140,31 +191,33 @@ export const DEFAULT_DOC: ConveyorDoc = {
   ],
   outM3: "",
   outTon: "",
-  adjusted: false,
 };
 
 /** Mẫu trắng cho báo cáo chưa có số liệu: đầu trang chung, tên báo cáo, một người ký. */
-export const blankDoc = (name: string): ConveyorDoc => ({
+export const blankDoc = (name: string, year: number, month: number): ConveyorDoc => ({
   ...DEFAULT_DOC,
-  texts: { ...DEFAULT_DOC.texts, title: name.toLocaleUpperCase("vi"), subtitle: "Tháng {thang} năm {nam}", attach: "" },
+  texts: { ...DEFAULT_DOC.texts, placeDate: `Cửa Ông, ngày ...... tháng ...... năm ${year}`, title: name.toLocaleUpperCase("vi"), subtitle: `Tháng ${month} năm ${year}`, attach: "" },
   signers: DEFAULT_DOC.signers.slice(0, 1),
   reviewers: [],
 });
 
 /** Bản lưu (có thể thiếu ô) → bản đầy đủ. Lấy từ tháng trước thì giữ chữ + người ký, bỏ số nhập tay của tháng đó. */
-export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromOtherMonth: boolean, base: ConveyorDoc = DEFAULT_DOC): ConveyorDoc {
+export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromOtherMonth: boolean, base: ConveyorDoc = DEFAULT_DOC, year = 0, month = 0): ConveyorDoc {
   const r = raw ?? {};
+  // bản đã lưu từ trước còn {thang}/{nam} → đổi thành chữ thường theo tháng đang xem (chỉ khi biết tháng)
+  const plain = (s: string) => (year ? fillText(s, year, month) : s);
+  const texts = { ...base.texts, ...(r.texts ?? {}) };
+  for (const k of Object.keys(texts) as TextKey[]) texts[k] = plain(texts[k]);
   return {
-    texts: { ...base.texts, ...(r.texts ?? {}) },
+    texts,
     signers: r.signers ?? base.signers,
-    reviewers: r.reviewers ?? base.reviewers,
+    reviewers: (r.reviewers ?? base.reviewers).map((p) => ({ ...p, title: plain(p.title) })),
     outM3: fromOtherMonth ? "" : (r.outM3 ?? ""),
     outTon: fromOtherMonth ? "" : (r.outTon ?? ""),
-    adjusted: r.adjusted ?? false,
   };
 }
 
-/** `{thang}` / `{nam}` trong chữ tự đổi theo tháng đang xem. */
+/** Chỉ để đọc bản lưu cũ còn `{thang}` / `{nam}`; chữ mới gõ thẳng, không dùng cú pháp này. */
 export const fillText = (text: string, year: number, month: number): string =>
   text.replace(/\{thang\}/gi, String(month).padStart(2, "0")).replace(/\{nam\}/gi, String(year));
 

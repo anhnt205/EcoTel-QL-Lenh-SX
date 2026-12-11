@@ -1,6 +1,6 @@
 /** Tải xuống "Băng tải – Bản kê" đúng bố cục file mẫu: tiêu ngữ, bảng 10 cột, cộng bằng công thức, khối ký. */
 import type * as ExcelJS from "exceljs";
-import { fillText, parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
+import { parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
 
 const FONT = "Times New Roman";
 const THIN = { style: "thin" as const };
@@ -28,7 +28,7 @@ export function fillConveyorSheet(wb: ExcelJS.Workbook, sheet: ConveyorSheet, do
   const block = (range: string, text: string, s: Style = {}) => {
     ws.mergeCells(range);
     const [a] = range.split(":");
-    put(a, fillText(text, year, month), { align: "center", ...s });
+    put(a, text, { align: "center", ...s });
     const row = ws.getRow(Number(/\d+/.exec(a)![0]));
     const lines = text.split("\n").length;
     row.height = Math.max(row.height ?? 15, lines * (s.size ?? 11) * 1.35);
@@ -113,7 +113,7 @@ export function fillConveyorSheet(wb: ExcelJS.Workbook, sheet: ConveyorSheet, do
     s += 8;
   }
   doc.reviewers.forEach((p) => {
-    put(`A${s}`, `${fillText(p.title, year, month)}:......................${p.name}`).alignment = { horizontal: "left" };
+    put(`A${s}`, `${p.title}:......................${p.name}`).alignment = { horizontal: "left" };
     s++;
   });
   return ws;

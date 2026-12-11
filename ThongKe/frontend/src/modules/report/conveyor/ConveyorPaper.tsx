@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import { fillText, fmt0, fmt3, parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { fmt0, fmt3, parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
 
 const PAPER_WIDTH = 1040;
 const TD = "border border-black px-1.5 py-0.5";
@@ -15,10 +15,14 @@ interface Props {
   hasData: boolean;
   /** bấm vào một chỗ trên tờ giấy → nhảy tới ô nhập tương ứng bên trái */
   onFocusField: (id: string) => void;
+  /** ô đang gõ bên trái → làm sáng chỗ tương ứng trên tờ giấy */
+  activeField?: string | null;
 }
 
 /** Tờ báo cáo xem trước: đổi theo từng phím gõ ở khung nhập, tự thu nhỏ vừa khung bên phải. */
-export default function ConveyorPaper({ doc, sheet, year, month, loading, hasData, onFocusField }: Props) {
+const HL = "bg-yellow-200 outline outline-2 outline-yellow-500";
+
+export default function ConveyorPaper({ doc, sheet, year, month, loading, hasData, onFocusField, activeField }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -31,9 +35,14 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, hasDat
     return () => watch.disconnect();
   }, []);
 
+  // chỗ được làm sáng cuộn vào tầm nhìn (tờ có thể dài hơn khung)
+  useEffect(() => {
+    if (activeField) frame.current?.querySelector(`[data-pf="${activeField}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [activeField]);
+  const on = (id: string) => (activeField === id ? HL : "hover:bg-blue-50");
   const line = (id: string, value: string, className: string, empty = "") => (
-    <div onClick={() => onFocusField(id)} className={`cursor-pointer whitespace-pre-wrap rounded hover:bg-blue-50 ${className}`}>
-      {fillText(value, year, month) || <span className="text-gray-300">{empty}</span>}
+    <div data-pf={id} onClick={() => onFocusField(id)} className={`cursor-pointer whitespace-pre-wrap rounded ${on(id)} ${className}`}>
+      {value || <span className="text-gray-300">{empty}</span>}
     </div>
   );
   const outM3 = parseQuantity(doc.outM3);
@@ -125,8 +134,8 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, hasDat
               <td className={`${TD} text-right`}>{fmt0(sheet.total.m3)}</td>
               <td className={`${TD} text-right`}>{fmt3(sheet.total.density)}</td>
               <td className={`${TD} text-right`}>{fmt0(sheet.total.ton)}</td>
-              <td className={`${TD} cursor-pointer text-right hover:bg-blue-50`} onClick={() => onFocusField("f-outM3")}>{fmt0(outM3)}</td>
-              <td className={`${TD} cursor-pointer text-right hover:bg-blue-50`} onClick={() => onFocusField("f-outTon")}>{fmt0(outTon)}</td>
+              <td data-pf="f-outM3" className={`${TD} cursor-pointer text-right ${on("f-outM3")}`} onClick={() => onFocusField("f-outM3")}>{fmt0(outM3)}</td>
+              <td data-pf="f-outTon" className={`${TD} cursor-pointer text-right ${on("f-outTon")}`} onClick={() => onFocusField("f-outTon")}>{fmt0(outTon)}</td>
               <td className={`${TD} text-right`}>{fmt0(sheet.total.ton - (outTon ?? 0))}</td>
             </tr>
           </tbody>
@@ -138,15 +147,15 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, hasDat
             <div key={i} className="flex flex-col">
               {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
               {line(`f-signer-${i}-title`, s.title, "", "(chức danh)")}
-              <div className="mt-auto min-h-6 pt-16">{s.name}</div>
+              <div data-pf={`f-signer-${i}-name`} onClick={() => onFocusField(`f-signer-${i}-name`)} className={`mt-auto min-h-6 cursor-pointer rounded pt-16 ${on(`f-signer-${i}-name`)}`}>{s.name}</div>
             </div>
           ))}
         </div>
 
         <div className="mt-4 space-y-1">
           {doc.reviewers.map((p, i) => (
-            <div key={i} onClick={() => onFocusField(`f-reviewer-${i}`)} className="cursor-pointer rounded hover:bg-blue-50">
-              {fillText(p.title, year, month)}:......................{p.name}
+            <div key={i} data-pf={`f-reviewer-${i}`} onClick={() => onFocusField(`f-reviewer-${i}`)} className={`cursor-pointer rounded ${on(`f-reviewer-${i}`)}`}>
+              {p.title}:......................{p.name}
             </div>
           ))}
         </div>
