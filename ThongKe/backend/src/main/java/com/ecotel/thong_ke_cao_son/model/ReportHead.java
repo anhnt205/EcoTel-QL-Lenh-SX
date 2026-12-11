@@ -37,6 +37,10 @@ public class ReportHead {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** Nhóm báo cáo (tên file mẫu) — dòng cha của cây báo cáo bên trái; trống = chưa xếp nhóm. */
+    @Column(name = "group_name")
+    private String groupName;
+
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;
 

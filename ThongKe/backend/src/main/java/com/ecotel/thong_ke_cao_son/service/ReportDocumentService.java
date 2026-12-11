@@ -78,7 +78,12 @@ public class ReportDocumentService {
 
     /** Điều kiện lọc nguồn do người dùng chọn (rỗng/null = mặc định). */
     static String tripIdsSql(boolean cargoPicked, boolean loadingPicked, boolean unloadingPicked, boolean areaPicked) {
-        return TRIP_IDS_SQL + (cargoPicked ? CARGO_PICKED : CARGO_DEFAULT) + (loadingPicked ? LOADING_PICKED : LOADING_DEFAULT)
+        return tripIdsSql(cargoPicked, false, loadingPicked, unloadingPicked, areaPicked);
+    }
+
+    /** cargoAny: không chọn chủng loại hàng = lấy MỌI chủng loại (báo cáo Thống kê băng tải), thay vì mặc định DaBunKe. */
+    static String tripIdsSql(boolean cargoPicked, boolean cargoAny, boolean loadingPicked, boolean unloadingPicked, boolean areaPicked) {
+        return TRIP_IDS_SQL + (cargoPicked ? CARGO_PICKED : cargoAny ? "" : CARGO_DEFAULT) + (loadingPicked ? LOADING_PICKED : LOADING_DEFAULT)
                 + (unloadingPicked ? UNLOADING_PICKED : "") + (areaPicked ? AREA_PICKED : "");
     }
 
@@ -154,6 +159,10 @@ public class ReportDocumentService {
 
     /** Mã chuyến Vận tải của tháng theo nguồn người dùng chọn (rỗng = mặc định: DaBunKe, Nơi nhận tải Băng tải, mọi nơi dỡ tải / khu vực xúc). */
     private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
+        return tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, false);
+    }
+
+    private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds, boolean cargoAny) {
         boolean areaPicked = areaIds != null && !areaIds.isEmpty();
         boolean cargoPicked = cargoIds != null && !cargoIds.isEmpty();
         boolean loadingPicked = loadingIds != null && !loadingIds.isEmpty();
@@ -168,7 +177,7 @@ public class ReportDocumentService {
         if (loadingPicked) params.addValue("loadingIds", loadingIds);
         if (areaPicked) params.addValue("areaIds", areaIds);
         if (unloadingPicked) params.addValue("unloadingIds", unloadingIds);
-        return jdbc.queryForList(tripIdsSql(cargoPicked, loadingPicked, unloadingPicked, areaPicked), params, Long.class);
+        return jdbc.queryForList(tripIdsSql(cargoPicked, cargoAny, loadingPicked, unloadingPicked, areaPicked), params, Long.class);
     }
 
     @Transactional(readOnly = true)
@@ -272,6 +281,57 @@ public class ReportDocumentService {
                 lines.add(new OutLine(header == null ? null : header.getReportDate(), excavator, unit, vehicle == null ? null : vehicle.getCode(), trips, m3));
             }
             return aggregateOut(lines);
+        });
+    }
+
+    /**
+     * Báo cáo "Tổng hợp số liệu thống kê băng tải" (2026-12-12, mẫu Excel 2026-T10-TH SỐ TK BĂNG TẢI): m3 theo ngày × máy xúc × chủng loại hàng
+     * (kèm nhóm vỉa, tầng xúc để lọc). Cùng nguồn Vận tải + công thức V nhanh như báo cáo Băng tải; không chọn chủng loại hàng = mọi loại.
+     */
+    public record MatrixRow(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3, long pending) {}
+
+    record MatrixLine(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3) {}
+
+    /** Cộng theo ngày → máy xúc → chủng loại → nhóm vỉa → tầng. Chuyến chưa tính được V đếm vào pending. */
+    static List<MatrixRow> aggregateMatrix(List<MatrixLine> lines) {
+        record Key(LocalDate date, String excavator, String cargoCode, String cargoName, String seam, Integer floor) {}
+        class Acc {
+            BigDecimal m3;
+            long pending;
+        }
+        Map<Key, Acc> sums = new LinkedHashMap<>();
+        for (MatrixLine l : lines) {
+            Acc a = sums.computeIfAbsent(new Key(l.date(), l.excavator(), l.cargoCode(), l.cargoName(), l.seamGroup(), l.floor()), k -> new Acc());
+            if (l.m3() == null) a.pending++;
+            else a.m3 = plus(a.m3, l.m3());
+        }
+        List<MatrixRow> out = new ArrayList<>();
+        sums.forEach((k, a) -> out.add(new MatrixRow(k.date(), k.excavator(), k.cargoCode(), k.cargoName(), k.seam(), k.floor(), a.m3, a.pending)));
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public List<MatrixRow> matrix(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true);
+        if (ids.isEmpty()) return List.of();
+        return TripBaseCalculator.withMemo(() -> {
+            List<MatrixLine> lines = new ArrayList<>();
+            for (TransportReportTrip t : tripRepository.findAllById(ids)) {
+                var header = t.getTransportReport();
+                SeamGroup sg = t.getLoadingPoint() == null ? null : t.getLoadingPoint().getSeamGroup();
+                String seam = sg == null ? null : (sg.getName() != null && !sg.getName().isBlank() ? sg.getName().trim() : sg.getCode());
+                String excavator = t.getExcavator() == null ? null : t.getExcavator().getCode();
+                var cargo = t.getCargoType();
+                BigDecimal m3;
+                try {
+                    m3 = baseCalculator.calculate(t).getTotalM3();
+                } catch (BadRequestException e) {
+                    m3 = null;
+                }
+                lines.add(new MatrixLine(header == null ? null : header.getReportDate(), excavator, cargo == null ? null : cargo.getCode(),
+                        cargo == null ? null : cargo.getName(), seam, t.getReceivingFloor(), m3));
+            }
+            return aggregateMatrix(lines);
         });
     }
 

@@ -17,5 +17,6 @@ public class ReportHeadRequest {
     @NotBlank(message = "Tên đầu báo cáo là bắt buộc")
     String name;
 
+    String groupName;
     String note;
 }

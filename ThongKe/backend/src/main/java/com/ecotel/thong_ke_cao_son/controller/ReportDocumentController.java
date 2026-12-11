@@ -20,7 +20,7 @@ import java.util.Map;
 public class ReportDocumentController {
 
     /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
-    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|head-[0-9]{1,18}}";
+    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|head-[0-9]{1,18}}";
 
     private final ReportDocumentService service;
     private final ReportVersionService versions;
@@ -43,6 +43,15 @@ public class ReportDocumentController {
             @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> loadingIds,
             @RequestParam(required = false) List<Long> unloadingIds, @RequestParam(required = false) List<Long> areaIds) {
         return ApiResponse.success(service.outBunker(year, month, cargoIds, loadingIds, unloadingIds, areaIds));
+    }
+
+    /** Báo cáo "Tổng hợp số liệu thống kê băng tải": m3 theo ngày × máy xúc × chủng loại hàng, cùng bộ lọc nguồn (không chọn chủng loại = mọi loại). */
+    @GetMapping("/tk-bang-tai/rows")
+    public ApiResponse<List<ReportDocumentService.MatrixRow>> matrixRows(
+            @RequestParam int year, @RequestParam int month,
+            @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> loadingIds,
+            @RequestParam(required = false) List<Long> unloadingIds, @RequestParam(required = false) List<Long> areaIds) {
+        return ApiResponse.success(service.matrix(year, month, cargoIds, loadingIds, unloadingIds, areaIds));
     }
 
     /** Danh sách để người dùng chọn Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc của báo cáo Băng tải. */

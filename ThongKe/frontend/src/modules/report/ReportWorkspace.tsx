@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FileText, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
+import { ChevronRight, FileText, FolderOpen, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import ReportVersionNodes from "./ReportVersionNodes";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
-const service = createCatalogService<{ id?: number; code?: string; name?: string; note?: string }>("/report-heads");
+const MatrixPage = lazy(() => import("./conveyor/MatrixReportPage"));
+const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
 /** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
 const fold = (s: string | undefined) =>
@@ -39,8 +40,28 @@ export default function ReportWorkspace() {
     const key = fold(q.trim());
     return heads
       .map((h, i) => ({ h, no: i + 1 }))
-      .filter(({ h }) => !key || fold(h.name).includes(key) || fold(h.code).includes(key) || fold(h.note).includes(key));
+      .filter(({ h }) => !key || fold(h.name).includes(key) || fold(h.code).includes(key) || fold(h.note).includes(key) || fold(h.groupName).includes(key));
   }, [heads, q]);
+  /** Cây cấp 1: nhóm báo cáo (tên file) theo thứ tự xuất hiện; báo cáo chưa xếp nhóm vào nhóm "Chưa xếp nhóm". */
+  const groups = useMemo(() => {
+    const out: { name: string; items: typeof shown }[] = [];
+    for (const it of shown) {
+      const name = (it.h.groupName ?? "").trim() || "Chưa xếp nhóm";
+      let g = out.find((x) => x.name === name);
+      if (!g) out.push((g = { name, items: [] }));
+      g.items.push(it);
+    }
+    return out;
+  }, [shown]);
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
+  const searching = q.trim() !== "";
+  const toggleGroup = (name: string) =>
+    setClosedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
   const current = heads.find((h) => String(h.id) === id);
   // Cây: mỗi báo cáo thả xuống các phiên bản đã lưu; bấm tên báo cáo = bản gốc, bấm nhánh = xem / chỉnh sửa bản đó
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -48,7 +69,7 @@ export default function ReportWorkspace() {
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const keyOf = (h: { id?: number; code?: string }) => {
     const code = (h.code ?? "").trim().toUpperCase();
-    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : `head-${h.id}`;
+    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : `head-${h.id}`;
   };
   const setOpen = (k: string, open: boolean) =>
     setExpanded((prev) => {
@@ -102,7 +123,25 @@ export default function ReportWorkspace() {
               {!list.isLoading && shown.length === 0 && (
                 <div className="px-3 py-6 text-center text-sm text-slate-400">{heads.length === 0 ? "Chưa có báo cáo nào." : "Không có báo cáo khớp."}</div>
               )}
-              {shown.map(({ h, no }) => {
+              {groups.map((g) => {
+                const groupOpen = searching || !closedGroups.has(g.name);
+                return (
+                  <div key={g.name} className="mb-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(g.name)}
+                      className="flex w-full items-center gap-1.5 rounded-lg px-2 py-2 text-left text-[13px] font-bold text-slate-800 hover:bg-slate-50"
+                      aria-expanded={groupOpen}
+                      title={g.name}
+                    >
+                      <ChevronRight className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${groupOpen ? "rotate-90" : ""}`} />
+                      <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+                      <span className="min-w-0 flex-1 break-words leading-snug">{g.name}</span>
+                      <span className="rounded-full bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-500">{g.items.length}</span>
+                    </button>
+                    {groupOpen && (
+                      <div className="ml-3 border-l border-slate-100 pl-1">
+              {g.items.map(({ h, no }) => {
                 const active = String(h.id) === id;
                 const k = keyOf(h);
                 const open = expanded.has(k);
@@ -148,6 +187,11 @@ export default function ReportWorkspace() {
                   </div>
                 );
               })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </nav>
           </aside>
         )}
@@ -156,7 +200,7 @@ export default function ReportWorkspace() {
           {current ? (
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
               {(() => {
-                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : ReportPage;
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : ReportPage;
                 return (
               <Page
                 key={reportKey}

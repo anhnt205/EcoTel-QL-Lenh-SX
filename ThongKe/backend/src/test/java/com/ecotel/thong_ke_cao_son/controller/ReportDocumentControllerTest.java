@@ -56,6 +56,15 @@ class ReportDocumentControllerTest {
     }
 
     @Test
+    void baoCaoThongKeBangTaiCoKhoaVaDuongDanRieng() throws Exception {
+        mvc.perform(get("/api/report-documents/tk-bang-tai").param("period", "2026-09")).andExpect(status().isOk());
+        verify(service).get("tk-bang-tai", "2026-09");
+        mvc.perform(get("/api/report-documents/tk-bang-tai/rows").param("year", "2026").param("month", "9").param("cargoIds", "5"))
+                .andExpect(status().isOk());
+        verify(service).matrix(2026, 9, java.util.List.of(5L), null, null, null);
+    }
+
+    @Test
     void chonChungLoaiHangVaNoiDoTai() throws Exception {
         mvc.perform(get("/api/report-documents/bang-tai/rows").param("year", "2026").param("month", "12")
                 .param("cargoIds", "3,4").param("loadingIds", "7").param("unloadingIds", "9").param("areaIds", "2")).andExpect(status().isOk());

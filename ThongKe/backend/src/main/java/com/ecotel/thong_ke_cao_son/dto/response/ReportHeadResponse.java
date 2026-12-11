@@ -14,6 +14,7 @@ public class ReportHeadResponse {
     Long id;
     String code;
     String name;
+    String groupName;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

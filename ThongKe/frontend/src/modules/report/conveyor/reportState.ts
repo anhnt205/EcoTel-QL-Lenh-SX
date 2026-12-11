@@ -4,7 +4,10 @@ import { NO_SOURCE, type ConveyorSource, type SourceOption } from "./conveyorSer
 
 export const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHidden => {
   const list = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
-  return v ? { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators) } : NO_HIDDEN;
+  if (!v) return NO_HIDDEN;
+  const cargos = list(v.cargos);
+  // chỉ ghi khi có — để bản lưu của các báo cáo khác không đổi (chống trùng phiên bản)
+  return { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators), ...(cargos.length ? { cargos } : {}) };
 };
 
 export const cleanMerges = (v: unknown): SeamMerge[] =>

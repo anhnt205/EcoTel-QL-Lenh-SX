@@ -281,7 +281,12 @@ export const reportHeadConfig: CatalogConfig = {
   breadcrumb: ["Báo cáo"],
   searchPlaceholder: "Tìm kiếm theo mã, tên báo cáo",
   description: "Thêm, sửa, xóa báo cáo trong danh sách; bấm tên báo cáo để mở",
-  fields: placeFields("báo cáo").map((x) => (x.key === "name" ? { ...x, label: "Tên báo cáo" } : x)),
+  fields: [
+    placeFields("báo cáo")[0],
+    { ...placeFields("báo cáo")[1], label: "Tên báo cáo (tên sheet)" },
+    { key: "groupName", label: "Nhóm báo cáo (tên file)", type: "text" as const, width: "min-w-[240px]" },
+    placeFields("báo cáo")[2],
+  ],
   labelKey: "name",
   rowLink: { key: "name", to: (row) => `${ROUTES.BAO_CAO.DAU_BAO_CAO}/${row.id}` },
 };

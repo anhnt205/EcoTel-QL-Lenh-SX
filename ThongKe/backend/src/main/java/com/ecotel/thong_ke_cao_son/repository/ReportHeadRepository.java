@@ -25,6 +25,7 @@ public interface ReportHeadRepository extends JpaRepository<ReportHead, Long> {
         WHERE :keyword IS NULL OR :keyword = ''
            OR LOWER(g.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
            OR LOWER(g.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+           OR LOWER(g.groupName) LIKE LOWER(CONCAT('%', :keyword, '%'))
         """)
     Page<ReportHead> search(@Param("keyword") String keyword, Pageable pageable);
 }
