@@ -10,6 +10,7 @@ import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
+const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; note?: string }>("/report-heads");
 
 /** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
@@ -45,7 +46,10 @@ export default function ReportWorkspace() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [command, setCommand] = useState<ReportCommand | null>(null);
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
-  const keyOf = (h: { id?: number; code?: string }) => ((h.code ?? "").trim().toUpperCase() === "BANG-TAI" ? "bang-tai" : `head-${h.id}`);
+  const keyOf = (h: { id?: number; code?: string }) => {
+    const code = (h.code ?? "").trim().toUpperCase();
+    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : `head-${h.id}`;
+  };
   const setOpen = (k: string, open: boolean) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -151,7 +155,10 @@ export default function ReportWorkspace() {
         <div className="min-w-0">
           {current ? (
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
-              <ReportPage
+              {(() => {
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : ReportPage;
+                return (
+              <Page
                 key={reportKey}
                 name={current.name ?? ""}
                 reportKey={reportKey}
@@ -160,6 +167,8 @@ export default function ReportWorkspace() {
                 onSaved={() => setOpen(reportKey, true)}
                 onActiveVersion={setActiveVersion}
               />
+                );
+              })()}
             </Suspense>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

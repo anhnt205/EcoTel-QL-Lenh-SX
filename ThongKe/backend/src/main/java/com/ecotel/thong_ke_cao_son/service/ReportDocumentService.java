@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -151,8 +152,8 @@ public class ReportDocumentService {
         return out;
     }
 
-    @Transactional(readOnly = true)
-    public List<ConveyorRow> conveyor(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
+    /** Mã chuyến Vận tải của tháng theo nguồn người dùng chọn (rỗng = mặc định: DaBunKe, Nơi nhận tải Băng tải, mọi nơi dỡ tải / khu vực xúc). */
+    private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
         boolean areaPicked = areaIds != null && !areaIds.isEmpty();
         boolean cargoPicked = cargoIds != null && !cargoIds.isEmpty();
         boolean loadingPicked = loadingIds != null && !loadingIds.isEmpty();
@@ -167,7 +168,12 @@ public class ReportDocumentService {
         if (loadingPicked) params.addValue("loadingIds", loadingIds);
         if (areaPicked) params.addValue("areaIds", areaIds);
         if (unloadingPicked) params.addValue("unloadingIds", unloadingIds);
-        List<Long> ids = jdbc.queryForList(tripIdsSql(cargoPicked, loadingPicked, unloadingPicked, areaPicked), params, Long.class);
+        return jdbc.queryForList(tripIdsSql(cargoPicked, loadingPicked, unloadingPicked, areaPicked), params, Long.class);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConveyorRow> conveyor(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds);
         if (ids.isEmpty()) return List.of();
         Map<Long, BigDecimal> hs = new HashMap<>();
         jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {
@@ -214,6 +220,59 @@ public class ReportDocumentService {
         doc.setUpdatedAt(LocalDateTime.now());
         repository.save(doc);
         return new Document(p, p, doc.getData(), byName, doc.getUpdatedAt());
+    }
+
+    /**
+     * Báo cáo "Đá xúc ra khỏi bunke băng tải" (2026-12-12): một dòng = một ngày × máy xúc × PXVT × số xe; số chuyến và V (m³) cộng theo
+     * chuyến Vận tải (V tính nhanh như báo cáo Băng tải). pending = số chuyến chưa tính được V (thiếu Mô hình / Tỷ trọng).
+     */
+    public record OutRow(LocalDate date, String excavator, String unit, String vehicle, long trips, BigDecimal m3, long pending) {}
+
+    /** Một chuyến Vận tải đã tính V, trước khi cộng. */
+    record OutLine(LocalDate date, String excavator, String unit, String vehicle, long trips, BigDecimal m3) {}
+
+    /** Cộng theo ngày → máy xúc → PXVT → số xe. Chuyến chưa tính được V vẫn tính số chuyến, đếm vào pending. */
+    static List<OutRow> aggregateOut(List<OutLine> lines) {
+        record Key(LocalDate date, String excavator, String unit, String vehicle) {}
+        class Acc {
+            long trips;
+            BigDecimal m3;
+            long pending;
+        }
+        Map<Key, Acc> sums = new LinkedHashMap<>();
+        for (OutLine l : lines) {
+            Acc a = sums.computeIfAbsent(new Key(l.date(), l.excavator(), l.unit(), l.vehicle()), k -> new Acc());
+            a.trips += l.trips();
+            if (l.m3() == null) a.pending++;
+            else a.m3 = plus(a.m3, l.m3());
+        }
+        List<OutRow> out = new ArrayList<>();
+        sums.forEach((k, a) -> out.add(new OutRow(k.date(), k.excavator(), k.unit(), k.vehicle(), a.trips, a.m3, a.pending)));
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public List<OutRow> outBunker(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds);
+        if (ids.isEmpty()) return List.of();
+        return TripBaseCalculator.withMemo(() -> {
+            List<OutLine> lines = new ArrayList<>();
+            for (TransportReportTrip t : tripRepository.findAllById(ids)) {
+                var header = t.getTransportReport();
+                var vehicle = header == null ? null : header.getVehicle();
+                String unit = vehicle == null || vehicle.getDepartment() == null ? null : vehicle.getDepartment().getCode();
+                String excavator = t.getExcavator() == null ? null : t.getExcavator().getCode();
+                long trips = t.getTripCount() == null ? 0 : t.getTripCount();
+                BigDecimal m3;
+                try {
+                    m3 = baseCalculator.calculate(t).getTotalM3();
+                } catch (BadRequestException e) { // thiếu Mô hình / Tỷ trọng… → đếm vào pending, không để cả báo cáo hỏng
+                    m3 = null;
+                }
+                lines.add(new OutLine(header == null ? null : header.getReportDate(), excavator, unit, vehicle == null ? null : vehicle.getCode(), trips, m3));
+            }
+            return aggregateOut(lines);
+        });
     }
 
     /** Người ký để chọn: chỉ họ tên, chức vụ, đơn vị (không trả thông tin tài khoản). id dùng cho ký số sau này. */

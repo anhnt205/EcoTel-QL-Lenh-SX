@@ -169,6 +169,8 @@ export interface ConveyorDoc {
   /** khối lượng đá đã xúc ra khỏi bunke (nhập tay ở dòng TỔNG SỐ): m3, tấn */
   outM3: string;
   outTon: string;
+  /** thể trọng bình quân (tấn/m³) — chỉ báo cáo "Đá xúc ra khỏi bunke" dùng */
+  density?: string;
 }
 
 /** Chữ mặc định ghi THẲNG tháng/năm đang xem (2026-12-12: không dùng cú pháp {thang}/{nam} nữa — người dùng gõ thẳng vào ô). */
@@ -231,6 +233,7 @@ export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromO
     reviewers: (r.reviewers ?? base.reviewers).map((p) => ({ ...p, title: plain(p.title) })),
     outM3: fromOtherMonth ? "" : (r.outM3 ?? ""),
     outTon: fromOtherMonth ? "" : (r.outTon ?? ""),
+    density: r.density ?? base.density,
   };
 }
 

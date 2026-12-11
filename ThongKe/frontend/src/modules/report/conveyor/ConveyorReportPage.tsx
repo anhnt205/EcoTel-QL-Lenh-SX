@@ -9,26 +9,9 @@ import ListFilter from "./ListFilter";
 import { VERSIONS_KEY, versionLabel } from "./versionLabel";
 import { exportConveyor } from "./conveyorExcel";
 import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden, type SeamMerge } from "./conveyorLogic";
+import { cleanHidden, cleanMerges, cleanSource, optionLabel, sameIds } from "./reportState";
 import SeamMergeButton from "./SeamMergeButton";
-import { conveyorService, NO_SOURCE, type ConveyorSource, type SourceOption, type VersionDetail, type VersionSnapshot } from "./conveyorService";
-
-const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHidden => {
-  const list = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
-  return v ? { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators) } : NO_HIDDEN;
-};
-
-const cleanMerges = (v: unknown): SeamMerge[] =>
-  Array.isArray(v)
-    ? v
-        .filter((m): m is Partial<SeamMerge> => !!m && typeof m === "object")
-        .map((m) => ({ name: typeof m.name === "string" ? m.name : "", members: Array.isArray(m.members) ? m.members.filter((x): x is string => typeof x === "string") : [] }))
-    : [];
-const cleanSource = (v: Partial<ConveyorSource> | null | undefined): ConveyorSource => {
-  const ids = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => typeof n === "number") : []);
-  return v ? { cargoIds: ids(v.cargoIds), loadingIds: ids(v.loadingIds), unloadingIds: ids(v.unloadingIds), areaIds: ids(v.areaIds) } : NO_SOURCE;
-};
-const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
-const optionLabel = (o: SourceOption) => (o.name && o.code ? `${o.name} (${o.code})` : (o.name ?? o.code ?? String(o.id)));
+import { conveyorService, NO_SOURCE, type ConveyorSource, type VersionDetail, type VersionSnapshot } from "./conveyorService";
 
 /**
  * Màn của MỘT báo cáo trong danh sách: trái nhập chữ / người ký, phải xem trước tờ báo cáo đổi theo ngay.

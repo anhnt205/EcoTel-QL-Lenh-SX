@@ -38,7 +38,7 @@ const isOwnOrg = (org: string) =>
   org.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().includes("cao son");
 
 /** Khung nhập bên trái — mỗi ô đổi tới đâu, tờ xem trước bên phải đổi tới đó. */
-export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean }) {
+export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean; extra?: ReactNode }) {
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
@@ -76,6 +76,7 @@ export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc;
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Nơi, ngày lập")}
       </Section>
+      {extra}
       {hasData && (
         <Section title="3. Đá xúc ra khỏi bunke (cột 8, 9)" hint="Hai số này nhập tay vì chưa có số liệu để tự tính; nhập xong bảng tự cộng vào dòng tổng." tone="blue" icon={Mountain}>
           <div className="flex gap-2">

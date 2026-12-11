@@ -1,5 +1,6 @@
 import api from "@/config/api.config";
 import type { ConveyorDoc, ConveyorHidden, ConveyorRow, SeamMerge } from "./conveyorLogic";
+import type { OutRow } from "./outLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -91,6 +92,20 @@ export const conveyorService = {
   rows: async (year: number, month: number, source: ConveyorSource = NO_SOURCE): Promise<ConveyorRow[]> =>
     unwrap<ConveyorRow[]>(
       await api.get(`${BASE}/bang-tai/rows`, {
+        params: {
+          year,
+          month,
+          ...(source.cargoIds.length ? { cargoIds: source.cargoIds.join(",") } : {}),
+          ...(source.loadingIds.length ? { loadingIds: source.loadingIds.join(",") } : {}),
+          ...(source.areaIds.length ? { areaIds: source.areaIds.join(",") } : {}),
+          ...(source.unloadingIds.length ? { unloadingIds: source.unloadingIds.join(",") } : {}),
+        },
+      }),
+    ) ?? [],
+  /** Báo cáo "Đá xúc ra khỏi bunke": cùng bộ lọc nguồn, nhưng mỗi dòng là ngày × máy xúc × PXVT × số xe */
+  outRows: async (year: number, month: number, source: ConveyorSource = NO_SOURCE): Promise<OutRow[]> =>
+    unwrap<OutRow[]>(
+      await api.get(`${BASE}/xuc-ra-bunke/rows`, {
         params: {
           year,
           month,
