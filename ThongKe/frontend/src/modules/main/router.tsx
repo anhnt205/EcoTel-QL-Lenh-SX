@@ -61,6 +61,7 @@ const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorT
 const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
 const ReportHeadsPage = lazy(() => import("@/modules/catalog/pages/ReportHeads"));
 const ReportHeadViewPage = lazy(() => import("@/modules/catalog/pages/ReportHeadView"));
+const ConveyorReportPage = lazy(() => import("@/modules/report/conveyor/ConveyorReportPage"));
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
@@ -603,6 +604,14 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <ReportHeadsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.BAO_CAO.BANG_TAI}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ConveyorReportPage />
           </Suspense>
         }
       />

@@ -86,5 +86,7 @@ export const ROUTES = {
     THONG_KE: '/bao-cao/thong-ke',
     DASHBOARD: '/bao-cao/dashboard',
     DAU_BAO_CAO: '/bao-cao/dau-bao-cao',
+    /** Báo cáo có sẵn nằm DƯỚI đường dẫn Đầu báo cáo để chung quyền và menu */
+    BANG_TAI: '/bao-cao/dau-bao-cao/bang-tai',
   },
 } as const;

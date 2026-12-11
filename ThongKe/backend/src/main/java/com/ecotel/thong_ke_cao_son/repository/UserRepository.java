@@ -54,4 +54,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByUsernameAndIdNot(String username, Long id);
 
     boolean existsBySalaryCodeAndIdNot(String salaryCode, Long id);
+    /** Người đang hoạt động khớp họ tên / số thẻ — ô chọn người ký của báo cáo. */
+    @Query("select u from User u left join fetch u.position left join fetch u.department "
+            + "where u.active = true and (lower(u.fullName) like :like or lower(u.salaryCode) like :like) order by u.fullName, u.id")
+    java.util.List<User> searchSigners(@org.springframework.data.repository.query.Param("like") String like,
+                                       org.springframework.data.domain.Pageable pageable);
+
 }
