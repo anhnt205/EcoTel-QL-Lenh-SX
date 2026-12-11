@@ -22,7 +22,8 @@ export interface Signer {
 
 export const conveyorService = {
   rows: async (year: number, month: number): Promise<ConveyorRow[]> => unwrap<ConveyorRow[]>(await api.get(`${BASE}/bang-tai/rows`, { params: { year, month } })) ?? [],
-  document: async (period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/bang-tai`, { params: { period } })),
-  save: async (period: string, doc: ConveyorDoc): Promise<SavedDoc> => unwrap(await api.put(`${BASE}/bang-tai`, doc, { params: { period } })),
+  /** key: "bang-tai" hoặc "head-<id>" */
+  document: async (key: string, period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/${key}`, { params: { period } })),
+  save: async (key: string, period: string, doc: ConveyorDoc): Promise<SavedDoc> => unwrap(await api.put(`${BASE}/${key}`, doc, { params: { period } })),
   signers: async (keyword: string): Promise<Signer[]> => unwrap<Signer[]>(await api.get(`${BASE}/signers`, { params: { keyword } })) ?? [],
 };

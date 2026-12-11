@@ -11,12 +11,14 @@ interface Props {
   year: number;
   month: number;
   loading: boolean;
+  /** báo cáo có bảng số liệu; không thì chỉ có đầu trang, tên và người ký */
+  hasData: boolean;
   /** bấm vào một chỗ trên tờ giấy → nhảy tới ô nhập tương ứng bên trái */
   onFocusField: (id: string) => void;
 }
 
 /** Tờ báo cáo xem trước: đổi theo từng phím gõ ở khung nhập, tự thu nhỏ vừa khung bên phải. */
-export default function ConveyorPaper({ doc, sheet, year, month, loading, onFocusField }: Props) {
+export default function ConveyorPaper({ doc, sheet, year, month, loading, hasData, onFocusField }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -62,6 +64,10 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, onFocu
           {line("f-attach", t.attach, "mt-1 text-[15px] italic text-blue-800")}
         </div>
 
+        {!hasData && (
+          <div className="border border-dashed border-gray-400 py-16 text-center font-sans text-sm text-gray-500">Báo cáo này chưa có bảng số liệu — gửi mẫu để thêm.</div>
+        )}
+        {hasData && (
         <table className="w-full border-collapse">
           <thead>
             <tr>
@@ -110,7 +116,7 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, onFocu
             {sheet.lines.length === 0 && (
               <tr>
                 <td colSpan={10} className={`${TD} py-4 text-center font-sans text-sm text-gray-500`}>
-                  {loading ? "Đang tải…" : `Chưa có chuyến DaBunKe dỡ tại Băng tải trong tháng ${month}/${year}.`}
+                  {loading ? "Đang tải…" : `Chưa có chuyến DaBunKe nhận tại Băng tải trong tháng ${month}/${year}.`}
                 </td>
               </tr>
             )}
@@ -125,6 +131,7 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, onFocu
             </tr>
           </tbody>
         </table>
+        )}
 
         <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[15px] font-bold">
           {doc.signers.map((s, i) => (

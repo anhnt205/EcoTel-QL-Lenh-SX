@@ -16,7 +16,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Khung nhập bên trái — mỗi ô đổi tới đâu, tờ xem trước bên phải đổi tới đó. */
-export default function ConveyorForm({ doc, edit }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void }) {
+export default function ConveyorForm({ doc, edit, hasData }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean }) {
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
@@ -55,12 +55,14 @@ export default function ConveyorForm({ doc, edit }: { doc: ConveyorDoc; edit: (p
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Nơi, ngày lập")}
       </Section>
-      <Section title="Đá xúc ra khỏi bunke (cột 8, 9)">
-        <div className="flex gap-2">
-          {quantity("outM3", "Khối lượng (m³)")}
-          {quantity("outTon", "Khối lượng (tấn)")}
-        </div>
-      </Section>
+      {hasData && (
+        <Section title="Đá xúc ra khỏi bunke (cột 8, 9)">
+          <div className="flex gap-2">
+            {quantity("outM3", "Khối lượng (m³)")}
+            {quantity("outTon", "Khối lượng (tấn)")}
+          </div>
+        </Section>
+      )}
       <Section title="Người ký">
         {doc.signers.map((s, i) => (
           <div key={i} className="space-y-1 rounded border bg-gray-50 p-2">

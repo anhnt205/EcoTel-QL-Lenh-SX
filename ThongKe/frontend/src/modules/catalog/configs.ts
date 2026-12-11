@@ -1,3 +1,4 @@
+import { ROUTES } from "@/constants/routes";
 import type { CatalogConfig, CatalogField } from "./types";
 
 /** Ba trường dùng chung của các danh mục địa điểm. */
@@ -275,11 +276,14 @@ export const classificationConfig: CatalogConfig = {
 /** Đầu báo cáo do người dùng tự tạo — hiện ở menu Báo cáo (2026-12-11). */
 export const reportHeadConfig: CatalogConfig = {
   basePath: "/report-heads",
-  title: "Đầu báo cáo",
-  nounPhrase: "đầu báo cáo",
+  title: "Danh sách báo cáo",
+  nounPhrase: "báo cáo",
   breadcrumb: ["Báo cáo"],
-  searchPlaceholder: "Tìm kiếm theo mã, tên đầu báo cáo",
-  fields: placeFields("đầu báo cáo"),
+  searchPlaceholder: "Tìm kiếm theo mã, tên báo cáo",
+  description: "Bấm tên báo cáo để mở",
+  fields: placeFields("báo cáo").map((x) => (x.key === "name" ? { ...x, label: "Tên báo cáo" } : x)),
+  labelKey: "name",
+  rowLink: { key: "name", to: (row) => `${ROUTES.BAO_CAO.DAU_BAO_CAO}/${row.id}` },
 };
 
 export const vehicleRankGroupConfig: CatalogConfig = {

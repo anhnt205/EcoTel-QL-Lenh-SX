@@ -18,7 +18,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ReportDocumentController {
 
-    private static final String CONVEYOR = "bang-tai";
+    /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
+    private static final String KEY = "{key:bang-tai|head-[0-9]{1,18}}";
 
     private final ReportDocumentService service;
 
@@ -27,16 +28,16 @@ public class ReportDocumentController {
         return ApiResponse.success(service.conveyor(year, month));
     }
 
-    @GetMapping("/bang-tai")
-    public ApiResponse<ReportDocumentService.Document> conveyorDocument(@RequestParam String period) {
-        return ApiResponse.success(service.get(CONVEYOR, period));
+    @GetMapping("/" + KEY)
+    public ApiResponse<ReportDocumentService.Document> document(@PathVariable String key, @RequestParam String period) {
+        return ApiResponse.success(service.get(key, period));
     }
 
-    @PutMapping("/bang-tai")
-    public ApiResponse<ReportDocumentService.Document> saveConveyorDocument(
-            @RequestParam String period, @RequestBody Map<String, Object> data,
+    @PutMapping("/" + KEY)
+    public ApiResponse<ReportDocumentService.Document> saveDocument(
+            @PathVariable String key, @RequestParam String period, @RequestBody Map<String, Object> data,
             @AuthenticationPrincipal AppUserDetails user) {
-        return ApiResponse.success(service.save(CONVEYOR, period, data, user == null ? null : user.getFullName()));
+        return ApiResponse.success(service.save(key, period, data, user == null ? null : user.getFullName()));
     }
 
     @GetMapping("/signers")

@@ -42,7 +42,8 @@ export interface ConveyorSheet {
 
 export const areaLabel = (seamGroup: string | null): string => {
   const name = (seamGroup ?? "").trim().replace(/[.\s]+$/, "");
-  return name ? `VỈA ${name}` : "CHƯA CÓ NHÓM VỈA";
+  // "10." → "VỈA 10"; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên
+  return name ? (/^\d/.test(name) ? `VỈA ${name}` : name) : "CHƯA CÓ NHÓM VỈA";
 };
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
@@ -142,13 +143,21 @@ export const DEFAULT_DOC: ConveyorDoc = {
   adjusted: false,
 };
 
+/** Mẫu trắng cho báo cáo chưa có số liệu: đầu trang chung, tên báo cáo, một người ký. */
+export const blankDoc = (name: string): ConveyorDoc => ({
+  ...DEFAULT_DOC,
+  texts: { ...DEFAULT_DOC.texts, title: name.toLocaleUpperCase("vi"), subtitle: "Tháng {thang} năm {nam}", attach: "" },
+  signers: DEFAULT_DOC.signers.slice(0, 1),
+  reviewers: [],
+});
+
 /** Bản lưu (có thể thiếu ô) → bản đầy đủ. Lấy từ tháng trước thì giữ chữ + người ký, bỏ số nhập tay của tháng đó. */
-export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromOtherMonth: boolean): ConveyorDoc {
+export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromOtherMonth: boolean, base: ConveyorDoc = DEFAULT_DOC): ConveyorDoc {
   const r = raw ?? {};
   return {
-    texts: { ...DEFAULT_DOC.texts, ...(r.texts ?? {}) },
-    signers: r.signers ?? DEFAULT_DOC.signers,
-    reviewers: r.reviewers ?? DEFAULT_DOC.reviewers,
+    texts: { ...base.texts, ...(r.texts ?? {}) },
+    signers: r.signers ?? base.signers,
+    reviewers: r.reviewers ?? base.reviewers,
     outM3: fromOtherMonth ? "" : (r.outM3 ?? ""),
     outTon: fromOtherMonth ? "" : (r.outTon ?? ""),
     adjusted: r.adjusted ?? false,

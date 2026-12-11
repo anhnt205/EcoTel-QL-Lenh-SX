@@ -1,23 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ROUTES } from "@/constants/routes";
 import { createCatalogService } from "../catalogService";
 import { reportHeadConfig } from "../configs";
 
 const service = createCatalogService<{ id?: number; code?: string; name?: string; note?: string }>(reportHeadConfig.basePath);
 
-/** Trang của MỘT đầu báo cáo — mới có tên; nội dung (cột, công thức) làm theo yêu cầu từng báo cáo. */
+/** Mọi báo cáo mở cùng một kiểu: nhập bên trái, xem trước bên phải. Dòng mã BANG-TAI (tạo sẵn ở V28) có thêm bảng số liệu. */
+const ReportPage = lazy(() => import("@/modules/report/conveyor/ConveyorReportPage"));
+
 export default function ReportHeadView() {
   const { id = "" } = useParams();
   const { data, isLoading, isError } = useQuery({
     queryKey: [reportHeadConfig.basePath, "view", id],
     queryFn: () => service.getById(id),
   });
+  if (data) {
+    const reportKey = (data.code ?? "").trim().toUpperCase() === "BANG-TAI" ? "bang-tai" : `head-${id}`;
+    return (
+      <Suspense fallback={<div className="p-4 text-sm text-gray-500">Đang tải…</div>}>
+        <ReportPage key={reportKey} name={data.name ?? ""} reportKey={reportKey} />
+      </Suspense>
+    );
+  }
   return (
     <div className="p-4">
-      <div className="text-xs text-gray-500">Báo cáo</div>
-      <h1 className="text-lg font-bold uppercase">{isLoading ? "Đang tải…" : isError ? "Không tìm thấy đầu báo cáo" : data?.name}</h1>
-      {data?.note && <p className="mt-1 text-sm text-gray-600">{data.note}</p>}
-      {data && <p className="mt-4 text-sm text-gray-500">Báo cáo này chưa có nội dung.</p>}
+      <Link to={ROUTES.BAO_CAO.DAU_BAO_CAO} className="text-xs text-blue-700 hover:underline">← Danh sách báo cáo</Link>
+      <h1 className="text-lg font-bold uppercase">{isLoading ? "Đang tải…" : isError ? "Không tìm thấy báo cáo" : ""}</h1>
     </div>
   );
 }

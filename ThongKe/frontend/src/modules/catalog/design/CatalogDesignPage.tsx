@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { compareVi, compareViNumeric } from "@/lib/collator";
 import RowsPerPage, { PageArrows, ROW_OPTIONS } from "@/components/table/RowsPerPage";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -40,8 +41,10 @@ const DesignRow = React.memo(function DesignRow({
   extraRowActions,
   actions,
   textOf,
+  link,
 }: {
   r: Rec;
+  link?: CatalogConfig["rowLink"];
   stt: number;
   checked: boolean;
   shownCols: { key: string; checkbox?: boolean }[];
@@ -62,7 +65,13 @@ const DesignRow = React.memo(function DesignRow({
         const text = textOf(r, c.key);
         return (
           <td key={c.key} className={ci === 0 ? "code" : undefined} title={text}>
-            {c.checkbox && text ? <DIcon name="check" style={{ color: "#12a26d", width: 18, height: 18 }} /> : text}
+            {c.checkbox && text ? (
+              <DIcon name="check" style={{ color: "#12a26d", width: 18, height: 18 }} />
+            ) : link?.key === c.key ? (
+              <Link to={link.to(r)} className="font-semibold text-blue-700 hover:underline">{text}</Link>
+            ) : (
+              text
+            )}
           </td>
         );
       })}
@@ -659,6 +668,7 @@ export function CatalogDesignPage({
                       extraRowActions={extraRowActions}
                       actions={rowActions}
                       textOf={textOf}
+                      link={config.rowLink}
                     />
                   );
                 })}

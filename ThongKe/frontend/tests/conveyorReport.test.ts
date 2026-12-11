@@ -1,7 +1,7 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
 import { fillConveyorSheet } from "@/modules/report/conveyor/conveyorExcel";
-import { buildConveyorSheet, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
+import { areaLabel, blankDoc, buildConveyorSheet, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
 
 const row = (seamGroup: string, floor: number, excavator: string, density: number, m3: number, extra: Partial<ConveyorRow> = {}): ConveyorRow => ({
   seamGroup, floor, excavator, density, m3, ton: m3 * density, m3Td: m3 * 2, tonTd: m3 * density * 2, pending: 0, ...extra,
@@ -35,6 +35,8 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect([normalizeDoc(saved, false).outM3, normalizeDoc(saved, true).outM3]).toEqual(["5", ""]);
     expect(normalizeDoc(saved, true).texts.title).toBe("KHÁC");
     expect(normalizeDoc(saved, true).texts.motto).toBe("Độc lập - Tự do - Hạnh phúc");
+    expect(normalizeDoc(null, false, blankDoc("Báo cáo than")).texts.title).toBe("BÁO CÁO THAN");
+    expect([areaLabel("10."), areaLabel("Ngoài Ktr"), areaLabel(null)]).toEqual(["VỈA 10", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA"]);
   });
 
   it("file Excel: công thức cộng đúng ô, J = G − I, người ký ở dưới bảng", () => {

@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Báo cáo "Băng tải – Bản kê" (2026-12-11): đất đá đổ vào bunke băng tải = chuyến có Chủng loại hàng mã DaBunKe, Nơi dỡ tải "Băng tải",
+ * Báo cáo "Băng tải – Bản kê" (2026-12-11): chuyến có Chủng loại hàng mã DaBunKe, Nơi NHẬN tải "Băng tải" (chủ dự án sửa 2026-12-12),
  * cộng theo Nhóm vỉa → Tầng xúc → Máy xúc → Tỷ trọng; cùng chữ/người ký của báo cáo lưu theo tháng.
  */
 @Service
@@ -27,7 +27,7 @@ import java.util.Map;
 public class ReportDocumentService {
 
     static final String CARGO_CODE = "dabunke";
-    static final String UNLOADING_NAME = "băng tải";
+    static final String LOADING_NAME = "băng tải";
 
     private final ReportDocumentRepository repository;
     private final UserRepository userRepository;
@@ -49,15 +49,14 @@ public class ReportDocumentService {
             FROM transport_reports tr
             JOIN transport_report_trips t ON t.transport_report_id = tr.id
             JOIN cargo_types ct ON ct.id = t.cargo_type_id
-            JOIN unloading_points up ON up.id = t.unloading_point_id
-            LEFT JOIN receiving_points lp ON lp.id = t.loading_point_id
+            JOIN receiving_points lp ON lp.id = t.loading_point_id
             LEFT JOIN seam_groups sg ON sg.id = lp.seam_group_id
             LEFT JOIN devices d ON d.id = t.excavator_device_id
             LEFT JOIN LATERAL (SELECT x.total_m3, x.density_used, x.hs_m3 FROM production_results x
                                WHERE x.transport_trip_id = t.id ORDER BY x.calculated_at DESC NULLS LAST, x.id DESC LIMIT 1) r ON true
             WHERE tr.report_date BETWEEN :from AND :to
               AND lower(ct.code) = :cargo
-              AND lower(rtrim(trim(up.name), '. ')) = :unloading
+              AND lower(rtrim(trim(lp.name), '. ')) = :loading
             GROUP BY 1, 2, 3, 4
             """;
 
@@ -68,7 +67,7 @@ public class ReportDocumentService {
                 .addValue("from", ym.atDay(1))
                 .addValue("to", ym.atEndOfMonth())
                 .addValue("cargo", CARGO_CODE)
-                .addValue("unloading", UNLOADING_NAME);
+                .addValue("loading", LOADING_NAME);
         return jdbc.query(CONVEYOR_SQL, params, (rs, i) -> new ConveyorRow(
                 rs.getString("seam_group"), (Integer) rs.getObject("floor"), rs.getString("excavator"), rs.getBigDecimal("density"),
                 rs.getBigDecimal("m3"), rs.getBigDecimal("ton"), rs.getBigDecimal("m3_td"), rs.getBigDecimal("ton_td"),

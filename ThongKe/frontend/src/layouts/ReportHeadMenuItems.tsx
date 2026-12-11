@@ -18,12 +18,7 @@ export default function ReportHeadMenuItems({ itemClass }: { itemClass: string }
     <>
       <DropdownMenuItem asChild>
         <NavLink to={ROUTES.BAO_CAO.DAU_BAO_CAO} end className={itemClass}>
-          + Tạo / sửa đầu báo cáo
-        </NavLink>
-      </DropdownMenuItem>
-      <DropdownMenuItem asChild>
-        <NavLink to={ROUTES.BAO_CAO.BANG_TAI} className={itemClass}>
-          Băng tải – Bản kê
+          Danh sách báo cáo
         </NavLink>
       </DropdownMenuItem>
       {heads.length > 0 && <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />}

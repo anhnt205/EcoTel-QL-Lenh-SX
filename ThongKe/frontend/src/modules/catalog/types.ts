@@ -83,6 +83,8 @@ export interface CatalogConfig {
   /** Bề rộng cột (px) của bảng theo thiết kế, theo thứ tự `fields`; không đặt thì lấy từ `width` của từng trường. */
   designWidths?: number[];
   fields: CatalogField[];
+  /** Cột `key` hiện thành liên kết mở trang `to(dòng)` — danh sách báo cáo: bấm tên để mở. */
+  rowLink?: { key: string; to: (row: Record<string, unknown>) => string };
   /**
    * Trường đóng vai trò MÃ duy nhất, dùng để chặn trùng khi nhập Excel.
    *
