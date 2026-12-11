@@ -18,7 +18,7 @@ const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHid
 
 const cleanSource = (v: Partial<ConveyorSource> | null | undefined): ConveyorSource => {
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => typeof n === "number") : []);
-  return v ? { cargoIds: ids(v.cargoIds), unloadingIds: ids(v.unloadingIds) } : NO_SOURCE;
+  return v ? { cargoIds: ids(v.cargoIds), loadingIds: ids(v.loadingIds), unloadingIds: ids(v.unloadingIds), areaIds: ids(v.areaIds) } : NO_SOURCE;
 };
 const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
 const optionLabel = (o: SourceOption) => (o.name && o.code ? `${o.name} (${o.code})` : (o.name ?? o.code ?? String(o.id)));
@@ -72,7 +72,7 @@ export default function ConveyorReportPage({
   const [source, setSource] = useState<ConveyorSource>(loadSource);
   const sourceOpts = useQuery({ queryKey: ["report-documents", reportKey, "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000, enabled: hasData });
   const rows = useQuery({
-    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.unloadingIds],
+    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.loadingIds, source.unloadingIds, source.areaIds],
     queryFn: () => conveyorService.rows(year, month, source),
     staleTime: 0,
     enabled: hasData,
@@ -126,6 +126,11 @@ export default function ConveyorReportPage({
   const cargoOptions = (sourceOpts.data?.cargoTypes ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
   const defaultCargoIds = (sourceOpts.data?.cargoTypes ?? []).filter((o) => (o.code ?? "").toLowerCase() === (sourceOpts.data?.defaultCargoCode ?? "dabunke")).map((o) => o.id);
   const cargoSelected = source.cargoIds.length ? source.cargoIds : defaultCargoIds;
+  const loadingOptions = (sourceOpts.data?.loadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
+  const defaultLoadingIds = sourceOpts.data?.defaultLoadingIds ?? [];
+  const loadingSelected = source.loadingIds.length ? source.loadingIds : defaultLoadingIds;
+  const areaOptions = (sourceOpts.data?.excavationAreas ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
+  const areaSelected = source.areaIds.length ? source.areaIds : (sourceOpts.data?.excavationAreas ?? []).map((o) => o.id);
   const unloadingOptions = (sourceOpts.data?.unloadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
   const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
   const sheet = useMemo(() => buildConveyorSheet(sourceRows, hidden), [sourceRows, hidden]);
@@ -306,6 +311,26 @@ export default function ConveyorReportPage({
               }}
             />
             <ListFilter
+              title="Khu vực xúc"
+              hint="Chọn khu vực xúc lấy vào báo cáo"
+              options={areaOptions}
+              hidden={areaOptions.map((o) => o.value).filter((v) => !areaSelected.includes(Number(v)))}
+              onChange={(hid) => {
+                const sel = areaOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+                changeSource({ ...source, areaIds: sel.length === 0 || sel.length === areaOptions.length ? [] : sel });
+              }}
+            />
+            <ListFilter
+              title="Nơi nhận tải"
+              hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"
+              options={loadingOptions}
+              hidden={loadingOptions.map((o) => o.value).filter((v) => !loadingSelected.includes(Number(v)))}
+              onChange={(hid) => {
+                const sel = loadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+                changeSource({ ...source, loadingIds: sel.length === 0 || sameIds(sel, defaultLoadingIds) ? [] : sel });
+              }}
+            />
+            <ListFilter
               title="Nơi dỡ tải"
               hint="Chọn nơi dỡ tải lấy vào báo cáo"
               options={unloadingOptions}
@@ -339,7 +364,7 @@ export default function ConveyorReportPage({
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {hasData && (
           <>
-            Số liệu: Nơi nhận tải <b>Băng tải</b>, Chủng loại hàng và Nơi dỡ tải theo ô chọn ở trên (mặc định <b>DaBunKe</b>, mọi nơi dỡ tải), lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
+            Số liệu: Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc theo ô chọn ở trên (mặc định <b>DaBunKe</b>, nơi nhận tải <b>Băng tải</b>, mọi nơi dỡ tải, mọi khu vực xúc), lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
           </>
         )}
         Gõ ở khung trái, tờ bên phải đổi theo; bấm vào một chỗ trên tờ giấy để nhảy tới ô của nó.

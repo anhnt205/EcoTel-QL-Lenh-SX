@@ -31,11 +31,12 @@ public class ReportDocumentController {
     @GetMapping("/bang-tai/rows")
     public ApiResponse<List<ReportDocumentService.ConveyorRow>> conveyorRows(
             @RequestParam int year, @RequestParam int month,
-            @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> unloadingIds) {
-        return ApiResponse.success(service.conveyor(year, month, cargoIds, unloadingIds));
+            @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> loadingIds,
+            @RequestParam(required = false) List<Long> unloadingIds, @RequestParam(required = false) List<Long> areaIds) {
+        return ApiResponse.success(service.conveyor(year, month, cargoIds, loadingIds, unloadingIds, areaIds));
     }
 
-    /** Danh sách để người dùng chọn Chủng loại hàng và Nơi dỡ tải của báo cáo Băng tải. */
+    /** Danh sách để người dùng chọn Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc của báo cáo Băng tải. */
     @GetMapping("/bang-tai/source-options")
     public ApiResponse<ReportDocumentService.SourceOptions> sourceOptions() {
         return ApiResponse.success(service.sourceOptions());

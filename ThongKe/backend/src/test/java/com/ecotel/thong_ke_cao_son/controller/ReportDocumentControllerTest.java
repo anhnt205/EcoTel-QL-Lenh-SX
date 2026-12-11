@@ -49,10 +49,10 @@ class ReportDocumentControllerTest {
     @Test
     void chonChungLoaiHangVaNoiDoTai() throws Exception {
         mvc.perform(get("/api/report-documents/bang-tai/rows").param("year", "2026").param("month", "12")
-                .param("cargoIds", "3,4").param("unloadingIds", "9")).andExpect(status().isOk());
-        verify(service).conveyor(2026, 12, java.util.List.of(3L, 4L), java.util.List.of(9L));
+                .param("cargoIds", "3,4").param("loadingIds", "7").param("unloadingIds", "9").param("areaIds", "2")).andExpect(status().isOk());
+        verify(service).conveyor(2026, 12, java.util.List.of(3L, 4L), java.util.List.of(7L), java.util.List.of(9L), java.util.List.of(2L));
         mvc.perform(get("/api/report-documents/bang-tai/rows").param("year", "2026").param("month", "12")).andExpect(status().isOk());
-        verify(service).conveyor(2026, 12, null, null);
+        verify(service).conveyor(2026, 12, null, null, null, null);
         mvc.perform(get("/api/report-documents/bang-tai/source-options")).andExpect(status().isOk());
         verify(service).sourceOptions();
     }

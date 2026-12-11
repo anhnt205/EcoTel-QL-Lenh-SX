@@ -42,9 +42,13 @@ export interface VersionSnapshot {
 /** Chủng loại hàng / Nơi dỡ tải người dùng chọn; rỗng = mặc định (cargo: DaBunKe, nơi dỡ tải: tất cả). */
 export interface ConveyorSource {
   cargoIds: number[];
+  /** Nơi nhận tải; rỗng = mặc định "Băng tải" */
+  loadingIds: number[];
   unloadingIds: number[];
+  /** Khu vực xúc; rỗng = tất cả */
+  areaIds: number[];
 }
-export const NO_SOURCE: ConveyorSource = { cargoIds: [], unloadingIds: [] };
+export const NO_SOURCE: ConveyorSource = { cargoIds: [], loadingIds: [], unloadingIds: [], areaIds: [] };
 
 export interface SourceOption {
   id: number;
@@ -53,8 +57,11 @@ export interface SourceOption {
 }
 export interface SourceOptions {
   cargoTypes: SourceOption[];
+  loadingPoints: SourceOption[];
   unloadingPoints: SourceOption[];
+  excavationAreas: SourceOption[];
   defaultCargoCode: string;
+  defaultLoadingIds: number[];
 }
 
 export interface VersionDetail extends VersionMeta {
@@ -86,6 +93,8 @@ export const conveyorService = {
           year,
           month,
           ...(source.cargoIds.length ? { cargoIds: source.cargoIds.join(",") } : {}),
+          ...(source.loadingIds.length ? { loadingIds: source.loadingIds.join(",") } : {}),
+          ...(source.areaIds.length ? { areaIds: source.areaIds.join(",") } : {}),
           ...(source.unloadingIds.length ? { unloadingIds: source.unloadingIds.join(",") } : {}),
         },
       }),

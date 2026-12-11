@@ -9,23 +9,46 @@ class ReportDocumentSourceSqlTest {
 
     @Test
     void macDinhLaDaBunKeVaMoiNoiDoTai() {
-        String sql = ReportDocumentService.tripIdsSql(false, false);
+        String sql = ReportDocumentService.tripIdsSql(false, false, false, false);
         assertTrue(sql.contains("lower(ct.code) = :cargo"));
         assertFalse(sql.contains(":cargoIds"));
+        assertFalse(sql.contains(":loadingIds"));
         assertFalse(sql.contains(":unloadingIds"));
-        assertTrue(sql.contains("lp.name"), "vẫn giữ Nơi nhận tải = Băng tải");
+        assertFalse(sql.contains(":areaIds"));
+        assertTrue(sql.contains("= :loading"), "mặc định Nơi nhận tải = Băng tải");
     }
 
     @Test
     void chonChungLoaiHangThiBoMacDinhDaBunKe() {
-        String sql = ReportDocumentService.tripIdsSql(true, false);
+        String sql = ReportDocumentService.tripIdsSql(true, false, false, false);
         assertTrue(sql.contains("t.cargo_type_id IN (:cargoIds)"));
         assertFalse(sql.contains("lower(ct.code) = :cargo"));
     }
 
     @Test
+    void chonNoiNhanTaiThiBoMacDinhBangTai() {
+        String sql = ReportDocumentService.tripIdsSql(false, true, false, false);
+        assertTrue(sql.contains("t.loading_point_id IN (:loadingIds)"));
+        assertFalse(sql.contains("= :loading"));
+    }
+
+    @Test
+    void chonKhuVucXucThiLocTheoKhuVuc() {
+        String sql = ReportDocumentService.tripIdsSql(false, false, false, true);
+        assertTrue(sql.contains("t.excavation_area_id IN (:areaIds)"));
+    }
+
+    @Test
+    void nhanRaNoiNhanTaiMacDinhBangTen() {
+        assertTrue(ReportDocumentService.isDefaultLoading(" Băng tải. "));
+        assertTrue(ReportDocumentService.isDefaultLoading("BĂNG TẢI"));
+        assertFalse(ReportDocumentService.isDefaultLoading("Băng tải 2"));
+        assertFalse(ReportDocumentService.isDefaultLoading(null));
+    }
+
+    @Test
     void chonNoiDoTaiThiLocTheoNoiDo() {
-        String sql = ReportDocumentService.tripIdsSql(false, true);
+        String sql = ReportDocumentService.tripIdsSql(false, false, true, false);
         assertTrue(sql.contains("t.unloading_point_id IN (:unloadingIds)"));
         assertTrue(sql.contains("lower(ct.code) = :cargo"));
     }
