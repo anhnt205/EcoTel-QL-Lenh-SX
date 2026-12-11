@@ -20,7 +20,7 @@ interface Props {
 }
 
 /** Tờ báo cáo xem trước: đổi theo từng phím gõ ở khung nhập, tự thu nhỏ vừa khung bên phải. */
-const HL = "bg-yellow-200 outline outline-2 outline-yellow-500";
+const HL = "bg-sky-100 outline outline-2 outline-sky-400";
 
 export default function ConveyorPaper({ doc, sheet, year, month, loading, hasData, onFocusField, activeField }: Props) {
   const frame = useRef<HTMLDivElement>(null);
