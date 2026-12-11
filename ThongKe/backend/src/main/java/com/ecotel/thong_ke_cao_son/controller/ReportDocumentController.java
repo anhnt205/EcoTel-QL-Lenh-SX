@@ -4,6 +4,7 @@ import com.ecotel.thong_ke_cao_son.annotation.RequirePermission;
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
 import com.ecotel.thong_ke_cao_son.service.ReportDocumentService;
+import com.ecotel.thong_ke_cao_son.service.ReportVersionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,10 @@ public class ReportDocumentController {
     private static final String KEY = "{key:bang-tai|head-[0-9]{1,18}}";
 
     private final ReportDocumentService service;
+    private final ReportVersionService versions;
+
+    /** Thân yêu cầu lưu phiên bản: tháng (chỉ khi tạo), chữ + người ký, ảnh chụp số liệu + bộ lọc. */
+    public record VersionRequest(String period, Map<String, Object> data, Map<String, Object> snapshot) {}
 
     @GetMapping("/bang-tai/rows")
     public ApiResponse<List<ReportDocumentService.ConveyorRow>> conveyorRows(@RequestParam int year, @RequestParam int month) {
@@ -38,6 +43,35 @@ public class ReportDocumentController {
             @PathVariable String key, @RequestParam String period, @RequestBody Map<String, Object> data,
             @AuthenticationPrincipal AppUserDetails user) {
         return ApiResponse.success(service.save(key, period, data, user == null ? null : user.getFullName()));
+    }
+
+    // ── Phiên bản báo cáo (2026-12-12): Lưu → Ver.01, 02… ; xem / sửa / xóa ──
+    @GetMapping("/" + KEY + "/versions")
+    public ApiResponse<List<ReportVersionService.Meta>> versionList(@PathVariable String key) {
+        return ApiResponse.success(versions.list(key));
+    }
+
+    @GetMapping("/" + KEY + "/versions/{id}")
+    public ApiResponse<ReportVersionService.Detail> versionGet(@PathVariable String key, @PathVariable Long id) {
+        return ApiResponse.success(versions.get(key, id));
+    }
+
+    @PostMapping("/" + KEY + "/versions")
+    public ApiResponse<ReportVersionService.Detail> versionCreate(
+            @PathVariable String key, @RequestBody VersionRequest body, @AuthenticationPrincipal AppUserDetails user) {
+        return ApiResponse.success(versions.create(key, body.period(), body.data(), body.snapshot(), user == null ? null : user.getFullName()));
+    }
+
+    @PutMapping("/" + KEY + "/versions/{id}")
+    public ApiResponse<ReportVersionService.Detail> versionUpdate(
+            @PathVariable String key, @PathVariable Long id, @RequestBody VersionRequest body, @AuthenticationPrincipal AppUserDetails user) {
+        return ApiResponse.success(versions.update(key, id, body.data(), body.snapshot(), user == null ? null : user.getFullName()));
+    }
+
+    @DeleteMapping("/" + KEY + "/versions/{id}")
+    public ApiResponse<Void> versionDelete(@PathVariable String key, @PathVariable Long id) {
+        versions.delete(key, id);
+        return ApiResponse.success(null);
     }
 
     @GetMapping("/signers")

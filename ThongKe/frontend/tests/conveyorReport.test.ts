@@ -88,3 +88,13 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect(ws.getCell("A7").value).toContain("tháng 01-2026");
   });
 });
+
+describe("versionLabel", () => {
+  it("tên báo cáo - tháng/năm - ngày tạo - Ver.NN", async () => {
+    const { versionLabel } = await import("../src/modules/report/conveyor/VersionList");
+    const at = new Date(2026, 11, 31, 9, 0).toISOString();
+    expect(versionLabel("Khối lượng đất đá đổ vào bunke băng tải", { period: "2026-12", createdAt: at, version: 1 }))
+      .toBe("Báo cáo Khối lượng đất đá đổ vào bunke băng tải - 12/2026 - Tạo ngày 31/12/2026 - Ver.01");
+    expect(versionLabel("Báo cáo than sạch", { period: "2027-01", createdAt: at, version: 12 })).toBe("Báo cáo than sạch - 01/2027 - Tạo ngày 31/12/2026 - Ver.12");
+  });
+});

@@ -1,5 +1,5 @@
 import api from "@/config/api.config";
-import type { ConveyorDoc, ConveyorRow } from "./conveyorLogic";
+import type { ConveyorDoc, ConveyorHidden, ConveyorRow } from "./conveyorLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -20,7 +20,43 @@ export interface Signer {
   department: string | null;
 }
 
+/** Một dòng của danh sách báo cáo đã lưu. */
+export interface VersionMeta {
+  id: number;
+  /** "yyyy-MM" */
+  period: string;
+  version: number;
+  createdByName: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+/** Ảnh chụp lúc lưu: số liệu từng dòng + bộ lọc, để Xem lại đúng như đã lưu. */
+export interface VersionSnapshot {
+  rows: ConveyorRow[];
+  hidden: ConveyorHidden;
+}
+
+export interface VersionDetail extends VersionMeta {
+  data: Partial<ConveyorDoc> | null;
+  snapshot: Partial<VersionSnapshot> | null;
+}
+
+export interface VersionBody {
+  period: string;
+  data: ConveyorDoc;
+  snapshot: VersionSnapshot;
+}
+
 export const conveyorService = {
+  versions: async (key: string): Promise<VersionMeta[]> => unwrap<VersionMeta[]>(await api.get(`${BASE}/${key}/versions`)) ?? [],
+  version: async (key: string, id: number): Promise<VersionDetail> => unwrap<VersionDetail>(await api.get(`${BASE}/${key}/versions/${id}`)),
+  createVersion: async (key: string, body: VersionBody): Promise<VersionDetail> => unwrap<VersionDetail>(await api.post(`${BASE}/${key}/versions`, body)),
+  updateVersion: async (key: string, id: number, body: VersionBody): Promise<VersionDetail> => unwrap<VersionDetail>(await api.put(`${BASE}/${key}/versions/${id}`, body)),
+  deleteVersion: async (key: string, id: number): Promise<void> => {
+    await api.delete(`${BASE}/${key}/versions/${id}`);
+  },
+
   rows: async (year: number, month: number): Promise<ConveyorRow[]> => unwrap<ConveyorRow[]>(await api.get(`${BASE}/bang-tai/rows`, { params: { year, month } })) ?? [],
   /** key: "bang-tai" hoặc "head-<id>" */
   document: async (key: string, period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/${key}`, { params: { period } })),
