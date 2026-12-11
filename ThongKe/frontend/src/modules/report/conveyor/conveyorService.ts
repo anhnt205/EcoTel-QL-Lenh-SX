@@ -37,6 +37,8 @@ export interface VersionSnapshot {
   hidden: ConveyorHidden;
   /** nguồn số liệu lúc lưu (chủng loại hàng, nơi dỡ tải người dùng đã chọn) */
   source?: ConveyorSource;
+  /** bật "Gộp nhóm vỉa" lúc lưu */
+  mergeSeams?: boolean;
 }
 
 /** Chủng loại hàng / Nơi dỡ tải người dùng chọn; rỗng = mặc định (cargo: DaBunKe, nơi dỡ tải: tất cả). */

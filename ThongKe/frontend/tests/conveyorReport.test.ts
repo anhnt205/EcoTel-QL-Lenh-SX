@@ -35,12 +35,17 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect(normalizeDoc(saved, true).texts.title).toBe("KHÁC");
     expect(normalizeDoc(saved, true).texts.motto).toBe("Độc lập - Tự do - Hạnh phúc");
     expect(normalizeDoc(null, false, blankDoc("Báo cáo than", 2026, 1)).texts.title).toBe("BÁO CÁO THAN");
+    // mặc định tách riêng từng vỉa
     expect([areaLabel("10."), areaLabel("13-1+13-2."), areaLabel("13-2."), areaLabel("14-5."), areaLabel("Ngoài Ktr"), areaLabel(null)]).toEqual([
-      "VỈA 10", "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "VỈA 14-5", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA",
+      "VỈA 10", "VỈA 13-1+13-2", "VỈA 13-2", "VỈA 14-5", "Ngoài Ktr", "CHƯA CÓ NHÓM VỈA",
+    ]);
+    // bật "Gộp nhóm vỉa"
+    expect([areaLabel("13-1+13-2.", true), areaLabel("13-2.", true), areaLabel("13-1", true), areaLabel("10.", true)]).toEqual([
+      "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "CỤM VỈA 13-2, 13-1", "VỈA 10",
     ]);
   });
 
-  it("hiện mọi nhóm vỉa theo thứ tự quen thuộc, nhóm 13-1/13-2 gộp thành cụm; ẩn theo bộ lọc thì bỏ khỏi bảng và tổng", () => {
+  it("hiện mọi nhóm vỉa tách riêng theo thứ tự quen thuộc, bật Gộp nhóm vỉa thì 13-1/13-2 thành cụm; ẩn theo bộ lọc thì bỏ khỏi bảng và tổng", () => {
     const data = [
       row("14-5.", -15, "P28.", 2.641, 10),
       row("Ngoài Ktr", 55, "P16.", 2.617, 1848),
@@ -48,14 +53,17 @@ describe("báo cáo Băng tải – Bản kê", () => {
       row("13-1.", 45, "HT6.", 2.637, 5),
       row("12.", 90, "P16.", 2.639, 30),
     ];
-    const all = buildConveyorSheet(data);
+    // mặc định: tách riêng từng vỉa
+    const split = buildConveyorSheet(data);
+    expect(split.options.areas).toEqual(["VỈA 12", "VỈA 13-1", "VỈA 13-1+13-2", "VỈA 14-5", "Ngoài Ktr"]);
+    const all = buildConveyorSheet(data, undefined, true); // bật "Gộp nhóm vỉa"
     expect(all.options.areas).toEqual(["VỈA 12", "CỤM VỈA 13-2, 13-1", "VỈA 14-5", "Ngoài Ktr"]);
     expect(all.options.floors).toEqual(["90", "55", "45", "-15"]);
     expect(all.options.excavators).toEqual(["HT6.", "P16.", "P28."]);
     expect(all.lines.filter((l) => l.kind === "seam").map((l) => [l.label, l.m3])).toEqual([
       ["Σ VỈA 12", 30], ["Σ CỤM VỈA 13-2, 13-1", 25], ["Σ VỈA 14-5", 10], ["Σ Ngoài Ktr", 1848],
     ]);
-    const filtered = buildConveyorSheet(data, { areas: ["Ngoài Ktr", "VỈA 12"], floors: [], excavators: [] });
+    const filtered = buildConveyorSheet(data, { areas: ["Ngoài Ktr", "VỈA 12"], floors: [], excavators: [] }, true);
     expect(filtered.total.m3).toBe(35);
     expect(filtered.options).toEqual(all.options); // bộ lọc vẫn thấy đủ giá trị để bật lại
     // lọc theo tầng và máy xúc

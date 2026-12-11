@@ -43,18 +43,19 @@ export interface ConveyorSheet {
 }
 
 /**
- * Nhóm vỉa HỢP lại với nhau như file Excel mẫu (2026-12-12): "13-1", "13-2", "13-1+13-2" gộp thành một dòng "CỤM VỈA 13-2, 13-1".
- * Không cố định danh sách nhóm vỉa: báo cáo hiện mọi nhóm có số liệu, người dùng tự lọc nhóm muốn xem (chủ dự án: "đừng cố định nhóm vỉa").
+ * Mặc định các nhóm vỉa TÁCH RIÊNG (chủ dự án 2026-12-12: "vỉa bạn cứ tách riêng"); bấm nút "Gộp nhóm vỉa" thì "13-1", "13-2", "13-1+13-2"
+ * gộp thành một dòng "CỤM VỈA 13-2, 13-1" như file Excel mẫu. Không cố định danh sách nhóm vỉa: báo cáo hiện mọi nhóm có số liệu,
+ * người dùng tự lọc nhóm muốn xem.
  */
 const CLUSTER_LABEL = "CỤM VỈA 13-2, 13-1";
 const CLUSTER_NAMES = ["13-1", "13-2", "13-1+13-2", "13-2+13-1"];
 /** Thứ tự các nhóm quen thuộc như mẫu; nhóm khác xếp sau theo tên. */
-const KNOWN_ORDER = ["VỈA 10", "VỈA 11", "VỈA 12", CLUSTER_LABEL, "VỈA 14-5"];
+const KNOWN_ORDER = ["VỈA 10", "VỈA 11", "VỈA 12", CLUSTER_LABEL, "VỈA 13-2", "VỈA 13-1", "VỈA 13-1+13-2", "VỈA 13-2+13-1", "VỈA 14-5"];
 
-/** Nhãn khu vực: "10." → "VỈA 10"; nhóm hợp (13-1/13-2) → cụm; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên. */
-export const areaLabel = (seamGroup: string | null): string => {
+/** Nhãn khu vực: "10." → "VỈA 10"; merge = bật "Gộp nhóm vỉa" thì 13-1/13-2 thành cụm; nhóm không đánh số (vd "Ngoài Ktr") giữ nguyên tên. */
+export const areaLabel = (seamGroup: string | null, merge = false): string => {
   const name = (seamGroup ?? "").trim().replace(/[.\s]+$/, "");
-  if (CLUSTER_NAMES.includes(name.toUpperCase())) return CLUSTER_LABEL;
+  if (merge && CLUSTER_NAMES.includes(name.toUpperCase())) return CLUSTER_LABEL;
   return name ? (/^\d/.test(name) ? `VỈA ${name}` : name) : "CHƯA CÓ NHÓM VỈA";
 };
 
@@ -74,10 +75,10 @@ export interface ConveyorHidden {
 }
 export const NO_HIDDEN: ConveyorHidden = { areas: [], floors: [], excavators: [] };
 
-export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden = NO_HIDDEN): ConveyorSheet {
+export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden = NO_HIDDEN, mergeSeams = false): ConveyorSheet {
   const all = rows
     .map((r) => ({
-      area: areaLabel(r.seamGroup),
+      area: areaLabel(r.seamGroup, mergeSeams),
       floor: r.floor,
       excavator: r.excavator ?? "",
       density: r.density,

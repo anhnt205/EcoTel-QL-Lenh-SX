@@ -1,4 +1,4 @@
-import { Check, Filter } from "lucide-react";
+import { Check, Filter, Minus, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export interface FilterOption {
@@ -6,20 +6,37 @@ export interface FilterOption {
   label: string;
 }
 
+/** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
+
 /** Bộ lọc nhiều lựa chọn: tick/bỏ tick từng giá trị; giá trị bị bỏ tick không vào bảng, tổng và file Excel. */
 export default function ListFilter({ title, options, hidden, onChange, hint }: { title: string; options: FilterOption[]; hidden: string[]; onChange: (hidden: string[]) => void; hint?: string }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
+      if (!box.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setQ("");
+      }
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const shown = options.filter((o) => !hidden.includes(o.value)).length;
   const filtered = shown < options.length;
+  // Ô tìm kiếm thu hẹp danh sách; "Tất cả" tick / bỏ tick đúng các dòng đang hiện (như bộ lọc Excel)
+  const key = fold(q.trim());
+  const visible = key ? options.filter((o) => fold(o.label).includes(key)) : options;
+  const visibleOn = visible.filter((o) => !hidden.includes(o.value)).length;
+  const allOn = visible.length > 0 && visibleOn === visible.length;
+  const someOn = visibleOn > 0 && !allOn;
+  const toggleAll = () => {
+    const ids = visible.map((o) => o.value);
+    onChange(allOn ? [...new Set([...hidden, ...ids])] : hidden.filter((h) => !ids.includes(h)));
+  };
   const toggle = (v: string) => onChange(hidden.includes(v) ? hidden.filter((x) => x !== v) : [...hidden, v]);
   return (
     <div ref={box} className="relative">
@@ -32,14 +49,21 @@ export default function ListFilter({ title, options, hidden, onChange, hint }: {
         <Filter className="h-4 w-4" /> {title} ({shown}/{options.length})
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
-          <div className="mb-1 flex gap-3 border-b pb-1.5 text-xs">
-            <button type="button" className="font-semibold text-blue-700 hover:underline" onClick={() => onChange(hidden.filter((h) => !options.some((o) => o.value === h)))}>Hiện tất cả</button>
-            <button type="button" className="font-semibold text-slate-500 hover:underline" onClick={() => onChange([...new Set([...hidden, ...options.map((o) => o.value)])])}>Ẩn tất cả</button>
-          </div>
+        <div className="absolute left-0 top-full z-30 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+          <label className="mb-1 flex h-8 items-center gap-2 rounded-md border border-slate-200 px-2 text-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm kiếm…" className="w-full bg-transparent outline-none placeholder:text-slate-400" autoFocus />
+          </label>
+          <button type="button" onClick={toggleAll} disabled={visible.length === 0} className="mb-1 flex w-full items-center gap-2 rounded border-b border-slate-100 px-2 py-1.5 text-left text-sm font-semibold hover:bg-slate-50 disabled:opacity-40">
+            <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${allOn || someOn ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white"}`}>
+              {allOn ? <Check className="h-3 w-3" /> : someOn ? <Minus className="h-3 w-3" /> : null}
+            </span>
+            Tất cả{key ? " (đang hiện)" : ""}
+          </button>
           <div className="max-h-64 overflow-y-auto">
             {options.length === 0 && <div className="px-2 py-2 text-xs text-slate-400">Chưa có số liệu trong tháng.</div>}
-            {options.map((o) => {
+            {options.length > 0 && visible.length === 0 && <div className="px-2 py-2 text-xs text-slate-400">Không có giá trị khớp.</div>}
+            {visible.map((o) => {
               const on = !hidden.includes(o.value);
               return (
                 <button key={o.value} type="button" onClick={() => toggle(o.value)} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-slate-50">
