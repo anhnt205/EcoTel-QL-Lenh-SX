@@ -1049,3 +1049,7 @@ update sau"*. Khoá (nhóm vỉa–máy xúc–khu vực / sản phẩm) chưa c
 địa, HSTĐ (m3/tấn/tkm), Thể trọng TĐ — để TRỐNG (null, không ghi 0); chuyến CTNB vẫn tính trắc địa bằng hệ số riêng. Thông báo
 liệt kê các khoá thiếu STD. Khai STD xong → ProductionAutoCalcService thấy danh mục đổi → tự tính lại tháng. Các tham số bắt
 buộc KHÁC (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-06. Code: ProductionCalculationService (`stdMissing`).
+
+## QĐ-32 (2026-12-11) — Công trường Khoan: NL định mức cộng NL di chuyển
+
+NL ĐM = SL thực hiện × hệ số điều chỉnh định mức của Chủng loại máy **+ NL di chuyển** (đúng file Excel của Công trường Khoan). CL = NL TH − NL ĐM. Chủng loại chưa có hệ số (khoan điện) thì để trống.

@@ -18,11 +18,14 @@ describe("bảng ca Công trường Khoan", () => {
     expect(items.map((i) => i.code)).toEqual(["CBW 9 - Loại C", "CBW 10 - Loại C", "Cat- MD (C)-01 - Loại C"]);
   });
 
-  it("so sánh %, NL ĐM = SL TH × hệ số, CL = TH − ĐM (số mẫu Cat-MD 01)", () => {
+  it("so sánh %, NL ĐM = SL TH × hệ số + di chuyển, CL = TH − ĐM (số mẫu Cat-MD 01)", () => {
     const r = applyFormulas(KHOAN_CONFIG, newRow(KHOAN_CONFIG, { machineType: "Máy khoan CAT MD", planMeters: "112", meters: "100", fuelActual: "459" }), types);
     expect([r.ratio, r.fuelPlan, r.fuelDiff]).toEqual(["89", "530", "-71"]);
     const none = applyFormulas(KHOAN_CONFIG, newRow(KHOAN_CONFIG, { machineType: "Máy khoan điện", planMeters: "60", meters: "118" }), types);
     expect([none.ratio, none.fuelPlan, none.fuelDiff]).toEqual(["197", "", ""]);
+    const moved = applyFormulas(KHOAN_CONFIG, { ...r, fuelMove: "30,5" }, types);
+    expect([moved.fuelPlan, moved.fuelDiff]).toEqual(["560.5", "-101.5"]);
+    expect(applyFormulas(KHOAN_CONFIG, { ...r, meters: "", fuelMove: "40" }, types).fuelPlan).toBe("40");
   });
 
   it("đổ theo bảng gần nhất (thứ tự + ô lấy lại); chưa có thì đủ máy", () => {

@@ -222,7 +222,7 @@ function daySheet(wb: Workbook, input: KhoanBookInput, config: EntryConfig, grou
           }
           ws.getCell(r, 7).value = f(`IF(OR(F${r}="",N(E${r})=0),"",ROUND(F${r}/E${r}*100,0))`);
           const k0 = factors.get(m.group.trim().toLowerCase());
-          if (k0 !== undefined) ws.getCell(r, 8).value = f(`IF(F${r}="","",ROUND(F${r}*${k0},2))`);
+          if (k0 !== undefined) ws.getCell(r, 8).value = f(`IF(AND(F${r}="",I${r}=""),"",ROUND(N(F${r})*${k0}+N(I${r}),2))`);
           ws.getCell(r, 11).value = f(`IF(OR(J${r}="",H${r}=""),"",ROUND(J${r}-H${r},2))`);
           r++;
         }

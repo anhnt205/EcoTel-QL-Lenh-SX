@@ -66,7 +66,7 @@ export interface EntryField {
   /** ẩn ở biểu nhập (defaultHidden) nhưng HIỆN ở bảng danh sách để lọc */
   listVisible?: boolean;
   /** Ô TỰ TÍNH TRÊN MÁY NGƯỜI DÙNG (chỉ đọc): percent = a/b×100; minus = a−b; factor = a × hệ số của chủng loại ở ô `type` */
-  formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string };
+  formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string; plus?: string };
 }
 
 /**
@@ -214,7 +214,7 @@ export const KHOAN_CONFIG: EntryConfig = {
     { key: "planMeters", label: "SL ĐM", group: "Sản lượng", short: "ĐM", type: "number", width: 90 },
     { key: "meters", label: "SL TH", group: "Sản lượng", short: "TH", type: "number", width: 90 },
     { key: "ratio", label: "So sánh (%)", group: "Sản lượng", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
-    { key: "fuelPlan", label: "NL ĐM", group: "Nhiên liệu", short: "ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType" } },
+    { key: "fuelPlan", label: "NL ĐM", group: "Nhiên liệu", short: "ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType", plus: "fuelMove" } },
     { key: "fuelMove", label: "NL di chuyển", group: "Nhiên liệu", short: "Di chuyển", type: "number", width: 100 },
     { key: "fuelActual", label: "NL TH", group: "Nhiên liệu", short: "TH", type: "number", width: 90 },
     { key: "fuelDiff", label: "CL (TH-ĐM)", group: "Nhiên liệu", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },

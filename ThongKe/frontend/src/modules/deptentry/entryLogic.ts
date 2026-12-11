@@ -72,7 +72,7 @@ export const hasFormula = (config: EntryConfig) => config.fields.some((f) => f.f
 /** Đầu vào của mọi công thức của dòng — đổi thì tính lại; dòng đang Sửa giữ số đã lưu cho tới khi đổi đầu vào. */
 export const formulaSig = (config: EntryConfig, r: DeptRow): string =>
   config.fields
-    .flatMap((f) => (!f.formula ? [] : f.formula.op === "factor" ? [r[f.formula.a], r[f.formula.type]] : [r[f.formula.a], r[f.formula.b]]))
+    .flatMap((f) => (!f.formula ? [] : f.formula.op === "factor" ? [r[f.formula.a], r[f.formula.type], r[f.formula.plus ?? ""]] : [r[f.formula.a], r[f.formula.b]]))
     .map((v) => (v ?? "").trim())
     .join("|");
 
@@ -85,7 +85,9 @@ export function applyFormulas(config: EntryConfig, row: DeptRow, factors: Map<st
     let v: number | null = null;
     if (fm.op === "factor") {
       const k = factors?.get((out[fm.type] ?? "").trim().toLowerCase());
-      if (a !== null && k !== undefined) v = Math.round(a * k * 100) / 100;
+      // a × hệ số + plus (NL ĐM = SL TH × hệ số + NL di chuyển) — trống cả hai thì để trống
+      const plus = parseNumber(out[fm.plus ?? ""] ?? "");
+      if (k !== undefined && (a !== null || plus !== null)) v = Math.round(((a ?? 0) * k + (plus ?? 0)) * 100) / 100;
     } else {
       const b = parseNumber(out[fm.b] ?? "");
       if (a !== null && b !== null) {

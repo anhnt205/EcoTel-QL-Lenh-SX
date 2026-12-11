@@ -54,6 +54,7 @@ describe("file Excel Công trường Khoan theo tháng", () => {
     expect(ws.getCell("A3").value).toBe("Ca 1, Ngày 01 tháng 12 năm 2026");
     expect([ws.getCell("B7").value, ws.getCell("C7").value, ws.getCell("F7").value, ws.getCell("N7").value]).toEqual(["CBW 9 - Loại C", "+35/NCS", 118, 1]);
     expect(ws.getCell("M8").value).toBe("Trung tu");
+    expect((ws.getCell("H7").value as { formula: string }).formula).toContain("+N(I7)"); // NL ĐM cộng di chuyển
     const empty = wb.getWorksheet("02-12")!;
     expect([empty.getCell("B7").value, empty.getCell("C7").value, empty.getCell("D7").value, empty.getCell("E7").value]).toEqual(["CBW 9 - Loại C", null, null, null]);
     expect(monthRoster(KHOAN_CONFIG, { machines, latest: [], entries: [...entries, entry(9, "01", "1", "CBW 9 - Loại C", {})] })[0].count).toBe(2);
