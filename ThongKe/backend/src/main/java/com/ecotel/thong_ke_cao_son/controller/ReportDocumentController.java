@@ -29,8 +29,16 @@ public class ReportDocumentController {
     public record VersionRequest(String period, Map<String, Object> data, Map<String, Object> snapshot) {}
 
     @GetMapping("/bang-tai/rows")
-    public ApiResponse<List<ReportDocumentService.ConveyorRow>> conveyorRows(@RequestParam int year, @RequestParam int month) {
-        return ApiResponse.success(service.conveyor(year, month));
+    public ApiResponse<List<ReportDocumentService.ConveyorRow>> conveyorRows(
+            @RequestParam int year, @RequestParam int month,
+            @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> unloadingIds) {
+        return ApiResponse.success(service.conveyor(year, month, cargoIds, unloadingIds));
+    }
+
+    /** Danh sách để người dùng chọn Chủng loại hàng và Nơi dỡ tải của báo cáo Băng tải. */
+    @GetMapping("/bang-tai/source-options")
+    public ApiResponse<ReportDocumentService.SourceOptions> sourceOptions() {
+        return ApiResponse.success(service.sourceOptions());
     }
 
     @GetMapping("/" + KEY)

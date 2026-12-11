@@ -45,4 +45,15 @@ class ReportDocumentControllerTest {
         verify(versions).delete("bang-tai", 5L);
         mvc.perform(get("/api/report-documents/linh-tinh/versions")).andExpect(status().isNotFound());
     }
+
+    @Test
+    void chonChungLoaiHangVaNoiDoTai() throws Exception {
+        mvc.perform(get("/api/report-documents/bang-tai/rows").param("year", "2026").param("month", "12")
+                .param("cargoIds", "3,4").param("unloadingIds", "9")).andExpect(status().isOk());
+        verify(service).conveyor(2026, 12, java.util.List.of(3L, 4L), java.util.List.of(9L));
+        mvc.perform(get("/api/report-documents/bang-tai/rows").param("year", "2026").param("month", "12")).andExpect(status().isOk());
+        verify(service).conveyor(2026, 12, null, null);
+        mvc.perform(get("/api/report-documents/bang-tai/source-options")).andExpect(status().isOk());
+        verify(service).sourceOptions();
+    }
 }

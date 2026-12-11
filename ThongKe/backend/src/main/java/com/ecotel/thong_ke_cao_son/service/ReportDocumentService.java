@@ -59,10 +59,34 @@ public class ReportDocumentService {
             JOIN cargo_types ct ON ct.id = t.cargo_type_id
             JOIN receiving_points lp ON lp.id = t.loading_point_id
             WHERE tr.report_date BETWEEN :from AND :to
-              AND lower(ct.code) = :cargo
               AND lower(rtrim(trim(lp.name), '. ')) = :loading
               AND t.status <> 'DRAFT'
             """;
+
+    /** Chủng loại hàng: người dùng chọn thì lấy đúng các loại đó, không chọn thì mặc định DaBunKe. */
+    static final String CARGO_DEFAULT = " AND lower(ct.code) = :cargo";
+    static final String CARGO_PICKED = " AND t.cargo_type_id IN (:cargoIds)";
+    /** Nơi dỡ tải: người dùng chọn thì chỉ lấy các nơi đó, không chọn = không giới hạn. */
+    static final String UNLOADING_PICKED = " AND t.unloading_point_id IN (:unloadingIds)";
+
+    /** Điều kiện lọc nguồn do người dùng chọn (rỗng/null = mặc định). */
+    static String tripIdsSql(boolean cargoPicked, boolean unloadingPicked) {
+        return TRIP_IDS_SQL + (cargoPicked ? CARGO_PICKED : CARGO_DEFAULT) + (unloadingPicked ? UNLOADING_PICKED : "");
+    }
+
+    /** Một lựa chọn trong ô chọn Chủng loại hàng / Nơi dỡ tải của báo cáo. */
+    public record SourceOption(Long id, String code, String name) {}
+
+    public record SourceOptions(List<SourceOption> cargoTypes, List<SourceOption> unloadingPoints, String defaultCargoCode) {}
+
+    @Transactional(readOnly = true)
+    public SourceOptions sourceOptions() {
+        var map = (org.springframework.jdbc.core.RowMapper<SourceOption>) (rs, i) -> new SourceOption(rs.getLong("id"), rs.getString("code"), rs.getString("name"));
+        return new SourceOptions(
+                jdbc.query("SELECT id, code, name FROM cargo_types ORDER BY lower(name), id", map),
+                jdbc.query("SELECT id, code, name FROM unloading_points ORDER BY lower(name), id", map),
+                CARGO_CODE);
+    }
 
     /** Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. */
     static final String HS_SQL = """
@@ -107,14 +131,18 @@ public class ReportDocumentService {
     }
 
     @Transactional(readOnly = true)
-    public List<ConveyorRow> conveyor(int year, int month) {
+    public List<ConveyorRow> conveyor(int year, int month, List<Long> cargoIds, List<Long> unloadingIds) {
+        boolean cargoPicked = cargoIds != null && !cargoIds.isEmpty();
+        boolean unloadingPicked = unloadingIds != null && !unloadingIds.isEmpty();
         YearMonth ym = YearMonth.of(year, month);
         var params = new MapSqlParameterSource()
                 .addValue("from", ym.atDay(1))
                 .addValue("to", ym.atEndOfMonth())
                 .addValue("cargo", CARGO_CODE)
                 .addValue("loading", LOADING_NAME);
-        List<Long> ids = jdbc.queryForList(TRIP_IDS_SQL, params, Long.class);
+        if (cargoPicked) params.addValue("cargoIds", cargoIds);
+        if (unloadingPicked) params.addValue("unloadingIds", unloadingIds);
+        List<Long> ids = jdbc.queryForList(tripIdsSql(cargoPicked, unloadingPicked), params, Long.class);
         if (ids.isEmpty()) return List.of();
         Map<Long, BigDecimal> hs = new HashMap<>();
         jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {

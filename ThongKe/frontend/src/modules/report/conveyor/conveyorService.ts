@@ -35,6 +35,26 @@ export interface VersionMeta {
 export interface VersionSnapshot {
   rows: ConveyorRow[];
   hidden: ConveyorHidden;
+  /** nguồn số liệu lúc lưu (chủng loại hàng, nơi dỡ tải người dùng đã chọn) */
+  source?: ConveyorSource;
+}
+
+/** Chủng loại hàng / Nơi dỡ tải người dùng chọn; rỗng = mặc định (cargo: DaBunKe, nơi dỡ tải: tất cả). */
+export interface ConveyorSource {
+  cargoIds: number[];
+  unloadingIds: number[];
+}
+export const NO_SOURCE: ConveyorSource = { cargoIds: [], unloadingIds: [] };
+
+export interface SourceOption {
+  id: number;
+  code: string | null;
+  name: string | null;
+}
+export interface SourceOptions {
+  cargoTypes: SourceOption[];
+  unloadingPoints: SourceOption[];
+  defaultCargoCode: string;
 }
 
 export interface VersionDetail extends VersionMeta {
@@ -59,7 +79,18 @@ export const conveyorService = {
     await api.delete(`${BASE}/${key}/versions/${id}`);
   },
 
-  rows: async (year: number, month: number): Promise<ConveyorRow[]> => unwrap<ConveyorRow[]>(await api.get(`${BASE}/bang-tai/rows`, { params: { year, month } })) ?? [],
+  rows: async (year: number, month: number, source: ConveyorSource = NO_SOURCE): Promise<ConveyorRow[]> =>
+    unwrap<ConveyorRow[]>(
+      await api.get(`${BASE}/bang-tai/rows`, {
+        params: {
+          year,
+          month,
+          ...(source.cargoIds.length ? { cargoIds: source.cargoIds.join(",") } : {}),
+          ...(source.unloadingIds.length ? { unloadingIds: source.unloadingIds.join(",") } : {}),
+        },
+      }),
+    ) ?? [],
+  sourceOptions: async (): Promise<SourceOptions> => unwrap<SourceOptions>(await api.get(`${BASE}/bang-tai/source-options`)),
   /** key: "bang-tai" hoặc "head-<id>" */
   document: async (key: string, period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/${key}`, { params: { period } })),
   save: async (key: string, period: string, doc: ConveyorDoc): Promise<SavedDoc> => unwrap(await api.put(`${BASE}/${key}`, doc, { params: { period } })),

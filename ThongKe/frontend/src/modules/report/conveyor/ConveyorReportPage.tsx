@@ -9,12 +9,19 @@ import ListFilter from "./ListFilter";
 import { VERSIONS_KEY, versionLabel } from "./versionLabel";
 import { exportConveyor } from "./conveyorExcel";
 import { blankDoc, buildConveyorSheet, defaultDoc, normalizeDoc, NO_HIDDEN, type ConveyorDoc, type ConveyorHidden } from "./conveyorLogic";
-import { conveyorService, type VersionDetail, type VersionSnapshot } from "./conveyorService";
+import { conveyorService, NO_SOURCE, type ConveyorSource, type SourceOption, type VersionDetail, type VersionSnapshot } from "./conveyorService";
 
 const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): ConveyorHidden => {
   const list = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
   return v ? { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators) } : NO_HIDDEN;
 };
+
+const cleanSource = (v: Partial<ConveyorSource> | null | undefined): ConveyorSource => {
+  const ids = (x: unknown) => (Array.isArray(x) ? x.filter((n): n is number => typeof n === "number") : []);
+  return v ? { cargoIds: ids(v.cargoIds), unloadingIds: ids(v.unloadingIds) } : NO_SOURCE;
+};
+const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+const optionLabel = (o: SourceOption) => (o.name && o.code ? `${o.name} (${o.code})` : (o.name ?? o.code ?? String(o.id)));
 
 /**
  * Màn của MỘT báo cáo trong danh sách: trái nhập chữ / người ký, phải xem trước tờ báo cáo đổi theo ngay.
@@ -53,7 +60,23 @@ export default function ConveyorReportPage({
   const period = `${year}-${String(month).padStart(2, "0")}`;
   const client = useQueryClient();
 
-  const rows = useQuery({ queryKey: ["report-documents", reportKey, "rows", year, month], queryFn: () => conveyorService.rows(year, month), staleTime: 0, enabled: hasData });
+  // Nguồn số liệu do người dùng chọn: Chủng loại hàng (mặc định DaBunKe) và Nơi dỡ tải (mặc định tất cả) — nhớ theo máy
+  const sourceKey = `tk.report.${reportKey}.source`;
+  const loadSource = (): ConveyorSource => {
+    try {
+      return cleanSource(JSON.parse(localStorage.getItem(sourceKey) ?? "null"));
+    } catch {
+      return NO_SOURCE;
+    }
+  };
+  const [source, setSource] = useState<ConveyorSource>(loadSource);
+  const sourceOpts = useQuery({ queryKey: ["report-documents", reportKey, "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000, enabled: hasData });
+  const rows = useQuery({
+    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.unloadingIds],
+    queryFn: () => conveyorService.rows(year, month, source),
+    staleTime: 0,
+    enabled: hasData,
+  });
   const saved = useQuery({ queryKey: ["report-documents", reportKey, "doc", period], queryFn: () => conveyorService.document(reportKey, period), staleTime: 0 });
 
   /** Bản đang sửa chưa lưu, theo từng tháng — đổi tháng rồi quay lại không mất chữ đã gõ. */
@@ -87,8 +110,24 @@ export default function ConveyorReportPage({
   const [screen, setScreen] = useState<"edit" | "view">("edit");
   const [editing, setEditing] = useState<VersionDetail | null>(null);
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
-  const snapshotRows = editing?.snapshot?.rows ?? null;
+  // Đang chỉnh sửa một bản: dùng số liệu lúc lưu, cho tới khi người dùng đổi nguồn (chủng loại hàng / nơi dỡ tải) thì lấy số mới
+  const [editLive, setEditLive] = useState(false);
+  const snapshotRows = editing && !editLive ? (editing.snapshot?.rows ?? null) : null;
   const sourceRows = snapshotRows ?? rows.data ?? [];
+  const changeSource = (next: ConveyorSource) => {
+    setSource(next);
+    setEditLive(true);
+    try {
+      localStorage.setItem(sourceKey, JSON.stringify(next));
+    } catch {
+      /* trình duyệt chặn lưu — bỏ qua */
+    }
+  };
+  const cargoOptions = (sourceOpts.data?.cargoTypes ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
+  const defaultCargoIds = (sourceOpts.data?.cargoTypes ?? []).filter((o) => (o.code ?? "").toLowerCase() === (sourceOpts.data?.defaultCargoCode ?? "dabunke")).map((o) => o.id);
+  const cargoSelected = source.cargoIds.length ? source.cargoIds : defaultCargoIds;
+  const unloadingOptions = (sourceOpts.data?.unloadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
+  const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
   const sheet = useMemo(() => buildConveyorSheet(sourceRows, hidden), [sourceRows, hidden]);
   const hiddenCount =
     hidden.areas.filter((a) => sheet.options.areas.includes(a)).length +
@@ -106,7 +145,7 @@ export default function ConveyorReportPage({
   };
 
   const [busy, setBusy] = useState(false);
-  const snapshot = (): VersionSnapshot => ({ rows: sourceRows, hidden });
+  const snapshot = (): VersionSnapshot => ({ rows: sourceRows, hidden, source });
   /** asNew: tạo phiên bản mới (mặc định); ngược lại ghi đè bản đang sửa. Xong → xem bản vừa lưu, cây bên trái mở nhánh báo cáo. */
   const save = async (asNew: boolean) => {
     setBusy(true);
@@ -115,7 +154,9 @@ export default function ConveyorReportPage({
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setEditing(null);
+      setEditLive(false);
       setHidden(loadHidden());
+      setSource(loadSource());
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
       if (result.duplicate) toast.info(`Nội dung trùng ${versionLabel(name, result)} — không tạo thêm phiên bản.`);
@@ -136,13 +177,17 @@ export default function ConveyorReportPage({
     setMonth(m);
     setDrafts((d) => ({ ...d, [v.period]: normalizeDoc(v.data, false, hasData ? defaultDoc(y, m) : blankDoc(name, y, m), y, m) }));
     setHidden(cleanHidden(v.snapshot?.hidden));
+    setSource(cleanSource(v.snapshot?.source));
+    setEditLive(false);
     setEditing(v);
     setScreen("edit");
   };
   const cancelEdit = () => {
     if (editing) setDrafts(({ [editing.period]: _x, ...rest }) => rest);
     setEditing(null);
+    setEditLive(false);
     setHidden(loadHidden());
+    setSource(loadSource());
     if (editing) {
       setViewing(editing);
       setScreen("view");
@@ -151,7 +196,9 @@ export default function ConveyorReportPage({
   /** Về báo cáo gốc (soạn mới). */
   const openOriginal = () => {
     setEditing(null);
+    setEditLive(false);
     setHidden(loadHidden());
+    setSource(loadSource());
     setScreen("edit");
   };
 
@@ -248,6 +295,26 @@ export default function ConveyorReportPage({
         </label>
         {hasData && (
           <>
+            <ListFilter
+              title="Chủng loại hàng"
+              hint="Chọn chủng loại hàng lấy vào báo cáo"
+              options={cargoOptions}
+              hidden={cargoOptions.map((o) => o.value).filter((v) => !cargoSelected.includes(Number(v)))}
+              onChange={(hid) => {
+                const sel = cargoOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+                changeSource({ ...source, cargoIds: sel.length === 0 || sameIds(sel, defaultCargoIds) ? [] : sel });
+              }}
+            />
+            <ListFilter
+              title="Nơi dỡ tải"
+              hint="Chọn nơi dỡ tải lấy vào báo cáo"
+              options={unloadingOptions}
+              hidden={unloadingOptions.map((o) => o.value).filter((v) => !unloadingSelected.includes(Number(v)))}
+              onChange={(hid) => {
+                const sel = unloadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
+                changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
+              }}
+            />
             <ListFilter title="Nhóm vỉa" options={sheet.options.areas.map((v) => ({ value: v, label: v }))} hidden={hidden.areas} onChange={(areas) => changeHidden({ areas })} />
             <ListFilter title="Tầng xúc" options={sheet.options.floors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng)" : v }))} hidden={hidden.floors} onChange={(floors) => changeHidden({ floors })} />
             <ListFilter title="Máy xúc" options={sheet.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={hidden.excavators} onChange={(excavators) => changeHidden({ excavators })} />
@@ -272,7 +339,7 @@ export default function ConveyorReportPage({
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {hasData && (
           <>
-            Số liệu: Chủng loại hàng <b>DaBunKe</b>, Nơi nhận tải <b>Băng tải</b>, lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
+            Số liệu: Nơi nhận tải <b>Băng tải</b>, Chủng loại hàng và Nơi dỡ tải theo ô chọn ở trên (mặc định <b>DaBunKe</b>, mọi nơi dỡ tải), lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
           </>
         )}
         Gõ ở khung trái, tờ bên phải đổi theo; bấm vào một chỗ trên tờ giấy để nhảy tới ô của nó.

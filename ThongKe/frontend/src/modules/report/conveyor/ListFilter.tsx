@@ -7,7 +7,7 @@ export interface FilterOption {
 }
 
 /** Bộ lọc nhiều lựa chọn: tick/bỏ tick từng giá trị; giá trị bị bỏ tick không vào bảng, tổng và file Excel. */
-export default function ListFilter({ title, options, hidden, onChange }: { title: string; options: FilterOption[]; hidden: string[]; onChange: (hidden: string[]) => void }) {
+export default function ListFilter({ title, options, hidden, onChange, hint }: { title: string; options: FilterOption[]; hidden: string[]; onChange: (hidden: string[]) => void; hint?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -27,7 +27,7 @@ export default function ListFilter({ title, options, hidden, onChange }: { title
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium shadow-sm ${filtered ? "border-blue-400 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
-        title={`Chọn ${title.toLowerCase()} hiển thị trong bảng`}
+        title={hint ?? `Chọn ${title.toLowerCase()} hiển thị trong bảng`}
       >
         <Filter className="h-4 w-4" /> {title} ({shown}/{options.length})
       </button>
