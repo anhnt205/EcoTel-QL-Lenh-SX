@@ -103,7 +103,7 @@ public class ProductionAutoRecalculateListener {
                     inNewTx(() -> productionCalculationService.calculateMonth(month));
             int trips = s == null ? 0 : s.getTripCount();
             int excluded = s == null ? 0 : s.getExcludedTripCount();
-            log.info("Tự động tính sản lượng tháng {}: {} chuyến đã duyệt, bỏ qua {} chuyến chưa duyệt", month, trips, excluded);
+            log.info("Tự động tính sản lượng tháng {}: {} chuyến đã báo, bỏ qua {} chuyến nháp", month, trips, excluded);
             st = new MonthStatus(month.toString(), true, null, trips, excluded, java.time.LocalDateTime.now());
         } catch (PeriodNotFullyApprovedException e) {
             // Bình thường: tháng chưa có chuyến nào đã duyệt đối chiếu. KHÔNG log lỗi.

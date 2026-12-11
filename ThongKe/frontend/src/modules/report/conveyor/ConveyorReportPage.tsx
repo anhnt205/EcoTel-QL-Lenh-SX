@@ -103,12 +103,12 @@ export default function ConveyorReportPage({ name, reportKey }: { name: string; 
       <div className="mb-2 text-xs text-gray-500">
         {hasData && (
           <>
-            Số liệu: Chủng loại hàng <b>DaBunKe</b>, Nơi nhận tải <b>Băng tải</b>, gom theo nhóm vỉa.{" "}
+            Số liệu: Chủng loại hàng <b>DaBunKe</b>, Nơi nhận tải <b>Băng tải</b>, lấy theo báo cáo Nhập liệu Khai thác (Mô hình × số chuyến), gom theo nhóm vỉa.{" "}
           </>
         )}
         Gõ ở khung trái, tờ bên phải đổi theo; bấm vào một chỗ trên tờ giấy để nhảy tới ô của nó.
         {fromOtherMonth && !dirty && <span className="text-amber-700"> Đang dùng chữ và người ký của tháng {saved.data!.savedPeriod!.split("-").reverse().join("/")}.</span>}
-        {sheet.pending > 0 && <span className="text-amber-700"> Có {sheet.pending} dòng báo chuyến chưa tính được sản lượng nên chưa nằm trong bảng.</span>}
+        {sheet.pending > 0 && <span className="text-amber-700"> Có {sheet.pending} chuyến Khai thác chưa tính được (thiếu Mô hình hoặc Tỷ trọng trong danh mục) nên chưa nằm đủ trong bảng.</span>}
         {(rows.isError || saved.isError) && <span className="text-red-600"> Không tải được số liệu.</span>}
       </div>
 

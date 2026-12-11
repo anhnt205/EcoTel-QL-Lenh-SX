@@ -92,6 +92,13 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
         """)
     List<LocalDate> findDistinctApprovedReportDates();
 
+    /** Các ngày có chuyến Vận tải ĐÃ BÁO (không nháp) — từ 2026-12-12 mọi chuyến đã báo đều vào sản lượng, không chờ duyệt. */
+    @Query("""
+        SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
+        WHERE t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT
+        """)
+    List<LocalDate> findDistinctReportedReportDates();
+
     /** Các ngày có chuyến Vận tải ĐÃ BÁO, chưa duyệt (PENDING) — phạm vi tự duyệt cặp khớp (2026-11-30). */
     @Query("""
         SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t

@@ -1053,3 +1053,13 @@ buộc KHÁC (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-0
 ## QĐ-32 (2026-12-11) — Công trường Khoan: NL định mức cộng NL di chuyển
 
 NL ĐM = SL thực hiện × hệ số điều chỉnh định mức của Chủng loại máy **+ NL di chuyển** (đúng file Excel của Công trường Khoan). CL = NL TH − NL ĐM. Chủng loại chưa có hệ số (khoan điện) thì để trống.
+
+## QĐ-33 (2026-12-12) — Sản lượng tính ngay khi có dữ liệu, không chờ khớp/duyệt Đối chiếu
+
+Chủ dự án: "từ giờ không cần phải khớp mới tính sản lượng, có dữ liệu tới đâu tính tới đó, Khai thác/Vận tải nhập → sản lượng nhanh"; "nhiệm vụ của PM là check đúng sai, điều chỉnh số". Đối chiếu chỉ để soi đúng/sai và chỉnh số hai chiều, **không phải cổng duyệt**.
+
+- Sản lượng tháng (`calculateMonth`) tính **mọi chuyến Vận tải đã báo chuyến** (trừ nháp), không xét duyệt hay ghép cặp. Nhập/sửa/xoá chuyến → tự tính lại đúng tháng đó (nền, gộp 10 giây). Lúc khởi động luôn tính lại tháng này và tháng trước.
+- Đường "kỳ" cũ (QĐ-16/QĐ-25) giữ nguyên, không còn dùng.
+- Báo cáo Băng tải – Bản kê lấy số theo **chuyến Khai thác** (Mô hình × số chuyến, tỷ trọng theo danh mục), cũng không cần ghép.
+- Áp trắc địa: tính trên mọi chuyến đã báo (hệ số = STD ÷ tổng của khoá), số tăng dần khi có thêm dữ liệu. Chưa tách "chỉ chuyến đã khớp" — chủ dự án chưa chốt.
+- Chưa gỡ phần tự duyệt ở Đối chiếu (chỉ còn là nhãn trạng thái, không ảnh hưởng sản lượng).

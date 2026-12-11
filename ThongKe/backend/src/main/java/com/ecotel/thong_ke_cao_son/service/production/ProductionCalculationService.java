@@ -177,7 +177,7 @@ public class ProductionCalculationService {
      * thời gian chọn khi xuất báo cáo"; "hiện tại muốn xây dựng số liệu lên đã").
      *
      * <p>Tháng là đơn vị gộp của công thức (HSTĐ = STD ÷ tổng của khoá trong tháng; STD, định mức đổi theo tháng), không
-     * phải "kỳ". Chỉ tính chuyến ĐÃ DUYỆT (QĐ-25). Kết quả KHÔNG gắn kỳ ({@code report_period_id} trống), hệ số Áp trắc địa
+     * phải "kỳ". Từ 2026-12-12 (QĐ-33) tính MỌI chuyến Vận tải đã báo chuyến, không chờ duyệt/ghép cặp. Kết quả KHÔNG gắn kỳ ({@code report_period_id} trống), hệ số Áp trắc địa
      * ghi {@code calc_month}. Xoá MỌI kết quả cũ có ngày sản xuất trong tháng trước khi ghi (kể cả dòng cũ gắn kỳ) để
      * màn Báo cáo thống kê (đọc theo ngày) không bị trùng.
      */
@@ -190,7 +190,7 @@ public class ProductionCalculationService {
         }
         try {
             return calculateScope(new Scope("Tháng " + month.getMonthValue() + "/" + month.getYear(),
-                    month.atDay(1), month.atEndOfMonth(), null, month.atDay(1)), true);
+                    month.atDay(1), month.atEndOfMonth(), null, month.atDay(1)), true, true);
         } finally {
             if (entityManager != null && previousFlushMode != null) {
                 entityManager.setFlushMode(previousFlushMode);
@@ -199,6 +199,15 @@ public class ProductionCalculationService {
     }
 
     private CalculationSummary calculateScope(Scope scope, boolean onlyApproved) {
+        return calculateScope(scope, onlyApproved, false);
+    }
+
+    /**
+     * @param allReported 2026-12-12 (chủ dự án: "không cần khớp mới tính sản lượng, có dữ liệu tới đâu tính tới đó … nhiệm vụ của
+     *     PM là check đúng sai, điều chỉnh số"; QĐ-33): {@code true} = tính MỌI chuyến Vận tải ĐÃ BÁO (không nháp), không xét
+     *     Đối chiếu duyệt/ghép cặp — Đối chiếu chỉ để soi đúng/sai và chỉnh số. {@code false} = đường cũ (kỳ, QĐ-16/QĐ-25).
+     */
+    private CalculationSummary calculateScope(Scope scope, boolean onlyApproved, boolean allReported) {
         ReportPeriod period = scope.period(); // null khi tính theo tháng
 
         List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(scope.from(), scope.to());
@@ -229,40 +238,50 @@ public class ProductionCalculationService {
         // cờ APPROVED đã bật trên 1 phía. Tra CÙNG quyết định đối chiếu
         // (ReconciliationDecision) đã gắn cho từng chuyến Vận tải: phải có
         // chuyến Khai thác ghép cặp VÀ chuyến đó cũng đã APPROVED.
-        Map<Long, ReconciliationDecision> decisionByTransportTripId =
-                reconciliationDecisionRepository
-                        .findByTransportReportTrip_IdIn(trips.stream().map(TransportReportTrip::getId).toList())
-                        .stream()
-                        .collect(java.util.stream.Collectors.toMap(
-                                d -> d.getTransportReportTrip().getId(), d -> d));
-
-        List<String> notApprovedIssues = trips.stream()
-                .map(t -> describeProductionApprovalIssue(t, decisionByTransportTripId.get(t.getId())))
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (!notApprovedIssues.isEmpty() && !onlyApproved) {
-            throw new PeriodNotFullyApprovedException(buildAggregateError(
-                    scope.label() + " chưa thể tính vì còn "
-                            + notApprovedIssues.size() + " chuyến VẬN TẢI CHƯA ĐƯỢC DUYỆT ĐỐI CHIẾU"
-                            + " (chỉ dữ liệu đã duyệt mới là \"chuẩn\" để tính sản lượng):",
-                    notApprovedIssues));
-        }
-
-        // QĐ-25: chế độ "chỉ tính phần đã duyệt" — giữ lại ĐÚNG những chuyến vượt
-        // qua cùng bộ kiểm tra ở trên (APPROVED + có chuyến Khai thác ghép cặp
-        // cũng APPROVED), phần còn lại nằm ngoài kỳ và được đếm để báo lại.
         List<TransportReportTrip> eligibleTrips = trips;
         int excludedTripCount = 0;
-        if (!notApprovedIssues.isEmpty()) {
-            eligibleTrips = selectApprovedTrips(trips, decisionByTransportTripId);
+        if (allReported) {
+            eligibleTrips = trips.stream().filter(t -> t.getStatus() != ApprovalStatus.DRAFT).toList();
             excludedTripCount = trips.size() - eligibleTrips.size();
             if (eligibleTrips.isEmpty()) {
+                throw new PeriodNotFullyApprovedException(scope.label() + " chưa có chuyến Vận tải nào đã báo chuyến — không có gì để tính"
+                        + " (còn " + excludedTripCount + " chuyến nháp).");
+            }
+        } else {
+            Map<Long, ReconciliationDecision> decisionByTransportTripId =
+                    reconciliationDecisionRepository
+                            .findByTransportReportTrip_IdIn(trips.stream().map(TransportReportTrip::getId).toList())
+                            .stream()
+                            .collect(java.util.stream.Collectors.toMap(
+                                    d -> d.getTransportReportTrip().getId(), d -> d));
+
+            List<String> notApprovedIssues = trips.stream()
+                    .map(t -> describeProductionApprovalIssue(t, decisionByTransportTripId.get(t.getId())))
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (!notApprovedIssues.isEmpty() && !onlyApproved) {
                 throw new PeriodNotFullyApprovedException(buildAggregateError(
-                        scope.label() + " chưa có chuyến Vận tải nào đã duyệt đối chiếu"
-                                + " — không có gì để tính (còn " + excludedTripCount + " chuyến chưa duyệt):",
+                        scope.label() + " chưa thể tính vì còn "
+                                + notApprovedIssues.size() + " chuyến VẬN TẢI CHƯA ĐƯỢC DUYỆT ĐỐI CHIẾU"
+                                + " (chỉ dữ liệu đã duyệt mới là \"chuẩn\" để tính sản lượng):",
                         notApprovedIssues));
             }
+
+            // QĐ-25: chế độ "chỉ tính phần đã duyệt" — giữ lại ĐÚNG những chuyến vượt
+            // qua cùng bộ kiểm tra ở trên (APPROVED + có chuyến Khai thác ghép cặp
+            // cũng APPROVED), phần còn lại nằm ngoài kỳ và được đếm để báo lại.
+            if (!notApprovedIssues.isEmpty()) {
+                eligibleTrips = selectApprovedTrips(trips, decisionByTransportTripId);
+                excludedTripCount = trips.size() - eligibleTrips.size();
+                if (eligibleTrips.isEmpty()) {
+                    throw new PeriodNotFullyApprovedException(buildAggregateError(
+                            scope.label() + " chưa có chuyến Vận tải nào đã duyệt đối chiếu"
+                                    + " — không có gì để tính (còn " + excludedTripCount + " chuyến chưa duyệt):",
+                            notApprovedIssues));
+                }
+            }
+
         }
 
         if (period != null) {

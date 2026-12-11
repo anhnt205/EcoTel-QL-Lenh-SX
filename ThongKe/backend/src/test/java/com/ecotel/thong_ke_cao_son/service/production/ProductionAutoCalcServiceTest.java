@@ -4,6 +4,7 @@ import com.ecotel.thong_ke_cao_son.model.DensityParameter;
 import com.ecotel.thong_ke_cao_son.model.ProductionResult;
 import com.ecotel.thong_ke_cao_son.model.SurveyCoefficient;
 import com.ecotel.thong_ke_cao_son.model.SurveyStandard;
+import com.ecotel.thong_ke_cao_son.model.TransportReport;
 import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
 import com.ecotel.thong_ke_cao_son.repository.TransportReportTripRepository;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class ProductionAutoCalcServiceTest {
 
     @Test
     void refreshRecalculatesApprovedMonthsInRange() {
-        when(trips.findDistinctApprovedReportDates()).thenReturn(List.of(
+        when(trips.findDistinctReportedReportDates()).thenReturn(List.of(
                 LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 15), LocalDate.of(2027, 1, 2)));
         service.recalculateRange(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
         verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 12));
@@ -58,8 +59,53 @@ class ProductionAutoCalcServiceTest {
     }
 
     @Test
+    void tripEntryRecalculatesOnlyThatMonth() {
+        service.markMonth(LocalDate.of(2026, 12, 3));
+        service.markMonth(LocalDate.of(2026, 12, 20));
+        service.markMonth(LocalDate.of(2026, 11, 14));
+        service.runPending();
+        verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 12));
+        verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 11));
+        verify(recalculator, never()).recalculateQuietly(YearMonth.of(2027, 1));
+        verify(trips, never()).findDistinctReportedReportDates(); // không quét lại mọi tháng
+        service.shutdown();
+    }
+
+    @Test
+    void draftTripsAndUnrelatedEntitiesDoNotTrigger() {
+        TransportReport report = new TransportReport();
+        report.setReportDate(LocalDate.of(2026, 12, 3));
+        TransportReportTrip draft = new TransportReportTrip();
+        draft.setTransportReport(report);
+        draft.setStatus(com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT);
+        service.onTripData(draft, null, null);
+        service.onTripData(new ProductionResult(), null, null);
+        service.runPending();
+        verify(recalculator, never()).recalculateQuietly(any());
+
+        TransportReportTrip sent = new TransportReportTrip();
+        sent.setTransportReport(report);
+        sent.setStatus(com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING);
+        service.onTripData(sent, null, null);
+        service.runPending();
+        verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 12));
+        service.shutdown();
+    }
+
+    @Test
+    void movingAReportToAnotherMonthRecalculatesBoth() {
+        TransportReport report = new TransportReport();
+        report.setReportDate(LocalDate.of(2026, 12, 1));
+        service.onTripData(report, new Object[]{LocalDate.of(2026, 11, 30)}, new String[]{"reportDate"});
+        service.runPending();
+        verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 12));
+        verify(recalculator, times(1)).recalculateQuietly(YearMonth.of(2026, 11));
+        service.shutdown();
+    }
+
+    @Test
     void pendingRunRecalculatesOnceAndClearsFlag() {
-        when(trips.findDistinctApprovedReportDates()).thenReturn(List.of(LocalDate.of(2026, 12, 1)));
+        when(trips.findDistinctReportedReportDates()).thenReturn(List.of(LocalDate.of(2026, 12, 1)));
         service.runPending(); // chưa đánh dấu → không tính
         verify(recalculator, never()).recalculateQuietly(any());
 

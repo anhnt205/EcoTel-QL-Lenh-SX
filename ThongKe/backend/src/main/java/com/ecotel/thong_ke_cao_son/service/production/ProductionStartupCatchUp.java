@@ -31,14 +31,16 @@ public class ProductionStartupCatchUp {
     @EventListener(ApplicationReadyEvent.class)
     public void catchUp() {
         try {
-            List<LocalDate> dates = tripRepository.findDistinctApprovedReportDates();
+            List<LocalDate> dates = tripRepository.findDistinctReportedReportDates();
             if (dates.isEmpty()) {
                 return;
             }
-            log.info("Tính bù sản lượng lúc khởi động: {} ngày có chuyến đã duyệt", dates.size());
+            log.info("Tính bù sản lượng lúc khởi động: {} ngày có chuyến đã báo", dates.size());
             recalculateListener.recalculateForDates(dates,
-                    month -> !resultRepository.existsByProductionDateBetweenAndReportPeriodIsNull(
-                            month.atDay(1), month.atEndOfMonth()));
+                    // 2026-12-12 (QĐ-33): luôn tính lại THÁNG NÀY và THÁNG TRƯỚC (đang nhập liệu, quy tắc tính đổi theo bản phát hành);
+                    // tháng cũ hơn chỉ tính khi chưa có kết quả.
+                    month -> !month.isBefore(java.time.YearMonth.now().minusMonths(1))
+                            || !resultRepository.existsByProductionDateBetweenAndReportPeriodIsNull(month.atDay(1), month.atEndOfMonth()));
         } catch (Exception e) {
             log.error("Tính bù sản lượng lúc khởi động thất bại", e);
         }

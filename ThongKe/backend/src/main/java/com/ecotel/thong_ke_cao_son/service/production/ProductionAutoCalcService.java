@@ -1,11 +1,13 @@
 package com.ecotel.thong_ke_cao_son.service.production;
 
+import com.ecotel.thong_ke_cao_son.enums.ApprovalStatus;
 import com.ecotel.thong_ke_cao_son.model.*;
 import com.ecotel.thong_ke_cao_son.repository.TransportReportTripRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.persistence.EntityManagerFactory;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.Hibernate;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EventType;
@@ -67,6 +69,8 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
     private final EntityManagerFactory entityManagerFactory;
 
     private final AtomicBoolean dirty = new AtomicBoolean();
+    /** Tháng có chuyến Vận tải vừa nhập/sửa/xoá — chỉ tính lại đúng các tháng này (2026-12-12). */
+    private final Set<YearMonth> dirtyMonths = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final AtomicBoolean scheduled = new AtomicBoolean();
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "production-auto-calc");
@@ -112,16 +116,58 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
     @Override
     public void onPostInsert(PostInsertEvent event) {
         if (isInput(event.getEntity())) markDirty();
+        else onTripData(event.getEntity(), null, null);
     }
 
     @Override
     public void onPostUpdate(PostUpdateEvent event) {
         if (isInput(event.getEntity())) markDirty();
+        else onTripData(event.getEntity(), event.getOldState(), event.getPersister().getPropertyNames());
     }
 
     @Override
     public void onPostDelete(PostDeleteEvent event) {
         if (isInput(event.getEntity())) markDirty();
+        else onTripData(event.getEntity(), null, null);
+    }
+
+    /**
+     * Chuyến / phiếu Vận tải đổi (thêm, sửa, xoá) → tính lại THÁNG của ngày báo cáo (2026-12-12, QĐ-33: "Khai thác/Vận tải nhập → sản
+     * lượng nhanh", không chờ khớp/duyệt). Bỏ chuyến nháp (chưa báo chuyến, không vào sản lượng). Phiếu đổi ngày → cả tháng cũ lẫn mới.
+     */
+    void onTripData(Object entity, Object[] oldState, String[] propertyNames) {
+        LocalDate date;
+        LocalDate oldDate = null;
+        if (entity instanceof TransportReportTrip t) {
+            if (t.getStatus() == ApprovalStatus.DRAFT) return;
+            TransportReport r = t.getTransportReport();
+            if (r == null || !Hibernate.isInitialized(r)) { // không đọc proxy trong lúc đang flush
+                markDirty();
+                return;
+            }
+            date = r.getReportDate();
+        } else if (entity instanceof TransportReport r) {
+            date = r.getReportDate();
+            if (oldState != null && propertyNames != null) {
+                for (int i = 0; i < propertyNames.length && i < oldState.length; i++) {
+                    if ("reportDate".equals(propertyNames[i]) && oldState[i] instanceof LocalDate d) oldDate = d;
+                }
+            }
+        } else {
+            return;
+        }
+        markMonth(date);
+        if (oldDate != null) markMonth(oldDate);
+    }
+
+    /** Đánh dấu một THÁNG cần tính lại (null = không rõ tháng → tính lại tất cả). */
+    void markMonth(LocalDate date) {
+        if (date == null) {
+            markDirty();
+            return;
+        }
+        dirtyMonths.add(YearMonth.from(date));
+        schedule();
     }
 
     @Override
@@ -132,6 +178,10 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
     /** Đánh dấu cần tính lại; lên lịch một lượt sau {@link #DEBOUNCE_SECONDS} giây nếu chưa có lượt nào chờ. */
     public void markDirty() {
         dirty.set(true);
+        schedule();
+    }
+
+    private void schedule() {
         if (scheduled.compareAndSet(false, true)) {
             executor.schedule(this::runPending, DEBOUNCE_SECONDS, TimeUnit.SECONDS);
         }
@@ -139,25 +189,33 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
 
     void runPending() {
         try {
-            while (dirty.getAndSet(false)) {
-                List<ProductionAutoRecalculateListener.MonthStatus> done = recalculateRange(null, null);
-                log.info("Tự tính lại sản lượng sau khi sửa danh mục: {} tháng", done.size());
+            while (dirty.get() || !dirtyMonths.isEmpty()) {
+                if (dirty.getAndSet(false)) {
+                    dirtyMonths.clear(); // tính lại mọi tháng thì đã gồm các tháng này
+                    List<ProductionAutoRecalculateListener.MonthStatus> done = recalculateRange(null, null);
+                    log.info("Tự tính lại sản lượng sau khi sửa danh mục: {} tháng", done.size());
+                } else {
+                    Set<YearMonth> months = new TreeSet<>(dirtyMonths);
+                    dirtyMonths.removeAll(months);
+                    months.forEach(recalculator::recalculateQuietly);
+                    log.info("Tự tính lại sản lượng sau khi nhập/sửa chuyến: {} tháng {}", months.size(), months);
+                }
             }
         } catch (Exception e) {
             log.error("Tự tính lại sản lượng sau khi sửa danh mục thất bại", e);
         } finally {
             scheduled.set(false);
-            if (dirty.get()) markDirty(); // có thay đổi mới trong lúc đang tính
+            if (dirty.get() || !dirtyMonths.isEmpty()) schedule(); // có thay đổi mới trong lúc đang tính
         }
     }
 
     /**
-     * Tính lại NGAY các tháng có chuyến Vận tải ĐÃ DUYỆT trong khoảng [from, to] (null = không giới hạn phía đó).
+     * Tính lại NGAY các tháng có chuyến Vận tải ĐÃ BÁO trong khoảng [from, to] (null = không giới hạn phía đó).
      * Trả trạng thái từng tháng (thành công / lý do chưa tính được).
      */
     public List<ProductionAutoRecalculateListener.MonthStatus> recalculateRange(LocalDate from, LocalDate to) {
         Set<YearMonth> months = new TreeSet<>();
-        for (LocalDate d : tripRepository.findDistinctApprovedReportDates()) {
+        for (LocalDate d : tripRepository.findDistinctReportedReportDates()) {
             if (d == null) continue;
             if (from != null && d.isBefore(from)) continue;
             if (to != null && d.isAfter(to)) continue;
