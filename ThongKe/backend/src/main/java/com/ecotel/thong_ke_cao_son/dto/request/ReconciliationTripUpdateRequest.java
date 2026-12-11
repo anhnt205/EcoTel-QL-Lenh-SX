@@ -34,4 +34,23 @@ public class ReconciliationTripUpdateRequest {
      * máy xúc trong ca đó). Chuỗi rỗng = xoá. null = không đổi. 2026-12-04
      */
     private String receivingFloor;
+
+    // ── Sửa từ bảng Thống kê sản lượng (2026-12-12): trường của bên nào thì ghi vào bên đó ──
+    /** Số xe — cả hai bên đều có (Vận tải: xe ở phiếu → chuyển chuyến sang phiếu của xe mới; Khai thác: xe của chuyến). */
+    private Long vehicleId;
+    /** Máy xúc — Vận tải: máy xúc của chuyến; Khai thác: máy xúc ở phiếu → chuyển chuyến sang phiếu của máy xúc mới. */
+    private Long excavatorId;
+    /** Nơi dỡ tải — cả hai bên đều có. */
+    private Long unloadingPointId;
+    /** Trừ vơi — cả hai bên đều có. */
+    private java.math.BigDecimal deductionAmount;
+    // Chỉ chuyến Vận tải có (chuyến Khai thác bỏ qua):
+    private String unloadingFloor;
+    private Boolean rainyDay;
+    private Boolean supplementaryVehicle;
+    private java.math.BigDecimal weighedWeightTon;
+    private java.math.BigDecimal provisionalModel;
+    private java.math.BigDecimal provisionalDensity;
+    private java.math.BigDecimal ctnbDeviationCoefficient;
+    private java.math.BigDecimal wasteRockTon;
 }

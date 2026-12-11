@@ -1,6 +1,6 @@
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   useReactTable,
   getCoreRowModel,
@@ -38,6 +38,10 @@ import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./pr
 import { downloadProductionRows } from "./productionExcel";
 import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { useAuthStore } from "@/stores/authStore";
+import EditableCell, { ProductionEditContext, type ProductionEditApi } from "./EditableCell";
+import { EDIT_SPECS, parseEdit } from "./productionEdit";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
 
@@ -121,6 +125,41 @@ export default function ProductionReportPage() {
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng), lưu theo từng bảng — như các bảng khác
   const layout = useTanstackLayout("production-report");
 
+  // Sửa ô → ghi ngược về Vận tải + Khai thác (2026-12-12). Danh mục tra mã/tên → id lấy từ useMasterData (đã có bộ nhớ đệm).
+  const qc = useQueryClient();
+  const md = useMasterData();
+  const canEdit = useAuthStore((st) => Boolean(st.user?.permissions?.production?.u));
+  const editApi = useMemo<ProductionEditApi>(() => {
+    const lookups = {
+      vehicles: md.rawVehicles,
+      excavators: md.rawExcavators,
+      cargoTypes: md.rawCargoTypes,
+      receivingPoints: md.rawReceivingPoints,
+      unloadingPoints: md.rawUnloadingPoints,
+    };
+    return {
+      lookups,
+      canEdit,
+      save: async (row, col, text) => {
+        const spec = EDIT_SPECS[col.key];
+        const { body, patch } = parseEdit(col.key, spec, text, lookups);
+        let message: string;
+        try {
+          message = await productionService.editSource(row.id, body);
+        } catch (e) {
+          const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+          throw new Error(m || "Máy chủ không lưu được");
+        }
+        // vá ngay dòng đang xem cho người dùng thấy; máy chủ tính lại sau ít giây rồi bảng tự tải lại
+        qc.setQueryData<ProductionReportRow[]>([PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO], (old) =>
+          old?.map((r) => (r.id === row.id ? ({ ...r, ...patch } as ProductionReportRow) : r)),
+        );
+        toast.success(message || "Đã lưu");
+        void qc.invalidateQueries({ queryKey: ["reconciliation-search"] });
+      },
+    };
+  }, [md.rawVehicles, md.rawExcavators, md.rawCargoTypes, md.rawReceivingPoints, md.rawUnloadingPoints, qc, canEdit]);
+
   // Cột bảng sinh từ định nghĩa dùng chung (cùng thứ tự/nhãn với file Excel)
   const columns = useMemo<ColumnDef<ProductionReportRow>[]>(
     () => [
@@ -143,9 +182,12 @@ export default function ProductionReportPage() {
             </Button>
           </span>
         ),
-        cell: ({ getValue }) => (
-          <span className={c.numeric ? "tabular-nums" : undefined}>{formatCell(getValue(), c)}</span>
-        ),
+        cell: ({ getValue, row }) =>
+          EDIT_SPECS[c.key] && !row.getIsGrouped() ? (
+            <EditableCell row={row.original} col={c} />
+          ) : (
+            <span className={c.numeric ? "tabular-nums" : undefined}>{formatCell(getValue(), c)}</span>
+          ),
         // dòng nhóm: cột cộng dồn được hiện TỔNG, cột khác để trống
         // tổng chỉ tính các ô có số; cả nhóm không ô nào có số → để trống (không hiện "0" giả)
         aggregationFn: SUM_COLUMN_KEYS.has(c.key) ? sumPresent : () => null,
@@ -201,6 +243,7 @@ export default function ProductionReportPage() {
   const pageState = table.getState().pagination;
 
   return (
+    <ProductionEditContext.Provider value={editApi}>
     <div className="p-6 space-y-6 bg-slate-50/50 dark:bg-gray-950 min-h-screen text-slate-900 dark:text-slate-100">
       {/* ══ 1. TOP HEADER BAR ═══════════════════════════════════════════════ */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -375,5 +418,6 @@ export default function ProductionReportPage() {
         </div>
       </div>
     </div>
+    </ProductionEditContext.Provider>
   );
 }

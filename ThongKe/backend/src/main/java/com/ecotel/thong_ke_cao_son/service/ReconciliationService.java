@@ -49,6 +49,82 @@ public class ReconciliationService {
     private ReceivingPointRepository receivingPointRepository;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ReceivingFloorGroupCalculator floorGroupCalculator;
+    /** Sửa từ bảng Thống kê sản lượng (2026-12-12) — tiêm qua trường để test cũ dựng service không phải đổi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ProductionResultRepository productionResultRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private UnloadingPointRepository unloadingPointRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DeviceRepository deviceRepository;
+
+    private Device requireDevice(Long id, String what) {
+        if (deviceRepository == null) throw new BadRequestException("Chưa sửa được " + what);
+        return deviceRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(what + " không tồn tại: " + id));
+    }
+
+    private UnloadingPoint requireUnloadingPoint(Long id) {
+        if (unloadingPointRepository == null) throw new BadRequestException("Chưa sửa được Nơi dỡ tải");
+        return unloadingPointRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Nơi dỡ tải không tồn tại: " + id));
+    }
+
+    /**
+     * Sửa từ bảng Thống kê sản lượng (2026-12-12, chủ dự án: "mở sửa hết, trường của bên nào thì sửa ngược lại 2 bên đó").
+     * Tìm chuyến Vận tải của dòng thống kê và chuyến Khai thác ghép cặp với nó, rồi ghi giá trị mới vào MỖI bên có trường đó
+     * (qua {@link #updateTrips} — cùng đường sửa của màn Đối chiếu: mở lại cặp, tự duyệt lại nếu vẫn khớp rồi tính lại sản lượng).
+     * Không ghép được cặp xác định (không có hoặc nhiều chuyến Khai thác cùng khoá) thì CHỈ ghi bên Vận tải và nói rõ trong kết quả.
+     *
+     * @return câu báo cho người dùng: đã ghi vào những bên nào
+     */
+    @Transactional
+    public String editFromStatistics(Long resultId, ReconciliationTripUpdateRequest changes) {
+        if (productionResultRepository == null) throw new BadRequestException("Chưa sửa được từ bảng thống kê");
+        ProductionResult result = productionResultRepository.findById(resultId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy dòng thống kê: " + resultId));
+        TransportReportTrip tt = result.getTransportTrip();
+        if (tt == null) throw new BadRequestException("Dòng thống kê này không gắn chuyến Vận tải nên không sửa được");
+
+        ExcavationReportTrip et = findExcavationPair(tt);
+        ReconciliationTripUpdateRequest forTransport = copyChanges(changes);
+        forTransport.setTransportReportTripId(tt.getId());
+        List<ReconciliationTripUpdateRequest> requests = new ArrayList<>();
+        requests.add(forTransport);
+        if (et != null) {
+            ReconciliationTripUpdateRequest forExcavation = copyChanges(changes);
+            forExcavation.setExcavationReportTripId(et.getId());
+            requests.add(forExcavation);
+        }
+        updateTrips(requests);
+        return et != null
+                ? "Đã ghi vào cả chuyến Vận tải và chuyến Khai thác ghép cặp (trường chỉ một bên có thì ghi bên đó)."
+                : "Đã ghi vào chuyến Vận tải. Chưa tìm được chuyến Khai thác ghép cặp duy nhất nên bên Khai thác giữ nguyên.";
+    }
+
+    private static ReconciliationTripUpdateRequest copyChanges(ReconciliationTripUpdateRequest src) {
+        ReconciliationTripUpdateRequest r = new ReconciliationTripUpdateRequest();
+        org.springframework.beans.BeanUtils.copyProperties(src, r);
+        r.setTransportReportTripId(null);
+        r.setExcavationReportTripId(null);
+        r.setEmployeeId(null); // người nhập không đổi từ bảng thống kê
+        return r;
+    }
+
+    /** Chuyến Khai thác ghép cặp của một chuyến Vận tải: theo quyết định đối chiếu; không có thì chuyến duy nhất cùng khoá & khớp. */
+    private ExcavationReportTrip findExcavationPair(TransportReportTrip tt) {
+        Optional<ReconciliationDecision> decision = reconciliationDecisionRepository.findByTransportReportTrip_Id(tt.getId());
+        if (decision.isPresent() && decision.get().getExcavationReportTrip() != null) {
+            return decision.get().getExcavationReportTrip();
+        }
+        LocalDate date = tt.getTransportReport().getReportDate();
+        String key = buildTransportKey(tt);
+        List<ExcavationReportTrip> same = excavationReportTripRepository.findForReconciliation(date, date, null, null).stream()
+                .filter(c -> buildExcavationKey(c).equals(key)).toList();
+        if (same.size() == 1) return same.get(0);
+        List<ExcavationReportTrip> matched = same.stream().filter(c -> isMatched(tt, c)).toList();
+        return matched.size() == 1 ? matched.get(0) : null;
+    }
 
     // ================= TỔNG SỐ CHUYẾN THEO XE – MÁY XÚC – CA (2026-11-30) =================
 
@@ -1648,6 +1724,18 @@ public class ReconciliationService {
                 trip.setReceivingFloor(floor);
                 if (floorGroupCalculator != null) trip.setReceivingFloorGroup(floorGroupCalculator.calculate(trip.getExcavationArea(), floor));
             }
+            // 2026-12-12 — sửa từ bảng Thống kê sản lượng: các trường riêng của chuyến Vận tải
+            if (req.getUnloadingPointId() != null) trip.setUnloadingPoint(requireUnloadingPoint(req.getUnloadingPointId()));
+            if (req.getUnloadingFloor() != null) trip.setUnloadingFloor(blankToNull(req.getUnloadingFloor()));
+            if (req.getExcavatorId() != null) trip.setExcavator(requireDevice(req.getExcavatorId(), "Máy xúc"));
+            if (req.getRainyDay() != null) trip.setRainyDay(req.getRainyDay());
+            if (req.getSupplementaryVehicle() != null) trip.setSupplementaryVehicle(req.getSupplementaryVehicle());
+            if (req.getWeighedWeightTon() != null) trip.setWeighedWeightTon(req.getWeighedWeightTon());
+            if (req.getProvisionalModel() != null) trip.setProvisionalModel(req.getProvisionalModel());
+            if (req.getProvisionalDensity() != null) trip.setProvisionalDensity(req.getProvisionalDensity());
+            if (req.getCtnbDeviationCoefficient() != null) trip.setCtnbDeviationCoefficient(req.getCtnbDeviationCoefficient());
+            if (req.getDeductionAmount() != null) trip.setDeductionAmount(req.getDeductionAmount());
+            if (req.getWasteRockTon() != null) trip.setWasteRockTon(req.getWasteRockTon());
 
             // Sửa dữ liệu ngay ở màn Đối chiếu (nút "Lưu") trước đây KHÔNG đụng
             // status — nếu bên này đang REVISION_REQUESTED (đỏ nhạt), sửa xong
@@ -1659,21 +1747,25 @@ public class ReconciliationService {
             TransportReport oldReport = trip.getTransportReport();
             transportReportsTouched.add(oldReport);
 
-            if (req.getEmployeeId() != null && !req.getEmployeeId().equals(oldReport.getEmployee().getId())) {
-                User newEmployee = employeeById.get(req.getEmployeeId());
+            boolean employeeChanged = req.getEmployeeId() != null && !req.getEmployeeId().equals(oldReport.getEmployee().getId());
+            // 2026-12-12 — đổi Số xe từ bảng thống kê: xe thuộc PHIẾU nên chuyến chuyển sang phiếu của xe mới (như Nhập liệu)
+            boolean vehicleChanged = req.getVehicleId() != null && !req.getVehicleId().equals(oldReport.getVehicle().getId());
+            if (employeeChanged || vehicleChanged) {
+                User newEmployee = employeeChanged ? employeeById.get(req.getEmployeeId()) : oldReport.getEmployee();
                 if (newEmployee == null) {
                     throw new ResourceNotFoundException("Nhân viên không tồn tại: " + req.getEmployeeId());
                 }
+                Device newVehicle = vehicleChanged ? requireDevice(req.getVehicleId(), "Số xe") : oldReport.getVehicle();
 
-                String key = oldReport.getReportDate() + "|" + oldReport.getShift().getId() + "|" + oldReport.getVehicle().getId() + "|" + newEmployee.getId();
+                String key = oldReport.getReportDate() + "|" + oldReport.getShift().getId() + "|" + newVehicle.getId() + "|" + newEmployee.getId();
                 TransportReport targetReport = transportReportCache.computeIfAbsent(key, k ->
                         transportReportRepository
-                                .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(oldReport.getReportDate(), oldReport.getShift().getId(), oldReport.getVehicle().getId(), newEmployee.getId())
+                                .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(oldReport.getReportDate(), oldReport.getShift().getId(), newVehicle.getId(), newEmployee.getId())
                                 .orElseGet(() -> {
                                     TransportReport newReport = new TransportReport();
                                     newReport.setReportDate(oldReport.getReportDate());
                                     newReport.setShift(oldReport.getShift());
-                                    newReport.setVehicle(oldReport.getVehicle());
+                                    newReport.setVehicle(newVehicle);
                                     newReport.setEmployee(newEmployee);
                                     newReport.setFuelBeginning(oldReport.getFuelBeginning());
                                     newReport.setFuelEnding(oldReport.getFuelEnding());
@@ -1735,6 +1827,10 @@ public class ReconciliationService {
             if (req.getReceivingFloor() != null) {
                 trip.getExcavationReport().setExcavationFloor(blankToNull(req.getReceivingFloor()));
             }
+            // 2026-12-12 — sửa từ bảng Thống kê sản lượng: trường chuyến Khai thác cũng có
+            if (req.getUnloadingPointId() != null) trip.setUnloadingPoint(requireUnloadingPoint(req.getUnloadingPointId()));
+            if (req.getDeductionAmount() != null) trip.setDeductionAmount(req.getDeductionAmount());
+            if (req.getVehicleId() != null) trip.setVehicle(requireDevice(req.getVehicleId(), "Số xe"));
 
             // Xem chú thích ở nhánh Vận tải phía trên — cùng lý do.
             trip.setStatus(ApprovalStatus.PENDING);
@@ -1743,24 +1839,29 @@ public class ReconciliationService {
             ExcavationReport oldReport = trip.getExcavationReport();
             excavationReportsTouched.add(oldReport);
 
-            if (req.getEmployeeId() != null && (oldReport.getEmployee() == null || !req.getEmployeeId().equals(oldReport.getEmployee().getId()))) {
-                User newEmployee = employeeById.get(req.getEmployeeId());
-                if (newEmployee == null) {
+            boolean employeeChanged = req.getEmployeeId() != null && (oldReport.getEmployee() == null || !req.getEmployeeId().equals(oldReport.getEmployee().getId()));
+            // 2026-12-12 — đổi Máy xúc từ bảng thống kê: máy xúc thuộc PHIẾU Khai thác nên chuyến chuyển sang phiếu của máy mới
+            boolean excavatorChanged = req.getExcavatorId() != null && !req.getExcavatorId().equals(oldReport.getExcavatorDevice().getId());
+            if (employeeChanged || excavatorChanged) {
+                User newEmployee = employeeChanged ? employeeById.get(req.getEmployeeId()) : oldReport.getEmployee();
+                if (employeeChanged && newEmployee == null) {
                     throw new ResourceNotFoundException("Nhân viên không tồn tại: " + req.getEmployeeId());
                 }
+                Device newExcavator = excavatorChanged ? requireDevice(req.getExcavatorId(), "Máy xúc") : oldReport.getExcavatorDevice();
+                Long newEmployeeId = newEmployee == null ? null : newEmployee.getId();
 
                 String key = oldReport.getReportDate() + "|" + oldReport.getShift().getId() + "|"
-                        + oldReport.getExcavatorDevice().getId() + "|" + newEmployee.getId();
+                        + newExcavator.getId() + "|" + newEmployeeId;
                 ExcavationReport targetReport = excavationReportCache.computeIfAbsent(key, k ->
-                        excavationReportRepository
+                        (newEmployeeId == null ? java.util.Optional.<ExcavationReport>empty() : excavationReportRepository
                                 .findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
                                         oldReport.getReportDate(), oldReport.getShift().getId(),
-                                        oldReport.getExcavatorDevice().getId(), newEmployee.getId())
+                                        newExcavator.getId(), newEmployeeId))
                                 .orElseGet(() -> {
                                     ExcavationReport newReport = new ExcavationReport();
                                     newReport.setReportDate(oldReport.getReportDate());
                                     newReport.setShift(oldReport.getShift());
-                                    newReport.setExcavatorDevice(oldReport.getExcavatorDevice());
+                                    newReport.setExcavatorDevice(newExcavator);
                                     newReport.setExcavationFloor(oldReport.getExcavationFloor());
                                     newReport.setReceivingLocation(oldReport.getReceivingLocation());
                                     newReport.setEmployee(newEmployee);

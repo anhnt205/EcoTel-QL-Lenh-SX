@@ -273,6 +273,10 @@ export const productionService = {
     unwrap(await api.post("/production/recalculate", null, { params: { fromDate: fromDate || undefined, toDate: toDate || undefined } })) ?? [],
 
   /** Trạng thái lần tự tính gần nhất của từng tháng (tháng nào chưa tính được và vì sao). */
+  /** Sửa một ô của bảng thống kê — máy chủ ghi ngược vào chuyến Vận tải + Khai thác ghép cặp; trả câu báo đã ghi vào đâu. */
+  editSource: async (resultId: number, changes: Record<string, unknown>): Promise<string> =>
+    unwrap<string>(await api.put(`/production/results/${resultId}/source`, changes)) ?? "",
+
   autoStatus: async (): Promise<AutoCalcStatus[]> => unwrap(await api.get("/production/auto-status")) ?? [],
 
   /** Chốt kỳ (QĐ-03) — đóng băng kết quả, chặn "Tính lại" cho tới khi mở khoá. */

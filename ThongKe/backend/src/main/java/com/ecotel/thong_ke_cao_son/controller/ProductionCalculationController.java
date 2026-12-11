@@ -35,6 +35,7 @@ public class ProductionCalculationController {
     private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener recalculateListener;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
     private final com.ecotel.thong_ke_cao_son.service.production.DashboardCache dashboardCache;
+    private final com.ecotel.thong_ke_cao_son.service.ReconciliationService reconciliationService;
 
     /**
      * Tính lại toàn bộ một kỳ. Xoá kết quả cũ của kỳ trước khi tính.
@@ -55,6 +56,18 @@ public class ProductionCalculationController {
      * Cùng cách tính tự động sau khi Đối chiếu duyệt; trả trạng thái từng tháng (lỗi thiếu khai báo nằm trong {@code message}).
      * POST → quyền "Thêm" (c) của production (module Sản lượng thống kê).
      */
+    /**
+     * Sửa ô trên bảng Thống kê sản lượng (2026-12-12): ghi ngược về chuyến Vận tải và chuyến Khai thác ghép cặp
+     * (xem {@code ReconciliationService.editFromStatistics}). PUT → quyền "Sửa" (u) của production; quyền sửa từng bên
+     * (Vận tải / Khai thác) kiểm tiếp ở service.
+     */
+    @PutMapping("/results/{id}/source")
+    public ApiResponse<String> editSource(
+            @PathVariable Long id,
+            @RequestBody com.ecotel.thong_ke_cao_son.dto.request.ReconciliationTripUpdateRequest changes) {
+        return ApiResponse.success(reconciliationService.editFromStatistics(id, changes));
+    }
+
     @PostMapping("/recalculate")
     public ApiResponse<List<com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener.MonthStatus>> recalculate(
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileText, PanelLeftClose, PanelLeftOpen, Save, Search, Settings2, Download } from "lucide-react";
+import { FileText, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
@@ -98,11 +98,6 @@ export default function ReportWorkspace() {
                 );
               })}
             </nav>
-            <div className="border-t border-slate-100 px-3 py-2">
-              <Link to={ROUTES.BAO_CAO.QUAN_LY} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-50 hover:text-blue-700">
-                <Settings2 className="h-3.5 w-3.5" /> Quản lý danh sách (thêm, sửa, xóa)
-              </Link>
-            </div>
           </aside>
         )}
 
