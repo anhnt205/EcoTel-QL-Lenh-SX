@@ -1,0 +1,126 @@
+import { compileFormula, isErr, type Value } from "./sheetFormula";
+
+export interface CellStyle {
+  b?: 1; i?: 1; u?: 1; sz?: number; fc?: string; bg?: string;
+  h?: "left" | "center" | "right" | "justify" | "fill"; v?: "top" | "middle" | "bottom"; w?: 1;
+  /** bit: 1 trên, 2 phải, 4 dưới, 8 trái */
+  bd?: number;
+  nf?: string;
+}
+/** [hàng, cột, kiểu, loại?, giá trị?] — t: chữ, n: số, f: công thức, i: ô nhập (mẫu có số, bản mới để trống) */
+export type CellRec = [number, number, number, ("t" | "n" | "f" | "i")?, (string | number)?];
+export interface SheetModel {
+  rows: number; cols: number; dataStart: number;
+  widths: number[]; heights: Record<string, number>; hiddenCols: number[]; hiddenRows: number[];
+  merges: [number, number, number, number][];
+  styles: CellStyle[]; cells: CellRec[];
+}
+/** Giá trị người dùng nhập đè lên mẫu: khóa "hàng,cột"; chuỗi bắt đầu "=" là công thức */
+export type Overrides = Record<string, string | number>;
+export const keyOf = (r: number, c: number) => `${r},${c}`;
+
+export const colLetter = (n: number) => { let s = ""; for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s; };
+
+/** "THÁNG 9 NĂM 2026", "TH9 -2026", "T09-2026" trong chữ của mẫu → tháng / năm đang chọn */
+export function retitle(text: string, year: number, month: number): string {
+  return text
+    .replace(/(TH[ÁA]NG\s+)\d{1,2}(\s+N[ĂA]M\s+)\d{4}/gi, `$1${month}$2${year}`)
+    .replace(/(\bTH)\d{1,2}(\s*-\s*)\d{4}/g, `$1${month}$2${year}`)
+    .replace(/(\bT)\d{2}(-)\d{4}/g, `$1${String(month).padStart(2, "0")}$2${year}`);
+}
+
+export interface Prepared {
+  model: SheetModel;
+  /** vị trí ô trong mẫu */
+  tpl: Map<number, CellRec>;
+  /** ô gốc của vùng gộp → [số hàng, số cột]; ô bị phủ → true */
+  span: Map<number, [number, number]>;
+  covered: Set<number>;
+}
+const id = (r: number, c: number) => r * 4096 + c;
+
+export function prepare(model: SheetModel): Prepared {
+  const tpl = new Map<number, CellRec>();
+  for (const x of model.cells) tpl.set(id(x[0], x[1]), x);
+  const span = new Map<number, [number, number]>();
+  const covered = new Set<number>();
+  for (const [r1, c1, r2, c2] of model.merges) {
+    span.set(id(r1, c1), [r2 - r1 + 1, c2 - c1 + 1]);
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) covered.add(id(r, c));
+  }
+  return { model, tpl, span, covered };
+}
+
+export type Raw = { kind: "empty" } | { kind: "text"; text: string } | { kind: "num"; num: number } | { kind: "formula"; text: string; user: boolean };
+
+/** "1.234,5" / "1234.5" / "12,5" → số; không phải số → null */
+export function parseNumber(s: string): number | null {
+  const t = s.trim().replace(/\s/g, "");
+  if (!/^-?[\d.,]+%?$/.test(t)) return null;
+  const pct = t.endsWith("%");
+  let x = pct ? t.slice(0, -1) : t;
+  if (x.includes(",") && x.includes(".")) x = x.replace(/\./g, "").replace(",", ".");
+  else if (x.includes(",")) x = x.replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(x)) x = x.replace(/\./g, "");
+  const n = Number(x);
+  return Number.isFinite(n) ? (pct ? n / 100 : n) : null;
+}
+
+export function rawOf(p: Prepared, o: Overrides, r: number, c: number, year: number, month: number): Raw {
+  const k = keyOf(r, c);
+  if (k in o) {
+    const v = o[k];
+    if (typeof v === "number") return { kind: "num", num: v };
+    if (v === "") return { kind: "empty" };
+    if (v.startsWith("=")) return { kind: "formula", text: v.slice(1), user: true };
+    const n = parseNumber(v);
+    return n === null ? { kind: "text", text: v } : { kind: "num", num: n };
+  }
+  const t = p.tpl.get(id(r, c));
+  if (!t || !t[3] || t[3] === "i") return { kind: "empty" };
+  if (t[3] === "f") return { kind: "formula", text: String(t[4]), user: false };
+  if (t[3] === "n") return { kind: "num", num: Number(t[4]) };
+  return { kind: "text", text: r < p.model.dataStart ? retitle(String(t[4]), year, month) : String(t[4]) };
+}
+
+/** Bộ tính giá trị các ô (nhớ kết quả, chặn vòng lặp) cho mẫu + phần người dùng nhập */
+export function evaluator(p: Prepared, o: Overrides, year: number, month: number) {
+  const memo = new Map<number, Value>();
+  const busy = new Set<number>();
+  const get = (r: number, c: number): Value => {
+    if (r < 1 || c < 1 || r > p.model.rows || c > p.model.cols) return null;
+    const i = id(r, c);
+    if (memo.has(i)) return memo.get(i)!;
+    if (busy.has(i)) return { err: "#REF!" };
+    const raw = rawOf(p, o, r, c, year, month);
+    let v: Value = null;
+    if (raw.kind === "num") v = raw.num;
+    else if (raw.kind === "text") v = raw.text;
+    else if (raw.kind === "formula") {
+      busy.add(i);
+      v = compileFormula(raw.text)(get);
+      busy.delete(i);
+      if (v === null) v = 0;
+    }
+    memo.set(i, v);
+    return v;
+  };
+  return get;
+}
+
+const nf = (fmt: string | undefined, n: number): string => {
+  const f = fmt ?? "General";
+  if (f === "General") return n.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+  const pct = f.includes("%");
+  const dec = /\.(0+|#+)/.exec(f.split(";")[0])?.[1].length ?? 0;
+  const x = pct ? n * 100 : n;
+  const s = x.toLocaleString("vi-VN", { minimumFractionDigits: /\.0/.test(f) ? dec : 0, maximumFractionDigits: dec, useGrouping: f.includes(",") });
+  return pct ? `${s}%` : s;
+};
+export const formatValue = (v: Value, fmt: string | undefined): string => {
+  if (v === null || v === "") return "";
+  if (isErr(v)) return "";
+  if (typeof v === "number") return nf(fmt, v);
+  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+  return v;
+};

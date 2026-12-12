@@ -8,10 +8,12 @@ import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
+import { hasSheetModel } from "./sheet/sheetModels";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
 const MatrixPage = lazy(() => import("./conveyor/MatrixReportPage"));
+const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
 /** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
@@ -199,7 +201,18 @@ export default function ReportWorkspace() {
         <div className="min-w-0">
           {current ? (
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
-              {(() => {
+              {hasSheetModel(current.code) ? (
+                <SheetPage
+                  key={reportKey}
+                  name={current.name ?? ""}
+                  code={current.code ?? ""}
+                  reportKey={reportKey}
+                  leading={collapsed ? toggle : undefined}
+                  command={command}
+                  onSaved={() => setOpen(reportKey, true)}
+                  onActiveVersion={setActiveVersion}
+                />
+              ) : (() => {
                 const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : ReportPage;
                 return (
               <Page
