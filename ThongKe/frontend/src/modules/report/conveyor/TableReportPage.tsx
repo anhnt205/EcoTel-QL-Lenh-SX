@@ -26,6 +26,8 @@ export interface TableReportSpec<R, S> {
   extraForm?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void) => ReactNode;
   /** true: không chọn chủng loại hàng = mọi loại (mặc định của báo cáo Băng tải là DaBunKe) */
   cargoAllByDefault?: boolean;
+  /** true: báo cáo không lấy từ chuyến Vận tải nên không có các ô chọn nguồn (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải) */
+  hideSource?: boolean;
   note: ReactNode;
   warn?: (doc: ConveyorDoc) => ReactNode;
 }
@@ -302,6 +304,8 @@ export default function TableReportPage<R, S>({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
+        {!spec.hideSource && (
+          <>
         <ListFilter
           title="Khu vực xúc"
           hint="Chọn khu vực xúc lấy vào báo cáo"
@@ -342,6 +346,8 @@ export default function TableReportPage<R, S>({
             changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
           }}
         />
+          </>
+        )}
         {spec.filters(sheet, hidden, changeHidden)}
       </div>
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">

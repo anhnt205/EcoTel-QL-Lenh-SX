@@ -1,5 +1,6 @@
 package com.ecotel.thong_ke_cao_son.controller;
 
+import com.ecotel.thong_ke_cao_son.service.ProductionPivotService;
 import com.ecotel.thong_ke_cao_son.service.ReportDocumentService;
 import com.ecotel.thong_ke_cao_son.service.ReportVersionService;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,8 @@ class ReportDocumentControllerTest {
 
     private final ReportDocumentService service = mock(ReportDocumentService.class);
     private final ReportVersionService versions = mock(ReportVersionService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ReportDocumentController(service, versions)).build();
+    private final ProductionPivotService pivot = mock(ProductionPivotService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ReportDocumentController(service, versions, pivot)).build();
 
     @Test
     void nhanKhoaBangTaiVaBaoCaoTrongDanhSach() throws Exception {
@@ -26,6 +28,14 @@ class ReportDocumentControllerTest {
             mvc.perform(get("/api/report-documents/" + key).param("period", "2026-12")).andExpect(status().isOk());
             verify(service).get(key, "2026-12");
         }
+    }
+
+    @Test
+    void baoCaoSanLuongCoKhoaVaDuongDanRieng() throws Exception {
+        mvc.perform(get("/api/report-documents/san-luong/rows").param("from", "2026-09-01").param("to", "2026-09-30")).andExpect(status().isOk());
+        verify(pivot).rows(java.time.LocalDate.of(2026, 9, 1), java.time.LocalDate.of(2026, 9, 30));
+        mvc.perform(get("/api/report-documents/san-luong").param("period", "2026-09")).andExpect(status().isOk());
+        verify(service).get("san-luong", "2026-09");
     }
 
     @Test

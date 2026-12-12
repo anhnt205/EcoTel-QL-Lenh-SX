@@ -3,6 +3,7 @@ package com.ecotel.thong_ke_cao_son.controller;
 import com.ecotel.thong_ke_cao_son.annotation.RequirePermission;
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
+import com.ecotel.thong_ke_cao_son.service.ProductionPivotService;
 import com.ecotel.thong_ke_cao_son.service.ReportDocumentService;
 import com.ecotel.thong_ke_cao_son.service.ReportVersionService;
 import lombok.RequiredArgsConstructor;
@@ -20,10 +21,11 @@ import java.util.Map;
 public class ReportDocumentController {
 
     /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
-    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|head-[0-9]{1,18}}";
+    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|head-[0-9]{1,18}}";
 
     private final ReportDocumentService service;
     private final ReportVersionService versions;
+    private final ProductionPivotService pivot;
 
     /** Thân yêu cầu lưu phiên bản: tháng (chỉ khi tạo), chữ + người ký, ảnh chụp số liệu + bộ lọc. */
     public record VersionRequest(String period, Map<String, Object> data, Map<String, Object> snapshot) {}
@@ -52,6 +54,14 @@ public class ReportDocumentController {
             @RequestParam(required = false) List<Long> cargoIds, @RequestParam(required = false) List<Long> loadingIds,
             @RequestParam(required = false) List<Long> unloadingIds, @RequestParam(required = false) List<Long> areaIds) {
         return ApiResponse.success(service.matrix(year, month, cargoIds, loadingIds, unloadingIds, areaIds));
+    }
+
+    /** Báo cáo "Sản lượng" (PivotTable theo PXVT): chỉ tiêu sản lượng + nhiên liệu từ kết quả tính sản lượng, cộng gộp theo các trục lọc, trong khoảng ngày. */
+    @GetMapping("/san-luong/rows")
+    public ApiResponse<List<ProductionPivotService.PivotRow>> pivotRows(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ApiResponse.success(pivot.rows(from, to));
     }
 
     /** Danh sách để người dùng chọn Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc của báo cáo Băng tải. */

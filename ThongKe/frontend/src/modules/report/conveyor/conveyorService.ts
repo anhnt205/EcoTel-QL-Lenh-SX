@@ -2,6 +2,7 @@ import api from "@/config/api.config";
 import type { ConveyorDoc, ConveyorHidden, ConveyorRow, SeamMerge } from "./conveyorLogic";
 import type { OutRow } from "./outLogic";
 import type { MatrixRow } from "./matrixLogic";
+import type { PivotRow } from "./pivotLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -131,6 +132,12 @@ export const conveyorService = {
         },
       }),
     ) ?? [],
+  /** Báo cáo "Sản lượng": chỉ tiêu từ kết quả tính sản lượng của tháng, cộng gộp theo PXVT × nơi nhận tải × máy xúc × chủng loại xe */
+  pivotRows: async (year: number, month: number): Promise<PivotRow[]> => {
+    const last = new Date(year, month, 0).getDate();
+    const mm = String(month).padStart(2, "0");
+    return unwrap<PivotRow[]>(await api.get(`${BASE}/san-luong/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
+  },
   sourceOptions: async (): Promise<SourceOptions> => unwrap<SourceOptions>(await api.get(`${BASE}/bang-tai/source-options`)),
   /** key: "bang-tai" hoặc "head-<id>" */
   document: async (key: string, period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/${key}`, { params: { period } })),

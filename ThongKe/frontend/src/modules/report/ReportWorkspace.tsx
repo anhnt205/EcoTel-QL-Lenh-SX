@@ -13,6 +13,7 @@ import { hasSheetModel } from "./sheet/sheetModels";
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
 const MatrixPage = lazy(() => import("./conveyor/MatrixReportPage"));
+const PivotPage = lazy(() => import("./conveyor/PivotReportPage"));
 const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
@@ -71,7 +72,7 @@ export default function ReportWorkspace() {
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const keyOf = (h: { id?: number; code?: string }) => {
     const code = (h.code ?? "").trim().toUpperCase();
-    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : `head-${h.id}`;
+    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : `head-${h.id}`;
   };
   const setOpen = (k: string, open: boolean) =>
     setExpanded((prev) => {
@@ -213,7 +214,7 @@ export default function ReportWorkspace() {
                   onActiveVersion={setActiveVersion}
                 />
               ) : (() => {
-                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : ReportPage;
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : ReportPage;
                 return (
               <Page
                 key={reportKey}
