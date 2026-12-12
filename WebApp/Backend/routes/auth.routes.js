@@ -7,6 +7,7 @@ const { sendPasswordResetEmail } = require('../utils/email');
 const User = require('../models/User');
 const { findUserForLogin } = require('../services/loginLookup');
 const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
+const { resolveRegisterAccess, optionalActor } = require('../services/registerAccess');
 
 /**
  * @swagger
@@ -88,6 +89,9 @@ router.post('/register', async (req, res) => {
             }
         }
 
+        // Vai trò/trạng thái chỉ nhận từ admin/manager/dispatcher đã đăng nhập; còn lại luôn là nhân viên (xem services/registerAccess.js)
+        const access = resolveRegisterAccess(await optionalActor(req, jwt, User), { role, active });
+
         // Create new user
         user = new User({
             username,
@@ -101,8 +105,8 @@ router.post('/register', async (req, res) => {
             salaryCode,
             position,
             gender,
-            role,
-            active
+            role: access.role,
+            active: access.active
         });
 
         // Hash password
