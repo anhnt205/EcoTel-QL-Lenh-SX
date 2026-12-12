@@ -1,0 +1,21 @@
+[
+ {"file":"f4.xlsx","sheet":"BC KHAI THÁC","code":"KSX-BC-KHAI-THAC","dataStart":7,"maxRow":38,"maxCol":31},
+ {"file":"f4.xlsx","sheet":"VẬN CHUYỂN NỘI BỘ","code":"KSX-VAN-CHUYEN-NOI-BO","dataStart":8,"maxRow":42,"maxCol":265},
+ {"file":"f4.xlsx","sheet":"P-A","code":"KSX-P-A","dataStart":5,"maxRow":37,"maxCol":26},
+ {"file":"f5.xlsx","sheet":"THNL_Ngthu","code":"NLTH-THNL-NGTHU","dataStart":11,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"Chenh lech TDia","code":"NLTH-CHENH-LECH-TDIA","dataStart":13,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"HS ngày mưa","code":"NLTH-HS-NGAY-MUA","dataStart":14,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT1","code":"NLTH-QTNL-VT1","dataStart":10,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT3","code":"NLTH-QTNL-VT3","dataStart":10,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT4","code":"NLTH-QTNL-VT4","dataStart":10,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT5","code":"NLTH-QTNL-VT5","dataStart":10,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT6","code":"NLTH-QTNL-VT6","dataStart":10,"keepAllText":true},
+ {"file":"f5.xlsx","sheet":"QTNL-VT9","code":"NLTH-QTNL-VT9","dataStart":10,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"TONG HOP + DNMM T9 in)","code":"NTNL-TONG-HOP-DNMM","dataStart":17,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"CT Khoan","code":"NTNL-CT-KHOAN","dataStart":10,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"CT KT3","code":"NTNL-CT-KT3","dataStart":9,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"CTr KT-1","code":"NTNL-CTR-KT1","dataStart":10,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"Ctr KT2","code":"NTNL-CTR-KT2","dataStart":10,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"Ctr STTT","code":"NTNL-CTR-STTT","dataStart":9,"keepAllText":true},
+ {"file":"f6.xlsx","sheet":"CKCĐ ","code":"NTNL-CKCD","dataStart":9,"keepAllText":true}
+]
