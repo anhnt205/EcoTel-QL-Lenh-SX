@@ -10,6 +10,7 @@ const { verifyToken, restrictTo } = require('../middleware/auth.middleware');
 const { permissionsForClient, DEPARTMENT_ACCESS_POPULATE } = require("../services/permissions");
 const portalSso = require("../services/portalSso");
 const { escapeRegex } = require("../utils/escapeRegex");
+const { resolveRegisterAccess, optionalActor } = require("../services/registerAccess");
 const { ROLE } = require("../config/config");
 
 /**
@@ -92,6 +93,9 @@ router.post('/register', async (req, res) => {
             }
         }
 
+        // Vai trò/trạng thái chỉ nhận từ admin/manager/dispatcher đã đăng nhập; còn lại luôn là nhân viên (xem services/registerAccess.js)
+        const access = resolveRegisterAccess(await optionalActor(req, jwt, User), { role, active });
+
         // Create new user
         user = new User({
             username,
@@ -105,10 +109,9 @@ router.post('/register', async (req, res) => {
             salaryCode,
             position,
             gender,
-            // 2026-11-30 (chủ dự án: admin là quyền cao nhất): API này KHÔNG đăng nhập vẫn gọi được — không bao giờ
-            // gán vai trò admin qua đây (trước đây gửi role=admin là tự tạo được tài khoản quản trị).
-            role: role === ROLE.ADMIN ? undefined : role,
-            active
+            // 2026-12-11: API này không cần đăng nhập (app đăng ký nhân viên) — vai trò/active chỉ theo access (xem trên)
+            role: access.role,
+            active: access.active
         });
 
         // Hash password
