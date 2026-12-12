@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CopyPlus, Download, Eraser, FilePlus2, Pencil, Save, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { conveyorService, type VersionDetail } from "../conveyor/conveyorService";
+import SheetSourcesPanel from "./SheetSourcesPanel";
+import { boundCells, cleanSources, EMPTY_SOURCES, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
 import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
@@ -15,6 +17,12 @@ import { loadSheetModel } from "./sheetModels";
 const cellsOf = (data: unknown): Overrides => {
   const c = (data as { cells?: unknown } | null)?.cells;
   return c && typeof c === "object" ? (c as Overrides) : {};
+};
+
+const sourcesOf = (data: unknown): SourcesConfig => cleanSources((data as { sources?: unknown } | null)?.sources);
+const boundOf = (v: VersionDetail | null): Overrides => {
+  const b = (v?.snapshot as { bound?: unknown } | undefined)?.bound;
+  return b && typeof b === "object" ? (b as Overrides) : {};
 };
 
 /**
@@ -52,6 +60,40 @@ export default function SheetReportPage({
   const ready = saved.isSuccess && model.isSuccess;
   const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
 
+  // Nguồn số liệu tự động: nhớ theo máy cho từng báo cáo; mở bản đã lưu thì dùng cấu hình + số đã chụp lúc lưu
+  const sourcesKey = `tk.sheet.${code}.sources`;
+  const loadSources = (): SourcesConfig => {
+    try {
+      return cleanSources(JSON.parse(localStorage.getItem(sourcesKey) ?? "null"));
+    } catch {
+      return EMPTY_SOURCES;
+    }
+  };
+  const [sources, setSourcesState] = useState<SourcesConfig>(loadSources);
+  const [live, setLive] = useState(true);
+  const changeSources = (next: SourcesConfig) => {
+    setSourcesState(next);
+    setLive(true);
+    try {
+      localStorage.setItem(sourcesKey, JSON.stringify(next));
+    } catch {
+      /* trình duyệt chặn lưu — bỏ qua */
+    }
+  };
+  const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
+  const request = sources.items.map((s) => ({ id: s.id, measure: s.measure, filters: s.filters }));
+  const sheetData = useQuery({
+    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
+    queryFn: () => conveyorService.sheetData(year, month, request),
+    staleTime: 0,
+  });
+  const [snapshotBound, setSnapshotBound] = useState<Overrides>({});
+  const liveBound = useMemo(
+    () => (model.data && sheetData.data ? boundCells(model.data, sources, sheetData.data.values as SourceValues, year, month) : {}),
+    [model.data, sheetData.data, sources, year, month],
+  );
+  const bound = live ? liveBound : snapshotBound;
+
   const [screen, setScreen] = useState<"edit" | "view">("edit");
   const [editing, setEditing] = useState<VersionDetail | null>(null);
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
@@ -67,7 +109,7 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells } as never, snapshot: { rows: [], hidden: NO_HIDDEN } };
+      const body = { period, data: { cells, sources } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setEditing(null);
@@ -90,12 +132,17 @@ export default function SheetReportPage({
     setYear(y);
     setMonth(m);
     setDrafts((d) => ({ ...d, [v.period]: cellsOf(v.data) }));
+    setSourcesState(sourcesOf(v.data));
+    setSnapshotBound(boundOf(v));
+    setLive(false);
     setEditing(v);
     setScreen("edit");
   };
   const cancelEdit = () => {
     if (editing) setDrafts(({ [editing.period]: _x, ...rest }) => rest);
     const was = editing;
+    setSourcesState(loadSources());
+    setLive(true);
     setEditing(null);
     if (was) {
       setViewing(was);
@@ -103,6 +150,8 @@ export default function SheetReportPage({
     } else setScreen("edit");
   };
   const openOriginal = () => {
+    setSourcesState(loadSources());
+    setLive(true);
     setEditing(null);
     setScreen("edit");
   };
@@ -142,10 +191,14 @@ export default function SheetReportPage({
   const years = [now.getFullYear() - 2, now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
   const select = "h-8 rounded border bg-white px-2 text-sm";
   const failed = model.isError || saved.isError;
+  const effective = { ...bound, ...cells };
+  const autoKeys = new Set(Object.keys(bound).filter((k) => !(k in cells)));
 
   if (screen === "view" && viewing) {
     const [vy, vm] = viewing.period.split("-").map(Number);
-    const vCells = cellsOf(viewing.data);
+    const vBound = boundOf(viewing);
+    const vCells = { ...vBound, ...cellsOf(viewing.data) };
+    const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -162,7 +215,7 @@ export default function SheetReportPage({
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
-        <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     );
   }
@@ -207,7 +260,7 @@ export default function SheetReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={!ready} onClick={() => model.data && void exportSheet(model.data, cells, year, month, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => model.data && void exportSheet(model.data, effective, year, month, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
@@ -217,7 +270,23 @@ export default function SheetReportPage({
         Muốn tính nhanh có thể gõ phép tính bắt đầu bằng dấu = (ví dụ =37+69+504). Chữ <b>THÁNG … NĂM …</b> theo ô Tháng / Năm ở trên.
         {failed && <span className="text-red-600"> Không tải được dữ liệu.</span>}
       </div>
-      <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={cells} year={year} month={month} showHidden={showHidden} onChange={change} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+      {model.data && (
+        <SheetSourcesPanel
+          model={model.data}
+          config={sources}
+          onChange={changeSources}
+          options={sheetData.data?.options ?? { units: [], products: [], excavators: [] }}
+          ids={sourceOpts.data}
+          loading={sheetData.isFetching && live}
+        />
+      )}
+      {!live && editing && (
+        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600">
+          Đang dùng số tự động đã chụp lúc lưu bản này.
+          <button type="button" className="rounded border border-blue-600 px-2 py-0.5 text-blue-700 hover:bg-blue-50" onClick={() => setLive(true)}>Lấy lại số mới nhất</button>
+        </div>
+      )}
+      <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
     </div>
   );
 }

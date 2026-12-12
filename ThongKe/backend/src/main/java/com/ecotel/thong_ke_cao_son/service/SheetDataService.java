@@ -1,0 +1,127 @@
+package com.ecotel.thong_ke_cao_son.service;
+
+import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
+import com.ecotel.thong_ke_cao_son.service.production.ProductionKeys;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.Function;
+
+/**
+ * Số liệu tự động cho báo cáo dạng bảng tính (2026-12-12): mỗi "nguồn" = một chỉ tiêu (số chuyến, m3, tấn, Tkm…) của KẾT QUẢ TÍNH SẢN LƯỢNG
+ * cộng theo NGÀY, qua bộ lọc người dùng tự chọn (PXVT, Đất/Than, SPNT, nơi nhận / dỡ tải, khu vực xúc, chủng loại hàng, máy xúc).
+ *
+ * <p>Một truy vấn duy nhất gộp theo ngày × các chiều lọc ở CSDL (mỗi chuyến lấy kết quả tính mới nhất, bỏ chuyến nháp), sau đó từng nguồn
+ * lọc + cộng trong bộ nhớ trên các dòng đã gộp — số dòng tối đa bằng số chuyến của tháng, không phụ thuộc số nguồn khai.
+ */
+@Service
+@RequiredArgsConstructor
+public class SheetDataService {
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    /** Bộ lọc của một nguồn — danh sách rỗng/null = không lọc theo chiều đó. */
+    public record Filters(List<String> units, List<String> classes, List<String> products, List<Long> loadingIds, List<Long> unloadingIds,
+                          List<Long> areaIds, List<Long> cargoIds, List<String> excavators) {}
+
+    public record Source(String id, String measure, Filters filters) {}
+
+    public record Request(LocalDate from, LocalDate to, List<Source> sources) {}
+
+    /** Giá trị có trong tháng, để dựng ô chọn bộ lọc. */
+    public record Options(List<String> units, List<String> products, List<String> excavators) {}
+
+    /** values: mã nguồn → (ngày trong tháng → số). Ngày không có chuyến thì không có mục. */
+    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options) {}
+
+    /** Một dòng đã gộp theo ngày × chiều lọc. */
+    record Line(LocalDate date, String unit, String product, String cls, Long loadingId, Long unloadingId, Long areaId, Long cargoId, String excavator,
+                BigDecimal[] sums) {}
+
+    /** Tên chỉ tiêu → vị trí trong mảng cộng (đồng thời là thứ tự cột SELECT). */
+    static final List<String> MEASURES = List.of("trips", "totalM3", "totalTon", "totalTkm", "surveyM3", "surveyTon", "surveyTkm", "fuelCurrentNorm", "fuelBase");
+
+    static final String SQL = """
+            SELECT pr.production_date AS day, d.code AS unit, pr.acceptance_product AS product, t.loading_point_id AS loading_id,
+                   t.unloading_point_id AS unloading_id, t.excavation_area_id AS area_id, t.cargo_type_id AS cargo_id, ex.code AS excavator,
+                   COALESCE(SUM(t.trip_count), 0) AS m0, SUM(pr.total_m3) AS m1, SUM(pr.total_ton) AS m2, SUM(pr.total_tkm) AS m3,
+                   SUM(pr.survey_m3) AS m4, SUM(pr.survey_ton) AS m5, SUM(pr.survey_tkm) AS m6,
+                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8
+            FROM (SELECT DISTINCT ON (transport_trip_id) *
+                  FROM production_results
+                  WHERE production_date BETWEEN :from AND :to
+                  ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC) pr
+            JOIN transport_report_trips t ON t.id = pr.transport_trip_id AND t.status <> 'DRAFT'
+            JOIN transport_reports tr ON tr.id = t.transport_report_id
+            LEFT JOIN devices v ON v.id = tr.vehicle_id
+            LEFT JOIN departments d ON d.id = v.department_id
+            LEFT JOIN devices ex ON ex.id = t.excavator_device_id
+            GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code
+            """;
+
+    private static boolean in(List<?> allowed, Object v) {
+        return allowed == null || allowed.isEmpty() || (v != null && allowed.contains(v));
+    }
+
+    /** Dòng có qua bộ lọc không. Giá trị thiếu (null) chỉ qua khi chiều đó không lọc. */
+    static boolean matches(Filters f, Line l) {
+        if (f == null) return true;
+        return in(f.units(), l.unit()) && in(f.classes(), l.cls()) && in(f.products(), l.product()) && in(f.loadingIds(), l.loadingId())
+                && in(f.unloadingIds(), l.unloadingId()) && in(f.areaIds(), l.areaId()) && in(f.cargoIds(), l.cargoId()) && in(f.excavators(), l.excavator());
+    }
+
+    /** Cộng từng nguồn theo ngày trong tháng. */
+    static Map<String, Map<Integer, BigDecimal>> aggregate(List<Line> lines, List<Source> sources) {
+        Map<String, Map<Integer, BigDecimal>> out = new LinkedHashMap<>();
+        for (Source s : sources) {
+            int idx = MEASURES.indexOf(s.measure());
+            if (idx < 0) throw new BadRequestException("Chỉ tiêu không hợp lệ: " + s.measure());
+            Map<Integer, BigDecimal> perDay = new TreeMap<>();
+            for (Line l : lines) {
+                if (l.sums()[idx] == null || !matches(s.filters(), l)) continue;
+                perDay.merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
+            }
+            out.put(s.id(), perDay);
+        }
+        return out;
+    }
+
+    static Options optionsOf(List<Line> lines) {
+        Function<Function<Line, String>, List<String>> distinct = f -> {
+            TreeSet<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            for (Line l : lines) if (f.apply(l) != null && !f.apply(l).isBlank()) set.add(f.apply(l));
+            return new ArrayList<>(set);
+        };
+        return new Options(distinct.apply(Line::unit), distinct.apply(Line::product), distinct.apply(Line::excavator));
+    }
+
+    @Transactional(readOnly = true)
+    public Response compute(Request req) {
+        if (req.from() == null || req.to() == null || req.to().isBefore(req.from()) || req.from().plusDays(62).isBefore(req.to()))
+            throw new BadRequestException("Khoảng ngày không hợp lệ (tối đa 2 tháng).");
+        List<Source> sources = req.sources() == null ? List.of() : req.sources();
+        if (sources.size() > 400) throw new BadRequestException("Quá nhiều nguồn số liệu.");
+        var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
+        List<Line> lines = jdbc.query(SQL, params, (rs, i) -> {
+            BigDecimal[] sums = new BigDecimal[MEASURES.size()];
+            for (int k = 0; k < sums.length; k++) sums[k] = rs.getBigDecimal("m" + k);
+            String product = rs.getString("product");
+            return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), product, ProductionPivotService.classLabel(product),
+                    (Long) rs.getObject("loading_id"), (Long) rs.getObject("unloading_id"), (Long) rs.getObject("area_id"), (Long) rs.getObject("cargo_id"),
+                    rs.getString("excavator"), sums);
+        });
+        return new Response(aggregate(lines, sources), optionsOf(lines));
+    }
+}

@@ -60,6 +60,11 @@ export interface SourceOption {
   code: string | null;
   name: string | null;
 }
+export interface SheetDataResult {
+  values: Record<string, Record<string, number>>;
+  options: { units: string[]; products: string[]; excavators: string[] };
+}
+
 export interface SourceOptions {
   cargoTypes: SourceOption[];
   loadingPoints: SourceOption[];
@@ -137,6 +142,12 @@ export const conveyorService = {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
     return unwrap<PivotRow[]>(await api.get(`${BASE}/san-luong/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
+  },
+  /** Số liệu tự động cho báo cáo bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày trong tháng (máy chủ chỉ ĐỌC) */
+  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown }[]): Promise<SheetDataResult> => {
+    const last = new Date(year, month, 0).getDate();
+    const mm = String(month).padStart(2, "0");
+    return unwrap<SheetDataResult>(await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources }));
   },
   sourceOptions: async (): Promise<SourceOptions> => unwrap<SourceOptions>(await api.get(`${BASE}/bang-tai/source-options`)),
   /** key: "bang-tai" hoặc "head-<id>" */

@@ -37,11 +37,13 @@ interface Props {
   readOnly?: boolean;
   /** true: hiện cả các cột mà file mẫu đang ẩn */
   showHidden?: boolean;
+  /** ô có số điền tự động (chưa bị gõ đè) — tô nền xanh */
+  boundKeys?: ReadonlySet<string>;
   onChange?: (key: string, value: string | number) => void;
 }
 
 /** Bảng tính hiển thị đúng bố cục sheet mẫu; bấm ô để nhập, ô công thức tự tính lại. */
-function SheetGrid({ model, overrides, year, month, readOnly, showHidden, onChange }: Props) {
+function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange }: Props) {
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
@@ -94,6 +96,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, onChan
                 const v = get(r, c);
                 const css = cellCss(model, rec?.[2] ?? 0, isInput && !readOnly);
                 if (typeof v === "number" && !css.textAlign) css.textAlign = "right";
+                const auto = boundKeys?.has(keyOf(r, c)) ?? false;
+                if (auto && !editing) css.background = "#e8f7ee";
                 // chữ dài tràn sang ô trống bên phải như Excel (chỉ khi các ô kế tiếp đều trống)
                 if (typeof v === "string" && !editing && css.whiteSpace === "nowrap" && (!css.textAlign || css.textAlign === "left")) {
                   const wide = (sp?.[1] ?? 1) - 1;
@@ -106,7 +110,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, onChan
                   if (free) css.overflow = "visible";
                 }
                 return (
-                  <td key={c} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} onClick={() => !editing && startEdit(r, c)} data-r={r} data-c={c}>
+                  <td key={c} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(r, c)} data-r={r} data-c={c}>
                     {editing ? (
                       <input
                         autoFocus

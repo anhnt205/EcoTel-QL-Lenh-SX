@@ -6,6 +6,7 @@ import com.ecotel.thong_ke_cao_son.security.AppUserDetails;
 import com.ecotel.thong_ke_cao_son.service.ProductionPivotService;
 import com.ecotel.thong_ke_cao_son.service.ReportDocumentService;
 import com.ecotel.thong_ke_cao_son.service.ReportVersionService;
+import com.ecotel.thong_ke_cao_son.service.SheetDataService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -26,6 +27,7 @@ public class ReportDocumentController {
     private final ReportDocumentService service;
     private final ReportVersionService versions;
     private final ProductionPivotService pivot;
+    private final SheetDataService sheetData;
 
     /** Thân yêu cầu lưu phiên bản: tháng (chỉ khi tạo), chữ + người ký, ảnh chụp số liệu + bộ lọc. */
     public record VersionRequest(String period, Map<String, Object> data, Map<String, Object> snapshot) {}
@@ -62,6 +64,16 @@ public class ReportDocumentController {
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
         return ApiResponse.success(pivot.rows(from, to));
+    }
+
+    /**
+     * Số liệu tự động cho báo cáo dạng bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày. Chỉ ĐỌC dù dùng POST (thân yêu cầu có thể dài),
+     * nên đòi quyền xem (r) chứ không phải thêm (c).
+     */
+    @PostMapping("/sheet-data")
+    @RequirePermission(resource = "report-heads", action = "r")
+    public ApiResponse<SheetDataService.Response> sheetData(@RequestBody SheetDataService.Request request) {
+        return ApiResponse.success(sheetData.compute(request));
     }
 
     /** Danh sách để người dùng chọn Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc của báo cáo Băng tải. */
