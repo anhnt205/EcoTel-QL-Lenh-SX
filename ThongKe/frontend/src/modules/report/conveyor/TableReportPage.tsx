@@ -23,7 +23,7 @@ export interface TableReportSpec<R, S> {
   filters: (sheet: S, hidden: ConveyorHidden, change: (patch: Partial<ConveyorHidden>) => void) => ReactNode;
   Paper: ComponentType<{ doc: ConveyorDoc; sheet: S; year: number; month: number; loading: boolean; onFocusField: (id: string) => void; activeField?: string | null }>;
   exportExcel: (sheet: S, doc: ConveyorDoc, year: number, month: number) => Promise<void>;
-  extraForm?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void) => ReactNode;
+  extraForm?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void, sheet: S) => ReactNode;
   /** true: không chọn chủng loại hàng = mọi loại (mặc định của báo cáo Băng tải là DaBunKe) */
   cargoAllByDefault?: boolean;
   /** true: báo cáo không lấy từ chuyến Vận tải nên không có các ô chọn nguồn (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải) */
@@ -367,7 +367,7 @@ export default function TableReportPage<R, S>({
           }}
           onBlurCapture={() => setActive(null)}
           className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
-          {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extra={spec.extraForm?.(doc, edit)} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
+          {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extra={spec.extraForm?.(doc, edit, sheet)} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
         <div className="min-w-0 rounded-lg">
           <spec.Paper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} activeField={active} onFocusField={focusField} />

@@ -3,6 +3,7 @@ import type { ConveyorDoc, ConveyorHidden, ConveyorRow, SeamMerge } from "./conv
 import type { OutRow } from "./outLogic";
 import type { MatrixRow } from "./matrixLogic";
 import type { PivotRow } from "./pivotLogic";
+import type { TargetRow } from "./chiTieuLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -148,6 +149,12 @@ export const conveyorService = {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
     return unwrap<SheetDataResult>(await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources }));
+  },
+  /** Báo cáo "Các chỉ tiêu khối lượng thực hiện": dòng gộp theo đơn vị xúc × PXVT × SPNT × nơi nhận / dỡ tải × khu vực × chủng loại hàng */
+  targetRows: async (year: number, month: number): Promise<TargetRow[]> => {
+    const last = new Date(year, month, 0).getDate();
+    const mm = String(month).padStart(2, "0");
+    return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
   },
   sourceOptions: async (): Promise<SourceOptions> => unwrap<SourceOptions>(await api.get(`${BASE}/bang-tai/source-options`)),
   /** key: "bang-tai" hoặc "head-<id>" */

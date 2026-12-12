@@ -1,0 +1,50 @@
+import type { ReactNode } from "react";
+import ListFilter from "./ListFilter";
+import ChiTieuPaper from "./ChiTieuPaper";
+import ChiTieuRulesForm from "./ChiTieuRulesForm";
+import { exportChiTieu } from "./chiTieuExcel";
+import { buildChiTieuSheet, defaultChiTieuDoc, type ChiTieuSheet, type TargetRow } from "./chiTieuLogic";
+import { conveyorService } from "./conveyorService";
+import TableReportPage, { type TableReportSpec } from "./TableReportPage";
+import type { ReportCommand } from "./ConveyorReportPage";
+
+/**
+ * Báo cáo "Các chỉ tiêu khối lượng thực hiện" (2026-12-12, file Biên bản nghiệm thu CTPX): khung chung TableReportPage; số liệu = kết quả tính sản lượng
+ * của tháng, mỗi dòng có quy tắc lấy số riêng (sửa ở khung trái) và có thể lọc chung bằng các ô phía trên.
+ */
+const opts = (values: string[], empty: string) => values.map((v) => ({ value: v, label: v || empty }));
+
+const spec: TableReportSpec<TargetRow, ChiTieuSheet> = {
+  hideSource: true,
+  defaultDoc: defaultChiTieuDoc,
+  param: (doc) => doc.rules,
+  fetchRows: (year, month) => conveyorService.targetRows(year, month),
+  build: (rows, hidden, rules) => buildChiTieuSheet(rows, hidden, rules),
+  pendingOf: (s) => s.pending,
+  hiddenCount: (s, h) =>
+    h.areas.filter((a) => s.options.areas.includes(a)).length +
+    (h.cargos ?? []).filter((a) => s.options.cargos.includes(a)).length +
+    h.floors.filter((a) => s.options.loadings.includes(a)).length +
+    h.excavators.filter((a) => s.options.unloadings.includes(a)).length,
+  filters: (s, h, change) => (
+    <>
+      <ListFilter title="Khu vực xúc" options={opts(s.options.areas, "(chưa có khu vực)")} hidden={h.areas} onChange={(areas) => change({ areas })} />
+      <ListFilter title="Chủng loại hàng" options={opts(s.options.cargos, "(chưa có chủng loại)")} hidden={h.cargos ?? []} onChange={(cargos) => change({ cargos })} />
+      <ListFilter title="Nơi nhận tải" options={opts(s.options.loadings, "(chưa có nơi nhận tải)")} hidden={h.floors} onChange={(floors) => change({ floors })} />
+      <ListFilter title="Nơi dỡ tải" options={opts(s.options.unloadings, "(chưa có nơi dỡ tải)")} hidden={h.excavators} onChange={(excavators) => change({ excavators })} />
+    </>
+  ),
+  extraForm: (doc, edit, sheet) => <ChiTieuRulesForm doc={doc} edit={edit} sheet={sheet} />,
+  Paper: ChiTieuPaper,
+  exportExcel: exportChiTieu,
+  note: (
+    <>
+      Số liệu: cộng từ <b>kết quả tính sản lượng</b> của tháng (cùng số với màn Báo cáo thống kê); bốc xúc chia theo <b>đơn vị của máy xúc</b>, vận chuyển chia theo <b>PXVT của xe</b>.
+      Mỗi dòng có quy tắc riêng — sửa ở khung <b>Quy tắc lấy số liệu</b> bên trái; các ô lọc phía trên áp cho cả bảng. Cung độ = Tkm ÷ tấn. Đơn vị ngoài các cột của mẫu được gom vào cột "Khác".{" "}
+    </>
+  ),
+};
+
+export default function ChiTieuReportPage(props: { name: string; reportKey: string; leading?: ReactNode; command?: ReportCommand | null; onSaved?: () => void; onActiveVersion?: (id: number | null) => void }) {
+  return <TableReportPage {...props} spec={spec} />;
+}

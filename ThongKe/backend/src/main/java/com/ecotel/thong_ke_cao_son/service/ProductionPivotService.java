@@ -64,6 +64,42 @@ public class ProductionPivotService {
             ORDER BY d.code, lp.name
             """;
 
+    /**
+     * Báo cáo "Các chỉ tiêu khối lượng thực hiện" (2026-12-12, file Biên bản nghiệm thu CTPX): số chuyến, m3, tấn, Tkm của kết quả tính sản lượng, gộp theo
+     * đơn vị xúc (phòng ban của máy xúc) × PXVT (phòng ban của xe) × SPNT × nơi nhận tải × nơi dỡ tải × khu vực xúc × chủng loại hàng. Quy tắc từng dòng
+     * của báo cáo (đất PA, đổ băng tải…) áp ở trình duyệt trên các dòng gộp này, nên người dùng đổi quy tắc không cần hỏi lại máy chủ.
+     */
+    public record TargetRow(String excavatorUnit, String vehicleUnit, String acceptanceProduct, String loadingPoint, String unloadingPoint, String area,
+                            String cargo, long trips, BigDecimal totalM3, BigDecimal totalTon, BigDecimal totalTkm) {}
+
+    static final String TARGET_SQL = """
+            SELECT ed.code AS exc_unit, vd.code AS veh_unit, pr.acceptance_product AS product, lp.name AS loading, up.name AS unloading, ea.code AS area, ct.code AS cargo,
+                   COALESCE(SUM(t.trip_count), 0) AS trips, SUM(pr.total_m3) AS m3, SUM(pr.total_ton) AS ton, SUM(pr.total_tkm) AS tkm
+            FROM (SELECT DISTINCT ON (transport_trip_id) *
+                  FROM production_results
+                  WHERE production_date BETWEEN :from AND :to
+                  ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC) pr
+            JOIN transport_report_trips t ON t.id = pr.transport_trip_id AND t.status <> 'DRAFT'
+            JOIN transport_reports tr ON tr.id = t.transport_report_id
+            JOIN receiving_points lp ON lp.id = t.loading_point_id
+            LEFT JOIN unloading_points up ON up.id = t.unloading_point_id
+            LEFT JOIN excavation_areas ea ON ea.id = t.excavation_area_id
+            LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
+            LEFT JOIN devices v ON v.id = tr.vehicle_id
+            LEFT JOIN departments vd ON vd.id = v.department_id
+            LEFT JOIN devices ex ON ex.id = t.excavator_device_id
+            LEFT JOIN departments ed ON ed.id = ex.department_id
+            GROUP BY ed.code, vd.code, pr.acceptance_product, lp.name, up.name, ea.code, ct.code
+            ORDER BY ed.code, vd.code, lp.name
+            """;
+
+    @Transactional(readOnly = true)
+    public List<TargetRow> targets(LocalDate from, LocalDate to) {
+        var params = new MapSqlParameterSource().addValue("from", from).addValue("to", to);
+        return jdbc.query(TARGET_SQL, params, (rs, i) -> new TargetRow(rs.getString("exc_unit"), rs.getString("veh_unit"), rs.getString("product"), rs.getString("loading"),
+                rs.getString("unloading"), rs.getString("area"), rs.getString("cargo"), rs.getLong("trips"), rs.getBigDecimal("m3"), rs.getBigDecimal("ton"), rs.getBigDecimal("tkm")));
+    }
+
     /** "Đất" / "Than" theo chữ đầu của Sản phẩm nghiệm thu (cùng quy tắc tính sản lượng). */
     static String classLabel(String acceptanceProduct) {
         return ProductionKeys.CLASS_EARTH.equals(ProductionKeys.classify(acceptanceProduct)) ? "Đất" : "Than";

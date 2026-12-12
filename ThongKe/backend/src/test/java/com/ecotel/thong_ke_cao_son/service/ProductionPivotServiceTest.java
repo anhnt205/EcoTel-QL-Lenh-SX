@@ -16,6 +16,15 @@ class ProductionPivotServiceTest {
     }
 
     @Test
+    void truyVanChiTieuGopTheoDonViXucVaPxvtVaBoChuyenNhap() {
+        String sql = ProductionPivotService.TARGET_SQL;
+        assertTrue(sql.contains("DISTINCT ON (transport_trip_id)"));
+        assertTrue(sql.contains("t.status <> 'DRAFT'"));
+        assertTrue(sql.contains("JOIN departments ed ON ed.id = ex.department_id") || sql.contains("LEFT JOIN departments ed ON ed.id = ex.department_id"));
+        assertTrue(sql.contains("LEFT JOIN departments vd ON vd.id = v.department_id"));
+    }
+
+    @Test
     void truyVanLayKetQuaMoiNhatMoiChuyenVaBoChuyenNhap() {
         String sql = ProductionPivotService.SQL;
         assertTrue(sql.contains("DISTINCT ON (transport_trip_id)"));

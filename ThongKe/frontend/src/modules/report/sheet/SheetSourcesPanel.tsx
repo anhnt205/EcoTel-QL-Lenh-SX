@@ -13,7 +13,7 @@ export interface DimensionOptions {
 }
 
 /** Ô lọc "chọn những giá trị lấy vào": danh sách đã chọn rỗng = lấy tất cả. Dùng lại ListFilter (nó lưu phần BỎ CHỌN). */
-function Pick<T extends string | number>({ title, options, selected, onChange }: { title: string; options: { value: T; label: string }[]; selected: T[]; onChange: (v: T[]) => void }) {
+export function Pick<T extends string | number>({ title, options, selected, onChange }: { title: string; options: { value: T; label: string }[]; selected: T[]; onChange: (v: T[]) => void }) {
   const all = options.map((o) => String(o.value));
   const hidden = selected.length ? all.filter((v) => !selected.map(String).includes(v)) : [];
   return (

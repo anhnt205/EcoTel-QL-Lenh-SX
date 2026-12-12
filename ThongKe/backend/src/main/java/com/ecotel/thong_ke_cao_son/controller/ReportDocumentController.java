@@ -22,7 +22,7 @@ import java.util.Map;
 public class ReportDocumentController {
 
     /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
-    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|head-[0-9]{1,18}}";
+    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|chi-tieu|head-[0-9]{1,18}}";
 
     private final ReportDocumentService service;
     private final ReportVersionService versions;
@@ -64,6 +64,14 @@ public class ReportDocumentController {
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
         return ApiResponse.success(pivot.rows(from, to));
+    }
+
+    /** Báo cáo "Các chỉ tiêu khối lượng thực hiện": dòng gộp theo đơn vị xúc × PXVT × SPNT × nơi nhận / dỡ tải × khu vực × chủng loại hàng, trong khoảng ngày. */
+    @GetMapping("/chi-tieu/rows")
+    public ApiResponse<List<ProductionPivotService.TargetRow>> targetRows(
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ApiResponse.success(pivot.targets(from, to));
     }
 
     /**

@@ -173,6 +173,8 @@ export interface ConveyorDoc {
   outTon: string;
   /** thể trọng bình quân (tấn/m³) — chỉ báo cáo "Đá xúc ra khỏi bunke" dùng */
   density?: string;
+  /** quy tắc lấy số liệu từng dòng — chỉ báo cáo "Các chỉ tiêu khối lượng thực hiện" dùng */
+  rules?: Record<string, unknown>;
 }
 
 /** Chữ mặc định ghi THẲNG tháng/năm đang xem (2026-12-12: không dùng cú pháp {thang}/{nam} nữa — người dùng gõ thẳng vào ô). */
@@ -236,6 +238,8 @@ export function normalizeDoc(raw: Partial<ConveyorDoc> | null | undefined, fromO
     outM3: fromOtherMonth ? "" : (r.outM3 ?? ""),
     outTon: fromOtherMonth ? "" : (r.outTon ?? ""),
     density: r.density ?? base.density,
+    // chỉ ghi khi có — để bản lưu của các báo cáo khác không đổi (chống trùng phiên bản)
+    ...((r.rules ?? base.rules) ? { rules: r.rules ?? base.rules } : {}),
   };
 }
 
