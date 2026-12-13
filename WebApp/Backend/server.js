@@ -41,6 +41,7 @@ const AnalysicRoutes = require("./routes/analysic.routes");
 const SettingRoutes = require("./routes/setting.routes");
 const CatalogSyncRoutes = require("./routes/catalogSync.routes");
 const PermissionRoutes = require("./routes/permission.routes");
+const QltsRoutes = require("./routes/qlts.routes");
 const { enforceWrites, enforceRead, permissionFieldsGuard } = require("./middleware/permission");
 const {
   lockCatalogWrites,
@@ -200,6 +201,8 @@ app.use("/api/analysics", AnalysicRoutes);
 app.use("/api/settings", SettingRoutes);
 app.use("/api/catalog-sync", CatalogSyncRoutes);
 app.use("/api/permissions", PermissionRoutes);
+// Liên thông với Quản lý tài sản: chỉ đọc, khóa dịch vụ QLTS_SERVICE_KEY (không dùng đăng nhập người dùng)
+app.use("/api/qlts", QltsRoutes);
 
 let lastCpuInfo = os.cpus();
 
