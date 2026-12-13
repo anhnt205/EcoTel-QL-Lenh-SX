@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, Plus, Trash2 } from "lucide-react";
 import { conveyorService } from "./conveyorService";
 import { Pick } from "../sheet/SheetSourcesPanel";
 import { BY_LABEL, colConds, colKeys, isTripBy, TRIP_BY_LABEL, DEFAULT_LAYOUT, matchKey, mergeLayout, ruleConds, TOP_LABEL, type By, type Cond, type ChiTieuSheet, type ColDef, type ColGroup, type Kind, type Layout, type Measure, type PaMode, type RowDef, type RowRule, type TopCol, type TopKind, type UnloadMode } from "./chiTieuLogic";
@@ -80,6 +80,53 @@ function example(sheet: ChiTieuSheet, kind: 0 | 1): string {
 }
 
 /** Sửa CẤU TRÚC bảng: nhóm cột, cột trong nhóm, dòng (đề mục / số liệu / cộng / tỉ số) và quy tắc lấy số của từng dòng. */
+/** Kéo thả đổi thứ tự trong danh sách: tay nắm (GripVertical) để kéo, cả khối là vùng thả. */
+function useReorder() {
+  const [drag, setDrag] = useState<{ list: string; from: number } | null>(null);
+  const [over, setOver] = useState<{ list: string; index: number } | null>(null);
+  const end = () => { setDrag(null); setOver(null); };
+  const handle = (list: string, index: number) => ({
+    draggable: true,
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      setDrag({ list, from: index });
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", `${list}:${index}`);
+      const box = e.currentTarget.closest("[data-reorder]");
+      if (box) e.dataTransfer.setDragImage(box, 12, 12);
+    },
+    onDragEnd: end,
+  });
+  const zone = (list: string, index: number, onMove: (from: number, to: number) => void) => ({
+    "data-reorder": "",
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (drag?.list !== list) return;
+      e.preventDefault();
+      if (over?.list !== list || over.index !== index) setOver({ list, index });
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      if (drag?.list !== list) return;
+      e.preventDefault();
+      if (drag.from !== index) onMove(drag.from, index);
+      end();
+    },
+  });
+  /** gạch xanh ở vị trí sẽ thả: trên khối đích khi kéo lên, dưới khối đích khi kéo xuống */
+  const mark = (list: string, index: number) =>
+    drag && over?.list === list && over.index === index && drag.from !== index ? (drag.from > index ? "shadow-[0_-2px_0_0_#2563eb]" : "shadow-[0_2px_0_0_#2563eb]") : "";
+  return { handle, zone, mark, dragging: (list: string, index: number) => drag?.list === list && drag.from === index };
+}
+const Grip = ({ props, title }: { props: object; title: string }) => (
+  <span {...props} title={title} aria-label={title} role="button" className="cursor-grab touch-none rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 active:cursor-grabbing">
+    <GripVertical className="h-4 w-4" />
+  </span>
+);
+const reorder = <T,>(list: T[], from: number, to: number): T[] => {
+  const next = [...list];
+  const [it] = next.splice(from, 1);
+  next.splice(to, 0, it);
+  return next;
+};
+
 /** Danh sách bộ lọc: mỗi hàng chọn danh mục / trường lọc của bảng Báo chuyến bằng combo rồi chọn giá trị. Dùng cho cả dòng và cột. */
 function CondList({ conds, onChange, optionsFor, title, testId }: { conds: Cond[]; onChange: (next: Cond[]) => void; optionsFor: (by: By) => { value: string; label: string }[]; title: string; testId: string }) {
   return (
@@ -151,13 +198,6 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
   const setRow = (id: string, patch: Partial<RowDef>) => save({ ...layout, rows: layout.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const setRule = (id: string, patch: Partial<RowRule>) => setRow(id, { rule: { ...(layout.rows.find((r) => r.id === id)?.rule ?? noRule()), ...patch } });
   const setTop = (id: string, patch: Partial<TopCol>) => save({ ...layout, cols: layout.cols.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
-  const moveTop = (i: number, d: -1 | 1) => {
-    const cols = [...layout.cols];
-    const j = i + d;
-    if (j < 0 || j >= cols.length) return;
-    [cols[i], cols[j]] = [cols[j], cols[i]];
-    save({ ...layout, cols });
-  };
   const removeTop = (c: TopCol) =>
     c.kind === "group" ? save({ ...layout, groups: layout.groups.filter((g) => g.id !== c.group) }) : save({ ...layout, cols: layout.cols.filter((x) => x.id !== c.id) });
   const addTop = (kind: Exclude<TopKind, "group">) => {
@@ -173,15 +213,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
     const gid = newId("g");
     save({ ...layout, cols: [...layout.cols, { id: newId("t"), kind: "group", label: "", group: gid }], groups: [{ id: gid, label: "Số liệu", by: "exc", other: false, cols: [col] }] });
   };
+  const dnd = useReorder();
   const textCols = layout.cols.filter((c) => c.kind === "text");
   const calcCols = layout.cols.filter((c) => c.kind === "total" || c.kind === "formula");
-  const move = (i: number, d: -1 | 1) => {
-    const rows = [...layout.rows];
-    const j = i + d;
-    if (j < 0 || j >= rows.length) return;
-    [rows[i], rows[j]] = [rows[j], rows[i]];
-    save({ ...layout, rows });
-  };
   const removeRow = (id: string) => save({ ...layout, rows: layout.rows.filter((r) => r.id !== id).map((r) => (r.of ? { ...r, of: r.of.filter((x) => x !== id) } : r)) });
   const firstGroup = layout.groups[0]?.id ?? "";
 
@@ -221,8 +255,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
         <summary className="cursor-pointer text-xs font-bold text-slate-700">{st1 ? `Các cột của tờ, từ trái sang phải (${layout.cols.length})` : "Cột tính toán (Tổng cộng, Công thức)"}</summary>
         <div className="mt-1 space-y-1" data-testid="top-cols">
           {layout.cols.map((c, i) => (st1 || c.kind === "total" || c.kind === "formula") && (
-            <div key={c.id} data-testid={`top-${c.id}`}>
+            <div key={c.id} data-testid={`top-${c.id}`} {...(st1 ? dnd.zone("top", i, (a, b) => save({ ...layout, cols: reorder(layout.cols, a, b) })) : {})} className={`rounded ${dnd.mark("top", i)} ${dnd.dragging("top", i) ? "opacity-40" : ""}`}>
             <div className="flex items-center gap-1">
+              {st1 && <Grip props={dnd.handle("top", i)} title="Kéo để đổi vị trí cột" />}
               <span className="w-24 shrink-0 truncate text-[11px] text-slate-500" title={TOP_LABEL[c.kind]}>{TOP_LABEL[c.kind]}</span>
               {c.kind === "group" ? (
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold">{layout.groups.find((g) => g.id === c.group)?.label} <span className="font-normal text-gray-400">(sửa ở khung bên dưới)</span></span>
@@ -231,8 +266,8 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
               ) : (
                 <input className={`${input} min-w-0 flex-1`} aria-label="Tiêu đề cột" value={c.label} onChange={(e) => setTop(c.id, { label: e.target.value })} />
               )}
-              {st1 && <button type="button" title="Sang trái" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>}
-              {st1 && <button type="button" title="Sang phải" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>}
+              
+              
               {st1 && <button type="button" title="Bỏ cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeTop(c)}><Trash2 className="h-3.5 w-3.5" /></button>}
             </div>
             {st2 && (c.kind === "total" || c.kind === "formula") && (
@@ -303,8 +338,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
                   <Trash2 className="h-4 w-4" />
                 </button>}
               </div>
-              {g.cols.map((c) => (
-                <div key={c.id} className={st2 ? "space-y-1 rounded border border-slate-200 bg-white p-1.5" : "flex items-center gap-1"} data-testid={`col-${c.id}`}>
+              {g.cols.map((c, ci) => (
+                <div key={c.id} {...(st1 ? dnd.zone(`col-${g.id}`, ci, (a, b) => setGroup(g.id, { cols: reorder(g.cols, a, b) })) : {})} className={`${dnd.mark(`col-${g.id}`, ci)} ${dnd.dragging(`col-${g.id}`, ci) ? "opacity-40" : ""} ${st2 ? "space-y-1 rounded border border-slate-200 bg-white p-1.5" : "flex items-center gap-1"}`} data-testid={`col-${c.id}`}>
+                  {st1 && <Grip props={dnd.handle(`col-${g.id}`, ci)} title="Kéo để đổi vị trí cột" />}
                   {st1 ? <input className={`${input} min-w-0 flex-1`} aria-label="Tên cột" value={c.label} onChange={(e) => setCol(g.id, c.id, { label: e.target.value, ...(c.match.trim() ? {} : { match: c.label }) })} /> : <span className={st2 ? "block text-xs font-semibold" : "w-20 shrink-0 truncate text-xs font-semibold"} title={c.label}>{st2 ? `Cột "${c.label}" lấy dữ liệu từ:` : c.label}</span>}
                   {st2 && (
                     <label className="flex items-center gap-1 text-xs">
@@ -365,8 +401,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
             const setCondList = (next: Cond[]) => setRule(r.id, { products: [], unloadings: [], cargos: [], areas: [], conds: next });
             if (st2 && r.kind === "section") return null;
             return (
-              <details key={r.id} className="rounded border border-slate-200 bg-slate-50 px-2 py-1" data-testid={`row-${r.id}`}>
-                <summary className={`cursor-pointer text-xs ${r.kind === "section" || r.level === 0 ? "font-bold" : ""} ${rl.off ? "text-gray-400 line-through" : "text-slate-700"}`} style={{ paddingLeft: r.level * 10 }}>
+              <details key={r.id} {...(st1 ? dnd.zone("row", i, (a, b) => save({ ...layout, rows: reorder(layout.rows, a, b) })) : {})} className={`rounded border border-slate-200 bg-slate-50 px-2 py-1 ${dnd.mark("row", i)} ${dnd.dragging("row", i) ? "opacity-40" : ""}`} data-testid={`row-${r.id}`}>
+                <summary className={`cursor-pointer text-xs ${r.kind === "section" || r.level === 0 ? "font-bold" : ""} ${rl.off ? "text-gray-400 line-through" : "text-slate-700"}`} style={{ paddingLeft: r.level * 16 }}>
+                  {st1 && <Grip props={dnd.handle("row", i)} title="Kéo để đổi vị trí dòng" />}
                   {r.tt ? `${r.tt}. ` : ""}{r.label || "(chưa đặt tên)"} <span className="font-normal text-gray-400">· {r.kind === "section" ? "đề mục" : r.kind === "data" ? MEASURE_LABEL[r.measure ?? "m3"] : r.kind === "sum" ? "cộng" : "tỉ số"}</span>
                 </summary>
                 <div className="mt-1 space-y-1 pb-1">
@@ -389,13 +426,13 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
                       </select>
                     )}
                     {st1 && <select className={select} aria-label="Thụt lề" value={r.level} onChange={(e) => setRow(r.id, { level: Number(e.target.value) as 0 | 1 | 2 })}>
-                      <option value={0}>Cấp 1 (đậm)</option>
-                      <option value={1}>Cấp 2</option>
-                      <option value={2}>Cấp 3</option>
+                      <option value={0}>Cấp I (đậm, sát lề)</option>
+                      <option value={1}>Cấp II (thụt vào)</option>
+                      <option value={2}>Cấp III (thụt sâu hơn)</option>
                     </select>}
                     <span className="flex-1" />
-                    {st1 && <button type="button" title="Lên" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>}
-                    {st1 && <button type="button" title="Xuống" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>}
+                    
+                    
                     {st1 && <button type="button" title="Bỏ dòng này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeRow(r.id)}><Trash2 className="h-3.5 w-3.5" /></button>}
                   </div>
 
