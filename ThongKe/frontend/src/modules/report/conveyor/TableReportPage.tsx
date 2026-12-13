@@ -14,9 +14,11 @@ import type { ReportCommand } from "./ConveyorReportPage";
 /** Bộ phận riêng của từng báo cáo bảng số liệu: dữ liệu, bảng, tờ xem trước, Excel, ô lọc. Phần còn lại (Lưu / Ver / cây / nguồn) dùng chung. */
 export interface TableReportSpec<R, S> {
   defaultDoc: (year: number, month: number) => ConveyorDoc;
-  fetchRows: (year: number, month: number, source: ConveyorSource) => Promise<R[]>;
+  fetchRows: (year: number, month: number, source: ConveyorSource, param?: unknown) => Promise<R[]>;
   /** param: giá trị lấy từ doc làm đổi bảng (ví dụ thể trọng) — chỉ tính lại bảng khi nó đổi */
   param?: (doc: ConveyorDoc) => unknown;
+  /** phần của param làm đổi câu hỏi gửi máy chủ (đưa vào khoá tải lại) */
+  rowsKey?: (param: unknown) => unknown;
   build: (rows: R[], hidden: ConveyorHidden, param: unknown) => S;
   pendingOf: (sheet: S) => number;
   hiddenCount: (sheet: S, hidden: ConveyorHidden) => number;
@@ -70,11 +72,6 @@ export default function TableReportPage<R, S>({
   };
   const [source, setSource] = useState<ConveyorSource>(loadSource);
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const rows = useQuery({
-    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.loadingIds, source.unloadingIds, source.areaIds],
-    queryFn: () => spec.fetchRows(year, month, source),
-    staleTime: 0,
-  });
   const saved = useQuery({ queryKey: ["report-documents", reportKey, "doc", period], queryFn: () => conveyorService.document(reportKey, period), staleTime: 0 });
 
   const [drafts, setDrafts] = useState<Record<string, ConveyorDoc>>({});
@@ -103,6 +100,13 @@ export default function TableReportPage<R, S>({
       /* trình duyệt chặn lưu — bỏ qua */
     }
   };
+
+  const rowsParam = spec.param?.(doc);
+  const rows = useQuery({
+    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.loadingIds, source.unloadingIds, source.areaIds, spec.rowsKey?.(rowsParam) ?? null],
+    queryFn: () => spec.fetchRows(year, month, source, rowsParam),
+    staleTime: 0,
+  });
 
   const [screen, setScreen] = useState<"edit" | "view">("edit");
   const [editing, setEditing] = useState<VersionDetail | null>(null);

@@ -151,10 +151,10 @@ export const conveyorService = {
     return unwrap<SheetDataResult>(await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources }));
   },
   /** Báo cáo "Các chỉ tiêu khối lượng thực hiện": dòng gộp theo đơn vị xúc × PXVT × SPNT × nơi nhận / dỡ tải × khu vực × chủng loại hàng */
-  targetRows: async (year: number, month: number): Promise<TargetRow[]> => {
+  targetRows: async (year: number, month: number, dims: string[] = []): Promise<TargetRow[]> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
-    return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
+    return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, ...(dims.length ? { dims: dims.join(",") } : {}) } })) ?? [];
   },
   /** Đơn vị (phòng ban) để chọn gom vào cột của báo cáo chỉ tiêu */
   targetUnits: async (): Promise<{ code: string; name: string }[]> => unwrap<{ code: string; name: string }[]>(await api.get(`${BASE}/chi-tieu/units`)) ?? [],

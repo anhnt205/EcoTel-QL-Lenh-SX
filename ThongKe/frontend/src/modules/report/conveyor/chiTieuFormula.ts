@@ -19,7 +19,11 @@ export class FormulaError extends Error {}
 
 type Tok = { k: "num"; v: number } | { k: "name"; v: string } | { k: "brace"; v: string } | { k: "id"; v: string } | { k: "op"; v: string };
 
-function tokenize(src: string): Tok[] {
+/** Chấp nhận cả ký hiệu toán học người dùng hay gõ hoặc dán: × ÷ − – và dấu ; ngăn tham số. */
+const normalize = (src: string) => src.replace(/[×·]/g, "*").replace(/÷/g, "/").replace(/[−–—]/g, "-").replace(/;/g, ",");
+
+function tokenize(raw: string): Tok[] {
+  const src = normalize(raw);
   const out: Tok[] = [];
   let i = 0;
   while (i < src.length) {

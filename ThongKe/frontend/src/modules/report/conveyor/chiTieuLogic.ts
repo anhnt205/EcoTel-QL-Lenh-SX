@@ -19,6 +19,8 @@ export interface TargetRow {
   totalM3: number | null;
   totalTon: number | null;
   totalTkm: number | null;
+  /** các trường lọc của bảng Báo chuyến được xin thêm (ca, số xe, máy xúc, tầng, ngày mưa…) — chỉ có khi bảng có cột chia theo trường đó */
+  extra?: Record<string, string>;
 }
 
 export type PaMode = "any" | "only" | "except";
@@ -33,8 +35,15 @@ export interface RowRule {
   unloadings: string[];
   cargos: string[];
   areas: string[];
+  /** các điều kiện lọc tự chọn thêm (cùng đúng) */
+  conds?: Cond[];
   /** tắt dòng: không lấy số (ví dụ "đất đá lẫn than" chưa có quy tắc) */
   off?: boolean;
+}
+/** Điều kiện lọc tự chọn: lấy các chuyến có trường `by` thuộc `values` (chọn bằng combo: danh mục hoặc trường của bảng Báo chuyến). */
+export interface Cond {
+  by: By;
+  values: string[];
 }
 export type Rules = Record<string, RowRule>;
 const noRule = (): RowRule => ({ products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] });
@@ -58,6 +67,9 @@ export function matchesRule(r: TargetRow, rl: RowRule): boolean {
   if (rl.unloadings.length && !rl.unloadings.includes(r.unloadingPoint ?? "")) return false;
   if (rl.cargos.length && !rl.cargos.includes(r.cargo ?? "")) return false;
   if (rl.areas.length && !rl.areas.includes(r.area ?? "")) return false;
+  for (const c of rl.conds ?? []) {
+    if (c.values.length && !c.values.some((v) => matchKey(c.by, v) === fieldOf(c.by, r))) return false;
+  }
   return true;
 }
 
@@ -73,14 +85,35 @@ export function describeRule(rl: RowRule): string {
   if (rl.unloadings.length) parts.push(`Nơi dỡ tải: ${rl.unloadings.join(", ")}`);
   if (rl.cargos.length) parts.push(`Chủng loại hàng: ${rl.cargos.join(", ")}`);
   if (rl.areas.length) parts.push(`Khu vực xúc: ${rl.areas.join(", ")}`);
+  for (const c of rl.conds ?? []) if (c.values.length) parts.push(`${BY_LABEL[c.by]}: ${c.values.join(", ")}`);
   return parts.join("\n");
 }
 
 // ── Cấu trúc bảng (động) ─────────────────────────────────────────────────────────────────────────────────────
 
 /** Cột chia theo trường nào của chuyến. */
-export type By = "exc" | "veh" | "area" | "cargo" | "loading" | "unloading" | "product";
+export type TripBy = "shift" | "vehicle" | "excavator" | "loadFloor" | "unloadFloor" | "rainy" | "trainee" | "loadLevel";
+export type By = "exc" | "veh" | "area" | "cargo" | "loading" | "unloading" | "product" | TripBy;
+/** Trường lọc của bảng Báo chuyến (lấy từ từng chuyến) */
+export const TRIP_BY_LABEL: Record<TripBy, string> = {
+  shift: "Ca",
+  vehicle: "Số xe",
+  excavator: "Máy xúc",
+  loadFloor: "Tầng nhận",
+  unloadFloor: "Tầng dỡ",
+  rainy: "Ngày mưa",
+  trainee: "Xe bổ túc",
+  loadLevel: "Tải trọng (đầy / lưng / tuỳ chọn)",
+};
+export const isTripBy = (b: string): b is TripBy => b in TRIP_BY_LABEL;
+/** Các trường cần máy chủ gộp thêm để dựng bảng theo bố cục hiện tại */
+export const tripDims = (layout: unknown): TripBy[] => {
+  const l = layout as { groups?: { by?: string }[]; rows?: { rule?: { conds?: { by?: string }[] } }[] } | undefined;
+  const used = [...(l?.groups ?? []).map((g) => g.by ?? ""), ...(l?.rows ?? []).flatMap((r) => (r.rule?.conds ?? []).map((c) => c.by ?? ""))];
+  return [...new Set(used.filter(isTripBy))].sort();
+};
 export const BY_LABEL: Record<By, string> = {
+  ...TRIP_BY_LABEL,
   exc: "Đơn vị xúc (phòng ban máy xúc)",
   veh: "PXVT (phòng ban của xe)",
   area: "Khu vực xúc",
@@ -207,6 +240,9 @@ export function cleanRule(raw: unknown, fallback: RowRule = noRule()): RowRule {
     unloadings: strs(r.unloadings),
     cargos: strs(r.cargos),
     areas: strs(r.areas),
+    ...(Array.isArray(r.conds)
+      ? { conds: r.conds.filter((c) => c && typeof c.by === "string" && c.by in BY_LABEL).map((c) => ({ by: c.by, values: strs(c.values) })) }
+      : {}),
     ...(r.off ? { off: true } : {}),
   };
 }
@@ -303,6 +339,7 @@ function fieldOf(by: By, r: TargetRow): string {
     case "loading": return fold(r.loadingPoint);
     case "unloading": return fold(r.unloadingPoint);
     case "product": return fold(r.acceptanceProduct);
+    default: return fold(r.extra?.[by]);
   }
 }
 export const matchKey = (by: By, s: string) => (by === "exc" || by === "veh" ? unitKey(s) : fold(s));
@@ -374,7 +411,7 @@ export interface ChiTieuSheet {
   columns: Column[];
   lines: Line[];
   /** MỌI giá trị có số liệu (kể cả đang ẩn) để dựng bộ lọc / ô chọn của quy tắc */
-  options: { areas: string[]; cargos: string[]; loadings: string[]; unloadings: string[]; products: string[] };
+  options: { areas: string[]; cargos: string[]; loadings: string[]; unloadings: string[]; products: string[]; trip: Partial<Record<TripBy, string[]>> };
   pending: number;
 }
 
@@ -385,7 +422,7 @@ type Cell = { m3: number; ton: number; tkm: number };
 export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO_HIDDEN, layoutParam?: unknown, legacyRules?: unknown): ChiTieuSheet {
   const layout = mergeLayout(layoutParam, legacyRules);
   const opt = (f: (r: TargetRow) => string | null) => [...new Set(rows.map((r) => f(r) ?? ""))].sort(natural);
-  const options = { areas: opt((r) => r.area), cargos: opt((r) => r.cargo), loadings: opt((r) => r.loadingPoint), unloadings: opt((r) => r.unloadingPoint), products: opt((r) => r.acceptanceProduct) };
+  const options = { areas: opt((r) => r.area), cargos: opt((r) => r.cargo), loadings: opt((r) => r.loadingPoint), unloadings: opt((r) => r.unloadingPoint), products: opt((r) => r.acceptanceProduct), trip: Object.fromEntries((Object.keys(TRIP_BY_LABEL) as TripBy[]).map((k) => [k, opt((r) => r.extra?.[k] ?? null)]).filter(([, v]) => (v as string[]).some(Boolean))) as Partial<Record<TripBy, string[]>> };
   const hiddenCargos = hidden.cargos ?? [];
   const items = rows.filter((r) => !hidden.areas.includes(r.area ?? "") && !hiddenCargos.includes(r.cargo ?? "") && !hidden.floors.includes(r.loadingPoint ?? "") && !hidden.excavators.includes(r.unloadingPoint ?? ""));
 

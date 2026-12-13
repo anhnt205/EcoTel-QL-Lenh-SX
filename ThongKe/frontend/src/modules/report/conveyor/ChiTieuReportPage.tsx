@@ -3,7 +3,7 @@ import ListFilter from "./ListFilter";
 import ChiTieuPaper from "./ChiTieuPaper";
 import ChiTieuLayoutForm from "./ChiTieuLayoutForm";
 import { exportChiTieu } from "./chiTieuExcel";
-import { buildChiTieuSheet, defaultChiTieuDoc, type ChiTieuSheet, type TargetRow } from "./chiTieuLogic";
+import { buildChiTieuSheet, defaultChiTieuDoc, mergeLayout, tripDims, type ChiTieuSheet, type TargetRow } from "./chiTieuLogic";
 import { conveyorService } from "./conveyorService";
 import TableReportPage, { type TableReportSpec } from "./TableReportPage";
 import type { ReportCommand } from "./ConveyorReportPage";
@@ -18,7 +18,8 @@ const spec: TableReportSpec<TargetRow, ChiTieuSheet> = {
   hideSource: true,
   defaultDoc: defaultChiTieuDoc,
   param: (doc) => doc.layout ?? doc.rules,
-  fetchRows: (year, month) => conveyorService.targetRows(year, month),
+  rowsKey: (p) => tripDims(mergeLayout(p as never, p as never)).join(","),
+  fetchRows: (year, month, _source, p) => conveyorService.targetRows(year, month, tripDims(mergeLayout(p as never, p as never))),
   build: (rows, hidden, p) => buildChiTieuSheet(rows, hidden, p, p),
   pendingOf: (s) => s.pending,
   hiddenCount: (s, h) =>

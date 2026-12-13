@@ -73,7 +73,7 @@ export default function ReportWorkspace() {
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const keyOf = (h: { id?: number; code?: string }) => {
     const code = (h.code ?? "").trim().toUpperCase();
-    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : `head-${h.id}`;
+    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : code === "BAO-CAO-DONG-TUY-CHINH" ? "bao-cao-dong" : `head-${h.id}`;
   };
   const setOpen = (k: string, open: boolean) =>
     setExpanded((prev) => {
@@ -215,7 +215,7 @@ export default function ReportWorkspace() {
                   onActiveVersion={setActiveVersion}
                 />
               ) : (() => {
-                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" ? TargetPage : ReportPage;
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" || reportKey === "bao-cao-dong" ? TargetPage : ReportPage;
                 return (
               <Page
                 key={reportKey}

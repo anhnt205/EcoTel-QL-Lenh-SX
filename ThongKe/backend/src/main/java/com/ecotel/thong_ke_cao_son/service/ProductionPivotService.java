@@ -70,11 +70,37 @@ public class ProductionPivotService {
      * của báo cáo (đất PA, đổ băng tải…) áp ở trình duyệt trên các dòng gộp này, nên người dùng đổi quy tắc không cần hỏi lại máy chủ.
      */
     public record TargetRow(String excavatorUnit, String vehicleUnit, String acceptanceProduct, String loadingPoint, String unloadingPoint, String area,
-                            String cargo, long trips, BigDecimal totalM3, BigDecimal totalTon, BigDecimal totalTkm) {}
+                            String cargo, long trips, BigDecimal totalM3, BigDecimal totalTon, BigDecimal totalTkm,
+                            java.util.Map<String, String> extra) {}
 
-    static final String TARGET_SQL = """
+    /** Các trường lọc của bảng Báo chuyến mà báo cáo có thể chia cột theo — chỉ gộp theo trường nào được xin (tránh nổ số dòng). */
+    static final java.util.Map<String, String> TARGET_DIMS = java.util.Map.of(
+            "shift", "COALESCE(t.vehicle_shift::text, '')",
+            "vehicle", "COALESCE(v.vehicle_number, '')",
+            "excavator", "COALESCE(ex.code, '')",
+            "loadFloor", "COALESCE(t.receiving_floor::text, '')",
+            "unloadFloor", "COALESCE(t.unloading_floor, '')",
+            "rainy", "CASE WHEN t.rainy_day THEN 'Có' ELSE 'Không' END",
+            "trainee", "CASE WHEN t.supplementary_vehicle THEN 'Có' ELSE 'Không' END",
+            "loadLevel", "COALESCE(t.load_level_type, '')");
+
+    static String targetSql(List<String> dims) {
+        StringBuilder sel = new StringBuilder();
+        StringBuilder grp = new StringBuilder();
+        for (String d : dims) {
+            String expr = TARGET_DIMS.get(d);
+            if (expr == null) continue;
+            sel.append(", ").append(expr).append(" AS d_").append(d);
+            grp.append(", ").append(expr);
+        }
+        return TARGET_TEMPLATE.replace("/*SEL*/", sel).replace("/*GRP*/", grp);
+    }
+
+    static final String TARGET_SQL = targetSql(List.of());
+
+    private static final String TARGET_TEMPLATE = """
             SELECT ed.code AS exc_unit, vd.code AS veh_unit, pr.acceptance_product AS product, lp.name AS loading, up.name AS unloading, ea.code AS area, ct.code AS cargo,
-                   COALESCE(SUM(t.trip_count), 0) AS trips, SUM(pr.total_m3) AS m3, SUM(pr.total_ton) AS ton, SUM(pr.total_tkm) AS tkm
+                   COALESCE(SUM(t.trip_count), 0) AS trips, SUM(pr.total_m3) AS m3, SUM(pr.total_ton) AS ton, SUM(pr.total_tkm) AS tkm/*SEL*/
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to
@@ -89,7 +115,7 @@ public class ProductionPivotService {
             LEFT JOIN departments vd ON vd.id = v.department_id
             LEFT JOIN devices ex ON ex.id = t.excavator_device_id
             LEFT JOIN departments ed ON ed.id = ex.department_id
-            GROUP BY ed.code, vd.code, pr.acceptance_product, lp.name, up.name, ea.code, ct.code
+            GROUP BY ed.code, vd.code, pr.acceptance_product, lp.name, up.name, ea.code, ct.code/*GRP*/
             ORDER BY ed.code, vd.code, lp.name
             """;
 
@@ -105,9 +131,22 @@ public class ProductionPivotService {
 
     @Transactional(readOnly = true)
     public List<TargetRow> targets(LocalDate from, LocalDate to) {
+        return targets(from, to, List.of());
+    }
+
+    /** dims: các trường lọc của bảng Báo chuyến cần chia cột theo (xem TARGET_DIMS); trường lạ bị bỏ qua. */
+    @Transactional(readOnly = true)
+    public List<TargetRow> targets(LocalDate from, LocalDate to, List<String> dims) {
         var params = new MapSqlParameterSource().addValue("from", from).addValue("to", to);
-        return jdbc.query(TARGET_SQL, params, (rs, i) -> new TargetRow(rs.getString("exc_unit"), rs.getString("veh_unit"), rs.getString("product"), rs.getString("loading"),
-                rs.getString("unloading"), rs.getString("area"), rs.getString("cargo"), rs.getLong("trips"), rs.getBigDecimal("m3"), rs.getBigDecimal("ton"), rs.getBigDecimal("tkm")));
+        List<String> use = dims == null ? List.of() : dims.stream().filter(TARGET_DIMS::containsKey).distinct().toList();
+        return jdbc.query(targetSql(use), params, (rs, i) -> new TargetRow(rs.getString("exc_unit"), rs.getString("veh_unit"), rs.getString("product"), rs.getString("loading"),
+                rs.getString("unloading"), rs.getString("area"), rs.getString("cargo"), rs.getLong("trips"), rs.getBigDecimal("m3"), rs.getBigDecimal("ton"), rs.getBigDecimal("tkm"), extras(rs, use)));
+    }
+
+    private static java.util.Map<String, String> extras(java.sql.ResultSet rs, List<String> use) throws java.sql.SQLException {
+        java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+        for (String d : use) m.put(d, rs.getString("d_" + d));
+        return m;
     }
 
     /** "Đất" / "Than" theo chữ đầu của Sản phẩm nghiệm thu (cùng quy tắc tính sản lượng). */

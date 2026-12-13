@@ -25,6 +25,16 @@ class ProductionPivotServiceTest {
     }
 
     @Test
+    void truyVanChiTieuChiGopThemTruongDuocXinVaBoTruongLa() {
+        assertTrue(!ProductionPivotService.TARGET_SQL.contains("vehicle_number"));
+        String sql = ProductionPivotService.targetSql(java.util.List.of("vehicle", "rainy", "khong-co"));
+        assertTrue(sql.contains("AS d_vehicle"));
+        assertTrue(sql.contains("AS d_rainy"));
+        assertTrue(sql.contains("GROUP BY ed.code, vd.code, pr.acceptance_product, lp.name, up.name, ea.code, ct.code, COALESCE(v.vehicle_number, ''), CASE WHEN t.rainy_day"));
+        assertTrue(!sql.contains("khong-co"));
+    }
+
+    @Test
     void danhSachDonViLayTuBangPhongBan() {
         assertTrue(ProductionPivotService.UNITS_SQL.contains("FROM departments"));
     }

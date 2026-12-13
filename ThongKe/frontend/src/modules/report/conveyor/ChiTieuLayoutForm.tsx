@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { conveyorService } from "./conveyorService";
 import { Pick } from "../sheet/SheetSourcesPanel";
-import { BY_LABEL, colKeys, DEFAULT_LAYOUT, matchKey, mergeLayout, TOP_LABEL, type By, type ChiTieuSheet, type ColDef, type ColGroup, type Kind, type Layout, type Measure, type PaMode, type RowDef, type RowRule, type TopCol, type TopKind, type UnloadMode } from "./chiTieuLogic";
+import { BY_LABEL, colKeys, isTripBy, TRIP_BY_LABEL, DEFAULT_LAYOUT, matchKey, mergeLayout, TOP_LABEL, type By, type Cond, type ChiTieuSheet, type ColDef, type ColGroup, type Kind, type Layout, type Measure, type PaMode, type RowDef, type RowRule, type TopCol, type TopKind, type UnloadMode } from "./chiTieuLogic";
 import type { ConveyorDoc } from "./conveyorLogic";
 
 const select = "h-7 rounded border bg-white px-1 text-xs";
@@ -91,6 +91,7 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
     if (by === "cargo") return raw(sheet.options.cargos);
     if (by === "loading") return raw(sheet.options.loadings);
     if (by === "unloading") return raw(sheet.options.unloadings);
+    if (isTripBy(by)) return raw(sheet.options.trip[by] ?? []);
     return raw(sheet.options.products);
   };
   const save = (l: Layout) => edit({ layout: l });
@@ -187,7 +188,7 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                     </button>
                   ))}
                 </div>
-                <div className="text-[11px] text-slate-500">Hàm: SUM, AVERAGE, MIN, MAX, ROUND, ABS, IF · phép tính + − × ÷ ( ) và so sánh &gt; &lt; = · dải cột: [cột đầu]:[cột cuối] · Excel tải xuống có công thức thật.</div>
+                <div className="text-[11px] text-slate-500">Hàm: SUM, AVERAGE, MIN, MAX, ROUND, ABS, IF · phép tính + - * / ( ) (gõ × ÷ cũng được) và so sánh &gt; &lt; = · chia cột này cho cột kia: [Cột A]/[Cột B] · dải cột: [cột đầu]:[cột cuối] · Excel tải xuống có công thức thật.</div>
               </div>
             )}
             </div>
@@ -213,11 +214,21 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
             <div key={g.id} className="space-y-1 rounded border border-slate-200 bg-slate-50 p-1.5" data-testid={`group-${g.id}`}>
               <div className="flex flex-wrap items-center gap-1">
                 <input className={`${input} w-28 font-bold`} aria-label="Tên nhóm cột" value={g.label} onChange={(e) => setGroup(g.id, { label: e.target.value })} />
-                <select className={`${select} min-w-0 flex-1`} aria-label="Chia cột theo" value={g.by} onChange={(e) => setGroup(g.id, { by: e.target.value as By })}>
-                  {(Object.keys(BY_LABEL) as By[]).map((b) => (
-                    <option key={b} value={b}>Chia theo: {BY_LABEL[b]}</option>
-                  ))}
-                </select>
+                <label className="flex min-w-0 flex-1 items-center gap-1 text-xs text-slate-600">
+                  <span className="shrink-0 font-semibold">Chia theo</span>
+                  <select className={`${select} min-w-0 flex-1`} aria-label="Chia cột theo danh mục" value={g.by} onChange={(e) => setGroup(g.id, { by: e.target.value as By })}>
+                    <optgroup label="Danh mục">
+                      {(Object.keys(BY_LABEL) as By[]).filter((b) => !isTripBy(b)).map((b) => (
+                        <option key={b} value={b}>{BY_LABEL[b]}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Trường lọc của bảng Báo chuyến">
+                      {(Object.keys(TRIP_BY_LABEL) as By[]).map((b) => (
+                        <option key={b} value={b}>{BY_LABEL[b]}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
                 <button type="button" title="Bỏ nhóm cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => save({ ...layout, groups: layout.groups.filter((x) => x.id !== g.id) })}>
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -335,6 +346,29 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                       <Pick title="Nơi dỡ tải (chọn)" options={strOpts(sheet.options.unloadings)} selected={rl.unloadings} onChange={(v) => setRule(r.id, { unloadings: v })} />
                       <Pick title="Chủng loại hàng" options={strOpts(sheet.options.cargos)} selected={rl.cargos} onChange={(v) => setRule(r.id, { cargos: v })} />
                       <Pick title="Khu vực xúc" options={strOpts(sheet.options.areas)} selected={rl.areas} onChange={(v) => setRule(r.id, { areas: v })} />
+                      <div className="w-full space-y-1 border-t border-slate-200 pt-1.5" data-testid={`conds-${r.id}`}>
+                        <div className="text-[11px] font-semibold text-slate-600">Lấy dữ liệu theo (chọn danh mục / trường lọc, rồi chọn giá trị):</div>
+                        {(rl.conds ?? []).map((c, ci) => {
+                          const setCond = (patch: Partial<Cond>) => setRule(r.id, { conds: (rl.conds ?? []).map((x, xi) => (xi === ci ? { ...x, ...patch } : x)) });
+                          return (
+                            <div key={ci} className="flex flex-wrap items-center gap-1">
+                              <select className={select} aria-label="Lọc theo" value={c.by} onChange={(e) => setCond({ by: e.target.value as By, values: [] })}>
+                                <optgroup label="Danh mục">
+                                  {(Object.keys(BY_LABEL) as By[]).filter((b) => !isTripBy(b)).map((b) => <option key={b} value={b}>{BY_LABEL[b]}</option>)}
+                                </optgroup>
+                                <optgroup label="Trường lọc của bảng Báo chuyến">
+                                  {(Object.keys(TRIP_BY_LABEL) as By[]).map((b) => <option key={b} value={b}>{BY_LABEL[b]}</option>)}
+                                </optgroup>
+                              </select>
+                              <Pick title="Giá trị" options={optionsFor(c.by)} selected={c.values} onChange={(v) => setCond({ values: v })} />
+                              <button type="button" title="Bỏ điều kiện này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setRule(r.id, { conds: (rl.conds ?? []).filter((_, xi) => xi !== ci) })}><Trash2 className="h-3.5 w-3.5" /></button>
+                            </div>
+                          );
+                        })}
+                        <button type="button" className={smallBtn} onClick={() => setRule(r.id, { conds: [...(rl.conds ?? []), { by: "cargo", values: [] }] })}>
+                          <Plus className="h-3.5 w-3.5" /> Thêm điều kiện lọc
+                        </button>
+                      </div>
                     </div>
                   )}
                   {r.kind === "sum" && (

@@ -25,6 +25,14 @@ describe("công thức kiểu Excel", () => {
     expect(calc("ABS(0-4)")).toBe(4);
     expect(calc("1.5+1")).toBe(2.5);
   });
+  it("chia cột này cho cột khác; gõ × ÷ − ; vẫn hiểu; chia cho cột trống/0 ra 0", () => {
+    expect(calc("[a]/[b]")).toBe(2);
+    expect(calc("[a] ÷ [b]")).toBe(2);
+    expect(calc("[a] × 3 − [b]")).toBe(25);
+    expect(calc("ROUND([b]/[a]*100;1)")).toBe(50);
+    expect(calc("[a]/[c]")).toBe(0);
+    expect(calc("[a]/[d]")).toBe(0);
+  });
   it("hàm dải cột bỏ qua ô trống như Excel", () => {
     expect(calc("SUM([a]:[d])")).toBe(15);
     expect(calc("AVERAGE([a]:[d])")).toBe(5); // a, b, d (c trống bị bỏ)
