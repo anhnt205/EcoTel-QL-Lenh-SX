@@ -73,6 +73,17 @@ export function matchesRule(r: TargetRow, rl: RowRule): boolean {
   return true;
 }
 
+/** Mọi bộ lọc của dòng dưới một dạng: bộ lọc cũ (SP nghiệm thu, nơi dỡ tải, chủng loại, khu vực) đổi thành điều kiện cùng với các điều kiện tự chọn. */
+export function ruleConds(rl: RowRule): Cond[] {
+  const legacy: Cond[] = [
+    { by: "product" as By, values: rl.products },
+    { by: "unloading" as By, values: rl.unloadings },
+    { by: "cargo" as By, values: rl.cargos },
+    { by: "area" as By, values: rl.areas },
+  ].filter((c) => c.values.length);
+  return [...legacy, ...(rl.conds ?? [])];
+}
+
 /** Mô tả quy tắc cho cột Ghi chú. */
 export function describeRule(rl: RowRule): string {
   if (rl.off) return "Chưa có quy tắc lấy số liệu (đang tắt)";

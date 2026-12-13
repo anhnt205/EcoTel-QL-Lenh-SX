@@ -37,3 +37,14 @@ describe("báo cáo động: lọc theo danh mục / trường của bảng Báo
     expect(s.options.trip.shift).toEqual(["1", "2"]);
   });
 });
+
+import { ruleConds } from "@/modules/report/conveyor/chiTieuLogic";
+describe("bộ lọc của dòng hiện chung một danh sách", () => {
+  it("bộ lọc cũ đổi thành điều kiện, giữ nguyên nghĩa", () => {
+    const rule = cleanRule({ products: ["Dat_SX"], cargos: ["B.TRON"], conds: [{ by: "exc", values: ["CTKT3"] }] });
+    const conds = ruleConds(rule);
+    expect(conds.map((c) => c.by)).toEqual(["product", "cargo", "exc"]);
+    const moved = { ...rule, products: [], cargos: [], conds };
+    for (const row of [r({}), r({ cargo: "KHAC" }), r({ acceptanceProduct: "Than_SX" }), r({ excavatorUnit: "CTKT1" })]) expect(matchesRule(row, moved)).toBe(matchesRule(row, rule));
+  });
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { conveyorService } from "./conveyorService";
 import { Pick } from "../sheet/SheetSourcesPanel";
-import { BY_LABEL, colKeys, isTripBy, TRIP_BY_LABEL, DEFAULT_LAYOUT, matchKey, mergeLayout, TOP_LABEL, type By, type Cond, type ChiTieuSheet, type ColDef, type ColGroup, type Kind, type Layout, type Measure, type PaMode, type RowDef, type RowRule, type TopCol, type TopKind, type UnloadMode } from "./chiTieuLogic";
+import { BY_LABEL, colKeys, isTripBy, TRIP_BY_LABEL, DEFAULT_LAYOUT, matchKey, mergeLayout, ruleConds, TOP_LABEL, type By, type Cond, type ChiTieuSheet, type ColDef, type ColGroup, type Kind, type Layout, type Measure, type PaMode, type RowDef, type RowRule, type TopCol, type TopKind, type UnloadMode } from "./chiTieuLogic";
 import type { ConveyorDoc } from "./conveyorLogic";
 
 const select = "h-7 rounded border bg-white px-1 text-xs";
@@ -145,7 +145,6 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
     save({ ...layout, rows });
   };
   const removeRow = (id: string) => save({ ...layout, rows: layout.rows.filter((r) => r.id !== id).map((r) => (r.of ? { ...r, of: r.of.filter((x) => x !== id) } : r)) });
-  const strOpts = (v: string[]) => v.map((x) => ({ value: x, label: x || "(trống)" }));
   const firstGroup = layout.groups[0]?.id ?? "";
 
   return (
@@ -325,6 +324,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
         <div className="mt-1 space-y-1">
           {layout.rows.map((r, i) => {
             const rl = r.rule ?? noRule();
+            /** các bộ lọc cũ (SP nghiệm thu, nơi dỡ, chủng loại, khu vực) hiện chung một danh sách với bộ lọc tự chọn */
+            const conds = ruleConds(rl);
+            const setCondList = (next: Cond[]) => setRule(r.id, { products: [], unloadings: [], cargos: [], areas: [], conds: next });
             if (st2 && r.kind === "section") return null;
             return (
               <details key={r.id} className="rounded border border-slate-200 bg-slate-50 px-2 py-1" data-testid={`row-${r.id}`}>
@@ -389,14 +391,10 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
                         <option value="conveyor">Chỉ băng tải</option>
                         <option value="other">Không phải băng tải</option>
                       </select>
-                      <Pick title="SP nghiệm thu" options={strOpts(sheet.options.products)} selected={rl.products} onChange={(v) => setRule(r.id, { products: v })} />
-                      <Pick title="Nơi dỡ tải (chọn)" options={strOpts(sheet.options.unloadings)} selected={rl.unloadings} onChange={(v) => setRule(r.id, { unloadings: v })} />
-                      <Pick title="Chủng loại hàng" options={strOpts(sheet.options.cargos)} selected={rl.cargos} onChange={(v) => setRule(r.id, { cargos: v })} />
-                      <Pick title="Khu vực xúc" options={strOpts(sheet.options.areas)} selected={rl.areas} onChange={(v) => setRule(r.id, { areas: v })} />
                       <div className="w-full space-y-1 border-t border-slate-200 pt-1.5" data-testid={`conds-${r.id}`}>
-                        <div className="text-[11px] font-semibold text-slate-600">Lấy dữ liệu theo (chọn danh mục / trường lọc, rồi chọn giá trị):</div>
-                        {(rl.conds ?? []).map((c, ci) => {
-                          const setCond = (patch: Partial<Cond>) => setRule(r.id, { conds: (rl.conds ?? []).map((x, xi) => (xi === ci ? { ...x, ...patch } : x)) });
+                        <div className="text-[11px] font-semibold text-slate-600">Lọc dữ liệu: lọc theo đơn vị, rồi theo loại hàng, sản phẩm… (mỗi dòng một bộ lọc — chọn danh mục rồi chọn giá trị)</div>
+                        {conds.map((c, ci) => {
+                          const setCond = (patch: Partial<Cond>) => setCondList(conds.map((x, xi) => (xi === ci ? { ...x, ...patch } : x)));
                           return (
                             <div key={ci} className="flex flex-wrap items-center gap-1">
                               <select className={select} aria-label="Lọc theo" value={c.by} onChange={(e) => setCond({ by: e.target.value as By, values: [] })}>
@@ -408,12 +406,12 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
                                 </optgroup>
                               </select>
                               <Pick title="Giá trị" options={optionsFor(c.by)} selected={c.values} onChange={(v) => setCond({ values: v })} />
-                              <button type="button" title="Bỏ điều kiện này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setRule(r.id, { conds: (rl.conds ?? []).filter((_, xi) => xi !== ci) })}><Trash2 className="h-3.5 w-3.5" /></button>
+                              <button type="button" title="Bỏ điều kiện này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setCondList(conds.filter((_, xi) => xi !== ci))}><Trash2 className="h-3.5 w-3.5" /></button>
                             </div>
                           );
                         })}
-                        <button type="button" className={smallBtn} onClick={() => setRule(r.id, { conds: [...(rl.conds ?? []), { by: "cargo", values: [] }] })}>
-                          <Plus className="h-3.5 w-3.5" /> Thêm điều kiện lọc
+                        <button type="button" className={smallBtn} onClick={() => setCondList([...conds, { by: conds.some((x) => x.by === "exc") ? "cargo" : "exc", values: [] }])}>
+                          <Plus className="h-3.5 w-3.5" /> Thêm bộ lọc
                         </button>
                       </div>
                     </div>
