@@ -63,6 +63,14 @@ function MultiCombo({ options, isOn, onToggle, summary }: { options: { value: st
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 const noRule = (): RowRule => ({ products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] });
 
+/** Ví dụ công thức dựng từ tên cột THẬT đang có trên tờ (không dùng tên giả). */
+function example(sheet: ChiTieuSheet, kind: 0 | 1): string {
+  const data = sheet.entries.filter((e) => e.kind === "data" && e.name !== "Khác");
+  const first = data[0]?.name ?? "tên cột", last = data[data.length - 1]?.name ?? "tên cột";
+  const group = sheet.tops.find((t) => t.kind === "group")?.label ?? "tên nhóm";
+  return kind === 0 ? `SUM([${first}]:[${last}])` : `SUM({${group}})`;
+}
+
 /** Sửa CẤU TRÚC bảng: nhóm cột, cột trong nhóm, dòng (đề mục / số liệu / cộng / tỉ số) và quy tắc lấy số của từng dòng. */
 export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; sheet: ChiTieuSheet }) {
   const layout = mergeLayout(doc.layout, doc.rules);
@@ -94,10 +102,12 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
   const removeTop = (c: TopCol) =>
     c.kind === "group" ? save({ ...layout, groups: layout.groups.filter((g) => g.id !== c.group) }) : save({ ...layout, cols: layout.cols.filter((x) => x.id !== c.id) });
   const addTop = (kind: Exclude<TopKind, "group">) => {
-    const label = kind === "text" ? "Cột mới" : TOP_LABEL[kind].replace(/ (.*)/, "");
+    if (kind === "formula") return save({ ...layout, cols: [...layout.cols, { id: newId("t"), kind, label: "Công thức", formula: "" }] });
+    const label = kind === "text" ? "Cột mới" : TOP_LABEL[kind].split(" (")[0];
     save({ ...layout, cols: [...layout.cols, { id: newId("t"), kind, label }] });
   };
   const textCols = layout.cols.filter((c) => c.kind === "text");
+  const calcCols = layout.cols.filter((c) => c.kind === "total" || c.kind === "formula");
   const move = (i: number, d: -1 | 1) => {
     const rows = [...layout.rows];
     const j = i + d;
@@ -123,7 +133,8 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
         <summary className="cursor-pointer text-xs font-bold text-slate-700">Các cột của tờ, từ trái sang phải ({layout.cols.length})</summary>
         <div className="mt-1 space-y-1" data-testid="top-cols">
           {layout.cols.map((c, i) => (
-            <div key={c.id} className="flex items-center gap-1" data-testid={`top-${c.id}`}>
+            <div key={c.id} data-testid={`top-${c.id}`}>
+            <div className="flex items-center gap-1">
               <span className="w-24 shrink-0 truncate text-[11px] text-slate-500" title={TOP_LABEL[c.kind]}>{TOP_LABEL[c.kind]}</span>
               {c.kind === "group" ? (
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold">{layout.groups.find((g) => g.id === c.group)?.label} <span className="font-normal text-gray-400">(sửa ở khung bên dưới)</span></span>
@@ -134,11 +145,41 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
               <button type="button" title="Sang phải" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
               <button type="button" title="Bỏ cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeTop(c)}><Trash2 className="h-3.5 w-3.5" /></button>
             </div>
+            {(c.kind === "total" || c.kind === "formula") && (
+              <div className="ml-1 mt-0.5 space-y-0.5 rounded border border-slate-200 bg-slate-50 p-1.5">
+                <div className="flex items-center gap-1">
+                  <span className="shrink-0 text-xs font-bold text-slate-600">=</span>
+                  <input
+                    className={`${input} min-w-0 flex-1 font-mono`}
+                    aria-label="Công thức cột"
+                    placeholder={c.kind === "total" ? `để trống = cộng các cột số liệu của dòng; hoặc gõ vd: ${example(sheet, 0)}` : `vd: ${example(sheet, 1)}`}
+                    value={c.formula ?? ""}
+                    onChange={(e) => setTop(c.id, { formula: e.target.value })}
+                  />
+                </div>
+                {sheet.formulaErrors[c.id] && <div className="text-[11px] text-red-600">Lỗi công thức: {sheet.formulaErrors[c.id]}</div>}
+                <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                  Bấm để chèn:
+                  {sheet.entries.filter((e) => e.id !== c.id).map((e) => (
+                    <button key={`${e.kind}${e.id}`} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: `${c.formula ?? ""}[${e.name}]` })}>
+                      [{e.name}]
+                    </button>
+                  ))}
+                  {layout.groups.map((g) => (
+                    <button key={g.id} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: `${c.formula ?? ""}{${g.label}}` })}>
+                      {"{"}{g.label}{"}"}
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-slate-500">Hàm: SUM, AVERAGE, MIN, MAX, ROUND, ABS, IF · phép tính + − × ÷ ( ) và so sánh &gt; &lt; = · dải cột: [cột đầu]:[cột cuối] · Excel tải xuống có công thức thật.</div>
+              </div>
+            )}
+            </div>
           ))}
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {(["tt", "label", "unit", "total", "note", "text"] as const).map((k) => (
+            {(["tt", "label", "unit", "total", "formula", "note", "text"] as const).map((k) => (
               <button key={k} type="button" className={smallBtn} onClick={() => addTop(k)}>
-                <Plus className="h-3 w-3" /> {TOP_LABEL[k].replace(/ (.*)/, "")}
+                <Plus className="h-3 w-3" /> {TOP_LABEL[k].split(" (")[0]}
               </button>
             ))}
             <button type="button" className={smallBtn} onClick={() => save({ ...layout, groups: [...layout.groups, { id: newId("g"), label: "Nhóm mới", by: "area", other: true, cols: [] }] })}>
@@ -246,6 +287,12 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                     <button type="button" title="Bỏ dòng này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeRow(r.id)}><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
 
+                  {calcCols.map((cc) => (
+                    <label key={cc.id} className="flex items-center gap-1 text-xs">
+                      <span className="w-24 shrink-0 truncate text-slate-500" title={cc.label}>{cc.label} =</span>
+                      <input className={`${input} min-w-0 flex-1 font-mono`} placeholder="công thức riêng của dòng (trống = theo cột)" value={r.formulas?.[cc.id] ?? ""} onChange={(e) => setRow(r.id, { formulas: { ...(r.formulas ?? {}), [cc.id]: e.target.value } })} />
+                    </label>
+                  ))}
                   {textCols.map((tc) => (
                     <label key={tc.id} className="flex items-center gap-1 text-xs">
                       <span className="w-24 shrink-0 truncate text-slate-500" title={tc.label}>{tc.label}:</span>

@@ -18,7 +18,7 @@ interface Props {
 
 /** Tờ "Các chỉ tiêu khối lượng thực hiện": dòng chỉ tiêu × cột đơn vị (bốc xúc / vận chuyển), thu nhỏ vừa khung rồi cuộn ngang. */
 export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocusField, activeField }: Props) {
-  const width = 64 + sheet.tops.reduce((w, t) => w + (t.kind === "group" ? t.span * 78 : t.kind === "label" ? 230 : t.kind === "note" ? 260 : t.kind === "text" ? 120 : t.kind === "total" ? 90 : 56), 0);
+  const width = 64 + sheet.tops.reduce((w, t) => w + (t.kind === "group" ? t.span * 78 : t.kind === "label" ? 230 : t.kind === "note" ? 260 : t.kind === "text" ? 120 : t.kind === "total" || t.kind === "formula" ? 90 : 56), 0);
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -90,7 +90,11 @@ export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocus
                       case "tt": return <td key={t.id} className={`${TD} text-center`}>{l.tt}</td>;
                       case "label": return <td key={t.id} className={TD} style={{ paddingLeft: 4 + l.level * 14 }}>{l.label}</td>;
                       case "unit": return <td key={t.id} className={`${TD} text-center`}>{l.unit}</td>;
-                      case "total": return <td key={t.id} className={`${TD} text-right font-bold`}>{l.kind === "section" ? "" : fmtQty(l.total, l.unit)}</td>;
+                      case "total":
+                      case "formula": {
+                        const v = l.calc[t.id];
+                        return <td key={t.id} className={`${TD} text-right ${t.kind === "total" ? "font-bold" : ""}`}>{v === "ERR" ? <span className="text-red-600">#LỖI</span> : fmtQty(v ?? null, l.unit)}</td>;
+                      }
                       case "note": return <td key={t.id} className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.note}</td>;
                       case "text": return <td key={t.id} className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.texts[t.id] ?? ""}</td>;
                       default:

@@ -1,7 +1,8 @@
 /** Tải xuống "Các chỉ tiêu khối lượng thực hiện" đúng bố cục sheet mẫu: TT, NỘI DUNG, ĐVT, Tổng cộng, Bốc xúc (…), Vận chuyển (…), Ghi chú; cộng bằng công thức. */
 import type * as ExcelJS from "exceljs";
 import type { ConveyorDoc } from "./conveyorLogic";
-import type { ChiTieuSheet } from "./chiTieuLogic";
+import { findEntry, type ChiTieuSheet } from "./chiTieuLogic";
+import { FormulaError, parseFormula, toExcel } from "./chiTieuFormula";
 
 const FONT = "Times New Roman";
 const THIN = { style: "thin" as const };
@@ -64,7 +65,8 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   let r = H + 2;
   for (const l of sheet.lines) rowOf.set(l.id, r++);
   const colsOf = (g: string) => sheet.columns.filter((c) => c.group === g && dataCol.has(c.key));
-  const totalCols = sheet.tops.filter((x) => x.kind === "total").map((x) => topCol.get(x.id)!);
+  const calcTops = sheet.tops.filter((x) => x.kind === "total" || x.kind === "formula");
+  const colOfEntry = (id: string, kind: "data" | "top") => (kind === "data" ? dataCol.get(id) : topCol.get(id));
   for (const l of sheet.lines) {
     const row = rowOf.get(l.id)!;
     const bold = l.kind === "section" || l.level === 0;
@@ -78,20 +80,54 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
     }
     if (l.kind === "section") continue;
     const mine = colsOf(l.group);
-    if (!mine.length) continue;
     for (const c of mine) {
       const x = colName(dataCol.get(c.key)!);
       const v = l.values[c.key] ?? 0;
       const cell = l.kind === "sum" ? put(`${x}${row}`, { formula: sumFormula(l.of, x), result: v }, { bold, align: "right" }) : put(`${x}${row}`, v || null, { bold, align: "right" });
       cell.numFmt = numFmt(l.unit);
     }
-    // tổng cộng: các cột số liệu của nhóm cột dòng này phải liền nhau mới dùng SUM(khoảng); không thì cộng từng ô
-    const cells = mine.map((c) => `${colName(dataCol.get(c.key)!)}${row}`);
-    const contiguous = mine.every((c, i) => i === 0 || dataCol.get(c.key)! === dataCol.get(mine[i - 1].key)! + 1);
-    const sumExpr = contiguous ? `SUM(${cells[0]}:${cells[cells.length - 1]})` : cells.join("+");
-    for (const tc of totalCols) {
-      const total = l.kind === "ratio" ? put(`${colName(tc)}${row}`, l.total || null, { bold: true, align: "right" }) : put(`${colName(tc)}${row}`, { formula: sumExpr, result: l.total ?? 0 }, { bold: true, align: "right" });
-      total.numFmt = numFmt(l.unit);
+  }
+  // cột Tổng cộng / Công thức: công thức của cột (hoặc công thức riêng của dòng) dịch sang công thức Excel thật; không có thì cộng các cột số liệu của dòng
+  for (const l of sheet.lines) {
+    if (l.kind === "section") continue;
+    const row = rowOf.get(l.id)!;
+    const mine = colsOf(l.group);
+    for (const top of calcTops) {
+      const addr = `${colName(topCol.get(top.id)!)}${row}`;
+      const v = l.calc[top.id];
+      const result = typeof v === "number" ? v : 0;
+      const src = l.src[top.id] ?? "";
+      let formula = "";
+      if (src) {
+        const p = parseFormula(src);
+        if ("ast" in p) {
+          const at = (name: string) => {
+            const e = findEntry(sheet.entries, name);
+            const c = e && colOfEntry(e.id, e.kind);
+            if (!e || !c) throw new FormulaError(name);
+            return c;
+          };
+          try {
+            formula = toExcel(p.ast, {
+              cell: (n) => `${colName(at(n))}${row}`,
+              span: (a, b) => `${colName(Math.min(at(a), at(b)))}${row}:${colName(Math.max(at(a), at(b)))}${row}`,
+              group: (n) => {
+                const cs = sheet.entries.filter((e) => e.kind === "data" && e.groupLabel.toLowerCase() === n.toLowerCase()).map((e) => dataCol.get(e.id)!).filter(Boolean);
+                if (!cs.length) throw new FormulaError(n);
+                return `${colName(Math.min(...cs))}${row}:${colName(Math.max(...cs))}${row}`;
+              },
+            });
+          } catch {
+            formula = "";
+          }
+        }
+      } else if (top.kind === "total" && mine.length && l.kind !== "ratio") {
+        const cells = mine.map((c) => `${colName(dataCol.get(c.key)!)}${row}`);
+        const contiguous = mine.every((c, i) => i === 0 || dataCol.get(c.key)! === dataCol.get(mine[i - 1].key)! + 1);
+        formula = contiguous ? `SUM(${cells[0]}:${cells[cells.length - 1]})` : cells.join("+");
+      }
+      const cell = formula ? put(addr, { formula, result }, { bold: top.kind === "total", align: "right" }) : put(addr, v === "ERR" ? "#LỖI" : (v ?? null) || null, { bold: top.kind === "total", align: "right" });
+      cell.numFmt = numFmt(l.unit);
     }
   }
   function sumFormula(of: string[], col: string) {

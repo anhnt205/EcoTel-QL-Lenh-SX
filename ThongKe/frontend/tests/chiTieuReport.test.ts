@@ -20,22 +20,22 @@ const line = (s: ReturnType<typeof buildChiTieuSheet>, id: string) => s.lines.fi
 const K = (g: string, c: string) => `${g}:c-${fold(c)}`; // khóa cột mặc định
 
 describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
-  it("quy tắc đất PA / không PA theo đuôi .PA của nơi nhận tải, bóc xúc theo đơn vị xúc (CTKT3 → KT3)", () => {
+  it("quy tắc đất PA / không PA theo đuôi .PA của nơi nhận tải, bóc xúc theo đơn vị xúc (CTKT3)", () => {
     const s = buildChiTieuSheet(rows);
-    expect(line(s, "datsx").values[K("exc", "KT3")]).toBe(1550);   // 1000 + 500 + 50, bỏ vỉa PA
-    expect(line(s, "datpa").values[K("exc", "KT3")]).toBe(300);
+    expect(line(s, "datsx").values[K("exc", "CTKT3")]).toBe(1550);   // 1000 + 500 + 50, bỏ vỉa PA
+    expect(line(s, "datpa").values[K("exc", "CTKT3")]).toBe(300);
     expect(line(s, "datcn").values[K("exc", "CKCĐ")]).toBe(200);
-    expect(line(s, "than").values[K("exc", "KT2")]).toBe(800);     // tấn
+    expect(line(s, "than").values[K("exc", "CTKT2")]).toBe(800);     // tấn
     expect(line(s, "dat").total).toBe(1550 + 300 + 200); // II = 1 + 2 + 3
   });
 
-  it("vận chuyển theo PXVT (PXVT1 → VT1), đổ băng tải / bãi thải, Tkm và cung độ = Tkm ÷ tấn", () => {
+  it("vận chuyển theo PXVT (PXVT1), đổ băng tải / bãi thải, Tkm và cung độ = Tkm ÷ tấn", () => {
     const s = buildChiTieuSheet(rows);
-    expect(line(s, "vc21a").values[K("veh", "VT1")]).toBe(1000);
-    expect(line(s, "vc21b").values[K("veh", "VT1")]).toBe(500);
-    expect(line(s, "vc21a-tkm").values[K("veh", "VT1")]).toBe(10400);
-    expect(line(s, "vc21a-km").values[K("veh", "VT1")]).toBeCloseTo(10400 / 2600, 6);
-    expect(line(s, "vc22").values[K("veh", "VT3")]).toBe(300);
+    expect(line(s, "vc21a").values[K("veh", "PXVT1")]).toBe(1000);
+    expect(line(s, "vc21b").values[K("veh", "PXVT1")]).toBe(500);
+    expect(line(s, "vc21a-tkm").values[K("veh", "PXVT1")]).toBe(10400);
+    expect(line(s, "vc21a-km").values[K("veh", "PXVT1")]).toBeCloseTo(10400 / 2600, 6);
+    expect(line(s, "vc22").values[K("veh", "PXVT3")]).toBe(300);
     expect(line(s, "vc23").total).toBe(200);
     // 2 = 2.1 + 2.2 + 2.3 (Tkm); B = V/c than + 2
     expect(line(s, "vc2").total).toBe(line(s, "vc21-tkm").total! + line(s, "vc22-tkm").total! + line(s, "vc23-tkm").total!);
@@ -54,12 +54,12 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
     const lay = defaultLayout();
     lay.rows.find((r) => r.id === "vc21c")!.rule = { products: ["Dat_SX"], pa: "except", unload: "any", cargos: ["B.TRON"], areas: [], unloadings: [] };
     lay.rows.find((r) => r.id === "vc21c-tkm")!.rule = lay.rows.find((r) => r.id === "vc21c")!.rule;
-    expect(line(buildChiTieuSheet(rows, undefined, lay), "vc21c").values[K("veh", "VT1")]).toBe(1500);
+    expect(line(buildChiTieuSheet(rows, undefined, lay), "vc21c").values[K("veh", "PXVT1")]).toBe(1500);
   });
 
   it("bộ lọc chung: tắt nơi dỡ tải thì các dòng chỉ tính phần còn lại", () => {
     const s = buildChiTieuSheet(rows, { areas: [], floors: [], excavators: ["Bãi +10"] });
-    expect(line(s, "vc21").values[K("veh", "VT1")]).toBe(1000);
+    expect(line(s, "vc21").values[K("veh", "PXVT1")]).toBe(1000);
     expect(s.options.unloadings).toContain("Bãi +10");
   });
 
@@ -73,14 +73,14 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
 
   it("quy tắc lưu đợt trước (doc.rules) vẫn được áp lên dòng tương ứng", () => {
     const old = { "vc-lan": { products: ["Dat_SX"], pa: "except", unload: "any", cargos: ["B.TRON"], areas: [], unloadings: [] } };
-    expect(line(buildChiTieuSheet(rows, undefined, undefined, old), "vc21c").values[K("veh", "VT1")]).toBe(1500);
+    expect(line(buildChiTieuSheet(rows, undefined, undefined, old), "vc21c").values[K("veh", "PXVT1")]).toBe(1500);
   });
 
   it("cấu trúc động: thêm nhóm cột theo khu vực, thêm dòng, đổi tên cột, cột mã khớp nhiều mã, dòng cộng tùy chọn", () => {
     const lay: Layout = {
       groups: [
         { id: "a", label: "Theo khu vực", by: "area", other: false, cols: [{ id: "cs", label: "Cắt sâu", match: "CS" }, { id: "kc", label: "Khác KV", match: "KC, XX" }] },
-        { id: "v", label: "PXVT", by: "veh", other: true, cols: [{ id: "x", label: "Xe 1", match: "VT1, VT2" }] },
+        { id: "v", label: "PXVT", by: "veh", other: true, cols: [{ id: "x", label: "Xe 1", match: "PXVT1, PXVT2" }] },
       ],
       rows: [
         { id: "t", tt: "", label: "Tổng đất", unit: "M3", level: 0, kind: "data", group: "a", rule: { products: ["Dat_SX"], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] }, measure: "m3" },
@@ -107,7 +107,7 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
     expect(line(s, "than").texts.tx).toBe("M-01");
     const ws = fillChiTieuSheet(new ExcelJS.Workbook(), s, defaultChiTieuDoc(2026, 10), 2026, 10);
     expect(ws.getCell("C3").value).toBe("Tổng cộng");
-    expect(ws.getCell("D4").value).toBe("KT1");
+    expect(ws.getCell("D4").value).toBe("CTKT1");
     const lastCol = 3 + s.columns.length + 1;
     expect(ws.getCell(3, lastCol).value).toBe("Mã");
     expect(ws.getCell(5 + s.lines.findIndex((l) => l.id === "than"), lastCol).value).toBe("M-01");
@@ -132,7 +132,7 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
     const s = buildChiTieuSheet(rows);
     const ws = fillChiTieuSheet(new ExcelJS.Workbook(), s, defaultChiTieuDoc(2026, 10), 2026, 10);
     expect(ws.getCell("B3").value).toBe("NỘI DUNG");
-    expect(ws.getCell("E4").value).toBe("KT1");
+    expect(ws.getCell("E4").value).toBe("CTKT1");
     const rowDat = 5 + s.lines.findIndex((l) => l.id === "dat");
     expect((ws.getCell(`E${rowDat}`).value as { formula: string }).formula).toMatch(/^E\d+\+E\d+\+E\d+$/);
     expect((ws.getCell(`D${rowDat}`).value as { formula: string }).formula).toMatch(/^SUM\(E\d+:/);
