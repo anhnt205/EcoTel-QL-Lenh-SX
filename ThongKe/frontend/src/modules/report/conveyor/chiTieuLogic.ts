@@ -67,10 +67,23 @@ export function matchesRule(r: TargetRow, rl: RowRule): boolean {
   if (rl.unloadings.length && !rl.unloadings.includes(r.unloadingPoint ?? "")) return false;
   if (rl.cargos.length && !rl.cargos.includes(r.cargo ?? "")) return false;
   if (rl.areas.length && !rl.areas.includes(r.area ?? "")) return false;
-  for (const c of rl.conds ?? []) {
+  return condsMatch(rl.conds ?? [], r);
+}
+
+/** Chuyến thoả mọi điều kiện (điều kiện chưa chọn giá trị = không lọc). */
+export function condsMatch(conds: Cond[], r: TargetRow): boolean {
+  for (const c of conds) {
     if (c.values.length && !c.values.some((v) => matchKey(c.by, v) === fieldOf(c.by, r))) return false;
   }
   return true;
+}
+
+/** Bộ lọc hiện ra cho một cột: bộ lọc riêng nếu có, không thì đổi từ "chia theo" + mã đã chọn (hoặc tên cột) của nhóm. */
+export function colConds(g: ColGroup, c: ColDef): Cond[] {
+  if (c.conds) return c.conds;
+  const tokens = c.match.split(",").map((x) => x.trim()).filter(Boolean);
+  const values = tokens.length ? tokens : c.label.trim() ? [c.label.trim()] : [];
+  return values.length ? [{ by: g.by, values }] : [];
 }
 
 /** Mọi bộ lọc của dòng dưới một dạng: bộ lọc cũ (SP nghiệm thu, nơi dỡ tải, chủng loại, khu vực) đổi thành điều kiện cùng với các điều kiện tự chọn. */
@@ -119,8 +132,11 @@ export const TRIP_BY_LABEL: Record<TripBy, string> = {
 export const isTripBy = (b: string): b is TripBy => b in TRIP_BY_LABEL;
 /** Các trường cần máy chủ gộp thêm để dựng bảng theo bố cục hiện tại */
 export const tripDims = (layout: unknown): TripBy[] => {
-  const l = layout as { groups?: { by?: string }[]; rows?: { rule?: { conds?: { by?: string }[] } }[] } | undefined;
-  const used = [...(l?.groups ?? []).map((g) => g.by ?? ""), ...(l?.rows ?? []).flatMap((r) => (r.rule?.conds ?? []).map((c) => c.by ?? ""))];
+  const l = layout as { groups?: { by?: string; cols?: { conds?: { by?: string }[] }[] }[]; rows?: { rule?: { conds?: { by?: string }[] } }[] } | undefined;
+  const used = [
+    ...(l?.groups ?? []).flatMap((g) => [g.by ?? "", ...(g.cols ?? []).flatMap((c) => (c.conds ?? []).map((x) => x.by ?? ""))]),
+    ...(l?.rows ?? []).flatMap((r) => (r.rule?.conds ?? []).map((c) => c.by ?? "")),
+  ];
   return [...new Set(used.filter(isTripBy))].sort();
 };
 export const BY_LABEL: Record<By, string> = {
@@ -136,6 +152,8 @@ export const BY_LABEL: Record<By, string> = {
 export interface ColDef {
   id: string;
   label: string;
+  /** Báo cáo động: bộ lọc riêng của cột — cột lấy các chuyến thoả mọi điều kiện (rỗng = mọi chuyến). Có thì bỏ qua "chia theo" của nhóm. */
+  conds?: Cond[];
   /** các mã khớp (phân cách dấu phẩy); để trống = lấy theo tiêu đề cột */
   match: string;
 }
@@ -241,6 +259,9 @@ const LEGACY: Record<string, string> = { than: "than", datsx: "datsx", datpa: "d
 
 const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
 const str = (x: unknown, d = ""): string => (typeof x === "string" ? x : d);
+const cleanConds = (list: unknown[]): Cond[] =>
+  list.filter((c): c is Cond => !!c && typeof (c as Cond).by === "string" && (c as Cond).by in BY_LABEL).map((c) => ({ by: c.by, values: strs(c.values) }));
+
 export function cleanRule(raw: unknown, fallback: RowRule = noRule()): RowRule {
   if (!raw || typeof raw !== "object") return fallback;
   const r = raw as Partial<RowRule>;
@@ -251,9 +272,7 @@ export function cleanRule(raw: unknown, fallback: RowRule = noRule()): RowRule {
     unloadings: strs(r.unloadings),
     cargos: strs(r.cargos),
     areas: strs(r.areas),
-    ...(Array.isArray(r.conds)
-      ? { conds: r.conds.filter((c) => c && typeof c.by === "string" && c.by in BY_LABEL).map((c) => ({ by: c.by, values: strs(c.values) })) }
-      : {}),
+    ...(Array.isArray(r.conds) ? { conds: cleanConds(r.conds) } : {}),
     ...(r.off ? { off: true } : {}),
   };
 }
@@ -281,7 +300,7 @@ export function mergeLayout(saved: unknown, legacyRules?: unknown): Layout {
           let id = str(c.id) || `c${i + 1}`;
           while (cseen.has(id)) id += "_";
           cseen.add(id);
-          return { id, label: str(c.label), match: str(c.match) };
+          return { id, label: str(c.label), match: str(c.match), ...(Array.isArray(c.conds) ? { conds: cleanConds(c.conds) } : {}) };
         }),
       };
     });
@@ -447,10 +466,23 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
     if (!g) continue;
     const lookup = new Map<string, string>();
     for (const c of g.cols) for (const k of colKeys(g, c)) if (!lookup.has(k)) lookup.set(k, `${g.id}:${c.id}`);
+    const perCol = g.cols.some((c) => c.conds); // báo cáo động: mỗi cột có bộ lọc riêng, một chuyến có thể vào nhiều cột
     const m = new Map<string, Cell>();
     agg.set(d.id, m);
     for (const r of items) {
       if (!matchesRule(r, d.rule)) continue;
+      if (perCol) {
+        for (const c of g.cols) {
+          if (!(c.conds ? condsMatch(c.conds, r) : colKeys(g, c).includes(fieldOf(g.by, r)))) continue;
+          const k = `${g.id}:${c.id}`;
+          const cell = m.get(k) ?? { m3: 0, ton: 0, tkm: 0 };
+          cell.m3 += Number(r.totalM3 ?? 0);
+          cell.ton += Number(r.totalTon ?? 0);
+          cell.tkm += Number(r.totalTkm ?? 0);
+          m.set(k, cell);
+        }
+        continue;
+      }
       let key = lookup.get(fieldOf(g.by, r));
       if (!key) {
         if (!g.other) continue;

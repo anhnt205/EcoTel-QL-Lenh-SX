@@ -48,3 +48,30 @@ describe("bộ lọc của dòng hiện chung một danh sách", () => {
     for (const row of [r({}), r({ cargo: "KHAC" }), r({ acceptanceProduct: "Than_SX" }), r({ excavatorUnit: "CTKT1" })]) expect(matchesRule(row, moved)).toBe(matchesRule(row, rule));
   });
 });
+
+import { colConds, condsMatch } from "@/modules/report/conveyor/chiTieuLogic";
+describe("cột có bộ lọc riêng (báo cáo động)", () => {
+  it("mỗi cột tự lọc, một chuyến vào được nhiều cột, cột rỗng lấy hết", () => {
+    const base = mergeLayout(DEFAULT_LAYOUT);
+    const layout: Layout = {
+      ...base,
+      groups: [{ id: "g1", label: "Số liệu", by: "exc", other: false, cols: [
+        { id: "a", label: "Cả tháng", match: "", conds: [] },
+        { id: "b", label: "Bê tông", match: "", conds: [{ by: "cargo", values: ["B.TRON"] }] },
+        { id: "c", label: "KT3 + bê tông", match: "", conds: [{ by: "exc", values: ["CTKT3"] }, { by: "cargo", values: ["B.TRON"] }] },
+      ] }],
+      rows: [{ id: "x", tt: "1", label: "Đất", unit: "M3", level: 1, kind: "data", group: "g1", measure: "m3", rule: { products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] } }],
+    };
+    const s = buildChiTieuSheet([r({}), r({ cargo: "KHAC" }), r({ excavatorUnit: "CTKT1" })], undefined, layout);
+    const l = s.lines.find((x) => x.id === "x")!;
+    expect(l.values["g1:a"]).toBe(300);
+    expect(l.values["g1:b"]).toBe(200);
+    expect(l.values["g1:c"]).toBe(100);
+  });
+  it("cột cũ hiện bộ lọc đổi từ 'chia theo' + mã đã chọn", () => {
+    const g = { id: "g", label: "Bốc xúc", by: "exc" as const, other: true, cols: [] };
+    expect(colConds(g, { id: "c", label: "CTKT1", match: "" })).toEqual([{ by: "exc", values: ["CTKT1"] }]);
+    expect(colConds(g, { id: "c", label: "Gộp", match: "CTKT1, CTKT2" })[0].values).toEqual(["CTKT1", "CTKT2"]);
+    expect(condsMatch([{ by: "exc", values: [] }], r({}))).toBe(true);
+  });
+});
