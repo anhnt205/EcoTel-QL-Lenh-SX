@@ -74,6 +74,12 @@ public class ReportDocumentController {
         return ApiResponse.success(pivot.targets(from, to));
     }
 
+    /** Danh sách đơn vị (phòng ban) để chọn gom vào cột báo cáo chỉ tiêu. */
+    @GetMapping("/chi-tieu/units")
+    public ApiResponse<List<ProductionPivotService.UnitOption>> targetUnits() {
+        return ApiResponse.success(pivot.units());
+    }
+
     /**
      * Số liệu tự động cho báo cáo dạng bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày. Chỉ ĐỌC dù dùng POST (thân yêu cầu có thể dài),
      * nên đòi quyền xem (r) chứ không phải thêm (c).

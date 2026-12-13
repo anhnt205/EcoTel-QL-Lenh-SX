@@ -15,15 +15,23 @@ const colName = (n: number) => {
 const numFmt = (unit: string) => (unit === "Km" ? "#,##0.00" : unit === "Tkm" || unit === "TKm" ? "#,##0" : "#,##0.0");
 
 export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc: ConveyorDoc, _year: number, month: number) {
-  const cols = sheet.columns;
-  const first = 5; // cột E = cột đơn vị đầu tiên
-  const lastCol = first + cols.length; // cột Ghi chú
+  // vị trí cột Excel: mỗi cột của tờ chiếm span cột (nhóm số liệu nhiều cột)
+  const topCol = new Map<string, number>();
+  const dataCol = new Map<string, number>(); // khóa cột số liệu → số cột
+  let n = 1;
+  for (const t of sheet.tops) {
+    topCol.set(t.id, n);
+    if (t.kind === "group") for (const c of sheet.columns.filter((x) => x.group === t.group)) dataCol.set(c.key, n++);
+    else n++;
+  }
+  const lastCol = n - 1;
+  const first = Math.min(...[...dataCol.values(), lastCol + 1]);
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}`, {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:4", margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
   });
-  [4, 26, 9, 13].forEach((w, i) => (ws.getColumn(i + 1).width = w));
-  cols.forEach((_, i) => (ws.getColumn(first + i).width = 11));
-  ws.getColumn(lastCol).width = 48;
+  const WIDTH: Record<string, number> = { tt: 5, label: 28, unit: 9, total: 13, note: 48, text: 22 };
+  for (const t of sheet.tops) if (t.kind !== "group") ws.getColumn(topCol.get(t.id)!).width = WIDTH[t.kind];
+  for (const c of dataCol.values()) ws.getColumn(c).width = 11;
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {
     const c = ws.getCell(address);
     c.value = value;
@@ -39,44 +47,52 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
     put("A2", t.subtitle, { bold: true, align: "center" });
   }
   const H = 3;
-  for (const [i, h] of ["TT", "NỘI DUNG", "ĐVT", "Tổng cộng"].entries()) {
-    ws.mergeCells(`${colName(i + 1)}${H}:${colName(i + 1)}${H + 1}`);
-    put(`${colName(i + 1)}${H}`, h, { bold: true, align: "center" });
+  for (const top of sheet.tops) {
+    const x = topCol.get(top.id)!;
+    if (top.kind === "group") {
+      const a = colName(x), b = colName(x + top.span - 1);
+      if (a !== b) ws.mergeCells(`${a}${H}:${b}${H}`);
+      put(`${a}${H}`, top.label, { bold: true, align: "center" });
+    } else {
+      ws.mergeCells(`${colName(x)}${H}:${colName(x)}${H + 1}`);
+      put(`${colName(x)}${H}`, top.label, { bold: true, align: "center" });
+    }
   }
-  ws.mergeCells(`${colName(lastCol)}${H}:${colName(lastCol)}${H + 1}`);
-  put(`${colName(lastCol)}${H}`, "Ghi chú", { bold: true, align: "center" });
-  for (const { id: g, label } of sheet.groups) {
-    const idx = cols.map((c, i) => (c.group === g ? i : -1)).filter((i) => i >= 0);
-    if (!idx.length) continue;
-    const a = colName(first + idx[0]), b = colName(first + idx[idx.length - 1]);
-    if (a !== b) ws.mergeCells(`${a}${H}:${b}${H}`);
-    put(`${a}${H}`, label, { bold: true, align: "center" });
-  }
-  cols.forEach((c, i) => put(`${colName(first + i)}${H + 1}`, c.label, { bold: true, align: "center" }));
+  for (const c of sheet.columns) if (dataCol.has(c.key)) put(`${colName(dataCol.get(c.key)!)}${H + 1}`, c.label, { bold: true, align: "center" });
 
   const rowOf = new Map<string, number>();
   let r = H + 2;
   for (const l of sheet.lines) rowOf.set(l.id, r++);
-  const colsOf = (g: string) => cols.map((c, i) => ({ c, i })).filter((x) => x.c.group === g);
+  const colsOf = (g: string) => sheet.columns.filter((c) => c.group === g && dataCol.has(c.key));
+  const totalCols = sheet.tops.filter((x) => x.kind === "total").map((x) => topCol.get(x.id)!);
   for (const l of sheet.lines) {
     const row = rowOf.get(l.id)!;
     const bold = l.kind === "section" || l.level === 0;
-    put(`A${row}`, l.tt, { bold, align: "center" });
-    put(`B${row}`, `${"  ".repeat(l.level)}${l.label}`, { bold });
-    put(`C${row}`, l.unit, { align: "center" });
-    put(`${colName(lastCol)}${row}`, l.note, { size: 10 });
+    for (const top of sheet.tops) {
+      const addr = `${colName(topCol.get(top.id)!)}${row}`;
+      if (top.kind === "tt") put(addr, l.tt, { bold, align: "center" });
+      else if (top.kind === "label") put(addr, `${"  ".repeat(l.level)}${l.label}`, { bold });
+      else if (top.kind === "unit") put(addr, l.unit, { align: "center" });
+      else if (top.kind === "note") put(addr, l.note, { size: 10 });
+      else if (top.kind === "text") put(addr, l.texts[top.id] ?? "", { size: 10 });
+    }
     if (l.kind === "section") continue;
     const mine = colsOf(l.group);
     if (!mine.length) continue;
-    mine.forEach(({ c, i }) => {
-      const addr = `${colName(first + i)}${row}`;
+    for (const c of mine) {
+      const x = colName(dataCol.get(c.key)!);
       const v = l.values[c.key] ?? 0;
-      const cell = l.kind === "sum" ? put(addr, { formula: sumFormula(l.of, colName(first + i)), result: v }, { bold, align: "right" }) : put(addr, v || null, { bold, align: "right" });
+      const cell = l.kind === "sum" ? put(`${x}${row}`, { formula: sumFormula(l.of, x), result: v }, { bold, align: "right" }) : put(`${x}${row}`, v || null, { bold, align: "right" });
       cell.numFmt = numFmt(l.unit);
-    });
-    const range = `${colName(first + mine[0].i)}${row}:${colName(first + mine[mine.length - 1].i)}${row}`;
-    const total = l.kind === "ratio" ? put(`D${row}`, l.total || null, { bold: true, align: "right" }) : put(`D${row}`, { formula: `SUM(${range})`, result: l.total ?? 0 }, { bold: true, align: "right" });
-    total.numFmt = numFmt(l.unit);
+    }
+    // tổng cộng: các cột số liệu của nhóm cột dòng này phải liền nhau mới dùng SUM(khoảng); không thì cộng từng ô
+    const cells = mine.map((c) => `${colName(dataCol.get(c.key)!)}${row}`);
+    const contiguous = mine.every((c, i) => i === 0 || dataCol.get(c.key)! === dataCol.get(mine[i - 1].key)! + 1);
+    const sumExpr = contiguous ? `SUM(${cells[0]}:${cells[cells.length - 1]})` : cells.join("+");
+    for (const tc of totalCols) {
+      const total = l.kind === "ratio" ? put(`${colName(tc)}${row}`, l.total || null, { bold: true, align: "right" }) : put(`${colName(tc)}${row}`, { formula: sumExpr, result: l.total ?? 0 }, { bold: true, align: "right" });
+      total.numFmt = numFmt(l.unit);
+    }
   }
   function sumFormula(of: string[], col: string) {
     return of.map((x) => `${col}${rowOf.get(x)}`).join("+") || "0";
@@ -86,7 +102,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   let s = r + 2;
   for (let i = 0; i < doc.signers.length; i += 2) {
     doc.signers.slice(i, i + 2).forEach((p, side) => {
-      const [a, b] = side === 0 ? ["A", "D"] : [colName(Math.max(first, lastCol - 3)), colName(lastCol)];
+      const [a, b] = side === 0 ? ["A", colName(Math.min(4, lastCol))] : [colName(Math.max(first, lastCol - 3)), colName(lastCol)];
       for (const [k, text] of [[0, p.org], [1, p.title], [6, p.name]] as [number, string][]) {
         ws.mergeCells(`${a}${s + k}:${b}${s + k}`);
         put(`${a}${s + k}`, text, { bold: true, size: 12, align: "center" });

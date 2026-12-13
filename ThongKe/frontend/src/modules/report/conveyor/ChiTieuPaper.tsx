@@ -18,7 +18,7 @@ interface Props {
 
 /** Tờ "Các chỉ tiêu khối lượng thực hiện": dòng chỉ tiêu × cột đơn vị (bốc xúc / vận chuyển), thu nhỏ vừa khung rồi cuộn ngang. */
 export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocusField, activeField }: Props) {
-  const width = 120 + 60 + 90 + sheet.columns.length * 78 + 260 + 64;
+  const width = 64 + sheet.tops.reduce((w, t) => w + (t.kind === "group" ? t.span * 78 : t.kind === "label" ? 230 : t.kind === "note" ? 260 : t.kind === "text" ? 120 : t.kind === "total" ? 90 : 56), 0);
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -66,19 +66,18 @@ export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocus
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
             <tr>
-              <th rowSpan={2} className={TH}>TT</th>
-              <th rowSpan={2} className={TH}>NỘI DUNG</th>
-              <th rowSpan={2} className={TH}>ĐVT</th>
-              <th rowSpan={2} className={TH}>Tổng cộng</th>
-              {sheet.groups.filter((g) => g.span > 0).map((g) => (
-                <th key={g.id} colSpan={g.span} className={TH}>{g.label}</th>
-              ))}
-              <th rowSpan={2} className={TH}>Ghi chú</th>
+              {sheet.tops.map((t) =>
+                t.kind === "group" ? (
+                  <th key={t.id} colSpan={t.span} className={TH}>{t.label}</th>
+                ) : (
+                  <th key={t.id} rowSpan={2} className={TH}>{t.label}</th>
+                ),
+              )}
             </tr>
             <tr>
-              {sheet.columns.map((c) => (
+              {sheet.tops.filter((t) => t.kind === "group").flatMap((t) => sheet.columns.filter((c) => c.group === t.group).map((c) => (
                 <th key={c.key} className={TH}>{c.label}</th>
-              ))}
+              )))}
             </tr>
           </thead>
           <tbody>
@@ -86,14 +85,20 @@ export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocus
               const sectionLike = l.kind === "section" || l.level === 0;
               return (
                 <tr key={l.id} className={sectionLike ? "font-bold" : ""}>
-                  <td className={`${TD} text-center`}>{l.tt}</td>
-                  <td className={TD} style={{ paddingLeft: 4 + l.level * 14 }}>{l.label}</td>
-                  <td className={`${TD} text-center`}>{l.unit}</td>
-                  <td className={`${TD} text-right font-bold`}>{l.kind === "section" ? "" : fmtQty(l.total, l.unit)}</td>
-                  {sheet.columns.map((c) => (
-                    <td key={c.key} className={`${TD} text-right`}>{l.kind !== "section" && c.group === l.group ? fmtQty(l.values[c.key] ?? null, l.unit) : ""}</td>
-                  ))}
-                  <td className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.note}</td>
+                  {sheet.tops.map((t) => {
+                    switch (t.kind) {
+                      case "tt": return <td key={t.id} className={`${TD} text-center`}>{l.tt}</td>;
+                      case "label": return <td key={t.id} className={TD} style={{ paddingLeft: 4 + l.level * 14 }}>{l.label}</td>;
+                      case "unit": return <td key={t.id} className={`${TD} text-center`}>{l.unit}</td>;
+                      case "total": return <td key={t.id} className={`${TD} text-right font-bold`}>{l.kind === "section" ? "" : fmtQty(l.total, l.unit)}</td>;
+                      case "note": return <td key={t.id} className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.note}</td>;
+                      case "text": return <td key={t.id} className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.texts[t.id] ?? ""}</td>;
+                      default:
+                        return sheet.columns.filter((c) => c.group === t.group).map((c) => (
+                          <td key={c.key} className={`${TD} text-right`}>{l.kind !== "section" && c.group === l.group ? fmtQty(l.values[c.key] ?? null, l.unit) : ""}</td>
+                        ));
+                    }
+                  })}
                 </tr>
               );
             })}

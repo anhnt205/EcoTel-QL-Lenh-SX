@@ -34,6 +34,8 @@ function Section({ title, hint, tone, icon: Icon, children }: { title: string; h
 const addBtn = "inline-flex items-center gap-1.5 rounded-md border border-dashed px-2.5 py-1.5 text-xs font-semibold transition";
 
 /** Đơn vị của công ty mình (Than Cao Sơn) thì chọn người ký từ danh sách tài khoản; công ty NGOÀI thì chỉ gõ tên người ký (2026-12-12). */
+const OWN_ORG = "CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV";
+const OUTSIDE_ORG = "ĐƠN VỊ NGOÀI";
 const isOwnOrg = (org: string) =>
   org.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().includes("cao son");
 
@@ -108,9 +110,14 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
             )}
           </div>
         ))}
-        <button type="button" className={`${addBtn} border-blue-400 text-blue-700 hover:bg-blue-50`} onClick={() => edit({ signers: [...doc.signers, { org: "ĐƠN VỊ", title: "CHỨC DANH", name: "" }] })}>
-          <Plus className="h-3.5 w-3.5" /> Thêm người ký
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={`${addBtn} border-emerald-500 text-emerald-700 hover:bg-emerald-50`} onClick={() => edit({ signers: [...doc.signers, { org: OWN_ORG, title: "CHỨC DANH", name: "" }] })}>
+            <Plus className="h-3.5 w-3.5" /> Thêm đơn vị mình
+          </button>
+          <button type="button" className={`${addBtn} border-orange-400 text-orange-700 hover:bg-orange-50`} onClick={() => edit({ signers: [...doc.signers, { org: OUTSIDE_ORG, title: "CHỨC DANH", name: "" }] })}>
+            <Plus className="h-3.5 w-3.5" /> Thêm đơn vị ngoài
+          </button>
+        </div>
       </Section>
       <Section title="5. Ký nháy cuối trang" hint="Các dòng chức danh nhỏ ở cuối tờ: người soát số liệu ký nháy." tone="blue" icon={Stamp}>
         {doc.reviewers.map((p, i) => (

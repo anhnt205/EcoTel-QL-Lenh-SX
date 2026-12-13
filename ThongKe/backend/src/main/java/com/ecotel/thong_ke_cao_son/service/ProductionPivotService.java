@@ -93,6 +93,16 @@ public class ProductionPivotService {
             ORDER BY ed.code, vd.code, lp.name
             """;
 
+    /** Đơn vị (phòng ban) để người dùng chọn gom vào cột của báo cáo chỉ tiêu: đơn vị xúc, sàng tuyển, cơ khí cầu đường, PXVT… */
+    public record UnitOption(String code, String name) {}
+
+    static final String UNITS_SQL = "SELECT code, name FROM departments ORDER BY code";
+
+    @Transactional(readOnly = true)
+    public List<UnitOption> units() {
+        return jdbc.query(UNITS_SQL, (rs, i) -> new UnitOption(rs.getString("code"), rs.getString("name")));
+    }
+
     @Transactional(readOnly = true)
     public List<TargetRow> targets(LocalDate from, LocalDate to) {
         var params = new MapSqlParameterSource().addValue("from", from).addValue("to", to);

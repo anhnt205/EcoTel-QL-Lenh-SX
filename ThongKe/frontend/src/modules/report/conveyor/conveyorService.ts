@@ -156,6 +156,8 @@ export const conveyorService = {
     const mm = String(month).padStart(2, "0");
     return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
   },
+  /** Đơn vị (phòng ban) để chọn gom vào cột của báo cáo chỉ tiêu */
+  targetUnits: async (): Promise<{ code: string; name: string }[]> => unwrap<{ code: string; name: string }[]>(await api.get(`${BASE}/chi-tieu/units`)) ?? [],
   sourceOptions: async (): Promise<SourceOptions> => unwrap<SourceOptions>(await api.get(`${BASE}/bang-tai/source-options`)),
   /** key: "bang-tai" hoặc "head-<id>" */
   document: async (key: string, period: string): Promise<SavedDoc> => unwrap(await api.get(`${BASE}/${key}`, { params: { period } })),

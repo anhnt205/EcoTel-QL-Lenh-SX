@@ -89,11 +89,32 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
       ],
     };
     const s = buildChiTieuSheet(rows, undefined, lay);
-    expect(s.groups.map((g) => [g.label, g.span])).toEqual([["Theo khu vực", 2], ["PXVT", 2]]); // PXVT có thêm cột Khác (PXVT3)
+    expect(s.tops.filter((t) => t.kind === "group").map((g) => [g.label, g.span])).toEqual([["Theo khu vực", 2], ["PXVT", 2]]); // PXVT có thêm cột Khác (PXVT3)
     expect(line(s, "t").values["a:cs"]).toBe(1000 + 500 + 300 + 50);
     expect(line(s, "u").values["v:x"]).toBe(1000 + 500 + 50); // PXVT1 + PXVT2
     expect(line(s, "s").total).toBe(1850); // dòng "ghost" đã xóa bị bỏ qua
     expect(s.lines.find((l) => l.id === "s")!.of).toEqual(["t"]);
+  });
+
+  it("cột của tờ động: đổi thứ tự, bỏ Ghi chú/ĐVT, thêm cột chữ tự nhập; nhóm thêm sau tự có cột", () => {
+    const lay = defaultLayout();
+    lay.cols = lay.cols.filter((c) => c.kind !== "note" && c.kind !== "unit");
+    lay.cols.unshift({ id: "tx", kind: "text", label: "Mã" });
+    const [first, ...rest] = lay.cols; lay.cols = [...rest, first]; // đưa cột chữ ra cuối
+    lay.rows.find((r) => r.id === "than")!.texts = { tx: "M-01" };
+    const s = buildChiTieuSheet(rows, undefined, lay);
+    expect(s.tops.map((t) => t.kind)).toEqual(["tt", "label", "total", "group", "group", "text"]);
+    expect(line(s, "than").texts.tx).toBe("M-01");
+    const ws = fillChiTieuSheet(new ExcelJS.Workbook(), s, defaultChiTieuDoc(2026, 10), 2026, 10);
+    expect(ws.getCell("C3").value).toBe("Tổng cộng");
+    expect(ws.getCell("D4").value).toBe("KT1");
+    const lastCol = 3 + s.columns.length + 1;
+    expect(ws.getCell(3, lastCol).value).toBe("Mã");
+    expect(ws.getCell(5 + s.lines.findIndex((l) => l.id === "than"), lastCol).value).toBe("M-01");
+    // nhóm có trong groups nhưng thiếu trong cols được thêm lại; cột trỏ tới nhóm đã xóa bị bỏ
+    const bad = { ...defaultLayout(), cols: [{ id: "tt", kind: "tt", label: "TT" }, { id: "gx", kind: "group", label: "", group: "ghost" }] };
+    const merged = mergeLayout(bad);
+    expect(merged.cols.filter((c) => c.kind === "group").map((c) => c.group)).toEqual(["exc", "veh"]);
   });
 
   it("vòng lặp tham chiếu giữa các dòng cộng không làm treo", () => {

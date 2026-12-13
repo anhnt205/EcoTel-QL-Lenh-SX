@@ -120,8 +120,23 @@ export interface RowDef {
   of?: string[];
   /** ratio: chia cho số đo nào của cùng quy tắc */
   per?: "ton" | "m3";
+  /** chữ tự nhập theo từng cột "Chữ tự nhập" (khóa = id cột) */
+  texts?: Record<string, string>;
 }
+/** Cột của tờ theo thứ tự trái → phải: cột cố định (TT, nội dung, ĐVT, tổng cộng, ghi chú tự động), cột chữ tự nhập, hoặc một nhóm cột số liệu. */
+export type TopKind = "tt" | "label" | "unit" | "total" | "note" | "text" | "group";
+export interface TopCol {
+  id: string;
+  kind: TopKind;
+  /** tiêu đề cột (nhóm cột lấy tên của nhóm) */
+  label: string;
+  /** kind = group: id nhóm cột */
+  group?: string;
+}
+export const TOP_LABEL: Record<TopKind, string> = { tt: "TT", label: "Nội dung", unit: "ĐVT", total: "Tổng cộng", note: "Ghi chú (tự ghi quy tắc)", text: "Chữ tự nhập", group: "Nhóm cột số liệu" };
 export interface Layout {
+  /** các cột của tờ theo thứ tự — thiếu thì dùng bố cục mẫu */
+  cols: TopCol[];
   groups: ColGroup[];
   rows: RowDef[];
 }
@@ -135,8 +150,18 @@ const vehTriple = (id: string, tt: string, label: string, unit: "Tấn" | "M3", 
   { id: `${id}-km`, tt: "", label: kmLabel, unit: "Km", level, kind: "ratio", group: "veh", of: [`${id}-tkm`], per: "ton" },
 ];
 
+const defaultCols = (groupIds: string[]): TopCol[] => [
+  { id: "tt", kind: "tt", label: "TT" },
+  { id: "label", kind: "label", label: "NỘI DUNG" },
+  { id: "unit", kind: "unit", label: "ĐVT" },
+  { id: "total", kind: "total", label: "Tổng cộng" },
+  ...groupIds.map((g): TopCol => ({ id: `g-${g}`, kind: "group", label: "", group: g })),
+  { id: "note", kind: "note", label: "Ghi chú" },
+];
+
 export function defaultLayout(): Layout {
   return {
+    cols: defaultCols(["exc", "veh"]),
     groups: [
       { id: "exc", label: "Bốc xúc", by: "exc", other: true, cols: [col("KT1"), col("KT2"), col("KT3"), col("CKCĐ"), col("STTT")] },
       { id: "veh", label: "Vận chuyển", by: "veh", other: true, cols: [col("VT1"), col("VT3"), col("VT4"), col("VT5"), col("VT6"), col("VT7"), col("VT9")] },
@@ -226,9 +251,24 @@ export function mergeLayout(saved: unknown, legacyRules?: unknown): Layout {
         ...(kind === "data" ? { rule: cleanRule(r.rule), measure: r.measure === "ton" || r.measure === "tkm" ? r.measure : ("m3" as Measure) } : {}),
         ...(kind === "sum" || kind === "ratio" ? { of: strs(r.of) } : {}),
         ...(kind === "ratio" ? { per: r.per === "m3" ? ("m3" as const) : ("ton" as const) } : {}),
+        ...(r.texts && typeof r.texts === "object" ? { texts: Object.fromEntries(Object.entries(r.texts).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}),
       };
     });
-    return { groups, rows };
+    // cột của tờ: bỏ cột trỏ tới nhóm đã xóa; nhóm chưa có cột thì thêm vào trước cột cuối
+    const tseen = new Set<string>();
+    const kinds: TopKind[] = ["tt", "label", "unit", "total", "note", "text", "group"];
+    const rawCols = Array.isArray((saved as { cols?: unknown }).cols) ? ((saved as { cols: Partial<TopCol>[] }).cols) : null;
+    let cols: TopCol[] = (rawCols ?? defaultCols(groups.map((g) => g.id)))
+      .filter((c) => c && typeof c === "object" && typeof c.kind === "string" && kinds.includes(c.kind as TopKind))
+      .map((c, i) => {
+        let id = str(c.id) || `t${i + 1}`;
+        while (tseen.has(id)) id += "_";
+        tseen.add(id);
+        return { id, kind: c.kind as TopKind, label: str(c.label), ...(c.kind === "group" ? { group: str(c.group) } : {}) };
+      })
+      .filter((c) => c.kind !== "group" || groups.some((g) => g.id === c.group));
+    for (const g of groups) if (!cols.some((c) => c.kind === "group" && c.group === g.id)) cols = [...cols.slice(0, Math.max(0, cols.length - 1)), { id: `g-${g.id}`, kind: "group" as const, label: "", group: g.id }, ...cols.slice(-1)];
+    return { cols, groups, rows };
   }
   const lay = defaultLayout();
   if (legacyRules && typeof legacyRules === "object") {
@@ -259,9 +299,9 @@ function fieldOf(by: By, r: TargetRow): string {
     case "product": return fold(r.acceptanceProduct);
   }
 }
-const matchKey = (by: By, s: string) => (by === "exc" || by === "veh" ? unitKey(s) : fold(s));
+export const matchKey = (by: By, s: string) => (by === "exc" || by === "veh" ? unitKey(s) : fold(s));
 export const OTHER = "__khac";
-const colKeys = (g: ColGroup, c: ColDef): string[] => {
+export const colKeys = (g: ColGroup, c: ColDef): string[] => {
   const list = c.match.split(",").map((x) => x.trim()).filter(Boolean);
   return (list.length ? list : [c.label]).map((x) => matchKey(g.by, x)).filter(Boolean);
 };
@@ -272,8 +312,17 @@ export interface Column {
   group: string;
   label: string;
 }
+/** Cột của tờ sau khi dựng: nhóm có span = số cột số liệu đang hiện. */
+export interface Top {
+  id: string;
+  kind: TopKind;
+  label: string;
+  group?: string;
+  span: number;
+}
 export interface Line {
   id: string;
+  texts: Record<string, string>;
   tt: string;
   label: string;
   unit: string;
@@ -286,7 +335,7 @@ export interface Line {
   note: string;
 }
 export interface ChiTieuSheet {
-  groups: { id: string; label: string; span: number }[];
+  tops: Top[];
   columns: Column[];
   lines: Line[];
   /** MỌI giá trị có số liệu (kể cả đang ẩn) để dựng bộ lọc / ô chọn của quy tắc */
@@ -381,10 +430,13 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
       for (const c of mine) values[c] = cell(d.id, c);
       total = d.kind === "ratio" ? ratioTotal(d) : mine.reduce((s, c) => s + (values[c] ?? 0), 0);
     }
-    return { id: d.id, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: d.kind === "data" && d.rule ? describeRule(d.rule) : "" };
+    return { id: d.id, texts: d.texts ?? {}, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: d.kind === "data" && d.rule ? describeRule(d.rule) : "" };
   });
+  const tops: Top[] = layout.cols
+    .map((c): Top => (c.kind === "group" ? { id: c.id, kind: "group", label: layout.groups.find((g) => g.id === c.group)?.label ?? "", group: c.group, span: columns.filter((x) => x.group === c.group).length } : { id: c.id, kind: c.kind, label: c.label, span: 1 }))
+    .filter((t) => t.kind !== "group" || t.span > 0);
   return {
-    groups: layout.groups.map((g) => ({ id: g.id, label: g.label, span: columns.filter((c) => c.group === g.id).length })),
+    tops,
     columns,
     lines,
     options,
@@ -403,7 +455,11 @@ export const defaultChiTieuDoc = (year: number, month: number): ConveyorDoc => (
     subtitle: `THÁNG ${month} NĂM ${year}`,
     attach: "",
   },
-  signers: [{ org: "Công ty Cổ Phần Than Cao Sơn-TKV", title: "NGƯỜI LẬP", name: "" }],
+  // luôn có sẵn 2 khối: đơn vị mình (chọn người từ danh sách tài khoản) và đơn vị ngoài (gõ tên); xóa đi thì thêm lại bằng 2 nút dưới khung Người ký
+  signers: [
+    { org: "Công ty Cổ Phần Than Cao Sơn-TKV", title: "NGƯỜI LẬP", name: "" },
+    { org: "ĐƠN VỊ NGOÀI", title: "CHỨC DANH", name: "" },
+  ],
   reviewers: [],
   outM3: "",
   outTon: "",

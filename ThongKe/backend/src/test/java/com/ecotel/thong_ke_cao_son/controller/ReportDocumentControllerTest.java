@@ -44,6 +44,8 @@ class ReportDocumentControllerTest {
     void baoCaoChiTieuCoKhoaVaDuongDanRieng() throws Exception {
         mvc.perform(get("/api/report-documents/chi-tieu/rows").param("from", "2026-10-01").param("to", "2026-10-31")).andExpect(status().isOk());
         verify(pivot).targets(java.time.LocalDate.of(2026, 10, 1), java.time.LocalDate.of(2026, 10, 31));
+        mvc.perform(get("/api/report-documents/chi-tieu/units")).andExpect(status().isOk());
+        verify(pivot).units();
         mvc.perform(get("/api/report-documents/chi-tieu").param("period", "2026-10")).andExpect(status().isOk());
         verify(service).get("chi-tieu", "2026-10");
     }

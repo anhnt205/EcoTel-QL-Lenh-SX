@@ -25,6 +25,11 @@ class ProductionPivotServiceTest {
     }
 
     @Test
+    void danhSachDonViLayTuBangPhongBan() {
+        assertTrue(ProductionPivotService.UNITS_SQL.contains("FROM departments"));
+    }
+
+    @Test
     void truyVanLayKetQuaMoiNhatMoiChuyenVaBoChuyenNhap() {
         String sql = ProductionPivotService.SQL;
         assertTrue(sql.contains("DISTINCT ON (transport_trip_id)"));
