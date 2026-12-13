@@ -41,6 +41,7 @@ const AnalysicRoutes = require("./routes/analysic.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const SettingRoutes = require("./routes/setting.routes");
+const QltsRoutes = require("./routes/qlts.routes");
 const DataLockRoutes = require("./routes/dataLock.routes");
 const dataLockConfig = require("./services/dataLockConfig");
 const { accessLog } = require("./services/accessLog");
@@ -168,6 +169,8 @@ app.use("/api/sheet-reports", SheetReportRoutes);
 app.use("/api/dispatch-board", DispatchBoardRoutes);
 // Cấu hình giao diện (tên, logo, ảnh nền banner, màu chủ đạo): GET công khai (trang đăng nhập cần), PUT/DELETE chỉ admin
 app.use("/api/settings", SettingRoutes);
+// Liên thông với Quản lý tài sản: chỉ đọc, khóa dịch vụ QLTS_SERVICE_KEY (không dùng đăng nhập người dùng)
+app.use("/api/qlts", QltsRoutes);
 // Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn
 app.use("/api/data-lock", DataLockRoutes);
 app.use("/api/client-logs", ClientLogRoutes); // lỗi JS phía trình duyệt web -> log [WEB-ERR]

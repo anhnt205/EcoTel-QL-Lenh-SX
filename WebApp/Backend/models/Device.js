@@ -10,6 +10,13 @@ const deviceSchema = new mongoose.Schema({
     name: {
         type: String,
     },
+    // Gắn với đúng tài sản bên Quản lý tài sản (QL-TAISAN) để kéo ca/nhiên liệu về — xem routes/qlts.routes.js
+    // (POST /api/qlts/lien-ket gắn cho thiết bị đã có). Thiết bị chưa gắn để trống.
+    externalTaiSanId: {
+        type: String,
+        index: true,
+        sparse: true,
+    },
     department: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Department',
