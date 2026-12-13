@@ -32,6 +32,13 @@ describe("công thức kiểu Excel", () => {
     expect(calc("MAX([a]:[d])")).toBe(10);
     expect(calc("SUM({nhóm})")).toBe(6);
   });
+  it("hai cột đứng liền nhau không dấu → báo thiếu dấu phẩy/phép tính, không báo 'thiếu )'", () => {
+    for (const bad of ["SUM([a][b])", "[a][b]", "SUM([a] [b])"]) {
+      const p = parseFormula(bad);
+      expect("error" in p && p.error).toContain("Thiếu dấu phẩy");
+    }
+    expect("error" in parseFormula("SUM([a],[b]")).toBe(true);
+  });
   it("báo lỗi dễ hiểu", () => {
     for (const bad of ["", "1+", "SUM(", "FOO(1)", "[a", "1 $ 2", "IF(1,2)", "[a]:[b]"]) {
       const p = parseFormula(bad);

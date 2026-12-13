@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import type { ConveyorDoc, Reviewer, SignerBlock, TextKey } from "./conveyorLogic";
 import SignerPicker from "./SignerPicker";
 
-const FIELD = "mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-sky-500 focus:bg-sky-50 focus:ring-2 focus:ring-sky-200";
+export const FIELD = "mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-sky-500 focus:bg-sky-50 focus:ring-2 focus:ring-sky-200";
 const PICK = "mt-0.5 w-full !border !border-solid !border-slate-300 bg-white py-1.5 text-left text-sm shadow-sm";
 
-type Tone = "blue" | "slate" | "amber" | "emerald" | "violet";
+export type Tone = "blue" | "slate" | "amber" | "emerald" | "violet";
 // Tailwind cần thấy nguyên chuỗi class nên liệt kê đủ từng màu, không ghép chuỗi.
 const TONES: Record<Tone, { card: string; head: string; icon: string }> = {
   blue: { card: "border-slate-200 bg-white", head: "bg-blue-600 text-white", icon: "bg-white/20" },
@@ -17,7 +17,7 @@ const TONES: Record<Tone, { card: string; head: string; icon: string }> = {
 };
 
 /** Một khối nhập: thanh tiêu đề màu + biểu tượng + dòng giải thích ngắn "khối này để làm gì". */
-function Section({ title, hint, tone, icon: Icon, children }: { title: string; hint: string; tone: Tone; icon: LucideIcon; children: ReactNode }) {
+export function Section({ title, hint, tone, icon: Icon, children }: { title: string; hint: string; tone: Tone; icon: LucideIcon; children: ReactNode }) {
   const t = TONES[tone];
   return (
     <section className={`overflow-hidden rounded-xl border shadow-sm ${t.card}`}>

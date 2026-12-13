@@ -63,14 +63,14 @@ export default function SheetSourcesPanel({
   const select = "h-8 rounded border bg-white px-2 text-sm";
 
   return (
-    <div className="border-b border-slate-200 bg-white px-3 py-2 text-sm">
+    <div className="text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="flex items-center gap-1 font-semibold text-slate-700" onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} Số liệu tự động ({config.items.length} cột)
         </button>
-        <span className="text-xs text-gray-500">Chọn cột của bảng, chỉ tiêu và bộ lọc — bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nền xanh là số tự động; gõ đè tay được.</span>
+        <span className="w-full text-xs text-gray-500">Chọn cột của bảng, chỉ tiêu và bộ lọc — bảng tự điền theo ngày từ kết quả tính sản lượng. Số tự động vẫn gõ đè tay được (bấm vào ô).</span>
         {loading && <span className="text-xs text-blue-700">Đang lấy số liệu…</span>}
-        <button type="button" className="ml-auto flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
+        <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
           <Plus className="h-4 w-4" /> Thêm cột số liệu
         </button>
       </div>

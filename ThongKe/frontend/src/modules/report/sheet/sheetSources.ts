@@ -37,12 +37,40 @@ export interface SheetSource {
   measure: Measure;
   filters: SourceFilters;
 }
+/** Bộ lọc CHUNG cho mọi cột số liệu tự động (như dãy ô lọc phía trên các báo cáo khác); trống = không lọc. */
+export interface GlobalFilters {
+  loadingIds: number[];
+  unloadingIds: number[];
+  areaIds: number[];
+  cargoIds: number[];
+}
+export const NO_GLOBAL: GlobalFilters = { loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [] };
 export interface SourcesConfig {
   /** cột chứa số ngày (1..31); mặc định cột A */
   dayCol: number;
   items: SheetSource[];
+  global: GlobalFilters;
 }
-export const EMPTY_SOURCES: SourcesConfig = { dayCol: 1, items: [] };
+export const EMPTY_SOURCES: SourcesConfig = { dayCol: 1, items: [], global: NO_GLOBAL };
+
+/** Giao của danh sách riêng và chung: trống = không lọc; giao rỗng = không khớp gì (id -1). */
+const both = (own: number[], g: number[]): number[] => {
+  if (!g.length) return own;
+  if (!own.length) return g;
+  const hit = own.filter((x) => g.includes(x));
+  return hit.length ? hit : [-1];
+};
+/** Bộ lọc thực tế gửi máy chủ cho một nguồn = bộ lọc riêng của cột ∩ bộ lọc chung. */
+export function effectiveFilters(cfg: SourcesConfig, s: SheetSource): SourceFilters {
+  const g = cfg.global;
+  return {
+    ...s.filters,
+    loadingIds: both(s.filters.loadingIds, g.loadingIds),
+    unloadingIds: both(s.filters.unloadingIds, g.unloadingIds),
+    areaIds: both(s.filters.areaIds, g.areaIds),
+    cargoIds: both(s.filters.cargoIds, g.cargoIds),
+  };
+}
 
 /** Giá trị trả về của máy chủ: mã nguồn → (ngày → số) */
 export type SourceValues = Record<string, Record<string, number>>;
@@ -67,7 +95,8 @@ export function cleanSources(v: unknown): SourcesConfig {
       };
     })
     .filter((s): s is SheetSource => s !== null);
-  return { dayCol, items };
+  const g = (o.global && typeof o.global === "object" ? o.global : {}) as Partial<Record<keyof GlobalFilters, unknown>>;
+  return { dayCol, items, global: { loadingIds: nums(g.loadingIds), unloadingIds: nums(g.unloadingIds), areaIds: nums(g.areaIds), cargoIds: nums(g.cargoIds) } };
 }
 
 export const newSourceId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

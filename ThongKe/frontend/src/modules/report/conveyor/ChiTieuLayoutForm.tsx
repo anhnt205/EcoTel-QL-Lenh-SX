@@ -63,6 +63,14 @@ function MultiCombo({ options, isOn, onToggle, summary }: { options: { value: st
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 const noRule = (): RowRule => ({ products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] });
 
+/** Chèn một tên cột vào cuối công thức: nếu đứng ngay sau một cột/số/")" thì tự thêm dấu — "," khi đang trong ngoặc hàm, "+" khi ở ngoài. */
+function insertRef(formula: string, ref: string): string {
+  const t = formula.trimEnd();
+  if (!t || /[(,:+*/<>=-]$/.test(t)) return `${t}${ref}`;
+  const open = t.split("(").length - t.split(")").length;
+  return `${t}${open > 0 ? "," : "+"}${ref}`;
+}
+
 /** Ví dụ công thức dựng từ tên cột THẬT đang có trên tờ (không dùng tên giả). */
 function example(sheet: ChiTieuSheet, kind: 0 | 1): string {
   const data = sheet.entries.filter((e) => e.kind === "data" && e.name !== "Khác");
@@ -159,14 +167,22 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                 </div>
                 {sheet.formulaErrors[c.id] && <div className="text-[11px] text-red-600">Lỗi công thức: {sheet.formulaErrors[c.id]}</div>}
                 <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
-                  Bấm để chèn:
+                  Dấu:
+                  {["(", ")", ",", ":", "+", "-", "*", "/"].map((op) => (
+                    <button key={op} type="button" className="min-w-6 rounded border border-slate-300 bg-white px-1.5 font-mono text-xs hover:bg-blue-50" onClick={() => setTop(c.id, { formula: `${c.formula ?? ""}${op}` })}>
+                      {op}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                  Bấm để chèn (tự thêm dấu phẩy hoặc dấu +):
                   {sheet.entries.filter((e) => e.id !== c.id).map((e) => (
-                    <button key={`${e.kind}${e.id}`} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: `${c.formula ?? ""}[${e.name}]` })}>
+                    <button key={`${e.kind}${e.id}`} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: insertRef(c.formula ?? "", `[${e.name}]`) })}>
                       [{e.name}]
                     </button>
                   ))}
                   {layout.groups.map((g) => (
-                    <button key={g.id} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: `${c.formula ?? ""}{${g.label}}` })}>
+                    <button key={g.id} type="button" className="rounded border border-slate-300 bg-white px-1 hover:bg-blue-50" onClick={() => setTop(c.id, { formula: insertRef(c.formula ?? "", `{${g.label}}`) })}>
                       {"{"}{g.label}{"}"}
                     </button>
                   ))}

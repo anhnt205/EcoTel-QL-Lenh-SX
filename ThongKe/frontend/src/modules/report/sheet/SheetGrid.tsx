@@ -1,12 +1,12 @@
-import { memo, useMemo, useRef, useState, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, type Overrides, type SheetModel } from "./sheetModel";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
-const GRID = "1px solid #e2e8f0";
+const GRID = "1px solid transparent"; // không kẻ lưới mờ: chỉ hiện đúng đường kẻ của mẫu, như báo cáo 1
 const INK = "1px solid #111";
 
-function cellCss(model: SheetModel, si: number, input: boolean): CSSProperties {
+function cellCss(model: SheetModel, si: number): CSSProperties {
   const s = si ? model.styles[si - 1] : {};
   const bd = s.bd ?? 0;
   return {
@@ -15,8 +15,8 @@ function cellCss(model: SheetModel, si: number, input: boolean): CSSProperties {
     fontWeight: s.b ? 700 : 400,
     fontStyle: s.i ? "italic" : "normal",
     textDecoration: s.u ? "underline" : undefined,
-    color: s.fc,
-    background: s.bg ?? (input ? "#fffdf0" : undefined),
+    color: "#000", // một màu mực đen như báo cáo 1 (không đỏ/xanh của mẫu)
+    background: undefined,
     textAlign: s.h === "justify" || s.h === "fill" ? "left" : s.h,
     verticalAlign: s.v === "top" ? "top" : s.v === "bottom" ? "bottom" : "middle",
     whiteSpace: s.w ? "pre-wrap" : "nowrap",
@@ -40,10 +40,12 @@ interface Props {
   /** ô có số điền tự động (chưa bị gõ đè) — tô nền xanh */
   boundKeys?: ReadonlySet<string>;
   onChange?: (key: string, value: string | number) => void;
+  /** ô đang được chọn ở khung bên trái — tô nổi và cuộn tới */
+  activeCell?: { r: number; c: number } | null;
 }
 
 /** Bảng tính hiển thị đúng bố cục sheet mẫu; bấm ô để nhập, ô công thức tự tính lại. */
-function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange }: Props) {
+function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange, activeCell }: Props) {
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
@@ -74,9 +76,28 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     setEdit({ r: nr, c: nc, draft: draftOf(nr, nc) });
   };
 
+  const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
+  const paperWidth = tableWidth + 64;
+  const frame = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const fit = () => el.clientWidth && setZoom(Math.max(0.5, Math.min(1, el.clientWidth / paperWidth)));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [paperWidth]);
+  useEffect(() => {
+    if (activeCell) frame.current?.querySelector(`[data-r="${activeCell.r}"][data-c="${activeCell.c}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeCell]);
+
+  // tờ giấy trắng như báo cáo 1: viền mảnh, bóng đổ, chữ đen; thu nhỏ vừa khung rồi cuộn ngang
   return (
-    <div className="max-h-[78vh] overflow-auto rounded border border-slate-300 bg-white">
-      <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0) }}>
+    <div ref={frame} className="min-w-0 overflow-x-auto">
+    <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
+      <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: tableWidth }}>
         <colgroup>
           {cols.map((c) => (
             <col key={c} style={{ width: colPx(model.widths[c - 1] ?? 9) }} />
@@ -94,10 +115,11 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                 const isInput = r >= model.dataStart && c > 1 && (raw.kind !== "formula" || raw.user);
                 const editing = edit && edit.r === r && edit.c === c;
                 const v = get(r, c);
-                const css = cellCss(model, rec?.[2] ?? 0, isInput && !readOnly);
+                const css = cellCss(model, rec?.[2] ?? 0);
+                const active = activeCell?.r === r && activeCell?.c === c;
                 if (typeof v === "number" && !css.textAlign) css.textAlign = "right";
                 const auto = boundKeys?.has(keyOf(r, c)) ?? false;
-                if (auto && !editing) css.background = "#e8f7ee";
+                if (active && !editing) { css.background = "#e0f2fe"; css.outline = "2px solid #38bdf8"; }
                 // chữ dài tràn sang ô trống bên phải như Excel (chỉ khi các ô kế tiếp đều trống)
                 if (typeof v === "string" && !editing && css.whiteSpace === "nowrap" && (!css.textAlign || css.textAlign === "left")) {
                   const wide = (sp?.[1] ?? 1) - 1;
@@ -110,7 +132,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                   if (free) css.overflow = "visible";
                 }
                 return (
-                  <td key={c} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(r, c)} data-r={r} data-c={c}>
+                  <td key={c} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(r, c)} data-r={r} data-c={c}>
                     {editing ? (
                       <input
                         autoFocus
@@ -135,6 +157,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
           ))}
         </tbody>
       </table>
+    </div>
     </div>
   );
 }

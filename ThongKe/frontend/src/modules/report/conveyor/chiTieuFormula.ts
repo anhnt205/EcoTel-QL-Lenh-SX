@@ -61,6 +61,11 @@ export function parseFormula(src: string): { ast: Ast } | { error: string } {
       p++;
       return t;
     };
+    /** hai giá trị đứng liền nhau không có dấu giữa → báo đúng chỗ thiếu thay vì "thiếu )" */
+    const missingSeparator = () => {
+      const t = peek();
+      if (t && t.k !== "op") throw new FormulaError(`Thiếu dấu phẩy "," hoặc phép tính (+ − * /) trước ${t.k === "name" ? `[${t.v}]` : t.k === "brace" ? `{${t.v}}` : String(t.v)}`);
+    };
     const isOp = (v: string) => peek()?.k === "op" && (peek() as { v: string }).v === v;
     const primary = (): Ast => {
       const t = peek();
@@ -85,6 +90,7 @@ export function parseFormula(src: string): { ast: Ast } | { error: string } {
         eat("(");
         const args: Ast[] = [];
         if (!isOp(")")) { args.push(cmp()); while (isOp(",")) { p++; args.push(cmp()); } }
+        missingSeparator();
         eat(")");
         const [lo, hi] = FUNCS[f];
         if (args.length < lo || args.length > hi) throw new FormulaError(`Hàm ${f} cần ${lo === hi ? lo : `${lo}–${hi}`} tham số`);
@@ -111,6 +117,7 @@ export function parseFormula(src: string): { ast: Ast } | { error: string } {
       return l;
     }
     const ast = cmp();
+    missingSeparator();
     if (p < toks.length) throw new FormulaError(`Thừa "${(toks[p] as { v: string | number }).v}"`);
     return { ast };
   } catch (e) {

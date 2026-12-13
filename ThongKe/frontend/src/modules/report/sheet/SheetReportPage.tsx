@@ -4,11 +4,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { conveyorService, type VersionDetail } from "../conveyor/conveyorService";
-import SheetSourcesPanel from "./SheetSourcesPanel";
-import { boundCells, cleanSources, EMPTY_SOURCES, type SourcesConfig, type SourceValues } from "./sheetSources";
+import SheetForm from "./SheetForm";
+import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
+import { Section } from "../conveyor/ConveyorForm";
+import { Database } from "lucide-react";
+import { boundCells, cleanSources, effectiveFilters, EMPTY_SOURCES, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
 import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
+import { optionLabel } from "../conveyor/reportState";
 import SheetGrid from "./SheetGrid";
 import { exportSheet } from "./sheetExcel";
 import { type Overrides } from "./sheetModel";
@@ -81,7 +85,19 @@ export default function SheetReportPage({
     }
   };
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const request = sources.items.map((s) => ({ id: s.id, measure: s.measure, filters: s.filters }));
+  const request = sources.items.map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
+  const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
+  const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });
+  const idOpts = (list?: { id: number; code?: string | null; name?: string | null }[]) => (list ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }));
+  const globalFilters = (
+    <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm" data-testid="sheet-filters">
+      <Pick title="Khu vực xúc" options={idOpts(sourceOpts.data?.excavationAreas)} selected={sources.global.areaIds} onChange={(v) => setGlobal({ areaIds: v })} />
+      <Pick title="Chủng loại hàng" options={idOpts(sourceOpts.data?.cargoTypes)} selected={sources.global.cargoIds} onChange={(v) => setGlobal({ cargoIds: v })} />
+      <Pick title="Nơi nhận tải" options={idOpts(sourceOpts.data?.loadingPoints)} selected={sources.global.loadingIds} onChange={(v) => setGlobal({ loadingIds: v })} />
+      <Pick title="Nơi dỡ tải" options={idOpts(sourceOpts.data?.unloadingPoints)} selected={sources.global.unloadingIds} onChange={(v) => setGlobal({ unloadingIds: v })} />
+      <span className="text-xs text-gray-500">Lọc chung cho mọi cột số liệu tự động (kết hợp với bộ lọc riêng của từng cột).</span>
+    </div>
+  );
   const sheetData = useQuery({
     queryKey: ["sheet-data", year, month, JSON.stringify(request)],
     queryFn: () => conveyorService.sheetData(year, month, request),
@@ -265,28 +281,40 @@ export default function SheetReportPage({
           </Button>
         </div>
       </div>
+      {globalFilters}
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
-        Bảng dựng đúng theo sheet mẫu. Ô nền vàng nhạt là ô nhập tay (bấm vào để gõ số; Enter xuống dòng, Tab sang phải); ô công thức tự tính lại khi bạn nhập.
+        Bảng dựng đúng theo sheet mẫu. Bấm vào ô của tờ bên phải để gõ số (Enter xuống dòng, Tab sang phải); ô công thức tự tính lại khi bạn nhập.
         Muốn tính nhanh có thể gõ phép tính bắt đầu bằng dấu = (ví dụ =37+69+504). Chữ <b>THÁNG … NĂM …</b> theo ô Tháng / Năm ở trên.
         {failed && <span className="text-red-600"> Không tải được dữ liệu.</span>}
       </div>
-      {model.data && (
-        <SheetSourcesPanel
-          model={model.data}
-          config={sources}
-          onChange={changeSources}
-          options={sheetData.data?.options ?? { units: [], products: [], excavators: [] }}
-          ids={sourceOpts.data}
-          loading={sheetData.isFetching && live}
-        />
-      )}
-      {!live && editing && (
-        <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600">
-          Đang dùng số tự động đã chụp lúc lưu bản này.
-          <button type="button" className="rounded border border-blue-600 px-2 py-0.5 text-blue-700 hover:bg-blue-50" onClick={() => setLive(true)}>Lấy lại số mới nhất</button>
-        </div>
-      )}
-      <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <aside className="space-y-3 rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
+          {model.data ? (
+            <>
+              <SheetForm model={model.data} overrides={effective} year={year} month={month} onChange={change} onFocusCell={setActiveCell} />
+              <Section title="3. Số liệu tự động" hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
+                <SheetSourcesPanel
+                  model={model.data}
+                  config={sources}
+                  onChange={changeSources}
+                  options={sheetData.data?.options ?? { units: [], products: [], excavators: [] }}
+                  ids={sourceOpts.data}
+                  loading={sheetData.isFetching && live}
+                />
+                {!live && editing && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                    Đang dùng số tự động đã chụp lúc lưu bản này.
+                    <button type="button" className="rounded border border-blue-600 px-2 py-0.5 text-blue-700 hover:bg-blue-50" onClick={() => setLive(true)}>Lấy lại số mới nhất</button>
+                  </div>
+                )}
+              </Section>
+            </>
+          ) : (
+            <div className="text-sm text-gray-500">Đang tải…</div>
+          )}
+        </aside>
+        <div className="min-w-0 rounded-lg">{model.data ? <SheetGrid model={model.data} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+      </div>
     </div>
   );
 }

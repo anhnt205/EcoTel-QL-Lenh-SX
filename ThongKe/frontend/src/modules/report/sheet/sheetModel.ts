@@ -15,6 +15,14 @@ export interface SheetModel {
   merges: [number, number, number, number][];
   styles: CellStyle[]; cells: CellRec[];
 }
+/** Vùng của tờ: các hàng có từ 3 ô có viền trở lên là thân bảng; phía trên là đầu trang, phía dưới là cuối trang (người ký). */
+export function tableRegion(model: SheetModel): { top: number; bottom: number } | null {
+  const perRow = new Map<number, number>();
+  for (const x of model.cells) if (x[2] && (model.styles[x[2] - 1]?.bd ?? 0) > 0) perRow.set(x[0], (perRow.get(x[0]) ?? 0) + 1);
+  const rows = [...perRow].filter(([, n]) => n >= 3).map(([r]) => r).sort((a, b) => a - b);
+  return rows.length ? { top: rows[0], bottom: rows[rows.length - 1] } : null;
+}
+
 /** Giá trị người dùng nhập đè lên mẫu: khóa "hàng,cột"; chuỗi bắt đầu "=" là công thức */
 export type Overrides = Record<string, string | number>;
 export const keyOf = (r: number, c: number) => `${r},${c}`;
