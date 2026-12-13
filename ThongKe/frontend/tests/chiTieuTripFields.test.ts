@@ -75,3 +75,26 @@ describe("cột có bộ lọc riêng (báo cáo động)", () => {
     expect(condsMatch([{ by: "exc", values: [] }], r({}))).toBe(true);
   });
 });
+
+describe("báo cáo động: số đo theo cột (số chuyến, cung độ…)", () => {
+  it("cột chọn số đo riêng, đè lên số đo của dòng; cung độ = Tkm ÷ tấn", () => {
+    const base = mergeLayout(DEFAULT_LAYOUT);
+    const layout: Layout = {
+      ...base,
+      groups: [{ id: "g1", label: "Số liệu", by: "exc", other: false, cols: [
+        { id: "m", label: "m³", match: "", conds: [], measure: "m3" },
+        { id: "t", label: "Chuyến", match: "", conds: [], measure: "trips" },
+        { id: "k", label: "Cung độ", match: "", conds: [], measure: "km" },
+        { id: "d", label: "Theo dòng", match: "", conds: [] },
+      ] }],
+      rows: [{ id: "x", tt: "1", label: "Đất", unit: "M3", level: 1, kind: "data", group: "g1", measure: "ton", rule: { products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] } }],
+    };
+    const s = buildChiTieuSheet([r({ trips: 3, totalM3: 10, totalTon: 20, totalTkm: 100 }), r({ trips: 2, totalM3: 5, totalTon: 10, totalTkm: 50 })], undefined, layout);
+    const l = s.lines.find((x) => x.id === "x")!;
+    expect(l.values["g1:m"]).toBe(15);
+    expect(l.values["g1:t"]).toBe(5);
+    expect(l.values["g1:k"]).toBeCloseTo(5, 6);
+    expect(l.values["g1:d"]).toBe(30); // theo số đo của dòng (tấn)
+    expect(mergeLayout(layout).groups[0].cols[1].measure).toBe("trips");
+  });
+});

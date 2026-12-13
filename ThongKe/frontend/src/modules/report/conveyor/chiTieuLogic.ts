@@ -152,6 +152,8 @@ export const BY_LABEL: Record<By, string> = {
 export interface ColDef {
   id: string;
   label: string;
+  /** Báo cáo động: số đo của cột (có thì dùng cho mọi dòng số liệu; không có thì theo dòng) */
+  measure?: Measure;
   /** Báo cáo động: bộ lọc riêng của cột — cột lấy các chuyến thoả mọi điều kiện (rỗng = mọi chuyến). Có thì bỏ qua "chia theo" của nhóm. */
   conds?: Cond[];
   /** các mã khớp (phân cách dấu phẩy); để trống = lấy theo tiêu đề cột */
@@ -165,7 +167,10 @@ export interface ColGroup {
   /** có cột "Khác" gom giá trị không khớp cột nào (chỉ hiện khi có số) */
   other: boolean;
 }
-export type Measure = "m3" | "ton" | "tkm";
+/** Số đo lấy từ chuyến: khối lượng m³ / tấn, Tkm, số chuyến, cung độ trung bình (= Tkm ÷ tấn). */
+export type Measure = "m3" | "ton" | "tkm" | "trips" | "km";
+const MEASURES: Measure[] = ["m3", "ton", "tkm", "trips", "km"];
+const asMeasure = (m: unknown): Measure | undefined => (MEASURES.includes(m as Measure) ? (m as Measure) : undefined);
 export type Kind = "section" | "data" | "sum" | "ratio";
 export interface RowDef {
   id: string;
@@ -300,7 +305,7 @@ export function mergeLayout(saved: unknown, legacyRules?: unknown): Layout {
           let id = str(c.id) || `c${i + 1}`;
           while (cseen.has(id)) id += "_";
           cseen.add(id);
-          return { id, label: str(c.label), match: str(c.match), ...(Array.isArray(c.conds) ? { conds: cleanConds(c.conds) } : {}) };
+          return { id, label: str(c.label), match: str(c.match), ...(asMeasure(c.measure) ? { measure: asMeasure(c.measure) } : {}), ...(Array.isArray(c.conds) ? { conds: cleanConds(c.conds) } : {}) };
         }),
       };
     });
@@ -319,7 +324,7 @@ export function mergeLayout(saved: unknown, legacyRules?: unknown): Layout {
         level: r.level === 1 || r.level === 2 ? r.level : 0,
         kind,
         group: str(r.group),
-        ...(kind === "data" ? { rule: cleanRule(r.rule), measure: r.measure === "ton" || r.measure === "tkm" ? r.measure : ("m3" as Measure) } : {}),
+        ...(kind === "data" ? { rule: cleanRule(r.rule), measure: asMeasure(r.measure) ?? ("m3" as Measure) } : {}),
         ...(kind === "sum" || kind === "ratio" ? { of: strs(r.of) } : {}),
         ...(kind === "ratio" ? { per: r.per === "m3" ? ("m3" as const) : ("ton" as const) } : {}),
         ...(r.texts && typeof r.texts === "object" ? { texts: Object.fromEntries(Object.entries(r.texts).filter(([, v]) => typeof v === "string")) as Record<string, string> } : {}),
@@ -446,7 +451,8 @@ export interface ChiTieuSheet {
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
-type Cell = { m3: number; ton: number; tkm: number };
+type Cell = { m3: number; ton: number; tkm: number; trips: number };
+const pick = (c: Cell | undefined, m: Measure): number => (!c ? 0 : m === "km" ? (c.ton ? c.tkm / c.ton : 0) : c[m]);
 
 /** hidden: areas = Khu vực xúc, cargos = Chủng loại hàng, floors = Nơi nhận tải, excavators = Nơi dỡ tải (giá trị người dùng TẮT). */
 export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO_HIDDEN, layoutParam?: unknown, legacyRules?: unknown): ChiTieuSheet {
@@ -475,10 +481,11 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
         for (const c of g.cols) {
           if (!(c.conds ? condsMatch(c.conds, r) : colKeys(g, c).includes(fieldOf(g.by, r)))) continue;
           const k = `${g.id}:${c.id}`;
-          const cell = m.get(k) ?? { m3: 0, ton: 0, tkm: 0 };
+          const cell = m.get(k) ?? { m3: 0, ton: 0, tkm: 0, trips: 0 };
           cell.m3 += Number(r.totalM3 ?? 0);
           cell.ton += Number(r.totalTon ?? 0);
           cell.tkm += Number(r.totalTkm ?? 0);
+          cell.trips += Number(r.trips ?? 0);
           m.set(k, cell);
         }
         continue;
@@ -488,10 +495,11 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
         if (!g.other) continue;
         key = `${g.id}:${OTHER}`;
       }
-      const cell = m.get(key) ?? { m3: 0, ton: 0, tkm: 0 };
+      const cell = m.get(key) ?? { m3: 0, ton: 0, tkm: 0, trips: 0 };
       cell.m3 += Number(r.totalM3 ?? 0);
       cell.ton += Number(r.totalTon ?? 0);
       cell.tkm += Number(r.totalTkm ?? 0);
+      cell.trips += Number(r.trips ?? 0);
       m.set(key, cell);
       if (key.endsWith(`:${OTHER}`) && (cell.m3 || cell.ton || cell.tkm)) usedOther.add(g.id);
     }
@@ -500,6 +508,7 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
     ...g.cols.map((c): Column => ({ key: `${g.id}:${c.id}`, group: g.id, label: c.label })),
     ...(g.other && usedOther.has(g.id) ? [{ key: `${g.id}:${OTHER}`, group: g.id, label: "Khác" }] : []),
   ]);
+  const colMeasure = new Map<string, Measure>(layout.groups.flatMap((g) => g.cols.filter((c) => c.measure).map((c): [string, Measure] => [`${g.id}:${c.id}`, c.measure as Measure])));
   const colsOf = (gid: string) => columns.filter((c) => c.group === gid).map((c) => c.key);
 
   const byId = new Map(layout.rows.map((r) => [r.id, r]));
@@ -513,13 +522,13 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
     if (!d || busy.has(k)) return 0; // dòng đã xóa / vòng lặp tham chiếu
     busy.add(k);
     let v = 0;
-    if (d.kind === "data") v = agg.get(d.id)?.get(colKey)?.[d.measure ?? "m3"] ?? 0;
+    if (d.kind === "data") v = pick(agg.get(d.id)?.get(colKey), colMeasure.get(colKey) ?? d.measure ?? "m3");
     else if (d.kind === "sum") v = (d.of ?? []).reduce((s, x) => s + cell(x, colKey), 0);
     else if (d.kind === "ratio") {
       const num = byId.get(d.of?.[0] ?? "");
       const a = num ? agg.get(num.id)?.get(colKey) : undefined;
       const den = a ? a[d.per === "m3" ? "m3" : "ton"] : 0;
-      v = num && a && den ? a[num.measure ?? "tkm"] / den : 0;
+      v = num && a && den ? pick(a, num.measure ?? "tkm") / den : 0;
     }
     busy.delete(k);
     memo.set(k, v);
@@ -531,10 +540,24 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
     let n = 0, den = 0;
     for (const c of colsOf(d.group)) {
       const a = agg.get(num.id)?.get(c);
-      n += a?.[num.measure ?? "tkm"] ?? 0;
+      n += pick(a, num.measure ?? "tkm");
       den += a?.[d.per === "m3" ? "m3" : "ton"] ?? 0;
     }
     return den ? n / den : 0;
+  };
+
+  /** tổng của dòng số liệu: cộng các cột; cột lấy cung độ thì tính lại từ tổng Tkm ÷ tổng tấn (không cộng các tỉ số) */
+  const dataTotal = (d: RowDef, mine: string[], values: Record<string, number | null>) => {
+    let sum = 0, tkm = 0, ton = 0, hasKm = false;
+    for (const c of mine) {
+      if ((colMeasure.get(c) ?? d.measure ?? "m3") === "km") {
+        hasKm = true;
+        const a = agg.get(d.id)?.get(c);
+        tkm += a?.tkm ?? 0;
+        ton += a?.ton ?? 0;
+      } else sum += values[c] ?? 0;
+    }
+    return hasKm ? (ton ? tkm / ton : 0) + sum : sum;
   };
 
   const lines: Line[] = layout.rows.map((d) => {
@@ -543,7 +566,7 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
     if (d.kind !== "section") {
       const mine = colsOf(d.group);
       for (const c of mine) values[c] = cell(d.id, c);
-      total = d.kind === "ratio" ? ratioTotal(d) : mine.reduce((s, c) => s + (values[c] ?? 0), 0);
+      total = d.kind === "ratio" ? ratioTotal(d) : d.kind === "data" ? dataTotal(d, mine, values) : mine.reduce((s, c) => s + (values[c] ?? 0), 0);
     }
     return { id: d.id, texts: d.texts ?? {}, calc: {}, src: {}, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: d.kind === "data" && d.rule ? describeRule(d.rule) : "" };
   });

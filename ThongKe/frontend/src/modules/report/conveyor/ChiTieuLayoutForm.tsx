@@ -9,7 +9,7 @@ const select = "h-7 rounded border bg-white px-1 text-xs";
 const input = "h-7 rounded border bg-white px-1.5 text-xs";
 const smallBtn = "inline-flex items-center gap-1 rounded border border-dashed px-2 py-1 text-xs font-semibold border-blue-400 text-blue-700 hover:bg-blue-50";
 const KIND_LABEL: Record<Kind, string> = { section: "Đề mục (chỉ tiêu đề)", data: "Số liệu (lấy theo quy tắc)", sum: "Cộng các dòng khác", ratio: "Tỉ số (Tkm ÷ khối lượng)" };
-const MEASURE_LABEL: Record<Measure, string> = { m3: "Khối lượng m³", ton: "Khối lượng tấn", tkm: "Tkm" };
+const MEASURE_LABEL: Record<Measure, string> = { m3: "Khối lượng m³", ton: "Khối lượng tấn", tkm: "Tkm", trips: "Số chuyến", km: "Cung độ TB (Tkm ÷ tấn)" };
 let seq = 0;
 
 /** Danh sách đơn vị (phòng ban) — tải một lần cho cả trang. */
@@ -165,6 +165,14 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
     const label = kind === "text" ? "Cột mới" : TOP_LABEL[kind].split(" (")[0];
     save({ ...layout, cols: [...layout.cols, { id: newId("t"), kind, label }] });
   };
+  /** thêm một cột số liệu vào nhóm cuối (chưa có nhóm thì tạo nhóm "Số liệu") */
+  const addDataCol = () => {
+    const col: ColDef = { id: newId("c"), label: "Cột mới", match: "", conds: [] };
+    const last = layout.groups[layout.groups.length - 1];
+    if (last) return save({ ...layout, groups: layout.groups.map((x) => (x.id === last.id ? { ...x, cols: [...x.cols, col] } : x)) });
+    const gid = newId("g");
+    save({ ...layout, cols: [...layout.cols, { id: newId("t"), kind: "group", label: "", group: gid }], groups: [{ id: gid, label: "Số liệu", by: "exc", other: false, cols: [col] }] });
+  };
   const textCols = layout.cols.filter((c) => c.kind === "text");
   const calcCols = layout.cols.filter((c) => c.kind === "total" || c.kind === "formula");
   const move = (i: number, d: -1 | 1) => {
@@ -272,6 +280,9 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
                 <Plus className="h-3 w-3" /> {TOP_LABEL[k].split(" (")[0]}
               </button>
             ))}
+            <button type="button" className={smallBtn} onClick={addDataCol}>
+              <Plus className="h-3 w-3" /> Cột số liệu
+            </button>
             <button type="button" className={smallBtn} onClick={() => save({ ...layout, groups: [...layout.groups, { id: newId("g"), label: "Nhóm mới", by: "area", other: true, cols: [] }] })}>
               <Plus className="h-3 w-3" /> Nhóm cột số liệu
             </button>
@@ -295,6 +306,15 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic
               {g.cols.map((c) => (
                 <div key={c.id} className={st2 ? "space-y-1 rounded border border-slate-200 bg-white p-1.5" : "flex items-center gap-1"} data-testid={`col-${c.id}`}>
                   {st1 ? <input className={`${input} min-w-0 flex-1`} aria-label="Tên cột" value={c.label} onChange={(e) => setCol(g.id, c.id, { label: e.target.value, ...(c.match.trim() ? {} : { match: c.label }) })} /> : <span className={st2 ? "block text-xs font-semibold" : "w-20 shrink-0 truncate text-xs font-semibold"} title={c.label}>{st2 ? `Cột "${c.label}" lấy dữ liệu từ:` : c.label}</span>}
+                  {st2 && (
+                    <label className="flex items-center gap-1 text-xs">
+                      <span className="shrink-0 text-slate-500">Lấy:</span>
+                      <select className={select} aria-label="Số đo của cột" value={c.measure ?? ""} onChange={(e) => setCol(g.id, c.id, { measure: (e.target.value || undefined) as Measure | undefined })}>
+                        <option value="">Theo từng dòng</option>
+                        {(Object.keys(MEASURE_LABEL) as Measure[]).map((m) => <option key={m} value={m}>{MEASURE_LABEL[m]}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {st2 && <CondList testId={`conds-col-${c.id}`} title="" conds={colConds(g, c)} onChange={(next) => setCol(g.id, c.id, { conds: next })} optionsFor={optionsFor} />}
                   {simple && (() => {
                     const opts = optionsFor(g.by);
