@@ -15,6 +15,7 @@ const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
 const MatrixPage = lazy(() => import("./conveyor/MatrixReportPage"));
 const PivotPage = lazy(() => import("./conveyor/PivotReportPage"));
 const TargetPage = lazy(() => import("./conveyor/ChiTieuReportPage"));
+const DynamicPage = lazy(() => import("./conveyor/DynamicReportPage"));
 const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
@@ -215,7 +216,7 @@ export default function ReportWorkspace() {
                   onActiveVersion={setActiveVersion}
                 />
               ) : (() => {
-                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" || reportKey === "bao-cao-dong" ? TargetPage : ReportPage;
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" ? TargetPage : reportKey === "bao-cao-dong" ? DynamicPage : ReportPage;
                 return (
               <Page
                 key={reportKey}

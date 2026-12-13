@@ -4,6 +4,7 @@ import type { OutRow } from "./outLogic";
 import type { MatrixRow } from "./matrixLogic";
 import type { PivotRow } from "./pivotLogic";
 import type { TargetRow } from "./chiTieuLogic";
+import type { PivotConfig, PivotFields, PivotLine } from "./dynamicLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -155,6 +156,20 @@ export const conveyorService = {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
     return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, ...(dims.length ? { dims: dims.join(",") } : {}) } })) ?? [];
+  },
+  /** Báo cáo động: các trường chữ (lọc / gom hàng) và cột số (cộng) của kết quả tính sản lượng */
+  dynamicFields: async (): Promise<PivotFields> => unwrap<PivotFields>(await api.get(`${BASE}/pivot/fields`)),
+  /** Báo cáo động: bảng đã gom ở máy chủ; dòng cuối có khoá "__TRUNCATED__" khi bị cắt bớt */
+  dynamicRows: async (year: number, month: number, cfg: PivotConfig): Promise<PivotLine[]> => {
+    const last = new Date(year, month, 0).getDate();
+    const mm = String(month).padStart(2, "0");
+    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, rows: cfg.rows, filters: cfg.filters, measures: cfg.measures }));
+    return r.truncated ? [...r.lines, { keys: ["__TRUNCATED__"], values: [] }] : r.lines;
+  },
+  dynamicValues: async (year: number, month: number, dim: string): Promise<string[]> => {
+    const last = new Date(year, month, 0).getDate();
+    const mm = String(month).padStart(2, "0");
+    return unwrap<string[]>(await api.get(`${BASE}/pivot/values`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, dim } })) ?? [];
   },
   /** Đơn vị (phòng ban) để chọn gom vào cột của báo cáo chỉ tiêu */
   targetUnits: async (): Promise<{ code: string; name: string }[]> => unwrap<{ code: string; name: string }[]>(await api.get(`${BASE}/chi-tieu/units`)) ?? [],

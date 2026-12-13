@@ -1,0 +1,137 @@
+import type { ConveyorDoc } from "./conveyorLogic";
+import { defaultChiTieuDoc } from "./chiTieuLogic";
+
+/**
+ * Báo cáo động (2026-12-13): bảng tổng hợp kiểu PivotTable trên kết quả tính sản lượng — cùng các trường của màn Báo cáo thống kê.
+ * Trường chữ (combo box) dùng để LỌC và để GOM dòng; cột số được CỘNG. Máy chủ gom (không trả từng chuyến), trình duyệt chỉ dựng
+ * các dòng con / dòng tổng và tờ giấy.
+ */
+export interface PivotDim {
+  id: string;
+  label: string;
+}
+export interface PivotMeasure {
+  id: string;
+  label: string;
+  scale: number;
+}
+export interface PivotFields {
+  dims: PivotDim[];
+  measures: PivotMeasure[];
+}
+/** Thiết kế của người dùng — lưu trong doc.layout của báo cáo. */
+export interface PivotConfig {
+  /** trường gom dòng, theo thứ tự lồng nhau */
+  rows: string[];
+  /** trường → các giá trị được lấy (rỗng / không có = lấy tất cả) */
+  filters: Record<string, string[]>;
+  /** cột số, theo thứ tự */
+  measures: string[];
+}
+/** Một dòng máy chủ trả về: giá trị các trường hàng + các cột số (theo thứ tự yêu cầu). */
+export interface PivotLine {
+  keys: string[];
+  values: (number | string | null)[];
+}
+
+/** dòng giả máy chủ thêm vào cuối khi bảng bị cắt bớt */
+export const TRUNCATED = "__TRUNCATED__";
+
+export const DEFAULT_PIVOT: PivotConfig = {
+  rows: ["excavator", "cargoType"],
+  filters: {},
+  measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
+};
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** Đọc thiết kế đã lưu; hỏng hoặc chưa có thì dùng mặc định. Trùng lặp bị bỏ. */
+export function cleanPivot(raw: unknown): PivotConfig {
+  const r = raw as Partial<PivotConfig> | null | undefined;
+  if (!r || typeof r !== "object" || !Array.isArray(r.rows) || !Array.isArray(r.measures)) return DEFAULT_PIVOT;
+  const uniq = (l: string[]) => [...new Set(l)];
+  const filters: Record<string, string[]> = {};
+  if (r.filters && typeof r.filters === "object") for (const [k, v] of Object.entries(r.filters)) if (Array.isArray(v)) filters[k] = strs(v);
+  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)) };
+}
+
+export const defaultDynamicDoc = (year: number, month: number): ConveyorDoc => ({
+  ...defaultChiTieuDoc(year, month),
+  texts: { ...defaultChiTieuDoc(year, month).texts, title: "BÁO CÁO", subtitle: `THÁNG ${month} NĂM ${year}` },
+  layout: DEFAULT_PIVOT,
+});
+
+/** Nhãn các trường — nạp một lần ở trang, dùng chung cho dựng bảng (bảng cũ chưa nạp kịp thì hiện mã). */
+export const fieldsCache: { value: PivotFields | null } = { value: null };
+
+export interface PivotRowOut {
+  /** ô của các cột trường hàng; trống khi lặp lại giá trị dòng trên (như PivotTable) */
+  cells: string[];
+  values: (number | null)[];
+  kind: "leaf" | "subtotal" | "grand";
+}
+export interface PivotTable {
+  /** tiêu đề các cột trường hàng */
+  heads: string[];
+  measures: PivotMeasure[];
+  rows: PivotRowOut[];
+  /** "Trường: giá trị, giá trị" cho các bộ lọc đang bật */
+  filterLines: string[];
+  truncated: boolean;
+}
+
+const toNum = (v: number | string | null | undefined): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
+
+/** Dựng bảng: dòng con theo từng giá trị, dòng "Tổng …" sau mỗi nhóm (trừ cấp cuối) và dòng "Tổng cộng" cuối bảng. */
+export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFields | null = fieldsCache.value): PivotTable {
+  const truncated = all.some((l) => l.keys[0] === TRUNCATED);
+  const lines = all.filter((l) => l.keys[0] !== TRUNCATED);
+  const dimLabel = (id: string) => fields?.dims.find((d) => d.id === id)?.label ?? id;
+  const measures: PivotMeasure[] = cfg.measures.map((id) => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 });
+  const n = cfg.rows.length;
+  const m = measures.length;
+  const out: PivotRowOut[] = [];
+  const add = (acc: (number | null)[], v: (number | null)[]) => v.forEach((x, i) => { if (x !== null) acc[i] = (acc[i] ?? 0) + x; });
+  const blank = () => Array<string>(n).fill("");
+
+  const walk = (sub: PivotLine[], level: number): (number | null)[] => {
+    const sum: (number | null)[] = Array<number | null>(m).fill(null);
+    let i = 0;
+    while (i < sub.length) {
+      const key = sub[i].keys[level] ?? "";
+      let j = i;
+      while (j < sub.length && (sub[j].keys[level] ?? "") === key) j++;
+      const group = sub.slice(i, j);
+      const start = out.length;
+      let gsum: (number | null)[];
+      if (level === n - 1) {
+        gsum = Array<number | null>(m).fill(null);
+        for (const l of group) {
+          const vals = l.values.map(toNum);
+          out.push({ cells: blank(), values: vals, kind: "leaf" });
+          add(gsum, vals);
+        }
+      } else gsum = walk(group, level + 1);
+      out[start].cells[level] = key || "(trống)";
+      if (level < n - 1) out.push({ cells: Object.assign(blank(), { [level]: `Tổng ${key || "(trống)"}` }), values: gsum, kind: "subtotal" });
+      add(sum, gsum);
+      i = j;
+    }
+    return sum;
+  };
+
+  let grand: (number | null)[];
+  if (n === 0) {
+    grand = Array<number | null>(m).fill(null);
+    for (const l of lines) add(grand, l.values.map(toNum));
+  } else grand = walk(lines, 0);
+  if (lines.length) out.push({ cells: Object.assign(blank(), { 0: "Tổng cộng" }), values: grand, kind: "grand" });
+
+  const filterLines = Object.entries(cfg.filters)
+    .filter(([, v]) => v.length)
+    .map(([k, v]) => `${dimLabel(k)}: ${v.map((x) => x || "(trống)").join(", ")}`);
+  return { heads: cfg.rows.map(dimLabel), measures, rows: out, filterLines, truncated };
+}
+
+export const fmtPivot = (v: number | null, scale: number): string =>
+  v === null ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: scale });

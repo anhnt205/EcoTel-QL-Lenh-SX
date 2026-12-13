@@ -3,6 +3,7 @@ package com.ecotel.thong_ke_cao_son.controller;
 import com.ecotel.thong_ke_cao_son.service.ProductionPivotService;
 import com.ecotel.thong_ke_cao_son.service.ReportDocumentService;
 import com.ecotel.thong_ke_cao_son.service.ReportVersionService;
+import com.ecotel.thong_ke_cao_son.service.PivotBuilderService;
 import com.ecotel.thong_ke_cao_son.service.SheetDataService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -22,7 +23,16 @@ class ReportDocumentControllerTest {
     private final ReportVersionService versions = mock(ReportVersionService.class);
     private final ProductionPivotService pivot = mock(ProductionPivotService.class);
     private final SheetDataService sheetData = mock(SheetDataService.class);
-    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ReportDocumentController(service, versions, pivot, sheetData)).build();
+    private final PivotBuilderService pivotBuilder = mock(PivotBuilderService.class);
+    private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ReportDocumentController(service, versions, pivot, sheetData, pivotBuilder)).build();
+
+    @Test
+    void baoCaoDongCoDuongDanTruongVaGiaTri() throws Exception {
+        mvc.perform(get("/api/report-documents/pivot/fields")).andExpect(status().isOk());
+        verify(pivotBuilder).fields();
+        mvc.perform(get("/api/report-documents/pivot/values").param("from", "2026-12-01").param("to", "2026-12-31").param("dim", "cargoType")).andExpect(status().isOk());
+        verify(pivotBuilder).values(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31), "cargoType");
+    }
 
     @Test
     void nhanKhoaBangTaiVaBaoCaoTrongDanhSach() throws Exception {

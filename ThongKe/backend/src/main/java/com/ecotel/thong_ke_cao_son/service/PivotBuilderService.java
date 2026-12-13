@@ -1,0 +1,206 @@
+package com.ecotel.thong_ke_cao_son.service;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Báo cáo động (2026-12-13, chủ dự án: "các trường combo box là phần lọc, cột số là dữ liệu để kéo về làm báo cáo"): bảng tổng hợp kiểu PivotTable
+ * trên kết quả tính sản lượng — cùng các trường của màn Báo cáo thống kê. Trường chữ (combo box) dùng để LỌC và để GOM dòng; cột số được CỘNG.
+ *
+ * <p>Gộp ở máy chủ (không trả từng chuyến — dữ liệu hàng trăm nghìn chuyến): chỉ gom theo các trường người dùng chọn làm hàng, lọc bằng
+ * {@code IN}, mọi tên trường / cột số đi qua danh sách trắng bên dưới (không ghép chuỗi từ tham số người dùng).
+ */
+@Service
+@RequiredArgsConstructor
+public class PivotBuilderService {
+
+    private final NamedParameterJdbcTemplate jdbc;
+
+    /** Trường chữ: id → (nhãn, biểu thức SQL ra chữ, không NULL). */
+    public record Dim(String id, String label, String sql) {}
+
+    /** Cột số: id → (nhãn, biểu thức cộng, số chữ số lẻ khi hiện). */
+    public record Measure(String id, String label, String sql, int scale) {}
+
+    private static final String MONTH = "EXTRACT(MONTH FROM pr.production_date)::int::text";
+    private static final String CLASS = "CASE WHEN upper(left(btrim(COALESCE(pr.acceptance_product, '')), 1)) IN ('S', 'D') THEN 'Đất' ELSE 'Than' END";
+    private static final String LOAD_LEVEL = "CASE WHEN t.load_level_type = 'FULL_LOAD' THEN 'Đủ tải' ELSE COALESCE(NULLIF(t.load_level_custom_value, ''), t.load_level_type, '') END";
+
+    public static final List<Dim> DIMS = List.of(
+            new Dim("year", "Năm", "EXTRACT(YEAR FROM pr.production_date)::int::text"),
+            new Dim("month", "Tháng", MONTH),
+            new Dim("day", "Ngày", "EXTRACT(DAY FROM pr.production_date)::int::text"),
+            new Dim("date", "Ngày đầy đủ", "to_char(pr.production_date, 'YYYY-MM-DD')"),
+            new Dim("shift", "Ca", "COALESCE(sh.name::text, '')"),
+            new Dim("area", "Khu vực xúc", "COALESCE(ea.name, '')"),
+            new Dim("excavator", "Máy xúc", "COALESCE(ex.code, '')"),
+            new Dim("loadFloor", "Tầng nhận tải", "COALESCE(t.receiving_floor::text, '')"),
+            new Dim("loadingPoint", "Nơi nhận tải (vỉa/kho)", "COALESCE(lp.name, '')"),
+            new Dim("unloadFloor", "Tầng dỡ tải", "COALESCE(t.unloading_floor, '')"),
+            new Dim("unloadingPoint", "Nơi dỡ tải", "COALESCE(up.name, '')"),
+            new Dim("cargoGroup", "Nhóm chủng loại hàng", "COALESCE(cg.name, '')"),
+            new Dim("cargoType", "Chủng loại hàng", "COALESCE(ct.name, '')"),
+            new Dim("vehicle", "Số xe", "COALESCE(v.code, '')"),
+            new Dim("loadLevel", "Tải trọng", LOAD_LEVEL),
+            new Dim("product", "Tên nghiệm thu (SPNT)", "COALESCE(pr.acceptance_product, '')"),
+            new Dim("class", "Phân loại (Đất / Than)", CLASS),
+            new Dim("rainy", "Ngày mưa", "CASE WHEN t.rainy_day THEN 'Có' ELSE 'Không' END"),
+            new Dim("trainee", "Lái xe bổ túc", "CASE WHEN t.supplementary_vehicle THEN 'Có' ELSE 'Không' END"),
+            new Dim("benchGroup", "Nhóm tầng", "COALESCE(t.receiving_floor_group::text, '')"),
+            new Dim("cargoCode", "Mã hàng hóa", "COALESCE(pr.cargo_code, '')"),
+            new Dim("vehicleType", "Chủng loại xe", "COALESCE(vt.name, '')"),
+            new Dim("vehicleRank", "Hạng xe", "COALESCE(vr.code, '')"),
+            new Dim("vehicleUnit", "Đơn vị quản lý (xe) — tên", "COALESCE(vd.name, '')"),
+            new Dim("vehicleUnitCode", "PXVT (mã phòng ban của xe)", "COALESCE(vd.code, '')"),
+            new Dim("excavatorUnit", "Đơn vị quản lý (máy) — tên", "COALESCE(ed.name, '')"),
+            new Dim("excavatorUnitCode", "Đơn vị xúc (mã phòng ban máy xúc)", "COALESCE(ed.code, '')"));
+
+    public static final List<Measure> MEASURES = List.of(
+            new Measure("tripCount", "Số chuyến", "SUM(t.trip_count)", 0),
+            new Measure("totalM3", "Tổng m3", "SUM(pr.total_m3)", 3),
+            new Measure("totalTon", "Tổng KLVC (tấn)", "SUM(pr.total_ton)", 3),
+            new Measure("totalTkm", "Tổng Tkm", "SUM(pr.total_tkm)", 4),
+            new Measure("totalKmTransport", "Tổng km vận chuyển", "SUM(t.total_route_distance_km * t.trip_count)", 3),
+            new Measure("weighedWeightTon", "KL qua cân (tấn)", "SUM(t.weighed_weight_ton)", 3),
+            new Measure("deductionAmount", "Trừ vơi (đất-m3/than-tấn)", "SUM(t.deduction_amount)", 3),
+            new Measure("wasteRockTon", "Đá thải (tấn)", "SUM(pr.waste_rock_ton)", 3),
+            new Measure("wasteRockM3", "Đá thải (m3)", "SUM(pr.waste_rock_m3)", 3),
+            new Measure("totalM3Original", "Tổng KLVC TKE (m3-ban đầu)", "SUM(pr.total_m3_original)", 3),
+            new Measure("totalTonOriginalBeforeWaste", "Tổng KLVC TE (tấn - ban đầu, chưa trừ đá)", "SUM(pr.total_ton_original_before_waste)", 5),
+            new Measure("totalTonNoMoisture", "Tổng KLVC TKE (tấn-không QA)", "SUM(pr.total_ton_no_moisture)", 5),
+            new Measure("totalTkmNoMoisture", "Tổng TKE (tkm-không QA)", "SUM(pr.total_tkm_no_moisture)", 3),
+            new Measure("fuelBaseConsumption", "NL tiêu hao theo ĐM (lít)", "SUM(pr.fuel_base_consumption)", 4),
+            new Measure("bsnlRoda", "BSNL (roda)", "SUM(pr.bsnl_roda)", 4),
+            new Measure("bsnlRainyDay", "BSNL (ngày mưa)", "SUM(pr.bsnl_rainy_day)", 4),
+            new Measure("bsnlSupplementary", "BSNL (bổ túc)", "SUM(pr.bsnl_supplementary)", 4),
+            new Measure("bsnlMaintenance", "BSNL (SC, BD)", "SUM(pr.bsnl_maintenance)", 4),
+            new Measure("bsnlOther", "BSNL (khác)", "SUM(pr.bsnl_other)", 4),
+            new Measure("bsnlSpnt", "BSNL (SPNT)", "SUM(pr.bsnl_spnt)", 4),
+            new Measure("bsnlMud", "BSNL (bùn)", "SUM(pr.bsnl_mud)", 4),
+            new Measure("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", "SUM(pr.fuel_total_before_adjustment)", 4),
+            new Measure("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", "SUM(pr.fuel_current_norm)", 4));
+
+    private static final Map<String, Dim> DIM_BY_ID = index(DIMS.stream().map(d -> Map.entry(d.id(), d)).toList());
+    private static final Map<String, Measure> MEASURE_BY_ID = index(MEASURES.stream().map(m -> Map.entry(m.id(), m)).toList());
+
+    private static <V> Map<String, V> index(List<Map.Entry<String, V>> entries) {
+        Map<String, V> m = new LinkedHashMap<>();
+        entries.forEach(e -> m.put(e.getKey(), e.getValue()));
+        return m;
+    }
+
+    /** Giới hạn số dòng trả về — bảng tổng hợp quá chi tiết (ví dụ gom theo ngày × số xe × …) bị cắt và báo cho người dùng. */
+    static final int MAX_LINES = 20_000;
+
+    /** Kết quả tính MỚI NHẤT của mỗi chuyến, bỏ chuyến nháp — cùng nguồn với màn Báo cáo thống kê. */
+    private static final String FROM = """
+            FROM (SELECT DISTINCT ON (transport_trip_id) *
+                  FROM production_results
+                  WHERE production_date BETWEEN :from AND :to
+                  ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC) pr
+            JOIN transport_report_trips t ON t.id = pr.transport_trip_id AND t.status <> 'DRAFT'
+            JOIN transport_reports tr ON tr.id = t.transport_report_id
+            LEFT JOIN shifts sh ON sh.id = tr.shift_id
+            LEFT JOIN receiving_points lp ON lp.id = t.loading_point_id
+            LEFT JOIN unloading_points up ON up.id = t.unloading_point_id
+            LEFT JOIN excavation_areas ea ON ea.id = t.excavation_area_id
+            LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
+            LEFT JOIN cargo_groups cg ON cg.id = ct.cargo_group_id
+            LEFT JOIN devices v ON v.id = tr.vehicle_id
+            LEFT JOIN departments vd ON vd.id = v.department_id
+            LEFT JOIN vehicle_types vt ON vt.id = v.vehicle_type_id
+            LEFT JOIN vehicle_ranks vr ON vr.id = v.vehicle_rank_id
+            LEFT JOIN devices ex ON ex.id = t.excavator_device_id
+            LEFT JOIN departments ed ON ed.id = ex.department_id
+            """;
+
+    public record Request(LocalDate from, LocalDate to, List<String> rows, Map<String, List<String>> filters, List<String> measures) {}
+
+    /** keys = giá trị các trường hàng (theo thứ tự yêu cầu); values = các cột số (theo thứ tự yêu cầu). */
+    public record Line(List<String> keys, List<BigDecimal> values) {}
+
+    public record Result(List<Line> lines, boolean truncated) {}
+
+    public record Fields(List<Dim> dims, List<Measure> measures) {}
+
+    public Fields fields() {
+        return new Fields(DIMS, MEASURES);
+    }
+
+    /** Câu SQL gộp: GROUP BY các trường hàng; WHERE lọc từng trường bằng IN; chỉ nhận id nằm trong danh sách trắng. */
+    static String buildSql(List<Dim> rows, Map<Dim, Integer> filterIdx, List<Measure> measures) {
+        StringBuilder sql = new StringBuilder("SELECT ");
+        List<String> sel = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) sel.add(rows.get(i).sql() + " AS k" + i);
+        for (int i = 0; i < measures.size(); i++) sel.add(measures.get(i).sql() + " AS m" + i);
+        if (sel.isEmpty()) sel.add("COUNT(*) AS n");
+        sql.append(String.join(", ", sel)).append('\n').append(FROM);
+        if (!filterIdx.isEmpty()) {
+            sql.append("WHERE ");
+            List<String> w = new ArrayList<>();
+            filterIdx.forEach((d, i) -> w.add(d.sql() + " IN (:f" + i + ")"));
+            sql.append(String.join(" AND ", w)).append('\n');
+        }
+        if (!rows.isEmpty()) {
+            List<String> pos = new ArrayList<>();
+            for (int i = 1; i <= rows.size(); i++) pos.add(String.valueOf(i));
+            sql.append("GROUP BY ").append(String.join(", ", pos)).append("\nORDER BY ").append(String.join(", ", pos)).append('\n');
+        }
+        sql.append("LIMIT ").append(MAX_LINES + 1);
+        return sql.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public Result pivot(Request req) {
+        List<Dim> rows = pick(req.rows(), DIM_BY_ID);
+        List<Measure> measures = pick(req.measures(), MEASURE_BY_ID);
+        var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
+        Map<Dim, Integer> filterIdx = new LinkedHashMap<>();
+        if (req.filters() != null) {
+            int i = 0;
+            for (var e : req.filters().entrySet()) {
+                Dim d = DIM_BY_ID.get(e.getKey());
+                if (d == null || e.getValue() == null || e.getValue().isEmpty()) continue;
+                params.addValue("f" + i, e.getValue());
+                filterIdx.put(d, i++);
+            }
+        }
+        List<Line> lines = jdbc.query(buildSql(rows, filterIdx, measures), params, (rs, n) -> {
+            List<String> keys = new ArrayList<>();
+            for (int i = 0; i < rows.size(); i++) keys.add(rs.getString("k" + i));
+            List<BigDecimal> vals = new ArrayList<>();
+            for (int i = 0; i < measures.size(); i++) vals.add(rs.getBigDecimal("m" + i));
+            return new Line(keys, vals);
+        });
+        boolean cut = lines.size() > MAX_LINES;
+        return new Result(cut ? lines.subList(0, MAX_LINES) : lines, cut);
+    }
+
+    /** Các giá trị có trong khoảng ngày của một trường — để hiện trong ô chọn (combo box) của bộ lọc. */
+    @Transactional(readOnly = true)
+    public List<String> values(LocalDate from, LocalDate to, String dim) {
+        Dim d = DIM_BY_ID.get(dim);
+        if (d == null) return List.of();
+        var params = new MapSqlParameterSource().addValue("from", from).addValue("to", to);
+        return jdbc.query("SELECT DISTINCT " + d.sql() + " AS v\n" + FROM + "ORDER BY 1\nLIMIT 3000", params, (rs, i) -> rs.getString("v"));
+    }
+
+    private static <T> List<T> pick(List<String> ids, Map<String, T> byId) {
+        List<T> out = new ArrayList<>();
+        if (ids != null) for (String id : ids) {
+            T t = byId.get(id);
+            if (t != null && !out.contains(t)) out.add(t);
+        }
+        return out;
+    }
+}
