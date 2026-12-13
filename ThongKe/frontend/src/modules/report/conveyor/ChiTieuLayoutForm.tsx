@@ -80,7 +80,27 @@ function example(sheet: ChiTieuSheet, kind: 0 | 1): string {
 }
 
 /** Sửa CẤU TRÚC bảng: nhóm cột, cột trong nhóm, dòng (đề mục / số liệu / cộng / tỉ số) và quy tắc lấy số của từng dòng. */
-export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; sheet: ChiTieuSheet }) {
+const BLANK_LAYOUT = (): Layout => ({
+  cols: [
+    { id: "t-tt", kind: "tt", label: "TT" },
+    { id: "t-lb", kind: "label", label: "NỘI DUNG" },
+    { id: "t-un", kind: "unit", label: "ĐVT" },
+    { id: "g-g1", kind: "group", label: "", group: "g1" },
+    { id: "t-tot", kind: "total", label: "Tổng cộng" },
+  ],
+  groups: [{ id: "g1", label: "Số liệu", by: "exc", other: true, cols: [] }],
+  rows: [{ id: "r1", tt: "1", label: "Dòng 1", unit: "M3", level: 1, kind: "data", group: "g1", rule: noRule(), measure: "m3" }],
+});
+
+/**
+ * variant "dynamic" (Báo cáo động): hai bước — Bước 1 dựng khung (chữ của cột, dòng, đề mục), Bước 2 chọn từng cột / dòng lấy dữ liệu từ đâu.
+ * variant "simple" (báo cáo Chỉ tiêu, mẫu cố định): chỉ chọn đơn vị gom vào từng cột.
+ */
+export default function ChiTieuLayoutForm({ doc, edit, sheet, variant = "dynamic" }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; sheet: ChiTieuSheet; variant?: "dynamic" | "simple" }) {
+  const simple = variant === "simple";
+  const [step, setStep] = useState<1 | 2>(1);
+  const st1 = !simple && step === 1;
+  const st2 = !simple && step === 2;
   const layout = mergeLayout(doc.layout, doc.rules);
   const units = useUnits();
   /** Giá trị chọn được cho một nhóm cột, theo trường nhóm chia. */
@@ -131,30 +151,54 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
   return (
     <div className="mt-3 space-y-2 border-t pt-3" data-testid="chitieu-layout">
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-bold text-slate-800">Cấu trúc bảng</h3>
-        <button type="button" className="ml-auto rounded border px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-50" onClick={() => save(DEFAULT_LAYOUT)}>
+        <h3 className="text-sm font-bold text-slate-800">{simple ? "Đơn vị của từng cột" : "Cấu trúc bảng"}</h3>
+        {st1 && (
+          <button type="button" className="ml-auto rounded border px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-50" title="Xoá hết cột và dòng, dựng lại từ đầu" onClick={() => save(BLANK_LAYOUT())}>
+            Bảng trống
+          </button>
+        )}
+        <button type="button" className={`${st1 ? "" : "ml-auto "}rounded border px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-50`} onClick={() => save(DEFAULT_LAYOUT)}>
           Về mẫu gốc
         </button>
       </div>
-      <p className="text-xs text-gray-500">Tự thêm / bớt / đổi tên nhóm cột, cột và dòng; mỗi dòng số liệu có quy tắc lấy số riêng. Mặc định theo file mẫu.</p>
+      {!simple && (
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-xs font-semibold" role="tablist">
+          <button type="button" role="tab" aria-selected={step === 1} className={`rounded-md px-2 py-1.5 ${step === 1 ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`} onClick={() => setStep(1)}>
+            Bước 1: Dựng bảng
+          </button>
+          <button type="button" role="tab" aria-selected={step === 2} className={`rounded-md px-2 py-1.5 ${step === 2 ? "bg-white text-blue-700 shadow-sm" : "text-slate-600"}`} onClick={() => setStep(2)}>
+            Bước 2: Chọn dữ liệu
+          </button>
+        </div>
+      )}
+      <p className="text-xs text-gray-500">
+        {simple
+          ? "Mẫu bảng đã cố định theo biểu mẫu; chỉ cần chọn đơn vị (phòng ban) gom vào từng cột."
+          : st1
+            ? "Dựng khung bảng bằng chữ: thêm / bớt / đổi tên cột, nhóm cột, dòng và đề mục. Chưa cần chọn dữ liệu — sang Bước 2 để chọn từng cột, từng dòng lấy số từ đâu."
+            : "Chọn dữ liệu cho khung đã dựng: nhóm cột chia theo danh mục nào và cột nào lấy giá trị gì; dòng nào lấy khối lượng gì, lọc theo danh mục / trường của bảng Báo chuyến nào (chọn bằng combo); cột tính toán dùng công thức."}
+      </p>
 
+      {!simple && (
       <details className="rounded border border-slate-200 bg-white px-2 py-1" open>
-        <summary className="cursor-pointer text-xs font-bold text-slate-700">Các cột của tờ, từ trái sang phải ({layout.cols.length})</summary>
+        <summary className="cursor-pointer text-xs font-bold text-slate-700">{st1 ? `Các cột của tờ, từ trái sang phải (${layout.cols.length})` : "Cột tính toán (Tổng cộng, Công thức)"}</summary>
         <div className="mt-1 space-y-1" data-testid="top-cols">
-          {layout.cols.map((c, i) => (
+          {layout.cols.map((c, i) => (st1 || c.kind === "total" || c.kind === "formula") && (
             <div key={c.id} data-testid={`top-${c.id}`}>
             <div className="flex items-center gap-1">
               <span className="w-24 shrink-0 truncate text-[11px] text-slate-500" title={TOP_LABEL[c.kind]}>{TOP_LABEL[c.kind]}</span>
               {c.kind === "group" ? (
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold">{layout.groups.find((g) => g.id === c.group)?.label} <span className="font-normal text-gray-400">(sửa ở khung bên dưới)</span></span>
+              ) : !st1 ? (
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold">{c.label}</span>
               ) : (
                 <input className={`${input} min-w-0 flex-1`} aria-label="Tiêu đề cột" value={c.label} onChange={(e) => setTop(c.id, { label: e.target.value })} />
               )}
-              <button type="button" title="Sang trái" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>
-              <button type="button" title="Sang phải" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
-              <button type="button" title="Bỏ cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeTop(c)}><Trash2 className="h-3.5 w-3.5" /></button>
+              {st1 && <button type="button" title="Sang trái" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>}
+              {st1 && <button type="button" title="Sang phải" className="rounded p-1 hover:bg-slate-200" onClick={() => moveTop(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>}
+              {st1 && <button type="button" title="Bỏ cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeTop(c)}><Trash2 className="h-3.5 w-3.5" /></button>}
             </div>
-            {(c.kind === "total" || c.kind === "formula") && (
+            {st2 && (c.kind === "total" || c.kind === "formula") && (
               <div className="ml-1 mt-0.5 space-y-0.5 rounded border border-slate-200 bg-slate-50 p-1.5">
                 <div className="flex items-center gap-1">
                   <span className="shrink-0 text-xs font-bold text-slate-600">=</span>
@@ -193,7 +237,7 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
             )}
             </div>
           ))}
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          {st1 && (<div className="flex flex-wrap gap-1.5 pt-1">
             {(["tt", "label", "unit", "total", "formula", "note", "text"] as const).map((k) => (
               <button key={k} type="button" className={smallBtn} onClick={() => addTop(k)}>
                 <Plus className="h-3 w-3" /> {TOP_LABEL[k].split(" (")[0]}
@@ -202,10 +246,11 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
             <button type="button" className={smallBtn} onClick={() => save({ ...layout, groups: [...layout.groups, { id: newId("g"), label: "Nhóm mới", by: "area", other: true, cols: [] }] })}>
               <Plus className="h-3 w-3" /> Nhóm cột số liệu
             </button>
-          </div>
-          <p className="text-[11px] text-gray-500">Bỏ cột "Ghi chú" hay "Tổng cộng" cũng được; cột "Chữ tự nhập" có ô gõ riêng cho từng dòng.</p>
+          </div>)}
+          {st1 && <p className="text-[11px] text-gray-500">Bỏ cột "Ghi chú" hay "Tổng cộng" cũng được; cột "Chữ tự nhập" có ô gõ riêng cho từng dòng. Cột Tổng cộng / Công thức tính ở Bước 2.</p>}
         </div>
       </details>
+      )}
 
       <details className="rounded border border-slate-200 bg-white px-2 py-1" open>
         <summary className="cursor-pointer text-xs font-bold text-slate-700">Nhóm cột số liệu và cột ({layout.groups.length} nhóm)</summary>
@@ -213,8 +258,8 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
           {layout.groups.map((g) => (
             <div key={g.id} className="space-y-1 rounded border border-slate-200 bg-slate-50 p-1.5" data-testid={`group-${g.id}`}>
               <div className="flex flex-wrap items-center gap-1">
-                <input className={`${input} w-28 font-bold`} aria-label="Tên nhóm cột" value={g.label} onChange={(e) => setGroup(g.id, { label: e.target.value })} />
-                <label className="flex min-w-0 flex-1 items-center gap-1 text-xs text-slate-600">
+                {st1 ? <input className={`${input} w-28 font-bold`} aria-label="Tên nhóm cột" value={g.label} onChange={(e) => setGroup(g.id, { label: e.target.value })} /> : <span className="w-28 truncate text-xs font-bold">{g.label}</span>}
+                {st2 && <label className="flex min-w-0 flex-1 items-center gap-1 text-xs text-slate-600">
                   <span className="shrink-0 font-semibold">Chia theo</span>
                   <select className={`${select} min-w-0 flex-1`} aria-label="Chia cột theo danh mục" value={g.by} onChange={(e) => setGroup(g.id, { by: e.target.value as By })}>
                     <optgroup label="Danh mục">
@@ -228,15 +273,15 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                       ))}
                     </optgroup>
                   </select>
-                </label>
-                <button type="button" title="Bỏ nhóm cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => save({ ...layout, groups: layout.groups.filter((x) => x.id !== g.id) })}>
+                </label>}
+                {st1 && <button type="button" title="Bỏ nhóm cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => save({ ...layout, groups: layout.groups.filter((x) => x.id !== g.id) })}>
                   <Trash2 className="h-4 w-4" />
-                </button>
+                </button>}
               </div>
               {g.cols.map((c) => (
                 <div key={c.id} className="flex items-center gap-1">
-                  <input className={`${input} w-20`} aria-label="Tên cột" value={c.label} onChange={(e) => setCol(g.id, c.id, { label: e.target.value, ...(c.match.trim() ? {} : { match: c.label }) })} />
-                  {(() => {
+                  {st1 ? <input className={`${input} min-w-0 flex-1`} aria-label="Tên cột" value={c.label} onChange={(e) => setCol(g.id, c.id, { label: e.target.value, ...(c.match.trim() ? {} : { match: c.label }) })} /> : <span className="w-20 shrink-0 truncate text-xs font-semibold" title={c.label}>{c.label}</span>}
+                  {!st1 && (() => {
                     const opts = optionsFor(g.by);
                     const have = new Set(colKeys(g, c));
                     const isOn = (v: string) => have.has(matchKey(g.by, v));
@@ -256,77 +301,79 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                       />
                     );
                   })()}
-                  <button type="button" title="Bỏ cột" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setGroup(g.id, { cols: g.cols.filter((x) => x.id !== c.id) })}>
+                  {st1 && <button type="button" title="Bỏ cột" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => setGroup(g.id, { cols: g.cols.filter((x) => x.id !== c.id) })}>
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </button>}
                 </div>
               ))}
               <div className="flex items-center gap-3">
-                <button type="button" className={smallBtn} onClick={() => setGroup(g.id, { cols: [...g.cols, { id: newId("c"), label: "Cột mới", match: "" }] })}>
+                {st1 && <button type="button" className={smallBtn} onClick={() => setGroup(g.id, { cols: [...g.cols, { id: newId("c"), label: "Cột mới", match: "" }] })}>
                   <Plus className="h-3 w-3" /> Thêm cột
-                </button>
-                <label className="flex items-center gap-1 text-xs">
+                </button>}
+                {st1 && <label className="flex items-center gap-1 text-xs">
                   <input type="checkbox" checked={g.other} onChange={(e) => setGroup(g.id, { other: e.target.checked })} /> Cột "Khác" (gom phần không khớp)
-                </label>
+                </label>}
               </div>
             </div>
           ))}
         </div>
       </details>
 
+      {!simple && (
       <details className="rounded border border-slate-200 bg-white px-2 py-1" open>
         <summary className="cursor-pointer text-xs font-bold text-slate-700">Các dòng ({layout.rows.length})</summary>
         <div className="mt-1 space-y-1">
           {layout.rows.map((r, i) => {
             const rl = r.rule ?? noRule();
+            if (st2 && r.kind === "section") return null;
             return (
               <details key={r.id} className="rounded border border-slate-200 bg-slate-50 px-2 py-1" data-testid={`row-${r.id}`}>
                 <summary className={`cursor-pointer text-xs ${r.kind === "section" || r.level === 0 ? "font-bold" : ""} ${rl.off ? "text-gray-400 line-through" : "text-slate-700"}`} style={{ paddingLeft: r.level * 10 }}>
                   {r.tt ? `${r.tt}. ` : ""}{r.label || "(chưa đặt tên)"} <span className="font-normal text-gray-400">· {r.kind === "section" ? "đề mục" : r.kind === "data" ? MEASURE_LABEL[r.measure ?? "m3"] : r.kind === "sum" ? "cộng" : "tỉ số"}</span>
                 </summary>
                 <div className="mt-1 space-y-1 pb-1">
-                  <div className="flex flex-wrap items-center gap-1">
+                  {st1 && <div className="flex flex-wrap items-center gap-1">
                     <input className={`${input} w-12`} aria-label="TT" placeholder="TT" value={r.tt} onChange={(e) => setRow(r.id, { tt: e.target.value })} />
                     <input className={`${input} min-w-0 flex-1`} aria-label="Nội dung dòng" value={r.label} onChange={(e) => setRow(r.id, { label: e.target.value })} />
                     <input className={`${input} w-14`} aria-label="ĐVT" placeholder="ĐVT" value={r.unit} onChange={(e) => setRow(r.id, { unit: e.target.value })} />
-                  </div>
+                  </div>}
                   <div className="flex flex-wrap items-center gap-1">
-                    <select className={select} aria-label="Loại dòng" value={r.kind} onChange={(e) => {
+                    {st1 && <select className={select} aria-label="Loại dòng" value={r.kind} onChange={(e) => {
                       const kind = e.target.value as Kind;
                       setRow(r.id, { kind, ...(kind === "data" ? { rule: r.rule ?? noRule(), measure: r.measure ?? "m3" } : {}), ...(kind === "sum" || kind === "ratio" ? { of: r.of ?? [], per: r.per ?? "ton" } : {}) });
                     }}>
                       {(Object.keys(KIND_LABEL) as Kind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-                    </select>
-                    {r.kind !== "section" && (
+                    </select>}
+                    {st2 && r.kind !== "section" && (
                       <select className={select} aria-label="Hiện số ở nhóm cột" value={r.group} onChange={(e) => setRow(r.id, { group: e.target.value })}>
                         {!layout.groups.some((g) => g.id === r.group) && <option value={r.group}>(chọn nhóm cột)</option>}
                         {layout.groups.map((g) => <option key={g.id} value={g.id}>Cột: {g.label}</option>)}
                       </select>
                     )}
-                    <select className={select} aria-label="Thụt lề" value={r.level} onChange={(e) => setRow(r.id, { level: Number(e.target.value) as 0 | 1 | 2 })}>
+                    {st1 && <select className={select} aria-label="Thụt lề" value={r.level} onChange={(e) => setRow(r.id, { level: Number(e.target.value) as 0 | 1 | 2 })}>
                       <option value={0}>Cấp 1 (đậm)</option>
                       <option value={1}>Cấp 2</option>
                       <option value={2}>Cấp 3</option>
-                    </select>
+                    </select>}
                     <span className="flex-1" />
-                    <button type="button" title="Lên" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>
-                    <button type="button" title="Xuống" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>
-                    <button type="button" title="Bỏ dòng này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeRow(r.id)}><Trash2 className="h-3.5 w-3.5" /></button>
+                    {st1 && <button type="button" title="Lên" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></button>}
+                    {st1 && <button type="button" title="Xuống" className="rounded p-1 hover:bg-slate-200" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></button>}
+                    {st1 && <button type="button" title="Bỏ dòng này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => removeRow(r.id)}><Trash2 className="h-3.5 w-3.5" /></button>}
                   </div>
 
-                  {calcCols.map((cc) => (
+                  {st2 && calcCols.map((cc) => (
                     <label key={cc.id} className="flex items-center gap-1 text-xs">
                       <span className="w-24 shrink-0 truncate text-slate-500" title={cc.label}>{cc.label} =</span>
                       <input className={`${input} min-w-0 flex-1 font-mono`} placeholder="công thức riêng của dòng (trống = theo cột)" value={r.formulas?.[cc.id] ?? ""} onChange={(e) => setRow(r.id, { formulas: { ...(r.formulas ?? {}), [cc.id]: e.target.value } })} />
                     </label>
                   ))}
-                  {textCols.map((tc) => (
+                  {st1 && textCols.map((tc) => (
                     <label key={tc.id} className="flex items-center gap-1 text-xs">
                       <span className="w-24 shrink-0 truncate text-slate-500" title={tc.label}>{tc.label}:</span>
                       <input className={`${input} min-w-0 flex-1`} value={r.texts?.[tc.id] ?? ""} onChange={(e) => setRow(r.id, { texts: { ...(r.texts ?? {}), [tc.id]: e.target.value } })} />
                     </label>
                   ))}
-                  {r.kind === "data" && (
+                  {st2 && r.kind === "data" && (
                     <div className="flex flex-wrap items-center gap-1.5 rounded border border-slate-200 bg-white p-1.5">
                       <select className={select} aria-label="Số đo" value={r.measure ?? "m3"} onChange={(e) => setRow(r.id, { measure: e.target.value as Measure })}>
                         {(Object.keys(MEASURE_LABEL) as Measure[]).map((m) => <option key={m} value={m}>Lấy: {MEASURE_LABEL[m]}</option>)}
@@ -371,10 +418,10 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
                       </div>
                     </div>
                   )}
-                  {r.kind === "sum" && (
+                  {st2 && r.kind === "sum" && (
                     <Pick title="Cộng các dòng" options={layout.rows.filter((x) => x.id !== r.id && x.kind !== "section").map((x) => ({ value: x.id, label: `${x.tt ? `${x.tt}. ` : ""}${x.label}` }))} selected={r.of ?? []} onChange={(v) => setRow(r.id, { of: v })} />
                   )}
-                  {r.kind === "ratio" && (
+                  {st2 && r.kind === "ratio" && (
                     <div className="flex flex-wrap items-center gap-1.5 rounded border border-slate-200 bg-white p-1.5 text-xs">
                       Tử số (dòng Tkm):
                       <select className={select} aria-label="Dòng tử số" value={r.of?.[0] ?? ""} onChange={(e) => setRow(r.id, { of: [e.target.value] })}>
@@ -392,7 +439,7 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
               </details>
             );
           })}
-          <div className="flex flex-wrap gap-2 pt-1">
+          {st1 && <div className="flex flex-wrap gap-2 pt-1">
             <button type="button" className={smallBtn} onClick={() => save({ ...layout, rows: [...layout.rows, { id: newId("r"), tt: "", label: "Dòng mới", unit: "M3", level: 1, kind: "data", group: firstGroup, rule: noRule(), measure: "m3" }] })}>
               <Plus className="h-3 w-3" /> Thêm dòng số liệu
             </button>
@@ -409,9 +456,10 @@ export default function ChiTieuLayoutForm({ doc, edit, sheet }: { doc: ConveyorD
             }}>
               <Plus className="h-3 w-3" /> Thêm bộ 3 dòng (khối lượng, Tkm, cung độ)
             </button>
-          </div>
+          </div>}
         </div>
       </details>
+      )}
     </div>
   );
 }
