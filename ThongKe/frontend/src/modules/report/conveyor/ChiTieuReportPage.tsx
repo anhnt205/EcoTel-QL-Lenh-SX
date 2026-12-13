@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import ListFilter from "./ListFilter";
 import ChiTieuPaper from "./ChiTieuPaper";
-import ChiTieuRulesForm from "./ChiTieuRulesForm";
+import ChiTieuLayoutForm from "./ChiTieuLayoutForm";
 import { exportChiTieu } from "./chiTieuExcel";
 import { buildChiTieuSheet, defaultChiTieuDoc, type ChiTieuSheet, type TargetRow } from "./chiTieuLogic";
 import { conveyorService } from "./conveyorService";
@@ -17,9 +17,9 @@ const opts = (values: string[], empty: string) => values.map((v) => ({ value: v,
 const spec: TableReportSpec<TargetRow, ChiTieuSheet> = {
   hideSource: true,
   defaultDoc: defaultChiTieuDoc,
-  param: (doc) => doc.rules,
+  param: (doc) => doc.layout ?? doc.rules,
   fetchRows: (year, month) => conveyorService.targetRows(year, month),
-  build: (rows, hidden, rules) => buildChiTieuSheet(rows, hidden, rules),
+  build: (rows, hidden, p) => buildChiTieuSheet(rows, hidden, p, p),
   pendingOf: (s) => s.pending,
   hiddenCount: (s, h) =>
     h.areas.filter((a) => s.options.areas.includes(a)).length +
@@ -34,13 +34,13 @@ const spec: TableReportSpec<TargetRow, ChiTieuSheet> = {
       <ListFilter title="Nơi dỡ tải" options={opts(s.options.unloadings, "(chưa có nơi dỡ tải)")} hidden={h.excavators} onChange={(excavators) => change({ excavators })} />
     </>
   ),
-  extraForm: (doc, edit, sheet) => <ChiTieuRulesForm doc={doc} edit={edit} sheet={sheet} />,
+  extraForm: (doc, edit, sheet) => <ChiTieuLayoutForm doc={doc} edit={edit} sheet={sheet} />,
   Paper: ChiTieuPaper,
   exportExcel: exportChiTieu,
   note: (
     <>
       Số liệu: cộng từ <b>kết quả tính sản lượng</b> của tháng (cùng số với màn Báo cáo thống kê); bốc xúc chia theo <b>đơn vị của máy xúc</b>, vận chuyển chia theo <b>PXVT của xe</b>.
-      Mỗi dòng có quy tắc riêng — sửa ở khung <b>Quy tắc lấy số liệu</b> bên trái; các ô lọc phía trên áp cho cả bảng. Cung độ = Tkm ÷ tấn. Đơn vị ngoài các cột của mẫu được gom vào cột "Khác".{" "}
+      Cấu trúc bảng (nhóm cột, cột, dòng) và quy tắc lấy số của từng dòng sửa được ở khung <b>Cấu trúc bảng</b> bên trái; các ô lọc phía trên áp cho cả bảng. Cung độ = Tkm ÷ tấn. Đơn vị ngoài các cột của mẫu được gom vào cột "Khác".{" "}
     </>
   ),
 };

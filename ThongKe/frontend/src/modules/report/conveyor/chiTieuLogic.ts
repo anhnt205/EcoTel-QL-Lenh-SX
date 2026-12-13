@@ -1,8 +1,8 @@
 /**
  * Báo cáo "Các chỉ tiêu khối lượng thực hiện" (2026-12-12, file Biên bản nghiệm thu CTPX, sheet T10): bảng dòng chỉ tiêu × cột đơn vị.
- * Bốc xúc: cột = đơn vị xúc (KT1, KT2, KT3, CKCĐ, STTT); Vận chuyển: cột = PXVT (VT1…). Số liệu = kết quả tính sản lượng của tháng.
- * MỖI DÒNG số liệu có QUY TẮC lấy số (sản phẩm nghiệm thu, nơi nhận tải có/không đuôi ".PA", nơi dỡ tải, chủng loại hàng, khu vực xúc) — mặc định
- * theo cột "Ghi chú" của file mẫu, người dùng đổi được ở khung bên trái. Dùng chung cho màn hình và Excel.
+ * 2026-12-13: CẤU TRÚC BẢNG ĐỘNG — nhóm cột (bốc xúc / vận chuyển / thêm nhóm khác theo bất kỳ trường nào), cột trong nhóm, và các dòng
+ * (đề mục / số liệu / cộng các dòng / tỉ số) đều do người dùng sửa, lưu trong doc.layout; mỗi dòng số liệu có QUY TẮC lấy số riêng.
+ * Mặc định = đúng mẫu (cột Ghi chú của file). Dùng chung cho màn hình và Excel.
  */
 import { NO_HIDDEN, type ConveyorDoc, type ConveyorHidden } from "./conveyorLogic";
 
@@ -20,7 +20,6 @@ export interface TargetRow {
   totalTkm: number | null;
 }
 
-export type Group = "exc" | "veh";
 export type PaMode = "any" | "only" | "except";
 export type UnloadMode = "any" | "conveyor" | "other";
 /** Quy tắc lấy số của một dòng: các điều kiện CÙNG ĐÚNG (danh sách rỗng = không lọc). */
@@ -37,48 +36,8 @@ export interface RowRule {
   off?: boolean;
 }
 export type Rules = Record<string, RowRule>;
-
-const rule = (products: string[], pa: PaMode = "any", unload: UnloadMode = "any", off = false): RowRule => ({ products, pa, unload, unloadings: [], cargos: [], areas: [], ...(off ? { off } : {}) });
-
-/** Quy tắc có sẵn: khóa → nhãn, nhóm cột, quy tắc mặc định (theo cột Ghi chú của file mẫu; các dòng vận chuyển suy theo tên dòng). */
-export const RULE_DEFS: { key: string; label: string; group: Group; def: RowRule }[] = [
-  { key: "than", label: "Than nguyên khai vỉa (bốc xúc)", group: "exc", def: rule(["Than_SX"]) },
-  { key: "datsx", label: "Đất sản xuất (bốc xúc)", group: "exc", def: rule(["Dat_SX"], "except") },
-  { key: "datpa", label: "KL xúc đất PA (bốc xúc)", group: "exc", def: rule(["Dat_SX"], "only") },
-  { key: "datcn", label: "Đất công nghệ (bốc xúc)", group: "exc", def: rule(["Dat_CN"]) },
-  { key: "vc-than", label: "V/c than nguyên khai lộ thiên", group: "veh", def: rule(["Than_SX"]) },
-  { key: "vc-datsx", label: "V/c đất sản xuất", group: "veh", def: rule(["Dat_SX"], "except") },
-  { key: "vc-bt", label: "V/c đất SX — đổ băng tải", group: "veh", def: rule(["Dat_SX"], "except", "conveyor") },
-  { key: "vc-bai", label: "V/c đất SX — đổ bãi thải", group: "veh", def: rule(["Dat_SX"], "except", "other") },
-  { key: "vc-lan", label: "V/c đất SX — đất đá lẫn than", group: "veh", def: rule(["Dat_SX"], "except", "any", true) },
-  { key: "vc-pa", label: "V/c đất đá PA sụt lún", group: "veh", def: rule(["Dat_SX"], "only") },
-  { key: "vc-cn", label: "V/c đất công nghệ", group: "veh", def: rule(["Dat_CN"]) },
-];
-export const DEFAULT_RULES: Rules = Object.fromEntries(RULE_DEFS.map((r) => [r.key, r.def]));
-
-/** Rule đã lưu thiếu khóa / hỏng thì lùi về mặc định. */
-export function mergeRules(saved: unknown): Rules {
-  const s = (saved && typeof saved === "object" ? saved : {}) as Record<string, Partial<RowRule> | undefined>;
-  const strs = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
-  return Object.fromEntries(
-    RULE_DEFS.map(({ key, def }) => {
-      const r = s[key];
-      if (!r || typeof r !== "object") return [key, def];
-      return [
-        key,
-        {
-          products: strs(r.products),
-          pa: r.pa === "only" || r.pa === "except" ? r.pa : "any",
-          unload: r.unload === "conveyor" || r.unload === "other" ? r.unload : "any",
-          unloadings: strs(r.unloadings),
-          cargos: strs(r.cargos),
-          areas: strs(r.areas),
-          ...(r.off ? { off: true } : {}),
-        } satisfies RowRule,
-      ];
-    }),
-  );
-}
+const noRule = (): RowRule => ({ products: [], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] });
+const rule = (products: string[], pa: PaMode = "any", unload: UnloadMode = "any", off = false): RowRule => ({ ...noRule(), products, pa, unload, ...(off ? { off } : {}) });
 
 /** Bỏ dấu, chữ thường, ký tự lạ → "_": "Dat SX" / "dat_sx" / "ĐẤT SX" cùng một khóa. */
 export const fold = (s: string | null | undefined): string =>
@@ -116,67 +75,218 @@ export function describeRule(rl: RowRule): string {
   return parts.join("\n");
 }
 
-/** Cột của mẫu: bốc xúc theo đơn vị xúc, vận chuyển theo PXVT. */
-const EXC_COLS = ["KT1", "KT2", "KT3", "CKCĐ", "STTT"];
-const VEH_COLS = ["VT1", "VT3", "VT4", "VT5", "VT6", "VT7", "VT9"];
-export const OTHER = "__khac";
+// ── Cấu trúc bảng (động) ─────────────────────────────────────────────────────────────────────────────────────
 
-export interface Column {
-  key: string;
+/** Cột chia theo trường nào của chuyến. */
+export type By = "exc" | "veh" | "area" | "cargo" | "loading" | "unloading" | "product";
+export const BY_LABEL: Record<By, string> = {
+  exc: "Đơn vị xúc (phòng ban máy xúc)",
+  veh: "PXVT (phòng ban của xe)",
+  area: "Khu vực xúc",
+  cargo: "Chủng loại hàng",
+  loading: "Nơi nhận tải",
+  unloading: "Nơi dỡ tải",
+  product: "SP nghiệm thu",
+};
+export interface ColDef {
+  id: string;
   label: string;
-  group: Group;
+  /** các mã khớp (phân cách dấu phẩy); để trống = lấy theo tiêu đề cột */
+  match: string;
 }
-
-type Measure = "m3" | "ton" | "tkm";
-interface RowDef {
+export interface ColGroup {
+  id: string;
+  label: string;
+  by: By;
+  cols: ColDef[];
+  /** có cột "Khác" gom giá trị không khớp cột nào (chỉ hiện khi có số) */
+  other: boolean;
+}
+export type Measure = "m3" | "ton" | "tkm";
+export type Kind = "section" | "data" | "sum" | "ratio";
+export interface RowDef {
   id: string;
   tt: string;
   label: string;
   unit: string;
-  group: Group;
   level: 0 | 1 | 2;
-  kind: "section" | "data" | "sum" | "ratio";
-  rule?: string;
+  kind: Kind;
+  /** nhóm cột mà dòng này hiện số */
+  group: string;
+  /** data: quy tắc + số đo lấy */
+  rule?: RowRule;
   measure?: Measure;
-  /** kind sum: cộng các dòng này */
+  /** sum: các dòng được cộng; ratio: of[0] = dòng Tkm (tử số) */
   of?: string[];
+  /** ratio: chia cho số đo nào của cùng quy tắc */
+  per?: "ton" | "m3";
 }
-const veh = (id: string, tt: string, label: string, unit: string, ruleKey: string, level: 1 | 2): RowDef[] => [
-  { id, tt, label, unit, group: "veh", level, kind: "data", rule: ruleKey, measure: unit === "Tấn" ? "ton" : "m3" },
-  { id: `${id}-tkm`, tt: "", label: "TKM", unit: "TKm", group: "veh", level, kind: "data", rule: ruleKey, measure: "tkm" },
-  { id: `${id}-km`, tt: "", label: "Cung độ", unit: "Km", group: "veh", level, kind: "ratio", rule: ruleKey },
-];
-const ROWS: RowDef[] = [
-  { id: "A", tt: "A", label: "BỐC XÚC", unit: "", group: "exc", level: 0, kind: "section" },
-  { id: "than", tt: "I", label: "THAN NGUYÊN KHAI VỈA", unit: "Tấn", group: "exc", level: 0, kind: "data", rule: "than", measure: "ton" },
-  { id: "dat", tt: "II", label: "ĐẤT ĐÁ", unit: "M3", group: "exc", level: 0, kind: "sum", of: ["datsx", "datpa", "datcn"] },
-  { id: "datsx", tt: "1", label: "Đất sản xuất", unit: "M3", group: "exc", level: 1, kind: "data", rule: "datsx", measure: "m3" },
-  { id: "datpa", tt: "2", label: "KL xúc đất PA", unit: "M3", group: "exc", level: 1, kind: "data", rule: "datpa", measure: "m3" },
-  { id: "datcn", tt: "3", label: "Đất công nghệ", unit: "M3", group: "exc", level: 1, kind: "data", rule: "datcn", measure: "m3" },
-  { id: "B", tt: "B", label: "VẬN CHUYỂN", unit: "Tkm", group: "veh", level: 0, kind: "sum", of: ["vc1-tkm", "vc2"] },
-  ...veh("vc1", "1", "V/c than NK lộ thiên", "Tấn", "vc-than", 1).map((r) => (r.id === "vc1-tkm" ? { ...r, label: "Tổng TKM Vận chuyển" } : r.id === "vc1-km" ? { ...r, label: "Cung độ vận chuyển" } : r)),
-  { id: "vc2", tt: "2", label: "V/c đất bóc lộ thiên", unit: "Tkm", group: "veh", level: 0, kind: "sum", of: ["vc21-tkm", "vc22-tkm", "vc23-tkm"] },
-  ...veh("vc21", "2.1", "V/c đất SX", "M3", "vc-datsx", 1),
-  ...veh("vc21a", "a", "V/c đất đổ băng tải", "M3", "vc-bt", 2),
-  ...veh("vc21b", "b", "V/c đất đổ bãi thải", "M3", "vc-bai", 2),
-  ...veh("vc21c", "c", "V/c đất đá lẫn than", "M3", "vc-lan", 2),
-  ...veh("vc22", "2.2", "V/c đất đá PA Sụt lún", "M3", "vc-pa", 1),
-  ...veh("vc23", "2.3", "V/c đất công nghệ", "M3", "vc-cn", 1),
+export interface Layout {
+  groups: ColGroup[];
+  rows: RowDef[];
+}
+
+const col = (label: string, match = ""): ColDef => ({ id: `c-${fold(label) || "x"}`, label, match });
+const mkData = (id: string, tt: string, label: string, unit: string, level: 0 | 1 | 2, group: string, rl: RowRule, measure: Measure): RowDef => ({ id, tt, label, unit, level, kind: "data", group, rule: rl, measure });
+/** Bộ 3 dòng vận chuyển: khối lượng (tấn/m³) + Tkm + Cung độ (= Tkm ÷ tấn). */
+const vehTriple = (id: string, tt: string, label: string, unit: "Tấn" | "M3", level: 1 | 2, rl: RowRule, tkmLabel = "TKM", kmLabel = "Cung độ"): RowDef[] => [
+  mkData(id, tt, label, unit, level, "veh", rl, unit === "Tấn" ? "ton" : "m3"),
+  mkData(`${id}-tkm`, "", tkmLabel, "TKm", level, "veh", rl, "tkm"),
+  { id: `${id}-km`, tt: "", label: kmLabel, unit: "Km", level, kind: "ratio", group: "veh", of: [`${id}-tkm`], per: "ton" },
 ];
 
+export function defaultLayout(): Layout {
+  return {
+    groups: [
+      { id: "exc", label: "Bốc xúc", by: "exc", other: true, cols: [col("KT1"), col("KT2"), col("KT3"), col("CKCĐ"), col("STTT")] },
+      { id: "veh", label: "Vận chuyển", by: "veh", other: true, cols: [col("VT1"), col("VT3"), col("VT4"), col("VT5"), col("VT6"), col("VT7"), col("VT9")] },
+    ],
+    rows: [
+      { id: "A", tt: "A", label: "BỐC XÚC", unit: "", level: 0, kind: "section", group: "exc" },
+      mkData("than", "I", "THAN NGUYÊN KHAI VỈA", "Tấn", 0, "exc", rule(["Than_SX"]), "ton"),
+      { id: "dat", tt: "II", label: "ĐẤT ĐÁ", unit: "M3", level: 0, kind: "sum", group: "exc", of: ["datsx", "datpa", "datcn"] },
+      mkData("datsx", "1", "Đất sản xuất", "M3", 1, "exc", rule(["Dat_SX"], "except"), "m3"),
+      mkData("datpa", "2", "KL xúc đất PA", "M3", 1, "exc", rule(["Dat_SX"], "only"), "m3"),
+      mkData("datcn", "3", "Đất công nghệ", "M3", 1, "exc", rule(["Dat_CN"]), "m3"),
+      { id: "B", tt: "B", label: "VẬN CHUYỂN", unit: "Tkm", level: 0, kind: "sum", group: "veh", of: ["vc1-tkm", "vc2"] },
+      ...vehTriple("vc1", "1", "V/c than NK lộ thiên", "Tấn", 1, rule(["Than_SX"]), "Tổng TKM Vận chuyển", "Cung độ vận chuyển"),
+      { id: "vc2", tt: "2", label: "V/c đất bóc lộ thiên", unit: "Tkm", level: 0, kind: "sum", group: "veh", of: ["vc21-tkm", "vc22-tkm", "vc23-tkm"] },
+      ...vehTriple("vc21", "2.1", "V/c đất SX", "M3", 1, rule(["Dat_SX"], "except")),
+      ...vehTriple("vc21a", "a", "V/c đất đổ băng tải", "M3", 2, rule(["Dat_SX"], "except", "conveyor")),
+      ...vehTriple("vc21b", "b", "V/c đất đổ bãi thải", "M3", 2, rule(["Dat_SX"], "except", "other")),
+      ...vehTriple("vc21c", "c", "V/c đất đá lẫn than", "M3", 2, rule(["Dat_SX"], "except", "any", true)),
+      ...vehTriple("vc22", "2.2", "V/c đất đá PA Sụt lún", "M3", 1, rule(["Dat_SX"], "only")),
+      ...vehTriple("vc23", "2.3", "V/c đất công nghệ", "M3", 1, rule(["Dat_CN"])),
+    ],
+  };
+}
+export const DEFAULT_LAYOUT: Layout = defaultLayout();
+
+/** Khóa quy tắc của bản lưu đợt trước (doc.rules) → id dòng. */
+const LEGACY: Record<string, string> = { than: "than", datsx: "datsx", datpa: "datpa", datcn: "datcn", "vc-than": "vc1", "vc-datsx": "vc21", "vc-bt": "vc21a", "vc-bai": "vc21b", "vc-lan": "vc21c", "vc-pa": "vc22", "vc-cn": "vc23" };
+
+const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []);
+const str = (x: unknown, d = ""): string => (typeof x === "string" ? x : d);
+export function cleanRule(raw: unknown, fallback: RowRule = noRule()): RowRule {
+  if (!raw || typeof raw !== "object") return fallback;
+  const r = raw as Partial<RowRule>;
+  return {
+    products: strs(r.products),
+    pa: r.pa === "only" || r.pa === "except" ? r.pa : "any",
+    unload: r.unload === "conveyor" || r.unload === "other" ? r.unload : "any",
+    unloadings: strs(r.unloadings),
+    cargos: strs(r.cargos),
+    areas: strs(r.areas),
+    ...(r.off ? { off: true } : {}),
+  };
+}
+
+/** Cấu trúc đã lưu (hoặc quy tắc cũ) → Layout hợp lệ; hỏng thì lùi về mặc định. */
+export function mergeLayout(saved: unknown, legacyRules?: unknown): Layout {
+  if (saved && typeof saved === "object" && Array.isArray((saved as Layout).groups) && Array.isArray((saved as Layout).rows)) {
+    const s = saved as { groups: Partial<ColGroup>[]; rows: Partial<RowDef>[] };
+    const seen = new Set<string>();
+    const uid = (want: unknown, p: string) => {
+      let id = str(want) || `${p}${seen.size + 1}`;
+      while (seen.has(id)) id += "_";
+      seen.add(id);
+      return id;
+    };
+    const by = (b: unknown): By => (typeof b === "string" && b in BY_LABEL ? (b as By) : "exc");
+    const groups: ColGroup[] = s.groups.filter((g) => g && typeof g === "object").map((g) => {
+      const cseen = new Set<string>();
+      return {
+        id: uid(g.id, "g"),
+        label: str(g.label),
+        by: by(g.by),
+        other: g.other !== false,
+        cols: (Array.isArray(g.cols) ? g.cols : []).filter((c) => c && typeof c === "object").map((c, i) => {
+          let id = str(c.id) || `c${i + 1}`;
+          while (cseen.has(id)) id += "_";
+          cseen.add(id);
+          return { id, label: str(c.label), match: str(c.match) };
+        }),
+      };
+    });
+    const rseen = new Set<string>();
+    seen.clear();
+    const rows: RowDef[] = s.rows.filter((r) => r && typeof r === "object").map((r, i) => {
+      let id = str(r.id) || `r${i + 1}`;
+      while (rseen.has(id)) id += "_";
+      rseen.add(id);
+      const kind: Kind = r.kind === "section" || r.kind === "sum" || r.kind === "ratio" ? r.kind : "data";
+      return {
+        id,
+        tt: str(r.tt),
+        label: str(r.label),
+        unit: str(r.unit),
+        level: r.level === 1 || r.level === 2 ? r.level : 0,
+        kind,
+        group: str(r.group),
+        ...(kind === "data" ? { rule: cleanRule(r.rule), measure: r.measure === "ton" || r.measure === "tkm" ? r.measure : ("m3" as Measure) } : {}),
+        ...(kind === "sum" || kind === "ratio" ? { of: strs(r.of) } : {}),
+        ...(kind === "ratio" ? { per: r.per === "m3" ? ("m3" as const) : ("ton" as const) } : {}),
+      };
+    });
+    return { groups, rows };
+  }
+  const lay = defaultLayout();
+  if (legacyRules && typeof legacyRules === "object") {
+    const lr = legacyRules as Record<string, unknown>;
+    for (const [k, id] of Object.entries(LEGACY)) {
+      const row = lay.rows.find((r) => r.id === id);
+      if (row && lr[k]) {
+        const rl = cleanRule(lr[k], row.rule);
+        row.rule = rl;
+        // dòng Tkm đi kèm dùng cùng quy tắc
+        const tk = lay.rows.find((r) => r.id === `${id}-tkm`);
+        if (tk) tk.rule = rl;
+      }
+    }
+  }
+  return lay;
+}
+
+/** Các giá trị của chuyến theo trường cột chia. */
+function fieldOf(by: By, r: TargetRow): string {
+  switch (by) {
+    case "exc": return unitKey(r.excavatorUnit);
+    case "veh": return unitKey(r.vehicleUnit);
+    case "area": return fold(r.area);
+    case "cargo": return fold(r.cargo);
+    case "loading": return fold(r.loadingPoint);
+    case "unloading": return fold(r.unloadingPoint);
+    case "product": return fold(r.acceptanceProduct);
+  }
+}
+const matchKey = (by: By, s: string) => (by === "exc" || by === "veh" ? unitKey(s) : fold(s));
+export const OTHER = "__khac";
+const colKeys = (g: ColGroup, c: ColDef): string[] => {
+  const list = c.match.split(",").map((x) => x.trim()).filter(Boolean);
+  return (list.length ? list : [c.label]).map((x) => matchKey(g.by, x)).filter(Boolean);
+};
+
+export interface Column {
+  /** khóa duy nhất: `${nhóm}:${cột}` */
+  key: string;
+  group: string;
+  label: string;
+}
 export interface Line {
   id: string;
   tt: string;
   label: string;
   unit: string;
   level: 0 | 1 | 2;
-  kind: RowDef["kind"];
-  group: Group;
+  kind: Kind;
+  group: string;
+  of: string[];
   values: Record<string, number | null>;
   total: number | null;
   note: string;
 }
 export interface ChiTieuSheet {
+  groups: { id: string; label: string; span: number }[];
   columns: Column[];
   lines: Line[];
   /** MỌI giá trị có số liệu (kể cả đang ẩn) để dựng bộ lọc / ô chọn của quy tắc */
@@ -185,79 +295,101 @@ export interface ChiTieuSheet {
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
+type Cell = { m3: number; ton: number; tkm: number };
 
 /** hidden: areas = Khu vực xúc, cargos = Chủng loại hàng, floors = Nơi nhận tải, excavators = Nơi dỡ tải (giá trị người dùng TẮT). */
-export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO_HIDDEN, rulesParam?: unknown): ChiTieuSheet {
-  const rules = mergeRules(rulesParam);
+export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO_HIDDEN, layoutParam?: unknown, legacyRules?: unknown): ChiTieuSheet {
+  const layout = mergeLayout(layoutParam, legacyRules);
   const opt = (f: (r: TargetRow) => string | null) => [...new Set(rows.map((r) => f(r) ?? ""))].sort(natural);
   const options = { areas: opt((r) => r.area), cargos: opt((r) => r.cargo), loadings: opt((r) => r.loadingPoint), unloadings: opt((r) => r.unloadingPoint), products: opt((r) => r.acceptanceProduct) };
   const hiddenCargos = hidden.cargos ?? [];
   const items = rows.filter((r) => !hidden.areas.includes(r.area ?? "") && !hiddenCargos.includes(r.cargo ?? "") && !hidden.floors.includes(r.loadingPoint ?? "") && !hidden.excavators.includes(r.unloadingPoint ?? ""));
 
-  // agg[quy tắc][cột] = {m3, ton, tkm}
-  const agg = new Map<string, Map<string, { m3: number; ton: number; tkm: number }>>();
-  const used = new Set<string>();
-  const cols: Record<Group, string[]> = { exc: EXC_COLS.map(unitKey), veh: VEH_COLS.map(unitKey) };
-  for (const def of RULE_DEFS) {
-    const rl = rules[def.key];
-    const m = new Map<string, { m3: number; ton: number; tkm: number }>();
-    agg.set(def.key, m);
+  const groupById = new Map(layout.groups.map((g) => [g.id, g]));
+  // agg[dòng][khóa cột] = {m3, ton, tkm}; usedOther: nhóm nào có số ở cột Khác
+  const agg = new Map<string, Map<string, Cell>>();
+  const usedOther = new Set<string>();
+  for (const d of layout.rows) {
+    if (d.kind !== "data" || !d.rule) continue;
+    const g = groupById.get(d.group);
+    if (!g) continue;
+    const lookup = new Map<string, string>();
+    for (const c of g.cols) for (const k of colKeys(g, c)) if (!lookup.has(k)) lookup.set(k, `${g.id}:${c.id}`);
+    const m = new Map<string, Cell>();
+    agg.set(d.id, m);
     for (const r of items) {
-      if (!matchesRule(r, rl)) continue;
-      const u = unitKey(def.group === "exc" ? r.excavatorUnit : r.vehicleUnit);
-      const col = cols[def.group].includes(u) ? u : OTHER;
-      const cell = m.get(col) ?? { m3: 0, ton: 0, tkm: 0 };
+      if (!matchesRule(r, d.rule)) continue;
+      let key = lookup.get(fieldOf(g.by, r));
+      if (!key) {
+        if (!g.other) continue;
+        key = `${g.id}:${OTHER}`;
+      }
+      const cell = m.get(key) ?? { m3: 0, ton: 0, tkm: 0 };
       cell.m3 += Number(r.totalM3 ?? 0);
       cell.ton += Number(r.totalTon ?? 0);
       cell.tkm += Number(r.totalTkm ?? 0);
-      m.set(col, cell);
-      if (col === OTHER && (cell.m3 || cell.ton || cell.tkm)) used.add(`${def.group}`);
+      m.set(key, cell);
+      if (key.endsWith(`:${OTHER}`) && (cell.m3 || cell.ton || cell.tkm)) usedOther.add(g.id);
     }
   }
-  const columns: Column[] = [
-    ...EXC_COLS.map((c): Column => ({ key: unitKey(c), label: c, group: "exc" })),
-    ...(used.has("exc") ? [{ key: OTHER, label: "Khác", group: "exc" as const }] : []),
-    ...VEH_COLS.map((c): Column => ({ key: unitKey(c), label: c, group: "veh" })),
-    ...(used.has("veh") ? [{ key: OTHER, label: "Khác", group: "veh" as const }] : []),
-  ];
-  const colsOf = (g: Group) => columns.filter((c) => c.group === g).map((c) => c.key);
+  const columns: Column[] = layout.groups.flatMap((g) => [
+    ...g.cols.map((c): Column => ({ key: `${g.id}:${c.id}`, group: g.id, label: c.label })),
+    ...(g.other && usedOther.has(g.id) ? [{ key: `${g.id}:${OTHER}`, group: g.id, label: "Khác" }] : []),
+  ]);
+  const colsOf = (gid: string) => columns.filter((c) => c.group === gid).map((c) => c.key);
 
-  const byId = new Map(ROWS.map((r) => [r.id, r]));
-  const memo = new Map<string, number | null>();
-  const cell = (id: string, col: string): number => {
-    const k = `${id}|${col}`;
-    if (memo.has(k)) return memo.get(k) ?? 0;
-    const d = byId.get(id)!;
+  const byId = new Map(layout.rows.map((r) => [r.id, r]));
+  const memo = new Map<string, number>();
+  const busy = new Set<string>();
+  const cell = (id: string, colKey: string): number => {
+    const k = `${id}|${colKey}`;
+    const hit = memo.get(k);
+    if (hit !== undefined) return hit;
+    const d = byId.get(id);
+    if (!d || busy.has(k)) return 0; // dòng đã xóa / vòng lặp tham chiếu
+    busy.add(k);
     let v = 0;
-    if (d.kind === "data") v = agg.get(d.rule!)?.get(col)?.[d.measure!] ?? 0;
-    else if (d.kind === "sum") v = d.of!.reduce((s, x) => s + cell(x, col), 0);
+    if (d.kind === "data") v = agg.get(d.id)?.get(colKey)?.[d.measure ?? "m3"] ?? 0;
+    else if (d.kind === "sum") v = (d.of ?? []).reduce((s, x) => s + cell(x, colKey), 0);
     else if (d.kind === "ratio") {
-      const a = agg.get(d.rule!)?.get(col);
-      v = a && a.ton ? a.tkm / a.ton : 0;
+      const num = byId.get(d.of?.[0] ?? "");
+      const a = num ? agg.get(num.id)?.get(colKey) : undefined;
+      const den = a ? a[d.per === "m3" ? "m3" : "ton"] : 0;
+      v = num && a && den ? a[num.measure ?? "tkm"] / den : 0;
     }
+    busy.delete(k);
     memo.set(k, v);
     return v;
   };
   const ratioTotal = (d: RowDef) => {
-    let tkm = 0, ton = 0;
+    const num = byId.get(d.of?.[0] ?? "");
+    if (!num) return 0;
+    let n = 0, den = 0;
     for (const c of colsOf(d.group)) {
-      const a = agg.get(d.rule!)?.get(c);
-      tkm += a?.tkm ?? 0;
-      ton += a?.ton ?? 0;
+      const a = agg.get(num.id)?.get(c);
+      n += a?.[num.measure ?? "tkm"] ?? 0;
+      den += a?.[d.per === "m3" ? "m3" : "ton"] ?? 0;
     }
-    return ton ? tkm / ton : 0;
+    return den ? n / den : 0;
   };
 
-  const lines: Line[] = ROWS.map((d) => {
+  const lines: Line[] = layout.rows.map((d) => {
     const values: Record<string, number | null> = {};
     let total: number | null = null;
     if (d.kind !== "section") {
-      for (const c of colsOf(d.group)) values[c] = cell(d.id, c);
-      total = d.kind === "ratio" ? ratioTotal(d) : colsOf(d.group).reduce((s, c) => s + (values[c] ?? 0), 0);
+      const mine = colsOf(d.group);
+      for (const c of mine) values[c] = cell(d.id, c);
+      total = d.kind === "ratio" ? ratioTotal(d) : mine.reduce((s, c) => s + (values[c] ?? 0), 0);
     }
-    return { id: d.id, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, values, total, note: d.rule ? describeRule(rules[d.rule]) : "" };
+    return { id: d.id, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: d.kind === "data" && d.rule ? describeRule(d.rule) : "" };
   });
-  return { columns, lines, options, pending: 0 };
+  return {
+    groups: layout.groups.map((g) => ({ id: g.id, label: g.label, span: columns.filter((c) => c.group === g.id).length })),
+    columns,
+    lines,
+    options,
+    pending: 0,
+  };
 }
 
 export const defaultChiTieuDoc = (year: number, month: number): ConveyorDoc => ({
@@ -275,7 +407,7 @@ export const defaultChiTieuDoc = (year: number, month: number): ConveyorDoc => (
   reviewers: [],
   outM3: "",
   outTon: "",
-  rules: DEFAULT_RULES,
+  layout: DEFAULT_LAYOUT,
 });
 
 export const fmtQty = (n: number | null, unit: string) =>

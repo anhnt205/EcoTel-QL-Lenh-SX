@@ -45,8 +45,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   }
   ws.mergeCells(`${colName(lastCol)}${H}:${colName(lastCol)}${H + 1}`);
   put(`${colName(lastCol)}${H}`, "Ghi chú", { bold: true, align: "center" });
-  const groups: [string, "exc" | "veh"][] = [["Bốc xúc", "exc"], ["Vận chuyển", "veh"]];
-  for (const [label, g] of groups) {
+  for (const { id: g, label } of sheet.groups) {
     const idx = cols.map((c, i) => (c.group === g ? i : -1)).filter((i) => i >= 0);
     if (!idx.length) continue;
     const a = colName(first + idx[0]), b = colName(first + idx[idx.length - 1]);
@@ -58,7 +57,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   const rowOf = new Map<string, number>();
   let r = H + 2;
   for (const l of sheet.lines) rowOf.set(l.id, r++);
-  const colsOf = (g: "exc" | "veh") => cols.map((c, i) => ({ c, i })).filter((x) => x.c.group === g);
+  const colsOf = (g: string) => cols.map((c, i) => ({ c, i })).filter((x) => x.c.group === g);
   for (const l of sheet.lines) {
     const row = rowOf.get(l.id)!;
     const bold = l.kind === "section" || l.level === 0;
@@ -68,19 +67,19 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
     put(`${colName(lastCol)}${row}`, l.note, { size: 10 });
     if (l.kind === "section") continue;
     const mine = colsOf(l.group);
+    if (!mine.length) continue;
     mine.forEach(({ c, i }) => {
       const addr = `${colName(first + i)}${row}`;
       const v = l.values[c.key] ?? 0;
-      const cell = l.kind === "sum" ? put(addr, { formula: sumFormula(l.id, colName(first + i)), result: v }, { bold, align: "right" }) : put(addr, v || null, { bold, align: "right" });
+      const cell = l.kind === "sum" ? put(addr, { formula: sumFormula(l.of, colName(first + i)), result: v }, { bold, align: "right" }) : put(addr, v || null, { bold, align: "right" });
       cell.numFmt = numFmt(l.unit);
     });
     const range = `${colName(first + mine[0].i)}${row}:${colName(first + mine[mine.length - 1].i)}${row}`;
     const total = l.kind === "ratio" ? put(`D${row}`, l.total || null, { bold: true, align: "right" }) : put(`D${row}`, { formula: `SUM(${range})`, result: l.total ?? 0 }, { bold: true, align: "right" });
     total.numFmt = numFmt(l.unit);
   }
-  function sumFormula(id: string, col: string) {
-    const children: Record<string, string[]> = { dat: ["datsx", "datpa", "datcn"], B: ["vc1-tkm", "vc2"], vc2: ["vc21-tkm", "vc22-tkm", "vc23-tkm"] };
-    return `${(children[id] ?? []).map((x) => `${col}${rowOf.get(x)}`).join("+")}`;
+  function sumFormula(of: string[], col: string) {
+    return of.map((x) => `${col}${rowOf.get(x)}`).join("+") || "0";
   }
   for (let row = H; row < r; row++) for (let c = 1; c <= lastCol; c++) ws.getCell(row, c).border = BORDER;
 

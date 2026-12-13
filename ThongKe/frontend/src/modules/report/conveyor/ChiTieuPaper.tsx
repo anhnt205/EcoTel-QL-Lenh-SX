@@ -18,8 +18,6 @@ interface Props {
 
 /** Tờ "Các chỉ tiêu khối lượng thực hiện": dòng chỉ tiêu × cột đơn vị (bốc xúc / vận chuyển), thu nhỏ vừa khung rồi cuộn ngang. */
 export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocusField, activeField }: Props) {
-  const exc = sheet.columns.filter((c) => c.group === "exc");
-  const veh = sheet.columns.filter((c) => c.group === "veh");
   const width = 120 + 60 + 90 + sheet.columns.length * 78 + 260 + 64;
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -72,13 +70,14 @@ export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocus
               <th rowSpan={2} className={TH}>NỘI DUNG</th>
               <th rowSpan={2} className={TH}>ĐVT</th>
               <th rowSpan={2} className={TH}>Tổng cộng</th>
-              <th colSpan={exc.length} className={TH}>Bốc xúc</th>
-              <th colSpan={veh.length} className={TH}>Vận chuyển</th>
+              {sheet.groups.filter((g) => g.span > 0).map((g) => (
+                <th key={g.id} colSpan={g.span} className={TH}>{g.label}</th>
+              ))}
               <th rowSpan={2} className={TH}>Ghi chú</th>
             </tr>
             <tr>
               {sheet.columns.map((c) => (
-                <th key={`${c.group}${c.key}`} className={TH}>{c.label}</th>
+                <th key={c.key} className={TH}>{c.label}</th>
               ))}
             </tr>
           </thead>
@@ -92,7 +91,7 @@ export default function ChiTieuPaper({ doc, sheet, year, month, loading, onFocus
                   <td className={`${TD} text-center`}>{l.unit}</td>
                   <td className={`${TD} text-right font-bold`}>{l.kind === "section" ? "" : fmtQty(l.total, l.unit)}</td>
                   {sheet.columns.map((c) => (
-                    <td key={`${c.group}${c.key}`} className={`${TD} text-right`}>{l.kind !== "section" && c.group === l.group ? fmtQty(l.values[c.key] ?? null, l.unit) : ""}</td>
+                    <td key={c.key} className={`${TD} text-right`}>{l.kind !== "section" && c.group === l.group ? fmtQty(l.values[c.key] ?? null, l.unit) : ""}</td>
                   ))}
                   <td className={`${TD} whitespace-pre-wrap text-[11px] font-normal`}>{l.note}</td>
                 </tr>

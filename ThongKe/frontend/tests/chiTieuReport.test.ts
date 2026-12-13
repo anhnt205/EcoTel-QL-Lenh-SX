@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { buildChiTieuSheet, DEFAULT_RULES, defaultChiTieuDoc, fold, matchesRule, mergeRules, type TargetRow } from "@/modules/report/conveyor/chiTieuLogic";
+import { buildChiTieuSheet, DEFAULT_LAYOUT, defaultChiTieuDoc, defaultLayout, fold, matchesRule, mergeLayout, type Layout, type TargetRow } from "@/modules/report/conveyor/chiTieuLogic";
 import { fillChiTieuSheet } from "@/modules/report/conveyor/chiTieuExcel";
 import { normalizeDoc } from "@/modules/report/conveyor/conveyorLogic";
 
@@ -17,24 +17,25 @@ const rows: TargetRow[] = [
   r({ vehicleUnit: "PXVT2", totalM3: 50, totalTon: 130, totalTkm: 650 }),                                  // PXVT ngoài danh sách → "Khác"
 ];
 const line = (s: ReturnType<typeof buildChiTieuSheet>, id: string) => s.lines.find((l) => l.id === id)!;
+const K = (g: string, c: string) => `${g}:c-${fold(c)}`; // khóa cột mặc định
 
 describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
   it("quy tắc đất PA / không PA theo đuôi .PA của nơi nhận tải, bóc xúc theo đơn vị xúc (CTKT3 → KT3)", () => {
     const s = buildChiTieuSheet(rows);
-    expect(line(s, "datsx").values.KT3).toBe(1550);   // 1000 + 500 + 50, bỏ vỉa PA
-    expect(line(s, "datpa").values.KT3).toBe(300);
-    expect(line(s, "datcn").values["CKCD"]).toBe(200);
-    expect(line(s, "than").values.KT2).toBe(800);     // tấn
+    expect(line(s, "datsx").values[K("exc", "KT3")]).toBe(1550);   // 1000 + 500 + 50, bỏ vỉa PA
+    expect(line(s, "datpa").values[K("exc", "KT3")]).toBe(300);
+    expect(line(s, "datcn").values[K("exc", "CKCĐ")]).toBe(200);
+    expect(line(s, "than").values[K("exc", "KT2")]).toBe(800);     // tấn
     expect(line(s, "dat").total).toBe(1550 + 300 + 200); // II = 1 + 2 + 3
   });
 
   it("vận chuyển theo PXVT (PXVT1 → VT1), đổ băng tải / bãi thải, Tkm và cung độ = Tkm ÷ tấn", () => {
     const s = buildChiTieuSheet(rows);
-    expect(line(s, "vc21a").values.VT1).toBe(1000);
-    expect(line(s, "vc21b").values.VT1).toBe(500);
-    expect(line(s, "vc21a-tkm").values.VT1).toBe(10400);
-    expect(line(s, "vc21a-km").values.VT1).toBeCloseTo(10400 / 2600, 6);
-    expect(line(s, "vc22").values.VT3).toBe(300);
+    expect(line(s, "vc21a").values[K("veh", "VT1")]).toBe(1000);
+    expect(line(s, "vc21b").values[K("veh", "VT1")]).toBe(500);
+    expect(line(s, "vc21a-tkm").values[K("veh", "VT1")]).toBe(10400);
+    expect(line(s, "vc21a-km").values[K("veh", "VT1")]).toBeCloseTo(10400 / 2600, 6);
+    expect(line(s, "vc22").values[K("veh", "VT3")]).toBe(300);
     expect(line(s, "vc23").total).toBe(200);
     // 2 = 2.1 + 2.2 + 2.3 (Tkm); B = V/c than + 2
     expect(line(s, "vc2").total).toBe(line(s, "vc21-tkm").total! + line(s, "vc22-tkm").total! + line(s, "vc23-tkm").total!);
@@ -44,32 +45,66 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
   it("đơn vị ngoài cột mẫu gom vào cột Khác; không có thì không thêm cột", () => {
     const s = buildChiTieuSheet(rows);
     expect(s.columns.some((c) => c.label === "Khác" && c.group === "veh")).toBe(true);
-    expect(line(s, "vc21").values["__khac"]).toBe(50);
+    expect(line(s, "vc21").values["veh:__khac"]).toBe(50);
     expect(buildChiTieuSheet(rows.filter((x) => x.vehicleUnit !== "PXVT2")).columns.some((c) => c.label === "Khác")).toBe(false);
   });
 
   it("dòng đất đá lẫn than mặc định tắt (chưa có quy tắc); bật lên rồi chọn chủng loại thì lấy được số", () => {
     expect(line(buildChiTieuSheet(rows), "vc21c").total).toBe(0);
-    const rules = mergeRules({ "vc-lan": { products: ["Dat_SX"], pa: "except", unload: "any", cargos: ["B.TRON"], areas: [], unloadings: [] } });
-    expect(line(buildChiTieuSheet(rows, undefined, rules), "vc21c").values.VT1).toBe(1500);
+    const lay = defaultLayout();
+    lay.rows.find((r) => r.id === "vc21c")!.rule = { products: ["Dat_SX"], pa: "except", unload: "any", cargos: ["B.TRON"], areas: [], unloadings: [] };
+    lay.rows.find((r) => r.id === "vc21c-tkm")!.rule = lay.rows.find((r) => r.id === "vc21c")!.rule;
+    expect(line(buildChiTieuSheet(rows, undefined, lay), "vc21c").values[K("veh", "VT1")]).toBe(1500);
   });
 
   it("bộ lọc chung: tắt nơi dỡ tải thì các dòng chỉ tính phần còn lại", () => {
     const s = buildChiTieuSheet(rows, { areas: [], floors: [], excavators: ["Bãi +10"] });
-    expect(line(s, "vc21").values.VT1).toBe(1000);
+    expect(line(s, "vc21").values[K("veh", "VT1")]).toBe(1000);
     expect(s.options.unloadings).toContain("Bãi +10");
   });
 
-  it("khớp sản phẩm không phân biệt dấu/hoa thường/khoảng trắng; rule hỏng lùi về mặc định", () => {
+  it("khớp sản phẩm không phân biệt dấu/hoa thường/khoảng trắng; cấu trúc hỏng lùi về mặc định", () => {
     expect(fold("Dat SX")).toBe(fold("dat_sx"));
-    expect(matchesRule(r({ acceptanceProduct: "Dat  SX" }), { ...DEFAULT_RULES.datsx })).toBe(true);
-    expect(mergeRules(null)).toEqual(DEFAULT_RULES);
-    expect(mergeRules({ than: 5 }).than).toEqual(DEFAULT_RULES.than);
+    expect(matchesRule(r({ acceptanceProduct: "Dat  SX" }), DEFAULT_LAYOUT.rows.find((x) => x.id === "datsx")!.rule!)).toBe(true);
+    expect(mergeLayout(null)).toEqual(DEFAULT_LAYOUT);
+    expect(mergeLayout({ groups: 5, rows: [] })).toEqual(DEFAULT_LAYOUT);
+    expect(mergeLayout(defaultLayout())).toEqual(DEFAULT_LAYOUT);
   });
 
-  it("bản lưu của báo cáo khác không bị thêm trường rules; báo cáo này mang rules mặc định", () => {
-    expect(normalizeDoc(null, false)).not.toHaveProperty("rules");
-    expect(normalizeDoc(null, false, defaultChiTieuDoc(2026, 10), 2026, 10).rules).toEqual(DEFAULT_RULES);
+  it("quy tắc lưu đợt trước (doc.rules) vẫn được áp lên dòng tương ứng", () => {
+    const old = { "vc-lan": { products: ["Dat_SX"], pa: "except", unload: "any", cargos: ["B.TRON"], areas: [], unloadings: [] } };
+    expect(line(buildChiTieuSheet(rows, undefined, undefined, old), "vc21c").values[K("veh", "VT1")]).toBe(1500);
+  });
+
+  it("cấu trúc động: thêm nhóm cột theo khu vực, thêm dòng, đổi tên cột, cột mã khớp nhiều mã, dòng cộng tùy chọn", () => {
+    const lay: Layout = {
+      groups: [
+        { id: "a", label: "Theo khu vực", by: "area", other: false, cols: [{ id: "cs", label: "Cắt sâu", match: "CS" }, { id: "kc", label: "Khác KV", match: "KC, XX" }] },
+        { id: "v", label: "PXVT", by: "veh", other: true, cols: [{ id: "x", label: "Xe 1", match: "VT1, VT2" }] },
+      ],
+      rows: [
+        { id: "t", tt: "", label: "Tổng đất", unit: "M3", level: 0, kind: "data", group: "a", rule: { products: ["Dat_SX"], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] }, measure: "m3" },
+        { id: "u", tt: "", label: "Đất PXVT", unit: "M3", level: 1, kind: "data", group: "v", rule: { products: ["Dat_SX"], pa: "any", unload: "any", unloadings: [], cargos: [], areas: [] }, measure: "m3" },
+        { id: "s", tt: "", label: "Cộng", unit: "M3", level: 0, kind: "sum", group: "a", of: ["t", "ghost"] },
+      ],
+    };
+    const s = buildChiTieuSheet(rows, undefined, lay);
+    expect(s.groups.map((g) => [g.label, g.span])).toEqual([["Theo khu vực", 2], ["PXVT", 2]]); // PXVT có thêm cột Khác (PXVT3)
+    expect(line(s, "t").values["a:cs"]).toBe(1000 + 500 + 300 + 50);
+    expect(line(s, "u").values["v:x"]).toBe(1000 + 500 + 50); // PXVT1 + PXVT2
+    expect(line(s, "s").total).toBe(1850); // dòng "ghost" đã xóa bị bỏ qua
+    expect(s.lines.find((l) => l.id === "s")!.of).toEqual(["t"]);
+  });
+
+  it("vòng lặp tham chiếu giữa các dòng cộng không làm treo", () => {
+    const lay = defaultLayout();
+    lay.rows.find((x) => x.id === "dat")!.of = ["dat"];
+    expect(() => buildChiTieuSheet(rows, undefined, lay)).not.toThrow();
+  });
+
+  it("bản lưu của báo cáo khác không bị thêm trường layout; báo cáo này mang cấu trúc mặc định", () => {
+    expect(normalizeDoc(null, false)).not.toHaveProperty("layout");
+    expect(normalizeDoc(null, false, defaultChiTieuDoc(2026, 10), 2026, 10).layout).toEqual(DEFAULT_LAYOUT);
   });
 
   it("Excel: tiêu đề cột, cộng bằng công thức, ghi chú ghi quy tắc", () => {
