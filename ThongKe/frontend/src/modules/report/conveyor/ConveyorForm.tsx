@@ -69,7 +69,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
     <div className="space-y-3">
       <Section title="1. Tiêu đề báo cáo" hint="Dòng chữ lớn ở giữa tờ giấy, ngay dưới đầu trang." tone="blue" icon={FileText}>
         {text("title", "Tiêu đề báo cáo", "BÁO CÁO KHỐI LƯỢNG THỰC HIỆN")}
-        {text("subtitle", "Nội dung báo cáo", "THÁNG 12 NĂM 2026")}
+        {text("subtitle", "Nội dung báo cáo", "Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng 12-2026")}
         {text("attach", "Đính kèm biên bản", "(Đính kèm biên bản số: ....../BB-TCS-KT ngày ...../...../2026)")}
       </Section>
       <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>

@@ -74,7 +74,11 @@ export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc
         <button type="button" className={smallBtn} disabled={!freeDims(cfg.rows).length} onClick={() => set({ rows: [...cfg.rows, freeDims(cfg.rows)[0].id] })}>
           <Plus className="h-3.5 w-3.5" /> Thêm trường hàng
         </button>
-        <div className="text-[11px] text-gray-500">Trường trên cùng là cấp ngoài; mỗi nhóm có dòng "Tổng …", cuối bảng có "Tổng cộng".</div>
+        <div className="space-y-1 text-[11px] text-gray-500">
+          <div>Mỗi giá trị của trường hàng thành MỘT DÒNG trong bảng; số liệu (mục 3) được cộng dồn vào đúng dòng đó. Không chọn trường hàng thì bảng chỉ có 1 dòng tổng.</div>
+          <div>Ví dụ: hàng 1 = <b>Máy xúc</b>, hàng 2 = <b>Chủng loại hàng</b> → mỗi máy xúc là một nhóm, bên trong chia tiếp theo loại hàng, cuối nhóm có dòng "Tổng …"; cuối bảng có "Tổng cộng". Muốn xếp theo loại hàng trước, kéo hàng 2 lên trên.</div>
+          <div>Khác mục 1: mục 1 chỉ bớt chuyến (không đổi hình dạng bảng); mục 2 quyết định bảng chia dòng thế nào.</div>
+        </div>
       </section>
 
       <section className="space-y-1.5 rounded border p-2">

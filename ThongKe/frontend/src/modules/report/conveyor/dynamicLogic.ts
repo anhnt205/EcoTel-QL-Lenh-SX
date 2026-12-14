@@ -57,7 +57,7 @@ export function cleanPivot(raw: unknown): PivotConfig {
 
 export const defaultDynamicDoc = (year: number, month: number): ConveyorDoc => ({
   ...defaultChiTieuDoc(year, month),
-  texts: { ...defaultChiTieuDoc(year, month).texts, title: "BÁO CÁO", subtitle: `THÁNG ${month} NĂM ${year}` },
+  texts: { ...defaultChiTieuDoc(year, month).texts, title: "BÁO CÁO", subtitle: `Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng ${String(month).padStart(2, "0")}-${year}` },
   layout: DEFAULT_PIVOT,
 });
 
