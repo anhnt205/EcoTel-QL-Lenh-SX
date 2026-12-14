@@ -44,9 +44,10 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
-  const text = (key: TextKey, label: string) => (
+  const text = (key: TextKey, label: string, example?: string) => (
     <label className="block">
       <span className="text-xs font-semibold text-slate-700">{label}</span>
+      {example && <span className="ml-1.5 text-xs font-normal italic text-slate-400">Ví dụ: {example}</span>}
       <textarea
         id={`f-${key}`}
         value={doc.texts[key]}
@@ -67,10 +68,10 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
   return (
     <div className="space-y-3">
       <Section title="1. Tiêu đề báo cáo" hint="Dòng chữ lớn ở giữa tờ giấy, ngay dưới đầu trang." tone="blue" icon={FileText}>
-        {text("title", "Tên báo cáo")}
-        {text("subtitle", "Nội dung")}
-        {text("attach", "Kèm theo biên bản")}
-              </Section>
+        {text("title", "Tiêu đề báo cáo", "BÁO CÁO KHỐI LƯỢNG THỰC HIỆN")}
+        {text("subtitle", "Nội dung báo cáo", "THÁNG 12 NĂM 2026")}
+        {text("attach", "Đính kèm biên bản", "(Đính kèm biên bản số: ....../BB-TCS-KT ngày ...../...../2026)")}
+      </Section>
       <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
         {text("leftTop", "Cơ quan chủ quản")}
         {text("leftOrg", "Đơn vị")}
