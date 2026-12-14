@@ -15,113 +15,114 @@ const ADM = ["admin", "manager"];
 const ADM_DISP = ["admin", "manager", "dispatcher"];
 const ALL = ["admin", "manager", "dispatcher", "employee"];
 
-const G_OPS = "Điều hành";
-const G_TK_ENTRY = "Thống kê — nhập liệu & báo cáo";
-const G_MATERIAL = "Danh mục — Vật liệu, hàng hoá";
-const G_LOCATION = "Danh mục — Vị trí";
-const G_DEVICE = "Danh mục — Thiết bị";
-const G_STD = "Danh mục — Số trắc địa (STD)";
-const G_OTHER = "Danh mục — Khác";
-const G_SYSTEM = "Danh mục — Hệ thống";
-const G_DPMM = "Giao ca & vận hành (Điều phối)";
-
 const m = (key, label, group, legacy, tk) => ({ key, label, group, legacy, ...(tk ? { tk } : {}) });
 
+// Thứ tự + tên nhóm khớp thanh menu dọc của giao diện (Dashboard, Nhập liệu sản lượng, Danh mục › từng nhóm, Đối chiếu, Thống kê sản lượng,
+// Báo cáo, Hệ thống) — chủ dự án 2026-12-14: "phân quyền đúng như menu". "Quản lý thiết bị" mở phần mềm khác nên không có ô quyền ở đây.
+// Khoá module KHÔNG đổi (quyền đã lưu theo khoá) — chỉ đổi nhóm, thứ tự và nhãn.
 const MODULES = [
-  // --- Điều hành ---
-  m("dashboard", "Tổng quan", G_OPS, ALL),
-  m("orders", "Lệnh sản xuất", G_OPS, ALL),
-  m("my-tasks", "Công việc của tôi", G_OPS, ["manager"]),
-  m("reports", "Tổng hợp báo cáo", G_OPS, ADM_DISP),
-  m("system", "Hệ thống", G_OPS, ["admin"]),
+  // --- Điều hành (Điều phối) ---
+  m("dashboard", "Tổng quan", "Điều hành (Điều phối)", ALL),
+  m("orders", "Lệnh sản xuất", "Điều hành (Điều phối)", ALL),
+  m("my-tasks", "Công việc của tôi", "Điều hành (Điều phối)", ["manager"]),
 
-  // --- Thống kê: nhập liệu & báo cáo ---
-  m("tk-entry-mining", "Nhập liệu Khai thác", G_TK_ENTRY, ADM_DISP, ["excavation-reports"]),
-  m("tk-entry-transport", "Nhập liệu Vận tải", G_TK_ENTRY, ADM_DISP, ["transport-reports"]),
-  m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", G_TK_ENTRY, ADM_DISP, ["entry-sang-tuyen"]),
-  m("tk-entry-drilling", "Nhập liệu Công trường Khoan", G_TK_ENTRY, ADM_DISP, ["entry-khoan"]),
-  m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", G_TK_ENTRY, ADM_DISP, ["entry-co-khi"]),
-  m("tk-reconciliation", "Đối chiếu", G_TK_ENTRY, ADM_DISP, ["reconciliation"]),
-  m("tk-fuel-norm", "Định mức nhiên liệu", G_TK_ENTRY, ADM_DISP, ["matrix-catalogs"]),
-  m("tk-survey", "Áp Trắc Địa", G_TK_ENTRY, ADM_DISP, ["production"]),
-  m("tk-stat-report", "Sản lượng thống kê (tính sản lượng, chốt kỳ)", G_TK_ENTRY, ADM_DISP, ["production", "report-periods"]),
-  m("tk-trip-report", "Báo chuyến", G_TK_ENTRY, ADM_DISP, ["reconciliation"]),
-  m("tk-report-heads", "Báo cáo (đầu báo cáo)", G_TK_ENTRY, ADM_DISP, ["report-heads"]),
+  // --- Dashboard ---
+  m("tk-stat-report", "Dashboard + tab Sản lượng thống kê (tính sản lượng, chốt kỳ)", "Dashboard", ADM_DISP, ["production", "report-periods"]),
 
-  // --- Danh mục: Vật liệu, hàng hoá ---
-  m("tk-cargo-types", "Chủng loại hàng", G_MATERIAL, ADM_DISP, ["cargo-types"]),
-  m("tk-cargo-groups", "Nhóm chủng loại hàng", G_MATERIAL, ADM_DISP, ["cargo-groups"]),
-  m("tk-classifications", "Phân loại", G_MATERIAL, ADM_DISP, ["classifications"]),
-  m("tk-mud-marks", "Ký hiệu bùn", G_MATERIAL, ADM_DISP, ["mud-marks"]),
-  m("tk-acceptance-products", "Sản phẩm nghiệm thu", G_MATERIAL, ADM_DISP, ["acceptance-products"]),
-  m("materials", "Vật liệu — tỷ trọng (Điều phối)", G_MATERIAL, ADM),
+  // --- Nhập liệu sản lượng ---
+  m("tk-entry-mining", "Nhập liệu Khai thác", "Nhập liệu sản lượng", ADM_DISP, ["excavation-reports"]),
+  m("tk-entry-transport", "Nhập liệu Vận tải", "Nhập liệu sản lượng", ADM_DISP, ["transport-reports"]),
+  m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu sản lượng", ADM_DISP, ["entry-sang-tuyen"]),
+  m("tk-entry-drilling", "Nhập liệu Công trường Khoan", "Nhập liệu sản lượng", ADM_DISP, ["entry-khoan"]),
+  m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", "Nhập liệu sản lượng", ADM_DISP, ["entry-co-khi"]),
 
-  // --- Danh mục: Vị trí ---
-  m("tk-receiving-points", "Nơi nhận tải / Vị trí xuất", G_LOCATION, ADM_DISP, ["receiving-points"]),
-  m("tk-unloading-points", "Nơi dỡ tải / Vị trí nhập", G_LOCATION, ADM_DISP, ["unloading-points"]),
-  m("tk-pickup-points", "Nơi chất tải", G_LOCATION, ADM_DISP, ["pickup-points"]),
-  m("tk-drilling-points", "Vị trí khoan", G_LOCATION, ADM_DISP, ["drilling-points"]),
-  m("tk-excavation-areas", "Khu vực xúc", G_LOCATION, ADM_DISP, ["excavation-areas"]),
-  m("tk-warehouse-export-groups", "Nhóm kho xuất", G_LOCATION, ADM_DISP, ["warehouse-export-groups"]),
-  m("tk-warehouse-import-groups", "Nhóm kho nhập", G_LOCATION, ADM_DISP, ["warehouse-import-groups"]),
-  m("tk-import-floors", "Tầng nhập", G_LOCATION, ADM_DISP, ["import-floors"]),
-  m("locations", "Điểm đổ tải — khoảng cách, toạ độ (Điều phối)", G_LOCATION, ADM),
+  // --- Danh mục › Loại hàng ---
+  m("tk-cargo-types", "Chủng loại hàng", "Danh mục › Loại hàng", ADM_DISP, ["cargo-types"]),
+  m("tk-cargo-groups", "Nhóm chủng loại hàng", "Danh mục › Loại hàng", ADM_DISP, ["cargo-groups"]),
+  m("tk-classifications", "Phân loại", "Danh mục › Loại hàng", ADM_DISP, ["classifications"]),
+  m("tk-mud-marks", "Ký hiệu bùn", "Danh mục › Loại hàng", ADM_DISP, ["mud-marks"]),
+  m("tk-acceptance-products", "Sản phẩm nghiệm thu", "Danh mục › Loại hàng", ADM_DISP, ["acceptance-products"]),
+  m("tk-ttl-clh", "TTL CLH", "Danh mục › Loại hàng", ADM_DISP, ["ttl-clh-items"]),
+  m("tk-model-periods", "Mô hình", "Danh mục › Loại hàng", ADM_DISP, ["model-periods"]),
+  m("tk-density", "Tỷ trọng", "Danh mục › Loại hàng", ADM_DISP, ["density-parameters"]),
 
-  // --- Danh mục: Thiết bị ---
-  m("tk-devices-vehicle", "Thông tin xe", G_DEVICE, ADM_DISP, ["devices"]),
-  m("tk-devices-machine", "Thông tin máy", G_DEVICE, ADM_DISP, ["devices"]),
-  m("tk-vehicle-types", "Chủng loại xe", G_DEVICE, ADM_DISP, ["vehicle-types"]),
-  // Đưa lại vào menu (2026-11-23); quyền đọc "vehicle-fuel-classes" cũng cấp cho ô chọn Chủng loại xe (NL) ở Xe, ĐMNL, Mô hình.
-  m("tk-fuel-classes", "Chủng loại xe (NL)", G_DEVICE, ADM_DISP, ["vehicle-fuel-classes"]),
-  m("tk-machine-types", "Chủng loại máy", G_DEVICE, ADM_DISP, ["machine-types"]),
-  m("tk-excavator-types", "Chủng loại máy xúc", G_DEVICE, ADM_DISP, ["excavator-types"]),
-  m("tk-vehicle-rank-groups", "Nhóm hạng xe/máy", G_DEVICE, ADM_DISP, ["vehicle-rank-groups"]),
-  m("tk-vehicle-ranks", "Hạng xe/máy", G_DEVICE, ADM_DISP, ["vehicle-ranks"]),
-  m("device-vehicles", "Xe — trạng thái, vị trí (Điều phối)", G_DEVICE, ADM_DISP),
-  m("device-machines", "Máy — trạng thái, vị trí (Điều phối)", G_DEVICE, ADM_DISP),
+  // --- Danh mục › Vị trí ---
+  m("tk-receiving-points", "Nơi nhận tải / Vị trí xuất", "Danh mục › Vị trí", ADM_DISP, ["receiving-points"]),
+  m("tk-unloading-points", "Nơi dỡ tải / Vị trí nhập", "Danh mục › Vị trí", ADM_DISP, ["unloading-points"]),
+  m("tk-pickup-points", "Nơi chất tải", "Danh mục › Vị trí", ADM_DISP, ["pickup-points"]),
+  m("tk-drilling-points", "Vị trí khoan", "Danh mục › Vị trí", ADM_DISP, ["drilling-points"]),
+  m("tk-excavation-areas", "Khu vực xúc", "Danh mục › Vị trí", ADM_DISP, ["excavation-areas"]),
+  m("tk-seam-groups", "Nhóm vỉa", "Danh mục › Vị trí", ADM_DISP, ["seam-groups"]),
+  m("tk-warehouse-export-groups", "Nhóm kho xuất", "Danh mục › Vị trí", ADM_DISP, ["warehouse-export-groups"]),
+  m("tk-warehouse-import-groups", "Nhóm kho nhập", "Danh mục › Vị trí", ADM_DISP, ["warehouse-import-groups"]),
+  m("tk-import-floors", "Tầng nhập", "Danh mục › Vị trí", ADM_DISP, ["import-floors"]),
 
-  // --- Danh mục: STD ---
-  m("tk-std-industrial", "STD (Đất CN)", G_STD, ADM_DISP, ["survey-standards"]),
-  m("tk-std-production", "STD (Đất SX/Than SX)", G_STD, ADM_DISP, ["survey-standards"]),
+  // --- Danh mục › Thiết bị ---
+  m("tk-devices-vehicle", "Xe", "Danh mục › Thiết bị", ADM_DISP, ["devices"]),
+  m("tk-devices-machine", "Máy", "Danh mục › Thiết bị", ADM_DISP, ["devices"]),
+  m("tk-vehicle-types", "Chủng loại xe", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-types"]),
+  m("tk-fuel-classes", "Chủng loại xe (NL)", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-fuel-classes"]),
+  m("tk-machine-types", "Chủng loại máy", "Danh mục › Thiết bị", ADM_DISP, ["machine-types"]),
+  m("tk-excavator-types", "Chủng loại máy xúc", "Danh mục › Thiết bị", ADM_DISP, ["excavator-types"]),
+  m("tk-vehicle-ranks", "Hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-ranks"]),
+  m("tk-vehicle-rank-groups", "Nhóm hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-rank-groups"]),
+  m("tk-matrix-996", "Năng suất xe (3305)", "Danh mục › Thiết bị", ADM_DISP, ["matrix-catalogs"]),
+  m("tk-matrix-966", "Năng suất xe (966)", "Danh mục › Thiết bị", ADM_DISP, ["matrix-catalogs"]),
+  m("tk-fuel-norm", "Định mức nhiên liệu", "Danh mục › Thiết bị", ADM_DISP, ["matrix-catalogs"]),
 
-  // --- Danh mục: Khác ---
-  m("tk-ttl-clh", "TTL CLH", G_OTHER, ADM_DISP, ["ttl-clh-items"]),
-  m("tk-seam-groups", "Nhóm vỉa", G_OTHER, ADM_DISP, ["seam-groups"]),
-  m("tk-coefficients", "Hệ số", G_OTHER, ADM_DISP, ["coefficients"]),
-  m("tk-coal-coefficients", "Hệ số Than TKE trừ đá / KCS", G_OTHER, ADM_DISP, ["coal-coefficients"]),
-  m("tk-waste-rock-coefficients", "Hệ số đá thải", G_OTHER, ADM_DISP, ["waste-rock-coefficients"]),
-  // 2026-11-30 (chủ dự án): 3 danh mục cho form Nhập liệu Khai thác tự tính
-  m("tk-xit-coefficients", "Hệ số xít", G_OTHER, ADM_DISP, ["xit-coefficients"]),
-  m("tk-mud-split-coefficients", "Hệ số tách bùn theo xe", G_OTHER, ADM_DISP, ["mud-split-coefficients"]),
-  m("tk-shift-norms", "Định mức ca theo máy xúc", G_OTHER, ADM_DISP, ["shift-norms"]),
-  m("tk-ddlt-coefficients", "Hệ số tấn DDLT", G_OTHER, ADM_DISP, ["ddlt-coefficients"]),
-  m("tk-fuel-season-factors", "Hệ số ĐMNL theo mùa", G_OTHER, ADM_DISP, ["fuel-season-factors"]),
-  m("tk-fuel-rank-factors", "Hệ số ĐMNL theo hạng xe", G_OTHER, ADM_DISP, ["fuel-rank-factors"]),
-  m("tk-fuel-renovation-factors", "Hệ số ĐMNL theo cải tạo ben", G_OTHER, ADM_DISP, ["fuel-renovation-factors"]),
-  m("tk-fuel-coal-factors", "Hệ số Than (CN-NK)", G_OTHER, ADM_DISP, ["fuel-coal-factors"]),
-  m("tk-fuel-bsnl-factors", "Hệ số BSNL", G_OTHER, ADM_DISP, ["fuel-bsnl-factors"]),
-  m("tk-report-periods", "Kỳ báo cáo", G_SYSTEM, ADM_DISP, ["report-periods"]),
-  m("tk-model-periods", "Mô hình", G_OTHER, ADM_DISP, ["model-periods"]),
-  m("tk-matrix-996", "Năng suất xe (3305)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
-  m("tk-matrix-966", "Năng suất xe (966)", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
-  m("tk-matrix-nldm", "HS điều chỉnh NLĐM", G_OTHER, ADM_DISP, ["matrix-catalogs"]),
-  m("tk-density", "Tỷ trọng", G_OTHER, ADM_DISP, ["density-parameters"]),
-  m("tk-attrs-vehicle", "Thuộc tính sản lượng — Xe", G_OTHER, ADM_DISP, ["device-production-attributes"]),
-  m("tk-attrs-machine", "Thuộc tính sản lượng — Máy xúc", G_OTHER, ADM_DISP, ["device-production-attributes"]),
-  m("tk-shifts", "Ca làm việc", G_SYSTEM, ADM_DISP, ["shifts"]),
-  m("tk-suffixes", "Hậu tố", G_OTHER, ADM_DISP, ["suffixes"]),
+  // --- Danh mục › Số Trắc địa ---
+  m("tk-std-industrial", "STD (Đất CN)", "Danh mục › Số Trắc địa", ADM_DISP, ["survey-standards"]),
+  m("tk-std-production", "STD (Đất SX/Than SX)", "Danh mục › Số Trắc địa", ADM_DISP, ["survey-standards"]),
+  m("tk-survey", "Áp Trắc địa", "Danh mục › Số Trắc địa", ADM_DISP, ["production"]),
 
-  // --- Danh mục: Hệ thống (do Điều phối quản lý hẳn) ---
-  m("departments", "Phòng ban", G_SYSTEM, ADM_DISP),
-  m("positions", "Chức danh", G_SYSTEM, ADM),
-  m("official-positions", "Chức vụ", G_SYSTEM, ADM),
-  m("users", "Cán bộ nhân viên", G_SYSTEM, ADM_DISP),
+  // --- Danh mục › Đơn vị ---
+  m("departments", "Phòng ban", "Danh mục › Đơn vị", ADM_DISP),
+  m("positions", "Chức danh", "Danh mục › Đơn vị", ADM),
+  m("official-positions", "Chức vụ", "Danh mục › Đơn vị", ADM),
+  m("users", "Nhân viên", "Danh mục › Đơn vị", ADM_DISP),
+  m("jobs", "Công việc", "Danh mục › Đơn vị", ADM),
+  m("safety-measures", "Biện pháp an toàn", "Danh mục › Đơn vị", ADM),
+  m("tk-shifts", "Ca làm việc", "Danh mục › Đơn vị", ADM_DISP, ["shifts"]),
+  m("tk-report-periods", "Kỳ báo cáo", "Danh mục › Đơn vị", ADM_DISP, ["report-periods"]),
 
-  // --- Giao ca & vận hành (chỉ có ở Điều phối) ---
-  m("jobs", "Công việc", G_DPMM, ADM),
-  m("safety-measures", "Biện pháp an toàn", G_DPMM, ADM),
-  m("travel-logs", "Cung độ", G_DPMM, ADM),
-  m("models", "Mô hình xe", G_DPMM, ADM_DISP),
+  // --- Danh mục › Danh mục khác ---
+  m("tk-coefficients", "Hệ số điều chỉnh", "Danh mục › Danh mục khác", ADM_DISP, ["coefficients"]),
+  m("tk-coal-coefficients", "Hệ số Than TKE trừ đá / KCS", "Danh mục › Danh mục khác", ADM_DISP, ["coal-coefficients"]),
+  m("tk-waste-rock-coefficients", "Hệ số đá thải", "Danh mục › Danh mục khác", ADM_DISP, ["waste-rock-coefficients"]),
+  m("tk-xit-coefficients", "Hệ số xít", "Danh mục › Danh mục khác", ADM_DISP, ["xit-coefficients"]),
+  m("tk-shift-norms", "Định mức ca theo máy xúc", "Danh mục › Danh mục khác", ADM_DISP, ["shift-norms"]),
+  m("tk-ddlt-coefficients", "Hệ số tấn DDLT", "Danh mục › Danh mục khác", ADM_DISP, ["ddlt-coefficients"]),
+  m("tk-fuel-season-factors", "Hệ số ĐMNL theo mùa", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-season-factors"]),
+  m("tk-fuel-rank-factors", "Hệ số ĐMNL theo hạng xe", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-rank-factors"]),
+  m("tk-fuel-renovation-factors", "Hệ số ĐMNL theo cải tạo ben", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-renovation-factors"]),
+  m("tk-fuel-coal-factors", "Hệ số Than (CN-NK)", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-coal-factors"]),
+  m("tk-fuel-bsnl-factors", "Hệ số BSNL", "Danh mục › Danh mục khác", ADM_DISP, ["fuel-bsnl-factors"]),
+  m("tk-matrix-nldm", "Hệ số điều chỉnh DMNL", "Danh mục › Danh mục khác", ADM_DISP, ["matrix-catalogs"]),
+  m("tk-suffixes", "Hậu tố", "Danh mục › Danh mục khác", ADM_DISP, ["suffixes"]),
+
+  // --- Đối chiếu ---
+  m("tk-reconciliation", "Đối chiếu", "Đối chiếu", ADM_DISP, ["reconciliation"]),
+
+  // --- Thống kê sản lượng ---
+  m("tk-trip-report", "Tab Báo chuyến (tab Sản lượng thống kê dùng chung quyền với Dashboard)", "Thống kê sản lượng", ADM_DISP, ["reconciliation"]),
+
+  // --- Báo cáo ---
+  m("tk-report-heads", "Báo cáo (menu Báo cáo: xem, lập, lưu các báo cáo)", "Báo cáo", ADM_DISP, ["report-heads"]),
+  m("reports", "Tổng hợp báo cáo", "Báo cáo", ADM_DISP),
+
+  // --- Hệ thống ---
+  m("system", "Hệ thống", "Hệ thống", ["admin"]),
+
+  // --- Chưa có trên menu ---
+  m("materials", "Vật liệu — tỷ trọng (Điều phối)", "Chưa có trên menu", ADM),
+  m("locations", "Điểm đổ tải — khoảng cách, toạ độ (Điều phối)", "Chưa có trên menu", ADM),
+  m("device-vehicles", "Xe — trạng thái, vị trí (Điều phối)", "Chưa có trên menu", ADM_DISP),
+  m("device-machines", "Máy — trạng thái, vị trí (Điều phối)", "Chưa có trên menu", ADM_DISP),
+  m("tk-mud-split-coefficients", "Hệ số tách bùn theo xe", "Chưa có trên menu", ADM_DISP, ["mud-split-coefficients"]),
+  m("tk-attrs-vehicle", "Thuộc tính sản lượng — Xe", "Chưa có trên menu", ADM_DISP, ["device-production-attributes"]),
+  m("tk-attrs-machine", "Thuộc tính sản lượng — Máy xúc", "Chưa có trên menu", ADM_DISP, ["device-production-attributes"]),
+  m("travel-logs", "Cung độ", "Chưa có trên menu", ADM),
+  m("models", "Mô hình xe", "Chưa có trên menu", ADM_DISP),
 ];
 
 // Phạm vi dữ liệu (2026-12-08, chủ dự án: "phân quyền thêm mục Phạm vi dữ liệu gồm option: Dữ liệu của chính người dùng,

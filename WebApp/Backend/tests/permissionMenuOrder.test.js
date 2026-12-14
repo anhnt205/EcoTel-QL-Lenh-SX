@@ -1,0 +1,30 @@
+const { MODULES, MODULE_KEYS } = require("../config/modules");
+
+// Bảng phân quyền phải xếp đúng như thanh menu (chủ dự án 2026-12-14: "phân quyền đúng như menu").
+describe("danh mục phân quyền theo menu", () => {
+  const groups = [...new Set(MODULES.map((m) => m.group))];
+  const of = (g) => MODULES.filter((m) => m.group === g).map((m) => m.label);
+
+  test("thứ tự nhóm khớp thanh menu: Dashboard → Nhập liệu → Danh mục (6 nhóm con) → Đối chiếu → Thống kê → Báo cáo → Hệ thống", () => {
+    const menu = groups.filter((g) => g !== "Điều hành (Điều phối)" && g !== "Chưa có trên menu");
+    expect(menu).toEqual([
+      "Dashboard", "Nhập liệu sản lượng", "Danh mục › Loại hàng", "Danh mục › Vị trí", "Danh mục › Thiết bị", "Danh mục › Số Trắc địa",
+      "Danh mục › Đơn vị", "Danh mục › Danh mục khác", "Đối chiếu", "Thống kê sản lượng", "Báo cáo", "Hệ thống",
+    ]);
+    expect(groups[groups.length - 1]).toBe("Chưa có trên menu");
+  });
+
+  test("tên và thứ tự các mục con khớp menu", () => {
+    expect(of("Nhập liệu sản lượng")).toEqual(["Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường"]);
+    expect(of("Danh mục › Thiết bị")).toEqual([
+      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
+    ]);
+    expect(of("Danh mục › Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
+    expect(of("Danh mục › Đơn vị").slice(0, 6)).toEqual(["Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn"]);
+  });
+
+  test("không mục nào bị mất hay trùng khoá", () => {
+    expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
+    expect(MODULES.length).toBe(75);
+  });
+});
