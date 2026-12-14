@@ -14,6 +14,7 @@ import type { ReportCommand } from "./ConveyorReportPage";
  */
 const SPEC: TableReportSpec<PivotLine, PivotTable> = {
   hideSource: true,
+  extraFirst: true,
   defaultDoc: defaultDynamicDoc,
   param: (doc) => doc.layout,
   rowsKey: (p) => JSON.stringify(cleanPivot(p)),
@@ -28,8 +29,8 @@ const SPEC: TableReportSpec<PivotLine, PivotTable> = {
   exportExcel: exportDynamic,
   note: (
     <>
-      Báo cáo động: <b>lọc</b> theo trường nào, <b>hàng</b> gom theo trường nào, <b>cột số</b> lấy từ bảng Thống kê sản lượng. Số liệu cộng từ <b>kết quả tính sản lượng</b> của tháng
-      (cùng số với màn Báo cáo thống kê).{" "}
+      Chọn <b>bộ lọc</b> ở thanh phía trên, <b>trường chia dòng</b> và <b>cột số</b> ở khung bên trái. Số liệu lấy từ kết quả tính sản lượng của tháng (cùng số với Báo cáo thống kê).
+      {" "}
     </>
   ),
 };

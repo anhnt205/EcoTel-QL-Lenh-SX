@@ -41,7 +41,7 @@ const isOwnOrg = (org: string) =>
   org.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().includes("cao son");
 
 /** Khung nhập bên trái — mỗi ô đổi tới đâu, tờ xem trước bên phải đổi tới đó. */
-export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean; extra?: ReactNode }) {
+export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean; extra?: ReactNode; extraFirst?: boolean }) {
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
@@ -84,6 +84,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
 
   return (
     <div className="space-y-3">
+      {extraFirst && extra}
       <Section title="1. Tiêu đề báo cáo" hint="Dòng chữ lớn ở giữa tờ giấy, ngay dưới đầu trang." tone="blue" icon={FileText}>
         {text("title", "Tiêu đề báo cáo", "BÁO CÁO KHỐI LƯỢNG THỰC HIỆN")}
         {text("subtitle", "Nội dung báo cáo", "Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng 12-2026")}
@@ -96,7 +97,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
       </Section>
-      {extra}
+      {!extraFirst && extra}
       {hasData && (
         <Section title="3. Đá xúc ra khỏi bunke (cột 8, 9)" hint="Hai số này nhập tay vì chưa có số liệu để tự tính; nhập xong bảng tự cộng vào dòng tổng." tone="blue" icon={Mountain}>
           <div className="flex gap-2">

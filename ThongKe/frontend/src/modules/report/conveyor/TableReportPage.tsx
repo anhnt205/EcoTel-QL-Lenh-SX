@@ -32,6 +32,8 @@ export interface TableReportSpec<R, S> {
   cargoAllByDefault?: boolean;
   /** true: báo cáo không lấy từ chuyến Vận tải nên không có các ô chọn nguồn (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải) */
   hideSource?: boolean;
+  /** true: khung thiết kế riêng (extraForm) đặt ĐẦU khung nhập, trước "1. Tiêu đề báo cáo" */
+  extraFirst?: boolean;
   note: ReactNode;
   warn?: (doc: ConveyorDoc) => ReactNode;
 }
@@ -374,7 +376,7 @@ export default function TableReportPage<R, S>({
           }}
           onBlurCapture={() => setActive(null)}
           className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
-          {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extra={spec.extraForm?.(doc, edit, sheet, { year, month })} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
+          {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extraFirst={spec.extraFirst} extra={spec.extraForm?.(doc, edit, sheet, { year, month })} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
         <div className="min-w-0 rounded-lg">
           <spec.Paper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} activeField={active} onFocusField={focusField} />
