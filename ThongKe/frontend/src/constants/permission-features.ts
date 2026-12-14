@@ -1,5 +1,5 @@
 /**
- * Nhãn tiếng Việt + cách nhóm cho 34 resource quyền (khớp đúng
+ * Nhãn tiếng Việt + cách nhóm cho các resource quyền (khớp đúng
  * `PermissionResources.ALL` phía backend) — dùng ở màn "Danh mục Hệ thống"
  * (Phòng ban chọn chức năng được phép dùng, Chức vụ phân quyền C/R/U/D/A).
  * Chủ dự án chốt 2026-09-10: hiển thị theo ĐÚNG cấu trúc menu thật của app
@@ -24,8 +24,8 @@
  *   resource có 2 trang riêng trong dropdown Danh mục (vd Thông tin xe /
  *   Thông tin máy) — cùng lý do, hiện đủ 2 dòng để khớp menu thật.
  *
- * 5 resource orphan (có quyền ở backend nhưng CHƯA có trang/menu nào trỏ
- * tới — xem khảo sát 2026-09-10) gom vào nhóm "Khác (chưa có trên menu)" ở
+ * Resource orphan (có quyền ở backend nhưng CHƯA có trang/menu nào trỏ
+ * tới — khảo sát 2026-09-10, bổ sung 2026-12-14: Loại hàng, Gầu xúc, Hệ số tách bùn) gom vào nhóm "Khác (chưa có trên menu)" ở
  * cuối, để không mất khả năng cấp quyền cho chúng dù chưa có UI riêng.
  */
 
@@ -130,9 +130,10 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "fuel-coal-factors", label: "Hệ số Than (CN-NK)" },
           { resource: "fuel-bsnl-factors", label: "Hệ số BSNL" },
           { resource: "report-periods", label: "Kỳ báo cáo" },
-          { resource: "report-heads", label: "Đầu báo cáo (menu Báo cáo)" },
+          { resource: "report-heads", label: "Đầu báo cáo (menu Báo cáo)", sharedWith: "Báo cáo (menu Báo cáo)" },
           { resource: "model-periods", label: "Mô hình" },
           { resource: "matrix-catalogs", label: "Năng suất xe (3305)", sharedWith: "Định mức nhiên liệu" },
+          { resource: "matrix-catalogs", label: "Năng suất xe (966)", sharedWith: "Định mức nhiên liệu" },
           { resource: "matrix-catalogs", label: "HS điều chỉnh NLĐM", sharedWith: "Định mức nhiên liệu" },
           { resource: "density-parameters", label: "Tỷ trọng" },
           { resource: "device-production-attributes", label: "Thuộc tính sản lượng — Xe" },
@@ -156,6 +157,9 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "materials", label: "Vật tư (dùng nội bộ cho nhập liệu)" },
           { resource: "device-types", label: "Loại thiết bị" },
           { resource: "vehicle-category-classes", label: "Chủng loại xe + Phân loại" },
+          { resource: "cargo-categories", label: "Loại hàng (dùng trong Nhập liệu Khai thác)" },
+          { resource: "excavator-buckets", label: "Gầu xúc (dùng trong Nhập liệu Khai thác)" },
+          { resource: "mud-split-coefficients", label: "Hệ số tách bùn theo xe (dùng trong Nhập liệu Khai thác)" },
         ],
       },
     ],
@@ -181,6 +185,20 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
   {
     label: "Báo chuyến",
     items: [{ resource: "reconciliation", label: "Báo chuyến", sharedWith: "Đối chiếu" }],
+  },
+  {
+    label: "Báo cáo (menu Báo cáo)",
+    items: [
+      {
+        resource: "report-heads",
+        label: "Xem, lập, lưu các báo cáo (Băng tải, Chỉ tiêu, Báo cáo động, báo cáo bảng tính…)",
+        sharedWith: "Đầu báo cáo (trong Danh mục)",
+      },
+    ],
+  },
+  {
+    label: "Dashboard",
+    items: [{ resource: "production", label: "Dashboard", sharedWith: "Áp Trắc Địa, Báo cáo thống kê" }],
   },
   {
     label: "Báo cáo thống kê",
