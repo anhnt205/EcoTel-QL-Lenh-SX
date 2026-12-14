@@ -34,6 +34,10 @@ export function cellValue(row: ProductionReportRow, col: ReportColumn): unknown 
   return col.value ? col.value(row) : (row as unknown as Record<string, unknown>)[col.key];
 }
 
+/** Cung độ bình quân = tkm ÷ tấn; thiếu số hoặc tấn = 0 thì để trống. */
+export const avgDistance = (tkm: number | null | undefined, ton: number | null | undefined): number | null =>
+  tkm == null || ton == null || ton === 0 ? null : tkm / ton;
+
 const wOf = (label: string) => `min-w-[${Math.max(90, label.length * 9 + 56)}px]`;
 
 /** Cột chữ lấy thẳng từ trường dữ liệu. */
@@ -119,6 +123,15 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("totalM3", "Tổng m3", 3, "AL"),
   n("totalTon", "Tổng KLVC (tấn)", 3, "AM"),
   n("totalTkm", "Tổng Tkm", 4, "AN"),
+  // CĐBQ (Cung độ bình quân, km) = Tổng Tkm ÷ Tổng KLVC (tấn) — chủ dự án 2026-12-14. Dòng nhóm tính lại từ TỔNG (không cộng các CĐBQ con).
+  {
+    key: "avgDistanceKm",
+    label: "CĐBQ (Cung độ bình quân, km)",
+    numeric: true,
+    scale: 3,
+    width: wOf("CĐBQ (Cung độ bình quân, km)"),
+    value: (r) => avgDistance(r.totalTkm, r.totalTon),
+  },
   // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
   n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
   n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),

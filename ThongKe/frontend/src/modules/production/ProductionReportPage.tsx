@@ -13,7 +13,6 @@ import {
   type ColumnDef,
   type SortingState,
   type ColumnFiltersState,
-  type VisibilityState,
   type GroupingState,
   type ExpandedState,
 } from "@tanstack/react-table";
@@ -29,12 +28,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import ColumnToggleMenu from "@/components/table/ColumnToggleMenu";
+import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 import ColumnFilterButton from "@/components/table/ColumnFilterButton";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
-import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, cellValue, formatCell } from "./productionReportColumns";
+import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, avgDistance, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
 import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
 import { DatePickerString } from "@/components/common/DatePickerString";
@@ -96,7 +95,7 @@ export default function ProductionReportPage() {
   useAutoCalcStatus(); // có lượt tự tính mới → bảng tự tải lại
 
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.ProductionReportPage.columns.v1");
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   // Nhóm dòng (2026-12-05): kéo tiêu đề cột lên thanh nhóm. Nhóm mặc định thu gọn — bấm ▸ để mở.
   const [grouping, setGroupingState] = useState<GroupingState>(loadGrouping);
@@ -191,10 +190,15 @@ export default function ProductionReportPage() {
         // dòng nhóm: cột cộng dồn được hiện TỔNG, cột khác để trống
         // tổng chỉ tính các ô có số; cả nhóm không ô nào có số → để trống (không hiện "0" giả)
         aggregationFn: SUM_COLUMN_KEYS.has(c.key) ? sumPresent : () => null,
-        aggregatedCell: ({ getValue }) =>
-          SUM_COLUMN_KEYS.has(c.key) ? (
-            <span className="tabular-nums font-semibold">{formatCell(getValue(), c)}</span>
-          ) : null,
+        aggregatedCell: ({ getValue, row }) => {
+          if (c.key === "avgDistanceKm") {
+            // CĐBQ của nhóm = tổng Tkm ÷ tổng tấn của các dòng trong nhóm
+            let tkm = 0, ton = 0;
+            for (const l of row.getLeafRows()) { tkm += l.original.totalTkm ?? 0; ton += l.original.totalTon ?? 0; }
+            return <span className="tabular-nums font-semibold">{formatCell(avgDistance(tkm, ton), c)}</span>;
+          }
+          return SUM_COLUMN_KEYS.has(c.key) ? <span className="tabular-nums font-semibold">{formatCell(getValue(), c)}</span> : null;
+        },
         size: Math.max(widthOf(c.width), c.label.length * 9 + 56),
       })),
     ],
@@ -291,7 +295,7 @@ export default function ProductionReportPage() {
 
         {/* Thanh công cụ: nút chỉnh bảng BÊN TRÁI (Hiển thị cột, Hiển thị bảng), rồi tổng số bản ghi */}
         <div className="flex items-center gap-2">
-          <ColumnToggleMenu table={table} />
+          <TanstackColumnToggle table={table} buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:bg-gray-900" />
           {layout.button}
           <span className="ml-1 text-xs font-semibold text-gray-500">
             Tổng số bản ghi: <strong className="text-gray-900 dark:text-gray-100">{filteredCount}</strong>
