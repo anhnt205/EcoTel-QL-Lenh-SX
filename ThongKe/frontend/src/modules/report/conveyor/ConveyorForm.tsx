@@ -77,7 +77,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
         {text("leftOrg", "Đơn vị")}
         {text("rightTop", "Quốc hiệu")}
         {text("motto", "Tiêu ngữ")}
-        {text("placeDate", "Nơi, ngày lập")}
+        {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
       </Section>
       {extra}
       {hasData && (
