@@ -4,7 +4,7 @@ import type { OutRow } from "./outLogic";
 import type { MatrixRow } from "./matrixLogic";
 import type { PivotRow } from "./pivotLogic";
 import type { TargetRow } from "./chiTieuLogic";
-import type { PivotConfig, PivotFields, PivotLine } from "./dynamicLogic";
+import { fetchMeasures, type PivotConfig, type PivotFields, type PivotLine } from "./dynamicLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -163,7 +163,7 @@ export const conveyorService = {
   dynamicRows: async (year: number, month: number, cfg: PivotConfig): Promise<PivotLine[]> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
-    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, rows: cfg.rows, filters: cfg.filters, measures: cfg.measures }));
+    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, rows: cfg.rows, filters: cfg.filters, measures: fetchMeasures(cfg) }));
     return r.truncated ? [...r.lines, { keys: ["__TRUNCATED__"], values: [] }] : r.lines;
   },
   /** Giá trị của một trường lọc, thu hẹp theo các bộ lọc KHÁC đang chọn */

@@ -74,6 +74,8 @@ public class PivotBuilderService {
             new Measure("totalM3", "Tổng m3", "SUM(pr.total_m3)", 3),
             new Measure("totalTon", "Tổng KLVC (tấn)", "SUM(pr.total_ton)", 3),
             new Measure("totalTkm", "Tổng Tkm", "SUM(pr.total_tkm)", 4),
+            new Measure("trainee", "Lái xe bổ túc (tick = 1)", "SUM(CASE WHEN t.supplementary_vehicle THEN 1 ELSE 0 END)", 0),
+            new Measure("avgDistance", "CĐBQ (Tkm ÷ tấn)", "SUM(pr.total_tkm) / NULLIF(SUM(pr.total_ton), 0)", 3),
             new Measure("surveyM3", "TĐ.Tổng m3 (trắc địa)", "SUM(pr.survey_m3)", 3),
             new Measure("surveyTon", "TĐ.Tổng KLVC (tấn) (trắc địa)", "SUM(pr.survey_ton)", 3),
             new Measure("surveyTkm", "TĐ.Tổng Tkm (trắc địa)", "SUM(pr.survey_tkm)", 4),

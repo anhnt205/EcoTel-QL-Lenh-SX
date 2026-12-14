@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPivot, cleanPivot, DEFAULT_PIVOT, TRUNCATED, type PivotFields, type PivotLine } from "@/modules/report/conveyor/dynamicLogic";
+import { buildPivot, cleanPivot, fetchMeasures, DEFAULT_PIVOT, TRUNCATED, type PivotFields, type PivotLine } from "@/modules/report/conveyor/dynamicLogic";
 
 const FIELDS: PivotFields = {
   dims: [{ id: "excavator", label: "Máy xúc" }, { id: "cargoType", label: "Chủng loại hàng" }],
@@ -78,5 +78,26 @@ describe("fillDynamicSheet", () => {
     expect([text("A8"), text("C8")]).toEqual(["Tổng M1", 5]);
     expect(ws.getCell("A8").font?.bold).toBe(true);
     expect(text("C9")).toBe(5);
+  });
+});
+
+describe("cột tỉ số CĐBQ", () => {
+  const cfg = { rows: ["cargoType"], filters: {}, measures: ["avgDistance"] };
+  it("xin thêm Tkm và tấn để tính, không hiện hai cột phụ", () => {
+    expect(fetchMeasures(cfg)).toEqual(["avgDistance", "totalTkm", "totalTon"]);
+    expect(fetchMeasures({ ...cfg, measures: ["totalTon", "avgDistance"] })).toEqual(["totalTon", "avgDistance", "totalTkm"]);
+  });
+  it("dòng tổng = tổng Tkm ÷ tổng tấn (không cộng các CĐBQ con)", () => {
+    // [CĐBQ máy chủ, Tkm, tấn]
+    const t = buildPivot([{ keys: ["Đất"], values: [5, 100, 20] }, { keys: ["Than"], values: [2, 20, 10] }], cfg, null);
+    expect(t.measures.length).toBe(1);
+    const grand = t.rows[t.rows.length - 1];
+    expect(grand.values).toHaveLength(1);
+    expect(grand.values[0]).toBeCloseTo(4, 6); // 120 ÷ 30, không phải 5 + 2
+    expect(t.rows[0].values[0]).toBeCloseTo(5, 6);
+  });
+  it("tấn = 0 thì để trống", () => {
+    const t = buildPivot([{ keys: ["Đất"], values: [null, 0, 0] }], cfg, null);
+    expect(t.rows[0].values[0]).toBeNull();
   });
 });

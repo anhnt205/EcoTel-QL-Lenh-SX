@@ -191,6 +191,11 @@ export default function ProductionReportPage() {
         // tổng chỉ tính các ô có số; cả nhóm không ô nào có số → để trống (không hiện "0" giả)
         aggregationFn: SUM_COLUMN_KEYS.has(c.key) ? sumPresent : () => null,
         aggregatedCell: ({ getValue, row }) => {
+          if (c.key === "__laiXeBoTuc") {
+            // dòng nhóm: mỗi ô tick tính 1, cộng lên
+            const n = row.getLeafRows().filter((l) => l.original.supplementaryVehicle).length;
+            return n ? <span className="tabular-nums font-semibold">{n}</span> : null;
+          }
           if (c.key === "avgDistanceKm") {
             // CĐBQ của nhóm = tổng Tkm ÷ tổng tấn của các dòng trong nhóm
             let tkm = 0, ton = 0;

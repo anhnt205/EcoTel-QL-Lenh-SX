@@ -37,6 +37,16 @@ export interface PivotLine {
 /** dòng giả máy chủ thêm vào cuối khi bảng bị cắt bớt */
 export const TRUNCATED = "__TRUNCATED__";
 
+/** Cột tỉ số: dòng tổng KHÔNG cộng các tỉ số con mà tính lại từ tổng tử ÷ tổng mẫu (vd CĐBQ = Tkm ÷ tấn, như PivotTable Excel). */
+export const RATIO_PARTS: Record<string, [string, string]> = { avgDistance: ["totalTkm", "totalTon"] };
+
+/** Các cột số cần xin máy chủ: cột người dùng chọn + tử/mẫu của cột tỉ số nếu chưa có (ẩn, chỉ để tính). */
+export function fetchMeasures(cfg: PivotConfig): string[] {
+  const out = [...cfg.measures];
+  for (const id of cfg.measures) for (const p of RATIO_PARTS[id] ?? []) if (!out.includes(p)) out.push(p);
+  return out;
+}
+
 export const DEFAULT_PIVOT: PivotConfig = {
   rows: ["excavator", "cargoType"],
   filters: {},
@@ -89,7 +99,8 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
   const dimLabel = (id: string) => fields?.dims.find((d) => d.id === id)?.label ?? id;
   const measures: PivotMeasure[] = cfg.measures.map((id) => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 });
   const n = cfg.rows.length;
-  const m = measures.length;
+  const ids = fetchMeasures(cfg);
+  const m = ids.length;
   const out: PivotRowOut[] = [];
   const add = (acc: (number | null)[], v: (number | null)[]) => v.forEach((x, i) => { if (x !== null) acc[i] = (acc[i] ?? 0) + x; });
   const blank = () => Array<string>(n).fill("");
@@ -126,6 +137,17 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
     for (const l of lines) add(grand, l.values.map(toNum));
   } else grand = walk(lines, 0);
   if (lines.length) out.push({ cells: Object.assign(blank(), { 0: "Tổng cộng" }), values: grand, kind: "grand" });
+  // chỉ giữ các cột người dùng chọn; cột tỉ số tính từ tử ÷ mẫu của chính dòng đó
+  for (const row of out) {
+    const v = row.values;
+    row.values = cfg.measures.map((id) => {
+      const parts = RATIO_PARTS[id];
+      if (!parts) return v[ids.indexOf(id)];
+      const num = v[ids.indexOf(parts[0])];
+      const den = v[ids.indexOf(parts[1])];
+      return num == null || den == null || den === 0 ? null : num / den;
+    });
+  }
 
   // mọi trường lọc đều hiện lên báo cáo; chưa chọn giá trị = "Tất cả"
   const filterLines = Object.entries(cfg.filters).map(([k, v]) => `${dimLabel(k)}: ${v.length ? v.map((x) => x || "(trống)").join(", ") : "Tất cả"}`);
