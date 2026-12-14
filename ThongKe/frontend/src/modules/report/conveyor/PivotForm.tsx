@@ -15,8 +15,8 @@ export function usePivotFields() {
 }
 
 /** Ô chọn giá trị của một trường lọc — danh sách giá trị lấy từ máy chủ theo tháng đang xem. */
-function ValuePick({ dim, label, year, month, selected, onChange }: { dim: string; label: string; year: number; month: number; selected: string[]; onChange: (v: string[]) => void }) {
-  const q = useQuery({ queryKey: ["report-documents", "pivot-values", year, month, dim], queryFn: () => conveyorService.dynamicValues(year, month, dim), staleTime: 60_000 });
+function ValuePick({ dim, label, year, month, selected, others, onChange }: { dim: string; label: string; year: number; month: number; selected: string[]; others: Record<string, string[]>; onChange: (v: string[]) => void }) {
+  const q = useQuery({ queryKey: ["report-documents", "pivot-values", year, month, dim, JSON.stringify(others)], queryFn: () => conveyorService.dynamicValues(year, month, dim, others), staleTime: 60_000, placeholderData: (prev) => prev });
   const values = [...new Set([...(q.data ?? []), ...selected])];
   return <Pick title={label} options={values.map((v) => ({ value: v, label: v || "(trống)" }))} selected={selected} onChange={onChange} />;
 }
@@ -43,24 +43,24 @@ export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc
   return (
     <div className="space-y-3 text-xs" data-testid="pivot-form">
       <section className="space-y-1.5 rounded border p-2">
-        <div className="font-semibold">1. Lọc theo trường nào</div>
+        <div className="font-semibold">1. Lọc dữ liệu — chỉ lấy những chuyến thoả</div>
         {filterIds.map((id) => (
           <div key={id} className="flex flex-wrap items-center gap-1" data-testid={`pivot-filter-${id}`}>
             <select className={select} aria-label="Trường lọc" value={id} onChange={(e) => setFilterField(id, e.target.value)}>
               {[dims.find((d) => d.id === id) ?? { id, label: id }, ...freeDims(filterIds)].map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
             </select>
-            <ValuePick dim={id} label="Giá trị lấy" year={year} month={month} selected={cfg.filters[id]} onChange={(v) => set({ filters: { ...cfg.filters, [id]: v } })} />
+            <ValuePick dim={id} label="Giá trị lấy" year={year} month={month} selected={cfg.filters[id]} others={Object.fromEntries(Object.entries(cfg.filters).filter(([k]) => k !== id))} onChange={(v) => set({ filters: { ...cfg.filters, [id]: v } })} />
             <button type="button" title="Bỏ bộ lọc này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => { const { [id]: _drop, ...rest } = cfg.filters; set({ filters: rest }); }}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
         <button type="button" className={smallBtn} disabled={!freeDims(filterIds).length} onClick={() => set({ filters: { ...cfg.filters, [freeDims(filterIds)[0].id]: [] } })}>
           <Plus className="h-3.5 w-3.5" /> Thêm bộ lọc
         </button>
-        <div className="text-[11px] text-gray-500">Không chọn giá trị = lấy tất cả.</div>
+        <div className="text-[11px] text-gray-500">Lọc chỉ để CẮT bớt dữ liệu, không thành cột hay dòng của bảng; mỗi bộ lọc được ghi ở đầu báo cáo. Có thể thêm nhiều bộ lọc cùng lúc — danh sách giá trị của bộ lọc sau chỉ còn những giá trị còn lại sau khi lọc bởi các bộ lọc khác. Không chọn giá trị = lấy tất cả.</div>
       </section>
 
       <section className="space-y-1.5 rounded border p-2">
-        <div className="font-semibold">2. Hàng của bảng (kéo để đổi thứ tự lồng nhau)</div>
+        <div className="font-semibold">2. Hàng của bảng — chia nhóm thành từng dòng (kéo để đổi thứ tự lồng nhau)</div>
         {cfg.rows.map((id, i) => (
           <div key={id} {...reo.zone("rows", i, (a, b) => set({ rows: reorder(cfg.rows, a, b) }))} className={`flex items-center gap-1 rounded bg-white py-0.5 ${reo.mark("rows", i)} ${reo.dragging("rows", i) ? "opacity-40" : ""}`} data-testid={`pivot-row-${id}`}>
             <Grip props={reo.handle("rows", i)} title="Kéo để đổi thứ tự" />

@@ -100,12 +100,10 @@ public class ReportDocumentController {
     }
 
     /** Giá trị có trong khoảng ngày của một trường — cho ô chọn (combo box) của bộ lọc. */
-    @GetMapping("/pivot/values")
-    public ApiResponse<List<String>> pivotValues(
-            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
-            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
-            @RequestParam String dim) {
-        return ApiResponse.success(pivotBuilder.values(from, to, dim));
+    @PostMapping("/pivot/values")
+    @RequirePermission(resource = "report-heads", action = "r")
+    public ApiResponse<List<String>> pivotValues(@RequestBody PivotBuilderService.ValuesRequest request) {
+        return ApiResponse.success(pivotBuilder.values(request));
     }
 
     /** Bảng tổng hợp: gom theo các trường hàng, lọc, cộng các cột số. Chỉ ĐỌC dù dùng POST (thân yêu cầu có danh sách lọc). */

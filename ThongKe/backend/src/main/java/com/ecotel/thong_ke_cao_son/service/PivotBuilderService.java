@@ -165,16 +165,7 @@ public class PivotBuilderService {
         List<Dim> rows = pick(req.rows(), DIM_BY_ID);
         List<Measure> measures = pick(req.measures(), MEASURE_BY_ID);
         var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
-        Map<Dim, Integer> filterIdx = new LinkedHashMap<>();
-        if (req.filters() != null) {
-            int i = 0;
-            for (var e : req.filters().entrySet()) {
-                Dim d = DIM_BY_ID.get(e.getKey());
-                if (d == null || e.getValue() == null || e.getValue().isEmpty()) continue;
-                params.addValue("f" + i, e.getValue());
-                filterIdx.put(d, i++);
-            }
-        }
+        Map<Dim, Integer> filterIdx = bindFilters(req.filters(), null, params);
         List<Line> lines = jdbc.query(buildSql(rows, filterIdx, measures), params, (rs, n) -> {
             List<String> keys = new ArrayList<>();
             for (int i = 0; i < rows.size(); i++) keys.add(rs.getString("k" + i));
@@ -186,13 +177,43 @@ public class PivotBuilderService {
         return new Result(cut ? lines.subList(0, MAX_LINES) : lines, cut);
     }
 
-    /** Các giá trị có trong khoảng ngày của một trường — để hiện trong ô chọn (combo box) của bộ lọc. */
+    /** Gắn giá trị các bộ lọc có chọn (bỏ trường except) vào tham số; trả vị trí tham số của từng trường. */
+    private static Map<Dim, Integer> bindFilters(Map<String, List<String>> filters, String except, MapSqlParameterSource params) {
+        Map<Dim, Integer> idx = new LinkedHashMap<>();
+        if (filters == null) return idx;
+        int i = 0;
+        for (var e : filters.entrySet()) {
+            Dim d = DIM_BY_ID.get(e.getKey());
+            if (d == null || d.id().equals(except) || e.getValue() == null || e.getValue().isEmpty()) continue;
+            params.addValue("f" + i, e.getValue());
+            idx.put(d, i++);
+        }
+        return idx;
+    }
+
+    public record ValuesRequest(LocalDate from, LocalDate to, String dim, Map<String, List<String>> filters) {}
+
+    /** Câu SQL lấy các giá trị khác nhau của một trường, đã thu hẹp theo các bộ lọc khác. */
+    static String buildValuesSql(Dim dim, Map<Dim, Integer> filterIdx) {
+        StringBuilder sql = new StringBuilder("SELECT DISTINCT ").append(dim.sql()).append(" AS v\n").append(FROM);
+        if (!filterIdx.isEmpty()) {
+            List<String> w = new ArrayList<>();
+            filterIdx.forEach((d, i) -> w.add(d.sql() + " IN (:f" + i + ")"));
+            sql.append("WHERE ").append(String.join(" AND ", w)).append('\n');
+        }
+        return sql.append("ORDER BY 1\nLIMIT 3000").toString();
+    }
+
+    /**
+     * Các giá trị có trong khoảng ngày của một trường — cho ô chọn (combo box) của bộ lọc; thu hẹp theo các bộ lọc KHÁC đã chọn
+     * (chọn Máy xúc rồi thì ô Chủng loại hàng chỉ còn loại hàng của máy đó).
+     */
     @Transactional(readOnly = true)
-    public List<String> values(LocalDate from, LocalDate to, String dim) {
-        Dim d = DIM_BY_ID.get(dim);
+    public List<String> values(ValuesRequest req) {
+        Dim d = DIM_BY_ID.get(req.dim());
         if (d == null) return List.of();
-        var params = new MapSqlParameterSource().addValue("from", from).addValue("to", to);
-        return jdbc.query("SELECT DISTINCT " + d.sql() + " AS v\n" + FROM + "ORDER BY 1\nLIMIT 3000", params, (rs, i) -> rs.getString("v"));
+        var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
+        return jdbc.query(buildValuesSql(d, bindFilters(req.filters(), d.id(), params)), params, (rs, i) -> rs.getString("v"));
     }
 
     private static <T> List<T> pick(List<String> ids, Map<String, T> byId) {

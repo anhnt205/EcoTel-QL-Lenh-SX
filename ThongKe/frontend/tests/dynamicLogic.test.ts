@@ -45,6 +45,7 @@ describe("buildPivot", () => {
   it("ghi các bộ lọc đang bật và nhận biết bảng bị cắt bớt", () => {
     const t = buildPivot([...lines, { keys: [TRUNCATED], values: [] }], CFG, FIELDS);
     expect(t.filterLines).toEqual(["Chủng loại hàng: Than, Đất"]);
+    expect(buildPivot(lines, { ...CFG, filters: { cargoType: [], excavator: ["M1"] } }, FIELDS).filterLines).toEqual(["Chủng loại hàng: Tất cả", "Máy xúc: M1"]);
     expect(t.truncated).toBe(true);
     expect(t.rows.at(-1)!.values).toEqual([6, 55]);
   });

@@ -37,6 +37,16 @@ class PivotBuilderServiceTest {
     }
 
     @Test
+    void oChonGiaTriDuocThuHepTheoCacBoLocKhac() {
+        Map<PivotBuilderService.Dim, Integer> filters = new LinkedHashMap<>();
+        filters.put(dim("excavator"), 0);
+        String sql = PivotBuilderService.buildValuesSql(dim("cargoType"), filters);
+        assertTrue(sql.startsWith("SELECT DISTINCT COALESCE(ct.name, '') AS v"));
+        assertTrue(sql.contains("COALESCE(ex.code, '') IN (:f0)"));
+        assertFalse(PivotBuilderService.buildValuesSql(dim("cargoType"), Map.of()).contains(" IN (:f"));
+    }
+
+    @Test
     void khongChonHangThiKhongGomVaKhongLoc() {
         String sql = PivotBuilderService.buildSql(List.of(), Map.of(), List.of(measure("totalTon")));
         assertFalse(sql.contains("GROUP BY"));

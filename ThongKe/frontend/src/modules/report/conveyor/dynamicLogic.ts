@@ -127,9 +127,8 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
   } else grand = walk(lines, 0);
   if (lines.length) out.push({ cells: Object.assign(blank(), { 0: "Tổng cộng" }), values: grand, kind: "grand" });
 
-  const filterLines = Object.entries(cfg.filters)
-    .filter(([, v]) => v.length)
-    .map(([k, v]) => `${dimLabel(k)}: ${v.map((x) => x || "(trống)").join(", ")}`);
+  // mọi trường lọc đều hiện lên báo cáo; chưa chọn giá trị = "Tất cả"
+  const filterLines = Object.entries(cfg.filters).map(([k, v]) => `${dimLabel(k)}: ${v.length ? v.map((x) => x || "(trống)").join(", ") : "Tất cả"}`);
   return { heads: cfg.rows.map(dimLabel), measures, rows: out, filterLines, truncated };
 }
 

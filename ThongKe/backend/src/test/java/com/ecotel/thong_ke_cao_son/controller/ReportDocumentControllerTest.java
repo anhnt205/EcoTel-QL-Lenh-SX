@@ -30,8 +30,9 @@ class ReportDocumentControllerTest {
     void baoCaoDongCoDuongDanTruongVaGiaTri() throws Exception {
         mvc.perform(get("/api/report-documents/pivot/fields")).andExpect(status().isOk());
         verify(pivotBuilder).fields();
-        mvc.perform(get("/api/report-documents/pivot/values").param("from", "2026-12-01").param("to", "2026-12-31").param("dim", "cargoType")).andExpect(status().isOk());
-        verify(pivotBuilder).values(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31), "cargoType");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/report-documents/pivot/values").contentType("application/json")
+                .content("{\"from\":\"2026-12-01\",\"to\":\"2026-12-31\",\"dim\":\"cargoType\",\"filters\":{\"excavator\":[\"E12.\"]}}")).andExpect(status().isOk());
+        verify(pivotBuilder).values(new PivotBuilderService.ValuesRequest(java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31), "cargoType", java.util.Map.of("excavator", java.util.List.of("E12."))));
     }
 
     @Test
