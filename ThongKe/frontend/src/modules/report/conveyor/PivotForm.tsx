@@ -1,8 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
-import { Pick } from "../sheet/SheetSourcesPanel";
-import { Grip, reorder, select, smallBtn, useReorder } from "./chiTieuControls";
+import { Search, Trash2 } from "lucide-react";
+import { Grip, reorder, useReorder } from "./chiTieuControls";
 import { conveyorService } from "./conveyorService";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { cleanPivot, fieldsCache, type PivotConfig, type PivotFields } from "./dynamicLogic";
@@ -14,89 +13,118 @@ export function usePivotFields() {
   return q.data ?? null;
 }
 
-/** Ô chọn giá trị của một trường lọc — danh sách giá trị lấy từ máy chủ theo tháng đang xem. */
-function ValuePick({ dim, label, year, month, selected, others, onChange }: { dim: string; label: string; year: number; month: number; selected: string[]; others: Record<string, string[]>; onChange: (v: string[]) => void }) {
-  const q = useQuery({ queryKey: ["report-documents", "pivot-values", year, month, dim, JSON.stringify(others)], queryFn: () => conveyorService.dynamicValues(year, month, dim, others), staleTime: 60_000, placeholderData: (prev) => prev });
-  const values = [...new Set([...(q.data ?? []), ...selected])];
-  return <Pick title={label} options={values.map((v) => ({ value: v, label: v || "(trống)" }))} selected={selected} onChange={onChange} />;
-}
+/** Bỏ dấu + chữ thường để tìm trường không cần gõ dấu. */
+const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+
+const AREA = "space-y-1.5 rounded border p-2";
+const AREA_TITLE = "font-semibold";
+const CHIP = "flex items-center gap-1 rounded border bg-white px-1 py-0.5";
 
 /**
- * Khung sửa Báo cáo động kiểu PivotTable (2026-12-13): 1) Bộ lọc — chọn trường (combo box) rồi chọn giá trị lấy;
- * 2) Hàng — các trường gom, kéo thả đổi thứ tự lồng nhau; 3) Cột số liệu — chọn cột số của bảng Thống kê sản lượng để cộng.
+ * Khung sửa Báo cáo động — giống ngăn "PivotTable Fields" của Excel (2026-12-14): một danh sách TRƯỜNG có ô tick + ô tìm kiếm;
+ * tick trường chữ → thành HÀNG (chia dòng), bấm "Lọc" nếu chỉ muốn bớt dữ liệu; tick cột số → được CỘNG. Bên dưới là ba vùng
+ * Lọc / Hàng / Giá trị cho thấy đang chọn gì (kéo để đổi thứ tự).
  */
-export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; year: number; month: number }) {
+export default function PivotForm({ doc, edit }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; year?: number; month?: number }) {
   const fields = usePivotFields();
   const cfg = cleanPivot(doc.layout);
   const set = (patch: Partial<PivotConfig>) => edit({ layout: { ...cfg, ...patch } });
   const reo = useReorder();
+  const [q, setQ] = useState("");
   const dims = fields?.dims ?? [];
   const measures = fields?.measures ?? [];
   const filterIds = Object.keys(cfg.filters);
-  const freeDims = (taken: string[]) => dims.filter((d) => !taken.includes(d.id));
-  const setFilterField = (old: string, next: string) => {
-    const f: Record<string, string[]> = {};
-    for (const [k, v] of Object.entries(cfg.filters)) f[k === old ? next : k] = k === old ? [] : v;
-    set({ filters: f });
+  const dimLabel = (id: string) => dims.find((d) => d.id === id)?.label ?? id;
+  const measureLabel = (id: string) => measures.find((m) => m.id === id)?.label ?? id;
+  const match = (label: string) => !q.trim() || fold(label).includes(fold(q.trim()));
+
+  const dropFilter = (id: string) => { const { [id]: _drop, ...rest } = cfg.filters; return rest; };
+  const toggleDim = (id: string) => {
+    if (cfg.rows.includes(id) || id in cfg.filters) set({ rows: cfg.rows.filter((x) => x !== id), filters: dropFilter(id) });
+    else set({ rows: [...cfg.rows, id] });
   };
+  const moveDim = (id: string, to: "rows" | "filter") => {
+    if (to === "rows") set({ rows: cfg.rows.includes(id) ? cfg.rows : [...cfg.rows, id], filters: dropFilter(id) });
+    else set({ rows: cfg.rows.filter((x) => x !== id), filters: { ...cfg.filters, [id]: cfg.filters[id] ?? [] } });
+  };
+  const toggleMeasure = (id: string) => set({ measures: cfg.measures.includes(id) ? cfg.measures.filter((x) => x !== id) : [...cfg.measures, id] });
+
+  const modeBtn = (on: boolean) => `px-1.5 py-0.5 text-[11px] ${on ? "bg-blue-600 text-white" : "bg-white text-gray-600 hover:bg-blue-50"}`;
+  const shownDims = dims.filter((d) => match(d.label));
+  const shownMeasures = measures.filter((m) => match(m.label));
 
   return (
     <div className="space-y-3 text-xs" data-testid="pivot-form">
-      <section className="space-y-1.5 rounded border p-2">
-        <div className="font-semibold">1. Lọc dữ liệu — chỉ lấy những chuyến thoả</div>
-        {filterIds.map((id) => (
-          <div key={id} className="flex flex-wrap items-center gap-1" data-testid={`pivot-filter-${id}`}>
-            <select className={select} aria-label="Trường lọc" value={id} onChange={(e) => setFilterField(id, e.target.value)}>
-              {[dims.find((d) => d.id === id) ?? { id, label: id }, ...freeDims(filterIds)].map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </select>
-            <ValuePick dim={id} label="Giá trị lấy" year={year} month={month} selected={cfg.filters[id]} others={Object.fromEntries(Object.entries(cfg.filters).filter(([k]) => k !== id))} onChange={(v) => set({ filters: { ...cfg.filters, [id]: v } })} />
-            <button type="button" title="Bỏ bộ lọc này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => { const { [id]: _drop, ...rest } = cfg.filters; set({ filters: rest }); }}><Trash2 className="h-3.5 w-3.5" /></button>
-          </div>
-        ))}
-        <button type="button" className={smallBtn} disabled={!freeDims(filterIds).length} onClick={() => set({ filters: { ...cfg.filters, [freeDims(filterIds)[0].id]: [] } })}>
-          <Plus className="h-3.5 w-3.5" /> Thêm bộ lọc
-        </button>
-        <div className="text-[11px] text-gray-500">Lọc chỉ để CẮT bớt dữ liệu, không thành cột hay dòng của bảng; mỗi bộ lọc được ghi ở đầu báo cáo. Có thể thêm nhiều bộ lọc cùng lúc — danh sách giá trị của bộ lọc sau chỉ còn những giá trị còn lại sau khi lọc bởi các bộ lọc khác. Không chọn giá trị = lấy tất cả.</div>
-      </section>
-
-      <section className="space-y-1.5 rounded border p-2">
-        <div className="font-semibold">2. Hàng của bảng — chia nhóm thành từng dòng (kéo để đổi thứ tự lồng nhau)</div>
-        {cfg.rows.map((id, i) => (
-          <div key={id} {...reo.zone("rows", i, (a, b) => set({ rows: reorder(cfg.rows, a, b) }))} className={`flex items-center gap-1 rounded bg-white py-0.5 ${reo.mark("rows", i)} ${reo.dragging("rows", i) ? "opacity-40" : ""}`} data-testid={`pivot-row-${id}`}>
-            <Grip props={reo.handle("rows", i)} title="Kéo để đổi thứ tự" />
-            <span className="w-4 text-gray-400">{i + 1}</span>
-            <select className={`${select} flex-1`} aria-label="Trường hàng" value={id} onChange={(e) => set({ rows: cfg.rows.map((x, xi) => (xi === i ? e.target.value : x)) })}>
-              {[dims.find((d) => d.id === id) ?? { id, label: id }, ...freeDims(cfg.rows)].map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </select>
-            <button type="button" title="Bỏ trường này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ rows: cfg.rows.filter((_, xi) => xi !== i) })}><Trash2 className="h-3.5 w-3.5" /></button>
-          </div>
-        ))}
-        <button type="button" className={smallBtn} disabled={!freeDims(cfg.rows).length} onClick={() => set({ rows: [...cfg.rows, freeDims(cfg.rows)[0].id] })}>
-          <Plus className="h-3.5 w-3.5" /> Thêm trường hàng
-        </button>
-        <div className="space-y-1 text-[11px] text-gray-500">
-          <div>Mỗi giá trị của trường hàng thành MỘT DÒNG trong bảng; số liệu (mục 3) được cộng dồn vào đúng dòng đó. Không chọn trường hàng thì bảng chỉ có 1 dòng tổng.</div>
-          <div>Ví dụ: hàng 1 = <b>Máy xúc</b>, hàng 2 = <b>Chủng loại hàng</b> → mỗi máy xúc là một nhóm, bên trong chia tiếp theo loại hàng, cuối nhóm có dòng "Tổng …"; cuối bảng có "Tổng cộng". Muốn xếp theo loại hàng trước, kéo hàng 2 lên trên.</div>
-          <div>Khác mục 1: mục 1 chỉ bớt chuyến (không đổi hình dạng bảng); mục 2 quyết định bảng chia dòng thế nào.</div>
+      <section className={AREA}>
+        <div className={AREA_TITLE}>Chọn trường đưa vào báo cáo</div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-gray-400" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trường…" aria-label="Tìm trường" className="h-7 w-full rounded border bg-white pl-7 pr-2 text-xs" />
+        </div>
+        <div className="max-h-72 overflow-y-auto rounded border bg-white" data-testid="pivot-field-list">
+          {shownDims.length > 0 && <div className="sticky top-0 bg-slate-100 px-2 py-1 font-semibold text-slate-700">Trường chữ — chia dòng hoặc lọc</div>}
+          {shownDims.map((d) => {
+            const inRows = cfg.rows.includes(d.id);
+            const inFilter = d.id in cfg.filters;
+            return (
+              <div key={d.id} className="flex items-center gap-2 border-t px-2 py-1 hover:bg-blue-50/50" data-testid={`pivot-dim-${d.id}`}>
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                  <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={inRows || inFilter} onChange={() => toggleDim(d.id)} />
+                  <span className="truncate">{d.label}</span>
+                </label>
+                {(inRows || inFilter) && (
+                  <span className="inline-flex overflow-hidden rounded border border-blue-300">
+                    <button type="button" className={modeBtn(inRows)} onClick={() => moveDim(d.id, "rows")} title="Chia thành từng dòng của bảng">Hàng</button>
+                    <button type="button" className={modeBtn(inFilter)} onClick={() => moveDim(d.id, "filter")} title="Chỉ lấy những chuyến có giá trị đã chọn">Lọc</button>
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          {shownMeasures.length > 0 && <div className="sticky top-0 border-t bg-slate-100 px-2 py-1 font-semibold text-slate-700">Cột số — được cộng</div>}
+          {shownMeasures.map((m) => (
+            <label key={m.id} className="flex cursor-pointer items-center gap-2 border-t px-2 py-1 hover:bg-blue-50/50" data-testid={`pivot-measure-pick-${m.id}`}>
+              <input type="checkbox" className="h-3.5 w-3.5 accent-blue-600" checked={cfg.measures.includes(m.id)} onChange={() => toggleMeasure(m.id)} />
+              <span className="truncate">{m.label}</span>
+            </label>
+          ))}
+          {!shownDims.length && !shownMeasures.length && <div className="px-2 py-3 text-center text-gray-400">{fields ? "Không có trường nào khớp" : "Đang tải danh sách trường…"}</div>}
+        </div>
+        <div className="text-[11px] text-gray-500">
+          Tick trường chữ → thành <b>Hàng</b> (mỗi giá trị một dòng); bấm <b>Lọc</b> nếu chỉ muốn bớt dữ liệu. Tick cột số → được cộng vào bảng. Giống ngăn PivotTable Fields của Excel.
         </div>
       </section>
 
-      <section className="space-y-1.5 rounded border p-2">
-        <div className="font-semibold">3. Cột số liệu (lấy từ bảng Thống kê sản lượng)</div>
+      <div className="rounded border border-blue-200 bg-blue-50/60 px-2 py-1.5 text-[11px] text-blue-900">
+        {filterIds.length === 0 ? "Chưa có bộ lọc." : `Đang lọc theo: ${filterIds.map(dimLabel).join(", ")}.`} Bộ lọc nằm ở thanh phía trên bảng (cạnh nút Lưu) — bấm vào từng ô để chọn giá trị, hoặc <b>+ Thêm bộ lọc</b>.
+      </div>
+
+      <section className={AREA}>
+        <div className={AREA_TITLE}>Hàng — chia nhóm thành từng dòng (kéo để đổi thứ tự lồng nhau)</div>
+        {cfg.rows.length === 0 && <div className="text-[11px] text-gray-400">Chưa có hàng — bảng chỉ có 1 dòng tổng cộng.</div>}
+        {cfg.rows.map((id, i) => (
+          <div key={id} {...reo.zone("rows", i, (a, b) => set({ rows: reorder(cfg.rows, a, b) }))} className={`${CHIP} ${reo.mark("rows", i)} ${reo.dragging("rows", i) ? "opacity-40" : ""}`} data-testid={`pivot-row-${id}`}>
+            <Grip props={reo.handle("rows", i)} title="Kéo để đổi thứ tự" />
+            <span className="w-4 text-gray-400">{i + 1}</span>
+            <span className="flex-1 truncate">{dimLabel(id)}</span>
+            <button type="button" title="Bỏ trường này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ rows: cfg.rows.filter((_, xi) => xi !== i) })}><Trash2 className="h-3.5 w-3.5" /></button>
+          </div>
+        ))}
+        <div className="text-[11px] text-gray-500">Ví dụ: hàng 1 = <b>Máy xúc</b>, hàng 2 = <b>Chủng loại hàng</b> → mỗi máy xúc một nhóm, bên trong chia tiếp theo loại hàng, cuối nhóm có dòng "Tổng …", cuối bảng có "Tổng cộng".</div>
+      </section>
+
+      <section className={AREA}>
+        <div className={AREA_TITLE}>Giá trị — cột số liệu (kéo để đổi thứ tự)</div>
+        {cfg.measures.length === 0 && <div className="text-[11px] text-gray-400">Chưa chọn cột số nào.</div>}
         {cfg.measures.map((id, i) => (
-          <div key={id} {...reo.zone("measures", i, (a, b) => set({ measures: reorder(cfg.measures, a, b) }))} className={`flex items-center gap-1 rounded bg-white py-0.5 ${reo.mark("measures", i)} ${reo.dragging("measures", i) ? "opacity-40" : ""}`} data-testid={`pivot-measure-${id}`}>
+          <div key={id} {...reo.zone("measures", i, (a, b) => set({ measures: reorder(cfg.measures, a, b) }))} className={`${CHIP} ${reo.mark("measures", i)} ${reo.dragging("measures", i) ? "opacity-40" : ""}`} data-testid={`pivot-measure-${id}`}>
             <Grip props={reo.handle("measures", i)} title="Kéo để đổi thứ tự" />
-            <select className={`${select} flex-1`} aria-label="Cột số" value={id} onChange={(e) => set({ measures: cfg.measures.map((x, xi) => (xi === i ? e.target.value : x)) })}>
-              {[measures.find((m) => m.id === id) ?? { id, label: id }, ...measures.filter((m) => !cfg.measures.includes(m.id))].map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </select>
+            <span className="flex-1 truncate">{measureLabel(id)}</span>
             <button type="button" title="Bỏ cột này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ measures: cfg.measures.filter((_, xi) => xi !== i) })}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
-        <button type="button" className={smallBtn} disabled={!measures.some((m) => !cfg.measures.includes(m.id))} onClick={() => set({ measures: [...cfg.measures, measures.find((m) => !cfg.measures.includes(m.id))!.id] })}>
-          <Plus className="h-3.5 w-3.5" /> Thêm cột số
-        </button>
       </section>
-      <div className="text-[11px] text-gray-500">Tiêu đề, thông tin đầu trang và người ký sửa ở các mục bên dưới.{!fields && " (đang tải danh sách trường…)"}</div>
+      <div className="text-[11px] text-gray-500">Tiêu đề, thông tin đầu trang và người ký sửa ở các mục bên dưới.</div>
     </div>
   );
 }

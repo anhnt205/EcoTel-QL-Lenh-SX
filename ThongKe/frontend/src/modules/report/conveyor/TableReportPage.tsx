@@ -23,6 +23,8 @@ export interface TableReportSpec<R, S> {
   pendingOf: (sheet: S) => number;
   hiddenCount: (sheet: S, hidden: ConveyorHidden) => number;
   filters: (sheet: S, hidden: ConveyorHidden, change: (patch: Partial<ConveyorHidden>) => void) => ReactNode;
+  /** thanh lọc riêng của báo cáo (cần doc để đọc/ghi bộ lọc đã lưu) — Báo cáo động */
+  filterBar?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void, period: { year: number; month: number }) => ReactNode;
   Paper: ComponentType<{ doc: ConveyorDoc; sheet: S; year: number; month: number; loading: boolean; onFocusField: (id: string) => void; activeField?: string | null }>;
   exportExcel: (sheet: S, doc: ConveyorDoc, year: number, month: number) => Promise<void>;
   extraForm?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void, sheet: S, period: { year: number; month: number }) => ReactNode;
@@ -353,6 +355,7 @@ export default function TableReportPage<R, S>({
           </>
         )}
         {spec.filters(sheet, hidden, changeHidden)}
+        {ready && spec.filterBar?.(doc, edit, { year, month })}
       </div>
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {spec.note}

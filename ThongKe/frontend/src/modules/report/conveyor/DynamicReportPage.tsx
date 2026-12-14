@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import DynamicPaper from "./DynamicPaper";
+import DynamicFilterBar from "./DynamicFilterBar";
 import PivotForm, { usePivotFields } from "./PivotForm";
 import { exportDynamic } from "./dynamicExcel";
 import { buildPivot, cleanPivot, defaultDynamicDoc, fieldsCache, type PivotLine, type PivotTable } from "./dynamicLogic";
@@ -21,6 +22,7 @@ const SPEC: TableReportSpec<PivotLine, PivotTable> = {
   pendingOf: () => 0,
   hiddenCount: () => 0,
   filters: () => null,
+  filterBar: (doc, edit, p) => <DynamicFilterBar doc={doc} edit={edit} year={p.year} month={p.month} />,
   extraForm: (doc, edit, _sheet, period) => <PivotForm doc={doc} edit={edit} year={period.year} month={period.month} />,
   Paper: DynamicPaper,
   exportExcel: exportDynamic,
