@@ -6,7 +6,7 @@ describe("danh mục phân quyền theo menu", () => {
   const of = (g) => MODULES.filter((m) => m.group === g).map((m) => m.label);
 
   test("thứ tự nhóm khớp thanh menu: Dashboard → Nhập liệu → Danh mục (6 nhóm con) → Đối chiếu → Thống kê → Báo cáo → Hệ thống", () => {
-    const menu = groups.filter((g) => g !== "Điều hành (Điều phối)" && g !== "Chưa có trên menu");
+    const menu = groups.filter((g) => g !== "Điều hành" && g !== "Chưa có trên menu");
     expect(menu).toEqual([
       "Dashboard", "Nhập liệu sản lượng", "Danh mục › Loại hàng", "Danh mục › Vị trí", "Danh mục › Thiết bị", "Danh mục › Số Trắc địa",
       "Danh mục › Đơn vị", "Danh mục › Danh mục khác", "Đối chiếu", "Thống kê sản lượng", "Báo cáo", "Hệ thống",

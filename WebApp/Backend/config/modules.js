@@ -21,10 +21,10 @@ const m = (key, label, group, legacy, tk) => ({ key, label, group, legacy, ...(t
 // Báo cáo, Hệ thống) — chủ dự án 2026-12-14: "phân quyền đúng như menu". "Quản lý thiết bị" mở phần mềm khác nên không có ô quyền ở đây.
 // Khoá module KHÔNG đổi (quyền đã lưu theo khoá) — chỉ đổi nhóm, thứ tự và nhãn.
 const MODULES = [
-  // --- Điều hành (Điều phối) ---
-  m("dashboard", "Tổng quan", "Điều hành (Điều phối)", ALL),
-  m("orders", "Lệnh sản xuất", "Điều hành (Điều phối)", ALL),
-  m("my-tasks", "Công việc của tôi", "Điều hành (Điều phối)", ["manager"]),
+  // --- Điều hành ---
+  m("dashboard", "Tổng quan", "Điều hành", ALL),
+  m("orders", "Lệnh sản xuất", "Điều hành", ALL),
+  m("my-tasks", "Công việc của tôi", "Điều hành", ["manager"]),
 
   // --- Dashboard ---
   m("tk-stat-report", "Dashboard + tab Sản lượng thống kê (tính sản lượng, chốt kỳ)", "Dashboard", ADM_DISP, ["production", "report-periods"]),
