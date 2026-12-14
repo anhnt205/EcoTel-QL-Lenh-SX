@@ -44,6 +44,7 @@ public class PivotBuilderService {
             new Dim("shift", "Ca", "COALESCE(sh.name::text, '')"),
             new Dim("area", "Khu vực xúc", "COALESCE(ea.name, '')"),
             new Dim("excavator", "Máy xúc", "COALESCE(ex.code, '')"),
+            new Dim("seamGroup", "Nhóm vỉa", "COALESCE(sg.name, '')"),
             new Dim("loadFloor", "Tầng nhận tải", "COALESCE(t.receiving_floor::text, '')"),
             new Dim("loadingPoint", "Nơi nhận tải (vỉa/kho)", "COALESCE(lp.name, '')"),
             new Dim("unloadFloor", "Tầng dỡ tải", "COALESCE(t.unloading_floor, '')"),
@@ -52,7 +53,7 @@ public class PivotBuilderService {
             new Dim("cargoType", "Chủng loại hàng", "COALESCE(ct.name, '')"),
             new Dim("vehicle", "Số xe", "COALESCE(v.code, '')"),
             new Dim("loadLevel", "Tải trọng", LOAD_LEVEL),
-            new Dim("product", "Tên nghiệm thu (SPNT)", "COALESCE(pr.acceptance_product, '')"),
+            new Dim("product", "Sản phẩm nghiệm thu (SP N/thu; Công nghệ)", "COALESCE(pr.acceptance_product, '')"),
             new Dim("class", "Phân loại (Đất / Than)", CLASS),
             new Dim("rainy", "Ngày mưa", "CASE WHEN t.rainy_day THEN 'Có' ELSE 'Không' END"),
             new Dim("trainee", "Lái xe bổ túc", "CASE WHEN t.supplementary_vehicle THEN 'Có' ELSE 'Không' END"),
@@ -65,7 +66,7 @@ public class PivotBuilderService {
             new Dim("vehicleRank", "Hạng xe", "COALESCE(vr.code, '')"),
             new Dim("vehicleUnit", "Đơn vị quản lý (xe) — tên", "COALESCE(vd.name, '')"),
             new Dim("vehicleUnitCode", "PXVT (mã phòng ban của xe)", "COALESCE(vd.code, '')"),
-            new Dim("excavatorUnit", "Đơn vị quản lý (máy) — tên", "COALESCE(ed.name, '')"),
+            new Dim("excavatorUnit", "ĐVQL máy (QLÝ thiết bị) — tên", "COALESCE(ed.name, '')"),
             new Dim("excavatorUnitCode", "Đơn vị xúc (mã phòng ban máy xúc)", "COALESCE(ed.code, '')"));
 
     public static final List<Measure> MEASURES = List.of(
@@ -119,6 +120,7 @@ public class PivotBuilderService {
             JOIN transport_reports tr ON tr.id = t.transport_report_id
             LEFT JOIN shifts sh ON sh.id = tr.shift_id
             LEFT JOIN receiving_points lp ON lp.id = t.loading_point_id
+            LEFT JOIN seam_groups sg ON sg.id = lp.seam_group_id
             LEFT JOIN unloading_points up ON up.id = t.unloading_point_id
             LEFT JOIN excavation_areas ea ON ea.id = t.excavation_area_id
             LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
