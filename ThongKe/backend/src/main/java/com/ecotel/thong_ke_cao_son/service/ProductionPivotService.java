@@ -122,7 +122,8 @@ public class ProductionPivotService {
     /** Đơn vị (phòng ban) để người dùng chọn gom vào cột của báo cáo chỉ tiêu: đơn vị xúc, sàng tuyển, cơ khí cầu đường, PXVT… */
     public record UnitOption(String code, String name) {}
 
-    static final String UNITS_SQL = "SELECT code, name FROM departments ORDER BY code";
+    /** Bỏ đơn vị mồi cũ (KT1, KT2, KT3, THONGKE: không có mã đồng bộ từ danh mục và không gắn xe / máy nào) — không có trong danh mục nên không đưa vào ô chọn. */
+    static final String UNITS_SQL = "SELECT code, name FROM departments d WHERE d.mongo_id IS NOT NULL OR EXISTS (SELECT 1 FROM devices x WHERE x.department_id = d.id) ORDER BY code";
 
     @Transactional(readOnly = true)
     public List<UnitOption> units() {
