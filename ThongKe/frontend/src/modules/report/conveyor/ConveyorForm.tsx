@@ -2,6 +2,7 @@ import { Building2, FileText, Mountain, PenLine, Plus, Stamp, Trash2, UserRound,
 import type { ReactNode } from "react";
 import type { ConveyorDoc, Reviewer, SignerBlock, TextKey } from "./conveyorLogic";
 import SignerPicker from "./SignerPicker";
+import { useUnits } from "./chiTieuControls";
 
 export const FIELD = "mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 hover:border-slate-400 focus:border-sky-500 focus:bg-sky-50 focus:ring-2 focus:ring-sky-200";
 const PICK = "mt-0.5 w-full !border !border-solid !border-slate-300 bg-white py-1.5 text-left text-sm shadow-sm";
@@ -44,6 +45,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
+  const units = useUnits();
   const text = (key: TextKey, label: string, example?: string) => (
     <label className="block">
       <span className="text-xs font-semibold text-slate-700">{label}</span>
@@ -58,6 +60,21 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
       />
     </label>
   );
+  /** Đơn vị, phòng ban: chọn từ danh mục đơn vị, hiện theo TÊN (chữ đã lưu mà không còn trong danh mục vẫn giữ nguyên). */
+  const unitPick = (key: TextKey, label: string) => {
+    const cur = doc.texts[key];
+    const names = [...new Set(units.map((u) => u.name))];
+    if (cur && !names.includes(cur)) names.unshift(cur);
+    return (
+      <label className="block">
+        <span className="text-xs font-semibold text-slate-700">{label}</span>
+        <select id={`f-${key}`} value={cur} onChange={(e) => edit({ texts: { ...doc.texts, [key]: e.target.value } })} className={FIELD}>
+          <option value="">— Chọn đơn vị, phòng ban —</option>
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+    );
+  };
   const quantity = (key: "outM3" | "outTon", label: string) => (
     <label className="block flex-1">
       <span className="text-xs font-semibold text-slate-700">{label}</span>
@@ -74,7 +91,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
       </Section>
       <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
         {text("leftTop", "Công ty")}
-        {text("leftOrg", "Đơn vị, phòng ban")}
+        {unitPick("leftOrg", "Đơn vị, phòng ban")}
         {text("rightTop", "Quốc hiệu")}
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
