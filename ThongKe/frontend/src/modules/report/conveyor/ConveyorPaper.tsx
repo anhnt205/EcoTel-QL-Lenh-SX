@@ -64,7 +64,7 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, hasDat
           <div>
             {line("f-rightTop", t.rightTop, "font-bold")}
             {line("f-motto", t.motto, "font-bold underline underline-offset-4")}
-            {line("f-placeDate", t.placeDate, "mt-1 italic")}
+            {line("f-placeDate", t.placeDate, "mt-5 italic")}
           </div>
         </div>
         <div className="my-4 text-center">

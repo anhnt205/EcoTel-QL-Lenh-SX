@@ -1579,3 +1579,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - 2026-12-14 (tiếp 5) — Nhãn "Nơi, ngày lập" đổi thành "Địa chỉ, thời gian lập" (kèm ví dụ) trong ConveyorForm.
 - 2026-12-14 (tiếp 6) — Báo cáo động (DynamicPaper): dòng "Địa chỉ, thời gian lập" cách quốc hiệu/tiêu ngữ 1 dòng (mt-1 → mt-5). Các tờ khác không đổi.
 - 2026-12-14 (tiếp 7) — Nhãn đầu trang: "Cơ quan chủ quản" → "Công ty", "Đơn vị" → "Đơn vị, phòng ban" (ConveyorForm).
+- 2026-12-14 (tiếp 8) — Dòng "Địa chỉ, thời gian lập" cách tiêu ngữ 1 dòng (mt-5) ở TẤT CẢ tờ báo cáo bảng (Chỉ tiêu, Băng tải, Ma trận, Ra bãi thải, Pivot, Động) — chủ dự án: "sửa thì sửa hết".
