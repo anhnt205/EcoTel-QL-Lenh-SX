@@ -69,7 +69,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
       <label className="block">
         <span className="text-xs font-semibold text-slate-700">{label}</span>
         <select id={`f-${key}`} value={cur} onChange={(e) => edit({ texts: { ...doc.texts, [key]: e.target.value } })} className={FIELD}>
-          <option value="">— Chọn đơn vị, phòng ban —</option>
+          <option value="">— Chọn đơn vị —</option>
           {names.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
@@ -91,7 +91,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
       </Section>
       <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
         {text("leftTop", "Công ty")}
-        {unitPick("leftOrg", "Đơn vị, phòng ban")}
+        {unitPick("leftOrg", "Đơn vị")}
         {text("rightTop", "Quốc hiệu")}
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
