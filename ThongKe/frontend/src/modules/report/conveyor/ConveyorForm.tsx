@@ -73,8 +73,8 @@ export default function ConveyorForm({ doc, edit, hasData, extra }: { doc: Conve
         {text("attach", "Đính kèm biên bản", "(Đính kèm biên bản số: ....../BB-TCS-KT ngày ...../...../2026)")}
       </Section>
       <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
-        {text("leftTop", "Cơ quan chủ quản")}
-        {text("leftOrg", "Đơn vị")}
+        {text("leftTop", "Công ty")}
+        {text("leftOrg", "Đơn vị, phòng ban")}
         {text("rightTop", "Quốc hiệu")}
         {text("motto", "Tiêu ngữ")}
         {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}

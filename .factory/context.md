@@ -1578,3 +1578,4 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - 2026-12-14 (tiếp 4) — Báo cáo động: mặc định "Nội dung báo cáo" = "Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng MM-YYYY" (không còn "THÁNG 12 NĂM 2026"); ví dụ cạnh nhãn rút gọn; mục "2. Hàng của bảng" có giải thích + ví dụ. Báo cáo đã lưu không đổi.
 - 2026-12-14 (tiếp 5) — Nhãn "Nơi, ngày lập" đổi thành "Địa chỉ, thời gian lập" (kèm ví dụ) trong ConveyorForm.
 - 2026-12-14 (tiếp 6) — Báo cáo động (DynamicPaper): dòng "Địa chỉ, thời gian lập" cách quốc hiệu/tiêu ngữ 1 dòng (mt-1 → mt-5). Các tờ khác không đổi.
+- 2026-12-14 (tiếp 7) — Nhãn đầu trang: "Cơ quan chủ quản" → "Công ty", "Đơn vị" → "Đơn vị, phòng ban" (ConveyorForm).
