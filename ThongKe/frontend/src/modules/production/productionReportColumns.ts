@@ -123,13 +123,13 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("totalM3", "Tổng m3", 3, "AL"),
   n("totalTon", "Tổng KLVC (tấn)", 3, "AM"),
   n("totalTkm", "Tổng Tkm", 4, "AN"),
-  // CĐBQ (Cung độ bình quân, km) = Tổng Tkm ÷ Tổng KLVC (tấn) — chủ dự án 2026-12-14. Dòng nhóm tính lại từ TỔNG (không cộng các CĐBQ con).
+  // CĐBQ = Tổng Tkm ÷ Tổng KLVC (tấn) — chủ dự án 2026-12-14. Dòng nhóm tính lại từ TỔNG (không cộng các CĐBQ con).
   {
     key: "avgDistanceKm",
-    label: "CĐBQ (Cung độ bình quân, km)",
+    label: "CĐBQ",
     numeric: true,
     scale: 3,
-    width: wOf("CĐBQ (Cung độ bình quân, km)"),
+    width: wOf("CĐBQ"),
     value: (r) => avgDistance(r.totalTkm, r.totalTon),
   },
   // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
