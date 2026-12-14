@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPivot, cleanPivot, fetchMeasures, DEFAULT_PIVOT, TRUNCATED, type PivotFields, type PivotLine } from "@/modules/report/conveyor/dynamicLogic";
+import { buildPivot, cleanPivot, fetchMeasures, periodRequest, DEFAULT_PIVOT, TRUNCATED, type PivotFields, type PivotLine } from "@/modules/report/conveyor/dynamicLogic";
 
 const FIELDS: PivotFields = {
   dims: [{ id: "excavator", label: "Máy xúc" }, { id: "cargoType", label: "Chủng loại hàng" }],
@@ -45,7 +45,9 @@ describe("buildPivot", () => {
   it("ghi các bộ lọc đang bật và nhận biết bảng bị cắt bớt", () => {
     const t = buildPivot([...lines, { keys: [TRUNCATED], values: [] }], CFG, FIELDS);
     expect(t.filterLines).toEqual(["Chủng loại hàng: Than, Đất"]);
-    expect(buildPivot(lines, { ...CFG, filters: { cargoType: [], excavator: ["M1"] } }, FIELDS).filterLines).toEqual(["Chủng loại hàng: Tất cả", "Máy xúc: M1"]);
+    // trường nằm trong "Dữ liệu" (hàng) mà chưa chọn giá trị = Tất cả → không cần ghi dòng lọc; trường lọc riêng chưa chọn giá trị thì ghi "Tất cả"
+    expect(buildPivot(lines, { ...CFG, filters: { cargoType: [], excavator: ["M1"] } }, FIELDS).filterLines).toEqual(["Máy xúc: M1"]);
+    expect(buildPivot(lines, { ...CFG, rows: ["excavator"], filters: { cargoType: [] } }, FIELDS).filterLines).toEqual(["Chủng loại hàng: Tất cả"]);
     expect(t.truncated).toBe(true);
     expect(t.rows.at(-1)!.values).toEqual([6, 55]);
   });
@@ -99,5 +101,21 @@ describe("cột tỉ số CĐBQ", () => {
   it("tấn = 0 thì để trống", () => {
     const t = buildPivot([{ keys: ["Đất"], values: [null, 0, 0] }], cfg, null);
     expect(t.rows[0].values[0]).toBeNull();
+  });
+});
+
+describe("nhiều tháng", () => {
+  it("cleanPivot giữ các tháng hợp lệ, sắp xếp, bỏ trùng", () => {
+    expect(cleanPivot({ rows: [], measures: [], months: [12, 10, 10, 13, 0, 11] }).months).toEqual([10, 11, 12]);
+    expect(cleanPivot({ rows: [], measures: [] }).months).toBeUndefined();
+  });
+  it("periodRequest: không chọn = đúng tháng đang xem; chọn nhiều = từ tháng nhỏ nhất tới cuối tháng lớn nhất + lọc đúng các tháng", () => {
+    expect(periodRequest(2026, 12)).toEqual({ from: "2026-12-01", to: "2026-12-31", monthFilter: {} });
+    expect(periodRequest(2026, 12, [10, 12])).toEqual({ from: "2026-10-01", to: "2026-12-31", monthFilter: { month: ["10", "12"] } });
+    expect(periodRequest(2026, 2, [2])).toEqual({ from: "2026-02-01", to: "2026-02-28", monthFilter: {} });
+  });
+  it("báo cáo ghi dòng Tháng khi gộp nhiều tháng", () => {
+    const t = buildPivot([], { ...CFG, filters: {}, months: [10, 11] }, FIELDS);
+    expect(t.filterLines).toEqual(["Tháng: 10, 11"]);
   });
 });

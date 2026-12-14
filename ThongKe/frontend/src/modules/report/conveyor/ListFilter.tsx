@@ -10,7 +10,7 @@ export interface FilterOption {
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
 
 /** Bộ lọc nhiều lựa chọn: tick/bỏ tick từng giá trị; giá trị bị bỏ tick không vào bảng, tổng và file Excel. */
-export default function ListFilter({ title, options, hidden, onChange, hint }: { title: string; options: FilterOption[]; hidden: string[]; onChange: (hidden: string[]) => void; hint?: string }) {
+export default function ListFilter({ title, options, hidden, onChange, hint, compact, alignRight }: { title: string; options: FilterOption[]; hidden: string[]; onChange: (hidden: string[]) => void; hint?: string; /** nút gọn "Tất cả" / "3/28" (dùng trong khung hẹp) */ compact?: boolean; /** hộp chọn mở về bên trái nút */ alignRight?: boolean }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -43,13 +43,13 @@ export default function ListFilter({ title, options, hidden, onChange, hint }: {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm font-medium shadow-sm ${filtered ? "border-blue-400 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+        className={`flex items-center gap-1.5 rounded-md border font-medium shadow-sm ${compact ? "h-7 px-2 text-xs" : "h-8 px-2.5 text-sm"} ${filtered ? "border-blue-400 bg-blue-50 text-blue-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
         title={hint ?? `Chọn ${title.toLowerCase()} hiển thị trong bảng`}
       >
-        <Filter className="h-4 w-4" /> {title} ({shown}/{options.length})
+        <Filter className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} /> {compact ? (filtered ? `${shown}/${options.length}` : "Tất cả") : `${title} (${shown}/${options.length})`}
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+        <div className={`absolute top-full z-30 mt-1 w-72 rounded-lg border border-slate-200 bg-white p-2 shadow-lg ${alignRight ? "right-0" : "left-0"}`}>
           <label className="mb-1 flex h-8 items-center gap-2 rounded-md border border-slate-200 px-2 text-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100">
             <Search className="h-4 w-4 shrink-0 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm kiếm…" className="w-full bg-transparent outline-none placeholder:text-slate-400" autoFocus />

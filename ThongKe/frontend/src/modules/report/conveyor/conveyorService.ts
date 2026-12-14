@@ -4,7 +4,7 @@ import type { OutRow } from "./outLogic";
 import type { MatrixRow } from "./matrixLogic";
 import type { PivotRow } from "./pivotLogic";
 import type { TargetRow } from "./chiTieuLogic";
-import { fetchMeasures, type PivotConfig, type PivotFields, type PivotLine } from "./dynamicLogic";
+import { fetchMeasures, periodRequest, type PivotConfig, type PivotFields, type PivotLine } from "./dynamicLogic";
 
 const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const BASE = "/report-documents";
@@ -161,16 +161,14 @@ export const conveyorService = {
   dynamicFields: async (): Promise<PivotFields> => unwrap<PivotFields>(await api.get(`${BASE}/pivot/fields`)),
   /** Báo cáo động: bảng đã gom ở máy chủ; dòng cuối có khoá "__TRUNCATED__" khi bị cắt bớt */
   dynamicRows: async (year: number, month: number, cfg: PivotConfig): Promise<PivotLine[]> => {
-    const last = new Date(year, month, 0).getDate();
-    const mm = String(month).padStart(2, "0");
-    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, rows: cfg.rows, filters: cfg.filters, measures: fetchMeasures(cfg) }));
+    const p = periodRequest(year, month, cfg.months);
+    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: p.from, to: p.to, rows: cfg.rows, filters: { ...cfg.filters, ...p.monthFilter }, measures: fetchMeasures(cfg) }));
     return r.truncated ? [...r.lines, { keys: ["__TRUNCATED__"], values: [] }] : r.lines;
   },
   /** Giá trị của một trường lọc, thu hẹp theo các bộ lọc KHÁC đang chọn */
-  dynamicValues: async (year: number, month: number, dim: string, filters: Record<string, string[]> = {}): Promise<string[]> => {
-    const last = new Date(year, month, 0).getDate();
-    const mm = String(month).padStart(2, "0");
-    return unwrap<string[]>(await api.post(`${BASE}/pivot/values`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, dim, filters })) ?? [];
+  dynamicValues: async (year: number, month: number, dim: string, filters: Record<string, string[]> = {}, months?: number[]): Promise<string[]> => {
+    const p = periodRequest(year, month, months);
+    return unwrap<string[]>(await api.post(`${BASE}/pivot/values`, { from: p.from, to: p.to, dim, filters: { ...filters, ...p.monthFilter } })) ?? [];
   },
   /** Đơn vị (phòng ban) để chọn gom vào cột của báo cáo chỉ tiêu */
   targetUnits: async (): Promise<{ code: string; name: string }[]> => unwrap<{ code: string; name: string }[]>(await api.get(`${BASE}/chi-tieu/units`)) ?? [],

@@ -27,6 +27,8 @@ export interface PivotConfig {
   filters: Record<string, string[]>;
   /** cột số, theo thứ tự */
   measures: string[];
+  /** các tháng (1–12) của NĂM đang xem được gộp vào báo cáo; trống = chỉ tháng đang xem */
+  months?: number[];
 }
 /** Một dòng máy chủ trả về: giá trị các trường hàng + các cột số (theo thứ tự yêu cầu). */
 export interface PivotLine {
@@ -62,7 +64,18 @@ export function cleanPivot(raw: unknown): PivotConfig {
   const uniq = (l: string[]) => [...new Set(l)];
   const filters: Record<string, string[]> = {};
   if (r.filters && typeof r.filters === "object") for (const [k, v] of Object.entries(r.filters)) if (Array.isArray(v)) filters[k] = strs(v);
-  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)) };
+  const months = Array.isArray(r.months) ? [...new Set(r.months.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a, b) => a - b) : [];
+  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}) };
+}
+
+/** Khoảng ngày + bộ lọc tháng gửi máy chủ: không chọn tháng nào = chỉ tháng đang xem; chọn nhiều tháng = từ đầu tháng nhỏ nhất tới cuối tháng lớn nhất, lọc đúng các tháng đã chọn. */
+export function periodRequest(year: number, month: number, months?: number[]): { from: string; to: string; monthFilter: Record<string, string[]> } {
+  const ms = months && months.length ? months : [month];
+  const first = Math.min(...ms);
+  const last = Math.max(...ms);
+  const mm = (n: number) => String(n).padStart(2, "0");
+  const lastDay = new Date(year, last, 0).getDate();
+  return { from: `${year}-${mm(first)}-01`, to: `${year}-${mm(last)}-${mm(lastDay)}`, monthFilter: months && months.length > 1 ? { month: ms.map(String) } : {} };
 }
 
 export const defaultDynamicDoc = (year: number, month: number): ConveyorDoc => ({
@@ -150,7 +163,8 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
   }
 
   // mọi trường lọc đều hiện lên báo cáo; chưa chọn giá trị = "Tất cả"
-  const filterLines = Object.entries(cfg.filters).map(([k, v]) => `${dimLabel(k)}: ${v.length ? v.map((x) => x || "(trống)").join(", ") : "Tất cả"}`);
+  const monthLine = cfg.months && cfg.months.length > 1 ? [`Tháng: ${cfg.months.join(", ")}`] : [];
+  const filterLines = monthLine.concat(Object.entries(cfg.filters).filter(([k, v]) => v.length > 0 || !cfg.rows.includes(k)).map(([k, v]) => `${dimLabel(k)}: ${v.length ? v.map((x) => x || "(trống)").join(", ") : "Tất cả"}`));
   return { heads: cfg.rows.map(dimLabel), measures, rows: out, filterLines, truncated };
 }
 
