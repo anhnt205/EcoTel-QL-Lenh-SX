@@ -3,6 +3,7 @@ const http = require('http');
 
 jest.mock('../models/Order', () => ({ find: jest.fn() }));
 jest.mock('../models/ShiftReport', () => ({ find: jest.fn() }));
+jest.mock('../models/Report', () => ({ find: jest.fn() }));
 
 const lay = (app, path, headers = {}) =>
   new Promise((resolve, reject) => {
@@ -51,6 +52,7 @@ describe('/api/qlts/ca: khóa dịch vụ', () => {
     const chain = (v) => { const c = { populate: () => c, sort: () => c, lean: () => Promise.resolve(v) }; return c; };
     Order.find.mockReturnValue(chain([]));
     ShiftReport.find.mockReturnValue(chain([]));
+    require('../models/Report').find.mockReturnValue({ select: () => chain([]) });
     const r = await lay(app, '/api/qlts/ca?tuNgay=2026-12-01&denNgay=2026-12-02', h);
     expect(r.status).toBe(200);
     expect(r.body.data).toEqual([]);
