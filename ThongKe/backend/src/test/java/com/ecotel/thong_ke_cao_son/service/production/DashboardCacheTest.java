@@ -7,7 +7,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -29,13 +31,40 @@ class DashboardCacheTest {
     @Test
     void sameRangeIsBuiltOnceUntilDataChanges() {
         var d1 = dash("a");
-        var d2 = dash("b");
-        when(service.transportDashboard(any(), any())).thenReturn(d1, d2);
+        when(service.transportDashboard(any(), any())).thenReturn(d1);
         assertSame(d1, cache.get(A, B));
         assertSame(d1, cache.get(A, B));
         verify(service, times(1)).transportDashboard(A, B);
+    }
+
+    /** Dữ liệu đổi → trả NGAY bản cũ (stale) và dựng lại ngầm; lượt sau nhận số mới. */
+    @Test
+    void dataChangeServesStaleAtOnceThenRefreshesInBackground() throws Exception {
+        var d1 = dash("a");
+        var d2 = dash("b");
+        when(service.transportDashboard(any(), any())).thenReturn(d1, d2);
+        assertSame(d1, cache.get(A, B));
         tracker.invalidate(); // dữ liệu đổi
-        assertSame(d2, cache.get(A, B));
+        var stale = cache.get(A, B);
+        assertTrue(stale.stale());
+        assertEquals("a", stale.fromDate());
+        QuickProductionService.Dashboard fresh = null;
+        for (int i = 0; i < 100 && (fresh == null || fresh.stale()); i++) {
+            Thread.sleep(20);
+            fresh = cache.get(A, B);
+        }
+        assertEquals("b", fresh.fromDate());
+        assertFalse(fresh.stale());
+        verify(service, times(2)).transportDashboard(A, B);
+    }
+
+    @Test
+    void dataChangeBuildsOnlyOnceEvenWithManyRequests() throws Exception {
+        when(service.transportDashboard(any(), any())).thenAnswer(i -> dash("x"));
+        cache.get(A, B);
+        tracker.invalidate();
+        for (int i = 0; i < 5; i++) cache.get(A, B);
+        Thread.sleep(300);
         verify(service, times(2)).transportDashboard(A, B);
     }
 

@@ -256,7 +256,7 @@ export const productionService = {
     unwrap(await api.get("/production/results/by-date", { params: { fromDate, toDate } })) ?? [],
 
   /** Dashboard (2026-12-08): Sản lượng nhanh — Vận tải cộng sẵn theo ngày/ca/đơn vị/chủng loại xe (máy chủ, ≤ 93 ngày). */
-  quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number }> =>
+  quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number; stale?: boolean }> =>
     unwrap(await api.get("/production/quick-transport", { params: { fromDate, toDate } })) ?? { rows: [], failedTrips: 0 },
 
   coefficients: async (periodId: number): Promise<SurveyCoefficientRow[]> =>

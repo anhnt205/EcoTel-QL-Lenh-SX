@@ -119,6 +119,8 @@ export default function ProductionDashboardPage() {
     enabled: !!from && !!to && from <= to,
     staleTime: 60_000,
     placeholderData: (prev) => prev,
+    // máy chủ trả tạm số cũ (đang dựng lại ngầm sau khi có người nhập liệu) → hỏi lại sau vài giây để lấy số mới
+    refetchInterval: (q) => (q.state.data?.stale ? 3000 : false),
   });
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const errorText = isError

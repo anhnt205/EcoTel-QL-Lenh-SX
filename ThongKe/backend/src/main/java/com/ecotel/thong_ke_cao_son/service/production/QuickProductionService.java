@@ -141,7 +141,16 @@ public class QuickProductionService {
                           BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
                           BigDecimal vtTkm, BigDecimal ktFuelDat, BigDecimal ktM3Fuel) {}
 
-    public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {}
+    /** {@code stale} = bản cũ trả tạm trong lúc dựng lại ngầm (DashboardCache) — trình duyệt tự hỏi lại sau vài giây. */
+    public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate, boolean stale) {
+        public Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {
+            this(rows, failedTrips, fromDate, toDate, false);
+        }
+
+        public Dashboard asStale() {
+            return new Dashboard(rows, failedTrips, fromDate, toDate, true);
+        }
+    }
 
     public Dashboard transportDashboard(LocalDate from, LocalDate to) {
         long t0 = System.nanoTime();
