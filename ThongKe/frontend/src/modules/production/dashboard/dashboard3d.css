@@ -173,6 +173,29 @@
   box-shadow: 0 3px 10px color-mix(in srgb, var(--c) 45%, transparent);
 }
 
+/* ── Vừa MỘT màn hình, co theo cỡ cửa sổ (2026-12-15, chủ dự án: "hiện sao cho vào 1 page, có responsive") ──
+   Chiều cao khung = phần cửa sổ còn lại dưới thanh menu (--tkd-h, đo bằng JS). Màn rộng ≥1024: không cuộn — bảng co dòng, biểu đồ lấy
+   phần còn lại, kim cương thu nhỏ. data-fit: md đầy đủ · sm thẻ/ô nhập gọn hơn · xs bỏ 8 thẻ (bảng sản lượng đã có đủ số, bấm dòng
+   để chọn) · scroll (<480px) để cuộn bình thường. Màn hẹp <1024: xếp dọc, cuộn. */
+@media (min-width: 1024px) {
+  .tkd-root.tkd-fit:not([data-fit="scroll"]) {
+    height: var(--tkd-h, 100dvh);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .tkd-root[data-fit="scroll"] .tkd-main { min-height: 560px; }
+  .tkd-root[data-fit="xs"] .tkd-tiles { display: none; }
+  .tkd-root[data-fit="xs"] .tkd-select,
+  .tkd-root[data-fit="xs"] .tkd-input,
+  .tkd-root[data-fit="xs"] .tkd-toggle,
+  .tkd-root[data-fit="sm"] .tkd-select,
+  .tkd-root[data-fit="sm"] .tkd-input,
+  .tkd-root[data-fit="sm"] .tkd-toggle { height: 30px; }
+  .tkd-root[data-fit="sm"] .tkd-tile { padding: 6px 12px; }
+  .tkd-root[data-fit="sm"] .tkd-row,
+  .tkd-root[data-fit="xs"] .tkd-row { font-size: 12px; }
+}
+
 /* ── Tấm 3D chứa bảng sản lượng (nghiêng như tấm "CLAUDE CODE" trong ảnh mẫu) ── */
 .tkd-tilt-wrap {
   perspective: 1400px;

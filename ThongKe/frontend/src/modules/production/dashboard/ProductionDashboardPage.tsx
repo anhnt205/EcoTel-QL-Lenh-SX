@@ -62,7 +62,32 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+/** Chiều cao còn lại của cửa sổ tính từ mép trên của khung (trừ thanh menu / đầu trang của ứng dụng) — để khung vừa ĐÚNG một màn hình dù được đặt ở đâu. */
+function useFitHeight(ref: React.RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const apply = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const h = Math.max(0, Math.floor(window.innerHeight - top));
+      el.style.setProperty("--tkd-h", `${h}px`);
+      // cỡ khung còn lại: scroll = quá thấp, cuộn bình thường · xs = bỏ 8 thẻ (bảng đã có đủ số) · sm = thẻ gọn · md = đầy đủ
+      el.dataset.fit = h < 480 ? "scroll" : h < 640 ? "xs" : h < 760 ? "sm" : "md";
+    };
+    apply();
+    window.addEventListener("resize", apply);
+    const ro = new ResizeObserver(apply);
+    ro.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", apply);
+      ro.disconnect();
+    };
+  }, [ref]);
+}
+
 export default function ProductionDashboardPage() {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useFitHeight(rootRef);
   const [dark, setDark] = useState(loadDark);
   const toggleTheme = () => {
     setDark((d) => {
@@ -132,9 +157,10 @@ export default function ProductionDashboardPage() {
   return (
     // màn rộng: đúng MỘT màn hình (100dvh), không cuộn; chế độ tối thêm "dark" để ô chọn/nút dùng sẵn kiểu tối
     <div
+      ref={rootRef}
       aria-busy={isFetching}
       className={cn(
-        "tkd-root p-3 md:p-4 flex flex-col gap-3 lg:gap-2 min-h-screen lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden overflow-x-hidden",
+        "tkd-root tkd-fit p-3 md:p-4 flex flex-col gap-3 lg:gap-2 min-h-screen overflow-x-hidden",
         dark && "is-dark dark",
         isFetching && "tkd-loading",
       )}
@@ -186,19 +212,19 @@ export default function ProductionDashboardPage() {
       </section>
 
       {/* ── 8 thẻ gọn có màu, chia 2 nhóm Vận tải / Khai thác (2026-12-10) ─────────────────────────────────── */}
-      <div className="grid grid-cols-1 2xl:grid-cols-2 gap-3 shrink-0">
+      <div className="tkd-tiles grid grid-cols-1 xl:grid-cols-2 gap-2 lg:gap-3 shrink-0">
         {(["Vận tải", "Khai thác"] as const).map((g) => {
           const GroupIcon = g === "Vận tải" ? Truck : Pickaxe;
           const accent = g === "Vận tải" ? "#2a78d6" : "#1baf7a";
           return (
           // nhóm CHA: khung riêng có tiêu đề to (2026-12-10, chủ dự án: "chia nhóm thêm chữ Vận tải, Khai thác dạng group parent cho rõ ràng")
-          <section key={g} aria-label={g} className="tkd-panel flex flex-col gap-2 p-3" style={{ borderTop: `3px solid ${accent}` }}>
+          <section key={g} aria-label={g} className="tkd-panel flex flex-col gap-1.5 px-3 py-2" style={{ borderTop: `3px solid ${accent}` }}>
             <div className="flex items-center gap-2">
               <span className="inline-grid h-6 w-6 place-items-center rounded-md text-white" style={{ background: accent }}><GroupIcon className="h-3.5 w-3.5" /></span>
               <h2 className="text-sm font-extrabold uppercase tracking-[0.14em] tkd-ink">{g}</h2>
               <span className="text-[11px] tkd-ink3">{g === "Vận tải" ? "theo bảng Nhập liệu Vận tải" : "theo bảng Nhập liệu Khai thác"}</span>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2 lg:gap-3">
               {summary.filter((s) => s.metric.group === g).map((s) => {
                 const Icon = METRIC_STYLE[s.metric.key].icon;
                 const active = s.metric.key === metric.key;
@@ -215,8 +241,8 @@ export default function ProductionDashboardPage() {
                       <span className="tkd-tile-icon"><Icon className="h-4 w-4" /></span>
                       <span className="text-[11px] font-semibold uppercase tracking-wide tkd-ink2 truncate">{s.metric.short}</span>
                     </div>
-                    <div className="mt-1.5 flex items-baseline gap-1 min-w-0">
-                      <span className="text-xl font-bold tabular-nums tkd-ink truncate">{formatNumber(s.total, s.metric.scale)}</span>
+                    <div className="mt-1 flex items-baseline gap-1 min-w-0">
+                      <span className="text-lg 2xl:text-xl font-bold tabular-nums tkd-ink truncate">{formatNumber(s.total, s.metric.scale)}</span>
                       <span className="text-xs tkd-ink3 shrink-0">{s.metric.unit}</span>
                     </div>
                   </button>
@@ -239,11 +265,11 @@ export default function ProductionDashboardPage() {
         totalTrips={totalTrips}
         rowCount={shown.length}
         chart={
-          <div className="tkd-panel p-3 flex flex-col min-h-[220px] lg:min-h-0 lg:flex-1">
+          <div className="tkd-panel p-3 flex flex-col min-h-[220px] lg:min-h-[96px] lg:flex-1 lg:basis-0">
             <div className="tkd-kicker !text-[10px] mb-1 truncate">
               ◆ LŨY KẾ · {metric.label} ({metric.unit}) · {byShift ? `theo ca, ngày ${rangeLabel}` : `${monthly ? "theo tháng" : "theo ngày"}, ${rangeLabel}`}
             </div>
-            <div className="flex-1 min-h-[180px] lg:min-h-[96px]">
+            <div className="flex-1 min-h-[180px] lg:min-h-0">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={series} margin={{ top: 6, right: 10, left: 4, bottom: 0 }}>
                   <defs>
@@ -300,7 +326,7 @@ const AT = (Math.atan(APO / HT) * 180) / Math.PI;
 const AB = (Math.atan(APO / HB) * 180) / Math.PI;
 const FACE_LIGHT = [1.12, 0.95, 0.8, 0.7, 0.82, 1];
 
-function Crystal() {
+function Crystal({ zoom = 1 }: { zoom?: number }) {
   const ks = Array.from({ length: N }, (_, k) => k);
   // đỉnh: chóp trên, chóp dưới, 6 góc đáy (góc nằm giữa hai mặt kề nhau)
   const nodes: [number, number, number][] = [
@@ -312,7 +338,7 @@ function Crystal() {
     }),
   ];
   return (
-    <div className="tkd-crystal-wrap" aria-hidden="true">
+    <div className="tkd-crystal-wrap" aria-hidden="true" style={{ transform: `scale(${zoom})`, transformOrigin: "50% 56%" }}>
       <div className="tkd-orbit tkd-orbit-a" />
       <div className="tkd-orbit tkd-orbit-b" />
       <div className="tkd-crystal">
@@ -387,6 +413,8 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
   const stageRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [geo, setGeo] = useState<{ w: number; h: number; ax: number; ay: number; ends: { x: number; y: number }[] } | null>(null);
+  // kim cương thu nhỏ theo khung (màn thấp / hẹp) để không bị cắt hay đè lên thẻ phía trên
+  const [zoom, setZoom] = useState(1);
 
   useLayoutEffect(() => {
     const wrap = wrapRef.current;
@@ -401,6 +429,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
       });
       // chỉ vẽ đường khi tấm bảng nằm BÊN TRÁI kim cương (màn hình hẹp: xếp dọc → không vẽ)
       const side = ends.length > 0 && ends[0].x < sr.left - wr.left + 4;
+      setZoom(Math.max(0.42, Math.min(1, ((0.56 * sr.height - 24) / 212) * 0.97, (0.44 * sr.height) / 190, sr.width / 500)));
       const cx = sr.left - wr.left + sr.width / 2;
       const cy = sr.top - wr.top + sr.height * 0.56; // = top của .tkd-crystal (dashboard3d.css)
       setGeo(side ? { w: wr.width, h: wr.height, ax: cx - 78, ay: cy - 10, ends } : null);
@@ -408,6 +437,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(wrap);
+    ro.observe(stage);
     // tấm bảng nghiêng có hiệu ứng chuyển (transition) → đo lại khi chuyển xong
     wrap.addEventListener("transitionend", measure);
     return () => {
@@ -422,18 +452,18 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
   return (
     <section
       ref={wrapRef}
-      className="relative grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,7fr)_minmax(320px,4fr)] gap-4 lg:flex-1 lg:min-h-0"
+      className="tkd-main relative grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,7fr)_minmax(280px,4fr)] gap-4 lg:flex-1 lg:min-h-0"
     >
-      <div className="flex flex-col gap-3 min-w-0 lg:min-h-0">
-        <div className="tkd-tilt-wrap min-w-0 relative z-[1] shrink-0">
-          <div className="tkd-tilt">
-            <div className="tkd-panel overflow-hidden">
+      <div className="flex flex-col gap-3 lg:gap-2 min-w-0 lg:min-h-0">
+        <div className="tkd-tilt-wrap min-w-0 relative z-[1] shrink-0 lg:shrink lg:min-h-0 lg:flex lg:flex-col">
+          <div className="tkd-tilt lg:flex-1 lg:min-h-0">
+            <div className="tkd-panel overflow-hidden lg:h-full lg:flex lg:flex-col">
               <div className="tkd-window-bar !py-1.5">
                 <span className="tkd-kicker !text-[10px]">◆ SẢN LƯỢNG · {rangeLabel}</span>
                 <span className="tkd-kicker !text-[10px] tkd-ink3">bấm dòng → biểu đồ</span>
               </div>
-              <div className="px-3 py-2 overflow-x-auto">
-                <div className="min-w-[420px]">
+              <div className="px-3 py-2 overflow-x-auto lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
+                <div className="min-w-[420px] lg:flex-1 lg:min-h-0 lg:flex lg:flex-col">
                   <div className="grid text-[11px] tkd-ink3 px-3 pb-1" style={{ gridTemplateColumns: cols }}>
                     <span>&gt; Chỉ tiêu</span>
                     {shifts.map((s) => (
@@ -441,7 +471,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
                     ))}
                     <span className="text-right">Tổng</span>
                   </div>
-                  <div className="space-y-1" role="radiogroup" aria-label="Chọn chỉ tiêu cho biểu đồ">
+                  <div className="space-y-1 lg:space-y-0 lg:gap-1 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col" role="radiogroup" aria-label="Chọn chỉ tiêu cho biểu đồ">
                     {summary.map((s, i) => {
                       const active = s.metric.key === metricKey;
                       return (
@@ -455,7 +485,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
                           tabIndex={0}
                           onClick={() => onPick(s.metric.key)}
                           onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onPick(s.metric.key)}
-                          className={cn("tkd-row grid items-center px-3 py-1.5 cursor-pointer", active && "is-active")}
+                          className={cn("tkd-row grid items-center px-3 py-1.5 lg:py-0.5 lg:flex-[1_1_34px] lg:min-h-[22px] cursor-pointer", active && "is-active")}
                           style={{ gridTemplateColumns: cols, "--c": colorOf(s.metric.key) } as React.CSSProperties}
                         >
                           <span className="flex items-center gap-2 min-w-0">
@@ -480,7 +510,7 @@ function CrystalStage({ summary, shifts, metricKey, onPick, rangeLabel, colorOf,
       </div>
 
       <div ref={stageRef} className="tkd-stage min-h-[420px] lg:min-h-0">
-        <Crystal />
+        <Crystal zoom={zoom} />
         <span className="tkd-tag" style={{ left: "6%", top: "6%" }}>moong-cao-son</span>
         <span className="tkd-tag" style={{ right: "2%", top: "26%" }}>
           {formatNumber(totalTrips, 0)} chuyến{rowCount ? "" : " · chưa có số liệu"}
