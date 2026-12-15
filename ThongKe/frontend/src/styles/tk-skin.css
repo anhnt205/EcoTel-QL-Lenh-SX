@@ -45,8 +45,15 @@
   background: #fff;
 }
 .tk-skin [data-slot="table"] { font-size: 13px !important; border-collapse: separate !important; border-spacing: 0; }
-.tk-skin [data-slot="table-header"], .tk-skin [data-slot="table-header"] [data-slot="table-row"] {
+/* 2026-12-15 (chủ dự án: "bị tách 2 màu"): chỉ THEAD tô nền chuyển màu; các hàng tiêu đề bên trong để trong suốt. Trước đây cả thead lẫn
+   từng hàng đều tô → bảng 2 tầng tiêu đề (nhóm + cột con) bị mỗi hàng chạy lại chuyển màu từ đầu, hiện vạch tách 2 màu ngang tiêu đề. */
+.tk-skin [data-slot="table-header"] {
   background: linear-gradient(180deg, #0860d9, #064caf) !important;
+  border-color: #3a83e3 !important;
+  color: #fff !important;
+}
+.tk-skin [data-slot="table-header"] [data-slot="table-row"] {
+  background: transparent !important;
   border-color: #3a83e3 !important;
   color: #fff !important;
 }
