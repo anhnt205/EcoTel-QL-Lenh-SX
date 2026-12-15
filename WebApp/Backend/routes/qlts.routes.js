@@ -2,6 +2,7 @@ const express = require("express");
 const crypto = require("crypto");
 const Order = require("../models/Order");
 const ShiftReport = require("../models/ShiftReport");
+const Report = require("../models/Report");
 const { STATUS_ORDER } = require("../config/config");
 const Device = require("../models/Device");
 const { dungDong, docKhoangNgay } = require("../services/qltsCa");
@@ -100,7 +101,11 @@ router.get("/ca", async (req, res) => {
       const reports = await ShiftReport.find({ orderId: { $in: orders.map((o) => o._id) } })
         .populate("vehicleSummaries.vehicle", "code name vehicleNumber externalTaiSanId")
         .lean();
-      for (const dong of dungDong(orders, reports)) data.push(dong);
+      // Chuyến của các lệnh trong ngày → sản lượng (tấn, m3, số chuyến) theo máy
+      const chuyen = await Report.find({ orderId: { $in: orders.map((o) => o._id) } })
+        .select("orderId device excavator quantity totalTon totalCubicMeter")
+        .lean();
+      for (const dong of dungDong(orders, reports, chuyen)) data.push(dong);
     }
     res.status(200).send({ status: "success", data });
   } catch (err) {

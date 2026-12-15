@@ -21,11 +21,34 @@ function docKhoangNgay(tuNgay, denNgay, maxNgay = 62) {
 }
 
 /**
+ * Sản lượng của MỘT máy trong MỘT lệnh = cộng các chuyến mà máy đó là xe (device) hoặc máy xúc (excavator): tấn, m3 và số chuyến
+ * (quantity = số chuyến của dòng; thiếu thì tính 1 dòng = 1 chuyến). Không có chuyến nào của máy → cả ba là null (khác với 0).
+ */
+function sanLuongMay(ds, idMay) {
+  const kq = { tan: null, khoi: null, chuyen: null };
+  for (const c of ds || []) {
+    if (idOf(c.device) !== idMay && idOf(c.excavator) !== idMay) continue;
+    kq.tan = (kq.tan || 0) + (num(c.totalTon) || 0);
+    kq.khoi = (kq.khoi || 0) + (num(c.totalCubicMeter) || 0);
+    kq.chuyen = (kq.chuyen || 0) + (num(c.quantity) ?? 1);
+  }
+  const lam = (x) => (x === null ? null : Math.round(x * 100) / 100);
+  return { tan: lam(kq.tan), khoi: lam(kq.khoi), chuyen: lam(kq.chuyen) };
+}
+
+/**
  * @param orders  Order đã populate: shift, assignedTo, device, assignedVehicles (mỗi thiết bị populate sẵn)
  * @param reports ShiftReport (vehicleSummaries.vehicle đã populate)
+ * @param chuyen  Report (chuyến) của các lệnh — để tính sản lượng thực hiện theo máy; bỏ trống thì sản lượng là null
  */
-function dungDong(orders, reports) {
+function dungDong(orders, reports, chuyen = []) {
   const baoCaoTheoLenh = new Map(reports.map((r) => [String(r.orderId), r]));
+  const chuyenTheoLenh = new Map();
+  for (const c of chuyen || []) {
+    const k = String(c.orderId);
+    if (!chuyenTheoLenh.has(k)) chuyenTheoLenh.set(k, []);
+    chuyenTheoLenh.get(k).push(c);
+  }
   const kq = [];
   for (const o of orders) {
     const bc = baoCaoTheoLenh.get(String(o._id));
@@ -46,6 +69,7 @@ function dungDong(orders, reports) {
     for (const [id, d] of thietBi) {
       const v = soLieu.get(id);
       const coSoLieu = !!v;
+      const sl = sanLuongMay(chuyenTheoLenh.get(String(o._id)), id);
       kq.push({
         maLenh: String(o._id),
         maDong: `${o._id}:${id}`,
@@ -70,6 +94,9 @@ function dungDong(orders, reports) {
         gioChay: coSoLieu ? num(v.travelHours) : null,
         gioSua: coSoLieu ? num(v.repairHours) : null,
         kmDi: coSoLieu ? num(v.distanceKm) : null,
+        sanLuongTan: sl.tan,
+        sanLuongKhoi: sl.khoi,
+        soChuyen: sl.chuyen,
         ghiChu: coSoLieu && v.note ? String(v.note) : null,
       });
     }
@@ -77,4 +104,4 @@ function dungDong(orders, reports) {
   return kq;
 }
 
-module.exports = { dungDong, docKhoangNgay, ngayCuaLenh };
+module.exports = { dungDong, docKhoangNgay, ngayCuaLenh, sanLuongMay };

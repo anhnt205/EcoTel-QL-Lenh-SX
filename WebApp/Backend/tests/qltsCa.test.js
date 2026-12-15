@@ -1,4 +1,4 @@
-const { dungDong, docKhoangNgay, ngayCuaLenh } = require('../services/qltsCa');
+const { dungDong, docKhoangNgay, ngayCuaLenh, sanLuongMay } = require('../services/qltsCa');
 
 const dev = (id, extra = {}) => ({ _id: id, code: `M-${id}`, name: `Máy ${id}`, vehicleNumber: `51-${id}`, externalTaiSanId: `TS${id}`, ...extra });
 
@@ -41,5 +41,23 @@ describe('qltsCa: dữ liệu ca/nhiên liệu cho Quản lý tài sản', () =>
     expect(d.nhienLieuNhan).toBeNull();
     expect(d.gioChay).toBe(0);
     expect(d.nguoiVanHanh).toBeNull();
+  });
+
+  test('sản lượng theo máy: cộng chuyến mà máy là xe hoặc máy xúc; không có chuyến thì null', () => {
+    const chuyen = [
+      { orderId: 'L3', device: dev('1'), excavator: dev('7'), quantity: 4, totalTon: 100.5, totalCubicMeter: 60 },
+      { orderId: 'L3', device: dev('1'), excavator: dev('7'), quantity: 2, totalTon: 50, totalCubicMeter: 30 },
+      { orderId: 'L3', device: dev('2'), excavator: dev('7'), totalTon: 10 },
+    ];
+    expect(sanLuongMay(chuyen, '1')).toEqual({ tan: 150.5, khoi: 90, chuyen: 6 });
+    expect(sanLuongMay(chuyen, '7')).toEqual({ tan: 160.5, khoi: 90, chuyen: 7 });
+    expect(sanLuongMay(chuyen, '9')).toEqual({ tan: null, khoi: null, chuyen: null });
+    expect(sanLuongMay(undefined, '1')).toEqual({ tan: null, khoi: null, chuyen: null });
+    const o = { _id: 'L3', workingDate: new Date('2026-12-10'), shift: { name: 1 }, status: 'completed', assignedVehicles: [dev('1'), dev('9')] };
+    const kq = dungDong([o], [], chuyen);
+    expect(kq.find((x) => x.thietBi.idTaiSan === 'TS1')).toMatchObject({ sanLuongTan: 150.5, sanLuongKhoi: 90, soChuyen: 6 });
+    expect(kq.find((x) => x.thietBi.idTaiSan === 'TS9')).toMatchObject({ sanLuongTan: null, sanLuongKhoi: null, soChuyen: null });
+    // không truyền chuyến (cách gọi cũ) vẫn chạy, sản lượng null
+    expect(dungDong([o], [])[0].sanLuongTan).toBeNull();
   });
 });
