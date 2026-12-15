@@ -265,7 +265,7 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
 
   const handleExport = async () => {
     // bảng ca: hỏi tải tháng nào rồi tải file mỗi ngày một sheet
-    if (config.sheet) return setPickMonth(true);
+    if (config.sheet?.monthBook) return setPickMonth(true);
     // như Khai thác: tick dòng → chỉ tải các dòng đó; không tick → file trống chỉ có tiêu đề cột
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     setIsExporting(true);

@@ -1,4 +1,5 @@
 import { ROUTES } from "@/constants/routes";
+import { duyTuOf, fuelNormOf, JOB_KEYS } from "./coKhiLogic";
 
 /**
  * CẤU HÌNH các màn "Nhập liệu phân xưởng" dùng chung MỘT trang (DeptEntryPage) + MỘT biểu Tạo mới (DeptEntryFlatModal) —
@@ -23,6 +24,7 @@ export type EntryFieldType = "text" | "number" | "select" | "checkbox" | "date";
 /** Danh mục có sẵn dùng làm nguồn cho ô chọn (xem deptSources.ts). */
 export type EntrySource =
   | "drillMachines"
+  | "coKhiMachines"
   | "machineTypes"
   | "vehicles"
   | "excavators"
@@ -66,7 +68,19 @@ export interface EntryField {
   /** ẩn ở biểu nhập (defaultHidden) nhưng HIỆN ở bảng danh sách để lọc */
   listVisible?: boolean;
   /** Ô TỰ TÍNH TRÊN MÁY NGƯỜI DÙNG (chỉ đọc): percent = a/b×100; minus = a−b; factor = a × hệ số của chủng loại ở ô `type` */
-  formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string; plus?: string };
+  formula?: { op: "percent" | "minus"; a: string; b: string } | { op: "factor"; a: string; type: string; plus?: string } | CalcFormula;
+  /**
+   * LẤY TỪ CA TRƯỚC (bảng ca, 2026-12-15 — Cơ khí cầu đường): ô còn trống được điền bằng ô `carry` của bản ghi gần nhất CÙNG MÁY ở ca
+   * trước (vd Tồn đầu ← Tồn cuối ca trước; Hệ số loại ← Hệ số loại ca trước). Người dùng vẫn sửa tay được.
+   */
+  carry?: string;
+}
+
+/** Ô tự tính bằng hàm: `inputs` = các ô đầu vào (đổi thì tính lại), `num(k)` = số của ô k (trống / không phải số → null). */
+export interface CalcFormula {
+  op: "calc";
+  inputs: string[];
+  calc: (num: (key: string) => number | null, row: Record<string, string>) => number | null;
 }
 
 /**
@@ -111,8 +125,12 @@ export interface EntryConfig {
     machineField: string;
     groupField: string;
     totals: string[];
-    /** danh mục chứa hệ số định mức nhiên liệu (`fuelNormFactor`) */
-    factorSource: EntrySource;
+    /** danh mục chứa hệ số định mức nhiên liệu (`fuelNormFactor`) — chỉ Khoan; màn khác tính định mức bằng công thức riêng */
+    factorSource?: EntrySource;
+    /** chữ trên nút "Đổ đủ …" (vd "máy khoan") */
+    machineWord: string;
+    /** Tải xuống / Tải lên theo file tháng "mỗi ngày một sheet" (mẫu riêng của Khoan); không có → file Excel dạng bảng như màn thường */
+    monthBook?: boolean;
   };
 }
 
@@ -204,6 +222,8 @@ export const KHOAN_CONFIG: EntryConfig = {
     groupField: "machineType",
     totals: ["meters", "fuelPlan", "fuelMove", "fuelActual", "fuelDiff", "hours"],
     factorSource: "machineTypes",
+    machineWord: "máy khoan",
+    monthBook: true,
   },
   // 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
   fields: [
@@ -230,13 +250,75 @@ export const CO_KHI_CONFIG: EntryConfig = {
   filePrefix: "Bao-cao-co-khi-cau-duong",
   route: ROUTES.DATA_ENTRY.CO_KHI,
   resource: "entry-co-khi",
-  // trường tạm — chủ dự án sẽ gửi danh sách thật
+  storeKey: "co-khi-sheet",
+  // 2026-12-15, chủ dự án gửi file "GIỜ GẠT TH11-2026" (sheet "Chi tiết giờ gạt"): bảng ca máy gạt / máy san — mỗi dòng = một máy
+  // trong một ca; giờ chia theo công việc, nhiên liệu tồn / lĩnh / tiêu thụ / định mức. Công thức: xem coKhiLogic.ts.
+  sheet: {
+    machineField: "machine",
+    groupField: "machineLine",
+    totals: ["hours", ...JOB_KEYS, "duyTu", "fuelIssued", "fuelUsed", "fuelNorm", "fuelNormAdj", "fuelDiff", "fuelDiffAdj"],
+    machineWord: "máy",
+  },
   fields: [
-    { key: "device", label: "Thiết bị", type: "text", width: 150 },
-    { key: "job", label: "Công việc", type: "text", width: 200 },
-    { key: "hours", label: "Số giờ", type: "number", width: 90 },
+    { key: "machineLine", label: "Dòng máy", type: "text", width: 150, defaultHidden: true, listVisible: true, deriveFrom: { field: "machine", link: "machineTypeName" } },
+    { key: "machine", label: "Tên máy", type: "select", source: "coKhiMachines", width: 120, required: true },
+    { key: "kFactor", label: "Hệ số loại", type: "number", width: 80, carry: "kFactor" },
+    { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
+    { key: "kt1", label: "Khai thác 1", group: "Giờ hoạt động theo công việc", short: "KT 1", type: "number", width: 70 },
+    { key: "kt2", label: "Khai thác 2", group: "Giờ hoạt động theo công việc", short: "KT 2", type: "number", width: 70 },
+    { key: "kt3", label: "Khai thác 3", group: "Giờ hoạt động theo công việc", short: "KT 3", type: "number", width: 70 },
+    { key: "sttt", label: "STTT số 1", group: "Giờ hoạt động theo công việc", short: "STTT 1", type: "number", width: 70 },
+    { key: "khoan", label: "Khoan", group: "Giờ hoạt động theo công việc", type: "number", width: 70 },
+    { key: "pcmb", label: "Phòng chống mưa bão", group: "Giờ hoạt động theo công việc", short: "PCMB", type: "number", width: 70 },
+    { key: "suaChua", label: "Sửa chữa", group: "Giờ hoạt động theo công việc", type: "number", width: 75 },
+    { key: "diChuyen", label: "Di chuyển", group: "Giờ hoạt động theo công việc", type: "number", width: 75 },
+    { key: "baiThai", label: "Bãi thải", group: "Giờ hoạt động theo công việc", type: "number", width: 70 },
+    { key: "coiCap", label: "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất", group: "Giờ hoạt động theo công việc", short: "Cơi, cạp, làm đường", type: "number", width: 90 },
+    { key: "dvKhac", label: "Đơn vị khác", group: "Giờ hoạt động theo công việc", short: "ĐV khác", type: "number", width: 70 },
+    // Excel cột BE: = Giờ HĐ − mọi công việc khác
+    { key: "duyTu", label: "Gạt duy tu, sửa chữa đường, nền đường", group: "Giờ hoạt động theo công việc", short: "Duy tu đường (tự tính)", type: "number", width: 95, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: duyTuOf } },
+    { key: "pvOther", label: "PV đơn vị #", type: "number", width: 80, defaultHidden: true },
+    // Excel: Tồn đầu ca = Tồn cuối ca trước; Tiêu thụ = Tồn đầu + Lĩnh − Tồn cuối
+    { key: "fuelBegin", label: "NL tồn đầu", group: "Nhiên liệu (lít)", short: "Tồn đầu", type: "number", width: 85, carry: "fuelEnd" },
+    { key: "fuelIssued", label: "NL lĩnh", group: "Nhiên liệu (lít)", short: "Lĩnh", type: "number", width: 80 },
+    { key: "fuelEnd", label: "NL tồn cuối", group: "Nhiên liệu (lít)", short: "Tồn cuối", type: "number", width: 85 },
+    {
+      key: "fuelUsed",
+      label: "NL tiêu thụ",
+      group: "Nhiên liệu (lít)",
+      short: "Tiêu thụ",
+      type: "number",
+      width: 85,
+      formula: { op: "calc", inputs: ["fuelBegin", "fuelIssued", "fuelEnd"], calc: (n) => (n("fuelBegin") === null || n("fuelEnd") === null ? null : Math.round(((n("fuelBegin") ?? 0) + (n("fuelIssued") ?? 0) - (n("fuelEnd") ?? 0)) * 100) / 100) },
+    },
+    {
+      key: "fuelNorm",
+      label: "NL định mức",
+      group: "Nhiên liệu (lít)",
+      short: "Định mức",
+      type: "number",
+      width: 85,
+      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS], calc: (n, row) => fuelNormOf(row.machine ?? "", (k) => (k === "duyTu" ? duyTuOf(n) : n(k))) },
+    },
+    { key: "coFactor", label: "Hệ số cty điều chỉnh", group: "Nhiên liệu (lít)", short: "HS cty", type: "number", width: 70, carry: "coFactor" },
+    {
+      key: "fuelNormAdj",
+      label: "NL định mức × HS",
+      group: "Nhiên liệu (lít)",
+      short: "ĐM × HS",
+      type: "number",
+      width: 85,
+      // HS cty để trống = 1 (Excel: cả tháng đều 1,00)
+      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS, "coFactor"], calc: (n, row) => mul(fuelNormOf(row.machine ?? "", (k) => (k === "duyTu" ? duyTuOf(n) : n(k))), n("coFactor") ?? 1) },
+    },
+    { key: "fuelDiff", label: "So sánh (tiêu thụ − định mức)", group: "Nhiên liệu (lít)", short: "So sánh", type: "number", width: 85, formula: { op: "minus", a: "fuelUsed", b: "fuelNorm" } },
+    { key: "fuelDiffAdj", label: "So sánh áp hệ số (tiêu thụ − ĐM × HS)", group: "Nhiên liệu (lít)", short: "So sánh áp HS", type: "number", width: 95, formula: { op: "minus", a: "fuelUsed", b: "fuelNormAdj" } },
   ],
 };
+
+function mul(a: number | null, b: number): number | null {
+  return a === null ? null : Math.round(a * b * 100) / 100;
+}
 
 /** Khoá dữ liệu lưu tên loại nhập (máy chủ lọc tab theo khoá này). */
 export const ENTRY_TYPE_KEY = "entryType";

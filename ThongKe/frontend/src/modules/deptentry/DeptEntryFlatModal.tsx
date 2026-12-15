@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import NoticeIcon from "@/components/common/NoticeIcon";
-import { allShiftRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
+import { applyCarry, allShiftRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -21,12 +21,13 @@ import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { MissingCatalogBar } from "./MissingCatalogBar";
-import { bulkCreate, deriveRows, recentEntries, updateEntry } from "./deptEntryService";
+import { bulkCreate, deriveRows, entriesBetween, recentEntries, updateEntry } from "./deptEntryService";
 import {
   BULK_BATCH,
   asCopy,
   buildColumns,
   chunk,
+  dateOfRow,
   defaultHiddenKeys,
   entryToRow,
   isBlankRow,
@@ -129,6 +130,34 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     });
     if (changed) setRows(next);
   }, [rows, ready, config, ctx]);
+  // LẤY TỪ CA TRƯỚC (EntryField.carry — Cơ khí cầu đường: Tồn đầu ← Tồn cuối ca trước, Hệ số loại / HS cty ← ca trước): tải các bản ghi
+  // đã lưu trong 30 ngày trước ngày của bảng, rồi điền ô còn trống cùng máy (dòng ca trước ngay trong bảng được ưu tiên)
+  const hasCarry = useMemo(() => config.fields.some((f) => f.carry), [config]);
+  const carrySpan = useMemo(() => {
+    if (!hasCarry) return "";
+    const ds = [...new Set(rows.map(dateOfRow).filter(Boolean))].sort();
+    return ds.length ? `${ds[0]}|${ds[ds.length - 1]}` : "";
+  }, [hasCarry, rows]);
+  const [prior, setPrior] = useState<DeptEntry[] | null>(null);
+  useEffect(() => {
+    if (!carrySpan) return;
+    const [from, to] = carrySpan.split("|");
+    const start = new Date(`${from}T00:00:00`);
+    start.setDate(start.getDate() - 30);
+    const iso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
+    let live = true;
+    void entriesBetween(config.slug, iso, to)
+      .catch(() => [] as DeptEntry[])
+      .then((list) => live && setPrior(list));
+    return () => {
+      live = false;
+    };
+  }, [carrySpan, config.slug]);
+  useEffect(() => {
+    if (!hasCarry || !prior) return;
+    const next = applyCarry(config, rows, prior);
+    if (next) setRows(next);
+  }, [hasCarry, prior, rows, config]);
   // TỰ ĐIỀN theo ô khác (EntryField.deriveFrom): chọn Vị trí → điền Nhóm kho / Tầng. Dòng có sẵn (Sửa / Sao chép / nháp mở lại) được ghi nhớ
   // trước nên không bị đè; mọi đường nhập (chọn, dán, điền cả cột, thêm dòng) đều đi qua đây vì xét theo thay đổi của ô nguồn.
   const derivedSeen = useRef<Map<string, string> | null>(null);
@@ -620,7 +649,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   const totals = sheet ? totalsOf(rows, sheet.totals) : null;
   // dán cả ngày: nhiều ca trong một bảng → dòng nhóm ghi thêm Ca
   const shiftsInSheet = sheet ? new Set(rows.map((r) => r.shift).filter(Boolean)).size : 0;
-  const noFactor = sheet && ready ? [...new Set(rows.map((r) => r[sheet.groupField] ?? "").filter((g) => g && !ctx.factors?.has(g.toLowerCase())))] : [];
+  const noFactor = sheet?.factorSource && ready ? [...new Set(rows.map((r) => r[sheet.groupField] ?? "").filter((g) => g && !ctx.factors?.has(g.toLowerCase())))] : [];
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   /** Bấm một dòng trong danh sách lỗi → cuộn tới dòng đó, đứng vào ô lỗi đầu tiên (đang bị lọc ẩn thì bỏ lọc trước). */
   const jumpToRow = (id: string) => {
@@ -684,7 +713,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               {sheet && (
                 <Button variant="outline" size="sm" onClick={addMissingMachines} className="h-8 text-xs gap-1.5">
                   <ListPlus className="w-3.5 h-3.5" />
-                  Đổ đủ máy khoan
+                  Đổ đủ {sheet.machineWord}
                 </Button>
               )}
               <FlatColumnToggle cols={allCols} hidden={hiddenCols} onChange={setHiddenCols} />

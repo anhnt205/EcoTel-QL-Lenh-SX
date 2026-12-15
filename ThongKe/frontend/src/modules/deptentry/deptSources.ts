@@ -5,6 +5,7 @@ import { API } from "@/constants/api-endpoint";
 import * as masterData from "@/modules/dataentry/services/masterDataService";
 import type { EntryConfig, EntrySource } from "./entryConfigs";
 import { drillMachineItems, factorsOf } from "./sheetLogic";
+import { coKhiMachineItems } from "./coKhiLogic";
 import { deriveMapsOf, fieldOptions, optionsOf, shiftOptionsOf, type DeriveMaps, type Opt, type RowCtx } from "./entryLogic";
 
 /**
@@ -30,6 +31,13 @@ const fetchDrillMachines = async (): Promise<Item[]> => {
   return drillMachineItems(((Array.isArray(d) ? d : d?.content) ?? []) as Parameters<typeof drillMachineItems>[0]);
 };
 
+/** Máy của bảng ca Cơ khí cầu đường = thiết bị nhóm MÁY thuộc đơn vị Cơ khí cầu đường (máy gạt, máy san, H6 / C3 / V1). */
+const fetchCoKhiMachines = async (): Promise<Item[]> => {
+  const res = await api.get(API.MASTER_DATA.DEVICES, { params: { categoryGroup: "MAY", size: 1000 } });
+  const d = res.data?.data;
+  return coKhiMachineItems(((Array.isArray(d) ? d : d?.content) ?? []) as Parameters<typeof coKhiMachineItems>[0]);
+};
+
 const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }> = {
   vehicles: { key: "transportVehicles", fetch: masterData.fetchTransportVehicles },
   excavators: { key: "excavators", fetch: masterData.fetchExcavators },
@@ -39,6 +47,7 @@ const SOURCES: Record<EntrySource, { key: string; fetch: () => Promise<Item[]> }
   pickupPoints: { key: "pickupPoints", fetch: masterData.fetchPickupPoints },
   drillingPoints: { key: "drillingPoints", fetch: fetchDrillingPoints },
   drillMachines: { key: "drillMachines", fetch: fetchDrillMachines },
+  coKhiMachines: { key: "coKhiMachines", fetch: fetchCoKhiMachines },
   machineTypes: { key: "machineTypesFactor", fetch: fetchCatalog("/machine-types") },
   excavationAreas: { key: "excavationAreas", fetch: masterData.fetchExcavationAreas },
   // 3 danh mục mới của Khai thác (2026-12-09): Nhóm kho xuất / Nhóm kho nhập / Tầng nhập (giá trị lưu là MÃ)
@@ -54,7 +63,7 @@ export const sourcesOf = (config: EntryConfig): EntrySource[] =>
   Array.from(
     new Set([
       ...config.fields.filter((f) => f.type === "select" && f.source).map((f) => f.source as EntrySource),
-      ...(config.sheet ? [config.sheet.factorSource] : []),
+      ...(config.sheet?.factorSource ? [config.sheet.factorSource] : []),
     ]),
   );
 
@@ -72,7 +81,7 @@ export interface DeptLookups {
 export function buildLookups(config: EntryConfig, rawShifts: masterData.ShiftApiItem[], data: Partial<Record<EntrySource, Item[]>>, ready: boolean): DeptLookups {
   const sources: Partial<Record<EntrySource, Opt[]>> = {};
   for (const s of sourcesOf(config)) sources[s] = optionsOf(data[s] ?? [], s === "cargoTypes");
-  const factors = config.sheet ? factorsOf((data[config.sheet.factorSource] ?? []) as never) : undefined;
+  const factors = config.sheet?.factorSource ? factorsOf((data[config.sheet.factorSource] ?? []) as never) : undefined;
   return { rawShifts, ctx: { opts: fieldOptions(config, sources), shifts: shiftOptionsOf(rawShifts), factors }, ready, derive: deriveMapsOf(config, data as never) };
 }
 

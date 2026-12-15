@@ -172,7 +172,7 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
 const errMsg = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ");
 
 /** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
-async function entriesBetween(slug: string, fromDate: string, toDate: string): Promise<DeptEntry[]> {
+export async function entriesBetween(slug: string, fromDate: string, toDate: string): Promise<DeptEntry[]> {
   const out = new Map<number, DeptEntry>();
   for (let page = 0; out.size < EXPORT_MAX_ROWS; page++) {
     const g = (await api.post(`${base(slug)}/grid`, { fromDate, toDate, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
@@ -268,7 +268,7 @@ export interface ImportResult {
 export async function importDeptExcel(config: EntryConfig, file: File, lookups: DeptLookups, onProgress?: (done: number, total: number) => void): Promise<ImportResult> {
   const XLSX = await loadXlsx();
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-  if (config.sheet) {
+  if (config.sheet?.monthBook) {
     // sheet ẩn bỏ qua; mỗi ô thành chữ để đọc các bảng ca
     const sheets = wb.SheetNames.filter((_, i) => !wb.Workbook?.Sheets?.[i]?.Hidden).map((name) => ({
       name,

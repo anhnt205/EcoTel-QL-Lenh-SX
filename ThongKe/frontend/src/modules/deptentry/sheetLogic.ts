@@ -103,7 +103,7 @@ export function totalsOf(rows: DeptRow[], keys: string[]): Record<string, number
 export function hasEntered(config: EntryConfig, r: DeptRow): boolean {
   const s = config.sheet!;
   const skip = new Set([s.machineField, s.groupField]);
-  return !!r.note?.trim() || config.fields.some((f) => !skip.has(f.key) && !f.formula && !!r[f.key]?.trim());
+  return !!r.note?.trim() || config.fields.some((f) => !skip.has(f.key) && !f.formula && !f.carry && !!r[f.key]?.trim());
 }
 
 /**
@@ -137,6 +137,69 @@ export function allShiftRows(config: EntryConfig, rows: DeptRow[], shifts: strin
 export function onlyShiftRows(config: EntryConfig, rows: DeptRow[], shift: string, factors?: Map<string, number>): DeptRow[] {
   const shifts = [...new Set([...rows.map((r) => r.shift).filter(Boolean), shift])].sort();
   return allShiftRows(config, rows, shifts, factors).filter((r) => r.shift === shift || hasEntered(config, r));
+}
+
+// ── Ô lấy từ ca trước (EntryField.carry — Cơ khí cầu đường, 2026-12-15) ──────────────────────────────────────
+
+const pad2 = (v: string | undefined) => String(Number(v ?? 0) || 0).padStart(2, "0");
+/** Mốc thời gian so sánh được: "yyyy-mm-dd|ca". */
+const rowStamp = (r: DeptRow) => (r.year && r.month && r.day && r.shift ? `${r.year}-${pad2(r.month)}-${pad2(r.day)}|${pad2(r.shift)}` : "");
+const entryStamp = (e: DeptEntry) => (e.reportDate && cleanShift(e.shiftName) ? `${e.reportDate.slice(0, 10)}|${pad2(cleanShift(e.shiftName))}` : "");
+export const carryMark = (key: string) => `_carry_${key}`;
+const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
+
+/**
+ * Điền các ô `carry` còn trống (hoặc vẫn đang là số tự điền lần trước, người dùng chưa sửa) bằng số của LẦN GẦN NHẤT TRƯỚC ĐÓ của
+ * cùng máy: ưu tiên dòng ca trước ngay trong bảng đang nhập (nhập "Tất cả 3 ca": Tồn đầu ca 2 = Tồn cuối ca 1 vừa gõ), không có thì
+ * bản ghi đã lưu (`prior`). Trả mảng mới nếu có dòng đổi, ngược lại null.
+ */
+export function applyCarry(config: EntryConfig, rows: DeptRow[], prior: DeptEntry[]): DeptRow[] | null {
+  const s = config.sheet;
+  const fields = config.fields.filter((f) => f.carry);
+  if (!s || !fields.length) return null;
+  const mkey = (v: unknown) => text(v).toLowerCase();
+  const saved = new Map<string, { stamp: string; e: DeptEntry }[]>();
+  for (const e of prior) {
+    const st = entryStamp(e);
+    const m = mkey(e.data?.[s.machineField]);
+    if (!st || !m) continue;
+    (saved.get(m) ?? saved.set(m, []).get(m)!).push({ stamp: st, e });
+  }
+  for (const list of saved.values()) list.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : b.e.id - a.e.id));
+  let changed = false;
+  const out = rows.map((r) => {
+    const st = rowStamp(r);
+    const m = mkey(r[s.machineField]);
+    if (!st || !m) return r;
+    let next = r;
+    for (const f of fields) {
+      const cur = text(r[f.key]);
+      const mark = carryMark(f.key);
+      const auto = r[mark] !== undefined && r[mark] === cur;
+      if (cur && !auto) continue; // người dùng đã gõ → giữ
+      let src: string | undefined;
+      let best = "";
+      for (const o of rows) {
+        const os = rowStamp(o);
+        if (o === r || mkey(o[s.machineField]) !== m || !os || os >= st || os <= best || !text(o[f.carry!])) continue;
+        best = os;
+        src = text(o[f.carry!]);
+      }
+      if (src === undefined) {
+        const hit = (saved.get(m) ?? []).find((x) => x.stamp < st && text(x.e.data?.[f.carry!]) && x.stamp > best);
+        if (hit) src = text(hit.e.data?.[f.carry!]);
+      }
+      const val = src ?? (auto ? "" : cur);
+      if (val === cur && (src === undefined || r[mark] === val)) continue;
+      if (next === r) next = { ...r };
+      next[f.key] = val;
+      if (src === undefined) delete next[mark];
+      else next[mark] = val;
+      changed = true;
+    }
+    return next;
+  });
+  return changed ? out : null;
 }
 
 /** "A. Máy khoan điện", "B. …" theo thứ tự nhóm xuất hiện trong bảng. */
