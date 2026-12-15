@@ -255,7 +255,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
               <Fuel className="h-5 w-5 text-blue-600" /> Thêm mới báo nhiên liệu Khai thác
             </h2>
             <p className="mt-0.5 text-xs text-gray-500">
-              Mỗi dòng một máy xúc trong một ca. Máy xúc đã báo chuyến trong ca đó thì nhiên liệu ghi vào phiếu đó; chưa có thì tạo phiếu riêng cho nhiên liệu.
+              Mỗi dòng một máy xúc trong một ca. Máy xúc đã báo chuyến trong ca đó thì nhiên liệu ghi vào phiếu đó; chưa có thì tạo phiếu riêng cho nhiên liệu. Thẻ lương và các ô nhiên liệu KHÔNG bắt buộc — có số nào nhập số đó.
             </p>
           </div>
           <button onClick={onClose} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800" aria-label="Đóng">
