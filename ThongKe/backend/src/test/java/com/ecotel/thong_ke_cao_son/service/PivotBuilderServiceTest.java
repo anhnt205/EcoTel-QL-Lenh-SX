@@ -54,6 +54,15 @@ class PivotBuilderServiceTest {
     }
 
     @Test
+    void truongSoatCDCoMat() {
+        // biểu Soát CĐ (2026-12-17): nâng tải toàn tuyến + chênh cao thanh toán nhiên liệu (công thức FuelCalculator) là trường gom dòng
+        var ids = PivotBuilderService.DIMS.stream().map(PivotBuilderService.Dim::id).toList();
+        assertTrue(ids.containsAll(List.of("routeKm", "routeLiftM", "fuelPaymentLift", "loadFloor", "unloadFloor", "shift")));
+        var pay = PivotBuilderService.DIMS.stream().filter(d -> d.id().equals("fuelPaymentLift")).findFirst().orElseThrow();
+        assertTrue(pay.sql().contains("t.local_slope_m") && pay.sql().contains("t.total_route_distance_km"));
+    }
+
+    @Test
     void moiIdLaMotKhoaDuyNhatVaMoiCotSoLaPhepCong() {
         assertEquals(PivotBuilderService.DIMS.size(), PivotBuilderService.DIMS.stream().map(PivotBuilderService.Dim::id).distinct().count());
         assertEquals(PivotBuilderService.MEASURES.size(), PivotBuilderService.MEASURES.stream().map(PivotBuilderService.Measure::id).distinct().count());

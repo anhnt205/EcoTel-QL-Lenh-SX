@@ -33,6 +33,12 @@ public class PivotBuilderService {
     public record Measure(String id, String label, String sql, int scale) {}
 
     private static final String MONTH = "EXTRACT(MONTH FROM pr.production_date)::int::text";
+    /** Chênh cao thanh toán nhiên liệu — cùng công thức FuelCalculator.fuelPaymentLift (L = cung độ, M = nâng tải, N = cung độ dốc cục bộ, O = dốc cục bộ). */
+    private static final String PAY_LIFT = "trim_scale(round((CASE WHEN COALESCE(t.total_route_distance_km, 0) = 0 THEN 0::numeric "
+            + "WHEN COALESCE(t.local_slope_m, 0) < COALESCE(t.total_route_lift_m, 0) THEN COALESCE(t.total_route_lift_m, 0)::numeric "
+            + "WHEN COALESCE(t.local_slope_distance_km, 0) <> 0 THEN round(GREATEST(COALESCE(t.total_route_lift_m, 0), 0)::numeric "
+            + "+ (COALESCE(t.local_slope_m, 0)::numeric - GREATEST(COALESCE(t.total_route_lift_m, 0), 0)::numeric) * COALESCE(t.local_slope_distance_km, 0)::numeric / t.total_route_distance_km::numeric, 0) "
+            + "ELSE round(GREATEST(COALESCE(t.total_route_lift_m, 0), 0)::numeric, 0) END), 3))::text";
     private static final String CLASS = "CASE WHEN upper(left(btrim(COALESCE(pr.acceptance_product, '')), 1)) IN ('S', 'D') THEN 'Đất' ELSE 'Than' END";
     private static final String LOAD_LEVEL = "CASE WHEN t.load_level_type = 'FULL_LOAD' THEN 'Đủ tải' ELSE COALESCE(NULLIF(t.load_level_custom_value, ''), t.load_level_type, '') END";
 
@@ -62,6 +68,8 @@ public class PivotBuilderService {
             new Dim("density", "Tỷ trọng (tấn/m3)", "COALESCE(round(pr.density_used, 4)::text, '')"),
             new Dim("model", "Mô hình (m3/ch)", "COALESCE(round(pr.model_used, 4)::text, '')"),
             new Dim("routeKm", "CĐ toàn tuyến (Km)", "COALESCE(round(t.total_route_distance_km::numeric, 3)::text, '')"),
+            new Dim("routeLiftM", "Nâng tải toàn tuyến (m)", "COALESCE(trim_scale(round(t.total_route_lift_m::numeric, 3))::text, '')"),
+            new Dim("fuelPaymentLift", "Chênh cao thanh toán nhiên liệu", PAY_LIFT),
             new Dim("vehicleType", "Chủng loại xe", "COALESCE(vt.name, '')"),
             new Dim("vehicleRank", "Hạng xe", "COALESCE(vr.code, '')"),
             new Dim("vehicleUnit", "Đơn vị quản lý (xe) — tên", "COALESCE(vd.name, '')"),

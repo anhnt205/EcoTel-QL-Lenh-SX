@@ -29,6 +29,8 @@ export interface PivotConfig {
   measures: string[];
   /** các tháng (1–12) của NĂM đang xem được gộp vào báo cáo; trống = chỉ tháng đang xem */
   months?: number[];
+  /** true = không chèn dòng "Tổng …" sau mỗi nhóm (bảng phẳng như PivotTable dạng bảng — biểu Soát CĐ) */
+  noSubtotals?: boolean;
 }
 /** Một dòng máy chủ trả về: giá trị các trường hàng + các cột số (theo thứ tự yêu cầu). */
 export interface PivotLine {
@@ -55,6 +57,17 @@ export const DEFAULT_PIVOT: PivotConfig = {
   measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
 };
 
+/**
+ * Biểu Soát CĐ (file so_t_cd.xlsx, 2026-12-17): máy xúc › ca › nơi nhận tải › tầng nhận › tầng dỡ › nơi dỡ tải › chủng loại hàng › cung độ › nâng tải ›
+ * chênh cao thanh toán nhiên liệu, cộng số chuyến; bộ lọc như đầu bảng gốc (Ngày, Số xe, PXVT, Khu vực xúc); bảng phẳng, không dòng tổng nhóm.
+ */
+export const SOAT_CD_PIVOT: PivotConfig = {
+  rows: ["excavator", "shift", "loadingPoint", "loadFloor", "unloadFloor", "unloadingPoint", "cargoType", "routeKm", "routeLiftM", "fuelPaymentLift"],
+  filters: { day: [], vehicle: [], vehicleUnitCode: [], area: [] },
+  measures: ["tripCount"],
+  noSubtotals: true,
+};
+
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 
 /** Đọc thiết kế đã lưu; hỏng hoặc chưa có thì dùng mặc định. Trùng lặp bị bỏ. */
@@ -65,7 +78,7 @@ export function cleanPivot(raw: unknown): PivotConfig {
   const filters: Record<string, string[]> = {};
   if (r.filters && typeof r.filters === "object") for (const [k, v] of Object.entries(r.filters)) if (Array.isArray(v)) filters[k] = strs(v);
   const months = Array.isArray(r.months) ? [...new Set(r.months.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a, b) => a - b) : [];
-  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}) };
+  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}), ...(r.noSubtotals === true ? { noSubtotals: true } : {}) };
 }
 
 /** Khoảng ngày + bộ lọc tháng gửi máy chủ: không chọn tháng nào = chỉ tháng đang xem; chọn nhiều tháng = từ đầu tháng nhỏ nhất tới cuối tháng lớn nhất, lọc đúng các tháng đã chọn. */
@@ -137,7 +150,7 @@ export function buildPivot(all: PivotLine[], cfg: PivotConfig, fields: PivotFiel
         }
       } else gsum = walk(group, level + 1);
       out[start].cells[level] = key || "(trống)";
-      if (level < n - 1) out.push({ cells: Object.assign(blank(), { [level]: `Tổng ${key || "(trống)"}` }), values: gsum, kind: "subtotal" });
+      if (level < n - 1 && !cfg.noSubtotals) out.push({ cells: Object.assign(blank(), { [level]: `Tổng ${key || "(trống)"}` }), values: gsum, kind: "subtotal" });
       add(sum, gsum);
       i = j;
     }
