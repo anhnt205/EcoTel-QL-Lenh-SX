@@ -39,7 +39,7 @@ const getDeviceDriverMap = makeTtlCache(async () => {
         $group: {
           // Group theo device cuối cùng trong mảng (xe đang chạy)
           _id: { $arrayElemAt: ["$device", -1] },
-          latestOrder: { $first: "$ROOT" },
+          latestOrder: { $first: "$$ROOT" },
         },
       },
       { $project: { "latestOrder.status": 1, "latestOrder.assignedTo": 1 } },
