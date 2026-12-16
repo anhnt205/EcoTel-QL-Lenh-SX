@@ -47,3 +47,13 @@ describe('makeTtlCache', () => {
         expect(await get()).toBe(2);
     });
 });
+
+// Lỗi thật 2026-12-16 16:40: script sửa file dùng String.replace với chuỗi có "$$ROOT" -> JS đổi "$$" thành "$" ("$ROOT"
+// là đường dẫn trường không tồn tại) -> latestOrder rỗng -> GET /api/devices trả 500 cho mọi người trên bản thật (jest không bắt được).
+describe('device.routes.js: bảng người lái dùng $$ROOT đúng', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../routes/device.routes.js'), 'utf8');
+    test('có $first: "$$ROOT" và không có "$ROOT" (một dấu $)', () => {
+        expect(src).toMatch(/\$first: "\$\$ROOT"/);
+        expect(src).not.toMatch(/"\$ROOT"/);
+    });
+});
