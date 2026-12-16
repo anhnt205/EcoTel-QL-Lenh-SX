@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Loader2, Pencil, Plus, Save, X, XCircle } from "lucide-react";
+import { ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -610,13 +610,14 @@ export function CoKhiMonthModal({
         )}
 
         <div className={`flex-1 min-h-0 flex flex-col gap-2 ${view ? "" : "px-5 py-3"}`}>
+          {!view && ( // bảng xem: bỏ cả dòng tiêu đề / Tháng / Số máy / Sửa tháng (2026-12-17, chủ dự án: "bỏ cả dòng này đi") — sửa bằng tick tháng + Chỉnh sửa
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">
               Chi tiết giờ hoạt động máy gạt ({machinesWithData.size} máy đã có số)
             </span>
             <label className="flex items-center gap-2 font-medium">
               Tháng
-              {view ? <span className="font-bold">{month}/{year}</span> : <MonthPicker value={ym} onChange={changeMonth} />}
+              <MonthPicker value={ym} onChange={changeMonth} />
             </label>
             <label className="flex items-center gap-2">
               Số máy
@@ -638,12 +639,6 @@ export function CoKhiMonthModal({
                 />
               </div>
             </label>
-            {view ? (
-              <Button type="button" variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold" onClick={() => view.onEdit(ym)}>
-                <Pencil className="w-3.5 h-3.5" /> Sửa tháng {month}/{year}
-              </Button>
-            ) : (
-            <>
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("unit")} disabled={loading}>
               <Plus className="w-3.5 h-3.5" /> Thêm đơn vị
             </Button>
@@ -651,10 +646,9 @@ export function CoKhiMonthModal({
               <Plus className="w-3.5 h-3.5" /> Thêm công việc
             </Button>
             <span className="text-xs text-gray-500">{machines.length} máy × {days} ngày. Enter / ↓ / ↑ để xuống / lên dòng.</span>
-            </>
-            )}
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
+          )}
 
           {/* data-grid-paste="off": bảng tự xếp chữ dán theo cột (bộ dán chung chỉ điền tuần tự các ô nhập) */}
           <div ref={setWrap} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-300 dark:border-gray-700 rounded-lg">
