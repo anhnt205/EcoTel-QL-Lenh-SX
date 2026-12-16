@@ -87,7 +87,7 @@ jobs:
             pwd
             ls -al
             docker image prune -f
-            docker compose -f release-docker-compose.yaml down # always down first
+            # 2026-12-16: KHÔNG down cả stack nữa (xem start-app.sh) — chỉ tạo lại container có ảnh mới, giữ MongoDB/Loki chạy
             docker ps
             
           
