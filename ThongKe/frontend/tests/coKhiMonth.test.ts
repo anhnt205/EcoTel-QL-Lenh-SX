@@ -153,3 +153,15 @@ describe("Cơ khí — CA HĐ tick (2026-12-16: \"cột Ca tách thành Ca 1, Ca
     expect(shiftData("155.12", "Máy gạt D155A", calc[2], "1", JOBS)).toBeNull();
   });
 });
+
+describe("Cơ khí — tên cột Gạt duy tu gõ được (2026-12-16: \"Gạt duy tu, sửa chữa đường, nền đường cái này là dạng nhập text mà\")", () => {
+  const JOBS = jobColsOf({}, []);
+  it("tên khác mặc định thì lưu lbl_duyTu và đọc lại được", () => {
+    const calc = calcMachine("155.12", 1, { [shiftKey(1, "1", "hours")]: "4" }, undefined, JOBS);
+    const data = shiftData("155.12", "Máy gạt D155A", calc[0], "1", JOBS, "Gạt nền đường")!;
+    expect(data.lbl_duyTu).toBe("Gạt nền đường");
+    expect(shiftData("155.12", "Máy gạt D155A", calc[0], "1", JOBS)!.lbl_duyTu).toBeUndefined();
+    const l = loadMonth("2026-12", 31, [{ id: 1, reportDate: "2026-12-01", shiftId: 1, data } as never]);
+    expect(l.duyTuLabel).toBe("Gạt nền đường");
+  });
+});

@@ -1,4 +1,4 @@
-import { DUY_TU_KEY, fuelNormParts, isJobKey, jobColsOf, labelKey, labelToStore, storedLabelsOf, type JobCol } from "./coKhiLogic";
+import { DUY_TU_KEY, DUY_TU_LABEL, fuelNormParts, isJobKey, jobColsOf, labelKey, labelToStore, storedLabelsOf, type JobCol } from "./coKhiLogic";
 import { cleanShift, parseNumber, type DeptEntry } from "./entryLogic";
 
 /**
@@ -187,13 +187,14 @@ export function sumDays(list: DayCalc[]): Sums {
 }
 
 /** Dữ liệu một bản ghi (máy / ngày / ca) để lưu — null nếu ca đó không có gì để lưu. */
-export function shiftData(machine: string, machineLine: string, d: DayCalc, s: Shift, jobs: readonly JobCol[]): Record<string, unknown> | null {
+export function shiftData(machine: string, machineLine: string, d: DayCalc, s: Shift, jobs: readonly JobCol[], duyTuLabel = DUY_TU_LABEL): Record<string, unknown> | null {
   const c = d.shifts[s];
   if (!c.has) return null;
   const co = d.coFactor ?? 1;
   // tên cột lưu ở khoá chữ `lbl_<khoá>` (máy chủ không nhận đối tượng lồng) — chỉ cột thêm và cột có sẵn đã đổi tên
   const labels: Record<string, string | null> = {};
   for (const j of jobs) if (c.jobs[j.key] !== null && c.jobs[j.key] !== undefined) labels[labelKey(j.key)] = labelToStore(j.key, j.label);
+  if (c.duyTu !== null && duyTuLabel.trim() && duyTuLabel.trim() !== DUY_TU_LABEL) labels[labelKey(DUY_TU_KEY)] = duyTuLabel.trim();
   const data: Record<string, unknown> = {
     machine,
     machineLine,
@@ -233,6 +234,8 @@ export interface Loaded {
   prior: Record<string, Prior>;
   /** cột đơn vị / công việc: có sẵn + cột thêm đã có số liệu (tháng trước + tháng này), tên theo bản ghi mới nhất */
   jobs: JobCol[];
+  /** tên cột "Gạt duy tu …" (gõ được ở tiêu đề, lưu `lbl_duyTu`) */
+  duyTuLabel: string;
 }
 
 /** Dựng ô của bảng tháng từ các bản ghi (tháng trước + tháng này). Ô tự lấy được (hệ số giữ nguyên, tồn cuối = tồn đầu + lĩnh) không ghi thành ô gõ. */
@@ -296,7 +299,7 @@ export function loadMonth(ym: string, days: number, list: DeptEntry[]): Loaded {
         if (x.endTyped && x.end !== null && x.begin !== null && r2(x.begin + (x.issued ?? 0)) === x.end) delete c[shiftKey(d.day, s, "fuelEnd")];
       }
   }
-  return { cells, entries, prior, jobs };
+  return { cells, entries, prior, jobs, duyTuLabel: labels[DUY_TU_KEY] ?? DUY_TU_LABEL };
 }
 
 /** So hai bộ dữ liệu lưu (bỏ qua thứ tự khoá, so số theo giá trị, đối tượng so theo nội dung). */

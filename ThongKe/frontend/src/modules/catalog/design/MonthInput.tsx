@@ -151,3 +151,62 @@ export function MonthRangePicker({
     </Popover>
   );
 }
+
+/**
+ * Ô chọn MỘT THÁNG (lịch tiếng Việt, cùng kiểu MonthRangePicker): bấm ô → bảng 12 tháng, ◀ ▶ đổi năm; hiện `Tháng MM/yyyy`.
+ * `value` / `onChange` dạng `yyyy-MM`. (2026-12-16, chủ dự án: "bạn lấy mẫu chọn tháng giống biểu khác cho tôi" — thay ô tháng của trình
+ * duyệt hiện "December 2026".)
+ */
+export function MonthPicker({ value, onChange, className }: { value: string; onChange: (ym: string) => void; className?: string }) {
+  const [open, setOpen] = useState(false);
+  const cur = idxOf(value);
+  const [viewYear, setViewYear] = useState(() => (cur != null ? Math.floor(cur / 12) : new Date().getFullYear()));
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o && cur != null) setViewYear(Math.floor(cur / 12));
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className={cn("h-8 min-w-[150px] justify-start gap-1.5 rounded-[8px] border-[#cfdbec] bg-white px-2.5 text-left text-sm font-medium", className)}
+        >
+          <CalendarIcon className="h-4 w-4 shrink-0 text-gray-500" />
+          <span className="truncate">{cur != null ? `Tháng ${labelOf(cur)}` : "Chọn tháng"}</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="z-[200] w-[264px] p-3" align="start" sideOffset={4}>
+        <div className="mb-2 flex items-center justify-between">
+          <button type="button" className="rounded p-1 hover:bg-gray-100" aria-label="Năm trước" onClick={() => setViewYear((y) => y - 1)}>
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-sm font-semibold">Năm {viewYear}</span>
+          <button type="button" className="rounded p-1 hover:bg-gray-100" aria-label="Năm sau" onClick={() => setViewYear((y) => y + 1)}>
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {MONTHS_VI.map((name, m) => {
+            const idx = viewYear * 12 + m;
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => {
+                  onChange(`${viewYear}-${pad(m + 1)}`);
+                  setOpen(false);
+                }}
+                className={cn("rounded-md px-1 py-2 text-xs transition-colors", idx === cur ? "bg-[#0954c7] font-semibold text-white" : "hover:bg-gray-100")}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Loader2, Plus, X } from "lucide-react";
+import { ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MemoBlock } from "@/components/common/MemoBlock";
 import { useRowWindow } from "@/components/common/useRowWindow";
 import { fetchDepartments } from "@/modules/dataentry/services/masterDataService";
+import { MonthPicker } from "@/modules/catalog/design/MonthInput";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEntryService";
@@ -14,7 +15,7 @@ import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./e
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
 import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, newJobCol, type JobCol } from "./coKhiLogic";
-import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, tickOf, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
+import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
  * Cơ khí cầu đường — bảng NHẬP THEO THÁNG (2026-12-16, chủ dự án liệt kê cột theo sheet "Chi tiết giờ gạt"): mỗi máy 30/31 dòng ngày +
@@ -57,7 +58,7 @@ function shiftCols(id: string, group: string, get: (c: ShiftCalc) => number | nu
   ];
 }
 
-/** Cột ô tick CA HĐ (dán số 1 = tick) */
+/** Khoá ô CA HĐ (gõ / dán số 1 = ca có hoạt động) */
 export const TICK_KEY = "caHd";
 
 /**
@@ -69,7 +70,18 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
     { id: "name", label: "TÊN MÁY", w: 86 },
     { id: "k", label: "HỆ SỐ LOẠI", w: 52, input: { key: "kFactor", scope: "day" }, value: (d) => (d.kTyped ? d.kFactor : null), hint: (d) => (d.kTyped ? null : d.kFactor) },
     { id: "day", label: "NGÀY HĐ", w: 40 },
-    ...shiftCols("ca", "CA HĐ", (c) => c.caHd, "caHd", TICK_KEY, 38),
+    // CA HĐ: gõ / dán số 1 ở ca nào = máy hoạt động ca đó (2026-12-16, chủ dự án: "Ca hoạt động bạn để nhập số 1 đi, nhập số 1 ca nào thì
+    // hiểu là hoạt động ca đó"); ô trống mà ca có giờ thì hiện số 1 mờ (tự tính có làm), gõ 0 để bỏ
+    ...SHIFTS.map((s) => ({
+      id: `ca${s}`,
+      group: "CA HĐ",
+      label: `CA${s}`,
+      w: 38,
+      input: { key: TICK_KEY, shift: s, scope: "shift" as const },
+      value: (d: DayCalc) => d.shifts[s].caHd || null,
+      hint: (d: DayCalc) => d.shifts[s].caHd || null,
+    })),
+    { id: "caS", group: "CA HĐ", label: "CỘNG", w: 42, sumCol: true, value: (d) => d.sum.caHd ?? null, total: (t) => t.sum.caHd ?? null },
     { id: "cum", label: "LŨY KẾ", w: 44, value: (d) => d.caCum, total: (t) => t.sum.caHd ?? null },
     ...shiftCols("h", "Giờ", (c) => c.hours, "hours", "hours"),
     ...jobs.flatMap((j) => shiftCols(`j_${j.key}_`, j.key, (c) => c.jobs[j.key] ?? null, j.key, j.key, W, j)),
@@ -151,6 +163,7 @@ export function CoKhiMonthModal({
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [cells, setCells] = useState<Record<string, MonthCells>>({});
   const [jobs, setJobs] = useState<JobCol[]>([]);
+  const [duyTuLabel, setDuyTuLabel] = useState(DUY_TU_LABEL);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
@@ -167,6 +180,7 @@ export function CoKhiMonthModal({
         setLoaded(l);
         setCells(l.cells);
         setJobs(l.jobs);
+        setDuyTuLabel(l.duyTuLabel);
         setDirty(false);
       })
       .catch((err) => alive && toast.error(`Không tải được số liệu tháng: ${err instanceof Error ? err.message : "lỗi máy chủ"}`));
@@ -276,18 +290,30 @@ export function CoKhiMonthModal({
     const grid = parseClipboardGrid(e.clipboardData.getData("text/plain"));
     if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return; // một ô: dán bình thường
     e.preventDefault();
-    const pos = cols.indexOf(col);
     const dataRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t !== "group");
     const start = dataRows.findIndex(([, i]) => i === ri);
+    // Dán cả dòng file (có TÊN MÁY | HỆ SỐ | NGÀY HĐ ở đầu): đếm cột từ cột TÊN MÁY và đưa mỗi dòng vào đúng máy / ngày ghi trên dòng đó,
+    // bỏ dòng tiêu đề nhóm / dòng cộng của file (2026-12-16, chủ dự án: "khi copy paste vào thì bạn đếm hàng cột để nhận đúng dữ liệu nhé,
+    // người dùng sẽ copy cả cột cộng vào hoặc cột pm tự tính"). Dán từ giữa dòng: đếm cột từ ô đang đứng (cột tự tính vẫn chiếm chỗ, bỏ qua).
+    const known = new Set(machines);
+    const byName = grid.some((line) => known.has((line[0] ?? "").trim()));
+    const pos = byName ? 0 : cols.indexOf(col);
     const puts: [string, string, string][] = [];
     grid.forEach((line, dr) => {
-      const target = dataRows[start + dr]?.[0];
+      let target: Row | undefined;
+      if (byName) {
+        const m = (line[0] ?? "").trim();
+        const day = Number((line[2] ?? "").trim());
+        if (!known.has(m) || !Number.isInteger(day)) return;
+        target = rows.find((r) => r.t === "day" && r.machine === m && r.day === day);
+      } else target = dataRows[start + dr]?.[0];
       if (!target || target.t !== "day") return;
+      const tg = target;
       line.forEach((raw, dc) => {
         const c = cols[pos + dc];
-        if (!c?.input || (c.input.scope === "begin" && target.day !== 1)) return;
+        if (!c?.input || (c.input.scope === "begin" && tg.day !== 1)) return;
         const v = raw.trim();
-        puts.push([target.machine, cellKeyOf(c, target.day), v === "-" ? "" : v]);
+        puts.push([tg.machine, cellKeyOf(c, tg.day), v === "-" ? "" : v]);
       });
     });
     const n = puts.length;
@@ -304,7 +330,7 @@ export function CoKhiMonthModal({
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua).`);
+    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}).`);
   };
 
   // ── lưu: mỗi máy / ngày / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ─────────────────────
@@ -319,7 +345,7 @@ export function CoKhiMonthModal({
       const { calc } = calcOf(m);
       for (const d of calc)
         for (const s of SHIFTS) {
-          const data = shiftData(m, groupName(m), d, s, jobs);
+          const data = shiftData(m, groupName(m), d, s, jobs, duyTuLabel);
           if (data && Object.keys(data).length > MAX_DATA_KEYS)
             return void toast.error(`Máy ${m} ngày ${d.day} ca ${s} có quá nhiều cột có số (mỗi ca tối đa ${MAX_DATA_KEYS} ô lưu) — bỏ bớt cột thêm không dùng.`);
           const old = loaded.entries.get(`${m}|${d.day}|${s}`);
@@ -375,7 +401,7 @@ export function CoKhiMonthModal({
   }, [loaded, rows.length, focusMachine]);
 
   // ── giao diện ──────────────────────────────────────────────────────────────────────────────────────────────
-  const bd = "border-r border-b border-gray-300 dark:border-gray-700";
+  const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const stickyStyle = (c: Col, bg?: string) => (c.id in STICKY ? { position: "sticky" as const, left: STICKY[c.id], zIndex: 2, ...(bg ? { background: bg } : {}) } : undefined);
   const segs: { group?: string; job?: JobCol; cols: Col[] }[] = [];
   for (const c of cols) {
@@ -385,9 +411,26 @@ export function CoKhiMonthModal({
   }
   const totalWidth = cols.reduce((s, c) => s + c.w, 0);
   const unitOptions = (current: string) => (units.some((u) => u.code === current) || !current ? units : [{ code: current, name: "" }, ...units]);
+  /** đơn vị đã có cột trong bảng (đánh dấu ✓ trong ô chọn, như các bảng khác) */
+  const usedUnits = new Set(jobs.filter((j) => j.kind === "unit" && j.label).map((j) => j.label));
+  /** máy đã có số liệu trong tháng (đánh dấu ✓ ở ô Số máy) */
+  const machinesWithData = new Set(machines.filter((m) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== "")));
 
   const groupHeader = (seg: { group?: string; job?: JobCol; cols: Col[] }) => {
     const j = seg.job;
+    if (!j && seg.cols[0].id === "dt1")
+      return (
+        <input
+          className={`w-full h-6 rounded border px-1 text-[11px] font-semibold text-center bg-white dark:bg-gray-900 ${duyTuLabel.trim() ? "border-blue-200" : "border-amber-400"}`}
+          value={duyTuLabel}
+          placeholder={DUY_TU_LABEL}
+          title={`${duyTuLabel} (giờ tự tính = Giờ − các cột đơn vị / công việc khác)`}
+          onChange={(e) => {
+            setDuyTuLabel(e.target.value);
+            setDirty(true);
+          }}
+        />
+      );
     if (!j) return <span className="line-clamp-2">{seg.group}</span>;
     const remove = !j.preset && (
       <button type="button" className="shrink-0 rounded p-0.5 text-gray-400 hover:bg-red-100 hover:text-red-600" title="Bỏ cột này" onClick={() => removeJob(j)}>
@@ -406,8 +449,10 @@ export function CoKhiMonthModal({
             {!j.label && <option value="">— chọn đơn vị —</option>}
             {unitOptions(j.label).map((u) => (
               <option key={u.code} value={u.code}>
+                {u.code !== j.label && usedUnits.has(u.code) ? "✓ " : ""}
                 {u.code}
                 {u.name ? ` — ${u.name}` : ""}
+                {u.code !== j.label && usedUnits.has(u.code) ? " (đã có cột)" : ""}
               </option>
             ))}
           </select>
@@ -435,25 +480,6 @@ export function CoKhiMonthModal({
         if (editable) {
           const key = cellKeyOf(c, d.day);
           const raw = cells[m]?.[key] ?? "";
-          if (c.input!.key === TICK_KEY) {
-            // CA HĐ: ô tick (chưa tick mà ca có giờ thì tự coi là có làm — tick mờ); dán số 1 = tick, 0 = bỏ
-            const on = d.shifts[c.input!.shift as "1" | "2" | "3"].caHd === 1;
-            const auto = on && tickOf(raw) === null;
-            return (
-              <td key={c.id} className={`${bd} p-0 text-center`}>
-                <input
-                  type="checkbox"
-                  data-ci={ci}
-                  className={`h-4 w-4 align-middle accent-blue-600 cursor-pointer ${auto ? "opacity-40" : ""}`}
-                  checked={on}
-                  title={auto ? "Tự tick vì ca có giờ — bấm để bỏ" : undefined}
-                  onChange={(e) => setCell(m, key, e.target.checked ? "1" : "0")}
-                  onKeyDown={(e) => onKey(e, ri, ci)}
-                  onPaste={(e) => onPaste(e, ri, c)}
-                />
-              </td>
-            );
-          }
           const text = c.input!.scope === "text";
           const bad = !text && raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
           return (
@@ -508,12 +534,12 @@ export function CoKhiMonthModal({
         <DialogHeader className="flex flex-row items-center justify-between pl-5 pr-32 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
-              <CalendarDays className="w-5 h-5" />
+              <ClipboardList className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold">CHI TIẾT GIỜ HOẠT ĐỘNG MÁY GẠT — THÁNG {month}/{year}</DialogTitle>
+              <DialogTitle className="text-base font-bold">Nhập liệu cơ khí cầu đường — chi tiết giờ hoạt động máy gạt tháng {month}/{year}</DialogTitle>
               <p className="text-xs text-gray-500">
-                Đơn vị: Cơ khí cầu đường. Mỗi máy một dòng / ngày (tự đổ đủ {days} ngày). CA HĐ: tick ca có làm (dán số 1 = tick). Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Ô nền xám / xanh là ô tự tính.
+                Mỗi máy một dòng / ngày (tự đổ đủ {days} ngày). CA HĐ: gõ / dán số 1 ở ca có hoạt động (số 1 mờ = tự tính vì ca có giờ, gõ 0 để bỏ). Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Ô nền xám / xanh là ô tự tính.
               </p>
             </div>
           </div>
@@ -523,16 +549,22 @@ export function CoKhiMonthModal({
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2 font-medium">
               Tháng
-              <input type="month" className="h-8 rounded-md border border-gray-300 px-2" value={ym} onChange={(e) => changeMonth(e.target.value)} />
+              <MonthPicker value={ym} onChange={changeMonth} />
             </label>
             <label className="flex items-center gap-2">
-              Đến máy
-              <select className="h-8 rounded-md border border-gray-300 px-2" value="" onChange={(e) => e.target.value && jumpTo(e.target.value)}>
+              Số máy
+              <select className="h-8 rounded-md border border-gray-300 px-2" value="" title="✓ = máy đã có số liệu trong tháng" onChange={(e) => e.target.value && jumpTo(e.target.value)}>
                 <option value="">— chọn máy —</option>
-                {machines.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
+                {[...new Set(machines.map(groupName))].map((g) => (
+                  <optgroup key={g} label={g}>
+                    {machines
+                      .filter((m) => groupName(m) === g)
+                      .map((m) => (
+                        <option key={m} value={m}>
+                          {machinesWithData.has(m) ? `✓ ${m} (đã có số)` : m}
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
@@ -559,15 +591,15 @@ export function CoKhiMonthModal({
                     <col key={c.id} style={{ width: c.w }} />
                   ))}
                 </colgroup>
-                <thead className="sticky top-0 z-10 bg-blue-50 dark:bg-blue-950 text-[11px] text-blue-900 dark:text-blue-100">
+                <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-xs text-gray-800 dark:text-gray-100 font-bold">
                   <tr>
                     {segs.map((seg) =>
                       seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} title={seg.job ? undefined : seg.group}>
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} title={seg.job ? undefined : seg.group}>
                           {groupHeader(seg)}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} style={stickyStyle(seg.cols[0], "#eff6ff")}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
                           {seg.cols[0].label}
                         </th>
                       ),
@@ -575,7 +607,7 @@ export function CoKhiMonthModal({
                   </tr>
                   <tr>
                     {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-0.5 text-center font-medium ${c.sumCol ? "bg-green-100 dark:bg-green-900" : "bg-blue-50 dark:bg-blue-950"}`}>
+                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-green-100 dark:bg-green-900" : "bg-gray-100 dark:bg-gray-900"}`}>
                         {c.label}
                       </th>
                     ))}
@@ -624,11 +656,11 @@ export function CoKhiMonthModal({
         </div>
 
         <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 flex items-center gap-2">
-          <Button variant="outline" onClick={close} disabled={saving}>
-            Đóng
+          <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100" onClick={close} disabled={saving}>
+            <XCircle className="w-4 h-4" /> Hủy bỏ
           </Button>
-          <Button onClick={() => void save()} disabled={saving || loading}>
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Lưu tháng {month}/{year}
+          <Button className="h-9 text-sm px-6 gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md" onClick={() => void save()} disabled={saving || loading}>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Lưu tháng {month}/{year}
           </Button>
         </DialogFooter>
       </DialogContent>
