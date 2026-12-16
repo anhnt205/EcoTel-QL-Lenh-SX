@@ -109,10 +109,14 @@ export function fuelNormOf(machine: string, num: Num, row?: Record<string, unkno
   return fuelNormParts(machine, num("kFactor"), [...jobKeysOfRow(row), DUY_TU_KEY].map((key) => [bucketOf(key), num(key)] as const));
 }
 
-/** Tổng giờ hoạt động = cộng mọi cột giờ (kể cả duy tu); chưa có giờ nào → trống. */
+/**
+ * Tổng giờ hoạt động như cột BJ của file "Chi tiết giờ gạt" = cộng mọi cột giờ (kể cả duy tu) − Giờ → cột SOÁT, đúng thì = 0
+ * (2026-12-17, chủ dự án: "xem lại công thức cột Giờ hoạt động đang sai"); chưa có giờ nào → trống.
+ */
 export function hoursTotalOf(num: Num, row?: Record<string, unknown>): number | null {
-  let any = false;
-  let sum = 0;
+  const h = num("hours");
+  let any = h !== null;
+  let sum = -(h ?? 0);
   for (const k of [...jobKeysOfRow(row), DUY_TU_KEY]) {
     const v = k === DUY_TU_KEY ? duyTuOf(num, row) : num(k);
     if (v === null) continue;

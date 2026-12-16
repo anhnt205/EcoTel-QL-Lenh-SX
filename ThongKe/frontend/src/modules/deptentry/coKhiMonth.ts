@@ -48,9 +48,11 @@ export interface ShiftCalc {
   /** giờ theo từng cột đơn vị / công việc */
   jobs: Record<string, number | null>;
   duyTu: number | null;
-  /** Tổng giờ HĐ = cộng các cột đơn vị / công việc + duy tu */
+  /**
+   * TỔNG GIỜ HĐ như cột BJ của file = cộng các cột đơn vị / công việc + duy tu − Giờ (cột SOÁT: đúng thì = 0, để trống). Khác 0 khi
+   * ca có giờ công việc mà chưa có Giờ (2026-12-17, chủ dự án: "xem lại công thức cột Giờ hoạt động đang sai").
+   */
   total: number | null;
-  pv: number | null;
   begin: number | null;
   issued: number | null;
   end: number | null;
@@ -73,7 +75,11 @@ export interface DayCalc {
   /** LŨY KẾ: số ca hoạt động cộng dồn từ đầu tháng tới ngày này */
   caCum: number;
   note: string;
+  /** PV đơn vị khác — MỘT ô theo ngày như cột BK của file (lưu ở bản ghi ca 1) */
+  pv: number | null;
   shifts: Record<Shift, ShiftCalc>;
+  /** giá trị từng ca của các đại lượng có cột CỘNG (để dòng CỘNG / TỔNG cộng cả từng cột CA1 / CA2 / CA3) */
+  byShift: Record<string, number | null>;
   /** cột CỘNG của các đại lượng theo ca (khoá: caHd, hours, khoá cột việc, duyTu, total, pv, issued, norm, used) */
   sum: Record<string, number | null>;
   normAdj: number | null;
@@ -108,8 +114,10 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
     if (coIn !== null) co = coIn;
     const beginIn = day === 1 ? num(cells, shiftKey(1, "1", "fuelBegin")) : null;
     const note = (cells[dayKey(day, DAY_NOTE)] ?? "").trim();
+    const pv = num(cells, dayKey(day, "pvOther"));
     const shifts = {} as Record<Shift, ShiftCalc>;
     const sum: Record<string, number | null> = Object.fromEntries(sumKeys.map((s) => [s, null]));
+    const byShift: Record<string, number | null> = {};
     for (const s of SHIFTS) {
       const n = (key: string) => num(cells, shiftKey(day, s, key));
       const hours = n("hours");
@@ -117,8 +125,7 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
       const others = jobs.reduce((acc, j) => acc + (jobVals[j.key] ?? 0), 0);
       const duyTu = hours === null ? null : r2(hours - others);
       const anyJob = jobs.some((j) => jobVals[j.key] !== null);
-      const total = duyTu === null && !anyJob ? null : r2(others + (duyTu ?? 0));
-      const pv = n("pvOther");
+      const total = hours === null && !anyJob ? null : r2(others + (duyTu ?? 0) - (hours ?? 0));
       const begin = s === "1" && beginIn !== null ? beginIn : prevEnd;
       const issued = n("fuelIssued");
       const endIn = n("fuelEnd");
@@ -132,12 +139,17 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
       // số 0 (file Excel ghi 0 ở ca không làm) và tồn cuối trùng tồn đầu + lĩnh không tạo bản ghi
       const nz = (v: number | null) => v !== null && v !== 0;
       const has =
-        tick === true || nz(hours) || jobs.some((j) => nz(jobVals[j.key])) || nz(pv) || nz(issued) || (endIn !== null && endIn !== autoEnd) || (s === "1" && (beginIn !== null || note !== ""));
-      shifts[s] = { caHd, hours, jobs: jobVals, duyTu, total, pv, begin, issued, end, endTyped: endIn !== null, used, norm, has };
+        tick === true || nz(hours) || jobs.some((j) => nz(jobVals[j.key])) || nz(issued) || (endIn !== null && endIn !== autoEnd) || (s === "1" && (beginIn !== null || note !== "" || nz(pv)));
+      shifts[s] = { caHd, hours, jobs: jobVals, duyTu, total, begin, issued, end, endTyped: endIn !== null, used, norm, has };
       prevEnd = end;
-      const vals: Record<string, number | null> = { caHd, hours, ...jobVals, [DUY_TU_KEY]: duyTu, total, pv, issued, norm, used: has ? used : null };
-      for (const key of sumKeys) sum[key] = add(sum[key], vals[key]);
+      const vals: Record<string, number | null> = { caHd, hours, ...jobVals, [DUY_TU_KEY]: duyTu, total, issued, norm, used: has ? used : null };
+      for (const key of sumKeys) {
+        if (key === "pv") continue;
+        sum[key] = add(sum[key], vals[key]);
+        byShift[`${key}|${s}`] = vals[key] ?? null;
+      }
     }
+    sum.pv = pv;
     cum += sum.caHd ?? 0;
     const normAdj = sum.norm === null ? null : r2(sum.norm * (co ?? 1));
     const any = sum.used !== null || sum.norm !== null;
@@ -150,7 +162,9 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
       beginTyped: beginIn !== null,
       caCum: cum,
       note,
+      pv,
       shifts,
+      byShift,
       sum,
       normAdj,
       diff: any ? r2((sum.used ?? 0) - (sum.norm ?? 0)) : null,
@@ -162,6 +176,8 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
 
 export interface Sums {
   sum: Record<string, number | null>;
+  /** cộng theo từng ca: `${khoá}|${ca}` */
+  byShift: Record<string, number | null>;
   normAdj: number | null;
   diff: number | null;
   diffAdj: number | null;
@@ -172,18 +188,20 @@ export interface Sums {
 /** Cộng các ngày (dòng CỘNG của máy / TỔNG CỘNG). */
 export function sumDays(list: DayCalc[]): Sums {
   const sum: Record<string, number | null> = {};
+  const byShift: Record<string, number | null> = {};
   let normAdj: number | null = null;
   let diff: number | null = null;
   let diffAdj: number | null = null;
   let lastEnd: number | null = null;
   for (const d of list) {
     for (const [key, v] of Object.entries(d.sum)) sum[key] = add(sum[key] ?? null, v);
+    for (const [key, v] of Object.entries(d.byShift)) byShift[key] = add(byShift[key] ?? null, v);
     normAdj = add(normAdj, d.normAdj);
     diff = add(diff, d.diff);
     diffAdj = add(diffAdj, d.diffAdj);
     if (d.shifts["3"].end !== null) lastEnd = d.shifts["3"].end;
   }
-  return { sum, normAdj, diff, diffAdj, lastEnd };
+  return { sum, byShift, normAdj, diff, diffAdj, lastEnd };
 }
 
 /** Dữ liệu một bản ghi (máy / ngày / ca) để lưu — null nếu ca đó không có gì để lưu. */
@@ -203,8 +221,9 @@ export function shiftData(machine: string, machineLine: string, d: DayCalc, s: S
     hours: c.hours,
     ...c.jobs,
     [DUY_TU_KEY]: c.duyTu,
-    hoursTotal: c.total,
-    pvOther: c.pv,
+    // cột soát = 0 (đúng) thì không lưu
+    hoursTotal: c.total || null,
+    pvOther: s === "1" ? d.pv : null,
     fuelBegin: c.begin,
     fuelIssued: c.issued,
     fuelEnd: c.end,
@@ -265,10 +284,13 @@ export function loadMonth(ym: string, days: number, list: DeptEntry[]): Loaded {
     entries.set(`${machine}|${day}|${s}`, e);
     const c = (cells[machine] ??= {});
     for (const key of Object.keys(d)) {
-      if (!(key === "caHd" || key === "hours" || key === "fuelIssued" || key === "fuelEnd" || key === "pvOther" || isJobKey(key))) continue;
+      if (!(key === "caHd" || key === "hours" || key === "fuelIssued" || key === "fuelEnd" || isJobKey(key))) continue;
       const v = n0(d[key]);
       if (v !== null) c[shiftKey(day, s, key)] = String(v);
     }
+    // PV đơn vị khác: một ô theo ngày (bản cũ lưu theo ca → cộng các ca)
+    const pvv = n0(d.pvOther);
+    if (pvv !== null) c[dayKey(day, "pvOther")] = String(r2(pvv + (num(c, dayKey(day, "pvOther")) ?? 0)));
     for (const key of DAY_INPUTS) {
       const v = n0(d[key]);
       if (v !== null) c[dayKey(day, key)] = String(v);

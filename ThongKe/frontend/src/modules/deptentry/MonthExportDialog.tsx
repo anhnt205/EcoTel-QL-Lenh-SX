@@ -48,7 +48,7 @@ export const MonthExportDialog: React.FC<Props> = ({ title, initial, onClose, on
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Hủy bỏ
+            Hủy
           </Button>
           <Button onClick={() => onConfirm(year, month)}>Tải xuống</Button>
         </DialogFooter>

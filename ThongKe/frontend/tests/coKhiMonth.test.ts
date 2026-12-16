@@ -16,11 +16,11 @@ describe("Cơ khí — bảng tháng", () => {
   it("tồn đầu nối từ tồn cuối ca trước, tồn cuối trống = tồn đầu + lĩnh", () => {
     const cells = { [shiftKey(1, "1", "hours")]: "7", [shiftKey(1, "1", "coiCap")]: "7", [shiftKey(1, "1", "fuelEnd")]: "230", [shiftKey(1, "3", "fuelIssued")]: "100" };
     const [d1, d2] = calcMachine("155.12", 30, cells, prior, JOBS);
-    expect(d1.shifts["1"]).toMatchObject({ begin: 440, end: 230, used: 210, norm: 200.34, duyTu: 0, total: 7, caHd: 1, has: true });
+    expect(d1.shifts["1"]).toMatchObject({ begin: 440, end: 230, used: 210, norm: 200.34, duyTu: 0, total: 0, caHd: 1, has: true });
     expect(d1.shifts["2"]).toMatchObject({ begin: 230, end: 230, used: 0, total: null, has: false });
     expect(d1.shifts["3"]).toMatchObject({ begin: 230, issued: 100, end: 330, used: 0, has: true });
     expect(d2.shifts["1"].begin).toBe(330);
-    expect(d1.sum).toMatchObject({ hours: 7, coiCap: 7, total: 7, used: 210, norm: 200.34, caHd: 1, issued: 100 });
+    expect(d1.sum).toMatchObject({ hours: 7, coiCap: 7, total: 0, used: 210, norm: 200.34, caHd: 1, issued: 100 });
     expect(d1).toMatchObject({ normAdj: 200.34, diff: 9.66, diffAdj: 9.66 });
   });
 
@@ -36,7 +36,7 @@ describe("Cơ khí — bảng tháng", () => {
     const calc = calcMachine("155.12", 30, { [shiftKey(2, "1", "hours")]: "0", [shiftKey(2, "2", "hours")]: "5", [shiftKey(2, "2", "fuelEnd")]: "400" }, prior, JOBS);
     expect(shiftData("155.12", "Máy gạt D155A", calc[1], "1", JOBS)).toBeNull();
     expect(shiftData("155.12", "Máy gạt D155A", calc[1], "2", JOBS)).toEqual({
-      machine: "155.12", machineLine: "Máy gạt D155A", kFactor: 1.06, caHd: 1, hours: 5, duyTu: 5, hoursTotal: 5, fuelBegin: 440, fuelEnd: 400, fuelUsed: 40,
+      machine: "155.12", machineLine: "Máy gạt D155A", kFactor: 1.06, caHd: 1, hours: 5, duyTu: 5, fuelBegin: 440, fuelEnd: 400, fuelUsed: 40,
       fuelNorm: 90.1, coFactor: 1, fuelNormAdj: 90.1, fuelDiff: -50.1, fuelDiffAdj: -50.1,
     });
     expect(sumDays(calc).lastEnd).toBe(400);
@@ -59,25 +59,41 @@ describe("Cơ khí — bảng tháng", () => {
     const unit: JobCol = { key: "dv_a1", label: "PXVT1", kind: "unit", bucket: "xuc" };
     const work: JobCol = { key: "cv_b2", label: "Gạt bãi chứa", kind: "work", bucket: "duyTu" };
     const jobs = [...JOBS.slice(0, 5), unit, ...JOBS.slice(5), work];
-    const cells = { [shiftKey(1, "1", "hours")]: "8", [shiftKey(1, "1", "dv_a1")]: "3", [shiftKey(1, "1", "cv_b2")]: "2", [shiftKey(1, "2", "pvOther")]: "1.5", [dayKey(1, "dayNote")]: "máy hỏng ca 3" };
+    const cells = { [shiftKey(1, "1", "hours")]: "8", [shiftKey(1, "1", "dv_a1")]: "3", [shiftKey(1, "1", "cv_b2")]: "2", [dayKey(1, "pvOther")]: "1.5", [dayKey(1, "dayNote")]: "máy hỏng ca 3" };
     const [d1] = calcMachine("155.12", 30, cells, prior, jobs);
     // duy tu = 8 − 3 − 2 = 3; ĐM = (3×18 + 2×17 + 3×17) × 1,06 = 147,34
-    expect(d1.shifts["1"]).toMatchObject({ duyTu: 3, total: 8, norm: 147.34 });
-    expect(d1.shifts["2"]).toMatchObject({ pv: 1.5, has: true });
+    expect(d1.shifts["1"]).toMatchObject({ duyTu: 3, total: 0, norm: 147.34 });
+    expect(d1.pv).toBe(1.5);
+    expect(d1.shifts["2"].has).toBe(false);
     expect(d1.sum).toMatchObject({ pv: 1.5, dv_a1: 3, cv_b2: 2 });
     const data = shiftData("155.12", "Máy gạt D155A", d1, "1", jobs)!;
-    expect(data).toMatchObject({ dv_a1: 3, cv_b2: 2, duyTu: 3, hoursTotal: 8, dayNote: "máy hỏng ca 3", lbl_dv_a1: "PXVT1", lbl_cv_b2: "Gạt bãi chứa" });
+    expect(data).toMatchObject({ dv_a1: 3, cv_b2: 2, duyTu: 3, pvOther: 1.5, dayNote: "máy hỏng ca 3", lbl_dv_a1: "PXVT1", lbl_cv_b2: "Gạt bãi chứa" });
     // cột có sẵn chưa đổi tên không lưu tên; máy chủ chỉ nhận giá trị chữ / số (không đối tượng lồng)
     expect(data).not.toHaveProperty("lbl_kt1");
     expect(data).not.toHaveProperty("cols");
-    expect(shiftData("155.12", "Máy gạt D155A", d1, "2", jobs)).toMatchObject({ pvOther: 1.5 });
+    expect(data).not.toHaveProperty("hoursTotal"); // cột soát = 0 không lưu
+    expect(shiftData("155.12", "Máy gạt D155A", d1, "2", jobs)).toBeNull();
 
     const l = loadMonth("2026-11", 30, [{ id: 9, reportDate: "2026-11-01", shiftName: "1", data: { ...data, lbl_pcmb: "PCMB" } }]);
     expect(l.jobs.map((j) => j.key)).toEqual(["kt1", "kt2", "kt3", "sttt", "khoan", "dv_a1", "pcmb", "suaChua", "diChuyen", "baiThai", "coiCap", "dvKhac", "cv_b2"]);
     expect(l.jobs.find((j) => j.key === "pcmb")?.label).toBe("PCMB");
     expect(l.jobs.find((j) => j.key === "dv_a1")).toMatchObject({ label: "PXVT1", kind: "unit", bucket: "xuc" });
     expect(l.jobs.find((j) => j.key === "cv_b2")).toMatchObject({ label: "Gạt bãi chứa", kind: "work", bucket: "duyTu" });
-    expect(l.cells["155.12"]).toMatchObject({ [shiftKey(1, "1", "dv_a1")]: "3", [shiftKey(1, "1", "cv_b2")]: "2", [dayKey(1, "dayNote")]: "máy hỏng ca 3" });
+    expect(l.cells["155.12"]).toMatchObject({ [shiftKey(1, "1", "dv_a1")]: "3", [shiftKey(1, "1", "cv_b2")]: "2", [dayKey(1, "dayNote")]: "máy hỏng ca 3", [dayKey(1, "pvOther")]: "1.5" });
+  });
+
+  // 2026-12-17, chủ dự án (ảnh file "Chi tiết giờ gạt"): PV đơn vị # là MỘT cột (BK), TỔNG GIỜ HĐ = cột BJ (soát), dòng CỘNG cộng từng cột ca
+  it("PV một ô / ngày (bản cũ theo ca được cộng lại); Tổng giờ HĐ = việc + duy tu − Giờ; cộng từng ca", () => {
+    const e = (id: number, shift: string, data: Record<string, unknown>): DeptEntry => ({ id, reportDate: "2026-11-03", shiftName: shift, data: { machine: "155.12", ...data } });
+    const l = loadMonth("2026-11", 30, [e(1, "1", { hours: 5, pvOther: 1 }), e(2, "2", { hours: 6, pvOther: 2.5 })]);
+    expect(l.cells["155.12"][dayKey(3, "pvOther")]).toBe("3.5");
+    const cells = { [shiftKey(1, "1", "hours")]: "5", [shiftKey(1, "2", "hours")]: "6", [shiftKey(1, "2", "kt1")]: "2", [shiftKey(2, "1", "kt1")]: "4", [shiftKey(2, "2", "hours")]: "7" };
+    const calc = calcMachine("155.12", 30, cells, prior, JOBS);
+    expect(calc[0].sum.total).toBe(0); // có Giờ → soát = 0
+    expect(calc[1].shifts["1"].total).toBe(4); // giờ công việc mà chưa nhập Giờ → lệch, tô đỏ
+    const t = sumDays(calc);
+    expect(t.byShift).toMatchObject({ "hours|1": 5, "hours|2": 13, "kt1|1": 4, "kt1|2": 2, "caHd|1": 1, "caHd|2": 2 });
+    expect(t.sum.hours).toBe(18);
   });
 
   it("so dữ liệu lưu không phân biệt chữ / số; tên cột so theo nội dung", () => {
@@ -93,7 +109,7 @@ describe("Cơ khí — bảng tháng", () => {
   it("dữ liệu một ca hợp luật máy chủ (không đối tượng lồng, khoá hợp lệ, ≤ 60 khoá)", () => {
     const extra: JobCol[] = Array.from({ length: 10 }, (_, i) => ({ key: `cv_x${i}`, label: `Việc ${i}`, kind: "work", bucket: "duyTu" }));
     const jobs = [...JOBS.slice(0, 4).map((j) => ({ ...j, label: `${j.label} mới` })), ...JOBS.slice(4), ...extra];
-    const cells: Record<string, string> = { [shiftKey(1, "1", "hours")]: "20", [shiftKey(1, "1", "pvOther")]: "1", [shiftKey(1, "1", "fuelIssued")]: "50", [dayKey(1, "dayNote")]: "ghi chú" };
+    const cells: Record<string, string> = { [shiftKey(1, "1", "hours")]: "20", [dayKey(1, "pvOther")]: "1", [shiftKey(1, "1", "fuelIssued")]: "50", [dayKey(1, "dayNote")]: "ghi chú" };
     for (const j of jobs) cells[shiftKey(1, "1", j.key)] = "0.5";
     const data = shiftData("155.12", "Máy gạt D155A", calcMachine("155.12", 30, cells, prior, jobs)[0], "1", jobs)!;
     expect(Object.keys(data).length).toBeLessThanOrEqual(MAX_DATA_KEYS);
@@ -126,7 +142,7 @@ describe("Cơ khí — cột thêm ở bảng danh sách / Excel", () => {
     const row: Record<string, string> = { machine: "155.12", kFactor: "1.06", hours: "8", kt1: "3", cv_b2: "2" };
     const out = applyFormulas(cfg, row, undefined);
     // duy tu = 8 − 3 − 2 = 3; ĐM = (3×18 + 2×17 + 3×17) × 1,06 = 147,34
-    expect(out).toMatchObject({ duyTu: "3", hoursTotal: "8", fuelNorm: "147.34" });
+    expect(out).toMatchObject({ duyTu: "3", hoursTotal: "0", fuelNorm: "147.34" });
     expect(jobLabelData(cfg, { kt1: 3, cv_b2: 2, kt2: null })).toEqual({ lbl_cv_b2: "Gạt bãi chứa" });
   });
 });

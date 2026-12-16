@@ -52,6 +52,8 @@ interface ComboboxInputProps {
   hasError?: boolean;
   /** Danh sách thả xuống rộng ít nhất ~380px (không bị cắt theo bề rộng ô hẹp) để đọc đủ "mã - tên" — dùng cho ô nằm trong cột hẹp. */
   wideList?: boolean;
+  /** chữ cạnh ✓ của lựa chọn `used` (mặc định "đã chọn") */
+  usedLabel?: string;
 }
 
 export const ComboboxInput: React.FC<ComboboxInputProps> = ({
@@ -63,6 +65,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
   disabled = false,
   hasError = false,
   wideList = false,
+  usedLabel = "đã chọn",
 }) => {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -325,7 +328,7 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
                 )}
                 {opt.used && !isSelected && (
                   <span className="ml-1 flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-green-700 dark:text-green-400">
-                    <Check className="w-3.5 h-3.5" /> đã chọn
+                    <Check className="w-3.5 h-3.5" /> {usedLabel}
                   </span>
                 )}
               </div>

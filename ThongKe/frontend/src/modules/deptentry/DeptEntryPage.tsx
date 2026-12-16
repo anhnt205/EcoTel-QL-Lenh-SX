@@ -218,7 +218,7 @@ const DeptEntryBody: React.FC<{
   const dayMode = byDay && !!config.sheet?.allShifts && !config.monthModal;
   /** Cơ khí "Bảng tháng": không có dòng để tick — Sửa / Sao chép / Xóa làm trong bảng tháng (nút «Sửa tháng»), không qua thanh nút trên cùng */
   const monthView = byDay && !!config.monthModal;
-  const monthViewHint = () => void toast.info("Đang ở «Bảng tháng»: bấm «Sửa tháng» trong bảng để nhập / sửa / xóa số liệu, hoặc chuyển sang «Danh sách» để tick dòng.");
+  const monthViewHint = () => void toast.info("Đang ở «Sản lượng tháng»: bấm «Sửa tháng» trong bảng để nhập / sửa / xóa số liệu, hoặc chuyển sang «Danh sách» để tick dòng.");
   const loadPickedDays = async (days: string[]): Promise<DeptEntry[]> => {
     const lists = await Promise.all(days.map((d) => entriesBetween(config.slug, d, d, variantFilter(config))));
     return lists.flat();
@@ -465,7 +465,7 @@ const DeptEntryBody: React.FC<{
       {(config.sheet?.allShifts || config.monthModal) && (
         <div className="flex items-center gap-1 text-xs">
           <span className="text-gray-500 mr-1">Xem:</span>
-          {([[true, config.monthModal ? "Bảng tháng" : "Sản lượng ngày"], [false, "Danh sách"]] as const).map(([v, label]) => (
+          {([[true, config.monthModal ? "Sản lượng tháng" : "Sản lượng ngày"], [false, "Danh sách"]] as const).map(([v, label]) => (
             <Button key={label} variant={byDay === v ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => setByDay(v)}>
               {label}
             </Button>

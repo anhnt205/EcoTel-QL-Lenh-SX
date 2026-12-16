@@ -25,7 +25,7 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
   onSaveAndNew,
   onSave,
   hideSaveAndNew = false,
-  saveLabel = "Lưu",
+  saveLabel = "Xác nhận",
   showSaveHotkey = true,
 }) => {
   return (
@@ -36,7 +36,7 @@ export const ModalFooterActions: React.FC<ModalFooterActionsProps> = ({
         className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100"
       >
         <XCircle className="w-4 h-4" />
-        Hủy bỏ
+        Hủy
       </Button>
 
       {mode === "add" && !hideSaveAndNew && (
