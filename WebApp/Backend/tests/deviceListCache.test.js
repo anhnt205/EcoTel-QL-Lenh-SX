@@ -71,7 +71,7 @@ test('watchSchema gắn hook sau mọi lệnh ghi (save/update/delete/bulkWrite.
 test('các model thật đã gắn hook (Device, DeviceType, Material, Department)', () => {
     const fs = require('fs');
     const path = require('path');
-    for (const f of ['Device', 'DeviceType', 'Material', 'Department']) {
+    for (const f of ['Device', 'DeviceType', 'material', 'Department']) // tên file thật của Material là material.js (Linux phân biệt hoa thường) {
         const src = fs.readFileSync(path.join(__dirname, '../models', f + '.js'), 'utf8');
         expect(src).toMatch(/watchSchema\(\w+, 'devices'\)/);
     }

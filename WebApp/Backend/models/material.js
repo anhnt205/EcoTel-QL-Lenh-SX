@@ -34,4 +34,5 @@ const Material = new mongoose.Schema({
     {
         timestamps: true
     })
+require('../services/cacheInvalidation').watchSchema(Material, 'devices'); // danh sách thiết bị populate material
 module.exports = mongoose.model('Material', Material)
