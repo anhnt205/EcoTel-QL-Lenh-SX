@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, Eye, Loader2, Pencil } from "lucide-react";
+import { CalendarDays, Eye, Loader2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import AppDataTable from "@/components/table/AppDataTable";
-import { Button } from "@/components/ui/button";
 import { variantFilter, type EntryConfig } from "./entryConfigs";
 import { datesWithData, entriesBetween, recentEntries } from "./deptEntryService";
 import { buildColumns, type DeptEntry } from "./entryLogic";
@@ -12,7 +11,7 @@ import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
 /**
  * Khoan "Theo dõi sản lượng máy khoan" — XEM THEO TỪNG NGÀY (2026-12-16, chủ dự án: "ở bảng view thì bạn hiện dạng danh sách cho từng
  * ngày"): chọn ngày (◀ ▶), hiện đúng dạng biểu nhập / file: Ca 1 → Ca 2 → Ca 3, trong ca chia nhóm chủng loại máy, dòng Cộng ca, dòng
- * TỔNG NGÀY. "Sửa ngày này" mở biểu bảng ca với cả ngày. Mặc định mở ngày mới nhất có số liệu.
+ * TỔNG NGÀY. Sửa / xóa: tick ngày ở danh sách rồi bấm Chỉnh sửa / Xóa ở đầu trang.
  */
 const fmt = (v: string | number | undefined) => {
   if (v === undefined || v === "") return "";
@@ -30,11 +29,11 @@ type DayRow = { id: string; year: string; month: string; day: string };
  */
 export function DaySheetView({
   config,
-  onEditDay,
   onSelectDays,
 }: {
   config: EntryConfig;
-  onEditDay: (list: DeptEntry[]) => void;
+  /** không dùng nữa (2026-12-16 bỏ nút «Sửa ngày này»: "chọn tick ấn chỉnh sửa là được") — giữ cho nơi gọi cũ */
+  onEditDay?: (list: DeptEntry[]) => void;
   onSelectDays?: (days: string[]) => void;
 }) {
   const sheet = config.sheet!;
@@ -61,12 +60,6 @@ export function DaySheetView({
     () => (daysQ.data ?? []).map((iso) => ({ id: iso, year: iso.slice(0, 4), month: String(Number(iso.slice(5, 7))), day: String(Number(iso.slice(8, 10))) })),
     [daysQ.data],
   );
-  /** ◀ ▶: sang ngày có số liệu liền trước / sau (danh sách xếp mới nhất trước: +1 = ngày trước) */
-  const stepDay = (by: number) => {
-    const i = dayRows.findIndex((r) => r.id === day);
-    const n = dayRows[i + by];
-    if (i >= 0 && n) setDay(n.id);
-  };
   const years = [...new Set([thisYear - 3, thisYear - 2, thisYear - 1, thisYear, year || thisYear])].sort((a, b) => b - a);
   const listCols = useMemo<ColumnDef<DayRow, unknown>[]>(
     () => [
@@ -93,16 +86,23 @@ export function DaySheetView({
       },
       {
         id: "view",
-        size: 96,
+        size: 48,
         header: "Xem",
         enableSorting: false,
         enableColumnFilter: false,
+        // chỉ biểu tượng mắt (2026-12-16, chủ dự án: "để cái mắt view thôi"); ngày đang xem tô xanh, bấm lại để ẩn bảng
         cell: ({ row }) => {
           const on = row.original.id === day;
           return (
-            <Button variant={on ? "default" : "outline"} size="sm" className="h-7 w-full gap-1 text-xs" onClick={() => setDay(on ? "" : row.original.id)} title={on ? "Bấm để ẩn bảng" : "Hiện bảng ngày này"}>
-              <Eye className="w-3.5 h-3.5" /> {on ? "Đang xem" : "Xem"}
-            </Button>
+            <button
+              type="button"
+              className={`mx-auto flex h-7 w-7 items-center justify-center rounded ${on ? "bg-blue-600 text-white hover:bg-blue-700" : "text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/40"}`}
+              onClick={() => setDay(on ? "" : row.original.id)}
+              title={on ? "Đang xem — bấm để ẩn bảng" : "Xem bảng ngày này"}
+              aria-label={on ? "Ẩn bảng ngày này" : "Xem bảng ngày này"}
+            >
+              <Eye className="h-4 w-4" />
+            </button>
           );
         },
       },
@@ -181,17 +181,11 @@ export function DaySheetView({
       <>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <CalendarDays className="w-4 h-4 text-blue-600" />
-        <span className="font-semibold">Ngày {`${d}/${m}/${y}`}</span>
-        <Button variant="outline" size="sm" className="h-8 w-8 p-0" title="Ngày có số liệu trước" onClick={() => stepDay(1)}>
-          <ChevronLeft className="w-4 h-4" />
-        </Button>
-        <Button variant="outline" size="sm" className="h-8 w-8 p-0" title="Ngày có số liệu sau" onClick={() => stepDay(-1)}>
-          <ChevronRight className="w-4 h-4" />
-        </Button>
-        <span className="text-xs text-gray-500">{q.isFetching ? "Đang tải…" : `${list.length} bản ghi · ${blocks.length} ca`}</span>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs ml-auto" disabled={!list.length} onClick={() => onEditDay(list)}>
-          <Pencil className="w-3.5 h-3.5" /> Sửa ngày này
-        </Button>
+        {/* 2026-12-16, chủ dự án: "ghi thành Ngày 11/12/2026/ 1 Ca", "bao nhiêu bản ghi, bỏ nút <> đi" */}
+        <span className="font-semibold">
+          Ngày {`${d}/${m}/${y}`} / {blocks.length} Ca
+        </span>
+        <span className="text-xs text-gray-500">{q.isFetching ? "Đang tải…" : `${list.length} bản ghi`}</span>
       </div>
 
       <div className="overflow-auto max-h-[70vh] border border-gray-200 dark:border-gray-700 rounded-lg">
@@ -206,7 +200,7 @@ export function DaySheetView({
             <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
               <tr>
                 <th rowSpan={2} className={`${bd} px-2 py-1 w-10`}>
-                  TT
+                  STT
                 </th>
                 {groups.map((g, i) =>
                   g.label ? (
