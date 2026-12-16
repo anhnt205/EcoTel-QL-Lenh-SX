@@ -18,7 +18,7 @@ import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, us
 import { flatCellText, pasteSlots } from "@/modules/dataentry/shared/flatRowFilter";
 import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
-import type { EntryConfig } from "./entryConfigs";
+import { variantFilter, type EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { MissingCatalogBar } from "./MissingCatalogBar";
 import { bulkCreate, deriveRows, entriesBetween, recentEntries, updateEntry } from "./deptEntryService";
@@ -146,13 +146,13 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     start.setDate(start.getDate() - 30);
     const iso = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
     let live = true;
-    void entriesBetween(config.slug, iso, to)
+    void entriesBetween(config.slug, iso, to, variantFilter(config))
       .catch(() => [] as DeptEntry[])
       .then((list) => live && setPrior(list));
     return () => {
       live = false;
     };
-  }, [carrySpan, config.slug]);
+  }, [carrySpan, config]);
   useEffect(() => {
     if (!hasCarry || !prior) return;
     // cập nhật theo bản MỚI NHẤT: hiệu ứng tính công thức cũng đặt lại bảng trong cùng nhịp — dựa vào `rows` cũ sẽ xoá mất số vừa tự
@@ -240,7 +240,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     prefilled.current = true;
     const today = new Date();
     const base = { year: String(today.getFullYear()), month: String(today.getMonth() + 1), day: String(today.getDate()) };
-    void (sheet.monthDays ? Promise.resolve([] as DeptEntry[]) : recentEntries(config.slug))
+    void (sheet.monthDays ? Promise.resolve([] as DeptEntry[]) : recentEntries(config.slug, variantFilter(config)))
       .catch(() => [] as DeptEntry[])
       .then((list) => {
         const next = sheet.monthDays

@@ -1,0 +1,108 @@
+import { cleanShift, parseNumber, type DeptEntry } from "./entryLogic";
+
+/**
+ * Công trường Khoan — "CHI TIẾT BÁO CÁO NĂNG SUẤT SỬ DỤNG KHOAN" (2026-12-16, chủ dự án gửi file "báo cáo năng suất ngày T12", mỗi ngày
+ * một sheet): mỗi máy một dòng, 3 ca nằm cạnh nhau, mỗi ca 8 cột:
+ *   Thời gian bắt đầu hoạt động | Sửa chữa | Giờ sản phẩm | Di chuyển | Mất điện, chờ đấu điện | Chờ điện |
+ *   Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) = 8 − 5 cột giờ trước (file: I = 8−D−E−F−G−H) | Sản lượng ca (mks)
+ * rồi TỔNG CỘNG (SL ngày) = SL ca 1 + ca 2 + ca 3 (AA) và cột cuối không tiêu đề = giờ hoạt động = Σ (Giờ SP + Di chuyển) 3 ca (AB).
+ * Dòng "Tổng" cộng từng cột. Lưu: MỘT BẢN GHI / máy / ngày / ca (dept_entries KHOAN, `data.entryType` = tên loại nhập).
+ */
+
+/** Giờ mỗi ca (file: 8 − …). */
+export const SHIFT_HOURS = 8;
+export const DAY_SHIFTS = ["1", "2", "3"] as const;
+export type DayShift = (typeof DAY_SHIFTS)[number];
+
+/** Ô gõ theo ca, đúng thứ tự cột của file (trừ Nguyên nhân khác — tự tính). */
+export const START_KEY = "startTime";
+export const HOUR_KEYS = ["repairHours", "productHours", "moveHours", "powerOutHours", "powerWaitHours"] as const;
+export const OTHER_KEY = "otherHours";
+export const OUTPUT_KEY = "meters";
+export const WORK_KEY = "workHours";
+/** Gợi ý giờ bắt đầu theo ca (như file) — chỉ hiện chữ mờ, không tự lưu. */
+export const START_HINT: Record<DayShift, string> = { "1": "8h00", "2": "16h00", "3": "0h00" };
+
+/** Ô của bảng ngày: `${máy}|${ca}|${khoá}` → chữ đang gõ. */
+export type DayCells = Record<string, string>;
+export const cellKey = (machine: string, shift: string, key: string) => `${machine}|${shift}|${key}`;
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const num = (cells: DayCells, k: string) => parseNumber(cells[k] ?? "");
+
+export interface ShiftCalc {
+  start: string;
+  hours: Record<(typeof HOUR_KEYS)[number], number | null>;
+  /** Nguyên nhân khác = 8 − (sửa chữa + SP + di chuyển + mất điện + chờ điện) — ca chưa nhập gì vẫn = 8 như file */
+  other: number;
+  output: number | null;
+  /** Giờ SP + di chuyển */
+  work: number | null;
+  /** có gõ gì ở ca này (giờ bắt đầu / giờ / sản lượng) → lưu thành bản ghi */
+  has: boolean;
+}
+
+export function calcShift(cells: DayCells, machine: string, s: string): ShiftCalc {
+  const start = (cells[cellKey(machine, s, START_KEY)] ?? "").trim();
+  const hours = Object.fromEntries(HOUR_KEYS.map((k) => [k, num(cells, cellKey(machine, s, k))])) as ShiftCalc["hours"];
+  const output = num(cells, cellKey(machine, s, OUTPUT_KEY));
+  const used = HOUR_KEYS.reduce((a, k) => a + (hours[k] ?? 0), 0);
+  const work = hours.productHours === null && hours.moveHours === null ? null : r2((hours.productHours ?? 0) + (hours.moveHours ?? 0));
+  return { start, hours, other: r2(SHIFT_HOURS - used), output, work, has: !!start || output !== null || HOUR_KEYS.some((k) => hours[k] !== null) };
+}
+
+export interface MachineCalc {
+  shifts: Record<DayShift, ShiftCalc>;
+  /** TỔNG CỘNG (SL ngày) */
+  output: number | null;
+  /** giờ hoạt động cả ngày (cột cuối của file) */
+  work: number | null;
+}
+
+const addN = (a: number | null, b: number | null) => (a === null && b === null ? null : r2((a ?? 0) + (b ?? 0)));
+
+export function calcMachine(cells: DayCells, machine: string): MachineCalc {
+  const shifts = Object.fromEntries(DAY_SHIFTS.map((s) => [s, calcShift(cells, machine, s)])) as Record<DayShift, ShiftCalc>;
+  return {
+    shifts,
+    output: DAY_SHIFTS.reduce<number | null>((a, s) => addN(a, shifts[s].output), null),
+    work: DAY_SHIFTS.reduce<number | null>((a, s) => addN(a, shifts[s].work), null),
+  };
+}
+
+/** Dữ liệu lưu của một máy / ca (null = ca không có gì → không lưu / xoá bản ghi cũ). */
+export function shiftData(entryType: string, machine: string, machineType: string, c: ShiftCalc): Record<string, unknown> | null {
+  if (!c.has) return null;
+  const data: Record<string, unknown> = { entryType, drillName: machine, machineType, [START_KEY]: c.start || null, ...c.hours, [OTHER_KEY]: c.other, [OUTPUT_KEY]: c.output, [WORK_KEY]: c.work };
+  for (const k of Object.keys(data)) if (data[k] === null || data[k] === undefined || data[k] === "") delete data[k];
+  return data;
+}
+
+export interface LoadedDay {
+  cells: DayCells;
+  /** bản ghi đang có theo `${máy}|${ca}` (mới nhất nếu trùng) */
+  entries: Map<string, DeptEntry>;
+  /** máy có số liệu (kể cả máy không còn trong danh mục) */
+  machines: string[];
+}
+
+/** Dựng ô của bảng ngày từ bản ghi của ngày đó (chỉ bản ghi đúng loại nhập). */
+export function loadDay(list: DeptEntry[], entryType: string): LoadedDay {
+  const cells: DayCells = {};
+  const entries = new Map<string, DeptEntry>();
+  const machines: string[] = [];
+  for (const e of [...list].sort((a, b) => a.id - b.id)) {
+    const d = e.data ?? {};
+    if (d.entryType !== entryType) continue;
+    const machine = String(d.drillName ?? "").trim();
+    const s = cleanShift(e.shiftName);
+    if (!machine || !(DAY_SHIFTS as readonly string[]).includes(s)) continue;
+    entries.set(`${machine}|${s}`, e);
+    if (!machines.includes(machine)) machines.push(machine);
+    for (const k of [START_KEY, ...HOUR_KEYS, OUTPUT_KEY]) {
+      const v = d[k];
+      if (v !== null && v !== undefined && String(v).trim() !== "") cells[cellKey(machine, s, k)] = String(v).trim();
+    }
+  }
+  return { cells, entries, machines };
+}

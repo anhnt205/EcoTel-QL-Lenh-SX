@@ -96,6 +96,13 @@ export interface EntryVariant {
   /** tên loại — tên tab và ĐƯỢC LƯU vào dữ liệu: đổi tên = bản ghi cũ mất liên kết loại */
   label: string;
   fields: EntryField[];
+  /** riêng loại này (không ghi = theo màn gốc; `sheet: undefined` ghi rõ = loại này không phải bảng ca) */
+  storeKey?: string;
+  sheet?: EntryConfig["sheet"];
+  noteLabel?: string;
+  dayGrid?: boolean;
+  /** bản ghi CŨ chưa có `entryType` (nhập trước khi màn tách loại) thuộc tab này */
+  legacy?: boolean;
 }
 
 export interface EntryConfig {
@@ -138,6 +145,10 @@ export interface EntryConfig {
   };
   /** "Thêm mới" mở bảng NHẬP THEO THÁNG (mỗi máy một dòng / ngày, cột CA1–CA3–CỘNG) — chỉ Cơ khí cầu đường (CoKhiMonthModal) */
   monthGrid?: boolean;
+  /** "Thêm mới" mở bảng NHẬP THEO NGÀY (mỗi máy một dòng, 3 ca cạnh nhau) — Khoan "Chi tiết báo cáo năng suất" (KhoanDayModal) */
+  dayGrid?: boolean;
+  /** cấu hình loại nhập (variantConfigOf): bản ghi chưa có `entryType` cũng thuộc tab này */
+  legacyVariant?: boolean;
 }
 
 /** Khoá cột cố định — trường cấu hình không được trùng. */
@@ -213,6 +224,52 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
   ],
 };
 
+// 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
+const KHOAN_TRACK_FIELDS: EntryField[] = [
+  { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
+  { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
+  { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
+  { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },
+  { key: "planMeters", label: "SL ĐM", group: "Sản lượng", short: "ĐM", type: "number", width: 90 },
+  { key: "meters", label: "SL TH", group: "Sản lượng", short: "TH", type: "number", width: 90 },
+  { key: "ratio", label: "So sánh (%)", group: "Sản lượng", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
+  { key: "fuelPlan", label: "NL ĐM", group: "Nhiên liệu", short: "ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType", plus: "fuelMove" } },
+  { key: "fuelMove", label: "NL di chuyển", group: "Nhiên liệu", short: "Di chuyển", type: "number", width: 100 },
+  { key: "fuelActual", label: "NL TH", group: "Nhiên liệu", short: "TH", type: "number", width: 90 },
+  { key: "fuelDiff", label: "CL (TH-ĐM)", group: "Nhiên liệu", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },
+  { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
+];
+
+/**
+ * "Chi tiết báo cáo năng suất sử dụng khoan" — một bản ghi / máy / ngày / ca; khoá như khoanDay.ts (bảng nhập theo ngày KhoanDayModal).
+ * Nguyên nhân khác = 8 − 5 cột giờ (file I = 8−D−E−F−G−H); Giờ hoạt động = Giờ SP + Di chuyển (file AB, cộng theo ca).
+ */
+const KHOAN_PERF_FIELDS: EntryField[] = [
+  { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
+  { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 200, required: true },
+  { key: "startTime", label: "Thời gian bắt đầu hoạt động", type: "text", width: 110 },
+  { key: "repairHours", label: "Sửa chữa (giờ)", type: "number", width: 85 },
+  { key: "productHours", label: "Giờ sản phẩm", type: "number", width: 85 },
+  { key: "moveHours", label: "Di chuyển (giờ)", type: "number", width: 85 },
+  { key: "powerOutHours", label: "Mất điện, chờ đấu điện (giờ)", type: "number", width: 100 },
+  { key: "powerWaitHours", label: "Chờ điện (giờ)", type: "number", width: 85 },
+  {
+    key: "otherHours",
+    label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)",
+    type: "number",
+    width: 120,
+    formula: { op: "calc", inputs: ["repairHours", "productHours", "moveHours", "powerOutHours", "powerWaitHours"], calc: (n) => Math.round((8 - ["repairHours", "productHours", "moveHours", "powerOutHours", "powerWaitHours"].reduce((s, k) => s + (n(k) ?? 0), 0)) * 100) / 100 },
+  },
+  { key: "meters", label: "Sản lượng ca (mks)", type: "number", width: 95 },
+  {
+    key: "workHours",
+    label: "Giờ hoạt động (giờ SP + di chuyển)",
+    type: "number",
+    width: 105,
+    formula: { op: "calc", inputs: ["productHours", "moveHours"], calc: (n) => (n("productHours") === null && n("moveHours") === null ? null : Math.round(((n("productHours") ?? 0) + (n("moveHours") ?? 0)) * 100) / 100) },
+  },
+];
+
 export const KHOAN_CONFIG: EntryConfig = {
   slug: "khoan",
   name: "Công trường Khoan",
@@ -231,20 +288,15 @@ export const KHOAN_CONFIG: EntryConfig = {
     machineWord: "máy khoan",
     monthBook: true,
   },
-  // 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
-  fields: [
-    { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
-    { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
-    { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
-    { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },
-    { key: "planMeters", label: "SL ĐM", group: "Sản lượng", short: "ĐM", type: "number", width: 90 },
-    { key: "meters", label: "SL TH", group: "Sản lượng", short: "TH", type: "number", width: 90 },
-    { key: "ratio", label: "So sánh (%)", group: "Sản lượng", type: "number", width: 100, formula: { op: "percent", a: "meters", b: "planMeters" } },
-    { key: "fuelPlan", label: "NL ĐM", group: "Nhiên liệu", short: "ĐM", type: "number", width: 90, formula: { op: "factor", a: "meters", type: "machineType", plus: "fuelMove" } },
-    { key: "fuelMove", label: "NL di chuyển", group: "Nhiên liệu", short: "Di chuyển", type: "number", width: 100 },
-    { key: "fuelActual", label: "NL TH", group: "Nhiên liệu", short: "TH", type: "number", width: 90 },
-    { key: "fuelDiff", label: "CL (TH-ĐM)", group: "Nhiên liệu", type: "number", width: 100, formula: { op: "minus", a: "fuelActual", b: "fuelPlan" } },
-    { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
+  // `fields` / `sheet` / `noteLabel` của màn gốc = loại "Theo dõi sản lượng máy khoan" (bảng ca, file tháng mỗi ngày một sheet)
+  fields: KHOAN_TRACK_FIELDS,
+  // 2026-12-16, chủ dự án: "Nhập liệu Công trường Khoan cũng tách 2 tab … bỏ tab Sản lượng đi, gồm tab Theo dõi sản lượng máy khoan (đã
+  // làm), 1 tab Chi tiết báo cáo năng suất sử dụng khoan giống form như này" (file "báo cáo năng suất ngày T12", mỗi ngày một sheet);
+  // "Khi ấn thêm mới bạn cũng cho chọn 1 trong 2 options như STTT"; "đổ sẵn hàng cột dữ liệu cho họ theo danh mục mình".
+  variants: [
+    // bản ghi nhập trước khi tách tab chưa có entryType → thuộc tab này (legacy); giữ khoá lưu cũ "khoan-sheet" (bản nháp, độ rộng cột)
+    { id: "theo-doi", label: "Theo dõi sản lượng máy khoan", fields: KHOAN_TRACK_FIELDS, storeKey: "khoan-sheet", legacy: true },
+    { id: "nang-suat", label: "Chi tiết báo cáo năng suất sử dụng khoan", fields: KHOAN_PERF_FIELDS, storeKey: "khoan-nang-suat", sheet: undefined, noteLabel: "Ghi chú", dayGrid: true },
   ],
 };
 
@@ -374,6 +426,12 @@ export function jobLabelData(config: EntryConfig, data: Record<string, unknown>)
 /** Khoá dữ liệu lưu tên loại nhập (máy chủ lọc tab theo khoá này). */
 export const ENTRY_TYPE_KEY = "entryType";
 
+/** Bộ lọc máy chủ cho đúng một loại nhập (loại `legacy` gồm cả bản ghi chưa có entryType — ô trống); màn một loại → undefined. */
+export function variantFilter(config: EntryConfig): Record<string, string[]> | undefined {
+  if (!config.variantLabel) return undefined;
+  return { [ENTRY_TYPE_KEY]: config.legacyVariant ? ["", config.variantLabel] : [config.variantLabel] };
+}
+
 const variantCache = new Map<string, EntryConfig>();
 
 /** Cấu hình của MỘT loại nhập (cho biểu Tạo mới / Sửa). Không có loại tên đó → loại đầu tiên. */
@@ -384,7 +442,17 @@ export function variantConfigOf(config: EntryConfig, label?: string | null): Ent
   const key = `${config.slug}|${v.id}`;
   const hit = variantCache.get(key);
   if (hit && hit.fields === v.fields) return hit;
-  const out: EntryConfig = { ...config, variants: undefined, variantLabel: v.label, storeKey: `${config.slug}-${v.id}`, fields: v.fields };
+  const out: EntryConfig = {
+    ...config,
+    variants: undefined,
+    variantLabel: v.label,
+    storeKey: v.storeKey ?? `${config.slug}-${v.id}`,
+    fields: v.fields,
+    ...("sheet" in v ? { sheet: v.sheet } : {}),
+    ...(v.noteLabel !== undefined ? { noteLabel: v.noteLabel } : {}),
+    ...(v.dayGrid ? { dayGrid: true } : {}),
+    ...(v.legacy ? { legacyVariant: true } : {}),
+  };
   variantCache.set(key, out);
   return out;
 }

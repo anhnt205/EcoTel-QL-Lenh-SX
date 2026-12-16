@@ -105,7 +105,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(variantConfigOf(SANG_TUYEN_CONFIG, "không có")).toBe(v1); // tên lạ → loại đầu
     const row = newRow(v1, { year: "2026", month: "12", day: "9", shift: "1", tripCount: "3", weighedTon: "10,5" });
     expect(rowToPayload(v1, row, { shifts: ctx.shifts, opts: {} }, 5).data).toEqual({ [ENTRY_TYPE_KEY]: "Nhập chuyển tải", tripCount: 3, weighedTon: 10.5 });
-    expect(variantConfigOf(KHOAN_CONFIG)).toBe(KHOAN_CONFIG); // màn một loại giữ nguyên
+    expect(variantConfigOf(CO_KHI_CONFIG)).toBe(CO_KHI_CONFIG); // màn một loại giữ nguyên
   });
 
   it("tự điền Nhóm kho / Tầng theo Vị trí: bảng dựng từ danh mục, chỉ điền khi ô nguồn ĐỔI, dòng có sẵn không bị đè", () => {

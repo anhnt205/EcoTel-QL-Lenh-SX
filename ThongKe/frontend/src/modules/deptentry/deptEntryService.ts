@@ -4,7 +4,7 @@ import { downloadWorkbook, isoToExcelDate, saveWorkbook, type XlsxColumn } from 
 import { daysInMonth, fillKhoanWorkbook, hasData, planKhoanImport, readKhoanSheets, type BookRead } from "./khoanWorkbook";
 import { latestSheet, type SheetMachine } from "./sheetLogic";
 import type { GridPage, GridRequest } from "@/modules/dataentry/shared/serverGrid";
-import { ENTRY_CONFIGS, jobLabelData, variantConfigOf, withJobCols, type EntryConfig } from "./entryConfigs";
+import { ENTRY_CONFIGS, jobLabelData, variantConfigOf, variantFilter, withJobCols, type EntryConfig } from "./entryConfigs";
 import { jobColsOfEntries, newJobCol } from "./coKhiLogic";
 import { fetchDepartments } from "@/modules/dataentry/services/masterDataService";
 import {
@@ -53,8 +53,8 @@ export async function deriveRows(slug: string, items: DeriveRequestItem[]): Prom
 }
 
 /** Các bản ghi mới nhất (theo thứ tự mặc định của máy chủ) — dùng đổ lại danh sách máy của bảng ca gần nhất. */
-export async function recentEntries(slug: string): Promise<DeptEntry[]> {
-  const g = (await api.post(`${base(slug)}/grid`, { fromDate: "2000-01-01", toDate: "2100-12-31", page: 0, size: 500 })).data?.data as GridPage<DeptEntry>;
+export async function recentEntries(slug: string, filters?: Record<string, string[]>): Promise<DeptEntry[]> {
+  const g = (await api.post(`${base(slug)}/grid`, { fromDate: "2000-01-01", toDate: "2100-12-31", page: 0, size: 500, ...(filters ? { filters } : {}) })).data?.data as GridPage<DeptEntry>;
   return g?.reports ?? [];
 }
 
@@ -147,7 +147,8 @@ export async function exportDeptExcel(baseConfig: EntryConfig, req: GridRequest,
 /** Màn gốc nhiều loại nhập của một cấu hình loại (variantConfigOf), vd "Nhập chuyển tải" → Sàng tuyển tiêu thụ. */
 function variantParentOf(config: EntryConfig): EntryConfig | undefined {
   if (!config.variantLabel) return undefined;
-  const p = ENTRY_CONFIGS.find((c) => c.slug === config.slug && (c.variants?.length ?? 0) > 1);
+  // màn có bảng ca riêng từng loại (Khoan) thì mỗi loại một file riêng — không gộp sheet
+  const p = ENTRY_CONFIGS.find((c) => c.slug === config.slug && (c.variants?.length ?? 0) > 1 && !c.sheet);
   return p?.variants?.some((v) => v.label === config.variantLabel) ? p : undefined;
 }
 
@@ -207,10 +208,10 @@ function guideRows(config: EntryConfig, title: string): string[][] {
 const errMsg = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ");
 
 /** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
-export async function entriesBetween(slug: string, fromDate: string, toDate: string): Promise<DeptEntry[]> {
+export async function entriesBetween(slug: string, fromDate: string, toDate: string, filters?: Record<string, string[]>): Promise<DeptEntry[]> {
   const out = new Map<number, DeptEntry>();
   for (let page = 0; out.size < EXPORT_MAX_ROWS; page++) {
-    const g = (await api.post(`${base(slug)}/grid`, { fromDate, toDate, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
+    const g = (await api.post(`${base(slug)}/grid`, { fromDate, toDate, page, size: EXPORT_PAGE_SIZE, ...(filters ? { filters } : {}) })).data?.data as GridPage<DeptEntry>;
     for (const e of g?.reports ?? []) out.set(e.id, e);
     if (!g?.rows?.length || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
   }
@@ -225,8 +226,8 @@ export async function exportKhoanMonth(config: EntryConfig, year: number, month:
   const mm = String(month).padStart(2, "0");
   const [ExcelJS, entries, recent] = await Promise.all([
     import("exceljs").then((m) => m.default),
-    entriesBetween(config.slug, `${year}-${mm}-01`, `${year}-${mm}-${daysInMonth(year, month)}`),
-    recentEntries(config.slug),
+    entriesBetween(config.slug, `${year}-${mm}-01`, `${year}-${mm}-${daysInMonth(year, month)}`, variantFilter(config)),
+    recentEntries(config.slug, variantFilter(config)),
   ]);
   const wb = new ExcelJS.Workbook();
   fillKhoanWorkbook(wb, config, {
@@ -250,7 +251,7 @@ async function importKhoanBook(config: EntryConfig, read: BookRead, lookups: Dep
   if (!data.length) return fail(0, ["File không có dòng nào có số liệu."]);
   if (data.length > IMPORT_MAX_ROWS) return fail(data.length, [`File có ${data.length.toLocaleString("vi-VN")} dòng — mỗi lần tải lên tối đa ${IMPORT_MAX_ROWS.toLocaleString("vi-VN")} dòng.`]);
   const dates = read.lines.map((l) => l.date).sort();
-  const existing = await entriesBetween(config.slug, dates[0], dates[dates.length - 1]);
+  const existing = await entriesBetween(config.slug, dates[0], dates[dates.length - 1], variantFilter(config));
   const plan = planKhoanImport(config, read.lines, existing, lookups.ctx, (name) => shiftIdOf(lookups.rawShifts, name));
   if (plan.errors.length) return fail(data.length, plan.errors);
 
