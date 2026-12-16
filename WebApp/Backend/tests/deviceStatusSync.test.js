@@ -117,3 +117,19 @@ describe('statusAfterRelease / releaseDevice', () => {
         expect(Device.updateOne).not.toHaveBeenCalled();
     });
 });
+
+describe('máy sửa xong (lệnh "theo xe sửa chữa" kết thúc) — lỗi thật 2026-12-16', () => {
+    test('máy vừa nhận lệnh vận hành, lệnh sửa chữa kết thúc -> vẫn in_use, KHÔNG về Chờ', async () => {
+        const lenhVanHanh = order('2', 'in_progress', [XE]);
+        mockOpen([lenhVanHanh]);
+        // order.routes.js: releaseDevice(item.device, { excludeOrderIds: [id lệnh sửa chữa] })
+        const st = await releaseDevice(XE, { excludeOrderIds: [OID('9')] });
+        expect(st).toBe('in_use');
+        expect(Device.updateOne).toHaveBeenCalledWith({ _id: XE }, { status: 'in_use' });
+    });
+    test('không còn lệnh vận hành nào giữ -> máy sửa xong về available', async () => {
+        mockOpen([]);
+        expect(await releaseDevice(XE, { excludeOrderIds: [OID('9')] })).toBe('available');
+        expect(Device.updateOne).toHaveBeenCalledWith({ _id: XE }, { status: 'available' });
+    });
+});
