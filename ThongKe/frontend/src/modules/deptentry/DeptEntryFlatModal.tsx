@@ -256,6 +256,15 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       });
   }, [sheet, isEdit, isCopy, ready, machines, config, ctx]);
 
+  // Chỉnh sửa / Sao chép bảng đủ ca (Khoan): cũng đổ đủ các ca cùng danh sách máy như Tạo mới (2026-12-16, chủ dự án: "tôi bảo cái này
+  // chọn Ngày thôi, còn đổ tự động 3 ca vào bảng nội dung như nhau mà"). Dòng cũ chưa có ca → xếp vào ca đầu (allShiftRows).
+  const shiftsFilled = useRef(false);
+  useEffect(() => {
+    if (!sheet?.allShifts || sheet.monthDays || !(isEdit || isCopy) || !ready || shiftsFilled.current || ctx.shifts.length < 2) return;
+    shiftsFilled.current = true;
+    setRows((prev) => allShiftRows(config, prev, ctx.shifts.map((o) => o.value), ctx.factors));
+  }, [sheet, isEdit, isCopy, ready, config, ctx]);
+
   /** Ngày / Ca áp cho CẢ BẢNG (bảng ca: một lần chọn cho mọi máy). */
   const setAllDate = (iso: string) => {
     const [y, m, d] = iso.split("-").map(Number);
@@ -799,6 +808,8 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                 />
               </label>
               )}
+              {/* bảng đủ ca (Khoan): chỉ chọn Ngày, 3 ca tự đổ cùng danh sách máy — không có ô Ca (2026-12-16, chủ dự án) */}
+              {!sheet.allShifts && (
               <label className="flex items-center gap-1.5 font-semibold">
                 Ca (cả bảng)
                 <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={shiftsInSheet > 1 ? (shiftsInSheet >= ctx.shifts.length && !isEdit ? ALL_SHIFTS : "") : (rows[0]?.shift ?? "")} onChange={(e) => setAllShift(e.target.value)}>
@@ -811,6 +822,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   {!isEdit && ctx.shifts.length > 1 && <option value={ALL_SHIFTS}>Tất cả ({ctx.shifts.length} ca)</option>}
                 </select>
               </label>
+              )}
               {noFactor.length > 0 && (
                 <NoticeIcon label="Chủng loại máy chưa khai hệ số nhiên liệu">
                   Chưa khai «Hệ số định mức nhiên liệu» ở danh mục Chủng loại máy nên cột NL ĐM để trống: {noFactor.join(", ")}.

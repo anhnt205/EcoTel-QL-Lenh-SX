@@ -207,6 +207,12 @@ function guideRows(config: EntryConfig, title: string): string[][] {
 // ── Công trường Khoan: file theo mẫu "mỗi ngày một sheet" ─────────────────────────────────────────────────────
 const errMsg = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi máy chủ");
 
+/** Các ngày (số ngày trong tháng) có số liệu trong khoảng — máy chủ trả giá trị riêng của cột Ngày, không tải bản ghi. */
+export async function daysWithData(slug: string, fromDate: string, toDate: string, filters?: Record<string, string[]>): Promise<number[]> {
+  const v = (await api.post(`${base(slug)}/grid/values`, { fromDate, toDate, column: "day", ...(filters ? { filters } : {}) })).data?.data as { values?: string[] } | undefined;
+  return (v?.values ?? []).map(Number).filter((n) => Number.isInteger(n) && n > 0).sort((a, b) => b - a);
+}
+
 /** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
 export async function entriesBetween(slug: string, fromDate: string, toDate: string, filters?: Record<string, string[]>): Promise<DeptEntry[]> {
   const out = new Map<number, DeptEntry>();

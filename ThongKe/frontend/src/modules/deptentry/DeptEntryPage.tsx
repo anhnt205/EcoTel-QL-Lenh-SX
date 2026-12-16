@@ -202,7 +202,9 @@ const DeptEntryBody: React.FC<{
   // Cơ khí: biểu mang theo cột giờ THÊM + tên cột đã đổi của trang đang xem (listConfig) — sửa dòng có cột thêm không mất số; chụp lúc mở
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current, config: listConfig });
   // bảng ca nhiều ca / ngày (Khoan): trang mặc định XEM THEO TỪNG NGÀY (chủ dự án: "ở bảng view thì bạn hiện dạng danh sách cho từng ngày")
-  const [byDay, setByDay] = useState(!!config.sheet?.allShifts);
+  const [byDay, setByDay] = useState(!!config.sheet?.allShifts || !!config.monthModal);
+  /** tăng sau mỗi lần lưu bảng tháng → bảng xem theo tháng tải lại */
+  const [monthViewKey, setMonthViewKey] = useState(0);
   const [monthOpen, setMonthOpen] = useState<{ ym?: string; machine?: string; day?: number } | null>(null);
   const [dayOpen, setDayOpen] = useState<{ date?: string; machine?: string } | null>(null);
   /** biểu Tạo mới của tab đang xem: bảng ngày (Khoan năng suất) / biểu thường */
@@ -395,10 +397,10 @@ const DeptEntryBody: React.FC<{
       />
       {tabs}
 
-      {config.sheet?.allShifts && (
+      {(config.sheet?.allShifts || config.monthModal) && (
         <div className="flex items-center gap-1 text-xs">
           <span className="text-gray-500 mr-1">Xem:</span>
-          {([[true, "Theo từng ngày"], [false, "Danh sách (lọc / chọn dòng)"]] as const).map(([v, label]) => (
+          {([[true, config.monthModal ? "Bảng tháng" : "Sản lượng ngày"], [false, "Danh sách"]] as const).map(([v, label]) => (
             <Button key={label} variant={byDay === v ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => setByDay(v)}>
               {label}
             </Button>
@@ -407,7 +409,12 @@ const DeptEntryBody: React.FC<{
       )}
       {byDay ? (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4">
-          <DaySheetView config={config} onEditDay={(list) => openModal("edit", list)} />
+          {config.monthModal ? (
+            // bảng xem Cơ khí cùng mẫu biểu nhập tháng, chỉ đọc (2026-12-16, chủ dự án: "ở bảng view cũng hiển thị như biểu nhập nhé")
+            <CoKhiMonthModal config={config} reloadKey={monthViewKey} view={{ onEdit: (ym, machine) => setMonthOpen({ ym, machine }) }} />
+          ) : (
+            <DaySheetView config={config} onEditDay={(list) => openModal("edit", list)} />
+          )}
         </div>
       ) : (
       <>
@@ -487,7 +494,12 @@ const DeptEntryBody: React.FC<{
       )}
 
       {monthOpen && (
-        <CoKhiMonthModal config={config} initialMonth={monthOpen.ym} focusMachine={monthOpen.machine} focusDay={monthOpen.day} onClose={() => setMonthOpen(null)} onSuccess={() => void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] })} />
+        <CoKhiMonthModal config={config} initialMonth={monthOpen.ym} focusMachine={monthOpen.machine} focusDay={monthOpen.day} onClose={() => setMonthOpen(null)}
+          onSuccess={() => {
+            void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] });
+            setMonthViewKey((k) => k + 1);
+          }}
+        />
       )}
       {dayOpen && (
         <KhoanDayModal config={config} initialDate={dayOpen.date} focusMachine={dayOpen.machine} onClose={() => setDayOpen(null)} onSuccess={() => void grid.query.refetch()} />

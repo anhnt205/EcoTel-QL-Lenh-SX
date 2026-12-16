@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
+import { ClipboardList, Loader2, Pencil, Plus, Save, X, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -138,10 +138,16 @@ export function CoKhiMonthModal({
   initialMonth,
   focusMachine,
   focusDay,
+  view,
+  reloadKey,
 }: {
   config: EntryConfig;
-  onClose: () => void;
-  onSuccess: () => void;
+  onClose?: () => void;
+  onSuccess?: () => void;
+  /** chỉ xem (bảng trên trang danh sách): cùng mẫu biểu nhập, không ô nhập, chỉ máy có số liệu; nút Sửa mở biểu nhập tháng đó */
+  view?: { onEdit: (ym: string, machine?: string) => void };
+  /** đổi giá trị → tải lại số liệu (sau khi biểu nhập lưu) */
+  reloadKey?: unknown;
   /** "yyyy-mm" — mở sẵn tháng này (Chỉnh sửa dòng đã tick) */
   initialMonth?: string;
   /** cuộn tới máy này khi mở */
@@ -187,7 +193,7 @@ export function CoKhiMonthModal({
     return () => {
       alive = false;
     };
-  }, [config.slug, ym, year, month, days, reload]);
+  }, [config.slug, ym, year, month, days, reload, reloadKey]);
 
   const cols = useMemo(() => buildCols(jobs), [jobs]);
 
@@ -195,8 +201,10 @@ export function CoKhiMonthModal({
   const machines = useMemo(() => {
     const list = (ctx.opts.machine ?? []).map((o) => o.value);
     const extra = Object.keys(cells).filter((m) => !list.includes(m));
-    return [...list, ...extra].sort(compareMachines);
-  }, [ctx.opts.machine, cells]);
+    const all = [...list, ...extra].sort(compareMachines);
+    // bảng xem: chỉ máy có số liệu trong tháng
+    return view ? all.filter((m) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== "")) : all;
+  }, [ctx.opts.machine, cells, view]);
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -260,7 +268,7 @@ export function CoKhiMonthModal({
     setDirty(true);
   };
 
-  const win = useRowWindow(rows.length, { estimate: 29, overscan: 20, threshold: 60 });
+  const win = useRowWindow(rows.length, { estimate: 41, overscan: 20, threshold: 60 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const { scrollRef } = win;
   const setWrap = useCallback(
@@ -368,7 +376,7 @@ export function CoKhiMonthModal({
       if (deletes.length) await deleteEntries(config.slug, deletes);
       toast.success(`Đã lưu tháng ${month}/${year}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ngày / ca).`, { id, duration: 6000 });
       setReload((x) => x + 1);
-      onSuccess();
+      onSuccess?.();
     } catch (err) {
       toast.error(`Lỗi khi lưu: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`, { id });
       setReload((x) => x + 1);
@@ -379,7 +387,7 @@ export function CoKhiMonthModal({
 
   const close = () => {
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đóng và bỏ các thay đổi?")) return;
-    onClose();
+    onClose?.();
   };
   const changeMonth = (v: string) => {
     if (!v || v === ym) return;
@@ -418,6 +426,10 @@ export function CoKhiMonthModal({
 
   const groupHeader = (seg: { group?: string; job?: JobCol; cols: Col[] }) => {
     const j = seg.job;
+    if (view) {
+      const label = j ? (j.kind === "unit" ? units.find((u) => u.code === j.label) ? `${j.label} — ${units.find((u) => u.code === j.label)!.name}` : j.label : j.label) : seg.cols[0].id === "dt1" ? duyTuLabel : seg.group;
+      return <span className="line-clamp-2" title={label}>{label}</span>;
+    }
     if (!j && seg.cols[0].id === "dt1")
       return (
         <input
@@ -477,17 +489,27 @@ export function CoKhiMonthModal({
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs bg-white dark:bg-gray-950`} style={sticky}>{m}</td>;
         if (c.id === "day") return <td key={c.id} className={`${bd} px-1 text-xs text-center bg-white dark:bg-gray-950`} style={sticky}>{d.day}</td>;
         const editable = c.input && (c.input.scope !== "begin" || d.day === 1);
+        if (editable && view) {
+          // bảng xem: số đã nhập (chữ đậm thường) / số tự lấy từ ngày, ca trước (chữ xám) — như biểu nhập nhưng không có ô nhập
+          const raw = cells[m]?.[cellKeyOf(c, d.day)] ?? "";
+          const text = c.input!.scope === "text";
+          return (
+            <td key={c.id} className={`${bd} px-1.5 py-1 h-[41px] ${text ? "text-left truncate" : "text-right tabular-nums"} text-xs ${c.id === "k" ? "bg-white dark:bg-gray-950" : ""} ${raw ? "" : "text-gray-400"}`} style={sticky} title={text ? raw : undefined}>
+              {raw || (c.hint ? fmt(c.hint(d)) : "")}
+            </td>
+          );
+        }
         if (editable) {
           const key = cellKeyOf(c, d.day);
           const raw = cells[m]?.[key] ?? "";
           const text = c.input!.scope === "text";
           const bad = !text && raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
           return (
-            <td key={c.id} className={`${bd} p-0 ${c.id === "k" ? "bg-white dark:bg-gray-950" : ""}`} style={sticky}>
+            <td key={c.id} className={`${bd} px-1 py-1 ${c.id === "k" ? "bg-white dark:bg-gray-950" : ""}`} style={sticky}>
               <input
                 data-ci={ci}
                 inputMode={text ? undefined : "decimal"}
-                className={`block w-[calc(100%-4px)] m-0.5 h-6 px-1 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 ${text ? "text-left" : "text-right"} text-xs outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
+                className={`h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 ${text ? "text-left" : "text-right"} text-xs outline-none focus:border-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
                 value={raw}
                 placeholder={c.hint ? fmt(c.hint(d), true) : ""}
                 title={c.hint && !raw ? "Tự lấy từ ngày / ca trước — gõ số khác nếu thay đổi" : undefined}
@@ -503,7 +525,7 @@ export function CoKhiMonthModal({
         return (
           <td
             key={c.id}
-            className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-green-50 dark:bg-green-950/40 font-medium" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
+            className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-gray-100 dark:bg-gray-900 font-semibold" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
             title={neg ? "Giờ theo đơn vị / công việc vượt quá Giờ của ca" : undefined}
           >
             {fmt(v)}
@@ -514,9 +536,9 @@ export function CoKhiMonthModal({
   );
 
   const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean) => (
-    <tr key={key} data-row className="h-[29px] font-semibold">
+    <tr key={key} data-row className={isGrand ? "font-bold" : "font-semibold"}>
       {cols.map((c) => {
-        const bg = isGrand ? "#dbeafe" : "#fef9c3";
+        const bg = isGrand ? "#f3f4f6" : "#eff6ff";
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
         return (
           <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums`} style={stickyStyle(c, bg) ?? { background: bg }}>
@@ -528,9 +550,19 @@ export function CoKhiMonthModal({
   );
 
   const loading = !loaded || !ready;
-  return (
-    <Dialog open onOpenChange={(o) => !o && close()}>
-      <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
+  const shell = (children: React.ReactNode) =>
+    view ? (
+      <div className="h-[calc(100vh-260px)] min-h-[420px] flex flex-col">{children}</div>
+    ) : (
+      <Dialog open onOpenChange={(o) => !o && close()}>
+        <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
+          {children}
+        </DialogContent>
+      </Dialog>
+    );
+  return shell(
+    <>
+        {!view && (
         <DialogHeader className="flex flex-row items-center justify-between pl-5 pr-32 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
@@ -544,9 +576,13 @@ export function CoKhiMonthModal({
             </div>
           </div>
         </DialogHeader>
+        )}
 
-        <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
+        <div className={`flex-1 min-h-0 flex flex-col gap-2 ${view ? "" : "px-5 py-3"}`}>
           <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">
+              Chi tiết giờ hoạt động máy gạt ({machinesWithData.size} máy đã có số)
+            </span>
             <label className="flex items-center gap-2 font-medium">
               Tháng
               <MonthPicker value={ym} onChange={changeMonth} />
@@ -568,6 +604,12 @@ export function CoKhiMonthModal({
                 ))}
               </select>
             </label>
+            {view ? (
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold" onClick={() => view.onEdit(ym)}>
+                <Pencil className="w-3.5 h-3.5" /> Sửa tháng {month}/{year}
+              </Button>
+            ) : (
+            <>
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("unit")} disabled={loading}>
               <Plus className="w-3.5 h-3.5" /> Thêm cột đơn vị
             </Button>
@@ -575,6 +617,8 @@ export function CoKhiMonthModal({
               <Plus className="w-3.5 h-3.5" /> Thêm cột công việc
             </Button>
             <span className="text-xs text-gray-500">{machines.length} máy × {days} ngày. Enter / ↓ / ↑ để xuống / lên dòng.</span>
+            </>
+            )}
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
 
@@ -584,6 +628,8 @@ export function CoKhiMonthModal({
               <div className="h-full flex items-center justify-center gap-2 text-sm text-gray-500">
                 <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…
               </div>
+            ) : view && !machines.length ? (
+              <div className="h-full flex items-center justify-center text-sm text-gray-500">Tháng {month}/{year} chưa có số liệu — chọn tháng khác hoặc bấm Thêm mới.</div>
             ) : (
               <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
                 <colgroup>
@@ -595,11 +641,11 @@ export function CoKhiMonthModal({
                   <tr>
                     {segs.map((seg) =>
                       seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} title={seg.job ? undefined : seg.group}>
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} title={seg.job ? undefined : seg.group}>
                           {groupHeader(seg)}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
                           {seg.cols[0].label}
                         </th>
                       ),
@@ -607,7 +653,7 @@ export function CoKhiMonthModal({
                   </tr>
                   <tr>
                     {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-green-100 dark:bg-green-900" : "bg-gray-100 dark:bg-gray-900"}`}>
+                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold bg-gray-100 dark:bg-gray-900`}>
                         {c.label}
                       </th>
                     ))}
@@ -625,7 +671,7 @@ export function CoKhiMonthModal({
                     if (r.t === "group")
                       return (
                         <tr key={ri} data-row>
-                          <td colSpan={cols.length} className={`${bd} h-[29px] px-2 py-0 text-xs font-bold text-blue-800 dark:text-blue-200 bg-blue-100/70 dark:bg-blue-900/50`}>
+                          <td colSpan={cols.length} className={`${bd} px-2 py-1.5 text-xs font-bold bg-amber-50 dark:bg-gray-900`}>
                             <span className="sticky left-2">{r.name}</span>
                           </td>
                         </tr>
@@ -655,6 +701,7 @@ export function CoKhiMonthModal({
           </div>
         </div>
 
+        {!view && (
         <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 flex items-center gap-2">
           <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100" onClick={close} disabled={saving}>
             <XCircle className="w-4 h-4" /> Hủy bỏ
@@ -663,7 +710,7 @@ export function CoKhiMonthModal({
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Lưu tháng {month}/{year}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        )}
+    </>,
   );
 }
