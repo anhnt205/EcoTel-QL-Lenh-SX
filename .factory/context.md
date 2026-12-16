@@ -1607,3 +1607,5 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - 2026-12-16 10:44: main 1cb7cb39 (dev 6d96b6da) sua loi ket thuc lenh sua chua dua may dang chay lenh van hanh ve Cho (order.routes.js + device.routes.js update_status dung statusAfterRelease). Backend gian doan ~4 phut 10:44-10:49. 11 may lech luc 10:00 (VT5:7, VT9:2, VT4:2) CHUA chinh lai du lieu — can chu may dong y ghi DB prod.
 
 - 2026-12-16 16:34: main 215c5861 (dev 446f4c8b): GET /api/devices nho dem 30 s nguoi lai / 60 s gio chay (services/ttlCache.js), cung dot: chi muc Order {assignedTo,workingDate} + sao luu 2 gio/lan (giờ chẵn, S3 22:00). Nguyen nhan mat ket noi 14:30-15:20: mongodump + giờ doi ca + 2 truy van thieu chi muc/quet 600k. Backend gian doan ~6 phut 16:34-16:40.
+
+- 2026-12-16 16:40-16:53: SU CO tu gay: main 215c5861 lam GET /api/devices tra 500 cho moi nguoi (~13 phut) vi script sua file dung String.replace voi "$$ROOT" -> thanh "$ROOT". Sua bc98444c (main) / ea10a2d3 (dev) + test khoa "$$ROOT". Bai hoc: sau moi lan sua file bang script co ky tu "$" phai doc lai file; sau deploy phai goi thu API bang tai khoan that, khong chi kiem 401.
