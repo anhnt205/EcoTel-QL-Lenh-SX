@@ -1,7 +1,7 @@
 /** Tải xuống báo cáo "bảng tính" đúng bố cục sheet mẫu: chữ, công thức, gộp ô, khung, độ rộng cột. */
 import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
-import { evaluator, prepare, rawOf, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 
 const THIN = { style: "thin" as const };
 
@@ -11,10 +11,11 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   const ws = wb.addWorksheet(sheetName.replace(/[\/?*[\]:]/g, " ").slice(0, 31), {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
   });
+  const stray = new Set(strayCols(model)); // cột tính thừa ngoài khung bảng: ẩn như trên màn hình
   for (let c = 1; c <= model.cols; c++) {
     const col = ws.getColumn(c);
     col.width = model.widths[c - 1] ?? 9;
-    if (!showHidden && model.hiddenCols.includes(c)) col.hidden = true;
+    if (!showHidden && (model.hiddenCols.includes(c) || stray.has(c))) col.hidden = true;
   }
   for (const [r, h] of Object.entries(model.heights)) ws.getRow(Number(r)).height = h;
   for (const r of model.hiddenRows) ws.getRow(r).hidden = true;
@@ -39,10 +40,14 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
       if (s.nf) cell.numFmt = s.nf;
     }
   }
+  // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu) — như trên màn hình
+  const box = tableBox(model);
+  if (box) for (let r = box.top; r <= box.bottom; r++) for (let c = box.left; c <= box.right; c++) ws.getCell(r, c).border = { top: THIN, right: THIN, bottom: THIN, left: THIN };
   // ô gộp: khung của ô gốc phải phủ cả vùng
   for (const [r1, c1, r2, c2] of model.merges) {
     const rec = p.tpl.get(r1 * 4096 + c1);
-    const bd = rec?.[2] ? (model.styles[rec[2] - 1].bd ?? 0) : 0;
+    const inBox = !!box && r1 >= box.top && r2 <= box.bottom && c1 >= box.left && c2 <= box.right;
+    const bd = inBox ? 15 : rec?.[2] ? (model.styles[rec[2] - 1].bd ?? 0) : 0;
     if (!bd) continue;
     for (let r = r1; r <= r2; r++)
       for (let c = c1; c <= c2; c++)

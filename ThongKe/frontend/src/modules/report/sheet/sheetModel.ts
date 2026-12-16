@@ -23,6 +23,39 @@ export function tableRegion(model: SheetModel): { top: number; bottom: number } 
   return rows.length ? { top: rows[0], bottom: rows[rows.length - 1] } : null;
 }
 
+/**
+ * Khung bảng của tờ: các hàng thân bảng (xem {@link tableRegion}) × các cột CÓ KẺ KHUNG. Mọi ô trong khung phải có đủ 4 đường kẻ,
+ * kể cả ô trống mẫu không có kiểu (trước đây các ô đó mất đường kẻ — chủ dự án 2026-12-17: "kẻ lại hàng cột, tôi thấy mất").
+ */
+export function tableBox(model: SheetModel): { top: number; bottom: number; left: number; right: number } | null {
+  const reg = tableRegion(model);
+  if (!reg) return null;
+  let left = Infinity;
+  let right = 0;
+  for (const x of model.cells) {
+    if (x[0] < reg.top || x[0] > reg.bottom || !x[2] || (model.styles[x[2] - 1]?.bd ?? 0) === 0) continue;
+    left = Math.min(left, x[1]);
+    right = Math.max(right, x[1]);
+  }
+  return right ? { ...reg, left, right } : null;
+}
+
+/**
+ * Cột TÍNH THỪA ngoài khung: nằm ngoài các cột có kẻ khung mà lại có ô số / công thức / ô nhập trong thân bảng (cột phụ của file Excel gốc,
+ * không thuộc biểu in) — không hiện, không xuất Excel (chủ dự án: "cột tính thừa bên ngoài không kẻ bảng thì xóa đi"). Cột ngoài khung chỉ có
+ * chữ ở đầu / cuối trang (tên người ký...) vẫn giữ.
+ */
+export function strayCols(model: SheetModel): number[] {
+  const box = tableBox(model);
+  if (!box) return [];
+  const out = new Set<number>();
+  for (const x of model.cells) {
+    if (x[0] < box.top || x[0] > box.bottom || (x[1] >= box.left && x[1] <= box.right)) continue;
+    if (x[3] === "f" || x[3] === "n" || x[3] === "i") out.add(x[1]);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
 /** Giá trị người dùng nhập đè lên mẫu: khóa "hàng,cột"; chuỗi bắt đầu "=" là công thức */
 export type Overrides = Record<string, string | number>;
 export const keyOf = (r: number, c: number) => `${r},${c}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { textFields } from "@/modules/report/sheet/SheetForm";
-import { tableRegion, type SheetModel } from "@/modules/report/sheet/sheetModel";
+import { strayCols, tableBox, tableRegion, type SheetModel } from "@/modules/report/sheet/sheetModel";
 import { effectiveFilters, NO_FILTERS, NO_GLOBAL, type SheetSource } from "@/modules/report/sheet/sheetSources";
 
 // 6 hàng: 1-2 đầu trang (chữ), 3-5 bảng có viền (3 cột), 6 cuối trang (chữ)
@@ -35,5 +35,26 @@ describe("khung nhập đầu trang / cuối trang của báo cáo bảng tính"
     expect(effectiveFilters(cfg({ areaIds: [2, 3] }), s).areaIds).toEqual([2]);
     expect(effectiveFilters(cfg({ areaIds: [9] }), s).areaIds).toEqual([-1]);
     expect(effectiveFilters(cfg({ cargoIds: [5] }), s).cargoIds).toEqual([5]);
+  });
+});
+
+describe("biểu báo cáo — khung bảng, cột tính thừa", () => {
+  // bảng 3 hàng × cột 1–3 có kẻ khung; cột 4 chỉ có số / công thức, không kẻ (cột phụ); cột 5 chỉ có chữ ở đầu trang (tên người ký)
+  const model: SheetModel = {
+    rows: 6, cols: 5, dataStart: 3, widths: [], heights: {}, hiddenCols: [], hiddenRows: [], merges: [],
+    styles: [{ bd: 15 }, {}],
+    cells: [
+      [3, 1, 1, "t", "a"], [3, 2, 1, "t", "b"], [3, 3, 1, "t", "c"], [3, 4, 2, "f", "A3+B3"],
+      [4, 1, 1], [4, 2, 1], [4, 3, 1], [4, 4, 2, "n", 5],
+      [5, 1, 1], [5, 2, 1], [5, 3, 1],
+      [1, 5, 2, "t", "Quản đốc"],
+    ],
+  };
+  it("khung bảng = các hàng thân bảng × các cột có kẻ khung", () => {
+    expect(tableBox(model)).toEqual({ top: 3, bottom: 5, left: 1, right: 3 });
+  });
+  it("cột tính thừa: ngoài khung mà có số / công thức; cột chỉ có chữ đầu trang thì giữ", () => {
+    expect(strayCols(model)).toEqual([4]);
+    expect(strayCols({ ...model, styles: [{}] })).toEqual([]);
   });
 });

@@ -53,6 +53,13 @@ const n = (key: string, label: string, scale: number, excel?: string): ReportCol
 });
 /** Cột CHƯA có dữ liệu — để trống, chờ chủ dự án bổ sung. */
 const e = (id: string, label: string): ReportColumn => ({ key: `__${id}`, label, width: wOf(label) });
+/**
+ * Cột GHÉP — nối các cột thành phần theo đúng thứ tự trên tiêu đề (chủ dự án 2026-12-17: "mấy cột này thì bạn nối vào như tiêu đề thôi").
+ * Cách nối "_" giống các khoá khác của hệ thống (vd Chủng loại xe + Nhóm hạng xe = HM400-2R_C); thành phần trống thì bỏ qua.
+ */
+const joinKey = (...parts: (string | number | null | undefined)[]): string =>
+  parts.map((p) => (p === null || p === undefined ? "" : String(p).trim())).filter(Boolean).join("_");
+const j = (id: string, label: string, value: (r: ProductionReportRow) => string): ReportColumn => ({ key: `__${id}`, label, width: wOf(label), value });
 
 /** Năm / tháng / ngày của ngày sản xuất, dạng chữ (không định dạng nghìn như cột số). */
 const datePart = (row: ProductionReportRow, i: 0 | 1 | 2): string => {
@@ -217,14 +224,14 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("totalTonOriginalBeforeWaste", "Tổng KLVC TE (tấn- ban đầu, chưa trừ đá)", 5, "CK"),
   t("acceptanceProduct", "Tên nghiệm thu", "AG"),
   e("bbntMaHangHoa", "BBNT-Mã hàng hóa"),
-  e("nhomTangMayXuc", "Nhóm tầng + Máy xúc"),
+  j("nhomTangMayXuc", "Nhóm tầng + Máy xúc", (r) => joinKey(r.benchGroup, r.excavatorCode)),
   t("seamGroupName", "Nhóm vỉa", "CR"),
   t("seamGroupExcavatorKey", "Nhóm vỉa + Máy xúc", "CR"),
-  e("nhomViaNhomTang", "Nhóm vỉa + Nhóm tầng"),
-  e("nhomViaNhomTangNoiDo", "Nhóm vỉa + Nhóm tầng + Nơi dở tải"),
-  e("noiNhanNoiDo", "Nơi nhận tải + Nơi dỡ tải"),
-  e("noiNhanNhomTang", "Nơi nhận tải + Nhóm tầng"),
-  e("noiNhanNhomTangNoiDo", "Nơi nhận tải + Nhóm tầng + Nơi dỡ thải"),
+  j("nhomViaNhomTang", "Nhóm vỉa + Nhóm tầng", (r) => joinKey(r.seamGroupName, r.benchGroup)),
+  j("nhomViaNhomTangNoiDo", "Nhóm vỉa + Nhóm tầng + Nơi dở tải", (r) => joinKey(r.seamGroupName, r.benchGroup, r.unloadingPointName)),
+  j("noiNhanNoiDo", "Nơi nhận tải + Nơi dỡ tải", (r) => joinKey(r.loadingPointName, r.unloadingPointName)),
+  j("noiNhanNhomTang", "Nơi nhận tải + Nhóm tầng", (r) => joinKey(r.loadingPointName, r.benchGroup)),
+  j("noiNhanNhomTangNoiDo", "Nơi nhận tải + Nhóm tầng + Nơi dỡ thải", (r) => joinKey(r.loadingPointName, r.benchGroup, r.unloadingPointName)),
   t("vehicleCarRenovation", "Cải tạo toa"),
   t("vehicleNumber", "Số hiệu xe"),
   t("vehicleTypeName", "Chủng loại xe"),
@@ -238,7 +245,7 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("excavatorNumber", "Số máy"),
   t("excavatorTypeName", "Chủng loại máy"),
   t("excavatorRankName", "Hạng máy"),
-  e("chungLoaiMayHangMay", "Chủng loại máy + Hạng máy"),
+  j("chungLoaiMayHangMay", "Chủng loại máy + Hạng máy", (r) => joinKey(r.excavatorTypeName, r.excavatorRankName)),
   t("excavatorBucketName", "Gầu xúc"),
   t("excavatorDepartmentName", "Đơn vị quản lý (máy)"),
 ];

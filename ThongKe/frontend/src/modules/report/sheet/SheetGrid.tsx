@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, type Overrides, type SheetModel } from "./sheetModel";
+import { Minus, Plus, ScanLine } from "lucide-react";
+import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
@@ -49,7 +50,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
-  const hiddenCols = useMemo(() => new Set(showHidden ? [] : model.hiddenCols), [model, showHidden]);
+  const hiddenCols = useMemo(() => new Set(showHidden ? [] : [...model.hiddenCols, ...strayCols(model)]), [model, showHidden]);
+  const box = useMemo(() => tableBox(model), [model]);
   const hiddenRows = useMemo(() => new Set(model.hiddenRows), [model]);
   const cols = useMemo(() => Array.from({ length: model.cols }, (_, i) => i + 1).filter((c) => !hiddenCols.has(c)), [model, hiddenCols]);
   const rowsList = useMemo(() => Array.from({ length: model.rows }, (_, i) => i + 1).filter((r) => !hiddenRows.has(r)), [model, hiddenRows]);
@@ -79,11 +81,15 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
   const paperWidth = tableWidth + 64;
   const frame = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1);
+  const [fitZoom, setFitZoom] = useState(1);
+  // người dùng bấm + / − thì giữ cỡ đó; "Vừa khổ" trả về tự co vừa khung
+  const [userZoom, setUserZoom] = useState<number | null>(null);
+  const zoom = userZoom ?? fitZoom;
+  const step = (d: number) => setUserZoom(Math.min(2.5, Math.max(0.3, Math.round(((userZoom ?? fitZoom) + d) * 10) / 10)));
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const fit = () => el.clientWidth && setZoom(Math.max(0.5, Math.min(1, el.clientWidth / paperWidth)));
+    const fit = () => el.clientWidth && setFitZoom(Math.max(0.5, Math.min(1, el.clientWidth / paperWidth)));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -95,6 +101,13 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
 
   // tờ giấy trắng như báo cáo 1: viền mảnh, bóng đổ, chữ đen; thu nhỏ vừa khung rồi cuộn ngang
   return (
+    <div className="min-w-0">
+    <div className="mb-2 flex items-center justify-end gap-1 text-xs" data-testid="sheet-zoom">
+      <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(-0.1)} title="Thu nhỏ" aria-label="Thu nhỏ"><Minus className="h-4 w-4" /></button>
+      <span className="w-12 text-center font-semibold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
+      <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(0.1)} title="Phóng to" aria-label="Phóng to"><Plus className="h-4 w-4" /></button>
+      <button type="button" className="ml-1 flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setUserZoom(null)} title="Co vừa khung xem" aria-label="Vừa khổ"><ScanLine className="h-4 w-4" />Vừa khổ</button>
+    </div>
     <div ref={frame} className="min-w-0 overflow-x-auto">
     <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
       <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: tableWidth }}>
@@ -116,6 +129,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                 const editing = edit && edit.r === r && edit.c === c;
                 const v = get(r, c);
                 const css = cellCss(model, rec?.[2] ?? 0);
+                // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu)
+                if (box && r >= box.top && r <= box.bottom && c >= box.left && c <= box.right) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
                 const active = activeCell?.r === r && activeCell?.c === c;
                 if (typeof v === "number" && !css.textAlign) css.textAlign = "right";
                 const auto = boundKeys?.has(keyOf(r, c)) ?? false;
@@ -157,6 +172,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
           ))}
         </tbody>
       </table>
+    </div>
     </div>
     </div>
   );
