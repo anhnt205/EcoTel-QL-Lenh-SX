@@ -73,7 +73,7 @@ export default function DynamicFilterBar({ doc, edit, year, month }: { doc: Conv
       {extraIds.map((id) => (
         <ValueFilter key={id} id={id} label={dims.find((d) => d.id === id)?.label ?? id} cfg={cfg} year={year} month={month} set={set} keepEmpty onRemove={() => { const { [id]: _drop, ...rest } = cfg.filters; set(rest); }} />
       ))}
-      <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={addable} onAdd={(id) => set({ ...cfg.filters, [id]: [] })} />
+      <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={addable} onAdd={(ids) => set({ ...cfg.filters, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) })} />
     </>
   );
 }

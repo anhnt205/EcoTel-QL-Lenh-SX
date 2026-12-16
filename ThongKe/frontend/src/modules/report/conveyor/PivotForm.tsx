@@ -41,7 +41,7 @@ export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc
             <button type="button" title="Bỏ" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ rows: cfg.rows.filter((_, xi) => xi !== i), filters: dropFilter(id) })}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
-        <AddPicker label="Thêm dữ liệu" searchHint="Tìm trường…" options={dims.filter((d) => !cfg.rows.includes(d.id))} onAdd={(id) => set({ rows: [...cfg.rows, id] })} />
+        <AddPicker label="Thêm dữ liệu" searchHint="Tìm trường…" options={dims.filter((d) => !cfg.rows.includes(d.id))} onAdd={(ids) => set({ rows: [...cfg.rows, ...ids] })} />
       </section>
 
       <section className={BLOCK}>
@@ -54,7 +54,7 @@ export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc
             <button type="button" title="Bỏ" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ measures: cfg.measures.filter((_, xi) => xi !== i) })}><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
-        <AddPicker label="Thêm số liệu" searchHint="Tìm cột số…" options={measures.filter((m) => !cfg.measures.includes(m.id))} onAdd={(id) => set({ measures: [...cfg.measures, id] })} />
+        <AddPicker label="Thêm số liệu" searchHint="Tìm cột số…" options={measures.filter((m) => !cfg.measures.includes(m.id))} onAdd={(ids) => set({ measures: [...cfg.measures, ...ids] })} />
       </section>
       <div className="text-[11px] text-gray-500">Chọn nhiều tháng, hoặc lọc theo trường khác: dùng thanh phía trên bảng.</div>
     </div>
