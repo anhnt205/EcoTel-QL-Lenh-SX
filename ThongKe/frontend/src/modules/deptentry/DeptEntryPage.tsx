@@ -36,6 +36,7 @@ import { loadDeptLookups } from "./deptSources";
 import { KhoanDayModal } from "./KhoanDayModal";
 import { CoKhiMonthModal } from "./CoKhiMonthModal";
 import { DaySheetView } from "./DaySheetView";
+import { MonthSheetView } from "./MonthSheetView";
 import { deleteEntries, entriesBetween, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 
@@ -215,10 +216,55 @@ const DeptEntryBody: React.FC<{
 
   /** Khoan "Sản lượng ngày": các ngày đang tick ở danh sách ngày — Chỉnh sửa / Sao chép / Xóa làm trên cả ngày */
   const [pickedDays, setPickedDays] = useState<string[]>([]);
+  /** Cơ khí "Sản lượng tháng": các tháng ("yyyy-mm") đang tick ở danh sách Năm / Tháng */
+  const [pickedMonths, setPickedMonths] = useState<string[]>([]);
   const dayMode = byDay && !!config.sheet?.allShifts && !config.monthModal;
   /** Cơ khí "Bảng tháng": không có dòng để tick — Sửa / Sao chép / Xóa làm trong bảng tháng (nút «Sửa tháng»), không qua thanh nút trên cùng */
   const monthView = byDay && !!config.monthModal;
-  const monthViewHint = () => void toast.info("Đang ở «Sản lượng tháng»: bấm «Sửa tháng» trong bảng để nhập / sửa / xóa số liệu, hoặc chuyển sang «Danh sách» để tick dòng.");
+  /** Chỉnh sửa / Sao chép: mở biểu của tháng mới nhất trong các tháng tick */
+  const openPickedMonth = () => {
+    if (!pickedMonths.length) return void toast.warning("Vui lòng tick tháng cần chỉnh sửa!");
+    const last = [...pickedMonths].sort()[pickedMonths.length - 1];
+    if (pickedMonths.length > 1) toast.info(`Đang chọn ${pickedMonths.length} tháng — mở tháng ${last.slice(5, 7)}/${last.slice(0, 4)} (mới nhất) trước.`);
+    setMonthOpen({ ym: last });
+  };
+  /** Xóa các tháng đang tick (mọi bản ghi của tháng đó trong tab này) */
+  const deletePickedMonths = async () => {
+    if (!pickedMonths.length) return void toast.warning("Vui lòng tick ít nhất 1 tháng để xóa!");
+    let ids: number[];
+    try {
+      const lists = await Promise.all(
+        pickedMonths.map((m) => {
+          const lastDay = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+          return entriesBetween(config.slug, `${m}-01`, `${m}-${String(lastDay).padStart(2, "0")}`, variantFilter(config));
+        }),
+      );
+      ids = lists.flat().map((e) => e.id);
+    } catch (err) {
+      return void toast.error(`Không tải được số liệu tháng: ${err instanceof Error ? err.message : "lỗi máy chủ"}`);
+    }
+    if (!ids.length) return void toast.warning("Các tháng đã chọn không còn bản ghi.");
+    const names = [...pickedMonths].sort().map((m) => `${m.slice(5, 7)}/${m.slice(0, 4)}`);
+    const ok = await confirm({
+      title: `Xác nhận xóa nhập liệu ${config.name}`,
+      description: `Xóa toàn bộ ${ids.length} bản ghi của ${names.length} tháng: ${names.join(", ")}? Hành động này không thể hoàn tác trên CSDL.`,
+      confirmText: "Xóa bản ghi",
+      cancelText: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    const toastId = toast.loading("Đang xóa…");
+    try {
+      await deleteEntries(config.slug, ids);
+      toast.success(`Đã xóa ${ids.length} bản ghi của ${names.length} tháng.`, { id: toastId });
+      setPickedMonths([]);
+      setMonthViewKey((k) => k + 1);
+      void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] });
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi khi xóa");
+      toast.error(`Xóa thất bại: ${msg}`, { id: toastId });
+    }
+  };
   const loadPickedDays = async (days: string[]): Promise<DeptEntry[]> => {
     const lists = await Promise.all(days.map((d) => entriesBetween(config.slug, d, d, variantFilter(config))));
     return lists.flat();
@@ -279,7 +325,10 @@ const DeptEntryBody: React.FC<{
     setDayOpen({ date: first.reportDate.slice(0, 10), machine: String(first.data?.drillName ?? "") || undefined });
   };
   // đổi tab / đổi chế độ xem: bỏ các ngày đã tick
-  useEffect(() => setPickedDays([]), [config, byDay]);
+  useEffect(() => {
+    setPickedDays([]);
+    setPickedMonths([]);
+  }, [config, byDay]);
   /** Xóa các ngày đang tick (mọi bản ghi của ngày đó trong tab này) */
   const deletePickedDays = async () => {
     if (!pickedDays.length) return void toast.warning("Vui lòng tick ít nhất 1 ngày để xóa!");
@@ -313,7 +362,7 @@ const DeptEntryBody: React.FC<{
 
   const handleEdit = async () => {
     if (dayMode) return void openPickedDay("edit");
-    if (monthView) return monthViewHint();
+    if (monthView) return openPickedMonth();
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -322,7 +371,7 @@ const DeptEntryBody: React.FC<{
   };
   const handleCopy = async () => {
     if (dayMode) return void openPickedDay("add");
-    if (monthView) return monthViewHint();
+    if (monthView) return openPickedMonth();
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -332,7 +381,7 @@ const DeptEntryBody: React.FC<{
 
   const handleDelete = async () => {
     if (dayMode) return void deletePickedDays();
-    if (monthView) return monthViewHint();
+    if (monthView) return void deletePickedMonths();
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     if (ids.length === 0) return void toast.warning("Vui lòng chọn ít nhất 1 dòng để xóa!");
     const ok = await confirm({
@@ -475,8 +524,9 @@ const DeptEntryBody: React.FC<{
       {byDay ? (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4">
           {config.monthModal ? (
-            // bảng xem Cơ khí cùng mẫu biểu nhập tháng, chỉ đọc (2026-12-16, chủ dự án: "ở bảng view cũng hiển thị như biểu nhập nhé")
-            <CoKhiMonthModal config={config} reloadKey={monthViewKey} view={{ onEdit: (ym, machine) => setMonthOpen({ ym, machine }) }} />
+            // danh sách Năm / Tháng có số liệu: tick → Chỉnh sửa / Xóa ở đầu trang, bấm mắt mới đổ bảng tháng (cùng mẫu biểu nhập, chỉ đọc) xuống
+            // (2026-12-17, chủ dự án: "Bạn để dạng Năm/Tháng như này giúp tôi nhé")
+            <MonthSheetView key={config.storeKey ?? config.slug} config={config} reloadKey={monthViewKey} onSelectMonths={setPickedMonths} onEdit={(ym, machine) => setMonthOpen({ ym, machine })} />
           ) : (
             <DaySheetView key={config.storeKey ?? config.slug} config={config} onEditDay={(list) => openModal("edit", list)} onSelectDays={setPickedDays} />
           )}

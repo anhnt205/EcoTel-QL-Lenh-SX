@@ -122,7 +122,7 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
       input: { key: "fuelEnd", shift: s, scope: "shift" as const },
       value: (d: DayCalc) => (d.shifts[s].endTyped ? d.shifts[s].end : null),
       hint: (d: DayCalc) => (d.shifts[s].endTyped ? null : d.shifts[s].end),
-      total: s === "3" ? (t: Sums, grand: boolean) => (grand ? null : t.lastEnd) : undefined,
+      total: s === "3" ? (t: Sums) => t.lastEnd : undefined,
     })),
     { id: "ss", label: "So sánh", w: 60, value: (d) => d.diff, total: (t) => t.diff },
     { id: "sshs", label: "So sánh áp HS", w: 64, value: (d) => d.diffAdj, total: (t) => t.diffAdj },
@@ -250,7 +250,12 @@ export function CoKhiMonthModal({
     },
     [cells, days, loaded, jobs],
   );
-  const grand = useMemo(() => sumDays(machines.flatMap((m) => calcOf(m).calc)), [machines, calcOf]);
+  // TỔNG CỘNG: tồn cuối CA3 = cộng tồn cuối cuối cùng của từng máy (file: LOOKUP ô cuối từng máy)
+  const grand = useMemo(() => {
+    const g = sumDays(machines.flatMap((m) => calcOf(m).calc));
+    g.lastEnd = machines.reduce<number | null>((s, m) => { const e = calcOf(m).sums.lastEnd; return e === null ? s : (s ?? 0) + e; }, null);
+    return g;
+  }, [machines, calcOf]);
 
   const setCell = (m: string, key: string, v: string) => {
     setCells((prev) => ({ ...prev, [m]: { ...prev[m], [key]: v } }));
@@ -385,7 +390,11 @@ export function CoKhiMonthModal({
           else if (old) deletes.push(old.id);
         }
     }
-    if (!creates.length && !updates.length && !deletes.length) return void toast.info("Không có thay đổi để lưu.");
+    if (!creates.length && !updates.length && !deletes.length) {
+      toast.info("Không có thay đổi để lưu.");
+      onClose?.(); // Xác nhận xong là đóng cửa sổ (2026-12-17)
+      return;
+    }
     if (creates.some((p) => p.shiftId === undefined)) return void toast.error("Chưa tải được danh mục Ca — thử lại sau giây lát.");
     setSaving(true);
     const id = toast.loading("Đang lưu…");
@@ -396,6 +405,7 @@ export function CoKhiMonthModal({
       toast.success(`Đã lưu tháng ${month}/${year}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ngày / ca).`, { id, duration: 6000 });
       setReload((x) => x + 1);
       onSuccess?.();
+      onClose?.(); // Xác nhận xong là đóng cửa sổ (2026-12-17, chủ dự án: "ấn Xác nhận thì đóng cửa sổ vào")
     } catch (err) {
       toast.error(`Lỗi khi lưu: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`, { id });
       setReload((x) => x + 1);
@@ -546,7 +556,7 @@ export function CoKhiMonthModal({
         return (
           <td
             key={c.id}
-            className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-gray-100 dark:bg-gray-900 font-semibold" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
+            className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-sky-100 dark:bg-sky-950/50 font-semibold" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
             title={c.warn && v ? "Cột soát như file: các cột việc + duy tu − Giờ phải = 0 (ca có giờ công việc nhưng chưa nhập Giờ)" : neg ? "Giờ theo đơn vị / công việc vượt quá Giờ của ca" : undefined}
           >
             {fmt(v)}
@@ -559,7 +569,7 @@ export function CoKhiMonthModal({
   const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean) => (
     <tr key={key} data-row className={`h-[41px] ${isGrand ? "font-bold" : "font-semibold"}`}>
       {cols.map((c) => {
-        const bg = isGrand ? "#f3f4f6" : "#eff6ff";
+        const bg = c.sumCol ? (isGrand ? "#bae6fd" : "#dbeafe") : isGrand ? "#f3f4f6" : "#eff6ff";
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
         return (
           <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums ${c.warn && c.total?.(t, isGrand) ? "text-red-600" : ""}`} style={stickyStyle(c, bg) ?? { background: bg }}>
@@ -606,7 +616,7 @@ export function CoKhiMonthModal({
             </span>
             <label className="flex items-center gap-2 font-medium">
               Tháng
-              <MonthPicker value={ym} onChange={changeMonth} />
+              {view ? <span className="font-bold">{month}/{year}</span> : <MonthPicker value={ym} onChange={changeMonth} />}
             </label>
             <label className="flex items-center gap-2">
               Số máy
@@ -677,7 +687,7 @@ export function CoKhiMonthModal({
                   </tr>
                   <tr>
                     {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold bg-gray-100 dark:bg-gray-900`}>
+                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-sky-200 dark:bg-sky-900" : "bg-gray-100 dark:bg-gray-900"}`}>
                         {c.label}
                       </th>
                     ))}
