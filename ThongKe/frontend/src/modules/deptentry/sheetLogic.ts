@@ -1,5 +1,5 @@
 import type { EntryConfig } from "./entryConfigs";
-import { applyFormulas, buildColumns, cleanShift, isBlankRow, newRow, parseNumber, type DeptEntry, type DeptRow } from "./entryLogic";
+import { applyFormulas, buildColumns, cleanShift, entryToRow, isBlankRow, newRow, parseNumber, type DeptEntry, type DeptRow } from "./entryLogic";
 
 /** Logic thuần của màn BẢNG CA (Công trường Khoan): danh sách máy, đổ bảng, nhóm, tổng, thứ tự. */
 
@@ -331,7 +331,11 @@ const TITLE = /ca\s*(\d)\D{0,6}ngày\s*(\d{1,2})\s*tháng\s*(\d{1,2})\s*năm\s*(
 const whenKey = (w: SheetWhen | null) => (w ? `${w.shift}|${w.day ?? ""}|${w.month ?? ""}|${w.year ?? ""}` : "");
 
 /** Đọc khối dán có cột Tên thiết bị; không dòng nào khớp máy → null (dán theo vị trí ô như thường). */
-export function readSheetPaste(all: string[][], machines: SheetMachine[]): SheetPaste | null {
+/**
+ * `sideWidth` (Khoan "năng suất", file mỗi máy MỘT dòng, Ca 1 / Ca 2 / Ca 3 nằm cạnh nhau, mỗi ca `sideWidth` cột): dòng dán dài hơn một ca
+ * được tách thành từng ca theo vị trí — đoạn thứ k là Ca k (cột sau ca cuối, như Tổng cộng, bỏ qua).
+ */
+export function readSheetPaste(all: string[][], machines: SheetMachine[], sideWidth?: number): SheetPaste | null {
   // dưới "TỔNG NGÀY" / ô ký là bảng cộng cả ngày theo máy — không phải số của ca nào
   const end = all.findIndex((l) => l.some((c) => /^(tổng ngày|quản đốc)/i.test(c.normalize("NFC").trim())));
   const grid = end < 0 ? all : all.slice(0, end);
@@ -354,6 +358,15 @@ export function readSheetPaste(all: string[][], machines: SheetMachine[]): Sheet
     const machine = name ? byKey.get(machineKey(name)) : undefined;
     if (machine) out.lines.push({ machine, cells: line.slice(nameCol + 1), when, row: i });
     else if (name && (nameCol > 0 ? /^\d+$/.test(line[nameCol - 1] ?? "") : /\d/.test(name))) out.unknown.push(name);
+  }
+  if (sideWidth && out.lines.some((l) => l.cells.length > sideWidth)) {
+    const day = out.lines.find((l) => l.when)?.when ?? null;
+    out.lines = out.lines.flatMap((l) =>
+      [0, 1, 2]
+        .map((k) => ({ ...l, cells: l.cells.slice(k * sideWidth, (k + 1) * sideWidth), when: { ...(day ?? {}), shift: String(k + 1) } }))
+        .filter((x, k) => k === 0 || x.cells.some((c) => c.trim() !== "")),
+    );
+    return out;
   }
   // chép cả ngày mà không kèm tiêu đề: quá nửa số máy lặp lại → lần xuất hiện thứ k là Ca k
   if (!out.lines.some((l) => l.when)) {
@@ -450,4 +463,27 @@ export function positionalLines(grid: string[][], groups: string[], computed: bo
   // vẫn dài hơn bảng → bỏ tiếp các hàng trống còn lại
   let extra = out.length - groups.length;
   return extra > 0 ? out.filter((l) => !(extra > 0 && blank(l) && extra-- > 0)) : out;
+}
+
+/**
+ * XEM THEO NGÀY (sheet.allShifts — Khoan "Theo dõi", 2026-12-16): bản ghi một ngày → từng ca (Ca 1, 2, 3 …), mỗi ca theo đúng thứ
+ * tự đã nhập (sheetOrder, rồi mã bản ghi) như biểu Tạo mới; kèm dòng Cộng của ca.
+ */
+export function dayBlocks(config: EntryConfig, entries: DeptEntry[]): { shift: string; rows: DeptRow[]; totals: Record<string, number> }[] {
+  const s = config.sheet!;
+  const rows = entries
+    .map((e) => ({ e, r: entryToRow(config, e) }))
+    .sort((a, b) => {
+      const sa = Number(a.r.shift) || Number.MAX_SAFE_INTEGER;
+      const sb = Number(b.r.shift) || Number.MAX_SAFE_INTEGER;
+      const oa = Number(a.r._order ?? Number.MAX_SAFE_INTEGER);
+      const ob = Number(b.r._order ?? Number.MAX_SAFE_INTEGER);
+      return sa - sb || a.r.shift.localeCompare(b.r.shift) || oa - ob || a.e.id - b.e.id;
+    })
+    .map((x) => x.r);
+  const shifts = [...new Set(rows.map((r) => r.shift))];
+  return shifts.map((shift) => {
+    const mine = rows.filter((r) => r.shift === shift);
+    return { shift, rows: mine, totals: totalsOf(mine, s.totals) };
+  });
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KHOAN_CONFIG, variantConfigOf, variantFilter } from "../src/modules/deptentry/entryConfigs";
 import { applyFormulas, newRow } from "../src/modules/deptentry/entryLogic";
 import { calcMachine, cellKey, loadDay, shiftData } from "../src/modules/deptentry/khoanDay";
+import { applySheetPaste, dayBlocks, parseClipboardGrid, readSheetPaste } from "../src/modules/deptentry/sheetLogic";
 
 /**
  * Công trường Khoan tách 2 loại nhập (2026-12-16): "Theo dõi sản lượng máy khoan" (bảng ca cũ, gồm cả bản ghi cũ chưa có entryType)
@@ -18,8 +19,10 @@ describe("Khoan — 2 loại nhập", () => {
     expect(track.storeKey).toBe("khoan-sheet");
     expect(variantFilter(track)).toEqual({ entryType: ["", TRACK] });
     const perf = variantConfigOf(KHOAN_CONFIG, PERF);
-    expect(perf.sheet).toBeUndefined();
-    expect(perf.dayGrid).toBe(true);
+    // 2026-12-16 lần 2: cùng mẫu biểu bảng ca như Theo dõi (để sẵn 3 ca), dán dòng file 3 ca cạnh nhau
+    expect(perf.sheet).toMatchObject({ machineField: "drillName", allShifts: true, sideWidth: 8 });
+    expect(perf.dayGrid).toBeFalsy();
+    expect(track.sheet?.allShifts).toBe(true);
     expect(variantFilter(perf)).toEqual({ entryType: [PERF] });
   });
 
@@ -65,5 +68,39 @@ describe("Khoan — 2 loại nhập", () => {
     const perf = variantConfigOf(KHOAN_CONFIG, PERF);
     const r = applyFormulas(perf, newRow(perf, { repairHours: "1", productHours: "5.5", moveHours: "0.5" }), undefined);
     expect(r).toMatchObject({ otherHours: "1", workHours: "6" });
+  });
+});
+
+describe("Khoan — biểu bảng ca 3 ca / ngày", () => {
+  const perf = variantConfigOf(KHOAN_CONFIG, PERF);
+  const machines = [
+    { value: "CBW 11 - Loại C", group: "Máy khoan điện" },
+    { value: "DML K04 - Loại C", group: "Máy khoan DML" },
+  ];
+
+  it("dán dòng file năng suất (Ca 1 | Ca 2 | Ca 3 cạnh nhau) → tách thành từng ca", () => {
+    const text = [
+      "TT\tTên Thiết bị\tCa 1 ngày 01 Tháng 12 năm 2026\t\t\t\t\t\t\t\tCa 2 ngày 01 Tháng 12 năm 2026",
+      "1\tCBW 11 - Loại C\t8h00\t\t6\t0.5\t\t\t1.5\t61\t16h00\t\t6\t\t\t\t2\t65\t0h00\t\t5\t\t\t\t3\t40\t166\t17.5",
+    ].join("\n");
+    const p = readSheetPaste(parseClipboardGrid(text), machines, 8)!;
+    expect(p.lines.map((l) => [l.when?.shift, l.when?.day, l.cells[0], l.cells[7]])).toEqual([
+      ["1", "1", "8h00", "61"],
+      ["2", "1", "16h00", "65"],
+      ["3", "1", "0h00", "40"],
+    ]);
+    const rows = applySheetPaste(perf, [], p, (k, v) => ({ [k]: v }), {});
+    const byShift = Object.fromEntries(rows.map((r) => [r.shift, r]));
+    expect(byShift["1"]).toMatchObject({ drillName: "CBW 11 - Loại C", startTime: "8h00", productHours: "6", moveHours: "0.5", meters: "61" });
+    expect(byShift["3"]).toMatchObject({ startTime: "0h00", productHours: "5", meters: "40" });
+  });
+
+  it("xem theo ngày: Ca 1 → 3, trong ca theo thứ tự đã nhập, có Cộng ca", () => {
+    const e = (id: number, shift: string, order: number, drillName: string, meters: number) => ({ id, reportDate: "2026-12-01", shiftName: `Ca ${shift}`, data: { drillName, meters, sheetOrder: order } });
+    const blocks = dayBlocks(KHOAN_CONFIG, [e(1, "2", 1, "A", 5), e(2, "1", 2, "B", 3), e(3, "1", 1, "C", 4)]);
+    expect(blocks.map((b) => [b.shift, b.rows.map((r) => r.drillName), b.totals.meters])).toEqual([
+      ["1", ["C", "B"], 7],
+      ["2", ["A"], 5],
+    ]);
   });
 });

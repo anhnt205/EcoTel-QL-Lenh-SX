@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import { ClipboardList, Copy, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Combobox,
   ComboboxChip,
@@ -35,6 +34,7 @@ import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProduc
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
 import { KhoanDayModal } from "./KhoanDayModal";
+import { DaySheetView } from "./DaySheetView";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 
@@ -66,9 +66,7 @@ interface ModalState {
 export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseConfig }) => {
   const variants = baseConfig.variants;
   const [tab, setTab] = useState(() => variants?.[0]?.label ?? "");
-  // "Thêm mới" → chọn loại nhập (2026-12-16, chủ dự án: "cho chọn 1 trong 2 option … sau đó hiện biểu nhập tương ứng"): chọn loại
-  // khác tab đang xem thì chuyển sang tab đó và mở biểu Tạo mới ngay
-  const [addFor, setAddFor] = useState<string | null>(null);
+  // "Thêm mới" mở thẳng biểu của TAB ĐANG XEM (2026-12-16, chủ dự án: "khi tôi chọn tab và ấn thêm mới thì không cần pop up hỏi nữa")
   // nút "Bản nháp" của loại khác → chuyển sang tab đó (thân trang của tab sẽ tự mở lại biểu nháp)
   const resumeTab = useRef<string | null>(null);
   useDraftResume(
@@ -128,13 +126,6 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
       key={config.variantLabel}
       config={config}
       tabs={tabs}
-      variantLabels={variants.map((v) => v.label)}
-      onAddVariant={(label) => {
-        setAddFor(label);
-        setTab(label);
-      }}
-      autoAdd={addFor === config.variantLabel}
-      onAutoAdded={() => setAddFor(null)}
     />
   );
 };
@@ -142,13 +133,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
 const DeptEntryBody: React.FC<{
   config: EntryConfig;
   tabs?: React.ReactNode;
-  /** màn nhiều loại nhập: Thêm mới hỏi loại trước */
-  variantLabels?: string[];
-  onAddVariant?: (label: string) => void;
-  /** vừa chọn loại ở tab khác → mở biểu Tạo mới ngay khi tab này dựng xong */
-  autoAdd?: boolean;
-  onAutoAdded?: () => void;
-}> = ({ config, tabs, variantLabels, onAddVariant, autoAdd, onAutoAdded }) => {
+}> = ({ config, tabs }) => {
   const qc = useQueryClient();
   const shiftAnchorRef = useComboboxAnchor();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -215,23 +200,12 @@ const DeptEntryBody: React.FC<{
   const nonce = useRef(0);
   // Cơ khí: biểu mang theo cột giờ THÊM + tên cột đã đổi của trang đang xem (listConfig) — sửa dòng có cột thêm không mất số; chụp lúc mở
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current, config: listConfig });
+  // bảng ca nhiều ca / ngày (Khoan): trang mặc định XEM THEO TỪNG NGÀY (chủ dự án: "ở bảng view thì bạn hiện dạng danh sách cho từng ngày")
+  const [byDay, setByDay] = useState(!!config.sheet?.allShifts);
   const [dayOpen, setDayOpen] = useState<{ date?: string; machine?: string } | null>(null);
-  const [pickVariant, setPickVariant] = useState(false);
   /** biểu Tạo mới của tab đang xem: bảng ngày (Khoan năng suất) / biểu thường */
   const openAdd = () => (config.dayGrid ? setDayOpen({}) : openModal("add"));
-  const handleAddNew = () => (variantLabels && variantLabels.length > 1 ? setPickVariant(true) : openAdd());
-  const chooseVariant = (label: string) => {
-    setPickVariant(false);
-    if (label === config.variantLabel) openAdd();
-    else onAddVariant?.(label);
-  };
-  useEffect(() => {
-    if (!autoAdd) return;
-    openAdd();
-    onAutoAdded?.();
-    // chỉ khi vừa chọn loại (một lần)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoAdd]);
+  const handleAddNew = openAdd;
   // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
   useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
 
@@ -305,7 +279,8 @@ const DeptEntryBody: React.FC<{
 
   const handleSaved = () => {
     if (modal?.mode === "edit") selection.clear(); // sửa xong: bỏ tick (bản ghi có thể đã đổi)
-    void grid.query.refetch();
+    // cả bảng danh sách lẫn màn xem theo ngày của trang này
+    void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] });
   };
 
   // ── Excel ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -409,6 +384,22 @@ const DeptEntryBody: React.FC<{
       />
       {tabs}
 
+      {config.sheet?.allShifts && (
+        <div className="flex items-center gap-1 text-xs">
+          <span className="text-gray-500 mr-1">Xem:</span>
+          {([[true, "Theo từng ngày"], [false, "Danh sách (lọc / chọn dòng)"]] as const).map(([v, label]) => (
+            <Button key={label} variant={byDay === v ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => setByDay(v)}>
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+      {byDay ? (
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4">
+          <DaySheetView config={config} onEditDay={(list) => openModal("edit", list)} />
+        </div>
+      ) : (
+      <>
       {/* ══ THANH LỌC ═════════════════════════════════════════════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
         <div className="flex flex-wrap items-end gap-3 text-xs">
@@ -481,29 +472,9 @@ const DeptEntryBody: React.FC<{
         </div>
         <DeptEntryTable config={listConfig} data={rows} selection={selection} server={grid.server} />
       </div>
-
-      {pickVariant && variantLabels && (
-        <Dialog open onOpenChange={(o) => !o && setPickVariant(false)}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Thêm mới — chọn loại nhập</DialogTitle>
-            </DialogHeader>
-            <div className="grid gap-2 pt-1">
-              {variantLabels.map((label) => (
-                <Button
-                  key={label}
-                  variant="outline"
-                  className={`h-12 justify-start gap-2 text-sm font-semibold ${label === config.variantLabel ? "border-blue-500 text-blue-700 bg-blue-50" : ""}`}
-                  onClick={() => chooseVariant(label)}
-                >
-                  <ClipboardList className="w-4 h-4" />
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </DialogContent>
-        </Dialog>
+      </>
       )}
+
       {dayOpen && (
         <KhoanDayModal config={config} initialDate={dayOpen.date} focusMachine={dayOpen.machine} onClose={() => setDayOpen(null)} onSuccess={() => void grid.query.refetch()} />
       )}

@@ -142,6 +142,10 @@ export interface EntryConfig {
     monthBook?: boolean;
     /** Đổ máy theo THÁNG: mỗi máy đủ 30/31 ngày (× ca), chọn Tháng thay cho Ngày; dòng chưa nhập số không lưu (sheetLogic.monthRows) */
     monthDays?: boolean;
+    /** Tạo mới để sẵn ĐỦ CÁC CA của ngày (mỗi ca đủ máy), dòng Cộng từng ca + TỔNG NGÀY; trang xem theo từng ngày — Khoan "Theo dõi" */
+    allShifts?: boolean;
+    /** dòng dán từ file có các ca nằm CẠNH NHAU, mỗi ca bấy nhiêu cột (Khoan năng suất: 8) — tách thành từng ca (readSheetPaste) */
+    sideWidth?: number;
   };
   /** Cơ khí cầu đường: có cột giờ theo đơn vị / công việc (cột thêm dv_ / cv_, tên cột đổi lưu ở lbl_*). Thêm mới dùng biểu bảng ca thường
    * (2026-12-16 chủ dự án: "làm theo form của PM"); CoKhiMonthModal (bảng tháng) tạm không mở từ trang. */
@@ -288,6 +292,9 @@ export const KHOAN_CONFIG: EntryConfig = {
     factorSource: "machineTypes",
     machineWord: "máy khoan",
     monthBook: true,
+    // 2026-12-16 chủ dự án: "mỗi khi ấn Tạo mới theo dõi sl máy khoan > sẽ để sẵn 3 ca/ngày luôn, có tổng của từng ca, và tổng ngày …
+    // và ở bảng view thì bạn hiện dạng danh sách cho từng ngày, nghĩa là khi tạo mới người dùng chỉ việc chọn ngày và paste dữ liệu thôi"
+    allShifts: true,
   },
   // `fields` / `sheet` / `noteLabel` của màn gốc = loại "Theo dõi sản lượng máy khoan" (bảng ca, file tháng mỗi ngày một sheet)
   fields: KHOAN_TRACK_FIELDS,
@@ -297,7 +304,23 @@ export const KHOAN_CONFIG: EntryConfig = {
   variants: [
     // bản ghi nhập trước khi tách tab chưa có entryType → thuộc tab này (legacy); giữ khoá lưu cũ "khoan-sheet" (bản nháp, độ rộng cột)
     { id: "theo-doi", label: "Theo dõi sản lượng máy khoan", fields: KHOAN_TRACK_FIELDS, storeKey: "khoan-sheet", legacy: true },
-    { id: "nang-suat", label: "Chi tiết báo cáo năng suất sử dụng khoan", fields: KHOAN_PERF_FIELDS, storeKey: "khoan-nang-suat", sheet: undefined, noteLabel: "Ghi chú", dayGrid: true },
+    // 2026-12-16 (lần 2) chủ dự án: "bạn cũng để template nhập giống như sl khoan nhé" + "bảng view cũng đổ dạng danh sách ngày nhé" →
+    // biểu bảng ca như Theo dõi (mỗi dòng = máy × ca, để sẵn 3 ca, Cộng ca, TỔNG NGÀY), dán dòng file (3 ca cạnh nhau) tự tách theo ca
+    {
+      id: "nang-suat",
+      label: "Chi tiết báo cáo năng suất sử dụng khoan",
+      fields: KHOAN_PERF_FIELDS,
+      storeKey: "khoan-nang-suat",
+      noteLabel: "Ghi chú",
+      sheet: {
+        machineField: "drillName",
+        groupField: "machineType",
+        totals: ["repairHours", "productHours", "moveHours", "powerOutHours", "powerWaitHours", "otherHours", "meters", "workHours"],
+        machineWord: "máy khoan",
+        allShifts: true,
+        sideWidth: 8,
+      },
+    },
   ],
 };
 
