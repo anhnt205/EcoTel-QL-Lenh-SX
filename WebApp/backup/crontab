@@ -1,6 +1,7 @@
-### Sao lưu MongoDB mỗi 30 phút (giờ VN, TZ=Asia/Ho_Chi_Minh) — chính sách trong src/backup.py:
-### server chỉ giữ 1 bản mới nhất, S3 1 bản/ngày (lần 23:30), máy local tải bản mới nhất về.
+### Sao lưu MongoDB mỗi 2 giờ, giờ chẵn 00:00, 02:00 … 22:00 (giờ VN, TZ=Asia/Ho_Chi_Minh) — chính sách trong src/backup.py.
+### (Chủ dự án 2026-12-16: đổi từ 30 phút sang 2 giờ vì mongodump 1,8 GB mỗi 30 phút làm MongoDB prod quá tải giờ đổi ca; giờ chẵn để không trùng 07:00 / 15:00 / 23:00 là giờ đổi ca.)
+### server chỉ giữ 1 bản mới nhất, S3 1 bản/ngày (lần 22:00), máy local tải bản mới nhất về.
 ### flock: lần trước chưa xong (DB lớn/chậm) thì bỏ lượt này, không chạy chồng 2 mongodump.
-0,30 * * * * /usr/bin/flock -n /tmp/mongo-backup.lock /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1
+0 */2 * * * /usr/bin/flock -n /tmp/mongo-backup.lock /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1
 ### Test scenario
 #* * * * * /bin/bash -c '/usr/local/bin/python /app/src/backup.py' >> /app/crontab.log 2>&1

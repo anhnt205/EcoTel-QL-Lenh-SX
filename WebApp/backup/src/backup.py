@@ -1,11 +1,11 @@
 ''' Sao lưu MongoDB (chạy bởi cron trong container mongo_backup — xem ../crontab).
 
 Chính sách (chủ dự án, 2026-12-06):
-  * 30 phút/lần (cron 0,30 * * * *), mỗi bản là bản ĐẦY ĐỦ (mongodump --gzip --archive).
+  * 2 giờ/lần (cron 0 */2 * * *, giờ chẵn VN; trước 2026-12-16 là 30 phút/lần), mỗi bản là bản ĐẦY ĐỦ (mongodump --gzip --archive).
   * Trên server CHỈ GIỮ 1 BẢN: dump vào file tạm ".part", xong + kiểm tra mới đổi tên, RỒI mới xoá các bản cũ
     (không bao giờ xoá bản cũ khi bản mới chưa thành công).
   * Ghi `latest.json` (tên file, dung lượng, sha256, thời điểm) để máy local tải về đúng bản HOÀN CHỈNH và kiểm tra.
-  * S3: chỉ 1 bản/ngày (lần chạy 23:30 giờ VN, hoặc khi đã > 26 giờ chưa đẩy); vòng đời S3 tự xoá sau 3 ngày
+  * S3: chỉ 1 bản/ngày (lần chạy 22:00 giờ VN — lần cuối trong ngày, hoặc khi đã > 26 giờ chưa đẩy); vòng đời S3 tự xoá sau 3 ngày
     (quy tắc "delete_backup" đặt trên bucket).
 Tên file giữ dạng mongodump-<UTC %Y-%m-%d-%H%M%S>.gz như cũ (restore.py tìm bản trên S3 theo chuỗi thời gian này).
 '''
@@ -33,7 +33,7 @@ s3_marker = f"{backup_dir}/last_s3_upload.txt"
 hold_file = f"{backup_dir}/hold.txt"
 
 VN = timezone(timedelta(hours=7))
-S3_MAX_AGE_HOURS = 26  # đã quá lâu chưa đẩy S3 (vd lần 23:30 hôm qua lỗi) -> đẩy ngay lần này
+S3_MAX_AGE_HOURS = 26  # đã quá lâu chưa đẩy S3 (vd lần 22:00 hôm qua lỗi) -> đẩy ngay lần này
 
 logger = setup_logger(name=__name__, log_file=f"{log_dir}/backup.log")
 
@@ -83,7 +83,7 @@ def keep_only(current):
 
 
 def s3_due():
-    if now_utc.astimezone(VN).strftime("%H:%M") >= "23:30":
+    if now_utc.astimezone(VN).strftime("%H:%M") >= "22:00":
         return True
     try:
         last = datetime.fromisoformat(open(s3_marker).read().strip())

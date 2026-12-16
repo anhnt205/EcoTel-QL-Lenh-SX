@@ -1,8 +1,8 @@
 #!/bin/bash
 # Tải bản sao lưu MongoDB MỚI NHẤT của DIEU-PHOI-MM (bản thật, gdata) về máy này — GIỮ 1 BẢN.
 # Chủ dự án 2026-12-06: "bản sao lưu (30 phút/lần) bạn download về để ở thư mục máy local này. 1 bản trên server gdata."
-# Chạy bởi Windows Task Scheduler ("DIEU-PHOI-MM backup pull") mỗi 30 phút, lệch 15 phút sau giờ sao lưu (:15, :45)
-# để mongodump (:00, :30, ~6 phút) đã xong.
+# Chạy bởi Windows Task Scheduler ("DIEU-PHOI-MM backup pull") mỗi 30 phút (:15, :45); từ 2026-12-16 server sao lưu 2 giờ/lần (giờ chẵn :00), các lượt không có bản mới tự thoát
+# (mongodump chạy ~6–20 phút nên :15 có thể chưa xong; latest.json chỉ xuất hiện khi bản đã hoàn chỉnh).
 # - Server ghi latest.json (tên file + sha256) sau khi bản sao lưu HOÀN CHỈNH -> chỉ tải bản hoàn chỉnh, kiểm tra sha256.
 # - Tải vào .part, đúng sha256 mới đổi tên, RỒI mới xoá bản cũ ở máy này (không bao giờ còn 0 bản).
 # - Giới hạn tốc độ (scp -l) để không chiếm đường truyền của người dùng. "scp -O" (giao thức scp cũ): máy chủ không

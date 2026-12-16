@@ -48,15 +48,15 @@ Mỗi bản là `mongodump --gzip --archive` ĐẦY ĐỦ toàn bộ Mongo (~1,7
 
 | Nơi | Giữ | Cơ chế |
 |---|---|---|
-| Server gdata `/home/root/ecotel_ktv/deployment/release/.mongodb_backup/dump/` | **1 bản mới nhất** (+ bản ghi trong `hold.txt`) | container `mongo_backup`, cron `0,30 * * * *` (30 phút/lần, giờ VN) — `WebApp/backup/src/backup.py` |
+| Server gdata `/home/root/ecotel_ktv/deployment/release/.mongodb_backup/dump/` | **1 bản mới nhất** (+ bản ghi trong `hold.txt`) | container `mongo_backup`, cron `0 */2 * * *` (2 giờ/lần, giờ chẵn 00:00–22:00 giờ VN; đổi từ 30 phút ngày 2026-12-16 vì mongodump nặng làm MongoDB quá tải giờ đổi ca) — `WebApp/backup/src/backup.py` |
 | Máy local (máy factory) `E:\Backups\DIEU-PHOI-MM\` | **1 bản mới nhất** | Task Scheduler "DIEU-PHOI-MM backup pull" mỗi 30 phút (:15, :45) chạy `pull-backup.sh` (bản lưu trong repo: `WebApp/backup/local-pull/pull-backup.sh`); cần máy bật + đăng nhập + Docker Desktop chạy. Nhật ký `pull.log`, dấu lần chạy `last_check.txt` |
-| S3 `backups/mongodb/Lenh_sx/daily/` | **1 bản/ngày × 3 ngày** | lần sao lưu 23:30 (hoặc khi > 26 giờ chưa đẩy); quy tắc vòng đời bucket `delete_backup` tự xoá sau 3 ngày |
+| S3 `backups/mongodb/Lenh_sx/daily/` | **1 bản/ngày × 3 ngày** | lần sao lưu 22:00 — lần cuối trong ngày (hoặc khi > 26 giờ chưa đẩy); quy tắc vòng đời bucket `delete_backup` tự xoá sau 3 ngày |
 
 An toàn của chế độ "1 bản": dump vào `.part` → kiểm tra (≥ 1 MB) → đổi tên → ghi `latest.json` (tên, dung lượng, sha256) → rồi mới xoá bản cũ. Bản mới nhỏ hơn 1/2 bản trước (nghi xoá hàng loạt) → GIỮ bản cũ, ghi tên vào `hold.txt` (xoá dòng đó sau khi kiểm tra). Máy local chỉ tải bản có trong `latest.json`, kiểm sha256, tải vào `.part`, đúng mới thay bản cũ. Giới hạn tốc độ tải ~4 MB/s (`scp -O -l 32000`; server không bật SFTP nên phải `-O`).
 Tải vào đĩa TRONG container pipeline-worker (tên `dpmm-backup-pull`), kiểm sha256 ở đó, rồi `docker cp` ra E: và kiểm sha256 lần nữa (chép lại tối đa 3 lần nếu lệch). KHÔNG ghi thẳng qua thư mục Windows gắn vào container (`-v E:/...`): 2026-12-06 10:22 Docker Desktop báo `Cannot allocate memory` giữa chừng với file ~1,7 GB (lỗi thật).
 **Bẫy đã gặp (2026-12-06):** chạy dưới Task Scheduler (`conhost --headless`), `sha256sum <tệp>` lỗi `failed to set file descriptor text/binary mode: Bad file descriptor` và in RỖNG ⇒ mọi lượt theo lịch 09:15–13:09 bị báo "sha256 không khớp" dù file đúng (chạy tay thì đúng — vì vậy lúc đầu bị chẩn đoán nhầm là file hỏng khi chép). Sửa: luôn tính `sha256sum < tệp` (qua stdin). Thử trong đúng môi trường lịch: tạo file `E:\Backups\DIEU-PHOI-MM\.selftest` rồi `Start-ScheduledTask "DIEU-PHOI-MM backup pull"` → `pull.log` ghi dòng `SELFTEST … stdin=[sha256]`.
 
-**Rủi ro chủ dự án đã chấp nhận:** chỉ giữ 1 bản ⇒ sự cố logic (xoá nhầm, sửa sai hàng loạt) phát hiện SAU > 30 phút thì bản server + local đều đã chứa trạng thái sai; còn lại bản S3 cuối ngày (tối đa 3 ngày trước).
+**Rủi ro chủ dự án đã chấp nhận:** chỉ giữ 1 bản ⇒ sự cố logic (xoá nhầm, sửa sai hàng loạt) phát hiện SAU > 2 giờ thì bản server + local đều đã chứa trạng thái sai; còn lại bản S3 cuối ngày (tối đa 3 ngày trước).
 
 ### Phục hồi (đã kiểm chứng 2026-12-06)
 Thử thật bản 07:00 (`mongodump-2026-12-06-000003.gz`) trên máy local: `mongo@sha256:bac22ea…` (mongod 9.0.2 = bản thật, mongorestore 100.19.1) → **2.986.518 bản ghi, 0 lỗi, 115 giây**, đủ 23 collection, số index từng collection khớp bản thật.
