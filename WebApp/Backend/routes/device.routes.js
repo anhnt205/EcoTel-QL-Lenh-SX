@@ -54,11 +54,11 @@ const getDeviceDriverMap = makeTtlCache(async () => {
     const u = item.assignedToInfo;
     map.set(
       item._id.toString(),
-      item.latestOrder.status === STATUS_ORDER.INPROGRESS && u ? u.fullName + " - " + u.salaryCode : null,
+      item.latestOrder?.status === STATUS_ORDER.INPROGRESS && u ? u.fullName + " - " + u.salaryCode : null,
     );
   }
   return map;
-}, DRIVER_MAP_TTL_MS);
+}, DRIVER_MAP_TTL_MS, { onError: (e) => console.error("[devices] tinh bang nguoi lai loi:", e.message) });
 
 // Giờ chạy (cumulativeHours) = travelHours của báo cáo ca MỚI NHẤT có giá trị, cho từng xe. Nhớ 60 giây.
 const TRAVEL_HOURS_TTL_MS = 60 * 1000;
@@ -82,7 +82,7 @@ const getDeviceTravelHoursMap = makeTtlCache(async () => {
     if (item._id) map.set(item._id.toString(), item.latestTravelHours || 0);
   }
   return map;
-}, TRAVEL_HOURS_TTL_MS);
+}, TRAVEL_HOURS_TTL_MS, { onError: (e) => console.error("[devices] tinh bang gio chay loi:", e.message) });
 
 router.get("/", verifyToken, async (req, res, next) => {
   try {
