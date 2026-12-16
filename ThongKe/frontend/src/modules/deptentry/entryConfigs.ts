@@ -132,6 +132,8 @@ export interface EntryConfig {
     /** Tải xuống / Tải lên theo file tháng "mỗi ngày một sheet" (mẫu riêng của Khoan); không có → file Excel dạng bảng như màn thường */
     monthBook?: boolean;
   };
+  /** "Thêm mới" mở bảng NHẬP THEO THÁNG (mỗi máy một dòng / ngày, cột CA1–CA3–CỘNG) — chỉ Cơ khí cầu đường (CoKhiMonthModal) */
+  monthGrid?: boolean;
 }
 
 /** Khoá cột cố định — trường cấu hình không được trùng. */
@@ -251,6 +253,8 @@ export const CO_KHI_CONFIG: EntryConfig = {
   route: ROUTES.DATA_ENTRY.CO_KHI,
   resource: "entry-co-khi",
   storeKey: "co-khi-sheet",
+  // 2026-12-16 chủ dự án: "đổ như file … mỗi thiết bị 30/31 ngày" → Thêm mới = bảng tháng giống sheet "Chi tiết giờ gạt"
+  monthGrid: true,
   // 2026-12-15, chủ dự án gửi file "GIỜ GẠT TH11-2026" (sheet "Chi tiết giờ gạt"): bảng ca máy gạt / máy san — mỗi dòng = một máy
   // trong một ca; giờ chia theo công việc, nhiên liệu tồn / lĩnh / tiêu thụ / định mức. Công thức: xem coKhiLogic.ts.
   sheet: {

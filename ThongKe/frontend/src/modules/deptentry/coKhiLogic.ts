@@ -55,19 +55,38 @@ const OTHER = "Máy khác";
 
 export const lineOf = (code: string): Line | null => LINES.find((l) => l.test.test(code.trim())) ?? null;
 export const lineName = (code: string) => lineOf(code)?.name ?? OTHER;
-const lineRank = (name: string) => {
-  const i = LINES.findIndex((l) => l.name === name);
-  return i < 0 ? LINES.length : i;
+/**
+ * NHÓM MÁY hiện trên bảng (2026-12-16, chủ dự án: "group thành các nhóm", "thứ tự thiết bị như trong file"). Máy san 14M và 14 chung
+ * một nhóm vì file xếp xen theo số (14M.5…14M.9, 14.10, 14M.11, 14M.12, 14.13…).
+ */
+export const GROUPS = ["Máy gạt D155A", "Máy gạt CAT D8", "Máy san CAT 14M / 14", "Máy H6, C3, V1"] as const;
+const GROUP_OF_LINE = [0, 1, 2, 2, 3, 3, 3];
+const lineIndex = (code: string) => LINES.findIndex((l) => l.test.test(code.trim()));
+const groupIndex = (code: string) => {
+  const i = lineIndex(code);
+  return i < 0 ? GROUPS.length : GROUP_OF_LINE[i];
 };
+export const groupName = (code: string) => GROUPS[groupIndex(code)] ?? OTHER;
+/** số cuối của mã: 155.12 → 12, D8R.10 → 10, 14M.5 → 5, G.D115A-17. → 17 */
+const lastNumber = (code: string) => Number(/(\d+)\D*$/.exec(code)?.[1] ?? Number.MAX_SAFE_INTEGER);
 
 const natural = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
 
-/** Máy của bảng ca = thiết bị nhóm MÁY thuộc đơn vị Cơ khí cầu đường, nhóm theo dòng máy, xếp theo mã. */
+/** So sánh theo thứ tự máy của sheet "Chi tiết giờ gạt": nhóm → (H6, C3, V1 cố định) → số cuối của mã → mã. */
+export function compareMachines(a: string, b: string): number {
+  const ga = groupIndex(a);
+  const gb = groupIndex(b);
+  if (ga !== gb) return ga - gb;
+  if (ga === 3) return lineIndex(a) - lineIndex(b);
+  return lastNumber(a) - lastNumber(b) || natural.compare(a, b);
+}
+
+/** Máy của bảng = thiết bị nhóm MÁY thuộc đơn vị Cơ khí cầu đường, chia nhóm, xếp như file. */
 export function coKhiMachineItems(all: { id?: number; code?: string | null; departmentName?: string | null }[]) {
   return all
     .filter((d) => d.code && /cơ khí/i.test((d.departmentName ?? "").normalize("NFC")))
-    .map((d) => ({ id: d.id, code: (d.code as string).trim(), name: "", machineTypeName: lineName(d.code as string) }))
-    .sort((a, b) => lineRank(a.machineTypeName) - lineRank(b.machineTypeName) || natural.compare(a.code, b.code));
+    .map((d) => ({ id: d.id, code: (d.code as string).trim(), name: "", machineTypeName: groupName(d.code as string) }))
+    .sort((a, b) => compareMachines(a.code, b.code));
 }
 
 type Num = (key: string) => number | null;

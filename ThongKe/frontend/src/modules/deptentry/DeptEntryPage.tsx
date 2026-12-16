@@ -32,6 +32,7 @@ import { MonthExportDialog } from "./MonthExportDialog";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
+import { CoKhiMonthModal } from "./CoKhiMonthModal";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 
@@ -177,7 +178,8 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   const [modal, setModal] = useState<ModalState | null>(null);
   const nonce = useRef(0);
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
-  const handleAddNew = () => openModal("add");
+  const [monthOpen, setMonthOpen] = useState(false);
+  const handleAddNew = () => (config.monthGrid ? setMonthOpen(true) : openModal("add"));
   // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
   useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
 
@@ -417,6 +419,7 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
         <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
       </div>
 
+      {monthOpen && <CoKhiMonthModal config={config} onClose={() => setMonthOpen(false)} onSuccess={() => void grid.query.refetch()} />}
       {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {pickMonth && <MonthExportDialog title={config.name} initial={startDate} onClose={() => setPickMonth(false)} onConfirm={handleExportMonth} />}
       {ConfirmDialogComponent}

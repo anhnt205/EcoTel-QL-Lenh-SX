@@ -38,17 +38,18 @@ describe("Cơ khí cầu đường — công thức như Excel", () => {
     expect(calc({ machine: "155.13", kFactor: "1", hours: "1", coFactor: "0.9" }).fuelNormAdj).toBe("15.3");
   });
 
-  it("danh sách máy: chỉ đơn vị Cơ khí cầu đường, nhóm theo dòng máy", () => {
+  it("danh sách máy: chỉ đơn vị Cơ khí cầu đường, chia nhóm, xếp như file", () => {
+    const ck = (code: string, id: number) => ({ id, code, departmentName: "Công trường Cơ khí Cầu đường" });
     const items = coKhiMachineItems([
-      { id: 1, code: "D8R.11", departmentName: "Công trường Cơ khí Cầu đường" },
-      { id: 2, code: "155.12", departmentName: "Công trường Cơ khí Cầu đường" },
-      { id: 3, code: "P19", departmentName: "Công trường Khai thác 1" },
-      { id: 4, code: "14M.8", departmentName: "Công trường Cơ khí Cầu đường" },
+      ck("V1", 1), ck("D8R.11", 2), ck("14.10", 3), ck("155.12", 4), ck("H6", 5), ck("D8R.10", 6), ck("14M.11", 7),
+      { id: 8, code: "P19", departmentName: "Công trường Khai thác 1" },
+      ck("14M.5", 9), ck("D8.13", 10), ck("C3", 11), ck("D8R.2", 12), ck("G.GD705-4-03.", 13),
     ]);
-    expect(items.map((i) => [i.code, i.machineTypeName])).toEqual([
-      ["155.12", "Máy gạt D155A"],
-      ["D8R.11", "Máy gạt CAT D8"],
-      ["14M.8", "Máy san CAT 14M"],
+    // thứ tự sheet "Chi tiết giờ gạt": D8R.2…D8R.10, D8R.11, D8.13; 14M.5, 14.10, 14M.11 (xen theo số); H6, C3, V1
+    expect(items.map((i) => i.code)).toEqual(["155.12", "D8R.2", "D8R.10", "D8R.11", "D8.13", "14M.5", "14.10", "14M.11", "H6", "C3", "V1", "G.GD705-4-03."]);
+    expect(items.map((i) => i.machineTypeName)).toEqual([
+      "Máy gạt D155A", "Máy gạt CAT D8", "Máy gạt CAT D8", "Máy gạt CAT D8", "Máy gạt CAT D8",
+      "Máy san CAT 14M / 14", "Máy san CAT 14M / 14", "Máy san CAT 14M / 14", "Máy H6, C3, V1", "Máy H6, C3, V1", "Máy H6, C3, V1", "Máy khác",
     ]);
     expect(lineName("G.GD705-4-03.")).toBe("Máy khác");
   });
