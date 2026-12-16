@@ -23,12 +23,18 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
 
   it("theo dõi xúc đất PA: mỗi máy xúc một cột, chỉ vỉa có chữ .PA", () => {
     const c = defaultSourcesFor("KSX-P-A");
-    expect(c.items.length).toBeGreaterThan(10);
+    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 6, 7, 8, 9, 10, 11]); // đúng các cột máy xúc của biểu, bỏ cột TỔNG
     for (const s of c.items) {
       expect(s.filters.loadingContains).toBe(".PA");
       expect(s.filters.classes).toEqual(["Đất"]);
       expect(s.filters.excavators).toHaveLength(2); // "P19" và "P19." (mã trong dữ liệu có hoặc không dấu chấm)
     }
+  });
+
+  it("theo dõi xúc bùn moong CN: vỉa .PA.BUN, mã hàng đuôi CN", () => {
+    const c = defaultSourcesFor("KSX-BUN-MOONG-CN");
+    expect(c.items.map((s) => s.col)).toEqual([2, 3, 5, 6, 7, 8, 9]);
+    for (const s of c.items) expect(s.filters).toMatchObject({ loadingContains: ".PA.BUN", cargoSuffix: "CN" });
   });
 
   it("mẫu khác không có nguồn khai sẵn; cấu hình đã lưu đọc lại đủ trường mới", () => {

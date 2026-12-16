@@ -178,13 +178,18 @@ const vanChuyenItems = (): SheetSource[] =>
     ];
   });
 /** Theo dõi xúc đất PA: mỗi cột máy xúc (mã ở hàng 4 của mẫu), chỉ các vỉa (nơi nhận tải) có chữ PA, tổng m3 đất. */
-const PA_COLUMNS: [number, string][] = [[6, "P19"], [7, "P11"], [8, "P15"], [9, "P16"], [10, "P20"], [11, "P21"], [12, "P23"], [13, "P24"], [14, "P25"], [15, "P26"], [16, "P28"], [18, "P27"], [19, "P29"], [20, "P14"], [21, "P17"], [22, "P18"], [23, "HT6"]];
+const PA_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [4, "P19"], [6, "P27"], [7, "P17"], [8, "P10"], [9, "P9"], [10, "HT6"], [11, "P14"]];
+/** Theo dõi xúc bùn moong CN: vỉa có chữ .PA.BUN, chủng loại hàng đuôi CN, theo máy xúc (cột J để trống). */
+const BUN_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [5, "P29"], [6, "P30"], [7, "P27"], [8, "P9"], [9, "P18"]];
+const bunItems = (): SheetSource[] =>
+  BUN_COLUMNS.map(([col, code]) => khaiThacSource(`bun-${code}`, col, "totalM3", { excavators: [code, `${code}.`], loadingContains: ".PA.BUN", cargoSuffix: "CN" }));
 const paItems = (): SheetSource[] =>
   PA_COLUMNS.map(([col, code]) => khaiThacSource(`pa-${code}`, col, "totalM3", { classes: ["Đất"], excavators: [code, `${code}.`], loadingContains: ".PA" }));
 
 export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
   "KSX-P-A": () => ({ dayCol: 1, global: NO_GLOBAL, items: paItems() }),
+  "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
   "KSX-BC-KHAI-THAC": () => ({
     dayCol: 1,
     global: NO_GLOBAL,
