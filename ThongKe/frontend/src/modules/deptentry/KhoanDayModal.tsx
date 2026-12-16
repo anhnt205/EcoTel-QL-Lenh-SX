@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { useRowWindow } from "@/components/common/useRowWindow";
+import { ModalFooterActions } from "@/modules/dataentry/components/ModalFooterActions";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEntryService";
-import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
+import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptEntry, type DeptPayload } from "./entryLogic";
 import { groupRank, groupTitles, parseClipboardGrid } from "./sheetLogic";
 import { sameData } from "./coKhiMonth";
 import {
@@ -18,8 +19,10 @@ import {
   START_KEY,
   calcMachine,
   cellKey,
+  daysBetween,
   loadDay,
   shiftData,
+  MAX_DAYS,
   type DayCells,
   type LoadedDay,
   type MachineCalc,
@@ -31,6 +34,10 @@ import {
  * T12" của chủ dự án): máy ĐỔ SẴN theo danh mục thiết bị (nhóm theo chủng loại máy như file), mỗi máy một dòng, Ca 1 / Ca 2 / Ca 3 nằm
  * cạnh nhau (8 cột mỗi ca, đúng thứ tự file), rồi Tổng cộng (SL ngày) và Giờ hoạt động. Dán được khối copy từ file (chuột phải → Dán):
  * cột theo đúng thứ tự file — cột tự tính (Nguyên nhân khác, Tổng) bỏ qua. Công thức ở khoanDay.ts.
+ *
+ * 2026-12-16 (lần 3), chủ dự án: "chỉ cần hiện Ca 1, Ca 2, Ca 3", "Thời gian cho chọn nhiều ngày", "format biểu nhập như format sản
+ * lượng khoan" → tiêu đề nhóm cột chỉ "Ca n"; Thời gian chọn TỪ – ĐẾN ngày (≤ MAX_DAYS ngày), mỗi ngày một khối (dòng "Ngày …", các
+ * nhóm máy, dòng Cộng ngày); ô / màu / chữ theo mẫu chung của biểu nhập (DeptEntryFlatModal).
  */
 
 interface Col {
@@ -47,27 +54,26 @@ interface Col {
 
 const shiftOf = (m: MachineCalc, s: string): ShiftCalc => m.shifts[s as "1" | "2" | "3"];
 
-function buildCols(date: string): Col[] {
-  const [y, mo, d] = date.split("-");
+function buildCols(): Col[] {
   const per = (s: string): Col[] => {
-    const group = `Ca ${s} ngày ${d} tháng ${mo} năm ${y}`;
+    const group = `Ca ${s}`;
     return [
-      { id: `${s}st`, group, label: "Thời gian bắt đầu hoạt động", w: 70, input: { shift: s, key: START_KEY, text: true } },
-      { id: `${s}rp`, group, label: "Sửa chữa (giờ)", w: 54, input: { shift: s, key: "repairHours" }, sum: true },
-      { id: `${s}pd`, group, label: "Giờ sản phẩm", w: 54, input: { shift: s, key: "productHours" }, sum: true },
-      { id: `${s}mv`, group, label: "Di chuyển (giờ)", w: 54, input: { shift: s, key: "moveHours" }, sum: true },
-      { id: `${s}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 62, input: { shift: s, key: "powerOutHours" }, sum: true },
-      { id: `${s}pw`, group, label: "Chờ điện (giờ)", w: 54, input: { shift: s, key: "powerWaitHours" }, sum: true },
-      { id: `${s}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 76, value: (m) => shiftOf(m, s).other, sum: true },
-      { id: `${s}sl`, group, label: `Sản lượng ca${s} (mks)`, w: 62, input: { shift: s, key: OUTPUT_KEY }, sum: true },
+      { id: `${s}st`, group, label: "Thời gian bắt đầu hoạt động", w: 78, input: { shift: s, key: START_KEY, text: true } },
+      { id: `${s}rp`, group, label: "Sửa chữa (giờ)", w: 66, input: { shift: s, key: "repairHours" }, sum: true },
+      { id: `${s}pd`, group, label: "Giờ sản phẩm", w: 66, input: { shift: s, key: "productHours" }, sum: true },
+      { id: `${s}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
+      { id: `${s}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
+      { id: `${s}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
+      { id: `${s}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => shiftOf(m, s).other, sum: true },
+      { id: `${s}sl`, group, label: `Sản lượng ca${s} (mks)`, w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
     ];
   };
   return [
-    { id: "tt", label: "TT", w: 34 },
-    { id: "name", label: "Số máy", w: 150 }, // 2026-12-16: "Tên thiết bị > số máy"
+    { id: "tt", label: "STT", w: 44 },
+    { id: "name", label: "Số máy", w: 160 }, // 2026-12-16: "Tên thiết bị > số máy"
     ...DAY_SHIFTS.flatMap(per),
-    { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 74, value: (m) => m.output, sum: true },
-    { id: "work", label: "Giờ hoạt động (SP + di chuyển)", w: 74, value: (m) => m.work, sum: true },
+    { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, value: (m) => m.output, sum: true },
+    { id: "work", label: "Giờ hoạt động (SP + di chuyển)", w: 90, value: (m) => m.work, sum: true },
   ];
 }
 
@@ -77,6 +83,7 @@ const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 };
+const vn = (iso: string) => iso.split("-").reverse().join("/");
 /** giá trị một cột của một máy (ô gõ: số đã gõ; ô tự tính: theo công thức) — dùng cộng dòng Tổng */
 const colValue = (c: Col, m: MachineCalc): number | null => {
   if (c.value) return c.value(m);
@@ -85,7 +92,14 @@ const colValue = (c: Col, m: MachineCalc): number | null => {
   return c.input.key === OUTPUT_KEY ? sc.output : sc.hours[c.input.key as (typeof HOUR_KEYS)[number]];
 };
 
-type Row = { t: "group"; name: string; machines: string[] } | { t: "m"; machine: string; no: number };
+/** dòng bảng: ngày (nhiều ngày) / nhóm máy (có cộng) / máy / cộng ngày */
+type Row =
+  | { t: "day"; date: string }
+  | { t: "group"; date: string; name: string; machines: string[] }
+  | { t: "m"; date: string; machine: string; no: number }
+  | { t: "dayTotal"; date: string };
+
+const calcKey = (date: string, m: string) => `${date}#${m}`;
 
 export function KhoanDayModal({
   config,
@@ -103,9 +117,13 @@ export function KhoanDayModal({
 }) {
   const { ctx, rawShifts, ready, derive } = useDeptLookups(config);
   const entryType = config.variantLabel ?? "";
-  const [date, setDate] = useState(() => initialDate || today());
-  const [loaded, setLoaded] = useState<LoadedDay | null>(null);
-  const [cells, setCells] = useState<DayCells>({});
+  const [from, setFrom] = useState(() => initialDate || today());
+  const [to, setTo] = useState(() => initialDate || today());
+  const days = useMemo(() => daysBetween(from, to).slice(0, MAX_DAYS), [from, to]);
+  const multi = days.length > 1;
+  const [loaded, setLoaded] = useState<Map<string, LoadedDay> | null>(null);
+  /** ô đã gõ theo ngày */
+  const [cells, setCells] = useState<Record<string, DayCells>>({});
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
@@ -113,27 +131,32 @@ export function KhoanDayModal({
   useEffect(() => {
     let alive = true;
     setLoaded(null);
-    entriesBetween(config.slug, date, date, { entryType: [entryType] })
+    entriesBetween(config.slug, from, to, { entryType: [entryType] })
       .then((list) => {
         if (!alive) return;
-        const l = loadDay(list, entryType);
+        const byDay = new Map<string, DeptEntry[]>();
+        for (const e of list) {
+          const d = e.reportDate.slice(0, 10);
+          byDay.set(d, [...(byDay.get(d) ?? []), e]);
+        }
+        const l = new Map(daysBetween(from, to).slice(0, MAX_DAYS).map((d) => [d, loadDay(byDay.get(d) ?? [], entryType)]));
         setLoaded(l);
-        setCells(l.cells);
+        setCells(Object.fromEntries([...l].map(([d, x]) => [d, x.cells])));
         setDirty(false);
       })
-      .catch((err) => alive && toast.error(`Không tải được số liệu ngày: ${err instanceof Error ? err.message : "lỗi máy chủ"}`));
+      .catch((err) => alive && toast.error(`Không tải được số liệu: ${err instanceof Error ? err.message : "lỗi máy chủ"}`));
     return () => {
       alive = false;
     };
-  }, [config.slug, date, entryType, reload]);
+  }, [config.slug, from, to, entryType, reload]);
 
-  const cols = useMemo(() => buildCols(date), [date]);
+  const cols = useMemo(() => buildCols(), []);
   const groupOf = useMemo(() => (m: string) => derive.machineType?.get(m.toLowerCase()) ?? "", [derive]);
 
   // máy: ĐỔ SẴN theo danh mục thiết bị (đã xếp theo chủng loại như file) + máy đã có số liệu nhưng không còn trong danh mục
   const machines = useMemo(() => {
     const list = (ctx.opts.drillName ?? []).map((o) => o.value);
-    const extra = (loaded?.machines ?? []).filter((m) => !list.includes(m));
+    const extra = [...new Set([...(loaded?.values() ?? [])].flatMap((x) => x.machines))].filter((m) => !list.includes(m));
     return [...list, ...extra];
   }, [ctx.opts.drillName, loaded]);
 
@@ -146,35 +169,54 @@ export function KhoanDayModal({
     const order = [...groups.keys()].sort((a, b) => groupRank(a) - groupRank(b));
     const titles = groupTitles(order);
     const out: Row[] = [];
-    let no = 0;
-    for (const g of order) {
-      out.push({ t: "group", name: titles.get(g) ?? g, machines: groups.get(g)! });
-      for (const m of groups.get(g)!) out.push({ t: "m", machine: m, no: ++no });
+    for (const date of days) {
+      if (multi) out.push({ t: "day", date });
+      let no = 0;
+      for (const g of order) {
+        out.push({ t: "group", date, name: titles.get(g) ?? g, machines: groups.get(g)! });
+        for (const m of groups.get(g)!) out.push({ t: "m", date, machine: m, no: ++no });
+      }
+      if (multi) out.push({ t: "dayTotal", date });
     }
     return out;
-  }, [machines, groupOf]);
+  }, [machines, groupOf, days, multi]);
 
-  const calc = useMemo(() => new Map(machines.map((m) => [m, calcMachine(cells, m)])), [machines, cells]);
-  const sumOf = (c: Col, list: string[]) => {
+  const calc = useMemo(() => {
+    const out = new Map<string, MachineCalc>();
+    for (const d of days) for (const m of machines) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m));
+    return out;
+  }, [days, machines, cells]);
+  const sumOf = (c: Col, date: string | null, list: string[]) => {
     let any = false;
     let s = 0;
-    for (const m of list) {
-      const v = colValue(c, calc.get(m)!);
-      if (v === null) continue;
-      any = true;
-      s += v;
-    }
+    for (const d of date ? [date] : days)
+      for (const m of list) {
+        const v = colValue(c, calc.get(calcKey(d, m))!);
+        if (v === null) continue;
+        any = true;
+        s += v;
+      }
     return any ? Math.round(s * 100) / 100 : null;
   };
 
-  const setCell = (key: string, v: string) => {
-    setCells((prev) => ({ ...prev, [key]: v }));
+  const setCell = (date: string, key: string, v: string) => {
+    setCells((prev) => ({ ...prev, [date]: { ...prev[date], [key]: v } }));
     setDirty(true);
   };
 
-  // ── bàn phím: Enter / ↓ / ↑ sang cùng cột máy kế ─────────────────────────────────────────────────────────────
+  // ── cuộn: chỉ dựng dòng đang thấy khi nhiều ngày (mỗi ngày ~30 dòng × 27 cột) ──────────────────────────────────
+  const win = useRowWindow(rows.length, { estimate: 41, overscan: 20, threshold: 80 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const focusCell = (ri: number, ci: number) => wrapRef.current?.querySelector<HTMLInputElement>(`tr[data-ri="${ri}"] input[data-ci="${ci}"]`)?.focus();
+  const setWrap = (el: HTMLDivElement | null) => {
+    wrapRef.current = el;
+    win.scrollRef(el);
+  };
+
+  // ── bàn phím: Enter / ↓ / ↑ sang cùng cột máy kế ─────────────────────────────────────────────────────────────
+  const focusCell = (ri: number, ci: number) => {
+    win.ensureVisible(ri);
+    setTimeout(() => wrapRef.current?.querySelector<HTMLInputElement>(`tr[data-ri="${ri}"] input[data-ci="${ci}"]`)?.focus(), 0);
+  };
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, ri: number, ci: number) => {
     if (e.nativeEvent.defaultPrevented) return;
     const dir = e.key === "Enter" || e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -183,7 +225,7 @@ export function KhoanDayModal({
     for (let r = ri + dir; r >= 0 && r < rows.length; r += dir) if (rows[r].t === "m") return focusCell(r, ci);
   };
 
-  // ── dán khối từ file (cột đúng thứ tự file; dòng theo dòng máy, bỏ qua dòng nhóm) ──────────────────────────────
+  // ── dán khối từ file (cột đúng thứ tự file; dòng theo dòng máy, bỏ qua dòng nhóm / ngày) ──────────────────────
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>, ri: number, col: Col) => {
     const grid = parseClipboardGrid(e.clipboardData.getData("text/plain"));
     if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return; // một ô: dán bình thường
@@ -191,7 +233,7 @@ export function KhoanDayModal({
     const pos = cols.indexOf(col);
     const machineRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t === "m");
     const start = machineRows.findIndex(([, i]) => i === ri);
-    const puts: [string, string][] = [];
+    const puts: [string, string, string][] = [];
     grid.forEach((line, dr) => {
       const target = machineRows[start + dr]?.[0];
       if (!target || target.t !== "m") return;
@@ -199,38 +241,43 @@ export function KhoanDayModal({
         const c = cols[pos + dc];
         if (!c?.input) return;
         const v = raw.trim();
-        puts.push([cellKey(target.machine, c.input.shift, c.input.key), v === "-" ? "" : v]);
+        puts.push([target.date, cellKey(target.machine, c.input.shift, c.input.key), v === "-" ? "" : v]);
       });
     });
     setCells((prev) => {
       const next = { ...prev };
-      for (const [k, v] of puts) next[k] = v;
+      for (const [d, k, v] of puts) next[d] = { ...next[d], [k]: v };
       return next;
     });
     setDirty(true);
     toast.success(`Đã dán ${grid.length} dòng (${puts.length} ô nhập; cột tự tính bỏ qua).`);
   };
 
-  // ── lưu: mỗi máy / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ────────────────────────────
+  // ── lưu: mỗi máy / ca / ngày có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ────────────────────
   const save = async () => {
     if (!loaded) return;
-    const bad = Object.entries(cells).find(([k, v]) => !k.endsWith(`|${START_KEY}`) && v.trim() !== "" && parseNumber(v) === null);
-    if (bad) return void toast.error(`Máy ${bad[0].split("|")[0]} ca ${bad[0].split("|")[1]}: "${bad[1]}" không phải số.`);
+    for (const d of days) {
+      const bad = Object.entries(cells[d] ?? {}).find(([k, v]) => !k.endsWith(`|${START_KEY}`) && v.trim() !== "" && parseNumber(v) === null);
+      if (bad) return void toast.error(`Ngày ${vn(d)} — máy ${bad[0].split("|")[0]} ca ${bad[0].split("|")[1]}: "${bad[1]}" không phải số.`);
+    }
     const creates: DeptPayload[] = [];
     const updates: [number, DeptPayload][] = [];
     const deletes: number[] = [];
-    for (const m of machines) {
-      const mc = calc.get(m)!;
-      for (const s of DAY_SHIFTS) {
-        const data = shiftData(entryType, m, groupOf(m), mc.shifts[s]);
-        const old = loaded.entries.get(`${m}|${s}`);
-        const payload: DeptPayload = { reportDate: date, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
-        if (data && old) {
-          if (sameData(old.data, data)) continue;
-          for (const k of Object.keys(old.data ?? {})) if (!(k in data)) data[k] = null; // xoá giá trị cũ
-          updates.push([old.id, { ...payload, note: old.note ?? "" }]);
-        } else if (data) creates.push(payload);
-        else if (old) deletes.push(old.id);
+    for (const d of days) {
+      const ld = loaded.get(d);
+      for (const m of machines) {
+        const mc = calc.get(calcKey(d, m))!;
+        for (const s of DAY_SHIFTS) {
+          const data = shiftData(entryType, m, groupOf(m), mc.shifts[s]);
+          const old = ld?.entries.get(`${m}|${s}`);
+          const payload: DeptPayload = { reportDate: d, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
+          if (data && old) {
+            if (sameData(old.data, data)) continue;
+            for (const k of Object.keys(old.data ?? {})) if (!(k in data)) data[k] = null; // xoá giá trị cũ
+            updates.push([old.id, { ...payload, note: old.note ?? "" }]);
+          } else if (data) creates.push(payload);
+          else if (old) deletes.push(old.id);
+        }
       }
     }
     if (!creates.length && !updates.length && !deletes.length) return void toast.info("Không có thay đổi để lưu.");
@@ -241,7 +288,7 @@ export function KhoanDayModal({
       for (const part of chunk(creates, BULK_BATCH)) await bulkCreate(config.slug, part);
       for (const part of chunk(updates, 8)) await Promise.all(part.map(([eid, p]) => updateEntry(config.slug, eid, p)));
       if (deletes.length) await deleteEntries(config.slug, deletes);
-      toast.success(`Đã lưu ngày ${date.split("-").reverse().join("/")}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ca).`, { id, duration: 6000 });
+      toast.success(`Đã lưu ${multi ? `${days.length} ngày ${vn(from)} – ${vn(to)}` : `ngày ${vn(from)}`}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ca).`, { id, duration: 6000 });
       setReload((x) => x + 1);
       onSuccess();
     } catch (err) {
@@ -256,10 +303,18 @@ export function KhoanDayModal({
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đóng và bỏ các thay đổi?")) return;
     onClose();
   };
-  const changeDate = (v: string) => {
-    if (!v || v === date) return;
-    if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Chuyển ngày và bỏ các thay đổi?")) return;
-    setDate(v);
+  /** đổi khoảng ngày: đến ≥ từ, tối đa MAX_DAYS ngày */
+  const changeRange = (f: string, t: string) => {
+    if (!f || !t || (f === from && t === to)) return;
+    if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đổi thời gian và bỏ các thay đổi?")) return;
+    let nt = t < f ? f : t;
+    const span = daysBetween(f, nt);
+    if (span.length > MAX_DAYS) {
+      nt = span[MAX_DAYS - 1];
+      toast.info(`Mỗi lần nhập tối đa ${MAX_DAYS} ngày — đến ngày ${vn(nt)}.`);
+    }
+    setFrom(f);
+    setTo(nt);
   };
   // Chỉnh sửa từ dòng đã tick → tới máy đó khi bảng dựng xong
   const focused = useRef(false);
@@ -272,8 +327,9 @@ export function KhoanDayModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, rows.length, focusMachine]);
 
-  // ── giao diện ──────────────────────────────────────────────────────────────────────────────────────────────
-  const bd = "border-r border-b border-gray-300 dark:border-gray-700";
+  // ── giao diện (mẫu chung biểu nhập: tiêu đề xám đậm, ô nhập viền bo, dòng nhóm vàng nhạt, dòng cộng xanh nhạt, TỔNG xám) ───
+  const bd = "border-r border-b border-gray-200 dark:border-gray-700";
+  const cellCls = "h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
   const segs: { group?: string; cols: Col[] }[] = [];
   for (const c of cols) {
     const last = segs[segs.length - 1];
@@ -281,42 +337,43 @@ export function KhoanDayModal({
     else segs.push({ group: c.group, cols: [c] });
   }
   const totalWidth = cols.reduce((s, c) => s + c.w, 0);
-  const sticky = (c: Col, bg: string) => (c.id === "tt" ? { position: "sticky" as const, left: 0, zIndex: 2, background: bg } : c.id === "name" ? { position: "sticky" as const, left: 34, zIndex: 2, background: bg } : undefined);
+  const sticky = (c: Col, bg: string) => (c.id === "tt" ? { position: "sticky" as const, left: 0, zIndex: 2, background: bg } : c.id === "name" ? { position: "sticky" as const, left: cols[0].w, zIndex: 2, background: bg } : undefined);
 
-  const sumRow = (key: React.Key, label: string, list: string[], bg: string, bold = true) => (
-    <tr key={key} className={bold ? "font-semibold" : "font-medium"}>
+  const sumRow = (key: React.Key, label: string, date: string | null, list: string[], bg: string, cls: string) => (
+    <tr key={key} data-row className={`h-[41px] ${cls}`}>
       {cols.map((c) => {
         if (c.id === "tt") return <td key={c.id} className={bd} style={sticky(c, bg) ?? { background: bg }} />;
-        if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={sticky(c, bg)}>{label}</td>;
+        if (c.id === "name") return <td key={c.id} className={`${bd} px-2 text-xs whitespace-nowrap`} style={sticky(c, bg)}>{label}</td>;
         return (
-          <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums`} style={{ background: bg }}>
-            {c.sum ? fmt(sumOf(c, list), false) : ""}
+          <td key={c.id} className={`${bd} px-2 text-right text-xs tabular-nums`} style={{ background: bg }}>
+            {c.sum ? fmt(sumOf(c, date, list), false) : ""}
           </td>
         );
       })}
     </tr>
   );
 
-  const renderMachine = (ri: number, m: string, no: number) => {
-    const mc = calc.get(m)!;
+  const renderMachine = (ri: number, date: string, m: string, no: number) => {
+    const mc = calc.get(calcKey(date, m))!;
+    const dc = cells[date] ?? {};
     return (
-      <tr key={ri} data-ri={ri} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/30">
+      <tr key={ri} data-ri={ri} data-row className="h-[41px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30">
         {cols.map((c, ci) => {
-          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center`} style={sticky(c, "#fff")}>{no}</td>;
-          if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs truncate`} style={sticky(c, "#fff")} title={m}>{m}</td>;
+          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center text-gray-500`} style={sticky(c, "#fff")}>{no}</td>;
+          if (c.id === "name") return <td key={c.id} className={`${bd} px-2 text-xs truncate`} style={sticky(c, "#fff")} title={m}>{m}</td>;
           if (c.input) {
             const key = cellKey(m, c.input.shift, c.input.key);
-            const raw = cells[key] ?? "";
+            const raw = dc[key] ?? "";
             const isBad = !c.input.text && raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
             return (
-              <td key={c.id} className={`${bd} p-0`}>
+              <td key={c.id} className={`${bd} px-1 py-1`}>
                 <input
                   data-ci={ci}
                   inputMode={c.input.text ? undefined : "decimal"}
-                  className={`w-full h-7 px-1 ${c.input.text ? "text-center" : "text-right"} text-xs bg-transparent outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-300 ${isBad ? "text-red-600 bg-red-50" : ""}`}
+                  className={`${cellCls} ${c.input.text ? "text-center" : "text-right"} placeholder:text-gray-300 ${isBad ? "!border-red-500 text-red-600 bg-red-50" : ""}`}
                   value={raw}
                   placeholder={c.input.key === START_KEY ? START_HINT[c.input.shift as "1" | "2" | "3"] : ""}
-                  onChange={(e) => setCell(key, e.target.value)}
+                  onChange={(e) => setCell(date, key, e.target.value)}
                   onKeyDown={(e) => onKey(e, ri, ci)}
                   onPaste={(e) => onPaste(e, ri, c)}
                 />
@@ -326,12 +383,10 @@ export function KhoanDayModal({
           const v = c.value?.(mc) ?? null;
           const neg = v !== null && v < 0;
           return (
-            <td
-              key={c.id}
-              className={`${bd} px-1 text-right text-xs tabular-nums ${c.group ? "bg-gray-50 dark:bg-gray-900" : "bg-green-50 dark:bg-green-950/40 font-medium"} ${neg ? "text-red-600 font-semibold" : ""}`}
-              title={neg ? "Các cột giờ của ca cộng lại quá 8 giờ" : undefined}
-            >
-              {fmt(v, !c.group || c.id.endsWith("ot"))}
+            <td key={c.id} className={`${bd} px-1 py-1`} title={neg ? "Các cột giờ của ca cộng lại quá 8 giờ" : "Ô tự tính"}>
+              <div className={`h-8 flex items-center justify-end rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 px-1.5 text-xs tabular-nums ${c.group ? "text-gray-600" : "font-semibold text-gray-800"} ${neg ? "!text-red-600 font-semibold" : ""}`}>
+                {fmt(v, !c.group || c.id.endsWith("ot"))}
+              </div>
             </td>
           );
         })}
@@ -339,8 +394,21 @@ export function KhoanDayModal({
     );
   };
 
+  const renderRow = (r: Row, ri: number) => {
+    if (r.t === "m") return renderMachine(ri, r.date, r.machine, r.no);
+    if (r.t === "group") return sumRow(ri, r.name, r.date, r.machines, "#fffbeb", "font-bold");
+    if (r.t === "dayTotal") return sumRow(ri, `Cộng ngày ${vn(r.date)}`, r.date, machines, "#eff6ff", "font-semibold");
+    return (
+      <tr key={ri} data-row className="h-[41px]">
+        <td colSpan={cols.length} className={`${bd} px-2 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40`}>
+          <span className="sticky left-2">Ngày {vn(r.date)}</span>
+        </td>
+      </tr>
+    );
+  };
+
   const loading = !loaded || !ready;
-  const [y, mo, d] = date.split("-");
+  const [y, mo, d] = from.split("-");
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
@@ -351,10 +419,10 @@ export function KhoanDayModal({
             </div>
             <div>
               <DialogTitle className="text-base font-bold">
-                Chi tiết báo cáo năng suất sử dụng khoan ngày {d} tháng {mo} năm {y}
+                Chi tiết báo cáo năng suất sử dụng khoan {multi ? `từ ngày ${vn(from)} đến ngày ${vn(to)}` : `ngày ${d} tháng ${mo} năm ${y}`}
               </DialogTitle>
               <p className="text-xs text-gray-500">
-                Máy đổ sẵn theo danh mục thiết bị. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám / xanh là ô tự tính. Dán được cả khối copy từ file báo cáo.
+                Máy đổ sẵn theo danh mục thiết bị. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
               </p>
             </div>
           </div>
@@ -362,19 +430,24 @@ export function KhoanDayModal({
 
         <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <div className="flex items-center gap-2 font-medium">
+            <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">
+              Danh sách ({machines.length} máy{multi ? ` × ${days.length} ngày` : ""})
+            </span>
+            {/* 2026-12-16, chủ dự án: "Ngày > thời gian", "lịch tiếng việt", "Thời gian cho chọn nhiều ngày" — từ / đến ngày, lịch chung */}
+            <div className="flex items-center gap-1.5 font-semibold">
               Thời gian
-              {/* 2026-12-16, chủ dự án: "Ngày > thời gian", "lịch tiếng việt cho tôi" — ô lịch chung (dd/MM/yyyy) */}
-              <DatePickerString className="w-40 h-8" value={date} onChange={(v) => v && changeDate(v)} />
+              <DatePickerString className="w-36 h-8" value={from} onChange={(v) => changeRange(v, to < v ? v : to)} />
+              <span className="text-gray-400 font-bold">–</span>
+              <DatePickerString className="w-36 h-8" value={to} onChange={(v) => changeRange(from, v)} />
             </div>
-            <span className="text-xs text-gray-500">{machines.length} máy. Enter / ↓ / ↑ để xuống / lên dòng.</span>
+            <span className="text-xs text-gray-500">Enter / ↓ / ↑ để xuống / lên dòng.</span>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
 
-          <div ref={wrapRef} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-300 dark:border-gray-700 rounded-lg">
+          <div ref={setWrap} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
             {loading ? (
               <div className="h-full flex items-center justify-center gap-2 text-sm text-gray-500">
-                <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu ngày {d}/{mo}/{y}…
+                <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu {multi ? `${vn(from)} – ${vn(to)}` : `ngày ${d}/${mo}/${y}`}…
               </div>
             ) : (
               <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
@@ -383,46 +456,49 @@ export function KhoanDayModal({
                     <col key={c.id} style={{ width: c.w }} />
                   ))}
                 </colgroup>
-                <thead className="sticky top-0 z-10 bg-blue-50 dark:bg-blue-950 text-[11px] text-blue-900 dark:text-blue-100">
-                  <tr>
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
                     {segs.map((seg) =>
                       seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1 py-1 text-center font-semibold bg-blue-50 dark:bg-blue-950`}>
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
                           {seg.group}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} style={sticky(seg.cols[0], "#eff6ff")}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-2 text-center leading-tight bg-gray-100 dark:bg-gray-900`} style={sticky(seg.cols[0], "#f3f4f6")}>
                           {seg.cols[0].label}
                         </th>
                       ),
                     )}
                   </tr>
-                  <tr>
+                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
                     {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-0.5 text-center font-medium leading-tight ${c.input ? "bg-blue-50 dark:bg-blue-950" : "bg-gray-100 dark:bg-gray-800"}`}>
+                      <th key={c.id} className={`${bd} px-1 py-1 text-center leading-tight`}>
                         {c.label}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((r, ri) =>
-                    r.t === "group" ? sumRow(ri, r.name, r.machines, "#dbeafe") : renderMachine(ri, r.machine, r.no),
+                <tbody ref={win.tbodyRef}>
+                  {win.padTop > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padTop }}>
+                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
+                    </tr>
                   )}
-                  {sumRow("grand", "Tổng", machines, "#fef9c3")}
+                  {rows.slice(win.start, win.end).map((r, k) => renderRow(r, win.start + k))}
+                  {win.padBottom > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padBottom }}>
+                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
                 </tbody>
+                <tfoot className="sticky bottom-0 z-10">{sumRow("grand", multi ? `TỔNG ${days.length} NGÀY` : "TỔNG", null, machines, "#f3f4f6", "font-bold")}</tfoot>
               </table>
             )}
           </div>
         </div>
 
-        <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 flex items-center gap-2">
-          <Button variant="outline" onClick={close} disabled={saving}>
-            Đóng
-          </Button>
-          <Button onClick={() => void save()} disabled={saving || loading}>
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Lưu ngày {d}/{mo}/{y}
-          </Button>
+        <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0">
+          <ModalFooterActions mode="add" sessionsCount={1}isSaving={saving || loading} onCancel={close} onSaveAndNew={() => void save()} onSave={() => void save()} hideSaveAndNew saveLabel="Xác nhận" showSaveHotkey={false} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

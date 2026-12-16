@@ -84,13 +84,18 @@ export function DaySheetView({
           <input type="checkbox" aria-label="Chọn ngày" className="h-4 w-4 cursor-pointer accent-blue-600" checked={row.getIsSelected()} onChange={(e) => row.toggleSelected(e.currentTarget.checked)} />
         ),
       },
+      { id: "stt", header: "STT", size: 56, enableSorting: false, enableColumnFilter: false, cell: ({ row, table }) => table.getPrePaginationRowModel().rows.findIndex((r) => r.id === row.id) + 1 },
+      { id: "year", accessorKey: "year", header: "Năm" },
+      { id: "month", accessorKey: "month", header: "Tháng", sortingFn: (a, b) => Number(a.original.month) - Number(b.original.month) },
+      { id: "day", accessorKey: "day", header: "Ngày", sortingFn: (a, b) => Number(a.original.day) - Number(b.original.day) },
       {
         id: "view",
         size: 48,
         header: "Xem",
         enableSorting: false,
         enableColumnFilter: false,
-        // chỉ biểu tượng mắt (2026-12-16, chủ dự án: "để cái mắt view thôi"); ngày đang xem tô xanh, bấm lại để ẩn bảng
+        // chỉ biểu tượng mắt, cột cuối cùng (2026-12-16, chủ dự án: "để cái mắt view thôi", "cột xem cho xuống cuối cùng");
+        // ngày đang xem tô xanh, bấm lại để ẩn bảng
         cell: ({ row }) => {
           const on = row.original.id === day;
           return (
@@ -106,10 +111,6 @@ export function DaySheetView({
           );
         },
       },
-      { id: "stt", header: "STT", size: 56, enableSorting: false, enableColumnFilter: false, cell: ({ row, table }) => table.getPrePaginationRowModel().rows.findIndex((r) => r.id === row.id) + 1 },
-      { id: "year", accessorKey: "year", header: "Năm" },
-      { id: "month", accessorKey: "month", header: "Tháng", sortingFn: (a, b) => Number(a.original.month) - Number(b.original.month) },
-      { id: "day", accessorKey: "day", header: "Ngày", sortingFn: (a, b) => Number(a.original.day) - Number(b.original.day) },
     ],
     [day],
   );

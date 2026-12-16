@@ -106,3 +106,18 @@ export function loadDay(list: DeptEntry[], entryType: string): LoadedDay {
   }
   return { cells, entries, machines };
 }
+
+/** Tối đa số ngày mỗi lần nhập trên bảng ngày (chọn Thời gian từ – đến, 2026-12-16) */
+export const MAX_DAYS = 31;
+/** Các ngày "yyyy-mm-dd" từ `from` tới `to` (gồm cả hai đầu; to < from → chỉ from). Tính theo UTC để không lệch giờ địa phương. */
+export function daysBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  const t = Date.parse(`${to}T00:00:00Z`);
+  let d = Date.parse(`${from}T00:00:00Z`);
+  if (!Number.isFinite(d)) return [];
+  do {
+    out.push(new Date(d).toISOString().slice(0, 10));
+    d += 86_400_000;
+  } while (Number.isFinite(t) && d <= t && out.length < 400);
+  return out;
+}

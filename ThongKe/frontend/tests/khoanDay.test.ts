@@ -104,3 +104,12 @@ describe("Khoan — biểu bảng ca 3 ca / ngày", () => {
     ]);
   });
 });
+
+import { daysBetween } from "@/modules/deptentry/khoanDay";
+describe("Năng suất khoan — Thời gian chọn nhiều ngày (2026-12-16)", () => {
+  it("liệt kê đủ ngày, qua tháng / năm; đến < từ → một ngày", () => {
+    expect(daysBetween("2026-11-29", "2026-12-02")).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"]);
+    expect(daysBetween("2026-12-31", "2027-01-01")).toEqual(["2026-12-31", "2027-01-01"]);
+    expect(daysBetween("2026-12-05", "2026-12-01")).toEqual(["2026-12-05"]);
+  });
+});
