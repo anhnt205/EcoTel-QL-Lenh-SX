@@ -13,12 +13,14 @@ export const groupRank = (group: string) => (/điện/i.test(group) ? 0 : /cat/i
 
 const natural = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
 
-export function drillMachineItems(all: { id?: number; code?: string; machineTypeName?: string; vehicleRankName?: string }[]) {
+// 2026-12-16, chủ dự án: lấy "Số máy" trong danh mục (vehicleNumber), không phải số hiệu; danh mục chưa ghi Số máy → mã thiết bị
+const drillNo = (d: { code?: string; vehicleNumber?: string | null }) => (d.vehicleNumber ?? "").trim() || (d.code ?? "").trim();
+export function drillMachineItems(all: { id?: number; code?: string; vehicleNumber?: string | null; machineTypeName?: string; vehicleRankName?: string }[]) {
   return all
-    .filter((d) => d.code && /^máy khoan/i.test((d.machineTypeName ?? "").trim()))
+    .filter((d) => drillNo(d) && /^máy khoan/i.test((d.machineTypeName ?? "").trim()))
     .map((d) => ({
       id: d.id,
-      code: d.vehicleRankName ? `${d.code} - Loại ${d.vehicleRankName}` : (d.code as string),
+      code: d.vehicleRankName ? `${drillNo(d)} - Loại ${d.vehicleRankName}` : drillNo(d),
       name: "",
       machineTypeName: (d.machineTypeName ?? "").trim(),
     }))
@@ -486,4 +488,71 @@ export function dayBlocks(config: EntryConfig, entries: DeptEntry[]): { shift: s
     const mine = rows.filter((r) => r.shift === shift);
     return { shift, rows: mine, totals: totalsOf(mine, s.totals) };
   });
+}
+
+// ── Bảng tổng hợp ngày (2026-12-16, chủ dự án gửi mẫu: "thêm cho tôi bảng tổng hợp như thế này vào cuối chỗ nhập liệu sản lượng ctk") ──
+// Mỗi máy một dòng = cộng các ca trong ngày; nhóm theo chủng loại (A. Khoan điện, B. …); dòng cuối TỔNG.
+// Ô số: cộng các ca. Ô % (formula percent): tính lại trên số đã cộng. Ô chữ (vị trí, độ cứng, ghi chú): các giá trị khác nhau, nối bằng "; ".
+
+export interface DaySummaryLine {
+  machine: string;
+  /** máy có ít nhất một ca đã nhập */
+  entered: boolean;
+  values: Record<string, string | number | null>;
+}
+export interface DaySummary {
+  cols: { key: string; label: string; group?: string; short?: string; numeric: boolean }[];
+  groups: { title: string; lines: DaySummaryLine[] }[];
+  total: Record<string, number | null>;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function daySummary(config: EntryConfig, rows: DeptRow[], isEntered: (r: DeptRow) => boolean): DaySummary {
+  const s = config.sheet!;
+  const fields = config.fields.filter((f) => f.key !== s.groupField && f.key !== s.machineField);
+  const pctFields = fields.filter((f) => f.formula?.op === "percent");
+  const pct = new Map(pctFields.map((f) => [f.key, f.formula as { a: string; b: string }]));
+  // cộng các ca: cột có ở dòng TỔNG của bảng ca + cột % + 2 vế của cột % (vd SL ĐM); cột số khác (Độ cứng) giữ giá trị như chữ
+  const additive = new Set([...s.totals, ...pct.keys(), ...[...pct.values()].flatMap((p) => [p.a, p.b])]);
+  const cols = [
+    ...fields.map((f) => ({ key: f.key, label: f.label, group: f.group, short: f.short, numeric: f.type === "number" && additive.has(f.key) })),
+    { key: "note", label: config.noteLabel ?? "Ghi chú", numeric: false },
+  ];
+  const sumOf = (list: DeptRow[], key: string) => round2(list.reduce((n, r) => n + (parseNumber(r[key] ?? "") ?? 0), 0));
+  const valuesOf = (list: DeptRow[]): Record<string, string | number | null> => {
+    const v: Record<string, string | number | null> = {};
+    for (const c of cols) {
+      if (pct.has(c.key)) continue;
+      if (c.numeric) v[c.key] = list.length ? sumOf(list, c.key) : null;
+      else v[c.key] = [...new Set(list.map((r) => (r[c.key] ?? "").trim()).filter(Boolean))].join("; ") || null;
+    }
+    for (const [k, f] of pct) {
+      const a = v[f.a], b = v[f.b];
+      v[k] = typeof a === "number" && typeof b === "number" && b ? round2((a / b) * 100) : null;
+    }
+    return v;
+  };
+  const byGroup = new Map<string, Map<string, DeptRow[]>>();
+  for (const r of rows) {
+    const m = (r[s.machineField] ?? "").trim();
+    if (!m) continue;
+    const g = (r[s.groupField] ?? "").trim();
+    if (!byGroup.has(g)) byGroup.set(g, new Map());
+    const ms = byGroup.get(g)!;
+    if (!ms.has(m)) ms.set(m, []);
+    ms.get(m)!.push(r);
+  }
+  const titles = groupTitles([...byGroup.keys()]);
+  const groups = [...byGroup].map(([g, ms]) => ({
+    title: titles.get(g) ?? g,
+    lines: [...ms].map(([machine, list]) => {
+      const done = list.filter(isEntered);
+      return { machine, entered: done.length > 0, values: valuesOf(done) };
+    }),
+  }));
+  const all = valuesOf(rows.filter((r) => (r[s.machineField] ?? "").trim() && isEntered(r)));
+  const total: Record<string, number | null> = {};
+  for (const c of cols) if (c.numeric) total[c.key] = typeof all[c.key] === "number" ? (all[c.key] as number) : null;
+  return { cols, groups, total };
 }

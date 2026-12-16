@@ -3,6 +3,7 @@ import { CalendarDays, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DatePickerString } from "@/components/common/DatePickerString";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEntryService";
@@ -63,7 +64,7 @@ function buildCols(date: string): Col[] {
   };
   return [
     { id: "tt", label: "TT", w: 34 },
-    { id: "name", label: "Tên Thiết bị", w: 150 },
+    { id: "name", label: "Số máy", w: 150 }, // 2026-12-16: "Tên thiết bị > số máy"
     ...DAY_SHIFTS.flatMap(per),
     { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 74, value: (m) => m.output, sum: true },
     { id: "work", label: "Giờ hoạt động (SP + di chuyển)", w: 74, value: (m) => m.work, sum: true },
@@ -361,10 +362,11 @@ export function KhoanDayModal({
 
         <div className="flex-1 min-h-0 flex flex-col px-5 py-3 gap-2">
           <div className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-2 font-medium">
-              Ngày
-              <input type="date" className="h-8 rounded-md border border-gray-300 px-2" value={date} onChange={(e) => changeDate(e.target.value)} />
-            </label>
+            <div className="flex items-center gap-2 font-medium">
+              Thời gian
+              {/* 2026-12-16, chủ dự án: "Ngày > thời gian", "lịch tiếng việt cho tôi" — ô lịch chung (dd/MM/yyyy) */}
+              <DatePickerString className="w-40 h-8" value={date} onChange={(v) => v && changeDate(v)} />
+            </div>
             <span className="text-xs text-gray-500">{machines.length} máy. Enter / ↓ / ↑ để xuống / lên dòng.</span>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>

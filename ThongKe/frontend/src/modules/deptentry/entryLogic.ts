@@ -610,7 +610,11 @@ export function excelColumns(config: EntryConfig): { key: string; header: string
 
 /** Tiêu đề (đã chuẩn hoá: bỏ dấu, hoa thường, bỏ dấu * bắt buộc) → khoá cột. */
 export function headerLookup(config: EntryConfig): Map<string, string> {
-  return new Map(excelColumns(config).map((c) => [normHeader(c.header), c.key]));
+  const m = new Map<string, string>();
+  // tên cũ trước, tên hiện tại sau (tên hiện tại thắng nếu trùng)
+  for (const f of config.fields) for (const a of f.aliases ?? []) m.set(normHeader(a), f.key);
+  for (const c of excelColumns(config)) m.set(normHeader(c.header), c.key);
+  return m;
 }
 export const normHeader = (s: unknown): string => normText(String(s ?? "").replace(/\*/g, "").replace(/\s+/g, " "));
 

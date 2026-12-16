@@ -47,6 +47,8 @@ export interface EntryField {
   required?: boolean;
   /** độ rộng cột trong biểu Tạo mới (px); mặc định theo kiểu */
   width?: number;
+  /** tên cột cũ vẫn nhận khi tải lên Excel (đổi tên cột không làm hỏng file mẫu cũ) */
+  aliases?: string[];
   /** danh sách cố định cho ô `select` (không dùng danh mục) */
   options?: string[];
   /** danh mục làm nguồn cho ô `select` */
@@ -234,7 +236,8 @@ export const SANG_TUYEN_CONFIG: EntryConfig = {
 // 2026-12-11, chủ dự án gửi mẫu bảng ca Công trường Khoan: Tên thiết bị = nhóm chủng loại máy, bên dưới là mã máy + hạng
 const KHOAN_TRACK_FIELDS: EntryField[] = [
   { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
-  { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 210, required: true },
+  // 2026-12-16, chủ dự án: "Tên thiết bị > số máy (lấy theo số máy trong danh mục nhé, không phải số hiệu)"
+  { key: "drillName", label: "Số máy", aliases: ["Tên thiết bị"], type: "select", source: "drillMachines", width: 210, required: true },
   { key: "drillingPoint", label: "Vị trí khoan", type: "select", source: "drillingPoints", width: 140 },
   { key: "hardness", label: "Độ cứng (f)", type: "number", width: 90 },
   { key: "planMeters", label: "SL ĐM", group: "Sản lượng", short: "ĐM", type: "number", width: 90 },
@@ -253,7 +256,7 @@ const KHOAN_TRACK_FIELDS: EntryField[] = [
  */
 const KHOAN_PERF_FIELDS: EntryField[] = [
   { key: "machineType", label: "Chủng loại máy", type: "text", width: 170, defaultHidden: true, listVisible: true, deriveFrom: { field: "drillName", link: "machineTypeName" } },
-  { key: "drillName", label: "Tên thiết bị", type: "select", source: "drillMachines", width: 200, required: true },
+  { key: "drillName", label: "Số máy", aliases: ["Tên thiết bị"], type: "select", source: "drillMachines", width: 200, required: true },
   { key: "startTime", label: "Thời gian bắt đầu hoạt động", type: "text", width: 110 },
   { key: "repairHours", label: "Sửa chữa (giờ)", type: "number", width: 85 },
   { key: "productHours", label: "Giờ sản phẩm", type: "number", width: 85 },
@@ -314,6 +317,9 @@ export const KHOAN_CONFIG: EntryConfig = {
       fields: KHOAN_PERF_FIELDS,
       storeKey: "khoan-nang-suat",
       noteLabel: "Ghi chú",
+      // 2026-12-16 (lần 3) chủ dự án: "bạn đổ sẵn 3 ca nằm ngang như này giúp tôi để user copy paste luôn 1 lần" → Thêm mới / Chỉnh sửa /
+      // Sao chép mở lại bảng ngày 3 ca cạnh nhau (KhoanDayModal, máy đổ sẵn theo danh mục); `sheet` giữ cho trang xem danh sách ngày.
+      dayGrid: true,
       sheet: {
         machineField: "drillName",
         groupField: "machineType",

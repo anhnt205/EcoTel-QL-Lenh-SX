@@ -148,3 +148,48 @@ describe("bảng ca Công trường Khoan", () => {
     expect(totalsOf([{ ...rows[0], meters: "118" }, { ...rows[1], meters: "61,5" }], ["meters"])).toEqual({ meters: 179.5 });
   });
 });
+
+describe("Khoan — Số máy theo danh mục (2026-12-16)", () => {
+  it("lấy Số máy (vehicleNumber), trống thì lấy mã", () => {
+    const r = drillMachineItems([
+      { code: "DML-K04-OLD", vehicleNumber: "DML K04", machineTypeName: "Máy khoan DML", vehicleRankName: "B" },
+      { code: "CBW 9", vehicleNumber: "", machineTypeName: "Máy khoan điện" },
+    ]);
+    expect(r.map((i) => i.code).sort()).toEqual(["CBW 9", "DML K04 - Loại B"]);
+  });
+});
+
+import { headerLookup } from "@/modules/deptentry/entryLogic";
+describe("Excel Khoan nhận cả tên cột cũ", () => {
+  it("'Tên thiết bị' và 'Số máy' đều vào drillName", () => {
+    const cfg = KHOAN_CONFIG;
+    const m = headerLookup(cfg);
+    expect(m.get("so may")).toBe("drillName");
+    expect(m.get("ten thiet bi")).toBe("drillName");
+  });
+});
+
+import { daySummary } from "@/modules/deptentry/sheetLogic";
+describe("bảng tổng hợp ngày Khoan (2026-12-16)", () => {
+  it("cộng các ca theo máy, nhóm theo chủng loại, % tính lại, TỔNG", () => {
+    const mk = (shift: string, m: string, g: string, d: Record<string, string>) => ({ ...newRow(KHOAN_CONFIG), shift, drillName: m, machineType: g, ...d }) as never;
+    const rows = [
+      mk("1", "CBW 9 - Loại C", "Máy khoan điện", { planMeters: "100", meters: "60", hours: "6", drillingPoint: "V1", hardness: "8" }),
+      mk("2", "CBW 9 - Loại C", "Máy khoan điện", { planMeters: "100", meters: "58", hours: "0.5", drillingPoint: "V1", hardness: "8" }),
+      mk("1", "CBW 10 - Loại C", "Máy khoan điện", {}),
+      mk("1", "DML K04 - Loại C", "Máy khoan DML", { planMeters: "200", meters: "260", fuelActual: "1298" }),
+    ];
+    const s = daySummary(KHOAN_CONFIG, rows, (r) => !!(r as Record<string, string>).meters || !!(r as Record<string, string>).planMeters);
+    expect(s.groups.map((g) => g.title)).toEqual(["A. Máy khoan điện", "B. Máy khoan DML"]);
+    const cbw9 = s.groups[0].lines[0];
+    expect(cbw9.values.meters).toBe(118);
+    expect(cbw9.values.hours).toBe(6.5);
+    expect(cbw9.values.ratio).toBe(59);
+    expect(cbw9.values.drillingPoint).toBe("V1");
+    expect(cbw9.values.hardness).toBe("8"); // độ cứng không cộng dồn
+    expect(s.groups[0].lines[1].entered).toBe(false);
+    expect(s.total.meters).toBe(378);
+    expect(s.total.fuelActual).toBe(1298);
+    expect(s.total.ratio).toBe(94.5);
+  });
+});

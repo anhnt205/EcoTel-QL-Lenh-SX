@@ -228,6 +228,8 @@ const DeptEntryBody: React.FC<{
     if (!pickedDays.length) return void toast.warning("Vui lòng tick ngày cần " + (mode === "edit" ? "chỉnh sửa" : "sao chép") + "!");
     const first = [...pickedDays].sort()[pickedDays.length - 1];
     if (pickedDays.length > 1) toast.info(`Đang chọn ${pickedDays.length} ngày — mở ngày ${first.split("-").reverse().join("/")} (mới nhất) trước.`);
+    // Năng suất khoan: bảng ngày 3 ca nằm ngang tự tải số của ngày đó
+    if (config.dayGrid) return void setDayOpen({ date: first });
     try {
       const list = await loadPickedDays([first]);
       if (!list.length) return void toast.warning("Ngày này không còn bản ghi.");

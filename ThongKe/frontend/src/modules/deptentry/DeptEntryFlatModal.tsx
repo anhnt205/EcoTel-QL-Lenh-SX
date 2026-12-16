@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import NoticeIcon from "@/components/common/NoticeIcon";
-import { applyCarry, allShiftRows, hasEntered, monthRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
+import { DaySummaryTable } from "./DaySummaryTable";
+import { applyCarry, allShiftRows, daySummary, hasEntered, monthRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { ComboboxInput } from "@/components/ui/combobox-input";
 import { MemoBlock } from "@/components/common/MemoBlock";
 import { useRowWindow } from "@/components/common/useRowWindow";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
+import { DatePickerString } from "@/components/common/DatePickerString";
 import { ModalFooterActions } from "@/modules/dataentry/components/ModalFooterActions";
 import { useModalShortcuts } from "@/modules/dataentry/hooks/useModalShortcuts";
 import { FlatColumnToggle, useHiddenColumns, visibleColumns } from "@/modules/dataentry/components/FlatColumnToggle";
@@ -489,7 +491,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       };
       setRows((prev) => applySheetPaste(config, prev, paste, patch, inherit(prev[prev.length - 1])));
       const shiftCount = new Set(paste.lines.map((l) => l.when?.shift).filter(Boolean)).size;
-      toast.success(`Đã dán ${paste.lines.length} dòng máy theo tên thiết bị${shiftCount > 1 ? ` (${shiftCount} ca)` : ""}.`);
+      toast.success(`Đã dán ${paste.lines.length} dòng máy theo số máy${shiftCount > 1 ? ` (${shiftCount} ca)` : ""}.`);
       if (paste.unknown.length) toast.error(`Máy không có trong danh mục (đã bỏ qua): ${paste.unknown.join(", ")}`);
       return true;
     }
@@ -798,15 +800,15 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   />
                 </label>
               ) : (
-              <label className="flex items-center gap-1.5 font-semibold">
-                Ngày (cả bảng)
-                <input
-                  type="date"
-                  className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2"
+              // 2026-12-16, chủ dự án: "Ngày > Thời gian, lịch tiếng việt như format lịch đang có" — ô lịch chung DatePickerString (dd/MM/yyyy)
+              <div className="flex items-center gap-1.5 font-semibold">
+                Thời gian
+                <DatePickerString
+                  className="w-40 h-8"
                   value={rows[0] ? `${rows[0].year}-${(rows[0].month || "").padStart(2, "0")}-${(rows[0].day || "").padStart(2, "0")}` : ""}
-                  onChange={(e) => setAllDate(e.target.value)}
+                  onChange={(v) => setAllDate(v)}
                 />
-              </label>
+              </div>
               )}
               {/* bảng đủ ca (Khoan): chỉ chọn Ngày, 3 ca tự đổ cùng danh sách máy — không có ô Ca (2026-12-16, chủ dự án) */}
               {!sheet.allShifts && (
@@ -991,6 +993,9 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               </table>
               <div ref={bottomRef} />
             </div>
+
+            {/* Khoan "Theo dõi sản lượng": bảng tổng hợp ngày (cộng các ca) ở cuối biểu nhập — 2026-12-16 theo mẫu chủ dự án */}
+            {sheet?.allShifts && !sheet.monthDays && <DaySummaryTable summary={daySummary(config, rows, (r) => !isBlank(r))} />}
 
             {/* Hộp nhỏ: menu ⋯ của cột / dòng + chọn cột/dòng đích khi sao chép */}
             {pop && (

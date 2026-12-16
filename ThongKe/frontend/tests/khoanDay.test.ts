@@ -19,9 +19,9 @@ describe("Khoan — 2 loại nhập", () => {
     expect(track.storeKey).toBe("khoan-sheet");
     expect(variantFilter(track)).toEqual({ entryType: ["", TRACK] });
     const perf = variantConfigOf(KHOAN_CONFIG, PERF);
-    // 2026-12-16 lần 2: cùng mẫu biểu bảng ca như Theo dõi (để sẵn 3 ca), dán dòng file 3 ca cạnh nhau
+    // 2026-12-16 lần 3: Thêm mới / Sửa mở lại bảng ngày 3 ca nằm ngang (dayGrid); sheet giữ cho trang xem danh sách ngày
     expect(perf.sheet).toMatchObject({ machineField: "drillName", allShifts: true, sideWidth: 8 });
-    expect(perf.dayGrid).toBeFalsy();
+    expect(perf.dayGrid).toBe(true);
     expect(track.sheet?.allShifts).toBe(true);
     expect(variantFilter(perf)).toEqual({ entryType: [PERF] });
   });
