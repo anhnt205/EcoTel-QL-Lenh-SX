@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ClipboardList, Copy, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Combobox,
   ComboboxChip,
@@ -62,6 +63,9 @@ interface ModalState {
 export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseConfig }) => {
   const variants = baseConfig.variants;
   const [tab, setTab] = useState(() => variants?.[0]?.label ?? "");
+  // "Thêm mới" → chọn loại nhập (2026-12-16, chủ dự án: "cho chọn 1 trong 2 option … sau đó hiện biểu nhập tương ứng"): chọn loại
+  // khác tab đang xem thì chuyển sang tab đó và mở biểu Tạo mới ngay
+  const [addFor, setAddFor] = useState<string | null>(null);
   // nút "Bản nháp" của loại khác → chuyển sang tab đó (thân trang của tab sẽ tự mở lại biểu nháp)
   const resumeTab = useRef<string | null>(null);
   useDraftResume(
@@ -116,10 +120,32 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
       </div>
     );
   }
-  return <DeptEntryBody key={config.variantLabel} config={config} tabs={tabs} />;
+  return (
+    <DeptEntryBody
+      key={config.variantLabel}
+      config={config}
+      tabs={tabs}
+      variantLabels={variants.map((v) => v.label)}
+      onAddVariant={(label) => {
+        setAddFor(label);
+        setTab(label);
+      }}
+      autoAdd={addFor === config.variantLabel}
+      onAutoAdded={() => setAddFor(null)}
+    />
+  );
 };
 
-const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> = ({ config, tabs }) => {
+const DeptEntryBody: React.FC<{
+  config: EntryConfig;
+  tabs?: React.ReactNode;
+  /** màn nhiều loại nhập: Thêm mới hỏi loại trước */
+  variantLabels?: string[];
+  onAddVariant?: (label: string) => void;
+  /** vừa chọn loại ở tab khác → mở biểu Tạo mới ngay khi tab này dựng xong */
+  autoAdd?: boolean;
+  onAutoAdded?: () => void;
+}> = ({ config, tabs, variantLabels, onAddVariant, autoAdd, onAutoAdded }) => {
   const qc = useQueryClient();
   const shiftAnchorRef = useComboboxAnchor();
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
@@ -179,7 +205,20 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
   const nonce = useRef(0);
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
   const [monthOpen, setMonthOpen] = useState(false);
-  const handleAddNew = () => (config.monthGrid ? setMonthOpen(true) : openModal("add"));
+  const [pickVariant, setPickVariant] = useState(false);
+  const handleAddNew = () => (variantLabels && variantLabels.length > 1 ? setPickVariant(true) : config.monthGrid ? setMonthOpen(true) : openModal("add"));
+  const chooseVariant = (label: string) => {
+    setPickVariant(false);
+    if (label === config.variantLabel) openModal("add");
+    else onAddVariant?.(label);
+  };
+  useEffect(() => {
+    if (!autoAdd) return;
+    openModal("add");
+    onAutoAdded?.();
+    // chỉ khi vừa chọn loại (một lần)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAdd]);
   // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
   useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
 
@@ -419,6 +458,28 @@ const DeptEntryBody: React.FC<{ config: EntryConfig; tabs?: React.ReactNode }> =
         <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
       </div>
 
+      {pickVariant && variantLabels && (
+        <Dialog open onOpenChange={(o) => !o && setPickVariant(false)}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Thêm mới — chọn loại nhập</DialogTitle>
+            </DialogHeader>
+            <div className="grid gap-2 pt-1">
+              {variantLabels.map((label) => (
+                <Button
+                  key={label}
+                  variant="outline"
+                  className={`h-12 justify-start gap-2 text-sm font-semibold ${label === config.variantLabel ? "border-blue-500 text-blue-700 bg-blue-50" : ""}`}
+                  onClick={() => chooseVariant(label)}
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
       {monthOpen && <CoKhiMonthModal config={config} onClose={() => setMonthOpen(false)} onSuccess={() => void grid.query.refetch()} />}
       {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {pickMonth && <MonthExportDialog title={config.name} initial={startDate} onClose={() => setPickMonth(false)} onConfirm={handleExportMonth} />}
