@@ -46,6 +46,8 @@ public final class DeptEntryGridSql {
             case "year" -> "CAST(CAST(EXTRACT(YEAR FROM e.report_date) AS integer) AS text)";
             case "month" -> "CAST(CAST(EXTRACT(MONTH FROM e.report_date) AS integer) AS text)";
             case "day" -> "CAST(CAST(EXTRACT(DAY FROM e.report_date) AS integer) AS text)";
+            // ngày đầy đủ yyyy-MM-dd — danh sách ngày có số liệu (Khoan "Sản lượng ngày", 2026-12-16; chỉ dùng cho grid/values)
+            case "date" -> "TO_CHAR(e.report_date, 'YYYY-MM-DD')";
             case "shift" -> "COALESCE(CAST(s.name AS text), '')";
             case "note" -> "COALESCE(e.note, '')";
             case "enteredBy" -> "COALESCE(e.created_by_name, '')";

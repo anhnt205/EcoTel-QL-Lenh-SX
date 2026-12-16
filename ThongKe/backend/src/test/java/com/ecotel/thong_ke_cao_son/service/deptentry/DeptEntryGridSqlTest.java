@@ -122,6 +122,14 @@ class DeptEntryGridSqlTest {
     }
 
     @Test
+    void dateColumnListsFullDaysWithoutDataKey() {
+        // 2026-12-16 (Khoan "Sản lượng ngày": "hiện theo danh sách Năm/Tháng/Ngày") — ngày yyyy-MM-dd tính từ report_date, không đọc data
+        var q = DeptEntryGridSql.values(DeptEntryKind.KHOAN, plain(), "date");
+        assertThat(q.sql()).contains("TO_CHAR(e.report_date, 'YYYY-MM-DD') AS v");
+        assertThat(q.params().hasValue("vk")).isFalse();
+    }
+
+    @Test
     void valuesQueryIgnoresOwnColumnFilterButKeepsOthers() {
         Map<String, List<String>> f = new LinkedHashMap<>();
         f.put("a", List.of("1"));

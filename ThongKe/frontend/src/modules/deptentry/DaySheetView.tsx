@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronLeft, ChevronRight, Eye, Loader2, Pencil } from "lucide-react";
-import { MonthPicker } from "@/modules/catalog/design/MonthInput";
+import type { ColumnDef } from "@tanstack/react-table";
+import AppDataTable from "@/components/table/AppDataTable";
 import { Button } from "@/components/ui/button";
 import { variantFilter, type EntryConfig } from "./entryConfigs";
-import { daysWithData, entriesBetween, recentEntries } from "./deptEntryService";
+import { datesWithData, entriesBetween, recentEntries } from "./deptEntryService";
 import { buildColumns, type DeptEntry } from "./entryLogic";
 import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
 
@@ -13,53 +14,106 @@ import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
  * ngày"): chọn ngày (◀ ▶), hiện đúng dạng biểu nhập / file: Ca 1 → Ca 2 → Ca 3, trong ca chia nhóm chủng loại máy, dòng Cộng ca, dòng
  * TỔNG NGÀY. "Sửa ngày này" mở biểu bảng ca với cả ngày. Mặc định mở ngày mới nhất có số liệu.
  */
-const pad2 = (n: number) => String(n).padStart(2, "0");
-const isoOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const fmt = (v: string | number | undefined) => {
   if (v === undefined || v === "") return "";
   const n = typeof v === "number" ? v : Number(v);
   return typeof v === "number" || (/^-?\d+(\.\d+)?$/.test(String(v)) && Number.isFinite(n)) ? n.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) : String(v);
 };
 
-export function DaySheetView({ config, onEditDay }: { config: EntryConfig; onEditDay: (list: DeptEntry[]) => void }) {
+type DayRow = { id: string; year: string; month: string; day: string };
+
+/**
+ * DANH SÁCH NGÀY có số liệu (2026-12-16, chủ dự án: "Nhìn thế này sẽ không biết ngày nào có dữ liệu, Bạn hiện theo danh sách Năm/Tháng/Ngày
+ * rồi ấn view thì sẽ đổ bảng này xuống"; rồi: "Màu tiêu đề giống các biểu khác, có lọc, sắp xếp / Đầu dòng là nút view/tick (để ấn chỉnh
+ * sửa/xóa) / Ấn view thì mới đổ bảng xuống"). Ngày lấy ở máy chủ (grid/values cột `date`, theo năm) — không tải bản ghi. Tick ngày → nút
+ * Chỉnh sửa / Xóa ở đầu trang làm trên cả ngày (`onSelectDays`).
+ */
+export function DaySheetView({
+  config,
+  onEditDay,
+  onSelectDays,
+}: {
+  config: EntryConfig;
+  onEditDay: (list: DeptEntry[]) => void;
+  onSelectDays?: (days: string[]) => void;
+}) {
   const sheet = config.sheet!;
+  const thisYear = new Date().getFullYear();
+  const [year, setYear] = useState(0);
+  /** ngày đang xem — trống tới khi bấm Xem */
   const [day, setDay] = useState("");
-  const [ym, setYm] = useState("");
-  // mở tháng / ngày mới nhất có số liệu (chưa có → hôm nay)
+  // mở năm có số liệu mới nhất (chưa có → năm nay)
   useEffect(() => {
     let alive = true;
     recentEntries(config.slug, variantFilter(config))
       .catch(() => [] as DeptEntry[])
-      .then((list) => {
-        if (!alive) return;
-        const first = (list[0]?.reportDate ?? "").slice(0, 10) || isoOf(new Date());
-        setDay((d) => d || first);
-        setYm((v) => v || first.slice(0, 7));
-      });
+      .then((list) => alive && setYear((y) => y || Number((list[0]?.reportDate ?? "").slice(0, 4)) || thisYear));
     return () => {
       alive = false;
     };
-  }, [config]);
-  // DANH SÁCH NGÀY có số liệu trong tháng (2026-12-16, chủ dự án: "Nhìn thế này sẽ không biết ngày nào có dữ liệu, Bạn hiện theo danh sách
-  // Năm/Tháng/Ngày rồi ấn view thì sẽ đổ bảng này xuống") — máy chủ trả các ngày riêng biệt, không tải bản ghi
-  const [yy, mm] = ym ? ym.split("-").map(Number) : [0, 0];
+  }, [config, thisYear]);
   const daysQ = useQuery({
-    queryKey: ["deptEntries", config.slug, config.variantLabel ?? "", "days", ym],
-    queryFn: () => daysWithData(config.slug, `${ym}-01`, `${ym}-${pad2(new Date(yy, mm, 0).getDate())}`, variantFilter(config)),
-    enabled: !!ym,
+    queryKey: ["deptEntries", config.slug, config.variantLabel ?? "", "dates", year],
+    queryFn: () => datesWithData(config.slug, `${year}-01-01`, `${year}-12-31`, variantFilter(config)),
+    enabled: year > 0,
   });
-  const dayList = useMemo(() => daysQ.data ?? [], [daysQ.data]);
-  // đổi tháng / mới tải: ngày đang xem không thuộc tháng có số liệu → mở ngày mới nhất trong danh sách
-  useEffect(() => {
-    if (!dayList.length || (day.startsWith(ym) && dayList.includes(Number(day.slice(8, 10))))) return;
-    setDay(`${ym}-${pad2(dayList[0])}`);
-  }, [dayList, ym, day]);
-  /** ◀ ▶: sang ngày có số liệu liền trước / sau trong tháng (danh sách xếp mới nhất trước: +1 = ngày trước) */
+  const dayRows = useMemo<DayRow[]>(
+    () => (daysQ.data ?? []).map((iso) => ({ id: iso, year: iso.slice(0, 4), month: String(Number(iso.slice(5, 7))), day: String(Number(iso.slice(8, 10))) })),
+    [daysQ.data],
+  );
+  /** ◀ ▶: sang ngày có số liệu liền trước / sau (danh sách xếp mới nhất trước: +1 = ngày trước) */
   const stepDay = (by: number) => {
-    const i = dayList.indexOf(Number(day.slice(8, 10)));
-    const n = dayList[i + by];
-    if (i >= 0 && n) setDay(`${ym}-${pad2(n)}`);
+    const i = dayRows.findIndex((r) => r.id === day);
+    const n = dayRows[i + by];
+    if (i >= 0 && n) setDay(n.id);
   };
+  const years = [...new Set([thisYear - 3, thisYear - 2, thisYear - 1, thisYear, year || thisYear])].sort((a, b) => b - a);
+  const listCols = useMemo<ColumnDef<DayRow, unknown>[]>(
+    () => [
+      {
+        id: "select",
+        size: 40,
+        enableSorting: false,
+        enableColumnFilter: false,
+        header: ({ table }) => (
+          <input
+            type="checkbox"
+            aria-label="Chọn tất cả"
+            className="h-4 w-4 cursor-pointer accent-blue-600"
+            checked={table.getIsAllPageRowsSelected()}
+            ref={(el) => {
+              if (el) el.indeterminate = table.getIsSomePageRowsSelected();
+            }}
+            onChange={(e) => table.toggleAllPageRowsSelected(e.currentTarget.checked)}
+          />
+        ),
+        cell: ({ row }) => (
+          <input type="checkbox" aria-label="Chọn ngày" className="h-4 w-4 cursor-pointer accent-blue-600" checked={row.getIsSelected()} onChange={(e) => row.toggleSelected(e.currentTarget.checked)} />
+        ),
+      },
+      {
+        id: "view",
+        size: 96,
+        header: "Xem",
+        enableSorting: false,
+        enableColumnFilter: false,
+        cell: ({ row }) => {
+          const on = row.original.id === day;
+          return (
+            <Button variant={on ? "default" : "outline"} size="sm" className="h-7 w-full gap-1 text-xs" onClick={() => setDay(on ? "" : row.original.id)} title={on ? "Bấm để ẩn bảng" : "Hiện bảng ngày này"}>
+              <Eye className="w-3.5 h-3.5" /> {on ? "Đang xem" : "Xem"}
+            </Button>
+          );
+        },
+      },
+      { id: "stt", header: "STT", size: 56, enableSorting: false, enableColumnFilter: false, cell: ({ row, table }) => table.getPrePaginationRowModel().rows.findIndex((r) => r.id === row.id) + 1 },
+      { id: "year", accessorKey: "year", header: "Năm" },
+      { id: "month", accessorKey: "month", header: "Tháng", sortingFn: (a, b) => Number(a.original.month) - Number(b.original.month) },
+      { id: "day", accessorKey: "day", header: "Ngày", sortingFn: (a, b) => Number(a.original.day) - Number(b.original.day) },
+    ],
+    [day],
+  );
+
   const q = useQuery({
     queryKey: ["deptEntries", config.slug, config.variantLabel ?? "", "day", day],
     queryFn: () => entriesBetween(config.slug, day, day, variantFilter(config)),
@@ -95,57 +149,39 @@ export function DaySheetView({ config, onEditDay }: { config: EntryConfig; onEdi
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách ngày có số liệu ({dayList.length})</span>
+        <span className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">Danh sách ngày có số liệu ({dayRows.length})</span>
         <label className="flex items-center gap-2 font-semibold">
-          Tháng
-          <MonthPicker value={ym} onChange={setYm} />
+          Năm
+          <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={year || thisYear} onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </select>
         </label>
         {daysQ.isFetching && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
+        <span className="text-xs text-gray-500">Tick ngày rồi bấm Chỉnh sửa / Xóa ở trên; bấm Xem để hiện bảng ngày đó.</span>
       </div>
-      <div className="overflow-auto max-h-[220px] border border-gray-200 dark:border-gray-700 rounded-lg">
-        <table className="border-collapse text-xs w-full">
-          <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
-            <tr>
-              {["STT", "Năm", "Tháng", "Ngày", ""].map((h, i) => (
-                <th key={i} className={`${bd} px-2 py-2 text-left`} style={i === 4 ? { width: 110 } : i === 0 ? { width: 56 } : undefined}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {!dayList.length ? (
-              <tr>
-                <td colSpan={5} className={`${bd} px-2 py-4 text-center text-gray-500`}>
-                  {daysQ.isLoading ? "Đang tải…" : `Tháng ${mm}/${yy} chưa có số liệu.`}
-                </td>
-              </tr>
-            ) : (
-              dayList.map((n, i) => {
-                const iso = `${ym}-${pad2(n)}`;
-                const on = iso === day;
-                return (
-                  <tr key={n} className={`cursor-pointer ${on ? "bg-blue-50 dark:bg-blue-950/40 font-semibold" : "hover:bg-gray-50 dark:hover:bg-gray-900"}`} onClick={() => setDay(iso)}>
-                    <td className={`${bd} px-2 py-1 text-center`}>{i + 1}</td>
-                    <td className={`${bd} px-2 py-1`}>{yy}</td>
-                    <td className={`${bd} px-2 py-1`}>{mm}</td>
-                    <td className={`${bd} px-2 py-1`}>{n}</td>
-                    <td className={`${bd} px-1 py-1`}>
-                      <Button variant={on ? "default" : "outline"} size="sm" className="h-7 w-full gap-1 text-xs" onClick={(e) => (e.stopPropagation(), setDay(iso))}>
-                        <Eye className="w-3.5 h-3.5" /> {on ? "Đang xem" : "Xem"}
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+      <AppDataTable
+        data={dayRows}
+        columns={listCols}
+        loading={daysQ.isLoading}
+        getRowId={(r) => r.id}
+        onSelectionChange={(rs) => onSelectDays?.(rs.map((r) => r.id))}
+        showToolbar={false}
+        showColumnFilters
+        sortableHeaders
+        gridLines
+        compact
+        defaultPageSize={10}
+      />
 
+      {day && (
+      <>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <CalendarDays className="w-4 h-4 text-blue-600" />
-        <span className="font-semibold">{day ? `Ngày ${d}/${m}/${y}` : "Chưa chọn ngày"}</span>
+        <span className="font-semibold">Ngày {`${d}/${m}/${y}`}</span>
         <Button variant="outline" size="sm" className="h-8 w-8 p-0" title="Ngày có số liệu trước" onClick={() => stepDay(1)}>
           <ChevronLeft className="w-4 h-4" />
         </Button>
@@ -233,6 +269,8 @@ export function DaySheetView({ config, onEditDay }: { config: EntryConfig; onEdi
           </table>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }

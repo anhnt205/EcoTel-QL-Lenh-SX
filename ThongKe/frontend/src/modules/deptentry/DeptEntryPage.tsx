@@ -36,7 +36,7 @@ import { loadDeptLookups } from "./deptSources";
 import { KhoanDayModal } from "./KhoanDayModal";
 import { CoKhiMonthModal } from "./CoKhiMonthModal";
 import { DaySheetView } from "./DaySheetView";
-import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
+import { deleteEntries, entriesBetween, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 
 /**
@@ -213,6 +213,27 @@ const DeptEntryBody: React.FC<{
   // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
   useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
 
+  /** Khoan "Sản lượng ngày": các ngày đang tick ở danh sách ngày — Chỉnh sửa / Sao chép / Xóa làm trên cả ngày */
+  const [pickedDays, setPickedDays] = useState<string[]>([]);
+  const dayMode = byDay && !!config.sheet?.allShifts && !config.monthModal;
+  const loadPickedDays = async (days: string[]): Promise<DeptEntry[]> => {
+    const lists = await Promise.all(days.map((d) => entriesBetween(config.slug, d, d, variantFilter(config))));
+    return lists.flat();
+  };
+  /** Chỉnh sửa / Sao chép một ngày (biểu bảng ca chỉ có một Ngày cho cả bảng) */
+  const openPickedDay = async (mode: "add" | "edit") => {
+    if (!pickedDays.length) return void toast.warning("Vui lòng tick ngày cần " + (mode === "edit" ? "chỉnh sửa" : "sao chép") + "!");
+    const first = [...pickedDays].sort()[pickedDays.length - 1];
+    if (pickedDays.length > 1) toast.info(`Đang chọn ${pickedDays.length} ngày — mở ngày ${first.split("-").reverse().join("/")} (mới nhất) trước.`);
+    try {
+      const list = await loadPickedDays([first]);
+      if (!list.length) return void toast.warning("Ngày này không còn bản ghi.");
+      openModal(mode, list);
+    } catch (err) {
+      toast.error(`Không tải được số liệu ngày: ${err instanceof Error ? err.message : "lỗi máy chủ"}`);
+    }
+  };
+
   /** Các bản ghi đang tick: dòng ở trang đang xem lấy từ `reports` (mới nhất), dòng ở trang khác tải theo mã. */
   const loadSelected = async (): Promise<DeptEntry[] | null> => {
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
@@ -252,7 +273,41 @@ const DeptEntryBody: React.FC<{
     if (days.size > 1) toast.info(`Các dòng đã chọn thuộc ${days.size} ngày — mở ngày ${first.reportDate.slice(0, 10).split("-").reverse().join("/")} trước.`);
     setDayOpen({ date: first.reportDate.slice(0, 10), machine: String(first.data?.drillName ?? "") || undefined });
   };
+  // đổi tab / đổi chế độ xem: bỏ các ngày đã tick
+  useEffect(() => setPickedDays([]), [config, byDay]);
+  /** Xóa các ngày đang tick (mọi bản ghi của ngày đó trong tab này) */
+  const deletePickedDays = async () => {
+    if (!pickedDays.length) return void toast.warning("Vui lòng tick ít nhất 1 ngày để xóa!");
+    let ids: number[];
+    try {
+      ids = (await loadPickedDays(pickedDays)).map((e) => e.id);
+    } catch (err) {
+      return void toast.error(`Không tải được số liệu ngày: ${err instanceof Error ? err.message : "lỗi máy chủ"}`);
+    }
+    if (!ids.length) return void toast.warning("Các ngày đã chọn không còn bản ghi.");
+    const days = [...pickedDays].sort().map((d) => d.split("-").reverse().join("/"));
+    const ok = await confirm({
+      title: `Xác nhận xóa nhập liệu ${config.name}${config.variantLabel ? ` — ${config.variantLabel.toLowerCase()}` : ""}`,
+      description: `Xóa toàn bộ ${ids.length} bản ghi của ${days.length} ngày: ${days.slice(0, 6).join(", ")}${days.length > 6 ? "…" : ""}? Hành động này không thể hoàn tác trên CSDL.`,
+      confirmText: "Xóa bản ghi",
+      cancelText: "Hủy bỏ",
+      variant: "destructive",
+    });
+    if (!ok) return;
+    const toastId = toast.loading("Đang xóa…");
+    try {
+      await deleteEntries(config.slug, ids);
+      toast.success(`Đã xóa ${ids.length} bản ghi của ${days.length} ngày.`, { id: toastId });
+      setPickedDays([]);
+      void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] });
+    } catch (err) {
+      const msg = (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "Lỗi khi xóa");
+      toast.error(`Xóa thất bại: ${msg}`, { id: toastId });
+    }
+  };
+
   const handleEdit = async () => {
+    if (dayMode) return void openPickedDay("edit");
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -260,6 +315,7 @@ const DeptEntryBody: React.FC<{
     else openModal("edit", list);
   };
   const handleCopy = async () => {
+    if (dayMode) return void openPickedDay("add");
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -268,6 +324,7 @@ const DeptEntryBody: React.FC<{
   };
 
   const handleDelete = async () => {
+    if (dayMode) return void deletePickedDays();
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     if (ids.length === 0) return void toast.warning("Vui lòng chọn ít nhất 1 dòng để xóa!");
     const ok = await confirm({
@@ -391,7 +448,7 @@ const DeptEntryBody: React.FC<{
         onAddNew={handleAddNew}
         onEdit={handleEdit}
         onDelete={handleDelete}
-        selectedCount={selectedIds.size}
+        selectedCount={dayMode ? pickedDays.length : selectedIds.size}
         isImporting={isImporting}
         isExporting={isExporting}
       />
@@ -413,7 +470,7 @@ const DeptEntryBody: React.FC<{
             // bảng xem Cơ khí cùng mẫu biểu nhập tháng, chỉ đọc (2026-12-16, chủ dự án: "ở bảng view cũng hiển thị như biểu nhập nhé")
             <CoKhiMonthModal config={config} reloadKey={monthViewKey} view={{ onEdit: (ym, machine) => setMonthOpen({ ym, machine }) }} />
           ) : (
-            <DaySheetView config={config} onEditDay={(list) => openModal("edit", list)} />
+            <DaySheetView key={config.storeKey ?? config.slug} config={config} onEditDay={(list) => openModal("edit", list)} onSelectDays={setPickedDays} />
           )}
         </div>
       ) : (
