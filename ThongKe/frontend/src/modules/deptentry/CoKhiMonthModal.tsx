@@ -1,34 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Loader2 } from "lucide-react";
+import { CalendarDays, Loader2, Plus, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { MemoBlock } from "@/components/common/MemoBlock";
 import { useRowWindow } from "@/components/common/useRowWindow";
+import { fetchDepartments } from "@/modules/dataentry/services/masterDataService";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
-import { GROUPS, JOB_KEYS, compareMachines, groupName } from "./coKhiLogic";
-import { SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc } from "./coKhiMonth";
+import { DUY_TU_LABEL, GROUPS, compareMachines, groupName, newJobCol, type JobCol } from "./coKhiLogic";
+import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
- * Cơ khí cầu đường — bảng NHẬP THEO THÁNG giống sheet "Chi tiết giờ gạt" (2026-12-16): mỗi máy 30/31 dòng ngày + dòng CỘNG, cột
- * chia CA1 / CA2 / CA3 / CỘNG, máy chia nhóm và xếp như file. Công thức ở coKhiMonth.ts. Dán được một khối copy từ file Excel
- * (cùng thứ tự cột, kể cả các cột công thức — cột công thức bỏ qua).
+ * Cơ khí cầu đường — bảng NHẬP THEO THÁNG (2026-12-16, chủ dự án liệt kê cột theo sheet "Chi tiết giờ gạt"): mỗi máy 30/31 dòng ngày +
+ * dòng CỘNG, cột chia Ca 1 / Ca 2 / Ca 3 / Cộng. Cột giờ theo ĐƠN VỊ (tiêu đề chọn từ danh mục Đơn vị) và theo CÔNG VIỆC (tiêu đề gõ
+ * chữ) thêm được tuỳ ý. Công thức ở coKhiMonth.ts. Dán được một khối copy (theo thứ tự cột đang hiện trên bảng — cột tự tính bỏ qua).
  */
 
-type Sums = ReturnType<typeof sumDays>;
 interface Col {
   id: string;
   /** nhãn nhóm (tầng 1) — không có = ô tiêu đề cao 2 tầng */
   group?: string;
+  /** cột của nhóm giờ theo đơn vị / công việc (tiêu đề sửa được) */
+  job?: JobCol;
   label: string;
   w: number;
-  /** ô gõ: theo ca / theo ngày / tồn đầu ngày 1 */
-  input?: { key: string; shift?: string; scope: "shift" | "day" | "begin" };
+  /** ô gõ: theo ca / theo ngày / tồn đầu ngày 1 / chữ theo ngày */
+  input?: { key: string; shift?: string; scope: "shift" | "day" | "begin" | "text" };
   value?: (d: DayCalc) => number | null;
   /** giá trị gợi ý (chữ mờ) khi ô gõ để trống */
   hint?: (d: DayCalc) => number | null;
@@ -36,78 +39,67 @@ interface Col {
   sumCol?: boolean;
 }
 
-const JOB_LABELS: Record<string, string> = {
-  kt1: "Khai thác 1",
-  kt2: "Khai thác 2",
-  kt3: "Khai thác 3",
-  sttt: "STTT số 1",
-  khoan: "KHOAN",
-  pcmb: "Phòng chống mưa bão",
-  suaChua: "Sửa chữa",
-  diChuyen: "Di chuyển",
-  baiThai: "Bãi Thải",
-  coiCap: "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất",
-  dvKhac: "Đơn vị khác",
-};
 const W = 46;
 
-/** 4 cột CA1 / CA2 / CA3 / CỘNG của một đại lượng */
-function shiftCols(id: string, group: string, get: (c: ShiftCalc) => number | null, sumKey: string, input?: string): Col[] {
+/** 4 cột Ca 1 / Ca 2 / Ca 3 / Cộng của một đại lượng */
+function shiftCols(id: string, group: string, get: (c: ShiftCalc) => number | null, sumKey: string, input?: string, w = W, job?: JobCol): Col[] {
   return [
     ...SHIFTS.map((s) => ({
       id: `${id}${s}`,
       group,
-      label: `CA${s}`,
-      w: W,
+      job,
+      label: `Ca ${s}`,
+      w,
       input: input ? { key: input, shift: s, scope: "shift" as const } : undefined,
       value: (d: DayCalc) => get(d.shifts[s]),
     })),
-    { id: `${id}S`, group, label: "CỘNG", w: W + 4, sumCol: true, value: (d: DayCalc) => d.sum[sumKey], total: (t: Sums) => t.sum[sumKey] },
+    { id: `${id}S`, group, job, label: "Cộng", w: w + 4, sumCol: true, value: (d: DayCalc) => d.sum[sumKey] ?? null, total: (t: Sums) => t.sum[sumKey] ?? null },
   ];
 }
 
-/** Cột đúng thứ tự file A…CG (null = cột ẩn / cột kiểm tra của file — chỉ giữ chỗ khi dán). Cột A, C (tên máy, ngày) vẽ riêng. */
-const FILE_COLS: (Col | null)[] = [
-  { id: "name", label: "TÊN MÁY", w: 74 },
-  { id: "k", label: "HỆ SỐ LOẠI", w: 52, input: { key: "kFactor", scope: "day" }, value: (d) => (d.kTyped ? d.kFactor : null), hint: (d) => (d.kTyped ? null : d.kFactor) },
-  { id: "day", label: "NGÀY HĐ", w: 40 },
-  ...shiftCols("ca", "CA HĐ", (c) => c.caHd, "caHd"),
-  { id: "lk", label: "LŨY KẾ", w: 44, value: (d) => d.sum.caHd, total: (t) => t.sum.caHd },
-  ...shiftCols("h", "Giờ", (c) => c.hours, "hours", "hours"),
-  ...JOB_KEYS.flatMap((j) => shiftCols(j, JOB_LABELS[j], (c) => c.jobs[j], j, j)),
-  ...shiftCols("dt", "Gạt duy tu, sửa chữa đường, nền đường", (c) => c.duyTu, "duyTu"),
-  null, // BI (ẩn trong file)
-  null, // BJ "TỔNG GIỜ HĐ" — cột kiểm tra của file, luôn 0
-  { id: "pv", label: "PV đơn vị khác", w: 52, input: { key: "pvOther", scope: "day" }, value: (d) => d.pvOther, total: (t) => t.pvOther },
-  ...SHIFTS.map((s) => ({
-    id: `b${s}`,
-    group: "NL TỒN ĐẦU",
-    label: `CA ${s}`,
-    w: 56,
-    input: s === "1" ? { key: "fuelBegin", shift: "1", scope: "begin" as const } : undefined,
-    value: (d: DayCalc) => (s === "1" && d.day === 1 ? (d.beginTyped ? d.shifts["1"].begin : null) : d.shifts[s].begin),
-    hint: s === "1" ? (d: DayCalc) => (d.beginTyped ? null : d.shifts["1"].begin) : undefined,
-  })),
-  ...shiftCols("li", "NHIÊN LIỆU LĨNH", (c) => c.issued, "issued", "fuelIssued").map((c) => ({ ...c, w: 56 })),
-  ...shiftCols("dm", "NHIÊN LIỆU ĐỊNH MỨC", (c) => c.norm, "norm").map((c) => ({ ...c, w: 58 })),
-  { id: "co", label: "Hệ số cty điều chỉnh", w: 54, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
-  { id: "dmhs", label: "NHIÊN LIỆU ĐM × HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
-  ...shiftCols("tt", "NHIÊN LIỆU TIÊU THỤ", (c) => c.used, "used").map((c) => ({ ...c, w: 56 })),
-  ...SHIFTS.map((s) => ({
-    id: `e${s}`,
-    group: "TỒN CUỐI",
-    label: `CA ${s}`,
-    w: 58,
-    input: { key: "fuelEnd", shift: s, scope: "shift" as const },
-    value: (d: DayCalc) => (d.shifts[s].endTyped ? d.shifts[s].end : null),
-    hint: (d: DayCalc) => (d.shifts[s].endTyped ? null : d.shifts[s].end),
-    total: s === "3" ? (t: Sums, grand: boolean) => (grand ? null : t.lastEnd) : undefined,
-  })),
-  { id: "ss", label: "SO SÁNH", w: 60, value: (d) => d.diff, total: (t) => t.diff },
-  { id: "sshs", label: "SO SÁNH ÁP H/S", w: 64, value: (d) => d.diffAdj, total: (t) => t.diffAdj },
-];
-const COLS = FILE_COLS.filter((c): c is Col => c !== null);
-const STICKY: Record<string, number> = { name: 0, k: 74, day: 126 };
+/** Cột của bảng, đúng thứ tự chủ dự án liệt kê. Cột tên máy, ngày vẽ riêng. */
+function buildCols(jobs: readonly JobCol[]): Col[] {
+  return [
+    { id: "name", label: "Số máy", w: 86 },
+    { id: "k", label: "Hệ số loại", w: 52, input: { key: "kFactor", scope: "day" }, value: (d) => (d.kTyped ? d.kFactor : null), hint: (d) => (d.kTyped ? null : d.kFactor) },
+    { id: "day", label: "Ngày HĐ", w: 40 },
+    ...shiftCols("ca", "Ca hoạt động", (c) => c.caHd, "caHd"),
+    ...shiftCols("h", "Giờ", (c) => c.hours, "hours", "hours"),
+    ...jobs.flatMap((j) => shiftCols(`j_${j.key}_`, j.key, (c) => c.jobs[j.key] ?? null, j.key, j.key, W, j)),
+    ...shiftCols("dt", `${DUY_TU_LABEL} (tự tính)`, (c) => c.duyTu, "duyTu"),
+    ...shiftCols("tg", "Tổng giờ hoạt động", (c) => c.total, "total"),
+    ...shiftCols("pv", "PV đơn vị khác", (c) => c.pv, "pv", "pvOther", 50),
+    ...SHIFTS.map((s) => ({
+      id: `b${s}`,
+      group: "NL tồn đầu",
+      label: `Ca ${s}`,
+      w: 56,
+      input: s === "1" ? { key: "fuelBegin", shift: "1", scope: "begin" as const } : undefined,
+      value: (d: DayCalc) => (s === "1" && d.day === 1 ? (d.beginTyped ? d.shifts["1"].begin : null) : d.shifts[s].begin),
+      hint: s === "1" ? (d: DayCalc) => (d.beginTyped ? null : d.shifts["1"].begin) : undefined,
+    })),
+    ...shiftCols("li", "NL lĩnh", (c) => c.issued, "issued", "fuelIssued", 56),
+    ...shiftCols("dm", "NL định mức", (c) => c.norm, "norm", undefined, 58),
+    { id: "co", label: "Hệ số công ty điều chỉnh", w: 60, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
+    { id: "dmhs", label: "NLĐM × HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
+    ...shiftCols("tt", "Nhiên liệu tiêu thụ", (c) => c.used, "used", undefined, 56),
+    ...SHIFTS.map((s) => ({
+      id: `e${s}`,
+      group: "NL tồn cuối",
+      label: `Ca ${s}`,
+      w: 58,
+      input: { key: "fuelEnd", shift: s, scope: "shift" as const },
+      value: (d: DayCalc) => (d.shifts[s].endTyped ? d.shifts[s].end : null),
+      hint: (d: DayCalc) => (d.shifts[s].endTyped ? null : d.shifts[s].end),
+      total: s === "3" ? (t: Sums, grand: boolean) => (grand ? null : t.lastEnd) : undefined,
+    })),
+    { id: "ss", label: "So sánh", w: 60, value: (d) => d.diff, total: (t) => t.diff },
+    { id: "sshs", label: "So sánh áp HS", w: 64, value: (d) => d.diffAdj, total: (t) => t.diffAdj },
+    // chủ dự án: "Cột cuối để trống" — không tiêu đề, gõ chữ tuỳ ý (lưu theo ngày)
+    { id: "note", label: "", w: 140, input: { key: DAY_NOTE, scope: "text" } },
+  ];
+}
+const STICKY: Record<string, number> = { name: 0, k: 86, day: 138 };
 
 const fmt = (n: number | null | undefined, zero = false) =>
   n === null || n === undefined || (!zero && n === 0) ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -116,24 +108,47 @@ const thisMonth = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 };
-const cellKeyOf = (c: Col, day: number) => (c.input!.scope === "day" ? dayKey(day, c.input!.key) : shiftKey(day, c.input!.shift!, c.input!.key));
+const cellKeyOf = (c: Col, day: number) => (c.input!.scope === "day" || c.input!.scope === "text" ? dayKey(day, c.input!.key) : shiftKey(day, c.input!.shift!, c.input!.key));
 
 type Row = { t: "group"; name: string } | { t: "day"; machine: string; day: number } | { t: "sum"; machine: string };
 
-export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryConfig; onClose: () => void; onSuccess: () => void }) {
+export function CoKhiMonthModal({
+  config,
+  onClose,
+  onSuccess,
+  initialMonth,
+  focusMachine,
+  focusDay,
+}: {
+  config: EntryConfig;
+  onClose: () => void;
+  onSuccess: () => void;
+  /** "yyyy-mm" — mở sẵn tháng này (Chỉnh sửa dòng đã tick) */
+  initialMonth?: string;
+  /** cuộn tới máy này khi mở */
+  focusMachine?: string;
+  /** ngày trong tháng của dòng cần tới */
+  focusDay?: number;
+}) {
   const { ctx, rawShifts, ready } = useDeptLookups(config);
-  const [ym, setYm] = useState(thisMonth);
+  const deptQ = useQuery({ queryKey: ["masterData", "departments"], queryFn: fetchDepartments, staleTime: 5 * 60_000 });
+  const units = useMemo(
+    () => (deptQ.data ?? []).filter((d) => d.code).map((d) => ({ code: String(d.code).trim(), name: d.name ?? "" })),
+    [deptQ.data],
+  );
+  const [ym, setYm] = useState(() => initialMonth || thisMonth());
   const year = Number(ym.slice(0, 4));
   const month = Number(ym.slice(5, 7));
   const days = daysInMonth(year, month);
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [cells, setCells] = useState<Record<string, MonthCells>>({});
+  const [jobs, setJobs] = useState<JobCol[]>([]);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
 
-  // tải tháng trước (lấy hệ số / tồn cuối đầu tháng) + tháng đang nhập
+  // tải tháng trước (lấy hệ số / tồn cuối đầu tháng, tên cột) + tháng đang nhập
   useEffect(() => {
     let alive = true;
     setLoaded(null);
@@ -144,6 +159,7 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
         const l = loadMonth(ym, days, list);
         setLoaded(l);
         setCells(l.cells);
+        setJobs(l.jobs);
         setDirty(false);
       })
       .catch((err) => alive && toast.error(`Không tải được số liệu tháng: ${err instanceof Error ? err.message : "lỗi máy chủ"}`));
@@ -151,6 +167,8 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
       alive = false;
     };
   }, [config.slug, ym, year, month, days, reload]);
+
+  const cols = useMemo(() => buildCols(jobs), [jobs]);
 
   // máy: danh mục (đã xếp như file) + máy có số liệu nhưng không còn trong danh mục
   const machines = useMemo(() => {
@@ -176,24 +194,48 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
   }, [machines, days]);
 
   // tính theo máy, nhớ theo đối tượng ô của máy (gõ một ô chỉ tính lại máy đó)
-  const cache = useRef(new WeakMap<MonthCells, { days: number; loaded: Loaded | null; calc: DayCalc[]; sums: Sums }>());
+  const cache = useRef(new WeakMap<MonthCells, { days: number; loaded: Loaded | null; jobs: JobCol[]; calc: DayCalc[]; sums: Sums }>());
   const EMPTY = useRef<Record<string, MonthCells>>({});
   const calcOf = useCallback(
     (m: string) => {
       const c = cells[m] ?? (EMPTY.current[m] ??= {});
       const hit = cache.current.get(c);
-      if (hit && hit.days === days && hit.loaded === loaded) return hit;
-      const calc = calcMachine(m, days, c, loaded?.prior[m]);
-      const v = { days, loaded, calc, sums: sumDays(calc) };
+      if (hit && hit.days === days && hit.loaded === loaded && hit.jobs === jobs) return hit;
+      const calc = calcMachine(m, days, c, loaded?.prior[m], jobs);
+      const v = { days, loaded, jobs, calc, sums: sumDays(calc) };
       cache.current.set(c, v);
       return v;
     },
-    [cells, days, loaded],
+    [cells, days, loaded, jobs],
   );
   const grand = useMemo(() => sumDays(machines.flatMap((m) => calcOf(m).calc)), [machines, calcOf]);
 
   const setCell = (m: string, key: string, v: string) => {
     setCells((prev) => ({ ...prev, [m]: { ...prev[m], [key]: v } }));
+    setDirty(true);
+  };
+
+  // ── cột đơn vị / công việc: thêm, đổi tên, bỏ ──────────────────────────────────────────────────────────────────
+  const addJob = (kind: "unit" | "work") => {
+    setJobs((prev) => {
+      const col = newJobCol(kind, kind === "unit" ? "" : "Công việc mới", prev.map((j) => j.key));
+      // cột đơn vị thêm ở cuối nhóm đơn vị, cột công việc ở cuối nhóm công việc
+      const at = kind === "unit" ? prev.filter((j) => j.kind === "unit").length : prev.length;
+      return [...prev.slice(0, at), col, ...prev.slice(at)];
+    });
+    setDirty(true);
+  };
+  const renameJob = (key: string, label: string) => {
+    setJobs((prev) => prev.map((j) => (j.key === key ? { ...j, label } : j)));
+    setDirty(true);
+  };
+  const removeJob = (j: JobCol) => {
+    const suffix = `.${j.key}`;
+    const used = Object.values(cells).some((c) => Object.entries(c).some(([k, v]) => k.endsWith(suffix) && v.trim() !== ""));
+    if (used && !window.confirm(`Cột "${j.label || "(chưa chọn)"}" đang có số liệu tháng này. Bỏ cột sẽ xoá các số đó khi Lưu. Tiếp tục?`)) return;
+    setJobs((prev) => prev.filter((x) => x.key !== j.key));
+    if (used)
+      setCells((prev) => Object.fromEntries(Object.entries(prev).map(([m, c]) => [m, Object.fromEntries(Object.entries(c).filter(([k]) => !k.endsWith(suffix)))])));
     setDirty(true);
   };
 
@@ -222,20 +264,20 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
     for (let r = ri + dir; r >= 0 && r < rows.length; r += dir) if (rows[r].t === "day") return focusCell(r, ci);
   };
 
-  // ── dán khối từ Excel (chuột phải → Dán hoặc Ctrl+V): xếp theo vị trí cột của file, dòng theo dòng máy-ngày + dòng CỘNG ──
+  // ── dán khối (chuột phải → Dán hoặc Ctrl+V): xếp theo thứ tự cột đang hiện, dòng theo dòng máy-ngày + dòng Cộng ──
   const onPaste = (e: React.ClipboardEvent<HTMLInputElement>, ri: number, col: Col) => {
     const grid = parseClipboardGrid(e.clipboardData.getData("text/plain"));
     if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return; // một ô: dán bình thường
     e.preventDefault();
-    const pos = FILE_COLS.indexOf(col);
-    const fileRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t !== "group");
-    const start = fileRows.findIndex(([, i]) => i === ri);
+    const pos = cols.indexOf(col);
+    const dataRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t !== "group");
+    const start = dataRows.findIndex(([, i]) => i === ri);
     const puts: [string, string, string][] = [];
     grid.forEach((line, dr) => {
-      const target = fileRows[start + dr]?.[0];
+      const target = dataRows[start + dr]?.[0];
       if (!target || target.t !== "day") return;
       line.forEach((raw, dc) => {
-        const c = FILE_COLS[pos + dc];
+        const c = cols[pos + dc];
         if (!c?.input || (c.input.scope === "begin" && target.day !== 1)) return;
         const v = raw.trim();
         puts.push([target.machine, cellKeyOf(c, target.day), v === "-" ? "" : v]);
@@ -255,12 +297,14 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột công thức bỏ qua).`);
+    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua).`);
   };
 
   // ── lưu: mỗi máy / ngày / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ─────────────────────
   const save = async () => {
     if (!loaded) return;
+    const unnamed = jobs.find((j) => !j.label.trim() && Object.values(cells).some((c) => Object.entries(c).some(([k, v]) => k.endsWith(`.${j.key}`) && v.trim() !== "")));
+    if (unnamed) return void toast.error(unnamed.kind === "unit" ? "Có cột đơn vị đã nhập giờ nhưng chưa chọn đơn vị — chọn đơn vị ở tiêu đề cột." : "Có cột công việc đã nhập giờ nhưng chưa có tên — gõ tên ở tiêu đề cột.");
     const creates: DeptPayload[] = [];
     const updates: [number, DeptPayload][] = [];
     const deletes: number[] = [];
@@ -268,7 +312,7 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
       const { calc } = calcOf(m);
       for (const d of calc)
         for (const s of SHIFTS) {
-          const data = shiftData(m, groupName(m), d, s);
+          const data = shiftData(m, groupName(m), d, s, jobs);
           const old = loaded.entries.get(`${m}|${d.day}|${s}`);
           const payload: DeptPayload = { reportDate: `${ym}-${pad2(d.day)}`, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
           if (data && old) {
@@ -307,25 +351,74 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Chuyển tháng và bỏ các thay đổi?")) return;
     setYm(v);
   };
-  const jumpTo = (m: string) => {
-    const i = rows.findIndex((r) => r.t === "day" && r.machine === m);
-    if (i >= 0) focusCell(i, COLS.findIndex((c) => c.id === "h1"));
+  const jumpTo = (m: string, day = 1) => {
+    const i = rows.findIndex((r) => r.t === "day" && r.machine === m && r.day === day);
+    if (i >= 0) focusCell(i, cols.findIndex((c) => c.id === "h1"));
   };
+  // Chỉnh sửa từ dòng đã tick → tới máy đó khi bảng dựng xong
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current || !focusMachine || !loaded || !rows.length) return;
+    focused.current = true;
+    jumpTo(focusMachine, Math.min(Math.max(focusDay ?? 1, 1), days));
+    // chỉ một lần khi mở
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, rows.length, focusMachine]);
 
   // ── giao diện ──────────────────────────────────────────────────────────────────────────────────────────────
   const bd = "border-r border-b border-gray-300 dark:border-gray-700";
   const stickyStyle = (c: Col, bg?: string) => (c.id in STICKY ? { position: "sticky" as const, left: STICKY[c.id], zIndex: 2, ...(bg ? { background: bg } : {}) } : undefined);
-  const segs: { group?: string; cols: Col[] }[] = [];
-  for (const c of COLS) {
+  const segs: { group?: string; job?: JobCol; cols: Col[] }[] = [];
+  for (const c of cols) {
     const last = segs[segs.length - 1];
     if (c.group && last?.group === c.group) last.cols.push(c);
-    else segs.push({ group: c.group, cols: [c] });
+    else segs.push({ group: c.group, job: c.job, cols: [c] });
   }
-  const totalWidth = COLS.reduce((s, c) => s + c.w, 0);
+  const totalWidth = cols.reduce((s, c) => s + c.w, 0);
+  const unitOptions = (current: string) => (units.some((u) => u.code === current) || !current ? units : [{ code: current, name: "" }, ...units]);
+
+  const groupHeader = (seg: { group?: string; job?: JobCol; cols: Col[] }) => {
+    const j = seg.job;
+    if (!j) return <span className="line-clamp-2">{seg.group}</span>;
+    const remove = !j.preset && (
+      <button type="button" className="shrink-0 rounded p-0.5 text-gray-400 hover:bg-red-100 hover:text-red-600" title="Bỏ cột này" onClick={() => removeJob(j)}>
+        <X className="w-3 h-3" />
+      </button>
+    );
+    return (
+      <div className="flex items-center gap-0.5">
+        {j.kind === "unit" ? (
+          <select
+            className={`min-w-0 flex-1 h-6 rounded border px-0.5 text-[11px] font-semibold bg-white dark:bg-gray-900 ${j.label ? "border-blue-200" : "border-amber-400 text-amber-700"}`}
+            value={j.label}
+            title={units.find((u) => u.code === j.label)?.name || "Chọn đơn vị"}
+            onChange={(e) => renameJob(j.key, e.target.value)}
+          >
+            {!j.label && <option value="">— chọn đơn vị —</option>}
+            {unitOptions(j.label).map((u) => (
+              <option key={u.code} value={u.code}>
+                {u.code}
+                {u.name ? ` — ${u.name}` : ""}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            className={`min-w-0 flex-1 h-6 rounded border px-1 text-[11px] font-semibold text-center bg-white dark:bg-gray-900 ${j.label.trim() ? "border-blue-200" : "border-amber-400"}`}
+            value={j.label}
+            placeholder="Tên công việc"
+            title={j.label}
+            onChange={(e) => renameJob(j.key, e.target.value)}
+          />
+        )}
+        {remove}
+      </div>
+    );
+  };
 
   const renderDay = (ri: number, m: string, d: DayCalc) => (
     <tr key={ri} data-row data-ri={ri} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/30">
-      {COLS.map((c, ci) => {
+      {cols.map((c, ci) => {
         const sticky = stickyStyle(c);
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs bg-white dark:bg-gray-950`} style={sticky}>{m}</td>;
         if (c.id === "day") return <td key={c.id} className={`${bd} px-1 text-xs text-center bg-white dark:bg-gray-950`} style={sticky}>{d.day}</td>;
@@ -333,13 +426,14 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
         if (editable) {
           const key = cellKeyOf(c, d.day);
           const raw = cells[m]?.[key] ?? "";
-          const bad = raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
+          const text = c.input!.scope === "text";
+          const bad = !text && raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
           return (
             <td key={c.id} className={`${bd} p-0 ${c.id === "k" ? "bg-white dark:bg-gray-950" : ""}`} style={sticky}>
               <input
                 data-ci={ci}
-                inputMode="decimal"
-                className={`w-full h-7 px-1 text-right text-xs bg-transparent outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
+                inputMode={text ? undefined : "decimal"}
+                className={`w-full h-7 px-1 ${text ? "text-left" : "text-right"} text-xs bg-transparent outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
                 value={raw}
                 placeholder={c.hint ? fmt(c.hint(d), true) : ""}
                 title={c.hint && !raw ? "Tự lấy từ ngày / ca trước — gõ số khác nếu thay đổi" : undefined}
@@ -350,20 +444,26 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
             </td>
           );
         }
+        const v = c.value?.(d);
+        const neg = c.id.startsWith("dt") && v !== null && v !== undefined && v < 0;
         return (
-          <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-green-50 dark:bg-green-950/40 font-medium" : "bg-gray-50 dark:bg-gray-900"}`}>
-            {fmt(c.value?.(d))}
+          <td
+            key={c.id}
+            className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-green-50 dark:bg-green-950/40 font-medium" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
+            title={neg ? "Giờ theo đơn vị / công việc vượt quá Giờ của ca" : undefined}
+          >
+            {fmt(v)}
           </td>
         );
       })}
     </tr>
   );
 
-  const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean, extra = "") => (
-    <tr key={key} data-row className={`h-[29px] font-semibold ${extra}`}>
-      {COLS.map((c) => {
+  const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean) => (
+    <tr key={key} data-row className="h-[29px] font-semibold">
+      {cols.map((c) => {
         const bg = isGrand ? "#dbeafe" : "#fef9c3";
-        if (c.id === "name") return <td key={c.id} colSpan={1} className={`${bd} px-1 text-xs`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
+        if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
         return (
           <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums`} style={stickyStyle(c, bg) ?? { background: bg }}>
             {fmt(c.total?.(t, isGrand))}
@@ -383,9 +483,9 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
               <CalendarDays className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold">Chi tiết giờ hoạt động máy gạt — tháng {month}/{year}</DialogTitle>
+              <DialogTitle className="text-base font-bold">Nhập liệu Cơ khí cầu đường — tháng {month}/{year}</DialogTitle>
               <p className="text-xs text-gray-500">
-                Như sheet "Chi tiết giờ gạt": mỗi máy một dòng / ngày. Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Dán được cả khối copy từ file Excel.
+                Mỗi máy một dòng / ngày (tự đổ đủ {days} ngày). Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Ô nền xám / xanh là ô tự tính.
               </p>
             </div>
           </div>
@@ -408,20 +508,26 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                 ))}
               </select>
             </label>
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("unit")} disabled={loading}>
+              <Plus className="w-3.5 h-3.5" /> Thêm cột đơn vị
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("work")} disabled={loading}>
+              <Plus className="w-3.5 h-3.5" /> Thêm cột công việc
+            </Button>
             <span className="text-xs text-gray-500">{machines.length} máy × {days} ngày. Enter / ↓ / ↑ để xuống / lên dòng.</span>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
 
-          {/* data-grid-paste="off": bảng tự xếp chữ dán theo cột của file Excel (bộ dán chung chỉ điền tuần tự các ô nhập) */}
+          {/* data-grid-paste="off": bảng tự xếp chữ dán theo cột (bộ dán chung chỉ điền tuần tự các ô nhập) */}
           <div ref={setWrap} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-300 dark:border-gray-700 rounded-lg">
             {loading ? (
               <div className="h-full flex items-center justify-center gap-2 text-sm text-gray-500">
                 <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…
               </div>
             ) : (
-              <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, tableLayout: "fixed" }}>
+              <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
                 <colgroup>
-                  {COLS.map((c) => (
+                  {cols.map((c) => (
                     <col key={c.id} style={{ width: c.w }} />
                   ))}
                 </colgroup>
@@ -429,8 +535,8 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                   <tr>
                     {segs.map((seg) =>
                       seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} title={seg.group}>
-                          <span className="line-clamp-2">{seg.group}</span>
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} title={seg.job ? undefined : seg.group}>
+                          {groupHeader(seg)}
                         </th>
                       ) : (
                         <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1 py-1 text-center font-semibold leading-tight bg-blue-50 dark:bg-blue-950`} style={stickyStyle(seg.cols[0], "#eff6ff")}>
@@ -440,7 +546,7 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                     )}
                   </tr>
                   <tr>
-                    {COLS.filter((c) => c.group).map((c) => (
+                    {cols.filter((c) => c.group).map((c) => (
                       <th key={c.id} className={`${bd} px-0.5 py-0.5 text-center font-medium ${c.sumCol ? "bg-green-100 dark:bg-green-900" : "bg-blue-50 dark:bg-blue-950"}`}>
                         {c.label}
                       </th>
@@ -451,7 +557,7 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                 <tbody ref={win.tbodyRef}>
                   {win.padTop > 0 && (
                     <tr aria-hidden="true" style={{ height: win.padTop }}>
-                      <td colSpan={COLS.length} />
+                      <td colSpan={cols.length} />
                     </tr>
                   )}
                   {rows.slice(win.start, win.end).map((r, k) => {
@@ -459,7 +565,7 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                     if (r.t === "group")
                       return (
                         <tr key={ri} data-row>
-                          <td colSpan={COLS.length} className={`${bd} h-[29px] px-2 py-0 text-xs font-bold text-blue-800 dark:text-blue-200 bg-blue-100/70 dark:bg-blue-900/50`}>
+                          <td colSpan={cols.length} className={`${bd} h-[29px] px-2 py-0 text-xs font-bold text-blue-800 dark:text-blue-200 bg-blue-100/70 dark:bg-blue-900/50`}>
                             <span className="sticky left-2">{r.name}</span>
                           </td>
                         </tr>
@@ -467,20 +573,20 @@ export function CoKhiMonthModal({ config, onClose, onSuccess }: { config: EntryC
                     const { calc, sums } = calcOf(r.machine);
                     if (r.t === "sum")
                       return (
-                        <MemoBlock key={ri} deps={[sums, ri]}>
-                          {() => renderSum(ri, `CỘNG ${r.machine}`, sums, false)}
+                        <MemoBlock key={ri} deps={[sums, ri, cols]}>
+                          {() => renderSum(ri, `Cộng ${r.machine}`, sums, false)}
                         </MemoBlock>
                       );
                     const d = calc[r.day - 1];
                     return (
-                      <MemoBlock key={ri} deps={[d, cells[r.machine], ri]}>
+                      <MemoBlock key={ri} deps={[d, cells[r.machine], ri, cols]}>
                         {() => renderDay(ri, r.machine, d)}
                       </MemoBlock>
                     );
                   })}
                   {win.padBottom > 0 && (
                     <tr aria-hidden="true" style={{ height: win.padBottom }}>
-                      <td colSpan={COLS.length} />
+                      <td colSpan={cols.length} />
                     </tr>
                   )}
                 </tbody>

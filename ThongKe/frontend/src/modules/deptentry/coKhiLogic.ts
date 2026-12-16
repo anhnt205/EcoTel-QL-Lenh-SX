@@ -16,7 +16,7 @@ export const JOB_KEYS = ["kt1", "kt2", "kt3", "sttt", "khoan", "pcmb", "suaChua"
 /** "Gạt duy tu, sửa chữa đường, nền đường" = Giờ HĐ − mọi công việc khác (Excel cột BE = I − M − Q − …). */
 export const DUY_TU_KEY = "duyTu";
 
-type Bucket = "xuc" | "duyTu" | "baiThai" | "coiCap" | "diChuyen";
+export type Bucket = "xuc" | "duyTu" | "baiThai" | "coiCap" | "diChuyen";
 const BUCKET: Record<(typeof JOB_KEYS)[number] | typeof DUY_TU_KEY, Bucket> = {
   kt1: "xuc",
   kt2: "xuc",
@@ -101,16 +101,75 @@ export function duyTuOf(num: Num): number | null {
 
 /** NL định mức (lít) của một dòng theo dòng máy × K. Không biết dòng máy / chưa có K / chưa có giờ nào → trống. */
 export function fuelNormOf(machine: string, num: Num): number | null {
+  return fuelNormParts(machine, num("kFactor"), ([...JOB_KEYS, DUY_TU_KEY] as const).map((key) => [BUCKET[key], num(key)] as const));
+}
+
+/** Như fuelNormOf nhưng nhận thẳng danh sách (nhóm định mức, số giờ) — dùng cho bảng tháng có cột thêm tuỳ ý. */
+export function fuelNormParts(machine: string, k: number | null, parts: readonly (readonly [Bucket, number | null])[]): number | null {
   const line = lineOf(machine ?? "");
-  const k = num("kFactor");
   if (!line || k === null) return null;
   let any = false;
   let sum = 0;
-  for (const key of [...JOB_KEYS, DUY_TU_KEY] as const) {
-    const h = num(key);
+  for (const [bucket, h] of parts) {
     if (h === null) continue;
     any = true;
-    sum += h * line.rate[BUCKET[key]];
+    sum += h * line.rate[bucket];
   }
   return any ? r2(sum * k) : null;
+}
+
+// ── CỘT GIỜ THEO ĐƠN VỊ / CÔNG VIỆC của bảng tháng (2026-12-16, chủ dự án: "CTKT1, CTKT2, CTKT3, STTT, CTK … chọn sẵn đơn vị nhưng
+// để động để người dùng có thể thêm đơn vị khác"; "Phòng chống mưa bão, Sửa chữa, Di chuyển, … thay vì dạng chọn thì để dạng gõ
+// text và có thể thêm tuỳ ý"). Cột đơn vị: tiêu đề chọn từ danh mục Đơn vị (lưu MÃ đơn vị). Cột công việc: tiêu đề gõ tự do.
+// Cột có sẵn giữ khoá cũ (kt1… dvKhac) để định mức đúng nhóm như file; cột thêm: đơn vị `dv_*` tính định mức như xúc / khai thác,
+// công việc `cv_*` tính như duy tu (17 lít/giờ với D155A / D8). Tên cột lưu kèm mỗi bản ghi ở `data.cols` ({khoá: tên}).
+
+export interface JobCol {
+  key: string;
+  /** tên cột: mã đơn vị (cột đơn vị) hoặc chữ gõ (cột công việc) */
+  label: string;
+  kind: "unit" | "work";
+  bucket: Bucket;
+  /** cột có sẵn (không xoá được) */
+  preset?: boolean;
+}
+
+export const UNIT_PRESETS: readonly JobCol[] = [
+  { key: "kt1", label: "CTKT1", kind: "unit", bucket: "xuc", preset: true },
+  { key: "kt2", label: "CTKT2", kind: "unit", bucket: "xuc", preset: true },
+  { key: "kt3", label: "CTKT3", kind: "unit", bucket: "xuc", preset: true },
+  { key: "sttt", label: "STTT", kind: "unit", bucket: "xuc", preset: true },
+  { key: "khoan", label: "CTK", kind: "unit", bucket: "xuc", preset: true },
+];
+export const WORK_PRESETS: readonly JobCol[] = [
+  { key: "pcmb", label: "Phòng chống mưa bão", kind: "work", bucket: "duyTu", preset: true },
+  { key: "suaChua", label: "Sửa chữa", kind: "work", bucket: "duyTu", preset: true },
+  { key: "diChuyen", label: "Di chuyển", kind: "work", bucket: "diChuyen", preset: true },
+  { key: "baiThai", label: "Bãi thải", kind: "work", bucket: "baiThai", preset: true },
+  { key: "coiCap", label: "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất", kind: "work", bucket: "coiCap", preset: true },
+  { key: "dvKhac", label: "Đơn vị khác", kind: "work", bucket: "xuc", preset: true },
+];
+export const DUY_TU_LABEL = "Gạt duy tu, sửa chữa đường, nền đường";
+const PRESET_COLS = [...UNIT_PRESETS, ...WORK_PRESETS];
+
+/** khoá là cột giờ theo đơn vị / công việc (có sẵn hoặc thêm) */
+export const isJobKey = (key: string) => PRESET_COLS.some((c) => c.key === key) || /^(dv|cv)_[a-z0-9]+$/.test(key);
+
+/** Cột thêm mới (khoá ngẫu nhiên ngắn, không trùng `taken`). */
+export function newJobCol(kind: "unit" | "work", label: string, taken: readonly string[]): JobCol {
+  let key = "";
+  do key = `${kind === "unit" ? "dv" : "cv"}_${Math.random().toString(36).slice(2, 8)}`;
+  while (taken.includes(key));
+  return { key, label, kind, bucket: kind === "unit" ? "xuc" : "duyTu" };
+}
+
+/**
+ * Bộ cột của bảng: cột có sẵn (tên đổi theo `labels` nếu đã lưu tên khác) + cột thêm đã có số liệu (`keys`), cột đơn vị trước, cột công
+ * việc sau, mỗi loại: có sẵn trước rồi tới cột thêm theo thứ tự gặp.
+ */
+export function jobColsOf(labels: Record<string, string>, keys: readonly string[]): JobCol[] {
+  const extra = (kind: "unit" | "work") =>
+    keys.filter((k, i) => keys.indexOf(k) === i && k.startsWith(kind === "unit" ? "dv_" : "cv_")).map((k) => ({ ...newJobCol(kind, labels[k] ?? "", []), key: k }));
+  const preset = (list: readonly JobCol[]) => list.map((c) => ({ ...c, label: labels[c.key]?.trim() || c.label }));
+  return [...preset(UNIT_PRESETS), ...extra("unit"), ...preset(WORK_PRESETS), ...extra("work")];
 }

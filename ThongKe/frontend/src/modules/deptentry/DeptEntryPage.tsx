@@ -204,9 +204,9 @@ const DeptEntryBody: React.FC<{
   const [modal, setModal] = useState<ModalState | null>(null);
   const nonce = useRef(0);
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
-  const [monthOpen, setMonthOpen] = useState(false);
+  const [monthOpen, setMonthOpen] = useState<{ ym?: string; machine?: string; day?: number } | null>(null);
   const [pickVariant, setPickVariant] = useState(false);
-  const handleAddNew = () => (variantLabels && variantLabels.length > 1 ? setPickVariant(true) : config.monthGrid ? setMonthOpen(true) : openModal("add"));
+  const handleAddNew = () => (variantLabels && variantLabels.length > 1 ? setPickVariant(true) : config.monthGrid ? setMonthOpen({}) : openModal("add"));
   const chooseVariant = (label: string) => {
     setPickVariant(false);
     if (label === config.variantLabel) openModal("add");
@@ -247,13 +247,24 @@ const DeptEntryBody: React.FC<{
       if (toastId !== undefined) toast.dismiss(toastId);
     }
   };
+  /** bảng tháng (Cơ khí): Chỉnh sửa / Sao chép mở bảng tháng của dòng tick sớm nhất, cuộn tới máy đó — sửa thẳng trên bảng */
+  const openMonthOf = (list: DeptEntry[]) => {
+    const first = [...list].sort((a, b) => (a.reportDate < b.reportDate ? -1 : 1))[0];
+    const months = new Set(list.map((e) => e.reportDate.slice(0, 7)));
+    if (months.size > 1) toast.info(`Các dòng đã chọn thuộc ${months.size} tháng — mở tháng ${first.reportDate.slice(5, 7)}/${first.reportDate.slice(0, 4)} trước.`);
+    setMonthOpen({ ym: first.reportDate.slice(0, 7), machine: String(first.data?.machine ?? "") || undefined, day: Number(first.reportDate.slice(8, 10)) });
+  };
   const handleEdit = async () => {
     const list = await loadSelected();
-    if (list?.length) openModal("edit", list);
+    if (!list?.length) return;
+    if (config.monthGrid) openMonthOf(list);
+    else openModal("edit", list);
   };
   const handleCopy = async () => {
     const list = await loadSelected();
-    if (list?.length) openModal("add", list);
+    if (!list?.length) return;
+    if (config.monthGrid) openMonthOf(list);
+    else openModal("add", list);
   };
 
   const handleDelete = async () => {
@@ -480,7 +491,9 @@ const DeptEntryBody: React.FC<{
           </DialogContent>
         </Dialog>
       )}
-      {monthOpen && <CoKhiMonthModal config={config} onClose={() => setMonthOpen(false)} onSuccess={() => void grid.query.refetch()} />}
+      {monthOpen && (
+        <CoKhiMonthModal config={config} initialMonth={monthOpen.ym} focusMachine={monthOpen.machine} focusDay={monthOpen.day} onClose={() => setMonthOpen(null)} onSuccess={() => void grid.query.refetch()} />
+      )}
       {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {pickMonth && <MonthExportDialog title={config.name} initial={startDate} onClose={() => setPickMonth(false)} onConfirm={handleExportMonth} />}
       {ConfirmDialogComponent}
