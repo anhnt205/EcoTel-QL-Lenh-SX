@@ -253,8 +253,8 @@ export const CO_KHI_CONFIG: EntryConfig = {
   route: ROUTES.DATA_ENTRY.CO_KHI,
   resource: "entry-co-khi",
   storeKey: "co-khi-sheet",
-  // 2026-12-16 chủ dự án: "đổ như file … mỗi thiết bị 30/31 ngày" → Thêm mới = bảng tháng giống sheet "Chi tiết giờ gạt"
-  monthGrid: true,
+  // monthGrid (bảng tháng giống sheet "Chi tiết giờ gạt", CoKhiMonthModal) — 2026-12-16 đã bật rồi chủ dự án yêu cầu "chuyển về biểu
+  // trước": TẮT, Thêm mới là bảng ca như các màn khác. Giữ mã bảng tháng để bật lại khi cần.
   // 2026-12-15, chủ dự án gửi file "GIỜ GẠT TH11-2026" (sheet "Chi tiết giờ gạt"): bảng ca máy gạt / máy san — mỗi dòng = một máy
   // trong một ca; giờ chia theo công việc, nhiên liệu tồn / lĩnh / tiêu thụ / định mức. Công thức: xem coKhiLogic.ts.
   sheet: {
