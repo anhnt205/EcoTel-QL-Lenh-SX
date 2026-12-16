@@ -45,6 +45,23 @@ public class FuelSettlementController {
         return ApiResponse.success("Đã lưu", "ok");
     }
 
+    public record ManualRequest(int year, int month, FuelSettlementService.ManualRow row) {
+    }
+
+    /** Thêm (row.id null) / sửa một dòng GÕ TAY của khối PXVT6 / Đội xe VP; trả id dòng. */
+    @PutMapping("/manual")
+    public ApiResponse<Long> saveManual(@RequestBody ManualRequest r) {
+        if (r.row() == null) throw new com.ecotel.thong_ke_cao_son.exception.BadRequestException("Thiếu dòng cần lưu");
+        return ApiResponse.success(service.saveManual(r.year(), r.month(), r.row()));
+    }
+
+    /** Xóa một dòng gõ tay. DELETE → quyền Xóa (d). */
+    @DeleteMapping("/manual/{id}")
+    public ApiResponse<String> deleteManual(@PathVariable long id) {
+        service.deleteManual(id);
+        return ApiResponse.success("Đã xóa", "ok");
+    }
+
     /** Giá trị rỗng không gửi được qua query string → dùng {@code ~} thay cho chuỗi rỗng. */
     private static List<String> unmarkEmpty(List<String> in) {
         return in == null ? null : in.stream().map(s -> "~".equals(s) ? "" : s).toList();

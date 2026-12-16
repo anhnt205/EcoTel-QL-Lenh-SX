@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Download, Loader2 } from "lucide-react";
+import { ChevronDown, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import {
-  buildTree, fetchSettlement, metricsOf, parseLiters, saveActual, vehicleLabel,
-  type Classification, type Metrics, type SettlementQuery, type SettlementTree, type VehicleLine,
+  buildTree, deleteManualRow, fetchSettlement, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, saveActual, saveManualRow, vehicleLabel,
+  type Classification, type ManualRow, type Metrics, type SettlementQuery, type SettlementTree, type VehicleLine,
 } from "./fuelSettlement";
 
 /**
@@ -78,6 +78,54 @@ function ActualInput({ line, onSave }: { line: VehicleLine; onSave: (line: Vehic
   );
 }
 
+const cellInput = "h-6 w-full rounded border border-gray-300 bg-white dark:bg-gray-900 px-1.5 text-xs outline-none focus:border-blue-500";
+
+/** Ô số của dòng gõ tay: lưu khi rời ô / Enter; trống = xóa số; sai = báo lỗi và trả lại số cũ. */
+function EditNum({ rowKey, value, onCommit, integer = false, width = 80 }: { rowKey: string; value: number | null; onCommit: (v: number | null) => void; integer?: boolean; width?: number }) {
+  const show = (v: number | null) => (v == null ? "" : int(v));
+  return (
+    <input
+      key={`${rowKey}|${value ?? ""}`}
+      className={`${cellInput} text-right tabular-nums`}
+      style={{ minWidth: width }}
+      defaultValue={show(value)}
+      inputMode="decimal"
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={(e) => {
+        const next = parseLiters(e.currentTarget.value);
+        if (Number.isNaN(next) || (integer && next != null && !Number.isInteger(next))) {
+          toast.error(integer ? "Chỉ nhập số nguyên không âm." : "Chỉ nhập số không âm (vd 27.363 hoặc 210,5).");
+          e.currentTarget.value = show(value);
+          return;
+        }
+        if (next !== value) onCommit(next);
+      }}
+    />
+  );
+}
+
+/** Ô chữ của dòng gõ tay (tên dòng / ghi chú). `required` = không cho để trống. */
+function EditText({ rowKey, value, onCommit, placeholder, required = false }: { rowKey: string; value: string | null; onCommit: (v: string) => void; placeholder?: string; required?: boolean }) {
+  return (
+    <input
+      key={`${rowKey}|${value ?? ""}`}
+      className={`${cellInput} text-left`}
+      defaultValue={value ?? ""}
+      placeholder={placeholder}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      onBlur={(e) => {
+        const next = e.currentTarget.value.trim();
+        if (required && next === "") {
+          toast.error("Tên dòng không được để trống.");
+          e.currentTarget.value = value ?? "";
+          return;
+        }
+        if (next !== (value ?? "")) onCommit(next);
+      }}
+    />
+  );
+}
+
 export default function FuelSettlementPage() {
   const qc = useQueryClient();
   const now = new Date();
@@ -94,6 +142,10 @@ export default function FuelSettlementPage() {
     queryFn: () => fetchSettlement(query),
   });
   const tree: SettlementTree = useMemo(() => buildTree(q.data?.rows ?? []), [q.data]);
+  // Khối gõ tay PXVT6 / Đội xe VP không thuộc đơn vị / loại xe / Đất–Than nào → chỉ hiện (và chỉ cộng vào CỘNG) khi KHÔNG lọc
+  const manualVisible = departments.length === 0 && vehicles.length === 0 && classification === "";
+  const sections = useMemo(() => groupManual(q.data?.manualRows ?? []), [q.data]);
+  const grand = useMemo(() => (manualVisible ? grandWithManual(tree.grand, sections) : tree.grand), [manualVisible, tree.grand, sections]);
 
   const deptOptions = useMemo(() => {
     const seen = new Map<string, string>();
@@ -118,6 +170,37 @@ export default function FuelSettlementPage() {
     }
   };
 
+  const reload = () => qc.invalidateQueries({ queryKey: ["fuelSettlement"] });
+  const errMsg = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ");
+  const onSaveManual = async (row: ManualRow) => {
+    try {
+      await saveManualRow(year, month, row);
+    } catch (err) {
+      toast.error(`Không lưu được: ${errMsg(err)}`);
+    }
+    await reload();
+  };
+  const onAddManual = async (section: string, existing: ManualRow[]) => {
+    try {
+      await saveManualRow(year, month, {
+        id: null, section, sortNo: existing.reduce((m, r) => Math.max(m, r.sortNo), 0) + 1, name: "Dòng mới", note: null,
+        kmPv: null, pumpHours: null, engineHours: null, fuelNorm: null, actualLiters: null, shiftVehicles: null, petrol: false,
+      });
+    } catch (err) {
+      toast.error(`Không thêm được: ${errMsg(err)}`);
+    }
+    await reload();
+  };
+  const onDeleteManual = async (row: ManualRow) => {
+    if (row.id == null || !window.confirm(`Xóa dòng «${row.name}» của tháng ${month}/${year}?`)) return;
+    try {
+      await deleteManualRow(row.id);
+    } catch (err) {
+      toast.error(`Không xóa được: ${errMsg(err)}`);
+    }
+    await reload();
+  };
+
   const showEarth = classification !== "COAL";
   const showCoal = classification !== "EARTH";
 
@@ -133,7 +216,20 @@ export default function FuelSettlementPage() {
       push(String(i + 1), d.label, "", metricsOf(d.totals), d.totals);
       for (const l of d.lines) push("*", l.label, l.vehicleKey, metricsOf(l.totals), l.totals);
     });
-    push("", "CỘNG", "", metricsOf(tree.grand), tree.grand);
+    if (manualVisible) {
+      push("", "CỘNG CÁC PXVT CHÍNH", "", metricsOf(tree.grand), tree.grand);
+      for (const s of sections) {
+        if (!s.rows.length) continue;
+        const sm = metricsOf(s.totals);
+        rows.push(["*", s.section, "", null, null, null, null, null, null, null, sm.fuelNorm, sm.fuelAdjusted, null, sm.actual, null, sm.diff, sm.diffPct, sm.shiftVehicles]);
+        for (const r of s.rows) {
+          const m = metricsOf(manualTotalsOf(r));
+          // Km tưới nước / Giờ bơm / Giờ nổ máy đặt ở 3 cột "Than" như báo cáo mẫu
+          rows.push(["-", r.name, r.note ?? "", null, null, null, r.kmPv, r.pumpHours, r.engineHours, null, m.fuelNorm, m.fuelAdjusted, null, m.actual, null, m.diff, m.diffPct, m.shiftVehicles]);
+        }
+      }
+    }
+    push("", "CỘNG", "", metricsOf(grand), grand);
     const cls = CLASS_OPTIONS.find((c) => c.value === classification)?.label ?? "";
     await downloadPlainWorkbook(`quyet-toan-nhien-lieu-${year}-${String(month).padStart(2, "0")}.xlsx`, [
       {
@@ -345,15 +441,123 @@ export default function FuelSettlementPage() {
                     </React.Fragment>
                   );
                 })}
+                {manualVisible && (() => {
+                  const mm = metricsOf(tree.grand);
+                  const cls = "font-bold bg-gray-100 dark:bg-gray-900";
+                  const blank = `${td} bg-gray-50 dark:bg-gray-900`;
+                  return (
+                    <>
+                      <tr>
+                        <td className={`${td} ${cls}`} />
+                        <td className={`${td} text-left ${cls}`}>CỘNG CÁC PXVT CHÍNH</td>
+                        <td className={`${td} ${cls}`} />
+                        {numCells(mm, tree.grand, cls)}
+                        {showFuel && <td className={`${td} ${cls}`}>{int(mm.actual)}</td>}
+                        {tailCells(mm, cls)}
+                      </tr>
+                      {/* Khối GÕ TAY (PXVT6, Đội xe VP…): tiêu đề cột riêng như báo cáo mẫu — km / giờ đặt ở 3 cột Than */}
+                      <tr>
+                        <td className={`${blank} text-center font-semibold`}>*</td>
+                        <td className={`${blank} text-left font-semibold`}>Dòng gõ tay</td>
+                        <td className={`${blank} text-left font-semibold`}>Ghi chú</td>
+                        {showEarth && <td colSpan={3} className={blank} />}
+                        <td className={`${blank} text-center font-semibold`}>Km tưới nước, phục vụ</td>
+                        <td className={`${blank} text-center font-semibold`}>Giờ bơm, phục vụ</td>
+                        <td className={`${blank} text-center font-semibold`}>Giờ nổ máy</td>
+                        <td colSpan={colCount - 3 - (showEarth ? 3 : 0) - 3} className={`${blank} text-left text-gray-500`}>
+                          NLĐM, Thực hiện, Ca xe nhập tay; So sánh và % ĐM tự tính
+                        </td>
+                      </tr>
+                      {sections.map((s) => {
+                        const sm = metricsOf(s.totals);
+                        const sc = "font-bold bg-yellow-50 dark:bg-yellow-900/20";
+                        return (
+                          <React.Fragment key={s.section}>
+                            <tr>
+                              <td className={`${td} text-center ${sc}`}>*</td>
+                              <td className={`${td} text-left ${sc}`}>{s.section}:</td>
+                              <td className={`${td} ${sc}`} />
+                              {showEarth && <td colSpan={3} className={`${td} ${sc}`} />}
+                              <td colSpan={4} className={`${td} ${sc}`} />
+                              {showFuel && (
+                                <>
+                                  <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.fuelNorm) : ""}</td>
+                                  <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.fuelAdjusted) : ""}</td>
+                                  <td className={`${td} ${sc}`} />
+                                  <td className={`${td} ${sc}`}>{int(sm.actual)}</td>
+                                </>
+                              )}
+                              {showFuel && (
+                                <>
+                                  <td className={`${td} ${sc}`} />
+                                  <td className={`${td} ${sc} ${sm.diff != null && sm.diff < 0 ? "text-red-600" : ""}`}>{int(sm.diff)}</td>
+                                  <td className={`${td} ${sc}`}>{pct(sm.diffPct)}</td>
+                                </>
+                              )}
+                              <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.shiftVehicles) : ""}</td>
+                            </tr>
+                            {s.rows.map((r) => {
+                              const m = metricsOf(manualTotalsOf(r));
+                              const rk = `m${r.id}`;
+                              const save = (patch: Partial<ManualRow>) => void onSaveManual({ ...r, ...patch });
+                              const cellTd = "border-r border-b border-gray-200 dark:border-gray-700 px-1 py-0.5";
+                              return (
+                                <tr key={rk} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
+                                  <td className={`${cellTd} text-center`}>
+                                    <div className="flex items-center justify-center gap-1.5">
+                                      <button type="button" className="text-gray-400 hover:text-red-600" title="Xóa dòng" onClick={() => void onDeleteManual(r)}>
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <label className="inline-flex items-center gap-0.5 text-[10px] text-gray-500 cursor-pointer" title="Xe chạy xăng: lít không cộng vào tổng nhóm (vẫn cộng vào CỘNG cuối)">
+                                        <input type="checkbox" className="h-3 w-3 accent-blue-600" checked={r.petrol} onChange={(e) => save({ petrol: e.target.checked })} />
+                                        xăng
+                                      </label>
+                                    </div>
+                                  </td>
+                                  <td className={cellTd}><EditText rowKey={`${rk}n`} value={r.name} required onCommit={(v) => save({ name: v })} /></td>
+                                  <td className={cellTd}><EditText rowKey={`${rk}t`} value={r.note} placeholder="ghi chú" onCommit={(v) => save({ note: v === "" ? null : v })} /></td>
+                                  {showEarth && <td colSpan={3} className={`${td} bg-gray-50 dark:bg-gray-900`} />}
+                                  <td className={cellTd}><EditNum rowKey={`${rk}k`} value={r.kmPv} onCommit={(v) => save({ kmPv: v })} /></td>
+                                  <td className={cellTd}><EditNum rowKey={`${rk}p`} value={r.pumpHours} onCommit={(v) => save({ pumpHours: v })} /></td>
+                                  <td className={cellTd}><EditNum rowKey={`${rk}e`} value={r.engineHours} onCommit={(v) => save({ engineHours: v })} /></td>
+                                  <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                  {showFuel && (
+                                    <>
+                                      <td className={cellTd}><EditNum rowKey={`${rk}f`} value={r.fuelNorm} onCommit={(v) => save({ fuelNorm: v })} /></td>
+                                      <td className={td}>{r.fuelNorm == null ? "" : int(m.fuelAdjusted)}</td>
+                                      <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                      <td className={cellTd}><EditNum rowKey={`${rk}a`} value={r.actualLiters} onCommit={(v) => save({ actualLiters: v })} /></td>
+                                      <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                      <td className={`${td} ${m.diff != null && m.diff < 0 ? "text-red-600" : ""}`}>{int(m.diff)}</td>
+                                      <td className={`${td} ${m.diffPct != null && m.diffPct < 0 ? "text-red-600" : ""}`}>{pct(m.diffPct)}</td>
+                                    </>
+                                  )}
+                                  <td className={cellTd}><EditNum rowKey={`${rk}s`} value={r.shiftVehicles} integer onCommit={(v) => save({ shiftVehicles: v })} width={60} /></td>
+                                </tr>
+                              );
+                            })}
+                            <tr>
+                              <td colSpan={colCount} className="border-r border-b border-gray-200 dark:border-gray-700 px-2 py-0.5 text-left">
+                                <button type="button" className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" onClick={() => void onAddManual(s.section, s.rows)}>
+                                  <Plus className="w-3.5 h-3.5" /> Thêm dòng vào {s.section}
+                                </button>
+                              </td>
+                            </tr>
+                          </React.Fragment>
+                        );
+                      })}
+                    </>
+                  );
+                })()}
                 {(() => {
-                  const gm = metricsOf(tree.grand);
+                  const gm = metricsOf(grand);
                   const cls = "font-bold bg-gray-100 dark:bg-gray-900";
                   return (
                     <tr>
                       <td className={`${td} ${cls}`} />
                       <td className={`${td} text-left ${cls}`}>CỘNG</td>
                       <td className={`${td} ${cls}`} />
-                      {numCells(gm, tree.grand, cls)}
+                      {numCells(gm, grand, cls)}
                       {showFuel && <td className={`${td} ${cls}`}>{int(gm.actual)}</td>}
                       {tailCells(gm, cls)}
                     </tr>

@@ -37,8 +37,20 @@ public class FuelSettlementService {
     public record Option(String deptCode, String deptName, String vehicleKey, String vehicleName, String rankGroup) {
     }
 
-    public record Report(int year, int month, List<Row> rows, List<Option> options) {
+    /**
+     * Dòng GÕ TAY của khối PXVT6 / Đội xe VP (bảng {@code fuel_settlement_manual_rows}) — xe không nằm trong Thống kê sản lượng.
+     * {@code id} null = dòng mới.
+     */
+    public record ManualRow(Long id, String section, int sortNo, String name, String note,
+                            BigDecimal kmPv, BigDecimal pumpHours, BigDecimal engineHours,
+                            BigDecimal fuelNorm, BigDecimal actualLiters, Integer shiftVehicles, boolean petrol) {
     }
+
+    public record Report(int year, int month, List<Row> rows, List<Option> options, List<ManualRow> manualRows) {
+    }
+
+    /** Tối đa dòng gõ tay mỗi tháng — chặn nhập lặp vô hạn. */
+    static final int MAX_MANUAL_ROWS = 200;
 
     @Transactional(readOnly = true)
     public Report report(int year, int month, List<String> deptCodes, List<String> vehicleKeys, String classification) {
@@ -65,7 +77,55 @@ public class FuelSettlementService {
         var oq = FuelSettlementSql.options(from, to);
         List<Option> options = jdbc.query(oq.sql(), oq.params(), (rs, i) -> new Option(
                 rs.getString("dept_code"), rs.getString("dept_name"), rs.getString("vehicle_key"), rs.getString("vehicle_name"), rs.getString("rank_group")));
-        return new Report(year, month, rows, options);
+        return new Report(year, month, rows, options, manualRows(ym));
+    }
+
+    private List<ManualRow> manualRows(YearMonth ym) {
+        return jdbc.query("SELECT id, section, sort_no, name, note, km_pv, pump_hours, engine_hours, fuel_norm, actual_liters, shift_vehicles, petrol"
+                        + " FROM fuel_settlement_manual_rows WHERE month_key = :m ORDER BY section, sort_no, id",
+                new MapSqlParameterSource("m", ym.toString()),
+                (rs, i) -> new ManualRow(rs.getLong("id"), rs.getString("section"), rs.getInt("sort_no"), rs.getString("name"), rs.getString("note"),
+                        rs.getBigDecimal("km_pv"), rs.getBigDecimal("pump_hours"), rs.getBigDecimal("engine_hours"),
+                        rs.getBigDecimal("fuel_norm"), rs.getBigDecimal("actual_liters"),
+                        (Integer) rs.getObject("shift_vehicles"), rs.getBoolean("petrol")));
+    }
+
+    /** Thêm (id null) hoặc sửa một dòng gõ tay của tháng; trả id dòng. */
+    @Transactional
+    public long saveManual(int year, int month, ManualRow r) {
+        YearMonth ym = yearMonth(year, month);
+        String section = r.section() == null ? "" : r.section().trim();
+        String name = r.name() == null ? "" : r.name().trim();
+        String note = r.note() == null || r.note().isBlank() ? null : r.note().trim();
+        if (section.isEmpty() || section.length() > 100) throw new BadRequestException("Nhóm dòng bắt buộc, tối đa 100 ký tự");
+        if (name.isEmpty() || name.length() > 200) throw new BadRequestException("Tên dòng bắt buộc, tối đa 200 ký tự");
+        if (note != null && note.length() > 300) throw new BadRequestException("Ghi chú tối đa 300 ký tự");
+        for (BigDecimal v : new BigDecimal[]{r.kmPv(), r.pumpHours(), r.engineHours(), r.fuelNorm(), r.actualLiters()}) {
+            if (v != null && v.signum() < 0) throw new BadRequestException("Số nhập không được âm");
+            if (v != null && v.precision() - v.scale() > 16) throw new BadRequestException("Số quá lớn");
+        }
+        if (r.shiftVehicles() != null && (r.shiftVehicles() < 0 || r.shiftVehicles() > 1_000_000)) throw new BadRequestException("Ca xe không hợp lệ");
+
+        MapSqlParameterSource p = new MapSqlParameterSource().addValue("m", ym.toString()).addValue("sec", section).addValue("sort", r.sortNo())
+                .addValue("name", name).addValue("note", note).addValue("km", r.kmPv()).addValue("pump", r.pumpHours()).addValue("eng", r.engineHours())
+                .addValue("fuel", r.fuelNorm()).addValue("act", r.actualLiters()).addValue("sv", r.shiftVehicles()).addValue("pet", r.petrol()).addValue("t", LocalDateTime.now());
+        if (r.id() == null) {
+            Long count = jdbc.queryForObject("SELECT COUNT(*) FROM fuel_settlement_manual_rows WHERE month_key = :m", p, Long.class);
+            if (count != null && count >= MAX_MANUAL_ROWS) throw new BadRequestException("Tối đa " + MAX_MANUAL_ROWS + " dòng gõ tay mỗi tháng");
+            Long id = jdbc.queryForObject("INSERT INTO fuel_settlement_manual_rows (month_key, section, sort_no, name, note, km_pv, pump_hours, engine_hours,"
+                    + " fuel_norm, actual_liters, shift_vehicles, petrol, updated_at) VALUES (:m, :sec, :sort, :name, :note, :km, :pump, :eng, :fuel, :act, :sv, :pet, :t) RETURNING id", p, Long.class);
+            return id == null ? 0 : id;
+        }
+        p.addValue("id", r.id());
+        int n = jdbc.update("UPDATE fuel_settlement_manual_rows SET section = :sec, sort_no = :sort, name = :name, note = :note, km_pv = :km, pump_hours = :pump,"
+                + " engine_hours = :eng, fuel_norm = :fuel, actual_liters = :act, shift_vehicles = :sv, petrol = :pet, updated_at = :t WHERE id = :id AND month_key = :m", p);
+        if (n == 0) throw new BadRequestException("Dòng không còn tồn tại (có thể đã bị xóa) — tải lại trang");
+        return r.id();
+    }
+
+    @Transactional
+    public void deleteManual(long id) {
+        jdbc.update("DELETE FROM fuel_settlement_manual_rows WHERE id = :id", new MapSqlParameterSource("id", id));
     }
 
     private Map<String, BigDecimal> actuals(YearMonth ym) {

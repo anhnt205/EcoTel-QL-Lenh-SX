@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, metricsOf, parseLiters, UNASSIGNED_DEPT, vehicleLabel, type SettlementServerRow } from "../src/modules/production/fuelSettlement";
+import { buildTree, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, UNASSIGNED_DEPT, vehicleLabel, type ManualRow, type SettlementServerRow } from "../src/modules/production/fuelSettlement";
 
 const row = (o: Partial<SettlementServerRow>): SettlementServerRow => ({
   deptCode: "VT1", deptName: "Phân xưởng VT1", vehicleKey: "CAT773E_C", vehicleName: "CAT773E", rankGroup: "C",
@@ -66,3 +66,70 @@ describe("Báo cáo quyết toán nhiên liệu (2026-12-16)", () => {
     expect(parseLiters("-5")).toBeNaN();
   });
 });
+
+describe("Khối gõ tay PXVT6 / Đội xe VP", () => {
+  const manual = (o: Partial<ManualRow>): ManualRow => ({
+    id: 1, section: "PXVT6", sortNo: 1, name: "Xe nước", note: null, kmPv: null, pumpHours: null, engineHours: null, fuelNorm: null, actualLiters: null, shiftVehicles: null, petrol: false, ...o,
+  });
+
+  it("nhóm mặc định luôn có (kể cả chưa có dòng) và đứng trước nhóm tự đặt", () => {
+    const s = groupManual([manual({ id: 9, section: "Xe thuê" })]);
+    expect(s.map((x) => x.section)).toEqual(["PXVT6", "Đội xe VP", "Xe thuê"]);
+    expect(s[0].rows).toHaveLength(0);
+  });
+
+  it("cộng từng nhóm = NLĐM + Thực hiện (chỉ dòng đã nhập) + Ca xe; số liệu mẫu PXVT6 tháng 11/2026", () => {
+    // báo cáo mẫu: Xe nước 91.510 / 91.233 / 496 ca; Xe phục vụ 1 20.174 / 23.579 / 649 ca
+    const s = groupManual([
+      manual({ id: 1, name: "Xe nước", fuelNorm: 91510, actualLiters: 91233, shiftVehicles: 496 }),
+      manual({ id: 2, sortNo: 2, name: "Xe phục vụ 1, cứu thương", fuelNorm: 20174, actualLiters: 23579, shiftVehicles: 649 }),
+      manual({ id: 3, sortNo: 3, name: "Xe cầu, melo", fuelNorm: 15752, actualLiters: null, shiftVehicles: 439 }),
+    ])[0];
+    expect(s.totals).toMatchObject({ fuelNorm: 127436, actual: 114812, shiftVehicles: 1584 });
+    const m = metricsOf(manualTotalsOf(s.rows[0]));
+    expect(m.diff).toBe(-277); // báo cáo mẫu: -277
+    expect(m.diffPct).toBeCloseTo(-0.303, 2);
+  });
+
+  it("CỘNG cuối = đơn vị chính + khối gõ tay; không đổi số của cây gốc", () => {
+    const tree = buildTree([row({ earthTkm: 1000, earthTon: 100, fuelNorm: 500, shiftVehicles: 10, actualLiters: 520 })]);
+    const sections = groupManual([manual({ fuelNorm: 100, actualLiters: 90, shiftVehicles: 5 })]);
+    const g = grandWithManual(tree.grand, sections);
+    expect(g).toMatchObject({ earthTkm: 1000, fuelNorm: 600, shiftVehicles: 15, actual: 610 });
+    expect(tree.grand).toMatchObject({ fuelNorm: 500, shiftVehicles: 10, actual: 520 });
+  });
+
+  it("dòng gõ tay chưa nhập Thực hiện: không cộng 0 vào tổng Thực hiện", () => {
+    const g = grandWithManual(buildTree([row({ fuelNorm: 5 })]).grand, groupManual([manual({ fuelNorm: 7 })]));
+    expect(g.actual).toBeNull();
+    expect(g.fuelNorm).toBe(12);
+  });
+});
+
+describe("Xe chạy xăng trong khối PXVT6 (khớp báo cáo mẫu tháng 11/2026)", () => {
+  const m = (o: Partial<ManualRow>): ManualRow => ({
+    id: 1, section: "PXVT6", sortNo: 1, name: "x", note: null, kmPv: null, pumpHours: null, engineHours: null, fuelNorm: null, actualLiters: null, shiftVehicles: null, petrol: false, ...o,
+  });
+  const rows = [
+    m({ id: 1, fuelNorm: 91510, actualLiters: 91233, shiftVehicles: 496 }),
+    m({ id: 2, fuelNorm: 20174, actualLiters: 23579, shiftVehicles: 649 }),
+    m({ id: 3, fuelNorm: 15752, actualLiters: 15069, shiftVehicles: 439 }),
+    m({ id: 4, fuelNorm: 359, actualLiters: 361, shiftVehicles: 22 }),
+    m({ id: 5, fuelNorm: 3148, actualLiters: 3127, shiftVehicles: 187, petrol: true }),
+  ];
+
+  it("tổng nhóm PXVT6 không cộng lít xe xăng nhưng cộng Ca xe (127.795 lít / 130.242 / 1.793 ca; mẫu in 127.794 do làm tròn)", () => {
+    const s = groupManual(rows)[0];
+    expect(s.totals).toMatchObject({ fuelNorm: 127795, actual: 130242, shiftVehicles: 1793 });
+    expect(s.petrolTotals).toMatchObject({ fuelNorm: 3148, actual: 3127, shiftVehicles: 0 });
+    const sm = metricsOf(s.totals);
+    expect(sm.diff).toBe(2447); // mẫu 2.448 (cùng lý do làm tròn NLĐM từng xe)
+  });
+
+  it("CỘNG cuối vẫn cộng lít xe xăng", () => {
+    const g = grandWithManual(emptyTotalsForTest(), groupManual(rows));
+    expect(g).toMatchObject({ fuelNorm: 127795 + 3148, actual: 130242 + 3127, shiftVehicles: 1793 });
+  });
+});
+
+const emptyTotalsForTest = () => buildTree([]).grand;

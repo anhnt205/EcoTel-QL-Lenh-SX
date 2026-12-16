@@ -32,11 +32,34 @@ export interface SettlementOption {
   rankGroup: string;
 }
 
+/** Dòng GÕ TAY của khối PXVT6 / Đội xe VP (xe không nằm trong Thống kê sản lượng). `id` null = chưa lưu. */
+export interface ManualRow {
+  id: number | null;
+  section: string;
+  sortNo: number;
+  name: string;
+  note: string | null;
+  /** Km tưới nước / phục vụ */
+  kmPv: number | null;
+  /** Giờ bơm, phục vụ */
+  pumpHours: number | null;
+  /** Giờ nổ máy */
+  engineHours: number | null;
+  /** NLĐM (lít) */
+  fuelNorm: number | null;
+  /** Thực hiện (lít) */
+  actualLiters: number | null;
+  shiftVehicles: number | null;
+  /** Xe chạy xăng: lít (NLĐM, Thực hiện) KHÔNG cộng vào tổng nhóm như báo cáo mẫu, nhưng vẫn cộng vào CỘNG cuối; Ca xe vẫn cộng vào nhóm */
+  petrol: boolean;
+}
+
 export interface SettlementReport {
   year: number;
   month: number;
   rows: SettlementServerRow[];
   options: SettlementOption[];
+  manualRows: ManualRow[];
 }
 
 export type Classification = "" | "EARTH" | "COAL";
@@ -62,6 +85,15 @@ export async function fetchSettlement(q: SettlementQuery): Promise<SettlementRep
 
 export async function saveActual(year: number, month: number, deptCode: string, vehicleKey: string, liters: number | null): Promise<void> {
   await api.put("/production/fuel-settlement/actual", { year, month, deptCode, vehicleKey, liters });
+}
+
+/** Lưu một dòng gõ tay (id null = thêm mới); trả id dòng. */
+export async function saveManualRow(year: number, month: number, row: ManualRow): Promise<number> {
+  return (await api.put("/production/fuel-settlement/manual", { year, month, row })).data?.data as number;
+}
+
+export async function deleteManualRow(id: number): Promise<void> {
+  await api.delete(`/production/fuel-settlement/manual/${id}`);
 }
 
 // ── cộng dồn + cột dẫn xuất ──────────────────────────────────────────────────────────────────────────────────────
@@ -192,4 +224,58 @@ export function parseLiters(raw: string): number | null {
   if (n.includes(",")) n = n.replace(/\./g, "").replace(",", ".");
   else if (/^\d{1,3}(\.\d{3})+$/.test(n)) n = n.replace(/\./g, "");
   return /^\d+(\.\d+)?$/.test(n) ? Number(n) : NaN;
+}
+
+// ── khối gõ tay PXVT6 / Đội xe VP ───────────────────────────────────────────────────────────────────────────────
+
+/** Nhóm dòng gõ tay luôn có sẵn (kể cả chưa có dòng) để bấm «Thêm dòng». */
+export const DEFAULT_SECTIONS: readonly string[] = ["PXVT6", "Đội xe VP"];
+
+export interface ManualSection {
+  section: string;
+  rows: ManualRow[];
+  /** cộng NLĐM, Thực hiện, Ca xe của nhóm (km / giờ không cộng — khác đơn vị); lít của dòng xe xăng không nằm ở đây */
+  totals: Totals;
+  /** lít (NLĐM, Thực hiện) của các dòng xe xăng — chỉ vào CỘNG cuối */
+  petrolTotals: Totals;
+}
+
+/** Cộng của một dòng gõ tay: chỉ NLĐM (lít), Thực hiện (lít), Ca xe — không có số vận chuyển. */
+export const manualTotalsOf = (r: ManualRow): Totals => ({
+  ...emptyTotals(),
+  fuelNorm: r.fuelNorm ?? 0,
+  shiftVehicles: r.shiftVehicles ?? 0,
+  actual: r.actualLiters,
+});
+
+/** Gom dòng gõ tay theo nhóm: nhóm mặc định trước (theo thứ tự), rồi nhóm do người dùng tự đặt (theo thứ tự xuất hiện). */
+export function groupManual(rows: ManualRow[]): ManualSection[] {
+  const names = [...DEFAULT_SECTIONS];
+  for (const r of rows) if (!names.includes(r.section)) names.push(r.section);
+  return names.map((section) => {
+    const mine = rows.filter((r) => r.section === section);
+    const totals = emptyTotals();
+    const petrolTotals = emptyTotals();
+    for (const r of mine) {
+      const t = manualTotalsOf(r);
+      if (r.petrol) {
+        // lít xe xăng tách riêng; Ca xe vẫn thuộc nhóm (báo cáo mẫu: PXVT6 Ca xe 1.793 gồm xe chạy xăng 187, lít 127.794 thì không)
+        addTo(petrolTotals, { ...t, shiftVehicles: 0 });
+        addTo(totals, { ...emptyTotals(), shiftVehicles: t.shiftVehicles });
+      } else {
+        addTo(totals, t);
+      }
+    }
+    return { section, rows: mine, totals, petrolTotals };
+  });
+}
+
+/** Dòng CỘNG cuối = các đơn vị (Thống kê sản lượng) + mọi nhóm gõ tay (kể cả lít xe xăng). Không sửa `base`. */
+export function grandWithManual(base: Totals, sections: ManualSection[]): Totals {
+  const out = { ...base };
+  for (const s of sections) {
+    addTo(out, s.totals);
+    addTo(out, s.petrolTotals);
+  }
+  return out;
 }
