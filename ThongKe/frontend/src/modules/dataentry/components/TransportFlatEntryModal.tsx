@@ -1170,7 +1170,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
               <datalist id="tdl-shift">{md.shiftOptions.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
             <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
               <FlatLayoutStyle />
-              <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: totalW, minWidth: totalW }}>
+              <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: "100%", minWidth: totalW }} /* phủ kín khung khi ít cột (2026-12-16); nhiều cột thì cuộn ngang */>
                 <thead className="sticky top-0 z-10">
                   <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
                     <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>

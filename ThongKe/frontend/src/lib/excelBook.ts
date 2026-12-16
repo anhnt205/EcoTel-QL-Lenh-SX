@@ -151,10 +151,18 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
   };
 
   const usedNames = new Set<string>(sheets.map((s) => sheetName(s.name).toLowerCase()).concat(["huongdan", "danhmuc"]));
-  for (const s of sheets) {
-    const ws = wb.addWorksheet(sheetName(s.name), {
-      views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }],
-    });
+  // tạo TRƯỚC mọi sheet dữ liệu để chúng đứng đầu file (sheet danh mục theo sau); danh mục giống hệt nhau giữa các sheet dữ liệu
+  // (vd Máy xúc ở cả 2 sheet loại nhập của Sàng tuyển) chỉ tạo MỘT sheet và dùng chung
+  const dataSheets = sheets.map((s) => wb.addWorksheet(sheetName(s.name), { views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }] }));
+  const catalogRefs = new Map<string, string>();
+  const catalogOnce = (title: string, items: { code: string; name: string }[]) => {
+    const key = `${title}\u0000${items.map((i) => `${i.code}\u0001${i.name}`).join("\u0002")}`;
+    let ref = catalogRefs.get(key);
+    if (!ref) catalogRefs.set(key, (ref = catalogSheet(wb, title, items, usedNames)));
+    return ref;
+  };
+  for (const [si, s] of sheets.entries()) {
+    const ws = dataSheets[si];
     ws.columns = s.columns.map((c) => ({ width: c.width ?? Math.max(c.header.length + 4, 16) }));
     s.columns.forEach((c, i) => {
       if (c.hidden) ws.getColumn(i + 1).hidden = true;
@@ -195,7 +203,7 @@ export async function downloadWorkbook(fileName: string, sheets: XlsxSheet[], gu
     s.columns.forEach((c, ci) => {
       const col = ci + 1;
       // Danh mục có Mã + Tên (kiểu Khai thác): một sheet RIÊNG nhìn thấy được, ô chọn trỏ vào cột Mã
-      const catRef = s.report && !c.info && c.catalog && c.catalog.length > 0 ? catalogSheet(wb, c.header, c.catalog, usedNames) : null;
+      const catRef = s.report && !c.info && c.catalog && c.catalog.length > 0 ? catalogOnce(c.header, c.catalog) : null;
       const ref = catRef ?? (c.list && c.list.length > 0 ? listRef(c.header, c.list) : null);
       const strict = c.strict ?? true;
       for (let r = 2; r <= total + 1; r++) {
