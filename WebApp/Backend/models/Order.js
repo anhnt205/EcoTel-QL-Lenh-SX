@@ -160,6 +160,9 @@ orderSchema.index({ createdAt: -1 });
 orderSchema.index({ job: 1 });
 orderSchema.index({ department: 1 });
 orderSchema.index({ workingDate: 1 });
+// GET /api/orders/user (app điện thoại: "Công việc được giao") lọc theo assignedTo + workingDate. Thiếu chỉ mục này mỗi lần gọi đọc
+// cả ~600k lệnh (1,4–2,6 s/truy vấn khi nhàn, 5,8 s trung bình giờ cao điểm 16/12) -> app báo "Kết nối quá hạn".
+orderSchema.index({ assignedTo: 1, workingDate: -1 });
 orderSchema.index({ shift: 1 });
 orderSchema.index({ status: 1, "frozen.at": 1 }); // tìm lệnh hoàn thành chưa chốt (bộ quét / khôi phục)
 
