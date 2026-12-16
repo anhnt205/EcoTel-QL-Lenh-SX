@@ -6,7 +6,9 @@ import AppDataTable from "@/components/table/AppDataTable";
 import { variantFilter, type EntryConfig } from "./entryConfigs";
 import { datesWithData, entriesBetween, recentEntries } from "./deptEntryService";
 import { buildColumns, type DeptEntry } from "./entryLogic";
-import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
+import { dayBlocks, daySummary, groupTitles, totalsOf } from "./sheetLogic";
+import { DaySummaryTable } from "./DaySummaryTable";
+import { KhoanDayModal } from "./KhoanDayModal";
 
 /**
  * Khoan "Theo dõi sản lượng máy khoan" — XEM THEO TỪNG NGÀY (2026-12-16, chủ dự án: "ở bảng view thì bạn hiện dạng danh sách cho từng
@@ -125,6 +127,9 @@ export function DaySheetView({
   const dayTotals = useMemo(() => totalsOf(blocks.flatMap((b) => b.rows), sheet.totals), [blocks, sheet.totals]);
   const titles = useMemo(() => groupTitles(blocks.flatMap((b) => b.rows.map((r) => r[sheet.groupField] ?? ""))), [blocks, sheet.groupField]);
   const cols = useMemo(() => buildColumns(config).filter((c) => !["year", "month", "day", "shift", sheet.groupField].includes(c.key)), [config, sheet.groupField]);
+  // bản ghi đã lưu đều là dòng đã nhập
+  const summary = useMemo(() => daySummary(config, blocks.flatMap((b) => b.rows), () => true), [config, blocks]);
+  const [sumOpen, setSumOpen] = useState(true);
   const [y, m, d] = day ? day.split("-") : ["", "", ""];
 
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
@@ -189,6 +194,11 @@ export function DaySheetView({
         <span className="text-xs text-gray-500">{q.isFetching ? "Đang tải…" : `${list.length} bản ghi`}</span>
       </div>
 
+      {/* tab Năng suất: bảng 3 ca NẰM NGANG như biểu nhập (2026-12-17, chủ dự án: "Bảng view chi tiết báo cáo bạn để ngang như biểu nhập") */}
+      {config.dayGrid ? (
+        <KhoanDayModal key={day} config={config} initialDate={day} view />
+      ) : (
+      <>
       <div className="overflow-auto max-h-[70vh] border border-gray-200 dark:border-gray-700 rounded-lg">
         {!day || (q.isLoading && !q.data) ? (
           <div className="py-10 flex items-center justify-center gap-2 text-sm text-gray-500">
@@ -264,6 +274,15 @@ export function DaySheetView({
           </table>
         )}
       </div>
+      {/* bảng tổng hợp ngày (cộng các ca) như biểu nhập, ở DƯỚI bảng các ca (2026-12-17, chủ dự án: "Bảng tổng hợp theo dõi sản lượng
+          máy khoan trong nhập liệu bạn cũng hiển thị ra ngoài bảng view nhé", "cho xuống dưới í") */}
+      {!sheet.monthDays && list.length > 0 && (
+        <div className="flex max-h-[70vh] flex-col pt-2">
+          <DaySummaryTable summary={summary} open={sumOpen} onToggle={() => setSumOpen((v) => !v)} />
+        </div>
+      )}
+      </>
+      )}
       </>
       )}
     </div>

@@ -214,6 +214,14 @@ export async function datesWithData(slug: string, fromDate: string, toDate: stri
 }
 
 /** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
+/** Mẫu bố cục dùng chung (máy chủ: KhoanLayoutController, 2026-12-17) — chỉ Khoan có; null = chưa lưu mẫu. */
+export async function getSharedLayout(slug: string, name: string): Promise<string | null> {
+  return ((await api.get(`${base(slug)}/layout/${name}`)).data?.data?.value as string | null) ?? null;
+}
+export async function putSharedLayout(slug: string, name: string, value: string | null): Promise<void> {
+  await api.put(`${base(slug)}/layout/${name}`, { value });
+}
+
 export async function entriesBetween(slug: string, fromDate: string, toDate: string, filters?: Record<string, string[]>): Promise<DeptEntry[]> {
   const out = new Map<number, DeptEntry>();
   for (let page = 0; out.size < EXPORT_MAX_ROWS; page++) {

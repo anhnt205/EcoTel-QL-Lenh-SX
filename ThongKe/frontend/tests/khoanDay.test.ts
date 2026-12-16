@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KHOAN_CONFIG, variantConfigOf, variantFilter } from "../src/modules/deptentry/entryConfigs";
 import { applyFormulas, newRow } from "../src/modules/deptentry/entryLogic";
-import { calcMachine, cellKey, loadDay, shiftData } from "../src/modules/deptentry/khoanDay";
+import { DEFAULT_COLS, calcMachine, calcShift, cellKey, loadDay, newColKey, parseCols, shiftData } from "../src/modules/deptentry/khoanDay";
 import { applySheetPaste, dayBlocks, parseClipboardGrid, readSheetPaste } from "../src/modules/deptentry/sheetLogic";
 
 /**
@@ -208,5 +208,35 @@ describe("Khoan năng suất — máy nghỉ theo công thức = 8 (file năng s
     const c = calc({}, "M0", active({}));
     expect(c.shifts["1"].has).toBe(false);
     expect(sd("P", "M0", "", c.shifts["1"])).toBeNull();
+  });
+});
+
+describe("Năng suất — mẫu cột dùng chung (2026-12-17: tiêu đề gõ được, thêm / xoá cột, 3 ca giống nhau)", () => {
+  it("mẫu hỏng / thiếu cột bắt buộc → mẫu mặc định", () => {
+    expect(parseCols(null)).toBe(DEFAULT_COLS);
+    expect(parseCols("không phải json")).toBe(DEFAULT_COLS);
+    expect(parseCols(JSON.stringify(DEFAULT_COLS.filter((c) => c.kind !== "output")))).toBe(DEFAULT_COLS);
+    // khoá hệ thống (drillName…) không làm cột được → bị bỏ
+    expect(parseCols(JSON.stringify([...DEFAULT_COLS, { key: "drillName", label: "x", kind: "num" }]))).toEqual(DEFAULT_COLS);
+  });
+
+  it("cột số mới trước Nguyên nhân khác được trừ vào 8 giờ, lưu và đọc lại được", () => {
+    const at = DEFAULT_COLS.findIndex((c) => c.kind === "other");
+    const key = newColKey(DEFAULT_COLS);
+    const spec = [...DEFAULT_COLS.slice(0, at), { key, label: "Chờ nổ mìn (giờ)", kind: "num" as const }, ...DEFAULT_COLS.slice(at)];
+    expect(parseCols(JSON.stringify(spec))).toEqual(spec);
+    const cells = { [cellKey("M1", "1", "productHours")]: "5", [cellKey("M1", "1", key)]: "1,5" };
+    const sc = calcShift(cells, "M1", "1", false, spec);
+    expect(sc.other).toBe(1.5);
+    const data = shiftData("P", "M1", "Khoan", sc, undefined, spec)!;
+    expect(data[key]).toBe(1.5);
+    const back = loadDay([{ id: 1, reportDate: "2026-12-01", shiftName: "Ca 1", data } as never], "P");
+    expect(back.cells[cellKey("M1", "1", key)]).toBe("1.5");
+  });
+
+  it("đổi tên cột không đổi công thức (theo khoá, không theo tiêu đề)", () => {
+    const spec = DEFAULT_COLS.map((c) => ({ ...c, label: `${c.label} đã sửa` }));
+    const cells = { [cellKey("M1", "1", "repairHours")]: "2" };
+    expect(calcMachine(cells, "M1", false, spec).shifts["1"].other).toBe(6);
   });
 });

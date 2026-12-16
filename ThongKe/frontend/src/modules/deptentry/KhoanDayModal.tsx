@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, GripVertical, ListPlus, Loader2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, GripHorizontal, GripVertical, ListPlus, Loader2, MoreHorizontal, Plus, Trash2, Type, Hash } from "lucide-react";
+import { FlatColResizer, useFlatColumnWidths } from "@/modules/dataentry/components/FlatTableLayout";
 import { Button } from "@/components/ui/button";
 import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { toast } from "sonner";
@@ -9,16 +10,18 @@ import { useRowWindow } from "@/components/common/useRowWindow";
 import { ModalFooterActions } from "@/modules/dataentry/components/ModalFooterActions";
 import type { EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
-import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEntryService";
+import { bulkCreate, deleteEntries, entriesBetween, getSharedLayout, putSharedLayout, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptEntry, type DeptPayload } from "./entryLogic";
 import { groupRank, groupTitles, parseClipboardGrid } from "./sheetLogic";
 import { sameData } from "./coKhiMonth";
 import {
   DAY_SHIFTS,
-  HOUR_KEYS,
-  OUTPUT_KEY,
-  OTHER_KEY,
+  DEFAULT_COLS,
   dayActive,
+  newColKey,
+  parseCols,
+  type ColKind,
+  type ColSpec,
   START_HINT,
   START_KEY,
   calcMachine,
@@ -56,43 +59,45 @@ interface Col {
   group?: string;
   label: string;
   w: number;
-  input?: { shift: string; key: string; text?: boolean };
+  /** khoá độ rộng (kéo mép tiêu đề) — cột theo mẫu dùng chung một khoá cho cả 3 ca để 3 khối luôn giống nhau */
+  wKey: string;
+  /** cột của mẫu cột (tiêu đề gõ được, kéo đổi chỗ, thêm / xoá) */
+  spec?: ColSpec;
+  input?: { shift: string; key: string; text?: boolean; output?: boolean };
   value?: (m: MachineCalc) => number | null;
   /** cột Nguyên nhân khác của ca này: dán vào thì đánh dấu ca có báo (xem calcShift) */
-  mark?: string;
+  mark?: { shift: string; key: string };
   /** tổng cột ở dòng Tổng / dòng nhóm */
   sum?: boolean;
 }
 
 const shiftOf = (m: MachineCalc, s: string): ShiftCalc => m.shifts[s as "1" | "2" | "3"];
+/** tên mẫu cột lưu máy chủ (KhoanLayoutController) */
+const COLS_NAME = "nang-suat-cols";
+const specWidth = (c: ColSpec) => (c.kind === "other" ? 92 : c.kind === "text" ? 78 : c.label.length > 18 ? 74 : 66);
 
 /**
  * 3 khối ca; ca của mỗi khối CHỌN ở tiêu đề (2026-12-16, chủ dự án: "Ca 1, 2, 3 để dạng chọn, không fix thế") — `blockShift[b]` = ca của
- * khối b. Mã cột theo khối (`${b}pd`…), số liệu theo ca thật (`input.shift`) nên đổi ca của khối thì số liệu đi theo ca.
+ * khối b. Số liệu theo ca thật (`input.shift`) nên đổi ca của khối thì số liệu đi theo ca. Cột của mỗi khối theo MẪU CỘT dùng chung
+ * (2026-12-17, chủ dự án: tiêu đề "để dạng text nhập", "3 nhóm phải giống nhau") — xem ColSpec ở khoanDay.ts.
  */
-function buildCols(blockShift: readonly string[]): Col[] {
-  const per = (s: string, b: number): Col[] => {
-    const group = `blk${b}`;
-    return [
-      { id: `${b}st`, group, label: "Thời gian bắt đầu hoạt động", w: 78, input: { shift: s, key: START_KEY, text: true } },
-      { id: `${b}rp`, group, label: "Sửa chữa (giờ)", w: 66, input: { shift: s, key: "repairHours" }, sum: true },
-      { id: `${b}pd`, group, label: "Giờ sản phẩm", w: 66, input: { shift: s, key: "productHours" }, sum: true },
-      { id: `${b}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
-      { id: `${b}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
-      { id: `${b}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
-      { id: `${b}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, mark: s, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
-      { id: `${b}sl`, group, label: `Sản lượng Ca ${s} (MKS)`, /* 2026-12-16: "Sản lượng ca1 (mks) > Sản lượng Ca 1 (MKS)" */ w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
-    ];
-  };
+function buildCols(blockShift: readonly string[], spec: ColSpec[]): Col[] {
+  const per = (s: string, b: number): Col[] =>
+    spec.map((sc): Col => {
+      const base = { id: `${b}:${sc.key}`, group: `blk${b}`, label: sc.label.split("{ca}").join(s), w: specWidth(sc), wKey: `c:${sc.key}`, spec: sc };
+      // Nguyên nhân khác: ca chưa nhập để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
+      if (sc.kind === "other") return { ...base, mark: { shift: s, key: sc.key }, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true };
+      return { ...base, input: { shift: s, key: sc.key, text: sc.kind === "text", output: sc.kind === "output" }, sum: sc.kind !== "text" };
+    });
   return [
-    { id: "tt", label: "STT", w: 44 },
+    { id: "tt", label: "STT", w: 44, wKey: "tt" },
     // ⠿ kéo đổi thứ tự · ⋯ thêm dòng · 🗑 xoá — như biểu Theo dõi (2026-12-16, chủ dự án: "mỗi biểu m làm 1 kiểu thế")
-    { id: "act", label: "", w: 84 },
-    { id: "name", label: "Số máy", w: 200 }, // 2026-12-16: "Tên thiết bị > số máy"; chọn được như biểu sản lượng
+    { id: "act", label: "", w: 84, wKey: "act" },
+    { id: "name", label: "Số máy", w: 200, wKey: "name" }, // 2026-12-16: "Tên thiết bị > số máy"; chọn được như biểu sản lượng
     ...blockShift.flatMap(per),
-    { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, value: (m) => m.output, sum: true },
+    { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, wKey: "total", value: (m) => m.output, sum: true },
     // cột cuối KHÔNG tiêu đề như file (2026-12-16: "cột cuối bỏ trống tiêu đề") — giá trị = giờ hoạt động (Giờ SP + di chuyển, 3 ca)
-    { id: "work", label: "", w: 90, value: (m) => m.work, sum: true },
+    { id: "work", label: "", w: 90, wKey: "work", value: (m) => m.work, sum: true },
   ];
 }
 
@@ -108,7 +113,7 @@ const colValue = (c: Col, m: MachineCalc): number | null => {
   if (c.value) return c.value(m);
   if (!c.input || c.input.text) return null;
   const sc = shiftOf(m, c.input.shift);
-  return c.input.key === OUTPUT_KEY ? sc.output : sc.hours[c.input.key as (typeof HOUR_KEYS)[number]];
+  return c.input.output ? sc.output : (sc.hours[c.input.key] ?? null);
 };
 
 /** dòng bảng: ngày (nhiều ngày) / tiêu đề nhóm (gõ chữ, có cộng) / máy / cộng ngày; `li` = vị trí trong bố cục */
@@ -146,13 +151,19 @@ export function KhoanDayModal({
   onSuccess,
   initialDate,
   focusMachine,
+  view = false,
 }: {
   config: EntryConfig;
-  onClose: () => void;
-  onSuccess: () => void;
+  onClose?: () => void;
+  onSuccess?: () => void;
   /** "yyyy-mm-dd" — mở sẵn ngày này (Chỉnh sửa dòng đã tick) */
   initialDate?: string;
   focusMachine?: string;
+  /**
+   * CHỈ XEM, nằm trong trang (bảng xem ngày của tab Năng suất — 2026-12-17, chủ dự án: "Bảng view chi tiết báo cáo bạn để ngang như biểu
+   * nhập"): cùng bảng 3 ca nằm ngang, không ô nhập / thao tác dòng; chỉ máy có số liệu (không đổ danh mục).
+   */
+  view?: boolean;
 }) {
   const { ctx, rawShifts, ready, derive } = useDeptLookups(config);
   const entryType = config.variantLabel ?? "";
@@ -190,7 +201,62 @@ export function KhoanDayModal({
   }, [config.slug, from, to, entryType, reload]);
 
   const [blockShift, setBlockShift] = useState<string[]>(() => [...DAY_SHIFTS]);
-  const cols = useMemo(() => buildCols(blockShift), [blockShift]);
+  // ── mẫu cột dùng chung (máy chủ) — gõ tiêu đề / thêm / xoá / kéo đổi chỗ cột: cả 3 ca và mọi người cùng một mẫu ──────────
+  const [spec, setSpecState] = useState<ColSpec[]>(DEFAULT_COLS);
+  useEffect(() => {
+    let alive = true;
+    getSharedLayout(config.slug, COLS_NAME)
+      .then((v) => alive && v && setSpecState(parseCols(v)))
+      .catch(() => {}); // chưa có quyền / máy chủ cũ → mẫu mặc định
+    return () => {
+      alive = false;
+    };
+  }, [config.slug]);
+  const specTimer = useRef<number | undefined>(undefined);
+  const setSpec = (next: ColSpec[]) => {
+    setSpecState(next);
+    window.clearTimeout(specTimer.current);
+    specTimer.current = window.setTimeout(() => {
+      putSharedLayout(config.slug, COLS_NAME, JSON.stringify(next)).catch((err) =>
+        toast.error(`Không lưu được mẫu cột: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`),
+      );
+    }, 700);
+  };
+  const colHasData = (key: string) => Object.values(cells).some((dc) => Object.entries(dc).some(([k, v]) => k.endsWith(`|${key}`) && v.trim() !== ""));
+  const renameCol = (c: Col, v: string) => {
+    if (!c.spec || !c.input && !c.mark) return;
+    const shift = c.input?.shift ?? c.mark!.shift;
+    // tiêu đề Sản lượng mang số ca của khối → lưu dạng "{ca}" để 3 khối cùng một tiêu đề
+    const label = c.spec.kind === "output" ? v.replace(new RegExp(`(Ca\\s*)${shift}(?!\\d)`, "gi"), "$1{ca}") : v;
+    setSpec(spec.map((x) => (x.key === c.spec!.key ? { ...x, label } : x)));
+  };
+  const addCol = (afterKey: string, kind: ColKind) => {
+    const at = spec.findIndex((x) => x.key === afterKey) + 1;
+    setSpec([...spec.slice(0, at), { key: newColKey(spec), label: kind === "text" ? "Cột chữ mới" : "Cột số mới", kind }, ...spec.slice(at)]);
+  };
+  const removeCol = (key: string) => {
+    const c = spec.find((x) => x.key === key);
+    if (!c) return;
+    if (c.kind === "other" || c.kind === "output") return void toast.error("Cột Nguyên nhân khác và cột Sản lượng ca là cột bắt buộc — không xoá được (đổi tên được).");
+    const msg = colHasData(key)
+      ? `Xoá cột "${c.label}" ở cả 3 ca? Cột này đang có số liệu — số đó không hiện nữa và bị bỏ khi lưu lại các ngày đang mở.`
+      : `Xoá cột "${c.label}" ở cả 3 ca?`;
+    if (!window.confirm(msg)) return;
+    setSpec(spec.filter((x) => x.key !== key));
+  };
+  const dragCol = useRef<string | null>(null);
+  const moveCol = (fromKey: string, toKey: string) => {
+    if (fromKey === toKey) return;
+    const next = [...spec];
+    const [x] = next.splice(next.findIndex((c) => c.key === fromKey), 1);
+    next.splice(next.findIndex((c) => c.key === toKey) + (spec.findIndex((c) => c.key === fromKey) < spec.findIndex((c) => c.key === toKey) ? 1 : 0), 0, x);
+    setSpec(next);
+  };
+  const [colMenu, setColMenu] = useState<{ key: string; x: number; y: number } | null>(null);
+  const colW = useFlatColumnWidths("tk.khoanDay.colWidths.v1");
+  // xem: bỏ cột thao tác dòng
+  const cols = useMemo(() => buildCols(blockShift, spec).filter((c) => !view || c.id !== "act"), [blockShift, spec, view]);
+  const W = (c: Col) => colW.widthOf(c.wKey, c.w);
   /** chọn ca cho khối b — ca đó đang ở khối khác thì hai khối đổi chỗ (không trùng ca) */
   const pickShift = (b: number, s: string) =>
     setBlockShift((prev) => {
@@ -200,7 +266,17 @@ export function KhoanDayModal({
       next[b] = s;
       return next;
     });
-  const groupOf = useMemo(() => (m: string) => derive.machineType?.get(m.toLowerCase()) ?? "", [derive]);
+  // chủng loại theo danh mục thiết bị; máy không còn trong danh mục → chủng loại đã lưu trên bản ghi
+  const savedType = useMemo(() => {
+    const out = new Map<string, string>();
+    for (const ld of loaded?.values() ?? [])
+      for (const [k, e] of ld.entries) {
+        const t = String(e.data?.machineType ?? "").trim();
+        if (t) out.set(k.slice(0, k.lastIndexOf("|")).toLowerCase(), t);
+      }
+    return out;
+  }, [loaded]);
+  const groupOf = useMemo(() => (m: string) => derive.machineType?.get(m.toLowerCase()) ?? savedType.get(m.toLowerCase()) ?? "", [derive, savedType]);
   const drillOpts = useMemo(() => ctx.opts.drillName ?? [], [ctx.opts.drillName]);
 
   // ── bố cục dòng (2026-12-16, chủ dự án: "Số máy để động giống biểu sản lượng", "phần tiêu đề để dạng nhập text, có thể thêm xóa được"):
@@ -232,11 +308,14 @@ export function KhoanDayModal({
     layoutFor.current = loaded;
     const withData = [...new Set([...loaded.values()].flatMap((x) => x.machines))];
     const saved = [...loaded.values()].map(layoutFromDay).find(Boolean)?.filter((r) => r.k === "m");
+    // xem: chỉ máy có số liệu; nhập: thêm cả máy danh mục chưa có số
+    const extra = view ? withData : [...new Set([...withData, ...drillOpts.map((o) => o.value)])];
     if (saved) {
       // bố cục đã lưu chỉ biết máy CÓ số liệu → máy khác của danh mục chèn lại sau máy cùng chủng loại, không có thì cuối bảng
       const has = new Set(saved.flatMap((r) => (r.k === "m" ? [r.machine] : [])));
-      setLayout(insertByGroup(saved, [...new Set([...withData, ...drillOpts.map((o) => o.value)])].filter((m) => !has.has(m))));
-    } else setLayout(defaultLayout(withData));
+      setLayout(insertByGroup(saved, extra.filter((m) => !has.has(m))));
+    } else if (view) setLayout(defaultLayout(withData).filter((r) => r.k === "m" && withData.includes(r.machine)));
+    else setLayout(defaultLayout(withData));
     // bố cục dựng lại khi tải số liệu mới (đổi ngày / sau khi lưu), không dựng lại khi danh mục đổi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, ready]);
@@ -320,10 +399,10 @@ export function KhoanDayModal({
     const out = new Map<string, MachineCalc>();
     for (const d of days) {
       const active = dayActive(cells[d] ?? {}); // ngày đã có số → máy nghỉ vẫn Nguyên nhân khác = 8 như file
-      for (const m of [...machines, ""]) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m, active)); // "" = dòng mới chưa chọn máy
+      for (const m of [...machines, ""]) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m, active, spec)); // "" = dòng mới chưa chọn máy
     }
     return out;
-  }, [days, machines, cells]);
+  }, [days, machines, cells, spec]);
   const sumOf = (c: Col, date: string | null, list: string[]) => {
     let any = false;
     let s = 0;
@@ -382,7 +461,7 @@ export function KhoanDayModal({
         const c = cols[pos + dc];
         const v = raw.trim();
         // cột Nguyên nhân khác (tự tính): không lấy số, chỉ ghi nhận "ca này có báo" — máy nghỉ cả ca trong file = 8,0 vẫn hiện 8 như file
-        if (c?.mark) return void puts.push([target.date, cellKey(target.machine, c.mark, OTHER_KEY), v === "-" ? "" : v]);
+        if (c?.mark) return void puts.push([target.date, cellKey(target.machine, c.mark.shift, c.mark.key), v === "-" ? "" : v]);
         if (!c?.input) return;
         puts.push([target.date, cellKey(target.machine, c.input.shift, c.input.key), v === "-" ? "" : v]);
       });
@@ -403,8 +482,10 @@ export function KhoanDayModal({
   // ── lưu: mỗi máy / ca / ngày có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ────────────────────
   const save = async () => {
     if (!loaded) return;
+    // chỉ kiểm ô số đang hiện (cột chữ / cột đã xoá khỏi mẫu không kiểm)
+    const numKeys = new Set(spec.filter((x) => x.kind === "num" || x.kind === "output").map((x) => x.key));
     for (const d of days) {
-      const bad = Object.entries(cells[d] ?? {}).find(([k, v]) => !k.endsWith(`|${START_KEY}`) && v.trim() !== "" && parseNumber(v) === null);
+      const bad = Object.entries(cells[d] ?? {}).find(([k, v]) => numKeys.has(k.slice(k.lastIndexOf("|") + 1)) && v.trim() !== "" && v.trim() !== "-" && parseNumber(v) === null);
       if (bad) return void toast.error(`Ngày ${vn(d)} — máy ${bad[0].split("|")[0]} ca ${bad[0].split("|")[1]}: "${bad[1]}" không phải số.`);
     }
     const creates: DeptPayload[] = [];
@@ -420,7 +501,7 @@ export function KhoanDayModal({
       for (const m of machines) {
         const mc = calc.get(calcKey(d, m))!;
         for (const s of DAY_SHIFTS) {
-          const data = shiftData(entryType, m, groupOf(m), mc.shifts[s], places.get(m));
+          const data = shiftData(entryType, m, groupOf(m), mc.shifts[s], places.get(m), spec);
           const old = ld?.entries.get(`${m}|${s}`);
           const payload: DeptPayload = { reportDate: d, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
           if (data && old) {
@@ -442,7 +523,7 @@ export function KhoanDayModal({
       if (deletes.length) await deleteEntries(config.slug, deletes);
       toast.success(`Đã lưu ${multi ? `${days.length} ngày ${vn(from)} – ${vn(to)}` : `ngày ${vn(from)}`}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ca).`, { id, duration: 6000 });
       setReload((x) => x + 1);
-      onSuccess();
+      onSuccess?.();
     } catch (err) {
       toast.error(`Lỗi khi lưu: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`, { id });
       setReload((x) => x + 1);
@@ -453,7 +534,7 @@ export function KhoanDayModal({
 
   const close = () => {
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đóng và bỏ các thay đổi?")) return;
-    onClose();
+    onClose?.();
   };
   /** đổi khoảng ngày: đến ≥ từ, tối đa MAX_DAYS ngày */
   const changeRange = (f: string, t: string) => {
@@ -474,7 +555,7 @@ export function KhoanDayModal({
     if (focused.current || !focusMachine || !loaded || !rows.length) return;
     focused.current = true;
     const ri = rows.findIndex((r) => r.t === "m" && r.machine === focusMachine);
-    if (ri >= 0) setTimeout(() => focusCell(ri, cols.findIndex((c) => c.id === "0pd")), 60);
+    if (ri >= 0) setTimeout(() => focusCell(ri, cols.findIndex((c) => c.input && !c.input.text)), 60);
     // chỉ một lần khi mở
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, rows.length, focusMachine]);
@@ -488,8 +569,17 @@ export function KhoanDayModal({
     if (c.group && last?.group === c.group) last.cols.push(c);
     else segs.push({ group: c.group, cols: [c] });
   }
-  const totalWidth = cols.reduce((s, c) => s + c.w, 0);
-  const stickyLeft: Record<string, number> = { tt: 0, act: cols[0].w, name: cols[0].w + cols[1].w };
+  const totalWidth = cols.reduce((s, c) => s + W(c), 0);
+  // cột cố định bên trái (STT, thao tác, Số máy) — cộng dồn theo các cột có mặt (bảng xem không có cột thao tác)
+  const stickyLeft: Record<string, number> = {};
+  {
+    let x = 0;
+    for (const c of cols) {
+      if (c.group || !["tt", "act", "name"].includes(c.id)) break;
+      stickyLeft[c.id] = x;
+      x += W(c);
+    }
+  }
   const sticky = (c: Col, bg: string) => (c.id in stickyLeft ? { position: "sticky" as const, left: stickyLeft[c.id], zIndex: 2, background: bg } : undefined);
 
   /** ô thao tác của dòng — y như biểu Theo dõi: ⠿ kéo đổi thứ tự, ⋯ thêm dòng máy / tiêu đề bên dưới, 🗑 xoá */
@@ -536,7 +626,7 @@ export function KhoanDayModal({
   const dragProps = (li: number) => ({ onDragOver: (e: React.DragEvent) => dragLi.current !== null && e.preventDefault(), onDrop: dropOn(li) });
 
   const sumRow = (key: React.Key, label: React.ReactNode, date: string | null, list: string[], bg: string, cls: string, title?: { li: number }) => (
-    <tr key={key} data-row className={`h-[45px] ${cls}`} {...(title ? dragProps(title.li) : {})}>
+    <tr key={key} data-row className={`${view ? "h-8" : "h-[45px]"} ${cls}`} {...(title ? dragProps(title.li) : {})}>
       {cols.map((c) => {
         if (c.id === "tt") return <td key={c.id} className={bd} style={sticky(c, bg)} />;
         if (c.id === "act") return <td key={c.id} className={`${bd} px-1`} style={sticky(c, bg)}>{title && rowActions(title.li)}</td>;
@@ -554,9 +644,22 @@ export function KhoanDayModal({
     const mc = calc.get(calcKey(date, m))!;
     const dc = cells[date] ?? {};
     return (
-      <tr key={ri} data-ri={ri} data-row className="h-[45px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30" {...dragProps(li)}>
+      <tr key={ri} data-ri={ri} data-row className={`${view ? "h-8" : "h-[45px]"} hover:bg-blue-50/40 dark:hover:bg-blue-950/30`} {...(view ? {} : dragProps(li))}>
         {cols.map((c, ci) => {
           if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center text-gray-500`} style={sticky(c, "#fff")}>{no}</td>;
+          if (view) {
+            // bảng xem: chữ thường, không ô nhập
+            if (c.id === "name") return <td key={c.id} className={`${bd} px-2 text-xs whitespace-nowrap`} style={sticky(c, "#fff")}>{m}</td>;
+            let txt = "";
+            if (c.input?.text) txt = dc[cellKey(m, c.input.shift, c.input.key)] ?? "";
+            else if (c.input) txt = fmt(colValue(c, mc));
+            else txt = fmt(c.value?.(mc) ?? null, !c.group || !!c.mark);
+            return (
+              <td key={c.id} className={`${bd} px-2 text-xs tabular-nums ${c.input?.text ? "text-center" : "text-right"} ${c.group ? "" : "font-semibold"}`}>
+                {txt}
+              </td>
+            );
+          }
           if (c.id === "act") return <td key={c.id} className={`${bd} px-1`} style={sticky(c, "#fff")}>{rowActions(li)}</td>;
           if (c.id === "name")
             return (
@@ -594,7 +697,7 @@ export function KhoanDayModal({
           return (
             <td key={c.id} className={`${bd} px-1 py-1`} title={neg ? "Các cột giờ của ca cộng lại quá 8 giờ" : "Ô tự tính"}>
               <div className={`h-8 flex items-center justify-end rounded border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 px-1.5 text-xs tabular-nums ${c.group ? "text-gray-600" : "font-semibold text-gray-800"} ${neg ? "!text-red-600 font-semibold" : ""}`}>
-                {fmt(v, !c.group || c.id.endsWith("ot"))}
+                {fmt(v, !c.group || !!c.mark)}
               </div>
             </td>
           );
@@ -619,6 +722,135 @@ export function KhoanDayModal({
 
   const loading = !loaded || !ready || !layout;
   const [y, mo, d] = from.split("-");
+  // bảng (dùng chung cho biểu nhập và bảng xem)
+  const gridEl = (
+          <div ref={setWrap} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+            {loading ? (
+              <div className="h-full flex items-center justify-center gap-2 text-sm text-gray-500">
+                <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu {multi ? `${vn(from)} – ${vn(to)}` : `ngày ${d}/${mo}/${y}`}…
+              </div>
+            ) : (
+              <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
+                <colgroup>
+                  {cols.map((c) => (
+                    <col key={c.id} style={{ width: W(c) }} />
+                  ))}
+                </colgroup>
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                    {segs.map((seg) =>
+                      seg.group ? (
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
+                          {(() => {
+                            const b = Number(seg.group!.slice(3));
+                            return (
+                              <select
+                                className="h-7 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs font-bold outline-none focus:border-blue-500 cursor-pointer"
+                                value={blockShift[b]}
+                                title="Chọn ca của khối cột này"
+                                onChange={(e) => pickShift(b, e.target.value)}
+                              >
+                                {DAY_SHIFTS.map((s) => (
+                                  <option key={s} value={s}>
+                                    Ca {s}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()}
+                        </th>
+                      ) : (
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} relative px-1.5 py-2 text-center leading-tight bg-gray-100 dark:bg-gray-900`} style={sticky(seg.cols[0], "#f3f4f6") ?? { position: "relative" }}>
+                          {seg.cols[0].id !== "act" && <FlatColResizer colKey={seg.cols[0].wKey} width={W(seg.cols[0])} layout={colW} />}
+                          {seg.cols[0].label}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                  {/* tiêu đề cột của mỗi ca: GÕ ĐƯỢC (2026-12-17, chủ dự án: "đây mới là tiêu đề, bạn để dạng text nhập đi"), sửa ở ca nào cũng
+                      đổi cả 3 ca ("3 nhóm phải giống nhau"); ⠿ kéo đổi chỗ cột, kéo mép phải đổi độ rộng ("Tất cả bảng biểu nhập đều kéo thả cột"),
+                      ⋯ thêm cột / xoá cột */}
+                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                    {cols.filter((c) => c.group).map((c) => (
+                      <th
+                        key={c.id}
+                        className={`${bd} relative px-1 py-1 text-center leading-tight align-top`}
+                        onDragOver={(e) => dragCol.current !== null && e.preventDefault()}
+                        onDrop={(e) => {
+                          const from = dragCol.current;
+                          dragCol.current = null;
+                          if (from === null || !c.spec) return;
+                          e.preventDefault();
+                          moveCol(from, c.spec.key);
+                        }}
+                      >
+                        <FlatColResizer colKey={c.wKey} width={W(c)} layout={colW} />
+                        {view ? (
+                          <span className="block">{c.label}</span>
+                        ) : (
+                        <>
+                        <textarea
+                          rows={5}
+                          value={c.label}
+                          title="Gõ để đổi tiêu đề cột (đổi cả 3 ca)"
+                          onChange={(e) => renameCol(c, e.target.value)}
+                          className="block w-full resize-none rounded bg-transparent px-0.5 text-center text-xs font-bold leading-tight outline-none hover:bg-white/70 focus:bg-white focus:ring-1 focus:ring-blue-400 dark:focus:bg-gray-950"
+                        />
+                        <span className="flex h-5 items-center justify-center gap-0.5 font-normal">
+                          <span
+                            draggable
+                            title="Kéo để đổi chỗ cột (đổi cả 3 ca)"
+                            onDragStart={(e) => {
+                              dragCol.current = c.spec?.key ?? null;
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", c.spec?.key ?? "");
+                            }}
+                            onDragEnd={() => (dragCol.current = null)}
+                            className="inline-flex cursor-grab p-0.5 text-gray-400 hover:text-gray-700"
+                          >
+                            <GripHorizontal className="w-3.5 h-3.5" />
+                          </span>
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            title="Thêm cột / xoá cột…"
+                            onClick={(e) => {
+                              const box = (e.currentTarget as HTMLElement).closest("[role=dialog]")!.getBoundingClientRect();
+                              setColMenu({ key: c.spec!.key, x: e.clientX - box.left, y: e.clientY - box.top });
+                            }}
+                            className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
+                        </span>
+                        </>
+                        )}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody ref={win.tbodyRef}>
+                  {win.padTop > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padTop }}>
+                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                  {rows.slice(win.start, win.end).map((r, k) => renderRow(r, win.start + k))}
+                  {win.padBottom > 0 && (
+                    <tr aria-hidden="true" style={{ height: win.padBottom }}>
+                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
+                    </tr>
+                  )}
+                </tbody>
+                <tfoot className="sticky bottom-0 z-10">{sumRow("grand", multi ? `TỔNG ${days.length} NGÀY` : "TỔNG", null, machines, "#f3f4f6", "font-bold")}</tfoot>
+              </table>
+            )}
+          </div>
+  );
+  if (view)
+    return (
+      <div className="flex max-h-[70vh] flex-col">{gridEl}</div>
+    );
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="w-[99vw] max-w-[99vw] sm:max-w-[99vw] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
@@ -653,9 +885,7 @@ export function KhoanDayModal({
             </div>
             <span className="text-xs text-gray-500">Enter / ↓ / ↑ để xuống / lên dòng.</span>
             <div className="ml-auto flex items-center gap-2">
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => insertAt(layout?.length ?? 0, { k: "m", id: layoutId(), machine: "" })}>
-                <Plus className="w-3.5 h-3.5" /> Thêm dòng máy
-              </Button>
+              {/* 2026-12-17, chủ dự án: "bỏ nút Thêm dòng máy" — thêm dòng ở ⋯ từng dòng */}
               <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={addAllMachines} title="Thêm các máy khoan của danh mục chưa có dòng">
                 <ListPlus className="w-3.5 h-3.5" /> Thêm tất cả máy khoan
               </Button>
@@ -663,73 +893,7 @@ export function KhoanDayModal({
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
 
-          <div ref={setWrap} data-grid-paste="off" className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
-            {loading ? (
-              <div className="h-full flex items-center justify-center gap-2 text-sm text-gray-500">
-                <Loader2 className="w-4 h-4 animate-spin" /> Đang tải số liệu {multi ? `${vn(from)} – ${vn(to)}` : `ngày ${d}/${mo}/${y}`}…
-              </div>
-            ) : (
-              <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
-                <colgroup>
-                  {cols.map((c) => (
-                    <col key={c.id} style={{ width: c.w }} />
-                  ))}
-                </colgroup>
-                <thead className="sticky top-0 z-10">
-                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
-                    {segs.map((seg) =>
-                      seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
-                          {(() => {
-                            const b = Number(seg.group!.slice(3));
-                            return (
-                              <select
-                                className="h-7 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs font-bold outline-none focus:border-blue-500 cursor-pointer"
-                                value={blockShift[b]}
-                                title="Chọn ca của khối cột này"
-                                onChange={(e) => pickShift(b, e.target.value)}
-                              >
-                                {DAY_SHIFTS.map((s) => (
-                                  <option key={s} value={s}>
-                                    Ca {s}
-                                  </option>
-                                ))}
-                              </select>
-                            );
-                          })()}
-                        </th>
-                      ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-2 text-center leading-tight bg-gray-100 dark:bg-gray-900`} style={sticky(seg.cols[0], "#f3f4f6")}>
-                          {seg.cols[0].label}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
-                    {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-1 py-1 text-center leading-tight`}>
-                        {c.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody ref={win.tbodyRef}>
-                  {win.padTop > 0 && (
-                    <tr aria-hidden="true" style={{ height: win.padTop }}>
-                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
-                    </tr>
-                  )}
-                  {rows.slice(win.start, win.end).map((r, k) => renderRow(r, win.start + k))}
-                  {win.padBottom > 0 && (
-                    <tr aria-hidden="true" style={{ height: win.padBottom }}>
-                      <td colSpan={cols.length} style={{ padding: 0, border: 0 }} />
-                    </tr>
-                  )}
-                </tbody>
-                <tfoot className="sticky bottom-0 z-10">{sumRow("grand", multi ? `TỔNG ${days.length} NGÀY` : "TỔNG", null, machines, "#f3f4f6", "font-bold")}</tfoot>
-              </table>
-            )}
-          </div>
+          {gridEl}
         </div>
 
         {menu && (
@@ -751,6 +915,34 @@ export function KhoanDayModal({
                   {it.icon} {it.label}
                 </button>
               ))}
+            </div>
+          </>
+        )}
+
+        {colMenu && (
+          <>
+            <div className="absolute inset-0 z-[150]" onClick={() => setColMenu(null)} />
+            <div className="absolute z-[160] min-w-[210px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-1 text-xs shadow-xl" style={{ left: colMenu.x + 4, top: colMenu.y + 4 }}>
+              {[
+                { icon: <Hash className="w-3.5 h-3.5" />, label: "Thêm cột số bên phải", run: () => addCol(colMenu.key, "num") },
+                { icon: <Type className="w-3.5 h-3.5" />, label: "Thêm cột chữ bên phải", run: () => addCol(colMenu.key, "text") },
+                { icon: <Trash2 className="w-3.5 h-3.5 text-red-600" />, label: "Xoá cột (cả 3 ca)", run: () => removeCol(colMenu.key) },
+              ].map((it) => (
+                <button
+                  key={it.label}
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                  onClick={() => {
+                    setColMenu(null);
+                    it.run();
+                  }}
+                >
+                  {it.icon} {it.label}
+                </button>
+              ))}
+              <div className="mt-1 border-t border-gray-100 dark:border-gray-800 px-2 pt-1 text-[11px] text-gray-500">
+                Cột số nằm trước "Nguyên nhân khác" được trừ vào 8 giờ.
+              </div>
             </div>
           </>
         )}

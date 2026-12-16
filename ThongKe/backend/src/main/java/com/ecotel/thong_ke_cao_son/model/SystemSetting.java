@@ -24,7 +24,7 @@ public class SystemSetting {
     @Column(name = "setting_key", length = 100)
     private String key;
 
-    @Column(name = "setting_value", length = 500)
+    @Column(name = "setting_value", columnDefinition = "text") // V40: text (mẫu cột JSON)
     private String value;
 
     @Column(name = "updated_at")
