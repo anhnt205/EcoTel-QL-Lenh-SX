@@ -131,6 +131,8 @@ export interface EntryConfig {
     machineWord: string;
     /** Tải xuống / Tải lên theo file tháng "mỗi ngày một sheet" (mẫu riêng của Khoan); không có → file Excel dạng bảng như màn thường */
     monthBook?: boolean;
+    /** Đổ máy theo THÁNG: mỗi máy đủ 30/31 ngày (× ca), chọn Tháng thay cho Ngày; dòng chưa nhập số không lưu (sheetLogic.monthRows) */
+    monthDays?: boolean;
   };
   /** "Thêm mới" mở bảng NHẬP THEO THÁNG (mỗi máy một dòng / ngày, cột CA1–CA3–CỘNG) — chỉ Cơ khí cầu đường (CoKhiMonthModal) */
   monthGrid?: boolean;
@@ -261,7 +263,9 @@ export const CO_KHI_CONFIG: EntryConfig = {
     machineField: "machine",
     groupField: "machineLine",
     totals: ["hours", ...JOB_KEYS, "duyTu", "fuelIssued", "fuelUsed", "fuelNorm", "fuelNormAdj", "fuelDiff", "fuelDiffAdj"],
-    machineWord: "máy",
+    machineWord: "máy × ngày",
+    // 2026-12-16 chủ dự án: "đổ đủ ngày 30/31 ngày cho từng số máy" (như sheet "Chi tiết giờ gạt")
+    monthDays: true,
   },
   fields: [
     { key: "machineLine", label: "Dòng máy", type: "text", width: 150, defaultHidden: true, listVisible: true, deriveFrom: { field: "machine", link: "machineTypeName" } },

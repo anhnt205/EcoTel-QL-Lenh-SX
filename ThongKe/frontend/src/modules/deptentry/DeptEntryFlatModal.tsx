@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ClipboardCopy, ClipboardList, Copy, GripVertical, ListPlus, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import NoticeIcon from "@/components/common/NoticeIcon";
-import { applyCarry, allShiftRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
+import { applyCarry, allShiftRows, hasEntered, monthRows, onlyShiftRows, applySheetPaste, parseClipboardGrid, positionalLines, readSheetPaste, groupTitles, latestSheet, machineRow, missingMachines, moveRow, sheetOrders, sheetRows, totalsOf, type SheetMachine } from "./sheetLogic";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -155,8 +155,9 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
   }, [carrySpan, config.slug]);
   useEffect(() => {
     if (!hasCarry || !prior) return;
-    const next = applyCarry(config, rows, prior);
-    if (next) setRows(next);
+    // cập nhật theo bản MỚI NHẤT: hiệu ứng tính công thức cũng đặt lại bảng trong cùng nhịp — dựa vào `rows` cũ sẽ xoá mất số vừa tự
+    // tính (đã gặp 2026-12-16: gõ tồn đầu + tồn cuối, ô Tiêu thụ trống vì bị ghi đè)
+    if (applyCarry(config, rows, prior)) setRows((prev) => applyCarry(config, prev, prior) ?? prev);
   }, [hasCarry, prior, rows, config]);
   // TỰ ĐIỀN theo ô khác (EntryField.deriveFrom): chọn Vị trí → điền Nhóm kho / Tầng. Dòng có sẵn (Sửa / Sao chép / nháp mở lại) được ghi nhớ
   // trước nên không bị đè; mọi đường nhập (chọn, dán, điền cả cột, thêm dòng) đều đi qua đây vì xét theo thay đổi của ô nguồn.
@@ -169,7 +170,17 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       return;
     }
     const next = applyDerived(config, derive, derivedSeen.current, rows);
-    if (next) setRows(next);
+    if (!next) return;
+    // chỉ đè đúng các ô vừa tự điền lên bản MỚI NHẤT (hiệu ứng công thức / lấy ca trước cũng đặt lại bảng trong cùng nhịp)
+    const patch = new Map<string, DeptRow>();
+    next.forEach((r, i) => {
+      const old = rows[i];
+      if (r === old) return;
+      const p: DeptRow = {};
+      for (const k of Object.keys(r)) if (r[k] !== old[k]) p[k] = r[k];
+      patch.set(r._id, p);
+    });
+    setRows((prev) => prev.map((r) => (patch.has(r._id) ? { ...r, ...patch.get(r._id) } : r)));
   }, [rows, derive, config, ready]);
   // Ô MÁY CHỦ TÍNH (Mô hình, Tỷ trọng, Tổng m3, Tổng tấn — EntryField.computed): khi đầu vào của dòng đổi (ngày, chủng loại hàng, số xe, máy xúc,
   // khu vực xúc, số chuyến, trừ vơi) và ngừng gõ 400ms thì gọi máy chủ MỘT lần cho các dòng đổi. Dòng có sẵn (Sửa / Sao chép / nháp) được ghi nhớ
@@ -209,7 +220,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
 
   // Nháp bản nhập dở của TẠO MỚI (không áp cho Sửa / Sao chép): tự lưu khi ngừng gõ, mở lại thì hiện thanh Khôi phục / Bỏ nháp,
   // nút "Bản nháp" ở góc phải mở lại đúng biểu này; lưu thành công thì xoá nháp (lib/useDraft.tsx)
-  const isBlank = useCallback((r: DeptRow) => !r._entryId && isBlankRow(config, r), [config]);
+  const isBlank = useCallback((r: DeptRow) => !r._entryId && (isBlankRow(config, r) || (!!config.sheet?.monthDays && !hasEntered(config, r))), [config]);
   // bảng đổ sẵn máy mà chưa sửa gì thì chưa phải nháp (không ghi đè nháp cũ của người dùng)
   const prefillSig = useRef("");
   const sigOfRows = (v: DeptRow[]) => JSON.stringify(v.map(({ _id, ...rest }) => (void _id, rest)));
@@ -229,10 +240,12 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     prefilled.current = true;
     const today = new Date();
     const base = { year: String(today.getFullYear()), month: String(today.getMonth() + 1), day: String(today.getDate()) };
-    void recentEntries(config.slug)
+    void (sheet.monthDays ? Promise.resolve([] as DeptEntry[]) : recentEntries(config.slug))
       .catch(() => [] as DeptEntry[])
       .then((list) => {
-        const next = sheetRows(config, latestSheet(list), machines, base, ctx.factors);
+        const next = sheet.monthDays
+          ? monthRows(config, [], machines, today.getFullYear(), today.getMonth() + 1, [])
+          : sheetRows(config, latestSheet(list), machines, base, ctx.factors);
         setRows((prev) => {
           if (!(prev.length === 1 && isBlankRow(config, prev[0]))) return prev; // người dùng đã nhập / đã mở nháp → giữ
           prefillSig.current = sigOfRows(next);
@@ -246,8 +259,30 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     const [y, m, d] = iso.split("-").map(Number);
     if (y && m && d) setRows((prev) => prev.map((r) => ({ ...r, year: String(y), month: String(m), day: String(d) })));
   };
+  /** Bảng tháng: các ca đang có trong bảng (chưa chọn ca → rỗng). */
+  const shiftsOf = (list: DeptRow[]) => [...new Set(list.map((r) => r.shift).filter(Boolean))].sort();
+  const ymOf = (list: DeptRow[]) => {
+    const r = list.find((x) => x.year && x.month);
+    const d = new Date();
+    return { y: Number(r?.year) || d.getFullYear(), m: Number(r?.month) || d.getMonth() + 1 };
+  };
+  const setAllMonth = (ym: string) => {
+    const [y, m] = ym.split("-").map(Number);
+    if (!y || !m) return;
+    setRows((prev) => monthRows(config, prev.map((r) => (hasEntered(config, r) || r._entryId ? r : { ...r, year: String(y), month: String(m) })), machines, y, m, shiftsOf(prev)));
+  };
   const setAllShift = (v: string) => {
     if (!sheet) return setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+    if (sheet.monthDays) {
+      const { y, m } = ymOf(rows);
+      if (v === ALL_SHIFTS) return setRows((prev) => monthRows(config, prev, machines, y, m, ctx.shifts.map((o) => o.value)));
+      if (!v) return;
+      if (shiftsOf(rows).length <= 1) return setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
+      const next = monthRows(config, rows, machines, y, m, [v]);
+      const kept = next.filter((r) => r.shift !== v).length;
+      if (kept) toast.warning(`Giữ lại ${kept} dòng ca khác đã có số liệu (cuối bảng).`);
+      return setRows(next);
+    }
     if (v === ALL_SHIFTS) return setRows((prev) => allShiftRows(config, prev, ctx.shifts.map((o) => o.value), ctx.factors));
     const several = new Set(rows.map((r) => r.shift).filter(Boolean)).size > 1;
     if (!several) return setRows((prev) => prev.map((r) => ({ ...r, shift: v })));
@@ -299,6 +334,13 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
       return next;
     });
   const addMissingMachines = () => {
+    if (sheet?.monthDays) {
+      const { y, m } = ymOf(rows);
+      const next = monthRows(config, rows, machines, y, m, shiftsOf(rows));
+      const added = next.length - rows.filter((r) => !isBlankRow(config, r)).length;
+      setRows(next);
+      return void toast.success(added > 0 ? `Đã đổ đủ ${machines.length} máy × ${new Date(y, m, 0).getDate()} ngày tháng ${m}/${y} (thêm ${added} dòng).` : "Bảng đã đủ máy và ngày trong tháng.");
+    }
     const missing = missingMachines(config, rows, machines);
     if (!missing.length) return void toast.info("Bảng đã có đủ máy trong danh mục.");
     setRows((prev) => {
@@ -722,6 +764,20 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
           </div>
           {sheet && (
             <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+              {sheet.monthDays ? (
+                <label className="flex items-center gap-1.5 font-semibold">
+                  Tháng (cả bảng)
+                  <input
+                    type="month"
+                    className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2"
+                    value={(() => {
+                      const { y, m } = ymOf(rows);
+                      return `${y}-${String(m).padStart(2, "0")}`;
+                    })()}
+                    onChange={(e) => setAllMonth(e.target.value)}
+                  />
+                </label>
+              ) : (
               <label className="flex items-center gap-1.5 font-semibold">
                 Ngày (cả bảng)
                 <input
@@ -731,6 +787,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   onChange={(e) => setAllDate(e.target.value)}
                 />
               </label>
+              )}
               <label className="flex items-center gap-1.5 font-semibold">
                 Ca (cả bảng)
                 <select className="h-8 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2" value={shiftsInSheet > 1 ? (shiftsInSheet >= ctx.shifts.length && !isEdit ? ALL_SHIFTS : "") : (rows[0]?.shift ?? "")} onChange={(e) => setAllShift(e.target.value)}>
@@ -748,7 +805,11 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   Chưa khai «Hệ số định mức nhiên liệu» ở danh mục Chủng loại máy nên cột NL ĐM để trống: {noFactor.join(", ")}.
                 </NoticeIcon>
               )}
-              <span className="text-gray-500">Kéo ⠿ để đổi thứ tự; bảng ca sau giữ đúng danh sách và thứ tự này.</span>
+              <span className="text-gray-500">
+                {sheet.monthDays
+                  ? "Mỗi máy đủ các ngày trong tháng (chọn Ca hoặc Tất cả 3 ca). Dòng chưa nhập số thì không lưu."
+                  : "Kéo ⠿ để đổi thứ tự; bảng ca sau giữ đúng danh sách và thứ tự này."}
+              </span>
             </div>
           )}
           {ready && <MissingCatalogBar config={config} rows={rows} opts={ctx.opts} />}
@@ -803,13 +864,14 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                   {shownIdx.slice(win.start, win.end).map((i) => {
                     const r = rows[i];
                     const group = sheet ? (r[sheet.groupField] ?? "") : "";
-                    const newGroup = !!sheet && (i === 0 || (rows[i - 1][sheet.groupField] ?? "") !== group || rows[i - 1].shift !== r.shift);
+                    // bảng đổ đủ tháng xếp máy → ngày → ca: chỉ tách dòng tiêu đề khi đổi nhóm máy
+                    const newGroup = !!sheet && (i === 0 || (rows[i - 1][sheet.groupField] ?? "") !== group || (!sheet.monthDays && rows[i - 1].shift !== r.shift));
                     return (
                       <React.Fragment key={r._id}>
                       {newGroup && (
                         <tr className="bg-amber-50/60 dark:bg-gray-900">
                           <td colSpan={cols.length + 2} className={`${bd} px-2 py-1 font-bold`}>
-                            {shiftsInSheet > 1 && r.shift ? `Ca ${r.shift} — ` : ""}
+                            {shiftsInSheet > 1 && r.shift && !sheet?.monthDays ? `Ca ${r.shift} — ` : ""}
                             {titles?.get(group)}
                           </td>
                         </tr>

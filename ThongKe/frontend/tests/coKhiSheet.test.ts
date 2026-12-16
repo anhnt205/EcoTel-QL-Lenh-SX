@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CO_KHI_CONFIG, ENTRY_CONFIGS } from "../src/modules/deptentry/entryConfigs";
 import { coKhiMachineItems, lineName } from "../src/modules/deptentry/coKhiLogic";
 import { applyFormulas, configProblems, newRow, type DeptEntry } from "../src/modules/deptentry/entryLogic";
-import { applyCarry, carryMark, hasEntered } from "../src/modules/deptentry/sheetLogic";
+import { applyCarry, carryMark, hasEntered, monthRows } from "../src/modules/deptentry/sheetLogic";
 
 /** Số lấy từ file "GIỜ GẠT TH11-2026" sheet "Chi tiết giờ gạt" (chủ dự án gửi 2026-12-15). Toàn file đã so khớp 3.441 dòng-ca. */
 const calc = (v: Record<string, string>) => applyFormulas(CO_KHI_CONFIG, newRow(CO_KHI_CONFIG, v), undefined);
@@ -78,6 +78,22 @@ describe("Cơ khí cầu đường — lấy từ ca trước", () => {
     const typed = { ...rows[1], fuelBegin: "260" };
     expect(applyCarry(CO_KHI_CONFIG, [rows[0], typed], [])).toBeNull();
     expect(typed[carryMark("fuelBegin")]).toBe("250");
+  });
+
+  it("đổ đủ tháng: mỗi máy đủ 30/31 ngày × ca, giữ dòng đã nhập", () => {
+    const ms = [{ value: "155.12", group: "Máy gạt D155A" }, { value: "D8R.2", group: "Máy gạt CAT D8" }];
+    const empty = monthRows(CO_KHI_CONFIG, [], ms, 2026, 11, []);
+    expect(empty).toHaveLength(60);
+    expect(empty.slice(0, 2).map((r) => [r.machine, r.day, r.shift])).toEqual([["155.12", "1", ""], ["155.12", "2", ""]]);
+    expect(empty[30].machine).toBe("D8R.2");
+    const typed = { ...empty[4], hours: "7" }; // 155.12 ngày 5, chưa chọn ca
+    const other = row({ machine: "155.12", month: "10", day: "31", shift: "3", hours: "5" });
+    const all = monthRows(CO_KHI_CONFIG, [typed, ...empty.slice(5), other], ms, 2026, 11, ["1", "2", "3"]);
+    expect(all).toHaveLength(181);
+    expect(all[12]).toMatchObject({ machine: "155.12", day: "5", shift: "1", hours: "7" });
+    expect(all[13]).toMatchObject({ day: "5", shift: "2" });
+    expect(all[180]).toBe(other);
+    expect(monthRows(CO_KHI_CONFIG, [], ms, 2026, 12, ["1"])).toHaveLength(62);
   });
 
   it("ô lấy từ ca trước không làm dòng thành 'đã nhập'", () => {

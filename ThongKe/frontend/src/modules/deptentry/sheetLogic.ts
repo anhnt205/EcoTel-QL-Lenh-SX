@@ -132,6 +132,37 @@ export function allShiftRows(config: EntryConfig, rows: DeptRow[], shifts: strin
 }
 
 /**
+ * ĐỔ ĐỦ THÁNG (sheet.monthDays — Cơ khí cầu đường, 2026-12-16, chủ dự án: "đổ đủ ngày 30/31 ngày cho từng số máy"): mỗi máy đủ
+ * mọi ngày của tháng, mỗi ngày đủ các ca `shifts` (rỗng = một dòng chưa chọn ca), xếp máy → ngày → ca như file Excel. Dòng đang có
+ * (cùng máy / ngày / ca) giữ nguyên số; dòng chưa có ca nhận ca đầu. Dòng đã nhập số nhưng nằm ngoài khung (tháng khác, ca khác, máy
+ * ngoài danh mục) giữ ở cuối bảng — không mất số.
+ */
+export function monthRows(config: EntryConfig, rows: DeptRow[], machines: SheetMachine[], year: number, month: number, shifts: string[]): DeptRow[] {
+  const s = config.sheet!;
+  const days = new Date(year, month, 0).getDate();
+  const slots = shifts.length ? shifts : [""];
+  const key = (code: string, day: string | number, shift: string) => `${code}|${Number(day) || 0}|${shift}`;
+  const have = new Map<string, DeptRow>();
+  const extra: DeptRow[] = [];
+  const inMonth = (r: DeptRow) => Number(r.year) === year && Number(r.month) === month;
+  for (const r0 of rows) {
+    if (isBlankRow(config, r0)) continue;
+    const r = r0.shift || !shifts.length ? r0 : { ...r0, shift: shifts[0] };
+    const code = machineCode(r[s.machineField] ?? "");
+    const k = key(code, r.day, r.shift ?? "");
+    const fits = inMonth(r) && slots.includes(r.shift ?? "") && Number(r.day) >= 1 && Number(r.day) <= days && !have.has(k);
+    if (fits && machines.some((m) => machineCode(m.value) === code)) have.set(k, r);
+    else if (r._entryId || hasEntered(config, r)) extra.push(r);
+  }
+  const out: DeptRow[] = [];
+  for (const m of machines)
+    for (let day = 1; day <= days; day++)
+      for (const shift of slots)
+        out.push(have.get(key(machineCode(m.value), day, shift)) ?? machineRow(config, m, { year: String(year), month: String(month), day: String(day), shift }));
+  return [...out, ...extra];
+}
+
+/**
  * Đang nhiều ca mà chọn lại MỘT ca: bỏ dòng ca khác chưa nhập gì; dòng đã nhập số giữ nguyên ca của nó (không đè, không mất).
  */
 export function onlyShiftRows(config: EntryConfig, rows: DeptRow[], shift: string, factors?: Map<string, number>): DeptRow[] {
@@ -166,6 +197,12 @@ export function applyCarry(config: EntryConfig, rows: DeptRow[], prior: DeptEntr
     (saved.get(m) ?? saved.set(m, []).get(m)!).push({ stamp: st, e });
   }
   for (const list of saved.values()) list.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : b.e.id - a.e.id));
+  // dòng trong bảng theo máy — bảng đổ đủ tháng có ~3.000 dòng, chỉ dò các dòng cùng máy
+  const byMachine = new Map<string, DeptRow[]>();
+  for (const o of rows) {
+    const m = mkey(o[s.machineField]);
+    if (m) (byMachine.get(m) ?? byMachine.set(m, []).get(m)!).push(o);
+  }
   let changed = false;
   const out = rows.map((r) => {
     const st = rowStamp(r);
@@ -179,7 +216,7 @@ export function applyCarry(config: EntryConfig, rows: DeptRow[], prior: DeptEntr
       if (cur && !auto) continue; // người dùng đã gõ → giữ
       let src: string | undefined;
       let best = "";
-      for (const o of rows) {
+      for (const o of byMachine.get(m) ?? []) {
         const os = rowStamp(o);
         if (o === r || mkey(o[s.machineField]) !== m || !os || os >= st || os <= best || !text(o[f.carry!])) continue;
         best = os;
