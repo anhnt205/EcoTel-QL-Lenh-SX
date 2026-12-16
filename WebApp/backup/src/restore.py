@@ -134,7 +134,7 @@ if __name__ == "__main__":
         
         # Restore from the backup
         if len(sys.argv) > 1 and sys.argv[1] == "--local":
-            # (2026-12-06) bản MỚI NHẤT trên server (sao lưu 30 phút/lần, chỉ giữ 1 bản; S3 chỉ 1 bản/ngày)
+            # (2026-12-06) bản MỚI NHẤT trên server (sao lưu 2 giờ/lần (từ 2026-12-16), chỉ giữ 1 bản; S3 chỉ 1 bản/ngày)
             import json
             info = json.load(open("/app/backup/dump/latest.json"))
             restore_local(os.path.join("/app/backup/dump", info["file"]), info.get("sha256"))
