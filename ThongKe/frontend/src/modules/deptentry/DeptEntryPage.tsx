@@ -34,6 +34,7 @@ import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProduc
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
 import { KhoanDayModal } from "./KhoanDayModal";
+import { CoKhiMonthModal } from "./CoKhiMonthModal";
 import { DaySheetView } from "./DaySheetView";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
@@ -202,9 +203,10 @@ const DeptEntryBody: React.FC<{
   const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current, config: listConfig });
   // bảng ca nhiều ca / ngày (Khoan): trang mặc định XEM THEO TỪNG NGÀY (chủ dự án: "ở bảng view thì bạn hiện dạng danh sách cho từng ngày")
   const [byDay, setByDay] = useState(!!config.sheet?.allShifts);
+  const [monthOpen, setMonthOpen] = useState<{ ym?: string; machine?: string; day?: number } | null>(null);
   const [dayOpen, setDayOpen] = useState<{ date?: string; machine?: string } | null>(null);
   /** biểu Tạo mới của tab đang xem: bảng ngày (Khoan năng suất) / biểu thường */
-  const openAdd = () => (config.dayGrid ? setDayOpen({}) : openModal("add"));
+  const openAdd = () => (config.monthModal ? setMonthOpen({}) : config.dayGrid ? setDayOpen({}) : openModal("add"));
   const handleAddNew = openAdd;
   // nút "Bản nháp" (góc phải) → mở lại biểu Tạo mới đang nhập dở của tab này
   useDraftResume((k) => k === draftKeyOf(config.storeKey ?? config.slug), () => openModal("add"));
@@ -235,6 +237,13 @@ const DeptEntryBody: React.FC<{
     }
   };
   /** bảng ngày (Khoan năng suất): Chỉnh sửa / Sao chép mở bảng của ngày sớm nhất trong các dòng tick, tới máy đó */
+  /** bảng tháng (Cơ khí): Chỉnh sửa / Sao chép mở bảng tháng của dòng tick sớm nhất, tới máy / ngày đó — sửa thẳng trên bảng */
+  const openMonthOf = (list: DeptEntry[]) => {
+    const first = [...list].sort((a, b) => (a.reportDate < b.reportDate ? -1 : 1))[0];
+    const months = new Set(list.map((e) => e.reportDate.slice(0, 7)));
+    if (months.size > 1) toast.info(`Các dòng đã chọn thuộc ${months.size} tháng — mở tháng ${first.reportDate.slice(5, 7)}/${first.reportDate.slice(0, 4)} trước.`);
+    setMonthOpen({ ym: first.reportDate.slice(0, 7), machine: String(first.data?.machine ?? "") || undefined, day: Number(first.reportDate.slice(8, 10)) });
+  };
   const openDayOf = (list: DeptEntry[]) => {
     const first = [...list].sort((a, b) => (a.reportDate < b.reportDate ? -1 : 1))[0];
     const days = new Set(list.map((e) => e.reportDate.slice(0, 10)));
@@ -244,13 +253,15 @@ const DeptEntryBody: React.FC<{
   const handleEdit = async () => {
     const list = await loadSelected();
     if (!list?.length) return;
-    if (config.dayGrid) openDayOf(list);
+    if (config.monthModal) openMonthOf(list);
+    else if (config.dayGrid) openDayOf(list);
     else openModal("edit", list);
   };
   const handleCopy = async () => {
     const list = await loadSelected();
     if (!list?.length) return;
-    if (config.dayGrid) openDayOf(list);
+    if (config.monthModal) openMonthOf(list);
+    else if (config.dayGrid) openDayOf(list);
     else openModal("add", list);
   };
 
@@ -475,6 +486,9 @@ const DeptEntryBody: React.FC<{
       </>
       )}
 
+      {monthOpen && (
+        <CoKhiMonthModal config={config} initialMonth={monthOpen.ym} focusMachine={monthOpen.machine} focusDay={monthOpen.day} onClose={() => setMonthOpen(null)} onSuccess={() => void qc.invalidateQueries({ queryKey: ["deptEntries", config.slug] })} />
+      )}
       {dayOpen && (
         <KhoanDayModal config={config} initialDate={dayOpen.date} focusMachine={dayOpen.machine} onClose={() => setDayOpen(null)} onSuccess={() => void grid.query.refetch()} />
       )}

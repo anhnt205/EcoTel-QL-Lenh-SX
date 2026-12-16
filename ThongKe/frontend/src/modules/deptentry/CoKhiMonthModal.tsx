@@ -14,7 +14,7 @@ import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./e
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
 import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, newJobCol, type JobCol } from "./coKhiLogic";
-import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
+import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, tickOf, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
  * Cơ khí cầu đường — bảng NHẬP THEO THÁNG (2026-12-16, chủ dự án liệt kê cột theo sheet "Chi tiết giờ gạt"): mỗi máy 30/31 dòng ngày +
@@ -48,45 +48,52 @@ function shiftCols(id: string, group: string, get: (c: ShiftCalc) => number | nu
       id: `${id}${s}`,
       group,
       job,
-      label: `Ca ${s}`,
+      label: `CA${s}`,
       w,
       input: input ? { key: input, shift: s, scope: "shift" as const } : undefined,
       value: (d: DayCalc) => get(d.shifts[s]),
     })),
-    { id: `${id}S`, group, job, label: "Cộng", w: w + 4, sumCol: true, value: (d: DayCalc) => d.sum[sumKey] ?? null, total: (t: Sums) => t.sum[sumKey] ?? null },
+    { id: `${id}S`, group, job, label: "CỘNG", w: w + 4, sumCol: true, value: (d: DayCalc) => d.sum[sumKey] ?? null, total: (t: Sums) => t.sum[sumKey] ?? null },
   ];
 }
 
-/** Cột của bảng, đúng thứ tự chủ dự án liệt kê. Cột tên máy, ngày vẽ riêng. */
+/** Cột ô tick CA HĐ (dán số 1 = tick) */
+export const TICK_KEY = "caHd";
+
+/**
+ * Cột của bảng, đúng thứ tự + tiêu đề như file "Chi tiết giờ hoạt động máy gạt" (ảnh chủ dự án gửi 2026-12-16: TÊN MÁY | HỆ SỐ LOẠI |
+ * NGÀY HĐ | CA HĐ CA1 CA2 CA3 CỘNG | LŨY KẾ | Giờ … | Khai thác 1 … | TỔNG GIỜ HĐ | PV đơn vị | NL TỒN ĐẦU | NHIÊN LIỆU LĨNH | …).
+ */
 function buildCols(jobs: readonly JobCol[]): Col[] {
   return [
-    { id: "name", label: "Số máy", w: 86 },
-    { id: "k", label: "Hệ số loại", w: 52, input: { key: "kFactor", scope: "day" }, value: (d) => (d.kTyped ? d.kFactor : null), hint: (d) => (d.kTyped ? null : d.kFactor) },
-    { id: "day", label: "Ngày HĐ", w: 40 },
-    ...shiftCols("ca", "Ca hoạt động", (c) => c.caHd, "caHd"),
+    { id: "name", label: "TÊN MÁY", w: 86 },
+    { id: "k", label: "HỆ SỐ LOẠI", w: 52, input: { key: "kFactor", scope: "day" }, value: (d) => (d.kTyped ? d.kFactor : null), hint: (d) => (d.kTyped ? null : d.kFactor) },
+    { id: "day", label: "NGÀY HĐ", w: 40 },
+    ...shiftCols("ca", "CA HĐ", (c) => c.caHd, "caHd", TICK_KEY, 38),
+    { id: "cum", label: "LŨY KẾ", w: 44, value: (d) => d.caCum, total: (t) => t.sum.caHd ?? null },
     ...shiftCols("h", "Giờ", (c) => c.hours, "hours", "hours"),
     ...jobs.flatMap((j) => shiftCols(`j_${j.key}_`, j.key, (c) => c.jobs[j.key] ?? null, j.key, j.key, W, j)),
-    ...shiftCols("dt", `${DUY_TU_LABEL} (tự tính)`, (c) => c.duyTu, "duyTu"),
-    ...shiftCols("tg", "Tổng giờ hoạt động", (c) => c.total, "total"),
+    ...shiftCols("dt", DUY_TU_LABEL, (c) => c.duyTu, "duyTu"),
+    { id: "tg", label: "TỔNG GIỜ HĐ", w: 56, sumCol: true, value: (d) => d.sum.total ?? null, total: (t) => t.sum.total ?? null },
     ...shiftCols("pv", "PV đơn vị khác", (c) => c.pv, "pv", "pvOther", 50),
     ...SHIFTS.map((s) => ({
       id: `b${s}`,
-      group: "NL tồn đầu",
-      label: `Ca ${s}`,
+      group: "NL TỒN ĐẦU",
+      label: `CA${s}`,
       w: 56,
       input: s === "1" ? { key: "fuelBegin", shift: "1", scope: "begin" as const } : undefined,
       value: (d: DayCalc) => (s === "1" && d.day === 1 ? (d.beginTyped ? d.shifts["1"].begin : null) : d.shifts[s].begin),
       hint: s === "1" ? (d: DayCalc) => (d.beginTyped ? null : d.shifts["1"].begin) : undefined,
     })),
-    ...shiftCols("li", "NL lĩnh", (c) => c.issued, "issued", "fuelIssued", 56),
-    ...shiftCols("dm", "NL định mức", (c) => c.norm, "norm", undefined, 58),
-    { id: "co", label: "Hệ số công ty điều chỉnh", w: 60, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
-    { id: "dmhs", label: "NLĐM × HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
-    ...shiftCols("tt", "Nhiên liệu tiêu thụ", (c) => c.used, "used", undefined, 56),
+    ...shiftCols("li", "NHIÊN LIỆU LĨNH", (c) => c.issued, "issued", "fuelIssued", 56),
+    ...shiftCols("dm", "NHIÊN LIỆU ĐỊNH MỨC", (c) => c.norm, "norm", undefined, 58),
+    { id: "co", label: "Hệ số cty điều chỉnh", w: 60, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
+    { id: "dmhs", label: "NHIÊN LIỆU ĐM × HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
+    ...shiftCols("tt", "NHIÊN LIỆU TIÊU THỤ", (c) => c.used, "used", undefined, 56),
     ...SHIFTS.map((s) => ({
       id: `e${s}`,
-      group: "NL tồn cuối",
-      label: `Ca ${s}`,
+      group: "NL TỒN CUỐI",
+      label: `CA${s}`,
       w: 58,
       input: { key: "fuelEnd", shift: s, scope: "shift" as const },
       value: (d: DayCalc) => (d.shifts[s].endTyped ? d.shifts[s].end : null),
@@ -428,6 +435,25 @@ export function CoKhiMonthModal({
         if (editable) {
           const key = cellKeyOf(c, d.day);
           const raw = cells[m]?.[key] ?? "";
+          if (c.input!.key === TICK_KEY) {
+            // CA HĐ: ô tick (chưa tick mà ca có giờ thì tự coi là có làm — tick mờ); dán số 1 = tick, 0 = bỏ
+            const on = d.shifts[c.input!.shift as "1" | "2" | "3"].caHd === 1;
+            const auto = on && tickOf(raw) === null;
+            return (
+              <td key={c.id} className={`${bd} p-0 text-center`}>
+                <input
+                  type="checkbox"
+                  data-ci={ci}
+                  className={`h-4 w-4 align-middle accent-blue-600 cursor-pointer ${auto ? "opacity-40" : ""}`}
+                  checked={on}
+                  title={auto ? "Tự tick vì ca có giờ — bấm để bỏ" : undefined}
+                  onChange={(e) => setCell(m, key, e.target.checked ? "1" : "0")}
+                  onKeyDown={(e) => onKey(e, ri, ci)}
+                  onPaste={(e) => onPaste(e, ri, c)}
+                />
+              </td>
+            );
+          }
           const text = c.input!.scope === "text";
           const bad = !text && raw.trim() !== "" && raw.trim() !== "-" && parseNumber(raw) === null;
           return (
@@ -435,7 +461,7 @@ export function CoKhiMonthModal({
               <input
                 data-ci={ci}
                 inputMode={text ? undefined : "decimal"}
-                className={`w-full h-7 px-1 ${text ? "text-left" : "text-right"} text-xs bg-transparent outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
+                className={`block w-[calc(100%-4px)] m-0.5 h-6 px-1 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 ${text ? "text-left" : "text-right"} text-xs outline-none focus:bg-yellow-50 dark:focus:bg-yellow-950 focus:ring-1 focus:ring-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
                 value={raw}
                 placeholder={c.hint ? fmt(c.hint(d), true) : ""}
                 title={c.hint && !raw ? "Tự lấy từ ngày / ca trước — gõ số khác nếu thay đổi" : undefined}
@@ -485,9 +511,9 @@ export function CoKhiMonthModal({
               <CalendarDays className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold">Nhập liệu Cơ khí cầu đường — tháng {month}/{year}</DialogTitle>
+              <DialogTitle className="text-base font-bold">CHI TIẾT GIỜ HOẠT ĐỘNG MÁY GẠT — THÁNG {month}/{year}</DialogTitle>
               <p className="text-xs text-gray-500">
-                Mỗi máy một dòng / ngày (tự đổ đủ {days} ngày). Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Ô nền xám / xanh là ô tự tính.
+                Đơn vị: Cơ khí cầu đường. Mỗi máy một dòng / ngày (tự đổ đủ {days} ngày). CA HĐ: tick ca có làm (dán số 1 = tick). Ô chữ mờ là số tự lấy từ ngày / ca trước — chỉ gõ khi khác. Ô nền xám / xanh là ô tự tính.
               </p>
             </div>
           </div>

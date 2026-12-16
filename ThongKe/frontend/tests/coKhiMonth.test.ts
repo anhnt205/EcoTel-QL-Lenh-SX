@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays } from "../src/modules/deptentry/coKhiMonth";
+import { calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, tickOf } from "../src/modules/deptentry/coKhiMonth";
 import { MAX_DATA_KEYS, jobColsOf, jobColsOfEntries, type JobCol } from "../src/modules/deptentry/coKhiLogic";
 import { CO_KHI_CONFIG, KHOAN_CONFIG, jobLabelData, withJobCols } from "../src/modules/deptentry/entryConfigs";
 import { applyFormulas, configProblems, type DeptEntry } from "../src/modules/deptentry/entryLogic";
@@ -36,7 +36,7 @@ describe("Cơ khí — bảng tháng", () => {
     const calc = calcMachine("155.12", 30, { [shiftKey(2, "1", "hours")]: "0", [shiftKey(2, "2", "hours")]: "5", [shiftKey(2, "2", "fuelEnd")]: "400" }, prior, JOBS);
     expect(shiftData("155.12", "Máy gạt D155A", calc[1], "1", JOBS)).toBeNull();
     expect(shiftData("155.12", "Máy gạt D155A", calc[1], "2", JOBS)).toEqual({
-      machine: "155.12", machineLine: "Máy gạt D155A", kFactor: 1.06, hours: 5, duyTu: 5, hoursTotal: 5, fuelBegin: 440, fuelEnd: 400, fuelUsed: 40,
+      machine: "155.12", machineLine: "Máy gạt D155A", kFactor: 1.06, caHd: 1, hours: 5, duyTu: 5, hoursTotal: 5, fuelBegin: 440, fuelEnd: 400, fuelUsed: 40,
       fuelNorm: 90.1, coFactor: 1, fuelNormAdj: 90.1, fuelDiff: -50.1, fuelDiffAdj: -50.1,
     });
     expect(sumDays(calc).lastEnd).toBe(400);
@@ -128,5 +128,28 @@ describe("Cơ khí — cột thêm ở bảng danh sách / Excel", () => {
     // duy tu = 8 − 3 − 2 = 3; ĐM = (3×18 + 2×17 + 3×17) × 1,06 = 147,34
     expect(out).toMatchObject({ duyTu: "3", hoursTotal: "8", fuelNorm: "147.34" });
     expect(jobLabelData(cfg, { kt1: 3, cv_b2: 2, kt2: null })).toEqual({ lbl_cv_b2: "Gạt bãi chứa" });
+  });
+});
+
+describe("Cơ khí — CA HĐ tick (2026-12-16: \"cột Ca tách thành Ca 1, Ca 2, Ca 3 để người dùng tick, paste số 1 = tick\")", () => {
+  const JOBS = jobColsOf({}, []);
+  it("dán 1 = tick, 0 = bỏ, trống = theo giờ; CỘNG + LŨY KẾ đếm ca", () => {
+    expect([tickOf("1"), tickOf("x"), tickOf(" 0 "), tickOf(""), tickOf(undefined)]).toEqual([true, true, false, null, null]);
+    const cells = {
+      [shiftKey(1, "1", "caHd")]: "1",
+      [shiftKey(1, "2", "hours")]: "3", // không tick nhưng có giờ → tự tính có làm
+      [shiftKey(2, "3", "caHd")]: "1",
+      [shiftKey(2, "1", "hours")]: "2",
+      [shiftKey(2, "1", "caHd")]: "0", // bỏ tick dù có giờ
+    };
+    const calc = calcMachine("155.12", 3, cells, undefined, JOBS);
+    expect(calc.map((d) => [d.shifts["1"].caHd, d.shifts["2"].caHd, d.shifts["3"].caHd, d.sum.caHd, d.caCum])).toEqual([
+      [1, 1, 0, 2, 2],
+      [0, 0, 1, 1, 3],
+      [0, 0, 0, 0, 3],
+    ]);
+    // ca chỉ tick (chưa có giờ) vẫn lưu bản ghi Ca HĐ
+    expect(shiftData("155.12", "Máy gạt D155A", calc[1], "3", JOBS)).toEqual({ machine: "155.12", machineLine: "Máy gạt D155A", caHd: 1 });
+    expect(shiftData("155.12", "Máy gạt D155A", calc[2], "1", JOBS)).toBeNull();
   });
 });

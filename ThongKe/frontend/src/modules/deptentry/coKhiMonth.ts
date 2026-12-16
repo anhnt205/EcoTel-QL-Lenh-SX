@@ -70,6 +70,8 @@ export interface DayCalc {
   coTyped: boolean;
   /** tồn đầu ngày 1 CA1 gõ tay */
   beginTyped: boolean;
+  /** LŨY KẾ: số ca hoạt động cộng dồn từ đầu tháng tới ngày này */
+  caCum: number;
   note: string;
   shifts: Record<Shift, ShiftCalc>;
   /** cột CỘNG của các đại lượng theo ca (khoá: caHd, hours, khoá cột việc, duyTu, total, pv, issued, norm, used) */
@@ -82,6 +84,12 @@ export interface DayCalc {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const add = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : r2(a + b));
 const num = (cells: MonthCells, key: string) => parseNumber(cells[key] ?? "");
+/** Ô tick CA HĐ: "1" / x / ✓ = có làm; "0" = không; trống = tự theo giờ (ca có giờ > 0). Dán số 1 từ file = tick. */
+export const tickOf = (v: string | undefined): boolean | null => {
+  const t = (v ?? "").trim().toLowerCase();
+  if (!t) return null;
+  return !["0", "-", "false", "không", "khong", "no"].includes(t);
+};
 const BASE_SUMS = ["caHd", "hours", DUY_TU_KEY, "total", "pv", "issued", "norm", "used"];
 export const sumKeysOf = (jobs: readonly JobCol[]) => [...BASE_SUMS, ...jobs.map((j) => j.key)];
 
@@ -92,6 +100,7 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
   let k = prior?.kFactor ?? null;
   let co = prior?.coFactor ?? null;
   let prevEnd = prior?.fuelEnd ?? null;
+  let cum = 0;
   for (let day = 1; day <= days; day++) {
     const kIn = num(cells, dayKey(day, "kFactor"));
     const coIn = num(cells, dayKey(day, "coFactor"));
@@ -118,16 +127,18 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
       // chưa biết tồn đầu, không lĩnh (máy mới vào bảng) → chưa tính được tiêu thụ (trước đây ra số âm = −tồn cuối)
       const used = end === null || (begin === null && issued === null) ? null : r2((begin ?? 0) + (issued ?? 0) - end);
       const norm = fuelNormParts(machine, k, [...jobs.map((j) => [j.bucket, jobVals[j.key]] as const), ["duyTu", duyTu] as const]);
-      const caHd = hours !== null && hours > 0 ? 1 : 0;
+      const tick = tickOf(cells[shiftKey(day, s, "caHd")]);
+      const caHd = (tick ?? (hours !== null && hours > 0)) ? 1 : 0;
       // số 0 (file Excel ghi 0 ở ca không làm) và tồn cuối trùng tồn đầu + lĩnh không tạo bản ghi
       const nz = (v: number | null) => v !== null && v !== 0;
       const has =
-        nz(hours) || jobs.some((j) => nz(jobVals[j.key])) || nz(pv) || nz(issued) || (endIn !== null && endIn !== autoEnd) || (s === "1" && (beginIn !== null || note !== ""));
+        tick === true || nz(hours) || jobs.some((j) => nz(jobVals[j.key])) || nz(pv) || nz(issued) || (endIn !== null && endIn !== autoEnd) || (s === "1" && (beginIn !== null || note !== ""));
       shifts[s] = { caHd, hours, jobs: jobVals, duyTu, total, pv, begin, issued, end, endTyped: endIn !== null, used, norm, has };
       prevEnd = end;
       const vals: Record<string, number | null> = { caHd, hours, ...jobVals, [DUY_TU_KEY]: duyTu, total, pv, issued, norm, used: has ? used : null };
       for (const key of sumKeys) sum[key] = add(sum[key], vals[key]);
     }
+    cum += sum.caHd ?? 0;
     const normAdj = sum.norm === null ? null : r2(sum.norm * (co ?? 1));
     const any = sum.used !== null || sum.norm !== null;
     out.push({
@@ -137,6 +148,7 @@ export function calcMachine(machine: string, days: number, cells: MonthCells, pr
       coFactor: co,
       coTyped: coIn !== null,
       beginTyped: beginIn !== null,
+      caCum: cum,
       note,
       shifts,
       sum,
@@ -186,6 +198,7 @@ export function shiftData(machine: string, machineLine: string, d: DayCalc, s: S
     machine,
     machineLine,
     kFactor: d.kFactor,
+    caHd: c.caHd ? 1 : null,
     hours: c.hours,
     ...c.jobs,
     [DUY_TU_KEY]: c.duyTu,
@@ -249,7 +262,7 @@ export function loadMonth(ym: string, days: number, list: DeptEntry[]): Loaded {
     entries.set(`${machine}|${day}|${s}`, e);
     const c = (cells[machine] ??= {});
     for (const key of Object.keys(d)) {
-      if (!(key === "hours" || key === "fuelIssued" || key === "fuelEnd" || key === "pvOther" || isJobKey(key))) continue;
+      if (!(key === "caHd" || key === "hours" || key === "fuelIssued" || key === "fuelEnd" || key === "pvOther" || isJobKey(key))) continue;
       const v = n0(d[key]);
       if (v !== null) c[shiftKey(day, s, key)] = String(v);
     }
