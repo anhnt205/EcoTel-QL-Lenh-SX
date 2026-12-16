@@ -92,16 +92,34 @@ export function coKhiMachineItems(all: { id?: number; code?: string | null; depa
 type Num = (key: string) => number | null;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Giờ duy tu = Giờ HĐ − các công việc khác; chưa có Giờ HĐ → trống. */
-export function duyTuOf(num: Num): number | null {
+/** Khoá cột giờ của một dòng: cột có sẵn + cột thêm (`dv_*` / `cv_*`) đang có trong dòng. */
+const jobKeysOfRow = (row?: Record<string, unknown>): string[] => [...JOB_KEYS, ...Object.keys(row ?? {}).filter((k) => /^(dv|cv)_[a-z0-9]+$/.test(k))];
+/** Nhóm định mức của một khoá cột giờ: cột có sẵn theo bảng BUCKET, cột đơn vị thêm như xúc, cột công việc thêm như duy tu. */
+export const bucketOf = (key: string): Bucket => (BUCKET as Record<string, Bucket>)[key] ?? (key.startsWith("dv_") ? "xuc" : "duyTu");
+
+/** Giờ duy tu = Giờ HĐ − các công việc khác (kể cả cột thêm có trong `row`); chưa có Giờ HĐ → trống. */
+export function duyTuOf(num: Num, row?: Record<string, unknown>): number | null {
   const h = num("hours");
   if (h === null) return null;
-  return r2(JOB_KEYS.reduce((s, k) => s - (num(k) ?? 0), h));
+  return r2(jobKeysOfRow(row).reduce((s, k) => s - (num(k) ?? 0), h));
 }
 
 /** NL định mức (lít) của một dòng theo dòng máy × K. Không biết dòng máy / chưa có K / chưa có giờ nào → trống. */
-export function fuelNormOf(machine: string, num: Num): number | null {
-  return fuelNormParts(machine, num("kFactor"), ([...JOB_KEYS, DUY_TU_KEY] as const).map((key) => [BUCKET[key], num(key)] as const));
+export function fuelNormOf(machine: string, num: Num, row?: Record<string, unknown>): number | null {
+  return fuelNormParts(machine, num("kFactor"), [...jobKeysOfRow(row), DUY_TU_KEY].map((key) => [bucketOf(key), num(key)] as const));
+}
+
+/** Tổng giờ hoạt động = cộng mọi cột giờ (kể cả duy tu); chưa có giờ nào → trống. */
+export function hoursTotalOf(num: Num, row?: Record<string, unknown>): number | null {
+  let any = false;
+  let sum = 0;
+  for (const k of [...jobKeysOfRow(row), DUY_TU_KEY]) {
+    const v = k === DUY_TU_KEY ? duyTuOf(num, row) : num(k);
+    if (v === null) continue;
+    any = true;
+    sum += v;
+  }
+  return any ? r2(sum) : null;
 }
 
 /** Như fuelNormOf nhưng nhận thẳng danh sách (nhóm định mức, số giờ) — dùng cho bảng tháng có cột thêm tuỳ ý. */
@@ -122,7 +140,8 @@ export function fuelNormParts(machine: string, k: number | null, parts: readonly
 // để động để người dùng có thể thêm đơn vị khác"; "Phòng chống mưa bão, Sửa chữa, Di chuyển, … thay vì dạng chọn thì để dạng gõ
 // text và có thể thêm tuỳ ý"). Cột đơn vị: tiêu đề chọn từ danh mục Đơn vị (lưu MÃ đơn vị). Cột công việc: tiêu đề gõ tự do.
 // Cột có sẵn giữ khoá cũ (kt1… dvKhac) để định mức đúng nhóm như file; cột thêm: đơn vị `dv_*` tính định mức như xúc / khai thác,
-// công việc `cv_*` tính như duy tu (17 lít/giờ với D155A / D8). Tên cột lưu kèm mỗi bản ghi ở `data.cols` ({khoá: tên}).
+// công việc `cv_*` tính như duy tu (17 lít/giờ với D155A / D8). Tên cột lưu kèm mỗi bản ghi ở khoá `lbl_<khoá cột>` (chỉ cột thêm
+// và cột có sẵn đã đổi tên) — máy chủ chỉ nhận giá trị chữ / số, không nhận đối tượng lồng (DeptEntryValidator).
 
 export interface JobCol {
   key: string;
@@ -154,6 +173,56 @@ const PRESET_COLS = [...UNIT_PRESETS, ...WORK_PRESETS];
 
 /** khoá là cột giờ theo đơn vị / công việc (có sẵn hoặc thêm) */
 export const isJobKey = (key: string) => PRESET_COLS.some((c) => c.key === key) || /^(dv|cv)_[a-z0-9]+$/.test(key);
+/** tên mặc định của cột có sẵn (không phải cột có sẵn → undefined) */
+export const presetLabel = (key: string) => PRESET_COLS.find((c) => c.key === key)?.label;
+
+/** Khoá lưu tên cột trong data: `lbl_<khoá cột>`. */
+export const LABEL_PREFIX = "lbl_";
+export const labelKey = (key: string) => `${LABEL_PREFIX}${key}`;
+/** Máy chủ nhận tối đa 60 khoá trong data mỗi bản ghi (DeptEntryValidator.MAX_KEYS). */
+export const MAX_DATA_KEYS = 60;
+
+/** Tên cột cần lưu kèm bản ghi: cột thêm luôn lưu, cột có sẵn chỉ lưu khi đã đổi khác tên mặc định. */
+export const labelToStore = (key: string, label: string): string | null => {
+  const t = label.trim();
+  if (!t) return null;
+  return presetLabel(key) === t ? null : t;
+};
+
+/** Tên cột đã lưu trong MỘT bản ghi ({khoá cột: tên}); đọc cả dạng cũ `cols` (đối tượng) nếu có. */
+export function storedLabelsOf(data: Record<string, unknown> | null | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!data) return out;
+  const cols = data.cols;
+  if (cols && typeof cols === "object") for (const [k, v] of Object.entries(cols as Record<string, unknown>)) if (typeof v === "string" && v.trim()) out[k] = v.trim();
+  for (const [k, v] of Object.entries(data)) if (k.startsWith(LABEL_PREFIX) && typeof v === "string" && v.trim()) out[k.slice(LABEL_PREFIX.length)] = v.trim();
+  return out;
+}
+
+/**
+ * Tên cột cho BẢNG DANH SÁCH / FILE EXCEL từ nhiều bản ghi: mỗi khoá lấy tên gặp nhiều nhất (cột có sẵn chưa đổi tên tính là tên
+ * mặc định), cùng danh sách khoá cột thêm đã có số liệu theo thứ tự gặp.
+ */
+export function jobColsOfEntries(datas: readonly (Record<string, unknown> | null | undefined)[]): JobCol[] {
+  const votes = new Map<string, Map<string, number>>();
+  const keys: string[] = [];
+  for (const d of datas) {
+    if (!d) continue;
+    const stored = storedLabelsOf(d);
+    for (const [k, v] of Object.entries(d)) {
+      if (!isJobKey(k) || v === null || v === undefined || v === "") continue;
+      keys.push(k);
+      const label = stored[k] ?? presetLabel(k) ?? "";
+      if (!label) continue;
+      const m = votes.get(k) ?? new Map<string, number>();
+      m.set(label, (m.get(label) ?? 0) + 1);
+      votes.set(k, m);
+    }
+  }
+  const labels: Record<string, string> = {};
+  for (const [k, m] of votes) labels[k] = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  return jobColsOf(labels, keys);
+}
 
 /** Cột thêm mới (khoá ngẫu nhiên ngắn, không trùng `taken`). */
 export function newJobCol(kind: "unit" | "work", label: string, taken: readonly string[]): JobCol {

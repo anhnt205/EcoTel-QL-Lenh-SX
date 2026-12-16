@@ -27,7 +27,8 @@ import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader"
 import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
 import { fetchShifts } from "@/modules/dataentry/services/masterDataService";
 import { useDebouncedValue, useServerGrid, type GridBase } from "@/modules/dataentry/shared/serverGrid";
-import { ENTRY_TYPE_KEY, variantConfigOf, type EntryConfig } from "./entryConfigs";
+import { ENTRY_TYPE_KEY, variantConfigOf, withJobCols, type EntryConfig } from "./entryConfigs";
+import { jobColsOfEntries } from "./coKhiLogic";
 import { DeptEntryTable } from "./DeptEntryTable";
 import { MonthExportDialog } from "./MonthExportDialog";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
@@ -185,6 +186,12 @@ const DeptEntryBody: React.FC<{
     fixedFilters: config.variantLabel ? { [ENTRY_TYPE_KEY]: [config.variantLabel] } : undefined,
   });
   const rows = grid.data?.rows ?? EMPTY;
+  // Cơ khí cầu đường (bảng tháng): cột giờ THÊM (đơn vị / công việc) + tên cột đã đổi của các dòng đang xem → hiện ở bảng danh sách,
+  // file Tải xuống, và dùng để đọc file Tải lên. Chỉ dựng lại cột khi bộ cột / tên cột đổi (không phải mỗi lần tải trang).
+  const pageJobs = useMemo(() => (config.monthGrid ? jobColsOfEntries(rows.map((r) => r.cells)) : null), [config.monthGrid, rows]);
+  const jobSig = pageJobs?.map((j) => `${j.key}=${j.label}`).join("|") ?? "";
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const listConfig = useMemo(() => (pageJobs ? withJobCols(config, pageJobs) : config), [config, jobSig]);
   // tín hiệu realtime (máy chủ báo có thay đổi) → tải lại trang đang xem, gộp tín hiệu (hook tự chờ yên 1,5 s)
   useLiveQueryInvalidation([["deptEntries"]]);
 
@@ -325,7 +332,7 @@ const DeptEntryBody: React.FC<{
     try {
       const lookups = await loadDeptLookups(qc, config);
       const name = ids.length > 0 ? `${config.filePrefix}_da-chon-${ids.length}-dong.xlsx` : `${config.filePrefix}_mau-trong.xlsx`;
-      const res = await exportDeptExcel(config, grid.req, lookups, name, ids);
+      const res = await exportDeptExcel(listConfig, grid.req, lookups, name, ids);
       toast.success(
         ids.length === 0
           ? "Đã tải file trống (chỉ có tiêu đề cột) — tick dòng nếu muốn tải kèm dữ liệu."
@@ -348,7 +355,7 @@ const DeptEntryBody: React.FC<{
     const toastId = toast.loading(`Đang đọc file "${file.name}"…`);
     try {
       const lookups = await loadDeptLookups(qc, config);
-      const res = await importDeptExcel(config, file, lookups, (done, total) => toast.loading(`Đang lưu ${done}/${total} dòng…`, { id: toastId }));
+      const res = await importDeptExcel(listConfig, file, lookups, (done, total) => toast.loading(`Đang lưu ${done}/${total} dòng…`, { id: toastId }));
       if (res.errors.length) {
         const shown = res.errors.slice(0, 8).join("\n") + (res.errors.length > 8 ? `\n… và ${res.errors.length - 8} lỗi khác` : "");
         const saved = res.created + (res.updated ?? 0);
@@ -466,7 +473,7 @@ const DeptEntryBody: React.FC<{
             Sao chép
           </Button>
         </div>
-        <DeptEntryTable config={config} data={rows} selection={selection} server={grid.server} />
+        <DeptEntryTable config={listConfig} data={rows} selection={selection} server={grid.server} />
       </div>
 
       {pickVariant && variantLabels && (

@@ -4,7 +4,9 @@ import { downloadWorkbook, isoToExcelDate, saveWorkbook, type XlsxColumn } from 
 import { daysInMonth, fillKhoanWorkbook, hasData, planKhoanImport, readKhoanSheets, type BookRead } from "./khoanWorkbook";
 import { latestSheet, type SheetMachine } from "./sheetLogic";
 import type { GridPage, GridRequest } from "@/modules/dataentry/shared/serverGrid";
-import { ENTRY_CONFIGS, variantConfigOf, type EntryConfig } from "./entryConfigs";
+import { ENTRY_CONFIGS, jobLabelData, variantConfigOf, withJobCols, type EntryConfig } from "./entryConfigs";
+import { jobColsOfEntries, newJobCol } from "./coKhiLogic";
+import { fetchDepartments } from "@/modules/dataentry/services/masterDataService";
 import {
   BULK_BATCH,
   EXPORT_MAX_ROWS,
@@ -90,19 +92,15 @@ export interface ExportResult {
  * Dòng tick nằm trong bộ lọc đang xem được lấy qua `/grid` (`req`: khoảng ngày, Ca, tìm kiếm, lọc cột, sắp xếp; 1.000 dòng/trang); dòng tick
  * nhưng không còn trong bộ lọc (đổi lọc sau khi tick) được tải riêng theo mã.
  */
-export async function exportDeptExcel(config: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string, selectedIds: number[] = []): Promise<ExportResult> {
-  const cols = buildColumns(config);
-  const rows: unknown[][] = [];
-  const toRow = (cells: Record<string, string> | undefined, data: Record<string, unknown> | undefined) =>
-    cols.map((c) => {
-      const v = excelCellValue(c, cells, data);
-      return c.kind === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToExcelDate(v) : v;
-    });
+export async function exportDeptExcel(baseConfig: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string, selectedIds: number[] = []): Promise<ExportResult> {
+  // lấy dòng trước, dựng cột sau: Cơ khí cầu đường thêm các cột giờ THÊM có trong các dòng xuất (withJobCols)
+  const picked: { cells: Record<string, string> | undefined; data: Record<string, unknown> | undefined; id: number }[] = [];
+  const toRow = (cells: Record<string, string> | undefined, data: Record<string, unknown> | undefined, id: number) => void picked.push({ cells, data, id });
   const want = new Set(selectedIds);
   if (want.size > 0) {
     const found = new Set<number>();
     for (let page = 0; found.size < want.size && found.size < EXPORT_MAX_ROWS; page++) {
-      const g = (await api.post(`${base(config.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
+      const g = (await api.post(`${base(baseConfig.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
       if (!g?.rows?.length) break;
       const reports = new Map((g.reports ?? []).map((r) => [r.id, r]));
       for (const row of g.rows) {
@@ -110,16 +108,25 @@ export async function exportDeptExcel(config: EntryConfig, req: GridRequest, loo
         if (!want.has(id) || found.has(id)) continue;
         found.add(id);
         const rep = row.reportId != null ? reports.get(row.reportId) : undefined;
-        rows.push([...toRow(row.cells, rep?.data ?? undefined), id]);
+        toRow(row.cells, rep?.data ?? undefined, id);
       }
       if (g.rows.length < EXPORT_PAGE_SIZE || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
     }
     const missing = [...want].filter((id) => !found.has(id));
     for (let i = 0; i < missing.length; i += 20) {
-      const part = await Promise.all(missing.slice(i, i + 20).map((id) => getEntry(config.slug, id)));
-      for (const e of part) rows.push([...toRow(cellsOfEntry(e), e.data ?? undefined), e.id]);
+      const part = await Promise.all(missing.slice(i, i + 20).map((id) => getEntry(baseConfig.slug, id)));
+      for (const e of part) toRow(cellsOfEntry(e), e.data ?? undefined, e.id);
     }
   }
+  const config = baseConfig.monthGrid ? withJobCols(baseConfig, jobColsOfEntries(picked.map((p) => p.data ?? p.cells))) : baseConfig;
+  const cols = buildColumns(config);
+  const rows: unknown[][] = picked.map((p) => [
+    ...cols.map((c) => {
+      const v = excelCellValue(c, p.cells, p.data);
+      return c.kind === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoToExcelDate(v) : v;
+    }),
+    p.id,
+  ]);
   const total = rows.length;
   // màn nhiều loại nhập (Sàng tuyển): mỗi loại một sheet tên đúng loại (2026-12-16, chủ dự án: "tạo luôn 2 sheet Nhập chuyển tải và
   // Nhập Than SX & SPNT"); dòng đang tick (của tab đang xem) nằm ở sheet của loại đó, sheet kia trống để nhập
@@ -277,6 +284,38 @@ async function importKhoanBook(config: EntryConfig, read: BookRead, lookups: Dep
 }
 
 // ── Tải lên Excel ─────────────────────────────────────────────────────────────────────────────────────────────
+/** Cơ khí cầu đường: tiêu đề cột của mẫu cũ (trước 2026-12-16 lần 2) → khoá, để file đã tải về trước đó vẫn đọc được. */
+const CO_KHI_ALIASES: [string, string][] = [
+  ["Khai thác 1", "kt1"],
+  ["Khai thác 2", "kt2"],
+  ["Khai thác 3", "kt3"],
+  ["STTT số 1", "sttt"],
+  ["Khoan", "khoan"],
+  ["PV đơn vị #", "pvOther"],
+];
+
+/**
+ * Cơ khí cầu đường — Tải lên: cột lạ trong file (không phải cột của màn, không phải tên cũ) là CỘT GIỜ THÊM: tiêu đề trùng mã một
+ * đơn vị trong danh mục → cột đơn vị, còn lại → cột công việc (như bảng tháng). Cột thêm đã có ở bảng đang xem (cùng tên) dùng lại
+ * khoá cũ — `config` đã gồm các cột đó (withJobCols ở trang).
+ */
+async function coKhiImportConfig(config: EntryConfig, headers: string[]): Promise<EntryConfig> {
+  const lookup = headerLookup(config);
+  const skip = new Set([ID_HEADER, "Mã dòng", ...CO_KHI_ALIASES.map(([a]) => a)].map(normHeader));
+  const unknown = [...new Set(headers.map((h) => String(h ?? "").replace(/\s+/g, " ").trim()))].filter(
+    (h) => h && !h.startsWith("__EMPTY") && !lookup.has(normHeader(h)) && !skip.has(normHeader(h)),
+  );
+  if (!unknown.length) return config;
+  const units = new Set((await fetchDepartments()).map((d) => normHeader(d.code ?? "")).filter(Boolean));
+  const taken = config.fields.map((f) => f.key);
+  const jobs = unknown.map((label) => {
+    const j = newJobCol(units.has(normHeader(label)) ? "unit" : "work", label, taken);
+    taken.push(j.key);
+    return j;
+  });
+  return withJobCols(config, jobs);
+}
+
 export interface ImportResult {
   /** số dòng có dữ liệu trong file */
   rows: number;
@@ -318,9 +357,10 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
   const errors: string[] = [];
   const seenIds = new Set<number>();
   for (const part of parts) {
-  const cfg = part.cfg;
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[part.sheet], { defval: "" });
+  const cfg = part.cfg.monthGrid ? await coKhiImportConfig(part.cfg, raw.length ? Object.keys(raw[0]) : []) : part.cfg;
   const lookup = headerLookup(cfg);
+  if (cfg.monthGrid) for (const [alias, key] of CO_KHI_ALIASES) if (!lookup.has(normHeader(alias))) lookup.set(normHeader(alias), key);
   const known = raw.length ? Object.keys(raw[0]).filter((h) => lookup.has(normHeader(h))) : [];
   if (raw.length > 0 && known.length === 0) {
     return { rows: 0, created: 0, errors: [`File không đúng mẫu${typed.length ? ` (sheet «${part.sheet}»)` : ""}: không thấy cột nào của màn này (cần: ${buildColumns(cfg).map((c) => c.label).join(", ")}). Dùng nút Tải xuống để lấy file mẫu.`] };
@@ -361,7 +401,9 @@ export async function importDeptExcel(config: EntryConfig, file: File, lookups: 
       errors.push(`${line}: ${problems.map((p) => p.msg).join("; ")}`);
       return;
     }
-    items.push({ line, id, row, rowConfig, payload: rowToPayload(rowConfig, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift)) });
+    const payload = rowToPayload(rowConfig, row, lookups.ctx, shiftIdOf(lookups.rawShifts, row.shift));
+    Object.assign(payload.data, jobLabelData(rowConfig, payload.data)); // Cơ khí: tên cột thêm / cột đã đổi tên lưu kèm dòng
+    items.push({ line, id, row, rowConfig, payload });
   });
   }
   const filled = items.length + errors.length;

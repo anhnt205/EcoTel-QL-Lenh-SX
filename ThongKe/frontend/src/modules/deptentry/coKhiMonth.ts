@@ -1,4 +1,4 @@
-import { DUY_TU_KEY, fuelNormParts, isJobKey, jobColsOf, type JobCol } from "./coKhiLogic";
+import { DUY_TU_KEY, fuelNormParts, isJobKey, jobColsOf, labelKey, labelToStore, storedLabelsOf, type JobCol } from "./coKhiLogic";
 import { cleanShift, parseNumber, type DeptEntry } from "./entryLogic";
 
 /**
@@ -179,8 +179,9 @@ export function shiftData(machine: string, machineLine: string, d: DayCalc, s: S
   const c = d.shifts[s];
   if (!c.has) return null;
   const co = d.coFactor ?? 1;
-  const cols: Record<string, string> = {};
-  for (const j of jobs) if (c.jobs[j.key] !== null && j.label.trim()) cols[j.key] = j.label.trim();
+  // tên cột lưu ở khoá chữ `lbl_<khoá>` (máy chủ không nhận đối tượng lồng) — chỉ cột thêm và cột có sẵn đã đổi tên
+  const labels: Record<string, string | null> = {};
+  for (const j of jobs) if (c.jobs[j.key] !== null && c.jobs[j.key] !== undefined) labels[labelKey(j.key)] = labelToStore(j.key, j.label);
   const data: Record<string, unknown> = {
     machine,
     machineLine,
@@ -200,7 +201,7 @@ export function shiftData(machine: string, machineLine: string, d: DayCalc, s: S
     fuelDiff: c.used === null && c.norm === null ? null : r2((c.used ?? 0) - (c.norm ?? 0)),
     fuelDiffAdj: c.used === null && c.norm === null ? null : r2((c.used ?? 0) - (c.norm === null ? 0 : c.norm * co)),
     [DAY_NOTE]: s === "1" && d.note ? d.note : null,
-    cols: Object.keys(cols).length ? cols : null,
+    ...labels,
   };
   for (const key of Object.keys(data)) if (data[key] === null || data[key] === undefined) delete data[key];
   return data;
@@ -234,7 +235,7 @@ export function loadMonth(ym: string, days: number, list: DeptEntry[]): Loaded {
     const machine = String(d.machine ?? "").trim();
     if (!machine) continue;
     for (const key of Object.keys(d)) if (isJobKey(key) && n0(d[key]) !== null) keys.push(key);
-    if (d.cols && typeof d.cols === "object") for (const [key, label] of Object.entries(d.cols as Record<string, unknown>)) if (typeof label === "string" && label.trim()) labels[key] = label.trim();
+    Object.assign(labels, storedLabelsOf(d));
     const day = dayIn(ym, e.reportDate);
     if (e.reportDate < `${ym}-01`) {
       const p = (prior[machine] ??= { kFactor: null, coFactor: null, fuelEnd: null });

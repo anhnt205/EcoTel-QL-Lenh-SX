@@ -1,5 +1,7 @@
 import { ROUTES } from "@/constants/routes";
-import { duyTuOf, fuelNormOf, JOB_KEYS } from "./coKhiLogic";
+import { DUY_TU_KEY, DUY_TU_LABEL, duyTuOf, fuelNormOf, hoursTotalOf, isJobKey, JOB_KEYS, jobColsOf, labelKey, labelToStore, UNIT_PRESETS, WORK_PRESETS, type JobCol } from "./coKhiLogic";
+
+const JOB_GROUP = "Giờ hoạt động theo công việc";
 
 /**
  * CẤU HÌNH các màn "Nhập liệu phân xưởng" dùng chung MỘT trang (DeptEntryPage) + MỘT biểu Tạo mới (DeptEntryFlatModal) —
@@ -274,20 +276,13 @@ export const CO_KHI_CONFIG: EntryConfig = {
     { key: "machine", label: "Tên máy", type: "select", source: "coKhiMachines", width: 120, required: true },
     { key: "kFactor", label: "Hệ số loại", type: "number", width: 80, carry: "kFactor" },
     { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
-    { key: "kt1", label: "Khai thác 1", group: "Giờ hoạt động theo công việc", short: "KT 1", type: "number", width: 70 },
-    { key: "kt2", label: "Khai thác 2", group: "Giờ hoạt động theo công việc", short: "KT 2", type: "number", width: 70 },
-    { key: "kt3", label: "Khai thác 3", group: "Giờ hoạt động theo công việc", short: "KT 3", type: "number", width: 70 },
-    { key: "sttt", label: "STTT số 1", group: "Giờ hoạt động theo công việc", short: "STTT 1", type: "number", width: 70 },
-    { key: "khoan", label: "Khoan", group: "Giờ hoạt động theo công việc", type: "number", width: 70 },
-    { key: "pcmb", label: "Phòng chống mưa bão", group: "Giờ hoạt động theo công việc", short: "PCMB", type: "number", width: 70 },
-    { key: "suaChua", label: "Sửa chữa", group: "Giờ hoạt động theo công việc", type: "number", width: 75 },
-    { key: "diChuyen", label: "Di chuyển", group: "Giờ hoạt động theo công việc", type: "number", width: 75 },
-    { key: "baiThai", label: "Bãi thải", group: "Giờ hoạt động theo công việc", type: "number", width: 70 },
-    { key: "coiCap", label: "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất", group: "Giờ hoạt động theo công việc", short: "Cơi, cạp, làm đường", type: "number", width: 90 },
-    { key: "dvKhac", label: "Đơn vị khác", group: "Giờ hoạt động theo công việc", short: "ĐV khác", type: "number", width: 70 },
-    // Excel cột BE: = Giờ HĐ − mọi công việc khác
-    { key: "duyTu", label: "Gạt duy tu, sửa chữa đường, nền đường", group: "Giờ hoạt động theo công việc", short: "Duy tu đường (tự tính)", type: "number", width: 95, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: duyTuOf } },
-    { key: "pvOther", label: "PV đơn vị #", type: "number", width: 80, defaultHidden: true },
+    // cột giờ theo đơn vị / công việc: tên giống bảng tháng (coKhiLogic UNIT_PRESETS / WORK_PRESETS); cột THÊM ở bảng tháng (dv_* / cv_*)
+    // được chèn vào đây khi hiện bảng danh sách / Tải xuống / Tải lên (withJobCols bên dưới)
+    ...[...UNIT_PRESETS, ...WORK_PRESETS].map(jobField),
+    // Excel cột BE: = Giờ HĐ − mọi công việc khác (kể cả cột thêm)
+    { key: "duyTu", label: DUY_TU_LABEL, group: JOB_GROUP, short: "Gạt duy tu (tự tính)", type: "number", width: 95, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: (n, row) => duyTuOf(n, row) } },
+    { key: "hoursTotal", label: "Tổng giờ hoạt động", type: "number", width: 90, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: (n, row) => hoursTotalOf(n, row) } },
+    { key: "pvOther", label: "PV đơn vị khác", type: "number", width: 85 },
     // Excel: Tồn đầu ca = Tồn cuối ca trước; Tiêu thụ = Tồn đầu + Lĩnh − Tồn cuối
     { key: "fuelBegin", label: "NL tồn đầu", group: "Nhiên liệu (lít)", short: "Tồn đầu", type: "number", width: 85, carry: "fuelEnd" },
     { key: "fuelIssued", label: "NL lĩnh", group: "Nhiên liệu (lít)", short: "Lĩnh", type: "number", width: 80 },
@@ -308,7 +303,7 @@ export const CO_KHI_CONFIG: EntryConfig = {
       short: "Định mức",
       type: "number",
       width: 85,
-      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS], calc: (n, row) => fuelNormOf(row.machine ?? "", (k) => (k === "duyTu" ? duyTuOf(n) : n(k))) },
+      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS], calc: (n, row) => normOfRow(n, row) },
     },
     { key: "coFactor", label: "Hệ số cty điều chỉnh", group: "Nhiên liệu (lít)", short: "HS cty", type: "number", width: 70, carry: "coFactor" },
     {
@@ -319,15 +314,61 @@ export const CO_KHI_CONFIG: EntryConfig = {
       type: "number",
       width: 85,
       // HS cty để trống = 1 (Excel: cả tháng đều 1,00)
-      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS, "coFactor"], calc: (n, row) => mul(fuelNormOf(row.machine ?? "", (k) => (k === "duyTu" ? duyTuOf(n) : n(k))), n("coFactor") ?? 1) },
+      formula: { op: "calc", inputs: ["machine", "kFactor", "hours", ...JOB_KEYS, "coFactor"], calc: (n, row) => mul(normOfRow(n, row), n("coFactor") ?? 1) },
     },
     { key: "fuelDiff", label: "So sánh (tiêu thụ − định mức)", group: "Nhiên liệu (lít)", short: "So sánh", type: "number", width: 85, formula: { op: "minus", a: "fuelUsed", b: "fuelNorm" } },
     { key: "fuelDiffAdj", label: "So sánh áp hệ số (tiêu thụ − ĐM × HS)", group: "Nhiên liệu (lít)", short: "So sánh áp HS", type: "number", width: 95, formula: { op: "minus", a: "fuelUsed", b: "fuelNormAdj" } },
+    // cột cuối (không tiêu đề) của bảng tháng — lưu ở bản ghi ca 1 của ngày
+    { key: "dayNote", label: "Ghi chú cột cuối (bảng tháng)", type: "text", width: 160 },
   ],
 };
 
 function mul(a: number | null, b: number): number | null {
   return a === null ? null : Math.round(a * b * 100) / 100;
+}
+
+/** NL định mức của một dòng (kể cả cột thêm có trong dòng). */
+function normOfRow(n: (key: string) => number | null, row: Record<string, string>): number | null {
+  return fuelNormOf(row.machine ?? "", (k) => (k === DUY_TU_KEY ? duyTuOf(n, row) : n(k)), row);
+}
+
+function jobField(j: JobCol): EntryField {
+  return { key: j.key, label: j.label, group: JOB_GROUP, type: "number", width: j.key === "coiCap" ? 90 : 75 };
+}
+
+/**
+ * Cơ khí cầu đường: chèn các cột giờ THÊM ở bảng tháng (`jobs`, vd từ jobColsOfEntries của các bản ghi đang xem / đang xuất) vào
+ * cấu hình — bảng danh sách và file Excel hiện đủ cột thêm, tên cột theo tên đã lưu. Cột đã có trong cấu hình được giữ (tên lấy
+ * theo `jobs` nếu có). Màn khác → trả nguyên cấu hình.
+ */
+export function withJobCols(config: EntryConfig, jobs: readonly JobCol[]): EntryConfig {
+  if (!config.monthGrid || !jobs.length) return config;
+  const labels: Record<string, string> = {};
+  const keys: string[] = [];
+  for (const f of config.fields)
+    if (isJobKey(f.key)) {
+      labels[f.key] = f.label;
+      keys.push(f.key);
+    }
+  for (const j of jobs) {
+    if (j.label.trim()) labels[j.key] = j.label.trim();
+    keys.push(j.key);
+  }
+  const rest = config.fields.filter((f) => !isJobKey(f.key));
+  const at = rest.findIndex((f) => f.key === DUY_TU_KEY);
+  return { ...config, fields: [...rest.slice(0, at), ...jobColsOf(labels, keys).map(jobField), ...rest.slice(at)] };
+}
+
+/** Khoá tên cột (`lbl_*`) cần lưu kèm dữ liệu một dòng của cấu hình đã có cột thêm (Tải lên Excel). */
+export function jobLabelData(config: EntryConfig, data: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!config.monthGrid) return out;
+  for (const f of config.fields) {
+    if (!isJobKey(f.key) || data[f.key] === null || data[f.key] === undefined) continue;
+    const label = labelToStore(f.key, f.label);
+    if (label) out[labelKey(f.key)] = label;
+  }
+  return out;
 }
 
 /** Khoá dữ liệu lưu tên loại nhập (máy chủ lọc tab theo khoá này). */

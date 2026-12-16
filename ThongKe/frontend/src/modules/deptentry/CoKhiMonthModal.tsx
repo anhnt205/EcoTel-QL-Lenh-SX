@@ -13,7 +13,7 @@ import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEn
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
-import { DUY_TU_LABEL, GROUPS, compareMachines, groupName, newJobCol, type JobCol } from "./coKhiLogic";
+import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, newJobCol, type JobCol } from "./coKhiLogic";
 import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
@@ -313,6 +313,8 @@ export function CoKhiMonthModal({
       for (const d of calc)
         for (const s of SHIFTS) {
           const data = shiftData(m, groupName(m), d, s, jobs);
+          if (data && Object.keys(data).length > MAX_DATA_KEYS)
+            return void toast.error(`Máy ${m} ngày ${d.day} ca ${s} có quá nhiều cột có số (mỗi ca tối đa ${MAX_DATA_KEYS} ô lưu) — bỏ bớt cột thêm không dùng.`);
           const old = loaded.entries.get(`${m}|${d.day}|${s}`);
           const payload: DeptPayload = { reportDate: `${ym}-${pad2(d.day)}`, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
           if (data && old) {
