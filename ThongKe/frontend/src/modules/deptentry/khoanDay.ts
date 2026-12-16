@@ -42,13 +42,21 @@ export interface ShiftCalc {
   has: boolean;
 }
 
-export function calcShift(cells: DayCells, machine: string, s: string): ShiftCalc {
+/**
+ * `dayActive` = ngày đã có số liệu (gõ / dán bất kỳ ô nào): mọi máy, mọi ca đều tính theo công thức như file — máy nghỉ cả ca thì
+ * Nguyên nhân khác = 8 và vẫn lưu (2026-12-16, chủ dự án: "thì theo công thức là 8 chứ"). Ngày chưa nhập gì → để trống
+ * (lượt trước: "đã nhập gì đâu sao đã có số rồi").
+ */
+export function calcShift(cells: DayCells, machine: string, s: string, dayActive = false): ShiftCalc {
   const start = (cells[cellKey(machine, s, START_KEY)] ?? "").trim();
   const hours = Object.fromEntries(HOUR_KEYS.map((k) => [k, num(cells, cellKey(machine, s, k))])) as ShiftCalc["hours"];
   const output = num(cells, cellKey(machine, s, OUTPUT_KEY));
   const used = HOUR_KEYS.reduce((a, k) => a + (hours[k] ?? 0), 0);
   const work = hours.productHours === null && hours.moveHours === null ? null : r2((hours.productHours ?? 0) + (hours.moveHours ?? 0));
-  return { start, hours, other: r2(SHIFT_HOURS - used), output, work, has: !!start || output !== null || HOUR_KEYS.some((k) => hours[k] !== null) };
+  // ca "đã báo" còn khi chỉ có ô Nguyên nhân khác (dán từ file: máy nghỉ cả ca = 8,0; hoặc đọc lại bản ghi đã lưu) — 2026-12-16,
+  // chủ dự án dán file thấy ca nghỉ trống: "Dữ liệu tôi cop có sao vào bảng không có". Giá trị vẫn tính lại = 8 − các cột giờ.
+  const marked = (cells[cellKey(machine, s, OTHER_KEY)] ?? "").trim() !== "";
+  return { start, hours, other: r2(SHIFT_HOURS - used), output, work, has: dayActive || marked || !!start || output !== null || HOUR_KEYS.some((k) => hours[k] !== null) };
 }
 
 export interface MachineCalc {
@@ -61,8 +69,11 @@ export interface MachineCalc {
 
 const addN = (a: number | null, b: number | null) => (a === null && b === null ? null : r2((a ?? 0) + (b ?? 0)));
 
-export function calcMachine(cells: DayCells, machine: string): MachineCalc {
-  const shifts = Object.fromEntries(DAY_SHIFTS.map((s) => [s, calcShift(cells, machine, s)])) as Record<DayShift, ShiftCalc>;
+/** ngày đã có số liệu (ô bất kỳ không trống) */
+export const dayActive = (cells: DayCells) => Object.values(cells).some((v) => (v ?? "").trim() !== "");
+
+export function calcMachine(cells: DayCells, machine: string, active = false): MachineCalc {
+  const shifts = Object.fromEntries(DAY_SHIFTS.map((s) => [s, calcShift(cells, machine, s, active && !!machine)])) as Record<DayShift, ShiftCalc>;
   return {
     shifts,
     output: DAY_SHIFTS.reduce<number | null>((a, s) => addN(a, shifts[s].output), null),
@@ -181,7 +192,7 @@ export function loadDay(list: DeptEntry[], entryType: string): LoadedDay {
     if (!machines.includes(machine)) machines.push(machine);
     const rn = Number(d[ROW_NO_KEY]);
     if (Number.isFinite(rn) && rn > 0) places.set(machine, { rowNo: rn, groupTitle: String(d[GROUP_TITLE_KEY] ?? "").trim() });
-    for (const k of [START_KEY, ...HOUR_KEYS, OUTPUT_KEY]) {
+    for (const k of [START_KEY, ...HOUR_KEYS, OUTPUT_KEY, OTHER_KEY]) {
       const v = d[k];
       if (v !== null && v !== undefined && String(v).trim() !== "") cells[cellKey(machine, s, k)] = String(v).trim();
     }

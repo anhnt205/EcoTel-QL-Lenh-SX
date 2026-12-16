@@ -60,7 +60,7 @@ describe("Khoan — 2 loại nhập", () => {
       ],
       PERF,
     );
-    expect(l.cells).toEqual({ [cellKey("DML K04", "2", "productHours")]: "6", [cellKey("DML K04", "2", "meters")]: "100" });
+    expect(l.cells).toEqual({ [cellKey("DML K04", "2", "productHours")]: "6", [cellKey("DML K04", "2", "meters")]: "100", [cellKey("DML K04", "2", "otherHours")]: "2" });
     expect([...l.entries.keys()]).toEqual(["DML K04|2"]);
   });
 
@@ -170,5 +170,43 @@ describe("Khoan năng suất — bố cục dòng tự sắp (tiêu đề gõ ch
     const cells = { "2026-12-16": { "A|1|meters": "5", "AB|1|meters": "7" } };
     expect(renameCells(cells, "A", "Z")).toEqual({ "2026-12-16": { "Z|1|meters": "5", "AB|1|meters": "7" } });
     expect(dropCells(cells, "A")).toEqual({ "2026-12-16": { "AB|1|meters": "7" } });
+  });
+});
+
+describe("Khoan năng suất — máy nghỉ theo công thức = 8 (file năng suất T12, sheet 01-12, cột Ca 1)", () => {
+  // C..J của dòng 6–17 (12 máy khoan điện) đúng như file: bắt đầu | sửa chữa | giờ SP | di chuyển | mất điện | chờ điện | NN khác | SL
+  const FILE: string[][] = [
+    ["8h00", "", "6", "0.5", "", "", "1.5", "118"],
+    ["8h00", "", "", "", "", "", "8", ""],
+    ["8h00", "", "6", "0.5", "", "", "1.5", "61"],
+    ["", "", "6", "", "", "", "2", "60"],
+    ["8h00", "", "", "", "", "", "8", ""],
+    ["8h00", "", "", "", "", "", "8", ""],
+    ["", "", "6", "0.5", "", "", "1.5", "60"],
+    ["", "", "", "", "", "", "8", ""],
+    ["", "", "", "", "", "", "8", ""],
+    ["", "", "6", "0.5", "", "", "1.5", "70"],
+    ["8h00", "", "6", "0.5", "", "", "1.5", "61"],
+    ["", "", "", "2", "", "", "6", ""],
+  ];
+  const KEYS = ["startTime", "repairHours", "productHours", "moveHours", "powerOutHours", "powerWaitHours", null, "meters"];
+
+  it("ngày đã có số: 12 máy khoan điện: Nguyên nhân khác Ca 1 cộng = 55,5 như file (máy nghỉ = 8)", async () => {
+    const { calcMachine: calc, cellKey: ck, dayActive: active, shiftData: sd } = await import("../src/modules/deptentry/khoanDay");
+    const cells: Record<string, string> = {};
+    FILE.forEach((line, i) => line.forEach((v, j) => KEYS[j] && v && (cells[ck(`M${i}`, "1", KEYS[j]!)] = v)));
+    const on = active(cells);
+    const calcs = FILE.map((_, i) => calc(cells, `M${i}`, on));
+    expect(calcs.reduce((a, c) => a + c.shifts["1"].other, 0)).toBe(55.5);
+    expect(calcs.reduce((a, c) => a + (c.shifts["1"].output ?? 0), 0)).toBe(430);
+    // máy nghỉ cả ca (dòng 13 của file) vẫn lưu bản ghi Nguyên nhân khác = 8
+    expect(sd("P", "M7", "", calcs[7].shifts["1"])).toEqual({ entryType: "P", drillName: "M7", otherHours: 8 });
+  });
+
+  it("ngày chưa nhập gì: không hiện / không lưu số nào", async () => {
+    const { calcMachine: calc, dayActive: active, shiftData: sd } = await import("../src/modules/deptentry/khoanDay");
+    const c = calc({}, "M0", active({}));
+    expect(c.shifts["1"].has).toBe(false);
+    expect(sd("P", "M0", "", c.shifts["1"])).toBeNull();
   });
 });

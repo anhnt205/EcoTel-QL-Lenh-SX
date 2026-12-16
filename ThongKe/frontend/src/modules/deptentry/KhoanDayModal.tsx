@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Heading, ListRestart, Loader2, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, GripVertical, Heading, ListRestart, Loader2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ComboboxInput } from "@/components/ui/combobox-input";
 import { toast } from "sonner";
@@ -17,6 +17,8 @@ import {
   DAY_SHIFTS,
   HOUR_KEYS,
   OUTPUT_KEY,
+  OTHER_KEY,
+  dayActive,
   START_HINT,
   START_KEY,
   calcMachine,
@@ -57,6 +59,8 @@ interface Col {
   w: number;
   input?: { shift: string; key: string; text?: boolean };
   value?: (m: MachineCalc) => number | null;
+  /** cột Nguyên nhân khác của ca này: dán vào thì đánh dấu ca có báo (xem calcShift) */
+  mark?: string;
   /** tổng cột ở dòng Tổng / dòng nhóm */
   sum?: boolean;
 }
@@ -77,12 +81,14 @@ function buildCols(blockShift: readonly string[]): Col[] {
       { id: `${b}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
       { id: `${b}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
       { id: `${b}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
-      { id: `${b}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
+      { id: `${b}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, mark: s, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
       { id: `${b}sl`, group, label: `Sản lượng Ca ${s} (MKS)`, /* 2026-12-16: "Sản lượng ca1 (mks) > Sản lượng Ca 1 (MKS)" */ w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
     ];
   };
   return [
-    { id: "tt", label: "STT", w: 76 },
+    { id: "tt", label: "STT", w: 44 },
+    // ⠿ kéo đổi thứ tự · ⋯ thêm dòng · 🗑 xoá — như biểu Theo dõi (2026-12-16, chủ dự án: "mỗi biểu m làm 1 kiểu thế")
+    { id: "act", label: "", w: 84 },
     { id: "name", label: "Số máy", w: 200 }, // 2026-12-16: "Tên thiết bị > số máy"; chọn được như biểu sản lượng
     ...blockShift.flatMap(per),
     { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, value: (m) => m.output, sum: true },
@@ -262,6 +268,8 @@ export function KhoanDayModal({
     setLayout((prev) => fn(prev ?? []));
     setDirty(true);
   };
+  const dragLi = useRef<number | null>(null);
+  const [menu, setMenu] = useState<{ li: number; x: number; y: number } | null>(null);
   const insertAt = (li: number, row: LayoutRow) => editLayout((l) => [...l.slice(0, li), row, ...l.slice(li)]);
   const removeRow = (li: number) => {
     const r = layout?.[li];
@@ -290,7 +298,10 @@ export function KhoanDayModal({
 
   const calc = useMemo(() => {
     const out = new Map<string, MachineCalc>();
-    for (const d of days) for (const m of [...machines, ""]) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m)); // "" = dòng mới chưa chọn máy
+    for (const d of days) {
+      const active = dayActive(cells[d] ?? {}); // ngày đã có số → máy nghỉ vẫn Nguyên nhân khác = 8 như file
+      for (const m of [...machines, ""]) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m, active)); // "" = dòng mới chưa chọn máy
+    }
     return out;
   }, [days, machines, cells]);
   const sumOf = (c: Col, date: string | null, list: string[]) => {
@@ -312,7 +323,7 @@ export function KhoanDayModal({
   };
 
   // ── cuộn: chỉ dựng dòng đang thấy khi nhiều ngày (mỗi ngày ~30 dòng × 27 cột) ──────────────────────────────────
-  const win = useRowWindow(rows.length, { estimate: 41, overscan: 20, threshold: 80 });
+  const win = useRowWindow(rows.length, { estimate: 45, overscan: 20, threshold: 80 });
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const setWrap = (el: HTMLDivElement | null) => {
     wrapRef.current = el;
@@ -349,8 +360,10 @@ export function KhoanDayModal({
       if (!target || target.t !== "m" || !target.machine) return; // dòng chưa chọn máy: bỏ
       line.forEach((raw, dc) => {
         const c = cols[pos + dc];
-        if (!c?.input) return;
         const v = raw.trim();
+        // cột Nguyên nhân khác (tự tính): không lấy số, chỉ ghi nhận "ca này có báo" — máy nghỉ cả ca trong file = 8,0 vẫn hiện 8 như file
+        if (c?.mark) return void puts.push([target.date, cellKey(target.machine, c.mark, OTHER_KEY), v === "-" ? "" : v]);
+        if (!c?.input) return;
         puts.push([target.date, cellKey(target.machine, c.input.shift, c.input.key), v === "-" ? "" : v]);
       });
     });
@@ -454,31 +467,57 @@ export function KhoanDayModal({
     else segs.push({ group: c.group, cols: [c] });
   }
   const totalWidth = cols.reduce((s, c) => s + c.w, 0);
-  const sticky = (c: Col, bg: string) => (c.id === "tt" ? { position: "sticky" as const, left: 0, zIndex: 2, background: bg } : c.id === "name" ? { position: "sticky" as const, left: cols[0].w, zIndex: 2, background: bg } : undefined);
+  const stickyLeft: Record<string, number> = { tt: 0, act: cols[0].w, name: cols[0].w + cols[1].w };
+  const sticky = (c: Col, bg: string) => (c.id in stickyLeft ? { position: "sticky" as const, left: stickyLeft[c.id], zIndex: 2, background: bg } : undefined);
 
-  /** ô STT: số thứ tự; rê chuột vào dòng thì hiện nút thêm dòng máy / thêm tiêu đề bên dưới / xoá dòng */
-  const iconBtn = "p-0.5 rounded text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700";
-  const rowActions = (li: number, no: number | null) => (
-    <div className="flex items-center justify-center gap-0.5">
-      {no !== null && <span className="text-gray-500 group-hover:hidden">{no}</span>}
-      <span className={`${no !== null ? "hidden group-hover:flex" : "flex"} items-center gap-0.5`}>
-        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-blue-600`} title="Thêm dòng máy bên dưới" onClick={() => insertAt(li + 1, { k: "m", id: layoutId(), machine: "" })}>
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-amber-700`} title="Thêm dòng tiêu đề bên dưới" onClick={() => insertAt(li + 1, { k: "title", id: layoutId(), text: "" })}>
-          <Heading className="w-3.5 h-3.5" />
-        </button>
-        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-red-600`} title="Xoá dòng" onClick={() => removeRow(li)}>
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+  /** ô thao tác của dòng — y như biểu Theo dõi: ⠿ kéo đổi thứ tự, ⋯ thêm dòng máy / tiêu đề bên dưới, 🗑 xoá */
+  const rowActions = (li: number) => (
+    <div className="flex items-center justify-center gap-1">
+      <span
+        draggable
+        title="Kéo để đổi thứ tự"
+        onDragStart={(e) => {
+          dragLi.current = li;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(li));
+        }}
+        onDragEnd={() => (dragLi.current = null)}
+        className="inline-flex cursor-grab p-0.5 text-gray-400 hover:text-gray-700"
+      >
+        <GripVertical className="w-3.5 h-3.5" />
       </span>
+      <button type="button" tabIndex={-1} title="Thêm dòng máy / dòng tiêu đề bên dưới…" onClick={(e) => {
+          // toạ độ trong khung (DialogContent là gốc định vị của menu)
+          const box = (e.currentTarget as HTMLElement).closest("[role=dialog]")!.getBoundingClientRect();
+          setMenu({ li, x: e.clientX - box.left, y: e.clientY - box.top });
+        }} className="p-1 rounded hover:bg-blue-100 text-blue-700">
+        <MoreHorizontal className="w-4 h-4" />
+      </button>
+      <button type="button" tabIndex={-1} title="Xoá dòng" onClick={() => removeRow(li)} className="p-1 rounded hover:bg-red-100 text-red-600">
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
+  /** thả dòng đang kéo vào dòng li (bố cục chung mọi ngày) */
+  const dropOn = (li: number) => (e: React.DragEvent) => {
+    const from = dragLi.current;
+    if (from === null || from === li) return;
+    e.preventDefault();
+    dragLi.current = null;
+    editLayout((l) => {
+      const next = [...l];
+      const [x] = next.splice(from, 1);
+      next.splice(li, 0, x);
+      return next;
+    });
+  };
+  const dragProps = (li: number) => ({ onDragOver: (e: React.DragEvent) => dragLi.current !== null && e.preventDefault(), onDrop: dropOn(li) });
 
   const sumRow = (key: React.Key, label: React.ReactNode, date: string | null, list: string[], bg: string, cls: string, title?: { li: number }) => (
-    <tr key={key} data-row className={`group h-[41px] ${cls}`}>
+    <tr key={key} data-row className={`h-[45px] ${cls}`} {...(title ? dragProps(title.li) : {})}>
       {cols.map((c) => {
-        if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs`} style={sticky(c, bg) ?? { background: bg }}>{title && rowActions(title.li, null)}</td>;
+        if (c.id === "tt") return <td key={c.id} className={bd} style={sticky(c, bg)} />;
+        if (c.id === "act") return <td key={c.id} className={`${bd} px-1`} style={sticky(c, bg)}>{title && rowActions(title.li)}</td>;
         if (c.id === "name") return <td key={c.id} className={`${bd} ${title ? "px-1 py-1" : "px-2"} text-xs whitespace-nowrap`} style={sticky(c, bg)}>{label}</td>;
         return (
           <td key={c.id} className={`${bd} px-2 text-right text-xs tabular-nums`} style={{ background: bg }}>
@@ -493,9 +532,10 @@ export function KhoanDayModal({
     const mc = calc.get(calcKey(date, m))!;
     const dc = cells[date] ?? {};
     return (
-      <tr key={ri} data-ri={ri} data-row className="group h-[41px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30">
+      <tr key={ri} data-ri={ri} data-row className="h-[45px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30" {...dragProps(li)}>
         {cols.map((c, ci) => {
-          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center`} style={sticky(c, "#fff")}>{rowActions(li, no)}</td>;
+          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center text-gray-500`} style={sticky(c, "#fff")}>{no}</td>;
+          if (c.id === "act") return <td key={c.id} className={`${bd} px-1`} style={sticky(c, "#fff")}>{rowActions(li)}</td>;
           if (c.id === "name")
             return (
               <td key={c.id} className={`${bd} px-1 py-1 text-xs`} style={sticky(c, "#fff")} title={m}>
@@ -560,7 +600,7 @@ export function KhoanDayModal({
       );
     if (r.t === "dayTotal") return sumRow(ri, `Cộng ngày ${vn(r.date)}`, r.date, machines, "#eff6ff", "font-semibold");
     return (
-      <tr key={ri} data-row className="h-[41px]">
+      <tr key={ri} data-row className="h-[45px]">
         <td colSpan={cols.length} className={`${bd} px-2 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/40`}>
           <span className="sticky left-2">Ngày {vn(r.date)}</span>
         </td>
@@ -583,7 +623,7 @@ export function KhoanDayModal({
                 Chi tiết báo cáo năng suất sử dụng khoan {multi ? `từ ngày ${vn(from)} đến ngày ${vn(to)}` : `ngày ${d} tháng ${mo} năm ${y}`}
               </DialogTitle>
               <p className="text-xs text-gray-500">
-                Máy đổ sẵn theo danh mục (đổi / thêm / xoá dòng máy và dòng tiêu đề được — rê chuột vào cột STT). Chọn ca ở tiêu đề mỗi khối cột. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
+                Máy đổ sẵn theo danh mục (đổi máy, ⠿ kéo đổi thứ tự, ⋯ thêm dòng máy / tiêu đề, 🗑 xoá dòng). Chọn ca ở tiêu đề mỗi khối cột. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
               </p>
             </div>
           </div>
@@ -685,6 +725,30 @@ export function KhoanDayModal({
             )}
           </div>
         </div>
+
+        {menu && (
+          <>
+            <div className="absolute inset-0 z-[150]" onClick={() => setMenu(null)} />
+            <div className="absolute z-[160] min-w-[210px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-1 text-xs shadow-xl" style={{ left: menu.x + 4, top: menu.y + 4 }}>
+              {[
+                { icon: <Plus className="w-3.5 h-3.5" />, label: "Thêm dòng máy bên dưới", row: (): LayoutRow => ({ k: "m", id: layoutId(), machine: "" }) },
+                { icon: <Heading className="w-3.5 h-3.5" />, label: "Thêm dòng tiêu đề bên dưới", row: (): LayoutRow => ({ k: "title", id: layoutId(), text: "" }) },
+              ].map((it) => (
+                <button
+                  key={it.label}
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                  onClick={() => {
+                    insertAt(menu.li + 1, it.row());
+                    setMenu(null);
+                  }}
+                >
+                  {it.icon} {it.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0">
           <ModalFooterActions mode="add" sessionsCount={1}isSaving={saving || loading} onCancel={close} onSaveAndNew={() => void save()} onSave={() => void save()} hideSaveAndNew saveLabel="Xác nhận" showSaveHotkey={false} />
