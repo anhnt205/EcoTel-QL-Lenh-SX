@@ -1605,3 +1605,5 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - 2026-12-15 23:21: main ebc63b3a (san luong theo may /api/qlts/ca: sanLuongTan/sanLuongKhoi/soChuyen) len prod; dev c75a8429. Sau deploy: site 200, /api/orders 401, /api/qlts/ca 401 khong khoa (=> QLTS_SERVICE_KEY da duoc dat tren VPS, khong con 503). Backend gian doan ~4 phut luc 23:22-23:26.
 
 - 2026-12-16 10:44: main 1cb7cb39 (dev 6d96b6da) sua loi ket thuc lenh sua chua dua may dang chay lenh van hanh ve Cho (order.routes.js + device.routes.js update_status dung statusAfterRelease). Backend gian doan ~4 phut 10:44-10:49. 11 may lech luc 10:00 (VT5:7, VT9:2, VT4:2) CHUA chinh lai du lieu — can chu may dong y ghi DB prod.
+
+- 2026-12-16 16:34: main 215c5861 (dev 446f4c8b): GET /api/devices nho dem 30 s nguoi lai / 60 s gio chay (services/ttlCache.js), cung dot: chi muc Order {assignedTo,workingDate} + sao luu 2 gio/lan (giờ chẵn, S3 22:00). Nguyen nhan mat ket noi 14:30-15:20: mongodump + giờ doi ca + 2 truy van thieu chi muc/quet 600k. Backend gian doan ~6 phut 16:34-16:40.
