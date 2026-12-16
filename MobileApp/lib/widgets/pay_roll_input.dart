@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:soft/models/user_model.dart';
 import 'package:soft/services/user_service.dart';
@@ -34,12 +35,42 @@ class _PayRollInputState extends State<PayRollInput> {
 
   final AuthService _userService = AuthService();
 
-  void getUser(String code) async {
-    code = code.trim();
+  // 2026-12-16: trước đây MỖI phím gõ gửi một lượt tra cứu ("9", "93", "938", "9380") và lượt nào về SAU CÙNG thắng — trên mạng di động
+  // các lượt về lộn thứ tự (gõ đủ "9380" nhưng lượt "93" -> 404 về muộn hơn) làm `user` bị đặt lại null -> báo "Vui lòng nhập thẻ lương."
+  // dù ô đã có số thẻ đúng. Nay: đợi ngừng gõ 350 ms mới tra, và bỏ kết quả của mọi lượt không còn là lượt mới nhất.
+  // (Prod ghi nhận ~560 lượt 404 + ~100 lượt 400 trong 5 giờ chỉ do gõ dở/xoá ô này.)
+  Timer? _debounce;
+  int _seq = 0;
 
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void getUser(String code) {
+    code = code.trim();
+    _debounce?.cancel();
+    final seq = ++_seq;
+
+    if (code.isEmpty) {
+      // Ô trống: không cần hỏi máy chủ
+      if (_user != null) setState(() => _user = null);
+      widget.onSelectUser(null);
+      return;
+    }
+    _debounce = Timer(
+      const Duration(milliseconds: 350),
+      () => _lookup(code, seq),
+    );
+  }
+
+  Future<void> _lookup(String code, int seq) async {
     var result = await _userService.getUser(code);
 
-    if (!mounted) return;
+    // Có lượt tra mới hơn (đã gõ thêm/xoá) hoặc màn hình đã đóng: bỏ kết quả cũ
+    if (!mounted || seq != _seq) return;
     if (result['status'] == 'error') {
       setState(() {
         _user = null;
