@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { buildTree, metricsOf, parseLiters, UNASSIGNED_DEPT, vehicleLabel, type SettlementServerRow } from "../src/modules/production/fuelSettlement";
+
+const row = (o: Partial<SettlementServerRow>): SettlementServerRow => ({
+  deptCode: "VT1", deptName: "Phân xưởng VT1", vehicleKey: "CAT773E_C", vehicleName: "CAT773E", rankGroup: "C",
+  earthM3: 0, earthTon: 0, earthTkm: 0, coalM3: 0, coalTon: 0, coalTkm: 0, fuelNorm: 0, shiftVehicles: 0, actualLiters: null, ...o,
+});
+
+describe("Báo cáo quyết toán nhiên liệu (2026-12-16)", () => {
+  it("cột dẫn xuất khớp báo cáo mẫu tháng 11/2026 (Phân xưởng VT1)", () => {
+    // số của dòng VT1 trong báo cáo mẫu: đất 1.917.000 tấn × 4,384 km → 8.404.826 tkm; than 975 tấn, 4.228 tkm; NLĐM 1.018.824; TH 1.025.807
+    const t = buildTree([row({ earthTon: 8404826 / 4.384, earthTkm: 8404826, coalTon: 975, coalTkm: 4228, fuelNorm: 1018824, shiftVehicles: 2118, actualLiters: 1025807 })]);
+    const m = metricsOf(t.grand);
+    expect(m.earthKmBq).toBeCloseTo(4.384, 6);
+    expect(m.coalKmBq).toBeCloseTo(4.336, 3);
+    expect(m.totalTkm).toBe(8409054);
+    expect(m.normPer1000).toBeCloseTo(121.16, 1); // báo cáo mẫu: 121
+    expect(m.actualPer1000).toBeCloseTo(121.99, 1); // 122
+    expect(m.diff).toBe(6983);
+    expect(m.diffPct).toBeCloseTo(0.685, 2); // 0,69
+    expect(m.shiftVehicles).toBe(2118);
+  });
+
+  it("dòng tổng của đơn vị cộng các loại xe; thực hiện chỉ cộng các dòng đã nhập", () => {
+    const t = buildTree([
+      row({ vehicleKey: "A_C", earthTkm: 100, earthTon: 50, fuelNorm: 10, shiftVehicles: 3, actualLiters: 12 }),
+      row({ vehicleKey: "B_C", earthTkm: 300, earthTon: 150, fuelNorm: 30, shiftVehicles: 4, actualLiters: null }),
+      row({ deptCode: "VT4", deptName: "Phân xưởng VT4", vehicleKey: "C_C", coalTkm: 40, coalTon: 10, fuelNorm: 5, shiftVehicles: 1, actualLiters: 6 }),
+    ]);
+    expect(t.depts.map((d) => d.label)).toEqual(["Phân xưởng VT1", "Phân xưởng VT4"]);
+    expect(t.depts[0].totals).toMatchObject({ earthTkm: 400, fuelNorm: 40, shiftVehicles: 7, actual: 12 });
+    expect(t.grand).toMatchObject({ earthTkm: 400, coalTkm: 40, fuelNorm: 45, shiftVehicles: 8, actual: 18 });
+  });
+
+  it("chưa nhập thực hiện: các cột Thực hiện / So sánh / % ĐM để trống, không ra 0", () => {
+    const m = metricsOf(buildTree([row({ earthTkm: 1000, earthTon: 100, fuelNorm: 50 })]).grand);
+    expect(m.actual).toBeNull();
+    expect(m.actualPer1000).toBeNull();
+    expect(m.diff).toBeNull();
+    expect(m.diffPct).toBeNull();
+    expect(m.normPer1000).toBe(50);
+  });
+
+  it("không chia cho 0: không có tkm / tấn thì cột tỷ lệ trống", () => {
+    const m = metricsOf(buildTree([row({ fuelNorm: 10, actualLiters: 5 })]).grand);
+    expect(m.earthKmBq).toBeNull();
+    expect(m.coalKmBq).toBeNull();
+    expect(m.normPer1000).toBeNull();
+    expect(m.actualPer1000).toBeNull();
+    expect(m.diff).toBe(-5);
+  });
+
+  it("đơn vị / loại xe chưa khai có nhãn riêng", () => {
+    const t = buildTree([row({ deptCode: "", deptName: "", vehicleKey: "", vehicleName: "", rankGroup: "" })]);
+    expect(t.depts[0].label).toBe(UNASSIGNED_DEPT);
+    expect(t.depts[0].lines[0].label).toBe("(Chưa khai chủng loại xe)");
+    expect(vehicleLabel("HD785-7", "B", "HD785-7_B")).toBe("HD785-7 (loại B)");
+  });
+
+  it("đọc số nhập tay kiểu Việt Nam", () => {
+    expect(parseLiters("1.025.807")).toBe(1025807);
+    expect(parseLiters("1025807,5")).toBe(1025807.5);
+    expect(parseLiters(" 92 363 ")).toBe(92363);
+    expect(parseLiters("")).toBeNull();
+    expect(parseLiters("abc")).toBeNaN();
+    expect(parseLiters("-5")).toBeNaN();
+  });
+});

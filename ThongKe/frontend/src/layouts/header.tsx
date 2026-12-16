@@ -277,6 +277,15 @@ export function Header() {
             Báo cáo thống kê
           </NavLink>
 
+          {/* Quyết toán nhiên liệu các phân xưởng vận tải (2026-12-16) */}
+          <NavLink
+            to={ROUTES.BAO_CAO.QUYET_TOAN_NHIEN_LIEU}
+            className={({ isActive }) => navItemClass(isActive)}
+          >
+            <Calculator className="h-4 w-4 mr-0.5 text-blue-200" />
+            Quyết toán NL
+          </NavLink>
+
           {/* Dashboard sản lượng (2026-12-05) */}
           <NavLink
             to={ROUTES.BAO_CAO.DASHBOARD}

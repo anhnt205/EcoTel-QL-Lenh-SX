@@ -90,6 +90,7 @@ const VehicleProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/Ve
 const MachineProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/MachineProductionAttrs"));
 
 const ProductionReportPage = lazy(() => import("@/modules/production/ProductionReportPage"));
+const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlementPage"));
 const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/ProductionDashboardPage"));
 
 const PageLoader = () => (
@@ -594,6 +595,15 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <ProductionReportPage />
+          </Suspense>
+        }
+      />
+      {/* Quyết toán nhiên liệu các phân xưởng vận tải (2026-12-16) — cộng từ Sản lượng thống kê, Thực hiện nhập tay */}
+      <Route
+        path={ROUTES.BAO_CAO.QUYET_TOAN_NHIEN_LIEU}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <FuelSettlementPage />
           </Suspense>
         }
       />

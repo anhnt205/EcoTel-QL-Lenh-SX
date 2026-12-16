@@ -1,0 +1,52 @@
+package com.ecotel.thong_ke_cao_son.controller;
+
+import com.ecotel.thong_ke_cao_son.annotation.RequirePermission;
+import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
+import com.ecotel.thong_ke_cao_son.service.production.FuelSettlementService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+/**
+ * Báo cáo quyết toán nhiên liệu các phân xưởng vận tải (2026-12-16). Dùng quyền của module Thống kê sản lượng ({@code production}):
+ * GET → Xem (r); PUT số lít thực hiện → Sửa (u).
+ */
+@RestController
+@RequestMapping("/api/production/fuel-settlement")
+@RequirePermission(resource = "production")
+@RequiredArgsConstructor
+public class FuelSettlementController {
+
+    private final FuelSettlementService service;
+
+    /**
+     * @param classification EARTH (Đất) / COAL (Than); bỏ trống = cả hai
+     * @param departments    mã đơn vị quản lý xe, cách nhau bằng dấu phẩy ('' = chưa gán đơn vị gửi dạng {@code ~})
+     * @param vehicles       loại xe ("Chủng loại xe_Nhóm hạng xe"), cách nhau bằng dấu phẩy
+     */
+    @GetMapping
+    public ApiResponse<FuelSettlementService.Report> report(
+            @RequestParam int year, @RequestParam int month,
+            @RequestParam(required = false) List<String> departments,
+            @RequestParam(required = false) List<String> vehicles,
+            @RequestParam(required = false) String classification) {
+        return ApiResponse.success(service.report(year, month, unmarkEmpty(departments), unmarkEmpty(vehicles), classification));
+    }
+
+    public record ActualRequest(int year, int month, String deptCode, String vehicleKey, BigDecimal liters) {
+    }
+
+    /** Nhập tay số lít THỰC HIỆN của một dòng (đơn vị × loại xe) trong tháng; {@code liters} null = xoá số đã nhập. */
+    @PutMapping("/actual")
+    public ApiResponse<String> saveActual(@RequestBody ActualRequest r) {
+        service.saveActual(r.year(), r.month(), r.deptCode(), r.vehicleKey(), r.liters());
+        return ApiResponse.success("Đã lưu", "ok");
+    }
+
+    /** Giá trị rỗng không gửi được qua query string → dùng {@code ~} thay cho chuỗi rỗng. */
+    private static List<String> unmarkEmpty(List<String> in) {
+        return in == null ? null : in.stream().map(s -> "~".equals(s) ? "" : s).toList();
+    }
+}
