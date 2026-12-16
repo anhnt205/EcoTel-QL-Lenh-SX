@@ -15,6 +15,8 @@ export interface ComboboxOption {
    * KHÔNG dùng khi giá trị là id số (chữ gõ trùng id sẽ bị hiểu nhầm là đã chọn).
    */
   code?: string;
+  /** đã dùng ở dòng khác (vd máy đã có dòng trong bảng ngày Năng suất khoan) — danh sách tô xanh lá + ✓ "đã chọn" (2026-12-17) */
+  used?: boolean;
 }
 
 const NO_OPTIONS: ComboboxOption[] = [];
@@ -314,11 +316,17 @@ export const ComboboxInput: React.FC<ComboboxInputProps> = ({
                   isSelected &&
                     !isHighlighted &&
                     "bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-300 font-semibold",
+                  opt.used && !isSelected && !isHighlighted && "bg-green-50 dark:bg-green-950/40 text-green-800 dark:text-green-300",
                 )}
               >
                 <span className="truncate">{opt.label}</span>
                 {isSelected && (
                   <Check className="w-3.5 h-3.5 text-blue-600 shrink-0 ml-1" />
+                )}
+                {opt.used && !isSelected && (
+                  <span className="ml-1 flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-green-700 dark:text-green-400">
+                    <Check className="w-3.5 h-3.5" /> đã chọn
+                  </span>
                 )}
               </div>
             );

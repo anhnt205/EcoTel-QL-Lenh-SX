@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, GripVertical, Heading, ListRestart, Loader2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, GripVertical, ListPlus, Loader2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ComboboxInput } from "@/components/ui/combobox-input";
+import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DatePickerString } from "@/components/common/DatePickerString";
@@ -28,7 +28,6 @@ import {
   dropCells,
   layoutFromDay,
   layoutId,
-  layoutPlaces,
   loadDay,
   renameCells,
   shiftData,
@@ -126,7 +125,7 @@ const calcKey = (date: string, m: string) => `${date}#${m}`;
  * gõ — đổi máy theo từng chữ sẽ kéo số liệu sang máy "D", "DM"…). Rời ô khi chữ gõ chưa khớp máy nào → trả về máy cũ.
  * `commit` trả false (vd máy đã có ở dòng khác) → cũng trả về máy cũ.
  */
-function MachinePick({ value, options, commit }: { value: string; options: { value: string; label: string }[]; commit: (m: string) => boolean }) {
+function MachinePick({ value, options, commit }: { value: string; options: ComboboxOption[]; commit: (m: string) => boolean }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const opts = useMemo(() => (value && !options.some((o) => o.value === value) ? [...options, { value, label: value }] : options), [options, value]);
@@ -207,13 +206,24 @@ export function KhoanDayModal({
   // ── bố cục dòng (2026-12-16, chủ dự án: "Số máy để động giống biểu sản lượng", "phần tiêu đề để dạng nhập text, có thể thêm xóa được"):
   // dòng tiêu đề nhóm gõ chữ + dòng máy chọn số máy; thêm / xoá được. Mở ngày đã lưu → bố cục đã lưu (rowNo + groupTitle trên bản ghi);
   // ngày mới → ĐỔ SẴN theo danh mục thiết bị, nhóm theo chủng loại như file. Một bố cục dùng chung cho mọi ngày đang chọn.
+  // 2026-12-17, chủ dự án: "Chủng loại … để dạng không chỉnh sửa như bảng sản lượng khoan" → dòng chủng loại KHÔNG gõ nữa: bảng chỉ
+  // gồm dòng máy, dòng "A. Máy khoan điện"… tự chèn khi chủng loại (danh mục thiết bị) đổi giữa hai máy liền nhau, như biểu Theo dõi.
   const defaultLayout = (extra: string[]): LayoutRow[] => {
     const list = [...drillOpts.map((o) => o.value), ...extra.filter((m) => !drillOpts.some((o) => o.value === m))];
     const groups = new Map<string, string[]>();
     for (const m of list) groups.set(groupOf(m), [...(groups.get(groupOf(m)) ?? []), m]);
     const order = [...groups.keys()].sort((a, b) => groupRank(a) - groupRank(b));
-    const titles = groupTitles(order);
-    return order.flatMap((g): LayoutRow[] => [{ k: "title", id: layoutId(), text: titles.get(g) ?? g }, ...groups.get(g)!.map((m): LayoutRow => ({ k: "m", id: layoutId(), machine: m }))]);
+    return order.flatMap((g) => groups.get(g)!.map((m): LayoutRow => ({ k: "m", id: layoutId(), machine: m })));
+  };
+  /** chèn các máy vào sau máy cùng chủng loại cuối cùng (không có thì cuối bảng) */
+  const insertByGroup = (base: LayoutRow[], add: string[]): LayoutRow[] => {
+    const out = [...base];
+    for (const m of add) {
+      let at = -1;
+      out.forEach((r, i) => r.k === "m" && r.machine && groupOf(r.machine) === groupOf(m) && (at = i));
+      out.splice(at >= 0 ? at + 1 : out.length, 0, { k: "m", id: layoutId(), machine: m });
+    }
+    return out;
   };
   const [layout, setLayout] = useState<LayoutRow[] | null>(null);
   const layoutFor = useRef<unknown>(null);
@@ -221,25 +231,30 @@ export function KhoanDayModal({
     if (!loaded || !ready || layoutFor.current === loaded) return;
     layoutFor.current = loaded;
     const withData = [...new Set([...loaded.values()].flatMap((x) => x.machines))];
-    const saved = [...loaded.values()].map(layoutFromDay).find(Boolean);
+    const saved = [...loaded.values()].map(layoutFromDay).find(Boolean)?.filter((r) => r.k === "m");
     if (saved) {
-      // bố cục đã lưu chỉ biết máy CÓ số liệu → máy khác của danh mục (máy nghỉ) chèn lại sau máy cùng chủng loại, không có thì cuối bảng
-      const out = [...saved];
+      // bố cục đã lưu chỉ biết máy CÓ số liệu → máy khác của danh mục chèn lại sau máy cùng chủng loại, không có thì cuối bảng
       const has = new Set(saved.flatMap((r) => (r.k === "m" ? [r.machine] : [])));
-      for (const m of [...withData, ...drillOpts.map((o) => o.value)]) {
-        if (has.has(m)) continue;
-        has.add(m);
-        let at = -1;
-        out.forEach((r, i) => r.k === "m" && r.machine && groupOf(r.machine) === groupOf(m) && (at = i));
-        out.splice(at >= 0 ? at + 1 : out.length, 0, { k: "m", id: layoutId(), machine: m });
-      }
-      setLayout(out);
+      setLayout(insertByGroup(saved, [...new Set([...withData, ...drillOpts.map((o) => o.value)])].filter((m) => !has.has(m))));
     } else setLayout(defaultLayout(withData));
     // bố cục dựng lại khi tải số liệu mới (đổi ngày / sau khi lưu), không dựng lại khi danh mục đổi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, ready]);
 
   const machines = useMemo(() => (layout ?? []).flatMap((r) => (r.k === "m" && r.machine ? [r.machine] : [])), [layout]);
+  /** danh sách chọn số máy: máy đã có dòng → ✓ "đã chọn", tô xanh (2026-12-17, chủ dự án: "những máy nào chọn rồi bạn hiển thị tick/bôi") */
+  const pickOpts = useMemo(() => {
+    const used = new Set(machines);
+    return drillOpts.map((o) => ({ ...o, used: used.has(o.value) }));
+  }, [drillOpts, machines]);
+
+  /** chủng loại của từng dòng bố cục (dòng chưa chọn máy theo dòng trên) + tên nhóm "A. …" theo thứ tự xuất hiện */
+  const { rowGroup, titles } = useMemo(() => {
+    const lay = (layout ?? []).filter((r) => r.k === "m");
+    let prev: string | null = null;
+    const rg = lay.map((r) => (prev = r.k === "m" && r.machine ? groupOf(r.machine) : (prev ?? "")));
+    return { rowGroup: rg, titles: groupTitles(rg) };
+  }, [layout, groupOf]);
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -248,19 +263,22 @@ export function KhoanDayModal({
       if (multi) out.push({ t: "day", date });
       let no = 0;
       lay.forEach((r, li) => {
-        if (r.k === "title") {
+        if (r.k !== "m") return;
+        const g = rowGroup[li];
+        if (li === 0 || rowGroup[li - 1] !== g) {
           const ms: string[] = [];
-          for (let j = li + 1; j < lay.length && lay[j].k === "m"; j++) {
+          for (let j = li; j < lay.length && rowGroup[j] === g; j++) {
             const x = lay[j];
             if (x.k === "m" && x.machine) ms.push(x.machine);
           }
-          out.push({ t: "group", date, li, name: r.text, machines: ms });
-        } else out.push({ t: "m", date, li, machine: r.machine, no: ++no });
+          out.push({ t: "group", date, li: -1, name: titles.get(g) ?? g, machines: ms });
+        }
+        out.push({ t: "m", date, li, machine: r.machine, no: ++no });
       });
       if (multi) out.push({ t: "dayTotal", date });
     }
     return out;
-  }, [layout, days, multi]);
+  }, [layout, days, multi, rowGroup, titles]);
 
   /** ô đã gõ của một máy ở bất kỳ ngày nào */
   const hasCells = (m: string) => !!m && Object.values(cells).some((dc) => Object.entries(dc).some(([k, v]) => k.startsWith(`${m}|`) && v.trim() !== ""));
@@ -290,10 +308,12 @@ export function KhoanDayModal({
     editLayout((l) => l.map((x, i) => (i === li ? { ...x, machine: m } : x)));
     return true;
   };
-  const setTitle = (li: number, text: string) => editLayout((l) => l.map((x, i) => (i === li && x.k === "title" ? { ...x, text } : x)));
-  const resetLayout = () => {
-    if (!window.confirm("Đổ lại danh sách máy theo danh mục thiết bị? Dòng / tiêu đề đã sửa sẽ trở về mặc định (số liệu đã gõ của các máy vẫn giữ).")) return;
-    editLayout(() => defaultLayout(machines));
+  /** "Thêm tất cả máy khoan" như biểu Theo dõi: máy danh mục chưa có dòng → chèn sau máy cùng chủng loại */
+  const addAllMachines = () => {
+    const missing = drillOpts.map((o) => o.value).filter((m) => !machines.includes(m));
+    if (!missing.length) return void toast.info("Đã có đủ máy khoan của danh mục.");
+    editLayout((l) => insertByGroup(l, missing));
+    toast.success(`Đã thêm ${missing.length} máy khoan.`);
   };
 
   const calc = useMemo(() => {
@@ -390,7 +410,9 @@ export function KhoanDayModal({
     const creates: DeptPayload[] = [];
     const updates: [number, DeptPayload][] = [];
     const deletes: number[] = [];
-    const places = layoutPlaces(layout ?? []);
+    // vị trí lưu: số thứ tự dòng máy + tên chủng loại tự tính ("A. Máy khoan điện"…)
+    const places = new Map<string, { rowNo: number; groupTitle: string }>();
+    (layout ?? []).forEach((r, li) => r.k === "m" && r.machine && places.set(r.machine, { rowNo: places.size + 1, groupTitle: titles.get(rowGroup[li]) ?? "" }));
     for (const d of days) {
       const ld = loaded.get(d);
       // máy đã xoá khỏi bảng / đổi sang máy khác → xoá bản ghi cũ của máy đó
@@ -539,7 +561,7 @@ export function KhoanDayModal({
           if (c.id === "name")
             return (
               <td key={c.id} className={`${bd} px-1 py-1 text-xs`} style={sticky(c, "#fff")} title={m}>
-                <MachinePick value={m} options={drillOpts} commit={(x) => setMachine(li, x)} />
+                <MachinePick value={m} options={pickOpts} commit={(x) => setMachine(li, x)} />
               </td>
             );
           if (c.input && !m)
@@ -583,21 +605,8 @@ export function KhoanDayModal({
 
   const renderRow = (r: Row, ri: number) => {
     if (r.t === "m") return renderMachine(ri, r.date, r.li, r.machine, r.no);
-    if (r.t === "group")
-      return sumRow(
-        ri,
-        <input
-          className={`${cellCls} font-bold bg-amber-50/60 dark:bg-gray-900`}
-          value={r.name}
-          placeholder="Tiêu đề nhóm (vd. A. Máy khoan điện)"
-          onChange={(e) => setTitle(r.li, e.target.value)}
-        />,
-        r.date,
-        r.machines,
-        "#fffbeb",
-        "font-bold",
-        { li: r.li },
-      );
+    // dòng chủng loại: chữ cố định theo danh mục (không sửa), như biểu Theo dõi
+    if (r.t === "group") return sumRow(ri, r.name, r.date, r.machines, "#fffbeb", "font-bold");
     if (r.t === "dayTotal") return sumRow(ri, `Cộng ngày ${vn(r.date)}`, r.date, machines, "#eff6ff", "font-semibold");
     return (
       <tr key={ri} data-row className="h-[45px]">
@@ -623,7 +632,7 @@ export function KhoanDayModal({
                 Chi tiết báo cáo năng suất sử dụng khoan {multi ? `từ ngày ${vn(from)} đến ngày ${vn(to)}` : `ngày ${d} tháng ${mo} năm ${y}`}
               </DialogTitle>
               <p className="text-xs text-gray-500">
-                Máy đổ sẵn theo danh mục (đổi máy, ⠿ kéo đổi thứ tự, ⋯ thêm dòng máy / tiêu đề, 🗑 xoá dòng). Chọn ca ở tiêu đề mỗi khối cột. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
+                Máy đổ sẵn theo danh mục, nhóm theo chủng loại (đổi máy, ⠿ kéo đổi thứ tự, ⋯ thêm dòng máy, 🗑 xoá dòng). Chọn ca ở tiêu đề mỗi khối cột. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
               </p>
             </div>
           </div>
@@ -647,11 +656,8 @@ export function KhoanDayModal({
               <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => insertAt(layout?.length ?? 0, { k: "m", id: layoutId(), machine: "" })}>
                 <Plus className="w-3.5 h-3.5" /> Thêm dòng máy
               </Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => insertAt(layout?.length ?? 0, { k: "title", id: layoutId(), text: "" })}>
-                <Heading className="w-3.5 h-3.5" /> Thêm tiêu đề
-              </Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={resetLayout} title="Đổ lại máy theo danh mục thiết bị">
-                <ListRestart className="w-3.5 h-3.5" /> Đổ lại theo danh mục
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={addAllMachines} title="Thêm các máy khoan của danh mục chưa có dòng">
+                <ListPlus className="w-3.5 h-3.5" /> Thêm tất cả máy khoan
               </Button>
             </div>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
@@ -732,7 +738,6 @@ export function KhoanDayModal({
             <div className="absolute z-[160] min-w-[210px] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-1 text-xs shadow-xl" style={{ left: menu.x + 4, top: menu.y + 4 }}>
               {[
                 { icon: <Plus className="w-3.5 h-3.5" />, label: "Thêm dòng máy bên dưới", row: (): LayoutRow => ({ k: "m", id: layoutId(), machine: "" }) },
-                { icon: <Heading className="w-3.5 h-3.5" />, label: "Thêm dòng tiêu đề bên dưới", row: (): LayoutRow => ({ k: "title", id: layoutId(), text: "" }) },
               ].map((it) => (
                 <button
                   key={it.label}
