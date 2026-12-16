@@ -80,6 +80,9 @@ const deviceSchema = new mongoose.Schema({
 deviceSchema.index({ type: 1, status: 1 });
 deviceSchema.index({ department: 1 });
 
+// Ghi thiết bị -> xoá bộ nhớ đệm danh sách thiết bị (services/deviceListCache.js)
+require('../services/cacheInvalidation').watchSchema(deviceSchema, 'devices');
+
 const Device = mongoose.model('Device', deviceSchema);
 
 module.exports = Device;

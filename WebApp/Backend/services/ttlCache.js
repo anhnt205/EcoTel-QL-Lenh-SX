@@ -18,27 +18,35 @@ function makeTtlCache(loader, ttlMs, opts = {}) {
   let lastError = null;
   let lastErrorAt = 0;
 
+  let gen = 0; // tăng mỗi lần clear(): kết quả của lần tính BẮT ĐẦU TRƯỚC clear() không được ghi đè (tránh số cũ sống lại sau khi dữ liệu vừa đổi)
+
   function refresh() {
     if (inflight) return inflight;
-    inflight = Promise.resolve()
+    const g = gen;
+    const p = Promise.resolve()
       .then(loader)
       .then((v) => {
-        value = v;
-        has = true;
-        at = now();
-        lastError = null;
+        if (g === gen) {
+          value = v;
+          has = true;
+          at = now();
+          lastError = null;
+        }
         return v;
       })
       .catch((err) => {
-        lastError = err;
-        lastErrorAt = now();
-        onError(err);
+        if (g === gen) {
+          lastError = err;
+          lastErrorAt = now();
+          onError(err);
+        }
         throw err;
       })
       .finally(() => {
-        inflight = null;
+        if (inflight === p) inflight = null;
       });
-    return inflight;
+    inflight = p;
+    return p;
   }
 
   async function get() {
@@ -57,6 +65,8 @@ function makeTtlCache(loader, ttlMs, opts = {}) {
   }
 
   get.clear = () => {
+    gen += 1;
+    inflight = null;
     has = false;
     value = undefined;
     lastError = null;
@@ -64,4 +74,21 @@ function makeTtlCache(loader, ttlMs, opts = {}) {
   return get;
 }
 
-module.exports = { makeTtlCache };
+// Bộ nhớ đệm theo khoá (vd khoảng ngày của /api/qlts/ca): mỗi khoá một makeTtlCache, giữ tối đa maxKeys khoá (bỏ khoá cũ nhất).
+function makeKeyedTtlCache(loader, ttlMs, opts = {}) {
+  const maxKeys = opts.maxKeys || 20;
+  const caches = new Map();
+  function get(key) {
+    let c = caches.get(key);
+    if (!c) {
+      if (caches.size >= maxKeys) caches.delete(caches.keys().next().value);
+      c = makeTtlCache(() => loader(key), ttlMs, opts);
+      caches.set(key, c);
+    }
+    return c();
+  }
+  get.clear = () => caches.clear();
+  return get;
+}
+
+module.exports = { makeTtlCache, makeKeyedTtlCache };

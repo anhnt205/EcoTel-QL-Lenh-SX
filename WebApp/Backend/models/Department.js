@@ -21,4 +21,5 @@ const departmentSchema = new mongoose.Schema({
 });
 
 
-module.exports = mongoose.model('Department', departmentSchema); 
+require('../services/cacheInvalidation').watchSchema(departmentSchema, 'devices'); // danh sách thiết bị populate department
+module.exports = mongoose.model('Department', departmentSchema);

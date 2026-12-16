@@ -118,3 +118,38 @@ describe('device.routes.js: bảng người lái dùng $$ROOT đúng và không 
         expect(src).toMatch(/item\.latestOrder\?\.status/);
     });
 });
+
+describe('makeTtlCache: clear() trong lúc đang tính', () => {
+    test('kết quả của lần tính bắt đầu TRƯỚC clear() không được ghi đè (không để số cũ sống lại)', async () => {
+        let resolveCu;
+        const loader = jest.fn()
+            .mockImplementationOnce(() => new Promise((r) => { resolveCu = r; }))
+            .mockResolvedValueOnce('moi');
+        const get = makeTtlCache(loader, 30000);
+        const p = get(); // đang tính (dữ liệu thời điểm cũ)
+        await tick();
+        get.clear(); // dữ liệu vừa đổi
+        const sau = await get(); // phải tính lại, KHÔNG dùng lại promise cũ
+        expect(sau).toBe('moi');
+        resolveCu('cu'); // lần tính cũ xong muộn
+        await p;
+        await tick();
+        expect(await get()).toBe('moi'); // vẫn là số mới
+        expect(loader).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('makeKeyedTtlCache', () => {
+    const { makeKeyedTtlCache } = require('../services/ttlCache');
+    test('mỗi khoá một bản, cùng khoá chỉ tính 1 lần, quá maxKeys bỏ khoá cũ nhất', async () => {
+        const loader = jest.fn(async (k) => 'v-' + k);
+        const get = makeKeyedTtlCache(loader, 30000, { maxKeys: 2 });
+        expect(await get('a')).toBe('v-a');
+        expect(await get('a')).toBe('v-a');
+        expect(await get('b')).toBe('v-b');
+        expect(loader).toHaveBeenCalledTimes(2);
+        await get('c'); // bỏ 'a'
+        await get('a');
+        expect(loader).toHaveBeenCalledTimes(4);
+    });
+});
