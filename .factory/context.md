@@ -1599,3 +1599,5 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - 2026-12-16 (tiếp 25) — Chủ dự án xem bảng tháng xong: "Để dạng nhập liệu như các bảng khác", "Bạn chuyển về biểu trước đi" → TẮT `monthGrid` ở CO_KHI_CONFIG: Thêm mới lại là bảng ca (DeptEntryFlatModal) như Khai thác / Khoan. GIỮ: nhóm máy A–E + thứ tự máy như file (coKhiLogic.GROUPS / compareMachines) ở bảng ca; mã bảng tháng (CoKhiMonthModal.tsx, coKhiMonth.ts + test) để bật lại bằng `monthGrid: true` nếu chủ dự án muốn.
 
 - 2026-12-15 23:21: main ebc63b3a (san luong theo may /api/qlts/ca: sanLuongTan/sanLuongKhoi/soChuyen) len prod; dev c75a8429. Sau deploy: site 200, /api/orders 401, /api/qlts/ca 401 khong khoa (=> QLTS_SERVICE_KEY da duoc dat tren VPS, khong con 503). Backend gian doan ~4 phut luc 23:22-23:26.
+
+- 2026-12-16 10:44: main 1cb7cb39 (dev 6d96b6da) sua loi ket thuc lenh sua chua dua may dang chay lenh van hanh ve Cho (order.routes.js + device.routes.js update_status dung statusAfterRelease). Backend gian doan ~4 phut 10:44-10:49. 11 may lech luc 10:00 (VT5:7, VT9:2, VT4:2) CHUA chinh lai du lieu — can chu may dong y ghi DB prod.
