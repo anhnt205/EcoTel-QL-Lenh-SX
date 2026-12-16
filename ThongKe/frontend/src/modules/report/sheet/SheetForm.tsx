@@ -26,11 +26,14 @@ export function textFields(model: SheetModel, overrides: Overrides, year: number
       all.push({ r, c, text: raw.text, label: "", zone: r < reg.top ? "head" : "foot" });
     }
   }
+  // đặt tên dễ hiểu như khung "Đầu trang" của Báo cáo động: Công ty / Đơn vị / Quốc hiệu / Tiêu ngữ / Tiêu đề / Thời gian
+  const nameOf = (t: string): string | null =>
+    /^s*CÔNG TY/i.test(t) ? "Công ty" : /^s*ĐƠN VỊ/i.test(t) ? "Đơn vị" : /CỘNG HÒA/i.test(t) ? "Quốc hiệu" : /Độc lập/i.test(t) ? "Tiêu ngữ" : /^s*(THÁNG|THs?d)/i.test(t) ? "Thời gian" : /^s*(BÁO CÁO|THEO DÕI)/i.test(t) ? "Tiêu đề báo cáo" : null;
   const label = (list: typeof all) =>
     list.map((f) => {
       const same = list.filter((x) => x.r === f.r);
       const side = same.length > 1 ? (same.indexOf(f) === 0 ? " (bên trái)" : same.indexOf(f) === same.length - 1 ? " (bên phải)" : " (giữa)") : "";
-      return { ...f, label: `Dòng ${f.r}${side}` };
+      return { ...f, label: nameOf(f.text) ?? `Dòng ${f.r}${side}` };
     });
   return { head: label(all.filter((f) => f.zone === "head")), foot: label(all.filter((f) => f.zone === "foot")) };
 }

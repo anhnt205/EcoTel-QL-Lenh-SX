@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
+import AddPicker from "../conveyor/AddPicker";
 import ListFilter from "../conveyor/ListFilter";
 import { optionLabel } from "../conveyor/reportState";
 import type { SourceOptions } from "../conveyor/conveyorService";
@@ -14,12 +15,13 @@ export interface DimensionOptions {
 }
 
 /** Ô lọc "chọn những giá trị lấy vào": danh sách đã chọn rỗng = lấy tất cả. Dùng lại ListFilter (nó lưu phần BỎ CHỌN). */
-export function Pick<T extends string | number>({ title, options, selected, onChange }: { title: string; options: { value: T; label: string }[]; selected: T[]; onChange: (v: T[]) => void }) {
+export function Pick<T extends string | number>({ title, options, selected, onChange, compact }: { title: string; options: { value: T; label: string }[]; selected: T[]; onChange: (v: T[]) => void; compact?: boolean }) {
   const all = options.map((o) => String(o.value));
   const hidden = selected.length ? all.filter((v) => !selected.map(String).includes(v)) : [];
   return (
     <ListFilter
       title={title}
+      compact={compact}
       options={options.map((o) => ({ value: String(o.value), label: o.label }))}
       hidden={hidden}
       onChange={(hid) => {
@@ -30,8 +32,15 @@ export function Pick<T extends string | number>({ title, options, selected, onCh
   );
 }
 
+/** Một bộ lọc của nguồn số liệu: danh sách chọn giá trị, hoặc ô gõ chữ (mã chứa / kết thúc bằng…). */
+type FilterDef =
+  | { id: string; label: string; kind: "list"; options: { value: string | number; label: string }[]; get: (f: SourceFilters) => (string | number)[]; set: (v: never[]) => Partial<SourceFilters> }
+  | { id: string; label: string; kind: "text"; hint: string; placeholder: string; get: (f: SourceFilters) => string; set: (v: string) => Partial<SourceFilters> };
+
 /**
- * Khung khai nguồn số liệu tự động của báo cáo bảng tính: mỗi nguồn = cột nhận số + chỉ tiêu + bộ lọc; "Nhân bản" để khai nhanh cột kế bên.
+ * Khung số liệu tự động của báo cáo bảng tính — trình bày như Báo cáo động (2026-12-17, "bạn để phần lọc dễ hiểu như này"): mỗi CỘNG của bảng là một
+ * thẻ: cột nhận số + chỉ tiêu, rồi danh sách "Dữ liệu (lọc)" — mỗi dòng một trường kèm nút Tất cả / n/m; "+ Thêm dữ liệu" để thêm trường lọc. Chỉ hiện
+ * các trường đang lọc, không dàn hết 10 ô lọc ra như trước.
  */
 export default function SheetSourcesPanel({
   model,
@@ -49,6 +58,8 @@ export default function SheetSourcesPanel({
   loading?: boolean;
 }) {
   const [open, setOpen] = useState(config.items.length > 0);
+  // trường lọc người dùng vừa thêm nhưng chưa chọn giá trị (vẫn hiện dòng để chọn)
+  const [added, setAdded] = useState<Record<string, string[]>>({});
   const columns = useMemo(() => Array.from({ length: model.cols }, (_, i) => i + 1).map((c) => ({ c, label: `${colLetter(c)} — ${headerLabel(model, c) || "(không có tiêu đề)"}` })), [model]);
   const set = (id: string, patch: Partial<SheetSource>) => onChange({ ...config, items: config.items.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
   const setFilter = (id: string, patch: Partial<SourceFilters>) => onChange({ ...config, items: config.items.map((s) => (s.id === id ? { ...s, filters: { ...s.filters, ...patch } } : s)) });
@@ -63,13 +74,29 @@ export default function SheetSourcesPanel({
   const idOpts = (list?: { id: number; code?: string | null; name?: string | null }[]) => (list ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }));
   const select = "h-8 rounded border bg-white px-2 text-sm";
 
+  const defs: FilterDef[] = [
+    { id: "products", label: "Sản phẩm nghiệm thu (SPNT)", kind: "list", options: strOpts(options.products, "(chưa có)"), get: (f) => f.products, set: (v) => ({ products: v as string[] }) },
+    { id: "classes", label: "Phân loại (Đất / Than)", kind: "list", options: [{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }], get: (f) => f.classes, set: (v) => ({ classes: v as string[] }) },
+    { id: "excavatorUnits", label: "Đơn vị (máy xúc)", kind: "list", options: strOpts(options.excavatorUnits ?? [], "(chưa có)"), get: (f) => f.excavatorUnits, set: (v) => ({ excavatorUnits: v as string[] }) },
+    { id: "excavators", label: "Máy xúc", kind: "list", options: strOpts(options.excavators, "(chưa có)"), get: (f) => f.excavators, set: (v) => ({ excavators: v as string[] }) },
+    { id: "units", label: "PXVT (xe vận tải)", kind: "list", options: strOpts(options.units, "(chưa có PXVT)"), get: (f) => f.units, set: (v) => ({ units: v as string[] }) },
+    { id: "loadingIds", label: "Nơi nhận tải (vỉa/kho)", kind: "list", options: idOpts(ids?.loadingPoints), get: (f) => f.loadingIds, set: (v) => ({ loadingIds: v as number[] }) },
+    { id: "loadingContains", label: "Vỉa/kho có chữ", kind: "text", hint: "Chỉ lấy nơi nhận tải có MÃ chứa chữ này (vd .PA hoặc .PA.BUN)", placeholder: ".PA", get: (f) => f.loadingContains, set: (v) => ({ loadingContains: v }) },
+    { id: "unloadingIds", label: "Nơi dỡ tải", kind: "list", options: idOpts(ids?.unloadingPoints), get: (f) => f.unloadingIds, set: (v) => ({ unloadingIds: v as number[] }) },
+    { id: "areaIds", label: "Khu vực xúc", kind: "list", options: idOpts(ids?.excavationAreas), get: (f) => f.areaIds, set: (v) => ({ areaIds: v as number[] }) },
+    { id: "cargoIds", label: "Chủng loại hàng", kind: "list", options: idOpts(ids?.cargoTypes), get: (f) => f.cargoIds, set: (v) => ({ cargoIds: v as number[] }) },
+    { id: "cargoSuffix", label: "Chủng loại hàng có đuôi", kind: "text", hint: "Chỉ lấy chủng loại hàng có MÃ kết thúc bằng chữ này (vd CN: Nomin.CN, NKSXLĐ_CN…)", placeholder: "CN", get: (f) => f.cargoSuffix, set: (v) => ({ cargoSuffix: v }) },
+  ];
+  const active = (s: SheetSource, d: FilterDef) => (d.kind === "text" ? d.get(s.filters) !== "" : d.get(s.filters).length > 0) || (added[s.id] ?? []).includes(d.id);
+  const labelOf = (s: SheetSource) => columns.find((x) => x.c === s.col)?.label ?? `Cột ${s.col}`;
+
   return (
     <div className="text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="flex items-center gap-1 font-semibold text-slate-700" onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} Số liệu tự động ({config.items.length} cột)
         </button>
-        <span className="w-full text-xs text-gray-500">Chọn cột của bảng, chỉ tiêu và bộ lọc — bảng tự điền theo ngày từ kết quả tính sản lượng. Số tự động vẫn gõ đè tay được (bấm vào ô).</span>
+        <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng: chọn <b>chỉ tiêu</b> và các <b>bộ lọc</b> (Tất cả hoặc từng giá trị); bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
         {loading && <span className="text-xs text-blue-700">Đang lấy số liệu…</span>}
         <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
           <Plus className="h-4 w-4" /> Thêm cột số liệu
@@ -86,43 +113,61 @@ export default function SheetSourcesPanel({
             </select>
           </label>
           {config.items.length === 0 && <div className="text-xs text-gray-500">Chưa khai cột nào. Bấm "Thêm cột số liệu".</div>}
-          {config.items.map((s) => (
-            <div key={s.id} className="flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-slate-50 p-2" data-testid="source-item">
-              <select className={`${select} max-w-[280px]`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
-                {columns.map((x) => (
-                  <option key={x.c} value={x.c}>{x.label}</option>
+          {config.items.map((s) => {
+            const shown = defs.filter((d) => active(s, d));
+            const rest = defs.filter((d) => !shown.includes(d));
+            return (
+              <section key={s.id} className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2" data-testid="source-item">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className={`${select} max-w-[280px] font-semibold`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
+                    {columns.map((x) => (
+                      <option key={x.c} value={x.c}>{x.label}</option>
+                    ))}
+                  </select>
+                  <button type="button" title="Nhân bản sang cột kế bên" className="ml-auto flex h-8 items-center gap-1 rounded border bg-white px-2 text-slate-700 hover:bg-slate-50" onClick={() => copy(s)}>
+                    <Copy className="h-4 w-4" /> Nhân bản
+                  </button>
+                  <button type="button" title="Bỏ nguồn này" className="flex h-8 items-center rounded border border-red-300 bg-white px-2 text-red-600 hover:bg-red-50" onClick={() => remove(s.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs">
+                  <span className="flex-1 font-semibold">Số liệu</span>
+                  <select className={select} value={s.measure} title="Chỉ tiêu" onChange={(e) => set(s.id, { measure: e.target.value as Measure })}>
+                    {MEASURES.map((m) => (
+                      <option key={m.key} value={m.key}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="font-semibold text-xs">Dữ liệu <span className="font-normal text-gray-500">(lọc cột "{labelOf(s)}")</span></div>
+                {shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
+                {shown.map((d) => (
+                  <div key={d.id} className="flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs" data-testid="source-filter">
+                    <span className="flex-1 truncate" title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
+                    {d.kind === "list" ? (
+                      <Pick title={d.label} compact options={d.options} selected={d.get(s.filters)} onChange={(v) => setFilter(s.id, d.set(v as never[]))} />
+                    ) : (
+                      <input className="h-7 w-24 rounded border bg-white px-2 text-xs" value={d.get(s.filters)} placeholder={d.placeholder} title={d.hint} onChange={(e) => setFilter(s.id, d.set(e.target.value))} />
+                    )}
+                    <button
+                      type="button"
+                      title="Bỏ bộ lọc này"
+                      className="rounded p-1 text-red-500 hover:bg-red-50"
+                      onClick={() => {
+                        setFilter(s.id, d.kind === "text" ? d.set("") : d.set([]));
+                        setAdded((a) => ({ ...a, [s.id]: (a[s.id] ?? []).filter((x) => x !== d.id) }));
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 ))}
-              </select>
-              <select className={select} value={s.measure} title="Chỉ tiêu" onChange={(e) => set(s.id, { measure: e.target.value as Measure })}>
-                {MEASURES.map((m) => (
-                  <option key={m.key} value={m.key}>{m.label}</option>
-                ))}
-              </select>
-              <Pick title="PXVT" options={strOpts(options.units, "(chưa có PXVT)")} selected={s.filters.units} onChange={(v) => setFilter(s.id, { units: v })} />
-              <Pick title="Đất / Than" options={[{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }]} selected={s.filters.classes} onChange={(v) => setFilter(s.id, { classes: v })} />
-              <Pick title="Đơn vị (máy xúc)" options={strOpts(options.excavatorUnits ?? [], "(chưa có)")} selected={s.filters.excavatorUnits} onChange={(v) => setFilter(s.id, { excavatorUnits: v })} />
-              <Pick title="SPNT" options={strOpts(options.products, "(chưa có)")} selected={s.filters.products} onChange={(v) => setFilter(s.id, { products: v })} />
-              <Pick title="Nơi nhận tải" options={idOpts(ids?.loadingPoints)} selected={s.filters.loadingIds} onChange={(v) => setFilter(s.id, { loadingIds: v })} />
-              <Pick title="Nơi dỡ tải" options={idOpts(ids?.unloadingPoints)} selected={s.filters.unloadingIds} onChange={(v) => setFilter(s.id, { unloadingIds: v })} />
-              <Pick title="Khu vực xúc" options={idOpts(ids?.excavationAreas)} selected={s.filters.areaIds} onChange={(v) => setFilter(s.id, { areaIds: v })} />
-              <Pick title="Chủng loại hàng" options={idOpts(ids?.cargoTypes)} selected={s.filters.cargoIds} onChange={(v) => setFilter(s.id, { cargoIds: v })} />
-              <label className="flex items-center gap-1 text-xs text-slate-600" title="Chỉ lấy chủng loại hàng có MÃ kết thúc bằng chữ này (vd CN: Nomin.CN, NKSXLĐ_CN…)">
-                Mã hàng có đuôi
-                <input className="h-8 w-16 rounded border bg-white px-2 text-sm" value={s.filters.cargoSuffix} placeholder="CN" onChange={(e) => setFilter(s.id, { cargoSuffix: e.target.value })} />
-              </label>
-              <label className="flex items-center gap-1 text-xs text-slate-600" title="Vỉa = nơi nhận tải; chỉ lấy vỉa có MÃ chứa chữ này (vd .PA)">
-                Vỉa chứa
-                <input className="h-8 w-16 rounded border bg-white px-2 text-sm" value={s.filters.loadingContains} placeholder=".PA" onChange={(e) => setFilter(s.id, { loadingContains: e.target.value })} />
-              </label>
-              <Pick title="Máy xúc" options={strOpts(options.excavators, "(chưa có)")} selected={s.filters.excavators} onChange={(v) => setFilter(s.id, { excavators: v })} />
-              <button type="button" title="Nhân bản sang cột kế bên" className="ml-auto flex h-8 items-center gap-1 rounded border px-2 text-slate-700 hover:bg-white" onClick={() => copy(s)}>
-                <Copy className="h-4 w-4" /> Nhân bản
-              </button>
-              <button type="button" title="Bỏ nguồn này" className="flex h-8 items-center rounded border border-red-300 px-2 text-red-600 hover:bg-red-50" onClick={() => remove(s.id)}>
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+                {rest.length > 0 && (
+                  <AddPicker label="Thêm dữ liệu" searchHint="Tìm trường…" options={rest.map((d) => ({ id: d.id, label: d.label }))} onAdd={(picked) => setAdded((a) => ({ ...a, [s.id]: [...new Set([...(a[s.id] ?? []), ...picked])] }))} />
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

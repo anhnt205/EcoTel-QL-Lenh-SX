@@ -569,7 +569,7 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
       for (const c of mine) values[c] = cell(d.id, c);
       total = d.kind === "ratio" ? ratioTotal(d) : d.kind === "data" ? dataTotal(d, mine, values) : mine.reduce((s, c) => s + (values[c] ?? 0), 0);
     }
-    return { id: d.id, texts: d.texts ?? {}, calc: {}, src: {}, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: d.kind === "data" && d.rule ? describeRule(d.rule) : "" };
+    return { id: d.id, texts: d.texts ?? {}, calc: {}, src: {}, tt: d.tt, label: d.label, unit: d.unit, level: d.level, kind: d.kind, group: d.group, of: (d.of ?? []).filter((x) => byId.has(x)), values, total, note: "" }; // Ghi chú để trống: chủ dự án (2026-12-17) "bỏ nội dung trong ghi chú đi, chọn lọc ở phía trên" — quy tắc lọc chọn ở các ô lọc phía trên, không in ra tờ
   });
   // ── công thức kiểu Excel: cột Tổng cộng / Công thức ──────────────────────────────────────────────────────
   const entries: NameEntry[] = [];

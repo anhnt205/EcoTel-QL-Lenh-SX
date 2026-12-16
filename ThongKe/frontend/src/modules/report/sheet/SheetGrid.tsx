@@ -131,6 +131,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                 const css = cellCss(model, rec?.[2] ?? 0);
                 // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu)
                 if (box && r >= box.top && r <= box.bottom && c >= box.left && c <= box.right) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
+                // ngoài khung bảng KHÔNG có đường kẻ nào (đầu / cuối trang): bỏ viền thừa của file gốc
+                else if (box) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = GRID;
                 const active = activeCell?.r === r && activeCell?.c === c;
                 if (typeof v === "number" && !css.textAlign) css.textAlign = "right";
                 const auto = boundKeys?.has(keyOf(r, c)) ?? false;

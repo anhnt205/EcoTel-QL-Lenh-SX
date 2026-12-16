@@ -164,7 +164,7 @@ export function headerLabel(model: SheetModel, col: number): string {
 const KHAI_THAC_UNITS = ["CTKT1", "CTKT2", "CTKT3"];
 const khaiThacSource = (id: string, col: number, measure: Measure, filters: Partial<SourceFilters>): SheetSource => ({ id, col, measure, filters: { ...NO_FILTERS, ...filters } });
 const PXVT_BLOCKS: { unit: string; base: number }[] = [
-  { unit: "PXVT1", base: 0 }, { unit: "PXVT3", base: 30 }, { unit: "PXVT4", base: 60 }, { unit: "PXVT5", base: 90 }, { unit: "PXVT7", base: 123 }, { unit: "PXVT9", base: 156 },
+  { unit: "PXVT1", base: 0 }, { unit: "PXVT3", base: 30 }, { unit: "PXVT4", base: 60 }, { unit: "PXVT5", base: 90 }, { unit: "PXVT9", base: 156 },
 ];
 /** Báo cáo vận chuyển nội bộ: mỗi PXVT có Đất SX (m3, Tkm), Đất CN, Than SX / Than CN (tấn, Tkm); cung độ do công thức của mẫu tự tính. */
 const vanChuyenItems = (): SheetSource[] =>
@@ -173,8 +173,10 @@ const vanChuyenItems = (): SheetSource[] =>
     return [
       mk("dsx-m3", 2, "totalM3", "Dat_SX"), mk("dsx-tkm", 4, "totalTkm", "Dat_SX"),
       mk("dcn-m3", 14, "totalM3", "Dat_CN"), mk("dcn-tkm", 16, "totalTkm", "Dat_CN"),
+    ...(unit === "PXVT3" ? [] : [
       mk("tsx-t", 23, "totalTon", "Than_SX"), mk("tsx-tkm", 24, "totalTkm", "Than_SX"),
       mk("tcn-t", 26, "totalTon", "Than_CN"), mk("tcn-tkm", 27, "totalTkm", "Than_CN"),
+    ]),
     ];
   });
 /** Theo dõi xúc đất PA: mỗi cột máy xúc (mã ở hàng 4 của mẫu), chỉ các vỉa (nơi nhận tải) có chữ PA, tổng m3 đất. */

@@ -20,7 +20,17 @@ export function tableRegion(model: SheetModel): { top: number; bottom: number } 
   const perRow = new Map<number, number>();
   for (const x of model.cells) if (x[2] && (model.styles[x[2] - 1]?.bd ?? 0) > 0) perRow.set(x[0], (perRow.get(x[0]) ?? 0) + 1);
   const rows = [...perRow].filter(([, n]) => n >= 3).map(([r]) => r).sort((a, b) => a - b);
-  return rows.length ? { top: rows[0], bottom: rows[rows.length - 1] } : null;
+  if (!rows.length) return null;
+  // Dòng chú thích đứng trên cùng (vd "ĐƠN VỊ: PHÒNG ĐKSX": một ô chữ ở cột đầu, không gộp ngang) không thuộc bảng dù file gốc kẻ viền dòng đó.
+  const filledCells = (r: number) => model.cells.filter((x) => x[0] === r && x[3] !== undefined && x[4] !== undefined && x[4] !== "");
+  const isCaption = (r: number) => {
+    const f = filledCells(r);
+    const h = f.length === 1 && f[0][2] ? model.styles[f[0][2] - 1]?.h : undefined;
+    return f.length === 1 && f[0][3] === "t" && (h === undefined || h === "left" || /^\s*ĐƠN VỊ/i.test(String(f[0][4]))); // chữ căn trái hoặc "ĐƠN VỊ: …", không phải tiêu đề giữa bảng
+  };
+  let top = rows[0];
+  while (top < rows[rows.length - 1] && isCaption(top) && filledCells(top + 1).length > 1) top++;
+  return { top, bottom: rows[rows.length - 1] };
 }
 
 /**
@@ -165,3 +175,9 @@ export const formatValue = (v: Value, fmt: string | undefined): string => {
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
   return v;
 };
+
+/** Ô (r, c) nằm trong khung bảng — chỉ ô trong khung mới có đường kẻ (ngoài khung: đầu / cuối trang, không kẻ). */
+export function inBoxCell(model: SheetModel, r: number, c: number): boolean {
+  const b = tableBox(model);
+  return !!b && r >= b.top && r <= b.bottom && c >= b.left && c <= b.right;
+}

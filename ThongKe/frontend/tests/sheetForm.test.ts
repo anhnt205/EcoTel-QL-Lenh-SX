@@ -23,8 +23,7 @@ describe("khung nhập đầu trang / cuối trang của báo cáo bảng tính"
   it("liệt kê chữ đầu trang và cuối trang, áp tháng/năm đang chọn, có sửa đè thì lấy bản sửa", () => {
     const f = textFields(model, {}, 2026, 12);
     expect(f.head.map((x) => [x.r, x.c, x.text])).toEqual([[1, 1, "CÔNG TY"], [1, 3, "THÁNG 12 NĂM 2026"], [2, 1, "BIỂU"]]);
-    expect(f.head[0].label).toBe("Dòng 1 (bên trái)");
-    expect(f.head[2].label).toBe("Dòng 2");
+    expect(f.head.map((x) => x.label)).toEqual(["Công ty", "Thời gian", "Dòng 2"]); // nhãn dễ hiểu như Báo cáo động; dòng lạ giữ "Dòng N"
     expect(f.foot.map((x) => x.text)).toEqual(["NGƯỜI LẬP"]);
     expect(textFields(model, { "6,2": "Nguyễn Văn A" }, 2026, 12).foot[0].text).toBe("Nguyễn Văn A");
   });
@@ -56,5 +55,29 @@ describe("biểu báo cáo — khung bảng, cột tính thừa", () => {
   it("cột tính thừa: ngoài khung mà có số / công thức; cột chỉ có chữ đầu trang thì giữ", () => {
     expect(strayCols(model)).toEqual([4]);
     expect(strayCols({ ...model, styles: [{}] })).toEqual([]);
+  });
+});
+
+describe("dòng chú thích đầu trang không thuộc khung bảng", () => {
+  // hàng 2 "ĐƠN VỊ: …" chỉ 1 ô chữ nhưng file gốc kẻ viền cả hàng; hàng 3-5 là bảng thật
+  const bd = { bd: 15 };
+  const m: SheetModel = {
+    rows: 5, cols: 3, dataStart: 4, widths: [10, 10, 10], heights: {}, hiddenCols: [], hiddenRows: [], merges: [],
+    styles: [{}, bd],
+    cells: [
+      [2, 1, 2, "t", "ĐƠN VỊ: PHÒNG ĐKSX"], [2, 2, 2], [2, 3, 2],
+      [3, 1, 2, "t", "A"], [3, 2, 2, "t", "B"], [3, 3, 2, "t", "C"],
+      [4, 1, 2, "n", 1], [4, 2, 2], [4, 3, 2],
+      [5, 1, 2, "n", 2], [5, 2, 2], [5, 3, 2],
+    ],
+  };
+  it("khung bảng bắt đầu từ hàng tiêu đề, không phải hàng chú thích", () => {
+    expect(tableRegion(m)).toEqual({ top: 3, bottom: 5 });
+    // chú thích căn giữa nhưng bắt đầu "ĐƠN VỊ" (file KSX) cũng là chú thích
+    const centered: SheetModel = { ...m, styles: [{}, { bd: 15, h: "center" }] };
+    expect(tableRegion(centered)).toEqual({ top: 3, bottom: 5 });
+    const title: SheetModel = { ...m, cells: m.cells.map((x) => (x[0] === 2 && x[1] === 1 ? ([2, 1, 2, "t", "BẢNG KÊ"] as typeof x) : x)), styles: [{}, { bd: 15, h: "center" }] };
+    expect(tableRegion(title)).toEqual({ top: 2, bottom: 5 }); // tiêu đề giữa bảng giữ nguyên
+    expect(tableBox(m)).toEqual({ top: 3, bottom: 5, left: 1, right: 3 });
   });
 });

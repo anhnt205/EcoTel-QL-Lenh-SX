@@ -1,7 +1,7 @@
 /** Tải xuống báo cáo "bảng tính" đúng bố cục sheet mẫu: chữ, công thức, gộp ô, khung, độ rộng cột. */
 import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
-import { evaluator, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, inBoxCell, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 
 const THIN = { style: "thin" as const };
 
@@ -9,7 +9,7 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   const p = prepare(model);
   const get = evaluator(p, overrides, year, month);
   const ws = wb.addWorksheet(sheetName.replace(/[\/?*[\]:]/g, " ").slice(0, 31), {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } },
   });
   const stray = new Set(strayCols(model)); // cột tính thừa ngoài khung bảng: ẩn như trên màn hình
   for (let c = 1; c <= model.cols; c++) {
@@ -36,7 +36,7 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
       cell.font = { name: "Times New Roman", size: s.sz ?? 11, bold: !!s.b, italic: !!s.i, underline: !!s.u, color: s.fc ? { argb: `FF${s.fc.slice(1)}` } : undefined };
       if (s.bg) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${s.bg.slice(1)}` } };
       cell.alignment = { horizontal: s.h === "fill" ? "left" : s.h, vertical: s.v === "bottom" ? "bottom" : s.v === "top" ? "top" : "middle", wrapText: !!s.w };
-      if (s.bd) cell.border = { top: s.bd & 1 ? THIN : undefined, right: s.bd & 2 ? THIN : undefined, bottom: s.bd & 4 ? THIN : undefined, left: s.bd & 8 ? THIN : undefined };
+      if (s.bd && (!tableBox(model) || inBoxCell(model, r, c))) cell.border = { top: s.bd & 1 ? THIN : undefined, right: s.bd & 2 ? THIN : undefined, bottom: s.bd & 4 ? THIN : undefined, left: s.bd & 8 ? THIN : undefined };
       if (s.nf) cell.numFmt = s.nf;
     }
   }
@@ -47,7 +47,7 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   for (const [r1, c1, r2, c2] of model.merges) {
     const rec = p.tpl.get(r1 * 4096 + c1);
     const inBox = !!box && r1 >= box.top && r2 <= box.bottom && c1 >= box.left && c2 <= box.right;
-    const bd = inBox ? 15 : rec?.[2] ? (model.styles[rec[2] - 1].bd ?? 0) : 0;
+    const bd = inBox ? 15 : box || !rec?.[2] ? 0 : (model.styles[rec[2] - 1].bd ?? 0);
     if (!bd) continue;
     for (let r = r1; r <= r2; r++)
       for (let c = c1; c <= c2; c++)

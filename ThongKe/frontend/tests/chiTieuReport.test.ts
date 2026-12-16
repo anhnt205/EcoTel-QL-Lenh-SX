@@ -128,7 +128,7 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
     expect(normalizeDoc(null, false, defaultChiTieuDoc(2026, 10), 2026, 10).layout).toEqual(DEFAULT_LAYOUT);
   });
 
-  it("Excel: tiêu đề cột, cộng bằng công thức, ghi chú ghi quy tắc", () => {
+  it("Excel: tiêu đề cột, cộng bằng công thức, ghi chú để trống", () => {
     const s = buildChiTieuSheet(rows);
     const ws = fillChiTieuSheet(new ExcelJS.Workbook(), s, defaultChiTieuDoc(2026, 10), 2026, 10);
     expect(ws.getCell("B3").value).toBe("NỘI DUNG");
@@ -136,6 +136,7 @@ describe("báo cáo Các chỉ tiêu khối lượng thực hiện", () => {
     const rowDat = 5 + s.lines.findIndex((l) => l.id === "dat");
     expect((ws.getCell(`E${rowDat}`).value as { formula: string }).formula).toMatch(/^E\d+\+E\d+\+E\d+$/);
     expect((ws.getCell(`D${rowDat}`).value as { formula: string }).formula).toMatch(/^SUM\(E\d+:/);
-    expect(String(ws.getCell(`${String.fromCharCode(64 + 5 + s.columns.length)}${5 + s.lines.findIndex((l) => l.id === "datpa")}`).value)).toContain("có chữ PA");
+    // Ghi chú không còn tự ghi quy tắc (2026-12-17): ô để trống
+    expect(ws.getCell(`${String.fromCharCode(64 + 5 + s.columns.length)}${5 + s.lines.findIndex((l) => l.id === "datpa")}`).value ?? "").toBe("");
   });
 });

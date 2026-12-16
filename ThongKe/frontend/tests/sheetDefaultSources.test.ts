@@ -13,9 +13,10 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(cn.filters).toMatchObject({ products: ["Dat_CN"], cargoSuffix: "CN", excavatorUnits: ["CTKT1"] });
   });
 
-  it("vận chuyển nội bộ: mỗi PXVT 8 cột (đất SX / đất CN / than SX / than CN × m3|tấn, Tkm), không đụng cột cung độ", () => {
+  it("vận chuyển nội bộ: PXVT hiện trong file: 8 cột (đất SX / đất CN / than SX / than CN × m3|tấn, Tkm), PXVT3 chỉ đất (than ẩn trong file), PXVT7 ẩn cả khối; không đụng cột cung độ|tấn, Tkm), không đụng cột cung độ", () => {
     const c = defaultSourcesFor("KSX-VAN-CHUYEN-NOI-BO");
-    expect(c.items).toHaveLength(6 * 8);
+    expect(c.items).toHaveLength(4 * 8 + 4);
+    expect(c.items.some((s) => s.filters.units[0] === "PXVT7")).toBe(false);
     expect(new Set(c.items.map((s) => s.col)).size).toBe(c.items.length); // không cột nào bị gán hai lần
     const pxvt1 = c.items.filter((s) => s.filters.units[0] === "PXVT1").map((s) => `${s.col}:${s.measure}`);
     expect(pxvt1).toEqual(["2:totalM3", "4:totalTkm", "14:totalM3", "16:totalTkm", "23:totalTon", "24:totalTkm", "26:totalTon", "27:totalTkm"]);
