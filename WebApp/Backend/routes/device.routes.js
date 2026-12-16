@@ -25,6 +25,65 @@ const Order = require("../models/Order");
 const { safeRegex } = require("../utils/escapeRegex");
 const deviceStatusSync = require("../services/deviceStatusSync");
 
+const { makeTtlCache } = require("../services/ttlCache");
+
+// "Người lái" của từng xe = người được giao của LỆNH MỚI NHẤT (không tính lệnh chưa nhận) nếu lệnh đó đang INPROGRESS.
+// Tính cho mọi xe một lần, nhớ 30 giây (độ trễ này chấp nhận được cho bảng danh sách thiết bị).
+const DRIVER_MAP_TTL_MS = 30 * 1000;
+const getDeviceDriverMap = makeTtlCache(async () => {
+  const rows = await Order.aggregate(
+    [
+      { $match: { "device.0": { $exists: true }, status: { $ne: STATUS_ORDER.PENDING } } },
+      { $sort: { createdAt: -1 } },
+      {
+        $group: {
+          // Group theo device cuối cùng trong mảng (xe đang chạy)
+          _id: { $arrayElemAt: ["$device", -1] },
+          latestOrder: { $first: "$ROOT" },
+        },
+      },
+      { $project: { "latestOrder.status": 1, "latestOrder.assignedTo": 1 } },
+      { $lookup: { from: "users", localField: "latestOrder.assignedTo", foreignField: "_id", as: "assignedToInfo" } },
+      { $unwind: { path: "$assignedToInfo", preserveNullAndEmptyArrays: true } },
+    ],
+    { allowDiskUse: true },
+  );
+  const map = new Map();
+  for (const item of rows) {
+    if (!item._id) continue;
+    const u = item.assignedToInfo;
+    map.set(
+      item._id.toString(),
+      item.latestOrder.status === STATUS_ORDER.INPROGRESS && u ? u.fullName + " - " + u.salaryCode : null,
+    );
+  }
+  return map;
+}, DRIVER_MAP_TTL_MS);
+
+// Giờ chạy (cumulativeHours) = travelHours của báo cáo ca MỚI NHẤT có giá trị, cho từng xe. Nhớ 60 giây.
+const TRAVEL_HOURS_TTL_MS = 60 * 1000;
+const getDeviceTravelHoursMap = makeTtlCache(async () => {
+  const rows = await ShiftReport.aggregate(
+    [
+      { $unwind: "$vehicleSummaries" },
+      { $match: { "vehicleSummaries.travelHours": { $ne: null } } }, // bỏ qua bản ghi không có giá trị
+      { $sort: { createdAt: -1 } }, // mới nhất -> cũ nhất
+      {
+        $group: {
+          _id: "$vehicleSummaries.vehicle",
+          latestTravelHours: { $first: "$vehicleSummaries.travelHours" }, // giá trị đầu tiên sau khi sort = mới nhất
+        },
+      },
+    ],
+    { allowDiskUse: true },
+  );
+  const map = new Map();
+  for (const item of rows) {
+    if (item._id) map.set(item._id.toString(), item.latestTravelHours || 0);
+  }
+  return map;
+}, TRAVEL_HOURS_TTL_MS);
+
 router.get("/", verifyToken, async (req, res, next) => {
   try {
     const user = req.user;
@@ -64,87 +123,17 @@ router.get("/", verifyToken, async (req, res, next) => {
 
     const deviceIds = devices.map((d) => d._id);
 
-    // Sử dụng aggregation để lấy DUY NHẤT 1 lệnh mới nhất cho mỗi phương tiện
-    const latestOrdersAgg = await Order.aggregate([
-      {
-        $match: {
-          device: { $in: deviceIds },
-          status: { $ne: STATUS_ORDER.PENDING },
-        },
-      },
-      { $sort: { createdAt: -1 } },
-      {
-        $group: {
-          // Group theo device cuối cùng trong mảng (xe đang chạy)
-          _id: { $arrayElemAt: ["$device", -1] },
-          latestOrder: { $first: "$$ROOT" },
-        },
-      },
-      {
-        $lookup: {
-          from: "users",
-          localField: "latestOrder.assignedTo",
-          foreignField: "_id",
-          as: "assignedToInfo",
-        },
-      },
-      {
-        $unwind: {
-          path: "$assignedToInfo",
-          preserveNullAndEmptyArrays: true,
-        },
-      },
+    // 2 bảng "lệnh mới nhất mỗi xe" + "giờ chạy mới nhất mỗi xe" tính cho MỌI xe, nhớ đệm ngắn (xem getDeviceDriverMap /
+    // getDeviceTravelHoursMap ở đầu file): mỗi lần tính quét ~600k lệnh / ~640k báo cáo ca (3–9 s) mà API này gọi ~20 lần/phút.
+    const [deviceToDriverMap, travelHoursMap] = await Promise.all([
+      getDeviceDriverMap(),
+      getDeviceTravelHoursMap(),
     ]);
-
-    const deviceToOrderMap = new Map();
-    for (const item of latestOrdersAgg) {
-      if (item._id) {
-        const order = item.latestOrder;
-        // Gán thông tin user đã populate từ lookup
-        order.assignedTo = item.assignedToInfo;
-        deviceToOrderMap.set(item._id.toString(), order);
-      }
-    }
-
-    const travelHoursAgg = await ShiftReport.aggregate([
-      { $unwind: "$vehicleSummaries" },
-      {
-        $match: {
-          "vehicleSummaries.vehicle": { $in: deviceIds },
-          "vehicleSummaries.travelHours": { $ne: null }, // bỏ qua bản ghi không có giá trị
-        },
-      },
-      { $sort: { createdAt: -1 } }, // sắp xếp theo thời gian ca làm việc mới nhất -> cũ nhất
-      {
-        $group: {
-          _id: "$vehicleSummaries.vehicle",
-          latestTravelHours: { $first: "$vehicleSummaries.travelHours" }, // lấy giá trị đầu tiên sau khi sort = mới nhất
-        },
-      },
-    ]);
-
-    const travelHoursMap = new Map();
-    for (const item of travelHoursAgg) {
-      travelHoursMap.set(item._id.toString(), item.latestTravelHours || 0);
-    }
 
     const devicesWithAssignedInfo = devices.map((device) => {
       const deviceObj = device.toObject();
-      const latestOrder = deviceToOrderMap.get(deviceObj._id.toString());
-
-      // Chỉ gán người lái nếu lệnh mới nhất đang ở trạng thái INPROGRESS
-      if (
-        latestOrder &&
-        latestOrder.status === STATUS_ORDER.INPROGRESS &&
-        latestOrder.assignedTo
-      ) {
-        deviceObj.assignedTo =
-          latestOrder.assignedTo.fullName +
-          " - " +
-          latestOrder.assignedTo.salaryCode;
-      } else {
-        deviceObj.assignedTo = null;
-      }
+      // Chỉ có người lái nếu lệnh mới nhất của xe đang ở trạng thái INPROGRESS (đã xử lý khi dựng bảng)
+      deviceObj.assignedTo = deviceToDriverMap.get(deviceObj._id.toString()) || null;
 
       deviceObj.cumulativeHours =
         travelHoursMap.get(deviceObj._id.toString()) || 0;
