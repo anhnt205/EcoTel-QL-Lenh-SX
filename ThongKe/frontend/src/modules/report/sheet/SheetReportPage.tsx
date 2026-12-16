@@ -8,7 +8,7 @@ import SheetForm from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import { Section } from "../conveyor/ConveyorForm";
 import { Database } from "lucide-react";
-import { boundCells, cleanSources, effectiveFilters, EMPTY_SOURCES, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
 import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
@@ -68,9 +68,10 @@ export default function SheetReportPage({
   const sourcesKey = `tk.sheet.${code}.sources`;
   const loadSources = (): SourcesConfig => {
     try {
-      return cleanSources(JSON.parse(localStorage.getItem(sourcesKey) ?? "null"));
+      const own = cleanSources(JSON.parse(localStorage.getItem(sourcesKey) ?? "null"));
+      return own.items.length ? own : defaultSourcesFor(code); // chưa khai nguồn nào → dùng nguồn khai sẵn của mẫu (nếu có)
     } catch {
-      return EMPTY_SOURCES;
+      return defaultSourcesFor(code);
     }
   };
   const [sources, setSourcesState] = useState<SourcesConfig>(loadSources);
@@ -297,7 +298,7 @@ export default function SheetReportPage({
                   model={model.data}
                   config={sources}
                   onChange={changeSources}
-                  options={sheetData.data?.options ?? { units: [], products: [], excavators: [] }}
+                  options={sheetData.data?.options ?? { units: [], products: [], excavators: [], excavatorUnits: [] }}
                   ids={sourceOpts.data}
                   loading={sheetData.isFetching && live}
                 />

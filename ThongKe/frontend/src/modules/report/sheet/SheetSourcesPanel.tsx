@@ -10,6 +10,7 @@ export interface DimensionOptions {
   units: string[];
   products: string[];
   excavators: string[];
+  excavatorUnits?: string[];
 }
 
 /** Ô lọc "chọn những giá trị lấy vào": danh sách đã chọn rỗng = lấy tất cả. Dùng lại ListFilter (nó lưu phần BỎ CHỌN). */
@@ -99,11 +100,20 @@ export default function SheetSourcesPanel({
               </select>
               <Pick title="PXVT" options={strOpts(options.units, "(chưa có PXVT)")} selected={s.filters.units} onChange={(v) => setFilter(s.id, { units: v })} />
               <Pick title="Đất / Than" options={[{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }]} selected={s.filters.classes} onChange={(v) => setFilter(s.id, { classes: v })} />
+              <Pick title="Đơn vị (máy xúc)" options={strOpts(options.excavatorUnits ?? [], "(chưa có)")} selected={s.filters.excavatorUnits} onChange={(v) => setFilter(s.id, { excavatorUnits: v })} />
               <Pick title="SPNT" options={strOpts(options.products, "(chưa có)")} selected={s.filters.products} onChange={(v) => setFilter(s.id, { products: v })} />
               <Pick title="Nơi nhận tải" options={idOpts(ids?.loadingPoints)} selected={s.filters.loadingIds} onChange={(v) => setFilter(s.id, { loadingIds: v })} />
               <Pick title="Nơi dỡ tải" options={idOpts(ids?.unloadingPoints)} selected={s.filters.unloadingIds} onChange={(v) => setFilter(s.id, { unloadingIds: v })} />
               <Pick title="Khu vực xúc" options={idOpts(ids?.excavationAreas)} selected={s.filters.areaIds} onChange={(v) => setFilter(s.id, { areaIds: v })} />
               <Pick title="Chủng loại hàng" options={idOpts(ids?.cargoTypes)} selected={s.filters.cargoIds} onChange={(v) => setFilter(s.id, { cargoIds: v })} />
+              <label className="flex items-center gap-1 text-xs text-slate-600" title="Chỉ lấy chủng loại hàng có MÃ kết thúc bằng chữ này (vd CN: Nomin.CN, NKSXLĐ_CN…)">
+                Mã hàng có đuôi
+                <input className="h-8 w-16 rounded border bg-white px-2 text-sm" value={s.filters.cargoSuffix} placeholder="CN" onChange={(e) => setFilter(s.id, { cargoSuffix: e.target.value })} />
+              </label>
+              <label className="flex items-center gap-1 text-xs text-slate-600" title="Vỉa = nơi nhận tải; chỉ lấy vỉa có MÃ chứa chữ này (vd .PA)">
+                Vỉa chứa
+                <input className="h-8 w-16 rounded border bg-white px-2 text-sm" value={s.filters.loadingContains} placeholder=".PA" onChange={(e) => setFilter(s.id, { loadingContains: e.target.value })} />
+              </label>
               <Pick title="Máy xúc" options={strOpts(options.excavators, "(chưa có)")} selected={s.filters.excavators} onChange={(v) => setFilter(s.id, { excavators: v })} />
               <button type="button" title="Nhân bản sang cột kế bên" className="ml-auto flex h-8 items-center gap-1 rounded border px-2 text-slate-700 hover:bg-white" onClick={() => copy(s)}>
                 <Copy className="h-4 w-4" /> Nhân bản

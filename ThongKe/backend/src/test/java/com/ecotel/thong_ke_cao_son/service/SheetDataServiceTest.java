@@ -17,7 +17,7 @@ class SheetDataServiceTest {
         s[0] = BigDecimal.valueOf(trips);
         s[1] = BigDecimal.valueOf(m3);
         s[3] = BigDecimal.valueOf(tkm);
-        return new SheetDataService.Line(LocalDate.of(2026, 9, day), unit, product, ProductionPivotService.classLabel(product), loading, 7L, 3L, 5L, excavator, s);
+        return new SheetDataService.Line(LocalDate.of(2026, 9, day), unit, product, ProductionPivotService.classLabel(product), loading, 7L, 3L, 5L, excavator, s, unit == null ? null : "CTKT" + (unit.endsWith("1") ? "1" : "3"), product != null && product.equals("Dat_CN") ? "Nomin.CN" : "Nomin", loading != null && loading == 10L ? "10.ĐCS.PA" : "11.NCS");
     }
 
     private static final List<SheetDataService.Line> LINES = List.of(
@@ -31,7 +31,7 @@ class SheetDataServiceTest {
     }
 
     private static SheetDataService.Filters f(List<String> units, List<String> classes, List<Long> loading, List<String> exc) {
-        return new SheetDataService.Filters(units, classes, null, loading, null, null, null, exc);
+        return new SheetDataService.Filters(units, classes, null, loading, null, null, null, exc, null, null, null);
     }
 
     @Test
@@ -49,6 +49,31 @@ class SheetDataServiceTest {
         assertFalse(out.get("than").containsKey(2));
         assertEquals(0, new BigDecimal("900").compareTo(out.get("noi11").get(1)));
         assertEquals(0, new BigDecimal("10").compareTo(out.get("p10").get(1) .add(out.get("p10").get(2))));
+    }
+
+    @Test
+    void locTheoDonViMayXucVaDuoiChungLoaiHang() {
+        var lines = List.of(
+                line(1, "VT1", "Dat_SX", 10L, "P10.", 5, 100, 1000),
+                line(1, "VT3", "Dat_CN", 10L, "P10.", 2, 40, 300),
+                line(2, "VT3", "Dat_CN", 11L, "P10.", 1, 10, 50));
+        var kt1 = new SheetDataService.Filters(null, null, List.of("Dat_SX"), null, null, null, null, null, List.of("CTKT1"), null, null);
+        var cn = new SheetDataService.Filters(null, null, List.of("Dat_CN"), null, null, null, null, null, List.of("CTKT3"), "cn", null);
+        var none = new SheetDataService.Filters(null, null, null, null, null, null, null, null, null, "XX", null);
+        var out = SheetDataService.aggregate(lines, List.of(src("kt1", "totalM3", kt1), src("cn", "totalM3", cn), src("none", "totalM3", none)));
+        assertEquals(0, new BigDecimal("100").compareTo(out.get("kt1").get(1)));
+        assertEquals(0, new BigDecimal("40").compareTo(out.get("cn").get(1)));
+        assertEquals(0, new BigDecimal("10").compareTo(out.get("cn").get(2)));
+        assertTrue(out.get("none").isEmpty());
+        assertTrue(SheetDataService.suffixOk(null, null));
+        assertFalse(SheetDataService.suffixOk("CN", null));
+        assertTrue(SheetDataService.suffixOk(" cn ", "NKSXLĐ_CN"));
+        assertFalse(SheetDataService.suffixOk("CN", "DBTron.CN.PA"));
+        assertEquals(List.of("CTKT1", "CTKT3"), SheetDataService.optionsOf(lines).excavatorUnits());
+        var pa = new SheetDataService.Filters(null, null, null, null, null, null, null, null, null, null, ".pa");
+        assertEquals(0, new BigDecimal("140").compareTo(SheetDataService.aggregate(lines, List.of(src("pa", "totalM3", pa))).get("pa").get(1)));
+        assertTrue(SheetDataService.containsOk(null, null));
+        assertFalse(SheetDataService.containsOk(".PA", null));
     }
 
     @Test

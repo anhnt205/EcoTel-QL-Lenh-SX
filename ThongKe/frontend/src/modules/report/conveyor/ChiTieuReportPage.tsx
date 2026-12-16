@@ -25,12 +25,14 @@ const SPEC: TableReportSpec<TargetRow, ChiTieuSheet> = {
   hiddenCount: (s, h) =>
     h.areas.filter((a) => s.options.areas.includes(a)).length +
     (h.cargos ?? []).filter((a) => s.options.cargos.includes(a)).length +
+    (h.products ?? []).filter((a) => s.options.products.includes(a)).length +
     h.floors.filter((a) => s.options.loadings.includes(a)).length +
     h.excavators.filter((a) => s.options.unloadings.includes(a)).length,
   filters: (s, h, change) => (
     <>
       <ListFilter title="Khu vực xúc" options={opts(s.options.areas, "(chưa có khu vực)")} hidden={h.areas} onChange={(areas) => change({ areas })} />
       <ListFilter title="Chủng loại hàng" options={opts(s.options.cargos, "(chưa có chủng loại)")} hidden={h.cargos ?? []} onChange={(cargos) => change({ cargos })} />
+      <ListFilter title="SPNT" options={opts(s.options.products, "(chưa có SPNT)")} hidden={h.products ?? []} onChange={(products) => change({ products })} />
       <ListFilter title="Nơi nhận tải" options={opts(s.options.loadings, "(chưa có nơi nhận tải)")} hidden={h.floors} onChange={(floors) => change({ floors })} />
       <ListFilter title="Nơi dỡ tải" options={opts(s.options.unloadings, "(chưa có nơi dỡ tải)")} hidden={h.excavators} onChange={(excavators) => change({ excavators })} />
     </>

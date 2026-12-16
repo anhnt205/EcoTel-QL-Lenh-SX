@@ -64,7 +64,7 @@ export interface SourceOption {
 }
 export interface SheetDataResult {
   values: Record<string, Record<string, number>>;
-  options: { units: string[]; products: string[]; excavators: string[] };
+  options: { units: string[]; products: string[]; excavators: string[]; excavatorUnits?: string[] };
 }
 
 export interface SourceOptions {

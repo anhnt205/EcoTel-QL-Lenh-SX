@@ -454,13 +454,14 @@ const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: tr
 type Cell = { m3: number; ton: number; tkm: number; trips: number };
 const pick = (c: Cell | undefined, m: Measure): number => (!c ? 0 : m === "km" ? (c.ton ? c.tkm / c.ton : 0) : c[m]);
 
-/** hidden: areas = Khu vực xúc, cargos = Chủng loại hàng, floors = Nơi nhận tải, excavators = Nơi dỡ tải (giá trị người dùng TẮT). */
+/** hidden: areas = Khu vực xúc, cargos = Chủng loại hàng, products = SPNT, floors = Nơi nhận tải, excavators = Nơi dỡ tải (giá trị người dùng TẮT). */
 export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO_HIDDEN, layoutParam?: unknown, legacyRules?: unknown): ChiTieuSheet {
   const layout = mergeLayout(layoutParam, legacyRules);
   const opt = (f: (r: TargetRow) => string | null) => [...new Set(rows.map((r) => f(r) ?? ""))].sort(natural);
   const options = { areas: opt((r) => r.area), cargos: opt((r) => r.cargo), loadings: opt((r) => r.loadingPoint), unloadings: opt((r) => r.unloadingPoint), products: opt((r) => r.acceptanceProduct), trip: Object.fromEntries((Object.keys(TRIP_BY_LABEL) as TripBy[]).map((k) => [k, opt((r) => r.extra?.[k] ?? null)]).filter(([, v]) => (v as string[]).some(Boolean))) as Partial<Record<TripBy, string[]>> };
   const hiddenCargos = hidden.cargos ?? [];
-  const items = rows.filter((r) => !hidden.areas.includes(r.area ?? "") && !hiddenCargos.includes(r.cargo ?? "") && !hidden.floors.includes(r.loadingPoint ?? "") && !hidden.excavators.includes(r.unloadingPoint ?? ""));
+  const hiddenProducts = hidden.products ?? [];
+  const items = rows.filter((r) => !hiddenProducts.includes(r.acceptanceProduct ?? "") && !hidden.areas.includes(r.area ?? "") && !hiddenCargos.includes(r.cargo ?? "") && !hidden.floors.includes(r.loadingPoint ?? "") && !hidden.excavators.includes(r.unloadingPoint ?? ""));
 
   const groupById = new Map(layout.groups.map((g) => [g.id, g]));
   // agg[dòng][khóa cột] = {m3, ton, tkm}; usedOther: nhóm nào có số ở cột Khác

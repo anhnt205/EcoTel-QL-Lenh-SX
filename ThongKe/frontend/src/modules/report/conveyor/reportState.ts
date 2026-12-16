@@ -6,8 +6,9 @@ export const cleanHidden = (v: Partial<ConveyorHidden> | null | undefined): Conv
   const list = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === "string") : []);
   if (!v) return NO_HIDDEN;
   const cargos = list(v.cargos);
+  const products = list(v.products);
   // chỉ ghi khi có — để bản lưu của các báo cáo khác không đổi (chống trùng phiên bản)
-  return { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators), ...(cargos.length ? { cargos } : {}) };
+  return { areas: list(v.areas), floors: list(v.floors), excavators: list(v.excavators), ...(cargos.length ? { cargos } : {}), ...(products.length ? { products } : {}) };
 };
 
 export const cleanMerges = (v: unknown): SeamMerge[] =>
