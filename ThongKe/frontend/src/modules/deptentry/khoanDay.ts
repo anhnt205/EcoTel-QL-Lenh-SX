@@ -71,9 +71,27 @@ export function calcMachine(cells: DayCells, machine: string): MachineCalc {
 }
 
 /** Dữ liệu lưu của một máy / ca (null = ca không có gì → không lưu / xoá bản ghi cũ). */
-export function shiftData(entryType: string, machine: string, machineType: string, c: ShiftCalc): Record<string, unknown> | null {
+export function shiftData(
+  entryType: string,
+  machine: string,
+  machineType: string,
+  c: ShiftCalc,
+  /** vị trí dòng máy + tiêu đề nhóm phía trên (bảng do người nhập tự sắp, 2026-12-16) — để mở lại đúng bố cục */
+  place?: { rowNo: number; groupTitle: string },
+): Record<string, unknown> | null {
   if (!c.has) return null;
-  const data: Record<string, unknown> = { entryType, drillName: machine, machineType, [START_KEY]: c.start || null, ...c.hours, [OTHER_KEY]: c.other, [OUTPUT_KEY]: c.output, [WORK_KEY]: c.work };
+  const data: Record<string, unknown> = {
+    entryType,
+    drillName: machine,
+    machineType,
+    [START_KEY]: c.start || null,
+    ...c.hours,
+    [OTHER_KEY]: c.other,
+    [OUTPUT_KEY]: c.output,
+    [WORK_KEY]: c.work,
+    [ROW_NO_KEY]: place?.rowNo ?? null,
+    [GROUP_TITLE_KEY]: place?.groupTitle?.trim() || null,
+  };
   for (const k of Object.keys(data)) if (data[k] === null || data[k] === undefined || data[k] === "") delete data[k];
   return data;
 }
@@ -84,13 +102,75 @@ export interface LoadedDay {
   entries: Map<string, DeptEntry>;
   /** máy có số liệu (kể cả máy không còn trong danh mục) */
   machines: string[];
+  /** vị trí đã lưu của từng máy (bản ghi lưu từ 2026-12-16 trở đi) */
+  places: Map<string, { rowNo: number | null; groupTitle: string }>;
 }
+
+export const ROW_NO_KEY = "rowNo";
+export const GROUP_TITLE_KEY = "groupTitle";
+
+/** Một dòng của bảng ngày: dòng tiêu đề nhóm (gõ chữ) hoặc dòng máy (chọn số máy; "" = dòng mới chưa chọn). */
+export type LayoutRow = { k: "title"; id: string; text: string } | { k: "m"; id: string; machine: string };
+
+let seq = 0;
+export const layoutId = () => `L${++seq}`;
+
+/**
+ * Bố cục đã lưu của một ngày (thứ tự máy theo `rowNo`, chèn dòng tiêu đề khi `groupTitle` đổi). null = ngày chưa có bản ghi nào
+ * mang vị trí (số liệu cũ / ngày mới) → dùng bố cục mặc định theo danh mục.
+ */
+export function layoutFromDay(day: LoadedDay): LayoutRow[] | null {
+  const ms = day.machines.filter((m) => day.places.get(m)?.rowNo != null);
+  if (!ms.length) return null;
+  const rest = day.machines.filter((m) => !ms.includes(m));
+  ms.sort((a, b) => day.places.get(a)!.rowNo! - day.places.get(b)!.rowNo!);
+  const out: LayoutRow[] = [];
+  let title: string | null = null;
+  for (const m of [...ms, ...rest]) {
+    const t = day.places.get(m)?.groupTitle ?? "";
+    if (t && t !== title) out.push({ k: "title", id: layoutId(), text: t });
+    if (t) title = t;
+    out.push({ k: "m", id: layoutId(), machine: m });
+  }
+  return out;
+}
+
+/** Vị trí lưu của mỗi máy theo bố cục: số thứ tự dòng máy (1, 2, …) + tiêu đề nhóm gần nhất phía trên. */
+export function layoutPlaces(layout: LayoutRow[]): Map<string, { rowNo: number; groupTitle: string }> {
+  const out = new Map<string, { rowNo: number; groupTitle: string }>();
+  let title = "";
+  let no = 0;
+  for (const r of layout) {
+    if (r.k === "title") title = r.text;
+    else if (r.machine) out.set(r.machine, { rowNo: ++no, groupTitle: title });
+  }
+  return out;
+}
+
+/** Đổi máy của một dòng: chuyển các ô đã gõ của máy cũ sang máy mới (mọi ngày). */
+export function renameCells(cells: Record<string, DayCells>, from: string, to: string): Record<string, DayCells> {
+  const out: Record<string, DayCells> = {};
+  for (const [d, dc] of Object.entries(cells)) {
+    const n: DayCells = {};
+    for (const [k, v] of Object.entries(dc)) {
+      if (from && k.startsWith(`${from}|`)) n[`${to}|${k.slice(from.length + 1)}`] = v;
+      else n[k] = v;
+    }
+    out[d] = n;
+  }
+  return out;
+}
+
+/** Bỏ các ô của một máy (xoá dòng máy). */
+export const dropCells = (cells: Record<string, DayCells>, machine: string): Record<string, DayCells> =>
+  Object.fromEntries(Object.entries(cells).map(([d, dc]) => [d, Object.fromEntries(Object.entries(dc).filter(([k]) => !k.startsWith(`${machine}|`)))]));
 
 /** Dựng ô của bảng ngày từ bản ghi của ngày đó (chỉ bản ghi đúng loại nhập). */
 export function loadDay(list: DeptEntry[], entryType: string): LoadedDay {
   const cells: DayCells = {};
   const entries = new Map<string, DeptEntry>();
   const machines: string[] = [];
+  const places: LoadedDay["places"] = new Map();
   for (const e of [...list].sort((a, b) => a.id - b.id)) {
     const d = e.data ?? {};
     if (d.entryType !== entryType) continue;
@@ -99,12 +179,14 @@ export function loadDay(list: DeptEntry[], entryType: string): LoadedDay {
     if (!machine || !(DAY_SHIFTS as readonly string[]).includes(s)) continue;
     entries.set(`${machine}|${s}`, e);
     if (!machines.includes(machine)) machines.push(machine);
+    const rn = Number(d[ROW_NO_KEY]);
+    if (Number.isFinite(rn) && rn > 0) places.set(machine, { rowNo: rn, groupTitle: String(d[GROUP_TITLE_KEY] ?? "").trim() });
     for (const k of [START_KEY, ...HOUR_KEYS, OUTPUT_KEY]) {
       const v = d[k];
       if (v !== null && v !== undefined && String(v).trim() !== "") cells[cellKey(machine, s, k)] = String(v).trim();
     }
   }
-  return { cells, entries, machines };
+  return { cells, entries, machines, places };
 }
 
 /** Tối đa số ngày mỗi lần nhập trên bảng ngày (chọn Thời gian từ – đến, 2026-12-16) */

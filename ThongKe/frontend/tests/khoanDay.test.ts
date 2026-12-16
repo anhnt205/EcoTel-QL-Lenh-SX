@@ -137,3 +137,38 @@ describe("Năng suất khoan — dán khối như file (2026-12-16)", () => {
     expect(r.lines).toEqual([["8h00", "", "6,0"], ["8h00", "", "4,5"]]);
   });
 });
+
+describe("Khoan năng suất — bố cục dòng tự sắp (tiêu đề gõ chữ, máy chọn được; 2026-12-16)", () => {
+  it("lưu vị trí + tiêu đề nhóm rồi đọc lại đúng bố cục", async () => {
+    const { layoutPlaces, layoutFromDay, calcMachine: calc, shiftData: sd, loadDay: ld, cellKey: ck } = await import("../src/modules/deptentry/khoanDay");
+    const layout = [
+      { k: "title" as const, id: "a", text: "A. Khoan điện" },
+      { k: "m" as const, id: "b", machine: "CBW 9" },
+      { k: "m" as const, id: "c", machine: "" }, // dòng chưa chọn máy: bỏ qua
+      { k: "title" as const, id: "d", text: "Khoan thủy lực CAT MD" },
+      { k: "m" as const, id: "e", machine: "CAT-MD1" },
+    ];
+    const places = layoutPlaces(layout);
+    expect([...places]).toEqual([["CBW 9", { rowNo: 1, groupTitle: "A. Khoan điện" }], ["CAT-MD1", { rowNo: 2, groupTitle: "Khoan thủy lực CAT MD" }]]);
+    const cells = { [ck("CBW 9", "1", "meters")]: "10", [ck("CAT-MD1", "2", "meters")]: "20" };
+    const recs = [
+      { id: 1, reportDate: "2026-12-16", shiftName: "2", data: sd("P", "CAT-MD1", "", calc(cells, "CAT-MD1").shifts["2"], places.get("CAT-MD1"))! },
+      { id: 2, reportDate: "2026-12-16", shiftName: "1", data: sd("P", "CBW 9", "", calc(cells, "CBW 9").shifts["1"], places.get("CBW 9"))! },
+    ];
+    expect(recs[0].data).toMatchObject({ rowNo: 2, groupTitle: "Khoan thủy lực CAT MD" });
+    const back = layoutFromDay(ld(recs, "P"))!;
+    expect(back.map((r) => (r.k === "title" ? `T:${r.text}` : r.machine))).toEqual(["T:A. Khoan điện", "CBW 9", "T:Khoan thủy lực CAT MD", "CAT-MD1"]);
+  });
+
+  it("ngày chưa có bản ghi mang vị trí → null (dùng bố cục mặc định)", async () => {
+    const { layoutFromDay, loadDay: ld } = await import("../src/modules/deptentry/khoanDay");
+    expect(layoutFromDay(ld([{ id: 1, reportDate: "2026-12-01", shiftName: "1", data: { entryType: "P", drillName: "X", meters: 5 } }], "P"))).toBeNull();
+  });
+
+  it("đổi máy của dòng chuyển ô sang máy mới; xoá dòng bỏ ô", async () => {
+    const { renameCells, dropCells } = await import("../src/modules/deptentry/khoanDay");
+    const cells = { "2026-12-16": { "A|1|meters": "5", "AB|1|meters": "7" } };
+    expect(renameCells(cells, "A", "Z")).toEqual({ "2026-12-16": { "Z|1|meters": "5", "AB|1|meters": "7" } });
+    expect(dropCells(cells, "A")).toEqual({ "2026-12-16": { "AB|1|meters": "7" } });
+  });
+});

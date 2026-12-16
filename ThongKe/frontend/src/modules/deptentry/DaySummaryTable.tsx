@@ -6,14 +6,27 @@ import { headerSegments } from "./entryLogic";
  * Bảng tổng hợp ngày ở cuối biểu nhập Sản lượng Công trường Khoan (2026-12-16, chủ dự án gửi mẫu):
  * mỗi máy một dòng = cộng các ca, nhóm A/B/C… theo chủng loại, dòng TỔNG. Chỉ đọc — sửa số ở bảng ca phía trên.
  */
-export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string }> = ({ summary, caption }) => {
+export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void }> = ({ summary, caption, open = true, onToggle }) => {
   const { cols, groups, total } = summary;
   const segs = headerSegments(cols);
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const fmt = (v: string | number | null | undefined) => (typeof v === "number" ? v.toLocaleString("vi-VN") : (v ?? ""));
+  const title = caption ?? "Bảng tổng hợp ngày (cộng các ca)";
   return (
     <div className="flex min-h-0 flex-col gap-2">
-      <div className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">{caption ?? "Bảng tổng hợp ngày (cộng các ca)"}</div>
+      {/* gập / mở (2026-12-16, chủ dự án: bảng nhập phía trên phải chiếm phần lớn chiều cao để dán / soát nhiều dòng) */}
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={!onToggle}
+        className="flex items-center gap-1.5 self-start text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase hover:underline disabled:no-underline"
+        title={open ? "Gập bảng tổng hợp" : "Mở bảng tổng hợp"}
+      >
+        <span className="inline-block w-3 text-center">{open ? "▾" : "▸"}</span>
+        {title}
+        {!open && <span className="normal-case tracking-normal font-medium text-gray-500">— đang gập, bấm để mở</span>}
+      </button>
+      {open && (
       <div className="min-h-0 flex-1 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
         <table className="border-separate border-spacing-0 text-xs w-max min-w-full">
           <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
@@ -63,6 +76,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string }
           </tfoot>
         </table>
       </div>
+      )}
     </div>
   );
 };

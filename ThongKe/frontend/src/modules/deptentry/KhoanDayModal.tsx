@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Loader2 } from "lucide-react";
+import { CalendarDays, Heading, ListRestart, Loader2, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ComboboxInput } from "@/components/ui/combobox-input";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DatePickerString } from "@/components/common/DatePickerString";
@@ -21,10 +23,16 @@ import {
   cellKey,
   dayPasteLines,
   daysBetween,
+  dropCells,
+  layoutFromDay,
+  layoutId,
+  layoutPlaces,
   loadDay,
+  renameCells,
   shiftData,
   MAX_DAYS,
   type DayCells,
+  type LayoutRow,
   type LoadedDay,
   type MachineCalc,
   type ShiftCalc,
@@ -55,24 +63,28 @@ interface Col {
 
 const shiftOf = (m: MachineCalc, s: string): ShiftCalc => m.shifts[s as "1" | "2" | "3"];
 
-function buildCols(): Col[] {
-  const per = (s: string): Col[] => {
-    const group = `Ca ${s}`;
+/**
+ * 3 khối ca; ca của mỗi khối CHỌN ở tiêu đề (2026-12-16, chủ dự án: "Ca 1, 2, 3 để dạng chọn, không fix thế") — `blockShift[b]` = ca của
+ * khối b. Mã cột theo khối (`${b}pd`…), số liệu theo ca thật (`input.shift`) nên đổi ca của khối thì số liệu đi theo ca.
+ */
+function buildCols(blockShift: readonly string[]): Col[] {
+  const per = (s: string, b: number): Col[] => {
+    const group = `blk${b}`;
     return [
-      { id: `${s}st`, group, label: "Thời gian bắt đầu hoạt động", w: 78, input: { shift: s, key: START_KEY, text: true } },
-      { id: `${s}rp`, group, label: "Sửa chữa (giờ)", w: 66, input: { shift: s, key: "repairHours" }, sum: true },
-      { id: `${s}pd`, group, label: "Giờ sản phẩm", w: 66, input: { shift: s, key: "productHours" }, sum: true },
-      { id: `${s}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
-      { id: `${s}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
-      { id: `${s}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
-      { id: `${s}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
-      { id: `${s}sl`, group, label: `Sản lượng Ca ${s} (MKS)`, /* 2026-12-16: "Sản lượng ca1 (mks) > Sản lượng Ca 1 (MKS)" */ w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
+      { id: `${b}st`, group, label: "Thời gian bắt đầu hoạt động", w: 78, input: { shift: s, key: START_KEY, text: true } },
+      { id: `${b}rp`, group, label: "Sửa chữa (giờ)", w: 66, input: { shift: s, key: "repairHours" }, sum: true },
+      { id: `${b}pd`, group, label: "Giờ sản phẩm", w: 66, input: { shift: s, key: "productHours" }, sum: true },
+      { id: `${b}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
+      { id: `${b}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
+      { id: `${b}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
+      { id: `${b}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
+      { id: `${b}sl`, group, label: `Sản lượng Ca ${s} (MKS)`, /* 2026-12-16: "Sản lượng ca1 (mks) > Sản lượng Ca 1 (MKS)" */ w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
     ];
   };
   return [
-    { id: "tt", label: "STT", w: 44 },
-    { id: "name", label: "Số máy", w: 160 }, // 2026-12-16: "Tên thiết bị > số máy"
-    ...DAY_SHIFTS.flatMap(per),
+    { id: "tt", label: "STT", w: 76 },
+    { id: "name", label: "Số máy", w: 200 }, // 2026-12-16: "Tên thiết bị > số máy"; chọn được như biểu sản lượng
+    ...blockShift.flatMap(per),
     { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, value: (m) => m.output, sum: true },
     // cột cuối KHÔNG tiêu đề như file (2026-12-16: "cột cuối bỏ trống tiêu đề") — giá trị = giờ hoạt động (Giờ SP + di chuyển, 3 ca)
     { id: "work", label: "", w: 90, value: (m) => m.work, sum: true },
@@ -94,14 +106,34 @@ const colValue = (c: Col, m: MachineCalc): number | null => {
   return c.input.key === OUTPUT_KEY ? sc.output : sc.hours[c.input.key as (typeof HOUR_KEYS)[number]];
 };
 
-/** dòng bảng: ngày (nhiều ngày) / nhóm máy (có cộng) / máy / cộng ngày */
+/** dòng bảng: ngày (nhiều ngày) / tiêu đề nhóm (gõ chữ, có cộng) / máy / cộng ngày; `li` = vị trí trong bố cục */
 type Row =
   | { t: "day"; date: string }
-  | { t: "group"; date: string; name: string; machines: string[] }
-  | { t: "m"; date: string; machine: string; no: number }
+  | { t: "group"; date: string; li: number; name: string; machines: string[] }
+  | { t: "m"; date: string; li: number; machine: string; no: number }
   | { t: "dayTotal"; date: string };
 
 const calcKey = (date: string, m: string) => `${date}#${m}`;
+
+/**
+ * Ô chọn số máy của một dòng: gõ để lọc, chỉ ĐỔI MÁY khi chọn đúng một máy trong danh mục (ComboboxInput báo onChange theo từng chữ
+ * gõ — đổi máy theo từng chữ sẽ kéo số liệu sang máy "D", "DM"…). Rời ô khi chữ gõ chưa khớp máy nào → trả về máy cũ.
+ * `commit` trả false (vd máy đã có ở dòng khác) → cũng trả về máy cũ.
+ */
+function MachinePick({ value, options, commit }: { value: string; options: { value: string; label: string }[]; commit: (m: string) => boolean }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const opts = useMemo(() => (value && !options.some((o) => o.value === value) ? [...options, { value, label: value }] : options), [options, value]);
+  const take = (x: string) => {
+    setText(x);
+    if (x !== value && opts.some((o) => o.value === x) && !commit(x)) setText(value);
+  };
+  return (
+    <div onBlur={() => setTimeout(() => setText((t) => (opts.some((o) => o.value === t) ? t : value)), 150)}>
+      <ComboboxInput wideList options={opts} value={text} onChange={take} placeholder="Chọn số máy" hasError={!value} />
+    </div>
+  );
+}
 
 export function KhoanDayModal({
   config,
@@ -152,40 +184,113 @@ export function KhoanDayModal({
     };
   }, [config.slug, from, to, entryType, reload]);
 
-  const cols = useMemo(() => buildCols(), []);
+  const [blockShift, setBlockShift] = useState<string[]>(() => [...DAY_SHIFTS]);
+  const cols = useMemo(() => buildCols(blockShift), [blockShift]);
+  /** chọn ca cho khối b — ca đó đang ở khối khác thì hai khối đổi chỗ (không trùng ca) */
+  const pickShift = (b: number, s: string) =>
+    setBlockShift((prev) => {
+      const next = [...prev];
+      const other = next.indexOf(s);
+      if (other >= 0) next[other] = next[b];
+      next[b] = s;
+      return next;
+    });
   const groupOf = useMemo(() => (m: string) => derive.machineType?.get(m.toLowerCase()) ?? "", [derive]);
+  const drillOpts = useMemo(() => ctx.opts.drillName ?? [], [ctx.opts.drillName]);
 
-  // máy: ĐỔ SẴN theo danh mục thiết bị (đã xếp theo chủng loại như file) + máy đã có số liệu nhưng không còn trong danh mục
-  const machines = useMemo(() => {
-    const list = (ctx.opts.drillName ?? []).map((o) => o.value);
-    const extra = [...new Set([...(loaded?.values() ?? [])].flatMap((x) => x.machines))].filter((m) => !list.includes(m));
-    return [...list, ...extra];
-  }, [ctx.opts.drillName, loaded]);
-
-  const rows = useMemo(() => {
+  // ── bố cục dòng (2026-12-16, chủ dự án: "Số máy để động giống biểu sản lượng", "phần tiêu đề để dạng nhập text, có thể thêm xóa được"):
+  // dòng tiêu đề nhóm gõ chữ + dòng máy chọn số máy; thêm / xoá được. Mở ngày đã lưu → bố cục đã lưu (rowNo + groupTitle trên bản ghi);
+  // ngày mới → ĐỔ SẴN theo danh mục thiết bị, nhóm theo chủng loại như file. Một bố cục dùng chung cho mọi ngày đang chọn.
+  const defaultLayout = (extra: string[]): LayoutRow[] => {
+    const list = [...drillOpts.map((o) => o.value), ...extra.filter((m) => !drillOpts.some((o) => o.value === m))];
     const groups = new Map<string, string[]>();
-    for (const m of machines) {
-      const g = groupOf(m);
-      groups.set(g, [...(groups.get(g) ?? []), m]);
-    }
+    for (const m of list) groups.set(groupOf(m), [...(groups.get(groupOf(m)) ?? []), m]);
     const order = [...groups.keys()].sort((a, b) => groupRank(a) - groupRank(b));
     const titles = groupTitles(order);
+    return order.flatMap((g): LayoutRow[] => [{ k: "title", id: layoutId(), text: titles.get(g) ?? g }, ...groups.get(g)!.map((m): LayoutRow => ({ k: "m", id: layoutId(), machine: m }))]);
+  };
+  const [layout, setLayout] = useState<LayoutRow[] | null>(null);
+  const layoutFor = useRef<unknown>(null);
+  useEffect(() => {
+    if (!loaded || !ready || layoutFor.current === loaded) return;
+    layoutFor.current = loaded;
+    const withData = [...new Set([...loaded.values()].flatMap((x) => x.machines))];
+    const saved = [...loaded.values()].map(layoutFromDay).find(Boolean);
+    if (saved) {
+      // bố cục đã lưu chỉ biết máy CÓ số liệu → máy khác của danh mục (máy nghỉ) chèn lại sau máy cùng chủng loại, không có thì cuối bảng
+      const out = [...saved];
+      const has = new Set(saved.flatMap((r) => (r.k === "m" ? [r.machine] : [])));
+      for (const m of [...withData, ...drillOpts.map((o) => o.value)]) {
+        if (has.has(m)) continue;
+        has.add(m);
+        let at = -1;
+        out.forEach((r, i) => r.k === "m" && r.machine && groupOf(r.machine) === groupOf(m) && (at = i));
+        out.splice(at >= 0 ? at + 1 : out.length, 0, { k: "m", id: layoutId(), machine: m });
+      }
+      setLayout(out);
+    } else setLayout(defaultLayout(withData));
+    // bố cục dựng lại khi tải số liệu mới (đổi ngày / sau khi lưu), không dựng lại khi danh mục đổi
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, ready]);
+
+  const machines = useMemo(() => (layout ?? []).flatMap((r) => (r.k === "m" && r.machine ? [r.machine] : [])), [layout]);
+
+  const rows = useMemo(() => {
     const out: Row[] = [];
+    const lay = layout ?? [];
     for (const date of days) {
       if (multi) out.push({ t: "day", date });
       let no = 0;
-      for (const g of order) {
-        out.push({ t: "group", date, name: titles.get(g) ?? g, machines: groups.get(g)! });
-        for (const m of groups.get(g)!) out.push({ t: "m", date, machine: m, no: ++no });
-      }
+      lay.forEach((r, li) => {
+        if (r.k === "title") {
+          const ms: string[] = [];
+          for (let j = li + 1; j < lay.length && lay[j].k === "m"; j++) {
+            const x = lay[j];
+            if (x.k === "m" && x.machine) ms.push(x.machine);
+          }
+          out.push({ t: "group", date, li, name: r.text, machines: ms });
+        } else out.push({ t: "m", date, li, machine: r.machine, no: ++no });
+      });
       if (multi) out.push({ t: "dayTotal", date });
     }
     return out;
-  }, [machines, groupOf, days, multi]);
+  }, [layout, days, multi]);
+
+  /** ô đã gõ của một máy ở bất kỳ ngày nào */
+  const hasCells = (m: string) => !!m && Object.values(cells).some((dc) => Object.entries(dc).some(([k, v]) => k.startsWith(`${m}|`) && v.trim() !== ""));
+  const editLayout = (fn: (l: LayoutRow[]) => LayoutRow[]) => {
+    setLayout((prev) => fn(prev ?? []));
+    setDirty(true);
+  };
+  const insertAt = (li: number, row: LayoutRow) => editLayout((l) => [...l.slice(0, li), row, ...l.slice(li)]);
+  const removeRow = (li: number) => {
+    const r = layout?.[li];
+    if (!r) return;
+    if (r.k === "m" && hasCells(r.machine) && !window.confirm(`Xoá dòng máy ${r.machine}? Số liệu đã nhập của máy này${multi ? " (mọi ngày đang chọn)" : ""} sẽ bị xoá khi Xác nhận.`)) return;
+    if (r.k === "m" && r.machine) setCells((prev) => dropCells(prev, r.machine));
+    editLayout((l) => l.filter((_, i) => i !== li));
+  };
+  const setMachine = (li: number, m: string): boolean => {
+    const r = layout?.[li];
+    if (!r || r.k !== "m" || !m) return false;
+    if (r.machine === m) return true;
+    if (layout!.some((x, i) => i !== li && x.k === "m" && x.machine === m)) {
+      toast.error(`Máy ${m} đã có ở dòng khác — mỗi máy một dòng.`);
+      return false;
+    }
+    if (r.machine) setCells((prev) => renameCells(prev, r.machine, m)); // số đã gõ của dòng đi theo máy mới
+    editLayout((l) => l.map((x, i) => (i === li ? { ...x, machine: m } : x)));
+    return true;
+  };
+  const setTitle = (li: number, text: string) => editLayout((l) => l.map((x, i) => (i === li && x.k === "title" ? { ...x, text } : x)));
+  const resetLayout = () => {
+    if (!window.confirm("Đổ lại danh sách máy theo danh mục thiết bị? Dòng / tiêu đề đã sửa sẽ trở về mặc định (số liệu đã gõ của các máy vẫn giữ).")) return;
+    editLayout(() => defaultLayout(machines));
+  };
 
   const calc = useMemo(() => {
     const out = new Map<string, MachineCalc>();
-    for (const d of days) for (const m of machines) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m));
+    for (const d of days) for (const m of [...machines, ""]) out.set(calcKey(d, m), calcMachine(cells[d] ?? {}, m)); // "" = dòng mới chưa chọn máy
     return out;
   }, [days, machines, cells]);
   const sumOf = (c: Col, date: string | null, list: string[]) => {
@@ -241,7 +346,7 @@ export function KhoanDayModal({
     const puts: [string, string, string][] = [];
     lines.forEach((line, dr) => {
       const target = machineRows[start + dr]?.[0];
-      if (!target || target.t !== "m") return;
+      if (!target || target.t !== "m" || !target.machine) return; // dòng chưa chọn máy: bỏ
       line.forEach((raw, dc) => {
         const c = cols[pos + dc];
         if (!c?.input) return;
@@ -272,12 +377,15 @@ export function KhoanDayModal({
     const creates: DeptPayload[] = [];
     const updates: [number, DeptPayload][] = [];
     const deletes: number[] = [];
+    const places = layoutPlaces(layout ?? []);
     for (const d of days) {
       const ld = loaded.get(d);
+      // máy đã xoá khỏi bảng / đổi sang máy khác → xoá bản ghi cũ của máy đó
+      for (const [k, e] of ld?.entries ?? []) if (!places.has(k.split("|")[0])) deletes.push(e.id);
       for (const m of machines) {
         const mc = calc.get(calcKey(d, m))!;
         for (const s of DAY_SHIFTS) {
-          const data = shiftData(entryType, m, groupOf(m), mc.shifts[s]);
+          const data = shiftData(entryType, m, groupOf(m), mc.shifts[s], places.get(m));
           const old = ld?.entries.get(`${m}|${s}`);
           const payload: DeptPayload = { reportDate: d, shiftId: shiftIdOf(rawShifts, s), data: data ?? {} };
           if (data && old) {
@@ -331,7 +439,7 @@ export function KhoanDayModal({
     if (focused.current || !focusMachine || !loaded || !rows.length) return;
     focused.current = true;
     const ri = rows.findIndex((r) => r.t === "m" && r.machine === focusMachine);
-    if (ri >= 0) setTimeout(() => focusCell(ri, cols.findIndex((c) => c.id === "1pd")), 60);
+    if (ri >= 0) setTimeout(() => focusCell(ri, cols.findIndex((c) => c.id === "0pd")), 60);
     // chỉ một lần khi mở
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, rows.length, focusMachine]);
@@ -348,11 +456,30 @@ export function KhoanDayModal({
   const totalWidth = cols.reduce((s, c) => s + c.w, 0);
   const sticky = (c: Col, bg: string) => (c.id === "tt" ? { position: "sticky" as const, left: 0, zIndex: 2, background: bg } : c.id === "name" ? { position: "sticky" as const, left: cols[0].w, zIndex: 2, background: bg } : undefined);
 
-  const sumRow = (key: React.Key, label: string, date: string | null, list: string[], bg: string, cls: string) => (
-    <tr key={key} data-row className={`h-[41px] ${cls}`}>
+  /** ô STT: số thứ tự; rê chuột vào dòng thì hiện nút thêm dòng máy / thêm tiêu đề bên dưới / xoá dòng */
+  const iconBtn = "p-0.5 rounded text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700";
+  const rowActions = (li: number, no: number | null) => (
+    <div className="flex items-center justify-center gap-0.5">
+      {no !== null && <span className="text-gray-500 group-hover:hidden">{no}</span>}
+      <span className={`${no !== null ? "hidden group-hover:flex" : "flex"} items-center gap-0.5`}>
+        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-blue-600`} title="Thêm dòng máy bên dưới" onClick={() => insertAt(li + 1, { k: "m", id: layoutId(), machine: "" })}>
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-amber-700`} title="Thêm dòng tiêu đề bên dưới" onClick={() => insertAt(li + 1, { k: "title", id: layoutId(), text: "" })}>
+          <Heading className="w-3.5 h-3.5" />
+        </button>
+        <button type="button" tabIndex={-1} className={`${iconBtn} hover:text-red-600`} title="Xoá dòng" onClick={() => removeRow(li)}>
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </span>
+    </div>
+  );
+
+  const sumRow = (key: React.Key, label: React.ReactNode, date: string | null, list: string[], bg: string, cls: string, title?: { li: number }) => (
+    <tr key={key} data-row className={`group h-[41px] ${cls}`}>
       {cols.map((c) => {
-        if (c.id === "tt") return <td key={c.id} className={bd} style={sticky(c, bg) ?? { background: bg }} />;
-        if (c.id === "name") return <td key={c.id} className={`${bd} px-2 text-xs whitespace-nowrap`} style={sticky(c, bg)}>{label}</td>;
+        if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs`} style={sticky(c, bg) ?? { background: bg }}>{title && rowActions(title.li, null)}</td>;
+        if (c.id === "name") return <td key={c.id} className={`${bd} ${title ? "px-1 py-1" : "px-2"} text-xs whitespace-nowrap`} style={sticky(c, bg)}>{label}</td>;
         return (
           <td key={c.id} className={`${bd} px-2 text-right text-xs tabular-nums`} style={{ background: bg }}>
             {c.sum ? fmt(sumOf(c, date, list), false) : ""}
@@ -362,14 +489,25 @@ export function KhoanDayModal({
     </tr>
   );
 
-  const renderMachine = (ri: number, date: string, m: string, no: number) => {
+  const renderMachine = (ri: number, date: string, li: number, m: string, no: number) => {
     const mc = calc.get(calcKey(date, m))!;
     const dc = cells[date] ?? {};
     return (
-      <tr key={ri} data-ri={ri} data-row className="h-[41px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30">
+      <tr key={ri} data-ri={ri} data-row className="group h-[41px] hover:bg-blue-50/40 dark:hover:bg-blue-950/30">
         {cols.map((c, ci) => {
-          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center text-gray-500`} style={sticky(c, "#fff")}>{no}</td>;
-          if (c.id === "name") return <td key={c.id} className={`${bd} px-2 text-xs truncate`} style={sticky(c, "#fff")} title={m}>{m}</td>;
+          if (c.id === "tt") return <td key={c.id} className={`${bd} px-1 text-xs text-center`} style={sticky(c, "#fff")}>{rowActions(li, no)}</td>;
+          if (c.id === "name")
+            return (
+              <td key={c.id} className={`${bd} px-1 py-1 text-xs`} style={sticky(c, "#fff")} title={m}>
+                <MachinePick value={m} options={drillOpts} commit={(x) => setMachine(li, x)} />
+              </td>
+            );
+          if (c.input && !m)
+            return (
+              <td key={c.id} className={`${bd} px-1 py-1`}>
+                <div className="h-8 rounded border border-dashed border-gray-200 dark:border-gray-700" title="Chọn số máy trước" />
+              </td>
+            );
           if (c.input) {
             const key = cellKey(m, c.input.shift, c.input.key);
             const raw = dc[key] ?? "";
@@ -404,8 +542,22 @@ export function KhoanDayModal({
   };
 
   const renderRow = (r: Row, ri: number) => {
-    if (r.t === "m") return renderMachine(ri, r.date, r.machine, r.no);
-    if (r.t === "group") return sumRow(ri, r.name, r.date, r.machines, "#fffbeb", "font-bold");
+    if (r.t === "m") return renderMachine(ri, r.date, r.li, r.machine, r.no);
+    if (r.t === "group")
+      return sumRow(
+        ri,
+        <input
+          className={`${cellCls} font-bold bg-amber-50/60 dark:bg-gray-900`}
+          value={r.name}
+          placeholder="Tiêu đề nhóm (vd. A. Máy khoan điện)"
+          onChange={(e) => setTitle(r.li, e.target.value)}
+        />,
+        r.date,
+        r.machines,
+        "#fffbeb",
+        "font-bold",
+        { li: r.li },
+      );
     if (r.t === "dayTotal") return sumRow(ri, `Cộng ngày ${vn(r.date)}`, r.date, machines, "#eff6ff", "font-semibold");
     return (
       <tr key={ri} data-row className="h-[41px]">
@@ -416,7 +568,7 @@ export function KhoanDayModal({
     );
   };
 
-  const loading = !loaded || !ready;
+  const loading = !loaded || !ready || !layout;
   const [y, mo, d] = from.split("-");
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
@@ -431,7 +583,7 @@ export function KhoanDayModal({
                 Chi tiết báo cáo năng suất sử dụng khoan {multi ? `từ ngày ${vn(from)} đến ngày ${vn(to)}` : `ngày ${d} tháng ${mo} năm ${y}`}
               </DialogTitle>
               <p className="text-xs text-gray-500">
-                Máy đổ sẵn theo danh mục thiết bị. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
+                Máy đổ sẵn theo danh mục (đổi / thêm / xoá dòng máy và dòng tiêu đề được — rê chuột vào cột STT). Chọn ca ở tiêu đề mỗi khối cột. Nguyên nhân khác = 8 giờ − các cột giờ còn lại của ca. Ô nền xám là ô tự tính. Dán được cả khối copy từ file báo cáo.
               </p>
             </div>
           </div>
@@ -445,11 +597,23 @@ export function KhoanDayModal({
             {/* 2026-12-16, chủ dự án: "Ngày > thời gian", "lịch tiếng việt", "Thời gian cho chọn nhiều ngày" — từ / đến ngày, lịch chung */}
             <div className="flex items-center gap-1.5 font-semibold">
               Thời gian
-              <DatePickerString className="w-36 h-8" value={from} onChange={(v) => changeRange(v, to < v ? v : to)} />
+              {/* lịch nổi TRÊN khung nhập (z-100): mặc định z-40 bị khung che → bấm ngày không được ("sao bạn disable", 2026-12-16) */}
+              <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={from} onChange={(v) => changeRange(v, to < v ? v : to)} />
               <span className="text-gray-400 font-bold">–</span>
-              <DatePickerString className="w-36 h-8" value={to} onChange={(v) => changeRange(from, v)} />
+              <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={to} onChange={(v) => changeRange(from, v)} />
             </div>
             <span className="text-xs text-gray-500">Enter / ↓ / ↑ để xuống / lên dòng.</span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => insertAt(layout?.length ?? 0, { k: "m", id: layoutId(), machine: "" })}>
+                <Plus className="w-3.5 h-3.5" /> Thêm dòng máy
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => insertAt(layout?.length ?? 0, { k: "title", id: layoutId(), text: "" })}>
+                <Heading className="w-3.5 h-3.5" /> Thêm tiêu đề
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={resetLayout} title="Đổ lại máy theo danh mục thiết bị">
+                <ListRestart className="w-3.5 h-3.5" /> Đổ lại theo danh mục
+              </Button>
+            </div>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
 
@@ -470,7 +634,23 @@ export function KhoanDayModal({
                     {segs.map((seg) =>
                       seg.group ? (
                         <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
-                          {seg.group}
+                          {(() => {
+                            const b = Number(seg.group!.slice(3));
+                            return (
+                              <select
+                                className="h-7 rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs font-bold outline-none focus:border-blue-500 cursor-pointer"
+                                value={blockShift[b]}
+                                title="Chọn ca của khối cột này"
+                                onChange={(e) => pickShift(b, e.target.value)}
+                              >
+                                {DAY_SHIFTS.map((s) => (
+                                  <option key={s} value={s}>
+                                    Ca {s}
+                                  </option>
+                                ))}
+                              </select>
+                            );
+                          })()}
                         </th>
                       ) : (
                         <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-2 text-center leading-tight bg-gray-100 dark:bg-gray-900`} style={sticky(seg.cols[0], "#f3f4f6")}>

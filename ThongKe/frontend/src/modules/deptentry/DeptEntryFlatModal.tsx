@@ -369,6 +369,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
 
   const lastFocus = useRef<{ r: number; c: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [sumOpen, setSumOpen] = useState(true); // bảng tổng hợp ngày (Khoan Theo dõi) mở / gập
   // chỉ dựng dòng đang thấy khi bảng > 80 dòng (components/common/useRowWindow.ts)
   const shownIdx = useMemo(
     () => rows.map((r, i) => (rowFilter.isHidden(r) ? -1 : i)).filter((i) => i >= 0),
@@ -805,6 +806,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                 Thời gian
                 <DatePickerString
                   className="w-40 h-8"
+                  popoverClassName="z-[200]" // lịch phải nổi TRÊN khung nhập (z-100) — z-40 mặc định bị khung che, bấm ngày không được
                   value={rows[0] ? `${rows[0].year}-${(rows[0].month || "").padStart(2, "0")}-${(rows[0].day || "").padStart(2, "0")}` : ""}
                   onChange={(v) => setAllDate(v)}
                 />
@@ -846,7 +848,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
             <datalist id="dept-dl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
             <datalist id="dept-dl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
             <datalist id="dept-dl-shift">{ctx.shifts.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-            <div ref={win.scrollRef} className={`flex-1 ${sheet?.allShifts && !sheet.monthDays ? "min-h-[30vh]" : "min-h-0"} overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg`}>
+            <div ref={win.scrollRef} className={`${sheet?.allShifts && !sheet.monthDays ? "flex-[3_1_0%] min-h-[240px]" : "flex-1 min-h-0"} overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg`}>
               <FlatLayoutStyle />
               <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: "100%", minWidth: totalW }} /* phủ kín khung khi ít cột (2026-12-16); nhiều cột thì cuộn ngang */>
                 <thead className="sticky top-0 z-10">
@@ -995,11 +997,11 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
             </div>
 
             {/* Khoan "Theo dõi sản lượng": 2 bảng — bảng nhập ở trên, BẢNG TỔNG HỢP NGÀY (cộng các ca) ở dưới, mỗi bảng tự cuộn
-                (2026-12-16, chủ dự án: "m để 2 bảng form nhập như này cho t"). Bảng tổng hợp cao tối đa ~38% màn hình và bảng nhập luôn
-                giữ ≥ 40% — đủ 23 máy × 3 ca thì bảng tổng hợp không ép mất bảng nhập (lỗi chủ dự án báo). */}
+                (2026-12-16, chủ dự án: "m để 2 bảng form nhập như này cho t"). Lần 2 (chủ dự án: bảng nhập chỉ còn ~2 dòng, "ô nhập
+                quá bé, để to ra"): chia chiều cao 3 : 1 — bảng nhập ~75%, bảng tổng hợp ~25% và GẬP được (gập thì bảng nhập lấy hết). */}
             {sheet?.allShifts && !sheet.monthDays && (
-              <div className="flex min-h-[110px] max-h-[38vh] flex-col pt-3">
-                <DaySummaryTable summary={daySummary(config, rows, (r) => !isBlank(r))} />
+              <div className={`flex flex-col pt-3 ${sumOpen ? "min-h-[120px] flex-[1_1_0%]" : "flex-none"}`}>
+                <DaySummaryTable summary={daySummary(config, rows, (r) => !isBlank(r))} open={sumOpen} onToggle={() => setSumOpen((v) => !v)} />
               </div>
             )}
 
