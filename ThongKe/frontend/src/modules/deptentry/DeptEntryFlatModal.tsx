@@ -18,7 +18,7 @@ import { FlatColResizer, FlatLayoutButton, FlatLayoutStyle, flatDensityClass, us
 import { flatCellText, pasteSlots } from "@/modules/dataentry/shared/flatRowFilter";
 import { uniqProblems, type RowErrors } from "@/modules/dataentry/shared/flatRowErrors";
 import { pasteColumnsFrom } from "@/modules/dataentry/shared/constants";
-import { variantFilter, type EntryConfig } from "./entryConfigs";
+import { jobLabelData, variantFilter, type EntryConfig } from "./entryConfigs";
 import { useDeptLookups } from "./deptSources";
 import { MissingCatalogBar } from "./MissingCatalogBar";
 import { bulkCreate, deriveRows, entriesBetween, recentEntries, updateEntry } from "./deptEntryService";
@@ -570,6 +570,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
     const orders = sheet ? sheetOrders(filled.map((x) => x.r), isEdit) : null;
     const payloadOf = (r: DeptRow) => {
       const p = rowToPayload(config, r, ctx, shiftIdOf(rawShifts, r.shift), !!r._entryId);
+      Object.assign(p.data, jobLabelData(config, p.data)); // Cơ khí: tên cột giờ đã đổi / cột thêm (lbl_*) đi cùng số
       if (orders) p.data.sheetOrder = orders.get(r._id);
       return p;
     };

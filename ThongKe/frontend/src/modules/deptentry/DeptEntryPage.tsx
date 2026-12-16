@@ -34,7 +34,6 @@ import { MonthExportDialog } from "./MonthExportDialog";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
-import { CoKhiMonthModal } from "./CoKhiMonthModal";
 import { KhoanDayModal } from "./KhoanDayModal";
 import { deleteEntries, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
 import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
@@ -56,6 +55,8 @@ interface ModalState {
   seed: DeptEntry[] | null;
   /** đổi mỗi lần mở → dựng biểu mới */
   nonce: number;
+  /** cấu hình biểu (Cơ khí: kèm cột giờ thêm của trang) */
+  config: EntryConfig;
 }
 
 /**
@@ -188,7 +189,7 @@ const DeptEntryBody: React.FC<{
     fixedFilters: fixedFilters,
   });
   const rows = grid.data?.rows ?? EMPTY;
-  // Cơ khí cầu đường (bảng tháng): cột giờ THÊM (đơn vị / công việc) + tên cột đã đổi của các dòng đang xem → hiện ở bảng danh sách,
+  // Cơ khí cầu đường: cột giờ THÊM (đơn vị / công việc) + tên cột đã đổi của các dòng đang xem → hiện ở bảng danh sách,
   // file Tải xuống, và dùng để đọc file Tải lên. Chỉ dựng lại cột khi bộ cột / tên cột đổi (không phải mỗi lần tải trang).
   const pageJobs = useMemo(() => (config.monthGrid ? jobColsOfEntries(rows.map((r) => r.cells)) : null), [config.monthGrid, rows]);
   const jobSig = pageJobs?.map((j) => `${j.key}=${j.label}`).join("|") ?? "";
@@ -212,12 +213,12 @@ const DeptEntryBody: React.FC<{
   // ── Biểu Tạo mới / Sửa / Sao chép ─────────────────────────────────────────────────────────────────────────────
   const [modal, setModal] = useState<ModalState | null>(null);
   const nonce = useRef(0);
-  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current });
-  const [monthOpen, setMonthOpen] = useState<{ ym?: string; machine?: string; day?: number } | null>(null);
+  // Cơ khí: biểu mang theo cột giờ THÊM + tên cột đã đổi của trang đang xem (listConfig) — sửa dòng có cột thêm không mất số; chụp lúc mở
+  const openModal = (mode: "add" | "edit", seed: DeptEntry[] | null = null) => setModal({ mode, seed, nonce: ++nonce.current, config: listConfig });
   const [dayOpen, setDayOpen] = useState<{ date?: string; machine?: string } | null>(null);
   const [pickVariant, setPickVariant] = useState(false);
-  /** biểu Tạo mới của tab đang xem: bảng tháng (Cơ khí) / bảng ngày (Khoan năng suất) / biểu thường */
-  const openAdd = () => (config.monthGrid ? setMonthOpen({}) : config.dayGrid ? setDayOpen({}) : openModal("add"));
+  /** biểu Tạo mới của tab đang xem: bảng ngày (Khoan năng suất) / biểu thường */
+  const openAdd = () => (config.dayGrid ? setDayOpen({}) : openModal("add"));
   const handleAddNew = () => (variantLabels && variantLabels.length > 1 ? setPickVariant(true) : openAdd());
   const chooseVariant = (label: string) => {
     setPickVariant(false);
@@ -259,13 +260,6 @@ const DeptEntryBody: React.FC<{
       if (toastId !== undefined) toast.dismiss(toastId);
     }
   };
-  /** bảng tháng (Cơ khí): Chỉnh sửa / Sao chép mở bảng tháng của dòng tick sớm nhất, cuộn tới máy đó — sửa thẳng trên bảng */
-  const openMonthOf = (list: DeptEntry[]) => {
-    const first = [...list].sort((a, b) => (a.reportDate < b.reportDate ? -1 : 1))[0];
-    const months = new Set(list.map((e) => e.reportDate.slice(0, 7)));
-    if (months.size > 1) toast.info(`Các dòng đã chọn thuộc ${months.size} tháng — mở tháng ${first.reportDate.slice(5, 7)}/${first.reportDate.slice(0, 4)} trước.`);
-    setMonthOpen({ ym: first.reportDate.slice(0, 7), machine: String(first.data?.machine ?? "") || undefined, day: Number(first.reportDate.slice(8, 10)) });
-  };
   /** bảng ngày (Khoan năng suất): Chỉnh sửa / Sao chép mở bảng của ngày sớm nhất trong các dòng tick, tới máy đó */
   const openDayOf = (list: DeptEntry[]) => {
     const first = [...list].sort((a, b) => (a.reportDate < b.reportDate ? -1 : 1))[0];
@@ -276,15 +270,13 @@ const DeptEntryBody: React.FC<{
   const handleEdit = async () => {
     const list = await loadSelected();
     if (!list?.length) return;
-    if (config.monthGrid) openMonthOf(list);
-    else if (config.dayGrid) openDayOf(list);
+    if (config.dayGrid) openDayOf(list);
     else openModal("edit", list);
   };
   const handleCopy = async () => {
     const list = await loadSelected();
     if (!list?.length) return;
-    if (config.monthGrid) openMonthOf(list);
-    else if (config.dayGrid) openDayOf(list);
+    if (config.dayGrid) openDayOf(list);
     else openModal("add", list);
   };
 
@@ -512,13 +504,10 @@ const DeptEntryBody: React.FC<{
           </DialogContent>
         </Dialog>
       )}
-      {monthOpen && (
-        <CoKhiMonthModal config={config} initialMonth={monthOpen.ym} focusMachine={monthOpen.machine} focusDay={monthOpen.day} onClose={() => setMonthOpen(null)} onSuccess={() => void grid.query.refetch()} />
-      )}
       {dayOpen && (
         <KhoanDayModal config={config} initialDate={dayOpen.date} focusMachine={dayOpen.machine} onClose={() => setDayOpen(null)} onSuccess={() => void grid.query.refetch()} />
       )}
-      {modal && <DeptEntryFlatModal key={modal.nonce} config={config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
+      {modal && <DeptEntryFlatModal key={modal.nonce} config={modal.config} mode={modal.mode} seed={modal.seed} onClose={() => setModal(null)} onSuccess={handleSaved} />}
       {pickMonth && <MonthExportDialog title={config.name} initial={startDate} onClose={() => setPickMonth(false)} onConfirm={handleExportMonth} />}
       {ConfirmDialogComponent}
     </div>

@@ -143,7 +143,8 @@ export interface EntryConfig {
     /** Đổ máy theo THÁNG: mỗi máy đủ 30/31 ngày (× ca), chọn Tháng thay cho Ngày; dòng chưa nhập số không lưu (sheetLogic.monthRows) */
     monthDays?: boolean;
   };
-  /** "Thêm mới" mở bảng NHẬP THEO THÁNG (mỗi máy một dòng / ngày, cột CA1–CA3–CỘNG) — chỉ Cơ khí cầu đường (CoKhiMonthModal) */
+  /** Cơ khí cầu đường: có cột giờ theo đơn vị / công việc (cột thêm dv_ / cv_, tên cột đổi lưu ở lbl_*). Thêm mới dùng biểu bảng ca thường
+   * (2026-12-16 chủ dự án: "làm theo form của PM"); CoKhiMonthModal (bảng tháng) tạm không mở từ trang. */
   monthGrid?: boolean;
   /** "Thêm mới" mở bảng NHẬP THEO NGÀY (mỗi máy một dòng, 3 ca cạnh nhau) — Khoan "Chi tiết báo cáo năng suất" (KhoanDayModal) */
   dayGrid?: boolean;
@@ -312,6 +313,8 @@ export const CO_KHI_CONFIG: EntryConfig = {
   // 2026-12-16 (lần 2) chủ dự án: "tạo lại UI nhập liệu CKCĐ" với đúng danh sách cột theo sheet "Chi tiết giờ gạt" (mỗi máy ngày
   // 1–30/31, Ca 1 / Ca 2 / Ca 3 / Cộng; cột đơn vị chọn sẵn + thêm được; cột công việc gõ tên + thêm được) → BẬT lại bảng tháng
   // (CoKhiMonthModal): Thêm mới / Chỉnh sửa / Sao chép đều mở bảng tháng. Bảng ca (`sheet` dưới đây) còn dùng cho Excel Tải xuống / lên.
+  // 2026-12-16 (lần 3) chủ dự án: "bạn thiết kế như UI bên phải ấy, để còn copy paste, bạn làm theo form của PM chứ" (ảnh biểu bảng ca
+  // của Khoan) → Thêm mới / Chỉnh sửa / Sao chép quay về BIỂU BẢNG CA (`sheet`, mỗi dòng = máy × ngày × ca, Đổ đủ máy × ngày, dán Excel).
   monthGrid: true,
   // 2026-12-15, chủ dự án gửi file "GIỜ GẠT TH11-2026" (sheet "Chi tiết giờ gạt"): bảng ca máy gạt / máy san — mỗi dòng = một máy
   // trong một ca; giờ chia theo công việc, nhiên liệu tồn / lĩnh / tiêu thụ / định mức. Công thức: xem coKhiLogic.ts.
