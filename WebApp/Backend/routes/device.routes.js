@@ -519,24 +519,23 @@ router.post("/update_status", verifyToken, async (req, res) => {
         if (vehicleRepairList.length > 0) {
           // 👉 Có shiftReport → theo report (áp dụng cho cả INPROGRESS & COMPLETED)
           for (const item of vehicleRepairList) {
+            // Sửa xong -> về Chờ CHỈ KHI không còn lệnh nào đang nhận giữ máy (nếu còn thì in_use), như kết thúc lệnh.
+            const repairedStatus =
+              item.status === STATUS_REPAIR.COMPLETED
+                ? item.device?._id
+                  ? await deviceStatusSync.statusAfterRelease(item.device._id)
+                  : STATUS_DEVICE.AVAILABLE
+                : STATUS_DEVICE.MAINTENANCE;
             repairOps.push({
               updateOne: {
                 filter: { _id: item.device?._id },
-                update: {
-                  status:
-                    item.status === STATUS_REPAIR.COMPLETED
-                      ? STATUS_DEVICE.AVAILABLE
-                      : STATUS_DEVICE.MAINTENANCE,
-                },
+                update: { status: repairedStatus },
               },
             });
             repairLog.push({
               "Mã thiết bị": item.device?.code,
               Loại: "Thiết bị sửa chữa",
-              "Trạng thái mới":
-                item.status === STATUS_REPAIR.COMPLETED
-                  ? STATUS_DEVICE.AVAILABLE
-                  : STATUS_DEVICE.MAINTENANCE,
+              "Trạng thái mới": repairedStatus,
             });
           }
         } else {

@@ -848,13 +848,13 @@ router.put("/:id", verifyToken, async (req, res, next) => {
         ) {
           for (const item of order.shiftReport?.vehicleRepair) {
             if (item.status === STATUS_REPAIR.COMPLETED) {
-              await Device.updateOne(
-                { _id: item.device },
-                { status: STATUS_DEVICE.AVAILABLE },
-              );
-              req.logger.info(
-                `✅ Device ${item.device} cập nhật sang ${STATUS_DEVICE.AVAILABLE}`,
-              );
+              // Máy sửa xong: về Chờ CHỈ KHI không còn lệnh khác đang nhận giữ nó. Trước đây luôn đặt Chờ -> máy vừa
+              // nhận lệnh vận hành (in_use) bị đưa về "Chờ điều động" khi lệnh "theo xe sửa chữa" kết thúc (2026-12-16:
+              // 11 máy lệch ở Vận tải 4/5/9). Dùng chung quy tắc với kết thúc lệnh vận hành.
+              await deviceStatusSync.releaseDevice(item.device, {
+                excludeOrderIds: [id],
+                logger: req.logger,
+              });
             }
           }
         }
