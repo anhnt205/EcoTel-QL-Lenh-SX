@@ -4,6 +4,7 @@ import { ChevronDown, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
+import { conveyorService } from "../report/conveyor/conveyorService";
 import {
   buildTree, deleteManualRow, fetchSettlement, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, saveActual, saveManualRow, vehicleLabel,
   type Classification, type ManualRow, type Metrics, type SettlementQuery, type SettlementTree, type VehicleLine,
@@ -134,16 +135,24 @@ export default function FuelSettlementPage() {
   const [departments, setDepartments] = useState<string[]>([]);
   const [vehicles, setVehicles] = useState<string[]>([]);
   const [classification, setClassification] = useState<Classification>("");
+  const [areaIds, setAreaIds] = useState<string[]>([]);
+  const [cargoIds, setCargoIds] = useState<string[]>([]);
+  const [loadingIds, setLoadingIds] = useState<string[]>([]);
+  const [unloadingIds, setUnloadingIds] = useState<string[]>([]);
+  const toIds = (v: string[]) => v.map(Number);
+  const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
+  const idOpts = (o?: { id: number; code: string | null; name: string | null }[]) => (o ?? []).map((x) => ({ value: String(x.id), label: x.name ?? x.code ?? String(x.id) }));
   const [showFuel, setShowFuel] = useState(true);
 
-  const query: SettlementQuery = { year, month, departments, vehicles, classification };
+  const query: SettlementQuery = { year, month, departments, vehicles, classification, areaIds: toIds(areaIds), cargoIds: toIds(cargoIds), loadingIds: toIds(loadingIds), unloadingIds: toIds(unloadingIds) };
+  const tripFiltered = areaIds.length + cargoIds.length + loadingIds.length + unloadingIds.length > 0;
   const q = useQuery({
-    queryKey: ["fuelSettlement", year, month, departments.join("|"), vehicles.join("|"), classification],
+    queryKey: ["fuelSettlement", year, month, departments.join("|"), vehicles.join("|"), classification, areaIds.join("|"), cargoIds.join("|"), loadingIds.join("|"), unloadingIds.join("|")],
     queryFn: () => fetchSettlement(query),
   });
   const tree: SettlementTree = useMemo(() => buildTree(q.data?.rows ?? []), [q.data]);
   // Khối gõ tay PXVT6 / Đội xe VP không thuộc đơn vị / loại xe / Đất–Than nào → chỉ hiện (và chỉ cộng vào CỘNG) khi KHÔNG lọc
-  const manualVisible = departments.length === 0 && vehicles.length === 0 && classification === "";
+  const manualVisible = departments.length === 0 && vehicles.length === 0 && classification === "" && !tripFiltered;
   const sections = useMemo(() => groupManual(q.data?.manualRows ?? []), [q.data]);
   const grand = useMemo(() => (manualVisible ? grandWithManual(tree.grand, sections) : tree.grand), [manualVisible, tree.grand, sections]);
 
@@ -328,6 +337,10 @@ export default function FuelSettlementPage() {
         </label>
         <MultiPick label="Phân xưởng" options={deptOptions} value={departments} onChange={setDepartments} />
         <MultiPick label="Chủng loại xe + hạng xe" options={vehicleOptions} value={vehicles} onChange={setVehicles} />
+        <MultiPick label="Khu vực xúc" options={idOpts(sourceOpts.data?.excavationAreas)} value={areaIds} onChange={setAreaIds} />
+        <MultiPick label="Chủng loại hàng" options={idOpts(sourceOpts.data?.cargoTypes)} value={cargoIds} onChange={setCargoIds} />
+        <MultiPick label="Nơi nhận tải" options={idOpts(sourceOpts.data?.loadingPoints)} value={loadingIds} onChange={setLoadingIds} />
+        <MultiPick label="Nơi dỡ tải" options={idOpts(sourceOpts.data?.unloadingPoints)} value={unloadingIds} onChange={setUnloadingIds} />
         <div className="inline-flex rounded-md overflow-hidden border border-gray-300 dark:border-gray-700" role="group" aria-label="Phân loại">
           {CLASS_OPTIONS.map((c) => (
             <button

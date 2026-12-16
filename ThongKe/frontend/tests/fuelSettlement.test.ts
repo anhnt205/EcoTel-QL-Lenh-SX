@@ -133,3 +133,19 @@ describe("Xe chạy xăng trong khối PXVT6 (khớp báo cáo mẫu tháng 11/2
 });
 
 const emptyTotalsForTest = () => buildTree([]).grand;
+
+describe("Bộ lọc theo chuyến (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải)", () => {
+  it("fetchSettlement chỉ gửi các bộ lọc có chọn", async () => {
+    const { fetchSettlement } = await import("../src/modules/production/fuelSettlement");
+    const api = (await import("@/config/api.config")).default;
+    const calls: Record<string, unknown>[] = [];
+    const orig = api.get;
+    (api as { get: unknown }).get = async (_u: string, cfg: { params: Record<string, unknown> }) => { calls.push(cfg.params); return { data: { data: { rows: [], options: [], manualRows: [] } } }; };
+    try {
+      await fetchSettlement({ year: 2026, month: 11, departments: [], vehicles: [], classification: "", areaIds: [1, 2], cargoIds: [], loadingIds: [], unloadingIds: [7] });
+    } finally {
+      (api as { get: unknown }).get = orig;
+    }
+    expect(calls[0]).toEqual({ year: 2026, month: 11, areaIds: "1,2", unloadingIds: "7" });
+  });
+});

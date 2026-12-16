@@ -54,6 +54,10 @@ public class FuelSettlementService {
 
     @Transactional(readOnly = true)
     public Report report(int year, int month, List<String> deptCodes, List<String> vehicleKeys, String classification) {
+        return report(year, month, deptCodes, vehicleKeys, classification, FuelSettlementSql.TripFilter.NONE);
+    }
+
+    public Report report(int year, int month, List<String> deptCodes, List<String> vehicleKeys, String classification, FuelSettlementSql.TripFilter tf) {
         YearMonth ym = yearMonth(year, month);
         String cls = classification == null ? "" : classification.trim().toUpperCase();
         if (!cls.isEmpty() && !cls.equals(FuelSettlementSql.EARTH) && !cls.equals(FuelSettlementSql.COAL)) {
@@ -66,7 +70,7 @@ public class FuelSettlementService {
         LocalDate to = ym.atEndOfMonth();
 
         Map<String, BigDecimal> actuals = actuals(ym);
-        var q = FuelSettlementSql.aggregate(from, to, deptCodes, vehicleKeys, cls.isEmpty() ? null : cls);
+        var q = FuelSettlementSql.aggregate(from, to, deptCodes, vehicleKeys, cls.isEmpty() ? null : cls, tf);
         List<Row> rows = jdbc.query(q.sql(), q.params(), (rs, i) -> new Row(
                 rs.getString("dept_code"), rs.getString("dept_name"), rs.getString("vehicle_key"), rs.getString("vehicle_name"), rs.getString("rank_group"),
                 rs.getBigDecimal("earth_m3"), rs.getBigDecimal("earth_ton"), rs.getBigDecimal("earth_tkm"),

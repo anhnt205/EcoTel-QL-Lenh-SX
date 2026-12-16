@@ -28,8 +28,10 @@ public final class FuelSettlementSql {
             + " ELSE TRIM(vt.code) || '_' || TRIM(COALESCE(vrg.code, '')) END)";
     static final String DEPT_CODE = "COALESCE(d.code, '')";
 
-    private static final String FROM = " FROM production_results pr"
-            + " JOIN transport_report_trips t ON t.id = pr.transport_trip_id"
+    private static final String FROM = " FROM (SELECT DISTINCT ON (transport_trip_id) * FROM production_results"
+            + " WHERE production_date BETWEEN :fromDate AND :toDate"
+            + " ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC) pr"
+            + " JOIN transport_report_trips t ON t.id = pr.transport_trip_id AND t.status <> 'DRAFT'"
             + " JOIN transport_reports r ON r.id = t.transport_report_id"
             + " LEFT JOIN devices v ON v.id = r.vehicle_id"
             + " LEFT JOIN departments d ON d.id = v.department_id"
@@ -40,9 +42,14 @@ public final class FuelSettlementSql {
     public record Query(String sql, MapSqlParameterSource params) {
     }
 
+    /** Bộ lọc theo CHUYẾN như thanh lọc của bảng tính mẫu: khu vực xúc, chủng loại hàng, nơi nhận tải, nơi dỡ tải. Rỗng/null = không lọc. */
+    public record TripFilter(List<Long> areaIds, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds) {
+        public static final TripFilter NONE = new TripFilter(null, null, null, null);
+    }
+
     /** Điều kiện lọc: tháng (khoảng ngày) + đơn vị + loại xe + phân loại. {@code classification} null/rỗng = cả Đất và Than. */
     private static String where(LocalDate from, LocalDate to, List<String> deptCodes, List<String> vehicleKeys,
-                                String classification, MapSqlParameterSource p) {
+                                String classification, TripFilter tf, MapSqlParameterSource p) {
         StringBuilder w = new StringBuilder(" WHERE pr.production_date BETWEEN :fromDate AND :toDate");
         p.addValue("fromDate", from);
         p.addValue("toDate", to);
@@ -54,9 +61,20 @@ public final class FuelSettlementSql {
             w.append(" AND ").append(VEHICLE_KEY).append(" IN (:vehicleKeys)");
             p.addValue("vehicleKeys", vehicleKeys);
         }
+        TripFilter f = tf == null ? TripFilter.NONE : tf;
+        in(w, p, "t.excavation_area_id", "areaIds", f.areaIds());
+        in(w, p, "t.cargo_type_id", "cargoIds", f.cargoIds());
+        in(w, p, "t.loading_point_id", "loadingIds", f.loadingIds());
+        in(w, p, "t.unloading_point_id", "unloadingIds", f.unloadingIds());
         if (EARTH.equals(classification)) w.append(" AND ").append(IS_EARTH);
         else if (COAL.equals(classification)) w.append(" AND NOT ").append(IS_EARTH);
         return w.toString();
+    }
+
+    private static void in(StringBuilder w, MapSqlParameterSource p, String column, String name, List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        w.append(" AND ").append(column).append(" IN (:").append(name).append(")");
+        p.addValue(name, ids);
     }
 
     private static String sum(String measure, boolean earth) {
@@ -68,8 +86,12 @@ public final class FuelSettlementSql {
      * Ca xe = số bộ (ngày, ca, xe) khác nhau — như cột "Ca xe" của bảng tính gốc (1 ở dòng đầu mỗi ngày/ca/xe).
      */
     public static Query aggregate(LocalDate from, LocalDate to, List<String> deptCodes, List<String> vehicleKeys, String classification) {
+        return aggregate(from, to, deptCodes, vehicleKeys, classification, TripFilter.NONE);
+    }
+
+    public static Query aggregate(LocalDate from, LocalDate to, List<String> deptCodes, List<String> vehicleKeys, String classification, TripFilter tf) {
         MapSqlParameterSource p = new MapSqlParameterSource();
-        String w = where(from, to, deptCodes, vehicleKeys, classification, p);
+        String w = where(from, to, deptCodes, vehicleKeys, classification, tf, p);
         String sql = "SELECT " + DEPT_CODE + " AS dept_code, COALESCE(d.name, '') AS dept_name, " + VEHICLE_KEY + " AS vehicle_key,"
                 + " COALESCE(vt.name, '') AS vehicle_name, COALESCE(vrg.code, '') AS rank_group,"
                 + " " + sum("total_m3", true) + " AS earth_m3, " + sum("total_ton", true) + " AS earth_ton, " + sum("total_tkm", true) + " AS earth_tkm,"
@@ -84,7 +106,7 @@ public final class FuelSettlementSql {
     /** Danh sách ô chọn lọc: các (đơn vị, loại xe) CÓ số liệu trong tháng — bỏ qua bộ lọc đơn vị / loại xe / phân loại. */
     public static Query options(LocalDate from, LocalDate to) {
         MapSqlParameterSource p = new MapSqlParameterSource();
-        String w = where(from, to, null, null, null, p);
+        String w = where(from, to, null, null, null, null, p);
         String sql = "SELECT " + DEPT_CODE + " AS dept_code, COALESCE(d.name, '') AS dept_name, " + VEHICLE_KEY + " AS vehicle_key,"
                 + " COALESCE(vt.name, '') AS vehicle_name, COALESCE(vrg.code, '') AS rank_group"
                 + FROM + w + " GROUP BY 1, 2, 3, 4, 5 ORDER BY 2, 1, 4, 3";

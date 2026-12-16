@@ -25,14 +25,20 @@ public class FuelSettlementController {
      * @param classification EARTH (Đất) / COAL (Than); bỏ trống = cả hai
      * @param departments    mã đơn vị quản lý xe, cách nhau bằng dấu phẩy ('' = chưa gán đơn vị gửi dạng {@code ~})
      * @param vehicles       loại xe ("Chủng loại xe_Nhóm hạng xe"), cách nhau bằng dấu phẩy
+     * @param areaIds/cargoIds/loadingIds/unloadingIds  khu vực xúc / chủng loại hàng / nơi nhận tải / nơi dỡ tải (id, cách nhau bằng dấu phẩy) — như thanh lọc của bảng tính mẫu
      */
     @GetMapping
     public ApiResponse<FuelSettlementService.Report> report(
             @RequestParam int year, @RequestParam int month,
             @RequestParam(required = false) List<String> departments,
             @RequestParam(required = false) List<String> vehicles,
-            @RequestParam(required = false) String classification) {
-        return ApiResponse.success(service.report(year, month, unmarkEmpty(departments), unmarkEmpty(vehicles), classification));
+            @RequestParam(required = false) String classification,
+            @RequestParam(required = false) List<Long> areaIds,
+            @RequestParam(required = false) List<Long> cargoIds,
+            @RequestParam(required = false) List<Long> loadingIds,
+            @RequestParam(required = false) List<Long> unloadingIds) {
+        var tf = new com.ecotel.thong_ke_cao_son.service.production.FuelSettlementSql.TripFilter(areaIds, cargoIds, loadingIds, unloadingIds);
+        return ApiResponse.success(service.report(year, month, unmarkEmpty(departments), unmarkEmpty(vehicles), classification, tf));
     }
 
     public record ActualRequest(int year, int month, String deptCode, String vehicleKey, BigDecimal liters) {

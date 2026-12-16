@@ -70,6 +70,11 @@ export interface SettlementQuery {
   departments: string[];
   vehicles: string[];
   classification: Classification;
+  /** Bộ lọc theo chuyến như thanh lọc của bảng tính mẫu (id); trống = không lọc */
+  areaIds: number[];
+  cargoIds: number[];
+  loadingIds: number[];
+  unloadingIds: number[];
 }
 
 /** Chuỗi rỗng không gửi được qua query string → `~` (khớp FuelSettlementController). */
@@ -80,6 +85,10 @@ export async function fetchSettlement(q: SettlementQuery): Promise<SettlementRep
   if (q.departments.length) params.departments = wire(q.departments);
   if (q.vehicles.length) params.vehicles = wire(q.vehicles);
   if (q.classification) params.classification = q.classification;
+  if (q.areaIds.length) params.areaIds = q.areaIds.join(",");
+  if (q.cargoIds.length) params.cargoIds = q.cargoIds.join(",");
+  if (q.loadingIds.length) params.loadingIds = q.loadingIds.join(",");
+  if (q.unloadingIds.length) params.unloadingIds = q.unloadingIds.join(",");
   return (await api.get("/production/fuel-settlement", { params })).data?.data as SettlementReport;
 }
 

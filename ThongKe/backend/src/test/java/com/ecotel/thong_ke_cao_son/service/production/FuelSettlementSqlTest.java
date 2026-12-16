@@ -47,6 +47,26 @@ class FuelSettlementSqlTest {
     }
 
     @Test
+    void usesLatestResultPerTripAndSkipsDraftsLikeOtherReports() {
+        // cùng tiêu chí Thống kê sản lượng / bảng tính: mỗi chuyến chỉ lấy kết quả tính MỚI NHẤT, bỏ chuyến nháp — không cộng trùng
+        var q = FuelSettlementSql.aggregate(FROM, TO, null, null, null);
+        assertThat(q.sql()).contains("SELECT DISTINCT ON (transport_trip_id) * FROM production_results")
+                .contains("ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC")
+                .contains("t.status <> 'DRAFT'");
+    }
+
+    @Test
+    void tripFiltersAreBoundParametersOnTheRightColumns() {
+        var tf = new FuelSettlementSql.TripFilter(List.of(1L), List.of(2L, 3L), List.of(4L), List.of(5L));
+        var q = FuelSettlementSql.aggregate(FROM, TO, null, null, null, tf);
+        assertThat(q.sql()).contains("t.excavation_area_id IN (:areaIds)").contains("t.cargo_type_id IN (:cargoIds)")
+                .contains("t.loading_point_id IN (:loadingIds)").contains("t.unloading_point_id IN (:unloadingIds)");
+        assertThat(q.params().getValue("cargoIds")).isEqualTo(List.of(2L, 3L));
+        var none = FuelSettlementSql.aggregate(FROM, TO, null, null, null, FuelSettlementSql.TripFilter.NONE);
+        assertThat(none.sql()).doesNotContain(":areaIds").doesNotContain(":cargoIds").doesNotContain(":loadingIds").doesNotContain(":unloadingIds");
+    }
+
+    @Test
     void optionsIgnoreFilters() {
         var q = FuelSettlementSql.options(FROM, TO);
         assertThat(q.sql()).doesNotContain(":deptCodes").doesNotContain(":vehicleKeys").doesNotContain("NOT UPPER");
