@@ -109,4 +109,26 @@ public final class DeptEntryControllers {
             return gridColumnValues(request);
         }
     }
+
+    /** Thẻ kho than (Mẫu 25A-STTT-KT). */
+    @RestController
+    @RequestMapping("/api/dept-entries/the-kho")
+    @RequirePermission(resource = "entry-the-kho")
+    public static class TheKho extends DeptEntryControllerBase {
+        public TheKho(DeptEntryService service) {
+            super(service, DeptEntryKind.THE_KHO);
+        }
+
+        @PostMapping("/grid")
+        @RequirePermission(resource = "entry-the-kho", action = "r")
+        public ApiResponse<GridEngine.Page> grid(@RequestBody GridEngine.Request request) {
+            return gridPage(request);
+        }
+
+        @PostMapping("/grid/values")
+        @RequirePermission(resource = "entry-the-kho", action = "r")
+        public ApiResponse<GridEngine.Values> gridValues(@RequestBody GridEngine.Request request) {
+            return gridColumnValues(request);
+        }
+    }
 }

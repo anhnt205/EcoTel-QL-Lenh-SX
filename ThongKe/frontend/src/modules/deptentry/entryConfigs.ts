@@ -497,5 +497,18 @@ export function variantConfigOf(config: EntryConfig, label?: string | null): Ent
   return out;
 }
 
+/** Thẻ kho than (Mẫu 25A-STTT-KT, 2026-12-17): trang riêng TheKhoPage (biểu gõ thẳng như file) — chỉ dùng tên / đường dẫn / quyền của cấu hình. */
+export const THE_KHO_CONFIG: EntryConfig = {
+  slug: "the-kho",
+  name: "Thẻ kho than",
+  title: "DANH SÁCH THẺ KHO THAN",
+  tableTitle: "THẺ KHO THAN",
+  filePrefix: "The-kho-than",
+  route: ROUTES.DATA_ENTRY.THE_KHO,
+  resource: "entry-the-kho",
+  storeKey: "the-kho",
+  fields: [],
+};
+
 /** Mọi màn nhập liệu phân xưởng — thứ tự = thứ tự menu. Thêm màn mới: thêm cấu hình + route + resource quyền. */
-export const ENTRY_CONFIGS: EntryConfig[] = [SANG_TUYEN_CONFIG, KHOAN_CONFIG, CO_KHI_CONFIG];
+export const ENTRY_CONFIGS: EntryConfig[] = [SANG_TUYEN_CONFIG, KHOAN_CONFIG, CO_KHI_CONFIG, THE_KHO_CONFIG];

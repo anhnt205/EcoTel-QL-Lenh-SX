@@ -8,9 +8,9 @@ import { applyCarry, carryMark, hasEntered, monthRows } from "../src/modules/dep
 const calc = (v: Record<string, string>) => applyFormulas(CO_KHI_CONFIG, newRow(CO_KHI_CONFIG, v), undefined);
 
 describe("Cơ khí cầu đường — công thức như Excel", () => {
-  it("cấu hình hợp lệ, vẫn đủ 3 màn", () => {
+  it("cấu hình hợp lệ, vẫn đủ 4 màn", () => {
     expect(configProblems(CO_KHI_CONFIG)).toEqual([]);
-    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi"]);
+    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho"]);
   });
 
   it("D155A: sửa chữa ×17, cơi cạp ×27, × hệ số loại; tiêu thụ = tồn đầu + lĩnh − tồn cuối (155.12 ngày 3 và ngày 6 ca 1)", () => {

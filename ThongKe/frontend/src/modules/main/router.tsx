@@ -20,6 +20,7 @@ const MiningEntryPage = lazy(() =>
 );
 // Nhập liệu phân xưởng (2026-12-09): MỘT trang dùng chung, mỗi route truyền cấu hình riêng (modules/deptentry/entryConfigs.ts)
 const DeptEntryPage = lazy(() => import("@/modules/deptentry/DeptEntryPage"));
+const TheKhoPage = lazy(() => import("@/modules/deptentry/TheKhoPage"));
 const ReconciliationPage = lazy(() =>
   import("@/modules/reconciliation/pages/ReconciliationPage").then((m) => ({
     default: m.ReconciliationPage,
@@ -131,7 +132,7 @@ export const mainRoutes = (
           element={
             <ModuleRoleGuard allowedRoles={["ROLE_TRANSPORT"]}>
               <Suspense fallback={<PageLoader />}>
-                <DeptEntryPage key={config.slug} config={config} />
+                {config.slug === "the-kho" ? <TheKhoPage key={config.slug} config={config} /> : <DeptEntryPage key={config.slug} config={config} />}
               </Suspense>
             </ModuleRoleGuard>
           }

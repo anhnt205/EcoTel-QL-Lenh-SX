@@ -67,6 +67,10 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
     items: [{ resource: "entry-co-khi", label: "Nhập liệu Cơ khí cầu đường" }],
   },
   {
+    label: "Nhập liệu Thẻ kho",
+    items: [{ resource: "entry-the-kho", label: "Nhập liệu Thẻ kho than" }],
+  },
+  {
     label: "Danh mục",
     items: [],
     subGroups: [

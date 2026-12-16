@@ -14,7 +14,7 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class DeptEntryResponse {
     Long id;
-    /** SANG_TUYEN | KHOAN | CO_KHI. */
+    /** SANG_TUYEN | KHOAN | CO_KHI | THE_KHO. */
     String kind;
     LocalDate reportDate;
     Long shiftId;

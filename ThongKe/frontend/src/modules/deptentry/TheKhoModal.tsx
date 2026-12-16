@@ -1,0 +1,334 @@
+import React, { useMemo, useRef, useState } from "react";
+import { FileText, Loader2, Save, SkipForward, XCircle } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DatePickerString } from "@/components/common/DatePickerString";
+import { bulkCreate, deleteEntries, updateEntry } from "./deptEntryService";
+import { BULK_BATCH, chunk, isoToDMY, parseDateLoose, parseNumber, type DeptEntry } from "./entryLogic";
+import { parseClipboardGrid } from "./sheetLogic";
+import { LINE_KEYS, LINES, calcLines, cardProblems, nextCard, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
+
+/**
+ * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, bố cục như file "Thẻ kho.xlsx" (2026-12-17, chủ dự án: "tạo biểu Thẻ kho để người dùng gõ thẳng vào
+ * biểu, vẫn tạo động các phần thông tin (những bạn nhập sẵn trước như file)"): phần chữ cố định của mẫu (công ty, số mẫu, thông tư, tiêu đề cột,
+ * chữ ký) in sẵn; các ô thông tin đầu tờ (Đơn vị, Ngày lập, Tờ số, Chủng loại, Đơn vị tính, Kho than, Độ tro, Người lập thẻ) gõ trực tiếp, có điền
+ * sẵn / gợi ý theo các tờ đã lập; {@link LINES} dòng nhập / xuất gõ thẳng, cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).
+ */
+const cell = "border border-gray-400 dark:border-gray-600";
+const inp = "w-full h-7 bg-transparent px-1 text-[13px] placeholder:text-gray-700 dark:placeholder:text-gray-300 outline-none focus:bg-blue-50 dark:focus:bg-blue-950/40 focus:ring-1 focus:ring-blue-400";
+const dotted = "h-7 border-0 border-b border-dotted border-gray-500 bg-transparent px-1 text-[13px] outline-none focus:border-blue-500 focus:bg-blue-50/60";
+
+const COLS: { key: (typeof LINE_KEYS)[number]; w: number; right?: boolean; num?: boolean }[] = [
+  { key: "ngay", w: 92 },
+  { key: "ctNhap", w: 92 },
+  { key: "ctXuat", w: 92 },
+  { key: "noiDung", w: 230 },
+  { key: "nhap", w: 92, right: true, num: true },
+  { key: "xuat", w: 92, right: true, num: true },
+  { key: "ton", w: 92, right: true, num: true },
+  { key: "ky", w: 112 },
+];
+
+const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }));
+
+export interface TheKhoSuggest {
+  donVi: string[];
+  chungLoai: string[];
+  dvt: string[];
+  khoThan: string[];
+  doTro: string[];
+  nguoiLap: string[];
+}
+
+export function TheKhoModal({
+  slug,
+  initial,
+  existing,
+  suggest,
+  onClose,
+  onSaved,
+}: {
+  slug: string;
+  initial: Card;
+  /** các bản ghi đang có của tờ (trống = tờ mới) */
+  existing: DeptEntry[];
+  suggest: TheKhoSuggest;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [card, setCard] = useState<Card>(initial);
+  const [rows, setRows] = useState<DeptEntry[]>(existing);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  const calc = useMemo(() => calcLines(card.lines), [card.lines]);
+  const totals = useMemo(() => totalsOf(card.lines, calc), [card.lines, calc]);
+
+  const setHead = (k: HeadKey, v: string) => {
+    setCard((c) => ({ ...c, head: { ...c.head, [k]: v } }));
+    setDirty(true);
+  };
+  const setLine = (i: number, k: (typeof LINE_KEYS)[number], v: string) => {
+    setCard((c) => ({ ...c, lines: c.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) }));
+    setDirty(true);
+  };
+
+  const focusCell = (r: number, c: number) => wrapRef.current?.querySelector<HTMLInputElement>(`input[data-r="${r}"][data-c="${c}"]`)?.focus();
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
+    if (e.key === "Enter" || e.key === "ArrowDown") {
+      e.preventDefault();
+      focusCell(Math.min(LINES - 1, r + 1), c);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      focusCell(Math.max(0, r - 1), c);
+    }
+  };
+
+  // dán khối từ Excel: cột theo file (Ngày | CT nhập | CT xuất | Nội dung | Nhập | Xuất | Tồn | Ký); dán cả dòng có STT ở đầu thì bỏ cột STT
+  const onPaste = (e: React.ClipboardEvent<HTMLInputElement>, r: number, c: number) => {
+    const grid = parseClipboardGrid(e.clipboardData.getData("text/plain"));
+    if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return; // một ô: dán bình thường
+    e.preventDefault();
+    const res = pasteGrid(card.lines, r, c, grid);
+    setCard((cur) => ({ ...cur, lines: pasteGrid(cur.lines, r, c, grid).lines }));
+    setDirty(true);
+    toast.success(`Đã dán ${res.count} dòng.`);
+  };
+
+  const close = () => {
+    if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đóng và bỏ các thay đổi?")) return;
+    onClose();
+  };
+
+  /** lưu tờ; trả true nếu thành công */
+  const save = async (): Promise<boolean> => {
+    const problems = cardProblems(card);
+    if (problems.length) {
+      toast.error(problems.slice(0, 4).join("\n"), { style: { whiteSpace: "pre-line" } });
+      return false;
+    }
+    const { id, plan } = planSave(card, rows);
+    setSaving(true);
+    const tid = toast.loading("Đang lưu…");
+    try {
+      for (const part of chunk(plan.creates, BULK_BATCH)) await bulkCreate(slug, part);
+      for (const part of chunk(plan.updates, 8)) await Promise.all(part.map(([eid, p]) => updateEntry(slug, eid, p)));
+      if (plan.deletes.length) await deleteEntries(slug, plan.deletes);
+      toast.success(`Đã lưu tờ số ${card.head.toSo || "?"} (${plan.creates.length + plan.updates.length - 1} dòng).`, { id: tid });
+      setCard((c) => ({ ...c, id }));
+      setDirty(false);
+      onSaved();
+      return true;
+    } catch (err) {
+      toast.error(`Lỗi khi lưu: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`, { id: tid });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveAndClose = async () => {
+    if (await save()) onClose();
+  };
+  /** lưu rồi mở TỜ TIẾP THEO (cùng thông tin, Tờ số + 1, dòng đầu mang số tồn sang) */
+  const saveAndNext = async () => {
+    if (!(await save())) return;
+    const nx = nextCard(card, totals.tonCuoi);
+    const t = new Date();
+    nx.head.ngayLap = isoToDMY(`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`);
+    setCard(nx);
+    setRows([]);
+    setDirty(true);
+  };
+
+  const dl = (id: string, list: string[]) => (
+    <datalist id={id}>
+      {list.map((v) => (
+        <option key={v} value={v} />
+      ))}
+    </datalist>
+  );
+  const H = card.head;
+  const field = (k: HeadKey, list?: string, cls = "w-72") => (
+    <input className={`${dotted} ${cls}`} value={H[k]} list={list} onChange={(e) => setHead(k, e.target.value)} />
+  );
+  const lineIdx = Array.from({ length: LINES }, (_, i) => i);
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent className="w-[96vw] max-w-[1040px] sm:max-w-[1040px] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
+        <DialogHeader className="flex flex-row items-center pl-5 pr-14 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
+              <FileText className="w-5 h-5" />
+            </div>
+            <div>
+              <DialogTitle className="text-base font-bold">Thẻ kho than — tờ số {H.toSo || "…"}</DialogTitle>
+              <p className="text-xs text-gray-500">Gõ thẳng vào biểu như file. Enter / ↓ / ↑ xuống / lên dòng; dán được nhiều dòng từ Excel. Cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).</p>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div ref={wrapRef} className="flex-1 min-h-0 overflow-auto bg-gray-100 dark:bg-gray-900 p-4">
+          {dl("tk-donvi", suggest.donVi)}
+          {dl("tk-chungloai", suggest.chungLoai)}
+          {dl("tk-dvt", suggest.dvt)}
+          {dl("tk-kho", suggest.khoThan)}
+          {dl("tk-tro", suggest.doTro)}
+          {dl("tk-nguoi", suggest.nguoiLap)}
+          <div className="mx-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 shadow border border-gray-300 dark:border-gray-700 px-6 py-5" style={{ width: 880 }}>
+            {/* đầu mẫu — chữ cố định theo file */}
+            <div className="flex justify-between gap-4 text-[13px]">
+              <div>
+                <div className="text-center text-[11px] italic">(Ban hành kèm theo quy định số 11384/QĐ-TCS-KT ngày 29 tháng 12 năm 2021)</div>
+                <div className="mt-1 font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
+                <div className="mt-1 flex items-center gap-1">
+                  <span className="font-bold">ĐƠN VỊ:</span>
+                  {field("donVi", "tk-donvi", "w-64")}
+                </div>
+              </div>
+              <div className="text-center text-[12px]">
+                <div className="font-bold">MẪU 25A-STTT-KT</div>
+                <div>( Ban hành theo thông tư số: 99/2025/TT-BTC</div>
+                <div>ngày 27/10/2025 của Bộ tài chính )</div>
+              </div>
+            </div>
+
+            <div className="mt-4 text-center text-2xl font-bold tracking-wide">THẺ KHO THAN</div>
+
+            <div className="mt-3 space-y-1.5 text-[13px]">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span>Ngày lập thẻ:</span>
+                  <DatePickerString className="w-36 h-7" popoverClassName="z-[200]" value={parseDateLoose(H.ngayLap) ?? ""} onChange={(v) => setHead("ngayLap", isoToDMY(v))} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>Tờ số:</span>
+                  {field("toSo", undefined, "w-24 text-center")}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0">Tên, nhãn hiệu quy cách (chủng loại):</span>
+                {field("chungLoai", "tk-chungloai", "flex-1")}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0">Đơn vị tính :</span>
+                {field("dvt", "tk-dvt", "w-40")}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0">Kho than:</span>
+                {field("khoThan", "tk-kho", "w-72")}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0">Độ tro ( AK) :</span>
+                {field("doTro", "tk-tro", "w-40")}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 font-bold">NGƯỜI LẬP THẺ ( ghi rõ họ tên) :</span>
+                {field("nguoiLap", "tk-nguoi", "flex-1")}
+              </div>
+            </div>
+
+            {/* bảng — tiêu đề + dòng chữ cái A…I đúng file */}
+            <table data-grid-paste="off" className="mt-3 w-full border-collapse text-[13px]" style={{ tableLayout: "fixed" }}>
+              <colgroup>
+                <col style={{ width: 44 }} />
+                {COLS.map((c) => (
+                  <col key={c.key} style={{ width: c.w }} />
+                ))}
+              </colgroup>
+              <thead className="font-bold text-center">
+                <tr>
+                  <th rowSpan={2} className={`${cell} px-1 py-1`}>SỐ TT</th>
+                  <th rowSpan={2} className={`${cell} px-1 py-1`}>Ngày tháng nhập/xuất</th>
+                  <th colSpan={2} className={`${cell} px-1 py-1`}>Số hiệu chứng từ</th>
+                  <th rowSpan={2} className={`${cell} px-1 py-1`}>NỘI DUNG-DIỄN GIẢI</th>
+                  <th colSpan={3} className={`${cell} px-1 py-1`}>Số lượng</th>
+                  <th rowSpan={2} className={`${cell} px-1 py-1`}>Ký xác nhận của kế toán</th>
+                </tr>
+                <tr>
+                  <th className={`${cell} px-1 py-1`}>Nhập</th>
+                  <th className={`${cell} px-1 py-1`}>Xuất</th>
+                  <th className={`${cell} px-1 py-1`}>Nhập</th>
+                  <th className={`${cell} px-1 py-1`}>Xuất</th>
+                  <th className={`${cell} px-1 py-1`}>Tồn</th>
+                </tr>
+                <tr className="font-normal">
+                  {["A", "B", "C", "D", "E", "F", "G", "H", "I"].map((l) => (
+                    <th key={l} className={`${cell} py-0.5 font-normal`}>{l}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {lineIdx.map((i) => {
+                  const l: Line = card.lines[i];
+                  return (
+                    <tr key={i}>
+                      <td className={`${cell} text-center text-gray-500`}>{i + 1}</td>
+                      {COLS.map((c, ci) => {
+                        const ton = c.key === "ton";
+                        const auto = ton && !l.ton.trim() ? calc[i].ton : null;
+                        return (
+                          <td key={c.key} className={`${cell} p-0 ${ton && calc[i].typed ? "bg-amber-50 dark:bg-amber-950/30" : ""}`}>
+                            <input
+                              data-r={i}
+                              data-c={ci}
+                              inputMode={c.num ? "decimal" : undefined}
+                              className={`${inp} ${c.right ? "text-right" : ""} ${c.num && l[c.key].trim() && parseNumber(l[c.key]) === null ? "text-red-600 bg-red-50" : ""}`}
+                              value={l[c.key]}
+                              placeholder={auto !== null ? fmt(auto) : ""}
+                              title={ton ? "Tồn tự tính = tồn dòng trước + nhập − xuất; gõ số để đặt lại số tồn từ dòng này" : undefined}
+                              onChange={(e) => setLine(i, c.key, e.target.value)}
+                              onKeyDown={(e) => onKey(e, i, ci)}
+                              onPaste={(e) => onPaste(e, i, ci)}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+                <tr className="font-bold bg-gray-50 dark:bg-gray-900">
+                  <td className={`${cell} px-1 text-center`} colSpan={4}>CỘNG</td>
+                  <td className={`${cell} px-1 text-right`}></td>
+                  <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.nhap)}</td>
+                  <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.xuat)}</td>
+                  <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.tonCuoi)}</td>
+                  <td className={cell}></td>
+                </tr>
+              </tbody>
+            </table>
+
+            {/* chữ ký — theo file */}
+            <div className="mt-4 grid grid-cols-4 text-center text-[13px]">
+              {[["PHÒNG KCS"], ["PHÒNG KT"], ["THỦ KHO"], ["QUẢN ĐỐC CT.STTT"]].map(([t]) => (
+                <div key={t}>
+                  <div className="font-bold">{t}</div>
+                  <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
+                  <div className="h-14" />
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 text-[12px] italic">Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV</div>
+          </div>
+        </div>
+
+        <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 flex items-center gap-2">
+          <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100" onClick={close} disabled={saving}>
+            <XCircle className="w-4 h-4" /> Hủy
+          </Button>
+          <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold" onClick={() => void saveAndNext()} disabled={saving} title="Lưu tờ này rồi mở tờ tiếp theo (Tờ số + 1, dòng đầu mang số tồn sang)">
+            <SkipForward className="w-4 h-4" /> Lưu & tờ tiếp theo
+          </Button>
+          <Button className="h-9 text-sm px-6 gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md" onClick={() => void saveAndClose()} disabled={saving}>
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Xác nhận
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export type { Head };

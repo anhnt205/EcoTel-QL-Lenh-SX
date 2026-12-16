@@ -10,7 +10,9 @@ import java.util.Optional;
 public enum DeptEntryKind {
     SANG_TUYEN("sang-tuyen", "entry-sang-tuyen"),
     KHOAN("khoan", "entry-khoan"),
-    CO_KHI("co-khi", "entry-co-khi");
+    CO_KHI("co-khi", "entry-co-khi"),
+    /** Thẻ kho than (Mẫu 25A-STTT-KT, 2026-12-17): mỗi tờ = một dòng đầu tờ (hdr=1) + các dòng nhập / xuất, cùng khoá `card`. */
+    THE_KHO("the-kho", "entry-the-kho");
 
     private final String slug;
     private final String resource;

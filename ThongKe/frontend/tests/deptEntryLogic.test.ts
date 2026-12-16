@@ -70,12 +70,12 @@ const ctx: RowCtx = {
 const okRow = () => newRow(cfg, { year: "2026", month: "12", day: "9", shift: "1", vehicleNo: "XE01", cargoType: "THAN", receivingPoint: "V1", weightTon: "12,5" });
 
 describe("cấu hình nhập liệu phân xưởng", () => {
-  it("3 cấu hình hợp lệ: khoá trường không trùng / không trùng cột cố định, ô chọn có nguồn", () => {
+  it("4 cấu hình hợp lệ: khoá trường không trùng / không trùng cột cố định, ô chọn có nguồn", () => {
     for (const c of ENTRY_CONFIGS) {
       expect(configProblems(c), c.slug).toEqual([]);
       for (const v of c.variants ?? []) expect(configProblems(variantConfigOf(c, v.label)), `${c.slug}/${v.id}`).toEqual([]);
     }
-    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi"]);
+    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho"]);
   });
 
   it("Sàng tuyển tiêu thụ: loại 'Nhập chuyển tải' đúng thứ tự trường chủ dự án chốt, nguồn danh mục đúng", () => {
@@ -198,7 +198,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(SANG_TUYEN_CONFIG).toMatchObject({ slug: "sang-tuyen", route: "/nhap-lieu/sang-tuyen-tieu-thu", resource: "entry-sang-tuyen" });
     expect(KHOAN_CONFIG).toMatchObject({ slug: "khoan", route: "/nhap-lieu/khoan", resource: "entry-khoan" });
     expect(CO_KHI_CONFIG).toMatchObject({ slug: "co-khi", route: "/nhap-lieu/co-khi-cau-duong", resource: "entry-co-khi" });
-    expect(new Set(ENTRY_CONFIGS.map((c) => c.route)).size).toBe(3);
+    expect(new Set(ENTRY_CONFIGS.map((c) => c.route)).size).toBe(4);
   });
 
   it("bắt lỗi cấu hình sai (khoá trùng, trùng cột cố định, ô chọn thiếu nguồn)", () => {

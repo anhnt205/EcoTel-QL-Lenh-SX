@@ -35,6 +35,8 @@ export interface EntryPageHeaderProps {
   lockedReason?: string;
   /** Ẩn các nút (Thêm mới, Chỉnh sửa, Xóa, Excel) — tab "Sản lượng" (2026-12-06). */
   hideActions?: boolean;
+  /** Ẩn nút «Tải lên (Excel)» (màn không có Tải lên — Thẻ kho) */
+  hideUpload?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   isSubmitting = false,
   lockedReason,
   hideActions = false,
+  hideUpload = false,
 }) => {
   const handleUploadClick = () => {
     if (onUpload) {
@@ -155,6 +158,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
 
         <span className="mx-1 hidden h-6 w-px bg-gray-300 sm:inline-block" aria-hidden />
 
+        {!hideUpload && (
         <Button
           variant="outline"
           size="sm"
@@ -165,6 +169,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
           <Upload className="w-3.5 h-3.5" />
           Tải lên (Excel)
         </Button>
+        )}
 
         <Button
           variant="outline"
