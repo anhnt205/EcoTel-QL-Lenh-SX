@@ -216,6 +216,9 @@ const DeptEntryBody: React.FC<{
   /** Khoan "Sản lượng ngày": các ngày đang tick ở danh sách ngày — Chỉnh sửa / Sao chép / Xóa làm trên cả ngày */
   const [pickedDays, setPickedDays] = useState<string[]>([]);
   const dayMode = byDay && !!config.sheet?.allShifts && !config.monthModal;
+  /** Cơ khí "Bảng tháng": không có dòng để tick — Sửa / Sao chép / Xóa làm trong bảng tháng (nút «Sửa tháng»), không qua thanh nút trên cùng */
+  const monthView = byDay && !!config.monthModal;
+  const monthViewHint = () => void toast.info("Đang ở «Bảng tháng»: bấm «Sửa tháng» trong bảng để nhập / sửa / xóa số liệu, hoặc chuyển sang «Danh sách» để tick dòng.");
   const loadPickedDays = async (days: string[]): Promise<DeptEntry[]> => {
     const lists = await Promise.all(days.map((d) => entriesBetween(config.slug, d, d, variantFilter(config))));
     return lists.flat();
@@ -308,6 +311,7 @@ const DeptEntryBody: React.FC<{
 
   const handleEdit = async () => {
     if (dayMode) return void openPickedDay("edit");
+    if (monthView) return monthViewHint();
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -316,6 +320,7 @@ const DeptEntryBody: React.FC<{
   };
   const handleCopy = async () => {
     if (dayMode) return void openPickedDay("add");
+    if (monthView) return monthViewHint();
     const list = await loadSelected();
     if (!list?.length) return;
     if (config.monthModal) openMonthOf(list);
@@ -325,6 +330,7 @@ const DeptEntryBody: React.FC<{
 
   const handleDelete = async () => {
     if (dayMode) return void deletePickedDays();
+    if (monthView) return monthViewHint();
     const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     if (ids.length === 0) return void toast.warning("Vui lòng chọn ít nhất 1 dòng để xóa!");
     const ok = await confirm({

@@ -536,7 +536,7 @@ export function CoKhiMonthModal({
   );
 
   const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean) => (
-    <tr key={key} data-row className={isGrand ? "font-bold" : "font-semibold"}>
+    <tr key={key} data-row className={`h-[41px] ${isGrand ? "font-bold" : "font-semibold"}`}>
       {cols.map((c) => {
         const bg = isGrand ? "#f3f4f6" : "#eff6ff";
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
@@ -671,7 +671,7 @@ export function CoKhiMonthModal({
                     if (r.t === "group")
                       return (
                         <tr key={ri} data-row>
-                          <td colSpan={cols.length} className={`${bd} px-2 py-1.5 text-xs font-bold bg-amber-50 dark:bg-gray-900`}>
+                          <td colSpan={cols.length} className={`${bd} h-[41px] px-2 py-0 text-xs font-bold bg-amber-50 dark:bg-gray-900`}>
                             <span className="sticky left-2">{r.name}</span>
                           </td>
                         </tr>
