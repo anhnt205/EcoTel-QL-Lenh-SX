@@ -26,6 +26,8 @@ const { safeRegex } = require("../utils/escapeRegex");
 const deviceStatusSync = require("../services/deviceStatusSync");
 
 const { makeTtlCache } = require("../services/ttlCache");
+const deviceListCache = require("../services/deviceListCache");
+const cacheInvalidation = require("../services/cacheInvalidation");
 
 // "Người lái" của từng xe = người được giao của LỆNH MỚI NHẤT (không tính lệnh chưa nhận) nếu lệnh đó đang INPROGRESS.
 // Tính cho mọi xe một lần, nhớ 30 giây (độ trễ này chấp nhận được cho bảng danh sách thiết bị).
@@ -154,118 +156,21 @@ router.get("/", verifyToken, async (req, res, next) => {
   }
 });
 
-router.get("/excavators/all", verifyToken, async (req, res, next) => {
+// 4 danh sách thiết bị dùng chung cho mọi người dùng -> lấy từ services/deviceListCache.js (tự xoá khi thiết bị đổi)
+const listHandler = (ten) => async (req, res) => {
   try {
-    const allTypes = await DeviceType.find();
-    const targetTypes = allTypes
-      .filter((type) => type.name.toLowerCase().includes("máy xúc"))
-      .map((type) => type._id);
-
-    const query = {};
-
-    if (targetTypes) {
-      query.category = { $in: targetTypes };
-    }
-
-    const devices = await Device.find(query)
-      .populate("category")
-      .populate("material")
-      .populate("department", "name code");
-
-    req.logger.info(`🔥  Load phương tiện thành công`);
-    res.status(200).json({
-      status: "success",
-      results: devices.length,
-      data: devices,
-    });
+    await deviceListCache.guiDanhSach(res, ten);
   } catch (err) {
     req.logger.error("❌ Lỗi", err);
     res
       .status(500)
       .send({ status: "error", message: err.message, stack: err.stack });
   }
-});
-router.get("/car/all", verifyToken, async (req, res, next) => {
-  try {
-    const allTypes = await DeviceType.find();
-    const targetTypes = allTypes
-      .filter((type) => type.name.toLowerCase().includes("vận tải"))
-      .map((type) => type._id);
-
-    const query = {};
-
-    if (targetTypes) {
-      query.category = { $in: targetTypes };
-    }
-
-    const devices = await Device.find(query)
-      .populate("category")
-      .populate("material")
-      .populate("department", "name code");
-
-    req.logger.info(`🔥  Load phương tiện vận tải thành công`);
-    res.status(200).json({
-      status: "success",
-      results: devices.length,
-      data: devices,
-    });
-  } catch (err) {
-    req.logger.error("❌ Lỗi", err);
-    res
-      .status(500)
-      .send({ status: "error", message: err.message, stack: err.stack });
-  }
-});
-
-router.get("/vehicle/all", verifyToken, async (req, res, next) => {
-  try {
-    const allTypes = await DeviceType.find();
-    const targetTypes = allTypes
-      .filter((type) => type.group.toLowerCase().includes("xe"))
-      .map((type) => type._id);
-
-    const query = {};
-
-    if (targetTypes) {
-      query.category = { $in: targetTypes };
-    }
-
-    const devices = await Device.find(query)
-      .populate("category")
-      .populate("material")
-      .populate("department", "name code");
-
-    req.logger.info(`🔥  Load phương tiện xe thành công`);
-    res.status(200).json({
-      status: "success",
-      results: devices.length,
-      data: devices,
-    });
-  } catch (err) {
-    req.logger.error("❌ Lỗi", err);
-    res
-      .status(500)
-      .send({ status: "error", message: err.message, stack: err.stack });
-  }
-});
-
-router.get("/all", verifyToken, async (req, res, next) => {
-  try {
-    const devices = await Device.find();
-
-    req.logger.info(`🔥  Load phương tiện thành công`);
-    res.status(200).json({
-      status: "success",
-      results: devices.length,
-      data: devices,
-    });
-  } catch (err) {
-    req.logger.error("❌ Lỗi", err);
-    res
-      .status(500)
-      .send({ status: "error", message: err.message, stack: err.stack });
-  }
-});
+};
+router.get("/excavators/all", verifyToken, listHandler("excavators"));
+router.get("/car/all", verifyToken, listHandler("car"));
+router.get("/vehicle/all", verifyToken, listHandler("vehicle"));
+router.get("/all", verifyToken, listHandler("all"));
 router.post(
   "/",
   verifyToken,
@@ -559,6 +464,7 @@ router.post("/update_status", verifyToken, async (req, res) => {
 
     if (bulkOps.length > 0) {
       await Device.bulkWrite(bulkOps);
+      cacheInvalidation.changed("devices"); // bulkWrite không qua hook schema ở mọi phiên bản
     }
     // ⭐ Log ra Terminal dạng bảng cực đẹp
     if (logData.length > 0) {
@@ -886,6 +792,7 @@ router.post(
       let bulkResult = null;
       if (operations.length > 0) {
         bulkResult = await Device.bulkWrite(operations);
+        cacheInvalidation.changed("devices"); // bulkWrite không qua hook schema ở mọi phiên bản
       }
       req.logger.info(
         `🔥${user?.username}   Import thành công ${devicesToProcess.length} bản ghi.`,

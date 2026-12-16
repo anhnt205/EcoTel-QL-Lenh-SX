@@ -77,4 +77,5 @@ const hideGrants = (doc, ret) => {
 departmentSchema.set('toJSON', { transform: hideGrants });
 departmentSchema.set('toObject', { transform: hideGrants });
 
+require('../services/cacheInvalidation').watchSchema(departmentSchema, 'devices'); // danh sách thiết bị populate department
 module.exports = mongoose.model('Department', departmentSchema);

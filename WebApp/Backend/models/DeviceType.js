@@ -27,4 +27,5 @@ const DeviceType = new mongoose.Schema({
     {
         timestamps: true
     })
+require('../services/cacheInvalidation').watchSchema(DeviceType, 'devices'); // danh sách thiết bị populate category
 module.exports = mongoose.model('DeviceType', DeviceType)

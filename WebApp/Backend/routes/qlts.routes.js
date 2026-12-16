@@ -7,6 +7,7 @@ const { STATUS_ORDER } = require("../config/config");
 const Device = require("../models/Device");
 const { dungDong, docKhoangNgay } = require("../services/qltsCa");
 const { lapKeHoachLienKet } = require("../services/qltsLienKet");
+const { makeKeyedTtlCache } = require("../services/ttlCache");
 
 const router = express.Router();
 
@@ -64,6 +65,7 @@ router.post("/lien-ket", async (req, res) => {
         })),
       );
       daGhi = r.modifiedCount || 0;
+      require("../services/cacheInvalidation").changed("devices");
     }
     res.status(200).send({
       status: "success",
@@ -79,34 +81,45 @@ router.post("/lien-ket", async (req, res) => {
   }
 });
 
+// Tính dữ liệu ca của một khoảng ngày (nặng: ~0,7 s mỗi ngày, 9 ngày ≈ 6,5 s đo trên bản thật). Dùng chung cho mọi lời gọi cùng khoảng trong 60 s,
+// nhiều lời gọi đồng thời chỉ chạy một lần tính.
+const tinhCa = async (khoa) => {
+  const [tuIso, denIso] = khoa.split("|");
+  const tu = new Date(tuIso);
+  const den = new Date(denIso);
+  const data = [];
+  // Đọc TỪNG NGÀY rồi gom: lấy cả khoảng 62 ngày một lượt (~90.000 lệnh) làm tràn bộ nhớ máy chủ Lệnh (đo trên bản sao dữ liệu thật,
+  // heap 1 GB bị tràn) — sập luôn việc giao/nhận lệnh. Mỗi ngày ~800-1.500 lệnh nên bộ nhớ chỉ bằng một ngày.
+  for (let ngay = new Date(tu); ngay <= den; ngay = new Date(ngay.getTime() + 86400000)) {
+    const orders = await Order.find({
+      workingDate: { $gte: ngay, $lt: new Date(ngay.getTime() + 86400000) },
+      cancel: { $ne: true },
+      status: { $ne: STATUS_ORDER.CANCEL },
+    })
+      .populate("shift", "name")
+      .populate("assignedTo", "fullName salaryCode username")
+      .populate("assignedVehicles", "code name vehicleNumber externalTaiSanId")
+      .populate("device", "code name vehicleNumber externalTaiSanId")
+      .sort({ workingDate: 1, createdAt: 1 })
+      .lean();
+    const reports = await ShiftReport.find({ orderId: { $in: orders.map((o) => o._id) } })
+      .populate("vehicleSummaries.vehicle", "code name vehicleNumber externalTaiSanId")
+      .lean();
+    // Chuyến của các lệnh trong ngày → sản lượng (tấn, m3, số chuyến) theo máy
+    const chuyen = await Report.find({ orderId: { $in: orders.map((o) => o._id) } })
+      .select("orderId device excavator quantity totalTon totalCubicMeter")
+      .lean();
+    for (const dong of dungDong(orders, reports, chuyen)) data.push(dong);
+  }
+  return data;
+};
+const layCa = makeKeyedTtlCache(tinhCa, 60000, { maxStaleMs: 300000, maxKeys: 30 });
+
 // GET /api/qlts/ca?tuNgay=YYYY-MM-DD&denNgay=YYYY-MM-DD
 router.get("/ca", async (req, res) => {
   try {
     const { tu, den } = docKhoangNgay(req.query.tuNgay, req.query.denNgay);
-    // Đọc TỪNG NGÀY rồi gom: lấy cả khoảng 62 ngày một lượt (~90.000 lệnh) làm tràn bộ nhớ máy chủ Lệnh (đo trên bản sao dữ liệu thật,
-    // heap 1 GB bị tràn) — sập luôn việc giao/nhận lệnh. Mỗi ngày ~800-1.500 lệnh nên bộ nhớ chỉ bằng một ngày.
-    const data = [];
-    for (let ngay = new Date(tu); ngay <= den; ngay = new Date(ngay.getTime() + 86400000)) {
-      const orders = await Order.find({
-        workingDate: { $gte: ngay, $lt: new Date(ngay.getTime() + 86400000) },
-        cancel: { $ne: true },
-        status: { $ne: STATUS_ORDER.CANCEL },
-      })
-        .populate("shift", "name")
-        .populate("assignedTo", "fullName salaryCode username")
-        .populate("assignedVehicles", "code name vehicleNumber externalTaiSanId")
-        .populate("device", "code name vehicleNumber externalTaiSanId")
-        .sort({ workingDate: 1, createdAt: 1 })
-        .lean();
-      const reports = await ShiftReport.find({ orderId: { $in: orders.map((o) => o._id) } })
-        .populate("vehicleSummaries.vehicle", "code name vehicleNumber externalTaiSanId")
-        .lean();
-      // Chuyến của các lệnh trong ngày → sản lượng (tấn, m3, số chuyến) theo máy
-      const chuyen = await Report.find({ orderId: { $in: orders.map((o) => o._id) } })
-        .select("orderId device excavator quantity totalTon totalCubicMeter")
-        .lean();
-      for (const dong of dungDong(orders, reports, chuyen)) data.push(dong);
-    }
+    const data = await layCa(`${tu.toISOString()}|${den.toISOString()}`);
     res.status(200).send({ status: "success", data });
   } catch (err) {
     const loiDauVao = /tuNgay|denNgay|tối đa/.test(err.message);
