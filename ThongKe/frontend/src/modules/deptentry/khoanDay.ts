@@ -121,3 +121,31 @@ export function daysBetween(from: string, to: string): string[] {
   } while (Number.isFinite(t) && d <= t && out.length < 400);
   return out;
 }
+
+/**
+ * Khối dán từ file năng suất (2026-12-16, chủ dự án: "tôi sẽ copy như thế này nên bạn xem làm sao để ăn đúng số nhé" — chọn từ
+ * "Thời gian bắt đầu" ca 1 tới "Sản lượng ca3", các dòng máy xen dòng tiêu đề nhóm trống "Khoan thủy lực CAT MD"…):
+ *  - lỡ chép kèm cột TT / Tên thiết bị (cột chữ ở 1–2 cột đầu) → bỏ các cột đó;
+ *  - dòng không có số nào (dòng tiêu đề nhóm, dòng trống) → bỏ. Dòng máy trong file luôn có số (Nguyên nhân khác = 8,0) nên không bị bỏ.
+ * Trả các dòng còn lại theo thứ tự — mỗi dòng ứng với một máy, cột bắt đầu từ ô đang dán.
+ */
+export function dayPasteLines(grid: string[][]): { lines: string[][]; droppedCols: number; skipped: number } {
+  const filled = grid.filter((l) => l.some((c) => c.trim()));
+  const isName = (c: string | undefined) => /\p{L}{3,}/u.test(c ?? "");
+  let droppedCols = 0;
+  for (const idx of [1, 0]) {
+    const named = filled.filter((l) => isName(l[idx])).length;
+    if (filled.length && named * 2 >= filled.length) {
+      droppedCols = idx + 1;
+      break;
+    }
+  }
+  const lines: string[][] = [];
+  let skipped = 0;
+  for (const l of grid) {
+    const rest = l.slice(droppedCols);
+    if (rest.some((c) => c.trim())) lines.push(rest);
+    else skipped++;
+  }
+  return { lines, droppedCols, skipped };
+}

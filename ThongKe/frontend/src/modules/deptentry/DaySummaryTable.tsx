@@ -12,9 +12,9 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string }
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const fmt = (v: string | number | null | undefined) => (typeof v === "number" ? v.toLocaleString("vi-VN") : (v ?? ""));
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-h-0 flex-col gap-2">
       <div className="text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase">{caption ?? "Bảng tổng hợp ngày (cộng các ca)"}</div>
-      <div className="overflow-auto max-h-[60vh] border border-gray-200 dark:border-gray-700 rounded-lg">
+      <div className="min-h-0 flex-1 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
         <table className="border-separate border-spacing-0 text-xs w-max min-w-full">
           <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
             <tr>

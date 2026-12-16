@@ -19,6 +19,7 @@ import {
   START_KEY,
   calcMachine,
   cellKey,
+  dayPasteLines,
   daysBetween,
   loadDay,
   shiftData,
@@ -64,8 +65,8 @@ function buildCols(): Col[] {
       { id: `${s}mv`, group, label: "Di chuyển (giờ)", w: 66, input: { shift: s, key: "moveHours" }, sum: true },
       { id: `${s}po`, group, label: "Mất điện, chờ đấu điện (giờ)", w: 74, input: { shift: s, key: "powerOutHours" }, sum: true },
       { id: `${s}pw`, group, label: "Chờ điện (giờ)", w: 66, input: { shift: s, key: "powerWaitHours" }, sum: true },
-      { id: `${s}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => shiftOf(m, s).other, sum: true },
-      { id: `${s}sl`, group, label: `Sản lượng ca${s} (mks)`, w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
+      { id: `${s}ot`, group, label: "Nguyên nhân khác (chờ nước, gạt nền, ăn cơm) (giờ)", w: 92, value: (m) => (shiftOf(m, s).has ? shiftOf(m, s).other : null), sum: true }, // ca chưa nhập: để trống, không vào tổng (2026-12-16: "đã nhập gì đâu sao đã có số rồi")
+      { id: `${s}sl`, group, label: `Sản lượng Ca ${s} (MKS)`, /* 2026-12-16: "Sản lượng ca1 (mks) > Sản lượng Ca 1 (MKS)" */ w: 74, input: { shift: s, key: OUTPUT_KEY }, sum: true },
     ];
   };
   return [
@@ -73,7 +74,8 @@ function buildCols(): Col[] {
     { id: "name", label: "Số máy", w: 160 }, // 2026-12-16: "Tên thiết bị > số máy"
     ...DAY_SHIFTS.flatMap(per),
     { id: "total", label: "TỔNG CỘNG (SL ngày)", w: 86, value: (m) => m.output, sum: true },
-    { id: "work", label: "Giờ hoạt động (SP + di chuyển)", w: 90, value: (m) => m.work, sum: true },
+    // cột cuối KHÔNG tiêu đề như file (2026-12-16: "cột cuối bỏ trống tiêu đề") — giá trị = giờ hoạt động (Giờ SP + di chuyển, 3 ca)
+    { id: "work", label: "", w: 90, value: (m) => m.work, sum: true },
   ];
 }
 
@@ -231,10 +233,13 @@ export function KhoanDayModal({
     if (grid.length <= 1 && (grid[0]?.length ?? 0) <= 1) return; // một ô: dán bình thường
     e.preventDefault();
     const pos = cols.indexOf(col);
-    const machineRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t === "m");
+    // khối dán chỉ đổ vào NGÀY đang dán (file mỗi ngày một sheet); dòng nhóm / dòng trống của file bỏ qua (dayPasteLines)
+    const date = (rows[ri] as { date: string }).date;
+    const machineRows = rows.map((r, i) => [r, i] as const).filter(([r]) => r.t === "m" && r.date === date);
     const start = machineRows.findIndex(([, i]) => i === ri);
+    const { lines, droppedCols, skipped } = dayPasteLines(grid);
     const puts: [string, string, string][] = [];
-    grid.forEach((line, dr) => {
+    lines.forEach((line, dr) => {
       const target = machineRows[start + dr]?.[0];
       if (!target || target.t !== "m") return;
       line.forEach((raw, dc) => {
@@ -250,7 +255,11 @@ export function KhoanDayModal({
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${puts.length} ô nhập; cột tự tính bỏ qua).`);
+    const room = machineRows.length - start;
+    const extra = Math.max(0, lines.length - room);
+    const notes = [skipped ? `bỏ ${skipped} dòng nhóm / dòng trống` : "", droppedCols ? `bỏ ${droppedCols} cột TT / tên máy` : "", "cột tự tính bỏ qua"].filter(Boolean).join("; ");
+    toast.success(`Đã dán ${Math.min(lines.length, room)} dòng máy ngày ${vn(date)} (${puts.length} ô; ${notes}).`, { duration: 6000 });
+    if (extra) toast.warning(`Khối dán có ${lines.length} dòng máy nhưng từ máy đang chọn tới cuối ngày chỉ có ${room} máy — ${extra} dòng cuối không dán. Kiểm tra lại ô bắt đầu / danh mục máy.`, { duration: 8000 });
   };
 
   // ── lưu: mỗi máy / ca / ngày có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ────────────────────

@@ -846,7 +846,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
             <datalist id="dept-dl-month">{Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
             <datalist id="dept-dl-day">{Array.from({ length: 31 }, (_, i) => <option key={i} value={String(i + 1)} />)}</datalist>
             <datalist id="dept-dl-shift">{ctx.shifts.map((o) => <option key={o.value} value={o.value} label={o.label} />)}</datalist>
-            <div ref={win.scrollRef} className="flex-1 min-h-0 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+            <div ref={win.scrollRef} className={`flex-1 ${sheet?.allShifts && !sheet.monthDays ? "min-h-[30vh]" : "min-h-0"} overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg`}>
               <FlatLayoutStyle />
               <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: "100%", minWidth: totalW }} /* phủ kín khung khi ít cột (2026-12-16); nhiều cột thì cuộn ngang */>
                 <thead className="sticky top-0 z-10">
@@ -994,8 +994,14 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
               <div ref={bottomRef} />
             </div>
 
-            {/* Khoan "Theo dõi sản lượng": bảng tổng hợp ngày (cộng các ca) ở cuối biểu nhập — 2026-12-16 theo mẫu chủ dự án */}
-            {sheet?.allShifts && !sheet.monthDays && <DaySummaryTable summary={daySummary(config, rows, (r) => !isBlank(r))} />}
+            {/* Khoan "Theo dõi sản lượng": 2 bảng — bảng nhập ở trên, BẢNG TỔNG HỢP NGÀY (cộng các ca) ở dưới, mỗi bảng tự cuộn
+                (2026-12-16, chủ dự án: "m để 2 bảng form nhập như này cho t"). Bảng tổng hợp cao tối đa ~38% màn hình và bảng nhập luôn
+                giữ ≥ 40% — đủ 23 máy × 3 ca thì bảng tổng hợp không ép mất bảng nhập (lỗi chủ dự án báo). */}
+            {sheet?.allShifts && !sheet.monthDays && (
+              <div className="flex min-h-[110px] max-h-[38vh] flex-col pt-3">
+                <DaySummaryTable summary={daySummary(config, rows, (r) => !isBlank(r))} />
+              </div>
+            )}
 
             {/* Hộp nhỏ: menu ⋯ của cột / dòng + chọn cột/dòng đích khi sao chép */}
             {pop && (

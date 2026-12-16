@@ -113,3 +113,27 @@ describe("Năng suất khoan — Thời gian chọn nhiều ngày (2026-12-16)",
     expect(daysBetween("2026-12-05", "2026-12-01")).toEqual(["2026-12-05"]);
   });
 });
+
+import { dayPasteLines } from "@/modules/deptentry/khoanDay";
+describe("Năng suất khoan — dán khối như file (2026-12-16)", () => {
+  const T = "\t";
+  it("bỏ dòng tiêu đề nhóm trống, giữ dòng máy (luôn có 8,0)", () => {
+    const grid = [
+      ["8h00", "", "6,0", "0,5", "", "", "1,5", "118,0", "16h00"],
+      ["", "", "", "", "", "", "8,0", "", "16h00"],
+      ["", "", "", "", "", "", "", "", ""], // Khoan thủy lực CAT MD (chỉ có tên ở cột không chép)
+      ["8h00", "", "4,5", "1,5", "", "", "2,0", "100,0", "16h00"],
+    ];
+    const r = dayPasteLines(grid);
+    expect(r.lines.length).toBe(3);
+    expect(r.skipped).toBe(1);
+    expect(r.droppedCols).toBe(0);
+    expect(r.lines[2][7]).toBe("100,0");
+  });
+  it("chép kèm TT + Tên thiết bị → bỏ 2 cột đầu; dòng nhóm chỉ có tên cũng bỏ", () => {
+    const grid = ["1\tKhoan CBW (số 9)\t8h00\t\t6,0", "\tKhoan thủy lực CAT MD\t\t\t", "1\tKhoan CAT-MD1\t8h00\t\t4,5"].map((s) => s.split(T));
+    const r = dayPasteLines(grid);
+    expect(r.droppedCols).toBe(2);
+    expect(r.lines).toEqual([["8h00", "", "6,0"], ["8h00", "", "4,5"]]);
+  });
+});
