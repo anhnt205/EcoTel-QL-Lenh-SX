@@ -70,11 +70,8 @@ export interface SettlementQuery {
   departments: string[];
   vehicles: string[];
   classification: Classification;
-  /** Bộ lọc theo chuyến như thanh lọc của bảng tính mẫu (id); trống = không lọc */
+  /** Khu vực xúc (id) — như thanh lọc của bảng tính mẫu; trống = không lọc */
   areaIds: number[];
-  cargoIds: number[];
-  loadingIds: number[];
-  unloadingIds: number[];
 }
 
 /** Chuỗi rỗng không gửi được qua query string → `~` (khớp FuelSettlementController). */
@@ -86,9 +83,6 @@ export async function fetchSettlement(q: SettlementQuery): Promise<SettlementRep
   if (q.vehicles.length) params.vehicles = wire(q.vehicles);
   if (q.classification) params.classification = q.classification;
   if (q.areaIds.length) params.areaIds = q.areaIds.join(",");
-  if (q.cargoIds.length) params.cargoIds = q.cargoIds.join(",");
-  if (q.loadingIds.length) params.loadingIds = q.loadingIds.join(",");
-  if (q.unloadingIds.length) params.unloadingIds = q.unloadingIds.join(",");
   return (await api.get("/production/fuel-settlement", { params })).data?.data as SettlementReport;
 }
 
@@ -99,6 +93,11 @@ export async function saveActual(year: number, month: number, deptCode: string, 
 /** Lưu một dòng gõ tay (id null = thêm mới); trả id dòng. */
 export async function saveManualRow(year: number, month: number, row: ManualRow): Promise<number> {
   return (await api.put("/production/fuel-settlement/manual", { year, month, row })).data?.data as number;
+}
+
+/** Tạo sẵn các dòng mẫu (Xe nước, Xe phục vụ…) nếu tháng chưa có dòng gõ tay nào; true = vừa tạo. */
+export async function ensureManualDefaults(year: number, month: number): Promise<boolean> {
+  return (await api.post("/production/fuel-settlement/manual/defaults", null, { params: { year, month } })).data?.data === true;
 }
 
 export async function deleteManualRow(id: number): Promise<void> {
@@ -201,6 +200,26 @@ export interface SettlementTree {
 }
 
 export const UNASSIGNED_DEPT = "(Chưa gán đơn vị)";
+
+/** Nhãn lọc "Chủng loại xe" và "Hạng xe" của một dòng tùy chọn (chưa khai thì có nhãn riêng để vẫn lọc được). */
+export const typeOf = (o: SettlementOption): string => o.vehicleName || "(Chưa khai chủng loại xe)";
+export const rankOf = (o: SettlementOption): string => o.rankGroup || "(Chưa có hạng xe)";
+
+/** Không dòng nào khớp → mã không tồn tại, để máy chủ trả rỗng (danh sách rỗng nghĩa là KHÔNG lọc). */
+const MATCH_NOTHING = "0001none";
+
+/**
+ * Đổi bộ lọc Chủng loại xe × Hạng xe thành danh sách loại xe (khóa "Chủng loại_Hạng") gửi máy chủ.
+ * Chưa chọn gì ở cả hai = không lọc (rỗng); chọn một chiều thì chiều kia là tất cả.
+ */
+export function vehicleKeysFor(options: SettlementOption[], types: string[], ranks: string[]): string[] {
+  if (!types.length && !ranks.length) return [];
+  const keys = new Set<string>();
+  for (const o of options) {
+    if ((!types.length || types.includes(typeOf(o))) && (!ranks.length || ranks.includes(rankOf(o)))) keys.add(o.vehicleKey);
+  }
+  return keys.size ? [...keys] : [MATCH_NOTHING];
+}
 
 export const vehicleLabel = (name: string, rankGroup: string, key: string): string =>
   name ? (rankGroup ? `${name} (loại ${rankGroup})` : name) : key || "(Chưa khai chủng loại xe)";

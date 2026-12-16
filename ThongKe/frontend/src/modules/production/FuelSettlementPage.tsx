@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { conveyorService } from "../report/conveyor/conveyorService";
 import {
-  buildTree, deleteManualRow, fetchSettlement, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, saveActual, saveManualRow, vehicleLabel,
-  type Classification, type ManualRow, type Metrics, type SettlementQuery, type SettlementTree, type VehicleLine,
+  buildTree, deleteManualRow, ensureManualDefaults, fetchSettlement, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, saveActual, saveManualRow, vehicleKeysFor, typeOf, rankOf,
+  type Classification, type ManualRow, type Metrics, type SettlementOption, type SettlementQuery, type SettlementTree, type VehicleLine,
 } from "./fuelSettlement";
 
 /**
@@ -133,23 +133,37 @@ export default function FuelSettlementPage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [departments, setDepartments] = useState<string[]>([]);
-  const [vehicles, setVehicles] = useState<string[]>([]);
   const [classification, setClassification] = useState<Classification>("");
   const [areaIds, setAreaIds] = useState<string[]>([]);
-  const [cargoIds, setCargoIds] = useState<string[]>([]);
-  const [loadingIds, setLoadingIds] = useState<string[]>([]);
-  const [unloadingIds, setUnloadingIds] = useState<string[]>([]);
   const toIds = (v: string[]) => v.map(Number);
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
+  const [types, setTypes] = useState<string[]>([]);
+  const [ranks, setRanks] = useState<string[]>([]);
   const idOpts = (o?: { id: number; code: string | null; name: string | null }[]) => (o ?? []).map((x) => ({ value: String(x.id), label: x.name ?? x.code ?? String(x.id) }));
   const [showFuel, setShowFuel] = useState(true);
 
-  const query: SettlementQuery = { year, month, departments, vehicles, classification, areaIds: toIds(areaIds), cargoIds: toIds(cargoIds), loadingIds: toIds(loadingIds), unloadingIds: toIds(unloadingIds) };
-  const tripFiltered = areaIds.length + cargoIds.length + loadingIds.length + unloadingIds.length > 0;
+  // Danh sách loại xe có số liệu trong tháng không phụ thuộc bộ lọc → giữ lại để dựng ô chọn Chủng loại xe / Hạng xe mà không vòng lặp với truy vấn
+  const [allOptions, setAllOptions] = useState<SettlementOption[]>([]);
+  const vehicles = useMemo(() => vehicleKeysFor(allOptions, types, ranks), [allOptions, types, ranks]);
+  const query: SettlementQuery = { year, month, departments, vehicles, classification, areaIds: toIds(areaIds) };
+  const tripFiltered = areaIds.length > 0;
   const q = useQuery({
-    queryKey: ["fuelSettlement", year, month, departments.join("|"), vehicles.join("|"), classification, areaIds.join("|"), cargoIds.join("|"), loadingIds.join("|"), unloadingIds.join("|")],
+    queryKey: ["fuelSettlement", year, month, departments.join("|"), vehicles.join("|"), classification, areaIds.join("|")],
     queryFn: () => fetchSettlement(query),
   });
+  // Tháng chưa có dòng gõ tay nào → máy chủ tạo sẵn các dòng mẫu (chỉ tên) để người dùng điền số; mỗi tháng thử một lần, lỗi quyền thì bỏ qua
+  const seeded = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const key = `${year}-${month}`;
+    if (!q.data || q.data.manualRows.length > 0 || seeded.current.has(key)) return;
+    seeded.current.add(key);
+    ensureManualDefaults(year, month).then(async (created) => {
+        if (created) await qc.invalidateQueries({ queryKey: ["fuelSettlement"] });
+      }).catch(() => undefined);
+  }, [q.data, year, month, qc]);
+  useEffect(() => {
+    if (q.data?.options) setAllOptions(q.data.options);
+  }, [q.data?.options]);
   const tree: SettlementTree = useMemo(() => buildTree(q.data?.rows ?? []), [q.data]);
   // Khối gõ tay PXVT6 / Đội xe VP không thuộc đơn vị / loại xe / Đất–Than nào → chỉ hiện (và chỉ cộng vào CỘNG) khi KHÔNG lọc
   const manualVisible = departments.length === 0 && vehicles.length === 0 && classification === "" && !tripFiltered;
@@ -161,11 +175,8 @@ export default function FuelSettlementPage() {
     for (const o of q.data?.options ?? []) if (!seen.has(o.deptCode)) seen.set(o.deptCode, o.deptName || "(Chưa gán đơn vị)");
     return [...seen].map(([value, label]) => ({ value, label }));
   }, [q.data]);
-  const vehicleOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const o of q.data?.options ?? []) if (!seen.has(o.vehicleKey)) seen.set(o.vehicleKey, `${vehicleLabel(o.vehicleName, o.rankGroup, o.vehicleKey)} — ${o.vehicleKey || "—"}`);
-    return [...seen].map(([value, label]) => ({ value, label }));
-  }, [q.data]);
+  const typeOptions = useMemo(() => [...new Set(allOptions.map(typeOf))].map((v) => ({ value: v, label: v })), [allOptions]);
+  const rankOptions = useMemo(() => [...new Set(allOptions.map(rankOf))].sort().map((v) => ({ value: v, label: v })), [allOptions]);
 
   const onSave = async (line: VehicleLine, liters: number | null) => {
     try {
@@ -219,7 +230,7 @@ export default function FuelSettlementPage() {
       rows.push([
         tt, name, key,
         m.earthKmBq, t.earthM3, t.earthTkm, m.coalKmBq, t.coalTon, t.coalTkm, m.totalTkm,
-        m.fuelNorm, m.fuelAdjusted, m.normPer1000, m.actual, m.actualPer1000, m.diff, m.diffPct, m.shiftVehicles,
+        m.fuelNorm, m.fuelAdjusted, m.normPer1000, m.actual, m.actualPer1000, m.diff, m.diffPct,
       ]);
     tree.depts.forEach((d, i) => {
       push(String(i + 1), d.label, "", metricsOf(d.totals), d.totals);
@@ -230,11 +241,11 @@ export default function FuelSettlementPage() {
       for (const s of sections) {
         if (!s.rows.length) continue;
         const sm = metricsOf(s.totals);
-        rows.push(["*", s.section, "", null, null, null, null, null, null, null, sm.fuelNorm, sm.fuelAdjusted, null, sm.actual, null, sm.diff, sm.diffPct, sm.shiftVehicles]);
+        rows.push(["*", s.section, "", null, null, null, null, null, null, null, sm.fuelNorm, sm.fuelAdjusted, null, sm.actual, null, sm.diff, sm.diffPct]);
         for (const r of s.rows) {
           const m = metricsOf(manualTotalsOf(r));
           // Km tưới nước / Giờ bơm / Giờ nổ máy đặt ở 3 cột "Than" như báo cáo mẫu
-          rows.push(["-", r.name, r.note ?? "", null, null, null, r.kmPv, r.pumpHours, r.engineHours, null, m.fuelNorm, m.fuelAdjusted, null, m.actual, null, m.diff, m.diffPct, m.shiftVehicles]);
+          rows.push(["-", r.name, r.note ?? "", null, null, null, r.kmPv, r.pumpHours, r.engineHours, null, m.fuelNorm, m.fuelAdjusted, null, m.actual, null, m.diff, m.diffPct]);
         }
       }
     }
@@ -245,12 +256,12 @@ export default function FuelSettlementPage() {
         name: `Tháng ${month}-${year}`,
         headers: [
           "TT", "Các PXVT", "Loại xe",
-          "Đất: Cung độ BQ (km)", "Đất: m3", "Đất: tkm", "Than: Cung độ BQ (km)", "Than: tấn", "Than: tkm", "Tổng Tkm",
-          "Tổng NLĐM hiện hành (lít)", "Tổng NLĐM điều chỉnh (lít)", "Lít/1000 tkm theo NLĐM", "Thực hiện (lít)", "Lít/1000 tkm (TH)",
-          "So sánh: Tổng lượng (lít)", "So sánh: % ĐM", "Ca xe",
+          "Vận chuyển đất: Cung độ BQ (Km)", "Vận chuyển đất: m3", "Vận chuyển đất: tkm", "Vận chuyển than: Cung độ BQ (Km)", "Vận chuyển than: tấn", "Vận chuyển than: tkm", "Tổng Tkm",
+          "Nhiên liệu: Tổng NLĐM hiện hành (lít)", "Nhiên liệu: Tổng NLĐM điều chỉnh (lít)", "Nhiên liệu: Lít/1000 tkm theo NLĐM", "Tổng NLTH: Thực hiện (lít)", "Tổng NLTH: Lít/1000 tkm",
+          "So sánh: Tổng lượng (lít)", "So sánh: % ĐM",
         ],
         rows,
-        widths: [6, 34, 18, 14, 14, 16, 14, 12, 14, 16, 16, 16, 14, 16, 14, 14, 10, 10],
+        widths: [6, 34, 18, 14, 14, 16, 14, 12, 14, 16, 16, 16, 14, 16, 14, 14, 10],
         freezeCols: 3,
       },
       {
@@ -258,15 +269,17 @@ export default function FuelSettlementPage() {
         lines: [
           ["Báo cáo quyết toán nhiên liệu các phân xưởng vận tải", `Tháng ${month}/${year}`],
           ["Phân loại", cls],
-          ["Phân xưởng", departments.length ? departments.join(", ") : "Tất cả"],
-          ["Loại xe", vehicles.length ? vehicles.join(", ") : "Tất cả"],
+          ["Đơn vị", departments.length ? departments.join(", ") : "Tất cả"],
+          ["Khu vực xúc", areaIds.length ? areaIds.map((id) => sourceOpts.data?.excavationAreas.find((a) => String(a.id) === id)?.name ?? id).join(", ") : "Tất cả"],
+          ["Chủng loại xe", types.length ? types.join(", ") : "Tất cả"],
+          ["Hạng xe", ranks.length ? ranks.join(", ") : "Tất cả"],
         ],
       },
     ]);
   };
 
-  const th = "border-r border-b border-gray-300 dark:border-gray-700 px-2 py-1 text-center font-bold bg-gray-100 dark:bg-gray-900";
-  const td = "border-r border-b border-gray-200 dark:border-gray-700 px-2 py-1 text-right tabular-nums whitespace-nowrap";
+  const th = "border-r border-b border-gray-500 dark:border-gray-600 px-2 py-1 text-center font-bold bg-white dark:bg-gray-900 whitespace-normal leading-tight";
+  const td = "border-r border-b border-gray-400 dark:border-gray-700 px-2 py-1 text-right tabular-nums whitespace-nowrap";
 
   const numCells = (m: Metrics, t: SettlementTree["grand"], cls = "") => (
     <>
@@ -303,11 +316,10 @@ export default function FuelSettlementPage() {
           <td className={`${td} ${cls} ${m.diffPct != null && m.diffPct < 0 ? "text-red-600" : ""}`}>{pct(m.diffPct)}</td>
         </>
       )}
-      <td className={`${td} ${cls}`}>{int(m.shiftVehicles)}</td>
     </>
   );
 
-  const colCount = 3 + (showEarth ? 3 : 0) + (showCoal ? 3 : 0) + 1 + (showFuel ? 7 : 0) + 1;
+  const colCount = 3 + (showEarth ? 3 : 0) + (showCoal ? 3 : 0) + 1 + (showFuel ? 7 : 0);
 
   return (
     <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
@@ -335,12 +347,10 @@ export default function FuelSettlementPage() {
             ))}
           </select>
         </label>
-        <MultiPick label="Phân xưởng" options={deptOptions} value={departments} onChange={setDepartments} />
-        <MultiPick label="Chủng loại xe + hạng xe" options={vehicleOptions} value={vehicles} onChange={setVehicles} />
         <MultiPick label="Khu vực xúc" options={idOpts(sourceOpts.data?.excavationAreas)} value={areaIds} onChange={setAreaIds} />
-        <MultiPick label="Chủng loại hàng" options={idOpts(sourceOpts.data?.cargoTypes)} value={cargoIds} onChange={setCargoIds} />
-        <MultiPick label="Nơi nhận tải" options={idOpts(sourceOpts.data?.loadingPoints)} value={loadingIds} onChange={setLoadingIds} />
-        <MultiPick label="Nơi dỡ tải" options={idOpts(sourceOpts.data?.unloadingPoints)} value={unloadingIds} onChange={setUnloadingIds} />
+        <MultiPick label="Đơn vị" options={deptOptions} value={departments} onChange={setDepartments} />
+        <MultiPick label="Chủng loại xe" options={typeOptions} value={types} onChange={setTypes} />
+        <MultiPick label="Hạng xe" options={rankOptions} value={ranks} onChange={setRanks} />
         <div className="inline-flex rounded-md overflow-hidden border border-gray-300 dark:border-gray-700" role="group" aria-label="Phân loại">
           {CLASS_OPTIONS.map((c) => (
             <button
@@ -361,32 +371,48 @@ export default function FuelSettlementPage() {
       </div>
 
       <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-auto max-h-[75vh]">
-        <p className="px-4 pt-3 text-center text-sm font-bold uppercase">
-          Báo cáo quyết toán nhiên liệu, dầu nhờn, mỡ máy các phân xưởng vận tải — tháng {month} năm {year}
+        {/* Đầu báo cáo theo mẫu: quốc hiệu bên phải, tên đơn vị bên trái, tiêu đề ở giữa */}
+        <div className="flex justify-between gap-6 px-6 pt-4 text-center text-sm font-serif">
+          <div className="leading-snug">
+            <div>TẬP ĐOÀN CÔNG NGHIỆP</div>
+            <div>THAN - KHOÁNG SẢN VIỆT NAM</div>
+            <div className="font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN-TKV</div>
+            <div>Số: ……/BC-TCS-KT</div>
+          </div>
+          <div className="leading-snug">
+            <div className="font-bold">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>
+            <div className="font-bold">Độc lập - Tự do - Hạnh phúc</div>
+            <div className="italic">Cửa Ông, ngày …… tháng …… năm {year}</div>
+          </div>
+        </div>
+        <p className="px-4 pt-3 text-center text-sm font-bold uppercase font-serif">
+          Báo cáo quyết toán nhiên liệu, dầu nhờn, mỡ máy các phân xưởng vận tải - tháng {month} năm {year}
         </p>
-        <table className="border-separate border-spacing-0 text-xs w-max min-w-full mt-2">
+        <table className="border-separate border-spacing-0 text-xs w-max min-w-full mt-2 border-t border-l border-gray-500">
           <thead className="sticky top-0 z-10">
             <tr>
-              <th rowSpan={3} className={th}>TT</th>
-              <th rowSpan={3} className={th}>Các PXVT</th>
-              <th rowSpan={3} className={th}>Loại xe</th>
+              <th rowSpan={4} className={th}>TT</th>
+              <th rowSpan={4} className={th}>Các PXVT</th>
+              <th rowSpan={4} className={th}>Loại xe</th>
+              <th colSpan={colCount - 3} className={th}>TỔNG SỐ</th>
+            </tr>
+            <tr>
               {showEarth && <th colSpan={3} className={th}>VẬN CHUYỂN ĐẤT</th>}
               {showCoal && <th colSpan={3} className={th}>VẬN CHUYỂN THAN</th>}
               <th rowSpan={3} className={th}>Tổng Tkm</th>
-              {showFuel && <th colSpan={7} className={th}>NHIÊN LIỆU GIAI ĐOẠN</th>}
-              <th rowSpan={3} className={th}>Ca xe</th>
+              {showFuel && <th colSpan={7} className={th}>NHIÊN LIỆU</th>}
             </tr>
             <tr>
               {showEarth && (
                 <>
-                  <th rowSpan={2} className={th}>Cung độ BQ (km)</th>
+                  <th rowSpan={2} className={th}>Cung độ BQ (Km)</th>
                   <th rowSpan={2} className={th}>m3</th>
                   <th rowSpan={2} className={th}>tkm</th>
                 </>
               )}
               {showCoal && (
                 <>
-                  <th rowSpan={2} className={th}>Cung độ BQ (km)</th>
+                  <th rowSpan={2} className={th}>Cung độ BQ (Km)</th>
                   <th rowSpan={2} className={th}>tấn</th>
                   <th rowSpan={2} className={th}>tkm</th>
                 </>
@@ -411,14 +437,24 @@ export default function FuelSettlementPage() {
                 </>
               )}
             </tr>
+            {/* hàng đánh số cột như bảng mẫu */}
+            <tr>
+              <th className={`${th} font-normal italic`} />
+              <th className={`${th} font-normal italic`}>1</th>
+              <th className={`${th} font-normal italic`}>2</th>
+              {showEarth && ["3", "4", "5"].map((n) => <th key={n} className={`${th} font-normal italic`}>{n}</th>)}
+              {showCoal && ["6", "7", "8"].map((n) => <th key={n} className={`${th} font-normal italic`}>{n}</th>)}
+              <th className={`${th} font-normal italic`}>9=5+8</th>
+              {showFuel && ["10", "11", "12", "13", "14", "15=13-11", "16=15/11"].map((n) => <th key={n} className={`${th} font-normal italic`}>{n}</th>)}
+            </tr>
           </thead>
           <tbody>
             {q.isLoading ? (
-              <tr><td colSpan={colCount + 2} className="py-10 text-center text-gray-500"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Đang tải…</td></tr>
+              <tr><td colSpan={colCount} className="py-10 text-center text-gray-500"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Đang tải…</td></tr>
             ) : q.isError ? (
-              <tr><td colSpan={colCount + 2} className="py-10 text-center text-red-600">Không tải được báo cáo. Bấm làm mới trang để thử lại.</td></tr>
+              <tr><td colSpan={colCount} className="py-10 text-center text-red-600">Không tải được báo cáo. Bấm làm mới trang để thử lại.</td></tr>
             ) : tree.depts.length === 0 ? (
-              <tr><td colSpan={colCount + 2} className="py-10 text-center text-gray-500">Tháng {month}/{year} chưa có số liệu Thống kê sản lượng khớp bộ lọc.</td></tr>
+              <tr><td colSpan={colCount} className="py-10 text-center text-gray-500">Tháng {month}/{year} chưa có số liệu Thống kê sản lượng khớp bộ lọc.</td></tr>
             ) : (
               <>
                 {tree.depts.map((d, i) => {
@@ -457,7 +493,8 @@ export default function FuelSettlementPage() {
                 {manualVisible && (() => {
                   const mm = metricsOf(tree.grand);
                   const cls = "font-bold bg-gray-100 dark:bg-gray-900";
-                  const blank = `${td} bg-gray-50 dark:bg-gray-900`;
+                  const blank = `${td} bg-gray-50/60 dark:bg-gray-900`;
+                  const cellTd = "border-r border-b border-gray-400 dark:border-gray-700 px-1 py-0.5";
                   return (
                     <>
                       <tr>
@@ -468,89 +505,79 @@ export default function FuelSettlementPage() {
                         {showFuel && <td className={`${td} ${cls}`}>{int(mm.actual)}</td>}
                         {tailCells(mm, cls)}
                       </tr>
-                      {/* Khối GÕ TAY (PXVT6, Đội xe VP…): tiêu đề cột riêng như báo cáo mẫu — km / giờ đặt ở 3 cột Than */}
-                      <tr>
-                        <td className={`${blank} text-center font-semibold`}>*</td>
-                        <td className={`${blank} text-left font-semibold`}>Dòng gõ tay</td>
-                        <td className={`${blank} text-left font-semibold`}>Ghi chú</td>
-                        {showEarth && <td colSpan={3} className={blank} />}
-                        <td className={`${blank} text-center font-semibold`}>Km tưới nước, phục vụ</td>
-                        <td className={`${blank} text-center font-semibold`}>Giờ bơm, phục vụ</td>
-                        <td className={`${blank} text-center font-semibold`}>Giờ nổ máy</td>
-                        <td colSpan={colCount - 3 - (showEarth ? 3 : 0) - 3} className={`${blank} text-left text-gray-500`}>
-                          NLĐM, Thực hiện, Ca xe nhập tay; So sánh và % ĐM tự tính
-                        </td>
-                      </tr>
+                      {/* Khối GÕ TAY theo báo cáo mẫu: dòng nhóm (PXVT6:, Đội xe VP) mang tiêu đề Km / Giờ bơm / Giờ nổ máy ở 3 cột Than */}
                       {sections.map((s) => {
                         const sm = metricsOf(s.totals);
-                        const sc = "font-bold bg-yellow-50 dark:bg-yellow-900/20";
+                        const sc = "font-bold";
+                        const head = `${td} ${sc} text-center whitespace-normal leading-tight`;
                         return (
                           <React.Fragment key={s.section}>
                             <tr>
                               <td className={`${td} text-center ${sc}`}>*</td>
                               <td className={`${td} text-left ${sc}`}>{s.section}:</td>
                               <td className={`${td} ${sc}`} />
-                              {showEarth && <td colSpan={3} className={`${td} ${sc}`} />}
-                              <td colSpan={4} className={`${td} ${sc}`} />
+                              <td colSpan={3} className={`${td} ${sc}`} />
+                              <td className={head}>Km tưới nước, phục vụ</td>
+                              <td className={head}>Giờ bơm, phục vụ</td>
+                              <td className={head}>Giờ nổ máy</td>
+                              <td className={`${td} ${sc}`} />
                               {showFuel && (
                                 <>
                                   <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.fuelNorm) : ""}</td>
                                   <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.fuelAdjusted) : ""}</td>
                                   <td className={`${td} ${sc}`} />
                                   <td className={`${td} ${sc}`}>{int(sm.actual)}</td>
-                                </>
-                              )}
-                              {showFuel && (
-                                <>
                                   <td className={`${td} ${sc}`} />
                                   <td className={`${td} ${sc} ${sm.diff != null && sm.diff < 0 ? "text-red-600" : ""}`}>{int(sm.diff)}</td>
                                   <td className={`${td} ${sc}`}>{pct(sm.diffPct)}</td>
                                 </>
                               )}
-                              <td className={`${td} ${sc}`}>{s.rows.length ? int(sm.shiftVehicles) : ""}</td>
                             </tr>
                             {s.rows.map((r) => {
                               const m = metricsOf(manualTotalsOf(r));
                               const rk = `m${r.id}`;
                               const save = (patch: Partial<ManualRow>) => void onSaveManual({ ...r, ...patch });
-                              const cellTd = "border-r border-b border-gray-200 dark:border-gray-700 px-1 py-0.5";
                               return (
                                 <tr key={rk} className="hover:bg-blue-50/40 dark:hover:bg-blue-950/20">
                                   <td className={`${cellTd} text-center`}>
-                                    <div className="flex items-center justify-center gap-1.5">
+                                    <div className="flex items-center justify-center gap-1">
+                                      <span>-</span>
                                       <button type="button" className="text-gray-400 hover:text-red-600" title="Xóa dòng" onClick={() => void onDeleteManual(r)}>
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
-                                      <label className="inline-flex items-center gap-0.5 text-[10px] text-gray-500 cursor-pointer" title="Xe chạy xăng: lít không cộng vào tổng nhóm (vẫn cộng vào CỘNG cuối)">
+                                    </div>
+                                  </td>
+                                  <td className={cellTd}><EditText rowKey={`${rk}n`} value={r.name} required onCommit={(v) => save({ name: v })} /></td>
+                                  <td className={cellTd}>
+                                    <div className="flex items-center gap-1">
+                                      <EditText rowKey={`${rk}t`} value={r.note} placeholder="ghi chú" onCommit={(v) => save({ note: v === "" ? null : v })} />
+                                      <label className="inline-flex items-center gap-0.5 text-[10px] text-gray-500 cursor-pointer whitespace-nowrap" title="Xe chạy xăng: lít không cộng vào tổng nhóm (vẫn cộng vào CỘNG cuối)">
                                         <input type="checkbox" className="h-3 w-3 accent-blue-600" checked={r.petrol} onChange={(e) => save({ petrol: e.target.checked })} />
                                         xăng
                                       </label>
                                     </div>
                                   </td>
-                                  <td className={cellTd}><EditText rowKey={`${rk}n`} value={r.name} required onCommit={(v) => save({ name: v })} /></td>
-                                  <td className={cellTd}><EditText rowKey={`${rk}t`} value={r.note} placeholder="ghi chú" onCommit={(v) => save({ note: v === "" ? null : v })} /></td>
-                                  {showEarth && <td colSpan={3} className={`${td} bg-gray-50 dark:bg-gray-900`} />}
+                                  <td colSpan={3} className={blank} />
                                   <td className={cellTd}><EditNum rowKey={`${rk}k`} value={r.kmPv} onCommit={(v) => save({ kmPv: v })} /></td>
                                   <td className={cellTd}><EditNum rowKey={`${rk}p`} value={r.pumpHours} onCommit={(v) => save({ pumpHours: v })} /></td>
                                   <td className={cellTd}><EditNum rowKey={`${rk}e`} value={r.engineHours} onCommit={(v) => save({ engineHours: v })} /></td>
-                                  <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                  <td className={blank} />
                                   {showFuel && (
                                     <>
                                       <td className={cellTd}><EditNum rowKey={`${rk}f`} value={r.fuelNorm} onCommit={(v) => save({ fuelNorm: v })} /></td>
                                       <td className={td}>{r.fuelNorm == null ? "" : int(m.fuelAdjusted)}</td>
-                                      <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                      <td className={blank} />
                                       <td className={cellTd}><EditNum rowKey={`${rk}a`} value={r.actualLiters} onCommit={(v) => save({ actualLiters: v })} /></td>
-                                      <td className={`${td} bg-gray-50 dark:bg-gray-900`} />
+                                      <td className={blank} />
                                       <td className={`${td} ${m.diff != null && m.diff < 0 ? "text-red-600" : ""}`}>{int(m.diff)}</td>
                                       <td className={`${td} ${m.diffPct != null && m.diffPct < 0 ? "text-red-600" : ""}`}>{pct(m.diffPct)}</td>
                                     </>
                                   )}
-                                  <td className={cellTd}><EditNum rowKey={`${rk}s`} value={r.shiftVehicles} integer onCommit={(v) => save({ shiftVehicles: v })} width={60} /></td>
                                 </tr>
                               );
                             })}
                             <tr>
-                              <td colSpan={colCount} className="border-r border-b border-gray-200 dark:border-gray-700 px-2 py-0.5 text-left">
+                              <td colSpan={colCount} className="border-r border-b border-gray-400 dark:border-gray-700 px-2 py-0.5 text-left">
                                 <button type="button" className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" onClick={() => void onAddManual(s.section, s.rows)}>
                                   <Plus className="w-3.5 h-3.5" /> Thêm dòng vào {s.section}
                                 </button>
@@ -563,7 +590,9 @@ export default function FuelSettlementPage() {
                   );
                 })()}
                 {(() => {
-                  const gm = metricsOf(grand);
+                  // như báo cáo mẫu: Lít/1000 tkm của dòng CỘNG tính trên phần vận chuyển (khối gõ tay không có tkm nên không đưa vào mẫu số)
+                  const main = metricsOf(tree.grand);
+                  const gm = { ...metricsOf(grand), normPer1000: main.normPer1000, actualPer1000: main.actualPer1000 };
                   const cls = "font-bold bg-gray-100 dark:bg-gray-900";
                   return (
                     <tr>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTree, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, UNASSIGNED_DEPT, vehicleLabel, type ManualRow, type SettlementServerRow } from "../src/modules/production/fuelSettlement";
+import { vehicleKeysFor, type SettlementOption, buildTree, groupManual, grandWithManual, manualTotalsOf, metricsOf, parseLiters, UNASSIGNED_DEPT, vehicleLabel, type ManualRow, type SettlementServerRow } from "../src/modules/production/fuelSettlement";
 
 const row = (o: Partial<SettlementServerRow>): SettlementServerRow => ({
   deptCode: "VT1", deptName: "Phân xưởng VT1", vehicleKey: "CAT773E_C", vehicleName: "CAT773E", rankGroup: "C",
@@ -134,18 +134,44 @@ describe("Xe chạy xăng trong khối PXVT6 (khớp báo cáo mẫu tháng 11/2
 
 const emptyTotalsForTest = () => buildTree([]).grand;
 
-describe("Bộ lọc theo chuyến (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải)", () => {
-  it("fetchSettlement chỉ gửi các bộ lọc có chọn", async () => {
+describe("Bộ lọc: khu vực xúc, chủng loại xe, hạng xe", () => {
+  it("fetchSettlement chỉ gửi bộ lọc có chọn (khu vực xúc)", async () => {
     const { fetchSettlement } = await import("../src/modules/production/fuelSettlement");
     const api = (await import("@/config/api.config")).default;
     const calls: Record<string, unknown>[] = [];
     const orig = api.get;
     (api as { get: unknown }).get = async (_u: string, cfg: { params: Record<string, unknown> }) => { calls.push(cfg.params); return { data: { data: { rows: [], options: [], manualRows: [] } } }; };
     try {
-      await fetchSettlement({ year: 2026, month: 11, departments: [], vehicles: [], classification: "", areaIds: [1, 2], cargoIds: [], loadingIds: [], unloadingIds: [7] });
+      await fetchSettlement({ year: 2026, month: 11, departments: [], vehicles: [], classification: "", areaIds: [1, 2] });
     } finally {
       (api as { get: unknown }).get = orig;
     }
-    expect(calls[0]).toEqual({ year: 2026, month: 11, areaIds: "1,2", unloadingIds: "7" });
+    expect(calls[0]).toEqual({ year: 2026, month: 11, areaIds: "1,2" });
+  });
+});
+
+describe("Lọc Chủng loại xe × Hạng xe", () => {
+  const opt = (vehicleKey: string, vehicleName: string, rankGroup: string): SettlementOption => ({ deptCode: "VT1", deptName: "PX VT1", vehicleKey, vehicleName, rankGroup });
+  const options = [opt("CAT773E_C", "CAT773E", "C"), opt("CAT777_A", "CAT777", "A"), opt("CAT777_B", "CAT777", "B"), opt("", "", "")];
+
+  it("không chọn gì = không lọc", () => {
+    expect(vehicleKeysFor(options, [], [])).toEqual([]);
+  });
+  it("chỉ chọn chủng loại: lấy mọi hạng của chủng loại đó", () => {
+    expect(vehicleKeysFor(options, ["CAT777"], []).sort()).toEqual(["CAT777_A", "CAT777_B"]);
+  });
+  it("chỉ chọn hạng: lấy mọi chủng loại có hạng đó", () => {
+    expect(vehicleKeysFor(options, [], ["C"])).toEqual(["CAT773E_C"]);
+  });
+  it("chọn cả hai: giao của hai chiều", () => {
+    expect(vehicleKeysFor(options, ["CAT777"], ["B"])).toEqual(["CAT777_B"]);
+  });
+  it("không khớp dòng nào: trả mã không tồn tại (rỗng sẽ bị hiểu là không lọc)", () => {
+    const k = vehicleKeysFor(options, ["CAT773E"], ["A"]);
+    expect(k).toHaveLength(1);
+    expect(options.map((o) => o.vehicleKey)).not.toContain(k[0]);
+  });
+  it("xe chưa khai chủng loại vẫn chọn được bằng nhãn riêng", () => {
+    expect(vehicleKeysFor(options, ["(Chưa khai chủng loại xe)"], [])).toEqual([""]);
   });
 });

@@ -61,6 +61,12 @@ public class FuelSettlementController {
         return ApiResponse.success(service.saveManual(r.year(), r.month(), r.row()));
     }
 
+    /** Tạo sẵn các dòng mẫu (Xe nước, Xe phục vụ…) cho tháng chưa có dòng gõ tay nào; gọi lặp không tạo trùng. */
+    @PostMapping("/manual/defaults")
+    public ApiResponse<Boolean> ensureDefaults(@RequestParam int year, @RequestParam int month) {
+        return ApiResponse.success(service.ensureDefaultManualRows(year, month));
+    }
+
     /** Xóa một dòng gõ tay. DELETE → quyền Xóa (d). */
     @DeleteMapping("/manual/{id}")
     public ApiResponse<String> deleteManual(@PathVariable long id) {

@@ -17,6 +17,16 @@ class FuelSettlementServiceValidationTest {
     }
 
     @Test
+    void defaultRowsMatchTheSampleReportLayout() {
+        var names = FuelSettlementService.DEFAULT_MANUAL.stream().map(d -> d[0] + "|" + d[1]).toList();
+        org.assertj.core.api.Assertions.assertThat(names).containsExactly("PXVT6|Xe nước", "PXVT6|Xe phục vụ 1, cứu thương", "PXVT6|Xe cầu, melo",
+                "PXVT6|Xe phục vụ 2", "PXVT6|Xe phục vụ 2 (chạy xăng)", "Đội xe VP|Đội xe VP");
+        // chỉ dòng "chạy xăng" đánh dấu xăng
+        org.assertj.core.api.Assertions.assertThat(FuelSettlementService.DEFAULT_MANUAL.stream().filter(d -> "1".equals(d[2])).map(d -> d[1]).toList())
+                .containsExactly("Xe phục vụ 2 (chạy xăng)");
+    }
+
+    @Test
     void rejectsBadMonthOrYear() {
         assertThatThrownBy(() -> service.saveActual(2026, 13, "VT1", "A_C", BigDecimal.ONE)).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> service.saveActual(1999, 1, "VT1", "A_C", BigDecimal.ONE)).isInstanceOf(BadRequestException.class);

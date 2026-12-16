@@ -127,6 +127,32 @@ public class FuelSettlementService {
         return r.id();
     }
 
+    /** Các dòng gõ tay dựng sẵn cho tháng chưa có dòng nào (theo báo cáo mẫu): chỉ tên dòng, ô số để trống cho người dùng tự nhập. */
+    static final List<String[]> DEFAULT_MANUAL = List.of(
+            new String[]{"PXVT6", "Xe nước", "0"},
+            new String[]{"PXVT6", "Xe phục vụ 1, cứu thương", "0"},
+            new String[]{"PXVT6", "Xe cầu, melo", "0"},
+            new String[]{"PXVT6", "Xe phục vụ 2", "0"},
+            new String[]{"PXVT6", "Xe phục vụ 2 (chạy xăng)", "1"},
+            new String[]{"Đội xe VP", "Đội xe VP", "0"});
+
+    /** Tạo sẵn các dòng mẫu nếu tháng chưa có dòng gõ tay nào (an toàn khi gọi lặp / đồng thời); trả true nếu vừa tạo. */
+    @Transactional
+    public boolean ensureDefaultManualRows(int year, int month) {
+        String m = yearMonth(year, month).toString();
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(:k))", new MapSqlParameterSource("k", "fuel_settlement_manual:" + m), rs -> {
+        });
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM fuel_settlement_manual_rows WHERE month_key = :m", new MapSqlParameterSource("m", m), Long.class);
+        if (count != null && count > 0) return false;
+        Map<String, Integer> order = new HashMap<>();
+        for (String[] d : DEFAULT_MANUAL) {
+            jdbc.update("INSERT INTO fuel_settlement_manual_rows (month_key, section, sort_no, name, petrol, updated_at) VALUES (:m, :sec, :sort, :name, :pet, :t)",
+                    new MapSqlParameterSource().addValue("m", m).addValue("sec", d[0]).addValue("sort", order.merge(d[0], 1, Integer::sum))
+                            .addValue("name", d[1]).addValue("pet", "1".equals(d[2])).addValue("t", LocalDateTime.now()));
+        }
+        return true;
+    }
+
     @Transactional
     public void deleteManual(long id) {
         jdbc.update("DELETE FROM fuel_settlement_manual_rows WHERE id = :id", new MapSqlParameterSource("id", id));
