@@ -39,6 +39,8 @@ import {
 } from "../columns";
 import { useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { ColumnOrderReset, useFlatColumnOrder } from "@/modules/dataentry/components/FlatColumnOrder";
+import { applyColumnOrder } from "@/modules/dataentry/shared/columnOrder";
 import { createSelectionStore, type SelectionStore } from "@/components/table/rowSelection";
 
 interface ReconciliationComparisonTablesProps {
@@ -454,11 +456,32 @@ const ReconciliationComparisonTablesInner: React.FC<
   const layout = useTanstackLayout("reconciliation", { minWidth: 40 });
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.recon.columns.v1");
 
+  // 2026-12-17 (chủ dự án: "trong phần Đối chiếu cho kéo thả cột"): kéo tiêu đề cột thả lên cột khác CÙNG NHÓM (Thông tin chung / Vận tải / Khai thác / Kết quả) —
+  // chỉ hiện vạch xanh, KHÔNG xô dịch bảng khi đang kéo (lỗi "giật giật" 2026-12-04), thứ tự lưu theo TÀI KHOẢN trên máy chủ như các bảng nhập liệu.
+  const colOrder = useFlatColumnOrder("recon-columns", true);
+  const leafInfo = useMemo(() => {
+    const out: { id: string; group: string | null }[] = [];
+    const walk = (defs: ColumnDef<ReconciliationItem>[], group: string | null) => {
+      for (const d of defs) {
+        const id = String(d.id ?? (d as { accessorKey?: string }).accessorKey ?? "");
+        if ("columns" in d && d.columns) walk(d.columns as ColumnDef<ReconciliationItem>[], id);
+        else out.push({ id, group });
+      }
+    };
+    walk(columns, null);
+    return out;
+  }, [columns]);
+  const columnOrder = useMemo(() => applyColumnOrder(leafInfo.map((l) => l.id), colOrder.saved), [leafInfo, colOrder.saved]);
+  const groupOf = useMemo(() => new Map(leafInfo.map((l) => [l.id, l.group])), [leafInfo]);
+  const FIXED_COLS = ["select", "stt"]; // ô chọn + STT đứng yên
+  const canDragCol = (id: string) => !!groupOf.get(id) && !FIXED_COLS.includes(id);
+  const canDropCol = (from: string, to: string) => canDragCol(from) && canDragCol(to) && groupOf.get(from) === groupOf.get(to);
+
   const table = useReactTable({
     data: items,
     columns,
     getRowId: (row) => row.id,
-    state: { columnSizing: layout.columnSizing, columnVisibility },
+    state: { columnSizing: layout.columnSizing, columnVisibility, columnOrder },
     initialState: { pagination: { pageSize: 15 } },
     onColumnSizingChange: layout.setColumnSizing,
     onColumnVisibilityChange: setColumnVisibility,
@@ -485,7 +508,8 @@ const ReconciliationComparisonTablesInner: React.FC<
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · tick các dòng cùng xe rồi bấm Gộp chuyến.</span>
+        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · kéo tiêu đề thả lên cột cùng nhóm để đổi chỗ · tick các dòng cùng xe rồi bấm Gộp chuyến.</span>
+        <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
         {layout.button}
         <TanstackColumnToggle
           table={table}
@@ -559,7 +583,8 @@ const ReconciliationComparisonTablesInner: React.FC<
                       colSpan={header.colSpan}
                       data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
                       data-col={isLeaf ? colId : undefined}
-                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 whitespace-nowrap ${isLeaf ? "overflow-hidden" : ""} ${headerBg}`}
+                      className={`text-center font-bold text-sm border-r border-gray-200 dark:border-gray-700 last:border-r-0 px-2 py-2.5 whitespace-nowrap ${isLeaf ? "overflow-hidden" : ""} ${headerBg} ${isLeaf && canDragCol(colId) ? colOrder.thClass(colId) : ""}`}
+                      {...(isLeaf && canDragCol(colId) ? colOrder.thProps(colId, columnOrder, canDropCol) : {})}
                       style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative" }}
                     >
                       {header.isPlaceholder

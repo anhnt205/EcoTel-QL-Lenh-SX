@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +40,7 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
 
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<{ key: string; before: boolean } | null>(null);
+  const blocked = useRef(false);
 
   /** Sắp `cols` theo thứ tự đã lưu của tài khoản. */
   const ordered = <C extends { key: string }>(cols: C[]): C[] => {
@@ -48,17 +49,22 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
   };
 
   /** Thuộc tính gắn lên <th> của cột `key`; `allKeys` = mọi cột (kể cả cột đang ẩn) theo thứ tự hiện tại. */
-  const thProps = (key: string, allKeys: string[]): React.ThHTMLAttributes<HTMLTableCellElement> => ({
+  const thProps = (key: string, allKeys: string[], canDrop?: (from: string, to: string) => boolean): React.ThHTMLAttributes<HTMLTableCellElement> => ({
     draggable: true,
+    // nhấn chuột vào tay nắm đổi độ rộng / nút / ô nhập trong tiêu đề thì KHÔNG bắt đầu kéo cột (2026-12-17, bảng Đối chiếu)
+    onMouseDown: (e) => {
+      blocked.current = !!(e.target as HTMLElement).closest("button, input, select, textarea, [role=separator]");
+    },
     onDragStart: (e) => {
-      // kéo từ nút (lọc / ⋯) thì không tính
-      if ((e.target as HTMLElement).closest("button")) return void e.preventDefault();
+      // kéo từ nút (lọc / ⋯) hoặc tay nắm đổi độ rộng thì không tính
+      if (blocked.current || (e.target as HTMLElement).closest("button")) return void e.preventDefault();
       setDrag(key);
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", key);
     },
     onDragOver: (e) => {
       if (!drag || drag === key) return;
+      if (canDrop && !canDrop(drag, key)) return; // khác nhóm cột: không cho thả (không preventDefault → con trỏ "cấm")
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       const r = e.currentTarget.getBoundingClientRect();
