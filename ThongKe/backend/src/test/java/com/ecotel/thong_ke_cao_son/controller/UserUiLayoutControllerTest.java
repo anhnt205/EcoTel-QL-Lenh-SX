@@ -66,6 +66,17 @@ class UserUiLayoutControllerTest {
     }
 
     @Test
+    @DisplayName("Thứ tự cột bảng Đối chiếu (khoá recon-columns) lưu được theo tài khoản có quyền Đối chiếu")
+    void savesReconColumns() {
+        login("5", "reconciliation");
+        controller.put("recon-columns", Map.of("value", "[\"year\",\"month\"]"));
+        ArgumentCaptor<UserUiLayout> cap = ArgumentCaptor.forClass(UserUiLayout.class);
+        verify(repo).save(cap.capture());
+        assertThat(cap.getValue().getLayoutKey()).isEqualTo("recon-columns");
+        assertThat(cap.getValue().getUserId()).isEqualTo("5");
+    }
+
+    @Test
     @DisplayName("Giá trị trống → xoá (về thứ tự mặc định)")
     void blankDeletes() {
         login("7", "excavation-reports");
