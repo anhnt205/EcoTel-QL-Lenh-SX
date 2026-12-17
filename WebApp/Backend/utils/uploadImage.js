@@ -90,6 +90,26 @@ exports.getPresignedUrl = async (req, res) => {
   }
 };
 
+// Người dùng cũ lưu chữ ký là URL đầy đủ ("https://bucket.s3.region.amazonaws.com/signature/x.png"); S3 cần đúng key ("signature/x.png").
+exports.toS3Key = (value) => {
+  const v = String(value || "").trim();
+  if (!/^https?:\/\//i.test(v)) return v;
+  try {
+    return decodeURIComponent(new URL(v).pathname).replace(/^\/+/, "");
+  } catch {
+    return v;
+  }
+};
+
+// Ký URL tải file từ S3 ngay trong backend (xuất Excel dùng, KHÔNG gọi HTTP vòng qua chính API: từ trong container
+// không với tới IP công khai của máy chủ -> yêu cầu treo, kéo cả file Excel nhiều lệnh thành 504).
+exports.getSignedDownloadUrl = (key) =>
+  s3.getSignedUrlPromise("getObject", {
+    Bucket: process.env.S3_BUCKET_NAME,
+    Key: exports.toS3Key(key),
+    Expires: 60 * 30,
+  });
+
 exports.getDownloadUrl = async (req, res) => {
   try {
     const { key } = req.query; // FE gửi key = "checkin/abc.webp"

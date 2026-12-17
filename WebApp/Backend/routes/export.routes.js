@@ -1,6 +1,8 @@
 const express = require("express");
 const router = express.Router();
-const axios = require("axios");
+const { getSignedDownloadUrl } = require("../utils/uploadImage");
+// Mọi yêu cầu tải ảnh chữ ký có hạn 15 giây: lỗi/chậm thì bỏ ảnh (hiện ✔) chứ không treo cả file Excel.
+const axios = require("axios").create({ timeout: 15000 });
 const ExcelJS = require("exceljs");
 const OrderModel = require("../models/Order");
 const { applyFrozenAll } = require("../services/orderSnapshot");
@@ -731,11 +733,7 @@ async function buildVehicle(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -1351,11 +1349,7 @@ async function buildVehicleService(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -1954,11 +1948,7 @@ async function buildExcavator(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -2502,11 +2492,7 @@ async function buildOther(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -3008,11 +2994,7 @@ async function buildMaintence(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -3594,11 +3576,7 @@ async function buildDrill(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -4192,11 +4170,7 @@ async function buildDozer(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
@@ -4504,11 +4478,7 @@ async function buildDispatcher(order, workbook, sheetName) {
   };
   if (order.createdBy?.signature?.trim()) {
     try {
-      const key = encodeURIComponent(order.createdBy.signature);
-
-      const res = await axios.get(
-        `${process.env.API_URL}/uploads/get?key=${key}`,
-      );
+      const res = { data: { data: await getSignedDownloadUrl(order.createdBy.signature) } };
 
       const url = res.data?.data;
 
