@@ -67,9 +67,68 @@ public class ProductionAutoRecalculateListener {
         return statuses.get(month);
     }
 
+    /**
+     * Chờ gom bao nhiêu ms trước khi tính — nhiều lần lưu liên tiếp trong khoảng này chỉ tính mỗi tháng MỘT lần.
+     */
+    static final long COALESCE_MS = 1500;
+
+    /** Các tháng đang chờ tính nền (sau duyệt / lưu chuyến). */
+    private final Set<YearMonth> pendingMonths = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.atomic.AtomicBoolean drainScheduled = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile java.util.concurrent.ScheduledExecutorService background;
+    /** Chỉ test đơn vị đặt true: tính ngay trên luồng gọi thay vì luồng nền. */
+    boolean inline;
+
+    /**
+     * Sau khi duyệt / lưu chuyến: CHỈ ghi nhận tháng cần tính rồi trả về ngay — việc tính (2–3 giây mỗi tháng) chạy trên
+     * luồng nền, gom các lần lưu liên tiếp. Lỗi thật 2026-12-17: tính đồng bộ trên luồng request + {@code synchronized}
+     * khiến mỗi lần lưu chuyến ở Nhập liệu khai thác xếp hàng 10–16 giây, trình duyệt bỏ đợi (499) → "không lưu được".
+     */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onApproved(ReconciliationApprovedEvent event) {
-        recalculateForDates(event.getReportDates(), month -> true);
+        if (inline) {
+            recalculateForDates(event.getReportDates(), month -> true);
+            return;
+        }
+        for (LocalDate d : event.getReportDates()) {
+            if (d != null) pendingMonths.add(YearMonth.from(d));
+        }
+        if (!pendingMonths.isEmpty() && drainScheduled.compareAndSet(false, true)) {
+            background().schedule(this::drainPending, COALESCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** Hạ cờ TRƯỚC khi lấy tháng: lần lưu đến giữa lúc đang tính sẽ tự lên lịch lượt tiếp theo (luồng nền chỉ có một). */
+    private void drainPending() {
+        drainScheduled.set(false);
+        for (YearMonth month : new TreeSet<>(pendingMonths)) {
+            pendingMonths.remove(month);
+            recalculateQuietly(month);
+        }
+    }
+
+    private java.util.concurrent.ScheduledExecutorService background() {
+        java.util.concurrent.ScheduledExecutorService ex = background;
+        if (ex == null) {
+            synchronized (pendingMonths) {
+                ex = background;
+                if (ex == null) {
+                    ex = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                        Thread t = new Thread(r, "production-after-save");
+                        t.setDaemon(true);
+                        return t;
+                    });
+                    background = ex;
+                }
+            }
+        }
+        return ex;
+    }
+
+    @jakarta.annotation.PreDestroy
+    void shutdown() {
+        java.util.concurrent.ScheduledExecutorService ex = background;
+        if (ex != null) ex.shutdownNow();
     }
 
     /**

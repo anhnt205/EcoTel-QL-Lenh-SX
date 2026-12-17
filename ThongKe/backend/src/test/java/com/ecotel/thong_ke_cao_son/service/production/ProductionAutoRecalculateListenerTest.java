@@ -56,7 +56,46 @@ class ProductionAutoRecalculateListenerTest {
     }
 
     private ProductionAutoRecalculateListener newListener() {
-        return new ProductionAutoRecalculateListener(productionCalculationService, null);
+        ProductionAutoRecalculateListener l = new ProductionAutoRecalculateListener(productionCalculationService, null);
+        l.inline = true;
+        return l;
+    }
+
+    @Test
+    @DisplayName("Lưu chuyến/duyệt KHÔNG chờ tính sản lượng: trả về ngay, tính trên luồng nền (lỗi 499 ngày 2026-12-17)")
+    void approvalDoesNotBlockTheCallingThread() throws Exception {
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        when(productionCalculationService.calculateMonth(YearMonth.of(2026, 12))).thenAnswer(inv -> {
+            release.await(5, java.util.concurrent.TimeUnit.SECONDS);
+            return null;
+        });
+        ProductionAutoRecalculateListener l = new ProductionAutoRecalculateListener(productionCalculationService, null);
+        try {
+            long t0 = System.nanoTime();
+            l.onApproved(new ReconciliationApprovedEvent(this, Set.of(LocalDate.of(2026, 12, 17))));
+            assertThat((System.nanoTime() - t0) / 1_000_000).isLessThan(500);
+            release.countDown();
+            verify(productionCalculationService, timeout(5000)).calculateMonth(YearMonth.of(2026, 12));
+        } finally {
+            release.countDown();
+            l.shutdown();
+        }
+    }
+
+    @Test
+    @DisplayName("Nhiều lần lưu liên tiếp cùng tháng -> gom lại, tính tháng đó MỘT lần")
+    void rapidSavesAreCoalesced() throws Exception {
+        ProductionAutoRecalculateListener l = new ProductionAutoRecalculateListener(productionCalculationService, null);
+        try {
+            for (int i = 1; i <= 5; i++) {
+                l.onApproved(new ReconciliationApprovedEvent(this, Set.of(LocalDate.of(2026, 12, i))));
+            }
+            verify(productionCalculationService, timeout(5000)).calculateMonth(YearMonth.of(2026, 12));
+            Thread.sleep(ProductionAutoRecalculateListener.COALESCE_MS + 500);
+            verify(productionCalculationService, times(1)).calculateMonth(YearMonth.of(2026, 12));
+        } finally {
+            l.shutdown();
+        }
     }
 
     @Test
