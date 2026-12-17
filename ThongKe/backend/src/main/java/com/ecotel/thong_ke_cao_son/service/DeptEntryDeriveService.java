@@ -71,9 +71,11 @@ public class DeptEntryDeriveService {
             ExcavationArea area = find(areas, it.excavationArea(), excavationAreaRepository::findByCode);
             Long areaId = area == null ? null : area.getId();
 
+            // 2026-12-17: Trừ vơi của Vận tải là MỘT số — Đất trừ theo m3 (cột "Trừ vơi (m3)"), Than trừ theo tấn (cột "Trừ vơi (tấn)")
+            BigDecimal vaDeduction = "THAN".equals(ExcavationTripMetricsService.kindOfCargo(cargo)) ? it.deductionTon() : it.deduction();
             ExcavationTripMetrics m = metricsService.compute(new ExcavationTripMetricsService.Input(
                     it.reportDate(), null, vehicle, excavator == null ? null : excavator.getId(), cargo, areaId, null,
-                    it.tripCount(), null, null, null, null, null, null, null, it.deductionTon()), cache);
+                    it.tripCount(), null, null, null, null, null, null, null, vaDeduction), cache);
 
             // Tỷ trọng (QA) = Tỷ trọng quy ẩm; (Không QA) = Tỷ trọng không quy ẩm — cùng một dòng danh mục Tỷ trọng
             Optional<DensityParameter> dp = cargo == null ? Optional.empty()
@@ -98,58 +100,18 @@ public class DeptEntryDeriveService {
             } else {
                 tonTt = m.getModel().multiply(density).multiply(BigDecimal.valueOf(it.tripCount())).setScale(3, java.math.RoundingMode.HALF_UP);
             }
+            // 2026-12-17 (chủ dự án: "Update mô hình, tổng m3 và tổng tấn của sàng tuyển tiêu thụ theo công thức nhập liệu vận tải"; chọn áp cho CẢ 2 TAB):
+            // Tổng m3 / Tổng tấn (QA) = đúng giá trị Vận tải tính (ExcavationTripMetricsService): Đất → Tổng m3 = Mô hình × Số chuyến − Trừ vơi (m3),
+            // Tổng tấn trống; Than → Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (tấn), Tổng m3 trống. Thay các công thức KL qua cân / Số cân
+            // (2026-12-10) cho 2 cột này; Trọng tải TT / Tấn (TT) giữ nguyên, tab Than SX không có 2 cột đó.
             if (it.thanSx()) {
-                out.add(thanSx(it, m, qa, noQa));
+                out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), null, null, List.copyOf(m.getWarnings())));
                 continue;
             }
-            // 2026-12-10 (chủ dự án, thay công thức Tổng m3 "chỉ hàng Đất" của Vận tải cho Sàng tuyển): KL qua cân > 0 → m3 = KL qua cân ÷ Tỷ trọng (QA);
-            // không thì m3 = Mô hình × Số chuyến − Trừ vơi (m3). Chỉ Tỷ trọng (QA) — thiếu thì để trống, không thay bằng Không QA.
-            BigDecimal totalM3;
-            if (it.weighedTon() != null && it.weighedTon().signum() > 0) {
-                totalM3 = qa == null || qa.signum() == 0 ? null : it.weighedTon().divide(qa, 3, java.math.RoundingMode.HALF_UP);
-            } else if (m.getModel() == null || it.tripCount() == null) {
-                totalM3 = null;
-            } else {
-                BigDecimal gross = m.getModel().multiply(BigDecimal.valueOf(it.tripCount()));
-                totalM3 = (it.deduction() == null ? gross : gross.subtract(it.deduction())).setScale(3, java.math.RoundingMode.HALF_UP);
-            }
-            // 2026-12-10 (chủ dự án, tab Nhập chuyển tải): Tổng tấn (QA) = Trọng tải TT × Số chuyến − Trừ vơi (tấn) khi KL qua cân ≠ 0; KL qua cân = 0 (hoặc trống) thì = 0
-            BigDecimal totalTonQa;
-            if (it.weighedTon() == null || it.weighedTon().signum() == 0) {
-                totalTonQa = BigDecimal.ZERO.setScale(3);
-            } else if (loadTt == null || it.tripCount() == null) {
-                totalTonQa = null;
-            } else {
-                BigDecimal gross = loadTt.multiply(BigDecimal.valueOf(it.tripCount()));
-                totalTonQa = (it.deductionTon() == null ? gross : gross.subtract(it.deductionTon())).setScale(3, java.math.RoundingMode.HALF_UP);
-            }
-            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, totalM3, totalTonQa, loadTt, tonTt,
+            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), loadTt, tonTt,
                     List.copyOf(m.getWarnings())));
         }
         return out;
-    }
-
-    /**
-     * Tab "Nhập Than SX & SPNT" (2026-12-10, chủ dự án): m3 = Mô hình × Số chuyến − Trừ vơi (m3); Tổng tấn (QA) = Số cân nếu Số cân ≠ 0,
-     * không thì (Mô hình × Tỷ trọng QA, LÀM TRÒN 3 chữ số) × Số chuyến, trừ thêm Trừ vơi (tấn) nếu ≠ 0. Không có Tấn (TT) / Trọng tải TT ở tab này.
-     */
-    private static DeptDeriveResult thanSx(DeptDeriveItem it, ExcavationTripMetrics m, BigDecimal qa, BigDecimal noQa) {
-        BigDecimal model = m.getModel();
-        BigDecimal trips = it.tripCount() == null ? null : BigDecimal.valueOf(it.tripCount());
-        BigDecimal totalM3 = null;
-        if (model != null && trips != null) {
-            BigDecimal gross = model.multiply(trips);
-            totalM3 = (it.deduction() == null ? gross : gross.subtract(it.deduction())).setScale(3, java.math.RoundingMode.HALF_UP);
-        }
-        BigDecimal totalTon = null;
-        if (it.scaleNo() != null && it.scaleNo().signum() != 0) {
-            totalTon = it.scaleNo().setScale(3, java.math.RoundingMode.HALF_UP);
-        } else if (model != null && qa != null && trips != null) {
-            BigDecimal gross = model.multiply(qa).setScale(3, java.math.RoundingMode.HALF_UP).multiply(trips);
-            BigDecimal ded = it.deductionTon();
-            totalTon = (ded == null || ded.signum() == 0 ? gross : gross.subtract(ded)).setScale(3, java.math.RoundingMode.HALF_UP);
-        }
-        return new DeptDeriveResult(model, qa, noQa, totalM3, totalTon, null, null, List.copyOf(m.getWarnings()));
     }
 
     private static <T> T find(Map<String, Optional<T>> memo, String code, java.util.function.Function<String, Optional<T>> loader) {

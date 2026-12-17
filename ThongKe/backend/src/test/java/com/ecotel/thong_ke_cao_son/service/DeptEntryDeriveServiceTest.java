@@ -56,6 +56,7 @@ class DeptEntryDeriveServiceTest {
         ExcavationTripMetrics m = new ExcavationTripMetrics();
         m.setModel(new BigDecimal("12.5"));
         m.setTotalTon(new BigDecimal("100.000"));
+        m.setTotalM3(new BigDecimal("97.000"));
         m.getWarnings().add("canh bao");
         when(metrics.compute(any(ExcavationTripMetricsService.Input.class), any(ExcavationTripMetricsService.Cache.class))).thenReturn(m);
         DensityParameter dp = new DensityParameter();
@@ -71,10 +72,10 @@ class DeptEntryDeriveServiceTest {
         assertThat(r.model()).isEqualByComparingTo("12.5");
         assertThat(r.densityQa()).isEqualByComparingTo("1.40");
         assertThat(r.densityNoQa()).isEqualByComparingTo("1.30");
-        assertThat(r.totalTonQa()).isEqualByComparingTo("0"); // tab Nhập chuyển tải: KL qua cân trống/0 → Tổng tấn (QA) = 0
+        assertThat(r.totalTonQa()).isEqualByComparingTo("100"); // 2026-12-17: Tổng tấn (QA) = giá trị Vận tải tính (metrics.totalTon)
         assertThat(r.loadTt()).isEqualByComparingTo("17.5"); // Mô hình 12.5 × Tỷ trọng (QA) 1.40
         assertThat(r.tonTt()).isEqualByComparingTo("140"); // KL qua cân trống → Mô hình 12.5 × Tỷ trọng 1.40 × 8 chuyến
-        assertThat(r.totalM3()).isEqualByComparingTo("97"); // KL qua cân trống → Mô hình 12.5 × 8 chuyến − Trừ vơi 3 (mọi loại hàng)
+        assertThat(r.totalM3()).isEqualByComparingTo("97"); // = metrics.totalM3 (Vận tải)
         assertThat(r.warnings()).containsExactly("canh bao");
     }
 
@@ -98,64 +99,58 @@ class DeptEntryDeriveServiceTest {
         assertThat(out.get(0).tonTt()).isEqualByComparingTo("55.123"); // KL qua cân khác 0 → lấy, 3 chữ số
         assertThat(out.get(1).tonTt()).isEqualByComparingTo("130"); // = 0 → 12.5 × 1.30 × 8
         assertThat(out.get(2).tonTt()).isNull(); // thiếu Số chuyến → chưa tính được
-        // Tổng m3: KL qua cân > 0 → ÷ Tỷ trọng (QA) (ở đây chỉ có Không QA → trống); không thì Mô hình × Số chuyến − Trừ vơi (trống = 0)
-        assertThat(out.get(0).totalM3()).isNull();
-        assertThat(out.get(1).totalM3()).isEqualByComparingTo("100");
-        assertThat(out.get(2).totalM3()).isNull();
+    }
+
+    private ExcavationTripMetricsService.Input captureInput() {
+        var cap = org.mockito.ArgumentCaptor.forClass(ExcavationTripMetricsService.Input.class);
+        verify(metrics).compute(cap.capture(), any(ExcavationTripMetricsService.Cache.class));
+        return cap.getValue();
     }
 
     @Test
-    void totalM3DividesWeighedTonByQaDensity() {
+    void totalM3AndTotalTonFollowTransportFormulaOnBothTabsIgnoringWeighedTonAndScale() {
+        // 2026-12-17: Tổng m3 / Tổng tấn (QA) = đúng kết quả Vận tải (metrics), KL qua cân / Số cân không còn đổi 2 cột này
         Device truck = withId(new Device(), 1L);
         CargoType cargo = withId(new CargoType(), 2L);
         when(devices.findByCode("473")).thenReturn(Optional.of(truck));
-        when(cargos.findByCode("THAN-A")).thenReturn(Optional.of(cargo));
+        when(cargos.findByCode("DAT-A")).thenReturn(Optional.of(cargo));
         ExcavationTripMetrics m = new ExcavationTripMetrics();
         m.setModel(new BigDecimal("12.5"));
+        m.setTotalM3(new BigDecimal("97.000")); // Đất: 12.5 × 8 − 3
         when(metrics.compute(any(ExcavationTripMetricsService.Input.class), any(ExcavationTripMetricsService.Cache.class))).thenReturn(m);
-        DensityParameter dp = new DensityParameter();
-        dp.setDensityWet(new BigDecimal("1.25"));
-        when(density.findEffective(eq(2L), eq(null), eq(LocalDate.of(2026, 12, 10)))).thenReturn(Optional.of(dp));
+        LocalDate d = LocalDate.of(2026, 12, 10);
         List<DeptDeriveResult> out = service.derive(List.of(
-                new DeptDeriveItem(LocalDate.of(2026, 12, 10), "THAN-A", "473", null, null, 8, new BigDecimal("3"), new BigDecimal("50"), null, null, null)));
-        assertThat(out.get(0).totalM3()).isEqualByComparingTo("40"); // 50 ÷ 1.25, KHÔNG trừ Trừ vơi
-        assertThat(out.get(0).tonTt()).isEqualByComparingTo("50");
-        // Tổng tấn (QA) = Trọng tải TT (12.5 × 1.25 = 15.625) × 8 chuyến − Trừ vơi (tấn) (trống = 0) khi KL qua cân ≠ 0
-        assertThat(out.get(0).loadTt()).isEqualByComparingTo("15.625");
-        assertThat(out.get(0).totalTonQa()).isEqualByComparingTo("125");
-        List<DeptDeriveResult> withDeduction = service.derive(List.of(
-                new DeptDeriveItem(LocalDate.of(2026, 12, 10), "THAN-A", "473", null, null, 8, null, new BigDecimal("50"), new BigDecimal("5"), null, null)));
-        assertThat(withDeduction.get(0).totalTonQa()).isEqualByComparingTo("120");
+                new DeptDeriveItem(d, "DAT-A", "473", null, null, 8, new BigDecimal("3"), new BigDecimal("50"), new BigDecimal("9"), new BigDecimal("77"), null),
+                new DeptDeriveItem(d, "DAT-A", "473", null, null, 8, new BigDecimal("3"), null, null, new BigDecimal("77"), DeptDeriveItem.MODE_THAN_SX)));
+        for (DeptDeriveResult r : out) {
+            assertThat(r.totalM3()).isEqualByComparingTo("97");
+            assertThat(r.totalTonQa()).isNull(); // hàng Đất → Tổng tấn để trống
+        }
+        assertThat(out.get(1).loadTt()).isNull(); // tab Than SX không có Trọng tải TT / Tấn (TT)
+        assertThat(out.get(1).tonTt()).isNull();
     }
 
     @Test
-    void thanSxTabFormulas() {
+    void deductionSentToTransportFormulaIsM3ForEarthAndTonForCoal() {
         Device truck = withId(new Device(), 1L);
-        CargoType cargo = withId(new CargoType(), 2L);
+        CargoType earth = withId(new CargoType(), 2L);
+        CargoType coal = withId(new CargoType(), 3L);
+        com.ecotel.thong_ke_cao_son.model.AcceptanceProduct dat = new com.ecotel.thong_ke_cao_son.model.AcceptanceProduct();
+        dat.setName("Dat_SX");
+        earth.setAcceptanceProduct(dat);
+        com.ecotel.thong_ke_cao_son.model.AcceptanceProduct than = new com.ecotel.thong_ke_cao_son.model.AcceptanceProduct();
+        than.setName("Than_SX");
+        coal.setAcceptanceProduct(than);
         when(devices.findByCode("473")).thenReturn(Optional.of(truck));
-        when(cargos.findByCode("THAN-A")).thenReturn(Optional.of(cargo));
-        ExcavationTripMetrics m = new ExcavationTripMetrics();
-        m.setModel(new BigDecimal("12.3456"));
-        when(metrics.compute(any(ExcavationTripMetricsService.Input.class), any(ExcavationTripMetricsService.Cache.class))).thenReturn(m);
-        DensityParameter dp = new DensityParameter();
-        dp.setDensityWet(new BigDecimal("1.2345"));
-        when(density.findEffective(eq(2L), eq(null), eq(LocalDate.of(2026, 12, 10)))).thenReturn(Optional.of(dp));
+        when(cargos.findByCode("DAT-A")).thenReturn(Optional.of(earth));
+        when(cargos.findByCode("THAN-A")).thenReturn(Optional.of(coal));
+        when(metrics.compute(any(ExcavationTripMetricsService.Input.class), any(ExcavationTripMetricsService.Cache.class))).thenReturn(new ExcavationTripMetrics());
         LocalDate d = LocalDate.of(2026, 12, 10);
-        String mode = DeptDeriveItem.MODE_THAN_SX;
-        List<DeptDeriveResult> out = service.derive(List.of(
-                // Số cân ≠ 0 → Tổng tấn (QA) = Số cân; m3 vẫn = Mô hình × chuyến − Trừ vơi (m3)
-                new DeptDeriveItem(d, "THAN-A", "473", null, null, 10, new BigDecimal("2"), null, null, new BigDecimal("77.7777"), mode),
-                // Số cân = 0, Trừ vơi (tấn) = 0: (12.3456 × 1.2345 = 15.2405…→15.241) × 10
-                new DeptDeriveItem(d, "THAN-A", "473", null, null, 10, null, null, BigDecimal.ZERO, BigDecimal.ZERO, mode),
-                // Số cân trống, có Trừ vơi (tấn): 15.241 × 10 − 4
-                new DeptDeriveItem(d, "THAN-A", "473", null, null, 10, null, null, new BigDecimal("4"), null, mode)));
-        assertThat(out.get(0).totalTonQa()).isEqualByComparingTo("77.778");
-        assertThat(out.get(0).totalM3()).isEqualByComparingTo("121.456"); // 123.456 − 2
-        assertThat(out.get(1).totalTonQa()).isEqualByComparingTo("152.410"); // 15.241 × 10 (làm tròn 3 chữ số TRƯỚC khi nhân chuyến)
-        assertThat(out.get(1).totalM3()).isEqualByComparingTo("123.456");
-        assertThat(out.get(2).totalTonQa()).isEqualByComparingTo("148.410");
-        assertThat(out.get(0).tonTt()).isNull(); // tab này không có Tấn (TT) / Trọng tải TT
-        assertThat(out.get(0).loadTt()).isNull();
+        service.derive(List.of(new DeptDeriveItem(d, "DAT-A", "473", null, null, 8, new BigDecimal("3"), null, new BigDecimal("9"), null, null)));
+        assertThat(captureInput().deduction()).isEqualByComparingTo("3"); // Đất: Trừ vơi (m3)
+        org.mockito.Mockito.clearInvocations(metrics);
+        service.derive(List.of(new DeptDeriveItem(d, "THAN-A", "473", null, null, 8, new BigDecimal("3"), null, new BigDecimal("9"), null, null)));
+        assertThat(captureInput().deduction()).isEqualByComparingTo("9"); // Than: Trừ vơi (tấn)
     }
 
     @Test
