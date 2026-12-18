@@ -29,6 +29,8 @@ import {
   TK_ENTRY_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
+  TK_REPORT_ITEMS,
+  TK_REPORT_MENU_LABEL,
   TkMenuItem,
   tkPageRoute,
 } from "./thongkeMenu";
@@ -64,14 +66,18 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   const [open, setOpen] = useState(false);
   const [entryAnchor, setEntryAnchor] = useState<null | HTMLElement>(null);
   const [entryOpen, setEntryOpen] = useState(false);
+  const [reportAnchor, setReportAnchor] = useState<null | HTMLElement>(null);
+  const [reportOpen, setReportOpen] = useState(false);
 
   // chỉ hiện các mục người dùng có quyền Xem (đã cấu hình quyền mới) hoặc theo vai trò cũ (chưa cấu hình)
   const before = TK_NAV_BEFORE_CATALOG.filter((i) => canSeeTkItem(user, i));
   const after = TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i));
   // 2026-12-09 (chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng")
   const entry = TK_ENTRY_ITEMS.filter((i) => canSeeTkItem(user, i));
+  // 2026-12-19 (chủ dự án: "Thẻ kho than ở phần Báo cáo nhé"): menu Báo cáo = Đầu báo cáo + Thẻ kho than
+  const report = TK_REPORT_ITEMS.filter((i) => canSeeTkItem(user, i));
   const groups = buildMergedCatalog(user);
-  if (before.length === 0 && after.length === 0 && entry.length === 0 && groups.length === 0) return null;
+  if (before.length === 0 && after.length === 0 && entry.length === 0 && report.length === 0 && groups.length === 0) return null;
 
   const go = (path: string) => {
     navigate(path);
@@ -82,6 +88,7 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   const catalogActive = groups.some((g) => g.items.some((i) => onPath(i.path)));
   const entryPath = (i: TkMenuItem) => i.route ?? tkPageRoute(i.to);
   const entryActive = entry.some((i) => onPath(entryPath(i)));
+  const reportActive = report.some((i) => onPath(entryPath(i)));
   // Nút thu gọn hơn cho thanh menu dài (nhiều mục hơn bản gốc của Điều phối).
   const compact = (active: boolean) => ({
     ...(navBtnSx ? navBtnSx(active) : {}),
@@ -162,6 +169,24 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
           </>
         )}
         {after.map(drawerTop)}
+        {report.length > 0 && (
+          <>
+            <ListItem button onClick={() => setReportOpen((v) => !v)}>
+              <ListItemIcon sx={{ color: "primary.main" }}>
+                <Calculator size={20} />
+              </ListItemIcon>
+              <ListItemText primary={TK_REPORT_MENU_LABEL} />
+              {reportOpen ? <ExpandLess /> : <ExpandMore />}
+            </ListItem>
+            <Collapse in={reportOpen} timeout="auto" unmountOnExit>
+              {report.map((i) => (
+                <ListItem button key={i.to} sx={{ pl: 6 }} selected={onPath(entryPath(i))} onClick={() => go(entryPath(i))}>
+                  <ListItemText primary={i.text} />
+                </ListItem>
+              ))}
+            </Collapse>
+          </>
+        )}
       </>
     );
   }
@@ -224,6 +249,33 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
         </>
       )}
       {after.map(topButton)}
+      {report.length > 0 && (
+        <>
+          <Button
+            color="inherit"
+            startIcon={<Calculator size={20} />}
+            endIcon={<ExpandMore />}
+            sx={compact(reportActive)}
+            onClick={(e) => setReportAnchor(e.currentTarget)}
+          >
+            {TK_REPORT_MENU_LABEL}
+          </Button>
+          <Menu anchorEl={reportAnchor} open={Boolean(reportAnchor)} onClose={() => setReportAnchor(null)} PaperProps={{ sx: { minWidth: 220 } }}>
+            {report.map((i) => (
+              <MenuItem
+                key={i.to}
+                selected={onPath(entryPath(i))}
+                onClick={() => {
+                  setReportAnchor(null);
+                  go(entryPath(i));
+                }}
+              >
+                {i.text}
+              </MenuItem>
+            ))}
+          </Menu>
+        </>
+      )}
     </>
   );
 };

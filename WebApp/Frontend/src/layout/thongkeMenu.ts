@@ -51,7 +51,8 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
   { text: "Nhập liệu Sàng tuyển tiêu thụ", to: "/nhap-lieu/sang-tuyen-tieu-thu", module: "tk-entry-screening" },
   { text: "Nhập liệu Công trường Khoan", to: "/nhap-lieu/khoan", module: "tk-entry-drilling" },
   { text: "Nhập liệu Cơ khí cầu đường", to: "/nhap-lieu/co-khi-cau-duong", module: "tk-entry-mechanical" },
-  { text: "Nhập liệu Thẻ kho than", to: "/nhap-lieu/the-kho", module: "tk-entry-inventory" },
+  // 2026-12-19 (chủ dự án: "Thẻ kho than ở phần Báo cáo nhé"): Thẻ kho than nằm trong menu Báo cáo — xem TK_REPORT_ITEMS
+  { text: "Thẻ kho than", to: "/nhap-lieu/the-kho", module: "tk-entry-inventory" },
   // "Định mức nhiên liệu" và "Áp Trắc địa" nay nằm TRONG menu Danh mục (nhóm Thiết bị / Số Trắc địa) — chủ dự án chốt 2026-11-09.
   { text: "Đối chiếu", to: "/nhap-lieu/doi-chieu", module: "tk-reconciliation" },
   // Trang 2 tab (Sản lượng thống kê | Báo chuyến) — xem pages/thongke/OutputStats.tsx
@@ -63,7 +64,7 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
     anyModule: ["tk-stat-report", "tk-trip-report"],
   },
   // 2026-12-11 (chủ dự án: "Tạo menu Báo cáo cho tôi, để tôi tạo các đầu báo cáo")
-  { text: "Báo cáo", to: "/bao-cao/dau-bao-cao", module: "tk-report-heads" },
+  { text: "Đầu báo cáo", to: "/bao-cao/dau-bao-cao", module: "tk-report-heads" },
 ];
 
 // Nhóm "Danh mục" của Thống kê — danh mục gốc dùng chung, Điều phối chỉ giữ bản sao chỉ-đọc.
@@ -178,7 +179,14 @@ export const TK_NAV_BEFORE_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => ["
 /** Tên menu gom các màn Nhập liệu (2026-12-09, chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng"). */
 export const TK_ENTRY_MENU_LABEL = "Nhập liệu sản lượng";
 /** Các màn Nhập liệu nằm trong menu "Nhập liệu sản lượng" (đứng sau Dashboard, trước Danh mục). */
-export const TK_ENTRY_ITEMS: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => i.to.startsWith("/nhap-lieu/") && i.module.startsWith("tk-entry-"));
+export const TK_ENTRY_ITEMS: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => i.to.startsWith("/nhap-lieu/") && i.module.startsWith("tk-entry-") && i.module !== "tk-entry-inventory");
+
+/** Tên menu Báo cáo (2026-12-19): gom "Đầu báo cáo" và "Thẻ kho than". */
+export const TK_REPORT_MENU_LABEL = "Báo cáo";
+export const TK_REPORT_ITEMS: TkMenuItem[] = [
+  ...TK_TOP_ITEMS.filter((i) => i.module === "tk-report-heads"),
+  ...TK_TOP_ITEMS.filter((i) => i.module === "tk-entry-inventory"),
+];
 // "Thống kê sản lượng" đứng ngoài thanh menu, mở trang có 2 tab: "Sản lượng thống kê" (báo cáo thống kê) và
 // "Báo chuyến" (xem pages/thongke/OutputStats.tsx).
 export const TK_OUTPUT_ROUTE = "/thong-ke-san-luong";
@@ -188,7 +196,7 @@ export const TK_OUTPUT_TABS = [
 ] as const;
 export const TK_REPORT_MODULE = "tk-stat-report";
 /** Mục Thống kê đứng SAU menu Danh mục. */
-export const TK_NAV_AFTER_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => !TK_NAV_BEFORE_CATALOG.includes(i) && !TK_ENTRY_ITEMS.includes(i));
+export const TK_NAV_AFTER_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => !TK_NAV_BEFORE_CATALOG.includes(i) && !TK_ENTRY_ITEMS.includes(i) && !TK_REPORT_ITEMS.includes(i));
 
 export interface MergedCatalogItem {
   text: string;
@@ -269,7 +277,7 @@ export const canSeeTkItem = (user: any, item: TkMenuItem) =>
  * trên menu, không có thì mục Danh mục đầu tiên, cuối cùng là Thông báo (ai cũng mở được).
  */
 export function firstMenuPath(user: any): string {
-  const tk = [...TK_NAV_BEFORE_CATALOG, ...TK_ENTRY_ITEMS, ...TK_NAV_AFTER_CATALOG].find((i) => canSeeTkItem(user, i));
+  const tk = [...TK_NAV_BEFORE_CATALOG, ...TK_ENTRY_ITEMS, ...TK_NAV_AFTER_CATALOG, ...TK_REPORT_ITEMS].find((i) => canSeeTkItem(user, i));
   if (tk) return tk.route ?? tkPageRoute(tk.to);
   return buildMergedCatalog(user)[0]?.items[0]?.path ?? "/notifications";
 }

@@ -10,6 +10,8 @@ import {
   TK_CATALOG_GROUPS,
   TK_ENTRY_ITEMS,
   TK_ENTRY_MENU_LABEL,
+  TK_REPORT_ITEMS,
+  TK_REPORT_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
   TK_TOP_ITEMS,
@@ -73,10 +75,13 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     // 2026-12-09: các màn Nhập liệu gom vào MỘT menu "Nhập liệu sản lượng"
     expect(TK_ENTRY_MENU_LABEL).toBe("Nhập liệu sản lượng");
     expect(TK_ENTRY_ITEMS.map((i) => i.text)).toEqual([
-      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường", "Nhập liệu Thẻ kho than",
+      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
-    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng", "Báo cáo"]);
+    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
+    // 2026-12-19: menu Báo cáo = Đầu báo cáo + Thẻ kho than
+    expect(TK_REPORT_MENU_LABEL).toBe("Báo cáo");
+    expect(TK_REPORT_ITEMS.map((i) => i.text)).toEqual(["Đầu báo cáo", "Thẻ kho than"]);
   });
 
   test("bố cục nhóm/thứ tự chốt 2026-11-09: 6 nhóm theo thứ tự, không còn nhóm tạm gom", () => {

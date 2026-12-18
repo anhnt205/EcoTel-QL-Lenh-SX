@@ -30,7 +30,6 @@ const MODULES = [
   m("tk-entry-screening", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu sản lượng", ADM_DISP, ["entry-sang-tuyen"]),
   m("tk-entry-drilling", "Nhập liệu Công trường Khoan", "Nhập liệu sản lượng", ADM_DISP, ["entry-khoan"]),
   m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", "Nhập liệu sản lượng", ADM_DISP, ["entry-co-khi"]),
-  m("tk-entry-inventory", "Nhập liệu Thẻ kho than", "Nhập liệu sản lượng", ADM_DISP, ["entry-the-kho"]),
 
   // --- Danh mục › Loại hàng ---
   m("tk-cargo-types", "Chủng loại hàng", "Danh mục › Loại hàng", ADM_DISP, ["cargo-types"]),
@@ -104,6 +103,7 @@ const MODULES = [
 
   // --- Báo cáo ---
   m("tk-report-heads", "Báo cáo (menu Báo cáo: xem, lập, lưu các báo cáo)", "Báo cáo", ADM_DISP, ["report-heads"]),
+  m("tk-entry-inventory", "Thẻ kho than", "Báo cáo", ADM_DISP, ["entry-the-kho"]),
   m("reports", "Tổng hợp báo cáo", "Báo cáo", ADM_DISP),
 
   // --- Hệ thống ---

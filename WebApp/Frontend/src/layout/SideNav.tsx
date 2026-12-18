@@ -48,6 +48,8 @@ import {
   buildMergedCatalog,
   canSeeTkItem,
   TK_ENTRY_ITEMS,
+  TK_REPORT_ITEMS,
+  TK_REPORT_MENU_LABEL,
   TK_ENTRY_MENU_LABEL,
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
@@ -148,6 +150,16 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
     });
   }
   TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i)).forEach((i) => entries.push(tkLeaf(i)));
+  // 2026-12-19 (chủ dự án: "Thẻ kho than ở phần Báo cáo nhé"): menu Báo cáo gồm Đầu báo cáo + Thẻ kho than
+  const reportItems = TK_REPORT_ITEMS.filter((i) => canSeeTkItem(user, i));
+  if (reportItems.length > 0) {
+    entries.push({
+      key: "tk-report",
+      text: TK_REPORT_MENU_LABEL,
+      icon: <ChartNoAxesCombined size={ICON} />,
+      sections: [{ label: "", items: reportItems.map((i) => ({ text: i.text, path: i.route ?? tkPageRoute(i.to) })) }],
+    });
+  }
   if (SHOW_REPORTS_PAGE && allowModule(user, "reports", [RoleEnum.ADMIN, RoleEnum.MANAGER, RoleEnum.DISPATCHER]))
     entries.push({ key: "/reports", text: "Báo cáo", icon: <ChartNoAxesCombined size={ICON} />, path: "/reports" });
   if (SHOW_THONGKE_LINK)

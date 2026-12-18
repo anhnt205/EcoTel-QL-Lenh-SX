@@ -32,6 +32,9 @@ import { ROUTES } from "@/constants/routes";
 import { CATALOG_MENU } from "./catalog-menu";
 import ReportHeadMenuItems from "./ReportHeadMenuItems";
 import { ENTRY_CONFIGS } from "@/modules/deptentry/entryConfigs";
+
+/** Màn nhập liệu phân xưởng hiện trong menu "Nhập liệu phân xưởng" (2026-12-19: Thẻ kho than chuyển sang menu Báo cáo; Nhiên liệu máy xúc đã gộp vào Khai thác). */
+const WORKSHOP_ENTRY_CONFIGS = ENTRY_CONFIGS.filter((c) => c.slug !== "the-kho" && c.slug !== "nhien-lieu");
 import { useRoleStore, ROLE_DETAILS } from "@/stores/useRoleStore";
 import type { RoleType } from "@/modules/dataentry/types/thong-ke";
 
@@ -137,13 +140,13 @@ export function Header() {
 
           {/* Nhập liệu phân xưởng ∨ — Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường (2026-12-09; danh sách theo ENTRY_CONFIGS) */}
           <DropdownMenu>
-            <DropdownMenuTrigger className={dropdownTriggerClass(ENTRY_CONFIGS.some((c) => pathname.startsWith(c.route)))}>
+            <DropdownMenuTrigger className={dropdownTriggerClass(WORKSHOP_ENTRY_CONFIGS.some((c) => pathname.startsWith(c.route)))}>
               <ClipboardList className="h-4 w-4 mr-0.5" />
               Nhập liệu phân xưởng
               <ChevronDown className="h-3.5 w-3.5 opacity-80" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64 p-1 bg-white text-gray-800 shadow-xl border border-gray-200 rounded-lg">
-              {ENTRY_CONFIGS.map((c) => (
+              {WORKSHOP_ENTRY_CONFIGS.map((c) => (
                 <DropdownMenuItem asChild key={c.slug}>
                   <NavLink to={c.route} className="flex items-center gap-2 px-2.5 py-2 text-sm rounded hover:bg-blue-50 cursor-pointer">
                     {c.name}
@@ -255,12 +258,17 @@ export function Header() {
 
           {/* Báo cáo ∨ — các đầu báo cáo người dùng tự tạo (2026-12-11) */}
           <DropdownMenu>
-            <DropdownMenuTrigger className={dropdownTriggerClass(pathname.startsWith(ROUTES.BAO_CAO.DAU_BAO_CAO))}>
+            <DropdownMenuTrigger className={dropdownTriggerClass(pathname.startsWith(ROUTES.BAO_CAO.DAU_BAO_CAO) || pathname.startsWith(ROUTES.DATA_ENTRY.THE_KHO))}>
               <ClipboardList className="h-4 w-4 mr-0.5 text-blue-200" />
               Báo cáo
               <ChevronDown className="h-3.5 w-3.5 opacity-80" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-72 p-1 bg-white text-gray-800 shadow-xl border border-gray-200 rounded-lg max-h-[70vh] overflow-y-auto">
+              <DropdownMenuItem asChild>
+                <NavLink to={ROUTES.DATA_ENTRY.THE_KHO} className="flex items-center gap-2 px-2.5 py-2 text-sm rounded hover:bg-blue-50 cursor-pointer">
+                  Thẻ kho than
+                </NavLink>
+              </DropdownMenuItem>
               <ReportHeadMenuItems itemClass="flex items-center gap-2 px-2.5 py-2 text-sm rounded hover:bg-blue-50 cursor-pointer" />
             </DropdownMenuContent>
           </DropdownMenu>
@@ -331,7 +339,7 @@ export function Header() {
                   tải
                 </NavLink>
               </DropdownMenuItem>
-              {ENTRY_CONFIGS.map((c) => (
+              {WORKSHOP_ENTRY_CONFIGS.map((c) => (
                 <DropdownMenuItem asChild key={c.slug}>
                   <NavLink to={c.route} className="flex items-center gap-2 px-2 py-2 text-sm font-medium">
                     <ClipboardList className="h-4 w-4 text-sky-600" /> Nhập liệu {c.name}
@@ -360,6 +368,11 @@ export function Header() {
               <DropdownMenuLabel className="text-[10px] font-bold uppercase text-zinc-400 px-2 py-0.5">
                 Báo cáo
               </DropdownMenuLabel>
+              <DropdownMenuItem asChild>
+                <NavLink to={ROUTES.DATA_ENTRY.THE_KHO} className="flex items-center gap-2 px-2 py-2 text-sm font-medium">
+                  Thẻ kho than
+                </NavLink>
+              </DropdownMenuItem>
               <ReportHeadMenuItems itemClass="flex items-center gap-2 px-2 py-2 text-sm font-medium" />
 
               <DropdownMenuSeparator className="my-1 border-t border-zinc-100" />
