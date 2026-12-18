@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDraftResume } from "@/lib/useDraft";
 import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
@@ -21,7 +21,7 @@ import {
 import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftStore";
 import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.tsx";
 import { MiningTripsDataTable } from "@/modules/dataentry/components/MiningTripsDataTable";
-import { MiningFuelPanel } from "@/modules/dataentry/components/MiningFuelPanel";
+import { MiningFuelPanel, type MiningFuelPanelHandle } from "@/modules/dataentry/components/MiningFuelPanel";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
 import { EntryActionBar } from "@/modules/dataentry/components/EntryActionBar";
 import { EntryTabs, useEntryTab } from "@/modules/dataentry/quickproduction/EntryTabs";
@@ -258,6 +258,8 @@ export const MiningEntryPage: React.FC = () => {
       .filter((r) => !kw || `${r.mineCode} ${r.excavatorManagementUnit ?? ""}`.toLowerCase().includes(kw));
   }, [fuelQuery.data, searchKeyword]);
   const [fuelEntryOpen, setFuelEntryOpen] = useState(false);
+  const fuelPanelRef = useRef<MiningFuelPanelHandle>(null);
+  const [fuelSelCount, setFuelSelCount] = useState(0);
 
   // ── Common Entry Page Logic Hook
   const {
@@ -312,6 +314,25 @@ export const MiningEntryPage: React.FC = () => {
   // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 
   // ════════════════════════════════════════════════════════════════════════
+  // Chỉnh sửa / Xóa của bộ nút chung: tác động lên bảng đang chọn dòng (chọn ở cả hai bảng → bắt chọn một bảng cho khỏi nhầm)
+  const sharedTarget = (verb: string): "trips" | "fuel" | null => {
+    if (selectedCount > 0 && fuelSelCount > 0) {
+      toast.error(`Đang chọn dòng ở cả hai bảng — chỉ chọn dòng ở một bảng rồi mới ${verb}.`);
+      return null;
+    }
+    return fuelSelCount > 0 ? "fuel" : "trips"; // không chọn gì: để bảng báo chuyến báo "chưa chọn dòng" như cũ
+  };
+  const handleEditShared = () => {
+    const t = sharedTarget("chỉnh sửa");
+    if (t === "fuel") fuelPanelRef.current?.edit();
+    else if (t === "trips") handleEditSelected();
+  };
+  const handleDeleteShared = () => {
+    const t = sharedTarget("xóa");
+    if (t === "fuel") fuelPanelRef.current?.remove();
+    else if (t === "trips") handleDeleteSelected();
+  };
+
   return (
     <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
       {/* ══ TOP HEADER BAR ═══════════════════════════════════════════════ */}
@@ -493,6 +514,29 @@ export const MiningEntryPage: React.FC = () => {
         </div>
       </div>
 
+      {/* ══ NÚT CHỨC NĂNG CHUNG (2026-12-19): Thêm mới / Tải lên / Tải xuống chọn bảng; Chỉnh sửa / Xóa theo bảng đang chọn dòng ══ */}
+      <EntryActionBar
+        addActions={[
+          { label: "Thêm mới báo chuyến", onClick: handleAddNew },
+          { label: "Thêm mới báo nhiên liệu", onClick: () => setFuelEntryOpen(true) },
+        ]}
+        uploadActions={[
+          { label: "Tải lên báo chuyến (Excel)", onClick: excel.triggerUpload },
+          { label: "Tải lên báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.openUpload() },
+        ]}
+        exportActions={[
+          { label: "Tải xuống báo chuyến (Excel)", onClick: excel.handleExportData },
+          { label: "Tải xuống báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.download() },
+        ]}
+        onEdit={handleEditShared}
+        onDelete={handleDeleteShared}
+        selectedCount={selectedCount + fuelSelCount}
+        isImporting={excel.isImporting}
+        isExporting={excel.isExporting}
+        lockedReason={selectedCount > 0 && fuelSelCount === 0 ? lockedReasonFor(selectedTripRows, tripSelection.selectedIds) : undefined}
+        fileInputs={<input type="file" ref={excel.fileInputRef} accept=".xlsx,.xls" onChange={excel.handleDirectFileUpload} className="hidden" />}
+      />
+
       {/* ══ BẢNG: BẢNG BÁO CHUYẾN ══════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
         {/* Table Title */}
@@ -500,19 +544,6 @@ export const MiningEntryPage: React.FC = () => {
           <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span>BẢNG BÁO CHUYẾN</span>
         </div>
-
-        <EntryActionBar
-          onAddNew={handleAddNew}
-          onEdit={handleEditSelected}
-          onDelete={handleDeleteSelected}
-          onUpload={excel.triggerUpload}
-          onExport={excel.handleExportData}
-          selectedCount={selectedCount}
-          isImporting={excel.isImporting}
-          isExporting={excel.isExporting}
-          lockedReason={lockedReasonFor(selectedTripRows, tripSelection.selectedIds)}
-          fileInput={<input type="file" ref={excel.fileInputRef} accept=".xlsx,.xls" onChange={excel.handleDirectFileUpload} className="hidden" />}
-        />
 
         {/* Table 1 Content using TanStack DataTable */}
         <MiningTripsDataTable
@@ -529,6 +560,8 @@ export const MiningEntryPage: React.FC = () => {
 
       {/* ══ BẢNG: BẢNG BÁO NHIÊN LIỆU máy xúc (hiện lại 2026-12-15; đã bỏ 2026-12-04 rồi bật lại theo yêu cầu) ═════════════ */}
       <MiningFuelPanel
+        ref={fuelPanelRef}
+        onSelectedCountChange={setFuelSelCount}
         rows={fuelRows}
         total={fuelQuery.data?.totalElements ?? 0}
         pageSize={FUEL_PAGE}

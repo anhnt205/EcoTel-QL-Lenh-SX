@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Fuel } from "lucide-react";
 import { toast } from "sonner";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
@@ -7,14 +7,11 @@ import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { useRowSelection } from "@/modules/dataentry/hooks/useRowSelection";
 import { clearExcavationFuel, saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
-import { EntryActionBar } from "@/modules/dataentry/components/EntryActionBar";
 import { MiningFuelDataTable } from "@/modules/dataentry/components/MiningFuelDataTable";
 import { MiningFuelEntryModal, type FuelFormInit } from "@/modules/dataentry/components/MiningFuelEntryModal";
-
 /**
- * BẢNG BÁO NHIÊN LIỆU MÁY XÚC với bộ nút RIÊNG (2026-12-18, chủ dự án: "bảng Nhiên liệu bạn để các nút tính năng riêng cho tôi,
- * không dùng chung báo chuyến"; "2 bảng do 2 đối tượng khác nhau nhập"): Thêm mới / Chỉnh sửa / Xóa / Tải lên / Tải xuống chỉ tác động
- * lên dòng NHIÊN LIỆU — chọn dòng ở bảng này không ảnh hưởng nút của bảng báo chuyến và ngược lại.
+ * BẢNG BÁO NHIÊN LIỆU (2026-12-19). Nút chức năng nằm ở bộ nút CHUNG của trang (EntryActionBar); bảng này chỉ lộ `MiningFuelPanelHandle`
+ * cho bộ nút đó. Chỉnh sửa / Xóa / Tải lên / Tải xuống ở đây chỉ tác động lên dòng NHIÊN LIỆU ("2 bảng do 2 đối tượng khác nhau nhập").
  */
 const HEADERS = ["Năm", "Tháng", "Ngày", "Ca", "Máy xúc", "ĐVQL máy", "NL tồn đầu (lít)", "NL lĩnh (lít)", "NL tồn cuối (lít)", "NL sử dụng (lít)", "Người nhập"];
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -25,21 +22,32 @@ const numOrNull = (v: unknown): number | null | "bad" => {
   return Number.isFinite(n) ? n : "bad";
 };
 
-export const MiningFuelPanel: React.FC<{
+/** Các việc của bảng nhiên liệu, để bộ nút chung của trang gọi (Chỉnh sửa / Xóa / Tải lên / Tải xuống). */
+export type MiningFuelPanelHandle = {
+  edit: () => void;
+  remove: () => void;
+  openUpload: () => void;
+  download: () => void;
+};
+
+export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
   rows: MiningRecord[];
   total: number;
   pageSize: number;
   onChanged: () => void;
   addOpen: boolean;
   setAddOpen: (open: boolean) => void;
-}> = ({ rows, total, pageSize, onChanged, addOpen, setAddOpen }) => {
+  /** số dòng đang chọn ở bảng này (cho nút Xóa (n) chung) */
+  onSelectedCountChange?: (n: number) => void;
+}>(({ rows, total, pageSize, onChanged, addOpen, setAddOpen, onSelectedCountChange }, ref) => {
   const md = useMasterData();
   const selection = useRowSelection(rows);
   const [editInit, setEditInit] = useState<FuelFormInit[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const selected = rows.filter((r) => r.id != null && selection.selectedIds.has(String(r.id)));
   const n = selected.length;
+  useEffect(() => { onSelectedCountChange?.(n); }, [n, onSelectedCountChange]);
 
   const shiftValueOf = (label: string) => md.shiftOptions.find((o) => o.label === label || o.value === label)?.value ?? label;
   const toInit = (r: MiningRecord): FuelFormInit => ({
@@ -89,6 +97,13 @@ export const MiningFuelPanel: React.FC<{
   };
 
   /** Tải lên: cột Năm/Tháng/Ngày/Ca/Máy xúc + NL tồn đầu/lĩnh/cuối (cột ĐVQL máy, NL sử dụng, Người nhập bỏ qua). */
+  useImperativeHandle(ref, () => ({
+    edit: () => handleEdit(),
+    remove: () => void handleDelete(),
+    openUpload: () => fileRef.current?.click(),
+    download: () => void handleDownload(),
+  }));
+
   const handleUpload = async (file: File) => {
     setBusy(true);
     try {
@@ -144,26 +159,15 @@ export const MiningFuelPanel: React.FC<{
         <Fuel className="w-4 h-4 text-blue-600 dark:text-blue-400" />
         <span>BẢNG BÁO NHIÊN LIỆU</span>
       </div>
-      <EntryActionBar
-        onAddNew={() => setAddOpen(true)}
-        onEdit={handleEdit}
-        onDelete={() => void handleDelete()}
-        onUpload={() => fileRef.current?.click()}
-        onExport={() => void handleDownload()}
-        selectedCount={n}
-        busy={busy}
-        fileInput={
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleUpload(f);
-            }}
-          />
-        }
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".xlsx,.xls"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleUpload(f);
+        }}
       />
       {total > pageSize && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
@@ -190,4 +194,5 @@ export const MiningFuelPanel: React.FC<{
       />
     </div>
   );
-};
+});
+MiningFuelPanel.displayName = "MiningFuelPanel";
