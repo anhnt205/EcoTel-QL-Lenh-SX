@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Loader2 } from "lucide-react";
-import { DatePickerString } from "@/components/common/DatePickerString";
+import { MonthPickerString } from "@/components/common/MonthPickerString";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { CO_KHI_CONFIG } from "./entryConfigs";
 import { entriesBetween } from "./deptEntryService";
 import { useDeptLookups } from "./deptSources";
 import { calcMachine, loadMonth, sumDays } from "./coKhiMonth";
+import { MachineCombobox } from "./MachineCombobox";
 import { DUY_TU_KEY, GROUPS, compareMachines, groupName } from "./coKhiLogic";
 
 /**
@@ -33,8 +34,7 @@ const addN = (a: number | null, b: number | null) => (a === null ? b : b === nul
 export const CoKhiProductionView: React.FC = () => {
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}`);
-  const [term, setTerm] = useState("");
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [year, month] = ym.split("-").map(Number);
   const days = new Date(year || now.getFullYear(), month || 1, 0).getDate();
   const { ctx } = useDeptLookups(CO_KHI_CONFIG);
@@ -52,9 +52,7 @@ export const CoKhiProductionView: React.FC = () => {
     if (!q.data) return null;
     const loaded = loadMonth(ym, days, q.data);
     const roster = (ctx.opts.machine ?? []).map((o) => o.value);
-    const fold = (s: string) => s.normalize("NFD").replace(/[0300-036f]/g, "").replace(/đ/gi, "d").toLowerCase();
-    const t = fold(term.trim());
-    const machines = [...new Set([...roster, ...Object.keys(loaded.cells)])].filter((m) => !t || fold(m).includes(t)).sort(compareMachines);
+    const machines = [...new Set([...roster, ...Object.keys(loaded.cells)])].filter((m) => !picked.length || picked.includes(m)).sort(compareMachines);
     const lines: Line[] = machines.map((m) => {
       const calc = calcMachine(m, days, loaded.cells[m] ?? {}, loaded.prior[m], loaded.jobs);
       const s = sumDays(calc);
@@ -84,10 +82,10 @@ export const CoKhiProductionView: React.FC = () => {
       vals: Object.fromEntries([...loaded.jobs.map((j) => j.key), DUY_TU_KEY].map((k) => [k, list.reduce<number | null>((n, l) => addN(n, l.vals[k] ?? null), null)])),
     });
     const groups = [...GROUPS, "Máy khác"]
-      .map((g) => ({ title: g, lines: lines.filter((l) => groupName(l.machine) === g && (!hideEmpty || l.shifts > 0 || (l.hours ?? 0) > 0)) }))
+      .map((g) => ({ title: g, lines: lines.filter((l) => groupName(l.machine) === g) }))
       .filter((g) => g.lines.length);
     return { unitCols, work, groups, total: sumOf(lines), sumOf, hasData: lines.some((l) => l.shifts > 0 || (l.hours ?? 0) > 0) };
-  }, [q.data, ctx.opts.machine, ym, days, term, hideEmpty]);
+  }, [q.data, ctx.opts.machine, ym, days, picked]);
 
   const exportExcel = () => {
     if (!view) return;
@@ -114,8 +112,8 @@ export const CoKhiProductionView: React.FC = () => {
     return downloadPlainWorkbook(`co-khi-san-luong-thang-${ym}.xlsx`, [{ name: `Tháng ${month}-${year}`, headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2 }]);
   };
 
-  const bd = "border-r border-b border-gray-300 dark:border-gray-700";
-  const th = `${bd} px-2 py-1.5 text-center align-middle`;
+  const bd = "border-r border-b border-gray-100 dark:border-gray-800/60";
+  const th = "border-r border-blue-400/60 px-2 py-2 text-center align-middle"; // tiêu đề xanh như bảng Sản lượng Khai thác
 
   const cells = (l: Line, strong = false) => (
     <>
@@ -136,52 +134,38 @@ export const CoKhiProductionView: React.FC = () => {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3 text-xs">
         <label className="flex flex-col gap-1 font-medium text-gray-700 dark:text-gray-300">
-          Tháng
-          <DatePickerString value={`${ym}-01`} onChange={(v) => v && setYm(v.slice(0, 7))} className="w-36" />
+          Thời gian
+          <MonthPickerString value={ym} onChange={setYm} className="w-40" />
         </label>
-        <label className="flex flex-col gap-1 font-medium text-gray-700 dark:text-gray-300">
-          Tìm máy
-          <input
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="Gõ tên / số máy…"
-            className="h-9 w-48 rounded-md border border-gray-300 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
-          />
-        </label>
-        <label className="flex h-9 items-center gap-1.5 font-medium text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-3.5 w-3.5 accent-blue-600" />
-          Chỉ máy đã có số liệu
-        </label>
+        <MachineCombobox options={(ctx.opts.machine ?? []).map((o) => o.value)} value={picked} onChange={setPicked} />
         <button
           type="button"
           onClick={() => void exportExcel()}
           disabled={!view?.hasData}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-xs font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-gray-700"
+          className="inline-flex h-9 items-center gap-1 rounded-md border border-blue-200 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:bg-gray-900"
         >
           <Download className="h-3.5 w-3.5" />
           Tải xuống (Excel)
         </button>
       </div>
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-2 text-center text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
+        <h2 className="mb-3 text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
           BẢNG TỔNG HỢP GIỜ HOẠT ĐỘNG THÁNG {month} NĂM {year}
         </h2>
         {q.isLoading || !view ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
             <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…
           </div>
-        ) : !view.hasData ? (
-          <div className="py-10 text-center text-sm text-gray-500">Tháng {month}/{year} chưa có số liệu Cơ khí cầu đường — chọn tháng khác hoặc nhập ở tab Nhập liệu.</div>
         ) : (
-          <div className="max-h-[calc(100vh-320px)] overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
+          <div className="max-h-[calc(100vh-320px)] overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
             <table className="w-max min-w-full border-separate border-spacing-0 text-xs">
-              <thead className="sticky top-0 z-10 bg-gray-100 font-bold text-gray-800 dark:bg-gray-900 dark:text-gray-100">
+              <thead className="sticky top-0 z-10 bg-blue-500 text-sm font-bold text-white">
                 <tr>
                   <th rowSpan={2} className={`${th} w-10`}>TT</th>
                   <th rowSpan={2} className={`${th} min-w-[150px]`}>TÊN MÁY</th>
                   <th rowSpan={2} className={`${th} min-w-[64px]`}>NGÀY HĐ</th>
                   <th rowSpan={2} className={`${th} min-w-[64px]`}>CA</th>
-                  <th colSpan={view.unitCols.length + 1} className={`${th} text-purple-800 dark:text-purple-300`}>GIỜ GẠT CÁC NỀN, BÃI</th>
+                  <th colSpan={view.unitCols.length + 1} className={`${th}`}>GIỜ GẠT CÁC NỀN, BÃI</th>
                   <th colSpan={view.work.length} className={th}>LÀM ĐƯỜNG ĐẦU ĐƯỜNG, BÃI THẢI</th>
                   <th rowSpan={2} className={`${th} min-w-[90px]`}>TỔNG GIỜ HĐ</th>
                 </tr>
@@ -203,7 +187,7 @@ export const CoKhiProductionView: React.FC = () => {
                 </tr>
                 {view.groups.map((g, gi) => (
                   <React.Fragment key={g.title}>
-                    <tr className="bg-sky-100 font-bold dark:bg-sky-950/40">
+                    <tr className="bg-blue-50 font-bold text-gray-900 dark:bg-blue-950/40 dark:text-gray-100">
                       <td className={`${bd} px-2 py-1.5 text-center`}>{ROMAN[gi] ?? gi + 1}</td>
                       <td className={`${bd} px-2 py-1.5`}>{g.title}</td>
                       {cells(view.sumOf(g.lines), true)}

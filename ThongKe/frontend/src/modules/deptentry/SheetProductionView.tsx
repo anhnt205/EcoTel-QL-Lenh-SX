@@ -6,7 +6,8 @@ import { boundedRange } from "@/lib/utils";
 import { variantConfigOf, variantFilter, type EntryConfig } from "./entryConfigs";
 import { entriesBetween } from "./deptEntryService";
 import { entryToRow, type DeptEntry } from "./entryLogic";
-import { daySummary, type DaySummary, type DaySummaryLine } from "./sheetLogic";
+import { daySummary, type DaySummary } from "./sheetLogic";
+import { MachineCombobox } from "./MachineCombobox";
 import { DaySummaryTable } from "./DaySummaryTable";
 
 /**
@@ -16,15 +17,13 @@ import { DaySummaryTable } from "./DaySummaryTable";
  * (ô lịch có sẵn của phần mềm, mặc định từ đầu tháng đến hôm nay). Trong tab: BẢNG TỔNG HỢP THÁNG (cộng các ca, các ngày trong khoảng) và
  * BẢNG TỔNG HỢP NGÀY (mỗi ngày một bảng, cộng các ca — ngày mới nhất mở sẵn). Chỉ xem.
  */
-/** Bộ lọc tìm nhanh: tên máy chứa chữ gõ vào (không phân biệt hoa thường / dấu) + ẩn máy chưa có số liệu. */
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
-const summaryOf = (c: EntryConfig, entries: DeptEntry[], term: string, hideEmpty: boolean): DaySummary => {
+/** Lọc theo Số máy (combobox chọn nhiều; trống = tất cả). Số liệu tính lại cho đúng các máy đã chọn nên dòng TỔNG khớp. */
+const summaryOf = (c: EntryConfig, entries: DeptEntry[], machines: string[]): DaySummary => {
   const mf = c.sheet!.machineField;
-  const t = fold(term.trim());
-  const rows = entries.map((e) => entryToRow(c, e)).filter((r) => !t || fold(String(r[mf] ?? "")).includes(t));
+  const pick = new Set(machines);
+  const rows = entries.map((e) => entryToRow(c, e)).filter((r) => !pick.size || pick.has(String(r[mf] ?? "")));
   const s = daySummary(c, rows, () => true);
-  const keep = (l: DaySummaryLine) => (!t || fold(l.machine).includes(t)) && (!hideEmpty || l.entered);
-  return { ...s, groups: s.groups.map((g) => ({ ...g, lines: g.lines.filter(keep) })).filter((g) => g.lines.length) };
+  return pick.size ? { ...s, groups: s.groups.map((g) => ({ ...g, lines: g.lines.filter((l) => pick.has(l.machine)) })).filter((g) => g.lines.length) } : s;
 };
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -51,9 +50,9 @@ export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config 
   });
 
   // bản ghi đã lưu đều là dòng đã nhập
-  const [term, setTerm] = useState("");
-  const [hideEmpty, setHideEmpty] = useState(false);
-  const monthSummary = useMemo(() => (data && c.sheet ? summaryOf(c, data, term, hideEmpty) : null), [data, c, term, hideEmpty]);
+  const [machines, setMachines] = useState<string[]>([]);
+  const machineOptions = useMemo(() => (c.sheet ? daySummary(c, [], () => true).groups.flatMap((g) => g.lines.map((l) => l.machine)) : []), [c]);
+  const monthSummary = useMemo(() => (data && c.sheet ? summaryOf(c, data, machines) : null), [data, c, machines]);
   const days = useMemo(() => {
     if (!data || !c.sheet) return [];
     const by = new Map<string, typeof data>();
@@ -65,8 +64,8 @@ export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config 
     return [...by.keys()]
       .sort()
       .reverse()
-      .map((d) => ({ date: d, summary: summaryOf(c, by.get(d)!, term, hideEmpty) }));
-  }, [data, c, term, hideEmpty]);
+      .map((d) => ({ date: d, summary: summaryOf(c, by.get(d)!, machines) }));
+  }, [data, c, machines]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const isOpen = (d: string, i: number) => (i === 0 ? !closed.has(d) : opened.has(d));
@@ -82,7 +81,6 @@ export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config 
   const tabCls = (on: boolean) =>
     `px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${on ? "border-blue-600 text-blue-700 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`;
   const card = "rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900";
-  const heading = "mb-1 text-xs font-bold uppercase tracking-widest text-blue-700 dark:text-blue-400";
 
   return (
     <div className="space-y-4">
@@ -107,32 +105,13 @@ export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config 
           Đến ngày
           <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
         </label>
-        <label className="flex flex-col gap-1 font-medium text-gray-700 dark:text-gray-300">
-          Tìm máy
-          <input
-            value={term}
-            onChange={(e) => setTerm(e.target.value)}
-            placeholder="Gõ tên / số máy…"
-            className="h-9 w-48 rounded-md border border-gray-300 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
-          />
-        </label>
-        <label className="flex h-9 items-center gap-1.5 font-medium text-gray-700 dark:text-gray-300">
-          <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-3.5 w-3.5 accent-blue-600" />
-          Chỉ máy đã có số liệu
-        </label>
+        <MachineCombobox options={machineOptions} value={machines} onChange={setMachines} />
         {badRange && <span className="pb-2 text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
       </div>
 
       {isLoading || !monthSummary ? (
         <div className={`${card} flex items-center justify-center gap-2 py-8 text-sm text-gray-500`}>
           <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu {span}…
-        </div>
-      ) : !data?.length ? (
-        <div className={card}>
-          <div className={heading}>
-            Bảng tổng hợp {span} — {c.variantLabel ?? c.name}
-          </div>
-          <div className="py-6 text-center text-sm text-gray-500">Chưa có số liệu trong khoảng ngày này.</div>
         </div>
       ) : (
         <>

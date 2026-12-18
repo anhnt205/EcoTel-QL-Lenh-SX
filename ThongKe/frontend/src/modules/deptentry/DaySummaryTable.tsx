@@ -11,7 +11,8 @@ import { headerSegments } from "./entryLogic";
 export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void; /** tên file Excel — có thì hiện nút Tải xuống (2026-12-19: mọi bảng Sản lượng tải xuống được) */ exportName?: string }> = ({ summary, caption, open = true, onToggle, exportName }) => {
   const { cols, groups, total } = summary;
   const segs = headerSegments(cols);
-  const bd = "border-r border-b border-gray-200 dark:border-gray-700";
+  const bd = "border-r border-b border-gray-100 dark:border-gray-800/60";
+  const bh = "border-r border-blue-400/60"; // viền ô tiêu đề xanh (như bảng Sản lượng Khai thác)
   const fmt = (v: string | number | null | undefined) => (typeof v === "number" ? v.toLocaleString("vi-VN") : (v ?? ""));
   const title = caption ?? "Bảng tổng hợp ngày (cộng các ca)";
   const exportExcel = () => {
@@ -40,7 +41,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
         type="button"
         onClick={onToggle}
         disabled={!onToggle}
-        className="flex items-center gap-1.5 self-start text-xs font-bold text-blue-700 dark:text-blue-400 tracking-widest uppercase hover:underline disabled:no-underline"
+        className="flex items-center gap-1.5 self-start text-sm font-bold uppercase text-gray-900 hover:underline disabled:no-underline dark:text-gray-100"
         title={open ? "Gập bảng tổng hợp" : "Mở bảng tổng hợp"}
       >
         <span className="inline-block w-3 text-center">{open ? "▾" : "▸"}</span>
@@ -51,7 +52,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
           <button
             type="button"
             onClick={() => void exportExcel()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-xs font-bold text-blue-700 hover:bg-blue-50 dark:border-gray-700"
+            className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-white px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:bg-gray-900"
           >
             <Download className="h-3.5 w-3.5" />
             Tải xuống (Excel)
@@ -59,34 +60,34 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
         )}
       </div>
       {open && (
-      <div className="min-h-0 flex-1 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
+      <div className="min-h-0 flex-1 overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <table className="border-separate border-spacing-0 text-xs w-max min-w-full">
-          <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+          <thead className="sticky top-0 z-10 bg-blue-500 text-sm font-bold text-white">
             <tr>
-              <th rowSpan={2} className={`${bd} px-2 py-1 w-10`}>STT</th>
-              <th rowSpan={2} className={`${bd} px-2 py-1 min-w-[170px]`}>Số máy</th>
+              <th rowSpan={2} className={`${bh} px-2 py-2 w-10`}>STT</th>
+              <th rowSpan={2} className={`${bh} px-2 py-2 min-w-[170px]`}>Số máy</th>
               {segs.map((sg) =>
                 sg.group ? (
-                  <th key={`g${sg.start}`} colSpan={sg.cols.length} className={`${bd} px-2 py-1 text-center`}>{sg.group}</th>
+                  <th key={`g${sg.start}`} colSpan={sg.cols.length} className={`${bh} px-2 py-2 text-center`}>{sg.group}</th>
                 ) : (
                   sg.cols.map((c) => (
-                    <th key={c.key} rowSpan={2} className={`${bd} px-2 py-1 text-center ${c.key === "note" ? "min-w-[240px]" : "min-w-[80px]"}`}>{c.label}</th>
+                    <th key={c.key} rowSpan={2} className={`${bh} px-2 py-2 text-center ${c.key === "note" ? "min-w-[240px]" : "min-w-[80px]"}`}>{c.label}</th>
                   ))
                 ),
               )}
             </tr>
             <tr>
-              {segs.filter((sg) => sg.group).flatMap((sg) => sg.cols.map((c) => <th key={c.key} className={`${bd} px-2 py-1 text-center min-w-[72px]`}>{c.short ?? c.label}</th>))}
+              {segs.filter((sg) => sg.group).flatMap((sg) => sg.cols.map((c) => <th key={c.key} className={`${bh} px-2 py-2 text-center min-w-[72px]`}>{c.short ?? c.label}</th>))}
             </tr>
           </thead>
           <tbody>
             {groups.map((g) => (
               <React.Fragment key={g.title}>
-                <tr className="bg-amber-50 dark:bg-gray-900 font-bold">
+                <tr className="bg-blue-50 font-bold text-gray-900 dark:bg-blue-950/40 dark:text-gray-100">
                   <td colSpan={cols.length + 2} className={`${bd} px-2 py-1.5`}>{g.title}</td>
                 </tr>
                 {g.lines.map((l, li) => (
-                  <tr key={l.machine} className={l.entered ? "" : "text-gray-400"}>
+                  <tr key={l.machine} className={`${li % 2 ? "bg-slate-50/40 dark:bg-gray-900/50" : "bg-white dark:bg-gray-900"} ${l.entered ? "" : "text-gray-400"}`}>
                     <td className={`${bd} px-2 py-1 text-center`}>{li + 1}</td>
                     <td className={`${bd} px-2 py-1 whitespace-nowrap`}>{l.machine}</td>
                     {cols.map((c) => (
@@ -98,7 +99,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
             ))}
           </tbody>
           <tfoot className="sticky bottom-0">
-            <tr className="bg-gray-100 dark:bg-gray-900 font-bold">
+            <tr className="border-t-2 border-blue-200 bg-blue-50 font-bold text-gray-900 dark:border-blue-800 dark:bg-blue-950/50 dark:text-gray-100">
               <td className={`${bd} px-2 py-1.5`} />
               <td className={`${bd} px-2 py-1.5`}>TỔNG</td>
               {cols.map((c) => (

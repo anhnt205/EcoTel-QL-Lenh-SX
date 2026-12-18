@@ -6,8 +6,8 @@ import { MEASURES, formatMeasure, type QuickProductionRow } from "./quickProduct
 import { buildSangTuyenPivot, flatSangTuyenRows, type StPivotRow } from "./sangTuyenPivot";
 
 const SCALE = MEASURES.tonQa.scale;
-const TH = "border border-gray-300 bg-[#dde8f6] px-2 py-1.5 text-left text-xs font-bold text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100";
-const TD = "border border-gray-300 px-2 py-1 align-top text-[13px] dark:border-gray-700";
+const TH = "border-r border-blue-400/60 bg-blue-500 px-2 py-2 text-center text-sm font-bold leading-tight text-white";
+const TD = "border-b border-r border-gray-100 px-2 py-2 text-center align-middle text-xs dark:border-gray-800/60";
 
 /**
  * Bảng Sản lượng Sàng tuyển tiêu thụ dạng PivotTable (ảnh mẫu của chủ dự án 2026-12-19): xem `sangTuyenPivot.ts`.
@@ -57,26 +57,26 @@ export default function SangTuyenPivotTable({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-gray-500">Bấm một số để xem các chuyến cấu thành</span>
+        <span className="text-xs font-semibold text-gray-500">Bấm một số để xem các chuyến cấu thành</span>
         <button
           type="button"
           onClick={() => void exportExcel()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-xs font-bold text-blue-700 hover:bg-blue-50 dark:border-gray-700"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-white px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:bg-gray-900"
         >
           <Download className="h-3.5 w-3.5" />
           Tải xuống (Excel)
         </button>
       </div>
-      <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-300 dark:border-gray-700">
-        <table className="w-full border-collapse">
-          <thead className="sticky top-0 z-10">
+      <div className="max-h-[70vh] overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
+        <table className="w-full border-collapse text-xs">
+          <thead className="sticky top-0 z-10 border-b border-blue-600 bg-blue-500">
             <tr>
               <th className={TH}>MÁY XÚC</th>
               <th className={TH}>Ca</th>
               <th className={TH}>LOẠI THAN</th>
               <th className={TH}>Vị trí xuất</th>
               <th className={TH}>Vị trí nhập</th>
-              <th className={cn(TH, "text-right")}>{MEASURES.tonQa.label}</th>
+              <th className={TH}>{MEASURES.tonQa.label}</th>
             </tr>
           </thead>
           <tbody>
@@ -99,23 +99,23 @@ export default function SangTuyenPivotTable({
               return (
                 <tr key={i} onClick={() => open(r)} className={cn("cursor-pointer hover:bg-blue-50/60 dark:hover:bg-blue-950/30", hl)}>
                   {r.kind === "total" ? (
-                    <td colSpan={5} className={cn(TD, red, "text-right")}>
+                    <td colSpan={5} className={cn(TD, red, "border-t-2 border-t-blue-200 bg-blue-50 text-right dark:bg-blue-950/50")}>
                       {r.label}
                     </td>
                   ) : r.kind === "sub" ? (
-                    <td colSpan={4} className={cn(TD, red)}>
+                    <td colSpan={4} className={cn(TD, red, "text-left")}>
                       {r.label}
                     </td>
                   ) : (
                     <>
-                      {cell(r.excavator, "font-bold")}
-                      {cell(r.shift, "text-center")}
+                      {cell(r.excavator, "font-bold text-gray-900 dark:text-gray-100")}
+                      {cell(r.shift)}
                       {cell(r.cargo)}
                       {cell(r.from)}
                       <td className={TD}>{r.to}</td>
                     </>
                   )}
-                  <td className={cn(TD, "text-right tabular-nums", red)}>{formatMeasure(r.value, SCALE)}</td>
+                  <td className={cn(TD, "text-right tabular-nums", red, r.kind === "total" && "border-t-2 border-t-blue-200 bg-blue-50 dark:bg-blue-950/50")}>{formatMeasure(r.value, SCALE)}</td>
                 </tr>
               );
             })}
