@@ -131,6 +131,7 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
   ];
 }
 const STICKY: Record<string, number> = { name: 0, k: 86, day: 138 };
+const HIDDEN_KEY = "tk.cokhi.hiddenMachines";
 
 const fmt = (n: number | null | undefined, zero = false) =>
   n === null || n === undefined || (!zero && n === 0) ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -186,6 +187,24 @@ export function CoKhiMonthModal({
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
   const [jumpText, setJumpText] = useState("");
+  // 2026-12-18 (chủ dự án: "thêm nút để tôi bỏ máy đi"): máy đã bỏ khỏi bảng nhập — nhớ theo máy tính này; máy nào lại có số liệu
+  // thì tự hiện lại (không bao giờ ẩn số liệu đã lưu)
+  const [hidden, setHidden] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const saveHidden = (next: string[]) => {
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {
+      /* không lưu được thì chỉ nhớ trong phiên này */
+    }
+  };
 
   // tải tháng trước (lấy hệ số / tồn cuối đầu tháng, tên cột) + tháng đang nhập
   useEffect(() => {
@@ -211,13 +230,28 @@ export function CoKhiMonthModal({
   const cols = useMemo(() => buildCols(jobs), [jobs]);
 
   // máy: danh mục (đã xếp như file) + máy có số liệu nhưng không còn trong danh mục
-  const machines = useMemo(() => {
+  const allMachines = useMemo(() => {
     const list = (ctx.opts.machine ?? []).map((o) => o.value);
     const extra = Object.keys(cells).filter((m) => !list.includes(m));
-    const all = [...list, ...extra].sort(compareMachines);
-    // bảng xem: chỉ máy có số liệu trong tháng
-    return view ? all.filter((m) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== "")) : all;
-  }, [ctx.opts.machine, cells, view]);
+    return [...list, ...extra].sort(compareMachines);
+  }, [ctx.opts.machine, cells]);
+  const hasData = useCallback((m: string) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== ""), [cells]);
+  const machines = useMemo(
+    () =>
+      // bảng xem: chỉ máy có số liệu trong tháng; bảng nhập: bỏ máy đã "Bỏ máy" (trừ khi máy đó có số liệu)
+      view ? allMachines.filter(hasData) : allMachines.filter((m) => !hidden.includes(m) || hasData(m)),
+    [allMachines, hasData, hidden, view],
+  );
+  const hiddenCount = allMachines.filter((m) => hidden.includes(m) && !hasData(m)).length;
+  /** Bỏ máy khỏi bảng nhập. Máy đang có số liệu tháng này → xoá các số đó (khi bấm Xác nhận). */
+  const removeMachine = (m: string) => {
+    if (hasData(m)) {
+      if (!window.confirm(`Máy ${m} đang có số liệu tháng ${month}/${year}. Bỏ máy sẽ XOÁ các số đó khi bấm Xác nhận. Tiếp tục?`)) return;
+      setCells((prev) => ({ ...prev, [m]: {} }));
+      setDirty(true);
+    }
+    if (!hidden.includes(m)) saveHidden([...hidden, m]);
+  };
 
   const rows = useMemo(() => {
     const out: Row[] = [];
@@ -373,7 +407,7 @@ export function CoKhiMonthModal({
     const creates: DeptPayload[] = [];
     const updates: [number, DeptPayload][] = [];
     const deletes: number[] = [];
-    for (const m of machines) {
+    for (const m of allMachines) { // cả máy đã bỏ: ô đã xoá → bản ghi cũ bị xoá
       const { calc } = calcOf(m);
       for (const d of calc)
         for (const s of SHIFTS) {
@@ -516,7 +550,13 @@ export function CoKhiMonthModal({
     <tr key={ri} data-row data-ri={ri} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/30">
       {cols.map((c, ci) => {
         const sticky = stickyStyle(c);
-        if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs bg-white dark:bg-gray-950`} style={sticky}>{m}</td>;
+        if (c.id === "name")
+          return (
+            <td key={c.id} className={`${bd} px-1 text-xs bg-white dark:bg-gray-950`} style={sticky}>
+              {m}
+              {!view && d.day === 1 && <RemoveMachineButton m={m} onClick={() => removeMachine(m)} />}
+            </td>
+          );
         if (c.id === "day") return <td key={c.id} className={`${bd} px-1 text-xs text-center bg-white dark:bg-gray-950`} style={sticky}>{d.day}</td>;
         const editable = c.input && (c.input.scope !== "begin" || d.day === 1);
         if (editable && view) {
@@ -566,11 +606,11 @@ export function CoKhiMonthModal({
     </tr>
   );
 
-  const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean) => (
+  const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean, machine?: string) => (
     <tr key={key} data-row className={`h-[41px] ${isGrand ? "font-bold" : "font-semibold"}`}>
       {cols.map((c) => {
         const bg = c.sumCol ? (isGrand ? "#bae6fd" : "#dbeafe") : isGrand ? "#f3f4f6" : "#eff6ff";
-        if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}</td>;
+        if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}{!view && machine && <RemoveMachineButton m={machine} onClick={() => removeMachine(machine)} />}</td>;
         return (
           <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums ${c.warn && c.total?.(t, isGrand) ? "text-red-600" : ""}`} style={stickyStyle(c, bg) ?? { background: bg }}>
             {fmt(c.total?.(t, isGrand))}
@@ -645,7 +685,12 @@ export function CoKhiMonthModal({
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("work")} disabled={loading}>
               <Plus className="w-3.5 h-3.5" /> Thêm công việc
             </Button>
-            <span className="text-xs text-gray-500">{machines.length} máy × {days} ngày. Enter / ↓ / ↑ để xuống / lên dòng.</span>
+            {hiddenCount > 0 && (
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => saveHidden(hidden.filter((m) => !allMachines.includes(m)))} title="Hiện lại các máy đã bấm ✕ bỏ khỏi bảng">
+                Hiện lại {hiddenCount} máy đã bỏ
+              </Button>
+            )}
+            <span className="text-xs text-gray-500">{machines.length} máy × {days} ngày. Enter / ↓ / ↑ để xuống / lên dòng. Bấm ✕ cạnh tên máy để bỏ máy.</span>
             {dirty && <span className="text-xs font-medium text-amber-700">Có thay đổi chưa lưu</span>}
           </div>
           )}
@@ -708,7 +753,7 @@ export function CoKhiMonthModal({
                     if (r.t === "sum")
                       return (
                         <MemoBlock key={ri} deps={[sums, ri, cols]}>
-                          {() => renderSum(ri, `Cộng ${r.machine}`, sums, false)}
+                          {() => renderSum(ri, `Cộng ${r.machine}`, sums, false, r.machine)}
                         </MemoBlock>
                       );
                     const d = calc[r.day - 1];
@@ -740,5 +785,20 @@ export function CoKhiMonthModal({
         </DialogFooter>
         )}
     </>,
+  );
+}
+
+/** Nút ✕ nhỏ cạnh tên máy: bỏ máy khỏi bảng nhập. */
+function RemoveMachineButton({ m, onClick }: { m: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`Bỏ máy ${m} khỏi bảng`}
+      aria-label={`Bỏ máy ${m}`}
+      className="ml-1 inline-flex align-middle rounded p-0.5 text-gray-400 hover:bg-red-100 hover:text-red-600"
+    >
+      <X className="w-3 h-3" />
+    </button>
   );
 }
