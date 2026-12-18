@@ -15,6 +15,10 @@ export type QuickSide = "transport" | "mining" | "sangTuyen";
 export interface QuickProductionRow {
   /** id chuyến (để liệt kê chi tiết) */
   tripId?: number | null;
+  /** Mô hình / Tỷ trọng (QA) / Tỷ trọng (Không QA) — Sàng tuyển tiêu thụ, máy chủ tính (2026-12-18) */
+  model?: number | null;
+  densityQa?: number | null;
+  densityNoQa?: number | null;
   /** Nơi nhận tải (danh mục Nơi nhận tải) */
   receivingPoint?: string | null;
   /** lý do chuyến này chưa tính được (trùng QuickIssue.message) — máy chủ gửi riêng cho chuyến bị báo */
@@ -90,7 +94,10 @@ export type DimKey =
   | "cargoType"
   | "fromPoint"
   | "toPoint"
-  | "entryType";
+  | "entryType"
+  | "model"
+  | "densityQa"
+  | "densityNoQa";
 
 export type MeasureKey = "trips" | "shiftVehicles" | "m3" | "ton" | "tkm" | "fuel" | "tonQa" | "tonTt";
 
@@ -115,6 +122,9 @@ export const DIM_LABEL: Record<DimKey, string> = {
   fromPoint: "Vị trí xuất",
   toPoint: "Vị trí nhập",
   entryType: "Loại nhập",
+  model: "Mô hình",
+  densityQa: "Tỷ trọng (QA)",
+  densityNoQa: "Tỷ trọng (Không QA)",
 };
 
 export interface MeasureDef {
@@ -175,11 +185,11 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
   // dòng nhập Sàng tuyển tiêu thụ — Tổng tấn (QA) và Tấn (TT) do máy chủ tính sẵn khi nhập.
   sangTuyen: {
     title: "SẢN LƯỢNG NHANH — SÀNG TUYỂN TIÊU THỤ",
-    filters: ["year", "month", "day", "shift", "entryType", "deviceManager", "excavator", "area", "pxvt", "vehicleTypeRank", "vehicleCode", "cargoType", "fromPoint", "toPoint"],
+    filters: ["year", "month", "day", "shift", "entryType", "deviceManager", "excavator", "area", "pxvt", "vehicleTypeRank", "vehicleCode", "cargoType", "fromPoint", "toPoint", "model", "densityQa", "densityNoQa"],
     groupBy: "excavator",
     measures: ["trips", "m3", "tonQa", "tonTt"],
     detailLead: ["day", "shift", "vehicleCode"],
-    detailRest: ["entryType", "excavator", "deviceManager", "pxvt", "vehicleTypeRank", "area", "cargoType", "fromPoint", "toPoint"],
+    detailRest: ["entryType", "excavator", "deviceManager", "pxvt", "vehicleTypeRank", "area", "cargoType", "fromPoint", "toPoint", "model", "densityQa", "densityNoQa"],
   },
 };
 

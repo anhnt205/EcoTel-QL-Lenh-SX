@@ -68,7 +68,9 @@ public class DeptEntryDeriveService {
             Device vehicle = find(devices, it.vehicleNo(), deviceRepository::findByCode);
             Device excavator = find(devices, it.excavator(), deviceRepository::findByCode);
             CargoType cargo = find(cargos, it.cargoType(), cargoTypeRepository::findByCode);
-            ExcavationArea area = find(areas, it.excavationArea(), excavationAreaRepository::findByCode);
+            // Khu vực xúc để trống → Cao Sơn (CS) để tra Mô hình / Tỷ trọng (chủ dự án 2026-12-18)
+            String areaCode = it.excavationArea() == null || it.excavationArea().isBlank() ? com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS : it.excavationArea();
+            ExcavationArea area = find(areas, areaCode, excavationAreaRepository::findByCode);
             Long areaId = area == null ? null : area.getId();
 
             // 2026-12-17: Trừ vơi của Vận tải là MỘT số — Đất trừ theo m3 (cột "Trừ vơi (m3)"), Than trừ theo tấn (cột "Trừ vơi (tấn)")

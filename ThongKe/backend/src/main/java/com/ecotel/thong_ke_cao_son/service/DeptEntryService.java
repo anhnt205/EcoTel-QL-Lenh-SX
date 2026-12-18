@@ -5,6 +5,8 @@ import com.ecotel.thong_ke_cao_son.dto.response.BulkDeleteResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.DeptEntryResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.DeptQuickProductionResponse;
 import com.ecotel.thong_ke_cao_son.enums.DeptEntryKind;
+import com.ecotel.thong_ke_cao_son.dto.request.DeptDeriveItem;
+import com.ecotel.thong_ke_cao_son.dto.response.DeptDeriveResult;
 import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.model.DeptEntry;
@@ -39,6 +41,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class DeptEntryService {
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DeptEntryDeriveService deriveService;
     private final DeptEntryRepository repository;
     private final DeptEntryGridRepository gridRepository;
     private final ShiftRepository shiftRepository;
@@ -53,8 +57,23 @@ public class DeptEntryService {
         List<GridEngine.RowOut> rows = new ArrayList<>();
         List<Object> reports = new ArrayList<>();
         if (offset < total) {
-            for (DeptEntryGridRepository.RawRow raw : gridRepository.page(kind, r)) {
+            List<DeptEntryGridRepository.RawRow> pageRows = gridRepository.page(kind, r);
+            // Sàng tuyển tiêu thụ: Mô hình / Tỷ trọng / Tổng m3 / Tổng tấn không lưu — tính cho các dòng của trang này (2026-12-18)
+            List<DeptDeriveResult> derived = kind == DeptEntryKind.SANG_TUYEN ? deriveFor(pageRows) : List.of();
+            int di = 0;
+            for (DeptEntryGridRepository.RawRow raw : pageRows) {
                 Map<String, Object> data = DeptEntryText.parseData(raw.dataJson());
+                DeptDeriveResult dr = di < derived.size() ? derived.get(di) : null;
+                di++;
+                if (dr != null) {
+                    putIfAbsent(data, "model", dr.model());
+                    putIfAbsent(data, "densityQa", dr.densityQa());
+                    putIfAbsent(data, "densityNoQa", dr.densityNoQa());
+                    putIfAbsent(data, "totalM3", dr.totalM3());
+                    putIfAbsent(data, "totalTonQa", dr.totalTonQa());
+                    putIfAbsent(data, "loadTt", dr.loadTt());
+                    putIfAbsent(data, "tonTt", dr.tonTt());
+                }
                 Map<String, String> cells = DeptEntryText.cells(raw.reportDate(), raw.shiftName(), raw.note(), data);
                 cells.put("enteredBy", raw.createdByName() == null ? "" : raw.createdByName()); // Người nhập chuyến (2026-12-11)
                 rows.add(new GridEngine.RowOut("e_" + raw.id(), raw.id(), null, true, cells));
@@ -64,6 +83,21 @@ public class DeptEntryService {
             }
         }
         return new GridEngine.Page(rows, reports, total, r.pageOr0(), r.sizeOrDefault());
+    }
+
+    private List<DeptDeriveResult> deriveFor(List<DeptEntryGridRepository.RawRow> pageRows) {
+        if (deriveService == null || pageRows.isEmpty()) return List.of();
+        List<DeptDeriveItem> items = new ArrayList<>(pageRows.size());
+        for (DeptEntryGridRepository.RawRow raw : pageRows) {
+            items.add(deriveItemOf(new DeptEntryGridRepository.QuickRaw(raw.id(), raw.reportDate(), raw.shiftName(), raw.dataJson())));
+        }
+        return deriveService.derive(items);
+    }
+
+    private static void putIfAbsent(Map<String, Object> data, String key, java.math.BigDecimal v) {
+        if (v == null) return;
+        Object cur = data.get(key);
+        if (cur == null || String.valueOf(cur).isBlank()) data.put(key, v.stripTrailingZeros().toPlainString());
     }
 
     /** Số dòng tối đa của tab Sản lượng một lần (93 ngày × số dòng nhập/ngày) — quá thì bắt thu hẹp khoảng ngày thay vì tải chậm. */
@@ -77,9 +111,27 @@ public class DeptEntryService {
         if (raws.size() > MAX_QUICK_ROWS) {
             throw new BadRequestException("Có hơn " + MAX_QUICK_ROWS + " dòng trong khoảng ngày này — thu hẹp Từ ngày / Đến ngày.");
         }
-        List<DeptQuickProductionResponse.Row> rows = new ArrayList<>(raws.size());
-        for (DeptEntryGridRepository.QuickRaw raw : raws) rows.add(toQuickRow(raw));
-        return new DeptQuickProductionResponse(rows, List.of(), 0);
+        List<DeptQuickProductionResponse.Row> base = new ArrayList<>(raws.size());
+        for (DeptEntryGridRepository.QuickRaw raw : raws) base.add(toQuickRow(raw));
+        // 2026-12-18 (chủ dự án: "chuyến Sàng tuyển chưa có mô hình, tỷ trọng"): Mô hình / Tỷ trọng / Tổng m3 / Tổng tấn KHÔNG lưu trong dòng nhập
+        // — máy chủ tính theo công thức Nhập liệu (Khu vực xúc trống = Cao Sơn), cùng nơi với cột tính ở bảng nhập.
+        if (deriveService == null || base.isEmpty()) return new DeptQuickProductionResponse(base, List.of(), 0);
+        for (int lo = 0; lo < base.size(); lo += 1000) {
+            int hi = Math.min(base.size(), lo + 1000);
+            List<DeptDeriveItem> items = new ArrayList<>(hi - lo);
+            for (int i = lo; i < hi; i++) items.add(deriveItemOf(raws.get(i)));
+            List<DeptDeriveResult> res = deriveService.derive(items);
+            for (int i = lo; i < hi; i++) {
+                DeptDeriveResult r = i - lo < res.size() ? res.get(i - lo) : null;
+                if (r == null) continue;
+                DeptQuickProductionResponse.Row o = base.get(i);
+                base.set(i, new DeptQuickProductionResponse.Row(o.tripId(), o.date(), o.shift(), o.entryType(), o.excavator(), o.deviceManager(), o.pxvt(),
+                        o.vehicleCode(), o.vehicleTypeRank(), o.area() == null ? "CS" : o.area(), o.cargoType(), o.fromPoint(), o.toPoint(), o.trips(),
+                        r.totalM3() != null ? r.totalM3() : o.m3(), r.totalTonQa() != null ? r.totalTonQa() : o.tonQa(), r.tonTt() != null ? r.tonTt() : o.tonTt(),
+                        r.model(), r.densityQa(), r.densityNoQa()));
+            }
+        }
+        return new DeptQuickProductionResponse(base, List.of(), 0);
     }
 
     static DeptQuickProductionResponse.Row toQuickRow(DeptEntryGridRepository.QuickRaw raw) {
@@ -87,7 +139,17 @@ public class DeptEntryService {
         return new DeptQuickProductionResponse.Row(raw.id(), raw.reportDate(), raw.shiftName() == null ? null : String.valueOf(raw.shiftName()),
                 text(d, "entryType"), text(d, "excavator"), text(d, "excavatorDept"), text(d, "vehicleDept"), text(d, "vehicleNo"),
                 text(d, "vehicleType"), text(d, "excavationArea"), text(d, "cargoType"), text(d, "fromPoint"), text(d, "toPoint"),
-                number(d, "tripCount"), number(d, "totalM3"), number(d, "totalTonQa"), number(d, "tonTt"));
+                number(d, "tripCount"), number(d, "totalM3"), number(d, "totalTonQa"), number(d, "tonTt"), number(d, "model"), number(d, "densityQa"), number(d, "densityNoQa"));
+    }
+
+    /** Đầu vào tính cột suy luận của một dòng nhập đã lưu (cùng khoá với deriveRequestOf ở giao diện). */
+    static DeptDeriveItem deriveItemOf(DeptEntryGridRepository.QuickRaw raw) {
+        Map<String, Object> d = DeptEntryText.parseData(raw.dataJson());
+        java.math.BigDecimal trips = number(d, "tripCount");
+        String entryType = text(d, "entryType");
+        return new DeptDeriveItem(raw.reportDate(), text(d, "cargoType"), text(d, "vehicleNo"), text(d, "excavator"), text(d, "excavationArea"),
+                trips == null ? null : trips.intValue(), number(d, "deductM3"), number(d, "weighedTon"), number(d, "deductTon"), number(d, "scaleNo"),
+                entryType != null && entryType.contains("Than SX") ? DeptDeriveItem.MODE_THAN_SX : "CHUYEN_TAI");
     }
 
     private static String text(Map<String, Object> d, String key) {
