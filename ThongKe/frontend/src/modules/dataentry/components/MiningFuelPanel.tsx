@@ -1,13 +1,13 @@
 import React, { useRef, useState } from "react";
-import { Download, Fuel, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Fuel } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { loadXlsx } from "@/lib/xlsx";
 import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { useRowSelection } from "@/modules/dataentry/hooks/useRowSelection";
 import { clearExcavationFuel, saveExcavationFuel, type ExcavationFuelItem } from "@/modules/dataentry/services/excavationTripReportService";
+import { EntryActionBar } from "@/modules/dataentry/components/EntryActionBar";
 import { MiningFuelDataTable } from "@/modules/dataentry/components/MiningFuelDataTable";
 import { MiningFuelEntryModal, type FuelFormInit } from "@/modules/dataentry/components/MiningFuelEntryModal";
 
@@ -138,42 +138,33 @@ export const MiningFuelPanel: React.FC<{
     }
   };
 
-  const btn = "h-8 gap-1.5 px-3 text-xs font-semibold";
   return (
     <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
       <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
         <Fuel className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-        <span>BẢNG BÁO NHIÊN LIỆU MÁY XÚC</span>
-        <span className="text-xs font-normal text-gray-500">(nhiên liệu không bắt buộc — do người nhập nhiên liệu báo riêng)</span>
+        <span>BẢNG BÁO NHIÊN LIỆU</span>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={() => setAddOpen(true)} className={`${btn} bg-blue-600 text-white hover:bg-blue-700`}>
-          <Plus className="h-4 w-4" /> Thêm mới
-        </Button>
-        <Button size="sm" variant="outline" onClick={handleEdit} disabled={busy} className={btn}>
-          <Pencil className="h-4 w-4" /> Chỉnh sửa
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => void handleDelete()} disabled={busy} className={`${btn} text-red-600 hover:text-red-700`}>
-          <Trash2 className="h-4 w-4" /> Xóa
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()} disabled={busy} className={btn}>
-          <Upload className="h-4 w-4" /> Tải lên (Excel)
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => void handleDownload()} disabled={busy} className={btn}>
-          <Download className="h-4 w-4" /> Tải xuống (Excel)
-        </Button>
-        {n > 0 && <span className="text-xs text-gray-500">Đã chọn {n} dòng</span>}
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".xlsx,.xls"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void handleUpload(f);
-          }}
-        />
-      </div>
+      <EntryActionBar
+        onAddNew={() => setAddOpen(true)}
+        onEdit={handleEdit}
+        onDelete={() => void handleDelete()}
+        onUpload={() => fileRef.current?.click()}
+        onExport={() => void handleDownload()}
+        selectedCount={n}
+        busy={busy}
+        fileInput={
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.xls"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleUpload(f);
+            }}
+          />
+        }
+      />
       {total > pageSize && (
         <p className="text-xs text-amber-700 dark:text-amber-400">
           Đang hiện {pageSize} phiếu mới nhất trong {total} phiếu — thu hẹp khoảng ngày hoặc lọc máy xúc để xem đủ.

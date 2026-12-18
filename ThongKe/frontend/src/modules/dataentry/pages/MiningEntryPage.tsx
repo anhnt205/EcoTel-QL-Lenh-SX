@@ -23,6 +23,7 @@ import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.
 import { MiningTripsDataTable } from "@/modules/dataentry/components/MiningTripsDataTable";
 import { MiningFuelPanel } from "@/modules/dataentry/components/MiningFuelPanel";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
+import { EntryActionBar } from "@/modules/dataentry/components/EntryActionBar";
 import { EntryTabs, useEntryTab } from "@/modules/dataentry/quickproduction/EntryTabs";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
 import { FilterResetButton } from "@/modules/dataentry/components/FilterResetButton";
@@ -317,9 +318,6 @@ export const MiningEntryPage: React.FC = () => {
       <EntryPageHeader
         title="DANH SÁCH BÁO CHUYẾN CÔNG TRƯỜNG KHAI THÁC"
         subtitle="Quản lý và theo dõi danh sách chuyến xe xúc"
-        fileInputRef={excel.fileInputRef}
-        onFileInputChange={excel.handleDirectFileUpload}
-        onUpload={excel.triggerUpload}
         onExport={excel.handleExportData}
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
@@ -328,7 +326,7 @@ export const MiningEntryPage: React.FC = () => {
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
-        hideActions={tab === "san-luong"}
+        hideActions // 2026-12-18: nút chức năng đặt trên từng bảng (Báo chuyến / Nhiên liệu), không ở đầu trang
       />
 
       {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
@@ -502,6 +500,19 @@ export const MiningEntryPage: React.FC = () => {
           <Truck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span>BẢNG BÁO CHUYẾN</span>
         </div>
+
+        <EntryActionBar
+          onAddNew={handleAddNew}
+          onEdit={handleEditSelected}
+          onDelete={handleDeleteSelected}
+          onUpload={excel.triggerUpload}
+          onExport={excel.handleExportData}
+          selectedCount={selectedCount}
+          isImporting={excel.isImporting}
+          isExporting={excel.isExporting}
+          lockedReason={lockedReasonFor(selectedTripRows, tripSelection.selectedIds)}
+          fileInput={<input type="file" ref={excel.fileInputRef} accept=".xlsx,.xls" onChange={excel.handleDirectFileUpload} className="hidden" />}
+        />
 
         {/* Table 1 Content using TanStack DataTable */}
         <MiningTripsDataTable
