@@ -24,11 +24,14 @@ type Props = {
   onShowAll: () => void;
   /** lớp CSS cho nút (để khớp cỡ nút của từng trang) */
   buttonClassName?: string;
+  /** hộp thả TRÔI (position: fixed) — dùng trong hộp thoại bị cắt (overflow) ở mép dưới: không còn bị cắt, danh sách cuộn trong chiều cao còn lại của màn hình */
+  floating?: boolean;
 };
 
-export function ColumnVisibilityPopover({ columns, isVisible, onToggle, onShowAll, buttonClassName }: Props) {
+export function ColumnVisibilityPopover({ columns, isVisible, onToggle, onShowAll, buttonClassName, floating }: Props) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -60,7 +63,13 @@ export function ColumnVisibilityPopover({ columns, isVisible, onToggle, onShowAl
         title={`Hiển thị cột (${shown}/${columns.length})`}
         aria-label="Hiển thị cột"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          if (floating) {
+            const r = e.currentTarget.getBoundingClientRect();
+            setPos({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+          }
+          setOpen((o) => !o);
+        }}
         className={
           buttonClassName ??
           `inline-flex h-8 w-8 items-center justify-center rounded-md border bg-white dark:bg-gray-900 ${
@@ -74,12 +83,13 @@ export function ColumnVisibilityPopover({ columns, isVisible, onToggle, onShowAl
         <div
           role="dialog"
           aria-label="Hiển thị cột"
-          className="absolute right-0 top-full z-50 mt-1.5 w-[300px] rounded-xl border border-[#bfd1e8] bg-white p-3.5 text-[13px] text-[#223b60] shadow-[0_12px_32px_rgba(8,40,100,.24)] dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700"
+          style={floating && pos ? { position: "fixed", top: pos.top, right: pos.right, maxHeight: window.innerHeight - pos.top - 12 } : undefined}
+          className={`${floating ? "fixed flex flex-col" : "absolute right-0 top-full mt-1.5"} z-[200] w-[300px] rounded-xl border border-[#bfd1e8] bg-white p-3.5 text-[13px] text-[#223b60] shadow-[0_12px_32px_rgba(8,40,100,.24)] dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700`}
         >
           <div className="mb-2.5 text-[15px] font-bold text-[#0e2c5d] dark:text-gray-100">
             Hiển thị cột <span className="text-xs font-normal text-[#70819d]">({shown}/{columns.length})</span>
           </div>
-          <div className="grid max-h-[min(55vh,480px)] gap-1 overflow-y-auto pr-1">
+          <div className={`grid gap-1 overflow-y-auto pr-1 ${floating ? "min-h-0 flex-1" : "max-h-[min(55vh,480px)]"}`}>
             {columns.map((c) => {
               const checked = c.locked || isVisible(c.key);
               // luôn giữ ít nhất 1 cột có thể tắt được (khi không có cột khoá nào)

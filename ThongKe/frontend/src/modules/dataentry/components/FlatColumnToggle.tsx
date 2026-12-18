@@ -42,7 +42,7 @@ export function useHiddenColumns(storageKey: string, defaultHidden: string[] = [
 export const visibleColumns = <C extends ToggleCol>(cols: C[], hidden: Set<string>): C[] =>
   cols.filter((c) => c.req || !hidden.has(c.key));
 
-export function FlatColumnToggle({ cols, hidden, onChange }: { cols: ToggleCol[]; hidden: Set<string>; onChange: (next: Set<string>) => void }) {
+export function FlatColumnToggle({ cols, hidden, onChange, floating }: { cols: ToggleCol[]; hidden: Set<string>; onChange: (next: Set<string>) => void; /** hộp thả trôi (fixed) — chỉ cho hộp thoại KHÔNG dùng transform (Radix Dialog làm fixed lệch) */ floating?: boolean }) {
   return (
     <ColumnVisibilityPopover
       columns={cols.map((c) => ({ key: c.key, label: c.label, locked: c.req }))}
@@ -54,6 +54,7 @@ export function FlatColumnToggle({ cols, hidden, onChange }: { cols: ToggleCol[]
         onChange(next);
       }}
       onShowAll={() => onChange(new Set())}
+      floating={floating}
     />
   );
 }

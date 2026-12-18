@@ -491,6 +491,19 @@ export async function createExcavationTripReport(
 /**
  * Gọi API GET /api/excavation-reports
  */
+/** Bảng báo nhiên liệu: CHỈ phiếu đã có nhiên liệu (dữ liệu do người nhập nhiên liệu báo riêng, không lẫn phiếu chuyến). */
+export async function fetchExcavationFuelReports(params: {
+  fromDate: string;
+  toDate: string;
+  shiftIds?: number[];
+  excavatorIds?: number[];
+  page?: number;
+  size?: number;
+}): Promise<ApiResponse<PageResponse<ExcavationReportResponse>>> {
+  const res = await api.get("/excavation-reports/fuel", { params });
+  return res.data;
+}
+
 export async function fetchExcavationReports(params: {
   fromDate?: string;
   toDate?: string;
@@ -963,4 +976,10 @@ export type ExcavationMetricsPreviewItem = Partial<ExcavationTripReportTripReque
 export async function previewExcavationMetrics(items: ExcavationMetricsPreviewItem[]): Promise<ExcavationTripMetrics[]> {
   const res = await api.post("/excavation-reports/metrics-preview", items);
   return (res.data?.data ?? []) as ExcavationTripMetrics[];
+}
+
+/** XOÁ nhiên liệu của các phiếu đã chọn (bảng nhiên liệu): chuyến giữ nguyên, phiếu chỉ có nhiên liệu thì bỏ luôn. */
+export async function clearExcavationFuel(ids: number[]): Promise<number> {
+  const res = await api.post("/excavation-reports/fuel/clear", ids);
+  return (res.data?.data as number) ?? 0;
 }

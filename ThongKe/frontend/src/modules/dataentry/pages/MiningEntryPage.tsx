@@ -6,7 +6,7 @@ import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   fetchExcavationReportById,
   fetchExcavationReportsByIds,
-  fetchExcavationReports,
+  fetchExcavationFuelReports,
   type PageResponse,
   mapReportResponseToDraft,
   fetchExcavationTripById,
@@ -21,8 +21,7 @@ import {
 import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftStore";
 import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.tsx";
 import { MiningTripsDataTable } from "@/modules/dataentry/components/MiningTripsDataTable";
-import { MiningFuelDataTable } from "@/modules/dataentry/components/MiningFuelDataTable";
-import { MiningFuelEntryModal } from "@/modules/dataentry/components/MiningFuelEntryModal";
+import { MiningFuelPanel } from "@/modules/dataentry/components/MiningFuelPanel";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
 import { EntryTabs, useEntryTab } from "@/modules/dataentry/quickproduction/EntryTabs";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
@@ -45,8 +44,7 @@ import {
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
-import { Search, Truck, Fuel, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { fullRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
@@ -220,7 +218,7 @@ export const MiningEntryPage: React.FC = () => {
   const fuelQuery = useQuery({
     queryKey: ["excavationReports", "fuel-list", range.from, range.to, shiftIds, excavatorIds],
     queryFn: async () => {
-      const r = await fetchExcavationReports({ fromDate: range.from, toDate: range.to, shiftIds, excavatorIds, page: 0, size: FUEL_PAGE });
+      const r = await fetchExcavationFuelReports({ fromDate: range.from, toDate: range.to, shiftIds, excavatorIds, page: 0, size: FUEL_PAGE });
       return r.data as PageResponse<ExcavationReportResponse>;
     },
     staleTime: 30_000,
@@ -271,7 +269,6 @@ export const MiningEntryPage: React.FC = () => {
     handleEditRow,
     handleDeleteSelected,
     tripSelection,
-    fuelSelection,
     selectedCount,
     selectedTripRows,
     excel,
@@ -282,7 +279,7 @@ export const MiningEntryPage: React.FC = () => {
     startDate: range.from, // tải xuống theo đúng khoảng đang xem (không còn "tất cả")
     endDate: range.to,
     tripRows,
-    fuelRows,
+    fuelRows: [],
     fetchReportById: fetchExcavationReportById,
     fetchReportsByIds: fetchExcavationReportsByIds,
     mapReportResponseToDraft,
@@ -520,27 +517,14 @@ export const MiningEntryPage: React.FC = () => {
       </div>
 
       {/* ══ BẢNG: BẢNG BÁO NHIÊN LIỆU máy xúc (hiện lại 2026-12-15; đã bỏ 2026-12-04 rồi bật lại theo yêu cầu) ═════════════ */}
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
-          <Fuel className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>BẢNG BÁO NHIÊN LIỆU MÁY XÚC</span>
-          <span className="text-xs font-normal text-gray-500">(nhiên liệu không bắt buộc)</span>
-          <Button size="sm" onClick={() => setFuelEntryOpen(true)} className="ml-auto h-8 gap-1.5 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
-            <Plus className="h-4 w-4" /> Thêm mới
-          </Button>
-        </div>
-        {(fuelQuery.data?.totalElements ?? 0) > FUEL_PAGE && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            Đang hiện {FUEL_PAGE} phiếu mới nhất trong {fuelQuery.data?.totalElements} phiếu — thu hẹp khoảng ngày hoặc lọc máy xúc để xem đủ.
-          </p>
-        )}
-        <MiningFuelDataTable
-          data={fuelRows}
-          selectedIds={fuelSelection.selectedIds}
-          onToggleSelectAll={fuelSelection.toggleSelectAll}
-          onToggleSelectRow={fuelSelection.toggleSelect}
-        />
-      </div>
+      <MiningFuelPanel
+        rows={fuelRows}
+        total={fuelQuery.data?.totalElements ?? 0}
+        pageSize={FUEL_PAGE}
+        onChanged={() => { void fuelQuery.refetch(); void refetch(); }}
+        addOpen={fuelEntryOpen}
+        setAddOpen={setFuelEntryOpen}
+      />
       </div>
 
       {/* Entry Modal */}
@@ -551,8 +535,6 @@ export const MiningEntryPage: React.FC = () => {
         onClose={() => setIsEntryModalOpen(false)}
         onSuccess={handleSaved}
       />
-
-      <MiningFuelEntryModal open={fuelEntryOpen} onClose={() => setFuelEntryOpen(false)} onSaved={() => { void fuelQuery.refetch(); void refetch(); }} />
 
       {ConfirmDialogComponent}
     </div>

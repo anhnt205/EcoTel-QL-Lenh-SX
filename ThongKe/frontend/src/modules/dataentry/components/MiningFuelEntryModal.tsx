@@ -51,6 +51,7 @@ const FUEL_COLS: FuelCol[] = [
   { key: "received", label: "NL lĩnh (lít)", w: 100, fill: true, copyTo: FUEL_KEYS },
   { key: "end", label: "NL tồn cuối (lít)", w: 110, fill: true, copyTo: FUEL_KEYS },
   { key: "used", label: "NL sử dụng (lít)", w: 110, auto: true },
+  { key: "unit", label: "ĐVQL máy", w: 130, auto: true },
 ];
 
 const num = (s: string): number | null | "bad" => {
@@ -60,7 +61,11 @@ const num = (s: string): number | null | "bad" => {
   return Number.isFinite(v) ? v : "bad";
 };
 
-export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: () => void }) {
+/** Một dòng đưa vào form khi CHỈNH SỬA (các ô chữ, như trên bảng). */
+export type FuelFormInit = { year: string; month: string; day: string; shift: string; excavator: string; begin: string; received: string; end: string };
+
+export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; /** có → chế độ Chỉnh sửa: Ngày / Ca / Máy xúc cố định, chỉ sửa số nhiên liệu */ initial?: FuelFormInit[] }) {
+  const editing = !!initial?.length;
   const md = useMasterData();
   const seq = useRef(1);
   const today = new Date();
@@ -82,13 +87,18 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
   const draft = useDraft<Row[]>("mining-fuel-add", rows, open, (v) => v.every(rowBlank), { title: "Nhiên liệu Khai thác" }, (d) => d.length && setRows(d));
 
   useEffect(() => {
-    if (open) setRows([blank()]);
+    if (open) setRows(initial?.length ? initial.map((r) => ({ ...blank(), ...r })) : [blank()]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const excavatorOpts = md.excavatorCodeOptions;
   const set = (key: number, patch: Partial<Row>) => setRows((p) => p.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const addRow = () => setRows((p) => [...p, blank(p[p.length - 1])]);
+  // ĐVQL máy = đơn vị quản lý MÁY XÚC đã chọn (tự điền, chỉ xem — như cột ĐVQL máy của bảng nhiên liệu)
+  const unitOf = (r: Row) => {
+    const d = md.excavatorOptions.find((o) => o.value === r.excavator.trim())?.rawData as { department?: { code?: string; name?: string } | null; departmentName?: string } | undefined;
+    return d?.department?.code || d?.department?.name || d?.departmentName || "";
+  };
   const used = (r: Row) => {
     const b = num(r.begin), g = num(r.received), e = num(r.end);
     if (b === "bad" || g === "bad" || e === "bad" || (b == null && g == null && e == null)) return "";
@@ -107,6 +117,8 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
         return excavatorOpts.find((o) => o.value === v)?.label ?? v;
       case "used":
         return used(r);
+      case "unit":
+        return unitOf(r);
       default:
         return v;
     }
@@ -235,10 +247,10 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
         <div className="flex items-start justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-800">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-gray-100">
-              <Fuel className="h-5 w-5 text-blue-600" /> Thêm mới báo nhiên liệu Khai thác
+              <Fuel className="h-5 w-5 text-blue-600" /> {editing ? "Chỉnh sửa" : "Thêm mới"} báo nhiên liệu Khai thác
             </h2>
             <p className="mt-0.5 text-xs text-gray-500">
-              Mỗi dòng một máy xúc trong một ca. Máy xúc đã báo chuyến trong ca đó thì nhiên liệu ghi vào phiếu đó; chưa có thì tạo phiếu riêng cho nhiên liệu. Thẻ lương và các ô nhiên liệu KHÔNG bắt buộc — có số nào nhập số đó.
+              Mỗi dòng một máy xúc trong một ca. Máy xúc đã báo chuyến trong ca đó thì nhiên liệu ghi vào phiếu đó; chưa có thì tạo phiếu riêng cho nhiên liệu. Các ô nhiên liệu KHÔNG bắt buộc — có số nào nhập số đó.
             </p>
           </div>
           <button onClick={onClose} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800" aria-label="Đóng">
@@ -249,7 +261,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
         <div className="flex min-h-0 flex-1 flex-col">
         {/* thanh công cụ: ẩn/hiện cột + chiều cao hàng / độ rộng cột (cùng nút với biểu nhập Vận tải/Khai thác) */}
         <div className="flex shrink-0 items-center justify-end gap-2 px-5 pt-3">
-          <FlatColumnToggle cols={FUEL_COLS} hidden={hiddenCols} onChange={setHiddenCols} />
+          <FlatColumnToggle cols={FUEL_COLS} hidden={hiddenCols} onChange={setHiddenCols} floating />
           <FlatLayoutButton density={rowDensity} onDensity={setRowDensity} colW={colW} columns={cols} />
         </div>
         <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto px-5 py-4">
@@ -314,11 +326,11 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
                       case "year":
                       case "month":
                       case "day":
-                        return <td key={c.key} className={td}><input className={cell} inputMode="numeric" value={r[c.key]} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
+                        return <td key={c.key} className={td}><input className={cell} inputMode="numeric" value={r[c.key]} disabled={editing} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
                       case "shift":
                         return (
                           <td key={c.key} className={td}>
-                            <select className={cell} value={r.shift} onChange={(e) => set(r.key, { shift: e.target.value })}>
+                            <select className={cell} value={r.shift} disabled={editing} onChange={(e) => set(r.key, { shift: e.target.value })}>
                               {md.shiftOptions.map((o) => (
                                 <option key={o.value} value={o.value}>{o.label}</option>
                               ))}
@@ -326,11 +338,13 @@ export function MiningFuelEntryModal({ open, onClose, onSaved }: { open: boolean
                           </td>
                         );
                       case "excavator":
-                        return <td key={c.key} className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>;
+                        return <td key={c.key} className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} disabled={editing} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>;
                       case "begin":
                       case "received":
                       case "end":
                         return <td key={c.key} className={td}><input className={`${cell} text-right`} inputMode="decimal" value={r[c.key]} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
+                      case "unit":
+                        return <td key={c.key} className={`${td} bg-gray-50 font-semibold dark:bg-gray-800/60`}>{unitOf(r)}</td>;
                       default:
                         return <td key={c.key} className={`${td} bg-gray-50 text-right font-semibold dark:bg-gray-800/60`}>{used(r)}</td>;
                     }

@@ -96,6 +96,17 @@ public class ExcavationReportController {
         return ApiResponse.success(excavationReportService.getById(id));
     }
 
+    /** Bảng báo nhiên liệu máy xúc — chỉ phiếu đã có nhiên liệu (dữ liệu do người nhập nhiên liệu báo riêng). */
+    @GetMapping("/fuel")
+    public ApiResponse<PageResponse<ExcavationReportResponse>> searchFuel(
+            @RequestParam LocalDate fromDate,
+            @RequestParam LocalDate toDate,
+            @RequestParam(required = false) List<Long> shiftIds,
+            @RequestParam(required = false) List<Long> excavatorIds,
+            Pageable pageable) {
+        return ApiResponse.success(excavationReportService.searchFuel(fromDate, toDate, shiftIds, excavatorIds, pageable));
+    }
+
     @GetMapping
     public ApiResponse<PageResponse<ExcavationReportResponse>> search(
             @RequestParam LocalDate fromDate,
@@ -137,6 +148,12 @@ public class ExcavationReportController {
     public ApiResponse<List<ExcavationReportResponse>> bulkCreate(
             @Valid @RequestBody List<@Valid ExcavationReportRequest> requests) {
         return ApiResponse.created(excavationReportService.bulkCreate(requests));
+    }
+
+    /** XOÁ nhiên liệu của các phiếu (nút Xóa của bảng nhiên liệu): chỉ xoá số nhiên liệu, không đụng chuyến; phiếu chỉ có nhiên liệu thì bỏ luôn. */
+    @PostMapping("/fuel/clear")
+    public ApiResponse<Integer> clearFuel(@RequestBody List<Long> ids) {
+        return ApiResponse.success(excavationReportService.clearFuel(ids));
     }
 
     /** Báo nhiên liệu Khai thác RIÊNG (2026-12-04) — xem ExcavationReportService.saveFuel */

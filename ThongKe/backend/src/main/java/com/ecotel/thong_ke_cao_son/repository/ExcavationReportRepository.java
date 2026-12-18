@@ -63,6 +63,30 @@ public interface ExcavationReportRepository extends JpaRepository<ExcavationRepo
             @Param("creatorId") Long creatorId,
             Pageable pageable);
 
+    /**
+     * BẢNG BÁO NHIÊN LIỆU (2026-12-18, chủ dự án: "ở đây là dữ liệu độc lập do 1 người khác nhập", "đã có ai nhập đâu, để dữ liệu
+     * trắng"): CHỈ phiếu đã có số nhiên liệu — không phải mỗi phiếu chuyến một dòng. Phạm vi: "của chính người dùng" = người NHẬP
+     * NHIÊN LIỆU; theo đơn vị = đơn vị của máy xúc.
+     */
+    @Query("""
+        SELECT r FROM ExcavationReport r
+        WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
+          AND (:excavatorIds IS NULL OR r.excavatorDevice.id IN :excavatorIds)
+          AND (r.fuelBeginning IS NOT NULL OR r.fuelReceived IS NOT NULL OR r.fuelEnding IS NOT NULL)
+          AND (:creatorId IS NULL OR r.fuelEnteredBy.id = :creatorId)
+          AND (:departmentId IS NULL OR r.excavatorDevice.department.id = :departmentId)
+        ORDER BY r.reportDate DESC, r.id DESC
+        """)
+    Page<ExcavationReport> searchFuel(
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate,
+            @Param("shiftIds") List<Long> shiftIds,
+            @Param("excavatorIds") List<Long> excavatorIds,
+            @Param("creatorId") Long creatorId,
+            @Param("departmentId") Long departmentId,
+            Pageable pageable);
+
     Optional<ExcavationReport> findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
             LocalDate reportDate, Long shiftId, Long excavatorDeviceId, Long employeeId);
 

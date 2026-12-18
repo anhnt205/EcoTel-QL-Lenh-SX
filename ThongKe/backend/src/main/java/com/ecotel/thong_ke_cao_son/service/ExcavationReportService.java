@@ -409,6 +409,18 @@ public class ExcavationReportService {
         return toFullResponse(report);
     }
 
+    /** Bảng báo nhiên liệu: chỉ phiếu đã có nhiên liệu (xem {@link ExcavationReportRepository#searchFuel}). */
+    @Transactional(readOnly = true)
+    public PageResponse<ExcavationReportResponse> searchFuel(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds,
+                                                             List<Long> excavatorIds, Pageable pageable) {
+        DateRangeGuard.requireOrdered(fromDate, toDate);
+        User me = currentCreator();
+        DataScope scope = DataScope.of(DataScope.EXCAVATION);
+        return PageResponse.from(excavationReportRepository
+                .searchFuel(fromDate, toDate, shiftIds, excavatorIds, scope.creatorFilter(), scope.departmentFilter(), pageable)
+                .map(r -> markCanModify(toFullResponse(r), r, me)));
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<ExcavationReportResponse> search(LocalDate fromDate, LocalDate toDate,
                                                              List<Long> shiftIds, List<Long> excavatorIds,
@@ -525,6 +537,29 @@ public class ExcavationReportService {
             out.add(toFullResponse(excavationReportRepository.save(report)));
         }
         return out;
+    }
+
+    @Transactional
+    public int clearFuel(List<Long> ids) {
+        int n = 0;
+        for (Long id : ids == null ? List.<Long>of() : ids) {
+            ExcavationReport report = excavationReportRepository.findById(id).orElse(null);
+            if (report == null) continue;
+            assertEditable(report.getReportDate());
+            assertReportAccess(report);
+            if (report.getTrips() == null || report.getTrips().isEmpty()) {
+                excavationReportRepository.delete(report); // phiếu chỉ có nhiên liệu
+            } else {
+                report.setFuelBeginning(null);
+                report.setFuelReceived(null);
+                report.setFuelEnding(null);
+                report.setFuelEnteredBy(null);
+                report.recalculateFuelUsed();
+                excavationReportRepository.save(report);
+            }
+            n++;
+        }
+        return n;
     }
 
     private void applyRelations(ExcavationReport report, ExcavationReportRequest request) {
