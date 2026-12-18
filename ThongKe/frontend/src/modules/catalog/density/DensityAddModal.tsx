@@ -92,18 +92,20 @@ const DENSITY_COLS = [
 ];
 /** Cột được phép ẩn ở bảng NHẬP (không bắt buộc, không định danh) — xem `hid`. */
 const DENSITY_HIDEABLE = new Set(["name", "group", "spnt", "ttl", "note"]);
+/** Bảng nhập (Tạo mới / Sửa / Sửa cả năm / Sao chép) có cột Khu vực xúc ở TỪNG DÒNG như bảng xem — một năm gồm nhiều khu vực (Cao Sơn, Khe Chàm…), mỗi mã hàng có dòng riêng cho từng khu vực (2026-12-18). */
+const DENSITY_COLS_AREA = [DENSITY_COLS[0], { key: "area", label: "Khu vực xúc" }, ...DENSITY_COLS.slice(1)];
 const DENSITY_VIEW_COLS: ViewColumn[] = DENSITY_COLS.map((c) => ({
   ...c,
   align: c.key === "dry" || c.key === "wet" ? "right" : "left",
   strong: c.key === "code",
 }));
-type DensityViewRow = { g: Group; p: Period; c?: CargoTypeOption };
+type DensityViewRow = { g: Group; p: Period; c?: CargoTypeOption; areaName?: string };
 const densityViewText = (r: DensityViewRow, k: string): string => {
   switch (k) {
     case "time":
       return `${formatVN(r.p.effectiveFrom)} – ${formatVN(r.p.effectiveTo)}`;
     case "area":
-      return "";
+      return r.areaName ?? "";
     case "code":
       return r.g.cargoTypeCode;
     case "name":
@@ -473,13 +475,23 @@ export function DensityAddModal({
   }, [cargoTypeCodes, seedByCode]);
 
   // Chế độ XEM: danh sách phẳng (mỗi khoảng thời gian một dòng) cho bảng gọn có lọc cột / ẩn hiện cột
+  /** Tên khu vực xúc của một nhóm (riêng của nhóm, không có thì khu vực chọn chung ở trên; trống = Tất cả khu vực). */
+  const areaIdOf = (g: Group): number | null => (g.areaId !== undefined ? g.areaId : excavationAreaId ? Number(excavationAreaId) : null);
+  const areaNameOf = (g: Group) => {
+    const id = areaIdOf(g);
+    if (id == null) return "Tất cả khu vực";
+    const a = excavationAreas.find((x) => x.id === id);
+    return a ? a.name || a.code || "" : "";
+  };
   const viewRows = useMemo(
     () =>
       groups.flatMap((g) => {
         const c = cargoByCode.get(g.cargoTypeCode);
-        return g.periods.map((p) => ({ g, p, c }));
+        const areaName = areaNameOf(g);
+        return g.periods.map((p) => ({ g, p, c, areaName }));
       }),
-    [groups, cargoByCode],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, cargoByCode, excavationAreas, excavationAreaId],
   );
   // 2026-12-08 (chủ dự án: "thêm lọc như ở bảng vào trong các ô nhập liệu"): phễu lọc kiểu Excel ở tiêu đề cột của bảng nhập — mỗi
   // khoảng thời gian một dòng (id = id khoảng, khớp data-row-id); chỉ ẨN dòng, Lưu vẫn lưu tất cả
@@ -497,7 +509,7 @@ export function DensityAddModal({
       setTimeout(() => jumpToRowEl(tableWrapRef.current, id), 50);
     } else jumpToRowEl(tableWrapRef.current, id);
   };
-  const cols = DENSITY_COLS;
+  const cols = DENSITY_COLS_AREA;
   // Kéo thả đổi vị trí NHÓM mã hàng (hàm di chuyển gán sau early return qua ref)
   const moveRef = useRef<(from: number, to: number) => void>(() => {});
   const dnd = useRowDnD((f, t) => moveRef.current(f, t));
@@ -717,6 +729,8 @@ export function DensityAddModal({
 
   /** Sửa cả năm: chọn khu vực xúc ở ô trên cùng thì ÁP CHO MỌI dòng của bảng (không chọn thì giữ nguyên khu vực từng dòng). */
   const applyAreaToAll = (value: string) => {
+    // đang nhiều khu vực (Cao Sơn / Khe Chàm…): chọn ở ô trên cùng sẽ GHI ĐÈ khu vực của mọi dòng → hỏi trước (2026-12-18, mất phân tách khu vực khi lỡ chọn)
+    if (new Set(groups.map((g) => g.areaId ?? null)).size > 1 && !window.confirm("Bảng đang có NHIỀU khu vực xúc. Đặt khu vực này cho TẤT CẢ các dòng (mất phân tách theo khu vực)? — Muốn đổi riêng từng dòng thì chọn ở cột Khu vực xúc của dòng đó.")) return;
     setExcavationAreaId(value);
     setGroups((prev) => prev.map((g) => ({ ...g, areaId: value === "" ? null : Number(value) })));
   };
@@ -1161,6 +1175,28 @@ export function DensityAddModal({
                               )}
                                 </span>
                               </div>
+                            )}
+                          </td>
+                          <td hidden={hid("area")} {...ce("area")}>
+                            {isReadOnly ? (
+                              <span className="entry-text">{areaNameOf(g)}</span>
+                            ) : (
+                              <select
+                                className="field"
+                                value={areaIdOf(g) == null ? "" : String(areaIdOf(g))}
+                                title="Khu vực xúc của dòng này"
+                                onChange={(e) => {
+                                  const v = e.target.value === "" ? null : Number(e.target.value);
+                                  setGroups((prev) => prev.map((x, i) => (i === gi ? { ...x, areaId: v } : x)));
+                                }}
+                              >
+                                <option value="">Tất cả khu vực</option>
+                                {excavationAreas.map((a) => (
+                                  <option key={a.id} value={String(a.id)}>
+                                    {a.name || a.code}
+                                  </option>
+                                ))}
+                              </select>
                             )}
                           </td>
                           <td hidden={hid("code")} {...ce("code", "entry-text", { fontWeight: 700, color: "#1a4f9d" })}>{g.cargoTypeCode}</td>
