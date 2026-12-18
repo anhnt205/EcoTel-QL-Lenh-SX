@@ -14,6 +14,7 @@ import {
   filterByIssue,
   dimValue,
   distinctValues,
+  groupKeyOf,
   formatMeasure,
   pivot,
   sumLines,
@@ -26,6 +27,13 @@ import {
 } from "./quickProduction";
 import { quickProductionService } from "./quickProductionService";
 import QuickDataTable, { type QuickCol } from "./QuickDataTable";
+import type { NoteSheet } from "@/lib/excelBook";
+
+const exportName = (side: QuickSide) => {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `san-luong-${side}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.xlsx`;
+};
 
 /**
  * Tab "Sản lượng" của Nhập liệu Vận tải / Khai thác — sản lượng NHANH theo số liệu đã nhập (chưa cần duyệt Đối chiếu).
@@ -47,7 +55,10 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const range = useMemo(() => fullRange(fromDate, toDate), [fromDate, toDate]);
   const badRange = range.from > range.to;
   const [filters, setFilters] = useState<QuickFilters>({});
-  const [groupBy, setGroupBy] = useState<DimKey>(cfg.groupBy);
+  // 2026-12-18 (chủ dự án: "tôi muốn hiện cột Máy xúc / Tầng nhận tải / Nơi nhận tải"): gom theo NHIỀU trường, mỗi trường một cột
+  const [groupBy, setGroupBy] = useState<DimKey[]>([cfg.groupBy]);
+  const toggleGroup = (k: DimKey) =>
+    setGroupBy((prev) => (prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : [...prev, k]));
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["quick-production", side, range.from, range.to],
@@ -69,6 +80,21 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0);
   const groupOptions: DimKey[] = useMemo(() => Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters])), [cfg]);
 
+  // Sheet "Bộ lọc" của file Tải xuống: mọi điều kiện đang áp (khoảng ngày, gom theo, từng ô lọc, lý do bị báo)
+  const filterSheet = useMemo<NoteSheet>(() => {
+    const dmy = (iso: string) => iso.split("-").reverse().join("/");
+    const lines: NoteSheet["lines"] = [
+      [cfg.title, ""],
+      ["Từ ngày", dmy(range.from)],
+      ["Đến ngày", dmy(range.to)],
+      ["Gom theo (các cột)", groupBy.map((d) => DIM_LABEL[d]).join(", ")],
+      ...cfg.filters.map((k) => [DIM_LABEL[k], filters[k] ? filters[k]!.join(", ") : "(Tất cả)"]),
+    ];
+    if (activeIssue) lines.push(["Chuyến bị báo", activeIssue === ALL_ISSUES ? "Tất cả chuyến bị báo" : activeIssue]);
+    lines.push(["Số dòng chuyến", shown.length], ["Xuất lúc", new Date().toLocaleString("vi-VN")]);
+    return { name: "Bộ lọc", lines, widths: [26, 70] };
+  }, [cfg, range, groupBy, filters, activeIssue, shown.length]);
+
   // ô đang xem chi tiết: keys = các giá trị nhóm (vd ngày ["7"]; dòng Tổng cộng khi đang lọc cột = các nhóm còn hiện),
   // null = tất cả các dòng đang lọc
   const [drill, setDrill] = useState<{ keys: string[] | null; title: string } | null>(null);
@@ -76,15 +102,22 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
     if (!drill) return [];
     if (drill.keys == null) return shown;
     const set = new Set(drill.keys);
-    return shown.filter((r) => set.has(dimValue(r, groupBy)));
+    return shown.filter((r) => set.has(groupKeyOf(r, groupBy)));
   }, [drill, shown, groupBy]);
   const openGroup = useCallback(
-    (l: PivotLine) => setDrill({ keys: [l.key], title: `${DIM_LABEL[groupBy]}: ${l.key}` }),
+    (l: PivotLine) => setDrill({ keys: [l.key], title: groupBy.map((d, i) => `${DIM_LABEL[d]}: ${l.parts[i]}`).join(" · ") }),
     [groupBy],
   );
   const pivotCols = useMemo<QuickCol<PivotLine>[]>(
     () => [
-      { id: "group", header: DIM_LABEL[groupBy], text: (l) => l.key, sortValue: (l) => numericKey(l.key), size: 130 },
+      // mỗi trường "Gom theo" là một cột (Máy xúc | Tầng nhận tải | Nơi dỡ tải | …) rồi tới các cột số
+      ...groupBy.map<QuickCol<PivotLine>>((d, i) => ({
+        id: `g-${d}`,
+        header: DIM_LABEL[d],
+        text: (l) => l.parts[i],
+        sortValue: (l) => numericKey(l.parts[i]),
+        size: 130,
+      })),
       ...cfg.measures.map<QuickCol<PivotLine>>((m) => ({
         id: m,
         header: MEASURES[m].label,
@@ -140,19 +173,33 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang tính {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
             </span>
           )}
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo</span>
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as DimKey)}
-              className="h-9 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs min-w-40"
-              aria-label="Gom theo"
-            >
-              {groupOptions.map((k) => (
-                <option key={k} value={k}>{DIM_LABEL[k]}</option>
+          {/* Gom theo NHIỀU trường: mỗi trường một cột của bảng. Thêm ở đây hoặc tick ô nhỏ cạnh tên ô lọc bên dưới. */}
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo (cột hiện trong bảng)</span>
+            <div className="flex min-h-9 flex-wrap items-center gap-1.5">
+              {groupBy.map((k) => (
+                <span key={k} className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-300 bg-blue-50 pl-2 pr-1 text-blue-800 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-200">
+                  {DIM_LABEL[k]}
+                  {groupBy.length > 1 && (
+                    <button type="button" onClick={() => toggleGroup(k)} aria-label={`Bỏ cột ${DIM_LABEL[k]}`} title="Bỏ cột này" className="rounded p-0.5 hover:bg-blue-200/60">
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
               ))}
-            </select>
-          </label>
+              <select
+                value=""
+                onChange={(e) => e.target.value && toggleGroup(e.target.value as DimKey)}
+                className="h-7 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs"
+                aria-label="Thêm cột gom theo"
+              >
+                <option value="">+ Thêm cột…</option>
+                {groupOptions.filter((k) => !groupBy.includes(k)).map((k) => (
+                  <option key={k} value={k}>{DIM_LABEL[k]}</option>
+                ))}
+              </select>
+            </div>
+          </div>
           <button
             type="button"
             onClick={clearAll}
@@ -174,6 +221,8 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               selected={filters[key]}
               values={() => distinctValues(applyFilters(base, filters, key), key)}
               onApply={(v) => setFilter(key, v)}
+              asColumn={groupBy.includes(key)}
+              onToggleColumn={() => toggleGroup(key)}
             />
           ))}
         </div>
@@ -241,7 +290,8 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         <div className={cn("grid gap-4 items-start", drill && "lg:grid-cols-2")}>
           <div className={cn("min-w-0", drill && "lg:self-center")}>
           <QuickDataTable<PivotLine>
-            key={groupBy /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
+            key={groupBy.join() /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
+            exportFile={{ fileName: exportName(side), sheetName: "Sản lượng", extraSheets: [filterSheet] }}
             storageKey={`quick-${side}-pivot`}
             data={table.lines}
             columns={pivotCols}
@@ -255,7 +305,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               setDrill(
                 lines.length === table.lines.length
                   ? { keys: null, title: "Tất cả các chuyến" }
-                  : { keys: lines.map((l) => l.key), title: `${DIM_LABEL[groupBy]}: ${lines.length} mục đang lọc` },
+                  : { keys: lines.map((l) => l.key), title: `${groupBy.map((d) => DIM_LABEL[d]).join(" · ")}: ${lines.length} mục đang lọc` },
               )
             }
             highlight={(l) => drill?.keys?.length === 1 && drill.keys[0] === l.key}
@@ -350,6 +400,7 @@ function TripDetailPanel({
               <X className="h-4 w-4" />
             </button>
           }
+          exportFile={{ fileName: exportName(side).replace("san-luong-", "chuyen-cau-thanh-"), sheetName: "Chuyến cấu thành" }}
           storageKey={`quick-${side}-trips`}
           data={sorted}
           columns={cols}
@@ -376,11 +427,16 @@ function FilterCell({
   selected,
   values,
   onApply,
+  asColumn,
+  onToggleColumn,
 }: {
   label: string;
   selected: string[] | undefined;
   values: () => string[];
   onApply: (v: string[] | null) => void;
+  /** trường này đang là một cột của bảng; tick/bỏ tick để thêm/bớt cột */
+  asColumn: boolean;
+  onToggleColumn: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
@@ -388,7 +444,10 @@ function FilterCell({
   const active = !!selected;
   return (
     <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-2 text-xs">
-      <span className="truncate font-medium text-gray-600 dark:text-gray-400" title={label}>{label}</span>
+      <label className="flex min-w-0 cursor-pointer items-center gap-1.5 font-medium text-gray-600 dark:text-gray-400" title={`Tick để hiện "${label}" thành một cột trong bảng`}>
+        <input type="checkbox" checked={asColumn} onChange={onToggleColumn} aria-label={`Hiện cột ${label}`} className="h-3.5 w-3.5 shrink-0 accent-blue-600" />
+        <span className="truncate">{label}</span>
+      </label>
       <button
         ref={ref}
         type="button"

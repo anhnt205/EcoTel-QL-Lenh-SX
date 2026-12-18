@@ -59,6 +59,29 @@ describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
     expect(rowsOfGroup(rows, "day", null)).toHaveLength(rows.length);
   });
 
+  it("gom theo NHIỀU trường: mỗi dòng một tổ hợp, sắp theo trường đầu rồi trường sau, tổng không đổi", () => {
+    const multi: QuickProductionRow[] = [
+      { date: "2026-12-07", excavator: "P26.", receivingFloor: "T2", unloadingPoint: "B1", trips: 2, m3: 10 },
+      { date: "2026-12-07", excavator: "P26.", receivingFloor: "T10", unloadingPoint: "B1", trips: 1, m3: 5 },
+      { date: "2026-12-08", excavator: "P26.", receivingFloor: "T2", unloadingPoint: "B1", trips: 3, m3: 7 },
+      { date: "2026-12-08", excavator: "P23.", receivingFloor: null, unloadingPoint: "B2", trips: 1, m3: 1 },
+    ];
+    const dims = ["excavator", "receivingFloor", "unloadingPoint"] as const;
+    const { lines, total } = pivot(multi, [...dims]);
+    expect(lines.map((l) => l.parts)).toEqual([
+      ["P23.", "(Trống)", "B2"],
+      ["P26.", "T2", "B1"],
+      ["P26.", "T10", "B1"],
+    ]);
+    expect(lines[1].values.trips).toBe(5);
+    expect(lines[1].values.m3).toBe(17);
+    expect(total.values.m3).toBe(23);
+    // bấm dòng → đúng các chuyến của tổ hợp đó
+    expect(rowsOfGroup(multi, [...dims], lines[1].key)).toHaveLength(2);
+    // một trường vẫn như cũ: key = chính giá trị
+    expect(pivot(multi, "excavator").lines.map((l) => l.key)).toEqual(["P23.", "P26."]);
+  });
+
   it("hiển thị số: 0 → '-', tách nghìn kiểu Việt", () => {
     expect(formatMeasure(0, 0)).toBe("-");
     expect(formatMeasure(1084.72, 2)).toBe("1.084,72");

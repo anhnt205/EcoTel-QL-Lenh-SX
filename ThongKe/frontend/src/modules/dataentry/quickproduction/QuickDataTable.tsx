@@ -9,7 +9,8 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown } from "lucide-react";
+import { ArrowUpDown, Download } from "lucide-react";
+import type { NoteSheet } from "@/lib/excelBook";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
@@ -64,7 +65,20 @@ interface Props<T> {
    * ngang, khi nào ấn mới thu lại"): độ rộng cột theo TỈ LỆ (%) nên co giãn theo khung, kéo cột vẫn đổi tỉ lệ.
    */
   fill?: boolean;
+  /**
+   * Nút "Tải xuống" (Excel) — 2026-12-18 (chủ dự án: "bổ sung nút Tải xuống… tải cả bộ lọc và bảng xuống"): ghi ĐÚNG cái đang
+   * xem (các cột đang hiện, các dòng sau khi lọc ⋮ + sắp xếp, dòng Tổng cộng); `extraSheets` = sheet ghi các điều kiện lọc.
+   */
+  exportFile?: { fileName: string; sheetName: string; extraSheets?: NoteSheet[] };
 }
+
+/** "1.084,72" (kiểu Việt) → 1084.72; "-" → 0; không phải số → null. */
+const parseVnNumber = (s: string): number | null => {
+  const t = s.trim();
+  if (t === "-") return 0;
+  if (!/^-?[\d.]*\d(,\d+)?$/.test(t)) return null;
+  return Number(t.replace(/\./g, "").replace(",", "."));
+};
 
 export default function QuickDataTable<T>({
   storageKey,
@@ -81,8 +95,10 @@ export default function QuickDataTable<T>({
   toolbarLeft,
   toolbarRight,
   fill,
+  exportFile,
 }: Props<T>) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [exporting, setExporting] = useState(false);
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(`tk.table.${storageKey}.columns`, {});
   const layout = useTanstackLayout(storageKey);
 
@@ -158,6 +174,41 @@ export default function QuickDataTable<T>({
   /** độ rộng cột: px (bảng nhiều cột, cuộn ngang) hoặc % (fill) */
   const colWidth = (size: number) => (fill ? `${((size / sizeSum) * 100).toFixed(3)}%` : size);
 
+  /** Tải xuống Excel: các cột đang hiện, mọi dòng đang lọc (đúng thứ tự sắp), số ghi là SỐ THẬT, thêm dòng Tổng cộng. */
+  const download = async () => {
+    if (!exportFile || exporting) return;
+    setExporting(true);
+    try {
+      const { downloadPlainWorkbook } = await import("@/lib/excelBook");
+      const defs = visible.map((c) => cols.find((x) => x.id === c.id)!).filter(Boolean);
+      const body = table.getPrePaginationRowModel().rows.map((r) =>
+        defs.map((d) => {
+          if (d.right) {
+            const sv = d.sortValue ? d.sortValue(r.original) : null;
+            if (typeof sv === "number") return sv;
+            const p = parseVnNumber(d.text(r.original));
+            return p ?? d.text(r.original);
+          }
+          return d.text(r.original);
+        }),
+      );
+      if (foot && body.length) {
+        body.push(
+          defs.map((d, i) => {
+            const v = foot[d.id] ?? (i === 0 ? "Tổng cộng" : "");
+            return d.right ? (parseVnNumber(v) ?? v) : v;
+          }),
+        );
+      }
+      await downloadPlainWorkbook(exportFile.fileName, [
+        { name: exportFile.sheetName, headers: defs.map((d) => d.header), rows: body, widths: defs.map((d) => Math.max(d.header.length + 4, d.right ? 14 : 16)) },
+        ...(exportFile.extraSheets ?? []),
+      ]);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-3 min-w-0">
       <div className="flex items-center justify-between gap-2">
@@ -170,6 +221,18 @@ export default function QuickDataTable<T>({
           )}
         </span>
         <div className="flex items-center gap-2 shrink-0">
+          {exportFile && (
+            <button
+              type="button"
+              onClick={download}
+              disabled={exporting || total === 0}
+              title="Tải xuống Excel: bảng đang xem + các điều kiện lọc"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-white px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:bg-gray-900"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? "Đang tạo file…" : "Tải xuống"}
+            </button>
+          )}
           {layout.button}
           <TanstackColumnToggle
             table={table}

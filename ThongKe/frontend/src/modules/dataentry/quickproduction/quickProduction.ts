@@ -213,7 +213,10 @@ export function distinctValues(rows: QuickProductionRow[], key: DimKey): string[
 }
 
 export interface PivotLine {
+  /** khoá nhóm: một trường = chính giá trị đó; nhiều trường = các giá trị nối bằng KEY_SEP */
   key: string;
+  /** giá trị từng trường gom (đúng thứ tự `groupBy`) — dùng để hiện thành các cột */
+  parts: string[];
   values: Record<MeasureKey, number>;
   /** số dòng số liệu trong nhóm */
   count: number;
@@ -222,15 +225,36 @@ export interface PivotLine {
 const zero = (): Record<MeasureKey, number> => ({ trips: 0, shiftVehicles: 0, m3: 0, ton: 0, tkm: 0, fuel: 0, tonQa: 0, tonTt: 0 });
 const num = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** Gom theo `groupBy`, cộng các cột số; trả các dòng (sắp như cột lọc) + dòng Tổng cộng. */
-export function pivot(rows: QuickProductionRow[], groupBy: DimKey): { lines: PivotLine[]; total: PivotLine } {
+/** Ký tự nối các giá trị của khoá nhóm khi gom theo NHIỀU trường (không bao giờ xuất hiện trong dữ liệu). */
+export const KEY_SEP = "\u001f";
+
+const dimList = (groupBy: DimKey | DimKey[]): DimKey[] => (Array.isArray(groupBy) ? groupBy : [groupBy]);
+
+/** Khoá nhóm của một dòng theo các trường gom (một trường → chính giá trị đó, như trước). */
+export function groupKeyOf(row: QuickProductionRow, groupBy: DimKey | DimKey[]): string {
+  return dimList(groupBy)
+    .map((d) => dimValue(row, d))
+    .join(KEY_SEP);
+}
+
+/** So hai giá trị cùng một trường: tự nhiên (số theo số), "(Trống)" cuối. */
+const cmpValue = (a: string, b: string) => (a === BLANK ? (b === BLANK ? 0 : 1) : b === BLANK ? -1 : collator.compare(a, b));
+
+/**
+ * Gom theo một hoặc NHIỀU trường (2026-12-18, chủ dự án: "tôi muốn hiện cột Máy xúc / Tầng nhận tải / Nơi nhận tải" — mỗi trường
+ * gom là một cột của bảng, như kéo thêm trường vào vùng Hàng của PivotTable), cộng các cột số; trả các dòng (sắp theo từng
+ * trường, từ trường đầu) + dòng Tổng cộng.
+ */
+export function pivot(rows: QuickProductionRow[], groupBy: DimKey | DimKey[]): { lines: PivotLine[]; total: PivotLine } {
+  const dims = dimList(groupBy);
   const map = new Map<string, PivotLine>();
-  const total: PivotLine = { key: "Tổng cộng", values: zero(), count: 0 };
+  const total: PivotLine = { key: "Tổng cộng", parts: [], values: zero(), count: 0 };
   for (const r of rows) {
-    const k = dimValue(r, groupBy);
+    const parts = dims.map((d) => dimValue(r, d));
+    const k = parts.join(KEY_SEP);
     let line = map.get(k);
     if (!line) {
-      line = { key: k, values: zero(), count: 0 };
+      line = { key: k, parts, values: zero(), count: 0 };
       map.set(k, line);
     }
     line.count++;
@@ -241,21 +265,27 @@ export function pivot(rows: QuickProductionRow[], groupBy: DimKey): { lines: Piv
       total.values[m] += v;
     }
   }
-  const order = distinctValues(rows, groupBy);
-  return { lines: order.map((k) => map.get(k)!).filter(Boolean), total };
+  const lines = [...map.values()].sort((a, b) => {
+    for (let i = 0; i < dims.length; i++) {
+      const c = cmpValue(a.parts[i], b.parts[i]);
+      if (c) return c;
+    }
+    return 0;
+  });
+  return { lines, total };
 }
 
 /**
  * Các dòng (chuyến) CẤU THÀNH một ô của bảng — như nhấp đúp ô PivotTable Excel (2026-12-06, chủ dự án: "khi ấn vào từng
  * số liệu thì nó sẽ hiện lên các chuyến cấu thành lên số liệu đó"). `key` = null → dòng Tổng cộng (mọi dòng đang lọc).
  */
-export function rowsOfGroup(rows: QuickProductionRow[], groupBy: DimKey, key: string | null): QuickProductionRow[] {
-  return key == null ? rows : rows.filter((r) => dimValue(r, groupBy) === key);
+export function rowsOfGroup(rows: QuickProductionRow[], groupBy: DimKey | DimKey[], key: string | null): QuickProductionRow[] {
+  return key == null ? rows : rows.filter((r) => groupKeyOf(r, groupBy) === key);
 }
 
 /** Cộng lại các dòng tổng hợp còn hiện (Tổng cộng sau khi lọc cột của bảng). */
 export function sumLines(lines: PivotLine[]): PivotLine {
-  const total: PivotLine = { key: "Tổng cộng", values: zero(), count: 0 };
+  const total: PivotLine = { key: "Tổng cộng", parts: [], values: zero(), count: 0 };
   for (const l of lines) {
     total.count += l.count;
     for (const m of Object.keys(total.values) as MeasureKey[]) total.values[m] += l.values[m];
