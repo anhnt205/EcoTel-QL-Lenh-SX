@@ -1,4 +1,6 @@
 import React from "react";
+import { Download } from "lucide-react";
+import { downloadPlainWorkbook } from "@/lib/excelBook";
 import type { DaySummary } from "./sheetLogic";
 import { headerSegments } from "./entryLogic";
 
@@ -6,14 +8,33 @@ import { headerSegments } from "./entryLogic";
  * Bảng tổng hợp ngày ở cuối biểu nhập Sản lượng Công trường Khoan (2026-12-16, chủ dự án gửi mẫu):
  * mỗi máy một dòng = cộng các ca, nhóm A/B/C… theo chủng loại, dòng TỔNG. Chỉ đọc — sửa số ở bảng ca phía trên.
  */
-export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void }> = ({ summary, caption, open = true, onToggle }) => {
+export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void; /** tên file Excel — có thì hiện nút Tải xuống (2026-12-19: mọi bảng Sản lượng tải xuống được) */ exportName?: string }> = ({ summary, caption, open = true, onToggle, exportName }) => {
   const { cols, groups, total } = summary;
   const segs = headerSegments(cols);
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
   const fmt = (v: string | number | null | undefined) => (typeof v === "number" ? v.toLocaleString("vi-VN") : (v ?? ""));
   const title = caption ?? "Bảng tổng hợp ngày (cộng các ca)";
+  const exportExcel = () => {
+    const num = (v: string | number | null | undefined) => (v === null || v === undefined ? "" : v);
+    const rows: (string | number)[][] = [];
+    for (const g of groups) {
+      rows.push(["", g.title, ...cols.map(() => "")]);
+      g.lines.forEach((l, i) => rows.push([i + 1, l.machine, ...cols.map((c) => num(l.values[c.key]))]));
+    }
+    rows.push(["", "TỔNG", ...cols.map((c) => (c.numeric ? num(total[c.key]) : ""))]);
+    return downloadPlainWorkbook(exportName!, [
+      {
+        name: "Tổng hợp",
+        headers: ["STT", "Số máy", ...cols.map((c) => (c.group ? `${c.group} - ${c.short ?? c.label}` : c.label))],
+        rows,
+        widths: [6, 24, ...cols.map((c) => (c.key === "note" ? 36 : 14))],
+        freezeCols: 2,
+      },
+    ]);
+  };
   return (
     <div className="flex min-h-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
       {/* gập / mở (2026-12-16, chủ dự án: bảng nhập phía trên phải chiếm phần lớn chiều cao để dán / soát nhiều dòng) */}
       <button
         type="button"
@@ -26,6 +47,17 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
         {title}
         {!open && <span className="normal-case tracking-normal font-medium text-gray-500">— đang gập, bấm để mở</span>}
       </button>
+        {exportName && (
+          <button
+            type="button"
+            onClick={() => void exportExcel()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-xs font-bold text-blue-700 hover:bg-blue-50 dark:border-gray-700"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Tải xuống (Excel)
+          </button>
+        )}
+      </div>
       {open && (
       <div className="min-h-0 flex-1 overflow-auto border border-gray-200 dark:border-gray-700 rounded-lg">
         <table className="border-separate border-spacing-0 text-xs w-max min-w-full">

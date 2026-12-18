@@ -28,6 +28,8 @@ import {
 } from "./quickProduction";
 import { quickProductionService } from "./quickProductionService";
 import QuickDataTable, { type QuickCol } from "./QuickDataTable";
+import SangTuyenPivotTable from "./SangTuyenPivotTable";
+import { SANG_TUYEN_PIVOT_DIMS } from "./sangTuyenPivot";
 import type { NoteSheet } from "@/lib/excelBook";
 
 const exportName = (side: QuickSide) => {
@@ -57,6 +59,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const badRange = range.from > range.to;
   const [filters, setFilters] = useState<QuickFilters>({});
   // 2026-12-18 (chủ dự án: "tôi muốn hiện cột Máy xúc / Tầng nhận tải / Nơi nhận tải"): gom theo NHIỀU trường, mỗi trường một cột
+  const isPivotLayout = side === "sangTuyen"; // Sàng tuyển: bảng PivotTable cố định (sangTuyenPivot.ts), không có "Hiển thị dữ liệu theo"
   const [groupBy, setGroupBy] = useState<DimKey[]>([cfg.groupBy]);
   const toggleGroup = (k: DimKey) =>
     setGroupBy((prev) => (prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : sortDims(side, [...prev, k])));
@@ -79,7 +82,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const activeIssue = issueSel && (issueSel === ALL_ISSUES ? issues.length > 0 : issues.some((i) => i.message === issueSel)) ? issueSel : null;
   const base = useMemo(() => filterByIssue(rows, activeIssue), [rows, activeIssue]);
   const shown = useMemo(() => applyFilters(base, filters), [base, filters]);
-  const table = useMemo(() => pivot(shown, groupBy), [shown, groupBy]);
+  const table = useMemo(() => pivot(shown, isPivotLayout ? SANG_TUYEN_PIVOT_DIMS : groupBy), [shown, groupBy, isPivotLayout]);
   const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0);
   const groupOptions: DimKey[] = useMemo(() => sortDims(side, Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters]))), [cfg, side]);
 
@@ -105,8 +108,8 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
     if (!drill) return [];
     if (drill.keys == null) return shown;
     const set = new Set(drill.keys);
-    return shown.filter((r) => set.has(groupKeyOf(r, groupBy)));
-  }, [drill, shown, groupBy]);
+    return shown.filter((r) => set.has(groupKeyOf(r, isPivotLayout ? SANG_TUYEN_PIVOT_DIMS : groupBy)));
+  }, [drill, shown, groupBy, isPivotLayout]);
   const openGroup = useCallback(
     (l: PivotLine) => setDrill({ keys: [l.key], title: groupBy.map((d, i) => `${DIM_LABEL[d]}: ${l.parts[i]}`).join(" · ") }),
     [groupBy],
@@ -158,6 +161,14 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
       return next;
     });
 
+  const emptyMsg = isLoading
+    ? "Đang tải…"
+    : isError
+      ? errorText || "Không tải được số liệu sản lượng nhanh."
+      : rows.length === 0
+        ? "Chưa có số liệu sản lượng nhanh trong khoảng ngày này."
+        : "Không có dòng nào khớp bộ lọc.";
+
   return (
     <div className="space-y-4">
       {/* ── Vùng lọc ─────────────────────────────────────────────── */}
@@ -178,10 +189,12 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
           )}
           {/* Gom theo NHIỀU trường: ô COMBO multi-select (tick từng trường), mỗi trường tick là một cột của bảng. Cũng tick được ở ô nhỏ
               cạnh tên ô lọc bên dưới; kéo tiêu đề cột trong bảng để đổi chỗ cột. */}
+          {!isPivotLayout && (
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Hiển thị dữ liệu theo:</span>
             <GroupByPicker options={groupOptions} selected={groupBy} onToggle={toggleGroup} onApply={applyGroups} onReset={() => setGroupBy([cfg.groupBy])} />
           </div>
+          )}
           <button
             type="button"
             onClick={clearAll}
@@ -204,7 +217,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               values={() => distinctValues(applyFilters(base, filters, key), key)}
               onApply={(v) => setFilter(key, v)}
               asColumn={groupBy.includes(key)}
-              onToggleColumn={() => toggleGroup(key)}
+              onToggleColumn={isPivotLayout ? undefined : () => toggleGroup(key)}
             />
           ))}
         </div>
@@ -271,6 +284,16 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             giữa theo chiều dọc so với danh sách (chủ dự án 2026-12-06) */}
         <div className={cn("grid gap-4 items-start", drill && "lg:grid-cols-2")}>
           <div className={cn("min-w-0", drill && "lg:self-center")}>
+          {isPivotLayout ? (
+            <SangTuyenPivotTable
+              rows={shown}
+              emptyText={emptyMsg}
+              fileName={exportName(side)}
+              filterSheet={filterSheet}
+              activeKeys={drill?.keys}
+              onDrill={(keys, title) => setDrill({ keys, title })}
+            />
+          ) : (
           <QuickDataTable<PivotLine>
             key={groupBy.join() /* đổi "Gom theo" → bỏ lọc cột cũ của cột nhóm */}
             exportFile={{ fileName: exportName(side), sheetName: "Sản lượng", extraSheets: [filterSheet] }}
@@ -303,6 +326,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             defaultPageSize={50}
             fill
           />
+          )}
           </div>
           {drill && (
             <TripDetailPanel
@@ -418,7 +442,8 @@ function FilterCell({
   onApply: (v: string[] | null) => void;
   /** trường này đang là một cột của bảng; tick/bỏ tick để thêm/bớt cột */
   asColumn: boolean;
-  onToggleColumn: () => void;
+  /** không truyền = bảng có bố cục cố định, không có ô tick "hiện cột" */
+  onToggleColumn?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
@@ -427,7 +452,9 @@ function FilterCell({
   return (
     <div className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-2 text-xs">
       <label className="flex min-w-0 cursor-pointer items-center gap-1.5 font-medium text-gray-600 dark:text-gray-400" title={`Tick để hiện "${label}" thành một cột trong bảng`}>
-        <input type="checkbox" checked={asColumn} onChange={onToggleColumn} aria-label={`Hiện cột ${label}`} className="h-3.5 w-3.5 shrink-0 accent-blue-600" />
+        {onToggleColumn && (
+          <input type="checkbox" checked={asColumn} onChange={onToggleColumn} aria-label={`Hiện cột ${label}`} className="h-3.5 w-3.5 shrink-0 accent-blue-600" />
+        )}
         <span className="truncate">{label}</span>
       </label>
       <button

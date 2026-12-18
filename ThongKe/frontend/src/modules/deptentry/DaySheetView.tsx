@@ -6,8 +6,7 @@ import AppDataTable from "@/components/table/AppDataTable";
 import { variantFilter, type EntryConfig } from "./entryConfigs";
 import { datesWithData, entriesBetween, recentEntries } from "./deptEntryService";
 import { buildColumns, type DeptEntry } from "./entryLogic";
-import { dayBlocks, daySummary, groupTitles, totalsOf } from "./sheetLogic";
-import { DaySummaryTable } from "./DaySummaryTable";
+import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
 import { KhoanDayModal } from "./KhoanDayModal";
 
 /**
@@ -128,8 +127,6 @@ export function DaySheetView({
   const titles = useMemo(() => groupTitles(blocks.flatMap((b) => b.rows.map((r) => r[sheet.groupField] ?? ""))), [blocks, sheet.groupField]);
   const cols = useMemo(() => buildColumns(config).filter((c) => !["year", "month", "day", "shift", sheet.groupField].includes(c.key)), [config, sheet.groupField]);
   // bản ghi đã lưu đều là dòng đã nhập
-  const summary = useMemo(() => daySummary(config, blocks.flatMap((b) => b.rows), () => true), [config, blocks]);
-  const [sumOpen, setSumOpen] = useState(true);
   const [y, m, d] = day ? day.split("-") : ["", "", ""];
 
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
@@ -274,13 +271,6 @@ export function DaySheetView({
           </table>
         )}
       </div>
-      {/* bảng tổng hợp ngày (cộng các ca) như biểu nhập, ở DƯỚI bảng các ca (2026-12-17, chủ dự án: "Bảng tổng hợp theo dõi sản lượng
-          máy khoan trong nhập liệu bạn cũng hiển thị ra ngoài bảng view nhé", "cho xuống dưới í") */}
-      {!sheet.monthDays && list.length > 0 && (
-        <div className="flex max-h-[70vh] flex-col pt-2">
-          <DaySummaryTable summary={summary} open={sumOpen} onToggle={() => setSumOpen((v) => !v)} />
-        </div>
-      )}
       </>
       )}
       </>

@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
+import { DatePickerString } from "@/components/common/DatePickerString";
+import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { CO_KHI_CONFIG } from "./entryConfigs";
 import { entriesBetween } from "./deptEntryService";
 import { useDeptLookups } from "./deptSources";
@@ -31,6 +33,8 @@ const addN = (a: number | null, b: number | null) => (a === null ? b : b === nul
 export const CoKhiProductionView: React.FC = () => {
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}`);
+  const [term, setTerm] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
   const [year, month] = ym.split("-").map(Number);
   const days = new Date(year || now.getFullYear(), month || 1, 0).getDate();
   const { ctx } = useDeptLookups(CO_KHI_CONFIG);
@@ -48,7 +52,9 @@ export const CoKhiProductionView: React.FC = () => {
     if (!q.data) return null;
     const loaded = loadMonth(ym, days, q.data);
     const roster = (ctx.opts.machine ?? []).map((o) => o.value);
-    const machines = [...new Set([...roster, ...Object.keys(loaded.cells)])].sort(compareMachines);
+    const fold = (s: string) => s.normalize("NFD").replace(/[0300-036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+    const t = fold(term.trim());
+    const machines = [...new Set([...roster, ...Object.keys(loaded.cells)])].filter((m) => !t || fold(m).includes(t)).sort(compareMachines);
     const lines: Line[] = machines.map((m) => {
       const calc = calcMachine(m, days, loaded.cells[m] ?? {}, loaded.prior[m], loaded.jobs);
       const s = sumDays(calc);
@@ -78,10 +84,35 @@ export const CoKhiProductionView: React.FC = () => {
       vals: Object.fromEntries([...loaded.jobs.map((j) => j.key), DUY_TU_KEY].map((k) => [k, list.reduce<number | null>((n, l) => addN(n, l.vals[k] ?? null), null)])),
     });
     const groups = [...GROUPS, "Máy khác"]
-      .map((g) => ({ title: g, lines: lines.filter((l) => groupName(l.machine) === g) }))
+      .map((g) => ({ title: g, lines: lines.filter((l) => groupName(l.machine) === g && (!hideEmpty || l.shifts > 0 || (l.hours ?? 0) > 0)) }))
       .filter((g) => g.lines.length);
     return { unitCols, work, groups, total: sumOf(lines), sumOf, hasData: lines.some((l) => l.shifts > 0 || (l.hours ?? 0) > 0) };
-  }, [q.data, ctx.opts.machine, ym, days]);
+  }, [q.data, ctx.opts.machine, ym, days, term, hideEmpty]);
+
+  const exportExcel = () => {
+    if (!view) return;
+    const n = (v: number | null | undefined) => (v ? v : "");
+    const lineRow = (l: Line): (string | number)[] => [
+      l.days || "", l.shifts || "",
+      ...view.unitCols.map((c) => n(l.vals[c.key])),
+      n(l.pv),
+      ...view.work.map((c) => n(l.vals[c.key])),
+      n(l.hours),
+    ];
+    const rows: (string | number)[][] = [["*", "TỔNG SỐ", ...lineRow(view.total)]];
+    view.groups.forEach((g, gi) => {
+      rows.push([ROMAN[gi] ?? gi + 1, g.title, ...lineRow(view.sumOf(g.lines))]);
+      g.lines.forEach((l, li) => rows.push([li + 1, l.machine, ...lineRow(l)]));
+    });
+    const headers = [
+      "TT", "TÊN MÁY", "NGÀY HĐ", "CA",
+      ...view.unitCols.map((c) => `Giờ gạt các nền, bãi - ${c.label}`),
+      "Giờ gạt các nền, bãi - Gạt PV đơn vị khác",
+      ...view.work.map((c) => `Làm đường đầu đường, bãi thải - ${c.label}`),
+      "TỔNG GIỜ HĐ",
+    ];
+    return downloadPlainWorkbook(`co-khi-san-luong-thang-${ym}.xlsx`, [{ name: `Tháng ${month}-${year}`, headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2 }]);
+  };
 
   const bd = "border-r border-b border-gray-300 dark:border-gray-700";
   const th = `${bd} px-2 py-1.5 text-center align-middle`;
@@ -106,14 +137,30 @@ export const CoKhiProductionView: React.FC = () => {
       <div className="flex flex-wrap items-end gap-3 text-xs">
         <label className="flex flex-col gap-1 font-medium text-gray-700 dark:text-gray-300">
           Tháng
+          <DatePickerString value={`${ym}-01`} onChange={(v) => v && setYm(v.slice(0, 7))} className="w-36" />
+        </label>
+        <label className="flex flex-col gap-1 font-medium text-gray-700 dark:text-gray-300">
+          Tìm máy
           <input
-            type="month"
-            value={ym}
-            onChange={(e) => e.target.value && setYm(e.target.value)}
-            className="h-9 rounded-md border border-gray-300 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder="Gõ tên / số máy…"
+            className="h-9 w-48 rounded-md border border-gray-300 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
           />
         </label>
-        <span className="pb-2 text-gray-500">Tổng hợp từ bảng tháng đã nhập (mỗi máy cộng các ngày, các ca) — chỉ xem.</span>
+        <label className="flex h-9 items-center gap-1.5 font-medium text-gray-700 dark:text-gray-300">
+          <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)} className="h-3.5 w-3.5 accent-blue-600" />
+          Chỉ máy đã có số liệu
+        </label>
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          disabled={!view?.hasData}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-xs font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:border-gray-700"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Tải xuống (Excel)
+        </button>
       </div>
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <h2 className="mb-2 text-center text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
