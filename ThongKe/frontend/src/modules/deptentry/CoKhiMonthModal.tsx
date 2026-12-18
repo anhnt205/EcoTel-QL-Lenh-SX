@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
+import { ChevronDown, ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { MemoBlock } from "@/components/common/MemoBlock";
 import { useRowWindow } from "@/components/common/useRowWindow";
 import { fetchDepartments } from "@/modules/dataentry/services/masterDataService";
@@ -186,7 +185,8 @@ export function CoKhiMonthModal({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
-  const [jumpText, setJumpText] = useState("");
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickSearch, setPickSearch] = useState("");
   // 2026-12-18 (chủ dự án: "thêm nút để tôi bỏ máy đi"): máy đã bỏ khỏi bảng nhập — nhớ theo máy tính này; máy nào lại có số liệu
   // thì tự hiện lại (không bao giờ ẩn số liệu đã lưu)
   const [hidden, setHidden] = useState<string[]>(() => {
@@ -486,7 +486,6 @@ export function CoKhiMonthModal({
   const usedUnits = new Set(jobs.filter((j) => j.kind === "unit" && j.label).map((j) => j.label));
   /** máy đã có số liệu trong tháng (đánh dấu ✓ ở ô Số máy) */
   const machinesWithData = new Set(machines.filter((m) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== "")));
-  const jumpOpts: ComboboxOption[] = machines.map((m) => ({ value: m, label: `${m} — ${groupName(m)}`, used: machinesWithData.has(m) }));
 
   const groupHeader = (seg: { group?: string; job?: JobCol; cols: Col[] }) => {
     const j = seg.job;
@@ -659,26 +658,81 @@ export function CoKhiMonthModal({
               Tháng
               <MonthPicker value={ym} onChange={changeMonth} />
             </label>
-            <label className="flex items-center gap-2">
+            {/* 2026-12-18 (chủ dự án: "chọn máy tùy thích, chủ động bỏ bớt máy… thêm nút tick ở combo box chọn máy"): ô Số máy có TICK từng máy —
+                tick = máy hiện trong bảng nhập, bỏ tick = bỏ máy (máy đã có số hỏi trước khi xoá); bấm TÊN máy = nhảy tới máy đó */}
+            <div className="flex items-center gap-2">
               Số máy
-              {/* 2026-12-17, chủ dự án: "hiển thị dạng tick số nào đã có trong biểu" — máy đã có số tô xanh + ✓ như ô chọn số máy Khoan */}
-              <div className="w-56">
-                <ComboboxInput
-                  wideList
-                  options={jumpOpts}
-                  value={jumpText}
-                  placeholder="— chọn máy —"
-                  usedLabel="đã có số"
-                  onChange={(v) => {
-                    setJumpText(v);
-                    if (machines.includes(v)) {
-                      jumpTo(v);
-                      setTimeout(() => setJumpText(""), 0);
-                    }
-                  }}
-                />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPickOpen((o) => !o)}
+                  disabled={loading}
+                  className="flex h-9 w-56 items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-2 text-xs dark:border-gray-700 dark:bg-gray-900"
+                >
+                  <span className="truncate">— chọn máy — ({machines.length}/{allMachines.length} máy hiện)</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                </button>
+                {pickOpen && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => setPickOpen(false)} />
+                    <div className="absolute left-0 top-10 z-50 w-80 max-h-[60vh] overflow-auto rounded-lg border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+                      <input
+                        autoFocus
+                        value={pickSearch}
+                        onChange={(e) => setPickSearch(e.target.value)}
+                        placeholder="Tìm máy…"
+                        className="mb-2 h-8 w-full rounded border border-gray-300 px-2 text-xs dark:border-gray-700 dark:bg-gray-950"
+                      />
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => saveHidden(hidden.filter((m) => !allMachines.includes(m)))}>
+                          Chọn tất cả
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded border border-gray-300 px-2 py-1 text-[11px] hover:bg-gray-50 dark:hover:bg-gray-800"
+                          title="Bỏ mọi máy chưa có số liệu tháng này"
+                          onClick={() => saveHidden([...hidden.filter((m) => !allMachines.includes(m)), ...allMachines.filter((m) => !hasData(m))])}
+                        >
+                          Chỉ giữ máy đã có số
+                        </button>
+                      </div>
+                      {allMachines.map((m, i) => {
+                        const g = groupName(m);
+                        const shown = machines.includes(m);
+                        if (pickSearch.trim() && !m.toLowerCase().includes(pickSearch.trim().toLowerCase())) return null;
+                        return (
+                          <React.Fragment key={m}>
+                            {!pickSearch.trim() && (i === 0 || groupName(allMachines[i - 1]) !== g) && <div className="mt-1 px-1 text-[11px] font-bold text-gray-500">{g}</div>}
+                            <div className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-blue-50 dark:hover:bg-gray-800">
+                              <input
+                                type="checkbox"
+                                checked={shown}
+                                aria-label={`Hiện máy ${m}`}
+                                onChange={() => (shown ? removeMachine(m) : saveHidden(hidden.filter((x) => x !== m)))}
+                                className="h-4 w-4 shrink-0 cursor-pointer accent-blue-600"
+                              />
+                              <button
+                                type="button"
+                                disabled={!shown}
+                                title={shown ? "Nhảy tới máy này" : "Tick để hiện máy này"}
+                                onClick={() => {
+                                  setPickOpen(false);
+                                  jumpTo(m);
+                                }}
+                                className={`min-w-0 flex-1 truncate text-left ${shown ? "hover:underline" : "text-gray-400"}`}
+                              >
+                                {m}
+                              </button>
+                              {hasData(m) && <span className="shrink-0 text-[10px] text-emerald-600">đã có số</span>}
+                            </div>
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
-            </label>
+            </div>
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("unit")} disabled={loading}>
               <Plus className="w-3.5 h-3.5" /> Thêm đơn vị
             </Button>
