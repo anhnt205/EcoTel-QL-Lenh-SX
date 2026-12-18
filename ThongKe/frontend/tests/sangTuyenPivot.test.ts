@@ -21,21 +21,20 @@ describe("buildSangTuyenPivot — PivotTable Sàng tuyển (ảnh mẫu 2026-12-
     expect(lines.at(-1)).toMatchObject({ kind: "total", label: "Tổng cộng" });
   });
 
-  it("mỗi ca có dòng '<ca> Total', mỗi máy xúc kết thúc bằng một dải vàng", () => {
+  it("mỗi ca có dòng '<ca> Tổng'", () => {
     const subs = lines.filter((l) => l.kind === "sub");
-    expect(subs.map((s) => ("label" in s ? s.label : ""))).toEqual(["1 Total", "1 Total", "2 Total"]); // V11, V12 ca1, V12 ca2
-    expect(subs[1]).toMatchObject({ value: expect.closeTo(1816.605, 6) });
-    expect(lines.filter((l) => l.kind === "band")).toHaveLength(2);
+    expect(subs.map((s) => ("label" in s ? s.label : ""))).toEqual(["1 Tổng", "1 Tổng", "2 Tổng"]); // V11, V12 ca1, V12 ca2
+    expect(subs[1]).toMatchObject({ values: [expect.closeTo(1816.605, 6)] });
   });
 
-  it("ô lặp gộp bằng rowspan: máy xúc trải qua cả dòng Total, Vị trí xuất gộp 2 dòng", () => {
+  it("ô lặp gộp bằng rowspan: máy xúc trải qua cả dòng Tổng, Vị trí xuất gộp 2 dòng", () => {
     const v12first = lines.find((l) => l.kind === "leaf" && l.excavator?.text === "V12");
     expect(v12first).toMatchObject({ excavator: { span: 5 }, shift: { span: 2 }, cargo: { span: 2 }, from: { span: 2 } });
   });
 
-  it("file Excel phẳng điền đủ cột, không có dải vàng", () => {
+  it("file Excel phẳng điền đủ cột", () => {
     const flat = flatSangTuyenRows(lines);
-    expect(flat).toHaveLength(lines.length - 2);
+    expect(flat).toHaveLength(lines.length);
     expect(flat[2]).toEqual(["V12", "1", "Nguyên khai nhập kho", "ĐB Sàng 2B", "Bãi 33 MT", 513.555]); // Vị trí nhập sắp A→Z như PivotTable
   });
 });

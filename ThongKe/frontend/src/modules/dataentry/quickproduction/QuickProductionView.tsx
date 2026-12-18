@@ -57,6 +57,12 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const range = useMemo(() => fullRange(fromDate, toDate), [fromDate, toDate]);
   const badRange = range.from > range.to;
   const [filters, setFilters] = useState<QuickFilters>({});
+  // "Hiển thị số liệu theo": chọn các cột số hiện trong bảng (null = tất cả; 2026-12-19)
+  const [pickedMeasures, setPickedMeasures] = useState<string[] | null>(null);
+  const measures = useMemo(() => {
+    const m = pickedMeasures ? cfg.measures.filter((k) => pickedMeasures.includes(MEASURES[k].label)) : cfg.measures;
+    return m.length ? m : cfg.measures;
+  }, [cfg.measures, pickedMeasures]);
   // 2026-12-18 (chủ dự án: "tôi muốn hiện cột Máy xúc / Tầng nhận tải / Nơi nhận tải"): gom theo NHIỀU trường, mỗi trường một cột
   const isPivotLayout = side === "sangTuyen"; // Sàng tuyển: bảng PivotTable cố định (sangTuyenPivot.ts), không có "Hiển thị dữ liệu theo"
   const [groupBy, setGroupBy] = useState<DimKey[]>([cfg.groupBy]);
@@ -82,7 +88,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const base = useMemo(() => filterByIssue(rows, activeIssue), [rows, activeIssue]);
   const shown = useMemo(() => applyFilters(base, filters), [base, filters]);
   const table = useMemo(() => pivot(shown, isPivotLayout ? SANG_TUYEN_PIVOT_DIMS : groupBy), [shown, groupBy, isPivotLayout]);
-  const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0);
+  const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0) + (pickedMeasures ? 1 : 0);
   const groupOptions: DimKey[] = useMemo(() => sortDims(side, Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters]))), [cfg, side]);
 
   // Sheet "Bộ lọc" của file Tải xuống: mọi điều kiện đang áp (khoảng ngày, gom theo, từng ô lọc, lý do bị báo)
@@ -93,12 +99,13 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
       ["Từ ngày", dmy(range.from)],
       ["Đến ngày", dmy(range.to)],
       ["Hiển thị dữ liệu theo", groupBy.map((d) => DIM_LABEL[d]).join(", ")],
+      ["Hiển thị số liệu theo", measures.map((k) => MEASURES[k].label).join(", ")],
       ...cfg.filters.map((k) => [DIM_LABEL[k], filters[k] ? filters[k]!.join(", ") : "(Tất cả)"]),
     ];
     if (activeIssue) lines.push(["Chuyến bị báo", activeIssue === ALL_ISSUES ? "Tất cả chuyến bị báo" : activeIssue]);
     lines.push(["Số dòng chuyến", shown.length], ["Xuất lúc", new Date().toLocaleString("vi-VN")]);
     return { name: "Bộ lọc", lines, widths: [26, 70] };
-  }, [cfg, range, groupBy, filters, activeIssue, shown.length]);
+  }, [cfg, range, groupBy, measures, filters, activeIssue, shown.length]);
 
   // ô đang xem chi tiết: keys = các giá trị nhóm (vd ngày ["7"]; dòng Tổng cộng khi đang lọc cột = các nhóm còn hiện),
   // null = tất cả các dòng đang lọc
@@ -123,7 +130,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         sortValue: (l) => numericKey(l.parts[i]),
         size: 130,
       })),
-      ...cfg.measures.map<QuickCol<PivotLine>>((m) => ({
+      ...measures.map<QuickCol<PivotLine>>((m) => ({
         id: m,
         header: MEASURES[m].label,
         text: (l) => formatMeasure(l.values[m], MEASURES[m].scale),
@@ -133,7 +140,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
         size: 120,
       })),
     ],
-    [groupBy, cfg.measures],
+    [groupBy, measures],
   );
 
   /** Bấm khung báo: lọc đúng các chuyến bị báo (bỏ bộ lọc ô để số chuyến khớp con số trong khung) + mở danh sách; bấm lại để bỏ. */
@@ -146,6 +153,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   };
   const clearAll = () => {
     setFilters({});
+    setPickedMeasures(null);
     if (activeIssue) {
       setIssueSel(null);
       setDrill(null);
@@ -203,6 +211,10 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             <FilterX className="h-3.5 w-3.5" />
             Bỏ lọc{activeCount ? ` (${activeCount})` : ""}
           </button>
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Hiển thị số liệu theo:</span>
+            <MeasurePicker options={cfg.measures.map((k) => MEASURES[k].label)} selected={measures.map((k) => MEASURES[k].label)} onApply={setPickedMeasures} />
+          </div>
           {badRange && <span className="text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
         </div>
 
@@ -290,6 +302,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               fileName={exportName(side)}
               filterSheet={filterSheet}
               activeKeys={drill?.keys}
+              measures={measures}
               onDrill={(keys, title) => setDrill({ keys, title })}
             />
           ) : (
@@ -302,7 +315,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
             rowId={(l) => l.key}
             footer={(lines) => {
               const t = sumLines(lines);
-              return Object.fromEntries(cfg.measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
+              return Object.fromEntries(measures.map((m) => [m, formatMeasure(t.values[m], MEASURES[m].scale)]));
             }}
             onRowClick={openGroup /* bấm bất kỳ đâu trên dòng (2026-12-08) — trước chỉ các ô số */}
             onFooterClick={(lines) =>
@@ -504,6 +517,48 @@ function GroupByPicker({
           }}
           onClear={() => {
             onReset(); // về cột mặc định của tab
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** "Hiển thị số liệu theo:" — chọn các cột số hiện trong bảng (mặc định tất cả). */
+function MeasurePicker({ options, selected, onApply }: { options: string[]; selected: string[]; onApply: (v: string[] | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const all = selected.length === options.length;
+  return (
+    <div className="relative">
+      <button
+        ref={ref}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-label="Hiển thị số liệu theo"
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-9 w-72 max-w-full items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-2 text-left text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300"
+      >
+        <span className="truncate">{all ? "(Tất cả số liệu)" : selected.join(", ")}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+      </button>
+      {open && ref.current && (
+        <ExcelFilterPopup
+          anchor={ref.current}
+          title="Số liệu"
+          heading="Hiển thị số liệu theo:"
+          countLabel="số liệu được chọn"
+          values={options}
+          selected={all ? null : selected}
+          onApply={(next) => {
+            onApply(next);
+            setOpen(false);
+          }}
+          onClear={() => {
+            onApply(null);
             setOpen(false);
           }}
           onClose={() => setOpen(false)}

@@ -1,9 +1,9 @@
-import { pivot, type DimKey, type PivotLine, type QuickProductionRow } from "./quickProduction";
+import { pivot, type DimKey, type MeasureKey, type PivotLine, type QuickProductionRow } from "./quickProduction";
 
 /**
  * BẢNG SẢN LƯỢNG SÀNG TUYỂN TIÊU THỤ dạng PivotTable "Compact/Outline" (2026-12-19, chủ dự án gửi ảnh: "Sản lượng STTT bạn biểu diễn
  * theo dạng này cho tôi"; "các trường lọc thì để lọc hết như hiện tại"): MÁY XÚC > Ca > LOẠI THAN > Vị trí xuất > Vị trí nhập, cột số
- * = Tổng tấn (QA); mỗi Ca có dòng "<ca> Total" (chữ đỏ), mỗi máy xúc cách nhau một dải vàng, cuối bảng là Tổng cộng.
+ * = Tổng tấn (QA); mỗi Ca có dòng "<ca> Tổng" (chữ đỏ), cuối bảng là Tổng cộng.
  * Ô lặp (cùng máy xúc / ca / loại than / vị trí xuất liên tiếp) gộp lại bằng rowspan như Excel.
  */
 export const SANG_TUYEN_PIVOT_DIMS: DimKey[] = ["excavator", "shift", "cargoType", "fromPoint", "toPoint"];
@@ -19,23 +19,26 @@ export interface StDataRow {
   shift?: PivotCell;
   cargo?: PivotCell;
   from?: PivotCell;
-  /** dòng "<ca> Total" / "Tổng cộng": nhãn đặt ở cột Ca (Tổng cộng: trải hết 5 cột) */
+  /** dòng "<ca> Tổng" / "Tổng cộng": nhãn đặt ở cột Ca (Tổng cộng: trải hết 5 cột) */
   label?: string;
   to: string;
-  value: number;
+  /** giá trị các cột số đang hiện (theo thứ tự `measures`) */
+  values: number[];
   /** khoá các dòng nhóm lá cấu thành (để bấm xem chuyến); null = tất cả */
   keys: string[] | null;
   /** đủ 5 giá trị (cho file Excel phẳng) */
   flat: [string, string, string, string, string];
 }
 
-export type StPivotRow = StDataRow | { kind: "band" };
+export type StPivotRow = StDataRow;
 
 
-const TON: "tonQa" = "tonQa";
+/** cột số mặc định của bảng Sàng tuyển */
+export const ST_DEFAULT_MEASURES: MeasureKey[] = ["tonQa"];
 
 /** Dựng các dòng hiển thị từ các dòng sản lượng đã lọc. */
-export function buildSangTuyenPivot(rows: QuickProductionRow[]): { lines: StPivotRow[]; grand: number } {
+export function buildSangTuyenPivot(rows: QuickProductionRow[], measures: MeasureKey[] = ST_DEFAULT_MEASURES): { lines: StPivotRow[]; grand: number[] } {
+  const pick = (v: Record<MeasureKey, number>) => measures.map((m) => v[m]);
   const { lines: leaves, total } = pivot(rows, SANG_TUYEN_PIVOT_DIMS);
   const out: StPivotRow[] = [];
 
@@ -63,7 +66,7 @@ export function buildSangTuyenPivot(rows: QuickProductionRow[]): { lines: StPivo
           cargo: newCargo ? { text: cargo, span: 1 } : undefined,
           from: newFrom ? { text: from, span: 1 } : undefined,
           to,
-          value: l.values[TON],
+          values: pick(l.values),
           keys: [l.key],
           flat: [exc, shift, cargo, from, to],
         });
@@ -82,25 +85,24 @@ export function buildSangTuyenPivot(rows: QuickProductionRow[]): { lines: StPivo
       (out[start] as StDataRow).shift = { text: shift, span: list.length };
       out.push({
         kind: "sub",
-        label: `${shift} Total`,
+        label: `${shift} Tổng`,
         to: "",
-        value: list.reduce((s, l) => s + l.values[TON], 0),
+        values: measures.map((m) => list.reduce((s, l) => s + l.values[m], 0)),
         keys: list.map((l) => l.key),
-        flat: [exc, `${shift} Total`, "", "", ""],
+        flat: [exc, `${shift} Tổng`, "", "", ""],
       });
     }
     (out[first] as StDataRow).excavator = { text: exc, span: out.length - first };
-    out.push({ kind: "band" });
   }
 
   if (leaves.length) {
-    out.push({ kind: "total", label: "Tổng cộng", to: "", value: total.values[TON], keys: null, flat: ["Tổng cộng", "", "", "", ""] });
+    out.push({ kind: "total", label: "Tổng cộng", to: "", values: pick(total.values), keys: null, flat: ["Tổng cộng", "", "", "", ""] });
   }
-  return { lines: out, grand: total.values[TON] };
+  return { lines: out, grand: pick(total.values) };
 }
 
-/** Dòng phẳng cho file Excel: mọi ô đều điền đủ, dòng Total có nhãn ở cột Ca. */
+/** Dòng phẳng cho file Excel: mọi ô đều điền đủ, dòng Tổng có nhãn ở cột Ca. */
 export function flatSangTuyenRows(lines: StPivotRow[]): (string | number)[][] {
-  return lines.flatMap((r) => (r.kind === "band" ? [] : [[...r.flat, r.value]]));
+  return lines.map((r) => [...r.flat, ...r.values]);
 }
 

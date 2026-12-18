@@ -2,16 +2,15 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { downloadPlainWorkbook, type NoteSheet } from "@/lib/excelBook";
 import { cn } from "@/lib/utils";
-import { MEASURES, formatMeasure, type QuickProductionRow } from "./quickProduction";
+import { MEASURES, formatMeasure, type MeasureKey, type QuickProductionRow } from "./quickProduction";
 import { buildSangTuyenPivot, flatSangTuyenRows, type StPivotRow } from "./sangTuyenPivot";
 
-const SCALE = MEASURES.tonQa.scale;
 const TH = "border-r border-blue-400/60 bg-blue-500 px-2 py-2 text-center text-sm font-bold leading-tight text-white";
 const TD = "border-b border-r border-gray-100 px-2 py-2 text-center align-middle text-xs dark:border-gray-800/60";
 
 /**
  * Bảng Sản lượng Sàng tuyển tiêu thụ dạng PivotTable (ảnh mẫu của chủ dự án 2026-12-19): xem `sangTuyenPivot.ts`.
- * Bấm một số / dòng Total / Tổng cộng → `onDrill` mở danh sách chuyến cấu thành (khung xem nhanh bên phải của trang).
+ * Bấm một số / dòng Tổng / Tổng cộng → `onDrill` mở danh sách chuyến cấu thành (khung xem nhanh bên phải của trang).
  */
 export default function SangTuyenPivotTable({
   rows,
@@ -20,8 +19,11 @@ export default function SangTuyenPivotTable({
   filterSheet,
   activeKeys,
   onDrill,
+  measures,
 }: {
   rows: QuickProductionRow[];
+  /** cột số đang hiện ("Hiển thị số liệu theo") */
+  measures: MeasureKey[];
   emptyText: string;
   fileName: string;
   filterSheet: NoteSheet;
@@ -29,16 +31,16 @@ export default function SangTuyenPivotTable({
   activeKeys: string[] | null | undefined;
   onDrill: (keys: string[] | null, title: string) => void;
 }) {
-  const { lines } = useMemo(() => buildSangTuyenPivot(rows), [rows]);
+  const { lines } = useMemo(() => buildSangTuyenPivot(rows, measures), [rows, measures]);
   const active = useMemo(() => new Set(activeKeys ?? []), [activeKeys]);
 
   const exportExcel = () =>
     downloadPlainWorkbook(fileName, [
       {
         name: "Sản lượng",
-        headers: ["Máy xúc", "Ca", "Loại than", "Vị trí xuất", "Vị trí nhập", MEASURES.tonQa.label],
+        headers: ["Máy xúc", "Ca", "Chủng loại hàng", "Vị trí xuất", "Vị trí nhập", ...measures.map((m) => MEASURES[m].label)],
         rows: flatSangTuyenRows(lines),
-        widths: [14, 12, 28, 22, 22, 16],
+        widths: [14, 12, 28, 22, 22, ...measures.map(() => 16)],
       },
       filterSheet,
     ]);
@@ -47,9 +49,8 @@ export default function SangTuyenPivotTable({
     return <div className="rounded-md border border-dashed border-gray-300 py-10 text-center text-sm text-gray-500 dark:border-gray-700">{emptyText}</div>;
   }
 
-  const isActive = (r: StPivotRow) => r.kind !== "band" && r.keys != null && r.keys.some((k) => active.has(k)) && (r.kind === "leaf" || r.keys.every((k) => active.has(k)));
+  const isActive = (r: StPivotRow) => r.keys != null && r.keys.some((k) => active.has(k)) && (r.kind === "leaf" || r.keys.every((k) => active.has(k)));
   const open = (r: StPivotRow) => {
-    if (r.kind === "band") return;
     const title = r.kind === "total" ? "Tất cả các chuyến" : r.kind === "sub" ? `${r.flat[0]} · Ca ${r.flat[1]}` : r.flat.join(" · ");
     onDrill(r.keys, title);
   };
@@ -71,23 +72,20 @@ export default function SangTuyenPivotTable({
         <table className="w-full border-collapse text-xs">
           <thead className="sticky top-0 z-10 border-b border-blue-600 bg-blue-500">
             <tr>
-              <th className={TH}>MÁY XÚC</th>
+              <th className={TH}>Máy xúc</th>
               <th className={TH}>Ca</th>
-              <th className={TH}>LOẠI THAN</th>
+              <th className={TH}>Chủng loại hàng</th>
               <th className={TH}>Vị trí xuất</th>
               <th className={TH}>Vị trí nhập</th>
-              <th className={TH}>{MEASURES.tonQa.label}</th>
+              {measures.map((m) => (
+                <th key={m} className={TH}>
+                  {MEASURES[m].label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {lines.map((r, i) => {
-              if (r.kind === "band") {
-                return (
-                  <tr key={`b${i}`} aria-hidden>
-                    <td colSpan={6} className="h-3 bg-yellow-300 p-0 dark:bg-yellow-500/70" />
-                  </tr>
-                );
-              }
               const hl = isActive(r) ? "bg-blue-50 dark:bg-blue-950/40" : "";
               const red = r.kind !== "leaf" ? "font-semibold text-red-600" : "";
               const cell = (c: { text: string; span: number } | undefined, extra = "") =>
@@ -103,7 +101,7 @@ export default function SangTuyenPivotTable({
                       {r.label}
                     </td>
                   ) : r.kind === "sub" ? (
-                    <td colSpan={4} className={cn(TD, red, "text-left")}>
+                    <td colSpan={4} className={cn(TD, red, "bg-blue-50 text-left dark:bg-blue-950/50")}>
                       {r.label}
                     </td>
                   ) : (
@@ -115,7 +113,11 @@ export default function SangTuyenPivotTable({
                       <td className={TD}>{r.to}</td>
                     </>
                   )}
-                  <td className={cn(TD, "text-right tabular-nums", red, r.kind === "total" && "border-t-2 border-t-blue-200 bg-blue-50 dark:bg-blue-950/50")}>{formatMeasure(r.value, SCALE)}</td>
+                  {measures.map((m, k) => (
+                    <td key={m} className={cn(TD, "text-right tabular-nums", red, r.kind === "total" && "border-t-2 border-t-blue-200", r.kind !== "leaf" && "bg-blue-50 dark:bg-blue-950/50")}>
+                      {formatMeasure(r.values[k], MEASURES[m].scale)}
+                    </td>
+                  ))}
                 </tr>
               );
             })}
