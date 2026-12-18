@@ -150,7 +150,10 @@ public class ExcavationReportService {
     /** Gán các trường của form Khai thác theo Phân loại (đều không bắt buộc — id trống thì để trống). */
     private void applyClassifiedFields(ExcavationReportTrip trip, ExcavationReportTripRequest r) {
         trip.setClassification(ref(classificationRepository, r.getClassificationId(), "Phân loại"));
-        trip.setExcavationArea(ref(excavationAreaRepository, r.getExcavationAreaId(), "Khu vực xúc"));
+        // để trống → Cao Sơn (CS), chủ dự án 2026-12-18
+        trip.setExcavationArea(r.getExcavationAreaId() != null
+                ? ref(excavationAreaRepository, r.getExcavationAreaId(), "Khu vực xúc")
+                : excavationAreaRepository.findByCode(com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS).orElse(null));
         trip.setReceivingPoint(ref(receivingPointRepository, r.getReceivingPointId(), "Nơi dỡ tải (vỉa/kho)"));
         trip.setUnloadingPoint(ref(unloadingPointRepository, r.getUnloadingPointId(), "Nơi chuyển đến"));
         trip.setSurveyFactor(r.getSurveyFactor());

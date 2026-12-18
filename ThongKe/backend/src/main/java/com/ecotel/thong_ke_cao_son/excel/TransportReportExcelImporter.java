@@ -230,7 +230,7 @@ public class TransportReportExcelImporter {
         t.setExcavatorDeviceId(keep(sheet, line, "Máy xúc", trip.getExcavator() == null ? null : trip.getExcavator().getCode(), t.getExcavatorDeviceId(),
                 v -> found(deviceRepository.findByCode(v), "Máy xúc", v).getId()));
         t.setLoadingPointId(keep(sheet, line, "Nơi nhận tải",
-                TransportReportExcelExporter.codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()),
+                trip.getLoadingPoint() == null ? "" : TransportReportExcelExporter.codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()),
                 t.getLoadingPointId(), this::loadingPointId));
         t.setUnloadingPointId(keep(sheet, line, "Nơi dỡ tải",
                 TransportReportExcelExporter.codeOr(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()),
@@ -270,7 +270,7 @@ public class TransportReportExcelImporter {
         r.setVehicleShift(t.getVehicleShift());
         r.setExcavationAreaId(t.getExcavationArea().getId());
         r.setExcavatorDeviceId(t.getExcavator() == null ? null : t.getExcavator().getId());
-        r.setLoadingPointId(t.getLoadingPoint().getId());
+        r.setLoadingPointId(t.getLoadingPoint() == null ? null : t.getLoadingPoint().getId());
         r.setUnloadingPointId(t.getUnloadingPoint().getId());
         r.setReceivingFloor(t.getReceivingFloor());
         r.setUnloadingFloor(t.getUnloadingFloor());
@@ -350,7 +350,7 @@ public class TransportReportExcelImporter {
         t.setSupplementaryVehicle("x".equalsIgnoreCase(line.get("Xe bổ túc")));
         t.setExcavationAreaId(areaId(line.get("Khu vực xúc")));
         t.setExcavatorDeviceId(line.get("Máy xúc").isEmpty() ? null : found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId());
-        t.setLoadingPointId(loadingPointId(line.get("Nơi nhận tải")));
+        t.setLoadingPointId(line.get("Nơi nhận tải").isEmpty() ? null : loadingPointId(line.get("Nơi nhận tải"))); // không bắt buộc (2026-12-18)
         t.setUnloadingPointId(unloadingPointId(line.get("Nơi dỡ tải")));
         t.setCargoTypeId(cargoId(line.get("Loại hàng")));
         t.setReceivingFloor(integer("Tầng nhận tải", line.get("Tầng nhận tải")));
@@ -373,6 +373,7 @@ public class TransportReportExcelImporter {
     }
 
     private Long areaId(String v) {
+        if (v == null || v.isBlank()) v = com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS; // để trống → Cao Sơn (2026-12-18)
         return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName),
                 "Khu vực xúc", v).getId();
     }

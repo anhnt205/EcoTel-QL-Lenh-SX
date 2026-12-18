@@ -19,13 +19,11 @@ public class TransportReportTripRequest {
     @jakarta.validation.constraints.Max(value = 3, message = "Ca xe chỉ được chọn 1, 2 hoặc 3")
     private Short vehicleShift;
 
-    @NotNull(message = "Khu vực xúc là bắt buộc")
     private Long excavationAreaId;
 
     /** Không bắt buộc (2026-12-10, chủ dự án: "máy xúc không bắt buộc nhập") — để trống = chuyến chưa gán Máy xúc. */
     private Long excavatorDeviceId;
 
-    @NotNull(message = "Nơi nhận tải là bắt buộc")
     private Long loadingPointId;
 
     private Integer receivingFloor;

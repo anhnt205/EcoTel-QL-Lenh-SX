@@ -307,7 +307,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "shift", label: "Ca", w: 80, kind: "shift", req: true },
       { key: "excavationArea", label: "Khu vực xúc", w: 130, kind: "combo", opts: areaOptions },
       { key: "excavatorEquipment", label: "Máy xúc", w: 120, kind: "combo", opts: md.excavatorCodeOptions },
-      { key: "pickupLocation", label: "Nơi nhận tải (Vỉa/Kho)", w: 150, kind: "combo", opts: receivingOptions, req: true },
+      { key: "pickupLocation", label: "Nơi nhận tải (Vỉa/Kho)", w: 150, kind: "combo", opts: receivingOptions },
       { key: "pickupBench", label: "Tầng nhận tải", w: 100, kind: "text" },
       { key: "unloadBench", label: "Tầng dỡ tải", w: 100, kind: "text" },
       { key: "fullRouteDistance", label: "CĐ toàn tuyến (km)", w: 100, kind: "num" },

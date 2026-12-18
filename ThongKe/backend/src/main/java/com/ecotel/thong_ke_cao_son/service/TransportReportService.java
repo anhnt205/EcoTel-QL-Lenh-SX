@@ -399,10 +399,10 @@ public class TransportReportService {
         trip.setSupplementaryVehicle(tripReq.getSupplementaryVehicle() != null ? tripReq.getSupplementaryVehicle() : false);
         trip.setVehicleShift(tripReq.getVehicleShift());
 
-        ExcavationArea excavationArea = getOrThrow(excavationAreaRepository, tripReq.getExcavationAreaId(), "Khu vực xúc");
+        ExcavationArea excavationArea = getOrThrow(excavationAreaRepository, areaIdOrDefault(tripReq.getExcavationAreaId()), "Khu vực xúc");
         trip.setExcavationArea(excavationArea);
         trip.setExcavator(tripReq.getExcavatorDeviceId() == null ? null : getOrThrow(deviceRepository, tripReq.getExcavatorDeviceId(), "Máy xúc"));
-        trip.setLoadingPoint(getOrThrow(receivingPointRepository, tripReq.getLoadingPointId(), "Nơi nhận tải"));
+        trip.setLoadingPoint(tripReq.getLoadingPointId() == null ? null : getOrThrow(receivingPointRepository, tripReq.getLoadingPointId(), "Nơi nhận tải"));
         trip.setUnloadingPoint(getOrThrow(unloadingPointRepository, tripReq.getUnloadingPointId(), "Nơi dỡ tải"));
 
         CargoType cargoType = getOrThrow(cargoTypeRepository, tripReq.getCargoTypeId(), "Loại hàng");
@@ -419,6 +419,14 @@ public class TransportReportService {
         trip.setLoadLevel(loadLevel);
 
         return trip;
+    }
+
+    /** Khu vực xúc để trống khi nhập liệu → mặc định Cao Sơn (mã CS) — chủ dự án chốt 2026-12-18. */
+    private Long areaIdOrDefault(Long id) {
+        if (id != null) return id;
+        return excavationAreaRepository.findByCode(com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS)
+                .map(ExcavationArea::getId)
+                .orElseThrow(() -> new BadRequestException("Chưa chọn Khu vực xúc và danh mục chưa có khu vực mã CS (Cao Sơn) để làm mặc định"));
     }
 
     private <T, ID> T getOrThrow(JpaRepository<T, ID> repo, ID id, String label) {
@@ -780,9 +788,9 @@ public class TransportReportService {
         trip.setSupplementaryVehicle(request.getSupplementaryVehicle() != null ? request.getSupplementaryVehicle() : false);
         trip.setVehicleShift(request.getVehicleShift());
 
-        trip.setExcavationArea(getOrThrow(excavationAreaRepository, request.getExcavationAreaId(), "Khu vực xúc"));
+        trip.setExcavationArea(getOrThrow(excavationAreaRepository, areaIdOrDefault(request.getExcavationAreaId()), "Khu vực xúc"));
         trip.setExcavator(request.getExcavatorDeviceId() == null ? null : getOrThrow(deviceRepository, request.getExcavatorDeviceId(), "Máy xúc"));
-        trip.setLoadingPoint(getOrThrow(receivingPointRepository, request.getLoadingPointId(), "Nơi nhận tải"));
+        trip.setLoadingPoint(request.getLoadingPointId() == null ? null : getOrThrow(receivingPointRepository, request.getLoadingPointId(), "Nơi nhận tải"));
         trip.setUnloadingPoint(getOrThrow(unloadingPointRepository, request.getUnloadingPointId(), "Nơi dỡ tải"));
 
         trip.setReceivingFloor(request.getReceivingFloor());

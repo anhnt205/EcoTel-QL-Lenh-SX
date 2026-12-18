@@ -596,7 +596,7 @@ public class ReconciliationService {
                     .excavatorUnitCode(departmentCode(tt.getExcavator()))
                     .excavationAreaName(tt.getExcavationArea().getName())
                     .excavatorName(tt.getExcavator() == null ? null : tt.getExcavator().getName())
-                    .loadingPointName(tt.getLoadingPoint().getName())
+                    .loadingPointName(tt.getLoadingPoint() == null ? null : tt.getLoadingPoint().getName())
                     .unloadingFloor(tt.getUnloadingFloor())
                     .receivingFloor(tt.getReceivingFloor())
                     .totalRouteDistanceKm(tt.getTotalRouteDistanceKm())
@@ -607,7 +607,7 @@ public class ReconciliationService {
                     // mã danh mục — bảng Đối chiếu hiện mã (2026-12-05)
                     .excavationAreaCode(tt.getExcavationArea().getCode())
                     .excavatorCode(tt.getExcavator() == null ? null : tt.getExcavator().getCode())
-                    .loadingPointCode(tt.getLoadingPoint().getCode())
+                    .loadingPointCode(tt.getLoadingPoint() == null ? null : tt.getLoadingPoint().getCode())
                     .unloadingPointCode(tt.getUnloadingPoint().getCode())
                     .rainyDay(tt.getRainyDay())
                     .supplementaryVehicle(tt.getSupplementaryVehicle());

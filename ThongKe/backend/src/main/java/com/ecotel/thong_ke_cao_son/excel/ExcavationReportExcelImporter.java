@@ -377,6 +377,7 @@ public class ExcavationReportExcelImporter {
     }
 
     private Long areaId(String v) {
+        if (v == null || v.isBlank()) v = com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS; // để trống → Cao Sơn (2026-12-18)
         return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName),
                 "Khu vực xúc", v).getId();
     }

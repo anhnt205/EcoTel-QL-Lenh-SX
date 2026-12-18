@@ -2,7 +2,7 @@ import { z } from "zod";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/config/api.config";
 import { fetchAllPages } from "@/lib/fetchAllPages";
-import { isRodaStatus, loadStatusToLevel, rodaLabel } from "../shared/constants.ts";
+import { isRodaStatus, loadStatusToLevel, rodaLabel, withDefaultExcavationArea } from "../shared/constants.ts";
 import { resolveCatalog, resolveDevice } from "../shared/smartEntryLogic.ts";
 import { integerOrNull, numberOrNull } from "../shared/zeroSafe.ts";
 import type {
@@ -26,9 +26,8 @@ export const transportReportTripRequestSchema = z.object({
     .min(1, "Khu vực xúc là bắt buộc"),
   // không bắt buộc (2026-12-10): để trống = chuyến chưa gán Máy xúc
   excavatorDeviceId: z.number({ message: "Máy xúc không hợp lệ" }).nullable().optional(),
-  loadingPointId: z
-    .number({ message: "Nơi nhận tải không hợp lệ" })
-    .min(1, "Nơi nhận tải là bắt buộc"),
+  // không bắt buộc (2026-12-18): để trống = chuyến chưa có Nơi nhận tải
+  loadingPointId: z.number({ message: "Nơi nhận tải không hợp lệ" }).nullable().optional(),
   receivingFloor: z.number().nullable().optional(),
   unloadingFloor: z.string().nullable().optional(),
   totalRouteDistanceKm: z.number().nullable().optional(),
@@ -237,10 +236,10 @@ export function buildTransportTripRequestItem(
   // như trước đây (2 danh sách đó là danh mục KHÁC, id không tương ứng nên
   // backend luôn từ chối với "Khu vực xúc không tồn tại: <id>").
   // 2026-12-08 (chủ dự án: "tất cả danh mục nhập liệu luôn tra theo mã"): mã / mã số, tên chỉ khi duy nhất — xem resolveCatalog
-  const areaItem = resolveCatalog(masterData.rawExcavationAreas, t.excavationArea);
+  const areaItem = resolveCatalog(masterData.rawExcavationAreas, withDefaultExcavationArea(t.excavationArea)); // để trống → Cao Sơn (CS), chủ dự án 2026-12-18
   if (!areaItem) {
     throw new Error(
-      `Chuyến #${idx + 1}: Khu vực xúc "${t.excavationArea}" không tồn tại trong hệ thống`,
+      `Chuyến #${idx + 1}: Khu vực xúc "${withDefaultExcavationArea(t.excavationArea)}" không tồn tại trong hệ thống`,
     );
   }
   const excavationAreaId = Number(areaItem.id);
@@ -260,13 +259,13 @@ export function buildTransportTripRequestItem(
 
   // Map loadingPointId (Nơi nhận tải) — tra danh mục "receiving_points"
   // (FK thật của loading_point_id), không phải rawLocations.
-  const loadingLocItem = resolveCatalog(masterData.rawReceivingPoints, t.pickupLocation);
-  if (!loadingLocItem) {
+  const loadingLocItem = String(t.pickupLocation ?? "").trim() ? resolveCatalog(masterData.rawReceivingPoints, t.pickupLocation) : null;
+  if (String(t.pickupLocation ?? "").trim() && !loadingLocItem) {
     throw new Error(
       `Chuyến #${idx + 1}: Nơi nhận tải "${t.pickupLocation}" không tồn tại trong hệ thống`,
     );
   }
-  const loadingPointId = Number(loadingLocItem.id);
+  const loadingPointId = loadingLocItem ? Number(loadingLocItem.id) : null;
 
   // Map unloadingPointId (Nơi dỡ tải) — tra danh mục "unloading_points"
   // (FK thật của unloading_point_id), không phải rawLocations.

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardList, Loader2, Plus, Save, X, XCircle } from "lucide-react";
+import { ChevronDown, ClipboardList, GripVertical, Loader2, Plus, Save, X, XCircle } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -131,6 +131,8 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
 }
 const STICKY: Record<string, number> = { name: 0, k: 86, day: 138 };
 const HIDDEN_KEY = "tk.cokhi.hiddenMachines";
+/** Thứ tự máy do người dùng kéo thả (trong từng nhóm) — nhớ theo máy tính này. */
+const ORDER_KEY = "tk.cokhi.machineOrder";
 
 const fmt = (n: number | null | undefined, zero = false) =>
   n === null || n === undefined || (!zero && n === 0) ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
@@ -197,6 +199,15 @@ export function CoKhiMonthModal({
       return [];
     }
   });
+  const [order, setOrder] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]");
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [dragM, setDragM] = useState<string | null>(null);
   const saveHidden = (next: string[]) => {
     setHidden(next);
     try {
@@ -233,8 +244,14 @@ export function CoKhiMonthModal({
   const allMachines = useMemo(() => {
     const list = (ctx.opts.machine ?? []).map((o) => o.value);
     const extra = Object.keys(cells).filter((m) => !list.includes(m));
-    return [...list, ...extra].sort(compareMachines);
-  }, [ctx.opts.machine, cells]);
+    const base = [...list, ...extra].sort(compareMachines);
+    if (!order.length) return base;
+    // thứ tự kéo thả chỉ đổi vị trí TRONG nhóm (nhóm giữ nguyên thứ tự như file); máy chưa có trong thứ tự đã lưu xếp sau, theo thứ tự cũ
+    const pos = new Map(order.map((m, i) => [m, i]));
+    const baseIdx = new Map(base.map((m, i) => [m, i]));
+    const key = (m: string) => pos.get(m) ?? 1e6 + (baseIdx.get(m) ?? 0);
+    return [...base].sort((a, b) => (groupName(a) === groupName(b) ? key(a) - key(b) : (baseIdx.get(a) ?? 0) - (baseIdx.get(b) ?? 0)));
+  }, [ctx.opts.machine, cells, order]);
   const hasData = useCallback((m: string) => Object.values(cells[m] ?? {}).some((v) => v.trim() !== ""), [cells]);
   const machines = useMemo(
     () =>
@@ -242,6 +259,18 @@ export function CoKhiMonthModal({
       view ? allMachines.filter(hasData) : allMachines.filter((m) => !hidden.includes(m) || hasData(m)),
     [allMachines, hasData, hidden, view],
   );
+  /** Kéo máy `from` thả vào vị trí máy `to` (cùng nhóm) — lưu thứ tự cả danh sách. */
+  const moveMachine = (from: string, to: string) => {
+    if (from === to || groupName(from) !== groupName(to)) return;
+    const next = allMachines.filter((m) => m !== from);
+    next.splice(next.indexOf(to) + (allMachines.indexOf(from) < allMachines.indexOf(to) ? 1 : 0), 0, from);
+    setOrder(next);
+    try {
+      localStorage.setItem(ORDER_KEY, JSON.stringify(next));
+    } catch {
+      /* không lưu được thì chỉ nhớ trong phiên này */
+    }
+  };
   const hiddenCount = allMachines.filter((m) => hidden.includes(m) && !hasData(m)).length;
   /** Bỏ máy khỏi bảng nhập. Máy đang có số liệu tháng này → xoá các số đó (khi bấm Xác nhận). */
   const removeMachine = (m: string) => {
@@ -687,14 +716,6 @@ export function CoKhiMonthModal({
                         <button type="button" className="rounded border border-gray-300 px-2 py-1 text-[11px] hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => saveHidden(hidden.filter((m) => !allMachines.includes(m)))}>
                           Chọn tất cả
                         </button>
-                        <button
-                          type="button"
-                          className="rounded border border-gray-300 px-2 py-1 text-[11px] hover:bg-gray-50 dark:hover:bg-gray-800"
-                          title="Bỏ mọi máy chưa có số liệu tháng này"
-                          onClick={() => saveHidden([...hidden.filter((m) => !allMachines.includes(m)), ...allMachines.filter((m) => !hasData(m))])}
-                        >
-                          Chỉ giữ máy đã có số
-                        </button>
                       </div>
                       {allMachines.map((m, i) => {
                         const g = groupName(m);
@@ -703,7 +724,30 @@ export function CoKhiMonthModal({
                         return (
                           <React.Fragment key={m}>
                             {!pickSearch.trim() && (i === 0 || groupName(allMachines[i - 1]) !== g) && <div className="mt-1 px-1 text-[11px] font-bold text-gray-500">{g}</div>}
-                            <div className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-blue-50 dark:hover:bg-gray-800">
+                            <div
+                              className={`flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-blue-50 dark:hover:bg-gray-800 ${dragM && dragM !== m && groupName(dragM) === g ? "outline-dashed outline-1 outline-blue-300" : ""}`}
+                              onDragOver={(e) => dragM && groupName(dragM) === g && e.preventDefault()}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                if (dragM) moveMachine(dragM, m);
+                                setDragM(null);
+                              }}
+                            >
+                              {!pickSearch.trim() && (
+                                <span
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.dataTransfer.effectAllowed = "move";
+                                    e.dataTransfer.setData("text/plain", m);
+                                    setDragM(m);
+                                  }}
+                                  onDragEnd={() => setDragM(null)}
+                                  title="Kéo để đổi vị trí máy (trong cùng nhóm)"
+                                  className="shrink-0 cursor-grab text-gray-400 hover:text-gray-600"
+                                >
+                                  <GripVertical className="h-3.5 w-3.5" />
+                                </span>
+                              )}
                               <input
                                 type="checkbox"
                                 checked={shown}

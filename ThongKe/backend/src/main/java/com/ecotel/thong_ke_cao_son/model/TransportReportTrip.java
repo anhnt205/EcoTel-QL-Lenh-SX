@@ -67,8 +67,8 @@ public class TransportReportTrip {
     @JoinColumn(name = "excavator_device_id")
     private Device excavator;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "loading_point_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loading_point_id")
     private ReceivingPoint loadingPoint;
 
     @Column(name = "receiving_floor")
