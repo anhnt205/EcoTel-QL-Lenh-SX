@@ -510,5 +510,36 @@ export const THE_KHO_CONFIG: EntryConfig = {
   fields: [],
 };
 
+
+
+/**
+ * NHIÊN LIỆU MÁY XÚC (2026-12-18, chủ dự án: "tạo form nhập Nhiên liệu riêng, cũng có các nút như thế này, bỏ trường Thẻ lương"):
+ * tách khỏi Nhập liệu Khai thác. Mỗi dòng = một máy xúc trong một ca; NL sử dụng = tồn đầu + lĩnh − tồn cuối. Dùng quyền Nhập liệu Khai thác.
+ */
+export const NHIEN_LIEU_CONFIG: EntryConfig = {
+  slug: "nhien-lieu",
+  name: "Nhiên liệu máy xúc",
+  title: "DANH SÁCH BÁO NHIÊN LIỆU MÁY XÚC",
+  tableTitle: "BẢNG BÁO NHIÊN LIỆU MÁY XÚC",
+  filePrefix: "Bao-nhien-lieu-may-xuc",
+  route: ROUTES.DATA_ENTRY.NHIEN_LIEU,
+  resource: "excavation-reports",
+  storeKey: "nhien-lieu",
+  fields: [
+    { key: "excavator", label: "Máy xúc", type: "select", source: "excavators", required: true, width: 140 },
+    { key: "excavatorDept", label: "ĐVQL máy", type: "text", width: 140, deriveFrom: { field: "excavator", link: "departmentName" } },
+    { key: "fuelBegin", label: "Nhiên liệu tồn đầu (lít)", type: "number", width: 150 },
+    { key: "fuelReceived", label: "Nhiên liệu lĩnh (lít)", type: "number", width: 150 },
+    { key: "fuelEnd", label: "Nhiên liệu tồn cuối (lít)", type: "number", width: 150 },
+    {
+      key: "fuelUsed",
+      label: "Nhiên liệu sử dụng (lít)",
+      type: "number",
+      width: 160,
+      formula: { op: "calc", inputs: ["fuelBegin", "fuelReceived", "fuelEnd"], calc: (n) => ((n("fuelBegin") ?? 0) + (n("fuelReceived") ?? 0) - (n("fuelEnd") ?? 0)) },
+    },
+  ],
+};
+
 /** Mọi màn nhập liệu phân xưởng — thứ tự = thứ tự menu. Thêm màn mới: thêm cấu hình + route + resource quyền. */
-export const ENTRY_CONFIGS: EntryConfig[] = [SANG_TUYEN_CONFIG, KHOAN_CONFIG, CO_KHI_CONFIG, THE_KHO_CONFIG];
+export const ENTRY_CONFIGS: EntryConfig[] = [SANG_TUYEN_CONFIG, KHOAN_CONFIG, CO_KHI_CONFIG, THE_KHO_CONFIG, NHIEN_LIEU_CONFIG];

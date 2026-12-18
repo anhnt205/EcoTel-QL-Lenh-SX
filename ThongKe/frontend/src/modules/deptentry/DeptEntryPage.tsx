@@ -35,6 +35,8 @@ import { DeptEntryFlatModal, draftKeyOf } from "./DeptEntryFlatModal";
 import { loadDeptLookups } from "./deptSources";
 import { KhoanDayModal } from "./KhoanDayModal";
 import { CoKhiMonthModal } from "./CoKhiMonthModal";
+import { CoKhiProductionView } from "./CoKhiProductionView";
+import { SheetProductionView } from "./SheetProductionView";
 import { DaySheetView } from "./DaySheetView";
 import { MonthSheetView } from "./MonthSheetView";
 import { deleteEntries, entriesBetween, entryIdOfRow, exportDeptExcel, exportKhoanMonth, getEntry, importDeptExcel } from "./deptEntryService";
@@ -50,6 +52,8 @@ import { shiftOptionsOf, type DeptEntry } from "./entryLogic";
 const EMPTY: never[] = [];
 /** Tab thêm cuối của Sàng tuyển tiêu thụ (2026-12-10): Sản lượng nhanh cùng mẫu Vận tải (lọc từng trường, gom theo, bấm số xem dòng nhập). */
 const PRODUCTION_TAB = "Sản lượng";
+const MAIN_TAB = "Nhập liệu";
+const PRODUCTION_SLUGS = new Set(["sang-tuyen", "khoan", "co-khi"]);
 const MAX_EDIT = 500;
 
 interface ModalState {
@@ -67,7 +71,9 @@ interface ModalState {
  */
 export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseConfig }) => {
   const variants = baseConfig.variants;
-  const [tab, setTab] = useState(() => variants?.[0]?.label ?? "");
+  // 2026-12-18: tab "Sản lượng" cũng có ở Khoan và Cơ khí cầu đường (bảng tổng hợp tháng) — màn không chia loại nhập có thêm tab "Nhập liệu"
+  const hasProduction = PRODUCTION_SLUGS.has(baseConfig.slug);
+  const [tab, setTab] = useState(() => variants?.[0]?.label ?? MAIN_TAB);
   // "Thêm mới" mở thẳng biểu của TAB ĐANG XEM (2026-12-16, chủ dự án: "khi tôi chọn tab và ấn thêm mới thì không cần pop up hỏi nữa")
   // nút "Bản nháp" của loại khác → chuyển sang tab đó (thân trang của tab sẽ tự mở lại biểu nháp)
   const resumeTab = useRef<string | null>(null);
@@ -81,13 +87,23 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
       if (resumeTab.current) setTab(resumeTab.current);
     },
   );
-  if (!variants?.length) return <DeptEntryBody config={baseConfig} />;
-  const hasProduction = baseConfig.slug === "sang-tuyen";
+  if (!variants?.length && !hasProduction) return <DeptEntryBody config={baseConfig} />;
   const onProduction = hasProduction && tab === PRODUCTION_TAB;
-  const config = variantConfigOf(baseConfig, onProduction ? variants[0].label : tab);
+  const config = variants?.length ? variantConfigOf(baseConfig, onProduction ? variants[0].label : tab) : baseConfig;
   const tabs = (
     <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800">
-      {variants.map((v) => (
+      {!variants?.length && (
+        <button
+          type="button"
+          onClick={() => setTab(MAIN_TAB)}
+          className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
+            !onProduction ? "border-blue-600 text-blue-700 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+          }`}
+        >
+          {MAIN_TAB}
+        </button>
+      )}
+      {(variants ?? []).map((v) => (
         <button
           key={v.id}
           type="button"
@@ -119,7 +135,7 @@ export const DeptEntryPage: React.FC<{ config: EntryConfig }> = ({ config: baseC
       <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
         <h1 className="text-xl font-bold text-gray-900 dark:text-gray-100">{baseConfig.title}</h1>
         {tabs}
-        <QuickProductionView side="sangTuyen" />
+        {baseConfig.slug === "sang-tuyen" ? <QuickProductionView side="sangTuyen" /> : baseConfig.slug === "khoan" ? <SheetProductionView config={baseConfig} /> : <CoKhiProductionView />}
       </div>
     );
   }

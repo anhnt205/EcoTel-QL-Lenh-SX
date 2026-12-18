@@ -25,6 +25,7 @@ export const ROUTES = {
     KHOAN: '/nhap-lieu/khoan',
     CO_KHI: '/nhap-lieu/co-khi-cau-duong',
     THE_KHO: '/nhap-lieu/the-kho',
+    NHIEN_LIEU: '/nhap-lieu/nhien-lieu',
   },
   DANH_MUC: {
     DON_VI: '/danh-muc/don-vi',

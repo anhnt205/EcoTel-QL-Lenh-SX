@@ -50,7 +50,8 @@ class DeptEntryControllersPermissionTest {
                 new Case(DeptEntryKind.SANG_TUYEN, new DeptEntryControllers.SangTuyen(service)),
                 new Case(DeptEntryKind.KHOAN, new DeptEntryControllers.Khoan(service)),
                 new Case(DeptEntryKind.CO_KHI, new DeptEntryControllers.CoKhi(service)),
-                new Case(DeptEntryKind.THE_KHO, new DeptEntryControllers.TheKho(service)));
+                new Case(DeptEntryKind.THE_KHO, new DeptEntryControllers.TheKho(service)),
+                new Case(DeptEntryKind.NHIEN_LIEU, new DeptEntryControllers.NhienLieu(service)));
     }
 
     private void loginWith(String resource, boolean c, boolean r, boolean u, boolean d) {
@@ -89,11 +90,12 @@ class DeptEntryControllersPermissionTest {
                 assertThat(onMethod.action()).as(m).isEqualTo("r");
             }
         }
-        assertThat(List.of(DeptEntryKind.values()).stream().map(DeptEntryKind::resource).distinct()).hasSize(4);
+        assertThat(List.of(DeptEntryKind.values()).stream().map(DeptEntryKind::resource).distinct()).hasSize(5);
         assertThat(DeptEntryKind.fromSlug("khoan")).contains(DeptEntryKind.KHOAN);
         assertThat(DeptEntryKind.fromSlug("sang-tuyen")).contains(DeptEntryKind.SANG_TUYEN);
         assertThat(DeptEntryKind.fromSlug("co-khi")).contains(DeptEntryKind.CO_KHI);
         assertThat(DeptEntryKind.fromSlug("the-kho")).contains(DeptEntryKind.THE_KHO);
+        assertThat(DeptEntryKind.fromSlug("nhien-lieu")).contains(DeptEntryKind.NHIEN_LIEU);
         assertThat(DeptEntryKind.fromSlug("abc")).isEmpty();
         assertThat(DeptEntryKind.fromSlug(null)).isEmpty();
     }

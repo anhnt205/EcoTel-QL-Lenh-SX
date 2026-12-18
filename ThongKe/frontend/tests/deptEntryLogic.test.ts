@@ -75,7 +75,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
       expect(configProblems(c), c.slug).toEqual([]);
       for (const v of c.variants ?? []) expect(configProblems(variantConfigOf(c, v.label)), `${c.slug}/${v.id}`).toEqual([]);
     }
-    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho"]);
+    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho", "nhien-lieu"]);
   });
 
   it("Sàng tuyển tiêu thụ: loại 'Nhập chuyển tải' đúng thứ tự trường chủ dự án chốt, nguồn danh mục đúng", () => {
@@ -198,7 +198,7 @@ describe("cấu hình nhập liệu phân xưởng", () => {
     expect(SANG_TUYEN_CONFIG).toMatchObject({ slug: "sang-tuyen", route: "/nhap-lieu/sang-tuyen-tieu-thu", resource: "entry-sang-tuyen" });
     expect(KHOAN_CONFIG).toMatchObject({ slug: "khoan", route: "/nhap-lieu/khoan", resource: "entry-khoan" });
     expect(CO_KHI_CONFIG).toMatchObject({ slug: "co-khi", route: "/nhap-lieu/co-khi-cau-duong", resource: "entry-co-khi" });
-    expect(new Set(ENTRY_CONFIGS.map((c) => c.route)).size).toBe(4);
+    expect(new Set(ENTRY_CONFIGS.map((c) => c.route)).size).toBe(ENTRY_CONFIGS.length);
   });
 
   it("bắt lỗi cấu hình sai (khoá trùng, trùng cột cố định, ô chọn thiếu nguồn)", () => {

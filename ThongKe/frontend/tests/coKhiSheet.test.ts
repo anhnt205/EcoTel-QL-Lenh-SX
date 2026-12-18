@@ -10,7 +10,7 @@ const calc = (v: Record<string, string>) => applyFormulas(CO_KHI_CONFIG, newRow(
 describe("Cơ khí cầu đường — công thức như Excel", () => {
   it("cấu hình hợp lệ, vẫn đủ 4 màn", () => {
     expect(configProblems(CO_KHI_CONFIG)).toEqual([]);
-    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho"]);
+    expect(ENTRY_CONFIGS.map((c) => c.slug)).toEqual(["sang-tuyen", "khoan", "co-khi", "the-kho", "nhien-lieu"]);
   });
 
   it("D155A: sửa chữa ×17, cơi cạp ×27, × hệ số loại; tiêu thụ = tồn đầu + lĩnh − tồn cuối (155.12 ngày 3 và ngày 6 ca 1)", () => {

@@ -1,13 +1,10 @@
 import React, { useState, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useDraftResume } from "@/lib/useDraft";
 import { enteredByLabel, lockedReasonFor, rodaLabel } from "@/modules/dataentry/shared/constants";
 import type { ApprovalStatus, MiningRecord } from "../types/thong-ke";
 import {
   fetchExcavationReportById,
   fetchExcavationReportsByIds,
-  fetchExcavationReports,
-  type PageResponse,
   mapReportResponseToDraft,
   fetchExcavationTripById,
   mapExcavationTripResponseToDraft,
@@ -21,8 +18,6 @@ import {
 import { useMiningDraftStore } from "@/modules/dataentry/store/useMiningDraftStore";
 import { BatchEntryModal } from "@/modules/dataentry/components/BatchEntryModal.tsx";
 import { MiningTripsDataTable } from "@/modules/dataentry/components/MiningTripsDataTable";
-import { MiningFuelDataTable } from "@/modules/dataentry/components/MiningFuelDataTable";
-import { MiningFuelEntryModal } from "@/modules/dataentry/components/MiningFuelEntryModal";
 import { EntryPageHeader } from "@/modules/dataentry/components/EntryPageHeader";
 import { EntryTabs, useEntryTab } from "@/modules/dataentry/quickproduction/EntryTabs";
 import QuickProductionView from "@/modules/dataentry/quickproduction/QuickProductionView";
@@ -45,8 +40,7 @@ import {
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
-import { Search, Truck, Fuel, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Search, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { fullRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { useDebouncedValue, useServerGrid, type GridBase, type GridPage } from "@/modules/dataentry/shared/serverGrid";
@@ -214,53 +208,6 @@ export const MiningEntryPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<Set<ApprovalStatus>>(new Set());
   const statusCounts = { all: tripGrid.server.total, DRAFT: 0, APPROVED: 0, PENDING: 0, REVISION_REQUESTED: 0 };
 
-  // ── Bảng BÁO NHIÊN LIỆU máy xúc (2026-12-15, chủ dự án: "hiện lại nhập nhiên liệu cho máy xúc", "nhập để dạng không bắt buộc") ──
-  // MỖI PHIẾU MÁY XÚC MỘT DÒNG (kể cả phiếu chỉ có nhiên liệu). Lấy theo TRANG từ máy chủ (khoảng ngày bị chặn tối đa MAX_LIST_DAYS,
-  // mới nhất trước, đã áp phạm vi dữ liệu) — không tải tất cả; quá FUEL_PAGE phiếu thì báo thu hẹp khoảng ngày.
-  const fuelQuery = useQuery({
-    queryKey: ["excavationReports", "fuel-list", range.from, range.to, shiftIds, excavatorIds],
-    queryFn: async () => {
-      const r = await fetchExcavationReports({ fromDate: range.from, toDate: range.to, shiftIds, excavatorIds, page: 0, size: FUEL_PAGE });
-      return r.data as PageResponse<ExcavationReportResponse>;
-    },
-    staleTime: 30_000,
-    placeholderData: (prev) => prev,
-  });
-  const fuelRows = useMemo<MiningRecord[]>(() => {
-    const kw = searchKeyword.trim().toLowerCase();
-    return (fuelQuery.data?.content ?? [])
-      .map((report): MiningRecord => {
-        const d = new Date(report.reportDate);
-        const ok = !isNaN(d.getTime());
-        return {
-          id: `fuel_${report.id}`,
-          reportId: report.id,
-          year: ok ? d.getFullYear() : undefined,
-          month: ok ? d.getMonth() + 1 : undefined,
-          day: ok ? d.getDate() : undefined,
-          shift: report.shiftName || String(report.shiftId),
-          mineCode: report.excavatorDeviceCode || report.excavatorDeviceName || String(report.excavatorDeviceId),
-          excavatorManagementUnit: report.excavatorDeviceDepartmentName || "",
-          initialFuel: report.fuelBeginning ?? undefined,
-          receivedFuel: report.fuelReceived ?? undefined,
-          finalFuel: report.fuelEnding ?? undefined,
-          fuelConsumption: report.fuelUsed ?? (report.fuelBeginning ?? 0) + (report.fuelReceived ?? 0) - (report.fuelEnding ?? 0),
-          operatorBadgeNo: report.employeeSalaryCode || "",
-          operatorName: report.employeeFullName || "",
-          operatorUnit: report.employeeDepartmentName || "",
-          departmentId: report.departmentId,
-          departmentName: report.departmentName,
-          createdAt: report.reportDate,
-          enteredBy: (() => {
-            const t = (report.trips || []).find((x) => x.createdBySalaryCode || x.createdByFullName);
-            return t ? enteredByLabel(t.createdBySalaryCode, t.createdByFullName) : "";
-          })(),
-        } as MiningRecord;
-      })
-      .filter((r) => !kw || `${r.mineCode} ${r.operatorBadgeNo} ${r.operatorName} ${r.operatorUnit}`.toLowerCase().includes(kw));
-  }, [fuelQuery.data, searchKeyword]);
-  const [fuelEntryOpen, setFuelEntryOpen] = useState(false);
-
   // ── Common Entry Page Logic Hook
   const {
     isEntryModalOpen,
@@ -272,7 +219,6 @@ export const MiningEntryPage: React.FC = () => {
     handleEditRow,
     handleDeleteSelected,
     tripSelection,
-    fuelSelection,
     selectedCount,
     selectedTripRows,
     excel,
@@ -283,7 +229,7 @@ export const MiningEntryPage: React.FC = () => {
     startDate: range.from, // tải xuống theo đúng khoảng đang xem (không còn "tất cả")
     endDate: range.to,
     tripRows,
-    fuelRows,
+    fuelRows: [],
     fetchReportById: fetchExcavationReportById,
     fetchReportsByIds: fetchExcavationReportsByIds,
     mapReportResponseToDraft,
@@ -310,7 +256,6 @@ export const MiningEntryPage: React.FC = () => {
   });
   // 2026-12-04: nút "Bản nháp" (góc phải) → mở lại form Tạo mới / nhiên liệu đang nhập dở
   useDraftResume((k) => k === "mining-flat-add", () => handleAddNew());
-  useDraftResume((k) => k === "mining-fuel-add", () => setFuelEntryOpen(true));
 
   // 2026-11-30 (chủ dự án): BỎ nút "Báo chuyến" — lưu là vào Đối chiếu ngay, hai bên thấy số liệu của nhau ở trang Báo chuyến.
 
@@ -520,28 +465,6 @@ export const MiningEntryPage: React.FC = () => {
         />
       </div>
 
-      {/* ══ BẢNG: BẢNG BÁO NHIÊN LIỆU máy xúc (hiện lại 2026-12-15; đã bỏ 2026-12-04 rồi bật lại theo yêu cầu) ═════════════ */}
-      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">
-        <div className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-gray-100">
-          <Fuel className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-          <span>BẢNG BÁO NHIÊN LIỆU MÁY XÚC</span>
-          <span className="text-xs font-normal text-gray-500">(nhiên liệu không bắt buộc)</span>
-          <Button size="sm" onClick={() => setFuelEntryOpen(true)} className="ml-auto h-8 gap-1.5 bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
-            <Plus className="h-4 w-4" /> Thêm mới
-          </Button>
-        </div>
-        {(fuelQuery.data?.totalElements ?? 0) > FUEL_PAGE && (
-          <p className="text-xs text-amber-700 dark:text-amber-400">
-            Đang hiện {FUEL_PAGE} phiếu mới nhất trong {fuelQuery.data?.totalElements} phiếu — thu hẹp khoảng ngày hoặc lọc máy xúc để xem đủ.
-          </p>
-        )}
-        <MiningFuelDataTable
-          data={fuelRows}
-          selectedIds={fuelSelection.selectedIds}
-          onToggleSelectAll={fuelSelection.toggleSelectAll}
-          onToggleSelectRow={fuelSelection.toggleSelect}
-        />
-      </div>
       </div>
 
       {/* Entry Modal */}
@@ -553,15 +476,10 @@ export const MiningEntryPage: React.FC = () => {
         onSuccess={handleSaved}
       />
 
-      <MiningFuelEntryModal open={fuelEntryOpen} onClose={() => setFuelEntryOpen(false)} onSaved={() => { void fuelQuery.refetch(); void refetch(); }} />
-
       {ConfirmDialogComponent}
     </div>
   );
 };
-
-/** Số phiếu nhiên liệu tải mỗi lần (mới nhất trước). */
-const FUEL_PAGE = 300;
 
 /** Một chuyến (phiếu + chuyến) → bản ghi bảng Khai thác — cách ghép giữ nguyên như trước (2026-12-08 tách ra cho bảng máy chủ). */
 function miningRecordOf(
