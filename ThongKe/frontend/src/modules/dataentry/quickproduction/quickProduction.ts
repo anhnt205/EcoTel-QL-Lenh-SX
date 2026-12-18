@@ -154,7 +154,7 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     title: "SẢN LƯỢNG NHANH — VẬN TẢI",
     // thứ tự ô lọc theo chủ dự án (2026-12-06): Năm, Tháng, Ca, ĐVQL xe, ĐVQL máy, Máy xúc, Khu vực xúc, Phân loại,
     // Nơi dỡ tải, Chủng loại xe + Hạng xe, Số xe, Tầng dỡ tải, Tầng nhận tải, Chủng loại hàng
-    filters: ["year", "month", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingPoint", "receivingFloor", "cargoType"],
+    filters: ["year", "month", "day", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingPoint", "receivingFloor", "cargoType"],
     // 2026-12-11 (chủ dự án gửi PivotTable "NSĐX": mỗi dòng một Số xe): mặc định gom theo Số xe; Ngày vẫn chọn được ở "Gom theo"
     groupBy: "vehicleCode",
     measures: ["trips", "shiftVehicles", "m3", "ton", "tkm", "fuel"],
