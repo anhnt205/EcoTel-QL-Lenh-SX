@@ -106,14 +106,39 @@ public class DeptEntryDeriveService {
             // Tổng m3 / Tổng tấn (QA) = đúng giá trị Vận tải tính (ExcavationTripMetricsService): Đất → Tổng m3 = Mô hình × Số chuyến − Trừ vơi (m3),
             // Tổng tấn trống; Than → Tổng tấn = Mô hình × Số chuyến × Tỷ trọng − Trừ vơi (tấn), Tổng m3 trống. Thay các công thức KL qua cân / Số cân
             // (2026-12-10) cho 2 cột này; Trọng tải TT / Tấn (TT) giữ nguyên, tab Than SX không có 2 cột đó.
+            // 2026-12-18 (chủ dự án: "tính Tổng m3, tổng tấn theo công thức như vận tải"): giữ giá trị metrics nếu có, cột còn TRỐNG (Đất thiếu tấn / Than thiếu m3) bù theo Vận tải (TripBaseCalculator AL5/AM5):
+            //   Tổng m3 = Mô hình × Số chuyến (− Trừ vơi m3 khi hàng ĐẤT);
+            //   Tổng tấn = Tổng m3 × Tỷ trọng (− Trừ vơi tấn khi hàng THAN). 
+            BigDecimal[] tot = transportTotals(m.getModel(), density, it, cargo, ExcavationTripMetricsService.kindOfCargo(cargo));
+            BigDecimal totalM3 = m.getTotalM3() != null ? m.getTotalM3() : tot[0];
+            BigDecimal totalTon = m.getTotalTon() != null ? m.getTotalTon() : tot[1];
             if (it.thanSx()) {
-                out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), null, null, List.copyOf(m.getWarnings())));
+                out.add(new DeptDeriveResult(m.getModel(), qa, noQa, totalM3, totalTon, null, null, List.copyOf(m.getWarnings())));
                 continue;
             }
-            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, m.getTotalM3(), m.getTotalTon(), loadTt, tonTt,
+            out.add(new DeptDeriveResult(m.getModel(), qa, noQa, totalM3, totalTon, loadTt, tonTt,
                     List.copyOf(m.getWarnings())));
         }
         return out;
+    }
+
+    /** Tổng m3 / Tổng tấn theo công thức Vận tải; phần tử null = chưa tính được. */
+    static BigDecimal[] transportTotals(BigDecimal model, BigDecimal density, DeptDeriveItem it, CargoType cargo, String kind) {
+        BigDecimal m3 = null;
+        if (model != null && it.tripCount() != null) { // KL qua cân không đổi 2 cột này (chủ dự án 2026-12-17)
+            String group = cargo != null && cargo.getCargoGroup() != null && cargo.getCargoGroup().getName() != null ? cargo.getCargoGroup().getName() : "";
+            int scale = group.toUpperCase(java.util.Locale.ROOT).startsWith("D") ? 1 : 3;
+            m3 = model.setScale(scale, java.math.RoundingMode.HALF_UP).multiply(BigDecimal.valueOf(it.tripCount()));
+            if ("DAT".equals(kind) && it.deduction() != null) m3 = m3.subtract(it.deduction());
+            m3 = m3.setScale(3, java.math.RoundingMode.HALF_UP);
+        }
+        BigDecimal ton = null;
+        if (m3 != null && density != null) {
+            ton = m3.multiply(density);
+            if ("THAN".equals(kind) && it.deductionTon() != null) ton = ton.subtract(it.deductionTon());
+            ton = ton.setScale(6, java.math.RoundingMode.HALF_UP);
+        }
+        return new BigDecimal[] {m3, ton};
     }
 
     private static <T> T find(Map<String, Optional<T>> memo, String code, java.util.function.Function<String, Optional<T>> loader) {
