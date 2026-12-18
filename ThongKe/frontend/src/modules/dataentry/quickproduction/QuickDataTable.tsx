@@ -11,6 +11,8 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, Download } from "lucide-react";
 import type { NoteSheet } from "@/lib/excelBook";
+import { ColumnOrderReset, useColumnDrag } from "@/modules/dataentry/components/FlatColumnOrder";
+import { applyColumnOrder, parseColumnOrder, serializeColumnOrder } from "@/modules/dataentry/shared/columnOrder";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
@@ -101,6 +103,26 @@ export default function QuickDataTable<T>({
   const [exporting, setExporting] = useState(false);
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(`tk.table.${storageKey}.columns`, {});
   const layout = useTanstackLayout(storageKey);
+  // 2026-12-18 (chủ dự án: "cho kéo thả sắp xếp cột"): kéo tiêu đề cột thả lên cột khác (vạch xanh), nhớ theo máy tính này
+  const orderKey = `tk.table.${storageKey}.order`;
+  const [savedOrder, setSavedOrder] = useState<string[] | null>(() => {
+    try {
+      return parseColumnOrder(localStorage.getItem(orderKey));
+    } catch {
+      return null;
+    }
+  });
+  const changeOrder = (order: string[] | null) => {
+    setSavedOrder(order);
+    try {
+      if (order) localStorage.setItem(orderKey, serializeColumnOrder(order));
+      else localStorage.removeItem(orderKey);
+    } catch {
+      /* không lưu được thì chỉ nhớ trong phiên */
+    }
+  };
+  const colDrag = useColumnDrag(changeOrder);
+  const columnOrder = useMemo(() => applyColumnOrder(cols.map((c) => c.id), savedOrder), [cols, savedOrder]);
 
   const columns = useMemo<ColumnDef<T>[]>(
     () =>
@@ -112,6 +134,7 @@ export default function QuickDataTable<T>({
           <Button
             variant="ghost"
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+            data-drag-ok
             className="h-7 px-1 text-sm font-bold hover:bg-transparent"
           >
             {c.header}
@@ -150,7 +173,7 @@ export default function QuickDataTable<T>({
   const table = useReactTable({
     data,
     columns,
-    state: { columnSizing: layout.columnSizing, sorting, columnVisibility },
+    state: { columnSizing: layout.columnSizing, sorting, columnVisibility, columnOrder },
     onSortingChange: setSorting,
     onColumnSizingChange: layout.setColumnSizing,
     onColumnVisibilityChange: setColumnVisibility,
@@ -233,6 +256,7 @@ export default function QuickDataTable<T>({
               {exporting ? "Đang tạo file…" : "Tải xuống (Excel)"}
             </button>
           )}
+          <ColumnOrderReset show={!!savedOrder} onReset={() => changeOrder(null)} />
           {layout.button}
           <TanstackColumnToggle
             table={table}
@@ -270,7 +294,12 @@ export default function QuickDataTable<T>({
                     colSpan={header.colSpan}
                     style={{ width: colWidth(header.getSize()), position: "relative", paddingRight: header.column.getCanFilter() ? 26 : undefined }}
                     data-col={header.column.id}
-                    className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
+                    title="Kéo tiêu đề thả lên cột khác để đổi chỗ cột"
+                    {...colDrag.thProps(header.column.id, columnOrder)}
+                    className={cn(
+                      "px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50",
+                      colDrag.thClass(header.column.id),
+                    )}
                   >
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                     {layout.filterButton(header)}

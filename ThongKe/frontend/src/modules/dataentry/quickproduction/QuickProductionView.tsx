@@ -173,32 +173,11 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               Mỗi lần xem tối đa {MAX_LIST_DAYS} ngày — đang tính {range.from.split("-").reverse().join("/")} → {range.to.split("-").reverse().join("/")}
             </span>
           )}
-          {/* Gom theo NHIỀU trường: mỗi trường một cột của bảng. Thêm ở đây hoặc tick ô nhỏ cạnh tên ô lọc bên dưới. */}
+          {/* Gom theo NHIỀU trường: ô COMBO multi-select (tick từng trường), mỗi trường tick là một cột của bảng. Cũng tick được ở ô nhỏ
+              cạnh tên ô lọc bên dưới; kéo tiêu đề cột trong bảng để đổi chỗ cột. */}
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo (cột hiện trong bảng)</span>
-            <div className="flex min-h-9 flex-wrap items-center gap-1.5">
-              {groupBy.map((k) => (
-                <span key={k} className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-300 bg-blue-50 pl-2 pr-1 text-blue-800 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-200">
-                  {DIM_LABEL[k]}
-                  {groupBy.length > 1 && (
-                    <button type="button" onClick={() => toggleGroup(k)} aria-label={`Bỏ cột ${DIM_LABEL[k]}`} title="Bỏ cột này" className="rounded p-0.5 hover:bg-blue-200/60">
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </span>
-              ))}
-              <select
-                value=""
-                onChange={(e) => e.target.value && toggleGroup(e.target.value as DimKey)}
-                className="h-7 rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-2 text-xs"
-                aria-label="Thêm cột gom theo"
-              >
-                <option value="">+ Thêm cột…</option>
-                {groupOptions.filter((k) => !groupBy.includes(k)).map((k) => (
-                  <option key={k} value={k}>{DIM_LABEL[k]}</option>
-                ))}
-              </select>
-            </div>
+            <GroupByPicker options={groupOptions} selected={groupBy} onToggle={toggleGroup} />
           </div>
           <button
             type="button"
@@ -488,3 +467,67 @@ const issueDays = (from?: string | null, to?: string | null) => {
   if (!from) return "";
   return !to || to === from ? `, ngày ${dm(from)}` : `, ngày ${dm(from)} – ${dm(to)}`;
 };
+
+/** Ô combo MULTI-SELECT "Gom theo": các trường đang chọn là chip trong ô (✕ để bỏ), bấm ô mở danh sách có tick. */
+function GroupByPicker({ options, selected, onToggle }: { options: DimKey[]; selected: DimKey[]; onToggle: (k: DimKey) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <div
+        role="combobox"
+        aria-expanded={open}
+        aria-label="Gom theo"
+        tabIndex={0}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen((o) => !o))}
+        className="flex min-h-9 w-80 max-w-full cursor-pointer items-center gap-1.5 rounded-md border border-gray-300 bg-white px-1.5 py-1 dark:border-gray-700 dark:bg-gray-900"
+      >
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+          {selected.map((k) => (
+            <span key={k} className="inline-flex h-6 items-center gap-1 rounded border border-blue-300 bg-blue-50 pl-1.5 pr-0.5 text-blue-800 dark:border-blue-700 dark:bg-blue-950/40 dark:text-blue-200">
+              {DIM_LABEL[k]}
+              {selected.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggle(k);
+                  }}
+                  aria-label={`Bỏ cột ${DIM_LABEL[k]}`}
+                  title="Bỏ cột này"
+                  className="rounded p-0.5 hover:bg-blue-200/60"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+        <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
+      </div>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 top-full z-50 mt-1 max-h-72 w-80 max-w-full overflow-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+            {options.map((k) => {
+              const on = selected.includes(k);
+              return (
+                <label key={k} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-blue-50 dark:hover:bg-gray-800">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={on && selected.length === 1}
+                    onChange={() => onToggle(k)}
+                    className="h-4 w-4 accent-blue-600"
+                  />
+                  <span className="flex-1">{DIM_LABEL[k]}</span>
+                  {on && <span className="text-[10px] text-gray-400">cột {selected.indexOf(k) + 1}</span>}
+                </label>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

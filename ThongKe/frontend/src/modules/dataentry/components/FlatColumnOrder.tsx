@@ -38,9 +38,7 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
     save.mutate(order);
   };
 
-  const [drag, setDrag] = useState<string | null>(null);
-  const [over, setOver] = useState<{ key: string; before: boolean } | null>(null);
-  const blocked = useRef(false);
+  const { thProps, thClass } = useColumnDrag(setOrder);
 
   /** Sắp `cols` theo thứ tự đã lưu của tài khoản. */
   const ordered = <C extends { key: string }>(cols: C[]): C[] => {
@@ -48,16 +46,28 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
     return applyColumnOrder(cols.map((c) => c.key), saved).map((k) => byKey.get(k)!);
   };
 
+  return { saved, ordered, thProps, thClass, isCustom: !!saved, reset: () => setOrder(null) };
+}
+
+/**
+ * Phần KÉO THẢ tiêu đề cột (dùng chung: thứ tự lưu theo tài khoản ở máy chủ — useFlatColumnOrder; hoặc lưu theo máy tính — bảng
+ * Sản lượng). `onMove` nhận thứ tự cột mới sau khi thả.
+ */
+export function useColumnDrag(onMove: (order: string[]) => void) {
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<{ key: string; before: boolean } | null>(null);
+  const blocked = useRef(false);
+
   /** Thuộc tính gắn lên <th> của cột `key`; `allKeys` = mọi cột (kể cả cột đang ẩn) theo thứ tự hiện tại. */
   const thProps = (key: string, allKeys: string[], canDrop?: (from: string, to: string) => boolean): React.ThHTMLAttributes<HTMLTableCellElement> => ({
     draggable: true,
     // nhấn chuột vào tay nắm đổi độ rộng / nút / ô nhập trong tiêu đề thì KHÔNG bắt đầu kéo cột (2026-12-17, bảng Đối chiếu)
     onMouseDown: (e) => {
-      blocked.current = !!(e.target as HTMLElement).closest("button, input, select, textarea, [role=separator]");
+      blocked.current = !!(e.target as HTMLElement).closest("button:not([data-drag-ok]), input, select, textarea, [role=separator]");
     },
     onDragStart: (e) => {
       // kéo từ nút (lọc / ⋯) hoặc tay nắm đổi độ rộng thì không tính
-      if (blocked.current || (e.target as HTMLElement).closest("button")) return void e.preventDefault();
+      if (blocked.current || (e.target as HTMLElement).closest("button:not([data-drag-ok])")) return void e.preventDefault();
       setDrag(key);
       e.dataTransfer.effectAllowed = "move";
       e.dataTransfer.setData("text/plain", key);
@@ -80,7 +90,7 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
       const target = over;
       setDrag(null);
       setOver(null);
-      if (from && target && from !== target.key) setOrder(moveColumn(allKeys, from, target.key, target.before));
+      if (from && target && from !== target.key) onMove(moveColumn(allKeys, from, target.key, target.before));
     },
     onDragEnd: () => {
       setDrag(null);
@@ -92,7 +102,7 @@ export function useFlatColumnOrder(layoutKey: string, enabled: boolean, /** tăn
   const thClass = (key: string) =>
     drag === key ? "opacity-40" : over?.key === key ? (over.before ? "shadow-[inset_3px_0_0_#2563eb]" : "shadow-[inset_-3px_0_0_#2563eb]") : "";
 
-  return { saved, ordered, thProps, thClass, isCustom: !!saved, reset: () => setOrder(null) };
+  return { thProps, thClass };
 }
 
 /** Nút "Thứ tự cột mặc định" — chỉ hiện khi tài khoản đã tự sắp thứ tự cột. */
