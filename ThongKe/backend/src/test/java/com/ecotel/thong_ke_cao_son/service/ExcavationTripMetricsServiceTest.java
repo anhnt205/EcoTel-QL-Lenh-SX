@@ -262,11 +262,11 @@ class ExcavationTripMetricsServiceTest {
         ExcavationTripMetrics coal = run("THAN", LoadLevelType.FULL_LOAD, 2, null);
         assertThat(coal.getTotalTon()).isEqualByComparingTo("96");
         assertThat(coal.getTotalTon()).isEqualByComparingTo(coal.getCoalXit());
-        assertThat(coal.getTotalM3()).isNull();
+        assertThat(coal.getTotalM3()).isEqualByComparingTo("64"); // 2026-12-18: bù theo công thức Vận tải = Mô hình × Số chuyến
 
         ExcavationTripMetrics earth = run("DAT", LoadLevelType.FULL_LOAD, 2, null);
         assertThat(earth.getTotalM3()).isEqualByComparingTo("64");
-        assertThat(earth.getTotalTon()).isNull();
+        assertThat(earth.getTotalTon()).isEqualByComparingTo("96"); // 2026-12-18: bù = Tổng m3 × Tỷ trọng
     }
 
     @Test
@@ -287,7 +287,8 @@ class ExcavationTripMetricsServiceTest {
 
         ExcavationTripMetrics earth = runWith.apply("DAT");
         assertThat(earth.getTotalM3()).isEqualByComparingTo("58");       // 2×32 − 6 (m3)
-        assertThat(earth.getTotalTon()).isNull();
+        assertThat(earth.getTotalTon()).isEqualByComparingTo("87");       // 58 × 1,5
+        assertThat(coal.getTotalM3()).isEqualByComparingTo("64");        // Than: m3 = Mô hình × Số chuyến (vơi tính theo tấn)
     }
 
     private static ModelPeriodValue mv(String key, String value) {

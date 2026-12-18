@@ -13,8 +13,8 @@ public enum DeptEntryKind {
     CO_KHI("co-khi", "entry-co-khi"),
     /** Thẻ kho than (Mẫu 25A-STTT-KT, 2026-12-17): mỗi tờ = một dòng đầu tờ (hdr=1) + các dòng nhập / xuất, cùng khoá `card`. */
     THE_KHO("the-kho", "entry-the-kho"),
-    /** Nhiên liệu máy xúc (2026-12-18): form nhập RIÊNG (tách khỏi Nhập liệu Khai thác); dùng quyền của Nhập liệu Khai thác (excavation-reports). */
-    NHIEN_LIEU("nhien-lieu", "excavation-reports");
+    /** Nhiên liệu máy xúc (2026-12-18): form nhập RIÊNG (tách khỏi Nhập liệu Khai thác); có quyền riêng entry-nhien-lieu (cấp ở Phân quyền → Nhập liệu Nhiên liệu). */
+    NHIEN_LIEU("nhien-lieu", "entry-nhien-lieu");
 
     private final String slug;
     private final String resource;

@@ -39,7 +39,7 @@ public final class PermissionResources {
             "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
             "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients",
             // Nhập liệu phân xưởng (2026-12-09): Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường — xem DeptEntryKind
-            "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho",
+            "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho", "entry-nhien-lieu",
             // Đầu báo cáo do người dùng tự tạo (menu Báo cáo, 2026-12-11)
             "report-heads"
     );

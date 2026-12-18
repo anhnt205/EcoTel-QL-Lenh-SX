@@ -523,7 +523,7 @@ export const NHIEN_LIEU_CONFIG: EntryConfig = {
   tableTitle: "BẢNG BÁO NHIÊN LIỆU MÁY XÚC",
   filePrefix: "Bao-nhien-lieu-may-xuc",
   route: ROUTES.DATA_ENTRY.NHIEN_LIEU,
-  resource: "excavation-reports",
+  resource: "entry-nhien-lieu",
   storeKey: "nhien-lieu",
   fields: [
     { key: "excavator", label: "Máy xúc", type: "select", source: "excavators", required: true, width: 140 },

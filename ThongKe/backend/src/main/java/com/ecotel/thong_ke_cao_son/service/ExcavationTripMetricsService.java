@@ -155,6 +155,14 @@ public class ExcavationTripMetricsService {
             densityOf(in, cache, m, false);
             if ("DAT".equals(kind)) computeEarth(in, month, trips, roda, m, cache);
         }
+        // 2026-12-18 (chủ dự án: "tính cả tổng tấn/m3 nhé, công thức đã có" — công thức Vận tải): cột còn TRỐNG được bù —
+        //   Than: Tổng m3 = Mô hình × Số chuyến; Đất: Tổng tấn = Tổng m3 × Tỷ trọng (cần có Tỷ trọng trong danh mục).
+        if (m.getTotalM3() == null && "THAN".equals(kind) && m.getModel() != null && trips != null) {
+            m.setTotalM3(m.getModel().setScale(3, RoundingMode.HALF_UP).multiply(trips).setScale(3, RoundingMode.HALF_UP));
+        }
+        if (m.getTotalTon() == null && m.getTotalM3() != null && m.getDensity() != null) {
+            m.setTotalTon(m.getTotalM3().multiply(m.getDensity()).setScale(6, RoundingMode.HALF_UP));
+        }
         return m;
     }
 

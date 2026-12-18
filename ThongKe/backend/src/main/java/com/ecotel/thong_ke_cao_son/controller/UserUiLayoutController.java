@@ -35,7 +35,11 @@ public class UserUiLayoutController {
             "transport-flat-entry", "transport-reports",
             "mining-flat-entry", "excavation-reports",
             // 2026-12-17: thứ tự cột bảng Đối chiếu (kéo thả) — quên khai khoá này thì PUT bị 400 và thứ tự không được lưu
-            "recon-columns", "reconciliation");
+            "recon-columns", "reconciliation",
+            // 2026-12-18: thứ tự cột các bảng tab Sản lượng (kéo thả) theo tài khoản
+            "quick-transport-pivot", "transport-reports", "quick-transport-trips", "transport-reports",
+            "quick-mining-pivot", "excavation-reports", "quick-mining-trips", "excavation-reports",
+            "quick-sangTuyen-pivot", "entry-sang-tuyen", "quick-sangTuyen-trips", "entry-sang-tuyen");
     static final int MAX_LEN = 10_000;
 
     /** Chỉ để kiểm JSON hợp lệ. Tự tạo — ứng dụng KHÔNG có bean ObjectMapper (Jackson 2) để tiêm: tiêm vào làm backend không

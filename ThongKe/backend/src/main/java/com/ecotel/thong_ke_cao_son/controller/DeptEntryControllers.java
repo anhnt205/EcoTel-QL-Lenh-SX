@@ -113,20 +113,20 @@ public final class DeptEntryControllers {
     /** Nhiên liệu máy xúc — form riêng (2026-12-18), quyền = Nhập liệu Khai thác. */
     @RestController
     @RequestMapping("/api/dept-entries/nhien-lieu")
-    @RequirePermission(resource = "excavation-reports")
+    @RequirePermission(resource = "entry-nhien-lieu")
     public static class NhienLieu extends DeptEntryControllerBase {
         public NhienLieu(DeptEntryService service) {
             super(service, DeptEntryKind.NHIEN_LIEU);
         }
 
         @PostMapping("/grid")
-        @RequirePermission(resource = "excavation-reports", action = "r")
+        @RequirePermission(resource = "entry-nhien-lieu", action = "r")
         public ApiResponse<GridEngine.Page> grid(@RequestBody GridEngine.Request request) {
             return gridPage(request);
         }
 
         @PostMapping("/grid/values")
-        @RequirePermission(resource = "excavation-reports", action = "r")
+        @RequirePermission(resource = "entry-nhien-lieu", action = "r")
         public ApiResponse<GridEngine.Values> gridValues(@RequestBody GridEngine.Request request) {
             return gridColumnValues(request);
         }

@@ -11,8 +11,8 @@ import {
 } from "@tanstack/react-table";
 import { ArrowUpDown, Download } from "lucide-react";
 import type { NoteSheet } from "@/lib/excelBook";
-import { ColumnOrderReset, useColumnDrag } from "@/modules/dataentry/components/FlatColumnOrder";
-import { applyColumnOrder, parseColumnOrder, serializeColumnOrder } from "@/modules/dataentry/shared/columnOrder";
+import { ColumnOrderReset, useFlatColumnOrder } from "@/modules/dataentry/components/FlatColumnOrder";
+import { applyColumnOrder } from "@/modules/dataentry/shared/columnOrder";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
@@ -103,25 +103,9 @@ export default function QuickDataTable<T>({
   const [exporting, setExporting] = useState(false);
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility(`tk.table.${storageKey}.columns`, {});
   const layout = useTanstackLayout(storageKey);
-  // 2026-12-18 (chủ dự án: "cho kéo thả sắp xếp cột"): kéo tiêu đề cột thả lên cột khác (vạch xanh), nhớ theo máy tính này
-  const orderKey = `tk.table.${storageKey}.order`;
-  const [savedOrder, setSavedOrder] = useState<string[] | null>(() => {
-    try {
-      return parseColumnOrder(localStorage.getItem(orderKey));
-    } catch {
-      return null;
-    }
-  });
-  const changeOrder = (order: string[] | null) => {
-    setSavedOrder(order);
-    try {
-      if (order) localStorage.setItem(orderKey, serializeColumnOrder(order));
-      else localStorage.removeItem(orderKey);
-    } catch {
-      /* không lưu được thì chỉ nhớ trong phiên */
-    }
-  };
-  const colDrag = useColumnDrag(changeOrder);
+  // 2026-12-18 (chủ dự án: "cho kéo thả sắp xếp cột", "thứ tự lưu theo từng tài khoản"): kéo tiêu đề cột thả lên cột khác (vạch xanh); thứ tự lưu theo tài khoản trên máy chủ (khoá = storageKey, khai ở UserUiLayoutController)
+  const colDrag = useFlatColumnOrder(storageKey, true);
+  const savedOrder = colDrag.saved;
   const columnOrder = useMemo(() => applyColumnOrder(cols.map((c) => c.id), savedOrder), [cols, savedOrder]);
 
   const columns = useMemo<ColumnDef<T>[]>(
@@ -256,7 +240,7 @@ export default function QuickDataTable<T>({
               {exporting ? "Đang tạo file…" : "Tải xuống (Excel)"}
             </button>
           )}
-          <ColumnOrderReset show={!!savedOrder} onReset={() => changeOrder(null)} />
+          <ColumnOrderReset show={!!savedOrder} onReset={colDrag.reset} />
           {layout.button}
           <TanstackColumnToggle
             table={table}

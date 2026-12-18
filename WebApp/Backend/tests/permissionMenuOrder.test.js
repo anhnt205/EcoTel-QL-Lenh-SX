@@ -16,7 +16,7 @@ describe("danh mục phân quyền theo menu", () => {
   });
 
   test("tên và thứ tự các mục con khớp menu", () => {
-    expect(of("Nhập liệu sản lượng")).toEqual(["Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường"]);
+    expect(of("Nhập liệu sản lượng")).toEqual(["Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường", "Nhập liệu Thẻ kho than", "Nhập liệu Nhiên liệu máy xúc"]);
     expect(of("Danh mục › Thiết bị")).toEqual([
       "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
@@ -26,6 +26,6 @@ describe("danh mục phân quyền theo menu", () => {
 
   test("không mục nào bị mất hay trùng khoá", () => {
     expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
-    expect(MODULES.length).toBe(75);
+    expect(MODULES.length).toBe(77);
   });
 });

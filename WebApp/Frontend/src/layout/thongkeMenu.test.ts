@@ -73,7 +73,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     // 2026-12-09: các màn Nhập liệu gom vào MỘT menu "Nhập liệu sản lượng"
     expect(TK_ENTRY_MENU_LABEL).toBe("Nhập liệu sản lượng");
     expect(TK_ENTRY_ITEMS.map((i) => i.text)).toEqual([
-      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
+      "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường", "Nhập liệu Thẻ kho than", "Nhập liệu Nhiên liệu máy xúc",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
     expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng", "Báo cáo"]);
