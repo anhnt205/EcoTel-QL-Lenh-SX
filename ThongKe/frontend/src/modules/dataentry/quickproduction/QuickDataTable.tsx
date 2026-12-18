@@ -230,7 +230,7 @@ export default function QuickDataTable<T>({
               className="inline-flex h-7 items-center gap-1 rounded-md border border-blue-200 bg-white px-2 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:bg-gray-900"
             >
               <Download className="h-3.5 w-3.5" />
-              {exporting ? "Đang tạo file…" : "Tải xuống"}
+              {exporting ? "Đang tạo file…" : "Tải xuống (Excel)"}
             </button>
           )}
           {layout.button}
