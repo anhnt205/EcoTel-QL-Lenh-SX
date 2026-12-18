@@ -7,6 +7,7 @@ import {
   pivot,
   rowsOfGroup,
   SIDE_CONFIG,
+  sortDims,
   type QuickProductionRow,
 } from "../src/modules/dataentry/quickproduction/quickProduction";
 
@@ -80,6 +81,13 @@ describe("Sản lượng nhanh — lọc / gom như PivotTable", () => {
     expect(rowsOfGroup(multi, [...dims], lines[1].key)).toHaveLength(2);
     // một trường vẫn như cũ: key = chính giá trị
     expect(pivot(multi, "excavator").lines.map((l) => l.key)).toEqual(["P23.", "P26."]);
+  });
+
+  it("cột gom theo xếp mặc định giống bảng nhập liệu (Vận tải: Máy xúc, Nơi nhận tải, Tầng nhận tải, Nơi dỡ tải)", () => {
+    expect(sortDims("transport", ["unloadingPoint", "receivingFloor", "excavator", "receivingPoint"])).toEqual(["excavator", "receivingPoint", "receivingFloor", "unloadingPoint"]);
+    // Khai thác: Máy xúc đứng trước Khu vực xúc
+    expect(sortDims("mining", ["area", "excavator"])).toEqual(["excavator", "area"]);
+    expect(sortDims("transport", ["area", "excavator"])).toEqual(["area", "excavator"]);
   });
 
   it("hiển thị số: 0 → '-', tách nghìn kiểu Việt", () => {

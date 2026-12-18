@@ -15,6 +15,7 @@ import {
   dimValue,
   distinctValues,
   groupKeyOf,
+  sortDims,
   formatMeasure,
   pivot,
   sumLines,
@@ -58,7 +59,9 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   // 2026-12-18 (chủ dự án: "tôi muốn hiện cột Máy xúc / Tầng nhận tải / Nơi nhận tải"): gom theo NHIỀU trường, mỗi trường một cột
   const [groupBy, setGroupBy] = useState<DimKey[]>([cfg.groupBy]);
   const toggleGroup = (k: DimKey) =>
-    setGroupBy((prev) => (prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : [...prev, k]));
+    setGroupBy((prev) => (prev.includes(k) ? (prev.length > 1 ? prev.filter((x) => x !== k) : prev) : sortDims(side, [...prev, k])));
+  /** Hộp chọn cột: các cột xếp theo thứ tự mặc định của bảng nhập liệu (kéo thả tiêu đề để đổi). */
+  const applyGroups = (keys: DimKey[]) => setGroupBy((prev) => (keys.length ? sortDims(side, keys) : prev));
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["quick-production", side, range.from, range.to],
@@ -78,7 +81,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
   const shown = useMemo(() => applyFilters(base, filters), [base, filters]);
   const table = useMemo(() => pivot(shown, groupBy), [shown, groupBy]);
   const activeCount = Object.keys(filters).length + (activeIssue ? 1 : 0);
-  const groupOptions: DimKey[] = useMemo(() => Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters])), [cfg]);
+  const groupOptions: DimKey[] = useMemo(() => sortDims(side, Array.from(new Set<DimKey>([cfg.groupBy, "day", "month", ...cfg.filters]))), [cfg, side]);
 
   // Sheet "Bộ lọc" của file Tải xuống: mọi điều kiện đang áp (khoảng ngày, gom theo, từng ô lọc, lý do bị báo)
   const filterSheet = useMemo<NoteSheet>(() => {
@@ -87,7 +90,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
       [cfg.title, ""],
       ["Từ ngày", dmy(range.from)],
       ["Đến ngày", dmy(range.to)],
-      ["Gom theo (các cột)", groupBy.map((d) => DIM_LABEL[d]).join(", ")],
+      ["Hiển thị dữ liệu theo", groupBy.map((d) => DIM_LABEL[d]).join(", ")],
       ...cfg.filters.map((k) => [DIM_LABEL[k], filters[k] ? filters[k]!.join(", ") : "(Tất cả)"]),
     ];
     if (activeIssue) lines.push(["Chuyến bị báo", activeIssue === ALL_ISSUES ? "Tất cả chuyến bị báo" : activeIssue]);
@@ -176,8 +179,8 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
           {/* Gom theo NHIỀU trường: ô COMBO multi-select (tick từng trường), mỗi trường tick là một cột của bảng. Cũng tick được ở ô nhỏ
               cạnh tên ô lọc bên dưới; kéo tiêu đề cột trong bảng để đổi chỗ cột. */}
           <div className="flex flex-col gap-1">
-            <span className="font-medium text-gray-600 dark:text-gray-400">Gom theo (cột hiện trong bảng)</span>
-            <GroupByPicker options={groupOptions} selected={groupBy} onToggle={toggleGroup} />
+            <span className="font-medium text-gray-600 dark:text-gray-400">Hiển thị dữ liệu theo:</span>
+            <GroupByPicker options={groupOptions} selected={groupBy} onToggle={toggleGroup} onApply={applyGroups} onReset={() => setGroupBy([cfg.groupBy])} />
           </div>
           <button
             type="button"
@@ -468,15 +471,33 @@ const issueDays = (from?: string | null, to?: string | null) => {
   return !to || to === from ? `, ngày ${dm(from)}` : `, ngày ${dm(from)} – ${dm(to)}`;
 };
 
-/** Ô combo MULTI-SELECT "Gom theo": các trường đang chọn là chip trong ô (✕ để bỏ), bấm ô mở danh sách có tick. */
-function GroupByPicker({ options, selected, onToggle }: { options: DimKey[]; selected: DimKey[]; onToggle: (k: DimKey) => void }) {
+/**
+ * Ô combo MULTI-SELECT "Gom theo": các trường đang chọn là chip trong ô (✕ để bỏ); bấm ô mở HỘP CHỌN kiểu Excel (cùng mẫu hộp lọc cột:
+ * tìm kiếm, (Chọn tất cả), tick, x/y được chọn, Xóa lọc / Hủy / Áp dụng) — 2026-12-18, chủ dự án: "bạn để giống như thế này đi".
+ */
+function GroupByPicker({
+  options,
+  selected,
+  onToggle,
+  onApply,
+  onReset,
+}: {
+  options: DimKey[];
+  selected: DimKey[];
+  onToggle: (k: DimKey) => void;
+  onApply: (keys: DimKey[]) => void;
+  onReset: () => void;
+}) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const toKeys = (labels: string[]) => labels.map((l) => options.find((k) => DIM_LABEL[k] === l)).filter((k): k is DimKey => !!k);
   return (
     <div className="relative">
       <div
+        ref={ref}
         role="combobox"
         aria-expanded={open}
-        aria-label="Gom theo"
+        aria-label="Hiển thị dữ liệu theo"
         tabIndex={0}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen((o) => !o))}
@@ -505,28 +526,24 @@ function GroupByPicker({ options, selected, onToggle }: { options: DimKey[]; sel
         </div>
         <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
       </div>
-      {open && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute left-0 top-full z-50 mt-1 max-h-72 w-80 max-w-full overflow-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
-            {options.map((k) => {
-              const on = selected.includes(k);
-              return (
-                <label key={k} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-blue-50 dark:hover:bg-gray-800">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={on && selected.length === 1}
-                    onChange={() => onToggle(k)}
-                    className="h-4 w-4 accent-blue-600"
-                  />
-                  <span className="flex-1">{DIM_LABEL[k]}</span>
-                  {on && <span className="text-[10px] text-gray-400">cột {selected.indexOf(k) + 1}</span>}
-                </label>
-              );
-            })}
-          </div>
-        </>
+      {open && ref.current && (
+        <ExcelFilterPopup
+          anchor={ref.current}
+          title="Gom theo"
+          heading="Hiển thị dữ liệu theo:"
+          countLabel="cột được chọn"
+          values={options.map((k) => DIM_LABEL[k])}
+          selected={selected.map((k) => DIM_LABEL[k])}
+          onApply={(next) => {
+            onApply(next === null ? options : toKeys(next));
+            setOpen(false);
+          }}
+          onClear={() => {
+            onReset(); // về cột mặc định của tab
+            setOpen(false);
+          }}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );

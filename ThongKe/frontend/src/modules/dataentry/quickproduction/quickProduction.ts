@@ -15,6 +15,8 @@ export type QuickSide = "transport" | "mining" | "sangTuyen";
 export interface QuickProductionRow {
   /** id chuyến (để liệt kê chi tiết) */
   tripId?: number | null;
+  /** Nơi nhận tải (danh mục Nơi nhận tải) */
+  receivingPoint?: string | null;
   /** lý do chuyến này chưa tính được (trùng QuickIssue.message) — máy chủ gửi riêng cho chuyến bị báo */
   issue?: string | null;
   /** yyyy-MM-dd */
@@ -84,6 +86,7 @@ export type DimKey =
   | "vehicleCode"
   | "unloadingFloor"
   | "receivingFloor"
+  | "receivingPoint"
   | "cargoType"
   | "fromPoint"
   | "toPoint"
@@ -107,6 +110,7 @@ export const DIM_LABEL: Record<DimKey, string> = {
   vehicleCode: "Số xe",
   unloadingFloor: "Tầng dỡ tải",
   receivingFloor: "Tầng nhận tải",
+  receivingPoint: "Nơi nhận tải",
   cargoType: "Chủng loại hàng",
   fromPoint: "Vị trí xuất",
   toPoint: "Vị trí nhập",
@@ -150,22 +154,22 @@ export const SIDE_CONFIG: Record<QuickSide, SideConfig> = {
     title: "SẢN LƯỢNG NHANH — VẬN TẢI",
     // thứ tự ô lọc theo chủ dự án (2026-12-06): Năm, Tháng, Ca, ĐVQL xe, ĐVQL máy, Máy xúc, Khu vực xúc, Phân loại,
     // Nơi dỡ tải, Chủng loại xe + Hạng xe, Số xe, Tầng dỡ tải, Tầng nhận tải, Chủng loại hàng
-    filters: ["year", "month", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingFloor", "cargoType"],
+    filters: ["year", "month", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "unloadingFloor", "receivingPoint", "receivingFloor", "cargoType"],
     // 2026-12-11 (chủ dự án gửi PivotTable "NSĐX": mỗi dòng một Số xe): mặc định gom theo Số xe; Ngày vẫn chọn được ở "Gom theo"
     groupBy: "vehicleCode",
     measures: ["trips", "shiftVehicles", "m3", "ton", "tkm", "fuel"],
     detailLead: ["day", "shift", "vehicleCode"],
-    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
+    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingPoint", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
   },
   mining: {
     title: "SẢN LƯỢNG NHANH — KHAI THÁC",
     // cùng tên + thứ tự với Vận tải (thêm Ngày; bỏ Tầng dỡ tải — Khai thác không nhập)
-    filters: ["year", "month", "day", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "receivingFloor", "cargoType"],
+    filters: ["year", "month", "day", "shift", "pxvt", "deviceManager", "excavator", "area", "kind", "unloadingPoint", "vehicleTypeRank", "vehicleCode", "receivingPoint", "receivingFloor", "cargoType"],
     groupBy: "excavator",
     // 2026-12-06: theo số Khai thác TỰ NHẬP — không có cung độ nên không có Tkm; thêm Số chuyến
     measures: ["trips", "m3", "ton"],
     detailLead: ["day", "shift", "vehicleCode"],
-    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
+    detailRest: ["pxvt", "vehicleTypeRank", "excavator", "deviceManager", "area", "receivingPoint", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind"],
   },
   // 2026-12-10 (chủ dự án: "biểu diễn sản lượng STTT giống bên Vận tải", PivotTable lọc ĐVQL máy / Số xe / Ngày): cùng mẫu, số liệu theo
   // dòng nhập Sàng tuyển tiêu thụ — Tổng tấn (QA) và Tấn (TT) do máy chủ tính sẵn khi nhập.
@@ -306,3 +310,24 @@ export function formatMeasure(v: number, scale: number): string {
 export const ALL_ISSUES = "*";
 export const filterByIssue = (rows: QuickProductionRow[], sel: string | null): QuickProductionRow[] =>
   sel == null ? rows : rows.filter((r) => !!r.issue && (sel === ALL_ISSUES || r.issue === sel));
+
+/**
+ * THỨ TỰ MẶC ĐỊNH của các cột gom theo — giống thứ tự cột của bảng NHẬP LIỆU (2026-12-18, chủ dự án: "thứ tự trong bảng thì xếp
+ * mặc định giống bảng nhập liệu"): Vận tải = Năm, Tháng, Ngày, Ca, Khu vực xúc, Máy xúc, Nơi nhận tải, Tầng nhận tải, Tầng dỡ tải,
+ * Nơi dỡ tải, Loại hàng…; Khai thác = Năm, Tháng, Ngày, Ca, Máy xúc, Khu vực xúc, Nơi nhận tải, Tầng xúc, …; Sàng tuyển = như ô lọc.
+ */
+const ENTRY_ORDER: Record<QuickSide, DimKey[]> = {
+  transport: ["year", "month", "day", "shift", "area", "excavator", "receivingPoint", "receivingFloor", "unloadingFloor", "unloadingPoint", "cargoType", "kind", "vehicleCode", "vehicleTypeRank", "pxvt", "deviceManager"],
+  mining: ["year", "month", "day", "shift", "excavator", "area", "receivingPoint", "receivingFloor", "unloadingPoint", "cargoType", "kind", "vehicleCode", "vehicleTypeRank", "pxvt", "deviceManager"],
+  sangTuyen: [],
+};
+
+/** Sắp các trường gom theo thứ tự mặc định của bảng nhập liệu (trường không có trong mẫu xếp cuối theo thứ tự ô lọc). */
+export function sortDims(side: QuickSide, keys: DimKey[]): DimKey[] {
+  const order = ENTRY_ORDER[side].length ? ENTRY_ORDER[side] : SIDE_CONFIG[side].filters;
+  const rank = (k: DimKey) => {
+    const i = order.indexOf(k);
+    return i < 0 ? order.length + SIDE_CONFIG[side].filters.indexOf(k) : i;
+  };
+  return [...keys].sort((a, b) => rank(a) - rank(b));
+}

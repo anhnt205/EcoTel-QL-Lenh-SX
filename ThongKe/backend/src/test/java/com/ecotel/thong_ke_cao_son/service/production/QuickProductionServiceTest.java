@@ -232,12 +232,12 @@ class QuickProductionServiceTest {
     }
 
     private static QuickProductionService.Row ktRow(String kind, String m3, String ton) {
-        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null,
+        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null, null,
                 null, 1, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);
     }
 
     private static QuickProductionService.Row ktRowTrips(String kind, String m3, String ton, int trips) {
-        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null,
+        return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null, null,
                 null, trips, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);
     }
 

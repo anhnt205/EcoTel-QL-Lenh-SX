@@ -72,6 +72,8 @@ public class QuickProductionService {
     public record Row(
             Long tripId, String date, String shift, String pxvt, String deviceManager, String excavator, String area, String kind,
             String unloadingPoint, String vehicleTypeRank, String vehicleCode, String unloadingFloor, String receivingFloor,
+            /** Nơi nhận tải (danh mục Nơi nhận tải; Vận tải: loadingPoint, Khai thác: receivingPoint) — 2026-12-18. */
+            String receivingPoint,
             String cargoType, Integer trips, Integer shiftVehicles, BigDecimal m3, BigDecimal ton, BigDecimal tkm,
             BigDecimal fuel,
             /** Lý do chuyến này chưa tính được (trùng {@link Issue#message}) — bấm khung báo vàng để lọc (2026-12-09). */
@@ -324,6 +326,7 @@ public class QuickProductionService {
                     t.getUnloadingPoint() != null ? firstNonBlank(t.getUnloadingPoint().getCode(), t.getUnloadingPoint().getName()) : null,
                     vehicleTypeRank(v), vehicleCode, t.getUnloadingFloor(),
                     t.getReceivingFloor() != null ? String.valueOf(t.getReceivingFloor()) : null,
+                    t.getLoadingPoint() != null ? firstNonBlank(t.getLoadingPoint().getCode(), t.getLoadingPoint().getName()) : null,
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
                     t.getTripCount(), shiftVehicle, m3, ton, tkm, fuel, issue));
         }
@@ -392,6 +395,8 @@ public class QuickProductionService {
                     m.getKind(),
                     t.getUnloadingPoint() != null ? firstNonBlank(t.getUnloadingPoint().getCode(), t.getUnloadingPoint().getName()) : null,
                     vehicleTypeRank(v), vehicleCode, null, h.getExcavationFloor(),
+                    t.getReceivingPoint() != null ? firstNonBlank(t.getReceivingPoint().getCode(), t.getReceivingPoint().getName())
+                            : h.getReceivingLocation() != null ? firstNonBlank(h.getReceivingLocation().getCode(), h.getReceivingLocation().getName()) : null,
                     t.getCargoType() != null ? firstNonBlank(t.getCargoType().getCode(), t.getCargoType().getName()) : null,
                     t.getTripCount(), shiftVehicle, m3, ton, null, null, issue));
         }

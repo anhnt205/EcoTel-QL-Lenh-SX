@@ -30,6 +30,12 @@ export interface ExcelFilterPopupProps {
    * bấm vào hộp còn đóng luôn hộp thoại). Khi có `container`, Esc chỉ đóng hộp lọc, không đóng hộp thoại. (2026-12-04)
    */
   container?: HTMLElement | null;
+  /** Tiêu đề hộp (mặc định "Lọc: <title>") — vd hộp chọn cột "Gom theo". */
+  heading?: string;
+  /** Chữ sau "x/y" ở dòng đếm (mặc định "giá trị được chọn"). */
+  countLabel?: string;
+  /** Bấm "Xóa lọc" (mặc định gọi onApply(null)) — khi "tích hết" và "xoá" phải phân biệt được. */
+  onClear?: () => void;
 }
 
 /** Gốc toạ độ của phần tử `fixed` đặt trong `el`: tổ tiên gần nhất (kể cả chính nó) có transform/filter/perspective/contain. */
@@ -54,7 +60,7 @@ function fixedOrigin(el: HTMLElement | null | undefined): { left: number; top: n
  * Hộp lọc cột KIỂU EXCEL dùng chung (cùng mẫu với cột của Lệnh sản xuất): ô tìm kiếm + danh sách giá trị có tick
  * + "(Chọn tất cả)" + Xóa lọc / Hủy / Áp dụng. Hộp gắn vào <body> nên dùng được ở mọi trang (CSS toàn cục: styles/excel-filter.css).
  */
-export default function ExcelFilterPopup({ anchor, title, values, selected, onApply, onClose, truncated, container }: ExcelFilterPopupProps) {
+export default function ExcelFilterPopup({ anchor, title, values, selected, onApply, onClose, truncated, container, heading, countLabel, onClear }: ExcelFilterPopupProps) {
   const [search, setSearch] = useState("");
   const [sel, setSel] = useState<Set<string>>(() => new Set(selected ?? values));
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -120,7 +126,7 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
 
   return createPortal(
     <div ref={popRef} className="xlp" style={{ top: pos.top, left: pos.left }} role="dialog" aria-label={`Lọc ${title}`}>
-      <div className="xlp-title">Lọc: {title}</div>
+      <div className="xlp-title">{heading ?? `Lọc: ${title}`}</div>
       <input
         autoFocus
         className="xlp-search"
@@ -144,10 +150,10 @@ export default function ExcelFilterPopup({ anchor, title, values, selected, onAp
       </div>
       {truncated && <div className="xlp-note">Chỉ hiện {values.length} giá trị đầu — gõ tìm kiếm để thu hẹp.</div>}
       <div className="xlp-count">
-        {checkedCount}/{values.length} giá trị được chọn
+        {checkedCount}/{values.length} {countLabel ?? "giá trị được chọn"}
       </div>
       <div className="xlp-actions">
-        <button type="button" onClick={() => onApply(null)}>
+        <button type="button" onClick={() => (onClear ? onClear() : onApply(null))}>
           Xóa lọc
         </button>
         <button type="button" onClick={onClose}>
