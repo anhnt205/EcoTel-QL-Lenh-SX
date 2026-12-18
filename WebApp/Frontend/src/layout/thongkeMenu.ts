@@ -52,7 +52,6 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
   { text: "Nhập liệu Công trường Khoan", to: "/nhap-lieu/khoan", module: "tk-entry-drilling" },
   { text: "Nhập liệu Cơ khí cầu đường", to: "/nhap-lieu/co-khi-cau-duong", module: "tk-entry-mechanical" },
   { text: "Nhập liệu Thẻ kho than", to: "/nhap-lieu/the-kho", module: "tk-entry-inventory" },
-  { text: "Nhập liệu Nhiên liệu máy xúc", to: "/nhap-lieu/nhien-lieu", module: "tk-entry-fuel" },
   // "Định mức nhiên liệu" và "Áp Trắc địa" nay nằm TRONG menu Danh mục (nhóm Thiết bị / Số Trắc địa) — chủ dự án chốt 2026-11-09.
   { text: "Đối chiếu", to: "/nhap-lieu/doi-chieu", module: "tk-reconciliation" },
   // Trang 2 tab (Sản lượng thống kê | Báo chuyến) — xem pages/thongke/OutputStats.tsx

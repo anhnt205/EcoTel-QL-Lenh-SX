@@ -125,36 +125,11 @@ export const getMiningFuelColumns = (
     size: 150,
   },
   {
-    accessorKey: "operatorBadgeNo",
-    id: "operatorBadgeNo",
-    header: "Số thẻ lương",
-    cell: ({ row }) => row.original.operatorBadgeNo || "8753",
-    size: 125,
-  },
-  {
-    accessorKey: "operatorName",
-    id: "operatorName",
-    header: "Họ và tên",
-    cell: ({ row }) => (
-      <span className="font-medium">
-        {row.original.operatorName || "Nguyễn Xuân Bằng"}
-      </span>
-    ),
-    size: 190,
-  },
-  {
-    accessorKey: "operatorUnit",
-    id: "operatorUnit",
-    header: "Đơn vị",
-    cell: ({ row }) => row.original.operatorUnit || "VT7",
-    size: 160,
-  },
-  {
     accessorKey: "initialFuel",
     id: "initialFuel",
     header: "Nhiên liệu tồn đầu (lít)",
     cell: ({ row }) => (
-      <span className="font-medium">{row.original.initialFuel ?? 150}</span>
+      <span className="font-medium">{row.original.initialFuel ?? ""}</span>
     ),
     size: 175,
   },
@@ -163,7 +138,7 @@ export const getMiningFuelColumns = (
     id: "receivedFuel",
     header: "Nhiên liệu lĩnh (lít)",
     cell: ({ row }) => (
-      <span className="font-medium">{row.original.receivedFuel ?? 200}</span>
+      <span className="font-medium">{row.original.receivedFuel ?? ""}</span>
     ),
     size: 160,
   },
@@ -172,7 +147,7 @@ export const getMiningFuelColumns = (
     id: "finalFuel",
     header: "Nhiên liệu tồn cuối (lít)",
     cell: ({ row }) => (
-      <span className="font-medium">{row.original.finalFuel ?? 120}</span>
+      <span className="font-medium">{row.original.finalFuel ?? ""}</span>
     ),
     size: 175,
   },
@@ -184,9 +159,9 @@ export const getMiningFuelColumns = (
         row.original.fuelConsumption ??
         Math.max(
           0,
-          (Number(row.original.initialFuel) || 150) +
-            (Number(row.original.receivedFuel) || 200) -
-            (Number(row.original.finalFuel) || 120),
+          (Number(row.original.initialFuel) || 0) +
+            (Number(row.original.receivedFuel) || 0) -
+            (Number(row.original.finalFuel) || 0),
         );
       return (
         <span>
@@ -199,10 +174,10 @@ export const getMiningFuelColumns = (
   {
     accessorKey: "createdBy",
     id: "createdBy",
-    header: "Người nhập chuyến",
+    header: "Người nhập",
     cell: ({ row }) => (
       <span className="font-medium">
-        {row.original.createdBy || "Trần Hồng Sơn"}
+        {row.original.createdBy || ""}
       </span>
     ),
     size: 150,

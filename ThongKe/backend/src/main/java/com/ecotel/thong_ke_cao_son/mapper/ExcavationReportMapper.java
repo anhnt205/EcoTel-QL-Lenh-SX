@@ -17,6 +17,7 @@ public interface ExcavationReportMapper {
     @Mapping(target = "excavatorDevice", ignore = true)
     @Mapping(target = "receivingLocation", ignore = true)
     @Mapping(target = "employee", ignore = true)
+    @Mapping(target = "fuelEnteredBy", ignore = true)
     @Mapping(target = "fuelUsed", ignore = true)
     @Mapping(target = "trips", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -28,6 +29,7 @@ public interface ExcavationReportMapper {
     @Mapping(target = "excavatorDevice", ignore = true)
     @Mapping(target = "receivingLocation", ignore = true)
     @Mapping(target = "employee", ignore = true)
+    @Mapping(target = "fuelEnteredBy", ignore = true)
     @Mapping(target = "fuelUsed", ignore = true)
     @Mapping(target = "trips", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -60,6 +62,8 @@ public interface ExcavationReportMapper {
     @Mapping(target = "receivingLocationName", source = "receivingLocation.name")
     @Mapping(target = "employeeId", source = "employee.id")
     @Mapping(target = "employeeSalaryCode", source = "employee.salaryCode")
+    @Mapping(target = "fuelEnteredBySalaryCode", source = "fuelEnteredBy.salaryCode")
+    @Mapping(target = "fuelEnteredByFullName", source = "fuelEnteredBy.fullName")
     @Mapping(target = "employeeFullName", source = "employee.fullName")
     ExcavationReportResponse toResponse(ExcavationReport report);
 

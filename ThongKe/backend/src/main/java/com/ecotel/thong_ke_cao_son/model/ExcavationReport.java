@@ -68,6 +68,11 @@ public class ExcavationReport {
     @Column(name = "fuel_received")
     private Double fuelReceived;
 
+    /** Người nhập nhiên liệu (khác người nhập chuyến). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fuel_entered_by_id")
+    private User fuelEnteredBy;
+
     // Nhiên liệu sử dụng = tồn đầu + lĩnh - tồn cuối — tính tự động, không nhận từ request
     @Column(name = "fuel_used")
     private Double fuelUsed;

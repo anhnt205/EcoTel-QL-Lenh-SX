@@ -89,5 +89,5 @@ export const getMiningTripsColumns = (selection: SelectionStore): ColumnDef<Mini
   text("vehicleTypeCode", "Chủng loại xe", (r) => r.metrics?.vehicleType || "", 110),
   text("vehicleManagementUnit", "ĐVQL xe", (r) => r.metrics?.vehicleUnit || r.vehicleManagementUnit || "", 110),
   text("excavatorManagementUnit", "ĐVQL máy", (r) => r.excavatorManagementUnitCode || r.excavatorManagementUnit || "", 110),
-  text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
+  text("enteredBy", "Người nhập", (r) => r.enteredBy || "", 180),
 ];

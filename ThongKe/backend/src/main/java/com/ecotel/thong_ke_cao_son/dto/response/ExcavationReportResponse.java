@@ -36,6 +36,9 @@ public class ExcavationReportResponse {
     private Long employeeId;
     private String employeeSalaryCode;
     private String employeeFullName;
+    /** Người nhập nhiên liệu (khác người nhập chuyến). */
+    private String fuelEnteredBySalaryCode;
+    private String fuelEnteredByFullName;
 
     private List<ExcavationReportTripResponse> trips;
 

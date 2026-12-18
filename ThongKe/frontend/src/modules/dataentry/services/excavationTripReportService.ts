@@ -164,6 +164,8 @@ export interface ExcavationReportResponse {
   employeeId: number;
   employeeSalaryCode: string;
   employeeFullName: string;
+  fuelEnteredBySalaryCode?: string | null; // Người nhập nhiên liệu (khác người nhập chuyến)
+  fuelEnteredByFullName?: string | null;
   employeeDepartmentName?: string;
   departmentId?: number;
   departmentName?: string;

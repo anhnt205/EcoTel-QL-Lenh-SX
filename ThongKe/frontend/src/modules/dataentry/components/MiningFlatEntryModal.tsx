@@ -350,7 +350,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
       { key: "a_vehicleType", label: "Chủng loại xe", w: 110, kind: "auto" },
       { key: "a_vehicleUnit", label: "ĐVQL xe", w: 110, kind: "auto" },
       { key: "a_excavatorUnit", label: "ĐVQL máy", w: 110, kind: "auto" },
-      { key: "a_enteredBy", label: "Người nhập chuyến", w: 160, kind: "auto" },
+      { key: "a_enteredBy", label: "Người nhập", w: 160, kind: "auto" },
     ] as Col[]),
     [md.vehicleCodeOptions, md.excavatorCodeOptions, cargoOptions, areaOptions, receivingOptions],
   );

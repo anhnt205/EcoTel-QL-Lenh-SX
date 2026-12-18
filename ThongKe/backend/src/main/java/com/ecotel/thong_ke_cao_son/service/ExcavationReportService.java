@@ -520,6 +520,7 @@ public class ExcavationReportService {
             report.setFuelBeginning(it.getFuelBeginning());
             report.setFuelReceived(it.getFuelReceived());
             report.setFuelEnding(it.getFuelEnding());
+            report.setFuelEnteredBy(currentCreator());
             report.recalculateFuelUsed();
             out.add(toFullResponse(excavationReportRepository.save(report)));
         }

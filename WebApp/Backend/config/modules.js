@@ -31,7 +31,6 @@ const MODULES = [
   m("tk-entry-drilling", "Nhập liệu Công trường Khoan", "Nhập liệu sản lượng", ADM_DISP, ["entry-khoan"]),
   m("tk-entry-mechanical", "Nhập liệu Cơ khí cầu đường", "Nhập liệu sản lượng", ADM_DISP, ["entry-co-khi"]),
   m("tk-entry-inventory", "Nhập liệu Thẻ kho than", "Nhập liệu sản lượng", ADM_DISP, ["entry-the-kho"]),
-  m("tk-entry-fuel", "Nhập liệu Nhiên liệu máy xúc", "Nhập liệu sản lượng", ADM_DISP, ["entry-nhien-lieu"]),
 
   // --- Danh mục › Loại hàng ---
   m("tk-cargo-types", "Chủng loại hàng", "Danh mục › Loại hàng", ADM_DISP, ["cargo-types"]),
