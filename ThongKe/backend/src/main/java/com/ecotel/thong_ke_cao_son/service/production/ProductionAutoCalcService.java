@@ -157,7 +157,10 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
      */
     public List<ProductionAutoRecalculateListener.MonthStatus> recalculateRange(LocalDate from, LocalDate to) {
         Set<YearMonth> months = new TreeSet<>();
-        for (LocalDate d : tripRepository.findDistinctApprovedReportDates()) {
+        // QĐ-26: tháng chỉ có chuyến đã báo chưa duyệt cũng được tính (tạm tính theo nhập liệu vận tải).
+        List<LocalDate> dates = new java.util.ArrayList<>(tripRepository.findDistinctApprovedReportDates());
+        dates.addAll(tripRepository.findDistinctPendingReportDates());
+        for (LocalDate d : dates) {
             if (d == null) continue;
             if (from != null && d.isBefore(from)) continue;
             if (to != null && d.isAfter(to)) continue;

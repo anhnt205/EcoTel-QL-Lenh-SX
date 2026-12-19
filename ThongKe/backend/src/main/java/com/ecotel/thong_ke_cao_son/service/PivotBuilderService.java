@@ -75,7 +75,9 @@ public class PivotBuilderService {
             new Dim("vehicleUnit", "Đơn vị quản lý (xe) — tên", "COALESCE(vd.name, '')"),
             new Dim("vehicleUnitCode", "PXVT (mã phòng ban của xe)", "COALESCE(vd.code, '')"),
             new Dim("excavatorUnit", "ĐVQL máy (QLÝ thiết bị) — tên", "COALESCE(ed.name, '')"),
-            new Dim("excavatorUnitCode", "Đơn vị xúc (mã phòng ban máy xúc)", "COALESCE(ed.code, '')"));
+            new Dim("excavatorUnitCode", "Đơn vị xúc (mã phòng ban máy xúc)", "COALESCE(ed.code, '')"),
+            // QĐ-26 (2026-12-19): số liệu gồm cả chuyến đã báo chưa duyệt — chiều này tách phần tạm tính.
+            new Dim("approval", "Trạng thái duyệt", "CASE WHEN pr.provisional THEN 'Chưa duyệt (tạm tính)' ELSE 'Đã duyệt' END"));
 
     /** Cột số = ĐÚNG các cột số của bảng Thống kê sản lượng (cùng nhãn, cùng thứ tự); cộng dồn bằng SUM, riêng CĐBQ là Tkm ÷ tấn. */
     public static final List<Measure> MEASURES = List.of(

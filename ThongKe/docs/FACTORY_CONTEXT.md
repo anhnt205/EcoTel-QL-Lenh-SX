@@ -3416,3 +3416,19 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
   không bao giờ được duyệt (cấm duyệt một phía). CHỜ chủ dự án chốt: cho duyệt một phía / hiện số chuyến chờ duyệt / tính tạm.
 - Chưa có số (ghi ở `missing` từng biểu, không dựng cột giả): kế hoạch QĐ 8701, ca xe, nhiên liệu thực hiện theo xe / máy xúc
   (bảng Nhiên liệu máy xúc trống), dầu nhờn, mỡ, NLĐM máy xúc. Dat_TCN chưa có dòng ở biểu Chỉ tiêu khối lượng.
+
+## 2026-12-19 (tiếp) — Biểu 5A–9, tách III / IV, bảng không vỡ; QĐ-34 tạm tính chuyến chưa duyệt
+
+- Commit 47b197b (đã deploy gdata): III = biểu công trường / phân xưởng gửi P.Kế toán (Biểu 1A–9, mã 3.1–3.10), IV = biểu
+  tổng hợp của P.Kế toán (biểu số 1–20, mã 4.1–4.14) theo văn bản yêu cầu 20/11/2026; slug cũ `KT-3.x` vẫn mở đúng biểu
+  (`KT_OLD_SLUGS`). Biểu mới: 4A / 5A / 6A theo chủng loại hàng, 6B (mẫu xe phục vụ `statTemplates.ts`), 7B CKCĐ, 8 Thẻ kho
+  than (nhúng `TheKhoPage`), 9 đất làm đường (lọc chủng loại có "làm đường" — `CrossSpec.keep`).
+- Lỗi "bảng vỡ" ở biểu mẫu bảng tính (vd NTNL-CTR-STTT): ô gộp đếm cả cột ẩn nên tiêu đề lấn sang phải. `visibleMerges`
+  (`sheetModel.ts`) chỉ đếm cột / dòng đang hiện; test `sheetMerges.test.ts` dựng lưới mọi mẫu, mỗi ô hiện phủ đúng 1 lần.
+- QĐ-34 (chủ dự án: "dữ liệu báo cáo hãy lấy theo thông tin của nhập liệu vận tải") — xem DECISIONS.md: `calculateMonth` tính
+  cả chuyến đã báo chưa duyệt (`production_results.provisional`, V47), tham gia Áp trắc địa; chuyến chưa duyệt lỗi dữ liệu
+  chỉ bỏ riêng. `ProductionPendingRefresher` tự tính lại tháng còn chuyến chưa duyệt khi dữ liệu Vận tải đổi (gom 60 s, so dấu
+  vân tay SQL). Chiều pivot `approval`. Cờ tắt: `thongke.production.include-pending=false`.
+- Chạy test frontend: image `thongke-fe-check` (target builder) + `pnpm dlx vitest@3 run`, mount thêm `ThongKe/backend` → `/backend`
+  và `WebApp` → `/WebApp` (2 test đọc file máy chủ). vitest mới nhất cần Node 22, image đang Node 20.
+- Test backend: `docker run maven:3.9.8-eclipse-temurin-21` mount `src` + `pom.xml` chỉ-đọc, volume `tkbe_m2` → 507 pass.

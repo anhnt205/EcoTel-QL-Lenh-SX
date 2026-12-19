@@ -1062,3 +1062,15 @@ Chủ dự án: "Vận tải báo → sản lượng nhanh; Khai thác báo → 
 - **Bảng Thống kê sản lượng** (kèm trắc địa) ra từ bản đã khớp số (cặp khớp tự duyệt như QĐ trước) — giữ nguyên.
 - Thử tính bảng thống kê trên MỌI chuyến đã báo (2026-12-12) rồi gỡ ngay: một chuyến chưa khớp thiếu Tỷ trọng làm cả tháng không tính được.
 - **Chưa làm (yêu cầu 2026-12-12):** bảng Thống kê sản lượng cho nhân viên thống kê chỉnh sửa trực tiếp, sửa ở đó ghi ngược về chuyến Vận tải và Khai thác (và Báo chuyến, Đối chiếu).
+
+## QĐ-34 (2026-12-19) — Số liệu báo cáo lấy theo nhập liệu Vận tải: tính cả chuyến đã báo chưa duyệt (tạm tính) — nới QĐ-25 / QĐ-33
+
+Chủ dự án (sau khi thấy 11 chủng loại hàng còn chờ ở Đối chiếu nên thiếu trong báo cáo Chỉ tiêu): **"Để giải quyết chỗ này thì dữ liệu báo cáo hãy lấy theo thông tin của nhập liệu vận tải"**.
+
+- Tính sản lượng theo THÁNG (`calculateMonth`) gồm chuyến đã duyệt **và** mọi chuyến Vận tải đã báo (không phải nháp) chưa duyệt. Dòng kết quả của chuyến chưa duyệt có `production_results.provisional = true` (V47).
+- Chuyến tạm tính **tham gia Áp trắc địa** như chuyến đã duyệt: tổng m3/tấn/tkm trắc địa của mỗi khoá vẫn bằng STD, chỉ chia cho đủ các chuyến đã nhập (chia cho riêng phần đã duyệt sẽ dồn cả STD vào phần đó). Vì vậy số trắc địa của chuyến đã duyệt đổi khi có thêm chuyến báo — như khi duyệt thêm trước đây.
+- Lỗi lần 2026-12-12 (QĐ-33: một chuyến chưa khớp thiếu Tỷ trọng làm cả tháng không tính được) không lặp lại: chuyến **chưa duyệt** thiếu dữ liệu chỉ bị bỏ riêng chuyến đó, đếm + liệt kê lý do ở thông báo. Chuyến đã duyệt thiếu dữ liệu vẫn chặn như QĐ-04/QĐ-06.
+- Tự tính lại: nhập liệu Vận tải đổi (báo, sửa, xoá, gửi lại) → sau 60 giây gom tín hiệu, luồng nền tính lại các tháng còn chuyến chưa duyệt có dữ liệu Vận tải đã đổi (`ProductionPendingRefresher`, so dấu vân tay từng tháng). Lúc khởi động tính một lượt. Nút làm mới / sửa danh mục cũng tính các tháng chỉ có chuyến chưa duyệt.
+- Báo cáo tự thiết kế có chiều **"Trạng thái duyệt"** (Đã duyệt / Chưa duyệt (tạm tính)) để tách phần tạm tính.
+- Bảng Thống kê sản lượng, Quyết toán nhiên liệu và các báo cáo đọc cùng `production_results` nên đều gồm phần tạm tính — một nguồn số, không lệch nhau.
+- Tính theo KỲ (đường cũ) vẫn giữ QĐ-16 / QĐ-25. Muốn trở lại "chỉ chuyến đã duyệt": đặt `thongke.production.include-pending=false` (biến môi trường `THONGKE_PRODUCTION_INCLUDEPENDING=false`) rồi khởi động lại.

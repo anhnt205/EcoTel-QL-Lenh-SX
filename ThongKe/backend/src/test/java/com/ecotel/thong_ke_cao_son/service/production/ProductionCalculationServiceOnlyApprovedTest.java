@@ -55,6 +55,13 @@ class ProductionCalculationServiceOnlyApprovedTest {
                 reconciliationDecisionRepository, baseCalculator, fuelCalculator, matrixService);
     }
 
+    /** QĐ-25 nguyên gốc (chỉ chuyến đã duyệt) — QĐ-26 mặc định gồm cả chuyến chưa duyệt, xem ProductionCalculationProvisionalTest. */
+    private ProductionCalculationService approvedOnlyService() {
+        ProductionCalculationService s = newService();
+        s.setIncludePending(false);
+        return s;
+    }
+
     private static final LocalDate FROM = LocalDate.of(2026, 9, 1);
     private static final LocalDate TO = LocalDate.of(2026, 9, 30);
 
@@ -143,7 +150,7 @@ class ProductionCalculationServiceOnlyApprovedTest {
                 .thenReturn(List.of(decisionFor(approved, excavationTrip(11L, ApprovalStatus.APPROVED))));
 
         try {
-            newService().calculateMonth(java.time.YearMonth.of(2026, 9));
+            approvedOnlyService().calculateMonth(java.time.YearMonth.of(2026, 9));
         } catch (Exception e) {
             assertThat(e).as("lỗi (nếu có) phải thuộc bước SAU gate duyệt")
                     .isNotInstanceOf(PeriodNotFullyApprovedException.class);
@@ -164,7 +171,7 @@ class ProductionCalculationServiceOnlyApprovedTest {
         when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(pending));
         when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L))).thenReturn(List.of());
 
-        assertThatThrownBy(() -> newService().calculateMonth(java.time.YearMonth.of(2026, 9)))
+        assertThatThrownBy(() -> approvedOnlyService().calculateMonth(java.time.YearMonth.of(2026, 9)))
                 .isInstanceOf(PeriodNotFullyApprovedException.class);
 
         verify(resultRepository, never()).deleteByProductionDateBetween(any(), any());

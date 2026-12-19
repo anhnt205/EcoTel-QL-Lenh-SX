@@ -284,6 +284,10 @@ public class ProductionResult {
     @Column(name = "tke_mode", nullable = false)
     private boolean tkeMode = false;
 
+    /** QĐ-26 (2026-12-19): chuyến Vận tải đã báo nhưng CHƯA DUYỆT đối chiếu — số tạm tính theo nhập liệu vận tải. */
+    @Column(name = "provisional", nullable = false)
+    private boolean provisional = false;
+
     @Column(name = "calculated_at")
     private LocalDateTime calculatedAt;
 }

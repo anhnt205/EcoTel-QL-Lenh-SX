@@ -78,6 +78,22 @@ public class ProductionCalculationService {
     private final FuelCalculator fuelCalculator;
     private final com.ecotel.thong_ke_cao_son.service.MatrixCatalogService matrixService;
 
+    /**
+     * QĐ-26 (chủ dự án chốt 2026-12-19: "dữ liệu báo cáo hãy lấy theo thông tin của nhập liệu vận tải"): tính theo THÁNG
+     * thì gồm cả chuyến Vận tải đã báo (không nháp) chưa duyệt đối chiếu — dòng kết quả đánh dấu {@code provisional}.
+     * {@code false} = trở lại QĐ-25 (chỉ chuyến đã duyệt). Tính theo KỲ (đường cũ) luôn giữ QĐ-16/QĐ-25.
+     */
+    @org.springframework.beans.factory.annotation.Value("${thongke.production.include-pending:true}")
+    private boolean includePending = true;
+
+    void setIncludePending(boolean includePending) {
+        this.includePending = includePending;
+    }
+
+    private boolean includesPending(Scope scope) {
+        return includePending && scope.period() == null;
+    }
+
     /** Tóm tắt một lần chạy, trả về cho người bấm nút tính. */
     @Getter
     public static class CalculationSummary {
@@ -254,10 +270,27 @@ public class ProductionCalculationService {
         // cũng APPROVED), phần còn lại nằm ngoài kỳ và được đếm để báo lại.
         List<TransportReportTrip> eligibleTrips = trips;
         int excludedTripCount = 0;
+        // QĐ-26 (2026-12-19): tính theo THÁNG thì đưa cả chuyến đã báo (không nháp) chưa duyệt vào, đánh dấu tạm tính.
+        List<TripBaseResult> provisionalBase = new ArrayList<>();
+        Map<String, Integer> provisionalFailures = new LinkedHashMap<>();
         if (!notApprovedIssues.isEmpty()) {
             eligibleTrips = selectApprovedTrips(trips, decisionByTransportTripId);
             excludedTripCount = trips.size() - eligibleTrips.size();
-            if (eligibleTrips.isEmpty()) {
+            if (includesPending(scope)) {
+                java.util.Set<Long> approvedIds = new java.util.HashSet<>();
+                for (TransportReportTrip t : eligibleTrips) approvedIds.add(t.getId());
+                for (TransportReportTrip t : trips) {
+                    if (approvedIds.contains(t.getId()) || t.getStatus() == ApprovalStatus.DRAFT) continue;
+                    try {
+                        provisionalBase.add(baseCalculator.calculate(t));
+                    } catch (RuntimeException e) {
+                        // Chuyến chưa duyệt thiếu dữ liệu → bỏ riêng chuyến đó (đếm + lý do), KHÔNG chặn cả tháng.
+                        provisionalFailures.merge(String.valueOf(e.getMessage()).replaceFirst("^Chuyến id=\\d+: ", ""), 1, Integer::sum);
+                    }
+                }
+                excludedTripCount -= provisionalBase.size();
+            }
+            if (eligibleTrips.isEmpty() && provisionalBase.isEmpty()) {
                 throw new PeriodNotFullyApprovedException(buildAggregateError(
                         scope.label() + " chưa có chuyến Vận tải nào đã duyệt đối chiếu"
                                 + " — không có gì để tính (còn " + excludedTripCount + " chuyến chưa duyệt):",
@@ -291,7 +324,11 @@ public class ProductionCalculationService {
         List<String> stdMissing = new ArrayList<>();
 
         // ── LƯỢT 1 ──────────────────────────────────────────────────────────
-        List<TripBaseResult> base = eligibleTrips.stream().map(baseCalculator::calculate).toList();
+        List<TripBaseResult> base = new ArrayList<>(eligibleTrips.stream().map(baseCalculator::calculate).toList());
+        // QĐ-26: chuyến tạm tính tham gia Áp trắc địa như chuyến đã duyệt — tổng mỗi khoá vẫn khớp STD, chỉ chia đều hơn.
+        java.util.Set<TransportReportTrip> provisionalTrips = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (TripBaseResult r : provisionalBase) provisionalTrips.add(r.getTrip());
+        base.addAll(provisionalBase);
 
         // ── RÀO CHẮN 1: gộp theo (khoá, SPNT) → AP Tdia ─────────────────────
         Map<GroupKey, List<TripBaseResult>> groups = new LinkedHashMap<>();
@@ -337,6 +374,7 @@ public class ProductionCalculationService {
         for (Stage2 s : stage2) {
             GroupKey gk = new GroupKey(s.base.getSeamGroupExcavatorKey(), s.base.getAcceptanceProduct());
             ProductionResult result = buildResult(period, s, apTdia.get(gk), now);
+            result.setProvisional(provisionalTrips.contains(s.base().getTrip()));
             applyFuel(result, s.base(), grids, factors, fuelWarnings);
             results.add(result);
         }
@@ -374,8 +412,8 @@ public class ProductionCalculationService {
             periodRepository.save(period);
         }
 
-        log.info("Tính sản lượng {}: {} chuyến, {} dòng hệ số, bỏ qua {} chuyến chưa duyệt",
-                scope.label(), results.size(), apTdia.size(), excludedTripCount);
+        log.info("Tính sản lượng {}: {} chuyến ({} tạm tính chưa duyệt), {} dòng hệ số, bỏ qua {} chuyến",
+                scope.label(), results.size(), provisionalBase.size(), apTdia.size(), excludedTripCount);
 
         List<String> notices = new ArrayList<>(warnings);
         if (!stdMissing.isEmpty()) {
@@ -393,7 +431,16 @@ public class ProductionCalculationService {
                     .map(ProductionCalculationService::factorKindLabel).collect(java.util.stream.Collectors.joining(", "))
                     + " — hệ số ĐMNL đang là 1, BSNL đang là 0 cho các nhóm đó.");
         }
-        if (excludedTripCount > 0) {
+        if (!provisionalBase.isEmpty()) {
+            notices.add(scope.label() + ": " + provisionalBase.size() + " chuyến Vận tải đã báo nhưng CHƯA DUYỆT đối chiếu được"
+                    + " tạm tính theo nhập liệu vận tải (QĐ-26) — duyệt xong số liệu tự cập nhật.");
+        }
+        if (!provisionalFailures.isEmpty()) {
+            notices.add(buildAggregateError(scope.label() + ": " + provisionalFailures.values().stream().mapToInt(Integer::intValue).sum()
+                    + " chuyến chưa duyệt chưa tạm tính được (thiếu dữ liệu):",
+                    provisionalFailures.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + " chuyến)").toList()));
+        }
+        if (excludedTripCount > 0 && !includesPending(scope)) {
             notices.add(scope.label() + " mới được tính trên phần ĐÃ DUYỆT đối chiếu: " + results.size()
                     + " chuyến Vận tải đã tính, " + excludedTripCount
                     + " chuyến chưa duyệt đối chiếu KHÔNG nằm trong số liệu (duyệt thêm rồi tính lại kỳ để đưa vào).");
