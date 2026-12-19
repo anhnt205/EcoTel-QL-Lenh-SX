@@ -46,7 +46,14 @@ const cellOf = (r: R, k: string) => r.cells?.[k] ?? "";
 const diffOf = (r: R) => new Set((r.cells?.diff ?? "").split(",").filter(Boolean));
 
 /** Cột chữ; `diffKey` = tên trong ô `diff` của máy chủ (Excavator, Cargo, Trips, From, To). */
+const DIFF_KEY: Record<string, string> = {};
+
+/** Vùng màu như bảng Đối chiếu Vận tải ↔ Khai thác (tk-skin.css `.tks-recon` + data-zone): chung = xanh đậm, Vận tải = xanh lá,
+ *  Sàng tuyển = xanh da trời, Kết quả = tím. */
+const zoneOf = (id: string): string => (id === "g-vt" ? "transport" : id === "g-st" ? "mining" : id === "status" ? "result" : "common");
+
 function col(id: string, header: string, size: number, opts: { diffKey?: string; sortable?: boolean; right?: boolean } = {}): ColumnDef<R> {
+  if (opts.diffKey) DIFF_KEY[id] = opts.diffKey;
   return {
     id,
     accessorFn: (r) => cellOf(r, id),
@@ -60,14 +67,7 @@ function col(id: string, header: string, size: number, opts: { diffKey?: string;
           </Button>
         )
       : header,
-    cell: ({ row, getValue }) => {
-      const flagged = opts.diffKey ? diffOf(row.original).has(opts.diffKey) : false;
-      return (
-        <span className={`block px-1 ${opts.right ? "text-right tabular-nums" : ""} ${flagged ? `${DIFF_CELL} rounded` : ""}`} data-status={flagged ? "diff" : undefined}>
-          {getValue<string>()}
-        </span>
-      );
-    },
+    cell: ({ getValue }) => <span className={opts.right ? "tabular-nums" : ""}>{getValue<string>()}</span>,
   };
 }
 
@@ -234,24 +234,25 @@ export default function SangTuyenReconciliationPage() {
           <div className="flex items-center gap-2">{layout.button}</div>
         </div>
 
-        <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto bg-white dark:bg-gray-900 shadow-sm`}>
-          <Table className="text-xs border-collapse" style={{ width: "100%", minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+        <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto dark:bg-gray-900 shadow-sm`}>
+          <Table containerClassName="tks-recon" style={{ width: table.getTotalSize(), tableLayout: "fixed" }}>
             <colgroup>
               {table.getVisibleLeafColumns().map((c) => (
                 <col key={c.id} style={{ width: c.getSize() }} />
               ))}
             </colgroup>
-            {/* tiêu đề xanh như mọi bảng khác (bg-blue-500, chữ trắng) */}
-            <TableHeader className="bg-blue-500 dark:bg-blue-500">
+            {/* template như Đối chiếu Vận tải ↔ Khai thác: mỗi vùng một gam màu (tk-skin.css .tks-recon, data-zone) */}
+            <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id} className="bg-blue-500 hover:bg-blue-500 dark:bg-blue-500 dark:hover:bg-blue-500 text-white text-sm font-bold border-b border-blue-600 dark:border-blue-600">
+                <TableRow key={headerGroup.id} className="border-b border-gray-200 dark:border-gray-800 text-sm font-bold">
                   {headerGroup.headers.map((header) => (
                     <TableHead
                       key={header.id}
                       colSpan={header.colSpan}
                       style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() && header.colSpan === 1 ? 26 : undefined }}
                       data-col={header.column.id}
-                      className="px-1.5 py-1.5 text-center border-r border-blue-400/60 dark:border-blue-400/60 text-white font-bold whitespace-normal break-words leading-tight align-middle min-h-[36px] overflow-hidden [&_button]:text-white [&_button]:hover:text-white [&_button]:hover:bg-blue-600/50"
+                      data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
+                      className="px-2 py-2.5 text-center border-r border-gray-200 dark:border-gray-700 last:border-r-0 font-bold whitespace-normal break-words leading-tight align-middle overflow-hidden"
                     >
                       {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                       {header.colSpan === 1 && !header.isPlaceholder && layout.filterButton(header)}
@@ -263,16 +264,23 @@ export default function SangTuyenReconciliationPage() {
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row, idx) => (
-                  <TableRow
-                    key={row.id}
-                    className={`border-b border-gray-100 dark:border-gray-800/60 ${idx % 2 === 0 ? "bg-white dark:bg-gray-900" : "bg-slate-50/40 dark:bg-gray-900/50"} hover:bg-blue-50/30 dark:hover:bg-blue-950/20`}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id} className="px-1.5 py-1 border-r border-gray-100 dark:border-gray-800/60 align-middle">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
+                table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id} className="border-b border-gray-100 dark:border-gray-800 transition-colors">
+                    {row.getVisibleCells().map((cell) => {
+                      const dk = DIFF_KEY[cell.column.id];
+                      const flagged = dk ? diffOf(row.original).has(dk) : false;
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          data-zone={zoneOf(cell.column.parent?.id ?? cell.column.id)}
+                          data-status={flagged ? "diff" : undefined}
+                          data-col={cell.column.id}
+                          className={`text-center px-2 py-2 overflow-hidden align-middle ${flagged ? DIFF_CELL : ""}`}
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      );
+                    })}
                   </TableRow>
                 ))
               ) : (
