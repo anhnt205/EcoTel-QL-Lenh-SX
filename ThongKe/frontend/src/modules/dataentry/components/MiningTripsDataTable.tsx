@@ -26,7 +26,7 @@ import {
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 import { sortDayShiftAsc } from "@/modules/dataentry/shared/constants";
 import { useFilteredOrder } from "@/modules/dataentry/shared/useFilteredOrder";
-import { serverTableOptions, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
+import { SERVER_ROW_OPTIONS, serverTableOptions,type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
 import { MemoTableRow, type SelectionStore } from "@/components/table/rowSelection";
 import { ENTRY_CELL_CLASS } from "@/modules/dataentry/shared/constants";
 
@@ -199,6 +199,7 @@ const MiningTripsDataTableInner: React.FC<MiningTripsDataTableProps> = ({
           from={shownTotal ? table.getState().pagination.pageIndex * table.getState().pagination.pageSize + 1 : 0}
           to={Math.min((table.getState().pagination.pageIndex + 1) * table.getState().pagination.pageSize, shownTotal)}
           total={shownTotal}
+          options={server ? SERVER_ROW_OPTIONS : undefined}
         />
 
         <PageArrows canPrev={table.getCanPreviousPage()} canNext={table.getCanNextPage()} onPrev={() => table.previousPage()} onNext={() => table.nextPage()} onFirst={() => table.setPageIndex(0)} onLast={() => table.setPageIndex(Math.max(0, table.getPageCount() - 1))} />

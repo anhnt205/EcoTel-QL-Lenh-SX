@@ -347,7 +347,34 @@ export const MiningEntryPage: React.FC = () => {
         selectedCount={selectedCount}
         isImporting={excel.isImporting}
         isExporting={excel.isExporting}
-        hideActions // 2026-12-18: nút chức năng đặt trên từng bảng (Báo chuyến / Nhiên liệu), không ở đầu trang
+        hideActions
+        // 2026-12-19 (chủ dự án: "cho hàng thêm mới lên trên cùng như các UI khác"): bộ nút chung của 2 bảng đặt ở đầu trang, ẩn khi xem Sản lượng.
+        // Thêm mới / Tải lên / Tải xuống chọn bảng; Chỉnh sửa / Xóa theo bảng đang chọn dòng.
+        actionsSlot={
+          tab === "san-luong" ? undefined : (
+            <EntryActionBar
+              addActions={[
+                { label: "Thêm mới báo chuyến", onClick: handleAddNew },
+                { label: "Thêm mới báo nhiên liệu", onClick: () => setFuelEntryOpen(true) },
+              ]}
+              uploadActions={[
+                { label: "Tải lên báo chuyến (Excel)", onClick: excel.triggerUpload },
+                { label: "Tải lên báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.openUpload() },
+              ]}
+              exportActions={[
+                { label: "Tải xuống báo chuyến (Excel)", onClick: excel.handleExportData },
+                { label: "Tải xuống báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.download() },
+              ]}
+              onEdit={handleEditShared}
+              onDelete={handleDeleteShared}
+              selectedCount={selectedCount + fuelSelCount}
+              isImporting={excel.isImporting}
+              isExporting={excel.isExporting}
+              lockedReason={selectedCount > 0 && fuelSelCount === 0 ? lockedReasonFor(selectedTripRows, tripSelection.selectedIds) : undefined}
+              fileInputs={<input type="file" ref={excel.fileInputRef} accept=".xlsx,.xls" onChange={excel.handleDirectFileUpload} className="hidden" />}
+            />
+          )
+        }
       />
 
       {/* 2026-12-06: 2 tab Báo chuyến | Sản lượng — Báo chuyến chỉ ẨN khi xem Sản lượng (giữ bộ lọc, vị trí cuộn) */}
@@ -513,29 +540,6 @@ export const MiningEntryPage: React.FC = () => {
           )}
         </div>
       </div>
-
-      {/* ══ NÚT CHỨC NĂNG CHUNG (2026-12-19): Thêm mới / Tải lên / Tải xuống chọn bảng; Chỉnh sửa / Xóa theo bảng đang chọn dòng ══ */}
-      <EntryActionBar
-        addActions={[
-          { label: "Thêm mới báo chuyến", onClick: handleAddNew },
-          { label: "Thêm mới báo nhiên liệu", onClick: () => setFuelEntryOpen(true) },
-        ]}
-        uploadActions={[
-          { label: "Tải lên báo chuyến (Excel)", onClick: excel.triggerUpload },
-          { label: "Tải lên báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.openUpload() },
-        ]}
-        exportActions={[
-          { label: "Tải xuống báo chuyến (Excel)", onClick: excel.handleExportData },
-          { label: "Tải xuống báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.download() },
-        ]}
-        onEdit={handleEditShared}
-        onDelete={handleDeleteShared}
-        selectedCount={selectedCount + fuelSelCount}
-        isImporting={excel.isImporting}
-        isExporting={excel.isExporting}
-        lockedReason={selectedCount > 0 && fuelSelCount === 0 ? lockedReasonFor(selectedTripRows, tripSelection.selectedIds) : undefined}
-        fileInputs={<input type="file" ref={excel.fileInputRef} accept=".xlsx,.xls" onChange={excel.handleDirectFileUpload} className="hidden" />}
-      />
 
       {/* ══ BẢNG: BẢNG BÁO CHUYẾN ══════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">

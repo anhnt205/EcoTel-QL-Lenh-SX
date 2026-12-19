@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnFiltersState, PaginationState, RowData, SortingState } from "@tanstack/react-table";
 import api from "@/config/api.config";
@@ -16,6 +16,14 @@ declare module "@tanstack/react-table" {
  * tải ĐÚNG TRANG đang xem (15 dòng mặc định); lọc ⋮ theo cột, tìm kiếm, sắp xếp, đếm tổng đều do máy chủ làm (TripGridService.java).
  * Mỗi dòng có `cells` = chữ hiển thị từng cột do máy chủ tính → bảng hiện đúng chữ đó, lọc theo đúng chữ đó.
  */
+
+/**
+ * Máy chủ trả TỐI ĐA 500 dòng mỗi lần (GridEngine.MAX_PAGE_SIZE). Trước đây ô "Số dòng" có "1000 / Tất cả" → bảng xin 1 tỷ dòng,
+ * máy chủ cắt còn 500 nhưng chân bảng vẫn ghi "1–9983" và chỉ có 1 trang → không xem/chọn được phần còn lại (2026-12-19).
+ * Bảng máy chủ dùng bộ lựa chọn này (không có "Tất cả") và cỡ trang luôn bị chặn ở mức tối đa.
+ */
+export const SERVER_MAX_PAGE_SIZE = 500;
+export const SERVER_ROW_OPTIONS = [15, 20, 50, 100, 200, 500];
 
 export interface GridBase {
   fromDate: string;
@@ -108,7 +116,15 @@ export function useServerGrid<R>(opts: {
   fixedFilters?: Record<string, string[]>;
 }) {
   const { url, valuesUrl, queryKey, base, enabled = true, fixedFilters } = opts;
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE });
+  const [pagination, setPaginationRaw] = useState<PaginationState>({ pageIndex: 0, pageSize: DEFAULT_PAGE_SIZE });
+  const setPagination = useCallback<Dispatch<SetStateAction<PaginationState>>>(
+    (next) =>
+      setPaginationRaw((prev) => {
+        const v = typeof next === "function" ? next(prev) : next;
+        return v.pageSize > SERVER_MAX_PAGE_SIZE ? { ...v, pageSize: SERVER_MAX_PAGE_SIZE } : v;
+      }),
+    [],
+  );
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
@@ -150,7 +166,7 @@ export function useServerGrid<R>(opts: {
   const total = query.data?.total ?? 0;
   const server = useMemo<ServerTableState>(
     () => ({ total, pagination, setPagination, sorting, setSorting, columnFilters, setColumnFilters, fetchValues, isFetching: query.isFetching }),
-    [total, pagination, sorting, columnFilters, fetchValues, query.isFetching],
+    [total, pagination, setPagination, sorting, columnFilters, fetchValues, query.isFetching],
   );
   return { query, data: query.data, server, req };
 }

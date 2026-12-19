@@ -37,6 +37,8 @@ export interface EntryPageHeaderProps {
   hideActions?: boolean;
   /** Ẩn nút «Tải lên (Excel)» (màn không có Tải lên — Thẻ kho) */
   hideUpload?: boolean;
+  /** Bộ nút riêng của màn (vd EntryActionBar nhiều bảng) đặt thay hàng nút mặc định, ở góc phải đầu trang (2026-12-19). */
+  actionsSlot?: React.ReactNode;
 }
 
 /**
@@ -63,6 +65,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   lockedReason,
   hideActions = false,
   hideUpload = false,
+  actionsSlot,
 }) => {
   const handleUploadClick = () => {
     if (onUpload) {
@@ -98,7 +101,8 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
       </div>
 
       {/* Nút chức năng — cùng thứ tự/tên với các màn danh mục. Ẩn ở tab "Sản lượng" (nút chỉ dùng cho Báo chuyến). */}
-      <div className={hideActions ? "hidden" : "flex flex-col gap-1 @min-[1180px]:items-end shrink-0"}>
+      {actionsSlot && <div className="flex flex-col gap-1 @min-[1180px]:items-end shrink-0">{actionsSlot}</div>}
+      <div className={hideActions || actionsSlot ? "hidden" : "flex flex-col gap-1 @min-[1180px]:items-end shrink-0"}>
       <div className="flex flex-wrap @min-[1180px]:flex-nowrap items-center gap-2.5">
         {/* Hidden Excel file input if provided */}
         {fileInputRef && onFileInputChange && (

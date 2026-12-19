@@ -8,7 +8,7 @@ import { MemoTableRow, selectColumn, type SelectionStore } from "@/components/ta
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ENTRY_CELL_CLASS } from "@/modules/dataentry/shared/constants";
-import { serverTableOptions, type GridRowOut, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
+import { SERVER_ROW_OPTIONS, serverTableOptions,type GridRowOut, type ServerTableState } from "@/modules/dataentry/shared/serverGrid";
 import type { EntryConfig } from "./entryConfigs";
 import { buildColumns, headerSegments, defaultHiddenKeys } from "./entryLogic";
 
@@ -199,6 +199,7 @@ const DeptEntryTableInner: React.FC<Props> = ({ config, data, selection, server 
           from={total ? pageIndex * pageSize + 1 : 0}
           to={Math.min((pageIndex + 1) * pageSize, total)}
           total={total}
+          options={SERVER_ROW_OPTIONS}
         />
         <PageArrows
           canPrev={table.getCanPreviousPage()}

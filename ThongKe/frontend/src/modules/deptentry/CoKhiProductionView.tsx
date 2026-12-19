@@ -152,15 +152,6 @@ export const CoKhiProductionView: React.FC = () => {
             <FilterX className="h-3.5 w-3.5" />
             Bỏ lọc{pickedMachines || pickedGroups ? ` (${(pickedMachines ? 1 : 0) + (pickedGroups ? 1 : 0)})` : ""}
           </button>
-          <button
-            type="button"
-            onClick={() => void exportExcel()}
-            disabled={!view?.hasData}
-            className="inline-flex h-9 items-center gap-1 rounded-md border border-blue-200 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:bg-gray-900"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Tải xuống (Excel)
-          </button>
         </div>
         <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <FilterCell
@@ -178,9 +169,20 @@ export const CoKhiProductionView: React.FC = () => {
         </div>
       </div>
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-        <h2 className="mb-3 text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
-          BẢNG TỔNG HỢP GIỜ HOẠT ĐỘNG THÁNG {month} NĂM {year}
-        </h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
+            BẢNG TỔNG HỢP GIỜ HOẠT ĐỘNG THÁNG {month} NĂM {year}
+          </h2>
+          <button
+            type="button"
+            onClick={() => void exportExcel()}
+            disabled={!view?.hasData}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-blue-200 bg-white px-3 text-xs font-medium text-blue-700 hover:bg-blue-50 disabled:opacity-40 dark:bg-gray-900"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Tải xuống (Excel)
+          </button>
+        </div>
         {q.isLoading || !view ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
             <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…

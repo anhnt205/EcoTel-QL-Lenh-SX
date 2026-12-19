@@ -20,9 +20,11 @@ interface TablePaginationProps<TData> {
 function TablePagination<TData>({
   table,
   totalCount,
-  rowsPerPageOptions = ROW_OPTIONS,
+  rowsPerPageOptions,
   showPageSize = true,
 }: TablePaginationProps<TData>) {
+  // Bảng phân trang tại máy chủ: không có "Tất cả" (máy chủ giới hạn số dòng mỗi lần; chân bảng sẽ ghi sai số dòng đang hiện)
+  const options = rowsPerPageOptions ?? (table.options.manualPagination ? ROW_OPTIONS.filter((n) => n <= 500) : ROW_OPTIONS);
   const { pageIndex, pageSize } = table.getState().pagination;
 
   // Tổng bản ghi: ưu tiên totalCount (server) → fallback getFilteredRowModel (client)
@@ -55,7 +57,7 @@ function TablePagination<TData>({
           from={startRow}
           to={endRow}
           total={total}
-          options={showPageSize ? rowsPerPageOptions : [pageSize]}
+          options={showPageSize ? options :[pageSize]}
         />
         <PageArrows
           canPrev={table.getCanPreviousPage()}
