@@ -35,6 +35,7 @@ public class ProductionCalculationController {
     private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener recalculateListener;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
     private final com.ecotel.thong_ke_cao_son.service.production.DashboardCache dashboardCache;
+    private final com.ecotel.thong_ke_cao_son.service.production.DispatchBoardService dispatchBoardService;
     private final com.ecotel.thong_ke_cao_son.service.ReconciliationService reconciliationService;
 
     /**
@@ -119,6 +120,17 @@ public class ProductionCalculationController {
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate) {
         return ApiResponse.success(dashboardCache.get(fromDate, toDate));
+    }
+
+    /**
+     * BẢNG ĐIỀU HÀNH của Dashboard (2026-12-19): máy xúc → xe vận tải, sản lượng Đất / Than của MỘT ngày (tuỳ chọn một ca),
+     * theo Nhập liệu Vận tải chưa cần duyệt — xem DispatchBoardService.
+     */
+    @GetMapping("/dispatch-board")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.DispatchBoardService.Board> dispatchBoard(
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
+            @RequestParam(required = false) String shift) {
+        return ApiResponse.success(dispatchBoardService.board(date, shift));
     }
 
     /** Bảng hệ số trắc địa hệ tự sinh (AP Tdia và Ap Tkm) của kỳ. */

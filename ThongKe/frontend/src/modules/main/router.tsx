@@ -94,7 +94,8 @@ const MachineProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/Ma
 
 const ProductionReportPage = lazy(() => import("@/modules/production/ProductionReportPage"));
 const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlementPage"));
-const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/ProductionDashboardPage"));
+// Dashboard (2026-12-19): hai tab — Dashboard sản lượng + Bảng điều hành
+const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/DashboardTabsPage"));
 
 const PageLoader = () => (
   <div className="flex h-screen w-full items-center justify-center bg-background/50 backdrop-blur-xs">

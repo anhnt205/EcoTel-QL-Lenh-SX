@@ -1,5 +1,6 @@
 import api from "@/config/api.config";
 import type { DashRow } from "./dashboard/dashboardMath";
+import type { BoardData } from "./dashboard/boardMath";
 
 export interface ProductionReportRow {
   id: number;
@@ -258,6 +259,10 @@ export const productionService = {
   /** Dashboard (2026-12-08): Sản lượng nhanh — Vận tải cộng sẵn theo ngày/ca/đơn vị/chủng loại xe (máy chủ, ≤ 93 ngày). */
   quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number; stale?: boolean }> =>
     unwrap(await api.get("/production/quick-transport", { params: { fromDate, toDate } })) ?? { rows: [], failedTrips: 0 },
+
+  /** Bảng điều hành (tab của Dashboard, 2026-12-19): máy xúc → xe vận tải của một ngày sản xuất, tuỳ chọn một ca. */
+  dispatchBoard: async (date: string, shift?: string): Promise<BoardData> =>
+    unwrap(await api.get("/production/dispatch-board", { params: { date, shift: shift || undefined } })),
 
   coefficients: async (periodId: number): Promise<SurveyCoefficientRow[]> =>
     unwrap(await api.get("/production/survey-coefficients", { params: { periodId } })) ?? [],

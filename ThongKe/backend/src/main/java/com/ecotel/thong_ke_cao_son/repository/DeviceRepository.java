@@ -36,6 +36,20 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
         """)
     boolean existsByDisplayNumber(@Param("number") String number, @Param("selfId") Long selfId);
 
+    /**
+     * Bảng điều hành (2026-12-19): mọi máy xúc (có Loại máy xúc, chưa thanh lý) + các thiết bị {@code ids} (xe, máy xúc của các
+     * chuyến trong ngày), nạp sẵn đơn vị / loại máy / chủng loại xe — một truy vấn, không nạp lười từng máy.
+     */
+    @Query("""
+        SELECT d FROM Device d
+        LEFT JOIN FETCH d.department
+        LEFT JOIN FETCH d.excavatorType
+        LEFT JOIN FETCH d.vehicleType
+        WHERE (d.excavatorType IS NOT NULL AND d.status <> com.ecotel.thong_ke_cao_son.enums.DeviceStatus.RETIRED)
+           OR d.id IN :ids
+        """)
+    java.util.List<Device> findBoardDevices(@Param("ids") java.util.Collection<Long> ids);
+
     /** Có máy nào đang dùng một trong các gầu xúc này không — chặn xoá gầu xúc đang gán. */
     boolean existsByBucketIdIn(java.util.Collection<Long> bucketIds);
 
