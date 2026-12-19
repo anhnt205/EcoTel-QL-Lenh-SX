@@ -41,7 +41,7 @@ public class SangTuyenReconciliationService {
 
     /** Một phía đã cộng gộp theo khoá ghép. */
     static final class Side {
-        String excavator = "", cargo = "", from = "", to = "", entryType = "";
+        String cargo = "", from = "", to = "", entryType = "";
         int trips;
         int records;
         Long tripId;
@@ -49,7 +49,7 @@ public class SangTuyenReconciliationService {
         final Set<String> by = new LinkedHashSet<>();
 
         String key() {
-            return norm(cargo) + "|" + norm(code(excavator)) + "|" + norm(code(from)) + "|" + norm(code(to));
+            return norm(cargo) + "|" + norm(code(from)) + "|" + norm(code(to));
         }
     }
 
@@ -112,7 +112,6 @@ public class SangTuyenReconciliationService {
             Group g = group(groups, TripGridText.dayKey(raw.reportDate()), String.valueOf(raw.reportDate().getYear()),
                     String.valueOf(raw.reportDate().getMonthValue()), String.valueOf(raw.reportDate().getDayOfMonth()), shift, veh);
             Side s = new Side();
-            s.excavator = text(d, "excavator");
             s.cargo = text(d, "cargoType");
             s.from = text(d, "fromPoint");
             s.to = text(d, "toPoint");
@@ -130,7 +129,6 @@ public class SangTuyenReconciliationService {
             Group g = group(groups, v.dayKey(), c.getOrDefault("year", ""), c.getOrDefault("month", ""), c.getOrDefault("day", ""),
                     c.getOrDefault("shift", ""), veh);
             Side s = new Side();
-            s.excavator = c.getOrDefault("excavatorEquipment", "").trim();
             s.cargo = c.getOrDefault("cargoType", "").trim();
             s.from = c.getOrDefault("pickupLocation", "").trim();
             s.to = c.getOrDefault("unloadLocationName", "").trim();
@@ -191,25 +189,21 @@ public class SangTuyenReconciliationService {
         c.put("day", g.day);
         c.put("shift", g.shift);
         c.put("vehicleNo", g.vehicle);
-        c.put("vtExcavator", v == null ? "" : v.excavator);
         c.put("vtCargo", v == null ? "" : v.cargo);
         c.put("vtTrips", v == null ? "" : String.valueOf(v.trips));
         c.put("vtFrom", v == null ? "" : v.from);
         c.put("vtTo", v == null ? "" : v.to);
         c.put("vtBy", v == null ? "" : String.join(", ", v.by));
-        c.put("stExcavator", s == null ? "" : s.excavator);
         c.put("stCargo", s == null ? "" : s.cargo);
         c.put("stTrips", s == null ? "" : String.valueOf(s.trips));
         c.put("stFrom", s == null ? "" : s.from);
         c.put("stTo", s == null ? "" : s.to);
-        c.put("stType", s == null ? "" : s.entryType);
         c.put("stBy", s == null ? "" : String.join(", ", s.by));
         Set<String> diff = new LinkedHashSet<>();
         String status;
         if (v == null) status = ONLY_ST;
         else if (s == null) status = ONLY_VT;
         else {
-            if (!same(v.excavator, s.excavator)) diff.add("Excavator");
             if (!same(v.cargo, s.cargo)) diff.add("Cargo");
             if (v.trips != s.trips) diff.add("Trips");
             // loại "Nhập Than SX & SPNT" không có Nơi nhận tải → không so cột này

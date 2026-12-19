@@ -1,12 +1,15 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/auth/useAuth";
+import { bulkCreate } from "@/modules/deptentry/deptEntryService";
+import { shiftIdOf } from "@/modules/deptentry/entryLogic";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
 import { RECONCILIATION_QUERY_KEY, reconciliationService } from "@/modules/reconciliation/services/reconciliation.service";
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
 import { KpiCard, StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Save, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, Save, Search, Truck, X } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -57,7 +60,7 @@ type R = GridRowOut;
 const cellOf = (r: R, k: string) => r.cells?.[k] ?? "";
 const diffOf = (r: R) => new Set((r.cells?.diff ?? "").split(",").filter(Boolean));
 
-/** Cột chữ; `diffKey` = tên trong ô `diff` của máy chủ (Excavator, Cargo, Trips, From, To). */
+/** Cột chữ; `diffKey` = tên trong ô `diff` của máy chủ (Cargo, Trips, From, To). */
 const DIFF_KEY: Record<string, string> = {};
 
 /** Vùng màu như bảng Đối chiếu Vận tải ↔ Khai thác (tk-skin.css `.tks-recon` + data-zone): chung = xanh đậm, Vận tải = xanh lá,
@@ -71,7 +74,7 @@ const zoneOf = (id: string): string => (id === "g-vt" ? "transport" : id === "g-
  * Phân quyền theo người nhập (ai nhập mới sửa, admin sửa chung) sẽ thêm sau — hiện máy chủ kiểm quyền Sửa như màn Khai thác.
  */
 type EditState = { rowId: string; tripId: number; orig: Record<string, string>; draft: Record<string, string> };
-const VT_EDIT_COLS = ["vtExcavator", "vtCargo", "vtTrips", "vtFrom", "vtTo"];
+const VT_EDIT_COLS = ["vtCargo", "vtTrips", "vtFrom", "vtTo"];
 const EditCtx = createContext<{
   edit: EditState | null;
   saving: boolean;
@@ -137,9 +140,8 @@ const COLUMNS: ColumnDef<R>[] = [
   },
   {
     id: "g-vt",
-    header: "VẬN TẢI",
+    header: "BÁO CHUYẾN VẬN TẢI",
     columns: [
-      col("vtExcavator", "Máy xúc", 100, { diffKey: "Excavator" }),
       col("vtCargo", "Chủng loại hàng", 130, { diffKey: "Cargo" }),
       col("vtTrips", "Số chuyến", 80, { diffKey: "Trips", right: true }),
       col("vtFrom", "Nơi nhận tải", 130, { diffKey: "From" }),
@@ -149,14 +151,12 @@ const COLUMNS: ColumnDef<R>[] = [
   },
   {
     id: "g-st",
-    header: "SÀNG TUYỂN TIÊU THỤ",
+    header: "BÁO CHUYẾN SÀNG TUYỂN TIÊU THỤ",
     columns: [
-      col("stExcavator", "Máy xúc", 100, { diffKey: "Excavator" }),
       col("stCargo", "Chủng loại hàng", 130, { diffKey: "Cargo" }),
       col("stTrips", "Số chuyến", 80, { diffKey: "Trips", right: true }),
       col("stFrom", "Nơi nhận tải", 130, { diffKey: "From" }),
       col("stTo", "Nơi đổ tải", 130, { diffKey: "To" }),
-      col("stType", "Loại nhập", 150),
       col("stBy", "Người nhập", 150),
     ],
   },
@@ -210,7 +210,67 @@ const isoOf = (r: R) => `${cellOf(r, "year")}-${cellOf(r, "month").padStart(2, "
  * Nút bút «Chỉnh sửa» — mở màn Nhập liệu của bên cần sửa (tab mới), đã lọc sẵn đúng ngày + số xe của dòng. Màn này đọc thẳng
  * từ Nhập liệu nên sửa xong quay lại sẽ thấy dòng cập nhật (tự làm mới).
  */
+/**
+ * Nút «+ STTT» (như «+ KT» bên Đối chiếu Khai thác): dòng CHỈ CÓ Vận tải (đúng 1 chuyến) → tạo dòng Nhập liệu Sàng tuyển tiêu thụ
+ * từ số liệu Vận tải (Chủng loại, Số xe, Số chuyến, Nơi nhận / Nơi dỡ, Ngày, Ca). Ghi thẳng vào Nhập liệu nên hai bên khớp ngay.
+ */
 function EditMenu({ row }: { row: R }) {
+  const { user } = useAuth();
+  const md = useMasterData();
+  const qc = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const canAdd = cellOf(row, "status") === STATUS.ONLY_VT && !!cellOf(row, "vtTripId") && !!user?.permissions?.["entry-sang-tuyen"]?.c;
+  const addSt = async () => {
+    const trips = Number(cellOf(row, "vtTrips"));
+    const shiftId = shiftIdOf((md.rawShifts ?? []) as { id: number; name: string }[], cellOf(row, "shift"));
+    if (!window.confirm(`Tạo dòng Sàng tuyển tiêu thụ cho xe ${cellOf(row, "vehicleNo")} ngày ${isoOf(row).split("-").reverse().join("/")} ca ${cellOf(row, "shift")} (${trips} chuyến, ${cellOf(row, "vtCargo")}) theo số liệu Vận tải?`)) return;
+    setAdding(true);
+    try {
+      await bulkCreate("sang-tuyen", [
+        {
+          reportDate: isoOf(row),
+          shiftId,
+          data: {
+            entryType: "Nhập chuyển tải",
+            cargoType: cellOf(row, "vtCargo"),
+            vehicleNo: cellOf(row, "vehicleNo"),
+            tripCount: trips,
+            fromPoint: cellOf(row, "vtFrom"),
+            toPoint: cellOf(row, "vtTo"),
+          },
+        },
+      ]);
+      toast.success("Đã bổ sung chuyến vào Nhập liệu Sàng tuyển tiêu thụ");
+      void qc.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
+    } catch (err) {
+      const e = err as { response?: { data?: { message?: string } }; message?: string };
+      toast.error(`Bổ sung thất bại: ${e.response?.data?.message ?? e.message ?? "lỗi không rõ"}`);
+    } finally {
+      setAdding(false);
+    }
+  };
+  const addBtn = canAdd ? (
+    <Button
+      type="button"
+      size="sm"
+      disabled={adding}
+      onClick={() => void addSt()}
+      className="h-7 gap-0.5 rounded-lg bg-emerald-600 px-2 text-xs font-semibold text-white hover:bg-emerald-700"
+      title="Bổ sung chuyến Sàng tuyển tiêu thụ còn thiếu — ghi thẳng vào Nhập liệu Sàng tuyển tiêu thụ"
+    >
+      <Plus className="h-3.5 w-3.5" />
+      STTT
+    </Button>
+  ) : null;
+  return (
+    <div className="flex items-center justify-center gap-1.5">
+      {addBtn}
+      <EditButtons row={row} />
+    </div>
+  );
+}
+
+function EditButtons({ row }: { row: R }) {
   const ctx = useContext(EditCtx);
   const qs = `?from=${isoOf(row)}&to=${isoOf(row)}&q=${encodeURIComponent(cellOf(row, "vehicleNo"))}`;
   const vtHref = useHref(`/nhap-lieu/van-tai${qs}`);
@@ -395,7 +455,6 @@ export default function SangTuyenReconciliationPage() {
   const [saving, setSaving] = useState(false);
   type Cat = { id: number | string; name: string; code?: string };
   const lists = {
-    vtExcavator: md.rawExcavators as unknown as Cat[] | undefined,
     vtCargo: md.rawCargoTypes as unknown as Cat[] | undefined,
     vtFrom: md.rawReceivingPoints as unknown as Cat[] | undefined,
     vtTo: md.rawUnloadingPoints as unknown as Cat[] | undefined,
@@ -413,7 +472,7 @@ export default function SangTuyenReconciliationPage() {
       if (!edit) return;
       const item: Record<string, unknown> = { transportReportTripId: edit.tripId };
       let changed = false;
-      const idOf = (key: "vtExcavator" | "vtCargo" | "vtFrom" | "vtTo", label: string): number => {
+      const idOf = (key: "vtCargo" | "vtFrom" | "vtTo", label: string): number => {
         const hit = resolveCatalog(lists[key], edit.draft[key]);
         if (!hit) throw new Error(`Không tìm thấy ${label} "${edit.draft[key]}" trong danh mục`);
         return Number(hit.id);
@@ -423,7 +482,6 @@ export default function SangTuyenReconciliationPage() {
           if ((edit.draft[k] ?? "").trim() === (edit.orig[k] ?? "").trim()) continue;
           changed = true;
           if (k === "vtCargo") item.cargoTypeId = idOf("vtCargo", "Chủng loại hàng");
-          else if (k === "vtExcavator") item.excavatorId = idOf("vtExcavator", "Máy xúc");
           else if (k === "vtFrom") item.receivingPointId = idOf("vtFrom", "Nơi nhận tải");
           else if (k === "vtTo") item.unloadingPointId = idOf("vtTo", "Nơi đổ tải");
           else if (k === "vtTrips") {
