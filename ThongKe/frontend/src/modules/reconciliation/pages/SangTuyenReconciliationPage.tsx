@@ -43,7 +43,7 @@ import { ReconciliationTabs } from "@/modules/reconciliation/components/Reconcil
 
 /**
  * ĐỐI CHIẾU Vận tải ↔ Sàng tuyển tiêu thụ (2026-12-19). Chỉ xem lệch — không duyệt. Máy chủ ghép theo Ngày + Ca + Số xe rồi so
- * Máy xúc, Chủng loại hàng, Số chuyến, Nơi nhận tải, Nơi đổ tải (xem SangTuyenReconciliationService.java). Dữ liệu đọc thẳng từ Nhập
+ * Máy xúc, Chủng loại hàng, Số chuyến, Nơi nhận tải, Nơi dỡ tải (xem SangTuyenReconciliationService.java). Dữ liệu đọc thẳng từ Nhập
  * liệu → Vận tải sửa ở đâu (Nhập liệu, Đối chiếu Khai thác) màn này cũng đổi theo.
  */
 
@@ -146,7 +146,7 @@ const COLUMNS: ColumnDef<R>[] = [
       col("vtCargo", "Chủng loại hàng", 130, { diffKey: "Cargo" }),
       col("vtTrips", "Số chuyến", 80, { diffKey: "Trips", right: true }),
       col("vtFrom", "Nơi nhận tải", 130, { diffKey: "From" }),
-      col("vtTo", "Nơi đổ tải", 130, { diffKey: "To" }),
+      col("vtTo", "Nơi dỡ tải", 130, { diffKey: "To" }),
       col("vtBy", "Người nhập", 150),
     ],
   },
@@ -157,7 +157,7 @@ const COLUMNS: ColumnDef<R>[] = [
       col("stCargo", "Chủng loại hàng", 130, { diffKey: "Cargo" }),
       col("stTrips", "Số chuyến", 80, { diffKey: "Trips", right: true }),
       col("stFrom", "Nơi nhận tải", 130, { diffKey: "From" }),
-      col("stTo", "Nơi đổ tải", 130, { diffKey: "To" }),
+      col("stTo", "Nơi dỡ tải", 130, { diffKey: "To" }),
       col("stBy", "Người nhập", 150),
     ],
   },
@@ -484,7 +484,7 @@ export default function SangTuyenReconciliationPage() {
           changed = true;
           if (k === "vtCargo") item.cargoTypeId = idOf("vtCargo", "Chủng loại hàng");
           else if (k === "vtFrom") item.receivingPointId = idOf("vtFrom", "Nơi nhận tải");
-          else if (k === "vtTo") item.unloadingPointId = idOf("vtTo", "Nơi đổ tải");
+          else if (k === "vtTo") item.unloadingPointId = idOf("vtTo", "Nơi dỡ tải");
           else if (k === "vtTrips") {
             const n = Number((edit.draft.vtTrips ?? "").trim());
             if (!Number.isInteger(n) || n <= 0) throw new Error("Số chuyến phải là số nguyên dương");
@@ -582,7 +582,7 @@ export default function SangTuyenReconciliationPage() {
         <h1 className="text-xl font-bold text-[#1e293b] dark:text-gray-100 tracking-tight">ĐỐI CHIẾU VẬN TẢI ↔ SÀNG TUYỂN TIÊU THỤ</h1>
         <ReconciliationTabs />
         <p className="text-xs text-gray-500">
-          Ghép theo Ngày + Ca + Số xe, so Máy xúc · Chủng loại hàng · Số chuyến · Nơi nhận tải · Nơi đổ tải (Số chuyến cộng gộp theo xe). Ô lệch tô vàng.
+          Ghép theo Ngày + Ca + Số xe, so Máy xúc · Chủng loại hàng · Số chuyến · Nơi nhận tải · Nơi dỡ tải (Số chuyến cộng gộp theo xe). Ô lệch tô vàng.
           Chỉ xem — sửa dữ liệu ở Nhập liệu Vận tải / Sàng tuyển; bảng tự cập nhật.
         </p>
       </div>

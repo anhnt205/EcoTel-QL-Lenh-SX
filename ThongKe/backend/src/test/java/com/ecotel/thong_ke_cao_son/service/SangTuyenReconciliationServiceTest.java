@@ -73,7 +73,7 @@ class SangTuyenReconciliationServiceTest {
 
     @Test
     void sameVehicleOtherDestinationOutOfScope_butTypoInPlaceShowsAsDifference() {
-        // Nomin. đi bãi khác (không có ở Sàng tuyển) → ngoài phạm vi; ĐĐLT.VIA đổ nhầm nơi → lệch Nơi đổ tải
+        // Nomin. đi bãi khác (không có ở Sàng tuyển) → ngoài phạm vi; ĐĐLT.VIA đổ nhầm nơi → lệch Nơi dỡ tải
         List<Row> rows = run(
                 List.of(vt(1, "507", "Nomin.", 6, "", "Bãi thải", ""), vt(2, "507", "ĐĐLT.VIA", 1, "", "Bãi +20", "")),
                 List.of(st(10, "507", "ĐĐLT.VIA", 1, "", "Bãi +10", "", "Nhập Than SX & SPNT")));

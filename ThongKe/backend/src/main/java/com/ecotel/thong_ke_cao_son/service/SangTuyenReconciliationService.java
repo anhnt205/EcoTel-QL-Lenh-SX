@@ -17,15 +17,15 @@ import java.util.*;
 
 /**
  * ĐỐI CHIẾU Vận tải ↔ Sàng tuyển tiêu thụ (2026-12-19, chủ dự án: "đối chiếu Vận tải với cả Sàng tuyển tiêu thụ theo Chủng loại hàng,
- * Số chuyến, Nơi nhận tải, Nơi đổ tải" + "cả máy xúc" + "Người nhập"; "Bỏ Roda"; "Ghép theo ngày + ca + số xe, chỉ xem lệch, không duyệt").
+ * Số chuyến, Nơi nhận tải, Nơi dỡ tải" + "cả máy xúc" + "Người nhập"; "Bỏ Roda"; "Ghép theo ngày + ca + số xe, chỉ xem lệch, không duyệt").
  *
  * <p>Chỉ ĐỌC — không có trạng thái duyệt. Mỗi dòng Sàng tuyển (cả hai loại nhập) ghép với các chuyến Vận tải cùng NGÀY + CA + SỐ XE:
  * <ol>
- *   <li>mỗi bên cộng gộp theo (Chủng loại hàng, Máy xúc, Nơi nhận tải, Nơi đổ tải) — Số chuyến là TỔNG;</li>
+ *   <li>mỗi bên cộng gộp theo (Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải) — Máy xúc chỉ hiển thị ở Thông tin chung, không so (2026-12-19) — Số chuyến là TỔNG;</li>
  *   <li>cặp cùng khoá ghép trước; phần dư ghép theo cùng Chủng loại hàng, rồi theo thứ tự — để thấy ô nào lệch;</li>
  *   <li>không ghép được = "Chỉ có Vận tải" / "Chỉ có Sàng tuyển".</li>
  * </ol>
- * Phía Vận tải CHỈ lấy chuyến có Nơi đổ tải trùng một Nơi nhập của Sàng tuyển trong khoảng (hoặc cùng xe-ca-ngày-chủng loại với một dòng
+ * Phía Vận tải CHỈ lấy chuyến có Nơi dỡ tải trùng một Nơi nhập của Sàng tuyển trong khoảng (hoặc cùng xe-ca-ngày-chủng loại với một dòng
  * Sàng tuyển) — xe Vận tải còn chở đất đá đi bãi khác, không thuộc phạm vi Sàng tuyển. "Người nhập" chỉ HIỂN THỊ, không tính lệch
  * (hai bên là hai đơn vị khác nhau). Dữ liệu đọc thẳng từ nguồn → Vận tải sửa ở đâu (Nhập liệu, Đối chiếu Khai thác) màn này cũng thấy ngay.
  */
