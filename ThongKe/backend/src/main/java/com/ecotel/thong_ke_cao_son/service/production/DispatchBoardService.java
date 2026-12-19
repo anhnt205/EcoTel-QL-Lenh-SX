@@ -2,7 +2,14 @@ package com.ecotel.thong_ke_cao_son.service.production;
 
 import com.ecotel.thong_ke_cao_son.enums.ApprovalStatus;
 import com.ecotel.thong_ke_cao_son.model.Department;
+import com.ecotel.thong_ke_cao_son.enums.DeptEntryKind;
 import com.ecotel.thong_ke_cao_son.model.Device;
+import com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip;
+import com.ecotel.thong_ke_cao_son.repository.DeptEntryGridRepository;
+import com.ecotel.thong_ke_cao_son.repository.ExcavationReportTripRepository;
+import com.ecotel.thong_ke_cao_son.service.DateRangeGuard;
+import com.ecotel.thong_ke_cao_son.service.DeptEntryService;
+import com.ecotel.thong_ke_cao_son.service.deptentry.DeptEntryText;
 import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
 import com.ecotel.thong_ke_cao_son.repository.DeviceRepository;
 import com.ecotel.thong_ke_cao_son.repository.TransportReportTripRepository;
@@ -41,6 +48,9 @@ public class DispatchBoardService {
     private final DeviceRepository deviceRepository;
     private final QuickProductionService quickProductionService;
     private final ReconciliationRowsCache changeTracker;
+    private final ExcavationReportTripRepository excavationTripRepository;
+    private final DeptEntryService deptEntryService;
+    private final DeptEntryGridRepository deptRepository;
 
     public record Dept(String code, String name) {}
 
@@ -50,19 +60,41 @@ public class DispatchBoardService {
     public record Vehicle(String id, String code, String vehicleNumber, String model, Dept department,
                           int trips, double cubicMeter, double ton, Output land, Output coal) {}
 
+    /** {@code floors}: Tầng xúc (chỉ có ở Nhập liệu Khai thác; Vận tải để rỗng). */
     public record Excavator(String id, String code, String name, String model, Dept department,
                             List<String> locations, List<String> fromLocations, int vehicleCount, boolean running,
-                            int trips, double cubicMeter, double ton, Output land, Output coal, List<Vehicle> vehicles) {}
+                            int trips, double cubicMeter, double ton, Output land, Output coal, List<Vehicle> vehicles,
+                            List<String> floors) {}
+
+    /** Một đầu xe của Phân xưởng vận tải: Nhận (Nơi nhận tải) / Dỡ (Nơi dỡ tải), số chuyến, Đất / Than. */
+    public record Carrier(String id, String code, String model, Dept department, List<String> fromPoints, List<String> toPoints,
+                          int trips, Output land, Output coal) {}
+
+    /** Một máy xúc của Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển): Đất (m³) / Than (tấn). */
+    public record Stt(String excavator, int trips, int vehicleCount, double cubicMeter, double ton) {}
+
+    /** Một máy của Cơ khí cầu đường / Công trường khoan (Nhập liệu của đơn vị): giờ hoạt động, mét khoan. */
+    public record Work(String machine, String group, int entries, double hours, double meters) {}
+
+    /** Các khối của Bảng điều hành, mỗi khối lấy từ Nhập liệu của chính nó. */
+    public record Panels(List<Excavator> mining, List<Carrier> carriers, List<Stt> sangTuyen, List<Work> coKhi, List<Work> khoan) {
+        static final Panels EMPTY = new Panels(List.of(), List.of(), List.of(), List.of(), List.of());
+    }
 
     /**
      * @param noExcavatorTrips số chuyến (Số chuyến) chưa ghi máy xúc — không gắn được vào máy nào, báo riêng
      * @param failedTrips      số dòng chuyến chưa tính được m³/tấn (thiếu danh mục) — vẫn đếm chuyến, sản lượng để 0
+     * @param date,toDate      khoảng ngày đang xem (một ngày thì bằng nhau)
      */
-    public record Board(String date, String shift, String generatedAt, List<Excavator> excavators,
-                        int noExcavatorTrips, int failedTrips, String latestDate) {
-        /** Cùng bảng, kèm ngày gần nhất có số liệu (chỉ điền khi ngày đang xem chưa có chuyến nào). */
+    public record Board(String date, String toDate, String shift, String generatedAt, List<Excavator> excavators,
+                        int noExcavatorTrips, int failedTrips, String latestDate, Panels panels) {
+        /** Cùng bảng, kèm ngày gần nhất có số liệu (chỉ điền khi khoảng đang xem chưa có chuyến nào). */
         Board withLatestDate(String d) {
-            return new Board(date, shift, generatedAt, excavators, noExcavatorTrips, failedTrips, d);
+            return new Board(date, toDate, shift, generatedAt, excavators, noExcavatorTrips, failedTrips, d, panels);
+        }
+
+        Board withPanels(Panels p) {
+            return new Board(date, toDate, shift, generatedAt, excavators, noExcavatorTrips, failedTrips, latestDate, p);
         }
     }
 
@@ -75,40 +107,186 @@ public class DispatchBoardService {
         }
     };
 
-    // KHÔNG @Transactional — cùng lý do với QuickProductionService.transport (tra danh mục lỗi không được huỷ cả lượt).
+    /** Một ngày, tuỳ chọn một ca (giữ cho kiểm thử và gọi cũ). */
     public Board board(LocalDate date, String shift) {
-        LocalDate d = date != null ? date : LocalDate.now();
-        String s = shift == null || shift.isBlank() ? null : shift.trim();
-        String key = d + "|" + s;
+        return board(date, date, shift == null || shift.isBlank() ? null : List.of(shift));
+    }
+
+    // KHÔNG @Transactional — cùng lý do với QuickProductionService.transport (tra danh mục lỗi không được huỷ cả lượt).
+    public Board board(LocalDate from, LocalDate to, Collection<String> shiftsIn) {
+        LocalDate f = from != null ? from : LocalDate.now();
+        LocalDate d2 = to != null ? to : f;
+        if (d2.isBefore(f)) { LocalDate x = f; f = d2; d2 = x; }
+        final LocalDate d = f, e = d2;
+        DateRangeGuard.requireBounded(d, e);
+        Set<String> shifts = new TreeSet<>();
+        if (shiftsIn != null) for (String s : shiftsIn) if (s != null && !s.isBlank()) shifts.add(s.trim());
+        String shiftLabel = shifts.isEmpty() ? null : String.join(",", shifts);
+        String key = d + "|" + e + "|" + shiftLabel;
         long v = changeTracker.version();
+        Board core = null;
         synchronized (cache) {
-            Entry e = cache.get(key);
-            if (e != null && e.version() == v) return e.board();
+            Entry en = cache.get(key);
+            if (en != null && en.version() == v) core = en.board();
         }
+        if (core == null) {
+            core = buildCore(d, e, shifts, shiftLabel);
+            synchronized (cache) {
+                cache.put(key, new Entry(v, core));
+            }
+        }
+        // Nhập liệu của đơn vị (Sàng tuyển / Cơ khí / Khoan) không đi qua bộ theo dõi thay đổi của chuyến → đọc mới mỗi lần (nhẹ)
+        Panels p = core.panels();
+        return core.withPanels(new Panels(p.mining(), p.carriers(), sangTuyen(d, e, shifts), workRows(DeptEntryKind.CO_KHI, d, e, shifts, "machine", "machineLine", "hours", null),
+                workRows(DeptEntryKind.KHOAN, d, e, shifts, "drillName", "machineType", "hours", "meters")));
+    }
+
+    private Board buildCore(LocalDate d, LocalDate e, Set<String> shifts, String shiftLabel) {
         long t0 = System.nanoTime();
-        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(d, d).stream()
+        List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(d, e).stream()
                 .filter(t -> t.getStatus() != ApprovalStatus.DRAFT)
                 .toList();
         QuickProductionService.Result res = TripBaseCalculator.withMemo(() -> quickProductionService.compute(trips));
+        // Nhập liệu Khai thác: máy xúc → xe, Tầng xúc (cùng cách tính với Sản lượng nhanh — Khai thác)
+        List<ExcavationReportTrip> mining = excavationTripRepository.findForReconciliation(d, e, null, null);
+        QuickProductionService.Result mres = quickProductionService.computeMining(mining);
         Set<Long> ids = new HashSet<>();
         for (TransportReportTrip t : trips) {
             if (t.getExcavator() != null) ids.add(t.getExcavator().getId());
             if (t.getTransportReport().getVehicle() != null) ids.add(t.getTransportReport().getVehicle().getId());
         }
+        for (ExcavationReportTrip t : mining) {
+            if (t.getExcavationReport().getExcavatorDevice() != null) ids.add(t.getExcavationReport().getExcavatorDevice().getId());
+            if (t.getVehicle() != null) ids.add(t.getVehicle().getId());
+        }
         if (ids.isEmpty()) ids.add(-1L); // IN () rỗng không hợp lệ ở một số CSDL
         List<Device> devices = deviceRepository.findBoardDevices(ids);
-        Board b = build(d, s, trips, res.rows(), devices);
-        if (trips.isEmpty()) {
+        Board b = buildFor(d, shifts, shiftLabel, trips, res.rows(), devices);
+        b = new Board(d.toString(), e.toString(), shiftLabel, b.generatedAt(), b.excavators(), b.noExcavatorTrips(), b.failedTrips(), null,
+                new Panels(buildMining(mining, mres.rows(), shifts, devices), buildCarriers(trips, res.rows(), shifts, devices), List.of(), List.of(), List.of()));
+        if (trips.isEmpty() && mining.isEmpty()) {
             // Thống kê nhập sau ca: hôm nay thường chưa có chuyến → báo ngày gần nhất có số liệu để màn hình nhảy tới
-            LocalDate latest = tripRepository.findLatestReportDateUpTo(d);
+            LocalDate latest = tripRepository.findLatestReportDateUpTo(e);
             if (latest != null) b = b.withLatestDate(latest.toString());
         }
-        log.info("[BANG-DIEU-HANH] {} ca {}: {} chuyến, {} máy xúc trong {} ms", d, s == null ? "*" : s, trips.size(),
-                b.excavators().size(), (System.nanoTime() - t0) / 1_000_000);
-        synchronized (cache) {
-            cache.put(key, new Entry(v, b));
-        }
+        log.info("[BANG-DIEU-HANH] {}..{} ca {}: {} chuyến VT, {} chuyến KT trong {} ms", d, e, shiftLabel == null ? "*" : shiftLabel, trips.size(),
+                mining.size(), (System.nanoTime() - t0) / 1_000_000);
         return b;
+    }
+
+    // ───────────────────── Sàng tuyển tiêu thụ / Cơ khí cầu đường / Công trường khoan (Nhập liệu đơn vị) ─────────────────────
+
+    private List<Stt> sangTuyen(LocalDate d, LocalDate e, Set<String> shifts) {
+        Map<String, double[]> byEx = new LinkedHashMap<>(); // [chuyến, m³, tấn]
+        Map<String, Set<String>> veh = new HashMap<>();
+        for (var r : deptEntryService.quickProduction(DeptEntryKind.SANG_TUYEN, d, e).rows()) {
+            if (!shifts.isEmpty() && (r.shift() == null || !shifts.contains(r.shift()))) continue;
+            String ex = r.excavator() == null || r.excavator().isBlank() ? "(chưa ghi máy xúc)" : r.excavator().trim();
+            double[] a = byEx.computeIfAbsent(ex, k -> new double[3]);
+            a[0] += r.trips() != null ? r.trips().doubleValue() : 0;
+            a[1] += r.m3() != null ? r.m3().doubleValue() : 0;
+            a[2] += r.tonQa() != null ? r.tonQa().doubleValue() : 0;
+            if (r.vehicleCode() != null && !r.vehicleCode().isBlank()) veh.computeIfAbsent(ex, k -> new HashSet<>()).add(r.vehicleCode());
+        }
+        return byEx.entrySet().stream()
+                .map(en -> new Stt(en.getKey(), (int) Math.round(en.getValue()[0]), veh.getOrDefault(en.getKey(), Set.of()).size(),
+                        Math.round(en.getValue()[1] * 100) / 100.0, Math.round(en.getValue()[2] * 100) / 100.0))
+                .sorted(Comparator.comparingDouble(Stt::ton).reversed().thenComparing(Comparator.comparingDouble(Stt::cubicMeter).reversed())
+                        .thenComparing(Stt::excavator, DispatchBoardService::byCode))
+                .toList();
+    }
+
+    private List<Work> workRows(DeptEntryKind kind, LocalDate d, LocalDate e, Set<String> shifts, String machineKey, String groupKey,
+                                String hoursKey, String metersKey) {
+        Map<String, double[]> byMachine = new LinkedHashMap<>(); // [số dòng, giờ, mét]
+        Map<String, String> group = new HashMap<>();
+        for (var raw : deptRepository.quickRows(kind, d, e, 50_001)) {
+            if (!shifts.isEmpty() && (raw.shiftName() == null || !shifts.contains(String.valueOf(raw.shiftName())))) continue;
+            Map<String, Object> data = DeptEntryText.parseData(raw.dataJson());
+            String m = str(data.get(machineKey));
+            if (m.isBlank()) continue;
+            double[] a = byMachine.computeIfAbsent(m, k -> new double[3]);
+            a[0]++;
+            a[1] += num(data.get(hoursKey));
+            if (metersKey != null) a[2] += num(data.get(metersKey));
+            String g = str(data.get(groupKey));
+            if (!g.isBlank()) group.putIfAbsent(m, g);
+        }
+        return byMachine.entrySet().stream()
+                .map(en -> new Work(en.getKey(), group.getOrDefault(en.getKey(), ""), (int) en.getValue()[0],
+                        Math.round(en.getValue()[1] * 100) / 100.0, Math.round(en.getValue()[2] * 100) / 100.0))
+                .sorted(Comparator.comparing(Work::group, DispatchBoardService::byCode).thenComparing(Work::machine, DispatchBoardService::byCode))
+                .toList();
+    }
+
+    private static String str(Object o) {
+        return o == null ? "" : String.valueOf(o).trim();
+    }
+
+    private static double num(Object o) {
+        if (o == null) return 0;
+        if (o instanceof Number n) return n.doubleValue();
+        try {
+            return Double.parseDouble(String.valueOf(o).trim().replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            return 0;
+        }
+    }
+
+    // ───────────────────── Công trường khai thác (Nhập liệu Khai thác) / Phân xưởng vận tải ─────────────────────
+
+    /** Máy xúc theo Nhập liệu Khai thác: Tầng xúc, số xe, số chuyến, Đất / Than. {@code rows[i]} ứng với {@code trips[i]}. */
+    static List<Excavator> buildMining(List<ExcavationReportTrip> trips, List<QuickProductionService.Row> rows, Set<String> shifts,
+                                       List<Device> devices) {
+        Map<Long, Device> byId = new HashMap<>();
+        for (Device dv : devices) byId.put(dv.getId(), dv);
+        Map<Long, ExAcc> byEx = new LinkedHashMap<>();
+        Map<Long, Set<String>> floors = new HashMap<>();
+        for (int i = 0; i < trips.size(); i++) {
+            QuickProductionService.Row row = rows.get(i);
+            if (!shifts.isEmpty() && !shifts.contains(row.shift())) continue;
+            ExcavationReportTrip t = trips.get(i);
+            Device exc = t.getExcavationReport().getExcavatorDevice();
+            if (exc == null) continue;
+            int n = row.trips() != null ? row.trips() : 0;
+            Device exDevice = byId.getOrDefault(exc.getId(), exc);
+            ExAcc ex = byEx.computeIfAbsent(exDevice.getId(), k -> new ExAcc(exDevice));
+            ex.add(n, row.m3(), row.ton(), row.kind());
+            if (row.unloadingPoint() != null) ex.locations.add(row.unloadingPoint());
+            if (row.area() != null) ex.fromLocations.add(row.area());
+            if (row.receivingFloor() != null && !row.receivingFloor().isBlank()) floors.computeIfAbsent(exDevice.getId(), k -> new LinkedHashSet<>()).add(row.receivingFloor().trim());
+            if (t.getVehicle() != null) {
+                Device vd = byId.getOrDefault(t.getVehicle().getId(), t.getVehicle());
+                ex.vehicles.computeIfAbsent(vd.getId(), k -> new VehAcc(vd)).add(n, row.m3(), row.ton(), row.kind());
+            }
+        }
+        return toExcavators(byEx, floors);
+    }
+
+    /** Đầu xe vận tải theo Nhập liệu Vận tải: Nhận / Dỡ, số chuyến, Đất / Than (gồm cả chuyến chưa ghi máy xúc). */
+    static List<Carrier> buildCarriers(List<TransportReportTrip> trips, List<QuickProductionService.Row> rows, Set<String> shifts,
+                                       List<Device> devices) {
+        Map<Long, Device> byId = new HashMap<>();
+        for (Device dv : devices) byId.put(dv.getId(), dv);
+        Map<Long, VehAcc> byVeh = new LinkedHashMap<>();
+        Map<Long, Set<String>> from = new HashMap<>(), to = new HashMap<>();
+        for (int i = 0; i < trips.size(); i++) {
+            QuickProductionService.Row row = rows.get(i);
+            if (!shifts.isEmpty() && !shifts.contains(row.shift())) continue;
+            Device veh = trips.get(i).getTransportReport().getVehicle();
+            if (veh == null) continue;
+            Device vd = byId.getOrDefault(veh.getId(), veh);
+            int n = row.trips() != null ? row.trips() : 0;
+            byVeh.computeIfAbsent(vd.getId(), k -> new VehAcc(vd)).add(n, row.m3(), row.ton(), row.kind());
+            if (row.receivingPoint() != null) from.computeIfAbsent(vd.getId(), k -> new LinkedHashSet<>()).add(row.receivingPoint());
+            if (row.unloadingPoint() != null) to.computeIfAbsent(vd.getId(), k -> new LinkedHashSet<>()).add(row.unloadingPoint());
+        }
+        return byVeh.values().stream()
+                .map(v -> new Carrier(String.valueOf(v.device.getId()), label(v.device), vehicleModel(v.device), dept(v.device.getDepartment()),
+                        List.copyOf(from.getOrDefault(v.device.getId(), Set.of())), List.copyOf(to.getOrDefault(v.device.getId(), Set.of())),
+                        v.trips, v.land(), v.coal()))
+                .sorted(Comparator.comparingInt(Carrier::trips).reversed().thenComparing(Carrier::code, DispatchBoardService::byCode))
+                .toList();
     }
 
     /** Bộ đếm sản lượng (cộng dồn). */
@@ -150,13 +328,18 @@ public class DispatchBoardService {
      */
     static Board build(LocalDate date, String shift, List<TransportReportTrip> trips, List<QuickProductionService.Row> rows,
                        List<Device> devices) {
+        return buildFor(date, shift == null ? null : Set.of(shift), shift, trips, rows, devices);
+    }
+
+    static Board buildFor(LocalDate date, Set<String> shifts, String shiftLabel, List<TransportReportTrip> trips,
+                          List<QuickProductionService.Row> rows, List<Device> devices) {
         Map<Long, Device> byId = new HashMap<>();
         for (Device dv : devices) byId.put(dv.getId(), dv);
         Map<Long, ExAcc> byEx = new LinkedHashMap<>();
         int noExcavator = 0, failed = 0;
         for (int i = 0; i < trips.size(); i++) {
             QuickProductionService.Row row = rows.get(i);
-            if (shift != null && !shift.equals(row.shift())) continue;
+            if (shifts != null && !shifts.isEmpty() && !shifts.contains(row.shift())) continue;
             TransportReportTrip t = trips.get(i);
             int n = row.trips() != null ? row.trips() : 0;
             if (row.issue() != null) failed++;
@@ -180,6 +363,11 @@ public class DispatchBoardService {
             if (isExcavator(dv) && !byEx.containsKey(dv.getId())) byEx.put(dv.getId(), new ExAcc(dv));
         }
 
+        List<Excavator> out = toExcavators(byEx, Map.of());
+        return new Board(date.toString(), date.toString(), shiftLabel, LocalDateTime.now().toString(), out, noExcavator, failed, null, Panels.EMPTY);
+    }
+
+    private static List<Excavator> toExcavators(Map<Long, ExAcc> byEx, Map<Long, Set<String>> floors) {
         List<Excavator> out = new ArrayList<>(byEx.size());
         for (ExAcc ex : byEx.values()) {
             List<Vehicle> vehicles = ex.vehicles.values().stream()
@@ -191,13 +379,14 @@ public class DispatchBoardService {
             Device d = ex.device;
             out.add(new Excavator(String.valueOf(d.getId()), label(d), d.getName(), excavatorModel(d), dept(d.getDepartment()),
                     List.copyOf(ex.locations), List.copyOf(ex.fromLocations), vehicles.size(), ex.trips > 0,
-                    ex.trips, round(ex.m3), round(ex.ton), ex.land(), ex.coal(), vehicles));
+                    ex.trips, round(ex.m3), round(ex.ton), ex.land(), ex.coal(), vehicles,
+                    List.copyOf(floors.getOrDefault(d.getId(), Set.of()))));
         }
         // nhiều xe nhất trước, rồi sản lượng, rồi mã — như bên Lệnh
         out.sort(Comparator.comparingInt(Excavator::vehicleCount).reversed()
                 .thenComparing(Comparator.comparingDouble(Excavator::cubicMeter).reversed())
                 .thenComparing(Excavator::code, DispatchBoardService::byCode));
-        return new Board(date.toString(), shift, LocalDateTime.now().toString(), out, noExcavator, failed, null);
+        return out;
     }
 
     /**

@@ -130,6 +130,30 @@ class DispatchBoardServiceTest {
         assertThat(board.shift()).isEqualTo("2");
     }
 
+    /** Phân xưởng vận tải: một dòng / đầu xe (gồm cả chuyến chưa ghi máy xúc), cộng Đất / Than; lọc nhiều ca. */
+    @Test
+    void carriersGroupByVehicleAndFilterMultipleShifts() {
+        Department pxvt = dept("PXVT1", "Phân xưởng Vận tải 1");
+        Device p30 = excavator(1, "P30", "PC1250", null);
+        Device a = truck(10, "X-A", "C51", "HD785-7", pxvt);
+        Device b = truck(11, "X-B", "", "CAT777E", pxvt);
+        trip(a, p30, 1, "DAT", 3, "300", "540", "KV1", "Bãi thải Đông");
+        trip(a, p30, 2, "THAN", 2, "100", "150", "KV1", "Kho than");
+        trip(a, null, 3, "DAT", 7, "700", "900", "KV1", "Bãi thải Đông"); // ca 3, chưa ghi máy xúc
+        trip(b, p30, 1, "DAT", 1, "90", "160", "KV2", "Bãi thải Đông");
+
+        var all = DispatchBoardService.buildCarriers(trips, rows, java.util.Set.of(), List.of(a, b, p30));
+        assertThat(all).extracting(DispatchBoardService.Carrier::code).containsExactly("C51", "X-B");
+        assertThat(all.get(0).trips()).isEqualTo(12);
+        assertThat(all.get(0).land().cubicMeter()).isEqualTo(1000.0);
+        assertThat(all.get(0).coal().ton()).isEqualTo(150.0);
+        assertThat(all.get(0).toPoints()).containsExactly("Bãi thải Đông", "Kho than");
+
+        var ca12 = DispatchBoardService.buildCarriers(trips, rows, java.util.Set.of("1", "2"), List.of(a, b, p30));
+        assertThat(ca12.get(0).trips()).isEqualTo(5);
+        assertThat(DispatchBoardService.buildFor(DAY, java.util.Set.of("1", "2"), "1,2", trips, rows, List.of(a, b, p30)).shift()).isEqualTo("1,2");
+    }
+
     /** Lỗi thật 2026-12-19: danh mục gắn Loại máy xúc cho cả máy gạt → bảng đếm 88 "máy xúc" thay vì 76. */
     @Test
     void idleRosterSkipsDozersButKeepsExcavators() {

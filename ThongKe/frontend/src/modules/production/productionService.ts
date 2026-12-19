@@ -260,9 +260,9 @@ export const productionService = {
   quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number; stale?: boolean }> =>
     unwrap(await api.get("/production/quick-transport", { params: { fromDate, toDate } })) ?? { rows: [], failedTrips: 0 },
 
-  /** Bảng điều hành (tab của Dashboard, 2026-12-19): máy xúc → xe vận tải của một ngày sản xuất, tuỳ chọn một ca. */
-  dispatchBoard: async (date: string, shift?: string): Promise<BoardData> =>
-    unwrap(await api.get("/production/dispatch-board", { params: { date, shift: shift || undefined } })),
+  /** Bảng điều hành (tab của Dashboard, 2026-12-19): các khối theo Nhập liệu từng đơn vị, một khoảng ngày (tối đa 93 ngày), tuỳ chọn các ca. */
+  dispatchBoard: async (from: string, to: string, shifts: string[] = []): Promise<BoardData> =>
+    unwrap(await api.get("/production/dispatch-board", { params: { from, to, shifts: shifts.length ? shifts.join(",") : undefined } })),
 
   coefficients: async (periodId: number): Promise<SurveyCoefficientRow[]> =>
     unwrap(await api.get("/production/survey-coefficients", { params: { periodId } })) ?? [],

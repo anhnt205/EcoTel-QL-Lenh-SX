@@ -44,10 +44,12 @@ export interface BoardExcavator {
   land: Output;
   coal: Output;
   vehicles: BoardVehicle[];
+  floors?: string[]; // Tầng xúc (Nhập liệu Khai thác)
 }
 
 export interface BoardData {
   date: string;
+  toDate?: string;
   shift: string | null;
   generatedAt: string;
   excavators: BoardExcavator[];
@@ -55,6 +57,7 @@ export interface BoardData {
   failedTrips: number;
   /** Ngày gần nhất có chuyến (chỉ có khi ngày đang xem chưa có chuyến nào) — Thống kê nhập sau ca nên hôm nay hay trống. */
   latestDate?: string | null;
+  panels?: BoardPanels;
 }
 
 export const fmt = (n: number, d = 1) => (n || 0).toLocaleString("vi-VN", { maximumFractionDigits: d });
@@ -212,3 +215,56 @@ export function shiftIsoDay(iso: string, n: number): string {
   const dt = new Date(y, m - 1, d + n);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 }
+
+// ───────── Các khối theo Nhập liệu của từng đơn vị (2026-12-19) ─────────
+
+/** Phân xưởng vận tải: một đầu xe — Nhận (Nơi nhận tải) / Dỡ (Nơi dỡ tải), số chuyến, Đất / Than. */
+export interface BoardCarrier {
+  id: string;
+  code: string;
+  model: string;
+  department: BoardDept | null;
+  fromPoints: string[];
+  toPoints: string[];
+  trips: number;
+  land: Output;
+  coal: Output;
+}
+
+/** Sàng tuyển tiêu thụ: một máy xúc — Đất (m³) / Than (tấn) theo Nhập liệu Sàng tuyển. */
+export interface BoardStt {
+  excavator: string;
+  trips: number;
+  vehicleCount: number;
+  cubicMeter: number;
+  ton: number;
+}
+
+/** Cơ khí cầu đường / Công trường khoan: một máy — giờ hoạt động, mét khoan (Khoan). */
+export interface BoardWork {
+  machine: string;
+  group: string;
+  entries: number;
+  hours: number;
+  meters: number;
+}
+
+export interface BoardPanels {
+  mining: BoardExcavator[];
+  carriers: BoardCarrier[];
+  sangTuyen: BoardStt[];
+  coKhi: BoardWork[];
+  khoan: BoardWork[];
+}
+
+/** Tổng Đất / Than / chuyến của một danh sách có `land` / `coal` / `trips`. */
+export function sumOutputs(items: { trips: number; land: Output; coal: Output }[]) {
+  const kinds = sumKinds(items);
+  return { trips: items.reduce((s, i) => s + i.trips, 0), ...kinds };
+}
+
+/** Bỏ dấu + chữ thường để so khớp mã đơn vị (CKCĐ = ckcd). */
+export const plainText = plain;
+
+/** Ngày hôm nay lùi n ngày (yyyy-MM-dd). */
+export const daysAgo = (n: number): string => shiftIsoDay(productionDay(), -n);

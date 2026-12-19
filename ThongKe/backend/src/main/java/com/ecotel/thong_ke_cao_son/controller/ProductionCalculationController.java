@@ -129,8 +129,17 @@ public class ProductionCalculationController {
     @GetMapping("/dispatch-board")
     public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.DispatchBoardService.Board> dispatchBoard(
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate date,
-            @RequestParam(required = false) String shift) {
-        return ApiResponse.success(dispatchBoardService.board(date, shift));
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) String shift,
+            @RequestParam(required = false) String shifts) {
+        // 2026-12-19: khoảng ngày (from..to) + nhiều ca (shifts=1,2); date / shift là cách gọi cũ một ngày một ca
+        java.util.List<String> ca = new java.util.ArrayList<>();
+        for (String s : ((shifts != null ? shifts : "") + "," + (shift != null ? shift : "")).split(",")) {
+            if (!s.isBlank()) ca.add(s.trim());
+        }
+        java.time.LocalDate start = from != null ? from : date;
+        return ApiResponse.success(dispatchBoardService.board(start, to != null ? to : start, ca));
     }
 
     /** Bảng hệ số trắc địa hệ tự sinh (AP Tdia và Ap Tkm) của kỳ. */
