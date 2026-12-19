@@ -11,6 +11,8 @@ export interface DpTable {
   rows: (string | number | null)[][];
   /** dòng cộng cuối bảng (không đánh số) */
   total?: (string | number | null)[];
+  /** ghi chú ngay dưới bảng (vd số dòng nhập bất thường) */
+  note?: string;
 }
 
 export interface DpSpec {
@@ -66,6 +68,13 @@ const status = (v: unknown) => (typeof v === "string" ? STATUS[v] ?? v : cell(v)
 const pick = (r: Record<string, unknown>, keys: string[]) => keys.map((k) => cell(r[k]));
 const sum = (list: Record<string, unknown>[], k: string) => list.reduce((s, r) => s + (Number(r[k]) || 0), 0);
 const round = (n: number) => Math.round(n * 100) / 100;
+/** Giờ sửa chữa / dừng: Điều phối trả null + nhapBatThuong khi số nhập ngoài 0–24 giờ — ghi rõ thay vì để trống. */
+const ODD = "Nhập bất thường";
+const hours = (r: Record<string, unknown>, k: string) => (r.nhapBatThuong ? ODD : cell(r[k]));
+export function oddNote(rows: Record<string, unknown>[] | undefined): string | undefined {
+  const n = (rows ?? []).filter((r) => r.nhapBatThuong).length;
+  return n ? `${n} dòng giờ sửa chữa nhập ngoài khoảng 0–24 giờ (ghi "${ODD}"), không cộng vào tổng.` : undefined;
+}
 
 type Unit = { donVi?: string; huyDong?: { ma?: string; loai?: string; bienSo?: string }[]; nghi?: { ma?: string; bienSo?: string; lyDo?: string }[] };
 
@@ -116,7 +125,8 @@ export const DP_SPECS: Record<string, DpSpec> = {
         {
           title: "Chi tiết",
           columns: ["Ngày", "Ca", "Đơn vị", "Thiết bị", "Loại", "Mô tả", "Giờ dừng", "Nguồn"],
-          rows: (d.rows ?? []).map((r) => pick(r, ["ngay", "ca", "donVi", "thietBi", "loai", "moTa", "gioDung", "nguon"])),
+          note: oddNote(d.rows),
+          rows: (d.rows ?? []).map((r) => [...pick(r, ["ngay", "ca", "donVi", "thietBi", "loai", "moTa"]), hours(r, "gioDung"), cell(r.nguon)]),
         },
       ];
     },
@@ -148,18 +158,22 @@ export const DP_SPECS: Record<string, DpSpec> = {
       return [
         {
           title: "Tổng hợp theo thiết bị",
-          columns: ["Thiết bị", "Đơn vị", "Số ca", "Tổng giờ hoạt động", "Tổng giờ sửa chữa"],
-          rows: th.map((r) => pick(r, ["thietBi", "donVi", "soCa", "tongGioHoatDong", "tongGioSuaChua"])),
-          total: ["Cộng", null, sum(th, "soCa"), round(sum(th, "tongGioHoatDong")), round(sum(th, "tongGioSuaChua"))],
+          columns: ["Thiết bị", "Đơn vị", "Số ca", "Tổng giờ hoạt động", "Tổng giờ sửa chữa", "Giờ lũy kế (đồng hồ) cuối kỳ"],
+          rows: th.map((r) => pick(r, ["thietBi", "donVi", "soCa", "tongGioHoatDong", "tongGioSuaChua", "gioLuyKeCuoi"])),
+          total: ["Cộng", null, sum(th, "soCa"), round(sum(th, "tongGioHoatDong")), round(sum(th, "tongGioSuaChua")), null],
         },
         {
           title: "Chi tiết theo ca",
-          columns: ["Ngày", "Ca", "Giờ đầu ca", "Giờ cuối ca", "Đơn vị", "Thiết bị", "Giờ hoạt động", "Giờ sửa chữa", "Km chạy"],
-          rows: (d.rows ?? []).map((r) => pick(r, ["ngay", "ca", "gioBatDauCa", "gioKetThucCa", "donVi", "thietBi", "gioHoatDong", "gioSuaChua", "kmChay"])),
+          columns: ["Ngày", "Ca", "Giờ đầu ca", "Giờ cuối ca", "Đơn vị", "Thiết bị", "Giờ lũy kế (đồng hồ)", "Giờ hoạt động", "Giờ sửa chữa", "Km chạy"],
+          note: oddNote(d.rows),
+          rows: (d.rows ?? []).map((r) => [...pick(r, ["ngay", "ca", "gioBatDauCa", "gioKetThucCa", "donVi", "thietBi", "gioLuyKe", "gioHoatDong"]), hours(r, "gioSuaChua"), cell(r.kmChay)]),
         },
       ];
     },
-    notes: ["Giờ đầu / cuối ca theo danh mục Ca; giờ lũy kế đồng hồ máy xem ở Điều phối (chưa có trong biểu này)."],
+    notes: [
+      "Giờ lũy kế = số đồng hồ giờ máy ghi trong báo cáo ca. Giờ hoạt động = hiệu hai lần ghi liên tiếp của cùng thiết bị trong khoảng đang xem (chỉ nhận 0–24 giờ; lần ghi đầu tiên để trống).",
+      "Giờ đầu / cuối ca theo danh mục Ca.",
+    ],
     signers: ["Người lập biểu", "Quản đốc"],
   },
   "2.5": {
@@ -168,7 +182,8 @@ export const DP_SPECS: Record<string, DpSpec> = {
     title: "BÁO CÁO SỰ CỐ, HỎNG HÓC",
     tables: (d) => [{
       columns: ["Ngày", "Ca", "Đơn vị", "Thiết bị", "Loại sự cố", "Mô tả / nguyên nhân", "Giờ dừng", "Xử lý", "Người báo", "Nguồn"],
-      rows: (d.rows ?? []).map((r) => pick(r, ["ngay", "ca", "donVi", "thietBi", "loai", "moTa", "gioDung", "xuLy", "nguoiBao", "nguon"])),
+      rows: (d.rows ?? []).map((r) => [...pick(r, ["ngay", "ca", "donVi", "thietBi", "loai", "moTa"]), hours(r, "gioDung"), ...pick(r, ["xuLy", "nguoiBao", "nguon"])]),
+      note: oddNote(d.rows),
     }],
     notes: ["Chưa có thời điểm xảy ra riêng và \"biện pháp khắc phục\" ngoài ghi chú báo cáo ca."],
     signers: ["Người báo", "Quản đốc"],

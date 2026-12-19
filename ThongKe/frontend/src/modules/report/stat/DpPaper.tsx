@@ -52,6 +52,7 @@ async function exportDp(tables: DpTable[], title: string, period: string, signer
       r.font = { bold: true };
       r.eachCell({ includeEmpty: true }, (c, n) => { if (n <= t.columns.length + 1) c.border = border; });
     }
+    if (t.note) ws.addRow([t.note]).font = { italic: true };
   }
   ws.addRow([]);
   ws.addRow(signers).font = { bold: true };
@@ -144,6 +145,7 @@ export default function DpPaper({ specId }: { specId: string }) {
                     )}
                   </tbody>
                 </table>
+                {t.note && <div className="mt-1 italic text-amber-700">{t.note}</div>}
               </div>
             ))
           )}

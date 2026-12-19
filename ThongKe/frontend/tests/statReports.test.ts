@@ -41,6 +41,34 @@ describe("Biểu phần Lệnh — API /api/contract-reports của Điều phố
     expect(sum.total).toEqual(["Cộng", null, 3, 1.75]);
   });
 
+  it("2.3: có cột giờ lũy kế đồng hồ; giờ sửa chữa nhập ngoài 0–24 ghi 'Nhập bất thường' kèm ghi chú số dòng", () => {
+    const [sum, detail] = DP_SPECS["2.3"].tables({
+      tongHop: [{ thietBi: "964", donVi: "PXVT1", soCa: 2, tongGioHoatDong: 14, tongGioSuaChua: 1, gioLuyKeCuoi: 59548 }],
+      rows: [
+        { ngay: "2026-11-09", ca: 1, thietBi: "964", gioLuyKe: 59541, gioHoatDong: null, gioSuaChua: 1, kmChay: 80 },
+        { ngay: "2026-11-10", ca: 1, thietBi: "964", gioLuyKe: 59548, gioHoatDong: 7, gioSuaChua: null, nhapBatThuong: true, kmChay: 90 },
+      ],
+    });
+    expect(sum.columns.at(-1)).toMatch(/lũy kế/);
+    expect(sum.rows[0].at(-1)).toBe(59548);
+    expect(sum.total).toHaveLength(sum.columns.length);
+    expect(detail.rows[0].slice(6)).toEqual([59541, null, 1, 80]);
+    expect(detail.rows[1].slice(6)).toEqual([59548, 7, "Nhập bất thường", 90]);
+    expect(detail.note).toMatch(/^1 dòng/);
+    expect(detail.rows.every((r) => r.length === detail.columns.length)).toBe(true);
+  });
+
+  it("1.8 / 2.5: giờ dừng nhập bất thường ghi rõ; số cột khớp tiêu đề", () => {
+    const data = { thongKe: [], rows: [{ thietBi: "964", gioDung: null, nhapBatThuong: true, nguon: "Báo cáo ca" }, { thietBi: "965", gioDung: 2 }] };
+    for (const id of ["1.8", "2.5"]) {
+      const t = DP_SPECS[id].tables(data).at(-1)!;
+      expect(t.rows.every((r) => r.length === t.columns.length), id).toBe(true);
+      expect(t.rows[0]).toContain("Nhập bất thường");
+      expect(t.rows[1]).toContain(2);
+      expect(t.note).toMatch(/^1 dòng/);
+    }
+  });
+
   it("2.1: tình trạng thiết bị gộp vào một ô, trạng thái lệnh ra tiếng Việt", () => {
     const [t] = DP_SPECS["2.1"].tables({ data: [{ ngay: "2026-12-19", ca: 1, tinhTrangThietBi: [{ thietBi: "964", tinhTrang: "Hỏng", ghiChu: "nổ lốp" }, { thietBi: "965", tinhTrang: "Tốt" }], trangThai: "completed" }] });
     expect(t.rows[0][8]).toBe("964: Hỏng (nổ lốp); 965: Tốt");

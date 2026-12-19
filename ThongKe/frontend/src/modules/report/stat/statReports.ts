@@ -121,8 +121,8 @@ export const STAT_REPORTS: StatReport[] = [
     code: "2.3", name: "Báo cáo giờ hoạt động của thiết bị", group: GROUP_II,
     route: "Quản đốc → P.ĐKSX", freq: "Ca, ngày, tháng", content: "Giờ đầu-cuối ca, giờ hoạt động, giờ lũy kế", cn: "CN 3.8",
     forms: [{ kind: "dp", label: "Biểu mẫu", spec: "2.3" }],
-    source: `${DIEU_PHOI} Giờ hoạt động, giờ sửa chữa, km chạy theo xe từ báo cáo ca; giờ đầu / cuối ca theo danh mục Ca.`,
-    missing: "Giờ lũy kế đồng hồ máy chưa đưa vào biểu này.",
+    source: `${DIEU_PHOI} Giờ lũy kế (số đồng hồ) theo báo cáo ca; giờ hoạt động = hiệu hai lần ghi liên tiếp; giờ sửa chữa, km chạy theo xe; giờ đầu / cuối ca theo danh mục Ca.`,
+    missing: "Lần ghi đầu tiên của mỗi thiết bị trong khoảng đang xem chưa có giờ hoạt động (thiếu số đồng hồ trước đó).",
   },
   {
     code: "2.4", name: "Báo cáo tiêu hao nhiên liệu so với định mức", group: GROUP_II,
