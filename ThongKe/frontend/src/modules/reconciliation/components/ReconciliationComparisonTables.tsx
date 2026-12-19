@@ -29,6 +29,9 @@ import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { computeCommonSpans } from "../columns/reconSpans";
 import { groupMatchedIds } from "../columns/reconGroupMatch";
 import { pairMatched } from "../columns/reconResult";
+import { mismatchedCols } from "../columns/reconCellDiff";
+
+const NO_DIFF: ReadonlySet<string> = new Set();
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { codeOptions, resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
@@ -617,21 +620,22 @@ const ReconciliationComparisonTablesInner: React.FC<
                 //           để đối chiếu nên chưa tính là "chờ Thống kê").
                 const isRevisionRequested =
                   item.reconciliationStatus === "REVISION_REQUESTED";
-                const isAwaitingReapproval =
-                  item.reconciliationStatus === "AWAITING_REAPPROVAL" ||
-                  (item.reconciliationStatus === "PENDING" &&
-                    item.status === "BOTH");
 
                 let rowBg = "";
                 if (isSelected) {
                   rowBg = "bg-blue-100/80 hover:bg-blue-100 dark:bg-blue-900/50 dark:hover:bg-blue-900/60";
                 } else if (isRevisionRequested) {
                   rowBg = "bg-red-100 hover:bg-red-200/80 dark:bg-red-950/40 dark:hover:bg-red-900/50";
-                } else if (isAwaitingReapproval) {
-                  rowBg = "bg-amber-100 hover:bg-amber-200/80 dark:bg-amber-950/40 dark:hover:bg-amber-900/50";
                 } else {
+                  // 2026-12-19 (chủ dự án: "tô vàng đúng ô lệch dữ liệu thôi, không tô cả dòng"): dòng chờ Thống kê KHÔNG còn tô vàng
+                  // cả dòng — chỉ tô các Ô lệch (xem `diffCols` bên dưới).
                   rowBg = "hover:bg-gray-50/70 dark:hover:bg-gray-800/40";
                 }
+                // Ô lệch giữa hai bên (chỉ dòng chưa duyệt, không khớp tổng nhóm, máy chủ báo chưa khớp)
+                const diffCols =
+                  item.reconciliationStatus !== "APPROVED" && !isMatched(item) && !groupMatched.has(item.id)
+                    ? mismatchedCols(item)
+                    : NO_DIFF;
 
                 return (
                   <TableRow
@@ -664,8 +668,6 @@ const ReconciliationComparisonTablesInner: React.FC<
                         cellBg = "bg-blue-100/80 dark:bg-blue-900/50";
                       } else if (isRevisionRequested) {
                         cellBg = "bg-red-100 dark:bg-red-950/40";
-                      } else if (isAwaitingReapproval) {
-                        cellBg = "bg-amber-100 dark:bg-amber-950/40";
                       } else if (isGroupTransport) {
                         cellBg = "bg-emerald-50/50 dark:bg-emerald-950/25";
                       } else if (isGroupMining) {
@@ -675,19 +677,15 @@ const ReconciliationComparisonTablesInner: React.FC<
                       // Vạch màu đầu dòng: đặt ở Ô ĐẦU TIÊN chứ không phải trên
                       // <tr> — border của <tr> không được render (đo thật:
                       // border-left-width = 0px), nên vạch cũ vô hình.
-                      const stripe = isFirstCell
-                        ? isRevisionRequested
-                          ? "border-l-4 border-l-red-500 dark:border-l-red-400"
-                          : isAwaitingReapproval
-                            ? "border-l-4 border-l-amber-500 dark:border-l-amber-400"
-                            : ""
-                        : "";
+                      const stripe = isFirstCell && isRevisionRequested ? "border-l-4 border-l-red-500 dark:border-l-red-400" : "";
+                      // ô lệch: nền vàng đậm hơn nền nhóm, thắng cả màu trạng thái
+                      if (diffCols.has(colId)) cellBg = "bg-amber-200 font-semibold text-amber-950 dark:bg-amber-800/60 dark:text-amber-50";
 
                       return (
                         <TableCell
                           key={cell.id}
                           data-zone={zoneOf(cell.column.parent?.id ?? cell.column.id)}
-                          data-status={isSelected ? "selected" : isRevisionRequested ? "revision" : isAwaitingReapproval ? "reapproval" : undefined}
+                          data-status={diffCols.has(colId) ? "diff" : isSelected ? "selected" : isRevisionRequested ? "revision" : undefined}
                           data-col={colId}
                           rowSpan={rowSpan && rowSpan > 1 ? rowSpan : undefined}
                           className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden ${

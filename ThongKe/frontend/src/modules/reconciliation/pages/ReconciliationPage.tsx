@@ -306,13 +306,19 @@ export const ReconciliationPage: React.FC = () => {
     [displayItems, colFilters, groupMatched],
   );
 
-  const totalAllCount = baseFilteredItems.length;
+  // 3 thẻ đếm theo ĐÚNG dữ liệu bảng bên dưới (2026-12-19, chủ dự án: "phải hiện theo dữ liệu hiển thị bên dưới, lọc xong thì số liệu
+  // hiển thị tương ứng"): áp thêm bộ lọc ⋮ theo cột lên tập trước thẻ (không phụ thuộc thẻ đang chọn → vẫn thấy cả 2 con số khớp/chưa khớp).
+  const kpiItems = useMemo(
+    () => (Object.keys(colFilters).length ? applyReconFilters(baseFilteredItems, colFilters, undefined, groupMatchedIds(baseFilteredItems)) : baseFilteredItems),
+    [baseFilteredItems, colFilters],
+  );
+  const totalAllCount = kpiItems.length;
 
   const matchedCount = useMemo(() => {
-    return baseFilteredItems.filter(isKhop).length;
-  }, [baseFilteredItems]);
+    return kpiItems.filter(isKhop).length;
+  }, [kpiItems]);
 
-  const totalRows = baseFilteredItems.length;
+  const totalRows = kpiItems.length;
   const matchedPct =
     totalRows > 0 ? Math.round((matchedCount / totalRows) * 100) : 0;
   const mismatchCount = totalRows - matchedCount;
