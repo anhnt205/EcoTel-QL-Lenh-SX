@@ -3,7 +3,7 @@ import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from "react
 import { useNavigate, useParams } from "react-router-dom";
 import { ROUTES } from "@/constants/routes";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
-import { KHOAN_CONFIG } from "@/modules/deptentry/entryConfigs";
+import { KHOAN_CONFIG, THE_KHO_CONFIG } from "@/modules/deptentry/entryConfigs";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, type StatEmbed, type StatForm, type StatReport } from "./statReports";
 import LegacyLinks from "./LegacyLinks";
@@ -14,6 +14,7 @@ const KhoanView = lazy(() => import("@/modules/deptentry/SheetProductionView").t
 const CoKhiView = lazy(() => import("@/modules/deptentry/CoKhiProductionView").then((m) => ({ default: m.CoKhiProductionView })));
 const QuickProductionView = lazy(() => import("@/modules/dataentry/quickproduction/QuickProductionView"));
 const ReconciliationPage = lazy(() => import("@/modules/reconciliation/pages/ReconciliationPage").then((m) => ({ default: m.ReconciliationPage })));
+const TheKhoPage = lazy(() => import("@/modules/deptentry/TheKhoPage"));
 const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlementPage"));
 
 const fold = (s: string | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
@@ -24,6 +25,7 @@ function Embedded({ which }: { which: StatEmbed }) {
   if (which === "coKhi") return <CoKhiView />;
   if (which === "sangTuyen") return <QuickProductionView side="sangTuyen" />;
   if (which === "doiChieu") return <ReconciliationPage />;
+  if (which === "theKho") return <TheKhoPage config={THE_KHO_CONFIG} />;
   return <FuelSettlementPage />;
 }
 
@@ -231,7 +233,7 @@ export default function StatReportWorkspace() {
                   <FileText className="h-8 w-8" />
                 </span>
                 <div className="mt-2 text-base font-semibold text-slate-700">Chọn một báo cáo từ danh sách</div>
-                <div className="text-sm text-slate-400">13 biểu mẫu theo Bảng 5, Phụ lục hợp đồng 9197/HĐ-TCS-KH và các biểu báo cáo của Phòng Kế toán.</div>
+                <div className="text-sm text-slate-400">13 biểu mẫu theo Bảng 5, Phụ lục hợp đồng 9197/HĐ-TCS-KH và các biểu gửi Phòng Kế toán (công trường, phân xưởng; tổng hợp của Tổ thống kê).</div>
               </div>
             </div>
           )}

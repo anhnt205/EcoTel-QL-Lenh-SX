@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
-import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
@@ -55,6 +55,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   const hiddenRows = useMemo(() => new Set(model.hiddenRows), [model]);
   const cols = useMemo(() => Array.from({ length: model.cols }, (_, i) => i + 1).filter((c) => !hiddenCols.has(c)), [model, hiddenCols]);
   const rowsList = useMemo(() => Array.from({ length: model.rows }, (_, i) => i + 1).filter((r) => !hiddenRows.has(r)), [model, hiddenRows]);
+  // ô gộp chỉ đếm cột / dòng đang hiện (mẫu gộp cả cột ẩn thì trước đây tiêu đề lấn sang phải, bảng vỡ cột)
+  const layout = useMemo(() => visibleMerges(model, hiddenCols, hiddenRows), [model, hiddenCols, hiddenRows]);
 
   const editRef = useRef(edit);
   editRef.current = edit;
@@ -119,23 +121,27 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
         <tbody>
           {rowsList.map((r) => (
             <tr key={r} style={{ height: model.heights[r] ? Math.round(model.heights[r] * 1.34) : 20 }}>
-              {cols.map((c) => {
-                const i = r * 4096 + c;
-                if (prepared.covered.has(i)) return null;
-                const rec = prepared.tpl.get(i);
-                const sp = prepared.span.get(i);
-                const raw = rawOf(prepared, overrides, r, c, year, month);
-                const isInput = r >= model.dataStart && c > 1 && (raw.kind !== "formula" || raw.user);
-                const editing = edit && edit.r === r && edit.c === c;
-                const v = get(r, c);
+              {cols.map((vc) => {
+                const i = r * 4096 + vc;
+                if (layout.covered.has(i)) return null;
+                const sp = layout.at.get(i);
+                // ô gộp có ô gốc ở cột / dòng ẩn: vẽ ở ô hiện đầu tiên, nội dung + kiểu lấy theo ô gốc
+                const src = sp ? sp[2] : i;
+                const c = src % 4096;
+                const rr = Math.floor(src / 4096);
+                const rec = prepared.tpl.get(src);
+                const raw = rawOf(prepared, overrides, rr, c, year, month);
+                const isInput = rr >= model.dataStart && c > 1 && (raw.kind !== "formula" || raw.user);
+                const editing = edit && edit.r === rr && edit.c === c;
+                const v = get(rr, c);
                 const css = cellCss(model, rec?.[2] ?? 0);
                 // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu)
-                if (box && r >= box.top && r <= box.bottom && c >= box.left && c <= box.right) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
+                if (box && rr >= box.top && rr <= box.bottom && c >= box.left && c <= box.right) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
                 // ngoài khung bảng KHÔNG có đường kẻ nào (đầu / cuối trang): bỏ viền thừa của file gốc
                 else if (box) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = GRID;
-                const active = activeCell?.r === r && activeCell?.c === c;
+                const active = activeCell?.r === rr && activeCell?.c === c;
                 if (typeof v === "number" && !css.textAlign) css.textAlign = "right";
-                const auto = boundKeys?.has(keyOf(r, c)) ?? false;
+                const auto = boundKeys?.has(keyOf(rr, c)) ?? false;
                 if (active && !editing) { css.background = "#e0f2fe"; css.outline = "2px solid #38bdf8"; }
                 // chữ dài tràn sang ô trống bên phải như Excel (chỉ khi các ô kế tiếp đều trống)
                 if (typeof v === "string" && !editing && css.whiteSpace === "nowrap" && (!css.textAlign || css.textAlign === "left")) {
@@ -144,18 +150,18 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                   for (let k = 1; k <= 6 && free; k++) {
                     const j = c + wide + k;
                     if (j > model.cols) break;
-                    free = !prepared.covered.has(r * 4096 + j) && rawOf(prepared, overrides, r, j, year, month).kind === "empty";
+                    free = !layout.covered.has(rr * 4096 + j) && rawOf(prepared, overrides, rr, j, year, month).kind === "empty";
                   }
                   if (free) css.overflow = "visible";
                 }
                 return (
-                  <td key={c} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(r, c)} data-r={r} data-c={c}>
+                  <td key={vc} rowSpan={sp?.[0]} colSpan={sp?.[1]} style={css} className={isInput && !readOnly && !active ? "cursor-text hover:bg-blue-50" : undefined} title={auto ? "Số tự động từ kết quả tính sản lượng — gõ để ghi đè" : undefined} onClick={() => !editing && startEdit(rr, c)} data-r={rr} data-c={c}>
                     {editing ? (
                       <input
                         autoFocus
                         value={edit.draft}
                         onChange={(e) => setEdit({ ...edit, draft: e.target.value })}
-                        onBlur={() => editRef.current?.r === r && editRef.current.c === c && commit()}
+                        onBlur={() => editRef.current?.r === rr && editRef.current.c === c && commit()}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") { e.preventDefault(); commit("down"); }
                           else if (e.key === "Tab") { e.preventDefault(); commit("right"); }

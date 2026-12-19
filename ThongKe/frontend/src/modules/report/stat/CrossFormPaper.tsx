@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Download, Maximize2, Minimize2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
 import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
@@ -88,11 +88,12 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     }
   for (const row of table.rows) {
     const r = ws.addRow([row.no, row.label, ...row.cells.map((v, j) => (v === null || v === 0 ? null : Number(v.toFixed(table.columns[j].scale))))]);
-    r.eachCell({ includeEmpty: true }, (cell, c) => {
-      if (c > n) return;
+    // kẻ khung đủ n ô: eachCell bỏ qua các ô trống ở cuối dòng nên trước đây mất đường kẻ / cột trống bên phải
+    for (let c = 1; c <= n; c++) {
+      const cell = r.getCell(c);
       cell.border = border;
       if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.0##" : "#,##0";
-    });
+    }
     if (row.kind !== "row") r.font = { bold: true };
   }
   ws.addRow([]);
@@ -146,6 +147,19 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
   const periodLine = shift ? `${period} — Ca ${shift}` : period;
   const lastDay = new Date(year, month, 0).getDate();
   const width = Math.max(760, 260 + table.columns.length * 84);
+  // bảng rộng hơn khung: cho thu nhỏ vừa khung để không phải kéo ngang mới thấy các cột bên phải
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxW, setBoxW] = useState(0);
+  const [fit, setFit] = useState(false);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const tooWide = boxW > 0 && width > boxW - 32;
+  const zoom = fit && tooWide ? Math.max(0.3, (boxW - 32) / width) : 1;
 
   return (
     <div>
@@ -180,18 +194,23 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
             {(shifts.data ?? []).filter(Boolean).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
+        {tooWide && (
+          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setFit((f) => !f)} title="Thu nhỏ cả tờ biểu cho vừa khung, thấy đủ các cột">
+            {fit ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {fit ? "Cỡ thật" : "Vừa khung"}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
-          className="ml-auto"
+          className={tooWide ? "" : "ml-auto"}
           disabled={!table.rows.length}
           onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`)}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
       </div>
-      <div className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, fontFamily: "'Times New Roman', serif" }}>
+      <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
+        <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
           {rows.isLoading ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>

@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCross, crossDims, CROSS_SPECS, headerRows, toLines, type CrossSpec } from "../src/modules/report/stat/crossForm";
 import { KT_SPECS } from "../src/modules/report/stat/ktForms";
-import { GROUP_III, KT_REPORTS } from "../src/modules/report/stat/ktReports";
+import { GROUP_III, GROUP_IV, KT_OLD_SLUGS, KT_REPORTS } from "../src/modules/report/stat/ktReports";
 import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, STAT_REPORTS } from "../src/modules/report/stat/statReports";
 
 const backend = resolve(__dirname, "../../backend/src/main");
@@ -18,14 +18,21 @@ const specOf = (id: string): CrossSpec => CROSS_SPECS[id] ?? KT_SPECS[id];
 /** dòng máy chủ giả: keys theo crossDims(spec), values theo spec.measures */
 const raw = (keys: string[], values: number[]) => ({ keys, values });
 
-describe("Thư mục III — biểu phòng Kế toán", () => {
-  it("19 biểu 3.1…3.19, URL KT-3.x; 13 biểu Bảng 5 giữ nguyên", () => {
-    expect(KT_REPORTS.map((r) => r.code)).toEqual(Array.from({ length: 19 }, (_, i) => `3.${i + 1}`));
-    expect(KT_REPORTS.every((r) => r.group === GROUP_III)).toBe(true);
+describe("Thư mục III / IV — biểu gửi Phòng Kế toán", () => {
+  it("III = Biểu 1A…9 (3.1…3.10), IV = Biểu số 1…20 (4.1…4.14); 13 biểu Bảng 5 giữ nguyên; link cũ KT-3.x vẫn mở đúng biểu", () => {
+    const g3 = KT_REPORTS.filter((r) => r.group === GROUP_III);
+    const g4 = KT_REPORTS.filter((r) => r.group === GROUP_IV);
+    expect(g3.map((r) => r.code)).toEqual(Array.from({ length: 10 }, (_, i) => `3.${i + 1}`));
+    expect(g4.map((r) => r.code)).toEqual(Array.from({ length: 14 }, (_, i) => `4.${i + 1}`));
+    expect(g3.length + g4.length).toBe(KT_REPORTS.length);
+    expect(g3.map((r) => slugOf(r))).toEqual(["KT-1A", "KT-1B", "KT-2A", "KT-3A", "KT-4A", "KT-5A", "KT-6A", "KT-7B", "KT-8", "KT-9"]);
+    expect(new Set(KT_REPORTS.map(slugOf)).size).toBe(KT_REPORTS.length);
     expect(STAT_REPORTS).toHaveLength(13);
-    expect(ALL_STAT_REPORTS).toHaveLength(32);
-    expect(slugOf(KT_REPORTS[0])).toBe("KT-3.1");
-    expect(statBySlug("kt-3.10")?.name).toMatch(/Tổng hợp đất theo ngày/);
+    expect(ALL_STAT_REPORTS).toHaveLength(13 + 24);
+    expect(statBySlug("kt-b20")?.name).toMatch(/Tổng hợp đất theo ngày/);
+    expect(statBySlug("KT-3.10")?.name).toMatch(/Tổng hợp đất theo ngày/);
+    for (const [old, now] of Object.entries(KT_OLD_SLUGS)) expect(statBySlug(old), old).toBe(statBySlug(now));
+    expect(Object.values(KT_OLD_SLUGS).every((s) => statBySlug(s))).toBe(true);
     expect(statBySlug("HD9197-1.4")?.code).toBe("1.4");
     expect(KT_REPORTS.filter((r) => !hasData(r))).toEqual([]);
   });
@@ -123,5 +130,68 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
   it("biểu cũ không đổi: 02A vẫn cùng trường gửi máy chủ", () => {
     expect(crossDims(CROSS_SPECS["02A"])).toEqual(["excavator", "class", "product"]);
     expect(crossDims(CROSS_SPECS["04B"])).toEqual(["vehicleType", "vehicle", "class", "product"]);
+  });
+});
+
+describe("Biểu 4A theo chủng loại hàng, 5A/6A, 7B, 9", () => {
+  it("Biểu 9: chỉ giữ chủng loại hàng làm đường; CĐBQ = Tkm ÷ tấn", () => {
+    const s = KT_SPECS["KT-9"];
+    expect(crossDims(s)).toEqual(["cargoType", "excavator", "vehicleType"]);
+    // values: totalM3, totalTon, totalTkm
+    const { lines } = toLines(s, [
+      raw(["Đất nổ mìn công nghệ (làm đường)", "P14", "CAT777E_C"], [37, 96, 126]),
+      raw(["Đất thải công nghệ (làm đường)", "P14", "CAT773E_C"], [22, 57, 23]),
+      raw(["Đất nổ mìn", "P14", "CAT777E_C"], [1000, 2600, 9000]),
+    ]);
+    expect(lines).toHaveLength(2);
+    const t = buildCross(s, lines);
+    const total = t.rows.at(-1)!;
+    const h = t.columns.map((c) => `${c.h1}|${c.h3}`);
+    expect(total.cells[h.indexOf("TỔNG|M3")]).toBe(59);
+    expect(total.cells[h.indexOf("TỔNG|CĐBQ")]).toBeCloseTo(149 / 153, 6);
+  });
+
+  it("7B: dòng = ngày; m3 chỉ đất, tấn chỉ than; số trắc địa ở cột cuối", () => {
+    const s = KT_SPECS["KT-7B"];
+    expect(crossDims(s)).toEqual(["day", "class", "excavator"]);
+    // values: tripCount, totalM3, totalTon, surveyM3, surveyTon
+    const { lines } = toLines(s, [raw(["1", "Đất", "PC750"], [10, 100, 260, 98, 255]), raw(["2", "Than", "PC750"], [3, 20, 30, 19, 29])]);
+    const t = buildCross(s, lines);
+    const h = t.columns.map((c) => `${c.h1}|${c.h3}`);
+    const tot = t.rows.at(-1)!.cells;
+    expect([tot[h.indexOf("Tổng|Chuyến")], tot[h.indexOf("Tổng|m3 (đất)")], tot[h.indexOf("Tổng|tấn (than)")]]).toEqual([13, 100, 30]);
+    expect([tot[h.indexOf("Số TĐ|m3 (đất)")], tot[h.indexOf("Số TĐ|tấn (than)")]]).toEqual([98, 29]);
+    expect(t.rows.map((r) => r.label)).toEqual(["1", "2", "Tổng cộng"]);
+  });
+
+  it("4A chi tiết: mỗi chủng loại hàng một cặp cột, đất trước than", () => {
+    const s = KT_SPECS["KT-04A-CT"];
+    const { lines } = toLines(s, [
+      raw(["CAT777E_C", "964", "Đất", "Đất thải"], [2064, 5000, 16945]),
+      raw(["CAT777E_C", "964", "Đất", "Đất nổ mìn"], [7849, 20000, 85804]),
+      raw(["CAT777E_C", "964", "Than", "Than vỉa nguyên khai"], [0, 300, 900]),
+    ]);
+    const t = buildCross(s, lines);
+    expect([...new Set(t.columns.map((c) => c.h2))].slice(0, 4)).toEqual(["Đất nổ mìn", "Đất thải", "Tổng đất", "Than vỉa nguyên khai"]);
+  });
+
+  it("5A / 6A theo chủng loại hàng: chỉ Đất / chỉ Than, dòng tổng ở trên cùng", () => {
+    expect(KT_SPECS["KT-5A-CT"].fixedFilters).toEqual({ class: ["Đất"] });
+    expect(KT_SPECS["KT-6A-CT"].fixedFilters).toEqual({ class: ["Than"] });
+    expect(KT_SPECS["KT-5A-CT"].groupDim).toBe("cargoType");
+  });
+
+  it("tiêu đề mọi biểu kín ô: mỗi tầng phủ đủ số cột (không mất cột khi gộp ô)", () => {
+    for (const s of [...Object.values(KT_SPECS), ...Object.values(CROSS_SPECS)]) {
+      const dims = crossDims(s);
+      const keys = (i: number) => dims.map((d) => (d === "class" ? (i % 2 ? "Than" : "Đất") : `${d}${i % 3}`));
+      const { lines } = toLines({ ...s, keep: undefined }, Array.from({ length: 6 }, (_, i) => raw(keys(i), s.measures.map(() => i + 1))));
+      const t = buildCross(s, lines);
+      const heads = headerRows(t.columns);
+      const filled = [0, 0, 0];
+      heads.forEach((row, ri) => row.forEach((c) => { for (let k = 0; k < c.rowSpan; k++) filled[ri + k] += c.colSpan; }));
+      expect(filled, s.id).toEqual([t.columns.length, t.columns.length, t.columns.length]);
+      for (const r of t.rows) expect(r.cells, `${s.id} ${r.label}`).toHaveLength(t.columns.length);
+    }
   });
 });

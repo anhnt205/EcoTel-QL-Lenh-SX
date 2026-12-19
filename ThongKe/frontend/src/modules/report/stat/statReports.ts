@@ -7,9 +7,10 @@
  *  - "dp":       số liệu phần Lệnh, đọc thẳng API chỉ-đọc của Điều phối (dpReports.ts, DpPaper.tsx);
  *  - "template": số liệu chưa có ở đâu cả (mẫu 06B xe phục vụ) — chỉ khung biểu mẫu, KHÔNG có số.
  */
-import { KT_REPORTS } from "./ktReports";
+import { KT_OLD_SLUGS, KT_REPORTS } from "./ktReports";
+import { TEMPLATE_06B } from "./statTemplates";
 
-export type StatEmbed ="khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu";
+export type StatEmbed = "khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu" | "theKho";
 
 export type StatForm =
   | { kind: "cross"; label: string; spec: string }
@@ -41,7 +42,7 @@ export interface StatReport {
   caption?: string;
 }
 
-export const GROUP_I = "I. Biểu mẫu báo cáo của Phòng Điều khiển sản xuất (P.ĐKSX)";
+export const GROUP_I ="I. Biểu mẫu báo cáo của Phòng Điều khiển sản xuất (P.ĐKSX)";
 export const GROUP_II = "II. Biểu mẫu báo cáo của công trường, phân xưởng";
 const DIEU_PHOI = "Phần mềm Điều phối (Lệnh sản xuất), đọc trực tiếp qua API chỉ-đọc /api/contract-reports.";
 
@@ -115,12 +116,7 @@ export const STAT_REPORTS: StatReport[] = [
     forms: [
       { kind: "cross", label: "Mẫu 5a — sản lượng đất", spec: "5A" },
       { kind: "cross", label: "Mẫu 6a — sản lượng than", spec: "6A" },
-      {
-        kind: "template", label: "Mẫu 06B-PXVT (xe phục vụ)", formCode: "Mẫu 06B-PXVT-KT", title: "BÁO CÁO SẢN LƯỢNG THÁNG",
-        columns: ["TT", "Loại xe hoạt động", "Ca xe thực hiện", "Km phục vụ", "Km khác", "Km nước (tưới đường, cấp nước khoan, cấp nước ăn…)", "Giờ bơm", "Km cứu thương", "Km kéo", "Giờ cẩu", "Giờ xe Merlo", "Ghi chú"],
-        fixedRows: ["Xe phục vụ", "Xe Hyundai nước ăn (mới)", "Xe Kamaz nước khoan", "Xe Hyundai tưới đường", "Xe CAT + HD (cũ)", "Xe CAT 03 (mới)", "Xe cẩu", "Xe Merlo", "Xe kéo"],
-        signers: ["Phòng ĐKSX", "Phòng Kế toán", "Phòng CV", "Quản đốc", "Người lập biểu"],
-      },
+      TEMPLATE_06B,
     ],
     source: "5a / 6a: kết quả tính sản lượng (số thống kê) theo PXVT, sản phẩm nghiệm thu, máy xúc, chủng loại xe.",
     missing: "Mẫu 06B (ca xe, km, giờ bơm / cẩu / Merlo của xe phục vụ PXVT6) chưa có số trong Thống kê. Mét khoan xem ở biểu 1.5, nhiên liệu đã cấp xem ở biểu 2.4.",
@@ -152,7 +148,10 @@ export const STAT_REPORTS: StatReport[] = [
 export const slugOf = (r: StatReport) => r.slug ?? `HD9197-${r.code}`;
 /** Cả cây Báo cáo thống kê: 13 biểu Bảng 5 (I, II) + biểu phòng Kế toán (III, ktReports.ts) */
 export const ALL_STAT_REPORTS: StatReport[] = [...STAT_REPORTS, ...KT_REPORTS];
-export const statBySlug = (slug: string | undefined): StatReport | undefined =>
-  ALL_STAT_REPORTS.find((r) => slugOf(r).toUpperCase() === (slug ?? "").trim().toUpperCase());
+export const statBySlug = (slug: string | undefined): StatReport | undefined => {
+  const s = (slug ?? "").trim().toUpperCase();
+  const key = KT_OLD_SLUGS[s] ?? s;
+  return ALL_STAT_REPORTS.find((r) => slugOf(r).toUpperCase() === key.toUpperCase());
+};
 /** Có ít nhất một biểu có số liệu thật */
 export const hasData = (r: StatReport) => r.forms.some((f) => f.kind !== "template");

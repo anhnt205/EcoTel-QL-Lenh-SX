@@ -102,6 +102,28 @@ export function prepare(model: SheetModel): Prepared {
   return { model, tpl, span, covered };
 }
 
+/**
+ * Ô gộp khi CÓ cột / dòng ẩn (2026-12-19, chủ dự án gửi ảnh biểu NTNL STTT: "thiết kế bảng bị vỡ"): mẫu gốc gộp cả cột ẩn (vd "SẢN LƯỢNG"
+ * gộp cột 4–10 mà cột 6, 7 ẩn) — trước đây colSpan vẫn = 7 trong khi bảng chỉ vẽ 5 cột, ô tiêu đề lấn sang phải và cả hàng lệch cột. Ở đây
+ * độ gộp chỉ đếm cột / dòng ĐANG HIỆN; ô gộp có ô gốc nằm ở cột / dòng ẩn thì vẽ ở ô hiện đầu tiên của vùng (lấy chữ + kiểu của ô gốc).
+ * Trả: ô vẽ → [số dòng gộp, số cột gộp, mã ô gốc]; các ô còn lại trong vùng gộp → covered (không vẽ).
+ */
+export function visibleMerges(model: SheetModel, hiddenCols: ReadonlySet<number>, hiddenRows: ReadonlySet<number>): { at: Map<number, [number, number, number]>; covered: Set<number> } {
+  const at = new Map<number, [number, number, number]>();
+  const covered = new Set<number>();
+  for (const [r1, c1, r2, c2] of model.merges) {
+    const rs: number[] = [];
+    const cs: number[] = [];
+    for (let r = r1; r <= r2; r++) if (!hiddenRows.has(r)) rs.push(r);
+    for (let c = c1; c <= c2; c++) if (!hiddenCols.has(c)) cs.push(c);
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) covered.add(id(r, c));
+    if (!rs.length || !cs.length) continue; // cả vùng gộp đang ẩn
+    covered.delete(id(rs[0], cs[0]));
+    at.set(id(rs[0], cs[0]), [rs.length, cs.length, id(r1, c1)]);
+  }
+  return { at, covered };
+}
+
 export type Raw = { kind: "empty" } | { kind: "text"; text: string } | { kind: "num"; num: number } | { kind: "formula"; text: string; user: boolean };
 
 /** "1.234,5" / "1234.5" / "12,5" → số; không phải số → null */

@@ -349,6 +349,132 @@ function b20Spec(withPa: boolean): CrossSpec {
   };
 }
 
+/** Biểu 4A (trang chi tiết) — từng xe theo CHỦNG LOẠI HÀNG (đất nổ mìn, đất thải, bùn, đất ướt, đá sàng…): M3 / Tấn, Tkm; tổng đất, tổng Tkm, CĐBQ. */
+const SPEC_04A_CT: CrossSpec = {
+  id: "KT-04A-CT",
+  formCode: "Phụ lục 01: Mẫu 04A-PXVT-KT",
+  title: "TỔNG HỢP NGHIỆM THU SẢN LƯỢNG THEO CHỦNG LOẠI HÀNG (SỐ THỐNG KÊ)",
+  rowLabel: "Số xe",
+  groupDim: "vehicleType",
+  rowDim: "vehicle",
+  splitClass: true,
+  colDim: "cargoType",
+  measures: ["totalM3", "totalTon", "totalTkm"],
+  labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
+  unitDim: "vehicleUnitCode",
+  unitLabel: "PXVT",
+  columns: (cols) => {
+    const out: CrossColumn[] = [];
+    for (const c of cols.filter((x) => x.cls === "Đất")) {
+      const pick = (l: CrossLine) => isEarth(l) && l.col === c.col;
+      out.push(col("ĐẤT ĐÁ", c.col || "(trống)", "M3", pick, "totalM3", 1), col("ĐẤT ĐÁ", c.col || "(trống)", "Tkm", pick, "totalTkm", 0));
+    }
+    out.push(col("ĐẤT ĐÁ", "Tổng đất", "M3", isEarth, "totalM3", 1), col("ĐẤT ĐÁ", "Tổng đất", "Tkm", isEarth, "totalTkm", 0));
+    for (const c of cols.filter((x) => x.cls === "Than")) {
+      const pick = (l: CrossLine) => isCoal(l) && l.col === c.col;
+      out.push(col("THAN", c.col || "(trống)", "Tấn", pick, "totalTon", 1), col("THAN", c.col || "(trống)", "Tkm", pick, "totalTkm", 0));
+    }
+    out.push(col("Tổng Tkm", "", "", () => true, "totalTkm", 0), col("Cung độ BQ (km)", "", "", () => true, ["totalTkm", "totalTon"], 2));
+    return out;
+  },
+  footnote: "Mỗi cột là một chủng loại hàng có chuyến đã duyệt trong kỳ. Cung độ BQ = Tkm ÷ tấn.",
+  signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
+};
+
+/** Biểu 5A / 6A theo CHỦNG LOẠI HÀNG: nhóm = chủng loại hàng, dòng = máy xúc; cột = chủng loại xe × (Chuyến, m3 | Tấn, Tkm) + Tổng. */
+function pxvtCargoSpec(coal: boolean): CrossSpec {
+  const vol = coal ? "totalTon" : "totalM3";
+  const volLabel = coal ? "Tấn" : "m3";
+  return {
+    id: coal ? "KT-6A-CT" : "KT-5A-CT",
+    formCode: coal ? "Biểu 6A (Mẫu 6a)" : "Biểu 5A (Mẫu 5a)",
+    title: coal ? "BÁO CÁO SẢN LƯỢNG THAN - SỐ THỐNG KÊ" : "BÁO CÁO SẢN LƯỢNG ĐẤT - SỐ THỐNG KÊ",
+    rowLabel: "Máy xúc",
+    groupDim: "cargoType",
+    rowDim: "excavator",
+    colDim: "vehicleType",
+    measures: ["tripCount", vol, "totalTkm"],
+    fixedFilters: { class: [coal ? "Than" : "Đất"] },
+    unitDim: "vehicleUnitCode",
+    unitLabel: "PXVT",
+    totalFirst: true,
+    columns: (cols) => {
+      const types = [...new Set(cols.map((c) => c.col))];
+      const block = (h1: string, pick: (l: CrossLine) => boolean) => [
+        col(h1, "", "Chuyến", pick, "tripCount", 0),
+        col(h1, "", volLabel, pick, vol, 1),
+        col(h1, "", "Tkm", pick, "totalTkm", 0),
+      ];
+      return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG", () => true)];
+    },
+    footnote: "Nhóm dòng theo chủng loại hàng (bản theo sản phẩm nghiệm thu là biểu bên cạnh).",
+    signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
+  };
+}
+
+/** Biểu 7B (Mẫu 07B-CKCĐ-KT) — tổng hợp khối lượng xúc đất tháng: dòng = ngày; cột = từng máy xúc × (Chuyến, m3 đất, tấn than), Tổng, số trắc địa. */
+const SPEC_7B: CrossSpec = {
+  id: "KT-7B",
+  formCode: "MẪU 07B-CKCĐ-KT",
+  title: "BIỂU TỔNG HỢP KHỐI LƯỢNG XÚC ĐẤT",
+  rowLabel: "Ngày",
+  rowDim: "day",
+  splitClass: true,
+  colDim: "excavator",
+  measures: ["tripCount", "totalM3", "totalTon", "surveyM3", "surveyTon"],
+  unitDim: "excavatorUnitCode",
+  unitLabel: "Đơn vị xúc",
+  columns: (cols) => {
+    const machines = [...new Set(cols.map((c) => c.col))];
+    const block = (h1: string, pick: (l: CrossLine) => boolean) => [
+      col(h1, "", "Chuyến", pick, "tripCount", 0),
+      col(h1, "", "m3 (đất)", (l) => pick(l) && isEarth(l), "totalM3", 1),
+      col(h1, "", "tấn (than)", (l) => pick(l) && isCoal(l), "totalTon", 1),
+    ];
+    return [
+      ...machines.flatMap((m) => block(m ? `Máy xúc ${m}` : "(trống)", (l) => l.col === m)),
+      ...block("Tổng", () => true),
+      col("Số TĐ", "", "m3 (đất)", isEarth, "surveyM3", 1),
+      col("Số TĐ", "", "tấn (than)", isCoal, "surveyTon", 1),
+    ];
+  },
+  footnote: "Chọn đơn vị xúc CKCĐ ở đầu trang. Số TĐ = số trắc địa của kết quả tính sản lượng (mẫu giấy ghi ở dòng cuối, ở đây là cột cuối).",
+  signers: ["Người lập biểu", "Quản đốc"],
+};
+
+/** Chủng loại hàng làm đường: tên có chữ "làm đường" (Đất nổ mìn / Đất thải / Đất đá trôi công nghệ (làm đường)…). */
+export const isRoadLine = (l: CrossLine) => foldVi(l.group).includes("lam duong");
+
+/** Biểu 9 — Báo cáo sản lượng đất làm đường (số thống kê): nhóm = chủng loại hàng làm đường, dòng = máy xúc; cột = chủng loại xe × (CĐBQ, M3, Tkm), tổng. */
+const SPEC_9: CrossSpec = {
+  id: "KT-9",
+  formCode: "Biểu 9",
+  title: "BÁO CÁO SẢN LƯỢNG ĐẤT LÀM ĐƯỜNG - SỐ THỐNG KÊ",
+  rowLabel: "Máy xúc",
+  groupDim: "cargoType",
+  rowDim: "excavator",
+  colDim: "vehicleType",
+  measures: ["totalM3", "totalTon", "totalTkm"],
+  fixedFilters: { class: ["Đất"] },
+  keep: isRoadLine,
+  unitDim: "vehicleUnitCode",
+  unitLabel: "PXVT",
+  columns: (cols) => {
+    const types = [...new Set(cols.map((c) => c.col))];
+    const block = (h1: string, pick: (l: CrossLine) => boolean) => [
+      col(h1, "", "CĐBQ", pick, ["totalTkm", "totalTon"], 1),
+      col(h1, "", "M3", pick, "totalM3", 1),
+      col(h1, "", "Tkm", pick, "totalTkm", 0),
+    ];
+    return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG", () => true)];
+  },
+  footnote: "Đất làm đường = chủng loại hàng có chữ \"làm đường\". CĐBQ = Tkm ÷ tấn.",
+  signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
+};
+
 export const KT_SPECS: Record<string, CrossSpec> = Object.fromEntries(
-  [SPEC_1A, SPEC_1B, SPEC_B1, SPEC_03A, SPEC_04A, SPEC_NT_PXVT, SPEC_B4, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false)].map((s) => [s.id, s]),
+  [
+    SPEC_1A, SPEC_1B, SPEC_B1, SPEC_03A, SPEC_04A, SPEC_04A_CT, pxvtCargoSpec(false), pxvtCargoSpec(true), SPEC_7B, SPEC_9,
+    SPEC_NT_PXVT, SPEC_B4, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false),
+  ].map((s) => [s.id, s]),
 );

@@ -52,6 +52,8 @@ export interface CrossSpec {
   derive?: Record<string, (l: CrossLine) => number | null>;
   /** nhãn hiển thị của nhóm / dòng (vd "1" → "Ca 1", "Dat_SX" → "Đất sản xuất") */
   labelOf?: (kind: "group" | "row", value: string) => string;
+  /** chỉ giữ các dòng đã gom thoả điều kiện (vd chủng loại hàng có chữ "làm đường") — lọc theo tên, máy chủ chỉ lọc đúng giá trị */
+  keep?: (l: CrossLine) => boolean;
   columns: (cols: { cls: string; col: string }[], lines: CrossLine[]) => CrossColumn[];
   /** dòng tổng ở trên cùng (như mẫu 5a) thay vì cuối bảng */
   totalFirst?: boolean;
@@ -98,7 +100,8 @@ export function toLines(spec: CrossSpec, raw: { keys: string[]; values: (number 
       if (spec.extraDims?.length) line.x = Object.fromEntries(spec.extraDims.map((d) => [d, l.keys[i++] ?? ""]));
       if (spec.derive) for (const [k, f] of Object.entries(spec.derive)) v[k] = f(line);
       return line;
-    });
+    })
+    .filter((l) => !spec.keep || spec.keep(l));
   return { lines, truncated };
 }
 
