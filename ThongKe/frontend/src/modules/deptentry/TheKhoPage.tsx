@@ -122,11 +122,12 @@ export default function TheKhoPage({ config }: { config: EntryConfig }) {
       toast.error(`Xóa thất bại: ${(err as { response?: { data?: { message?: string } } }).response?.data?.message ?? (err instanceof Error ? err.message : "lỗi máy chủ")}`, { id: tid });
     }
   };
-  const onExport = async () => {
-    if (!picked.length) return void toast.warning("Tick tờ thẻ cần tải xuống (mỗi tờ một sheet).");
+  const onExport = async (all = false) => {
+    const list = all ? rows : picked; // Tất cả = mọi tờ của năm đang xem (2026-12-19)
+    if (!list.length) return void toast.warning(all ? "Năm này chưa có tờ thẻ nào." : "Tick tờ thẻ cần tải xuống (mỗi tờ một sheet), hoặc chọn \"Tải xuống (Tất cả)\".");
     setBusy(true);
     try {
-      const cards = (await Promise.all(picked.map(async (r) => loadCard(await entriesOf(r))))).filter((c): c is Card => !!c);
+      const cards = (await Promise.all(list.map(async (r) => loadCard(await entriesOf(r))))).filter((c): c is Card => !!c);
       await exportTheKho(cards, `${config.filePrefix}_${year}.xlsx`);
     } catch (err) {
       toast.error(`Không tải xuống được: ${err instanceof Error ? err.message : "lỗi"}`);
@@ -190,7 +191,8 @@ export default function TheKhoPage({ config }: { config: EntryConfig }) {
       <EntryPageHeader
         title={config.title}
         icon={<FileText className="w-7 h-7" />}
-        onExport={() => void onExport()}
+        onExport={() => void onExport(false)}
+        onExportAll={() => void onExport(true)}
         hideUpload
         onAddNew={openNew}
         onEdit={onEdit}

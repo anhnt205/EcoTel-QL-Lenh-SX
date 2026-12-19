@@ -362,8 +362,10 @@ export const MiningEntryPage: React.FC = () => {
                 { label: "Tải lên báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.openUpload() },
               ]}
               exportActions={[
-                { label: "Tải xuống báo chuyến (Excel)", onClick: excel.handleExportData },
-                { label: "Tải xuống báo nhiên liệu (Excel)", onClick: () => fuelPanelRef.current?.download() },
+                { label: "Tải xuống báo chuyến (Danh sách đang chọn)", onClick: excel.handleExportData },
+                { label: "Tải xuống báo chuyến (Tất cả)", onClick: excel.handleExportAll },
+                { label: "Tải xuống báo nhiên liệu (Danh sách đang chọn)", onClick: () => fuelPanelRef.current?.download(false) },
+                { label: "Tải xuống báo nhiên liệu (Tất cả)", onClick: () => fuelPanelRef.current?.download(true) },
               ]}
               onEdit={handleEditShared}
               onDelete={handleDeleteShared}

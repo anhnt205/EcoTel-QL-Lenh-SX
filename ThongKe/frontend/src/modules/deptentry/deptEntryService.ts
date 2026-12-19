@@ -92,12 +92,26 @@ export interface ExportResult {
  * Dòng tick nằm trong bộ lọc đang xem được lấy qua `/grid` (`req`: khoảng ngày, Ca, tìm kiếm, lọc cột, sắp xếp; 1.000 dòng/trang); dòng tick
  * nhưng không còn trong bộ lọc (đổi lọc sau khi tick) được tải riêng theo mã.
  */
-export async function exportDeptExcel(baseConfig: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string, selectedIds: number[] = []): Promise<ExportResult> {
+export async function exportDeptExcel(baseConfig: EntryConfig, req: GridRequest, lookups: DeptLookups, fileName: string, selectedIds: number[] = [], all = false): Promise<ExportResult> {
   // lấy dòng trước, dựng cột sau: Cơ khí cầu đường thêm các cột giờ THÊM có trong các dòng xuất (withJobCols)
   const picked: { cells: Record<string, string> | undefined; data: Record<string, unknown> | undefined; id: number }[] = [];
   const toRow = (cells: Record<string, string> | undefined, data: Record<string, unknown> | undefined, id: number) => void picked.push({ cells, data, id });
   const want = new Set(selectedIds);
-  if (want.size > 0) {
+  if (all) {
+    // "Tải xuống (Tất cả)": mọi dòng khớp bộ lọc của bảng (đúng thứ tự bảng), duyệt từng trang 1000 dòng, tối đa EXPORT_MAX_ROWS
+    for (let page = 0; picked.length < EXPORT_MAX_ROWS; page++) {
+      const g = (await api.post(`${base(baseConfig.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;
+      if (!g?.rows?.length) break;
+      const reports = new Map((g.reports ?? []).map((r) => [r.id, r]));
+      for (const row of g.rows) {
+        const id = entryIdOfRow(row.id);
+        if (!Number.isFinite(id) || id <= 0) continue;
+        const rep = row.reportId != null ? reports.get(row.reportId) : undefined;
+        toRow(row.cells, rep?.data ?? undefined, id);
+      }
+      if (g.rows.length < EXPORT_PAGE_SIZE || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
+    }
+  } else if (want.size > 0) {
     const found = new Set<number>();
     for (let page = 0; found.size < want.size && found.size < EXPORT_MAX_ROWS; page++) {
       const g = (await api.post(`${base(baseConfig.slug)}/grid`, { ...req, page, size: EXPORT_PAGE_SIZE })).data?.data as GridPage<DeptEntry>;

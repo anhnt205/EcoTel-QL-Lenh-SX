@@ -1,5 +1,6 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Upload,
   Download,
@@ -8,6 +9,7 @@ import {
   Trash2,
   FileSpreadsheet,
   Send,
+  ChevronDown,
 } from "lucide-react";
 
 export interface EntryPageHeaderProps {
@@ -20,6 +22,8 @@ export interface EntryPageHeaderProps {
   onFileInputChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onUpload?: () => void;
   onExport: () => void;
+  /** Có thì «Tải xuống (Excel)» thành menu: (Danh sách đang chọn) → onExport · (Tất cả) → onExportAll (2026-12-19). */
+  onExportAll?: () => void;
   onAddNew: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -53,6 +57,7 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
   onFileInputChange,
   onUpload,
   onExport,
+  onExportAll,
   onAddNew,
   onEdit,
   onDelete,
@@ -175,16 +180,41 @@ export const EntryPageHeader: React.FC<EntryPageHeaderProps> = ({
         </Button>
         )}
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onExport}
-          disabled={isExporting}
-          className="h-9 text-xs gap-1.5 border-gray-300 text-blue-700 hover:bg-blue-50 font-bold dark:border-gray-700"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Tải xuống (Excel)
-        </Button>
+        {onExportAll ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={isExporting}
+                className="h-9 text-xs gap-1.5 border-gray-300 text-blue-700 hover:bg-blue-50 font-bold dark:border-gray-700"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Tải xuống (Excel)
+                <ChevronDown className="w-3.5 h-3.5 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={onExport} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+                Tải xuống (Danh sách đang chọn)
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onExportAll} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+                Tải xuống (Tất cả)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onExport}
+            disabled={isExporting}
+            className="h-9 text-xs gap-1.5 border-gray-300 text-blue-700 hover:bg-blue-50 font-bold dark:border-gray-700"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Tải xuống (Excel)
+          </Button>
+        )}
       </div>
         {/* lý do khoá Chỉnh sửa/Xóa: dòng riêng dưới hàng nút — không chen vào giữa làm nút xô lệch */}
         {lockedReason && (

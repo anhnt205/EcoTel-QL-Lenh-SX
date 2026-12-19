@@ -240,7 +240,9 @@ public class ExcavationReportController {
     /** Tải xuống CHỈ các chuyến đã tick (2026-12-05). POST vì danh sách mã có thể rất dài; quyền XEM ("r") như /export. */
     public record ExportSelectedRequest(LocalDate fromDate, LocalDate toDate, List<Long> tripIds,
                                          /** Bộ lọc + cách sắp của bảng đang xem (không bắt buộc): file ra ĐÚNG thứ tự hàng của bảng — 2026-12-09. */
-                                         com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request grid) {}
+                                         com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request grid,
+                                         /** true = "Tải xuống (Tất cả)": MỌI chuyến khớp bộ lọc của bảng (kể cả ngoài trang đang xem), không cần tick — 2026-12-19. */
+                                         Boolean all) {}
 
     /** Thứ tự hàng của file = thứ tự bảng đang xem; chuyến không còn trong bảng (hoặc không gửi bộ lọc) xếp sau, theo mã. */
     private List<Long> orderLikeScreen(com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request grid, java.util.Set<Long> ids) {
@@ -261,9 +263,17 @@ public class ExcavationReportController {
     @RequirePermission(resource = "excavation-reports", action = "r")
     public ResponseEntity<byte[]> exportSelected(@RequestBody ExportSelectedRequest request) {
         java.util.Set<Long> ids = new java.util.HashSet<>(request.tripIds() == null ? List.of() : request.tripIds());
+        LocalDate from = request.fromDate();
+        LocalDate to = request.toDate();
+        if (Boolean.TRUE.equals(request.all()) && request.grid() != null) {
+            // "Tất cả" = mọi chuyến khớp bộ lọc của bảng (cùng bộ lọc/ khoảng ngày bảng đang xem), không phụ thuộc trang / ô tick
+            ids.addAll(tripGridService.miningOrderedTripIds(request.grid()));
+            if (request.grid().fromDate() != null) from = request.grid().fromDate();
+            if (request.grid().toDate() != null) to = request.grid().toDate();
+        }
         // 2026-12-07: không tick chuyến nào = file TRỐNG chỉ có tiêu đề → khỏi đọc dữ liệu
         List<ExcavationReport> reports = ids.isEmpty() ? List.of() : excavationReportService
-                .findAllForExport(request.fromDate(), request.toDate(), null, null, null, null);
+                .findAllForExport(from, to, null, null, null, null);
         java.util.Set<Long> inScope = excavationReportService.tripIdsInScope(reports);
         if (inScope != null) ids.retainAll(inScope);
         byte[] excelBytes = excelExporter.exportOrdered(reports, orderLikeScreen(request.grid(), ids));

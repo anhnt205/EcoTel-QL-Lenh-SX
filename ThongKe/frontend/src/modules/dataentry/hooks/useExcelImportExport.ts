@@ -25,7 +25,7 @@ export interface UseExcelImportExportOptions {
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   exportFn: (params: { fromDate: string; toDate: string }) => Promise<Blob>;
   /** Tải CHỈ các chuyến đang tick (2026-12-05: "khi tôi tick hàng, tôi ấn tải xuống thì tải hàng tôi tick thôi"). */
-  exportSelectedFn?: (params: { fromDate: string; toDate: string; tripIds: number[] }) => Promise<Blob>;
+  exportSelectedFn?: (params: { fromDate: string; toDate: string; tripIds: number[]; all?: boolean }) => Promise<Blob>;
   getSelectedTripIds?: () => number[];
   onSuccess?: () => Promise<any> | void;
 }
@@ -117,42 +117,53 @@ export function useExcelImportExport({
     }
   };
 
-  const handleExportData = async () => {
+  /**
+   * all=false: "Tải xuống (Danh sách đang chọn)". Có chuyến đang tick → chỉ tải các chuyến đó. 2026-12-07 (chủ dự án: "nếu tôi tick
+   * dòng thì tải xuống file mới có dữ liệu, còn không để trống giúp tôi, để tiêu đề cột thôi"): không tick gì → FILE TRỐNG chỉ có tiêu đề.
+   * all=true: "Tải xuống (Tất cả)" (2026-12-19) — MỌI chuyến khớp bộ lọc của bảng (không giới hạn trang đang xem / ô tick).
+   */
+  const runExport = async (all: boolean) => {
     // 2026-12-01: ô ngày trống = xuất TẤT CẢ (không bắt chọn khoảng ngày)
-
-    // Có chuyến đang tick → chỉ tải các chuyến đó. 2026-12-07 (chủ dự án: "nếu tôi tick dòng thì tải xuống file mới có dữ liệu,
-    // còn không để trống giúp tôi, để tiêu đề cột thôi"): không tick gì → FILE TRỐNG chỉ có tiêu đề (tải theo danh sách chuyến rỗng).
-    const tripIds = exportSelectedFn ? (getSelectedTripIds?.() ?? []) : [];
+    const tripIds = exportSelectedFn && !all ? (getSelectedTripIds?.() ?? []) : [];
     setIsExporting(true);
     const toastId = toast.loading(
-      tripIds.length > 0
-        ? `Đang xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel...`
-        : `Đang tạo file Excel trống ${title}...`,
+      all
+        ? `Đang xuất tất cả chuyến ${title} theo bộ lọc ra file Excel...`
+        : tripIds.length > 0
+          ? `Đang xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel...`
+          : `Đang tạo file Excel trống ${title}...`,
     );
 
     try {
       const range = { fromDate: apiFromDate(startDate), toDate: apiToDate(endDate) };
-      const blob = exportSelectedFn ? await exportSelectedFn({ ...range, tripIds }) : await exportFn(range);
+      const blob = exportSelectedFn ? await exportSelectedFn({ ...range, tripIds, ...(all ? { all: true } : {}) }) : await exportFn(range);
 
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download =
-        tripIds.length > 0
-          ? `${filePrefix}_da-chon-${tripIds.length}-chuyen.xlsx`
-          : exportSelectedFn
-            ? `${filePrefix}_mau-trong.xlsx`
-            : startDate || endDate
-              ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx`
-              : `${filePrefix}_tat-ca.xlsx`;
+        all && exportSelectedFn
+          ? `${filePrefix}_tat-ca-theo-bo-loc.xlsx`
+          : tripIds.length > 0
+            ? `${filePrefix}_da-chon-${tripIds.length}-chuyen.xlsx`
+            : exportSelectedFn
+              ? `${filePrefix}_mau-trong.xlsx`
+              : startDate || endDate
+                ? `${filePrefix}_${startDate || "dau"}_${endDate || "nay"}.xlsx`
+                : `${filePrefix}_tat-ca.xlsx`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
 
-      toast.success(tripIds.length > 0 ? `Đã xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel!` : `Đã tải file trống (chỉ có tiêu đề cột) — tick dòng nếu muốn tải kèm dữ liệu.`, {
-        id: toastId,
-      });
+      toast.success(
+        all
+          ? `Đã xuất tất cả chuyến ${title} theo bộ lọc ra file Excel!`
+          : tripIds.length > 0
+            ? `Đã xuất ${tripIds.length} chuyến ${title} đã chọn ra file Excel!`
+            : `Chưa chọn dòng nào nên đã tải file trống (chỉ có tiêu đề cột) — tick dòng, hoặc dùng "Tải xuống (Tất cả)".`,
+        { id: toastId },
+      );
     } catch (err: any) {
       console.error(`Lỗi xuất Excel ${title}:`, err);
       toast.error(
@@ -163,6 +174,8 @@ export function useExcelImportExport({
       setIsExporting(false);
     }
   };
+  const handleExportData = () => runExport(false);
+  const handleExportAll = () => runExport(true);
 
   return {
     fileInputRef,
@@ -171,5 +184,6 @@ export function useExcelImportExport({
     triggerUpload,
     handleDirectFileUpload,
     handleExportData,
+    handleExportAll,
   };
 }

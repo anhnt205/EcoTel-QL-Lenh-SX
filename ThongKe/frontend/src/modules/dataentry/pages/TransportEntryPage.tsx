@@ -238,6 +238,7 @@ export const TransportEntryPage: React.FC = () => {
         onFileInputChange={excel.handleDirectFileUpload}
         onUpload={excel.triggerUpload}
         onExport={excel.handleExportData}
+        onExportAll={excel.handleExportAll}
         onAddNew={handleAddNew}
         onEdit={handleEditSelected}
         onDelete={handleDeleteSelected}

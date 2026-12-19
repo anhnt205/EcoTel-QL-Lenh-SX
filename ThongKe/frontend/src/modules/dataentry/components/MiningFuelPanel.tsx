@@ -27,7 +27,8 @@ export type MiningFuelPanelHandle = {
   edit: () => void;
   remove: () => void;
   openUpload: () => void;
-  download: () => void;
+  /** all=true: cả bảng đang hiện; all=false: chỉ dòng đã chọn; không truyền: dòng chọn, không chọn thì cả bảng */
+  download: (all?: boolean) => void;
 };
 
 export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
@@ -85,8 +86,10 @@ export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
   };
 
   /** Tải xuống: các dòng đã chọn, không chọn thì cả bảng đang hiện; bảng trống → file mẫu để điền rồi Tải lên. */
-  const handleDownload = async () => {
-    const list = n ? selected : rows;
+  const handleDownload = async (all?: boolean) => {
+    // all=false: "Danh sách đang chọn" — chưa chọn dòng nào thì báo, không tải file mẫu nhầm; all=true: cả bảng đang hiện; không truyền: như cũ
+    if (all === false && !n) return void toast.error("Chưa chọn dòng nhiên liệu nào — tick dòng, hoặc chọn \"Tất cả\".");
+    const list = all === true ? rows : n ? selected : rows;
     const table = list.map((r) => [
       r.year ?? "", r.month ?? "", r.day ?? "", str(r.shift), str(r.mineCode), str(r.excavatorManagementUnit),
       r.initialFuel ?? "", r.receivedFuel ?? "", r.finalFuel ?? "", usedOf(r), str(r.createdBy),
@@ -101,7 +104,7 @@ export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
     edit: () => handleEdit(),
     remove: () => void handleDelete(),
     openUpload: () => fileRef.current?.click(),
-    download: () => void handleDownload(),
+    download: (all?: boolean) => void handleDownload(all),
   }));
 
   const handleUpload = async (file: File) => {

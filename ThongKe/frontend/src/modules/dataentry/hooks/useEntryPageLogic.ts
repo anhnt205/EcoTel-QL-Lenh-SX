@@ -33,7 +33,7 @@ export interface UseEntryPageLogicOptions<
   importReports: (file: File, removed: RemovedRowsMode) => Promise<{ data?: ExcelImportResultData; success?: boolean; message?: string }>;
   exportReports: (params: { fromDate: string; toDate: string }) => Promise<Blob>;
   /** Tải chỉ các chuyến đang tick (2026-12-05). */
-  exportSelectedReports?: (params: { fromDate: string; toDate: string; tripIds: number[] }) => Promise<Blob>;
+  exportSelectedReports?: (params: { fromDate: string; toDate: string; tripIds: number[]; all?: boolean }) => Promise<Blob>;
 
   // Store actions
   loadSessionsForEdit: (drafts: TDraft[]) => void;

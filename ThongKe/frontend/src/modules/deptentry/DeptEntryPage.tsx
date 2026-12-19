@@ -446,21 +446,24 @@ const DeptEntryBody: React.FC<{
     }
   };
 
-  const handleExport = async () => {
+  const runExport = async (all: boolean) => {
     // bảng ca: hỏi tải tháng nào rồi tải file mỗi ngày một sheet
     if (config.sheet?.monthBook) return setPickMonth(true);
-    // như Khai thác: tick dòng → chỉ tải các dòng đó; không tick → file trống chỉ có tiêu đề cột
-    const ids = [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
+    // Danh sách đang chọn: tick dòng → chỉ tải các dòng đó; không tick → file trống chỉ có tiêu đề cột.
+    // Tất cả (2026-12-19): mọi dòng khớp bộ lọc của bảng, không giới hạn trang đang xem.
+    const ids = all ? [] : [...selectedIds].map(entryIdOfRow).filter((n) => Number.isFinite(n) && n > 0);
     setIsExporting(true);
-    const toastId = toast.loading(ids.length > 0 ? `Đang xuất ${ids.length} dòng đã chọn ra file Excel…` : "Đang tạo file Excel trống…");
+    const toastId = toast.loading(all ? "Đang xuất tất cả dòng theo bộ lọc ra file Excel…" : ids.length > 0 ? `Đang xuất ${ids.length} dòng đã chọn ra file Excel…` : "Đang tạo file Excel trống…");
     try {
       const lookups = await loadDeptLookups(qc, config);
-      const name = ids.length > 0 ? `${config.filePrefix}_da-chon-${ids.length}-dong.xlsx` : `${config.filePrefix}_mau-trong.xlsx`;
-      const res = await exportDeptExcel(listConfig, grid.req, lookups, name, ids);
+      const name = all ? `${config.filePrefix}_tat-ca-theo-bo-loc.xlsx` : ids.length > 0 ? `${config.filePrefix}_da-chon-${ids.length}-dong.xlsx` : `${config.filePrefix}_mau-trong.xlsx`;
+      const res = await exportDeptExcel(listConfig, grid.req, lookups, name, ids, all);
       toast.success(
-        ids.length === 0
-          ? "Đã tải file trống (chỉ có tiêu đề cột) — tick dòng nếu muốn tải kèm dữ liệu."
-          : `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng đã chọn ra file Excel.`,
+        all
+          ? `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng theo bộ lọc ra file Excel.`
+          : ids.length === 0
+            ? "Chưa chọn dòng nào nên đã tải file trống (chỉ có tiêu đề cột) — tick dòng, hoặc dùng \"Tải xuống (Tất cả)\"."
+            : `Đã xuất ${res.count.toLocaleString("vi-VN")} dòng đã chọn ra file Excel.`,
         { id: toastId, duration: 5000 },
       );
     } catch (err) {
@@ -517,7 +520,8 @@ const DeptEntryBody: React.FC<{
         fileInputRef={fileInputRef}
         onFileInputChange={handleUploadFile}
         onUpload={() => fileInputRef.current?.click()}
-        onExport={handleExport}
+        onExport={() => void runExport(false)}
+        onExportAll={() => void runExport(true)}
         onAddNew={handleAddNew}
         onEdit={handleEdit}
         onDelete={handleDelete}
