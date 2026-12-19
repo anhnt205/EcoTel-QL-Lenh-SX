@@ -796,7 +796,9 @@ function VehicleSlab({ rows, total, trips, expanded, onToggle }: VehiclePanelPro
           ))}
         </ScrollBody>
         <Rail side="right" image={imgTruck} big={String(total)} caption="xe vận tải">
-          <Tile color={p.accent} label="Chuyến trong ngày" value={fmt(trips, 0)} sub={`${rows.length} chủng loại`} />
+          {/* hai ô như cột máy xúc (Đất / Than) để hai ảnh máy xúc – xe tải cùng cỡ (chủ dự án 2026-12-19: "2 ảnh … bằng nhau") */}
+          <Tile color={p.accent} label="Chuyến" value={fmt(trips, 0)} sub={`${rows.length} chủng loại`} />
+          <Tile color={p.soft} label="Bình quân" value={`${fmt(total > 0 ? trips / total : 0, 1)} ch/xe`} sub={`${fmt(total, 0)} xe có chuyến`} />
         </Rail>
       </div>
     </div>
