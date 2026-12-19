@@ -180,7 +180,7 @@ router.get("/device-hours", verifyToken, async (req, res) => {
       rows: out.rows.slice(0, svc.MAX_LIMIT),
       tongHop: out.tongHop,
       truncated: out.rows.length > svc.MAX_LIMIT,
-      notes: ["Giờ hoạt động = giờ chạy khai báo trong báo cáo ca; giờ đầu/cuối ca lấy theo danh mục Ca. Giờ lũy kế đồng hồ nằm ở danh sách thiết bị (cumulativeHours)."],
+      notes: ["gioLuyKe = số đồng hồ giờ máy lũy kế khai báo trong báo cáo ca; gioHoatDong = hiệu hai lần ghi liên tiếp của cùng thiết bị trong khoảng đang xem (chỉ nhận 0–24 giờ, lần ghi đầu tiên để trống). Số giờ sửa chữa ngoài 0–24 là nhập bất thường: không cộng vào tổng (nhapBatThuong=true). Giờ đầu/cuối ca lấy theo danh mục Ca."],
     });
   } catch (err) {
     fail(req, res, err);

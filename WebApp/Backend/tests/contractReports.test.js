@@ -75,11 +75,28 @@ describe("buildIncidents / buildDeviceHours", () => {
     const r = svc.buildIncidents({ orders: [order], reports: [report] });
     expect(r.rows.some((x) => x.thietBi === "00200")).toBe(false);
   });
-  test("giờ hoạt động: dòng theo xe-ca và tổng hợp theo thiết bị; lệnh chưa có báo cáo ca bị bỏ qua", () => {
+  test("giờ hoạt động: travelHours là SỐ ĐỒNG HỒ lũy kế, không phải giờ chạy trong ca; lệnh chưa có báo cáo ca bị bỏ qua", () => {
     const r = svc.buildDeviceHours({ orders: [order, { ...order, _id: OID("p") }], reports: [report] });
     expect(r.rows).toHaveLength(2);
-    expect(r.rows[0]).toMatchObject({ thietBi: "00912", gioHoatDong: 5, gioSuaChua: 2, gioBatDauCa: "07:00", gioKetThucCa: "15:00", gioCaBaoCao: 8 });
-    expect(r.tongHop.find((x) => x.thietBi === "00200")).toMatchObject({ soCa: 1, tongGioHoatDong: 7.5 });
+    // một lần ghi duy nhất: chưa có lần trước để lấy hiệu → giờ hoạt động để trống, số đồng hồ giữ nguyên
+    expect(r.rows[0]).toMatchObject({ thietBi: "00912", gioHoatDong: null, gioLuyKe: 5, gioSuaChua: 2, gioBatDauCa: "07:00", gioKetThucCa: "15:00", gioCaBaoCao: 8 });
+    expect(r.tongHop.find((x) => x.thietBi === "00200")).toMatchObject({ soCa: 1, tongGioHoatDong: 0, gioLuyKeCuoi: 7.5 });
+  });
+  test("giờ hoạt động của ca = hiệu hai lần ghi số đồng hồ của cùng thiết bị; hiệu ngoài 0..24 bị loại", () => {
+    const o2 = { ...order, _id: OID("q") };
+    const o3 = { ...order, _id: OID("r") };
+    const rep = (id, meter) => ({ orderId: OID(id), vehicleSummaries: [{ vehicle: { code: "P23" }, travelHours: meter, repairHours: 0 }] });
+    const r = svc.buildDeviceHours({ orders: [order, o2, o3], reports: [rep("o", 59540), rep("q", 59548), rep("r", 60000)] });
+    expect(r.rows.map((x) => x.gioHoatDong)).toEqual([null, 8, null]);
+    expect(r.tongHop[0]).toMatchObject({ tongGioHoatDong: 8, gioLuyKeCuoi: 60000 });
+  });
+  test("số giờ sửa chữa ngoài 0..24 là nhập bất thường: không cộng vào tổng, có cờ", () => {
+    const bad = { orderId: OID("o"), vehicleSummaries: [{ vehicle: { code: "P23" }, status: "fail", note: "x", repairHours: 94608 }] };
+    const inc = svc.buildIncidents({ orders: [{ ...order, repairVehicles: [] }], reports: [bad] });
+    expect(inc.rows[0]).toMatchObject({ thietBi: "P23", gioDung: null, nhapBatThuong: true });
+    expect(inc.thongKe[0]).toMatchObject({ soLan: 1, tongGioDung: 0 });
+    const hrs = svc.buildDeviceHours({ orders: [order], reports: [bad] });
+    expect(hrs.rows[0]).toMatchObject({ gioSuaChua: null, nhapBatThuong: true });
   });
 });
 

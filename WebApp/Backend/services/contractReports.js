@@ -138,6 +138,13 @@ function buildStartOfShift({ orders, devices }) {
   };
 }
 
+// Một ca không quá 24 giờ: số giờ ngoài khoảng 0..24 là nhập nhầm (vd số đồng hồ), không cộng vào tổng.
+const MAX_SHIFT_HOURS = 24;
+function validHours(v) {
+  const n = Number(v);
+  return v !== null && v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 && n <= MAX_SHIFT_HOURS ? n : null;
+}
+
 /** Sự cố, hỏng hóc (1.8, 2.5): từ báo cáo ca (xe báo hỏng + lý do, thiết bị báo sửa chữa) và thiết bị sửa chữa ghi trong lệnh. */
 function buildIncidents({ orders, reports }) {
   const repByOrder = new Map(reports.map((r) => [String(r.orderId), r]));
@@ -146,13 +153,14 @@ function buildIncidents({ orders, reports }) {
     const base = { ngay: day(o.workingDate), ca: o.shift?.name ?? null, donVi: o.department?.code ?? null, lenh: String(o._id), nguoiBao: nameOf(o.assignedTo) };
     const r = repByOrder.get(String(o._id));
     for (const v of r?.vehicleSummaries || []) {
-      if (v.status !== "fail" && !(v.repairHours > 0)) continue;
+      if (v.status !== "fail" && !(validHours(v.repairHours) > 0)) continue;
       rows.push({
         ...base,
         thietBi: codeOf(v.vehicle),
         loai: v.status === "fail" ? "Hỏng" : "Dừng sửa chữa",
         moTa: v.note || null,
-        gioDung: v.repairHours ?? null,
+        gioDung: validHours(v.repairHours),
+        nhapBatThuong: v.repairHours != null && validHours(v.repairHours) === null ? true : undefined,
         xuLy: null,
         nguon: "Báo cáo ca",
       });
@@ -188,10 +196,18 @@ function buildIncidents({ orders, reports }) {
 function buildDeviceHours({ orders, reports }) {
   const repByOrder = new Map(reports.map((r) => [String(r.orderId), r]));
   const rows = [];
+  const lastMeter = new Map(); // thiết bị → số đồng hồ giờ máy (travelHours) của lần ghi trước trong khoảng đang xem
   for (const o of orders) {
     const r = repByOrder.get(String(o._id));
     if (!r) continue;
     for (const v of r.vehicleSummaries || []) {
+      // travelHours là SỐ ĐỒNG HỒ giờ máy lũy kế (xem device.routes.js), không phải giờ chạy trong ca:
+      // giờ hoạt động của ca = hiệu hai lần ghi liên tiếp của cùng thiết bị (chỉ nhận 0..24 giờ).
+      const code = codeOf(v.vehicle);
+      const meter = Number(v.travelHours);
+      const hasMeter = v.travelHours !== null && v.travelHours !== undefined && Number.isFinite(meter);
+      const delta = hasMeter && lastMeter.has(code) ? validHours(meter - lastMeter.get(code)) : null;
+      if (hasMeter && code) lastMeter.set(code, meter);
       rows.push({
         ngay: day(o.workingDate),
         ca: o.shift?.name ?? null,
@@ -199,8 +215,10 @@ function buildDeviceHours({ orders, reports }) {
         gioKetThucCa: o.shift?.endTime ?? null,
         donVi: o.department?.code ?? null,
         thietBi: codeOf(v.vehicle),
-        gioHoatDong: v.travelHours ?? null,
-        gioSuaChua: v.repairHours ?? null,
+        gioHoatDong: delta,
+        gioLuyKe: hasMeter ? meter : null,
+        gioSuaChua: validHours(v.repairHours),
+        nhapBatThuong: v.repairHours != null && validHours(v.repairHours) === null ? true : undefined,
         gioCaBaoCao: r.shiftHours ?? null,
         gioGiaoCa: r.handoverHours ?? null,
         kmChay: v.distanceKm ?? null,
@@ -211,8 +229,9 @@ function buildDeviceHours({ orders, reports }) {
   const per = new Map();
   for (const r of rows) {
     if (!r.thietBi) continue;
-    const p = per.get(r.thietBi) || { thietBi: r.thietBi, donVi: r.donVi, soCa: 0, tongGioHoatDong: 0, tongGioSuaChua: 0 };
+    const p = per.get(r.thietBi) || { thietBi: r.thietBi, donVi: r.donVi, soCa: 0, tongGioHoatDong: 0, tongGioSuaChua: 0, gioLuyKeCuoi: null };
     p.soCa += 1;
+    if (r.gioLuyKe !== null) p.gioLuyKeCuoi = r.gioLuyKe;
     p.tongGioHoatDong += Number(r.gioHoatDong) || 0;
     p.tongGioSuaChua += Number(r.gioSuaChua) || 0;
     per.set(r.thietBi, p);
