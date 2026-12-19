@@ -32,6 +32,8 @@ import {
   Search,
   FileEdit,
   Layers,
+  Truck,
+  Pickaxe,
 } from "lucide-react";
 import { ReconciliationComparisonTables } from "../components/ReconciliationComparisonTables";
 import { RequestChangeModal } from "../components/RequestChangeModal";
@@ -58,6 +60,7 @@ import {
 import {
   type CardFilterType,
   KpiCard,
+  StatCard,
   type KpiCardConfig,
 } from "@/modules/reconciliation/components/StaticCard.tsx";
 
@@ -782,6 +785,9 @@ export const ReconciliationPage: React.FC = () => {
     setRowSelection({});
     setIsBulkRequestModalOpen(false);
   };
+  // 2 ô số nhanh: tổng Số chuyến báo của từng bên, theo dữ liệu đang lọc (Ca / Số xe / Tìm kiếm)
+  const tripsMining = baseFilteredRaw.reduce((s, i) => s + Number(i.miningRecord?.tripCount ?? 0), 0);
+  const tripsTransport = baseFilteredRaw.reduce((s, i) => s + Number(i.transportRecord?.tripCount ?? 0), 0);
   const kpiCards: KpiCardConfig[] = [
     {
       key: "all",
@@ -1000,7 +1006,7 @@ export const ReconciliationPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
         {kpiCards.map((card) => (
           <KpiCard
             key={card.key}
@@ -1009,6 +1015,8 @@ export const ReconciliationPage: React.FC = () => {
             onClick={() => handleCardClick(card.key)}
           />
         ))}
+        <StatCard label="Báo chuyến Khai thác" value={tripsMining} icon={Pickaxe} tone="sky" />
+        <StatCard label="Báo chuyến Vận tải" value={tripsTransport} icon={Truck} tone="emerald" />
       </div>
 
       {/* ══ 4. RECONCILIATION TABLE ═══════════════════════════════════════ */}

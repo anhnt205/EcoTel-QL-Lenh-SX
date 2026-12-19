@@ -73,7 +73,14 @@ public class SangTuyenReconciliationService {
         Map<String, Long> counts = new LinkedHashMap<>();
         counts.put("all", (long) forCounts.size());
         for (String s : List.of(MATCH, DIFF, ONLY_VT, ONLY_ST)) counts.put(s, 0L);
-        for (Row row : forCounts) counts.merge(row.cells().get("status"), 1L, Long::sum);
+        long tripsVt = 0, tripsSt = 0;
+        for (Row row : forCounts) {
+            counts.merge(row.cells().get("status"), 1L, Long::sum);
+            tripsVt += intOf(row.cells().getOrDefault("vtTrips", ""));
+            tripsSt += intOf(row.cells().getOrDefault("stTrips", ""));
+        }
+        counts.put("tripsVt", tripsVt); // 2 ô số nhanh: tổng Số chuyến báo của từng bên (theo dữ liệu đang lọc)
+        counts.put("tripsSt", tripsSt);
         List<Row> ordered = GridEngine.order(inScope, r, GridEngine.TRIPS_DEFAULT);
         List<GridEngine.RowOut> out = new ArrayList<>();
         for (Row row : GridEngine.slice(ordered, r)) out.add(new GridEngine.RowOut(row.id(), row.reportId(), row.tripId(), false, row.cells()));

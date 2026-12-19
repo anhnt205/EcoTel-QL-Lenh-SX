@@ -1,6 +1,9 @@
 import { useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
+import { StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Check, ChevronDown, Download, Pencil, Search } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Download, Layers, Pencil, Search, Truck } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -211,12 +214,31 @@ export default function SangTuyenReconciliationPage() {
   const range = useMemo(() => fullRange(startDate, endDate), [startDate, endDate]);
   const base = useMemo<GridBase>(() => ({ fromDate: range.from, toDate: range.to, q: debounced }), [range.from, range.to, debounced]);
 
+  // Ca / Số xe: ô chọn nhiều như Đối chiếu Vận tải ↔ Khai thác → gửi máy chủ như bộ lọc cột Ca / Số xe
+  const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
+  const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
+  const shiftAnchorRef = useComboboxAnchor();
+  const vehicleAnchorRef = useComboboxAnchor();
+  const fixedFilters = useMemo(
+    () => ({ ...(selectedShifts.length ? { shift: selectedShifts } : {}), ...(selectedVehicles.length ? { vehicleNo: selectedVehicles } : {}) }),
+    [selectedShifts, selectedVehicles],
+  );
+  const useOptionsOf = (column: string) =>
+    useQuery({
+      queryKey: ["transportReports", "sangTuyenOptions", column, base.fromDate, base.toDate],
+      queryFn: async () => ((await api.post("/reconciliation/sang-tuyen/values", { ...base, q: undefined, filters: {}, page: 0, size: 15, column })).data?.data?.values as string[] | undefined) ?? [],
+      staleTime: 60_000,
+    }).data ?? [];
+  const availableShifts = useOptionsOf("shift");
+  const availableVehicles = useOptionsOf("vehicleNo");
+
   // khoá bắt đầu "transportReports" → tín hiệu realtime khi Vận tải/Khai thác sửa dữ liệu làm mới bảng này
   const grid = useServerGrid<unknown>({
     url: "/reconciliation/sang-tuyen/grid",
     valuesUrl: "/reconciliation/sang-tuyen/values",
     queryKey: ["transportReports", "sangTuyenCompare"],
     base,
+    fixedFilters,
   });
   useLiveQueryInvalidation([["transportReports"]]);
 
@@ -342,18 +364,68 @@ export default function SangTuyenReconciliationPage() {
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian bắt đầu</span>
-            <DatePickerString value={startDate} onChange={setStartDate} className="w-36" placeholder="(Tháng này)" allowClear />
+            <DatePickerString value={startDate} onChange={setStartDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </div>
           <span className="pb-2 text-gray-400 font-bold">-</span>
           <div className="flex flex-col gap-1">
             <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian kết thúc</span>
-            <DatePickerString value={endDate} onChange={setEndDate} className="w-36" placeholder="(Tháng này)" allowClear />
+            <DatePickerString value={endDate} onChange={setEndDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </div>
-          <div className="flex flex-col gap-1 min-w-[220px]">
+          <div className="flex flex-col gap-1 min-w-52.5 max-w-85">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Ca</span>
+            <Combobox items={availableShifts} itemToStringLabel={(v: string) => `Ca ${v}`} multiple value={selectedShifts} onValueChange={setSelectedShifts}>
+              <ComboboxChips ref={shiftAnchorRef} className="min-h-9 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-xs py-1">
+                <ComboboxValue placeholder="Tất cả ca">
+                  {selectedShifts.map((item) => (
+                    <ComboboxChip key={item} className="text-xs py-0.5">
+                      Ca {item}
+                    </ComboboxChip>
+                  ))}
+                </ComboboxValue>
+                <ComboboxChipsInput placeholder={selectedShifts.length === 0 ? "Chọn ca..." : ""} className="text-xs" />
+              </ComboboxChips>
+              <ComboboxContent anchor={shiftAnchorRef} sideOffset={4} align="start">
+                <ComboboxEmpty className="text-xs py-2 text-gray-400">Không tìm thấy ca</ComboboxEmpty>
+                <ComboboxList>
+                  {(item: string) => (
+                    <ComboboxItem key={item} value={item} className="text-xs py-1.5">
+                      Ca {item}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+          <div className="flex flex-col gap-1 min-w-52.5 max-w-85">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Số xe</span>
+            <Combobox items={availableVehicles} multiple value={selectedVehicles} onValueChange={setSelectedVehicles}>
+              <ComboboxChips ref={vehicleAnchorRef} className="min-h-9 bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-xs py-1">
+                <ComboboxValue placeholder="Tất cả xe">
+                  {selectedVehicles.map((item) => (
+                    <ComboboxChip key={item} className="text-xs py-0.5">
+                      {item}
+                    </ComboboxChip>
+                  ))}
+                </ComboboxValue>
+                <ComboboxChipsInput placeholder={selectedVehicles.length === 0 ? "Chọn số xe..." : ""} className="text-xs" />
+              </ComboboxChips>
+              <ComboboxContent anchor={vehicleAnchorRef} sideOffset={4} align="start">
+                <ComboboxEmpty className="text-xs py-2 text-gray-400">Không tìm thấy xe</ComboboxEmpty>
+                <ComboboxList>
+                  {(item: string) => (
+                    <ComboboxItem key={item} value={item} className="text-xs py-1.5">
+                      {item}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </div>
+          <div className="flex flex-col gap-1 flex-1 min-w-45">
             <span className="font-medium text-gray-600 dark:text-gray-400">Tìm kiếm</span>
             <div className="relative">
-              <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-gray-400" />
-              <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Số xe, chủng loại, máy xúc…" className="h-8 pl-7 text-xs" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-gray-400" />
+              <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="Tìm kiếm" className="h-9 text-xs pl-8 bg-white dark:bg-gray-900" />
             </div>
           </div>
         </div>
@@ -375,6 +447,12 @@ export default function SangTuyenReconciliationPage() {
             </button>
           );
         })}
+      </div>
+
+      {/* 2 ô số nhanh: tổng Số chuyến báo của từng bên theo dữ liệu đang lọc */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+        <StatCard label="Báo chuyến Vận tải" value={counts?.tripsVt ?? 0} icon={Truck} tone="emerald" />
+        <StatCard label="Báo chuyến STTT" value={counts?.tripsSt ?? 0} icon={Layers} tone="violet" />
       </div>
 
       <div className="space-y-3">
