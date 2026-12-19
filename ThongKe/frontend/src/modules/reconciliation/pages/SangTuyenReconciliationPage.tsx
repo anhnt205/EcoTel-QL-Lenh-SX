@@ -278,6 +278,7 @@ function EditButtons({ row }: { row: R }) {
   const stHref = useHref(`/nhap-lieu/sang-tuyen-tieu-thu${qs}`);
   const open = (href: string) => window.open(href, "_blank", "noopener");
   const vtTripId = cellOf(row, "vtTripId");
+  const notOwner = cellOf(row, "vtOwn") === "0";
   if (ctx?.edit?.rowId === row.id) {
     return (
       <div className="flex items-center justify-center gap-1.5">
@@ -289,6 +290,14 @@ function EditButtons({ row }: { row: R }) {
           <X className="h-3.5 w-3.5" />
         </Button>
       </div>
+    );
+  }
+  // Ai nhập mới được sửa, admin sửa chung (2026-12-19): người khác chỉ thấy bút khóa (máy chủ cũng chặn)
+  if (vtTripId && ctx && notOwner) {
+    return (
+      <Button type="button" size="sm" variant="outline" disabled title="Chỉ người nhập chuyến Vận tải này (hoặc admin) mới được sửa" className="mx-auto flex h-7 rounded-lg px-2 opacity-50">
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
     );
   }
   // dòng có đúng MỘT chuyến Vận tải: bấm bút = sửa ngay tại ô (ghi thẳng vào chuyến gốc → mọi màn Đối chiếu / Nhập liệu cùng đổi)
@@ -502,7 +511,7 @@ export default function SangTuyenReconciliationPage() {
       }
       setSaving(true);
       try {
-        await reconciliationService.updateTripsBulk([item as never]);
+        await reconciliationService.updateTripsBulk([item as never], { ownerOnly: true });
         toast.success("Đã cập nhật chuyến Vận tải — các màn Đối chiếu và Nhập liệu cùng đổi.");
         setEdit(null);
         void qc.invalidateQueries({ queryKey: ["transportReports"] });

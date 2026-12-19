@@ -38,6 +38,9 @@ public class SangTuyenReconciliationService {
 
     private final TripGridService tripGridService;
     private final DeptEntryGridRepository deptRepository;
+    /** Luật "ai nhập mới được sửa, admin sửa chung" (2026-12-19) — cột vtOwn; tiêm qua trường để test dựng service không đổi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TripOwnership tripOwnership;
 
     /** Một phía đã cộng gộp theo khoá ghép. */
     static final class Side {
@@ -146,6 +149,9 @@ public class SangTuyenReconciliationService {
                 .thenComparingInt(g -> TripGridText.shiftKey(g.shift)).thenComparing(g -> norm(g.vehicle)));
 
         List<Row> rows = new ArrayList<>();
+        com.ecotel.thong_ke_cao_son.model.User me = tripOwnership == null ? null : tripOwnership.currentUser();
+        boolean meAdmin = tripOwnership == null || (me != null && me.getRole() == com.ecotel.thong_ke_cao_son.enums.Role.ADMIN);
+        String meLabel = me == null ? null : TripOwnership.label(me);
         long seq = 0;
         for (Group g : ordered) {
             // phạm vi Vận tải: chỉ chuyến đổ vào nơi nhập của Sàng tuyển, hoặc cùng chủng loại với một dòng Sàng tuyển của xe-ca-ngày này
@@ -182,12 +188,12 @@ public class SangTuyenReconciliationService {
             for (Side v : vtLeft) pairs.add(new Side[]{v, null});
             for (Side s : stLeft) pairs.add(new Side[]{null, s});
 
-            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq));
+            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq, meLabel, meAdmin));
         }
         return rows;
     }
 
-    private static Row row(Group g, Side v, Side s, long seq) {
+    private static Row row(Group g, Side v, Side s, long seq, String meLabel, boolean meAdmin) {
         Map<String, String> c = new LinkedHashMap<>();
         c.put("year", g.year);
         c.put("month", g.month);
@@ -226,6 +232,9 @@ public class SangTuyenReconciliationService {
         String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
         // id chuyến gốc để SỬA TẠI CHỖ (không đưa vào chuỗi tìm kiếm) — chỉ khi dòng gồm đúng MỘT bản ghi Vận tải
         c.put("vtTripId", v != null && v.records == 1 && v.tripId != null ? String.valueOf(v.tripId) : "");
+        // người nhập bên Vận tải = người đang đăng nhập (hoặc ADMIN, hoặc chuyến cũ chưa ghi người nhập) → được sửa
+        boolean own = v == null || meAdmin || v.by.isEmpty() || (meLabel != null && v.by.size() == 1 && v.by.contains(meLabel));
+        c.put("vtOwn", own ? "1" : "0");
         Long tripId = v == null ? null : v.tripId;
         Long reportId = v == null ? null : v.reportId;
         return new Row("cmp_" + seq, reportId, tripId, g.dayKey, TripGridText.shiftKey(g.shift), seq, c, search, null);

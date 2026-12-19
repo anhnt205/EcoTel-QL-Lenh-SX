@@ -52,6 +52,37 @@ class SangTuyenReconciliationServiceTest {
         return new SangTuyenReconciliationService(grid, repo).build(r);
     }
 
+    private List<Row> runAs(com.ecotel.thong_ke_cao_son.model.User me, List<Row> vt, List<DeptEntryGridRepository.CompareRaw> st) throws Exception {
+        TripGridService grid = Mockito.mock(TripGridService.class);
+        DeptEntryGridRepository repo = Mockito.mock(DeptEntryGridRepository.class);
+        Mockito.when(grid.transportRows(Mockito.any())).thenReturn(vt);
+        Mockito.when(repo.compareRows(Mockito.eq(DeptEntryKind.SANG_TUYEN), Mockito.any(), Mockito.any(), Mockito.anyInt())).thenReturn(st);
+        TripOwnership owner = Mockito.mock(TripOwnership.class);
+        Mockito.when(owner.currentUser()).thenReturn(me);
+        SangTuyenReconciliationService svc = new SangTuyenReconciliationService(grid, repo);
+        java.lang.reflect.Field f = SangTuyenReconciliationService.class.getDeclaredField("tripOwnership");
+        f.setAccessible(true);
+        f.set(svc, owner);
+        return svc.build(new Request(D, D, null, null, null, null, null, null, null, null, null, null, null, null));
+    }
+
+    private static com.ecotel.thong_ke_cao_son.model.User user(String code, String name, com.ecotel.thong_ke_cao_son.enums.Role role) {
+        com.ecotel.thong_ke_cao_son.model.User u = new com.ecotel.thong_ke_cao_son.model.User();
+        u.setSalaryCode(code);
+        u.setFullName(name);
+        u.setRole(role);
+        return u;
+    }
+
+    @Test
+    void onlyEnteringUserOrAdminOwnsVtRow() throws Exception {
+        List<Row> vtRows = List.of(vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9")); // người nhập "VT01 - An"
+        List<DeptEntryGridRepository.CompareRaw> stRows = List.of(st(10, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9", "Nhập chuyển tải"));
+        assertEquals("1", runAs(user("VT01", "An", com.ecotel.thong_ke_cao_son.enums.Role.EMPLOYEE), vtRows, stRows).get(0).cells().get("vtOwn"));
+        assertEquals("0", runAs(user("VT09", "Bình", com.ecotel.thong_ke_cao_son.enums.Role.EMPLOYEE), vtRows, stRows).get(0).cells().get("vtOwn"));
+        assertEquals("1", runAs(user("AD01", "Quản trị", com.ecotel.thong_ke_cao_son.enums.Role.ADMIN), vtRows, stRows).get(0).cells().get("vtOwn"));
+    }
+
     @Test
     void matchedWhenAllFieldsEqual_tripsAreSummedPerKey() {
         // 2 dòng Vận tải cùng khoá (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến

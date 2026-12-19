@@ -99,8 +99,9 @@ public class ReconciliationController {
 
     @PutMapping("/trips/bulk")
     public ApiResponse<Void> updateTrips(
-            @Valid @RequestBody List<@Valid ReconciliationTripUpdateRequest> requests) {
-        reconciliationService.updateTrips(requests);
+            @Valid @RequestBody List<@Valid ReconciliationTripUpdateRequest> requests,
+            @RequestParam(defaultValue = "false") boolean ownerOnly) {
+        reconciliationService.updateTrips(requests, ownerOnly);
         return ApiResponse.success(null);
     }
 

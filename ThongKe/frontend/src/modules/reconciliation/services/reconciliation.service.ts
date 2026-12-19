@@ -231,11 +231,13 @@ export const reconciliationService = {
 
   // PUT /api/reconciliation/trips/bulk (Cập nhật dữ liệu chuyến)
   updateTripsBulk: async (
-    payload: ReconciliationTripUpdateRequest[]
+    payload: ReconciliationTripUpdateRequest[],
+    opts?: { ownerOnly?: boolean }
   ): Promise<void> => {
     await axiosInstance.put(
       API.RECONCILIATION.TRIPS_BULK,
-      payload
+      payload,
+      opts?.ownerOnly ? { params: { ownerOnly: true } } : undefined
     );
   },
 

@@ -43,6 +43,9 @@ public class ReconciliationService {
     /** Khoá sổ hằng tháng (2026-11-30) — tiêm qua setter để các test đơn vị cũ dựng service không phải đổi; null thì bỏ qua. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private EditLockService editLockService;
+    /** Luật "ai nhập mới được sửa, admin sửa chung" (2026-12-19) — chỉ áp khi màn gọi với ownerOnly; tiêm qua trường để test cũ không đổi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TripOwnership tripOwnership;
 
     /** Sửa Nơi nhận tải / Tầng nhận tải ở cột Chỉnh sửa (2026-12-04) — tiêm qua trường như editLockService để test cũ không đổi. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -1571,8 +1574,13 @@ public class ReconciliationService {
 
     // ================= LƯU (sửa dữ liệu chuyến Vận tải/Khai thác, KHÔNG đổi trạng thái duyệt) =================
 
-    @Transactional
     public void updateTrips(List<ReconciliationTripUpdateRequest> requests) {
+        updateTrips(requests, false);
+    }
+
+    /** ownerOnly: chỉ người nhập chuyến (hoặc ADMIN) được sửa — dùng cho bút Chỉnh sửa ở Đối chiếu Vận tải ↔ Sàng tuyển. */
+    @Transactional
+    public void updateTrips(List<ReconciliationTripUpdateRequest> requests, boolean ownerOnly) {
         if (requests.isEmpty()) {
             return;
         }
@@ -1604,6 +1612,13 @@ public class ReconciliationService {
 
         Map<Long, User> employeeById = userRepository.findAllById(employeeIds)
                 .stream().collect(Collectors.toMap(User::getId, u -> u));
+
+        if (ownerOnly && tripOwnership != null) {
+            List<User> creators = new ArrayList<>();
+            transportTripById.values().forEach(t -> creators.add(t.getCreatedBy()));
+            excavationTripById.values().forEach(t -> creators.add(t.getCreatedBy()));
+            tripOwnership.assertCanModifyAll(creators, "sửa");
+        }
 
         // Cache report theo key "reportDate|shiftId|...|employeeId" — tránh tạo trùng report mới
         // khi nhiều chuyến trong cùng batch cùng được chuyển tới cùng 1 report đích chưa tồn tại.
