@@ -45,6 +45,7 @@ const PermissionRoutes = require("./routes/permission.routes");
 const QltsRoutes = require("./routes/qlts.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
+const ContractReportRoutes = require("./routes/contractReport.routes");
 const { enforceWrites, enforceRead, permissionFieldsGuard } = require("./middleware/permission");
 const {
   lockCatalogWrites,
@@ -192,6 +193,7 @@ app.use("/api/settings", enforceWrites("system", "Hệ thống"));
 app.use("/api/exports", enforceRead("reports", "Báo cáo"));
 app.use("/api/sheet-reports", enforceRead("dashboard", "Tổng quan"));
 app.use("/api/dispatch-board", enforceRead("dashboard", "Tổng quan"));
+app.use("/api/contract-reports", enforceRead("reports", "Báo cáo"));
 
 
 // Routes
@@ -227,6 +229,7 @@ app.use("/api/permissions", PermissionRoutes);
 app.use("/api/qlts", QltsRoutes);
 app.use("/api/sheet-reports", SheetReportRoutes);
 app.use("/api/dispatch-board", DispatchBoardRoutes);
+app.use("/api/contract-reports", ContractReportRoutes);
 // Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn
 app.use("/api/data-lock", DataLockRoutes);
 app.use("/api/client-logs", ClientLogRoutes); // lỗi JS phía trình duyệt web -> log [WEB-ERR]
