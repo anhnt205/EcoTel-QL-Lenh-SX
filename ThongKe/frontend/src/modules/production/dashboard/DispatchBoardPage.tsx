@@ -794,25 +794,19 @@ const Txt = ({ children, bold, muted, title }: { children: React.ReactNode; bold
 /** Số m³ / tấn: trống thì "—". */
 const q = (v: number, d = 0) => (v > 0 ? fmt(v, d) : "—");
 
-/** Bốn ô số Đất (m³, tấn) · Than (m³, tấn) của một dòng — Nhập liệu Khai thác / Vận tải đều có cả m³ lẫn tấn (2026-12-19). */
+/** Hai ô số: Đất (m³) · Than (tấn) — chủ dự án 2026-12-19: "hiện Đất m3, Than tấn thôi". */
 function kindCells(land: Output, coal: Output, p: Palette, tag: string): React.ReactNode[] {
   return [
     <Num key={`${tag}lm`} color={p.land} bold>
       {q(land.cubicMeter)}
-    </Num>,
-    <Num key={`${tag}lt`} color={p.land}>
-      {q(land.ton)}
-    </Num>,
-    <Num key={`${tag}cm`} color={p.coal}>
-      {q(coal.cubicMeter)}
     </Num>,
     <Num key={`${tag}ct`} color={p.coal} bold>
       {q(coal.ton)}
     </Num>,
   ];
 }
-const KIND_HEADS = ["Đất m³", "Đất tấn", "Than m³", "Than tấn"];
-const KIND_COLS = "repeat(4, 74px)";
+const KIND_HEADS = ["Đất m³", "Than tấn"];
+const KIND_COLS = "repeat(2, 90px)";
 
 /** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Đất / Than (m³ và tấn). */
 function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & ExpandProps) {
@@ -861,8 +855,8 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
       ]}
       railLeft={
         <Rail side="left" image={imgExcavator} big={String(rows.length)} caption={`máy xúc · ${fmt(s.trips, 0)} chuyến`}>
-          <Tile color={p.land} label="Đất" value={`${fmt(s.land.cubicMeter, 0)} m³`} sub={`${fmt(s.land.ton, 0)} tấn · ${fmt(s.land.trips, 0)} ch`} />
-          <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.cubicMeter, 0)} m³ · ${fmt(s.coal.trips, 0)} ch`} />
+          <Tile color={p.land} label="Đất" value={`${fmt(s.land.cubicMeter, 0)} m³`} sub={`${fmt(s.land.trips, 0)} chuyến`} />
+          <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
         </Rail>
       }
       detail={expanded ? <DetailPane e={selected} /> : undefined}
@@ -917,8 +911,8 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       ]}
       railRight={
         <Rail side="right" image={imgTruck} big={String(rows.length)} caption="xe vận tải">
-          <Tile color={p.land} label="Đất" value={`${fmt(s.land.cubicMeter, 0)} m³`} sub={`${fmt(s.land.ton, 0)} tấn · ${fmt(s.land.trips, 0)} ch`} />
-          <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.cubicMeter, 0)} m³ · ${fmt(s.coal.trips, 0)} ch`} />
+          <Tile color={p.land} label="Đất" value={`${fmt(s.land.cubicMeter, 0)} m³`} sub={`${fmt(s.land.trips, 0)} chuyến`} />
+          <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
         </Rail>
       }
     />
@@ -942,8 +936,8 @@ function SttSlab({ rows, latest, expanded, onToggle }: { rows: BoardStt[]; lates
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> máy xúc · <b>{fmt(trips, 0)}</b> chuyến</>}
-      cols="minmax(90px,1.4fr) minmax(80px,1fr) minmax(80px,1fr)"
-      heads={["Máy xúc", "Đất m³", "Than tấn"]}
+      cols="minmax(90px,1.4fr) 78px minmax(80px,1fr) minmax(80px,1fr)"
+      heads={["Máy xúc", "Số chuyến", "Đất m³", "Than tấn"]}
       rightFrom={1}
       empty={emptyNote("Sàng tuyển tiêu thụ", latest)}
       rows={rows.map((r) => ({
@@ -952,6 +946,9 @@ function SttSlab({ rows, latest, expanded, onToggle }: { rows: BoardStt[]; lates
           <Txt key="m" bold title={r.excavator}>
             {r.excavator}
           </Txt>,
+          <Num key="t" bold>
+            {fmt(r.trips, 0)}
+          </Num>,
           <Num key="l" color={p.land} bold>
             {q(r.cubicMeter)}
           </Num>,
@@ -962,6 +959,9 @@ function SttSlab({ rows, latest, expanded, onToggle }: { rows: BoardStt[]; lates
       }))}
       total={[
         <span key="a">Lũy kế · {rows.length} máy</span>,
+        <Num key="t" bold>
+          {fmt(trips, 0)}
+        </Num>,
         <Num key="l" color={p.land} bold>
           {fmt(m3, 0)}
         </Num>,
@@ -994,7 +994,7 @@ function WorkSlab({ title, rows, khoan, latest, expanded, onToggle }: { title: s
         </>
       }
       cols={khoan ? "minmax(90px,1.2fr) minmax(70px,1fr) minmax(70px,.8fr) minmax(70px,.8fr)" : "minmax(100px,1.4fr) minmax(70px,1fr) minmax(70px,1fr)"}
-      heads={khoan ? ["Số máy", "Vị trí khoan", "Sản lượng (mks)", "Nhiên liệu TH (lít)"] : ["Số máy", "Giờ HĐ", "Nhiên liệu tiêu thụ (lít)"]}
+      heads={khoan ? ["Số máy", "Vị trí khoan", "Sản lượng", "Nhiên liệu"] : ["Số máy", "Giờ HĐ", "Nhiên liệu"]}
       rightFrom={khoan ? 2 : 1}
       empty={emptyNote(title, latest)}
       rows={rows.map((r) => ({
