@@ -16,7 +16,7 @@ import {
   type GroupingState,
   type ExpandedState,
 } from "@tanstack/react-table";
-import { BarChart3, Download, ArrowUpDown, Table2, ChevronRight, ChevronDown } from "lucide-react";
+import { BarChart3, Pencil, Download, ArrowUpDown, Table2, ChevronRight, ChevronDown } from "lucide-react";
 import GroupByBar, { groupDragProps } from "@/components/table/GroupByBar";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./Prod
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { useAuthStore } from "@/stores/authStore";
+import { createSelectionStore, selectColumn, useSelectedIds } from "@/components/table/rowSelection";
 import EditableCell, { ProductionEditContext, type ProductionEditApi } from "./EditableCell";
 import { EDIT_SPECS, parseEdit } from "./productionEdit";
 
@@ -128,6 +129,15 @@ export default function ProductionReportPage() {
   const qc = useQueryClient();
   const md = useMasterData();
   const canEdit = useAuthStore((st) => Boolean(st.user?.permissions?.production?.u));
+  // Nút Chỉnh sửa (2026-12-19, chủ dự án: "chỉ cho phòng Thống kê chỉnh sửa, tick dòng sẽ chỉnh sửa được"): quyền Sửa của Sản lượng thống kê
+  // chỉ cấp cho phòng Thống kê. Bật chế độ → hiện cột tick; chỉ dòng được tick mới sửa được, lưu = ghi ngược Nhập liệu + Đối chiếu như trước.
+  const [editMode, setEditMode] = useState(false);
+  const selection = useMemo(() => createSelectionStore(), []);
+  const pickedCount = useSelectedIds(selection).size;
+  const toggleEditMode = () => {
+    if (editMode) selection.clear();
+    setEditMode(!editMode);
+  };
   const editApi = useMemo<ProductionEditApi>(() => {
     const lookups = {
       vehicles: md.rawVehicles,
@@ -138,7 +148,8 @@ export default function ProductionReportPage() {
     };
     return {
       lookups,
-      canEdit,
+      canEdit: canEdit && editMode,
+      selection,
       save: async (row, col, text) => {
         const spec = EDIT_SPECS[col.key];
         const { body, patch } = parseEdit(col.key, spec, text, lookups);
@@ -157,11 +168,12 @@ export default function ProductionReportPage() {
         void qc.invalidateQueries({ queryKey: ["reconciliation-search"] });
       },
     };
-  }, [md.rawVehicles, md.rawExcavators, md.rawCargoTypes, md.rawReceivingPoints, md.rawUnloadingPoints, qc, canEdit]);
+  }, [md.rawVehicles, md.rawExcavators, md.rawCargoTypes, md.rawReceivingPoints, md.rawUnloadingPoints, qc, canEdit, editMode, selection]);
 
   // Cột bảng sinh từ định nghĩa dùng chung (cùng thứ tự/nhãn với file Excel)
   const columns = useMemo<ColumnDef<ProductionReportRow>[]>(
     () => [
+      ...(editMode ? [pickColumn(selection)] : []),
       // Chỉ đúng các cột trong danh sách của chủ dự án — không thêm cột STT hay cột nào khác.
       ...ALL_REPORT_COLUMNS.map<ColumnDef<ProductionReportRow>>((c) => ({
         id: c.key,
@@ -207,7 +219,7 @@ export default function ProductionReportPage() {
         size: Math.max(widthOf(c.width), c.label.length * 9 + 56),
       })),
     ],
-    [],
+    [editMode, selection],
   );
 
   const table = useReactTable({
@@ -276,6 +288,18 @@ export default function ProductionReportPage() {
             <DatePickerString value={toDate} onChange={setToDate} placeholder="Đến ngày" allowClear />
           </div>
           <RecalcIconButton from={fromDate} to={toDate} />
+          {canEdit && (
+            <Button
+              onClick={toggleEditMode}
+              size="sm"
+              variant={editMode ? "default" : "outline"}
+              className="h-9 gap-1.5 text-xs font-semibold"
+              title={editMode ? "Tắt chế độ chỉnh sửa" : "Bật chỉnh sửa: tick dòng cần sửa, nhấp đúp ô (hoặc bấm bút) để nhập — lưu xong ghi ngược về Nhập liệu và Đối chiếu"}
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              {editMode ? `Xong chỉnh sửa${pickedCount ? ` (${pickedCount} dòng)` : ""}` : "Chỉnh sửa"}
+            </Button>
+          )}
           <Button
             onClick={handleExport}
             size="sm"
@@ -429,4 +453,14 @@ export default function ProductionReportPage() {
     </div>
     </ProductionEditContext.Provider>
   );
+}
+
+/** Cột tick dòng ở chế độ Chỉnh sửa — bỏ qua dòng nhóm (dòng nhóm mượn `original` của dòng con đầu). */
+function pickColumn(selection: ReturnType<typeof createSelectionStore>): ColumnDef<ProductionReportRow> {
+  const base = selectColumn<ProductionReportRow>(selection, (r) => (r?.id != null ? String(r.id) : null), 44);
+  const baseCell = base.cell as (ctx: never) => unknown;
+  return {
+    ...base,
+    cell: (ctx) => (ctx.row.getIsGrouped() ? null : (baseCell(ctx as never) as React.ReactNode)),
+  };
 }

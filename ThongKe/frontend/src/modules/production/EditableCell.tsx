@@ -1,4 +1,5 @@
-import { createContext, useContext, useId, useRef, useState } from "react";
+import { createContext, useContext, useId, useRef, useState, useSyncExternalStore } from "react";
+import type { SelectionStore } from "@/components/table/rowSelection";
 import { Pencil } from "lucide-react";
 import type { ReportColumn } from "./productionReportColumns";
 import { cellValue, formatCell } from "./productionReportColumns";
@@ -10,6 +11,8 @@ export interface ProductionEditApi {
   /** Lưu một ô; ném Error (câu tiếng Việt) khi không hợp lệ / máy chủ từ chối. */
   save: (row: ProductionReportRow, col: ReportColumn, text: string) => Promise<void>;
   canEdit: boolean;
+  /** Chế độ Chỉnh sửa (nút Chỉnh sửa, chỉ phòng Thống kê): chỉ dòng được TICK mới sửa được (2026-12-19). */
+  selection?: SelectionStore;
 }
 
 export const ProductionEditContext = createContext<ProductionEditApi | null>(null);
@@ -35,9 +38,11 @@ export default function EditableCell({ row, col }: { row: ProductionReportRow; c
   const [error, setError] = useState("");
   const done = useRef(false);
   const listId = useId();
+  const noopSubscribe = () => () => {};
+  const rowSelected = useSyncExternalStore(api?.selection ? api.selection.subscribe : noopSubscribe, () => (api?.selection ? api.selection.has(String(row.id)) : true));
 
   const shown = <span className={col.numeric ? "tabular-nums" : undefined}>{formatCell(cellValue(row, col), col)}</span>;
-  if (!api || !api.canEdit || !spec) return shown;
+  if (!api || !api.canEdit || !spec || !rowSelected) return shown;
 
   const start = () => {
     done.current = false;
@@ -74,7 +79,7 @@ export default function EditableCell({ row, col }: { row: ProductionReportRow; c
         title={`Nhấp đúp để sửa${spec.sides === "both" ? " — ghi vào cả Vận tải và Khai thác" : " — ghi vào chuyến Vận tải"}`}
       >
         {shown}
-        <Pencil className="h-3 w-3 shrink-0 text-blue-400 opacity-0 group-hover:opacity-100" onClick={start} />
+        <Pencil className="h-3 w-3 shrink-0 text-blue-400 opacity-100" onClick={start} />
       </span>
     );
   }
