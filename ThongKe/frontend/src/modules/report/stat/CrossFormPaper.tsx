@@ -1,0 +1,233 @@
+import { useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { conveyorService } from "../conveyor/conveyorService";
+import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
+
+const TD = "border border-black px-1.5 py-0.5";
+const now = new Date();
+const pad = (n: number) => String(n).padStart(2, "0");
+const SEL = "h-8 rounded-md border border-slate-300 bg-white px-2 text-sm";
+
+/** Khối người ký ở cuối biểu: các chức danh dàn đều, dòng "(Ký, ghi rõ họ tên)". */
+export function Signers({ names }: { names: string[] }) {
+  return (
+    <div className="mt-6 grid gap-4 text-center" style={{ gridTemplateColumns: `repeat(${names.length}, minmax(0, 1fr))` }}>
+      {names.map((n) => (
+        <div key={n}>
+          <div className="font-bold">{n}</div>
+          <div className="italic">(Ký, ghi rõ họ tên)</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Đầu tờ: tên công ty / đơn vị bên trái, số hiệu mẫu bên phải, tiêu đề + kỳ ở giữa. */
+export function FormHeading({ unit, formCode, title, period }: { unit: string; formCode?: string; title: string; period: string }) {
+  return (
+    <>
+      <div className="flex items-start justify-between gap-6 text-[14px]">
+        <div>
+          <div className="font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
+          <div className="font-bold">ĐƠN VỊ: {unit}</div>
+        </div>
+        {formCode && <div className="font-bold">{formCode}</div>}
+      </div>
+      <div className="my-4 text-center">
+        <div className="text-lg font-bold">{title}</div>
+        <div className="font-bold">{period}</div>
+      </div>
+    </>
+  );
+}
+
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string) {
+  const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
+  const wb = new Excel.Workbook();
+  const ws = wb.addWorksheet("Biểu");
+  const n = 2 + table.columns.length;
+  const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
+  ws.addRow(["CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV"]).font = { bold: true };
+  ws.addRow([`ĐƠN VỊ: ${unit}`]).font = { bold: true };
+  for (const t of [title, period]) {
+    const r = ws.addRow([t]);
+    ws.mergeCells(r.number, 1, r.number, n);
+    r.font = { bold: true, size: 13 };
+    r.alignment = { horizontal: "center" };
+  }
+  ws.addRow([]);
+  // tiêu đề 3 tầng: TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows
+  const start = ws.rowCount + 1;
+  const heads = headerRows(table.columns);
+  const taken = new Set<string>();
+  heads.forEach((row, ri) => {
+    let c = 3;
+    for (const cell of row) {
+      while (taken.has(`${ri}:${c}`)) c++;
+      const r = start + ri;
+      ws.getCell(r, c).value = cell.text;
+      if (cell.colSpan > 1 || cell.rowSpan > 1) ws.mergeCells(r, c, r + cell.rowSpan - 1, c + cell.colSpan - 1);
+      for (let dr = 0; dr < cell.rowSpan; dr++) for (let dc = 0; dc < cell.colSpan; dc++) taken.add(`${ri + dr}:${c + dc}`);
+      c += cell.colSpan;
+    }
+  });
+  ws.getCell(start, 1).value = "TT";
+  ws.getCell(start, 2).value = rowLabel;
+  ws.mergeCells(start, 1, start + 2, 1);
+  ws.mergeCells(start, 2, start + 2, 2);
+  for (let r = start; r < start + 3; r++)
+    for (let c = 1; c <= n; c++) {
+      const cell = ws.getCell(r, c);
+      cell.font = { bold: true };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      cell.border = border;
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } };
+    }
+  for (const row of table.rows) {
+    const r = ws.addRow([row.no, row.label, ...row.cells.map((v, j) => (v === null || v === 0 ? null : Number(v.toFixed(table.columns[j].scale))))]);
+    r.eachCell({ includeEmpty: true }, (cell, c) => {
+      if (c > n) return;
+      cell.border = border;
+      if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.0##" : "#,##0";
+    });
+    if (row.kind !== "row") r.font = { bold: true };
+  }
+  ws.addRow([]);
+  const sr = ws.addRow(signers.map((s) => s));
+  sr.font = { bold: true };
+  ws.getColumn(2).width = 22;
+  for (let c = 3; c <= n; c++) ws.getColumn(c).width = 12;
+  await saveWorkbook(wb, file);
+}
+
+/** Một biểu mẫu giấy dựng trên kết quả tính sản lượng (02A, 5a, 6a, 04B): chọn kỳ, đơn vị, ca (và ngày với biểu ngày). */
+export default function CrossFormPaper({ specId }: { specId: string }) {
+  const spec = CROSS_SPECS[specId];
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [day, setDay] = useState("");
+  const [unit, setUnit] = useState("");
+  const [shift, setShift] = useState("");
+  const fixed = useMemo(() => spec.fixedFilters ?? {}, [spec]);
+
+  const units = useQuery({
+    queryKey: ["stat-form-values", spec.unitDim, year, month, fixed],
+    queryFn: () => conveyorService.dynamicValues(year, month, spec.unitDim, fixed),
+    staleTime: 60_000,
+  });
+  const shifts = useQuery({
+    queryKey: ["stat-form-values", "shift", year, month],
+    queryFn: () => conveyorService.dynamicValues(year, month, "shift"),
+    staleTime: 60_000,
+  });
+  const filters = useMemo(() => {
+    const f: Record<string, string[]> = { ...fixed };
+    if (unit) f[spec.unitDim] = [unit];
+    if (shift) f.shift = [shift];
+    if (spec.daily && day) f.day = [day];
+    return f;
+  }, [fixed, unit, shift, day, spec]);
+  const rows = useQuery({
+    queryKey: ["stat-form-rows", spec.id, year, month, filters],
+    queryFn: () => conveyorService.dynamicRows(year, month, { rows: crossDims(spec), filters, measures: spec.measures }),
+    staleTime: 30_000,
+  });
+  const table = useMemo(() => {
+    const { lines, truncated } = toLines(spec, rows.data ?? []);
+    return buildCross(spec, lines, truncated);
+  }, [spec, rows.data]);
+  const heads = useMemo(() => headerRows(table.columns), [table.columns]);
+
+  const unitText = unit || "Tất cả";
+  const period = spec.daily && day ? `Ngày ${pad(Number(day))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
+  const periodLine = shift ? `${period} — Ca ${shift}` : period;
+  const lastDay = new Date(year, month, 0).getDate();
+  const width = Math.max(760, 260 + table.columns.length * 84);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+        <label className="flex items-center gap-1">Năm
+          <select className={SEL} value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1">Tháng
+          <select className={SEL} value={month} onChange={(e) => { setMonth(Number(e.target.value)); setDay(""); }}>
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+        {spec.daily && (
+          <label className="flex items-center gap-1">Ngày
+            <select className={SEL} value={day} onChange={(e) => setDay(e.target.value)}>
+              <option value="">Cả tháng</option>
+              {Array.from({ length: lastDay }, (_, i) => String(i + 1)).map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="flex items-center gap-1">{spec.unitLabel}
+          <select className={SEL} value={unit} onChange={(e) => setUnit(e.target.value)}>
+            <option value="">Tất cả</option>
+            {(units.data ?? []).filter(Boolean).map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1">Ca
+          <select className={SEL} value={shift} onChange={(e) => setShift(e.target.value)}>
+            <option value="">Tất cả</option>
+            {(shifts.data ?? []).filter(Boolean).map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ml-auto"
+          disabled={!table.rows.length}
+          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`)}
+        >
+          <Download className="h-4 w-4" /> Tải xuống (Excel)
+        </Button>
+      </div>
+      <div className="overflow-x-auto bg-slate-100 p-4">
+        <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, fontFamily: "'Times New Roman', serif" }}>
+          <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
+          {rows.isLoading ? (
+            <div className="py-10 text-center text-slate-500">Đang tải…</div>
+          ) : rows.isError ? (
+            <div className="py-10 text-center text-red-600">Không tải được số liệu (có thể tài khoản chưa có quyền xem Báo cáo).</div>
+          ) : (
+            <table className="w-full border-collapse">
+              <thead>
+                {heads.map((hr, i) => (
+                  <tr key={i}>
+                    {i === 0 && <th rowSpan={3} className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>}
+                    {i === 0 && <th rowSpan={3} className={`${TD} min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
+                    {hr.map((c, j) => (
+                      <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <tbody>
+                {table.rows.length === 0 && (
+                  <tr><td colSpan={2 + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>Không có số liệu trong kỳ / bộ lọc này.</td></tr>
+                )}
+                {table.rows.map((r, i) => (
+                  <tr key={i} className={r.kind === "total" ? "bg-amber-50 font-bold" : r.kind === "group" ? "bg-slate-50 font-bold" : ""}>
+                    <td className={`${TD} text-center`}>{r.no}</td>
+                    <td className={`${TD} ${r.kind === "row" && spec.groupDim ? "pl-4" : ""}`}>{r.label}</td>
+                    {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, table.columns[j].scale)}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {table.truncated && <div className="mt-2 text-red-600">Bảng quá lớn, đã cắt bớt — hãy chọn đơn vị / ngày cụ thể.</div>}
+          {spec.footnote && <div className="mt-2 italic">{spec.footnote}</div>}
+          <Signers names={spec.signers} />
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -62,6 +62,7 @@ const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorT
 const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
 const ReportHeadsPage = lazy(() => import("@/modules/catalog/pages/ReportHeads"));
 const ReportWorkspacePage = lazy(() => import("@/modules/report/ReportWorkspace"));
+const StatReportWorkspacePage = lazy(() => import("@/modules/report/stat/StatReportWorkspace"));
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
@@ -630,6 +631,23 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <ReportWorkspacePage />
+          </Suspense>
+        }
+      />
+      {/* Báo cáo thống kê (2026-12-19): 13 biểu Bảng 5 HĐ 9197 — mục riêng, danh sách riêng (không lẫn Đầu báo cáo) */}
+      <Route
+        path={ROUTES.BAO_CAO.BAO_CAO_THONG_KE}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <StatReportWorkspacePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={`${ROUTES.BAO_CAO.BAO_CAO_THONG_KE}/:code`}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <StatReportWorkspacePage />
           </Suspense>
         }
       />

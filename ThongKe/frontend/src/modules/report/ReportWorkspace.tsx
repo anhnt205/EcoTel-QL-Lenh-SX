@@ -9,7 +9,6 @@ import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
 import { hasSheetModel } from "./sheet/sheetModels";
-import { contractByCode } from "./contract/contractReports";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
@@ -18,7 +17,6 @@ const PivotPage = lazy(() => import("./conveyor/PivotReportPage"));
 const TargetPage = lazy(() => import("./conveyor/ChiTieuReportPage"));
 const DynamicPage = lazy(() => import("./conveyor/DynamicReportPage"));
 const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
-const ContractPage = lazy(() => import("./contract/ContractReportPage"));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
 /** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
@@ -76,8 +74,6 @@ export default function ReportWorkspace() {
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
   const keyOf = (h: { id?: number; code?: string }) => {
     const code = (h.code ?? "").trim().toUpperCase();
-    const contract = contractByCode(code);
-    if (contract) return contract.key;
     return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : code === "BAO-CAO-DONG-TUY-CHINH" ? "bao-cao-dong" : code === "SOAT-CD" ? "soat-cd" : `head-${h.id}`;
   };
   const setOpen = (k: string, open: boolean) =>
@@ -208,19 +204,7 @@ export default function ReportWorkspace() {
         <div className="min-w-0">
           {current ? (
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
-              {contractByCode(current.code) ? (
-                <ContractPage
-                  key={reportKey}
-                  code={current.code ?? ""}
-                  name={current.name ?? ""}
-                  note={current.note}
-                  reportKey={reportKey}
-                  leading={collapsed ? toggle : undefined}
-                  command={command}
-                  onSaved={() => setOpen(reportKey, true)}
-                  onActiveVersion={setActiveVersion}
-                />
-              ) : hasSheetModel(current.code) ? (
+              {hasSheetModel(current.code) ? (
                 <SheetPage
                   key={reportKey}
                   name={current.name ?? ""}

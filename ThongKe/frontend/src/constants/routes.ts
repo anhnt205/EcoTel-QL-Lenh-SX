@@ -92,5 +92,7 @@ export const ROUTES = {
     DAU_BAO_CAO: '/bao-cao/dau-bao-cao',
     /** Thêm / sửa / xóa báo cáo trong danh sách (đứng trước `/:id` nên không bị coi là mã báo cáo) */
     QUAN_LY: '/bao-cao/dau-bao-cao/quan-ly',
+    /** Báo cáo thống kê — 13 biểu Bảng 5 HĐ 9197 (2026-12-19), mục menu riêng; từng biểu: /bao-cao/bao-cao-thong-ke/HD9197-1.4 */
+    BAO_CAO_THONG_KE: '/bao-cao/bao-cao-thong-ke',
   },
 } as const;
