@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, ArrowUpDown, Check, ChevronDown, Download, Pencil, Search } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Download, Pencil, Search } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -65,14 +65,8 @@ function col(id: string, header: string, size: number, opts: { diffKey?: string;
     accessorFn: (r) => cellOf(r, id),
     meta: { headerTitle: header },
     size,
-    header: opts.sortable
-      ? ({ column }) => (
-          <button type="button" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-left text-sm font-bold shadow-none outline-none">
-            {header}
-            <ArrowUpDown className="h-3 w-3 shrink-0" />
-          </button>
-        )
-      : header,
+    header,
+    enableSorting: false,
     cell: ({ getValue }) => <span className={opts.right ? "tabular-nums" : ""}>{getValue<string>()}</span>,
   };
 }
