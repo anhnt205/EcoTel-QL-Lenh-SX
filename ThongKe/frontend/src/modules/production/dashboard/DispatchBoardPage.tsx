@@ -812,7 +812,7 @@ function kindCells(land: Output, coal: Output, p: Palette, tag: string): React.R
   ];
 }
 const KIND_HEADS = ["Đất m³", "Đất tấn", "Than m³", "Than tấn"];
-const KIND_COLS = "repeat(4, 64px)";
+const KIND_COLS = "repeat(4, 74px)";
 
 /** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Đất / Than (m³ và tấn). */
 function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & ExpandProps) {
@@ -826,7 +826,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> máy · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(84px,1.1fr) minmax(54px,.9fr) 40px 54px ${KIND_COLS}`}
+      cols={`minmax(84px,1.1fr) minmax(54px,.9fr) 48px 78px ${KIND_COLS}`}
       heads={["Số máy", "Tầng xúc", "Số xe", "Số chuyến", ...KIND_HEADS]}
       rightFrom={2}
       empty="Không có máy xúc nào có chuyến trong Nhập liệu Khai thác ở bộ lọc này."
@@ -882,7 +882,7 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> xe · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(84px,1fr) minmax(100px,1.6fr) 54px ${KIND_COLS}`}
+      cols={`minmax(84px,1fr) minmax(100px,1.6fr) 78px ${KIND_COLS}`}
       heads={["Số xe", "Nhận / Dỡ", "Số chuyến", ...KIND_HEADS]}
       rightFrom={2}
       empty="Không có xe nào có chuyến trong Nhập liệu Vận tải ở bộ lọc này."

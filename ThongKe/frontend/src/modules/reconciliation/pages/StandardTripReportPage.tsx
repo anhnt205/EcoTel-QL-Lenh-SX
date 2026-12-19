@@ -58,7 +58,6 @@ import {
 import { toast } from "sonner";
 import { boundedRange, currentMonthRange, MAX_LIST_DAYS } from "@/lib/utils";
 import { excelService } from "@/modules/report/utils/excel-exporter";
-import { ApprovalStatusBadge } from "@/modules/dataentry/components/ApprovalStatusBadge";
 import type { ApprovalStatus } from "@/modules/dataentry/types/thong-ke";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import {
@@ -197,6 +196,8 @@ export const StandardTripReportPage: React.FC = () => {
       const mapped = apiResponse.content
         .filter((row) => row.transportReportTripId != null && row.transportData)
         .map((row, idx) => mapRowResponseToStandardTripReport(row, idx))
+        // 2026-12-19 (chủ dự án: "Báo chuyến này là lấy chuyến (sau đối chiếu)"): chỉ chuyến KHỚP ở cả hai bên — chuyến còn «đang đối chiếu» chưa vào đây
+        .filter((r) => r.status === "APPROVED")
         .map((r) => ({
           ...r,
           cargoType: r.transport?.cargoType ?? r.cargoType,
@@ -288,9 +289,7 @@ export const StandardTripReportPage: React.FC = () => {
       "Loại hàng": r.cargoType,
       "Số chuyến": r.tripCount,
       "Roda(2/3T); Khác": r.loadStatus,
-      "Thẻ lương": r.operatorBadgeNo ?? "",
-      "Trạng thái":
-        r.status === "APPROVED" ? "Đã duyệt" : r.status === "REVISION_REQUESTED" ? "Cần sửa" : "Đang đối chiếu",
+      "Thẻ lương": r.operatorBadgeNo ?? ""
     }));
 
     await excelService.exportToExcel(
@@ -456,15 +455,6 @@ export const StandardTripReportPage: React.FC = () => {
       { accessorKey: "tripCount", id: "tripCount", header: "Số chuyến", size: 80, cell: ({ getValue }) => <span className="font-bold tabular-nums">{getValue<number>() ?? "-"}</span> },
       { accessorKey: "loadStatus", id: "loadStatus", header: "Roda(2/3T); Khác", size: 110, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
       { accessorKey: "operatorBadgeNo", id: "operatorBadgeNo", header: "Thẻ lương", size: 90, cell: ({ getValue }) => <span>{getValue<string>() || "-"}</span> },
-      {
-        accessorKey: "status",
-        id: "status",
-        header: "Trạng thái",
-        cell: ({ row }) => (
-          <ApprovalStatusBadge status={row.original.status} />
-        ),
-        size: 110,
-      },
     ],
     [],
   );
