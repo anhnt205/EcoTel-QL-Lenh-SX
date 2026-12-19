@@ -378,19 +378,18 @@ export const ReconciliationPage: React.FC = () => {
     setRawItems((prev) => prev.filter((i) => i.id !== id));
   };
 
-  const handleUpdateItem = async (updatedItem: ReconciliationItem) => {
-    // Optimistic UI
-    setRawItems((prev) =>
-      prev.map((i) => (i.id === updatedItem.id ? updatedItem : i)),
-    );
-
+  /**
+   * Dựng payload lưu cho MỘT dòng (cả bên Vận tải / Khai thác nếu có ô đổi). `null` = không có backendRow; `[]` = không có gì đổi.
+   * Tách riêng (2026-12-19) để "Lưu tất cả" của sao chép cả cột gom nhiều dòng vào MỘT lần gọi máy chủ. Ném Error khi danh mục không khớp.
+   */
+  const buildUpdatePayload = (updatedItem: ReconciliationItem): any[] | null => {
     const originalItem = rawItems.find((i) => i.id === updatedItem.id);
     const bRow =
       (updatedItem as any).backendRow || (originalItem as any)?.backendRow;
 
     if (!bRow) {
       console.warn("Không tìm thấy backendRow cho dòng:", updatedItem.id);
-      return;
+      return null;
     }
 
     // 2026-12-04 (cột Chỉnh sửa): bên nào có ô bị đổi thì gửi bên đó — không theo vai trò (người có quyền sửa cả 2 bên sửa
@@ -417,10 +416,7 @@ export const ReconciliationPage: React.FC = () => {
       return out;
     };
 
-    if (!isTransportChanged && !isMiningChanged) {
-      toast.info("Không có thay đổi dữ liệu cần lưu!");
-      return;
-    }
+    if (!isTransportChanged && !isMiningChanged) return [];
 
     const parseLoadLevel = (loadStatus?: string) => {
       if (!loadStatus || loadStatus === "Đủ tải") {
@@ -440,7 +436,7 @@ export const ReconciliationPage: React.FC = () => {
       };
     };
 
-    try {
+    {
       const payload: any[] = [];
 
       if (isTransportChanged) {
@@ -503,15 +499,51 @@ export const ReconciliationPage: React.FC = () => {
         });
       }
 
-      if (payload.length > 0) {
-        await updateTripsBulkMutation.mutateAsync(payload);
-        toast.success("Đã cập nhật chuyến thành công!");
+      return payload;
+    }
+  };
+
+  const handleUpdateItem = async (updatedItem: ReconciliationItem) => {
+    // Optimistic UI
+    const payloadFor = () => buildUpdatePayload(updatedItem);
+    setRawItems((prev) =>
+      prev.map((i) => (i.id === updatedItem.id ? updatedItem : i)),
+    );
+    try {
+      const payload = payloadFor();
+      if (payload == null) return;
+      if (payload.length === 0) {
+        toast.info("Không có thay đổi dữ liệu cần lưu!");
+        return;
       }
+      await updateTripsBulkMutation.mutateAsync(payload);
+      toast.success("Đã cập nhật chuyến thành công!");
     } catch (err: any) {
       console.error("Lỗi khi cập nhật chuyến:", err);
       const msg =
         err.response?.data?.message || err.message || "Lỗi khi lưu chuyến";
       toast.error(`Cập nhật thất bại: ${msg}`);
+    }
+  };
+
+  /** Lưu NHIỀU dòng một lượt (nút "Lưu tất cả" sau khi sao chép cả cột): một lần gọi máy chủ cho toàn bộ dòng có ô đổi. */
+  const handleUpdateItems = async (updatedItems: ReconciliationItem[]) => {
+    try {
+      const payload: any[] = [];
+      for (const it of updatedItems) payload.push(...(buildUpdatePayload(it) ?? []));
+      const changedIds = new Set(updatedItems.map((i) => i.id));
+      setRawItems((prev) => prev.map((i) => (changedIds.has(i.id) ? updatedItems.find((u) => u.id === i.id)! : i)));
+      if (payload.length === 0) {
+        toast.info("Không có thay đổi dữ liệu cần lưu!");
+        return true;
+      }
+      await updateTripsBulkMutation.mutateAsync(payload);
+      toast.success(`Đã cập nhật ${updatedItems.length} dòng!`);
+      return true;
+    } catch (err: any) {
+      console.error("Lỗi khi cập nhật nhiều chuyến:", err);
+      toast.error(`Cập nhật thất bại: ${err.response?.data?.message || err.message || "Lỗi khi lưu chuyến"}`);
+      return false;
     }
   };
 
@@ -1037,6 +1069,7 @@ export const ReconciliationPage: React.FC = () => {
           selection={selectionStore}
           onDeleteItem={handleDeleteItem}
           onUpdateItem={handleUpdateItem}
+          onUpdateItems={handleUpdateItems}
           onApproveItem={handleApproveItem}
           onRequestChangeSubmit={handleRequestChangeSubmit}
           onResubmitItem={handleResubmitItem}

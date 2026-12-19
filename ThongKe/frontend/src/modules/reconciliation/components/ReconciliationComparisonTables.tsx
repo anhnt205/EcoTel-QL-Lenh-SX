@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { ArrowDownToLine } from "lucide-react";
 import { useRoleStore } from "@/stores/useRoleStore";
 import { RequestChangeModal } from "./RequestChangeModal";
 import { SupplementTripModal } from "./SupplementTripModal";
@@ -32,6 +33,20 @@ import { pairMatched } from "../columns/reconResult";
 import { mismatchedCols } from "../columns/reconCellDiff";
 
 const NO_DIFF: ReadonlySet<string> = new Set();
+
+/** 5 cột sửa được × 2 bên — bên nào / trường nào của bản ghi mà nút "sao chép cả cột" áp vào. */
+const FILL_COLS: Record<string, { side: "t" | "m"; fields: string[]; label: string }> = {
+  transCargo: { side: "t", fields: ["cargoType"], label: "Loại hàng" },
+  miningCargo: { side: "m", fields: ["material"], label: "Loại hàng" },
+  transTrips: { side: "t", fields: ["tripCount"], label: "Số chuyến" },
+  miningTrips: { side: "m", fields: ["tripCount"], label: "Số chuyến" },
+  transLoadStatus: { side: "t", fields: ["loadStatus", "loadStatusNote"], label: "Roda" },
+  miningLoadStatus: { side: "m", fields: ["loadStatus", "loadStatusNote"], label: "Roda" },
+  transReceivingPoint: { side: "t", fields: ["receivingPointName"], label: "Nơi nhận tải" },
+  miningReceivingPoint: { side: "m", fields: ["receivingPointName"], label: "Nơi nhận tải" },
+  transReceivingFloor: { side: "t", fields: ["receivingFloor"], label: "Tầng nhận tải" },
+  miningReceivingFloor: { side: "m", fields: ["receivingFloor"], label: "Tầng nhận tải" },
+};
 import { useAuth } from "@/auth/useAuth";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { codeOptions, resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
@@ -52,6 +67,8 @@ interface ReconciliationComparisonTablesProps {
   groupMatched?: Set<string>;
   onDeleteItem?: (id: string) => void;
   onUpdateItem?: (updatedItem: ReconciliationItem) => void;
+  /** Lưu nhiều dòng một lượt ("Lưu tất cả"); trả false khi lỗi → giữ bản nháp */
+  onUpdateItems?: (updatedItems: ReconciliationItem[]) => Promise<boolean | void>;
   onRequestChangeSubmit?: (
     rowId: string,
     note: string,
@@ -80,6 +97,7 @@ export const ReconciliationComparisonTables = React.memo(
       () => ({
         onDeleteItem: (id: string) => latest.current.onDeleteItem?.(id),
         onUpdateItem: (it: ReconciliationItem) => latest.current.onUpdateItem?.(it),
+        onUpdateItems: (its: ReconciliationItem[]) => latest.current.onUpdateItems?.(its) ?? Promise.resolve(),
         onRequestChangeSubmit: (rowId: string, note: string, target: DepartmentTarget) =>
           latest.current.onRequestChangeSubmit?.(rowId, note, target),
         onApproveItem: (rowId: string) => latest.current.onApproveItem?.(rowId),
@@ -99,6 +117,7 @@ const ReconciliationComparisonTablesInner: React.FC<
   groupMatched: propGroupMatched,
   onDeleteItem,
   onUpdateItem,
+  onUpdateItems,
   onRequestChangeSubmit,
   onApproveItem,
   onResubmitItem,
@@ -227,6 +246,61 @@ const ReconciliationComparisonTablesInner: React.FC<
   const cancelEdit = (item: ReconciliationItem) => {
     clearDirtyRow(item.id);
     stopEdit(item.id);
+  };
+  // ─── SAO CHÉP CẢ CỘT (2026-12-19, chủ dự án: "sửa hàng loạt … lọc xong thì kéo cả hàng là tầng 50 chứ không phải từng chuyến",
+  // "thêm nút sao chép cả cột ấy, với các trường được sửa thôi"): nút ở ô đang sửa của 5 cột sửa được (Loại hàng, Số chuyến, Roda,
+  // Nơi nhận tải, Tầng nhận tải) → chép giá trị ô này cho MỌI dòng đang lọc (cùng bên, bên đó có quyền Sửa). Vào BẢN NHÁP: các
+  // dòng chuyển sang chế độ sửa, bấm "Lưu tất cả" mới ghi (hoặc "Hủy tất cả").
+  const fillColumn = (colId: string, source: ReconciliationItem) => {
+    const spec = FILL_COLS[colId];
+    if (!spec) return;
+    const { side, fields, label } = spec;
+    const recOf = (it: ReconciliationItem) => (side === "t" ? it.transportRecord : it.miningRecord) as Record<string, unknown> | undefined;
+    const src = recOf(dirtyRowsRef.current.get(source.id) ?? source);
+    if (!src) return;
+    const values = fields.map((f) => src[f]);
+    const targets = items.filter((it) => {
+      if (it.id === source.id || supplementing.has(it.id) || !canEditSide(side) || !canEditRecord(it)) return false;
+      if ((it.backendRow as { merged?: boolean } | undefined)?.merged) return false;
+      const rec = recOf(dirtyRowsRef.current.get(it.id) ?? it);
+      return !!rec && fields.some((f, i) => (rec[f] ?? "") !== (values[i] ?? ""));
+    });
+    if (!targets.length) {
+      toast.info(`Tất cả dòng đang lọc đã có ${label} giống ô này.`);
+      return;
+    }
+    if (targets.length > 1000 && !window.confirm(`Sao chép ${label} sang ${targets.length} dòng đang lọc? (chưa ghi — còn bấm "Lưu tất cả")`)) return;
+    setDirtyRows((prev) => {
+      const next = new Map(prev);
+      for (const it of targets) {
+        const draft = JSON.parse(JSON.stringify(next.get(it.id) ?? it)) as ReconciliationItem;
+        const rec = recOf(draft);
+        if (rec) fields.forEach((f, i) => { rec[f] = values[i]; });
+        next.set(it.id, draft);
+      }
+      return next;
+    });
+    setEditingIds((prev) => {
+      const next = new Set(prev);
+      for (const it of targets) next.add(it.id);
+      return next;
+    });
+    toast.success(`Đã sao chép ${label} sang ${targets.length} dòng đang lọc — bấm "Lưu tất cả" để ghi, hoặc "Hủy tất cả".`);
+  };
+  /** Dòng đang sửa (trừ dòng đang bổ sung chuyến — luồng riêng) */
+  const bulkEditIds = useMemo(() => [...editingIds].filter((id) => !supplementing.has(id)), [editingIds, supplementing]);
+  const saveAllEdits = async () => {
+    const list = bulkEditIds.map((id) => dirtyRowsRef.current.get(id)).filter((x): x is ReconciliationItem => !!x);
+    if (list.length && onUpdateItems) {
+      const ok = await onUpdateItems(list);
+      if (ok === false) return; // lỗi: giữ nguyên bản nháp để sửa tiếp
+    }
+    for (const id of bulkEditIds) clearDirtyRow(id);
+    setEditingIds((prev) => new Set([...prev].filter((id) => supplementing.has(id))));
+  };
+  const cancelAllEdits = () => {
+    for (const id of bulkEditIds) clearDirtyRow(id);
+    setEditingIds((prev) => new Set([...prev].filter((id) => supplementing.has(id))));
   };
   const supplementSide = (item: ReconciliationItem): "t" | "m" | null => {
     if ((item.backendRow as { merged?: boolean } | undefined)?.merged) return null;
@@ -511,7 +585,18 @@ const ReconciliationComparisonTablesInner: React.FC<
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-end gap-2">
-        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · kéo tiêu đề thả lên cột cùng nhóm để đổi chỗ · tick các dòng cùng xe rồi bấm Gộp chuyến.</span>
+        <span className="mr-auto text-xs text-gray-500">Kéo mép phải tiêu đề cột để đổi độ rộng · kéo tiêu đề thả lên cột cùng nhóm để đổi chỗ · tick các dòng cùng xe rồi bấm Gộp chuyến · bấm Sửa một dòng, rồi nút <ArrowDownToLine className="inline h-3 w-3 align-[-2px]" /> ở ô để sao chép cả cột cho các dòng đang lọc.</span>
+        {bulkEditIds.length > 0 && (
+          <span className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            Đang sửa {bulkEditIds.length} dòng
+            <button type="button" onClick={() => void saveAllEdits()} className="rounded bg-blue-600 px-2 py-0.5 text-white hover:bg-blue-700">
+              Lưu tất cả
+            </button>
+            <button type="button" onClick={cancelAllEdits} className="rounded border border-gray-300 bg-white px-2 py-0.5 text-gray-700 hover:bg-gray-50">
+              Hủy tất cả
+            </button>
+          </span>
+        )}
         <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
         {layout.button}
         <TanstackColumnToggle
@@ -648,6 +733,7 @@ const ReconciliationComparisonTablesInner: React.FC<
                       const rowSpan = spanInfo?.spans[colId];
                       if (rowSpan === 0) return null;
                       const isFirstCell = cellIdx === 0;
+                      const fillSpec = FILL_COLS[colId];
                       const isGroupTransport =
                         colId === "group_transport_data" ||
                         cell.column.parent?.id === "group_transport_data" ||
@@ -688,7 +774,7 @@ const ReconciliationComparisonTablesInner: React.FC<
                           data-status={diffCols.has(colId) ? "diff" : isSelected ? "selected" : isRevisionRequested ? "revision" : undefined}
                           data-col={colId}
                           rowSpan={rowSpan && rowSpan > 1 ? rowSpan : undefined}
-                          className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden ${
+                          className={`text-center ${cellBg} ${stripe} px-2 py-2 overflow-hidden ${fillSpec && canEdit(item, fillSpec.side) && !supplementing.has(item.id) ? "relative" : ""} ${
                             rowSpan && rowSpan > 1 ? "align-middle font-medium" : ""
                           } ${
                             // vạch đậm cuối nhóm (ô gộp kéo tới dòng cuối nhóm cũng nhận vạch)
@@ -701,6 +787,17 @@ const ReconciliationComparisonTablesInner: React.FC<
                           {flexRender(
                             cell.column.columnDef.cell,
                             cell.getContext(),
+                          )}
+                          {fillSpec && canEdit(item, fillSpec.side) && !supplementing.has(item.id) && (
+                            <button
+                              type="button"
+                              onClick={() => fillColumn(colId, item)}
+                              title={`Sao chép ${fillSpec.label} của ô này cho cả cột (mọi dòng đang lọc)`}
+                              aria-label={`Sao chép ${fillSpec.label} cho cả cột`}
+                              className="absolute right-0.5 top-0.5 inline-flex h-4 w-4 items-center justify-center rounded bg-blue-600 text-white opacity-80 hover:opacity-100"
+                            >
+                              <ArrowDownToLine className="h-3 w-3" />
+                            </button>
                           )}
                         </TableCell>
                       );
