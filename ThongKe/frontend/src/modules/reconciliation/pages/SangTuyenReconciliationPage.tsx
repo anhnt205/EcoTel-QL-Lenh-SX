@@ -136,6 +136,7 @@ const COLUMNS: ColumnDef<R>[] = [
       col("day", "Ngày", 92, { sortable: true }),
       col("shift", "Ca", 64),
       col("vehicleNo", "Số xe", 104, { sortable: true }),
+      col("excavator", "Máy xúc", 100),
     ],
   },
   {
@@ -443,7 +444,7 @@ export default function SangTuyenReconciliationPage() {
     pageRows.map((r) => r.original),
     (r) => ["year", "month", "day", "shift", "vehicleNo"].map((k) => cellOf(r, k)).join("|"),
     (r, colId) => cellOf(r, colId),
-    ["year", "month", "day", "shift", "vehicleNo"],
+    ["year", "month", "day", "shift", "vehicleNo", "excavator"], // Máy xúc cùng giá trị trong cả nhóm (chỉ hiển thị) → gộp ô như Số xe
   );
 
   const total = server.total;

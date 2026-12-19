@@ -47,6 +47,8 @@ public class SangTuyenReconciliationService {
         Long tripId;
         Long reportId;
         final Set<String> by = new LinkedHashSet<>();
+        /** Máy xúc — chỉ để HIỂN THỊ ở cột Thông tin chung, KHÔNG dùng để ghép / so sánh (chủ dự án 2026-12-19). */
+        final Set<String> exc = new LinkedHashSet<>();
 
         String key() {
             return norm(cargo) + "|" + norm(code(from)) + "|" + norm(code(to));
@@ -116,6 +118,7 @@ public class SangTuyenReconciliationService {
             s.from = text(d, "fromPoint");
             s.to = text(d, "toPoint");
             s.entryType = text(d, "entryType");
+            if (!text(d, "excavator").isEmpty()) s.exc.add(text(d, "excavator"));
             s.trips = intOf(text(d, "tripCount"));
             if (!s.to.isEmpty()) stDest.add(norm(code(s.to)));
             merge(g.st, s, raw.createdByName(), raw.id(), null);
@@ -133,6 +136,8 @@ public class SangTuyenReconciliationService {
             s.from = c.getOrDefault("pickupLocation", "").trim();
             s.to = c.getOrDefault("unloadLocationName", "").trim();
             s.trips = intOf(c.getOrDefault("tripCount", "1"));
+            String ex = c.getOrDefault("excavatorEquipment", "").trim();
+            if (!ex.isEmpty()) s.exc.add(ex);
             merge(g.vt, s, c.get("enteredBy"), v.tripId(), v.reportId());
         }
 
@@ -189,6 +194,10 @@ public class SangTuyenReconciliationService {
         c.put("day", g.day);
         c.put("shift", g.shift);
         c.put("vehicleNo", g.vehicle);
+        Set<String> excavators = new LinkedHashSet<>();
+        if (v != null) excavators.addAll(v.exc);
+        if (s != null) excavators.addAll(s.exc);
+        c.put("excavator", String.join(", ", excavators));
         c.put("vtCargo", v == null ? "" : v.cargo);
         c.put("vtTrips", v == null ? "" : String.valueOf(v.trips));
         c.put("vtFrom", v == null ? "" : v.from);
@@ -240,6 +249,7 @@ public class SangTuyenReconciliationService {
         Side cur = bucket.computeIfAbsent(s.key(), k -> s);
         if (cur != s) {
             cur.trips += s.trips;
+            cur.exc.addAll(s.exc);
             if (cur.entryType.isEmpty()) cur.entryType = s.entryType;
         }
         cur.records++;
