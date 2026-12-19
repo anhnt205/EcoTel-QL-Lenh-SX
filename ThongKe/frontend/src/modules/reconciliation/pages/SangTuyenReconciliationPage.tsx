@@ -1,6 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { ArrowUpDown, Search } from "lucide-react";
+import { AlertTriangle, ArrowUpDown, Check, ChevronDown, Download, Pencil, Search } from "lucide-react";
+import { useHref } from "react-router-dom";
+import { toast } from "sonner";
+import api from "@/config/api.config";
+import { downloadPlainWorkbook } from "@/lib/excelBook";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
+import { createSelectionStore, selectColumn, useSelectedIds } from "@/components/table/rowSelection";
+import { ColumnOrderReset, useFlatColumnOrder } from "@/modules/dataentry/components/FlatColumnOrder";
+import { applyColumnOrder } from "@/modules/dataentry/shared/columnOrder";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -14,7 +23,9 @@ import {
   serverTableOptions,
   useDebouncedValue,
   useServerGrid,
+  SERVER_MAX_PAGE_SIZE,
   type GridBase,
+  type GridRequest,
   type GridPage,
   type GridRowOut,
 } from "@/modules/dataentry/shared/serverGrid";
@@ -32,12 +43,6 @@ type CompareGrid = GridPage<unknown> & { counts?: Counts };
 
 const STATUS = { MATCH: "Khớp", DIFF: "Lệch", ONLY_VT: "Chỉ có Vận tải", ONLY_ST: "Chỉ có Sàng tuyển" } as const;
 
-const STATUS_CLASS: Record<string, string> = {
-  [STATUS.MATCH]: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200",
-  [STATUS.DIFF]: "bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-50",
-  [STATUS.ONLY_VT]: "bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200",
-  [STATUS.ONLY_ST]: "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200",
-};
 
 /** Ô lệch: tô vàng đúng ô (như màn Đối chiếu Vận tải ↔ Khai thác). */
 const DIFF_CELL = "bg-amber-200 font-semibold text-amber-950 dark:bg-amber-800/60 dark:text-amber-50";
@@ -51,7 +56,7 @@ const DIFF_KEY: Record<string, string> = {};
 
 /** Vùng màu như bảng Đối chiếu Vận tải ↔ Khai thác (tk-skin.css `.tks-recon` + data-zone): chung = xanh đậm, Vận tải = xanh lá,
  *  Sàng tuyển = xanh da trời, Kết quả = tím. */
-const zoneOf = (id: string): string => (id === "g-vt" ? "transport" : id === "g-st" ? "mining" : id === "status" ? "result" : "common");
+const zoneOf = (id: string): string => (id === "g-vt" ? "transport" : id === "g-st" ? "mining" : id === "g-result" || id === "status" ? "result" : id === "g-action" || id === "editAction" ? "action" : "common");
 
 function col(id: string, header: string, size: number, opts: { diffKey?: string; sortable?: boolean; right?: boolean } = {}): ColumnDef<R> {
   if (opts.diffKey) DIFF_KEY[id] = opts.diffKey;
@@ -62,34 +67,39 @@ function col(id: string, header: string, size: number, opts: { diffKey?: string;
     size,
     header: opts.sortable
       ? ({ column }) => (
-          <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
+          <button type="button" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-left text-sm font-bold shadow-none outline-none">
             {header}
-            <ArrowUpDown className="ml-1 h-3 w-3" />
-          </Button>
+            <ArrowUpDown className="h-3 w-3 shrink-0" />
+          </button>
         )
       : header,
     cell: ({ getValue }) => <span className={opts.right ? "tabular-nums" : ""}>{getValue<string>()}</span>,
   };
 }
 
+/** Kho chọn dòng (tick) — như bảng Đối chiếu Khai thác. */
+const selection = createSelectionStore();
+
 const COLUMNS: ColumnDef<R>[] = [
   {
     id: "g-common",
     header: "THÔNG TIN CHUNG",
     columns: [
+      selectColumn<R>(selection, (r) => r.id, 44),
       {
         id: "stt",
         header: "STT",
         size: 50,
         enableSorting: false,
         enableColumnFilter: false,
+        enableHiding: false,
         cell: ({ row, table }) => <span className="text-gray-500">{table.getState().pagination.pageIndex * table.getState().pagination.pageSize + row.index + 1}</span>,
       },
-      col("year", "Năm", 64, { sortable: true }),
-      col("month", "Tháng", 64, { sortable: true }),
-      col("day", "Ngày", 64, { sortable: true }),
-      col("shift", "Ca", 56),
-      col("vehicleNo", "Số xe", 90, { sortable: true }),
+      col("year", "Năm", 92, { sortable: true }),
+      col("month", "Tháng", 96, { sortable: true }),
+      col("day", "Ngày", 92, { sortable: true }),
+      col("shift", "Ca", 64),
+      col("vehicleNo", "Số xe", 104, { sortable: true }),
     ],
   },
   {
@@ -117,18 +127,79 @@ const COLUMNS: ColumnDef<R>[] = [
       col("stBy", "Người nhập", 150),
     ],
   },
+  // 2 cột cuối như bảng Đối chiếu Vận tải ↔ Khai thác: KẾT QUẢ (biểu tượng) · THAO TÁC (nút bút)
   {
-    id: "status",
-    accessorFn: (r) => cellOf(r, "status"),
-    meta: { headerTitle: "Kết quả" },
-    header: "Kết quả",
-    size: 140,
-    cell: ({ getValue }) => {
-      const v = getValue<string>();
-      return <span className={`inline-block rounded px-2 py-0.5 text-[11px] font-bold ${STATUS_CLASS[v] ?? ""}`}>{v}</span>;
-    },
+    id: "g-result",
+    header: "KẾT QUẢ",
+    columns: [
+      {
+        id: "status",
+        accessorFn: (r) => cellOf(r, "status"),
+        meta: { headerTitle: "Kết quả" },
+        header: "Kết quả",
+        size: 100,
+        cell: ({ getValue }) => {
+          const v = getValue<string>();
+          return v === STATUS.MATCH ? (
+            <div className="mx-auto flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-950 dark:text-emerald-300" title="Khớp">
+              <Check className="h-3.5 w-3.5 stroke-[3]" />
+            </div>
+          ) : (
+            <div className="mx-auto flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400" title={v}>
+              <AlertTriangle className="h-3.5 w-3.5 fill-amber-500 text-amber-100" />
+            </div>
+          );
+        },
+      },
+    ],
+  },
+  {
+    id: "g-action",
+    header: "THAO TÁC",
+    columns: [
+      {
+        id: "editAction",
+        meta: { headerTitle: "Chỉnh sửa" },
+        header: "Chỉnh sửa",
+        size: 100,
+        enableSorting: false,
+        enableColumnFilter: false,
+        cell: ({ row }) => <EditMenu row={row.original} />,
+      },
+    ],
   },
 ];
+
+/** ISO yyyy-mm-dd của dòng (từ các ô Năm / Tháng / Ngày). */
+const isoOf = (r: R) => `${cellOf(r, "year")}-${cellOf(r, "month").padStart(2, "0")}-${cellOf(r, "day").padStart(2, "0")}`;
+
+/**
+ * Nút bút «Chỉnh sửa» — mở màn Nhập liệu của bên cần sửa (tab mới), đã lọc sẵn đúng ngày + số xe của dòng. Màn này đọc thẳng
+ * từ Nhập liệu nên sửa xong quay lại sẽ thấy dòng cập nhật (tự làm mới).
+ */
+function EditMenu({ row }: { row: R }) {
+  const qs = `?from=${isoOf(row)}&to=${isoOf(row)}&q=${encodeURIComponent(cellOf(row, "vehicleNo"))}`;
+  const vtHref = useHref(`/nhap-lieu/van-tai${qs}`);
+  const stHref = useHref(`/nhap-lieu/sang-tuyen-tieu-thu${qs}`);
+  const open = (href: string) => window.open(href, "_blank", "noopener");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" variant="outline" title="Sửa số liệu dòng này ở Nhập liệu" className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40">
+          <Pencil className="h-3.5 w-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => open(vtHref)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+          Sửa bên Vận tải
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => open(stHref)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+          Sửa bên Sàng tuyển tiêu thụ
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 const CARDS: { key: string; label: string; filter?: string; tone: string }[] = [
   { key: "all", label: "Tất cả", tone: "border-gray-200 text-gray-800" },
@@ -164,11 +235,32 @@ export default function SangTuyenReconciliationPage() {
   const setStatusFilter = (value?: string) =>
     server.setColumnFilters((prev) => [...prev.filter((f) => f.id !== "status"), ...(value ? [{ id: "status", value: [value] }] : [])]);
 
-  const layout = useTanstackLayout("sang-tuyen-compare");
+  // như bảng Đối chiếu Khai thác: kéo mép đổi độ rộng (co tới 40px), ẩn/hiện cột nhớ theo máy, kéo tiêu đề đổi chỗ cột CÙNG NHÓM (lưu theo tài khoản)
+  const layout = useTanstackLayout("sang-tuyen-compare", { minWidth: 40 });
+  const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.sangtuyen.columns.v1");
+  const colOrder = useFlatColumnOrder("sang-tuyen-columns", true);
+  const leafInfo = useMemo(() => {
+    const out: { id: string; group: string | null }[] = [];
+    const walk = (defs: ColumnDef<R>[], group: string | null) => {
+      for (const d of defs) {
+        const id = String(d.id ?? "");
+        if ("columns" in d && d.columns) walk(d.columns as ColumnDef<R>[], id);
+        else out.push({ id, group });
+      }
+    };
+    walk(COLUMNS, null);
+    return out;
+  }, []);
+  const columnOrder = useMemo(() => applyColumnOrder(leafInfo.map((l) => l.id), colOrder.saved), [leafInfo, colOrder.saved]);
+  const groupOf = useMemo(() => new Map(leafInfo.map((l) => [l.id, l.group])), [leafInfo]);
+  const canDragCol = (id: string) => !!groupOf.get(id) && id !== "select" && id !== "stt";
+  const canDropCol = (from: string, to: string) => canDragCol(from) && canDragCol(to) && groupOf.get(from) === groupOf.get(to);
+
   const table = useReactTable({
     data: rows,
     columns: COLUMNS,
-    state: { columnSizing: layout.columnSizing, sorting: server.sorting, columnFilters: server.columnFilters, pagination: server.pagination },
+    state: { columnSizing: layout.columnSizing, columnVisibility, columnOrder, sorting: server.sorting, columnFilters: server.columnFilters, pagination: server.pagination },
+    onColumnVisibilityChange: setColumnVisibility,
     onSortingChange: server.setSorting,
     onColumnFiltersChange: server.setColumnFilters,
     ...serverTableOptions(server),
@@ -190,6 +282,56 @@ export default function SangTuyenReconciliationPage() {
 
   const total = server.total;
   const { pageIndex, pageSize } = server.pagination;
+  const selectedIds = useSelectedIds(selection);
+  const [exporting, setExporting] = useState(false);
+  const exportRef = useRef(false);
+
+  /** Tải xuống (Excel): dòng đang tick hoặc TẤT CẢ dòng khớp bộ lọc (duyệt từng trang 500, tối đa 50.000), đúng cột đang hiện / thứ tự bảng. */
+  const download = async (all: boolean) => {
+    if (exportRef.current) return;
+    const want = new Set(selectedIds);
+    if (!all && want.size === 0) {
+      toast.info("Chưa tick dòng nào — chọn dòng hoặc dùng «Tải xuống (Tất cả)».");
+      return;
+    }
+    exportRef.current = true;
+    setExporting(true);
+    try {
+      const leaves = table.getVisibleLeafColumns().filter((c) => c.id !== "select" && c.id !== "stt");
+      const label = (c: (typeof leaves)[number]) => {
+        const t = (c.columnDef.meta as { headerTitle?: string } | undefined)?.headerTitle ?? (typeof c.columnDef.header === "string" ? c.columnDef.header : c.id);
+        const g = c.parent?.columnDef.header;
+        return typeof g === "string" && c.parent?.id !== "g-common" ? `${g} - ${t}` : t;
+      };
+      const picked: GridRowOut[] = [];
+      for (let page = 0; picked.length < 50000; page++) {
+        const req: GridRequest = { ...grid.req, page, size: SERVER_MAX_PAGE_SIZE };
+        const g = (await api.post("/reconciliation/sang-tuyen/grid", req)).data?.data as GridPage<unknown> | undefined;
+        if (!g?.rows?.length) break;
+        for (const r of g.rows) if (all || want.has(r.id)) picked.push(r);
+        if (g.rows.length < SERVER_MAX_PAGE_SIZE || (page + 1) * SERVER_MAX_PAGE_SIZE >= (g.total ?? 0)) break;
+      }
+      if (!picked.length) {
+        toast.info("Không có dòng nào để tải.");
+        return;
+      }
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      await downloadPlainWorkbook(`Doi_chieu_Van_tai_Sang_tuyen_${stamp}`, [
+        {
+          name: "Đối chiếu",
+          headers: leaves.map(label),
+          rows: picked.map((r) => leaves.map((c) => cellOf(r, c.id))),
+          widths: leaves.map((c) => Math.max(10, Math.round(c.getSize() / 7))),
+        },
+      ]);
+    } catch {
+      toast.error("Không tải xuống được.");
+    } finally {
+      exportRef.current = false;
+      setExporting(false);
+    }
+  };
 
   return (
     <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
@@ -245,8 +387,33 @@ export default function SangTuyenReconciliationPage() {
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold text-gray-500">
             Tổng số dòng: <strong className="text-gray-900 dark:text-gray-100">{total.toLocaleString("vi-VN")}</strong>
+            {selectedIds.size > 0 && <span className="ml-3 text-blue-700">Đã chọn {selectedIds.size.toLocaleString("vi-VN")} dòng</span>}
           </span>
-          <div className="flex items-center gap-2">{layout.button}</div>
+          <div className="flex items-center gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" disabled={exporting} className="h-8 gap-1.5 border-gray-300 text-xs font-bold text-blue-700 hover:bg-blue-50">
+                  <Download className="h-3.5 w-3.5" />
+                  {exporting ? "Đang tải…" : "Tải xuống (Excel)"}
+                  <ChevronDown className="h-3.5 w-3.5 opacity-70" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => void download(false)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+                  Tải xuống (Danh sách đang chọn)
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void download(true)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
+                  Tải xuống (Tất cả)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <ColumnOrderReset show={colOrder.isCustom} onReset={colOrder.reset} />
+            {layout.button}
+            <TanstackColumnToggle
+              table={table}
+              buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-md border border-blue-200 bg-white text-blue-700 hover:bg-blue-50 dark:bg-gray-900"
+            />
+          </div>
         </div>
 
         <div ref={layout.containerRef} className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-xl overflow-x-auto dark:bg-gray-900 shadow-sm`}>
@@ -260,20 +427,26 @@ export default function SangTuyenReconciliationPage() {
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id} className="border-b border-gray-200 dark:border-gray-800 text-sm font-bold">
-                  {headerGroup.headers.map((header) => (
-                    <TableHead
-                      key={header.id}
-                      colSpan={header.colSpan}
-                      style={{ width: header.getSize(), position: "relative", paddingRight: header.column.getCanFilter() && header.colSpan === 1 ? 26 : undefined }}
-                      data-col={header.column.id}
-                      data-zone={zoneOf(header.column.parent?.id ?? header.column.id)}
-                      className="px-2 py-2.5 text-center border-r border-gray-200 dark:border-gray-700 last:border-r-0 font-bold whitespace-normal break-words leading-tight align-middle overflow-hidden"
-                    >
-                      {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
-                      {header.colSpan === 1 && !header.isPlaceholder && layout.filterButton(header)}
-                      {header.colSpan === 1 && layout.resizer(header)}
-                    </TableHead>
-                  ))}
+                  {headerGroup.headers.map((header) => {
+                    const isLeaf = header.colSpan === 1 && !header.isPlaceholder && header.subHeaders.length === 0;
+                    const colId = header.column.id;
+                    const drag = isLeaf && canDragCol(colId);
+                    return (
+                      <TableHead
+                        key={header.id}
+                        colSpan={header.colSpan}
+                        style={{ width: header.getSize(), minWidth: header.getSize(), position: "relative", paddingRight: isLeaf && header.column.getCanFilter() ? 28 : undefined }}
+                        data-col={isLeaf ? colId : undefined}
+                        data-zone={zoneOf(header.column.parent?.id ?? colId)}
+                        className={`px-2 py-2.5 ${isLeaf ? "text-left" : "text-center"} border-r border-gray-200 dark:border-gray-700 last:border-r-0 font-bold whitespace-normal break-words leading-tight align-middle overflow-hidden ${drag ? colOrder.thClass(colId) : ""}`}
+                        {...(drag ? colOrder.thProps(colId, columnOrder, canDropCol) : {})}
+                      >
+                        {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                        {isLeaf && layout.filterButton(header)}
+                        {isLeaf ? layout.resizer(header) : layout.groupResizer(header)}
+                      </TableHead>
+                    );
+                  })}
                 </TableRow>
               ))}
             </TableHeader>
@@ -296,7 +469,7 @@ export default function SangTuyenReconciliationPage() {
                           data-status={flagged ? "diff" : undefined}
                           data-col={cell.column.id}
                           rowSpan={rowSpan && rowSpan > 1 ? rowSpan : undefined}
-                          className={`text-center px-2 py-2 overflow-hidden align-middle ${rowSpan && rowSpan > 1 ? "font-medium" : ""} ${groupEnd ? "!border-b-2 !border-b-[#9fb6d6]" : ""} ${flagged ? DIFF_CELL : ""}`}
+                          className={`${["select", "status", "editAction"].includes(cell.column.id) ? "text-center" : "text-left"} px-2 py-2 overflow-hidden align-middle ${rowSpan && rowSpan > 1 ? "font-medium" : ""} ${groupEnd ? "!border-b-2 !border-b-[#9fb6d6]" : ""} ${flagged ? DIFF_CELL : ""}`}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>

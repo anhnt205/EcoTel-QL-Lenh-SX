@@ -64,12 +64,12 @@ export const TransportEntryPage: React.FC = () => {
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ (ô trống)
   // 2026-12-08 (chủ dự án: "Đổi như bảng lệnh. Đảm bảo luôn nhanh") THAY chốt trên: mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô
   // còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không còn tải toàn bộ lịch sử. Xem docs/PERFORMANCE_CONVENTIONS.md.
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState(() => new URLSearchParams(window.location.search).get("from") ?? ""); // ?from=&to=&q= từ nút Sửa của Đối chiếu Vận tải ↔ Sàng tuyển
+  const [endDate, setEndDate] = useState(() => new URLSearchParams(window.location.search).get("to") ?? "");
   const range = useMemo(() => fullRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
   const [selectedVehicles, setSelectedVehicles] = useState<string[]>([]);
-  const [searchKeyword, setSearchKeyword] = useState("");
+  const [searchKeyword, setSearchKeyword] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
 
   const masterData = useMasterData();
   const { rawShifts = [], rawVehicles = [] } = masterData;

@@ -159,11 +159,11 @@ const DeptEntryBody: React.FC<{
   // ── Bộ lọc trên cùng ──────────────────────────────────────────────────────────────────────────────────────────
   // Mặc định THÁNG HIỆN TẠI; ô trống = theo tháng của ô còn lại; tối đa MAX_LIST_DAYS ngày một lần (máy chủ cũng chặn) — không tải
   // toàn bộ lịch sử (docs/PERFORMANCE_CONVENTIONS.md mục 10).
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState(() => new URLSearchParams(window.location.search).get("from") ?? ""); // ?from=&to=&q= từ nút Sửa của Đối chiếu Vận tải ↔ Sàng tuyển
+  const [endDate, setEndDate] = useState(() => new URLSearchParams(window.location.search).get("to") ?? "");
   const range = useMemo(() => fullRange(startDate, endDate), [startDate, endDate]);
   const [selectedShifts, setSelectedShifts] = useState<string[]>([]);
-  const [searchKeyword, setSearchKeyword] = useState("");
+  const [searchKeyword, setSearchKeyword] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const debouncedKeyword = useDebouncedValue(searchKeyword, 350);
 
   const shiftsQ = useQuery({ queryKey: ["masterData", "shifts"], queryFn: fetchShifts, staleTime: 5 * 60_000 });
