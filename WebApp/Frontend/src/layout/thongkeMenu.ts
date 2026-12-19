@@ -63,6 +63,9 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
     route: "/thong-ke-san-luong",
     anyModule: ["tk-stat-report", "tk-trip-report"],
   },
+  // 2026-12-19 (chủ dự án: "Đưa thành một mục riêng báo cáo thống kê"): 13 biểu mẫu Bảng 5 HĐ 9197 là MỘT mục menu riêng,
+  // đứng ngoài nhóm "Báo cáo" (Đầu báo cáo + Thẻ kho than giữ nguyên). Danh sách thư mục nằm trong trang Thống kê.
+  { text: "Báo cáo thống kê", to: "/bao-cao/bao-cao-thong-ke", module: "tk-stat-bc" },
   // 2026-12-11 (chủ dự án: "Tạo menu Báo cáo cho tôi, để tôi tạo các đầu báo cáo")
   { text: "Đầu báo cáo", to: "/bao-cao/dau-bao-cao", module: "tk-report-heads" },
 ];

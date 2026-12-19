@@ -44,6 +44,7 @@ const ICONS: Record<string, JSX.Element> = {
   "/nhap-lieu/doi-chieu": <GitCompareArrows size={20} style={{ color: "inherit" }} />,
   "/bao-cao/thong-ke": <Calculator size={20} style={{ color: "inherit" }} />,
   "/bao-cao/dau-bao-cao": <Calculator size={20} style={{ color: "inherit" }} />,
+  "/bao-cao/bao-cao-thong-ke": <ClipboardList size={20} style={{ color: "inherit" }} />,
 };
 
 interface Props {

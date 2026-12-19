@@ -93,6 +93,7 @@ const TK_ICONS: Record<string, JSX.Element> = {
   "/nhap-lieu/doi-chieu": <GitCompareArrows size={ICON} />,
   "/bao-cao/thong-ke": <Calculator size={ICON} />,
   "/bao-cao/dau-bao-cao": <ChartNoAxesCombined size={ICON} />,
+  "/bao-cao/bao-cao-thong-ke": <ClipboardList size={ICON} />,
 };
 
 interface SideNavProps {

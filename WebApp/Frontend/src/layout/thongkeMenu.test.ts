@@ -78,7 +78,9 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
       "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
-    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
+    // 2026-12-19: "Báo cáo thống kê" (13 biểu Bảng 5 HĐ 9197) là mục menu RIÊNG, không nằm trong nhóm "Báo cáo"
+    expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng", "Báo cáo thống kê"]);
+    expect(TK_REPORT_ITEMS.map((i) => i.module)).not.toContain("tk-stat-bc");
     // 2026-12-19: menu Báo cáo = Đầu báo cáo + Thẻ kho than
     expect(TK_REPORT_MENU_LABEL).toBe("Báo cáo");
     expect(TK_REPORT_ITEMS.map((i) => i.text)).toEqual(["Đầu báo cáo", "Thẻ kho than"]);

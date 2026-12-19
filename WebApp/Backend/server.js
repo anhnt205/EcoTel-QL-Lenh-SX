@@ -193,7 +193,7 @@ app.use("/api/settings", enforceWrites("system", "Hệ thống"));
 app.use("/api/exports", enforceRead("reports", "Báo cáo"));
 app.use("/api/sheet-reports", enforceRead("dashboard", "Tổng quan"));
 app.use("/api/dispatch-board", enforceRead("dashboard", "Tổng quan"));
-app.use("/api/contract-reports", enforceRead("reports", "Báo cáo"));
+app.use("/api/contract-reports", enforceRead("tk-stat-bc", "Báo cáo thống kê"));
 
 
 // Routes

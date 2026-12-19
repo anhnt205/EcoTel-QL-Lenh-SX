@@ -103,6 +103,7 @@ const MODULES = [
 
   // --- Báo cáo ---
   m("tk-report-heads", "Báo cáo (menu Báo cáo: xem, lập, lưu các báo cáo)", "Báo cáo", ADM_DISP, ["report-heads"]),
+  m("tk-stat-bc", "Báo cáo thống kê (biểu mẫu Bảng 5 HĐ 9197)", "Báo cáo", ADM_DISP, ["report-heads"]),
   m("tk-entry-inventory", "Thẻ kho than", "Báo cáo", ADM_DISP, ["entry-the-kho"]),
   m("reports", "Tổng hợp báo cáo", "Báo cáo", ADM_DISP),
 

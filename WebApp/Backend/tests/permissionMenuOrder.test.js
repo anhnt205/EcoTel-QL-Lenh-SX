@@ -17,8 +17,8 @@ describe("danh mục phân quyền theo menu", () => {
 
   test("tên và thứ tự các mục con khớp menu", () => {
     expect(of("Nhập liệu sản lượng")).toEqual(["Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường"]);
-    // 2026-12-19: Thẻ kho than nằm trong nhóm Báo cáo
-    expect(of("Báo cáo")).toEqual(["Báo cáo (menu Báo cáo: xem, lập, lưu các báo cáo)", "Thẻ kho than", "Tổng hợp báo cáo"]);
+    // 2026-12-19: Thẻ kho than nằm trong nhóm Báo cáo; "Báo cáo thống kê" (Bảng 5 HĐ 9197) là mục menu riêng nhưng cùng nhóm phân quyền Báo cáo
+    expect(of("Báo cáo")).toEqual(["Báo cáo (menu Báo cáo: xem, lập, lưu các báo cáo)", "Báo cáo thống kê (biểu mẫu Bảng 5 HĐ 9197)", "Thẻ kho than", "Tổng hợp báo cáo"]);
     expect(of("Danh mục › Thiết bị")).toEqual([
       "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
@@ -28,6 +28,6 @@ describe("danh mục phân quyền theo menu", () => {
 
   test("không mục nào bị mất hay trùng khoá", () => {
     expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
-    expect(MODULES.length).toBe(76);
+    expect(MODULES.length).toBe(77);
   });
 });
