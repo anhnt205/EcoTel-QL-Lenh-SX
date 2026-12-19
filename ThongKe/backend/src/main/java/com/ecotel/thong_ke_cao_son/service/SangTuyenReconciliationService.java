@@ -1,0 +1,279 @@
+package com.ecotel.thong_ke_cao_son.service;
+
+import com.ecotel.thong_ke_cao_son.enums.DeptEntryKind;
+import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
+import com.ecotel.thong_ke_cao_son.repository.DeptEntryGridRepository;
+import com.ecotel.thong_ke_cao_son.service.deptentry.DeptEntryText;
+import com.ecotel.thong_ke_cao_son.service.grid.GridEngine;
+import com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Request;
+import com.ecotel.thong_ke_cao_son.service.grid.GridEngine.Row;
+import com.ecotel.thong_ke_cao_son.service.grid.TripGridText;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.text.Normalizer;
+import java.util.*;
+
+/**
+ * ĐỐI CHIẾU Vận tải ↔ Sàng tuyển tiêu thụ (2026-12-19, chủ dự án: "đối chiếu Vận tải với cả Sàng tuyển tiêu thụ theo Chủng loại hàng,
+ * Số chuyến, Nơi nhận tải, Nơi đổ tải" + "cả máy xúc" + "Người nhập"; "Bỏ Roda"; "Ghép theo ngày + ca + số xe, chỉ xem lệch, không duyệt").
+ *
+ * <p>Chỉ ĐỌC — không có trạng thái duyệt. Mỗi dòng Sàng tuyển (cả hai loại nhập) ghép với các chuyến Vận tải cùng NGÀY + CA + SỐ XE:
+ * <ol>
+ *   <li>mỗi bên cộng gộp theo (Chủng loại hàng, Máy xúc, Nơi nhận tải, Nơi đổ tải) — Số chuyến là TỔNG;</li>
+ *   <li>cặp cùng khoá ghép trước; phần dư ghép theo cùng Chủng loại hàng, rồi theo thứ tự — để thấy ô nào lệch;</li>
+ *   <li>không ghép được = "Chỉ có Vận tải" / "Chỉ có Sàng tuyển".</li>
+ * </ol>
+ * Phía Vận tải CHỈ lấy chuyến có Nơi đổ tải trùng một Nơi nhập của Sàng tuyển trong khoảng (hoặc cùng xe-ca-ngày-chủng loại với một dòng
+ * Sàng tuyển) — xe Vận tải còn chở đất đá đi bãi khác, không thuộc phạm vi Sàng tuyển. "Người nhập" chỉ HIỂN THỊ, không tính lệch
+ * (hai bên là hai đơn vị khác nhau). Dữ liệu đọc thẳng từ nguồn → Vận tải sửa ở đâu (Nhập liệu, Đối chiếu Khai thác) màn này cũng thấy ngay.
+ */
+@Service
+@RequiredArgsConstructor
+public class SangTuyenReconciliationService {
+
+    static final int MAX_ST_ROWS = 60_000;
+    static final String MATCH = "Khớp", DIFF = "Lệch", ONLY_VT = "Chỉ có Vận tải", ONLY_ST = "Chỉ có Sàng tuyển";
+
+    private final TripGridService tripGridService;
+    private final DeptEntryGridRepository deptRepository;
+
+    /** Một phía đã cộng gộp theo khoá ghép. */
+    static final class Side {
+        String excavator = "", cargo = "", from = "", to = "", entryType = "";
+        int trips;
+        int records;
+        Long tripId;
+        Long reportId;
+        final Set<String> by = new LinkedHashSet<>();
+
+        String key() {
+            return norm(cargo) + "|" + norm(code(excavator)) + "|" + norm(code(from)) + "|" + norm(code(to));
+        }
+    }
+
+    /** Một nhóm ngày + ca + xe. */
+    private static final class Group {
+        int dayKey;
+        String year = "", month = "", day = "", shift = "", vehicle = "";
+        final Map<String, Side> vt = new LinkedHashMap<>();
+        final Map<String, Side> st = new LinkedHashMap<>();
+    }
+
+    public record Page(List<GridEngine.RowOut> rows, List<Object> reports, long total, int page, int size, Map<String, Long> counts) {
+    }
+
+    @Transactional(readOnly = true)
+    public Page grid(Request r) {
+        List<Row> all = build(r);
+        List<Row> inScope = GridEngine.filter(all, r.q(), r.filters(), null);
+        // thẻ đếm theo dữ liệu đang hiển thị, TRỪ bộ lọc cột trạng thái (để thẻ còn chia được các nhóm)
+        List<Row> forCounts = GridEngine.filter(all, r.q(), r.filters(), "status");
+        Map<String, Long> counts = new LinkedHashMap<>();
+        counts.put("all", (long) forCounts.size());
+        for (String s : List.of(MATCH, DIFF, ONLY_VT, ONLY_ST)) counts.put(s, 0L);
+        for (Row row : forCounts) counts.merge(row.cells().get("status"), 1L, Long::sum);
+        List<Row> ordered = GridEngine.order(inScope, r, GridEngine.TRIPS_DEFAULT);
+        List<GridEngine.RowOut> out = new ArrayList<>();
+        for (Row row : GridEngine.slice(ordered, r)) out.add(new GridEngine.RowOut(row.id(), row.reportId(), row.tripId(), false, row.cells()));
+        return new Page(out, List.of(), ordered.size(), r.pageOr0(), r.sizeOrDefault(), counts);
+    }
+
+    @Transactional(readOnly = true)
+    public GridEngine.Values values(Request r) {
+        return GridEngine.values(build(r), r, r.column());
+    }
+
+    /** Mọi dòng đối chiếu của khoảng ngày (chưa lọc/sắp). */
+    List<Row> build(Request r) {
+        DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
+        Request range = new Request(r.fromDate(), r.toDate(), null, null, null, null, null, null, null, null, null, null, null, null);
+        List<Row> vtRows = tripGridService.transportRows(range);
+        List<DeptEntryGridRepository.CompareRaw> stRaws = deptRepository.compareRows(DeptEntryKind.SANG_TUYEN, r.fromDate(), r.toDate(), MAX_ST_ROWS + 1);
+        if (stRaws.size() > MAX_ST_ROWS) {
+            throw new BadRequestException("Có hơn " + MAX_ST_ROWS + " dòng Sàng tuyển trong khoảng ngày này — thu hẹp Từ ngày / Đến ngày.");
+        }
+        Map<String, Group> groups = new HashMap<>();
+        Set<String> stDest = new HashSet<>();
+
+        for (DeptEntryGridRepository.CompareRaw raw : stRaws) {
+            Map<String, Object> d = DeptEntryText.parseData(raw.dataJson());
+            String veh = text(d, "vehicleNo");
+            if (veh.isEmpty() || raw.reportDate() == null) continue;
+            String shift = raw.shiftName() == null ? "" : String.valueOf(raw.shiftName());
+            Group g = group(groups, TripGridText.dayKey(raw.reportDate()), String.valueOf(raw.reportDate().getYear()),
+                    String.valueOf(raw.reportDate().getMonthValue()), String.valueOf(raw.reportDate().getDayOfMonth()), shift, veh);
+            Side s = new Side();
+            s.excavator = text(d, "excavator");
+            s.cargo = text(d, "cargoType");
+            s.from = text(d, "fromPoint");
+            s.to = text(d, "toPoint");
+            s.entryType = text(d, "entryType");
+            s.trips = intOf(text(d, "tripCount"));
+            if (!s.to.isEmpty()) stDest.add(norm(code(s.to)));
+            merge(g.st, s, raw.createdByName(), raw.id(), null);
+        }
+
+        List<Row> vtIn = new ArrayList<>(vtRows);
+        for (Row v : vtIn) {
+            Map<String, String> c = v.cells();
+            String veh = c.getOrDefault("vehicleNo", "").trim();
+            if (veh.isEmpty()) continue;
+            Group g = group(groups, v.dayKey(), c.getOrDefault("year", ""), c.getOrDefault("month", ""), c.getOrDefault("day", ""),
+                    c.getOrDefault("shift", ""), veh);
+            Side s = new Side();
+            s.excavator = c.getOrDefault("excavatorEquipment", "").trim();
+            s.cargo = c.getOrDefault("cargoType", "").trim();
+            s.from = c.getOrDefault("pickupLocation", "").trim();
+            s.to = c.getOrDefault("unloadLocationName", "").trim();
+            s.trips = intOf(c.getOrDefault("tripCount", "1"));
+            merge(g.vt, s, c.get("enteredBy"), v.tripId(), v.reportId());
+        }
+
+        List<Group> ordered = new ArrayList<>(groups.values());
+        ordered.sort(Comparator.<Group>comparingInt(g -> g.dayKey).reversed()
+                .thenComparingInt(g -> TripGridText.shiftKey(g.shift)).thenComparing(g -> norm(g.vehicle)));
+
+        List<Row> rows = new ArrayList<>();
+        long seq = 0;
+        for (Group g : ordered) {
+            // phạm vi Vận tải: chỉ chuyến đổ vào nơi nhập của Sàng tuyển, hoặc cùng chủng loại với một dòng Sàng tuyển của xe-ca-ngày này
+            Set<String> stCargo = new HashSet<>();
+            for (Side s : g.st.values()) stCargo.add(norm(s.cargo));
+            List<Side> vt = new ArrayList<>();
+            for (Side s : g.vt.values()) if (stDest.contains(norm(code(s.to))) || stCargo.contains(norm(s.cargo))) vt.add(s);
+            List<Side> st = new ArrayList<>(g.st.values());
+            if (vt.isEmpty() && st.isEmpty()) continue;
+
+            List<Side[]> pairs = new ArrayList<>();
+            // 1) cùng khoá ghép
+            Map<String, Side> vtByKey = new LinkedHashMap<>();
+            for (Side s : vt) vtByKey.put(s.key(), s);
+            List<Side> stLeft = new ArrayList<>();
+            for (Side s : st) {
+                Side m = vtByKey.remove(s.key());
+                if (m != null) pairs.add(new Side[]{m, s});
+                else stLeft.add(s);
+            }
+            List<Side> vtLeft = new ArrayList<>(vtByKey.values());
+            // 2) cùng chủng loại hàng
+            for (Iterator<Side> it = stLeft.iterator(); it.hasNext(); ) {
+                Side s = it.next();
+                Side m = vtLeft.stream().filter(v -> norm(v.cargo).equals(norm(s.cargo))).findFirst().orElse(null);
+                if (m != null) {
+                    vtLeft.remove(m);
+                    it.remove();
+                    pairs.add(new Side[]{m, s});
+                }
+            }
+            // 3) còn lại ghép theo thứ tự
+            while (!stLeft.isEmpty() && !vtLeft.isEmpty()) pairs.add(new Side[]{vtLeft.remove(0), stLeft.remove(0)});
+            for (Side v : vtLeft) pairs.add(new Side[]{v, null});
+            for (Side s : stLeft) pairs.add(new Side[]{null, s});
+
+            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq));
+        }
+        return rows;
+    }
+
+    private static Row row(Group g, Side v, Side s, long seq) {
+        Map<String, String> c = new LinkedHashMap<>();
+        c.put("year", g.year);
+        c.put("month", g.month);
+        c.put("day", g.day);
+        c.put("shift", g.shift);
+        c.put("vehicleNo", g.vehicle);
+        c.put("vtExcavator", v == null ? "" : v.excavator);
+        c.put("vtCargo", v == null ? "" : v.cargo);
+        c.put("vtTrips", v == null ? "" : String.valueOf(v.trips));
+        c.put("vtFrom", v == null ? "" : v.from);
+        c.put("vtTo", v == null ? "" : v.to);
+        c.put("vtBy", v == null ? "" : String.join(", ", v.by));
+        c.put("stExcavator", s == null ? "" : s.excavator);
+        c.put("stCargo", s == null ? "" : s.cargo);
+        c.put("stTrips", s == null ? "" : String.valueOf(s.trips));
+        c.put("stFrom", s == null ? "" : s.from);
+        c.put("stTo", s == null ? "" : s.to);
+        c.put("stType", s == null ? "" : s.entryType);
+        c.put("stBy", s == null ? "" : String.join(", ", s.by));
+        Set<String> diff = new LinkedHashSet<>();
+        String status;
+        if (v == null) status = ONLY_ST;
+        else if (s == null) status = ONLY_VT;
+        else {
+            if (!same(v.excavator, s.excavator)) diff.add("Excavator");
+            if (!same(v.cargo, s.cargo)) diff.add("Cargo");
+            if (v.trips != s.trips) diff.add("Trips");
+            // loại "Nhập Than SX & SPNT" không có Nơi nhận tải → không so cột này
+            boolean noFrom = s.from.isEmpty() && s.entryType.toLowerCase(Locale.ROOT).contains("than sx");
+            if (!noFrom && !same(v.from, s.from)) diff.add("From");
+            if (!same(v.to, s.to)) diff.add("To");
+            status = diff.isEmpty() ? MATCH : DIFF;
+        }
+        c.put("status", status);
+        c.put("diff", String.join(",", diff));
+        String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
+        Long tripId = v == null ? null : v.tripId;
+        Long reportId = v == null ? null : v.reportId;
+        return new Row("cmp_" + seq, reportId, tripId, g.dayKey, TripGridText.shiftKey(g.shift), seq, c, search, null);
+    }
+
+    private static Group group(Map<String, Group> groups, int dayKey, String y, String m, String d, String shift, String vehicle) {
+        String key = dayKey + "|" + TripGridText.shiftKey(shift) + "|" + norm(vehicle);
+        return groups.computeIfAbsent(key, k -> {
+            Group g = new Group();
+            g.dayKey = dayKey;
+            g.year = y;
+            g.month = m;
+            g.day = d;
+            g.shift = shift;
+            g.vehicle = vehicle;
+            return g;
+        });
+    }
+
+    private static void merge(Map<String, Side> bucket, Side s, String by, Long tripId, Long reportId) {
+        Side cur = bucket.computeIfAbsent(s.key(), k -> s);
+        if (cur != s) {
+            cur.trips += s.trips;
+            if (cur.entryType.isEmpty()) cur.entryType = s.entryType;
+        }
+        cur.records++;
+        if (by != null && !by.isBlank()) cur.by.add(by.trim());
+        if (cur.tripId == null) {
+            cur.tripId = tripId;
+            cur.reportId = reportId;
+        }
+    }
+
+    private static boolean same(String a, String b) {
+        return norm(a).equals(norm(b)) || norm(code(a)).equals(norm(code(b)));
+    }
+
+    /** "MÃ - Tên" → MÃ (danh mục chọn có thể lưu cả nhãn). */
+    static String code(String s) {
+        if (s == null) return "";
+        int i = s.indexOf(" - ");
+        return i > 0 ? s.substring(0, i) : s;
+    }
+
+    private static String text(Map<String, Object> d, String key) {
+        Object v = d == null ? null : d.get(key);
+        return v == null ? "" : String.valueOf(v).trim();
+    }
+
+    private static int intOf(String s) {
+        if (s == null || s.isBlank()) return 1;
+        try {
+            return (int) Math.round(Double.parseDouble(s.replace(',', '.')));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
+    }
+
+    static String norm(String s) {
+        if (s == null) return "";
+        return Normalizer.normalize(s.trim(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+}

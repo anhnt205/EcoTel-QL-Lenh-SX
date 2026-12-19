@@ -26,6 +26,7 @@ const ReconciliationPage = lazy(() =>
     default: m.ReconciliationPage,
   }))
 );
+const SangTuyenReconciliationPage = lazy(() => import("@/modules/reconciliation/pages/SangTuyenReconciliationPage"));
 const StandardTripReportPage = lazy(() =>
   import("@/modules/reconciliation/pages/StandardTripReportPage").then((m) => ({
     default: m.StandardTripReportPage,
@@ -139,6 +140,16 @@ export const mainRoutes = (
           }
         />
       ))}
+      <Route
+        path="/nhap-lieu/doi-chieu/sang-tuyen"
+        element={
+          <ModuleRoleGuard allowedRoles={["ROLE_STATISTICIAN"]}>
+            <Suspense fallback={<PageLoader />}>
+              <SangTuyenReconciliationPage />
+            </Suspense>
+          </ModuleRoleGuard>
+        }
+      />
       <Route
         path={ROUTES.DATA_ENTRY.RECONCILIATION}
         element={

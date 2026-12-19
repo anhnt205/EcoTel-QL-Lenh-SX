@@ -66,6 +66,22 @@ public class DeptEntryGridRepository {
         });
     }
 
+
+    /** Dòng nhập dùng cho Đối chiếu Vận tải ↔ Sàng tuyển: như {@link QuickRaw} + nhãn người nhập (2026-12-19). */
+    public record CompareRaw(long id, LocalDate reportDate, Integer shiftName, String dataJson, String createdByName) {
+    }
+
+    public List<CompareRaw> compareRows(DeptEntryKind kind, LocalDate from, LocalDate to, int limit) {
+        var p = new MapSqlParameterSource().addValue("kind", kind.name()).addValue("from", from).addValue("to", to).addValue("limit", limit);
+        return jdbc.query("SELECT e.id, e.report_date, s.name AS shift_name, CAST(e.data AS text) AS data, e.created_by_name FROM dept_entries e"
+                + " LEFT JOIN shifts s ON s.id = e.shift_id WHERE e.kind = :kind AND e.report_date BETWEEN :from AND :to"
+                + " ORDER BY e.report_date, e.id LIMIT :limit", p, (rs, i) -> {
+            int sn = rs.getInt("shift_name");
+            Integer shift = rs.wasNull() ? null : sn;
+            return new CompareRaw(rs.getLong("id"), rs.getObject("report_date", LocalDate.class), shift, rs.getString("data"), rs.getString("created_by_name"));
+        });
+    }
+
     /** Tối đa MAX_VALUES + 1 giá trị (đã sắp theo CSDL); service cắt + sắp tự nhiên + đặt cờ truncated. */
     public List<String> values(DeptEntryKind kind, Request r, String column) {
         var q = DeptEntryGridSql.values(kind, r, column);

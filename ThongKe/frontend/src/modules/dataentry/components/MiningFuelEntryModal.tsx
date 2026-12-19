@@ -286,12 +286,12 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
             className={`border-collapse text-xs ${colW.custom ? "" : "w-full"} ${flatDensityClass(rowDensity)}`}
             style={{ minWidth: colW.custom ? totalW : 1000, width: colW.custom ? totalW : undefined }}
           >
-            <thead className="bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-100">
+            <thead className="bg-blue-500 text-white dark:bg-blue-500 dark:text-white">
               <tr>
                 <th className={th} style={{ width: 44 }}>STT</th>
                 <th className={th} style={{ width: ACTION_W }} />
                 {cols.map((c) => (
-                  <th key={c.key} className={`${th} relative ${c.auto ? "bg-gray-200/70 dark:bg-gray-700" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                  <th key={c.key} className={`${th} relative ${c.auto ? "bg-blue-400 dark:bg-blue-400" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
                     <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
                     <ThHead label={<>{c.label}{c.req ? " *" : ""}</>}>
                       {c.fill && (

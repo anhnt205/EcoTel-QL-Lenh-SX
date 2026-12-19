@@ -96,7 +96,7 @@ export function PermissionMatrixTable({ allowedResources, permissionMap, onToggl
   return (
     <div className="max-h-80 overflow-y-auto rounded-md border">
       <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-gray-200 dark:bg-gray-800">
+        <thead className="sticky top-0 bg-blue-500 text-white dark:bg-blue-500">
           <tr className="border-b border-gray-300 dark:border-gray-700">
             <th className="px-3 py-2 text-left font-semibold">Chức năng</th>
             {PERMISSION_ACTION_COLUMNS.map((a) => (

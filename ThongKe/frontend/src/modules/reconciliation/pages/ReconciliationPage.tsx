@@ -22,6 +22,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox";
 import { DatePickerString } from "@/components/common/DatePickerString";
+import { ReconciliationTabs } from "@/modules/reconciliation/components/ReconciliationTabs";
 import { codeNameLabeler } from "@/modules/catalog/design/refLookup";
 import {
   FileSpreadsheet,
@@ -848,6 +849,7 @@ export const ReconciliationPage: React.FC = () => {
 
       </div>
 
+      <ReconciliationTabs />
       {/* ══ 2. TOP FILTER BAR ═════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm">
         <div className="flex flex-wrap items-end gap-3 text-xs">

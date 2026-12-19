@@ -808,15 +808,15 @@ export function CoKhiMonthModal({
                     <col key={c.id} style={{ width: c.w }} />
                   ))}
                 </colgroup>
-                <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-xs text-gray-800 dark:text-gray-100 font-bold">
+                <thead className="sticky top-0 z-10 bg-blue-500 dark:bg-blue-500 text-xs text-white font-bold">
                   <tr>
                     {segs.map((seg) =>
                       seg.group ? (
-                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} title={seg.job ? undefined : seg.group}>
+                        <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} title={seg.job ? undefined : seg.group}>
                           {groupHeader(seg)}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-gray-100 dark:bg-gray-900`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
                           {seg.cols[0].label}
                         </th>
                       ),
@@ -824,7 +824,7 @@ export function CoKhiMonthModal({
                   </tr>
                   <tr>
                     {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-sky-200 dark:bg-sky-900" : "bg-gray-100 dark:bg-gray-900"}`}>
+                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-blue-400 dark:bg-blue-400 text-white" : "bg-blue-500 dark:bg-blue-500 text-white"}`}>
                         {c.label}
                       </th>
                     ))}

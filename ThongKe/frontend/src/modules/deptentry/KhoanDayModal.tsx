@@ -737,7 +737,7 @@ export function KhoanDayModal({
                   ))}
                 </colgroup>
                 <thead className="sticky top-0 z-10">
-                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                  <tr className="bg-blue-500 dark:bg-blue-500 text-white font-bold">
                     {segs.map((seg) =>
                       seg.group ? (
                         <th key={seg.cols[0].id} colSpan={seg.cols.length} className={`${bd} px-1.5 py-1 text-center`}>
@@ -760,7 +760,7 @@ export function KhoanDayModal({
                           })()}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} relative px-1.5 py-2 text-center leading-tight bg-gray-100 dark:bg-gray-900`} style={sticky(seg.cols[0], "#f3f4f6") ?? { position: "relative" }}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} relative px-1.5 py-2 text-center leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={sticky(seg.cols[0], "#f3f4f6") ?? { position: "relative" }}>
                           {seg.cols[0].id !== "act" && <FlatColResizer colKey={seg.cols[0].wKey} width={W(seg.cols[0])} layout={colW} />}
                           {seg.cols[0].label}
                         </th>
@@ -770,7 +770,7 @@ export function KhoanDayModal({
                   {/* tiêu đề cột của mỗi ca: GÕ ĐƯỢC (2026-12-17, chủ dự án: "đây mới là tiêu đề, bạn để dạng text nhập đi"), sửa ở ca nào cũng
                       đổi cả 3 ca ("3 nhóm phải giống nhau"); ⠿ kéo đổi chỗ cột, kéo mép phải đổi độ rộng ("Tất cả bảng biểu nhập đều kéo thả cột"),
                       ⋯ thêm cột / xoá cột */}
-                  <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                  <tr className="bg-blue-500 dark:bg-blue-500 text-white font-bold">
                     {cols.filter((c) => c.group).map((c) => (
                       <th
                         key={c.id}

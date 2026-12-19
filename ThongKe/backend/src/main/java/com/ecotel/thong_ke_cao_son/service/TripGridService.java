@@ -54,6 +54,11 @@ public class TripGridService {
 
     // ═════════════════════════════ VẬN TẢI ═════════════════════════════
 
+    /** Dòng chuyến Vận tải của một khoảng ngày (đã dựng + giữ bộ nhớ đệm) — cho Đối chiếu Vận tải ↔ Sàng tuyển (2026-12-19). */
+    public List<Row> transportRows(Request r) {
+        return transportBuilt(r).trips();
+    }
+
     /** Mã chuyến Vận tải theo ĐÚNG thứ tự bảng đang xem (cùng bộ lọc, sắp xếp) — để tải xuống ra file đúng thứ tự hàng (2026-12-09). */
     public List<Long> transportOrderedTripIds(Request r) {
         return tripIds(GridEngine.order(GridEngine.filter(transportBuilt(r).trips(), r.q(), r.filters(), null), r, GridEngine.TRIPS_DEFAULT));

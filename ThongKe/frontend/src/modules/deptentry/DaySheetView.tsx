@@ -205,7 +205,7 @@ export function DaySheetView({
           <div className="py-10 text-center text-sm text-gray-500">Ngày {`${d}/${m}/${y}`} chưa có số liệu.</div>
         ) : (
           <table className="border-separate border-spacing-0 text-xs w-max min-w-full">
-            <thead className="sticky top-0 z-10 bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+            <thead className="sticky top-0 z-10 bg-blue-500 dark:bg-blue-500 text-white font-bold">
               <tr>
                 <th rowSpan={2} className={`${bd} px-2 py-1 w-10`}>
                   STT

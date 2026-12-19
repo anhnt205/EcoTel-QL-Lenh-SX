@@ -1129,7 +1129,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
                 <FlatLayoutStyle />
                 <table className={`border-collapse text-xs ${flatDensityClass(rowDensity)}`} style={{ width: "100%", minWidth: totalW }} /* phủ kín khung khi ít cột (2026-12-16); nhiều cột thì cuộn ngang */>
                   <thead className="sticky top-0 z-10">
-                    <tr className="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-100 font-bold">
+                    <tr className="bg-blue-500 dark:bg-blue-500 text-white font-bold">
                       <th className={`${bd} px-1 py-2 text-center`} style={{ width: 44 }}>
                         STT
                       </th>

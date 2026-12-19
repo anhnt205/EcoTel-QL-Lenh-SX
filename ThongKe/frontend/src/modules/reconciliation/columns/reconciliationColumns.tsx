@@ -806,12 +806,9 @@ export function createReconciliationColumns(
             // 2026-12-05 (chủ dự án: "cho phép chỉnh sửa đã chuyến đã khớp số"): dòng đã khớp / đã duyệt vẫn hiện trạng thái
             // VÀ có nút Sửa — lưu thì máy chủ mở lại cặp (hoặc cả nhóm khớp tổng) để so và tự duyệt lại
             const khop = item.reconciliationStatus === "APPROVED" || m.isMatched(item);
-            const statusTag = khop ? (
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                <Check className="w-3.5 h-3.5" /> {item.reconciliationStatus === "APPROVED" ? "Đã duyệt" : "Khớp"}
-              </span>
-            ) : null;
-            if (khop && !m.canEditAnySide(item)) return statusTag;
+            // 2026-12-19 (chủ dự án: "bỏ logic đã duyệt đi, hiện bút chỉnh sửa là được"): cột Thao tác KHÔNG còn chữ "Đã duyệt"/"Khớp" —
+            // chỉ nút bút Sửa (và + VT/KT khi thiếu một bên); trạng thái đã có ở cột Kết quả.
+            if (khop && !m.canEditAnySide(item)) return <span className="text-xs text-gray-400">-</span>;
             const sup = khop ? null : m.supplementSide(item);
             const supBtn = sup ? (
               <Button
@@ -829,7 +826,6 @@ export function createReconciliationColumns(
             }
             return (
               <div className="flex items-center justify-center gap-1.5">
-              {statusTag}
               {supBtn}
               <Button
                 size="sm"

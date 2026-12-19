@@ -6,6 +6,7 @@ import NoticeIcon from "@/components/common/NoticeIcon";
 import ExcelFilterPopup from "@/components/table/ExcelFilterPopup";
 import { fullRange, cn, MAX_LIST_DAYS } from "@/lib/utils";
 import {
+  BLANK,
   DIM_LABEL,
   MEASURES,
   SIDE_CONFIG,
@@ -32,6 +33,12 @@ import SangTuyenPivotTable from "./SangTuyenPivotTable";
 import { FilterCell } from "./FilterCell";
 import { SANG_TUYEN_PIVOT_DIMS } from "./sangTuyenPivot";
 import type { NoteSheet } from "@/lib/excelBook";
+
+/** 2026-12-19 (chủ dự án: "trống thì để trắng"): giá trị trống hiển thị TRẮNG (không "(Trống)"); lọc vẫn gọi là (Trống). */
+const shownDim = (r: QuickProductionRow, d: DimKey): string => {
+  const v = dimValue(r, d);
+  return v === BLANK ? "" : v;
+};
 
 const exportName = (side: QuickSide) => {
   const d = new Date();
@@ -379,7 +386,7 @@ function TripDetailPanel({
       ...detail.detailLead.map<QuickCol<QuickProductionRow>>((d) =>
         d === "day"
           ? { id: d, header: DIM_LABEL[d], text: (r) => dmyOf(r.date), sortValue: (r) => r.date ?? "", size: 95 }
-          : { id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), sortValue: (r) => numericKey(dimValue(r, d)), size: 80 },
+          : { id: d, header: DIM_LABEL[d], text: (r) => shownDim(r, d), sortValue: (r) => numericKey(dimValue(r, d)), size: 80 },
       ),
       ...measures.map<QuickCol<QuickProductionRow>>((m) => ({
         id: m,
@@ -389,7 +396,7 @@ function TripDetailPanel({
         right: true,
         size: 105,
       })),
-      ...detail.detailRest.map<QuickCol<QuickProductionRow>>((d) => ({ id: d, header: DIM_LABEL[d], text: (r) => dimValue(r, d), size: 120 })),
+      ...detail.detailRest.map<QuickCol<QuickProductionRow>>((d) => ({ id: d, header: DIM_LABEL[d], text: (r) => shownDim(r, d), size: 120 })),
     ],
     [measures, detail],
   );

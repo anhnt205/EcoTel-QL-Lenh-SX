@@ -2,11 +2,15 @@ import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { downloadPlainWorkbook, type NoteSheet } from "@/lib/excelBook";
 import { cn } from "@/lib/utils";
-import { MEASURES, formatMeasure, type MeasureKey, type QuickProductionRow } from "./quickProduction";
+import { BLANK, MEASURES, formatMeasure, type MeasureKey, type QuickProductionRow } from "./quickProduction";
 import { buildSangTuyenPivot, flatSangTuyenRows, type StPivotRow } from "./sangTuyenPivot";
 
 const TH = "border-r border-blue-400/60 bg-blue-500 px-2 py-2 text-center text-sm font-bold leading-tight text-white";
 const TD = "border-b border-r border-gray-100 px-2 py-2 text-center align-middle text-xs dark:border-gray-800/60";
+
+/** 2026-12-19 (chủ dự án: "trống thì để trắng"): ô không có giá trị / bằng 0 để TRẮNG — không hiện "(Trống)" hay "-". */
+const blank = (s: string) => (s === BLANK ? "" : s);
+const num = (v: number, scale: number) => (v ? formatMeasure(v, scale) : "");
 
 /**
  * Bảng Sản lượng Sàng tuyển tiêu thụ dạng PivotTable (ảnh mẫu của chủ dự án 2026-12-19): xem `sangTuyenPivot.ts`.
@@ -39,7 +43,7 @@ export default function SangTuyenPivotTable({
       {
         name: "Sản lượng",
         headers: ["Máy xúc", "Ca", "Chủng loại hàng", "Vị trí xuất", "Vị trí nhập", ...measures.map((m) => MEASURES[m].label)],
-        rows: flatSangTuyenRows(lines),
+        rows: flatSangTuyenRows(lines).map((r) => r.map((v) => (typeof v === "string" ? blank(v) : v))),
         widths: [14, 12, 28, 22, 22, ...measures.map(() => 16)],
       },
       filterSheet,
@@ -91,7 +95,7 @@ export default function SangTuyenPivotTable({
               const cell = (c: { text: string; span: number } | undefined, extra = "") =>
                 c ? (
                   <td rowSpan={c.span} className={cn(TD, "bg-white dark:bg-gray-900", extra)}>
-                    {c.text}
+                    {blank(c.text)}
                   </td>
                 ) : null;
               return (
@@ -110,12 +114,12 @@ export default function SangTuyenPivotTable({
                       {cell(r.shift)}
                       {cell(r.cargo)}
                       {cell(r.from)}
-                      <td className={TD}>{r.to}</td>
+                      <td className={TD}>{blank(r.to)}</td>
                     </>
                   )}
                   {measures.map((m, k) => (
                     <td key={m} className={cn(TD, "text-right tabular-nums", red, r.kind === "total" && "border-t-2 border-t-blue-200", r.kind !== "leaf" && "bg-blue-50 dark:bg-blue-950/50")}>
-                      {formatMeasure(r.values[k], MEASURES[m].scale)}
+                      {num(r.values[k], MEASURES[m].scale)}
                     </td>
                   ))}
                 </tr>
