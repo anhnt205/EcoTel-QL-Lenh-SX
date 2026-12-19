@@ -146,6 +146,8 @@ export const ReconciliationPage: React.FC = () => {
   const [searchKeyword, setSearchKeyword] = useState("");
   // 2026-11-30 (chủ dự án: "đối chiếu hiện tất cả"): mở trang hiện TẤT CẢ dòng; lọc lệch qua thẻ "SAI LỆCH".
   const [cardFilter, setCardFilter] = useState<CardFilterType>("all");
+  // ô số nhanh «Báo chuyến …»: bấm = chỉ giữ các dòng có chuyến của bên đó
+  const [sideFilter, setSideFilter] = useState<"mining" | "transport" | null>(null);
   // 2026-12-04 (chủ dự án: "dùng chung 1 bảng thôi, xếp sẵn theo từng số xe, sau đó user sẽ gộp/ chỉnh sửa"): bỏ 2 phương
   // án (bảng cộng tổng theo xe – máy xúc VehicleTripSummaryTable không còn hiện).
   // (Gộp chuyến 2026-12-04 đã BỎ cùng ngày — chủ dự án: "mỗi chuyến còn liên quan cung độ khác, nên tôi nghĩ user sẽ tự so
@@ -280,10 +282,13 @@ export const ReconciliationPage: React.FC = () => {
 
   // 3 thẻ: Tất cả / Số liệu khớp / Số liệu chưa khớp (2026-12-05) — xem isKhop
   const displayItems = useMemo(() => {
-    if (cardFilter === "matched") return baseFilteredItems.filter(isKhop);
-    if (cardFilter === "mismatch") return baseFilteredItems.filter((i) => !isKhop(i));
-    return baseFilteredItems;
-  }, [baseFilteredItems, cardFilter]);
+    let list = baseFilteredItems;
+    if (sideFilter === "mining") list = list.filter((i) => !!i.miningRecord);
+    if (sideFilter === "transport") list = list.filter((i) => !!i.transportRecord);
+    if (cardFilter === "matched") return list.filter(isKhop);
+    if (cardFilter === "mismatch") return list.filter((i) => !isKhop(i));
+    return list;
+  }, [baseFilteredItems, cardFilter, sideFilter]);
 
   // 2026-12-04 (chủ dự án: "thêm cho tôi nút ba chấm lọc ở từng tiêu đề cột bên trong"): lọc kiểu Excel theo từng cột
   const [colFilters, setColFilters] = useState<ReconFilters>({});
@@ -1015,8 +1020,8 @@ export const ReconciliationPage: React.FC = () => {
             onClick={() => handleCardClick(card.key)}
           />
         ))}
-        <StatCard label="Báo chuyến Khai thác" value={tripsMining} icon={Pickaxe} tone="sky" />
-        <StatCard label="Báo chuyến Vận tải" value={tripsTransport} icon={Truck} tone="emerald" />
+        <StatCard label="Báo chuyến Khai thác" value={tripsMining} icon={Pickaxe} tone="sky" active={sideFilter === "mining"} onClick={() => setSideFilter((s) => (s === "mining" ? null : "mining"))} />
+        <StatCard label="Báo chuyến Vận tải" value={tripsTransport} icon={Truck} tone="emerald" active={sideFilter === "transport"} onClick={() => setSideFilter((s) => (s === "transport" ? null : "transport"))} />
       </div>
 
       {/* ══ 4. RECONCILIATION TABLE ═══════════════════════════════════════ */}

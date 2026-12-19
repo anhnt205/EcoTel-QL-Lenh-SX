@@ -1,9 +1,12 @@
-import { useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
+import { resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
+import { RECONCILIATION_QUERY_KEY, reconciliationService } from "@/modules/reconciliation/services/reconciliation.service";
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
-import { StatCard } from "@/modules/reconciliation/components/StaticCard";
+import { KpiCard, StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Check, ChevronDown, Download, Layers, Pencil, Search, Truck } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Save, Search, Truck, X } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -61,6 +64,39 @@ const DIFF_KEY: Record<string, string> = {};
  *  Sàng tuyển = xanh da trời, Kết quả = tím. */
 const zoneOf = (id: string): string => (id === "g-vt" ? "transport" : id === "g-st" ? "mining" : id === "g-result" || id === "status" ? "result" : id === "g-action" || id === "editAction" ? "action" : "common");
 
+/**
+ * SỬA TẠI CHỖ phía Vận tải (2026-12-19, chủ dự án: "bút Chỉnh sửa giống bảng Vận tải ↔ Khai thác", "dữ liệu 2 bảng vận tải ở đối chiếu phải
+ * đồng nhất"): lưu bằng CÙNG API với màn Đối chiếu Khai thác (PUT /reconciliation/trips/bulk) → ghi thẳng vào chuyến Vận tải gốc,
+ * nên Nhập liệu + cả hai màn Đối chiếu cùng thấy. Chỉ sửa được khi dòng gồm đúng MỘT chuyến Vận tải (cột ẩn `vtTripId`).
+ * Phân quyền theo người nhập (ai nhập mới sửa, admin sửa chung) sẽ thêm sau — hiện máy chủ kiểm quyền Sửa như màn Khai thác.
+ */
+type EditState = { rowId: string; tripId: number; orig: Record<string, string>; draft: Record<string, string> };
+const VT_EDIT_COLS = ["vtExcavator", "vtCargo", "vtTrips", "vtFrom", "vtTo"];
+const EditCtx = createContext<{
+  edit: EditState | null;
+  saving: boolean;
+  setDraft: (k: string, v: string) => void;
+  start: (r: R) => void;
+  save: () => Promise<void>;
+  cancel: () => void;
+} | null>(null);
+
+function VtCell({ row, colId, right }: { row: R; colId: string; right?: boolean }) {
+  const ctx = useContext(EditCtx);
+  if (ctx?.edit?.rowId === row.id && VT_EDIT_COLS.includes(colId)) {
+    return (
+      <input
+        value={ctx.edit.draft[colId] ?? ""}
+        onChange={(e) => ctx.setDraft(colId, e.target.value)}
+        list={`dl-${colId}`}
+        inputMode={colId === "vtTrips" ? "numeric" : undefined}
+        className="h-7 w-full rounded border border-amber-400 bg-white px-1.5 text-xs font-normal text-gray-900 outline-none focus:ring-1 focus:ring-amber-500"
+      />
+    );
+  }
+  return <span className={right ? "tabular-nums" : ""}>{cellOf(row, colId)}</span>;
+}
+
 function col(id: string, header: string, size: number, opts: { diffKey?: string; sortable?: boolean; right?: boolean } = {}): ColumnDef<R> {
   if (opts.diffKey) DIFF_KEY[id] = opts.diffKey;
   return {
@@ -70,7 +106,7 @@ function col(id: string, header: string, size: number, opts: { diffKey?: string;
     size,
     header,
     enableSorting: false,
-    cell: ({ getValue }) => <span className={opts.right ? "tabular-nums" : ""}>{getValue<string>()}</span>,
+    cell: VT_EDIT_COLS.includes(id) ? ({ row }) => <VtCell row={row.original} colId={id} right={opts.right} /> : ({ getValue }) => <span className={opts.right ? "tabular-nums" : ""}>{getValue<string>()}</span>,
   };
 }
 
@@ -175,14 +211,44 @@ const isoOf = (r: R) => `${cellOf(r, "year")}-${cellOf(r, "month").padStart(2, "
  * từ Nhập liệu nên sửa xong quay lại sẽ thấy dòng cập nhật (tự làm mới).
  */
 function EditMenu({ row }: { row: R }) {
+  const ctx = useContext(EditCtx);
   const qs = `?from=${isoOf(row)}&to=${isoOf(row)}&q=${encodeURIComponent(cellOf(row, "vehicleNo"))}`;
   const vtHref = useHref(`/nhap-lieu/van-tai${qs}`);
   const stHref = useHref(`/nhap-lieu/sang-tuyen-tieu-thu${qs}`);
   const open = (href: string) => window.open(href, "_blank", "noopener");
+  const vtTripId = cellOf(row, "vtTripId");
+  if (ctx?.edit?.rowId === row.id) {
+    return (
+      <div className="flex items-center justify-center gap-1.5">
+        <Button type="button" size="sm" disabled={ctx.saving} onClick={() => void ctx.save()} className="h-7 gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
+          <Save className="h-3.5 w-3.5" />
+          Lưu
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={ctx.saving} onClick={ctx.cancel} title="Hủy thay đổi" className="h-7 rounded-lg px-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700">
+          <X className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    );
+  }
+  // dòng có đúng MỘT chuyến Vận tải: bấm bút = sửa ngay tại ô (ghi thẳng vào chuyến gốc → mọi màn Đối chiếu / Nhập liệu cùng đổi)
+  if (vtTripId && ctx) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => ctx.start(row)}
+        title="Sửa số liệu Vận tải của dòng này — lưu xong ghi vào chuyến gốc, các màn Đối chiếu cùng cập nhật"
+        className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
+      >
+        <Pencil className="h-3.5 w-3.5" />
+      </Button>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant="outline" title="Sửa số liệu dòng này ở Nhập liệu" className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40">
+        <Button type="button" size="sm" variant="outline" title="Dòng gồm nhiều bản ghi hoặc không có chuyến Vận tải — sửa ở Nhập liệu" className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40">
           <Pencil className="h-3.5 w-3.5" />
         </Button>
       </DropdownMenuTrigger>
@@ -198,13 +264,34 @@ function EditMenu({ row }: { row: R }) {
   );
 }
 
-const CARDS: { key: string; label: string; filter?: string; tone: string }[] = [
-  { key: "all", label: "Tất cả", tone: "border-gray-200 text-gray-800" },
-  { key: STATUS.MATCH, label: "Khớp", filter: STATUS.MATCH, tone: "border-green-300 text-green-700" },
-  { key: STATUS.DIFF, label: "Lệch", filter: STATUS.DIFF, tone: "border-amber-300 text-amber-700" },
-  { key: STATUS.ONLY_VT, label: "Chỉ có Vận tải", filter: STATUS.ONLY_VT, tone: "border-rose-300 text-rose-700" },
-  { key: STATUS.ONLY_ST, label: "Chỉ có Sàng tuyển", filter: STATUS.ONLY_ST, tone: "border-violet-300 text-violet-700" },
-];
+/** 3 thẻ như Đối chiếu Khai thác: Tất cả / Số liệu khớp / Số liệu chưa khớp (= lệch + chỉ có một bên). */
+const NOT_MATCH = [STATUS.DIFF, STATUS.ONLY_VT, STATUS.ONLY_ST] as string[];
+/** dòng CÓ chuyến Vận tải / CÓ chuyến Sàng tuyển (ô số nhanh «Báo chuyến …» bấm vào = lọc các dòng đó). */
+const HAS_VT = [STATUS.MATCH, STATUS.DIFF, STATUS.ONLY_VT] as string[];
+const HAS_ST = [STATUS.MATCH, STATUS.DIFF, STATUS.ONLY_ST] as string[];
+const cardColors = (tone: "slate" | "teal" | "amber") => ({
+  slate: {
+    active: "bg-slate-100/90 dark:bg-slate-800/80 border-slate-500 ring-2 ring-slate-500/40 shadow-md scale-[1.01]",
+    iconBg: "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300",
+    label: "text-slate-800 dark:text-slate-200",
+    value: "text-slate-900 dark:text-slate-100",
+    hover: "hover:border-slate-400 hover:shadow-md",
+  },
+  teal: {
+    active: "bg-teal-50/90 dark:bg-teal-950/70 border-teal-600 ring-2 ring-teal-600/40 shadow-md scale-[1.01]",
+    iconBg: "bg-teal-100 dark:bg-teal-900/60 text-teal-600 dark:text-teal-400",
+    label: "text-teal-900 dark:text-teal-300",
+    value: "text-teal-700 dark:text-teal-300",
+    hover: "hover:border-teal-400 hover:shadow-md",
+  },
+  amber: {
+    active: "bg-amber-50/90 dark:bg-amber-950/70 border-amber-600 ring-2 ring-amber-600/40 shadow-md scale-[1.01]",
+    iconBg: "bg-amber-100 dark:bg-amber-900/60 text-amber-600 dark:text-amber-400",
+    label: "text-amber-900 dark:text-amber-300",
+    value: "text-amber-600 dark:text-amber-400",
+    hover: "hover:border-amber-400 hover:shadow-md",
+  },
+}[tone]);
 
 export default function SangTuyenReconciliationPage() {
   const [startDate, setStartDate] = useState("");
@@ -246,10 +333,13 @@ export default function SangTuyenReconciliationPage() {
   const rows = data?.rows ?? [];
   const counts = data?.counts;
   const server = grid.server;
-  const activeStatus = (server.columnFilters.find((f) => f.id === "status")?.value as string[] | undefined)?.[0];
+  const statusSel = (server.columnFilters.find((f) => f.id === "status")?.value as string[] | undefined) ?? [];
+  const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  const activeCard: "all" | "matched" | "mismatch" | "vt" | "st" | "" =
+    statusSel.length === 0 ? "all" : sameSet(statusSel, [STATUS.MATCH]) ? "matched" : sameSet(statusSel, NOT_MATCH) ? "mismatch" : sameSet(statusSel, HAS_VT) ? "vt" : sameSet(statusSel, HAS_ST) ? "st" : "";
 
-  const setStatusFilter = (value?: string) =>
-    server.setColumnFilters((prev) => [...prev.filter((f) => f.id !== "status"), ...(value ? [{ id: "status", value: [value] }] : [])]);
+  const setStatusFilter = (value?: string[]) =>
+    server.setColumnFilters((prev) => [...prev.filter((f) => f.id !== "status"), ...(value ? [{ id: "status", value }] : [])]);
 
   // như bảng Đối chiếu Khai thác: kéo mép đổi độ rộng (co tới 40px), ẩn/hiện cột nhớ theo máy, kéo tiêu đề đổi chỗ cột CÙNG NHÓM (lưu theo tài khoản)
   const layout = useTanstackLayout("sang-tuyen-compare", { minWidth: 40 });
@@ -298,6 +388,76 @@ export default function SangTuyenReconciliationPage() {
 
   const total = server.total;
   const { pageIndex, pageSize } = server.pagination;
+  // ── Sửa tại chỗ phía Vận tải ──────────────────────────────────────────────────────────────────────────────
+  const md = useMasterData();
+  const qc = useQueryClient();
+  const [edit, setEdit] = useState<EditState | null>(null);
+  const [saving, setSaving] = useState(false);
+  type Cat = { id: number | string; name: string; code?: string };
+  const lists = {
+    vtExcavator: md.rawExcavators as unknown as Cat[] | undefined,
+    vtCargo: md.rawCargoTypes as unknown as Cat[] | undefined,
+    vtFrom: md.rawReceivingPoints as unknown as Cat[] | undefined,
+    vtTo: md.rawUnloadingPoints as unknown as Cat[] | undefined,
+  };
+  const editCtx = {
+    edit,
+    saving,
+    setDraft: (k: string, v: string) => setEdit((e) => (e ? { ...e, draft: { ...e.draft, [k]: v } } : e)),
+    start: (r: R) => {
+      const orig = Object.fromEntries(VT_EDIT_COLS.map((k) => [k, cellOf(r, k)]));
+      setEdit({ rowId: r.id, tripId: Number(cellOf(r, "vtTripId")), orig, draft: { ...orig } });
+    },
+    cancel: () => setEdit(null),
+    save: async () => {
+      if (!edit) return;
+      const item: Record<string, unknown> = { transportReportTripId: edit.tripId };
+      let changed = false;
+      const idOf = (key: "vtExcavator" | "vtCargo" | "vtFrom" | "vtTo", label: string): number => {
+        const hit = resolveCatalog(lists[key], edit.draft[key]);
+        if (!hit) throw new Error(`Không tìm thấy ${label} "${edit.draft[key]}" trong danh mục`);
+        return Number(hit.id);
+      };
+      try {
+        for (const k of VT_EDIT_COLS) {
+          if ((edit.draft[k] ?? "").trim() === (edit.orig[k] ?? "").trim()) continue;
+          changed = true;
+          if (k === "vtCargo") item.cargoTypeId = idOf("vtCargo", "Chủng loại hàng");
+          else if (k === "vtExcavator") item.excavatorId = idOf("vtExcavator", "Máy xúc");
+          else if (k === "vtFrom") item.receivingPointId = idOf("vtFrom", "Nơi nhận tải");
+          else if (k === "vtTo") item.unloadingPointId = idOf("vtTo", "Nơi đổ tải");
+          else if (k === "vtTrips") {
+            const n = Number((edit.draft.vtTrips ?? "").trim());
+            if (!Number.isInteger(n) || n <= 0) throw new Error("Số chuyến phải là số nguyên dương");
+            item.tripCount = n;
+          }
+        }
+      } catch (e) {
+        toast.error((e as Error).message);
+        return;
+      }
+      if (!changed) {
+        toast.info("Không có thay đổi dữ liệu cần lưu!");
+        setEdit(null);
+        return;
+      }
+      setSaving(true);
+      try {
+        await reconciliationService.updateTripsBulk([item as never]);
+        toast.success("Đã cập nhật chuyến Vận tải — các màn Đối chiếu và Nhập liệu cùng đổi.");
+        setEdit(null);
+        void qc.invalidateQueries({ queryKey: ["transportReports"] });
+        void qc.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
+      } catch (err) {
+        const msg = (err as { response?: { data?: { message?: string } }; message?: string }).response?.data?.message ?? (err as Error).message ?? "Lỗi khi lưu chuyến";
+        toast.error(`Cập nhật thất bại: ${msg}`);
+      } finally {
+        setSaving(false);
+      }
+    },
+  };
+  const catOptions = (key: keyof typeof lists) => (lists[key] ?? []).map((c) => c.code || c.name).filter(Boolean);
+
   const selectedIds = useSelectedIds(selection);
   const [exporting, setExporting] = useState(false);
   const exportRef = useRef(false);
@@ -350,7 +510,15 @@ export default function SangTuyenReconciliationPage() {
   };
 
   return (
+    <EditCtx.Provider value={editCtx}>
     <div className="p-6 space-y-4 bg-slate-50/50 dark:bg-gray-950 min-h-screen">
+      {(Object.keys(lists) as (keyof typeof lists)[]).map((k) => (
+        <datalist key={k} id={`dl-${k}`}>
+          {catOptions(k).map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      ))}
       <div className="space-y-3">
         <h1 className="text-xl font-bold text-[#1e293b] dark:text-gray-100 tracking-tight">ĐỐI CHIẾU VẬN TẢI ↔ SÀNG TUYỂN TIÊU THỤ</h1>
         <ReconciliationTabs />
@@ -431,28 +599,39 @@ export default function SangTuyenReconciliationPage() {
         </div>
       </div>
 
-      {/* 3 thẻ + 2 thẻ phụ: đếm theo dữ liệu đang lọc ở bảng dưới; bấm thẻ = lọc cột Kết quả */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {CARDS.map((c) => {
-          const active = (c.filter ?? undefined) === activeStatus;
-          return (
-            <button
-              key={c.key}
-              type="button"
-              onClick={() => setStatusFilter(c.filter)}
-              className={`rounded-xl border bg-white px-4 py-3 text-left shadow-sm transition dark:bg-gray-900 ${c.tone} ${active ? "ring-2 ring-blue-500" : "hover:bg-blue-50/40"}`}
-            >
-              <div className="text-xs font-semibold">{c.label}</div>
-              <div className="text-2xl font-bold tabular-nums">{(counts?.[c.key] ?? 0).toLocaleString("vi-VN")}</div>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 2 ô số nhanh: tổng Số chuyến báo của từng bên theo dữ liệu đang lọc */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-        <StatCard label="Báo chuyến Vận tải" value={counts?.tripsVt ?? 0} icon={Truck} tone="emerald" />
-        <StatCard label="Báo chuyến STTT" value={counts?.tripsSt ?? 0} icon={Layers} tone="violet" />
+      {/* 3 thẻ như Đối chiếu Khai thác (bấm thẻ = lọc cột Kết quả) + 2 ô số nhanh Báo chuyến theo dữ liệu đang lọc */}
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+        <KpiCard
+          config={{ key: "all", label: "TẤT CẢ", icon: Layers, value: counts?.all ?? 0, suffix: "dòng", colorClasses: cardColors("slate") }}
+          isActive={activeCard === "all"}
+          onClick={() => setStatusFilter(undefined)}
+        />
+        <KpiCard
+          config={{
+            key: "matched",
+            label: "SỐ LIỆU KHỚP",
+            icon: CheckCircle2,
+            value: counts?.[STATUS.MATCH] ?? 0,
+            suffix: `(${counts?.all ? Math.round(((counts[STATUS.MATCH] ?? 0) * 100) / counts.all) : 0}%)`,
+            colorClasses: cardColors("teal"),
+          }}
+          isActive={activeCard === "matched"}
+          onClick={() => setStatusFilter([STATUS.MATCH])}
+        />
+        <KpiCard
+          config={{
+            key: "mismatch",
+            label: "SỐ LIỆU CHƯA KHỚP",
+            icon: AlertTriangle,
+            value: (counts?.all ?? 0) - (counts?.[STATUS.MATCH] ?? 0),
+            suffix: `(${counts?.all ? Math.round((((counts.all ?? 0) - (counts[STATUS.MATCH] ?? 0)) * 100) / counts.all) : 0}%)`,
+            colorClasses: cardColors("amber"),
+          }}
+          isActive={activeCard === "mismatch"}
+          onClick={() => setStatusFilter(NOT_MATCH)}
+        />
+        <StatCard label="Báo chuyến Vận tải" value={counts?.tripsVt ?? 0} icon={Truck} tone="emerald" active={activeCard === "vt"} onClick={() => setStatusFilter(activeCard === "vt" ? undefined : HAS_VT)} />
+        <StatCard label="Báo chuyến STTT" value={counts?.tripsSt ?? 0} icon={Layers} tone="violet" active={activeCard === "st"} onClick={() => setStatusFilter(activeCard === "st" ? undefined : HAS_ST)} />
       </div>
 
       <div className="space-y-3">
@@ -580,5 +759,6 @@ export default function SangTuyenReconciliationPage() {
         </div>
       </div>
     </div>
+    </EditCtx.Provider>
   );
 }

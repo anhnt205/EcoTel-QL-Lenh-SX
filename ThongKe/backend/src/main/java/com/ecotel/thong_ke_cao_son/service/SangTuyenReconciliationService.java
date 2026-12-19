@@ -221,6 +221,8 @@ public class SangTuyenReconciliationService {
         c.put("status", status);
         c.put("diff", String.join(",", diff));
         String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
+        // id chuyến gốc để SỬA TẠI CHỖ (không đưa vào chuỗi tìm kiếm) — chỉ khi dòng gồm đúng MỘT bản ghi Vận tải
+        c.put("vtTripId", v != null && v.records == 1 && v.tripId != null ? String.valueOf(v.tripId) : "");
         Long tripId = v == null ? null : v.tripId;
         Long reportId = v == null ? null : v.reportId;
         return new Row("cmp_" + seq, reportId, tripId, g.dayKey, TripGridText.shiftKey(g.shift), seq, c, search, null);
