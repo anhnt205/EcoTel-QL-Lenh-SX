@@ -27,9 +27,9 @@ import imgTruck from "@/assets/dashboard/board/xe-tai.png";
  * BẢNG ĐIỀU HÀNH — tab thứ hai của Dashboard (2026-12-19, chủ dự án: "Lên cho tôi bảng điều hành này ở dashboard (thêm tab)
  * giống bên lệnh. Tuy nhiên dữ liệu thì lấy đúng ở thống kê." → "lấy theo dữ liệu Nhập liệu"). Năm khối, mỗi khối lấy từ Nhập liệu
  * của chính nó (DispatchBoardService):
- *  - Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Máy xúc, Tầng xúc, Số xe, Số chuyến, Than, Đất.
- *  - Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Than, Đất.
- *  - Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển, theo máy xúc): Máy xúc, Than, Đất.
+ *  - Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Máy xúc, Tầng xúc, Số xe, Số chuyến, Đất, Than.
+ *  - Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Đất, Than.
+ *  - Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển, theo máy xúc): Máy xúc, Đất, Than.
  *  - Cơ khí cầu đường, Công trường khoan (Nhập liệu của đơn vị, theo máy): giờ hoạt động / mét khoan.
  * Thanh lọc: Từ ngày – Đến ngày (+ Hôm nay / Tất cả), Ca 1–3, Đơn vị, Tìm kiếm. Tự làm mới mỗi phút.
  * Màu + khung theo tab Dashboard ("Nền giống dashboard"); không có trạng thái "đang chạy" (chủ dự án: chỉ cần sản lượng và số chuyến).
@@ -343,8 +343,8 @@ export default function DispatchBoardPage() {
             {chip("Máy xúc", String(mining.length), undefined, "Số máy xúc có chuyến trong Nhập liệu Khai thác")}
             {chip("Xe VT", String(carriers.length), undefined, "Số xe có chuyến trong Nhập liệu Vận tải")}
             {chip("Chuyến", fmt(vt.trips, 0), undefined, "Tổng số chuyến Nhập liệu Vận tải")}
-            {chip("Than", coalText(vt.coal), p.coal, "Tổng Than theo Nhập liệu Vận tải")}
             {chip("Đất", landText(vt.land), p.land, "Tổng Đất theo Nhập liệu Vận tải")}
+            {chip("Than", coalText(vt.coal), p.coal, "Tổng Than theo Nhập liệu Vận tải")}
             <button
               type="button"
               onClick={() => board.refetch()}
@@ -761,7 +761,7 @@ const sumBits = (n: number, unitLabel: string, trips: number) => (
   </>
 );
 
-/** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Than, Đất. */
+/** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Đất, Than. */
 function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & ExpandProps) {
   const p = usePalette();
   const { selected, select } = useSelected(rows);
@@ -774,7 +774,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
       expanded={expanded}
       onToggle={onToggle}
       cols="minmax(90px,1.1fr) minmax(70px,1fr) 46px 62px 84px 84px"
-      heads={["Số máy", "Tầng xúc", "Số xe", "Số chuyến", "Than", "Đất"]}
+      heads={["Số máy", "Tầng xúc", "Số xe", "Số chuyến", "Đất", "Than"]}
       rightFrom={2}
       empty="Không có máy xúc nào có chuyến trong Nhập liệu Khai thác ở bộ lọc này."
       rows={rows.map((e) => ({
@@ -792,11 +792,11 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
           <Num key="t" bold>
             {fmt(e.trips, 0)}
           </Num>,
-          <Num key="c" color={p.coal} bold>
-            {coalText(e.coal)}
-          </Num>,
           <Num key="l" color={p.land} bold>
             {landText(e.land)}
+          </Num>,
+          <Num key="c" color={p.coal} bold>
+            {coalText(e.coal)}
           </Num>,
         ],
       }))}
@@ -809,17 +809,17 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
         <Num key="t" bold>
           {fmt(s.trips, 0)}
         </Num>,
-        <Num key="c" color={p.coal} bold>
-          {coalText(s.coal)}
-        </Num>,
         <Num key="l" color={p.land} bold>
           {landText(s.land)}
+        </Num>,
+        <Num key="c" color={p.coal} bold>
+          {coalText(s.coal)}
         </Num>,
       ]}
       railLeft={
         <Rail side="left" image={imgExcavator} big={String(rows.length)} caption={`máy xúc · ${fmt(s.trips, 0)} chuyến`}>
-          <Tile color={p.coal} label="Than" value={coalText(s.coal)} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
           <Tile color={p.land} label="Đất" value={landText(s.land)} sub={`${fmt(s.land.trips, 0)} chuyến`} />
+          <Tile color={p.coal} label="Than" value={coalText(s.coal)} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
         </Rail>
       }
       detail={expanded ? <DetailPane e={selected} /> : undefined}
@@ -829,7 +829,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
   );
 }
 
-/** Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Than, Đất. */
+/** Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Đất, Than. */
 function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & ExpandProps) {
   const p = usePalette();
   const s = sumOutputs(rows);
@@ -840,7 +840,7 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       expanded={expanded}
       onToggle={onToggle}
       cols="minmax(90px,1fr) minmax(130px,1.7fr) 62px 84px 84px"
-      heads={["Số xe", "Nhận / Dỡ", "Số chuyến", "Than", "Đất"]}
+      heads={["Số xe", "Nhận / Dỡ", "Số chuyến", "Đất", "Than"]}
       rightFrom={2}
       empty="Không có xe nào có chuyến trong Nhập liệu Vận tải ở bộ lọc này."
       rows={rows.map((c) => ({
@@ -861,11 +861,11 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
           <Num key="t" bold>
             {fmt(c.trips, 0)}
           </Num>,
-          <Num key="c" color={p.coal} bold>
-            {coalText(c.coal)}
-          </Num>,
           <Num key="l" color={p.land} bold>
             {landText(c.land)}
+          </Num>,
+          <Num key="c" color={p.coal} bold>
+            {coalText(c.coal)}
           </Num>,
         ],
       }))}
@@ -875,11 +875,11 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
         <Num key="t" bold>
           {fmt(s.trips, 0)}
         </Num>,
-        <Num key="c" color={p.coal} bold>
-          {coalText(s.coal)}
-        </Num>,
         <Num key="l" color={p.land} bold>
           {landText(s.land)}
+        </Num>,
+        <Num key="c" color={p.coal} bold>
+          {coalText(s.coal)}
         </Num>,
       ]}
       railRight={
@@ -905,7 +905,7 @@ function SttSlab({ rows, expanded, onToggle }: { rows: BoardStt[] } & ExpandProp
       onToggle={onToggle}
       summary={sumBits(rows.length, "máy xúc", trips)}
       cols="minmax(90px,1.4fr) minmax(80px,1fr) minmax(80px,1fr)"
-      heads={["Máy xúc", "Than", "Đất"]}
+      heads={["Máy xúc", "Đất", "Than"]}
       rightFrom={1}
       empty="Chưa có dòng nào trong Nhập liệu Sàng tuyển tiêu thụ ở bộ lọc này."
       rows={rows.map((r) => ({
@@ -914,18 +914,18 @@ function SttSlab({ rows, expanded, onToggle }: { rows: BoardStt[] } & ExpandProp
           <Txt key="m" bold title={r.excavator}>
             {r.excavator}
           </Txt>,
-          <Num key="c" color={p.coal} bold>
-            {r.ton > 0 ? `${fmt(r.ton, 0)} tấn` : "—"}
-          </Num>,
           <Num key="l" color={p.land} bold>
             {r.cubicMeter > 0 ? `${fmt(r.cubicMeter, 0)} m³` : "—"}
+          </Num>,
+          <Num key="c" color={p.coal} bold>
+            {r.ton > 0 ? `${fmt(r.ton, 0)} tấn` : "—"}
           </Num>,
         ],
       }))}
       total={[
         <span key="a">Tổng · {rows.length} máy</span>,
-        <Num key="c" color={p.coal} bold>{`${fmt(ton, 0)} tấn`}</Num>,
         <Num key="l" color={p.land} bold>{`${fmt(m3, 0)} m³`}</Num>,
+        <Num key="c" color={p.coal} bold>{`${fmt(ton, 0)} tấn`}</Num>,
       ]}
     />
   );
