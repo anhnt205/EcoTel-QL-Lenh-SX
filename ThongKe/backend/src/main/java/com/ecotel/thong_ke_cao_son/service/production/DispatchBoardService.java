@@ -59,7 +59,12 @@ public class DispatchBoardService {
      * @param failedTrips      số dòng chuyến chưa tính được m³/tấn (thiếu danh mục) — vẫn đếm chuyến, sản lượng để 0
      */
     public record Board(String date, String shift, String generatedAt, List<Excavator> excavators,
-                        int noExcavatorTrips, int failedTrips) {}
+                        int noExcavatorTrips, int failedTrips, String latestDate) {
+        /** Cùng bảng, kèm ngày gần nhất có số liệu (chỉ điền khi ngày đang xem chưa có chuyến nào). */
+        Board withLatestDate(String d) {
+            return new Board(date, shift, generatedAt, excavators, noExcavatorTrips, failedTrips, d);
+        }
+    }
 
     private record Entry(long version, Board board) {}
 
@@ -93,6 +98,11 @@ public class DispatchBoardService {
         if (ids.isEmpty()) ids.add(-1L); // IN () rỗng không hợp lệ ở một số CSDL
         List<Device> devices = deviceRepository.findBoardDevices(ids);
         Board b = build(d, s, trips, res.rows(), devices);
+        if (trips.isEmpty()) {
+            // Thống kê nhập sau ca: hôm nay thường chưa có chuyến → báo ngày gần nhất có số liệu để màn hình nhảy tới
+            LocalDate latest = tripRepository.findLatestReportDateUpTo(d);
+            if (latest != null) b = b.withLatestDate(latest.toString());
+        }
         log.info("[BANG-DIEU-HANH] {} ca {}: {} chuyến, {} máy xúc trong {} ms", d, s == null ? "*" : s, trips.size(),
                 b.excavators().size(), (System.nanoTime() - t0) / 1_000_000);
         synchronized (cache) {
@@ -187,7 +197,7 @@ public class DispatchBoardService {
         out.sort(Comparator.comparingInt(Excavator::vehicleCount).reversed()
                 .thenComparing(Comparator.comparingDouble(Excavator::cubicMeter).reversed())
                 .thenComparing(Excavator::code, DispatchBoardService::byCode));
-        return new Board(date.toString(), shift, LocalDateTime.now().toString(), out, noExcavator, failed);
+        return new Board(date.toString(), shift, LocalDateTime.now().toString(), out, noExcavator, failed, null);
     }
 
     /** Số hiển thị của thiết bị — như màn Danh mục: Số xe nếu có, trống thì mã. */

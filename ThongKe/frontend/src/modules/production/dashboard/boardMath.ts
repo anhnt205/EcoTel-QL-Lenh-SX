@@ -53,6 +53,8 @@ export interface BoardData {
   excavators: BoardExcavator[];
   noExcavatorTrips: number;
   failedTrips: number;
+  /** Ngày gần nhất có chuyến (chỉ có khi ngày đang xem chưa có chuyến nào) — Thống kê nhập sau ca nên hôm nay hay trống. */
+  latestDate?: string | null;
 }
 
 export const fmt = (n: number, d = 1) => (n || 0).toLocaleString("vi-VN", { maximumFractionDigits: d });

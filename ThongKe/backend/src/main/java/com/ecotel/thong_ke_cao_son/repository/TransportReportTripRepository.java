@@ -104,4 +104,13 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
 
     /** Mọi chuyến đang thuộc một nhóm gộp — kiểm tra nhóm còn hợp lệ sau mỗi thay đổi. */
     List<TransportReportTrip> findByMergeGroupIsNotNull();
+
+    /** Ngày gần nhất (≤ {@code date}) đã có chuyến Vận tải không nháp — Bảng điều hành nhảy tới khi hôm nay chưa ai nhập (2026-12-19). */
+    @Query("""
+        SELECT max(r.reportDate) FROM TransportReport r
+        WHERE r.reportDate <= :date
+          AND EXISTS (SELECT 1 FROM TransportReportTrip t WHERE t.transportReport = r
+                      AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT)
+        """)
+    LocalDate findLatestReportDateUpTo(@Param("date") LocalDate date);
 }

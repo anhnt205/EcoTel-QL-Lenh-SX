@@ -169,7 +169,16 @@ export default function DispatchBoardPage() {
       return !d;
     });
 
-  const [date, setDate] = useState(() => productionDay());
+  const [date, setDateRaw] = useState(() => productionDay());
+  // Thống kê nhập SAU ca nên hôm nay thường chưa có chuyến: lần mở đầu tiên tự nhảy tới ngày gần nhất có số liệu (một lần;
+  // người dùng tự chọn ngày thì không nhảy nữa)
+  const autoJump = useRef(true);
+  const [jumpedFrom, setJumpedFrom] = useState<string | null>(null);
+  const setDate = (v: string | ((d: string) => string)) => {
+    autoJump.current = false;
+    setJumpedFrom(null);
+    setDateRaw(v);
+  };
   const [shift, setShift] = useState("");
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
@@ -182,6 +191,14 @@ export default function DispatchBoardPage() {
     retry: 1,
   });
   const data = board.data;
+  React.useEffect(() => {
+    if (!autoJump.current || !data || data.date !== date) return;
+    autoJump.current = false;
+    if (data.latestDate && data.latestDate !== date) {
+      setJumpedFrom(date);
+      setDateRaw(data.latestDate);
+    }
+  }, [data, date]);
 
   const depts = useMemo(
     () =>
@@ -216,10 +233,11 @@ export default function DispatchBoardPage() {
       style={{
         ...hud(p),
         background: p.panelBg,
-        padding: "4px 10px",
+        padding: "4px 9px",
         display: "flex",
         alignItems: "baseline",
-        gap: 6,
+        gap: 5,
+        whiteSpace: "nowrap",
         borderRadius: 10,
         boxShadow: p.dark ? "0 2px 0 rgba(130,66,12,.5), 0 8px 14px rgba(0,0,0,.45)" : "0 2px 0 rgba(200,100,20,.25), 0 6px 12px rgba(15,23,42,.12)",
       }}
@@ -289,9 +307,10 @@ export default function DispatchBoardPage() {
             placeholder="Tìm máy xúc, xe, khu vực xúc, nơi đổ…"
             value={q}
             onChange={(ev) => setQ(ev.target.value)}
-            style={{ ...control, padding: "0 10px", minWidth: 220, flex: "0 1 300px", outline: "none" }}
+            style={{ ...control, padding: "0 10px", minWidth: 150, flex: "1 1 160px", maxWidth: 300, outline: "none" }}
           />
-          <div style={{ flex: 1 }} />
+          {/* các ô tổng + nút: một cụm, dồn phải, không tách dòng giữa chừng */}
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto", flexWrap: "nowrap" }}>
           {chip("Máy xúc", String(shown.length))}
           {chip("Xe VT", String(sums.vehicles))}
           {chip("Chuyến", fmt(sums.trips, 0))}
@@ -316,8 +335,14 @@ export default function DispatchBoardPage() {
           <button type="button" onClick={toggleTheme} aria-label="Đổi nền sáng / tối" title="Đổi nền sáng / tối" style={{ ...iconBtn, color: p.accent }}>
             {p.dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
+          </div>
         </div>
 
+        {jumpedFrom && (
+          <div style={{ fontSize: 12.5, color: p.accent, flex: "none", paddingLeft: 4 }}>
+            Ngày {dmy(jumpedFrom)} chưa có chuyến vận tải nào được nhập — đang xem ngày gần nhất có số liệu ({dmy(date)}).
+          </div>
+        )}
         {data && (data.noExcavatorTrips > 0 || data.failedTrips > 0) && (
           <div style={{ fontSize: 12, color: p.muted, flex: "none", paddingLeft: 4 }}>
             Nguồn: Nhập liệu Vận tải (đã báo, chưa cần duyệt).
@@ -584,7 +609,8 @@ function Rail({ side, image, big, caption, children }: { side: "left" | "right";
         {/* luôn chiếm 2 dòng để hai cột ảnh cao bằng nhau */}
         <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: p.muted, marginTop: 5, minHeight: "2.5em" }}>{caption}</div>
       </div>
-      <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${React.Children.count(children)}, minmax(0, 1fr))`, flex: "none", gap: 5, minHeight: 60 }}>{children}</div>
+      {/* cột hẹp thì các ô xếp dọc để số không bị cắt */}
+      <div style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(104px, 1fr))", flex: "none", gap: 5, minHeight: 60 }}>{children}</div>
     </div>
   );
 }
