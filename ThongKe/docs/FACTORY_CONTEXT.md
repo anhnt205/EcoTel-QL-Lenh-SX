@@ -3432,3 +3432,9 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
 - Chạy test frontend: image `thongke-fe-check` (target builder) + `pnpm dlx vitest@3 run`, mount thêm `ThongKe/backend` → `/backend`
   và `WebApp` → `/WebApp` (2 test đọc file máy chủ). vitest mới nhất cần Node 22, image đang Node 20.
 - Test backend: `docker run maven:3.9.8-eclipse-temurin-21` mount `src` + `pom.xml` chỉ-đọc, volume `tkbe_m2` → 507 pass.
+- Deploy 51e0ca2 + 286744f (gdata, V47 đã áp). Lần đầu cả tháng không lưu được ("Transaction silently rolled back"): hàm tra
+  cứu `@Transactional(readOnly)` của Tỷ trọng / Hệ số Than / Đá thải / Mô hình ném lỗi thiếu dữ liệu của chuyến chưa duyệt →
+  đánh dấu rollback-only dù đã bắt lỗi. Sửa bằng `noRollbackFor = RuntimeException.class` (như `MatrixCatalogService`).
+  Kiểm chứng 2026-12-19 16:07: T11 = 9.377 dòng tạm tính (trước đó tháng 11 không có số), T12 = 9.317 đã duyệt + 3.168 tạm tính,
+  11 chủng loại hàng (BaSangLT/ST, Cám7b/8a, Cục8a, NKNK, NKSXLĐ_CN, Ngkhai CB cục, Nguyên khai CBDD, XitLoại SPNT) đã có số.
+  Còn: log `ProductionAutoRecalculateListener` vẫn ghi "N chuyến đã duyệt" (gồm cả tạm tính) — chỉ là chữ trong log.
