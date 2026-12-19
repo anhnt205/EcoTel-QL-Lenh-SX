@@ -11,6 +11,8 @@ export interface CrossLine {
   cls: string;
   col: string;
   v: Record<string, number | null>;
+  /** giá trị các trường phụ (spec.extraDims), chỉ dùng để chọn dòng cho cột */
+  x?: Record<string, string>;
 }
 
 /** Một cột số của biểu: tiêu đề 3 tầng (tầng trống thì gộp lên trên), chọn dòng nào cộng vào, cộng cột số nào. */
@@ -44,7 +46,13 @@ export interface CrossSpec {
   unitLabel: string;
   /** cho chọn một ngày (biểu ngày) */
   daily?: boolean;
-  columns: (cols: { cls: string; col: string }[]) => CrossColumn[];
+  /** trường gom thêm sau colDim (vd nơi dỡ tải, chủng loại hàng) — chỉ để chọn dòng cho cột, không thành dòng / cột riêng */
+  extraDims?: string[];
+  /** cột số tính thêm trên mỗi dòng đã gom (vd "qty" = tấn nếu Than, m3 nếu Đất) */
+  derive?: Record<string, (l: CrossLine) => number | null>;
+  /** nhãn hiển thị của nhóm / dòng (vd "1" → "Ca 1", "Dat_SX" → "Đất sản xuất") */
+  labelOf?: (kind: "group" | "row", value: string) => string;
+  columns: (cols: { cls: string; col: string }[], lines: CrossLine[]) => CrossColumn[];
   /** dòng tổng ở trên cùng (như mẫu 5a) thay vì cuối bảng */
   totalFirst?: boolean;
   footnote?: string;
@@ -66,7 +74,7 @@ export interface CrossTable {
 
 /** Trường gửi máy chủ, theo thứ tự khoá của mỗi dòng trả về. */
 export function crossDims(spec: CrossSpec): string[] {
-  return [...(spec.groupDim ? [spec.groupDim] : []), spec.rowDim, ...(spec.splitClass ? ["class"] : []), spec.colDim];
+  return [...(spec.groupDim ? [spec.groupDim] : []), spec.rowDim, ...(spec.splitClass ? ["class"] : []), spec.colDim, ...(spec.extraDims ?? [])];
 }
 
 const TRUNC = "__TRUNCATED__";
@@ -86,7 +94,10 @@ export function toLines(spec: CrossSpec, raw: { keys: string[]; values: (number 
       const col = l.keys[i++] ?? "";
       const v: Record<string, number | null> = {};
       spec.measures.forEach((m, j) => (v[m] = num(l.values[j])));
-      return { group, row, cls, col, v };
+      const line: CrossLine = { group, row, cls, col, v };
+      if (spec.extraDims?.length) line.x = Object.fromEntries(spec.extraDims.map((d) => [d, l.keys[i++] ?? ""]));
+      if (spec.derive) for (const [k, f] of Object.entries(spec.derive)) v[k] = f(line);
+      return line;
     });
   return { lines, truncated };
 }
@@ -113,9 +124,10 @@ function sumCell(lines: CrossLine[], c: CrossColumn): number | null {
 
 /** Dựng bảng: dòng tổng, (nhóm + dòng con đánh số 1, 2…) hoặc dòng đánh số liên tục. */
 export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = false): CrossTable {
-  const columns = spec.columns(distinctCols(lines));
+  const columns = spec.columns(distinctCols(lines), lines);
   const cellsOf = (sub: CrossLine[]) => columns.map((c) => sumCell(sub, c));
   const rows: CrossRow[] = [];
+  const lab = (k: "group" | "row", v: string) => (spec.labelOf && v !== "(trống)" ? spec.labelOf(k, v) : v);
   const byKey = <K extends "group" | "row">(src: CrossLine[], k: K) => {
     const m = new Map<string, CrossLine[]>();
     for (const l of src) {
@@ -126,11 +138,11 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
   };
   if (spec.groupDim) {
     byKey(lines, "group").forEach(([g, sub], gi) => {
-      rows.push({ kind: "group", no: String(gi + 1), label: g, cells: cellsOf(sub) });
-      for (const [r, rs] of byKey(sub, "row")) rows.push({ kind: "row", no: "", label: r, cells: cellsOf(rs) });
+      rows.push({ kind: "group", no: String(gi + 1), label: lab("group", g), cells: cellsOf(sub) });
+      for (const [r, rs] of byKey(sub, "row")) rows.push({ kind: "row", no: "", label: lab("row", r), cells: cellsOf(rs) });
     });
   } else {
-    byKey(lines, "row").forEach(([r, rs], i) => rows.push({ kind: "row", no: String(i + 1), label: r, cells: cellsOf(rs) }));
+    byKey(lines, "row").forEach(([r, rs], i) => rows.push({ kind: "row", no: String(i + 1), label: lab("row", r), cells: cellsOf(rs) }));
   }
   if (lines.length) {
     const total: CrossRow = { kind: "total", no: "", label: "Tổng cộng", cells: cellsOf(lines) };

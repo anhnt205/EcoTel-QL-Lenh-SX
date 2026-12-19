@@ -7,14 +7,18 @@
  *  - "dp":       số liệu phần Lệnh, đọc thẳng API chỉ-đọc của Điều phối (dpReports.ts, DpPaper.tsx);
  *  - "template": số liệu chưa có ở đâu cả (mẫu 06B xe phục vụ) — chỉ khung biểu mẫu, KHÔNG có số.
  */
-export type StatEmbed = "khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu";
+import { KT_REPORTS } from "./ktReports";
+
+export type StatEmbed ="khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu";
 
 export type StatForm =
   | { kind: "cross"; label: string; spec: string }
   | { kind: "embed"; label: string; embed: StatEmbed }
   /** số liệu phần Lệnh, đọc qua API Điều phối (dpReports.ts) */
   | { kind: "dp"; label: string; spec: string }
-  | { kind: "template"; label: string; formCode?: string; title: string; columns: string[]; fixedRows?: string[]; signers: string[] };
+  | { kind: "template"; label: string; formCode?: string; title: string; columns: string[]; fixedRows?: string[]; signers: string[] }
+  /** biểu đã dựng ở mục Báo cáo cũ (Đầu báo cáo) — mở đúng biểu đó theo mã, không làm lại */
+  | { kind: "legacy"; label: string; codes: string[] };
 
 export interface StatReport {
   /** STT theo Bảng 5, vd "1.4" */
@@ -31,6 +35,10 @@ export interface StatReport {
   source: string;
   /** phần biểu mẫu yêu cầu mà Thống kê CHƯA có số — ghi rõ, không bịa */
   missing?: string;
+  /** khoá URL riêng (mặc định HD9197-<code>) */
+  slug?: string;
+  /** chữ nhỏ góc phải đầu biểu (mặc định "Bảng 5 — Phụ lục HĐ 9197/HĐ-TCS-KH") */
+  caption?: string;
 }
 
 export const GROUP_I = "I. Biểu mẫu báo cáo của Phòng Điều khiển sản xuất (P.ĐKSX)";
@@ -141,8 +149,10 @@ export const STAT_REPORTS: StatReport[] = [
 ];
 
 /** Khoá trong URL: /bao-cao/bao-cao-thong-ke/HD9197-1.4 */
-export const slugOf = (r: StatReport) => `HD9197-${r.code}`;
+export const slugOf = (r: StatReport) => r.slug ?? `HD9197-${r.code}`;
+/** Cả cây Báo cáo thống kê: 13 biểu Bảng 5 (I, II) + biểu phòng Kế toán (III, ktReports.ts) */
+export const ALL_STAT_REPORTS: StatReport[] = [...STAT_REPORTS, ...KT_REPORTS];
 export const statBySlug = (slug: string | undefined): StatReport | undefined =>
-  STAT_REPORTS.find((r) => slugOf(r).toUpperCase() === (slug ?? "").trim().toUpperCase());
+  ALL_STAT_REPORTS.find((r) => slugOf(r).toUpperCase() === (slug ?? "").trim().toUpperCase());
 /** Có ít nhất một biểu có số liệu thật */
 export const hasData = (r: StatReport) => r.forms.some((f) => f.kind !== "template");

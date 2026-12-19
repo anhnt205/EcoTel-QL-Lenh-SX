@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
 import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
+import { KT_SPECS } from "./ktForms";
 
 const TD = "border border-black px-1.5 py-0.5";
 const now = new Date();
@@ -104,7 +105,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
 
 /** Một biểu mẫu giấy dựng trên kết quả tính sản lượng (02A, 5a, 6a, 04B): chọn kỳ, đơn vị, ca (và ngày với biểu ngày). */
 export default function CrossFormPaper({ specId }: { specId: string }) {
-  const spec = CROSS_SPECS[specId];
+  const spec = CROSS_SPECS[specId] ?? KT_SPECS[specId];
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [day, setDay] = useState("");
@@ -204,7 +205,7 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
                     {i === 0 && <th rowSpan={3} className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>}
                     {i === 0 && <th rowSpan={3} className={`${TD} min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
                     {hr.map((c, j) => (
-                      <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
+                      <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} whitespace-pre-line bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
                     ))}
                   </tr>
                 ))}
