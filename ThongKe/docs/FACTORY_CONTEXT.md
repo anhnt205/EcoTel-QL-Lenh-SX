@@ -3438,3 +3438,11 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
   Kiểm chứng 2026-12-19 16:07: T11 = 9.377 dòng tạm tính (trước đó tháng 11 không có số), T12 = 9.317 đã duyệt + 3.168 tạm tính,
   11 chủng loại hàng (BaSangLT/ST, Cám7b/8a, Cục8a, NKNK, NKSXLĐ_CN, Ngkhai CB cục, Nguyên khai CBDD, XitLoại SPNT) đã có số.
   Còn: log `ProductionAutoRecalculateListener` vẫn ghi "N chuyến đã duyệt" (gồm cả tạm tính) — chỉ là chữ trong log.
+
+## 2026-12-19 — Dashboard: tab "Bảng điều hành" (giống bên Lệnh, số của Thống kê)
+
+- Chủ dự án: "Lên cho tôi bảng điều hành này ở dashboard (thêm tab) giống bên lệnh. Tuy nhiên dữ liệu thì lấy đúng ở thống kê." + "Để nền giống dashboard nhé".
+- `/bao-cao/dashboard` giờ là `DashboardTabsPage` (tab Dashboard giữ nguyên; `?tab=dieu-hanh` = `DispatchBoardPage`). Bố cục chép từ `WebApp/Frontend/src/pages/dashboard/ExcavatorBoard.tsx`/`BoardPanels.tsx`/`BoardCard.tsx` nhưng viết thuần (không MUI); nền + nút sáng/tối dùng chung với tab Dashboard (`tk.dashboard.theme`).
+- Số: `GET /api/production/dispatch-board?date=&shift=` (`DispatchBoardService`) = chuyến Nhập liệu Vận tải một ngày, trừ nháp, chưa cần duyệt, tính như Sản lượng nhanh (`QuickProductionService.compute`). Máy xúc = máy trên chuyến, Xúc = khu vực khai thác, Đổ = nơi đổ; máy xúc danh mục (chưa thanh lý) không có chuyến vẫn hiện. "Đang chạy" = có chuyến trong ngày/ca (Thống kê không có trạng thái lệnh). Ngày đang xem chưa có chuyến → trả `latestDate`, màn hình tự nhảy một lần tới ngày gần nhất có số liệu.
+- Test: `DispatchBoardServiceTest`, `tests/boardMath.test.ts`. Đã soi trực tiếp trên gdata (18/12: 88 máy xúc, 97 xe, 2.857 chuyến, Đất 88.936 m³, Than 3.723 tấn).
+- Dữ liệu: vài mã máy trong danh mục có dấu chấm thừa ở cuối ("P29.", "CAT4.", "155.18.") — hiển thị đúng như danh mục, chưa sửa.
