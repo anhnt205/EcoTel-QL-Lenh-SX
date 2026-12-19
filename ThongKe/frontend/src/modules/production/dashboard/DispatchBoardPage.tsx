@@ -32,8 +32,9 @@ import imgTruck from "@/assets/dashboard/board/xe-tai.png";
  * chuột vào máy → thẻ chi tiết, nút góc khối mở toàn màn hình.
  *
  * Số liệu: GET /production/dispatch-board (DispatchBoardService) — chuyến Nhập liệu Vận tải của một ngày sản xuất, trừ nháp,
- * chưa cần duyệt, cùng cách tính với tab Dashboard. "Đang chạy" = máy có chuyến trong ngày / ca đang xem (Thống kê không có
- * trạng thái lệnh như bên Lệnh). Tự làm mới mỗi phút.
+ * chưa cần duyệt, cùng cách tính với tab Dashboard. Tự làm mới mỗi phút.
+ * Không hiện trạng thái "đang chạy" (chủ dự án: "Không cần chỗ xe đang chạy nhé. Quan trọng là sản lượng và số chuyến") —
+ * mọi khối hiện Số chuyến + Đất / Than; màu + khung theo tab Dashboard ("Nền giống dashboard").
  */
 
 const REFRESH_MS = 60_000;
@@ -54,8 +55,6 @@ interface Palette {
   cardSolid: string;
   cardBorder: string;
   centerBig: string;
-  on: string;
-  off: string;
   warn: string;
   land: string;
   coal: string;
@@ -64,50 +63,48 @@ interface Palette {
   nodeBg: string;
 }
 
+// Màu theo ĐÚNG tab Dashboard (dashboard3d.css + METRIC_STYLE của ProductionDashboardPage) — 2026-12-19, chủ dự án: "Nền
+// giống dashboard": tím chủ đạo, khung trắng viền tím nhạt; Đất = màu thẻ "Tổng m3" (xanh), Than = màu thẻ "Than" (cam).
 const DARK: Palette = {
   dark: true,
-  accent: "#ff8a1f",
-  ink: "#f3f4f6",
-  soft: "#cbd0d8",
-  muted: "#9ca3af",
-  track: "rgba(255,255,255,0.08)",
-  hudBg: "rgba(14,12,11,0.78)",
-  hudBorder: "rgba(255,255,255,0.09)",
-  panelBg: "rgba(14,12,11,0.92)",
-  cardSolid: "#0d0a08",
-  cardBorder: "rgba(255,138,31,0.28)",
-  centerBig: "#ffc58a",
-  on: "#4ade80",
-  off: "#9ca3af",
-  warn: "#ff5a4f",
-  land: "#e0a458",
-  coal: "#7cc4ff",
-  rowLine: "rgba(255,255,255,.04)",
-  headBg: "rgba(14,11,9,.96)",
-  nodeBg: "rgba(30,22,15,.97)",
+  accent: "#9085e9",
+  ink: "#f1efff",
+  soft: "#c3bde6",
+  muted: "#8d88b3",
+  track: "rgba(40,32,90,0.6)",
+  hudBg: "rgba(10,8,28,0.85)",
+  hudBorder: "rgba(146,128,255,0.18)",
+  panelBg: "rgba(14,11,36,0.92)",
+  cardSolid: "rgba(22,18,52,0.96)",
+  cardBorder: "rgba(146,128,255,0.3)",
+  centerBig: "#b9adff",
+  warn: "#ff6b6b",
+  land: "#3987e5",
+  coal: "#d95926",
+  rowLine: "rgba(146,128,255,0.1)",
+  headBg: "rgba(14,11,36,0.97)",
+  nodeBg: "rgba(30,24,66,0.97)",
 };
 
 const LIGHT: Palette = {
   dark: false,
-  accent: "#ea6a0a",
-  ink: "#1e293b",
-  soft: "#475569",
-  muted: "#64748b",
-  track: "rgba(15,23,42,0.09)",
-  hudBg: "rgba(255,255,255,0.86)",
-  hudBorder: "#d5dee7",
+  accent: "#6250d6",
+  ink: "#15123a",
+  soft: "#4c4870",
+  muted: "#8a87a8",
+  track: "#eeebff",
+  hudBg: "rgba(255,255,255,0.92)",
+  hudBorder: "rgba(98,80,214,0.14)",
   panelBg: "#ffffff",
   cardSolid: "#ffffff",
-  cardBorder: "rgba(234,106,10,0.4)",
-  centerBig: "#ff9a3c",
-  on: "#16a34a",
-  off: "#64748b",
+  cardBorder: "rgba(98,80,214,0.18)",
+  centerBig: "#6250d6",
   warn: "#e5483d",
-  land: "#b7791f",
-  coal: "#1d6fb8",
-  rowLine: "rgba(15,23,42,.05)",
-  headBg: "rgba(244,247,250,.97)",
-  nodeBg: "rgba(232,238,245,.98)",
+  land: "#2a78d6",
+  coal: "#eb6834",
+  rowLine: "rgba(98,80,214,0.08)",
+  headBg: "rgba(247,246,255,0.98)",
+  nodeBg: "rgba(238,235,255,0.98)",
 };
 
 const PaletteCtx = React.createContext<Palette>(DARK);
@@ -239,7 +236,7 @@ export default function DispatchBoardPage() {
         gap: 5,
         whiteSpace: "nowrap",
         borderRadius: 10,
-        boxShadow: p.dark ? "0 2px 0 rgba(130,66,12,.5), 0 8px 14px rgba(0,0,0,.45)" : "0 2px 0 rgba(200,100,20,.25), 0 6px 12px rgba(15,23,42,.12)",
+        boxShadow: p.dark ? "0 8px 18px rgba(0,0,0,.45)" : "0 6px 14px rgba(40,30,110,.1), 0 1px 3px rgba(40,30,110,.06)",
       }}
     >
       <span style={{ fontFamily: SANS, fontSize: 11, color: color ?? p.muted, fontWeight: color ? 700 : 400 }}>{label}</span>
@@ -370,7 +367,7 @@ export default function DispatchBoardPage() {
             <>
               {/* Hàng trên: Máy xúc | Xe vận tải — cùng rộng, cùng cao */}
               <div style={{ flex: "1.45 1 0", minHeight: 250, display: "grid", gap: 12, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-                <ExcavatorPanel rows={shown} land={sums.land} coal={sums.coal} running={sums.running} />
+                <ExcavatorPanel rows={shown} land={sums.land} coal={sums.coal} trips={sums.trips} />
                 <VehiclePanel rows={vehicleRows} total={sums.vehicles} trips={sums.trips} />
               </div>
               {/* Hàng dưới: mỗi đơn vị một khối, từ trái qua phải */}
@@ -410,11 +407,8 @@ const hud = (p: Palette): React.CSSProperties => ({
   color: p.ink,
 });
 
-/** Khung nổi 3D: viền dày giả khối + vệt sáng phía trên (tĩnh, không hiệu ứng khi rê). */
+/** Khung khối = khung `.tkd-panel` của tab Dashboard (nền trắng / tím đậm, viền tím nhạt, bóng tím mờ). */
 const slab = (p: Palette): React.CSSProperties => {
-  const edge = p.dark
-    ? ["inset 0 1px 0 rgba(255,255,255,.14)", "0 1px 0 rgba(255,138,31,.30)", "0 2px 0 rgba(130,66,12,.55)", "0 3px 0 rgba(60,30,6,.75)", "0 20px 34px rgba(0,0,0,.6)"]
-    : ["inset 0 1px 0 rgba(255,255,255,.9)", "0 1px 0 rgba(234,106,10,.35)", "0 2px 0 rgba(200,100,20,.28)", "0 3px 0 rgba(150,80,20,.22)", "0 16px 28px rgba(15,23,42,.16)"];
   return {
     position: "relative",
     flex: "1 1 auto",
@@ -424,11 +418,9 @@ const slab = (p: Palette): React.CSSProperties => {
     flexDirection: "column",
     overflow: "hidden",
     borderRadius: 14,
-    background: p.dark
-      ? "linear-gradient(180deg, rgba(255,255,255,.05) 0%, transparent 22%), linear-gradient(165deg, rgba(42,29,18,.93) 0%, rgba(15,12,10,.95) 55%, rgba(10,8,7,.97) 100%)"
-      : "linear-gradient(180deg, rgba(255,255,255,.6) 0%, transparent 22%), linear-gradient(165deg, rgba(255,255,255,.97) 0%, rgba(238,243,248,.97) 100%)",
+    background: p.dark ? "linear-gradient(160deg, rgba(30,24,66,0.82), rgba(12,10,32,0.9))" : "rgba(255,255,255,0.92)",
     border: `1px solid ${p.cardBorder}`,
-    boxShadow: edge.join(","),
+    boxShadow: p.dark ? "0 18px 40px rgba(0,0,0,0.45)" : "0 18px 40px rgba(40,30,110,0.12), 0 2px 6px rgba(40,30,110,0.06)",
     contain: "layout paint",
   };
 };
@@ -579,7 +571,7 @@ function Rail({ side, image, big, caption, children }: { side: "left" | "right";
         alignItems: "center",
         gap: 6,
         [side === "left" ? "borderRight" : "borderLeft"]: `1px solid ${p.hudBorder}`,
-        background: `radial-gradient(circle at 50% 28%, ${p.dark ? "rgba(255,138,31,.2)" : "rgba(234,106,10,.14)"} 0%, transparent 62%)`,
+        background: `radial-gradient(circle at 50% 28%, ${p.dark ? "rgba(124,92,255,.2)" : "rgba(98,80,214,.1)"} 0%, transparent 62%)`,
         boxSizing: "border-box",
       }}
     >
@@ -610,8 +602,9 @@ function Rail({ side, image, big, caption, children }: { side: "left" | "right";
   );
 }
 
-const EX_COLS = { narrow: "minmax(84px,1fr) minmax(64px,1.2fr) 48px 74px 74px", wide: "minmax(96px,1fr) minmax(110px,1.4fr) 54px 88px 88px minmax(36px,.7fr)" };
-const VT_COLS = { narrow: "minmax(84px,1fr) 52px 76px 76px", wide: "minmax(96px,1fr) 54px 88px 88px minmax(36px,.9fr)" };
+// 2026-12-19 (chủ dự án: "Không cần chỗ xe đang chạy nhé. Quan trọng là sản lượng và số chuyến"): thêm cột Chuyến, bỏ chấm trạng thái
+const EX_COLS = { narrow: "minmax(78px,1fr) minmax(64px,1.2fr) 40px 56px 74px 74px", wide: "minmax(96px,1fr) minmax(110px,1.4fr) 48px 64px 88px 88px minmax(36px,.7fr)" };
+const VT_COLS = { narrow: "minmax(84px,1fr) 52px 60px 76px 76px", wide: "minmax(96px,1fr) 54px 70px 88px 88px minmax(36px,.9fr)" };
 const ROW: React.CSSProperties = { display: "grid", alignItems: "center", columnGap: 10, padding: "4px 12px", fontSize: 13 };
 
 const Num = ({ children, color, bold }: { children: React.ReactNode; color?: string; bold?: boolean }) => (
@@ -673,25 +666,15 @@ const headRow = (p: Palette, cols: string): React.CSSProperties => ({
   borderBottom: `1px solid ${p.hudBorder}`,
 });
 
-const Dot = ({ on, size = 8 }: { on: boolean; size?: number }) => {
-  const p = usePalette();
-  return (
-    <span
-      title={on ? "Có chuyến" : "Chưa có chuyến"}
-      style={{ width: size, height: size, borderRadius: "50%", flex: "none", background: on ? p.on : p.off, boxShadow: on ? `0 0 8px ${p.on}` : "none", display: "inline-block" }}
-    />
-  );
-};
-
 /** Khối 1: có bao nhiêu máy xúc; mỗi máy xúc ở đâu, chở cho bao nhiêu xe vận tải, sản lượng Đất / Than. */
 interface ExcavatorPanelProps {
   rows: BoardExcavator[];
   land: Output;
   coal: Output;
-  running: number;
+  trips: number;
 }
 const ExcavatorPanel = (props: ExcavatorPanelProps) => <Expandable render={(x) => <ExcavatorSlab {...props} {...x} />} />;
-function ExcavatorSlab({ rows, land, coal, running, expanded, onToggle }: ExcavatorPanelProps & ExpandProps) {
+function ExcavatorSlab({ rows, land, coal, trips, expanded, onToggle }: ExcavatorPanelProps & ExpandProps) {
   const p = usePalette();
   const wide = useWide();
   const cols = wide ? EX_COLS.wide : EX_COLS.narrow;
@@ -702,7 +685,7 @@ function ExcavatorSlab({ rows, land, coal, running, expanded, onToggle }: Excava
       <SlabHeader title="Máy xúc" right={<Legend />} expanded={expanded} onToggle={onToggle} />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <div style={{ display: "flex", flex: expanded ? "1 1 0" : 1, minWidth: 0, minHeight: 0 }}>
-          <Rail side="left" image={imgExcavator} big={String(rows.length)} caption={`máy xúc · ${running} có chuyến`}>
+          <Rail side="left" image={imgExcavator} big={String(rows.length)} caption={`máy xúc · ${fmt(trips, 0)} chuyến`}>
             <Tile color={p.land} label="Đất" value={landText(land)} sub={`${fmt(land.trips, 0)} chuyến`} />
             <Tile color={p.coal} label="Than" value={coalText(coal)} sub={`${fmt(coal.trips, 0)} chuyến`} />
           </Rail>
@@ -710,7 +693,8 @@ function ExcavatorSlab({ rows, land, coal, running, expanded, onToggle }: Excava
             <div style={headRow(p, cols)}>
               <Head>Máy xúc</Head>
               <Head>Xúc / Đổ</Head>
-              <Head right>Số xe VT</Head>
+              <Head right>Số xe</Head>
+              <Head right>Chuyến</Head>
               <Head right>Đất</Head>
               <Head right>Than</Head>
               {wide && <span />}
@@ -722,13 +706,10 @@ function ExcavatorSlab({ rows, land, coal, running, expanded, onToggle }: Excava
                 selected={!!expanded && selected?.id === e.id}
                 style={{ ...ROW, gridTemplateColumns: cols, color: p.ink, borderBottom: `1px solid ${p.rowLine}` }}
               >
-                <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                  <Dot on={e.running} />
-                  <span style={{ ...nowrap, fontWeight: 800 }} title={e.model || undefined}>
+<span style={{ ...nowrap, fontWeight: 800 }} title={e.model || undefined}>
                     {e.code}
                     {e.model && <span style={{ fontWeight: 400, color: p.muted, marginLeft: 6, fontSize: 12 }}>{e.model}</span>}
                   </span>
-                </span>
                 <span style={{ minWidth: 0, lineHeight: 1.25, fontSize: 12 }}>
                   {e.fromLocations.length > 0 && (
                     <div style={{ ...nowrap, color: p.soft }} title={e.fromLocations.join(", ")}>
@@ -739,7 +720,8 @@ function ExcavatorSlab({ rows, land, coal, running, expanded, onToggle }: Excava
                     Đổ: {e.locations.length ? e.locations.join(", ") : "—"}
                   </div>
                 </span>
-                <Num bold>{e.vehicleCount}</Num>
+                <Num>{e.vehicleCount}</Num>
+                <Num bold>{fmt(e.trips, 0)}</Num>
                 <Num color={p.land} bold>
                   {landText(e.land)}
                 </Num>
@@ -792,7 +774,8 @@ function VehicleSlab({ rows, total, trips, expanded, onToggle }: VehiclePanelPro
         <ScrollBody>
           <div style={headRow(p, cols)}>
             <Head>Chủng loại xe</Head>
-            <Head right>Số lượng</Head>
+            <Head right>Số xe</Head>
+            <Head right>Chuyến</Head>
             <Head right>Đất</Head>
             <Head right>Than</Head>
             {wide && <span />}
@@ -800,7 +783,8 @@ function VehicleSlab({ rows, total, trips, expanded, onToggle }: VehiclePanelPro
           {rows.map((r) => (
             <HoverRow key={r.model} style={{ ...ROW, padding: "8px 12px", fontSize: 14, gridTemplateColumns: cols, color: p.ink, borderBottom: `1px solid ${p.rowLine}` }}>
               <span style={{ ...nowrap, fontWeight: 800 }}>{r.model}</span>
-              <Num bold>{r.count}</Num>
+              <Num>{r.count}</Num>
+              <Num bold>{fmt(r.trips, 0)}</Num>
               <Num color={p.land} bold>
                 {landText(r.land)}
               </Num>
@@ -811,7 +795,7 @@ function VehicleSlab({ rows, total, trips, expanded, onToggle }: VehiclePanelPro
             </HoverRow>
           ))}
         </ScrollBody>
-        <Rail side="right" image={imgTruck} big={String(total)} caption="xe vận tải có chuyến">
+        <Rail side="right" image={imgTruck} big={String(total)} caption="xe vận tải">
           <Tile color={p.accent} label="Chuyến trong ngày" value={fmt(trips, 0)} sub={`${rows.length} chủng loại`} />
         </Rail>
       </div>
@@ -855,7 +839,6 @@ function ExcavatorCard({ e, full }: { e: BoardExcavator; full?: boolean }) {
           {e.vehicles.length === 0 && <div style={{ fontSize: 12.5, color: p.muted, padding: "8px 10px" }}>Ngày / ca này máy chưa có chuyến vận tải nào.</div>}
           {e.vehicles.map((v) => (
             <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "2px 10px", fontSize: 12.5, color: p.ink }}>
-              <Dot on={v.trips > 0} />
               <span style={{ fontWeight: 700, minWidth: 44 }}>{v.code}</span>
               <span style={{ ...nowrap, color: p.soft, flex: 1, minWidth: 0 }}>
                 {v.model}
@@ -863,7 +846,7 @@ function ExcavatorCard({ e, full }: { e: BoardExcavator; full?: boolean }) {
               </span>
               {v.trips > 0 && (
                 <span style={{ color: p.muted, fontSize: 11, whiteSpace: "nowrap" }}>
-                  {v.trips} ch · {fmt(v.cubicMeter, 0)} m³
+                  {fmt(v.trips, 0)} chuyến · {fmt(v.cubicMeter, 0)} m³{v.coal.ton > 0 ? ` · ${fmt(v.coal.ton, 0)} tấn` : ""}
                 </span>
               )}
             </div>
@@ -893,7 +876,7 @@ function ExcavatorCard({ e, full }: { e: BoardExcavator; full?: boolean }) {
           )}
           <div style={{ fontWeight: 700, fontSize: 12.5, color: p.land }}>Đất {landText(e.land)}</div>
           <div style={{ fontWeight: 700, fontSize: 12.5, color: p.coal }}>Than {coalText(e.coal)}</div>
-          <div style={{ fontSize: 11.5, color: p.muted }}>{fmt(e.trips, 0)} chuyến</div>
+          <div style={{ fontWeight: 800, fontSize: 15, color: p.accent }}>{fmt(e.trips, 0)} chuyến</div>
         </div>
       </div>
     </div>
@@ -905,7 +888,7 @@ const UnitPanel = (props: { group: UnitGroup }) => <Expandable render={(x) => <U
 function UnitSlab({ group, expanded, onToggle }: { group: UnitGroup } & ExpandProps) {
   const p = usePalette();
   const vehicles = new Set(group.excavators.flatMap((e) => e.vehicles.map((v) => v.id))).size;
-  const running = group.excavators.filter((e) => e.running).length;
+  const trips = group.excavators.reduce((s, e) => s + e.trips, 0);
   const land = group.excavators.reduce((s, e) => s + e.land.cubicMeter, 0);
   const coalTon = group.excavators.reduce((s, e) => s + e.coal.ton, 0);
   const coalM3 = group.excavators.reduce((s, e) => s + e.coal.cubicMeter, 0);
@@ -929,16 +912,15 @@ function UnitSlab({ group, expanded, onToggle }: { group: UnitGroup } & ExpandPr
         selected={!!expanded && selected?.id === e.id}
         style={{ display: "flex", alignItems: "center", gap: 7, padding: `4px 12px 4px ${nested ? 32 : 12}px`, fontSize: 13, color: p.ink, borderBottom: `1px solid ${p.rowLine}` }}
       >
-        <Dot on={e.running} size={9} />
         <span style={{ fontWeight: 800, whiteSpace: "nowrap" }}>
           {!nested && e.department?.code ? `${e.department.code} – ` : ""}
           {e.code}
         </span>
         <span style={{ ...nowrap, fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{e.model}</span>
-        <span style={{ color: p.soft, fontSize: 12, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-          {e.vehicleCount === 0 ? "Chưa có chuyến" : `${e.vehicleCount} xe VT`}
-        </span>
-        <span style={{ fontWeight: 800, minWidth: 66, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{fmt(e.cubicMeter, 0)} m³</span>
+        <span style={{ color: p.muted, fontSize: 12, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", minWidth: 34, textAlign: "right" }} title="Số xe vận tải">{e.vehicleCount} xe</span>
+        <span style={{ fontWeight: 700, color: p.accent, minWidth: 58, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{fmt(e.trips, 0)} ch</span>
+        <span style={{ fontWeight: 800, color: p.land, minWidth: 72, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{landText(e.land)}</span>
+        <span style={{ fontWeight: 800, color: p.coal, minWidth: 62, textAlign: "right", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{coalText(e.coal)}</span>
       </HoverRow>
     );
     // bình thường: rê chuột hiện thẻ chi tiết; toàn màn hình: bấm vào máy thì chi tiết hiện ở nửa phải
@@ -966,7 +948,7 @@ function UnitSlab({ group, expanded, onToggle }: { group: UnitGroup } & ExpandPr
       {tree
         ? nodes.map((n) => {
             const open = !folded.has(n.key);
-            const nRun = n.excavators.filter((e) => e.running).length;
+            const nTrips = n.excavators.reduce((s, e) => s + e.trips, 0);
             const nVeh = new Set(n.excavators.flatMap((e) => e.vehicles.map((v) => v.id))).size;
             return (
               <React.Fragment key={n.key || "none"}>
@@ -993,7 +975,7 @@ function UnitSlab({ group, expanded, onToggle }: { group: UnitGroup } & ExpandPr
                   <span style={{ fontWeight: 800, whiteSpace: "nowrap" }}>{n.code}</span>
                   {n.name && n.name !== n.code ? <span style={{ ...nowrap, fontSize: 12, color: p.muted, flex: 1, minWidth: 0 }}>{n.name}</span> : <span style={{ flex: 1 }} />}
                   <span style={{ color: p.soft, fontSize: 12, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
-                    <b style={{ color: p.ink }}>{n.excavators.length}</b> máy · <b style={{ color: p.on }}>{nRun}</b> chạy · <b style={{ color: p.ink }}>{nVeh}</b> xe VT
+                    <b style={{ color: p.ink }}>{n.excavators.length}</b> máy · <b style={{ color: p.ink }}>{nVeh}</b> xe VT · <b style={{ color: p.accent }}>{fmt(nTrips, 0)}</b> chuyến
                   </span>
                   <span style={{ fontWeight: 800, color: p.ink, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", minWidth: 66, textAlign: "right" }}>
                     {fmt(n.excavators.reduce((s, e) => s + e.cubicMeter, 0), 0)} m³
@@ -1014,8 +996,8 @@ function UnitSlab({ group, expanded, onToggle }: { group: UnitGroup } & ExpandPr
         onToggle={onToggle}
         right={
           <>
-            <b style={{ color: p.ink }}>{group.excavators.length}</b> máy · <b style={{ color: p.on }}>{running}</b> chạy ·{" "}
-            <b style={{ color: p.ink }}>{vehicles}</b> xe VT
+            <b style={{ color: p.ink }}>{group.excavators.length}</b> máy · <b style={{ color: p.ink }}>{vehicles}</b> xe VT ·{" "}
+            <b style={{ color: p.accent }}>{fmt(trips, 0)}</b> chuyến
           </>
         }
       />
