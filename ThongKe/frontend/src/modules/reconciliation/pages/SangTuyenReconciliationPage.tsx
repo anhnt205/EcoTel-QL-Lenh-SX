@@ -18,6 +18,7 @@ import {
   type GridPage,
   type GridRowOut,
 } from "@/modules/dataentry/shared/serverGrid";
+import { computeCommonSpans } from "@/modules/reconciliation/columns/reconSpans";
 import { ReconciliationTabs } from "@/modules/reconciliation/components/ReconciliationTabs";
 
 /**
@@ -73,18 +74,24 @@ function col(id: string, header: string, size: number, opts: { diffKey?: string;
 
 const COLUMNS: ColumnDef<R>[] = [
   {
-    id: "stt",
-    header: "STT",
-    size: 50,
-    enableSorting: false,
-    enableColumnFilter: false,
-    cell: ({ row, table }) => <span className="text-gray-500">{table.getState().pagination.pageIndex * table.getState().pagination.pageSize + row.index + 1}</span>,
+    id: "g-common",
+    header: "THÔNG TIN CHUNG",
+    columns: [
+      {
+        id: "stt",
+        header: "STT",
+        size: 50,
+        enableSorting: false,
+        enableColumnFilter: false,
+        cell: ({ row, table }) => <span className="text-gray-500">{table.getState().pagination.pageIndex * table.getState().pagination.pageSize + row.index + 1}</span>,
+      },
+      col("year", "Năm", 64, { sortable: true }),
+      col("month", "Tháng", 64, { sortable: true }),
+      col("day", "Ngày", 64, { sortable: true }),
+      col("shift", "Ca", 56),
+      col("vehicleNo", "Số xe", 90, { sortable: true }),
+    ],
   },
-  col("year", "Năm", 64, { sortable: true }),
-  col("month", "Tháng", 64, { sortable: true }),
-  col("day", "Ngày", 64, { sortable: true }),
-  col("shift", "Ca", 56),
-  col("vehicleNo", "Số xe", 90, { sortable: true }),
   {
     id: "g-vt",
     header: "VẬN TẢI",
@@ -172,6 +179,14 @@ export default function SangTuyenReconciliationPage() {
     defaultColumn: { filterFn: displayTextFilter },
     getRowId: (row) => row.id,
   });
+
+  const pageRows = table.getRowModel().rows;
+  const pageSpans = computeCommonSpans(
+    pageRows.map((r) => r.original),
+    (r) => ["year", "month", "day", "shift", "vehicleNo"].map((k) => cellOf(r, k)).join("|"),
+    (r, colId) => cellOf(r, colId),
+    ["year", "month", "day", "shift", "vehicleNo"],
+  );
 
   const total = server.total;
   const { pageIndex, pageSize } = server.pagination;
@@ -264,18 +279,24 @@ export default function SangTuyenReconciliationPage() {
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.length ? (
-                table.getRowModel().rows.map((row) => (
+                table.getRowModel().rows.map((row, rowIdx) => (
                   <TableRow key={row.id} className="border-b border-gray-100 dark:border-gray-800 transition-colors">
                     {row.getVisibleCells().map((cell) => {
                       const dk = DIFF_KEY[cell.column.id];
                       const flagged = dk ? diffOf(row.original).has(dk) : false;
+                      // gom nhóm Thông tin chung như Đối chiếu Khai thác: dòng liền nhau cùng Ngày + Ca + Số xe gộp một ô
+                      const spanInfo = pageSpans[rowIdx];
+                      const rowSpan = spanInfo?.spans[cell.column.id];
+                      if (rowSpan === 0) return null;
+                      const groupEnd = spanInfo && (spanInfo.groupEnd || (rowSpan && rowSpan > 1 && rowIdx + rowSpan - 1 < pageSpans.length && pageSpans[rowIdx + rowSpan - 1].groupEnd));
                       return (
                         <TableCell
                           key={cell.id}
                           data-zone={zoneOf(cell.column.parent?.id ?? cell.column.id)}
                           data-status={flagged ? "diff" : undefined}
                           data-col={cell.column.id}
-                          className={`text-center px-2 py-2 overflow-hidden align-middle ${flagged ? DIFF_CELL : ""}`}
+                          rowSpan={rowSpan && rowSpan > 1 ? rowSpan : undefined}
+                          className={`text-center px-2 py-2 overflow-hidden align-middle ${rowSpan && rowSpan > 1 ? "font-medium" : ""} ${groupEnd ? "!border-b-2 !border-b-[#9fb6d6]" : ""} ${flagged ? DIFF_CELL : ""}`}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>
