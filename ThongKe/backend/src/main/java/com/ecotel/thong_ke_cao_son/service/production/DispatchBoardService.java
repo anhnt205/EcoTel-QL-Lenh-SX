@@ -177,7 +177,7 @@ public class DispatchBoardService {
         }
         // máy xúc trong danh mục mà hôm nay chưa có chuyến: vẫn hiện (0 xe, 0 sản lượng)
         for (Device dv : devices) {
-            if (dv.getExcavatorType() != null && !byEx.containsKey(dv.getId())) byEx.put(dv.getId(), new ExAcc(dv));
+            if (isExcavator(dv) && !byEx.containsKey(dv.getId())) byEx.put(dv.getId(), new ExAcc(dv));
         }
 
         List<Excavator> out = new ArrayList<>(byEx.size());
@@ -198,6 +198,19 @@ public class DispatchBoardService {
                 .thenComparing(Comparator.comparingDouble(Excavator::cubicMeter).reversed())
                 .thenComparing(Excavator::code, DispatchBoardService::byCode));
         return new Board(date.toString(), shift, LocalDateTime.now().toString(), out, noExcavator, failed, null);
+    }
+
+    /**
+     * Máy XÚC trong danh mục (để hiện cả máy chưa có chuyến): có Loại máy xúc và Loại máy là "Máy xúc" (hoặc chưa khai Loại
+     * máy). 2026-12-19, chủ dự án: "Sao bên lệnh … máy xúc có 57 mà bên thống kê lại tận 88" — danh mục Thống kê gắn Loại máy
+     * xúc cho cả 12 MÁY GẠT (D8R, D155, CAT 14M…), bản đầu đếm nhầm chúng vào.
+     */
+    static boolean isExcavator(Device d) {
+        if (d.getExcavatorType() == null) return false;
+        var mt = d.getMachineType();
+        if (mt == null) return true;
+        String name = (mt.getName() != null ? mt.getName() : "") + " " + (mt.getCode() != null ? mt.getCode() : "");
+        return name.toLowerCase(Locale.ROOT).contains("xúc");
     }
 
     /** Số hiển thị của thiết bị — như màn Danh mục: Số xe nếu có, trống thì mã. */

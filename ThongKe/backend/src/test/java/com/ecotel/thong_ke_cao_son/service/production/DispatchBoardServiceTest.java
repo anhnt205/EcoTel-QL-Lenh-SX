@@ -130,6 +130,23 @@ class DispatchBoardServiceTest {
         assertThat(board.shift()).isEqualTo("2");
     }
 
+    /** Lỗi thật 2026-12-19: danh mục gắn Loại máy xúc cho cả máy gạt → bảng đếm 88 "máy xúc" thay vì 76. */
+    @Test
+    void idleRosterSkipsDozersButKeepsExcavators() {
+        Department ckcd = dept("CKCĐ", "Công trường Cơ khí Cầu đường");
+        MachineType xuc = new MachineType();
+        xuc.setName("Máy xúc");
+        MachineType gat = new MachineType();
+        gat.setName("Máy gạt");
+        Device c3 = excavator(1, "C3", "CAT", ckcd);
+        c3.setMachineType(xuc);
+        Device d8 = excavator(2, "D8R.11", "CAT D8R", ckcd);
+        d8.setMachineType(gat);
+        Device v1 = excavator(3, "V1", "Volvo", ckcd); // chưa khai Loại máy → vẫn coi là máy xúc
+        DispatchBoardService.Board board = DispatchBoardService.build(DAY, null, List.of(), List.of(), List.of(c3, d8, v1));
+        assertThat(board.excavators()).extracting(DispatchBoardService.Excavator::code).containsExactly("C3", "V1");
+    }
+
     @Test
     void naturalCodeOrderForIdleMachines() {
         Department kt1 = dept("CTKT1", "Công trường Khai thác 1");

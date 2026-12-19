@@ -45,6 +45,7 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
         LEFT JOIN FETCH d.department
         LEFT JOIN FETCH d.excavatorType
         LEFT JOIN FETCH d.vehicleType
+        LEFT JOIN FETCH d.machineType
         WHERE (d.excavatorType IS NOT NULL AND d.status <> com.ecotel.thong_ke_cao_son.enums.DeviceStatus.RETIRED)
            OR d.id IN :ids
         """)
