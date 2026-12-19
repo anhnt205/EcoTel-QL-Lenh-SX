@@ -23,7 +23,6 @@ import {
 } from "./boardMath";
 import imgExcavator from "@/assets/dashboard/board/may-xuc.png";
 import imgTruck from "@/assets/dashboard/board/xe-tai.png";
-import imgMine from "@/assets/dashboard/board/mo-than.webp";
 
 /**
  * BẢNG ĐIỀU HÀNH — tab thứ hai của Dashboard (2026-12-19, chủ dự án: "Lên cho tôi bảng điều hành này ở dashboard (thêm tab)
@@ -38,7 +37,8 @@ import imgMine from "@/assets/dashboard/board/mo-than.webp";
  */
 
 const REFRESH_MS = 60_000;
-const THEME_KEY = "tk.board.theme";
+// chung nút sáng / tối với tab Dashboard (2026-12-19, chủ dự án: "Để nền giống dashboard nhé")
+const THEME_KEY = "tk.dashboard.theme";
 const SANS = '"Inter","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
 
 interface Palette {
@@ -115,9 +115,9 @@ const usePalette = () => React.useContext(PaletteCtx);
 
 const loadDark = () => {
   try {
-    return localStorage.getItem(THEME_KEY) !== "light"; // mặc định nền tối như phòng điều khiển bên Lệnh
+    return localStorage.getItem(THEME_KEY) === "dark"; // mặc định nền sáng như tab Dashboard
   } catch {
-    return true;
+    return false;
   }
 };
 
@@ -253,7 +253,7 @@ export default function DispatchBoardPage() {
       <div
         ref={rootRef}
         aria-busy={board.isFetching}
-        style={{ position: "relative", isolation: "isolate", display: "flex", flexDirection: "column", gap: 8, padding: 6, minHeight: 560, fontFamily: SANS, background: p.dark ? "#0a0807" : "#f1f5f8" }}
+        style={{ position: "relative", isolation: "isolate", display: "flex", flexDirection: "column", gap: 8, padding: 6, minHeight: 560, fontFamily: SANS, background: p.dark ? "#07051a" : "#f6f7fb" }}
       >
         <Backdrop />
 
@@ -433,36 +433,31 @@ const slab = (p: Palette): React.CSSProperties => {
   };
 };
 
-/** Nền cả trang: ảnh mỏ lộ thiên phủ tối + lưới mờ — như tường màn hình phòng điều khiển. */
+/**
+ * Nền cả trang = ĐÚNG nền của tab Dashboard (2026-12-19, chủ dự án: "Để nền giống dashboard nhé"): lưới ô vuông 32px tím mờ +
+ * hai quầng sáng tím / xanh — cùng giá trị với `.tkd-root` / `.tkd-root.is-dark` trong dashboard3d.css.
+ */
 function Backdrop() {
   const p = usePalette();
-  const veil = p.dark
-    ? "linear-gradient(180deg, rgba(8,6,5,.84) 0%, rgba(8,6,5,.52) 40%, rgba(8,6,5,.9) 100%)"
-    : "linear-gradient(180deg, rgba(241,245,248,.9) 0%, rgba(241,245,248,.74) 45%, rgba(241,245,248,.94) 100%)";
-  const line = p.dark ? "rgba(255,138,31,.07)" : "rgba(234,106,10,.08)";
+  const c = p.dark
+    ? { bg: "#07051a", line: "rgba(148,130,255,0.05)", a: "rgba(124,92,255,0.2)", b: "rgba(57,135,229,0.12)" }
+    : { bg: "#f6f7fb", line: "rgba(98,80,214,0.06)", a: "rgba(98,80,214,0.1)", b: "rgba(42,120,214,0.08)" };
   return (
-    <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: -1, overflow: "hidden", borderRadius: 10 }}>
-      <div
-        style={{
-          position: "absolute",
-          inset: "-4%",
-          backgroundImage: `${veil}, url(${imgMine})`,
-          backgroundSize: "cover",
-          backgroundPosition: "center 18%",
-          filter: p.dark ? "saturate(.85)" : "saturate(.6)",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px)`,
-          backgroundSize: "56px 56px",
-          maskImage: "linear-gradient(180deg, transparent 0%, #000 40%, #000 100%)",
-          WebkitMaskImage: "linear-gradient(180deg, transparent 0%, #000 40%, #000 100%)",
-        }}
-      />
-    </div>
+    <div
+      aria-hidden
+      style={{
+        position: "absolute",
+        inset: 0,
+        zIndex: -1,
+        background: [
+          `radial-gradient(1000px 520px at 70% 35%, ${c.a}, transparent 60%)`,
+          `radial-gradient(800px 420px at 15% 10%, ${c.b}, transparent 60%)`,
+          `linear-gradient(${c.line} 1px, transparent 1px) 0 0 / 32px 32px`,
+          `linear-gradient(90deg, ${c.line} 1px, transparent 1px) 0 0 / 32px 32px`,
+          c.bg,
+        ].join(", "),
+      }}
+    />
   );
 }
 
@@ -491,7 +486,7 @@ function Expandable({ render }: { render: (x: Required<ExpandProps>) => React.Re
             <div
               role="dialog"
               aria-modal="true"
-              style={{ position: "fixed", inset: 0, zIndex: 1300, background: p.dark ? "#0b0807" : "#eef2f6", padding: 12, display: "flex", flexDirection: "column", fontFamily: SANS }}
+              style={{ position: "fixed", inset: 0, zIndex: 1300, background: p.dark ? "#07051a" : "#f6f7fb", padding: 12, display: "flex", flexDirection: "column", fontFamily: SANS }}
             >
               {/* toàn màn hình thì phóng chữ / số lên cho đứng xa vẫn đọc được */}
               <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", zoom: 1.3 }}>{render({ expanded: true, onToggle: toggle })}</div>
