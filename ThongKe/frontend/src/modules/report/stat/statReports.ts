@@ -4,13 +4,16 @@
  * Danh sách nằm ở đây (KHÔNG dùng report_heads của mục Báo cáo cũ). Bố cục lấy theo ảnh mẫu biểu giấy của Cao Sơn ("Tham khảo form báo cáo nhé"):
  *  - "cross":    biểu dựng trên kết quả tính sản lượng theo mẫu giấy (crossForm.ts);
  *  - "embed":    bảng đã có sẵn của Thống kê (không làm trùng);
- *  - "template": số liệu không có trong Thống kê (phần Lệnh / Điều phối, hoặc nhập tay) — chỉ khung biểu mẫu, KHÔNG có số.
+ *  - "dp":       số liệu phần Lệnh, đọc thẳng API chỉ-đọc của Điều phối (dpReports.ts, DpPaper.tsx);
+ *  - "template": số liệu chưa có ở đâu cả (mẫu 06B xe phục vụ) — chỉ khung biểu mẫu, KHÔNG có số.
  */
 export type StatEmbed = "khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu";
 
 export type StatForm =
   | { kind: "cross"; label: string; spec: string }
   | { kind: "embed"; label: string; embed: StatEmbed }
+  /** số liệu phần Lệnh, đọc qua API Điều phối (dpReports.ts) */
+  | { kind: "dp"; label: string; spec: string }
   | { kind: "template"; label: string; formCode?: string; title: string; columns: string[]; fixedRows?: string[]; signers: string[] };
 
 export interface StatReport {
@@ -32,21 +35,21 @@ export interface StatReport {
 
 export const GROUP_I = "I. Biểu mẫu báo cáo của Phòng Điều khiển sản xuất (P.ĐKSX)";
 export const GROUP_II = "II. Biểu mẫu báo cáo của công trường, phân xưởng";
-const DIEU_PHOI = "Số liệu thuộc phần Lệnh sản xuất (Điều phối) — chưa nối sang Thống kê.";
-const SIGN = ["Người lập biểu", "Quản đốc"];
+const DIEU_PHOI = "Phần mềm Điều phối (Lệnh sản xuất), đọc trực tiếp qua API chỉ-đọc /api/contract-reports.";
 
 export const STAT_REPORTS: StatReport[] = [
   {
     code: "1.1", name: "Báo cáo thiết bị hoạt động đầu ca", group: GROUP_I,
     route: "P.ĐKSX → BLĐ", freq: "Ca", content: "Danh sách thiết bị huy động, thiết bị nghỉ/bảo dưỡng đầu ca theo đơn vị", cn: "CN 6.1",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "BÁO CÁO THIẾT BỊ HOẠT ĐỘNG ĐẦU CA", columns: ["TT", "Đơn vị", "Mã thiết bị", "Chủng loại", "Trạng thái đầu ca (Huy động / Nghỉ / Bảo dưỡng)", "Lý do", "Ghi chú"], signers: ["Trực ca P.ĐKSX"] }],
-    source: DIEU_PHOI, missing: "Danh sách thiết bị huy động, nghỉ, bảo dưỡng đầu ca theo đơn vị (từ lệnh / giao ca bên Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "1.1" }],
+    source: `${DIEU_PHOI} Huy động = thiết bị có trong lệnh của ngày / ca; nghỉ = đang bảo dưỡng, niêm cất hoặc báo sửa chữa trong lệnh.`,
   },
   {
     code: "1.2", name: "Lệnh sản xuất và điều phối thiết bị theo ca", group: GROUP_I,
     route: "P.ĐKSX → công trường, phân xưởng, lái xe", freq: "Ca", content: "Số lệnh, đơn vị, thiết bị, tuyến, bãi nhận tải, nhiệm vụ, khối lượng giao", cn: "CN 3.1, 3.2",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "LỆNH SẢN XUẤT VÀ ĐIỀU PHỐI THIẾT BỊ THEO CA", columns: ["TT", "Số lệnh", "Đơn vị", "Thiết bị", "Tuyến", "Bãi nhận tải", "Nhiệm vụ", "Khối lượng giao", "Ghi chú"], signers: ["Trực ca P.ĐKSX"] }],
-    source: DIEU_PHOI, missing: "Lệnh sản xuất và phân bổ thiết bị theo ca (từ Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "1.2" }],
+    source: `${DIEU_PHOI} Lệnh sản xuất theo ngày, ca: đơn vị, nhiệm vụ, thiết bị, xe, máy xúc, điểm đổ, vật liệu, người nhận.`,
+    missing: "Khối lượng giao và tuyến không phải trường riêng của lệnh (nằm trong nội dung lệnh).",
   },
   {
     code: "1.3", name: "Báo cáo đối soát số liệu 03 nguồn và xử lý sai lệch", group: GROUP_I,
@@ -87,14 +90,16 @@ export const STAT_REPORTS: StatReport[] = [
   {
     code: "1.8", name: "Báo cáo sự cố, dừng máy", group: GROUP_I,
     route: "P.ĐKSX → BLĐ, P.CĐ-VT", freq: "Ngày, tháng", content: "Số lần sự cố, tổng thời gian dừng máy, tần suất lỗi theo thiết bị", cn: "CN 5.1-5.3",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "BÁO CÁO SỰ CỐ, DỪNG MÁY", columns: ["TT", "Thiết bị", "Đơn vị", "Số lần sự cố", "Tổng thời gian dừng máy (giờ)", "Loại lỗi thường gặp", "Tần suất lỗi"], signers: ["Người lập biểu", "Trưởng phòng ĐKSX"] }],
-    source: DIEU_PHOI, missing: "Nhật ký sự cố / dừng máy (từ Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "1.8" }],
+    source: `${DIEU_PHOI} Xe báo hỏng, giờ sửa chữa trong báo cáo ca và báo sửa chữa trong lệnh; tổng hợp số lần, giờ dừng theo thiết bị.`,
+    missing: "Điều phối chưa có thực thể \"sự cố\" riêng, chưa phân loại lỗi.",
   },
   {
     code: "2.1", name: "Phiếu giao ca, nhận lệnh", group: GROUP_II,
     route: "Quản đốc, lái xe → P.ĐKSX", freq: "Ca", content: "Lệnh nhận, người nhận, thời điểm nhận, tình trạng thiết bị nhận ca, ghi chú", cn: "CN 3.4",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "PHIẾU GIAO CA, NHẬN LỆNH", columns: ["TT", "Lệnh nhận", "Người nhận", "Thời điểm nhận", "Thiết bị", "Tình trạng thiết bị nhận ca", "Ghi chú"], signers: ["Người giao ca", "Người nhận ca"] }],
-    source: DIEU_PHOI, missing: "Phiếu giao ca, nhận lệnh (từ Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "2.1" }],
+    source: `${DIEU_PHOI} Lệnh nhận, người nhận, thời điểm nhận / kết thúc, check-in, tình trạng thiết bị và giờ, ghi chú giao ca từ báo cáo ca.`,
+    missing: "Định vị khi nhận lệnh chưa có (ứng dụng lái xe chưa gửi toạ độ).",
   },
   {
     code: "2.2", name: "Báo cáo chuyến, sản lượng của đơn vị", group: GROUP_II,
@@ -115,8 +120,9 @@ export const STAT_REPORTS: StatReport[] = [
   {
     code: "2.3", name: "Báo cáo giờ hoạt động của thiết bị", group: GROUP_II,
     route: "Quản đốc → P.ĐKSX", freq: "Ca, ngày, tháng", content: "Giờ đầu-cuối ca, giờ hoạt động, giờ lũy kế", cn: "CN 3.8",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "BÁO CÁO GIỜ HOẠT ĐỘNG CỦA THIẾT BỊ", columns: ["TT", "Thiết bị", "Đơn vị", "Ca", "Giờ đầu ca", "Giờ cuối ca", "Giờ hoạt động", "Giờ lũy kế"], signers: SIGN }],
-    source: DIEU_PHOI, missing: "Giờ đầu - cuối ca, giờ hoạt động theo ca (từ báo cáo ca bên Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "2.3" }],
+    source: `${DIEU_PHOI} Giờ hoạt động, giờ sửa chữa, km chạy theo xe từ báo cáo ca; giờ đầu / cuối ca theo danh mục Ca.`,
+    missing: "Giờ lũy kế đồng hồ máy chưa đưa vào biểu này.",
   },
   {
     code: "2.4", name: "Báo cáo tiêu hao nhiên liệu so với định mức", group: GROUP_II,
@@ -128,8 +134,9 @@ export const STAT_REPORTS: StatReport[] = [
   {
     code: "2.5", name: "Báo cáo sự cố, hỏng hóc", group: GROUP_II,
     route: "Lái xe, quản đốc → P.ĐKSX", freq: "Khi phát sinh", content: "Thiết bị, thời điểm, loại sự cố, nguyên nhân, biện pháp khắc phục", cn: "CN 5.1, 5.2",
-    forms: [{ kind: "template", label: "Biểu mẫu", title: "BÁO CÁO SỰ CỐ, HỎNG HÓC", columns: ["TT", "Thiết bị", "Thời điểm", "Loại sự cố", "Nguyên nhân", "Biện pháp khắc phục", "Người báo"], signers: ["Người báo", "Quản đốc"] }],
-    source: DIEU_PHOI, missing: "Báo sự cố, hỏng hóc (từ Điều phối).",
+    forms: [{ kind: "dp", label: "Biểu mẫu", spec: "2.5" }],
+    source: `${DIEU_PHOI} Từng lần xe báo hỏng / dừng sửa chữa / báo sửa chữa trong báo cáo ca và lệnh.`,
+    missing: "Chưa có thời điểm xảy ra riêng và biện pháp khắc phục ngoài ghi chú.",
   },
 ];
 

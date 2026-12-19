@@ -3,6 +3,50 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCross, crossDims, CROSS_SPECS, headerRows, toLines } from "../src/modules/report/stat/crossForm";
 import { GROUP_I, GROUP_II, hasData, slugOf, statBySlug, STAT_REPORTS } from "../src/modules/report/stat/statReports";
+import { cell, DP_SPECS, dpParams } from "../src/modules/report/stat/dpReports";
+
+const dpRoutes = readFileSync(resolve(__dirname, "../../../WebApp/Backend/routes/contractReport.routes.js"), "utf8");
+
+describe("Biểu phần Lệnh — API /api/contract-reports của Điều phối", () => {
+  it("mọi endpoint dùng đều có route bên Điều phối", () => {
+    for (const s of Object.values(DP_SPECS)) expect(dpRoutes, s.endpoint).toContain(`router.get("/${s.endpoint}"`);
+  });
+
+  it("tham số: khoảng ngày tối đa 62 ngày, biểu đầu ca chỉ một ngày", () => {
+    expect(dpParams(DP_SPECS["1.2"], "2026-12-01", "2026-12-19", "2").params).toEqual({ from: "2026-12-01", to: "2026-12-19", limit: "2000", shift: "2" });
+    expect(dpParams(DP_SPECS["1.2"], "2026-10-01", "2026-12-19", "").error).toMatch(/62/);
+    expect(dpParams(DP_SPECS["1.2"], "2026-12-19", "2026-12-01", "").error).toBeTruthy();
+    expect(dpParams(DP_SPECS["1.1"], "2026-12-19", "", "").params).toMatchObject({ date: "2026-12-19" });
+  });
+
+  it("ô: mảng nối dấu phẩy, ngày dd/mm/yyyy, rỗng → trống", () => {
+    expect(cell(["964", null, "965"])).toBe("964, 965");
+    expect(cell("2026-12-19")).toBe("19/12/2026");
+    expect(cell("")).toBeNull();
+    expect(cell([])).toBeNull();
+    expect(cell(3.5)).toBe(3.5);
+  });
+
+  it("1.1: mỗi thiết bị huy động / nghỉ một dòng, dòng cộng ghi tổng", () => {
+    const [t] = DP_SPECS["1.1"].tables({
+      rows: [{ donVi: "PXVT1", huyDong: [{ ma: "964", loai: "xe", bienSo: "14C" }], nghi: [{ ma: "970", bienSo: null, lyDo: "Sửa chữa / bảo dưỡng" }] }],
+      totals: { huyDong: 1, nghi: 1 },
+    } as never);
+    expect(t.rows).toEqual([["PXVT1", "964", "xe", "14C", "Huy động", null], ["PXVT1", "970", null, null, "Nghỉ / sửa chữa", "Sửa chữa / bảo dưỡng"]]);
+    expect(t.total?.[0]).toBe("Huy động: 1 — Nghỉ: 1");
+  });
+
+  it("1.8: bảng tổng hợp cộng số lần và giờ dừng", () => {
+    const [sum] = DP_SPECS["1.8"].tables({ thongKe: [{ thietBi: "964", donVi: "PXVT1", soLan: 2, tongGioDung: 1.5 }, { thietBi: "965", donVi: "PXVT1", soLan: 1, tongGioDung: 0.25 }] });
+    expect(sum.total).toEqual(["Cộng", null, 3, 1.75]);
+  });
+
+  it("2.1: tình trạng thiết bị gộp vào một ô, trạng thái lệnh ra tiếng Việt", () => {
+    const [t] = DP_SPECS["2.1"].tables({ data: [{ ngay: "2026-12-19", ca: 1, tinhTrangThietBi: [{ thietBi: "964", tinhTrang: "Hỏng", ghiChu: "nổ lốp" }, { thietBi: "965", tinhTrang: "Tốt" }], trangThai: "completed" }] });
+    expect(t.rows[0][8]).toBe("964: Hỏng (nổ lốp); 965: Tốt");
+    expect(t.rows[0].at(-1)).toBe("Hoàn thành");
+  });
+});
 
 const backend = resolve(__dirname, "../../backend/src/main");
 const pivot = readFileSync(resolve(backend, "java/com/ecotel/thong_ke_cao_son/service/PivotBuilderService.java"), "utf8");
@@ -23,9 +67,11 @@ describe("Báo cáo thống kê — 13 biểu Bảng 5 HĐ 9197", () => {
     expect(statBySlug("1.4")).toBeUndefined();
   });
 
-  it("biểu chưa có số chỉ là khung cột, có ghi phần thiếu; 6 biểu thuộc phần Lệnh chưa có dữ liệu", () => {
-    for (const r of STAT_REPORTS) if (!hasData(r)) expect(r.missing).toBeTruthy();
-    expect(STAT_REPORTS.filter((r) => !hasData(r)).map((r) => r.code)).toEqual(["1.1", "1.2", "1.8", "2.1", "2.3", "2.5"]);
+  it("cả 13 biểu đều có số; 6 biểu phần Lệnh đọc API Điều phối, mỗi biểu có định nghĩa cột", () => {
+    expect(STAT_REPORTS.filter((r) => !hasData(r))).toEqual([]);
+    const dp = STAT_REPORTS.filter((r) => r.forms.some((f) => f.kind === "dp"));
+    expect(dp.map((r) => r.code)).toEqual(["1.1", "1.2", "1.8", "2.1", "2.3", "2.5"]);
+    for (const r of dp) for (const f of r.forms) if (f.kind === "dp") expect(DP_SPECS[f.spec], f.spec).toBeTruthy();
   });
 
   it("mọi biểu dựng theo mẫu giấy đều có spec và chỉ dùng trường / cột số máy chủ Báo cáo động có", () => {

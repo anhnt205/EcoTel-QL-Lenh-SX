@@ -8,6 +8,7 @@ import { FormHeading, Signers } from "./CrossFormPaper";
 import { hasData, slugOf, statBySlug, STAT_REPORTS, type StatEmbed, type StatForm, type StatReport } from "./statReports";
 
 const CrossFormPaper = lazy(() => import("./CrossFormPaper"));
+const DpPaper = lazy(() => import("./DpPaper"));
 const KhoanView = lazy(() => import("@/modules/deptentry/SheetProductionView").then((m) => ({ default: m.SheetProductionView })));
 const CoKhiView = lazy(() => import("@/modules/deptentry/CoKhiProductionView").then((m) => ({ default: m.CoKhiProductionView })));
 const QuickProductionView = lazy(() => import("@/modules/dataentry/quickproduction/QuickProductionView"));
@@ -110,7 +111,7 @@ function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode }) {
         </div>
       )}
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
-        {form.kind === "cross" ? <CrossFormPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : <TemplatePaper form={form} />}
+        {form.kind === "cross" ? <CrossFormPaper key={form.spec} specId={form.spec} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : <TemplatePaper form={form} />}
       </Suspense>
     </div>
   );
