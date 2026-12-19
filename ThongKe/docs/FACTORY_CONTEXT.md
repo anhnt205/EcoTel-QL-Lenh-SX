@@ -3404,3 +3404,15 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
 
 ### Nhúng trong Điều phối: bỏ màn đăng nhập riêng (2026-10-07)
 Ở chế độ nhúng (`isEmbedded()`), `initializeAppAuth` KHÔNG hiện `LoginForm` mà xin token từ khung cha qua postMessage (`lib/embed.ts#requestParentToken`: `tk:request-token` → `tk:token`/`tk:token-error`, chỉ nhận từ `window.parent` cùng origin, gộp các lời gọi đồng thời, timeout 10s); `lib/axios.ts#doRefresh` cũng xin lại token từ khung cha khi gặp 401 thay vì gọi `/auth/refresh`. Backend Thống kê KHÔNG đổi: nó chỉ cần JWT HS256 đúng bộ claim như `LocalAuthService.buildToken` (token do backend Điều phối ký bằng cùng `AUTH_JWT_SECRET`) — xem `DIEU-PHOI-MM/.factory/context.md` mục "Đăng nhập MỘT LẦN" (quyền theo vai trò, rủi ro khoá ký dùng chung). Chạy độc lập/Portal: không đổi.
+
+## 2026-12-19 — Mục "Báo cáo thống kê": thư mục III biểu phòng Kế toán (commit 8fef269, đã deploy gdata :6883)
+
+- Mục menu riêng `/bao-cao/bao-cao-thong-ke` (`frontend/src/modules/report/stat/`): I, II = 13 biểu Bảng 5 HĐ 9197 (`statReports.ts`);
+  III = 19 biểu phòng Kế toán theo ảnh biểu giấy (`ktReports.ts`, URL `KT-3.x`). Biểu theo mẫu giấy dựng trên Báo cáo động
+  (`crossForm.ts` + `ktForms.ts`); biểu đã có ở mục Báo cáo cũ mở theo MÃ đầu báo cáo (`LegacyLinks.tsx`), không làm lại.
+- Mọi biểu sản lượng chỉ có chuyến ĐÃ DUYỆT đối chiếu (QĐ-16). Kiểm tra 2026-12-19 trên gdata: 1–18/12 có 3.181 dòng chuyến
+  (20.048 chuyến, 28,6%) còn PENDING; 11 chủng loại hàng (BaSang*, Cám*, Cục8a, NK*, XitLoại SPNT…) chỉ có chuyến PENDING nên
+  không hiện ở bất kỳ báo cáo nào. Chuyến máy xúc STTT và PXVT6 (không ghi máy xúc) không có báo cáo Khai thác để ghép nên
+  không bao giờ được duyệt (cấm duyệt một phía). CHỜ chủ dự án chốt: cho duyệt một phía / hiện số chuyến chờ duyệt / tính tạm.
+- Chưa có số (ghi ở `missing` từng biểu, không dựng cột giả): kế hoạch QĐ 8701, ca xe, nhiên liệu thực hiện theo xe / máy xúc
+  (bảng Nhiên liệu máy xúc trống), dầu nhờn, mỡ, NLĐM máy xúc. Dat_TCN chưa có dòng ở biểu Chỉ tiêu khối lượng.
