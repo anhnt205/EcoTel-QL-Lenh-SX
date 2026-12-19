@@ -92,8 +92,8 @@ public class ProductionPendingRefresher {
                     Date.valueOf(month.atDay(1)), Date.valueOf(month.atEndOfMonth()));
             if (fp == null || fp.equals(fingerprints.get(month))) continue;
             log.info("Nhập liệu Vận tải tháng {} đã đổi → tính lại sản lượng (gồm chuyến chưa duyệt, QĐ-26)", month);
-            recalculateListener.recalculateQuietly(month);
-            fingerprints.put(month, fp);
+            // Chỉ nhớ dấu khi tính được — tính lỗi thì lượt sau (khi có thay đổi tiếp) thử lại.
+            if (recalculateListener.recalculateQuietly(month).ok()) fingerprints.put(month, fp);
         }
     }
 

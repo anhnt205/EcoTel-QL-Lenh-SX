@@ -128,7 +128,7 @@ public class DensityParameterService {
      *       là do thiếu khai báo.</li>
      * </ul>
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public DensityParameter resolve(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
         return findEffective(cargoTypeId, excavationAreaId, date)
                 .orElseThrow(() -> new BadRequestException(
@@ -159,7 +159,7 @@ public class DensityParameterService {
      * cả khi chuyến đã có tỷ trọng tạm tính. Nếu dùng {@code resolve} ở đó,
      * một chuyến vốn chạy được nhờ giá trị tạm tính sẽ bỗng nhiên hỏng.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public Optional<DensityParameter> findEffective(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
         return repository.findEffective(cargoTypeId, excavationAreaId, date).stream()
                 // Bản có khu vực cụ thể xếp trước bản "mọi khu vực".

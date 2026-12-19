@@ -48,7 +48,7 @@ public class CoalCoefficientService {
      * <p>Tháng không thuộc dòng nào thì coi bằng 1 (giữ nguyên số tấn) — chủ dự án chốt
      * 2026-11-16. Hệ số Than TKE trừ đá bằng 0 thì từ chối vì không chia được.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public BigDecimal tonMultiplier(YearMonth month) {
         LocalDate start = month.atDay(1);
         return repository

@@ -39,7 +39,7 @@ public class WasteRockCoefficientService {
      * Hệ số đá thải của một khu vực xúc trong tháng {@code month}; trống nếu danh mục chưa khai dòng nào chứa
      * khu vực + tháng đó (chỗ gọi để cột Đá thải (m3) trống chứ KHÔNG tự lấy một con số khác).
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public Optional<BigDecimal> coefficientFor(Long excavationAreaId, YearMonth month) {
         if (excavationAreaId == null) {
             return Optional.empty();

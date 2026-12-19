@@ -137,7 +137,7 @@ public class ModelPeriodService {
     }
 
     /** Bản có khu vực cụ thể thắng bản "mọi khu vực" (như Tỷ trọng). */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public Optional<ModelPeriod> findEffective(Long cargoTypeId, Long excavationAreaId, LocalDate date) {
         return repository.findEffective(cargoTypeId, excavationAreaId, date).stream()
                 .min(Comparator.comparing(m -> m.getExcavationArea() == null));
