@@ -67,6 +67,13 @@ public class DeptEntryGridRepository {
     }
 
 
+    /** Ngày gần nhất (≤ upTo) có dòng nhập của loại này — null nếu chưa có. */
+    public LocalDate latestDate(DeptEntryKind kind, LocalDate upTo) {
+        var p = new MapSqlParameterSource().addValue("kind", kind.name()).addValue("upTo", upTo);
+        return jdbc.query("SELECT MAX(report_date) FROM dept_entries WHERE kind = :kind AND report_date <= :upTo", p,
+                (rs) -> rs.next() ? rs.getObject(1, LocalDate.class) : null);
+    }
+
     /** Dòng nhập dùng cho Đối chiếu Vận tải ↔ Sàng tuyển: như {@link QuickRaw} + nhãn người nhập (2026-12-19). */
     public record CompareRaw(long id, LocalDate reportDate, Integer shiftName, String dataJson, String createdByName) {
     }

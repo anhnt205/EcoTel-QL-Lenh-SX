@@ -244,9 +244,11 @@ export interface BoardStt {
 export interface BoardWork {
   machine: string;
   group: string;
+  place: string; // Vị trí khoan (Khoan)
   entries: number;
   hours: number;
-  meters: number;
+  meters: number; // Sản lượng khoan (mks)
+  fuel: number; // Nhiên liệu TH (Khoan) / tiêu thụ (Cơ khí), lít
 }
 
 export interface BoardPanels {
@@ -255,6 +257,8 @@ export interface BoardPanels {
   sangTuyen: BoardStt[];
   coKhi: BoardWork[];
   khoan: BoardWork[];
+  /** Khối trống trong khoảng đang xem → ngày gần nhất có Nhập liệu của khối đó (SANG_TUYEN / CO_KHI / KHOAN). */
+  latestEntry?: Record<string, string>;
 }
 
 /** Tổng Đất / Than / chuyến của một danh sách có `land` / `coal` / `trips`. */

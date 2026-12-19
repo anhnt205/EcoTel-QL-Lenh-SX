@@ -74,11 +74,12 @@ public class DispatchBoardService {
     public record Stt(String excavator, int trips, int vehicleCount, double cubicMeter, double ton) {}
 
     /** Một máy của Cơ khí cầu đường / Công trường khoan (Nhập liệu của đơn vị): giờ hoạt động, mét khoan. */
-    public record Work(String machine, String group, int entries, double hours, double meters) {}
+    public record Work(String machine, String group, String place, int entries, double hours, double meters, double fuel) {}
 
     /** Các khối của Bảng điều hành, mỗi khối lấy từ Nhập liệu của chính nó. */
-    public record Panels(List<Excavator> mining, List<Carrier> carriers, List<Stt> sangTuyen, List<Work> coKhi, List<Work> khoan) {
-        static final Panels EMPTY = new Panels(List.of(), List.of(), List.of(), List.of(), List.of());
+    public record Panels(List<Excavator> mining, List<Carrier> carriers, List<Stt> sangTuyen, List<Work> coKhi, List<Work> khoan,
+                  Map<String, String> latestEntry) {
+        static final Panels EMPTY = new Panels(List.of(), List.of(), List.of(), List.of(), List.of(), Map.of());
     }
 
     /**
@@ -137,8 +138,9 @@ public class DispatchBoardService {
         }
         // Nhập liệu của đơn vị (Sàng tuyển / Cơ khí / Khoan) không đi qua bộ theo dõi thay đổi của chuyến → đọc mới mỗi lần (nhẹ)
         Panels p = core.panels();
-        return core.withPanels(new Panels(p.mining(), p.carriers(), sangTuyen(d, e, shifts), workRows(DeptEntryKind.CO_KHI, d, e, shifts, "machine", "machineLine", "hours", null),
-                workRows(DeptEntryKind.KHOAN, d, e, shifts, "drillName", "machineType", "hours", "meters")));
+        Panels full = new Panels(p.mining(), p.carriers(), sangTuyen(d, e, shifts), workRows(DeptEntryKind.CO_KHI, d, e, shifts),
+                workRows(DeptEntryKind.KHOAN, d, e, shifts), Map.of());
+        return core.withPanels(new Panels(full.mining(), full.carriers(), full.sangTuyen(), full.coKhi(), full.khoan(), latestEntries(e, full)));
     }
 
     private Board buildCore(LocalDate d, LocalDate e, Set<String> shifts, String shiftLabel) {
@@ -163,7 +165,7 @@ public class DispatchBoardService {
         List<Device> devices = deviceRepository.findBoardDevices(ids);
         Board b = buildFor(d, shifts, shiftLabel, trips, res.rows(), devices);
         b = new Board(d.toString(), e.toString(), shiftLabel, b.generatedAt(), b.excavators(), b.noExcavatorTrips(), b.failedTrips(), null,
-                new Panels(buildMining(mining, mres.rows(), shifts, devices), buildCarriers(trips, res.rows(), shifts, devices), List.of(), List.of(), List.of()));
+                new Panels(buildMining(mining, mres.rows(), shifts, devices), buildCarriers(trips, res.rows(), shifts, devices), List.of(), List.of(), List.of(), Map.of()));
         if (trips.isEmpty() && mining.isEmpty()) {
             // Thống kê nhập sau ca: hôm nay thường chưa có chuyến → báo ngày gần nhất có số liệu để màn hình nhảy tới
             LocalDate latest = tripRepository.findLatestReportDateUpTo(e);
@@ -196,28 +198,57 @@ public class DispatchBoardService {
                 .toList();
     }
 
-    private List<Work> workRows(DeptEntryKind kind, LocalDate d, LocalDate e, Set<String> shifts, String machineKey, String groupKey,
-                                String hoursKey, String metersKey) {
-        Map<String, double[]> byMachine = new LinkedHashMap<>(); // [số dòng, giờ, mét]
+    /**
+     * Khoan: chỉ dòng «Theo dõi sản lượng máy khoan» (Vị trí khoan, SL TH = meters, NL TH = fuelActual, Giờ HĐ) — dòng «Chi tiết báo
+     * cáo năng suất» ghi lại cùng sản lượng theo giờ nên bỏ để khỏi cộng đôi. Cơ khí cầu đường: Giờ HĐ, NL tiêu thụ.
+     */
+    private List<Work> workRows(DeptEntryKind kind, LocalDate d, LocalDate e, Set<String> shifts) {
+        boolean khoan = kind == DeptEntryKind.KHOAN;
+        String machineKey = khoan ? "drillName" : "machine", groupKey = khoan ? "machineType" : "machineLine", fuelKey = khoan ? "fuelActual" : "fuelUsed";
+        Map<String, double[]> byMachine = new LinkedHashMap<>(); // [số dòng, giờ, mét, nhiên liệu]
         Map<String, String> group = new HashMap<>();
+        Map<String, Set<String>> places = new HashMap<>();
         for (var raw : deptRepository.quickRows(kind, d, e, 50_001)) {
             if (!shifts.isEmpty() && (raw.shiftName() == null || !shifts.contains(String.valueOf(raw.shiftName())))) continue;
             Map<String, Object> data = DeptEntryText.parseData(raw.dataJson());
+            if (khoan && str(data.get("entryType")).toLowerCase(Locale.ROOT).contains("chi tiết")) continue;
             String m = str(data.get(machineKey));
             if (m.isBlank()) continue;
-            double[] a = byMachine.computeIfAbsent(m, k -> new double[3]);
+            double[] a = byMachine.computeIfAbsent(m, k -> new double[4]);
             a[0]++;
-            a[1] += num(data.get(hoursKey));
-            if (metersKey != null) a[2] += num(data.get(metersKey));
+            a[1] += num(data.get("hours"));
+            if (khoan) a[2] += num(data.get("meters"));
+            a[3] += num(data.get(fuelKey));
             String g = str(data.get(groupKey));
             if (!g.isBlank()) group.putIfAbsent(m, g);
+            String pl = str(data.get("drillingPoint"));
+            if (khoan && !pl.isBlank()) places.computeIfAbsent(m, k -> new LinkedHashSet<>()).add(pl);
         }
         return byMachine.entrySet().stream()
-                .map(en -> new Work(en.getKey(), group.getOrDefault(en.getKey(), ""), (int) en.getValue()[0],
-                        Math.round(en.getValue()[1] * 100) / 100.0, Math.round(en.getValue()[2] * 100) / 100.0))
+                .map(en -> new Work(en.getKey(), group.getOrDefault(en.getKey(), ""), String.join(", ", places.getOrDefault(en.getKey(), Set.of())),
+                        (int) en.getValue()[0], r2(en.getValue()[1]), r2(en.getValue()[2]), r2(en.getValue()[3])))
                 .sorted(Comparator.comparing(Work::group, DispatchBoardService::byCode).thenComparing(Work::machine, DispatchBoardService::byCode))
                 .toList();
     }
+
+    private static double r2(double v) {
+        return Math.round(v * 100) / 100.0;
+    }
+
+    /** Ngày gần nhất (≤ {@code upTo}) có Nhập liệu của khối — để báo «nhập gần nhất …» khi khoảng đang xem trống. */
+    private Map<String, String> latestEntries(LocalDate upTo, Panels p) {
+        Map<String, String> m = new LinkedHashMap<>();
+        if (p.sangTuyen().isEmpty()) putLatest(m, DeptEntryKind.SANG_TUYEN, upTo);
+        if (p.coKhi().isEmpty()) putLatest(m, DeptEntryKind.CO_KHI, upTo);
+        if (p.khoan().isEmpty()) putLatest(m, DeptEntryKind.KHOAN, upTo);
+        return m;
+    }
+
+    private void putLatest(Map<String, String> m, DeptEntryKind kind, LocalDate upTo) {
+        LocalDate l = deptRepository.latestDate(kind, upTo);
+        if (l != null) m.put(kind.name(), l.toString());
+    }
+
 
     private static String str(Object o) {
         return o == null ? "" : String.valueOf(o).trim();
