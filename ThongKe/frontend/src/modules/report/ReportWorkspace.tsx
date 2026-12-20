@@ -9,6 +9,7 @@ import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
 import { hasSheetModel } from "./sheet/sheetModels";
+import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, type StatReport } from "./stat/statReports";
 
 const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
@@ -17,6 +18,8 @@ const PivotPage = lazy(() => import("./conveyor/PivotReportPage"));
 const TargetPage = lazy(() => import("./conveyor/ChiTieuReportPage"));
 const DynamicPage = lazy(() => import("./conveyor/DynamicReportPage"));
 const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
+// 2026-12-20 (chủ dự án: "đưa hết vào Đầu báo cáo. Và chia thư mục ra"): các biểu I–IV (HĐ 9197 + Phòng Kế toán) là thư mục của màn này
+const StatBody = lazy(() => import("./stat/StatReportWorkspace").then((m) => ({ default: m.ReportBody })));
 const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string; note?: string }>("/report-heads");
 
 /** Bỏ dấu + chữ thường để tìm "bang tai" ra "Băng tải". */
@@ -68,6 +71,20 @@ export default function ReportWorkspace() {
       return next;
     });
   const current = heads.find((h) => String(h.id) === id);
+  // biểu thống kê: URL /bao-cao/dau-bao-cao/HD9197-1.4, /bao-cao/dau-bao-cao/KT-1A (mã chữ, không lẫn id số của đầu báo cáo)
+  const statCurrent = !current && id && !/^\d+$/.test(id) ? statBySlug(id) : undefined;
+  /** Thư mục biểu thống kê (I–IV) đứng sau các nhóm đầu báo cáo, cùng ô tìm kiếm. */
+  const statGroups = useMemo(() => {
+    const key = fold(q.trim());
+    const out: { name: string; items: StatReport[] }[] = [];
+    for (const r of ALL_STAT_REPORTS) {
+      if (key && ![r.code, r.name, r.content, r.group, slugOf(r)].some((s) => fold(s).includes(key))) continue;
+      let g = out.find((x) => x.name === r.group);
+      if (!g) out.push((g = { name: r.group, items: [] }));
+      g.items.push(r);
+    }
+    return out;
+  }, [q]);
   // Cây: mỗi báo cáo thả xuống các phiên bản đã lưu; bấm tên báo cáo = bản gốc, bấm nhánh = xem / chỉnh sửa bản đó
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [command, setCommand] = useState<ReportCommand | null>(null);
@@ -111,7 +128,7 @@ export default function ReportWorkspace() {
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-slate-800">Danh sách báo cáo</h2>
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">{heads.length}</span>
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">{heads.length + ALL_STAT_REPORTS.length}</span>
               </div>
               <button type="button" onClick={() => setCollapsed(true)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="Thu gọn">
                 <PanelLeftClose className="h-4 w-4" />
@@ -125,7 +142,7 @@ export default function ReportWorkspace() {
             </div>
             <nav className="mt-2 min-h-[120px] flex-1 overflow-y-auto px-2 pb-2">
               {list.isLoading && <div className="px-3 py-6 text-center text-sm text-slate-400">Đang tải…</div>}
-              {!list.isLoading && shown.length === 0 && (
+              {!list.isLoading && shown.length === 0 && statGroups.length === 0 && (
                 <div className="px-3 py-6 text-center text-sm text-slate-400">{heads.length === 0 ? "Chưa có báo cáo nào." : "Không có báo cáo khớp."}</div>
               )}
               {groups.map((g) => {
@@ -197,6 +214,45 @@ export default function ReportWorkspace() {
                   </div>
                 );
               })}
+              {statGroups.map((g) => {
+                const groupOpen = searching || !closedGroups.has(g.name);
+                return (
+                  <div key={g.name} className="mb-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(g.name)}
+                      className="flex w-full items-center gap-1.5 rounded-lg px-2 py-2 text-left text-[13px] font-bold text-slate-800 hover:bg-slate-50"
+                      aria-expanded={groupOpen}
+                      title={g.name}
+                    >
+                      <ChevronRight className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${groupOpen ? "rotate-90" : ""}`} />
+                      <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+                      <span className="min-w-0 flex-1 break-words leading-snug">{g.name}</span>
+                      <span className="rounded-full bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-500">{g.items.length}</span>
+                    </button>
+                    {groupOpen && (
+                      <div className="ml-3 border-l border-slate-100 pl-1">
+                        {g.items.map((r) => {
+                          const active = statCurrent === r;
+                          return (
+                            <button
+                              key={r.code}
+                              type="button"
+                              onClick={() => navigate(`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${slugOf(r)}`)}
+                              className={`group relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg py-2.5 pl-2 pr-2.5 text-left text-sm ${active ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-50"}`}
+                            >
+                              {active && <span className="absolute bottom-2 left-0 top-2 w-1 rounded-r bg-blue-600" />}
+                              <span className={`flex h-6 min-w-[32px] items-center justify-center rounded-md px-1 text-[11px] font-bold ${active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"}`}>{r.code}</span>
+                              <span className="leading-snug">{r.name}</span>
+                              {!hasData(r) && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-amber-400" title="Chưa có dữ liệu" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </nav>
           </aside>
         )}
@@ -229,6 +285,10 @@ export default function ReportWorkspace() {
               />
                 );
               })()}
+            </Suspense>
+          ) : statCurrent ? (
+            <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
+              <StatBody key={statCurrent.code} r={statCurrent} leading={collapsed ? toggle : undefined} />
             </Suspense>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCross, crossDims, CROSS_SPECS, headerRows, toLines } from "../src/modules/report/stat/crossForm";
-import { GROUP_I, GROUP_II, hasData, slugOf, statBySlug, STAT_REPORTS } from "../src/modules/report/stat/statReports";
+import { ALL_STAT_REPORTS, GROUP_I, GROUP_II, hasData, slugOf, statBySlug, STAT_REPORTS } from "../src/modules/report/stat/statReports";
 import { cell, DP_SPECS, dpParams } from "../src/modules/report/stat/dpReports";
 
 const dpRoutes = readFileSync(resolve(__dirname, "../../../WebApp/Backend/routes/contractReport.routes.js"), "utf8");
@@ -184,5 +184,19 @@ describe("Mẫu 04B PXVT: số trắc địa theo xe, CĐBQ = Tkm ÷ tấn", () 
     expect(t.columns.map((c) => `${c.h1}|${c.h3}`)).toEqual(["Dat_SX|M3", "Dat_SX|Tkm", "Tổng đất|M3", "Tổng đất|Tkm", "Than_SX|Tấn", "Than_SX|Tkm", "Cung độ BQ (km)|"]);
     const xe = t.rows.find((r) => r.label === "964")!;
     expect(xe.cells).toEqual([100, 500, 100, 500, 50, 250, 2.5]);
+  });
+});
+
+// 2026-12-20: các biểu I–IV là thư mục của màn Đầu báo cáo (/bao-cao/dau-bao-cao/<mã biểu>) — mã biểu không được trùng dạng id số
+// của đầu báo cáo, và mỗi mã mở đúng biểu của nó.
+describe("biểu thống kê trong Đầu báo cáo", () => {
+  it("mã biểu không phải số, không trùng, mở đúng biểu", () => {
+    const slugs = ALL_STAT_REPORTS.map(slugOf);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const r of ALL_STAT_REPORTS) {
+      expect(/^\d+$/.test(slugOf(r))).toBe(false);
+      expect(statBySlug(slugOf(r))).toBe(r);
+    }
+    expect(new Set(ALL_STAT_REPORTS.map((r) => r.group)).size).toBe(4);
   });
 });

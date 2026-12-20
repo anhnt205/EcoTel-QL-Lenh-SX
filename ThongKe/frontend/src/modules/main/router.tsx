@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Route } from "react-router-dom";
+import { Navigate, Route, useParams } from "react-router-dom";
 import { ROUTES } from "@/constants/routes";
 import { ProtectedRoute } from "@/components/protected-route";
 import { RoleGuard as ModuleRoleGuard } from "@/modules/auth/components/RoleGuard";
@@ -63,7 +63,11 @@ const ExcavatorTypesPage = lazy(() => import("@/modules/catalog/pages/ExcavatorT
 const VehicleFuelClassesPage = lazy(() => import("@/modules/catalog/pages/VehicleFuelClasses"));
 const ReportHeadsPage = lazy(() => import("@/modules/catalog/pages/ReportHeads"));
 const ReportWorkspacePage = lazy(() => import("@/modules/report/ReportWorkspace"));
-const StatReportWorkspacePage = lazy(() => import("@/modules/report/stat/StatReportWorkspace"));
+/** 2026-12-20: mục "Báo cáo thống kê" bỏ — các biểu nằm trong Đầu báo cáo; đường dẫn cũ chuyển sang đó (giữ mã biểu). */
+function StatReportRedirect() {
+  const { code } = useParams();
+  return <Navigate replace to={code ? `${ROUTES.BAO_CAO.DAU_BAO_CAO}/${code}` : ROUTES.BAO_CAO.DAU_BAO_CAO} />;
+}
 const VehicleRankGroupsPage = lazy(() => import("@/modules/catalog/pages/VehicleRankGroups"));
 const VehicleRanksPage = lazy(() => import("@/modules/catalog/pages/VehicleRanks"));
 const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients"));
@@ -646,23 +650,9 @@ export const mainRoutes = (
           </Suspense>
         }
       />
-      {/* Báo cáo thống kê (2026-12-19): 13 biểu Bảng 5 HĐ 9197 — mục riêng, danh sách riêng (không lẫn Đầu báo cáo) */}
-      <Route
-        path={ROUTES.BAO_CAO.BAO_CAO_THONG_KE}
-        element={
-          <Suspense fallback={<PageLoader />}>
-            <StatReportWorkspacePage />
-          </Suspense>
-        }
-      />
-      <Route
-        path={`${ROUTES.BAO_CAO.BAO_CAO_THONG_KE}/:code`}
-        element={
-          <Suspense fallback={<PageLoader />}>
-            <StatReportWorkspacePage />
-          </Suspense>
-        }
-      />
+      {/* Báo cáo thống kê (2026-12-19) → từ 2026-12-20 là các thư mục I–IV trong Đầu báo cáo; đường dẫn cũ chuyển hướng */}
+      <Route path={ROUTES.BAO_CAO.BAO_CAO_THONG_KE} element={<StatReportRedirect />} />
+      <Route path={`${ROUTES.BAO_CAO.BAO_CAO_THONG_KE}/:code`} element={<StatReportRedirect />} />
       <Route
         path={ROUTES.BAO_CAO.DASHBOARD}
         element={

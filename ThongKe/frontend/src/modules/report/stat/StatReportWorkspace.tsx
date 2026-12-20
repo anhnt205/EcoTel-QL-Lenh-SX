@@ -93,7 +93,8 @@ function ReportHeader({ r, leading }: { r: StatReport; leading?: ReactNode }) {
   );
 }
 
-function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode }) {
+/** Thân một biểu (đầu biểu + các tab mẫu). Dùng cả ở màn Đầu báo cáo (2026-12-20: các biểu I–IV là thư mục của Đầu báo cáo). */
+export function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode }) {
   const [tab, setTab] = useState(0);
   const form = r.forms[Math.min(tab, r.forms.length - 1)];
   return (

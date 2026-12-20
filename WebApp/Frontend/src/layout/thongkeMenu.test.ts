@@ -40,8 +40,7 @@ describe("thongkeMenu", () => {
     expect(new Set(tos).size).toBe(tos.length);
     all.forEach((i) => expect(i.module.startsWith("tk-")).toBe(true));
     // ngoại lệ duy nhất: Dashboard (2026-12-05) dùng CHUNG quyền Xem với Sản lượng thống kê (cùng dữ liệu)
-    // và (2026-12-20) hai mục biểu thống kê trong menu Báo cáo cùng quyền tk-stat-bc (một trang, hai thư mục)
-    const own = all.filter((i) => i.to !== "/bao-cao/dashboard" && i.to !== "/bao-cao/bao-cao-thong-ke/KT-1A");
+    const own = all.filter((i) => i.to !== "/bao-cao/dashboard");
     expect(new Set(own.map((i) => i.module)).size).toBe(own.length);
     expect(all.find((i) => i.to === "/bao-cao/dashboard")?.module).toBe("tk-stat-report");
   });
@@ -79,14 +78,11 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
       "Nhập liệu Khai thác", "Nhập liệu Vận tải", "Nhập liệu Sàng tuyển tiêu thụ", "Nhập liệu Công trường Khoan", "Nhập liệu Cơ khí cầu đường",
     ]);
     for (const i of TK_ENTRY_ITEMS) expect(TK_NAV_AFTER_CATALOG).not.toContain(i);
-    // 2026-12-20: bỏ mục riêng "Báo cáo thống kê" — các biểu thống kê nằm TRONG menu Báo cáo, Đầu báo cáo + Thẻ kho than giữ nguyên
+    // 2026-12-20: bỏ mục riêng "Báo cáo thống kê" — các biểu (thư mục I–IV) nằm trong màn Đầu báo cáo
     expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toEqual(["Đối chiếu", "Thống kê sản lượng"]);
+    expect(TK_TOP_ITEMS.map((i) => i.module)).not.toContain("tk-stat-bc");
     expect(TK_REPORT_MENU_LABEL).toBe("Báo cáo");
-    expect(TK_REPORT_ITEMS.map((i) => i.text)).toEqual(["Đầu báo cáo", "Biểu HĐ 9197 (Bảng 5)", "Biểu Phòng Kế toán", "Thẻ kho than"]);
-    expect(TK_REPORT_ITEMS.filter((i) => i.module === "tk-stat-bc").map((i) => i.to)).toEqual([
-      "/bao-cao/bao-cao-thong-ke/HD9197-1.1",
-      "/bao-cao/bao-cao-thong-ke/KT-1A",
-    ]);
+    expect(TK_REPORT_ITEMS.map((i) => i.text)).toEqual(["Đầu báo cáo", "Thẻ kho than"]);
   });
 
   test("bố cục nhóm/thứ tự chốt 2026-11-09: 6 nhóm theo thứ tự, không còn nhóm tạm gom", () => {
