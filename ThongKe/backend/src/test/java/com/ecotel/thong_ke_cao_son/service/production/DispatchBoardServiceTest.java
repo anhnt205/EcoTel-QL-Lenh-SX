@@ -65,7 +65,8 @@ class DispatchBoardServiceTest {
         trips.add(t);
         rows.add(new QuickProductionService.Row(t.getId(), DAY.toString(), String.valueOf(shift), null, null,
                 exc != null ? exc.getCode() : null, area, kind, dump, null, vehicle.getCode(), null, null, null, null,
-                n, 0, m3 != null ? new BigDecimal(m3) : null, ton != null ? new BigDecimal(ton) : null, null, null,
+                n, 0, m3 != null ? new BigDecimal(m3) : null, ton != null ? new BigDecimal(ton) : null,
+                ton != null ? new BigDecimal(ton).multiply(BigDecimal.TEN) : null, null,
                 m3 == null && ton == null ? "thiếu Tỷ trọng" : null));
     }
 
@@ -148,6 +149,7 @@ class DispatchBoardServiceTest {
         assertThat(all.get(0).land().cubicMeter()).isEqualTo(1000.0);
         assertThat(all.get(0).coal().ton()).isEqualTo(150.0);
         assertThat(all.get(0).toPoints()).containsExactly("Bãi thải Đông", "Kho than");
+        assertThat(all.get(0).tkm()).isEqualTo(15900.0); // Σ Tkm các chuyến của xe (540+150+900 tấn × 10)
 
         var ca12 = DispatchBoardService.buildCarriers(trips, rows, java.util.Set.of("1", "2"), List.of(a, b, p30));
         assertThat(ca12.get(0).trips()).isEqualTo(5);

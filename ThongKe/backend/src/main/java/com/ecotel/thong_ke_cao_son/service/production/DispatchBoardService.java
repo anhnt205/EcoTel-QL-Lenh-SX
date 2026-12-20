@@ -68,7 +68,7 @@ public class DispatchBoardService {
 
     /** Một đầu xe của Phân xưởng vận tải: Nhận (Nơi nhận tải) / Dỡ (Nơi dỡ tải), số chuyến, Đất / Than. */
     public record Carrier(String id, String code, String model, Dept department, List<String> fromPoints, List<String> toPoints,
-                          int trips, Output land, Output coal) {}
+                          int trips, Output land, Output coal, double tkm) {}
 
     /** Một máy xúc của Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển): Đất (m³) / Than (tấn). */
     public record Stt(String excavator, int trips, int vehicleCount, double cubicMeter, double ton) {}
@@ -308,14 +308,16 @@ public class DispatchBoardService {
             if (veh == null) continue;
             Device vd = byId.getOrDefault(veh.getId(), veh);
             int n = row.trips() != null ? row.trips() : 0;
-            byVeh.computeIfAbsent(vd.getId(), k -> new VehAcc(vd)).add(n, row.m3(), row.ton(), row.kind());
+            VehAcc va = byVeh.computeIfAbsent(vd.getId(), k -> new VehAcc(vd));
+            va.add(n, row.m3(), row.ton(), row.kind());
+            if (row.tkm() != null) va.tkm = va.tkm.add(row.tkm());
             if (row.receivingPoint() != null) from.computeIfAbsent(vd.getId(), k -> new LinkedHashSet<>()).add(row.receivingPoint());
             if (row.unloadingPoint() != null) to.computeIfAbsent(vd.getId(), k -> new LinkedHashSet<>()).add(row.unloadingPoint());
         }
         return byVeh.values().stream()
                 .map(v -> new Carrier(String.valueOf(v.device.getId()), label(v.device), vehicleModel(v.device), dept(v.device.getDepartment()),
                         List.copyOf(from.getOrDefault(v.device.getId(), Set.of())), List.copyOf(to.getOrDefault(v.device.getId(), Set.of())),
-                        v.trips, v.land(), v.coal()))
+                        v.trips, v.land(), v.coal(), round(v.tkm)))
                 .sorted(Comparator.comparingInt(Carrier::trips).reversed().thenComparing(Carrier::code, DispatchBoardService::byCode))
                 .toList();
     }
@@ -350,6 +352,7 @@ public class DispatchBoardService {
 
     private static final class VehAcc extends Acc {
         final Device device;
+        BigDecimal tkm = BigDecimal.ZERO;
         VehAcc(Device device) { this.device = device; }
     }
 

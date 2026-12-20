@@ -29,7 +29,7 @@ import imgTruck from "@/assets/dashboard/board/xe-tai.png";
  * giống bên lệnh. Tuy nhiên dữ liệu thì lấy đúng ở thống kê." → "lấy theo dữ liệu Nhập liệu"). Năm khối, mỗi khối lấy từ Nhập liệu
  * của chính nó (DispatchBoardService):
  *  - Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Máy xúc, Tầng xúc, Số xe, Số chuyến, Đất, Than.
- *  - Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Đất, Than.
+ *  - Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Số chuyến, Đất, Than, Tkm.
  *  - Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển, theo máy xúc): Máy xúc, Đất, Than.
  *  - Cơ khí cầu đường, Công trường khoan (Nhập liệu của đơn vị, theo máy): giờ hoạt động / mét khoan.
  * Thanh lọc: Từ ngày – Đến ngày (+ Hôm nay / Tất cả), Ca 1–3, Đơn vị, Tìm kiếm. Tự làm mới mỗi phút.
@@ -866,7 +866,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
   );
 }
 
-/** Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Nhận / Dỡ, Số chuyến, Đất / Than (m³ và tấn). */
+/** Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Số chuyến, Đất m³ / Than tấn, Tkm. */
 function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & ExpandProps) {
   const p = usePalette();
   const s = sumOutputs(rows);
@@ -876,9 +876,9 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> xe · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(84px,1fr) minmax(100px,1.6fr) 78px ${KIND_COLS}`}
-      heads={["Số xe", "Nhận / Dỡ", "Số chuyến", ...KIND_HEADS]}
-      rightFrom={2}
+      cols={`minmax(120px,1fr) 78px ${KIND_COLS} 90px`}
+      heads={["Số xe", "Số chuyến", ...KIND_HEADS, "Tkm"]}
+      rightFrom={1}
       empty="Không có xe nào có chuyến trong Nhập liệu Vận tải ở bộ lọc này."
       rows={rows.map((c) => ({
         key: c.id,
@@ -887,27 +887,22 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
             {c.code}
             {c.model && <span style={{ fontWeight: 400, color: p.muted, marginLeft: 6, fontSize: 12 }}>{c.model}</span>}
           </span>,
-          <span key="n" style={{ minWidth: 0, lineHeight: 1.25, fontSize: 12 }}>
-            <div style={{ ...nowrap, color: p.soft }} title={c.fromPoints.join(", ")}>
-              Nhận: {c.fromPoints.length ? c.fromPoints.join(", ") : "—"}
-            </div>
-            <div style={{ ...nowrap, color: p.muted }} title={c.toPoints.join(", ")}>
-              Dỡ: {c.toPoints.length ? c.toPoints.join(", ") : "—"}
-            </div>
-          </span>,
           <Num key="t" bold>
             {fmt(c.trips, 0)}
           </Num>,
           ...kindCells(c.land, c.coal, p, "c"),
+          <Num key="k">{q(c.tkm)}</Num>,
         ],
       }))}
       total={[
         <span key="a">Lũy kế · {rows.length} xe</span>,
-        <span key="b" />,
         <Num key="t" bold>
           {fmt(s.trips, 0)}
         </Num>,
         ...kindCells(s.land, s.coal, p, "s"),
+        <Num key="k" bold>
+          {q(rows.reduce((a, c) => a + c.tkm, 0))}
+        </Num>,
       ]}
       railRight={
         <Rail side="right" image={imgTruck} big={String(rows.length)} caption="xe vận tải">

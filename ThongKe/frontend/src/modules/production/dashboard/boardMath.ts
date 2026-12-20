@@ -229,6 +229,8 @@ export interface BoardCarrier {
   trips: number;
   land: Output;
   coal: Output;
+  /** Tổng Tkm (Đất + Than) của xe trong khoảng đang xem. */
+  tkm: number;
 }
 
 /** Sàng tuyển tiêu thụ: một máy xúc — Đất (m³) / Than (tấn) theo Nhập liệu Sàng tuyển. */

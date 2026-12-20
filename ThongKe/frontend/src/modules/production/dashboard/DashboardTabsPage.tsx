@@ -11,7 +11,7 @@ const DispatchBoardPage = lazy(() => import("./DispatchBoardPage"));
 
 const TABS = [
   { key: "", label: "Dashboard" },
-  { key: "dieu-hanh", label: "Bảng điều hành" },
+  { key: "dieu-hanh", label: "Bảng thống kê sản lượng" },
 ] as const;
 
 export default function DashboardTabsPage() {
