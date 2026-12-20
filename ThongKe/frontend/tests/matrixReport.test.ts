@@ -27,8 +27,9 @@ describe("báo cáo Tổng hợp số liệu thống kê băng tải", () => {
 
   it("lọc máy xúc / chủng loại / tầng dỡ tải thì bảng, ngày và tổng chỉ tính phần còn hiện", () => {
     expect(buildMatrixSheet(rows, { areas: [], floors: [], excavators: ["P24."] }).groups.map((g) => g.excavator)).toEqual(["P10."]);
-    const noCargo = buildMatrixSheet(rows, { areas: [], floors: [], excavators: [], cargos: ["D.UOT"] });
-    expect(noCargo.days).toEqual([3, 4]);
+    // ô «Chủng loại (trong bảng)» đã bỏ: `cargos` trong bản lưu cũ không còn ẩn dòng nào
+    const oldCargo = buildMatrixSheet(rows, { areas: [], floors: [], excavators: [], cargos: ["D.UOT"] });
+    expect(oldCargo.grandTotal).toBeCloseTo(buildMatrixSheet(rows).grandTotal, 5);
     const noSeam = buildMatrixSheet(rows, { areas: [], floors: [], excavators: [], unloadFloors: ["T2"] });
     expect(noSeam.groups[0].lines.map((l) => l.cargo)).toEqual(["Nomin.", "D.UOT"]);
     expect(buildMatrixSheet(rows).options.unloadFloors).toEqual(["T1", "T2"]);

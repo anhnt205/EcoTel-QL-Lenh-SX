@@ -20,12 +20,10 @@ const spec: TableReportSpec<MatrixRow, MatrixSheet> = {
   pendingOf: (s) => s.pending,
   hiddenCount: (s, h) =>
     h.excavators.filter((a) => s.options.excavators.includes(a)).length +
-    (h.cargos ?? []).filter((a) => s.options.cargos.includes(a)).length +
     (h.unloadFloors ?? []).filter((a) => s.options.unloadFloors.includes(a)).length,
   filters: (s, h, change) => (
     <>
       <ListFilter title="Máy xúc" options={s.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={h.excavators} onChange={(excavators) => change({ excavators })} />
-      <ListFilter title="Chủng loại (trong bảng)" options={s.options.cargos.map((v) => ({ value: v, label: v || "(chưa có chủng loại)" }))} hidden={h.cargos ?? []} onChange={(cargos) => change({ cargos })} />
       <ListFilter title="Tầng dỡ tải" options={s.options.unloadFloors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng dỡ tải)" : v }))} hidden={h.unloadFloors ?? []} onChange={(unloadFloors) => change({ unloadFloors })} />
     </>
   ),

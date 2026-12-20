@@ -64,9 +64,9 @@ export function buildMatrixSheet(rows: MatrixRow[], hidden: ConveyorHidden = NO_
     cargos: [...new Set(all.map((r) => r.cargo))].sort((a, b) => cargoRank(a) - cargoRank(b) || natural(a, b)),
     unloadFloors: [...new Set(all.map((r) => r.unloadFloor))].sort(natural),
   };
-  const hiddenCargos = hidden.cargos ?? [];
+  // 2026-12-20: bỏ ô lọc «Chủng loại (trong bảng)» (chủ dự án) — lọc chủng loại dùng ô «Chủng loại hàng» phía trên; `hidden.cargos` của bản lưu cũ không còn tác dụng
   const hiddenUnload = hidden.unloadFloors ?? [];
-  const items = all.filter((r) => !hidden.excavators.includes(r.excavator) && !hiddenCargos.includes(r.cargo) && !hiddenUnload.includes(r.unloadFloor));
+  const items = all.filter((r) => !hidden.excavators.includes(r.excavator) && !hiddenUnload.includes(r.unloadFloor));
   const days = [...new Set(items.filter((r) => r.m3 !== 0 || r.day > 0).map((r) => r.day))].filter((d) => d > 0).sort((a, b) => a - b);
   const dayTotals: Record<number, number> = {};
   const byExcavator = new Map<string, Map<string, Record<number, number>>>();
