@@ -3457,3 +3457,9 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
   bỏ hai mục vừa thêm ở menu; menu Báo cáo lại chỉ có Đầu báo cáo + Thẻ kho than. Màn Đầu báo cáo (`ReportWorkspace.tsx`) thêm
   4 thư mục I–IV (từ `ALL_STAT_REPORTS`, sau 26 đầu báo cáo trong DB, không thêm dòng DB / migration); URL `/bao-cao/dau-bao-cao/<mã
   biểu>` (HD9197-1.4, KT-1A…) hiện `ReportBody` của `StatReportWorkspace`. Đường dẫn cũ `/bao-cao/bao-cao-thong-ke[/mã]` chuyển hướng.
+
+### 2026-12-20 — Đầu báo cáo giữ vị trí danh sách; Biểu 3A theo ngày; NLĐM hiện hành Vận tải = 0
+- **Đầu báo cáo:** KeepAliveOutlet giữ sống theo `aliveKey(pathname)` (`layouts/aliveKey.ts`): mọi `/bao-cao/dau-bao-cao/*` chung MỘT khoá → chọn báo cáo khác không dựng lại màn, danh sách đứng yên; mục chọn tô `bg-blue-100 ring`, mở thẳng thì tự cuộn tới (`data-active`). Commit 7a1157c.
+- **Biểu 3A (KT-03A):** cờ `dayOnly` của CrossSpec — chỉ xem từng ngày (mặc định ngày gần nhất có số liệu, lấy qua `pivot/values dim=day`); cả tháng ra hàng nghìn cột tuyến làm trình duyệt treo >50s. Khoá tuyến nhớ theo WeakMap. Commit d28585e.
+- **Quyết toán NL Vận tải — cột NLĐM hiện hành / điều chỉnh / lít/1000tkm = 0:** gdata KHÔNG có định nghĩa lưới `HS_DIEU_CHINH_NLDM` (chỉ có DMNL, NANG_SUAT_XE) nên `FuelCalculator` bỏ qua BQ → `production_results.fuel_current_norm` NULL cho 100% chuyến T11, T12 (fuel_base_consumption thì có). Số thật nằm ở vùng FW..GY sheet `tinh toan` của Excel khách (không có trên máy). Chờ chủ dự án: cung cấp bảng hệ số hoặc cho tạm 1,0; sau khi nạp phải tính lại sản lượng các tháng. Cột Thực hiện (13–16) là nhập tay theo thiết kế.
+- Báo cáo docx "các báo cáo ngoài hợp đồng P.KTTK" (51 báo cáo, ảnh minh chứng) ở `exports/BAO-CAO-NGOAI-HOP-DONG/` (không commit).
