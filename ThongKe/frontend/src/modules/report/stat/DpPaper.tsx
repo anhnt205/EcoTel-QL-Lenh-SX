@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { DP_SPECS, dpParams, type DpResponse, type DpTable } from "./dpReports";
-import { writeExcelHeading } from "./paperHeading";
+import { writeExcelHeading } from "@/lib/paperHeading";
 
 const DP_UNIT = "Phòng Điều khiển sản xuất";
 

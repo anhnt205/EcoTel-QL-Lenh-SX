@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { Download } from "lucide-react";
 import { downloadPlainWorkbook, type NoteSheet } from "@/lib/excelBook";
+import { FormHeading } from "@/components/common/PaperHeading";
+import type { HeadingInfo } from "@/lib/paperHeading";
 import { cn } from "@/lib/utils";
 import { BLANK, MEASURES, formatMeasure, type MeasureKey, type QuickProductionRow } from "./quickProduction";
 import { buildSangTuyenPivot, flatSangTuyenRows, type StPivotRow } from "./sangTuyenPivot";
@@ -24,8 +26,11 @@ export default function SangTuyenPivotTable({
   activeKeys,
   onDrill,
   measures,
+  heading,
 }: {
   rows: QuickProductionRow[];
+  /** đầu biểu chuẩn khi xem như tờ báo cáo (mục Báo cáo 1.6, 2026-12-20) */
+  heading?: HeadingInfo;
   /** cột số đang hiện ("Hiển thị số liệu theo") */
   measures: MeasureKey[];
   emptyText: string;
@@ -45,6 +50,7 @@ export default function SangTuyenPivotTable({
         headers: ["Máy xúc", "Ca", "Chủng loại hàng", "Vị trí xuất", "Vị trí nhập", ...measures.map((m) => MEASURES[m].label)],
         rows: flatSangTuyenRows(lines).map((r) => r.map((v) => (typeof v === "string" ? blank(v) : v))),
         widths: [14, 12, 28, 22, 22, ...measures.map(() => 16)],
+        heading,
       },
       filterSheet,
     ]);
@@ -72,6 +78,7 @@ export default function SangTuyenPivotTable({
           Tải xuống (Excel)
         </button>
       </div>
+      {heading && <div className="bg-white px-4 pt-4"><FormHeading {...heading} /></div>}
       <div className="max-h-[70vh] overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <table className="w-full border-collapse text-xs">
           <thead className="sticky top-0 z-10 border-b border-blue-600 bg-blue-500">

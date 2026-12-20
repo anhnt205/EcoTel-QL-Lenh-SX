@@ -33,7 +33,8 @@ const labelOf = (c: EntryConfig, key: string) => (key === c.sheet!.machineField 
 
 type Filters = Record<string, string[]>;
 
-export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config }) => {
+/** paperUnit: xem như tờ báo cáo (mục Báo cáo, 2026-12-20) — bảng tổng hợp tháng có đầu biểu chuẩn, đơn vị lập = paperUnit. */
+export const SheetProductionView: React.FC<{ config: EntryConfig; paperUnit?: string }> = ({ config, paperUnit }) => {
   const configs = useMemo(() => (config.variants?.length ? config.variants.map((v) => variantConfigOf(config, v.label)) : [config]), [config]);
   const [tab, setTab] = useState(configs[0].variantLabel ?? configs[0].slug);
   const c = configs.find((x) => (x.variantLabel ?? x.slug) === tab) ?? configs[0];
@@ -176,6 +177,7 @@ export const SheetProductionView: React.FC<{ config: EntryConfig }> = ({ config 
               summary={monthSummary}
               caption={`Bảng tổng hợp theo tháng — ${span} (cộng các ca, các ngày) — ${c.variantLabel ?? c.name}`}
               exportName={`khoan-tong-hop-thang-${range.from}_${range.to}.xlsx`}
+              heading={paperUnit ? { unit: paperUnit, title: c.variantLabel ?? c.name, period: range.from === range.to ? `Ngày ${dmy(range.from)}` : `Từ ngày ${dmy(range.from)} đến ngày ${dmy(range.to)}` } : undefined}
             />
           </div>
           {days.map((d, i) => (

@@ -13,6 +13,7 @@
  *  - Sheet "HuongDan" ghi chú cách nhập.
  */
 
+import { writeExcelHeading, type HeadingInfo } from "./paperHeading";
 export type XlsxKind = "text" | "number" | "date";
 
 export interface XlsxColumn {
@@ -313,6 +314,8 @@ export interface PlainSheet {
   widths?: number[];
   /** Số cột bên trái đóng băng (mặc định 0). */
   freezeCols?: number;
+  /** Đầu biểu chuẩn (Tập đoàn / Công ty / Quốc hiệu / tiêu đề / kỳ) phía trên bảng — báo cáo in ra giấy (2026-12-20). */
+  heading?: HeadingInfo;
 }
 
 /** Sheet ghi chú (không có dòng tiêu đề màu): mỗi dòng là mảng ô; dòng đầu in đậm. */
@@ -333,9 +336,11 @@ export async function downloadPlainWorkbook(fileName: string, sheets: (PlainShee
   wb.creator = "Thống kê Cao Sơn";
   for (const s of sheets) {
     if ("headers" in s) {
-      const ws = wb.addWorksheet(sheetName(s.name), { views: [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: 1 }] });
+      const ws = wb.addWorksheet(sheetName(s.name));
       ws.columns = s.headers.map((h, i) => ({ width: s.widths?.[i] ?? Math.max(h.length + 4, 12) }));
-      const head = ws.getRow(1);
+      const top = s.heading ? writeExcelHeading(ws, s.headers.length, s.heading) : 0;
+      ws.views = [{ state: "frozen", xSplit: s.freezeCols ?? 0, ySplit: top + 1 }];
+      const head = ws.getRow(top + 1);
       s.headers.forEach((h, i) => {
         const cell = head.getCell(i + 1);
         cell.value = h;
@@ -345,7 +350,7 @@ export async function downloadPlainWorkbook(fileName: string, sheets: (PlainShee
       });
       head.height = 30;
       s.rows.forEach((r, ri) => {
-        const row = ws.getRow(ri + 2);
+        const row = ws.getRow(ri + top + 2);
         r.forEach((v, ci) => {
           if (v === undefined || v === null || v === "") return;
           row.getCell(ci + 1).value = v;

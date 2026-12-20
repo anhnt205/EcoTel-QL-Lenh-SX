@@ -18,6 +18,8 @@ export type StatForm =
   /** số liệu phần Lệnh, đọc qua API Điều phối (dpReports.ts) */
   | { kind: "dp"; label: string; spec: string }
   | { kind: "template"; label: string; formCode?: string; title: string; columns: string[]; fixedRows?: string[]; signers: string[] }
+  /** tờ báo cáo dựng riêng (1.3 đối soát — DoiSoatPaper.tsx) */
+  | { kind: "doiSoat"; label: string }
   /** biểu đã dựng ở mục Báo cáo cũ (Đầu báo cáo) — mở đúng biểu đó theo mã, không làm lại */
   | { kind: "legacy"; label: string; codes: string[] };
 
@@ -63,9 +65,12 @@ export const STAT_REPORTS: StatReport[] = [
   {
     code: "1.3", name: "Báo cáo đối soát số liệu 03 nguồn và xử lý sai lệch", group: GROUP_I,
     route: "P.KTTK, P.ĐKSX → BLĐ", freq: "Ca, ngày", content: "Chênh lệch % theo chuyến, mức sai lệch (xanh/vàng/đỏ), nguồn chuẩn, nhật ký chỉnh sửa, số liệu đã khóa", cn: "CN 4.1-4.7",
-    forms: [{ kind: "embed", label: "Đối chiếu", embed: "doiChieu" }],
-    source: "Màn Đối chiếu của Thống kê: chuyến Vận tải ↔ Khai thác, ô lệch tô màu, trạng thái duyệt / khóa.",
-    missing: "Nguồn thứ 3 (Lệnh / Điều phối) chưa đưa vào đối chiếu; nhật ký chỉnh sửa xem ở từng chuyến.",
+    forms: [
+      { kind: "doiSoat", label: "Biểu mẫu" },
+      { kind: "embed", label: "Màn Đối chiếu (xử lý sai lệch)", embed: "doiChieu" },
+    ],
+    source: "Màn Đối chiếu của Thống kê: tổng chuyến Vận tải ↔ Khai thác theo Ngày + Ca + Số xe + Máy xúc, % lệch, mức xanh / vàng / đỏ, trạng thái duyệt, khoá sổ.",
+    missing: "Nguồn thứ 3 (Lệnh / Điều phối) chưa đưa vào đối chiếu; chưa có màn khai báo ngưỡng % (đang dùng ngưỡng mặc định 10%); nhật ký chỉnh sửa xem ở từng chuyến.",
   },
   {
     code: "1.4", name: "Báo cáo sản lượng xúc theo máy xúc, ca, so sánh KH-TH", group: GROUP_I,

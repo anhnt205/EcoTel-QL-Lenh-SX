@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
 import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
-import { headingYear, NATION_LINES, ORG_LINES, placeLine, writeExcelHeading, type HeadingInfo } from "./paperHeading";
+import { writeExcelHeading } from "@/lib/paperHeading";
+import { FormHeading } from "@/components/common/PaperHeading";
 
 const TD = "border border-black px-1.5 py-0.5";
 const now = new Date();
@@ -26,35 +27,8 @@ export function Signers({ names }: { names: string[] }) {
   );
 }
 
-/**
- * Đầu tờ theo mẫu giấy Cao Sơn (paperHeading.ts): Tập đoàn / Công ty / Đơn vị bên trái, Quốc hiệu / Tiêu ngữ / "Cửa Ông, ngày …"
- * bên phải (số hiệu mẫu ở trên), tiêu đề + kỳ ở giữa.
- */
-export function FormHeading({ unit, formCode, title, period, subtitle }: HeadingInfo) {
-  return (
-    <>
-      {formCode && <div className="text-right text-[13px] font-bold">{formCode}</div>}
-      <div className="flex items-start justify-between gap-6 text-center text-[14px] leading-snug">
-        <div>
-          <div>{ORG_LINES[0]}</div>
-          <div>{ORG_LINES[1]}</div>
-          <div className="font-bold underline underline-offset-2">{ORG_LINES[2]}</div>
-          {unit && <div className="font-bold">ĐƠN VỊ: {unit}</div>}
-        </div>
-        <div>
-          <div className="font-bold">{NATION_LINES[0]}</div>
-          <div className="font-bold underline underline-offset-2">{NATION_LINES[1]}</div>
-          <div className="mt-2 italic">{placeLine(headingYear(period))}</div>
-        </div>
-      </div>
-      <div className="my-4 text-center">
-        <div className="text-lg font-bold uppercase">{title}</div>
-        {period && <div className="font-bold">{period}</div>}
-        {subtitle && <div className="italic">{subtitle}</div>}
-      </div>
-    </>
-  );
-}
+/** Đầu tờ chuẩn (Tập đoàn / Công ty / Quốc hiệu / tiêu đề / kỳ) — dùng chung, xem components/common/PaperHeading.tsx. */
+export { FormHeading };
 
 async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);

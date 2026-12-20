@@ -689,11 +689,12 @@ export function buildChiTieuSheet(rows: TargetRow[], hidden: ConveyorHidden = NO
 
 export const defaultChiTieuDoc = (year: number, month: number): ConveyorDoc => ({
   texts: {
-    leftTop: "CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV",
-    leftOrg: "",
+    // 2026-12-20 ("đưa header, tiêu đề vào cho đủ"): đủ Tập đoàn / Công ty / Quốc hiệu / Tiêu ngữ / nơi, ngày như mẫu giấy Cao Sơn
+    leftTop: "TẬP ĐOÀN CÔNG NGHIỆP\nTHAN - KHOÁNG SẢN VIỆT NAM",
+    leftOrg: "CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV",
     rightTop: "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
     motto: "Độc lập - Tự do - Hạnh phúc",
-    placeDate: "",
+    placeDate: `Cửa Ông, ngày …… tháng …… năm ${year}`,
     title: "BÁO CÁO CÁC CHỈ TIÊU KHỐI LƯỢNG THỰC HIỆN",
     subtitle: `THÁNG ${month} NĂM ${year}`,
     attach: "",

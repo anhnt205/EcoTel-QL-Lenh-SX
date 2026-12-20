@@ -69,9 +69,11 @@ describe("sheet BC KHAI THÁC dựng từ mẫu", () => {
   it("ghi Excel giữ công thức và gộp ô", () => {
     const wb = new ExcelJS.Workbook();
     const ws = fillSheet(wb, model, { "9,2": 100 }, 2026, 12, "T12");
-    expect((ws.getCell("F9").value as { formula: string }).formula).toBe("B9+C9+D9+E9");
-    expect(ws.getCell("B9").value).toBe(100);
-    expect(ws.getCell("A1").value).toContain("CÔNG TY");
-    expect(String(ws.getCell("M1").value)).toContain("THÁNG 12 NĂM 2026");
+    // 2026-12-20: tờ gốc không có Quốc hiệu → thêm 4 dòng đầu biểu chuẩn, cả tờ (và tham chiếu trong công thức) dời xuống 4 dòng
+    expect((ws.getCell("F13").value as { formula: string }).formula).toBe("B13+C13+D13+E13");
+    expect(ws.getCell("B13").value).toBe(100);
+    expect(ws.getCell("A1").value).toBe("TẬP ĐOÀN CÔNG NGHIỆP");
+    expect(String(ws.getCell("A5").value)).toContain("CÔNG TY");
+    expect(String(ws.getCell("M5").value)).toContain("THÁNG 12 NĂM 2026");
   });
 });

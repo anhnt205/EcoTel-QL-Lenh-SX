@@ -2,6 +2,8 @@
 import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
 import { evaluator, inBoxCell, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
+import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
+import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 
 const THIN = { style: "thin" as const };
 
@@ -11,15 +13,18 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   const ws = wb.addWorksheet(sheetName.replace(/[\/?*[\]:]/g, " ").slice(0, 31), {
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } },
   });
+  // tờ gốc không có Quốc hiệu: dời cả tờ xuống K dòng, ghi đầu biểu chuẩn vào K dòng trên cùng (sheetHeading.ts)
+  const need = sheetHeadingNeed(model, overrides);
+  const K = need.needed ? HEADING_ROWS : 0;
   const stray = new Set(strayCols(model)); // cột tính thừa ngoài khung bảng: ẩn như trên màn hình
   for (let c = 1; c <= model.cols; c++) {
     const col = ws.getColumn(c);
     col.width = model.widths[c - 1] ?? 9;
     if (!showHidden && (model.hiddenCols.includes(c) || stray.has(c))) col.hidden = true;
   }
-  for (const [r, h] of Object.entries(model.heights)) ws.getRow(Number(r)).height = h;
-  for (const r of model.hiddenRows) ws.getRow(r).hidden = true;
-  for (const [r1, c1, r2, c2] of model.merges) ws.mergeCells(r1, c1, r2, c2);
+  for (const [r, h] of Object.entries(model.heights)) ws.getRow(Number(r) + K).height = h;
+  for (const r of model.hiddenRows) ws.getRow(r + K).hidden = true;
+  for (const [r1, c1, r2, c2] of model.merges) ws.mergeCells(r1 + K, c1, r2 + K, c2);
 
   for (let r = 1; r <= model.rows; r++) {
     for (let c = 1; c <= model.cols; c++) {
@@ -27,9 +32,9 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
       const rec = p.tpl.get(r * 4096 + c);
       const s = rec?.[2] ? model.styles[rec[2] - 1] : undefined;
       const raw = rawOf(p, overrides, r, c, year, month);
-      const cell = ws.getCell(r, c);
+      const cell = ws.getCell(r + K, c);
       const v = get(r, c);
-      if (raw.kind === "formula") cell.value = { formula: raw.text, result: isErr(v) ? undefined : (v as number | string | boolean) };
+      if (raw.kind === "formula") cell.value = { formula: shiftFormulaRows(raw.text, K), result: isErr(v) ? undefined : (v as number | string | boolean) };
       else if (raw.kind === "num") cell.value = raw.num;
       else if (raw.kind === "text") cell.value = raw.text;
       if (!s) continue;
@@ -42,7 +47,7 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   }
   // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu) — như trên màn hình
   const box = tableBox(model);
-  if (box) for (let r = box.top; r <= box.bottom; r++) for (let c = box.left; c <= box.right; c++) ws.getCell(r, c).border = { top: THIN, right: THIN, bottom: THIN, left: THIN };
+  if (box) for (let r = box.top; r <= box.bottom; r++) for (let c = box.left; c <= box.right; c++) ws.getCell(r + K, c).border = { top: THIN, right: THIN, bottom: THIN, left: THIN };
   // ô gộp: khung của ô gốc phải phủ cả vùng
   for (const [r1, c1, r2, c2] of model.merges) {
     const rec = p.tpl.get(r1 * 4096 + c1);
@@ -51,9 +56,35 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
     if (!bd) continue;
     for (let r = r1; r <= r2; r++)
       for (let c = c1; c <= c2; c++)
-        ws.getCell(r, c).border = { top: r === r1 && bd & 1 ? THIN : undefined, bottom: r === r2 && bd & 4 ? THIN : undefined, left: c === c1 && bd & 8 ? THIN : undefined, right: c === c2 && bd & 2 ? THIN : undefined };
+        ws.getCell(r + K, c).border = { top: r === r1 && bd & 1 ? THIN : undefined, bottom: r === r2 && bd & 4 ? THIN : undefined, left: c === c1 && bd & 8 ? THIN : undefined, right: c === c2 && bd & 2 ? THIN : undefined };
   }
+  if (K) writeSheetHeading(ws, model, need.hasCompany, year, box?.right ?? model.cols);
   return ws;
+}
+
+/** K dòng đầu: Tập đoàn / (Công ty) bên trái, Quốc hiệu / Tiêu ngữ / "Cửa Ông, ngày …" bên phải. */
+function writeSheetHeading(ws: ExcelJS.Worksheet, model: SheetModel, hasCompany: boolean, year: number, right: number) {
+  const hidden = new Set(model.hiddenCols);
+  const visible: number[] = [];
+  for (let c = 1; c <= Math.max(right, 2); c++) if (!hidden.has(c)) visible.push(c);
+  const half = Math.max(1, Math.min(6, Math.floor(visible.length / 2)));
+  const L = [visible[0] ?? 1, visible[half - 1] ?? 1];
+  const R = [visible[Math.max(half, visible.length - half)] ?? 2, visible[visible.length - 1] ?? 2];
+  const left = [ORG_LINES[0], ORG_LINES[1], hasCompany ? "" : ORG_LINES[2]];
+  const rightT = [NATION_LINES[0], NATION_LINES[1], placeLine(year)];
+  for (let i = 0; i < 3; i++) {
+    const r = i + 1;
+    if (L[1] > L[0]) ws.mergeCells(r, L[0], r, L[1]);
+    if (R[1] > R[0]) ws.mergeCells(r, R[0], r, R[1]);
+    const a = ws.getCell(r, L[0]);
+    a.value = left[i] || null;
+    a.font = { name: "Times New Roman", size: 11, bold: i === 2, underline: i === 2 };
+    a.alignment = { horizontal: "center" };
+    const b = ws.getCell(r, R[0]);
+    b.value = rightT[i];
+    b.font = { name: "Times New Roman", size: 11, bold: i < 2, underline: i === 1, italic: i === 2 };
+    b.alignment = { horizontal: "center" };
+  }
 }
 
 export async function exportSheet(model: SheetModel, overrides: Overrides, year: number, month: number, name: string, showHidden = false): Promise<void> {

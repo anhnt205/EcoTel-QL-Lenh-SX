@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, FilterX, Loader2 } from "lucide-react";
 import { MonthPickerString } from "@/components/common/MonthPickerString";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
+import { FormHeading } from "@/components/common/PaperHeading";
+import type { HeadingInfo } from "@/lib/paperHeading";
 import { CO_KHI_CONFIG } from "./entryConfigs";
 import { entriesBetween } from "./deptEntryService";
 import { useDeptLookups } from "./deptSources";
@@ -31,7 +33,8 @@ interface Line {
 
 const addN = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.round((a + b) * 100) / 100);
 
-export const CoKhiProductionView: React.FC = () => {
+/** paper: xem như tờ báo cáo (mục Báo cáo 1.4, 2026-12-20) — có đầu biểu chuẩn trên màn hình và trong file Excel. */
+export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: string } }> = ({ paper }) => {
   const now = new Date();
   const [ym, setYm] = useState(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}`);
   const [pickedMachines, setPickedMachines] = useState<string[] | null>(null);
@@ -39,6 +42,7 @@ export const CoKhiProductionView: React.FC = () => {
   const [year, month] = ym.split("-").map(Number);
   const days = new Date(year || now.getFullYear(), month || 1, 0).getDate();
   const { ctx } = useDeptLookups(CO_KHI_CONFIG);
+  const heading: HeadingInfo | undefined = paper ? { unit: paper.unit, formCode: paper.formCode, title: "Bảng tổng hợp giờ hoạt động", period: `Tháng ${month} năm ${year}` } : undefined;
 
   const q = useQuery({
     queryKey: ["deptEntries", "co-khi", "production", ym],
@@ -111,7 +115,7 @@ export const CoKhiProductionView: React.FC = () => {
       ...view.work.map((c) => `Làm đường đầu đường, bãi thải - ${c.label}`),
       "TỔNG GIỜ HĐ",
     ];
-    return downloadPlainWorkbook(`co-khi-san-luong-thang-${ym}.xlsx`, [{ name: `Tháng ${month}-${year}`, headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2 }]);
+    return downloadPlainWorkbook(`co-khi-san-luong-thang-${ym}.xlsx`, [{ name: `Tháng ${month}-${year}`, headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2, heading }]);
   };
 
   const bd = "border-r border-b border-gray-100 dark:border-gray-800/60";
@@ -183,6 +187,7 @@ export const CoKhiProductionView: React.FC = () => {
             Tải xuống (Excel)
           </button>
         </div>
+        {heading && <div className="px-2"><FormHeading {...heading} /></div>}
         {q.isLoading || !view ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
             <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…

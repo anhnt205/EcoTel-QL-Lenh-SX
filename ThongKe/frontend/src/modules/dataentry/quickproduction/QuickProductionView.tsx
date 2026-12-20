@@ -53,7 +53,8 @@ const exportName = (side: QuickSide) => {
  * "Gom theo") + dòng Tổng cộng. Số liệu: quickProductionService.fetchRows (logic tính do chủ dự án đẩy sau).
  */
 
-export default function QuickProductionView({ side }: { side: QuickSide }) {
+/** paper: xem như tờ báo cáo (mục Báo cáo 1.6, 2026-12-20) — bảng Sàng tuyển có đầu biểu chuẩn trên màn hình và trong file Excel. */
+export default function QuickProductionView({ side, paper }: { side: QuickSide; paper?: { unit: string; title: string } }) {
   const cfg = SIDE_CONFIG[side];
   // 2026-12-06 (chủ dự án: "lọc ngày ... để mặc định đi, đừng chọn sẵn thế"): trống = mọi số liệu đã nhập; lọc bằng
   // ô Năm / Tháng, hoặc tự chọn Từ / Đến ngày (bấm ✕ để bỏ)
@@ -311,6 +312,7 @@ export default function QuickProductionView({ side }: { side: QuickSide }) {
               activeKeys={drill?.keys}
               measures={measures}
               onDrill={(keys, title) => setDrill({ keys, title })}
+              heading={paper ? { unit: paper.unit, title: paper.title, period: range.from === range.to ? `Ngày ${dmyOf(range.from)}` : `Từ ngày ${dmyOf(range.from)} đến ngày ${dmyOf(range.to)}` } : undefined}
             />
           ) : (
           <QuickDataTable<PivotLine>

@@ -3,12 +3,14 @@ import { Download } from "lucide-react";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import type { DaySummary } from "./sheetLogic";
 import { headerSegments } from "./entryLogic";
+import { FormHeading } from "@/components/common/PaperHeading";
+import type { HeadingInfo } from "@/lib/paperHeading";
 
 /**
  * Bảng tổng hợp ngày ở cuối biểu nhập Sản lượng Công trường Khoan (2026-12-16, chủ dự án gửi mẫu):
  * mỗi máy một dòng = cộng các ca, nhóm A/B/C… theo chủng loại, dòng TỔNG. Chỉ đọc — sửa số ở bảng ca phía trên.
  */
-export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void; /** tên file Excel — có thì hiện nút Tải xuống (2026-12-19: mọi bảng Sản lượng tải xuống được) */ exportName?: string }> = ({ summary, caption, open = true, onToggle, exportName }) => {
+export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; open?: boolean; onToggle?: () => void; /** tên file Excel — có thì hiện nút Tải xuống (2026-12-19: mọi bảng Sản lượng tải xuống được) */ exportName?: string; /** đầu biểu chuẩn khi xem như tờ báo cáo (mục Báo cáo, 2026-12-20) — cả màn hình và file Excel */ heading?: HeadingInfo }> = ({ summary, caption, open = true, onToggle, exportName, heading }) => {
   const { cols, groups, total } = summary;
   const segs = headerSegments(cols);
   const bd = "border-r border-b border-gray-100 dark:border-gray-800/60";
@@ -30,6 +32,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
         rows,
         widths: [6, 24, ...cols.map((c) => (c.key === "note" ? 36 : 14))],
         freezeCols: 2,
+        heading,
       },
     ]);
   };
@@ -59,6 +62,7 @@ export const DaySummaryTable: React.FC<{ summary: DaySummary; caption?: string; 
           </button>
         )}
       </div>
+      {open && heading && <div className="bg-white px-4 pt-4"><FormHeading {...heading} /></div>}
       {open && (
       <div className="min-h-0 flex-1 overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <table className="border-separate border-spacing-0 text-xs w-max min-w-full">

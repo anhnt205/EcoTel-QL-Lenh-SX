@@ -10,6 +10,7 @@ import LegacyLinks from "./LegacyLinks";
 
 const CrossFormPaper = lazy(() => import("./CrossFormPaper"));
 const DpPaper = lazy(() => import("./DpPaper"));
+const DoiSoatPaper = lazy(() => import("./DoiSoatPaper"));
 const KhoanView = lazy(() => import("@/modules/deptentry/SheetProductionView").then((m) => ({ default: m.SheetProductionView })));
 const CoKhiView = lazy(() => import("@/modules/deptentry/CoKhiProductionView").then((m) => ({ default: m.CoKhiProductionView })));
 const QuickProductionView = lazy(() => import("@/modules/dataentry/quickproduction/QuickProductionView"));
@@ -19,11 +20,11 @@ const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlemen
 
 const fold = (s: string | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
 
-/** Bảng có sẵn của Thống kê, dùng lại nguyên (không làm trùng). */
+/** Bảng có sẵn của Thống kê, dùng lại (không làm trùng); khi xem ở đây có đầu biểu chuẩn (2026-12-20: "đưa header, tiêu đề vào cho đủ"). */
 function Embedded({ which }: { which: StatEmbed }) {
-  if (which === "khoan") return <KhoanView config={KHOAN_CONFIG} />;
-  if (which === "coKhi") return <CoKhiView />;
-  if (which === "sangTuyen") return <QuickProductionView side="sangTuyen" />;
+  if (which === "khoan") return <KhoanView config={KHOAN_CONFIG} paperUnit="Công trường Khoan" />;
+  if (which === "coKhi") return <CoKhiView paper={{ unit: "Cơ khí cầu đường", formCode: "Mẫu 07B-CKCĐ" }} />;
+  if (which === "sangTuyen") return <QuickProductionView side="sangTuyen" paper={{ unit: "Công trường Sàng tuyển tiêu thụ", title: "Báo cáo sản lượng than sàng tuyển và tiêu thụ" }} />;
   if (which === "doiChieu") return <ReconciliationPage />;
   if (which === "theKho") return <TheKhoPage config={THE_KHO_CONFIG} />;
   return <FuelSettlementPage />;
@@ -115,7 +116,7 @@ export function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode 
         </div>
       )}
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
-        {form.kind === "cross" ? <CrossFormPaper key={form.spec} specId={form.spec} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : <TemplatePaper form={form} />}
+        {form.kind === "cross" ? <CrossFormPaper key={form.spec} specId={form.spec} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
       </Suspense>
     </div>
   );

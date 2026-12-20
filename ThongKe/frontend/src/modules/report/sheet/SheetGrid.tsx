@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
 import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
+import { sheetHeadingNeed } from "./sheetHeading";
+import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
@@ -80,6 +82,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     setEdit({ r: nr, c: nc, draft: draftOf(nr, nc) });
   };
 
+  const heading = useMemo(() => sheetHeadingNeed(model, overrides), [model, overrides]);
   const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
   const paperWidth = tableWidth + 64;
   const frame = useRef<HTMLDivElement>(null);
@@ -112,6 +115,20 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     </div>
     <div ref={frame} className="min-w-0 overflow-x-auto">
     <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
+      {heading.needed && (
+        <div data-testid="sheet-heading" className="mb-2 flex items-start justify-between gap-6 text-center text-[15px] leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
+          <div>
+            <div>{ORG_LINES[0]}</div>
+            <div>{ORG_LINES[1]}</div>
+            {!heading.hasCompany && <div className="font-bold underline underline-offset-2">{ORG_LINES[2]}</div>}
+          </div>
+          <div>
+            <div className="font-bold">{NATION_LINES[0]}</div>
+            <div className="font-bold underline underline-offset-2">{NATION_LINES[1]}</div>
+            <div className="mt-1 italic">{placeLine(year)}</div>
+          </div>
+        </div>
+      )}
       <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: tableWidth }}>
         <colgroup>
           {cols.map((c) => (
