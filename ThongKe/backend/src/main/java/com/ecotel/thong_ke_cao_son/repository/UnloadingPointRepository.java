@@ -16,8 +16,8 @@ public interface UnloadingPointRepository extends JpaRepository<UnloadingPoint, 
 
     Optional<UnloadingPoint> findByCode(String code);
 
-    /** Nạp Excel: không phân biệt hoa/thường và coi «Ð» (U+00D0, hay gặp khi gõ/dán) như «Đ» (U+0110). */
-    @org.springframework.data.jpa.repository.Query("select x from UnloadingPoint x where lower(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ')) = lower(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'))")
+    /** Nạp Excel: so mã không phân biệt hoa/thường, bỏ khoảng trắng và dấu chấm cuối, coi «Ð» (U+00D0) như «Đ» (U+0110). */
+    @org.springframework.data.jpa.repository.Query(value = "select * from unloading_points x where lower(regexp_replace(regexp_replace(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ'), '\\s+', '', 'g'), '\\.+$', '')) = lower(regexp_replace(regexp_replace(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'), '\\s+', '', 'g'), '\\.+$', ''))", nativeQuery = true)
     java.util.List<UnloadingPoint> findAllByCodeIgnoreCase(@org.springframework.data.repository.query.Param("code") String code);
 
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
