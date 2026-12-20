@@ -356,3 +356,40 @@ export function nextDayAfter(lines: Line[], fallback: string): string {
   }
   return fallback;
 }
+
+/** Số ngày trọn vẹn (3 dòng) còn nhét vừa trong tờ, tính từ chỗ trống đầu tiên sau dòng cuối đã dùng */
+export function daysThatFit(lines: Line[]): number {
+  let last = -1;
+  lines.forEach((l, i) => {
+    if (!isEmptyLine(l)) last = i;
+  });
+  return Math.max(0, Math.floor((lines.length - (last + 1)) / DAY_LINES.length));
+}
+
+/** Các ngày (ISO) từ `fromIso` đến `toIso` (gồm cả hai đầu); sai thứ tự / không đọc được → [] */
+export function daysBetween(fromIso: string, toIso: string): string[] {
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b) || b < a) return [];
+  const out: string[] = [];
+  for (let t = a; t <= b && out.length < 400; t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+/**
+ * Thêm mỗi ngày trong khoảng từ → đến (3 dòng/ngày, nối sau dòng cuối đã dùng). Không đủ chỗ cho cả khoảng → null (không thêm gì).
+ * Trả dòng mới, số ngày đã thêm và vị trí dòng đầu tiên thêm.
+ */
+export function addDayRange(lines: Line[], fromIso: string, toIso: string): { lines: Line[]; days: number; at: number } | null {
+  const days = daysBetween(fromIso, toIso);
+  if (!days.length || days.length > daysThatFit(lines)) return null;
+  let cur = lines;
+  let at = -1;
+  for (const d of days) {
+    const r = addDay(cur, isoToDMY(d));
+    if (!r) return null;
+    if (at < 0) at = r.at;
+    cur = r.lines;
+  }
+  return { lines: cur, days: days.length, at };
+}

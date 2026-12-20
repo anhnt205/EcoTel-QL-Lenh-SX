@@ -166,3 +166,22 @@ describe("Thẻ kho — tên phiên bản (2026-12-20)", () => {
     expect(nextCard(blankCard({ tenBan: "Bản A", toSo: "1" }), null).head.tenBan).toBe("");
   });
 });
+
+describe("Thẻ kho — thêm ngày theo khoảng từ ngày – đến ngày", () => {
+  it("mỗi ngày trong khoảng (gồm hai đầu) được 3 dòng, nối sau dòng cuối", async () => {
+    const { addDayRange, daysBetween } = await import("../src/modules/deptentry/theKho");
+    expect(daysBetween("2026-12-30", "2027-01-02")).toEqual(["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(daysBetween("2026-12-05", "2026-12-01")).toEqual([]);
+    const r = addDayRange(Array.from({ length: LINES }, emptyLine), "2026-12-01", "2026-12-03")!;
+    expect(r.days).toBe(3);
+    expect(r.lines.slice(0, 9).map((l) => l.ngay)).toEqual(["01/12/2026", "01/12/2026", "01/12/2026", "02/12/2026", "02/12/2026", "02/12/2026", "03/12/2026", "03/12/2026", "03/12/2026"]);
+    expect(r.lines[9].ngay).toBe("");
+  });
+  it("khoảng dài hơn chỗ trống của tờ (16 ngày/tờ) thì không thêm gì", async () => {
+    const { addDayRange, daysThatFit } = await import("../src/modules/deptentry/theKho");
+    const empty = Array.from({ length: LINES }, emptyLine);
+    expect(daysThatFit(empty)).toBe(16);
+    expect(addDayRange(empty, "2026-12-01", "2026-12-16")?.days).toBe(16);
+    expect(addDayRange(empty, "2026-12-01", "2026-12-17")).toBeNull();
+  });
+});

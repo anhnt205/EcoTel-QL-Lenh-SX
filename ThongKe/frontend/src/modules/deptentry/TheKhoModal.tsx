@@ -7,7 +7,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { bulkCreate, deleteEntries, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, isoToDMY, parseDateLoose, parseNumber, type DeptEntry } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
-import { LINE_KEYS, LINES, addDay, calcLines, cardProblems, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
+import { LINE_KEYS, LINES, addDayRange, calcLines, cardProblems, daysBetween, daysThatFit, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
 
 /**
  * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, dựng lại bố cục theo ẢNH THẺ GIẤY CT STTT (2026-12-20; chủ dự án chốt giữ chữ đầu mẫu + chữ ký theo file Excel Mẫu 25A-STTT-KT;
@@ -62,6 +62,7 @@ export function TheKhoModal({
   const [card, setCard] = useState<Card>(initial);
   const [rows, setRows] = useState<DeptEntry[]>(existing);
   const [dirty, setDirty] = useState(false);
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,16 +100,27 @@ export function TheKhoModal({
     toast.success(`Đã dán ${res.count} dòng.`);
   };
 
-  /** thêm 3 dòng của một ngày (ngày kế tiếp dòng cuối có ngày; chưa có thì lấy ngày lập thẻ) */
-  const addDayRows = () => {
-    const iso = parseDateLoose(card.head.ngayLap);
-    const res = addDay(card.lines, nextDayAfter(card.lines, iso ? isoToDMY(iso) : ""));
+  /** mở khung chọn Từ ngày – Đến ngày (mặc định: ngày kế tiếp dòng cuối có ngày; chưa có thì ngày lập thẻ) */
+  const openRange = () => {
+    const lap = parseDateLoose(card.head.ngayLap) ?? "";
+    const start = parseDateLoose(nextDayAfter(card.lines, lap ? isoToDMY(lap) : "")) ?? lap;
+    setRange((r) => (r ? null : { from: start, to: start }));
+  };
+  /** thêm 3 dòng cho MỖI ngày trong khoảng Từ ngày – Đến ngày */
+  const addRangeRows = () => {
+    if (!range) return;
+    if (!range.from || !range.to) return void toast.error("Chọn đủ Từ ngày và Đến ngày.");
+    const n = daysBetween(range.from, range.to).length;
+    if (!n) return void toast.error("«Đến ngày» phải từ «Từ ngày» trở đi.");
+    const res = addDayRange(card.lines, range.from, range.to);
     if (!res) {
-      toast.error("Tờ này không đủ chỗ cho thêm một ngày. Lưu rồi mở tờ tiếp theo.");
+      toast.error(`Tờ này chỉ còn chỗ cho ${daysThatFit(card.lines)} ngày (mỗi ngày 3 dòng), khoảng đã chọn có ${n} ngày. Chọn ngắn lại, hoặc lưu rồi mở tờ tiếp theo.`);
       return;
     }
     setCard((c) => ({ ...c, lines: res.lines }));
     setDirty(true);
+    setRange(null);
+    toast.success(`Đã thêm ${res.days} ngày (${res.days * 3} dòng).`);
     window.requestAnimationFrame(() => focusCell(res.at, 4));
   };
   /** dòng "Số tồn đầu kỳ" ở dòng đầu (nếu còn trống) */
@@ -215,13 +227,24 @@ export function TheKhoModal({
           {dl("tk-tro", suggest.doTro)}
           {dl("tk-nguoi", suggest.nguoiLap)}
           <div className="mx-auto mb-3 flex items-center gap-2" style={{ width: 880 }}>
-            <Button type="button" variant="outline" className="h-8 gap-1.5 text-[13px] border-blue-500 text-blue-700 hover:bg-blue-50" onClick={addDayRows} title="Thêm 3 dòng của một ngày như thẻ giấy: Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ (ngày kế tiếp dòng cuối)">
+            <Button type="button" variant="outline" className="h-8 gap-1.5 text-[13px] border-blue-500 text-blue-700 hover:bg-blue-50" onClick={openRange} title="Chọn Từ ngày – Đến ngày: mỗi ngày thêm 3 dòng như thẻ giấy (Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ)">
               <CalendarPlus className="w-4 h-4" /> Thêm ngày (3 dòng)
             </Button>
             <Button type="button" variant="outline" className="h-8 gap-1.5 text-[13px]" onClick={addOpening} title="Điền dòng «Số tồn đầu kỳ» ở dòng đầu; gõ số tồn vào ô Tồn">
               <ListStart className="w-4 h-4" /> Số tồn đầu kỳ
             </Button>
           </div>
+          {range && (
+            <div className="mx-auto mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-[13px] dark:bg-blue-950/30" style={{ width: 880 }}>
+              <span className="font-semibold">Từ ngày</span>
+              <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={range.from} onChange={(v) => setRange((r) => (r ? { from: v, to: !r.to || r.to < v ? v : r.to } : r))} />
+              <span className="font-semibold">đến ngày</span>
+              <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={range.to} onChange={(v) => setRange((r) => (r ? { ...r, to: v } : r))} />
+              <span className="text-gray-600">{range.from && range.to ? `${daysBetween(range.from, range.to).length} ngày = ${daysBetween(range.from, range.to).length * 3} dòng (tờ còn chỗ ${daysThatFit(card.lines)} ngày)` : ""}</span>
+              <Button type="button" className="ml-auto h-8 bg-blue-600 text-white hover:bg-blue-700" onClick={addRangeRows}>Thêm</Button>
+              <Button type="button" variant="outline" className="h-8" onClick={() => setRange(null)}>Đóng</Button>
+            </div>
+          )}
           <div className="mx-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 shadow border border-gray-300 dark:border-gray-700 px-6 py-5" style={{ width: 880 }}>
             {/* đầu mẫu — chữ cố định theo file */}
             <div className="flex justify-between gap-4 text-[13px]">
