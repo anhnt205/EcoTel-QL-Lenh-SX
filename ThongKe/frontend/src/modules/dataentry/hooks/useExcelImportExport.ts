@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { toast } from "sonner";
 import { apiFromDate, apiToDate } from "@/lib/utils";
 import type { ConfirmOptions } from "@/components/ui/confirm-dialog";
+import { showImportErrors } from "../components/importErrorsDialog";
 import { chooseRemovedRows, type PendingDeletes, type RemovedRowsMode } from "../shared/removedRows";
 
 export interface ExcelImportResultData extends PendingDeletes {
@@ -87,10 +88,12 @@ export function useExcelImportExport({
           (data.skippedTripCount ? `; ${data.skippedTripCount} dòng không đổi hoặc đã có nên bỏ qua` : "");
         const problems = [
           data.errors && data.errors.length > 0
-            ? `${data.errorRowCount ?? data.errors.length} dòng lỗi:\n${data.errors.slice(0, 5).join("\n")}${data.errors.length > 5 ? "\n…" : ""}`
+            ? `${data.errorRowCount ?? data.errors.length} dòng lỗi:\n${data.errors.slice(0, 3).join("\n")}${data.errors.length > 3 ? "\n… (xem đủ trong hộp lỗi)" : ""}`
             : "",
           data.deleteNote ?? "",
         ].filter(Boolean);
+        // 2026-12-20: có dòng lỗi → mở luôn hộp xem ĐỦ lỗi (lọc, sao chép, tải về) thay vì chỉ vài dòng đầu trong thông báo
+        if (data.errors && data.errors.length > 0) showImportErrors({ title, summary, errors: data.errors });
         if (problems.length > 0) {
           toast.warning(`${summary}. ${problems.join("\n")}`, { id: toastId, duration: 15000, style: { whiteSpace: "pre-line" } });
         } else {
