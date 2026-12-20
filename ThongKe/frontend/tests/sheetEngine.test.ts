@@ -46,6 +46,13 @@ describe("công thức bảng tính", () => {
     expect(retitle("THÁNG 9 NĂM 2026", 2027, 3)).toBe("THÁNG 3 NĂM 2027");
     expect(retitle("THEO DÕI XÚC ĐẤT PA-TH9 -2026", 2026, 11)).toBe("THEO DÕI XÚC ĐẤT PA-TH11 -2026");
   });
+  it("mẫu nghiệm thu nhiên liệu: 'THÁNG 09-2026' đổi theo kỳ; dòng nơi, ngày ký của file gốc để trống ngày / tháng (2026-12-20)", () => {
+    expect(retitle("BIÊN BẢN NGHIỆM THU NHIÊN LIỆU KHAI THÁC 1- THÁNG 09-2026", 2026, 12)).toBe("BIÊN BẢN NGHIỆM THU NHIÊN LIỆU KHAI THÁC 1- THÁNG 12-2026");
+    expect(retitle("CÔNG TRƯỜNG STTT THÁNG 09 - 2026", 2027, 3)).toBe("CÔNG TRƯỜNG STTT THÁNG 03 - 2027");
+    expect(retitle("Cửa Ông , ngày 12 Tháng 10 năm 2026", 2026, 12)).toBe("Cửa Ông , ngày …… Tháng …… năm 2026");
+    expect(retitle("Cẩm phả, ngày 11 tháng 07 năm 2024", 2026, 12)).toBe("Cẩm phả, ngày …… tháng …… năm 2026");
+    expect(retitle("THÁNG 09 NĂM 2026", 2026, 12)).toBe("THÁNG 12 NĂM 2026");
+  });
 });
 
 describe("sheet BC KHAI THÁC dựng từ mẫu", () => {

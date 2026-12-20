@@ -75,7 +75,12 @@ export const colLetter = (n: number) => { let s = ""; for (let x = n; x > 0; x =
 /** "THÁNG 9 NĂM 2026", "TH9 -2026", "T09-2026" trong chữ của mẫu → tháng / năm đang chọn */
 export function retitle(text: string, year: number, month: number): string {
   return text
+    // 2026-12-20 (rà soát biểu Kế toán): dòng nơi, ngày ký của mẫu ("Cửa Ông, ngày 12 tháng 10 năm 2026", "Cẩm phả, ngày 11 tháng 07 năm 2024")
+    // là ngày của file gốc → để trống ngày / tháng cho người ký điền, năm theo kỳ báo cáo (như đầu biểu chuẩn, lib/paperHeading)
+    .replace(/(ng[àa]y)\s*\d{1,2}\s+(th[áa]ng)\s*\d{1,2}\s+(n[ăa]m)\s*\d{4}/gi, (_m, a: string, b: string, c: string) => `${a} …… ${b} …… ${c} ${year}`)
     .replace(/(TH[ÁA]NG\s+)\d{1,2}(\s+N[ĂA]M\s+)\d{4}/gi, `$1${month}$2${year}`)
+    // "THÁNG 09-2026", "THÁNG 09 - 2026" (mẫu nghiệm thu nhiên liệu): giữ kiểu 2 chữ số nếu mẫu viết vậy
+    .replace(/(TH[ÁA]NG\s*)(\d{1,2})(\s*-\s*)\d{4}/gi, (_m, a: string, d: string, s: string) => `${a}${d.length === 2 ? String(month).padStart(2, "0") : month}${s}${year}`)
     .replace(/(\bTH)\d{1,2}(\s*-\s*)\d{4}/g, `$1${month}$2${year}`)
     .replace(/(\bT)\d{2}(-)\d{4}/g, `$1${String(month).padStart(2, "0")}$2${year}`);
 }
