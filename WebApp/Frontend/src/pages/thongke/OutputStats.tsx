@@ -6,11 +6,12 @@ import { userAtom } from "../../atoms/userAtoms";
 import ThongKeFrame from "../../components/thongke/ThongKeFrame";
 import { canSeeTkModule, TK_OUTPUT_TABS } from "../../layout/thongkeMenu";
 
-// "Thống kê sản lượng": trang 2 tab nhúng 2 màn của phần mềm Thống kê —
-//   Tab "Sản lượng thống kê" (báo cáo thống kê: bảng tính sản lượng theo kỳ)
+// "Thống kê sản lượng": trang 3 tab nhúng 3 màn của phần mềm Thống kê —
+//   Tab "Sản lượng thống kê (Sau đối chiếu)" (báo cáo thống kê: bảng tính sản lượng theo kỳ, chuyến đã khớp)
+//   Tab "Sản lượng thống kê (Vận tải)" (sản lượng nhanh theo Nhập liệu Vận tải, chưa cần đối chiếu)
 //   Tab "Báo chuyến"
 // Mỗi tab là 1 khung nhúng riêng, chỉ tạo khi mở lần đầu và GIỮ SỐNG sau đó để chuyển qua lại không mất việc đang
-// xem. Tab hiện theo quyền Xem của module tương ứng (tk-stat-report, tk-trip-report). Tab mở sẵn lấy từ `?tab=`.
+// xem. Tab hiện theo quyền Xem của module tương ứng (tk-stat-report, tk-entry-transport, tk-trip-report). Tab mở sẵn lấy từ `?tab=`.
 const OutputStats = () => {
   const [user] = useAtom(userAtom);
   const [params, setParams] = useSearchParams();

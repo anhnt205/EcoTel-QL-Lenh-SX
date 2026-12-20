@@ -191,11 +191,14 @@ export const TK_REPORT_ITEMS: TkMenuItem[] = [
   ...TK_TOP_ITEMS.filter((i) => i.module === "tk-report-heads"),
   ...TK_TOP_ITEMS.filter((i) => i.module === "tk-entry-inventory"),
 ];
-// "Thống kê sản lượng" đứng ngoài thanh menu, mở trang có 2 tab: "Sản lượng thống kê" (báo cáo thống kê) và
-// "Báo chuyến" (xem pages/thongke/OutputStats.tsx).
+// "Thống kê sản lượng" đứng ngoài thanh menu, mở trang có 3 tab: "Sản lượng thống kê (Sau đối chiếu)" (báo cáo thống kê, số liệu
+// theo chuyến đã khớp đối chiếu), "Sản lượng thống kê (Vận tải)" (sản lượng nhanh theo Nhập liệu Vận tải, chưa cần đối chiếu —
+// 2026-12-20) và "Báo chuyến" (xem pages/thongke/OutputStats.tsx).
 export const TK_OUTPUT_ROUTE = "/thong-ke-san-luong";
 export const TK_OUTPUT_TABS = [
-  { key: "san-luong", label: "Sản lượng thống kê", to: "/bao-cao/thong-ke", module: "tk-stat-report" },
+  { key: "san-luong", label: "Sản lượng thống kê (Sau đối chiếu)", to: "/bao-cao/thong-ke", module: "tk-stat-report" },
+  // dữ liệu lấy từ API Nhập liệu Vận tải (/transport-reports/quick-production) nên tab hiện theo quyền Xem Nhập liệu Vận tải
+  { key: "san-luong-van-tai", label: "Sản lượng thống kê (Vận tải)", to: "/bao-cao/thong-ke-van-tai", module: "tk-entry-transport" },
   { key: "bao-chuyen", label: "Báo chuyến", to: "/nhap-lieu/bao-chuyen", module: "tk-trip-report" },
 ] as const;
 export const TK_REPORT_MODULE = "tk-stat-report";

@@ -97,6 +97,8 @@ const VehicleProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/Ve
 const MachineProductionAttrsPage = lazy(() => import("@/modules/catalog/pages/MachineProductionAttrs"));
 
 const ProductionReportPage = lazy(() => import("@/modules/production/ProductionReportPage"));
+// Tab "Sản lượng thống kê (Vận tải)" của trang Thống kê sản lượng (2026-12-20): sản lượng nhanh theo Nhập liệu Vận tải, chưa cần đối chiếu
+const TransportQuickProductionView = lazy(() => import("@/modules/dataentry/quickproduction/QuickProductionView"));
 const FuelSettlementPage = lazy(() => import("@/modules/production/FuelSettlementPage"));
 // Dashboard (2026-12-19): hai tab — Dashboard sản lượng + Bảng điều hành
 const ProductionDashboardPage = lazy(() => import("@/modules/production/dashboard/DashboardTabsPage"));
@@ -613,6 +615,14 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <ProductionReportPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.BAO_CAO.THONG_KE_VAN_TAI}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <TransportQuickProductionView side="transport" />
           </Suspense>
         }
       />
