@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { FileText, Loader2, Save, SkipForward, XCircle } from "lucide-react";
+import { CalendarPlus, FileText, ListStart, Loader2, Save, SkipForward, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,13 +7,14 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { bulkCreate, deleteEntries, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, isoToDMY, parseDateLoose, parseNumber, type DeptEntry } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
-import { LINE_KEYS, LINES, calcLines, cardProblems, nextCard, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
+import { LINE_KEYS, LINES, addDay, calcLines, cardProblems, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
 
 /**
- * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, bố cục như file "Thẻ kho.xlsx" (2026-12-17, chủ dự án: "tạo biểu Thẻ kho để người dùng gõ thẳng vào
- * biểu, vẫn tạo động các phần thông tin (những bạn nhập sẵn trước như file)"): phần chữ cố định của mẫu (công ty, số mẫu, thông tư, tiêu đề cột,
- * chữ ký) in sẵn; các ô thông tin đầu tờ (Đơn vị, Ngày lập, Tờ số, Chủng loại, Đơn vị tính, Kho than, Độ tro, Người lập thẻ) gõ trực tiếp, có điền
- * sẵn / gợi ý theo các tờ đã lập; {@link LINES} dòng nhập / xuất gõ thẳng, cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).
+ * BIỂU THẺ KHO THAN — Mẫu 01, dựng theo ẢNH THẺ GIẤY đang dùng ở CT STTT (2026-12-20, chủ dự án: "dựng lên cho tôi theo form ảnh tôi gửi";
+ * trước đó theo file Excel Mẫu 25A-STTT-KT): phần chữ cố định của mẫu (công ty, Mẫu 01, thông tư 99/2025/TT-BTC, tiêu đề cột, dòng chữ cái A…I,
+ * "Cộng cuối kỳ", chữ ký 5 chức danh) in sẵn; các ô thông tin đầu tờ (Đơn vị, Ngày lập, Tờ số, Chủng loại, Đơn vị tính, Kho than, Độ tro, Người
+ * lập thẻ) gõ trực tiếp, có điền sẵn / gợi ý theo các tờ đã lập; {@link LINES} dòng nhập / xuất gõ thẳng (như tờ in 2 mặt), cột Tồn tự tính (gõ số
+ * vào ô Tồn để đặt lại số tồn). Nút «Thêm ngày» điền sẵn 3 dòng của một ngày như thẻ giấy (Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ; chứng từ N- / X-).
  */
 const cell = "border border-gray-400 dark:border-gray-600";
 const inp = "w-full h-7 bg-transparent px-1 text-[13px] placeholder:text-gray-700 dark:placeholder:text-gray-300 outline-none focus:bg-blue-50 dark:focus:bg-blue-950/40 focus:ring-1 focus:ring-blue-400";
@@ -97,6 +98,30 @@ export function TheKhoModal({
     toast.success(`Đã dán ${res.count} dòng.`);
   };
 
+  /** thêm 3 dòng của một ngày (ngày kế tiếp dòng cuối có ngày; chưa có thì lấy ngày lập thẻ) */
+  const addDayRows = () => {
+    const iso = parseDateLoose(card.head.ngayLap);
+    const res = addDay(card.lines, nextDayAfter(card.lines, iso ? isoToDMY(iso) : ""));
+    if (!res) {
+      toast.error("Tờ này không đủ chỗ cho thêm một ngày. Lưu rồi mở tờ tiếp theo.");
+      return;
+    }
+    setCard((c) => ({ ...c, lines: res.lines }));
+    setDirty(true);
+    window.requestAnimationFrame(() => focusCell(res.at, 4));
+  };
+  /** dòng "Số tồn đầu kỳ" ở dòng đầu (nếu còn trống) */
+  const addOpening = () => {
+    const first = card.lines[0];
+    if (LINE_KEYS.some((k) => first[k].trim())) {
+      toast.error("Dòng đầu của tờ đã có số liệu.");
+      return;
+    }
+    setCard((c) => ({ ...c, lines: c.lines.map((l, j) => (j === 0 ? openingLine() : l)) }));
+    setDirty(true);
+    window.requestAnimationFrame(() => focusCell(0, 6));
+  };
+
   const close = () => {
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Đóng và bỏ các thay đổi?")) return;
     onClose();
@@ -166,7 +191,7 @@ export function TheKhoModal({
             </div>
             <div>
               <DialogTitle className="text-base font-bold">Thẻ kho than — tờ số {H.toSo || "…"}</DialogTitle>
-              <p className="text-xs text-gray-500">Gõ thẳng vào biểu như file. Enter / ↓ / ↑ xuống / lên dòng; dán được nhiều dòng từ Excel. Cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).</p>
+              <p className="text-xs text-gray-500">Gõ thẳng vào biểu như thẻ giấy; «Thêm ngày» điền sẵn 3 dòng của một ngày. Enter / ↓ / ↑ xuống / lên dòng; dán được nhiều dòng từ Excel. Cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).</p>
             </div>
           </div>
         </DialogHeader>
@@ -178,55 +203,59 @@ export function TheKhoModal({
           {dl("tk-kho", suggest.khoThan)}
           {dl("tk-tro", suggest.doTro)}
           {dl("tk-nguoi", suggest.nguoiLap)}
+          <div className="mx-auto mb-3 flex items-center gap-2" style={{ width: 880 }}>
+            <Button type="button" variant="outline" className="h-8 gap-1.5 text-[13px] border-blue-500 text-blue-700 hover:bg-blue-50" onClick={addDayRows} title="Thêm 3 dòng của một ngày như thẻ giấy: Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ (ngày kế tiếp dòng cuối)">
+              <CalendarPlus className="w-4 h-4" /> Thêm ngày (3 dòng)
+            </Button>
+            <Button type="button" variant="outline" className="h-8 gap-1.5 text-[13px]" onClick={addOpening} title="Điền dòng «Số tồn đầu kỳ» ở dòng đầu; gõ số tồn vào ô Tồn">
+              <ListStart className="w-4 h-4" /> Số tồn đầu kỳ
+            </Button>
+          </div>
           <div className="mx-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 shadow border border-gray-300 dark:border-gray-700 px-6 py-5" style={{ width: 880 }}>
             {/* đầu mẫu — chữ cố định theo file */}
             <div className="flex justify-between gap-4 text-[13px]">
               <div>
-                <div className="text-center text-[11px] italic">(Ban hành kèm theo quy định số 11384/QĐ-TCS-KT ngày 29 tháng 12 năm 2021)</div>
-                <div className="mt-1 font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
-                <div className="mt-1 flex items-center gap-1">
+                <div className="font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
+                <div className="mt-2 flex items-center gap-1">
                   <span className="font-bold">ĐƠN VỊ:</span>
-                  {field("donVi", "tk-donvi", "w-64")}
+                  {field("donVi", "tk-donvi", "w-44")}
                 </div>
               </div>
-              <div className="text-center text-[12px]">
-                <div className="font-bold">MẪU 25A-STTT-KT</div>
-                <div>( Ban hành theo thông tư số: 99/2025/TT-BTC</div>
-                <div>ngày 27/10/2025 của Bộ tài chính )</div>
+              <div className="text-center text-[12px] italic" style={{ maxWidth: 290 }}>
+                <div className="not-italic text-right font-bold text-[14px]">Mẫu 01</div>
+                <div className="mt-1">(Ban hành theo thông tư số: 99/2025/TT-BTC ngày 27/10/2025 của Bộ Tài Chính)</div>
               </div>
             </div>
 
             <div className="mt-4 text-center text-2xl font-bold tracking-wide">THẺ KHO THAN</div>
 
             <div className="mt-3 space-y-1.5 text-[13px]">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span>Ngày lập thẻ:</span>
-                  <DatePickerString className="w-36 h-7" popoverClassName="z-[200]" value={parseDateLoose(H.ngayLap) ?? ""} onChange={(v) => setHead("ngayLap", isoToDMY(v))} />
-                </div>
-                <div className="flex items-center gap-2">
-                  <span>Tờ số:</span>
-                  {field("toSo", undefined, "w-24 text-center")}
-                </div>
+              <div className="flex items-center gap-2">
+                <span>Ngày lập thẻ:</span>
+                <DatePickerString className="w-36 h-7" popoverClassName="z-[200]" value={parseDateLoose(H.ngayLap) ?? ""} onChange={(v) => setHead("ngayLap", isoToDMY(v))} />
               </div>
               <div className="flex items-center gap-2">
-                <span className="shrink-0">Tên, nhãn hiệu quy cách (chủng loại):</span>
+                <span>Tờ số:</span>
+                {field("toSo", undefined, "w-24")}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0">Tên, nhãn hiệu quy cách (Chủng loại):</span>
                 {field("chungLoai", "tk-chungloai", "flex-1")}
               </div>
               <div className="flex items-center gap-2">
-                <span className="shrink-0">Đơn vị tính :</span>
-                {field("dvt", "tk-dvt", "w-40")}
+                <span className="shrink-0">Đơn vị tính:</span>
+                {field("dvt", "tk-dvt", "flex-1")}
               </div>
               <div className="flex items-center gap-2">
                 <span className="shrink-0">Kho than:</span>
-                {field("khoThan", "tk-kho", "w-72")}
+                {field("khoThan", "tk-kho", "flex-1")}
               </div>
               <div className="flex items-center gap-2">
-                <span className="shrink-0">Độ tro ( AK) :</span>
-                {field("doTro", "tk-tro", "w-40")}
+                <span className="shrink-0">Độ tro (AK):</span>
+                {field("doTro", "tk-tro", "flex-1")}
               </div>
               <div className="flex items-center gap-2">
-                <span className="shrink-0 font-bold">NGƯỜI LẬP THẺ ( ghi rõ họ tên) :</span>
+                <span className="shrink-0 font-bold">NGƯỜI LẬP THẺ (ghi rõ họ tên):</span>
                 {field("nguoiLap", "tk-nguoi", "flex-1")}
               </div>
             </div>
@@ -244,7 +273,7 @@ export function TheKhoModal({
                   <th rowSpan={2} className={`${cell} px-1 py-1`}>SỐ TT</th>
                   <th rowSpan={2} className={`${cell} px-1 py-1`}>Ngày tháng nhập/xuất</th>
                   <th colSpan={2} className={`${cell} px-1 py-1`}>Số hiệu chứng từ</th>
-                  <th rowSpan={2} className={`${cell} px-1 py-1`}>NỘI DUNG-DIỄN GIẢI</th>
+                  <th rowSpan={2} className={`${cell} px-1 py-1`}>NỘI DUNG - DIỄN GIẢI</th>
                   <th colSpan={3} className={`${cell} px-1 py-1`}>Số lượng</th>
                   <th rowSpan={2} className={`${cell} px-1 py-1`}>Ký xác nhận của kế toán</th>
                 </tr>
@@ -291,7 +320,7 @@ export function TheKhoModal({
                   );
                 })}
                 <tr className="font-bold bg-gray-50 dark:bg-gray-900">
-                  <td className={`${cell} px-1 text-center`} colSpan={4}>CỘNG</td>
+                  <td className={`${cell} px-1 text-center`} colSpan={4}>CỘNG CUỐI KỲ:</td>
                   <td className={`${cell} px-1 text-right`}></td>
                   <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.nhap)}</td>
                   <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.xuat)}</td>
@@ -302,16 +331,15 @@ export function TheKhoModal({
             </table>
 
             {/* chữ ký — theo file */}
-            <div className="mt-4 grid grid-cols-4 text-center text-[13px]">
-              {[["PHÒNG KCS"], ["PHÒNG KT"], ["THỦ KHO"], ["QUẢN ĐỐC CT.STTT"]].map(([t]) => (
+            <div className="mt-4 grid grid-cols-5 text-center text-[13px]">
+              {[["PHÒNG KCS", "(Ký, ghi họ tên)"], ["PHÒNG KT", "(Ký, ghi họ tên)"], ["THỦ KHO", "(Ký, ghi họ tên)"], ["QUẢN ĐỐC CT. STTT", "(Ký, ghi họ tên)"], ["GIÁM ĐỐC", "(Ký tên, đóng dấu)"]].map(([t, sub]) => (
                 <div key={t}>
                   <div className="font-bold">{t}</div>
-                  <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
+                  <div className="italic text-[12px]">{sub}</div>
                   <div className="h-14" />
                 </div>
               ))}
             </div>
-            <div className="mt-2 text-[12px] italic">Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV</div>
           </div>
         </div>
 

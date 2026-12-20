@@ -497,7 +497,7 @@ export function variantConfigOf(config: EntryConfig, label?: string | null): Ent
   return out;
 }
 
-/** Thẻ kho than (Mẫu 25A-STTT-KT, 2026-12-17): trang riêng TheKhoPage (biểu gõ thẳng như file) — chỉ dùng tên / đường dẫn / quyền của cấu hình. */
+/** Thẻ kho than (Mẫu 01 theo thẻ giấy STTT, 2026-12-20): trang riêng TheKhoPage (biểu gõ thẳng như file) — chỉ dùng tên / đường dẫn / quyền của cấu hình. */
 export const THE_KHO_CONFIG: EntryConfig = {
   slug: "the-kho",
   name: "Thẻ kho than",

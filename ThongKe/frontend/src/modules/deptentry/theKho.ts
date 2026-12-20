@@ -1,20 +1,19 @@
 import { isoToDMY, parseDateLoose, parseNumber, type DeptEntry, type DeptPayload } from "./entryLogic";
 
 /**
- * THẺ KHO THAN — Mẫu 25A-STTT-KT (file "Thẻ kho.xlsx" chủ dự án gửi 2026-12-17; Thông tư 99/2025/TT-BTC).
- * Mỗi TỜ thẻ = một dòng đầu tờ (`hdr`: 1, mang các ô thông tin) + các dòng nhập / xuất (cùng khoá `card`), tối đa {@link LINES} dòng như file
- * (dòng 18–50). Máy chủ chỉ nhận mỗi bản ghi ≤ 60 ô chữ / số phẳng nên không gói cả tờ vào một bản ghi.
+ * THẺ KHO THAN — Mẫu 01 (Thông tư 99/2025/TT-BTC). 2026-12-20: chủ dự án gửi ảnh thẻ giấy đang dùng ở CT STTT, yêu cầu dựng biểu theo đúng form đó (trước đó theo file "Thẻ kho.xlsx" Mẫu 25A-STTT-KT).
+ * Mỗi TỜ thẻ = một dòng đầu tờ (`hdr`: 1, mang các ô thông tin) + các dòng nhập / xuất (cùng khoá `card`), tối đa {@link LINES} dòng (thẻ giấy in 2 mặt, mỗi ngày 3 dòng: Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ → đủ 16 ngày + dòng tồn đầu kỳ). Máy chủ chỉ nhận mỗi bản ghi ≤ 60 ô chữ / số phẳng nên không gói cả tờ vào một bản ghi.
  */
-export const LINES = 33;
+export const LINES = 50;
 
 /** Ô thông tin đầu tờ (gõ được) và giá trị điền sẵn theo file */
 export const HEAD_FIELDS = ["donVi", "ngayLap", "toSo", "chungLoai", "dvt", "khoThan", "doTro", "nguoiLap"] as const;
 export type HeadKey = (typeof HEAD_FIELDS)[number];
 export type Head = Record<HeadKey, string>;
 
-/** Chữ điền sẵn: Đơn vị = công trường của mẫu 25A-STTT-KT, Đơn vị tính = tấn; các ô còn lại để người dùng gõ */
+/** Chữ điền sẵn: Đơn vị = STTT (như thẻ giấy), Đơn vị tính = tấn; các ô còn lại để người dùng gõ */
 export const DEFAULT_HEAD: Head = {
-  donVi: "Công trường Sàng tuyển tiêu thụ",
+  donVi: "STTT",
   ngayLap: "",
   toSo: "1",
   chungLoai: "",
@@ -302,4 +301,52 @@ export function pasteGrid(lines: Line[], row: number, col: number, grid: string[
     });
   });
   return { lines: out, count };
+}
+
+// ── điền sẵn như thẻ giấy ─────────────────────────────────────────────────────────────────────────────────────
+/** Ba dòng của MỘT NGÀY trên thẻ giấy: hai dòng nhập (chứng từ in sẵn "N-") rồi dòng xuất (chứng từ in sẵn "X-") */
+export const DAY_LINES: { noiDung: string; kind: "nhap" | "xuat" }[] = [
+  { noiDung: "Nhập sau CB", kind: "nhap" },
+  { noiDung: "Nhập bù ẩm nghiền", kind: "nhap" },
+  { noiDung: "Xuất tiêu thụ", kind: "xuat" },
+];
+
+const dayLine = (ngay: string, d: (typeof DAY_LINES)[number]): Line => ({
+  ...emptyLine(),
+  ngay,
+  ctNhap: d.kind === "nhap" ? "N-" : "",
+  ctXuat: d.kind === "xuat" ? "X-" : "",
+  noiDung: d.noiDung,
+});
+
+/** Dòng "Số tồn đầu kỳ" (số gõ vào ô Tồn) */
+export const openingLine = (): Line => ({ ...emptyLine(), noiDung: "Số tồn đầu kỳ" });
+
+/**
+ * Thêm một ngày (3 dòng như thẻ giấy) vào chỗ trống đầu tiên sau dòng cuối đã dùng. `ngay` = dd/MM/yyyy.
+ * Hết chỗ (không đủ 3 dòng) → trả null.
+ */
+export function addDay(lines: Line[], ngay: string): { lines: Line[]; at: number } | null {
+  let last = -1;
+  lines.forEach((l, i) => {
+    if (!isEmptyLine(l)) last = i;
+  });
+  const at = last + 1;
+  if (at + DAY_LINES.length > lines.length) return null;
+  const out = lines.map((l) => ({ ...l }));
+  DAY_LINES.forEach((d, j) => (out[at + j] = dayLine(ngay, d)));
+  return { lines: out, at };
+}
+
+/** Ngày kế tiếp (dd/MM/yyyy) của dòng cuối có ngày; không có thì `fallback` (thường = ngày lập thẻ) */
+export function nextDayAfter(lines: Line[], fallback: string): string {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const iso = parseDateLoose(lines[i].ngay);
+    if (iso) {
+      const d = new Date(`${iso}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1);
+      return isoToDMY(d.toISOString().slice(0, 10));
+    }
+  }
+  return fallback;
 }

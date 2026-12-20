@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeptEntry } from "../src/modules/deptentry/entryLogic";
-import { LINES, blankCard, calcLines, cardProblems, cardRowOf, emptyLine, loadCard, nextCard, pasteGrid, planSave, totalsOf, type Card } from "../src/modules/deptentry/theKho";
+import { LINES, addDay, blankCard, calcLines, cardProblems, cardRowOf, emptyLine, loadCard, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card } from "../src/modules/deptentry/theKho";
 
 const line = (o: Partial<ReturnType<typeof emptyLine>>) => ({ ...emptyLine(), ...o });
 const entry = (id: number, date: string, data: Record<string, unknown>): DeptEntry => ({ id, reportDate: date, shiftName: "", data });
@@ -100,7 +100,7 @@ describe("Thẻ kho — dán từ Excel", () => {
     expect(lines[1]).toMatchObject({ ctXuat: "PX01", xuat: "30,5" });
   });
 
-  it("dán khối bắt đầu ở Ngày (không STT) và từ giữa dòng; quá 33 dòng thì cắt; '-' là trống", () => {
+  it("dán khối bắt đầu ở Ngày (không STT) và từ giữa dòng; quá số dòng của tờ thì cắt; '-' là trống", () => {
     const a = pasteGrid(blankCard().lines, 5, 0, [["03/12/2026", "-", "PX02"]]);
     expect(a.lines[5]).toMatchObject({ ngay: "03/12/2026", ctNhap: "", ctXuat: "PX02" });
     const b = pasteGrid(blankCard().lines, 4, 4, [["10", "2"], ["20", "3"]]);
@@ -108,5 +108,38 @@ describe("Thẻ kho — dán từ Excel", () => {
     expect(b.lines[5]).toMatchObject({ nhap: "20", xuat: "3" });
     const c = pasteGrid(blankCard().lines, LINES - 1, 0, [["01/12/2026"], ["02/12/2026"]]);
     expect(c.count).toBe(1);
+  });
+});
+
+describe("Thẻ kho — thêm ngày như thẻ giấy", () => {
+  it("một ngày = 3 dòng: Nhập sau CB (N-), Nhập bù ẩm nghiền (N-), Xuất tiêu thụ (X-); ngày kế tiếp nối sau dòng cuối", () => {
+    const base = blankCard().lines;
+    base[0] = openingLine();
+    base[0].ton = "1500";
+    const a = addDay(base, "01/10/2026");
+    expect(a?.at).toBe(1);
+    expect(a?.lines.slice(1, 4)).toEqual([
+      line({ ngay: "01/10/2026", ctNhap: "N-", noiDung: "Nhập sau CB" }),
+      line({ ngay: "01/10/2026", ctNhap: "N-", noiDung: "Nhập bù ẩm nghiền" }),
+      line({ ngay: "01/10/2026", ctXuat: "X-", noiDung: "Xuất tiêu thụ" }),
+    ]);
+    expect(nextDayAfter(a!.lines, "")).toBe("02/10/2026");
+    const b = addDay(a!.lines, nextDayAfter(a!.lines, ""));
+    expect(b?.at).toBe(4);
+    expect(b?.lines[4].ngay).toBe("02/10/2026");
+    // dòng tồn đầu kỳ giữ nguyên số tồn gõ tay làm gốc cho các dòng sau
+    expect(calcLines(a!.lines.map((l, i) => (i === 1 ? { ...l, nhap: "2016,22" } : l)))[1].ton).toBe(3516.22);
+  });
+
+  it("chưa có dòng nào có ngày thì lấy ngày dự phòng; tờ không đủ 3 dòng trống thì không thêm", () => {
+    expect(nextDayAfter(blankCard().lines, "05/10/2026")).toBe("05/10/2026");
+    const full = blankCard().lines;
+    full[LINES - 2] = line({ noiDung: "x" });
+    expect(addDay(full, "01/10/2026")).toBeNull();
+    // đủ 16 ngày + dòng đầu kỳ trong một tờ (thẻ giấy in 2 mặt)
+    let cur = blankCard().lines;
+    cur[0] = openingLine();
+    for (let d = 0; d < 16; d++) cur = addDay(cur, "01/10/2026")!.lines;
+    expect(addDay(cur, "17/10/2026")).toBeNull();
   });
 });
