@@ -155,8 +155,11 @@ export const conveyorService = {
   targetRows: async (year: number, month: number, dims: string[] = []): Promise<TargetRow[]> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
-    return unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, ...(dims.length ? { dims: dims.join(",") } : {}) } })) ?? [];
+    return conveyorService.targetRowsRange(`${year}-${mm}-01`, `${year}-${mm}-${String(last).padStart(2, "0")}`, dims);
   },
+  /** Cùng báo cáo, theo khoảng ngày bất kỳ (yyyy-MM-dd) — Dashboard "Bảng thống kê sản lượng" dùng */
+  targetRowsRange: async (from: string, to: string, dims: string[] = []): Promise<TargetRow[]> =>
+    unwrap<TargetRow[]>(await api.get(`${BASE}/chi-tieu/rows`, { params: { from, to, ...(dims.length ? { dims: dims.join(",") } : {}) } })) ?? [],
   /** Báo cáo động: các trường chữ (lọc / gom hàng) và cột số (cộng) của kết quả tính sản lượng */
   dynamicFields: async (): Promise<PivotFields> => unwrap<PivotFields>(await api.get(`${BASE}/pivot/fields`)),
   /** Báo cáo động: bảng đã gom ở máy chủ; dòng cuối có khoá "__TRUNCATED__" khi bị cắt bớt */

@@ -3,11 +3,11 @@ import { useSearchParams } from "react-router-dom";
 
 /**
  * Trang Dashboard có hai tab (2026-12-19, chủ dự án: "Lên cho tôi bảng điều hành này ở dashboard (thêm tab) giống bên lệnh"):
- * "Dashboard" = Dashboard sản lượng có sẵn (không đổi gì), "Bảng điều hành" = máy xúc → xe vận tải (DispatchBoardPage).
+ * "Dashboard" = Dashboard sản lượng có sẵn (không đổi gì), "Bảng thống kê sản lượng" = bảng «Các chỉ tiêu khối lượng thực hiện» (TargetBoardPage).
  * Tab đang mở ghi trên địa chỉ (?tab=dieu-hanh) để tải lại / gửi đường dẫn vẫn mở đúng tab.
  */
 const ProductionDashboardPage = lazy(() => import("./ProductionDashboardPage"));
-const DispatchBoardPage = lazy(() => import("./DispatchBoardPage"));
+const TargetBoardPage = lazy(() => import("./TargetBoardPage"));
 
 const TABS = [
   { key: "", label: "Dashboard" },
@@ -50,7 +50,7 @@ export default function DashboardTabsPage() {
         })}
       </div>
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
-        {tab === "dieu-hanh" ? <DispatchBoardPage /> : <ProductionDashboardPage />}
+        {tab === "dieu-hanh" ? <TargetBoardPage /> : <ProductionDashboardPage />}
       </Suspense>
     </div>
   );
