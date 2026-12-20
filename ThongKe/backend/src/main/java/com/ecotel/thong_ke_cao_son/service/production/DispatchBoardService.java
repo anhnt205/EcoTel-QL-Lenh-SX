@@ -136,11 +136,10 @@ public class DispatchBoardService {
                 cache.put(key, new Entry(v, core));
             }
         }
-        // Nhập liệu của đơn vị (Sàng tuyển / Cơ khí / Khoan) không đi qua bộ theo dõi thay đổi của chuyến → đọc mới mỗi lần (nhẹ)
-        Panels p = core.panels();
-        Panels full = new Panels(p.mining(), p.carriers(), sangTuyen(d, e, shifts), workRows(DeptEntryKind.CO_KHI, d, e, shifts),
-                workRows(DeptEntryKind.KHOAN, d, e, shifts), Map.of());
-        return core.withPanels(new Panels(full.mining(), full.carriers(), full.sangTuyen(), full.coKhi(), full.khoan(), latestEntries(e, full)));
+        // 2026-12-20 (chủ dự án: "bỏ CTK, sàng tuyển, CKCĐ khỏi bảng điều hành"): bảng chỉ còn Công trường khai thác + Phân xưởng
+        // vận tải như báo cáo «Các chỉ tiêu khối lượng thực hiện» → không đọc Nhập liệu Sàng tuyển / Cơ khí / Khoan nữa
+        // (sangTuyen / workRows / latestEntries giữ lại để dựng lại khối khi cần).
+        return core;
     }
 
     private Board buildCore(LocalDate d, LocalDate e, Set<String> shifts, String shiftLabel) {

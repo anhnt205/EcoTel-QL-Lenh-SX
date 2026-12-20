@@ -8,7 +8,6 @@ import {
   coalText,
   fmt,
   landText,
-  plainText,
   productionDay,
   searchText,
   shiftIsoDay,
@@ -17,8 +16,6 @@ import {
   type BoardData,
   type BoardExcavator,
   type BoardPanels,
-  type BoardStt,
-  type BoardWork,
   type Output,
 } from "./boardMath";
 import imgExcavator from "@/assets/dashboard/board/may-xuc.png";
@@ -30,8 +27,8 @@ import imgTruck from "@/assets/dashboard/board/xe-tai.png";
  * của chính nó (DispatchBoardService):
  *  - Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Máy xúc, Tầng xúc, Số xe, Số chuyến, Đất, Than.
  *  - Phân xưởng vận tải (Nhập liệu Vận tải, theo đầu xe): Số xe, Số chuyến, Đất, Than, Tkm.
- *  - Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển, theo máy xúc): Máy xúc, Đất, Than.
- *  - Cơ khí cầu đường, Công trường khoan (Nhập liệu của đơn vị, theo máy): giờ hoạt động / mét khoan.
+ * 2026-12-20 (chủ dự án: "lấy theo bảng Các chỉ tiêu khối lượng thực hiện; bỏ CTK, sàng tuyển, CKCĐ"): chỉ còn hai khối trên
+ * (Bốc xúc = CTKT, Vận chuyển = PXVT); Sàng tuyển tiêu thụ, Cơ khí cầu đường, Công trường khoan bị gỡ khỏi bảng.
  * Thanh lọc: Từ ngày – Đến ngày (+ Hôm nay / Tất cả), Ca 1–3, Đơn vị, Tìm kiếm. Tự làm mới mỗi phút.
  * Màu + khung theo tab Dashboard ("Nền giống dashboard"); không có trạng thái "đang chạy" (chủ dự án: chỉ cần sản lượng và số chuyến).
  */
@@ -139,14 +136,10 @@ function useFitHeight(ref: React.RefObject<HTMLDivElement | null>) {
 
 const MAX_DAYS = 93; // giới hạn của máy chủ cho một lần xem (DateRangeGuard.MAX_LIST_DAYS)
 const SHIFT_OPTIONS: [string, string][] = [["", "Tất cả"], ["1", "Ca 1"], ["2", "Ca 2"], ["3", "Ca 3"]]; // chọn đúng 1 trong 4
-const EMPTY: BoardPanels = { mining: [], carriers: [], sangTuyen: [], coKhi: [], khoan: [] };
+const EMPTY: BoardPanels = { mining: [], carriers: [], sangTuyen: [], coKhi: [], khoan: [] }; // sangTuyen / coKhi / khoan: máy chủ không còn trả (bảng chỉ có CTKT + PXVT)
 
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const byCodeNat = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true });
-// đơn vị không có thiết bị trong danh sách chuyến: nhận diện theo mã (STTT / CKCĐ / CTK)
-const isSttUnit = (u: string) => plainText(u).includes("sttt");
-const isCoKhiUnit = (u: string) => /ckc|co khi/.test(plainText(u));
-const isKhoanUnit = (u: string) => /^ctk(?!t)|khoan/.test(plainText(u));
 
 export default function DispatchBoardPage() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -208,10 +201,6 @@ export default function DispatchBoardPage() {
     const set = new Set<string>();
     panels.mining.forEach((e) => e.department?.code && set.add(e.department.code));
     panels.carriers.forEach((c) => c.department?.code && set.add(c.department.code));
-    const has = (re: (u: string) => boolean) => [...set].some(re);
-    if (!has(isSttUnit)) set.add("STTT");
-    if (!has(isCoKhiUnit)) set.add("CKCĐ");
-    if (!has(isKhoanUnit)) set.add("CTK");
     return [...set].sort(byCodeNat);
   }, [panels]);
 
@@ -233,20 +222,11 @@ export default function DispatchBoardPage() {
       panels.carriers.filter((c) => deptOk(c.department?.code) && (!vQ || c.code.toLowerCase().includes(vQ)) && textOk(c.code, c.model, c.department?.code, ...c.fromPoints, ...c.toPoints)),
     [panels, unit, needle, vQ], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const showStt = !unit || isSttUnit(unit);
-  const showCoKhi = !unit || isCoKhiUnit(unit);
-  const showKhoan = !unit || isKhoanUnit(unit);
-  const stt = showStt && !vQ ? panels.sangTuyen.filter((r) => machineOk(r.excavator) && textOk(r.excavator)) : [];
-  const coKhi = showCoKhi && !vQ ? panels.coKhi.filter((r) => machineOk(r.machine) && textOk(r.machine, r.group)) : [];
-  const khoan = showKhoan && !vQ ? panels.khoan.filter((r) => machineOk(r.machine) && textOk(r.machine, r.group)) : [];
-  const machineOptions = useMemo(
-    () => [...new Set([...panels.mining.map((e) => e.code), ...panels.sangTuyen.map((r) => r.excavator), ...panels.coKhi.map((r) => r.machine), ...panels.khoan.map((r) => r.machine)])].sort(byCodeNat),
-    [panels],
-  );
+  const machineOptions = useMemo(() => [...new Set(panels.mining.map((e) => e.code))].sort(byCodeNat), [panels]);
   const vehicleOptions = useMemo(() => [...new Set(panels.carriers.map((c) => c.code))].sort(byCodeNat), [panels]);
   // TỔNG của bộ lọc đang chọn (khoảng ngày · ca · đơn vị): máy xúc theo Khai thác; xe, chuyến, Đất, Than theo Vận tải
   const vt = useMemo(() => sumOutputs(carriers), [carriers]);
-  const hasData = panels.mining.length + panels.carriers.length + panels.sangTuyen.length + panels.coKhi.length + panels.khoan.length > 0;
+  const hasData = panels.mining.length + panels.carriers.length > 0;
   const today = productionDay();
   const isToday = from === today && to === today;
 
@@ -427,27 +407,11 @@ export default function DispatchBoardPage() {
           )}
           {data && hasData && (
             <>
-              {/* Hàng trên: Công trường khai thác | Phân xưởng vận tải — cùng rộng, cùng cao */}
-              <div style={{ flex: "1.45 1 0", minHeight: 250, display: "grid", gap: 12, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+              {/* Công trường khai thác (CTKT) | Phân xưởng vận tải (PXVT) — như bảng «Các chỉ tiêu khối lượng thực hiện»: Bốc xúc / Vận chuyển */}
+              <div style={{ flex: "1 1 0", minHeight: 250, display: "grid", gap: 12, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
                 <Expandable render={(x) => <MiningSlab rows={mining} {...x} />} />
                 <Expandable render={(x) => <CarrierSlab rows={carriers} {...x} />} />
               </div>
-              {/* Hàng dưới: Sàng tuyển tiêu thụ | Cơ khí cầu đường | Công trường khoan */}
-              {(showStt || showCoKhi || showKhoan) && (
-                <div
-                  style={{
-                    flex: "1 1 0",
-                    minHeight: 190,
-                    display: "grid",
-                    gap: 12,
-                    gridTemplateColumns: `repeat(${[showStt, showCoKhi, showKhoan].filter(Boolean).length}, minmax(0, 1fr))`,
-                  }}
-                >
-                  {showStt && <Expandable render={(x) => <SttSlab rows={stt} latest={panels.latestEntry?.SANG_TUYEN} {...x} />} />}
-                  {showCoKhi && <Expandable render={(x) => <WorkSlab title="Cơ khí cầu đường" rows={coKhi} khoan={false} latest={panels.latestEntry?.CO_KHI} {...x} />} />}
-                  {showKhoan && <Expandable render={(x) => <WorkSlab title="Công trường khoan" rows={khoan} khoan latest={panels.latestEntry?.KHOAN} {...x} />} />}
-                </div>
-              )}
             </>
           )}
         </div>
@@ -910,132 +874,6 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
           <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
         </Rail>
       }
-    />
-  );
-}
-
-/** Thông báo khối trống: nếu đơn vị có Nhập liệu ở ngày khác thì nói rõ ngày gần nhất. */
-function emptyNote(label: string, latest?: string) {
-  return latest ? `Chưa có dòng Nhập liệu ${label} trong khoảng này — nhập gần nhất ngày ${dmy(latest)}.` : `Chưa có dòng nào trong Nhập liệu ${label} ở bộ lọc này.`;
-}
-
-/** Sàng tuyển tiêu thụ (Nhập liệu Sàng tuyển, theo máy xúc): Máy xúc, Đất, Than. */
-function SttSlab({ rows, latest, expanded, onToggle }: { rows: BoardStt[]; latest?: string } & ExpandProps) {
-  const p = usePalette();
-  const m3 = rows.reduce((a, r) => a + r.cubicMeter, 0);
-  const ton = rows.reduce((a, r) => a + r.ton, 0);
-  const trips = rows.reduce((a, r) => a + r.trips, 0);
-  return (
-    <GridSlab
-      title="Sàng tuyển tiêu thụ"
-      expanded={expanded}
-      onToggle={onToggle}
-      summary={<>Lũy kế <b>{rows.length}</b> máy xúc · <b>{fmt(trips, 0)}</b> chuyến</>}
-      cols="minmax(90px,1.4fr) 78px minmax(80px,1fr) minmax(80px,1fr)"
-      heads={["Máy xúc", "Số chuyến", "Đất m³", "Than tấn"]}
-      rightFrom={1}
-      empty={emptyNote("Sàng tuyển tiêu thụ", latest)}
-      rows={rows.map((r) => ({
-        key: r.excavator,
-        cells: [
-          <Txt key="m" bold title={r.excavator}>
-            {r.excavator}
-          </Txt>,
-          <Num key="t" bold>
-            {fmt(r.trips, 0)}
-          </Num>,
-          <Num key="l" color={p.land} bold>
-            {q(r.cubicMeter)}
-          </Num>,
-          <Num key="c" color={p.coal} bold>
-            {q(r.ton)}
-          </Num>,
-        ],
-      }))}
-      total={[
-        <span key="a">Lũy kế · {rows.length} máy</span>,
-        <Num key="t" bold>
-          {fmt(trips, 0)}
-        </Num>,
-        <Num key="l" color={p.land} bold>
-          {fmt(m3, 0)}
-        </Num>,
-        <Num key="c" color={p.coal} bold>
-          {fmt(ton, 0)}
-        </Num>,
-      ]}
-    />
-  );
-}
-
-/**
- * Cơ khí cầu đường (Số máy, Giờ hoạt động, Nhiên liệu tiêu thụ) / Công trường khoan (Số máy, Vị trí khoan, Sản lượng, Nhiên liệu TH)
- * — Nhập liệu của đơn vị, theo máy (chủ dự án 2026-12-19).
- */
-function WorkSlab({ title, rows, khoan, latest, expanded, onToggle }: { title: string; rows: BoardWork[]; khoan: boolean; latest?: string } & ExpandProps) {
-  const p = usePalette();
-  const hours = rows.reduce((a, r) => a + r.hours, 0);
-  const mks = rows.reduce((a, r) => a + r.meters, 0);
-  const fuel = rows.reduce((a, r) => a + r.fuel, 0);
-  return (
-    <GridSlab
-      title={title}
-      expanded={expanded}
-      onToggle={onToggle}
-      summary={
-        <>
-          Lũy kế <b>{rows.length}</b> máy
-          {khoan ? <> · <b>{fmt(mks, 0)}</b> mks</> : <> · <b>{fmt(hours, 1)}</b> giờ</>}
-        </>
-      }
-      cols={khoan ? "minmax(90px,1.2fr) minmax(70px,1fr) minmax(70px,.8fr) minmax(70px,.8fr)" : "minmax(100px,1.4fr) minmax(70px,1fr) minmax(70px,1fr)"}
-      heads={khoan ? ["Số máy", "Vị trí khoan", "Sản lượng", "Nhiên liệu"] : ["Số máy", "Giờ HĐ", "Nhiên liệu"]}
-      rightFrom={khoan ? 2 : 1}
-      empty={emptyNote(title, latest)}
-      rows={rows.map((r) => ({
-        key: r.machine,
-        cells: [
-          <span key="m" style={{ ...nowrap, fontWeight: 800 }} title={r.group || undefined}>
-            {r.machine}
-            {r.group && <span style={{ fontWeight: 400, color: p.muted, marginLeft: 6, fontSize: 12 }}>{r.group}</span>}
-          </span>,
-          ...(khoan
-            ? [
-                <Txt key="v" muted title={r.place}>
-                  {r.place || "—"}
-                </Txt>,
-                <Num key="s" color={p.accent} bold>
-                  {q(r.meters)}
-                </Num>,
-              ]
-            : [
-                <Num key="h" bold>
-                  {q(r.hours, 1)}
-                </Num>,
-              ]),
-          <Num key="f" bold>
-            {q(r.fuel)}
-          </Num>,
-        ],
-      }))}
-      total={[
-        <span key="a">Lũy kế · {rows.length} máy</span>,
-        ...(khoan
-          ? [
-              <span key="v" />,
-              <Num key="s" color={p.accent} bold>
-                {fmt(mks, 0)}
-              </Num>,
-            ]
-          : [
-              <Num key="h" bold>
-                {fmt(hours, 1)}
-              </Num>,
-            ]),
-        <Num key="f" bold>
-          {fmt(fuel, 0)}
-        </Num>,
-      ]}
     />
   );
 }
