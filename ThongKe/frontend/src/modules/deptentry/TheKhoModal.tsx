@@ -10,9 +10,9 @@ import { parseClipboardGrid } from "./sheetLogic";
 import { LINE_KEYS, LINES, addDay, calcLines, cardProblems, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
 
 /**
- * BIỂU THẺ KHO THAN — Mẫu 01, dựng theo ẢNH THẺ GIẤY đang dùng ở CT STTT (2026-12-20, chủ dự án: "dựng lên cho tôi theo form ảnh tôi gửi";
- * trước đó theo file Excel Mẫu 25A-STTT-KT): phần chữ cố định của mẫu (công ty, Mẫu 01, thông tư 99/2025/TT-BTC, tiêu đề cột, dòng chữ cái A…I,
- * "Cộng cuối kỳ", chữ ký 5 chức danh) in sẵn; các ô thông tin đầu tờ (Đơn vị, Ngày lập, Tờ số, Chủng loại, Đơn vị tính, Kho than, Độ tro, Người
+ * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, dựng lại bố cục theo ẢNH THẺ GIẤY CT STTT (2026-12-20; chủ dự án chốt giữ chữ đầu mẫu + chữ ký theo file Excel Mẫu 25A-STTT-KT;
+ * trước đó theo file Excel Mẫu 25A-STTT-KT): phần chữ cố định của mẫu (công ty, Mẫu 25A-STTT-KT, thông tư 99/2025/TT-BTC, tiêu đề cột, dòng chữ cái A…I,
+ * "Cộng", chữ ký 4 chức danh, ghi chú) in sẵn; các ô thông tin đầu tờ (Đơn vị, Ngày lập, Tờ số, Chủng loại, Đơn vị tính, Kho than, Độ tro, Người
  * lập thẻ) gõ trực tiếp, có điền sẵn / gợi ý theo các tờ đã lập; {@link LINES} dòng nhập / xuất gõ thẳng (như tờ in 2 mặt), cột Tồn tự tính (gõ số
  * vào ô Tồn để đặt lại số tồn). Nút «Thêm ngày» điền sẵn 3 dòng của một ngày như thẻ giấy (Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ; chứng từ N- / X-).
  */
@@ -215,15 +215,17 @@ export function TheKhoModal({
             {/* đầu mẫu — chữ cố định theo file */}
             <div className="flex justify-between gap-4 text-[13px]">
               <div>
-                <div className="font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
-                <div className="mt-2 flex items-center gap-1">
+                <div className="text-center text-[11px] italic">(Ban hành kèm theo quy định số 11384/QĐ-TCS-KT ngày 29 tháng 12 năm 2021)</div>
+                <div className="mt-1 font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
+                <div className="mt-1 flex items-center gap-1">
                   <span className="font-bold">ĐƠN VỊ:</span>
-                  {field("donVi", "tk-donvi", "w-44")}
+                  {field("donVi", "tk-donvi", "w-64")}
                 </div>
               </div>
-              <div className="text-center text-[12px] italic" style={{ maxWidth: 290 }}>
-                <div className="not-italic text-right font-bold text-[14px]">Mẫu 01</div>
-                <div className="mt-1">(Ban hành theo thông tư số: 99/2025/TT-BTC ngày 27/10/2025 của Bộ Tài Chính)</div>
+              <div className="text-center text-[12px]">
+                <div className="font-bold">MẪU 25A-STTT-KT</div>
+                <div>( Ban hành theo thông tư số: 99/2025/TT-BTC</div>
+                <div>ngày 27/10/2025 của Bộ tài chính )</div>
               </div>
             </div>
 
@@ -320,7 +322,7 @@ export function TheKhoModal({
                   );
                 })}
                 <tr className="font-bold bg-gray-50 dark:bg-gray-900">
-                  <td className={`${cell} px-1 text-center`} colSpan={4}>CỘNG CUỐI KỲ:</td>
+                  <td className={`${cell} px-1 text-center`} colSpan={4}>CỘNG</td>
                   <td className={`${cell} px-1 text-right`}></td>
                   <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.nhap)}</td>
                   <td className={`${cell} px-1 text-right tabular-nums`}>{fmt(totals.xuat)}</td>
@@ -331,15 +333,16 @@ export function TheKhoModal({
             </table>
 
             {/* chữ ký — theo file */}
-            <div className="mt-4 grid grid-cols-5 text-center text-[13px]">
-              {[["PHÒNG KCS", "(Ký, ghi họ tên)"], ["PHÒNG KT", "(Ký, ghi họ tên)"], ["THỦ KHO", "(Ký, ghi họ tên)"], ["QUẢN ĐỐC CT. STTT", "(Ký, ghi họ tên)"], ["GIÁM ĐỐC", "(Ký tên, đóng dấu)"]].map(([t, sub]) => (
+            <div className="mt-4 grid grid-cols-4 text-center text-[13px]">
+              {["PHÒNG KCS", "PHÒNG KT", "THỦ KHO", "QUẢN ĐỐC CT.STTT"].map((t) => (
                 <div key={t}>
                   <div className="font-bold">{t}</div>
-                  <div className="italic text-[12px]">{sub}</div>
+                  <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
                   <div className="h-14" />
                 </div>
               ))}
             </div>
+            <div className="mt-2 text-[12px] italic">Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV</div>
           </div>
         </div>
 

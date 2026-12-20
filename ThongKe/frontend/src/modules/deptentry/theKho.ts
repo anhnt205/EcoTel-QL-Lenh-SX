@@ -1,7 +1,7 @@
 import { isoToDMY, parseDateLoose, parseNumber, type DeptEntry, type DeptPayload } from "./entryLogic";
 
 /**
- * THẺ KHO THAN — Mẫu 01 (Thông tư 99/2025/TT-BTC). 2026-12-20: chủ dự án gửi ảnh thẻ giấy đang dùng ở CT STTT, yêu cầu dựng biểu theo đúng form đó (trước đó theo file "Thẻ kho.xlsx" Mẫu 25A-STTT-KT).
+ * THẺ KHO THAN — Mẫu 25A-STTT-KT (file "Thẻ kho.xlsx", Thông tư 99/2025/TT-BTC). 2026-12-20: chủ dự án gửi ảnh thẻ giấy STTT để dựng lại bố cục (Tờ số riêng một dòng, 50 dòng, nút Thêm ngày) rồi chốt GIỮ phần chữ đầu mẫu + chữ ký theo file Excel.
  * Mỗi TỜ thẻ = một dòng đầu tờ (`hdr`: 1, mang các ô thông tin) + các dòng nhập / xuất (cùng khoá `card`), tối đa {@link LINES} dòng (thẻ giấy in 2 mặt, mỗi ngày 3 dòng: Nhập sau CB, Nhập bù ẩm nghiền, Xuất tiêu thụ → đủ 16 ngày + dòng tồn đầu kỳ). Máy chủ chỉ nhận mỗi bản ghi ≤ 60 ô chữ / số phẳng nên không gói cả tờ vào một bản ghi.
  */
 export const LINES = 50;

@@ -20,14 +20,16 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
       c.font = { name: "Times New Roman", size: o.size ?? 12, bold: o.bold, italic: o.italic };
       c.alignment = { horizontal: o.center ? "center" : "left", vertical: "middle", wrapText: false };
     };
+    ws.mergeCells("A1:I1");
+    set("A1", "(Ban hành kèm theo quy định số  11384/QĐ-TCS-KT ngày 29 tháng 12 năm 2021)", { italic: true, size: 11, center: true });
     set("A2", "CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV", { bold: true });
     ws.mergeCells("F2:I2");
-    set("F2", "Mẫu 01", { bold: true, center: true });
+    set("F2", "MẪU 25A-STTT-KT", { bold: true, center: true });
     set("A3", `ĐƠN VỊ: ${h.donVi}`, { bold: true });
     ws.mergeCells("F3:I3");
-    set("F3", "(Ban hành theo thông tư số: 99/2025/TT-BTC", { center: true, italic: true, size: 11 });
+    set("F3", "( Ban hành theo thông tư số: 99/2025/TT-BTC", { center: true, size: 11 });
     ws.mergeCells("F4:I4");
-    set("F4", "ngày 27/10/2025 của Bộ Tài Chính)", { center: true, italic: true, size: 11 });
+    set("F4", "ngày 27/10/2025 của Bộ tài chính )", { center: true, size: 11 });
     ws.mergeCells("A6:I6");
     set("A6", "THẺ KHO THAN", { bold: true, size: 20, center: true });
     ws.getRow(6).height = 30;
@@ -104,7 +106,7 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
     }
     const sum = first + LINES;
     ws.mergeCells(`A${sum}:E${sum}`);
-    set(`A${sum}`, "CỘNG CUỐI KỲ:", { bold: true, center: true });
+    set(`A${sum}`, "CỘNG", { bold: true, center: true });
     [[6, totals.nhap], [7, totals.xuat], [8, totals.tonCuoi]].forEach(([c, v]) => {
       const cell = ws.getCell(sum, c as number);
       cell.value = v as number | null;
@@ -115,10 +117,11 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
     for (let c = 1; c <= 9; c++) ws.getCell(sum, c).border = border;
     // chữ ký + ghi chú
     const sig = sum + 2;
-    [["A", "PHÒNG KCS", "(Ký, ghi họ tên)"], ["C", "PHÒNG KT", "(Ký, ghi họ tên)"], ["E", "THỦ KHO", "(Ký, ghi họ tên)"], ["G", "QUẢN ĐỐC CT. STTT", "(Ký, ghi họ tên)"], ["I", "GIÁM ĐỐC", "(Ký tên, đóng dấu)"]].forEach(([c, t, sub]) => {
+    [["A", "PHÒNG KCS"], ["D", "PHÒNG KT"], ["E", "THỦ KHO"], ["G", "QUẢN ĐỐC CT.STTT"]].forEach(([c, t]) => {
       set(`${c}${sig}`, t, { bold: true });
-      set(`${c}${sig + 1}`, sub, { italic: true, size: 11 });
+      set(`${c}${sig + 1}`, "( Ký, ghi họ tên)", { italic: true, size: 11 });
     });
+    set(`A${sig + 5}`, "Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV", { italic: true, size: 11 });
   }
   await saveWorkbook(wb, fileName);
 }

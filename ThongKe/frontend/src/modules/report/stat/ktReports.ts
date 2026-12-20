@@ -97,7 +97,7 @@ export const KT_REPORTS: StatReport[] = [
     missing: "Số giờ xúc tương (cột ghi chú) chưa có trường riêng.",
   }),
   r3(9, "8", {
-    name: "Biểu 8 — Thẻ kho than (Mẫu 01)", route: "CT STTT, thủ kho → Phòng Kế toán", freq: "Khi phát sinh, tháng",
+    name: "Biểu 8 — Thẻ kho than (Mẫu 25A-STTT-KT)", route: "CT STTT, thủ kho → Phòng Kế toán", freq: "Khi phát sinh, tháng",
     content: "Từng chủng loại than theo kho: ngày nhập / xuất, số hiệu chứng từ, diễn giải, số lượng nhập, xuất, tồn",
     forms: [{ kind: "embed", label: "Thẻ kho than", embed: "theKho" }],
     source: "Nhập liệu Thẻ kho than của Thống kê (cùng màn Nhập liệu › Thẻ kho, có tải Excel theo mẫu).",

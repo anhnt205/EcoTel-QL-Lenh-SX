@@ -14,7 +14,7 @@ import { exportTheKho } from "./theKhoExcel";
 import { blankCard, cardRowOf, loadCard, type Card, type CardRow } from "./theKho";
 
 /**
- * Trang THẺ KHO THAN (Mẫu 01; 2026-12-17, dựng lại theo thẻ giấy 2026-12-20): danh sách các tờ thẻ theo Năm (mỗi tờ = một dòng đầu tờ `hdr`), tick → Chỉnh sửa / Xóa /
+ * Trang THẺ KHO THAN (Mẫu 25A-STTT-KT; 2026-12-17, bố cục dựng lại theo thẻ giấy 2026-12-20): danh sách các tờ thẻ theo Năm (mỗi tờ = một dòng đầu tờ `hdr`), tick → Chỉnh sửa / Xóa /
  * Tải xuống Excel, bấm mắt (hoặc Thêm mới / Chỉnh sửa) mở BIỂU gõ thẳng như file (TheKhoModal). Dòng nhập / xuất của tờ lấy theo mã tờ khi mở.
  */
 const HDR = { hdr: ["1"] };
