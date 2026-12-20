@@ -47,15 +47,28 @@ public class AreaApplicationReportService {
             coefficients = coefficientRepository.findByReportPeriodIdInAndKind(periodIds, SurveyCoefficient.Kind.AP_TDIA);
         }
 
-        // Gộp theo khoá — mỗi khoá có tối đa ba "ô" (Đất CN / Đất SX / Than),
-        // mỗi ô có thể lặp lại qua nhiều kỳ trong tháng nên cộng dồn Tổng.
-        Map<String, Bucket> byKey = new LinkedHashMap<>();
-        for (SurveyCoefficient c : coefficients) {
-            Bucket b = byKey.computeIfAbsent(c.getSeamGroupExcavatorKey(), k -> new Bucket());
-            b.add(c);
-        }
+        // 2026-12-21 (chủ dự án: "bảng Áp TĐ là tổng hợp khoá của 2 bảng STD kia"): các DÒNG của bảng là khoá của hai bảng STD
+        // (Đất CN, Đất SX/Than SX) hiệu lực trong tháng; Máy xúc lấy từ STD; Tổng m3/tấn/tkm cộng từ các chuyến đã tính vào khoá đó.
+        // Khoá chỉ có chuyến mà chưa khai STD thì không có dòng ở đây (báo thiếu STD ở thông báo tính sản lượng).
+        java.time.LocalDate monthStart = java.time.LocalDate.of(year, month, 1);
+        java.time.LocalDate monthEnd = monthStart.withDayOfMonth(monthStart.lengthOfMonth());
+        List<SurveyStandard> standards = surveyStandardRepository
+                .findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(monthEnd, monthStart);
 
-        Map<String, String> excavatorByKey = resolveExcavators(byKey.keySet());
+        Map<String, Bucket> byKey = new LinkedHashMap<>();
+        Map<String, String> excavatorByKey = new HashMap<>();
+        for (SurveyStandard s : standards) {
+            String k = s.getSeamGroupExcavatorKey();
+            if (k == null || k.isBlank()) continue;
+            Bucket b = byKey.computeIfAbsent(k, x -> new Bucket());
+            b.addStandard(s);
+            if (s.getExcavator() != null && !s.getExcavator().isBlank()) excavatorByKey.putIfAbsent(k, s.getExcavator());
+        }
+        // Tổng của từng khoá cộng từ kết quả tính (khoá của chuyến đã quy về khoá STD lúc tính — xem ProductionCalculationService)
+        for (SurveyCoefficient c : coefficients) {
+            Bucket b = byKey.get(c.getSeamGroupExcavatorKey());
+            if (b != null) b.add(c);
+        }
 
         List<AreaApplicationRowResponse> rows = new ArrayList<>();
         for (Map.Entry<String, Bucket> e : byKey.entrySet()) {
@@ -72,19 +85,6 @@ public class AreaApplicationReportService {
         return rows;
     }
 
-    /** Tra "Máy xúc" theo khoá — bất kỳ danh mục STD nào (Đất CN hay Đất SX/Than SX) có khoá đó. */
-    private Map<String, String> resolveExcavators(Collection<String> keys) {
-        List<SurveyStandard> found = surveyStandardRepository.findBySeamGroupExcavatorKeyIn(
-                new ArrayList<>(keys));
-        Map<String, String> out = new HashMap<>();
-        for (SurveyStandard s : found) {
-            if (s.getExcavator() != null && !s.getExcavator().isBlank()) {
-                out.putIfAbsent(s.getSeamGroupExcavatorKey(), s.getExcavator());
-            }
-        }
-        return out;
-    }
-
     /** Cộng dồn ba khối (CN/SX/Than) của một khoá qua các kỳ trong tháng. */
     private static class Bucket {
         BigDecimal cnM3 = BigDecimal.ZERO, cnTon = BigDecimal.ZERO, cnTkm = BigDecimal.ZERO;
@@ -94,6 +94,28 @@ public class AreaApplicationReportService {
         BigDecimal cnSurveyM3, cnSurveyTon, cnSurveyTkm;
         BigDecimal sxSurveyM3, sxSurveyTon, sxSurveyTkm;
         BigDecimal coalSurveyM3, coalSurveyTon, coalSurveyTkm;
+
+        /** Số trắc địa khai ở STD — để dòng có hiện số trắc địa kể cả khi chưa có chuyến nào. */
+        void addStandard(SurveyStandard s) {
+            if (s.getCatalogType() == SurveyStandard.CatalogType.DAT_CN) {
+                if (cnSurveyM3 == null) {
+                    cnSurveyM3 = s.getEarthM3();
+                    cnSurveyTon = s.getEarthTon();
+                    cnSurveyTkm = s.getEarthTkm();
+                }
+            } else {
+                if (sxSurveyM3 == null) {
+                    sxSurveyM3 = s.getEarthM3();
+                    sxSurveyTon = s.getEarthTon();
+                    sxSurveyTkm = s.getEarthTkm();
+                }
+                if (coalSurveyM3 == null) {
+                    coalSurveyM3 = s.getCoalM3();
+                    coalSurveyTon = s.getCoalTon();
+                    coalSurveyTkm = s.getCoalTkm();
+                }
+            }
+        }
 
         void add(SurveyCoefficient c) {
             String product = ProductionKeys.canonicalProduct(c.getAcceptanceProduct());

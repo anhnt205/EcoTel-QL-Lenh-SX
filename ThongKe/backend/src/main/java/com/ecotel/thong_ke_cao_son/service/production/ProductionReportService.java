@@ -200,7 +200,7 @@ public class ProductionReportService {
                         ? String.valueOf(trip.getReceivingFloorGroup()) : null)
                 // Cùng hàm dựng khoá ở TripBaseCalculator.buildKey — không suy diễn quy tắc thứ hai.
                 .mudMark(trip != null && trip.getCargoType() != null
-                        ? emptyToNull(SeamGroupExcavatorKeys.mudMark(trip.getCargoType().getName())) : null)
+                        ? emptyToNull(SeamGroupExcavatorKeys.mudMark(trip.getCargoType().getCode(), trip.getCargoType().getName())) : null)
                 .seamGroupExcavatorKey(r.getSeamGroupExcavatorKey())
                 .acceptanceProduct(r.getAcceptanceProduct())
                 .totalM3(r.getTotalM3())

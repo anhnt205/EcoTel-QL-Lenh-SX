@@ -428,12 +428,13 @@ public class TripBaseCalculator {
                 trip.getUnloadingPoint() != null ? trip.getUnloadingPoint().getName() : null,
                 cargoType.getCargoGroup() != null ? cargoType.getCargoGroup().getName() : null,
                 density,
+                cargoType.getCode(),
                 cargoType.getName());
 
         // Ký hiệu bùn (cột BW) là THÀNH PHẦN của khoá, không phải hậu tố —
         // bảng tính nối nó ngay sau Máy xúc. Trước đây truyền null nên chuyến
         // chở bùn sinh ra khoá thiếu "_Bun" và không khớp dòng STD.
-        String mudMark = SeamGroupExcavatorKeys.mudMark(cargoType.getName());
+        String mudMark = SeamGroupExcavatorKeys.mudMark(cargoType.getCode(), cargoType.getName());
 
         return SeamGroupExcavatorKeys.compose(seamGroup, benchGroup, excavator, mudMark, area, suffixes);
     }

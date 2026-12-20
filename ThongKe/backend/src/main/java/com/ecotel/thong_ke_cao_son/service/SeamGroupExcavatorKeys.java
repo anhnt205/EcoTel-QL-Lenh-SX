@@ -116,6 +116,30 @@ public final class SeamGroupExcavatorKeys {
      *   Chủng loại hàng = Dthai         → _dthai
      * </pre>
      */
+    /**
+     * 2026-12-21 (chủ dự án: "thể trọng có rồi đây"): danh mục Chủng loại hàng nay để MÃ = tên cột K của bảng tính ("D.UOT", "Dthai.")
+     * còn TÊN là mô tả tiếng Việt ("ĐẤT ƯỚT") — khoá chỉ dùng tên thì mất "_D.uot"/"_Bun"/"_dthai" và không khớp STD. Nhận cả mã lẫn tên.
+     */
+    public static List<String> deriveSuffixes(String unloadingPoint, String cargoGroup,
+                                              BigDecimal density, String cargoCode, String cargoName) {
+        List<String> out = deriveSuffixes(unloadingPoint, cargoGroup, density, cargoName);
+        if (!out.contains(SUFFIX_DTHAI) && isDthai(cargoCode)) out.add(SUFFIX_DTHAI);
+        return out;
+    }
+
+    /** "Dthai" hoặc "Dthai." (dấu chấm cuối không tính); "Dthai.CN", "Dthai.PA"… là chủng loại khác. */
+    private static boolean isDthai(String cargo) {
+        String t = trim(cargo);
+        while (t.endsWith(".")) t = t.substring(0, t.length() - 1);
+        return t.equalsIgnoreCase("Dthai");
+    }
+
+    /** Ký hiệu bùn theo MÃ chủng loại trước, không ra thì theo TÊN (xem {@link #deriveSuffixes(String, String, BigDecimal, String, String)}). */
+    public static String mudMark(String cargoCode, String cargoName) {
+        String byCode = mudMark(cargoCode);
+        return byCode.isEmpty() ? mudMark(cargoName) : byCode;
+    }
+
     public static List<String> deriveSuffixes(String unloadingPoint, String cargoGroup,
                                               BigDecimal density, String cargoType) {
         List<String> out = new ArrayList<>();
@@ -138,7 +162,7 @@ public final class SeamGroupExcavatorKeys {
             }
         }
 
-        if (equalsLoose(cargoType, "Dthai")) {
+        if (isDthai(cargoType)) {
             out.add(SUFFIX_DTHAI);
         }
         return out;

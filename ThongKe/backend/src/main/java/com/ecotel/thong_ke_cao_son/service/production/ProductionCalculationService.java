@@ -329,6 +329,7 @@ public class ProductionCalculationService {
         java.util.Set<TransportReportTrip> provisionalTrips = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (TripBaseResult r : provisionalBase) provisionalTrips.add(r.getTrip());
         base.addAll(provisionalBase);
+        canonicalizeKeys(base, scope.from());
 
         // ── RÀO CHẮN 1: gộp theo (khoá, SPNT) → AP Tdia ─────────────────────
         Map<GroupKey, List<TripBaseResult>> groups = new LinkedHashMap<>();
@@ -763,8 +764,7 @@ public class ProductionCalculationService {
             // sản phẩm khác thì 0 là giá trị ĐÚNG, không phải thiếu khai báo.
             return BigDecimal.ZERO;
         }
-        Optional<SurveyStandard> std = surveyStandardRepository.findEffective(
-                standardTypeOf(product), r.getSeamGroupExcavatorKey(), r.getProductionDate());
+        Optional<SurveyStandard> std = effectiveStandard(standardTypeOf(product), r.getSeamGroupExcavatorKey(), r.getProductionDate());
         if (std.isEmpty()) {
             // Đây MỚI là tra trượt thật (QĐ-04) — trước 2026-09-07 hàm này
             // âm thầm trả 0 mà không hề báo, im lặng hơn cả hai chỗ kia cùng
@@ -833,7 +833,38 @@ public class ProductionCalculationService {
         SurveyStandard.CatalogType type = standardTypeOf(key.product());
         // Tra theo ngày ĐẦU phạm vi (kỳ hoặc tháng): nằm gọn trong một tháng nên
         // khoảng hiệu lực của STD không đổi giữa chừng.
-        return surveyStandardRepository.findEffective(type, key.key(), fromDate);
+        return effectiveStandard(type, key.key(), fromDate);
+    }
+
+    /**
+     * 2026-12-21 (chủ dự án: "bảng Áp TĐ là tổng hợp khoá của 2 bảng STD"): chuyến có khoá khớp một dòng STD (kể cả khi khác dấu chấm cuối
+     * đoạn, vd "…_P19._CS" với "…_P19_CS") thì quy về ĐÚNG khoá của dòng STD đó — để mọi chuyến cùng một dòng STD gộp một nhóm, HSTĐ = số
+     * trắc địa ÷ tổng của cả dòng STD, và bảng Áp trắc địa hiện đúng khoá STD.
+     */
+    private void canonicalizeKeys(List<TripBaseResult> base, java.time.LocalDate from) {
+        Map<String, String> cache = new HashMap<>();
+        for (int i = 0; i < base.size(); i++) {
+            TripBaseResult r = base.get(i);
+            String key = r.getSeamGroupExcavatorKey();
+            if (key == null || key.isBlank()) continue;
+            SurveyStandard.CatalogType type = standardTypeOf(r.getAcceptanceProduct());
+            String canonical = cache.computeIfAbsent(type + "|" + key,
+                    x -> effectiveStandard(type, key, from).map(SurveyStandard::getSeamGroupExcavatorKey).orElse(key));
+            if (!canonical.equals(key)) base.set(i, r.toBuilder().seamGroupExcavatorKey(canonical).build());
+        }
+    }
+
+    /** Tra đúng khoá trước; không ra thì tra bỏ qua dấu chấm cuối đoạn ("P19." = "P19"). */
+    private Optional<SurveyStandard> effectiveStandard(SurveyStandard.CatalogType type, String key, java.time.LocalDate date) {
+        Optional<SurveyStandard> exact = surveyStandardRepository.findEffective(type, key, date);
+        if (exact.isPresent() || key == null || date == null) return exact;
+        List<SurveyStandard> loose = surveyStandardRepository.findBySeamGroupExcavatorKeyIn(
+                new ArrayList<>(SurveyStandardRepository.keyVariants(key)));
+        if (loose == null) return Optional.empty();
+        return loose.stream()
+                .filter(s -> s.getCatalogType() == type
+                        && !s.getEffectiveFrom().isAfter(date) && !s.getEffectiveTo().isBefore(date))
+                .min(java.util.Comparator.comparing(SurveyStandard::getId));
     }
 
     private static SurveyStandard.CatalogType standardTypeOf(String product) {

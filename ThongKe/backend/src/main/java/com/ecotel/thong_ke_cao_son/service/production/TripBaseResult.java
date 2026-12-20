@@ -16,7 +16,7 @@ import java.time.LocalDate;
  * {@code docs/RA_SOAT_CHUAN_HOA_DANH_MUC.md} mục 4.
  */
 @Getter
-@Builder
+@Builder(toBuilder = true)
 public class TripBaseResult {
 
     private final TransportReportTrip trip;

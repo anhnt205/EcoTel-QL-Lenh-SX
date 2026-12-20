@@ -62,6 +62,33 @@ public interface SurveyStandardRepository extends JpaRepository<SurveyStandard, 
         """)
     List<String> findDistinctKeys();
 
+    /** STD hiệu lực trong một tháng (hiệu lực giao với [monthStart, monthEnd]) — các dòng của báo cáo Áp Trắc Địa. */
+    List<SurveyStandard> findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(LocalDate monthEnd, LocalDate monthStart);
+
     /** Tra "Máy xúc" hiển thị theo khoá — dùng cho báo cáo Áp Trắc Địa. */
     List<SurveyStandard> findBySeamGroupExcavatorKeyIn(List<String> keys);
+
+    /**
+     * Mọi dạng của khoá khi dấu chấm cuối đoạn có / không (2026-12-21, chủ dự án: "thể trọng có rồi đây"): chuyến Vận tải ghi máy xúc
+     * "P19." nên khoá là "11._-180_P19._CS", còn STD khai "11._-180_P19_CS" — không khớp thì HSTĐ, Thể trọng của cả khoá để trống.
+     * Dùng với {@link #findBySeamGroupExcavatorKeyIn} khi tra đúng khoá không ra. Khoá quá nhiều đoạn thì chỉ trả chính nó.
+     */
+    static java.util.Set<String> keyVariants(String key) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        if (key == null) return out;
+        String[] parts = key.replace("._", "_").split("_", -1);
+        if (parts.length > 12) {
+            out.add(key);
+            return out;
+        }
+        for (int mask = 0; mask < (1 << (parts.length - 1)); mask++) {
+            StringBuilder sb = new StringBuilder(parts[0]);
+            for (int i = 1; i < parts.length; i++) {
+                if ((mask & (1 << (i - 1))) != 0) sb.append('.');
+                sb.append('_').append(parts[i]);
+            }
+            out.add(sb.toString());
+        }
+        return out;
+    }
 }
