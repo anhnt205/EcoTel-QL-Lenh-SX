@@ -17,6 +17,8 @@ public interface ReceivingPointRepository extends JpaRepository<ReceivingPoint, 
 
     Optional<ReceivingPoint> findByCode(String code);
 
+    java.util.List<ReceivingPoint> findAllByCodeIgnoreCase(String code);
+
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<ReceivingPoint> findByName(String name);
 

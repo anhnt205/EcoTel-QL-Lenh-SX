@@ -15,6 +15,8 @@ public interface ExcavationAreaRepository extends JpaRepository<ExcavationArea, 
 
     Optional<ExcavationArea> findByCode(String code);
 
+    java.util.List<ExcavationArea> findAllByCodeIgnoreCase(String code);
+
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<ExcavationArea> findByName(String name);
 

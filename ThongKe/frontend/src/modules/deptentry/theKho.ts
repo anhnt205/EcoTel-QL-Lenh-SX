@@ -325,6 +325,17 @@ export function pasteGrid(lines: Line[], row: number, col: number, grid: string[
       out[i][k] = v === "-" ? "" : v;
     });
   });
+  // Tồn dán từ Excel là kết quả công thức: trùng số tự tính thì bỏ (không coi là «gõ tay đặt lại»), chỉ giữ số khác tự tính (vd. tồn đầu kỳ)
+  if (LINE_KEYS.indexOf("ton") >= col && LINE_KEYS.indexOf("ton") < col + (data[0]?.length ?? 0)) {
+    for (let dr = 0; dr < data.length; dr++) {
+      const i = row + dr;
+      if (i >= LINES || !out[i].ton.trim()) continue;
+      const typed = parseNumber(out[i].ton);
+      if (typed === null) continue;
+      const auto = calcLines(out.map((l, j) => (j === i ? { ...l, ton: "" } : l)))[i].ton;
+      if (auto !== null && Math.abs(auto - typed) < 0.0005) out[i].ton = "";
+    }
+  }
   return { lines: out, count };
 }
 

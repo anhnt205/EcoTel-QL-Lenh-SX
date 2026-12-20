@@ -62,6 +62,7 @@ public class TransportReportExcelImporter {
         // dòng phiếu không có chuyến (file tải xuống vẫn ghi) thì bỏ qua
         List<Line> lines = sheet.lines().stream()
                 .filter(l -> !l.blank(TRIP_CODE, "Khu vực xúc", "Máy xúc", "Nơi nhận tải", "Nơi dỡ tải", "Loại hàng", "Số chuyến"))
+                .map(TransportReportExcelImporter::rodaInLiftColumn)
                 .toList();
         List<Line> coded = lines.stream().filter(l -> !l.blank(TRIP_CODE)).toList();
         sheet.assertCodesFromDownload("VT", coded);
@@ -186,7 +187,7 @@ public class TransportReportExcelImporter {
         }
         Long newVehicle = null;
         if (!line.get("Số xe").equals(report.getVehicle().getCode())) {
-            Long id = found(deviceRepository.findByCode(line.get("Số xe")), "Số xe", line.get("Số xe")).getId();
+            Long id = found(CatalogLookup.byCode(line.get("Số xe"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Số xe", line.get("Số xe")).getId();
             if (!id.equals(report.getVehicle().getId())) newVehicle = id;
         }
         Long newEmployee = null;
@@ -229,7 +230,7 @@ public class TransportReportExcelImporter {
                 TransportReportExcelExporter.codeOr(trip.getExcavationArea().getCode(), trip.getExcavationArea().getName()),
                 t.getExcavationAreaId(), this::areaId));
         t.setExcavatorDeviceId(keep(sheet, line, "Máy xúc", trip.getExcavator() == null ? null : trip.getExcavator().getCode(), t.getExcavatorDeviceId(),
-                v -> found(deviceRepository.findByCode(v), "Máy xúc", v).getId()));
+                v -> found(CatalogLookup.byCode(v, deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Máy xúc", v).getId()));
         t.setLoadingPointId(keep(sheet, line, "Nơi nhận tải",
                 trip.getLoadingPoint() == null ? "" : TransportReportExcelExporter.codeOr(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()),
                 t.getLoadingPointId(), this::loadingPointId));
@@ -303,7 +304,7 @@ public class TransportReportExcelImporter {
         // 2026-12-20: Số thẻ lương không bắt buộc — ô trống = phiếu chưa gán thẻ lương
         User employee = first.get("Số thẻ lương").isEmpty() ? null
                 : found(userRepository.findBySalaryCode(first.get("Số thẻ lương")), "Số thẻ lương", first.get("Số thẻ lương"));
-        Device vehicle = found(deviceRepository.findByCode(first.get("Số xe")), "Số xe", first.get("Số xe"));
+        Device vehicle = found(CatalogLookup.byCode(first.get("Số xe"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Số xe", first.get("Số xe"));
 
         Optional<TransportReport> current = employee == null
                 ? transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(reportDate, shift.getId(), vehicle.getId())
@@ -353,7 +354,7 @@ public class TransportReportExcelImporter {
         t.setRainyDay("x".equalsIgnoreCase(line.get("Ngày mưa")));
         t.setSupplementaryVehicle("x".equalsIgnoreCase(line.get("Xe bổ túc")));
         t.setExcavationAreaId(areaId(line.get("Khu vực xúc")));
-        t.setExcavatorDeviceId(line.get("Máy xúc").isEmpty() ? null : found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId());
+        t.setExcavatorDeviceId(line.get("Máy xúc").isEmpty() ? null : found(CatalogLookup.byCode(line.get("Máy xúc"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Máy xúc", line.get("Máy xúc")).getId());
         t.setLoadingPointId(line.get("Nơi nhận tải").isEmpty() ? null : loadingPointId(line.get("Nơi nhận tải"))); // không bắt buộc (2026-12-18)
         t.setUnloadingPointId(unloadingPointId(line.get("Nơi dỡ tải")));
         t.setCargoTypeId(cargoId(line.get("Loại hàng")));
@@ -378,23 +379,33 @@ public class TransportReportExcelImporter {
 
     private Long areaId(String v) {
         if (v == null || v.isBlank()) v = com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS; // để trống → Cao Sơn (2026-12-18)
-        return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByCodeIgnoreCase, excavationAreaRepository::findAllByName),
                 "Khu vực xúc", v).getId();
     }
 
     private Long loadingPointId(String v) {
-        return found(CatalogLookup.byCodeThenName(v, receivingPointRepository::findByCode, receivingPointRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, receivingPointRepository::findByCode, receivingPointRepository::findAllByCodeIgnoreCase, receivingPointRepository::findAllByName),
                 "Nơi nhận tải", v).getId();
     }
 
     private Long unloadingPointId(String v) {
-        return found(CatalogLookup.byCodeThenName(v, unloadingPointRepository::findByCode, unloadingPointRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, unloadingPointRepository::findByCode, unloadingPointRepository::findAllByCodeIgnoreCase, unloadingPointRepository::findAllByName),
                 "Nơi dỡ tải", v).getId();
     }
 
     private Long cargoId(String v) {
-        return found(CatalogLookup.byCodeThenName(v, cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, cargoTypeRepository::findByCode, cargoTypeRepository::findAllByCodeIgnoreCase, cargoTypeRepository::findAllByName),
                 "Loại hàng", v).getId();
+    }
+
+    /**
+     * 2026-12-20 (chủ dự án: "roda là cột roda chứ nâng tải bình quân nào?"): file có chữ «Roda» gõ nhầm vào cột «Nâng tải bình quân»
+     * (cột số) → hiểu là Mức tải = Roda(2/3T) và để trống nâng tải bình quân. Chữ «Roda» ở đây thắng ô Mức tải cùng dòng (vd «Đủ tải»).
+     */
+    static Line rodaInLiftColumn(Line l) {
+        String lift = l.get("Nâng tải bình quân").strip();
+        if (lift.isEmpty() || !lift.regionMatches(true, 0, "Roda", 0, 4)) return l;
+        return l.with("Nâng tải bình quân", "").with("Mức tải", "Roda(2/3T)");
     }
 
     private static Short vehicleShift(String v) {

@@ -205,3 +205,18 @@ describe("Thẻ kho — tồn chỉ hiện cuối ngày", () => {
     expect(tonHidden(lines).some(Boolean)).toBe(false);
   });
 });
+
+describe("Thẻ kho — dán Tồn từ Excel", () => {
+  it("số tồn dán trùng số tự tính thì bỏ, số tồn đầu kỳ và số khác tự tính thì giữ", () => {
+    const base = Array.from({ length: LINES }, () => emptyLine());
+    const grid = [
+      ["", "", "", "Số tồn đầu kỳ", "", "", "100", ""],
+      ["Ngày 01", "", "", "Nhập CB", "", "", "100", ""],
+      ["", "", "", "Xuất tiêu thụ", "", "10", "90", ""],
+      ["Ngày 02", "", "", "Nhập CB", "", "", "90", ""],
+      ["", "", "", "Xuất tiêu thụ", "", "5", "80", ""], // lệch số tự tính (85) → giữ như số gõ tay
+    ];
+    const { lines } = pasteGrid(base, 0, 0, grid);
+    expect(lines.map((l) => l.ton).slice(0, 5)).toEqual(["100", "", "", "", "80"]);
+  });
+});

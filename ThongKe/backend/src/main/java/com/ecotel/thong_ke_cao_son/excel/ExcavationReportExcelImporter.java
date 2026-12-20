@@ -179,7 +179,7 @@ public class ExcavationReportExcelImporter {
         }
         Long newExcavator = null;
         if (!line.get("Máy xúc").equals(report.getExcavatorDevice().getCode())) {
-            Long id = found(deviceRepository.findByCode(line.get("Máy xúc")), "Máy xúc", line.get("Máy xúc")).getId();
+            Long id = found(CatalogLookup.byCode(line.get("Máy xúc"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Máy xúc", line.get("Máy xúc")).getId();
             if (!id.equals(report.getExcavatorDevice().getId())) newExcavator = id;
         }
         Long newEmployee = null;
@@ -227,7 +227,7 @@ public class ExcavationReportExcelImporter {
 
     private void apply(ExcelImportSupport.Sheet0 sheet, Line line, ExcavationReportTrip trip, ExcavationReportTripRequest t) {
         t.setVehicleId(keep(sheet, line, "Số xe", trip.getVehicle().getCode(), t.getVehicleId(),
-                v -> found(deviceRepository.findByCode(v), "Số xe", v).getId()));
+                v -> found(CatalogLookup.byCode(v, deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Số xe", v).getId()));
         t.setTripCount(keep(sheet, line, "Số chuyến", t.getTripCount() == null ? "" : String.valueOf(t.getTripCount()),
                 t.getTripCount(), v -> integer("Số chuyến", v)));
         String cargoLabel = TransportReportExcelExporter.codeOr(trip.getCargoType().getCode(), trip.getCargoType().getName());
@@ -282,7 +282,7 @@ public class ExcavationReportExcelImporter {
         Line first = group.get(0);
         LocalDate reportDate = date(first.get("Thời gian"));
         Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
-        Device excavator = found(deviceRepository.findByCode(first.get("Máy xúc")), "Máy xúc", first.get("Máy xúc"));
+        Device excavator = found(CatalogLookup.byCode(first.get("Máy xúc"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Máy xúc", first.get("Máy xúc"));
         String salary = first.get("Số thẻ lương");
         User employee = salary.isEmpty() ? null : found(userRepository.findBySalaryCode(salary), "Số thẻ lương", salary);
         String floor = floorKey(first.get("Tầng xúc"));
@@ -346,7 +346,7 @@ public class ExcavationReportExcelImporter {
 
     private ExcavationReportTripRequest tripOf(Line line) {
         ExcavationReportTripRequest t = new ExcavationReportTripRequest();
-        t.setVehicleId(found(deviceRepository.findByCode(line.get("Số xe")), "Số xe", line.get("Số xe")).getId());
+        t.setVehicleId(found(CatalogLookup.byCode(line.get("Số xe"), deviceRepository::findByCode, deviceRepository::findAllByCodeIgnoreCase), "Số xe", line.get("Số xe")).getId());
         Integer trips = integer("Số chuyến", line.get("Số chuyến"));
         if (trips == null || trips < 1) throw new IllegalArgumentException("Số chuyến phải từ 1 trở lên");
         t.setTripCount(trips);
@@ -366,7 +366,7 @@ public class ExcavationReportExcelImporter {
     }
 
     private CargoType cargoOf(String v) {
-        return found(CatalogLookup.byCodeThenName(v, cargoTypeRepository::findByCode, cargoTypeRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, cargoTypeRepository::findByCode, cargoTypeRepository::findAllByCodeIgnoreCase, cargoTypeRepository::findAllByName),
                 "Loại hàng", v);
     }
 
@@ -378,12 +378,12 @@ public class ExcavationReportExcelImporter {
 
     private Long areaId(String v) {
         if (v == null || v.isBlank()) v = com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS; // để trống → Cao Sơn (2026-12-18)
-        return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, excavationAreaRepository::findByCode, excavationAreaRepository::findAllByCodeIgnoreCase, excavationAreaRepository::findAllByName),
                 "Khu vực xúc", v).getId();
     }
 
     private Long receivingPointId(String v) {
-        return found(CatalogLookup.byCodeThenName(v, receivingPointRepository::findByCode, receivingPointRepository::findAllByName),
+        return found(CatalogLookup.byCodeThenName(v, receivingPointRepository::findByCode, receivingPointRepository::findAllByCodeIgnoreCase, receivingPointRepository::findAllByName),
                 "Nơi nhận tải", v).getId();
     }
 

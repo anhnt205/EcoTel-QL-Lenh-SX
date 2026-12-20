@@ -31,6 +31,8 @@ public interface CargoTypeRepository extends JpaRepository<CargoType, Long> {
 
     Optional<CargoType> findByCode(String code);
 
+    java.util.List<CargoType> findAllByCodeIgnoreCase(String code);
+
     boolean existsByCodeAndIdNot(String code, Long id);
 
 }

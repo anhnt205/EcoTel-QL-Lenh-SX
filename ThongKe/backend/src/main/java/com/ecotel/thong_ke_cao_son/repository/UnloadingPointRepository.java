@@ -16,6 +16,8 @@ public interface UnloadingPointRepository extends JpaRepository<UnloadingPoint, 
 
     Optional<UnloadingPoint> findByCode(String code);
 
+    java.util.List<UnloadingPoint> findAllByCodeIgnoreCase(String code);
+
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<UnloadingPoint> findByName(String name);
 

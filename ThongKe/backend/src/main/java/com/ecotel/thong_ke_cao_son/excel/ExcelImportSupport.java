@@ -102,6 +102,13 @@ public final class ExcelImportSupport {
             return number;
         }
 
+        /** Bản sao đổi một ô (cột theo tên) — dùng để sửa lỗi gõ nhầm cột trước khi xử lý. */
+        public Line with(String header, String value) {
+            Map<String, String> copy = new java.util.HashMap<>(values);
+            copy.put(key(header), value);
+            return new Line(number, copy);
+        }
+
         public String get(String header) {
             return values.getOrDefault(key(header), "");
         }

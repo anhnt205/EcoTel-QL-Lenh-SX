@@ -18,6 +18,9 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     Optional<Device> findByCode(String code);
 
+    /** Nạp Excel: mã gõ khác hoa/thường (s4822 ↔ S4822) vẫn nhận ra */
+    java.util.List<Device> findAllByCodeIgnoreCase(String code);
+
     Optional<Device> findByExternalTaiSanId(String externalTaiSanId);
 
     boolean existsByCode(String code);
