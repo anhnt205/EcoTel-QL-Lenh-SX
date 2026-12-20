@@ -15,7 +15,9 @@ public interface ExcavationAreaRepository extends JpaRepository<ExcavationArea, 
 
     Optional<ExcavationArea> findByCode(String code);
 
-    java.util.List<ExcavationArea> findAllByCodeIgnoreCase(String code);
+    /** Nạp Excel: không phân biệt hoa/thường và coi «Ð» (U+00D0, hay gặp khi gõ/dán) như «Đ» (U+0110). */
+    @org.springframework.data.jpa.repository.Query("select x from ExcavationArea x where lower(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ')) = lower(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'))")
+    java.util.List<ExcavationArea> findAllByCodeIgnoreCase(@org.springframework.data.repository.query.Param("code") String code);
 
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<ExcavationArea> findByName(String name);

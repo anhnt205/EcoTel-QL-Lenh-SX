@@ -17,7 +17,9 @@ public interface ReceivingPointRepository extends JpaRepository<ReceivingPoint, 
 
     Optional<ReceivingPoint> findByCode(String code);
 
-    java.util.List<ReceivingPoint> findAllByCodeIgnoreCase(String code);
+    /** Nạp Excel: không phân biệt hoa/thường và coi «Ð» (U+00D0, hay gặp khi gõ/dán) như «Đ» (U+0110). */
+    @org.springframework.data.jpa.repository.Query("select x from ReceivingPoint x where lower(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ')) = lower(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'))")
+    java.util.List<ReceivingPoint> findAllByCodeIgnoreCase(@org.springframework.data.repository.query.Param("code") String code);
 
     /** Dùng khi nhập Excel — file chỉ có TÊN, không có id. */
     Optional<ReceivingPoint> findByName(String name);

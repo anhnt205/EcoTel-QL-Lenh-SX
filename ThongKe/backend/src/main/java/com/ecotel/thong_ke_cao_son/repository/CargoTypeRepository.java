@@ -31,7 +31,9 @@ public interface CargoTypeRepository extends JpaRepository<CargoType, Long> {
 
     Optional<CargoType> findByCode(String code);
 
-    java.util.List<CargoType> findAllByCodeIgnoreCase(String code);
+    /** Nạp Excel: không phân biệt hoa/thường và coi «Ð» (U+00D0, hay gặp khi gõ/dán) như «Đ» (U+0110). */
+    @org.springframework.data.jpa.repository.Query("select x from CargoType x where lower(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ')) = lower(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'))")
+    java.util.List<CargoType> findAllByCodeIgnoreCase(@org.springframework.data.repository.query.Param("code") String code);
 
     boolean existsByCodeAndIdNot(String code, Long id);
 
