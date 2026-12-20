@@ -147,8 +147,16 @@ const SPEC_03A: CrossSpec = {
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   daily: true,
+  // 2026-12-20: cả tháng = hàng nghìn cột tuyến × hàng trăm dòng xe → trình duyệt treo; mẫu giấy là báo cáo NGÀY
+  dayOnly: true,
   columns: (_cols, lines) => {
-    const keyOf = (l: CrossLine) => [l.col, l.x?.loadingPoint, l.x?.loadFloor, l.x?.excavator, l.x?.unloadingPoint, l.x?.routeKm].join("\u0001");
+    // khoá tuyến tính một lần mỗi dòng: mỗi cột so khoá với mọi dòng, ghép chuỗi lại mỗi lần là quá chậm
+    const memo = new WeakMap<CrossLine, string>();
+    const keyOf = (l: CrossLine) => {
+      let k = memo.get(l);
+      if (k === undefined) memo.set(l, (k = [l.col, l.x?.loadingPoint, l.x?.loadFloor, l.x?.excavator, l.x?.unloadingPoint, l.x?.routeKm].join("\u0001")));
+      return k;
+    };
     const routes = new Map<string, CrossLine>();
     for (const l of lines) if (!routes.has(keyOf(l))) routes.set(keyOf(l), l);
     const sorted = [...routes.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }));

@@ -46,6 +46,8 @@ export interface CrossSpec {
   unitLabel: string;
   /** cho chọn một ngày (biểu ngày) */
   daily?: boolean;
+  /** CHỈ xem từng ngày (không có "Cả tháng"), mặc định ngày gần nhất có số liệu — biểu ngày mà cả tháng ra hàng nghìn cột (03A) */
+  dayOnly?: boolean;
   /** trường gom thêm sau colDim (vd nơi dỡ tải, chủng loại hàng) — chỉ để chọn dòng cho cột, không thành dòng / cột riêng */
   extraDims?: string[];
   /** cột số tính thêm trên mỗi dòng đã gom (vd "qty" = tấn nếu Than, m3 nếu Đất) */

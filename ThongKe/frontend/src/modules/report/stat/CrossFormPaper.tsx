@@ -124,16 +124,27 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
     queryFn: () => conveyorService.dynamicValues(year, month, "shift"),
     staleTime: 60_000,
   });
+  // biểu chỉ xem từng ngày (03A): các ngày có số liệu trong tháng, mặc định ngày gần nhất
+  const days = useQuery({
+    queryKey: ["stat-form-values", "day", year, month, fixed],
+    queryFn: () => conveyorService.dynamicValues(year, month, "day", fixed),
+    enabled: !!spec.dayOnly,
+    staleTime: 60_000,
+  });
+  const dataDays = useMemo(() => (days.data ?? []).map(Number).filter((d) => d > 0).sort((a, b) => a - b), [days.data]);
+  const effDay = spec.dayOnly ? day || (dataDays.length ? String(dataDays[dataDays.length - 1]) : "") : day;
+  const waitDay = !!spec.dayOnly && !effDay;
   const filters = useMemo(() => {
     const f: Record<string, string[]> = { ...fixed };
     if (unit) f[spec.unitDim] = [unit];
     if (shift) f.shift = [shift];
-    if (spec.daily && day) f.day = [day];
+    if (spec.daily && effDay) f.day = [effDay];
     return f;
-  }, [fixed, unit, shift, day, spec]);
+  }, [fixed, unit, shift, effDay, spec]);
   const rows = useQuery({
     queryKey: ["stat-form-rows", spec.id, year, month, filters],
     queryFn: () => conveyorService.dynamicRows(year, month, { rows: crossDims(spec), filters, measures: spec.measures }),
+    enabled: !waitDay,
     staleTime: 30_000,
   });
   const table = useMemo(() => {
@@ -143,7 +154,7 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
   const heads = useMemo(() => headerRows(table.columns), [table.columns]);
 
   const unitText = unit || "Tất cả";
-  const period = spec.daily && day ? `Ngày ${pad(Number(day))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
+  const period = spec.daily && effDay ? `Ngày ${pad(Number(effDay))} tháng ${pad(month)} năm ${year}` : `THÁNG ${pad(month)} NĂM ${year}`;
   const periodLine = shift ? `${period} — Ca ${shift}` : period;
   const lastDay = new Date(year, month, 0).getDate();
   const width = Math.max(760, 260 + table.columns.length * 84);
@@ -176,9 +187,9 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
         </label>
         {spec.daily && (
           <label className="flex items-center gap-1">Ngày
-            <select className={SEL} value={day} onChange={(e) => setDay(e.target.value)}>
-              <option value="">Cả tháng</option>
-              {Array.from({ length: lastDay }, (_, i) => String(i + 1)).map((d) => <option key={d} value={d}>{d}</option>)}
+            <select className={SEL} value={effDay} onChange={(e) => setDay(e.target.value)}>
+              {!spec.dayOnly ? <option value="">Cả tháng</option> : !dataDays.length && <option value="">{days.isLoading ? "…" : "Không có"}</option>}
+              {(spec.dayOnly ? dataDays.map(String) : Array.from({ length: lastDay }, (_, i) => String(i + 1))).map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </label>
         )}
@@ -212,7 +223,7 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
         <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
-          {rows.isLoading ? (
+          {rows.isLoading || (waitDay && days.isLoading) ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>
           ) : rows.isError ? (
             <div className="py-10 text-center text-red-600">Không tải được số liệu (có thể tài khoản chưa có quyền xem Báo cáo).</div>
@@ -231,7 +242,7 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
               </thead>
               <tbody>
                 {table.rows.length === 0 && (
-                  <tr><td colSpan={2 + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>Không có số liệu trong kỳ / bộ lọc này.</td></tr>
+                  <tr><td colSpan={2 + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
                 )}
                 {table.rows.map((r, i) => (
                   <tr key={i} className={r.kind === "total" ? "bg-amber-50 font-bold" : r.kind === "group" ? "bg-slate-50 font-bold" : ""}>
