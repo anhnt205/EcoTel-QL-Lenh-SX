@@ -268,9 +268,49 @@ const kt3Constants = (): [number, number, number][] => {
 const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { dat: 6, tcn: 7, bun: 8, thanM3: 10, thanTon: 11, thanCnM3: 12, thanCnTon: 13 }, KT1_MACHINES, kt1Constants()) });
 const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { dat: 6, bun: 7, tcn: 9, thanM3: 10, thanTon: 11, thanCnTon: 12, thanCnM3: 13 }, KT3_MACHINES, kt3Constants()) });
 
+/** Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; Xúc Đất (D), Than NK tấn (E) và m3 (F) cả tháng theo số trắc địa. Dầu nhờn, mỡ nhập tay. */
+const KT2_MACHINES: [number, string][] = [[13, "E12"], [15, "U2"], [16, "U4"], [17, "U5"], [19, "U7"], [20, "U8"], [21, "U9"]];
+const ntnlKt2 = (): SourcesConfig => ({
+  dayCol: 1,
+  global: NO_GLOBAL,
+  items: KT2_MACHINES.flatMap(([row, code]) => {
+    const mk = (tag: string, col: number, measure: Measure, f: Partial<SourceFilters>): SheetSource => ({
+      id: `nt2-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: ["CTKT2"], excavators: [code, `${code}.`], ...f },
+    });
+    return [mk("dat", 4, "surveyM3", { classes: ["Đất"] }), mk("than-t", 5, "surveyTon", { products: ["Than_SX"] }), mk("than-m3", 6, "surveyM3", { products: ["Than_SX"] })];
+  }),
+});
+
+/**
+ * TỔNG HỢP + DNMM: cột Sản lượng (D, m3qđ) từng máy xúc = toàn bộ TĐ.m3 (đất + than) cả tháng, giống cột TỔNG SL của Ctr KT-1 / KT2 / KT3;
+ * dòng nhóm (loại máy / công trường) cộng theo danh sách máy hoặc theo đơn vị quản lý máy. Giờ, nhiên liệu, dầu mỡ nhập tay.
+ */
+const TONG_HOP_MACHINES: [number, string, string][] = [
+  [21, "CTKT1", "P9"], [22, "CTKT1", "P10"], [24, "CTKT1", "P14"], [25, "CTKT1", "P17"], [26, "CTKT1", "P18"], [27, "CTKT1", "P27"], [28, "CTKT1", "P29"],
+  [29, "CTKT1", "P30"], [32, "CTKT1", "HT6"], [33, "CTKT1", "HT7"],
+  [38, "CTKT2", "E12"], [40, "CTKT2", "U2"], [41, "CTKT2", "U4"], [42, "CTKT2", "U5"], [44, "CTKT2", "U7"], [45, "CTKT2", "U8"], [46, "CTKT2", "U9"],
+  [49, "CTKT3", "P11"], [50, "CTKT3", "P15"], [51, "CTKT3", "P16"], [52, "CTKT3", "P19"], [53, "CTKT3", "P20"], [54, "CTKT3", "P21"], [56, "CTKT3", "P23"],
+  [57, "CTKT3", "P24"], [58, "CTKT3", "P25"], [59, "CTKT3", "P26"], [61, "CTKT3", "P12"], [62, "CTKT3", "P28"], [65, "CTKT3", "HT4"],
+];
+/** [hàng, đơn vị, danh sách máy] — máy trống = cả đơn vị. Dòng 18 (PC1250 CTKT1) có công thức SUM sẵn nên không điền. */
+const TONG_HOP_GROUPS: [number, string, string[]][] = [
+  [17, "CTKT1", []], [23, "CTKT1", ["P14", "P17", "P18", "P27", "P29", "P30"]], [30, "CTKT1", ["HT5", "HT6", "HT7"]],
+  [35, "CTKT2", []], [36, "CTKT2", ["E12"]], [39, "CTKT2", ["U2", "U4", "U5", "U6", "U7", "U8"]],
+  [47, "CTKT3", []], [48, "CTKT3", ["P11", "P15", "P16", "P19", "P20", "P21", "P23", "P24", "P25", "P26"]], [60, "CTKT3", ["P12", "P28"]], [64, "CTKT3", ["HT4"]],
+];
+const ntnlTongHop = (): SourcesConfig => {
+  const mk = (row: number, unit: string, codes: string[]): SheetSource => ({
+    id: `th-${row}`, col: 4, row, measure: "surveyM3",
+    filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: codes.flatMap((c) => [c, `${c}.`]) },
+  });
+  return { dayCol: 1, global: NO_GLOBAL, items: [...TONG_HOP_MACHINES.map(([row, unit, code]) => mk(row, unit, [code])), ...TONG_HOP_GROUPS.map(([row, unit, codes]) => mk(row, unit, codes))] };
+};
+
 export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CTR-KT1": ntnlKt1,
   "NTNL-CT-KT3": ntnlKt3,
+  "NTNL-CTR-KT2": ntnlKt2,
+  "NTNL-TONG-HOP-DNMM": ntnlTongHop,
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
   "KSX-P-A": () => ({ dayCol: 1, global: NO_GLOBAL, items: paItems() }),
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),

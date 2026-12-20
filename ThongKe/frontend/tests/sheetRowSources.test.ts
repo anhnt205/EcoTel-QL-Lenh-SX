@@ -45,3 +45,26 @@ describe("nguồn số liệu theo hàng (biểu nghiệm thu nhiên liệu máy
     expect(back.items.find((s) => s.value === 1.07)?.row).toBeDefined();
   });
 });
+
+describe("Ctr KT2 (máy xúc điện CTKT2)", () => {
+  it("mỗi máy một hàng: Đất ở cột D, Than NK tấn ở E, m3 ở F, đúng đơn vị CTKT2", () => {
+    const cfg = defaultSourcesFor("NTNL-CTR-KT2");
+    expect(cfg.items).toHaveLength(7 * 3);
+    const u9 = cfg.items.filter((s) => s.row === 21);
+    expect(u9.map((s) => `${s.col}:${s.measure}`).sort()).toEqual(["4:surveyM3", "5:surveyTon", "6:surveyM3"]);
+    expect(u9.every((s) => s.filters.excavatorUnits[0] === "CTKT2" && s.filters.excavators.includes("U9."))).toBe(true);
+    expect(u9.find((s) => s.col === 4)?.filters.classes).toEqual(["Đất"]);
+  });
+});
+
+describe("TỔNG HỢP + DNMM: cột Sản lượng từng máy và nhóm", () => {
+  it("máy xúc và dòng nhóm cùng nhận TĐ.m3 cả tháng ở cột D; dòng 18 có công thức sẵn nên không điền", () => {
+    const cfg = defaultSourcesFor("NTNL-TONG-HOP-DNMM");
+    expect(cfg.items.every((s) => s.col === 4 && s.measure === "surveyM3" && s.row != null)).toBe(true);
+    const rows = cfg.items.map((s) => s.row);
+    expect(new Set(rows).size).toBe(rows.length); // mỗi hàng đúng một nguồn
+    expect(rows).not.toContain(18);
+    expect(cfg.items.find((s) => s.row === 22)?.filters.excavators).toEqual(["P10", "P10."]);
+    expect(cfg.items.find((s) => s.row === 47)?.filters).toMatchObject({ excavatorUnits: ["CTKT3"], excavators: [] });
+  });
+});
