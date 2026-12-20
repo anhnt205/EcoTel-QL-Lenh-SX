@@ -139,6 +139,15 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     width: wOf("CĐBQ"),
     value: (r) => avgDistance(r.totalTkm, r.totalTon),
   },
+  // Cột Trắc địa (2026-12-21): TĐ.Tổng = Tổng × HSTĐ của khoá (theo Áp TĐ); tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; tkmL1 = tanL1 × Cung độ;
+  // HS.Tdia = 1 nếu chủng loại hàng bắt đầu TCN, còn không = số STD của khoá ÷ Σ tanL1 (tkmL1) của khoá.
+  n("surveyM3", "TĐ.Tổng m3", 3, "DS"),
+  n("surveyTon", "TĐ.Tổng KLVC (tấn)", 3, "DT"),
+  n("surveyTkm", "TĐ.Tổng Tkm", 3, "DU"),
+  n("tdTanL1", "TĐ.tanL1", 3, "DW"),
+  n("tdTkmL1", "TĐ.tkmL1", 3, "DX"),
+  n("hsTdiaTan", "HS.Tdia.Tan", 6, "DY"),
+  n("hsTdiaTkm", "HS.Tdia.Tkm", 6, "DZ"),
   // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
   n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
   n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),
@@ -261,6 +270,11 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "totalM3",
   "totalTon",
   "totalTkm",
+  "surveyM3",
+  "surveyTon",
+  "surveyTkm",
+  "tdTanL1",
+  "tdTkmL1",
   "wasteRockTon",
   "wasteRockM3",
   "totalKmTransport",

@@ -14,6 +14,21 @@ import java.util.List;
 @Repository
 public interface ProductionResultRepository extends JpaRepository<ProductionResult, Long> {
 
+    /**
+     * Tổng TĐ.tanL1 (= TĐ.Tổng m3 × Thể trọng TĐ) và TĐ.tkmL1 (= TĐ.tanL1 × Cung độ toàn tuyến) theo (khoá, sản phẩm nghiệm thu)
+     * trong khoảng ngày — mẫu số của HS.Tdia.Tan / HS.Tdia.Tkm ở báo cáo Thống kê sản lượng. Trả [khoá, SPNT, Σ tanL1, Σ tkmL1].
+     */
+    @Query(value = """
+        SELECT p.seam_group_excavator_key, p.acceptance_product,
+               SUM(COALESCE(p.survey_m3, 0) * COALESCE(p.bulk_density_used, 0)),
+               SUM(COALESCE(p.survey_m3, 0) * COALESCE(p.bulk_density_used, 0) * COALESCE(t.total_route_distance_km, 0))
+        FROM production_results p
+        JOIN transport_report_trips t ON t.id = p.transport_trip_id
+        WHERE p.production_date BETWEEN :from AND :to
+        GROUP BY p.seam_group_excavator_key, p.acceptance_product
+        """, nativeQuery = true)
+    List<Object[]> sumTdL1ByKey(@Param("from") java.time.LocalDate from, @Param("to") java.time.LocalDate to);
+
     @Query("""
         SELECT r FROM ProductionResult r
         WHERE r.reportPeriod.id = :periodId

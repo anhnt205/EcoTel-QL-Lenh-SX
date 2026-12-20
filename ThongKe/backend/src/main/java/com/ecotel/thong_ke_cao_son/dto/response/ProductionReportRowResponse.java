@@ -105,6 +105,12 @@ public class ProductionReportRowResponse {
     BigDecimal ctnbFactor;
     /** HSTĐ m3/tấn/tkm lấy từ báo cáo Áp Trắc địa của tháng (số trắc địa ÷ tổng của khoá, khối Đất CN/Đất SX/Than SX của chuyến). */
     BigDecimal apHsM3;
+    /** TĐ.tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; TĐ.tkmL1 = TĐ.tanL1 × Cung độ toàn tuyến. */
+    BigDecimal tdTanL1;
+    BigDecimal tdTkmL1;
+    /** HS.Tdia.Tan / HS.Tdia.Tkm: Chủng loại hàng bắt đầu TCN → 1, còn không = số STD của khoá ÷ Σ (TĐ.tanL1 / TĐ.tkmL1) của khoá. */
+    BigDecimal hsTdiaTan;
+    BigDecimal hsTdiaTkm;
     BigDecimal apHsTon;
     BigDecimal apHsTkm;
     /** Chênh cao thanh toán nhiên liệu — tính từ cung độ, nâng tải, dốc cục bộ của chuyến (FuelCalculator.fuelPaymentLift). */

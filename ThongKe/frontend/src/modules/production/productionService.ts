@@ -57,6 +57,10 @@ export interface ProductionReportRow {
   apHsM3: number | null;
   apHsTon: number | null;
   apHsTkm: number | null;
+  tdTanL1: number | null;
+  tdTkmL1: number | null;
+  hsTdiaTan: number | null;
+  hsTdiaTkm: number | null;
   fuelPaymentLift: number | null;
   rainyDay: boolean;
   supplementaryVehicle: boolean;

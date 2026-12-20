@@ -56,7 +56,47 @@ public class ProductionReportService {
                 return byKey;
             });
         }
-        return results.stream().map(r -> toRow(r, areaByMonth)).toList();
+        // Σ TĐ.tanL1 / TĐ.tkmL1 theo (khoá, SPNT) của từng THÁNG có mặt trong trang — mẫu số HS.Tdia.Tan / Tkm
+        Map<YearMonth, Map<String, BigDecimal[]>> l1ByMonth = new HashMap<>();
+        for (YearMonth ym : areaByMonth.keySet()) {
+            Map<String, BigDecimal[]> m = new HashMap<>();
+            for (Object[] row : resultRepository.sumTdL1ByKey(ym.atDay(1), ym.atEndOfMonth())) {
+                m.put(l1Key(String.valueOf(row[0]), String.valueOf(row[1])),
+                        new BigDecimal[]{toBig(row[2]), toBig(row[3])});
+            }
+            l1ByMonth.put(ym, m);
+        }
+        return results.stream().map(r -> toRow(r, areaByMonth, l1ByMonth)).toList();
+    }
+
+    private static String l1Key(String key, String product) {
+        return key + "|" + ProductionKeys.canonicalProduct(product);
+    }
+
+    private static BigDecimal toBig(Object o) {
+        return o == null ? null : new BigDecimal(o.toString());
+    }
+
+    /** Số trắc địa (STD) của khối sản phẩm: [tấn, tkm]. */
+    private static BigDecimal[] apSurveyTonTkm(AreaApplicationRowResponse a, String product) {
+        if (a == null) return new BigDecimal[]{null, null};
+        if ("Dat_CN".equals(ProductionKeys.canonicalProduct(product))) return new BigDecimal[]{a.getEarthCnSurveyTon(), a.getEarthCnSurveyTkm()};
+        if (ProductionKeys.isCoal(product)) return new BigDecimal[]{a.getCoalSurveyTon(), a.getCoalSurveyTkm()};
+        return new BigDecimal[]{a.getEarthSxSurveyTon(), a.getEarthSxSurveyTkm()};
+    }
+
+    /** Chủng loại hàng có 3 chữ cái đầu là TCN (mã hoặc tên). */
+    static boolean isTcnCargo(CargoType c) {
+        if (c == null) return false;
+        return startsTcn(c.getCode()) || startsTcn(c.getName());
+    }
+
+    private static boolean startsTcn(String v) {
+        return v != null && v.strip().length() >= 3 && v.strip().substring(0, 3).equalsIgnoreCase("TCN");
+    }
+
+    private static BigDecimal ratioOrNull(BigDecimal num, BigDecimal den) {
+        return num == null || den == null || den.signum() == 0 ? null : num.divide(den, 10, java.math.RoundingMode.HALF_UP);
     }
 
     /** Khối của Áp Trắc địa theo Sản phẩm nghiệm thu — cùng quy tắc chia khối với {@code AreaApplicationReportService}. */
@@ -127,7 +167,8 @@ public class ProductionReportService {
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
 
-    private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth) {
+    private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth,
+                                              Map<YearMonth, Map<String, BigDecimal[]>> l1ByMonth) {
         TransportReportTrip trip = r.getTransportTrip();
         TransportReport report = trip != null ? trip.getTransportReport() : null;
         Device vehicle = report != null ? report.getVehicle() : null;
@@ -136,8 +177,28 @@ public class ProductionReportService {
         Map<String, AreaApplicationRowResponse> monthAreas = r.getProductionDate() == null ? null
                 : areaByMonth.get(YearMonth.from(r.getProductionDate()));
         BigDecimal[] ap = apHs(monthAreas == null ? null : monthAreas.get(r.getSeamGroupExcavatorKey()), r.getAcceptanceProduct());
+        // TĐ.tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; TĐ.tkmL1 = TĐ.tanL1 × Cung độ toàn tuyến
+        BigDecimal tanL1 = r.getSurveyM3() == null || r.getBulkDensityUsed() == null ? null : r.getSurveyM3().multiply(r.getBulkDensityUsed());
+        BigDecimal routeKm = trip != null && trip.getTotalRouteDistanceKm() != null ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : null;
+        BigDecimal tkmL1 = tanL1 == null || routeKm == null ? null : tanL1.multiply(routeKm);
+        BigDecimal hsTdiaTan;
+        BigDecimal hsTdiaTkm;
+        if (isTcnCargo(trip != null ? trip.getCargoType() : null)) {
+            hsTdiaTan = BigDecimal.ONE;
+            hsTdiaTkm = BigDecimal.ONE;
+        } else {
+            BigDecimal[] std = apSurveyTonTkm(monthAreas == null ? null : monthAreas.get(r.getSeamGroupExcavatorKey()), r.getAcceptanceProduct());
+            Map<String, BigDecimal[]> l1 = r.getProductionDate() == null ? null : l1ByMonth.get(YearMonth.from(r.getProductionDate()));
+            BigDecimal[] sums = l1 == null ? null : l1.get(l1Key(r.getSeamGroupExcavatorKey(), r.getAcceptanceProduct()));
+            hsTdiaTan = sums == null ? null : ratioOrNull(std[0], sums[0]);
+            hsTdiaTkm = sums == null ? null : ratioOrNull(std[1], sums[1]);
+        }
 
         return ProductionReportRowResponse.builder()
+                .tdTanL1(tanL1)
+                .tdTkmL1(tkmL1)
+                .hsTdiaTan(hsTdiaTan)
+                .hsTdiaTkm(hsTdiaTkm)
                 .apHsM3(ap[0])
                 .apHsTon(ap[1])
                 .apHsTkm(ap[2])
