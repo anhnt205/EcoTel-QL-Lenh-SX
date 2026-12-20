@@ -23,6 +23,23 @@ class TransportRodaColumnTest {
     }
 
     @Test
+    void rodaOCotKlQuaCanChuyenSangMucTai() {
+        ExcelImportSupport.Line l = TransportReportExcelImporter.rodaInLiftColumn(
+                new ExcelImportSupport.Line(24, Map.of("kl qua cân (tấn)", "Roda", "mức tải", "Roda(2/3T)")));
+        assertThat(l.get("KL qua cân (tấn)")).isEmpty();
+        assertThat(l.get("Mức tải")).isEqualTo("Roda(2/3T)");
+    }
+
+    /** 2026-12-21: Số chuyến trống (request null) lưu thành 0 — chữ ký phải coi như nhau, không thì nạp lại file nào cũng thêm trùng. */
+    @Test
+    void soChuyenTrongGiongSoChuyenKhong() {
+        var blank = new com.ecotel.thong_ke_cao_son.dto.request.TransportReportTripRequest();
+        var zero = new com.ecotel.thong_ke_cao_son.dto.request.TransportReportTripRequest();
+        zero.setTripCount(0);
+        assertThat(TransportReportExcelImporter.signature(blank)).isEqualTo(TransportReportExcelImporter.signature(zero));
+    }
+
+    @Test
     void soThatThiGiuNguyen() {
         ExcelImportSupport.Line same = line("12.5", "Đủ tải");
         assertThat(TransportReportExcelImporter.rodaInLiftColumn(same)).isSameAs(same);

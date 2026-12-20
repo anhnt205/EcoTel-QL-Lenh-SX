@@ -403,9 +403,12 @@ public class TransportReportExcelImporter {
      * (cột số) → hiểu là Mức tải = Roda(2/3T) và để trống nâng tải bình quân. Chữ «Roda» ở đây thắng ô Mức tải cùng dòng (vd «Đủ tải»).
      */
     static Line rodaInLiftColumn(Line l) {
-        String lift = l.get("Nâng tải bình quân").strip();
-        if (lift.isEmpty() || !lift.regionMatches(true, 0, "Roda", 0, 4)) return l;
-        return l.with("Nâng tải bình quân", "").with("Mức tải", "Roda(2/3T)");
+        // 2026-12-21: file mới cũng có chữ «Roda» ở cột «KL qua cân (tấn)» (cột số) — xử lý y hệt: bỏ khỏi cột số, Mức tải = Roda
+        for (String column : new String[]{"Nâng tải bình quân", "KL qua cân (tấn)"}) {
+            String v = l.get(column).strip();
+            if (!v.isEmpty() && v.regionMatches(true, 0, "Roda", 0, 4)) l = l.with(column, "").with("Mức tải", "Roda(2/3T)");
+        }
+        return l;
     }
 
     private static Short vehicleShift(String v) {
@@ -419,11 +422,11 @@ public class TransportReportExcelImporter {
                                     Integer receivingFloor, String unloadingFloor, Long cargo, Integer trips,
                                     Object loadType, String loadValue) {
         return rainy + "|" + extra + "|" + area + "|" + excavator + "|" + loading + "|" + unloading + "|" + receivingFloor + "|"
-                + (unloadingFloor == null ? "" : unloadingFloor.trim()) + "|" + cargo + "|" + trips + "|" + loadType + "|"
+                + (unloadingFloor == null ? "" : unloadingFloor.trim()) + "|" + cargo + "|" + (trips == null ? 0 : trips) + "|" + loadType + "|"
                 + (loadValue == null ? "" : loadValue.trim());
     }
 
-    private static String signature(TransportReportTripRequest t) {
+    static String signature(TransportReportTripRequest t) {
         return signature(Boolean.TRUE.equals(t.getRainyDay()), Boolean.TRUE.equals(t.getSupplementaryVehicle()), t.getExcavationAreaId(),
                 t.getExcavatorDeviceId(), t.getLoadingPointId(), t.getUnloadingPointId(), t.getReceivingFloor(), t.getUnloadingFloor(),
                 t.getCargoTypeId(), t.getTripCount(), t.getLoadLevelType(),
