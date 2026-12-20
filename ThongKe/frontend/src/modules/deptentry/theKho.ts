@@ -72,6 +72,25 @@ export function calcLines(lines: Line[]): LineCalc[] {
   });
 }
 
+/**
+ * Dòng nào KHÔNG hiện số tồn tự tính: trong một ngày (dòng có ngày + các dòng liền sau chưa có ngày, vd. «Nhập CB» rồi «Xuất tiêu thụ»)
+ * tồn chỉ hiện ở dòng cuối ngày, như thẻ giấy. Chỉ ẩn phần tự tính — số tồn gõ tay luôn hiện; số tồn vẫn được tính đủ để cộng dồn.
+ * Thẻ không ghi ngày nào thì hiện ở mọi dòng như cũ.
+ */
+export function tonHidden(lines: Line[]): boolean[] {
+  const out = lines.map(() => false);
+  let inDay = false;
+  let lastIdx = -1;
+  lines.forEach((l, i) => {
+    if (isEmptyLine(l)) return;
+    if (l.ngay.trim()) inDay = true;
+    // dòng trước cùng ngày với dòng này (dòng này chưa có ngày) → dòng trước không phải cuối ngày
+    if (lastIdx >= 0 && !l.ngay.trim() && inDay) out[lastIdx] = true;
+    lastIdx = i;
+  });
+  return out;
+}
+
 export interface Totals {
   nhap: number | null;
   xuat: number | null;

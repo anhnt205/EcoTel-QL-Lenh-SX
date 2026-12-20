@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeptEntry } from "../src/modules/deptentry/entryLogic";
-import { LINES, addDay, blankCard, calcLines, cardProblems, cardRowOf, emptyLine, loadCard, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card } from "../src/modules/deptentry/theKho";
+import { LINES, addDay, blankCard, calcLines, cardProblems, cardRowOf, emptyLine, loadCard, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, tonHidden, totalsOf, type Card } from "../src/modules/deptentry/theKho";
 
 const line = (o: Partial<ReturnType<typeof emptyLine>>) => ({ ...emptyLine(), ...o });
 const entry = (id: number, date: string, data: Record<string, unknown>): DeptEntry => ({ id, reportDate: date, shiftName: "", data });
@@ -183,5 +183,25 @@ describe("Thẻ kho — thêm ngày theo khoảng từ ngày – đến ngày", 
     expect(daysThatFit(empty)).toBe(16);
     expect(addDayRange(empty, "2026-12-01", "2026-12-16")?.days).toBe(16);
     expect(addDayRange(empty, "2026-12-01", "2026-12-17")).toBeNull();
+  });
+});
+
+describe("Thẻ kho — tồn chỉ hiện cuối ngày", () => {
+  it("dòng «Nhập CB» không hiện tồn tự tính, dòng «Xuất tiêu thụ» cuối ngày thì hiện", () => {
+    const lines = Array.from({ length: LINES }, () => emptyLine());
+    lines[0] = line({ noiDung: "Số tồn đầu kỳ", ton: "100" });
+    lines[1] = line({ ngay: "2026-12-01", noiDung: "Nhập CB" });
+    lines[2] = line({ noiDung: "Xuất tiêu thụ", xuat: "10" });
+    lines[3] = line({ ngay: "2026-12-02", noiDung: "Nhập CB", nhap: "5" });
+    lines[4] = line({ noiDung: "Xuất tiêu thụ" });
+    const h = tonHidden(lines);
+    expect(h.slice(0, 6)).toEqual([false, true, false, true, false, false]);
+    expect(calcLines(lines)[4].ton).toBe(95); // vẫn cộng dồn đủ
+  });
+  it("thẻ không ghi ngày thì hiện tồn ở mọi dòng", () => {
+    const lines = Array.from({ length: LINES }, () => emptyLine());
+    lines[0] = line({ nhap: "5" });
+    lines[1] = line({ xuat: "2" });
+    expect(tonHidden(lines).some(Boolean)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { saveWorkbook } from "@/lib/excelBook";
 import { parseDateLoose, parseNumber } from "./entryLogic";
-import { LINES, calcLines, totalsOf, type Card } from "./theKho";
+import { LINES, calcLines, tonHidden, totalsOf, type Card } from "./theKho";
 
 /** Tải xuống các tờ thẻ kho: mỗi tờ một sheet, bố cục như thẻ giấy Mẫu 01 (2026-12-20) đã điền số liệu, Tồn là số đã tính. */
 export async function exportTheKho(cards: Card[], fileName: string): Promise<void> {
@@ -77,6 +77,7 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
       cell.border = border;
     });
     const calc = calcLines(card.lines);
+    const hidden = tonHidden(card.lines);
     const totals = totalsOf(card.lines, calc);
     const first = top + 3;
     for (let i = 0; i < LINES; i++) {
@@ -91,7 +92,7 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
         l.noiDung.trim() || null,
         parseNumber(l.nhap),
         parseNumber(l.xuat),
-        calc[i].ton,
+        l.ton.trim() || !hidden[i] ? calc[i].ton : null,
         l.ky.trim() || null,
       ];
       vals.forEach((v, c) => {

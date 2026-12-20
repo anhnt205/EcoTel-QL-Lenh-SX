@@ -7,7 +7,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { bulkCreate, deleteEntries, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, isoToDMY, parseDateLoose, parseNumber, type DeptEntry } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
-import { LINE_KEYS, LINES, addDayRange, calcLines, cardProblems, daysBetween, daysThatFit, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
+import { LINE_KEYS, LINES, addDayRange, calcLines, cardProblems, daysBetween, daysThatFit, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, tonHidden, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
 
 /**
  * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, dựng lại bố cục theo ẢNH THẺ GIẤY CT STTT (2026-12-20; chủ dự án chốt giữ chữ đầu mẫu + chữ ký theo file Excel Mẫu 25A-STTT-KT;
@@ -67,6 +67,7 @@ export function TheKhoModal({
   const wrapRef = useRef<HTMLDivElement | null>(null);
 
   const calc = useMemo(() => calcLines(card.lines), [card.lines]);
+  const hidden = useMemo(() => tonHidden(card.lines), [card.lines]);
   const totals = useMemo(() => totalsOf(card.lines, calc), [card.lines, calc]);
 
   const setHead = (k: HeadKey, v: string) => {
@@ -336,7 +337,7 @@ export function TheKhoModal({
                       <td className={`${cell} text-center text-gray-500`}>{i + 1}</td>
                       {COLS.map((c, ci) => {
                         const ton = c.key === "ton";
-                        const auto = ton && !l.ton.trim() ? calc[i].ton : null;
+                        const auto = ton && !l.ton.trim() && !hidden[i] ? calc[i].ton : null;
                         return (
                           <td key={c.key} className={`${cell} p-0 ${ton && calc[i].typed ? "bg-amber-50 dark:bg-amber-950/30" : ""}`}>
                             <input
