@@ -281,7 +281,7 @@ export default function DispatchBoardPage() {
       <div
         ref={rootRef}
         aria-busy={board.isFetching}
-        style={{ position: "relative", isolation: "isolate", display: "flex", flexDirection: "column", gap: 8, padding: 6, minHeight: 560, fontFamily: SANS, background: p.dark ? "#07051a" : "#f6f7fb" }}
+        style={{ position: "relative", isolation: "isolate", display: "flex", flexDirection: "column", gap: 8, padding: 6, minHeight: 560, minWidth: 0, maxWidth: "100%", overflowX: "hidden", fontFamily: SANS, background: p.dark ? "#07051a" : "#f6f7fb" }}
       >
         <Backdrop />
 
@@ -355,7 +355,7 @@ export default function DispatchBoardPage() {
             style={{ ...control, padding: "0 10px", minWidth: 150, flex: "1 1 160px", maxWidth: 300, outline: "none" }}
           />
           {/* các ô TỔNG + nút: một cụm, dồn phải, không tách dòng giữa chừng */}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto", flexWrap: "nowrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginLeft: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>
             {chip("Máy xúc", String(mining.length), undefined, "Số máy xúc có chuyến trong Nhập liệu Khai thác")}
             {chip("Vận tải", String(carriers.length), undefined, "Số xe có chuyến trong Nhập liệu Vận tải")}
             {chip("Chuyến", fmt(vt.trips, 0), undefined, "Tổng số chuyến Nhập liệu Vận tải")}
@@ -641,7 +641,7 @@ function Legend() {
 }
 
 const ScrollBody = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ overflowY: "auto", overflowX: "auto", flex: 1, minHeight: 0, minWidth: 0, paddingBottom: 4 }}>{children}</div>
+  <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, minHeight: 0, minWidth: 0, paddingBottom: 4 }}>{children}</div>
 );
 
 const headRow = (p: Palette, cols: string): React.CSSProperties => ({
@@ -674,7 +674,7 @@ function HoverRow({ children, style, onClick, selected }: { children: React.Reac
   );
 }
 
-const ROW: React.CSSProperties = { display: "grid", alignItems: "center", columnGap: 10, padding: "4px 12px", fontSize: 13 };
+const ROW: React.CSSProperties = { display: "grid", alignItems: "center", columnGap: 8, padding: "4px 10px", fontSize: 13 };
 
 /** Một khối dạng bảng: tiêu đề, (cột ảnh), bảng cuộn trong khung + dòng TỔNG dính đáy, (chi tiết khi mở toàn màn hình). */
 interface GridSlabProps extends ExpandProps {
@@ -683,6 +683,10 @@ interface GridSlabProps extends ExpandProps {
   legend?: boolean;
   cols: string;
   heads: string[];
+  /** tiêu đề ngắn dùng khi khung hẹp (cùng thứ tự với heads) */
+  headsShort?: string[];
+  /** bề rộng tối thiểu (px) để bảng đủ chỗ — hẹp hơn thì ẩn cột ảnh hai bên, không bao giờ cuộn ngang */
+  minTable?: number;
   rightFrom: number; // các cột từ vị trí này trở đi canh phải (số liệu)
   rows: { key: string; id?: string; cells: React.ReactNode[] }[];
   total: React.ReactNode[];
@@ -695,12 +699,31 @@ interface GridSlabProps extends ExpandProps {
 }
 function GridSlab(props: GridSlabProps) {
   const p = usePalette();
-  const { title, summary, legend, cols, heads, rightFrom, rows, total, empty, railLeft, railRight, detail, selectedId, onSelect, expanded, onToggle } = props;
+  const { title, summary, legend, cols, heads: headsFull, headsShort, minTable = 0, rightFrom, rows, total, empty, railLeft: railL, railRight: railR, detail, selectedId, onSelect, expanded, onToggle } = props;
+  // Đo bề rộng hàng (bảng + cột ảnh): vừa thì giữ cột ảnh, hẹp thì bỏ ảnh để bảng luôn đủ chỗ — một trang, không cuộn ngang
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [rowW, setRowW] = useState(0);
+  useLayoutEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const measure = () => setRowW(el.clientWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const railCount = (railL ? 1 : 0) + (railR ? 1 : 0);
+  const railW = Math.min(230, Math.max(132, rowW * 0.17));
+  const showRails = rowW === 0 || rowW - railCount * railW >= minTable;
+  const tableW = rowW === 0 ? Infinity : rowW - (showRails ? railCount * railW : 0);
+  const heads = headsShort && tableW < minTable + 90 ? headsShort : headsFull;
+  const railLeft = showRails ? railL : undefined;
+  const railRight = showRails ? railR : undefined;
   return (
     <div style={slab(p)}>
       <SlabHeader title={title} right={legend ? <Legend /> : summary} expanded={expanded} onToggle={onToggle} />
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
-        <div style={{ display: "flex", flex: detail ? "1 1 0" : 1, minWidth: 0, minHeight: 0 }}>
+        <div ref={rowRef} style={{ display: "flex", flex: detail ? "1 1 0" : 1, minWidth: 0, minHeight: 0 }}>
           {railLeft}
           <ScrollBody>
             <div style={headRow(p, cols)}>
@@ -770,7 +793,7 @@ function kindCells(land: Output, coal: Output, p: Palette, tag: string): React.R
   ];
 }
 const KIND_HEADS = ["Đất m³", "Than tấn"];
-const KIND_COLS = "repeat(2, minmax(78px, 1fr))"; // co giãn theo khung (cố định 90px làm cột Than bị che khi khung hẹp)
+const KIND_COLS = "repeat(2, minmax(60px, 1fr))"; // co giãn theo khung (cố định 90px làm cột Than bị che khi khung hẹp)
 
 /** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Đất / Than (m³ và tấn). */
 function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & ExpandProps) {
@@ -784,8 +807,10 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> máy · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(108px,1.5fr) 70px 52px 72px ${KIND_COLS}`}
+      cols={`minmax(96px,1.7fr) minmax(54px,.8fr) minmax(34px,.5fr) minmax(54px,.8fr) ${KIND_COLS}`}
       heads={["Số máy", "Tầng xúc", "Số xe", "Số chuyến", ...KIND_HEADS]}
+      headsShort={["Máy", "Tầng", "Xe", "Chuyến", ...KIND_HEADS]}
+      minTable={430}
       rightFrom={2}
       empty="Không có máy xúc nào có chuyến trong Nhập liệu Khai thác ở bộ lọc này."
       rows={rows.map((e) => ({
@@ -840,8 +865,10 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> xe · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(128px,1.5fr) 76px ${KIND_COLS} minmax(96px,1fr)`}
+      cols={`minmax(92px,1.7fr) minmax(54px,.8fr) ${KIND_COLS} minmax(70px,1.1fr)`}
       heads={["Số xe", "Số chuyến", ...KIND_HEADS, "Tkm"]}
+      headsShort={["Xe", "Chuyến", ...KIND_HEADS, "Tkm"]}
+      minTable={400}
       rightFrom={1}
       empty="Không có xe nào có chuyến trong Nhập liệu Vận tải ở bộ lọc này."
       rows={rows.map((c) => ({
