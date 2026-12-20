@@ -78,6 +78,8 @@ const densityOf = (m3: number, ton: number) => (m3 ? Math.round((ton / m3) * 100
 export interface ConveyorHidden {
   /** Chủng loại hàng đang tắt — chỉ báo cáo "Tổng hợp số liệu thống kê băng tải" dùng */
   cargos?: string[];
+  /** Tầng dỡ tải đang tắt — chỉ báo cáo "Tổng hợp số liệu thống kê băng tải" dùng */
+  unloadFloors?: string[];
   /** SPNT đang tắt — chỉ báo cáo "Các chỉ tiêu khối lượng thực hiện" dùng */
   products?: string[];
   areas: string[];

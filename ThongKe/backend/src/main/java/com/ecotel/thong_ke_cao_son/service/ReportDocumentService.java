@@ -286,27 +286,27 @@ public class ReportDocumentService {
 
     /**
      * Báo cáo "Tổng hợp số liệu thống kê băng tải" (2026-12-12, mẫu Excel 2026-T10-TH SỐ TK BĂNG TẢI): m3 theo ngày × máy xúc × chủng loại hàng
-     * (kèm nhóm vỉa, tầng xúc để lọc). Cùng nguồn Vận tải + công thức V nhanh như báo cáo Băng tải; không chọn chủng loại hàng = mọi loại.
+     * (kèm nhóm vỉa, tầng xúc, tầng dỡ tải để lọc). Cùng nguồn Vận tải + công thức V nhanh như báo cáo Băng tải; không chọn chủng loại hàng = mọi loại.
      */
-    public record MatrixRow(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3, long pending) {}
+    public record MatrixRow(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3, long pending, String unloadingFloor) {}
 
-    record MatrixLine(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3) {}
+    record MatrixLine(LocalDate date, String excavator, String cargoCode, String cargoName, String seamGroup, Integer floor, BigDecimal m3, String unloadingFloor) {}
 
-    /** Cộng theo ngày → máy xúc → chủng loại → nhóm vỉa → tầng. Chuyến chưa tính được V đếm vào pending. */
+    /** Cộng theo ngày → máy xúc → chủng loại → nhóm vỉa → tầng → tầng dỡ tải. Chuyến chưa tính được V đếm vào pending. */
     static List<MatrixRow> aggregateMatrix(List<MatrixLine> lines) {
-        record Key(LocalDate date, String excavator, String cargoCode, String cargoName, String seam, Integer floor) {}
+        record Key(LocalDate date, String excavator, String cargoCode, String cargoName, String seam, Integer floor, String unloadingFloor) {}
         class Acc {
             BigDecimal m3;
             long pending;
         }
         Map<Key, Acc> sums = new LinkedHashMap<>();
         for (MatrixLine l : lines) {
-            Acc a = sums.computeIfAbsent(new Key(l.date(), l.excavator(), l.cargoCode(), l.cargoName(), l.seamGroup(), l.floor()), k -> new Acc());
+            Acc a = sums.computeIfAbsent(new Key(l.date(), l.excavator(), l.cargoCode(), l.cargoName(), l.seamGroup(), l.floor(), l.unloadingFloor()), k -> new Acc());
             if (l.m3() == null) a.pending++;
             else a.m3 = plus(a.m3, l.m3());
         }
         List<MatrixRow> out = new ArrayList<>();
-        sums.forEach((k, a) -> out.add(new MatrixRow(k.date(), k.excavator(), k.cargoCode(), k.cargoName(), k.seam(), k.floor(), a.m3, a.pending)));
+        sums.forEach((k, a) -> out.add(new MatrixRow(k.date(), k.excavator(), k.cargoCode(), k.cargoName(), k.seam(), k.floor(), a.m3, a.pending, k.unloadingFloor())));
         return out;
     }
 
@@ -329,7 +329,8 @@ public class ReportDocumentService {
                     m3 = null;
                 }
                 lines.add(new MatrixLine(header == null ? null : header.getReportDate(), excavator, cargo == null ? null : cargo.getCode(),
-                        cargo == null ? null : cargo.getName(), seam, t.getReceivingFloor(), m3));
+                        cargo == null ? null : cargo.getName(), seam, t.getReceivingFloor(), m3,
+                        t.getUnloadingFloor() == null || t.getUnloadingFloor().isBlank() ? null : t.getUnloadingFloor().trim()));
             }
             return aggregateMatrix(lines);
         });

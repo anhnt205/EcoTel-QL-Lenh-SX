@@ -13,6 +13,7 @@ import type { ReportCommand } from "./ConveyorReportPage";
  */
 const spec: TableReportSpec<MatrixRow, MatrixSheet> = {
   cargoAllByDefault: true,
+  hideArea: true,
   defaultDoc: defaultMatrixDoc,
   fetchRows: conveyorService.matrixRows,
   build: (rows, hidden) => buildMatrixSheet(rows, hidden),
@@ -20,14 +21,12 @@ const spec: TableReportSpec<MatrixRow, MatrixSheet> = {
   hiddenCount: (s, h) =>
     h.excavators.filter((a) => s.options.excavators.includes(a)).length +
     (h.cargos ?? []).filter((a) => s.options.cargos.includes(a)).length +
-    h.areas.filter((a) => s.options.seams.includes(a)).length +
-    h.floors.filter((a) => s.options.floors.includes(a)).length,
+    (h.unloadFloors ?? []).filter((a) => s.options.unloadFloors.includes(a)).length,
   filters: (s, h, change) => (
     <>
       <ListFilter title="Máy xúc" options={s.options.excavators.map((v) => ({ value: v, label: v || "(chưa có máy xúc)" }))} hidden={h.excavators} onChange={(excavators) => change({ excavators })} />
       <ListFilter title="Chủng loại (trong bảng)" options={s.options.cargos.map((v) => ({ value: v, label: v || "(chưa có chủng loại)" }))} hidden={h.cargos ?? []} onChange={(cargos) => change({ cargos })} />
-      <ListFilter title="Nhóm vỉa" options={s.options.seams.map((v) => ({ value: v, label: v || "(chưa có nhóm vỉa)" }))} hidden={h.areas} onChange={(areas) => change({ areas })} />
-      <ListFilter title="Tầng xúc" options={s.options.floors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng)" : v }))} hidden={h.floors} onChange={(floors) => change({ floors })} />
+      <ListFilter title="Tầng dỡ tải" options={s.options.unloadFloors.map((v) => ({ value: v, label: v === "" ? "(chưa có tầng dỡ tải)" : v }))} hidden={h.unloadFloors ?? []} onChange={(unloadFloors) => change({ unloadFloors })} />
     </>
   ),
   Paper: MatrixPaper,

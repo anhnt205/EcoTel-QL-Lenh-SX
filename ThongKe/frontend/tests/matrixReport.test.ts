@@ -4,13 +4,13 @@ import { fillMatrixSheet } from "@/modules/report/conveyor/matrixExcel";
 import { buildMatrixSheet, defaultMatrixDoc, type MatrixRow } from "@/modules/report/conveyor/matrixLogic";
 import { cleanHidden } from "@/modules/report/conveyor/reportState";
 
-const r = (day: number, excavator: string, cargo: string, m3: number, seam: string | null = "10.", floor: number | null = -90): MatrixRow => ({
-  date: `2026-09-${String(day).padStart(2, "0")}`, excavator, cargoCode: cargo, cargoName: cargo, seamGroup: seam, floor, m3, pending: 0,
+const r = (day: number, excavator: string, cargo: string, m3: number, unloadingFloor: string | null = "T1"): MatrixRow => ({
+  date: `2026-09-${String(day).padStart(2, "0")}`, excavator, cargoCode: cargo, cargoName: cargo, seamGroup: "10.", floor: -90, unloadingFloor, m3, pending: 0,
 });
 // số liệu lấy từ sheet T09-2026 của file mẫu
 const rows: MatrixRow[] = [
   r(3, "P24.", "Nomin.", 4090), r(4, "P24.", "Nomin.", 2714), r(3, "P10.", "Nomin.", 2017.8), r(4, "P10.", "Nomin.", 458), r(12, "P10.", "D.UOT", 100),
-  r(3, "P10.", "B.chan", 50, "11."), r(3, "P10.", "B.chan", 20, "11."),
+  r(3, "P10.", "B.chan", 50, "T2"), r(3, "P10.", "B.chan", 20, "T2"),
 ];
 
 describe("báo cáo Tổng hợp số liệu thống kê băng tải", () => {
@@ -25,13 +25,15 @@ describe("báo cáo Tổng hợp số liệu thống kê băng tải", () => {
     expect(s.grandTotal).toBeCloseTo(4090 + 2714 + 2017.8 + 458 + 100 + 70, 5);
   });
 
-  it("lọc máy xúc / chủng loại / nhóm vỉa thì bảng, ngày và tổng chỉ tính phần còn hiện", () => {
+  it("lọc máy xúc / chủng loại / tầng dỡ tải thì bảng, ngày và tổng chỉ tính phần còn hiện", () => {
     expect(buildMatrixSheet(rows, { areas: [], floors: [], excavators: ["P24."] }).groups.map((g) => g.excavator)).toEqual(["P10."]);
     const noCargo = buildMatrixSheet(rows, { areas: [], floors: [], excavators: [], cargos: ["D.UOT"] });
     expect(noCargo.days).toEqual([3, 4]);
-    const noSeam = buildMatrixSheet(rows, { areas: ["11."], floors: [], excavators: [] });
+    const noSeam = buildMatrixSheet(rows, { areas: [], floors: [], excavators: [], unloadFloors: ["T2"] });
     expect(noSeam.groups[0].lines.map((l) => l.cargo)).toEqual(["Nomin.", "D.UOT"]);
-    expect(buildMatrixSheet(rows).options.seams).toEqual(["10.", "11."]);
+    expect(buildMatrixSheet(rows).options.unloadFloors).toEqual(["T1", "T2"]);
+    // bản lưu cũ còn lọc Nhóm vỉa / Tầng xúc: ô lọc đã bỏ nên KHÔNG được ẩn số liệu âm thầm
+    expect(buildMatrixSheet(rows, { areas: ["10."], floors: ["-90"], excavators: [] }).grandTotal).toBeCloseTo(buildMatrixSheet(rows).grandTotal, 5);
   });
 
   it("cleanHidden chỉ thêm cargos khi có (bản lưu của báo cáo khác không đổi)", () => {

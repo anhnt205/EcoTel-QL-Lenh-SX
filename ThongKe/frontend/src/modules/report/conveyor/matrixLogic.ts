@@ -12,6 +12,8 @@ export interface MatrixRow {
   cargoName: string | null;
   seamGroup: string | null;
   floor: number | null;
+  /** Tầng dỡ tải của chuyến Vận tải (bản lưu cũ chưa có) */
+  unloadingFloor?: string | null;
   m3: number | null;
   /** số dòng chưa tính được V */
   pending: number;
@@ -35,7 +37,7 @@ export interface MatrixSheet {
   grandTotal: number;
   pending: number;
   /** MỌI giá trị có số liệu (kể cả đang ẩn) để dựng bộ lọc */
-  options: { excavators: string[]; cargos: string[]; seams: string[]; floors: string[] };
+  options: { excavators: string[]; cargos: string[]; unloadFloors: string[] };
 }
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
@@ -46,29 +48,25 @@ const cargoRank = (c: string) => {
   return i < 0 ? CARGO_ORDER.length : i;
 };
 const cargoLabel = (r: MatrixRow) => (r.cargoCode ?? r.cargoName ?? "").trim();
-const floorLabel = (f: number | null) => (f === null || f === undefined ? "" : String(f));
 
-/** hidden: areas = Nhóm vỉa, floors = Tầng xúc, excavators = Máy xúc, cargos = Chủng loại hàng (giá trị người dùng TẮT). */
+/** hidden: excavators = Máy xúc, cargos = Chủng loại hàng, unloadFloors = Tầng dỡ tải (giá trị người dùng TẮT; areas / floors cũ của bản lưu không còn tác dụng). */
 export function buildMatrixSheet(rows: MatrixRow[], hidden: ConveyorHidden = NO_HIDDEN): MatrixSheet {
   const all = rows.map((r) => ({
     day: r.date && /^\d{4}-\d{2}-\d{2}/.test(r.date) ? Number(r.date.slice(8, 10)) : 0,
     excavator: r.excavator ?? "",
     cargo: cargoLabel(r),
-    seam: r.seamGroup ?? "",
-    floor: floorLabel(r.floor),
+    unloadFloor: (r.unloadingFloor ?? "").trim(),
     m3: Number(r.m3 ?? 0),
     pending: Number(r.pending ?? 0),
   }));
   const options = {
     excavators: [...new Set(all.map((r) => r.excavator))].sort(natural),
     cargos: [...new Set(all.map((r) => r.cargo))].sort((a, b) => cargoRank(a) - cargoRank(b) || natural(a, b)),
-    seams: [...new Set(all.map((r) => r.seam))].sort(natural),
-    floors: [...new Set(all.map((r) => r.floor))].sort(natural),
+    unloadFloors: [...new Set(all.map((r) => r.unloadFloor))].sort(natural),
   };
   const hiddenCargos = hidden.cargos ?? [];
-  const items = all.filter(
-    (r) => !hidden.areas.includes(r.seam) && !hidden.floors.includes(r.floor) && !hidden.excavators.includes(r.excavator) && !hiddenCargos.includes(r.cargo),
-  );
+  const hiddenUnload = hidden.unloadFloors ?? [];
+  const items = all.filter((r) => !hidden.excavators.includes(r.excavator) && !hiddenCargos.includes(r.cargo) && !hiddenUnload.includes(r.unloadFloor));
   const days = [...new Set(items.filter((r) => r.m3 !== 0 || r.day > 0).map((r) => r.day))].filter((d) => d > 0).sort((a, b) => a - b);
   const dayTotals: Record<number, number> = {};
   const byExcavator = new Map<string, Map<string, Record<number, number>>>();

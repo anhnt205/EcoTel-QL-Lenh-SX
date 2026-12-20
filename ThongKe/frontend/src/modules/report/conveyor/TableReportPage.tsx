@@ -32,6 +32,8 @@ export interface TableReportSpec<R, S> {
   cargoAllByDefault?: boolean;
   /** true: báo cáo không lấy từ chuyến Vận tải nên không có các ô chọn nguồn (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải) */
   hideSource?: boolean;
+  /** true: không có ô chọn Khu vực xúc (báo cáo lấy mọi khu vực; lựa chọn cũ đã lưu trên máy bị bỏ qua) */
+  hideArea?: boolean;
   /** true: khung thiết kế riêng (extraForm) đặt ĐẦU khung nhập, trước "1. Tiêu đề báo cáo" */
   extraFirst?: boolean;
   note: ReactNode;
@@ -106,9 +108,10 @@ export default function TableReportPage<R, S>({
   };
 
   const rowsParam = spec.param?.(doc);
+  const fetchSource = spec.hideArea ? { ...source, areaIds: [] } : source;
   const rows = useQuery({
-    queryKey: ["report-documents", reportKey, "rows", year, month, source.cargoIds, source.loadingIds, source.unloadingIds, source.areaIds, spec.rowsKey?.(rowsParam) ?? null],
-    queryFn: () => spec.fetchRows(year, month, source, rowsParam),
+    queryKey: ["report-documents", reportKey, "rows", year, month, fetchSource.cargoIds, fetchSource.loadingIds, fetchSource.unloadingIds, fetchSource.areaIds, spec.rowsKey?.(rowsParam) ?? null],
+    queryFn: () => spec.fetchRows(year, month, fetchSource, rowsParam),
     staleTime: 0,
   });
 
@@ -314,6 +317,7 @@ export default function TableReportPage<R, S>({
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
         {!spec.hideSource && (
           <>
+        {!spec.hideArea && (
         <ListFilter
           title="Khu vực xúc"
           hint="Chọn khu vực xúc lấy vào báo cáo"
@@ -324,6 +328,7 @@ export default function TableReportPage<R, S>({
             changeSource({ ...source, areaIds: sel.length === 0 || sel.length === areaOptions.length ? [] : sel });
           }}
         />
+        )}
         <ListFilter
           title="Chủng loại hàng"
           hint="Chọn chủng loại hàng lấy vào báo cáo"

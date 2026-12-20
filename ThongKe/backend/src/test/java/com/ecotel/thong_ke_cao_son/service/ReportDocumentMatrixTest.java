@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReportDocumentMatrixTest {
 
     private static ReportDocumentService.MatrixLine line(int day, String exc, String cargo, String m3) {
-        return new ReportDocumentService.MatrixLine(LocalDate.of(2026, 9, day), exc, cargo, cargo, "10.", -90, m3 == null ? null : new BigDecimal(m3));
+        return new ReportDocumentService.MatrixLine(LocalDate.of(2026, 9, day), exc, cargo, cargo, "10.", -90, m3 == null ? null : new BigDecimal(m3), "T1");
     }
 
     @Test
@@ -23,6 +23,16 @@ class ReportDocumentMatrixTest {
         assertEquals(0, new BigDecimal("4090").compareTo(rows.get(0).m3()));
         assertEquals("B.TRON", rows.get(1).cargoCode());
         assertEquals(LocalDate.of(2026, 9, 4), rows.get(2).date());
+    }
+
+    @Test
+    void tachTheoTangDoTai() {
+        var a = new ReportDocumentService.MatrixLine(LocalDate.of(2026, 9, 3), "P24.", "Nomin.", "Nomin.", "10.", -90, new BigDecimal("10"), "T1");
+        var b = new ReportDocumentService.MatrixLine(LocalDate.of(2026, 9, 3), "P24.", "Nomin.", "Nomin.", "10.", -90, new BigDecimal("5"), "T2");
+        var rows = ReportDocumentService.aggregateMatrix(List.of(a, b, a));
+        assertEquals(2, rows.size());
+        assertEquals("T1", rows.get(0).unloadingFloor());
+        assertEquals(0, new BigDecimal("20").compareTo(rows.get(0).m3()));
     }
 
     @Test
