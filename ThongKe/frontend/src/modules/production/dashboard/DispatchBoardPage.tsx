@@ -585,7 +585,7 @@ function Rail({ side, image, big, caption, children }: { side: "left" | "right";
     <div
       style={{
         flex: "none",
-        width: "clamp(150px, 22%, 270px)",
+        width: "clamp(132px, 17%, 230px)",
         overflow: "hidden",
         minHeight: 0,
         padding: 10,
@@ -641,7 +641,7 @@ function Legend() {
 }
 
 const ScrollBody = ({ children }: { children: React.ReactNode }) => (
-  <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, minHeight: 0, minWidth: 0, paddingBottom: 4 }}>{children}</div>
+  <div style={{ overflowY: "auto", overflowX: "auto", flex: 1, minHeight: 0, minWidth: 0, paddingBottom: 4 }}>{children}</div>
 );
 
 const headRow = (p: Palette, cols: string): React.CSSProperties => ({
@@ -770,7 +770,7 @@ function kindCells(land: Output, coal: Output, p: Palette, tag: string): React.R
   ];
 }
 const KIND_HEADS = ["Đất m³", "Than tấn"];
-const KIND_COLS = "repeat(2, 90px)";
+const KIND_COLS = "repeat(2, minmax(78px, 1fr))"; // co giãn theo khung (cố định 90px làm cột Than bị che khi khung hẹp)
 
 /** Công trường khai thác (Nhập liệu Khai thác, theo đầu máy xúc): Số máy, Tầng xúc, Số xe, Số chuyến, Đất / Than (m³ và tấn). */
 function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & ExpandProps) {
@@ -784,7 +784,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> máy · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(84px,1.1fr) minmax(54px,.9fr) 48px 78px ${KIND_COLS}`}
+      cols={`minmax(108px,1.5fr) 70px 52px 72px ${KIND_COLS}`}
       heads={["Số máy", "Tầng xúc", "Số xe", "Số chuyến", ...KIND_HEADS]}
       rightFrom={2}
       empty="Không có máy xúc nào có chuyến trong Nhập liệu Khai thác ở bộ lọc này."
@@ -807,7 +807,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
         ],
       }))}
       total={[
-        <span key="a">Lũy kế · {rows.length} máy</span>,
+        <span key="a" style={nowrap}>Lũy kế · {rows.length} máy</span>,
         <span key="b" />,
         <Num key="v" bold>
           {vehicles}
@@ -818,7 +818,7 @@ function MiningSlab({ rows, expanded, onToggle }: { rows: BoardExcavator[] } & E
         ...kindCells(s.land, s.coal, p, "s"),
       ]}
       railLeft={
-        <Rail side="left" image={imgExcavator} big={String(rows.length)} caption={`máy xúc · ${fmt(s.trips, 0)} chuyến`}>
+        <Rail side="left" image={imgExcavator} big={String(rows.length)} caption="máy xúc">
           <Tile color={p.land} label="Đất" value={`${fmt(s.land.cubicMeter, 0)} m³`} sub={`${fmt(s.land.trips, 0)} chuyến`} />
           <Tile color={p.coal} label="Than" value={`${fmt(s.coal.ton, 0)} tấn`} sub={`${fmt(s.coal.trips, 0)} chuyến`} />
         </Rail>
@@ -840,7 +840,7 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
       expanded={expanded}
       onToggle={onToggle}
       summary={<>Lũy kế <b>{rows.length}</b> xe · <b>{fmt(s.trips, 0)}</b> chuyến</>}
-      cols={`minmax(120px,1fr) 78px ${KIND_COLS} 90px`}
+      cols={`minmax(128px,1.5fr) 76px ${KIND_COLS} minmax(96px,1fr)`}
       heads={["Số xe", "Số chuyến", ...KIND_HEADS, "Tkm"]}
       rightFrom={1}
       empty="Không có xe nào có chuyến trong Nhập liệu Vận tải ở bộ lọc này."
@@ -859,7 +859,7 @@ function CarrierSlab({ rows, expanded, onToggle }: { rows: BoardCarrier[] } & Ex
         ],
       }))}
       total={[
-        <span key="a">Lũy kế · {rows.length} xe</span>,
+        <span key="a" style={nowrap}>Lũy kế · {rows.length} xe</span>,
         <Num key="t" bold>
           {fmt(s.trips, 0)}
         </Num>,
