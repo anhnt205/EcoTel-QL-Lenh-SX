@@ -65,7 +65,10 @@ export const TK_TOP_ITEMS: TkMenuItem[] = [
   },
   // 2026-12-19 (chủ dự án: "Đưa thành một mục riêng báo cáo thống kê"): 13 biểu mẫu Bảng 5 HĐ 9197 là MỘT mục menu riêng,
   // đứng ngoài nhóm "Báo cáo" (Đầu báo cáo + Thẻ kho than giữ nguyên). Danh sách thư mục nằm trong trang Thống kê.
-  { text: "Báo cáo thống kê", to: "/bao-cao/bao-cao-thong-ke", module: "tk-stat-bc" },
+  // 2026-12-20 (chủ dự án: "Bỏ menu báo cáo thống kê đi" + "Đưa vào menu báo cáo đừng làm ảnh hưởng hoặc thay thế các báo cáo
+  // hiện tại"): không còn mục riêng ở thanh menu — hai mục dưới nằm TRONG menu Báo cáo (TK_REPORT_ITEMS), mở thẳng thư mục của mình.
+  { text: "Biểu HĐ 9197 (Bảng 5)", to: "/bao-cao/bao-cao-thong-ke/HD9197-1.1", module: "tk-stat-bc" },
+  { text: "Biểu Phòng Kế toán", to: "/bao-cao/bao-cao-thong-ke/KT-1A", module: "tk-stat-bc" },
   // 2026-12-11 (chủ dự án: "Tạo menu Báo cáo cho tôi, để tôi tạo các đầu báo cáo")
   { text: "Đầu báo cáo", to: "/bao-cao/dau-bao-cao", module: "tk-report-heads" },
 ];
@@ -184,10 +187,11 @@ export const TK_ENTRY_MENU_LABEL = "Nhập liệu sản lượng";
 /** Các màn Nhập liệu nằm trong menu "Nhập liệu sản lượng" (đứng sau Dashboard, trước Danh mục). */
 export const TK_ENTRY_ITEMS: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => i.to.startsWith("/nhap-lieu/") && i.module.startsWith("tk-entry-") && i.module !== "tk-entry-inventory");
 
-/** Tên menu Báo cáo (2026-12-19): gom "Đầu báo cáo" và "Thẻ kho than". */
+/** Tên menu Báo cáo (2026-12-19): gom "Đầu báo cáo", các biểu thống kê (HĐ 9197, Phòng Kế toán — từ 2026-12-20) và "Thẻ kho than". */
 export const TK_REPORT_MENU_LABEL = "Báo cáo";
 export const TK_REPORT_ITEMS: TkMenuItem[] = [
   ...TK_TOP_ITEMS.filter((i) => i.module === "tk-report-heads"),
+  ...TK_TOP_ITEMS.filter((i) => i.module === "tk-stat-bc"),
   ...TK_TOP_ITEMS.filter((i) => i.module === "tk-entry-inventory"),
 ];
 // "Thống kê sản lượng" đứng ngoài thanh menu, mở trang có 2 tab: "Sản lượng thống kê" (báo cáo thống kê) và
