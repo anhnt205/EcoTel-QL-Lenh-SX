@@ -171,7 +171,7 @@ class _TaskAssignmentVehicleAdd
       if (order.device != null) {
         userAndDevice.add({
           "user": order.assignedTo,
-          "device": order.device!.last.id,
+          "device": order.device!.isNotEmpty ? order.device!.last.id : null, // lệnh không có phương tiện (VD sửa chữa) thì .last làm sập màn hình
         });
       }
       // Gán lại vehicle nếu có
@@ -185,11 +185,11 @@ class _TaskAssignmentVehicleAdd
         }).toList();
       }
       // Gán lại vehicle nếu có
-      if (order.material != null) {
+      if (order.material != null && order.material!.isNotEmpty) {
         material = order.material!.last;
       }
       // Gán lại vehicle nếu có
-      if (order.location != null) {
+      if (order.location != null && order.location!.isNotEmpty) {
         dump = order.location!.last;
       }
       // Gán lại ngày làm việc nếu có

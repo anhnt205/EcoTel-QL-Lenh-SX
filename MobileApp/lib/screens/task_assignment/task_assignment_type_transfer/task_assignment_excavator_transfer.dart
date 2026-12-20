@@ -51,7 +51,7 @@ class _TaskAssignmentExcavatorTransfer
       if (order.device != null) {
         userAndDevice.add({
           "user": order.assignedTo,
-          "device": order.device!.last.id,
+          "device": order.device!.isNotEmpty ? order.device!.last.id : null, // lệnh không có phương tiện (VD sửa chữa) thì .last làm sập màn hình
         });
       }
       if (order.assignedVehicles != null) {
