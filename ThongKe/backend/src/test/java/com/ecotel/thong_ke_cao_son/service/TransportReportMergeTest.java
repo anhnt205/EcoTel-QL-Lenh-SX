@@ -129,6 +129,45 @@ class TransportReportMergeTest {
         verify(transportReportMapper, never()).toEntity(any());
     }
 
+    /** 2026-12-20 (chủ dự án: "tắt nhập bắt buộc số thẻ lương"): không có thẻ lương → gộp vào phiếu CHƯA gán thẻ lương của (ngày, ca, xe). */
+    @Test
+    void khongCoTheLuong_thiGopVaoPhieuChuaGanTheLuong() {
+        TransportReport existing = new TransportReport();
+        existing.setId(10L);
+        existing.setReportDate(DAY);
+        existing.setVehicle(new Device());
+        existing.setTrips(new ArrayList<>(List.of(new TransportReportTrip())));
+        when(transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(DAY, 1L, 14111L))
+                .thenReturn(Optional.of(existing));
+        TransportReportRequest req = request();
+        req.setEmployeeId(null);
+        req.getTrips().get(0).setTripCount(null); // số chuyến trống cũng không bắt buộc → 0
+
+        service.create(req);
+
+        assertThat(existing.getTrips()).hasSize(2);
+        assertThat(existing.getTrips().get(1).getTripCount()).isZero();
+        verify(transportReportMapper, never()).toEntity(any());
+        verify(userRepository, never()).findById(anyLong());
+    }
+
+    @Test
+    void khongCoTheLuong_vaChuaCoPhieu_thiTaoPhieuKhongGanNhanVien() {
+        TransportReport fresh = new TransportReport();
+        fresh.setTrips(new ArrayList<>());
+        when(transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(DAY, 1L, 14111L))
+                .thenReturn(Optional.empty());
+        when(transportReportMapper.toEntity(any())).thenReturn(fresh);
+        when(shiftRepository.findById(anyLong())).thenReturn(Optional.of(new Shift()));
+        TransportReportRequest req = request();
+        req.setEmployeeId(null);
+
+        service.create(req);
+
+        assertThat(fresh.getEmployee()).isNull();
+        verify(userRepository, never()).findById(anyLong());
+    }
+
     private static void void_(Object o) {
         // giữ biến cho dễ đọc kịch bản
     }

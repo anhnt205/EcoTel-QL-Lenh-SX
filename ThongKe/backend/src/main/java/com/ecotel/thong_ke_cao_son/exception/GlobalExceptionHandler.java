@@ -167,6 +167,17 @@ public class GlobalExceptionHandler {
      * được thành số. Đó là lỗi của phía GỌI, phải trả 400; trước đây nó rơi
      * xuống handler chung thành 500 và trông như hệ thống hỏng.
      */
+    /**
+     * File tải lên vượt giới hạn (spring.servlet.multipart) — 2026-12-20: trước đây rơi xuống {@link #handleGeneral}
+     * thành "Lỗi máy chủ — vui lòng thử lại" nên người dùng không biết là file quá lớn.
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUploadTooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
+        log.warn("File tải lên quá lớn: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ApiResponse.error(413, "File quá lớn — tối đa 30 MB mỗi file. Hãy tách file thành nhiều phần nhỏ hơn rồi nạp lại."));
+    }
+
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         String expected = ex.getRequiredType() != null ? ex.getRequiredType().getSimpleName() : "hợp lệ";

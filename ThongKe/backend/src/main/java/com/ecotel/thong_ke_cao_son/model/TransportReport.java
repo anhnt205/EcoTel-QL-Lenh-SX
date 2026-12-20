@@ -48,8 +48,8 @@ public class TransportReport {
     @JoinColumn(name = "vehicle_id", nullable = false)
     private Device vehicle;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "employee_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "employee_id", nullable = true)
     private User employee;
 
     @Column(name = "fuel_beginning")

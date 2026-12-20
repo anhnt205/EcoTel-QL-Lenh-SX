@@ -1,6 +1,11 @@
 spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  # 2026-12-20: file Excel nạp (Nhập liệu...) > 1 MB bị từ chối "Lỗi máy chủ" (mặc định Spring 1 MB/file, 10 MB/yêu cầu). nginx cho tới 50m.
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 40MB
   flyway:
     # Quality Gate lượt 7 của Codex (2026-09-16) — xem V1__baseline.sql để
     # biết lý do. LƯU Ý: KHÔNG được đọc bởi Spring Boot auto-configuration

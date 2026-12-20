@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { transportSessionDraftSchema } from "../src/modules/dataentry/schemas/thong-ke.schema";
 
-// 2026-12-09 (chủ dự án: "nhập liệu vận tải thì bắt buộc nhập thẻ lương, nơi nhận tải, nơi dỡ tải, nl tồn đầu,
+// 2026-12-09 (chủ dự án: "nhập liệu vận tải thì bắt buộc nhập thẻ lương [BỎ 2026-12-20], nơi nhận tải, nơi dỡ tải, nl tồn đầu,
 // nl tồn cuối, nl lĩnh")
 const trip = {
   excavationArea: "CS",
@@ -54,8 +54,11 @@ describe("Nhập liệu Vận tải — trường bắt buộc", () => {
     expect(badFields({ ...session, trips: [{ ...trip, tripCount: -1 }] })).toEqual(["tripCount"]);
   });
 
-  it("để trống operatorBadgeNo bị báo thiếu", () => {
-    expect(badFields({ ...session, operatorBadgeNo: "" })).toEqual(["operatorBadgeNo"]);
+  // 2026-12-20 (chủ dự án: "tắt nhập bắt buộc số thẻ lương"): đảo quyết định 2026-12-09 — thẻ lương không còn bắt buộc
+  it("Số thẻ lương KHÔNG bắt buộc (2026-12-20): để trống / thiếu khoá đều qua", () => {
+    expect(badFields({ ...session, operatorBadgeNo: "" })).toEqual([]);
+    const { operatorBadgeNo: _omit, ...noBadge } = session;
+    expect(badFields(noBadge)).toEqual([]);
   });
 
   it.each(["pickupLocation", "unloadLocationName"])("chuyến để trống %s bị báo thiếu", (key) => {

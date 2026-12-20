@@ -168,9 +168,12 @@ public class TransportReportService {
         // 2026-12-04 (lỗi thật: "Tạo mới thất bại: Data integrity violation" khi nhập 215 dòng — uk_transport_report_key
         // (Ngày, Ca, Số xe, Thẻ lương) đã có phiếu): phiếu cùng khoá ĐÃ CÓ (nhập lần trước, hoặc dòng trước trong cùng lô) →
         // THÊM CHUYẾN vào phiếu đó thay vì tạo phiếu mới; nhiên liệu chỉ ghi đè ô nào lần này có nhập.
-        TransportReport existing = request.getEmployeeId() == null ? null
+        // 2026-12-20: không có thẻ lương → gộp vào phiếu CHƯA gán thẻ lương của (ngày, ca, xe) (chỉ mục V49)
+        TransportReport existing = (request.getEmployeeId() == null
+                ? transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(
+                        request.getReportDate(), request.getShiftId(), request.getVehicleId())
                 : transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
-                        request.getReportDate(), request.getShiftId(), request.getVehicleId(), request.getEmployeeId()).orElse(null);
+                        request.getReportDate(), request.getShiftId(), request.getVehicleId(), request.getEmployeeId())).orElse(null);
         if (existing != null) {
             assertReportAccess(existing);
             if (request.getFuelBeginning() != null) existing.setFuelBeginning(request.getFuelBeginning());
@@ -374,6 +377,12 @@ public class TransportReportService {
         // 2026-12-03 (chủ dự án: "xe thì sẽ thuộc đơn vị khác, người nhập là nhập chuyến cho nhân viên (thẻ lương) thuộc
         // đơn vị mình"): KHÔNG còn chặn theo đơn vị của XE — chặn theo đơn vị của Số thẻ lương (lái xe).
         report.setVehicle(getOrThrow(deviceRepository, request.getVehicleId(), "Số xe"));
+        // 2026-12-20 (chủ dự án): Số thẻ lương không bắt buộc — trống thì không gán nhân viên (không có đơn vị để kiểm;
+        // quyền XEM vẫn theo đơn vị của người nhập chuyến, xem TripOwnership.scopeDepartmentId)
+        if (request.getEmployeeId() == null) {
+            report.setEmployee(null);
+            return;
+        }
         User employee = getOrThrow(userRepository, request.getEmployeeId(), "Nhân viên");
         assertEmployeeInMyUnit(employee);
         report.setEmployee(employee);
@@ -600,20 +609,23 @@ public class TransportReportService {
                 ? request.getShiftId() : current.getShift().getId();
         Long targetVehicleId = request.getVehicleId() != null
                 ? request.getVehicleId() : current.getVehicle().getId();
-        Long targetEmployeeId = request.getEmployeeId() != null
-                ? request.getEmployeeId() : current.getEmployee().getId();
+        // 2026-12-20: phiếu có thể chưa gán thẻ lương (employee null); request không gửi employeeId = giữ như hiện tại
+        Long currentEmployeeId = current.getEmployee() == null ? null : current.getEmployee().getId();
+        Long targetEmployeeId = request.getEmployeeId() != null ? request.getEmployeeId() : currentEmployeeId;
 
         boolean unchanged = targetDate.equals(current.getReportDate())
                 && targetShiftId.equals(current.getShift().getId())
                 && targetVehicleId.equals(current.getVehicle().getId())
-                && targetEmployeeId.equals(current.getEmployee().getId());
+                && java.util.Objects.equals(targetEmployeeId, currentEmployeeId);
         if (unchanged) {
             return;
         }
 
-        TransportReport target = transportReportRepository
-                .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
-                        targetDate, targetShiftId, targetVehicleId, targetEmployeeId)
+        TransportReport target = (targetEmployeeId == null
+                ? transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(
+                        targetDate, targetShiftId, targetVehicleId)
+                : transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
+                        targetDate, targetShiftId, targetVehicleId, targetEmployeeId))
                 .orElseGet(() -> {
                     TransportReport created = new TransportReport();
                     created.setReportDate(targetDate);
@@ -621,8 +633,10 @@ public class TransportReportService {
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy ca: " + targetShiftId)));
                     created.setVehicle(deviceRepository.findById(targetVehicleId)
                             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy xe: " + targetVehicleId)));
-                    created.setEmployee(userRepository.findById(targetEmployeeId)
-                            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên: " + targetEmployeeId)));
+                    if (targetEmployeeId != null) {
+                        created.setEmployee(userRepository.findById(targetEmployeeId)
+                                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên: " + targetEmployeeId)));
+                    }
                     if (!fromExcel) {
                         created.setFuelBeginning(current.getFuelBeginning());
                         created.setFuelEnding(current.getFuelEnding());

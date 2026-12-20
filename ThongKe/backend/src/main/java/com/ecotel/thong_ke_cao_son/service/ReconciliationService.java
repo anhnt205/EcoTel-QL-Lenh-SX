@@ -1762,20 +1762,21 @@ public class ReconciliationService {
             TransportReport oldReport = trip.getTransportReport();
             transportReportsTouched.add(oldReport);
 
-            boolean employeeChanged = req.getEmployeeId() != null && !req.getEmployeeId().equals(oldReport.getEmployee().getId());
+            boolean employeeChanged = req.getEmployeeId() != null && (oldReport.getEmployee() == null || !req.getEmployeeId().equals(oldReport.getEmployee().getId())); // 2026-12-20: phiếu có thể chưa có thẻ lương
             // 2026-12-12 — đổi Số xe từ bảng thống kê: xe thuộc PHIẾU nên chuyến chuyển sang phiếu của xe mới (như Nhập liệu)
             boolean vehicleChanged = req.getVehicleId() != null && !req.getVehicleId().equals(oldReport.getVehicle().getId());
             if (employeeChanged || vehicleChanged) {
                 User newEmployee = employeeChanged ? employeeById.get(req.getEmployeeId()) : oldReport.getEmployee();
-                if (newEmployee == null) {
+                if (newEmployee == null && employeeChanged) {
                     throw new ResourceNotFoundException("Nhân viên không tồn tại: " + req.getEmployeeId());
                 }
                 Device newVehicle = vehicleChanged ? requireDevice(req.getVehicleId(), "Số xe") : oldReport.getVehicle();
 
-                String key = oldReport.getReportDate() + "|" + oldReport.getShift().getId() + "|" + newVehicle.getId() + "|" + newEmployee.getId();
+                String key = oldReport.getReportDate() + "|" + oldReport.getShift().getId() + "|" + newVehicle.getId() + "|" + (newEmployee == null ? "-" : newEmployee.getId());
                 TransportReport targetReport = transportReportCache.computeIfAbsent(key, k ->
-                        transportReportRepository
-                                .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(oldReport.getReportDate(), oldReport.getShift().getId(), newVehicle.getId(), newEmployee.getId())
+                        (newEmployee == null
+                                ? transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(oldReport.getReportDate(), oldReport.getShift().getId(), newVehicle.getId())
+                                : transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(oldReport.getReportDate(), oldReport.getShift().getId(), newVehicle.getId(), newEmployee.getId()))
                                 .orElseGet(() -> {
                                     TransportReport newReport = new TransportReport();
                                     newReport.setReportDate(oldReport.getReportDate());

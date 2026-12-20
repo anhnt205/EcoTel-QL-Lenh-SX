@@ -34,4 +34,12 @@ class GlobalExceptionHandlerMessageTest {
     void unknownStillVietnamese() {
         assertThat(msg("something else")).startsWith("Dữ liệu không hợp lệ");
     }
+
+    /** 2026-12-20: file Excel > giới hạn tải lên từng hiện "Lỗi máy chủ" — phải là 413 và nói rõ file quá lớn. */
+    @Test
+    void uploadTooLarge_is413WithClearMessage() {
+        var res = new GlobalExceptionHandler().handleUploadTooLarge(new org.springframework.web.multipart.MaxUploadSizeExceededException(1048576));
+        assertThat(res.getStatusCode().value()).isEqualTo(413);
+        assertThat(res.getBody().getMessage()).contains("File quá lớn");
+    }
 }

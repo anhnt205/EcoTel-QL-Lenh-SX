@@ -64,12 +64,15 @@ public interface TransportReportRepository extends JpaRepository<TransportReport
     @Query("""
         SELECT r FROM TransportReport r
         JOIN FETCH r.shift
-        JOIN FETCH r.employee
+        LEFT JOIN FETCH r.employee
         JOIN FETCH r.vehicle
         WHERE r.id IN :ids
         ORDER BY r.reportDate DESC, r.id DESC
         """)
     List<TransportReport> findAllByIdWithDetails(@Param("ids") List<Long> ids);
+
+    /** Phiếu CHƯA gán thẻ lương (employee_id NULL) của (ngày, ca, xe) — chỉ có một (chỉ mục V49). */
+    Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(LocalDate reportDate, Long shiftId, Long vehicleId);
 
     Optional<TransportReport> findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(
             LocalDate reportDate, Long shiftId, Long vehicleId, Long employeeId);

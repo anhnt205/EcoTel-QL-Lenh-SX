@@ -59,9 +59,12 @@ export const transportReportRequestSchema = z.object({
   vehicleId: z
     .number({ message: "Số xe là bắt buộc" })
     .min(1, "Số xe là bắt buộc"),
+  // 2026-12-20: Số thẻ lương không bắt buộc — trống = không gửi employeeId (phiếu chưa gán thẻ lương)
   employeeId: z
-    .number({ message: "Số thẻ lương là bắt buộc" })
-    .min(1, "Số thẻ lương là bắt buộc"),
+    .number({ message: "Số thẻ lương không hợp lệ" })
+    .min(1, "Số thẻ lương không hợp lệ")
+    .nullable()
+    .optional(),
   fuelBeginning: z.number().nullable(), // để trống = null (2026-11-27: cho phép để trống nhiên liệu)
   fuelEnding: z.number().nullable(),
   fuelReceived: z.number().nullable(),
@@ -375,19 +378,18 @@ export function buildTransportReportRequest(
   const vehicleId = Number(vehicleItem.id);
 
   // 3. Map employeeId (Người vận hành theo số thẻ lương)
-  const userItem = masterData.rawUsers.find(
-    (u) =>
-      u.salaryCode === sess.operatorBadgeNo ||
-      u.username === sess.operatorBadgeNo ||
-      String(u.id) === String(sess.operatorBadgeNo),
-  );
-  if (!userItem) {
-    throw new Error(
-      `Số thẻ lương "${sess.operatorBadgeNo}" không tồn tại trong hệ thống`,
+  // 2026-12-20: Số thẻ lương không bắt buộc — để trống thì không gán nhân viên; nhập mà không có trong hệ thống vẫn báo lỗi
+  const badge = String(sess.operatorBadgeNo ?? "").trim();
+  let employeeId: number | null = null;
+  if (badge) {
+    const userItem = masterData.rawUsers.find(
+      (u) => u.salaryCode === badge || u.username === badge || String(u.id) === badge,
     );
+    if (!userItem) {
+      throw new Error(`Số thẻ lương "${badge}" không tồn tại trong hệ thống`);
+    }
+    employeeId = Number(userItem.id);
   }
-  const employeeId = Number(userItem.id);
-
   // 4. Map danh sách chuyến (trips)
   const trips: TransportReportTripRequest[] = sess.trips.map((t, idx) =>
     buildTransportTripRequestItem(t, masterData, idx),

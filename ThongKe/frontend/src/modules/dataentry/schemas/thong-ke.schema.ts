@@ -243,9 +243,8 @@ export const transportSessionDraftSchema = z.object({
     .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu lĩnh phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-12-09)
   finalFuel: z.union([z.number(), z.literal('')])
     .refine((v) => v === '' || (typeof v === 'number' && v >= 0), { message: 'Nhiên liệu tồn cuối phải lớn hơn hoặc bằng 0' }), // cho phép để trống (2026-12-09)
-  operatorBadgeNo: z.string({ message: 'Số thẻ lương người vận hành không được để trống' })
-    .trim()
-    .min(1, 'Số thẻ lương người vận hành không được để trống'),
+  // 2026-12-20 (chủ dự án: "tắt nhập bắt buộc số thẻ lương"): Số thẻ lương KHÔNG bắt buộc — để trống = phiếu chưa gán thẻ lương
+  operatorBadgeNo: z.string().trim().optional(),
   operatorName: z.string().optional(),
   operatorUnit: z.string().optional(),
   trips: z.array(transportTripRowSchema).min(1, 'Phải có ít nhất 1 chuyến'),

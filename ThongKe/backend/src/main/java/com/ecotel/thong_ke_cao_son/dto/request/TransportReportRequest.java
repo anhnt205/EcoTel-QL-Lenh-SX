@@ -21,7 +21,7 @@ public class TransportReportRequest {
     @NotNull(message = "Số xe là bắt buộc")
     private Long vehicleId;
 
-    @NotNull(message = "Nhân viên là bắt buộc")
+    // 2026-12-20 (chủ dự án): Số thẻ lương KHÔNG bắt buộc — trống = phiếu chưa gán nhân viên (V49)
     private Long employeeId;
 
     private Double fuelBeginning;

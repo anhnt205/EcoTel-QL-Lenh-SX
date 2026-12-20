@@ -333,7 +333,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "finalFuel", label: "NL tồn cuối", w: 90, kind: "num" },
       { key: "receivedFuel", label: "NL lĩnh", w: 90, kind: "num" },
       { key: "auto_fuelUsed", label: "NL sử dụng", w: 90, kind: "auto" },
-      { key: "operatorBadgeNo", label: "Thẻ lương", w: 110, kind: "combo", opts: operatorOpts, req: true },
+      { key: "operatorBadgeNo", label: "Thẻ lương", w: 110, kind: "combo", opts: operatorOpts },
       { key: "auto_operatorName", label: "Nhân viên", w: 150, kind: "auto" },
       // 2026-12-03 (chủ dự án): "Đơn vị QLTB > ĐVQL máy" (đơn vị quản lý MÁY XÚC), "Đơn vị > ĐVQL xe" (đơn vị quản lý XE)
       { key: "auto_operatorUnit", label: "ĐVQL xe", w: 130, kind: "auto" },

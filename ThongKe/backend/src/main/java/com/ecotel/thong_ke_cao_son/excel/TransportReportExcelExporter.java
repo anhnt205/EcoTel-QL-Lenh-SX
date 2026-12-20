@@ -225,7 +225,7 @@ public class TransportReportExcelExporter {
         setNumeric(row, col("Nhiên liệu tồn đầu"), report.getFuelBeginning(), numericDataStyle);
         setNumeric(row, col("Nhiên liệu tồn cuối"), report.getFuelEnding(), numericDataStyle);
         setNumeric(row, col("Nhiên liệu lĩnh"), report.getFuelReceived(), numericDataStyle);
-        setText(row, col("Số thẻ lương"), report.getEmployee().getSalaryCode(), dataStyle);
+        setText(row, col("Số thẻ lương"), report.getEmployee() == null ? "" : report.getEmployee().getSalaryCode(), dataStyle);
         setText(row, col("Số xe"), report.getVehicle().getCode(), dataStyle);
         if (trip == null) return;
 

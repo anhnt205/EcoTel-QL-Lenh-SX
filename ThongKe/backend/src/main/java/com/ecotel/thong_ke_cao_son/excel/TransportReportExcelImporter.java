@@ -191,9 +191,10 @@ public class TransportReportExcelImporter {
         }
         Long newEmployee = null;
         String salary = line.get("Số thẻ lương");
-        if (!salary.equals(String.valueOf(report.getEmployee().getSalaryCode()).trim())) {
+        String currentSalary = report.getEmployee() == null ? "" : String.valueOf(report.getEmployee().getSalaryCode()).trim();
+        if (!salary.isEmpty() && !salary.equals(currentSalary)) {
             Long id = found(userRepository.findBySalaryCode(salary), "Số thẻ lương", salary).getId();
-            if (!id.equals(report.getEmployee().getId())) newEmployee = id;
+            if (report.getEmployee() == null || !id.equals(report.getEmployee().getId())) newEmployee = id;
         }
         boolean moved = newDay != null || newShift != null || newVehicle != null || newEmployee != null;
 
@@ -299,11 +300,14 @@ public class TransportReportExcelImporter {
         Line first = group.get(0);
         LocalDate reportDate = date(first.get("Thời gian"));
         Shift shift = found(shiftRepository.findByName(integer("Ca", first.get("Ca"))), "Ca", first.get("Ca"));
-        User employee = found(userRepository.findBySalaryCode(first.get("Số thẻ lương")), "Số thẻ lương", first.get("Số thẻ lương"));
+        // 2026-12-20: Số thẻ lương không bắt buộc — ô trống = phiếu chưa gán thẻ lương
+        User employee = first.get("Số thẻ lương").isEmpty() ? null
+                : found(userRepository.findBySalaryCode(first.get("Số thẻ lương")), "Số thẻ lương", first.get("Số thẻ lương"));
         Device vehicle = found(deviceRepository.findByCode(first.get("Số xe")), "Số xe", first.get("Số xe"));
 
-        Optional<TransportReport> current = transportReportRepository
-                .findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(reportDate, shift.getId(), vehicle.getId(), employee.getId());
+        Optional<TransportReport> current = employee == null
+                ? transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeIsNull(reportDate, shift.getId(), vehicle.getId())
+                : transportReportRepository.findByReportDateAndShiftIdAndVehicleIdAndEmployeeId(reportDate, shift.getId(), vehicle.getId(), employee.getId());
         Map<String, LinkedList<Long>> existing = new HashMap<>();
         current.ifPresent(r -> r.getTrips().stream().filter(t -> !codes.contains(t.getId()))
                         .forEach(t -> remember(existing, signature(t), t.getId(), removed)));
@@ -328,7 +332,7 @@ public class TransportReportExcelImporter {
         request.setReportDate(reportDate);
         request.setShiftId(shift.getId());
         request.setVehicleId(vehicle.getId());
-        request.setEmployeeId(employee.getId());
+        request.setEmployeeId(employee == null ? null : employee.getId());
         request.setFuelBeginning(fuel(group, "Nhiên liệu tồn đầu"));
         request.setFuelEnding(fuel(group, "Nhiên liệu tồn cuối"));
         request.setFuelReceived(fuel(group, "Nhiên liệu lĩnh"));
