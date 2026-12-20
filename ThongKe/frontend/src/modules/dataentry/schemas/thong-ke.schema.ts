@@ -186,9 +186,10 @@ export const transportTripRowSchema = z.object({
   cargoType: z.string({ message: 'Loại hàng không được để trống' })
     .trim()
     .min(1, 'Loại hàng không được để trống'),
-  tripCount: z.union([z.number(), z.string()])
-    .transform((v) => Number(v))
-    .refine((n) => !isNaN(n) && n >= 1, { message: 'Số chuyến phải lớn hơn hoặc bằng 1' }),
+  // 2026-12-20 (chủ dự án: "tắt nhập bắt buộc số chuyến ở nhập liệu vận tải"): để trống = 0 (tính theo số chuyến chủ dự án làm sau); không được âm
+  tripCount: z.union([z.number(), z.string()]).optional()
+    .transform((v) => (v === undefined || String(v).trim() === '' ? 0 : Number(v)))
+    .refine((n) => !isNaN(n) && n >= 0, { message: 'Số chuyến không được âm' }),
   loadStatus: z.string({ message: 'Tải trọng không được để trống' })
     .trim()
     .min(1, 'Tải trọng không được để trống'),

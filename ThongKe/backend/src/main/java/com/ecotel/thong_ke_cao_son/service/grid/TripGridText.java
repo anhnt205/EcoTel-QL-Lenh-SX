@@ -129,7 +129,8 @@ public final class TripGridText {
         c.put("unloadLocationName", or(t.getUnloadingPointCode(), t.getUnloadingPointName()));
         c.put("cargoType", or(t.getCargoTypeCode(), t.getCargoTypeName()));
         c.put("vehicleNo", transportVehicleNo(r));
-        c.put("tripCount", String.valueOf(t.getTripCount() == null || t.getTripCount() == 0 ? 1 : t.getTripCount()));
+        // 2026-12-20: số chuyến để trống lưu 0 (chủ dự án) — hiện đúng 0, không đổi thành 1; chuyến cũ chưa có số (null) vẫn hiện 1
+        c.put("tripCount", String.valueOf(t.getTripCount() == null ? 1 : t.getTripCount()));
         c.put("averageLift", num(t.getAverageLift()));
         c.put("weighedWeightTon", num(t.getWeighedWeightTon()));
         c.put("loadStatus", or(transportLoad(t), LOAD_FULL));

@@ -324,7 +324,7 @@ export function buildTransportTripRequestItem(
     localSlopeM: numberOrNull(t.localSlopeDegree),
     unloadingPointId,
     cargoTypeId,
-    tripCount: Number(t.tripCount) || 1,
+    tripCount: Number(t.tripCount) || 0,
     loadLevelType,
     loadLevelCustomValue:
       loadLevelType === "OTHER" ? loadLevelCustomValue : null,
@@ -458,7 +458,7 @@ export function mapReportResponseToDraft(
       unloadLocationName: t.unloadingPointCode || t.unloadingPointName || "",
       cargoType: t.cargoTypeCode || t.cargoTypeName || "",
       cargoGroup: t.cargoGroupName || "",
-      tripCount: t.tripCount || 1,
+      tripCount: t.tripCount ?? 1,
       loadStatus:
         t.loadLevelType === "OTHER"
           ? "Khác"
@@ -539,7 +539,7 @@ export function mapTransportTripResponseToDraft(
         unloadLocationName: tripRes.unloadingPointCode || tripRes.unloadingPointName || "",
         cargoType: tripRes.cargoTypeCode || tripRes.cargoTypeName || "",
         cargoGroup: tripRes.cargoGroupName || "",
-        tripCount: tripRes.tripCount || 1,
+        tripCount: tripRes.tripCount ?? 1,
         loadStatus:
           tripRes.loadLevelType === "OTHER"
             ? "Khác"

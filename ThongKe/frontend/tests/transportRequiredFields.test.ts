@@ -43,6 +43,17 @@ describe("Nhập liệu Vận tải — trường bắt buộc", () => {
     expect(badFields({ ...session, trips: [noExcavator] })).toEqual([]);
   });
 
+  it("Số chuyến KHÔNG bắt buộc (2026-12-20): để trống / thiếu khoá đều qua và thành 0; không được âm", () => {
+    expect(badFields({ ...session, trips: [{ ...trip, tripCount: "" }] })).toEqual([]);
+    expect(badFields({ ...session, trips: [{ ...trip, tripCount: "  " }] })).toEqual([]);
+    const { tripCount: _omit, ...noCount } = trip;
+    expect(badFields({ ...session, trips: [noCount] })).toEqual([]);
+    const parsed = transportSessionDraftSchema.parse({ ...session, trips: [{ ...trip, tripCount: "" }] });
+    expect(parsed.trips[0].tripCount).toBe(0);
+    expect(badFields({ ...session, trips: [{ ...trip, tripCount: 0 }] })).toEqual([]);
+    expect(badFields({ ...session, trips: [{ ...trip, tripCount: -1 }] })).toEqual(["tripCount"]);
+  });
+
   it("để trống operatorBadgeNo bị báo thiếu", () => {
     expect(badFields({ ...session, operatorBadgeNo: "" })).toEqual(["operatorBadgeNo"]);
   });

@@ -1691,3 +1691,5 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - Chủ dự án xoá nhầm 15 dòng Nhập liệu Vận tải (01/11, ca 1) lúc 15:40. Xoá là THẬT, Postgres Thống kê chưa có sao lưu. Cứu lại từ heap + WAL (chuyến 26836–26850, phiếu 11195–11200, 15 production_results), chèn lại trong 1 giao dịch, kiểm trên server.
 - Đã dựng sao lưu: cron gdata mỗi 2 giờ (`~/backups/tk-pg`, 12 bản + 14 daily) + Task Scheduler kéo về `E:\Backups\DIEU-PHOI-MM\pg` mỗi 30 phút. Đã thử khôi phục thật. Xem `ThongKe/docs/RESTORE_POSTGRES.md`; script ở `ThongKe/deploy/backup/`.
 - Quy tắc nhập (chủ dự án): để trống Roda khi nhập = Đủ tải — đã đúng ở mọi đường nhập (form, dán, Excel, máy chủ); thêm test `loadStatus.test.ts`.
+
+- **2026-12-20 (tiếp):** Nhập liệu Vận tải: Số chuyến KHÔNG còn bắt buộc — để trống lưu 0 (chủ dự án: tính theo số chuyến sẽ làm sau), không được âm. Sửa: schema + lưới nhập nhanh + `transportTripReportService` (không đổi 0 thành 1) + `TransportReportTripRequest` (bỏ @NotNull, @Min 0) + `TransportReportService` (null → 0) + bảng chuyến hiện đúng 0. Thêm test `transportRequiredFields`. Chưa đụng Khai thác / Đối chiếu bổ sung.

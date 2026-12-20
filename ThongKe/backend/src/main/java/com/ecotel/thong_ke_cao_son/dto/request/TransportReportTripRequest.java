@@ -40,8 +40,8 @@ public class TransportReportTripRequest {
     @NotNull(message = "Loại hàng là bắt buộc")
     private Long cargoTypeId;
 
-    @NotNull(message = "Số chuyến là bắt buộc")
-    @Min(value = 1, message = "Số chuyến phải >= 1")
+    // 2026-12-20 (chủ dự án): số chuyến KHÔNG bắt buộc — để trống = 0 (việc tính theo số chuyến chủ dự án làm sau); không được âm
+    @Min(value = 0, message = "Số chuyến không được âm")
     private Integer tripCount;
 
     // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5). Để trống được;

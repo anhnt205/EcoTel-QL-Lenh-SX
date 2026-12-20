@@ -78,7 +78,7 @@ export const TRANSPORT_FIELDS: CatalogField[] = [
   f("unloadLocationName", "Nơi dỡ tải", "select"),
   f("cargoType", "Chủng loại hàng", "select", true),
   f("vehicleNo", "Số xe", "select", true),
-  f("tripCount", "Số chuyến", "number", true),
+  f("tripCount", "Số chuyến", "number"),
   f("averageLift", "Nâng tải bình quân", "number"),
   f("weighedWeightTon", "KL qua cân (tấn)", "number"),
   f("loadStatus", LOAD_COLUMN_LABEL, "text"),

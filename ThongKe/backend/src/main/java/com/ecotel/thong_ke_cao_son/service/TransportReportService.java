@@ -392,6 +392,8 @@ public class TransportReportService {
     private TransportReportTrip buildTrip(TransportReport report, TransportReportTripRequest tripReq) {
         TransportReportTrip trip = transportReportMapper.toTripEntity(tripReq);
         trip.setTransportReport(report);
+        // 2026-12-20 (chủ dự án): số chuyến không bắt buộc — để trống = 0
+        if (trip.getTripCount() == null) trip.setTripCount(0);
         // 2026-11-30 (chủ dự án: bỏ nút "Báo chuyến"): lưu là vào Đối chiếu NGAY — hai bên thấy số liệu của nhau, khớp thì tự tính sản lượng
         trip.setStatus(ApprovalStatus.PENDING);
 
@@ -805,7 +807,7 @@ public class TransportReportService {
         trip.setCargoType(cargoType);
         trip.setCargoGroup(cargoType.getCargoGroup());
 
-        trip.setTripCount(request.getTripCount());
+        trip.setTripCount(request.getTripCount() != null ? request.getTripCount() : 0);
 
         // Sáu trường "(Báo chuyến)" phục vụ tính sản lượng (B5). Ở nhánh TẠO
         // mới chúng được MapStruct tự ánh xạ; nhánh SỬA này viết tay nên phải

@@ -317,7 +317,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "unloadLocationName", label: "Nơi dỡ tải", w: 140, kind: "combo", opts: unloadingOptions, req: true },
       { key: "cargoType", label: "Chủng loại hàng", w: 150, kind: "combo", opts: cargoOptions, req: true },
       { key: "vehicleNo", label: "Số xe", w: 110, kind: "combo", opts: md.vehicleCodeOptions, req: true },
-      { key: "tripCount", label: "Số chuyến", w: 80, kind: "num", req: true },
+      { key: "tripCount", label: "Số chuyến", w: 80, kind: "num" },
       // 2026-12-03 (chủ dự án): "thêm trường Nâng tải bình quân trước trường KL qua cân", "nhập số", "tạm thời để theo dõi thôi"
       { key: "averageLift", label: "Nâng tải bình quân", w: 100, kind: "num" },
       { key: "weighedWeightTon", label: "KL qua cân (tấn)", w: 100, kind: "num" },
@@ -742,8 +742,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         if (!r.shift.trim()) p.push({ keys: ["shift"], msg: "thiếu Ca" });
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.cargoType.trim()) p.push({ keys: ["cargoType"], msg: "thiếu Chủng loại hàng" });
-        if (!r.tripCount.trim()) p.push({ keys: ["tripCount"], msg: "thiếu Số chuyến" });
-        else if (!(Number(r.tripCount) >= 1)) p.push({ keys: ["tripCount"], msg: "Số chuyến phải từ 1 trở lên" });
+        if (r.tripCount.trim() && !(Number(r.tripCount) >= 0)) p.push({ keys: ["tripCount"], msg: "Số chuyến không được âm" });
         if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: `Ca xe chỉ nhập số 1, 2 hoặc 3 (đang là «${r.vehicleShift}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
