@@ -81,6 +81,22 @@ export function crossDims(spec: CrossSpec): string[] {
   return [...(spec.groupDim ? [spec.groupDim] : []), spec.rowDim, ...(spec.splitClass ? ["class"] : []), spec.colDim, ...(spec.extraDims ?? [])];
 }
 
+/**
+ * Nhãn của giá trị BỎ TRỐNG theo trường (2026-12-20, rà soát biểu Kế toán: thay "(trống)" khó hiểu). Vd chuyến PXVT6 chở than / xít
+ * từ bãi, sàng, nghiền không ghi máy xúc → dòng / cột "Không ghi máy xúc (bốc tại bãi, sàng)".
+ */
+const BLANK_LABEL: Record<string, string> = {
+  excavator: "Không ghi máy xúc (bốc tại bãi, sàng)",
+  vehicleType: "Chưa có chủng loại xe",
+  vehicle: "Chưa có số xe",
+  cargoType: "Chưa có chủng loại hàng",
+  product: "Chưa có sản phẩm nghiệm thu",
+  seamGroup: "Chưa có vỉa",
+  loadingPoint: "Chưa có nơi nhận tải",
+  shift: "Chưa có ca",
+};
+export const blankLabel = (dim?: string) => (dim && BLANK_LABEL[dim]) || "(trống)";
+
 const TRUNC = "__TRUNCATED__";
 const num = (x: number | string | null | undefined): number | null => (x === null || x === undefined || x === "" ? null : Number(x));
 export const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
@@ -112,7 +128,7 @@ export function distinctCols(lines: CrossLine[]): { cls: string; col: string }[]
   const seen = new Map<string, { cls: string; col: string }>();
   for (const l of lines) seen.set(`${l.cls}\u0001${l.col}`, { cls: l.cls, col: l.col });
   const clsRank = (c: string) => (c === "Đất" ? 0 : c === "Than" ? 1 : 2);
-  return [...seen.values()].sort((a, b) => clsRank(a.cls) - clsRank(b.cls) || natural(a.col, b.col));
+  return [...seen.values()].sort((a, b) => clsRank(a.cls) - clsRank(b.cls) || (a.col ? 0 : 1) - (b.col ? 0 : 1) || natural(a.col, b.col));
 }
 
 function sumCell(lines: CrossLine[], c: CrossColumn): number | null {
@@ -132,14 +148,15 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
   const columns = spec.columns(distinctCols(lines), lines);
   const cellsOf = (sub: CrossLine[]) => columns.map((c) => sumCell(sub, c));
   const rows: CrossRow[] = [];
-  const lab = (k: "group" | "row", v: string) => (spec.labelOf && v !== "(trống)" ? spec.labelOf(k, v) : v);
+  const lab = (k: "group" | "row", v: string) => (!v ? blankLabel(k === "group" ? spec.groupDim : spec.rowDim) : spec.labelOf ? spec.labelOf(k, v) : v);
   const byKey = <K extends "group" | "row">(src: CrossLine[], k: K) => {
     const m = new Map<string, CrossLine[]>();
     for (const l of src) {
-      const key = l[k] || "(trống)";
+      const key = l[k] || "";
       (m.get(key) ?? m.set(key, []).get(key)!).push(l);
     }
-    return [...m.entries()].sort((a, b) => natural(a[0], b[0]));
+    // giá trị bỏ trống xếp cuối nhóm
+    return [...m.entries()].sort((a, b) => (!a[0] ? 1 : 0) - (!b[0] ? 1 : 0) || natural(a[0], b[0]));
   };
   if (spec.groupDim) {
     byKey(lines, "group").forEach(([g, sub], gi) => {
@@ -255,7 +272,7 @@ function pxvtSpec(id: "5A" | "6A"): CrossSpec {
         { h1, h2: "", h3: volLabel, pick, measure: vol, scale: 1 },
         { h1, h2: "", h3: "Tkm", pick, measure: "totalTkm", scale: 0 },
       ];
-      return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG", () => true)];
+      return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
     },
     signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
   };

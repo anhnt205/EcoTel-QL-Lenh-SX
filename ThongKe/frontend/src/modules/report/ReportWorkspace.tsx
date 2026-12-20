@@ -8,6 +8,7 @@ import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
+import { reportKeyOf } from "./reportKey";
 import { hasSheetModel } from "./sheet/sheetModels";
 import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, type StatReport } from "./stat/statReports";
 
@@ -89,10 +90,7 @@ export default function ReportWorkspace() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [command, setCommand] = useState<ReportCommand | null>(null);
   const [activeVersion, setActiveVersion] = useState<number | null>(null);
-  const keyOf = (h: { id?: number; code?: string }) => {
-    const code = (h.code ?? "").trim().toUpperCase();
-    return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : code === "BAO-CAO-DONG-TUY-CHINH" ? "bao-cao-dong" : code === "SOAT-CD" ? "soat-cd" : `head-${h.id}`;
-  };
+  const keyOf = reportKeyOf;
   const setOpen = (k: string, open: boolean) =>
     setExpanded((prev) => {
       const next = new Set(prev);

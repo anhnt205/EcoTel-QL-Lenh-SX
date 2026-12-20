@@ -4,7 +4,7 @@
  * (POST /report-documents/pivot/rows), xếp cột theo mẫu ở trình duyệt (crossForm.ts). File riêng: không đụng các biểu đã dựng.
  * Cột nào mẫu giấy có mà Thống kê chưa có số (kế hoạch, ca xe, nhiên liệu thực hiện, dầu nhờn, mỡ…) thì KHÔNG dựng cột giả — ghi ở "missing".
  */
-import type { CrossColumn, CrossLine, CrossSpec } from "./crossForm";
+import { blankLabel, type CrossColumn, type CrossLine, type CrossSpec } from "./crossForm";
 
 /** Bỏ dấu, chữ thường: "Đất đá lẫn than vỉa" → "dat da lan than via". */
 export const foldVi = (s: string | undefined) =>
@@ -69,7 +69,7 @@ const SPEC_1A: CrossSpec = {
   columns: (cols) => {
     const machines = [...new Set(cols.map((c) => c.col))];
     const pair = (h1: string, pick: (l: CrossLine) => boolean) => [col(h1, "", "KL TK", pick, "tk", 0), col(h1, "", "KL TĐịa", pick, "td", 0)];
-    return [...machines.flatMap((m) => pair(m ? `Máy ${m}` : "(trống)", (l) => l.col === m)), ...pair("Tổng cộng", () => true)];
+    return [...machines.flatMap((m) => pair(m ? `Máy ${m}` : blankLabel("excavator"), (l) => l.col === m)), ...pair("Tổng cộng", () => true)];
   },
   footnote: "Đất: m3; Than: tấn. KL TK = số thống kê, KL TĐịa = số trắc địa (kết quả tính sản lượng).",
   signers: SIGN_CT,
@@ -92,7 +92,7 @@ const SPEC_1B: CrossSpec = {
   columns: (cols) => {
     const machines = [...new Set(cols.map((c) => c.col))];
     const pair = (h1: string, pick: (l: CrossLine) => boolean) => [col(h1, "", "Số TK", pick, "tk", 0), col(h1, "", "Số TĐ", pick, "td", 0)];
-    return [...machines.flatMap((m) => pair(m ? `Máy ${m}` : "(trống)", (l) => l.col === m)), ...pair("Tổng cộng", () => true)];
+    return [...machines.flatMap((m) => pair(m ? `Máy ${m}` : blankLabel("excavator"), (l) => l.col === m)), ...pair("Tổng cộng", () => true)];
   },
   footnote: "Số TK = số thống kê, Số TĐ = số trắc địa. Dòng nhóm Đất / Than là cộng các sản phẩm trong nhóm.",
   signers: ["Người lập biểu", "Đại diện tổ máy", "Quản đốc CT"],
@@ -161,7 +161,7 @@ const SPEC_03A: CrossSpec = {
     for (const l of lines) if (!routes.has(keyOf(l))) routes.set(keyOf(l), l);
     const sorted = [...routes.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }));
     const routeCols = sorted.map(([k, l]) =>
-      col(l.col || "(trống)", [`Vỉa ${l.x?.loadingPoint || "—"} · T${l.x?.loadFloor || "—"}`, `Máy ${l.x?.excavator || "—"}`, `→ ${l.x?.unloadingPoint || "—"}`, `${l.x?.routeKm || "—"} km`].join("\n"), "", (x) => keyOf(x) === k, "tripCount", 0),
+      col(l.col || blankLabel("cargoType"), [`Vỉa ${l.x?.loadingPoint || "—"} · T${l.x?.loadFloor || "—"}`, `Máy ${l.x?.excavator || "—"}`, `→ ${l.x?.unloadingPoint || "—"}`, `${l.x?.routeKm || "—"} km`].join("\n"), "", (x) => keyOf(x) === k, "tripCount", 0),
     );
     return [
       ...routeCols,
@@ -250,7 +250,7 @@ const SPEC_B4: CrossSpec = {
       col(h1, "", "Sản lượng (M3/tấn)", pick, "qty", 1),
       col(h1, "", "TKm", pick, "totalTkm", 0),
     ];
-    return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG CỘNG", () => true)];
+    return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG CỘNG", () => true)];
   },
   footnote: "Sản lượng: đất tính m3, than tính tấn. Dòng nhóm cộng hai đơn vị khác nhau nên chỉ đọc theo từng nhóm.",
   signers: SIGN_PX,
@@ -375,12 +375,12 @@ const SPEC_04A_CT: CrossSpec = {
     const out: CrossColumn[] = [];
     for (const c of cols.filter((x) => x.cls === "Đất")) {
       const pick = (l: CrossLine) => isEarth(l) && l.col === c.col;
-      out.push(col("ĐẤT ĐÁ", c.col || "(trống)", "M3", pick, "totalM3", 1), col("ĐẤT ĐÁ", c.col || "(trống)", "Tkm", pick, "totalTkm", 0));
+      out.push(col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "M3", pick, "totalM3", 1), col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "Tkm", pick, "totalTkm", 0));
     }
     out.push(col("ĐẤT ĐÁ", "Tổng đất", "M3", isEarth, "totalM3", 1), col("ĐẤT ĐÁ", "Tổng đất", "Tkm", isEarth, "totalTkm", 0));
     for (const c of cols.filter((x) => x.cls === "Than")) {
       const pick = (l: CrossLine) => isCoal(l) && l.col === c.col;
-      out.push(col("THAN", c.col || "(trống)", "Tấn", pick, "totalTon", 1), col("THAN", c.col || "(trống)", "Tkm", pick, "totalTkm", 0));
+      out.push(col("THAN", c.col || blankLabel("cargoType"), "Tấn", pick, "totalTon", 1), col("THAN", c.col || blankLabel("cargoType"), "Tkm", pick, "totalTkm", 0));
     }
     out.push(col("Tổng Tkm", "", "", () => true, "totalTkm", 0), col("Cung độ BQ (km)", "", "", () => true, ["totalTkm", "totalTon"], 2));
     return out;
@@ -413,7 +413,7 @@ function pxvtCargoSpec(coal: boolean): CrossSpec {
         col(h1, "", volLabel, pick, vol, 1),
         col(h1, "", "Tkm", pick, "totalTkm", 0),
       ];
-      return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG", () => true)];
+      return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
     },
     footnote: "Nhóm dòng theo chủng loại hàng (bản theo sản phẩm nghiệm thu là biểu bên cạnh).",
     signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
@@ -440,7 +440,7 @@ const SPEC_7B: CrossSpec = {
       col(h1, "", "tấn (than)", (l) => pick(l) && isCoal(l), "totalTon", 1),
     ];
     return [
-      ...machines.flatMap((m) => block(m ? `Máy xúc ${m}` : "(trống)", (l) => l.col === m)),
+      ...machines.flatMap((m) => block(m ? `Máy xúc ${m}` : blankLabel("excavator"), (l) => l.col === m)),
       ...block("Tổng", () => true),
       col("Số TĐ", "", "m3 (đất)", isEarth, "surveyM3", 1),
       col("Số TĐ", "", "tấn (than)", isCoal, "surveyTon", 1),
@@ -474,7 +474,7 @@ const SPEC_9: CrossSpec = {
       col(h1, "", "M3", pick, "totalM3", 1),
       col(h1, "", "Tkm", pick, "totalTkm", 0),
     ];
-    return [...types.flatMap((t) => block(t || "(trống)", (l) => l.col === t)), ...block("TỔNG", () => true)];
+    return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
   },
   footnote: "Đất làm đường = chủng loại hàng có chữ \"làm đường\". CĐBQ = Tkm ÷ tấn.",
   signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],

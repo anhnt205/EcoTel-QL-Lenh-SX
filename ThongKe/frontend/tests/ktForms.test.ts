@@ -195,3 +195,18 @@ describe("Biểu 4A theo chủng loại hàng, 5A/6A, 7B, 9", () => {
     }
   });
 });
+
+describe("giá trị bỏ trống có nhãn rõ (rà soát biểu Kế toán 2026-12-20)", () => {
+  it("chuyến không ghi máy xúc (PXVT6 bốc tại bãi, sàng): dòng / cột có tên, xếp cuối — không còn \"(trống)\"", () => {
+    const s02 = specOf("02A");
+    const lines = toLines(s02, [raw(["", "Than", "Than_CN"], [0, 50]), raw(["P10", "Đất", "Dat_SX"], [100, 0]), raw(["E12", "Đất", "Dat_SX"], [20, 0])]).lines;
+    const t = buildCross(s02, lines);
+    expect(t.rows.map((r) => r.label)).toEqual(["E12", "P10", "Không ghi máy xúc (bốc tại bãi, sàng)", "Tổng cộng"]);
+    const s1a = specOf("KT-1A");
+    const l1a = toLines(s1a, [raw(["Dat_SX", "11", "Đất", ""], [5, 0, 0, 0]), raw(["Dat_SX", "11", "Đất", "P10"], [7, 0, 0, 0])]).lines;
+    const heads = buildCross(s1a, l1a).columns.map((c) => c.h1);
+    expect(heads[0]).toBe("Máy P10");
+    expect(heads).toContain("Không ghi máy xúc (bốc tại bãi, sàng)");
+    expect(heads.join()).not.toContain("(trống)");
+  });
+});
