@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { loadStatusToLevel, rodaLabel, isRodaStatus, LOAD_STATUS_OPTIONS, LOAD_COLUMN_LABEL } from "../src/modules/dataentry/shared/constants";
+import { loadStatusToLevel, rodaLabel, isRodaStatus, LOAD_STATUS_OPTIONS, LOAD_COLUMN_LABEL, LOAD_FULL } from "../src/modules/dataentry/shared/constants";
+import { parseLoadStatus } from "../src/modules/dataentry/shared/smartEntryLogic";
 
 // 2026-12-03 — mức tải: Đủ tải (mặc định) / Roda(2/3T) / Khác; Roda và 2/3T gộp một lựa chọn RODA_2_3.
 describe("Mức tải Roda(2/3T)", () => {
@@ -13,6 +14,13 @@ describe("Mức tải Roda(2/3T)", () => {
       expect(loadStatusToLevel(s)).toEqual({ loadLevelType: "RODA_2_3", loadLevelCustomValue: null });
     }
     expect(loadStatusToLevel("Khác", " 1 / 2 ")).toEqual({ loadLevelType: "OTHER", loadLevelCustomValue: "1/2" });
+  });
+  // 2026-12-20 (chủ dự án: "nếu để trống roda khi nhập thì nghĩa là đủ tải"): trống = Đủ tải ở mọi đường nhập
+  it("để trống = Đủ tải", () => {
+    for (const s of [undefined, null, "", "   "]) {
+      expect(loadStatusToLevel(s)).toEqual({ loadLevelType: "FULL_LOAD", loadLevelCustomValue: null });
+      expect(parseLoadStatus(s ?? "")).toEqual({ loadStatus: LOAD_FULL, loadStatusNote: "" });
+    }
   });
   it("máy chủ → nhãn", () => {
     expect(rodaLabel(null)).toBe("Roda(2/3T)");
