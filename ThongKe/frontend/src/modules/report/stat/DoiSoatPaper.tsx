@@ -83,9 +83,10 @@ async function exportDoiSoat(days: DayRow[], detail: DetailRow[], period: string
 }
 
 export default function DoiSoatPaper() {
-  const today = ymd(new Date());
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
+  // mặc định HÔM QUA: báo cáo ngày lập cho ngày đã xong (hôm nay thường chưa nhập đủ chuyến)
+  const yesterday = ymd(new Date(Date.now() - 86_400_000));
+  const [from, setFrom] = useState(yesterday);
+  const [to, setTo] = useState(yesterday);
   const [shift, setShift] = useState("");
   const [onlyDiff, setOnlyDiff] = useState(true);
   const span = daysBetween(from, to);
