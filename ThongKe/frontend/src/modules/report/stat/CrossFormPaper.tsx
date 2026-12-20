@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
 import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
+import { headingYear, NATION_LINES, ORG_LINES, placeLine, writeExcelHeading, type HeadingInfo } from "./paperHeading";
 
 const TD = "border border-black px-1.5 py-0.5";
 const now = new Date();
@@ -25,40 +26,43 @@ export function Signers({ names }: { names: string[] }) {
   );
 }
 
-/** Đầu tờ: tên công ty / đơn vị bên trái, số hiệu mẫu bên phải, tiêu đề + kỳ ở giữa. */
-export function FormHeading({ unit, formCode, title, period }: { unit: string; formCode?: string; title: string; period: string }) {
+/**
+ * Đầu tờ theo mẫu giấy Cao Sơn (paperHeading.ts): Tập đoàn / Công ty / Đơn vị bên trái, Quốc hiệu / Tiêu ngữ / "Cửa Ông, ngày …"
+ * bên phải (số hiệu mẫu ở trên), tiêu đề + kỳ ở giữa.
+ */
+export function FormHeading({ unit, formCode, title, period, subtitle }: HeadingInfo) {
   return (
     <>
-      <div className="flex items-start justify-between gap-6 text-[14px]">
+      {formCode && <div className="text-right text-[13px] font-bold">{formCode}</div>}
+      <div className="flex items-start justify-between gap-6 text-center text-[14px] leading-snug">
         <div>
-          <div className="font-bold">CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV</div>
-          <div className="font-bold">ĐƠN VỊ: {unit}</div>
+          <div>{ORG_LINES[0]}</div>
+          <div>{ORG_LINES[1]}</div>
+          <div className="font-bold underline underline-offset-2">{ORG_LINES[2]}</div>
+          {unit && <div className="font-bold">ĐƠN VỊ: {unit}</div>}
         </div>
-        {formCode && <div className="font-bold">{formCode}</div>}
+        <div>
+          <div className="font-bold">{NATION_LINES[0]}</div>
+          <div className="font-bold underline underline-offset-2">{NATION_LINES[1]}</div>
+          <div className="mt-2 italic">{placeLine(headingYear(period))}</div>
+        </div>
       </div>
       <div className="my-4 text-center">
-        <div className="text-lg font-bold">{title}</div>
-        <div className="font-bold">{period}</div>
+        <div className="text-lg font-bold uppercase">{title}</div>
+        {period && <div className="font-bold">{period}</div>}
+        {subtitle && <div className="italic">{subtitle}</div>}
       </div>
     </>
   );
 }
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string) {
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Biểu");
   const n = 2 + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
-  ws.addRow(["CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV"]).font = { bold: true };
-  ws.addRow([`ĐƠN VỊ: ${unit}`]).font = { bold: true };
-  for (const t of [title, period]) {
-    const r = ws.addRow([t]);
-    ws.mergeCells(r.number, 1, r.number, n);
-    r.font = { bold: true, size: 13 };
-    r.alignment = { horizontal: "center" };
-  }
-  ws.addRow([]);
+  writeExcelHeading(ws, n, { unit, formCode, title, period });
   // tiêu đề 3 tầng: TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
@@ -215,7 +219,7 @@ export default function CrossFormPaper({ specId }: { specId: string }) {
           variant="outline"
           className={tooWide ? "" : "ml-auto"}
           disabled={!table.rows.length}
-          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`)}
+          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode)}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>

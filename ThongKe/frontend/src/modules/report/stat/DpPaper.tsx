@@ -4,6 +4,9 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { DP_SPECS, dpParams, type DpResponse, type DpTable } from "./dpReports";
+import { writeExcelHeading } from "./paperHeading";
+
+const DP_UNIT = "Phòng Điều khiển sản xuất";
 
 const TD = "border border-black px-1.5 py-0.5";
 const SEL = "h-8 rounded-md border border-slate-300 bg-white px-2 text-sm";
@@ -29,13 +32,7 @@ async function exportDp(tables: DpTable[], title: string, period: string, signer
   const ws = wb.addWorksheet("Biểu");
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   const width = Math.max(...tables.map((t) => t.columns.length + 1));
-  ws.addRow(["CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV"]).font = { bold: true };
-  for (const t of [title, period]) {
-    const r = ws.addRow([t]);
-    ws.mergeCells(r.number, 1, r.number, width);
-    r.font = { bold: true, size: 13 };
-    r.alignment = { horizontal: "center" };
-  }
+  writeExcelHeading(ws, width, { unit: DP_UNIT, title, period });
   for (const t of tables) {
     ws.addRow([]);
     if (t.title) ws.addRow([t.title]).font = { bold: true, italic: true };
@@ -109,7 +106,7 @@ export default function DpPaper({ specId }: { specId: string }) {
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
         <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
-          <FormHeading unit="Phòng Điều khiển sản xuất" title={spec.title} period={period} />
+          <FormHeading unit={DP_UNIT} title={spec.title} period={period} />
           {error ? (
             <div className="py-10 text-center text-red-600">{error}</div>
           ) : q.isLoading ? (

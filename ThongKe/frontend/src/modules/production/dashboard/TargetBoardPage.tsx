@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Moon, RefreshCw, Sun } from "lucide-react";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { conveyorService } from "../../report/conveyor/conveyorService";
-import { buildChiTieuSheet, fmtQty, mergeLayout, tripDims, type ChiTieuSheet, type Line, type TargetRow } from "../../report/conveyor/chiTieuLogic";
+import { buildChiTieuSheet, fmtQty, mergeLayout, tripDims, type ChiTieuSheet, type Line, type TargetRow, type Top } from "../../report/conveyor/chiTieuLogic";
 import { NO_HIDDEN } from "../../report/conveyor/conveyorLogic";
 import { fmt, productionDay, shiftIsoDay } from "./boardMath";
 
@@ -249,7 +249,7 @@ export default function TargetBoardPage() {
     queryFn: () => conveyorService.targetRowsRange(from, to, dims),
     enabled: !rangeError && settled,
     placeholderData: (prev) => prev,
-    refetchInterval: 60_000,
+    refetchInterval: to >= productionDay() ? 180_000 : false, // chỉ khoảng có hôm nay mới tự làm mới (3 phút); khoảng đã qua không đổi
     refetchIntervalInBackground: false,
     retry: 1,
   });
@@ -272,6 +272,8 @@ export default function TargetBoardPage() {
     });
   }, [baseRows, unit, shift, dMachine, dVehicle, dNeedle]);
 
+  // vừa đổi bộ lọc cần thêm trường (Ca / Số máy / Số xe) mà dữ liệu cũ chưa có trường đó → chờ dữ liệu mới, tránh lọc nhầm ra bảng trống
+  const waitingDims = data.isPlaceholderData && !!(shift || dMachine || dVehicle || dNeedle);
   const sheet = useMemo(() => buildChiTieuSheet(rows, NO_HIDDEN, layoutParam, layoutParam), [rows, layoutParam]);
   const totalId = sheet.tops.find((t) => t.kind === "total")?.id;
   const kpi = (id: string): number | null => {
@@ -423,7 +425,7 @@ export default function TargetBoardPage() {
                 {sheet.pending > 0 && <span style={{ color: p.warn, textTransform: "none", fontWeight: 600 }}> · {fmt(sheet.pending, 0)} chuyến chưa tính được</span>}
               </div>
             </div>
-            <BoardTable sheet={sheet} loading={data.isLoading || (!settled && !allRows)} empty={!!allRows && rows.length === 0} />
+            <BoardTable sheet={sheet} loading={data.isLoading || (!settled && !allRows) || waitingDims} empty={!!allRows && !waitingDims && rows.length === 0} />
           </div>
         </div>
       </div>
@@ -431,14 +433,15 @@ export default function TargetBoardPage() {
   );
 }
 
-/** Bảng chỉ tiêu: dòng chỉ tiêu × cột đơn vị — cùng cấu trúc với tờ của báo cáo, vẽ theo kiểu Dashboard; thu nhỏ vừa khung (không cuộn ngang). */
+/**
+ * Bảng chỉ tiêu: dòng chỉ tiêu × cột đã lưu của báo cáo, ĐÚNG thứ tự cột như tờ báo cáo (TT, Nội dung, ĐVT, Tổng cộng / công thức, nhóm cột,
+ * Ghi chú, chữ tự nhập) — vẽ theo kiểu Dashboard, lưới kẻ như biểu mẫu; thu nhỏ vừa khung (không cuộn ngang).
+ */
 function BoardTable({ sheet, loading, empty }: { sheet: ChiTieuSheet; loading: boolean; empty: boolean }) {
   const p = usePalette();
-  const cols = sheet.columns;
-  const groups = sheet.tops.filter((t) => t.kind === "group").map((t) => ({ top: t, cols: cols.filter((c) => c.group === t.group) })).filter((g) => g.cols.length > 0);
-  const lead = sheet.tops.filter((t) => t.kind === "tt" || t.kind === "label" || t.kind === "unit" || t.kind === "total" || t.kind === "formula");
-  const widthOf = (kind: string) => (kind === "tt" ? 44 : kind === "label" ? 236 : kind === "unit" ? 54 : 104);
-  const natural = lead.reduce((w, t) => w + widthOf(t.kind), 0) + cols.length * 76;
+  const tops = sheet.tops;
+  const widthOf = (t: Top) => (t.kind === "group" ? t.span * 76 : t.kind === "tt" ? 44 : t.kind === "label" ? 236 : t.kind === "unit" ? 54 : t.kind === "note" ? 190 : t.kind === "text" ? 120 : 104);
+  const natural = tops.reduce((w, t) => w + widthOf(t), 0);
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -457,40 +460,39 @@ function BoardTable({ sheet, loading, empty }: { sheet: ChiTieuSheet; loading: b
   const td: React.CSSProperties = { padding: "4px 7px", borderRight: `1px solid ${grid}`, borderBottom: `1px solid ${grid}`, fontSize: 13, whiteSpace: "nowrap" };
   const num = (l: Line, v: number | null | "ERR" | undefined, bold?: boolean) =>
     v === "ERR" ? <span style={{ color: p.warn }}>#LỖI</span> : <span style={{ fontWeight: bold ? 800 : 500, color: unitColor(l.unit) }}>{fmtQty(typeof v === "number" ? v : null, l.unit)}</span>;
+  const groupTops = tops.filter((t) => t.kind === "group");
 
   return (
     <div ref={frame} style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden" }}>
       {loading && <div style={{ fontSize: 13, color: p.muted, padding: 16 }}>Đang tải…</div>}
       {!loading && empty && <div style={{ fontSize: 13, color: p.muted, padding: "10px 14px" }}>Chưa có kết quả tính sản lượng trong khoảng ngày / bộ lọc này.</div>}
-      <table style={{ width: natural, zoom, borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed", fontVariantNumeric: "tabular-nums", color: p.ink, borderTop: `1px solid ${grid}`, borderLeft: `1px solid ${grid}` }}>
+      <table style={{ width: natural, zoom, borderCollapse: "separate", borderSpacing: 0, tableLayout: "fixed", fontVariantNumeric: "tabular-nums", color: p.ink, borderTop: `1px solid ${grid}`, borderLeft: `1px solid ${grid}`, opacity: loading ? 0.45 : 1 }}>
         <colgroup>
-          {lead.map((t) => (
-            <col key={t.id} style={{ width: widthOf(t.kind) }} />
-          ))}
-          {cols.map((c) => (
-            <col key={c.key} style={{ width: 76 }} />
-          ))}
+          {tops.flatMap((t) => (t.kind === "group" ? sheet.columns.filter((c) => c.group === t.group).map((c) => <col key={c.key} style={{ width: 76 }} />) : [<col key={t.id} style={{ width: widthOf(t) }} />]))}
         </colgroup>
         <thead>
           <tr>
-            {lead.map((t) => (
-              <th key={t.id} rowSpan={2} style={{ ...th, top: 0, textAlign: t.kind === "label" ? "left" : "center" }}>
-                {t.label}
-              </th>
-            ))}
-            {groups.map((g) => (
-              <th key={g.top.id} colSpan={g.cols.length} style={{ ...th, top: 0, color: p.accent, borderBottom: `2px solid ${p.accent}` }}>
-                {g.top.label}
-              </th>
-            ))}
+            {tops.map((t) =>
+              t.kind === "group" ? (
+                <th key={t.id} colSpan={t.span} style={{ ...th, top: 0, color: p.accent, borderBottom: `2px solid ${p.accent}` }}>
+                  {t.label}
+                </th>
+              ) : (
+                <th key={t.id} rowSpan={2} style={{ ...th, top: 0, textAlign: t.kind === "label" ? "left" : "center" }}>
+                  {t.label}
+                </th>
+              ),
+            )}
           </tr>
           <tr>
-            {groups.flatMap((g) =>
-              g.cols.map((c) => (
-                <th key={c.key} style={{ ...th, top: 30 }}>
-                  {c.label}
-                </th>
-              )),
+            {groupTops.flatMap((t) =>
+              sheet.columns
+                .filter((c) => c.group === t.group)
+                .map((c) => (
+                  <th key={c.key} style={{ ...th, top: 30 }}>
+                    {c.label}
+                  </th>
+                )),
             )}
           </tr>
         </thead>
@@ -500,7 +502,7 @@ function BoardTable({ sheet, loading, empty }: { sheet: ChiTieuSheet; loading: b
             const bg = head ? p.track : undefined;
             return (
               <tr key={l.id} style={{ fontWeight: head ? 800 : 500 }}>
-                {lead.map((t) => {
+                {tops.map((t) => {
                   switch (t.kind) {
                     case "tt":
                       return <td key={t.id} style={{ ...td, background: bg, textAlign: "center", color: p.muted }}>{l.tt}</td>;
@@ -508,17 +510,23 @@ function BoardTable({ sheet, loading, empty }: { sheet: ChiTieuSheet; loading: b
                       return <td key={t.id} style={{ ...td, background: bg, paddingLeft: 7 + l.level * 14, overflow: "hidden", textOverflow: "ellipsis", color: l.level === 2 ? p.soft : p.ink }} title={l.label}>{l.label}</td>;
                     case "unit":
                       return <td key={t.id} style={{ ...td, background: bg, textAlign: "center", color: p.muted, fontWeight: 600 }}>{l.unit}</td>;
-                    default:
+                    case "total":
+                    case "formula":
                       return <td key={t.id} style={{ ...td, background: bg, textAlign: "right", fontWeight: 800 }}>{num(l, l.calc[t.id], true)}</td>;
+                    case "note":
+                      return <td key={t.id} style={{ ...td, background: bg, whiteSpace: "pre-wrap", fontSize: 11, fontWeight: 400, color: p.soft }}>{l.note}</td>;
+                    case "text":
+                      return <td key={t.id} style={{ ...td, background: bg, whiteSpace: "pre-wrap", fontSize: 11, fontWeight: 400, color: p.soft }}>{l.texts[t.id] ?? ""}</td>;
+                    default:
+                      return sheet.columns
+                        .filter((c) => c.group === t.group)
+                        .map((c) => (
+                          <td key={c.key} style={{ ...td, background: bg, textAlign: "right" }}>
+                            {l.kind !== "section" && c.group === l.group ? num(l, l.values[c.key] ?? null) : ""}
+                          </td>
+                        ));
                   }
                 })}
-                {groups.flatMap((g) =>
-                  g.cols.map((c) => (
-                    <td key={c.key} style={{ ...td, background: bg, textAlign: "right" }}>
-                      {l.kind !== "section" && c.group === l.group ? num(l, l.values[c.key] ?? null) : ""}
-                    </td>
-                  )),
-                )}
               </tr>
             );
           })}
