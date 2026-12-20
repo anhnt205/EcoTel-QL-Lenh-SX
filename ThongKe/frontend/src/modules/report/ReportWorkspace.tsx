@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, FileText, FolderOpen, PanelLeftClose, PanelLeftOpen, Save, Search, Download } from "lucide-react";
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
@@ -108,6 +108,18 @@ export default function ReportWorkspace() {
   };
   const reportKey = current ? keyOf(current) : "";
 
+  // Mở thẳng một báo cáo (đường dẫn, F5): cuộn danh sách tới mục đang chọn nếu nó khuất. Bấm chọn trong danh sách thì
+  // mục đã nằm trong khung nên không cuộn — danh sách đứng yên đúng chỗ (chủ dự án 2026-12-20).
+  const navRef = useRef<HTMLElement>(null);
+  const listReady = !list.isLoading;
+  useEffect(() => {
+    const nav = navRef.current;
+    const el = nav?.querySelector<HTMLElement>("[data-active]");
+    if (!nav || !el) return;
+    const top = el.getBoundingClientRect().top - nav.getBoundingClientRect().top;
+    if (top < 0 || top + el.offsetHeight > nav.clientHeight) nav.scrollTop += top - (nav.clientHeight - el.offsetHeight) / 2;
+  }, [id, listReady, collapsed]);
+
   const toggle = (
     <button
       type="button"
@@ -140,7 +152,7 @@ export default function ReportWorkspace() {
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, mã báo cáo…" className="w-full bg-transparent outline-none placeholder:text-slate-400" />
               </label>
             </div>
-            <nav className="mt-2 min-h-[120px] flex-1 overflow-y-auto px-2 pb-2">
+            <nav ref={navRef} className="mt-2 min-h-[120px] flex-1 overflow-y-auto px-2 pb-2">
               {list.isLoading && <div className="px-3 py-6 text-center text-sm text-slate-400">Đang tải…</div>}
               {!list.isLoading && shown.length === 0 && statGroups.length === 0 && (
                 <div className="px-3 py-6 text-center text-sm text-slate-400">{heads.length === 0 ? "Chưa có báo cáo nào." : "Không có báo cáo khớp."}</div>
@@ -169,7 +181,7 @@ export default function ReportWorkspace() {
                 const open = expanded.has(k);
                 return (
                   <div key={h.id} className="mb-0.5">
-                    <div className={`group relative flex items-center rounded-lg transition-colors ${active && activeVersion == null ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-50"}`}>
+                    <div data-active={active || undefined} className={`group relative flex items-center rounded-lg transition-colors ${active && activeVersion == null ? "bg-blue-100 font-semibold text-blue-800 ring-1 ring-blue-300" : "text-slate-700 hover:bg-slate-50"}`}>
                       {active && activeVersion == null && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r bg-blue-600" />}
                       <button
                         type="button"
@@ -239,7 +251,8 @@ export default function ReportWorkspace() {
                               key={r.code}
                               type="button"
                               onClick={() => navigate(`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${slugOf(r)}`)}
-                              className={`group relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg py-2.5 pl-2 pr-2.5 text-left text-sm ${active ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-50"}`}
+                              data-active={active || undefined}
+                              className={`group relative mb-0.5 flex w-full items-center gap-2.5 rounded-lg py-2.5 pl-2 pr-2.5 text-left text-sm ${active ? "bg-blue-100 font-semibold text-blue-800 ring-1 ring-blue-300" : "text-slate-700 hover:bg-slate-50"}`}
                             >
                               {active && <span className="absolute bottom-2 left-0 top-2 w-1 rounded-r bg-blue-600" />}
                               <span className={`flex h-6 min-w-[32px] items-center justify-center rounded-md px-1 text-[11px] font-bold ${active ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"}`}>{r.code}</span>

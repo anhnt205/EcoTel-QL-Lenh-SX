@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
+import { aliveKey } from "./aliveKey";
 import { TabActiveContext } from "./tab-active-context";
 import { useTabStore } from "@/stores/useTabStore";
 
@@ -23,31 +24,38 @@ import { useTabStore } from "@/stores/useTabStore";
 export function KeepAliveOutlet() {
   const outlet = useOutlet();
   const { pathname } = useLocation();
-  const cache = useRef<Map<string, React.ReactNode>>(new Map());
+  // Mấy đường dẫn chung một màn (Đầu báo cáo/:id) dùng chung một khoá — xem aliveKey.ts
+  const key = aliveKey(pathname);
+  const cache = useRef<Map<string, { path: string; element: React.ReactNode }>>(new Map());
 
   const entries = useTabStore((s) => s.entries);
   const visit = useTabStore((s) => s.visit);
 
-  if (outlet && !cache.current.has(pathname)) {
-    cache.current.set(pathname, outlet);
+  const hit = cache.current.get(key);
+  if (outlet && !hit) {
+    cache.current.set(key, { path: pathname, element: outlet });
+  } else if (outlet && hit && hit.path !== pathname) {
+    // Cùng màn, khác tham số (/dau-bao-cao/151 → /dau-bao-cao/651): lấy phần tử mới để useParams đọc đúng id.
+    // Cây phần tử cùng kiểu ở cùng vị trí nên React giữ nguyên trang (danh sách, vị trí cuộn), chỉ đổi tham số.
+    cache.current.set(key, { path: pathname, element: outlet });
   }
 
   useEffect(() => {
-    visit(pathname);
-  }, [pathname, visit]);
+    visit(key);
+  }, [key, visit]);
 
   // Trang đã bị đóng tab / bị dọn LRU thì bỏ khỏi bộ nhớ luôn, không giữ rác.
   const alivePaths = new Set(entries.map((e) => e.path));
   for (const path of cache.current.keys()) {
-    if (!alivePaths.has(path) && path !== pathname) {
+    if (!alivePaths.has(path) && path !== key) {
       cache.current.delete(path);
     }
   }
 
   return (
     <>
-      {[...cache.current.entries()].map(([path, element]) => {
-        const isActive = path === pathname;
+      {[...cache.current.entries()].map(([path, { element }]) => {
+        const isActive = path === key;
         return (
           <div key={path} hidden={!isActive} className={isActive ? "h-full" : undefined}>
             <TabActiveContext.Provider value={isActive}>
