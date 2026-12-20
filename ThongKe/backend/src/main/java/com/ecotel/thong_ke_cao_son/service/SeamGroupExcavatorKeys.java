@@ -36,11 +36,13 @@ public final class SeamGroupExcavatorKeys {
     /** Bốn hậu tố hợp lệ, đúng thứ tự ưu tiên trong docx. */
     public static final String SUFFIX_BK = "BK";
     public static final String SUFFIX_SPNT = "SPNT";
+    /** 2026-12-21: danh mục nay đặt tên Nhóm CLH "ĐĐLT.VIA" (trước là "SPNT.via"); khoá STD tháng 11 dùng hậu tố "ĐĐLT". */
+    public static final String SUFFIX_DDLT = "ĐĐLT";
     public static final String SUFFIX_2_25 = "2,25";
     public static final String SUFFIX_DTHAI = "dthai";
 
     public static final List<String> ALL_SUFFIXES =
-            List.of(SUFFIX_BK, SUFFIX_SPNT, SUFFIX_2_25, SUFFIX_DTHAI);
+            List.of(SUFFIX_BK, SUFFIX_SPNT, SUFFIX_DDLT, SUFFIX_2_25, SUFFIX_DTHAI);
 
     private static final String SEPARATOR = "_";
     private static final BigDecimal DENSITY_2_25 = new BigDecimal("2.25");
@@ -144,14 +146,15 @@ public final class SeamGroupExcavatorKeys {
                                               BigDecimal density, String cargoType) {
         List<String> out = new ArrayList<>();
         boolean isConveyor = equalsLoose(unloadingPoint, "Băng tải");
-        boolean isSpntVia = equalsLoose(cargoGroup, "SPNT.via");
+        boolean isDdltVia = equalsLoose(cargoGroup, "ĐĐLT.VIA");
+        boolean isSpntVia = isDdltVia || equalsLoose(cargoGroup, "SPNT.via");
 
         // Ưu tiên Băng tải: docx nói rõ "Nếu Nơi dở tải ≠ Băng tải MỚI kiểm
         // tra SPNT.via", nên đây là if/else, không phải hai điều kiện rời.
         if (isConveyor) {
             out.add(SUFFIX_BK);
         } else if (isSpntVia) {
-            out.add(SUFFIX_SPNT);
+            out.add(isDdltVia ? SUFFIX_DDLT : SUFFIX_SPNT);
         }
 
         if (!isSpntVia) {
