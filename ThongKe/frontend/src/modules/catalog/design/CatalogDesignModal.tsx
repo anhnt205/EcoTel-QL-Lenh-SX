@@ -436,12 +436,8 @@ export function CatalogDesignModal({
         // giá trị lưu: MÃ (Chủng loại xe, Số xe) hoặc TÊN (Chủng loại hàng) — giữ nguyên như cũ
         let valueKey: "code" | "name" = "code";
         if (src === "vehicleTypes") {
-          // Chủng loại xe khớp với mã Chủng loại xe HOẶC Chủng loại xe (NL) của xe → cho chọn cả hai danh mục
-          const [a, b] = await Promise.all([
-            api.get("/vehicle-types", { params: { size: 500 } }),
-            api.get("/vehicle-fuel-classes", { params: { size: 500 } }),
-          ]);
-          items = [...listOf(a), ...listOf(b)];
+          // 2026-12-21 (chủ dự án: "bạn lấy theo Chủng loại xe (NL) cho tôi thôi"): ô chọn Chủng loại xe chỉ liệt kê danh mục Chủng loại xe (NL)
+          items = listOf(await api.get("/vehicle-fuel-classes", { params: { size: 500 } }));
         } else if (src === "cargoTypes") {
           items = listOf(await api.get("/cargo-types", { params: { size: 1000 } }));
           valueKey = "name";

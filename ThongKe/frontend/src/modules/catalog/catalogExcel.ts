@@ -98,11 +98,8 @@ async function loadMultiSource(src: NonNullable<CatalogField["multiSource"]>): P
   };
   let values: string[] = [];
   if (src === "vehicleTypes") {
-    const [a, b] = await Promise.all([
-      api.get("/vehicle-types", { params: { size: 500 } }),
-      api.get("/vehicle-fuel-classes", { params: { size: 500 } }),
-    ]);
-    values = [...listOf(a), ...listOf(b)].map((x) => String(x.code ?? ""));
+    // chỉ Chủng loại xe (NL) — cùng nguồn với ô chọn ở màn Thêm mới
+    values = listOf(await api.get("/vehicle-fuel-classes", { params: { size: 500 } })).map((x) => String(x.code ?? ""));
   } else if (src === "cargoTypes") {
     values = listOf(await api.get("/cargo-types", { params: { size: 1000 } })).map((x) => String(x.name ?? ""));
   } else if (src === "vehicles") {
