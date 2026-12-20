@@ -33,4 +33,12 @@ class SeamGroupKeyByCargoCodeTest {
         assertThat(SeamGroupExcavatorKeys.deriveSuffixes("X", "G", BigDecimal.ONE, "Dthai", "Dthai")).contains("dthai");
         assertThat(SeamGroupExcavatorKeys.deriveSuffixes("X", "G", BigDecimal.ONE, "Dthai.CN", "Đất thải công nghệ")).doesNotContain("dthai");
     }
+
+    @Test
+    void bangTaiCoDauChamCuoiVanLaHauToBK() {
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Băng tải.", "G", BigDecimal.ONE, "X", "X")).contains("BK");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Băng tải", "G", BigDecimal.ONE, "X", "X")).contains("BK");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Băng tải đá", "G", BigDecimal.ONE, "X", "X")).doesNotContain("BK");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Khe Chàm.", "G", BigDecimal.ONE, "X", "X")).doesNotContain("BK");
+    }
 }

@@ -230,8 +230,15 @@ public final class SeamGroupExcavatorKeys {
         return v == null ? "" : v.trim();
     }
 
+    /** So không phân biệt hoa/thường và bỏ dấu chấm cuối: danh mục thật đặt tên "Băng tải.", "Khe Chàm." (dấu chấm cuối là quy ước của bảng tính). */
     private static boolean equalsLoose(String a, String b) {
-        return trim(a).equalsIgnoreCase(trim(b));
+        return stripTrailingDots(trim(a)).equalsIgnoreCase(stripTrailingDots(trim(b)));
+    }
+
+    private static String stripTrailingDots(String s) {
+        int end = s.length();
+        while (end > 0 && s.charAt(end - 1) == '.') end--;
+        return s.substring(0, end);
     }
 
     /** Tách một khoá đã ghép trở lại các phần — dùng để hiển thị/kiểm tra. */
