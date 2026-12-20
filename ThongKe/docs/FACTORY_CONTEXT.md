@@ -3453,3 +3453,7 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
 - Menu nằm ở Điều phối `WebApp/Frontend/src/layout/thongkeMenu.ts` (commit 09de3df, đã deploy gdata): menu Báo cáo = Đầu báo cáo,
   "Biểu HĐ 9197 (Bảng 5)" (mở `/bao-cao/bao-cao-thong-ke/HD9197-1.1`), "Biểu Phòng Kế toán" (mở `.../KT-1A`), Thẻ kho than. Hai mục
   biểu dùng chung quyền `tk-stat-bc`; trang `StatReportWorkspace` và 26 đầu báo cáo không đổi.
+- Cập nhật cùng ngày (chủ dự án: "Sai ý tôi rồi. đưa hết vào Đầu báo cáo. Và chia thư mục ra"), commit c6992d1, đã deploy gdata:
+  bỏ hai mục vừa thêm ở menu; menu Báo cáo lại chỉ có Đầu báo cáo + Thẻ kho than. Màn Đầu báo cáo (`ReportWorkspace.tsx`) thêm
+  4 thư mục I–IV (từ `ALL_STAT_REPORTS`, sau 26 đầu báo cáo trong DB, không thêm dòng DB / migration); URL `/bao-cao/dau-bao-cao/<mã
+  biểu>` (HD9197-1.4, KT-1A…) hiện `ReportBody` của `StatReportWorkspace`. Đường dẫn cũ `/bao-cao/bao-cao-thong-ke[/mã]` chuyển hướng.
