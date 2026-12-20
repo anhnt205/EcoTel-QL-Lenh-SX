@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ThHead } from "@/components/table/ThHead";
 import { RowCopyMenu } from "@/components/table/RowCopyMenu";
 import { parseRowSpec } from "@/lib/rowCopy";
+import { parseWholeNumber } from "./wholeNumber";
 import { toast } from "sonner";
 import api from "@/config/api.config";
 import { createCatalogService } from "../catalogService";
@@ -314,6 +315,8 @@ const numOrNull = (s: string): number | null => {
   const t = s.trim();
   return t === "" ? null : Number(t.replace(",", "."));
 };
+
+const wholeOrNull = (s: string): number | null => parseWholeNumber(s);
 
 /** dd/mm/yy — chủ dự án chốt định dạng hiển thị (chỉ áp cho ô CHỈ ĐỌC; ô ngày sửa được là input type="date" gốc, định dạng hiện theo trình duyệt/hệ điều hành, không tự đổi được). */
 export const formatVN = (s: string) => {
@@ -889,24 +892,24 @@ export function SurveyStandardAddModal({
         effectiveFrom: e.effectiveFrom,
         effectiveTo: e.effectiveTo,
         earthAcceptanceProduct: variant.earthLabel,
-        earthM3: numOrNull(e.earthM3),
-        earthDesignVolume: numOrNull(e.earthDesignVolume),
-        earthDeviation: numOrNull(e.earthDeviation),
-        earthTon: numOrNull(e.earthTon),
+        earthM3: wholeOrNull(e.earthM3),
+        earthDesignVolume: wholeOrNull(e.earthDesignVolume),
+        earthDeviation: wholeOrNull(e.earthDeviation),
+        earthTon: wholeOrNull(e.earthTon),
         earthHaulDistance: numOrNull(e.earthHaulDistance),
         earthBulkDensity: numOrNull(e.earthBulkDensity),
-        earthTkm: numOrNull(e.earthTkm),
+        earthTkm: wholeOrNull(e.earthTkm),
         // Khối Than chỉ có nghĩa ở STD (Đất SX/Than SX) — backend cũng tự
         // null hoá cột này khi catalogType không phải DAT_SX_THAN_SX (xem
         // `SurveyStandardService#build`), gửi rỗng ở đây cho đúng ý nghĩa.
         coalAcceptanceProduct: variant.hasCoal ? "Than SX" : "",
-        coalM3: numOrNull(e.coalM3),
+        coalM3: wholeOrNull(e.coalM3),
         coalBulkDensity: numOrNull(e.coalBulkDensity),
-        coalTon: numOrNull(e.coalTon),
-        coalDesignVolume: numOrNull(e.coalDesignVolume),
-        coalDeviation: numOrNull(e.coalDeviation),
+        coalTon: wholeOrNull(e.coalTon),
+        coalDesignVolume: wholeOrNull(e.coalDesignVolume),
+        coalDeviation: wholeOrNull(e.coalDeviation),
         coalHaulDistance: numOrNull(e.coalHaulDistance),
-        coalTkm: numOrNull(e.coalTkm),
+        coalTkm: wholeOrNull(e.coalTkm),
         note: e.note.trim() || null,
       });
 
