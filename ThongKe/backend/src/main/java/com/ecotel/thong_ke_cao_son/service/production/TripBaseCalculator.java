@@ -461,11 +461,16 @@ public class TripBaseCalculator {
      * <p>Ngoại lệ trong công thức: Khu vực xúc = CS và Chủng loại hàng =
      * DaXit.NK thì luôn là {@code Dat_SX}, bất kể danh mục ghi gì.
      */
+    /** "DaXit.NK" — mã chủng loại (danh mục nay: tên là mô tả tiếng Việt "Đá thải trong than vỉa", mã giữ ký hiệu cột K của bảng tính). */
+    static boolean isDaXitNk(String v) {
+        return v != null && "DaXit.NK".equalsIgnoreCase(v.strip());
+    }
+
     private String acceptanceProductOf(TransportReportTrip trip, CargoType cargoType) {
         // So theo NHÓM khu vực (CS/KC), không so mã khu vực — danh mục thật có
         // nhiều khu vực, bảng tính chỉ biết hai nhóm (QĐ-13).
         if (ProductionKeys.AREA_CS.equals(areaGroupOf(trip))
-                && "DaXit.NK".equalsIgnoreCase(cargoType.getName())) {
+                && (isDaXitNk(cargoType.getCode()) || isDaXitNk(cargoType.getName()))) {
             return "Dat_SX";
         }
         AcceptanceProduct product = cargoType.getAcceptanceProduct();
