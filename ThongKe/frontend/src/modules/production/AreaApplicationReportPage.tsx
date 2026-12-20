@@ -160,7 +160,7 @@ export default function AreaApplicationReportPage() {
     if (k === "key") return r.seamGroupExcavatorKey;
     for (const g of PRODUCT_GROUPS) {
       for (const m of METRICS) {
-        if (colKey(g, m) === k) return fmt(r[m.field(g)] as number | null);
+        if (colKey(g, m) === k) return fmt(r[m.field(g)] as number | null, m.id.startsWith("hs") ? 3 : 0);
       }
     }
     return "";
