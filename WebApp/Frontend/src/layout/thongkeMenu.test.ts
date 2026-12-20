@@ -253,7 +253,7 @@ describe("ẩn module theo bản build (VITE_HIDE_MODULES)", () => {
   });
 });
 
-describe("Thống kê sản lượng: trang 3 tab", () => {
+describe("Thống kê sản lượng: trang 2 tab", () => {
   const item = TK_TOP_ITEMS.find((i) => i.text === "Thống kê sản lượng")!;
 
   test("mục menu trỏ tới trang riêng của Điều phối, không phải trang nhúng /tk/...", () => {
@@ -262,10 +262,10 @@ describe("Thống kê sản lượng: trang 3 tab", () => {
     expect(TK_NAV_AFTER_CATALOG.map((i) => i.text)).toContain("Thống kê sản lượng");
   });
 
-  test("3 tab theo đúng thứ tự: Sản lượng thống kê (Sau đối chiếu), Sản lượng thống kê (Vận tải), Báo chuyến", () => {
-    expect(TK_OUTPUT_TABS.map((t) => t.label)).toEqual(["Sản lượng thống kê (Sau đối chiếu)", "Sản lượng thống kê (Vận tải)", "Báo chuyến"]);
-    expect(TK_OUTPUT_TABS.map((t) => t.to)).toEqual(["/bao-cao/thong-ke", "/bao-cao/thong-ke-van-tai", "/nhap-lieu/bao-chuyen"]);
-    expect(TK_OUTPUT_TABS.map((t) => t.module)).toEqual(["tk-stat-report", "tk-entry-transport", "tk-trip-report"]);
+  test("2 tab theo đúng thứ tự: Thống kê sản lượng (báo cáo thống kê) rồi Báo chuyến", () => {
+    expect(TK_OUTPUT_TABS.map((t) => t.label)).toEqual(["Thống kê sản lượng", "Báo chuyến"]);
+    expect(TK_OUTPUT_TABS.map((t) => t.to)).toEqual(["/bao-cao/thong-ke", "/nhap-lieu/bao-chuyen"]);
+    expect(TK_OUTPUT_TABS.map((t) => t.module)).toEqual(["tk-stat-report", "tk-trip-report"]);
   });
 
   test("mục menu hiện khi có quyền Xem ở BẤT KỲ tab nào; không có tab nào thì ẩn", () => {

@@ -86,8 +86,6 @@ export const ROUTES = {
   },
   BAO_CAO: {
     THONG_KE: '/bao-cao/thong-ke',
-    /** Sản lượng thống kê (Vận tải) — sản lượng nhanh theo Nhập liệu Vận tải, chưa cần đối chiếu (2026-12-20) */
-    THONG_KE_VAN_TAI: '/bao-cao/thong-ke-van-tai',
     /** Báo cáo quyết toán nhiên liệu các phân xưởng vận tải (2026-12-16) */
     QUYET_TOAN_NHIEN_LIEU: '/bao-cao/quyet-toan-nhien-lieu',
     DASHBOARD: '/bao-cao/dashboard',
