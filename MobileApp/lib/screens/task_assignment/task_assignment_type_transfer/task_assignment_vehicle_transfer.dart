@@ -54,7 +54,7 @@ class _TaskAssignmentVehicleTransfer
       if (order.device != null) {
         userAndDevice.add({
           "user": order.assignedTo,
-          "device": order.device!.last.id,
+          "device": order.device!.isNotEmpty ? order.device!.last.id : null, // lệnh không có phương tiện (VD sửa chữa) thì .last làm sập màn hình
         });
       }
       // Gán lại vehicle nếu có
@@ -72,10 +72,10 @@ class _TaskAssignmentVehicleTransfer
         ];
       }
       // Gán lại vehicle nếu có
-      if (order.material != null) {
+      if (order.material != null && order.material!.isNotEmpty) {
         material = order.material!.last;
       }
-      if (order.location != null) {
+      if (order.location != null && order.location!.isNotEmpty) {
         dump = order.location!.last;
       }
       _safetyController.text = order.safetyMeasure ?? '';
