@@ -3447,3 +3447,9 @@ Theo yêu cầu gộp Thống kê vào Điều phối (xem `DIEU-PHOI-MM/.factor
 - Test: `DispatchBoardServiceTest`, `tests/boardMath.test.ts`. Đã soi trực tiếp trên gdata (18/12: 88 máy xúc, 97 xe, 2.857 chuyến, Đất 88.936 m³, Than 3.723 tấn).
 - Dữ liệu: vài mã máy trong danh mục có dấu chấm thừa ở cuối ("P29.", "CAT4.", "155.18.") — hiển thị đúng như danh mục, chưa sửa.
 - Cập nhật cùng ngày: bỏ trạng thái "đang chạy", mọi khối có cột Số chuyến; màu + khung theo tab Dashboard. Danh sách máy xúc chưa có chuyến chỉ lấy Loại máy = "Máy xúc" (danh mục gắn Loại máy xúc cho cả 12 máy gạt → từng đếm 88, nay 76). Chủ dự án chốt GIỮ hiện cả 76 máy (kể cả máy chưa có chuyến), không lọc chỉ máy có chuyến. Lệnh đếm khác (52 thiết bị loại "Máy xúc" của danh mục Lệnh + máy trong lệnh ngày) vì hai danh mục khác nhau.
+
+## 2026-12-20 — Bỏ mục menu riêng "Báo cáo thống kê"; các biểu vào menu Báo cáo
+- Chủ dự án: "Bỏ menu báo cáo thống kê đi" + "Đưa vào menu báo cáo đừng làm ảnh hưởng hoặc thay thế các báo cáo hiện tại".
+- Menu nằm ở Điều phối `WebApp/Frontend/src/layout/thongkeMenu.ts` (commit 09de3df, đã deploy gdata): menu Báo cáo = Đầu báo cáo,
+  "Biểu HĐ 9197 (Bảng 5)" (mở `/bao-cao/bao-cao-thong-ke/HD9197-1.1`), "Biểu Phòng Kế toán" (mở `.../KT-1A`), Thẻ kho than. Hai mục
+  biểu dùng chung quyền `tk-stat-bc`; trang `StatReportWorkspace` và 26 đầu báo cáo không đổi.
