@@ -86,7 +86,7 @@ export default function SheetReportPage({
     }
   };
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const request = sources.items.map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
+  const request = sources.items.filter((s) => s.value == null).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });
   const idOpts = (list?: { id: number; code?: string | null; name?: string | null }[]) => (list ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }));

@@ -33,8 +33,12 @@ export interface SourceFilters {
   cargoSuffix: string;
   /** "Vỉa" = nơi nhận tải có MÃ chứa chuỗi này (vd ".PA"); trống = không lọc */
   loadingContains: string;
+  /** Chỉ lấy chủng loại hàng có MÃ trong danh sách (vd bùn: DBTron, B.TRON); trống = không lọc */
+  cargoCodes: string[];
+  /** Loại các chủng loại hàng có MÃ trong danh sách (vd Đất trừ bùn); trống = không loại */
+  excludeCargoCodes: string[];
 }
-export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "" };
+export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "", cargoCodes: [], excludeCargoCodes: [] };
 
 export interface SheetSource {
   id: string;
@@ -42,6 +46,10 @@ export interface SheetSource {
   col: number;
   measure: Measure;
   filters: SourceFilters;
+  /** Có = số CẢ THÁNG đặt vào đúng hàng này (biểu theo thiết bị: mỗi hàng một máy), thay vì điền từng ngày */
+  row?: number;
+  /** Có (cùng với row) = hằng số điền sẵn (định mức, hệ số…), không gọi máy chủ; người dùng vẫn gõ đè được */
+  value?: number;
 }
 /** Bộ lọc CHUNG cho mọi cột số liệu tự động (như dãy ô lọc phía trên các báo cáo khác); trống = không lọc. */
 export interface GlobalFilters {
@@ -97,7 +105,9 @@ export function cleanSources(v: unknown): SourcesConfig {
         id: s.id,
         col: Math.floor(s.col),
         measure: s.measure as Measure,
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "" },
+        ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
+        ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes) },
       };
     })
     .filter((s): s is SheetSource => s !== null);
@@ -124,8 +134,18 @@ export function boundCells(model: SheetModel, config: SourcesConfig, values: Sou
   const rows = dayRows(model, config.dayCol, year, month);
   const out: Overrides = {};
   for (const s of config.items) {
+    if (s.row != null && s.value != null) {
+      out[`${s.row},${s.col}`] = s.value;
+      continue;
+    }
     const perDay = values[s.id];
     if (!perDay) continue;
+    if (s.row != null) {
+      // biểu theo thiết bị: cộng cả tháng vào đúng hàng của máy
+      const nums = Object.values(perDay).filter((v) => typeof v === "number" && Number.isFinite(v));
+      if (nums.length) out[`${s.row},${s.col}`] = Math.round(nums.reduce((a, b) => a + b, 0) * 1e6) / 1e6;
+      continue;
+    }
     for (const [r, day] of rows) {
       const v = perDay[String(day)];
       if (typeof v === "number" && Number.isFinite(v)) out[`${r},${s.col}`] = Math.round(v * 1e6) / 1e6;
@@ -188,7 +208,69 @@ const bunItems = (): SheetSource[] =>
 const paItems = (): SheetSource[] =>
   PA_COLUMNS.map(([col, code]) => khaiThacSource(`pa-${code}`, col, "totalM3", { classes: ["Đất"], excavators: [code, `${code}.`], loadingContains: ".PA" }));
 
+/**
+ * Biên bản nghiệm thu nhiên liệu công trường khai thác (CTr KT-1, CT KT3 — 2026-12-21, đối chiếu file TH.NT KHAI THÁC tháng 11): mỗi hàng một máy xúc,
+ * SẢN LƯỢNG cả tháng lấy từ kết quả tính (số trắc địa TĐ.m3 / TĐ.tấn) theo máy xúc và đơn vị quản lý máy:
+ *  - Đất 9<F<20 = mọi đất TRỪ bùn (DBTron, B.TRON) và TRỪ Đất TCN; Bùn 9<F<20 = chủng loại hàng DBTron + B.TRON;
+ *  - Đất 4<F<8 = sản phẩm Đất TCN (xít loại — máy to); Than m3 / Than NK tấn = Than SX; Than CN (m3 và tấn) = Than CN.
+ * Giờ máy, nhiên liệu thực hiện (TH) do người dùng nhập (hệ thống chưa có). Định mức (lít/1000 m3…) điền sẵn theo QĐ của file tháng 11, gõ đè được.
+ */
+const BUN_CODES = ["DBTron", "B.TRON", "DBTron.CN", "B.TRON.CN"];
+interface SanLuongCols { dat: number; bun: number; tcn: number; thanM3: number; thanTon: number; thanCnM3: number; thanCnTon: number }
+const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [number, string][], constants: [number, number, number][]): SheetSource[] => {
+  const mk = (tag: string, row: number, col: number, measure: Measure, code: string, f: Partial<SourceFilters>): SheetSource => ({
+    id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`], ...f },
+  });
+  const sl = machines.flatMap(([row, code]) => [
+    mk("dat", row, cols.dat, "surveyM3", code, { products: ["Dat_SX", "Dat_CN"], excludeCargoCodes: BUN_CODES }),
+    mk("bun", row, cols.bun, "surveyM3", code, { products: ["Dat_SX", "Dat_CN"], cargoCodes: BUN_CODES }),
+    mk("tcn", row, cols.tcn, "surveyM3", code, { products: ["Dat_TCN"] }),
+    mk("than-m3", row, cols.thanM3, "surveyM3", code, { products: ["Than_SX"] }),
+    mk("than-t", row, cols.thanTon, "surveyTon", code, { products: ["Than_SX"] }),
+    mk("cn-m3", row, cols.thanCnM3, "surveyM3", code, { products: ["Than_CN"] }),
+    mk("cn-t", row, cols.thanCnTon, "surveyTon", code, { products: ["Than_CN"] }),
+  ]);
+  const hang = constants.map(([row, col, value]): SheetSource => ({ id: `${prefix}-${row}-${col}-const`, col, row, value, measure: "trips", filters: { ...NO_FILTERS } }));
+  return [...sl, ...hang];
+};
+/** Hằng số cho một hàng: [hàng, cột, giá trị][] từ danh sách giá trị theo thứ tự cột bắt đầu từ cột `from`. */
+const run = (row: number, from: number, values: number[]): [number, number, number][] => values.map((v, i) => [row, from + i, v]);
+const KT1_MACHINES: [number, string][] = [[14, "P9"], [15, "P10"], [18, "P14"], [19, "P17"], [20, "P18"], [21, "P27"], [22, "P29"], [23, "P30"], [26, "HT6"], [27, "HT7"]];
+/** Hệ số thiết bị Z (cột 26) theo máy — loại A/B/C của file tháng 11. */
+const KT1_Z: Record<number, number> = { 14: 1.07, 15: 1.07, 18: 1.07, 19: 1.07, 20: 1.07, 21: 1, 22: 1, 23: 0.93, 26: 1.07, 27: 1.07 };
+const kt1Constants = (): [number, number, number][] => [
+  ...run(11, 19, [205, 205, 195, 195, 130, 104, 42]),
+  ...run(17, 19, [246, 246, 220, 220, 220, 104, 84]),
+  ...run(24, 19, [205, 205, 195, 195, 130, 104, 42]),
+  ...KT1_MACHINES.flatMap(([row]): [number, number, number][] => [
+    [row, 26, KT1_Z[row]], [row, 51, 1], [row, 52, 1], [row, 53, 1],
+    // máy PC1250 / Hitachi: lít/1000 tấn than, than CN, lít/giờ là ô nhập (máy PC2000 lấy theo dòng nhóm bằng công thức)
+    ...([14, 15, 26, 27].includes(row) ? run(row, 23, [130, 104, 42]) : []),
+  ]),
+];
+const KT3_MACHINES: [number, string][] = [[11, "P11"], [12, "P15"], [13, "P16"], [14, "P19"], [15, "P20"], [16, "P21"], [17, "P23"], [18, "P24"], [19, "P25"], [20, "P26"], [22, "P12"], [23, "P28"], [25, "HT4"]];
+const kt3Constants = (): [number, number, number][] => {
+  // dòng nhóm (loại máy): định mức 7 cột (AQ…AW) + hệ số điều chỉnh (AY, AZ, BA) + hệ số giờ di chuyển (BB)
+  const head = (row: number, norms: number[], bb: number) => [...run(row, 43, norms), ...run(row, 51, [1, 1, 1, bb])];
+  // dòng máy: định mức lấy theo dòng nhóm bằng công thức; chỉ hệ số thiết bị (AX) và hệ số điều chỉnh (AY, AZ, BA) là ô nhập
+  const machine = (row: number, z: number) => run(row, 50, [z, 1, 1, 1]);
+  return [
+    ...head(10, [205, 205, 195, 195, 130, 104, 42], 2.1),
+    ...KT3_MACHINES.filter(([r]) => r >= 11 && r <= 20).flatMap(([r]) => machine(r, 1.07)),
+    ...head(21, [196, 196, 186, 186, 130, 104, 32], 2.4),
+    ...machine(22, 1.07),
+    // P28 (loại B): có ô nhập riêng AQ, AT, AU, AV và BB
+    ...machine(23, 1), [23, 43, 196], [23, 46, 186], [23, 47, 130], [23, 48, 104], [23, 54, 2.4],
+    ...head(24, [200, 200, 190, 190, 130, 104, 23], 3.4),
+    ...machine(25, 1.07),
+  ];
+};
+const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { dat: 6, tcn: 7, bun: 8, thanM3: 10, thanTon: 11, thanCnM3: 12, thanCnTon: 13 }, KT1_MACHINES, kt1Constants()) });
+const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { dat: 6, bun: 7, tcn: 9, thanM3: 10, thanTon: 11, thanCnTon: 12, thanCnM3: 13 }, KT3_MACHINES, kt3Constants()) });
+
 export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
+  "NTNL-CTR-KT1": ntnlKt1,
+  "NTNL-CT-KT3": ntnlKt3,
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
   "KSX-P-A": () => ({ dayCol: 1, global: NO_GLOBAL, items: paItems() }),
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),

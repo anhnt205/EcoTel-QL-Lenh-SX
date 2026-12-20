@@ -57,7 +57,7 @@ export default function SheetSourcesPanel({
   ids?: SourceOptions;
   loading?: boolean;
 }) {
-  const [open, setOpen] = useState(config.items.length > 0);
+  const [open, setOpen] = useState(config.items.some((s) => s.row == null));
   // trường lọc người dùng vừa thêm nhưng chưa chọn giá trị (vẫn hiện dòng để chọn)
   const [added, setAdded] = useState<Record<string, string[]>>({});
   const columns = useMemo(() => Array.from({ length: model.cols }, (_, i) => i + 1).map((c) => ({ c, label: `${colLetter(c)} — ${headerLabel(model, c) || "(không có tiêu đề)"}` })), [model]);
@@ -112,8 +112,8 @@ export default function SheetSourcesPanel({
               ))}
             </select>
           </label>
-          {config.items.length === 0 && <div className="text-xs text-gray-500">Chưa khai cột nào. Bấm "Thêm cột số liệu".</div>}
-          {config.items.map((s) => {
+          {config.items.every((s) => s.row != null) && <div className="text-xs text-gray-500">Chưa khai cột nào. Bấm "Thêm cột số liệu".</div>}
+          {config.items.filter((s) => s.row == null).map((s) => {
             const shown = defs.filter((d) => active(s, d));
             const rest = defs.filter((d) => !shown.includes(d));
             return (

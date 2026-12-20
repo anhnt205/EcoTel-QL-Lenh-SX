@@ -40,7 +40,11 @@ public class SheetDataService {
                           /** Chủng loại hàng có MÃ kết thúc bằng chuỗi này (vd "CN": Nomin.CN, NKSXLĐ_CN…); trống = không lọc */
                           String cargoSuffix,
                           /** "Vỉa" = nơi nhận tải: mã chứa chuỗi này (vd ".PA" = các vỉa phương án); trống = không lọc */
-                          String loadingContains) {}
+                          String loadingContains,
+                          /** Chỉ lấy chủng loại hàng có MÃ nằm trong danh sách (vd bùn: DBTron, B.TRON) — không phân biệt hoa thường; trống = không lọc */
+                          List<String> cargoCodes,
+                          /** Loại các chủng loại hàng có MÃ nằm trong danh sách (vd Đất trừ bùn); trống = không loại */
+                          List<String> excludeCargoCodes) {}
 
     public record Source(String id, String measure, Filters filters) {}
 
@@ -96,12 +100,20 @@ public class SheetDataService {
         return code != null && code.toUpperCase().contains(part.trim().toUpperCase());
     }
 
+    /** Mã nằm (want = true) / không nằm (want = false) trong danh sách, không phân biệt hoa thường; danh sách trống = qua. */
+    static boolean codeIn(List<String> codes, String code, boolean want) {
+        if (codes == null || codes.isEmpty()) return true;
+        boolean hit = code != null && codes.stream().anyMatch(c -> c != null && c.trim().equalsIgnoreCase(code.trim()));
+        return hit == want;
+    }
+
     /** Dòng có qua bộ lọc không. Giá trị thiếu (null) chỉ qua khi chiều đó không lọc. */
     static boolean matches(Filters f, Line l) {
         if (f == null) return true;
         return in(f.units(), l.unit()) && in(f.classes(), l.cls()) && in(f.products(), l.product()) && in(f.loadingIds(), l.loadingId())
                 && in(f.unloadingIds(), l.unloadingId()) && in(f.areaIds(), l.areaId()) && in(f.cargoIds(), l.cargoId()) && in(f.excavators(), l.excavator())
-                && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode());
+                && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode())
+                && codeIn(f.cargoCodes(), l.cargoCode(), true) && codeIn(f.excludeCargoCodes(), l.cargoCode(), false);
     }
 
     /** Cộng từng nguồn theo ngày trong tháng. */
