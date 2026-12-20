@@ -7,7 +7,7 @@ import { isoToDMY, parseDateLoose, parseNumber, type DeptEntry, type DeptPayload
 export const LINES = 50;
 
 /** Ô thông tin đầu tờ (gõ được) và giá trị điền sẵn theo file */
-export const HEAD_FIELDS = ["donVi", "ngayLap", "toSo", "chungLoai", "dvt", "khoThan", "doTro", "nguoiLap"] as const;
+export const HEAD_FIELDS = ["donVi", "ngayLap", "toSo", "chungLoai", "dvt", "khoThan", "doTro", "nguoiLap", "tenBan"] as const;
 export type HeadKey = (typeof HEAD_FIELDS)[number];
 export type Head = Record<HeadKey, string>;
 
@@ -21,6 +21,8 @@ export const DEFAULT_HEAD: Head = {
   khoThan: "",
   doTro: "",
   nguoiLap: "",
+  // Tên phiên bản (2026-12-20, chủ dự án: "cho phép đặt tên các ver"): tên gọi của bản thẻ này, vd "Bản nháp", "Chốt tháng 12"; để trống được
+  tenBan: "",
 };
 
 /** Một dòng nhập / xuất (mọi ô là chữ đang gõ) */
@@ -108,7 +110,7 @@ export function blankCard(over: Partial<Head> = {}): Card {
 /** Tờ tiếp theo: giữ thông tin đầu tờ, Tờ số + 1, dòng đầu mang số tồn sang ("Tồn chuyển sang") */
 export function nextCard(card: Card, tonCuoi: number | null): Card {
   const no = parseNumber(card.head.toSo);
-  const next = blankCard({ ...card.head, ngayLap: "", toSo: no === null ? "" : String(no + 1) });
+  const next = blankCard({ ...card.head, ngayLap: "", toSo: no === null ? "" : String(no + 1), tenBan: "" });
   if (tonCuoi !== null) next.lines[0] = { ...emptyLine(), noiDung: "Tồn chuyển sang", ton: String(tonCuoi) };
   return next;
 }
@@ -151,6 +153,7 @@ function headData(card: Card, id: string, totals: Totals): Record<string, unknow
     khoThan: text(h.khoThan),
     doTro: text(h.doTro),
     nguoiLap: text(h.nguoiLap),
+    tenBan: text(h.tenBan),
     // để danh sách hiện không phải tải các dòng
     soDong: card.lines.filter((l) => !isEmptyLine(l)).length,
     tongNhap: totals.nhap,
@@ -217,6 +220,7 @@ export function loadCard(entries: DeptEntry[]): Card | null {
     khoThan: s(d.khoThan),
     doTro: s(d.doTro),
     nguoiLap: s(d.nguoiLap),
+    tenBan: s(d.tenBan),
   });
   card.id = s(d.card);
   const lines = entries.filter((e) => e !== head).sort((a, b) => Number(a.data?.stt ?? 0) - Number(b.data?.stt ?? 0));
@@ -253,6 +257,7 @@ export interface CardRow {
   dvt: string;
   doTro: string;
   nguoiLap: string;
+  tenBan: string;
   soDong: string;
   tongNhap: string;
   tongXuat: string;
@@ -273,6 +278,7 @@ export function cardRowOf(e: DeptEntry): CardRow {
     dvt: s(d.dvt),
     doTro: s(d.doTro),
     nguoiLap: s(d.nguoiLap),
+    tenBan: s(d.tenBan),
     soDong: s(d.soDong),
     tongNhap: s(d.tongNhap),
     tongXuat: s(d.tongXuat),

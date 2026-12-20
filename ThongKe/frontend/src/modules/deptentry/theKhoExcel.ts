@@ -8,7 +8,7 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
   const wb = new ExcelJS.Workbook();
   const used = new Set<string>();
   for (const card of cards) {
-    let name = `Tờ ${card.head.toSo || used.size + 1}`.replace(/[\\/?*[\]:]/g, "-").slice(0, 28);
+    let name = `Tờ ${card.head.toSo || used.size + 1}${card.head.tenBan.trim() ? ` ${card.head.tenBan.trim()}` : ""}`.replace(/[\\/?*[\]:]/g, "-").slice(0, 28);
     while (used.has(name)) name += "'";
     used.add(name);
     const ws = wb.addWorksheet(name, { pageSetup: { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 } });

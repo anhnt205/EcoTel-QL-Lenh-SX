@@ -143,3 +143,26 @@ describe("Thẻ kho — thêm ngày như thẻ giấy", () => {
     expect(addDay(cur, "17/10/2026")).toBeNull();
   });
 });
+
+describe("Thẻ kho — tên phiên bản (2026-12-20)", () => {
+  it("tên phiên bản được lưu ở bản ghi đầu tờ, đọc lại đúng, hiện ở danh sách; bản mới (id trống) tạo tờ riêng, không đụng tờ gốc", () => {
+    const c = blankCard({ ngayLap: "05/12/2026", toSo: "3", tenBan: "Chốt tháng 12" });
+    c.lines[0] = line({ ngay: "01/12/2026", nhap: "100" });
+    const { id, plan } = planSave(c, []);
+    expect(plan.creates[0].data.tenBan).toBe("Chốt tháng 12");
+    const saved = plan.creates.map((p, i) => entry(i + 1, "2026-12-05", p.data));
+    expect(loadCard(saved)?.head.tenBan).toBe("Chốt tháng 12");
+    expect(cardRowOf(saved[0]).tenBan).toBe("Chốt tháng 12");
+    // lưu thành bản mới: cùng số liệu, id trống, base rỗng → chỉ tạo mới, không sửa / xoá bản ghi nào của tờ gốc
+    const copy: Card = { ...loadCard(saved)!, id: "", head: { ...loadCard(saved)!.head, tenBan: "Bản nháp" } };
+    const r = planSave(copy, []);
+    expect(r.id).not.toBe(id);
+    expect(r.plan.updates).toHaveLength(0);
+    expect(r.plan.deletes).toHaveLength(0);
+    expect(r.plan.creates[0].data.tenBan).toBe("Bản nháp");
+  });
+
+  it("tờ tiếp theo không mang tên phiên bản cũ", () => {
+    expect(nextCard(blankCard({ tenBan: "Bản A", toSo: "1" }), null).head.tenBan).toBe("");
+  });
+});

@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { CalendarPlus, FileText, ListStart, Loader2, Save, SkipForward, XCircle } from "lucide-react";
+import { CalendarPlus, CopyPlus, FileText, ListStart, Loader2, Save, SkipForward, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,15 +20,16 @@ const cell = "border border-gray-400 dark:border-gray-600";
 const inp = "w-full h-7 bg-transparent px-1 text-[13px] placeholder:text-gray-700 dark:placeholder:text-gray-300 outline-none focus:bg-blue-50 dark:focus:bg-blue-950/40 focus:ring-1 focus:ring-blue-400";
 const dotted = "h-7 border-0 border-b border-dotted border-gray-500 bg-transparent px-1 text-[13px] outline-none focus:border-blue-500 focus:bg-blue-50/60";
 
+// 2026-12-20: tổng độ rộng cột (cột STT 40 + các cột này) = 830 = lòng tờ (880 − 2×24 đệm − 2 viền); trước đó 938 → bảng tràn ra ngoài tờ, cột «Ký xác nhận» bị cắt
 const COLS: { key: (typeof LINE_KEYS)[number]; w: number; right?: boolean; num?: boolean }[] = [
-  { key: "ngay", w: 92 },
-  { key: "ctNhap", w: 92 },
-  { key: "ctXuat", w: 92 },
-  { key: "noiDung", w: 230 },
-  { key: "nhap", w: 92, right: true, num: true },
-  { key: "xuat", w: 92, right: true, num: true },
-  { key: "ton", w: 92, right: true, num: true },
-  { key: "ky", w: 112 },
+  { key: "ngay", w: 84 },
+  { key: "ctNhap", w: 80 },
+  { key: "ctXuat", w: 80 },
+  { key: "noiDung", w: 198 },
+  { key: "nhap", w: 80, right: true, num: true },
+  { key: "xuat", w: 80, right: true, num: true },
+  { key: "ton", w: 80, right: true, num: true },
+  { key: "ky", w: 108 },
 ];
 
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 3 }));
@@ -127,22 +128,22 @@ export function TheKhoModal({
     onClose();
   };
 
-  /** lưu tờ; trả true nếu thành công */
-  const save = async (): Promise<boolean> => {
-    const problems = cardProblems(card);
+  /** lưu tờ; trả true nếu thành công. `target`/`base` = lưu thành tờ khác (bản mới) thay vì tờ đang mở */
+  const save = async (target: Card = card, base: DeptEntry[] = rows): Promise<boolean> => {
+    const problems = cardProblems(target);
     if (problems.length) {
       toast.error(problems.slice(0, 4).join("\n"), { style: { whiteSpace: "pre-line" } });
       return false;
     }
-    const { id, plan } = planSave(card, rows);
+    const { id, plan } = planSave(target, base);
     setSaving(true);
     const tid = toast.loading("Đang lưu…");
     try {
       for (const part of chunk(plan.creates, BULK_BATCH)) await bulkCreate(slug, part);
       for (const part of chunk(plan.updates, 8)) await Promise.all(part.map(([eid, p]) => updateEntry(slug, eid, p)));
       if (plan.deletes.length) await deleteEntries(slug, plan.deletes);
-      toast.success(`Đã lưu tờ số ${card.head.toSo || "?"} (${plan.creates.length + plan.updates.length - 1} dòng).`, { id: tid });
-      setCard((c) => ({ ...c, id }));
+      toast.success(`Đã lưu tờ số ${target.head.toSo || "?"}${target.head.tenBan.trim() ? ` — bản «${target.head.tenBan.trim()}»` : ""} (${plan.creates.length + plan.updates.length - 1} dòng).`, { id: tid });
+      if (target === card) setCard((c) => ({ ...c, id }));
       setDirty(false);
       onSaved();
       return true;
@@ -156,6 +157,16 @@ export function TheKhoModal({
 
   const saveAndClose = async () => {
     if (await save()) onClose();
+  };
+  /** LƯU THÀNH PHIÊN BẢN MỚI: giữ nguyên tờ đang mở, tạo thêm một tờ cùng số liệu với tên phiên bản do người dùng đặt */
+  const saveAsNew = async () => {
+    const cur = card.head.tenBan.trim();
+    const name = window.prompt("Đặt tên cho phiên bản mới (tờ đang mở giữ nguyên, số liệu hiện tại được lưu thành một bản riêng):", cur ? `${cur} (bản sao)` : "");
+    if (name === null) return;
+    if (!name.trim()) return void toast.error("Chưa đặt tên phiên bản.");
+    if (dirty && !window.confirm("Tờ đang mở có thay đổi chưa lưu — các thay đổi này chỉ được lưu vào BẢN MỚI, tờ gốc giữ như lần lưu trước. Tiếp tục?")) return;
+    const copy: Card = { ...card, id: "", head: { ...card.head, tenBan: name.trim() } };
+    if (await save(copy, [])) onClose();
   };
   /** lưu rồi mở TỜ TIẾP THEO (cùng thông tin, Tờ số + 1, dòng đầu mang số tồn sang) */
   const saveAndNext = async () => {
@@ -184,13 +195,13 @@ export function TheKhoModal({
   return (
     <Dialog open onOpenChange={(o) => !o && close()}>
       <DialogContent className="w-[96vw] max-w-[1040px] sm:max-w-[1040px] h-[96vh] max-h-[96vh] flex flex-col p-0 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 shadow-2xl rounded-xl overflow-hidden">
-        <DialogHeader className="flex flex-row items-center pl-5 pr-14 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
+        <DialogHeader className="flex flex-row items-center pl-5 pr-28 py-3 border-b border-gray-200 dark:border-gray-800 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold">Thẻ kho than — tờ số {H.toSo || "…"}</DialogTitle>
+              <DialogTitle className="text-base font-bold">Thẻ kho than — tờ số {H.toSo || "…"}{H.tenBan.trim() ? ` · ${H.tenBan.trim()}` : ""}</DialogTitle>
               <p className="text-xs text-gray-500">Gõ thẳng vào biểu như thẻ giấy; «Thêm ngày» điền sẵn 3 dòng của một ngày. Enter / ↓ / ↑ xuống / lên dòng; dán được nhiều dòng từ Excel. Cột Tồn tự tính (gõ số vào ô Tồn để đặt lại số tồn).</p>
             </div>
           </div>
@@ -239,6 +250,8 @@ export function TheKhoModal({
               <div className="flex items-center gap-2">
                 <span>Tờ số:</span>
                 {field("toSo", undefined, "w-24")}
+                <span className="ml-6 shrink-0">Tên phiên bản:</span>
+                {field("tenBan", undefined, "flex-1")}
               </div>
               <div className="flex items-center gap-2">
                 <span className="shrink-0">Tên, nhãn hiệu quy cách (Chủng loại):</span>
@@ -265,7 +278,7 @@ export function TheKhoModal({
             {/* bảng — tiêu đề + dòng chữ cái A…I đúng file */}
             <table data-grid-paste="off" className="mt-3 w-full border-collapse text-[13px]" style={{ tableLayout: "fixed" }}>
               <colgroup>
-                <col style={{ width: 44 }} />
+                <col style={{ width: 40 }} />
                 {COLS.map((c) => (
                   <col key={c.key} style={{ width: c.w }} />
                 ))}
@@ -349,6 +362,9 @@ export function TheKhoModal({
         <DialogFooter className="px-5 py-3 border-t border-gray-200 dark:border-gray-800 shrink-0 flex items-center gap-2">
           <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100" onClick={close} disabled={saving}>
             <XCircle className="w-4 h-4" /> Hủy
+          </Button>
+          <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold" onClick={() => void saveAsNew()} disabled={saving} title="Giữ nguyên tờ đang mở, lưu số liệu hiện tại thành một phiên bản mới có tên riêng">
+            <CopyPlus className="w-4 h-4" /> Lưu thành bản mới
           </Button>
           <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-blue-500 text-blue-700 hover:bg-blue-50 font-semibold" onClick={() => void saveAndNext()} disabled={saving} title="Lưu tờ này rồi mở tờ tiếp theo (Tờ số + 1, dòng đầu mang số tồn sang)">
             <SkipForward className="w-4 h-4" /> Lưu & tờ tiếp theo

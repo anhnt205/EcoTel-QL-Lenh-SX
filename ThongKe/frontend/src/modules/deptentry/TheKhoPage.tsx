@@ -160,6 +160,7 @@ export default function TheKhoPage({ config }: { config: EntryConfig }) {
       { id: "stt", header: "STT", size: 56, enableSorting: false, enableColumnFilter: false, cell: ({ row, table }) => table.getPrePaginationRowModel().rows.findIndex((r) => r.id === row.id) + 1 },
       { id: "ngayLap", accessorKey: "ngayLap", header: "Ngày lập thẻ", sortingFn: (a, b) => (a.original.ngayLapIso < b.original.ngayLapIso ? -1 : 1) },
       { id: "toSo", accessorKey: "toSo", header: "Tờ số", sortingFn: (a, b) => Number(a.original.toSo) - Number(b.original.toSo) },
+      { id: "tenBan", accessorKey: "tenBan", header: "Phiên bản" },
       { id: "khoThan", accessorKey: "khoThan", header: "Kho than" },
       { id: "chungLoai", accessorKey: "chungLoai", header: "Chủng loại" },
       { id: "dvt", accessorKey: "dvt", header: "Đơn vị tính" },
