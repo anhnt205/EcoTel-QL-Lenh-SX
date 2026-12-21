@@ -253,7 +253,17 @@ public class QuickProductionService {
             // NL bình quân (2026-12-09, chủ dự án: "Nhiên liệu bình quân = Tổng nhiên liệu lĩnh / sản lượng"; bản cũ chia NL theo ĐM nên
             // Than = 0 khi chưa có lưới ĐM): lít/tấn của chuyến THAN, lít/m³ của chuyến ĐẤT. Tử số = NL LĨNH của phiếu (ngày-ca-xe) chia cho
             // các chuyến của phiếu theo số chuyến; mẫu số = sản lượng của đúng các chuyến đó — phiếu chưa nhập NL lĩnh thì không vào cả hai.
-            Double received = t.getTransportReport().getFuelReceived();
+            // 2026-12-21 (chủ dự án: "nhiên liệu bình quân lấy cột nhiên liệu sử dụng của vận tải chia cho tổng Tkm"): tử số = NL SỬ DỤNG
+            // (tồn đầu + lĩnh − tồn cuối, cột "NL sử dụng" của Bảng báo nhiên liệu), không phải NL lĩnh; chỉ phiếu ĐÃ khai nhiên liệu
+            // (có ít nhất một trong tồn đầu / lĩnh / tồn cuối) — fuelUsed của phiếu chưa khai vẫn lưu 0 và sẽ làm loãng bình quân.
+            TransportReport rep = t.getTransportReport();
+            boolean fuelEntered = rep.getFuelBeginning() != null || rep.getFuelReceived() != null || rep.getFuelEnding() != null;
+            Double received = fuelEntered
+                    ? (rep.getFuelUsed() != null ? rep.getFuelUsed()
+                    : (rep.getFuelBeginning() != null ? rep.getFuelBeginning() : 0)
+                      + (rep.getFuelReceived() != null ? rep.getFuelReceived() : 0)
+                      - (rep.getFuelEnding() != null ? rep.getFuelEnding() : 0))
+                    : null;
             if (received != null && row.kind() != null) {
                 BigDecimal share = BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
                         .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(t.getTransportReport(), 1L), 1L)), 6, java.math.RoundingMode.HALF_UP);

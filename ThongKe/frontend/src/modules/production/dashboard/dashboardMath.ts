@@ -29,7 +29,7 @@ export interface DashRow {
   vtFuelDat?: number | null;
   ktThanTon?: number | null;
   ktDatM3?: number | null;
-  /** Tkm của các chuyến (Than + Đất) thuộc phiếu có NL lĩnh — mẫu số của Nhiên liệu bình quân Vận tải = L/1000Tkm */
+  /** Tkm của các chuyến (Than + Đất) thuộc phiếu đã khai nhiên liệu — mẫu số của Nhiên liệu bình quân Vận tải = Σ NL SỬ DỤNG ÷ Σ Tkm × 1000 (vtFuelThan/Dat = NL sử dụng của phiếu chia theo số chuyến, đổi 2026-12-21 từ NL lĩnh) */
   vtTkm?: number | null;
   /** NL TIÊU HAO của báo cáo máy xúc (chia theo số chuyến) và m³ của đúng các chuyến Đất đó — NL bình quân Khai thác = L/100m³ */
   ktFuelDat?: number | null;

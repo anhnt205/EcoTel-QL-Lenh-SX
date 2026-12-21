@@ -162,7 +162,11 @@ class QuickProductionServiceTest {
         TransportReportTrip coal = trip(1, d, 1, "468", 2);
         TransportReportTrip earth = trip(2, d, 1, "468", 6);
         earth.setTransportReport(coal.getTransportReport()); // cùng một phiếu (ngày-ca-xe): NL lĩnh 80 chia theo số chuyến 2:6
-        coal.getTransportReport().setFuelReceived(80.0);
+        // 2026-12-21 (chủ dự án): tử số là NL SỬ DỤNG = tồn đầu + lĩnh − tồn cuối = 30 + 100 − 50 = 80 (NL lĩnh 100 không dùng thẳng)
+        coal.getTransportReport().setFuelBeginning(30.0);
+        coal.getTransportReport().setFuelReceived(100.0);
+        coal.getTransportReport().setFuelEnding(50.0);
+        coal.getTransportReport().setFuelUsed(80.0);
         TransportReportTrip other = trip(3, d, 1, "469", 4); // phiếu khác, chưa nhập NL lĩnh → không vào tử/mẫu số
         TransportReportTrip bad = trip(4, d, 1, "470", 3);   // chuyến lỗi (chưa phân loại) → không nhận phần NL
         bad.getTransportReport().setFuelReceived(50.0);
