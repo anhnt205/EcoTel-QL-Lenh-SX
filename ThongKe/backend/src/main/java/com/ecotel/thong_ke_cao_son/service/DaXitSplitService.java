@@ -1,0 +1,155 @@
+package com.ecotel.thong_ke_cao_son.service;
+
+import com.ecotel.thong_ke_cao_son.model.CargoType;
+import com.ecotel.thong_ke_cao_son.model.LoadLevel;
+import com.ecotel.thong_ke_cao_son.model.TransportReport;
+import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
+import com.ecotel.thong_ke_cao_son.repository.CargoTypeRepository;
+import com.ecotel.thong_ke_cao_son.service.production.ProductionKeys;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * TÁCH ĐÁ LẪN THAN NGUYÊN KHAI ở báo chuyến Vận tải (2026-12-22, chủ dự án): chuyến có Chủng loại hàng <b>NKSXLĐ</b> (than nguyên khai
+ * sản xuất lẫn đá) khi nhập vào thì TỰ SINH một dòng cùng thông tin nhưng Chủng loại hàng <b>DaXit.NK</b>, Số chuyến = 0; user vào nhập
+ * bổ sung "Trừ vơi" của dòng DaXit.NK. Số m³ / tấn / Tkm của dòng đó do công thức sẵn có tính (Số chuyến 0 → Mô hình 0 → m³ = −Trừ vơi,
+ * tấn = m³ × tỷ trọng DaXit, Tkm = tấn × cung độ) — không thêm công thức mới.
+ *
+ * <p>Ghép cặp theo <b>chữ ký chuyến</b> (cùng khoá chống trùng {@code uk_transport_trip_dedup} trừ Chủng loại hàng và Số chuyến), không
+ * theo id, vì sửa phiếu thay toàn bộ chuyến (id đổi mỗi lần lưu). Hai dòng NKSXLĐ chỉ khác Số chuyến có chung chữ ký → chỉ MỘT dòng
+ * DaXit.NK (hai dòng giống hệt nhau sẽ phạm khoá chống trùng).
+ *
+ * <p>Quy tắc: (1) chỉ sinh cho chữ ký MỚI xuất hiện trong lần lưu này (chuyến nhập từ nay; chuyến cũ lưu lại không bị sinh bù) và chưa có
+ * dòng DaXit.NK cùng chữ ký trong phiếu; (2) chỉ sinh ở khu vực xúc nhóm CS (chủ dự án 2026-12-22: "làm cho CS trước đi"; công thức chỉ ép DaXit.NK thành Đất SX ở CS); (3) khi chữ ký NKSXLĐ biến mất (xoá / đổi) thì xoá dòng DaXit.NK cùng chữ ký nếu CHƯA
+ * nhập Trừ vơi; đã nhập thì giữ lại để không mất số của user.
+ */
+@Service
+@RequiredArgsConstructor
+public class DaXitSplitService {
+
+    /** Mã chủng loại hàng nguồn (than nguyên khai sản xuất lẫn đá). */
+    public static final String COAL_CODE = "NKSXLĐ";
+    /** Mã chủng loại hàng của dòng đá tách ra. */
+    public static final String DAXIT_CODE = "DaXit.NK";
+    public static final String NOTE = "Đá tách tự động từ chuyến NKSXLĐ";
+    /**
+     * Từ ngày này, tấn của dòng NKSXLĐ được TRỪ phần đá của dòng DaXit.NK đi kèm khi tính sản lượng. Tháng 11/2026 và trước đó user đã tự
+     * nhập xong số (dòng DaXit.NK nhập tay) nên không tính lại, tránh đổi số đã chốt.
+     */
+    public static final java.time.LocalDate NET_FROM = java.time.LocalDate.of(2026, 12, 1);
+
+    private final CargoTypeRepository cargoTypeRepository;
+
+    public static boolean isCoal(TransportReportTrip t) {
+        return t.getCargoType() != null && t.getCargoType().getCode() != null && COAL_CODE.equalsIgnoreCase(t.getCargoType().getCode().strip());
+    }
+
+    public static boolean isDaXit(TransportReportTrip t) {
+        return t.getCargoType() != null && t.getCargoType().getCode() != null && DAXIT_CODE.equalsIgnoreCase(t.getCargoType().getCode().strip());
+    }
+
+    private static boolean inCs(TransportReportTrip t) {
+        var a = t.getExcavationArea();
+        return a != null && ProductionKeys.AREA_CS.equals(ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
+    }
+
+    /** Chữ ký: các trường của khoá chống trùng trừ Chủng loại hàng và Số chuyến. */
+    public static List<Object> signatureOf(TransportReportTrip t) {
+        LoadLevel l = t.getLoadLevel();
+        return Arrays.asList(
+                t.getExcavationArea() == null ? null : t.getExcavationArea().getId(),
+                t.getExcavator() == null ? null : t.getExcavator().getId(),
+                t.getLoadingPoint() == null ? null : t.getLoadingPoint().getId(),
+                t.getUnloadingPoint() == null ? null : t.getUnloadingPoint().getId(),
+                l == null ? null : l.getType(), l == null ? null : l.getCustomValue(),
+                Boolean.TRUE.equals(t.getRainyDay()), Boolean.TRUE.equals(t.getSupplementaryVehicle()),
+                t.getReceivingFloor(), t.getUnloadingFloor(), t.getTotalRouteDistanceKm(), t.getTotalRouteLiftM(),
+                t.getLocalSlopeDistanceKm(), t.getLocalSlopeM(), t.getVehicleShift());
+    }
+
+    /** Chữ ký các chuyến NKSXLĐ hiện có của phiếu — gọi TRƯỚC khi thêm / thay chuyến để biết chữ ký nào là "mới". */
+    public Set<List<Object>> coalSignatures(TransportReport report) {
+        Set<List<Object>> out = new LinkedHashSet<>();
+        if (report.getTrips() != null) for (TransportReportTrip t : report.getTrips()) if (isCoal(t)) out.add(signatureOf(t));
+        return out;
+    }
+
+    /**
+     * Đồng bộ dòng DaXit.NK của phiếu sau khi chuyến đã được thêm / thay / xoá. {@code oldCoal} = {@link #coalSignatures} lấy trước thay đổi
+     * (rỗng với phiếu mới).
+     *
+     * @return số dòng đã sinh thêm (để ghi log / test)
+     */
+    public int sync(TransportReport report, Set<List<Object>> oldCoal) {
+        if (report.getTrips() == null) return 0;
+        Set<List<Object>> nowCoal = coalSignatures(report);
+        Set<List<Object>> twins = new LinkedHashSet<>();
+        for (TransportReportTrip t : report.getTrips()) if (isDaXit(t)) twins.add(signatureOf(t));
+
+        // (3) chữ ký NKSXLĐ đã biến mất → gỡ dòng đá tương ứng nếu user chưa nhập Trừ vơi
+        for (List<Object> gone : oldCoal) {
+            if (nowCoal.contains(gone)) continue;
+            report.getTrips().removeIf(t -> isDaXit(t) && signatureOf(t).equals(gone)
+                    && (t.getDeductionAmount() == null || t.getDeductionAmount().signum() == 0));
+        }
+
+        // (1)+(2) chữ ký NKSXLĐ mới chưa có dòng đá → sinh
+        Optional<CargoType> daXit = null;
+        int created = 0;
+        List<TransportReportTrip> add = new ArrayList<>();
+        Set<List<Object>> done = new LinkedHashSet<>(twins);
+        for (TransportReportTrip t : report.getTrips()) {
+            if (!isCoal(t) || !inCs(t)) continue;
+            List<Object> sig = signatureOf(t);
+            if (oldCoal.contains(sig) || done.contains(sig)) continue;
+            if (daXit == null) daXit = cargoTypeRepository.findByCode(DAXIT_CODE);
+            if (daXit.isEmpty()) return 0; // danh mục chưa có DaXit.NK → không tách được, bỏ qua (không chặn việc lưu chuyến)
+            add.add(twinOf(t, daXit.get()));
+            done.add(sig);
+            created++;
+        }
+        report.getTrips().addAll(add);
+        return created;
+    }
+
+    private static TransportReportTrip twinOf(TransportReportTrip src, CargoType daXit) {
+        TransportReportTrip d = new TransportReportTrip();
+        d.setTransportReport(src.getTransportReport());
+        d.setCreatedBy(src.getCreatedBy());
+        d.setStatus(src.getStatus());
+        d.setRainyDay(src.getRainyDay());
+        d.setSupplementaryVehicle(src.getSupplementaryVehicle());
+        d.setVehicleShift(src.getVehicleShift());
+        d.setExcavationArea(src.getExcavationArea());
+        d.setExcavator(src.getExcavator());
+        d.setLoadingPoint(src.getLoadingPoint());
+        d.setReceivingFloor(src.getReceivingFloor());
+        d.setReceivingFloorGroup(src.getReceivingFloorGroup());
+        d.setUnloadingFloor(src.getUnloadingFloor());
+        d.setTotalRouteDistanceKm(src.getTotalRouteDistanceKm());
+        d.setTotalRouteLiftM(src.getTotalRouteLiftM());
+        d.setLocalSlopeDistanceKm(src.getLocalSlopeDistanceKm());
+        d.setLocalSlopeM(src.getLocalSlopeM());
+        d.setUnloadingPoint(src.getUnloadingPoint());
+        d.setCargoType(daXit);
+        d.setCargoGroup(daXit.getCargoGroup());
+        d.setTripCount(0);
+        LoadLevel l = new LoadLevel();
+        if (src.getLoadLevel() != null) {
+            l.setType(src.getLoadLevel().getType());
+            l.setCustomValue(src.getLoadLevel().getCustomValue());
+        }
+        d.setLoadLevel(l);
+        d.setAverageLift(src.getAverageLift());
+        d.setNote(NOTE);
+        // KHÔNG chép: Trừ vơi (user nhập sau), khối lượng qua cân, mô hình / tỷ trọng tạm, đá thải, hệ số CTNB — đi theo logic phần mềm
+        return d;
+    }
+}

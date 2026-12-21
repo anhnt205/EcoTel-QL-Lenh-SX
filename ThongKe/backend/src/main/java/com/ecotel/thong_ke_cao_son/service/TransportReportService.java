@@ -58,6 +58,8 @@ public class TransportReportService {
     private final ReconciliationEventPublisher reconciliationEventPublisher;
     @Lazy
     private final ReconciliationService reconciliationService;
+    /** Tách đá lẫn than nguyên khai: chuyến NKSXLĐ tự sinh dòng DaXit.NK (2026-12-22) */
+    private final DaXitSplitService daXitSplitService;
 
     // ============ Phân quyền DỮ LIỆU theo đơn vị (Quality Gate lượt 2, 2026-09-10) ============
     //
@@ -181,11 +183,13 @@ public class TransportReportService {
             if (request.getFuelReceived() != null) existing.setFuelReceived(request.getFuelReceived());
             existing.recalculateFuelUsed();
             User creator = currentCreator();
+            var oldCoal = daXitSplitService.coalSignatures(existing);
             for (TransportReportTripRequest tripReq : request.getTrips()) {
                 TransportReportTrip trip = buildTrip(existing, tripReq);
                 trip.setCreatedBy(creator);
                 existing.getTrips().add(trip);
             }
+            daXitSplitService.sync(existing, oldCoal);
             transportReportRepository.save(existing);
             reconciliationEventPublisher.publishChanged();
             return transportReportMapper.toResponse(existing);
@@ -200,6 +204,7 @@ public class TransportReportService {
             trip.setCreatedBy(creator);
             report.getTrips().add(trip);
         }
+        daXitSplitService.sync(report, java.util.Set.of());
 
         transportReportRepository.save(report);
         reconciliationEventPublisher.publishChanged();
@@ -242,6 +247,7 @@ public class TransportReportService {
         // Replace toàn bộ trips cũ — orphanRemoval=true tự xóa trip cũ khi flush. 2026-12-08: gỡ quyết định Đối chiếu của chuyến cũ
         // trước (cặp đã khớp thì mở lại bên kia), nếu không phiếu có chuyến đã khớp sửa lỗi "Data integrity violation" (khoá ngoại).
         releaseDecisions(report.getTrips());
+        var oldCoal = daXitSplitService.coalSignatures(report); // chữ ký NKSXLĐ TRƯỚC khi thay — để chỉ sinh đá cho chuyến NKSXLĐ mới
         report.getTrips().clear();
         int index = 0;
         for (TransportReportTripRequest tripReq : request.getTrips()) {
@@ -249,6 +255,7 @@ public class TransportReportService {
             trip.setCreatedBy(creators.get(index++));
             report.getTrips().add(trip);
         }
+        daXitSplitService.sync(report, oldCoal);
 
         transportReportRepository.save(report);
         reconciliationEventPublisher.publishChanged();
@@ -701,7 +708,9 @@ public class TransportReportService {
         });
 
         TransportReport report = trip.getTransportReport();
+        var oldCoal = daXitSplitService.coalSignatures(report);
         report.getTrips().remove(trip);
+        daXitSplitService.sync(report, oldCoal); // xoá chuyến NKSXLĐ cuối cùng của một chữ ký → gỡ dòng DaXit.NK chưa nhập Trừ vơi đi kèm
 
         if (report.getTrips().isEmpty()) {
             transportReportRepository.delete(report);
@@ -783,7 +792,9 @@ public class TransportReportService {
 
         for (Map.Entry<Long, List<TransportReportTrip>> entry : tripsByReport.entrySet()) {
             TransportReport report = entry.getValue().get(0).getTransportReport();
+            var oldCoal = daXitSplitService.coalSignatures(report);
             report.getTrips().removeAll(entry.getValue());
+            daXitSplitService.sync(report, oldCoal); // gỡ dòng DaXit.NK chưa nhập Trừ vơi của chuyến NKSXLĐ vừa xoá
 
             if (report.getTrips().isEmpty()) {
                 transportReportRepository.delete(report);

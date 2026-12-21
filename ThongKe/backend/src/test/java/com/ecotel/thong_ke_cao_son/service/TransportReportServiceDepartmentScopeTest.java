@@ -74,7 +74,7 @@ class TransportReportServiceDepartmentScopeTest {
                 reconciliationDecisionRepository, shiftRepository, deviceRepository, userRepository,
                 locationRepository, excavationAreaRepository, receivingPointRepository, unloadingPointRepository,
                 cargoTypeRepository, floorGroupCalculator, transportReportMapper, reconciliationEventPublisher,
-                reconciliationService);
+                reconciliationService, new DaXitSplitService(cargoTypeRepository));
     }
 
     @AfterEach

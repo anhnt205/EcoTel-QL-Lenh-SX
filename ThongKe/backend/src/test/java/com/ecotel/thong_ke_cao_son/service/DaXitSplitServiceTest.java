@@ -1,0 +1,160 @@
+package com.ecotel.thong_ke_cao_son.service;
+
+import com.ecotel.thong_ke_cao_son.model.CargoGroup;
+import com.ecotel.thong_ke_cao_son.model.CargoType;
+import com.ecotel.thong_ke_cao_son.model.Device;
+import com.ecotel.thong_ke_cao_son.model.ExcavationArea;
+import com.ecotel.thong_ke_cao_son.model.TransportReport;
+import com.ecotel.thong_ke_cao_son.model.TransportReportTrip;
+import com.ecotel.thong_ke_cao_son.model.UnloadingPoint;
+import com.ecotel.thong_ke_cao_son.repository.CargoTypeRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** Tách đá lẫn than nguyên khai: NKSXLĐ tự sinh dòng DaXit.NK (số chuyến 0, chưa có Trừ vơi) — xem {@link DaXitSplitService}. */
+class DaXitSplitServiceTest {
+
+    private DaXitSplitService svc;
+    private CargoType coal, daxit, other;
+    private ExcavationArea cs, kc;
+    private Device hx;
+    private UnloadingPoint dump;
+
+    @BeforeEach
+    void setUp() {
+        CargoTypeRepository repo = mock(CargoTypeRepository.class);
+        CargoGroup g = new CargoGroup();
+        coal = cargo(1L, "NKSXLĐ", g);
+        daxit = cargo(2L, "DaXit.NK", g);
+        other = cargo(3L, "NKSXLĐ_CN", g);
+        when(repo.findByCode("DaXit.NK")).thenReturn(Optional.of(daxit));
+        svc = new DaXitSplitService(repo);
+        cs = area(1L, "CS");
+        kc = area(2L, "KC");
+        hx = new Device();
+        hx.setId(7L);
+        dump = new UnloadingPoint();
+        dump.setId(9L);
+    }
+
+    private static CargoType cargo(long id, String code, CargoGroup g) {
+        CargoType c = new CargoType();
+        c.setId(id);
+        c.setCode(code);
+        c.setCargoGroup(g);
+        return c;
+    }
+
+    private static ExcavationArea area(long id, String code) {
+        ExcavationArea a = new ExcavationArea();
+        a.setId(id);
+        a.setCode(code);
+        return a;
+    }
+
+    private TransportReportTrip trip(TransportReport r, CargoType c, ExcavationArea a, int count, double distance) {
+        TransportReportTrip t = new TransportReportTrip();
+        t.setTransportReport(r);
+        t.setCargoType(c);
+        t.setExcavationArea(a);
+        t.setExcavator(hx);
+        t.setUnloadingPoint(dump);
+        t.setTripCount(count);
+        t.setTotalRouteDistanceKm(distance);
+        t.setProvisionalModel(new BigDecimal("32")); // không được chép sang dòng đá
+        return t;
+    }
+
+    private long countOf(TransportReport r, CargoType c) {
+        return r.getTrips().stream().filter(t -> t.getCargoType() == c).count();
+    }
+
+    @Test
+    void nksxldMoiSinhDongDaXitCungThongTinSoChuyenBang0() {
+        TransportReport r = new TransportReport();
+        TransportReportTrip src = trip(r, coal, cs, 15, 3.95);
+        r.getTrips().add(src);
+
+        int created = svc.sync(r, Set.of());
+
+        assertEquals(1, created);
+        TransportReportTrip twin = r.getTrips().stream().filter(t -> t.getCargoType() == daxit).findFirst().orElseThrow();
+        assertEquals(0, twin.getTripCount());
+        assertEquals(3.95, twin.getTotalRouteDistanceKm());
+        assertEquals(hx, twin.getExcavator());
+        assertEquals(dump, twin.getUnloadingPoint());
+        assertEquals(cs, twin.getExcavationArea());
+        assertNull(twin.getDeductionAmount());   // user nhập Trừ vơi sau
+        assertNull(twin.getProvisionalModel());  // không chép số tạm tính của chuyến than
+    }
+
+    @Test
+    void chiSinhOKhuVucCsVaKhongSinhChoChungLoaiKhac() {
+        TransportReport r = new TransportReport();
+        r.getTrips().add(trip(r, coal, kc, 5, 2.0));  // KC: chưa làm (làm CS trước)
+        r.getTrips().add(trip(r, other, cs, 5, 2.0)); // NKSXLĐ_CN: xử lý sau
+        assertEquals(0, svc.sync(r, Set.of()));
+        assertEquals(0, countOf(r, daxit));
+    }
+
+    @Test
+    void haiDongNksxldChiKhacSoChuyenChiCoMotDongDa() {
+        TransportReport r = new TransportReport();
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        r.getTrips().add(trip(r, coal, cs, 7, 3.95)); // cùng chữ ký — hai dòng đá giống hệt sẽ phạm khoá chống trùng
+        assertEquals(1, svc.sync(r, Set.of()));
+    }
+
+    @Test
+    void daCoDongDaCungChuKyThiKhongSinhThem() {
+        TransportReport r = new TransportReport();
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        r.getTrips().add(trip(r, daxit, cs, 0, 3.95)); // user đã nhập tay dòng đá (dữ liệu cũ)
+        assertEquals(0, svc.sync(r, Set.of()));
+        assertEquals(1, countOf(r, daxit));
+    }
+
+    @Test
+    void chuyenCuLuuLaiKhongBiSinhBu() {
+        TransportReport r = new TransportReport();
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        Set<List<Object>> old = svc.coalSignatures(r); // chữ ký đã có TRƯỚC lần lưu này
+        assertEquals(0, svc.sync(r, old));
+        assertEquals(0, countOf(r, daxit));
+    }
+
+    @Test
+    void xoaNksxldThiGoDongDaChuaNhapTruVoiNhungGiuDongDaNhap() {
+        TransportReport r = new TransportReport();
+        TransportReportTrip a = trip(r, coal, cs, 15, 3.95);
+        TransportReportTrip b = trip(r, coal, cs, 7, 2.85);
+        r.getTrips().add(a);
+        r.getTrips().add(b);
+        svc.sync(r, Set.of());
+        assertEquals(2, countOf(r, daxit));
+
+        // user nhập Trừ vơi cho dòng đá của b
+        r.getTrips().stream().filter(t -> t.getCargoType() == daxit && t.getTotalRouteDistanceKm() == 2.85)
+                .forEach(t -> t.setDeductionAmount(new BigDecimal("-4.45")));
+
+        Set<List<Object>> old = svc.coalSignatures(r);
+        r.getTrips().remove(a);
+        r.getTrips().remove(b);
+        svc.sync(r, old);
+
+        // dòng đá của a (chưa nhập) bị gỡ; dòng đá của b (đã nhập Trừ vơi) được giữ
+        assertEquals(1, countOf(r, daxit));
+        assertTrue(r.getTrips().stream().allMatch(t -> t.getDeductionAmount() != null));
+    }
+}

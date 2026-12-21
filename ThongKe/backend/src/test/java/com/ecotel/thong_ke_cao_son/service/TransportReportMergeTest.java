@@ -65,7 +65,7 @@ class TransportReportMergeTest {
                 reconciliationDecisionRepository, shiftRepository, deviceRepository, userRepository,
                 locationRepository, excavationAreaRepository, receivingPointRepository, unloadingPointRepository,
                 cargoTypeRepository, floorGroupCalculator, transportReportMapper, reconciliationEventPublisher,
-                reconciliationService);
+                reconciliationService, new DaXitSplitService(cargoTypeRepository));
         AppUserDetails user = AppUserDetails.builder()
                 .permissions(Map.of("transport-reports", PermissionDto.builder().r(true).c(true).u(true).build()))
                 .fullDataScope(true)

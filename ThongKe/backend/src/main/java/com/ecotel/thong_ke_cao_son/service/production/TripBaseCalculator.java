@@ -115,7 +115,9 @@ public class TripBaseCalculator {
         // nhóm chủng loại hàng THANV; nhóm khác = 0. Tính TRƯỚC Tổng KLVC vì Tổng KLVC trừ đá thải (FK5).
         BigDecimal tonOriginalBeforeWaste =
                 computeTonOriginalBeforeWaste(densityOriginal, model, tripCount, deduction, coal);
-        BigDecimal wasteRock = computeWasteRockTon(trip, cargoType, tonOriginalBeforeWaste);
+        // Tách đá lẫn than nguyên khai (2026-12-22): NKSXLĐ có dòng DaXit.NK đi kèm thì đá của dòng đó được TRỪ khỏi tấn than — xem splitRockTon.
+        BigDecimal splitRock = splitRockTon(trip, date);
+        BigDecimal wasteRock = splitRock != null ? splitRock : computeWasteRockTon(trip, cargoType, tonOriginalBeforeWaste);
         BigDecimal wasteRockM3 = computeWasteRockM3(trip, wasteRock, date);
 
         BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, weighed, density, earth);
@@ -170,6 +172,42 @@ public class TripBaseCalculator {
                 .wasteRockM3(wasteRockM3)
                 .tonOriginalBeforeWaste(tonOriginalBeforeWaste)
                 .build();
+    }
+
+    /**
+     * Đá của dòng DaXit.NK đi kèm (2026-12-22, chủ dự án: "phải trừ đi"): chuyến NKSXLĐ có dòng DaXit.NK CÙNG PHIẾU và cùng chữ ký chuyến
+     * (xem {@code DaXitSplitService}) thì Đá thải (tấn) = tấn của dòng DaXit.NK đó (m³ = −Trừ vơi × tỷ trọng DaXit, theo chính công thức
+     * của dòng đá), chia cho các dòng NKSXLĐ cùng chữ ký theo Số chuyến. Dòng NKSXLĐ không bị sửa — chỉ số tính ra (Tổng KLVC, Tkm,
+     * Đá thải tấn / m³) thay đổi; "Tổng KLVC TE ban đầu, chưa trừ đá" vẫn là số gộp. Chỉ từ {@code DaXitSplitService.NET_FROM}.
+     *
+     * @return null nếu không áp dụng (không phải NKSXLĐ, trước ngày áp dụng, hoặc không có dòng đá đi kèm) → dùng cách Đá thải cũ
+     */
+    private BigDecimal splitRockTon(TransportReportTrip trip, LocalDate date) {
+        if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(trip)
+                || date.isBefore(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.NET_FROM)
+                || trip.getTransportReport() == null || trip.getTransportReport().getTrips() == null) {
+            return null;
+        }
+        List<Object> sig = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(trip);
+        List<TransportReportTrip> twins = new java.util.ArrayList<>();
+        long coalTrips = 0;
+        for (TransportReportTrip t : trip.getTransportReport().getTrips()) {
+            if (!sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
+            if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) twins.add(t);
+            else if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) coalTrips += t.getTripCount() == null ? 0 : t.getTripCount();
+        }
+        if (twins.isEmpty()) return null;
+        BigDecimal rockTon = BigDecimal.ZERO;
+        for (TransportReportTrip twin : twins) {
+            try {
+                rockTon = rockTon.add(calculate(twin).getTotalTon());
+            } catch (RuntimeException e) {
+                // dòng đá lỗi (thiếu tỷ trọng...) tự báo lỗi ở chính chuyến của nó; không làm hỏng luôn dòng than
+            }
+        }
+        long mine = trip.getTripCount() == null ? 0 : trip.getTripCount();
+        if (coalTrips <= 0 || mine <= 0) return BigDecimal.ZERO;
+        return rockTon.multiply(BigDecimal.valueOf(mine)).divide(BigDecimal.valueOf(coalTrips), 6, RoundingMode.HALF_UP);
     }
 
     /** Nhóm chủng loại hàng áp dụng đá thải (cột J của bảng tính). */
