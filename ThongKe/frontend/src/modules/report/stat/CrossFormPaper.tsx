@@ -3,7 +3,7 @@ import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
-import { buildCross, crossDims, CROSS_SPECS, fmtCross, headerRows, toLines, type CrossTable } from "./crossForm";
+import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
 import { writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
@@ -30,7 +30,10 @@ export function Signers({ names }: { names: string[] }) {
 /** Đầu tờ chuẩn (Tập đoàn / Công ty / Quốc hiệu / tiêu đề / kỳ) — dùng chung, xem components/common/PaperHeading.tsx. */
 export { FormHeading };
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string) {
+/** Số lẻ khi hiện từng cột của bảng tổng hợp theo máy xúc: chuyến, m3, tkm đất, tấn, tkm than, tổng tkm. */
+const SUMMARY_SCALE = [0, 1, 0, 1, 0, 0];
+
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = []) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Biểu");
@@ -73,6 +76,17 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
       if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.0##" : "#,##0";
     }
     if (row.kind !== "row") r.font = { bold: true };
+  }
+  if (summary.length) {
+    ws.addRow([]);
+    const hr = ws.addRow(["", "Tổng hợp theo máy xúc", ...EXCAVATOR_SUMMARY_HEAD]);
+    hr.font = { bold: true };
+    for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = hr.getCell(c); cell.border = border; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } }; }
+    for (const s of summary) {
+      const r = ws.addRow(["", s.label, ...s.cells.map((v, j) => (v ? Number(v.toFixed(SUMMARY_SCALE[j])) : null))]);
+      for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = r.getCell(c); cell.border = border; if (c > 2) cell.numFmt = SUMMARY_SCALE[c - 3] > 0 ? "#,##0.0##" : "#,##0"; }
+      if (s.total) r.font = { bold: true };
+    }
   }
   ws.addRow([]);
   const sr = ws.addRow(signers.map((s) => s));
@@ -125,9 +139,9 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
     enabled: !waitDay,
     staleTime: 30_000,
   });
-  const table = useMemo(() => {
+  const { table, summary } = useMemo(() => {
     const { lines, truncated } = toLines(spec, rows.data ?? []);
-    return buildCross(spec, lines, truncated);
+    return { table: buildCross(spec, lines, truncated), summary: spec.excavatorSummary ? excavatorSummary(lines) : [] };
   }, [spec, rows.data]);
   const heads = useMemo(() => headerRows(table.columns), [table.columns]);
 
@@ -193,7 +207,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           variant="outline"
           className={tooWide ? "" : "ml-auto"}
           disabled={!table.rows.length}
-          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode)}
+          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode, summary)}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
@@ -233,6 +247,24 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
             </table>
           )}
           {table.truncated && <div className="mt-2 text-red-600">Bảng quá lớn, đã cắt bớt — hãy chọn đơn vị / ngày cụ thể.</div>}
+          {summary.length > 0 && (
+            <table className="mt-4 border-collapse">
+              <thead>
+                <tr>
+                  <th className={`${TD} min-w-[170px] bg-[#dbe5f1] text-left`}>Tổng hợp theo máy xúc</th>
+                  {EXCAVATOR_SUMMARY_HEAD.map((h) => <th key={h} className={`${TD} min-w-[90px] bg-[#dbe5f1] text-center`}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((s) => (
+                  <tr key={s.label} className={s.total ? "bg-amber-50 font-bold" : ""}>
+                    <td className={TD}>{s.label}</td>
+                    {s.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, SUMMARY_SCALE[j])}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           {spec.footnote && <div className="mt-2 italic">{spec.footnote}</div>}
           <Signers names={spec.signers} />
         </div>

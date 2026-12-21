@@ -59,6 +59,8 @@ export interface CrossSpec {
   columns: (cols: { cls: string; col: string }[], lines: CrossLine[]) => CrossColumn[];
   /** dòng tổng ở trên cùng (như mẫu 5a) thay vì cuối bảng */
   totalFirst?: boolean;
+  /** thêm bảng tổng hợp theo máy xúc (m3 đất, tấn than, tkm) ngay dưới bảng chính — mẫu 03A (2026-12-21) */
+  excavatorSummary?: boolean;
   footnote?: string;
   signers: string[];
 }
@@ -172,6 +174,36 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
     else rows.push(total);
   }
   return { columns, rows, truncated };
+}
+
+/** Một dòng của bảng tổng hợp theo máy xúc: số chuyến, m3 + tkm đất, tấn + tkm than, tổng tkm. */
+export interface ExcavatorSummaryRow {
+  label: string;
+  total: boolean;
+  cells: number[];
+}
+export const EXCAVATOR_SUMMARY_HEAD = ["Số chuyến", "Đất (m3)", "Tkm đất", "Than (tấn)", "Tkm than", "Tổng Tkm"] as const;
+
+/** Gom các dòng của bảng chính theo máy xúc (trường phụ "excavator"), cộng m3 / tkm của đất và tấn / tkm của than; dòng cuối = tổng cộng. */
+export function excavatorSummary(lines: CrossLine[]): ExcavatorSummaryRow[] {
+  const by = new Map<string, number[]>();
+  const add = (acc: number[], l: CrossLine) => {
+    const v = (id: string) => l.v[id] ?? 0;
+    acc[0] += v("tripCount");
+    if (l.cls === "Đất") { acc[1] += v("totalM3"); acc[2] += v("totalTkm"); }
+    else if (l.cls === "Than") { acc[3] += v("totalTon"); acc[4] += v("totalTkm"); }
+    acc[5] += v("totalTkm");
+  };
+  const all = [0, 0, 0, 0, 0, 0];
+  for (const l of lines) {
+    const k = l.x?.excavator ?? "";
+    add(by.get(k) ?? by.set(k, [0, 0, 0, 0, 0, 0]).get(k)!, l);
+    add(all, l);
+  }
+  const rows = [...by.entries()]
+    .sort((a, b) => (!a[0] ? 1 : 0) - (!b[0] ? 1 : 0) || natural(a[0], b[0]))
+    .map(([k, cells]) => ({ label: k || blankLabel("excavator"), total: false, cells }));
+  return rows.length ? [...rows, { label: "Tổng cộng", total: true, cells: all }] : [];
 }
 
 /** Ô tiêu đề gộp: các cột liền nhau cùng h1 (và cùng h2) gộp thành một ô; tầng trống kéo dài ô tầng trên xuống. */

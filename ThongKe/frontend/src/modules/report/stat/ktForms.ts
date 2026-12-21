@@ -149,6 +149,7 @@ const SPEC_03A: CrossSpec = {
   daily: true,
   // 2026-12-20: cả tháng = hàng nghìn cột tuyến × hàng trăm dòng xe → trình duyệt treo; mẫu giấy là báo cáo NGÀY
   dayOnly: true,
+  excavatorSummary: true,
   columns: (_cols, lines) => {
     // khoá tuyến tính một lần mỗi dòng: mỗi cột so khoá với mọi dòng, ghép chuỗi lại mỗi lần là quá chậm
     const memo = new WeakMap<CrossLine, string>();
