@@ -111,25 +111,31 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
     expect(c("THAN|Than SX Cao Sơn|Tấn")).toBe(588);
   });
 
-  it("03A: mỗi tuyến một cột (tiêu đề nhiều dòng), nhóm = Ca, dòng tổng = cả ngày", () => {
+  it("03A: mỗi tuyến một cột (tiêu đề nhiều dòng, có chiều cao nâng tải), xe rồi Cộng ca, cuối biểu Cộng cả ngày 3 dòng", () => {
     const s = KT_SPECS["KT-03A"];
-    // shift, vehicle, class, cargoType, loadingPoint, loadFloor, excavator, unloadingPoint, routeKm — values: tripCount, totalM3, totalTon, totalTkm
+    // shift, vehicle, class, cargoType, loadingPoint, loadFloor, routeLiftM, excavator, unloadingPoint, routeKm — values: tripCount, totalM3, totalTon, totalTkm
     const { lines } = toLines(s, [
-      raw(["1", "935", "Đất", "Nổ mìn", "10TTCS", "-70", "P14", "Băng tải", "2.5"], [5, 100, 250, 625]),
-      raw(["1", "936", "Đất", "Nổ mìn", "10TTCS", "-70", "P14", "Băng tải", "2.5"], [4, 80, 200, 500]),
-      raw(["2", "935", "Than", "Than vỉa nguyên khai", "11ĐCS", "80", "HT7", "Kho", "7.5"], [2, 0, 60, 450]),
+      raw(["1", "935", "Đất", "Nổ mìn", "10TTCS", "-70", "120", "P14", "Băng tải", "2.5"], [5, 100, 250, 625]),
+      raw(["1", "936", "Đất", "Nổ mìn", "10TTCS", "-70", "120", "P14", "Băng tải", "2.5"], [4, 80, 200, 500]),
+      raw(["2", "935", "Than", "Than vỉa nguyên khai", "11ĐCS", "80", "60", "HT7", "Kho", "7.5"], [2, 0, 60, 450]),
     ]);
     const t = buildCross(s, lines);
-    expect(t.columns.filter((c) => c.measure === "tripCount" && c.h1 !== "TỔNG ĐẤT" && c.h1 !== "TỔNG THAN")).toHaveLength(2);
-    expect(t.columns[0].h2).toContain("\n");
-    expect(t.rows.map((r) => r.label)).toEqual(["Ca 1", "935", "936", "Ca 2", "935", "Tổng cộng"]);
-    expect(t.rows.at(-1)!.cells.slice(0, 2)).toEqual([9, 2]);
+    expect(t.columns.filter((c) => c.tag === "route")).toHaveLength(2);
+    expect(t.columns[0].h2).toContain("Nâng tải 120 m");
+    expect(t.rows.map((r) => r.label)).toEqual([
+      "935", "936", "Cộng ca 1", "935", "Cộng ca 2", "Cộng cả ngày — Chuyến", "Cộng cả ngày — M3 đất, tấn than", "Cộng cả ngày — Tkm",
+    ]);
+    const [trips, qty, tkm] = t.rows.slice(-3);
+    expect(trips.cells.slice(0, 2)).toEqual([9, 2]);
+    // tuyến đất 180 m3, tuyến than 60 tấn; Tkm 1125 / 450
+    expect(qty.cells.slice(0, 2)).toEqual([180, 60]);
+    expect(tkm.cells.slice(0, 2)).toEqual([1125, 450]);
     expect(headerRows(t.columns)[0].length).toBeGreaterThan(0);
   });
 
   it("biểu cũ không đổi: 02A vẫn cùng trường gửi máy chủ", () => {
     expect(crossDims(CROSS_SPECS["02A"])).toEqual(["excavator", "class", "product"]);
-    expect(crossDims(CROSS_SPECS["04B"])).toEqual(["vehicleType", "vehicle", "class", "product"]);
+    expect(crossDims(KT_SPECS["04B"])).toEqual(["vehicleType", "vehicle", "class", "product", "cargoType", "seamGroup", "cargoTtlCode"]);
   });
 });
 

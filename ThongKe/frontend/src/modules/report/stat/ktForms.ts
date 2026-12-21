@@ -4,11 +4,9 @@
  * (POST /report-documents/pivot/rows), xếp cột theo mẫu ở trình duyệt (crossForm.ts). File riêng: không đụng các biểu đã dựng.
  * Cột nào mẫu giấy có mà Thống kê chưa có số (kế hoạch, ca xe, nhiên liệu thực hiện, dầu nhờn, mỡ…) thì KHÔNG dựng cột giả — ghi ở "missing".
  */
-import { blankLabel, type CrossColumn, type CrossLine, type CrossSpec } from "./crossForm";
+import { blankLabel, foldVi, sortKey, vehicleColKey, vehicleColKeys, type CrossColumn, type CrossLine, type CrossSpec } from "./crossForm";
 
-/** Bỏ dấu, chữ thường: "Đất đá lẫn than vỉa" → "dat da lan than via". */
-export const foldVi = (s: string | undefined) =>
-  (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
+export { foldVi };
 
 const PRODUCT_LABEL: Record<string, string> = {
   Dat_SX: "Đất sản xuất",
@@ -38,6 +36,55 @@ export const isDdltLine = (l: CrossLine) => {
 /** Chủng loại hàng từ sản phẩm ngoài than (SPNT). */
 export const isSpntLine = (l: CrossLine) => foldVi(l.x?.cargoType).includes("spnt");
 const prod = (p: string) => (l: CrossLine) => l.col === p;
+
+/*
+ * ---- Phân loại chuyến theo chỉ tiêu của biểu giấy Kế toán (2026-12-21, "Tồn tại phần mềm KT": 4a/4b/5a/6a/B1–B4) ----
+ * Ưu tiên Mã hàng TTL (production_results.cargo_ttl_code, theo TTL CLH của chủng loại hàng — như Excel); danh mục hiện CHƯA gán
+ * TTL CLH cho chủng loại hàng nào nên dựa thêm vào sản phẩm nghiệm thu + tên chủng loại hàng + nhóm vỉa / nơi nhận tải.
+ * Trường phụ cần có: product (hoặc colDim = product), cargoType, seamGroup, loadingPoint, cargoTtlCode.
+ */
+const cargoOf = (l: CrossLine) => foldVi(l.x?.cargoType).trim();
+const ttlOf = (l: CrossLine) => foldVi(l.x?.cargoTtlCode).trim();
+const seamOf = (l: CrossLine) => foldVi(`${l.x?.seamGroup ?? ""} ${l.x?.loadingPoint ?? ""}`);
+/** Sản phẩm nghiệm thu: trường phụ product, hoặc cột khi colDim = product. */
+export const prodOf = (l: CrossLine) => l.x?.product ?? l.col;
+const isProd = (p: string) => (l: CrossLine) => prodOf(l) === p;
+export const isEarthLine = (l: CrossLine) => (l.cls || l.group) === "Đất" || /^dat/i.test(prodOf(l));
+/** Phục vụ phòng chống mưa bão: nhóm vỉa / nơi nhận tải / chủng loại hàng / mã TTL có chữ PCMB (Excel: nhóm vỉa PA.PCMB.S+90 → thai.PCMB). */
+export const isPcmbLine = (l: CrossLine) => [seamOf(l), cargoOf(l), ttlOf(l)].some((s) => s.includes("pcmb"));
+/** Xử lý bùn moong: nhóm vỉa / nơi nhận tải "PAXlyBunMoong…", ".PA.BUN". */
+export const isBunMoongLine = (l: CrossLine) => {
+  const s = seamOf(l).replace(/\s+/g, "");
+  return s.includes("bunmoong") || s.includes(".pa.bun");
+};
+/** Đất PA xử lý sụt lún: vỉa đuôi .PA (như B20) hoặc nhóm vỉa "PASutLun…". */
+export const isPaSutLunLine = (l: CrossLine) => isPaLine(l) || /sut\s*lun/.test(seamOf(l));
+/** Xít / đá loại từ than nguyên khai (chủng loại hàng "XitLoai(Tu NK)…", mã TTL daloaiNK / xitCTNB); còn lại là từ SPNT, ĐĐLT. */
+export const isFromNkLine = (l: CrossLine) => /tu\s*nk/.test(cargoOf(l)) || ["daloaink", "xitctnb", "xitnk"].includes(ttlOf(l));
+/** Nơi nhận tải là nhà sàng (Excel BU5: Sàng 3.CS, Sàng 1.CS, Sàng 2B.CS → đá loại NK, còn lại xít CTNB). */
+export const isAtScreenLine = (l: CrossLine) => ["daloaink"].includes(ttlOf(l)) || /^sang\s*(1|2b|3)\.cs$/.test(foldVi(l.x?.loadingPoint).trim());
+
+/** Nhóm cột đất của mẫu 04A / 04B (cũng dùng để chia dòng 5a, B4). */
+export type EarthKind = "sx" | "thai" | "pcmb" | "cn" | "bun" | "uot" | "dasang";
+export const EARTH_KINDS: [EarthKind, string][] = [
+  ["sx", "Đất sản xuất"], ["thai", "Đất thải"], ["pcmb", "Đất CN PCMB"], ["cn", "Đất công nghệ"], ["bun", "Bùn sản xuất"], ["uot", "Đất ướt"], ["dasang", "Đá sàng"],
+];
+export function earthKind(l: CrossLine): EarthKind | null {
+  if (!isEarthLine(l)) return null;
+  const p = prodOf(l);
+  if (p === "Dat_TCN") return "dasang";
+  if (isPcmbLine(l)) return "pcmb";
+  if (p === "Dat_CN") return "cn";
+  const c = cargoOf(l);
+  const t = ttlOf(l);
+  // bùn trộn, bùn chặn (Bùn PA bùn chặn đuôi xe); "Đất trong PA bùn…" (mã DBTron / DBChan) là đất SX
+  if (c.startsWith("bun") || ["buntron", "b.chan"].includes(t)) return "bun";
+  if (c.startsWith("dat uot") || t === "dat uot") return "uot";
+  if (c.startsWith("dat thai") || t === "dat thai" || t === "dat_thai") return "thai";
+  return "sx";
+}
+const kindIs = (k: EarthKind) => (l: CrossLine) => earthKind(l) === k;
+const NONE = () => false;
 
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: CrossColumn["measure"], scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
 /** Bộ ba (khối lượng, Tkm, cung độ = Tkm ÷ tấn) dưới một tiêu đề. */
@@ -98,37 +145,115 @@ const SPEC_1B: CrossSpec = {
   signers: ["Người lập biểu", "Đại diện tổ máy", "Quản đốc CT"],
 };
 
-/** B1 — Biên bản nghiệm thu khối lượng (CTKT, CKCĐ): dòng = máy xúc; cột = các loại sản lượng nghiệm thu. */
+/** Đoạn căn cứ và người ký của biên bản nghiệm thu (mẫu B1, B2, B3 — 2026-12-21). */
+const NT_PREAMBLE = "Căn cứ tình hình thực hiện kế hoạch sản xuất trong kỳ của đơn vị, hội đồng nghiệm thu Công ty cùng đơn vị thống nhất nghiệm thu khối lượng công việc đơn vị đã thực hiện như sau:";
+const SIGN_NT = ["Đại diện đơn vị — Quản đốc", "Phòng KTKT", "Phòng TĐ", "Phòng KCS", "Phòng KH", "Phòng KT", "Phòng TĐ — Phụ trách địa chất", "Hội đồng nghiệm thu Công ty — Phó Giám đốc"];
+const PLAN = "Kế hoạch theo QĐ số 8701";
+const NT = "Sản lượng nghiệm thu";
+/** Các trường phụ để phân loại chuyến theo chỉ tiêu (xem earthKind). */
+const KIND_DIMS = ["loadingPoint", "seamGroup", "cargoType", "cargoTtlCode"];
+
+/**
+ * B1 — Biên bản nghiệm thu khối lượng thực hiện (CTKT): đúng mẫu giấy 2026-12-21 — dòng Tổng rồi từng máy xúc; cột Kế hoạch QĐ 8701
+ * (để trống: Thống kê chưa có kế hoạch) và Sản lượng nghiệm thu (đất SX, bùn moong, đất công nghệ / PCMB, PA sụt lún, đá loại, than SX, v/c CN).
+ */
 const SPEC_B1: CrossSpec = {
   id: "KT-B1",
   formCode: "",
-  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG",
-  rowLabel: "Máy xúc",
+  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN",
+  rowLabel: "Chỉ tiêu",
   rowDim: "excavator",
   splitClass: true,
   colDim: "product",
-  extraDims: ["loadingPoint", "cargoType"],
-  measures: ["tripCount", "totalM3", "totalTon"],
+  extraDims: KIND_DIMS,
+  measures: ["totalM3", "totalTon"],
+  labelOf: (_k, v) => `Máy xúc ${v}`,
   unitDim: "excavatorUnitCode",
   unitLabel: "Đơn vị xúc",
   daily: true,
+  totalFirst: true,
+  totalLabel: "Tổng",
+  preamble: NT_PREAMBLE,
   columns: () => {
-    const h = "Sản lượng nghiệm thu";
-    const sx = (l: CrossLine) => l.col === "Dat_SX";
+    const cn = isProd("Dat_CN");
     return [
-      col(h, "Đất đá (m3)", "Tổng đất xúc xe", (l) => isEarth(l) && l.col !== "Dat_TCN", "totalM3", 1),
-      col(h, "Đất đá (m3)", "Đất SX", (l) => sx(l) && !isPaLine(l), "totalM3", 1),
-      col(h, "Đất đá (m3)", "Đất P.A sụt lún", (l) => sx(l) && isPaLine(l), "totalM3", 1),
-      col(h, "Đất đá (m3)", "Trong đó ĐĐLT", (l) => sx(l) && isDdltLine(l), "totalM3", 1),
-      col(h, "Đất đá (m3)", "Đất công nghệ", prod("Dat_CN"), "totalM3", 1),
-      col(h, "Than (tấn)", "Than SX", prod("Than_SX"), "totalTon", 1),
-      col(h, "Than (tấn)", "Than CN", prod("Than_CN"), "totalTon", 1),
-      col(h, "V/c công nghệ", "Đất TCN (m3)", prod("Dat_TCN"), "totalM3", 1),
-      col("Số chuyến", "", "", () => true, "tripCount", 0),
+      col(PLAN, "", "Đất bốc xúc (m3)", NONE, "totalM3", 1),
+      col(PLAN, "", "Than sản xuất (tấn)", NONE, "totalTon", 1),
+      col(NT, "Đất sản xuất (m3)", "", (l) => isProd("Dat_SX")(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
+      col(NT, "Trong đó KL xử lý bùn moong nằm trong đất SX", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
+      col(NT, "Tổng đất công nghệ xúc xe (m3)", "", (l) => cn(l) || (isProd("Dat_SX")(l) && isPcmbLine(l)), "totalM3", 1),
+      col(NT, "Trong đó", "Đất CN PCMB (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "totalM3", 1),
+      col(NT, "Trong đó", "Đất công nghệ (m3)", (l) => cn(l) && !isPcmbLine(l), "totalM3", 1),
+      col(NT, "Đất P.A xử lý sụt lún (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
+      col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "totalM3", 1),
+      col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "totalM3", 1),
+      col(NT, "Than sản xuất (tấn)", "", isProd("Than_SX"), "totalTon", 1),
+      col(NT, "V/chuyển công nghệ (tấn)", "", isProd("Than_CN"), "totalTon", 1),
+      col("Ghi chú", "", "", NONE, "totalM3", 0),
     ];
   },
-  footnote: "Đất SX bỏ các vỉa có đuôi .PA; Đất P.A = vỉa có đuôi .PA; ĐĐLT theo chủng loại hàng \"Đất đá lẫn than\".",
-  signers: SIGN_CT,
+  footnote:
+    "Kế hoạch QĐ 8701 chưa có trong Thống kê (để trống, ghi tay). Đất P.A = vỉa đuôi .PA hoặc nhóm vỉa PA sụt lún; bùn moong theo nhóm vỉa / nơi nhận tải " +
+    "\"xử lý bùn moong\" (tính cả chuyến khai sản phẩm Đất công nghệ); PCMB theo nhóm vỉa / chủng loại hàng có chữ PCMB; đá loại = sản phẩm Dat_TCN (xít loại từ NK / từ SPNT).",
+  signers: SIGN_NT,
+};
+
+/** B2 (CT CKCĐ) mục 2 — Các chỉ tiêu thực hiện: Đất đá (đất SX, trong đó đổ bunke, PA xử lý trụ sạt, đất công nghệ), Than sản xuất. */
+const SPEC_B2_CT: CrossSpec = {
+  id: "KT-B2-CT",
+  formCode: "",
+  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN — CÁC CHỈ TIÊU THỰC HIỆN",
+  rowLabel: "Nội dung",
+  rowDim: "unloadingPoint",
+  splitClass: true,
+  colDim: "product",
+  extraDims: KIND_DIMS,
+  measures: ["totalM3", "totalTon"],
+  derive: { qty: qty("totalM3", "totalTon") },
+  unitDim: "excavatorUnitCode",
+  unitLabel: "Đơn vị xúc",
+  sectionOf: (l) =>
+    prodOf(l) === "Dat_SX" || prodOf(l) === "Dat_CN" ? sortKey(1, "1", "Đất đá (m3)") : prodOf(l) === "Than_SX" ? sortKey(2, "2", "Than sản xuất (tấn)") : null,
+  sectionsOnly: true,
+  notes: {
+    [`section:${sortKey(1, "1", "Đất đá (m3)")}`]: [
+      { no: "1.1", label: "Đất sản xuất", pick: (l) => prodOf(l) === "Dat_SX" && !isPaSutLunLine(l) },
+      { label: "- Công ty bốc xúc", pick: NONE },
+      { label: "- Thuê ngoài bốc xúc", pick: NONE },
+      { label: "Trong đó khối lượng đất đá đổ bunke", pick: (l) => prodOf(l) === "Dat_SX" && !isPaSutLunLine(l) && /bunke|bang\s*tai/.test(foldVi(l.row)) },
+      { no: "1.2", label: "Đất PA xử lý trụ sạt", pick: (l) => prodOf(l) === "Dat_SX" && isPaSutLunLine(l) },
+      { no: "1.3", label: "Đất công nghệ", pick: isProd("Dat_CN") },
+    ],
+  },
+  totalLabel: "Tổng cộng",
+  columns: () => [
+    col("Sản lượng", "", "Ngày thường", NONE, "qty", 1),
+    col("Sản lượng", "", "Ngày lễ", NONE, "qty", 1),
+    col("Sản lượng", "", "Tổng cộng", () => true, "qty", 1),
+    col("Ghi chú", "", "", NONE, "qty", 0),
+  ],
+  footnote:
+    "Ngày thường / ngày lễ và Công ty / thuê ngoài bốc xúc chưa có trường riêng trong Thống kê (để trống). Đổ bunke theo nơi dỡ tải có chữ \"bunke\" / \"băng tải\".",
+  signers: SIGN_NT,
+};
+
+/** B2 (CT CKCĐ) mục 3 — Sản lượng nghiệm thu theo máy xúc. */
+const SPEC_B2_MX: CrossSpec = {
+  ...SPEC_B1,
+  id: "KT-B2-MX",
+  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN — SẢN LƯỢNG NGHIỆM THU",
+  preamble: undefined,
+  daily: false,
+  columns: () => [
+    col(NT, "Đất sản xuất (m3)", "", (l) => isProd("Dat_SX")(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "totalM3", 1),
+    col(NT, "PA Bùn moong (m3)", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
+    col(NT, "Đất P.A (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l), "totalM3", 1),
+    col(NT, "Đất công nghệ PCMB (m3)", "", (l) => isProd("Dat_CN")(l) && !isBunMoongLine(l), "totalM3", 1),
+    col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "totalM3", 1),
+    col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "totalM3", 1),
+    col(NT, "V/c công nghệ (tấn)", "", isProd("Than_CN"), "totalTon", 1),
+  ],
+  footnote: "Chọn đơn vị xúc CKCĐ ở đầu trang. PA bùn moong theo nhóm vỉa / nơi nhận tải \"xử lý bùn moong\"; Đất P.A = vỉa đuôi .PA hoặc nhóm vỉa PA sụt lún.",
 };
 
 /** Mẫu 03A-PXVT-KT — Báo cáo sản lượng ngày: nhóm = ca, dòng = số xe; cột = từng tuyến (chủng loại hàng, vỉa, tầng, máy xúc, nơi đổ, cung độ) × số chuyến, rồi Tổng đất / Tổng than. */
@@ -141,9 +266,17 @@ const SPEC_03A: CrossSpec = {
   rowDim: "vehicle",
   splitClass: true,
   colDim: "cargoType",
-  extraDims: ["loadingPoint", "loadFloor", "excavator", "unloadingPoint", "routeKm"],
+  extraDims: ["loadingPoint", "loadFloor", "routeLiftM", "excavator", "unloadingPoint", "routeKm"],
   measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
+  derive: { qty: qty("totalM3", "totalTon") },
   labelOf: (k, v) => (k === "group" ? `Ca ${v}` : v),
+  // mẫu giấy 03A (2026-12-21): xe của ca rồi "Cộng ca"; cuối biểu "Cộng cả ngày" 3 dòng Chuyến / M3 đất, tấn than / Tkm cho từng cột tuyến
+  groupTotalAfter: true,
+  totalLabel: "Cộng cả ngày — Chuyến",
+  footer: [
+    { label: "Cộng cả ngày — M3 đất, tấn than", measure: (c) => (c.tag === "route" ? "qty" : null) },
+    { label: "Cộng cả ngày — Tkm", measure: (c) => (c.tag === "route" ? "totalTkm" : null) },
+  ],
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   daily: true,
@@ -155,15 +288,24 @@ const SPEC_03A: CrossSpec = {
     const memo = new WeakMap<CrossLine, string>();
     const keyOf = (l: CrossLine) => {
       let k = memo.get(l);
-      if (k === undefined) memo.set(l, (k = [l.col, l.x?.loadingPoint, l.x?.loadFloor, l.x?.excavator, l.x?.unloadingPoint, l.x?.routeKm].join("\u0001")));
+      if (k === undefined) memo.set(l, (k = [l.col, l.x?.loadingPoint, l.x?.loadFloor, l.x?.routeLiftM, l.x?.excavator, l.x?.unloadingPoint, l.x?.routeKm].join("\u0001")));
       return k;
     };
     const routes = new Map<string, CrossLine>();
     for (const l of lines) if (!routes.has(keyOf(l))) routes.set(keyOf(l), l);
     const sorted = [...routes.entries()].sort((a, b) => a[0].localeCompare(b[0], "vi", { numeric: true }));
-    const routeCols = sorted.map(([k, l]) =>
-      col(l.col || blankLabel("cargoType"), [`Vỉa ${l.x?.loadingPoint || "—"} · T${l.x?.loadFloor || "—"}`, `Máy ${l.x?.excavator || "—"}`, `→ ${l.x?.unloadingPoint || "—"}`, `${l.x?.routeKm || "—"} km`].join("\n"), "", (x) => keyOf(x) === k, "tripCount", 0),
-    );
+    // tiêu đề cột theo thứ tự dòng của mẫu: vỉa xúc, tầng xúc, chiều cao nâng tải, máy xúc, nơi đổ tải, cung độ
+    const routeCols = sorted.map(([k, l]) => ({
+      ...col(
+        l.col || blankLabel("cargoType"),
+        [`Vỉa ${l.x?.loadingPoint || "—"}`, `Tầng ${l.x?.loadFloor || "—"}`, `Nâng tải ${l.x?.routeLiftM || "—"} m`, `Máy ${l.x?.excavator || "—"}`, `→ ${l.x?.unloadingPoint || "—"}`, `${l.x?.routeKm || "—"} km`].join("\n"),
+        "",
+        (x) => keyOf(x) === k,
+        "tripCount",
+        0,
+      ),
+      tag: "route",
+    }));
     return [
       ...routeCols,
       col("TỔNG ĐẤT", "", "Số chuyến", isEarth, "tripCount", 0),
@@ -174,34 +316,54 @@ const SPEC_03A: CrossSpec = {
       col("TỔNG THAN", "", "Tkm", isCoal, "totalTkm", 0),
     ];
   },
-  footnote: "Mỗi cột tuyến là số chuyến trong ca. Dòng ca = Cộng ca; dòng Tổng cộng = Cộng cả ngày. Báo cáo lập theo ngày, gửi phòng Kế toán (Tổ thống kê) trước 13h00 hàng ngày.",
+  footnote: "Mỗi cột tuyến là số chuyến trong ca của từng xe. Cộng cả ngày: số chuyến, M3 đất (tấn than) và Tkm của từng tuyến. Báo cáo lập theo ngày, gửi phòng Kế toán (Tổ thống kê) trước 13h00 hàng ngày.",
   signers: ["Người lập biểu", "Quản đốc"],
 };
 
-/** Mẫu 04A-PXVT-KT — Tổng hợp nghiệm thu sản lượng THEO SỐ THỐNG KÊ (cùng bố cục 04B, cột số thống kê). */
-const SPEC_04A: CrossSpec = {
-  id: "KT-04A",
-  formCode: "Phụ lục 01: Mẫu 04A-PXVT-KT",
-  title: "TỔNG HỢP NGHIỆM THU SẢN LƯỢNG (THEO SỐ THỐNG KÊ)",
-  rowLabel: "Số xe",
-  groupDim: "vehicleType",
-  rowDim: "vehicle",
-  splitClass: true,
-  colDim: "product",
-  measures: ["totalM3", "totalTon", "totalTkm"],
-  labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
-  unitDim: "vehicleUnitCode",
-  unitLabel: "PXVT",
-  columns: (cols) => {
-    const out: CrossColumn[] = [];
-    for (const c of cols.filter((x) => x.cls === "Đất")) out.push(col(productLabel(c.col), "", "M3", (l) => isEarth(l) && l.col === c.col, "totalM3", 1), col(productLabel(c.col), "", "Tkm", (l) => isEarth(l) && l.col === c.col, "totalTkm", 0));
-    out.push(col("Tổng đất", "", "M3", isEarth, "totalM3", 1), col("Tổng đất", "", "Tkm", isEarth, "totalTkm", 0));
-    for (const c of cols.filter((x) => x.cls === "Than")) out.push(col(productLabel(c.col), "", "Tấn", (l) => isCoal(l) && l.col === c.col, "totalTon", 1), col(productLabel(c.col), "", "Tkm", (l) => isCoal(l) && l.col === c.col, "totalTkm", 0));
-    out.push(col("Tổng Tkm", "", "", () => true, "totalTkm", 0), col("Cung độ BQ (km)", "", "", () => true, ["totalTkm", "totalTon"], 2));
-    return out;
-  },
-  signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
-};
+/**
+ * Mẫu 04A-PXVT-KT (số thống kê) / 04B-PXVT (số trắc địa) — Tổng hợp nghiệm thu sản lượng: đúng mẫu giấy 2026-12-21 — dòng TỔNG CỘNG,
+ * rồi từng chủng loại xe và số xe; cột ĐẤT ĐÁ cố định theo nhóm chủng loại hàng (Đất sản xuất, Đất thải, Đất CN PCMB, Đất công nghệ,
+ * Bùn sản xuất, Đất ướt, Đá sàng, Tổng đất) × (M3, Tkm), Than công nghệ, Than NK sản xuất × (Tấn, Tkm), Tổng Tkm, Cung độ BQ, Ghi chú.
+ */
+function pxvt04Spec(survey: boolean): CrossSpec {
+  const [m3, ton, tkm] = survey ? ["surveyM3", "surveyTon", "surveyTkm"] : ["totalM3", "totalTon", "totalTkm"];
+  return {
+    id: survey ? "04B" : "KT-04A",
+    formCode: survey ? "Phụ lục 01: Mẫu 04B-PXVT" : "Phụ lục 01: Mẫu 04A-PXVT-KT",
+    title: `TỔNG HỢP NGHIỆM THU SẢN LƯỢNG (THEO SỐ ${survey ? "TRẮC ĐỊA" : "THỐNG KÊ"})`,
+    rowLabel: "Số xe",
+    groupDim: "vehicleType",
+    rowDim: "vehicle",
+    splitClass: true,
+    colDim: "product",
+    extraDims: ["cargoType", "seamGroup", "cargoTtlCode"],
+    measures: [m3, ton, tkm],
+    labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
+    unitDim: "vehicleUnitCode",
+    unitLabel: "PXVT",
+    totalFirst: true,
+    totalLabel: "TỔNG CỘNG",
+    columns: () => {
+      const pair = (h1: string, h2: string, pick: (l: CrossLine) => boolean, coal: boolean) => [
+        col(h1, h2, coal ? "Tấn" : "M3", pick, coal ? ton : m3, 1),
+        col(h1, h2, "Tkm", pick, tkm, 0),
+      ];
+      return [
+        ...EARTH_KINDS.flatMap(([k, name]) => pair("ĐẤT ĐÁ", name, kindIs(k), false)),
+        ...pair("ĐẤT ĐÁ", "Tổng đất", isEarth, false),
+        ...pair("Than công nghệ", "", isProd("Than_CN"), true),
+        ...pair("Than NK sản xuất", "", isProd("Than_SX"), true),
+        col("Tổng Tkm", "", "", () => true, tkm, 0),
+        col("Cung độ BQ (km)", "", "", () => true, [tkm, ton], 2),
+        col("Ghi chú", "", "", NONE, tkm, 0),
+      ];
+    },
+    footnote:
+      "Nhóm cột theo chủng loại hàng: Đất thải = \"Đất thải…\"; Đất CN PCMB = nhóm vỉa / chủng loại hàng có chữ PCMB; Đất công nghệ = sản phẩm Dat_CN; " +
+      "Bùn sản xuất = bùn trộn, bùn chặn (đất trong PA bùn tính vào Đất sản xuất); Đất ướt = \"Đất ướt\"; Đá sàng = xít / đá loại (Dat_TCN); còn lại là Đất sản xuất. Cung độ BQ = Tkm ÷ tấn.",
+    signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
+  };
+}
 
 /** B3 / B5 — Biên bản nghiệm thu khối lượng PXVT: dòng = chủng loại xe; Đất (m3, thể trọng, cung độ, Tkm), Than (tấn, cung độ, Tkm). */
 const SPEC_NT_PXVT: CrossSpec = {
@@ -230,31 +392,154 @@ const SPEC_NT_PXVT: CrossSpec = {
   signers: SIGN_PX,
 };
 
-/** B4 — Bản thanh toán sản lượng than - đất PXVT: nhóm = Đất / Than, dòng = chủng loại hàng; cột = chủng loại xe × (C.độ BQ, sản lượng, Tkm). */
+/** Cột Kế hoạch (để trống) / Thực hiện / So sánh (để trống) của biên bản nghiệm thu PXVT (mẫu B3, 2026-12-21). */
+const ntPxvtColumns = (): CrossColumn[] => [
+  col(PLAN, "", "M3 đất, tấn than", NONE, "qty", 1),
+  col(PLAN, "", "Cung độ", NONE, ["totalTkm", "totalTon"], 3),
+  col(PLAN, "", "TKM", NONE, "totalTkm", 0),
+  col("Thực hiện", "", "M3 đất, tấn than", () => true, "qty", 1),
+  col("Thực hiện", "", "Thể trọng", isEarthLine, ["totalTon", "totalM3"], 3),
+  col("Thực hiện", "", "Cung độ", () => true, ["totalTkm", "totalTon"], 3),
+  col("Thực hiện", "", "TKM", () => true, "totalTkm", 0),
+  col("So sánh (%)", "", "Sản lượng", NONE, "qty", 1),
+  col("So sánh (%)", "", "Tkm", NONE, "totalTkm", 1),
+];
+const isMangGaLine = (l: CrossLine) => /mang\s*ga|tuyen\s*4/.test(foldVi(`${l.x?.unloadingPoint ?? ""} ${l.x?.loadingPoint ?? ""} ${l.x?.cargoType ?? ""}`));
+const isBunkerLine = (l: CrossLine) => /bunke|bang\s*tai/.test(cargoOf(l)) || /bunke/.test(foldVi(l.x?.loadingPoint));
+const B3_ROW = {
+  cbsx: sortKey(1, "1", "Tổng đất CBSX"),
+  cn: sortKey(2, "2", "Đất công nghệ"),
+  pcmb: sortKey(3, "3", "Đất CN PCMB"),
+  pa: sortKey(4, "4", "PA xử lý sụt lún"),
+  sang: sortKey(5, "5", "Đá NK loại từ nhà sàng"),
+  nk: sortKey(1, "1", "Than nguyên khai vỉa"),
+  cam: sortKey(2, "2", "Than cám các loại (công nghệ…)"),
+  mang: sortKey(3, "3", "Vận chuyển máng ga + tuyến 4"),
+  ddlt: sortKey(1, "1", "Đá loại từ ĐĐLT"),
+  nkcn: sortKey(2, "2", "Đá loại từ NK v/c công nghệ"),
+};
+const B3_SEC = { dat: sortKey(1, "I", "Vận chuyển đất đá"), than: sortKey(2, "II", "Vận chuyển than + chuyển tải CN"), da: sortKey(3, "III", "Vận chuyển đá loại + xúc dọn") };
+function b3Row(l: CrossLine): { sec: string; row: string } | null {
+  const p = prodOf(l);
+  if (p === "Than_SX") return { sec: B3_SEC.than, row: B3_ROW.nk };
+  if (p === "Than_CN") return { sec: B3_SEC.than, row: isMangGaLine(l) ? B3_ROW.mang : B3_ROW.cam };
+  if (p === "Dat_TCN") {
+    if (isFromNkLine(l) && isAtScreenLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.sang };
+    return { sec: B3_SEC.da, row: isFromNkLine(l) ? B3_ROW.nkcn : B3_ROW.ddlt };
+  }
+  if (!isEarthLine(l)) return null;
+  if (isPcmbLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.pcmb };
+  if (p === "Dat_CN") return { sec: B3_SEC.dat, row: B3_ROW.cn };
+  if (isPaSutLunLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.pa };
+  return { sec: B3_SEC.dat, row: B3_ROW.cbsx };
+}
+
+/** B3 phần A — Biên bản nghiệm thu khối lượng PXVT: chỉ tiêu sản lượng (vận chuyển đất đá / than + chuyển tải CN / đá loại + xúc dọn). */
+const SPEC_B3A: CrossSpec = {
+  id: "KT-B3A",
+  formCode: "",
+  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN — A. CHỈ TIÊU SẢN LƯỢNG",
+  rowLabel: "Chỉ tiêu",
+  rowDim: "cargoType",
+  splitClass: true,
+  colDim: "product",
+  extraDims: ["loadingPoint", "seamGroup", "unloadingPoint", "cargoTtlCode"],
+  measures: ["totalM3", "totalTon", "totalTkm"],
+  derive: { qty: qty("totalM3", "totalTon") },
+  // chủng loại hàng là dòng gốc (rowDim) và bị rowOf thay bằng chỉ tiêu → chép sang trường phụ trước (sectionOf chạy trước rowOf)
+  sectionOf: (l) => {
+    l.x = { ...l.x, cargoType: l.row };
+    return b3Row(l)?.sec ?? null;
+  },
+  rowOf: (l) => b3Row(l)?.row ?? null,
+  notes: {
+    [`row:${B3_ROW.cbsx}`]: [
+      { label: "- Đất bóc hệ số", pick: (l) => !isBunkerLine(l) && earthKind(l) !== "bun" && !isBunMoongLine(l) },
+      { label: "   Trong đó (Đất đá lẫn trong than N.khai)", pick: isDdltLine },
+      { label: "- V/c đất đá quá cỡ từ Bunke ra bãi thải", pick: isBunkerLine },
+      { label: "- V/c đất đá đổ bồi trộn bùn (xử lý bùn moong)", pick: (l) => earthKind(l) === "bun" || isBunMoongLine(l) },
+    ],
+  },
+  unitDim: "vehicleUnitCode",
+  unitLabel: "PXVT",
+  totalFirst: true,
+  preamble: NT_PREAMBLE,
+  columns: ntPxvtColumns,
+  footnote:
+    "Kế hoạch QĐ 8701 và So sánh chưa có trong Thống kê (để trống). Đá NK loại từ nhà sàng = xít loại từ NK nhận tải ở Sàng 1, 2B, 3.CS; ở nơi khác là đá loại từ NK v/c công nghệ. " +
+    "Máng ga + tuyến 4 theo tên nơi nhận / dỡ tải. Thể trọng = tấn ÷ m3, cung độ = Tkm ÷ tấn.",
+  signers: SIGN_NT,
+};
+
+/** B3 phần B — Khối lượng vận chuyển theo chủng loại thiết bị: I. Vận chuyển đất đá, II. Vận chuyển than + chuyển tải CN; dòng = chủng loại xe (loại A/B/C). */
+const SPEC_B3B: CrossSpec = {
+  id: "KT-B3B",
+  formCode: "",
+  title: "BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN — B. KHỐI LƯỢNG VẬN CHUYỂN THEO CHỦNG LOẠI THIẾT BỊ",
+  rowLabel: "Chỉ tiêu",
+  rowDim: "vehicleType",
+  splitClass: true,
+  colDim: "product",
+  extraDims: ["vehicleRank"],
+  measures: ["totalM3", "totalTon", "totalTkm"],
+  derive: { qty: qty("totalM3", "totalTon") },
+  sectionOf: (l) => (isEarth(l) ? sortKey(1, "I", "Vận chuyển đất đá") : sortKey(2, "II", "Vận chuyển than + chuyển tải CN")),
+  rowOf: (l) => {
+    const r = (l.x?.vehicleRank ?? "").trim().charAt(0).toUpperCase();
+    return l.row ? `${l.row}${r ? ` (loại ${r})` : ""}` : "";
+  },
+  unitDim: "vehicleUnitCode",
+  unitLabel: "PXVT",
+  totalFirst: true,
+  totalLabel: "Tổng cộng KLVC",
+  columns: ntPxvtColumns,
+  footnote: "Loại xe = chữ đầu của hạng xe (C1, C2 → C). Kế hoạch QĐ 8701 và So sánh chưa có trong Thống kê (để trống).",
+  signers: SIGN_NT,
+};
+
+/** Mục của Bản thanh toán B4 (mẫu giấy PXVT4 T10/2026). */
+function b4Section(l: CrossLine): string | null {
+  const p = prodOf(l);
+  if (p.startsWith("Than") || l.cls === "Than") return sortKey(2, "II", "V/c than");
+  const k = earthKind(l);
+  if (!k) return null;
+  if (k === "dasang") return isFromNkLine(l) && isAtScreenLine(l) ? sortKey(5, "V", "Đá loại nhà sàng (xít loại từ NK)") : sortKey(6, "VI", "Đá xít");
+  if (k === "uot") return sortKey(3, "III", "Đất ướt");
+  if (k === "bun") return sortKey(4, "IV", "Bùn + đất xử lý bùn");
+  if (k === "thai") return sortKey(8, "VIII", "Đất thải");
+  if (k === "sx" && isDdltLine(l)) return sortKey(7, "VII", "Tổng ĐĐLT từ vỉa");
+  return sortKey(1, "I", "V/c đất nguyên khối");
+}
+
+/**
+ * B4 — Bản thanh toán sản lượng than - đất PXVT: đúng mẫu giấy 2026-12-21 — cột Tổng trước, rồi từng loại xe theo hạng, xe Roda riêng
+ * ("HD785-7_C - Roda") × (C.độ BQ, Sản lượng M3 / tấn, TKm); dòng theo mục I–VIII của mẫu, dưới mỗi mục là từng chủng loại hàng.
+ */
 const SPEC_B4: CrossSpec = {
   id: "KT-B4",
   formCode: "",
   title: "BẢN THANH TOÁN SẢN LƯỢNG THAN - ĐẤT",
-  rowLabel: "Nội dung (chủng loại hàng)",
-  groupDim: "class",
+  rowLabel: "Các chỉ tiêu",
   rowDim: "cargoType",
+  splitClass: true,
   colDim: "vehicleType",
+  extraDims: ["vehicleRank", "loadLevel", "product", "loadingPoint", "seamGroup", "cargoTtlCode"],
   measures: ["totalM3", "totalTon", "totalTkm"],
   derive: { qty: qty("totalM3", "totalTon") },
-  labelOf: (k, v) => (k === "group" ? (v === "Than" ? "Vận chuyển than (tấn)" : "Vận chuyển đất (m3)") : v),
+  sectionOf: (l) => b4Section({ ...l, x: { ...l.x, cargoType: l.row } }),
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
-  columns: (cols) => {
-    const types = [...new Set(cols.map((c) => c.col))];
+  totalLabel: "Cộng",
+  columns: (_cols, lines) => {
     const block = (h1: string, pick: (l: CrossLine) => boolean) => [
-      col(h1, "", "C.độ BQ", pick, ["totalTkm", "totalTon"], 3),
-      col(h1, "", "Sản lượng (M3/tấn)", pick, "qty", 1),
+      col(h1, "", "C.độ BQ (Km)", pick, ["totalTkm", "totalTon"], 3),
+      col(h1, "", "Sản lượng (M3, Tấn)", pick, "qty", 1),
       col(h1, "", "TKm", pick, "totalTkm", 0),
     ];
-    return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG CỘNG", () => true)];
+    return [...block("Tổng", () => true), ...vehicleColKeys(lines).flatMap((k) => block(k || blankLabel("vehicleType"), (l) => vehicleColKey(l) === k))];
   },
-  footnote: "Sản lượng: đất tính m3, than tính tấn. Dòng nhóm cộng hai đơn vị khác nhau nên chỉ đọc theo từng nhóm.",
-  signers: SIGN_PX,
+  footnote: "Sản lượng: đất m3, than tấn (dòng mục / Cộng cộng cả hai). Cột xe = chủng loại + hạng, chuyến chở Roda tách cột riêng. C.độ BQ = Tkm ÷ tấn.",
+  signers: ["Người lập biểu", "P. Trắc địa địa chất", "Quản đốc", "P.P KTTCTK"],
 };
 
 /** B17 — Biên bản nghiệm thu nhiên liệu PXVT theo số xe: sản lượng (đất, than), tổng Tkm, NLĐM theo QĐ 1828 và NLĐM hiện hành. */
@@ -402,21 +687,82 @@ function pxvtCargoSpec(coal: boolean): CrossSpec {
     groupDim: "cargoType",
     rowDim: "excavator",
     colDim: "vehicleType",
+    extraDims: ["vehicleRank", "loadLevel"],
     measures: ["tripCount", vol, "totalTkm"],
     fixedFilters: { class: [coal ? "Than" : "Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
     totalFirst: true,
-    columns: (cols) => {
-      const types = [...new Set(cols.map((c) => c.col))];
-      const block = (h1: string, pick: (l: CrossLine) => boolean) => [
-        col(h1, "", "Chuyến", pick, "tripCount", 0),
-        col(h1, "", volLabel, pick, vol, 1),
-        col(h1, "", "Tkm", pick, "totalTkm", 0),
-      ];
-      return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
+    columns: vehicleBlocks(volLabel, vol),
+    footnote: "Nhóm dòng theo từng chủng loại hàng (bản đúng mẫu giấy là biểu bên cạnh). Cột xe = chủng loại + hạng, chuyến chở Roda tách cột riêng.",
+    signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
+  };
+}
+
+/** Cột mẫu 5a / 6a: từng loại xe theo hạng, xe Roda riêng ("CAT777E_C - Roda") × (Chuyến, m3 | Tấn, Tkm), rồi TỔNG. */
+function vehicleBlocks(volLabel: string, vol: string): CrossSpec["columns"] {
+  return (_cols, lines) => {
+    const block = (h1: string, pick: (l: CrossLine) => boolean) => [
+      col(h1, "", "Chuyến", pick, "tripCount", 0),
+      col(h1, "", volLabel, pick, vol, 1),
+      col(h1, "", "Tkm", pick, "totalTkm", 0),
+    ];
+    return [...vehicleColKeys(lines).flatMap((k) => block(k || blankLabel("vehicleType"), (l) => vehicleColKey(l) === k)), ...block("TỔNG", () => true)];
+  };
+}
+
+const G5 = {
+  spnt: sortKey(1, "1", "SPNT từ vỉa"),
+  cbsx: sortKey(2, "2", "Đất CBSX"),
+  cn: sortKey(3, "3", "Đất CN"),
+  pcmb: sortKey(4, "4", "Đất PCMB"),
+  xitNk: sortKey(1, "1", "Xít loại từ NK"),
+  xitSpnt: sortKey(2, "2", "Xít loại từ SPNT, ĐĐLT"),
+};
+/**
+ * Mẫu 5a / 6a PXVT — Báo cáo sản lượng đất / than, số thống kê: đúng mẫu giấy 2026-12-21. 5a: Tổng cộng; A. Vận chuyển đất (1 SPNT từ vỉa,
+ * 2 Đất CBSX — trong đó bùn trộn, bùn chặn —, 3 Đất CN, 4 Đất PCMB); B. Vận chuyển đá xít (xít loại từ NK…); dưới mỗi nhóm là từng máy xúc.
+ * 6a: Tổng than; I. Than nguyên khai sản xuất, II. Than công nghệ. Cột = loại xe theo hạng, xe Roda riêng, TỔNG.
+ */
+function pxvt5Spec(coal: boolean): CrossSpec {
+  const vol = coal ? "totalTon" : "totalM3";
+  return {
+    id: coal ? "6A" : "5A",
+    formCode: coal ? "Mẫu 6a" : "Mẫu 5a",
+    title: coal ? "BÁO CÁO SẢN LƯỢNG THAN - SỐ THỐNG KÊ" : "BÁO CÁO SẢN LƯỢNG ĐẤT - SỐ THỐNG KÊ",
+    rowLabel: "Máy xúc",
+    rowDim: "excavator",
+    colDim: "vehicleType",
+    extraDims: ["vehicleRank", "loadLevel", "product", ...KIND_DIMS],
+    measures: ["tripCount", vol, "totalTkm"],
+    fixedFilters: { class: [coal ? "Than" : "Đất"] },
+    unitDim: "vehicleUnitCode",
+    unitLabel: "PXVT",
+    totalFirst: true,
+    totalLabel: coal ? "Tổng than" : "Tổng cộng",
+    sectionOf: coal ? undefined : (l) => (earthKind(l) === "dasang" ? sortKey(2, "B", "Vận chuyển đá xít") : sortKey(1, "A", "Vận chuyển đất")),
+    groupOf: (l) => {
+      if (coal) return prodOf(l) === "Than_SX" ? sortKey(1, "I", "Than nguyên khai sản xuất") : sortKey(2, "II", "Than công nghệ");
+      const k = earthKind(l);
+      if (k === "dasang") return isFromNkLine(l) ? G5.xitNk : G5.xitSpnt;
+      if (k === "pcmb") return G5.pcmb;
+      if (k === "cn") return G5.cn;
+      if (k === "sx" && (isDdltLine(l) || isSpntLine(l))) return G5.spnt;
+      return G5.cbsx;
     },
-    footnote: "Nhóm dòng theo chủng loại hàng (bản theo sản phẩm nghiệm thu là biểu bên cạnh).",
+    notes: coal
+      ? undefined
+      : {
+          [`group:${G5.cbsx}`]: [
+            { label: "* Trong đó: Bùn trộn", pick: (l) => cargoOf(l).startsWith("bun") && cargoOf(l).includes("tron") },
+            { label: "* Trong đó: Bùn chặn", pick: (l) => cargoOf(l).startsWith("bun") && cargoOf(l).includes("chan") },
+          ],
+        },
+    columns: vehicleBlocks(coal ? "Tấn" : "m3", vol),
+    footnote: coal
+      ? "Cột xe = chủng loại + hạng (C1, C2 → C), chuyến chở Roda tách cột riêng."
+      : "SPNT từ vỉa = đất đá lẫn than vỉa; Đất CBSX = đất sản xuất, đất thải, bùn, đất ướt; Đất CN / PCMB theo sản phẩm Dat_CN và nhóm vỉa PCMB; " +
+        "đá xít = sản phẩm Dat_TCN. Cột xe = chủng loại + hạng, chuyến chở Roda tách cột riêng.",
     signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
   };
 }
@@ -483,7 +829,8 @@ const SPEC_9: CrossSpec = {
 
 export const KT_SPECS: Record<string, CrossSpec> = Object.fromEntries(
   [
-    SPEC_1A, SPEC_1B, SPEC_B1, SPEC_03A, SPEC_04A, SPEC_04A_CT, pxvtCargoSpec(false), pxvtCargoSpec(true), SPEC_7B, SPEC_9,
-    SPEC_NT_PXVT, SPEC_B4, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false),
+    SPEC_1A, SPEC_1B, SPEC_B1, SPEC_B2_CT, SPEC_B2_MX, SPEC_03A, pxvt04Spec(false), pxvt04Spec(true), SPEC_04A_CT,
+    pxvt5Spec(false), pxvt5Spec(true), pxvtCargoSpec(false), pxvtCargoSpec(true), SPEC_7B, SPEC_9,
+    SPEC_NT_PXVT, SPEC_B3A, SPEC_B3B, SPEC_B4, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false),
   ].map((s) => [s.id, s]),
 );

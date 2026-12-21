@@ -3,7 +3,7 @@ import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
-import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
+import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
 import { writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
@@ -30,16 +30,32 @@ export function Signers({ names }: { names: string[] }) {
 /** Đầu tờ chuẩn (Tập đoàn / Công ty / Quốc hiệu / tiêu đề / kỳ) — dùng chung, xem components/common/PaperHeading.tsx. */
 export { FormHeading };
 
+/** Kiểu dòng: tổng (vàng, đậm), mục / nhóm (đậm), trong đó (nghiêng). */
+const ROW_CLASS: Record<CrossRow["kind"], string> = {
+  total: "bg-amber-50 font-bold",
+  section: "bg-slate-100 font-bold",
+  group: "bg-slate-50 font-bold",
+  row: "",
+  note: "italic",
+};
+
 /** Số lẻ khi hiện từng cột của bảng tổng hợp theo máy xúc: chuyến, m3, tkm đất, tấn, tkm than, tổng tkm. */
 const SUMMARY_SCALE = [0, 1, 0, 1, 0, 0];
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = []) {
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
   const ws = wb.addWorksheet("Biểu");
   const n = 2 + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, n, { unit, formCode, title, period });
+  if (preamble) {
+    const pr = ws.addRow([`* ${preamble}`]);
+    ws.mergeCells(pr.number, 1, pr.number, n);
+    pr.getCell(1).font = { italic: true };
+    pr.getCell(1).alignment = { wrapText: true, vertical: "top" };
+    pr.height = 32;
+  }
   // tiêu đề 3 tầng: TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
@@ -75,7 +91,8 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
       cell.border = border;
       if (c > 2) cell.numFmt = (table.columns[c - 3]?.scale ?? 0) > 0 ? "#,##0.0##" : "#,##0";
     }
-    if (row.kind !== "row") r.font = { bold: true };
+    if (row.kind === "note") r.font = { italic: true };
+    else if (row.kind !== "row") r.font = { bold: true };
   }
   if (summary.length) {
     ws.addRow([]);
@@ -207,7 +224,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
           variant="outline"
           className={tooWide ? "" : "ml-auto"}
           disabled={!table.rows.length}
-          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode, summary)}
+          onClick={() => void exportCross(table, spec.title, periodLine, unitText, spec.rowLabel, spec.signers, `${spec.id}_${unit || "tat-ca"}_T${pad(month)}-${year}.xlsx`, spec.formCode, summary, spec.preamble)}
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
@@ -215,6 +232,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
         <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
+          {spec.preamble && <p className="mb-2 italic">* {spec.preamble}</p>}
           {rows.isLoading || (waitDay && days.isLoading) ? (
             <div className="py-10 text-center text-slate-500">Đang tải…</div>
           ) : rows.isError ? (
@@ -237,9 +255,9 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
                   <tr><td colSpan={2 + table.columns.length} className={`${TD} py-6 text-center italic text-slate-500`}>{waitDay ? "Tháng này chưa có ngày nào có số liệu." : "Không có số liệu trong kỳ / bộ lọc này."}</td></tr>
                 )}
                 {table.rows.map((r, i) => (
-                  <tr key={i} className={r.kind === "total" ? "bg-amber-50 font-bold" : r.kind === "group" ? "bg-slate-50 font-bold" : ""}>
+                  <tr key={i} className={ROW_CLASS[r.kind]}>
                     <td className={`${TD} text-center`}>{r.no}</td>
-                    <td className={`${TD} ${r.kind === "row" && spec.groupDim ? "pl-4" : ""}`}>{r.label}</td>
+                    <td className={`${TD} whitespace-pre ${(r.kind === "row" && (spec.groupDim || spec.groupOf || spec.sectionOf)) || r.kind === "note" ? "pl-4" : ""}`}>{r.label}</td>
                     {r.cells.map((v, j) => <td key={j} className={`${TD} text-right tabular-nums`}>{fmtCross(v, table.columns[j].scale)}</td>)}
                   </tr>
                 ))}

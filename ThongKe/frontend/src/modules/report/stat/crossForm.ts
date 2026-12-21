@@ -13,6 +13,8 @@ export interface CrossLine {
   v: Record<string, number | null>;
   /** giá trị các trường phụ (spec.extraDims), chỉ dùng để chọn dòng cho cột */
   x?: Record<string, string>;
+  /** mục lớn (spec.sectionOf), vd "A. Vận chuyển đất" */
+  sec?: string;
 }
 
 /** Một cột số của biểu: tiêu đề 3 tầng (tầng trống thì gộp lên trên), chọn dòng nào cộng vào, cộng cột số nào. */
@@ -24,6 +26,16 @@ export interface CrossColumn {
   /** cột số cộng thẳng, hoặc tỉ số tử ÷ mẫu (vd CĐBQ = Tkm ÷ tấn) */
   measure: string | [string, string];
   scale: number;
+  /** nhãn riêng của cột (vd "route" — cột tuyến của 03A) để dòng cộng cuối biểu chọn cột */
+  tag?: string;
+}
+
+/** Dòng chèn "trong đó" ngay dưới một dòng / nhóm / mục: cộng các dòng đã gom thoả pick. */
+export interface CrossNote {
+  /** số TT riêng của dòng (vd "1.1"), mặc định để trống */
+  no?: string;
+  label: string;
+  pick: (l: CrossLine) => boolean;
 }
 
 export interface CrossSpec {
@@ -61,12 +73,38 @@ export interface CrossSpec {
   totalFirst?: boolean;
   /** thêm bảng tổng hợp theo máy xúc (m3 đất, tấn than, tkm) ngay dưới bảng chính — mẫu 03A (2026-12-21) */
   excavatorSummary?: boolean;
+  /**
+   * Khoá mục / nhóm / dòng TÍNH từ dòng đã gom (biểu chia theo chỉ tiêu nghiệp vụ, vd "Đất CBSX", "Đất PCMB" — mẫu 5a, B3, B4).
+   * Trả null = bỏ dòng. Khoá dạng sortKey() ("01|I|Vận chuyển đất") để giữ đúng thứ tự và số TT của mẫu giấy.
+   */
+  sectionOf?: (l: CrossLine) => string | null;
+  groupOf?: (l: CrossLine) => string | null;
+  rowOf?: (l: CrossLine) => string | null;
+  /** dòng "trong đó" chèn sau dòng có khoá "section:<k>" / "group:<k>" / "row:<k>" */
+  notes?: Record<string, CrossNote[]>;
+  /** chỉ hiện dòng mục (và dòng trong đó của mục), không liệt kê dòng con (mẫu B2 "Các chỉ tiêu thực hiện") */
+  sectionsOnly?: boolean;
+  /** nhãn dòng tổng (mặc định "Tổng cộng") */
+  totalLabel?: string;
+  /** dòng cộng nhóm đặt SAU các dòng của nhóm, nhãn "Cộng <nhóm>" (mẫu 03A: Cộng ca 1) */
+  groupTotalAfter?: boolean;
+  /** dòng cộng thêm ngay dưới dòng tổng: mỗi cột cộng lại bằng cột số khác, null = để trống (03A: M3 đất / tấn than, Tkm) */
+  footer?: { label: string; measure: (c: CrossColumn) => CrossColumn["measure"] | null }[];
+  /** đoạn văn trước bảng (biên bản nghiệm thu: "Căn cứ tình hình thực hiện…") */
+  preamble?: string;
   footnote?: string;
   signers: string[];
 }
 
+/** Khoá có thứ tự cho sectionOf / groupOf / rowOf: "01|I|Vận chuyển đất" → xếp theo 01, cột TT = "I", nhãn = "Vận chuyển đất". */
+export const sortKey = (order: number, no: string, label: string) => `${String(order).padStart(2, "0")}|${no}|${label}`;
+const parseKey = (k: string): { no: string; label: string } | null => {
+  const m = /^\d{2}\|([^|]*)\|(.*)$/.exec(k);
+  return m ? { no: m[1], label: m[2] } : null;
+};
+
 export interface CrossRow {
-  kind: "total" | "group" | "row";
+  kind: "total" | "section" | "group" | "row" | "note";
   no: string;
   label: string;
   cells: (number | null)[];
@@ -119,11 +157,38 @@ export function toLines(spec: CrossSpec, raw: { keys: string[]; values: (number 
       const line: CrossLine = { group, row, cls, col, v };
       if (spec.extraDims?.length) line.x = Object.fromEntries(spec.extraDims.map((d) => [d, l.keys[i++] ?? ""]));
       if (spec.derive) for (const [k, f] of Object.entries(spec.derive)) v[k] = f(line);
+      // khoá tính: tính cả ba trên dòng gốc rồi mới gán, để rowOf còn thấy nhóm / dòng gốc
+      const sec = spec.sectionOf?.(line);
+      const grp = spec.groupOf?.(line);
+      const row2 = spec.rowOf?.(line);
+      if (sec === null || grp === null || row2 === null) return null;
+      if (sec !== undefined) line.sec = sec;
+      if (grp !== undefined) line.group = grp;
+      if (row2 !== undefined) line.row = row2;
       return line;
     })
-    .filter((l) => !spec.keep || spec.keep(l));
+    .filter((l): l is CrossLine => !!l && (!spec.keep || spec.keep(l)));
   return { lines, truncated };
 }
+
+/** Bỏ dấu, chữ thường: "Đất đá lẫn than vỉa" → "dat da lan than via". */
+export const foldVi = (s: string | undefined) =>
+  (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
+
+/** Chuyến chở Roda (mức tải 2/3). Trường loadLevel = "Đủ tải" / "RODA_2_3" / số tự nhập (mức tải khác). */
+export const isRodaLine = (l: CrossLine) => /roda/.test(foldVi(l.x?.loadLevel));
+/**
+ * Tên cột xe như mẫu giấy Cao Sơn: chủng loại + hạng (chữ đầu của mã hạng, C1/C2 → C) + " - Roda" nếu chở Roda
+ * — "CAT777E_C", "CAT777E_C - Roda" (mẫu 5a / 6a / B4, 2026-12-21). Cần extraDims vehicleRank, loadLevel; colDim = vehicleType.
+ */
+export const vehicleColKey = (l: CrossLine) => {
+  if (!l.col) return "";
+  const rank = (l.x?.vehicleRank ?? "").trim().charAt(0).toUpperCase();
+  return `${l.col}${rank ? `_${rank}` : ""}${isRodaLine(l) ? " - Roda" : ""}`;
+};
+/** Các cột xe có số trong kỳ, theo tên (bản Roda đứng ngay sau bản thường). */
+export const vehicleColKeys = (lines: CrossLine[]) =>
+  [...new Set(lines.map(vehicleColKey))].sort((a, b) => (!a ? 1 : 0) - (!b ? 1 : 0) || natural(a, b));
 
 /** Các cột (Đất/Than × giá trị cột) có số, Đất trước Than, trong mỗi khối xếp theo tên. */
 export function distinctCols(lines: CrossLine[]): { cls: string; col: string }[] {
@@ -145,13 +210,23 @@ function sumCell(lines: CrossLine[], c: CrossColumn): number | null {
   return n == null || d == null || d === 0 ? null : n / d;
 }
 
-/** Dựng bảng: dòng tổng, (nhóm + dòng con đánh số 1, 2…) hoặc dòng đánh số liên tục. */
+/**
+ * Dựng bảng: [mục →] [nhóm →] dòng, kèm dòng "trong đó" (spec.notes), dòng tổng (trên cùng hoặc cuối) và dòng cộng cuối (spec.footer).
+ * Số TT: mục lấy từ khoá sortKey, nhóm đánh 1, 2… (trong mỗi mục), dòng đánh 1, 2… khi không có nhóm.
+ */
 export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = false): CrossTable {
   const columns = spec.columns(distinctCols(lines), lines);
   const cellsOf = (sub: CrossLine[]) => columns.map((c) => sumCell(sub, c));
   const rows: CrossRow[] = [];
-  const lab = (k: "group" | "row", v: string) => (!v ? blankLabel(k === "group" ? spec.groupDim : spec.rowDim) : spec.labelOf ? spec.labelOf(k, v) : v);
-  const byKey = <K extends "group" | "row">(src: CrossLine[], k: K) => {
+  const hasGroup = !!(spec.groupDim || spec.groupOf);
+  const lab = (k: "section" | "group" | "row", v: string) => {
+    const p = parseKey(v);
+    if (p) return p.label;
+    if (!v) return blankLabel(k === "group" ? spec.groupDim : k === "row" ? spec.rowDim : undefined);
+    return spec.labelOf && k !== "section" ? spec.labelOf(k, v) : v;
+  };
+  const noOf = (v: string, fallback: string) => parseKey(v)?.no ?? fallback;
+  const byKey = (src: CrossLine[], k: "sec" | "group" | "row") => {
     const m = new Map<string, CrossLine[]>();
     for (const l of src) {
       const key = l[k] || "";
@@ -160,18 +235,48 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
     // giá trị bỏ trống xếp cuối nhóm
     return [...m.entries()].sort((a, b) => (!a[0] ? 1 : 0) - (!b[0] ? 1 : 0) || natural(a[0], b[0]));
   };
-  if (spec.groupDim) {
-    byKey(lines, "group").forEach(([g, sub], gi) => {
-      rows.push({ kind: "group", no: String(gi + 1), label: lab("group", g), cells: cellsOf(sub) });
-      for (const [r, rs] of byKey(sub, "row")) rows.push({ kind: "row", no: "", label: lab("row", r), cells: cellsOf(rs) });
+  const notes = (key: string, sub: CrossLine[]) => {
+    for (const n of spec.notes?.[key] ?? []) rows.push({ kind: "note", no: n.no ?? "", label: n.label, cells: cellsOf(sub.filter(n.pick)) });
+  };
+  const emitRows = (src: CrossLine[], numbered: boolean, firstNo = "") =>
+    byKey(src, "row").forEach(([r, rs], i) => {
+      rows.push({ kind: "row", no: noOf(r, numbered ? String(i + 1) : i === 0 ? firstNo : ""), label: lab("row", r), cells: cellsOf(rs) });
+      notes(`row:${r}`, rs);
     });
-  } else {
-    byKey(lines, "row").forEach(([r, rs], i) => rows.push({ kind: "row", no: String(i + 1), label: lab("row", r), cells: cellsOf(rs) }));
-  }
+  const emitGroups = (src: CrossLine[]) =>
+    byKey(src, "group").forEach(([g, gs], gi) => {
+      const head: CrossRow = { kind: "group", no: noOf(g, String(gi + 1)), label: lab("group", g), cells: cellsOf(gs) };
+      if (spec.groupTotalAfter) {
+        emitRows(gs, false, head.label);
+        rows.push({ ...head, no: "", label: `Cộng ${head.label.charAt(0).toLowerCase()}${head.label.slice(1)}` });
+        notes(`group:${g}`, gs);
+      } else {
+        rows.push(head);
+        notes(`group:${g}`, gs);
+        emitRows(gs, false);
+      }
+    });
+  const emitBody = (src: CrossLine[]) => (hasGroup ? emitGroups(src) : emitRows(src, true));
+  if (spec.sectionOf) {
+    byKey(lines, "sec").forEach(([s, ss], si) => {
+      rows.push({ kind: "section", no: noOf(s, String(si + 1)), label: lab("section", s), cells: cellsOf(ss) });
+      notes(`section:${s}`, ss);
+      if (!spec.sectionsOnly) emitBody(ss);
+    });
+  } else emitBody(lines);
   if (lines.length) {
-    const total: CrossRow = { kind: "total", no: "", label: "Tổng cộng", cells: cellsOf(lines) };
-    if (spec.totalFirst) rows.unshift(total);
-    else rows.push(total);
+    const total: CrossRow = { kind: "total", no: "", label: spec.totalLabel ?? "Tổng cộng", cells: cellsOf(lines) };
+    const foot: CrossRow[] = (spec.footer ?? []).map((f) => ({
+      kind: "total",
+      no: "",
+      label: f.label,
+      cells: columns.map((c) => {
+        const m = f.measure(c);
+        return m === null ? null : sumCell(lines, { ...c, measure: m });
+      }),
+    }));
+    if (spec.totalFirst) rows.unshift(total, ...foot);
+    else rows.push(total, ...foot);
   }
   return { columns, rows, truncated };
 }
@@ -279,63 +384,5 @@ const SPEC_02A: CrossSpec = {
   signers: ["Người lập biểu", "Quản đốc"],
 };
 
-/** Mẫu 5a / 6a PXVT: nhóm = SP nghiệm thu, dòng = máy xúc; cột = từng chủng loại xe × (Chuyến, m3|Tấn, Tkm) + Tổng. */
-function pxvtSpec(id: "5A" | "6A"): CrossSpec {
-  const coal = id === "6A";
-  const vol = coal ? "totalTon" : "totalM3";
-  const volLabel = coal ? "Tấn" : "m3";
-  return {
-    id,
-    formCode: coal ? "Mẫu 6a" : "Mẫu 5a",
-    title: coal ? "BÁO CÁO SẢN LƯỢNG THAN - SỐ THỐNG KÊ" : "BÁO CÁO SẢN LƯỢNG ĐẤT - SỐ THỐNG KÊ",
-    rowLabel: "Máy xúc",
-    groupDim: "product",
-    rowDim: "excavator",
-    colDim: "vehicleType",
-    measures: ["tripCount", vol, "totalTkm"],
-    fixedFilters: { class: [coal ? "Than" : "Đất"] },
-    unitDim: "vehicleUnitCode",
-    unitLabel: "PXVT",
-    totalFirst: true,
-    columns: (cols) => {
-      const types = [...new Set(cols.map((c) => c.col))];
-      const block = (h1: string, pick: (l: CrossLine) => boolean): CrossColumn[] => [
-        { h1, h2: "", h3: "Chuyến", pick, measure: "tripCount", scale: 0 },
-        { h1, h2: "", h3: volLabel, pick, measure: vol, scale: 1 },
-        { h1, h2: "", h3: "Tkm", pick, measure: "totalTkm", scale: 0 },
-      ];
-      return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
-    },
-    signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
-  };
-}
-
-/** Mẫu 04B-PXVT: tổng hợp nghiệm thu theo SỐ TRẮC ĐỊA — nhóm = chủng loại xe, dòng = số xe; cột = SP đất × (M3, Tkm), Tổng đất, SP than × (Tấn, Tkm), CĐBQ. */
-const SPEC_04B: CrossSpec = {
-  id: "04B",
-  formCode: "Phụ lục 01: Mẫu 04B-PXVT",
-  title: "TỔNG HỢP NGHIỆM THU SẢN LƯỢNG (THEO SỐ TRẮC ĐỊA)",
-  rowLabel: "Số xe",
-  groupDim: "vehicleType",
-  rowDim: "vehicle",
-  splitClass: true,
-  colDim: "product",
-  measures: ["surveyM3", "surveyTon", "surveyTkm"],
-  unitDim: "vehicleUnitCode",
-  unitLabel: "PXVT",
-  columns: (cols) => {
-    const out: CrossColumn[] = [];
-    const pair = (h1: string, pick: (l: CrossLine) => boolean, coal: boolean) => {
-      out.push({ h1, h2: "", h3: coal ? "Tấn" : "M3", pick, measure: coal ? "surveyTon" : "surveyM3", scale: 1 });
-      out.push({ h1, h2: "", h3: "Tkm", pick, measure: "surveyTkm", scale: 0 });
-    };
-    for (const c of cols.filter((x) => x.cls === "Đất")) pair(c.col, (l) => isEarth(l) && l.col === c.col, false);
-    pair("Tổng đất", isEarth, false);
-    for (const c of cols.filter((x) => x.cls === "Than")) pair(c.col, (l) => isCoal(l) && l.col === c.col, true);
-    out.push({ h1: "Cung độ BQ (km)", h2: "", h3: "", pick: () => true, measure: ["surveyTkm", "surveyTon"], scale: 3 });
-    return out;
-  },
-  signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
-};
-
-export const CROSS_SPECS: Record<string, CrossSpec> = { "02A": SPEC_02A, "5A": pxvtSpec("5A"), "6A": pxvtSpec("6A"), "04B": SPEC_04B };
+/** Biểu dùng chung ở mục Báo cáo thống kê. Mẫu 5a / 6a / 04B (cột theo chủng loại hàng, xe Roda) dựng ở ktForms.ts — cùng id "5A", "6A", "04B". */
+export const CROSS_SPECS: Record<string, CrossSpec> = { "02A": SPEC_02A };
