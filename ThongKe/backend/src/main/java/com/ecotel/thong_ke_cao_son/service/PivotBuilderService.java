@@ -65,6 +65,9 @@ public class PivotBuilderService {
             new Dim("trainee", "Lái xe bổ túc", "CASE WHEN t.supplementary_vehicle THEN 'Có' ELSE 'Không' END"),
             new Dim("benchGroup", "Nhóm tầng", "COALESCE(t.receiving_floor_group::text, '')"),
             new Dim("cargoCode", "Mã hàng hóa", "COALESCE(pr.cargo_code, '')"),
+            new Dim("cargoTtlCode", "Mã hàng TTL", "COALESCE(pr.cargo_ttl_code, '')"),
+            new Dim("seamKpmb", "Vỉa KPMB", "COALESCE(pr.seam_kpmb, '')"),
+            new Dim("seamGroupExcavatorKey", "Khoá Nhóm vỉa + Máy xúc", "COALESCE(pr.seam_group_excavator_key, '')"),
             new Dim("density", "Tỷ trọng (tấn/m3)", "COALESCE(round(pr.density_used, 4)::text, '')"),
             new Dim("model", "Mô hình (m3/ch)", "COALESCE(round(pr.model_used, 4)::text, '')"),
             new Dim("routeKm", "CĐ toàn tuyến (Km)", "COALESCE(round(t.total_route_distance_km::numeric, 3)::text, '')"),
@@ -137,6 +140,14 @@ public class PivotBuilderService {
             new Measure("totalM3Original", "Tổng KLVC TKE (m3-ban đầu)", "SUM(pr.total_m3_original)", 3),
             new Measure("tkeTonQa", "Tổng KLVC TKE (tấn-QA)", "SUM(round(pr.total_m3_original * pr.density_original, 5))", 5),
             new Measure("tkeTkmQa", "Tổng TKE (tkm-QA)", "SUM(round(round(pr.total_m3_original * pr.density_original, 5) * t.total_route_distance_km::numeric, 3))", 3),
+            // 2026-12-21 (chủ dự án: "bổ sung thêm mấy TĐ mới thêm"): các cột trắc địa mới của bảng Thống kê sản lượng.
+            // TĐ.tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; TĐ.tkmL1 = TĐ.tanL1 × Cung độ toàn tuyến (cùng công thức ProductionReportService.toRow).
+            new Measure("tdTanL1", "TĐ.tanL1", "SUM(pr.survey_m3 * pr.bulk_density_used)", 3),
+            new Measure("tdTkmL1", "TĐ.tkmL1", "SUM(pr.survey_m3 * pr.bulk_density_used * t.total_route_distance_km::numeric)", 3),
+            // HSTĐ = số trắc địa ÷ số thống kê của khoá (Áp Trắc địa) — gom nhiều khoá thì ra bình quân gia quyền, không cộng dồn hệ số.
+            new Measure("apHsM3", "HSTĐ (m3)", "SUM(pr.survey_m3) / NULLIF(SUM(pr.total_m3), 0)", 6),
+            new Measure("apHsTon", "HSTĐ (tấn)", "SUM(pr.survey_ton) / NULLIF(SUM(pr.total_ton), 0)", 6),
+            new Measure("apHsTkm", "HSTĐ Đất + Than (tkm)", "SUM(pr.survey_tkm) / NULLIF(SUM(pr.total_tkm), 0)", 6),
             new Measure("totalTonOriginalBeforeWaste", "Tổng KLVC TE (tấn- ban đầu, chưa trừ đá)", "SUM(pr.total_ton_original_before_waste)", 5));
 
     private static final Map<String, Dim> DIM_BY_ID = index(DIMS.stream().map(d -> Map.entry(d.id(), d)).toList());
