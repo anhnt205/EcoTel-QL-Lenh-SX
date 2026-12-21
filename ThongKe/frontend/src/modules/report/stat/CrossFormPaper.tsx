@@ -3,6 +3,9 @@ import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { conveyorService } from "../conveyor/conveyorService";
+import AddPicker from "../conveyor/AddPicker";
+import { ValueFilter } from "../conveyor/DynamicFilterBar";
+import { usePivotFields } from "../conveyor/pivotFields";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
 import { writeExcelHeading } from "@/lib/paperHeading";
@@ -122,6 +125,12 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const [unit, setUnit] = useState(defaultUnit);
   const [shift, setShift] = useState("");
   const fixed = useMemo(() => spec.fixedFilters ?? {}, [spec]);
+  // trường lọc thêm kiểu "báo cáo động" (2026-12-21): id trường → các giá trị lấy vào biểu; mảng rỗng = vừa thêm, chưa lọc
+  const [extra, setExtra] = useState<Record<string, string[]>>({});
+  const pivotFields = usePivotFields();
+  const taken = useMemo(() => new Set([spec.unitDim, "shift", "day", ...Object.keys(spec.fixedFilters ?? {})]), [spec]);
+  const addable = (pivotFields?.dims ?? []).filter((d) => !taken.has(d.id) && !(d.id in extra));
+  const extraCfg = useMemo(() => ({ rows: [], measures: [], filters: extra }), [extra]);
 
   const units = useQuery({
     queryKey: ["stat-form-values", spec.unitDim, year, month, fixed],
@@ -145,11 +154,12 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const waitDay = !!spec.dayOnly && !effDay;
   const filters = useMemo(() => {
     const f: Record<string, string[]> = { ...fixed };
+    for (const [id, vals] of Object.entries(extra)) if (vals.length) f[id] = vals;
     if (unit) f[spec.unitDim] = [unit];
     if (shift) f.shift = [shift];
     if (spec.daily && effDay) f.day = [effDay];
     return f;
-  }, [fixed, unit, shift, effDay, spec]);
+  }, [fixed, unit, shift, effDay, spec, extra]);
   const rows = useQuery({
     queryKey: ["stat-form-rows", spec.id, year, month, filters],
     queryFn: () => conveyorService.dynamicRows(year, month, { rows: crossDims(spec), filters, measures: spec.measures }),
@@ -214,6 +224,10 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
             {(shifts.data ?? []).filter(Boolean).map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
+        {Object.keys(extra).map((id) => (
+          <ValueFilter key={id} id={id} label={pivotFields?.dims.find((d) => d.id === id)?.label ?? id} cfg={extraCfg} year={year} month={month} set={setExtra} keepEmpty onRemove={() => setExtra(({ [id]: _drop, ...rest }) => rest)} />
+        ))}
+        <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={addable} onAdd={(ids) => setExtra((e) => ({ ...e, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) }))} />
         {tooWide && (
           <Button size="sm" variant="outline" className="ml-auto" onClick={() => setFit((f) => !f)} title="Thu nhỏ cả tờ biểu cho vừa khung, thấy đủ các cột">
             {fit ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {fit ? "Cỡ thật" : "Vừa khung"}
