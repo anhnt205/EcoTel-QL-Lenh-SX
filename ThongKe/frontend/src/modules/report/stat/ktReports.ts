@@ -142,12 +142,6 @@ export const KT_REPORTS: StatReport[] = [
     forms: [{ kind: "cross", label: "Bản thanh toán", spec: "KT-B4" }],
     source: `${SL} theo PXVT: chủng loại hàng × chủng loại xe.`,
   }),
-  r4(5, "B6", {
-    name: "Biểu băng tải Tân Phú Xuân (B6, B7, đá xúc ra bunke)", route: "Tân Phú Xuân, Cao Sơn → Phòng Kế toán", freq: "Tháng",
-    content: "Khối lượng đất đá băng tải theo vỉa / tầng / máy xúc, đổ bunke theo ngày, đá xúc ra khỏi bunke",
-    forms: [{ kind: "legacy", label: "Biểu đã dựng", codes: ["BANG-TAI", "TK-BANG-TAI", "XUC-RA-BUNKE"] }],
-    source: "Các biểu băng tải đã có ở mục Báo cáo (số từ kết quả tính sản lượng + nhập tay đá xúc ra bunke).",
-  }),
   r4(6, "B8", {
     name: "Báo cáo quyết toán nhiên liệu các công trường (B8, số 8110)", route: "Phòng Kế toán", freq: "Tháng",
     content: "CTKT1-3, Khoan, CKCĐ, STTT, PX sửa chữa: sản lượng, giờ, NLĐM, thực hiện, dầu nhờn, mỡ",
