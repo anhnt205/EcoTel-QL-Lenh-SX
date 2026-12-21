@@ -22,7 +22,11 @@ describe("phân loại chuyến theo nhóm cột đất của mẫu 04A / 04B", 
   it("Đá sàng = Dat_TCN; PCMB theo nhóm vỉa; Dat_CN = đất công nghệ; bùn / đất ướt / đất thải theo chủng loại hàng; còn lại đất SX", () => {
     expect(k("Dat_TCN", "XitLoai(Tu NK)")).toBe("dasang");
     expect(k("Dat_SX", "Đất nổ mìn", "PA.PCMB.S+90")).toBe("pcmb");
-    expect(k("Dat_CN", "Đá băng tải")).toBe("cn");
+    expect(k("Dat_CN", "Đất nổ mìn công nghệ (làm đường)")).toBe("cn");
+    // chủ dự án chốt 2026-12-21: đá băng tải và xử lý bùn moong (khai Dat_CN) tính vào đất SX / bùn như mẫu giấy
+    expect(k("Dat_CN", "Đá băng tải")).toBe("sx");
+    expect(k("Dat_CN", "Bùn trộn công nghệ", "PAXlyBunMoong")).toBe("bun");
+    expect(k("Dat_CN", "Đất trong PA bun tron.CN", "PA XLy Bun Moong")).toBe("sx");
     expect(k("Dat_SX", "Bùn trộn")).toBe("bun");
     expect(k("Dat_SX", "Bùn PA bùn chặn đuôi xe")).toBe("bun");
     expect(k("Dat_SX", "Đất trong PA bun tron")).toBe("sx");
@@ -122,6 +126,7 @@ describe("B3 A: chỉ tiêu sản lượng theo mẫu", () => {
   // keys: cargoType, class, product, loadingPoint, seamGroup, unloadingPoint, cargoTtlCode — values: totalM3, totalTon, totalTkm
   const raw = [
     { keys: ["Đất nổ mìn", "Đất", "Dat_SX", "V14", "", "BT Bắc", ""], values: [100, 250, 500] },
+    { keys: ["Đá băng tải", "Đất", "Dat_CN", "Bunke", "", "BT Bắc", ""], values: [7, 18, 20] },
     { keys: ["XitLoai(Tu NK)", "Đất", "Dat_TCN", "Sàng 3.CS", "", "BT", ""], values: [5, 12, 6] },
     { keys: ["XitLoai(Tu NK)", "Đất", "Dat_TCN", "Kho 1", "", "BT", ""], values: [2, 5, 3] },
     { keys: ["Than NK", "Than", "Than_SX", "V14", "", "Kho", ""], values: [0, 40, 80] },
@@ -139,5 +144,8 @@ describe("B3 A: chỉ tiêu sản lượng theo mẫu", () => {
       "row|2|Đá loại từ NK v/c công nghệ",
     ]);
     expect(t.rows.find((r) => r.label === "- Đất bóc hệ số")?.cells[3]).toBe(100);
+    // đá băng tải (Dat_CN) nằm trong Tổng đất CBSX, dòng "quá cỡ từ Bunke"
+    expect(t.rows.find((r) => r.label === "Tổng đất CBSX")?.cells[3]).toBe(107);
+    expect(t.rows.find((r) => r.label === "- V/c đất đá quá cỡ từ Bunke ra bãi thải")?.cells[3]).toBe(7);
   });
 });

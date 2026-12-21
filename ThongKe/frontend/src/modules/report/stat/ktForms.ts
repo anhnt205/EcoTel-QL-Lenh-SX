@@ -63,6 +63,17 @@ export const isPaSutLunLine = (l: CrossLine) => isPaLine(l) || /sut\s*lun/.test(
 export const isFromNkLine = (l: CrossLine) => /tu\s*nk/.test(cargoOf(l)) || ["daloaink", "xitctnb", "xitnk"].includes(ttlOf(l));
 /** Nơi nhận tải là nhà sàng (Excel BU5: Sàng 3.CS, Sàng 1.CS, Sàng 2B.CS → đá loại NK, còn lại xít CTNB). */
 export const isAtScreenLine = (l: CrossLine) => ["daloaink"].includes(ttlOf(l)) || /^sang\s*(1|2b|3)\.cs$/.test(foldVi(l.x?.loadingPoint).trim());
+/** Đá quá cỡ từ bunke / băng tải ra bãi thải (chủng loại hàng "Đá băng tải"). */
+export const isBunkerLine = (l: CrossLine) => /bunke|bang\s*tai/.test(cargoOf(l)) || /bunke/.test(foldVi(l.x?.loadingPoint));
+/**
+ * Chủ dự án chốt 2026-12-21: chuyến "Đá băng tải" và đất xử lý bùn moong tuy ghi sản phẩm Dat_CN vẫn tính vào Đất SX / CBSX như mẫu giấy
+ * (B1 "trong đó bùn moong nằm trong đất SX", B3 "V/c đất đá quá cỡ từ Bunke", "đổ bồi trộn bùn" dưới Tổng đất CBSX).
+ */
+export const isCnAsSxLine = (l: CrossLine) => prodOf(l) === "Dat_CN" && (isBunkerLine(l) || isBunMoongLine(l));
+/** Đất sản xuất theo biểu KT: sản phẩm Dat_SX, cộng Dat_CN của đá băng tải và bùn moong. */
+export const isSxLikeLine = (l: CrossLine) => prodOf(l) === "Dat_SX" || isCnAsSxLine(l);
+/** Đất công nghệ theo biểu KT: Dat_CN trừ đá băng tải và bùn moong. */
+export const isCnLine = (l: CrossLine) => prodOf(l) === "Dat_CN" && !isCnAsSxLine(l);
 
 /** Nhóm cột đất của mẫu 04A / 04B (cũng dùng để chia dòng 5a, B4). */
 export type EarthKind = "sx" | "thai" | "pcmb" | "cn" | "bun" | "uot" | "dasang";
@@ -74,7 +85,7 @@ export function earthKind(l: CrossLine): EarthKind | null {
   const p = prodOf(l);
   if (p === "Dat_TCN") return "dasang";
   if (isPcmbLine(l)) return "pcmb";
-  if (p === "Dat_CN") return "cn";
+  if (isCnLine(l)) return "cn";
   const c = cargoOf(l);
   const t = ttlOf(l);
   // bùn trộn, bùn chặn (Bùn PA bùn chặn đuôi xe); "Đất trong PA bùn…" (mã DBTron / DBChan) là đất SX
@@ -175,11 +186,11 @@ const SPEC_B1: CrossSpec = {
   totalLabel: "Tổng",
   preamble: NT_PREAMBLE,
   columns: () => {
-    const cn = isProd("Dat_CN");
+    const cn = isCnLine;
     return [
       col(PLAN, "", "Đất bốc xúc (m3)", NONE, "totalM3", 1),
       col(PLAN, "", "Than sản xuất (tấn)", NONE, "totalTon", 1),
-      col(NT, "Đất sản xuất (m3)", "", (l) => isProd("Dat_SX")(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
+      col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
       col(NT, "Trong đó KL xử lý bùn moong nằm trong đất SX", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
       col(NT, "Tổng đất công nghệ xúc xe (m3)", "", (l) => cn(l) || (isProd("Dat_SX")(l) && isPcmbLine(l)), "totalM3", 1),
       col(NT, "Trong đó", "Đất CN PCMB (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "totalM3", 1),
@@ -194,7 +205,7 @@ const SPEC_B1: CrossSpec = {
   },
   footnote:
     "Kế hoạch QĐ 8701 chưa có trong Thống kê (để trống, ghi tay). Đất P.A = vỉa đuôi .PA hoặc nhóm vỉa PA sụt lún; bùn moong theo nhóm vỉa / nơi nhận tải " +
-    "\"xử lý bùn moong\" (tính cả chuyến khai sản phẩm Đất công nghệ); PCMB theo nhóm vỉa / chủng loại hàng có chữ PCMB; đá loại = sản phẩm Dat_TCN (xít loại từ NK / từ SPNT).",
+    "\"xử lý bùn moong\" (tính cả chuyến khai sản phẩm Đất công nghệ); đá băng tải và bùn moong tính vào đất SX, không vào đất công nghệ; PCMB theo nhóm vỉa / chủng loại hàng có chữ PCMB; đá loại = sản phẩm Dat_TCN (xít loại từ NK / từ SPNT).",
   signers: SIGN_NT,
 };
 
@@ -217,12 +228,12 @@ const SPEC_B2_CT: CrossSpec = {
   sectionsOnly: true,
   notes: {
     [`section:${sortKey(1, "1", "Đất đá (m3)")}`]: [
-      { no: "1.1", label: "Đất sản xuất", pick: (l) => prodOf(l) === "Dat_SX" && !isPaSutLunLine(l) },
+      { no: "1.1", label: "Đất sản xuất", pick: (l) => isSxLikeLine(l) && !isPaSutLunLine(l) },
       { label: "- Công ty bốc xúc", pick: NONE },
       { label: "- Thuê ngoài bốc xúc", pick: NONE },
-      { label: "Trong đó khối lượng đất đá đổ bunke", pick: (l) => prodOf(l) === "Dat_SX" && !isPaSutLunLine(l) && /bunke|bang\s*tai/.test(foldVi(l.row)) },
+      { label: "Trong đó khối lượng đất đá đổ bunke", pick: (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && /bunke/.test(foldVi(l.row)) },
       { no: "1.2", label: "Đất PA xử lý trụ sạt", pick: (l) => prodOf(l) === "Dat_SX" && isPaSutLunLine(l) },
-      { no: "1.3", label: "Đất công nghệ", pick: isProd("Dat_CN") },
+      { no: "1.3", label: "Đất công nghệ", pick: isCnLine },
     ],
   },
   totalLabel: "Tổng cộng",
@@ -233,7 +244,7 @@ const SPEC_B2_CT: CrossSpec = {
     col("Ghi chú", "", "", NONE, "qty", 0),
   ],
   footnote:
-    "Ngày thường / ngày lễ và Công ty / thuê ngoài bốc xúc chưa có trường riêng trong Thống kê (để trống). Đổ bunke theo nơi dỡ tải có chữ \"bunke\" / \"băng tải\".",
+    "Ngày thường / ngày lễ và Công ty / thuê ngoài bốc xúc chưa có trường riêng trong Thống kê (để trống). Đổ bunke theo nơi dỡ tải có chữ \"bunke\". Đất SX gồm cả chuyến đá băng tải và xử lý bùn moong (khai sản phẩm Đất công nghệ — chủ dự án chốt 2026-12-21).",
   signers: SIGN_NT,
 };
 
@@ -245,10 +256,10 @@ const SPEC_B2_MX: CrossSpec = {
   preamble: undefined,
   daily: false,
   columns: () => [
-    col(NT, "Đất sản xuất (m3)", "", (l) => isProd("Dat_SX")(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "totalM3", 1),
+    col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "totalM3", 1),
     col(NT, "PA Bùn moong (m3)", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
     col(NT, "Đất P.A (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l), "totalM3", 1),
-    col(NT, "Đất công nghệ PCMB (m3)", "", (l) => isProd("Dat_CN")(l) && !isBunMoongLine(l), "totalM3", 1),
+    col(NT, "Đất công nghệ PCMB (m3)", "", isCnLine, "totalM3", 1),
     col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "totalM3", 1),
     col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "totalM3", 1),
     col(NT, "V/c công nghệ (tấn)", "", isProd("Than_CN"), "totalTon", 1),
@@ -359,7 +370,7 @@ function pxvt04Spec(survey: boolean): CrossSpec {
       ];
     },
     footnote:
-      "Nhóm cột theo chủng loại hàng: Đất thải = \"Đất thải…\"; Đất CN PCMB = nhóm vỉa / chủng loại hàng có chữ PCMB; Đất công nghệ = sản phẩm Dat_CN; " +
+      "Nhóm cột theo chủng loại hàng: Đất thải = \"Đất thải…\"; Đất CN PCMB = nhóm vỉa / chủng loại hàng có chữ PCMB; Đất công nghệ = sản phẩm Dat_CN trừ đá băng tải và xử lý bùn moong (tính vào đất SX / bùn); " +
       "Bùn sản xuất = bùn trộn, bùn chặn (đất trong PA bùn tính vào Đất sản xuất); Đất ướt = \"Đất ướt\"; Đá sàng = xít / đá loại (Dat_TCN); còn lại là Đất sản xuất. Cung độ BQ = Tkm ÷ tấn.",
     signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
   };
@@ -405,7 +416,6 @@ const ntPxvtColumns = (): CrossColumn[] => [
   col("So sánh (%)", "", "Tkm", NONE, "totalTkm", 1),
 ];
 const isMangGaLine = (l: CrossLine) => /mang\s*ga|tuyen\s*4/.test(foldVi(`${l.x?.unloadingPoint ?? ""} ${l.x?.loadingPoint ?? ""} ${l.x?.cargoType ?? ""}`));
-const isBunkerLine = (l: CrossLine) => /bunke|bang\s*tai/.test(cargoOf(l)) || /bunke/.test(foldVi(l.x?.loadingPoint));
 const B3_ROW = {
   cbsx: sortKey(1, "1", "Tổng đất CBSX"),
   cn: sortKey(2, "2", "Đất công nghệ"),
@@ -429,7 +439,7 @@ function b3Row(l: CrossLine): { sec: string; row: string } | null {
   }
   if (!isEarthLine(l)) return null;
   if (isPcmbLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.pcmb };
-  if (p === "Dat_CN") return { sec: B3_SEC.dat, row: B3_ROW.cn };
+  if (isCnLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.cn };
   if (isPaSutLunLine(l)) return { sec: B3_SEC.dat, row: B3_ROW.pa };
   return { sec: B3_SEC.dat, row: B3_ROW.cbsx };
 }
@@ -761,7 +771,7 @@ function pxvt5Spec(coal: boolean): CrossSpec {
     columns: vehicleBlocks(coal ? "Tấn" : "m3", vol),
     footnote: coal
       ? "Cột xe = chủng loại + hạng (C1, C2 → C), chuyến chở Roda tách cột riêng."
-      : "SPNT từ vỉa = đất đá lẫn than vỉa; Đất CBSX = đất sản xuất, đất thải, bùn, đất ướt; Đất CN / PCMB theo sản phẩm Dat_CN và nhóm vỉa PCMB; " +
+      : "SPNT từ vỉa = đất đá lẫn than vỉa; Đất CBSX = đất sản xuất, đất thải, bùn, đất ướt, cả đá băng tải và xử lý bùn moong; Đất CN / PCMB theo sản phẩm Dat_CN và nhóm vỉa PCMB; " +
         "đá xít = sản phẩm Dat_TCN. Cột xe = chủng loại + hạng, chuyến chở Roda tách cột riêng.",
     signers: ["Phòng KTTCTK", "TK.TH", "Quản đốc"],
   };
