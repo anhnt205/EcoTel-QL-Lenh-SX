@@ -18,6 +18,10 @@ public interface CargoTypeMapper {
     @Mapping(target = "acceptanceProductName", source = "acceptanceProduct.name")
     @Mapping(target = "ttlClhId", source = "ttlClh.id")
     @Mapping(target = "ttlClhName", source = "ttlClh.name")
+    @Mapping(target = "clhMau4aId", source = "clhMau4a.id")
+    @Mapping(target = "clhMau4aName", source = "clhMau4a.name")
+    @Mapping(target = "clhMau5aId", source = "clhMau5a.id")
+    @Mapping(target = "clhMau5aName", source = "clhMau5a.name")
     @Mapping(target = "mudMarkId", source = "mudMark.id")
     @Mapping(target = "mudMarkName", source = "mudMark.name")
     CargoTypeResponse toResponse(CargoType cargoType);
@@ -26,6 +30,8 @@ public interface CargoTypeMapper {
     @Mapping(target = "cargoGroup", ignore = true)
     @Mapping(target = "acceptanceProduct", ignore = true)
     @Mapping(target = "ttlClh", ignore = true)
+    @Mapping(target = "clhMau4a", ignore = true)
+    @Mapping(target = "clhMau5a", ignore = true)
     @Mapping(target = "mudMark", ignore = true)
     @Mapping(target = "id", ignore = true)
     CargoType toEntity(CargoTypeRequest request);
@@ -33,6 +39,8 @@ public interface CargoTypeMapper {
     @Mapping(target = "cargoGroup", ignore = true)
     @Mapping(target = "acceptanceProduct", ignore = true)
     @Mapping(target = "ttlClh", ignore = true)
+    @Mapping(target = "clhMau4a", ignore = true)
+    @Mapping(target = "clhMau5a", ignore = true)
     @Mapping(target = "mudMark", ignore = true)
     @Mapping(target = "id", ignore = true)
     void updateEntity(@MappingTarget CargoType entity, CargoTypeRequest request);

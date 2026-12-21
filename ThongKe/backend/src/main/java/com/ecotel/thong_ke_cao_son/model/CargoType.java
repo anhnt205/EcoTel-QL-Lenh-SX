@@ -57,6 +57,15 @@ public class CargoType {
     @JoinColumn(name = "ttl_clh_id")
     private TtlClh ttlClh;
 
+    /** CLH mẫu 4a / CLH mẫu 5a (2026-12-21) — chọn từ hai danh mục cùng tên. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "clh_mau_4a_id")
+    private ClhMau4a clhMau4a;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "clh_mau_5a_id")
+    private ClhMau5a clhMau5a;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cargo_group_id", nullable = false)
     private CargoGroup cargoGroup;

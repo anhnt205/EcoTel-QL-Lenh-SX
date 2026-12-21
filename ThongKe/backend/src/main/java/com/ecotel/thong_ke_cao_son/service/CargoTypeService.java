@@ -12,6 +12,8 @@ import com.ecotel.thong_ke_cao_son.model.CargoType;
 import com.ecotel.thong_ke_cao_son.repository.CargoGroupRepository;
 import com.ecotel.thong_ke_cao_son.repository.AcceptanceProductRepository;
 import com.ecotel.thong_ke_cao_son.repository.CargoTypeRepository;
+import com.ecotel.thong_ke_cao_son.repository.ClhMau4aRepository;
+import com.ecotel.thong_ke_cao_son.repository.ClhMau5aRepository;
 import com.ecotel.thong_ke_cao_son.repository.MudMarkRepository;
 import com.ecotel.thong_ke_cao_son.repository.TtlClhRepository;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,8 @@ public class CargoTypeService {
     private final AcceptanceProductRepository acceptanceProductRepository;
     private final TtlClhRepository ttlClhRepository;
     private final MudMarkRepository mudMarkRepository;
+    private final ClhMau4aRepository clhMau4aRepository;
+    private final ClhMau5aRepository clhMau5aRepository;
 
     @Transactional(readOnly = true)
     public PageResponse<CargoTypeResponse> getAll(String keyword, Pageable pageable) {
@@ -125,6 +129,14 @@ public class CargoTypeService {
                 : ttlClhRepository.findById(request.getTtlClhId()).orElseThrow(
                         () -> new ResourceNotFoundException("Không tìm thấy TTL CLH với id: "
                                 + request.getTtlClhId())));
+
+        entity.setClhMau4a(request.getClhMau4aId() == null ? null
+                : clhMau4aRepository.findById(request.getClhMau4aId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy CLH mẫu 4a với id: " + request.getClhMau4aId())));
+
+        entity.setClhMau5a(request.getClhMau5aId() == null ? null
+                : clhMau5aRepository.findById(request.getClhMau5aId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy CLH mẫu 5a với id: " + request.getClhMau5aId())));
 
         entity.setMudMark(request.getMudMarkId() == null ? null
                 : mudMarkRepository.findById(request.getMudMarkId()).orElseThrow(

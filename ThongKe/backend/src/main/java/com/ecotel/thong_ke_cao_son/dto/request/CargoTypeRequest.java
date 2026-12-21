@@ -25,6 +25,8 @@ public class CargoTypeRequest {
     Long acceptanceProductId;
 
     Long ttlClhId;
+    Long clhMau4aId;
+    Long clhMau5aId;
 
     /** Ký hiệu bùn (tuỳ chọn): id trong danh mục Ký hiệu bùn. */
     Long mudMarkId;

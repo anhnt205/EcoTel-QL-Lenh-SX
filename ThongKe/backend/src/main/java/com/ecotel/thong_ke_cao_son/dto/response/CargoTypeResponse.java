@@ -20,6 +20,10 @@ public class CargoTypeResponse {
     String acceptanceProductName;
     Long ttlClhId;
     String ttlClhName;
+    Long clhMau4aId;
+    String clhMau4aName;
+    Long clhMau5aId;
+    String clhMau5aName;
     Long mudMarkId;
     String mudMarkName;
     Long cargoGroupId;
