@@ -103,9 +103,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("vehicleCode", "Số xe", "Q"),
   n("tripCount", "Số chuyến", 0, "R"),
   // HSTĐ lấy từ báo cáo Áp Trắc địa của tháng (cùng con số ở màn Áp Trắc địa)
-  n("apHsM3", "HSTĐ (m3)", 6),
-  n("apHsTon", "HSTĐ (tấn)", 6),
-  n("apHsTkm", "HSTĐ Đất + Than (tkm)", 6),
+  n("apHsM3", "HSTĐ (m3)", 3),
+  n("apHsTon", "HSTĐ (tấn)", 3),
+  n("apHsTkm", "HSTĐ Đất + Than (tkm)", 3),
   e("baoCao", "Báo cáo"),
   { key: "__ngayMua", label: "Ngày mưa", width: wOf("Ngày mưa"), value: (r) => (r.rainyDay ? "x" : "") },
   n("weighedWeightTon", "KL qua cân (tấn)", 3),
