@@ -3,12 +3,13 @@ import { CopyPlus, Download, Eraser, FilePlus2, Pencil, Save, X } from "lucide-r
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { conveyorService, type VersionDetail } from "../conveyor/conveyorService";
+import { conveyorService, type SheetDataResult, type VersionDetail } from "../conveyor/conveyorService";
 import SheetForm from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
+import AddPicker from "../conveyor/AddPicker";
 import { Section } from "../conveyor/ConveyorForm";
 import { Database } from "lucide-react";
-import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
 import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
@@ -92,6 +93,22 @@ export default function SheetReportPage({
   const request = sources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });
+  const sheetData = useQuery({
+    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
+    queryFn: () => conveyorService.sheetData(year, month, request),
+    staleTime: 0,
+  });
+  const lastOptions = useRef<SheetDataResult["options"] | undefined>(undefined);
+  if (sheetData.data) lastOptions.current = sheetData.data.options;
+  const extra = sources.global.extra ?? {};
+  const extraIds = EXTRA_DIMS.map((d) => d.id).filter((id) => id in extra);
+  const setExtra = (next: NonNullable<SourcesConfig["global"]["extra"]>) => setGlobal({ extra: next });
+  // giá trị để chọn của từng trường: lấy từ chính dữ liệu tháng (máy chủ trả kèm), Loại hàng cố định Đất / Than
+  const extraOptions = (id: ExtraDim) => {
+    const o = sheetData.data?.options ?? lastOptions.current;
+    const list = id === "classes" ? ["Đất", "Than"] : id === "units" ? o?.units : id === "products" ? o?.products : id === "excavators" ? o?.excavators : o?.excavatorUnits;
+    return [...new Set([...(list ?? []), ...(extra[id] ?? [])])].map((v) => ({ value: v, label: v }));
+  };
   const idOpts = (list?: { id: number; code?: string | null; name?: string | null }[]) => (list ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }));
   const globalFilters = (
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm" data-testid="sheet-filters">
@@ -99,14 +116,16 @@ export default function SheetReportPage({
       <Pick title="Chủng loại hàng" options={idOpts(sourceOpts.data?.cargoTypes)} selected={sources.global.cargoIds} onChange={(v) => setGlobal({ cargoIds: v })} />
       <Pick title="Nơi nhận tải" options={idOpts(sourceOpts.data?.loadingPoints)} selected={sources.global.loadingIds} onChange={(v) => setGlobal({ loadingIds: v })} />
       <Pick title="Nơi dỡ tải" options={idOpts(sourceOpts.data?.unloadingPoints)} selected={sources.global.unloadingIds} onChange={(v) => setGlobal({ unloadingIds: v })} />
+      {extraIds.map((id) => (
+        <span key={id} className="inline-flex items-center gap-0.5" data-testid={`sheet-extra-${id}`}>
+          <Pick title={EXTRA_DIMS.find((d) => d.id === id)?.label ?? id} options={extraOptions(id)} selected={extra[id] ?? []} onChange={(v) => setExtra({ ...extra, [id]: v })} />
+          <button type="button" title="Bỏ bộ lọc này" aria-label={`Bỏ bộ lọc ${id}`} onClick={() => { const { [id]: _drop, ...rest } = extra; setExtra(rest); }} className="rounded p-1 text-xs text-slate-400 hover:bg-red-50 hover:text-red-600">✕</button>
+        </span>
+      ))}
+      <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={EXTRA_DIMS.filter((d) => !extraIds.includes(d.id))} onAdd={(ids) => setExtra({ ...extra, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) })} />
       <span className="text-xs text-gray-500">Lọc chung cho mọi cột số liệu tự động (kết hợp với bộ lọc riêng của từng cột).</span>
     </div>
   );
-  const sheetData = useQuery({
-    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
-    queryFn: () => conveyorService.sheetData(year, month, request),
-    staleTime: 0,
-  });
   const [snapshotBound, setSnapshotBound] = useState<Overrides>({});
   const liveBound = useMemo(
     () => (model.data && sheetData.data ? boundCells(model.data, sources, sheetData.data.values as SourceValues, year, month) : {}),

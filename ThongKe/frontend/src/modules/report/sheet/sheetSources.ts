@@ -62,11 +62,22 @@ export interface SheetSource {
   formula?: string;
 }
 /** Bộ lọc CHUNG cho mọi cột số liệu tự động (như dãy ô lọc phía trên các báo cáo khác); trống = không lọc. */
+/** Trường lọc thêm kiểu "báo cáo động" (2026-12-21): chọn trường rồi tick giá trị; áp cho mọi cột số liệu tự động. */
+export type ExtraDim = "units" | "classes" | "products" | "excavators" | "excavatorUnits";
+export const EXTRA_DIMS: { id: ExtraDim; label: string }[] = [
+  { id: "units", label: "PXVT (mã phòng ban của xe)" },
+  { id: "classes", label: "Loại hàng (Đất / Than)" },
+  { id: "products", label: "Sản phẩm nghiệm thu" },
+  { id: "excavators", label: "Máy xúc" },
+  { id: "excavatorUnits", label: "Đơn vị quản lý máy xúc" },
+];
 export interface GlobalFilters {
   loadingIds: number[];
   unloadingIds: number[];
   areaIds: number[];
   cargoIds: number[];
+  /** trường lọc thêm đã chọn: id trường → các giá trị lấy vào báo cáo; mảng rỗng = đã thêm trường nhưng chưa lọc */
+  extra?: Partial<Record<ExtraDim, string[]>>;
 }
 export const NO_GLOBAL: GlobalFilters = { loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [] };
 export interface SourcesConfig {
@@ -85,10 +96,19 @@ const both = (own: number[], g: number[]): number[] => {
   return hit.length ? hit : [-1];
 };
 /** Bộ lọc thực tế gửi máy chủ cho một nguồn = bộ lọc riêng của cột ∩ bộ lọc chung. */
+/** Giao hai danh sách chữ: trống = không lọc; giao rỗng = không khớp gì. */
+const bothStr = (own: string[], g: string[] | undefined): string[] => {
+  if (!g || !g.length) return own;
+  if (!own.length) return g;
+  const low = g.map((x) => x.toLowerCase());
+  const hit = own.filter((x) => low.includes(x.toLowerCase()));
+  return hit.length ? hit : ["\u0000"];
+};
 export function effectiveFilters(cfg: SourcesConfig, s: SheetSource): SourceFilters {
   const g = cfg.global;
   return {
     ...s.filters,
+    ...Object.fromEntries(EXTRA_DIMS.map(({ id }) => [id, bothStr(s.filters[id], g.extra?.[id])])),
     loadingIds: both(s.filters.loadingIds, g.loadingIds),
     unloadingIds: both(s.filters.unloadingIds, g.unloadingIds),
     areaIds: both(s.filters.areaIds, g.areaIds),
@@ -123,7 +143,9 @@ export function cleanSources(v: unknown): SourcesConfig {
     })
     .filter((s): s is SheetSource => s !== null);
   const g = (o.global && typeof o.global === "object" ? o.global : {}) as Partial<Record<keyof GlobalFilters, unknown>>;
-  return { dayCol, items, global: { loadingIds: nums(g.loadingIds), unloadingIds: nums(g.unloadingIds), areaIds: nums(g.areaIds), cargoIds: nums(g.cargoIds) } };
+  const ex = (g.extra && typeof g.extra === "object" ? g.extra : {}) as Record<string, unknown>;
+  const extra = Object.fromEntries(EXTRA_DIMS.filter(({ id }) => Array.isArray(ex[id])).map(({ id }) => [id, strs(ex[id])]));
+  return { dayCol, items, global: { loadingIds: nums(g.loadingIds), unloadingIds: nums(g.unloadingIds), areaIds: nums(g.areaIds), cargoIds: nums(g.cargoIds), ...(Object.keys(extra).length ? { extra } : {}) } };
 }
 
 export const newSourceId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
