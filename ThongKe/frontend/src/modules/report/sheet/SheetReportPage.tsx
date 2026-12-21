@@ -17,6 +17,7 @@ import SheetGrid from "./SheetGrid";
 import { exportSheet } from "./sheetExcel";
 import { type Overrides } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
+import { seedCells } from "./sheetSeeds";
 
 const cellsOf = (data: unknown): Overrides => {
   const c = (data as { cells?: unknown } | null)?.cells;
@@ -59,10 +60,6 @@ export default function SheetReportPage({
   const saved = useQuery({ queryKey: ["report-documents", reportKey, "doc", period], queryFn: () => conveyorService.document(reportKey, period), staleTime: 0 });
 
   const [drafts, setDrafts] = useState<Record<string, Overrides>>({});
-  const savedCells = saved.data?.savedPeriod === period ? cellsOf(saved.data.data) : {};
-  const cells = drafts[period] ?? savedCells;
-  const ready = saved.isSuccess && model.isSuccess;
-  const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
 
   // Nguồn số liệu tự động: nhớ theo máy cho từng báo cáo; mở bản đã lưu thì dùng cấu hình + số đã chụp lúc lưu
   const sourcesKey = `tk.sheet.${code}.sources`;
@@ -76,6 +73,12 @@ export default function SheetReportPage({
   };
   const [sources, setSourcesState] = useState<SourcesConfig>(loadSources);
   const [live, setLive] = useState(true);
+  const seeded = useMemo(() => (model.data ? seedCells(code, period, model.data, sources) : {}), [model.data, code, period, sources]);
+  const savedCells = saved.data?.savedPeriod === period ? cellsOf(saved.data.data) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
+  const cells = drafts[period] ?? savedCells;
+  const ready = saved.isSuccess && model.isSuccess;
+  const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
+
   const changeSources = (next: SourcesConfig) => {
     setSourcesState(next);
     setLive(true);

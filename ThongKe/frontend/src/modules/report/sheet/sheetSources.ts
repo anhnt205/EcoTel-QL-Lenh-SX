@@ -257,6 +257,8 @@ const kt3Constants = (): [number, number, number][] => {
   return [
     ...head(10, [205, 205, 195, 195, 130, 104, 42], 2.1),
     ...KT3_MACHINES.filter(([r]) => r >= 11 && r <= 20).flatMap(([r]) => machine(r, 1.07)),
+    // lít/1000 m3 bùn 9<F<20 (AR) của máy PC1250 loại 1,5 × 205 — ô nhập, file tháng 11 gõ 307,5 cho các máy từ dòng 12
+    ...KT3_MACHINES.filter(([r]) => r >= 12 && r <= 20).map(([r]): [number, number, number] => [r, 44, 307.5]),
     ...head(21, [196, 196, 186, 186, 130, 104, 32], 2.4),
     ...machine(22, 1.07),
     // P28 (loại B): có ô nhập riêng AQ, AT, AU, AV và BB

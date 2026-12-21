@@ -95,7 +95,8 @@ function parse(src: string): Node {
     if (peek()?.v === ")") { eat(")"); return args; }
     for (;;) {
       const t = peek();
-      if (t?.t === "ref" && t.v.includes(":") && (toks[p + 1]?.v === "," || toks[p + 1]?.v === ")")) { args.push({ kind: "range", ...rangeOf(t.v) }); p++; }
+      if (t?.v === "," || t?.v === ")") args.push({ kind: "scalar", node: () => null }); // đối số trống, vd SUM(E11,E17,,E24) của Excel
+      else if (t?.t === "ref" && t.v.includes(":") && (toks[p + 1]?.v === "," || toks[p + 1]?.v === ")")) { args.push({ kind: "range", ...rangeOf(t.v) }); p++; }
       else args.push({ kind: "scalar", node: expr() });
       if (peek()?.v === ",") { eat(","); continue; }
       eat(")");
