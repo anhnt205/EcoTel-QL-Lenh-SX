@@ -130,7 +130,7 @@ export const KT_REPORTS: StatReport[] = [
     missing: "Dầu nhờn, mỡ chưa có số.",
   }),
   r4(3, "B3", {
-    name: "Biên bản nghiệm thu khối lượng vận chuyển PXVT (B3, B5)", route: "PXVT → P.KTTCTK", freq: "Tháng",
+    name: "Biên bản nghiệm thu khối lượng vận chuyển PXVT (B3)", route: "PXVT → P.KTTCTK", freq: "Tháng",
     content: "Thực hiện theo chủng loại xe: m3, thể trọng, cung độ, TKM đất; tấn, cung độ, TKM than",
     forms: [{ kind: "cross", label: "Nghiệm thu theo chủng loại xe", spec: "KT-NT-PXVT" }],
     source: `${SL} theo PXVT, chủng loại xe.`,
