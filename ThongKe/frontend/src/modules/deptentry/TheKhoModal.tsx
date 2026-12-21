@@ -370,8 +370,8 @@ export function TheKhoModal({
             </table>
 
             {/* chữ ký — theo file */}
-            <div className="mt-4 grid grid-cols-4 text-center text-[13px]">
-              {["PHÒNG KCS", "PHÒNG KT", "THỦ KHO", "QUẢN ĐỐC CT.STTT"].map((t) => (
+            <div className="mt-4 grid grid-cols-5 text-center text-[13px]">
+              {["PHÒNG KCS", "PHÒNG KT", "THỦ KHO", "QUẢN ĐỐC CT.STTT", "GIÁM ĐỐC"].map((t) => (
                 <div key={t}>
                   <div className="font-bold">{t}</div>
                   <div className="italic text-[12px]">( Ký, ghi họ tên)</div>

@@ -118,7 +118,7 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
     for (let c = 1; c <= 9; c++) ws.getCell(sum, c).border = border;
     // chữ ký + ghi chú
     const sig = sum + 2;
-    [["A", "PHÒNG KCS"], ["D", "PHÒNG KT"], ["E", "THỦ KHO"], ["G", "QUẢN ĐỐC CT.STTT"]].forEach(([c, t]) => {
+    [["A", "PHÒNG KCS"], ["D", "PHÒNG KT"], ["E", "THỦ KHO"], ["G", "QUẢN ĐỐC CT.STTT"], ["I", "GIÁM ĐỐC"]].forEach(([c, t]) => {
       set(`${c}${sig}`, t, { bold: true });
       set(`${c}${sig + 1}`, "( Ký, ghi họ tên)", { italic: true, size: 11 });
     });
