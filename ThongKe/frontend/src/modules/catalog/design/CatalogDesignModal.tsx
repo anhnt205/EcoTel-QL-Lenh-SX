@@ -20,6 +20,7 @@ import { isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { FlatErrorPanel, jumpToRowEl, useFlatRowErrors } from "@/modules/dataentry/components/FlatRowErrors";
 import { FlatFilterButton, FlatFilterStatus, useFlatRowFilter } from "@/modules/dataentry/components/FlatRowFilter";
 import type { RowErrors, RowProblem } from "@/modules/dataentry/shared/flatRowErrors";
+import { computedRatio } from "../computedRatio";
 
 type Row = Record<string, string>;
 type Opt = RefOption;
@@ -283,7 +284,7 @@ export function CatalogDesignModal({
 }) {
   const service = useMemo(() => createCatalogService(config.basePath), [config.basePath]);
   // `derived` = ô chỉ đọc kéo theo ô khác: vẫn hiện trong bảng nhập (xem types.ts); các cột chỉ đọc khác thì không
-  const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived) && !f.formHidden), [config.fields]);
+  const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived || f.computed) && !f.formHidden), [config.fields]);
   const isEdit = !!records?.length;
   /** cột định danh chỉ đọc (mã/tên thiết bị...) để người dùng biết đang sửa bản ghi nào khi các cột đó không cho sửa */
   const identFields = useMemo(
@@ -558,7 +559,7 @@ export function CatalogDesignModal({
       prev.map((r, idx) => {
         if (!want.has(idx + 1)) return r;
         let next = r;
-        for (const f of fields) if (!f.derived && writable(next, f)) next = applyCell(next, f.key, src[f.key] ?? "");
+        for (const f of fields) if (!f.derived && !f.computed && writable(next, f)) next = applyCell(next, f.key, src[f.key] ?? "");
         return next;
       }),
     );
@@ -569,7 +570,7 @@ export function CatalogDesignModal({
   const toPayload = (row: Row) => {
     const out: Record<string, unknown> = {};
     fields.forEach((f) => {
-      if (f.derived) return; // ô chỉ đọc kéo theo ô khác: không gửi lên, backend tự suy ra
+      if (f.derived || f.computed) return; // ô chỉ đọc kéo theo / tính từ ô khác: không gửi lên, backend tự suy ra
       const raw = (row[f.key] ?? "").trim();
       if (f.optionsPath) out[f.key] = raw === "" ? null : Number(raw);
       else if (f.type === "number") out[f.key] = raw === "" ? null : Number(raw.replace(",", "."));
@@ -600,7 +601,7 @@ export function CatalogDesignModal({
           if (f.required && !raw) p.push({ keys: [f.key], msg: `thiếu ${f.label}` });
           else if (f.type === "monthRange" && raw && !isMonthRangeComplete(row[f.key]))
             p.push({ keys: [f.key], msg: `${f.label}: cần chọn đủ tháng/năm bắt đầu và kết thúc`, missing: true });
-          else if (f.type === "number" && !f.derived && raw && Number.isNaN(Number(raw.replace(",", "."))))
+          else if (f.type === "number" && !f.derived && !f.computed && raw && Number.isNaN(Number(raw.replace(",", "."))))
             p.push({ keys: [f.key], msg: `${f.label}: «${raw}» không phải số` });
         }
         if (codeField && codes[i]) {
@@ -695,6 +696,9 @@ export function CatalogDesignModal({
           onChange={(e) => setCell(i, f.key, e.target.checked ? on : "")}
         />
       );
+    }
+    if (f.computed) {
+      return <input id={id} className="field" readOnly tabIndex={-1} value={computedRatio(row, f.computed)} placeholder="Tự tính" style={{ background: "#f1f5fa" }} />;
     }
     if (f.derived) {
       return <input id={id} className="field" readOnly tabIndex={-1} value={derivedValue(row, f)} placeholder="Tự hiện theo lựa chọn bên cạnh" style={{ background: "#f1f5fa" }} />;
@@ -852,12 +856,12 @@ export function CatalogDesignModal({
                 <th key={f.key} style={{ position: "relative" }}>
                   <ThHead label={<>{f.label}{f.required ? " *" : ""}</>}>
                   <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />
-                  {showFillMenu && !f.derived && (
+                  {showFillMenu && !f.derived && !f.computed && (
                     <ColumnFillMenu
                       label={f.label}
                       onFill={() => fillColumn(f)}
                       copyTargets={visFields
-                        .filter((x) => x.key !== f.key && !x.derived && fillKind(x) === fillKind(f))
+                        .filter((x) => x.key !== f.key && !x.derived && !x.computed && fillKind(x) === fillKind(f))
                         .map((x) => ({ key: x.key, label: x.label }))}
                       onCopyTo={(k) => copyColumn(f, k)}
                     />
@@ -918,7 +922,7 @@ export function CatalogDesignModal({
     </Shell>
     {quickOpen && (
       <CatalogQuickImportDialog
-        fields={fields.filter((f) => !f.derived)}
+        fields={fields.filter((f) => !f.derived && !f.computed)}
         options={options}
         nounPhrase={config.nounPhrase}
         codeField={codeField}

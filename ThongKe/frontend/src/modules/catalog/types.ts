@@ -45,6 +45,11 @@ export interface CatalogField {
    */
   derived?: { parts: { fromKey: string; field: string }[]; sep?: string; keepExisting?: boolean };
   /**
+   * Ô TỈ SỐ tự tính từ hai ô số cùng dòng: `num` ÷ `den` (key của hai ô), làm tròn `scale` số lẻ (mặc định 6). Hiện ngay khi gõ trong cửa sổ
+   * nhập, không gửi lên, không có trong Excel (đặt kèm `readOnly: true`); ở bảng danh mục hiện giá trị máy chủ trả về cùng key. Hai ô thiếu / mẫu = 0 → để trống.
+   */
+  computed?: { num: string; den: string; scale?: number };
+  /**
    * Ô chọn chỉ dùng được khi nhãn lựa chọn đang chọn ở ô `key` có chứa `labelIncludes` (không phân biệt hoa thường/dấu); sai điều kiện
    * thì ô bị khoá và tự xoá giá trị. Vd Chủng loại máy xúc chỉ chọn được khi Chủng loại máy là "Máy xúc".
    */

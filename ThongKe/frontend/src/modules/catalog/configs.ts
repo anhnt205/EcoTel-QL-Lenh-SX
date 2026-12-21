@@ -399,6 +399,8 @@ export const coalCoefficientConfig: CatalogConfig = {
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
     { key: "thanTkeTruDa", label: "Hệ số Than TKE trừ đá", required: true, type: "number", width: "min-w-[190px]" },
     { key: "kcs", label: "Hệ số KCS", required: true, type: "number", width: "min-w-[150px]" },
+    // Hệ số nhân thật sự dùng khi tính tấn than (2026-12-22, chủ dự án: "thêm 1 cột Hệ số bên phải, trước cột Ghi chú"): KCS ÷ TKE trừ đá — tự tính, không nhập
+    { key: "ratio", label: "Hệ số (KCS ÷ TKE trừ đá)", type: "number", readOnly: true, computed: { num: "kcs", den: "thanTkeTruDa", scale: 6 }, width: "min-w-[190px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };

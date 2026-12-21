@@ -183,6 +183,8 @@ public class CoalCoefficientService {
                 .period(format(YearMonth.from(e.getEffectiveFrom())) + " - " + format(YearMonth.from(e.getEffectiveTo())))
                 .thanTkeTruDa(e.getThanTkeTruDa())
                 .kcs(e.getKcs())
+                .ratio(e.getKcs() == null || e.getThanTkeTruDa() == null || e.getThanTkeTruDa().signum() == 0 ? null
+                        : e.getKcs().divide(e.getThanTkeTruDa(), 6, RoundingMode.HALF_UP))
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

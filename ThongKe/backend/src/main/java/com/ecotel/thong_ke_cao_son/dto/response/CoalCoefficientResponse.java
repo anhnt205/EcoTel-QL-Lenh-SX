@@ -17,6 +17,8 @@ public class CoalCoefficientResponse {
     String period;
     BigDecimal thanTkeTruDa;
     BigDecimal kcs;
+    /** Hệ số nhân thật sự dùng khi tính tấn than = KCS ÷ TKE trừ đá (6 số lẻ); null khi TKE trừ đá trống/0. Chỉ để hiển thị. */
+    BigDecimal ratio;
     String note;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;
