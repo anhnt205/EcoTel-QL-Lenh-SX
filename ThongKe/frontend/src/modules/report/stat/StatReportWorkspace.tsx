@@ -63,16 +63,11 @@ function TemplatePaper({ form }: { form: Extract<StatForm, { kind: "template" }>
   );
 }
 
+/** Dòng tên biểu (gọn) — 2026-12-21 chủ dự án "Đẩy form lên trước": biểu hiện ngay dưới tên, thông tin biểu chuyển xuống dưới. */
 function ReportHeader({ r, leading }: { r: StatReport; leading?: ReactNode }) {
   const ready = hasData(r);
-  const row = (k: string, v: string, warn = false) => (
-    <>
-      <dt className={`font-semibold ${warn ? "text-amber-700" : "text-slate-500"}`}>{k}</dt>
-      <dd className={warn ? "text-amber-800" : ""}>{v}</dd>
-    </>
-  );
   return (
-    <div className="border-b border-slate-200 px-4 py-3">
+    <div className="border-b border-slate-200 px-4 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         {leading}
         <h1 className="text-[15px] font-bold text-slate-800">{r.code} {r.name}</h1>
@@ -82,7 +77,24 @@ function ReportHeader({ r, leading }: { r: StatReport; leading?: ReactNode }) {
         </span>
         <span className="ml-auto text-xs text-slate-400">{r.caption ?? "Bảng 5 — Phụ lục HĐ 9197/HĐ-TCS-KH"}</span>
       </div>
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-[13px] text-slate-600 sm:grid-cols-[auto_minmax(0,1fr)]">
+    </div>
+  );
+}
+
+/** Thông tin biểu (nơi nhận, tần suất, nội dung, nguồn số liệu, còn thiếu) — thu gọn, nằm dưới biểu. */
+function ReportInfo({ r }: { r: StatReport }) {
+  const row = (k: string, v: string, warn = false) => (
+    <>
+      <dt className={`font-semibold ${warn ? "text-amber-700" : "text-slate-500"}`}>{k}</dt>
+      <dd className={warn ? "text-amber-800" : ""}>{v}</dd>
+    </>
+  );
+  return (
+    <details className="group border-t border-slate-200 px-4 py-2 text-[13px] text-slate-600">
+      <summary className="cursor-pointer select-none font-semibold text-slate-500 hover:text-slate-700">
+        Thông tin biểu: nơi nhận, tần suất, nguồn số liệu{r.missing ? <span className="ml-1 font-normal text-amber-700">· có phần chưa có số</span> : null}
+      </summary>
+      <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)]">
         {row("Đơn vị lập → nơi nhận", r.route)}
         {row("Tần suất", r.freq)}
         {row("Nội dung chính", r.content)}
@@ -90,7 +102,7 @@ function ReportHeader({ r, leading }: { r: StatReport; leading?: ReactNode }) {
         {row("Nguồn số liệu", r.source)}
         {r.missing && row("Chưa có", r.missing, true)}
       </dl>
-    </div>
+    </details>
   );
 }
 
@@ -118,6 +130,7 @@ export function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode 
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
         {form.kind === "cross" ? <CrossFormPaper key={`${form.spec}|${form.unit ?? ""}`} specId={form.spec} defaultUnit={form.unit} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
       </Suspense>
+      <ReportInfo r={r} />
     </div>
   );
 }
