@@ -141,6 +141,19 @@ class SheetDataServiceTest {
     }
 
     @Test
+    void nhienLieuMayXucLocTheoMayVaDonViQuanLy() {
+        var sums = new java.math.BigDecimal[SheetDataService.MEASURES.size()];
+        sums[SheetDataService.MEASURES.indexOf("fuelExcavator")] = new java.math.BigDecimal("300");
+        var l = new SheetDataService.Line(LocalDate.of(2026, 12, 5), null, null, null, null, null, null, null, "P9.", sums, "CTKT1", null, null, null, null);
+        var ok = new SheetDataService.Filters(null, null, null, null, null, null, null, List.of("P9", "P9."), List.of("CTKT1"), null, null, null, null, null, null);
+        var other = new SheetDataService.Filters(null, null, null, null, null, null, null, List.of("P10", "P10."), List.of("CTKT1"), null, null, null, null, null, null);
+        var out = SheetDataService.aggregate(List.of(l), List.of(new SheetDataService.Source("a", "fuelExcavator", ok), new SheetDataService.Source("b", "fuelExcavator", other)));
+        assertEquals(new java.math.BigDecimal("300"), out.get("a").get(5));
+        assertTrue(out.get("b").isEmpty());
+        assertTrue(SheetDataService.FUEL_EXCAVATOR_SQL.contains("NHIEN_LIEU"));
+    }
+
+    @Test
     void locChuyenNgayMua() {
         assertTrue(SheetDataService.rainyOk(null, null));
         assertTrue(SheetDataService.rainyOk("", Boolean.TRUE));

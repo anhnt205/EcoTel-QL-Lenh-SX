@@ -180,6 +180,6 @@ public class AreaApplicationReportService {
         if (denominator == null || denominator.signum() == 0) {
             return BigDecimal.ZERO;
         }
-        return numerator.divide(denominator, 10, java.math.RoundingMode.HALF_UP);
+        return numerator.divide(denominator, 3, java.math.RoundingMode.HALF_UP);
     }
 }

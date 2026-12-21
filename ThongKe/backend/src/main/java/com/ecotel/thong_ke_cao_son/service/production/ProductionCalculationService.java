@@ -61,7 +61,7 @@ public class ProductionCalculationService {
     /** Nhóm chủng loại hàng bắt đầu bằng chuỗi này thì đi nhánh CTNB. */
     private static final String CTNB_PREFIX = "TCN";
 
-    private static final int HS_SCALE = 10;
+    private static final int HS_SCALE = 3; // 2026-12-21 chủ dự án: "theo hệ số ngắn hơn" — hệ số TĐ lấy 3 số thập phân
     private static final int VALUE_SCALE = 6;
 
     /** Không đưa vào constructor để các test thuần Mockito dựng service không phải đổi; null trong test. */

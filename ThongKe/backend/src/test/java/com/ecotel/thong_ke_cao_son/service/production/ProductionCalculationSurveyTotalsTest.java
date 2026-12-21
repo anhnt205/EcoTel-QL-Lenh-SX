@@ -107,6 +107,7 @@ class ProductionCalculationSurveyTotalsTest {
         when(baseCalculator.calculate(t1)).thenReturn(base(t1, "40", "72", "360"));
         when(baseCalculator.calculate(t2)).thenReturn(base(t2, "60", "108", "540"));
 
+        // 2026-12-21: hệ số làm tròn 3 số thập phân (chủ dự án) nên tổng tấn/tkm chỉ khớp STD trong sai số làm tròn (m3 hệ số tròn nên khớp đúng).
         // STD cố tình lệch: tấn 1850/10 (≠ m3 × thể trọng), tkm 9500/10.
         SurveyStandard std = new SurveyStandard();
         std.setEarthM3(new BigDecimal("1000"));
@@ -134,8 +135,8 @@ class ProductionCalculationSurveyTotalsTest {
         BigDecimal sumTon = results.stream().map(ProductionResult::getSurveyTon).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal sumTkm = results.stream().map(ProductionResult::getSurveyTkm).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(sumM3).isCloseTo(new BigDecimal("1000"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
-        assertThat(sumTon).isCloseTo(new BigDecimal("1850"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
-        assertThat(sumTkm).isCloseTo(new BigDecimal("9500"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
+        assertThat(sumTon).isCloseTo(new BigDecimal("1850"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
+        assertThat(sumTkm).isCloseTo(new BigDecimal("9500"), org.assertj.core.data.Offset.offset(new BigDecimal("1")));
 
         // Từng chuyến nhận ĐÚNG hệ số tương ứng của khoá (HS tấn = 1850/180, không phải HS m3).
         ProductionResult r1 = results.get(0);

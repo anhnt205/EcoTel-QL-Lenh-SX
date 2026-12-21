@@ -145,9 +145,9 @@ public class PivotBuilderService {
             new Measure("tdTanL1", "TĐ.tanL1", "SUM(pr.survey_m3 * pr.bulk_density_used)", 3),
             new Measure("tdTkmL1", "TĐ.tkmL1", "SUM(pr.survey_m3 * pr.bulk_density_used * t.total_route_distance_km::numeric)", 3),
             // HSTĐ = số trắc địa ÷ số thống kê của khoá (Áp Trắc địa) — gom nhiều khoá thì ra bình quân gia quyền, không cộng dồn hệ số.
-            new Measure("apHsM3", "HSTĐ (m3)", "SUM(pr.survey_m3) / NULLIF(SUM(pr.total_m3), 0)", 6),
-            new Measure("apHsTon", "HSTĐ (tấn)", "SUM(pr.survey_ton) / NULLIF(SUM(pr.total_ton), 0)", 6),
-            new Measure("apHsTkm", "HSTĐ Đất + Than (tkm)", "SUM(pr.survey_tkm) / NULLIF(SUM(pr.total_tkm), 0)", 6),
+            new Measure("apHsM3", "HSTĐ (m3)", "SUM(pr.survey_m3) / NULLIF(SUM(pr.total_m3), 0)", 3),
+            new Measure("apHsTon", "HSTĐ (tấn)", "SUM(pr.survey_ton) / NULLIF(SUM(pr.total_ton), 0)", 3),
+            new Measure("apHsTkm", "HSTĐ Đất + Than (tkm)", "SUM(pr.survey_tkm) / NULLIF(SUM(pr.total_tkm), 0)", 3),
             new Measure("totalTonOriginalBeforeWaste", "Tổng KLVC TE (tấn- ban đầu, chưa trừ đá)", "SUM(pr.total_ton_original_before_waste)", 5));
 
     private static final Map<String, Dim> DIM_BY_ID = index(DIMS.stream().map(d -> Map.entry(d.id(), d)).toList());

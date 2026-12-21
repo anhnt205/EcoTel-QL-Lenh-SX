@@ -5,7 +5,7 @@
 import { evaluator, prepare, type Overrides, type SheetModel } from "./sheetModel";
 import { VT_ROWS, VT_TOTAL_ROW } from "./vtRows";
 
-export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed";
+export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed" | "fuelExcavator";
 export const MEASURES: { key: Measure; label: string }[] = [
   { key: "trips", label: "Số chuyến" },
   { key: "totalM3", label: "Tổng m3" },
@@ -18,6 +18,7 @@ export const MEASURES: { key: Measure; label: string }[] = [
   { key: "fuelBase", label: "NL tiêu hao theo ĐM (lít)" },
   { key: "reports", label: "Số ca xe (số phiếu vận tải)" },
   { key: "fuelUsed", label: "Nhiên liệu thực tế đã dùng (lít)" },
+  { key: "fuelExcavator", label: "Nhiên liệu máy xúc thực hiện (lít) — màn Nhiên liệu máy xúc" },
 ];
 
 /** Danh sách rỗng = không lọc theo chiều đó. */
@@ -230,7 +231,7 @@ const paItems = (): SheetSource[] =>
  * Giờ máy, nhiên liệu thực hiện (TH) do người dùng nhập (hệ thống chưa có). Định mức (lít/1000 m3…) điền sẵn theo QĐ của file tháng 11, gõ đè được.
  */
 const BUN_CODES = ["DBTron", "B.TRON", "DBTron.CN", "B.TRON.CN"];
-interface SanLuongCols { dat: number; bun: number; tcn: number; thanM3: number; thanTon: number; thanCnM3: number; thanCnTon: number }
+interface SanLuongCols { /** cột "NLTH" (lít thực hiện của máy xúc, từ màn Nhiên liệu máy xúc) */ fuel?: number; dat: number; bun: number; tcn: number; thanM3: number; thanTon: number; thanCnM3: number; thanCnTon: number }
 const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [number, string][], constants: [number, number, number][]): SheetSource[] => {
   const mk = (tag: string, row: number, col: number, measure: Measure, code: string, f: Partial<SourceFilters>): SheetSource => ({
     id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`], ...f },
@@ -243,6 +244,7 @@ const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [
     mk("than-t", row, cols.thanTon, "surveyTon", code, { products: ["Than_SX"] }),
     mk("cn-m3", row, cols.thanCnM3, "surveyM3", code, { products: ["Than_CN"] }),
     mk("cn-t", row, cols.thanCnTon, "surveyTon", code, { products: ["Than_CN"] }),
+    ...(cols.fuel ? [mk("nlth", row, cols.fuel, "fuelExcavator", code, {})] : []),
   ]);
   const hang = constants.map(([row, col, value]): SheetSource => ({ id: `${prefix}-${row}-${col}-const`, col, row, value, measure: "trips", filters: { ...NO_FILTERS } }));
   return [...sl, ...hang];
@@ -281,8 +283,8 @@ const kt3Constants = (): [number, number, number][] => {
     ...machine(25, 1.07),
   ];
 };
-const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { dat: 6, tcn: 7, bun: 8, thanM3: 10, thanTon: 11, thanCnM3: 12, thanCnTon: 13 }, KT1_MACHINES, kt1Constants()) });
-const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { dat: 6, bun: 7, tcn: 9, thanM3: 10, thanTon: 11, thanCnTon: 12, thanCnM3: 13 }, KT3_MACHINES, kt3Constants()) });
+const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { fuel: 38, dat: 6, tcn: 7, bun: 8, thanM3: 10, thanTon: 11, thanCnM3: 12, thanCnTon: 13 }, KT1_MACHINES, kt1Constants()) });
+const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { fuel: 22, dat: 6, bun: 7, tcn: 9, thanM3: 10, thanTon: 11, thanCnTon: 12, thanCnM3: 13 }, KT3_MACHINES, kt3Constants()) });
 
 /** Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; Xúc Đất (D), Than NK tấn (E) và m3 (F) cả tháng theo số trắc địa. Dầu nhờn, mỡ nhập tay. */
 const KT2_MACHINES: [number, string][] = [[13, "E12"], [15, "U2"], [16, "U4"], [17, "U5"], [19, "U7"], [20, "U8"], [21, "U9"]];
@@ -293,7 +295,7 @@ const ntnlKt2 = (): SourcesConfig => ({
     const mk = (tag: string, col: number, measure: Measure, f: Partial<SourceFilters>): SheetSource => ({
       id: `nt2-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: ["CTKT2"], excavators: [code, `${code}.`], ...f },
     });
-    return [mk("dat", 4, "surveyM3", { classes: ["Đất"] }), mk("than-t", 5, "surveyTon", { products: ["Than_SX"] }), mk("than-m3", 6, "surveyM3", { products: ["Than_SX"] })];
+    return [mk("dat", 4, "surveyM3", { classes: ["Đất"] }), mk("than-t", 5, "surveyTon", { products: ["Than_SX"] }), mk("than-m3", 6, "surveyM3", { products: ["Than_SX"] }), mk("nlth", 8, "fuelExcavator", {})];
   }),
 });
 
@@ -315,11 +317,22 @@ const TONG_HOP_GROUPS: [number, string, string[]][] = [
   [47, "CTKT3", []], [48, "CTKT3", ["P11", "P15", "P16", "P19", "P20", "P21", "P23", "P24", "P25", "P26"]], [60, "CTKT3", ["P12", "P28"]], [64, "CTKT3", ["HT4"]],
 ];
 const ntnlTongHop = (): SourcesConfig => {
-  const mk = (row: number, unit: string, codes: string[]): SheetSource => ({
-    id: `th-${row}`, col: 4, row, measure: "surveyM3",
+  const mk = (row: number, unit: string, codes: string[], tag = "sl", col = 4, measure: Measure = "surveyM3"): SheetSource => ({
+    id: `th-${row}-${tag}`, col, row, measure,
     filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: codes.flatMap((c) => [c, `${c}.`]) },
   });
-  return { dayCol: 1, global: NO_GLOBAL, items: [...TONG_HOP_MACHINES.map(([row, unit, code]) => mk(row, unit, [code])), ...TONG_HOP_GROUPS.map(([row, unit, codes]) => mk(row, unit, codes))] };
+  // cột I "Thực hiện (Lít)" = nhiên liệu máy xúc từ màn Nhiên liệu máy xúc; cột J, AH (lít/1000 đơn vị SP) là công thức sẵn của mẫu
+  const fuel = (row: number, unit: string, codes: string[]) => mk(row, unit, codes, "nlth", 9, "fuelExcavator");
+  // dòng 35 (CTKT2 — tổng) và 18 (PC1250 CTKT1) là công thức cộng các dòng con trong mẫu — dòng 18 mẫu để trống nên cộng ở đây
+  const sum18: SheetSource = { id: "th-18-nlth", col: 9, row: 18, measure: "trips", filters: { ...NO_FILTERS }, formula: "SUM(I19:I22)" };
+  return {
+    dayCol: 1,
+    global: NO_GLOBAL,
+    items: [
+      ...TONG_HOP_MACHINES.map(([row, unit, code]) => mk(row, unit, [code])), ...TONG_HOP_GROUPS.map(([row, unit, codes]) => mk(row, unit, codes)),
+      ...TONG_HOP_MACHINES.map(([row, unit, code]) => fuel(row, unit, [code])), ...TONG_HOP_GROUPS.filter(([row]) => row !== 35).map(([row, unit, codes]) => fuel(row, unit, codes)), sum18,
+    ],
+  };
 };
 
 /**

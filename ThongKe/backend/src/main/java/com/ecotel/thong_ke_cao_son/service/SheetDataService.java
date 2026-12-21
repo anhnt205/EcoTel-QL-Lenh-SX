@@ -67,14 +67,16 @@ public class SheetDataService {
     /** Tên chỉ tiêu → vị trí trong mảng cộng (đồng thời là thứ tự cột SELECT). */
     static final List<String> MEASURES = List.of("trips", "totalM3", "totalTon", "totalTkm", "surveyM3", "surveyTon", "surveyTkm", "fuelCurrentNorm", "fuelBase",
             /** Từ bảng phiếu vận tải (theo xe, không theo chuyến): số phiếu = số ca xe; nhiên liệu thực tế đã dùng (lít) */
-            "reports", "fuelUsed");
+            "reports", "fuelUsed",
+            /** Nhiên liệu thực hiện của MÁY XÚC (lít) — từ màn Nhập liệu › Nhiên liệu máy xúc (dept_entries NHIEN_LIEU), theo ngày × máy xúc */
+            "fuelExcavator");
 
     static final String SQL = """
             SELECT pr.production_date AS day, d.code AS unit, pr.acceptance_product AS product, t.loading_point_id AS loading_id,
                    t.unloading_point_id AS unloading_id, t.excavation_area_id AS area_id, t.cargo_type_id AS cargo_id, ex.code AS excavator, ed.code AS excavator_unit, ct.code AS cargo_code, rp.code AS loading_code,
                    COALESCE(SUM(t.trip_count), 0) AS m0, SUM(pr.total_m3) AS m1, SUM(pr.total_ton) AS m2, SUM(pr.total_tkm) AS m3,
                    SUM(pr.survey_m3) AS m4, SUM(pr.survey_ton) AS m5, SUM(pr.survey_tkm) AS m6,
-                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, v.name AS vehicle, t.rainy_day AS rainy
+                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, NULL::numeric AS m11, v.name AS vehicle, t.rainy_day AS rainy
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to
@@ -88,6 +90,17 @@ public class SheetDataService {
             LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
             LEFT JOIN receiving_points rp ON rp.id = t.loading_point_id
             GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code, v.name, t.rainy_day
+            """;
+
+    /** Nhiên liệu máy xúc đã nhập (lít sử dụng = tồn đầu + lĩnh − tồn cuối, lưu trong data.fuelUsed), theo ngày × máy xúc; đơn vị = phòng ban quản lý máy. */
+    static final String FUEL_EXCAVATOR_SQL = """
+            SELECT e.report_date AS day, e.data->>'excavator' AS excavator, ed.code AS excavator_unit,
+                   SUM(CASE WHEN e.data->>'fuelUsed' ~ '^-?[0-9]+([.][0-9]+)?$' THEN (e.data->>'fuelUsed')::numeric ELSE 0 END) AS m11
+            FROM dept_entries e
+            LEFT JOIN (SELECT DISTINCT ON (code) code, department_id FROM devices ORDER BY code, id) ex ON ex.code = e.data->>'excavator'
+            LEFT JOIN departments ed ON ed.id = ex.department_id
+            WHERE e.kind = 'NHIEN_LIEU' AND e.report_date BETWEEN :from AND :to
+            GROUP BY e.report_date, e.data->>'excavator', ed.code
             """;
 
     /** Số liệu theo PHIẾU vận tải (không theo chuyến): số ca xe + nhiên liệu thực tế đã dùng, theo ngày x xe. */
@@ -204,6 +217,13 @@ public class SheetDataService {
                 sums[MEASURES.indexOf("reports")] = rs.getBigDecimal("m9");
                 sums[MEASURES.indexOf("fuelUsed")] = rs.getBigDecimal("m10");
                 return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), null, null, null, null, null, null, null, sums, null, null, null, rs.getString("vehicle"), null);
+            }));
+        }
+        if (sources.stream().anyMatch(s -> "fuelExcavator".equals(s.measure()))) {
+            all.addAll(jdbc.query(FUEL_EXCAVATOR_SQL, params, (rs, i) -> {
+                BigDecimal[] sums = new BigDecimal[MEASURES.size()];
+                sums[MEASURES.indexOf("fuelExcavator")] = rs.getBigDecimal("m11");
+                return new Line(rs.getDate("day").toLocalDate(), null, null, null, null, null, null, null, rs.getString("excavator"), sums, rs.getString("excavator_unit"), null, null, null, null);
             }));
         }
         return new Response(aggregate(all, sources), optionsOf(lines));
