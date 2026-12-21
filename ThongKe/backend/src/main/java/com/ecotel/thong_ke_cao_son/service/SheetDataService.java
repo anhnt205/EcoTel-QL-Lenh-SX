@@ -44,7 +44,9 @@ public class SheetDataService {
                           /** Chỉ lấy chủng loại hàng có MÃ nằm trong danh sách (vd bùn: DBTron, B.TRON) — không phân biệt hoa thường; trống = không lọc */
                           List<String> cargoCodes,
                           /** Loại các chủng loại hàng có MÃ nằm trong danh sách (vd Đất trừ bùn); trống = không loại */
-                          List<String> excludeCargoCodes) {}
+                          List<String> excludeCargoCodes,
+                          /** Xe (TÊN thiết bị, vd "CAT-103"; xe Scania "S4821" = "Scan-4821") — không phân biệt hoa thường, bỏ khoảng trắng; trống = không lọc */
+                          List<String> vehicles) {}
 
     public record Source(String id, String measure, Filters filters) {}
 
@@ -58,17 +60,19 @@ public class SheetDataService {
 
     /** Một dòng đã gộp theo ngày × chiều lọc. */
     record Line(LocalDate date, String unit, String product, String cls, Long loadingId, Long unloadingId, Long areaId, Long cargoId, String excavator,
-                BigDecimal[] sums, String excavatorUnit, String cargoCode, String loadingCode) {}
+                BigDecimal[] sums, String excavatorUnit, String cargoCode, String loadingCode, String vehicle) {}
 
     /** Tên chỉ tiêu → vị trí trong mảng cộng (đồng thời là thứ tự cột SELECT). */
-    static final List<String> MEASURES = List.of("trips", "totalM3", "totalTon", "totalTkm", "surveyM3", "surveyTon", "surveyTkm", "fuelCurrentNorm", "fuelBase");
+    static final List<String> MEASURES = List.of("trips", "totalM3", "totalTon", "totalTkm", "surveyM3", "surveyTon", "surveyTkm", "fuelCurrentNorm", "fuelBase",
+            /** Từ bảng phiếu vận tải (theo xe, không theo chuyến): số phiếu = số ca xe; nhiên liệu thực tế đã dùng (lít) */
+            "reports", "fuelUsed");
 
     static final String SQL = """
             SELECT pr.production_date AS day, d.code AS unit, pr.acceptance_product AS product, t.loading_point_id AS loading_id,
                    t.unloading_point_id AS unloading_id, t.excavation_area_id AS area_id, t.cargo_type_id AS cargo_id, ex.code AS excavator, ed.code AS excavator_unit, ct.code AS cargo_code, rp.code AS loading_code,
                    COALESCE(SUM(t.trip_count), 0) AS m0, SUM(pr.total_m3) AS m1, SUM(pr.total_ton) AS m2, SUM(pr.total_tkm) AS m3,
                    SUM(pr.survey_m3) AS m4, SUM(pr.survey_ton) AS m5, SUM(pr.survey_tkm) AS m6,
-                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8
+                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, v.name AS vehicle
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to
@@ -81,7 +85,17 @@ public class SheetDataService {
             LEFT JOIN departments ed ON ed.id = ex.department_id
             LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
             LEFT JOIN receiving_points rp ON rp.id = t.loading_point_id
-            GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code
+            GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code, v.name
+            """;
+
+    /** Số liệu theo PHIẾU vận tải (không theo chuyến): số ca xe + nhiên liệu thực tế đã dùng, theo ngày x xe. */
+    static final String REPORT_SQL = """
+            SELECT tr.report_date AS day, d.code AS unit, v.name AS vehicle, COUNT(*) AS m9, SUM(tr.fuel_used) AS m10
+            FROM transport_reports tr
+            JOIN devices v ON v.id = tr.vehicle_id
+            LEFT JOIN departments d ON d.id = v.department_id
+            WHERE tr.report_date BETWEEN :from AND :to
+            GROUP BY tr.report_date, d.code, v.name
             """;
 
     private static boolean in(List<?> allowed, Object v) {
@@ -107,13 +121,29 @@ public class SheetDataService {
         return hit == want;
     }
 
+    /** Khoá so sánh tên xe: bỏ khoảng trắng, chữ thường; xe Scania "S4821" / "Scan-0929" / "Scan-929" → "scan4821" / "scan929" (bỏ số 0 đầu). */
+    static String vehicleKey(String name) {
+        if (name == null) return "";
+        String k = name.replaceAll("\\s+", "").toLowerCase();
+        var m = java.util.regex.Pattern.compile("^s(?:can)?-?0*(\\d+)$").matcher(k);
+        return m.matches() ? "scan" + m.group(1) : k;
+    }
+
+    /** Xe nằm trong danh sách (theo khoá so sánh tên xe); danh sách trống = qua. */
+    static boolean vehicleOk(List<String> vehicles, String name) {
+        if (vehicles == null || vehicles.isEmpty()) return true;
+        String k = vehicleKey(name);
+        return !k.isEmpty() && vehicles.stream().anyMatch(v -> vehicleKey(v).equals(k));
+    }
+
     /** Dòng có qua bộ lọc không. Giá trị thiếu (null) chỉ qua khi chiều đó không lọc. */
     static boolean matches(Filters f, Line l) {
         if (f == null) return true;
         return in(f.units(), l.unit()) && in(f.classes(), l.cls()) && in(f.products(), l.product()) && in(f.loadingIds(), l.loadingId())
                 && in(f.unloadingIds(), l.unloadingId()) && in(f.areaIds(), l.areaId()) && in(f.cargoIds(), l.cargoId()) && in(f.excavators(), l.excavator())
                 && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode())
-                && codeIn(f.cargoCodes(), l.cargoCode(), true) && codeIn(f.excludeCargoCodes(), l.cargoCode(), false);
+                && codeIn(f.cargoCodes(), l.cargoCode(), true) && codeIn(f.excludeCargoCodes(), l.cargoCode(), false)
+                && vehicleOk(f.vehicles(), l.vehicle());
     }
 
     /** Cộng từng nguồn theo ngày trong tháng. */
@@ -154,8 +184,18 @@ public class SheetDataService {
             String product = rs.getString("product");
             return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), product, ProductionPivotService.classLabel(product),
                     (Long) rs.getObject("loading_id"), (Long) rs.getObject("unloading_id"), (Long) rs.getObject("area_id"), (Long) rs.getObject("cargo_id"),
-                    rs.getString("excavator"), sums, rs.getString("excavator_unit"), rs.getString("cargo_code"), rs.getString("loading_code"));
+                    rs.getString("excavator"), sums, rs.getString("excavator_unit"), rs.getString("cargo_code"), rs.getString("loading_code"), rs.getString("vehicle"));
         });
-        return new Response(aggregate(lines, sources), optionsOf(lines));
+        List<Line> all = new ArrayList<>(lines);
+        if (sources.stream().anyMatch(s -> "reports".equals(s.measure()) || "fuelUsed".equals(s.measure()))) {
+            // chỉ truy vấn bảng phiếu khi có nguồn cần (số ca xe, nhiên liệu thực tế)
+            all.addAll(jdbc.query(REPORT_SQL, params, (rs, i) -> {
+                BigDecimal[] sums = new BigDecimal[MEASURES.size()];
+                sums[MEASURES.indexOf("reports")] = rs.getBigDecimal("m9");
+                sums[MEASURES.indexOf("fuelUsed")] = rs.getBigDecimal("m10");
+                return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), null, null, null, null, null, null, null, sums, null, null, null, rs.getString("vehicle"));
+            }));
+        }
+        return new Response(aggregate(all, sources), optionsOf(lines));
     }
 }

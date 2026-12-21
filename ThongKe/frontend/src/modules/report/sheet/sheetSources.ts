@@ -3,8 +3,9 @@
  * từ kết quả tính sản lượng, bảng điền vào đúng hàng ngày. Ô đã điền tự động vẫn gõ đè tay được (số gõ tay thắng).
  */
 import { evaluator, prepare, type Overrides, type SheetModel } from "./sheetModel";
+import { VT_ROWS, VT_TOTAL_ROW } from "./vtRows";
 
-export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase";
+export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed";
 export const MEASURES: { key: Measure; label: string }[] = [
   { key: "trips", label: "Số chuyến" },
   { key: "totalM3", label: "Tổng m3" },
@@ -15,6 +16,8 @@ export const MEASURES: { key: Measure; label: string }[] = [
   { key: "surveyTkm", label: "TĐ.Tổng Tkm" },
   { key: "fuelCurrentNorm", label: "NLĐM hiện hành" },
   { key: "fuelBase", label: "NL tiêu hao theo ĐM (lít)" },
+  { key: "reports", label: "Số ca xe (số phiếu vận tải)" },
+  { key: "fuelUsed", label: "Nhiên liệu thực tế đã dùng (lít)" },
 ];
 
 /** Danh sách rỗng = không lọc theo chiều đó. */
@@ -37,8 +40,10 @@ export interface SourceFilters {
   cargoCodes: string[];
   /** Loại các chủng loại hàng có MÃ trong danh sách (vd Đất trừ bùn); trống = không loại */
   excludeCargoCodes: string[];
+  /** Xe (TÊN thiết bị, vd "CAT-103") — chỉ các xe này; trống = không lọc */
+  vehicles: string[];
 }
-export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "", cargoCodes: [], excludeCargoCodes: [] };
+export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "", cargoCodes: [], excludeCargoCodes: [], vehicles: [] };
 
 export interface SheetSource {
   id: string;
@@ -50,6 +55,8 @@ export interface SheetSource {
   row?: number;
   /** Có (cùng với row) = hằng số điền sẵn (định mức, hệ số…), không gọi máy chủ; người dùng vẫn gõ đè được */
   value?: number;
+  /** Có (cùng với row) = ô CÔNG THỨC điền sẵn (không gọi máy chủ), vd cung độ = Tkm / m3; không có dấu "=" ở đầu */
+  formula?: string;
 }
 /** Bộ lọc CHUNG cho mọi cột số liệu tự động (như dãy ô lọc phía trên các báo cáo khác); trống = không lọc. */
 export interface GlobalFilters {
@@ -107,7 +114,8 @@ export function cleanSources(v: unknown): SourcesConfig {
         measure: s.measure as Measure,
         ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
         ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes) },
+        ...(typeof s.formula === "string" && s.formula.trim() ? { formula: s.formula.trim() } : {}),
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles) },
       };
     })
     .filter((s): s is SheetSource => s !== null);
@@ -134,6 +142,10 @@ export function boundCells(model: SheetModel, config: SourcesConfig, values: Sou
   const rows = dayRows(model, config.dayCol, year, month);
   const out: Overrides = {};
   for (const s of config.items) {
+    if (s.row != null && s.formula) {
+      out[`${s.row},${s.col}`] = `=${s.formula}`;
+      continue;
+    }
     if (s.row != null && s.value != null) {
       out[`${s.row},${s.col}`] = s.value;
       continue;
@@ -308,7 +320,68 @@ const ntnlTongHop = (): SourcesConfig => {
   return { dayCol: 1, global: NO_GLOBAL, items: [...TONG_HOP_MACHINES.map(([row, unit, code]) => mk(row, unit, [code])), ...TONG_HOP_GROUPS.map(([row, unit, codes]) => mk(row, unit, codes))] };
 };
 
+/**
+ * Biểu QTNL-VTn (quyết toán nhiên liệu từng xe của PXVT n — mẫu "CÁC BÁO CÁO NLTH + Ngthu Vận tải"): mỗi hàng một xe (cột B = tên xe), số CẢ THÁNG:
+ * Số nghiệm thu (cột E–K) = SỐ TRẮC ĐỊA (TĐ.m3 / TĐ.tấn / TĐ.Tkm) của xe, đất và than riêng; Số thống kê (L–R) = số chưa qua trắc địa;
+ * TỔNG (S–Y) = số nghiệm thu; Ca xe (Z) = số phiếu vận tải; NLĐM hiện hành (AC, AD, AG, AJ) = NLĐM hiện hành của hệ thống;
+ * Nhiên liệu sử dụng (AH) = nhiên liệu thực tế ghi trên phiếu vận tải; cung độ, tổng Tkm, so sánh, % là công thức; hàng "Cộng:" cộng các hàng xe.
+ * Xe nào có trong hệ thống mà mẫu không có hàng thì không lên biểu (mẫu cố định hàng) — thêm hàng ở mẫu nếu cần.
+ */
+const L = (col: number): string => {
+  let s = "";
+  for (let x = col; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s;
+  return s;
+};
+const VT_SUM_COLS = [6, 7, 9, 10, 11, 13, 14, 16, 17, 18, 20, 21, 23, 24, 25, 26, 29, 30, 33, 34, 36];
+const nlthQtnl = (vt: string): SourcesConfig => {
+  const unit = `PXVT${vt.slice(2)}`;
+  const items: SheetSource[] = [];
+  const first = VT_ROWS[vt][0][0];
+  const totalRow = VT_TOTAL_ROW[vt];
+  const calc = (row: number, col: number, formula: string) => items.push({ id: `${vt}-${row}-f${col}`, col, row, measure: "trips", filters: NO_FILTERS, formula });
+  // cung độ = Tkm / khối lượng, tổng Tkm = đất + than, TỔNG = số nghiệm thu, so sánh NLSD với NLĐM
+  const derived = (r: number) => {
+    calc(r, 5, `IFERROR(G${r}/F${r},0)`);
+    calc(r, 8, `IFERROR(J${r}/I${r},0)`);
+    calc(r, 11, `G${r}+J${r}`);
+    calc(r, 12, `IFERROR(N${r}/M${r},0)`);
+    calc(r, 15, `IFERROR(Q${r}/P${r},0)`);
+    calc(r, 18, `N${r}+Q${r}`);
+    for (let c = 19; c <= 25; c++) calc(r, c, `${L(c - 14)}${r}`);
+    calc(r, 37, `AH${r}-AJ${r}`);
+    calc(r, 38, `IFERROR(AK${r}/AJ${r}*100,0)`);
+  };
+  for (const [row, name] of VT_ROWS[vt]) {
+    const f: SourceFilters = { ...NO_FILTERS, units: [unit], vehicles: [name] };
+    const mk = (tag: string, col: number, measure: Measure, extra: Partial<SourceFilters> = {}) =>
+      items.push({ id: `${vt}-${row}-${tag}`, col, row, measure, filters: { ...f, ...extra } });
+    mk("dat-m3", 6, "surveyM3", { classes: ["Đất"] });
+    mk("dat-tkm", 7, "surveyTkm", { classes: ["Đất"] });
+    mk("than-t", 9, "surveyTon", { classes: ["Than"] });
+    mk("than-tkm", 10, "surveyTkm", { classes: ["Than"] });
+    mk("tk-dat-m3", 13, "totalM3", { classes: ["Đất"] });
+    mk("tk-dat-tkm", 14, "totalTkm", { classes: ["Đất"] });
+    mk("tk-than-t", 16, "totalTon", { classes: ["Than"] });
+    mk("tk-than-tkm", 17, "totalTkm", { classes: ["Than"] });
+    mk("ca", 26, "reports");
+    mk("nldm", 29, "fuelCurrentNorm");
+    mk("nlsd", 34, "fuelUsed");
+    calc(row, 30, `AC${row}`);
+    calc(row, 33, `AC${row}`);
+    calc(row, 36, `AC${row}`);
+    derived(row);
+  }
+  for (const col of VT_SUM_COLS) calc(totalRow, col, `SUM(${L(col)}${first}:${L(col)}${totalRow - 1})`);
+  derived(totalRow);
+  return { dayCol: 1, global: NO_GLOBAL, items };
+};
+
 export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
+  "NLTH-QTNL-VT1": () => nlthQtnl("VT1"),
+  "NLTH-QTNL-VT4": () => nlthQtnl("VT4"),
+  "NLTH-QTNL-VT5": () => nlthQtnl("VT5"),
+  "NLTH-QTNL-VT6": () => nlthQtnl("VT6"),
+  "NLTH-QTNL-VT9": () => nlthQtnl("VT9"),
   "NTNL-CTR-KT1": ntnlKt1,
   "NTNL-CT-KT3": ntnlKt3,
   "NTNL-CTR-KT2": ntnlKt2,
