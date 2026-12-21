@@ -13,7 +13,7 @@ import { TEMPLATE_06B } from "./statTemplates";
 export type StatEmbed = "khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLieu" | "theKho";
 
 export type StatForm =
-  | { kind: "cross"; label: string; spec: string }
+  | { kind: "cross"; label: string; spec: string; /** Đơn vị xúc chọn sẵn khi mở biểu (mã phòng ban của máy xúc), trống = Tất cả */ unit?: string }
   | { kind: "embed"; label: string; embed: StatEmbed }
   /** số liệu phần Lệnh, đọc qua API Điều phối (dpReports.ts) */
   | { kind: "dp"; label: string; spec: string }

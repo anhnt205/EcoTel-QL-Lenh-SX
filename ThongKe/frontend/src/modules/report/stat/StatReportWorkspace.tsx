@@ -116,7 +116,7 @@ export function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode 
         </div>
       )}
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
-        {form.kind === "cross" ? <CrossFormPaper key={form.spec} specId={form.spec} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
+        {form.kind === "cross" ? <CrossFormPaper key={`${form.spec}|${form.unit ?? ""}`} specId={form.spec} defaultUnit={form.unit} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
       </Suspense>
     </div>
   );

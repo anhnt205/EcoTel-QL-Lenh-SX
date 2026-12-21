@@ -83,12 +83,12 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
 }
 
 /** Một biểu mẫu giấy dựng trên kết quả tính sản lượng (02A, 5a, 6a, 04B): chọn kỳ, đơn vị, ca (và ngày với biểu ngày). */
-export default function CrossFormPaper({ specId }: { specId: string }) {
+export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: string; defaultUnit?: string }) {
   const spec = CROSS_SPECS[specId] ?? KT_SPECS[specId];
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [day, setDay] = useState("");
-  const [unit, setUnit] = useState("");
+  const [unit, setUnit] = useState(defaultUnit);
   const [shift, setShift] = useState("");
   const fixed = useMemo(() => spec.fixedFilters ?? {}, [spec]);
 

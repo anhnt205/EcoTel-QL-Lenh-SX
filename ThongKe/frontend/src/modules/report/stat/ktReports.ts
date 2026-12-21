@@ -123,7 +123,7 @@ export const KT_REPORTS: StatReport[] = [
     content: "Xe gạt, máy xúc CKCĐ: giờ theo công việc, chỉ tiêu, dầu định mức, tiêu thụ, chênh lệch",
     forms: [
       { kind: "embed", label: "Sản lượng Cơ khí cầu đường", embed: "coKhi" },
-      { kind: "cross", label: "Nghiệm thu máy xúc", spec: "KT-B1" },
+      { kind: "cross", label: "Nghiệm thu máy xúc", spec: "KT-B1", unit: "CKCĐ" },
       { kind: "legacy", label: "Biểu nghiệm thu nhiên liệu", codes: ["NTNL-CKCD"] },
     ],
     source: "Nhập liệu Cơ khí cầu đường (giờ theo công việc, dầu định mức) + kết quả tính sản lượng máy xúc (chọn đơn vị CKCĐ) + biểu CKCĐ ở mục Báo cáo.",
