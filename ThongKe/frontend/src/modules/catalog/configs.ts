@@ -184,6 +184,32 @@ export const ttlClhConfig: CatalogConfig = {
   ],
 };
 
+export const clhMau5aConfig: CatalogConfig = {
+  basePath: "/clh-mau-5a-items",
+  title: "CLH mẫu 5a",
+  nounPhrase: "CLH mẫu 5a",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo mã, tên CLH mẫu 5a",
+  fields: [
+    { key: "code", label: "Mã CLH mẫu 5a", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "name", label: "Tên CLH mẫu 5a", required: true, type: "text", width: "min-w-[160px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+export const clhMau4aConfig: CatalogConfig = {
+  basePath: "/clh-mau-4a-items",
+  title: "CLH mẫu 4a",
+  nounPhrase: "CLH mẫu 4a",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo mã, tên CLH mẫu 4a",
+  fields: [
+    { key: "code", label: "Mã CLH mẫu 4a", required: true, type: "text", width: "min-w-[170px]" },
+    { key: "name", label: "Tên CLH mẫu 4a", required: true, type: "text", width: "min-w-[160px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
 // ── Lớp 1 của B1: các danh mục phẳng phục vụ khoá ghép và công thức ────────
 // Xem docs/RA_SOAT_CHUAN_HOA_DANH_MUC.md mục 3.3.
 

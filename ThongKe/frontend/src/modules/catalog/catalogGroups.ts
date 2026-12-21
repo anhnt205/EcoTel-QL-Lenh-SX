@@ -12,6 +12,8 @@ export const CATALOG_GROUP_BY_TITLE: Record<string, { group: string; label?: str
   "Nhóm chủng loại hàng": { group: "Loại hàng" },
   "Sản phẩm nghiệm thu": { group: "Loại hàng" },
   "TTL CLH": { group: "Loại hàng" },
+  "CLH mẫu 5a": { group: "Loại hàng" },
+  "CLH mẫu 4a": { group: "Loại hàng" },
   "Tỷ trọng": { group: "Loại hàng" },
   // Vị trí
   "Nơi nhận tải / Vị trí xuất": { group: "Vị trí" },

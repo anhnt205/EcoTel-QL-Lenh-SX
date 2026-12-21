@@ -56,6 +56,8 @@ const SuffixesPage = lazy(() => import("@/modules/catalog/pages/Suffixes"));
 const MudMarksPage = lazy(() => import("@/modules/catalog/pages/MudMarks"));
 const AcceptanceProductsPage = lazy(() => import("@/modules/catalog/pages/AcceptanceProducts"));
 const TtlClhItemsPage = lazy(() => import("@/modules/catalog/pages/TtlClhItems"));
+const ClhMau5aItemsPage = lazy(() => import("@/modules/catalog/pages/ClhMau5aItems"));
+const ClhMau4aItemsPage = lazy(() => import("@/modules/catalog/pages/ClhMau4aItems"));
 const SeamGroupsPage = lazy(() => import("@/modules/catalog/pages/SeamGroups"));
 const VehicleTypesPage = lazy(() => import("@/modules/catalog/pages/VehicleTypes"));
 const MachineTypesPage = lazy(() => import("@/modules/catalog/pages/MachineTypes"));
@@ -345,6 +347,22 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <TtlClhItemsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.CLH_MAU_5A}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ClhMau5aItemsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.CLH_MAU_4A}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <ClhMau4aItemsPage />
           </Suspense>
         }
       />

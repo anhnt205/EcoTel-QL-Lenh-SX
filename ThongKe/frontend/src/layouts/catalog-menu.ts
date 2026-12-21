@@ -68,6 +68,8 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
     label: "Danh mục khác",
     items: [
       { label: "TTL CLH", to: ROUTES.DANH_MUC.TTL_CLH },
+      { label: "CLH mẫu 5a", to: ROUTES.DANH_MUC.CLH_MAU_5A },
+      { label: "CLH mẫu 4a", to: ROUTES.DANH_MUC.CLH_MAU_4A },
       { label: "Nhóm vỉa", to: ROUTES.DANH_MUC.NHOM_VIA },
       { label: "Hệ số", to: ROUTES.DANH_MUC.HE_SO },
       { label: "Hệ số Than TKE trừ đá / KCS", to: ROUTES.DANH_MUC.HE_SO_THAN },

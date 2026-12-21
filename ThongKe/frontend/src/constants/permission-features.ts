@@ -125,6 +125,8 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
         label: "Danh mục khác",
         items: [
           { resource: "ttl-clh-items", label: "TTL CLH" },
+          { resource: "clh-mau-5a-items", label: "CLH mẫu 5a" },
+          { resource: "clh-mau-4a-items", label: "CLH mẫu 4a" },
           { resource: "seam-groups", label: "Nhóm vỉa" },
           { resource: "coefficients", label: "Hệ số" },
           { resource: "coal-coefficients", label: "Hệ số Than TKE trừ đá / KCS" },

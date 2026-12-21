@@ -49,6 +49,8 @@ export const ROUTES = {
     KY_HIEU_BUN: '/danh-muc/ky-hieu-bun',
     SAN_PHAM_NGHIEM_THU: '/danh-muc/san-pham-nghiem-thu',
     TTL_CLH: '/danh-muc/ttl-clh',
+    CLH_MAU_5A: '/danh-muc/clh-mau-5a',
+    CLH_MAU_4A: '/danh-muc/clh-mau-4a',
     NHOM_VIA: '/danh-muc/nhom-via',
     CHUNG_LOAI_XE: '/danh-muc/chung-loai-xe',
     CHUNG_LOAI_MAY: '/danh-muc/chung-loai-may',
