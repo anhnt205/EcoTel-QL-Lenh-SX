@@ -84,6 +84,8 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Ký hiệu bùn", to: "/danh-muc/ky-hieu-bun", module: "tk-mud-marks" },
       { text: "Sản phẩm nghiệm thu", to: "/danh-muc/san-pham-nghiem-thu", module: "tk-acceptance-products" },
       { text: "TTL CLH", to: "/danh-muc/ttl-clh", module: "tk-ttl-clh" },
+      { text: "CLH mẫu 5a", to: "/danh-muc/clh-mau-5a", module: "tk-clh-mau-5a" },
+      { text: "CLH mẫu 4a", to: "/danh-muc/clh-mau-4a", module: "tk-clh-mau-4a" },
       { text: "Mô hình", to: "/danh-muc/mo-hinh", module: "tk-model-periods" },
       { text: "Tỷ trọng", to: "/danh-muc/ty-trong", module: "tk-density" },
     ],

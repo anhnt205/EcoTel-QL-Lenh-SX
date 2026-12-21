@@ -47,6 +47,17 @@ export const vehicleClassificationKeyOf = (
   area: VehicleOutputArea = "",
 ): string => `${vehicleTypeCode}.${classification}${area ? `.${area}` : ""}`;
 
+/** Khoá cột của danh mục theo Hạng xe: `<mã chủng loại xe>.<mã hạng xe>` (mã chủng loại xe có thể chứa dấu chấm nên tách ở dấu chấm CUỐI). */
+export const vehicleRankKeyOf = (vehicleTypeCode: string, rankCode: string): string => `${vehicleTypeCode}.${rankCode}`;
+
+/** Tách khoá `<xe>.<hạng>` khi phần sau dấu chấm cuối là một mã Hạng xe có trong danh mục; không thì null (cột giữ nguyên khoá). */
+export function parseVehicleRankKey(key: string, rankCodes: string[]): { vehicleTypeCode: string; rankCode: string } | null {
+  const i = key.lastIndexOf(".");
+  if (i <= 0) return null;
+  const rankCode = key.slice(i + 1);
+  return rankCodes.includes(rankCode) ? { vehicleTypeCode: key.slice(0, i), rankCode } : null;
+}
+
 /** Tách khoá cột về {mã xe, phân loại, khu vực}; null nếu cột không theo quy ước. */
 export function parseVehicleOutputKey(
   key: string,
@@ -78,6 +89,8 @@ export interface VehicleOutputVariant {
   title: string;
   /** Phần thứ hai của tiêu đề nhóm cột: "Chủng loại xe + <secondLabel>". */
   secondLabel: string;
+  /** "classification" = DAT / Than (+ khu vực CS/KC); "rank" = Hạng xe (danh mục Hạng xe/máy), khoá `<mã chủng loại xe>.<mã hạng xe>` */
+  secondKind: "classification" | "rank";
   draftKey: string;
   viewKey: string;
 }
@@ -85,13 +98,15 @@ export const VEHICLE_OUTPUT_3305: VehicleOutputVariant = {
   code: "NANG_SUAT_XE",
   title: "Năng suất xe (3305)",
   secondLabel: "Nhóm hạng xe",
+  secondKind: "classification",
   draftKey: "vehicle-output-add",
   viewKey: "view:vehicle-output",
 };
 export const VEHICLE_OUTPUT_966: VehicleOutputVariant = {
   code: "NANG_SUAT_XE_966",
   title: "Năng suất xe (966)",
-  secondLabel: "Phân loại",
+  secondLabel: "Hạng xe",
+  secondKind: "rank",
   draftKey: "vehicle-output-966-add",
   viewKey: "view:vehicle-output-966",
 };

@@ -24,7 +24,9 @@ import {
   VEHICLE_OUTPUT_AREAS,
   VEHICLE_OUTPUT_CLASSIFICATIONS,
   parseVehicleOutputKey,
+  parseVehicleRankKey,
   vehicleClassificationKeyOf,
+  vehicleRankKeyOf,
   type VehicleOutputArea,
   type VehicleOutputClassification,
 } from "./vehicleOutputKeys";
@@ -40,7 +42,8 @@ interface VehicleTypeOption {
 interface ColumnGroup {
   id: number;
   vehicleTypeCode: string;
-  classification: VehicleOutputClassification | "";
+  /** DAT|Than (bản 3305) hoặc mã Hạng xe (bản 966) */
+  classification: string;
   /** Nhóm khu vực của cột: "" = tất cả khu vực (khoá không hậu tố). */
   area: VehicleOutputArea;
   /** Cột đã có nhưng khoá không theo quy ước <xe>.<DAT|Than>[.<CS|KC>] — giữ nguyên khoá, không cho đổi. */
@@ -93,6 +96,10 @@ export function VehicleOutputAddModal({
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
+  /** Bản 966: nhóm cột = Chủng loại xe + Hạng xe (khoá `<xe>.<hạng>`, không khu vực); bản 3305: Chủng loại xe + DAT/Than (+ khu vực). */
+  const isRank = variant.secondKind === "rank";
+  const groupKeyOf = (g: { vehicleTypeCode: string; classification: string; area: VehicleOutputArea }) =>
+    isRank ? vehicleRankKeyOf(g.vehicleTypeCode, g.classification) : vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area);
   const [year, setYear] = useState(currentYear);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [distances, setDistances] = useState<string[]>([]);
@@ -118,7 +125,9 @@ export function VehicleOutputAddModal({
     const rows = [...g.rows].sort((a, b) => a.sortOrder - b.sortOrder);
     const cols = [...g.cols].sort((a, b) => a.sortOrder - b.sortOrder);
     const gs: ColumnGroup[] = cols.map((c) => {
-      const p = parseVehicleOutputKey(c.key);
+      const p = isRank
+        ? (() => { const r = parseVehicleRankKey(c.key, rankCodes); return r ? { vehicleTypeCode: r.vehicleTypeCode, classification: r.rankCode, area: "" as VehicleOutputArea } : null; })()
+        : parseVehicleOutputKey(c.key);
       return p
         ? { id: nextId(), vehicleTypeCode: p.vehicleTypeCode, classification: p.classification, area: p.area }
         : { id: nextId(), vehicleTypeCode: "", classification: "", area: "", rawKey: c.key };
@@ -166,6 +175,17 @@ export function VehicleOutputAddModal({
     },
     enabled: open,
   });
+
+  // Danh mục Hạng xe/máy (A, B, C, C1…): giá trị của cột thứ hai ở bản 966
+  const { data: ranks = [] } = useQuery({
+    queryKey: ["vehicle-ranks-options"],
+    queryFn: async () => {
+      const res = await api.get("/vehicle-ranks", { params: { size: 500 } });
+      return (res.data?.data?.content ?? res.data?.data ?? []) as { id: number; code: string }[];
+    },
+    enabled: open && isRank,
+  });
+  const rankCodes = ranks.map((r) => r.code);
 
   const { data: versions = [] } = useQuery({
     queryKey: ["matrix-versions", variant.code],
@@ -226,7 +246,7 @@ export function VehicleOutputAddModal({
     const seen = new Set<string>();
     return groups.map((g) => {
       const done = !!g.rawKey || (!!g.vehicleTypeCode && !!g.classification);
-      let k = done ? `k:${g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area)}` : `n:${g.id}`;
+      let k = done ? `k:${g.rawKey ?? groupKeyOf(g)}` : `n:${g.id}`;
       if (seen.has(k)) k = `${k}#${g.id}`; // nhóm trùng nhau (đang báo lỗi) vẫn có khoá riêng
       seen.add(k);
       return k;
@@ -237,7 +257,7 @@ export function VehicleOutputAddModal({
       groups.map((g, i) => ({
         key: groupColKeys[i],
         label: g.rawKey || (g.vehicleTypeCode && g.classification)
-          ? (g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area))
+          ? (g.rawKey ?? groupKeyOf(g))
           : `Cột ${i + 1}`,
       })),
     [groups, groupColKeys],
@@ -274,7 +294,7 @@ export function VehicleOutputAddModal({
     const out: RowErrors[] = [];
     const complete = groups.map((g) => !!g.rawKey || (!!g.vehicleTypeCode && !!g.classification));
     const keys = groups.map((g, i) =>
-      complete[i] ? (g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area)) : null,
+      complete[i] ? (g.rawKey ?? groupKeyOf(g)) : null,
     );
     groups.forEach((g, gi) => {
       const p: RowProblem[] = [];
@@ -389,7 +409,7 @@ export function VehicleOutputAddModal({
 
   /** Khoá cột của một nhóm — dùng chung cho kiểm tra, tạo cột và ghi ô. */
   const groupKey = (g: ColumnGroup) =>
-    g.rawKey ?? vehicleClassificationKeyOf(g.vehicleTypeCode, g.classification as VehicleOutputClassification, g.area);
+    g.rawKey ?? groupKeyOf(g);
 
   /**
    * Sao chép NGANG (2026-12-10): chép toàn bộ giá trị các cột của MỘT dòng Cung độ sang các dòng Cung độ khác ("3", "3-5", "2,4,7").
@@ -448,6 +468,15 @@ export function VehicleOutputAddModal({
   /** Tiêu đề cột trong bảng nguồn → khoá cột: "<xe> <DAT|Than|Đất> [CS|KC]" (cách nhau bằng dấu chấm/cách/gạch dưới); xe phải có trong danh mục. */
   const quickColKey = (raw: string): string | null => {
     const toks = raw.trim().split(/[.\s_/,]+/).filter(Boolean);
+    if (isRank) {
+      // bản 966: "<chủng loại xe> <hạng xe>", hạng xe phải có trong danh mục Hạng xe/máy
+      const rk = toks.length > 1 ? rankCodes.find((c) => normText(c) === normText(toks[toks.length - 1])) : undefined;
+      if (!rk) return null;
+      toks.pop();
+      const cs = [".", "", "-", " "].map((s) => normText(toks.join(s)));
+      const v = vehicleTypes.find((x) => cs.includes(normText(x.code)) || cs.includes(normText(x.name)));
+      return v ? vehicleRankKeyOf(v.code, rk) : null;
+    }
     let area: VehicleOutputArea = "";
     if (toks.length > 1 && /^(cs|kc)$/i.test(toks[toks.length - 1])) area = toks.pop()!.toUpperCase() as VehicleOutputArea;
     const cls = toks.length > 1 ? normText(toks[toks.length - 1]) : "";
@@ -460,6 +489,7 @@ export function VehicleOutputAddModal({
   };
   /** Phần "chủng loại xe" của tiêu đề cột chưa có trong danh mục Chủng loại xe (để tạo ngay trong cửa sổ nhập thông minh); chỉ khi đã nhận ra Phân loại (Đất/Than). */
   const missingColParts = (raw: string): { path: string; label: string; value: string }[] => {
+    if (isRank) return [];
     const toks = raw.trim().split(/[.\s_/,]+/).filter(Boolean);
     if (toks.length > 1 && /^(cs|kc)$/i.test(toks[toks.length - 1])) toks.pop();
     const cls = toks.length > 1 ? normText(toks[toks.length - 1]) : "";
@@ -709,6 +739,7 @@ export function VehicleOutputAddModal({
               </div>
             )}
 
+            {!isRank && (
             <div className="form-group" style={{ width: 240 }}>
               <label>Khu vực xúc</label>
               <select className="field" value={areaOfAll} onChange={(e) => applyAreaToAll(e.target.value as VehicleOutputArea)}>
@@ -725,6 +756,7 @@ export function VehicleOutputAddModal({
                 ))}
               </select>
             </div>
+            )}
 
             <div className="form-group" style={{ minWidth: 320, flex: 1 }}>
               <label>Cung độ (km) *</label>
@@ -842,7 +874,9 @@ export function VehicleOutputAddModal({
                               {/* Chỉ hai giá trị: công thức AD5 tự suy DAT/Than
                                   từ Sản phẩm nghiệm thu, không có danh mục
                                   "Phân loại" ở đây (QĐ-10). */}
-                              {VEHICLE_OUTPUT_CLASSIFICATIONS.map((c) => (
+                              {isRank
+                                ? ranks.map((r) => <option key={r.id} value={r.code}>{r.code}</option>)
+                                : VEHICLE_OUTPUT_CLASSIFICATIONS.map((c) => (
                                 <option key={c.value} value={c.value} title={c.label}>
                                   {c.value}
                                 </option>

@@ -38,6 +38,8 @@ const MODULES = [
   m("tk-mud-marks", "Ký hiệu bùn", "Danh mục › Loại hàng", ADM_DISP, ["mud-marks"]),
   m("tk-acceptance-products", "Sản phẩm nghiệm thu", "Danh mục › Loại hàng", ADM_DISP, ["acceptance-products"]),
   m("tk-ttl-clh", "TTL CLH", "Danh mục › Loại hàng", ADM_DISP, ["ttl-clh-items"]),
+  m("tk-clh-mau-5a", "CLH mẫu 5a", "Danh mục › Loại hàng", ADM_DISP, ["clh-mau-5a-items"]),
+  m("tk-clh-mau-4a", "CLH mẫu 4a", "Danh mục › Loại hàng", ADM_DISP, ["clh-mau-4a-items"]),
   m("tk-model-periods", "Mô hình", "Danh mục › Loại hàng", ADM_DISP, ["model-periods"]),
   m("tk-density", "Tỷ trọng", "Danh mục › Loại hàng", ADM_DISP, ["density-parameters"]),
 
@@ -145,7 +147,7 @@ const TK_RESOURCES = [
   "reconciliation", "acceptance-products", "cargo-categories", "classifications", "suffixes", "mud-marks", "coefficients",
   "density-parameters", "device-production-attributes", "excavation-areas", "matrix-catalogs",
   "model-periods", "pickup-points", "drilling-points", "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho", "entry-nhien-lieu", "production", "receiving-points", "report-periods",
-  "seam-groups", "warehouse-export-groups", "warehouse-import-groups", "import-floors", "survey-standards", "ttl-clh-items", "unloading-points",
+  "seam-groups", "warehouse-export-groups", "warehouse-import-groups", "import-floors", "survey-standards", "ttl-clh-items", "clh-mau-5a-items", "clh-mau-4a-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
