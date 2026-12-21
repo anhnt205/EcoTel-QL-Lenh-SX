@@ -46,7 +46,9 @@ public class SheetDataService {
                           /** Loại các chủng loại hàng có MÃ nằm trong danh sách (vd Đất trừ bùn); trống = không loại */
                           List<String> excludeCargoCodes,
                           /** Xe (TÊN thiết bị, vd "CAT-103"; xe Scania "S4821" = "Scan-4821") — không phân biệt hoa thường, bỏ khoảng trắng; trống = không lọc */
-                          List<String> vehicles) {}
+                          List<String> vehicles,
+                          /** Chuyến ngày mưa: "yes" = chỉ chuyến đánh dấu ngày mưa, "no" = chỉ chuyến không mưa; trống = không lọc */
+                          String rainy) {}
 
     public record Source(String id, String measure, Filters filters) {}
 
@@ -60,7 +62,7 @@ public class SheetDataService {
 
     /** Một dòng đã gộp theo ngày × chiều lọc. */
     record Line(LocalDate date, String unit, String product, String cls, Long loadingId, Long unloadingId, Long areaId, Long cargoId, String excavator,
-                BigDecimal[] sums, String excavatorUnit, String cargoCode, String loadingCode, String vehicle) {}
+                BigDecimal[] sums, String excavatorUnit, String cargoCode, String loadingCode, String vehicle, Boolean rainyDay) {}
 
     /** Tên chỉ tiêu → vị trí trong mảng cộng (đồng thời là thứ tự cột SELECT). */
     static final List<String> MEASURES = List.of("trips", "totalM3", "totalTon", "totalTkm", "surveyM3", "surveyTon", "surveyTkm", "fuelCurrentNorm", "fuelBase",
@@ -72,7 +74,7 @@ public class SheetDataService {
                    t.unloading_point_id AS unloading_id, t.excavation_area_id AS area_id, t.cargo_type_id AS cargo_id, ex.code AS excavator, ed.code AS excavator_unit, ct.code AS cargo_code, rp.code AS loading_code,
                    COALESCE(SUM(t.trip_count), 0) AS m0, SUM(pr.total_m3) AS m1, SUM(pr.total_ton) AS m2, SUM(pr.total_tkm) AS m3,
                    SUM(pr.survey_m3) AS m4, SUM(pr.survey_ton) AS m5, SUM(pr.survey_tkm) AS m6,
-                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, v.name AS vehicle
+                   SUM(pr.fuel_current_norm) AS m7, SUM(pr.fuel_base_consumption) AS m8, NULL::numeric AS m9, NULL::numeric AS m10, v.name AS vehicle, t.rainy_day AS rainy
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to
@@ -85,7 +87,7 @@ public class SheetDataService {
             LEFT JOIN departments ed ON ed.id = ex.department_id
             LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
             LEFT JOIN receiving_points rp ON rp.id = t.loading_point_id
-            GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code, v.name
+            GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code, v.name, t.rainy_day
             """;
 
     /** Số liệu theo PHIẾU vận tải (không theo chuyến): số ca xe + nhiên liệu thực tế đã dùng, theo ngày x xe. */
@@ -129,6 +131,13 @@ public class SheetDataService {
         return m.matches() ? "scan" + m.group(1) : k;
     }
 
+    /** Lọc chuyến ngày mưa: "yes" chỉ chuyến mưa, "no" chỉ chuyến không mưa (chưa đánh dấu = không mưa), trống = qua. */
+    static boolean rainyOk(String rainy, Boolean rainyDay) {
+        if (rainy == null || rainy.isBlank()) return true;
+        boolean r = Boolean.TRUE.equals(rainyDay);
+        return "yes".equalsIgnoreCase(rainy.trim()) ? r : !r;
+    }
+
     /** Xe nằm trong danh sách (theo khoá so sánh tên xe); danh sách trống = qua. */
     static boolean vehicleOk(List<String> vehicles, String name) {
         if (vehicles == null || vehicles.isEmpty()) return true;
@@ -143,7 +152,8 @@ public class SheetDataService {
                 && in(f.unloadingIds(), l.unloadingId()) && in(f.areaIds(), l.areaId()) && in(f.cargoIds(), l.cargoId()) && in(f.excavators(), l.excavator())
                 && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode())
                 && codeIn(f.cargoCodes(), l.cargoCode(), true) && codeIn(f.excludeCargoCodes(), l.cargoCode(), false)
-                && vehicleOk(f.vehicles(), l.vehicle());
+                && vehicleOk(f.vehicles(), l.vehicle())
+                && rainyOk(f.rainy(), l.rainyDay());
     }
 
     /** Cộng từng nguồn theo ngày trong tháng. */
@@ -184,7 +194,7 @@ public class SheetDataService {
             String product = rs.getString("product");
             return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), product, ProductionPivotService.classLabel(product),
                     (Long) rs.getObject("loading_id"), (Long) rs.getObject("unloading_id"), (Long) rs.getObject("area_id"), (Long) rs.getObject("cargo_id"),
-                    rs.getString("excavator"), sums, rs.getString("excavator_unit"), rs.getString("cargo_code"), rs.getString("loading_code"), rs.getString("vehicle"));
+                    rs.getString("excavator"), sums, rs.getString("excavator_unit"), rs.getString("cargo_code"), rs.getString("loading_code"), rs.getString("vehicle"), (Boolean) rs.getObject("rainy"));
         });
         List<Line> all = new ArrayList<>(lines);
         if (sources.stream().anyMatch(s -> "reports".equals(s.measure()) || "fuelUsed".equals(s.measure()))) {
@@ -193,7 +203,7 @@ public class SheetDataService {
                 BigDecimal[] sums = new BigDecimal[MEASURES.size()];
                 sums[MEASURES.indexOf("reports")] = rs.getBigDecimal("m9");
                 sums[MEASURES.indexOf("fuelUsed")] = rs.getBigDecimal("m10");
-                return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), null, null, null, null, null, null, null, sums, null, null, null, rs.getString("vehicle"));
+                return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), null, null, null, null, null, null, null, sums, null, null, null, rs.getString("vehicle"), null);
             }));
         }
         return new Response(aggregate(all, sources), optionsOf(lines));

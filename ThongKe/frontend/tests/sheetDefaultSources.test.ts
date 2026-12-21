@@ -39,7 +39,7 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
   });
 
   it("mẫu khác không có nguồn khai sẵn; cấu hình đã lưu đọc lại đủ trường mới", () => {
-    expect(defaultSourcesFor("NLTH-HS-NGAY-MUA")).toBe(EMPTY_SOURCES); // QTNL-VTn nay đã có nguồn khai sẵn (nlthQtnl.test.ts)
+    expect(defaultSourcesFor("NLTH-THNL-NGTHU")).toBe(EMPTY_SOURCES); // QTNL-VTn, Chênh lệch TĐ, HS ngày mưa nay đã có nguồn khai sẵn
     const back = cleanSources(JSON.parse(JSON.stringify(defaultSourcesFor("KSX-P-A"))));
     expect(back.items[0].filters.loadingContains).toBe(".PA");
     const old = cleanSources({ dayCol: 1, items: [{ id: "a", col: 2, measure: "totalM3", filters: { units: ["X"] } }] });

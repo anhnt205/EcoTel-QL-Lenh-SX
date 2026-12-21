@@ -42,8 +42,10 @@ export interface SourceFilters {
   excludeCargoCodes: string[];
   /** Xe (TÊN thiết bị, vd "CAT-103") — chỉ các xe này; trống = không lọc */
   vehicles: string[];
+  /** Chuyến ngày mưa: "yes" = chỉ chuyến đánh dấu ngày mưa, "no" = chỉ chuyến không mưa; trống = không lọc */
+  rainy: string;
 }
-export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "", cargoCodes: [], excludeCargoCodes: [], vehicles: [] };
+export const NO_FILTERS: SourceFilters = { units: [], classes: [], products: [], loadingIds: [], unloadingIds: [], areaIds: [], cargoIds: [], excavators: [], excavatorUnits: [], cargoSuffix: "", loadingContains: "", cargoCodes: [], excludeCargoCodes: [], vehicles: [], rainy: "" };
 
 export interface SheetSource {
   id: string;
@@ -115,7 +117,7 @@ export function cleanSources(v: unknown): SourcesConfig {
         ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
         ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
         ...(typeof s.formula === "string" && s.formula.trim() ? { formula: s.formula.trim() } : {}),
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles) },
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
       };
     })
     .filter((s): s is SheetSource => s !== null);
@@ -376,7 +378,56 @@ const nlthQtnl = (vt: string): SourcesConfig => {
   return { dayCol: 1, global: NO_GLOBAL, items };
 };
 
+/** Các PXVT theo thứ tự hàng của hai biểu tổng hợp theo đơn vị (VT1, VT3, VT4, VT5, VT6, VT7, VT9). */
+const VT_UNITS = ["PXVT1", "PXVT3", "PXVT4", "PXVT5", "PXVT6", "PXVT7", "PXVT9"];
+
+/**
+ * Báo cáo chênh lệch sản lượng THAN ĐẤT giữa số thống kê và số nghiệm thu (trắc địa) theo từng PXVT (hàng 13–19, hàng 23 = Cộng):
+ * C = Tkm thống kê (chưa trắc địa), D = Tkm nghiệm thu (TĐ.Tkm), E = D − C, F = E ÷ D.
+ */
+const chenhLechTdia = (): SourcesConfig => {
+  const items: SheetSource[] = [];
+  const calc = (row: number, col: number, formula: string) => items.push({ id: `cl-${row}-f${col}`, col, row, measure: "trips", filters: NO_FILTERS, formula });
+  VT_UNITS.forEach((unit, i) => {
+    const row = 13 + i;
+    items.push({ id: `cl-${row}-tk`, col: 3, row, measure: "totalTkm", filters: { ...NO_FILTERS, units: [unit] } });
+    items.push({ id: `cl-${row}-nt`, col: 4, row, measure: "surveyTkm", filters: { ...NO_FILTERS, units: [unit] } });
+    calc(row, 5, `D${row}-C${row}`);
+    calc(row, 6, `IFERROR(E${row}/D${row},0)`);
+  });
+  calc(23, 3, "SUM(C13:C19)");
+  calc(23, 4, "SUM(D13:D19)");
+  calc(23, 5, "D23-C23");
+  calc(23, 6, "IFERROR(E23/D23,0)");
+  return { dayCol: 1, global: NO_GLOBAL, items };
+};
+
+/**
+ * Báo cáo xác nhận hệ số ngày mưa theo PXVT (hàng 14–20, hàng 24 = Cộng): D / E = Tkm thống kê chuyến ngày mưa / không mưa (chưa trắc địa),
+ * F = D + E (nguyên thủy), H / I = TĐ.Tkm chuyến không mưa / mưa, G = H + I (sản lượng thực hiện). Chuyến ngày mưa = chuyến được đánh dấu «Ngày mưa»
+ * khi nhập liệu. Số ca mưa, tỷ lệ, hệ số k, dầu bổ sung do phòng điền.
+ */
+const hsNgayMua = (): SourcesConfig => {
+  const items: SheetSource[] = [];
+  const calc = (row: number, col: number, formula: string) => items.push({ id: `hm-${row}-f${col}`, col, row, measure: "trips", filters: NO_FILTERS, formula });
+  VT_UNITS.forEach((unit, i) => {
+    const row = 14 + i;
+    const mk = (tag: string, col: number, measure: Measure, rainy: string) =>
+      items.push({ id: `hm-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, units: [unit], rainy } });
+    mk("tk-mua", 4, "totalTkm", "yes");
+    mk("tk-khong", 5, "totalTkm", "no");
+    mk("td-khong", 8, "surveyTkm", "no");
+    mk("td-mua", 9, "surveyTkm", "yes");
+    calc(row, 6, `D${row}+E${row}`);
+    calc(row, 7, `H${row}+I${row}`);
+  });
+  for (const col of [4, 5, 6, 7, 8, 9]) calc(24, col, `SUM(${L(col)}14:${L(col)}20)`);
+  return { dayCol: 1, global: NO_GLOBAL, items };
+};
+
 export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
+  "NLTH-CHENH-LECH-TDIA": chenhLechTdia,
+  "NLTH-HS-NGAY-MUA": hsNgayMua,
   "NLTH-QTNL-VT1": () => nlthQtnl("VT1"),
   "NLTH-QTNL-VT4": () => nlthQtnl("VT4"),
   "NLTH-QTNL-VT5": () => nlthQtnl("VT5"),

@@ -5,6 +5,8 @@ import { evaluator, prepare, type SheetModel } from "../src/modules/report/sheet
 import { boundCells, cleanSources, defaultSourcesFor } from "../src/modules/report/sheet/sheetSources";
 import { VT_ROWS, VT_TOTAL_ROW } from "../src/modules/report/sheet/vtRows";
 
+const EMPTY_MODEL: SheetModel = { rows: 30, cols: 60, dataStart: 10, widths: [], heights: {}, hiddenCols: [], hiddenRows: [], merges: [], styles: [], cells: [] };
+
 describe("biểu QTNL-VTn: số trắc địa theo từng xe", () => {
   it("mỗi hàng xe khai đất / than theo SỐ TRẮC ĐỊA, ca xe, NLĐM hiện hành, nhiên liệu thực tế; lọc đúng PXVT và tên xe", () => {
     const cfg = defaultSourcesFor("NLTH-QTNL-VT1");
@@ -60,5 +62,31 @@ describe("biểu QTNL-VTn: số trắc địa theo từng xe", () => {
     expect(back.items).toHaveLength(cfg.items.length);
     expect(back.items.find((s) => s.id === "VT9-10-dat-m3")?.filters.vehicles).toEqual(["HD-144"]);
     expect(back.items.some((s) => s.formula === "IFERROR(G10/F10,0)")).toBe(true);
+  });
+});
+
+describe("Chênh lệch TĐ và HS ngày mưa theo PXVT", () => {
+  it("chênh lệch: Tkm thống kê (cột C) và nghiệm thu (cột D) theo từng PXVT, E = D − C, hàng Cộng", () => {
+    const cfg = defaultSourcesFor("NLTH-CHENH-LECH-TDIA");
+    const tk = cfg.items.find((s) => s.id === "cl-13-tk")!;
+    expect(tk).toMatchObject({ col: 3, row: 13, measure: "totalTkm" });
+    expect(tk.filters.units).toEqual(["PXVT1"]);
+    expect(cfg.items.find((s) => s.id === "cl-19-nt")).toMatchObject({ col: 4, row: 19, measure: "surveyTkm" });
+    expect(cfg.items.find((s) => s.id === "cl-19-nt")!.filters.units).toEqual(["PXVT9"]);
+    const o = boundCells(EMPTY_MODEL, cfg, { "cl-13-tk": { "1": 1000 }, "cl-13-nt": { "1": 900 } }, 2026, 11);
+    expect(o["13,3"]).toBe(1000);
+    expect(o["13,5"]).toBe("=D13-C13");
+    expect(o["23,3"]).toBe("=SUM(C13:C19)");
+  });
+
+  it("HS ngày mưa: Tkm chuyến mưa / không mưa tách bằng bộ lọc ngày mưa, nguyên thủy = mưa + không mưa", () => {
+    const cfg = defaultSourcesFor("NLTH-HS-NGAY-MUA");
+    expect(cfg.items.find((s) => s.id === "hm-14-tk-mua")!.filters).toMatchObject({ units: ["PXVT1"], rainy: "yes" });
+    expect(cfg.items.find((s) => s.id === "hm-14-td-khong")!.filters.rainy).toBe("no");
+    expect(cfg.items.find((s) => s.id === "hm-20-tk-khong")!.filters.units).toEqual(["PXVT9"]);
+    const o = boundCells(EMPTY_MODEL, cfg, {}, 2026, 11);
+    expect(o["14,6"]).toBe("=D14+E14");
+    expect(o["24,4"]).toBe("=SUM(D14:D20)");
+    expect(cleanSources(JSON.parse(JSON.stringify(cfg))).items.find((s) => s.id === "hm-14-tk-mua")!.filters.rainy).toBe("yes");
   });
 });
