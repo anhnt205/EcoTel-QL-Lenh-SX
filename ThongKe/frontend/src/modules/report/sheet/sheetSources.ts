@@ -2,7 +2,7 @@
  * Nguồn số liệu tự động cho báo cáo dạng bảng tính (2026-12-12): người dùng khai "cột X của bảng lấy chỉ tiêu Y, lọc theo …", máy chủ cộng theo NGÀY
  * từ kết quả tính sản lượng, bảng điền vào đúng hàng ngày. Ô đã điền tự động vẫn gõ đè tay được (số gõ tay thắng).
  */
-import { evaluator, prepare, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, prepare, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { VT_ROWS, VT_TOTAL_ROW } from "./vtRows";
 
 export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed" | "fuelExcavator";
@@ -197,19 +197,29 @@ export function boundCells(model: SheetModel, config: SourcesConfig, values: Sou
   return out;
 }
 
-/** Tên cột lấy từ các hàng đầu bảng (kể cả ô gộp): tối đa 3 dòng chữ khác nhau, từ trên xuống. */
+/**
+ * Tên cột lấy từ các hàng đầu bảng (kể cả ô gộp): tối đa 3 dòng chữ khác nhau, từ trên xuống.
+ * 2026-12-22 (PA: "biểu diễn dễ hiểu hơn"; "Đất đá bốc xúc toàn công ty là tên báo cáo đó"): chỉ đọc các dòng đầu BẢNG (bỏ dòng tên công ty / đơn vị
+ * phía trên), và bỏ ô tiêu đề gộp rộng gần nửa bảng trở lên — đó là tên báo cáo, không phải tên nhóm cột.
+ */
 export function headerLabel(model: SheetModel, col: number): string {
   const p = prepare(model);
+  const box = tableBox(model);
+  const top = box?.top ?? 1;
+  const wide = (c1: number, c2: number) => !!box && c2 - c1 + 1 >= Math.max(4, (box.right - box.left + 1) * 0.4);
   const textOf = (r: number): string => {
     let rec = p.tpl.get(r * 4096 + col);
     if (!rec || rec[3] !== "t") {
       const m = model.merges.find(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && col >= c1 && col <= c2);
-      rec = m ? p.tpl.get(m[0] * 4096 + m[1]) : undefined;
+      rec = m && !wide(m[1], m[3]) ? p.tpl.get(m[0] * 4096 + m[1]) : undefined;
+    } else {
+      const own = model.merges.find(([r1, c1]) => r1 === r && c1 === col);
+      if (own && wide(own[1], own[3])) rec = undefined;
     }
     return rec && rec[3] === "t" ? String(rec[4]).replace(/\s+/g, " ").trim() : "";
   };
   const seen: string[] = [];
-  for (let r = 1; r < model.dataStart; r++) {
+  for (let r = top; r < model.dataStart; r++) {
     const t = textOf(r);
     if (t && !seen.includes(t)) seen.push(t);
   }

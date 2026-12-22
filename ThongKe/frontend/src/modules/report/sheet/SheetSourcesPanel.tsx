@@ -89,6 +89,9 @@ export default function SheetSourcesPanel({
     { id: "cargoContains", label: "Chủng loại hàng có chữ", kind: "text", hint: "Chỉ lấy chủng loại hàng có MÃ chứa chữ này ở bất kỳ đâu (vd CN: Nomin.CN, B.TRON.CN.PA…)", placeholder: "CN", get: (f) => f.cargoContains ?? "", set: (v) => ({ cargoContains: v }) },
   ];
   const active = (s: SheetSource, d: FilterDef) => (d.kind === "text" ? d.get(s.filters) !== "" : d.get(s.filters).length > 0) || (added[s.id] ?? []).includes(d.id);
+  /** Các giá trị đang chọn, ghi bằng chữ (thay cho chỉ "1/5"): "Dat_SX", "CTKT1, CTKT3"…; không chọn = Tất cả */
+  const chosenText = (opts: { value: string | number; label: string }[], sel: (string | number)[]) =>
+    sel.length === 0 ? "Tất cả" : sel.map((v) => opts.find((o) => o.value === v)?.label ?? String(v)).join(", ");
   const labelOf = (s: SheetSource) => columns.find((x) => x.c === s.col)?.label ?? `Cột ${s.col}`;
 
   return (
@@ -144,7 +147,14 @@ export default function SheetSourcesPanel({
                 {shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
                 {shown.map((d) => (
                   <div key={d.id} className="flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs" data-testid="source-filter">
-                    <span className="flex-1 truncate" title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
+                    <span className="min-w-0 flex-1" title={d.kind === "text" ? d.hint : d.label}>
+                      <span className="block truncate text-slate-500">{d.label}</span>
+                      {d.kind === "list" && (
+                        <span className="block truncate font-semibold text-slate-800" data-testid="source-filter-values">
+                          {chosenText(d.options, d.get(s.filters))}
+                        </span>
+                      )}
+                    </span>
                     {d.kind === "list" ? (
                       <Pick title={d.label} compact options={d.options} selected={d.get(s.filters)} onChange={(v) => setFilter(s.id, d.set(v as never[]))} />
                     ) : (

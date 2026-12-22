@@ -175,27 +175,3 @@ export function remapSources(cfg: SourcesConfig, map: (c: number) => number | nu
   return { ...cfg, items, dayCol: map(cfg.dayCol) ?? cfg.dayCol };
 }
 
-/**
- * Tiêu đề cột lấy TÊN ĐƠN VỊ trong danh mục (2026-12-22, PA: "hiện tên đơn vị như trong danh mục"): ô "hàng,cột" của mẫu → mã đơn vị. Danh mục
- * chưa tải được hoặc không có mã thì giữ chữ của mẫu.
- */
-export const UNIT_HEADERS: Record<string, Record<string, string>> = {
-  "KSX-P-A": {
-    "6,2": "CTKT1", "6,3": "CTKT2", "6,4": "CTKT3", // Đất SX
-    "6,7": "CTKT1", "6,8": "CTKT2", "6,9": "CTKT3", // Đất CN
-    "6,26": "CTKT1", "6,27": "CTKT2", "6,28": "CTKT3", // Than SX (tiêu đề hàng 6, cùng hàng tiêu đề đất)
-  },
-};
-
-export function withUnitNames(model: SheetModel, heads: Record<string, string>, units: { code?: string | null; name?: string | null }[]): SheetModel {
-  const name = new Map(units.filter((u) => u.code && u.name?.trim()).map((u) => [String(u.code).trim().toUpperCase(), String(u.name).replace(/\s+/g, " ").trim()]));
-  let changed = false;
-  const cells = model.cells.map((x): CellRec => {
-    const code = heads[`${x[0]},${x[1]}`];
-    const n = code ? name.get(code.toUpperCase()) : undefined;
-    if (!n) return x;
-    changed = true;
-    return [x[0], x[1], x[2], "t", n];
-  });
-  return changed ? { ...model, cells } : model;
-}

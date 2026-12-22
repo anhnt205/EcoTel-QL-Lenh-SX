@@ -113,9 +113,7 @@ public class ReportDocumentService {
     /** defaultLoadingIds: các Nơi nhận tải được coi là mặc định (tên "Băng tải") khi người dùng chưa chọn; defaultUnloadingIds: Nơi dỡ tải tên
      * "Băng tải" — mặc định của biểu 01 (2026-12-22). */
     public record SourceOptions(List<SourceOption> cargoTypes, List<SourceOption> loadingPoints, List<SourceOption> unloadingPoints,
-                                List<SourceOption> excavationAreas, String defaultCargoCode, List<Long> defaultLoadingIds, List<Long> defaultUnloadingIds,
-                                /** Danh mục đơn vị (mã, tên) — tiêu đề cột theo tên đơn vị của báo cáo bảng tính (PA, 2026-12-22) */
-                                List<SourceOption> departments) {}
+                                List<SourceOption> excavationAreas, String defaultCargoCode, List<Long> defaultLoadingIds, List<Long> defaultUnloadingIds) {}
 
     @Transactional(readOnly = true)
     public SourceOptions sourceOptions() {
@@ -129,8 +127,7 @@ public class ReportDocumentService {
                 loading,
                 unloading,
                 jdbc.query("SELECT id, code, name FROM excavation_areas ORDER BY lower(name), id", map),
-                CARGO_CODE, defaultLoading, defaultUnloading,
-                jdbc.query("SELECT id, code, name FROM departments ORDER BY code, id", map));
+                CARGO_CODE, defaultLoading, defaultUnloading);
     }
 
     /** Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. */

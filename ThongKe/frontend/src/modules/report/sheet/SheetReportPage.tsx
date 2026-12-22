@@ -10,7 +10,7 @@ import AddPicker from "../conveyor/AddPicker";
 import { Section } from "../conveyor/ConveyorForm";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
-import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, UNIT_HEADERS, withUnitNames, type ColumnGroups } from "./sheetColumns";
+import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
 import SheetColumnsPanel from "./SheetColumnsPanel";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
@@ -79,9 +79,7 @@ export default function SheetReportPage({
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
   const flex = FLEX_COLUMNS[code];
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const unitHeads = UNIT_HEADERS[code];
-  const departments = sourceOpts.data?.departments;
-  const base = useMemo(() => (model.data && unitHeads && departments ? withUnitNames(model.data, unitHeads, departments) : model.data), [model.data, unitHeads, departments]);
+  const base = model.data;
   const groupsFor = (cfg: SourcesConfig): ColumnGroups => (base && flex ? resolveGroups(base, flex, cfg.columns) : {});
   const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
   const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps

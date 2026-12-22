@@ -76,8 +76,6 @@ export interface SourceOptions {
   defaultLoadingIds: number[];
   /** Nơi dỡ tải tên "Băng tải" — mặc định của biểu 01 (2026-12-22) */
   defaultUnloadingIds?: number[];
-  /** Danh mục đơn vị (mã, tên) */
-  departments?: SourceOption[];
 }
 
 export interface VersionDetail extends VersionMeta {

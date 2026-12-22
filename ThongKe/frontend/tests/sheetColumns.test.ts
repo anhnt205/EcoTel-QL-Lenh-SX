@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import model from "../src/modules/report/sheet/models/KSX-P-A.json";
-import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups, UNIT_HEADERS, withUnitNames } from "../src/modules/report/sheet/sheetColumns";
-import { evaluator, prepare, type SheetModel } from "../src/modules/report/sheet/sheetModel";
+import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups } from "../src/modules/report/sheet/sheetColumns";
+import { evaluator, prepare, tableBox, type SheetModel } from "../src/modules/report/sheet/sheetModel";
+import { headerLabel } from "../src/modules/report/sheet/sheetSources";
 
 const base = model as unknown as SheetModel;
 const anchors = FLEX_COLUMNS["KSX-P-A"];
@@ -11,7 +12,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
   it("mẫu: tiêu đề động, bỏ đá sàng / mx / đá to bunke (hết ở AC = Tổng than SX), ẩn E, hiện AA (Than SX CTKT2)", () => {
     expect(cell(base, 3, 2)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
     expect(base.cols).toBe(29);
-    expect(cell(base, 5, 29)?.[4]).toBe("TỔNG THAN SX (HSB)");
+    expect(cell(base, 5, 29)?.[4]).toBe("Tổng Than SX (HSB)");
     expect(base.cells.some((x) => x[1] > 29)).toBe(false);
     expect(base.merges).toContainEqual([3, 2, 4, 14]); // ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ
     expect(cell(base, 5, 1)?.[4]).toBe("Ngày");
@@ -26,7 +27,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     for (const x of base.cells) if (x[0] >= 3 && x[0] <= 6 && x[3] === "t") expect(base.styles[x[2] - 1].h, `tiêu đề ${x[0]},${x[1]}`).toBe("center");
     expect(base.hiddenCols).toContain(5);
     expect(base.hiddenCols).not.toContain(27);
-    expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-cn-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["KT3-p19"] });
+    expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-CN-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["CTNB/ KT3-P19"] });
   });
 
   it("không thêm cột = đúng mẫu", () => {
@@ -46,7 +47,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(cell(m, 5, 13)?.[4]).toBe("ĐCN-H6-CKCĐ"); // nhóm L dời sang M
     expect(cell(m, 5, 14)?.[4]).toBe("X");
     expect(cell(m, 8, 16)?.[4]).toBe("F8+L8+(M8+N8+O8)"); // Tổng nội bộ
-    expect(cell(m, 6, 17)?.[4]).toBe("KT3-p19 mới"); // N cũ → Q
+    expect(cell(m, 5, 17)?.[4]).toBe("KT3-p19 mới"); // N cũ → Q
     expect(cell(m, 38, 11)?.[4]).toBe("SUM(K7:K37)");
     expect(cell(m, 38, 10)?.[4]).toBe("SUM(J7:J37)");
     expect(m.merges).toContainEqual([5, 14, 6, 14]); // tiêu đề 2 dòng như cột mốc L
@@ -55,9 +56,11 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(get(8, 16)).toBe(25); // F (0) + Tổng đất CN 13 + 5 + 7
   });
 
-  it("nhóm N: chữ CTNB trên đầu gộp ngang qua cả nhóm", () => {
-    const m = expandColumns(base, anchors, { "14": ["KT3-p19", "KT1-p9"] });
-    expect(m.merges).toContainEqual([5, 14, 5, 15]);
+  it("nhóm N: cột thêm có tiêu đề riêng gộp 2 dòng như CTNB/ KT3-P19", () => {
+    const m = expandColumns(base, anchors, { "14": ["CTNB/ KT3-P19", "KT1-p9"] });
+    expect(m.merges).toContainEqual([5, 14, 6, 14]);
+    expect(m.merges).toContainEqual([5, 15, 6, 15]);
+    expect(cell(m, 5, 15)?.[4]).toBe("KT1-p9");
   });
 
   it("thêm / bỏ cột: số đã nhập dời theo cột, cột bị bỏ thì bỏ số", () => {
@@ -69,11 +72,28 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(remapOverrides({ "8,10": 1, "8,11": 9, "8,13": 2 }, back)).toEqual({ "8,10": 1, "8,12": 2 });
   });
 
-  it("tiêu đề Khai thác 1/2/3 theo tên đơn vị trong danh mục", () => {
-    const m = withUnitNames(base, UNIT_HEADERS["KSX-P-A"], [{ code: "CTKT1", name: "Công trường Khai thác 1" }, { code: "CTKT3", name: "Công trường Khai thác  3" }]);
-    expect(cell(m, 6, 2)?.[4]).toBe("Công trường Khai thác 1");
-    expect(cell(m, 6, 9)?.[4]).toBe("Công trường Khai thác 3");
-    expect(cell(m, 6, 26)?.[4]).toBe("Công trường Khai thác 1");
-    expect(cell(m, 6, 3)?.[4]).toBe("Khai thác 2"); // danh mục không có mã → giữ chữ mẫu
+  it("chữ tiêu đề đúng như chủ dự án viết; đơn vị ghi tắt CTKT", () => {
+    const at = (c: number) => cell(base, 5, c)?.[4];
+    expect([2, 7, 6, 11, 13, 10, 12, 14, 29].map(at)).toEqual([
+      "Đất SX (bao gồm cả SPNT)",
+      "Đất CN (Cạp đường CN)",
+      "Tổng Đất SX",
+      "Tổng Đất CN",
+      "Tổng nội bộ (Đất SX + Đất CN)",
+      "KT3-CN-PCMB",
+      "ĐCN-H6-CKCĐ",
+      "CTNB/ KT3-P19",
+      "Tổng Than SX (HSB)",
+    ]);
+    expect([2, 3, 4, 7, 8, 9, 26, 27, 28].map((c) => cell(base, 6, c)?.[4])).toEqual(["CTKT1", "CTKT2", "CTKT3", "CTKT1", "CTKT2", "CTKT3", "CTKT1", "CTKT2", "CTKT3"]);
+  });
+
+  it("tên cột ở khung Số liệu tự động gọn: bỏ dòng công ty và tên báo cáo (ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ)", () => {
+    expect(headerLabel(base, 1)).toBe("Ngày");
+    expect(tableBox(base)?.top).toBe(3); // dòng ĐƠN VỊ không thuộc bảng — không bị kẻ khung
+    expect(headerLabel(base, 2)).toBe("Đất SX (bao gồm cả SPNT) › CTKT1");
+    expect(headerLabel(base, 9)).toBe("Đất CN (Cạp đường CN) › CTKT3");
+    expect(headerLabel(base, 27)).toBe("THAN SX › CTKT2");
+    expect(headerLabel(base, 10)).toBe("KT3-CN-PCMB");
   });
 });
