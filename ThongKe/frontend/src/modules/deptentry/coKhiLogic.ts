@@ -293,3 +293,39 @@ export function pasteStart(grid: readonly (readonly string[])[], layout: readonl
   }
   return best;
 }
+
+/**
+ * Dòng CỘNG trong khối dán (2026-12-22, chủ dự án: "khi copy tôi cop cả hàng cộng ở cuối mỗi máy, bạn tự động nhảy qua cho tôi nhé").
+ * Dòng cộng của file = dòng có chữ "Cộng"/"Tổng", HOẶC dòng mà số ở nhiều cột bằng tổng các dòng phía trên (từ dòng cộng trước):
+ * ít nhất 2 cột khớp tổng của ≥ 2 dòng có số, và số cột khớp nhiều hơn số cột lệch (cột tồn cuối / lũy kế / hệ số của dòng cộng không phải tổng).
+ * Trả chỉ số các dòng cộng trong khối.
+ */
+export function sumLinesOf(grid: readonly (readonly string[])[], num: (raw: string) => number | null): Set<number> {
+  const out = new Set<number>();
+  let runStart = 0;
+  grid.forEach((line, i) => {
+    // chữ chỉ xét Ô ĐẦU dòng (ô ghi chú cuối dòng có thể có chữ "tổng…")
+    const text = /^(cộng|tổng)/i.test((line[0] ?? "").trim());
+    let strong = 0;
+    let miss = 0;
+    if (!text && i - runStart >= 2) {
+      const run = grid.slice(runStart, i);
+      const width = Math.max(line.length, ...run.map((l) => l.length));
+      for (let j = 0; j < width; j++) {
+        const v = num(line[j] ?? "");
+        const vals = run.map((l) => num(l[j] ?? "") ?? 0);
+        const s = vals.reduce((a, b) => a + b, 0);
+        const nonzero = vals.filter((x) => x !== 0).length;
+        if ((v ?? 0) === 0 && s === 0) continue;
+        if (Math.abs((v ?? 0) - s) <= Math.max(0.05, Math.abs(s) * 0.002)) {
+          if (nonzero >= 2) strong++;
+        } else miss++;
+      }
+    }
+    if (text || (strong >= 2 && strong > miss)) {
+      out.add(i);
+      runStart = i + 1;
+    }
+  });
+  return out;
+}

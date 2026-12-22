@@ -15,7 +15,7 @@ import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEn
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
-import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, type JobCol } from "./coKhiLogic";
+import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, sumLinesOf, type JobCol } from "./coKhiLogic";
 import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
@@ -484,6 +484,28 @@ export function CoKhiMonthModal({
     const widest = Math.max(...grid.map((l) => l.length));
     const layout = byName && stdCols !== shown && widest <= stdCols.length ? stdCols : shown;
     const dayAt = layout.findIndex((c) => c.id === "day");
+    // Dán từ giữa dòng (không có tên máy) mà khối có DÒNG CỘNG cuối mỗi máy (2026-12-22, chủ dự án: "tôi cop cả hàng cộng ở cuối mỗi máy, bạn
+    // tự động nhảy qua cho tôi nhé"): bỏ dòng cộng, dòng sau nó sang NGÀY 1 của máy kế tiếp trên bảng (file 31 dòng / máy mà tháng 30 ngày,
+    // hay bảng đã bỏ bớt máy, vẫn không lệch). Dòng thừa quá số ngày của tháng thì bỏ.
+    const sumLines = byName ? new Set<number>() : sumLinesOf(grid, parseNumber);
+    const seq: (Row | undefined)[] = [];
+    if (sumLines.size) {
+      const order = [...new Set(rows.flatMap((r) => (r.t === "day" ? [r.machine] : [])))];
+      const first = rows[ri];
+      let mi = first?.t === "day" ? order.indexOf(first.machine) : -1;
+      let day = first?.t === "day" ? first.day : 0;
+      grid.forEach((_, i) => {
+        if (sumLines.has(i)) {
+          seq.push(undefined);
+          mi++;
+          day = 1;
+          return;
+        }
+        const m = order[mi];
+        seq.push(m && day >= 1 && day <= days ? rows.find((r) => r.t === "day" && r.machine === m && r.day === day) : undefined);
+        day++;
+      });
+    }
     const puts: [string, string, string][] = [];
     grid.forEach((line, dr) => {
       let target: Row | undefined;
@@ -492,7 +514,7 @@ export function CoKhiMonthModal({
         const day = Number((line[dayAt] ?? "").trim());
         if (!known.has(m) || !Number.isInteger(day)) return;
         target = rows.find((r) => r.t === "day" && r.machine === m && r.day === day);
-      } else target = dataRows[start + dr]?.[0];
+      } else target = sumLines.size ? seq[dr] : dataRows[start + dr]?.[0];
       if (!target || target.t !== "day") return;
       const tg = target;
       line.forEach((raw, dc) => {
@@ -516,7 +538,7 @@ export function CoKhiMonthModal({
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== shown ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}${!byName && pos !== here ? `; khối copy bắt đầu từ cột tự tính "${[shown[pos].group, shown[pos].label].filter(Boolean).join(" ")}" — đã tự căn cột` : ""}).`);
+    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== shown ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}${!byName && pos !== here ? `; khối copy bắt đầu từ cột tự tính "${[shown[pos].group, shown[pos].label].filter(Boolean).join(" ")}" — đã tự căn cột` : ""}${sumLines.size ? `; bỏ qua ${sumLines.size} dòng cộng, dòng sau mỗi dòng cộng sang máy kế tiếp` : ""}).`);
   };
 
   // ── lưu: mỗi máy / ngày / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ─────────────────────

@@ -241,7 +241,9 @@ export async function entriesBetween(slug: string, fromDate: string, toDate: str
   for (let page = 0; out.size < EXPORT_MAX_ROWS; page++) {
     const g = (await api.post(`${base(slug)}/grid`, { fromDate, toDate, page, size: EXPORT_PAGE_SIZE, ...(filters ? { filters } : {}) })).data?.data as GridPage<DeptEntry>;
     for (const e of g?.reports ?? []) out.set(e.id, e);
-    if (!g?.rows?.length || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
+    // dừng theo SỐ DÒNG THỰC NHẬN (máy chủ có thể trả trang nhỏ hơn cỡ xin) — không tự suy theo cỡ trang đã xin
+    const got = g?.rows?.length ?? 0;
+    if (!got || got < EXPORT_PAGE_SIZE || (page + 1) * EXPORT_PAGE_SIZE >= (g.total ?? 0)) break;
   }
   return [...out.values()];
 }

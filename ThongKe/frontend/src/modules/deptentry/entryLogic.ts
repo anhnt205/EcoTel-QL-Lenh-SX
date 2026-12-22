@@ -670,6 +670,11 @@ export function cellsOfEntry(e: DeptEntry): Record<string, string> {
 
 /** Khoảng giới hạn một lần Tải xuống / Tải lên. */
 export const EXPORT_MAX_ROWS = 50_000;
-export const EXPORT_PAGE_SIZE = 1000;
+/**
+ * Cỡ một trang khi duyệt hết bảng (Tải xuống, bảng tháng Cơ khí, Sản lượng…). PHẢI ≤ GridEngine.MAX_PAGE_SIZE của máy chủ (500): máy chủ cắt
+ * cỡ trang về 500 mà vòng lặp lại tính trang theo 1000 → bỏ sót dòng. Lỗi thật 2026-12-22: tháng 12 Cơ khí 1.680 dòng chỉ tải được 1.000
+ * (thiếu 1–13/12) → Sản lượng máy 155.12 ra 12 ngày / 16 ca thay vì 17 / 24, bảng tháng mất các ô đã nhập.
+ */
+export const EXPORT_PAGE_SIZE = 500;
 export const IMPORT_MAX_ROWS = 20_000;
 export const BULK_BATCH = 200;

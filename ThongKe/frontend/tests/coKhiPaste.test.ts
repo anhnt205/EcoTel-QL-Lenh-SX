@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pasteStart, type PasteCol } from "../src/modules/deptentry/coKhiLogic";
+import { pasteStart, sumLinesOf, type PasteCol } from "../src/modules/deptentry/coKhiLogic";
 import { parseNumber } from "../src/modules/deptentry/entryLogic";
 
 // 2026-12-22 (chủ dự án: "copy đang bị nhảy cột, user sẽ cop cả cột disable nên bạn tự nhảy nhé")
@@ -35,5 +35,25 @@ describe("Dán khối Cơ khí tháng — tự căn khi khối copy bắt đầu
 
   it("ô bên trái là ô nhập → không lùi", () => {
     expect(pasteStart([["1", "2", "3", "6"]], layout, 1, parseNumber)).toBe(1);
+  });
+});
+
+describe("Dán khối Cơ khí tháng — nhận ra dòng CỘNG cuối mỗi máy", () => {
+  // CA HĐ CA1 CA2 CA3 CỘNG | LŨY KẾ | Giờ CA1 CA2 CA3 CỘNG (như file "Chi tiết giờ gạt")
+  const day = (c: string[], cum: string, h: string[]) => [...c, String(c.filter(Boolean).length), cum, ...h];
+  it("dòng cộng bằng tổng các dòng trên → nhận ra (cột lũy kế không phải tổng vẫn nhận)", () => {
+    const grid = [
+      day(["1", "1", ""], "2", ["6,5", "4,5", "", "11,0"]),
+      day(["1", "", ""], "3", ["7,0", "", "", "7,0"]),
+      day(["", "", ""], "3", ["", "", "", ""]),
+      ["2", "1", "0", "3", "3", "13,5", "4,5", "0", "18,0"], // CỘNG
+      day(["1", "1", "1"], "3", ["6,5", "6,0", "6,0", "18,5"]),
+      day(["1", "1", "1"], "6", ["6,5", "6,5", "6,0", "19,0"]),
+    ];
+    expect([...sumLinesOf(grid, parseNumber)]).toEqual([3]);
+  });
+  it("dòng có chữ Cộng → nhận ra; hai ngày giống nhau liền nhau → không nhầm là dòng cộng", () => {
+    expect([...sumLinesOf([["5", "5"], ["5", "5"], ["Cộng", "10"]], parseNumber)]).toEqual([2]);
+    expect([...sumLinesOf([["1", "7"], ["1", "7"], ["1", "7"]], parseNumber)]).toEqual([]);
   });
 });
