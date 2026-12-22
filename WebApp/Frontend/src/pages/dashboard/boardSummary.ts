@@ -131,3 +131,27 @@ export type ExcavatorState = 'running' | 'idle';
 
 /** Máy xúc đang chạy khi còn ít nhất một xe của nó đang chạy lệnh, hoặc máy đang tự làm việc theo lệnh. */
 export const excavatorState = (e: Pick<SumExcavator, 'activeCount' | 'selfActive'>): ExcavatorState => (e.activeCount > 0 || e.selfActive ? 'running' : 'idle');
+
+export interface FleetVehicle {
+    id: string;
+    model: string;
+}
+
+/**
+ * Bảng "Xe vận tải" khi đã có TỔNG xe đang hoạt động (fleet): số lượng mỗi chủng loại = số xe đang hoạt động thuộc chủng loại đó
+ * (mọi xe, kể cả xe chưa gắn máy xúc); Đất / Than / chuyến vẫn cộng từ các xe gắn máy xúc (vehicleTypeRows). Chủng loại có sản lượng
+ * nhưng hiện không còn xe hoạt động (xe đã kết ca) hiện số lượng 0. Nhiều xe nhất trước.
+ */
+export function fleetTypeRows(excavators: SumExcavator[], fleet: FleetVehicle[], eligible?: Set<string>): VehicleTypeRow[] {
+    const rows = new Map<string, VehicleTypeRow>();
+    // eligible: chỉ xe vận tải / khai thác — máy xúc (KMS, Hitachi...) nằm lẫn trong ô xe của lệnh không phải xe vận tải
+    const onlyVehicles = eligible ? excavators.map((e) => ({ ...e, vehicles: e.vehicles.filter((v) => eligible.has(v.id)) })) : excavators;
+    vehicleTypeRows(onlyVehicles).forEach((r) => rows.set(r.model, { ...r, count: 0 }));
+    fleet.forEach((v) => {
+        const model = (v.model || '').trim() || 'Chưa rõ loại';
+        let row = rows.get(model);
+        if (!row) rows.set(model, (row = { model, count: 0, trips: 0, cubicMeter: 0, ton: 0, land: ZERO_OUTPUT, coal: ZERO_OUTPUT }));
+        row.count += 1;
+    });
+    return [...rows.values()].sort((a, b) => b.count - a.count || b.cubicMeter - a.cubicMeter || a.model.localeCompare(b.model, 'vi', { numeric: true }));
+}

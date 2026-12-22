@@ -173,3 +173,33 @@ function buildExcavatorBoard({ orders = [], reports = [], devices = {}, location
 }
 
 module.exports = { buildExcavatorBoard };
+
+/**
+ * Xe vận tải ĐANG HOẠT ĐỘNG (2026-12-22, chủ dự án: số xe trên thẻ "Xe vận tải" phải là TỔNG tất cả xe, xe hoạt động = xe đang ở
+ * trạng thái "Đang hoạt động" tức đã nhập lệnh — cùng nguồn với bảng đơn vị ở Tổng quan). Trước đây thẻ chỉ đếm xe có máy xúc
+ * trong lệnh (78) nên lệch với bảng đơn vị (117): xe phục vụ/cẩu/nâng và lệnh xe thiếu máy xúc bị bỏ sót.
+ * @param {Array}  input.ids          id các xe (Device.status = in_use, loại "Vận tải")
+ * @param {Map|object} input.devices  id -> { code, name, vehicleNumber, model, department:{_id,code,name} }
+ * @param {string} [input.department] chỉ giữ xe thuộc đơn vị (id) này
+ */
+function buildActiveFleet({ ids = [], devices = {}, department } = {}) {
+  const dev = (id) => (devices instanceof Map ? devices.get(id) : devices[id]) || null;
+  const vehicles = [...new Set(ids.map(idOf).filter(Boolean))]
+    .map((id) => {
+      const d = dev(id);
+      return {
+        id,
+        code: (d && d.code) || "—",
+        vehicleNumber: (d && d.vehicleNumber) || "",
+        model: (d && d.model) || (d && d.name) || "",
+        deptId: d && d.department ? idOf(d.department) : "",
+        department: d && d.department ? { code: d.department.code || "", name: d.department.name || "" } : null,
+      };
+    })
+    .filter((v) => !department || v.deptId === String(department))
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }))
+    .map(({ deptId, ...v }) => v);
+  return { count: vehicles.length, vehicles };
+}
+
+module.exports.buildActiveFleet = buildActiveFleet;
