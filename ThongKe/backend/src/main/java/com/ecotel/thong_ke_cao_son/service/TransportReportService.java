@@ -335,8 +335,14 @@ public class TransportReportService {
 
     @Transactional(readOnly = true)
     public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds) {
+        return gridSource(fromDate, toDate, shiftIds, deviceIds, DataScope.TRANSPORT);
+    }
+
+    /** Như trên nhưng theo Phạm vi dữ liệu của MỘT loại khác (vd {@link DataScope#RECONCILIATION} cho màn Đối chiếu Vận tải ↔ Sàng tuyển). */
+    @Transactional(readOnly = true)
+    public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds, String scopeResource) {
         DateRangeGuard.requireOrdered(fromDate, toDate);
-        DataScope scope = DataScope.of(DataScope.TRANSPORT);
+        DataScope scope = DataScope.of(scopeResource);
         List<Long> ids = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, Pageable.unpaged()).getContent();
         if (ids.isEmpty()) return List.of();
         List<GridSource> out = new ArrayList<>();

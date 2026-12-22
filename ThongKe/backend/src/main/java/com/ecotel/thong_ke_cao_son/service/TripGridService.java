@@ -55,8 +55,12 @@ public class TripGridService {
     // ═════════════════════════════ VẬN TẢI ═════════════════════════════
 
     /** Dòng chuyến Vận tải của một khoảng ngày (đã dựng + giữ bộ nhớ đệm) — cho Đối chiếu Vận tải ↔ Sàng tuyển (2026-12-19). */
+    /**
+     * Phạm vi dữ liệu = của màn ĐỐI CHIẾU (2026-12-22): người của Sàng tuyển không có chuyến Vận tải do mình / đơn vị mình nhập, nên theo phạm vi
+     * Vận tải họ thấy 0 chuyến và cả bảng thành "Chỉ có Sàng tuyển". Đối chiếu là so hai bên → dùng phạm vi của chức năng Đối chiếu (cấu hình theo chức vụ).
+     */
     public List<Row> transportRows(Request r) {
-        return transportBuilt(r).trips();
+        return transportBuilt(r, DataScope.RECONCILIATION).trips();
     }
 
     /** Mã chuyến Vận tải theo ĐÚNG thứ tự bảng đang xem (cùng bộ lọc, sắp xếp) — để tải xuống ra file đúng thứ tự hàng (2026-12-09). */
@@ -118,14 +122,18 @@ public class TripGridService {
     }
 
     private Built transportBuilt(Request r) {
+        return transportBuilt(r, DataScope.TRANSPORT);
+    }
+
+    private Built transportBuilt(Request r, String scopeResource) {
         DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
-        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope(DataScope.TRANSPORT);
+        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope(scopeResource);
         return cached(key, () -> {
             long t0 = System.nanoTime();
             List<Row> rows = new ArrayList<>();
             Map<Long, Object> reports = new HashMap<>();
             Map<Long, Object> tripOf = new HashMap<>();
-            for (TransportReportService.GridSource src : transportReportService.gridSource(r.fromDate(), r.toDate(), r.shiftIds(), r.deviceIds())) {
+            for (TransportReportService.GridSource src : transportReportService.gridSource(r.fromDate(), r.toDate(), r.shiftIds(), r.deviceIds(), scopeResource)) {
                 TransportReportResponse rep = src.report();
                 reports.put(rep.getId(), rep);
                 if (rep.getTrips() == null) continue;
