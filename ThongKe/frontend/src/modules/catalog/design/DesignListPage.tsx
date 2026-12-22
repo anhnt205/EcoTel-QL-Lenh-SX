@@ -532,7 +532,7 @@ export function DesignListPage<T>({
                             {c.label}
                           </span>
                           <span className="th-tools">
-                            {sortable && <DIcon name="sort" className="sort-icon" style={sortKey === c.key ? { opacity: 1 } : undefined} />}
+                            {sortable && <DIcon name={sortKey === c.key ? (sortDir === 1 ? "sort-asc" : "sort-desc") : "sort"} className="sort-icon" style={sortKey === c.key ? { opacity: 1 } : undefined} />}
                             <button
                               type="button"
                               className={`col-filter-btn ${colFilters[c.key] ? "active" : ""}`}

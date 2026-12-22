@@ -367,7 +367,7 @@ return (
         aria-label={`Sắp xếp theo ${c.label}`}
         onClick={() => setSort((s) => (!s || s.key !== c.key ? { key: c.key, dir: "asc" } : s.dir === "asc" ? { key: c.key, dir: "desc" } : null))}
       >
-        <DIcon name="sort" />
+        <DIcon name={sort?.key === c.key ? (sort.dir === "asc" ? "sort-asc" : "sort-desc") : "sort"} />
       </button>
       <button
         type="button"

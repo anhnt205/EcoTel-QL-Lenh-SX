@@ -86,6 +86,7 @@ const Departments = () => {
           title="Danh sách Phòng ban"
           data={departments}
           columns={columns}
+          sortableHeaders
           loading={isLoading}
           searchValue={searchValue}
           onSearch={(val) => {

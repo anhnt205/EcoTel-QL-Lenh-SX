@@ -1,3 +1,4 @@
+import { withSortHeaders } from "@/components/table/SortHeader";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import React, { useState } from "react";
@@ -69,7 +70,7 @@ const TransportTripsDataTableInner: React.FC<
 
   // dựng MỘT lần — không phụ thuộc tập chọn (2026-12-08: trước dựng lại mỗi lần tick → gỡ/lắp lại 5.800 ô)
   void onEditRow;
-  const columns = React.useMemo(() => getTransportTripsColumns(selection), [selection]);
+  const columns = React.useMemo(() => withSortHeaders(getTransportTripsColumns(selection)), [selection]);
 
   const layout = useTanstackLayout("transport-trips");
   const table = useReactTable({

@@ -106,7 +106,6 @@ const widthPx = (w?: string): number | undefined => {
   const m = /\[(\d+)px\]/.exec(w ?? "");
   return m ? Number(m[1]) : undefined;
 };
-const isLongText = (key: string) => key === "note" || key === "description";
 
 type ModalState =
   | null
@@ -183,7 +182,7 @@ export function CatalogDesignPage({
       config.fields.map((f, i) => ({
         key: f.optionsPath ? f.key.replace(/Id$/, "Name") : f.key,
         label: f.label,
-        sortable: !isLongText(f.key),
+        sortable: true, // 2026-12-23: mọi cột đều sắp xếp được
         // đủ rộng để tên cột hiển thị TRỌN VẸN (chữ + biểu tượng sắp xếp/lọc)
         width: Math.max(config.designWidths?.[i] ?? widthPx(f.width) ?? 150, Math.ceil(f.label.length * 8.4) + 84),
         options: f.options,
@@ -439,7 +438,7 @@ export function CatalogDesignPage({
   const canDelete = config.canDelete !== false;
   const canCreate = config.canCreate !== false;
   const sortIcon = (key: string) => (
-    <DIcon name="sort" className="sort-icon" style={sortKey === key ? { opacity: 1 } : undefined} />
+    <DIcon name={sortKey === key ? (sortDir === 1 ? "sort-asc" : "sort-desc") : "sort"} className="sort-icon" style={sortKey === key ? { opacity: 1 } : undefined} />
   );
 
   return (

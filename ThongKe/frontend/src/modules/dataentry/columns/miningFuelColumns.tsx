@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import { Button } from "@/components/ui/button";
-import { ArrowUpDown } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
 
 /** Cột Năm / Tháng / Ngày / Ca: sắp theo SỐ (10 sau 9), bấm tiêu đề để sắp. */
 const ymd = (id: string, header: string, get: (r: MiningRecord) => string): ColumnDef<MiningRecord> => ({
@@ -12,7 +12,7 @@ const ymd = (id: string, header: string, get: (r: MiningRecord) => string): Colu
   header: ({ column }) => (
     <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
       {header}
-      <ArrowUpDown className="ml-1 h-3 w-3" />
+      <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
     </Button>
   ),
   cell: ({ getValue }) => <span>{getValue<string>()}</span>,
@@ -97,7 +97,7 @@ export const getMiningFuelColumns = (
         className="h-7 px-1 text-sm font-bold hover:bg-transparent"
       >
         Máy xúc
-        <ArrowUpDown className="ml-1 h-3 w-3" />
+        <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
       </Button>
     ),
     cell: ({ row }) => (

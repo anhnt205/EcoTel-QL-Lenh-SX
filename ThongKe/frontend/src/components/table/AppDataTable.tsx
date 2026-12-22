@@ -41,7 +41,8 @@ declare module "@tanstack/react-table" {
     headerTitle?: string;
   }
 }
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, ChevronDown } from "lucide-react";
+import { ChevronRight, ChevronDown } from "lucide-react";
+import { SortIcon } from "./SortHeader";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -707,13 +708,7 @@ function AppDataTableImpl<TData>({
                                 onClick={header.column.getToggleSortingHandler()}
                                 className="shrink-0 rounded p-0.5 text-white/90 hover:bg-white/20"
                               >
-                                {header.column.getIsSorted() === "asc" ? (
-                                  <ArrowUp className="h-3.5 w-3.5" />
-                                ) : header.column.getIsSorted() === "desc" ? (
-                                  <ArrowDown className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ArrowUpDown className="h-3.5 w-3.5" />
-                                )}
+                                <SortIcon dir={header.column.getIsSorted()} />
                               </button>
                             )}
                             {showColumnFilters && header.column.getCanFilter() && (

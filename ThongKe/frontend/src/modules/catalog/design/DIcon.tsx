@@ -29,7 +29,10 @@ const PATHS: Record<string, React.ReactNode> = {
   ),
   filter: <path d="M3 5h18l-7 8v6l-4 2v-8z" />,
   boxes: <path d="m8 3 4 2 4-2 4 2v5l-4 2-4-2-4 2-4-2V5zM4 14l4-2 4 2v5l-4 2-4-2zM12 14l4-2 4 2v5l-4 2-4-2z" />,
-  sort: <path d="m8 9 4-4 4 4m-8 6 4 4 4-4" />,
+  // một kiểu nút sắp xếp với các bảng khác (2026-12-23): ⇅ chưa sắp, ↑ tăng dần, ↓ giảm dần (đường nét của lucide ArrowUpDown / ArrowUp / ArrowDown)
+  sort: <path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16" />,
+  "sort-asc": <path d="m5 12 7-7 7 7M12 19V5" />,
+  "sort-desc": <path d="M12 5v14m7-7-7 7-7-7" />,
   check: <path d="m5 12 5 5 9-10" />,
   x: <path d="M5 5l14 14M19 5 5 19" />,
   sliders: <path d="M4 7h9m4 0h3M4 17h3m4 0h9M13 4v6m-6 4v6" />,

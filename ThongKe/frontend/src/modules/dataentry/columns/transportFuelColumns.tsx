@@ -2,7 +2,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { TransportRecord } from "@/modules/dataentry/types/thong-ke";
 import { Button } from "@/components/ui/button";
 import { selectColumn, type SelectionStore } from "@/components/table/rowSelection";
-import { ArrowUpDown } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
 
 /**
  * Bảng BÁO NHIÊN LIỆU Vận tải — 2026-12-03 (chủ dự án: "QLTB > Đơn vị QLTB, PXVT > Đơn vị, Người nhập chuyến > Nhân viên,
@@ -27,11 +27,11 @@ const text = (
   id,
   accessorFn: (r) => r.cells?.[id] ?? get(r), // 2026-12-08: bảng máy chủ — chữ do máy chủ tính
   meta: { headerTitle: header },
-  header: opts.sortable
+  header: opts.sortable !== false // 2026-12-23: mọi cột đều sắp xếp được
     ? ({ column }) => (
         <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
           {header}
-          <ArrowUpDown className="ml-1 h-3 w-3" />
+          <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
         </Button>
       )
     : header,
@@ -77,5 +77,5 @@ export const getTransportFuelColumns = (selection: SelectionStore): ColumnDef<Tr
   text("operatorUnit", "ĐVQL xe", (r) => r.operatorUnit || "", 120),
   text("equipmentUnit", "ĐVQL máy", (r) => r.equipmentUnit || "", 120),
   text("vehicleType", "Chủng loại xe", (r) => r.vehicleType || "", 120),
-  text("enteredBy", "Người nhập chuyến", (r) => r.enteredBy || "", 180),
+  text("enteredBy", "Người nhập", (r) => r.enteredBy || "", 180),
 ];

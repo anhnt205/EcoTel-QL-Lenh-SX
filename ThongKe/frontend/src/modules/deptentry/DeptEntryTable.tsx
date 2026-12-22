@@ -1,6 +1,6 @@
 import React from "react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { ArrowUpDown } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
@@ -23,7 +23,7 @@ const sortable = (title: string): ColumnDef<GridRowOut>["header"] =>
   ({ column }) => (
     <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
       {title}
-      <ArrowUpDown className="ml-1 h-3 w-3" />
+      <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
     </Button>
   );
 
@@ -65,8 +65,8 @@ export function getDeptColumns(config: EntryConfig, selection: SelectionStore): 
     {
       id: "enteredBy",
       accessorFn: (r: GridRowOut) => r.cells?.enteredBy ?? "",
-      meta: { headerTitle: "Người nhập chuyến" },
-      header: sortable("Người nhập chuyến"),
+      meta: { headerTitle: "Người nhập" }, // 2026-12-23: "Người nhập chuyến > Người nhập"
+      header: sortable("Người nhập"),
       cell: ({ getValue }) => <span>{getValue<string>()}</span>,
       size: 180,
     } as ColumnDef<GridRowOut>,

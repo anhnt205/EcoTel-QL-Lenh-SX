@@ -76,6 +76,7 @@ const Users = () => {
           title="Danh sách Tài khoản"
           data={users}
           columns={columns}
+          sortableHeaders
           loading={isLoading}
           searchValue={searchValue}
           onSearch={(val) => {

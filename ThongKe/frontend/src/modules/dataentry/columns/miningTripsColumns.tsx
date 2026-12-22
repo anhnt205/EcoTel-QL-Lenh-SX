@@ -3,7 +3,7 @@ import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
 import type { ExcavationTripMetrics } from "@/modules/dataentry/services/excavationTripReportService";
 import { Button } from "@/components/ui/button";
 import { selectColumn, type SelectionStore } from "@/components/table/rowSelection";
-import { ArrowUpDown } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
 import { LOAD_COLUMN_LABEL } from "@/modules/dataentry/shared/constants";
 
 /**
@@ -17,7 +17,7 @@ const num = (v: number | null | undefined, digits = 3) =>
   v === null || v === undefined ? "" : Number(v).toLocaleString("vi-VN", { maximumFractionDigits: digits });
 
 /** Cột chữ/số thường: giá trị hiển thị cũng là giá trị lọc. */
-const text = (id: string, header: string, get: (r: MiningRecord) => string, size: number, sortable = false): ColumnDef<MiningRecord> => ({
+const text = (id: string, header: string, get: (r: MiningRecord) => string, size: number, sortable = true): ColumnDef<MiningRecord> => ({
   id,
   accessorFn: (r) => r.cells?.[id] ?? get(r), // 2026-12-08: bảng máy chủ — chữ do máy chủ tính
   meta: { headerTitle: header },
@@ -25,7 +25,7 @@ const text = (id: string, header: string, get: (r: MiningRecord) => string, size
     ? ({ column }) => (
         <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
           {header}
-          <ArrowUpDown className="ml-1 h-3 w-3" />
+          <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
         </Button>
       )
     : header,

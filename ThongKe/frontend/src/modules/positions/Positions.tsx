@@ -86,6 +86,7 @@ const Positions = () => {
           title="Danh sách Chức vụ"
           data={positions}
           columns={columns}
+          sortableHeaders
           loading={isLoading}
           searchValue={searchValue}
           onSearch={(val) => {

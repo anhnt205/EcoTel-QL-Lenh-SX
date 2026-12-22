@@ -17,7 +17,8 @@ import {
   type GroupingState,
   type ExpandedState,
 } from "@tanstack/react-table";
-import { BarChart3, Pencil, Download, ArrowUpDown, Table2, ChevronRight, ChevronDown } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
+import { BarChart3, Pencil, Download, Table2, ChevronRight, ChevronDown } from "lucide-react";
 import GroupByBar, { groupDragProps } from "@/components/table/GroupByBar";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -250,7 +251,7 @@ export default function ProductionReportPage() {
               title={`${c.excel ? `${c.label} — cột ${c.excel} của sheet tinh toan` : c.label}. Kéo lên thanh phía trên để nhóm theo cột này`}
             >
               {c.label}
-              <ArrowUpDown className="ml-1 h-3 w-3" />
+              <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
             </Button>
           </span>
         ),

@@ -9,7 +9,8 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, Download } from "lucide-react";
+import { SortIcon } from "@/components/table/SortHeader";
+import { Download } from "lucide-react";
 import type { NoteSheet } from "@/lib/excelBook";
 import { ColumnOrderReset, useFlatColumnOrder } from "@/modules/dataentry/components/FlatColumnOrder";
 import { applyColumnOrder } from "@/modules/dataentry/shared/columnOrder";
@@ -122,7 +123,7 @@ export default function QuickDataTable<T>({
             className="h-7 px-1 text-sm font-bold hover:bg-transparent"
           >
             {c.header}
-            <ArrowUpDown className="ml-1 h-3 w-3" />
+            <SortIcon dir={column.getIsSorted()} className="ml-1 h-3 w-3" />
           </Button>
         ),
         sortingFn: (a, b) => {

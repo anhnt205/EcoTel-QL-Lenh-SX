@@ -1,3 +1,4 @@
+import { withSortHeaders } from "@/components/table/SortHeader";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import React, { useState } from "react";
@@ -50,7 +51,7 @@ const TransportFuelDataTableInner: React.FC<TransportFuelDataTableProps> = ({
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.table.TransportFuelDataTable.columns");
 
   // dựng MỘT lần — không phụ thuộc tập chọn (2026-12-08)
-  const columns = React.useMemo(() => getTransportFuelColumns(selection), [selection]);
+  const columns = React.useMemo(() => withSortHeaders(getTransportFuelColumns(selection)), [selection]);
 
   const layout = useTanstackLayout("transport-fuel");
   const table = useReactTable({

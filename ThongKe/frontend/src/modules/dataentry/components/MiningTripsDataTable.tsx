@@ -1,3 +1,4 @@
+import { withSortHeaders } from "@/components/table/SortHeader";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import React, { useState } from "react";
@@ -63,7 +64,7 @@ const MiningTripsDataTableInner: React.FC<MiningTripsDataTableProps> = ({
 
   // dựng MỘT lần — không phụ thuộc tập chọn (2026-12-08)
   void onEditRow;
-  const columns = React.useMemo(() => getMiningTripsColumns(selection), [selection]);
+  const columns = React.useMemo(() => withSortHeaders(getMiningTripsColumns(selection)), [selection]);
 
   const layout = useTanstackLayout("mining-trips");
   const table = useReactTable({

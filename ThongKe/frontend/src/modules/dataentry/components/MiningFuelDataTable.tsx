@@ -1,3 +1,4 @@
+import { withSortHeaders } from "@/components/table/SortHeader";
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import React, { useState } from "react";
@@ -41,7 +42,7 @@ export const MiningFuelDataTable: React.FC<MiningFuelDataTableProps> = ({
 
   const columns = React.useMemo(
     () =>
-      getMiningFuelColumns(selectedIds, onToggleSelectAll, onToggleSelectRow),
+      withSortHeaders(getMiningFuelColumns(selectedIds, onToggleSelectAll, onToggleSelectRow)),
     [selectedIds, onToggleSelectAll, onToggleSelectRow],
   );
 
