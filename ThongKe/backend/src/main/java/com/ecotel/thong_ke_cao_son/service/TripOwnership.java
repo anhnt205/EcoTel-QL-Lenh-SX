@@ -37,6 +37,12 @@ public class TripOwnership {
         return userRepository.findByUsername(u.getUsername()).orElse(null);
     }
 
+    /** Người đang đăng nhập là ADMIN (sửa/xoá chuyến của mọi người). */
+    public boolean currentUserIsAdmin() {
+        User me = currentUser();
+        return me != null && me.getRole() == Role.ADMIN;
+    }
+
     /** Nhãn "thẻ lương - Tên" của người nhập. */
     public static String label(User user) {
         if (user == null) return null;

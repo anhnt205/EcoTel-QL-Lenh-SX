@@ -136,9 +136,10 @@ const COLUMNS: ColumnDef<R>[] = [
       col("day", "Ngày", 92, { sortable: true }),
       col("shift", "Ca", 64),
       col("vehicleNo", "Số xe", 104, { sortable: true }),
-      // 2026-12-22 (chủ dự án: "chỗ thông tin chung cho ĐVQL xe, ĐVQL máy hiển thị lên") — như Đối chiếu Vận tải ↔ Khai thác: ĐVQL xe sau Số xe, ĐVQL máy sau Máy xúc
-      col("vehicleUnit", "ĐVQL xe", 100),
       col("excavator", "Máy xúc", 100),
+      // 2026-12-22 (chủ dự án: "chỗ thông tin chung cho ĐVQL xe, ĐVQL máy hiển thị lên", rồi "cho 2 cột ĐVQL xuống cuối nhóm Thông tin chung"):
+      // ĐVQL xe, ĐVQL máy nằm CUỐI nhóm Thông tin chung
+      col("vehicleUnit", "ĐVQL xe", 100),
       col("excavatorUnit", "ĐVQL máy", 100),
     ],
   },
@@ -417,7 +418,7 @@ export default function SangTuyenReconciliationPage() {
   // như bảng Đối chiếu Khai thác: kéo mép đổi độ rộng (co tới 40px), ẩn/hiện cột nhớ theo máy, kéo tiêu đề đổi chỗ cột CÙNG NHÓM (lưu theo tài khoản)
   const layout = useTanstackLayout("sang-tuyen-compare", { minWidth: 40 });
   const [columnVisibility, setColumnVisibility] = usePersistentColumnVisibility("tk.sangtuyen.columns.v1");
-  const colOrder = useFlatColumnOrder("sang-tuyen-columns", true);
+  const colOrder = useFlatColumnOrder("sang-tuyen-columns", true, 2); // 2: đổi thứ tự mặc định — ĐVQL xe / ĐVQL máy xuống cuối nhóm Thông tin chung
   const leafInfo = useMemo(() => {
     const out: { id: string; group: string | null }[] = [];
     const walk = (defs: ColumnDef<R>[], group: string | null) => {

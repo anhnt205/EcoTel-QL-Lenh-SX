@@ -24,7 +24,7 @@ import { ArrowDownToLine } from "lucide-react";
 import { useRoleStore } from "@/stores/useRoleStore";
 import { RequestChangeModal } from "./RequestChangeModal";
 import { SupplementTripModal } from "./SupplementTripModal";
-import { useSupplementTripMutation } from "../services/reconciliation.service";
+import { useSupplementTripMutation, useReconciliationEditRights } from "../services/reconciliation.service";
 import { loadStatusToLevel } from "@/modules/dataentry/shared/constants";
 import { COMMON_SUB_FIELDS } from "../columns/reconciliationColumns";
 import { computeCommonSpans } from "../columns/reconSpans";
@@ -217,10 +217,12 @@ const ReconciliationComparisonTablesInner: React.FC<
   const isEditing = (item: ReconciliationItem) => editingIds.has(item.id);
   // 2026-12-22 (chủ dự án: "dữ liệu ai nhập thì người đó mới được sửa … tránh sửa nhầm"): bên nào do NGƯỜI KHÁC nhập thì không mở ô
   // sửa (máy chủ cũng chặn; tài khoản ADMIN sửa ở Nhập liệu). Chuyến cũ chưa ghi người nhập: như trước.
+  const { data: editAll = false } = useReconciliationEditRights(); // ADMIN: sửa được dòng của mọi người (máy chủ cũng cho)
   const myUsername = user?.username ?? "";
   const ownsSide = (item: ReconciliationItem, side: "t" | "m") => {
     const rec = (side === "t" ? item.transportRecord : item.miningRecord) as { enteredByUsername?: string } | undefined;
     if (!rec) return false;
+    if (editAll) return true;
     return !rec.enteredByUsername || rec.enteredByUsername === myUsername;
   };
   // ─── Bổ sung chuyến bên còn thiếu NGAY TRÊN DÒNG (2026-12-04, chủ dự án: "bổ sung thì cho chọn thẳng vào bảng luôn thay vì

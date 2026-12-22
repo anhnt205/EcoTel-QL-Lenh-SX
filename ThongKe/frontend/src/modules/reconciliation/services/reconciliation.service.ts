@@ -738,3 +738,16 @@ export function useVehicleTripSummaryQuery(
     },
   });
 }
+
+/** ADMIN sửa được chuyến của mọi người ở Đối chiếu (2026-12-22) — để hiện nút bút cả với dòng do người khác nhập. */
+export function useReconciliationEditRights() {
+  return useQuery({
+    queryKey: ['reconciliation-edit-rights'],
+    queryFn: async () => {
+      const response = await axiosInstance.get(`${API.RECONCILIATION.SEARCH}/edit-rights`);
+      return Boolean(response.data?.data?.editAll);
+    },
+    staleTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+}

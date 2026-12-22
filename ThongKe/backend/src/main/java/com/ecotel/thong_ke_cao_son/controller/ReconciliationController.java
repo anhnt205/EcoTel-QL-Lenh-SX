@@ -32,6 +32,9 @@ public class ReconciliationController {
     private final ReconciliationService reconciliationService;
     private final com.ecotel.thong_ke_cao_son.service.ReconciliationRowsCache rowsCache;
     private final com.ecotel.thong_ke_cao_son.service.ReconciliationSupplementService reconciliationSupplementService;
+    /** Tiêm qua trường (không vào constructor) để test dựng controller bằng constructor không đổi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.TripOwnership tripOwnership;
 
     @GetMapping
     public ApiResponse<PageResponse<ReconciliationRowResponse>> search(
@@ -66,6 +69,12 @@ public class ReconciliationController {
     }
 
     /** Tổng số chuyến theo Ngày + Ca + Số xe + Máy xúc, so Vận tải với Khai thác (2026-11-30). */
+    /** Tài khoản ADMIN sửa được chuyến của mọi người ở Đối chiếu (2026-12-22): giao diện dùng để hiện nút bút cho cả dòng do người khác nhập. */
+    @GetMapping("/edit-rights")
+    public ApiResponse<java.util.Map<String, Boolean>> editRights() {
+        return ApiResponse.success(java.util.Map.of("editAll", tripOwnership != null && tripOwnership.currentUserIsAdmin()));
+    }
+
     @GetMapping("/vehicle-summary")
     public ApiResponse<List<com.ecotel.thong_ke_cao_son.dto.response.ReconciliationVehicleSummaryResponse>> vehicleSummary(
             @RequestParam LocalDate fromDate,
