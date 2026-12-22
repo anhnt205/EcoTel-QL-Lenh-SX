@@ -2,7 +2,6 @@ package com.ecotel.thong_ke_cao_son.service.production;
 
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.ProductionReportRowResponse;
-import com.ecotel.thong_ke_cao_son.service.ReconciliationRowsCache;
 import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,6 +29,10 @@ import java.util.zip.GZIPOutputStream;
  * <p>Nay kết quả của một khoảng ngày được dựng MỘT lần, đã chuyển JSON + nén gzip (~7% dung lượng gốc) và giữ lại tới khi kết quả sản
  * lượng đổi ({@link #bump()}, gọi sau mỗi lần ghi/xoá {@code ProductionResult}) hoặc quá {@link #TTL_MS} (phòng đổi tên danh mục
  * không đi qua tính lại). Nhiều người / nhiều lượt tải lại cùng khoảng ngày chỉ dựng chung một lần (các lượt sau chờ kết quả).
+ *
+ * <p>KHÔNG dùng {@code ReconciliationRowsCache.version()}: bộ đếm đó tăng theo MỌI lần ghi dữ liệu (đo trên 6883: mỗi lượt gọi cách nhau vài giây
+ * đã đổi) nên không bao giờ trúng bộ nhớ đệm. Chuyến xoá kéo theo dòng kết quả qua khoá ngoại CASCADE đều đi qua tính lại tháng (bump) hoặc
+ * hết hạn sau {@link #TTL_MS}.
  */
 @Component
 @Slf4j
@@ -58,7 +61,6 @@ public class ProductionRowsCache {
 
     private final ProductionReportService reportService;
     private final JsonMapper mapper;
-    private final ReconciliationRowsCache changeTracker;
     private final Map<String, Entry> entries = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
@@ -66,17 +68,15 @@ public class ProductionRowsCache {
         }
     };
 
-    public ProductionRowsCache(ProductionReportService reportService, JsonMapper mapper, ReconciliationRowsCache changeTracker) {
+    public ProductionRowsCache(ProductionReportService reportService, JsonMapper mapper) {
         this.reportService = reportService;
         this.mapper = mapper;
-        this.changeTracker = changeTracker;
     }
 
     /** JSON {@code ApiResponse} của khoảng ngày, đã nén gzip — trả thẳng cho trình duyệt kèm {@code Content-Encoding: gzip}. */
     public byte[] gzipped(LocalDate from, LocalDate to) {
         String key = from + "|" + to;
-        // đổi kết quả sản lượng HOẶC bất kỳ dữ liệu nguồn nào (chuyến xoá kéo theo dòng kết quả qua khoá ngoại CASCADE, danh mục đổi tên…)
-        long v = VERSION.get() + changeTracker.version();
+        long v = VERSION.get();
         long now = System.currentTimeMillis();
         CompletableFuture<byte[]> shared = null;
         CompletableFuture<byte[]> mine = null;
