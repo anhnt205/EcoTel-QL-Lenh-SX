@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Minus, Plus, ScanLine } from "lucide-react";
-import { evaluator, formatValue, keyOf, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
 import { sheetHeadingNeed } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 
@@ -153,7 +153,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
                 const v = get(rr, c);
                 const css = cellCss(model, rec?.[2] ?? 0);
                 // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu)
-                if (box && rr >= box.top && rr <= box.bottom && c >= box.left && c <= box.right) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
+                if (box && rr >= box.top && rr <= box.bottom && c >= box.left && c <= box.right && !noFrame(model, rec?.[2])) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = INK;
                 // ngoài khung bảng KHÔNG có đường kẻ nào (đầu / cuối trang): bỏ viền thừa của file gốc
                 else if (box) css.borderTop = css.borderRight = css.borderBottom = css.borderLeft = GRID;
                 const active = activeCell?.r === rr && activeCell?.c === c;

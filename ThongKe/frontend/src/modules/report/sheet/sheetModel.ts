@@ -204,6 +204,9 @@ export const formatValue = (v: Value, fmt: string | undefined): string => {
 };
 
 /** Ô (r, c) nằm trong khung bảng — chỉ ô trong khung mới có đường kẻ (ngoài khung: đầu / cuối trang, không kẻ). */
+/** Ô có kiểu ghi rõ bd = 0: KHÔNG kẻ dù nằm trong khung bảng (vd ô trống phía trên khối Than SX của mẫu PA, 2026-12-22 "bỏ mấy cái kẻ bảng thừa"). */
+export const noFrame = (model: SheetModel, style?: number): boolean => !!style && model.styles[style - 1]?.bd === 0;
+
 export function inBoxCell(model: SheetModel, r: number, c: number): boolean {
   const b = tableBox(model);
   return !!b && r >= b.top && r <= b.bottom && c >= b.left && c <= b.right;

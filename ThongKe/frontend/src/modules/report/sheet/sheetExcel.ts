@@ -1,7 +1,7 @@
 /** Tải xuống báo cáo "bảng tính" đúng bố cục sheet mẫu: chữ, công thức, gộp ô, khung, độ rộng cột. */
 import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
-import { evaluator, inBoxCell, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
+import { evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 
@@ -47,11 +47,13 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   }
   // mọi ô trong khung bảng đủ 4 đường kẻ (kể cả ô trống mẫu không có kiểu) — như trên màn hình
   const box = tableBox(model);
-  if (box) for (let r = box.top; r <= box.bottom; r++) for (let c = box.left; c <= box.right; c++) ws.getCell(r + K, c).border = { top: THIN, right: THIN, bottom: THIN, left: THIN };
+  if (box)
+    for (let r = box.top; r <= box.bottom; r++)
+      for (let c = box.left; c <= box.right; c++) if (!noFrame(model, p.tpl.get(r * 4096 + c)?.[2])) ws.getCell(r + K, c).border = { top: THIN, right: THIN, bottom: THIN, left: THIN };
   // ô gộp: khung của ô gốc phải phủ cả vùng
   for (const [r1, c1, r2, c2] of model.merges) {
     const rec = p.tpl.get(r1 * 4096 + c1);
-    const inBox = !!box && r1 >= box.top && r2 <= box.bottom && c1 >= box.left && c2 <= box.right;
+    const inBox = !!box && r1 >= box.top && r2 <= box.bottom && c1 >= box.left && c2 <= box.right && !noFrame(model, rec?.[2]);
     const bd = inBox ? 15 : box || !rec?.[2] ? 0 : (model.styles[rec[2] - 1].bd ?? 0);
     if (!bd) continue;
     for (let r = r1; r <= r2; r++)

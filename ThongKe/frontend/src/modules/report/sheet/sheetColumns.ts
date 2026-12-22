@@ -183,7 +183,7 @@ export const UNIT_HEADERS: Record<string, Record<string, string>> = {
   "KSX-P-A": {
     "6,2": "CTKT1", "6,3": "CTKT2", "6,4": "CTKT3", // Đất SX
     "6,7": "CTKT1", "6,8": "CTKT2", "6,9": "CTKT3", // Đất CN
-    "4,26": "CTKT1", "4,27": "CTKT2", "4,28": "CTKT3", // Than SX
+    "6,26": "CTKT1", "6,27": "CTKT2", "6,28": "CTKT3", // Than SX (tiêu đề hàng 6, cùng hàng tiêu đề đất)
   },
 };
 

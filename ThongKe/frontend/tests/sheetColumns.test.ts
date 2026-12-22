@@ -11,7 +11,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
   it("mẫu: tiêu đề động, bỏ đá sàng / mx / đá to bunke (hết ở AC = Tổng than SX), ẩn E, hiện AA (Than SX CTKT2)", () => {
     expect(cell(base, 3, 2)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
     expect(base.cols).toBe(29);
-    expect(cell(base, 4, 29)?.[4]).toBe("TỔNG THAN SX (HSB)");
+    expect(cell(base, 5, 29)?.[4]).toBe("TỔNG THAN SX (HSB)");
     expect(base.cells.some((x) => x[1] > 29)).toBe(false);
     expect(base.merges).toContainEqual([3, 2, 4, 14]); // ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ
     expect(cell(base, 5, 1)?.[4]).toBe("Ngày");
@@ -19,7 +19,11 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(st(3, 2).sz).toBe(16);
     expect(st(7, 2).sz).toBe(12);
     expect(st(20, 6).bg).toBe("#F8CBAD"); // Tổng đất SX tô cam như ảnh
-    for (let r = 3; r <= 38; r++) for (let c = 1; c <= 29; c++) expect(st(r, c).bd, `ô ${r},${c}`).toBe(15); // kẻ đủ khung
+    for (let r = 3; r <= 38; r++) for (let c = 1; c <= 29; c++) expect(st(r, c).bd, `ô ${r},${c}`).toBe(r <= 4 && c >= 26 ? 0 : 15); // kẻ đủ khung, trừ ô trống trên khối Than SX
+    expect(cell(base, 5, 26)?.[4]).toBe("THAN SX"); // Than SX cùng hàng tiêu đề đất
+    expect(base.merges).toContainEqual([5, 26, 5, 28]);
+    expect(cell(base, 5, 6)?.[4]).toBe("Tổng Đất SX");
+    for (const x of base.cells) if (x[0] >= 3 && x[0] <= 6 && x[3] === "t") expect(base.styles[x[2] - 1].h, `tiêu đề ${x[0]},${x[1]}`).toBe("center");
     expect(base.hiddenCols).toContain(5);
     expect(base.hiddenCols).not.toContain(27);
     expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-cn-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["KT3-p19"] });
@@ -69,7 +73,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     const m = withUnitNames(base, UNIT_HEADERS["KSX-P-A"], [{ code: "CTKT1", name: "Công trường Khai thác 1" }, { code: "CTKT3", name: "Công trường Khai thác  3" }]);
     expect(cell(m, 6, 2)?.[4]).toBe("Công trường Khai thác 1");
     expect(cell(m, 6, 9)?.[4]).toBe("Công trường Khai thác 3");
-    expect(cell(m, 4, 26)?.[4]).toBe("Công trường Khai thác 1");
+    expect(cell(m, 6, 26)?.[4]).toBe("Công trường Khai thác 1");
     expect(cell(m, 6, 3)?.[4]).toBe("Khai thác 2"); // danh mục không có mã → giữ chữ mẫu
   });
 });
