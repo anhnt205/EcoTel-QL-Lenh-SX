@@ -100,8 +100,10 @@ public class ReconciliationController {
     @PutMapping("/trips/bulk")
     public ApiResponse<Void> updateTrips(
             @Valid @RequestBody List<@Valid ReconciliationTripUpdateRequest> requests,
-            @RequestParam(defaultValue = "false") boolean ownerOnly) {
-        reconciliationService.updateTrips(requests, ownerOnly);
+            @RequestParam(defaultValue = "true") boolean ownerOnly) {
+        // 2026-12-22 (chủ dự án: "khai thác sửa của khai thác, vận tải sửa của vận tải, dữ liệu ai nhập thì người đó mới được sửa …
+        // tránh sửa nhầm"): sửa ở Đối chiếu LUÔN theo luật người nhập (ADMIN vẫn sửa chung) — tham số cũ bị bỏ qua.
+        reconciliationService.updateTrips(requests, true);
         return ApiResponse.success(null);
     }
 

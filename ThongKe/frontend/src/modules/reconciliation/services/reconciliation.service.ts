@@ -41,6 +41,7 @@ export interface ReconciliationTripDataResponse {
   /** Người nhập chuyến (tài khoản tạo chuyến) — 2026-12-05 */
   createdBySalaryCode?: string;
   createdByFullName?: string;
+  createdByUsername?: string;
   /** Mã Loại hàng / Nơi nhận tải — bảng hiện mã (2026-12-05) */
   cargoTypeCode?: string;
   receivingPointCode?: string;
@@ -489,6 +490,7 @@ export function mapRowResponseToReconciliationItem(
         receivingPointName: row.transportData.receivingPointCode || row.transportData.receivingPointName || '',
         receivingFloor: row.transportData.receivingFloor || '',
         enteredBy: enteredByLabel(row.transportData.createdBySalaryCode, row.transportData.createdByFullName),
+        enteredByUsername: row.transportData.createdByUsername || "",
         excavationArea: row.excavationAreaCode || row.excavationAreaName || '',
         excavatorEquipment: row.excavatorName || '',
         pickupLocation: row.loadingPointCode || row.loadingPointName || '',
@@ -517,6 +519,7 @@ export function mapRowResponseToReconciliationItem(
         receivingPointName: row.excavationData.receivingPointCode || row.excavationData.receivingPointName || '',
         receivingFloor: row.excavationData.receivingFloor || '',
         enteredBy: enteredByLabel(row.excavationData.createdBySalaryCode, row.excavationData.createdByFullName),
+        enteredByUsername: row.excavationData.createdByUsername || "",
         mineCode: row.excavatorName || '',
         dumpLocation: row.unloadingPointName || '',
         pickupLocation: row.loadingPointCode || row.loadingPointName || '',

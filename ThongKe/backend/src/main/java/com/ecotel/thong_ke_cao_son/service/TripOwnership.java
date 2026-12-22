@@ -21,7 +21,8 @@ import java.util.Objects;
  *   <li>chuyến đã ghi người nhập → chỉ người đó hoặc tài khoản ADMIN được sửa/xoá;</li>
  *   <li>chuyến cũ chưa ghi người nhập (trước 2026-12-03) → như trước (ai có quyền sửa đều sửa được).</li>
  * </ul>
- * Màn Đối chiếu (Thống kê chỉnh số liệu khi lệch) KHÔNG áp luật này.
+ * Màn Đối chiếu cũng áp luật này từ 2026-12-22 (trước đó không áp — Vận tải sửa nhầm chuyến Khai thác). Riêng sửa từ bảng
+ * Thống kê sản lượng (phòng Thống kê, quyền Sửa sản lượng) không áp.
  */
 @Component
 @RequiredArgsConstructor

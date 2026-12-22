@@ -215,6 +215,14 @@ const ReconciliationComparisonTablesInner: React.FC<
   const perms = user?.permissions ?? {};
   const canEditSide = (side: "t" | "m") => Boolean(perms[side === "t" ? "transport-reports" : "excavation-reports"]?.u);
   const isEditing = (item: ReconciliationItem) => editingIds.has(item.id);
+  // 2026-12-22 (chủ dự án: "dữ liệu ai nhập thì người đó mới được sửa … tránh sửa nhầm"): bên nào do NGƯỜI KHÁC nhập thì không mở ô
+  // sửa (máy chủ cũng chặn; tài khoản ADMIN sửa ở Nhập liệu). Chuyến cũ chưa ghi người nhập: như trước.
+  const myUsername = user?.username ?? "";
+  const ownsSide = (item: ReconciliationItem, side: "t" | "m") => {
+    const rec = (side === "t" ? item.transportRecord : item.miningRecord) as { enteredByUsername?: string } | undefined;
+    if (!rec) return false;
+    return !rec.enteredByUsername || rec.enteredByUsername === myUsername;
+  };
   // ─── Bổ sung chuyến bên còn thiếu NGAY TRÊN DÒNG (2026-12-04, chủ dự án: "bổ sung thì cho chọn thẳng vào bảng luôn thay vì
   // popup nhé"): bấm +VT/+KT → các ô của bên còn thiếu mở ra (điền sẵn theo bên đã báo), Lưu ở cột Chỉnh sửa → máy chủ tạo
   // chuyến thật ở Nhập liệu bên đó. Popup chỉ còn dùng khi xe chưa có phiếu Vận tải trong ca (cần chọn Thẻ lương lái xe).
@@ -225,10 +233,10 @@ const ReconciliationComparisonTablesInner: React.FC<
     if (!isEditing(item)) return false;
     const sup = supplementing.get(item.id);
     if (sup) return sup === side; // đang bổ sung: chỉ mở ô của bên được bổ sung
-    return canEditSide(side) && Boolean(side === "t" ? item.transportRecord : item.miningRecord);
+    return canEditSide(side) && ownsSide(item, side);
   };
   const canEditAnySide = (item: ReconciliationItem) =>
-    (canEditSide("t") && Boolean(item.transportRecord)) || (canEditSide("m") && Boolean(item.miningRecord));
+    (canEditSide("t") && ownsSide(item, "t")) || (canEditSide("m") && ownsSide(item, "m"));
   const stopEdit = (id: string) => {
     setEditingIds((prev) => {
       const next = new Set(prev);
@@ -260,7 +268,7 @@ const ReconciliationComparisonTablesInner: React.FC<
     if (!src) return;
     const values = fields.map((f) => src[f]);
     const targets = items.filter((it) => {
-      if (it.id === source.id || supplementing.has(it.id) || !canEditSide(side) || !canEditRecord(it)) return false;
+      if (it.id === source.id || supplementing.has(it.id) || !canEditSide(side) || !ownsSide(it, side) || !canEditRecord(it)) return false;
       if ((it.backendRow as { merged?: boolean } | undefined)?.merged) return false;
       const rec = recOf(dirtyRowsRef.current.get(it.id) ?? it);
       return !!rec && fields.some((f, i) => (rec[f] ?? "") !== (values[i] ?? ""));

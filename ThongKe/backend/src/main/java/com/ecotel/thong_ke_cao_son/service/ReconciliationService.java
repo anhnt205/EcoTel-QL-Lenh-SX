@@ -634,6 +634,7 @@ public class ReconciliationService {
                         .receivingFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null)
                         .createdBySalaryCode(tt.getCreatedBy() != null ? tt.getCreatedBy().getSalaryCode() : null)
                         .createdByFullName(tt.getCreatedBy() != null ? tt.getCreatedBy().getFullName() : null)
+                        .createdByUsername(tt.getCreatedBy() != null ? tt.getCreatedBy().getUsername() : null)
                         .build());
             }
             builder.transportHistoryAvailable(transportIdsWithHistory.contains(tt.getId()));
@@ -670,6 +671,7 @@ public class ReconciliationService {
                         .receivingFloor(blankToNull(header.getExcavationFloor()))
                         .createdBySalaryCode(et.getCreatedBy() != null ? et.getCreatedBy().getSalaryCode() : null)
                         .createdByFullName(et.getCreatedBy() != null ? et.getCreatedBy().getFullName() : null)
+                        .createdByUsername(et.getCreatedBy() != null ? et.getCreatedBy().getUsername() : null)
                         .build());
             }
             builder.excavationHistoryAvailable(excavationIdsWithHistory.contains(et.getId()));

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, Plus, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
+import { Check, AlertTriangle, Pencil, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
@@ -781,26 +781,14 @@ export function createReconciliationColumns(
             // VÀ có nút Sửa — lưu thì máy chủ mở lại cặp (hoặc cả nhóm khớp tổng) để so và tự duyệt lại
             const khop = item.reconciliationStatus === "APPROVED" || m.isMatched(item);
             // 2026-12-19 (chủ dự án: "bỏ logic đã duyệt đi, hiện bút chỉnh sửa là được"): cột Thao tác KHÔNG còn chữ "Đã duyệt"/"Khớp" —
-            // chỉ nút bút Sửa (và + VT/KT khi thiếu một bên); trạng thái đã có ở cột Kết quả.
-            if (khop && !m.canEditAnySide(item)) return <span className="text-xs text-gray-400">-</span>;
-            const sup = khop ? null : m.supplementSide(item);
-            const supBtn = sup ? (
-              <Button
-                size="sm"
-                onClick={() => m.startSupplement(item)}
-                className="h-7 px-2 text-xs font-semibold gap-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
-                title={`Bổ sung chuyến ${sup === "t" ? "Vận tải" : "Khai thác"} còn thiếu — ghi thẳng vào Nhập liệu ${sup === "t" ? "Vận tải" : "Khai thác"}`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                {sup === "t" ? "VT" : "KT"}
-              </Button>
-            ) : null;
+            // chỉ nút bút Sửa; trạng thái đã có ở cột Kết quả.
+            // 2026-12-22 (chủ dự án: "để chung cái bút thôi, không cần tách thêm kt hay thêm vt", "dữ liệu của ai thì người ấy sửa được"):
+            // bỏ nút +VT/+KT (Vận tải từng bấm +KT tạo/sửa nhầm chuyến Khai thác); bút chỉ hiện khi có bên do chính mình nhập.
             if (!m.canEditAnySide(item)) {
-              return supBtn ?? <span className="text-xs text-gray-400" title="Bạn không có quyền Sửa ở Nhập liệu Vận tải / Khai thác">-</span>;
+              return <span className="text-xs text-gray-400" title="Chỉ người nhập chuyến mới được sửa">-</span>;
             }
             return (
               <div className="flex items-center justify-center gap-1.5">
-              {supBtn}
               <Button
                 size="sm"
                 variant="outline"
