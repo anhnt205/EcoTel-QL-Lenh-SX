@@ -511,6 +511,32 @@ public class TransportReportService {
                 .build();
     }
 
+    /**
+     * Xoá SỐ NHIÊN LIỆU (tồn đầu / lĩnh / tồn cuối / sử dụng) của các ca — chuyến giữ nguyên (2026-12-22, chủ dự án: "xóa nhiên liệu thì
+     * xóa nhiên liệu của xe thôi"). Trước đó nút Xoá ở Bảng báo nhiên liệu xoá cả ca kèm mọi chuyến. Cùng luật quyền như xoá ca.
+     */
+    @Transactional
+    public BulkDeleteResponse bulkClearFuel(List<Long> ids) {
+        List<TransportReport> reports = transportReportRepository.findAllById(ids);
+        if (reports.size() != ids.size()) {
+            Set<Long> foundIds = reports.stream().map(TransportReport::getId).collect(Collectors.toSet());
+            List<Long> missingIds = ids.stream().filter(id -> !foundIds.contains(id)).toList();
+            throw new ResourceNotFoundException("Không tìm thấy báo cáo với ID: " + missingIds);
+        }
+        reports.forEach(this::assertReportAccess);
+        assertEditable(reports.stream().map(TransportReport::getReportDate).toArray(LocalDate[]::new));
+        reports.forEach(r -> assertOwnerAll(r.getTrips(), "xoá"));
+        reports.forEach(r -> {
+            r.setFuelBeginning(null);
+            r.setFuelEnding(null);
+            r.setFuelReceived(null);
+            r.setFuelUsed(null);
+        });
+        transportReportRepository.saveAll(reports);
+        reconciliationEventPublisher.publishChanged();
+        return BulkDeleteResponse.builder().requestedCount(ids.size()).deletedCount(reports.size()).build();
+    }
+
     // ================= TRIP-LEVEL OPERATIONS =================
 
     @Transactional(readOnly = true)

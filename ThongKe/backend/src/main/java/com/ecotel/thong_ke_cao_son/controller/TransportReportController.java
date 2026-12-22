@@ -139,6 +139,12 @@ public class TransportReportController {
         return ApiResponse.success(transportReportService.bulkDelete(request.getIds()));
     }
 
+    /** Xoá số nhiên liệu của các ca (Bảng báo nhiên liệu) — chuyến giữ nguyên (2026-12-22) */
+    @DeleteMapping("/fuel/bulk")
+    public ApiResponse<BulkDeleteResponse> bulkClearFuel(@Valid @RequestBody BulkDeleteRequest request) {
+        return ApiResponse.success(transportReportService.bulkClearFuel(request.getIds()));
+    }
+
     // ================= TRIP-LEVEL OPERATIONS =================
 
     @GetMapping("/trips/{tripId}")

@@ -27,6 +27,8 @@ export interface UseEntryPageLogicOptions<
   mapTripResponseToDraft?: (data: any, baseRecord?: TRow) => TDraft;
   bulkDeleteReport: (ids: number[]) => Promise<{ data?: { deletedCount?: number } } | any>;
   bulkDeleteTrips?: (ids: number[]) => Promise<{ data?: { deletedCount?: number } } | any>;
+  /** Bảng báo nhiên liệu: xoá SỐ NHIÊN LIỆU của các ca (theo mã ca), chuyến giữ nguyên — có thì dòng nhiên liệu không còn xoá cả ca (2026-12-22) */
+  clearFuel?: (reportIds: number[]) => Promise<{ data?: { deletedCount?: number } } | any>;
   refetch: () => Promise<any> | void;
 
   // Import / Export
@@ -42,6 +44,17 @@ export interface UseEntryPageLogicOptions<
   // Confirm dialog customization
   deleteDialogTitle?: string;
   deleteDialogDescription?: (count: number) => string;
+}
+
+/**
+ * Nút Xoá làm gì với các dòng đang chọn (2026-12-22): chỉ bảng nhiên liệu → xoá số nhiên liệu ("fuel"); chọn ở cả hai bảng khi trang có xoá
+ * nhiên liệu riêng → yêu cầu bỏ chọn một bên ("mixed"); chỉ bảng chuyến → xoá chuyến ("trips"); còn lại → xoá báo cáo ca như cũ ("reports").
+ */
+export function deleteMode(trips: number, fuel: number, hasClearFuel: boolean, hasDeleteTrips: boolean): "fuel" | "mixed" | "trips" | "reports" {
+  if (hasClearFuel && fuel > 0 && trips === 0) return "fuel";
+  if (hasClearFuel && fuel > 0 && trips > 0) return "mixed";
+  if (trips > 0 && fuel === 0 && hasDeleteTrips) return "trips";
+  return "reports";
 }
 
 /**
@@ -72,6 +85,7 @@ export function useEntryPageLogic<
   mapTripResponseToDraft,
   bulkDeleteReport,
   bulkDeleteTrips,
+  clearFuel,
   refetch,
   importReports,
   exportReports,
@@ -302,6 +316,37 @@ export function useEntryPageLogic<
 
   // Delete selected records
   const handleDeleteSelected = async () => {
+    // 2026-12-22 (chủ dự án: "xóa nhiên liệu thì xóa nhiên liệu của xe thôi"): dòng Bảng báo nhiên liệu chỉ xoá số nhiên liệu của ca đó —
+    // trước đây rơi xuống nhánh "xoá báo cáo ca" bên dưới và mất luôn mọi chuyến của xe trong ca (lỗi thật 6883: 2 lần xoá mất 86 chuyến).
+    if (deleteMode(tripSelection.selectedIds.size, fuelSelection.selectedIds.size, !!clearFuel, !!bulkDeleteTrips) === "fuel") {
+      const reportIds = Array.from(new Set(selectedFuelRows.map((r: any) => Number(r.reportId)).filter((id) => Number.isFinite(id) && id > 0)));
+      if (reportIds.length === 0) {
+        toast.warning("Vui lòng chọn ít nhất 1 dòng nhiên liệu để xoá!");
+        return;
+      }
+      const ok = await confirm({
+        title: "Xác nhận xoá số nhiên liệu",
+        description: `Xoá số nhiên liệu (tồn đầu, lĩnh, tồn cuối, sử dụng) của ${reportIds.length} xe-ca đã chọn? Các chuyến của xe vẫn giữ nguyên.`,
+        confirmText: "Xoá nhiên liệu",
+        cancelText: "Hủy bỏ",
+        variant: "destructive",
+      });
+      if (!ok) return;
+      const toastId = toast.loading("Đang xoá số nhiên liệu...");
+      try {
+        const res = await clearFuel!(reportIds);
+        fuelSelection.clearSelection();
+        toast.success(`Đã xoá số nhiên liệu của ${res?.data?.deletedCount ?? reportIds.length} xe-ca.`, { id: toastId });
+        await refetch();
+      } catch (err: any) {
+        toast.error(`Xoá thất bại: ${err.response?.data?.message || err.message || "Lỗi khi xoá nhiên liệu"}`, { id: toastId });
+      }
+      return;
+    }
+    if (deleteMode(tripSelection.selectedIds.size, fuelSelection.selectedIds.size, !!clearFuel, !!bulkDeleteTrips) === "mixed") {
+      toast.warning("Đang chọn ở cả hai bảng — bỏ chọn một bảng rồi xoá (chuyến và nhiên liệu xoá riêng).");
+      return;
+    }
     const isOnlyTripSelected =
       tripSelection.selectedIds.size > 0 &&
       fuelSelection.selectedIds.size === 0 &&

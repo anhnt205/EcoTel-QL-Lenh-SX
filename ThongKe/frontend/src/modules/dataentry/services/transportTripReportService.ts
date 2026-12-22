@@ -751,6 +751,14 @@ export async function bulkDeleteTransportReports(
 }
 
 /**
+ * Gọi API DELETE /api/transport-reports/fuel/bulk — xoá SỐ NHIÊN LIỆU của các ca, chuyến giữ nguyên (Bảng báo nhiên liệu, 2026-12-22)
+ */
+export async function bulkClearTransportFuel(ids: number[]): Promise<ApiResponse<BulkDeleteResponse>> {
+  const res = await api.delete("/transport-reports/fuel/bulk", { data: { ids } });
+  return res.data;
+}
+
+/**
  * Gọi API GET /api/transport-reports/export
  */
 export async function exportTransportReports(params: {
@@ -895,6 +903,17 @@ export function useBulkDeleteTransportReportMutation() {
 
   return useMutation({
     mutationFn: (ids: number[]) => bulkDeleteTransportReports(ids),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["transportReports"] });
+      queryClient.invalidateQueries({ queryKey: ["statistics"] });
+    },
+  });
+}
+
+export function useBulkClearTransportFuelMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: number[]) => bulkClearTransportFuel(ids),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["transportReports"] });
       queryClient.invalidateQueries({ queryKey: ["statistics"] });

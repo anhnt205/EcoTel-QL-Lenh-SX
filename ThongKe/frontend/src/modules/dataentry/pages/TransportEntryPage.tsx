@@ -12,6 +12,7 @@ import {
   fetchTransportTripById,
   mapTransportTripResponseToDraft,
   useBulkDeleteTransportReportMutation,
+  useBulkClearTransportFuelMutation,
   useBulkDeleteTransportTripsMutation,
   importTransportReports,
   exportTransportReports,
@@ -140,6 +141,7 @@ export const TransportEntryPage: React.FC = () => {
   useLiveQueryInvalidation([["transportReports"]]);
 
   const bulkDeleteReportMutation = useBulkDeleteTransportReportMutation();
+  const clearFuelMutation = useBulkClearTransportFuelMutation();
   const bulkDeleteTripsMutation = useBulkDeleteTransportTripsMutation();
   const { loadSessionsForEdit } = useTransportDraftStore();
 
@@ -209,6 +211,7 @@ export const TransportEntryPage: React.FC = () => {
     mapTripResponseToDraft: mapTransportTripResponseToDraft,
     bulkDeleteReport: bulkDeleteReportMutation.mutateAsync,
     bulkDeleteTrips: bulkDeleteTripsMutation.mutateAsync,
+    clearFuel: clearFuelMutation.mutateAsync, // Bảng báo nhiên liệu: Xoá chỉ xoá số nhiên liệu của xe (2026-12-22)
     refetch,
     importReports: importTransportReports,
     exportReports: (params) =>

@@ -113,6 +113,8 @@ public class TripGridService {
             String key = t.cells().get("month") + "_" + t.cells().get("day") + "_" + t.cells().get("shift") + "_" + t.cells().get("vehicleNo");
             if (first.containsKey(key)) continue;
             TransportReportResponse rep = (TransportReportResponse) b.reports().get(t.reportId());
+            // ca đã xoá số nhiên liệu (chỉ còn chuyến) không còn dòng ở Bảng báo nhiên liệu (2026-12-22)
+            if (rep.getFuelBeginning() == null && rep.getFuelEnding() == null && rep.getFuelReceived() == null && rep.getFuelUsed() == null) continue;
             TransportReportTripResponse trip = (TransportReportTripResponse) b.tripOf().get(t.tripId());
             Map<String, String> cells = TripGridText.transportFuelCells(rep, trip);
             first.put(key, new Row("fuel_" + t.reportId(), t.reportId(), null, t.dayKey(), TripGridText.shiftKey(cells.get("shift")),
