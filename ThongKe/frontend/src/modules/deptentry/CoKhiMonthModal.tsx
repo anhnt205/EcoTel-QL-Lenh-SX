@@ -15,7 +15,7 @@ import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEn
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
-import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, OTHER_UNIT_KEY, pasteStart, sumLinesOf, type JobCol } from "./coKhiLogic";
+import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, sumLinesOf, type JobCol } from "./coKhiLogic";
 import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, planMonthMove, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
@@ -435,8 +435,8 @@ export function CoKhiMonthModal({
   const addJob = (kind: "unit" | "work") => {
     setJobs((prev) => {
       const col = newJobCol(kind, kind === "unit" ? "" : "Công việc mới", prev.map((j) => j.key));
-      // cột đơn vị thêm ở cuối nhóm đơn vị (sau cả cột "Đơn vị khác" đứng sau CTK), cột công việc ở cuối nhóm công việc
-      const at = kind === "unit" ? prev.reduce((n, j, i) => (j.kind === "unit" || j.key === OTHER_UNIT_KEY ? i + 1 : n), 0) : prev.length;
+      // cột đơn vị thêm ở cuối nhóm đơn vị, cột công việc ở cuối nhóm công việc
+      const at = kind === "unit" ? prev.filter((j) => j.kind === "unit").length : prev.length;
       return [...prev.slice(0, at), col, ...prev.slice(at)];
     });
     setDirty(true);

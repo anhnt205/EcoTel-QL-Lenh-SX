@@ -26,6 +26,8 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 const PV_KEY = "dvKhac";
 /** khoá cột "Sửa chữa" — gộp vào cột Gạt duy tu của bảng tổng hợp */
 const SUA_CHUA_KEY = "suaChua";
+/** khoá cột "Gạt PV đơn vị khác" trong nhóm cột GIỜ GẠT CÁC NỀN, BÃI (số lấy ở Line.pv) */
+const PV_COL = "__pv";
 
 interface Line {
   machine: string;
@@ -36,6 +38,7 @@ interface Line {
   vals: Record<string, number | null>;
 }
 
+const unitVal = (l: Line, key: string) => (key === PV_COL ? l.pv : l.vals[key] ?? null);
 const addN = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.round((a + b) * 100) / 100);
 const dmy = (iso: string) => iso.split("-").reverse().join("/");
 /** ngày 1 của tháng trước tháng của `iso` ("yyyy-mm-dd") */
@@ -108,7 +111,13 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
     const everyMachine = [...new Set([...roster, ...acc.keys()])].sort(compareMachines);
     const machines = everyMachine.filter((m) => (!pickedMachines || pickedMachines.includes(m)) && (!pickedGroups || pickedGroups.includes(groupName(m))));
     const lines: Line[] = machines.map((m) => acc.get(m) ?? { machine: m, days: 0, shifts: 0, hours: null, pv: null, vals: {} });
-    const unitCols = jobs.filter((j) => j.kind === "unit");
+    // "Gạt PV đơn vị khác" đứng NGAY SAU CTK (2026-12-22, chủ dự án: "cột Đơn vị khác để sau cột CTK" — "chuyển ở sản lượng thôi, còn nhập
+    // liệu giữ nguyên"); cột đơn vị thêm ở bảng tháng đứng sau nó
+    const unitCols: { key: string; label: string }[] = [
+      ...jobs.filter((j) => j.kind === "unit" && j.preset),
+      { key: PV_COL, label: "Gạt PV đơn vị khác" },
+      ...jobs.filter((j) => j.kind === "unit" && !j.preset),
+    ];
     // "Đơn vị khác" đã ở cột Gạt PV đơn vị khác; "Sửa chữa" đã gộp vào cột Gạt duy tu
     const workCols = jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY && j.key !== SUA_CHUA_KEY);
     // "Gạt duy tu…" đứng sau cột công việc đầu tiên (như mẫu: PCMB, Gạt duy tu…, Bãi thải…)
@@ -144,8 +153,7 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
     const n = (v: number | null | undefined) => (v ? v : "");
     const lineRow = (l: Line): (string | number)[] => [
       l.days || "", l.shifts || "",
-      ...view.unitCols.map((c) => n(l.vals[c.key])),
-      n(l.pv),
+      ...view.unitCols.map((c) => n(unitVal(l, c.key))),
       ...view.work.map((c) => n(l.vals[c.key])),
       n(l.hours),
     ];
@@ -157,7 +165,6 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
     const headers = [
       "TT", "TÊN MÁY", "NGÀY HĐ", "CA",
       ...view.unitCols.map((c) => `Giờ gạt các nền, bãi - ${c.label}`),
-      "Giờ gạt các nền, bãi - Gạt PV đơn vị khác",
       ...view.work.map((c) => `Làm đường đầu đường, bãi thải - ${c.label}`),
       "TỔNG GIỜ HĐ",
     ];
@@ -172,9 +179,8 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
       <td className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmtInt(l.days)}</td>
       <td className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmtInt(l.shifts)}</td>
       {view!.unitCols.map((c) => (
-        <td key={c.key} className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmt(l.vals[c.key] || null)}</td>
+        <td key={c.key} className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmt(unitVal(l, c.key) || null)}</td>
       ))}
-      <td className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmt(l.pv || null)}</td>
       {view!.work.map((c) => (
         <td key={c.key} className={`${bd} px-2 py-1 text-right tabular-nums ${strong ? "font-bold" : ""}`}>{fmt(l.vals[c.key] || null)}</td>
       ))}
@@ -255,15 +261,14 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
                   <th rowSpan={2} className={`${th} min-w-[150px]`}>TÊN MÁY</th>
                   <th rowSpan={2} className={`${th} min-w-[64px]`}>NGÀY HĐ</th>
                   <th rowSpan={2} className={`${th} min-w-[64px]`}>CA</th>
-                  <th colSpan={view.unitCols.length + 1} className={`${th}`}>GIỜ GẠT CÁC NỀN, BÃI</th>
+                  <th colSpan={view.unitCols.length} className={`${th}`}>GIỜ GẠT CÁC NỀN, BÃI</th>
                   <th colSpan={view.work.length} className={th}>LÀM ĐƯỜNG ĐẦU ĐƯỜNG, BÃI THẢI</th>
                   <th rowSpan={2} className={`${th} min-w-[90px]`}>TỔNG GIỜ HĐ</th>
                 </tr>
                 <tr>
                   {view.unitCols.map((c) => (
-                    <th key={c.key} className={`${th} min-w-[78px] font-semibold`}>{c.label}</th>
+                    <th key={c.key} className={`${th} ${c.key === PV_COL ? "min-w-[96px]" : "min-w-[78px]"} font-semibold`}>{c.label}</th>
                   ))}
-                  <th className={`${th} min-w-[96px] font-semibold`}>Gạt PV đơn vị khác</th>
                   {view.work.map((c) => (
                     <th key={c.key} className={`${th} min-w-[110px] font-semibold`}>{c.label}</th>
                   ))}

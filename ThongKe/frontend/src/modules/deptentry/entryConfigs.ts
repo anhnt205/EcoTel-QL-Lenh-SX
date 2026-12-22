@@ -1,5 +1,5 @@
 import { ROUTES } from "@/constants/routes";
-import { DUY_TU_KEY, DUY_TU_LABEL, duyTuOf, fuelNormOf, hoursTotalOf, isJobKey, JOB_KEYS, jobColsOf, labelKey, labelToStore, type JobCol } from "./coKhiLogic";
+import { DUY_TU_KEY, DUY_TU_LABEL, duyTuOf, fuelNormOf, hoursTotalOf, isJobKey, JOB_KEYS, jobColsOf, labelKey, labelToStore, UNIT_PRESETS, WORK_PRESETS, type JobCol } from "./coKhiLogic";
 
 const JOB_GROUP = "Giờ hoạt động theo công việc";
 
@@ -370,7 +370,7 @@ export const CO_KHI_CONFIG: EntryConfig = {
     { key: "hours", label: "Giờ HĐ", type: "number", width: 80 },
     // cột giờ theo đơn vị / công việc: tên giống bảng tháng (coKhiLogic UNIT_PRESETS / WORK_PRESETS); cột THÊM ở bảng tháng (dv_* / cv_*)
     // được chèn vào đây khi hiện bảng danh sách / Tải xuống / Tải lên (withJobCols bên dưới)
-    ...jobColsOf({}, []).map(jobField), // cùng thứ tự bảng tháng ("Đơn vị khác" sau CTK)
+    ...[...UNIT_PRESETS, ...WORK_PRESETS].map(jobField),
     // Excel cột BE: = Giờ HĐ − mọi công việc khác (kể cả cột thêm)
     { key: "duyTu", label: DUY_TU_LABEL, group: JOB_GROUP, short: "Gạt duy tu (tự tính)", type: "number", width: 95, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: (n, row) => duyTuOf(n, row) } },
     { key: "hoursTotal", label: "Tổng giờ hoạt động", type: "number", width: 90, formula: { op: "calc", inputs: ["hours", ...JOB_KEYS], calc: (n, row) => hoursTotalOf(n, row) } },
