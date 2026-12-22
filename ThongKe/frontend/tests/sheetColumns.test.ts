@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import model from "../src/modules/report/sheet/models/KSX-P-A.json";
-import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups } from "../src/modules/report/sheet/sheetColumns";
+import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups, UNIT_HEADERS, withUnitNames } from "../src/modules/report/sheet/sheetColumns";
 import { evaluator, prepare, type SheetModel } from "../src/modules/report/sheet/sheetModel";
 
 const base = model as unknown as SheetModel;
@@ -8,12 +8,13 @@ const anchors = FLEX_COLUMNS["KSX-P-A"];
 const cell = (m: SheetModel, r: number, c: number) => m.cells.find((x) => x[0] === r && x[1] === c);
 
 describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm cột (J, L, N)", () => {
-  it("mẫu: tiêu đề động, cột mx, đá to bunke sang AF, ẩn E và AA", () => {
+  it("mẫu: tiêu đề động, bỏ đá sàng / mx / đá to bunke (hết ở AC = Tổng than SX), ẩn E, hiện AA (Than SX CTKT2)", () => {
     expect(cell(base, 3, 2)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
-    expect(cell(base, 4, 31)?.[4]).toBe("mx");
-    expect(String(cell(base, 4, 32)?.[4])).toContain("bunke");
+    expect(base.cols).toBe(29);
+    expect(cell(base, 4, 29)?.[4]).toBe("TỔNG THAN SX (HSB)");
+    expect(base.cells.some((x) => x[1] > 29)).toBe(false);
     expect(base.hiddenCols).toContain(5);
-    expect(base.hiddenCols).toContain(27);
+    expect(base.hiddenCols).not.toContain(27);
     expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-cn-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["KT3-p19"] });
   });
 
@@ -53,5 +54,13 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(remapOverrides({ "8,10": 1, "8,12": 2, "8,30": 3 }, map)).toEqual({ "8,10": 1, "8,13": 2, "8,31": 3 });
     const back = (c: number) => remapCol(base, anchors, two, one, c);
     expect(remapOverrides({ "8,10": 1, "8,11": 9, "8,13": 2 }, back)).toEqual({ "8,10": 1, "8,12": 2 });
+  });
+
+  it("tiêu đề Khai thác 1/2/3 theo tên đơn vị trong danh mục", () => {
+    const m = withUnitNames(base, UNIT_HEADERS["KSX-P-A"], [{ code: "CTKT1", name: "Công trường Khai thác 1" }, { code: "CTKT3", name: "Công trường Khai thác  3" }]);
+    expect(cell(m, 6, 2)?.[4]).toBe("Công trường Khai thác 1");
+    expect(cell(m, 6, 9)?.[4]).toBe("Công trường Khai thác 3");
+    expect(cell(m, 4, 26)?.[4]).toBe("Công trường Khai thác 1");
+    expect(cell(m, 6, 3)?.[4]).toBe("Khai thác 2"); // danh mục không có mã → giữ chữ mẫu
   });
 });
