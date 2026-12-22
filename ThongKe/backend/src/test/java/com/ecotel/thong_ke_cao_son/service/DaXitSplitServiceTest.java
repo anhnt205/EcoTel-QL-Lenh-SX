@@ -135,6 +135,27 @@ class DaXitSplitServiceTest {
     }
 
     @Test
+    void tuNetFromChuyenCuThieuDongDaCungDuocSinh() {
+        // 2026-12-22, chủ dự án: "pm phải sinh tự động chứ" — chuyến T12 nhập trước khi có tính năng vẫn được sinh dòng đá
+        TransportReport r = new TransportReport();
+        r.setReportDate(java.time.LocalDate.of(2026, 12, 5));
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        assertEquals(1, svc.sync(r, svc.coalSignatures(r)));
+        assertEquals(0, svc.ensureTwins(r)); // đã có thì không sinh thêm
+        assertEquals(1, countOf(r, daxit));
+    }
+
+    @Test
+    void truocNetFromKhongSinhBu() {
+        TransportReport r = new TransportReport();
+        r.setReportDate(java.time.LocalDate.of(2026, 11, 20)); // T11 user đã tự nhập dòng đá
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        assertEquals(0, svc.ensureTwins(r));
+        assertEquals(0, svc.sync(r, svc.coalSignatures(r)));
+        assertEquals(0, countOf(r, daxit));
+    }
+
+    @Test
     void xoaNksxldThiGoDongDaChuaNhapTruVoiNhungGiuDongDaNhap() {
         TransportReport r = new TransportReport();
         TransportReportTrip a = trip(r, coal, cs, 15, 3.95);

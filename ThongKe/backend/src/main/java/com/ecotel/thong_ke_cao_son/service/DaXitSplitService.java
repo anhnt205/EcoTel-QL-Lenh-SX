@@ -26,7 +26,7 @@ import java.util.Set;
  * theo id, vì sửa phiếu thay toàn bộ chuyến (id đổi mỗi lần lưu). Hai dòng NKSXLĐ chỉ khác Số chuyến có chung chữ ký → chỉ MỘT dòng
  * DaXit.NK (hai dòng giống hệt nhau sẽ phạm khoá chống trùng).
  *
- * <p>Quy tắc: (1) chỉ sinh cho chữ ký MỚI xuất hiện trong lần lưu này (chuyến nhập từ nay; chuyến cũ lưu lại không bị sinh bù) và chưa có
+ * <p>Quy tắc: (1) trước {@link #NET_FROM} chỉ sinh cho chữ ký MỚI xuất hiện trong lần lưu này; từ NET_FROM mọi chuyến NKSXLĐ thiếu dòng đá đều được sinh (lưu phiếu, sửa lẻ chuyến, và sinh bù lúc khởi động — {@link DaXitBackfill}; 2026-12-22 "pm phải sinh tự động chứ") — và chưa có
  * dòng DaXit.NK cùng chữ ký trong phiếu; (2) chỉ sinh ở khu vực xúc nhóm CS (chủ dự án 2026-12-22: "làm cho CS trước đi"; công thức chỉ ép DaXit.NK thành Đất SX ở CS); (3) khi chữ ký NKSXLĐ biến mất (xoá / đổi) thì xoá dòng DaXit.NK cùng chữ ký nếu CHƯA
  * nhập Trừ vơi; đã nhập thì giữ lại để không mất số của user.
  */
@@ -108,7 +108,10 @@ public class DaXitSplitService {
         for (TransportReportTrip t : report.getTrips()) {
             if (!isCoal(t) || !inCs(t)) continue;
             List<Object> sig = signatureOf(t);
-            if (oldCoal.contains(sig) || done.contains(sig)) continue;
+            if (done.contains(sig)) continue;
+            // trước NET_FROM: chỉ chữ ký MỚI (T11 user đã tự nhập dòng đá); từ NET_FROM: chuyến NKSXLĐ nào thiếu dòng đá cũng sinh — kể cả
+            // chuyến nhập trước khi có tính năng (2026-12-22, chủ dự án: "pm phải sinh tự động chứ")
+            if (oldCoal.contains(sig) && !fromNetDate(report)) continue;
             if (daXit == null) daXit = cargoTypeRepository.findByCode(DAXIT_CODE);
             if (daXit.isEmpty()) return 0; // danh mục chưa có DaXit.NK → không tách được, bỏ qua (không chặn việc lưu chuyến)
             add.add(twinOf(t, daXit.get()));
@@ -117,6 +120,21 @@ public class DaXitSplitService {
         }
         report.getTrips().addAll(add);
         return created;
+    }
+
+    private static boolean fromNetDate(TransportReport report) {
+        return report.getReportDate() != null && !report.getReportDate().isBefore(NET_FROM);
+    }
+
+    /**
+     * Sinh dòng DaXit.NK còn thiếu của phiếu (từ {@link #NET_FROM}) — dùng sau khi sửa lẻ chuyến (bảng / Excel / sửa hàng loạt) và lúc sinh bù.
+     * Không gỡ dòng nào. Trước NET_FROM không làm gì.
+     *
+     * @return số dòng đá đã sinh
+     */
+    public int ensureTwins(TransportReport report) {
+        if (report == null || !fromNetDate(report)) return 0;
+        return sync(report, coalSignatures(report));
     }
 
     private static TransportReportTrip twinOf(TransportReportTrip src, CargoType daXit) {

@@ -589,6 +589,8 @@ public class TransportReportService {
         // Trước 2026-11-30: lưu = NHÁP, phải bấm "Báo chuyến" mới gửi lại (chốt 2026-11-27) — nay đã bỏ bước này
         trip.setStatus(ApprovalStatus.PENDING); // 2026-11-30: sửa xong vào lại Đối chiếu ngay (bỏ bước nháp/Báo chuyến)
         transportReportTripRepository.save(trip);
+        // sửa lẻ thành NKSXLĐ (hoặc đổi chữ ký) → tự sinh dòng DaXit.NK còn thiếu (2026-12-22, "pm phải sinh tự động chứ")
+        if (daXitSplitService.ensureTwins(trip.getTransportReport()) > 0) transportReportRepository.save(trip.getTransportReport());
         reconciliationEventPublisher.publishChanged();
         return trip;
     }
@@ -740,9 +742,14 @@ public class TransportReportService {
             results.add(transportReportMapper.toTripResponse(trip));
         }
 
-        transportReportTripRepository.saveAll(results.stream()
+        List<TransportReportTrip> saved = results.stream()
                 .map(r -> transportReportTripRepository.findById(r.getId()).orElseThrow())
-                .toList());
+                .toList();
+        transportReportTripRepository.saveAll(saved);
+        // tự sinh dòng DaXit.NK còn thiếu của các phiếu vừa sửa (2026-12-22, "pm phải sinh tự động chứ")
+        saved.stream().map(TransportReportTrip::getTransportReport).distinct()
+                .filter(r -> daXitSplitService.ensureTwins(r) > 0)
+                .forEach(transportReportRepository::save);
         reconciliationEventPublisher.publishChanged();
         return results;
     }
