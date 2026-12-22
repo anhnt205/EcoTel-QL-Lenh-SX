@@ -13,6 +13,13 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(base.cols).toBe(29);
     expect(cell(base, 4, 29)?.[4]).toBe("TỔNG THAN SX (HSB)");
     expect(base.cells.some((x) => x[1] > 29)).toBe(false);
+    expect(base.merges).toContainEqual([3, 2, 4, 14]); // ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ
+    expect(cell(base, 5, 1)?.[4]).toBe("Ngày");
+    const st = (r: number, c: number) => base.styles[(cell(base, r, c)?.[2] ?? 1) - 1];
+    expect(st(3, 2).sz).toBe(16);
+    expect(st(7, 2).sz).toBe(12);
+    expect(st(20, 6).bg).toBe("#F8CBAD"); // Tổng đất SX tô cam như ảnh
+    for (let r = 3; r <= 38; r++) for (let c = 1; c <= 29; c++) expect(st(r, c).bd, `ô ${r},${c}`).toBe(15); // kẻ đủ khung
     expect(base.hiddenCols).toContain(5);
     expect(base.hiddenCols).not.toContain(27);
     expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-cn-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["KT3-p19"] });
@@ -28,7 +35,9 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     const groups = { "10": ["KT3-cn-PCMB", "KT1-cn"], "12": ["ĐCN-H6-CKCĐ", "X", "Y"], "14": ["KT3-p19 mới"] };
     const m = expandColumns(base, anchors, groups);
     expect(m.cols).toBe(base.cols + 3);
-    expect(cell(m, 6, 11)?.[4]).toBe("KT1-cn"); // K = cột thêm sau J
+    expect(cell(m, 5, 11)?.[4]).toBe("KT1-cn"); // K = cột thêm sau J (tiêu đề J5:J6 gộp như cột mốc)
+    expect(m.merges).toContainEqual([5, 11, 6, 11]);
+    expect(m.merges).toContainEqual([3, 2, 4, 17]); // tiêu đề lớn B3:N4 kéo dài qua các cột thêm
     expect(cell(m, 8, 12)?.[4]).toBe("+G8+H8+I8+(J8+K8)"); // Tổng đất CN dời sang L
     expect(cell(m, 5, 13)?.[4]).toBe("ĐCN-H6-CKCĐ"); // nhóm L dời sang M
     expect(cell(m, 5, 14)?.[4]).toBe("X");
