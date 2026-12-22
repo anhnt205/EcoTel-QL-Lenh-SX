@@ -10,17 +10,23 @@ const cell = (m: SheetModel, r: number, c: number) => m.cells.find((x) => x[0] =
 
 describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm cột (J, L, N)", () => {
   it("mẫu: tiêu đề động, bỏ đá sàng / mx / đá to bunke (hết ở AC = Tổng than SX), ẩn E, hiện AA (Than SX CTKT2)", () => {
-    expect(cell(base, 3, 2)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
+    expect(cell(base, 3, 1)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
+    expect(cell(base, 4, 1)?.[4]).toMatch(/^THÁNG [0-9]+ NĂM [0-9]{4}$/); // tháng năm đặt giữa, dưới tiêu đề
+    expect(base.cells.some((x) => x[0] === 1 && x[1] > 1 && x[3] === "t")).toBe(false);
     expect(base.cols).toBe(29);
     expect(cell(base, 5, 29)?.[4]).toBe("Tổng Than SX (HSB)");
     expect(base.cells.some((x) => x[1] > 29)).toBe(false);
-    expect(base.merges).toContainEqual([3, 2, 4, 14]); // ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ
+    expect(base.merges).toContainEqual([3, 1, 3, 29]); // tiêu đề giữa tờ, ngoài bảng
+    expect(base.merges).toContainEqual([4, 1, 4, 29]);
     expect(cell(base, 5, 1)?.[4]).toBe("Ngày");
     const st = (r: number, c: number) => base.styles[(cell(base, r, c)?.[2] ?? 1) - 1];
-    expect(st(3, 2).sz).toBe(16);
+    expect(st(3, 1).sz).toBe(16);
+    expect(st(4, 1).sz).toBe(14);
+    expect(st(1, 1).sz).toBe(14); // Công ty 14
+    expect(st(2, 1).sz).toBe(12); // Đơn vị 12
     expect(st(7, 2).sz).toBe(12);
     expect(st(20, 6).bg).toBe("#F8CBAD"); // Tổng đất SX tô cam như ảnh
-    for (let r = 3; r <= 38; r++) for (let c = 1; c <= 29; c++) expect(st(r, c).bd, `ô ${r},${c}`).toBe(r <= 4 && c >= 26 ? 0 : 15); // kẻ đủ khung, trừ ô trống trên khối Than SX
+    for (let r = 3; r <= 38; r++) for (let c = 1; c <= 29; c++) expect(st(r, c).bd ?? 0, `ô ${r},${c}`).toBe(r <= 4 ? 0 : 15); // bảng từ hàng tiêu đề cột: kẻ đủ khung; tiêu đề trên bảng không kẻ
     expect(cell(base, 5, 26)?.[4]).toBe("THAN SX"); // Than SX cùng hàng tiêu đề đất
     expect(base.merges).toContainEqual([5, 26, 5, 28]);
     expect(cell(base, 5, 6)?.[4]).toBe("Tổng Đất SX");
@@ -42,7 +48,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
     expect(m.cols).toBe(base.cols + 3);
     expect(cell(m, 5, 11)?.[4]).toBe("KT1-cn"); // K = cột thêm sau J (tiêu đề J5:J6 gộp như cột mốc)
     expect(m.merges).toContainEqual([5, 11, 6, 11]);
-    expect(m.merges).toContainEqual([3, 2, 4, 17]); // tiêu đề lớn B3:N4 kéo dài qua các cột thêm
+    expect(m.merges).toContainEqual([3, 1, 3, 32]); // tiêu đề giữa tờ kéo dài qua các cột thêm
     expect(cell(m, 8, 12)?.[4]).toBe("+G8+H8+I8+(J8+K8)"); // Tổng đất CN dời sang L
     expect(cell(m, 5, 13)?.[4]).toBe("ĐCN-H6-CKCĐ"); // nhóm L dời sang M
     expect(cell(m, 5, 14)?.[4]).toBe("X");
@@ -90,7 +96,7 @@ describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm c�
 
   it("tên cột ở khung Số liệu tự động gọn: bỏ dòng công ty và tên báo cáo (ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ)", () => {
     expect(headerLabel(base, 1)).toBe("Ngày");
-    expect(tableBox(base)?.top).toBe(3); // dòng ĐƠN VỊ không thuộc bảng — không bị kẻ khung
+    expect(tableBox(base)?.top).toBe(5); // bảng bắt đầu từ hàng tiêu đề cột — dòng ĐƠN VỊ, tiêu đề, tháng không kẻ khung
     expect(headerLabel(base, 2)).toBe("Đất SX (bao gồm cả SPNT) › CTKT1");
     expect(headerLabel(base, 9)).toBe("Đất CN (Cạp đường CN) › CTKT3");
     expect(headerLabel(base, 27)).toBe("THAN SX › CTKT2");
