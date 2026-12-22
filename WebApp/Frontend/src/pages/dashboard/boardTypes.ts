@@ -50,7 +50,8 @@ export interface BoardData {
     generatedAt: string;
     orders: number;
     excavators: BoardExcavator[];
-    fleet?: { count: number; vehicles: BoardFleetVehicle[]; eligibleIds: string[] }; // máy chủ cũ chưa gửi: dùng cách đếm cũ (chỉ xe gắn máy xúc)
+    /** vehicles = xe đang hoạt động; all = TỔNG xe vận tải/khai thác trong danh mục (máy chủ cũ chưa gửi thì thiếu) */
+    fleet?: { count: number; vehicles: BoardFleetVehicle[]; all?: BoardFleetVehicle[]; eligibleIds: string[] }; // máy chủ cũ chưa gửi: dùng cách đếm cũ (chỉ xe gắn máy xúc)
     totals: { excavators: number; vehicles: number; trips: number; cubicMeter: number; ton: number; land?: Output; coal?: Output };
 }
 

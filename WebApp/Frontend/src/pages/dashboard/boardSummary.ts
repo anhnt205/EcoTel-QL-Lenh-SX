@@ -137,10 +137,35 @@ export interface FleetVehicle {
     model: string;
 }
 
+export interface FleetInfo {
+    vehicles: FleetVehicle[]; // xe đang hoạt động (trạng thái HIỆN TẠI, không theo ngày)
+    all?: FleetVehicle[]; // TỔNG xe vận tải / khai thác trong danh mục (máy chủ cũ chưa gửi thì thiếu)
+    eligibleIds: string[];
+}
+
+export interface FleetView {
+    total?: FleetVehicle[]; // xe được đếm vào ô "Xe vận tải" (tổng)
+    active?: FleetVehicle[]; // xe đang hoạt động — chỉ có cho ngày sản xuất hôm nay
+    eligible?: Set<string>;
+}
+
 /**
- * Bảng "Xe vận tải" khi đã có TỔNG xe đang hoạt động (fleet): số lượng mỗi chủng loại = số xe đang hoạt động thuộc chủng loại đó
+ * Chọn danh sách xe cho ô "Xe vận tải". Ô này đếm TỔNG xe vận tải / khai thác trong danh mục (`all`, không đổi theo ngày); số xe đang
+ * hoạt động (`vehicles`) chỉ phản ánh hiện tại nên chỉ dùng cho hôm nay. Máy chủ cũ chưa gửi `all`: hôm nay đếm xe đang hoạt động như
+ * trước, ngày khác không có (giao diện quay về đếm xe gắn máy xúc).
+ * @param attached khi đang lọc đơn vị / tìm kiếm: id các xe thuộc máy xúc đang hiện (chỉ tính những xe đó); undefined = không lọc
+ */
+export function fleetView(fleet: FleetInfo | undefined, isToday: boolean, attached?: Set<string>): FleetView {
+    if (!fleet) return {};
+    const keep = (list?: FleetVehicle[]) => (list && attached ? list.filter((v) => attached.has(v.id)) : list);
+    const active = isToday ? keep(fleet.vehicles) : undefined;
+    return { total: keep(fleet.all) ?? active, active, eligible: new Set(fleet.eligibleIds) };
+}
+
+/**
+ * Bảng "Xe vận tải" khi đã có danh sách xe (fleet — tổng xe trong danh mục, hoặc xe đang hoạt động ở máy chủ cũ): số lượng mỗi chủng loại = số xe thuộc chủng loại đó
  * (mọi xe, kể cả xe chưa gắn máy xúc); Đất / Than / chuyến vẫn cộng từ các xe gắn máy xúc (vehicleTypeRows). Chủng loại có sản lượng
- * nhưng hiện không còn xe hoạt động (xe đã kết ca) hiện số lượng 0. Nhiều xe nhất trước.
+ * nhưng không có xe nào trong danh sách (vd. máy xúc / xe ngoài danh mục) hiện số lượng 0. Nhiều xe nhất trước.
  */
 export function fleetTypeRows(excavators: SumExcavator[], fleet: FleetVehicle[], eligible?: Set<string>): VehicleTypeRow[] {
     const rows = new Map<string, VehicleTypeRow>();

@@ -13,7 +13,7 @@ import dayjs from 'dayjs';
 import api from '../../config/api.config';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
 import { productionDay } from './productionDay';
-import { fleetTypeRows, groupByUnit, sumKinds, vehicleTypeRows } from './boardSummary';
+import { fleetTypeRows, fleetView, groupByUnit, sumKinds, vehicleTypeRows } from './boardSummary';
 import { BoardData, coalText, fmt, kindColors, landText, SANS, searchText } from './boardTypes';
 import { Backdrop, ExcavatorPanel, UnitPanel, VehiclePanel } from './BoardPanels';
 
@@ -49,30 +49,28 @@ export default function ExcavatorBoard() {
         return (data?.excavators ?? []).filter((e) => (!dept || e.department?.code === dept) && (!needle || searchText(e).includes(needle)));
     }, [data, q, dept]);
     const isToday = date === productionDay().format('YYYY-MM-DD');
-    // Số xe vận tải = TỔNG xe vận tải/khai thác đang ở trạng thái "Đang hoạt động" (đã nhập lệnh), kể cả xe không gắn máy xúc — cùng nguồn
-    // với bảng đơn vị ở Tổng quan. Là trạng thái hiện tại nên chỉ dùng cho ngày sản xuất hôm nay; ngày khác / máy chủ cũ: đếm xe gắn máy xúc.
-    // Đang lọc đơn vị / tìm kiếm: chỉ tính xe thuộc các máy xúc đang hiện.
-    const fleet = isToday ? data?.fleet : undefined;
-    const fleetShown = useMemo(() => {
-        if (!fleet) return undefined;
-        if (!dept && !q.trim()) return fleet.vehicles;
-        const ids = new Set(shown.flatMap((e) => e.vehicles.map((v) => v.id)));
-        return fleet.vehicles.filter((v) => ids.has(v.id));
-    }, [fleet, shown, dept, q]);
+    // Số xe vận tải = TỔNG xe vận tải/khai thác trong danh mục (kể cả xe chưa có lệnh, không gắn máy xúc) — không đổi theo ngày.
+    // "Đang hoạt động" (đã nhập lệnh) là trạng thái hiện tại nên chỉ hiện cho ngày sản xuất hôm nay; ngày khác / máy chủ cũ: đếm xe đang chạy
+    // trong lệnh. Đang lọc đơn vị / tìm kiếm: chỉ tính xe thuộc các máy xúc đang hiện.
+    const fleet = useMemo(() => {
+        const filtering = !!dept || !!q.trim();
+        const attached = filtering ? new Set(shown.flatMap((e) => e.vehicles.map((v) => v.id))) : undefined;
+        return fleetView(data?.fleet, isToday, attached);
+    }, [data, isToday, shown, dept, q]);
+    const counted = fleet.total ?? fleet.active; // danh sách xe dùng để đếm tổng + chia theo chủng loại
     const sums = useMemo(() => {
         const vehicles = new Map<string, boolean>(); // mã xe -> có đang chạy lệnh không
         shown.forEach((e) => e.vehicles.forEach((v) => vehicles.set(v.id, vehicles.get(v.id) || v.status === 'in_progress')));
         return {
-            vehicles: fleetShown ? fleetShown.length : vehicles.size,
-            activeVehicles: fleetShown ? fleetShown.length : [...vehicles.values()].filter(Boolean).length, // xe đang hoạt động = xe đã nhập lệnh
+            vehicles: counted ? counted.length : vehicles.size,
+            activeVehicles: fleet.active ? fleet.active.length : [...vehicles.values()].filter(Boolean).length,
             trips: shown.reduce((s, e) => s + e.trips, 0),
             m3: shown.reduce((s, e) => s + e.cubicMeter, 0),
             ton: shown.reduce((s, e) => s + e.ton, 0),
             ...sumKinds(shown),
         };
-    }, [shown, fleetShown]);
-    const eligible = useMemo(() => (fleet ? new Set(fleet.eligibleIds) : undefined), [fleet]);
-    const vehicleRows = useMemo(() => (fleetShown ? fleetTypeRows(shown, fleetShown, eligible) : vehicleTypeRows(shown)), [shown, fleetShown, eligible]);
+    }, [shown, counted, fleet.active]);
+    const vehicleRows = useMemo(() => (counted ? fleetTypeRows(shown, counted, fleet.eligible) : vehicleTypeRows(shown)), [shown, counted, fleet.eligible]);
     const groups = useMemo(() => groupByUnit(shown), [shown]);
     const hasKinds = sums.land.cubicMeter + sums.coal.cubicMeter > 0;
     const shiftDay = (n: number) => setDate((d) => dayjs(d).add(n, 'day').format('YYYY-MM-DD'));
@@ -157,7 +155,7 @@ export default function ExcavatorBoard() {
                         {/* Hàng trên: Máy xúc | Xe vận tải — cùng rộng, cùng cao */}
                         <Box sx={{ flex: '1.45 1 0', minHeight: 250, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))'}}>
                             <ExcavatorPanel rows={shown} land={sums.land} coal={sums.coal} />
-                            <VehiclePanel rows={vehicleRows} allActive={!!fleetShown} total={sums.vehicles} active={sums.activeVehicles} trips={sums.trips} />
+                            <VehiclePanel rows={vehicleRows} activeText={fleet.active ? 'đang hoạt động' : 'đang chạy'} total={sums.vehicles} active={sums.activeVehicles} trips={sums.trips} />
                         </Box>
                         {/* Hàng dưới: mỗi đơn vị phân xưởng một khối, từ trái qua phải (Khai thác, STTT, Khoan…) */}
                         <Box

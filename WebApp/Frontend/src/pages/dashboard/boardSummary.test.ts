@@ -1,4 +1,4 @@
-import { excavatorState, fleetTypeRows, groupByUnit, subgroupByDepartment, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
+import { excavatorState, fleetTypeRows, fleetView, groupByUnit, subgroupByDepartment, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
 
 const Z = { trips: 0, cubicMeter: 0, ton: 0 };
 const v = (id: string, model: string, trips = 0, m3 = 0): SumVehicle => ({ id, model, trips, cubicMeter: m3, ton: 0 });
@@ -107,5 +107,35 @@ describe('bảng Xe vận tải: chỉ xe vận tải / khai thác', () => {
             new Set(['a']),
         );
         expect(rows.map((r) => [r.model, r.count, r.cubicMeter])).toEqual([['CAT 777E', 1, 185]]);
+    });
+});
+
+describe('fleetView: ô "Xe vận tải" đếm TỔNG xe trong danh mục', () => {
+    const fleet = {
+        vehicles: [{ id: 'a', model: 'CAT 777E' }],
+        all: [{ id: 'a', model: 'CAT 777E' }, { id: 'b', model: 'CAT 777E' }, { id: 'c', model: 'HD 785-7' }],
+        eligibleIds: ['a', 'b', 'c'],
+    };
+    it('hôm nay: tổng = toàn danh mục, đang hoạt động = số xe đã nhập lệnh', () => {
+        const r = fleetView(fleet, true);
+        expect(r.total?.length).toBe(3);
+        expect(r.active?.length).toBe(1);
+        expect([...(r.eligible ?? [])]).toEqual(['a', 'b', 'c']);
+    });
+    it('ngày khác: vẫn đủ tổng xe, nhưng không có số đang hoạt động (chỉ đúng với hiện tại)', () => {
+        const r = fleetView(fleet, false);
+        expect(r.total?.length).toBe(3);
+        expect(r.active).toBeUndefined();
+    });
+    it('đang lọc: chỉ tính xe thuộc các máy xúc đang hiện', () => {
+        const r = fleetView(fleet, true, new Set(['a', 'c']));
+        expect(r.total?.map((v) => v.id)).toEqual(['a', 'c']);
+        expect(r.active?.map((v) => v.id)).toEqual(['a']);
+    });
+    it('máy chủ cũ chưa gửi `all`: hôm nay đếm xe đang hoạt động như trước, ngày khác không có; không có fleet thì rỗng', () => {
+        const cu = { vehicles: fleet.vehicles, eligibleIds: ['a'] };
+        expect(fleetView(cu, true).total?.map((v) => v.id)).toEqual(['a']);
+        expect(fleetView(cu, false).total).toBeUndefined();
+        expect(fleetView(undefined, true)).toEqual({});
     });
 });

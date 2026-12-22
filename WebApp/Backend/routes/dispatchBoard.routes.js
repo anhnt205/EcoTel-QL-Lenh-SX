@@ -74,6 +74,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
     // Thiết bị + điểm đổ liên quan (một lần truy vấn mỗi loại)
     const devIds = new Set(rosterIds);
     fleetIds.forEach((id) => devIds.add(id));
+    eligibleIds.forEach((id) => devIds.add(id)); // cần chủng loại / đơn vị của TOÀN BỘ xe vận tải để đếm tổng
     const locIds = new Set();
     orders.forEach((o) => {
       (o.device || []).forEach((d) => devIds.add(String(d)));
@@ -110,7 +111,8 @@ router.get("/excavators", verifyToken, async (req, res) => {
     const materials = new Map(matDocs.map((m) => [String(m._id), KIND_OF[m.acceptedProduct] || "other"]));
 
     const board = buildExcavatorBoard({ orders, reports, devices, locations, materials, roster: rosterIds, working, department });
-    const fleet = { ...buildActiveFleet({ ids: fleetIds, devices, department }), eligibleIds }; // eligibleIds: mọi xe vận tải/khai thác (mọi trạng thái) — để giao diện bỏ máy xúc khỏi sản lượng theo chủng loại
+    // all: TỔNG xe vận tải/khai thác trong danh mục (mọi trạng thái, theo đơn vị đang lọc) — ô "Xe vận tải" hiện số này; vehicles = số đang hoạt động
+    const fleet = { ...buildActiveFleet({ ids: fleetIds, devices, department }), all: buildActiveFleet({ ids: eligibleIds, devices, department }).vehicles, eligibleIds }; // eligibleIds: mọi xe vận tải/khai thác (mọi trạng thái) — để giao diện bỏ máy xúc khỏi sản lượng theo chủng loại
     res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board, fleet } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng bảng điều hành máy xúc", err);
