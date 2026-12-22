@@ -295,9 +295,9 @@ export function excavatorSummary(lines: CrossLine[]): ExcavatorSummaryRow[] {
   const add = (acc: number[], l: CrossLine) => {
     const v = (id: string) => l.v[id] ?? 0;
     acc[0] += v("tripCount");
-    if (l.cls === "Đất") { acc[1] += v("totalM3"); acc[2] += v("totalTkm"); }
-    else if (l.cls === "Than") { acc[3] += v("totalTon"); acc[4] += v("totalTkm"); }
-    acc[5] += v("totalTkm");
+    if (l.cls === "Đất") { acc[1] += v("surveyM3"); acc[2] += v("surveyTkm"); }
+    else if (l.cls === "Than") { acc[3] += v("surveyTon"); acc[4] += v("surveyTkm"); }
+    acc[5] += v("surveyTkm");
   };
   const all = [0, 0, 0, 0, 0, 0];
   for (const l of lines) {
@@ -365,7 +365,7 @@ const SPEC_02A: CrossSpec = {
   rowDim: "excavator",
   splitClass: true,
   colDim: "product",
-  measures: ["totalM3", "totalTon"],
+  measures: ["surveyM3", "surveyTon"],
   unitDim: "excavatorUnitCode",
   unitLabel: "Đơn vị xúc",
   daily: true,
@@ -374,10 +374,10 @@ const SPEC_02A: CrossSpec = {
     const coal = cols.filter((c) => c.cls === "Than");
     const head = "Sản lượng thực hiện";
     return [
-      { h1: head, h2: "Đất đá (m3)", h3: "Tổng cộng", pick: isEarth, measure: "totalM3", scale: 1 },
-      ...earth.map((c) => ({ h1: head, h2: "Đất đá (m3)", h3: c.col, pick: (l: CrossLine) => isEarth(l) && l.col === c.col, measure: "totalM3", scale: 1 })),
-      { h1: head, h2: "Than (tấn)", h3: "Tổng cộng", pick: isCoal, measure: "totalTon", scale: 1 },
-      ...coal.map((c) => ({ h1: head, h2: "Than (tấn)", h3: c.col, pick: (l: CrossLine) => isCoal(l) && l.col === c.col, measure: "totalTon", scale: 1 })),
+      { h1: head, h2: "Đất đá (m3)", h3: "Tổng cộng", pick: isEarth, measure: "surveyM3", scale: 1 },
+      ...earth.map((c) => ({ h1: head, h2: "Đất đá (m3)", h3: c.col, pick: (l: CrossLine) => isEarth(l) && l.col === c.col, measure: "surveyM3", scale: 1 })),
+      { h1: head, h2: "Than (tấn)", h3: "Tổng cộng", pick: isCoal, measure: "surveyTon", scale: 1 },
+      ...coal.map((c) => ({ h1: head, h2: "Than (tấn)", h3: c.col, pick: (l: CrossLine) => isCoal(l) && l.col === c.col, measure: "surveyTon", scale: 1 })),
     ];
   },
   footnote: "(*) Gửi vào ngày hôm sau về Phòng Kế toán (Bộ phận thống kê).",

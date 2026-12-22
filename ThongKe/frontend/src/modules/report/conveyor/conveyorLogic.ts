@@ -103,8 +103,9 @@ export function buildConveyorSheet(rows: ConveyorRow[], hidden: ConveyorHidden =
       floor: r.floor,
       excavator: r.excavator ?? "",
       density: r.density,
-      m3: Number(r.m3 ?? 0),
-      ton: Number(r.ton ?? 0),
+      // 2026-12-22 (chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa"): V = m3 Trắc địa; chuyến chưa có hệ số TĐ không cộng
+      m3: Number(r.m3Td ?? 0),
+      ton: Number(r.tonTd ?? 0),
     }))
     .filter((r) => r.m3 || r.ton);
   const orderKey = (a: string) => orderKeyOf.get(a) ?? a;

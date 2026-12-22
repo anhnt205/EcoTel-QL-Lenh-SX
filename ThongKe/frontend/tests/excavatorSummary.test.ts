@@ -5,13 +5,13 @@ import { KT_SPECS } from "../src/modules/report/stat/ktForms";
 const line = (excavator: string, cls: string, v: Record<string, number>, row = "xe1"): CrossLine => ({ group: "1", row, cls, col: "x", v, x: { excavator } });
 
 describe("Mẫu 03A: tổng hợp theo máy xúc ở cuối biểu", () => {
-  it("cộng số chuyến, m3 + tkm đất, tấn + tkm than theo từng máy xúc, dòng cuối là tổng cộng", () => {
+  it("cộng số chuyến, m3 + tkm đất, tấn + tkm than theo từng máy xúc, dòng cuối là tổng cộng (số Trắc địa — 2026-12-22)", () => {
     const rows = excavatorSummary([
-      line("P18", "Đất", { tripCount: 3, totalM3: 90, totalTkm: 400 }),
-      line("P18", "Đất", { tripCount: 2, totalM3: 60, totalTkm: 250 }, "xe2"),
-      line("P18", "Than", { tripCount: 1, totalTon: 40, totalTkm: 100 }),
-      line("P9", "Đất", { tripCount: 4, totalM3: 120, totalTkm: 500 }),
-      line("", "Than", { tripCount: 1, totalTon: 10, totalTkm: 30 }),
+      line("P18", "Đất", { tripCount: 3, surveyM3: 90, surveyTkm: 400 }),
+      line("P18", "Đất", { tripCount: 2, surveyM3: 60, surveyTkm: 250 }, "xe2"),
+      line("P18", "Than", { tripCount: 1, surveyTon: 40, surveyTkm: 100 }),
+      line("P9", "Đất", { tripCount: 4, surveyM3: 120, surveyTkm: 500 }),
+      line("", "Than", { tripCount: 1, surveyTon: 10, surveyTkm: 30 }),
     ]);
     expect(rows.map((r) => r.label)).toEqual(["P9", "P18", "Không ghi máy xúc (bốc tại bãi, sàng)", "Tổng cộng"]);
     expect(rows[1].cells).toEqual([6, 150, 650, 40, 100, 750]); // chuyến, m3, tkm đất, tấn, tkm than, tổng tkm

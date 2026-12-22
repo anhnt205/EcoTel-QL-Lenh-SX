@@ -97,12 +97,16 @@ export function earthKind(l: CrossLine): EarthKind | null {
 const kindIs = (k: EarthKind) => (l: CrossLine) => earthKind(l) === k;
 const NONE = () => false;
 
+// 2026-12-22 (chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa nhé, trừ báo cáo Vận chuyển nội bộ"; PA, BC khai thác, theo dõi
+// xúc bùn moong lấy số TKE — các biểu sheet riêng, không ở file này): mọi biểu ở đây cộng surveyM3 / surveyTon / surveyTkm (TĐ.Tổng…), cả B18.
+// Giữ CỐ Ý cả hai số ở 1A, 1B, 7B (cột TK + cột TĐ) và cặp 04A (số thống kê) / 04B (số trắc địa). Chuyến chưa có STD → không cộng (để trống).
+
 const col = (h1: string, h2: string, h3: string, pick: (l: CrossLine) => boolean, measure: CrossColumn["measure"], scale: number): CrossColumn => ({ h1, h2, h3, pick, measure, scale });
 /** Bộ ba (khối lượng, Tkm, cung độ = Tkm ÷ tấn) dưới một tiêu đề. */
 const triple = (h1: string, h2: string, pick: (l: CrossLine) => boolean, coal: boolean, cdFirst = false): CrossColumn[] => {
-  const vol = col(h1, h2, coal ? "Tấn" : "m3", pick, coal ? "totalTon" : "totalM3", 1);
-  const tkm = col(h1, h2, "Tkm", pick, "totalTkm", 0);
-  const cd = col(h1, h2, "CĐ", pick, ["totalTkm", "totalTon"], 3);
+  const vol = col(h1, h2, coal ? "Tấn" : "m3", pick, coal ? "surveyTon" : "surveyM3", 1);
+  const tkm = col(h1, h2, "Tkm", pick, "surveyTkm", 0);
+  const cd = col(h1, h2, "CĐ", pick, ["surveyTkm", "surveyTon"], 3);
   return cdFirst ? [vol, cd, tkm] : [vol, tkm, cd];
 };
 
@@ -177,7 +181,7 @@ const SPEC_B1: CrossSpec = {
   splitClass: true,
   colDim: "product",
   extraDims: KIND_DIMS,
-  measures: ["totalM3", "totalTon"],
+  measures: ["surveyM3", "surveyTon"],
   labelOf: (_k, v) => `Máy xúc ${v}`,
   unitDim: "excavatorUnitCode",
   unitLabel: "Đơn vị xúc",
@@ -188,19 +192,19 @@ const SPEC_B1: CrossSpec = {
   columns: () => {
     const cn = isCnLine;
     return [
-      col(PLAN, "", "Đất bốc xúc (m3)", NONE, "totalM3", 1),
-      col(PLAN, "", "Than sản xuất (tấn)", NONE, "totalTon", 1),
-      col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
-      col(NT, "Trong đó KL xử lý bùn moong nằm trong đất SX", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
-      col(NT, "Tổng đất công nghệ xúc xe (m3)", "", (l) => cn(l) || (isProd("Dat_SX")(l) && isPcmbLine(l)), "totalM3", 1),
-      col(NT, "Trong đó", "Đất CN PCMB (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "totalM3", 1),
-      col(NT, "Trong đó", "Đất công nghệ (m3)", (l) => cn(l) && !isPcmbLine(l), "totalM3", 1),
-      col(NT, "Đất P.A xử lý sụt lún (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l) && !isPcmbLine(l), "totalM3", 1),
-      col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "totalM3", 1),
-      col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "totalM3", 1),
-      col(NT, "Than sản xuất (tấn)", "", isProd("Than_SX"), "totalTon", 1),
-      col(NT, "V/chuyển công nghệ (tấn)", "", isProd("Than_CN"), "totalTon", 1),
-      col("Ghi chú", "", "", NONE, "totalM3", 0),
+      col(PLAN, "", "Đất bốc xúc (m3)", NONE, "surveyM3", 1),
+      col(PLAN, "", "Than sản xuất (tấn)", NONE, "surveyTon", 1),
+      col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isPcmbLine(l), "surveyM3", 1),
+      col(NT, "Trong đó KL xử lý bùn moong nằm trong đất SX", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "surveyM3", 1),
+      col(NT, "Tổng đất công nghệ xúc xe (m3)", "", (l) => cn(l) || (isProd("Dat_SX")(l) && isPcmbLine(l)), "surveyM3", 1),
+      col(NT, "Trong đó", "Đất CN PCMB (m3)", (l) => prodOf(l) !== "Dat_TCN" && isEarthLine(l) && isPcmbLine(l), "surveyM3", 1),
+      col(NT, "Trong đó", "Đất công nghệ (m3)", (l) => cn(l) && !isPcmbLine(l), "surveyM3", 1),
+      col(NT, "Đất P.A xử lý sụt lún (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l) && !isPcmbLine(l), "surveyM3", 1),
+      col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "surveyM3", 1),
+      col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "surveyM3", 1),
+      col(NT, "Than sản xuất (tấn)", "", isProd("Than_SX"), "surveyTon", 1),
+      col(NT, "V/chuyển công nghệ (tấn)", "", isProd("Than_CN"), "surveyTon", 1),
+      col("Ghi chú", "", "", NONE, "surveyM3", 0),
     ];
   },
   footnote:
@@ -219,8 +223,8 @@ const SPEC_B2_CT: CrossSpec = {
   splitClass: true,
   colDim: "product",
   extraDims: KIND_DIMS,
-  measures: ["totalM3", "totalTon"],
-  derive: { qty: qty("totalM3", "totalTon") },
+  measures: ["surveyM3", "surveyTon"],
+  derive: { qty: qty("surveyM3", "surveyTon") },
   unitDim: "excavatorUnitCode",
   unitLabel: "Đơn vị xúc",
   sectionOf: (l) =>
@@ -256,13 +260,13 @@ const SPEC_B2_MX: CrossSpec = {
   preamble: undefined,
   daily: false,
   columns: () => [
-    col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "totalM3", 1),
-    col(NT, "PA Bùn moong (m3)", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "totalM3", 1),
-    col(NT, "Đất P.A (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l), "totalM3", 1),
-    col(NT, "Đất công nghệ PCMB (m3)", "", isCnLine, "totalM3", 1),
-    col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "totalM3", 1),
-    col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "totalM3", 1),
-    col(NT, "V/c công nghệ (tấn)", "", isProd("Than_CN"), "totalTon", 1),
+    col(NT, "Đất sản xuất (m3)", "", (l) => isSxLikeLine(l) && !isPaSutLunLine(l) && !isBunMoongLine(l), "surveyM3", 1),
+    col(NT, "PA Bùn moong (m3)", "", (l) => isEarthLine(l) && prodOf(l) !== "Dat_TCN" && isBunMoongLine(l), "surveyM3", 1),
+    col(NT, "Đất P.A (m3)", "", (l) => isProd("Dat_SX")(l) && isPaSutLunLine(l), "surveyM3", 1),
+    col(NT, "Đất công nghệ PCMB (m3)", "", isCnLine, "surveyM3", 1),
+    col(NT, "Đá NK loại từ nhà sàng (m3)", "", (l) => isProd("Dat_TCN")(l) && isFromNkLine(l), "surveyM3", 1),
+    col(NT, "Đá loại từ ĐĐLT (m3)", "", (l) => isProd("Dat_TCN")(l) && !isFromNkLine(l), "surveyM3", 1),
+    col(NT, "V/c công nghệ (tấn)", "", isProd("Than_CN"), "surveyTon", 1),
   ],
   footnote: "Chọn đơn vị xúc CKCĐ ở đầu trang. PA bùn moong theo nhóm vỉa / nơi nhận tải \"xử lý bùn moong\"; Đất P.A = vỉa đuôi .PA hoặc nhóm vỉa PA sụt lún.",
 };
@@ -278,15 +282,15 @@ const SPEC_03A: CrossSpec = {
   splitClass: true,
   colDim: "cargoType",
   extraDims: ["loadingPoint", "loadFloor", "routeLiftM", "excavator", "unloadingPoint", "routeKm"],
-  measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
-  derive: { qty: qty("totalM3", "totalTon") },
+  measures: ["tripCount", "surveyM3", "surveyTon", "surveyTkm"],
+  derive: { qty: qty("surveyM3", "surveyTon") },
   labelOf: (k, v) => (k === "group" ? `Ca ${v}` : v),
   // mẫu giấy 03A (2026-12-21): xe của ca rồi "Cộng ca"; cuối biểu "Cộng cả ngày" 3 dòng Chuyến / M3 đất, tấn than / Tkm cho từng cột tuyến
   groupTotalAfter: true,
   totalLabel: "Cộng cả ngày — Chuyến",
   footer: [
     { label: "Cộng cả ngày — M3 đất, tấn than", measure: (c) => (c.tag === "route" ? "qty" : null) },
-    { label: "Cộng cả ngày — Tkm", measure: (c) => (c.tag === "route" ? "totalTkm" : null) },
+    { label: "Cộng cả ngày — Tkm", measure: (c) => (c.tag === "route" ? "surveyTkm" : null) },
   ],
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
@@ -320,11 +324,11 @@ const SPEC_03A: CrossSpec = {
     return [
       ...routeCols,
       col("TỔNG ĐẤT", "", "Số chuyến", isEarth, "tripCount", 0),
-      col("TỔNG ĐẤT", "", "M3", isEarth, "totalM3", 1),
-      col("TỔNG ĐẤT", "", "Tkm", isEarth, "totalTkm", 0),
+      col("TỔNG ĐẤT", "", "M3", isEarth, "surveyM3", 1),
+      col("TỔNG ĐẤT", "", "Tkm", isEarth, "surveyTkm", 0),
       col("TỔNG THAN", "", "Số chuyến", isCoal, "tripCount", 0),
-      col("TỔNG THAN", "", "Tấn", isCoal, "totalTon", 1),
-      col("TỔNG THAN", "", "Tkm", isCoal, "totalTkm", 0),
+      col("TỔNG THAN", "", "Tấn", isCoal, "surveyTon", 1),
+      col("TỔNG THAN", "", "Tkm", isCoal, "surveyTkm", 0),
     ];
   },
   footnote: "Mỗi cột tuyến là số chuyến trong ca của từng xe. Cộng cả ngày: số chuyến, M3 đất (tấn than) và Tkm của từng tuyến. Báo cáo lập theo ngày, gửi phòng Kế toán (Tổ thống kê) trước 13h00 hàng ngày.",
@@ -385,18 +389,18 @@ const SPEC_NT_PXVT: CrossSpec = {
   rowDim: "vehicleType",
   splitClass: true,
   colDim: "product",
-  measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
+  measures: ["tripCount", "surveyM3", "surveyTon", "surveyTkm"],
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   columns: () => [
-    col("Thực hiện", "Vận chuyển đất", "M3", isEarth, "totalM3", 1),
-    col("Thực hiện", "Vận chuyển đất", "Thể trọng", isEarth, ["totalTon", "totalM3"], 3),
-    col("Thực hiện", "Vận chuyển đất", "Cung độ", isEarth, ["totalTkm", "totalTon"], 3),
-    col("Thực hiện", "Vận chuyển đất", "TKM", isEarth, "totalTkm", 0),
-    col("Thực hiện", "Vận chuyển than", "Tấn", isCoal, "totalTon", 1),
-    col("Thực hiện", "Vận chuyển than", "Cung độ", isCoal, ["totalTkm", "totalTon"], 3),
-    col("Thực hiện", "Vận chuyển than", "TKM", isCoal, "totalTkm", 0),
-    col("Tổng TKM", "", "", () => true, "totalTkm", 0),
+    col("Thực hiện", "Vận chuyển đất", "M3", isEarth, "surveyM3", 1),
+    col("Thực hiện", "Vận chuyển đất", "Thể trọng", isEarth, ["surveyTon", "surveyM3"], 3),
+    col("Thực hiện", "Vận chuyển đất", "Cung độ", isEarth, ["surveyTkm", "surveyTon"], 3),
+    col("Thực hiện", "Vận chuyển đất", "TKM", isEarth, "surveyTkm", 0),
+    col("Thực hiện", "Vận chuyển than", "Tấn", isCoal, "surveyTon", 1),
+    col("Thực hiện", "Vận chuyển than", "Cung độ", isCoal, ["surveyTkm", "surveyTon"], 3),
+    col("Thực hiện", "Vận chuyển than", "TKM", isCoal, "surveyTkm", 0),
+    col("Tổng TKM", "", "", () => true, "surveyTkm", 0),
     col("Số chuyến", "", "", () => true, "tripCount", 0),
   ],
   footnote: "Thể trọng = tấn ÷ m3; cung độ = Tkm ÷ tấn.",
@@ -406,14 +410,14 @@ const SPEC_NT_PXVT: CrossSpec = {
 /** Cột Kế hoạch (để trống) / Thực hiện / So sánh (để trống) của biên bản nghiệm thu PXVT (mẫu B3, 2026-12-21). */
 const ntPxvtColumns = (): CrossColumn[] => [
   col(PLAN, "", "M3 đất, tấn than", NONE, "qty", 1),
-  col(PLAN, "", "Cung độ", NONE, ["totalTkm", "totalTon"], 3),
-  col(PLAN, "", "TKM", NONE, "totalTkm", 0),
+  col(PLAN, "", "Cung độ", NONE, ["surveyTkm", "surveyTon"], 3),
+  col(PLAN, "", "TKM", NONE, "surveyTkm", 0),
   col("Thực hiện", "", "M3 đất, tấn than", () => true, "qty", 1),
-  col("Thực hiện", "", "Thể trọng", isEarthLine, ["totalTon", "totalM3"], 3),
-  col("Thực hiện", "", "Cung độ", () => true, ["totalTkm", "totalTon"], 3),
-  col("Thực hiện", "", "TKM", () => true, "totalTkm", 0),
+  col("Thực hiện", "", "Thể trọng", isEarthLine, ["surveyTon", "surveyM3"], 3),
+  col("Thực hiện", "", "Cung độ", () => true, ["surveyTkm", "surveyTon"], 3),
+  col("Thực hiện", "", "TKM", () => true, "surveyTkm", 0),
   col("So sánh (%)", "", "Sản lượng", NONE, "qty", 1),
-  col("So sánh (%)", "", "Tkm", NONE, "totalTkm", 1),
+  col("So sánh (%)", "", "Tkm", NONE, "surveyTkm", 1),
 ];
 const isMangGaLine = (l: CrossLine) => /mang\s*ga|tuyen\s*4/.test(foldVi(`${l.x?.unloadingPoint ?? ""} ${l.x?.loadingPoint ?? ""} ${l.x?.cargoType ?? ""}`));
 const B3_ROW = {
@@ -454,8 +458,8 @@ const SPEC_B3A: CrossSpec = {
   splitClass: true,
   colDim: "product",
   extraDims: ["loadingPoint", "seamGroup", "unloadingPoint", "cargoTtlCode"],
-  measures: ["totalM3", "totalTon", "totalTkm"],
-  derive: { qty: qty("totalM3", "totalTon") },
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
+  derive: { qty: qty("surveyM3", "surveyTon") },
   // chủng loại hàng là dòng gốc (rowDim) và bị rowOf thay bằng chỉ tiêu → chép sang trường phụ trước (sectionOf chạy trước rowOf)
   sectionOf: (l) => {
     l.x = { ...l.x, cargoType: l.row };
@@ -491,8 +495,8 @@ const SPEC_B3B: CrossSpec = {
   splitClass: true,
   colDim: "product",
   extraDims: ["vehicleRank"],
-  measures: ["totalM3", "totalTon", "totalTkm"],
-  derive: { qty: qty("totalM3", "totalTon") },
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
+  derive: { qty: qty("surveyM3", "surveyTon") },
   sectionOf: (l) => (isEarth(l) ? sortKey(1, "I", "Vận chuyển đất đá") : sortKey(2, "II", "Vận chuyển than + chuyển tải CN")),
   rowOf: (l) => {
     const r = (l.x?.vehicleRank ?? "").trim().charAt(0).toUpperCase();
@@ -534,17 +538,17 @@ const SPEC_B4: CrossSpec = {
   splitClass: true,
   colDim: "vehicleType",
   extraDims: ["vehicleRank", "loadLevel", "product", "loadingPoint", "seamGroup", "cargoTtlCode"],
-  measures: ["totalM3", "totalTon", "totalTkm"],
-  derive: { qty: qty("totalM3", "totalTon") },
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
+  derive: { qty: qty("surveyM3", "surveyTon") },
   sectionOf: (l) => b4Section({ ...l, x: { ...l.x, cargoType: l.row } }),
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   totalLabel: "Cộng",
   columns: (_cols, lines) => {
     const block = (h1: string, pick: (l: CrossLine) => boolean) => [
-      col(h1, "", "C.độ BQ (Km)", pick, ["totalTkm", "totalTon"], 3),
+      col(h1, "", "C.độ BQ (Km)", pick, ["surveyTkm", "surveyTon"], 3),
       col(h1, "", "Sản lượng (M3, Tấn)", pick, "qty", 1),
-      col(h1, "", "TKm", pick, "totalTkm", 0),
+      col(h1, "", "TKm", pick, "surveyTkm", 0),
     ];
     return [...block("Tổng", () => true), ...vehicleColKeys(lines).flatMap((k) => block(k || blankLabel("vehicleType"), (l) => vehicleColKey(l) === k))];
   },
@@ -562,18 +566,18 @@ const SPEC_B17: CrossSpec = {
   rowDim: "vehicle",
   splitClass: true,
   colDim: "product",
-  measures: ["totalM3", "totalTon", "totalTkm", "fuelTotalBeforeAdjustment", "fuelCurrentNorm"],
+  measures: ["surveyM3", "surveyTon", "surveyTkm", "fuelTotalBeforeAdjustment", "fuelCurrentNorm"],
   labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   columns: () => [
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "C.độ", isEarth, ["totalTkm", "totalTon"], 3),
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "M3", isEarth, "totalM3", 1),
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "Tkm", isEarth, "totalTkm", 0),
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "C.độ", isCoal, ["totalTkm", "totalTon"], 3),
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "Tấn than", isCoal, "totalTon", 1),
-    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "Tkm", isCoal, "totalTkm", 0),
-    col("TỔNG Tkm", "", "", () => true, "totalTkm", 0),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "C.độ", isEarth, ["surveyTkm", "surveyTon"], 3),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "M3", isEarth, "surveyM3", 1),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển đất", "Tkm", isEarth, "surveyTkm", 0),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "C.độ", isCoal, ["surveyTkm", "surveyTon"], 3),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "Tấn than", isCoal, "surveyTon", 1),
+    col("Sản lượng thực hiện (số nghiệm thu)", "Vận chuyển than", "Tkm", isCoal, "surveyTkm", 0),
+    col("TỔNG Tkm", "", "", () => true, "surveyTkm", 0),
     col("Dầu ga đoan (lít)", "", "Tổng NLĐM (QĐ 1828, 27/02/2025)", () => true, "fuelTotalBeforeAdjustment", 0),
     col("Dầu ga đoan (lít)", "", "Tổng NLĐM hiện hành", () => true, "fuelCurrentNorm", 0),
   ],
@@ -590,7 +594,7 @@ const SPEC_B18: CrossSpec = {
   splitClass: true,
   colDim: "product",
   extraDims: ["unloadingPoint", "cargoType"],
-  measures: ["totalM3", "totalTon", "totalTkm"],
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
   columns: () => {
@@ -626,7 +630,7 @@ function b20Spec(withPa: boolean): CrossSpec {
     rowDim: "day",
     colDim: "product",
     extraDims: ["unloadingPoint", "cargoType", "loadingPoint"],
-    measures: ["totalM3", "totalTon", "totalTkm"],
+    measures: ["surveyM3", "surveyTon", "surveyTkm"],
     fixedFilters: { class: ["Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
@@ -640,10 +644,10 @@ function b20Spec(withPa: boolean): CrossSpec {
         ...triple("ĐẤT SX", "Đất SX + ĐĐLT", sx, false),
         ...triple("ĐẤT SX", "Trong đó: đổ băng tải", bt, false),
         ...triple("ĐẤT SX", "Trong đó: đổ bãi thải", bai, false),
-        col("ĐẤT SX", "Trong đó: ĐĐLT", "m3", ddlt, "totalM3", 1),
-        col("ĐẤT SX", "Trong đó: ĐĐLT", "Tấn", ddlt, "totalTon", 1),
-        col("ĐẤT SX", "Trong đó: ĐĐLT", "Tkm", ddlt, "totalTkm", 0),
-        col("ĐẤT SX", "Trong đó: ĐĐLT", "CĐ", ddlt, ["totalTkm", "totalTon"], 3),
+        col("ĐẤT SX", "Trong đó: ĐĐLT", "m3", ddlt, "surveyM3", 1),
+        col("ĐẤT SX", "Trong đó: ĐĐLT", "Tấn", ddlt, "surveyTon", 1),
+        col("ĐẤT SX", "Trong đó: ĐĐLT", "Tkm", ddlt, "surveyTkm", 0),
+        col("ĐẤT SX", "Trong đó: ĐĐLT", "CĐ", ddlt, ["surveyTkm", "surveyTon"], 3),
         ...triple("ĐẤT CN", "", cn, false),
         ...triple("TỔNG ĐẤT (SX+CN)", "", (l) => sx(l) || cn(l), false),
       ];
@@ -663,7 +667,7 @@ const SPEC_04A_CT: CrossSpec = {
   rowDim: "vehicle",
   splitClass: true,
   colDim: "cargoType",
-  measures: ["totalM3", "totalTon", "totalTkm"],
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
   labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
   unitDim: "vehicleUnitCode",
   unitLabel: "PXVT",
@@ -671,14 +675,14 @@ const SPEC_04A_CT: CrossSpec = {
     const out: CrossColumn[] = [];
     for (const c of cols.filter((x) => x.cls === "Đất")) {
       const pick = (l: CrossLine) => isEarth(l) && l.col === c.col;
-      out.push(col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "M3", pick, "totalM3", 1), col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "Tkm", pick, "totalTkm", 0));
+      out.push(col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "M3", pick, "surveyM3", 1), col("ĐẤT ĐÁ", c.col || blankLabel("cargoType"), "Tkm", pick, "surveyTkm", 0));
     }
-    out.push(col("ĐẤT ĐÁ", "Tổng đất", "M3", isEarth, "totalM3", 1), col("ĐẤT ĐÁ", "Tổng đất", "Tkm", isEarth, "totalTkm", 0));
+    out.push(col("ĐẤT ĐÁ", "Tổng đất", "M3", isEarth, "surveyM3", 1), col("ĐẤT ĐÁ", "Tổng đất", "Tkm", isEarth, "surveyTkm", 0));
     for (const c of cols.filter((x) => x.cls === "Than")) {
       const pick = (l: CrossLine) => isCoal(l) && l.col === c.col;
-      out.push(col("THAN", c.col || blankLabel("cargoType"), "Tấn", pick, "totalTon", 1), col("THAN", c.col || blankLabel("cargoType"), "Tkm", pick, "totalTkm", 0));
+      out.push(col("THAN", c.col || blankLabel("cargoType"), "Tấn", pick, "surveyTon", 1), col("THAN", c.col || blankLabel("cargoType"), "Tkm", pick, "surveyTkm", 0));
     }
-    out.push(col("Tổng Tkm", "", "", () => true, "totalTkm", 0), col("Cung độ BQ (km)", "", "", () => true, ["totalTkm", "totalTon"], 2));
+    out.push(col("Tổng Tkm", "", "", () => true, "surveyTkm", 0), col("Cung độ BQ (km)", "", "", () => true, ["surveyTkm", "surveyTon"], 2));
     return out;
   },
   footnote: "Mỗi cột là một chủng loại hàng có chuyến đã duyệt trong kỳ. Cung độ BQ = Tkm ÷ tấn.",
@@ -687,7 +691,7 @@ const SPEC_04A_CT: CrossSpec = {
 
 /** Biểu 5A / 6A theo CHỦNG LOẠI HÀNG: nhóm = chủng loại hàng, dòng = máy xúc; cột = chủng loại xe × (Chuyến, m3 | Tấn, Tkm) + Tổng. */
 function pxvtCargoSpec(coal: boolean): CrossSpec {
-  const vol = coal ? "totalTon" : "totalM3";
+  const vol = coal ? "surveyTon" : "surveyM3";
   const volLabel = coal ? "Tấn" : "m3";
   return {
     id: coal ? "KT-6A-CT" : "KT-5A-CT",
@@ -698,7 +702,7 @@ function pxvtCargoSpec(coal: boolean): CrossSpec {
     rowDim: "excavator",
     colDim: "vehicleType",
     extraDims: ["vehicleRank", "loadLevel"],
-    measures: ["tripCount", vol, "totalTkm"],
+    measures: ["tripCount", vol, "surveyTkm"],
     fixedFilters: { class: [coal ? "Than" : "Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
@@ -715,7 +719,7 @@ function vehicleBlocks(volLabel: string, vol: string): CrossSpec["columns"] {
     const block = (h1: string, pick: (l: CrossLine) => boolean) => [
       col(h1, "", "Chuyến", pick, "tripCount", 0),
       col(h1, "", volLabel, pick, vol, 1),
-      col(h1, "", "Tkm", pick, "totalTkm", 0),
+      col(h1, "", "Tkm", pick, "surveyTkm", 0),
     ];
     return [...vehicleColKeys(lines).flatMap((k) => block(k || blankLabel("vehicleType"), (l) => vehicleColKey(l) === k)), ...block("TỔNG", () => true)];
   };
@@ -735,7 +739,7 @@ const G5 = {
  * 6a: Tổng than; I. Than nguyên khai sản xuất, II. Than công nghệ. Cột = loại xe theo hạng, xe Roda riêng, TỔNG.
  */
 function pxvt5Spec(coal: boolean): CrossSpec {
-  const vol = coal ? "totalTon" : "totalM3";
+  const vol = coal ? "surveyTon" : "surveyM3";
   return {
     id: coal ? "6A" : "5A",
     formCode: coal ? "Mẫu 6a" : "Mẫu 5a",
@@ -744,7 +748,7 @@ function pxvt5Spec(coal: boolean): CrossSpec {
     rowDim: "excavator",
     colDim: "vehicleType",
     extraDims: ["vehicleRank", "loadLevel", "product", ...KIND_DIMS],
-    measures: ["tripCount", vol, "totalTkm"],
+    measures: ["tripCount", vol, "surveyTkm"],
     fixedFilters: { class: [coal ? "Than" : "Đất"] },
     unitDim: "vehicleUnitCode",
     unitLabel: "PXVT",
@@ -819,7 +823,7 @@ const SPEC_9: CrossSpec = {
   groupDim: "cargoType",
   rowDim: "excavator",
   colDim: "vehicleType",
-  measures: ["totalM3", "totalTon", "totalTkm"],
+  measures: ["surveyM3", "surveyTon", "surveyTkm"],
   fixedFilters: { class: ["Đất"] },
   keep: isRoadLine,
   unitDim: "vehicleUnitCode",
@@ -827,9 +831,9 @@ const SPEC_9: CrossSpec = {
   columns: (cols) => {
     const types = [...new Set(cols.map((c) => c.col))];
     const block = (h1: string, pick: (l: CrossLine) => boolean) => [
-      col(h1, "", "CĐBQ", pick, ["totalTkm", "totalTon"], 1),
-      col(h1, "", "M3", pick, "totalM3", 1),
-      col(h1, "", "Tkm", pick, "totalTkm", 0),
+      col(h1, "", "CĐBQ", pick, ["surveyTkm", "surveyTon"], 1),
+      col(h1, "", "M3", pick, "surveyM3", 1),
+      col(h1, "", "Tkm", pick, "surveyTkm", 0),
     ];
     return [...types.flatMap((t) => block(t || blankLabel("vehicleType"), (l) => l.col === t)), ...block("TỔNG", () => true)];
   },

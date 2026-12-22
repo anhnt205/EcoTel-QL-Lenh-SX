@@ -4,7 +4,7 @@ import { fillConveyorSheet } from "@/modules/report/conveyor/conveyorExcel";
 import { areaLabel, autoMergeName, blankDoc, buildConveyorSheet, defaultDoc, fillText, normalizeDoc, parseQuantity, type ConveyorRow } from "@/modules/report/conveyor/conveyorLogic";
 
 const row = (seamGroup: string, floor: number, excavator: string, density: number, m3: number, extra: Partial<ConveyorRow> = {}): ConveyorRow => ({
-  seamGroup, floor, excavator, density, m3, ton: m3 * density, m3Td: m3 * 2, tonTd: m3 * density * 2, pending: 0, ...extra,
+  seamGroup, floor, excavator, density, m3, ton: m3 * density, m3Td: m3, tonTd: m3 * density, pending: 0, ...extra,
 });
 const rows = [row("11.", -15, "P15.", 2.638, 100), row("10.", -105, "HT7.", 2.635, 20), row("10.", -90, "E12.", 2.635, 10), row("10.", -105, "E12.", 2.635, 30)];
 
@@ -25,6 +25,12 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect(sheet.total.m3).toBe(160);
     expect(sheet.total.density).toBe(2.637);
     expect(sheet.pending).toBe(3);
+  });
+
+  it("2026-12-22: lấy V theo m3 TRẮC ĐỊA (m3Td); chuyến chưa có số TĐ không vào bảng", () => {
+    const sheet = buildConveyorSheet([row("11.", -15, "P15.", 2.5, 100, { m3Td: 80, tonTd: 200 }), row("11.", -15, "P16.", 2.5, 50, { m3Td: null, tonTd: null })]);
+    expect(sheet.total.m3).toBe(80);
+    expect(sheet.lines.filter((l) => l.kind === "item").map((l) => l.excavator)).toEqual(["P15."]);
   });
 
   it("chữ theo tháng, số gõ tay, và mang chữ sang tháng mới thì bỏ số nhập tay", () => {

@@ -19,14 +19,14 @@ class ReportDocumentServiceAggregateTest {
     void sumsLinesOfTheSameKeyAndMultipliesByDensity() {
         var rows = ReportDocumentService.aggregate(List.of(
                 line("10.", 55, "P16.", "2.617", "286", "300"),
-                line("10.", 55, "P16.", "2.617", "264", null),   // không có m3 trắc địa → dùng m3
+                line("10.", 55, "P16.", "2.617", "264", null),   // không có m3 trắc địa → KHÔNG cộng vào số TĐ (2026-12-22, "Để trống, chỉ TĐ")
                 line("10.", 55, "P9.", "2.617", "100", "100")));
         assertThat(rows).hasSize(2);
         var p16 = rows.get(0);
         assertThat(p16.m3()).isEqualByComparingTo("550");
         assertThat(p16.ton()).isEqualByComparingTo("1439.350");
-        assertThat(p16.m3Td()).isEqualByComparingTo("564");
-        assertThat(p16.tonTd()).isEqualByComparingTo("1475.988");
+        assertThat(p16.m3Td()).isEqualByComparingTo("300");
+        assertThat(p16.tonTd()).isEqualByComparingTo("785.100");
         assertThat(p16.pending()).isZero();
     }
 
@@ -43,5 +43,12 @@ class ReportDocumentServiceAggregateTest {
         assertThat(p9.pending()).isEqualTo(1);
         assertThat(p9.ton()).isNull();
         assertThat(p9.m3()).isEqualByComparingTo("50");
+    }
+
+    @Test
+    void surveyM3IsZeroWithoutSurveyCoefficient() { // 2026-12-22: Xúc ra bunke / TH số TK băng tải lấy m3 Trắc địa
+        assertThat(ReportDocumentService.surveyM3(new BigDecimal("100"), new BigDecimal("0.95"))).isEqualByComparingTo("95");
+        assertThat(ReportDocumentService.surveyM3(new BigDecimal("100"), null)).isEqualByComparingTo("0");
+        assertThat(ReportDocumentService.surveyM3(null, new BigDecimal("0.95"))).isNull();
     }
 }

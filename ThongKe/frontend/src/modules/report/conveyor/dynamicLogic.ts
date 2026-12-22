@@ -54,7 +54,7 @@ export function fetchMeasures(cfg: PivotConfig): string[] {
 export const DEFAULT_PIVOT: PivotConfig = {
   rows: ["excavator", "cargoType"],
   filters: {},
-  measures: ["tripCount", "totalM3", "totalTon", "totalTkm"],
+  measures: ["tripCount", "surveyM3", "surveyTon", "surveyTkm"], // 2026-12-22 (chủ dự án): báo cáo lấy số Trắc địa
 };
 
 /**

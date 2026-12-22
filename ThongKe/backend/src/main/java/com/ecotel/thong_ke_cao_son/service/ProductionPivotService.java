@@ -100,7 +100,7 @@ public class ProductionPivotService {
 
     private static final String TARGET_TEMPLATE = """
             SELECT ed.code AS exc_unit, vd.code AS veh_unit, pr.acceptance_product AS product, lp.name AS loading, up.name AS unloading, ea.code AS area, ct.code AS cargo,
-                   COALESCE(SUM(t.trip_count), 0) AS trips, SUM(pr.total_m3) AS m3, SUM(pr.total_ton) AS ton, SUM(pr.total_tkm) AS tkm/*SEL*/
+                   COALESCE(SUM(t.trip_count), 0) AS trips, SUM(pr.survey_m3) AS m3, SUM(pr.survey_ton) AS ton, SUM(pr.survey_tkm) AS tkm/*SEL*/
             FROM (SELECT DISTINCT ON (transport_trip_id) *
                   FROM production_results
                   WHERE production_date BETWEEN :from AND :to

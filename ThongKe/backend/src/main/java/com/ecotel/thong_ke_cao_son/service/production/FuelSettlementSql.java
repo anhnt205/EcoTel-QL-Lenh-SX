@@ -94,8 +94,8 @@ public final class FuelSettlementSql {
         String w = where(from, to, deptCodes, vehicleKeys, classification, tf, p);
         String sql = "SELECT " + DEPT_CODE + " AS dept_code, COALESCE(d.name, '') AS dept_name, " + VEHICLE_KEY + " AS vehicle_key,"
                 + " COALESCE(vt.name, '') AS vehicle_name, COALESCE(vrg.code, '') AS rank_group,"
-                + " " + sum("total_m3", true) + " AS earth_m3, " + sum("total_ton", true) + " AS earth_ton, " + sum("total_tkm", true) + " AS earth_tkm,"
-                + " " + sum("total_m3", false) + " AS coal_m3, " + sum("total_ton", false) + " AS coal_ton, " + sum("total_tkm", false) + " AS coal_tkm,"
+                + " " + sum("survey_m3", true) + " AS earth_m3, " + sum("survey_ton", true) + " AS earth_ton, " + sum("survey_tkm", true) + " AS earth_tkm,"
+                + " " + sum("survey_m3", false) + " AS coal_m3, " + sum("survey_ton", false) + " AS coal_ton, " + sum("survey_tkm", false) + " AS coal_tkm,"
                 + " COALESCE(SUM(pr.fuel_current_norm), 0) AS fuel_norm,"
                 + " COUNT(DISTINCT (pr.production_date, r.shift_id, r.vehicle_id)) AS shift_vehicles"
                 + FROM + w

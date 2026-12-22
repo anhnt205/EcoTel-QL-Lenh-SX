@@ -65,7 +65,7 @@ export default function SheetSourcesPanel({
   const setFilter = (id: string, patch: Partial<SourceFilters>) => onChange({ ...config, items: config.items.map((s) => (s.id === id ? { ...s, filters: { ...s.filters, ...patch } } : s)) });
   const add = () => {
     const last = config.items[config.items.length - 1];
-    onChange({ ...config, items: [...config.items, { id: newSourceId(), col: last ? Math.min(model.cols, last.col + 1) : 2, measure: last?.measure ?? "totalM3", filters: last ? { ...last.filters } : { ...NO_FILTERS } }] });
+    onChange({ ...config, items: [...config.items, { id: newSourceId(), col: last ? Math.min(model.cols, last.col + 1) : 2, measure: last?.measure ?? "surveyM3", filters: last ? { ...last.filters } : { ...NO_FILTERS } }] });
     setOpen(true);
   };
   const copy = (s: SheetSource) => onChange({ ...config, items: [...config.items, { ...s, id: newSourceId(), col: Math.min(model.cols, s.col + 1), filters: { ...s.filters } }] });
