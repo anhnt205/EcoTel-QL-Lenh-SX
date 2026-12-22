@@ -174,6 +174,8 @@ export const WORK_PRESETS: readonly JobCol[] = [
 ];
 export const DUY_TU_LABEL = "Gạt duy tu, sửa chữa đường, nền đường";
 const PRESET_COLS = [...UNIT_PRESETS, ...WORK_PRESETS];
+/** cột giờ "Đơn vị khác" (cột công việc có sẵn, định mức như xúc) — đứng ngay sau CTK */
+export const OTHER_UNIT_KEY = "dvKhac";
 
 /** khoá là cột giờ theo đơn vị / công việc (có sẵn hoặc thêm) */
 export const isJobKey = (key: string) => PRESET_COLS.some((c) => c.key === key) || /^(dv|cv)_[a-z0-9]+$/.test(key);
@@ -244,7 +246,10 @@ export function jobColsOf(labels: Record<string, string>, keys: readonly string[
   const extra = (kind: "unit" | "work") =>
     keys.filter((k, i) => keys.indexOf(k) === i && k.startsWith(kind === "unit" ? "dv_" : "cv_")).map((k) => ({ ...newJobCol(kind, labels[k] ?? "", []), key: k }));
   const preset = (list: readonly JobCol[]) => list.map((c) => ({ ...c, label: labels[c.key]?.trim() || c.label }));
-  return [...preset(UNIT_PRESETS), ...extra("unit"), ...preset(WORK_PRESETS), ...extra("work")];
+  // cột "Đơn vị khác" đứng NGAY SAU CTK (2026-12-22, chủ dự án: "cột Đơn vị khác để sau cột CTK"); cột đơn vị thêm đứng sau nó
+  const work = preset(WORK_PRESETS);
+  const other = work.filter((c) => c.key === OTHER_UNIT_KEY);
+  return [...preset(UNIT_PRESETS), ...other, ...extra("unit"), ...work.filter((c) => c.key !== OTHER_UNIT_KEY), ...extra("work")];
 }
 
 /** Cột tối thiểu để căn khối dán (Col của CoKhiMonthModal). */

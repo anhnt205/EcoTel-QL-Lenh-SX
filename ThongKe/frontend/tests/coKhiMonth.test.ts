@@ -52,7 +52,7 @@ describe("Cơ khí — bảng tháng", () => {
     expect(l.prior["155.12"]).toEqual(prior);
     expect(l.cells["155.12"]).toEqual({ [shiftKey(1, "1", "hours")]: "7", [shiftKey(1, "1", "coiCap")]: "7", [shiftKey(1, "1", "fuelEnd")]: "230", [shiftKey(2, "1", "hours")]: "5" });
     expect([...l.entries.keys()]).toEqual(["155.12|1|1", "155.12|2|1"]);
-    expect(l.jobs.map((j) => j.label)).toEqual(["CTKT1", "CTKT2", "CTKT3", "STTT", "CTK", "Phòng chống mưa bão", "Sửa chữa", "Di chuyển", "Bãi thải", "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất", "Đơn vị khác"]);
+    expect(l.jobs.map((j) => j.label)).toEqual(["CTKT1", "CTKT2", "CTKT3", "STTT", "CTK", "Đơn vị khác", "Phòng chống mưa bão", "Sửa chữa", "Di chuyển", "Bãi thải", "Cơi, cạp đầu đường, mở đường, làm đường, đổ đất"]);
   });
 
   it("cột thêm: đơn vị tính định mức như khai thác, công việc như duy tu; trừ khỏi duy tu; lưu tên cột; đọc lại đúng thứ tự", () => {
@@ -75,7 +75,7 @@ describe("Cơ khí — bảng tháng", () => {
     expect(shiftData("155.12", "Máy gạt D155A", d1, "2", jobs)).toBeNull();
 
     const l = loadMonth("2026-11", 30, [{ id: 9, reportDate: "2026-11-01", shiftName: "1", data: { ...data, lbl_pcmb: "PCMB" } }]);
-    expect(l.jobs.map((j) => j.key)).toEqual(["kt1", "kt2", "kt3", "sttt", "khoan", "dv_a1", "pcmb", "suaChua", "diChuyen", "baiThai", "coiCap", "dvKhac", "cv_b2"]);
+    expect(l.jobs.map((j) => j.key)).toEqual(["kt1", "kt2", "kt3", "sttt", "khoan", "dvKhac", "dv_a1", "pcmb", "suaChua", "diChuyen", "baiThai", "coiCap", "cv_b2"]);
     expect(l.jobs.find((j) => j.key === "pcmb")?.label).toBe("PCMB");
     expect(l.jobs.find((j) => j.key === "dv_a1")).toMatchObject({ label: "PXVT1", kind: "unit", bucket: "xuc" });
     expect(l.jobs.find((j) => j.key === "cv_b2")).toMatchObject({ label: "Gạt bãi chứa", kind: "work", bucket: "duyTu" });
@@ -130,7 +130,7 @@ describe("Cơ khí — cột thêm ở bảng danh sách / Excel", () => {
     expect(jobs.find((j) => j.key === "kt1")?.label).toBe("PXSC1");
     const cfg = withJobCols(CO_KHI_CONFIG, jobs);
     const keys = cfg.fields.map((f) => f.key);
-    expect(keys.slice(keys.indexOf("kt1"), keys.indexOf("duyTu") + 2)).toEqual(["kt1", "kt2", "kt3", "sttt", "khoan", "dv_a1", "pcmb", "suaChua", "diChuyen", "baiThai", "coiCap", "dvKhac", "cv_b2", "duyTu", "hoursTotal"]);
+    expect(keys.slice(keys.indexOf("kt1"), keys.indexOf("duyTu") + 2)).toEqual(["kt1", "kt2", "kt3", "sttt", "khoan", "dvKhac", "dv_a1", "pcmb", "suaChua", "diChuyen", "baiThai", "coiCap", "cv_b2", "duyTu", "hoursTotal"]);
     expect(cfg.fields.find((f) => f.key === "cv_b2")).toMatchObject({ label: "Gạt bãi chứa", group: "Giờ hoạt động theo công việc", type: "number" });
     expect(cfg.fields.find((f) => f.key === "kt1")?.label).toBe("PXSC1");
     expect(configProblems(cfg)).toEqual([]);
