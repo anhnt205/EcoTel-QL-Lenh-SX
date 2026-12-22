@@ -43,3 +43,9 @@ spring:
       # dấu hết MỖI khối lệnh top-level (xem cuối mỗi khối DO trong
       # schema.sql), dấu ";" bên trong khối được giữ nguyên vẹn.
       separator: "@@"
+
+# 2026-12-22 (chủ dự án: "check xem sao ko tải được số liệu" ở báo cáo Bunke băng tải): tick hết Chủng loại hàng (141) + Nơi nhận
+# tải (281) → địa chỉ GET .../bang-tai/rows?cargoIds=…&loadingIds=… cộng token đăng nhập vượt giới hạn 8 KB tiêu đề yêu cầu mặc
+# định của Tomcat → 400 rỗng → "Không tải được số liệu". nginx vẫn để mặc định (dòng yêu cầu ≤ 8 KB; 4 danh sách đầy đủ ≈ 3 KB).
+server:
+  max-http-request-header-size: 64KB
