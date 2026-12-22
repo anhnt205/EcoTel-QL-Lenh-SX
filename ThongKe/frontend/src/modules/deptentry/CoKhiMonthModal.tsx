@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardList, GripVertical, Loader2, Plus, Save, X, XCircle } from "lucide-react";
+import { ChevronDown, ClipboardList, GripVertical, Loader2, Plus, RotateCcw, Save, X, XCircle } from "lucide-react";
+import { FlatColumnToggle, useHiddenColumns, type ToggleCol } from "@/modules/dataentry/components/FlatColumnToggle";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -110,12 +111,13 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
     })),
     ...shiftCols("li", "NHIÊN LIỆU LĨNH", (c) => c.issued, "issued", "fuelIssued", 56),
     ...shiftCols("dm", "NHIÊN LIỆU ĐỊNH MỨC", (c) => c.norm, "norm", undefined, 58),
-    { id: "co", label: "Hệ số cty điều chỉnh", w: 60, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
-    { id: "dmhs", label: "NHIÊN LIỆU ĐM × HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
+    // tiêu đề 3 cột nhiên liệu theo chủ dự án 2026-12-22 ("HS công ty điều chỉnh, Nhiên liệu ĐM*HS", "NL tồn cuối > Nhiên liệu tồn cuối")
+    { id: "co", label: "HS công ty điều chỉnh", w: 60, input: { key: "coFactor", scope: "day" }, value: (d) => (d.coTyped ? d.coFactor : null), hint: (d) => (d.coTyped ? null : d.coFactor) },
+    { id: "dmhs", label: "Nhiên liệu ĐM*HS", w: 64, value: (d) => d.normAdj, total: (t) => t.normAdj },
     ...shiftCols("tt", "NHIÊN LIỆU TIÊU THỤ", (c) => c.used, "used", undefined, 56),
     ...SHIFTS.map((s) => ({
       id: `e${s}`,
-      group: "NL TỒN CUỐI",
+      group: "NHIÊN LIỆU TỒN CUỐI",
       label: `CA${s}`,
       w: 58,
       input: { key: "fuelEnd", shift: s, scope: "shift" as const },
@@ -129,7 +131,14 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
     { id: "note", label: "", w: 140, input: { key: DAY_NOTE, scope: "text" } },
   ];
 }
-const STICKY: Record<string, number> = { name: 0, k: 86, day: 138 };
+/** cột cố định bên trái (vị trí tính theo độ rộng các cột cố định đang hiện) */
+const STICKY_IDS = ["name", "k", "day"];
+/** khoá ẩn cột = nhóm (CA HĐ, Giờ, từng đơn vị / công việc, NHIÊN LIỆU LĨNH…) hoặc id cột đơn */
+const segKeyOf = (c: Col) => c.group ?? c.id;
+/** luôn hiện: tên máy + ngày (bỏ đi thì không biết dòng nào) */
+const LOCKED = new Set(["name", "day"]);
+const WIDTH_KEY = "tk.cokhi.colWidths.v1";
+const MIN_W = 28;
 const HIDDEN_KEY = "tk.cokhi.hiddenMachines";
 /** Thứ tự máy do người dùng kéo thả (trong từng nhóm) — nhớ theo máy tính này. */
 const ORDER_KEY = "tk.cokhi.machineOrder";
@@ -239,6 +248,84 @@ export function CoKhiMonthModal({
   }, [config.slug, ym, year, month, days, reload, reloadKey]);
 
   const cols = useMemo(() => buildCols(jobs), [jobs]);
+  // ── ẩn cột / kéo độ rộng cột (2026-12-22, chủ dự án: "Thêm nút điều chỉnh kích thước/ ẩn cột nhé") — nhớ theo máy tính này.
+  // Ẩn theo NHÓM cột (CA1…CỘNG của một đại lượng ẩn cùng nhau). Cột ẩn vẫn được ĐẾM khi dán từ file (dán theo `cols` đầy đủ) → không lệch.
+  const [hiddenSegs, setHiddenSegs] = useHiddenColumns("tk.cokhi.hiddenCols.v1");
+  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(WIDTH_KEY) ?? "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch {
+      return {};
+    }
+  });
+  const saveWidths = (next: Record<string, number>) => {
+    setColWidths(next);
+    try {
+      localStorage.setItem(WIDTH_KEY, JSON.stringify(next));
+    } catch {
+      /* không lưu được thì vẫn dùng trong phiên */
+    }
+  };
+  const widthOf = (c: Col) => colWidths[c.id] ?? c.w;
+  const shown = useMemo(() => cols.filter((c) => !hiddenSegs.has(segKeyOf(c)) || LOCKED.has(segKeyOf(c))), [cols, hiddenSegs]);
+  const ciOf = useMemo(() => new Map(cols.map((c, i) => [c.id, i])), [cols]);
+  const stickyLeft = useMemo(() => {
+    const out: Record<string, number> = {};
+    let x = 0;
+    for (const c of shown) {
+      if (!STICKY_IDS.includes(c.id)) break;
+      out[c.id] = x;
+      x += colWidths[c.id] ?? c.w;
+    }
+    return out;
+  }, [shown, colWidths]);
+  const stickyKey = JSON.stringify(stickyLeft);
+  const startResize = (c: Col, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX;
+    const w0 = widthOf(c);
+    let last = w0;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    const move = (ev: MouseEvent) => {
+      last = Math.max(MIN_W, Math.min(600, Math.round(w0 + ev.clientX - x0)));
+      setColWidths((p) => ({ ...p, [c.id]: last }));
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setColWidths((p) => {
+        const next = { ...p, [c.id]: last };
+        try {
+          localStorage.setItem(WIDTH_KEY, JSON.stringify(next));
+        } catch {
+          /* bỏ qua */
+        }
+        return next;
+      });
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  };
+  const resizer = (c: Col) => (
+    <span
+      role="separator"
+      aria-orientation="vertical"
+      title="Kéo để đổi độ rộng cột — nhấp đúp để về độ rộng mặc định"
+      onMouseDown={(e) => startResize(c, e)}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        const next = { ...colWidths };
+        delete next[c.id];
+        saveWidths(next);
+      }}
+      className="absolute right-0 top-0 z-10 h-full w-1.5 cursor-col-resize hover:bg-white/50"
+    />
+  );
 
   // máy: danh mục (đã xếp như file) + máy có số liệu nhưng không còn trong danh mục
   const allMachines = useMemo(() => {
@@ -504,15 +591,26 @@ export function CoKhiMonthModal({
 
   // ── giao diện ──────────────────────────────────────────────────────────────────────────────────────────────
   const bd = "border-r border-b border-gray-200 dark:border-gray-700";
-  const stickyStyle = (c: Col, bg?: string) => (c.id in STICKY ? { position: "sticky" as const, left: STICKY[c.id], zIndex: 2, ...(bg ? { background: bg } : {}) } : undefined);
+  const stickyStyle = (c: Col, bg?: string) => (c.id in stickyLeft ? { position: "sticky" as const, left: stickyLeft[c.id], zIndex: 2, ...(bg ? { background: bg } : {}) } : undefined);
   const segs: { group?: string; job?: JobCol; cols: Col[] }[] = [];
-  for (const c of cols) {
+  for (const c of shown) {
     const last = segs[segs.length - 1];
     if (c.group && last?.group === c.group) last.cols.push(c);
     else segs.push({ group: c.group, job: c.job, cols: [c] });
   }
-  const totalWidth = cols.reduce((s, c) => s + c.w, 0);
-  const unitOptions = (current: string) => (units.some((u) => u.code === current) || !current ? units : [{ code: current, name: "" }, ...units]);
+  const totalWidth = shown.reduce((s, c) => s + widthOf(c), 0);
+  // danh sách cho nút "Hiển thị cột": mỗi nhóm cột một dòng (theo mọi cột, kể cả đang ẩn)
+  const toggleCols: ToggleCol[] = [];
+  for (const c of cols) {
+    const key = segKeyOf(c);
+    if (toggleCols.some((t) => t.key === key)) continue;
+    const label = c.job
+      ? c.job.label || (c.job.kind === "unit" ? "(đơn vị chưa chọn)" : "(công việc chưa đặt tên)")
+      : c.id === "dt1"
+        ? duyTuLabel || DUY_TU_LABEL
+        : c.group ?? (c.label || (c.id === "note" ? "Cột ghi chú (cuối)" : "Cột trống sau Gạt duy tu"));
+    toggleCols.push({ key, label, req: LOCKED.has(key) });
+  }  const unitOptions = (current: string) => (units.some((u) => u.code === current) || !current ? units : [{ code: current, name: "" }, ...units]);
   /** đơn vị đã có cột trong bảng (đánh dấu ✓ trong ô chọn, như các bảng khác) */
   const usedUnits = new Set(jobs.filter((j) => j.kind === "unit" && j.label).map((j) => j.label));
   /** máy đã có số liệu trong tháng (đánh dấu ✓ ở ô Số máy) */
@@ -527,7 +625,7 @@ export function CoKhiMonthModal({
     if (!j && seg.cols[0].id === "dt1")
       return (
         <input
-          className={`w-full h-6 rounded border px-1 text-[11px] font-semibold text-center bg-white dark:bg-gray-900 ${duyTuLabel.trim() ? "border-blue-200" : "border-amber-400"}`}
+          className={`w-full h-6 rounded border px-1 text-[11px] font-semibold text-center text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-900 ${duyTuLabel.trim() ? "border-blue-200" : "border-amber-400"}`}
           value={duyTuLabel}
           placeholder={DUY_TU_LABEL}
           title={`${duyTuLabel} (giờ tự tính = Giờ − các cột đơn vị / công việc khác)`}
@@ -547,7 +645,7 @@ export function CoKhiMonthModal({
       <div className="flex items-center gap-0.5">
         {j.kind === "unit" ? (
           <select
-            className={`min-w-0 flex-1 h-6 rounded border px-0.5 text-[11px] font-semibold bg-white dark:bg-gray-900 ${j.label ? "border-blue-200" : "border-amber-400 text-amber-700"}`}
+            className={`min-w-0 flex-1 h-6 rounded border px-0.5 text-[11px] font-semibold bg-white dark:bg-gray-900 ${j.label ? "border-blue-200 text-gray-900 dark:text-gray-100" : "border-amber-400 text-amber-700"}`}
             value={j.label}
             title={units.find((u) => u.code === j.label)?.name || "Chọn đơn vị"}
             onChange={(e) => renameJob(j.key, e.target.value)}
@@ -564,7 +662,7 @@ export function CoKhiMonthModal({
           </select>
         ) : (
           <input
-            className={`min-w-0 flex-1 h-6 rounded border px-1 text-[11px] font-semibold text-center bg-white dark:bg-gray-900 ${j.label.trim() ? "border-blue-200" : "border-amber-400"}`}
+            className={`min-w-0 flex-1 h-6 rounded border px-1 text-[11px] font-semibold text-center text-gray-900 dark:text-gray-100 bg-white dark:bg-gray-900 ${j.label.trim() ? "border-blue-200" : "border-amber-400"}`}
             value={j.label}
             placeholder="Tên công việc"
             title={j.label}
@@ -578,7 +676,8 @@ export function CoKhiMonthModal({
 
   const renderDay = (ri: number, m: string, d: DayCalc) => (
     <tr key={ri} data-row data-ri={ri} className="hover:bg-blue-50/50 dark:hover:bg-blue-950/30">
-      {cols.map((c, ci) => {
+      {shown.map((c) => {
+        const ci = ciOf.get(c.id)!; // chỉ số theo đủ cột (bàn phím ↑/↓ tìm ô theo data-ci)
         const sticky = stickyStyle(c);
         if (c.id === "name")
           return (
@@ -639,7 +738,7 @@ export function CoKhiMonthModal({
   const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean, machine?: string) => (
     // chữ đậm màu: dòng TỔNG CỘNG nằm trong <thead> (chữ trắng) mà nền dòng tổng là màu nhạt → trắng trên xám, không đọc được (2026-12-22)
     <tr key={key} data-row className={`h-[41px] text-gray-900 ${isGrand ? "font-bold" : "font-semibold"}`}>
-      {cols.map((c) => {
+      {shown.map((c) => {
         const bg = c.sumCol ? (isGrand ? "#bae6fd" : "#dbeafe") : isGrand ? "#f3f4f6" : "#eff6ff";
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}{!view && machine && <RemoveMachineButton m={machine} onClick={() => removeMachine(machine)} />}</td>;
         return (
@@ -786,6 +885,13 @@ export function CoKhiMonthModal({
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => addJob("work")} disabled={loading}>
               <Plus className="w-3.5 h-3.5" /> Thêm công việc
             </Button>
+            {/* ẩn / hiện cột theo nhóm + về độ rộng mặc định (kéo mép phải tiêu đề cột để đổi độ rộng) */}
+            <FlatColumnToggle cols={toggleCols} hidden={hiddenSegs} onChange={setHiddenSegs} />
+            {Object.keys(colWidths).length > 0 && (
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => saveWidths({})} title="Bỏ các độ rộng đã kéo, về độ rộng mặc định của mọi cột">
+                <RotateCcw className="w-3.5 h-3.5" /> Độ rộng mặc định
+              </Button>
+            )}
             {hiddenCount > 0 && (
               <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" onClick={() => saveHidden(hidden.filter((m) => !allMachines.includes(m)))} title="Hiện lại các máy đã bấm ✕ bỏ khỏi bảng">
                 Hiện lại {hiddenCount} máy đã bỏ
@@ -807,8 +913,8 @@ export function CoKhiMonthModal({
             ) : (
               <table className="border-separate border-spacing-0 text-xs" style={{ width: totalWidth, minWidth: "100%", tableLayout: "fixed" }}>
                 <colgroup>
-                  {cols.map((c) => (
-                    <col key={c.id} style={{ width: c.w }} />
+                  {shown.map((c) => (
+                    <col key={c.id} style={{ width: widthOf(c) }} />
                   ))}
                 </colgroup>
                 <thead className="sticky top-0 z-10 bg-blue-500 dark:bg-blue-500 text-xs text-white font-bold">
@@ -819,16 +925,18 @@ export function CoKhiMonthModal({
                           {groupHeader(seg)}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={stickyStyle(seg.cols[0], "#3b82f6") /* 2026-12-22 ("màu tiêu đề khó nhìn thế"): nền xanh như các ô tiêu đề khác — trước là xám nhạt + chữ trắng */}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} relative px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={stickyStyle(seg.cols[0], "#3b82f6") /* 2026-12-22 ("màu tiêu đề khó nhìn thế"): nền xanh như các ô tiêu đề khác — trước là xám nhạt + chữ trắng */}>
                           {seg.cols[0].label}
+                          {resizer(seg.cols[0])}
                         </th>
                       ),
                     )}
                   </tr>
                   <tr>
-                    {cols.filter((c) => c.group).map((c) => (
-                      <th key={c.id} className={`${bd} px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-blue-400 dark:bg-blue-400 text-white" : "bg-blue-500 dark:bg-blue-500 text-white"}`}>
+                    {shown.filter((c) => c.group).map((c) => (
+                      <th key={c.id} className={`${bd} relative px-0.5 py-1 text-center font-bold ${c.sumCol ? "bg-blue-400 dark:bg-blue-400 text-white" : "bg-blue-500 dark:bg-blue-500 text-white"}`}>
                         {c.label}
+                        {resizer(c)}
                       </th>
                     ))}
                   </tr>
@@ -837,7 +945,7 @@ export function CoKhiMonthModal({
                 <tbody ref={win.tbodyRef}>
                   {win.padTop > 0 && (
                     <tr aria-hidden="true" style={{ height: win.padTop }}>
-                      <td colSpan={cols.length} />
+                      <td colSpan={shown.length} />
                     </tr>
                   )}
                   {rows.slice(win.start, win.end).map((r, k) => {
@@ -845,7 +953,7 @@ export function CoKhiMonthModal({
                     if (r.t === "group")
                       return (
                         <tr key={ri} data-row>
-                          <td colSpan={cols.length} className={`${bd} h-[41px] px-2 py-0 text-xs font-bold bg-amber-50 dark:bg-gray-900`}>
+                          <td colSpan={shown.length} className={`${bd} h-[41px] px-2 py-0 text-xs font-bold bg-amber-50 dark:bg-gray-900`}>
                             <span className="sticky left-2">{r.name}</span>
                           </td>
                         </tr>
@@ -853,20 +961,20 @@ export function CoKhiMonthModal({
                     const { calc, sums } = calcOf(r.machine);
                     if (r.t === "sum")
                       return (
-                        <MemoBlock key={ri} deps={[sums, ri, cols]}>
+                        <MemoBlock key={ri} deps={[sums, ri, shown, stickyKey]}>
                           {() => renderSum(ri, `Cộng ${r.machine}`, sums, false, r.machine)}
                         </MemoBlock>
                       );
                     const d = calc[r.day - 1];
                     return (
-                      <MemoBlock key={ri} deps={[d, cells[r.machine], ri, cols]}>
+                      <MemoBlock key={ri} deps={[d, cells[r.machine], ri, shown, stickyKey]}>
                         {() => renderDay(ri, r.machine, d)}
                       </MemoBlock>
                     );
                   })}
                   {win.padBottom > 0 && (
                     <tr aria-hidden="true" style={{ height: win.padBottom }}>
-                      <td colSpan={cols.length} />
+                      <td colSpan={shown.length} />
                     </tr>
                   )}
                 </tbody>
