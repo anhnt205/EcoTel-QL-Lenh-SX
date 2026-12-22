@@ -33,9 +33,13 @@ export interface DashRow {
   ktDatM3?: number | null;
   /** Tkm của các chuyến (Than + Đất) thuộc phiếu đã khai nhiên liệu — mẫu số của Nhiên liệu bình quân Vận tải = Σ NL SỬ DỤNG ÷ Σ Tkm × 1000 (vtFuelThan/Dat = NL sử dụng của phiếu chia theo số chuyến, đổi 2026-12-21 từ NL lĩnh) */
   vtTkm?: number | null;
-  /** NL TIÊU HAO của báo cáo máy xúc (chia theo số chuyến) và m³ của đúng các chuyến Đất đó — NL bình quân Khai thác = L/100m³ */
+  /** NL SỬ DỤNG của báo cáo máy xúc (chia theo số chuyến) và sản lượng m³ (Đất + Than) của đúng các chuyến đó — NL bình quân Khai thác = L/1000m³ (2026-12-22; trước: chỉ Đất, L/100m³) */
   ktFuelDat?: number | null;
   ktM3Fuel?: number | null;
+  /** 2026-12-22 ("2 bên lấy dữ liệu riêng biệt nhau"): Tổng m3 (Đất + Than) của bảng Khai thác */
+  ktTotalM3?: number | null;
+  /** nguồn dòng gom: VT = bảng Nhập liệu Vận tải, KT = bảng Nhập liệu Khai thác (không có = dòng cũ, tính cho cả hai) */
+  source?: "VT" | "KT" | null;
 }
 type ProductionReportRow = DashRow;
 export interface DashMetric {
@@ -71,11 +75,13 @@ export const DASH_METRICS: DashMetric[] = [
   // Km bình quân = Σ(CĐ × chuyến) ÷ Σ chuyến có khai CĐ
   { key: "kmAvg", group: "Vận tải", label: "Km vận chuyển bình quân", short: "Km bình quân", unit: "km/chuyến", scale: 2, value: (r) => num(r.totalKmTransport), den: (r) => num(r.kmTripCount) },
   { key: "fuelTkm", group: "Vận tải", label: "Nhiên liệu bình quân (vận tải)", short: "NL bình quân (VT)", unit: "L/1000Tkm", scale: 2, value: (r) => num(r.vtFuelThan) + num(r.vtFuelDat), den: (r) => num(r.vtTkm), perUnit: 1000 },
-  { key: "earthM3", group: "Khai thác", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.totalM3) },
+  // 2026-12-22 ("2 bên lấy dữ liệu riêng biệt nhau"): Tổng m3 theo bảng KHAI THÁC (trước: Tổng m3 của bảng Vận tải)
+  { key: "earthM3", group: "Khai thác", label: "Tổng khối lượng", short: "Tổng m3", unit: "m³", scale: 1, value: (r) => num(r.ktTotalM3) },
   // 2026-12-09: Than / Đất theo bảng KHAI THÁC (Tổng tấn của chuyến Than, Tổng m3 của chuyến Đất)
   { key: "thanKT", group: "Khai thác", label: "Khối lượng khai thác than", short: "Than (KT)", unit: "tấn", scale: 1, value: (r) => num(r.ktThanTon) },
   { key: "datKT", group: "Khai thác", label: "Khối lượng khai thác đất", short: "Đất (KT)", unit: "m³", scale: 1, value: (r) => num(r.ktDatM3) },
-  { key: "fuelM3", group: "Khai thác", label: "Nhiên liệu bình quân (khai thác)", short: "NL bình quân (KT)", unit: "L/100m³", scale: 2, value: (r) => num(r.ktFuelDat), den: (r) => num(r.ktM3Fuel), perUnit: 100 },
+  // 2026-12-22 (chủ dự án: "nhiên liệu bình quân là nhiên liệu sử dụng / 1000 m3 (sản lượng m3)"): Σ NL sử dụng máy xúc ÷ Σ sản lượng m³ (Đất + Than) × 1000
+  { key: "fuelM3", group: "Khai thác", label: "Nhiên liệu bình quân (khai thác)", short: "NL bình quân (KT)", unit: "L/1000m³", scale: 2, value: (r) => num(r.ktFuelDat), den: (r) => num(r.ktM3Fuel), perUnit: 1000 },
 ];
 
 /** yyyy-MM-dd của dòng (ngày sản xuất). */
@@ -124,15 +130,31 @@ export function filterRows(rows: ProductionReportRow[], f: DashFilter): Producti
  * 2026-12-22 (chủ dự án: "Chủng loại xe lọc theo Vận tải còn Chủng loại xúc lọc theo Khai thác"): mỗi ô chủng loại chỉ lọc
  * nhóm thẻ của nó — Chủng loại xe → các chỉ tiêu Vận tải, Chủng loại máy xúc → các chỉ tiêu Khai thác. Ngày + đơn vị lọc cả hai.
  */
+/**
+ * 2026-12-22 (chủ dự án: "ấn đơn vị vận tải thì bên vận tải nhảy số, ấn khai thác thì bên khai thác nhảy số"): ĐƠN VỊ cũng lọc
+ * theo nhóm — đơn vị quản lý XE chỉ lọc nhóm Vận tải (so với đơn vị xe), đơn vị quản lý MÁY XÚC chỉ lọc nhóm Khai thác (so với
+ * đơn vị máy xúc); nhóm kia giữ nguyên số. Một đơn vị vừa có xe vừa có máy xúc thì lọc cả hai, mỗi nhóm theo đúng cột của nó.
+ */
 export function filterForGroup(rows: ProductionReportRow[], f: DashFilter, group: DashMetric["group"]): ProductionReportRow[] {
-  return filterRows(rows, {
-    from: f.from,
-    to: f.to,
-    unit: f.unit,
-    vehicleType: group === "Vận tải" ? f.vehicleType : undefined,
-    excavatorType: group === "Khai thác" ? f.excavatorType : undefined,
+  const vt = group === "Vận tải";
+  const unit = f.unit && (vt ? vehicleUnitsOf(rows) : excavatorUnitsOf(rows)).includes(f.unit) ? f.unit : "";
+  const type = vt ? f.vehicleType : f.excavatorType;
+  return rows.filter((r) => {
+    if (!inGroup(r, vt ? "VT" : "KT")) return false; // "2 bên lấy dữ liệu riêng biệt nhau"
+    const d = dayOf(r);
+    if (!d || d < f.from || d > f.to) return false;
+    if (unit && (vt ? r.vehicleDepartmentName : r.excavatorDepartmentName) !== unit) return false;
+    if (type && (vt ? r.vehicleTypeName : r.excavatorTypeName) !== type) return false;
+    return true;
   });
 }
+
+/** Dòng thuộc nguồn này — dòng không ghi nguồn (bản cũ) tính cho cả hai. */
+const inGroup = (r: ProductionReportRow, src: "VT" | "KT") => !r.source || r.source === src;
+
+/** Đơn vị quản lý xe (dòng Vận tải) / đơn vị quản lý máy xúc (dòng Khai thác) có trong số liệu. */
+export const vehicleUnitsOf = (rows: ProductionReportRow[]) => distinct(rows.filter((r) => inGroup(r, "VT")).map((r) => r.vehicleDepartmentName));
+export const excavatorUnitsOf = (rows: ProductionReportRow[]) => distinct(rows.filter((r) => inGroup(r, "KT")).map((r) => r.excavatorDepartmentName));
 
 /** Tổng hợp theo nhóm: chỉ tiêu Vận tải tính trên dòng lọc Vận tải, chỉ tiêu Khai thác trên dòng lọc Khai thác. */
 export function summarizeSplit(vt: ProductionReportRow[], kt: ProductionReportRow[]): MetricSummary[] {
@@ -149,9 +171,9 @@ export interface DeviceFuel {
   department: string | null;
   /** lít — null khi chưa có phiếu nào khai nhiên liệu */
   liters: number | string | null;
-  /** mẫu số: Tkm (VT) / m³ Đất (KT) của đúng các chuyến có khai nhiên liệu */
+  /** mẫu số: Tkm (VT) / sản lượng m³ (KT) của đúng các chuyến có khai nhiên liệu */
   base: number | string | null;
-  /** Tkm (VT) / m³ Đất (KT) mọi chuyến */
+  /** Tkm (VT) / sản lượng m³ (KT) mọi chuyến */
   output: number | string | null;
 }
 
@@ -161,7 +183,7 @@ export interface DeviceFuelLine {
   liters: number | null;
   base: number;
   output: number;
-  /** L/1000Tkm (VT) hoặc L/100m³ (KT); null khi chưa khai NL */
+  /** L/1000Tkm (VT) hoặc L/1000m³ (KT); null khi chưa khai NL */
   avg: number | null;
 }
 
@@ -172,7 +194,7 @@ export interface DeviceFuelLine {
  */
 export function deviceFuelLines(devices: DeviceFuel[], group: "VT" | "KT", f: { unit?: string; vehicleType?: string; excavatorType?: string }): DeviceFuelLine[] {
   const type = group === "VT" ? f.vehicleType : f.excavatorType;
-  const per = group === "VT" ? 1000 : 100;
+  const per = 1000; // L/1000Tkm (VT) · L/1000m³ (KT)
   const lines = new Map<string, DeviceFuelLine>();
   for (const d of devices) {
     if (d.group !== group) continue;
@@ -192,39 +214,6 @@ export function deviceFuelLines(devices: DeviceFuel[], group: "VT" | "KT", f: { 
   );
 }
 
-export interface TypeFuel {
-  type: string;
-  /** Σ NL tiêu hao máy xúc phân cho chuyến Đất (lít) */
-  liters: number;
-  /** Σ m³ Đất của đúng các chuyến đó */
-  m3: number;
-  /** L/100m³ — null khi chưa có báo cáo nào khai nhiên liệu */
-  avg: number | null;
-}
-
-/**
- * 2026-12-22 (chủ dự án: "Khi lọc từng đơn vị khai thác thì hiện thêm nhiên liệu bình quân từng chủng loại máy"): NL bình
- * quân Khai thác (L/100m³, cùng công thức thẻ "NL bình quân (KT)") tách theo chủng loại máy xúc, trên các dòng ĐÃ LỌC.
- * Chỉ các chủng loại có dòng Khai thác (m³ Đất / tấn Than) — chủng loại chưa khai NL vẫn hiện, avg = null.
- */
-export function fuelByExcavatorType(rows: ProductionReportRow[]): TypeFuel[] {
-  const acc = new Map<string, { liters: number; m3: number; any: boolean }>();
-  for (const r of rows) {
-    const t = (r.excavatorTypeName ?? "").trim();
-    if (!t) continue;
-    const hasKt = num(r.ktDatM3) !== 0 || num(r.ktThanTon) !== 0 || num(r.ktM3Fuel) !== 0;
-    if (!hasKt) continue;
-    const a = acc.get(t) ?? { liters: 0, m3: 0, any: false };
-    a.liters += num(r.ktFuelDat);
-    a.m3 += num(r.ktM3Fuel);
-    a.any = true;
-    acc.set(t, a);
-  }
-  return Array.from(acc.entries())
-    .sort(([a], [b]) => compareViNumeric(a, b))
-    .map(([type, a]) => ({ type, liters: a.liters, m3: a.m3, avg: a.m3 > 0 ? (a.liters * 100) / a.m3 : null }));
-}
-
 const distinct = (xs: (string | null | undefined)[]) =>
   Array.from(new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))).sort(compareViNumeric);
 
@@ -232,9 +221,9 @@ const distinct = (xs: (string | null | undefined)[]) =>
 export const unitsOf = (rows: ProductionReportRow[]) =>
   distinct(rows.flatMap((r) => [r.vehicleDepartmentName, r.excavatorDepartmentName]));
 /** Danh sách chủng loại xe có trong số liệu. */
-export const vehicleTypesOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => r.vehicleTypeName));
-/** Danh sách chủng loại máy xúc có trong số liệu. */
-export const excavatorTypesOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => r.excavatorTypeName));
+export const vehicleTypesOf = (rows: ProductionReportRow[]) => distinct(rows.filter((r) => inGroup(r, "VT")).map((r) => r.vehicleTypeName));
+/** Danh sách chủng loại máy xúc có trong số liệu (dòng Khai thác). */
+export const excavatorTypesOf = (rows: ProductionReportRow[]) => distinct(rows.filter((r) => inGroup(r, "KT")).map((r) => r.excavatorTypeName));
 /** Các ca có trong số liệu, xếp tự nhiên (1, 2, 3, …). */
 export const shiftsOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => (r.shiftName == null ? "" : String(r.shiftName))));
 

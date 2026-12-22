@@ -143,7 +143,11 @@ public class QuickProductionService {
                           BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
                           BigDecimal vtTkm, BigDecimal ktFuelDat, BigDecimal ktM3Fuel,
                           /** 2026-12-22 (chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh") — chủng loại MÁY XÚC của chuyến, khoá gom thứ 6 */
-                          String excavatorTypeName) {}
+                          String excavatorTypeName,
+                          /** 2026-12-22 (chủ dự án: "2 bên lấy dữ liệu riêng biệt nhau"): Tổng m3 (Đất + Than) theo bảng KHAI THÁC — thẻ "Tổng m3" nhóm Khai thác */
+                          BigDecimal ktTotalM3,
+                          /** nguồn của dòng gom: "VT" (bảng Nhập liệu Vận tải) / "KT" (bảng Nhập liệu Khai thác) — mỗi nhóm thẻ chỉ cộng dòng của nó */
+                          String source) {}
 
     /** Chủng loại máy xúc (danh mục Chủng loại máy xúc của thiết bị) — mã, không có thì tên. */
     private static String excavatorTypeOf(Device ex) {
@@ -171,7 +175,7 @@ public class QuickProductionService {
      * Nhiên liệu theo TỪNG ĐẦU XE / ĐẦU MÁY cả khoảng ngày (2026-12-22, chủ dự án: "khi di chuột vào ô nhiên liệu bình quân đó sẽ
      * nổi lên bảng theo từng đầu máy / đầu xe"). Cùng công thức hai thẻ NL bình quân: {@code group} "VT" — liters = NL sử dụng của
      * phiếu (chia theo số chuyến đã phân loại), base = Tkm của đúng các chuyến đó, output = Tkm mọi chuyến đã phân loại; "KT" —
-     * liters = NL tiêu hao báo cáo máy xúc phần chuyến Đất, base = m³ Đất của đúng các chuyến đó, output = m³ Đất mọi chuyến.
+     * liters = NL sử dụng báo cáo máy xúc, base = sản lượng m³ (Đất + Than) của các chuyến có NL, output = m³ mọi chuyến đã phân loại.
      * liters = null khi thiết bị chưa có phiếu nào khai nhiên liệu. Vài trăm thiết bị — không phải từng chuyến.
      */
     public record DeviceFuel(String group, String code, String typeName, String department,
@@ -221,7 +225,7 @@ public class QuickProductionService {
         }
         for (int i = 0; i < ktRows.size(); i++) {
             Row row = ktRows.get(i);
-            if (!"DAT".equals(row.kind())) continue;
+            if (row.kind() == null) continue; // mọi chuyến đã phân loại (Đất + Than) — sản lượng m³, như thẻ NL bình quân (KT)
             var h = ktTrips.get(i).getExcavationReport();
             Device ex = h != null ? h.getExcavatorDevice() : null;
             BigDecimal[] a = acc.computeIfAbsent(Arrays.asList("KT", ex != null ? ex.getCode() : row.excavator(), excavatorTypeOf(ex), row.deviceManager()), k -> zeros(4));
@@ -298,28 +302,27 @@ public class QuickProductionService {
             var rep = trips.get(i).getExcavationReport();
             List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type,
                     excavatorTypeOf(rep != null ? rep.getExcavatorDevice() : null));
-            BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            BigDecimal[] s = sums.computeIfAbsent(key, k -> zeros(5));
+            if (row.kind() != null) add(s, 4, row.m3()); // Tổng m3 bảng Khai thác (chuyến đã phân loại)
             if ("THAN".equals(row.kind())) add(s, 0, row.ton());
-            else if ("DAT".equals(row.kind())) {
-                add(s, 1, row.m3());
-                // 2026-12-10 (chủ dự án: nhóm Khai thác "NL bình quân L/100m³", "dùng nhiên liệu tiêu hao"): NL TIÊU HAO của báo cáo máy xúc (đầu + lĩnh − cuối)
-                // chia theo số chuyến, mẫu số = m³ của đúng các chuyến Đất đó — báo cáo chưa có NL tiêu hao thì không vào cả hai
+            else if ("DAT".equals(row.kind())) add(s, 1, row.m3());
+            // NL bình quân Khai thác — 2026-12-22 (chủ dự án: "nhiên liệu bình quân là nhiên liệu sử dụng / 1000 m3 (sản lượng m3)"):
+            // NL SỬ DỤNG của báo cáo máy xúc (đầu + lĩnh − cuối) chia theo số chuyến cho MỌI chuyến đã phân loại (Đất + Than), mẫu số =
+            // Tổng m3 (sản lượng m³) của đúng các chuyến đó; trình duyệt × 1000 (L/1000m³). Trước đây: chỉ chuyến Đất, L/100m³.
+            // Chỉ báo cáo ĐÃ KHAI nhiên liệu — fuelUsed của báo cáo chưa khai vẫn lưu 0, tính vào sẽ làm loãng mẫu số.
+            if (row.kind() != null) {
                 var h = trips.get(i).getExcavationReport();
-                // chỉ tính báo cáo ĐÃ KHAI nhiên liệu (có ít nhất một trong tồn đầu / lĩnh / tồn cuối) — fuelUsed của báo cáo chưa khai vẫn lưu 0,
-                // nếu tính vào thì m³ của chúng làm loãng mẫu số (2026-12-10: "NL bình quân khai thác không lên")
-                boolean fuelEntered = h != null && (h.getFuelBeginning() != null || h.getFuelReceived() != null || h.getFuelEnding() != null);
-                Double received = fuelEntered ? h.getFuelUsed() : null;
+                Double received = usedFuelOf(h);
                 if (received != null) {
                     add(s, 3, row.m3());
-                    add(s, 2, BigDecimal.valueOf(received).multiply(BigDecimal.valueOf(weightOf(row)))
-                            .divide(BigDecimal.valueOf(Math.max(headerWeight.getOrDefault(h, 1L), 1L)), 6, java.math.RoundingMode.HALF_UP));
+                    add(s, 2, share(received, row, headerWeight.getOrDefault(h, 1L)));
                 }
             }
         }
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4), 0,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO, s[2], s[3], k.get(5))));
+                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO, s[2], s[3], k.get(5), s[4], "KT")));
         return out;
     }
 
@@ -378,7 +381,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4),
                 tripCounts.get(k), s[0], s[1], s[2], s[3], s[4], kmTrips.getOrDefault(k, 0), s[5], s[6], s[7], s[8],
-                BigDecimal.ZERO, BigDecimal.ZERO, s[9], BigDecimal.ZERO, BigDecimal.ZERO, k.get(5))));
+                BigDecimal.ZERO, BigDecimal.ZERO, s[9], BigDecimal.ZERO, BigDecimal.ZERO, k.get(5), BigDecimal.ZERO, "VT")));
         return out;
     }
 

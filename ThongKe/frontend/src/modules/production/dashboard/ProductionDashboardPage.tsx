@@ -11,14 +11,14 @@ import {
   defaultRange,
   deviceFuelLines,
   excavatorTypesOf,
+  excavatorUnitsOf,
   filterForGroup,
   formatNumber,
-  fuelByExcavatorType,
   shiftsOf,
   summarize,
   summarizeSplit,
-  unitsOf,
   vehicleTypesOf,
+  vehicleUnitsOf,
 } from "./dashboardMath";
 import moong1 from "@/assets/dashboard/moong-cao-son-1.png";
 import moong2 from "@/assets/dashboard/moong-cao-son-2.png";
@@ -133,7 +133,9 @@ export default function ProductionDashboardPage() {
       "Không tải được số liệu Sản lượng nhanh — thử tải lại trang.")
     : "";
 
-  const units = useMemo(() => unitsOf(rows), [rows]);
+  // 2026-12-22 ("ấn đơn vị vận tải thì bên vận tải nhảy số, ấn khai thác thì bên khai thác nhảy số"): danh sách chia hai nhóm
+  const vtUnits = useMemo(() => vehicleUnitsOf(rows), [rows]);
+  const ktUnits = useMemo(() => excavatorUnitsOf(rows), [rows]);
   const vehicleTypes = useMemo(() => vehicleTypesOf(rows), [rows]);
   const excavatorTypes = useMemo(() => excavatorTypesOf(rows), [rows]);
   // 2026-12-22: Chủng loại xe chỉ lọc nhóm Vận tải, Chủng loại máy xúc chỉ lọc nhóm Khai thác
@@ -147,7 +149,6 @@ export default function ProductionDashboardPage() {
   );
   const shifts = useMemo(() => shiftsOf([...shownVT, ...shownKT]), [shownVT, shownKT]);
   const summary = useMemo(() => summarizeSplit(shownVT, shownKT), [shownVT, shownKT]);
-  const typeFuel = useMemo(() => (unit ? fuelByExcavatorType(shownKT) : []), [unit, shownKT]);
 
   // 2026-12-22 (chủ dự án: "khi di chuột vào ô nhiên liệu bình quân đó sẽ nổi lên bảng theo từng đầu máy / đầu xe")
   const [pop, setPop] = useState<{ key: string; left: number; top: number } | null>(null);
@@ -165,8 +166,9 @@ export default function ProductionDashboardPage() {
   const devices = useMemo(() => data?.devices ?? [], [data]);
   const popGroup = pop?.key === "fuelTkm" ? "VT" : "KT";
   const popLines = useMemo(
-    () => (pop ? deviceFuelLines(devices, popGroup, { unit, vehicleType, excavatorType }) : []),
-    [pop, devices, popGroup, unit, vehicleType, excavatorType],
+    // đơn vị chỉ lọc bảng của đúng nhóm (đơn vị xe → bảng đầu xe, đơn vị máy xúc → bảng đầu máy)
+    () => (pop ? deviceFuelLines(devices, popGroup, { unit: (popGroup === "VT" ? vtUnits : ktUnits).includes(unit) ? unit : "", vehicleType, excavatorType }) : []),
+    [pop, devices, popGroup, unit, vtUnits, ktUnits, vehicleType, excavatorType],
   );
 
   const [metricKey, setMetricKey] = useState(DASH_METRICS[0].key);
@@ -221,9 +223,20 @@ export default function ProductionDashboardPage() {
             <Field label="Đơn vị (phân xưởng)" className="w-[160px]">
               <select value={unit} onChange={(e) => setUnit(e.target.value)} className="tkd-select" aria-label="Lọc theo đơn vị">
                 <option value="">Tất cả đơn vị</option>
-                {units.map((u) => (
-                  <option key={u} value={u}>{u}</option>
-                ))}
+                {vtUnits.length > 0 && (
+                  <optgroup label="Vận tải (đơn vị xe)">
+                    {vtUnits.map((u) => (
+                      <option key={`vt-${u}`} value={u}>{u}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {ktUnits.filter((u) => !vtUnits.includes(u)).length > 0 && (
+                  <optgroup label="Khai thác (đơn vị máy xúc)">
+                    {ktUnits.filter((u) => !vtUnits.includes(u)).map((u) => (
+                      <option key={`kt-${u}`} value={u}>{u}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </Field>
             <Field label="Chủng loại xe" className="w-[150px]">
@@ -302,23 +315,7 @@ export default function ProductionDashboardPage() {
                 );
               })}
             </div>
-            {/* 2026-12-22 (chủ dự án: "Khi lọc từng đơn vị khai thác thì hiện thêm nhiên liệu bình quân từng chủng loại máy") */}
-            {g === "Khai thác" && unit && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Nhiên liệu bình quân theo chủng loại máy xúc">
-                <span className="tkd-ink3 font-semibold uppercase tracking-wide">NL bình quân theo chủng loại máy · {unit}:</span>
-                {typeFuel.length === 0 && <span className="tkd-ink3">chưa có số liệu Khai thác</span>}
-                {typeFuel.map((t) => (
-                  <span
-                    key={t.type}
-                    className="rounded-md border px-1.5 py-0.5 tabular-nums tkd-ink"
-                    style={{ borderColor: colorOf("fuelM3") }}
-                    title={t.avg == null ? "Chưa có báo cáo máy xúc nào khai nhiên liệu" : `${formatNumber(t.liters, 0)} lít ÷ ${formatNumber(t.m3, 1)} m³ Đất × 100`}
-                  >
-                    <b>{t.type}</b> {t.avg == null ? "— chưa khai NL" : `${formatNumber(t.avg, 2)} L/100m³`}
-                  </span>
-                ))}
-              </div>
-            )}
+            {/* 2026-12-22: bỏ dòng "NL bình quân theo chủng loại máy" (chủ dự án: "bỏ cái nl bình quân thôi chủng loại máy ấy, ấn lọc là được rồi") */}
           </section>
           );
         })}
@@ -397,8 +394,8 @@ function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onL
   onLeave: () => void;
 }) {
   const vt = group === "VT";
-  const per = vt ? 1000 : 100;
-  const unitLabel = vt ? "L/1000Tkm" : "L/100m³";
+  const per = 1000;
+  const unitLabel = vt ? "L/1000Tkm" : "L/1000m³";
   const withFuel = lines.filter((l) => l.liters != null);
   const sumL = withFuel.reduce((a, l) => a + (l.liters ?? 0), 0);
   const sumB = withFuel.reduce((a, l) => a + l.base, 0);
@@ -425,7 +422,7 @@ function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onL
                 <th className="px-1.5 py-1 text-left font-semibold">{vt ? "Đầu xe" : "Đầu máy"}</th>
                 <th className="px-1.5 py-1 text-left font-semibold">Chủng loại</th>
                 <th className="px-1.5 py-1 text-right font-semibold">NL (lít)</th>
-                <th className="px-1.5 py-1 text-right font-semibold">{vt ? "Tkm" : "m³ Đất"}</th>
+                <th className="px-1.5 py-1 text-right font-semibold">{vt ? "Tkm" : "Sản lượng m³"}</th>
                 <th className="px-1.5 py-1 text-right font-semibold">{unitLabel}</th>
               </tr>
             </thead>

@@ -206,6 +206,7 @@ class QuickProductionServiceTest {
         List<TransportReportTrip> trips = List.of(coal, earth, noKm);
         QuickProductionService.DashRow r = QuickProductionService.aggregate(trips, service.compute(trips).rows()).get(0);
         assertEquals(5, r.kmTripCount()); // 2 + 3 chuyến có khai CĐ; 5 chuyến không khai CĐ không vào mẫu số
+        assertEquals("VT", r.source());
         assertEquals(0, BigDecimal.ZERO.compareTo(r.vtFuelThan())); // chưa có NL → không vào tử/mẫu số
         assertEquals(0, BigDecimal.ZERO.compareTo(r.vtTonThan()));
 
@@ -216,6 +217,9 @@ class QuickProductionServiceTest {
         assertEquals(1, kt.size());
         assertEquals(0, new BigDecimal("20.0").compareTo(kt.get(0).ktThanTon()));
         assertEquals(0, new BigDecimal("80").compareTo(kt.get(0).ktDatM3()));
+        // 2026-12-22 "2 bên lấy dữ liệu riêng biệt": dòng ghi nguồn KT, Tổng m3 Khai thác = m³ mọi chuyến đã phân loại (Đất 80; Than không có m³)
+        assertEquals("KT", kt.get(0).source());
+        assertEquals(0, new BigDecimal("80").compareTo(kt.get(0).ktTotalM3()));
         assertEquals(0, kt.get(0).tripCount()); // không cộng thêm Số chuyến vào dòng Vận tải
         assertEquals(0, BigDecimal.ZERO.compareTo(kt.get(0).ktFuelDat())); // báo cáo chưa có NL tiêu hao → không vào tử/mẫu số
     }
@@ -231,8 +235,10 @@ class QuickProductionServiceTest {
         var rows = List.of(ktRowTrips("DAT", "30", null, 1), ktRowTrips("DAT", "60", null, 2), ktRowTrips("THAN", null, "12", 3));
         var kt = QuickProductionService.aggregateMining(trips, rows);
         assertEquals(1, kt.size());
-        assertEquals(0, new BigDecimal("45").compareTo(kt.get(0).ktFuelDat()));
-        assertEquals(0, new BigDecimal("90").compareTo(kt.get(0).ktM3Fuel()));   // 30 + 60 m³ Đất
+        // 2026-12-22 ("nhiên liệu sử dụng / 1000 m3 (sản lượng m3)"): NL của MỌI chuyến đã phân loại (Đất + Than) = 90 cả báo cáo,
+        // mẫu số = sản lượng m³ của các chuyến đó (Than ở đây không có m³) = 30 + 60
+        assertEquals(0, new BigDecimal("90").compareTo(kt.get(0).ktFuelDat()));
+        assertEquals(0, new BigDecimal("90").compareTo(kt.get(0).ktM3Fuel()));
     }
 
     @Test
@@ -277,8 +283,8 @@ class QuickProductionServiceTest {
         assertEquals("P10.", p10.code());
         assertEquals("EKG", p10.typeName());
         assertEquals("PXKT2", p10.department());
-        assertEquals(0, new BigDecimal("30").compareTo(p10.liters())); // 90 × 1/3 (chuyến Đất 1 / tổng 3 chuyến)
-        assertEquals(0, new BigDecimal("30").compareTo(p10.base()));
+        assertEquals(0, new BigDecimal("90").compareTo(p10.liters())); // NL sử dụng cả báo cáo (chuyến Đất + Than)
+        assertEquals(0, new BigDecimal("30").compareTo(p10.base()));   // sản lượng m³ (Than ở đây không có m³)
     }
 
     @Test
