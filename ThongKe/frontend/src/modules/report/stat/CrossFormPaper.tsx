@@ -8,7 +8,7 @@ import { ValueFilter } from "../conveyor/DynamicFilterBar";
 import { usePivotFields } from "../conveyor/pivotFields";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
-import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
 
 const TD = "border border-black px-1.5 py-0.5";
@@ -48,7 +48,7 @@ const SUMMARY_SCALE = [0, 1, 0, 1, 0, 0];
 async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
-  const ws = wb.addWorksheet("Biểu");
+  const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
   const n = 2 + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, n, { unit, formCode, title, period });

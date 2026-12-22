@@ -1,6 +1,6 @@
 /** Tải xuống "Tổng hợp số liệu thống kê băng tải" đúng bố cục sheet mẫu: đầu trang, bảng máy xúc × chủng loại × ngày, cộng bằng công thức, khối ký. */
 import type * as ExcelJS from "exceljs";
-import { PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import type { MatrixSheet } from "./matrixLogic";
 
@@ -21,7 +21,7 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
     return s;
   };
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}-${year}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD + 1}`, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD + 1}`, margins: MODERATE_MARGINS },
   });
   ws.getColumn(1).width = 11.6;
   ws.getColumn(2).width = 13.5;

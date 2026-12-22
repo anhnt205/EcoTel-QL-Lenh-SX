@@ -3,7 +3,7 @@ import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
 import { evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
-import { NATION_LINES, ORG_LINES, placeLine, PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, NATION_LINES, ORG_LINES, placeLine, PT } from "@/lib/paperHeading";
 import { headRowCount, writeHeadExcel, type HeadTexts } from "./sheetPaperHead";
 import { writeSignExcel, type SheetSign } from "./sheetSign";
 
@@ -13,7 +13,7 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
   const p = prepare(model);
   const get = evaluator(p, overrides, year, month);
   const ws = wb.addWorksheet(sheetName.replace(/[\/?*[\]:]/g, " ").slice(0, 31), {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: MODERATE_MARGINS },
   });
   // tờ gốc không có Quốc hiệu: dời cả tờ xuống K dòng, ghi đầu biểu chuẩn vào K dòng trên cùng (sheetHeading.ts)
   const need = sheetHeadingNeed(model, overrides);

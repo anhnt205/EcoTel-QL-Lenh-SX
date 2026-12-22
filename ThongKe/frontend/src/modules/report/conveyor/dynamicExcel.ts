@@ -1,6 +1,6 @@
 /** Tải xuống Báo cáo động: tiêu đề, các bộ lọc đang bật, bảng tổng hợp (dòng Tổng đậm), người ký. */
 import type * as ExcelJS from "exceljs";
-import { PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import type { PivotTable } from "./dynamicLogic";
 
@@ -17,7 +17,7 @@ const numFmt = (scale: number) => (scale <= 0 ? "#,##0" : `#,##0.${"0".repeat(Ma
 export function fillDynamicSheet(wb: ExcelJS.Workbook, sheet: PivotTable, doc: ConveyorDoc, month: number) {
   const nRow = sheet.heads.length;
   const last = Math.max(1, nRow + sheet.measures.length);
-  const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}`, { pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}`, { pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: MODERATE_MARGINS } });
   const put = (address: string, value: ExcelJS.CellValue, o: { bold?: boolean; italic?: boolean; size?: number; align?: "left" | "center" | "right" } = {}) => {
     const c = ws.getCell(address);
     c.value = value;

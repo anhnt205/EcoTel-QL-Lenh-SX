@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CopyPlus, Download, Eraser, FilePlus2, Pencil, Save, X } from "lucide-react";
+import { CopyPlus, Download, Eraser, FilePlus2, Pencil, RotateCcw, Save, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
 import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorForm";
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, standardFonts, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
-import { buildPaModel, cleanLayout, cleanPick, NO_PICK, PA_CODE, paCombos, paLayout, paRequest, paSources, type PaPick, type PaUnit } from "./paDynamic";
+import { buildPaModel, cleanLayout, cleanPick, defaultPick, DYN_SPECS, dynFilters, paCombos, paLayout, paRequest, paSources, resolveDynPick, type PaPick, type PaUnit } from "./paDynamic";
 import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCatalogFilters, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
@@ -80,13 +80,17 @@ export default function SheetReportPage({
   const [ownSources, setSourcesState] = useState<SourcesConfig>(loadSources);
   const [live, setLive] = useState(true);
   // PA (2026-12-23): cột tự sinh theo đơn vị × máy xúc có số trong tháng (paDynamic); người dùng chỉ chọn Đơn vị / Máy xúc — nhớ theo máy, lưu kèm bản
-  const isPa = code === PA_CODE;
+  // (cùng cách cho Bùn moong — DYN_SPECS; isPa = "tờ tự sinh cột theo máy")
+  const dyn = DYN_SPECS[code];
+  const isPa = !!dyn;
   const pickKey = `tk.sheet.${code}.pick`;
   const [paPick, setPaPickState] = useState<PaPick>(() => {
+    const fallback = dyn ? defaultPick(dyn) : { units: [], machines: [] };
     try {
-      return cleanPick(JSON.parse(localStorage.getItem(pickKey) ?? "null"));
+      const raw = JSON.parse(localStorage.getItem(pickKey) ?? "null");
+      return raw ? cleanPick(raw) : fallback;
     } catch {
-      return NO_PICK;
+      return fallback;
     }
   });
   const setPaPick = (p: PaPick) => {
@@ -98,7 +102,7 @@ export default function SheetReportPage({
       /* trình duyệt chặn lưu — bỏ qua */
     }
   };
-  const request = isPa ? paRequest() : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
+  const request = dyn ? paRequest(dyn, paPick) : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
   const sheetData = useQuery({
     queryKey: ["sheet-data", year, month, JSON.stringify(request)],
     queryFn: () => conveyorService.sheetData(year, month, request),
@@ -114,7 +118,7 @@ export default function SheetReportPage({
   }, [live, snapLayoutJson, savedLayoutJson, paAll, paPick]);
   const layoutJson = JSON.stringify(layout);
   const paModel = useMemo(() => (isPa ? buildPaModel(layout) : undefined), [isPa, layoutJson]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sources = useMemo(() => (isPa ? paSources(layout) : ownSources), [isPa, layoutJson, ownSources]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : ownSources), [dyn, layoutJson, ownSources, paPick]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
   const flex = FLEX_COLUMNS[code];
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
@@ -164,11 +168,16 @@ export default function SheetReportPage({
   // bộ lọc mặc định ghi bằng mã (chủng loại có chữ CN, nơi dỡ tải Băng tải., vỉa đuôi .BUN…) → chọn sẵn trong ô danh sách khi đã có danh mục
   // (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
   useEffect(() => {
-    if (!sourceOpts.data || !live || isPa) return;
+    if (!sourceOpts.data || !live) return;
+    if (dyn) {
+      const p = resolveDynPick(dyn, paPick, sourceOpts.data); // Nhóm vỉa / Chủng loại hàng chọn sẵn theo mẫu
+      if (p !== paPick) setPaPick(p);
+      return;
+    }
     const next = resolveCatalogFilters(sources, sourceOpts.data);
     if (next !== sources) changeSources(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceOpts.data, sources, live]);
+  }, [sourceOpts.data, sources, live, paPick]);
   // tờ có nguồn số khai sẵn: cố định cột (fixColumns) — cấu hình nhớ trên máy từng bị dời / thêm / bỏ cột thì đưa về đúng bộ cột của mẫu;
   // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
   const fixed = hasFixedColumns(code) || isPa;
@@ -433,9 +442,15 @@ export default function SheetReportPage({
                 {isPa && (
                   <div className="space-y-1.5 rounded border border-slate-200 bg-white p-2 text-xs" data-testid="pa-pick">
                     <div className="text-slate-600">
-                      Cột tự sinh theo tháng: mỗi đơn vị có chuyến xúc vào vỉa đuôi <b>.PA</b> là một nhóm cột (tên theo danh mục), trong nhóm là các máy xúc có số. Chọn để thu gọn — để trống = tất cả.
+                      Cột tự sinh theo tháng: {dyn?.note} (tên theo danh mục), trong nhóm là các máy xúc có số. Chọn để thu gọn — để trống = tất cả.
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {dyn?.catalogPicks && (
+                        <>
+                          <Pick title="Nhóm vỉa" options={(sourceOpts.data?.loadingPoints ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }))} selected={paPick.loadingIds ?? []} onChange={(v) => setPaPick({ ...paPick, loadingIds: v as number[] })} />
+                          <Pick title="Chủng loại hàng" options={(sourceOpts.data?.cargoTypes ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }))} selected={paPick.cargoIds ?? []} onChange={(v) => setPaPick({ ...paPick, cargoIds: v as number[] })} />
+                        </>
+                      )}
                       <Pick title="Đơn vị" options={paAll.map((u) => ({ value: u.code, label: u.name }))} selected={paPick.units} onChange={(v) => setPaPick({ ...paPick, units: v })} />
                       <Pick
                         title="Máy xúc"
@@ -444,7 +459,12 @@ export default function SheetReportPage({
                         onChange={(v) => setPaPick({ ...paPick, machines: v })}
                       />
                     </div>
-                    {sheetData.isSuccess && paAll.length === 0 && <div className="text-amber-700">Tháng này chưa có chuyến xúc nào vào vỉa đuôi .PA.</div>}
+                    {dyn && (
+                      <button type="button" className="flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-slate-700 hover:bg-slate-50" title="Trả các ô chọn về mặc định của mẫu" onClick={() => setPaPick(defaultPick(dyn))}>
+                        <RotateCcw className="h-3.5 w-3.5" /> Lọc mặc định
+                      </button>
+                    )}
+                    {sheetData.isSuccess && paAll.length === 0 && <div className="text-amber-700">Tháng này chưa có chuyến nào khớp bộ lọc.</div>}
                   </div>
                 )}
                 <SheetSourcesPanel

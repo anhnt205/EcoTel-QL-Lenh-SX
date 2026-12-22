@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import api from "@/config/api.config";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { buildDoiSoat, isLocked, totalOf, YELLOW_MAX_PCT, type DayRow, type DetailRow, type Level, type RecIn, type SummaryIn } from "./doiSoat";
-import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 
 /**
  * Biểu 1.3 — Báo cáo đối soát số liệu 03 nguồn và xử lý sai lệch, dạng tờ báo cáo (doiSoat.ts). Đọc hai API sẵn có của màn
@@ -41,7 +41,7 @@ const detailCells = (r: DetailRow): (string | number | null)[] =>
 async function exportDoiSoat(days: DayRow[], detail: DetailRow[], period: string, notes: string[], lockDay: number | null | undefined) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
-  const ws = wb.addWorksheet("Biểu");
+  const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
   const width = 1 + Math.max(DAY_COLS.length, DETAIL_COLS.length);
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, width, { unit: UNIT, title: TITLE, period });

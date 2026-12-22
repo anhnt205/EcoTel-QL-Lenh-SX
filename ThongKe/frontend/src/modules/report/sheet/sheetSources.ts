@@ -241,10 +241,6 @@ export function headerLabel(model: SheetModel, col: number): string {
  */
 const KHAI_THAC_UNITS = ["CTKT1", "CTKT2", "CTKT3"];
 const khaiThacSource = (id: string, col: number, measure: Measure, filters: Partial<SourceFilters>): SheetSource => ({ id, col, measure, filters: { ...NO_FILTERS, ...filters } });
-/** Theo dõi xúc bùn moong CN: nhóm vỉa có đuôi .BUN, chủng loại hàng có chữ CN (chủ dự án 2026-12-23), theo máy xúc (cột J để trống). */
-const BUN_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [5, "P29"], [6, "P30"], [7, "P27"], [8, "P9"], [9, "P18"]];
-const bunItems = (): SheetSource[] =>
-  BUN_COLUMNS.map(([col, code]) => khaiThacSource(`bun-${code}`, col, "totalM3", { excavatorUnits: ["CTKT1", "CTKT3"], excavators: [code, `${code}.`], loadingSuffix: ".BUN", cargoContains: "CN" }));
 
 /**
  * Biên bản nghiệm thu nhiên liệu công trường khai thác (CTr KT-1, CT KT3 — 2026-12-21, đối chiếu file TH.NT KHAI THÁC tháng 11): mỗi hàng một máy xúc,
@@ -476,7 +472,7 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   // 2026-12-23 dựng lại theo mẫu chủ dự án gửi — xem vcnbModel.ts (mỗi PXVT một khối giống nhau, cột cố định, chỉ xem ô lọc)
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vcnbSources() }),
   // PA (KSX-P-A) từ 2026-12-23 tự sinh cột theo đơn vị × máy xúc có số trong tháng — xem paDynamic.ts, không còn nguồn cố định ở đây
-  "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
+  // Bùn moong (KSX-BUN-MOONG-CN) từ 2026-12-23 tự sinh cột theo đơn vị × máy xúc có số trong tháng như PA — xem paDynamic.ts
   // 2026-12-22 (chủ dự án: "copy biểu PA sang biểu Báo cáo khai thác"): cùng mẫu + cùng nguồn số với PA (Đất CN = chủng loại hàng có chữ CN)
   "KSX-BC-KHAI-THAC": () => ({
     dayCol: 1,
@@ -489,7 +485,7 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   }),
 };
 /** Đổi hậu tố khi mẫu của báo cáo đổi hẳn bố cục: nguồn số cũ đã nhớ trên máy (theo cột của mẫu cũ) không còn dùng (PA đổi mẫu 2026-12-22). */
-const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v3", "KSX-BC-KHAI-THAC": ".v2", "KSX-VAN-CHUYEN-NOI-BO": ".v2", "KSX-BUN-MOONG-CN": ".v2" };
+const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v3", "KSX-BC-KHAI-THAC": ".v2", "KSX-VAN-CHUYEN-NOI-BO": ".v2" };
 /** tờ có nguồn khai sẵn chỉ còn XEM cấu thành dữ liệu (2026-12-22): hậu tố ".ro" bỏ các chỉnh sửa cũ đã nhớ trên máy, ai cũng thấy đúng cấu hình của mẫu */
 export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}${code in DEFAULT_SOURCES ? ".ro" : ""}`;
 export const defaultSourcesFor = (code: string): SourcesConfig => {

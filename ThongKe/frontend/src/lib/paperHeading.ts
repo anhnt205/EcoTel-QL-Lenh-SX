@@ -13,6 +13,8 @@ export const NATION_LINES = ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "�
  * Đính kèm BB 12, Công ty 14, Đơn vị 12, Quốc hiệu 16, tiêu ngữ 14, còn lại 12, tiêu đề bảng cột 14"). Màn hình dùng đúng đơn vị pt như giấy in.
  */
 export const PT = { title: 16, subtitle: 14, attach: 12, company: 16, unit: 14, nation: 16, motto: 14, other: 12, colHead: 14, body: 12 } as const;
+/** Lề trang mọi file Excel báo cáo = "Moderate" của Word (chủ dự án 2026-12-23: "căn lề hết các báo cáo theo template moderate như word"): trên/dưới 1", trái/phải 0,75" */
+export const MODERATE_MARGINS = { left: 0.75, right: 0.75, top: 1, bottom: 1, header: 0.5, footer: 0.5 };
 
 /** Năm ghi ở dòng "Cửa Ông, ngày … năm": lấy năm có trong kỳ báo cáo, không có thì năm hiện tại. */
 export function headingYear(period: string | undefined, now = new Date()): number {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSourcesFor, resolveCatalogFilters } from "../src/modules/report/sheet/sheetSources";
+import { cleanPick, defaultPick, DYN_SPECS, dynFilters, paRequest, resolveDynPick } from "../src/modules/report/sheet/paDynamic";
 
 // 2026-12-23: mẫu cố định cột, bộ lọc chọn sẵn theo dữ liệu chủ dự án đưa — người dùng bỏ bớt / lọc thêm trong ô danh sách
 const cat = {
@@ -19,18 +20,27 @@ describe("bộ lọc mặc định theo mã → chọn sẵn trong danh mục", 
     expect(resolveCatalogFilters(out, cat)).toBe(out); // đã chọn thì không đổi nữa
   });
 
-  it("bùn moong: nhóm vỉa đuôi BUN, chủng loại có chữ CN, đơn vị Khai thác 1 + 3", () => {
-    const out = resolveCatalogFilters(defaultSourcesFor("KSX-BUN-MOONG-CN"), cat);
-    for (const s of out.items) {
-      expect(s.filters).toMatchObject({ loadingIds: [10, 12], cargoIds: [1, 4], excavatorUnits: ["CTKT1", "CTKT3"] });
-      expect(s.filters.loadingSuffix).toBeUndefined();
-    }
-  });
+});
 
-  it("danh mục chưa tải / không khớp: giữ bộ lọc chữ, không bao giờ thành Tất cả", () => {
-    const d = defaultSourcesFor("KSX-BUN-MOONG-CN");
-    expect(resolveCatalogFilters(d, {})).toBe(d);
-    const none = resolveCatalogFilters(d, { loadingPoints: [{ id: 1, code: "X" }] });
-    expect(none.items[0].filters.loadingSuffix).toBe(".BUN");
+describe("bùn moong tự sinh cột theo máy (2026-12-23): Nhóm vỉa đuôi BUN + chủng loại có chữ CN chọn sẵn, Đơn vị Khai thác 1, 3", () => {
+  const spec = DYN_SPECS["KSX-BUN-MOONG-CN"];
+  it("chọn sẵn theo mẫu, gửi máy chủ đúng lọc; bỏ hết = tất cả", () => {
+    const d = defaultPick(spec);
+    expect(d.units).toEqual(["CTKT1", "CTKT3"]);
+    expect(paRequest(spec, d)[0].filters).toMatchObject({ loadingSuffix: ".BUN", cargoContains: "CN" }); // danh mục chưa tải: lọc chữ
+    const p = resolveDynPick(spec, d, cat);
+    expect([p.loadingIds, p.cargoIds]).toEqual([[10, 12], [1, 4]]);
+    expect(resolveDynPick(spec, p, cat)).toBe(p);
+    const f = dynFilters(spec, p);
+    expect(f).toMatchObject({ loadingIds: [10, 12], cargoIds: [1, 4] });
+    expect([f.loadingSuffix, f.cargoContains]).toEqual([undefined, undefined]);
+    expect(dynFilters(spec, { ...p, loadingIds: [] }).loadingIds).toEqual([]); // người dùng bỏ hết vỉa = tất cả vỉa
+    expect(resolveDynPick(spec, d, { loadingPoints: [{ id: 1, code: "X" }] }).loadingIds).toBeUndefined(); // không khớp: giữ lọc chữ
+    expect(cleanPick(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+  it("PA không có ô Nhóm vỉa / Chủng loại", () => {
+    const pa = DYN_SPECS["KSX-P-A"];
+    expect(resolveDynPick(pa, defaultPick(pa), cat)).toEqual({ units: [], machines: [] });
+    expect(paRequest()[0].filters).toMatchObject({ loadingSuffix: ".PA" });
   });
 });

@@ -1,6 +1,6 @@
 /** Tải xuống "Sản lượng" đúng bố cục sheet mẫu: đầu trang, bảng PXVT × chỉ tiêu, dòng Grand Total cộng bằng công thức (CĐBQ = Tổng Tkm ÷ Tổng KLVC), khối ký. */
 import type * as ExcelJS from "exceljs";
-import { PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { PIVOT_COLUMNS, type PivotSheet } from "./pivotLogic";
 
@@ -22,7 +22,7 @@ const numFmt = (scale: number) => (scale > 0 ? `#,##0.${"0".repeat(scale)}` : "#
 export function fillPivotSheet(wb: ExcelJS.Workbook, sheet: PivotSheet, doc: ConveyorDoc, year: number, month: number) {
   const lastCol = 1 + PIVOT_COLUMNS.length;
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}-${year}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: MODERATE_MARGINS },
   });
   ws.getColumn(1).width = 14;
   for (let c = 2; c <= lastCol; c++) ws.getColumn(c).width = 15;

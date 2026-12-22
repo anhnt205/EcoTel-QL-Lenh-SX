@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { DP_SPECS, dpParams, type DpResponse, type DpTable } from "./dpReports";
-import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 
 const DP_UNIT = "Phòng Điều khiển sản xuất";
 
@@ -29,7 +29,7 @@ async function fetchDp(endpoint: string, params: Record<string, string>): Promis
 async function exportDp(tables: DpTable[], title: string, period: string, signers: string[], file: string) {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
-  const ws = wb.addWorksheet("Biểu");
+  const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   const width = Math.max(...tables.map((t) => t.columns.length + 1));
   writeExcelHeading(ws, width, { unit: DP_UNIT, title, period });

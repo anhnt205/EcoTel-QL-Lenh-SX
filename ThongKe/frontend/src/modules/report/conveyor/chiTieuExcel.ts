@@ -1,6 +1,6 @@
 /** Tải xuống "Các chỉ tiêu khối lượng thực hiện" đúng bố cục sheet mẫu: TT, NỘI DUNG, ĐVT, Tổng cộng, Bốc xúc (…), Vận chuyển (…), Ghi chú; cộng bằng công thức. */
 import type * as ExcelJS from "exceljs";
-import { PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { findEntry, type ChiTieuSheet } from "./chiTieuLogic";
 import { FormulaError, parseFormula, toExcel } from "./chiTieuFormula";
@@ -29,7 +29,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   const lastCol = n - 1;
   const first = Math.min(...[...dataCol.values(), lastCol + 1]);
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:4", margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:4", margins: MODERATE_MARGINS },
   });
   const WIDTH: Record<string, number> = { tt: 5, label: 28, unit: 9, total: 13, note: 48, text: 22 };
   for (const t of sheet.tops) if (t.kind !== "group") ws.getColumn(topCol.get(t.id)!).width = WIDTH[t.kind];

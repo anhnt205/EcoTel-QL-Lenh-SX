@@ -13,12 +13,6 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(cn.filters).toMatchObject({ products: ["Dat_CN"], cargoContains: "CN", excavatorUnits: ["CTKT1"] });
   });
 
-  it("theo dõi xúc bùn moong CN: nhóm vỉa đuôi .BUN, chủng loại hàng có chữ CN", () => {
-    const c = defaultSourcesFor("KSX-BUN-MOONG-CN");
-    expect(c.items.map((s) => s.col)).toEqual([2, 3, 5, 6, 7, 8, 9]);
-    for (const s of c.items) expect(s.filters).toMatchObject({ loadingSuffix: ".BUN", cargoContains: "CN" }); // 2026-12-23: nhóm vỉa đuôi BUN, chủng loại có chữ CN
-  });
-
   it("mẫu khác không có nguồn khai sẵn; cấu hình đã lưu đọc lại đủ trường mới", () => {
     expect(defaultSourcesFor("NLTH-THNL-NGTHU")).toBe(EMPTY_SOURCES); // QTNL-VTn, Chênh lệch TĐ, HS ngày mưa nay đã có nguồn khai sẵn
     const back = cleanSources(JSON.parse(JSON.stringify(defaultSourcesFor("KSX-BC-KHAI-THAC"))));

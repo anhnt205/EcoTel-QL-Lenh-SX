@@ -1,6 +1,6 @@
 /** Tải xuống "Băng tải – Bản kê" đúng bố cục file mẫu: tiêu ngữ, bảng 10 cột, cộng bằng công thức, khối ký. */
 import type * as ExcelJS from "exceljs";
-import { PT } from "@/lib/paperHeading";
+import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import { parseQuantity, type ConveyorDoc, type ConveyorSheet } from "./conveyorLogic";
 
 const FONT = "Times New Roman";
@@ -15,7 +15,7 @@ type Style = { bold?: boolean; italic?: boolean; size?: number; color?: string; 
 
 export function fillConveyorSheet(wb: ExcelJS.Workbook, sheet: ConveyorSheet, doc: ConveyorDoc, year: number, month: number) {
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")} ${year}`, {
-    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "11:13", margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "11:13", margins: MODERATE_MARGINS },
   });
   ws.columns = WIDTHS.map((width) => ({ width }));
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {

@@ -5,14 +5,40 @@
  *    tháng là một nhóm cột; trong nhóm là các máy xúc có số, rồi cột TỔNG của đơn vị; cuối bảng TỔNG chung;
  *  - "bạn sẽ chỉ cho chọn đơn vị và máy xúc thôi" → người dùng chỉ chọn Đơn vị / Máy xúc (trống = tất cả); vỉa đuôi .PA cố định.
  * Máy chủ trả số theo cặp đơn vị × máy (nguồn split, khoá "pa|CTKT1|P17"); cỡ chữ theo chuẩn chung (PT.colHead / PT.body).
+ *
+ * Cùng cách cho THEO DÕI XÚC BÙN MOONG - CN (2026-12-23, chủ dự án: "form tôi đưa cho bạn là mẫu thôi nhé, ví dụ tháng ấy có số liệu nào có máy nào
+ * thì bạn phải hiển thị hết ra"): nhóm vỉa đuôi .BUN + chủng loại hàng có chữ CN, chọn sẵn Đơn vị Khai thác 1, 3; Nhóm vỉa / Chủng loại hàng là
+ * ô chọn trong danh mục (chọn sẵn theo mẫu, bỏ bớt / lọc thêm được).
  */
 import { PT } from "@/lib/paperHeading";
 import { colLetter, type CellRec, type CellStyle, type SheetModel } from "./sheetModel";
 import { EMPTY_SOURCES, NO_FILTERS, type SourceFilters, type SourcesConfig, type SourceValues } from "./sheetSources";
 
 export const PA_CODE = "KSX-P-A";
+export const BUN_CODE = "KSX-BUN-MOONG-CN";
 export const PA_SPLIT_ID = "pa";
 const PA_FILTERS: SourceFilters = { ...NO_FILTERS, loadingSuffix: ".PA" };
+
+/** Tờ tự sinh cột theo đơn vị × máy xúc có số trong tháng. */
+export interface DynSpec {
+  /** lọc cố định của tờ (dạng chữ: vỉa có đuôi, chủng loại có chữ) */
+  filters: SourceFilters;
+  /** Đơn vị chọn sẵn */
+  units: string[];
+  /** cho chọn Nhóm vỉa + Chủng loại hàng trong danh mục */
+  catalogPicks: boolean;
+  /** dòng giải thích trên ô chọn */
+  note: string;
+}
+export const DYN_SPECS: Record<string, DynSpec> = {
+  [PA_CODE]: { filters: PA_FILTERS, units: [], catalogPicks: false, note: "mỗi đơn vị có chuyến xúc vào vỉa đuôi .PA là một nhóm cột" },
+  [BUN_CODE]: {
+    filters: { ...NO_FILTERS, loadingSuffix: ".BUN", cargoContains: "CN" },
+    units: ["CTKT1", "CTKT3"],
+    catalogPicks: true,
+    note: "mỗi đơn vị có chuyến xúc bùn (nhóm vỉa đuôi .BUN, chủng loại hàng có chữ CN) là một nhóm cột",
+  },
+};
 /** Thứ tự nhóm như mẫu giấy (Khai thác 3 trước Khai thác 1); đơn vị khác xếp sau theo mã. */
 const UNIT_ORDER = ["CTKT3", "CTKT1", "CTKT2"];
 
@@ -25,11 +51,48 @@ export interface PaUnit {
 export interface PaPick {
   units: string[];
   machines: string[];
+  /** Nhóm vỉa / Chủng loại hàng đã chọn trong danh mục; chưa có (undefined) = theo lọc chữ của mẫu */
+  loadingIds?: number[];
+  cargoIds?: number[];
 }
 export const NO_PICK: PaPick = { units: [], machines: [] };
+export const defaultPick = (spec: DynSpec): PaPick => ({ units: [...spec.units], machines: [] });
 
-/** Một nguồn gửi máy chủ: tổng m3 vào vỉa đuôi .PA, tách theo đơn vị × máy xúc. */
-export const paRequest = () => [{ id: PA_SPLIT_ID, measure: "totalM3", filters: PA_FILTERS, split: true }];
+/** Lọc gửi máy chủ: lọc của mẫu, ô danh mục đã chọn thì thay cho lọc chữ tương ứng. */
+export function dynFilters(spec: DynSpec, pick: PaPick): SourceFilters {
+  let f: SourceFilters = { ...spec.filters };
+  if (pick.loadingIds) {
+    const { loadingSuffix: _l, ...rest } = f;
+    f = { ...rest, loadingIds: pick.loadingIds };
+  }
+  if (pick.cargoIds) {
+    const { cargoContains: _c, ...rest } = f;
+    f = { ...rest, cargoIds: pick.cargoIds };
+  }
+  return f;
+}
+
+type Catalog = { id: number; code?: string | null }[];
+/** Danh mục đã tải: chọn sẵn Nhóm vỉa / Chủng loại hàng khớp lọc chữ của mẫu (không khớp mục nào thì giữ lọc chữ). Không đổi → trả lại đúng pick. */
+export function resolveDynPick(spec: DynSpec, pick: PaPick, cat: { loadingPoints?: Catalog; cargoTypes?: Catalog }): PaPick {
+  if (!spec.catalogPicks) return pick;
+  const up = (x?: string | null) => (x ?? "").trim().toUpperCase();
+  let next = pick;
+  const suffix = up(spec.filters.loadingSuffix);
+  if (!pick.loadingIds && suffix && cat.loadingPoints?.length) {
+    const ids = cat.loadingPoints.filter((p) => up(p.code).endsWith(suffix)).map((p) => p.id);
+    if (ids.length) next = { ...next, loadingIds: ids };
+  }
+  const contains = up(spec.filters.cargoContains);
+  if (!pick.cargoIds && contains && cat.cargoTypes?.length) {
+    const ids = cat.cargoTypes.filter((t) => up(t.code).includes(contains)).map((t) => t.id);
+    if (ids.length) next = { ...next, cargoIds: ids };
+  }
+  return next;
+}
+
+/** Một nguồn gửi máy chủ: tổng m3 theo lọc của tờ, tách theo đơn vị × máy xúc. */
+export const paRequest = (spec: DynSpec = DYN_SPECS[PA_CODE], pick: PaPick = NO_PICK) => [{ id: PA_SPLIT_ID, measure: "totalM3", filters: dynFilters(spec, pick), split: true }];
 
 const natural = (a: string, b: string) => a.localeCompare(b, "vi", { numeric: true, sensitivity: "base" });
 const unitRank = (code: string) => {
@@ -145,7 +208,7 @@ export function buildPaModel(layout: PaUnit[]): SheetModel {
 }
 
 /** Cấu hình nguồn của tờ dựng từ bố cục — để điền số (khoá "pa|đơn vị|máy" do máy chủ trả) và để hiển thị cấu thành dữ liệu từng cột. */
-export function paSources(layout: PaUnit[]): SourcesConfig {
+export function paSources(layout: PaUnit[], base: SourceFilters = PA_FILTERS): SourcesConfig {
   const { units } = paColumns(layout);
   return {
     dayCol: 1,
@@ -155,7 +218,7 @@ export function paSources(layout: PaUnit[]): SourcesConfig {
         id: `${PA_SPLIT_ID}|${u.unit.code}|${m.machine}`,
         col: m.col,
         measure: "totalM3" as const,
-        filters: { ...PA_FILTERS, excavatorUnits: u.unit.code ? [u.unit.code] : [], excavators: [m.machine, `${m.machine}.`] },
+        filters: { ...base, excavatorUnits: u.unit.code ? [u.unit.code] : [], excavators: [m.machine, `${m.machine}.`] },
       })),
     ),
   };
@@ -177,5 +240,8 @@ export function cleanLayout(raw: unknown): PaUnit[] | null {
 export function cleanPick(raw: unknown): PaPick {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  return { units: strs(o.units), machines: strs(o.machines) };
+  const nums = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : undefined);
+  const loadingIds = nums(o.loadingIds);
+  const cargoIds = nums(o.cargoIds);
+  return { units: strs(o.units), machines: strs(o.machines), ...(loadingIds ? { loadingIds } : {}), ...(cargoIds ? { cargoIds } : {}) };
 }
