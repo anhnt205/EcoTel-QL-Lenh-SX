@@ -30,4 +30,10 @@ public class ExcavationFuelRequest {
     private Double fuelBeginning;
     private Double fuelReceived;
     private Double fuelEnding;
+
+    /**
+     * Chỉnh sửa (2026-12-22, chủ dự án: "sửa xóa như bảng nhập chuyến"): id phiếu đang giữ nhiên liệu của dòng được sửa. Đổi Ngày / Ca / Máy
+     * xúc thì nhiên liệu CHUYỂN sang phiếu mới — phiếu cũ bị xoá số nhiên liệu (phiếu chỉ có nhiên liệu thì bỏ luôn). Thêm mới: để trống.
+     */
+    private Long sourceReportId;
 }

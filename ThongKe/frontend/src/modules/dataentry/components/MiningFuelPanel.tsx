@@ -60,6 +60,7 @@ export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
     begin: str(r.initialFuel),
     received: str(r.receivedFuel),
     end: str(r.finalFuel),
+    reportId: r.reportId != null && Number.isFinite(Number(r.reportId)) ? Number(r.reportId) : undefined,
   });
   const usedOf = (r: MiningRecord) => r.fuelConsumption ?? ((Number(r.initialFuel) || 0) + (Number(r.receivedFuel) || 0) - (Number(r.finalFuel) || 0));
 

@@ -139,10 +139,6 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     width: wOf("CĐBQ"),
     value: (r) => avgDistance(r.totalTkm, r.totalTon),
   },
-  // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; dòng NKSXLĐ có DaXit.NK đi kèm = tấn của
-  // dòng DaXit.NK (2026-12-22) — Tổng KLVC (tấn) đã trừ số này; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
-  n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
-  n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),
   // Tổng km vận chuyển = Cung độ toàn tuyến × Số chuyến
   n("totalKmTransport", "Tổng km vận chuyển", 3, "AO"),
   // Nội suy định mức nhiên liệu: Hb/Ha = mốc cung độ kề dưới/kề trên cung độ toàn tuyến; h1/h2 = mốc dốc kề dưới/kề trên
@@ -258,6 +254,11 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   j("chungLoaiMayHangMay", "Chủng loại máy + Hạng máy", (r) => joinKey(r.excavatorTypeName, r.excavatorRankName)),
   t("excavatorBucketName", "Gầu xúc"),
   t("excavatorDepartmentName", "Đơn vị quản lý (máy)"),
+  // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; dòng NKSXLĐ có DaXit.NK đi kèm = tấn của
+  // dòng DaXit.NK — Tổng KLVC (tấn) đã trừ số này; (m3) = tấn ÷ hệ số đá thải của khu vực xúc. 2026-12-22 (chủ dự án): hai cột xuống CUỐI bảng,
+  // Đá thải (m3) trước, Đá thải (tấn) sau.
+  n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),
+  n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
 ];
 
 /**

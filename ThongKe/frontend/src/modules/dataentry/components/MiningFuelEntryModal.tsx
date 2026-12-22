@@ -32,6 +32,8 @@ interface Row {
   begin: string;
   received: string;
   end: string;
+  /** Chỉnh sửa: id phiếu đang giữ nhiên liệu của dòng — đổi Ngày / Ca / Máy xúc thì máy chủ chuyển nhiên liệu sang phiếu mới */
+  reportId?: number;
 }
 
 /**
@@ -62,9 +64,9 @@ const num = (s: string): number | null | "bad" => {
 };
 
 /** Một dòng đưa vào form khi CHỈNH SỬA (các ô chữ, như trên bảng). */
-export type FuelFormInit = { year: string; month: string; day: string; shift: string; excavator: string; begin: string; received: string; end: string };
+export type FuelFormInit = { year: string; month: string; day: string; shift: string; excavator: string; begin: string; received: string; end: string; reportId?: number };
 
-export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; /** có → chế độ Chỉnh sửa: Ngày / Ca / Máy xúc cố định, chỉ sửa số nhiên liệu */ initial?: FuelFormInit[] }) {
+export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open: boolean; onClose: () => void; onSaved: () => void; /** có → chế độ Chỉnh sửa: sửa được mọi ô như bảng nhập chuyến (2026-12-22, chủ dự án: "bạn để mở ra cho tôi sửa") */ initial?: FuelFormInit[] }) {
   const editing = !!initial?.length;
   const md = useMasterData();
   const seq = useRef(1);
@@ -156,7 +158,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
       const i = p.findIndex((r) => r.key === key);
       if (i < 0) return p;
       const next = [...p];
-      next.splice(i + 1, 0, { ...p[i], key: seq.current++ });
+      next.splice(i + 1, 0, { ...p[i], key: seq.current++, reportId: undefined }); // bản sao là dòng MỚI, không gắn phiếu cũ
       return next;
     });
 
@@ -172,7 +174,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
       while (next.length < max) next.push(blank());
       const src = next[at];
       for (const n of parsed.targets) {
-        const { key: _k, ...keep } = src;
+        const { key: _k, reportId: _id, ...keep } = src;
         Object.assign(next[n - 1], keep);
       }
       return next;
@@ -220,6 +222,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
         fuelBeginning: vals[0] as number | null,
         fuelReceived: vals[1] as number | null,
         fuelEnding: vals[2] as number | null,
+        sourceReportId: r.reportId ?? null,
       });
     }
     setSaving(true);
@@ -291,7 +294,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
                 <th className={th} style={{ width: 44 }}>STT</th>
                 <th className={th} style={{ width: ACTION_W }} />
                 {cols.map((c) => (
-                  <th key={c.key} className={`${th} relative ${c.auto ? "bg-blue-400 dark:bg-blue-400" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
+                  <th key={c.key} className={`${th} relative [&_button]:text-white [&_button]:hover:bg-blue-600/50 ${c.auto ? "bg-blue-400 dark:bg-blue-400" : ""}`} style={{ width: colW.widthOf(c.key, c.w) }}>
                     <FlatColResizer colKey={c.key} width={colW.widthOf(c.key, c.w)} layout={colW} />
                     <ThHead label={<>{c.label}{c.req ? " *" : ""}</>}>
                       {c.fill && (
@@ -326,11 +329,11 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
                       case "year":
                       case "month":
                       case "day":
-                        return <td key={c.key} className={td}><input className={cell} inputMode="numeric" value={r[c.key]} disabled={editing} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
+                        return <td key={c.key} className={td}><input className={cell} inputMode="numeric" value={r[c.key]} onChange={(e) => set(r.key, { [c.key]: e.target.value })} /></td>;
                       case "shift":
                         return (
                           <td key={c.key} className={td}>
-                            <select className={cell} value={r.shift} disabled={editing} onChange={(e) => set(r.key, { shift: e.target.value })}>
+                            <select className={cell} value={r.shift} onChange={(e) => set(r.key, { shift: e.target.value })}>
                               {md.shiftOptions.map((o) => (
                                 <option key={o.value} value={o.value}>{o.label}</option>
                               ))}
@@ -338,7 +341,7 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
                           </td>
                         );
                       case "excavator":
-                        return <td key={c.key} className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} disabled={editing} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>;
+                        return <td key={c.key} className={td}><ComboboxInput options={excavatorOpts} value={r.excavator} onChange={(v) => set(r.key, { excavator: v })} placeholder="Máy xúc" className="h-8 text-xs" /></td>;
                       case "begin":
                       case "received":
                       case "end":

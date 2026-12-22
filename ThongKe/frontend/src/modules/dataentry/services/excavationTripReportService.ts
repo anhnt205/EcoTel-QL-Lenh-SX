@@ -670,6 +670,8 @@ export interface ExcavationFuelItem {
   fuelBeginning?: number | null;
   fuelReceived?: number | null;
   fuelEnding?: number | null;
+  /** Chỉnh sửa: id phiếu đang giữ nhiên liệu — đổi Ngày / Ca / Máy xúc thì nhiên liệu chuyển sang phiếu mới */
+  sourceReportId?: number | null;
 }
 
 export async function saveExcavationFuel(items: ExcavationFuelItem[]): Promise<ApiResponse<unknown>> {

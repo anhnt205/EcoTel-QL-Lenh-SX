@@ -509,6 +509,16 @@ public class ExcavationReportService {
     @Transactional
     public List<ExcavationReportResponse> saveFuel(List<com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest> items) {
         List<ExcavationReportResponse> out = new ArrayList<>();
+        // Chỉnh sửa đổi Ngày / Ca / Máy xúc (2026-12-22): gỡ nhiên liệu khỏi phiếu CŨ trước, rồi mới ghi vào phiếu mới — làm trước cho cả lô để
+        // hai dòng đổi chéo máy xúc cho nhau không ghi đè lẫn nhau.
+        java.util.Set<Long> moved = new java.util.LinkedHashSet<>();
+        for (var it : items) {
+            if (it.getSourceReportId() == null || moved.contains(it.getSourceReportId())) continue;
+            ExcavationReport src = excavationReportRepository.findById(it.getSourceReportId()).orElse(null);
+            if (src == null || sameFuelKey(src, it)) continue;
+            moved.add(src.getId());
+        }
+        if (!moved.isEmpty()) clearFuel(new ArrayList<>(moved));
         for (var it : items) {
             assertEditable(it.getReportDate());
             ExcavationReport report = (it.getEmployeeId() == null ? Optional.<ExcavationReport>empty()
@@ -537,6 +547,13 @@ public class ExcavationReportService {
             out.add(toFullResponse(excavationReportRepository.save(report)));
         }
         return out;
+    }
+
+    /** Phiếu {@code r} đúng Ngày + Ca + Máy xúc của dòng nhiên liệu {@code it} (tức là không đổi khoá). */
+    static boolean sameFuelKey(ExcavationReport r, com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest it) {
+        return java.util.Objects.equals(r.getReportDate(), it.getReportDate())
+                && r.getShift() != null && java.util.Objects.equals(r.getShift().getId(), it.getShiftId())
+                && r.getExcavatorDevice() != null && java.util.Objects.equals(r.getExcavatorDevice().getId(), it.getExcavatorDeviceId());
     }
 
     @Transactional
