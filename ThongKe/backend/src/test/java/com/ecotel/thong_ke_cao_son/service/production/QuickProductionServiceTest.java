@@ -235,6 +235,29 @@ class QuickProductionServiceTest {
         assertEquals(0, new BigDecimal("90").compareTo(kt.get(0).ktM3Fuel()));   // 30 + 60 m³ Đất
     }
 
+    @Test
+    void dashboardRowsCarryExcavatorTypeForTheFilter() {
+        // 2026-12-22 (chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh"): khoá gom thêm chủng loại máy xúc — hai máy khác chủng loại thành hai dòng
+        var pc = new com.ecotel.thong_ke_cao_son.model.ExcavatorType();
+        pc.setCode("KomatsuPC2000");
+        var ekg = new com.ecotel.thong_ke_cao_son.model.ExcavatorType();
+        ekg.setCode("EKG");
+        var trips = ktTrips(2);
+        var r1 = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
+        r1.setExcavatorDevice(new Device());
+        r1.getExcavatorDevice().setExcavatorType(pc);
+        var r2 = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
+        r2.setExcavatorDevice(new Device());
+        r2.getExcavatorDevice().setExcavatorType(ekg);
+        trips.get(0).setExcavationReport(r1);
+        trips.get(1).setExcavationReport(r2);
+        var kt = QuickProductionService.aggregateMining(trips, List.of(ktRow("DAT", "10", null), ktRow("DAT", "20", null)));
+        assertEquals(2, kt.size());
+        assertEquals("KomatsuPC2000", kt.get(0).excavatorTypeName());
+        assertEquals("EKG", kt.get(1).excavatorTypeName());
+        assertEquals(0, new BigDecimal("20").compareTo(kt.get(1).ktDatM3()));
+    }
+
     private static QuickProductionService.Row ktRow(String kind, String m3, String ton) {
         return new QuickProductionService.Row(1L, "2026-12-07", "1", "PXVT1", "PXKT2", "P10.", "CS", kind, null, null, "468", null, null, null,
                 null, 1, 0, m3 == null ? null : new BigDecimal(m3), ton == null ? null : new BigDecimal(ton), null, null, null);

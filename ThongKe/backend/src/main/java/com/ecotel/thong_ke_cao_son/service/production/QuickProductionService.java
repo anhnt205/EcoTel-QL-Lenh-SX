@@ -141,7 +141,15 @@ public class QuickProductionService {
                           BigDecimal totalTon, BigDecimal totalTkm, BigDecimal totalKmTransport,
                           BigDecimal fuelBaseConsumption, int kmTripCount, BigDecimal vtTonThan, BigDecimal vtFuelThan,
                           BigDecimal vtM3Dat, BigDecimal vtFuelDat, BigDecimal ktThanTon, BigDecimal ktDatM3,
-                          BigDecimal vtTkm, BigDecimal ktFuelDat, BigDecimal ktM3Fuel) {}
+                          BigDecimal vtTkm, BigDecimal ktFuelDat, BigDecimal ktM3Fuel,
+                          /** 2026-12-22 (chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh") — chủng loại MÁY XÚC của chuyến, khoá gom thứ 6 */
+                          String excavatorTypeName) {}
+
+    /** Chủng loại máy xúc (danh mục Chủng loại máy xúc của thiết bị) — mã, không có thì tên. */
+    private static String excavatorTypeOf(Device ex) {
+        return ex != null && ex.getExcavatorType() != null
+                ? firstNonBlank(ex.getExcavatorType().getCode(), ex.getExcavatorType().getName()) : null;
+    }
 
     /** {@code stale} = bản cũ trả tạm trong lúc dựng lại ngầm (DashboardCache) — trình duyệt tự hỏi lại sau vài giây. */
     public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate, boolean stale) {
@@ -197,7 +205,9 @@ public class QuickProductionService {
             Row row = rows.get(i);
             Device v = trips.get(i).getVehicle();
             String type = v != null && v.getVehicleType() != null ? firstNonBlank(v.getVehicleType().getCode(), v.getVehicleType().getName()) : null;
-            List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type);
+            var rep = trips.get(i).getExcavationReport();
+            List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type,
+                    excavatorTypeOf(rep != null ? rep.getExcavatorDevice() : null));
             BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             if ("THAN".equals(row.kind())) add(s, 0, row.ton());
             else if ("DAT".equals(row.kind())) {
@@ -219,7 +229,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4), 0,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
-                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO, s[2], s[3])));
+                0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, s[0], s[1], BigDecimal.ZERO, s[2], s[3], k.get(5))));
         return out;
     }
 
@@ -239,7 +249,7 @@ public class QuickProductionService {
             Device v = t.getTransportReport().getVehicle();
             String type = v != null && v.getVehicleType() != null
                     ? firstNonBlank(v.getVehicleType().getCode(), v.getVehicleType().getName()) : null;
-            List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type);
+            List<String> key = Arrays.asList(row.date(), row.shift(), row.pxvt(), row.deviceManager(), type, excavatorTypeOf(t.getExcavator()));
             BigDecimal[] s = sums.computeIfAbsent(key, k -> new BigDecimal[]{
                     BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
                     BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
@@ -278,7 +288,7 @@ public class QuickProductionService {
         List<DashRow> out = new ArrayList<>(sums.size());
         sums.forEach((k, s) -> out.add(new DashRow(k.get(0), k.get(1), k.get(2), k.get(3), k.get(4),
                 tripCounts.get(k), s[0], s[1], s[2], s[3], s[4], kmTrips.getOrDefault(k, 0), s[5], s[6], s[7], s[8],
-                BigDecimal.ZERO, BigDecimal.ZERO, s[9], BigDecimal.ZERO, BigDecimal.ZERO)));
+                BigDecimal.ZERO, BigDecimal.ZERO, s[9], BigDecimal.ZERO, BigDecimal.ZERO, k.get(5))));
         return out;
     }
 

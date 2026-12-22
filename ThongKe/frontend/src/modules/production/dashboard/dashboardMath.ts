@@ -15,6 +15,8 @@ export interface DashRow {
   vehicleDepartmentName: string | null;
   excavatorDepartmentName: string | null;
   vehicleTypeName: string | null;
+  /** chủng loại MÁY XÚC của chuyến (2026-12-22, chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh") */
+  excavatorTypeName?: string | null;
   tripCount: number | null;
   totalM3: number | null;
   totalTon: number | null;
@@ -102,6 +104,8 @@ export interface DashFilter {
   unit?: string;
   /** chủng loại xe; rỗng = tất cả */
   vehicleType?: string;
+  /** chủng loại máy xúc; rỗng = tất cả */
+  excavatorType?: string;
 }
 
 /** Dòng thoả khoảng ngày + đơn vị + chủng loại xe. */
@@ -111,6 +115,7 @@ export function filterRows(rows: ProductionReportRow[], f: DashFilter): Producti
     if (!d || d < f.from || d > f.to) return false;
     if (f.unit && r.vehicleDepartmentName !== f.unit && r.excavatorDepartmentName !== f.unit) return false;
     if (f.vehicleType && r.vehicleTypeName !== f.vehicleType) return false;
+    if (f.excavatorType && r.excavatorTypeName !== f.excavatorType) return false;
     return true;
   });
 }
@@ -123,6 +128,8 @@ export const unitsOf = (rows: ProductionReportRow[]) =>
   distinct(rows.flatMap((r) => [r.vehicleDepartmentName, r.excavatorDepartmentName]));
 /** Danh sách chủng loại xe có trong số liệu. */
 export const vehicleTypesOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => r.vehicleTypeName));
+/** Danh sách chủng loại máy xúc có trong số liệu. */
+export const excavatorTypesOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => r.excavatorTypeName));
 /** Các ca có trong số liệu, xếp tự nhiên (1, 2, 3, …). */
 export const shiftsOf = (rows: ProductionReportRow[]) => distinct(rows.map((r) => (r.shiftName == null ? "" : String(r.shiftName))));
 

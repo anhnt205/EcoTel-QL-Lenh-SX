@@ -3,6 +3,7 @@ import {
   cumulativeSeries,
   DASH_METRICS,
   defaultRange,
+  excavatorTypesOf,
   filterRows,
   latestDate,
   rangeSeries,
@@ -73,6 +74,21 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     expect(filterRows(rows, { ...all, unit: "PXVT1", vehicleType: "HD785" })).toHaveLength(1);
     expect(unitsOf(rows)).toEqual(["PXKT2", "PXVT1", "PXVT2"]);
     expect(vehicleTypesOf(rows)).toEqual(["CAT777", "HD785"]);
+  });
+
+  it("2026-12-22: lọc chủng loại máy xúc (ô riêng cạnh chủng loại xe)", () => {
+    const all = { from: "2026-12-01", to: "2026-12-31" };
+    const rs = [
+      row({ productionDate: "2026-12-01", shiftName: "1", tripCount: 3, vehicleTypeName: "HD785", excavatorTypeName: "KomatsuPC2000" }),
+      row({ productionDate: "2026-12-01", shiftName: "1", tripCount: 2, vehicleTypeName: "CAT777", excavatorTypeName: "EKG" }),
+      row({ productionDate: "2026-12-01", shiftName: "1", ktDatM3: 50, excavatorTypeName: "EKG" }), // dòng Khai thác
+      row({ productionDate: "2026-12-01", shiftName: "2", tripCount: 1, vehicleTypeName: "HD785" }),
+    ];
+    expect(excavatorTypesOf(rs)).toEqual(["EKG", "KomatsuPC2000"]);
+    const ekg = filterRows(rs, { ...all, excavatorType: "EKG" });
+    expect(sum(ekg, "trips").total).toBe(2);
+    expect(sum(ekg, "datKT").total).toBe(50);
+    expect(filterRows(rs, { ...all, vehicleType: "HD785", excavatorType: "KomatsuPC2000" })).toHaveLength(1);
   });
 
   it("khoảng mặc định = ngày 1 tới ngày gần nhất có số liệu; ca xếp tự nhiên", () => {

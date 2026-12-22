@@ -9,6 +9,7 @@ import {
   DASH_METRICS,
   cumulativeSeries,
   defaultRange,
+  excavatorTypesOf,
   filterRows,
   formatNumber,
   shiftsOf,
@@ -108,6 +109,7 @@ export default function ProductionDashboardPage() {
   const [toPicked, setTo] = useState("");
   const [unit, setUnit] = useState("");
   const [vehicleType, setVehicleType] = useState("");
+  const [excavatorType, setExcavatorType] = useState("");
   const from = fromPicked || def.from;
   const to = toPicked || def.to;
 
@@ -130,7 +132,11 @@ export default function ProductionDashboardPage() {
 
   const units = useMemo(() => unitsOf(rows), [rows]);
   const vehicleTypes = useMemo(() => vehicleTypesOf(rows), [rows]);
-  const shown = useMemo(() => filterRows(rows, { from, to, unit, vehicleType }), [rows, from, to, unit, vehicleType]);
+  const excavatorTypes = useMemo(() => excavatorTypesOf(rows), [rows]);
+  const shown = useMemo(
+    () => filterRows(rows, { from, to, unit, vehicleType, excavatorType }),
+    [rows, from, to, unit, vehicleType, excavatorType],
+  );
   const shifts = useMemo(() => shiftsOf(shown), [shown]);
   const summary = useMemo(() => summarize(shown), [shown]);
 
@@ -194,6 +200,15 @@ export default function ProductionDashboardPage() {
               <select value={vehicleType} onChange={(e) => setVehicleType(e.target.value)} className="tkd-select" aria-label="Lọc theo chủng loại xe">
                 <option value="">Tất cả chủng loại</option>
                 {vehicleTypes.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+              </select>
+            </Field>
+            {/* 2026-12-22 (chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh") */}
+            <Field label="Chủng loại máy xúc" className="w-[170px]">
+              <select value={excavatorType} onChange={(e) => setExcavatorType(e.target.value)} className="tkd-select" aria-label="Lọc theo chủng loại máy xúc">
+                <option value="">Tất cả máy xúc</option>
+                {excavatorTypes.map((v) => (
                   <option key={v} value={v}>{v}</option>
                 ))}
               </select>
