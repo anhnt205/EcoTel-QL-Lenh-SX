@@ -55,4 +55,11 @@ describe("đầu trang chuẩn báo cáo động cho 4 tờ ĐKSX (2026-12-22)",
     expect(ws.getCell(1, 4).value).toBe("CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM");
     expect(ws.getCell(5, 1).value).toBe("THEO DÕI XÚC BÙN MOONG - CN");
   });
+
+  it("BC khai thác: đã bỏ 2 cột đá sàng / đá to bunke (2026-12-22)", () => {
+    const K = kt as unknown as SheetModel;
+    expect(K.cols).toBe(29);
+    expect(K.cells.some((c) => typeof c[4] === "string" && /đá sàng|đá to/i.test(c[4]))).toBe(false);
+    expect(tableBox(K)?.right).toBe(29);
+  });
 });
