@@ -512,11 +512,14 @@ public class ExcavationReportService {
         // Chỉnh sửa đổi Ngày / Ca / Máy xúc (2026-12-22): gỡ nhiên liệu khỏi phiếu CŨ trước, rồi mới ghi vào phiếu mới — làm trước cho cả lô để
         // hai dòng đổi chéo máy xúc cho nhau không ghi đè lẫn nhau.
         java.util.Set<Long> moved = new java.util.LinkedHashSet<>();
+        java.util.Map<Long, User> movedEnterer = new java.util.HashMap<>(); // người nhập đi theo nhiên liệu sang phiếu mới
         for (var it : items) {
             if (it.getSourceReportId() == null || moved.contains(it.getSourceReportId())) continue;
             ExcavationReport src = excavationReportRepository.findById(it.getSourceReportId()).orElse(null);
             if (src == null || sameFuelKey(src, it)) continue;
+            if (src.getFuelEnteredBy() != null && tripOwnership != null) tripOwnership.assertCanModify(src.getFuelEnteredBy(), "sửa nhiên liệu của");
             moved.add(src.getId());
+            if (src.getFuelEnteredBy() != null) movedEnterer.put(src.getId(), src.getFuelEnteredBy());
         }
         if (!moved.isEmpty()) clearFuel(new ArrayList<>(moved));
         for (var it : items) {
@@ -532,6 +535,16 @@ public class ExcavationReportService {
                         return r;
                     });
             if (report.getId() != null) assertReportAccess(report);
+            // 2026-12-22 (sự cố: tick 300 dòng → Chỉnh sửa → Xác nhận ghi người nhập = admin cho cả 300 dòng không đổi số): dòng nhiên liệu
+            // y nguyên thì bỏ qua — không ghi lại, không đổi người nhập. Đã có người nhập thì chỉ người đó (hoặc ADMIN) được sửa, và người
+            // nhập giữ nguyên ("dữ liệu ai nhập thì người đó mới được sửa").
+            if (report.getId() != null && sameFuelValues(report, it)) {
+                out.add(toFullResponse(report));
+                continue;
+            }
+            User enteredBefore = report.getFuelEnteredBy() != null ? report.getFuelEnteredBy()
+                    : it.getSourceReportId() != null ? movedEnterer.get(it.getSourceReportId()) : null;
+            if (enteredBefore != null && tripOwnership != null) tripOwnership.assertCanModify(enteredBefore, "sửa nhiên liệu của");
             ExcavationReportRequest rel = new ExcavationReportRequest();
             rel.setShiftId(it.getShiftId());
             rel.setExcavatorDeviceId(it.getExcavatorDeviceId());
@@ -542,11 +555,23 @@ public class ExcavationReportService {
             report.setFuelBeginning(it.getFuelBeginning());
             report.setFuelReceived(it.getFuelReceived());
             report.setFuelEnding(it.getFuelEnding());
-            report.setFuelEnteredBy(currentCreator());
+            report.setFuelEnteredBy(enteredBefore != null ? enteredBefore : currentCreator());
             report.recalculateFuelUsed();
             out.add(toFullResponse(excavationReportRepository.save(report)));
         }
         return out;
+    }
+
+    /** Phiếu {@code r} đã có ĐÚNG ba số nhiên liệu của dòng {@code it} (so theo giá trị số, trống = trống). */
+    static boolean sameFuelValues(ExcavationReport r, com.ecotel.thong_ke_cao_son.dto.request.ExcavationFuelRequest it) {
+        return sameNum(r.getFuelBeginning(), it.getFuelBeginning())
+                && sameNum(r.getFuelReceived(), it.getFuelReceived())
+                && sameNum(r.getFuelEnding(), it.getFuelEnding());
+    }
+
+    private static boolean sameNum(Number a, Number b) {
+        if (a == null || b == null) return a == null && b == null;
+        return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString())) == 0;
     }
 
     /** Phiếu {@code r} đúng Ngày + Ca + Máy xúc của dòng nhiên liệu {@code it} (tức là không đổi khoá). */

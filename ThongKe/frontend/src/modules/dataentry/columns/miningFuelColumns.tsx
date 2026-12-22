@@ -1,34 +1,49 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { MiningRecord } from "@/modules/dataentry/types/thong-ke";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { ArrowUpDown } from "lucide-react";
+
+/** Cột Năm / Tháng / Ngày / Ca: sắp theo SỐ (10 sau 9), bấm tiêu đề để sắp. */
+const ymd = (id: string, header: string, get: (r: MiningRecord) => string): ColumnDef<MiningRecord> => ({
+  id,
+  accessorFn: get,
+  meta: { headerTitle: header },
+  sortingFn: (a, b, col) => (Number(a.getValue(col)) || 0) - (Number(b.getValue(col)) || 0),
+  header: ({ column }) => (
+    <Button variant="ghost" onClick={() => column.toggleSorting(column.getIsSorted() === "asc")} className="h-7 px-1 text-sm font-bold hover:bg-transparent">
+      {header}
+      <ArrowUpDown className="ml-1 h-3 w-3" />
+    </Button>
+  ),
+  cell: ({ getValue }) => <span>{getValue<string>()}</span>,
+  size: 70,
+});
 
 export const getMiningFuelColumns = (
   selectedIds: Set<string>,
   onToggleSelectAll: (checked: boolean) => void,
   onToggleSelectRow: (id: string) => void,
 ): ColumnDef<MiningRecord>[] => [
+  // 2026-12-22 (chủ dự án: "nút tick bảng nhiên liệu đang khác các bảng khác"): cùng ô tick gốc như bảng chuyến
+  // (components/table/rowSelection — RowSelectCheckbox / SelectAllCheckbox)
   {
     id: "select",
     header: ({ table }) => {
       const pageRows = table.getRowModel().rows;
-      const isAllSelected =
-        pageRows.length > 0 &&
-        pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
-      const isSomeSelected =
-        pageRows.some((r) => r.original.id && selectedIds.has(r.original.id)) &&
-        !isAllSelected;
-
+      const all = pageRows.length > 0 && pageRows.every((r) => r.original.id && selectedIds.has(r.original.id));
+      const some = !all && pageRows.some((r) => r.original.id && selectedIds.has(r.original.id));
       return (
         <div className="flex justify-center">
-          <Checkbox
-            checked={
-              isAllSelected ? true : isSomeSelected ? "indeterminate" : false
-            }
-            onCheckedChange={(v) => onToggleSelectAll(!!v)}
-            aria-label="Select all"
-            className="border-white data-[state=checked]:bg-white data-[state=checked]:text-blue-600 dark:border-white"
+          <input
+            type="checkbox"
+            ref={(el) => {
+              if (el) el.indeterminate = some;
+            }}
+            checked={all}
+            disabled={pageRows.length === 0}
+            onChange={() => onToggleSelectAll(!all)}
+            aria-label="Chọn tất cả dòng đang hiện"
+            className="size-4 cursor-pointer accent-white align-middle"
           />
         </div>
       );
@@ -36,18 +51,24 @@ export const getMiningFuelColumns = (
     cell: ({ row }) => {
       const rowId = row.original.id;
       return (
-        <div className="flex justify-center">
-          <Checkbox
-            checked={!!(rowId && selectedIds.has(rowId))}
-            onCheckedChange={() => rowId && onToggleSelectRow(rowId)}
-            aria-label="Select row"
-          />
+        <div className="flex items-center justify-center">
+          {rowId ? (
+            <input
+              type="checkbox"
+              data-row-select=""
+              checked={selectedIds.has(rowId)}
+              onChange={() => onToggleSelectRow(rowId)}
+              aria-label="Chọn dòng"
+              className="size-4 cursor-pointer accent-blue-600 align-middle"
+            />
+          ) : null}
         </div>
       );
     },
-    size: 60,
+    size: 50,
     enableSorting: false,
     enableHiding: false,
+    enableResizing: false,
   },
   {
     id: "stt",
@@ -58,41 +79,12 @@ export const getMiningFuelColumns = (
     size: 50,
     enableSorting: false,
   },
-  {
-    accessorFn: (row) => {
-      if (row.month && row.day) {
-        const d = String(row.day).padStart(2, "0");
-        const m = String(row.month).padStart(2, "0");
-        return `${d}/${m}/2026`;
-      }
-      return "05/08/2026";
-    },
-    id: "date",
-    meta: { headerTitle: "Thời gian" },
-    header: ({ column }) => (
-      <Button
-        variant="ghost"
-        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-        className="h-7 px-1 text-sm font-bold hover:bg-transparent"
-      >
-        Thời gian
-        <ArrowUpDown className="ml-1 h-3 w-3" />
-      </Button>
-    ),
-    cell: ({ getValue }) => (
-      <span className="font-medium">{getValue<string>()}</span>
-    ),
-    size: 135,
-  },
-  {
-    accessorKey: "shift",
-    id: "shift",
-    header: "Ca",
-    cell: ({ row }) => (
-      <span>{row.original.shift || "Ca 1"}</span>
-    ),
-    size: 90,
-  },
+  // 2026-12-22 (chủ dự án: "Thời gian đổi thành Năm/Tháng/Ngày/Ca cho tôi"): như bảng chuyến (trước đây cột Thời gian ghép ngày/tháng
+  // với năm 2026 cố định, thiếu ngày thì hiện "05/08/2026" giả; Ca trống hiện "Ca 1" giả)
+  ymd("year", "Năm", (r) => (r.year ? String(r.year) : "")),
+  ymd("month", "Tháng", (r) => (r.month ? String(r.month) : "")),
+  ymd("day", "Ngày", (r) => (r.day ? String(r.day) : "")),
+  ymd("shift", "Ca", (r) => String(r.shift ?? "").replace(/^Ca\s*/i, "")),
   // 2026-12-04 (chủ dự án: "bỏ cột nơi chất tải, tầng xúc ở bảng báo nhiên liệu")
   {
     accessorKey: "mineCode",
