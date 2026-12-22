@@ -342,7 +342,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                             Số thẻ lương
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
-                            Người nhập chuyến
+                            Người nhập
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
                             Loại hàng
@@ -357,7 +357,7 @@ export const RequestChangeModal: React.FC<RequestChangeModalProps> = ({
                             Số thẻ lương
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
-                            Người nhập chuyến
+                            Người nhập
                           </th>
                           <th className="px-2.5 py-2 text-slate-900 dark:text-slate-100 font-bold text-center border-r border-slate-200 dark:border-gray-700 whitespace-nowrap text-xs sm:text-sm">
                             Khớp

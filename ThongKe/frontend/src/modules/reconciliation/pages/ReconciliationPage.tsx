@@ -369,13 +369,13 @@ export const ReconciliationPage: React.FC = () => {
         "VT - Roda": t?.loadStatus ?? "",
         "VT - Nơi nhận tải": t ? sideCode(it, "t", "receiving") || t.receivingPointName || "" : "",
         "VT - Tầng nhận tải": t?.receivingFloor ?? "",
-        "VT - Người nhập chuyến": t?.enteredBy ?? "",
+        "VT - Người nhập": t?.enteredBy ?? "",
         "KT - Loại hàng": m ? sideCode(it, "m", "cargo") || m.material || "" : "",
         "KT - Số chuyến": m?.tripCount ?? "",
         "KT - Roda": m?.loadStatus ?? "",
         "KT - Nơi nhận tải": m ? sideCode(it, "m", "receiving") || m.receivingPointName || "" : "",
         "KT - Tầng nhận tải": m?.receivingFloor ?? "",
-        "KT - Người nhập chuyến": m?.enteredBy ?? "",
+        "KT - Người nhập": m?.enteredBy ?? "",
         "Kết quả": isKhop(it) ? "Khớp" : "Chưa khớp",
       };
     });

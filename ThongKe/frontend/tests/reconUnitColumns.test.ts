@@ -28,7 +28,7 @@ describe("Đối chiếu — ĐVQL xe / ĐVQL máy ở Thông tin chung", () => 
     }
   });
 
-  it("Người nhập chuyến ở cả nhóm Vận tải và Khai thác — 'thẻ lương - tên', lọc theo đúng chữ đó", () => {
+  it("Người nhập ở cả nhóm Vận tải và Khai thác — 'thẻ lương - tên', lọc theo đúng chữ đó", () => {
     const it3 = mapRowResponseToReconciliationItem({
       reportDate: "2026-12-05", shiftName: 1, vehicleCode: "X01", matched: false,
       transportReportTripId: 1, excavationReportTripId: 2,

@@ -531,8 +531,8 @@ export function createReconciliationColumns(
         // 2026-12-05 (chủ dự án: "thêm cho tôi cột người nhập chuyến ở 2 nhóm vận tải và khai thác") — tài khoản đã tạo chuyến, chỉ xem
         {
           id: "transEnteredBy",
-          meta: { headerTitle: "Vận tải – Người nhập chuyến" },
-          header: () => <FilterHeader id="transEnteredBy" label="Người nhập chuyến" />,
+          meta: { headerTitle: "Vận tải – Người nhập" },
+          header: () => <FilterHeader id="transEnteredBy" label="Người nhập" />,
           cell: ({ row }) => <span className="whitespace-nowrap">{row.original.transportRecord?.enteredBy || "-"}</span>,
           size: 160,
         },
@@ -688,8 +688,8 @@ export function createReconciliationColumns(
         },
         {
           id: "miningEnteredBy",
-          meta: { headerTitle: "Khai thác – Người nhập chuyến" },
-          header: () => <FilterHeader id="miningEnteredBy" label="Người nhập chuyến" />,
+          meta: { headerTitle: "Khai thác – Người nhập" },
+          header: () => <FilterHeader id="miningEnteredBy" label="Người nhập" />,
           cell: ({ row }) => <span className="whitespace-nowrap">{row.original.miningRecord?.enteredBy || "-"}</span>,
           size: 160,
         },

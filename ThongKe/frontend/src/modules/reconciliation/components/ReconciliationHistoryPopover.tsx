@@ -118,7 +118,7 @@ export const ReconciliationHistoryPopover: React.FC<
                   Số thẻ lương: <strong>{entry.employeeSalaryCode || "-"}</strong>
                 </div>
                 <div className="col-span-2">
-                  Người nhập chuyến: <strong>{entry.employeeFullName || "-"}</strong>
+                  Người nhập: <strong>{entry.employeeFullName || "-"}</strong>
                 </div>
               </div>
               {entry.note && (

@@ -9,7 +9,7 @@ import { RECONCILIATION_QUERY_KEY, reconciliationService } from "@/modules/recon
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
 import { KpiCard, StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, Save, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, RotateCcw, Save, Search, Truck, X } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -82,6 +82,8 @@ const EditCtx = createContext<{
   start: (r: R) => void;
   save: () => Promise<void>;
   cancel: () => void;
+  /** Đặt các ô đang sửa về dữ liệu ban đầu của dòng (vẫn ở chế độ sửa) — 2026-12-23 */
+  reset: () => void;
 } | null>(null);
 
 function VtCell({ row, colId, right }: { row: R; colId: string; right?: boolean }) {
@@ -286,9 +288,21 @@ function EditButtons({ row }: { row: R }) {
   if (ctx?.edit?.rowId === row.id) {
     return (
       <div className="flex items-center justify-center gap-1.5">
-        <Button type="button" size="sm" disabled={ctx.saving} onClick={() => void ctx.save()} className="h-7 gap-1 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700">
+        {/* 2026-12-23 (chủ dự án: "cột chỉnh sửa làm tương tự đối chiếu vận tải - khai thác"): Lưu chỉ icon + icon Đặt lại về dữ liệu gốc của dòng */}
+        <Button type="button" size="sm" disabled={ctx.saving} onClick={() => void ctx.save()} title="Lưu" aria-label="Lưu" className="h-7 rounded-lg bg-blue-600 px-2 text-white hover:bg-blue-700">
           <Save className="h-3.5 w-3.5" />
-          Lưu
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={ctx.saving || VT_EDIT_COLS.every((k) => (ctx.edit?.draft[k] ?? "") === (ctx.edit?.orig[k] ?? ""))}
+          onClick={ctx.reset}
+          title="Đặt lại về dữ liệu ban đầu của dòng"
+          aria-label="Đặt lại về dữ liệu ban đầu"
+          className="h-7 rounded-lg px-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={ctx.saving} onClick={ctx.cancel} title="Hủy thay đổi" className="h-7 rounded-lg px-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700">
           <X className="h-3.5 w-3.5" />
@@ -482,6 +496,7 @@ export default function SangTuyenReconciliationPage() {
       setEdit({ rowId: r.id, tripId: Number(cellOf(r, "vtTripId")), orig, draft: { ...orig } });
     },
     cancel: () => setEdit(null),
+    reset: () => setEdit((e) => (e ? { ...e, draft: { ...e.orig } } : e)),
     save: async () => {
       if (!edit) return;
       const item: Record<string, unknown> = { transportReportTripId: edit.tripId };
