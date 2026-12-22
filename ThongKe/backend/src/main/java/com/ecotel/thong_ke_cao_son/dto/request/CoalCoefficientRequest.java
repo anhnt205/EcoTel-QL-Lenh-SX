@@ -18,6 +18,9 @@ public class CoalCoefficientRequest {
     @NotBlank(message = "Thời gian là bắt buộc")
     String period;
 
+    /** Loại: "1" = khu vực xúc CS, "2" = khu vực xúc KC. Trống → 1. */
+    String type;
+
     @NotNull(message = "Hệ số Than TKE trừ đá là bắt buộc")
     BigDecimal thanTkeTruDa;
 

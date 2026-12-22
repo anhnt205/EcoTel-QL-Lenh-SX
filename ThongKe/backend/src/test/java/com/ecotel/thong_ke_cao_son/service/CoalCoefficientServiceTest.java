@@ -40,8 +40,8 @@ class CoalCoefficientServiceTest {
     }
 
     private void stubLookup(Optional<CoalCoefficient> result) {
-        when(repository.findFirstByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(
-                any(), any())).thenReturn(result);
+        when(repository.findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(
+                any(), any(), any())).thenReturn(result);
     }
 
     @Test
@@ -105,6 +105,23 @@ class CoalCoefficientServiceTest {
         assertThatThrownBy(() -> new CoalCoefficientService(repository).bulkCreate(List.of(a, b)))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("chồng lấn");
+    }
+
+    @Test
+    @DisplayName("Loại 1 (khu vực xúc CS) và loại 2 (KC) cùng thời gian được — chỉ cùng loại mới không được chồng lấn; KC → loại 2")
+    void typesShareAPeriod() {
+        CoalCoefficientRequest a = request("09/2026 - 11/2026");
+        a.setType("1");
+        CoalCoefficientRequest b = request("09/2026 - 11/2026");
+        b.setType("2");
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(new CoalCoefficientService(repository).bulkCreate(List.of(a, b))).hasSize(2);
+        assertThat(CoalCoefficientService.typeForArea("KC")).isEqualTo("2");
+        assertThat(CoalCoefficientService.typeForArea("CS")).isEqualTo("1");
+        CoalCoefficientRequest bad = request("09/2026 - 09/2026");
+        bad.setType("KC-CS");
+        assertThatThrownBy(() -> new CoalCoefficientService(repository).create(bad)).isInstanceOf(BadRequestException.class);
     }
 
     private static CoalCoefficientRequest request(String period) {

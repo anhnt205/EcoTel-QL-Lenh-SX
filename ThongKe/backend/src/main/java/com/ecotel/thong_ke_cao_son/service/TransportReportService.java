@@ -247,6 +247,8 @@ public class TransportReportService {
         // Replace toàn bộ trips cũ — orphanRemoval=true tự xóa trip cũ khi flush. 2026-12-08: gỡ quyết định Đối chiếu của chuyến cũ
         // trước (cặp đã khớp thì mở lại bên kia), nếu không phiếu có chuyến đã khớp sửa lỗi "Data integrity violation" (khoá ngoại).
         releaseDecisions(report.getTrips());
+        // Dòng DaXit.NK không hiện ở Nhập liệu (2026-12-22) nên phiếu gửi lên KHÔNG có chúng — giữ lại dòng đá cũ (kể cả Trừ vơi đã nhập)
+        List<TransportReportTrip> oldRock = report.getTrips().stream().filter(DaXitSplitService::isDaXit).toList();
         var oldCoal = daXitSplitService.coalSignatures(report); // chữ ký NKSXLĐ TRƯỚC khi thay — để chỉ sinh đá cho chuyến NKSXLĐ mới
         report.getTrips().clear();
         int index = 0;
@@ -255,6 +257,7 @@ public class TransportReportService {
             trip.setCreatedBy(creators.get(index++));
             report.getTrips().add(trip);
         }
+        if (report.getTrips().stream().noneMatch(DaXitSplitService::isDaXit)) report.getTrips().addAll(oldRock);
         daXitSplitService.sync(report, oldCoal);
 
         transportReportRepository.save(report);
@@ -289,7 +292,7 @@ public class TransportReportService {
             } catch (ForbiddenException e) {
                 continue;
             }
-            out.add(transportReportMapper.toResponse(report));
+            out.add(hideRockRows(transportReportMapper.toResponse(report)));
         }
         return out;
     }
@@ -300,7 +303,7 @@ public class TransportReportService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy báo cáo: " + id));
         assertReportAccess(report);
         assertReportView(report);
-        return transportReportMapper.toResponse(report);
+        return hideRockRows(transportReportMapper.toResponse(report));
     }
 
     // TransportReportService.search() — cập nhật để dùng 2 bước
@@ -320,7 +323,7 @@ public class TransportReportService {
         List<TransportReportResponse> content = idPage.getContent().stream()
                 .map(reportById::get)
                 .filter(Objects::nonNull)
-                .map(r -> keepInScope(markCanModify(transportReportMapper.toResponse(r), r, me), r, scope))
+                .map(r -> hideRockRows(keepInScope(markCanModify(transportReportMapper.toResponse(r), r, me), r, scope)))
                 .toList();
 
         return PageResponse.from(new PageImpl<>(content, pageable, idPage.getTotalElements()));
@@ -340,9 +343,21 @@ public class TransportReportService {
         for (TransportReport r : transportReportRepository.findAllByIdWithDetails(ids)) {
             Map<Long, Long> creators = new HashMap<>();
             r.getTrips().forEach(t -> creators.put(t.getId(), t.getCreatedBy() != null ? t.getCreatedBy().getId() : null));
-            out.add(new GridSource(keepInScope(transportReportMapper.toResponse(r), r, scope), creators));
+            out.add(new GridSource(hideRockRows(keepInScope(transportReportMapper.toResponse(r), r, scope)), creators));
         }
         return out;
+    }
+
+    /**
+     * Dòng DaXit.NK (đá tách tự động) KHÔNG hiện ở Nhập liệu (2026-12-22, chủ dự án: "phần daxit bạn chỉ hiển thị ở bảng Thống kê sản lượng
+     * thôi (sau trừ đá), còn lại ko hiện ở nhập liệu/ đối chiếu") — Trừ vơi của dòng đá nhập ở bảng Thống kê sản lượng. Lưu cả phiếu vẫn giữ dòng đá (xem update).
+     */
+    static TransportReportResponse hideRockRows(TransportReportResponse resp) {
+        if (resp != null && resp.getTrips() != null) {
+            // MapStruct trả ArrayList (như keepInScope)
+            resp.getTrips().removeIf(t -> t.getCargoTypeCode() != null && DaXitSplitService.DAXIT_CODE.equalsIgnoreCase(t.getCargoTypeCode().strip()));
+        }
+        return resp;
     }
 
     /** Gắn cờ canModify cho từng chuyến — giao diện làm mờ nút Sửa/Xoá khi chọn chuyến của người khác (2026-12-03). */

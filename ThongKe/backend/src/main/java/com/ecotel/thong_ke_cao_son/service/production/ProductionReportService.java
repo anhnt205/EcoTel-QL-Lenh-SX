@@ -69,7 +69,7 @@ public class ProductionReportService {
             }
             l1ByMonth.put(ym, m);
         }
-        Map<YearMonth, BigDecimal> coalCoef = new HashMap<>();
+        Map<String, BigDecimal> coalCoef = new HashMap<>();
         return results.stream().map(r -> withBeforeRock(toRow(r, areaByMonth, l1ByMonth), r, coalCoef)).toList();
     }
 
@@ -177,7 +177,7 @@ public class ProductionReportService {
      * → trước trừ đá = AM + Đá thải × Hệ số than. Tkm: có KL qua cân thì giữ nguyên, không thì = tấn × Cung độ (như AN). Dòng DaXit.NK được
      * đánh dấu để tab Trước trừ đá bỏ đi (đá còn nằm trong than).
      */
-    private ProductionReportRowResponse withBeforeRock(ProductionReportRowResponse row, ProductionResult r, Map<YearMonth, BigDecimal> coalCoef) {
+    private ProductionReportRowResponse withBeforeRock(ProductionReportRowResponse row, ProductionResult r, Map<String, BigDecimal> coalCoef) {
         TransportReportTrip trip = r.getTransportTrip();
         row.setDaXitRow(trip != null && com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip));
         BigDecimal waste = r.getWasteRockTon();
@@ -188,9 +188,13 @@ public class ProductionReportService {
         }
         BigDecimal coef = BigDecimal.ONE;
         if ("than_sx".equalsIgnoreCase(r.getAcceptanceProduct()) && coalCoefficientService != null && r.getProductionDate() != null) {
-            coef = coalCoef.computeIfAbsent(YearMonth.from(r.getProductionDate()), ym -> {
+            var area = trip == null ? null : trip.getExcavationArea();
+            String type = com.ecotel.thong_ke_cao_son.service.CoalCoefficientService.typeForArea(
+                    area == null ? null : ProductionKeys.areaGroup(area.getAreaGroup(), area.getCode()));
+            YearMonth ym = YearMonth.from(r.getProductionDate());
+            coef = coalCoef.computeIfAbsent(ym + "|" + type, k -> {
                 try {
-                    return coalCoefficientService.tonMultiplier(ym);
+                    return coalCoefficientService.tonMultiplier(ym, type);
                 } catch (RuntimeException e) {
                     return BigDecimal.ONE;
                 }

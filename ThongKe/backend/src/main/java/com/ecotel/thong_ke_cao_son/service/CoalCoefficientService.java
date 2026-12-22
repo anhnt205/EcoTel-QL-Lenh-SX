@@ -45,16 +45,43 @@ public class CoalCoefficientService {
      * <b>Hệ số KCS ÷ Hệ số Than TKE trừ đá</b> (ô {@code $AM$3} của bảng tính) của dòng có
      * khoảng thời gian chứa tháng đó.
      *
+     * <p>Mỗi LOẠI (1 = khu vực xúc CS, 2 = khu vực xúc KC) có dòng riêng.
+     *
      * <p>Tháng không thuộc dòng nào thì coi bằng 1 (giữ nguyên số tấn) — chủ dự án chốt
      * 2026-11-16. Hệ số Than TKE trừ đá bằng 0 thì từ chối vì không chia được.
      */
-    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
+    /** Loại 1 = chuyến khu vực xúc CS (2026-12-22, chủ dự án: "1 là cho khu vực xúc là cs, 2 là cho khu vực xúc là kc"). */
+    public static final String TYPE_CS = "1";
+    /** Loại 2 = chuyến khu vực xúc KC. */
+    public static final String TYPE_KC = "2";
+
+    /** Loại hệ số của chuyến theo NHÓM khu vực xúc (ProductionKeys.areaGroup): KC → 2, còn lại (CS) → 1. */
+    public static String typeForArea(String areaGroup) {
+        return "KC".equalsIgnoreCase(areaGroup == null ? null : areaGroup.trim()) ? TYPE_KC : TYPE_CS;
+    }
+
+    /** Như {@link #tonMultiplier(YearMonth, String)} với loại 1 (khu vực xúc CS). */
     public BigDecimal tonMultiplier(YearMonth month) {
+        return tonMultiplier(month, TYPE_CS);
+    }
+
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
+    public BigDecimal tonMultiplier(YearMonth month, String type) {
         LocalDate start = month.atDay(1);
         return repository
-                .findFirstByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(start, start)
+                .findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(normType(type), start, start)
                 .map(c -> divide(c.getKcs(), c.getThanTkeTruDa(), month))
                 .orElse(BigDecimal.ONE);
+    }
+
+    /** Loại hợp lệ: "1" / "2"; trống → 1; khác → lỗi nghiệp vụ. */
+    static String normType(String type) {
+        String t = type == null ? "" : type.trim();
+        if (t.isEmpty()) return TYPE_CS;
+        if (!TYPE_CS.equals(t) && !TYPE_KC.equals(t)) {
+            throw new BadRequestException("Loại hệ số phải là 1 (khu vực xúc CS) hoặc 2 (khu vực xúc KC)");
+        }
+        return t;
     }
 
     /** KCS ÷ TKE trừ đá, 10 chữ số thập phân. */
@@ -117,7 +144,7 @@ public class CoalCoefficientService {
 
     @Transactional
     public CoalCoefficientResponse create(CoalCoefficientRequest request) {
-        ensureNoOverlap(parsePeriod(request.getPeriod()), null);
+        ensureNoOverlap(parsePeriod(request.getPeriod()), normType(request.getType()), null);
         CoalCoefficient entity = new CoalCoefficient();
         apply(entity, request);
         return toResponse(repository.save(entity));
@@ -129,7 +156,8 @@ public class CoalCoefficientService {
         List<Period> periods = requests.stream().map(r -> parsePeriod(r.getPeriod())).toList();
         for (int i = 0; i < periods.size(); i++) {
             for (int j = i + 1; j < periods.size(); j++) {
-                if (overlaps(periods.get(i), periods.get(j))) {
+                if (normType(requests.get(i).getType()).equals(normType(requests.get(j).getType()))
+                        && overlaps(periods.get(i), periods.get(j))) {
                     throw new BadRequestException("Thời gian " + format(periods.get(i).from()) + " - "
                             + format(periods.get(i).to()) + " chồng lấn với " + format(periods.get(j).from())
                             + " - " + format(periods.get(j).to()) + " trong danh sách gửi lên");
@@ -142,7 +170,7 @@ public class CoalCoefficientService {
     @Transactional
     public CoalCoefficientResponse update(Long id, CoalCoefficientRequest request) {
         CoalCoefficient entity = find(id);
-        ensureNoOverlap(parsePeriod(request.getPeriod()), id);
+        ensureNoOverlap(parsePeriod(request.getPeriod()), normType(request.getType()), id);
         apply(entity, request);
         return toResponse(repository.save(entity));
     }
@@ -172,6 +200,7 @@ public class CoalCoefficientService {
         Period p = parsePeriod(request.getPeriod());
         entity.setEffectiveFrom(p.from().atDay(1));
         entity.setEffectiveTo(p.to().atDay(1));
+        entity.setType(normType(request.getType()));
         entity.setThanTkeTruDa(request.getThanTkeTruDa());
         entity.setKcs(request.getKcs());
         entity.setNote(request.getNote());
@@ -181,6 +210,7 @@ public class CoalCoefficientService {
         return CoalCoefficientResponse.builder()
                 .id(e.getId())
                 .period(format(YearMonth.from(e.getEffectiveFrom())) + " - " + format(YearMonth.from(e.getEffectiveTo())))
+                .type(e.getType())
                 .thanTkeTruDa(e.getThanTkeTruDa())
                 .kcs(e.getKcs())
                 .ratio(e.getKcs() == null || e.getThanTkeTruDa() == null || e.getThanTkeTruDa().signum() == 0 ? null
@@ -196,17 +226,17 @@ public class CoalCoefficientService {
                 () -> new ResourceNotFoundException("Không tìm thấy hệ số than với id: " + id));
     }
 
-    /** Các dòng không được chồng lấn thời gian — nếu không một tháng sẽ có hai hệ số. */
-    private void ensureNoOverlap(Period p, Long selfId) {
+    /** Các dòng CÙNG LOẠI không được chồng lấn thời gian — nếu không một tháng sẽ có hai hệ số. */
+    private void ensureNoOverlap(Period p, String type, Long selfId) {
         LocalDate from = p.from().atDay(1);
         LocalDate to = p.to().atDay(1);
         List<CoalCoefficient> clash = selfId == null
-                ? repository.findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(to, from)
-                : repository.findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualAndIdNot(to, from, selfId);
+                ? repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(type, to, from)
+                : repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualAndIdNot(type, to, from, selfId);
         if (!clash.isEmpty()) {
             CoalCoefficient other = clash.get(0);
             throw new BadRequestException("Thời gian " + format(p.from()) + " - " + format(p.to())
-                    + " chồng lấn với dòng đã có " + format(YearMonth.from(other.getEffectiveFrom())) + " - "
+                    + " chồng lấn với dòng loại " + type + " đã có " + format(YearMonth.from(other.getEffectiveFrom())) + " - "
                     + format(YearMonth.from(other.getEffectiveTo())));
         }
     }

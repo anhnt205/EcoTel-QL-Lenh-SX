@@ -11,15 +11,15 @@ import java.util.Optional;
 @Repository
 public interface CoalCoefficientRepository extends JpaRepository<CoalCoefficient, Long> {
 
-    /** Dòng có khoảng thời gian chứa ngày đầu tháng {@code monthStart}. */
-    Optional<CoalCoefficient> findFirstByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(
-            LocalDate monthStart, LocalDate sameMonthStart);
+    /** Dòng của loại {@code type} có khoảng thời gian chứa ngày đầu tháng {@code monthStart}. */
+    Optional<CoalCoefficient> findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(
+            String type, LocalDate monthStart, LocalDate sameMonthStart);
 
-    /** Các dòng khác {@code id} có khoảng thời gian chồng lấn [from, to]. */
-    List<CoalCoefficient> findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualAndIdNot(
-            LocalDate to, LocalDate from, Long id);
+    /** Các dòng CÙNG LOẠI khác {@code id} có khoảng thời gian chồng lấn [from, to]. */
+    List<CoalCoefficient> findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualAndIdNot(
+            String type, LocalDate to, LocalDate from, Long id);
 
     /** Như trên nhưng không loại trừ dòng nào (thêm mới). */
-    List<CoalCoefficient> findByEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(
-            LocalDate to, LocalDate from);
+    List<CoalCoefficient> findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(
+            String type, LocalDate to, LocalDate from);
 }

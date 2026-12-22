@@ -47,6 +47,10 @@ public class CoalCoefficient {
     @Column(name = "effective_to", nullable = false)
     private LocalDate effectiveTo;
 
+    /** Loại hệ số (2026-12-22): "1" = chuyến khu vực xúc CS, "2" = chuyến khu vực xúc KC — xem CoalCoefficientService#typeForArea. */
+    @Column(name = "coefficient_type", nullable = false, length = 10)
+    private String type = "1";
+
     /** Hệ số Than TKE trừ đá (ô "than tke tru da" của bảng tính). */
     @NotNull(message = "Hệ số Than TKE trừ đá là bắt buộc")
     @Column(name = "than_tke_tru_da", nullable = false, precision = 19, scale = 6)

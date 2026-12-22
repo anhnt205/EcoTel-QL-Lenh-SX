@@ -124,7 +124,7 @@ public class TripBaseCalculator {
         // Hệ số "Than tke trừ đá" chỉ áp cho than sản xuất (docx dòng 315).
         // Nhân Hệ số KCS ÷ Hệ số Than TKE trừ đá của THÁNG sản xuất (danh mục Hệ số Than; chưa khai = 1).
         BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct)
-                ? memo("c|" + java.time.YearMonth.from(date), () -> coalCoefficientService.tonMultiplier(java.time.YearMonth.from(date))) : null;
+                ? coalMultiplier(trip, date) : null; // theo LOẠI: khu vực xúc CS → loại 1, KC → loại 2
         BigDecimal totalTon = computeTotalTon(totalM3, density, wasteRock, deduction, coal, coalCoefficient);
         BigDecimal totalTkm = computeTotalTkm(trip, weighed, totalTon);
 
@@ -172,6 +172,16 @@ public class TripBaseCalculator {
                 .wasteRockM3(wasteRockM3)
                 .tonOriginalBeforeWaste(tonOriginalBeforeWaste)
                 .build();
+    }
+
+    /**
+     * Hệ số KCS ÷ TKE trừ đá của THÁNG sản xuất theo LOẠI (2026-12-22): khu vực xúc CS → loại 1, KC → loại 2 (danh mục Hệ số Than).
+     */
+    private BigDecimal coalMultiplier(TransportReportTrip trip, LocalDate date) {
+        var a = trip.getExcavationArea();
+        String type = CoalCoefficientService.typeForArea(a == null ? null : ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
+        java.time.YearMonth ym = java.time.YearMonth.from(date);
+        return memo("c|" + ym + "|" + type, () -> coalCoefficientService.tonMultiplier(ym, type));
     }
 
     /**

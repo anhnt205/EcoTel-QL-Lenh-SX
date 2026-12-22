@@ -18,6 +18,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
     // đúng khoá — nhưng "ai ghép với ai" trong số nhiều chuyến CÙNG khoá có
     // thể đổi qua lại giữa các lần tìm kiếm). Khớp đúng thứ tự
     // {@code ExcavationReportTripRepository.findForReconciliation} đã dùng.
+    // 2026-12-22: BỎ dòng DaXit.NK (đá tách tự động) — không ghép Đối chiếu, chỉ hiện ở bảng Thống kê sản lượng (chủ dự án).
     @Query("""
         SELECT t FROM TransportReportTrip t
         JOIN FETCH t.transportReport r
@@ -33,6 +34,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
           AND (:shiftIds IS NULL OR r.shift.id IN :shiftIds)
           AND (:deviceIds IS NULL OR r.vehicle.id IN :deviceIds)
           AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT
+          AND UPPER(TRIM(t.cargoType.code)) <> 'DAXIT.NK'
         ORDER BY r.reportDate, t.id
         """)
     List<TransportReportTrip> findForReconciliation(
@@ -116,8 +118,9 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
 
     /** Các ngày có chuyến Vận tải ĐÃ BÁO, chưa duyệt (PENDING) — phạm vi tự duyệt cặp khớp (2026-11-30). */
     @Query("""
-        SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
+        SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t LEFT JOIN t.cargoType ct
         WHERE t.status = com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.PENDING
+          AND (ct IS NULL OR UPPER(TRIM(ct.code)) <> 'DAXIT.NK')
         """)
     List<LocalDate> findDistinctPendingReportDates();
 

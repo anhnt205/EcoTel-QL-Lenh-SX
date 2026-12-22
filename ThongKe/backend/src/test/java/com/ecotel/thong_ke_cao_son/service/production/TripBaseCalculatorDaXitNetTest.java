@@ -39,7 +39,7 @@ class TripBaseCalculatorDaXitNetTest {
         d.setDensityWet(new BigDecimal("2"));
         d.setDensityDry(new BigDecimal("1.9"));
         when(densityService.findEffective(any(), any(), any())).thenReturn(Optional.of(d));
-        when(coalCoefficientService.tonMultiplier(any())).thenReturn(BigDecimal.ONE);
+        when(coalCoefficientService.tonMultiplier(any(), any())).thenReturn(BigDecimal.ONE);
         when(wasteRockCoefficientService.coefficientFor(any(), any())).thenReturn(Optional.of(new BigDecimal("2.617")));
         return new TripBaseCalculator(densityService, matrixService, coalCoefficientService, wasteRockCoefficientService, null);
     }

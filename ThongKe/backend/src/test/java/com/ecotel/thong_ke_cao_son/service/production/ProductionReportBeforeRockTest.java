@@ -50,7 +50,7 @@ class ProductionReportBeforeRockTest {
         AreaApplicationReportService area = mock(AreaApplicationReportService.class);
         when(area.getMonth(anyInt(), anyInt(), any(), any())).thenReturn(List.of());
         CoalCoefficientService coef = mock(CoalCoefficientService.class);
-        when(coef.tonMultiplier(YearMonth.of(2026, 12))).thenReturn(new BigDecimal("0.9"));
+        when(coef.tonMultiplier(org.mockito.ArgumentMatchers.eq(YearMonth.of(2026, 12)), org.mockito.ArgumentMatchers.anyString())).thenReturn(new BigDecimal("0.9"));
         ProductionReportService s = new ProductionReportService(repo, mock(ReportPeriodRepository.class), mock(TransportReportTripRepository.class), area);
         ReflectionTestUtils.setField(s, "coalCoefficientService", coef);
         return s.getRowsByDate(DAY, DAY);
