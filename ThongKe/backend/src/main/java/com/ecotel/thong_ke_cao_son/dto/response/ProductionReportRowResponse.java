@@ -55,6 +55,11 @@ public class ProductionReportRowResponse {
     BigDecimal totalM3;
     BigDecimal totalTon;
     BigDecimal totalTkm;
+    /** Tab "Trước trừ đá" (2026-12-22): Tổng KLVC (tấn) / Tổng Tkm khi than CHƯA trừ đá (ProductionReportService.withBeforeRock). */
+    @lombok.Setter BigDecimal totalTonBeforeRock;
+    @lombok.Setter BigDecimal totalTkmBeforeRock;
+    /** Dòng DaXit.NK (đá tách từ chuyến NKSXLĐ) — tab Trước trừ đá bỏ dòng này. */
+    @lombok.Setter boolean daXitRow;
 
     // ── Nhóm 4: Trắc địa (lượt 2) ───────────────────────────────────────────
     BigDecimal surveyM3;

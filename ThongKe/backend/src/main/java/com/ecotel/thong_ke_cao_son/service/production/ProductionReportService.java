@@ -33,6 +33,9 @@ public class ProductionReportService {
     private final ReportPeriodRepository periodRepository;
     private final TransportReportTripRepository tripRepository;
     private final AreaApplicationReportService areaApplicationReportService;
+    /** Hệ số Than (KCS ÷ TKE trừ đá) của tháng — để dựng số "Trước trừ đá"; null trong test đơn vị thì coi = 1. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.CoalCoefficientService coalCoefficientService;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductionReportRowResponse> getRows(Long periodId, String keyword, Pageable pageable) {
@@ -66,7 +69,8 @@ public class ProductionReportService {
             }
             l1ByMonth.put(ym, m);
         }
-        return results.stream().map(r -> toRow(r, areaByMonth, l1ByMonth)).toList();
+        Map<YearMonth, BigDecimal> coalCoef = new HashMap<>();
+        return results.stream().map(r -> withBeforeRock(toRow(r, areaByMonth, l1ByMonth), r, coalCoef)).toList();
     }
 
     private static String l1Key(String key, String product) {
@@ -166,6 +170,43 @@ public class ProductionReportService {
     }
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
+
+    /**
+     * Số "TRƯỚC TRỪ ĐÁ" của dòng (2026-12-22, chủ dự án: "tách thành 2 tab: Sản lượng thống kê (Trước trừ đá), (Sau trừ đá)" — "trước trừ
+     * đá là than vẫn gồm đá, chưa có daxit"). Tổng KLVC (tấn) đã trừ Đá thải: AM = (m³ × tỷ trọng − Đá thải − …) × Hệ số than (than_sx)
+     * → trước trừ đá = AM + Đá thải × Hệ số than. Tkm: có KL qua cân thì giữ nguyên, không thì = tấn × Cung độ (như AN). Dòng DaXit.NK được
+     * đánh dấu để tab Trước trừ đá bỏ đi (đá còn nằm trong than).
+     */
+    private ProductionReportRowResponse withBeforeRock(ProductionReportRowResponse row, ProductionResult r, Map<YearMonth, BigDecimal> coalCoef) {
+        TransportReportTrip trip = r.getTransportTrip();
+        row.setDaXitRow(trip != null && com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip));
+        BigDecimal waste = r.getWasteRockTon();
+        if (waste == null || waste.signum() == 0 || r.getTotalTon() == null) {
+            row.setTotalTonBeforeRock(r.getTotalTon());
+            row.setTotalTkmBeforeRock(r.getTotalTkm());
+            return row;
+        }
+        BigDecimal coef = BigDecimal.ONE;
+        if ("than_sx".equalsIgnoreCase(r.getAcceptanceProduct()) && coalCoefficientService != null && r.getProductionDate() != null) {
+            coef = coalCoef.computeIfAbsent(YearMonth.from(r.getProductionDate()), ym -> {
+                try {
+                    return coalCoefficientService.tonMultiplier(ym);
+                } catch (RuntimeException e) {
+                    return BigDecimal.ONE;
+                }
+            });
+        }
+        BigDecimal ton = r.getTotalTon().add(waste.multiply(coef)).setScale(6, java.math.RoundingMode.HALF_UP);
+        row.setTotalTonBeforeRock(ton);
+        BigDecimal weighed = trip != null ? trip.getWeighedWeightTon() : null;
+        if (weighed != null && weighed.signum() != 0) {
+            row.setTotalTkmBeforeRock(r.getTotalTkm());
+        } else {
+            BigDecimal km = trip != null && trip.getTotalRouteDistanceKm() != null ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : BigDecimal.ZERO;
+            row.setTotalTkmBeforeRock(ton.multiply(km).setScale(4, java.math.RoundingMode.HALF_UP));
+        }
+        return row;
+    }
 
     private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth,
                                               Map<YearMonth, Map<String, BigDecimal[]>> l1ByMonth) {

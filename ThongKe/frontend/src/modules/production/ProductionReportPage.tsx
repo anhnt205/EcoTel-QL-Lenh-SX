@@ -35,6 +35,9 @@ import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
 import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, avgDistance, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
+import { ROCK_VIEW_TABS, rowsForRockView, type RockView } from "./rockView";
+
+const ROCK_VIEW_KEY = "tk.production.rockView";
 import { PRODUCTION_ROWS_KEY, RecalcIconButton, useAutoCalcStatus } from "./ProductionAutoCalc";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
@@ -111,15 +114,24 @@ export default function ProductionReportPage() {
     queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
     queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
   });
+  // 2 tab Trước / Sau trừ đá (2026-12-22) — nhớ tab đang xem theo máy; mặc định Sau trừ đá (số như trước nay)
+  const [rockView, setRockViewState] = useState<RockView>(() => (localStorage.getItem(ROCK_VIEW_KEY) === "before" ? "before" : "after"));
+  const setRockView = (v: RockView) => {
+    setRockViewState(v);
+    localStorage.setItem(ROCK_VIEW_KEY, v);
+  };
   const rows = useMemo(
     () =>
-      fromDate || toDate
-        ? allRows.filter((r) => {
-            const d = (r.productionDate ?? "").slice(0, 10);
-            return !!d && (!fromDate || d >= fromDate) && (!toDate || d <= toDate);
-          })
-        : allRows,
-    [allRows, fromDate, toDate],
+      rowsForRockView(
+        fromDate || toDate
+          ? allRows.filter((r) => {
+              const d = (r.productionDate ?? "").slice(0, 10);
+              return !!d && (!fromDate || d >= fromDate) && (!toDate || d <= toDate);
+            })
+          : allRows,
+        rockView,
+      ),
+    [allRows, fromDate, toDate, rockView],
   );
 
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng), lưu theo từng bảng — như các bảng khác
@@ -312,6 +324,20 @@ export default function ProductionReportPage() {
       </div>
 
       {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" — vẫn tự tính + tự làm mới */}
+
+      {/* 2 tab Trước / Sau trừ đá (2026-12-22) — Trước: than vẫn gồm đá, không có dòng DaXit.NK; Sau: như trước nay */}
+      <div className="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800">
+        {ROCK_VIEW_TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setRockView(t.key)}
+            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${rockView === t.key ? "border-blue-600 text-blue-700 dark:text-blue-400" : "border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
       {/* ══ 2. TABLE CARD ═══════════════════════════════════════════════════ */}
       <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden space-y-3 p-4">

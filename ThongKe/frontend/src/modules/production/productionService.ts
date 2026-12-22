@@ -24,6 +24,11 @@ export interface ProductionReportRow {
   totalM3: number | null;
   totalTon: number | null;
   totalTkm: number | null;
+  /** tab "Trước trừ đá" (2026-12-22): tấn / Tkm khi than CHƯA trừ đá */
+  totalTonBeforeRock?: number | null;
+  totalTkmBeforeRock?: number | null;
+  /** dòng DaXit.NK (đá tách từ NKSXLĐ) — tab Trước trừ đá bỏ đi */
+  daXitRow?: boolean;
   surveyM3: number | null;
   surveyTon: number | null;
   surveyTkm: number | null;
