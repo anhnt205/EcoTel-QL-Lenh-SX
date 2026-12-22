@@ -44,11 +44,4 @@ class ReportDocumentServiceAggregateTest {
         assertThat(p9.ton()).isNull();
         assertThat(p9.m3()).isEqualByComparingTo("50");
     }
-
-    @Test
-    void surveyM3IsZeroWithoutSurveyCoefficient() { // 2026-12-22: Xúc ra bunke / TH số TK băng tải lấy m3 Trắc địa
-        assertThat(ReportDocumentService.surveyM3(new BigDecimal("100"), new BigDecimal("0.95"))).isEqualByComparingTo("95");
-        assertThat(ReportDocumentService.surveyM3(new BigDecimal("100"), null)).isEqualByComparingTo("0");
-        assertThat(ReportDocumentService.surveyM3(null, new BigDecimal("0.95"))).isNull();
-    }
 }

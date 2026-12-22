@@ -123,25 +123,6 @@ public class ReportDocumentService {
             ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC
             """;
 
-    /** Hệ số trắc địa m3 mới nhất của từng chuyến (chuyến chưa có kết quả / chưa có STD thì không có trong map hoặc giá trị null). */
-    Map<Long, BigDecimal> hsM3(List<Long> ids) {
-        Map<Long, BigDecimal> hs = new HashMap<>();
-        jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {
-            BigDecimal v = rs.getBigDecimal("hs_m3");
-            if (v != null) hs.put(rs.getLong("transport_trip_id"), v);
-        });
-        return hs;
-    }
-
-    /**
-     * m3 Trắc địa = m3 thống kê × hệ số TĐ (2026-12-22, chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa", chuyến chưa có
-     * TĐ thì để trống). Chưa có hệ số → 0 (không cộng); m3 thống kê null (thiếu Mô hình / Tỷ trọng) → null như cũ.
-     */
-    static BigDecimal surveyM3(BigDecimal m3, BigDecimal hs) {
-        if (m3 == null) return null;
-        return hs == null ? BigDecimal.ZERO : m3.multiply(hs);
-    }
-
     /** Một chuyến Vận tải đã tính nhanh (m3, tỷ trọng), trước khi cộng. */
     record Line(String seamGroup, Integer floor, String excavator, BigDecimal density, BigDecimal m3, BigDecimal m3Td) {}
 
@@ -285,7 +266,6 @@ public class ReportDocumentService {
     public List<OutRow> outBunker(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
         List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds);
         if (ids.isEmpty()) return List.of();
-        Map<Long, BigDecimal> hs = hsM3(ids);
         return TripBaseCalculator.withMemo(() -> {
             List<OutLine> lines = new ArrayList<>();
             for (TransportReportTrip t : tripRepository.findAllById(ids)) {
@@ -296,7 +276,7 @@ public class ReportDocumentService {
                 long trips = t.getTripCount() == null ? 0 : t.getTripCount();
                 BigDecimal m3;
                 try {
-                    m3 = surveyM3(baseCalculator.calculate(t).getTotalM3(), hs.get(t.getId()));
+                    m3 = baseCalculator.calculate(t).getTotalM3(); // 2026-12-22 (chủ dự án): báo cáo này lấy số THỐNG KÊ, không lấy Trắc địa
                 } catch (BadRequestException e) { // thiếu Mô hình / Tỷ trọng… → đếm vào pending, không để cả báo cáo hỏng
                     m3 = null;
                 }
@@ -336,7 +316,6 @@ public class ReportDocumentService {
     public List<MatrixRow> matrix(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
         List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true);
         if (ids.isEmpty()) return List.of();
-        Map<Long, BigDecimal> hs = hsM3(ids);
         return TripBaseCalculator.withMemo(() -> {
             List<MatrixLine> lines = new ArrayList<>();
             for (TransportReportTrip t : tripRepository.findAllById(ids)) {
@@ -347,11 +326,10 @@ public class ReportDocumentService {
                 var cargo = t.getCargoType();
                 BigDecimal m3;
                 try {
-                    m3 = surveyM3(baseCalculator.calculate(t).getTotalM3(), hs.get(t.getId()));
+                    m3 = baseCalculator.calculate(t).getTotalM3(); // 2026-12-22 (chủ dự án): báo cáo này lấy số THỐNG KÊ, không lấy Trắc địa
                 } catch (BadRequestException e) {
                     m3 = null;
                 }
-                if (m3 != null && m3.signum() == 0 && !hs.containsKey(t.getId())) continue; // chưa có số TĐ → không vào bảng
                 lines.add(new MatrixLine(header == null ? null : header.getReportDate(), excavator, cargo == null ? null : cargo.getCode(),
                         cargo == null ? null : cargo.getName(), seam, t.getReceivingFloor(), m3,
                         t.getUnloadingFloor() == null || t.getUnloadingFloor().isBlank() ? null : t.getUnloadingFloor().trim()));
