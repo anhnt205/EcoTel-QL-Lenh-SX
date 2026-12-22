@@ -4,6 +4,7 @@ import {
   DASH_METRICS,
   defaultRange,
   deviceFuelLines,
+  groupDeviceFuel,
   excavatorTypesOf,
   filterForGroup,
   filterRows,
@@ -123,6 +124,18 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     const kt = deviceFuelLines(devs, "KT", { unit: "PXKT2", vehicleType: "HD785" });
     expect(kt).toHaveLength(1);
     expect(kt[0].avg).toBeCloseTo(500); // 30 lít ÷ 60 m³ × 1000 (L/1000m³)
+
+    // dạng cây theo chủng loại: số chủng loại = Σ NL ÷ Σ mẫu số (xe có NL) × 1000, chủng loại chưa khai NL xếp cuối
+    const tree = groupDeviceFuel(deviceFuelLines(devs, "VT", {}));
+    expect(tree.map((g) => g.type)).toEqual(["CAT777", "HD785"]);
+    const hd = tree.find((g) => g.type === "HD785")!;
+    expect(hd.items.map((l) => l.code)).toEqual(["500", "468", "469"]);
+    expect(hd.liters).toBe(90);
+    expect(hd.base).toBe(410);
+    expect(hd.output).toBe(480);
+    expect(hd.avg).toBeCloseTo((90 / 410) * 1000);
+    const none = groupDeviceFuel([{ code: "1", type: "X", liters: null, base: 0, output: 5, avg: null }]);
+    expect(none[0].avg).toBeNull();
   });
 
   it("2026-12-22: hai bên lấy dữ liệu riêng — đơn vị xe chỉ lọc Vận tải, đơn vị máy xúc chỉ lọc Khai thác", () => {

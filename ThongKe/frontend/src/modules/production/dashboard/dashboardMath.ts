@@ -214,6 +214,43 @@ export function deviceFuelLines(devices: DeviceFuel[], group: "VT" | "KT", f: { 
   );
 }
 
+export interface DeviceFuelGroup {
+  type: string;
+  /** Σ NL của các xe/máy CÓ khai NL; null khi cả chủng loại chưa khai */
+  liters: number | null;
+  /** Σ mẫu số của các xe/máy có NL */
+  base: number;
+  /** Σ Tkm / m³ mọi xe/máy */
+  output: number;
+  avg: number | null;
+  items: DeviceFuelLine[];
+}
+
+/**
+ * Cây chủng loại → đầu xe / đầu máy (2026-12-22, chủ dự án: "group theo từng chủng loại, hiện số của chủng loại luôn" + "máy hay
+ * xe đều thế nhé, kiểu biểu đồ cây ấy"): số chủng loại = Σ NL ÷ Σ mẫu số × 1000 (không lấy trung bình các bình quân). Chủng loại có NL
+ * xếp theo bình quân giảm dần, chưa khai NL xếp cuối; trong mỗi chủng loại giữ thứ tự của {@link deviceFuelLines}.
+ */
+export function groupDeviceFuel(lines: DeviceFuelLine[]): DeviceFuelGroup[] {
+  const by = new Map<string, DeviceFuelGroup>();
+  for (const l of lines) {
+    const type = l.type || "(chưa khai chủng loại)";
+    const g = by.get(type) ?? { type, liters: null, base: 0, output: 0, avg: null, items: [] };
+    if (l.liters != null) {
+      g.liters = (g.liters ?? 0) + l.liters;
+      g.base += l.base;
+    }
+    g.output += l.output;
+    g.items.push(l);
+    by.set(type, g);
+  }
+  const out = Array.from(by.values());
+  for (const g of out) g.avg = g.liters != null && g.base > 0 ? (g.liters * 1000) / g.base : null;
+  return out.sort((a, b) =>
+    a.avg == null || b.avg == null ? (a.avg == null ? 1 : 0) - (b.avg == null ? 1 : 0) || compareViNumeric(a.type, b.type) : b.avg - a.avg,
+  );
+}
+
 const distinct = (xs: (string | null | undefined)[]) =>
   Array.from(new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))).sort(compareViNumeric);
 

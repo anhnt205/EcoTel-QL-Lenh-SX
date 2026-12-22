@@ -1,4 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Mountain, Gem, Flame, Layers, Route, Hash, Fuel, Droplets, Truck, Pickaxe, Sun, Moon, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -14,6 +15,7 @@ import {
   excavatorUnitsOf,
   filterForGroup,
   formatNumber,
+  groupDeviceFuel,
   shiftsOf,
   summarize,
   summarizeSplit,
@@ -161,7 +163,7 @@ export default function ProductionDashboardPage() {
   const openPop = (key: string, el: HTMLElement) => {
     keepPop();
     const r = el.getBoundingClientRect();
-    setPop({ key, left: Math.max(8, Math.min(r.left, window.innerWidth - 488)), top: r.bottom + 6 });
+    setPop({ key, left: Math.max(8, Math.min(r.left, window.innerWidth - 608)), top: r.bottom + 6 });
   };
   const devices = useMemo(() => data?.devices ?? [], [data]);
   const popGroup = pop?.key === "fuelTkm" ? "VT" : "KT";
@@ -368,6 +370,8 @@ export default function ProductionDashboardPage() {
 
       {pop && (
         <DeviceFuelPopup
+          key={pop.key}
+          dark={dark}
           group={popGroup}
           lines={popLines}
           left={pop.left}
@@ -382,8 +386,14 @@ export default function ProductionDashboardPage() {
   );
 }
 
-/** Bảng nổi NL theo từng đầu xe / đầu máy — vị trí cố định ngay dưới thẻ, giữ mở khi chuột đi vào bảng (để cuộn). */
-function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onLeave }: {
+/**
+ * Bảng nổi NL theo từng đầu xe / đầu máy — ngay dưới thẻ, giữ mở khi chuột đi vào bảng (để cuộn).
+ * Vẽ qua portal vào <body> (2026-12-22, chủ dự án: "di chuột vào thì hiện bên dưới luôn, sao nhảy tít xuống dưới thế"): đặt
+ * position: fixed bên trong khung Dashboard thì khung bao của ứng dụng (có transform / overflow) làm toạ độ lệch xuống dưới.
+ * Lớp bọc mang "tkd-root" (+ is-dark) chỉ để nhận biến màu sáng / tối, không có nền.
+ */
+function DeviceFuelPopup({ dark, group, lines, left, top, caption, color, onEnter, onLeave }: {
+  dark: boolean;
   group: "VT" | "KT";
   lines: ReturnType<typeof deviceFuelLines>;
   left: number;
@@ -399,47 +409,102 @@ function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onL
   const withFuel = lines.filter((l) => l.liters != null);
   const sumL = withFuel.reduce((a, l) => a + (l.liters ?? 0), 0);
   const sumB = withFuel.reduce((a, l) => a + l.base, 0);
-  return (
+  // dạng CÂY (2026-12-22, chủ dự án: "group theo từng chủng loại, hiện số của chủng loại luôn … kiểu biểu đồ cây"): dòng cha = chủng loại
+  // (số cộng của chủng loại), bấm để mở các đầu xe / đầu máy bên dưới
+  const groups = useMemo(() => groupDeviceFuel(lines), [lines]);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const allOpen = groups.length > 0 && groups.every((g) => open.has(g.type));
+  const toggle = (t: string) =>
+    setOpen((s) => {
+      const n = new Set(s);
+      if (n.has(t)) n.delete(t);
+      else n.add(t);
+      return n;
+    });
+  const noun = vt ? "xe" : "máy";
+  const cell = "px-1.5 py-0.5 text-right";
+  return createPortal(
+    <div className={cn("tkd-root", dark && "is-dark dark")} style={{ background: "none", position: "static" }}>
     <div
       role="dialog"
       aria-label={vt ? "Nhiên liệu bình quân theo từng đầu xe" : "Nhiên liệu bình quân theo từng đầu máy xúc"}
-      className="tkd-panel fixed z-50 flex w-[480px] max-w-[calc(100vw-16px)] flex-col p-2 text-xs"
-      style={{ left, top, maxHeight: `calc(100vh - ${Math.round(top) + 12}px)`, borderTop: `3px solid ${color}` }}
+      className="tkd-panel fixed z-[3000] flex w-[600px] max-w-[calc(100vw-16px)] flex-col p-2 text-xs"
+      style={{
+        left,
+        top,
+        maxHeight: `min(460px, calc(100vh - ${Math.round(top) + 12}px))`,
+        borderTop: `3px solid ${color}`,
+        background: dark ? "#14102e" : "#ffffff", // nền đặc: popup nằm trên mọi thứ, không để chữ phía sau xuyên qua
+      }}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
     >
       <div className="mb-1 flex items-baseline justify-between gap-2 px-1">
-        <span className="font-bold uppercase tracking-wide tkd-ink">NL bình quân theo từng {vt ? "đầu xe" : "đầu máy xúc"}</span>
-        <span className="truncate text-[11px] tkd-ink3">{caption}</span>
+        <span className="font-bold uppercase tracking-wide tkd-ink">NL bình quân theo chủng loại · {vt ? "đầu xe" : "đầu máy xúc"}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className="truncate text-[11px] tkd-ink3">{caption}</span>
+          {groups.length > 0 && (
+            <button
+              type="button"
+              className="shrink-0 rounded border px-1.5 text-[11px] tkd-ink2"
+              style={{ borderColor: "var(--panel-border)" }}
+              onClick={() => setOpen(allOpen ? new Set() : new Set(groups.map((g) => g.type)))}
+            >
+              {allOpen ? "Thu gọn" : "Mở tất cả"}
+            </button>
+          )}
+        </span>
       </div>
       {lines.length === 0 ? (
         <p className="px-1 py-2 tkd-ink3">Chưa có số liệu trong khoảng ngày / bộ lọc này.</p>
       ) : (
         <div className="min-h-0 overflow-auto">
-          <table className="w-full tabular-nums">
-            <thead className="sticky top-0" style={{ background: "var(--input-bg)" }}>
+          <table className="w-full tabular-nums whitespace-nowrap">
+            <thead className="sticky top-0" style={{ background: dark ? "#14102e" : "#ffffff" }}>
               <tr className="text-[11px] tkd-ink3">
-                <th className="px-1.5 py-1 text-left font-semibold">{vt ? "Đầu xe" : "Đầu máy"}</th>
-                <th className="px-1.5 py-1 text-left font-semibold">Chủng loại</th>
-                <th className="px-1.5 py-1 text-right font-semibold">NL (lít)</th>
+                <th className="px-1.5 py-1 text-left font-semibold">Chủng loại / {vt ? "đầu xe" : "đầu máy"}</th>
+                <th className="px-1.5 py-1 text-right font-semibold">NL sử dụng (lít)</th>
                 <th className="px-1.5 py-1 text-right font-semibold">{vt ? "Tkm" : "Sản lượng m³"}</th>
                 <th className="px-1.5 py-1 text-right font-semibold">{unitLabel}</th>
               </tr>
             </thead>
             <tbody>
-              {lines.map((l) => (
-                <tr key={l.code} className="border-t" style={{ borderColor: "var(--row-border)" }}>
-                  <td className="px-1.5 py-0.5 font-semibold tkd-ink">{l.code}</td>
-                  <td className="px-1.5 py-0.5 tkd-ink2">{l.type}</td>
-                  <td className="px-1.5 py-0.5 text-right tkd-ink2">{l.liters == null ? "—" : formatNumber(l.liters, 0)}</td>
-                  <td className="px-1.5 py-0.5 text-right tkd-ink2">{formatNumber(l.liters == null ? l.output : l.base, 1)}</td>
-                  <td className="px-1.5 py-0.5 text-right font-bold tkd-ink">{l.avg == null ? <span className="font-normal tkd-ink3">chưa khai NL</span> : formatNumber(l.avg, 2)}</td>
-                </tr>
-              ))}
+              {groups.map((g) => {
+                const isOpen = open.has(g.type);
+                const nFuel = g.items.filter((l) => l.liters != null).length;
+                return (
+                  <Fragment key={g.type}>
+                    <tr
+                      className="cursor-pointer border-t font-bold tkd-ink"
+                      style={{ borderColor: "var(--row-border)", background: `color-mix(in srgb, ${color} 10%, transparent)` }}
+                      onClick={() => toggle(g.type)}
+                      aria-expanded={isOpen}
+                    >
+                      <td className="px-1.5 py-1">
+                        <span className="inline-block w-3 tkd-ink3">{isOpen ? "▾" : "▸"}</span>
+                        {g.type}
+                        <span className="ml-1 text-[11px] font-normal tkd-ink3">({nFuel}/{g.items.length} {noun} có NL)</span>
+                      </td>
+                      <td className={cell}>{g.liters == null ? "—" : formatNumber(g.liters, 0)}</td>
+                      <td className={cell}>{formatNumber(g.liters == null ? g.output : g.base, 1)}</td>
+                      <td className={cell}>{g.avg == null ? <span className="font-normal tkd-ink3">chưa khai NL</span> : formatNumber(g.avg, 2)}</td>
+                    </tr>
+                    {isOpen &&
+                      g.items.map((l) => (
+                        <tr key={l.code} className="border-t" style={{ borderColor: "var(--row-border)" }}>
+                          <td className="py-0.5 pl-6 pr-1.5 tkd-ink2">└ {l.code}</td>
+                          <td className={cn(cell, "tkd-ink2")}>{l.liters == null ? "—" : formatNumber(l.liters, 0)}</td>
+                          <td className={cn(cell, "tkd-ink2")}>{formatNumber(l.liters == null ? l.output : l.base, 1)}</td>
+                          <td className={cn(cell, "tkd-ink")}>{l.avg == null ? <span className="tkd-ink3">chưa khai NL</span> : formatNumber(l.avg, 2)}</td>
+                        </tr>
+                      ))}
+                  </Fragment>
+                );
+              })}
             </tbody>
-            <tfoot className="sticky bottom-0" style={{ background: "var(--input-bg)" }}>
+            <tfoot className="sticky bottom-0" style={{ background: dark ? "#14102e" : "#ffffff" }}>
               <tr className="border-t font-bold tkd-ink" style={{ borderColor: "var(--row-border)" }}>
-                <td className="px-1.5 py-1" colSpan={2}>Cộng ({withFuel.length}/{lines.length} {vt ? "xe" : "máy"} có NL)</td>
+                <td className="px-1.5 py-1">Cộng ({withFuel.length}/{lines.length} {noun} có NL)</td>
                 <td className="px-1.5 py-1 text-right">{formatNumber(sumL, 0)}</td>
                 <td className="px-1.5 py-1 text-right">{formatNumber(sumB, 1)}</td>
                 <td className="px-1.5 py-1 text-right">{sumB > 0 ? formatNumber((sumL * per) / sumB, 2) : "—"}</td>
@@ -449,6 +514,8 @@ function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onL
         </div>
       )}
     </div>
+    </div>,
+    document.body,
   );
 }
 
