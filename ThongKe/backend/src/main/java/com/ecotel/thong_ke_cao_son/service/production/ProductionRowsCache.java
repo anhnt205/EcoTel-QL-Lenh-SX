@@ -3,7 +3,7 @@ package com.ecotel.thong_ke_cao_son.service.production;
 import com.ecotel.thong_ke_cao_son.dto.response.ApiResponse;
 import com.ecotel.thong_ke_cao_son.dto.response.ProductionReportRowResponse;
 import com.ecotel.thong_ke_cao_son.service.ReconciliationRowsCache;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -57,7 +57,7 @@ public class ProductionRowsCache {
     }
 
     private final ProductionReportService reportService;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
     private final ReconciliationRowsCache changeTracker;
     private final Map<String, Entry> entries = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
@@ -66,7 +66,7 @@ public class ProductionRowsCache {
         }
     };
 
-    public ProductionRowsCache(ProductionReportService reportService, ObjectMapper mapper, ReconciliationRowsCache changeTracker) {
+    public ProductionRowsCache(ProductionReportService reportService, JsonMapper mapper, ReconciliationRowsCache changeTracker) {
         this.reportService = reportService;
         this.mapper = mapper;
         this.changeTracker = changeTracker;

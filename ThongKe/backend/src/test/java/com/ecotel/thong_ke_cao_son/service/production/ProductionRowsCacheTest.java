@@ -2,7 +2,7 @@ package com.ecotel.thong_ke_cao_son.service.production;
 
 import com.ecotel.thong_ke_cao_son.dto.response.ProductionReportRowResponse;
 import com.ecotel.thong_ke_cao_son.service.ReconciliationRowsCache;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -28,7 +28,7 @@ class ProductionRowsCacheTest {
         ReconciliationRowsCache tracker = mock(ReconciliationRowsCache.class);
         when(tracker.version()).thenReturn(1L);
         when(svc.getRowsByDate(A, B)).thenReturn(List.<ProductionReportRowResponse>of());
-        ProductionRowsCache cache = new ProductionRowsCache(svc, new ObjectMapper().findAndRegisterModules(), tracker);
+        ProductionRowsCache cache = new ProductionRowsCache(svc, JsonMapper.builder().build(), tracker);
 
         byte[] first = cache.gzipped(A, B);
         byte[] second = cache.gzipped(A, B);
@@ -47,7 +47,7 @@ class ProductionRowsCacheTest {
         ReconciliationRowsCache tracker = mock(ReconciliationRowsCache.class);
         when(tracker.version()).thenReturn(5L, 6L);
         when(svc.getRowsByDate(A, B)).thenReturn(List.of());
-        ProductionRowsCache cache = new ProductionRowsCache(svc, new ObjectMapper().findAndRegisterModules(), tracker);
+        ProductionRowsCache cache = new ProductionRowsCache(svc, JsonMapper.builder().build(), tracker);
         cache.gzipped(A, B);
         cache.gzipped(A, B);
         verify(svc, times(2)).getRowsByDate(A, B);
@@ -60,7 +60,7 @@ class ProductionRowsCacheTest {
         when(tracker.version()).thenReturn(1L);
         when(svc.getRowsByDate(A, B)).thenReturn(List.of());
         when(svc.getRowsByDate(A, A)).thenReturn(List.of());
-        ProductionRowsCache cache = new ProductionRowsCache(svc, new ObjectMapper().findAndRegisterModules(), tracker);
+        ProductionRowsCache cache = new ProductionRowsCache(svc, JsonMapper.builder().build(), tracker);
         cache.gzipped(A, B);
         cache.gzipped(A, A);
         cache.gzipped(A, B);
