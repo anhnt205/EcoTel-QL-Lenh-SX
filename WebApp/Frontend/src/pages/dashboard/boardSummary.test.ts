@@ -1,4 +1,4 @@
-import { excavatorState, groupByUnit, subgroupByDepartment, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
+import { excavatorState, fleetTypeRows, groupByUnit, subgroupByDepartment, sumKinds, SumVehicle, unitOf, vehicleTypeRows } from './boardSummary';
 
 const Z = { trips: 0, cubicMeter: 0, ton: 0 };
 const v = (id: string, model: string, trips = 0, m3 = 0): SumVehicle => ({ id, model, trips, cubicMeter: m3, ton: 0 });
@@ -82,5 +82,30 @@ describe('Đất / Than', () => {
     });
     it('sumKinds cộng theo danh sách', () => {
         expect(sumKinds([{ land: out(1, 10, 0) }, { coal: out(2, 20, 30) }, {}])).toEqual({ land: out(1, 10, 0), coal: out(2, 20, 30) });
+    });
+});
+
+describe('bảng Xe vận tải theo tổng xe đang hoạt động (fleet)', () => {
+    it('số lượng = số xe đang hoạt động theo chủng loại (kể cả xe chưa gắn máy xúc); sản lượng giữ từ xe gắn máy xúc', () => {
+        const rows = fleetTypeRows(
+            [ex('e1', 'P25', 'CTKT3', [v('a', 'CAT 777E', 5, 185)])],
+            [{ id: 'a', model: 'CAT 777E' }, { id: 'x', model: 'CAT 777E' }, { id: 'y', model: 'Hino' }, { id: 'z', model: '' }],
+        );
+        expect(rows.map((r) => [r.model, r.count, r.cubicMeter])).toEqual([['CAT 777E', 2, 185], ['Chưa rõ loại', 1, 0], ['Hino', 1, 0]]);
+    });
+    it('chủng loại có sản lượng nhưng không còn xe hoạt động hiện 0; không có xe và không có máy xúc thì rỗng', () => {
+        expect(fleetTypeRows([ex('e1', 'P25', 'CTKT3', [v('a', 'HD 785-7', 2, 74)])], []).map((r) => [r.model, r.count])).toEqual([['HD 785-7', 0]]);
+        expect(fleetTypeRows([], [])).toEqual([]);
+    });
+});
+
+describe('bảng Xe vận tải: chỉ xe vận tải / khai thác', () => {
+    it('bỏ máy xúc nằm lẫn trong ô xe của lệnh (KMS, Hitachi) khỏi chủng loại và sản lượng', () => {
+        const rows = fleetTypeRows(
+            [ex('e1', 'P25', 'CTKT3', [v('a', 'CAT 777E', 5, 185), v('k', 'KMS', 1, 10), v('h', 'Hitachi', 1, 10)])],
+            [{ id: 'a', model: 'CAT 777E' }],
+            new Set(['a']),
+        );
+        expect(rows.map((r) => [r.model, r.count, r.cubicMeter])).toEqual([['CAT 777E', 1, 185]]);
     });
 });

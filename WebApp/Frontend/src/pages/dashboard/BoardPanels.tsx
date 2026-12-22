@@ -267,9 +267,9 @@ function ExcavatorSlab({ rows, land, coal, expanded, onToggle }: ExcavatorPanelP
 }
 
 /** Khối 2: tổng số xe vận tải; mỗi chủng loại bao nhiêu con, chở bao nhiêu Đất / Than. */
-interface VehiclePanelProps { rows: VehicleTypeRow[]; total: number; active: number; trips: number }
+interface VehiclePanelProps { rows: VehicleTypeRow[]; total: number; active: number; trips: number; allActive?: boolean /* tổng = xe đang hoạt động */ }
 export const VehiclePanel = (props: VehiclePanelProps) => <Expandable render={(x) => <VehicleSlab {...props} {...x} />} />;
-function VehicleSlab({ rows, total, active, trips, expanded, onToggle }: VehiclePanelProps & ExpandProps) {
+function VehicleSlab({ rows, total, active, trips, allActive, expanded, onToggle }: VehiclePanelProps & ExpandProps) {
     const { p } = useOverviewTheme();
     const k = kindColors(p);
     const max = Math.max(0, ...rows.map((r) => r.cubicMeter));
@@ -292,7 +292,7 @@ function VehicleSlab({ rows, total, active, trips, expanded, onToggle }: Vehicle
                         </Box>
                     ))}
                 </ScrollBody>
-                <Rail side="right" image={IMG.truck} photo big={String(total)} caption={`xe vận tải · ${active} đang chạy`}>
+                <Rail side="right" image={IMG.truck} photo big={String(total)} caption={allActive ? 'xe vận tải đang hoạt động' : `xe vận tải · ${active} đang chạy`}>
                     <Tile color={p.accent} label="Chuyến trong ngày" value={fmt(trips, 0)} sub={`${rows.length} chủng loại`} />
                 </Rail>
             </Box>

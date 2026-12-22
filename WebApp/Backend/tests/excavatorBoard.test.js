@@ -1,5 +1,5 @@
 // Bảng điều hành theo máy xúc: dựng từ LỆNH (xe + máy xúc + điểm đổ) và BÁO CHUYẾN (chuyến, m³, tấn). Thuần, không cần DB.
-const { buildExcavatorBoard } = require('../services/excavatorBoard');
+const { buildExcavatorBoard, buildActiveFleet } = require('../services/excavatorBoard');
 
 const OID = (c) => String(c).repeat(24).slice(0, 24);
 const devices = {
@@ -120,5 +120,24 @@ describe('buildExcavatorBoard', () => {
         const ck = { [OID('c')]: { code: 'H6', name: 'Máy xúc', model: '', department: { _id: OID('d9'), code: 'CKCĐ', name: 'Cơ khí Cầu đường' } } };
         const { excavators } = buildExcavatorBoard({ devices: { ...devices, ...ck }, roster: [OID('a'), OID('c')], department: OID('d9') });
         expect(excavators.map((e) => e.code)).toEqual(['H6']);
+    });
+});
+
+describe('buildActiveFleet — tổng xe vận tải đang hoạt động', () => {
+    const dev2 = {
+        ...devices,
+        [OID('4')]: { code: 'XPV1', name: 'Xe phục vụ', model: 'Hino', department: { _id: OID('d9'), code: 'PXVT1', name: 'Vận tải 1' } },
+    };
+    test('đếm mọi xe đang hoạt động (cả xe không gắn máy xúc), mỗi xe một lần, xếp theo mã', () => {
+        const r = buildActiveFleet({ ids: [OID('4'), OID('1'), OID('4'), OID('2')], devices: dev2 });
+        expect(r.count).toBe(3);
+        expect(r.vehicles.map((v) => v.code)).toEqual(['00108', '00912', 'XPV1']);
+        expect(r.vehicles.find((v) => v.code === 'XPV1')).toMatchObject({ model: 'Hino', department: { code: 'PXVT1', name: 'Vận tải 1' } });
+        expect(r.vehicles.find((v) => v.code === '00912')).toMatchObject({ vehicleNumber: '14HC 009.12', model: 'CAT 773E' });
+    });
+    test('lọc theo đơn vị; Map thay object; thiếu thiết bị thì mã "—"; rỗng thì 0', () => {
+        expect(buildActiveFleet({ ids: [OID('4'), OID('2')], devices: dev2, department: OID('d9') }).vehicles.map((v) => v.code)).toEqual(['XPV1']);
+        expect(buildActiveFleet({ ids: [OID('9')], devices: new Map() }).vehicles[0]).toMatchObject({ code: '—', model: '' });
+        expect(buildActiveFleet({})).toEqual({ count: 0, vehicles: [] });
     });
 });

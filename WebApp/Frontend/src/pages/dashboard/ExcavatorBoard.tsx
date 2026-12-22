@@ -13,7 +13,7 @@ import dayjs from 'dayjs';
 import api from '../../config/api.config';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
 import { productionDay } from './productionDay';
-import { groupByUnit, sumKinds, vehicleTypeRows } from './boardSummary';
+import { fleetTypeRows, groupByUnit, sumKinds, vehicleTypeRows } from './boardSummary';
 import { BoardData, coalText, fmt, kindColors, landText, SANS, searchText } from './boardTypes';
 import { Backdrop, ExcavatorPanel, UnitPanel, VehiclePanel } from './BoardPanels';
 
@@ -48,23 +48,34 @@ export default function ExcavatorBoard() {
         const needle = q.trim().toLowerCase();
         return (data?.excavators ?? []).filter((e) => (!dept || e.department?.code === dept) && (!needle || searchText(e).includes(needle)));
     }, [data, q, dept]);
+    const isToday = date === productionDay().format('YYYY-MM-DD');
+    // Số xe vận tải = TỔNG xe vận tải/khai thác đang ở trạng thái "Đang hoạt động" (đã nhập lệnh), kể cả xe không gắn máy xúc — cùng nguồn
+    // với bảng đơn vị ở Tổng quan. Là trạng thái hiện tại nên chỉ dùng cho ngày sản xuất hôm nay; ngày khác / máy chủ cũ: đếm xe gắn máy xúc.
+    // Đang lọc đơn vị / tìm kiếm: chỉ tính xe thuộc các máy xúc đang hiện.
+    const fleet = isToday ? data?.fleet : undefined;
+    const fleetShown = useMemo(() => {
+        if (!fleet) return undefined;
+        if (!dept && !q.trim()) return fleet.vehicles;
+        const ids = new Set(shown.flatMap((e) => e.vehicles.map((v) => v.id)));
+        return fleet.vehicles.filter((v) => ids.has(v.id));
+    }, [fleet, shown, dept, q]);
     const sums = useMemo(() => {
         const vehicles = new Map<string, boolean>(); // mã xe -> có đang chạy lệnh không
         shown.forEach((e) => e.vehicles.forEach((v) => vehicles.set(v.id, vehicles.get(v.id) || v.status === 'in_progress')));
         return {
-            vehicles: vehicles.size,
-            activeVehicles: [...vehicles.values()].filter(Boolean).length,
+            vehicles: fleetShown ? fleetShown.length : vehicles.size,
+            activeVehicles: fleetShown ? fleetShown.length : [...vehicles.values()].filter(Boolean).length, // xe đang hoạt động = xe đã nhập lệnh
             trips: shown.reduce((s, e) => s + e.trips, 0),
             m3: shown.reduce((s, e) => s + e.cubicMeter, 0),
             ton: shown.reduce((s, e) => s + e.ton, 0),
             ...sumKinds(shown),
         };
-    }, [shown]);
-    const vehicleRows = useMemo(() => vehicleTypeRows(shown), [shown]);
+    }, [shown, fleetShown]);
+    const eligible = useMemo(() => (fleet ? new Set(fleet.eligibleIds) : undefined), [fleet]);
+    const vehicleRows = useMemo(() => (fleetShown ? fleetTypeRows(shown, fleetShown, eligible) : vehicleTypeRows(shown)), [shown, fleetShown, eligible]);
     const groups = useMemo(() => groupByUnit(shown), [shown]);
     const hasKinds = sums.land.cubicMeter + sums.coal.cubicMeter > 0;
     const shiftDay = (n: number) => setDate((d) => dayjs(d).add(n, 'day').format('YYYY-MM-DD'));
-    const isToday = date === productionDay().format('YYYY-MM-DD');
 
     const chip = (label: string, value: string, color?: string) => (
         <Box sx={{ ...hudPanelSx(p), bgcolor: p.panelBg, px: 1.25, py: 0.5, display: 'flex', alignItems: 'baseline', gap: 0.75, borderRadius: '10px', boxShadow: p.mode === 'dark' ? '0 2px 0 rgba(130,66,12,.5), 0 8px 14px rgba(0,0,0,.45)' : '0 2px 0 rgba(200,100,20,.25), 0 6px 12px rgba(15,23,42,.12)' }}>
@@ -146,7 +157,7 @@ export default function ExcavatorBoard() {
                         {/* Hàng trên: Máy xúc | Xe vận tải — cùng rộng, cùng cao */}
                         <Box sx={{ flex: '1.45 1 0', minHeight: 250, display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))'}}>
                             <ExcavatorPanel rows={shown} land={sums.land} coal={sums.coal} />
-                            <VehiclePanel rows={vehicleRows} total={sums.vehicles} active={sums.activeVehicles} trips={sums.trips} />
+                            <VehiclePanel rows={vehicleRows} allActive={!!fleetShown} total={sums.vehicles} active={sums.activeVehicles} trips={sums.trips} />
                         </Box>
                         {/* Hàng dưới: mỗi đơn vị phân xưởng một khối, từ trái qua phải (Khai thác, STTT, Khoan…) */}
                         <Box

@@ -36,11 +36,21 @@ export interface BoardExcavator {
     vehicles: BoardVehicle[];
 }
 
+/** Xe vận tải đang hoạt động (trạng thái thiết bị = nhập lệnh), kể cả xe không gắn máy xúc. Trạng thái hiện tại, không theo ngày. */
+export interface BoardFleetVehicle {
+    id: string;
+    code: string;
+    vehicleNumber: string;
+    model: string;
+    department: { code: string; name: string } | null;
+}
+
 export interface BoardData {
     date: string;
     generatedAt: string;
     orders: number;
     excavators: BoardExcavator[];
+    fleet?: { count: number; vehicles: BoardFleetVehicle[]; eligibleIds: string[] }; // máy chủ cũ chưa gửi: dùng cách đếm cũ (chỉ xe gắn máy xúc)
     totals: { excavators: number; vehicles: number; trips: number; cubicMeter: number; ton: number; land?: Output; coal?: Output };
 }
 

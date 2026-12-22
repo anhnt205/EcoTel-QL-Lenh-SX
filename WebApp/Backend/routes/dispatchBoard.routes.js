@@ -10,7 +10,7 @@ const DeviceType = require("../models/DeviceType");
 const Location = require("../models/Location");
 const Material = require("../models/material");
 require("../models/Department"); // populate("department") cần mô hình đã đăng ký, không phụ thuộc thứ tự nạp route
-const { buildExcavatorBoard } = require("../services/excavatorBoard");
+const { buildExcavatorBoard, buildActiveFleet } = require("../services/excavatorBoard");
 
 // Bảng điều hành Tổng quan. Chỉ ĐỌC (không ghi DB). Quyền xem do app.use(enforceRead("dashboard")) ở server.js.
 //   GET /api/dispatch-board/excavators?date=YYYY-MM-DD[&department=<id>]
@@ -18,6 +18,8 @@ const { buildExcavatorBoard } = require("../services/excavatorBoard");
 //        của ngày làm việc (mặc định hôm nay, giờ Việt Nam). Chi tiết cách tính: services/excavatorBoard.js.
 
 // Loại vật liệu nghiệm thu: Material.acceptedProduct = "Đất" | "Than" (config ACCEPTED_PRODUCT)
+// Đơn vị có xe vận tải tính vào thẻ "Xe vận tải": Phân xưởng Vận tải (PXVT...), Công trường Khai thác (CTKT...)
+const FLEET_UNIT_RE = /^(PXVT|CTKT)|vận tải|khai thác/i;
 const KIND_OF = { "Đất": "land", "Than": "coal" };
 // Máy thanh lý (đơn vị "Thanh Lý Xe Máy") không còn làm việc → không đưa vào danh sách máy xúc luôn hiện
 const RETIRED_RE = /thanh\s*l[ýy]/i;
@@ -53,6 +55,15 @@ router.get("/excavators", verifyToken, async (req, res) => {
       selfOrders.forEach((o) => (o.device || []).forEach((d) => rosterIds.includes(String(d)) && working.add(String(d))));
     }
 
+    // Xe vận tải ĐANG HOẠT ĐỘNG (trạng thái thiết bị = nhập lệnh): cùng nguồn với bảng đơn vị ở Tổng quan, gồm cả xe không gắn máy xúc.
+    // Là trạng thái HIỆN TẠI của xe (không theo ngày) — giao diện chỉ dùng cho ngày sản xuất hiện tại.
+    const vtTypes = (await DeviceType.find({ name: /vận tải/i }).select("_id").lean()).map((t) => t._id);
+    // Chỉ xe thuộc đơn vị Vận tải / Khai thác (chủ dự án 2026-12-22: "lấy các xe vận tải và khai thác thôi") — máy xúc (KMS, Hitachi...) không phải xe vận tải
+    const fleetDocs = vtTypes.length ? await Device.find({ category: { $in: vtTypes } }).select("status department").populate("department", "code name").lean() : [];
+    const eligible = fleetDocs.filter((d) => d.department && FLEET_UNIT_RE.test(`${d.department.code || ""} ${d.department.name || ""}`));
+    const eligibleIds = eligible.map((d) => String(d._id));
+    const fleetIds = eligible.filter((d) => d.status === "in_use").map((d) => String(d._id));
+
     const orderIds = orders.map((o) => o._id);
     const reports = orderIds.length
       ? await Report.find({ orderId: { $in: orderIds } })
@@ -62,6 +73,7 @@ router.get("/excavators", verifyToken, async (req, res) => {
 
     // Thiết bị + điểm đổ liên quan (một lần truy vấn mỗi loại)
     const devIds = new Set(rosterIds);
+    fleetIds.forEach((id) => devIds.add(id));
     const locIds = new Set();
     orders.forEach((o) => {
       (o.device || []).forEach((d) => devIds.add(String(d)));
@@ -98,7 +110,8 @@ router.get("/excavators", verifyToken, async (req, res) => {
     const materials = new Map(matDocs.map((m) => [String(m._id), KIND_OF[m.acceptedProduct] || "other"]));
 
     const board = buildExcavatorBoard({ orders, reports, devices, locations, materials, roster: rosterIds, working, department });
-    res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board } });
+    const fleet = { ...buildActiveFleet({ ids: fleetIds, devices, department }), eligibleIds }; // eligibleIds: mọi xe vận tải/khai thác (mọi trạng thái) — để giao diện bỏ máy xúc khỏi sản lượng theo chủng loại
+    res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board, fleet } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng bảng điều hành máy xúc", err);
     res.status(500).send({ status: "error", message: err.message });
