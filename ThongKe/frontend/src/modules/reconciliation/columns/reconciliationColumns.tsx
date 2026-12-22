@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, RotateCcw, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
+import { Pencil, RotateCcw, Save, X } from "lucide-react";import { MatchIcon, MismatchIcon } from "@/modules/reconciliation/components/ReconResultIcon";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
@@ -717,13 +717,9 @@ export function createReconciliationColumns(
             return (
               <div className="flex items-center justify-center gap-1">
                 {kind === "mismatch" || kind === "onlyTransport" || kind === "onlyMining" ? (
-                  <div className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400 flex items-center justify-center" title={RECON_RESULT_LABEL[kind]}>
-                    <AlertTriangle className="w-3.5 h-3.5 fill-amber-500 text-amber-100" />
-                  </div>
+                  <MismatchIcon title={RECON_RESULT_LABEL[kind]} />
                 ) : (
-                  <div className="w-5 h-5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400 flex items-center justify-center" title="Khớp">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                  </div>
+                  <MatchIcon />
                 )}
                 {hasHistory && (
                   <ReconciliationHistoryPopover

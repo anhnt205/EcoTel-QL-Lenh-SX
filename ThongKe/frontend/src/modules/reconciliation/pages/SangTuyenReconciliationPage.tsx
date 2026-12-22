@@ -9,7 +9,7 @@ import { RECONCILIATION_QUERY_KEY, reconciliationService } from "@/modules/recon
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
 import { KpiCard, StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, RotateCcw, Save, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, RotateCcw, Save, Search, Truck, X } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -17,6 +17,7 @@ import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TanstackColumnToggle, usePersistentColumnVisibility } from "@/components/table/ColumnVisibilityPopover";
 import { createSelectionStore, selectColumn, useSelectedIds } from "@/components/table/rowSelection";
+import { MatchIcon, MismatchIcon } from "@/modules/reconciliation/components/ReconResultIcon";
 import { ColumnOrderReset, useFlatColumnOrder } from "@/modules/dataentry/components/FlatColumnOrder";
 import { applyColumnOrder } from "@/modules/dataentry/shared/columnOrder";
 import { Button } from "@/components/ui/button";
@@ -180,15 +181,8 @@ const COLUMNS: ColumnDef<R>[] = [
         size: 100,
         cell: ({ getValue }) => {
           const v = getValue<string>();
-          return v === STATUS.MATCH ? (
-            <div className="mx-auto flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 ring-1 ring-emerald-300 dark:bg-emerald-950 dark:text-emerald-300" title="Khớp">
-              <Check className="h-3.5 w-3.5 stroke-[3]" />
-            </div>
-          ) : (
-            <div className="mx-auto flex h-5 w-5 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400" title={v}>
-              <AlertTriangle className="h-3.5 w-3.5 fill-amber-500 text-amber-100" />
-            </div>
-          );
+          // cùng biểu tượng với màn Đối chiếu Vận tải ↔ Khai thác (components/ReconResultIcon.tsx)
+          return <div className="flex items-center justify-center">{v === STATUS.MATCH ? <MatchIcon /> : <MismatchIcon title={v} />}</div>;
         },
       },
     ],
