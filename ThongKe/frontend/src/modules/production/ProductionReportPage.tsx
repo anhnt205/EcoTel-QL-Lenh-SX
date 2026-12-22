@@ -462,13 +462,13 @@ export default function ProductionReportPage() {
           ref={layout.containerRef}
           className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto bg-white dark:bg-gray-900 shadow-sm`}
         >
-          <Table containerStyle={{ maxHeight: "none" }} className="text-xs border-collapse" style={{ width: "100%", minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+          <Table containerStyle={{ maxHeight: "calc(100vh - 100px)" }} className="text-xs border-collapse" style={{ width: "100%", minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
             <colgroup>
               {table.getVisibleLeafColumns().map((column) => (
                 <col key={column.id} style={{ width: column.getSize() }} />
               ))}
             </colgroup>
-            <TableHeader className="bg-blue-500 dark:bg-blue-500">
+            <TableHeader className="bg-blue-500 dark:bg-blue-500 sticky top-0 z-[5]">
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow
                   key={headerGroup.id}
