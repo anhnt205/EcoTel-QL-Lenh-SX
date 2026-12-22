@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomNoteTooltip } from "@/modules/reconciliation/components/CustomNoteTooltip";
 import { ReconciliationHistoryPopover } from "@/modules/reconciliation/components/ReconciliationHistoryPopover";
-import { Check, AlertTriangle, Pencil, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
+import { Check, AlertTriangle, Pencil, RotateCcw, Save, X } from "lucide-react";import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
 import { LoadStatusRadioGroup } from "@/modules/dataentry/components/LoadStatusRadioGroup";
 import type { MasterOption } from "@/modules/dataentry/hooks/useMasterData";
 import { ReconFilterButton } from "./reconFilters";
@@ -757,13 +757,27 @@ export function createReconciliationColumns(
             if (m.isEditing(item)) {
               return (
                 <div className="flex items-center justify-center gap-1.5">
+                  {/* 2026-12-23 (chủ dự án: "để icon nút lưu thôi, và có 1 nút icon reset để user back lại dữ liệu ban đầu của dòng"):
+                      Lưu chỉ còn biểu tượng; Reset bỏ mọi ô đã gõ của dòng này, trả về dữ liệu gốc nhưng vẫn ở chế độ sửa */}
                   <Button
                     size="sm"
                     onClick={() => void m.saveEdit(item)}
-                    className="h-7 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold gap-1 rounded-lg"
+                    title="Lưu"
+                    aria-label="Lưu"
+                    className="h-7 px-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    Lưu
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!m.dirtyRowsRef.current.has(item.id)}
+                    onClick={() => m.clearDirtyRow(item.id)}
+                    className="h-7 px-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg disabled:opacity-40"
+                    title="Đặt lại về dữ liệu ban đầu của dòng"
+                    aria-label="Đặt lại về dữ liệu ban đầu"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
                   </Button>
                   <Button
                     size="sm"
