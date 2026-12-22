@@ -77,6 +77,20 @@ class SheetDataServiceTest {
     }
 
     @Test
+    void tachTheoDonViVaMayXuc() { // 2026-12-23 PA: cột tự sinh theo đơn vị × máy xúc có số trong tháng; "P19." = "P19"
+        var a = new SheetDataService.Line(LocalDate.of(2026, 9, 1), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19.", sums(30), "CTKT3", "DatPA", "10.ĐCS.PA", null, null);
+        var b = new SheetDataService.Line(LocalDate.of(2026, 9, 2), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19", sums(5), "CTKT3", "DatPA", "10.ĐCS.PA", null, null);
+        var c = new SheetDataService.Line(LocalDate.of(2026, 9, 2), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P17", sums(7), "CTKT1", "DatPA", "11.ĐCS.PA", null, null);
+        var f = new SheetDataService.Filters(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, ".PA");
+        var out = SheetDataService.aggregate(List.of(a, b, c), List.of(new SheetDataService.Source("pa", "totalM3", f, true)));
+        assertEquals(0, new BigDecimal("30").compareTo(out.get("pa|CTKT3|P19").get(1)));
+        assertEquals(0, new BigDecimal("5").compareTo(out.get("pa|CTKT3|P19").get(2)));
+        assertEquals(0, new BigDecimal("7").compareTo(out.get("pa|CTKT1|P17").get(2)));
+        assertEquals(0, new BigDecimal("12").compareTo(out.get("pa").get(2)));
+        assertEquals(3, out.size()); // "pa" + 2 cặp đơn vị × máy
+    }
+
+    @Test
     void locViaCoDuoiPaKhongLayViaBun() { // 2026-12-22 PA: nhóm vỉa có đuôi PA — 10.ĐCS.PA lấy, 10.ĐCS.PA.BUN bỏ
         var pa = new SheetDataService.Line(LocalDate.of(2026, 9, 1), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19.", sums(30), "CTKT3", "DatPA", "10.ĐCS.PA", null, null);
         var bun = new SheetDataService.Line(LocalDate.of(2026, 9, 1), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19.", sums(5), "CTKT3", "DatPA", "10.ĐCS.PA.BUN", null, null);

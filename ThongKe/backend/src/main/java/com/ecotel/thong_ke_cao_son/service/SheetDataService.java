@@ -54,7 +54,10 @@ public class SheetDataService {
                           /** Vỉa (nơi nhận tải) có MÃ KẾT THÚC bằng chuỗi này (vd ".PA": 10.ĐCS.PA — không lấy 10.ĐCS.PA.BUN); trống = không lọc (PA 2026-12-22) */
                           String loadingSuffix) {}
 
-    public record Source(String id, String measure, Filters filters) {}
+    /** split = true (PA 2026-12-23): ngoài tổng của nguồn còn trả thêm từng cặp đơn vị máy xúc × máy xúc có số, khoá "id|CTKT1|P17" (máy "P17." = "P17"). */
+    public record Source(String id, String measure, Filters filters, Boolean split) {
+        public Source(String id, String measure, Filters filters) { this(id, measure, filters, null); }
+    }
 
     public record Request(LocalDate from, LocalDate to, List<Source> sources) {}
 
@@ -62,7 +65,15 @@ public class SheetDataService {
     public record Options(List<String> units, List<String> products, List<String> excavators, List<String> excavatorUnits) {}
 
     /** values: mã nguồn → (ngày trong tháng → số). Ngày không có chuyến thì không có mục. */
-    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options) {}
+    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames) {
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null); }
+    }
+
+    /** Mã máy xúc bỏ dấu chấm cuối ("P17." = "P17"). */
+    static String machineKey(String code) {
+        if (code == null) return "";
+        return code.trim().replaceAll("\\.+$", "");
+    }
 
     /** Một dòng đã gộp theo ngày × chiều lọc. */
     record Line(LocalDate date, String unit, String product, String cls, Long loadingId, Long unloadingId, Long areaId, Long cargoId, String excavator,
@@ -183,6 +194,10 @@ public class SheetDataService {
             for (Line l : lines) {
                 if (l.sums()[idx] == null || !matches(s.filters(), l)) continue;
                 perDay.merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
+                if (Boolean.TRUE.equals(s.split())) {
+                    String key = s.id() + "|" + (l.excavatorUnit() == null ? "" : l.excavatorUnit()) + "|" + machineKey(l.excavator());
+                    out.computeIfAbsent(key, k -> new TreeMap<>()).merge(l.date().getDayOfMonth(), l.sums()[idx], BigDecimal::add);
+                }
             }
             out.put(s.id(), perDay);
         }
@@ -230,6 +245,13 @@ public class SheetDataService {
                 return new Line(rs.getDate("day").toLocalDate(), null, null, null, null, null, null, null, rs.getString("excavator"), sums, rs.getString("excavator_unit"), null, null, null, null);
             }));
         }
-        return new Response(aggregate(all, sources), optionsOf(lines));
+        Map<String, String> unitNames = null;
+        if (sources.stream().anyMatch(s -> Boolean.TRUE.equals(s.split()))) {
+            // tên đơn vị theo danh mục phòng ban (PA: "đổ tên như danh mục")
+            unitNames = new LinkedHashMap<>();
+            for (var row : jdbc.queryForList("SELECT code, name FROM departments WHERE code IS NOT NULL", new MapSqlParameterSource()))
+                unitNames.put(String.valueOf(row.get("code")), row.get("name") == null ? "" : String.valueOf(row.get("name")).trim().replaceAll("\\s+", " "));
+        }
+        return new Response(aggregate(all, sources), optionsOf(lines), unitNames);
     }
 }

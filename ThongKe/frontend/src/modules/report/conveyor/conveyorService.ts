@@ -65,6 +65,8 @@ export interface SourceOption {
 export interface SheetDataResult {
   values: Record<string, Record<string, number>>;
   options: { units: string[]; products: string[]; excavators: string[]; excavatorUnits?: string[] };
+  /** tên đơn vị theo danh mục — chỉ có khi có nguồn tách theo đơn vị × máy (PA) */
+  unitNames?: Record<string, string> | null;
 }
 
 export interface SourceOptions {
@@ -148,7 +150,7 @@ export const conveyorService = {
     return unwrap<PivotRow[]>(await api.get(`${BASE}/san-luong/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
   },
   /** Số liệu tự động cho báo cáo bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày trong tháng (máy chủ chỉ ĐỌC) */
-  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown }[]): Promise<SheetDataResult> => {
+  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown; split?: boolean }[]): Promise<SheetDataResult> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
     return unwrap<SheetDataResult>(await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources }));

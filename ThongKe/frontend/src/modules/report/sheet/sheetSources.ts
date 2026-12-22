@@ -236,11 +236,6 @@ export function headerLabel(model: SheetModel, col: number): string {
  *  - THAN SX (Z, AA, AB = Khai thác 1 / 2 / 3): SPNT = Than_SX, theo đơn vị máy xúc, Tổng KLVC (tấn).
  *  - Cột ĐCN-H6-CKCĐ (L) và KT3-cn-PCMB (J) để TỰ NHẬP.
  */
-/** PA (THEO DÕI XÚC ĐẤT PA): [cột, đơn vị, máy xúc] */
-const PA_MACHINES: [number, string, string][] = [
-  [2, "CTKT3", "P11"], [3, "CTKT3", "P21"], [4, "CTKT3", "P19"],
-  [6, "CTKT1", "P27"], [7, "CTKT1", "P17"], [8, "CTKT1", "P10"], [9, "CTKT1", "P9"], [10, "CTKT1", "HT6"], [11, "CTKT1", "P14"],
-];
 const KHAI_THAC_UNITS = ["CTKT1", "CTKT2", "CTKT3"];
 const khaiThacSource = (id: string, col: number, measure: Measure, filters: Partial<SourceFilters>): SheetSource => ({ id, col, measure, filters: { ...NO_FILTERS, ...filters } });
 const PXVT_BLOCKS: { unit: string; base: number }[] = [
@@ -492,13 +487,7 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CTR-KT2": ntnlKt2,
   "NTNL-TONG-HOP-DNMM": ntnlTongHop,
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
-  // 2026-12-22 PA theo mẫu THEO DÕI XÚC ĐẤT PA (chủ dự án gửi lại): mỗi cột một máy xúc — Đơn vị (KHAI THÁC 3 = CTKT3, KHAI THÁC 1 = CTKT1),
-  // Máy xúc, Nhóm vỉa có đuôi .PA (10.ĐCS.PA; không lấy vỉa bùn .PA.BUN của tờ Bùn moong). Cột TỔNG = công thức của mẫu.
-  "KSX-P-A": () => ({
-    dayCol: 1,
-    global: NO_GLOBAL,
-    items: PA_MACHINES.map(([col, unit, code]) => khaiThacSource(`pa-${code}`, col, "totalM3", { excavatorUnits: [unit], excavators: [code, `${code}.`], loadingSuffix: ".PA" })),
-  }),
+  // PA (KSX-P-A) từ 2026-12-23 tự sinh cột theo đơn vị × máy xúc có số trong tháng — xem paDynamic.ts, không còn nguồn cố định ở đây
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
   // 2026-12-22 (chủ dự án: "copy biểu PA sang biểu Báo cáo khai thác"): cùng mẫu + cùng nguồn số với PA (Đất CN = chủng loại hàng có chữ CN)
   "KSX-BC-KHAI-THAC": () => ({

@@ -7,7 +7,7 @@
 import type * as ExcelJS from "exceljs";
 import { PT } from "@/lib/paperHeading";
 import { TEXT_KEYS, type TextKey } from "../conveyor/conveyorLogic";
-import { tableRegion, type SheetModel } from "./sheetModel";
+import { tableRegion, type CellRec, type SheetModel } from "./sheetModel";
 
 export type HeadTexts = Record<TextKey, string>;
 
@@ -100,4 +100,39 @@ export function writeHeadExcel(ws: ExcelJS.Worksheet, h: HeadTexts, visible: num
   // tiêu đề và nội dung cách nhau ra chút (chủ dự án 2026-12-22)
   const sub = top + 2 + lines(h.title).length;
   if (lines(h.subtitle).length) ws.getRow(sub).height = PT.subtitle * 2;
+}
+
+/**
+ * Cỡ chữ chung trong khung bảng (chủ dự án 2026-12-23: "tôi bảo báo cáo bạn làm chung size chữ như tôi đã nhắn mà"): hàng tiêu đề cột
+ * (trên dataStart) = PT.colHead, thân bảng = PT.body — như báo cáo động; file mẫu từng để 20–24pt. Dòng thân bảng cao quá thì thu về vừa chữ.
+ */
+export function standardFonts(model: SheetModel): SheetModel {
+  const region = tableRegion(model);
+  if (!region) return model;
+  const styles = [...model.styles];
+  const made = new Map<string, number>();
+  const cells = model.cells.map((x) => {
+    const [r, , st] = x;
+    const cur = st ? model.styles[st - 1] : undefined;
+    if (r < region.top || r > region.bottom || !cur) return x;
+    const sz = r < model.dataStart ? PT.colHead : PT.body;
+    if (cur.sz === sz) return x;
+    const key = `${st}:${sz}`;
+    let idx = made.get(key);
+    if (idx === undefined) {
+      styles.push({ ...cur, sz });
+      idx = styles.length;
+      made.set(key, idx);
+    }
+    const y = [...x] as CellRec;
+    y[2] = idx;
+    return y;
+  });
+  const heights = { ...model.heights };
+  const bodyMax = Math.round(PT.body * 1.7);
+  for (let r = Math.max(region.top, model.dataStart); r <= region.bottom; r++) {
+    const h = heights[String(r)];
+    if (h && h > bodyMax) heights[String(r)] = bodyMax;
+  }
+  return { ...model, styles, cells, heights };
 }

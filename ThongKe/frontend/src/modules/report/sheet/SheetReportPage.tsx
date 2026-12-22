@@ -8,7 +8,8 @@ import SheetForm, { textFields } from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
 import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorForm";
-import { cleanHeadTexts, defaultHeadTexts, hideOldHead, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
+import { cleanHeadTexts, defaultHeadTexts, hideOldHead, standardFonts, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
+import { buildPaModel, cleanLayout, cleanPick, NO_PICK, PA_CODE, paCombos, paLayout, paRequest, paSources, type PaPick, type PaUnit } from "./paDynamic";
 import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
@@ -76,19 +77,56 @@ export default function SheetReportPage({
       return defaultSourcesFor(code);
     }
   };
-  const [sources, setSourcesState] = useState<SourcesConfig>(loadSources);
+  const [ownSources, setSourcesState] = useState<SourcesConfig>(loadSources);
   const [live, setLive] = useState(true);
+  // PA (2026-12-23): cột tự sinh theo đơn vị × máy xúc có số trong tháng (paDynamic); người dùng chỉ chọn Đơn vị / Máy xúc — nhớ theo máy, lưu kèm bản
+  const isPa = code === PA_CODE;
+  const pickKey = `tk.sheet.${code}.pick`;
+  const [paPick, setPaPickState] = useState<PaPick>(() => {
+    try {
+      return cleanPick(JSON.parse(localStorage.getItem(pickKey) ?? "null"));
+    } catch {
+      return NO_PICK;
+    }
+  });
+  const setPaPick = (p: PaPick) => {
+    setPaPickState(p);
+    setLive(true);
+    try {
+      localStorage.setItem(pickKey, JSON.stringify(p));
+    } catch {
+      /* trình duyệt chặn lưu — bỏ qua */
+    }
+  };
+  const request = isPa ? paRequest() : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
+  const sheetData = useQuery({
+    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
+    queryFn: () => conveyorService.sheetData(year, month, request),
+    staleTime: 0,
+  });
+  const paAll = useMemo(() => (isPa && sheetData.data ? paCombos(sheetData.data.values as SourceValues, sheetData.data.unitNames ?? {}) : []), [isPa, sheetData.data]);
+  const savedLayoutJson = isPa && saved.data?.savedPeriod === period ? JSON.stringify(cleanLayout((saved.data.data as { layout?: unknown } | null)?.layout)) : "null";
+  /** bố cột của bản đang sửa (startEdit) — khác bản mới nhất của tháng khi sửa bản cũ */
+  const [snapLayoutJson, setSnapLayoutJson] = useState("null");
+  const layout: PaUnit[] = useMemo(() => {
+    const kept = JSON.parse(snapLayoutJson !== "null" ? snapLayoutJson : savedLayoutJson) as PaUnit[] | null;
+    return live || !kept ? paLayout(paAll, paPick) : kept; // đang sửa bản đã lưu (số đã chụp) → đúng bố cột lúc lưu
+  }, [live, snapLayoutJson, savedLayoutJson, paAll, paPick]);
+  const layoutJson = JSON.stringify(layout);
+  const paModel = useMemo(() => (isPa ? buildPaModel(layout) : undefined), [isPa, layoutJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sources = useMemo(() => (isPa ? paSources(layout) : ownSources), [isPa, layoutJson, ownSources]); // eslint-disable-line react-hooks/exhaustive-deps
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
   const flex = FLEX_COLUMNS[code];
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const base = model.data;
+  const base = isPa ? paModel : model.data;
   const groupsFor = (cfg: SourcesConfig): ColumnGroups => (base && flex ? resolveGroups(base, flex, cfg.columns) : {});
   const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
   const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps
     [base, flex, JSON.stringify(sources.columns ?? null)]);
   // tờ ĐKSX: đầu trang theo chuẩn báo cáo động (sheetPaperHead) — ẩn các dòng đầu trang cũ của mẫu, sửa đầu trang ở khung "1. Tiêu đề báo cáo" / "2. Đầu trang"
   const paperHead = usesPaperHead(code);
-  const shownOf = (m: SheetModel | undefined) => (m && paperHead ? hideOldHead(m) : m);
+  // + cỡ chữ chung trong bảng (tiêu đề cột 14, thân bảng 12 — chủ dự án 2026-12-23: "báo cáo bạn làm chung size chữ như tôi đã nhắn")
+  const shownOf = (m: SheetModel | undefined) => (m && paperHead ? standardFonts(hideOldHead(m)) : m);
   const shown = useMemo(() => shownOf(sheet), [sheet, paperHead]); // eslint-disable-line react-hooks/exhaustive-deps
   const headOf = (data: unknown, y: number, m: number): HeadTexts => cleanHeadTexts((data as { head?: unknown } | null)?.head, defaultHeadTexts(code, y, m));
   const [headDrafts, setHeadDrafts] = useState<Record<string, HeadTexts>>({});
@@ -126,16 +164,16 @@ export default function SheetReportPage({
   // chủng loại "có chữ CN" → chọn sẵn trong ô danh sách khi đã có danh mục (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
   useEffect(() => {
     const types = sourceOpts.data?.cargoTypes;
-    if (!types || !live) return;
+    if (!types || !live || isPa) return;
     const next = resolveCargoContains(sources, types);
     if (next !== sources) changeSources(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceOpts.data, sources, live]);
   // tờ có nguồn số khai sẵn: cố định cột (fixColumns) — cấu hình nhớ trên máy từng bị dời / thêm / bỏ cột thì đưa về đúng bộ cột của mẫu;
   // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
-  const fixed = hasFixedColumns(code);
+  const fixed = hasFixedColumns(code) || isPa;
   useEffect(() => {
-    if (!fixed || !base) return;
+    if (!fixed || !base || isPa) return;
     let next = fixColumns(sources, code);
     if (flex && sources.columns) {
       const plain = groupsFor({ ...sources, columns: undefined });
@@ -151,14 +189,8 @@ export default function SheetReportPage({
       }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fixed, base, sources]);
-  const request = sources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });
-  const sheetData = useQuery({
-    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
-    queryFn: () => conveyorService.sheetData(year, month, request),
-    staleTime: 0,
-  });
   const lastOptions = useRef<SheetDataResult["options"] | undefined>(undefined);
   if (sheetData.data) lastOptions.current = sheetData.data.options;
   const extra = sources.global.extra ?? {};
@@ -209,12 +241,13 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setHeadDrafts(({ [period]: _h, ...rest }) => rest);
       setSignDrafts(({ [period]: _s, ...rest }) => rest);
       setEditing(null);
+      setSnapLayoutJson("null");
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
       if (result.duplicate) toast.info(`Nội dung trùng ${versionLabel(name, result)} — không tạo thêm phiên bản.`);
@@ -237,6 +270,7 @@ export default function SheetReportPage({
     setHeadDrafts((d) => ({ ...d, [v.period]: headOf(v.data, y, m) }));
     setSignDrafts((d) => ({ ...d, [v.period]: signOf(v.data) }));
     setSourcesState(sourcesOf(v.data));
+    setSnapLayoutJson(isPa ? JSON.stringify(cleanLayout((v.data as { layout?: unknown } | null)?.layout)) : "null");
     setSnapshotBound(boundOf(v));
     setLive(false);
     setEditing(v);
@@ -247,6 +281,7 @@ export default function SheetReportPage({
     if (editing) setHeadDrafts(({ [editing.period]: _x, ...rest }) => rest);
     if (editing) setSignDrafts(({ [editing.period]: _x, ...rest }) => rest);
     const was = editing;
+    setSnapLayoutJson("null");
     setSourcesState(loadSources());
     setLive(true);
     setEditing(null);
@@ -256,6 +291,7 @@ export default function SheetReportPage({
     } else setScreen("edit");
   };
   const openOriginal = () => {
+    setSnapLayoutJson("null");
     setSourcesState(loadSources());
     setLive(true);
     setEditing(null);
@@ -307,7 +343,7 @@ export default function SheetReportPage({
     const vBound = boundOf(viewing);
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
-    const vSheet = shownOf(sheetFor(sourcesOf(viewing.data)));
+    const vSheet = shownOf(isPa ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? []) : sheetFor(sourcesOf(viewing.data)));
     const vHead = paperHead ? headOf(viewing.data, vy, vm) : undefined;
     const vSign = signed ? signOf(viewing.data) : undefined;
     return (
@@ -394,6 +430,23 @@ export default function SheetReportPage({
                 </Section>
               )}
               <Section title={`${autoNo}. Số liệu tự động`} hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
+                {isPa && (
+                  <div className="space-y-1.5 rounded border border-slate-200 bg-white p-2 text-xs" data-testid="pa-pick">
+                    <div className="text-slate-600">
+                      Cột tự sinh theo tháng: mỗi đơn vị có chuyến xúc vào vỉa đuôi <b>.PA</b> là một nhóm cột (tên theo danh mục), trong nhóm là các máy xúc có số. Chọn để thu gọn — để trống = tất cả.
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Pick title="Đơn vị" options={paAll.map((u) => ({ value: u.code, label: u.name }))} selected={paPick.units} onChange={(v) => setPaPick({ ...paPick, units: v })} />
+                      <Pick
+                        title="Máy xúc"
+                        options={[...new Set(paAll.filter((u) => !paPick.units.length || paPick.units.includes(u.code)).flatMap((u) => u.machines))].map((m) => ({ value: m, label: m }))}
+                        selected={paPick.machines}
+                        onChange={(v) => setPaPick({ ...paPick, machines: v })}
+                      />
+                    </div>
+                    {sheetData.isSuccess && paAll.length === 0 && <div className="text-amber-700">Tháng này chưa có chuyến xúc nào vào vỉa đuôi .PA.</div>}
+                  </div>
+                )}
                 <SheetSourcesPanel
                   model={sheet}
                   config={sources}

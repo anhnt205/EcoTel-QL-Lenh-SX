@@ -22,14 +22,6 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(pxvt1).toEqual(["2:totalM3", "4:totalTkm", "14:totalM3", "16:totalTkm", "23:totalTon", "24:totalTkm", "26:totalTon", "27:totalTkm"]);
   });
 
-  it("PA (mẫu THEO DÕI XÚC ĐẤT PA, 2026-12-22): mỗi cột một máy xúc — Đơn vị + Máy xúc + nhóm vỉa đuôi .PA", () => {
-    const c = defaultSourcesFor("KSX-P-A");
-    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 6, 7, 8, 9, 10, 11]);
-    expect(c.items.find((s) => s.col === 4)!.filters).toMatchObject({ excavatorUnits: ["CTKT3"], excavators: ["P19", "P19."], loadingSuffix: ".PA", products: [] });
-    expect(c.items.find((s) => s.col === 11)!.filters).toMatchObject({ excavatorUnits: ["CTKT1"], excavators: ["P14", "P14."], loadingSuffix: ".PA" });
-    expect(cleanSources(JSON.parse(JSON.stringify(c))).items[0].filters.loadingSuffix).toBe(".PA");
-  });
-
   it("theo dõi xúc bùn moong CN: vỉa .PA.BUN, mã hàng đuôi CN", () => {
     const c = defaultSourcesFor("KSX-BUN-MOONG-CN");
     expect(c.items.map((s) => s.col)).toEqual([2, 3, 5, 6, 7, 8, 9]);
@@ -57,12 +49,12 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
   });
 
   it("tờ theo mẫu cố định cột: cột bị dời / thêm / bỏ được đưa về mẫu, giữ Số liệu + bộ lọc đã chọn (2026-12-22)", () => {
-    expect(hasFixedColumns("KSX-P-A")).toBe(true);
+    expect(hasFixedColumns("KSX-BC-KHAI-THAC")).toBe(true);
     expect(hasFixedColumns("KHONG-CO")).toBe(false);
-    const d = defaultSourcesFor("KSX-P-A");
+    const d = defaultSourcesFor("KSX-BC-KHAI-THAC");
     const [a, b, ...rest] = d.items;
     const messed = { ...d, dayCol: 9, items: [{ ...a, col: 40, filters: { ...a.filters, units: ["X"] } }, ...rest, { ...b, id: "tu-them", col: 50 }] };
-    const out = fixColumns(messed, "KSX-P-A");
+    const out = fixColumns(messed, "KSX-BC-KHAI-THAC");
     expect(out.dayCol).toBe(d.dayCol);
     expect(out.items.map((s) => [s.id, s.col])).toEqual(d.items.map((s) => [s.id, s.col]));
     expect(out.items[0].filters.units).toEqual(["X"]);
