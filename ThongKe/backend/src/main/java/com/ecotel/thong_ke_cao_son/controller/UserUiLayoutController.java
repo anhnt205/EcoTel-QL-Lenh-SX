@@ -31,17 +31,19 @@ import java.util.Map;
 public class UserUiLayoutController {
 
     /** khoá bố cục → resource cần quyền xem */
-    static final Map<String, String> KEYS = Map.of(
-            "transport-flat-entry", "transport-reports",
-            "mining-flat-entry", "excavation-reports",
+    static final Map<String, String> KEYS = Map.ofEntries(
+            Map.entry("transport-flat-entry", "transport-reports"),
+            Map.entry("mining-flat-entry", "excavation-reports"),
             // 2026-12-22: thứ tự cột bảng Tạo mới / Chỉnh sửa nhiên liệu Khai thác (giống bảng nhập chuyến)
-            "mining-fuel-entry", "excavation-reports",
+            Map.entry("mining-fuel-entry", "excavation-reports"),
             // 2026-12-17: thứ tự cột bảng Đối chiếu (kéo thả) — quên khai khoá này thì PUT bị 400 và thứ tự không được lưu
-            "recon-columns", "reconciliation",
+            Map.entry("recon-columns", "reconciliation"),
+            // 2026-12-22: như trên cho bảng Đối chiếu Vận tải ↔ Sàng tuyển (khoá "sang-tuyen-columns" chưa được khai nên GET/PUT bị 400)
+            Map.entry("sang-tuyen-columns", "reconciliation"),
             // 2026-12-18: thứ tự cột các bảng tab Sản lượng (kéo thả) theo tài khoản
-            "quick-transport-pivot", "transport-reports", "quick-transport-trips", "transport-reports",
-            "quick-mining-pivot", "excavation-reports", "quick-mining-trips", "excavation-reports",
-            "quick-sangTuyen-pivot", "entry-sang-tuyen", "quick-sangTuyen-trips", "entry-sang-tuyen");
+            Map.entry("quick-transport-pivot", "transport-reports"), Map.entry("quick-transport-trips", "transport-reports"),
+            Map.entry("quick-mining-pivot", "excavation-reports"), Map.entry("quick-mining-trips", "excavation-reports"),
+            Map.entry("quick-sangTuyen-pivot", "entry-sang-tuyen"), Map.entry("quick-sangTuyen-trips", "entry-sang-tuyen"));
     static final int MAX_LEN = 10_000;
 
     /** Chỉ để kiểm JSON hợp lệ. Tự tạo — ứng dụng KHÔNG có bean ObjectMapper (Jackson 2) để tiêm: tiêm vào làm backend không
