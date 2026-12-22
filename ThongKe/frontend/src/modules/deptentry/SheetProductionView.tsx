@@ -141,11 +141,11 @@ export const SheetProductionView: React.FC<{ config: EntryConfig; paperUnit?: st
       <div className={`${card} space-y-3`}>
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label className="flex flex-col gap-1 font-medium text-gray-600 dark:text-gray-400">
-            Từ ngày
+            Thời gian bắt đầu
             <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <label className="flex flex-col gap-1 font-medium text-gray-600 dark:text-gray-400">
-            Đến ngày
+            Thời gian kết thúc
             <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <button
@@ -157,7 +157,7 @@ export const SheetProductionView: React.FC<{ config: EntryConfig; paperUnit?: st
             <FilterX className="h-3.5 w-3.5" />
             Bỏ lọc{active ? ` (${active})` : ""}
           </button>
-          {badRange && <span className="pb-2 text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
+          {badRange && <span className="pb-2 text-amber-600">"Thời gian bắt đầu" đang sau "Thời gian kết thúc".</span>}
         </div>
         <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {fKeys.map((key) => (

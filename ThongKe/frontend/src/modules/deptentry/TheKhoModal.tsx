@@ -237,9 +237,9 @@ export function TheKhoModal({
           </div>
           {range && (
             <div className="mx-auto mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-2 text-[13px] dark:bg-blue-950/30" style={{ width: 880 }}>
-              <span className="font-semibold">Từ ngày</span>
+              <span className="font-semibold">Thời gian bắt đầu</span>
               <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={range.from} onChange={(v) => setRange((r) => (r ? { from: v, to: !r.to || r.to < v ? v : r.to } : r))} />
-              <span className="font-semibold">đến ngày</span>
+              <span className="font-semibold">Thời gian kết thúc</span>
               <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={range.to} onChange={(v) => setRange((r) => (r ? { ...r, to: v } : r))} />
               <span className="text-gray-600">{range.from && range.to ? `${daysBetween(range.from, range.to).length} ngày = ${daysBetween(range.from, range.to).length * 3} dòng (tờ còn chỗ ${daysThatFit(card.lines)} ngày)` : ""}</span>
               <Button type="button" className="ml-auto h-8 bg-blue-600 text-white hover:bg-blue-700" onClick={addRangeRows}>Thêm</Button>

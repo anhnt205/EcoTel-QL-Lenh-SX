@@ -341,9 +341,9 @@ export default function TargetBoardPage() {
             <button type="button" style={iconBtn} onClick={() => setRange(shiftIsoDay(from, -1), shiftIsoDay(to, -1))} aria-label="Lùi một ngày">
               <ChevronLeft size={16} />
             </button>
-            <span style={{ fontSize: 12, color: p.muted }}>Từ</span>
+            <span style={{ fontSize: 12, color: p.muted }}>Thời gian bắt đầu</span>
             <DatePickerString value={from} onChange={(v) => setRange(v, v > to ? v : to)} className={pickerCls} />
-            <span style={{ fontSize: 12, color: p.muted }}>đến</span>
+            <span style={{ fontSize: 12, color: p.muted }}>Thời gian kết thúc</span>
             <DatePickerString value={to} onChange={(v) => setRange(v < from ? v : from, v)} className={pickerCls} />
             <button type="button" style={iconBtn} onClick={() => setRange(shiftIsoDay(from, 1), shiftIsoDay(to, 1))} aria-label="Tiến một ngày">
               <ChevronRight size={16} />

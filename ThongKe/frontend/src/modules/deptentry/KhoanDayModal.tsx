@@ -877,10 +877,10 @@ export function KhoanDayModal({
             </span>
             {/* 2026-12-16, chủ dự án: "Ngày > thời gian", "lịch tiếng việt", "Thời gian cho chọn nhiều ngày" — từ / đến ngày, lịch chung */}
             <div className="flex items-center gap-1.5 font-semibold">
-              Thời gian
+              Thời gian bắt đầu
               {/* lịch nổi TRÊN khung nhập (z-100): mặc định z-40 bị khung che → bấm ngày không được ("sao bạn disable", 2026-12-16) */}
               <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={from} onChange={(v) => changeRange(v, to < v ? v : to)} />
-              <span className="text-gray-400 font-bold">–</span>
+              <span className="ml-2">Thời gian kết thúc</span>
               <DatePickerString className="w-36 h-8" popoverClassName="z-[200]" value={to} onChange={(v) => changeRange(from, v)} />
             </div>
             <span className="text-xs text-gray-500">Enter / ↓ / ↑ để xuống / lên dòng.</span>

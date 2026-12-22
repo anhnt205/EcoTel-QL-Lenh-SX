@@ -104,8 +104,8 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
     const dmy = (iso: string) => iso.split("-").reverse().join("/");
     const lines: NoteSheet["lines"] = [
       [cfg.title, ""],
-      ["Từ ngày", dmy(range.from)],
-      ["Đến ngày", dmy(range.to)],
+      ["Thời gian bắt đầu", dmy(range.from)],
+      ["Thời gian kết thúc", dmy(range.to)],
       ["Hiển thị dữ liệu theo", groupBy.map((d) => DIM_LABEL[d]).join(", ")],
       ["Hiển thị số liệu theo", measures.map((k) => MEASURES[k].label).join(", ")],
       ...cfg.filters.map((k) => [DIM_LABEL[k], filters[k] ? filters[k]!.join(", ") : "(Tất cả)"]),
@@ -190,11 +190,11 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
       <div className="bg-white dark:bg-gray-900 p-4 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm space-y-3">
         <div className="flex flex-wrap items-end gap-3 text-xs">
           <label className="flex flex-col gap-1">
-            <span className="font-medium text-gray-600 dark:text-gray-400">Từ ngày</span>
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian bắt đầu</span>
             <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="font-medium text-gray-600 dark:text-gray-400">Đến ngày</span>
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian kết thúc</span>
             <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
           </label>
           {range.clamped && (
@@ -223,7 +223,7 @@ export default function QuickProductionView({ side, paper }: { side: QuickSide; 
             <span className="font-medium text-gray-600 dark:text-gray-400">Hiển thị số liệu theo:</span>
             <MeasurePicker options={cfg.measures.map((k) => MEASURES[k].label)} selected={measures.map((k) => MEASURES[k].label)} onApply={setPickedMeasures} />
           </div>
-          {badRange && <span className="text-amber-600">"Từ ngày" đang sau "Đến ngày".</span>}
+          {badRange && <span className="text-amber-600">"Thời gian bắt đầu" đang sau "Thời gian kết thúc".</span>}
         </div>
 
         {/* các ô lọc như PivotTable: Nhãn | (Tất cả) ▾ */}

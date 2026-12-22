@@ -216,10 +216,10 @@ export default function ProductionDashboardPage() {
             <h1 className="text-lg font-bold tracking-tight leading-tight">DASHBOARD SẢN LƯỢNG</h1>
           </div>
           <div className="flex flex-wrap items-end gap-2 text-xs">
-            <Field label="Từ ngày" className="w-[136px]">
+            <Field label="Thời gian bắt đầu" className="w-[136px]">
               <DatePickerString value={from} onChange={setFrom} className="tkd-input w-full" />
             </Field>
-            <Field label="Đến ngày" className="w-[136px]">
+            <Field label="Thời gian kết thúc" className="w-[136px]">
               <DatePickerString value={to} onChange={setTo} className="tkd-input w-full" />
             </Field>
             <Field label="Đơn vị (phân xưởng)" className="w-[160px]">
@@ -267,7 +267,7 @@ export default function ProductionDashboardPage() {
         {/* 2026-12-06 (chủ dự án: "bỏ dòng này đi"): bỏ dòng "Sản lượng thống kê chưa có dòng nào…" — chỉ giữ lỗi tải / sai khoảng ngày */}
         {(isError || from > to) && (
           <p role="status" className="mt-1.5 text-[11px] text-amber-600 dark:text-amber-300">
-            {from > to ? "\"Từ ngày\" đang sau \"Đến ngày\" — không có dòng nào trong khoảng này." : errorText}
+            {from > to ? "\"Thời gian bắt đầu\" đang sau \"Thời gian kết thúc\" — không có dòng nào trong khoảng này." : errorText}
           </p>
         )}
         {/* 2026-12-06 (chủ dự án: "bỏ chỗ này đi"): bỏ ô báo "Tháng … chưa tự tính được" */}

@@ -79,11 +79,11 @@ export default function DpPaper({ specId }: { specId: string }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-        <label className="flex items-center gap-1">{spec.singleDay ? "Ngày" : "Từ ngày"}
+        <label className="flex items-center gap-1">{spec.singleDay ? "Ngày" : "Thời gian bắt đầu"}
           <input type="date" className={SEL} value={from} onChange={(e) => setFrom(e.target.value)} />
         </label>
         {!spec.singleDay && (
-          <label className="flex items-center gap-1">Đến ngày
+          <label className="flex items-center gap-1">Thời gian kết thúc
             <input type="date" className={SEL} value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         )}

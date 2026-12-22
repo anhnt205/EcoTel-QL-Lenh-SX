@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, FilterX, Loader2 } from "lucide-react";
-import { MonthPickerString } from "@/components/common/MonthPickerString";
+import { DatePickerString } from "@/components/common/DatePickerString";
+import { fullRange } from "@/lib/utils";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { FormHeading } from "@/components/common/PaperHeading";
 import type { HeadingInfo } from "@/lib/paperHeading";
@@ -10,7 +11,7 @@ import { entriesBetween } from "./deptEntryService";
 import { useDeptLookups } from "./deptSources";
 import { calcMachine, loadMonth, sumDays } from "./coKhiMonth";
 import { FilterCell } from "@/modules/dataentry/quickproduction/FilterCell";
-import { DUY_TU_KEY, GROUPS, compareMachines, groupName } from "./coKhiLogic";
+import { DUY_TU_KEY, DUY_TU_LABEL, GROUPS, compareMachines, groupName, jobColsOfEntries } from "./coKhiLogic";
 
 /**
  * Tab "Sản lượng" của Nhập liệu Cơ khí cầu đường (2026-12-18, chủ dự án gửi mẫu "THÁNG 11 NĂM 2026"): BẢNG TỔNG HỢP THÁNG —
@@ -36,70 +37,107 @@ interface Line {
 }
 
 const addN = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.round((a + b) * 100) / 100);
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
+/** ngày 1 của tháng trước tháng của `iso` ("yyyy-mm-dd") */
+const prevMonthStart = (iso: string) => {
+  const [y, m] = iso.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`;
+};
 
 /** paper: xem như tờ báo cáo (mục Báo cáo 1.4, 2026-12-20) — có đầu biểu chuẩn trên màn hình và trong file Excel. */
 export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: string } }> = ({ paper }) => {
-  const now = new Date();
-  const [ym, setYm] = useState(`${now.getFullYear()}-${pad2(now.getMonth() + 1)}`);
+  // 2026-12-22, chủ dự án: "để hiển thị Từ ngày - Đến ngày", "mặc định Tất cả, bạn cộng lũy kế nhé" — ô trống = tất cả; số cộng dồn qua
+  // mọi tháng trong khoảng (mỗi tháng tính như bảng tháng rồi cộng các ngày nằm trong khoảng)
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [pickedMachines, setPickedMachines] = useState<string[] | null>(null);
   const [pickedGroups, setPickedGroups] = useState<string[] | null>(null);
-  const [year, month] = ym.split("-").map(Number);
-  const days = new Date(year || now.getFullYear(), month || 1, 0).getDate();
+  const badRange = !!fromDate && !!toDate && fromDate > toDate;
   const { ctx } = useDeptLookups(CO_KHI_CONFIG);
-  const heading: HeadingInfo | undefined = paper ? { unit: paper.unit, formCode: paper.formCode, title: "Bảng tổng hợp giờ hoạt động", period: `Tháng ${month} năm ${year}` } : undefined;
 
   const q = useQuery({
-    queryKey: ["deptEntries", "co-khi", "production", ym],
-    enabled: !!year && !!month,
+    queryKey: ["deptEntries", "co-khi", "production", fromDate, toDate],
+    enabled: !badRange,
     queryFn: () => {
-      const prev = new Date(year, month - 2, 1); // tháng trước: lấy hệ số / tên cột như bảng tháng
-      return entriesBetween("co-khi", `${prev.getFullYear()}-${pad2(prev.getMonth() + 1)}-01`, `${ym}-${pad2(days)}`);
+      const r = fullRange(fromDate ? prevMonthStart(fromDate) : "", toDate); // thêm tháng trước: hệ số / tên cột như bảng tháng
+      return entriesBetween("co-khi", r.from, r.to);
     },
   });
 
   const view = useMemo(() => {
     if (!q.data) return null;
-    const loaded = loadMonth(ym, days, q.data);
-    const roster = (ctx.opts.machine ?? []).map((o) => o.value);
-    const everyMachine = [...new Set([...roster, ...Object.keys(loaded.cells)])].sort(compareMachines);
-    const machines = everyMachine.filter((m) => (!pickedMachines || pickedMachines.includes(m)) && (!pickedGroups || pickedGroups.includes(groupName(m))));
-    const lines: Line[] = machines.map((m) => {
-      const calc = calcMachine(m, days, loaded.cells[m] ?? {}, loaded.prior[m], loaded.jobs);
-      const s = sumDays(calc);
-      const vals: Record<string, number | null> = {};
-      for (const j of loaded.jobs) vals[j.key] = s.sum[j.key] ?? null;
-      // cột "Gạt duy tu, sửa chữa đường, nền đường" GỘP cả cột "Sửa chữa" (2026-12-22, chủ dự án: "máy 12 phải ra 21,5, gộp 2 cột thành 1")
-      vals[DUY_TU_KEY] = addN(s.sum[DUY_TU_KEY] ?? null, s.sum[SUA_CHUA_KEY] ?? null);
-      return {
-        machine: m,
-        days: calc.filter((d) => (d.sum.caHd ?? 0) > 0).length,
-        shifts: s.sum.caHd ?? 0,
-        hours: s.sum.hours ?? null,
+    const data = q.data;
+    const dates = data.map((e) => e.reportDate).filter(Boolean).sort();
+    const from = fromDate || dates[0] || "";
+    const to = toDate || dates[dates.length - 1] || "";
+    // các tháng có số liệu trong khoảng
+    const months = [...new Set(dates.filter((d) => d >= from && d <= to).map((d) => d.slice(0, 7)))].sort();
+    const jobs = jobColsOfEntries(data.map((e) => e.data));
+    let duyTuLabel = DUY_TU_LABEL;
+    const acc = new Map<string, Line>();
+    const lineOf = (m: string) => {
+      let l = acc.get(m);
+      if (!l) acc.set(m, (l = { machine: m, days: 0, shifts: 0, hours: null, pv: null, vals: {} }));
+      return l;
+    };
+    for (const ym of months) {
+      const [y, mo] = ym.split("-").map(Number);
+      const days = new Date(y, mo, 0).getDate();
+      const prev = prevMonthStart(`${ym}-01`);
+      const loaded = loadMonth(ym, days, data.filter((e) => e.reportDate >= prev && e.reportDate.slice(0, 7) <= ym));
+      duyTuLabel = loaded.duyTuLabel || duyTuLabel;
+      const d0 = from.slice(0, 7) === ym ? Number(from.slice(8, 10)) : 1;
+      const d1 = to.slice(0, 7) === ym ? Number(to.slice(8, 10)) : days;
+      for (const m of Object.keys(loaded.cells)) {
+        const calc = calcMachine(m, days, loaded.cells[m], loaded.prior[m], loaded.jobs).filter((d) => d.day >= d0 && d.day <= d1);
+        const s = sumDays(calc);
+        const l = lineOf(m);
+        l.days += calc.filter((d) => (d.sum.caHd ?? 0) > 0).length;
+        l.shifts += s.sum.caHd ?? 0;
+        l.hours = addN(l.hours, s.sum.hours ?? null);
         // "Gạt PV đơn vị khác" = cột giờ "Đơn vị khác" (dvKhac) của bảng tháng (2026-12-22, chủ dự án: "máy 18 là 2, d8r11 là 4, tổng là 6 …
         // lấy theo cột Đơn vị khác ấy") — trước lấy nhầm ô "PV đơn vị khác" (một ô theo ngày cạnh Tổng giờ HĐ)
-        pv: s.sum[PV_KEY] ?? null,
-        vals,
-      };
-    });
-    const unitCols = loaded.jobs.filter((j) => j.kind === "unit");
+        l.pv = addN(l.pv, s.sum[PV_KEY] ?? null);
+        for (const j of loaded.jobs) l.vals[j.key] = addN(l.vals[j.key] ?? null, s.sum[j.key] ?? null);
+        // cột "Gạt duy tu, sửa chữa đường, nền đường" GỘP cả cột "Sửa chữa" (2026-12-22, chủ dự án: "máy 12 phải ra 21,5, gộp 2 cột thành 1")
+        l.vals[DUY_TU_KEY] = addN(l.vals[DUY_TU_KEY] ?? null, addN(s.sum[DUY_TU_KEY] ?? null, s.sum[SUA_CHUA_KEY] ?? null));
+      }
+    }
+    const roster = (ctx.opts.machine ?? []).map((o) => o.value);
+    const everyMachine = [...new Set([...roster, ...acc.keys()])].sort(compareMachines);
+    const machines = everyMachine.filter((m) => (!pickedMachines || pickedMachines.includes(m)) && (!pickedGroups || pickedGroups.includes(groupName(m))));
+    const lines: Line[] = machines.map((m) => acc.get(m) ?? { machine: m, days: 0, shifts: 0, hours: null, pv: null, vals: {} });
+    const unitCols = jobs.filter((j) => j.kind === "unit");
     // "Đơn vị khác" đã ở cột Gạt PV đơn vị khác; "Sửa chữa" đã gộp vào cột Gạt duy tu
-    const workCols = loaded.jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY && j.key !== SUA_CHUA_KEY);
+    const workCols = jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY && j.key !== SUA_CHUA_KEY);
     // "Gạt duy tu…" đứng sau cột công việc đầu tiên (như mẫu: PCMB, Gạt duy tu…, Bãi thải…)
     const work: { key: string; label: string }[] = workCols.map((j) => ({ key: j.key, label: j.label }));
-    work.splice(Math.min(1, work.length), 0, { key: DUY_TU_KEY, label: loaded.duyTuLabel });
+    work.splice(Math.min(1, work.length), 0, { key: DUY_TU_KEY, label: duyTuLabel });
     const sumOf = (list: Line[]): Line => ({
       machine: "",
       days: list.reduce((n, l) => n + l.days, 0),
       shifts: list.reduce((n, l) => n + l.shifts, 0),
       hours: list.reduce<number | null>((n, l) => addN(n, l.hours), null),
       pv: list.reduce<number | null>((n, l) => addN(n, l.pv), null),
-      vals: Object.fromEntries([...loaded.jobs.map((j) => j.key), DUY_TU_KEY].map((k) => [k, list.reduce<number | null>((n, l) => addN(n, l.vals[k] ?? null), null)])),
+      vals: Object.fromEntries([...jobs.map((j) => j.key), DUY_TU_KEY].map((k) => [k, list.reduce<number | null>((n, l) => addN(n, l.vals[k] ?? null), null)])),
     });
     const groups = [...GROUPS, "Máy khác"]
       .map((g) => ({ title: g, lines: lines.filter((l) => groupName(l.machine) === g) }))
       .filter((g) => g.lines.length);
-    return { unitCols, work, groups, total: sumOf(lines), sumOf, everyMachine, hasData: lines.some((l) => l.shifts > 0 || (l.hours ?? 0) > 0) };
-  }, [q.data, ctx.opts.machine, ym, days, pickedMachines, pickedGroups]);
+    return { unitCols, work, groups, total: sumOf(lines), sumOf, everyMachine, from, to, hasData: lines.some((l) => l.shifts > 0 || (l.hours ?? 0) > 0) };
+  }, [q.data, ctx.opts.machine, fromDate, toDate, pickedMachines, pickedGroups]);
+
+  /** "Tháng 11 năm 2026" khi khoảng đúng một tháng trọn; không thì "Từ ngày … đến ngày …"; chưa có số liệu → "Tất cả" */
+  const period = (() => {
+    const f = view?.from || fromDate;
+    const t = view?.to || toDate;
+    if (!f || !t) return "Tất cả";
+    const [y, m] = f.split("-").map(Number);
+    if (f.slice(0, 7) === t.slice(0, 7) && f.endsWith("-01") && Number(t.slice(8, 10)) === new Date(y, m, 0).getDate()) return `Tháng ${m} năm ${y}`;
+    return `Từ ngày ${dmy(f)} đến ngày ${dmy(t)}`;
+  })();
+  const heading: HeadingInfo | undefined = paper ? { unit: paper.unit, formCode: paper.formCode, title: "Bảng tổng hợp giờ hoạt động", period } : undefined;
 
   const exportExcel = () => {
     if (!view) return;
@@ -123,7 +161,7 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
       ...view.work.map((c) => `Làm đường đầu đường, bãi thải - ${c.label}`),
       "TỔNG GIỜ HĐ",
     ];
-    return downloadPlainWorkbook(`co-khi-san-luong-thang-${ym}.xlsx`, [{ name: `Tháng ${month}-${year}`, headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2, heading }]);
+    return downloadPlainWorkbook(`co-khi-san-luong-${view.from || "tat-ca"}-${view.to || ""}.xlsx`, [{ name: "Sản lượng", headers, rows, widths: [6, 20, ...headers.slice(2).map(() => 16)], freezeCols: 2, heading }]);
   };
 
   const bd = "border-r border-b border-gray-100 dark:border-gray-800/60";
@@ -148,22 +186,30 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
     <div className="space-y-3">
       <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <div className="flex flex-wrap items-end gap-3 text-xs">
-          <label className="flex flex-col gap-1 font-medium text-gray-600 dark:text-gray-400">
-            Thời gian
-            <MonthPickerString value={ym} onChange={setYm} className="w-40" />
-          </label>
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian bắt đầu</span>
+            <DatePickerString value={fromDate} onChange={setFromDate} className="w-36" placeholder="(Tất cả)" allowClear />
+          </div>
+          <span className="pb-2 font-bold text-gray-400">-</span>
+          <div className="flex flex-col gap-1">
+            <span className="font-medium text-gray-600 dark:text-gray-400">Thời gian kết thúc</span>
+            <DatePickerString value={toDate} onChange={setToDate} className="w-36" placeholder="(Tất cả)" allowClear />
+          </div>
           <button
             type="button"
             onClick={() => {
               setPickedMachines(null);
               setPickedGroups(null);
+              setFromDate("");
+              setToDate("");
             }}
-            disabled={!pickedMachines && !pickedGroups}
+            disabled={!pickedMachines && !pickedGroups && !fromDate && !toDate}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-gray-300 px-3 text-gray-600 hover:bg-gray-50 disabled:opacity-40 dark:border-gray-700 dark:hover:bg-gray-800"
           >
             <FilterX className="h-3.5 w-3.5" />
             Bỏ lọc{pickedMachines || pickedGroups ? ` (${(pickedMachines ? 1 : 0) + (pickedGroups ? 1 : 0)})` : ""}
           </button>
+          {badRange && <span className="pb-2 text-amber-600">"Thời gian bắt đầu" đang sau "Thời gian kết thúc".</span>}
         </div>
         <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <FilterCell
@@ -183,7 +229,7 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-sm dark:border-gray-800 dark:bg-gray-900">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold uppercase text-gray-900 dark:text-gray-100">
-            BẢNG TỔNG HỢP GIỜ HOẠT ĐỘNG THÁNG {month} NĂM {year}
+            BẢNG TỔNG HỢP GIỜ HOẠT ĐỘNG {period.toUpperCase()}
           </h2>
           <button
             type="button"
@@ -198,7 +244,7 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
         {heading && <div className="px-2"><FormHeading {...heading} /></div>}
         {q.isLoading || !view ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu tháng {month}/{year}…
+            <Loader2 className="h-4 w-4 animate-spin" /> Đang tải số liệu…
           </div>
         ) : (
           <div className="max-h-[calc(100vh-320px)] overflow-auto border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">

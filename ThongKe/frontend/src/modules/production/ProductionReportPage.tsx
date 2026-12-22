@@ -281,11 +281,11 @@ export default function ProductionReportPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-36">
-            <DatePickerString value={fromDate} onChange={setFromDate} placeholder="Từ ngày" allowClear />
+            <DatePickerString value={fromDate} onChange={setFromDate} placeholder="Thời gian bắt đầu" allowClear />
           </div>
           <span className="text-xs text-gray-400">→</span>
           <div className="w-36">
-            <DatePickerString value={toDate} onChange={setToDate} placeholder="Đến ngày" allowClear />
+            <DatePickerString value={toDate} onChange={setToDate} placeholder="Thời gian kết thúc" allowClear />
           </div>
           <RecalcIconButton from={fromDate} to={toDate} />
           {canEdit && (
