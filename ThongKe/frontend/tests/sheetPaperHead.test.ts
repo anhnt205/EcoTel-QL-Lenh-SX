@@ -35,8 +35,8 @@ describe("đầu trang chuẩn báo cáo động cho 4 tờ ĐKSX (2026-12-22)",
       ws.eachRow((row) => row.eachCell((c) => { if (c.value === t) hit = c; }));
       return hit!;
     };
-    expect(at("CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV").font.size).toBe(14);
-    expect(at("PHÒNG ĐKSX").font.size).toBe(12);
+    expect(at("CÔNG TY CỔ PHẦN THAN CAO SƠN - TKV").font.size).toBe(16);
+    expect(at("PHÒNG ĐKSX").font.size).toBe(14);
     expect(at("CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM").font.size).toBe(16);
     expect(at("Độc lập - Tự do - Hạnh phúc").font.size).toBe(14);
     expect(at("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ").font.size).toBe(16);

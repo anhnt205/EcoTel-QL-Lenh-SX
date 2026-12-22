@@ -12,7 +12,7 @@ export const NATION_LINES = ["CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", "�
  * Cỡ chữ (pt) CHUNG của mọi báo cáo (2026-12-22, chủ dự án: "đồng bộ phần này vào tất cả các báo cáo — Tiêu đề size 16, Nội dung báo cáo 14,
  * Đính kèm BB 12, Công ty 14, Đơn vị 12, Quốc hiệu 16, tiêu ngữ 14, còn lại 12, tiêu đề bảng cột 14"). Màn hình dùng đúng đơn vị pt như giấy in.
  */
-export const PT = { title: 16, subtitle: 14, attach: 12, company: 14, unit: 12, nation: 16, motto: 14, other: 12, colHead: 14, body: 12 } as const;
+export const PT = { title: 16, subtitle: 14, attach: 12, company: 16, unit: 14, nation: 16, motto: 14, other: 12, colHead: 14, body: 12 } as const;
 
 /** Năm ghi ở dòng "Cửa Ông, ngày … năm": lấy năm có trong kỳ báo cáo, không có thì năm hiện tại. */
 export function headingYear(period: string | undefined, now = new Date()): number {

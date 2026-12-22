@@ -48,8 +48,8 @@ export default function OutPaper({ doc, sheet, year, month, loading, onFocusFiel
       <div data-testid="out-paper" className="mx-auto border bg-white px-8 py-10 text-[12pt] text-black shadow-md" style={{ width: PAPER_WIDTH, zoom, fontFamily: "'Times New Roman', serif" }}>
         <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
           <div>
-            {line("f-leftTop", t.leftTop, "text-[14pt]")}
-            {line("f-leftOrg", t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
+            {line("f-leftTop", t.leftTop, "text-[16pt]")}
+            {line("f-leftOrg", t.leftOrg, "text-[14pt] font-bold underline underline-offset-4")}
           </div>
           <div>
             {line("f-rightTop", t.rightTop, "text-[16pt] font-bold")}

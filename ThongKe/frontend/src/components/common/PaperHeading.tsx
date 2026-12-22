@@ -13,8 +13,8 @@ export function FormHeading({ unit, formCode, title, period, subtitle }: Heading
         <div>
           <div>{ORG_LINES[0]}</div>
           <div>{ORG_LINES[1]}</div>
-          <div className="text-[14pt] font-bold underline underline-offset-2">{ORG_LINES[2]}</div>
-          {unit && <div className="text-[12pt] font-bold">ĐƠN VỊ: {unit}</div>}
+          <div className="text-[16pt] font-bold underline underline-offset-2">{ORG_LINES[2]}</div>
+          {unit && <div className="text-[14pt] font-bold">ĐƠN VỊ: {unit}</div>}
         </div>
         <div>
           <div className="text-[16pt] font-bold">{NATION_LINES[0]}</div>

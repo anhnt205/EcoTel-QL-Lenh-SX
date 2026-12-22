@@ -29,7 +29,7 @@ describe("đầu biểu chuẩn (Tập đoàn / Công ty / Quốc hiệu)", () =
     expect(ws.getCell("A7").value).toBe("Tháng 12 năm 2026");
     expect(n).toBe(ws.rowCount);
     const sz = (a: string) => ws.getCell(a).font.size;
-    expect([sz("A1"), sz("A3"), sz("A4"), sz("E1"), sz("E2"), sz("E4"), sz("A6"), sz("A7")]).toEqual([12, 14, 12, 16, 14, 12, 16, 14]); // cỡ chữ chung 2026-12-22
+    expect([sz("A1"), sz("A3"), sz("A4"), sz("E1"), sz("E2"), sz("E4"), sz("A6"), sz("A7")]).toEqual([12, 16, 14, 16, 14, 12, 16, 14]); // cỡ chữ chung 2026-12-22
   });
 });
 

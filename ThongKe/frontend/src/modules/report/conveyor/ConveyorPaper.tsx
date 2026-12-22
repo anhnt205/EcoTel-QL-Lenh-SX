@@ -58,8 +58,8 @@ export default function ConveyorPaper({ doc, sheet, year, month, loading, hasDat
       >
         <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
           <div>
-            {line("f-leftTop", t.leftTop, "text-[14pt]")}
-            {line("f-leftOrg", t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
+            {line("f-leftTop", t.leftTop, "text-[16pt]")}
+            {line("f-leftOrg", t.leftOrg, "text-[14pt] font-bold underline underline-offset-4")}
           </div>
           <div>
             {line("f-rightTop", t.rightTop, "text-[16pt] font-bold")}

@@ -130,7 +130,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
           <div>
             <div>{ORG_LINES[0]}</div>
             <div>{ORG_LINES[1]}</div>
-            {!heading.hasCompany && <div className="text-[14pt] font-bold underline underline-offset-2">{ORG_LINES[2]}</div>}
+            {!heading.hasCompany && <div className="text-[16pt] font-bold underline underline-offset-2">{ORG_LINES[2]}</div>}
           </div>
           <div>
             <div className="text-[16pt] font-bold">{NATION_LINES[0]}</div>
@@ -246,8 +246,8 @@ function PaperHead({ texts: t }: { texts: HeadTexts }) {
     <div data-testid="sheet-paper-head" className="text-black" style={{ fontFamily: "'Times New Roman', serif" }}>
       <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
         <div>
-          {line(t.leftTop, "text-[14pt]")}
-          {line(t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
+          {line(t.leftTop, "text-[16pt]")}
+          {line(t.leftOrg, "text-[14pt] font-bold underline underline-offset-4")}
         </div>
         <div>
           {line(t.rightTop, "text-[16pt] font-bold")}

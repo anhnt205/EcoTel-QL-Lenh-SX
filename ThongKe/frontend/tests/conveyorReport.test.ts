@@ -103,7 +103,7 @@ describe("báo cáo Băng tải – Bản kê", () => {
     expect(ws.getCell("A33").value).toBe("2. TP:......................C");
     // cỡ chữ chung mọi báo cáo (2026-12-22): Công ty 14, Đơn vị 12, Quốc hiệu 16, Tiêu ngữ 14, Tiêu đề 16, Nội dung 14, Đính kèm 12, tiêu đề cột 14, còn lại 12
     const sz = (a: string) => ws.getCell(a).font.size;
-    expect([sz("A2"), sz("A3"), sz("F2"), sz("F3"), sz("F4"), sz("A6"), sz("A7"), sz("A8")]).toEqual([14, 12, 16, 14, 12, 16, 14, 12]);
+    expect([sz("A2"), sz("A3"), sz("F2"), sz("F3"), sz("F4"), sz("A6"), sz("A7"), sz("A8")]).toEqual([16, 14, 16, 14, 12, 16, 14, 12]);
     expect([sz("E11"), sz("E12"), sz("E14"), sz("A23")]).toEqual([14, 14, 12, 12]);
     expect(ws.getCell("A7").value).toContain("tháng 01-2026");
   });
