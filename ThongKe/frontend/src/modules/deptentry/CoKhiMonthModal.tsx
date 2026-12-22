@@ -39,8 +39,6 @@ interface Col {
   hint?: (d: DayCalc) => number | null;
   total?: (t: Sums, isGrand: boolean) => number | null;
   sumCol?: boolean;
-  /** cột trống chỉ để giữ chỗ như file (không số) */
-  fileOnly?: boolean;
   /** cột soát: khác 0 thì tô đỏ */
   warn?: boolean;
 }
@@ -94,8 +92,6 @@ function buildCols(jobs: readonly JobCol[]): Col[] {
     ...shiftCols("h", "Giờ", (c) => c.hours, "hours", "hours"),
     ...jobs.flatMap((j) => shiftCols(`j_${j.key}_`, j.key, (c) => c.jobs[j.key] ?? null, j.key, j.key, W, j)),
     ...shiftCols("dt", DUY_TU_LABEL, (c) => c.duyTu, "duyTu"),
-    // cột trống sau Gạt duy tu như cột BI của file (2026-12-17, chủ dự án: "hiện ô trống sau cột Gạt duy tu") — giữ đúng thứ tự cột khi dán
-    { id: "blank", label: "", w: 36, fileOnly: true },
     // TỔNG GIỜ HĐ = cột BJ của file: các cột việc + duy tu − Giờ (cột soát: đúng = 0 → để trống; khác 0 tô đỏ)
     { id: "tg", label: "TỔNG GIỜ HĐ", w: 56, sumCol: true, warn: true, value: (d) => d.sum.total ?? null, total: (t) => t.sum.total ?? null },
     // PV đơn vị khác: MỘT ô theo ngày như cột BK của file (trước chia 3 ca → dán file bị lệch cột)
@@ -268,7 +264,11 @@ export function CoKhiMonthModal({
     }
   };
   const widthOf = (c: Col) => colWidths[c.id] ?? c.w;
-  const shown = useMemo(() => cols.filter((c) => !hiddenSegs.has(segKeyOf(c)) || LOCKED.has(segKeyOf(c))), [cols, hiddenSegs]);
+  // 2026-12-22 (chủ dự án: "bỏ cột trống này đi … nó có số liệu gì đâu", "đếm theo các cột đang hiển thị thôi"): đã xoá cột trống sau Gạt duy tu;
+  // dán từ Excel đếm cột theo các cột ĐANG HIỆN (`shown`)
+  const isShown = (c: Col) => !hiddenSegs.has(segKeyOf(c)) || LOCKED.has(segKeyOf(c));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => cols.filter(isShown), [cols, hiddenSegs]);
   const ciOf = useMemo(() => new Map(cols.map((c, i) => [c.id, i])), [cols]);
   const stickyLeft = useMemo(() => {
     const out: Record<string, number> = {};
@@ -473,21 +473,23 @@ export function CoKhiMonthModal({
     // người dùng sẽ copy cả cột cộng vào hoặc cột pm tự tính"). Dán từ giữa dòng: đếm cột từ ô đang đứng (cột tự tính vẫn chiếm chỗ, bỏ qua).
     const known = new Set(machines);
     const byName = grid.some((line) => known.has((line[0] ?? "").trim()));
+    // 2026-12-22 (chủ dự án: "đếm theo các cột đang hiển thị thôi"): cột đếm khi dán = các cột ĐANG HIỆN trên bảng (cột đã ẩn không chiếm chỗ)
     // dán từ giữa dòng mà khối copy BẮT ĐẦU ở cột tự tính (không bấm vào được) → tự lùi điểm bắt đầu cho khớp (pasteStart, 2026-12-22)
-    const here = cols.indexOf(col);
-    const pos = byName ? 0 : pasteStart(grid, cols, here, parseNumber);
+    const here = shown.indexOf(col);
+    const pos = byName ? 0 : pasteStart(grid, shown, here, parseNumber);
     // Cả dòng file mà bảng đang có cột thêm (không có trong file): đếm cột theo mẫu chuẩn của file (11 cột đơn vị / công việc có sẵn)
     // để không lệch — trừ khi dòng dán dài hơn mẫu file (file cũng đã thêm cột đó) (2026-12-17, chủ dự án: "copy paste cả như thế này, lấy đúng cột")
     const std = jobColsOf({}, []).map((p) => jobs.find((j) => j.key === p.key) ?? p);
-    const stdCols = std.length !== jobs.length || std.some((j, i) => j.key !== jobs[i]?.key) ? buildCols(std) : cols;
+    const stdCols = std.length !== jobs.length || std.some((j, i) => j.key !== jobs[i]?.key) ? buildCols(std).filter(isShown) : shown;
     const widest = Math.max(...grid.map((l) => l.length));
-    const layout = byName && stdCols !== cols && widest <= stdCols.length ? stdCols : cols;
+    const layout = byName && stdCols !== shown && widest <= stdCols.length ? stdCols : shown;
+    const dayAt = layout.findIndex((c) => c.id === "day");
     const puts: [string, string, string][] = [];
     grid.forEach((line, dr) => {
       let target: Row | undefined;
       if (byName) {
         const m = (line[0] ?? "").trim();
-        const day = Number((line[2] ?? "").trim());
+        const day = Number((line[dayAt] ?? "").trim());
         if (!known.has(m) || !Number.isInteger(day)) return;
         target = rows.find((r) => r.t === "day" && r.machine === m && r.day === day);
       } else target = dataRows[start + dr]?.[0];
@@ -514,7 +516,7 @@ export function CoKhiMonthModal({
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== cols ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}${!byName && pos !== here ? `; khối copy bắt đầu từ cột tự tính "${[cols[pos].group, cols[pos].label].filter(Boolean).join(" ")}" — đã tự căn cột` : ""}).`);
+    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== shown ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}${!byName && pos !== here ? `; khối copy bắt đầu từ cột tự tính "${[shown[pos].group, shown[pos].label].filter(Boolean).join(" ")}" — đã tự căn cột` : ""}).`);
   };
 
   // ── lưu: mỗi máy / ngày / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ─────────────────────
@@ -608,7 +610,7 @@ export function CoKhiMonthModal({
       ? c.job.label || (c.job.kind === "unit" ? "(đơn vị chưa chọn)" : "(công việc chưa đặt tên)")
       : c.id === "dt1"
         ? duyTuLabel || DUY_TU_LABEL
-        : c.group ?? (c.label || (c.id === "note" ? "Cột ghi chú (cuối)" : "Cột trống sau Gạt duy tu"));
+        : c.group ?? (c.label || "Cột ghi chú (cuối)");
     toggleCols.push({ key, label, req: LOCKED.has(key) });
   }  const unitOptions = (current: string) => (units.some((u) => u.code === current) || !current ? units : [{ code: current, name: "" }, ...units]);
   /** đơn vị đã có cột trong bảng (đánh dấu ✓ trong ô chọn, như các bảng khác) */
@@ -719,7 +721,6 @@ export function CoKhiMonthModal({
             </td>
           );
         }
-        if (c.fileOnly) return <td key={c.id} className={`${bd} bg-gray-50 dark:bg-gray-900`} />;
         const v = c.value?.(d);
         const neg = (c.id.startsWith("dt") && v !== null && v !== undefined && v < 0) || (!!c.warn && !!v);
         return (
