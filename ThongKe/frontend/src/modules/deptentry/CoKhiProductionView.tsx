@@ -23,6 +23,8 @@ const fmtInt = (v: number | null | undefined) => (v === null || v === undefined 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
 /** khoá cột giờ "Đơn vị khác" của bảng tháng → cột "Gạt PV đơn vị khác" của bảng tổng hợp */
 const PV_KEY = "dvKhac";
+/** khoá cột "Sửa chữa" — gộp vào cột Gạt duy tu của bảng tổng hợp */
+const SUA_CHUA_KEY = "suaChua";
 
 interface Line {
   machine: string;
@@ -66,7 +68,8 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
       const s = sumDays(calc);
       const vals: Record<string, number | null> = {};
       for (const j of loaded.jobs) vals[j.key] = s.sum[j.key] ?? null;
-      vals[DUY_TU_KEY] = s.sum[DUY_TU_KEY] ?? null;
+      // cột "Gạt duy tu, sửa chữa đường, nền đường" GỘP cả cột "Sửa chữa" (2026-12-22, chủ dự án: "máy 12 phải ra 21,5, gộp 2 cột thành 1")
+      vals[DUY_TU_KEY] = addN(s.sum[DUY_TU_KEY] ?? null, s.sum[SUA_CHUA_KEY] ?? null);
       return {
         machine: m,
         days: calc.filter((d) => (d.sum.caHd ?? 0) > 0).length,
@@ -79,7 +82,8 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
       };
     });
     const unitCols = loaded.jobs.filter((j) => j.kind === "unit");
-    const workCols = loaded.jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY); // "Đơn vị khác" đã ở cột Gạt PV đơn vị khác
+    // "Đơn vị khác" đã ở cột Gạt PV đơn vị khác; "Sửa chữa" đã gộp vào cột Gạt duy tu
+    const workCols = loaded.jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY && j.key !== SUA_CHUA_KEY);
     // "Gạt duy tu…" đứng sau cột công việc đầu tiên (như mẫu: PCMB, Gạt duy tu…, Bãi thải…)
     const work: { key: string; label: string }[] = workCols.map((j) => ({ key: j.key, label: j.label }));
     work.splice(Math.min(1, work.length), 0, { key: DUY_TU_KEY, label: loaded.duyTuLabel });
