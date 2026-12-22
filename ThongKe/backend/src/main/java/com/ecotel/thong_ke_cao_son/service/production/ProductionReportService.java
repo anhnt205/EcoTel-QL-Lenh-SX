@@ -265,22 +265,22 @@ public class ProductionReportService {
                 .loadLevel(loadLevelLabel(trip))
                 // SPNT/CN = Sản phẩm nghiệm thu gán cho chủng loại hàng của chuyến (danh mục Chủng loại hàng)
                 .cargoSpntCn(trip != null && trip.getCargoType() != null && trip.getCargoType().getAcceptanceProduct() != null
-                        ? trip.getCargoType().getAcceptanceProduct().getName() : null)
+                        ? co(trip.getCargoType().getAcceptanceProduct().getCode(), trip.getCargoType().getAcceptanceProduct().getName()) : null)
                 .vehicleNumber(vehicle != null ? emptyToNull(vehicle.getVehicleNumber()) : null)
                 .vehicleCarRenovation(vehicle != null ? emptyToNull(vehicle.getCarRenovation()) : null)
-                .vehicleTypeName(vehicle != null && vehicle.getVehicleType() != null ? vehicle.getVehicleType().getName() : null)
-                .vehicleCategoryClassName(vehicle != null && vehicle.getCategoryClass() != null ? vehicle.getCategoryClass().getName() : null)
+                .vehicleTypeName(vehicle != null && vehicle.getVehicleType() != null ? co(vehicle.getVehicleType().getCode(), vehicle.getVehicleType().getName()) : null)
+                .vehicleCategoryClassName(vehicle != null && vehicle.getCategoryClass() != null ? co(vehicle.getCategoryClass().getCode(), vehicle.getCategoryClass().getName()) : null)
                 .vehicleRankName(vehicle != null && vehicle.getVehicleRank() != null ? vehicle.getVehicleRank().getCode() : null)
                 .vehicleRankGroupName(vehicle != null && vehicle.getVehicleRank() != null && vehicle.getVehicleRank().getVehicleRankGroup() != null
-                        ? vehicle.getVehicleRank().getVehicleRankGroup().getName() : null)
+                        ? co(vehicle.getVehicleRank().getVehicleRankGroup().getCode(), vehicle.getVehicleRank().getVehicleRankGroup().getName()) : null)
                 .vehicleDepartmentName(vehicle != null && vehicle.getDepartment() != null ? vehicle.getDepartment().getName() : null)
-                .vehicleFuelClassName(vehicle != null && vehicle.getFuelClass() != null ? vehicle.getFuelClass().getName() : null)
+                .vehicleFuelClassName(vehicle != null && vehicle.getFuelClass() != null ? co(vehicle.getFuelClass().getCode(), vehicle.getFuelClass().getName()) : null)
                 .vehicleTypeRankGroupKey(emptyToNull(vehicleTypeRankGroupKeyOf(vehicle)))
                 .vehicleFuelNormKey(emptyToNull(vehicleFuelNormKeyOf(vehicle, trip, r.getAcceptanceProduct())))
                 .excavatorNumber(excavator != null ? emptyToNull(excavator.getVehicleNumber()) : null)
-                .excavatorTypeName(excavator != null && excavator.getCategory() != null ? excavator.getCategory().getName() : null)
+                .excavatorTypeName(excavator != null && excavator.getCategory() != null ? co(excavator.getCategory().getCode(), excavator.getCategory().getName()) : null)
                 .excavatorRankName(excavator != null && excavator.getVehicleRank() != null ? excavator.getVehicleRank().getCode() : null)
-                .excavatorBucketName(excavator != null && excavator.getBucket() != null ? excavator.getBucket().getName() : null)
+                .excavatorBucketName(excavator != null && excavator.getBucket() != null ? co(excavator.getBucket().getCode(), excavator.getBucket().getName()) : null)
                 .excavatorDepartmentName(excavator != null && excavator.getDepartment() != null ? excavator.getDepartment().getName() : null)
                 .id(r.getId())
                 .transportTripId(trip != null ? trip.getId() : null)
@@ -291,13 +291,13 @@ public class ProductionReportService {
                 .vehicleCode(report != null && report.getVehicle() != null ? report.getVehicle().getCode() : null)
                 .excavatorCode(trip != null && trip.getExcavator() != null ? trip.getExcavator().getCode() : null)
                 .excavationAreaName(nameOfArea(trip))
-                .loadingPointName(trip != null && trip.getLoadingPoint() != null ? trip.getLoadingPoint().getName() : null)
-                .unloadingPointName(trip != null && trip.getUnloadingPoint() != null ? trip.getUnloadingPoint().getName() : null)
-                .cargoTypeName(trip != null && trip.getCargoType() != null ? trip.getCargoType().getName() : null)
+                .loadingPointName(trip != null && trip.getLoadingPoint() != null ? co(trip.getLoadingPoint().getCode(), trip.getLoadingPoint().getName()) : null)
+                .unloadingPointName(trip != null && trip.getUnloadingPoint() != null ? co(trip.getUnloadingPoint().getCode(), trip.getUnloadingPoint().getName()) : null)
+                .cargoTypeName(trip != null && trip.getCargoType() != null ? co(trip.getCargoType().getCode(), trip.getCargoType().getName()) : null)
                 // Nhóm chủng loại hàng theo CHỦNG LOẠI HÀNG của chuyến (nhóm gán trong danh mục Chủng loại hàng),
                 // không theo ô nhóm hàng nhập riêng trên chuyến.
                 .cargoGroupName(trip != null && trip.getCargoType() != null && trip.getCargoType().getCargoGroup() != null
-                        ? trip.getCargoType().getCargoGroup().getName() : null)
+                        ? co(trip.getCargoType().getCargoGroup().getCode(), trip.getCargoType().getCargoGroup().getName()) : null)
                 .tripCount(trip != null ? trip.getTripCount() : null)
                 .routeDistanceKm(trip != null && trip.getTotalRouteDistanceKm() != null
                         ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : null)
@@ -393,7 +393,7 @@ public class ProductionReportService {
     private static String seamGroupOf(TransportReportTrip trip) {
         SeamGroup g = trip != null && trip.getLoadingPoint() != null ? trip.getLoadingPoint().getSeamGroup() : null;
         if (g == null) return null;
-        return g.getName() != null && !g.getName().isBlank() ? g.getName() : g.getCode();
+        return co(g.getCode(), g.getName()); // 2026-12-22: hiện MÃ
     }
 
     /** Mức tải hiển thị như Báo chuyến / file Excel: Đủ tải, Roda, 2/3T, hoặc giá trị x/y tự nhập. */
@@ -407,13 +407,21 @@ public class ProductionReportService {
         };
     }
 
+    /**
+     * Bảng Thống kê sản lượng hiển thị theo MÃ, không theo tên (2026-12-22, chủ dự án: "tất cả dữ liệu trong các bảng là hiển thị theo mã nhé,
+     * không hiển thị theo tên"); danh mục chưa có mã thì lùi về tên.
+     */
+    static String co(String code, String name) {
+        return code != null && !code.isBlank() ? code.strip() : emptyToNull(name);
+    }
+
     private static String emptyToNull(String s) {
         return s == null || s.isBlank() ? null : s;
     }
 
     private static String nameOfArea(TransportReportTrip trip) {
         ExcavationArea area = trip != null ? trip.getExcavationArea() : null;
-        return area != null ? area.getName() : null;
+        return area != null ? co(area.getCode(), area.getName()) : null;
     }
 
     private static BigDecimal sum(List<ProductionResult> rows, Function<ProductionResult, BigDecimal> f) {

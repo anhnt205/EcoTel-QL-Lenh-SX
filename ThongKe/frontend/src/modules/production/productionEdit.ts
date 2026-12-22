@@ -82,15 +82,15 @@ export function parseEdit(colKey: string, spec: EditSpec, textRaw: string, lk: E
     }
     case "cargoType": {
       const c = cat(lk.cargoTypes, text, "Chủng loại hàng");
-      return { body: { cargoTypeId: Number(c.id) }, patch: { cargoTypeName: c.name ?? text } };
+      return { body: { cargoTypeId: Number(c.id) }, patch: { cargoTypeName: c.code ?? c.name ?? text } };
     }
     case "receivingPoint": {
       const c = cat(lk.receivingPoints, text, "Nơi nhận tải");
-      return { body: { receivingPointId: Number(c.id) }, patch: { loadingPointName: c.name ?? text } };
+      return { body: { receivingPointId: Number(c.id) }, patch: { loadingPointName: c.code ?? c.name ?? text } };
     }
     case "unloadingPoint": {
       const c = cat(lk.unloadingPoints, text, "Nơi dỡ tải");
-      return { body: { unloadingPointId: Number(c.id) }, patch: { unloadingPointName: c.name ?? text } };
+      return { body: { unloadingPointId: Number(c.id) }, patch: { unloadingPointName: c.code ?? c.name ?? text } };
     }
     case "loadLevel": {
       const n = norm(text);
@@ -120,13 +120,13 @@ export function parseEdit(colKey: string, spec: EditSpec, textRaw: string, lk: E
 /** Danh sách gợi ý (datalist) cho kiểu nhập tra danh mục. */
 export function suggestionsFor(kind: EditKind, lk: EditLookups): string[] {
   const codes = (l: any[]) => l.map((d) => String(d.code ?? d.vehicleNumber ?? d.name ?? "")).filter(Boolean);
-  const names = (l: any[]) => l.map((d) => String(d.name ?? d.code ?? "")).filter(Boolean);
   switch (kind) {
     case "vehicle": return codes(lk.vehicles);
     case "excavator": return codes(lk.excavators);
-    case "cargoType": return names(lk.cargoTypes);
-    case "receivingPoint": return names(lk.receivingPoints);
-    case "unloadingPoint": return names(lk.unloadingPoints);
+    // 2026-12-22: bảng hiện theo MÃ (chủ dự án) — gợi ý cũng theo mã; nhập tên vẫn nhận (findByCode khớp cả tên)
+    case "cargoType": return codes(lk.cargoTypes);
+    case "receivingPoint": return codes(lk.receivingPoints);
+    case "unloadingPoint": return codes(lk.unloadingPoints);
     case "loadLevel": return ["Đủ tải", "Roda"];
     default: return [];
   }
