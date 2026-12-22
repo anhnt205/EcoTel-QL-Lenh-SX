@@ -127,11 +127,11 @@ class TripBaseCalculatorDaXitNetTest {
     }
 
     @Test
-    @DisplayName("Trước 01/12/2026 (tháng 11 user đã tự nhập xong) → không trừ, số đã chốt không đổi")
-    void beforeEffectiveDateUnchanged() {
+    @DisplayName("Tháng 11 (trước 01/12) cũng trừ đá — 2026-12-22 chủ dự án: \"tính lại công thức chỗ này … công thức như nhau\"")
+    void novemberAlsoNetOfRock() {
         TransportReport r = report(LocalDate.of(2026, 11, 20), 10, "-10", true);
         TripBaseResult coal = calculator().calculate(r.getTrips().get(0));
-        assertThat(coal.getTotalTon()).isEqualByComparingTo("600");
-        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("0");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("580");
+        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("20");
     }
 }

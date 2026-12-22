@@ -40,6 +40,16 @@ public class DaXitBackfill {
         try {
             int n = backfill(LocalDate.now().plusDays(1));
             if (n > 0) log.info("Sinh bù dòng DaXit.NK: {} dòng", n);
+            // Tấn NKSXLĐ trừ đá DaXit.NK áp mọi tháng (2026-12-22): ngày còn kết quả chưa trừ đá thì tính lại
+            Set<LocalDate> stale = new TreeSet<>();
+            for (Object d : tripRepository.findDatesWithCoalNotNetOfRock()) {
+                if (d instanceof LocalDate ld) stale.add(ld);
+                else if (d instanceof java.sql.Date sd) stale.add(sd.toLocalDate());
+            }
+            if (!stale.isEmpty()) {
+                log.info("Tính lại {} ngày có tấn NKSXLĐ chưa trừ đá DaXit.NK", stale.size());
+                eventPublisher.publishApproved(stale);
+            }
         } catch (Exception e) {
             log.error("Sinh bù dòng DaXit.NK thất bại", e);
         }

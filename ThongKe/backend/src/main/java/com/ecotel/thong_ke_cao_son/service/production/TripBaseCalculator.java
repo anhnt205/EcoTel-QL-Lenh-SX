@@ -178,13 +178,14 @@ public class TripBaseCalculator {
      * Đá của dòng DaXit.NK đi kèm (2026-12-22, chủ dự án: "phải trừ đi"): chuyến NKSXLĐ có dòng DaXit.NK CÙNG PHIẾU và cùng chữ ký chuyến
      * (xem {@code DaXitSplitService}) thì Đá thải (tấn) = tấn của dòng DaXit.NK đó (m³ = |Trừ vơi| × tỷ trọng DaXit — nhập số dương, theo chính công thức
      * của dòng đá), chia cho các dòng NKSXLĐ cùng chữ ký theo Số chuyến. Dòng NKSXLĐ không bị sửa — chỉ số tính ra (Tổng KLVC, Tkm,
-     * Đá thải tấn / m³) thay đổi; "Tổng KLVC TE ban đầu, chưa trừ đá" vẫn là số gộp. Chỉ từ {@code DaXitSplitService.NET_FROM}.
+     * Đá thải tấn / m³) thay đổi; "Tổng KLVC TE ban đầu, chưa trừ đá" vẫn là số gộp. Áp MỌI tháng (2026-12-22, chủ dự án chỉ dòng T10/T11: "tính lại công
+     * thức chỗ này … daxit đúng rồi, công thức như nhau" — tấn = m3 × tỷ trọng − tấn đá thải − Trừ vơi nếu Phân loại THAN, × hệ số than
+     * KCS/TKE trừ đá nếu than_sx); trước đó chỉ từ {@code DaXitSplitService.NET_FROM}.
      *
-     * @return null nếu không áp dụng (không phải NKSXLĐ, trước ngày áp dụng, hoặc không có dòng đá đi kèm) → dùng cách Đá thải cũ
+     * @return null nếu không áp dụng (không phải NKSXLĐ, hoặc không có dòng đá đi kèm) → dùng cách Đá thải cũ
      */
     private BigDecimal splitRockTon(TransportReportTrip trip, LocalDate date) {
         if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(trip)
-                || date.isBefore(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.NET_FROM)
                 || trip.getTransportReport() == null || trip.getTransportReport().getTrips() == null) {
             return null;
         }

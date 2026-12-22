@@ -139,7 +139,8 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     width: wOf("CĐBQ"),
     value: (r) => avgDistance(r.totalTkm, r.totalTon),
   },
-  // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
+  // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; dòng NKSXLĐ có DaXit.NK đi kèm = tấn của
+  // dòng DaXit.NK (2026-12-22) — Tổng KLVC (tấn) đã trừ số này; (m3) = tấn ÷ 2,625 (KC) / 2,617 (CS)
   n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
   n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),
   // Tổng km vận chuyển = Cung độ toàn tuyến × Số chuyến

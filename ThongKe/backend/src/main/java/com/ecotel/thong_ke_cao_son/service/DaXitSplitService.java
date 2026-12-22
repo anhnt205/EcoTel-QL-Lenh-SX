@@ -40,8 +40,8 @@ public class DaXitSplitService {
     public static final String DAXIT_CODE = "DaXit.NK";
     public static final String NOTE = "Đá tách tự động từ chuyến NKSXLĐ";
     /**
-     * Từ ngày này, tấn của dòng NKSXLĐ được TRỪ phần đá của dòng DaXit.NK đi kèm khi tính sản lượng. Tháng 11/2026 và trước đó user đã tự
-     * nhập xong số (dòng DaXit.NK nhập tay) nên không tính lại, tránh đổi số đã chốt.
+     * Từ ngày này phần mềm tự sinh dòng DaXit.NK cho mọi chuyến NKSXLĐ còn thiếu (tháng 11 trở về trước user đã tự nhập tay dòng đá).
+     * Việc TRỪ tấn đá khỏi tấn NKSXLĐ thì áp mọi tháng (2026-12-22) — xem TripBaseCalculator.splitRockTon.
      */
     public static final java.time.LocalDate NET_FROM = java.time.LocalDate.of(2026, 12, 1);
 

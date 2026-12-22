@@ -85,6 +85,28 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
             @Param("fromDate") LocalDate fromDate,
             @Param("toDate") LocalDate toDate);
 
+    /**
+     * Ngày có kết quả sản lượng NKSXLĐ CHƯA trừ đá (Đá thải tấn = 0) trong khi cùng phiếu có dòng DaXit.NK đi kèm (cùng khu vực / máy xúc /
+     * điểm nhận / điểm đổ / cung độ / ca xe) đã nhập Trừ vơi — kết quả tính trước khi trừ đá áp mọi tháng (2026-12-22); tính lại các ngày này.
+     */
+    @Query(value = """
+        SELECT DISTINCT r.report_date FROM production_results pr
+        JOIN transport_report_trips t ON t.id = pr.transport_trip_id
+        JOIN cargo_types c ON c.id = t.cargo_type_id
+        JOIN transport_reports r ON r.id = t.transport_report_id
+        WHERE c.code = 'NKSXLĐ' AND COALESCE(pr.waste_rock_ton, 0) = 0
+          AND EXISTS (SELECT 1 FROM transport_report_trips d JOIN cargo_types dc ON dc.id = d.cargo_type_id
+                      WHERE d.transport_report_id = t.transport_report_id AND dc.code = 'DaXit.NK'
+                        AND COALESCE(d.deduction_amount, 0) <> 0
+                        AND d.excavation_area_id IS NOT DISTINCT FROM t.excavation_area_id
+                        AND d.excavator_device_id IS NOT DISTINCT FROM t.excavator_device_id
+                        AND d.loading_point_id IS NOT DISTINCT FROM t.loading_point_id
+                        AND d.unloading_point_id IS NOT DISTINCT FROM t.unloading_point_id
+                        AND d.total_route_distance_km IS NOT DISTINCT FROM t.total_route_distance_km
+                        AND d.vehicle_shift IS NOT DISTINCT FROM t.vehicle_shift)
+        """, nativeQuery = true)
+    List<Object> findDatesWithCoalNotNetOfRock(); // java.sql.Date hoặc LocalDate tuỳ Hibernate
+
     /** Các ngày có chuyến Vận tải ĐÃ DUYỆT — dùng cho lượt tính bù sản lượng lúc khởi động (2026-11-27). */
     @Query("""
         SELECT DISTINCT t.transportReport.reportDate FROM TransportReportTrip t
