@@ -41,6 +41,9 @@ public class SangTuyenReconciliationService {
     /** Luật "ai nhập mới được sửa, admin sửa chung" (2026-12-19) — cột vtOwn; tiêm qua trường để test dựng service không đổi. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private TripOwnership tripOwnership;
+    /** Danh mục Xe / Máy — tra ĐVQL xe, ĐVQL máy theo Số xe / Máy xúc (2026-12-22); thiếu thì chỉ dùng số liệu chuyến Vận tải. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.repository.DeviceRepository deviceRepository;
 
     /** Một phía đã cộng gộp theo khoá ghép. */
     static final class Side {
@@ -128,6 +131,18 @@ public class SangTuyenReconciliationService {
         }
 
         List<Row> vtIn = new ArrayList<>(vtRows);
+        // ĐVQL xe / ĐVQL máy (2026-12-22, chủ dự án: "chỗ thông tin chung cho ĐVQL xe, ĐVQL máy hiển thị lên"): lấy từ chuyến Vận tải trong khoảng ngày,
+        // tra theo Số xe / Máy xúc — dòng chỉ có Sàng tuyển (không có Vận tải đi kèm) vẫn hiện nếu xe / máy đó có chuyến Vận tải ngày khác
+        Map<String, String> vehicleUnit = new HashMap<>();
+        Map<String, String> excavatorUnit = new HashMap<>();
+        for (Row v : vtIn) {
+            Map<String, String> c = v.cells();
+            String vu = c.getOrDefault("operatorUnit", "").trim();
+            if (!vu.isEmpty()) vehicleUnit.putIfAbsent(norm(c.getOrDefault("vehicleNo", "")), vu);
+            String eu = c.getOrDefault("equipmentUnitCode", "").trim();
+            String ex = c.getOrDefault("excavatorEquipment", "").trim();
+            if (!eu.isEmpty() && !ex.isEmpty()) excavatorUnit.putIfAbsent(norm(code(ex)), eu);
+        }
         for (Row v : vtIn) {
             Map<String, String> c = v.cells();
             String veh = c.getOrDefault("vehicleNo", "").trim();
@@ -144,6 +159,7 @@ public class SangTuyenReconciliationService {
             merge(g.vt, s, c.get("enteredBy"), v.tripId(), v.reportId());
         }
 
+        applyCatalogUnits(groups.values(), vehicleUnit, excavatorUnit);
         List<Group> ordered = new ArrayList<>(groups.values());
         ordered.sort(Comparator.<Group>comparingInt(g -> g.dayKey).reversed()
                 .thenComparingInt(g -> TripGridText.shiftKey(g.shift)).thenComparing(g -> norm(g.vehicle)));
@@ -188,22 +204,62 @@ public class SangTuyenReconciliationService {
             for (Side v : vtLeft) pairs.add(new Side[]{v, null});
             for (Side s : stLeft) pairs.add(new Side[]{null, s});
 
-            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq, meLabel, meAdmin));
+            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq, meLabel, meAdmin, vehicleUnit, excavatorUnit));
         }
         return rows;
     }
 
-    private static Row row(Group g, Side v, Side s, long seq, String meLabel, boolean meAdmin) {
+    /**
+     * ĐVQL xe / ĐVQL máy theo DANH MỤC thiết bị: đơn vị quản lý của chính xe (theo Số xe) và máy (theo Máy xúc) — đúng nguồn như màn Đối chiếu
+     * Vận tải ↔ Khai thác; ghi đè giá trị suy từ chuyến Vận tải (chỉ là bản chụp lúc nhập). Xe / máy không tra được thì giữ giá trị từ chuyến.
+     */
+    private void applyCatalogUnits(Collection<Group> groups, Map<String, String> vehicleUnit, Map<String, String> excavatorUnit) {
+        if (deviceRepository == null) return;
+        Set<String> codes = new HashSet<>();
+        for (Group g : groups) {
+            codes.add(code(g.vehicle).trim().toLowerCase(Locale.ROOT));
+            for (Side s : g.vt.values()) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
+            for (Side s : g.st.values()) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
+        }
+        codes.remove("");
+        if (codes.isEmpty()) return;
+        Map<String, String> unitOf = new HashMap<>();
+        try {
+            for (var d : deviceRepository.findWithDepartmentByLowerCodeIn(codes)) {
+                if (d.getCode() != null && d.getDepartment() != null && d.getDepartment().getCode() != null && !d.getDepartment().getCode().isBlank()) {
+                    unitOf.put(norm(d.getCode()), d.getDepartment().getCode().trim());
+                }
+            }
+        } catch (RuntimeException e) {
+            return; // không tra được danh mục → giữ số liệu từ chuyến Vận tải
+        }
+        for (Group g : groups) {
+            String u = unitOf.get(norm(code(g.vehicle)));
+            if (u != null) vehicleUnit.put(norm(g.vehicle), u);
+            for (Side s : g.vt.values()) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
+            for (Side s : g.st.values()) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
+        }
+    }
+
+    private static Row row(Group g, Side v, Side s, long seq, String meLabel, boolean meAdmin,
+                           Map<String, String> vehicleUnit, Map<String, String> excavatorUnit) {
         Map<String, String> c = new LinkedHashMap<>();
         c.put("year", g.year);
         c.put("month", g.month);
         c.put("day", g.day);
         c.put("shift", g.shift);
         c.put("vehicleNo", g.vehicle);
+        c.put("vehicleUnit", vehicleUnit.getOrDefault(norm(g.vehicle), ""));
         Set<String> excavators = new LinkedHashSet<>();
         if (v != null) excavators.addAll(v.exc);
         if (s != null) excavators.addAll(s.exc);
         c.put("excavator", String.join(", ", excavators));
+        Set<String> excUnits = new LinkedHashSet<>();
+        for (String ex : excavators) {
+            String u = excavatorUnit.get(norm(code(ex)));
+            if (u != null) excUnits.add(u);
+        }
+        c.put("excavatorUnit", String.join(", ", excUnits));
         c.put("vtCargo", v == null ? "" : v.cargo);
         c.put("vtTrips", v == null ? "" : String.valueOf(v.trips));
         c.put("vtFrom", v == null ? "" : v.from);

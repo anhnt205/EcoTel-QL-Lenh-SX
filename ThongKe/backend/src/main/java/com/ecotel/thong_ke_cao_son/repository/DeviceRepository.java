@@ -20,6 +20,10 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     /** Nạp Excel: mã gõ khác hoa/thường (s4822 ↔ S4822) vẫn nhận ra */
     /** Nạp Excel: so mã không phân biệt hoa/thường, bỏ khoảng trắng và dấu chấm cuối, coi «Ð» (U+00D0) như «Đ» (U+0110). */
+    /** Xe / máy theo MÃ (chữ thường) kèm đơn vị quản lý — Đối chiếu Vận tải ↔ Sàng tuyển (2026-12-22). */
+    @Query("select d from Device d left join fetch d.department where lower(d.code) in :codes")
+    java.util.List<Device> findWithDepartmentByLowerCodeIn(@org.springframework.data.repository.query.Param("codes") java.util.Collection<String> codes);
+
     @org.springframework.data.jpa.repository.Query(value = "select * from devices x where lower(regexp_replace(regexp_replace(replace(replace(x.code, 'Ð', 'Đ'), 'ð', 'đ'), '\\s+', '', 'g'), '\\.+$', '')) = lower(regexp_replace(regexp_replace(replace(replace(:code, 'Ð', 'Đ'), 'ð', 'đ'), '\\s+', '', 'g'), '\\.+$', ''))", nativeQuery = true)
     java.util.List<Device> findAllByCodeIgnoreCase(@org.springframework.data.repository.query.Param("code") String code);
 

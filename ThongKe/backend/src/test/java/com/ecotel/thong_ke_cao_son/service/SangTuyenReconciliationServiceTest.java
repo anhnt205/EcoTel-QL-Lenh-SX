@@ -83,6 +83,59 @@ class SangTuyenReconciliationServiceTest {
         assertEquals("1", runAs(user("AD01", "Quản trị", com.ecotel.thong_ke_cao_son.enums.Role.ADMIN), vtRows, stRows).get(0).cells().get("vtOwn"));
     }
 
+    /** 2026-12-22: Thông tin chung có ĐVQL xe / ĐVQL máy (lấy từ chuyến Vận tải; dòng chỉ có Sàng tuyển tra theo xe / máy). */
+    @Test
+    void commonInfoCarriesManagingUnitsOfVehicleAndExcavator() {
+        Row v = vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9");
+        v.cells().put("operatorUnit", "PXVT1");
+        v.cells().put("equipmentUnitCode", "PXKT2");
+        Row other = vt(2, "507", "ĐĐLT.VIA", 2, "BN1", "Bãi +10", "P9");
+        other.cells().put("day", "16"); // cùng xe + máy nhưng ngày khác — Sàng tuyển ngày 17 vẫn tra được
+        List<Row> rows = run(List.of(v, other), List.of(st(10, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9", "Nhập chuyển tải"),
+                st(11, "888", "Cám", 1, "BN1", "Bãi +10", "P9", "Nhập chuyển tải")));
+        Map<String, String> matched = rows.stream().filter(r -> "507".equals(r.cells().get("vehicleNo"))).findFirst().orElseThrow().cells();
+        assertEquals("PXVT1", matched.get("vehicleUnit"));
+        assertEquals("PXKT2", matched.get("excavatorUnit"));
+        Map<String, String> stOnly = rows.stream().filter(r -> "888".equals(r.cells().get("vehicleNo"))).findFirst().orElseThrow().cells();
+        assertEquals("", stOnly.get("vehicleUnit")); // xe 888 chưa có chuyến Vận tải nào để tra
+        assertEquals("PXKT2", stOnly.get("excavatorUnit")); // máy P9 tra được từ chuyến Vận tải của xe 507
+    }
+
+    /** ĐVQL theo DANH MỤC thiết bị (theo Số xe / Máy xúc) thắng giá trị chụp trong chuyến Vận tải; xe không có trong danh mục giữ giá trị từ chuyến. */
+    @Test
+    void catalogUnitsOverrideTripSnapshot() throws Exception {
+        Row v = vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9");
+        v.cells().put("operatorUnit", "CU");
+        v.cells().put("equipmentUnitCode", "CU-MAY");
+        Row v2 = vt(2, "512", "ĐĐLT.VIA", 1, "BN1", "Bãi +10", "P9");
+        v2.cells().put("operatorUnit", "PX-TRONG-CHUYEN");
+        TripGridService grid = Mockito.mock(TripGridService.class);
+        DeptEntryGridRepository repo = Mockito.mock(DeptEntryGridRepository.class);
+        com.ecotel.thong_ke_cao_son.repository.DeviceRepository devices = Mockito.mock(com.ecotel.thong_ke_cao_son.repository.DeviceRepository.class);
+        Mockito.when(grid.transportRows(Mockito.any())).thenReturn(List.of(v, v2));
+        Mockito.when(repo.compareRows(Mockito.eq(DeptEntryKind.SANG_TUYEN), Mockito.any(), Mockito.any(), Mockito.anyInt())).thenReturn(List.of(
+                st(10, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9", "Nhập chuyển tải")));
+        Mockito.when(devices.findWithDepartmentByLowerCodeIn(Mockito.anyCollection())).thenReturn(List.of(
+                device("507", "PXVT-MOI"), device("P9", "PXKT-MOI")));
+        SangTuyenReconciliationService svc = new SangTuyenReconciliationService(grid, repo);
+        java.lang.reflect.Field f = SangTuyenReconciliationService.class.getDeclaredField("deviceRepository");
+        f.setAccessible(true);
+        f.set(svc, devices);
+        List<Row> rows = svc.build(new Request(D, D, null, null, null, null, null, null, null, null, null, null, null, null));
+        Map<String, String> c507 = rows.stream().filter(r -> "507".equals(r.cells().get("vehicleNo"))).findFirst().orElseThrow().cells();
+        assertEquals("PXVT-MOI", c507.get("vehicleUnit"));
+        assertEquals("PXKT-MOI", c507.get("excavatorUnit"));
+    }
+
+    private static com.ecotel.thong_ke_cao_son.model.Device device(String code, String deptCode) {
+        com.ecotel.thong_ke_cao_son.model.Device d = new com.ecotel.thong_ke_cao_son.model.Device();
+        d.setCode(code);
+        com.ecotel.thong_ke_cao_son.model.Department dep = new com.ecotel.thong_ke_cao_son.model.Department();
+        dep.setCode(deptCode);
+        d.setDepartment(dep);
+        return d;
+    }
+
     @Test
     void matchedWhenAllFieldsEqual_tripsAreSummedPerKey() {
         // 2 dòng Vận tải cùng khoá (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến

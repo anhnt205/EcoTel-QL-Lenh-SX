@@ -144,6 +144,8 @@ public final class TripGridText {
         c.put("operatorName", or(r.getEmployeeFullName()));
         c.put("operatorUnit", or(r.getVehicleDepartmentCode(), r.getVehicleDepartmentName()));
         c.put("equipmentUnit", or(t.getExcavatorDepartmentName()));
+        // mã đơn vị quản lý máy xúc (chưa có mã thì tên) — cho Đối chiếu Vận tải ↔ Sàng tuyển (2026-12-22); ô `equipmentUnit` giữ nguyên để Nhập liệu không đổi
+        c.put("equipmentUnitCode", or(t.getExcavatorDepartmentCode(), t.getExcavatorDepartmentName()));
         c.put("pickupBenchGroup", str(t.getReceivingFloorGroup()));
         c.put("vehicleType", or(r.getVehicleTypeName(), r.getVehicleMaterialName()));
         c.put("seamGroup", or(t.getSeamGroupName()));
