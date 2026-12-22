@@ -117,6 +117,7 @@ public class ReportPeriodService {
     private void deleteWithDerivedData(ReportPeriod entity) {
         Long id = entity.getId();
         resultRepository.deleteByPeriod(id);
+        com.ecotel.thong_ke_cao_son.service.production.ProductionRowsCache.bump();
         if (coefficientRepository != null) coefficientRepository.deleteByPeriod(id);
         auditRepository.deleteByReportPeriodId(id);
         repository.delete(entity);

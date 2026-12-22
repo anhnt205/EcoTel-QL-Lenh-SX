@@ -306,6 +306,7 @@ public class ProductionCalculationService {
             resultRepository.deleteByProductionDateBetween(scope.from(), scope.to());
             coefficientRepository.deleteByCalcMonth(scope.calcMonth());
         }
+        ProductionRowsCache.bump();
 
         // Tên gọi "warnings" giữ nguyên vì đã lan khắp FuelCalculator và các
         // hàm dưới đây, nhưng NGỮ NGHĨA đã đổi (2026-09-07, sau Quality Gate
@@ -401,6 +402,7 @@ public class ProductionCalculationService {
 
         coefficientRepository.saveAll(apTdia.values());
         resultRepository.saveAll(results);
+        ProductionRowsCache.bump();
 
         // Tính THÀNH CÔNG -> báo cáo đang hiển thị không còn lỗi thời nữa,
         // dù trước đó có bị đánh dấu stale vì lần TỰ ĐỘNG tính lại nào đó

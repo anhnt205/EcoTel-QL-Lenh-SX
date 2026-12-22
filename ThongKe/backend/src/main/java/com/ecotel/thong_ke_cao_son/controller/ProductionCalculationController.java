@@ -35,6 +35,7 @@ public class ProductionCalculationController {
     private final com.ecotel.thong_ke_cao_son.service.production.ProductionAutoRecalculateListener recalculateListener;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
     private final com.ecotel.thong_ke_cao_son.service.production.DashboardCache dashboardCache;
+    private final com.ecotel.thong_ke_cao_son.service.production.ProductionRowsCache rowsCache;
     private final com.ecotel.thong_ke_cao_son.service.production.DispatchBoardService dispatchBoardService;
     private final com.ecotel.thong_ke_cao_son.service.ReconciliationService reconciliationService;
 
@@ -105,10 +106,19 @@ public class ProductionCalculationController {
 
     /** Dòng thống kê theo khoảng NGÀY sản xuất (không theo kỳ) — bảng xem Báo cáo thống kê. */
     @GetMapping("/results/by-date")
-    public ApiResponse<List<ProductionReportRowResponse>> resultsByDate(
+    public org.springframework.http.ResponseEntity<byte[]> resultsByDate(
             @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fromDate,
-            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate) {
-        return ApiResponse.success(reportService.getRowsByDate(fromDate, toDate));
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate toDate,
+            @RequestHeader(value = "Accept-Encoding", required = false) String acceptEncoding) {
+        // 2026-12-22: khoảng ngày được dựng MỘT lần, JSON đã nén gzip và dùng chung giữa các lượt/người dùng (ProductionRowsCache)
+        com.ecotel.thong_ke_cao_son.service.DateRangeGuard.requireOrdered(fromDate, toDate);
+        byte[] gz = rowsCache.gzipped(fromDate, toDate);
+        boolean canGzip = acceptEncoding != null && acceptEncoding.toLowerCase(java.util.Locale.ROOT).contains("gzip");
+        org.springframework.http.ResponseEntity.BodyBuilder ok = org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .header(org.springframework.http.HttpHeaders.VARY, org.springframework.http.HttpHeaders.ACCEPT_ENCODING);
+        if (canGzip) return ok.header(org.springframework.http.HttpHeaders.CONTENT_ENCODING, "gzip").body(gz);
+        return ok.body(com.ecotel.thong_ke_cao_son.service.production.ProductionRowsCache.gunzip(gz));
     }
 
     /**

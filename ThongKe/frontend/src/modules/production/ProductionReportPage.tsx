@@ -1,6 +1,7 @@
 import RowsPerPage, { PageArrows } from "@/components/table/RowsPerPage";
 import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import dayjs from "dayjs";
 import {
   useReactTable,
   getCoreRowModel,
@@ -89,10 +90,12 @@ const saveGrouping = (g: GroupingState) => {
  */
 export default function ProductionReportPage() {
   // 2026-12-01 (chủ dự án: "bộ lọc để hiện tất cả, không fix lọc thời gian theo tháng hiện tại"): mặc định TẤT CẢ.
-  // 2026-12-05 ("Thêm chọn thời gian từ ngày đến ngày ở cạnh tải excel"): ô Từ ngày / Đến ngày (bỏ trống = tất cả) lọc
-  // bảng ở trình duyệt; vẫn tải MỘT lần toàn bộ (chung bộ nhớ đệm với Dashboard).
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
+  // 2026-12-05 ("Thêm chọn thời gian từ ngày đến ngày ở cạnh tải excel"): ô Từ ngày / Đến ngày (bỏ trống = tất cả).
+  // 2026-12-22 ("mở các màn thống kê sản lượng đơ quá"; đo: tải TOÀN BỘ lịch sử = 41.000 dòng, 104 MB, ~5 giây rồi trình duyệt lọc/nhóm hết
+  // 41.000 dòng): MẶC ĐỊNH 7 ngày gần nhất và máy chủ chỉ trả đúng khoảng ngày đang chọn. Nút "Tất cả" (hoặc xoá cả hai ô ngày) vẫn là
+  // tất cả thời gian như quyết định cũ — chỉ chậm khi chủ động chọn.
+  const [fromDate, setFromDate] = useState(() => dayjs().subtract(6, "day").format("YYYY-MM-DD"));
+  const [toDate, setToDate] = useState(() => dayjs().format("YYYY-MM-DD"));
   const startDate = fromDate || ALL_TIME_FROM;
   const endDate = toDate || ALL_TIME_TO;
   // trạng thái tự tính (máy chủ tự tính khi duyệt / sửa danh mục) — có lượt tính mới thì bảng tự tải lại
@@ -110,9 +113,16 @@ export default function ProductionReportPage() {
     saveGrouping(g);
   };
 
-  const { data: allRows = [], isLoading } = useQuery({
-    queryKey: [PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO],
-    queryFn: () => productionService.rowsByDate(ALL_TIME_FROM, ALL_TIME_TO),
+  const rowsKey = [PRODUCTION_ROWS_KEY, startDate, endDate];
+  const { data: allRows = [], isLoading, isFetching } = useQuery({
+    queryKey: rowsKey,
+    queryFn: () => productionService.rowsByDate(startDate, endDate),
+    // đổi khoảng ngày: giữ bảng cũ tới khi có số mới (không nháy trắng); không tải lại mỗi lần quay lại cửa sổ (khối dữ liệu lớn);
+    // bỏ so sánh sâu cấu trúc của react-query (O(số dòng × 108 trường) mỗi lần tải lại, vô ích vì tính lại sản lượng là đổi hết)
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    structuralSharing: false,
   });
   // 2 tab Trước / Sau trừ đá (2026-12-22) — nhớ tab đang xem theo máy; mặc định Sau trừ đá (số như trước nay)
   const [rockView, setRockViewState] = useState<RockView>(() => (localStorage.getItem(ROCK_VIEW_KEY) === "before" ? "before" : "after"));
@@ -120,19 +130,8 @@ export default function ProductionReportPage() {
     setRockViewState(v);
     localStorage.setItem(ROCK_VIEW_KEY, v);
   };
-  const rows = useMemo(
-    () =>
-      rowsForRockView(
-        fromDate || toDate
-          ? allRows.filter((r) => {
-              const d = (r.productionDate ?? "").slice(0, 10);
-              return !!d && (!fromDate || d >= fromDate) && (!toDate || d <= toDate);
-            })
-          : allRows,
-        rockView,
-      ),
-    [allRows, fromDate, toDate, rockView],
-  );
+  // khoảng ngày do MÁY CHỦ lọc (không còn lọc ở trình duyệt)
+  const rows = useMemo(() => rowsForRockView(allRows, rockView), [allRows, rockView]);
 
   // Hiển thị bảng do người dùng chọn (độ rộng cột, chiều cao hàng), lưu theo từng bảng — như các bảng khác
   const layout = useTanstackLayout("production-report");
@@ -208,7 +207,7 @@ export default function ProductionReportPage() {
         ok++;
         drafts.clear(row.id);
         // vá ngay dòng đang xem; máy chủ tính lại sau ít giây rồi bảng tự tải lại
-        qc.setQueryData<ProductionReportRow[]>([PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO], (old) =>
+        qc.setQueryData<ProductionReportRow[]>(rowsKey, (old) =>
           old?.map((r) => (r.id === row.id ? ({ ...r, ...patch } as ProductionReportRow) : r)),
         );
       } catch (e) {
@@ -349,6 +348,31 @@ export default function ProductionReportPage() {
           <div className="w-36">
             <DatePickerString value={toDate} onChange={setToDate} placeholder="Thời gian kết thúc" allowClear />
           </div>
+          {/* chọn nhanh khoảng ngày — "Tất cả" = bỏ trống cả hai ô (tải toàn bộ lịch sử, chậm hơn) */}
+          {[
+            { label: "7 ngày", from: () => dayjs().subtract(6, "day").format("YYYY-MM-DD"), to: () => dayjs().format("YYYY-MM-DD") },
+            { label: "Tháng này", from: () => dayjs().startOf("month").format("YYYY-MM-DD"), to: () => dayjs().format("YYYY-MM-DD") },
+            { label: "Tất cả", from: () => "", to: () => "" },
+          ].map((p) => {
+            const active = fromDate === p.from() && toDate === p.to();
+            return (
+              <Button
+                key={p.label}
+                type="button"
+                size="sm"
+                variant={active ? "default" : "outline"}
+                className="h-9 px-2.5 text-xs font-semibold"
+                title={p.label === "Tất cả" ? "Toàn bộ lịch sử — nhiều dòng nên tải và thao tác chậm hơn" : undefined}
+                onClick={() => {
+                  setFromDate(p.from());
+                  setToDate(p.to());
+                }}
+              >
+                {p.label}
+              </Button>
+            );
+          })}
+          {isFetching && !isLoading && <span className="text-xs text-gray-500">Đang tải…</span>}
           <RecalcIconButton from={fromDate} to={toDate} />
           {canEdit && !editMode && (
             <Button
