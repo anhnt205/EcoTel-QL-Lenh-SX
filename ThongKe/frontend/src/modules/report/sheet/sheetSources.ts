@@ -498,18 +498,19 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
     ],
   }),
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
+  // 2026-12-22 (chủ dự án: "copy biểu PA sang biểu Báo cáo khai thác"): cùng mẫu + cùng nguồn số với PA (Đất CN = chủng loại hàng có chữ CN)
   "KSX-BC-KHAI-THAC": () => ({
     dayCol: 1,
     global: NO_GLOBAL,
     items: [
       ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`kt-datsx-${i + 1}`, 2 + i, "totalM3", { products: ["Dat_SX"], excavatorUnits: [u] })),
-      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`kt-datcn-${i + 1}`, 7 + i, "totalM3", { products: ["Dat_CN"], cargoSuffix: "CN", excavatorUnits: [u] })),
+      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`kt-datcn-${i + 1}`, 7 + i, "totalM3", { products: ["Dat_CN"], cargoContains: "CN", excavatorUnits: [u] })),
       ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`kt-than-${i + 1}`, 26 + i, "totalTon", { products: ["Than_SX"], excavatorUnits: [u] })),
     ],
   }),
 };
 /** Đổi hậu tố khi mẫu của báo cáo đổi hẳn bố cục: nguồn số cũ đã nhớ trên máy (theo cột của mẫu cũ) không còn dùng (PA đổi mẫu 2026-12-22). */
-const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v2" };
+const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v2", "KSX-BC-KHAI-THAC": ".v2" };
 export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}`;
 export const defaultSourcesFor = (code: string): SourcesConfig => {
   const d = DEFAULT_SOURCES[code];

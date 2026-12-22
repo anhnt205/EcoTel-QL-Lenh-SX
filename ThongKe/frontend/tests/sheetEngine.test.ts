@@ -81,6 +81,6 @@ describe("sheet BC KHAI THÁC dựng từ mẫu", () => {
     expect(ws.getCell("B13").value).toBe(100);
     expect(ws.getCell("A1").value).toBe("TẬP ĐOÀN CÔNG NGHIỆP");
     expect(String(ws.getCell("A5").value)).toContain("CÔNG TY");
-    expect(String(ws.getCell("M5").value)).toContain("THÁNG 12 NĂM 2026");
+    expect(String(ws.getCell("A8").value)).toContain("THÁNG 12 NĂM 2026"); // 2026-12-22: BC khai thác = bản chép PA, THÁNG x NĂM y ở dòng 4 (A4 + 4)
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanSources, defaultSourcesFor, EMPTY_SOURCES, NO_FILTERS, resolveCargoContains, fixColumns, hasFixedColumns } from "../src/modules/report/sheet/sheetSources";
 
 describe("nguồn số liệu khai sẵn theo mẫu", () => {
-  it("báo cáo Khai thác: 9 cột (đất SX, đất CN đuôi CN, than SX) × 3 đơn vị, bỏ trống cột tự nhập", () => {
+  it("báo cáo Khai thác (bản chép PA 2026-12-22): 9 cột (đất SX, đất CN có chữ CN, than SX) × 3 đơn vị, bỏ trống cột tự nhập", () => {
     const c = defaultSourcesFor("KSX-BC-KHAI-THAC");
     expect(c.items).toHaveLength(9);
     const cols = c.items.map((s) => s.col);
@@ -10,7 +10,7 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(cols).not.toContain(10); // KT3-cn-PCMB gõ tay
     expect(cols).not.toContain(12); // ĐCN-H6-CKCĐ gõ tay
     const cn = c.items.find((s) => s.col === 7)!;
-    expect(cn.filters).toMatchObject({ products: ["Dat_CN"], cargoSuffix: "CN", excavatorUnits: ["CTKT1"] });
+    expect(cn.filters).toMatchObject({ products: ["Dat_CN"], cargoContains: "CN", excavatorUnits: ["CTKT1"] });
   });
 
   it("vận chuyển nội bộ: PXVT hiện trong file: 8 cột (đất SX / đất CN / than SX / than CN × m3|tấn, Tkm), PXVT3 chỉ đất (than ẩn trong file), PXVT7 ẩn cả khối; không đụng cột cung độ|tấn, Tkm), không đụng cột cung độ", () => {

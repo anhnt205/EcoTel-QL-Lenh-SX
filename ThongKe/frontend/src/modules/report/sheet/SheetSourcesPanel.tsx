@@ -78,9 +78,9 @@ export default function SheetSourcesPanel({
   const select = "h-8 rounded border bg-white px-2 text-sm";
 
   const defs: FilterDef[] = [
-    { id: "products", label: "Sản phẩm nghiệm thu (SPNT)", kind: "list", options: strOpts(options.products, "(chưa có)"), get: (f) => f.products, set: (v) => ({ products: v as string[] }) },
+    { id: "products", label: "SPNT", kind: "list", options: strOpts(options.products, "(chưa có)"), get: (f) => f.products, set: (v) => ({ products: v as string[] }) },
     { id: "classes", label: "Phân loại (Đất / Than)", kind: "list", options: [{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }], get: (f) => f.classes, set: (v) => ({ classes: v as string[] }) },
-    { id: "excavatorUnits", label: "Đơn vị (máy xúc)", kind: "list", options: strOpts(options.excavatorUnits ?? [], "(chưa có)"), get: (f) => f.excavatorUnits, set: (v) => ({ excavatorUnits: v as string[] }) },
+    { id: "excavatorUnits", label: "Đơn vị", kind: "list", options: strOpts(options.excavatorUnits ?? [], "(chưa có)"), get: (f) => f.excavatorUnits, set: (v) => ({ excavatorUnits: v as string[] }) },
     { id: "excavators", label: "Máy xúc", kind: "list", options: strOpts(options.excavators, "(chưa có)"), get: (f) => f.excavators, set: (v) => ({ excavators: v as string[] }) },
     { id: "units", label: "PXVT (xe vận tải)", kind: "list", options: strOpts(options.units, "(chưa có PXVT)"), get: (f) => f.units, set: (v) => ({ units: v as string[] }) },
     { id: "loadingIds", label: "Nơi nhận tải (vỉa/kho)", kind: "list", options: idOpts(ids?.loadingPoints), get: (f) => f.loadingIds, set: (v) => ({ loadingIds: v as number[] }) },
@@ -144,6 +144,8 @@ export default function SheetSourcesPanel({
                   </button>
                 </div>
                 )}
+                {/* cố định cột (2026-12-22): mỗi thẻ chỉ còn Tên cột / Số liệu / các dòng lọc (SPNT, Đơn vị…) — không dòng Cột, không thêm / bỏ lọc */}
+                {!fixed && (
                 <div className={ROW}>
                   <span className={LABEL}>Cột</span>
                   {fixed ? (
@@ -156,6 +158,7 @@ export default function SheetSourcesPanel({
                     </select>
                   )}
                 </div>
+                )}
                 <div className={ROW}>
                   <span className={LABEL}>Tên cột</span>
                   <span className="min-w-0 flex-1 font-semibold text-slate-800" data-testid="source-col-name">{headerLabel(model, s.col) || "(không có tiêu đề)"}</span>
@@ -168,8 +171,8 @@ export default function SheetSourcesPanel({
                     ))}
                   </select>
                 </div>
-                <div className="pt-1 text-xs font-semibold text-slate-700">Lọc dữ liệu</div>
-                {shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
+                {!fixed && <div className="pt-1 text-xs font-semibold text-slate-700">Lọc dữ liệu</div>}
+                {!fixed && shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
                 {shown.map((d) => (
                   <div key={d.id} className={ROW} data-testid="source-filter">
                     <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
@@ -185,6 +188,7 @@ export default function SheetSourcesPanel({
                     ) : (
                       <input className="h-7 w-24 rounded border bg-white px-2 text-xs" value={d.get(s.filters)} placeholder={d.placeholder} title={d.hint} onChange={(e) => setFilter(s.id, d.set(e.target.value))} />
                     )}
+                    {!fixed && (
                     <button
                       type="button"
                       title="Bỏ bộ lọc này"
@@ -196,9 +200,10 @@ export default function SheetSourcesPanel({
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
+                    )}
                   </div>
                 ))}
-                {rest.length > 0 && (
+                {!fixed && rest.length > 0 && (
                   <AddPicker label="Thêm dữ liệu" searchHint="Tìm trường…" options={rest.map((d) => ({ id: d.id, label: d.label }))} onAdd={(picked) => setAdded((a) => ({ ...a, [s.id]: [...new Set([...(a[s.id] ?? []), ...picked])] }))} />
                 )}
               </section>

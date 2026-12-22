@@ -21,7 +21,7 @@ describe("đầu trang chuẩn báo cáo động cho 4 tờ ĐKSX (2026-12-22)",
   it("ẩn các dòng đầu trang cũ phía trên khung bảng (không xoá dòng)", () => {
     expect(hideOldHead(PA).hiddenRows).toEqual([1, 2, 3, 4]);
     expect(hideOldHead(bun as unknown as SheetModel).hiddenRows).toEqual([1]);
-    expect(hideOldHead(kt as unknown as SheetModel).hiddenRows).toEqual([1, 2]);
+    expect(hideOldHead(kt as unknown as SheetModel).hiddenRows).toEqual([1, 2, 3, 4]); // BC khai thác = bản chép PA (2026-12-22)
     expect(hideOldHead(PA).rows).toBe(PA.rows);
   });
 
