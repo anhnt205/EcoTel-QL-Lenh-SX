@@ -21,6 +21,8 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? "" : v.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 2 }));
 const fmtInt = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? "" : v.toLocaleString("vi-VN"));
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+/** khoá cột giờ "Đơn vị khác" của bảng tháng → cột "Gạt PV đơn vị khác" của bảng tổng hợp */
+const PV_KEY = "dvKhac";
 
 interface Line {
   machine: string;
@@ -70,12 +72,14 @@ export const CoKhiProductionView: React.FC<{ paper?: { unit: string; formCode?: 
         days: calc.filter((d) => (d.sum.caHd ?? 0) > 0).length,
         shifts: s.sum.caHd ?? 0,
         hours: s.sum.hours ?? null,
-        pv: s.sum.pv ?? null,
+        // "Gạt PV đơn vị khác" = cột giờ "Đơn vị khác" (dvKhac) của bảng tháng (2026-12-22, chủ dự án: "máy 18 là 2, d8r11 là 4, tổng là 6 …
+        // lấy theo cột Đơn vị khác ấy") — trước lấy nhầm ô "PV đơn vị khác" (một ô theo ngày cạnh Tổng giờ HĐ)
+        pv: s.sum[PV_KEY] ?? null,
         vals,
       };
     });
     const unitCols = loaded.jobs.filter((j) => j.kind === "unit");
-    const workCols = loaded.jobs.filter((j) => j.kind === "work");
+    const workCols = loaded.jobs.filter((j) => j.kind === "work" && j.key !== PV_KEY); // "Đơn vị khác" đã ở cột Gạt PV đơn vị khác
     // "Gạt duy tu…" đứng sau cột công việc đầu tiên (như mẫu: PCMB, Gạt duy tu…, Bãi thải…)
     const work: { key: string; label: string }[] = workCols.map((j) => ({ key: j.key, label: j.label }));
     work.splice(Math.min(1, work.length), 0, { key: DUY_TU_KEY, label: loaded.duyTuLabel });
