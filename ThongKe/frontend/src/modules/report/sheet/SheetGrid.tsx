@@ -116,15 +116,15 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     <div ref={frame} className="min-w-0 overflow-x-auto">
     <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
       {heading.needed && (
-        <div data-testid="sheet-heading" className="mb-2 flex items-start justify-between gap-6 text-center text-[15px] leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
+        <div data-testid="sheet-heading" className="mb-2 flex items-start justify-between gap-6 text-center text-[12pt] leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
           <div>
             <div>{ORG_LINES[0]}</div>
             <div>{ORG_LINES[1]}</div>
-            {!heading.hasCompany && <div className="font-bold underline underline-offset-2">{ORG_LINES[2]}</div>}
+            {!heading.hasCompany && <div className="text-[14pt] font-bold underline underline-offset-2">{ORG_LINES[2]}</div>}
           </div>
           <div>
-            <div className="font-bold">{NATION_LINES[0]}</div>
-            <div className="font-bold underline underline-offset-2">{NATION_LINES[1]}</div>
+            <div className="text-[16pt] font-bold">{NATION_LINES[0]}</div>
+            <div className="text-[14pt] font-bold underline underline-offset-2">{NATION_LINES[1]}</div>
             <div className="mt-1 italic">{placeLine(year)}</div>
           </div>
         </div>

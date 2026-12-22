@@ -1,5 +1,6 @@
 /** Tải xuống "Đá xúc ra khỏi bunke băng tải" đúng bố cục file mẫu: đầu trang, bảng 8 cột, cộng bằng công thức, khối ký. */
 import type * as ExcelJS from "exceljs";
+import { PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { parseDensity, type OutSheet } from "./outLogic";
 
@@ -20,7 +21,7 @@ export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: Conveyo
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {
     const c = ws.getCell(address);
     c.value = value;
-    c.font = { name: FONT, size: s.size ?? 12, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
+    c.font = { name: FONT, size: s.size ?? PT.body, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
     c.alignment = { horizontal: s.align ?? "left", vertical: "middle", wrapText: true };
     return c;
   };
@@ -29,21 +30,21 @@ export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: Conveyo
     const [a] = range.split(":");
     put(a, text, { align: "center", ...s });
     const row = ws.getRow(Number(/\d+/.exec(a)![0]));
-    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? 12) * 1.4);
+    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? PT.body) * 1.4);
   };
   const density = parseDensity(doc.density);
   const t = doc.texts;
-  block("A2:D2", t.leftTop, { size: 13 });
-  block("E2:H2", t.rightTop, { size: 13, bold: true });
-  block("A3:D3", t.leftOrg, { size: 13, bold: true, underline: true });
-  block("E3:H3", t.motto, { size: 13, bold: true, underline: true });
-  block("E4:H4", t.placeDate, { size: 13, italic: true });
-  block("A6:H6", t.title, { size: 14, bold: true });
-  block("A7:H7", t.subtitle, { size: 14, bold: true });
-  block("A8:H8", t.attach, { size: 12, italic: true, color: BLUE });
+  block("A2:D2", t.leftTop, { size: PT.company });
+  block("E2:H2", t.rightTop, { size: PT.nation, bold: true });
+  block("A3:D3", t.leftOrg, { size: PT.unit, bold: true, underline: true });
+  block("E3:H3", t.motto, { size: PT.motto, bold: true, underline: true });
+  block("E4:H4", t.placeDate, { size: PT.other, italic: true });
+  block("A6:H6", t.title, { size: PT.title, bold: true });
+  block("A7:H7", t.subtitle, { size: PT.subtitle, bold: true });
+  block("A8:H8", t.attach, { size: PT.attach, italic: true, color: BLUE });
 
-  ["NGÀY", "MÁY XÚC", "PXVT", "SỐ XE", "SỐ CHUYẾN", "M3", "THỂ TRỌNG (tấn/m3)", "KHỐI LƯỢNG\n(tấn)"].forEach((v, i) => put(`${"ABCDEFGH"[i]}${HEAD}`, v, { bold: true, align: "center" }));
-  ws.getRow(HEAD).height = 37.5;
+  ["NGÀY", "MÁY XÚC", "PXVT", "SỐ XE", "SỐ CHUYẾN", "M3", "THỂ TRỌNG (tấn/m3)", "KHỐI LƯỢNG\n(tấn)"].forEach((v, i) => put(`${"ABCDEFGH"[i]}${HEAD}`, v, { bold: true, align: "center", size: PT.colHead }));
+  ws.getRow(HEAD).height = 42; // tiêu đề cột cỡ 14, 2 dòng
 
   // ô thể trọng bình quân (D1) mà mọi dòng tham chiếu; H1 = tổng khối lượng các ngày
   put("A1", "Thể trọng bình quân đá đổ băng tải", { bold: true });
@@ -97,9 +98,9 @@ export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: Conveyo
   for (let i = 0; i < doc.signers.length; i += 2) {
     doc.signers.slice(i, i + 2).forEach((p, side) => {
       const [a, b] = side === 0 ? ["A", "D"] : ["F", "H"];
-      block(`${a}${s}:${b}${s}`, p.org, { bold: true });
-      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true });
-      block(`${a}${s + 7}:${b}${s + 7}`, p.name, { bold: true });
+      block(`${a}${s}:${b}${s}`, p.org, { bold: true, size: PT.other });
+      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true, size: PT.other });
+      block(`${a}${s + 7}:${b}${s + 7}`, p.name, { bold: true, size: PT.other });
     });
     s += 8;
   }

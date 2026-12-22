@@ -1,5 +1,6 @@
 /** Tải xuống "Các chỉ tiêu khối lượng thực hiện" đúng bố cục sheet mẫu: TT, NỘI DUNG, ĐVT, Tổng cộng, Bốc xúc (…), Vận chuyển (…), Ghi chú; cộng bằng công thức. */
 import type * as ExcelJS from "exceljs";
+import { PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { findEntry, type ChiTieuSheet } from "./chiTieuLogic";
 import { FormulaError, parseFormula, toExcel } from "./chiTieuFormula";
@@ -36,16 +37,16 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {
     const c = ws.getCell(address);
     c.value = value;
-    c.font = { name: FONT, size: s.size ?? 11, bold: s.bold, italic: s.italic };
+    c.font = { name: FONT, size: s.size ?? PT.body, bold: s.bold, italic: s.italic };
     c.alignment = { horizontal: s.align ?? "left", vertical: "middle", wrapText: s.wrap ?? true };
     return c;
   };
   const t = doc.texts;
   ws.mergeCells(`A1:${colName(lastCol)}1`);
-  put("A1", t.title, { bold: true, size: 14, align: "center" });
+  put("A1", t.title, { bold: true, size: PT.title, align: "center" });
   if (t.subtitle) {
     ws.mergeCells(`A2:${colName(lastCol)}2`);
-    put("A2", t.subtitle, { bold: true, align: "center" });
+    put("A2", t.subtitle, { bold: true, size: PT.subtitle, align: "center" });
   }
   const H = 3;
   for (const top of sheet.tops) {
@@ -53,13 +54,13 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
     if (top.kind === "group") {
       const a = colName(x), b = colName(x + top.span - 1);
       if (a !== b) ws.mergeCells(`${a}${H}:${b}${H}`);
-      put(`${a}${H}`, top.label, { bold: true, align: "center" });
+      put(`${a}${H}`, top.label, { bold: true, align: "center", size: PT.colHead });
     } else {
       ws.mergeCells(`${colName(x)}${H}:${colName(x)}${H + 1}`);
-      put(`${colName(x)}${H}`, top.label, { bold: true, align: "center" });
+      put(`${colName(x)}${H}`, top.label, { bold: true, align: "center", size: PT.colHead });
     }
   }
-  for (const c of sheet.columns) if (dataCol.has(c.key)) put(`${colName(dataCol.get(c.key)!)}${H + 1}`, c.label, { bold: true, align: "center" });
+  for (const c of sheet.columns) if (dataCol.has(c.key)) put(`${colName(dataCol.get(c.key)!)}${H + 1}`, c.label, { bold: true, align: "center", size: PT.colHead });
 
   const rowOf = new Map<string, number>();
   let r = H + 2;
@@ -75,8 +76,8 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
       if (top.kind === "tt") put(addr, l.tt, { bold, align: "center" });
       else if (top.kind === "label") put(addr, `${"  ".repeat(l.level)}${l.label}`, { bold });
       else if (top.kind === "unit") put(addr, l.unit, { align: "center" });
-      else if (top.kind === "note") put(addr, l.note, { size: 10 });
-      else if (top.kind === "text") put(addr, l.texts[top.id] ?? "", { size: 10 });
+      else if (top.kind === "note") put(addr, l.note, { size: PT.body });
+      else if (top.kind === "text") put(addr, l.texts[top.id] ?? "", { size: PT.body });
     }
     if (l.kind === "section") continue;
     const mine = colsOf(l.group);
@@ -141,7 +142,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
       const [a, b] = side === 0 ? ["A", colName(Math.min(4, lastCol))] : [colName(Math.max(first, lastCol - 3)), colName(lastCol)];
       for (const [k, text] of [[0, p.org], [1, p.title], [6, p.name]] as [number, string][]) {
         ws.mergeCells(`${a}${s + k}:${b}${s + k}`);
-        put(`${a}${s + k}`, text, { bold: true, size: 12, align: "center" });
+        put(`${a}${s + k}`, text, { bold: true, size: PT.other, align: "center" });
       }
     });
     s += 8;

@@ -3,7 +3,7 @@ import type * as ExcelJS from "exceljs";
 import { isErr } from "./sheetFormula";
 import { evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
-import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
+import { NATION_LINES, ORG_LINES, placeLine, PT } from "@/lib/paperHeading";
 
 const THIN = { style: "thin" as const };
 
@@ -80,12 +80,13 @@ function writeSheetHeading(ws: ExcelJS.Worksheet, model: SheetModel, hasCompany:
     if (R[1] > R[0]) ws.mergeCells(r, R[0], r, R[1]);
     const a = ws.getCell(r, L[0]);
     a.value = left[i] || null;
-    a.font = { name: "Times New Roman", size: 11, bold: i === 2, underline: i === 2 };
+    a.font = { name: "Times New Roman", size: i === 2 ? PT.company : PT.other, bold: i === 2, underline: i === 2 };
     a.alignment = { horizontal: "center" };
     const b = ws.getCell(r, R[0]);
     b.value = rightT[i];
-    b.font = { name: "Times New Roman", size: 11, bold: i < 2, underline: i === 1, italic: i === 2 };
+    b.font = { name: "Times New Roman", size: [PT.nation, PT.motto, PT.other][i], bold: i < 2, underline: i === 1, italic: i === 2 };
     b.alignment = { horizontal: "center" };
+    ws.getRow(r).height = Math.max(ws.getRow(r).height ?? 15, (i === 0 ? PT.nation : PT.motto) * 1.4);
   }
 }
 

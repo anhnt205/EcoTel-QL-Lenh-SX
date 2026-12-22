@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { DP_SPECS, dpParams, type DpResponse, type DpTable } from "./dpReports";
-import { writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
 
 const DP_UNIT = "Phòng Điều khiển sản xuất";
 
@@ -33,10 +33,13 @@ async function exportDp(tables: DpTable[], title: string, period: string, signer
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   const width = Math.max(...tables.map((t) => t.columns.length + 1));
   writeExcelHeading(ws, width, { unit: DP_UNIT, title, period });
+  const bodyFrom = ws.rowCount + 1;
+  const headRows: number[] = [];
   for (const t of tables) {
     ws.addRow([]);
     if (t.title) ws.addRow([t.title]).font = { bold: true, italic: true };
     const h = ws.addRow(["TT", ...t.columns]);
+    headRows.push(h.number);
     h.eachCell((c) => {
       c.font = { bold: true };
       c.border = border;
@@ -54,6 +57,7 @@ async function exportDp(tables: DpTable[], title: string, period: string, signer
   ws.addRow([]);
   ws.addRow(signers).font = { bold: true };
   for (let c = 2; c <= width; c++) ws.getColumn(c).width = 16;
+  applyBodyFonts(ws, bodyFrom, headRows);
   await saveWorkbook(wb, file);
 }
 
@@ -105,7 +109,7 @@ export default function DpPaper({ specId }: { specId: string }) {
         </Button>
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
+        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={DP_UNIT} title={spec.title} period={period} />
           {error ? (
             <div className="py-10 text-center text-red-600">{error}</div>
@@ -120,8 +124,8 @@ export default function DpPaper({ specId }: { specId: string }) {
                 <table className="w-full border-collapse">
                   <thead>
                     <tr>
-                      <th className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>
-                      {t.columns.map((c) => <th key={c} className={`${TD} bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
+                      <th className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>
+                      {t.columns.map((c) => <th key={c} className={`${TD} text-[14pt] bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
                     </tr>
                   </thead>
                   <tbody>

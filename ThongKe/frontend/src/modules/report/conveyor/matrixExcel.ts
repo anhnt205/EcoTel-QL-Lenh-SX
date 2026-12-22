@@ -1,5 +1,6 @@
 /** Tải xuống "Tổng hợp số liệu thống kê băng tải" đúng bố cục sheet mẫu: đầu trang, bảng máy xúc × chủng loại × ngày, cộng bằng công thức, khối ký. */
 import type * as ExcelJS from "exceljs";
+import { PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import type { MatrixSheet } from "./matrixLogic";
 
@@ -28,7 +29,7 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {
     const c = ws.getCell(address);
     c.value = value;
-    c.font = { name: FONT, size: s.size ?? 11, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
+    c.font = { name: FONT, size: s.size ?? PT.body, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
     c.alignment = { horizontal: s.align ?? "left", vertical: "middle", wrapText: true };
     return c;
   };
@@ -37,17 +38,17 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
     const [a] = range.split(":");
     put(a, text, { align: "center", ...s });
     const row = ws.getRow(Number(/\d+/.exec(a)![0]));
-    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? 11) * 1.4);
+    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? PT.body) * 1.4);
   };
   const rightFrom = Math.max(5, Math.floor(lastCol / 2) + 1);
   const t = doc.texts;
-  block(`A1:${col(Math.min(4, rightFrom - 1))}1`, t.leftTop, { size: 12 });
-  block(`${col(rightFrom)}1:${col(lastCol)}1`, t.rightTop, { size: 12, bold: true });
-  block(`A3:${col(Math.min(4, rightFrom - 1))}3`, t.leftOrg, { size: 12, bold: true, underline: true });
-  block(`${col(rightFrom)}2:${col(lastCol)}2`, t.motto, { size: 12, bold: true, underline: true });
-  block(`${col(rightFrom)}3:${col(lastCol)}3`, t.placeDate, { size: 12, italic: true });
-  block(`A5:${col(lastCol)}5`, t.title, { size: 14, bold: true });
-  block(`A6:${col(lastCol)}6`, t.attach, { size: 11, italic: true, color: BLUE });
+  block(`A1:${col(Math.min(4, rightFrom - 1))}1`, t.leftTop, { size: PT.company });
+  block(`${col(rightFrom)}1:${col(lastCol)}1`, t.rightTop, { size: PT.nation, bold: true });
+  block(`A3:${col(Math.min(4, rightFrom - 1))}3`, t.leftOrg, { size: PT.unit, bold: true, underline: true });
+  block(`${col(rightFrom)}2:${col(lastCol)}2`, t.motto, { size: PT.motto, bold: true, underline: true });
+  block(`${col(rightFrom)}3:${col(lastCol)}3`, t.placeDate, { size: PT.other, italic: true });
+  block(`A5:${col(lastCol)}5`, t.title, { size: PT.title, bold: true });
+  block(`A6:${col(lastCol)}6`, t.attach, { size: PT.attach, italic: true, color: BLUE });
   put(`${col(lastCol)}7`, "ĐVT: m3", { italic: true, align: "right" });
 
   const first = 3;
@@ -56,11 +57,11 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
   ws.mergeCells(`B${HEAD}:B${HEAD + 1}`);
   ws.mergeCells(`${col(first)}${HEAD}:${col(lastDay)}${HEAD}`);
   ws.mergeCells(`${col(lastCol)}${HEAD}:${col(lastCol)}${HEAD + 1}`);
-  put(`A${HEAD}`, "Máy xúc", { bold: true, align: "center" });
-  put(`B${HEAD}`, "Chủng loại hàng", { bold: true, align: "center" });
-  put(`${col(first)}${HEAD}`, "Ngày", { bold: true, align: "center" });
-  put(`${col(lastCol)}${HEAD}`, "Cộng (m3)", { bold: true, align: "center" });
-  days.forEach((d, i) => put(`${col(first + i)}${HEAD + 1}`, d, { bold: true, align: "center" }));
+  put(`A${HEAD}`, "Máy xúc", { bold: true, align: "center", size: PT.colHead });
+  put(`B${HEAD}`, "Chủng loại hàng", { bold: true, align: "center", size: PT.colHead });
+  put(`${col(first)}${HEAD}`, "Ngày", { bold: true, align: "center", size: PT.colHead });
+  put(`${col(lastCol)}${HEAD}`, "Cộng (m3)", { bold: true, align: "center", size: PT.colHead });
+  days.forEach((d, i) => put(`${col(first + i)}${HEAD + 1}`, d, { bold: true, align: "center", size: PT.colHead }));
 
   let r = HEAD + 2;
   const startData = r;
@@ -91,9 +92,9 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
   for (let i = 0; i < doc.signers.length; i += 2) {
     doc.signers.slice(i, i + 2).forEach((p, side) => {
       const [a, b] = side === 0 ? ["A", col(Math.min(5, rightFrom - 1))] : [col(Math.max(rightFrom, lastCol - 4)), col(lastCol)];
-      block(`${a}${s}:${b}${s}`, p.org, { bold: true, size: 12 });
-      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true, size: 12 });
-      block(`${a}${s + 6}:${b}${s + 6}`, p.name, { bold: true, size: 12 });
+      block(`${a}${s}:${b}${s}`, p.org, { bold: true, size: PT.other });
+      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true, size: PT.other });
+      block(`${a}${s + 6}:${b}${s + 6}`, p.name, { bold: true, size: PT.other });
     });
     s += 8;
   }

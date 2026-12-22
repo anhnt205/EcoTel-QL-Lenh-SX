@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import api from "@/config/api.config";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { buildDoiSoat, isLocked, totalOf, YELLOW_MAX_PCT, type DayRow, type DetailRow, type Level, type RecIn, type SummaryIn } from "./doiSoat";
-import { writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
 
 /**
  * Biểu 1.3 — Báo cáo đối soát số liệu 03 nguồn và xử lý sai lệch, dạng tờ báo cáo (doiSoat.ts). Đọc hai API sẵn có của màn
@@ -45,9 +45,12 @@ async function exportDoiSoat(days: DayRow[], detail: DetailRow[], period: string
   const width = 1 + Math.max(DAY_COLS.length, DETAIL_COLS.length);
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, width, { unit: UNIT, title: TITLE, period });
+  const bodyFrom = ws.rowCount + 1;
+  const headRows: number[] = [];
   const table = (caption: string, cols: string[], rows: (string | number | null)[][], fills?: (Level | null)[], total?: (string | number | null)[]) => {
     ws.addRow([caption]).font = { bold: true };
     const h = ws.addRow(["TT", ...cols]);
+    headRows.push(h.number);
     h.eachCell((c) => {
       c.font = { bold: true };
       c.border = border;
@@ -79,6 +82,7 @@ async function exportDoiSoat(days: DayRow[], detail: DetailRow[], period: string
   ws.addRow(SIGNERS.map((s) => s.toUpperCase())).font = { bold: true };
   ws.getColumn(1).width = 5;
   for (let c = 2; c <= width; c++) ws.getColumn(c).width = 13;
+  applyBodyFonts(ws, bodyFrom, headRows);
   await saveWorkbook(wb, `HD9197-1.3_doi-soat_${days[0]?.date ?? ""}_${days[days.length - 1]?.date ?? ""}.xlsx`);
 }
 
@@ -154,7 +158,7 @@ export default function DoiSoatPaper() {
         </Button>
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
+        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={UNIT} title={TITLE} period={period} />
           {error ? (
             <div className="py-10 text-center text-red-600">{error}</div>
@@ -168,8 +172,8 @@ export default function DoiSoatPaper() {
               <table className="mb-4 w-full border-collapse">
                 <thead>
                   <tr>
-                    <th className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>
-                    {DAY_COLS.map((c) => <th key={c} className={`${TD} bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
+                    <th className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>
+                    {DAY_COLS.map((c) => <th key={c} className={`${TD} text-[14pt] bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -206,8 +210,8 @@ export default function DoiSoatPaper() {
               <table className="w-full border-collapse">
                 <thead>
                   <tr>
-                    <th className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>
-                    {DETAIL_COLS.map((c) => <th key={c} className={`${TD} bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
+                    <th className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>
+                    {DETAIL_COLS.map((c) => <th key={c} className={`${TD} text-[14pt] bg-[#dbe5f1] text-center font-bold`}>{c}</th>)}
                   </tr>
                 </thead>
                 <tbody>

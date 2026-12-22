@@ -5,7 +5,7 @@ import { fmtTrips, fmtVolume, parseDensity, type OutSheet } from "./outLogic";
 
 const PAPER_WIDTH = 1040;
 const TD = "border border-black px-1.5 py-0.5";
-const TH = `${TD} font-bold text-center align-middle`;
+const TH = `${TD} text-[14pt] font-bold text-center align-middle`;
 const HL = "bg-sky-100 outline outline-2 outline-sky-400";
 
 interface Props {
@@ -45,22 +45,22 @@ export default function OutPaper({ doc, sheet, year, month, loading, onFocusFiel
 
   return (
     <div ref={frame} className="min-w-0">
-      <div data-testid="out-paper" className="mx-auto border bg-white px-8 py-10 text-[14px] text-black shadow-md" style={{ width: PAPER_WIDTH, zoom, fontFamily: "'Times New Roman', serif" }}>
-        <div className="grid grid-cols-2 gap-8 text-center text-[15px]">
+      <div data-testid="out-paper" className="mx-auto border bg-white px-8 py-10 text-[12pt] text-black shadow-md" style={{ width: PAPER_WIDTH, zoom, fontFamily: "'Times New Roman', serif" }}>
+        <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
           <div>
-            {line("f-leftTop", t.leftTop, "")}
-            {line("f-leftOrg", t.leftOrg, "font-bold underline underline-offset-4")}
+            {line("f-leftTop", t.leftTop, "text-[14pt]")}
+            {line("f-leftOrg", t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
           </div>
           <div>
-            {line("f-rightTop", t.rightTop, "font-bold")}
-            {line("f-motto", t.motto, "font-bold underline underline-offset-4")}
-            {line("f-placeDate", t.placeDate, "mt-5 italic")}
+            {line("f-rightTop", t.rightTop, "text-[16pt] font-bold")}
+            {line("f-motto", t.motto, "text-[14pt] font-bold underline underline-offset-4")}
+            {line("f-placeDate", t.placeDate, "mt-5 text-[12pt] italic")}
           </div>
         </div>
         <div className="my-4 text-center">
-          {line("f-title", t.title, "text-lg font-bold")}
-          {line("f-subtitle", t.subtitle, "text-[15px] font-bold")}
-          {line("f-attach", t.attach, "mt-1 text-[15px] italic text-blue-800")}
+          {line("f-title", t.title, "text-[16pt] font-bold")}
+          {line("f-subtitle", t.subtitle, "text-[14pt] font-bold")}
+          {line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
         </div>
 
         <table className="w-full border-collapse">
@@ -109,7 +109,7 @@ export default function OutPaper({ doc, sheet, year, month, loading, onFocusFiel
           </tbody>
         </table>
 
-        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[15px] font-bold">
+        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
           {doc.signers.map((s, i) => (
             <div key={i} className="flex flex-col">
               {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}

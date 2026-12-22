@@ -8,7 +8,7 @@ import { ValueFilter } from "../conveyor/DynamicFilterBar";
 import { usePivotFields } from "../conveyor/pivotFields";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
-import { writeExcelHeading } from "@/lib/paperHeading";
+import { applyBodyFonts, writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
 
 const TD = "border border-black px-1.5 py-0.5";
@@ -52,6 +52,8 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
   const n = 2 + table.columns.length;
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
   writeExcelHeading(ws, n, { unit, formCode, title, period });
+  const bodyFrom = ws.rowCount + 1;
+  const headRows: number[] = [];
   if (preamble) {
     const pr = ws.addRow([`* ${preamble}`]);
     ws.mergeCells(pr.number, 1, pr.number, n);
@@ -62,6 +64,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
   // tiêu đề 3 tầng: TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
+  headRows.push(start, start + 1, start + 2);
   const taken = new Set<string>();
   heads.forEach((row, ri) => {
     let c = 3;
@@ -101,6 +104,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     ws.addRow([]);
     const hr = ws.addRow(["", "Tổng hợp theo máy xúc", ...EXCAVATOR_SUMMARY_HEAD]);
     hr.font = { bold: true };
+    headRows.push(hr.number);
     for (let c = 2; c <= 2 + EXCAVATOR_SUMMARY_HEAD.length; c++) { const cell = hr.getCell(c); cell.border = border; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDBE5F1" } }; }
     for (const s of summary) {
       const r = ws.addRow(["", s.label, ...s.cells.map((v, j) => (v ? Number(v.toFixed(SUMMARY_SCALE[j])) : null))]);
@@ -113,6 +117,7 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
   sr.font = { bold: true };
   ws.getColumn(2).width = 22;
   for (let c = 3; c <= n; c++) ws.getColumn(c).width = 12;
+  applyBodyFonts(ws, bodyFrom, headRows);
   await saveWorkbook(wb, file);
 }
 
@@ -244,7 +249,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
         </Button>
       </div>
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto border bg-white px-8 py-8 text-[13px] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
+        <div className="mx-auto border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
           {spec.preamble && <p className="mb-2 italic">* {spec.preamble}</p>}
           {rows.isLoading || (waitDay && days.isLoading) ? (
@@ -256,10 +261,10 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
               <thead>
                 {heads.map((hr, i) => (
                   <tr key={i}>
-                    {i === 0 && <th rowSpan={3} className={`${TD} w-10 bg-[#dbe5f1]`}>TT</th>}
-                    {i === 0 && <th rowSpan={3} className={`${TD} min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
+                    {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] w-10 bg-[#dbe5f1]`}>TT</th>}
+                    {i === 0 && <th rowSpan={3} className={`${TD} text-[14pt] min-w-[110px] bg-[#dbe5f1]`}>{spec.rowLabel}</th>}
                     {hr.map((c, j) => (
-                      <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} whitespace-pre-line bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
+                      <th key={j} colSpan={c.colSpan} rowSpan={c.rowSpan} className={`${TD} text-[14pt] whitespace-pre-line bg-[#dbe5f1] text-center font-bold`}>{c.text}</th>
                     ))}
                   </tr>
                 ))}
@@ -283,8 +288,8 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
             <table className="mt-4 border-collapse">
               <thead>
                 <tr>
-                  <th className={`${TD} min-w-[170px] bg-[#dbe5f1] text-left`}>Tổng hợp theo máy xúc</th>
-                  {EXCAVATOR_SUMMARY_HEAD.map((h) => <th key={h} className={`${TD} min-w-[90px] bg-[#dbe5f1] text-center`}>{h}</th>)}
+                  <th className={`${TD} text-[14pt] min-w-[170px] bg-[#dbe5f1] text-left`}>Tổng hợp theo máy xúc</th>
+                  {EXCAVATOR_SUMMARY_HEAD.map((h) => <th key={h} className={`${TD} text-[14pt] min-w-[90px] bg-[#dbe5f1] text-center`}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>

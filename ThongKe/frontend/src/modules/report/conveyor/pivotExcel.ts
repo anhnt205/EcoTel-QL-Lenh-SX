@@ -1,5 +1,6 @@
 /** Tải xuống "Sản lượng" đúng bố cục sheet mẫu: đầu trang, bảng PXVT × chỉ tiêu, dòng Grand Total cộng bằng công thức (CĐBQ = Tổng Tkm ÷ Tổng KLVC), khối ký. */
 import type * as ExcelJS from "exceljs";
+import { PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { PIVOT_COLUMNS, type PivotSheet } from "./pivotLogic";
 
@@ -28,7 +29,7 @@ export function fillPivotSheet(wb: ExcelJS.Workbook, sheet: PivotSheet, doc: Con
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {
     const c = ws.getCell(address);
     c.value = value;
-    c.font = { name: FONT, size: s.size ?? 11, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
+    c.font = { name: FONT, size: s.size ?? PT.body, bold: s.bold, italic: s.italic, underline: s.underline, color: s.color ? { argb: s.color } : undefined };
     c.alignment = { horizontal: s.align ?? "left", vertical: "middle", wrapText: true };
     return c;
   };
@@ -37,21 +38,21 @@ export function fillPivotSheet(wb: ExcelJS.Workbook, sheet: PivotSheet, doc: Con
     const [a] = range.split(":");
     put(a, text, { align: "center", ...s });
     const row = ws.getRow(Number(/\d+/.exec(a)![0]));
-    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? 11) * 1.4);
+    row.height = Math.max(row.height ?? 15, text.split("\n").length * (s.size ?? PT.body) * 1.4);
   };
   const rightFrom = Math.max(5, Math.floor(lastCol / 2) + 1);
   const t = doc.texts;
-  block(`A1:${colName(Math.min(4, rightFrom - 1))}1`, t.leftTop, { size: 12 });
-  block(`${colName(rightFrom)}1:${colName(lastCol)}1`, t.rightTop, { size: 12, bold: true });
-  block(`A3:${colName(Math.min(4, rightFrom - 1))}3`, t.leftOrg, { size: 12, bold: true, underline: true });
-  block(`${colName(rightFrom)}2:${colName(lastCol)}2`, t.motto, { size: 12, bold: true, underline: true });
-  block(`${colName(rightFrom)}3:${colName(lastCol)}3`, t.placeDate, { size: 12, italic: true });
-  block(`A5:${colName(lastCol)}5`, t.title, { size: 14, bold: true });
-  if (t.attach) block(`A6:${colName(lastCol)}6`, t.attach, { size: 11, italic: true, color: BLUE });
+  block(`A1:${colName(Math.min(4, rightFrom - 1))}1`, t.leftTop, { size: PT.company });
+  block(`${colName(rightFrom)}1:${colName(lastCol)}1`, t.rightTop, { size: PT.nation, bold: true });
+  block(`A3:${colName(Math.min(4, rightFrom - 1))}3`, t.leftOrg, { size: PT.unit, bold: true, underline: true });
+  block(`${colName(rightFrom)}2:${colName(lastCol)}2`, t.motto, { size: PT.motto, bold: true, underline: true });
+  block(`${colName(rightFrom)}3:${colName(lastCol)}3`, t.placeDate, { size: PT.other, italic: true });
+  block(`A5:${colName(lastCol)}5`, t.title, { size: PT.title, bold: true });
+  if (t.attach) block(`A6:${colName(lastCol)}6`, t.attach, { size: PT.attach, italic: true, color: BLUE });
 
-  put(`A${HEAD}`, "PXVT", { bold: true, align: "center" });
-  PIVOT_COLUMNS.forEach((c, i) => put(`${colName(2 + i)}${HEAD}`, c.label, { bold: true, align: "center" }));
-  ws.getRow(HEAD).height = 45;
+  put(`A${HEAD}`, "PXVT", { bold: true, align: "center", size: PT.colHead });
+  PIVOT_COLUMNS.forEach((c, i) => put(`${colName(2 + i)}${HEAD}`, c.label, { bold: true, align: "center", size: PT.colHead }));
+  ws.getRow(HEAD).height = 60; // tiêu đề cột cỡ 14
 
   const colOf = (key: string) => colName(2 + PIVOT_COLUMNS.findIndex((c) => c.key === key));
   let r = HEAD + 1;
@@ -82,9 +83,9 @@ export function fillPivotSheet(wb: ExcelJS.Workbook, sheet: PivotSheet, doc: Con
   for (let i = 0; i < doc.signers.length; i += 2) {
     doc.signers.slice(i, i + 2).forEach((p, side) => {
       const [a, b] = side === 0 ? ["A", colName(Math.min(5, rightFrom - 1))] : [colName(Math.max(rightFrom, lastCol - 4)), colName(lastCol)];
-      block(`${a}${s}:${b}${s}`, p.org, { bold: true, size: 12 });
-      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true, size: 12 });
-      block(`${a}${s + 6}:${b}${s + 6}`, p.name, { bold: true, size: 12 });
+      block(`${a}${s}:${b}${s}`, p.org, { bold: true, size: PT.other });
+      block(`${a}${s + 1}:${b}${s + 1}`, p.title, { bold: true, size: PT.other });
+      block(`${a}${s + 6}:${b}${s + 6}`, p.name, { bold: true, size: PT.other });
     });
     s += 8;
   }

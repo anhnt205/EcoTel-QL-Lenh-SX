@@ -42,36 +42,36 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
 
   return (
     <div ref={frame} className="min-w-0 overflow-x-auto">
-      <div data-testid="dynamic-paper" className="mx-auto border bg-white px-8 py-10 text-[14px] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
+      <div data-testid="dynamic-paper" className="mx-auto border bg-white px-8 py-10 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
         {(t.leftTop || t.leftOrg || t.rightTop || t.motto || t.placeDate) && (
-          <div className="grid grid-cols-2 gap-8 text-center text-[15px]">
+          <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
             <div>
-              {line("f-leftTop", t.leftTop, "")}
-              {line("f-leftOrg", t.leftOrg, "font-bold underline underline-offset-4")}
+              {line("f-leftTop", t.leftTop, "text-[14pt]")}
+              {line("f-leftOrg", t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
             </div>
             <div>
-              {line("f-rightTop", t.rightTop, "font-bold")}
-              {line("f-motto", t.motto, "font-bold underline underline-offset-4")}
-              {line("f-placeDate", t.placeDate, "mt-5 italic")}
+              {line("f-rightTop", t.rightTop, "text-[16pt] font-bold")}
+              {line("f-motto", t.motto, "text-[14pt] font-bold underline underline-offset-4")}
+              {line("f-placeDate", t.placeDate, "mt-5 text-[12pt] italic")}
             </div>
           </div>
         )}
         <div className="my-4 text-center">
-          {line("f-title", t.title, "text-lg font-bold")}
-          {line("f-subtitle", t.subtitle, "text-[15px] font-bold")}
-          {line("f-attach", t.attach, "mt-1 text-[15px] italic text-blue-800")}
+          {line("f-title", t.title, "text-[16pt] font-bold")}
+          {line("f-subtitle", t.subtitle, "text-[14pt] font-bold")}
+          {line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
         </div>
         {sheet.filterLines.length > 0 && (
-          <div className="mb-2 space-y-0.5 text-[12.5px] italic" data-testid="dynamic-filters">
+          <div className="mb-2 space-y-0.5 text-[12pt] italic" data-testid="dynamic-filters">
             {sheet.filterLines.map((l) => <div key={l}>{l}</div>)}
           </div>
         )}
 
-        <table className="w-full border-collapse text-[12.5px]">
+        <table className="w-full border-collapse text-[12pt]">
           <thead>
             <tr className="bg-gray-100">
-              {sheet.heads.map((h) => <th key={h} className={`${TD} text-left font-bold`}>{h}</th>)}
-              {sheet.measures.map((m) => <th key={m.id} className={`${TD} text-center font-bold`}>{m.label}</th>)}
+              {sheet.heads.map((h) => <th key={h} className={`${TD} text-left text-[14pt] font-bold`}>{h}</th>)}
+              {sheet.measures.map((m) => <th key={m.id} className={`${TD} text-center text-[14pt] font-bold`}>{m.label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -88,7 +88,7 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
         {!loading && sheet.rows.length === 0 && sheet.measures.length > 0 && <div className="mt-2 text-center font-sans text-sm text-gray-500">Không có số liệu trong tháng {month}/{year} với các bộ lọc này.</div>}
         {sheet.truncated && <div className="mt-2 text-center font-sans text-sm text-red-600">Bảng quá chi tiết nên chỉ hiện phần đầu — bỏ bớt trường gom hàng hoặc thêm bộ lọc.</div>}
 
-        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[15px] font-bold">
+        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
           {doc.signers.map((s, i) => (
             <div key={i} className="flex flex-col">
               {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
