@@ -52,4 +52,16 @@ class ReportDocumentSourceSqlTest {
         assertTrue(sql.contains("t.unloading_point_id IN (:unloadingIds)"));
         assertTrue(sql.contains("lower(ct.code) = :cargo"));
     }
+
+    @Test
+    void bieu01MacDinhNoiDoTaiBangTaiMoiChungLoaiMoiNoiNhan() { // 2026-12-22: "biểu 01 … mặc định nơi dỡ tải là Băng tải"
+        String sql = ReportDocumentService.intoBunkerTripIdsSql(false, false, false, false);
+        assertTrue(sql.contains("FROM unloading_points up WHERE lower(rtrim(trim(up.name), '. ')) = :loading"));
+        assertFalse(sql.contains("lower(ct.code) = :cargo"), "mọi chủng loại hàng");
+        assertFalse(sql.contains("lower(rtrim(trim(lp.name)"), "mọi nơi nhận tải");
+        String picked = ReportDocumentService.intoBunkerTripIdsSql(true, true, true, false);
+        assertTrue(picked.contains("t.unloading_point_id IN (:unloadingIds)"));
+        assertFalse(picked.contains("FROM unloading_points up"));
+        assertTrue(picked.contains("t.cargo_type_id IN (:cargoIds)") && picked.contains("t.loading_point_id IN (:loadingIds)"));
+    }
 }

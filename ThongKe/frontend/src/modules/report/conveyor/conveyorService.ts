@@ -74,6 +74,8 @@ export interface SourceOptions {
   excavationAreas: SourceOption[];
   defaultCargoCode: string;
   defaultLoadingIds: number[];
+  /** Nơi dỡ tải tên "Băng tải" — mặc định của biểu 01 (2026-12-22) */
+  defaultUnloadingIds?: number[];
 }
 
 export interface VersionDetail extends VersionMeta {

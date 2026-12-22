@@ -72,6 +72,18 @@ public class ReportDocumentService {
     static final String CARGO_PICKED = " AND t.cargo_type_id IN (:cargoIds)";
     /** Nơi dỡ tải: người dùng chọn thì chỉ lấy các nơi đó, không chọn = không giới hạn. */
     static final String UNLOADING_PICKED = " AND t.unloading_point_id IN (:unloadingIds)";
+    /**
+     * Biểu 01 "Khối lượng đất đá đổ vào bunke băng tải" (2026-12-22, chủ dự án: "biểu 01 bạn luôn chọn mặc định cho tôi nơi dỡ tải là Băng tải"):
+     * không chọn Nơi dỡ tải = các nơi dỡ tên "Băng tải" (bỏ dấu chấm cuối); Chủng loại hàng và Nơi nhận tải không chọn = MỌI loại / mọi nơi
+     * (chuyến đổ vào bunke là các loại B.TRON, Nomin., D.UOT… nhận ở khai trường, không phải DaBunKe nhận ở Băng tải — đó là biểu 02).
+     */
+    static final String UNLOADING_DEFAULT = " AND t.unloading_point_id IN (SELECT up.id FROM unloading_points up WHERE lower(rtrim(trim(up.name), '. ')) = :loading)";
+
+    /** Câu lọc chuyến của biểu 01 — xem {@link #UNLOADING_DEFAULT}. */
+    static String intoBunkerTripIdsSql(boolean cargoPicked, boolean loadingPicked, boolean unloadingPicked, boolean areaPicked) {
+        return TRIP_IDS_SQL + (cargoPicked ? CARGO_PICKED : "") + (loadingPicked ? LOADING_PICKED : "")
+                + (unloadingPicked ? UNLOADING_PICKED : UNLOADING_DEFAULT) + (areaPicked ? AREA_PICKED : "");
+    }
 
     /** Khu vực xúc: người dùng chọn thì chỉ lấy các khu vực đó, không chọn = không giới hạn. */
     static final String AREA_PICKED = " AND t.excavation_area_id IN (:areaIds)";
@@ -98,21 +110,24 @@ public class ReportDocumentService {
     /** Một lựa chọn trong ô chọn Chủng loại hàng / Nơi dỡ tải của báo cáo. */
     public record SourceOption(Long id, String code, String name) {}
 
-    /** defaultLoadingIds: các Nơi nhận tải được coi là mặc định (tên "Băng tải") khi người dùng chưa chọn. */
+    /** defaultLoadingIds: các Nơi nhận tải được coi là mặc định (tên "Băng tải") khi người dùng chưa chọn; defaultUnloadingIds: Nơi dỡ tải tên
+     * "Băng tải" — mặc định của biểu 01 (2026-12-22). */
     public record SourceOptions(List<SourceOption> cargoTypes, List<SourceOption> loadingPoints, List<SourceOption> unloadingPoints,
-                                List<SourceOption> excavationAreas, String defaultCargoCode, List<Long> defaultLoadingIds) {}
+                                List<SourceOption> excavationAreas, String defaultCargoCode, List<Long> defaultLoadingIds, List<Long> defaultUnloadingIds) {}
 
     @Transactional(readOnly = true)
     public SourceOptions sourceOptions() {
         var map = (org.springframework.jdbc.core.RowMapper<SourceOption>) (rs, i) -> new SourceOption(rs.getLong("id"), rs.getString("code"), rs.getString("name"));
         List<SourceOption> loading = jdbc.query("SELECT id, code, name FROM receiving_points ORDER BY lower(name), id", map);
+        List<SourceOption> unloading = jdbc.query("SELECT id, code, name FROM unloading_points ORDER BY lower(name), id", map);
+        List<Long> defaultUnloading = unloading.stream().filter(o -> isDefaultLoading(o.name())).map(SourceOption::id).toList();
         List<Long> defaultLoading = loading.stream().filter(o -> isDefaultLoading(o.name())).map(SourceOption::id).toList();
         return new SourceOptions(
                 jdbc.query("SELECT id, code, name FROM cargo_types ORDER BY lower(name), id", map),
                 loading,
-                jdbc.query("SELECT id, code, name FROM unloading_points ORDER BY lower(name), id", map),
+                unloading,
                 jdbc.query("SELECT id, code, name FROM excavation_areas ORDER BY lower(name), id", map),
-                CARGO_CODE, defaultLoading);
+                CARGO_CODE, defaultLoading, defaultUnloading);
     }
 
     /** Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. */
@@ -161,10 +176,10 @@ public class ReportDocumentService {
 
     /** Mã chuyến Vận tải của tháng theo nguồn người dùng chọn (rỗng = mặc định: DaBunKe, Nơi nhận tải Băng tải, mọi nơi dỡ tải / khu vực xúc). */
     private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
-        return tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, false);
+        return tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, false, false);
     }
 
-    private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds, boolean cargoAny) {
+    private List<Long> tripIds(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds, boolean cargoAny, boolean intoBunker) {
         boolean areaPicked = areaIds != null && !areaIds.isEmpty();
         boolean cargoPicked = cargoIds != null && !cargoIds.isEmpty();
         boolean loadingPicked = loadingIds != null && !loadingIds.isEmpty();
@@ -179,12 +194,14 @@ public class ReportDocumentService {
         if (loadingPicked) params.addValue("loadingIds", loadingIds);
         if (areaPicked) params.addValue("areaIds", areaIds);
         if (unloadingPicked) params.addValue("unloadingIds", unloadingIds);
-        return jdbc.queryForList(tripIdsSql(cargoPicked, cargoAny, loadingPicked, unloadingPicked, areaPicked), params, Long.class);
+        String sql = intoBunker ? intoBunkerTripIdsSql(cargoPicked, loadingPicked, unloadingPicked, areaPicked)
+                : tripIdsSql(cargoPicked, cargoAny, loadingPicked, unloadingPicked, areaPicked);
+        return jdbc.queryForList(sql, params, Long.class);
     }
 
     @Transactional(readOnly = true)
     public List<ConveyorRow> conveyor(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
-        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds);
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, false, true); // biểu 01: mặc định Nơi dỡ tải = Băng tải
         if (ids.isEmpty()) return List.of();
         Map<Long, BigDecimal> hs = new HashMap<>();
         jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {
@@ -314,7 +331,7 @@ public class ReportDocumentService {
 
     @Transactional(readOnly = true)
     public List<MatrixRow> matrix(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
-        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true);
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true, false);
         if (ids.isEmpty()) return List.of();
         return TripBaseCalculator.withMemo(() -> {
             List<MatrixLine> lines = new ArrayList<>();

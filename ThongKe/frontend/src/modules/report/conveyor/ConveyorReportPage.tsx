@@ -50,7 +50,7 @@ export default function ConveyorReportPage({
   const period = `${year}-${String(month).padStart(2, "0")}`;
   const client = useQueryClient();
 
-  // Nguồn số liệu do người dùng chọn: Chủng loại hàng (mặc định DaBunKe) và Nơi dỡ tải (mặc định tất cả) — nhớ theo máy
+  // Nguồn số liệu do người dùng chọn: Chủng loại hàng, Nơi nhận tải (mặc định tất cả) và Nơi dỡ tải (mặc định Băng tải) — nhớ theo máy
   const sourceKey = `tk.report.${reportKey}.source`;
   const loadSource = (): ConveyorSource => {
     try {
@@ -133,15 +133,18 @@ export default function ConveyorReportPage({
     }
   };
   const cargoOptions = (sourceOpts.data?.cargoTypes ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
-  const defaultCargoIds = (sourceOpts.data?.cargoTypes ?? []).filter((o) => (o.code ?? "").toLowerCase() === (sourceOpts.data?.defaultCargoCode ?? "dabunke")).map((o) => o.id);
+  // 2026-12-22 (chủ dự án: "biểu 01 bạn luôn chọn mặc định cho tôi nơi dỡ tải là Băng tải"): mặc định Nơi dỡ tải = Băng tải; Chủng loại hàng và
+  // Nơi nhận tải mặc định MỌI loại / mọi nơi (chuyến đổ vào bunke là B.TRON, Nomin., D.UOT… nhận ở khai trường). Máy chủ áp cùng mặc định này.
+  const defaultCargoIds = (sourceOpts.data?.cargoTypes ?? []).map((o) => o.id);
   const cargoSelected = source.cargoIds.length ? source.cargoIds : defaultCargoIds;
   const loadingOptions = (sourceOpts.data?.loadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
-  const defaultLoadingIds = sourceOpts.data?.defaultLoadingIds ?? [];
+  const defaultLoadingIds = (sourceOpts.data?.loadingPoints ?? []).map((o) => o.id);
   const loadingSelected = source.loadingIds.length ? source.loadingIds : defaultLoadingIds;
   const areaOptions = (sourceOpts.data?.excavationAreas ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
   const areaSelected = source.areaIds.length ? source.areaIds : (sourceOpts.data?.excavationAreas ?? []).map((o) => o.id);
   const unloadingOptions = (sourceOpts.data?.unloadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
-  const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
+  const defaultUnloadingIds = sourceOpts.data?.defaultUnloadingIds ?? [];
+  const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : defaultUnloadingIds;
   const sheet = useMemo(() => buildConveyorSheet(sourceRows, hidden, merges), [sourceRows, hidden, merges]);
   /** Các nhóm vỉa gốc (chưa gộp) để người dùng chọn gộp */
   const rawSeams = useMemo(() => buildConveyorSheet(sourceRows, NO_HIDDEN, []).options.areas, [sourceRows]);
@@ -353,7 +356,7 @@ export default function ConveyorReportPage({
         />
         <ListFilter
           title="Nơi nhận tải"
-          hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"
+          hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định tất cả)"
           options={loadingOptions}
           hidden={loadingOptions.map((o) => o.value).filter((v) => !loadingSelected.includes(Number(v)))}
           onChange={(hid) => {
@@ -363,12 +366,12 @@ export default function ConveyorReportPage({
         />
         <ListFilter
           title="Nơi dỡ tải"
-          hint="Chọn nơi dỡ tải lấy vào báo cáo"
+          hint="Chọn nơi dỡ tải lấy vào báo cáo (mặc định Băng tải)"
           options={unloadingOptions}
           hidden={unloadingOptions.map((o) => o.value).filter((v) => !unloadingSelected.includes(Number(v)))}
           onChange={(hid) => {
             const sel = unloadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-            changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
+            changeSource({ ...source, unloadingIds: sel.length === 0 || sameIds(sel, defaultUnloadingIds) ? [] : sel });
           }}
         />
         <ListFilter title="Nhóm vỉa" options={sheet.options.areas.map((v) => ({ value: v, label: v }))} hidden={hidden.areas} onChange={(areas) => changeHidden({ areas })} />
@@ -380,7 +383,7 @@ export default function ConveyorReportPage({
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         {hasData && (
           <>
-            Số liệu: Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc theo ô chọn ở trên (mặc định <b>DaBunKe</b>, nơi nhận tải <b>Băng tải</b>, mọi nơi dỡ tải, mọi khu vực xúc), lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
+            Số liệu: Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc theo ô chọn ở trên (mặc định mọi chủng loại hàng, mọi nơi nhận tải, nơi dỡ tải <b>Băng tải</b>, mọi khu vực xúc), lấy theo số liệu Vận tải báo (tính nhanh, chưa cần khớp), gom theo nhóm vỉa.{" "}
           </>
         )}
         Gõ ở khung trái, tờ bên phải đổi theo; bấm vào một chỗ trên tờ giấy để nhảy tới ô của nó.
