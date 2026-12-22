@@ -430,6 +430,10 @@ function DeviceFuelPopup({ dark, group, lines, left, top, caption, color, onEnte
       aria-label={vt ? "Nhiên liệu bình quân theo từng đầu xe" : "Nhiên liệu bình quân theo từng đầu máy xúc"}
       className="tkd-panel fixed z-[3000] flex w-[600px] max-w-[calc(100vw-16px)] flex-col p-2 text-xs"
       style={{
+        // ĐẶT INLINE: .tkd-panel (dashboard3d.css, ngoài @layer) có position: relative — thắng lớp tiện ích "fixed" của Tailwind
+        // (nằm trong @layer utilities), làm popup rơi xuống cuối trang thay vì nổi ngay dưới ô (lỗi thật 2026-12-22)
+        position: "fixed",
+        zIndex: 3000,
         left,
         top,
         maxHeight: `min(460px, calc(100vh - ${Math.round(top) + 12}px))`,
