@@ -517,6 +517,27 @@ export const defaultSourcesFor = (code: string): SourcesConfig => {
 };
 
 /**
+ * Tờ theo mẫu có nguồn số khai sẵn = CỐ ĐỊNH CỘT (2026-12-22, chủ dự án: "cố định cột nhé, chỗ nào tôi bảo thêm thì mới để thêm",
+ * "báo cáo động thì tùy ý"): không thêm / nhân bản / bỏ / dời cột số liệu; vẫn đổi được Số liệu và bộ lọc của từng cột.
+ */
+export const hasFixedColumns = (code: string) => code in DEFAULT_SOURCES;
+
+/**
+ * Đưa cấu hình (có thể đã bị sửa trên máy trước đây) về đúng bộ cột khai sẵn: cột số ngày + danh sách cột theo mẫu (toạ độ của MẪU — tờ có cột
+ * tự thêm thì gọi remapSources sau); cột trùng mã giữ Số liệu + bộ lọc người dùng đã chọn, cột người dùng tự thêm bị bỏ, cột bị bỏ được trả lại.
+ */
+export function fixColumns(cfg: SourcesConfig, code: string): SourcesConfig {
+  const d = DEFAULT_SOURCES[code]?.();
+  if (!d) return cfg;
+  const mine = new Map(cfg.items.map((s) => [s.id, s]));
+  const items = d.items.map((s) => {
+    const u = mine.get(s.id);
+    return u && s.row == null && u.row == null ? { ...s, measure: u.measure, filters: u.filters } : s;
+  });
+  return { ...cfg, dayCol: d.dayCol, items };
+}
+
+/**
  * "Chủng loại hàng có chữ CN" → chọn sẵn trong ô danh sách Chủng loại hàng (2026-12-22, chủ dự án: "chọn mặc định những chủng loại có chữ cn đi
  * (để dạng combobox)"): cột nào đang lọc theo chữ (cargoContains) mà chưa chọn chủng loại nào thì chọn sẵn mọi chủng loại có MÃ chứa chữ đó, bỏ lọc
  * theo chữ. Danh mục chưa tải (rỗng) thì giữ nguyên. Trả lại đúng cfg nếu không đổi gì.

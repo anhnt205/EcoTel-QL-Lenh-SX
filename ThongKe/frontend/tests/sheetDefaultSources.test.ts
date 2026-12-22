@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSources, defaultSourcesFor, EMPTY_SOURCES, NO_FILTERS, resolveCargoContains } from "../src/modules/report/sheet/sheetSources";
+import { cleanSources, defaultSourcesFor, EMPTY_SOURCES, NO_FILTERS, resolveCargoContains, fixColumns, hasFixedColumns } from "../src/modules/report/sheet/sheetSources";
 
 describe("nguồn số liệu khai sẵn theo mẫu", () => {
   it("báo cáo Khai thác: 9 cột (đất SX, đất CN đuôi CN, than SX) × 3 đơn vị, bỏ trống cột tự nhập", () => {
@@ -54,5 +54,18 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(cn.filters.cargoContains).toBeUndefined();
     expect(resolveCargoContains(out, types)).toBe(out);
     expect(resolveCargoContains(cfg, [])).toBe(cfg);
+  });
+
+  it("tờ theo mẫu cố định cột: cột bị dời / thêm / bỏ được đưa về mẫu, giữ Số liệu + bộ lọc đã chọn (2026-12-22)", () => {
+    expect(hasFixedColumns("KSX-P-A")).toBe(true);
+    expect(hasFixedColumns("KHONG-CO")).toBe(false);
+    const d = defaultSourcesFor("KSX-P-A");
+    const [a, b, ...rest] = d.items;
+    const messed = { ...d, dayCol: 9, items: [{ ...a, col: 40, filters: { ...a.filters, units: ["X"] } }, ...rest, { ...b, id: "tu-them", col: 50 }] };
+    const out = fixColumns(messed, "KSX-P-A");
+    expect(out.dayCol).toBe(d.dayCol);
+    expect(out.items.map((s) => [s.id, s.col])).toEqual(d.items.map((s) => [s.id, s.col]));
+    expect(out.items[0].filters.units).toEqual(["X"]);
+    expect(fixColumns(EMPTY_SOURCES, "KHONG-CO")).toBe(EMPTY_SOURCES);
   });
 });

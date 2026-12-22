@@ -11,7 +11,7 @@ import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorFo
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
 import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
-import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
 import SheetColumnsPanel from "./SheetColumnsPanel";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
@@ -131,6 +131,26 @@ export default function SheetReportPage({
     if (next !== sources) changeSources(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceOpts.data, sources, live]);
+  // tờ có nguồn số khai sẵn: cố định cột (fixColumns) — cấu hình nhớ trên máy từng bị dời / thêm / bỏ cột thì đưa về đúng bộ cột của mẫu;
+  // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
+  const fixed = hasFixedColumns(code);
+  useEffect(() => {
+    if (!fixed || !base) return;
+    let next = fixColumns(sources, code);
+    if (flex && sources.columns) {
+      const plain = groupsFor({ ...sources, columns: undefined });
+      next = { ...remapSources(next, (c) => remapCol(base, flex, plain, groupsFor(sources), c)), columns: sources.columns };
+    }
+    if (JSON.stringify(next) === JSON.stringify(sources)) return;
+    setSourcesState(next); // không bật lại "số mới nhất" khi đang sửa bản đã lưu
+    if (live)
+      try {
+        localStorage.setItem(sourcesKey, JSON.stringify(next));
+      } catch {
+        /* trình duyệt chặn lưu — bỏ qua */
+      }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fixed, base, sources]);
   const request = sources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });
@@ -381,6 +401,7 @@ export default function SheetReportPage({
                   options={sheetData.data?.options ?? { units: [], products: [], excavators: [], excavatorUnits: [] }}
                   ids={sourceOpts.data}
                   loading={sheetData.isFetching && live}
+                  fixed={fixed}
                 />
                 {!live && editing && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">

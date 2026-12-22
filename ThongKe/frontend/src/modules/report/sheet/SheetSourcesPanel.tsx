@@ -49,6 +49,7 @@ export default function SheetSourcesPanel({
   options,
   ids,
   loading,
+  fixed,
 }: {
   model: SheetModel;
   config: SourcesConfig;
@@ -56,6 +57,8 @@ export default function SheetSourcesPanel({
   options: DimensionOptions;
   ids?: SourceOptions;
   loading?: boolean;
+  /** cố định cột (tờ có nguồn khai sẵn): không thêm / nhân bản / bỏ / dời cột, chỉ đổi Số liệu và bộ lọc */
+  fixed?: boolean;
 }) {
   const [open, setOpen] = useState(config.items.some((s) => s.row == null));
   // trường lọc người dùng vừa thêm nhưng chưa chọn giá trị (vẫn hiện dòng để chọn)
@@ -104,19 +107,25 @@ export default function SheetSourcesPanel({
         </button>
         <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng: chọn <b>chỉ tiêu</b> và các <b>bộ lọc</b> (Tất cả hoặc từng giá trị); bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
         {loading && <span className="text-xs text-blue-700">Đang lấy số liệu…</span>}
-        <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
-          <Plus className="h-4 w-4" /> Thêm cột số liệu
-        </button>
+        {!fixed && (
+          <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
+            <Plus className="h-4 w-4" /> Thêm cột số liệu
+          </button>
+        )}
       </div>
       {open && (
         <div className="mt-2 space-y-2">
           <label className={ROW}>
             <span className={LABEL}>Cột chứa số ngày</span>
-            <select className={`${select} min-w-0 flex-1`} value={config.dayCol} onChange={(e) => onChange({ ...config, dayCol: Number(e.target.value) })}>
-              {columns.map((x) => (
-                <option key={x.c} value={x.c}>{x.label}</option>
-              ))}
-            </select>
+            {fixed ? (
+              <span className="min-w-0 flex-1 font-semibold text-slate-800">{columns.find((x) => x.c === config.dayCol)?.label ?? colLetter(config.dayCol)}</span>
+            ) : (
+              <select className={`${select} min-w-0 flex-1`} value={config.dayCol} onChange={(e) => onChange({ ...config, dayCol: Number(e.target.value) })}>
+                {columns.map((x) => (
+                  <option key={x.c} value={x.c}>{x.label}</option>
+                ))}
+              </select>
+            )}
           </label>
           {config.items.every((s) => s.row != null) && <div className="text-xs text-gray-500">Chưa khai cột nào. Bấm "Thêm cột số liệu".</div>}
           {config.items.filter((s) => s.row == null).map((s) => {
@@ -125,6 +134,7 @@ export default function SheetSourcesPanel({
             return (
               <section key={s.id} className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2" data-testid="source-item">
                 {/* mỗi thẻ một mẫu hàng chung: nhãn bên trái, giá trị bên phải (chủ dự án 2026-12-22: "cột - tên cột - số liệu … để cùng template") */}
+                {!fixed && (
                 <div className="flex items-center justify-end gap-2">
                   <button type="button" title="Nhân bản sang cột kế bên" className="flex h-7 items-center gap-1 rounded border bg-white px-2 text-xs text-slate-700 hover:bg-slate-50" onClick={() => copy(s)}>
                     <Copy className="h-3.5 w-3.5" /> Nhân bản
@@ -133,13 +143,18 @@ export default function SheetSourcesPanel({
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
+                )}
                 <div className={ROW}>
                   <span className={LABEL}>Cột</span>
-                  <select className={`${select} min-w-0 flex-1`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
-                    {columns.map((x) => (
-                      <option key={x.c} value={x.c}>{colLetter(x.c)}</option>
-                    ))}
-                  </select>
+                  {fixed ? (
+                    <span className="min-w-0 flex-1 font-semibold text-slate-800" data-testid="source-col-fixed">{colLetter(s.col)}</span>
+                  ) : (
+                    <select className={`${select} min-w-0 flex-1`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
+                      {columns.map((x) => (
+                        <option key={x.c} value={x.c}>{colLetter(x.c)}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <div className={ROW}>
                   <span className={LABEL}>Tên cột</span>
