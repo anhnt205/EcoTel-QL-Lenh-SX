@@ -46,6 +46,7 @@ export default function SheetForm({
   readOnly,
   onChange,
   onFocusCell,
+  numberFrom = 1,
 }: {
   model: SheetModel;
   overrides: Overrides;
@@ -54,6 +55,8 @@ export default function SheetForm({
   readOnly?: boolean;
   onChange: (key: string, value: string | number) => void;
   onFocusCell: (cell: { r: number; c: number } | null) => void;
+  /** số thứ tự của khối đầu tiên (trang có khối "Tiêu đề báo cáo" / "Đầu trang" chuẩn đứng trước thì bắt đầu từ 3) */
+  numberFrom?: number;
 }) {
   const { head, foot } = useMemo(() => textFields(model, overrides, year, month), [model, overrides, year, month]);
   const field = (f: Field) => (
@@ -74,12 +77,12 @@ export default function SheetForm({
   return (
     <div className="space-y-3" data-testid="sheet-form">
       {head.length > 0 && (
-        <Section title="1. Tiêu đề và đầu trang" hint="Các dòng chữ phía trên bảng: cơ quan, quốc hiệu, tên biểu, ngày lập. Sửa ở đây thì tờ bên phải đổi theo." tone="blue" icon={Building2}>
+        <Section title={`${numberFrom}. Tiêu đề và đầu trang`} hint="Các dòng chữ phía trên bảng: cơ quan, quốc hiệu, tên biểu, ngày lập. Sửa ở đây thì tờ bên phải đổi theo." tone="blue" icon={Building2}>
           {head.map(field)}
         </Section>
       )}
       {foot.length > 0 && (
-        <Section title="2. Cuối trang, người ký" hint="Các dòng chữ phía dưới bảng: chức danh, người ký, ghi chú." tone="blue" icon={PenLine}>
+        <Section title={`${numberFrom + (head.length ? 1 : 0)}. Cuối trang, người ký`} hint="Các dòng chữ phía dưới bảng: chức danh, người ký, ghi chú." tone="blue" icon={PenLine}>
           {foot.map(field)}
         </Section>
       )}

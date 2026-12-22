@@ -3,10 +3,14 @@ import { Minus, Plus, ScanLine } from "lucide-react";
 import { evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, strayCols, tableBox, visibleMerges, type Overrides, type SheetModel } from "./sheetModel";
 import { sheetHeadingNeed } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
+import type { HeadTexts } from "./sheetPaperHead";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
-const GRID = "1px solid transparent"; // không kẻ lưới mờ: chỉ hiện đúng đường kẻ của mẫu, như báo cáo 1
+// không kẻ lưới mờ: chỉ hiện đúng đường kẻ của mẫu, như báo cáo 1. Phải là "none" (không phải "1px solid transparent"): bảng gộp viền
+// (border-collapse) lấy viền của ô TRÊN khi hai viền cùng cỡ — viền trong suốt của dòng tiêu đề / tháng che mất đường kẻ trên cùng của bảng
+// (chủ dự án 2026-12-22: "gạch ngang đâu, kẻ cho tôi").
+const GRID = "none";
 const INK = "1px solid #111";
 
 function cellCss(model: SheetModel, si: number): CSSProperties {
@@ -45,10 +49,12 @@ interface Props {
   onChange?: (key: string, value: string | number) => void;
   /** ô đang được chọn ở khung bên trái — tô nổi và cuộn tới */
   activeCell?: { r: number; c: number } | null;
+  /** đầu trang chuẩn báo cáo động (sheetPaperHead) — có thì vẽ thay khối Tập đoàn / Quốc hiệu cũ */
+  head?: HeadTexts;
 }
 
 /** Bảng tính hiển thị đúng bố cục sheet mẫu; bấm ô để nhập, ô công thức tự tính lại. */
-function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange, activeCell }: Props) {
+function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange, activeCell, head }: Props) {
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
@@ -115,7 +121,8 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
     </div>
     <div ref={frame} className="min-w-0 overflow-x-auto">
     <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
-      {heading.needed && (
+      {head && <PaperHead texts={head} />}
+      {!head && heading.needed && (
         <div data-testid="sheet-heading" className="mb-2 flex items-start justify-between gap-6 text-center text-[12pt] leading-snug" style={{ fontFamily: "'Times New Roman', serif" }}>
           <div>
             <div>{ORG_LINES[0]}</div>
@@ -203,3 +210,28 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   );
 }
 export default memo(SheetGrid);
+
+/** Đầu trang theo chuẩn báo cáo động (DynamicPaper): trái Công ty / Đơn vị, phải Quốc hiệu / Tiêu ngữ / nơi ngày; giữa Tiêu đề / Nội dung / Đính kèm. */
+function PaperHead({ texts: t }: { texts: HeadTexts }) {
+  const line = (v: string, cls: string) => (v.trim() ? <div className={`whitespace-pre-wrap ${cls}`}>{v}</div> : null);
+  return (
+    <div data-testid="sheet-paper-head" className="text-black" style={{ fontFamily: "'Times New Roman', serif" }}>
+      <div className="grid grid-cols-2 gap-8 text-center text-[12pt]">
+        <div>
+          {line(t.leftTop, "text-[14pt]")}
+          {line(t.leftOrg, "text-[12pt] font-bold underline underline-offset-4")}
+        </div>
+        <div>
+          {line(t.rightTop, "text-[16pt] font-bold")}
+          {line(t.motto, "text-[14pt] font-bold underline underline-offset-4")}
+          {line(t.placeDate, "mt-5 text-[12pt] italic")}
+        </div>
+      </div>
+      <div className="my-4 text-center">
+        {line(t.title, "text-[16pt] font-bold")}
+        {line(t.subtitle, "mt-2 text-[14pt] font-bold")}
+        {line(t.attach, "mt-1 text-[12pt] italic")}
+      </div>
+    </div>
+  );
+}

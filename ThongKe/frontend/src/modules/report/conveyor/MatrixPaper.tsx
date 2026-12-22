@@ -57,7 +57,7 @@ export default function MatrixPaper({ doc, sheet, year, month, loading, onFocusF
         </div>
         <div className="my-4 text-center">
           {line("f-title", t.title, "text-[16pt] font-bold")}
-          {line("f-subtitle", t.subtitle, "text-[14pt] font-bold")}
+          {line("f-subtitle", t.subtitle, "mt-2 text-[14pt] font-bold")}
           {line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
         </div>
         <div className="mb-1 text-right italic">ĐVT: m3</div>

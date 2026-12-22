@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { conveyorService, type SheetDataResult, type VersionDetail } from "../conveyor/conveyorService";
-import SheetForm from "./SheetForm";
+import SheetForm, { textFields } from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
-import { Section } from "../conveyor/ConveyorForm";
+import { HeadingSections, Section } from "../conveyor/ConveyorForm";
+import { cleanHeadTexts, defaultHeadTexts, hideOldHead, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
@@ -84,11 +85,18 @@ export default function SheetReportPage({
   const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
   const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps
     [base, flex, JSON.stringify(sources.columns ?? null)]);
+  // tờ ĐKSX: đầu trang theo chuẩn báo cáo động (sheetPaperHead) — ẩn các dòng đầu trang cũ của mẫu, sửa đầu trang ở khung "1. Tiêu đề báo cáo" / "2. Đầu trang"
+  const paperHead = usesPaperHead(code);
+  const shownOf = (m: SheetModel | undefined) => (m && paperHead ? hideOldHead(m) : m);
+  const shown = useMemo(() => shownOf(sheet), [sheet, paperHead]); // eslint-disable-line react-hooks/exhaustive-deps
+  const headOf = (data: unknown, y: number, m: number): HeadTexts => cleanHeadTexts((data as { head?: unknown } | null)?.head, defaultHeadTexts(code, y, m));
+  const [headDrafts, setHeadDrafts] = useState<Record<string, HeadTexts>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
   const seeded = useMemo(() => (sheet ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources]);
   const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
+  const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
   const ready = saved.isSuccess && model.isSuccess;
   const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
 
@@ -167,9 +175,10 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells, sources } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: (paperHead ? { cells, sources, head } : { cells, sources }) as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
+      setHeadDrafts(({ [period]: _h, ...rest }) => rest);
       setEditing(null);
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
@@ -190,6 +199,7 @@ export default function SheetReportPage({
     setYear(y);
     setMonth(m);
     setDrafts((d) => ({ ...d, [v.period]: cellsOf(v.data) }));
+    setHeadDrafts((d) => ({ ...d, [v.period]: headOf(v.data, y, m) }));
     setSourcesState(sourcesOf(v.data));
     setSnapshotBound(boundOf(v));
     setLive(false);
@@ -198,6 +208,7 @@ export default function SheetReportPage({
   };
   const cancelEdit = () => {
     if (editing) setDrafts(({ [editing.period]: _x, ...rest }) => rest);
+    if (editing) setHeadDrafts(({ [editing.period]: _x, ...rest }) => rest);
     const was = editing;
     setSourcesState(loadSources());
     setLive(true);
@@ -251,13 +262,16 @@ export default function SheetReportPage({
   const failed = model.isError || saved.isError;
   const effective = { ...bound, ...cells };
   const autoKeys = new Set(Object.keys(bound).filter((k) => !(k in cells)));
+  const tf = useMemo(() => (shown ? textFields(shown, effective, year, month) : { head: [], foot: [] }), [shown, effective, year, month]);
+  const autoNo = (paperHead ? 3 : 1) + (tf.head.length ? 1 : 0) + (tf.foot.length ? 1 : 0);
 
   if (screen === "view" && viewing) {
     const [vy, vm] = viewing.period.split("-").map(Number);
     const vBound = boundOf(viewing);
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
-    const vSheet = sheetFor(sourcesOf(viewing.data));
+    const vSheet = shownOf(sheetFor(sourcesOf(viewing.data)));
+    const vHead = paperHead ? headOf(viewing.data, vy, vm) : undefined;
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -270,11 +284,11 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
             <Pencil className="h-4 w-4" /> Chỉnh sửa
           </Button>
-          <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden, vHead).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
-        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     );
   }
@@ -319,7 +333,7 @@ export default function SheetReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={!ready} onClick={() => sheet && void exportSheet(sheet, effective, year, month, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => shown && void exportSheet(shown, effective, year, month, name, showHidden, paperHead ? head : undefined).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
@@ -334,13 +348,14 @@ export default function SheetReportPage({
         <aside className="space-y-3 rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
           {sheet ? (
             <>
-              <SheetForm model={sheet} overrides={effective} year={year} month={month} onChange={change} onFocusCell={setActiveCell} />
+              {paperHead && <HeadingSections texts={head} onChange={(t) => ready && setHeadDrafts((d) => ({ ...d, [period]: t }))} />}
+              <SheetForm model={shown ?? sheet} overrides={effective} year={year} month={month} onChange={change} onFocusCell={setActiveCell} numberFrom={paperHead ? 3 : 1} />
               {flex && base && (
                 <Section title="Cột tự nhập: sửa tiêu đề, thêm cột" hint="Các cột này không có số liệu tự động. Sửa tiêu đề hoặc thêm cột ngay bên cạnh; cột thêm cộng vào tổng như cột gốc." tone="blue" icon={Columns3}>
                   <SheetColumnsPanel model={base} anchors={flex} groups={groupsFor(sources)} onChange={changeColumns} />
                 </Section>
               )}
-              <Section title="3. Số liệu tự động" hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
+              <Section title={`${autoNo}. Số liệu tự động`} hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
                 <SheetSourcesPanel
                   model={sheet}
                   config={sources}
@@ -361,7 +376,7 @@ export default function SheetReportPage({
             <div className="text-sm text-gray-500">Đang tải…</div>
           )}
         </aside>
-        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={shown ?? sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} head={paperHead ? head : undefined} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     </div>
   );

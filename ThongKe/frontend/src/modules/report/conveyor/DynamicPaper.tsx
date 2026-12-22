@@ -58,7 +58,7 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
         )}
         <div className="my-4 text-center">
           {line("f-title", t.title, "text-[16pt] font-bold")}
-          {line("f-subtitle", t.subtitle, "text-[14pt] font-bold")}
+          {line("f-subtitle", t.subtitle, "mt-2 text-[14pt] font-bold")}
           {line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
         </div>
         {sheet.filterLines.length > 0 && (

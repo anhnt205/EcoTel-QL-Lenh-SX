@@ -45,36 +45,6 @@ export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: 
   const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
   const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
-  const units = useUnits();
-  const text = (key: TextKey, label: string, example?: string) => (
-    <label className="block">
-      <span className="text-xs font-semibold text-slate-700">{label}</span>
-      {example && <span className="ml-1.5 text-xs font-normal italic text-slate-400">Ví dụ: {example}</span>}
-      <textarea
-        id={`f-${key}`}
-        value={doc.texts[key]}
-        onChange={(e) => edit({ texts: { ...doc.texts, [key]: e.target.value } })}
-        rows={Math.max(1, Math.ceil(doc.texts[key].length / 44), doc.texts[key].split("\n").length)}
-        spellCheck={false}
-        className={`${FIELD} resize-y`}
-      />
-    </label>
-  );
-  /** Đơn vị, phòng ban: chọn từ danh mục đơn vị, hiện theo TÊN (chữ đã lưu mà không còn trong danh mục vẫn giữ nguyên). */
-  const unitPick = (key: TextKey, label: string) => {
-    const cur = doc.texts[key];
-    const names = [...new Set(units.map((u) => u.name))];
-    if (cur && !names.includes(cur)) names.unshift(cur);
-    return (
-      <label className="block">
-        <span className="text-xs font-semibold text-slate-700">{label}</span>
-        <select id={`f-${key}`} value={cur} onChange={(e) => edit({ texts: { ...doc.texts, [key]: e.target.value } })} className={FIELD}>
-          <option value="">— Chọn đơn vị —</option>
-          {names.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-      </label>
-    );
-  };
   const quantity = (key: "outM3" | "outTon", label: string) => (
     <label className="block flex-1">
       <span className="text-xs font-semibold text-slate-700">{label}</span>
@@ -85,18 +55,7 @@ export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: 
   return (
     <div className="space-y-3">
       {extraFirst && extra}
-      <Section title="1. Tiêu đề báo cáo" hint="Dòng chữ lớn ở giữa tờ giấy, ngay dưới đầu trang." tone="blue" icon={FileText}>
-        {text("title", "Tiêu đề báo cáo", "BÁO CÁO KHỐI LƯỢNG THỰC HIỆN")}
-        {text("subtitle", "Nội dung báo cáo", "Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng 12-2026")}
-        {text("attach", "Đính kèm biên bản", "(Đính kèm biên bản số: ....../BB-TCS-KT ngày ...../...../2026)")}
-      </Section>
-      <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
-        {text("leftTop", "Công ty")}
-        {unitPick("leftOrg", "Đơn vị")}
-        {text("rightTop", "Quốc hiệu")}
-        {text("motto", "Tiêu ngữ")}
-        {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
-      </Section>
+      <HeadingSections texts={doc.texts} onChange={(texts) => edit({ texts })} />
       {!extraFirst && extra}
       {hasData && (
         <Section title="3. Đá xúc ra khỏi bunke (cột 8, 9)" hint="Hai số này nhập tay vì chưa có số liệu để tự tính; nhập xong bảng tự cộng vào dòng tổng." tone="blue" icon={Mountain}>
@@ -156,5 +115,60 @@ export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: 
         </button>
       </Section>
     </div>
+  );
+}
+
+/**
+ * Hai khối "1. Tiêu đề báo cáo" + "2. Đầu trang" — chuẩn bố trí của báo cáo động, dùng chung cho mọi báo cáo có đầu trang sửa được
+ * (Băng tải / bảng / báo cáo động, và các tờ bảng tính ĐKSX — 2026-12-22).
+ */
+export function HeadingSections({ texts, onChange, readOnly }: { texts: Record<TextKey, string>; onChange: (texts: Record<TextKey, string>) => void; readOnly?: boolean }) {
+  const units = useUnits();
+  const set = (key: TextKey, value: string) => onChange({ ...texts, [key]: value });
+  const text = (key: TextKey, label: string, example?: string) => (
+    <label className="block">
+      <span className="text-xs font-semibold text-slate-700">{label}</span>
+      {example && <span className="ml-1.5 text-xs font-normal italic text-slate-400">Ví dụ: {example}</span>}
+      <textarea
+        id={`f-${key}`}
+        value={texts[key]}
+        disabled={readOnly}
+        onChange={(e) => set(key, e.target.value)}
+        rows={Math.max(1, Math.ceil(texts[key].length / 44), texts[key].split("\n").length)}
+        spellCheck={false}
+        className={`${FIELD} resize-y`}
+      />
+    </label>
+  );
+  /** Đơn vị, phòng ban: chọn từ danh mục đơn vị, hiện theo TÊN (chữ đã lưu mà không còn trong danh mục vẫn giữ nguyên). */
+  const unitPick = (key: TextKey, label: string) => {
+    const cur = texts[key];
+    const names = [...new Set(units.map((u) => u.name))];
+    if (cur && !names.includes(cur)) names.unshift(cur);
+    return (
+      <label className="block">
+        <span className="text-xs font-semibold text-slate-700">{label}</span>
+        <select id={`f-${key}`} value={cur} disabled={readOnly} onChange={(e) => set(key, e.target.value)} className={FIELD}>
+          <option value="">— Chọn đơn vị —</option>
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+    );
+  };
+  return (
+    <>
+      <Section title="1. Tiêu đề báo cáo" hint="Dòng chữ lớn ở giữa tờ giấy, ngay dưới đầu trang." tone="blue" icon={FileText}>
+        {text("title", "Tiêu đề báo cáo", "BÁO CÁO KHỐI LƯỢNG THỰC HIỆN")}
+        {text("subtitle", "Nội dung báo cáo", "Khối lượng đất đá Tân Phú Xuân vận chuyển thuê cho Than Cao Sơn – TKV bằng băng tải tháng 12-2026")}
+        {text("attach", "Đính kèm biên bản", "(Đính kèm biên bản số: ....../BB-TCS-KT ngày ...../...../2026)")}
+      </Section>
+      <Section title="2. Đầu trang" hint="Phần trên cùng của tờ: cơ quan, quốc hiệu, nơi và ngày lập." tone="blue" icon={Building2}>
+        {text("leftTop", "Công ty")}
+        {unitPick("leftOrg", "Đơn vị")}
+        {text("rightTop", "Quốc hiệu")}
+        {text("motto", "Tiêu ngữ")}
+        {text("placeDate", "Địa chỉ, thời gian lập", "Cửa Ông, ngày 05 tháng 01 năm 2027")}
+      </Section>
+    </>
   );
 }
