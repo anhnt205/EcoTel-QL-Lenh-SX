@@ -86,6 +86,7 @@ export default function SheetSourcesPanel({
     { id: "areaIds", label: "Khu vực xúc", kind: "list", options: idOpts(ids?.excavationAreas), get: (f) => f.areaIds, set: (v) => ({ areaIds: v as number[] }) },
     { id: "cargoIds", label: "Chủng loại hàng", kind: "list", options: idOpts(ids?.cargoTypes), get: (f) => f.cargoIds, set: (v) => ({ cargoIds: v as number[] }) },
     { id: "cargoSuffix", label: "Chủng loại hàng có đuôi", kind: "text", hint: "Chỉ lấy chủng loại hàng có MÃ kết thúc bằng chữ này (vd CN: Nomin.CN, NKSXLĐ_CN…)", placeholder: "CN", get: (f) => f.cargoSuffix, set: (v) => ({ cargoSuffix: v }) },
+    { id: "cargoContains", label: "Chủng loại hàng có chữ", kind: "text", hint: "Chỉ lấy chủng loại hàng có MÃ chứa chữ này ở bất kỳ đâu (vd CN: Nomin.CN, B.TRON.CN.PA…)", placeholder: "CN", get: (f) => f.cargoContains ?? "", set: (v) => ({ cargoContains: v }) },
   ];
   const active = (s: SheetSource, d: FilterDef) => (d.kind === "text" ? d.get(s.filters) !== "" : d.get(s.filters).length > 0) || (added[s.id] ?? []).includes(d.id);
   const labelOf = (s: SheetSource) => columns.find((x) => x.c === s.col)?.label ?? `Cột ${s.col}`;

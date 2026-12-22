@@ -35,6 +35,8 @@ export interface SourceFilters {
   excavatorUnits: string[];
   /** Chủng loại hàng có MÃ kết thúc bằng chuỗi này (vd "CN"); trống = không lọc */
   cargoSuffix: string;
+  /** Chủng loại hàng có MÃ CHỨA chuỗi này ở bất kỳ đâu (vd "CN": Nomin.CN, B.TRON.CN.PA); trống = không lọc */
+  cargoContains?: string;
   /** "Vỉa" = nơi nhận tải có MÃ chứa chuỗi này (vd ".PA"); trống = không lọc */
   loadingContains: string;
   /** Chỉ lấy chủng loại hàng có MÃ trong danh sách (vd bùn: DBTron, B.TRON); trống = không lọc */
@@ -85,6 +87,8 @@ export interface SourcesConfig {
   dayCol: number;
   items: SheetSource[];
   global: GlobalFilters;
+  /** Báo cáo có cột tự thêm (FLEX_COLUMNS): cột mốc của mẫu → tiêu đề từng cột của nhóm (cột đầu là cột của mẫu); không có = như mẫu */
+  columns?: Record<string, string[]>;
 }
 export const EMPTY_SOURCES: SourcesConfig = { dayCol: 1, items: [], global: NO_GLOBAL };
 
@@ -138,14 +142,16 @@ export function cleanSources(v: unknown): SourcesConfig {
         ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
         ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
         ...(typeof s.formula === "string" && s.formula.trim() ? { formula: s.formula.trim() } : {}),
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", ...(typeof f.cargoContains === "string" && f.cargoContains.trim() ? { cargoContains: f.cargoContains.trim() } : {}), loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
       };
     })
     .filter((s): s is SheetSource => s !== null);
   const g = (o.global && typeof o.global === "object" ? o.global : {}) as Partial<Record<keyof GlobalFilters, unknown>>;
   const ex = (g.extra && typeof g.extra === "object" ? g.extra : {}) as Record<string, unknown>;
   const extra = Object.fromEntries(EXTRA_DIMS.filter(({ id }) => Array.isArray(ex[id])).map(({ id }) => [id, strs(ex[id])]));
-  return { dayCol, items, global: { loadingIds: nums(g.loadingIds), unloadingIds: nums(g.unloadingIds), areaIds: nums(g.areaIds), cargoIds: nums(g.cargoIds), ...(Object.keys(extra).length ? { extra } : {}) } };
+  const colsRaw = (o.columns && typeof o.columns === "object" ? o.columns : {}) as Record<string, unknown>;
+  const columns = Object.fromEntries(Object.entries(colsRaw).filter(([k, v]) => /^\d+$/.test(k) && Array.isArray(v) && v.length > 0).map(([k, v]) => [k, (v as unknown[]).map((t) => (typeof t === "string" ? t : ""))]));
+  return { dayCol, items, global: { loadingIds: nums(g.loadingIds), unloadingIds: nums(g.unloadingIds), areaIds: nums(g.areaIds), cargoIds: nums(g.cargoIds), ...(Object.keys(extra).length ? { extra } : {}) }, ...(Object.keys(columns).length ? { columns } : {}) };
 }
 
 export const newSourceId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -236,14 +242,10 @@ const vanChuyenItems = (): SheetSource[] =>
     ]),
     ];
   });
-/** Theo dõi xúc đất PA: mỗi cột máy xúc (mã ở hàng 4 của mẫu), chỉ các vỉa (nơi nhận tải) có chữ PA, tổng m3 đất. */
-const PA_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [4, "P19"], [6, "P27"], [7, "P17"], [8, "P10"], [9, "P9"], [10, "HT6"], [11, "P14"]];
 /** Theo dõi xúc bùn moong CN: vỉa có chữ .PA.BUN, chủng loại hàng đuôi CN, theo máy xúc (cột J để trống). */
 const BUN_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [5, "P29"], [6, "P30"], [7, "P27"], [8, "P9"], [9, "P18"]];
 const bunItems = (): SheetSource[] =>
   BUN_COLUMNS.map(([col, code]) => khaiThacSource(`bun-${code}`, col, "totalM3", { excavators: [code, `${code}.`], loadingContains: ".PA.BUN", cargoSuffix: "CN" }));
-const paItems = (): SheetSource[] =>
-  PA_COLUMNS.map(([col, code]) => khaiThacSource(`pa-${code}`, col, "totalM3", { classes: ["Đất"], excavators: [code, `${code}.`], loadingContains: ".PA" }));
 
 /**
  * Biên bản nghiệm thu nhiên liệu công trường khai thác (CTr KT-1, CT KT3 — 2026-12-21, đối chiếu file TH.NT KHAI THÁC tháng 11): mỗi hàng một máy xúc,
@@ -473,7 +475,18 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CTR-KT2": ntnlKt2,
   "NTNL-TONG-HOP-DNMM": ntnlTongHop,
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
-  "KSX-P-A": () => ({ dayCol: 1, global: NO_GLOBAL, items: paItems() }),
+  // 2026-12-22 mẫu PA mới (ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ): Đất SX = SPNT Dat_SX theo 3 đơn vị khai thác (B, C, D); Đất CN = SPNT Dat_CN và chủng loại
+  // hàng có chữ CN (G, H, I); Than SX = SPNT Than_SX (Z, AA, AB) — chỉ tiêu Tổng m3 / Tổng KLVC (tấn) như BC khai thác. KT3-cn-PCMB (J),
+  // ĐCN-H6-CKCĐ (L), CTNB KT3-p19 (N), đá sàng, mx, đá to bunke: tự nhập; J / L / N sửa được tiêu đề và thêm cột (FLEX_COLUMNS).
+  "KSX-P-A": () => ({
+    dayCol: 1,
+    global: NO_GLOBAL,
+    items: [
+      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-datsx-${i + 1}`, 2 + i, "totalM3", { products: ["Dat_SX"], excavatorUnits: [u] })),
+      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-datcn-${i + 1}`, 7 + i, "totalM3", { products: ["Dat_CN"], cargoContains: "CN", excavatorUnits: [u] })),
+      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-than-${i + 1}`, 26 + i, "totalTon", { products: ["Than_SX"], excavatorUnits: [u] })),
+    ],
+  }),
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
   "KSX-BC-KHAI-THAC": () => ({
     dayCol: 1,
@@ -485,6 +498,9 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
     ],
   }),
 };
+/** Đổi hậu tố khi mẫu của báo cáo đổi hẳn bố cục: nguồn số cũ đã nhớ trên máy (theo cột của mẫu cũ) không còn dùng (PA đổi mẫu 2026-12-22). */
+const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v2" };
+export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}`;
 export const defaultSourcesFor = (code: string): SourcesConfig => {
   const d = DEFAULT_SOURCES[code];
   return d ? d() : EMPTY_SOURCES;

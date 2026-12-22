@@ -48,7 +48,9 @@ public class SheetDataService {
                           /** Xe (TÊN thiết bị, vd "CAT-103"; xe Scania "S4821" = "Scan-4821") — không phân biệt hoa thường, bỏ khoảng trắng; trống = không lọc */
                           List<String> vehicles,
                           /** Chuyến ngày mưa: "yes" = chỉ chuyến đánh dấu ngày mưa, "no" = chỉ chuyến không mưa; trống = không lọc */
-                          String rainy) {}
+                          String rainy,
+                          /** Chủng loại hàng có MÃ CHỨA chuỗi này ở bất kỳ đâu (vd "CN": Nomin.CN, B.TRON.CN.PA…); trống = không lọc */
+                          String cargoContains) {}
 
     public record Source(String id, String measure, Filters filters) {}
 
@@ -163,7 +165,7 @@ public class SheetDataService {
         if (f == null) return true;
         return in(f.units(), l.unit()) && in(f.classes(), l.cls()) && in(f.products(), l.product()) && in(f.loadingIds(), l.loadingId())
                 && in(f.unloadingIds(), l.unloadingId()) && in(f.areaIds(), l.areaId()) && in(f.cargoIds(), l.cargoId()) && in(f.excavators(), l.excavator())
-                && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode())
+                && in(f.excavatorUnits(), l.excavatorUnit()) && suffixOk(f.cargoSuffix(), l.cargoCode()) && containsOk(f.cargoContains(), l.cargoCode()) && containsOk(f.loadingContains(), l.loadingCode())
                 && codeIn(f.cargoCodes(), l.cargoCode(), true) && codeIn(f.excludeCargoCodes(), l.cargoCode(), false)
                 && vehicleOk(f.vehicles(), l.vehicle())
                 && rainyOk(f.rainy(), l.rainyDay());

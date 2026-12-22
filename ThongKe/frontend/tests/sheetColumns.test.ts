@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import model from "../src/modules/report/sheet/models/KSX-P-A.json";
+import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups } from "../src/modules/report/sheet/sheetColumns";
+import { evaluator, prepare, type SheetModel } from "../src/modules/report/sheet/sheetModel";
+
+const base = model as unknown as SheetModel;
+const anchors = FLEX_COLUMNS["KSX-P-A"];
+const cell = (m: SheetModel, r: number, c: number) => m.cells.find((x) => x[0] === r && x[1] === c);
+
+describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm cột (J, L, N)", () => {
+  it("mẫu: tiêu đề động, cột mx, đá to bunke sang AF, ẩn E và AA", () => {
+    expect(cell(base, 3, 2)?.[4]).toBe("ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ");
+    expect(cell(base, 4, 31)?.[4]).toBe("mx");
+    expect(String(cell(base, 4, 32)?.[4])).toContain("bunke");
+    expect(base.hiddenCols).toContain(5);
+    expect(base.hiddenCols).toContain(27);
+    expect(resolveGroups(base, anchors)).toEqual({ "10": ["KT3-cn-PCMB"], "12": ["ĐCN-H6-CKCĐ"], "14": ["KT3-p19"] });
+  });
+
+  it("không thêm cột = đúng mẫu", () => {
+    const m = expandColumns(base, anchors, resolveGroups(base, anchors));
+    expect(m.cols).toBe(base.cols);
+    expect(cell(m, 8, 11)?.[4]).toBe("+G8+H8+I8+J8");
+  });
+
+  it("thêm 1 cột sau J và 2 cột sau L: tiêu đề mới, tổng đất CN / tổng nội bộ cộng cả cột thêm, dòng TỔNG của cột thêm", () => {
+    const groups = { "10": ["KT3-cn-PCMB", "KT1-cn"], "12": ["ĐCN-H6-CKCĐ", "X", "Y"], "14": ["KT3-p19 mới"] };
+    const m = expandColumns(base, anchors, groups);
+    expect(m.cols).toBe(base.cols + 3);
+    expect(cell(m, 6, 11)?.[4]).toBe("KT1-cn"); // K = cột thêm sau J
+    expect(cell(m, 8, 12)?.[4]).toBe("+G8+H8+I8+(J8+K8)"); // Tổng đất CN dời sang L
+    expect(cell(m, 5, 13)?.[4]).toBe("ĐCN-H6-CKCĐ"); // nhóm L dời sang M
+    expect(cell(m, 5, 14)?.[4]).toBe("X");
+    expect(cell(m, 8, 16)?.[4]).toBe("F8+L8+(M8+N8+O8)"); // Tổng nội bộ
+    expect(cell(m, 6, 17)?.[4]).toBe("KT3-p19 mới"); // N cũ → Q
+    expect(cell(m, 38, 11)?.[4]).toBe("SUM(K7:K37)");
+    expect(cell(m, 38, 10)?.[4]).toBe("SUM(J7:J37)");
+    expect(m.merges).toContainEqual([5, 14, 6, 14]); // tiêu đề 2 dòng như cột mốc L
+    const get = evaluator(prepare(m), { "8,10": 1, "8,11": 2, "8,7": 10, "8,13": 5, "8,15": 7 }, 2026, 12);
+    expect(get(8, 12)).toBe(13);
+    expect(get(8, 16)).toBe(25); // F (0) + Tổng đất CN 13 + 5 + 7
+  });
+
+  it("nhóm N: chữ CTNB trên đầu gộp ngang qua cả nhóm", () => {
+    const m = expandColumns(base, anchors, { "14": ["KT3-p19", "KT1-p9"] });
+    expect(m.merges).toContainEqual([5, 14, 5, 15]);
+  });
+
+  it("thêm / bỏ cột: số đã nhập dời theo cột, cột bị bỏ thì bỏ số", () => {
+    const one = resolveGroups(base, anchors);
+    const two = { ...one, "10": ["KT3-cn-PCMB", "Mới"] };
+    const map = (c: number) => remapCol(base, anchors, one, two, c);
+    expect(remapOverrides({ "8,10": 1, "8,12": 2, "8,30": 3 }, map)).toEqual({ "8,10": 1, "8,13": 2, "8,31": 3 });
+    const back = (c: number) => remapCol(base, anchors, two, one, c);
+    expect(remapOverrides({ "8,10": 1, "8,11": 9, "8,13": 2 }, back)).toEqual({ "8,10": 1, "8,12": 2 });
+  });
+});

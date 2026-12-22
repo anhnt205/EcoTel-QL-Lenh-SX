@@ -8,15 +8,17 @@ import SheetForm from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
 import { Section } from "../conveyor/ConveyorForm";
-import { Database } from "lucide-react";
-import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { Columns3, Database } from "lucide-react";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
+import SheetColumnsPanel from "./SheetColumnsPanel";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
 import type { ReportCommand } from "../conveyor/ConveyorReportPage";
 import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
 import { optionLabel } from "../conveyor/reportState";
 import SheetGrid from "./SheetGrid";
 import { exportSheet } from "./sheetExcel";
-import { type Overrides } from "./sheetModel";
+import { type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
 import { seedCells } from "./sheetSeeds";
 
@@ -63,7 +65,7 @@ export default function SheetReportPage({
   const [drafts, setDrafts] = useState<Record<string, Overrides>>({});
 
   // Nguồn số liệu tự động: nhớ theo máy cho từng báo cáo; mở bản đã lưu thì dùng cấu hình + số đã chụp lúc lưu
-  const sourcesKey = `tk.sheet.${code}.sources`;
+  const sourcesKey = sourcesStorageKey(code);
   const loadSources = (): SourcesConfig => {
     try {
       const own = cleanSources(JSON.parse(localStorage.getItem(sourcesKey) ?? "null"));
@@ -74,8 +76,17 @@ export default function SheetReportPage({
   };
   const [sources, setSourcesState] = useState<SourcesConfig>(loadSources);
   const [live, setLive] = useState(true);
-  const seeded = useMemo(() => (model.data ? seedCells(code, period, model.data, sources) : {}), [model.data, code, period, sources]);
-  const savedCells = saved.data?.savedPeriod === period ? cellsOf(saved.data.data) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
+  // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
+  const flex = FLEX_COLUMNS[code];
+  const base = model.data;
+  const groupsFor = (cfg: SourcesConfig): ColumnGroups => (base && flex ? resolveGroups(base, flex, cfg.columns) : {});
+  const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
+  const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [base, flex, JSON.stringify(sources.columns ?? null)]);
+  /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
+  const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
+  const seeded = useMemo(() => (sheet ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources]);
+  const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const ready = saved.isSuccess && model.isSuccess;
   const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
@@ -88,6 +99,14 @@ export default function SheetReportPage({
     } catch {
       /* trình duyệt chặn lưu — bỏ qua */
     }
+  };
+  const changeColumns = (next: ColumnGroups) => {
+    if (!base || !flex) return;
+    const from = groupsFor(sources);
+    const map = (c: number) => remapCol(base, flex, from, next, c);
+    setDrafts((d) => ({ ...d, [period]: remapOverrides(d[period] ?? savedCells, map) }));
+    setSnapshotBound((b) => remapOverrides(b, map));
+    changeSources({ ...remapSources(sources, map), columns: next });
   };
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
   const request = sources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
@@ -128,8 +147,8 @@ export default function SheetReportPage({
   );
   const [snapshotBound, setSnapshotBound] = useState<Overrides>({});
   const liveBound = useMemo(
-    () => (model.data && sheetData.data ? boundCells(model.data, sources, sheetData.data.values as SourceValues, year, month) : {}),
-    [model.data, sheetData.data, sources, year, month],
+    () => (sheet && sheetData.data ? boundCells(sheet, sources, sheetData.data.values as SourceValues, year, month) : {}),
+    [sheet, sheetData.data, sources, year, month],
   );
   const bound = live ? liveBound : snapshotBound;
 
@@ -138,10 +157,10 @@ export default function SheetReportPage({
   const [viewing, setViewing] = useState<VersionDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const hasHidden = (model.data?.hiddenCols.length ?? 0) > 0;
+  const hasHidden = (sheet?.hiddenCols.length ?? 0) > 0;
   const hiddenToggle = hasHidden && (
     <label className="flex items-center gap-1 text-xs text-slate-600" title="File mẫu đang ẩn một số cột (thường là cột không có số liệu tháng đó)">
-      <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Hiện cột mẫu đang ẩn ({model.data?.hiddenCols.length})
+      <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Hiện cột mẫu đang ẩn ({sheet?.hiddenCols.length})
     </label>
   );
 
@@ -238,6 +257,7 @@ export default function SheetReportPage({
     const vBound = boundOf(viewing);
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
+    const vSheet = sheetFor(sourcesOf(viewing.data));
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -250,11 +270,11 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
             <Pencil className="h-4 w-4" /> Chỉnh sửa
           </Button>
-          <Button size="sm" variant="outline" disabled={!model.data} onClick={() => model.data && void exportSheet(model.data, vCells, vy, vm, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
-        <div className="bg-[#eef2f9] p-3">{model.data ? <SheetGrid model={model.data} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     );
   }
@@ -299,7 +319,7 @@ export default function SheetReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={!ready} onClick={() => model.data && void exportSheet(model.data, effective, year, month, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => sheet && void exportSheet(sheet, effective, year, month, name, showHidden).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
@@ -312,12 +332,17 @@ export default function SheetReportPage({
       </div>
       <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
         <aside className="space-y-3 rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
-          {model.data ? (
+          {sheet ? (
             <>
-              <SheetForm model={model.data} overrides={effective} year={year} month={month} onChange={change} onFocusCell={setActiveCell} />
+              <SheetForm model={sheet} overrides={effective} year={year} month={month} onChange={change} onFocusCell={setActiveCell} />
+              {flex && base && (
+                <Section title="Cột tự nhập: sửa tiêu đề, thêm cột" hint="Các cột này không có số liệu tự động. Sửa tiêu đề hoặc thêm cột ngay bên cạnh; cột thêm cộng vào tổng như cột gốc." tone="blue" icon={Columns3}>
+                  <SheetColumnsPanel model={base} anchors={flex} groups={groupsFor(sources)} onChange={changeColumns} />
+                </Section>
+              )}
               <Section title="3. Số liệu tự động" hint="Cột nào của bảng lấy chỉ tiêu nào từ kết quả tính sản lượng." tone="blue" icon={Database}>
                 <SheetSourcesPanel
-                  model={model.data}
+                  model={sheet}
                   config={sources}
                   onChange={changeSources}
                   options={sheetData.data?.options ?? { units: [], products: [], excavators: [], excavatorUnits: [] }}
@@ -336,7 +361,7 @@ export default function SheetReportPage({
             <div className="text-sm text-gray-500">Đang tải…</div>
           )}
         </aside>
-        <div className="min-w-0 rounded-lg">{model.data ? <SheetGrid model={model.data} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     </div>
   );

@@ -22,14 +22,12 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(pxvt1).toEqual(["2:totalM3", "4:totalTkm", "14:totalM3", "16:totalTkm", "23:totalTon", "24:totalTkm", "26:totalTon", "27:totalTkm"]);
   });
 
-  it("theo dõi xúc đất PA: mỗi máy xúc một cột, chỉ vỉa có chữ .PA", () => {
+  it("PA (mẫu 2026-12-22): Đất SX / Đất CN (mã hàng CÓ CHỮ CN) / Than SX × 3 đơn vị khai thác; J, L, N tự nhập", () => {
     const c = defaultSourcesFor("KSX-P-A");
-    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 6, 7, 8, 9, 10, 11]); // đúng các cột máy xúc của biểu, bỏ cột TỔNG
-    for (const s of c.items) {
-      expect(s.filters.loadingContains).toBe(".PA");
-      expect(s.filters.classes).toEqual(["Đất"]);
-      expect(s.filters.excavators).toHaveLength(2); // "P19" và "P19." (mã trong dữ liệu có hoặc không dấu chấm)
-    }
+    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 7, 8, 9, 26, 27, 28]);
+    expect(c.items.find((s) => s.col === 2)!.filters).toMatchObject({ products: ["Dat_SX"], excavatorUnits: ["CTKT1"] });
+    expect(c.items.find((s) => s.col === 9)!.filters).toMatchObject({ products: ["Dat_CN"], cargoContains: "CN", cargoSuffix: "", excavatorUnits: ["CTKT3"] });
+    expect(c.items.find((s) => s.col === 27)!).toMatchObject({ measure: "totalTon", filters: { products: ["Than_SX"], excavatorUnits: ["CTKT2"] } });
   });
 
   it("theo dõi xúc bùn moong CN: vỉa .PA.BUN, mã hàng đuôi CN", () => {
@@ -41,7 +39,8 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
   it("mẫu khác không có nguồn khai sẵn; cấu hình đã lưu đọc lại đủ trường mới", () => {
     expect(defaultSourcesFor("NLTH-THNL-NGTHU")).toBe(EMPTY_SOURCES); // QTNL-VTn, Chênh lệch TĐ, HS ngày mưa nay đã có nguồn khai sẵn
     const back = cleanSources(JSON.parse(JSON.stringify(defaultSourcesFor("KSX-P-A"))));
-    expect(back.items[0].filters.loadingContains).toBe(".PA");
+    expect(back.items[3].filters.cargoContains).toBe("CN");
+    expect(cleanSources({ ...back, columns: { "10": ["A", "B"], x: ["bad"] } }).columns).toEqual({ "10": ["A", "B"] });
     const old = cleanSources({ dayCol: 1, items: [{ id: "a", col: 2, measure: "totalM3", filters: { units: ["X"] } }] });
     expect(old.items[0].filters).toEqual({ ...NO_FILTERS, units: ["X"] });
   });
