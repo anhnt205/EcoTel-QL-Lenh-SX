@@ -236,6 +236,52 @@ class QuickProductionServiceTest {
     }
 
     @Test
+    void deviceFuelPerVehicleAndPerExcavator() {
+        // 2026-12-22 (chủ dự án: "di chuột vào ô nhiên liệu bình quân … nổi lên bảng theo từng đầu máy / đầu xe")
+        LocalDate d = LocalDate.of(2026, 12, 7);
+        TransportReportTrip coal = trip(1, d, 1, "468", 2);
+        TransportReportTrip earth = trip(2, d, 1, "468", 6);
+        earth.setTransportReport(coal.getTransportReport());
+        coal.getTransportReport().setFuelBeginning(30.0);
+        coal.getTransportReport().setFuelUsed(80.0);
+        TransportReportTrip other = trip(3, d, 1, "469", 4); // xe 469 chưa khai NL → liters null, vẫn có Tkm
+        when(base.calculate(coal)).thenReturn(TripBaseResult.builder().acceptanceProduct("THAN SX").coal(true)
+                .totalM3(new BigDecimal("10")).totalTon(new BigDecimal("20")).totalTkm(new BigDecimal("3")).build());
+        when(base.calculate(earth)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("30")).totalTon(new BigDecimal("40")).totalTkm(new BigDecimal("5")).build());
+        when(base.calculate(other)).thenReturn(TripBaseResult.builder().acceptanceProduct("DAT SX")
+                .totalM3(new BigDecimal("9")).totalTon(new BigDecimal("9")).totalTkm(new BigDecimal("7")).build());
+        when(matrix.getGridAt(anyString(), any())).thenThrow(new RuntimeException("chưa có lưới"));
+        List<TransportReportTrip> trips = List.of(coal, earth, other);
+
+        var ekg = new com.ecotel.thong_ke_cao_son.model.ExcavatorType();
+        ekg.setCode("EKG");
+        var report = new com.ecotel.thong_ke_cao_son.model.ExcavationReport();
+        report.setExcavatorDevice(new Device());
+        report.getExcavatorDevice().setCode("P10.");
+        report.getExcavatorDevice().setExcavatorType(ekg);
+        report.setFuelReceived(500.0);
+        report.setFuelUsed(90.0);
+        var kts = ktTrips(2);
+        kts.forEach(t -> t.setExcavationReport(report));
+        var ktRows = List.of(ktRowTrips("DAT", "30", null, 1), ktRowTrips("THAN", null, "12", 2));
+
+        var dev = QuickProductionService.deviceFuel(trips, service.compute(trips).rows(), kts, ktRows);
+        var v468 = dev.stream().filter(x -> "VT".equals(x.group()) && "468".equals(x.code())).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("80").compareTo(v468.liters()));
+        assertEquals(0, new BigDecimal("8").compareTo(v468.base()));
+        var v469 = dev.stream().filter(x -> "469".equals(x.code())).findFirst().orElseThrow();
+        assertNull(v469.liters());
+        assertEquals(0, new BigDecimal("7").compareTo(v469.output()));
+        var p10 = dev.stream().filter(x -> "KT".equals(x.group())).findFirst().orElseThrow();
+        assertEquals("P10.", p10.code());
+        assertEquals("EKG", p10.typeName());
+        assertEquals("PXKT2", p10.department());
+        assertEquals(0, new BigDecimal("30").compareTo(p10.liters())); // 90 × 1/3 (chuyến Đất 1 / tổng 3 chuyến)
+        assertEquals(0, new BigDecimal("30").compareTo(p10.base()));
+    }
+
+    @Test
     void dashboardRowsCarryExcavatorTypeForTheFilter() {
         // 2026-12-22 (chủ dự án: "Cho lọc chủng loại máy xúc bên cạnh"): khoá gom thêm chủng loại máy xúc — hai máy khác chủng loại thành hai dòng
         var pc = new com.ecotel.thong_ke_cao_son.model.ExcavatorType();

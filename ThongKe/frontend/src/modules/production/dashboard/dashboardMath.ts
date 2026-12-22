@@ -141,6 +141,57 @@ export function summarizeSplit(vt: ProductionReportRow[], kt: ProductionReportRo
   return a.map((s, i) => (s.metric.group === "Vận tải" ? s : b[i]));
 }
 
+/** NL theo từng đầu xe (VT) / đầu máy xúc (KT) cả khoảng ngày — QuickProductionService.DeviceFuel. */
+export interface DeviceFuel {
+  group: "VT" | "KT";
+  code: string | null;
+  typeName: string | null;
+  department: string | null;
+  /** lít — null khi chưa có phiếu nào khai nhiên liệu */
+  liters: number | string | null;
+  /** mẫu số: Tkm (VT) / m³ Đất (KT) của đúng các chuyến có khai nhiên liệu */
+  base: number | string | null;
+  /** Tkm (VT) / m³ Đất (KT) mọi chuyến */
+  output: number | string | null;
+}
+
+export interface DeviceFuelLine {
+  code: string;
+  type: string;
+  liters: number | null;
+  base: number;
+  output: number;
+  /** L/1000Tkm (VT) hoặc L/100m³ (KT); null khi chưa khai NL */
+  avg: number | null;
+}
+
+/**
+ * Bảng nổi khi rê chuột vào ô NL bình quân (2026-12-22, chủ dự án: "di chuột vào ô nhiên liệu bình quân đó sẽ nổi lên bảng
+ * theo từng đầu máy / đầu xe"): VT = từng xe (lọc đơn vị xe + chủng loại xe), KT = từng máy xúc (lọc đơn vị máy + chủng loại máy).
+ * Xe/máy có NL xếp trước theo bình quân giảm dần; chưa khai NL xếp cuối theo mã.
+ */
+export function deviceFuelLines(devices: DeviceFuel[], group: "VT" | "KT", f: { unit?: string; vehicleType?: string; excavatorType?: string }): DeviceFuelLine[] {
+  const type = group === "VT" ? f.vehicleType : f.excavatorType;
+  const per = group === "VT" ? 1000 : 100;
+  const lines = new Map<string, DeviceFuelLine>();
+  for (const d of devices) {
+    if (d.group !== group) continue;
+    if (f.unit && (d.department ?? "") !== f.unit) continue;
+    if (type && (d.typeName ?? "") !== type) continue;
+    const code = (d.code ?? "").trim() || "(không mã)";
+    const l = lines.get(code) ?? { code, type: d.typeName ?? "", liters: null, base: 0, output: 0, avg: null };
+    if (d.liters != null) l.liters = (l.liters ?? 0) + num(d.liters);
+    l.base += num(d.base);
+    l.output += num(d.output);
+    lines.set(code, l);
+  }
+  const out = Array.from(lines.values());
+  for (const l of out) l.avg = l.liters != null && l.base > 0 ? (l.liters * per) / l.base : null;
+  return out.sort((a, b) =>
+    a.avg == null || b.avg == null ? (a.avg == null ? 1 : 0) - (b.avg == null ? 1 : 0) || compareViNumeric(a.code, b.code) : b.avg - a.avg,
+  );
+}
+
 export interface TypeFuel {
   type: string;
   /** Σ NL tiêu hao máy xúc phân cho chuyến Đất (lít) */

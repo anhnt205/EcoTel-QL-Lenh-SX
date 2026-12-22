@@ -152,14 +152,102 @@ public class QuickProductionService {
     }
 
     /** {@code stale} = bản cũ trả tạm trong lúc dựng lại ngầm (DashboardCache) — trình duyệt tự hỏi lại sau vài giây. */
-    public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate, boolean stale) {
+    public record Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate, boolean stale,
+                            List<DeviceFuel> devices) {
         public Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate) {
-            this(rows, failedTrips, fromDate, toDate, false);
+            this(rows, failedTrips, fromDate, toDate, false, List.of());
+        }
+
+        public Dashboard(List<DashRow> rows, int failedTrips, String fromDate, String toDate, List<DeviceFuel> devices) {
+            this(rows, failedTrips, fromDate, toDate, false, devices);
         }
 
         public Dashboard asStale() {
-            return new Dashboard(rows, failedTrips, fromDate, toDate, true);
+            return new Dashboard(rows, failedTrips, fromDate, toDate, true, devices);
         }
+    }
+
+    /**
+     * Nhiên liệu theo TỪNG ĐẦU XE / ĐẦU MÁY cả khoảng ngày (2026-12-22, chủ dự án: "khi di chuột vào ô nhiên liệu bình quân đó sẽ
+     * nổi lên bảng theo từng đầu máy / đầu xe"). Cùng công thức hai thẻ NL bình quân: {@code group} "VT" — liters = NL sử dụng của
+     * phiếu (chia theo số chuyến đã phân loại), base = Tkm của đúng các chuyến đó, output = Tkm mọi chuyến đã phân loại; "KT" —
+     * liters = NL tiêu hao báo cáo máy xúc phần chuyến Đất, base = m³ Đất của đúng các chuyến đó, output = m³ Đất mọi chuyến.
+     * liters = null khi thiết bị chưa có phiếu nào khai nhiên liệu. Vài trăm thiết bị — không phải từng chuyến.
+     */
+    public record DeviceFuel(String group, String code, String typeName, String department,
+                             BigDecimal liters, BigDecimal base, BigDecimal output) {}
+
+    /** NL SỬ DỤNG của phiếu Vận tải (đầu + lĩnh − cuối; ưu tiên cột đã lưu) — null khi phiếu chưa khai nhiên liệu. */
+    private static Double usedFuelOf(TransportReport rep) {
+        boolean entered = rep.getFuelBeginning() != null || rep.getFuelReceived() != null || rep.getFuelEnding() != null;
+        if (!entered) return null;
+        return rep.getFuelUsed() != null ? rep.getFuelUsed()
+                : (rep.getFuelBeginning() != null ? rep.getFuelBeginning() : 0)
+                  + (rep.getFuelReceived() != null ? rep.getFuelReceived() : 0)
+                  - (rep.getFuelEnding() != null ? rep.getFuelEnding() : 0);
+    }
+
+    /** NL tiêu hao của báo cáo máy xúc — null khi báo cáo chưa khai nhiên liệu. */
+    private static Double usedFuelOf(com.ecotel.thong_ke_cao_son.model.ExcavationReport h) {
+        return h != null && (h.getFuelBeginning() != null || h.getFuelReceived() != null || h.getFuelEnding() != null)
+                ? h.getFuelUsed() : null;
+    }
+
+    static List<DeviceFuel> deviceFuel(List<TransportReportTrip> trips, List<Row> rows,
+                                       List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> ktTrips, List<Row> ktRows) {
+        Map<List<String>, BigDecimal[]> acc = new LinkedHashMap<>(); // [liters, base, output, hasFuel(0/1)]
+        Map<TransportReport, Long> vtWeight = new IdentityHashMap<>();
+        for (int i = 0; i < rows.size(); i++)
+            if (rows.get(i).kind() != null) vtWeight.merge(trips.get(i).getTransportReport(), weightOf(rows.get(i)), Long::sum);
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
+            if (row.kind() == null) continue;
+            TransportReport rep = trips.get(i).getTransportReport();
+            Device v = rep.getVehicle();
+            String type = v != null && v.getVehicleType() != null ? firstNonBlank(v.getVehicleType().getCode(), v.getVehicleType().getName()) : null;
+            BigDecimal[] a = acc.computeIfAbsent(Arrays.asList("VT", v != null ? v.getCode() : null, type, row.pxvt()), k -> zeros(4));
+            add(a, 2, row.tkm());
+            Double used = usedFuelOf(rep);
+            if (used != null) {
+                add(a, 0, share(used, row, vtWeight.getOrDefault(rep, 1L)));
+                add(a, 1, row.tkm());
+                a[3] = BigDecimal.ONE;
+            }
+        }
+        Map<com.ecotel.thong_ke_cao_son.model.ExcavationReport, Long> ktWeight = new IdentityHashMap<>();
+        for (int i = 0; i < ktRows.size(); i++) {
+            var h = ktTrips.get(i).getExcavationReport();
+            if (h != null && ktRows.get(i).kind() != null) ktWeight.merge(h, weightOf(ktRows.get(i)), Long::sum);
+        }
+        for (int i = 0; i < ktRows.size(); i++) {
+            Row row = ktRows.get(i);
+            if (!"DAT".equals(row.kind())) continue;
+            var h = ktTrips.get(i).getExcavationReport();
+            Device ex = h != null ? h.getExcavatorDevice() : null;
+            BigDecimal[] a = acc.computeIfAbsent(Arrays.asList("KT", ex != null ? ex.getCode() : row.excavator(), excavatorTypeOf(ex), row.deviceManager()), k -> zeros(4));
+            add(a, 2, row.m3());
+            Double used = usedFuelOf(h);
+            if (used != null) {
+                add(a, 0, share(used, row, ktWeight.getOrDefault(h, 1L)));
+                add(a, 1, row.m3());
+                a[3] = BigDecimal.ONE;
+            }
+        }
+        List<DeviceFuel> out = new ArrayList<>(acc.size());
+        acc.forEach((k, a) -> out.add(new DeviceFuel(k.get(0), k.get(1), k.get(2), k.get(3),
+                a[3].signum() > 0 ? a[0] : null, a[1], a[2])));
+        return out;
+    }
+
+    private static BigDecimal share(double used, Row row, long headerWeight) {
+        return BigDecimal.valueOf(used).multiply(BigDecimal.valueOf(weightOf(row)))
+                .divide(BigDecimal.valueOf(Math.max(headerWeight, 1L)), 6, java.math.RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal[] zeros(int n) {
+        BigDecimal[] a = new BigDecimal[n];
+        Arrays.fill(a, BigDecimal.ZERO);
+        return a;
     }
 
     public Dashboard transportDashboard(LocalDate from, LocalDate to) {
@@ -184,12 +272,14 @@ public class QuickProductionService {
         // Than / Đất theo bảng KHAI THÁC (2026-12-09): cùng khoảng ngày, trừ nháp, không áp Phạm vi dữ liệu (Dashboard là trang thống kê)
         List<com.ecotel.thong_ke_cao_son.model.ExcavationReportTrip> ktTrips = excavationTripRepository.findForReconciliation(r[0], r[1], null, null);
         long t3 = System.nanoTime();
-        out.addAll(aggregateMining(ktTrips, computeMining(ktTrips).rows()));
+        List<Row> ktRows = computeMining(ktTrips).rows();
+        out.addAll(aggregateMining(ktTrips, ktRows));
+        List<DeviceFuel> devices = deviceFuel(trips, res.rows(), ktTrips, ktRows);
         long t4 = System.nanoTime();
         org.slf4j.LoggerFactory.getLogger(QuickProductionService.class).info(
                 "[DASHBOARD] giai đoạn: đọc {} chuyến VT {} ms · tính VT {} ms · đọc {} chuyến KT {} ms · tính KT {} ms",
                 trips.size(), (t1 - t0) / 1_000_000, (t2 - t1) / 1_000_000, ktTrips.size(), (t3 - t2) / 1_000_000, (t4 - t3) / 1_000_000);
-        return new Dashboard(out, res.failedTrips(), r[0].toString(), r[1].toString());
+        return new Dashboard(out, res.failedTrips(), r[0].toString(), r[1].toString(), devices);
     }
 
     /** Gom dòng Khai thác theo cùng khoá (ngày, ca, đơn vị xe, đơn vị máy xúc, chủng loại xe) — chỉ điền hai cột Khai thác. */

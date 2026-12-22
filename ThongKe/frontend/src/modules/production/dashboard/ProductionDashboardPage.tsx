@@ -9,6 +9,7 @@ import {
   DASH_METRICS,
   cumulativeSeries,
   defaultRange,
+  deviceFuelLines,
   excavatorTypesOf,
   filterForGroup,
   formatNumber,
@@ -148,6 +149,26 @@ export default function ProductionDashboardPage() {
   const summary = useMemo(() => summarizeSplit(shownVT, shownKT), [shownVT, shownKT]);
   const typeFuel = useMemo(() => (unit ? fuelByExcavatorType(shownKT) : []), [unit, shownKT]);
 
+  // 2026-12-22 (chủ dự án: "khi di chuột vào ô nhiên liệu bình quân đó sẽ nổi lên bảng theo từng đầu máy / đầu xe")
+  const [pop, setPop] = useState<{ key: string; left: number; top: number } | null>(null);
+  const closeTimer = useRef<number | undefined>(undefined);
+  const keepPop = () => window.clearTimeout(closeTimer.current);
+  const closePopSoon = () => {
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => setPop(null), 180);
+  };
+  const openPop = (key: string, el: HTMLElement) => {
+    keepPop();
+    const r = el.getBoundingClientRect();
+    setPop({ key, left: Math.max(8, Math.min(r.left, window.innerWidth - 488)), top: r.bottom + 6 });
+  };
+  const devices = useMemo(() => data?.devices ?? [], [data]);
+  const popGroup = pop?.key === "fuelTkm" ? "VT" : "KT";
+  const popLines = useMemo(
+    () => (pop ? deviceFuelLines(devices, popGroup, { unit, vehicleType, excavatorType }) : []),
+    [pop, devices, popGroup, unit, vehicleType, excavatorType],
+  );
+
   const [metricKey, setMetricKey] = useState(DASH_METRICS[0].key);
   const metric = DASH_METRICS.find((m) => m.key === metricKey) ?? DASH_METRICS[0];
   const shown = metric.group === "Vận tải" ? shownVT : shownKT;
@@ -254,11 +275,17 @@ export default function ProductionDashboardPage() {
               {summary.filter((s) => s.metric.group === g).map((s) => {
                 const Icon = METRIC_STYLE[s.metric.key].icon;
                 const active = s.metric.key === metric.key;
+                const isFuel = s.metric.key === "fuelTkm" || s.metric.key === "fuelM3";
                 return (
                   <button
                     key={s.metric.key}
                     type="button"
                     onClick={() => setMetricKey(s.metric.key)}
+                    onMouseEnter={isFuel ? (e) => openPop(s.metric.key, e.currentTarget) : undefined}
+                    onMouseLeave={isFuel ? closePopSoon : undefined}
+                    onFocus={isFuel ? (e) => openPop(s.metric.key, e.currentTarget) : undefined}
+                    onBlur={isFuel ? closePopSoon : undefined}
+                    aria-haspopup={isFuel ? "dialog" : undefined}
                     aria-pressed={active}
                     className={cn("tkd-tile text-left", active && "is-active")}
                     style={{ "--c": colorOf(s.metric.key) } as React.CSSProperties}
@@ -341,6 +368,89 @@ export default function ProductionDashboardPage() {
           </div>
         }
       />
+
+      {pop && (
+        <DeviceFuelPopup
+          group={popGroup}
+          lines={popLines}
+          left={pop.left}
+          top={pop.top}
+          caption={[rangeLabel, unit, popGroup === "VT" ? vehicleType : excavatorType].filter(Boolean).join(" · ")}
+          color={colorOf(pop.key)}
+          onEnter={keepPop}
+          onLeave={closePopSoon}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Bảng nổi NL theo từng đầu xe / đầu máy — vị trí cố định ngay dưới thẻ, giữ mở khi chuột đi vào bảng (để cuộn). */
+function DeviceFuelPopup({ group, lines, left, top, caption, color, onEnter, onLeave }: {
+  group: "VT" | "KT";
+  lines: ReturnType<typeof deviceFuelLines>;
+  left: number;
+  top: number;
+  caption: string;
+  color: string;
+  onEnter: () => void;
+  onLeave: () => void;
+}) {
+  const vt = group === "VT";
+  const per = vt ? 1000 : 100;
+  const unitLabel = vt ? "L/1000Tkm" : "L/100m³";
+  const withFuel = lines.filter((l) => l.liters != null);
+  const sumL = withFuel.reduce((a, l) => a + (l.liters ?? 0), 0);
+  const sumB = withFuel.reduce((a, l) => a + l.base, 0);
+  return (
+    <div
+      role="dialog"
+      aria-label={vt ? "Nhiên liệu bình quân theo từng đầu xe" : "Nhiên liệu bình quân theo từng đầu máy xúc"}
+      className="tkd-panel fixed z-50 flex w-[480px] max-w-[calc(100vw-16px)] flex-col p-2 text-xs"
+      style={{ left, top, maxHeight: `calc(100vh - ${Math.round(top) + 12}px)`, borderTop: `3px solid ${color}` }}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+    >
+      <div className="mb-1 flex items-baseline justify-between gap-2 px-1">
+        <span className="font-bold uppercase tracking-wide tkd-ink">NL bình quân theo từng {vt ? "đầu xe" : "đầu máy xúc"}</span>
+        <span className="truncate text-[11px] tkd-ink3">{caption}</span>
+      </div>
+      {lines.length === 0 ? (
+        <p className="px-1 py-2 tkd-ink3">Chưa có số liệu trong khoảng ngày / bộ lọc này.</p>
+      ) : (
+        <div className="min-h-0 overflow-auto">
+          <table className="w-full tabular-nums">
+            <thead className="sticky top-0" style={{ background: "var(--input-bg)" }}>
+              <tr className="text-[11px] tkd-ink3">
+                <th className="px-1.5 py-1 text-left font-semibold">{vt ? "Đầu xe" : "Đầu máy"}</th>
+                <th className="px-1.5 py-1 text-left font-semibold">Chủng loại</th>
+                <th className="px-1.5 py-1 text-right font-semibold">NL (lít)</th>
+                <th className="px-1.5 py-1 text-right font-semibold">{vt ? "Tkm" : "m³ Đất"}</th>
+                <th className="px-1.5 py-1 text-right font-semibold">{unitLabel}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.code} className="border-t" style={{ borderColor: "var(--row-border)" }}>
+                  <td className="px-1.5 py-0.5 font-semibold tkd-ink">{l.code}</td>
+                  <td className="px-1.5 py-0.5 tkd-ink2">{l.type}</td>
+                  <td className="px-1.5 py-0.5 text-right tkd-ink2">{l.liters == null ? "—" : formatNumber(l.liters, 0)}</td>
+                  <td className="px-1.5 py-0.5 text-right tkd-ink2">{formatNumber(l.liters == null ? l.output : l.base, 1)}</td>
+                  <td className="px-1.5 py-0.5 text-right font-bold tkd-ink">{l.avg == null ? <span className="font-normal tkd-ink3">chưa khai NL</span> : formatNumber(l.avg, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="sticky bottom-0" style={{ background: "var(--input-bg)" }}>
+              <tr className="border-t font-bold tkd-ink" style={{ borderColor: "var(--row-border)" }}>
+                <td className="px-1.5 py-1" colSpan={2}>Cộng ({withFuel.length}/{lines.length} {vt ? "xe" : "máy"} có NL)</td>
+                <td className="px-1.5 py-1 text-right">{formatNumber(sumL, 0)}</td>
+                <td className="px-1.5 py-1 text-right">{formatNumber(sumB, 1)}</td>
+                <td className="px-1.5 py-1 text-right">{sumB > 0 ? formatNumber((sumL * per) / sumB, 2) : "—"}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

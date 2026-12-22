@@ -1,5 +1,5 @@
 import api from "@/config/api.config";
-import type { DashRow } from "./dashboard/dashboardMath";
+import type { DashRow, DeviceFuel } from "./dashboard/dashboardMath";
 import type { BoardData } from "./dashboard/boardMath";
 
 export interface ProductionReportRow {
@@ -261,7 +261,7 @@ export const productionService = {
     unwrap(await api.get("/production/results/by-date", { params: { fromDate, toDate } })) ?? [],
 
   /** Dashboard (2026-12-08): Sản lượng nhanh — Vận tải cộng sẵn theo ngày/ca/đơn vị/chủng loại xe (máy chủ, ≤ 93 ngày). */
-  quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number; stale?: boolean }> =>
+  quickTransportDashboard: async (fromDate: string, toDate: string): Promise<{ rows: DashRow[]; failedTrips: number; stale?: boolean; devices?: DeviceFuel[] }> =>
     unwrap(await api.get("/production/quick-transport", { params: { fromDate, toDate } })) ?? { rows: [], failedTrips: 0 },
 
   /** Bảng điều hành (tab của Dashboard, 2026-12-19): các khối theo Nhập liệu từng đơn vị, một khoảng ngày (tối đa 93 ngày), tuỳ chọn các ca. */

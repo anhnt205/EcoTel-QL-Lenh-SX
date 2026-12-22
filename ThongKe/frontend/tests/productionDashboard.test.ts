@@ -3,6 +3,7 @@ import {
   cumulativeSeries,
   DASH_METRICS,
   defaultRange,
+  deviceFuelLines,
   excavatorTypesOf,
   filterForGroup,
   filterRows,
@@ -15,7 +16,7 @@ import {
   unitsOf,
   vehicleTypesOf,
 } from "../src/modules/production/dashboard/dashboardMath";
-import type { DashRow } from "../src/modules/production/dashboard/dashboardMath";
+import type { DashRow, DeviceFuel } from "../src/modules/production/dashboard/dashboardMath";
 
 // 2026-12-05 — Dashboard: "Ngày xem: Từ ngày đến ngày, Lọc theo đơn vị phân xưởng, lọc theo chủng loại xe"
 // 2026-12-08 — nguồn = Sản lượng nhanh Vận tải, máy chủ cộng sẵn; "Theo tương đương đơn vị tính", "Km = Tổng CĐ toàn tuyến"
@@ -102,6 +103,24 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     const s2 = summarizeSplit(filterForGroup(rs, { ...all, excavatorType: "EKG" }, "Vận tải"), filterForGroup(rs, { ...all, excavatorType: "EKG" }, "Khai thác"));
     expect(s2.find((x) => x.metric.key === "trips")!.total).toBe(6); // ô máy xúc không đụng thẻ Vận tải
     expect(s2.find((x) => x.metric.key === "datKT")!.total).toBe(50);
+  });
+
+  it("2026-12-22: bảng nổi NL theo từng đầu xe / đầu máy — lọc đơn vị + chủng loại của đúng nhóm", () => {
+    const devs: DeviceFuel[] = [
+      { group: "VT", code: "468", typeName: "HD785", department: "PXVT1", liters: 80, base: 400, output: 400 },
+      { group: "VT", code: "469", typeName: "HD785", department: "PXVT1", liters: null, base: 0, output: 70 },
+      { group: "VT", code: "470", typeName: "CAT777", department: "PXVT1", liters: 30, base: 100, output: 100 },
+      { group: "VT", code: "500", typeName: "HD785", department: "PXVT2", liters: 10, base: 10, output: 10 },
+      { group: "KT", code: "P10.", typeName: "EKG", department: "PXKT2", liters: 30, base: 60, output: 90 },
+    ];
+    const vt = deviceFuelLines(devs, "VT", { unit: "PXVT1", excavatorType: "EKG" }); // chủng loại máy xúc không lọc bảng xe
+    expect(vt.map((l) => l.code)).toEqual(["470", "468", "469"]); // có NL xếp theo bình quân giảm dần, chưa khai NL xếp cuối
+    expect(vt[0].avg).toBeCloseTo(300);
+    expect(vt[2].avg).toBeNull();
+    expect(deviceFuelLines(devs, "VT", { vehicleType: "CAT777" }).map((l) => l.code)).toEqual(["470"]);
+    const kt = deviceFuelLines(devs, "KT", { unit: "PXKT2", vehicleType: "HD785" });
+    expect(kt).toHaveLength(1);
+    expect(kt[0].avg).toBeCloseTo(50); // 30 lít ÷ 60 m³ × 100
   });
 
   it("2026-12-22: NL bình quân Khai thác theo từng chủng loại máy xúc (L/100m³)", () => {
