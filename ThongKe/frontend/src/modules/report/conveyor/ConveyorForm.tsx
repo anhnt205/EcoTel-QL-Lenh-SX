@@ -42,8 +42,6 @@ const isOwnOrg = (org: string) =>
 
 /** Khung nhập bên trái — mỗi ô đổi tới đâu, tờ xem trước bên phải đổi tới đó. */
 export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: { doc: ConveyorDoc; edit: (patch: Partial<ConveyorDoc>) => void; hasData: boolean; extra?: ReactNode; extraFirst?: boolean }) {
-  const setSigner = (i: number, patch: Partial<SignerBlock>) => edit({ signers: doc.signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
-  const setReviewer = (i: number, patch: Partial<Reviewer>) => edit({ reviewers: doc.reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
 
   const quantity = (key: "outM3" | "outTon", label: string) => (
     <label className="block flex-1">
@@ -65,56 +63,70 @@ export default function ConveyorForm({ doc, edit, hasData, extra, extraFirst }: 
           </div>
         </Section>
       )}
-      <Section title="4. Người ký" hint="Mỗi khối là một đơn vị ký. Đơn vị mình thì chọn từ danh sách tài khoản; công ty ngoài thì chỉ gõ tên người ký." tone="blue" icon={PenLine}>
-        {doc.signers.map((s, i) => (
-          <div key={i} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
-            <div className="flex items-center gap-1">
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOwnOrg(s.org) ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800"}`}>
-                {isOwnOrg(s.org) ? "Đơn vị mình" : "Công ty ngoài"}
-              </span>
-              <span className="flex-1" />
-              <button type="button" title="Bỏ người ký này" onClick={() => edit({ signers: doc.signers.filter((_, n) => n !== i) })} className="rounded p-1 text-red-500 hover:bg-red-50">
+      <SignerSections signers={doc.signers} reviewers={doc.reviewers} onChange={edit} startNo={4} />
+    </div>
+  );
+}
+
+/**
+ * Hai khối "Người ký" + "Ký nháy cuối trang" — chuẩn của báo cáo động, dùng chung cho báo cáo động / Băng tải / bảng và các tờ bảng tính
+ * chưa có chỗ ký trong file mẫu (2026-12-22, chủ dự án: "tôi thấy nhiều biểu chưa có phần thêm ký đâu"). `startNo`: số thứ tự khối Người ký.
+ */
+export function SignerSections({ signers, reviewers, onChange, startNo }: { signers: SignerBlock[]; reviewers: Reviewer[]; onChange: (patch: { signers?: SignerBlock[]; reviewers?: Reviewer[] }) => void; startNo: number }) {
+  const setSigner = (i: number, patch: Partial<SignerBlock>) => onChange({ signers: signers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
+  const setReviewer = (i: number, patch: Partial<Reviewer>) => onChange({ reviewers: reviewers.map((s, n) => (n === i ? { ...s, ...patch } : s)) });
+  return (
+    <>
+        <Section title={`${startNo}. Người ký`} hint="Mỗi khối là một đơn vị ký. Đơn vị mình thì chọn từ danh sách tài khoản; công ty ngoài thì chỉ gõ tên người ký." tone="blue" icon={PenLine}>
+          {signers.map((s, i) => (
+            <div key={i} className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
+              <div className="flex items-center gap-1">
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${isOwnOrg(s.org) ? "bg-emerald-100 text-emerald-800" : "bg-orange-100 text-orange-800"}`}>
+                  {isOwnOrg(s.org) ? "Đơn vị mình" : "Công ty ngoài"}
+                </span>
+                <span className="flex-1" />
+                <button type="button" title="Bỏ người ký này" onClick={() => onChange({ signers: signers.filter((_, n) => n !== i) })} className="rounded p-1 text-red-500 hover:bg-red-50">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-1">
+                <input id={`f-signer-${i}-org`} aria-label="Đơn vị ký" value={s.org} onChange={(e) => setSigner(i, { org: e.target.value })} className={`${FIELD} !mt-0 font-bold uppercase`} />
+              </div>
+              <textarea id={`f-signer-${i}-title`} aria-label="Chức danh" value={s.title} onChange={(e) => setSigner(i, { title: e.target.value })} rows={Math.max(1, s.title.split("\n").length)} className={`${FIELD} resize-y`} />
+              {isOwnOrg(s.org) ? (
+                <div data-field={`f-signer-${i}-name`}><SignerPicker name={s.name} onPick={(name, userId) => setSigner(i, { name, userId })} className={PICK} /></div>
+              ) : (
+                <input id={`f-signer-${i}-name`} aria-label="Tên người ký" value={s.name} onChange={(e) => setSigner(i, { name: e.target.value, userId: null })} placeholder="Gõ tên người ký (ví dụ: Nguyễn Văn A)" className={`${PICK} !border-orange-300 px-2.5 focus:!border-orange-500 focus:ring-2 focus:ring-orange-100`} />
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`${addBtn} border-emerald-500 text-emerald-700 hover:bg-emerald-50`} onClick={() => onChange({ signers: [...signers, { org: OWN_ORG, title: "CHỨC DANH", name: "" }] })}>
+              <Plus className="h-3.5 w-3.5" /> Thêm đơn vị mình
+            </button>
+            <button type="button" className={`${addBtn} border-orange-400 text-orange-700 hover:bg-orange-50`} onClick={() => onChange({ signers: [...signers, { org: OUTSIDE_ORG, title: "CHỨC DANH", name: "" }] })}>
+              <Plus className="h-3.5 w-3.5" /> Thêm đơn vị ngoài
+            </button>
+          </div>
+        </Section>
+        <Section title={`${startNo + 1}. Ký nháy cuối trang`} hint="Các dòng chức danh nhỏ ở cuối tờ: người soát số liệu ký nháy." tone="blue" icon={Stamp}>
+          {reviewers.map((p, i) => (
+            <div key={i} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/60 p-1.5">
+              <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
+              <input id={`f-reviewer-${i}`} aria-label="Chức danh ký nháy" value={p.title} onChange={(e) => setReviewer(i, { title: e.target.value })} className={`${FIELD} !mt-0 flex-1`} />
+              <div className="flex-1" data-field={`f-reviewer-${i}`}>
+                <SignerPicker name={p.name} onPick={(name, userId) => setReviewer(i, { name, userId })} className={PICK} />
+              </div>
+              <button type="button" title="Bỏ dòng này" onClick={() => onChange({ reviewers: reviewers.filter((_, n) => n !== i) })} className="rounded p-1 text-red-500 hover:bg-red-50">
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex items-center gap-1">
-              <input id={`f-signer-${i}-org`} aria-label="Đơn vị ký" value={s.org} onChange={(e) => setSigner(i, { org: e.target.value })} className={`${FIELD} !mt-0 font-bold uppercase`} />
-            </div>
-            <textarea id={`f-signer-${i}-title`} aria-label="Chức danh" value={s.title} onChange={(e) => setSigner(i, { title: e.target.value })} rows={Math.max(1, s.title.split("\n").length)} className={`${FIELD} resize-y`} />
-            {isOwnOrg(s.org) ? (
-              <div data-field={`f-signer-${i}-name`}><SignerPicker name={s.name} onPick={(name, userId) => setSigner(i, { name, userId })} className={PICK} /></div>
-            ) : (
-              <input id={`f-signer-${i}-name`} aria-label="Tên người ký" value={s.name} onChange={(e) => setSigner(i, { name: e.target.value, userId: null })} placeholder="Gõ tên người ký (ví dụ: Nguyễn Văn A)" className={`${PICK} !border-orange-300 px-2.5 focus:!border-orange-500 focus:ring-2 focus:ring-orange-100`} />
-            )}
-          </div>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={`${addBtn} border-emerald-500 text-emerald-700 hover:bg-emerald-50`} onClick={() => edit({ signers: [...doc.signers, { org: OWN_ORG, title: "CHỨC DANH", name: "" }] })}>
-            <Plus className="h-3.5 w-3.5" /> Thêm đơn vị mình
+          ))}
+          <button type="button" className={`${addBtn} border-blue-400 text-blue-700 hover:bg-blue-50`} onClick={() => onChange({ reviewers: [...reviewers, { title: `${reviewers.length + 2}. Chức danh`, name: "" }] })}>
+            <Plus className="h-3.5 w-3.5" /> Thêm dòng ký nháy
           </button>
-          <button type="button" className={`${addBtn} border-orange-400 text-orange-700 hover:bg-orange-50`} onClick={() => edit({ signers: [...doc.signers, { org: OUTSIDE_ORG, title: "CHỨC DANH", name: "" }] })}>
-            <Plus className="h-3.5 w-3.5" /> Thêm đơn vị ngoài
-          </button>
-        </div>
-      </Section>
-      <Section title="5. Ký nháy cuối trang" hint="Các dòng chức danh nhỏ ở cuối tờ: người soát số liệu ký nháy." tone="blue" icon={Stamp}>
-        {doc.reviewers.map((p, i) => (
-          <div key={i} className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50/60 p-1.5">
-            <UserRound className="h-4 w-4 shrink-0 text-slate-400" />
-            <input id={`f-reviewer-${i}`} aria-label="Chức danh ký nháy" value={p.title} onChange={(e) => setReviewer(i, { title: e.target.value })} className={`${FIELD} !mt-0 flex-1`} />
-            <div className="flex-1" data-field={`f-reviewer-${i}`}>
-              <SignerPicker name={p.name} onPick={(name, userId) => setReviewer(i, { name, userId })} className={PICK} />
-            </div>
-            <button type="button" title="Bỏ dòng này" onClick={() => edit({ reviewers: doc.reviewers.filter((_, n) => n !== i) })} className="rounded p-1 text-red-500 hover:bg-red-50">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
-        <button type="button" className={`${addBtn} border-blue-400 text-blue-700 hover:bg-blue-50`} onClick={() => edit({ reviewers: [...doc.reviewers, { title: `${doc.reviewers.length + 2}. Chức danh`, name: "" }] })}>
-          <Plus className="h-3.5 w-3.5" /> Thêm dòng ký nháy
-        </button>
-      </Section>
-    </div>
+        </Section>
+    </>
   );
 }
 

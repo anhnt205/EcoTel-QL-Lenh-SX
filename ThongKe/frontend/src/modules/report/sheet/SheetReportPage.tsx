@@ -7,8 +7,9 @@ import { conveyorService, type SheetDataResult, type VersionDetail } from "../co
 import SheetForm, { textFields } from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
-import { HeadingSections, Section } from "../conveyor/ConveyorForm";
+import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorForm";
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
+import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
@@ -91,12 +92,17 @@ export default function SheetReportPage({
   const shown = useMemo(() => shownOf(sheet), [sheet, paperHead]); // eslint-disable-line react-hooks/exhaustive-deps
   const headOf = (data: unknown, y: number, m: number): HeadTexts => cleanHeadTexts((data as { head?: unknown } | null)?.head, defaultHeadTexts(code, y, m));
   const [headDrafts, setHeadDrafts] = useState<Record<string, HeadTexts>>({});
+  // tờ chưa có chỗ ký trong file mẫu: khối Người ký / Ký nháy như báo cáo động (sheetSign), lưu kèm từng bản (data.sign)
+  const signed = useMemo(() => !!base && !templateHasSigners(base), [base]);
+  const signOf = (data: unknown): SheetSign => cleanSign((data as { sign?: unknown } | null)?.sign);
+  const [signDrafts, setSignDrafts] = useState<Record<string, SheetSign>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
   const seeded = useMemo(() => (sheet ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources]);
   const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
+  const sign = signDrafts[period] ?? (saved.data?.savedPeriod === period ? signOf(saved.data.data) : defaultSign());
   const ready = saved.isSuccess && model.isSuccess;
   const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
 
@@ -183,10 +189,11 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: (paperHead ? { cells, sources, head } : { cells, sources }) as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setHeadDrafts(({ [period]: _h, ...rest }) => rest);
+      setSignDrafts(({ [period]: _s, ...rest }) => rest);
       setEditing(null);
       await client.invalidateQueries({ queryKey: [VERSIONS_KEY, reportKey] });
       await client.invalidateQueries({ queryKey: ["report-documents", reportKey, "doc"] });
@@ -208,6 +215,7 @@ export default function SheetReportPage({
     setMonth(m);
     setDrafts((d) => ({ ...d, [v.period]: cellsOf(v.data) }));
     setHeadDrafts((d) => ({ ...d, [v.period]: headOf(v.data, y, m) }));
+    setSignDrafts((d) => ({ ...d, [v.period]: signOf(v.data) }));
     setSourcesState(sourcesOf(v.data));
     setSnapshotBound(boundOf(v));
     setLive(false);
@@ -217,6 +225,7 @@ export default function SheetReportPage({
   const cancelEdit = () => {
     if (editing) setDrafts(({ [editing.period]: _x, ...rest }) => rest);
     if (editing) setHeadDrafts(({ [editing.period]: _x, ...rest }) => rest);
+    if (editing) setSignDrafts(({ [editing.period]: _x, ...rest }) => rest);
     const was = editing;
     setSourcesState(loadSources());
     setLive(true);
@@ -280,6 +289,7 @@ export default function SheetReportPage({
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
     const vSheet = shownOf(sheetFor(sourcesOf(viewing.data)));
     const vHead = paperHead ? headOf(viewing.data, vy, vm) : undefined;
+    const vSign = signed ? signOf(viewing.data) : undefined;
     return (
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -292,11 +302,11 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
             <Pencil className="h-4 w-4" /> Chỉnh sửa
           </Button>
-          <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden, vHead).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden, vHead, vSign).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
-        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} sign={vSign} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     );
   }
@@ -341,7 +351,7 @@ export default function SheetReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={!ready} onClick={() => shown && void exportSheet(shown, effective, year, month, name, showHidden, paperHead ? head : undefined).catch(() => toast.error("Không tạo được file Excel."))}>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => shown && void exportSheet(shown, effective, year, month, name, showHidden, paperHead ? head : undefined, signed ? sign : undefined).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
         </div>
@@ -379,12 +389,13 @@ export default function SheetReportPage({
                   </div>
                 )}
               </Section>
+              {signed && <SignerSections signers={sign.signers} reviewers={sign.reviewers} startNo={autoNo + 1} onChange={(p) => ready && setSignDrafts((d) => ({ ...d, [period]: { ...sign, ...p } }))} />}
             </>
           ) : (
             <div className="text-sm text-gray-500">Đang tải…</div>
           )}
         </aside>
-        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={shown ?? sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} head={paperHead ? head : undefined} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={shown ?? sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} head={paperHead ? head : undefined} sign={signed ? sign : undefined} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { evaluator, formatValue, keyOf, noFrame, parseNumber, prepare, rawOf, st
 import { sheetHeadingNeed } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine } from "@/lib/paperHeading";
 import type { HeadTexts } from "./sheetPaperHead";
+import type { SheetSign } from "./sheetSign";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
@@ -51,10 +52,12 @@ interface Props {
   activeCell?: { r: number; c: number } | null;
   /** đầu trang chuẩn báo cáo động (sheetPaperHead) — có thì vẽ thay khối Tập đoàn / Quốc hiệu cũ */
   head?: HeadTexts;
+  /** khối Người ký / Ký nháy (sheetSign) — tờ mẫu chưa có chỗ ký; vẽ dưới bảng */
+  sign?: SheetSign;
 }
 
 /** Bảng tính hiển thị đúng bố cục sheet mẫu; bấm ô để nhập, ô công thức tự tính lại. */
-function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange, activeCell, head }: Props) {
+function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundKeys, onChange, activeCell, head, sign }: Props) {
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
@@ -204,12 +207,37 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
           ))}
         </tbody>
       </table>
+      {sign && <SignFoot sign={sign} />}
     </div>
     </div>
     </div>
   );
 }
 export default memo(SheetGrid);
+
+/** Khối ký dưới bảng — như báo cáo động (DynamicPaper / MatrixPaper): người ký chia 2 cột, dưới cùng các dòng ký nháy. */
+function SignFoot({ sign }: { sign: SheetSign }) {
+  return (
+    <div data-testid="sheet-sign" className="mt-5 text-black" style={{ fontFamily: "'Times New Roman', serif" }}>
+      <div className="grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
+        {sign.signers.map((s, i) => (
+          <div key={i} className="flex flex-col">
+            <div className="whitespace-pre-wrap">{s.org}</div>
+            <div className="whitespace-pre-wrap">{s.title}</div>
+            <div className="mt-auto min-h-6 pt-16">{s.name}</div>
+          </div>
+        ))}
+      </div>
+      {sign.reviewers.length > 0 && (
+        <div className="mt-4 space-y-1 text-[12pt]">
+          {sign.reviewers.map((p, i) => (
+            <div key={i}>{p.title}:......................{p.name}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Đầu trang theo chuẩn báo cáo động (DynamicPaper): trái Công ty / Đơn vị, phải Quốc hiệu / Tiêu ngữ / nơi ngày; giữa Tiêu đề / Nội dung / Đính kèm. */
 function PaperHead({ texts: t }: { texts: HeadTexts }) {

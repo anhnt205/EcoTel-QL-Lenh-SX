@@ -5,10 +5,11 @@ import { evaluator, inBoxCell, noFrame, prepare, rawOf, strayCols, tableBox, typ
 import { HEADING_ROWS, sheetHeadingNeed, shiftFormulaRows } from "./sheetHeading";
 import { NATION_LINES, ORG_LINES, placeLine, PT } from "@/lib/paperHeading";
 import { headRowCount, writeHeadExcel, type HeadTexts } from "./sheetPaperHead";
+import { writeSignExcel, type SheetSign } from "./sheetSign";
 
 const THIN = { style: "thin" as const };
 
-export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Overrides, year: number, month: number, sheetName: string, showHidden = false, head?: HeadTexts) {
+export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Overrides, year: number, month: number, sheetName: string, showHidden = false, head?: HeadTexts, sign?: SheetSign) {
   const p = prepare(model);
   const get = evaluator(p, overrides, year, month);
   const ws = wb.addWorksheet(sheetName.replace(/[\/?*[\]:]/g, " ").slice(0, 31), {
@@ -61,12 +62,13 @@ export function fillSheet(wb: ExcelJS.Workbook, model: SheetModel, overrides: Ov
       for (let c = c1; c <= c2; c++)
         ws.getCell(r + K, c).border = { top: r === r1 && bd & 1 ? THIN : undefined, bottom: r === r2 && bd & 4 ? THIN : undefined, left: c === c1 && bd & 8 ? THIN : undefined, right: c === c2 && bd & 2 ? THIN : undefined };
   }
-  if (head) {
-    const shown = (c: number) => showHidden || (!model.hiddenCols.includes(c) && !stray.has(c));
-    const visible: number[] = [];
-    for (let c = box?.left ?? 1; c <= (box?.right ?? model.cols); c++) if (shown(c)) visible.push(c);
-    writeHeadExcel(ws, head, visible);
-  } else if (K) writeSheetHeading(ws, model, need.hasCompany, year, box?.right ?? model.cols);
+  const shown = (c: number) => showHidden || (!model.hiddenCols.includes(c) && !stray.has(c));
+  const visible: number[] = [];
+  for (let c = box?.left ?? 1; c <= (box?.right ?? model.cols); c++) if (shown(c)) visible.push(c);
+  if (head) writeHeadExcel(ws, head, visible);
+  else if (K) writeSheetHeading(ws, model, need.hasCompany, year, box?.right ?? model.cols);
+  // khối ký (tờ mẫu chưa có chỗ ký): cách dòng cuối của tờ 2 dòng
+  if (sign && (sign.signers.length || sign.reviewers.length)) writeSignExcel(ws, sign, model.rows + K + 3, visible);
   return ws;
 }
 
@@ -96,9 +98,9 @@ function writeSheetHeading(ws: ExcelJS.Worksheet, model: SheetModel, hasCompany:
   }
 }
 
-export async function exportSheet(model: SheetModel, overrides: Overrides, year: number, month: number, name: string, showHidden = false, head?: HeadTexts): Promise<void> {
+export async function exportSheet(model: SheetModel, overrides: Overrides, year: number, month: number, name: string, showHidden = false, head?: HeadTexts, sign?: SheetSign): Promise<void> {
   const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
   const wb = new Excel.Workbook();
-  fillSheet(wb, model, overrides, year, month, name, showHidden, head);
+  fillSheet(wb, model, overrides, year, month, name, showHidden, head, sign);
   await saveWorkbook(wb, `${name.replace(/[\/:*?"<>|]/g, " ").trim()}_T${String(month).padStart(2, "0")}-${year}.xlsx`);
 }
