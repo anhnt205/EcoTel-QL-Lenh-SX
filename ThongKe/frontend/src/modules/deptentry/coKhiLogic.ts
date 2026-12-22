@@ -246,3 +246,50 @@ export function jobColsOf(labels: Record<string, string>, keys: readonly string[
   const preset = (list: readonly JobCol[]) => list.map((c) => ({ ...c, label: labels[c.key]?.trim() || c.label }));
   return [...preset(UNIT_PRESETS), ...extra("unit"), ...preset(WORK_PRESETS), ...extra("work")];
 }
+
+/** Cột tối thiểu để căn khối dán (Col của CoKhiMonthModal). */
+export interface PasteCol {
+  input?: unknown;
+  sumCol?: boolean;
+  group?: string;
+}
+
+/**
+ * Căn vị trí bắt đầu khi DÁN khối từ Excel vào biểu Cơ khí tháng (2026-12-22, chủ dự án: "copy đang bị nhảy cột, user sẽ cop cả cột
+ * disable nên bạn tự nhảy nhé"). Người dùng copy từ file bắt đầu ở cột TỰ TÍNH (CỘNG, LŨY KẾ, NL định mức…) nhưng trên biểu không bấm
+ * vào được ô tự tính → đặt chuột ở ô nhập ngay sau → cả khối lệch sang phải. Thử lùi điểm bắt đầu qua các cột tự tính liền bên trái ô
+ * đang đứng (tối đa 8 cột), chấm điểm mỗi cách căn bằng chính số trong khối: mỗi cột CỘNG của một nhóm ca (CA1, CA2, CA3, CỘNG cùng nhóm)
+ * mà CỘNG = CA1 + CA2 + CA3 được +1, khác thì −1. Chỉ lùi khi điểm CAO HƠN hẳn cách căn tại ô đang đứng; không có tín hiệu thì giữ nguyên.
+ */
+export function pasteStart(grid: readonly (readonly string[])[], layout: readonly PasteCol[], pos: number, num: (raw: string) => number | null): number {
+  let back = 0;
+  while (back < 8 && pos - back - 1 >= 0 && !layout[pos - back - 1].input) back++;
+  if (!back) return pos;
+  const score = (start: number) => {
+    let s = 0;
+    for (const line of grid) {
+      for (let i = start + 3; i < start + line.length && i < layout.length; i++) {
+        const c = layout[i];
+        if (!c.sumCol || !c.group) continue;
+        const parts = [layout[i - 3], layout[i - 2], layout[i - 1]];
+        if (parts.some((p) => p.sumCol || p.group !== c.group)) continue;
+        const cells = [line[i - start - 3], line[i - start - 2], line[i - start - 1]].map((v) => num(v ?? ""));
+        const total = num(line[i - start] ?? "");
+        if (total === null && cells.every((v) => v === null)) continue;
+        const sum = cells.reduce<number>((a, v) => a + (v ?? 0), 0);
+        s += Math.abs(sum - (total ?? 0)) <= 0.05 ? 1 : -1;
+      }
+    }
+    return s;
+  };
+  let best = pos;
+  let bestScore = score(pos);
+  for (let k = 1; k <= back; k++) {
+    const sc = score(pos - k);
+    if (sc > bestScore) {
+      best = pos - k;
+      bestScore = sc;
+    }
+  }
+  return best;
+}

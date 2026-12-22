@@ -14,7 +14,7 @@ import { bulkCreate, deleteEntries, entriesBetween, updateEntry } from "./deptEn
 import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
-import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, type JobCol } from "./coKhiLogic";
+import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, type JobCol } from "./coKhiLogic";
 import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
@@ -386,7 +386,9 @@ export function CoKhiMonthModal({
     // người dùng sẽ copy cả cột cộng vào hoặc cột pm tự tính"). Dán từ giữa dòng: đếm cột từ ô đang đứng (cột tự tính vẫn chiếm chỗ, bỏ qua).
     const known = new Set(machines);
     const byName = grid.some((line) => known.has((line[0] ?? "").trim()));
-    const pos = byName ? 0 : cols.indexOf(col);
+    // dán từ giữa dòng mà khối copy BẮT ĐẦU ở cột tự tính (không bấm vào được) → tự lùi điểm bắt đầu cho khớp (pasteStart, 2026-12-22)
+    const here = cols.indexOf(col);
+    const pos = byName ? 0 : pasteStart(grid, cols, here, parseNumber);
     // Cả dòng file mà bảng đang có cột thêm (không có trong file): đếm cột theo mẫu chuẩn của file (11 cột đơn vị / công việc có sẵn)
     // để không lệch — trừ khi dòng dán dài hơn mẫu file (file cũng đã thêm cột đó) (2026-12-17, chủ dự án: "copy paste cả như thế này, lấy đúng cột")
     const std = jobColsOf({}, []).map((p) => jobs.find((j) => j.key === p.key) ?? p);
@@ -425,7 +427,7 @@ export function CoKhiMonthModal({
       return next;
     });
     setDirty(true);
-    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== cols ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}).`);
+    toast.success(`Đã dán ${grid.length} dòng (${n} ô nhập; cột tự tính bỏ qua${byName ? "; xếp theo tên máy + ngày trên từng dòng" : ""}${layout !== cols ? "; đếm cột theo mẫu file, cột thêm không nhận" : ""}${!byName && pos !== here ? `; khối copy bắt đầu từ cột tự tính "${[cols[pos].group, cols[pos].label].filter(Boolean).join(" ")}" — đã tự căn cột` : ""}).`);
   };
 
   // ── lưu: mỗi máy / ngày / ca có số liệu = một bản ghi; ca hết số liệu thì xoá bản ghi cũ ─────────────────────
