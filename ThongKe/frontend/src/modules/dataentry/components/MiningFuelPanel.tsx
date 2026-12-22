@@ -40,7 +40,7 @@ export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
   setAddOpen: (open: boolean) => void;
   /** số dòng đang chọn ở bảng này (cho nút Xóa (n) chung) */
   onSelectedCountChange?: (n: number) => void;
-}>(({ rows, total, pageSize, onChanged, addOpen, setAddOpen, onSelectedCountChange }, ref) => {
+}>(({ rows, onChanged, addOpen, setAddOpen, onSelectedCountChange }, ref) => {
   const md = useMasterData();
   const selection = useRowSelection(rows);
   const [editInit, setEditInit] = useState<FuelFormInit[] | null>(null);
@@ -173,11 +173,7 @@ export const MiningFuelPanel = forwardRef<MiningFuelPanelHandle, {
           if (f) void handleUpload(f);
         }}
       />
-      {total > pageSize && (
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          Đang hiện {pageSize} phiếu mới nhất trong {total} phiếu — thu hẹp khoảng ngày hoặc lọc máy xúc để xem đủ.
-        </p>
-      )}
+      {/* 2026-12-22 (chủ dự án: "bỏ chữ này đi"): bỏ dòng báo "Đang hiện 300 phiếu mới nhất trong … phiếu" */}
       <MiningFuelDataTable
         data={rows}
         selectedIds={selection.selectedIds}

@@ -43,7 +43,7 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { useAuthStore } from "@/stores/authStore";
 import { createSelectionStore, selectColumn, useSelectedIds } from "@/components/table/rowSelection";
-import EditableCell, { ProductionEditContext, type ProductionEditApi } from "./EditableCell";
+import EditableCell, { EditSuggestionLists, ProductionEditContext, createDraftStore, initialText, type ProductionEditApi } from "./EditableCell";
 import { EDIT_SPECS, parseEdit } from "./productionEdit";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
@@ -141,51 +141,101 @@ export default function ProductionReportPage() {
   const qc = useQueryClient();
   const md = useMasterData();
   const canEdit = useAuthStore((st) => Boolean(st.user?.permissions?.production?.u));
-  // Nút Chỉnh sửa (2026-12-19, chủ dự án: "chỉ cho phòng Thống kê chỉnh sửa, tick dòng sẽ chỉnh sửa được"): quyền Sửa của Sản lượng thống kê
-  // chỉ cấp cho phòng Thống kê. Bật chế độ → hiện cột tick; chỉ dòng được tick mới sửa được, lưu = ghi ngược Nhập liệu + Đối chiếu như trước.
+  // Chỉnh sửa (2026-12-22, chủ dự án: "để sẵn nút tick, tick dòng nào thì ấn chỉnh sửa sẽ sửa dòng đó, xong thì ấn Xác nhận … làm giống
+  // các bảng khác, có điều là sửa thẳng vào bảng không cần popup"): cột tick luôn hiện (người có quyền Sửa — phòng Thống kê); bấm Chỉnh sửa
+  // → ô sửa được của các dòng đã tick thành ô nhập ngay trong bảng; Xác nhận lưu hết (mỗi dòng một lần, ghi ngược Nhập liệu + Đối chiếu
+  // như trước); Huỷ bỏ các thay đổi chưa lưu.
   const [editMode, setEditMode] = useState(false);
+  const [saving, setSaving] = useState(false);
   const selection = useMemo(() => createSelectionStore(), []);
+  const drafts = useMemo(() => createDraftStore(), []);
+  const [rowErrors, setRowErrors] = useState<Map<number, string>>(new Map());
   const pickedCount = useSelectedIds(selection).size;
-  const toggleEditMode = () => {
-    if (editMode) selection.clear();
-    setEditMode(!editMode);
-  };
-  const editApi = useMemo<ProductionEditApi>(() => {
-    const lookups = {
+  const lookups = useMemo(
+    () => ({
       vehicles: md.rawVehicles,
       excavators: md.rawExcavators,
       cargoTypes: md.rawCargoTypes,
       receivingPoints: md.rawReceivingPoints,
       unloadingPoints: md.rawUnloadingPoints,
-    };
-    return {
-      lookups,
-      canEdit: canEdit && editMode,
-      selection,
-      save: async (row, col, text) => {
-        const spec = EDIT_SPECS[col.key];
-        const { body, patch } = parseEdit(col.key, spec, text, lookups);
-        let message: string;
-        try {
-          message = await productionService.editSource(row.id, body);
-        } catch (e) {
-          const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-          throw new Error(m || "Máy chủ không lưu được");
+    }),
+    [md.rawVehicles, md.rawExcavators, md.rawCargoTypes, md.rawReceivingPoints, md.rawUnloadingPoints],
+  );
+  const startEdit = () => {
+    if (!pickedCount) return void toast.error("Tick ít nhất một dòng cần chỉnh sửa.");
+    drafts.clear();
+    setRowErrors(new Map());
+    setEditMode(true);
+  };
+  const cancelEdit = () => {
+    drafts.clear();
+    setRowErrors(new Map());
+    setEditMode(false);
+  };
+  const confirmEdit = async () => {
+    const byId = new Map(allRows.map((r) => [r.id, r] as const));
+    const jobs: { row: ProductionReportRow; body: Record<string, unknown>; patch: Partial<ProductionReportRow> }[] = [];
+    const errors = new Map<number, string>();
+    for (const [rowId, cells] of drafts.entries()) {
+      const row = byId.get(rowId);
+      if (!row || !selection.has(String(rowId))) continue;
+      const body: Record<string, unknown> = {};
+      let patch: Partial<ProductionReportRow> = {};
+      try {
+        for (const [colKey, text] of cells) {
+          const col = ALL_REPORT_COLUMNS.find((c) => c.key === colKey);
+          const spec = EDIT_SPECS[colKey];
+          if (!col || !spec || text.trim() === initialText(row, col).trim()) continue;
+          const p = parseEdit(colKey, spec, text, lookups);
+          Object.assign(body, p.body);
+          patch = { ...patch, ...(p.patch as Partial<ProductionReportRow>) };
         }
-        // vá ngay dòng đang xem cho người dùng thấy; máy chủ tính lại sau ít giây rồi bảng tự tải lại
+      } catch (e) {
+        errors.set(rowId, e instanceof Error ? e.message : "Giá trị không hợp lệ");
+        continue;
+      }
+      if (Object.keys(body).length) jobs.push({ row, body, patch });
+    }
+    if (!jobs.length && !errors.size) {
+      toast.info("Không có ô nào thay đổi.");
+      return cancelEdit();
+    }
+    setSaving(true);
+    let ok = 0;
+    for (const { row, body, patch } of jobs) {
+      try {
+        await productionService.editSource(row.id, body);
+        ok++;
+        drafts.clear(row.id);
+        // vá ngay dòng đang xem; máy chủ tính lại sau ít giây rồi bảng tự tải lại
         qc.setQueryData<ProductionReportRow[]>([PRODUCTION_ROWS_KEY, ALL_TIME_FROM, ALL_TIME_TO], (old) =>
           old?.map((r) => (r.id === row.id ? ({ ...r, ...patch } as ProductionReportRow) : r)),
         );
-        toast.success(message || "Đã lưu");
-        void qc.invalidateQueries({ queryKey: ["reconciliation-search"] });
-      },
-    };
-  }, [md.rawVehicles, md.rawExcavators, md.rawCargoTypes, md.rawReceivingPoints, md.rawUnloadingPoints, qc, canEdit, editMode, selection]);
+      } catch (e) {
+        const m = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        errors.set(row.id, m || "Máy chủ không lưu được");
+      }
+    }
+    setSaving(false);
+    void qc.invalidateQueries({ queryKey: ["reconciliation-search"] });
+    if (ok) toast.success(`Đã lưu ${ok} dòng — ghi ngược về Nhập liệu và Đối chiếu, sản lượng tự tính lại sau ít giây.`);
+    if (errors.size) {
+      setRowErrors(errors);
+      toast.error(`${errors.size} dòng chưa lưu được (ô viền đỏ — rê chuột vào ô để xem lý do): ${[...errors.values()][0]}`);
+      return;
+    }
+    selection.clear();
+    cancelEdit();
+  };
+  const editApi = useMemo<ProductionEditApi>(
+    () => ({ lookups, canEdit, editing: editMode, selection, drafts, errors: rowErrors }),
+    [lookups, canEdit, editMode, selection, drafts, rowErrors],
+  );
 
   // Cột bảng sinh từ định nghĩa dùng chung (cùng thứ tự/nhãn với file Excel)
   const columns = useMemo<ColumnDef<ProductionReportRow>[]>(
     () => [
-      ...(editMode ? [pickColumn(selection)] : []),
+      ...(canEdit ? [pickColumn(selection)] : []),
       // Chỉ đúng các cột trong danh sách của chủ dự án — không thêm cột STT hay cột nào khác.
       ...ALL_REPORT_COLUMNS.map<ColumnDef<ProductionReportRow>>((c) => ({
         id: c.key,
@@ -231,7 +281,7 @@ export default function ProductionReportPage() {
         size: Math.max(widthOf(c.width), c.label.length * 9 + 56),
       })),
     ],
-    [editMode, selection],
+    [canEdit, selection],
   );
 
   const table = useReactTable({
@@ -300,17 +350,34 @@ export default function ProductionReportPage() {
             <DatePickerString value={toDate} onChange={setToDate} placeholder="Thời gian kết thúc" allowClear />
           </div>
           <RecalcIconButton from={fromDate} to={toDate} />
-          {canEdit && (
+          {canEdit && !editMode && (
             <Button
-              onClick={toggleEditMode}
+              onClick={startEdit}
               size="sm"
-              variant={editMode ? "default" : "outline"}
+              variant="outline"
               className="h-9 gap-1.5 text-xs font-semibold"
-              title={editMode ? "Tắt chế độ chỉnh sửa" : "Bật chỉnh sửa: tick dòng cần sửa, nhấp đúp ô (hoặc bấm bút) để nhập — lưu xong ghi ngược về Nhập liệu và Đối chiếu"}
+              title="Tick các dòng cần sửa rồi bấm — ô sửa được của các dòng đó thành ô nhập ngay trong bảng; xong bấm Xác nhận"
             >
               <Pencil className="w-3.5 h-3.5" />
-              {editMode ? `Xong chỉnh sửa${pickedCount ? ` (${pickedCount} dòng)` : ""}` : "Chỉnh sửa"}
+              {`Chỉnh sửa${pickedCount ? ` (${pickedCount})` : ""}`}
             </Button>
+          )}
+          {canEdit && editMode && (
+            <>
+              <Button onClick={cancelEdit} size="sm" variant="outline" disabled={saving} className="h-9 text-xs font-semibold">
+                Huỷ
+              </Button>
+              <Button
+                onClick={() => void confirmEdit()}
+                size="sm"
+                disabled={saving}
+                className="h-9 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+                title="Lưu các ô đã sửa — ghi ngược về Nhập liệu và Đối chiếu"
+              >
+                {saving ? "Đang lưu..." : `Xác nhận${pickedCount ? ` (${pickedCount} dòng)` : ""}`}
+              </Button>
+              <EditSuggestionLists lookups={lookups} />
+            </>
           )}
           <Button
             onClick={handleExport}

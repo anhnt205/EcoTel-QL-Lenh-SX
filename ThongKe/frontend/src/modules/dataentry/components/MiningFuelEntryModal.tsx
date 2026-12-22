@@ -234,7 +234,10 @@ export function MiningFuelEntryModal({ open, onClose, onSaved, initial }: { open
       onClose();
     } catch (e: unknown) {
       const res = (e as { response?: { data?: { message?: string } } }).response;
-      toast.error(res?.data?.message ?? "Lưu nhiên liệu thất bại.");
+      // không có phản hồi / 502-503: thường là máy chủ đang khởi động lại sau cập nhật — chưa lưu gì, bấm lại là được
+      toast.error(res?.data?.message ?? (!res || (res as { status?: number }).status === 502 || (res as { status?: number }).status === 503
+        ? "Chưa lưu được: máy chủ đang khởi động lại (vừa cập nhật). Đợi ít giây rồi bấm Xác nhận lại — dữ liệu đã nhập vẫn còn."
+        : "Lưu nhiên liệu thất bại."));
     } finally {
       setSaving(false);
     }
