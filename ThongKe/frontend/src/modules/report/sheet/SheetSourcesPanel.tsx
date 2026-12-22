@@ -57,7 +57,7 @@ export default function SheetSourcesPanel({
   options: DimensionOptions;
   ids?: SourceOptions;
   loading?: boolean;
-  /** cố định cột (tờ có nguồn khai sẵn): không thêm / nhân bản / bỏ / dời cột, chỉ đổi Số liệu và bộ lọc */
+  /** tờ có nguồn khai sẵn: CHỈ HIỂN THỊ cấu thành dữ liệu của từng cột (chủ dự án 2026-12-22: "hiển thị ra để user biết cấu thành dữ liệu là được") — không thêm / bỏ / đổi gì */
   fixed?: boolean;
 }) {
   const [open, setOpen] = useState(config.items.some((s) => s.row == null));
@@ -84,6 +84,7 @@ export default function SheetSourcesPanel({
     { id: "excavators", label: "Máy xúc", kind: "list", options: strOpts(options.excavators, "(chưa có)"), get: (f) => f.excavators, set: (v) => ({ excavators: v as string[] }) },
     { id: "units", label: "PXVT (xe vận tải)", kind: "list", options: strOpts(options.units, "(chưa có PXVT)"), get: (f) => f.units, set: (v) => ({ units: v as string[] }) },
     { id: "loadingIds", label: "Nơi nhận tải (vỉa/kho)", kind: "list", options: idOpts(ids?.loadingPoints), get: (f) => f.loadingIds, set: (v) => ({ loadingIds: v as number[] }) },
+    { id: "loadingSuffix", label: "Nhóm vỉa có đuôi", kind: "text", hint: "Chỉ lấy vỉa (nơi nhận tải) có MÃ kết thúc bằng chữ này: .PA lấy 10.ĐCS.PA, không lấy 10.ĐCS.PA.BUN", placeholder: ".PA", get: (f) => f.loadingSuffix ?? "", set: (v) => ({ loadingSuffix: v }) },
     { id: "loadingContains", label: "Vỉa/kho có chữ", kind: "text", hint: "Chỉ lấy nơi nhận tải có MÃ chứa chữ này (vd .PA hoặc .PA.BUN)", placeholder: ".PA", get: (f) => f.loadingContains, set: (v) => ({ loadingContains: v }) },
     { id: "unloadingIds", label: "Nơi dỡ tải", kind: "list", options: idOpts(ids?.unloadingPoints), get: (f) => f.unloadingIds, set: (v) => ({ unloadingIds: v as number[] }) },
     { id: "areaIds", label: "Khu vực xúc", kind: "list", options: idOpts(ids?.excavationAreas), get: (f) => f.areaIds, set: (v) => ({ areaIds: v as number[] }) },
@@ -98,6 +99,10 @@ export default function SheetSourcesPanel({
   /** Các giá trị đang chọn, ghi bằng chữ (thay cho chỉ "1/5"): "Dat_SX", "CTKT1, CTKT3"…; không chọn = Tất cả */
   const chosenText = (opts: { value: string | number; label: string }[], sel: (string | number)[]) =>
     sel.length === 0 ? "Tất cả" : sel.map((v) => opts.find((o) => o.value === v)?.label ?? String(v)).join(", ");
+  /** chỉ xem: đủ mọi giá trị (máy xúc "P19" / "P19." gộp làm một) */
+  const fullText = (opts: { value: string | number; label: string }[], sel: (string | number)[]) =>
+    sel.length === 0 ? "Tất cả" : [...new Set(sel.map((v) => (opts.find((o) => o.value === v)?.label ?? String(v)).replace(/\.$/, "")))].join(", ");
+  const measureLabel = (m: Measure) => MEASURES.find((x) => x.key === m)?.label ?? m;
 
   return (
     <div className="text-sm">
@@ -105,7 +110,11 @@ export default function SheetSourcesPanel({
         <button type="button" className="flex items-center gap-1 font-semibold text-slate-700" onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} Số liệu tự động ({config.items.length} cột)
         </button>
+        {fixed ? (
+          <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng và dữ liệu cấu thành nên nó; bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
+        ) : (
         <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng: chọn <b>chỉ tiêu</b> và các <b>bộ lọc</b> (Tất cả hoặc từng giá trị); bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
+        )}
         {loading && <span className="text-xs text-blue-700">Đang lấy số liệu…</span>}
         {!fixed && (
           <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
@@ -165,15 +174,28 @@ export default function SheetSourcesPanel({
                 </div>
                 <div className={ROW}>
                   <span className={LABEL}>Số liệu</span>
+                  {fixed ? (
+                    <span className="min-w-0 flex-1 font-semibold text-slate-800" data-testid="source-measure-fixed">{measureLabel(s.measure)}</span>
+                  ) : (
                   <select className={`${select} min-w-0 flex-1`} value={s.measure} title="Chỉ tiêu" onChange={(e) => set(s.id, { measure: e.target.value as Measure })}>
                     {MEASURES.map((m) => (
                       <option key={m.key} value={m.key}>{m.label}</option>
                     ))}
                   </select>
+                  )}
                 </div>
-                {!fixed && <div className="pt-1 text-xs font-semibold text-slate-700">Lọc dữ liệu</div>}
+                <div className="pt-1 text-xs font-semibold text-slate-700">{fixed ? "Cấu thành dữ liệu" : "Lọc dữ liệu"}</div>
+                {fixed && shown.length === 0 && <div className="text-[11px] text-gray-500">Tất cả chuyến (không lọc).</div>}
                 {!fixed && shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
-                {shown.map((d) => (
+                {fixed && shown.map((d) => (
+                  <div key={d.id} className={`${ROW} items-start`} data-testid="source-filter">
+                    <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words font-semibold text-slate-800" data-testid="source-filter-values">
+                      {d.kind === "list" ? fullText(d.options, d.get(s.filters)) : d.get(s.filters)}
+                    </span>
+                  </div>
+                ))}
+                {!fixed && shown.map((d) => (
                   <div key={d.id} className={ROW} data-testid="source-filter">
                     <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
                     <span className="min-w-0 flex-1">

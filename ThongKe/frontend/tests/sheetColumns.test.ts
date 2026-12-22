@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import model from "../src/modules/report/sheet/models/KSX-P-A.json";
+import model from "../src/modules/report/sheet/models/KSX-BC-KHAI-THAC.json";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, resolveGroups } from "../src/modules/report/sheet/sheetColumns";
 import { evaluator, prepare, tableBox, type SheetModel } from "../src/modules/report/sheet/sheetModel";
 import { headerLabel } from "../src/modules/report/sheet/sheetSources";
 
 const base = model as unknown as SheetModel;
-const anchors = FLEX_COLUMNS["KSX-P-A"];
+const anchors = FLEX_COLUMNS["KSX-BC-KHAI-THAC"];
 const cell = (m: SheetModel, r: number, c: number) => m.cells.find((x) => x[0] === r && x[1] === c);
 
 describe("mẫu PA 2026-12-22 — cột tự nhập sửa tiêu đề / thêm cột (J, L, N)", () => {

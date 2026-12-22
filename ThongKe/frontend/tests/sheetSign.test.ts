@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import pa from "../src/modules/report/sheet/models/KSX-P-A.json";
+import pa from "../src/modules/report/sheet/models/KSX-BC-KHAI-THAC.json";
 import ckcd from "../src/modules/report/sheet/models/NTNL-CKCD.json";
 import vt1 from "../src/modules/report/sheet/models/NLTH-QTNL-VT1.json";
 import ngthu from "../src/modules/report/sheet/models/NLTH-THNL-NGTHU.json";

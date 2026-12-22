@@ -22,12 +22,12 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(pxvt1).toEqual(["2:totalM3", "4:totalTkm", "14:totalM3", "16:totalTkm", "23:totalTon", "24:totalTkm", "26:totalTon", "27:totalTkm"]);
   });
 
-  it("PA (mẫu 2026-12-22): Đất SX / Đất CN (mã hàng CÓ CHỮ CN) / Than SX × 3 đơn vị khai thác; J, L, N tự nhập", () => {
+  it("PA (mẫu THEO DÕI XÚC ĐẤT PA, 2026-12-22): mỗi cột một máy xúc — Đơn vị + Máy xúc + nhóm vỉa đuôi .PA", () => {
     const c = defaultSourcesFor("KSX-P-A");
-    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 7, 8, 9, 26, 27, 28]);
-    expect(c.items.find((s) => s.col === 2)!.filters).toMatchObject({ products: ["Dat_SX"], excavatorUnits: ["CTKT1"] });
-    expect(c.items.find((s) => s.col === 9)!.filters).toMatchObject({ products: ["Dat_CN"], cargoContains: "CN", cargoSuffix: "", excavatorUnits: ["CTKT3"] });
-    expect(c.items.find((s) => s.col === 27)!).toMatchObject({ measure: "totalTon", filters: { products: ["Than_SX"], excavatorUnits: ["CTKT2"] } });
+    expect(c.items.map((s) => s.col)).toEqual([2, 3, 4, 6, 7, 8, 9, 10, 11]);
+    expect(c.items.find((s) => s.col === 4)!.filters).toMatchObject({ excavatorUnits: ["CTKT3"], excavators: ["P19", "P19."], loadingSuffix: ".PA", products: [] });
+    expect(c.items.find((s) => s.col === 11)!.filters).toMatchObject({ excavatorUnits: ["CTKT1"], excavators: ["P14", "P14."], loadingSuffix: ".PA" });
+    expect(cleanSources(JSON.parse(JSON.stringify(c))).items[0].filters.loadingSuffix).toBe(".PA");
   });
 
   it("theo dõi xúc bùn moong CN: vỉa .PA.BUN, mã hàng đuôi CN", () => {
@@ -38,7 +38,7 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
 
   it("mẫu khác không có nguồn khai sẵn; cấu hình đã lưu đọc lại đủ trường mới", () => {
     expect(defaultSourcesFor("NLTH-THNL-NGTHU")).toBe(EMPTY_SOURCES); // QTNL-VTn, Chênh lệch TĐ, HS ngày mưa nay đã có nguồn khai sẵn
-    const back = cleanSources(JSON.parse(JSON.stringify(defaultSourcesFor("KSX-P-A"))));
+    const back = cleanSources(JSON.parse(JSON.stringify(defaultSourcesFor("KSX-BC-KHAI-THAC"))));
     expect(back.items[3].filters.cargoContains).toBe("CN");
     expect(cleanSources({ ...back, columns: { "10": ["A", "B"], x: ["bad"] } }).columns).toEqual({ "10": ["A", "B"] });
     const old = cleanSources({ dayCol: 1, items: [{ id: "a", col: 2, measure: "totalM3", filters: { units: ["X"] } }] });
@@ -46,10 +46,10 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
   });
 
   it("chủng loại có chữ CN → chọn sẵn trong ô danh sách (2026-12-22)", () => {
-    const cfg = defaultSourcesFor("KSX-P-A");
+    const cfg = defaultSourcesFor("KSX-BC-KHAI-THAC");
     const types = [{ id: 1, code: "Nomin.CN" }, { id: 2, code: "B.TRON.CN.PA" }, { id: 3, code: "Dat" }, { id: 4, code: "cn-x" }];
     const out = resolveCargoContains(cfg, types);
-    const cn = out.items.find((s) => s.id === "pa-datcn-1")!;
+    const cn = out.items.find((s) => s.id === "kt-datcn-1")!;
     expect(cn.filters.cargoIds).toEqual([1, 2, 4]);
     expect(cn.filters.cargoContains).toBeUndefined();
     expect(resolveCargoContains(out, types)).toBe(out);

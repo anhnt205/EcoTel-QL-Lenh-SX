@@ -9,7 +9,8 @@ import { colLetter } from "./sheetModel";
 import type { SourcesConfig } from "./sheetSources";
 
 /** Mã đầu báo cáo → các cột mốc (1 = A) */
-export const FLEX_COLUMNS: Record<string, number[]> = { "KSX-P-A": [10, 12, 14], "KSX-BC-KHAI-THAC": [10, 12, 14] }; // BC khai thác = bản chép của PA (2026-12-22)
+// BC khai thác = bản chép mẫu "ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ" (2026-12-22); PA quay về mẫu THEO DÕI XÚC ĐẤT PA — không có cột tự thêm
+export const FLEX_COLUMNS: Record<string, number[]> = { "KSX-BC-KHAI-THAC": [10, 12, 14] };
 
 export type ColumnGroups = Record<string, string[]>;
 

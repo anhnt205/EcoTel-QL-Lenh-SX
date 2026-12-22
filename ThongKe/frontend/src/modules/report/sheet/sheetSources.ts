@@ -37,6 +37,8 @@ export interface SourceFilters {
   cargoSuffix: string;
   /** Chủng loại hàng có MÃ CHỨA chuỗi này ở bất kỳ đâu (vd "CN": Nomin.CN, B.TRON.CN.PA); trống = không lọc */
   cargoContains?: string;
+  /** Vỉa (nơi nhận tải) có MÃ KẾT THÚC bằng chuỗi này (vd ".PA": 10.ĐCS.PA, không lấy .PA.BUN); trống = không lọc (PA 2026-12-22) */
+  loadingSuffix?: string;
   /** "Vỉa" = nơi nhận tải có MÃ chứa chuỗi này (vd ".PA"); trống = không lọc */
   loadingContains: string;
   /** Chỉ lấy chủng loại hàng có MÃ trong danh sách (vd bùn: DBTron, B.TRON); trống = không lọc */
@@ -142,7 +144,7 @@ export function cleanSources(v: unknown): SourcesConfig {
         ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
         ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
         ...(typeof s.formula === "string" && s.formula.trim() ? { formula: s.formula.trim() } : {}),
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", ...(typeof f.cargoContains === "string" && f.cargoContains.trim() ? { cargoContains: f.cargoContains.trim() } : {}), loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", ...(typeof f.cargoContains === "string" && f.cargoContains.trim() ? { cargoContains: f.cargoContains.trim() } : {}), ...(typeof f.loadingSuffix === "string" && f.loadingSuffix.trim() ? { loadingSuffix: f.loadingSuffix.trim() } : {}), loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
       };
     })
     .filter((s): s is SheetSource => s !== null);
@@ -234,6 +236,11 @@ export function headerLabel(model: SheetModel, col: number): string {
  *  - THAN SX (Z, AA, AB = Khai thác 1 / 2 / 3): SPNT = Than_SX, theo đơn vị máy xúc, Tổng KLVC (tấn).
  *  - Cột ĐCN-H6-CKCĐ (L) và KT3-cn-PCMB (J) để TỰ NHẬP.
  */
+/** PA (THEO DÕI XÚC ĐẤT PA): [cột, đơn vị, máy xúc] */
+const PA_MACHINES: [number, string, string][] = [
+  [2, "CTKT3", "P11"], [3, "CTKT3", "P21"], [4, "CTKT3", "P19"],
+  [6, "CTKT1", "P27"], [7, "CTKT1", "P17"], [8, "CTKT1", "P10"], [9, "CTKT1", "P9"], [10, "CTKT1", "HT6"], [11, "CTKT1", "P14"],
+];
 const KHAI_THAC_UNITS = ["CTKT1", "CTKT2", "CTKT3"];
 const khaiThacSource = (id: string, col: number, measure: Measure, filters: Partial<SourceFilters>): SheetSource => ({ id, col, measure, filters: { ...NO_FILTERS, ...filters } });
 const PXVT_BLOCKS: { unit: string; base: number }[] = [
@@ -485,17 +492,12 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CTR-KT2": ntnlKt2,
   "NTNL-TONG-HOP-DNMM": ntnlTongHop,
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
-  // 2026-12-22 mẫu PA mới (ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ): Đất SX = SPNT Dat_SX theo 3 đơn vị khai thác (B, C, D); Đất CN = SPNT Dat_CN và chủng loại
-  // hàng có chữ CN (G, H, I); Than SX = SPNT Than_SX (Z, AA, AB) — chỉ tiêu Tổng m3 / Tổng KLVC (tấn) như BC khai thác. KT3-cn-PCMB (J),
-  // ĐCN-H6-CKCĐ (L), CTNB KT3-p19 (N), đá sàng, mx, đá to bunke: tự nhập; J / L / N sửa được tiêu đề và thêm cột (FLEX_COLUMNS).
+  // 2026-12-22 PA theo mẫu THEO DÕI XÚC ĐẤT PA (chủ dự án gửi lại): mỗi cột một máy xúc — Đơn vị (KHAI THÁC 3 = CTKT3, KHAI THÁC 1 = CTKT1),
+  // Máy xúc, Nhóm vỉa có đuôi .PA (10.ĐCS.PA; không lấy vỉa bùn .PA.BUN của tờ Bùn moong). Cột TỔNG = công thức của mẫu.
   "KSX-P-A": () => ({
     dayCol: 1,
     global: NO_GLOBAL,
-    items: [
-      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-datsx-${i + 1}`, 2 + i, "totalM3", { products: ["Dat_SX"], excavatorUnits: [u] })),
-      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-datcn-${i + 1}`, 7 + i, "totalM3", { products: ["Dat_CN"], cargoContains: "CN", excavatorUnits: [u] })),
-      ...KHAI_THAC_UNITS.map((u, i) => khaiThacSource(`pa-than-${i + 1}`, 26 + i, "totalTon", { products: ["Than_SX"], excavatorUnits: [u] })),
-    ],
+    items: PA_MACHINES.map(([col, unit, code]) => khaiThacSource(`pa-${code}`, col, "totalM3", { excavatorUnits: [unit], excavators: [code, `${code}.`], loadingSuffix: ".PA" })),
   }),
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
   // 2026-12-22 (chủ dự án: "copy biểu PA sang biểu Báo cáo khai thác"): cùng mẫu + cùng nguồn số với PA (Đất CN = chủng loại hàng có chữ CN)
@@ -510,8 +512,9 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   }),
 };
 /** Đổi hậu tố khi mẫu của báo cáo đổi hẳn bố cục: nguồn số cũ đã nhớ trên máy (theo cột của mẫu cũ) không còn dùng (PA đổi mẫu 2026-12-22). */
-const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v2", "KSX-BC-KHAI-THAC": ".v2" };
-export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}`;
+const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v3", "KSX-BC-KHAI-THAC": ".v2" };
+/** tờ có nguồn khai sẵn chỉ còn XEM cấu thành dữ liệu (2026-12-22): hậu tố ".ro" bỏ các chỉnh sửa cũ đã nhớ trên máy, ai cũng thấy đúng cấu hình của mẫu */
+export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}${code in DEFAULT_SOURCES ? ".ro" : ""}`;
 export const defaultSourcesFor = (code: string): SourcesConfig => {
   const d = DEFAULT_SOURCES[code];
   return d ? d() : EMPTY_SOURCES;

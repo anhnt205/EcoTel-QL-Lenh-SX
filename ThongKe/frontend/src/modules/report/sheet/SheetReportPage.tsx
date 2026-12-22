@@ -376,7 +376,7 @@ export default function SheetReportPage({
           </Button>
         </div>
       </div>
-      {globalFilters}
+      {!fixed && globalFilters /* tờ có nguồn khai sẵn: chỉ xem cấu thành dữ liệu, không lọc chung */}
       <div className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-gray-500">
         Bảng dựng đúng theo sheet mẫu. Bấm vào ô của tờ bên phải để gõ số (Enter xuống dòng, Tab sang phải); ô công thức tự tính lại khi bạn nhập.
         Muốn tính nhanh có thể gõ phép tính bắt đầu bằng dấu = (ví dụ =37+69+504). Chữ <b>THÁNG … NĂM …</b> theo ô Tháng / Năm ở trên.

@@ -35,7 +35,7 @@ describe("đầu biểu chuẩn (Tập đoàn / Công ty / Quốc hiệu)", () =
 
 describe("báo cáo bảng tính thiếu Quốc hiệu", () => {
   it("nhận đúng tờ cần thêm đầu biểu", () => {
-    expect(sheetHeadingNeed(pa as unknown as SheetModel)).toEqual({ needed: true, hasCompany: true }); // mẫu PA 2026-12-22 có dòng CÔNG TY như BC khai thác
+    expect(sheetHeadingNeed(pa as unknown as SheetModel)).toEqual({ needed: true, hasCompany: false }); // mẫu THEO DÕI XÚC ĐẤT PA không có dòng CÔNG TY
     expect(sheetHeadingNeed(khaiThac as unknown as SheetModel)).toEqual({ needed: true, hasCompany: true });
     expect(sheetHeadingNeed(sttt as unknown as SheetModel).needed).toBe(false);
   });

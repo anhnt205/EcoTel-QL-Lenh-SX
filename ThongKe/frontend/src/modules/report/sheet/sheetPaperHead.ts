@@ -13,7 +13,7 @@ export type HeadTexts = Record<TextKey, string>;
 
 /** Tiêu đề mặc định của từng tờ dùng đầu trang chuẩn */
 export const PAPER_HEAD_TITLES: Record<string, string> = {
-  "KSX-P-A": "ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ",
+  "KSX-P-A": "THEO DÕI XÚC ĐẤT PA", // mẫu chủ dự án gửi lại 2026-12-22
   "KSX-BC-KHAI-THAC": "ĐẤT ĐÁ BỐC XÚC TOÀN CÔNG TY NỘI BỘ", // bản chép của PA (2026-12-22)
   "KSX-VAN-CHUYEN-NOI-BO": "BÁO CÁO SẢN LƯỢNG VẬN CHUYỂN NỘI BỘ THEO PHÂN XƯỞNG VẬN TẢI",
   "KSX-BUN-MOONG-CN": "THEO DÕI XÚC BÙN MOONG - CN",
