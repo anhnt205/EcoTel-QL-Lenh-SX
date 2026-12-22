@@ -635,7 +635,8 @@ export function CoKhiMonthModal({
   );
 
   const renderSum = (key: React.Key, label: string, t: Sums, isGrand: boolean, machine?: string) => (
-    <tr key={key} data-row className={`h-[41px] ${isGrand ? "font-bold" : "font-semibold"}`}>
+    // chữ đậm màu: dòng TỔNG CỘNG nằm trong <thead> (chữ trắng) mà nền dòng tổng là màu nhạt → trắng trên xám, không đọc được (2026-12-22)
+    <tr key={key} data-row className={`h-[41px] text-gray-900 ${isGrand ? "font-bold" : "font-semibold"}`}>
       {cols.map((c) => {
         const bg = c.sumCol ? (isGrand ? "#bae6fd" : "#dbeafe") : isGrand ? "#f3f4f6" : "#eff6ff";
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}{!view && machine && <RemoveMachineButton m={machine} onClick={() => removeMachine(machine)} />}</td>;
@@ -816,7 +817,7 @@ export function CoKhiMonthModal({
                           {groupHeader(seg)}
                         </th>
                       ) : (
-                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={stickyStyle(seg.cols[0], "#f3f4f6")}>
+                        <th key={seg.cols[0].id} rowSpan={2} className={`${bd} px-1.5 py-1.5 text-center font-bold leading-tight bg-blue-500 dark:bg-blue-500 text-white`} style={stickyStyle(seg.cols[0], "#3b82f6") /* 2026-12-22 ("màu tiêu đề khó nhìn thế"): nền xanh như các ô tiêu đề khác — trước là xám nhạt + chữ trắng */}>
                           {seg.cols[0].label}
                         </th>
                       ),
