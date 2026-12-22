@@ -10,7 +10,7 @@ import AddPicker from "../conveyor/AddPicker";
 import { HeadingSections, Section } from "../conveyor/ConveyorForm";
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
 import { Columns3, Database } from "lucide-react";
-import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
 import SheetColumnsPanel from "./SheetColumnsPanel";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
@@ -117,6 +117,14 @@ export default function SheetReportPage({
     setSnapshotBound((b) => remapOverrides(b, map));
     changeSources({ ...remapSources(sources, map), columns: next });
   };
+  // chủng loại "có chữ CN" → chọn sẵn trong ô danh sách khi đã có danh mục (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
+  useEffect(() => {
+    const types = sourceOpts.data?.cargoTypes;
+    if (!types || !live) return;
+    const next = resolveCargoContains(sources, types);
+    if (next !== sources) changeSources(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceOpts.data, sources, live]);
   const request = sources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(sources, s) }));
   const [activeCell, setActiveCell] = useState<{ r: number; c: number } | null>(null);
   const setGlobal = (patch: Partial<SourcesConfig["global"]>) => changeSources({ ...sources, global: { ...sources.global, ...patch } });

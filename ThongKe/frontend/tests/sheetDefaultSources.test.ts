@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSources, defaultSourcesFor, EMPTY_SOURCES, NO_FILTERS } from "../src/modules/report/sheet/sheetSources";
+import { cleanSources, defaultSourcesFor, EMPTY_SOURCES, NO_FILTERS, resolveCargoContains } from "../src/modules/report/sheet/sheetSources";
 
 describe("nguồn số liệu khai sẵn theo mẫu", () => {
   it("báo cáo Khai thác: 9 cột (đất SX, đất CN đuôi CN, than SX) × 3 đơn vị, bỏ trống cột tự nhập", () => {
@@ -43,5 +43,16 @@ describe("nguồn số liệu khai sẵn theo mẫu", () => {
     expect(cleanSources({ ...back, columns: { "10": ["A", "B"], x: ["bad"] } }).columns).toEqual({ "10": ["A", "B"] });
     const old = cleanSources({ dayCol: 1, items: [{ id: "a", col: 2, measure: "totalM3", filters: { units: ["X"] } }] });
     expect(old.items[0].filters).toEqual({ ...NO_FILTERS, units: ["X"] });
+  });
+
+  it("chủng loại có chữ CN → chọn sẵn trong ô danh sách (2026-12-22)", () => {
+    const cfg = defaultSourcesFor("KSX-P-A");
+    const types = [{ id: 1, code: "Nomin.CN" }, { id: 2, code: "B.TRON.CN.PA" }, { id: 3, code: "Dat" }, { id: 4, code: "cn-x" }];
+    const out = resolveCargoContains(cfg, types);
+    const cn = out.items.find((s) => s.id === "pa-datcn-1")!;
+    expect(cn.filters.cargoIds).toEqual([1, 2, 4]);
+    expect(cn.filters.cargoContains).toBeUndefined();
+    expect(resolveCargoContains(out, types)).toBe(out);
+    expect(resolveCargoContains(cfg, [])).toBe(cfg);
   });
 });

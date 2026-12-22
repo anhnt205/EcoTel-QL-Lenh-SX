@@ -89,10 +89,12 @@ export default function SheetSourcesPanel({
     { id: "cargoContains", label: "Chủng loại hàng có chữ", kind: "text", hint: "Chỉ lấy chủng loại hàng có MÃ chứa chữ này ở bất kỳ đâu (vd CN: Nomin.CN, B.TRON.CN.PA…)", placeholder: "CN", get: (f) => f.cargoContains ?? "", set: (v) => ({ cargoContains: v }) },
   ];
   const active = (s: SheetSource, d: FilterDef) => (d.kind === "text" ? d.get(s.filters) !== "" : d.get(s.filters).length > 0) || (added[s.id] ?? []).includes(d.id);
+  /** một hàng của thẻ: nhãn cố định bên trái, giá trị bên phải — mọi hàng cùng một mẫu */
+  const ROW = "flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs";
+  const LABEL = "w-24 shrink-0 truncate text-slate-500";
   /** Các giá trị đang chọn, ghi bằng chữ (thay cho chỉ "1/5"): "Dat_SX", "CTKT1, CTKT3"…; không chọn = Tất cả */
   const chosenText = (opts: { value: string | number; label: string }[], sel: (string | number)[]) =>
     sel.length === 0 ? "Tất cả" : sel.map((v) => opts.find((o) => o.value === v)?.label ?? String(v)).join(", ");
-  const labelOf = (s: SheetSource) => columns.find((x) => x.c === s.col)?.label ?? `Cột ${s.col}`;
 
   return (
     <div className="text-sm">
@@ -108,9 +110,9 @@ export default function SheetSourcesPanel({
       </div>
       {open && (
         <div className="mt-2 space-y-2">
-          <label className="flex items-center gap-1 text-xs text-slate-600">
-            Cột chứa số ngày
-            <select className={select} value={config.dayCol} onChange={(e) => onChange({ ...config, dayCol: Number(e.target.value) })}>
+          <label className={ROW}>
+            <span className={LABEL}>Cột chứa số ngày</span>
+            <select className={`${select} min-w-0 flex-1`} value={config.dayCol} onChange={(e) => onChange({ ...config, dayCol: Number(e.target.value) })}>
               {columns.map((x) => (
                 <option key={x.c} value={x.c}>{x.label}</option>
               ))}
@@ -122,33 +124,41 @@ export default function SheetSourcesPanel({
             const rest = defs.filter((d) => !shown.includes(d));
             return (
               <section key={s.id} className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-2" data-testid="source-item">
-                <div className="flex flex-wrap items-center gap-2">
-                  <select className={`${select} max-w-[280px] font-semibold`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
-                    {columns.map((x) => (
-                      <option key={x.c} value={x.c}>{x.label}</option>
-                    ))}
-                  </select>
-                  <button type="button" title="Nhân bản sang cột kế bên" className="ml-auto flex h-8 items-center gap-1 rounded border bg-white px-2 text-slate-700 hover:bg-slate-50" onClick={() => copy(s)}>
-                    <Copy className="h-4 w-4" /> Nhân bản
+                {/* mỗi thẻ một mẫu hàng chung: nhãn bên trái, giá trị bên phải (chủ dự án 2026-12-22: "cột - tên cột - số liệu … để cùng template") */}
+                <div className="flex items-center justify-end gap-2">
+                  <button type="button" title="Nhân bản sang cột kế bên" className="flex h-7 items-center gap-1 rounded border bg-white px-2 text-xs text-slate-700 hover:bg-slate-50" onClick={() => copy(s)}>
+                    <Copy className="h-3.5 w-3.5" /> Nhân bản
                   </button>
-                  <button type="button" title="Bỏ nguồn này" className="flex h-8 items-center rounded border border-red-300 bg-white px-2 text-red-600 hover:bg-red-50" onClick={() => remove(s.id)}>
-                    <Trash2 className="h-4 w-4" />
+                  <button type="button" title="Bỏ nguồn này" className="flex h-7 items-center rounded border border-red-300 bg-white px-2 text-red-600 hover:bg-red-50" onClick={() => remove(s.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs">
-                  <span className="flex-1 font-semibold">Số liệu</span>
-                  <select className={select} value={s.measure} title="Chỉ tiêu" onChange={(e) => set(s.id, { measure: e.target.value as Measure })}>
+                <div className={ROW}>
+                  <span className={LABEL}>Cột</span>
+                  <select className={`${select} min-w-0 flex-1`} value={s.col} title="Cột nhận số" onChange={(e) => set(s.id, { col: Number(e.target.value) })}>
+                    {columns.map((x) => (
+                      <option key={x.c} value={x.c}>{colLetter(x.c)}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={ROW}>
+                  <span className={LABEL}>Tên cột</span>
+                  <span className="min-w-0 flex-1 font-semibold text-slate-800" data-testid="source-col-name">{headerLabel(model, s.col) || "(không có tiêu đề)"}</span>
+                </div>
+                <div className={ROW}>
+                  <span className={LABEL}>Số liệu</span>
+                  <select className={`${select} min-w-0 flex-1`} value={s.measure} title="Chỉ tiêu" onChange={(e) => set(s.id, { measure: e.target.value as Measure })}>
                     {MEASURES.map((m) => (
                       <option key={m.key} value={m.key}>{m.label}</option>
                     ))}
                   </select>
                 </div>
-                <div className="font-semibold text-xs">Dữ liệu <span className="font-normal text-gray-500">(lọc cột "{labelOf(s)}")</span></div>
+                <div className="pt-1 text-xs font-semibold text-slate-700">Lọc dữ liệu</div>
                 {shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
                 {shown.map((d) => (
-                  <div key={d.id} className="flex items-center gap-2 rounded border bg-white px-2 py-1 text-xs" data-testid="source-filter">
-                    <span className="min-w-0 flex-1" title={d.kind === "text" ? d.hint : d.label}>
-                      <span className="block truncate text-slate-500">{d.label}</span>
+                  <div key={d.id} className={ROW} data-testid="source-filter">
+                    <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
+                    <span className="min-w-0 flex-1">
                       {d.kind === "list" && (
                         <span className="block truncate font-semibold text-slate-800" data-testid="source-filter-values">
                           {chosenText(d.options, d.get(s.filters))}

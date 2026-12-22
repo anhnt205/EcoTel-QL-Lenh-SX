@@ -515,3 +515,20 @@ export const defaultSourcesFor = (code: string): SourcesConfig => {
   const d = DEFAULT_SOURCES[code];
   return d ? d() : EMPTY_SOURCES;
 };
+
+/**
+ * "Chủng loại hàng có chữ CN" → chọn sẵn trong ô danh sách Chủng loại hàng (2026-12-22, chủ dự án: "chọn mặc định những chủng loại có chữ cn đi
+ * (để dạng combobox)"): cột nào đang lọc theo chữ (cargoContains) mà chưa chọn chủng loại nào thì chọn sẵn mọi chủng loại có MÃ chứa chữ đó, bỏ lọc
+ * theo chữ. Danh mục chưa tải (rỗng) thì giữ nguyên. Trả lại đúng cfg nếu không đổi gì.
+ */
+export function resolveCargoContains(cfg: SourcesConfig, cargoTypes: { id: number; code?: string | null }[]): SourcesConfig {
+  if (!cargoTypes.length || !cfg.items.some((s) => s.filters.cargoContains)) return cfg;
+  const items = cfg.items.map((s) => {
+    const text = s.filters.cargoContains?.trim().toUpperCase();
+    if (!text) return s;
+    const { cargoContains: _drop, ...rest } = s.filters;
+    const ids = s.filters.cargoIds.length ? s.filters.cargoIds : cargoTypes.filter((t) => (t.code ?? "").toUpperCase().includes(text)).map((t) => t.id);
+    return { ...s, filters: { ...rest, cargoIds: ids } };
+  });
+  return { ...cfg, items };
+}
