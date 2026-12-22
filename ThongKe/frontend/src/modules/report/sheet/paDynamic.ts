@@ -110,12 +110,13 @@ export function buildPaModel(layout: PaUnit[]): SheetModel {
   }
   for (const u of units) {
     const first = u.machines[0].col;
+    // tên đơn vị trùm các máy + cột TỔNG của đơn vị (đơn vị 1 máy không bị bẻ tên thành nhiều dòng)
     cells.push([2, first, 1, "t", u.unit.name]);
     for (const m of u.machines.slice(1)) cells.push([2, m.col, 1]);
-    if (u.machines.length > 1) merges.push([2, first, 2, u.machines[u.machines.length - 1].col]);
+    cells.push([2, u.total, 1]);
+    merges.push([2, first, 2, u.total]);
     for (const m of u.machines) cells.push([3, m.col, 1, "t", m.machine]);
-    cells.push([2, u.total, 3, "t", "TỔNG"], [3, u.total, 3]);
-    merges.push([2, u.total, 3, u.total]);
+    cells.push([3, u.total, 3, "t", "TỔNG"]);
   }
   cells.push([1, total, 4, "t", "TỔNG"], [2, total, 4], [3, total, 4]);
   merges.push([1, total, 3, total]);
@@ -138,7 +139,7 @@ export function buildPaModel(layout: PaUnit[]): SheetModel {
   }
   const unitTotals = new Set(units.map((u) => u.total));
   const widths = Array.from({ length: cols }, (_, i) => (i === 0 ? 8 : i + 1 === total || unitTotals.has(i + 1) ? 12 : 10));
-  const heights: Record<string, number> = { "1": 24, "2": 36, "3": 22 };
+  const heights: Record<string, number> = { "1": 24, "2": 24, "3": 22 };
   for (let r = FIRST_DAY; r <= TOTAL_ROW; r++) heights[String(r)] = 18;
   return { rows: TOTAL_ROW, cols, dataStart: FIRST_DAY, widths, heights, hiddenCols: [], hiddenRows: [], merges, styles: STYLES, cells };
 }

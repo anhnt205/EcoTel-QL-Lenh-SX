@@ -15,7 +15,7 @@ type Style = { bold?: boolean; italic?: boolean; size?: number; color?: string; 
 
 export function fillOutSheet(wb: ExcelJS.Workbook, sheet: OutSheet, doc: ConveyorDoc, year: number, month: number) {
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}.${year}`, {
-    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: { left: 0.4, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
   });
   ws.columns = WIDTHS.map((width) => ({ width }));
   const put = (address: string, value: ExcelJS.CellValue, s: Style = {}) => {

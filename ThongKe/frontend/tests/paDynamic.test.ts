@@ -34,7 +34,8 @@ describe("PA tự sinh cột theo đơn vị × máy xúc có số trong tháng 
     // B = P19, C = TỔNG KT3, D = P9, E = P17, F = TỔNG KT1, G = TỔNG
     expect(m.cols).toBe(7);
     const text = (r: number, c: number) => m.cells.find((x) => x[0] === r && x[1] === c)?.[4];
-    expect([text(2, 2), text(2, 4), text(3, 5), text(1, 7)]).toEqual(["Công trường Khai thác 3", "Công trường Khai thác 1", "P17", "TỔNG"]);
+    expect([text(2, 2), text(2, 4), text(3, 5), text(3, 6), text(1, 7)]).toEqual(["Công trường Khai thác 3", "Công trường Khai thác 1", "P17", "TỔNG", "TỔNG"]);
+    expect(m.merges).toContainEqual([2, 4, 2, 6]);
     const bound = boundCells(m, paSources(layout), values, 2026, 12);
     expect(bound["4,2"]).toBe(37);
     expect(bound["4,5"]).toBe(60);

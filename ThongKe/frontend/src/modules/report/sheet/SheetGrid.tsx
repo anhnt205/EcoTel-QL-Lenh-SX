@@ -8,6 +8,8 @@ import type { SheetSign } from "./sheetSign";
 
 const PX_PER_CHAR = 7;
 const colPx = (w: number) => Math.round(w * PX_PER_CHAR + 5);
+/** khổ A4 ngang (297 mm) theo px màn hình */
+const A4_LANDSCAPE_PX = 1123;
 // không kẻ lưới mờ: chỉ hiện đúng đường kẻ của mẫu, như báo cáo 1. Phải là "none" (không phải "1px solid transparent"): bảng gộp viền
 // (border-collapse) lấy viền của ô TRÊN khi hai viền cùng cỡ — viền trong suốt của dòng tiêu đề / tháng che mất đường kẻ trên cùng của bảng
 // (chủ dự án 2026-12-22: "gạch ngang đâu, kẻ cho tôi").
@@ -93,7 +95,9 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
 
   const heading = useMemo(() => sheetHeadingNeed(model, overrides), [model, overrides]);
   const tableWidth = cols.reduce((s, c) => s + colPx(model.widths[c - 1] ?? 9), 0);
-  const paperWidth = tableWidth + 64;
+  // 2026-12-23 (chủ dự án: "sao to thế này", "bạn đồng bộ như tôi bảo chưa"): mọi tờ chung MỘT tỉ lệ xem theo khổ A4 ngang — chữ các tờ to bằng
+  // nhau trên màn hình; tờ hẹp nằm giữa trang A4, tờ rộng hơn A4 thì cuộn ngang ("Vừa khổ" co cả tờ cho vừa khung)
+  const paperWidth = Math.max(tableWidth + 64, A4_LANDSCAPE_PX);
   const frame = useRef<HTMLDivElement>(null);
   const [fitZoom, setFitZoom] = useState(1);
   // người dùng bấm + / − thì giữ cỡ đó; "Vừa khổ" trả về tự co vừa khung
@@ -103,7 +107,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   useLayoutEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const fit = () => el.clientWidth && setFitZoom(Math.max(0.5, Math.min(1, el.clientWidth / paperWidth)));
+    const fit = () => el.clientWidth && setFitZoom(Math.max(0.5, Math.min(1, el.clientWidth / A4_LANDSCAPE_PX)));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
@@ -120,7 +124,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
       <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(-0.1)} title="Thu nhỏ" aria-label="Thu nhỏ"><Minus className="h-4 w-4" /></button>
       <span className="w-12 text-center font-semibold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
       <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(0.1)} title="Phóng to" aria-label="Phóng to"><Plus className="h-4 w-4" /></button>
-      <button type="button" className="ml-1 flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setUserZoom(null)} title="Co vừa khung xem" aria-label="Vừa khổ"><ScanLine className="h-4 w-4" />Vừa khổ</button>
+      <button type="button" className="ml-1 flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 font-semibold text-slate-700 hover:bg-slate-50" onClick={() => setUserZoom(frame.current?.clientWidth ? Math.max(0.3, Math.min(1, frame.current.clientWidth / paperWidth)) : null)} title="Co cả tờ vừa khung xem" aria-label="Vừa khổ"><ScanLine className="h-4 w-4" />Vừa khổ</button>
     </div>
     <div ref={frame} className="min-w-0 overflow-x-auto">
     <div data-testid="sheet-paper" className="mx-auto border bg-white px-8 py-10 text-black shadow-md" style={{ width: paperWidth, zoom }}>
@@ -139,7 +143,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
           </div>
         </div>
       )}
-      <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: tableWidth }}>
+      <table style={{ borderCollapse: "collapse", tableLayout: "fixed", width: tableWidth, margin: "0 auto" }}>
         <colgroup>
           {cols.map((c) => (
             <col key={c} style={{ width: colPx(model.widths[c - 1] ?? 9) }} />

@@ -22,7 +22,7 @@ const numFmt = (scale: number) => (scale > 0 ? `#,##0.${"0".repeat(scale)}` : "#
 export function fillPivotSheet(wb: ExcelJS.Workbook, sheet: PivotSheet, doc: ConveyorDoc, year: number, month: number) {
   const lastCol = 1 + PIVOT_COLUMNS.length;
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}-${year}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD}`, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
   });
   ws.getColumn(1).width = 14;
   for (let c = 2; c <= lastCol; c++) ws.getColumn(c).width = 15;

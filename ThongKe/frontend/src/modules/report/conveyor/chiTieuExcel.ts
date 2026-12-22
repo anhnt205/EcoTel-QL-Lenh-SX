@@ -29,7 +29,7 @@ export function fillChiTieuSheet(wb: ExcelJS.Workbook, sheet: ChiTieuSheet, doc:
   const lastCol = n - 1;
   const first = Math.min(...[...dataCol.values(), lastCol + 1]);
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:4", margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "3:4", margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
   });
   const WIDTH: Record<string, number> = { tt: 5, label: 28, unit: 9, total: 13, note: 48, text: 22 };
   for (const t of sheet.tops) if (t.kind !== "group") ws.getColumn(topCol.get(t.id)!).width = WIDTH[t.kind];

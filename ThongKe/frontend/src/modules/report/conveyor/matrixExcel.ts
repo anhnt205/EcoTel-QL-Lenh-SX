@@ -21,7 +21,7 @@ export function fillMatrixSheet(wb: ExcelJS.Workbook, sheet: MatrixSheet, doc: C
     return s;
   };
   const ws = wb.addWorksheet(`T${String(month).padStart(2, "0")}-${year}`, {
-    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD + 1}`, margins: { left: 0.3, right: 0.3, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } },
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HEAD}:${HEAD + 1}`, margins: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 } /* lề Normal (2026-12-23) */ },
   });
   ws.getColumn(1).width = 11.6;
   ws.getColumn(2).width = 13.5;
