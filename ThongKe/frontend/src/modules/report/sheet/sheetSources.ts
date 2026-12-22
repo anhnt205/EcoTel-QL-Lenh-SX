@@ -4,6 +4,7 @@
  */
 import { evaluator, prepare, tableBox, type Overrides, type SheetModel } from "./sheetModel";
 import { VT_ROWS, VT_TOTAL_ROW } from "./vtRows";
+import { vcnbSources } from "./vcnbModel";
 
 export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed" | "fuelExcavator";
 export const MEASURES: { key: Measure; label: string }[] = [
@@ -39,6 +40,8 @@ export interface SourceFilters {
   cargoContains?: string;
   /** Vỉa (nơi nhận tải) có MÃ KẾT THÚC bằng chuỗi này (vd ".PA": 10.ĐCS.PA, không lấy .PA.BUN); trống = không lọc (PA 2026-12-22) */
   loadingSuffix?: string;
+  /** Chỉ lấy nơi dỡ tải có MÃ trong danh sách (vd bãi thải: BangNau., Khe Chàm.); trống = không lọc (VCNB 2026-12-23) */
+  unloadingCodes?: string[];
   /** "Vỉa" = nơi nhận tải có MÃ chứa chuỗi này (vd ".PA"); trống = không lọc */
   loadingContains: string;
   /** Chỉ lấy chủng loại hàng có MÃ trong danh sách (vd bùn: DBTron, B.TRON); trống = không lọc */
@@ -144,7 +147,7 @@ export function cleanSources(v: unknown): SourcesConfig {
         ...(typeof s.row === "number" && s.row >= 1 ? { row: Math.floor(s.row) } : {}),
         ...(typeof s.value === "number" && Number.isFinite(s.value) ? { value: s.value } : {}),
         ...(typeof s.formula === "string" && s.formula.trim() ? { formula: s.formula.trim() } : {}),
-        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", ...(typeof f.cargoContains === "string" && f.cargoContains.trim() ? { cargoContains: f.cargoContains.trim() } : {}), ...(typeof f.loadingSuffix === "string" && f.loadingSuffix.trim() ? { loadingSuffix: f.loadingSuffix.trim() } : {}), loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
+        filters: { units: strs(f.units), classes: strs(f.classes), products: strs(f.products), loadingIds: nums(f.loadingIds), unloadingIds: nums(f.unloadingIds), areaIds: nums(f.areaIds), cargoIds: nums(f.cargoIds), excavators: strs(f.excavators), excavatorUnits: strs(f.excavatorUnits), cargoSuffix: typeof f.cargoSuffix === "string" ? f.cargoSuffix.trim() : "", ...(typeof f.cargoContains === "string" && f.cargoContains.trim() ? { cargoContains: f.cargoContains.trim() } : {}), ...(typeof f.loadingSuffix === "string" && f.loadingSuffix.trim() ? { loadingSuffix: f.loadingSuffix.trim() } : {}), ...(strs(f.unloadingCodes).length ? { unloadingCodes: strs(f.unloadingCodes) } : {}), loadingContains: typeof f.loadingContains === "string" ? f.loadingContains.trim() : "", cargoCodes: strs(f.cargoCodes), excludeCargoCodes: strs(f.excludeCargoCodes), vehicles: strs(f.vehicles), rainy: f.rainy === "yes" || f.rainy === "no" ? f.rainy : "" },
       };
     })
     .filter((s): s is SheetSource => s !== null);
@@ -238,26 +241,10 @@ export function headerLabel(model: SheetModel, col: number): string {
  */
 const KHAI_THAC_UNITS = ["CTKT1", "CTKT2", "CTKT3"];
 const khaiThacSource = (id: string, col: number, measure: Measure, filters: Partial<SourceFilters>): SheetSource => ({ id, col, measure, filters: { ...NO_FILTERS, ...filters } });
-const PXVT_BLOCKS: { unit: string; base: number }[] = [
-  { unit: "PXVT1", base: 0 }, { unit: "PXVT3", base: 30 }, { unit: "PXVT4", base: 60 }, { unit: "PXVT5", base: 90 }, { unit: "PXVT9", base: 156 },
-];
-/** Báo cáo vận chuyển nội bộ: mỗi PXVT có Đất SX (m3, Tkm), Đất CN, Than SX / Than CN (tấn, Tkm); cung độ do công thức của mẫu tự tính. */
-const vanChuyenItems = (): SheetSource[] =>
-  PXVT_BLOCKS.flatMap(({ unit, base }) => {
-    const mk = (tag: string, off: number, measure: Measure, product: string) => khaiThacSource(`vc-${unit}-${tag}`, base + off, measure, { units: [unit], products: [product] });
-    return [
-      mk("dsx-m3", 2, "totalM3", "Dat_SX"), mk("dsx-tkm", 4, "totalTkm", "Dat_SX"),
-      mk("dcn-m3", 14, "totalM3", "Dat_CN"), mk("dcn-tkm", 16, "totalTkm", "Dat_CN"),
-    ...(unit === "PXVT3" ? [] : [
-      mk("tsx-t", 23, "totalTon", "Than_SX"), mk("tsx-tkm", 24, "totalTkm", "Than_SX"),
-      mk("tcn-t", 26, "totalTon", "Than_CN"), mk("tcn-tkm", 27, "totalTkm", "Than_CN"),
-    ]),
-    ];
-  });
-/** Theo dõi xúc bùn moong CN: vỉa có chữ .PA.BUN, chủng loại hàng đuôi CN, theo máy xúc (cột J để trống). */
+/** Theo dõi xúc bùn moong CN: nhóm vỉa có đuôi .BUN, chủng loại hàng có chữ CN (chủ dự án 2026-12-23), theo máy xúc (cột J để trống). */
 const BUN_COLUMNS: [number, string][] = [[2, "P11"], [3, "P21"], [5, "P29"], [6, "P30"], [7, "P27"], [8, "P9"], [9, "P18"]];
 const bunItems = (): SheetSource[] =>
-  BUN_COLUMNS.map(([col, code]) => khaiThacSource(`bun-${code}`, col, "totalM3", { excavators: [code, `${code}.`], loadingContains: ".PA.BUN", cargoSuffix: "CN" }));
+  BUN_COLUMNS.map(([col, code]) => khaiThacSource(`bun-${code}`, col, "totalM3", { excavatorUnits: ["CTKT1", "CTKT3"], excavators: [code, `${code}.`], loadingSuffix: ".BUN", cargoContains: "CN" }));
 
 /**
  * Biên bản nghiệm thu nhiên liệu công trường khai thác (CTr KT-1, CT KT3 — 2026-12-21, đối chiếu file TH.NT KHAI THÁC tháng 11): mỗi hàng một máy xúc,
@@ -486,7 +473,8 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CT-KT3": ntnlKt3,
   "NTNL-CTR-KT2": ntnlKt2,
   "NTNL-TONG-HOP-DNMM": ntnlTongHop,
-  "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vanChuyenItems() }),
+  // 2026-12-23 dựng lại theo mẫu chủ dự án gửi — xem vcnbModel.ts (mỗi PXVT một khối giống nhau, cột cố định, chỉ xem ô lọc)
+  "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vcnbSources() }),
   // PA (KSX-P-A) từ 2026-12-23 tự sinh cột theo đơn vị × máy xúc có số trong tháng — xem paDynamic.ts, không còn nguồn cố định ở đây
   "KSX-BUN-MOONG-CN": () => ({ dayCol: 1, global: NO_GLOBAL, items: bunItems() }),
   // 2026-12-22 (chủ dự án: "copy biểu PA sang biểu Báo cáo khai thác"): cùng mẫu + cùng nguồn số với PA (Đất CN = chủng loại hàng có chữ CN)
@@ -501,7 +489,7 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   }),
 };
 /** Đổi hậu tố khi mẫu của báo cáo đổi hẳn bố cục: nguồn số cũ đã nhớ trên máy (theo cột của mẫu cũ) không còn dùng (PA đổi mẫu 2026-12-22). */
-const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v3", "KSX-BC-KHAI-THAC": ".v2" };
+const SOURCES_KEY_VERSION: Record<string, string> = { "KSX-P-A": ".v3", "KSX-BC-KHAI-THAC": ".v2", "KSX-VAN-CHUYEN-NOI-BO": ".v2", "KSX-BUN-MOONG-CN": ".v2" };
 /** tờ có nguồn khai sẵn chỉ còn XEM cấu thành dữ liệu (2026-12-22): hậu tố ".ro" bỏ các chỉnh sửa cũ đã nhớ trên máy, ai cũng thấy đúng cấu hình của mẫu */
 export const sourcesStorageKey = (code: string) => `tk.sheet.${code}.sources${SOURCES_KEY_VERSION[code] ?? ""}${code in DEFAULT_SOURCES ? ".ro" : ""}`;
 export const defaultSourcesFor = (code: string): SourcesConfig => {
@@ -536,13 +524,55 @@ export function fixColumns(cfg: SourcesConfig, code: string): SourcesConfig {
  * theo chữ. Danh mục chưa tải (rỗng) thì giữ nguyên. Trả lại đúng cfg nếu không đổi gì.
  */
 export function resolveCargoContains(cfg: SourcesConfig, cargoTypes: { id: number; code?: string | null }[]): SourcesConfig {
-  if (!cargoTypes.length || !cfg.items.some((s) => s.filters.cargoContains)) return cfg;
+  return resolveCatalogFilters(cfg, { cargoTypes });
+}
+
+type Catalog = { id: number; code?: string | null }[];
+/**
+ * Bộ lọc mặc định ghi bằng MÃ → chọn sẵn trong ô danh sách tương ứng khi danh mục đã tải (2026-12-23, chủ dự án: "fix sẵn mẫu biểu, ô cột, chỉ cho
+ * phép người đọc lọc dữ liệu trong các cột ấy thôi, chọn mặc định theo dữ liệu tôi đưa (user có thể bỏ bớt hoặc lọc thêm)"):
+ *  - chủng loại hàng có chữ (cargoContains) và mã loại hàng (cargoCodes, chỉ cột theo ngày) → Chủng loại hàng (cargoIds);
+ *  - mã nơi dỡ tải (unloadingCodes) → Nơi dỡ tải (unloadingIds); nhóm vỉa có đuôi (loadingSuffix) → Nhóm vỉa (loadingIds).
+ * Ô danh sách đã chọn sẵn thì giữ; không khớp mục nào trong danh mục thì giữ nguyên bộ lọc chữ (không bao giờ thành "Tất cả"). Không đổi gì → trả lại đúng cfg.
+ */
+export function resolveCatalogFilters(cfg: SourcesConfig, cat: { cargoTypes?: Catalog; loadingPoints?: Catalog; unloadingPoints?: Catalog }): SourcesConfig {
+  const up = (x?: string | null) => (x ?? "").trim().toUpperCase();
+  let changed = false;
   const items = cfg.items.map((s) => {
-    const text = s.filters.cargoContains?.trim().toUpperCase();
-    if (!text) return s;
-    const { cargoContains: _drop, ...rest } = s.filters;
-    const ids = s.filters.cargoIds.length ? s.filters.cargoIds : cargoTypes.filter((t) => (t.code ?? "").toUpperCase().includes(text)).map((t) => t.id);
-    return { ...s, filters: { ...rest, cargoIds: ids } };
+    let f = s.filters;
+    const pick = (list: Catalog | undefined, test: (code: string) => boolean) => (list ?? []).filter((t) => test(up(t.code))).map((t) => t.id);
+    const contains = up(f.cargoContains);
+    if (contains && cat.cargoTypes?.length) {
+      const ids = f.cargoIds.length ? f.cargoIds : pick(cat.cargoTypes, (c) => c.includes(contains));
+      if (ids.length) {
+        const { cargoContains: _c, ...rest } = f;
+        f = { ...rest, cargoIds: ids };
+      }
+    }
+    if (s.row == null && f.cargoCodes.length && cat.cargoTypes?.length) {
+      const want = new Set(f.cargoCodes.map(up));
+      const ids = f.cargoIds.length ? f.cargoIds : pick(cat.cargoTypes, (c) => want.has(c));
+      if (ids.length) f = { ...f, cargoCodes: [], cargoIds: ids };
+    }
+    if (f.unloadingCodes?.length && cat.unloadingPoints?.length) {
+      const want = new Set(f.unloadingCodes.map(up));
+      const ids = f.unloadingIds.length ? f.unloadingIds : pick(cat.unloadingPoints, (c) => want.has(c));
+      if (ids.length) {
+        const { unloadingCodes: _u, ...rest } = f;
+        f = { ...rest, unloadingIds: ids };
+      }
+    }
+    const suffix = up(f.loadingSuffix);
+    if (suffix && s.row == null && cat.loadingPoints?.length) {
+      const ids = f.loadingIds.length ? f.loadingIds : pick(cat.loadingPoints, (c) => c.endsWith(suffix));
+      if (ids.length) {
+        const { loadingSuffix: _l, ...rest } = f;
+        f = { ...rest, loadingIds: ids };
+      }
+    }
+    if (f === s.filters) return s;
+    changed = true;
+    return { ...s, filters: f };
   });
-  return { ...cfg, items };
+  return changed ? { ...cfg, items } : cfg;
 }

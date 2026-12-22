@@ -91,6 +91,15 @@ class SheetDataServiceTest {
     }
 
     @Test
+    void locTheoMaNoiDoTai() { // 2026-12-23 Vận chuyển nội bộ: "Tr.đó đổ Băng tải" = nơi dỡ tải mã "Băng tải." (không phân biệt hoa thường)
+        var bt = new SheetDataService.Line(LocalDate.of(2026, 12, 1), "PXVT1", "Dat_SX", "Đất", 10L, 59L, 3L, 5L, "P19.", sums(21829), "CTKT3", "Nomin.", "10.ĐCS", null, null, "Băng tải.");
+        var kc = new SheetDataService.Line(LocalDate.of(2026, 12, 1), "PXVT1", "Dat_SX", "Đất", 10L, 73L, 3L, 5L, "P19.", sums(4168), "CTKT3", "Nomin.", "10.ĐCS", null, null, "Khe Chàm.");
+        var f = new SheetDataService.Filters(List.of("PXVT1"), null, List.of("Dat_SX"), null, null, null, null, null, null, null, null, null, null, null, null, null, null, List.of("băng tải."));
+        var out = SheetDataService.aggregate(List.of(bt, kc), List.of(new SheetDataService.Source("bt", "totalM3", f)));
+        assertEquals(0, new BigDecimal("21829").compareTo(out.get("bt").get(1)));
+    }
+
+    @Test
     void locViaCoDuoiPaKhongLayViaBun() { // 2026-12-22 PA: nhóm vỉa có đuôi PA — 10.ĐCS.PA lấy, 10.ĐCS.PA.BUN bỏ
         var pa = new SheetDataService.Line(LocalDate.of(2026, 9, 1), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19.", sums(30), "CTKT3", "DatPA", "10.ĐCS.PA", null, null);
         var bun = new SheetDataService.Line(LocalDate.of(2026, 9, 1), "VT3", "Dat_SX", "Đất", 10L, 7L, 3L, 5L, "P19.", sums(5), "CTKT3", "DatPA", "10.ĐCS.PA.BUN", null, null);

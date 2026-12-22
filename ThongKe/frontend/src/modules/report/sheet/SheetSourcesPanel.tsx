@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Copy, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import AddPicker from "../conveyor/AddPicker";
 import ListFilter from "../conveyor/ListFilter";
@@ -50,6 +50,8 @@ export default function SheetSourcesPanel({
   ids,
   loading,
   fixed,
+  onReset,
+  readOnly,
 }: {
   model: SheetModel;
   config: SourcesConfig;
@@ -59,6 +61,10 @@ export default function SheetSourcesPanel({
   loading?: boolean;
   /** tờ có nguồn khai sẵn: CHỈ HIỂN THỊ cấu thành dữ liệu của từng cột (chủ dự án 2026-12-22: "hiển thị ra để user biết cấu thành dữ liệu là được") — không thêm / bỏ / đổi gì */
   fixed?: boolean;
+  /** tờ theo mẫu: trả bộ lọc các cột về mặc định của mẫu */
+  onReset?: () => void;
+  /** chỉ xem (PA: cột tự sinh, lọc bằng ô Đơn vị / Máy xúc phía trên) */
+  readOnly?: boolean;
 }) {
   const [open, setOpen] = useState(config.items.some((s) => s.row == null));
   // trường lọc người dùng vừa thêm nhưng chưa chọn giá trị (vẫn hiện dòng để chọn)
@@ -82,10 +88,13 @@ export default function SheetSourcesPanel({
     { id: "classes", label: "Phân loại (Đất / Than)", kind: "list", options: [{ value: "Đất", label: "Đất" }, { value: "Than", label: "Than" }], get: (f) => f.classes, set: (v) => ({ classes: v as string[] }) },
     { id: "excavatorUnits", label: "Đơn vị", kind: "list", options: strOpts(options.excavatorUnits ?? [], "(chưa có)"), get: (f) => f.excavatorUnits, set: (v) => ({ excavatorUnits: v as string[] }) },
     { id: "excavators", label: "Máy xúc", kind: "list", options: strOpts(options.excavators, "(chưa có)"), get: (f) => f.excavators, set: (v) => ({ excavators: v as string[] }) },
-    { id: "units", label: "PXVT (xe vận tải)", kind: "list", options: strOpts(options.units, "(chưa có PXVT)"), get: (f) => f.units, set: (v) => ({ units: v as string[] }) },
-    { id: "loadingIds", label: "Nơi nhận tải (vỉa/kho)", kind: "list", options: idOpts(ids?.loadingPoints), get: (f) => f.loadingIds, set: (v) => ({ loadingIds: v as number[] }) },
+    { id: "units", label: "Đơn vị vận tải", kind: "list", options: strOpts(options.units, "(chưa có PXVT)"), get: (f) => f.units, set: (v) => ({ units: v as string[] }) },
+    { id: "loadingIds", label: "Nhóm vỉa", kind: "list", options: idOpts(ids?.loadingPoints), get: (f) => f.loadingIds, set: (v) => ({ loadingIds: v as number[] }) },
     { id: "loadingSuffix", label: "Nhóm vỉa có đuôi", kind: "text", hint: "Chỉ lấy vỉa (nơi nhận tải) có MÃ kết thúc bằng chữ này: .PA lấy 10.ĐCS.PA, không lấy 10.ĐCS.PA.BUN", placeholder: ".PA", get: (f) => f.loadingSuffix ?? "", set: (v) => ({ loadingSuffix: v }) },
     { id: "loadingContains", label: "Vỉa/kho có chữ", kind: "text", hint: "Chỉ lấy nơi nhận tải có MÃ chứa chữ này (vd .PA hoặc .PA.BUN)", placeholder: ".PA", get: (f) => f.loadingContains, set: (v) => ({ loadingContains: v }) },
+    // mã nơi dỡ tải / loại hàng cố định của tờ theo mẫu (Vận chuyển nội bộ 2026-12-23: Băng tải. / BangNau., Khe Chàm. / ĐĐLT.VIA)
+    { id: "unloadingCodes", label: "Nơi dỡ tải", kind: "list", options: [], get: (f) => f.unloadingCodes ?? [], set: (v) => ({ unloadingCodes: v as string[] }) },
+    { id: "cargoCodes", label: "Loại hàng", kind: "list", options: [], get: (f) => f.cargoCodes, set: (v) => ({ cargoCodes: v as string[] }) },
     { id: "unloadingIds", label: "Nơi dỡ tải", kind: "list", options: idOpts(ids?.unloadingPoints), get: (f) => f.unloadingIds, set: (v) => ({ unloadingIds: v as number[] }) },
     { id: "areaIds", label: "Khu vực xúc", kind: "list", options: idOpts(ids?.excavationAreas), get: (f) => f.areaIds, set: (v) => ({ areaIds: v as number[] }) },
     { id: "cargoIds", label: "Chủng loại hàng", kind: "list", options: idOpts(ids?.cargoTypes), get: (f) => f.cargoIds, set: (v) => ({ cargoIds: v as number[] }) },
@@ -111,11 +120,18 @@ export default function SheetSourcesPanel({
           {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />} Số liệu tự động ({config.items.length} cột)
         </button>
         {fixed ? (
-          <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng và dữ liệu cấu thành nên nó; bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
+          <span className="w-full text-xs text-gray-500">
+            Mỗi thẻ = một cột cố định của mẫu và dữ liệu cấu thành nên nó{readOnly ? "" : " — bộ lọc đã chọn sẵn theo mẫu, có thể bỏ bớt hoặc lọc thêm"}; bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.
+          </span>
         ) : (
         <span className="w-full text-xs text-gray-500">Mỗi thẻ = một cột của bảng: chọn <b>chỉ tiêu</b> và các <b>bộ lọc</b> (Tất cả hoặc từng giá trị); bảng tự điền theo ngày từ kết quả tính sản lượng. Ô nào gõ tay thì số gõ tay được giữ.</span>
         )}
         {loading && <span className="text-xs text-blue-700">Đang lấy số liệu…</span>}
+        {onReset && (
+          <button type="button" className="flex h-8 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-slate-700 hover:bg-slate-50" title="Trả bộ lọc mọi cột về mặc định của mẫu" onClick={onReset}>
+            <RotateCcw className="h-4 w-4" /> Lọc mặc định
+          </button>
+        )}
         {!fixed && (
           <button type="button" className="flex h-8 items-center gap-1 rounded border border-blue-600 px-2 text-blue-700 hover:bg-blue-50" onClick={add}>
             <Plus className="h-4 w-4" /> Thêm cột số liệu
@@ -184,10 +200,10 @@ export default function SheetSourcesPanel({
                   </select>
                   )}
                 </div>
-                <div className="pt-1 text-xs font-semibold text-slate-700">{fixed ? "Cấu thành dữ liệu" : "Lọc dữ liệu"}</div>
-                {fixed && shown.length === 0 && <div className="text-[11px] text-gray-500">Tất cả chuyến (không lọc).</div>}
-                {!fixed && shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
-                {fixed && shown.map((d) => (
+                <div className="pt-1 text-xs font-semibold text-slate-700">{readOnly ? "Cấu thành dữ liệu" : "Lọc dữ liệu"}</div>
+                {readOnly && shown.length === 0 && <div className="text-[11px] text-gray-500">Tất cả chuyến (không lọc).</div>}
+                {!readOnly && shown.length === 0 && <div className="text-[11px] text-gray-500">Chưa lọc gì — lấy tất cả. Bấm "+ Thêm dữ liệu" để chọn trường lọc.</div>}
+                {readOnly && shown.map((d) => (
                   <div key={d.id} className={`${ROW} items-start`} data-testid="source-filter">
                     <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
                     <span className="min-w-0 flex-1 whitespace-normal break-words font-semibold text-slate-800" data-testid="source-filter-values">
@@ -195,13 +211,13 @@ export default function SheetSourcesPanel({
                     </span>
                   </div>
                 ))}
-                {!fixed && shown.map((d) => (
-                  <div key={d.id} className={ROW} data-testid="source-filter">
+                {!readOnly && shown.map((d) => (
+                  <div key={d.id} className={`${ROW} items-start`} data-testid="source-filter">
                     <span className={LABEL} title={d.kind === "text" ? d.hint : d.label}>{d.label}</span>
                     <span className="min-w-0 flex-1">
                       {d.kind === "list" && (
-                        <span className="block truncate font-semibold text-slate-800" data-testid="source-filter-values">
-                          {chosenText(d.options, d.get(s.filters))}
+                        <span className="block whitespace-normal break-words font-semibold text-slate-800" data-testid="source-filter-values">
+                          {fixed ? fullText(d.options, d.get(s.filters)) : chosenText(d.options, d.get(s.filters))}
                         </span>
                       )}
                     </span>
@@ -210,7 +226,7 @@ export default function SheetSourcesPanel({
                     ) : (
                       <input className="h-7 w-24 rounded border bg-white px-2 text-xs" value={d.get(s.filters)} placeholder={d.placeholder} title={d.hint} onChange={(e) => setFilter(s.id, d.set(e.target.value))} />
                     )}
-                    {!fixed && (
+                    {(
                     <button
                       type="button"
                       title="Bỏ bộ lọc này"
@@ -225,7 +241,7 @@ export default function SheetSourcesPanel({
                     )}
                   </div>
                 ))}
-                {!fixed && rest.length > 0 && (
+                {!readOnly && rest.length > 0 && (
                   <AddPicker label="Thêm dữ liệu" searchHint="Tìm trường…" options={rest.map((d) => ({ id: d.id, label: d.label }))} onAdd={(picked) => setAdded((a) => ({ ...a, [s.id]: [...new Set([...(a[s.id] ?? []), ...picked])] }))} />
                 )}
               </section>

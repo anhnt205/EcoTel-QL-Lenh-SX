@@ -12,7 +12,7 @@ import { cleanHeadTexts, defaultHeadTexts, hideOldHead, standardFonts, usesPaper
 import { buildPaModel, cleanLayout, cleanPick, NO_PICK, PA_CODE, paCombos, paLayout, paRequest, paSources, type PaPick, type PaUnit } from "./paDynamic";
 import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
-import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCargoContains, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
+import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCatalogFilters, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
 import SheetColumnsPanel from "./SheetColumnsPanel";
 import { NO_HIDDEN } from "../conveyor/conveyorLogic";
@@ -161,11 +161,11 @@ export default function SheetReportPage({
     setSnapshotBound((b) => remapOverrides(b, map));
     changeSources({ ...remapSources(sources, map), columns: next });
   };
-  // chủng loại "có chữ CN" → chọn sẵn trong ô danh sách khi đã có danh mục (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
+  // bộ lọc mặc định ghi bằng mã (chủng loại có chữ CN, nơi dỡ tải Băng tải., vỉa đuôi .BUN…) → chọn sẵn trong ô danh sách khi đã có danh mục
+  // (chỉ cấu hình đang dùng, không đụng bản đã lưu đang xem)
   useEffect(() => {
-    const types = sourceOpts.data?.cargoTypes;
-    if (!types || !live || isPa) return;
-    const next = resolveCargoContains(sources, types);
+    if (!sourceOpts.data || !live || isPa) return;
+    const next = resolveCatalogFilters(sources, sourceOpts.data);
     if (next !== sources) changeSources(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceOpts.data, sources, live]);
@@ -455,6 +455,8 @@ export default function SheetReportPage({
                   ids={sourceOpts.data}
                   loading={sheetData.isFetching && live}
                   fixed={fixed}
+                  onReset={fixed && !isPa ? () => changeSources(defaultSourcesFor(code)) : undefined}
+                  readOnly={isPa}
                 />
                 {!live && editing && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
