@@ -2,7 +2,8 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import type { SelectionStore } from "@/components/table/rowSelection";
 import type { ReportColumn } from "./productionReportColumns";
 import { cellValue, formatCell } from "./productionReportColumns";
-import { EDIT_SPECS, suggestionsFor, type EditKind, type EditLookups } from "./productionEdit";
+import { ComboboxInput, type ComboboxOption } from "@/components/ui/combobox-input";
+import { COMBO_KINDS, EDIT_SPECS, type EditKind, type EditLookups } from "./productionEdit";
 import type { ProductionReportRow } from "./productionService";
 
 /**
@@ -48,6 +49,8 @@ export function createDraftStore(): DraftStore {
 
 export interface ProductionEditApi {
   lookups: EditLookups;
+  /** Danh sách thả xuống của các ô tra danh mục (dựng một lần ở trang). */
+  options: Partial<Record<EditKind, ComboboxOption[]>>;
   canEdit: boolean;
   /** Đang ở chế độ sửa (đã bấm Chỉnh sửa): ô sửa được của các dòng ĐÃ TICK thành ô nhập ngay trong bảng (2026-12-22). */
   editing: boolean;
@@ -65,25 +68,6 @@ export function initialText(row: ProductionReportRow, col: ReportColumn): string
   if (v === null || v === undefined) return "";
   if (typeof v === "boolean") return v ? "x" : "";
   return String(v);
-}
-
-/** id của datalist gợi ý dùng chung cho mọi ô cùng kiểu (vẽ MỘT lần ở trang, không lặp theo từng ô). */
-export const suggestionListId = (kind: EditKind) => `prod-edit-list-${kind}`;
-
-/** Các datalist gợi ý (số xe, máy xúc, chủng loại hàng...) — đặt một lần trong trang khi đang sửa. */
-export function EditSuggestionLists({ lookups }: { lookups: EditLookups }) {
-  const kinds: EditKind[] = ["vehicle", "excavator", "cargoType", "receivingPoint", "unloadingPoint", "loadLevel"];
-  return (
-    <>
-      {kinds.map((k) => (
-        <datalist key={k} id={suggestionListId(k)}>
-          {suggestionsFor(k, lookups).slice(0, 3000).map((o) => (
-            <option key={o} value={o} />
-          ))}
-        </datalist>
-      ))}
-    </>
-  );
 }
 
 const noopSubscribe = () => () => {};
@@ -105,16 +89,30 @@ export default function EditableCell({ row, col }: { row: ProductionReportRow; c
   const draft = api.drafts.get(row.id, col.key);
   const text = draft ?? initialText(row, col);
   const changed = draft !== undefined && draft.trim() !== initialText(row, col).trim();
-  const hasList = ["vehicle", "excavator", "cargoType", "receivingPoint", "unloadingPoint", "loadLevel"].includes(spec.kind);
+  const hasError = api.errors.has(row.id);
+  // ô tra danh mục: combobox THẢ XUỐNG (chọn trong danh sách hoặc gõ mã/tên để lọc)
+  if (COMBO_KINDS.includes(spec.kind) && api.options[spec.kind]) {
+    return (
+      <div title={api.errors.get(row.id) ?? (spec.sides === "both" ? "Ghi vào cả Vận tải và Khai thác" : "Ghi vào chuyến Vận tải")}>
+        <ComboboxInput
+          value={text}
+          onChange={(v) => api.drafts.set(row.id, col.key, v)}
+          options={api.options[spec.kind]!}
+          wideList
+          hasError={hasError}
+          className={`!h-7 min-w-[90px] text-xs text-center ${changed && !hasError ? "border-amber-400 bg-amber-50" : ""}`}
+        />
+      </div>
+    );
+  }
   return (
     <input
       value={text}
-      list={hasList ? suggestionListId(spec.kind) : undefined}
       onChange={(e) => api.drafts.set(row.id, col.key, e.target.value)}
       onFocus={(e) => e.currentTarget.select()}
       title={api.errors.get(row.id) ?? (spec.sides === "both" ? "Ghi vào cả Vận tải và Khai thác" : "Ghi vào chuyến Vận tải")}
       className={`h-7 w-full min-w-[70px] rounded border px-1 text-center text-xs outline-none focus:ring-2 ${
-        api.errors.has(row.id) ? "border-red-400 bg-red-50 focus:ring-red-100" : changed ? "border-amber-400 bg-amber-50 focus:ring-amber-100" : "border-blue-300 focus:ring-blue-100"
+        hasError ? "border-red-400 bg-red-50 focus:ring-red-100" : changed ? "border-amber-400 bg-amber-50 focus:ring-amber-100" : "border-blue-300 focus:ring-blue-100"
       }`}
     />
   );

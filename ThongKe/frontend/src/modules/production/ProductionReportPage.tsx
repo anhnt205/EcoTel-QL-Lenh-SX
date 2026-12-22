@@ -45,8 +45,8 @@ import { DatePickerString } from "@/components/common/DatePickerString";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { useAuthStore } from "@/stores/authStore";
 import { createSelectionStore, selectColumn, useSelectedIds } from "@/components/table/rowSelection";
-import EditableCell, { EditSuggestionLists, ProductionEditContext, createDraftStore, initialText, type ProductionEditApi } from "./EditableCell";
-import { EDIT_SPECS, parseEdit } from "./productionEdit";
+import EditableCell, { ProductionEditContext, createDraftStore, initialText, type ProductionEditApi } from "./EditableCell";
+import { COMBO_KINDS, EDIT_SPECS, optionsFor, parseEdit } from "./productionEdit";
 
 const widthOf = (w: string): number => Number(w.match(/(\d+)px/)?.[1] ?? 120);
 
@@ -227,9 +227,14 @@ export default function ProductionReportPage() {
     selection.clear();
     cancelEdit();
   };
+  // danh sách thả xuống của các ô tra danh mục — chỉ dựng khi đang sửa (danh mục xe / máy xúc hàng nghìn mục)
+  const options = useMemo(
+    () => (editMode ? Object.fromEntries(COMBO_KINDS.map((k) => [k, optionsFor(k, lookups)])) : {}),
+    [editMode, lookups],
+  );
   const editApi = useMemo<ProductionEditApi>(
-    () => ({ lookups, canEdit, editing: editMode, selection, drafts, errors: rowErrors }),
-    [lookups, canEdit, editMode, selection, drafts, rowErrors],
+    () => ({ lookups, options, canEdit, editing: editMode, selection, drafts, errors: rowErrors }),
+    [lookups, options, canEdit, editMode, selection, drafts, rowErrors],
   );
 
   // Cột bảng sinh từ định nghĩa dùng chung (cùng thứ tự/nhãn với file Excel)
@@ -284,10 +289,13 @@ export default function ProductionReportPage() {
     [canEdit, selection],
   );
 
+  // Cột tick luôn hiện — đã từng bị ẩn vì cấu hình cột cũ lưu trong máy (2026-12-23, chủ dự án: "bị ẩn … nút chọn cột")
+  const visibleWithPick = useMemo(() => ({ ...columnVisibility, select: true }), [columnVisibility]);
+
   const table = useReactTable({
     data: rows,
     columns,
-    state: { sorting, columnVisibility, columnFilters, grouping, expanded, columnSizing: layout.columnSizing },
+    state: { sorting, columnVisibility: visibleWithPick, columnFilters, grouping, expanded, columnSizing: layout.columnSizing },
     onGroupingChange: (u) => setGrouping(typeof u === "function" ? u(grouping) : u),
     onExpandedChange: setExpanded,
     getGroupedRowModel: getGroupedRowModel(),
@@ -401,7 +409,6 @@ export default function ProductionReportPage() {
               >
                 {saving ? "Đang lưu..." : `Xác nhận${pickedCount ? ` (${pickedCount} dòng)` : ""}`}
               </Button>
-              <EditSuggestionLists lookups={lookups} />
             </>
           )}
           <Button
@@ -455,7 +462,7 @@ export default function ProductionReportPage() {
           ref={layout.containerRef}
           className={`${layout.rowClass} border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto bg-white dark:bg-gray-900 shadow-sm`}
         >
-          <Table className="text-xs border-collapse" style={{ width: "100%", minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
+          <Table containerStyle={{ maxHeight: "none" }} className="text-xs border-collapse" style={{ width: "100%", minWidth: table.getTotalSize(), tableLayout: "fixed" }}>
             <colgroup>
               {table.getVisibleLeafColumns().map((column) => (
                 <col key={column.id} style={{ width: column.getSize() }} />

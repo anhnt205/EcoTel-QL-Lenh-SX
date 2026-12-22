@@ -1,4 +1,5 @@
 import { findByCode, resolveDevice } from "@/modules/dataentry/shared/smartEntryLogic";
+import type { ComboboxOption } from "@/components/ui/combobox-input";
 import type { ProductionReportRow } from "./productionService";
 
 /**
@@ -131,3 +132,33 @@ export function suggestionsFor(kind: EditKind, lk: EditLookups): string[] {
     default: return [];
   }
 }
+
+/**
+ * Danh sách THẢ XUỐNG cho ô sửa kiểu tra danh mục (2026-12-23, chủ dự án: "các ô combo box bạn phải đổ xuống để chọn chứ"):
+ * giá trị = mã (bảng hiện theo mã); nhãn "mã - tên" để đọc đủ. Dựng MỘT lần cho mỗi danh mục (mảng ổn định → ô combo dùng chung bộ nhớ đệm).
+ */
+export function optionsFor(kind: EditKind, lk: EditLookups): ComboboxOption[] {
+  const build = (l: any[]): ComboboxOption[] => {
+    const seen = new Set<string>();
+    const out: ComboboxOption[] = [];
+    for (const d of l) {
+      const value = String(d.code ?? d.vehicleNumber ?? d.name ?? "").trim();
+      if (!value || seen.has(value)) continue;
+      seen.add(value);
+      const name = d.name ? String(d.name).trim() : "";
+      out.push({ value, label: name && name !== value ? `${value} - ${name}` : value });
+    }
+    return out;
+  };
+  switch (kind) {
+    case "vehicle": return build(lk.vehicles);
+    case "excavator": return build(lk.excavators);
+    case "cargoType": return build(lk.cargoTypes);
+    case "receivingPoint": return build(lk.receivingPoints);
+    case "unloadingPoint": return build(lk.unloadingPoints);
+    case "loadLevel": return [{ value: "Đủ tải", label: "Đủ tải" }, { value: "Roda", label: "Roda (2/3T)" }];
+    default: return [];
+  }
+}
+
+export const COMBO_KINDS: EditKind[] = ["vehicle", "excavator", "cargoType", "receivingPoint", "unloadingPoint", "loadLevel"];
