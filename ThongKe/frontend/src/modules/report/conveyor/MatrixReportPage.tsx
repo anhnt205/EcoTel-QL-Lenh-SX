@@ -13,6 +13,7 @@ import type { ReportCommand } from "./ConveyorReportPage";
  */
 const spec: TableReportSpec<MatrixRow, MatrixSheet> = {
   cargoAllByDefault: true,
+  unloadingBangTaiByDefault: true,
   hideArea: true,
   defaultDoc: defaultMatrixDoc,
   fetchRows: conveyorService.matrixRows,
@@ -31,7 +32,7 @@ const spec: TableReportSpec<MatrixRow, MatrixSheet> = {
   exportExcel: exportMatrix,
   note: (
     <>
-      Số liệu: m³ theo máy xúc × chủng loại hàng × ngày, lấy từ chuyến Vận tải của tháng theo ô chọn ở trên (mặc định <b>mọi chủng loại hàng</b>, nơi nhận tải <b>Băng tải</b>); chỉ hiện những ngày có số liệu. Muốn lấy riêng SPNT… thì chọn ở ô Chủng loại hàng. Gõ ở khung trái, tờ bên phải đổi theo.{" "}
+      Số liệu: m³ theo máy xúc × chủng loại hàng × ngày, lấy từ chuyến Vận tải của tháng theo ô chọn ở trên (mặc định <b>mọi chủng loại hàng</b>, mọi nơi nhận tải, nơi dỡ tải <b>Băng tải</b>); chỉ hiện những ngày có số liệu. Muốn lấy riêng SPNT… thì chọn ở ô Chủng loại hàng. Gõ ở khung trái, tờ bên phải đổi theo.{" "}
     </>
   ),
 };

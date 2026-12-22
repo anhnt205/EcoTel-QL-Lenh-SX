@@ -331,7 +331,7 @@ public class ReportDocumentService {
 
     @Transactional(readOnly = true)
     public List<MatrixRow> matrix(int year, int month, List<Long> cargoIds, List<Long> loadingIds, List<Long> unloadingIds, List<Long> areaIds) {
-        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true, false);
+        List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, true, true); // biểu 03 (2026-12-22 "đổi lại cho tôi"): mặc định như biểu 01 — Nơi dỡ tải Băng tải, mọi chủng loại, mọi nơi nhận
         if (ids.isEmpty()) return List.of();
         return TripBaseCalculator.withMemo(() -> {
             List<MatrixLine> lines = new ArrayList<>();

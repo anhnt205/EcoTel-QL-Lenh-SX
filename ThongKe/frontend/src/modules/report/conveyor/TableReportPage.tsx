@@ -30,6 +30,8 @@ export interface TableReportSpec<R, S> {
   extraForm?: (doc: ConveyorDoc, edit: (patch: Partial<ConveyorDoc>) => void, sheet: S, period: { year: number; month: number }) => ReactNode;
   /** true: không chọn chủng loại hàng = mọi loại (mặc định của báo cáo Băng tải là DaBunKe) */
   cargoAllByDefault?: boolean;
+  /** true: mặc định Nơi dỡ tải = Băng tải và mọi Nơi nhận tải (biểu 03, 2026-12-22); không đặt = Nơi nhận tải Băng tải, mọi nơi dỡ tải */
+  unloadingBangTaiByDefault?: boolean;
   /** true: báo cáo không lấy từ chuyến Vận tải nên không có các ô chọn nguồn (khu vực xúc, chủng loại hàng, nơi nhận / dỡ tải) */
   hideSource?: boolean;
   /** true: không có ô chọn Khu vực xúc (báo cáo lấy mọi khu vực; lựa chọn cũ đã lưu trên máy bị bỏ qua) */
@@ -136,12 +138,13 @@ export default function TableReportPage<R, S>({
     .map((o) => o.id);
   const cargoSelected = source.cargoIds.length ? source.cargoIds : defaultCargoIds;
   const loadingOptions = (sourceOpts.data?.loadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
-  const defaultLoadingIds = sourceOpts.data?.defaultLoadingIds ?? [];
+  const defaultLoadingIds = spec.unloadingBangTaiByDefault ? (sourceOpts.data?.loadingPoints ?? []).map((o) => o.id) : (sourceOpts.data?.defaultLoadingIds ?? []);
   const loadingSelected = source.loadingIds.length ? source.loadingIds : defaultLoadingIds;
   const areaOptions = (sourceOpts.data?.excavationAreas ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
   const areaSelected = source.areaIds.length ? source.areaIds : (sourceOpts.data?.excavationAreas ?? []).map((o) => o.id);
   const unloadingOptions = (sourceOpts.data?.unloadingPoints ?? []).map((o) => ({ value: String(o.id), label: optionLabel(o) }));
-  const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
+  const defaultUnloadingIds = spec.unloadingBangTaiByDefault ? (sourceOpts.data?.defaultUnloadingIds ?? []) : (sourceOpts.data?.unloadingPoints ?? []).map((o) => o.id);
+  const unloadingSelected = source.unloadingIds.length ? source.unloadingIds : defaultUnloadingIds;
 
   const param = spec.param?.(doc);
   const sheet = useMemo(() => spec.build(sourceRows, hidden, param), [sourceRows, hidden, param]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -341,7 +344,7 @@ export default function TableReportPage<R, S>({
         />
         <ListFilter
           title="Nơi nhận tải"
-          hint="Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"
+          hint={spec.unloadingBangTaiByDefault ? "Chọn nơi nhận tải lấy vào báo cáo (mặc định tất cả)" : "Chọn nơi nhận tải lấy vào báo cáo (mặc định Băng tải)"}
           options={loadingOptions}
           hidden={loadingOptions.map((o) => o.value).filter((v) => !loadingSelected.includes(Number(v)))}
           onChange={(hid) => {
@@ -351,12 +354,12 @@ export default function TableReportPage<R, S>({
         />
         <ListFilter
           title="Nơi dỡ tải"
-          hint="Chọn nơi dỡ tải lấy vào báo cáo"
+          hint={spec.unloadingBangTaiByDefault ? "Chọn nơi dỡ tải lấy vào báo cáo (mặc định Băng tải)" : "Chọn nơi dỡ tải lấy vào báo cáo"}
           options={unloadingOptions}
           hidden={unloadingOptions.map((o) => o.value).filter((v) => !unloadingSelected.includes(Number(v)))}
           onChange={(hid) => {
             const sel = unloadingOptions.map((o) => Number(o.value)).filter((id) => !hid.includes(String(id)));
-            changeSource({ ...source, unloadingIds: sel.length === 0 || sel.length === unloadingOptions.length ? [] : sel });
+            changeSource({ ...source, unloadingIds: sel.length === 0 || sameIds(sel, defaultUnloadingIds) ? [] : sel });
           }}
         />
           </>
