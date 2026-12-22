@@ -341,3 +341,45 @@ export function sameData(a: Record<string, unknown> | null | undefined, b: Recor
   };
   return norm(a) === norm(b);
 }
+
+/** Các ngày có ô đã gõ (khác rỗng) của một máy. */
+export function daysWithData(c: MonthCells): number[] {
+  const out = new Set<number>();
+  for (const [k, v] of Object.entries(c)) if ((v ?? "").trim() !== "") out.add(Number(k.split(".")[0]));
+  return [...out].filter((d) => Number.isInteger(d) && d > 0).sort((a, b) => a - b);
+}
+
+/**
+ * CHUYỂN số liệu của bảng tháng sang tháng khác (2026-12-22, chủ dự án: "cái này nhập nhầm tháng", "bạn để chỉnh sửa là chỉnh sửa, chỉnh
+ * gì cũng được, không trùng dữ liệu đã có là được"). Ô giữ nguyên ngày; số đầu tháng đang tự lấy (hệ số loại, hệ số cty, tồn đầu ngày 1)
+ * được ghi thành ô gõ để sang tháng mới vẫn đúng số đang thấy. Trả lỗi nếu tháng đích đã có số cùng máy / ngày (trùng) hoặc ngày vượt
+ * quá số ngày của tháng đích.
+ */
+export function planMonthMove(
+  cells: Record<string, MonthCells>,
+  calcOf: (machine: string) => DayCalc[],
+  target: Pick<Loaded, "entries">,
+  targetDays: number,
+): { carried: Record<string, MonthCells>; clash: string[]; overflow: string[] } {
+  const carried: Record<string, MonthCells> = {};
+  const clash: string[] = [];
+  const overflow: string[] = [];
+  for (const [m, c] of Object.entries(cells)) {
+    const ds = daysWithData(c);
+    if (!ds.length) continue;
+    const out: MonthCells = { ...c };
+    const d1 = calcOf(m)[0];
+    if (d1) {
+      if (!(out[dayKey(1, "kFactor")] ?? "").trim() && d1.kFactor !== null) out[dayKey(1, "kFactor")] = String(d1.kFactor);
+      if (!(out[dayKey(1, "coFactor")] ?? "").trim() && d1.coFactor !== null) out[dayKey(1, "coFactor")] = String(d1.coFactor);
+      const b = d1.shifts["1"].begin;
+      if (!(out[shiftKey(1, "1", "fuelBegin")] ?? "").trim() && b !== null) out[shiftKey(1, "1", "fuelBegin")] = String(b);
+    }
+    carried[m] = out;
+    for (const d of ds) {
+      if (d > targetDays) overflow.push(`${m} ngày ${d}`);
+      else if (SHIFTS.some((s) => target.entries.has(`${m}|${d}|${s}`))) clash.push(`${m} ngày ${d}`);
+    }
+  }
+  return { carried, clash, overflow };
+}

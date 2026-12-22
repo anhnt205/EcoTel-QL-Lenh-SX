@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pasteStart, sumLinesOf, type PasteCol } from "../src/modules/deptentry/coKhiLogic";
 import { parseNumber } from "../src/modules/deptentry/entryLogic";
+import { planMonthMove } from "../src/modules/deptentry/coKhiMonth";
 
 // 2026-12-22 (chủ dự án: "copy đang bị nhảy cột, user sẽ cop cả cột disable nên bạn tự nhảy nhé")
 const g = (group: string, input = true): PasteCol => ({ group, input: input ? {} : undefined });
@@ -52,8 +53,31 @@ describe("Dán khối Cơ khí tháng — nhận ra dòng CỘNG cuối mỗi m�
     ];
     expect([...sumLinesOf(grid, parseNumber)]).toEqual([3]);
   });
+  it("máy trống cả tháng (dòng cộng toàn 0) giữa hai máy có số → vẫn nhận dòng cộng theo bước lặp 31 ngày + 1", () => {
+    const machine = (h: string[] | null): string[][] => {
+      const rowsOf = Array.from({ length: 31 }, (_, i) => (h && i < 2 ? ["1", h[i], h[i]] : ["", "", ""]));
+      const tot = h ? ["2", String(Number(h[0]) + Number(h[1])), String(Number(h[0]) + Number(h[1]))] : ["0", "0", "0"];
+      return [...rowsOf, tot];
+    };
+    const grid = [...machine(["6", "7"]), ...machine(["5", "4"]), ...machine(null), ...machine(["3", "2"]), ...machine(null)];
+    expect([...sumLinesOf(grid, parseNumber)].sort((a, b) => a - b)).toEqual([31, 63, 95, 127, 159]);
+  });
   it("dòng có chữ Cộng → nhận ra; hai ngày giống nhau liền nhau → không nhầm là dòng cộng", () => {
     expect([...sumLinesOf([["5", "5"], ["5", "5"], ["Cộng", "10"]], parseNumber)]).toEqual([2]);
     expect([...sumLinesOf([["1", "7"], ["1", "7"], ["1", "7"]], parseNumber)]).toEqual([]);
+  });
+});
+
+describe("Chuyển số liệu bảng tháng sang tháng khác (nhập nhầm tháng)", () => {
+  const calc = (() => [{ kFactor: 1.06, coFactor: 1, shifts: { "1": { begin: 440 } } }]) as unknown as Parameters<typeof planMonthMove>[1];
+  it("mang ô sang, ghi rõ hệ số + tồn đầu ngày 1; báo trùng máy / ngày và ngày vượt tháng", () => {
+    const cells = { "155.12": { "3.1.caHd": "1", "3.1.hours": "2", "31.1.hours": "5" }, "155.13": { "2.1.hours": "6" }, "155.14": {} };
+    const target = { entries: new Map([["155.13|2|1", {} as never]]) };
+    const p = planMonthMove(cells, calc, target, 30);
+    expect(Object.keys(p.carried)).toEqual(["155.12", "155.13"]);
+    expect(p.carried["155.12"]["1.kFactor"]).toBe("1.06");
+    expect(p.carried["155.12"]["1.1.fuelBegin"]).toBe("440");
+    expect(p.overflow).toEqual(["155.12 ngày 31"]);
+    expect(p.clash).toEqual(["155.13 ngày 2"]);
   });
 });

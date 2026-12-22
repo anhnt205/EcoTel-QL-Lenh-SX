@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ClipboardList, GripVertical, Loader2, Plus, RotateCcw, Save, X, XCircle } from "lucide-react";
+import { CalendarClock, ChevronDown, ClipboardList, GripVertical, Loader2, Plus, RotateCcw, Save, X, XCircle } from "lucide-react";
 import { FlatColumnToggle, useHiddenColumns, type ToggleCol } from "@/modules/dataentry/components/FlatColumnToggle";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,7 +16,7 @@ import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./e
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
 import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, sumLinesOf, type JobCol } from "./coKhiLogic";
-import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
+import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, planMonthMove, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
  * Cơ khí cầu đường — bảng NHẬP THEO THÁNG (2026-12-16, chủ dự án liệt kê cột theo sheet "Chi tiết giờ gạt"): mỗi máy 30/31 dòng ngày +
@@ -192,6 +192,11 @@ export function CoKhiMonthModal({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
+  // chuyển số liệu sang tháng khác (planMonthMove): số mang theo chờ tháng đích tải xong; bản ghi tháng cũ xoá khi Xác nhận
+  const pendingMove = useRef<{ target: string; carried: Record<string, MonthCells>; jobs: JobCol[]; from: string; ids: number[] } | null>(null);
+  const [movedFrom, setMovedFrom] = useState<{ from: string; ids: number[] } | null>(null);
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [pickOpen, setPickOpen] = useState(false);
   const [pickSearch, setPickSearch] = useState("");
   // 2026-12-18 (chủ dự án: "thêm nút để tôi bỏ máy đi"): máy đã bỏ khỏi bảng nhập — nhớ theo máy tính này; máy nào lại có số liệu
@@ -232,10 +237,24 @@ export function CoKhiMonthModal({
         if (!alive) return;
         const l = loadMonth(ym, days, list);
         setLoaded(l);
-        setCells(l.cells);
         setJobs(l.jobs);
         setDuyTuLabel(l.duyTuLabel);
-        setDirty(false);
+        const mv = pendingMove.current;
+        pendingMove.current = null;
+        if (mv && mv.target === ym) {
+          // số mang từ tháng cũ sang: đè lên ô tháng này (đã kiểm không trùng máy / ngày), chờ Xác nhận
+          const next = { ...l.cells };
+          for (const [m, c] of Object.entries(mv.carried)) next[m] = { ...(next[m] ?? {}), ...c };
+          setCells(next);
+          // cột đơn vị / công việc của tháng cũ mà tháng này chưa có → thêm vào (không thì số của cột đó không hiện, không lưu)
+          setJobs([...l.jobs, ...mv.jobs.filter((j) => !l.jobs.some((x) => x.key === j.key))]);
+          setMovedFrom({ from: mv.from, ids: mv.ids });
+          setDirty(true);
+        } else {
+          setCells(l.cells);
+          setMovedFrom(null);
+          setDirty(false);
+        }
       })
       .catch((err) => alive && toast.error(`Không tải được số liệu tháng: ${err instanceof Error ? err.message : "lỗi máy chủ"}`));
     return () => {
@@ -566,7 +585,7 @@ export function CoKhiMonthModal({
           else if (old) deletes.push(old.id);
         }
     }
-    if (!creates.length && !updates.length && !deletes.length) {
+    if (!creates.length && !updates.length && !deletes.length && !movedFrom?.ids.length) {
       toast.info("Không có thay đổi để lưu.");
       onClose?.(); // Xác nhận xong là đóng cửa sổ (2026-12-17)
       return;
@@ -578,7 +597,14 @@ export function CoKhiMonthModal({
       for (const part of chunk(creates, BULK_BATCH)) await bulkCreate(config.slug, part);
       for (const part of chunk(updates, 8)) await Promise.all(part.map(([eid, p]) => updateEntry(config.slug, eid, p)));
       if (deletes.length) await deleteEntries(config.slug, deletes);
-      toast.success(`Đã lưu tháng ${month}/${year}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ngày / ca).`, { id, duration: 6000 });
+      // chuyển tháng: ghi xong tháng mới rồi mới xoá bản ghi tháng cũ (lỗi giữa chừng thì tháng cũ vẫn còn, không mất số)
+      const fromYm = movedFrom?.from;
+      if (movedFrom?.ids.length) await deleteEntries(config.slug, movedFrom.ids);
+      setMovedFrom(null);
+      toast.success(
+        `Đã lưu tháng ${month}/${year}: thêm ${creates.length}, sửa ${updates.length}, xoá ${deletes.length} bản ghi (mỗi bản ghi = một máy / ngày / ca)${fromYm ? `; đã xoá ${movedFrom!.ids.length} bản ghi ở tháng ${Number(fromYm.slice(5, 7))}/${fromYm.slice(0, 4)}` : ""}.`,
+        { id, duration: 6000 },
+      );
       setReload((x) => x + 1);
       onSuccess?.();
       onClose?.(); // Xác nhận xong là đóng cửa sổ (2026-12-17, chủ dự án: "ấn Xác nhận thì đóng cửa sổ vào")
@@ -598,6 +624,31 @@ export function CoKhiMonthModal({
     if (!v || v === ym) return;
     if (dirty && !window.confirm("Số liệu vừa nhập chưa lưu. Chuyển tháng và bỏ các thay đổi?")) return;
     setYm(v);
+  };
+  /** Đổi tháng CỦA SỐ LIỆU: mang toàn bộ số đang có trên bảng sang tháng `target` (nhập nhầm tháng). */
+  const moveToMonth = async (target: string) => {
+    setMoveOpen(false);
+    if (!target || target === ym || !loaded) return;
+    const [ty, tm] = target.split("-").map(Number);
+    const tDays = daysInMonth(ty, tm);
+    setMoving(true);
+    try {
+      const prev = new Date(ty, tm - 2, 1);
+      const tLoaded = loadMonth(target, tDays, await entriesBetween(config.slug, `${prev.getFullYear()}-${pad2(prev.getMonth() + 1)}-01`, `${target}-${pad2(tDays)}`));
+      const plan = planMonthMove(cells, (m) => calcOf(m).calc, tLoaded, tDays);
+      const n = Object.keys(plan.carried).length;
+      if (!n) return void toast.info(`Tháng ${month}/${year} chưa có số liệu để chuyển.`);
+      const list = (xs: string[]) => xs.slice(0, 6).join(", ") + (xs.length > 6 ? ` … (${xs.length} chỗ)` : "");
+      if (plan.overflow.length) return void toast.error(`Tháng ${tm}/${ty} chỉ có ${tDays} ngày — có số ở ${list(plan.overflow)}. Xoá số các ngày đó rồi chuyển lại.`, { duration: 8000 });
+      if (plan.clash.length) return void toast.error(`Tháng ${tm}/${ty} đã có số trùng máy / ngày: ${list(plan.clash)}. Không chuyển để tránh trùng dữ liệu — sửa hoặc xoá số đó ở tháng ${tm}/${ty} trước.`, { duration: 10000 });
+      if (!window.confirm(`Chuyển số liệu của ${n} máy từ tháng ${month}/${year} sang tháng ${tm}/${ty}?\n\nBấm Xác nhận ở cuối bảng để lưu: số được ghi vào tháng ${tm}/${ty} và XOÁ khỏi tháng ${month}/${year}. Bấm Hủy thì không đổi gì.`)) return;
+      pendingMove.current = { target, carried: plan.carried, jobs, from: ym, ids: [...loaded.entries.values()].map((e) => e.id) };
+      setYm(target);
+    } catch (err) {
+      toast.error(`Không kiểm tra được tháng ${tm}/${ty}: ${err instanceof Error ? err.message : "lỗi máy chủ"}`);
+    } finally {
+      setMoving(false);
+    }
   };
   const jumpTo = (m: string, day = 1) => {
     const i = rows.findIndex((r) => r.t === "day" && r.machine === m && r.day === day);
@@ -812,6 +863,24 @@ export function CoKhiMonthModal({
               Tháng
               <MonthPicker value={ym} onChange={changeMonth} />
             </label>
+            {/* 2026-12-22 (chủ dự án: "tôi muốn chỉnh về tháng 11 không được, cái này nhập nhầm tháng"): đổi tháng CỦA SỐ LIỆU (không trùng số đã có) */}
+            {movedFrom ? (
+              <span className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">
+                Số chuyển từ tháng {Number(movedFrom.from.slice(5, 7))}/{movedFrom.from.slice(0, 4)} — bấm Xác nhận để lưu vào tháng {month}/{year} và xoá ở tháng cũ
+              </span>
+            ) : moveOpen ? (
+              <span className="flex items-center gap-2 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-xs">
+                Chuyển số sang
+                <MonthPicker value={ym} onChange={(v) => void moveToMonth(v)} />
+                <button type="button" className="text-gray-500 hover:text-gray-800" onClick={() => setMoveOpen(false)} title="Thôi">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ) : (
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1 text-xs" disabled={loading || moving || !machinesWithData.size && !dirty} onClick={() => setMoveOpen(true)} title="Nhập nhầm tháng: chuyển toàn bộ số đang có trên bảng sang tháng khác (không được trùng số đã có ở tháng đó)">
+                {moving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CalendarClock className="h-3.5 w-3.5" />} Chuyển sang tháng khác
+              </Button>
+            )}
             {/* 2026-12-18 (chủ dự án: "chọn máy tùy thích, chủ động bỏ bớt máy… thêm nút tick ở combo box chọn máy"): ô Số máy có TICK từng máy —
                 tick = máy hiện trong bảng nhập, bỏ tick = bỏ máy (máy đã có số hỏi trước khi xoá); bấm TÊN máy = nhảy tới máy đó */}
             <div className="flex items-center gap-2">

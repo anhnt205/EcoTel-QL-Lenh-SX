@@ -327,5 +327,14 @@ export function sumLinesOf(grid: readonly (readonly string[])[], num: (raw: stri
       runStart = i + 1;
     }
   });
+  // Máy KHÔNG có số cả tháng: dòng cộng toàn 0 → không nhận ra bằng số (lỗi thật 2026-12-22: "tôi copy dán vào sao chỉ được vài máy" — sau
+  // máy trống 155.14 mọi dòng bị coi là ngày 32, 33… của cùng máy và bị bỏ). File có cùng số dòng mỗi máy (31 ngày + 1 dòng cộng) → bước
+  // lặp = ƯCLN khoảng cách các dòng cộng đã nhận; đủ dài (≥ 20) thì điền mọi vị trí cách đều (cả trước dòng cộng đầu tiên).
+  const found = [...out].sort((a, b) => a - b);
+  if (found.length >= 2) {
+    const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+    const step = found.slice(1).reduce((g, x, k) => gcd(g, x - found[k]), 0);
+    if (step >= 20) for (let p = found[0] % step; p < grid.length; p += step) out.add(p);
+  }
   return out;
 }
