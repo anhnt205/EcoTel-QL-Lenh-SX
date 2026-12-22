@@ -108,7 +108,7 @@ public class TripBaseCalculator {
 
         BigDecimal tripCount = BigDecimal.valueOf(
                 trip.getTripCount() != null ? trip.getTripCount() : 0);
-        BigDecimal deduction = nz(trip.getDeductionAmount());
+        BigDecimal deduction = rockSignedDeduction(trip, nz(trip.getDeductionAmount()));
         BigDecimal weighed = nz(trip.getWeighedWeightTon());
 
         // Đá thải: giá trị người dùng nhập ở Báo chuyến × Tổng KLVC TKE ban đầu CHƯA trừ đá (CK5) — chỉ cho
@@ -176,7 +176,7 @@ public class TripBaseCalculator {
 
     /**
      * Đá của dòng DaXit.NK đi kèm (2026-12-22, chủ dự án: "phải trừ đi"): chuyến NKSXLĐ có dòng DaXit.NK CÙNG PHIẾU và cùng chữ ký chuyến
-     * (xem {@code DaXitSplitService}) thì Đá thải (tấn) = tấn của dòng DaXit.NK đó (m³ = −Trừ vơi × tỷ trọng DaXit, theo chính công thức
+     * (xem {@code DaXitSplitService}) thì Đá thải (tấn) = tấn của dòng DaXit.NK đó (m³ = |Trừ vơi| × tỷ trọng DaXit — nhập số dương, theo chính công thức
      * của dòng đá), chia cho các dòng NKSXLĐ cùng chữ ký theo Số chuyến. Dòng NKSXLĐ không bị sửa — chỉ số tính ra (Tổng KLVC, Tkm,
      * Đá thải tấn / m³) thay đổi; "Tổng KLVC TE ban đầu, chưa trừ đá" vẫn là số gộp. Chỉ từ {@code DaXitSplitService.NET_FROM}.
      *
@@ -208,6 +208,15 @@ public class TripBaseCalculator {
         long mine = trip.getTripCount() == null ? 0 : trip.getTripCount();
         if (coalTrips <= 0 || mine <= 0) return BigDecimal.ZERO;
         return rockTon.multiply(BigDecimal.valueOf(mine)).divide(BigDecimal.valueOf(coalTrips), 6, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Trừ vơi của dòng DaXit.NK NHẬP SỐ DƯƠNG (2026-12-22, chủ dự án: "trừ vơi để số dương cho tôi, bạn lấy đâu ra số âm thế"): dòng đá có
+     * Số chuyến 0 nên công thức chung cho m³ = −Trừ vơi; Trừ vơi dương thì ra số ÂM. Lấy −|Trừ vơi| đưa vào công thức → m³ = +|Trừ vơi|,
+     * dù nhập dương (từ nay) hay âm (624 dòng T11 nhập trước đây) — số đã chốt T11 không đổi. Chuyến khác giữ nguyên Trừ vơi.
+     */
+    static BigDecimal rockSignedDeduction(TransportReportTrip trip, BigDecimal deduction) {
+        return com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip) ? deduction.abs().negate() : deduction;
     }
 
     /** Nhóm chủng loại hàng áp dụng đá thải (cột J của bảng tính). */

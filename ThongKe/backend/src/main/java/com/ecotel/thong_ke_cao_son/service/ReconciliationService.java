@@ -89,7 +89,10 @@ public class ReconciliationService {
         TransportReportTrip tt = result.getTransportTrip();
         if (tt == null) throw new BadRequestException("Dòng thống kê này không gắn chuyến Vận tải nên không sửa được");
 
-        ExcavationReportTrip et = findExcavationPair(tt);
+        // Dòng DaXit.NK (đá tách từ chuyến NKSXLĐ, 2026-12-22) CHỈ có bên Vận tải: cùng khoá Ngày–Ca–Xe–Máy xúc với chuyến than nên
+        // tra theo khoá sẽ ra chuyến Khai thác của THAN → sửa Trừ vơi của đá ở bảng Thống kê ghi nhầm sang chuyến than. Chỉ ghi bên Vận tải.
+        boolean rockRow = DaXitSplitService.isDaXit(tt);
+        ExcavationReportTrip et = rockRow ? null : findExcavationPair(tt);
         ReconciliationTripUpdateRequest forTransport = copyChanges(changes);
         forTransport.setTransportReportTripId(tt.getId());
         List<ReconciliationTripUpdateRequest> requests = new ArrayList<>();
@@ -100,6 +103,7 @@ public class ReconciliationService {
             requests.add(forExcavation);
         }
         updateTrips(requests);
+        if (rockRow) return "Đã ghi vào dòng " + DaXitSplitService.DAXIT_CODE + " của báo chuyến Vận tải (dòng đá chỉ có bên Vận tải).";
         return et != null
                 ? "Đã ghi vào cả chuyến Vận tải và chuyến Khai thác ghép cặp (trường chỉ một bên có thì ghi bên đó)."
                 : "Đã ghi vào chuyến Vận tải. Chưa tìm được chuyến Khai thác ghép cặp duy nhất nên bên Khai thác giữ nguyên.";
