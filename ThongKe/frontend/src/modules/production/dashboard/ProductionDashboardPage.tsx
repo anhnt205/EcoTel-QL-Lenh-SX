@@ -10,10 +10,12 @@ import {
   cumulativeSeries,
   defaultRange,
   excavatorTypesOf,
-  filterRows,
+  filterForGroup,
   formatNumber,
+  fuelByExcavatorType,
   shiftsOf,
   summarize,
+  summarizeSplit,
   unitsOf,
   vehicleTypesOf,
 } from "./dashboardMath";
@@ -133,15 +135,22 @@ export default function ProductionDashboardPage() {
   const units = useMemo(() => unitsOf(rows), [rows]);
   const vehicleTypes = useMemo(() => vehicleTypesOf(rows), [rows]);
   const excavatorTypes = useMemo(() => excavatorTypesOf(rows), [rows]);
-  const shown = useMemo(
-    () => filterRows(rows, { from, to, unit, vehicleType, excavatorType }),
+  // 2026-12-22: Chủng loại xe chỉ lọc nhóm Vận tải, Chủng loại máy xúc chỉ lọc nhóm Khai thác
+  const shownVT = useMemo(
+    () => filterForGroup(rows, { from, to, unit, vehicleType, excavatorType }, "Vận tải"),
     [rows, from, to, unit, vehicleType, excavatorType],
   );
-  const shifts = useMemo(() => shiftsOf(shown), [shown]);
-  const summary = useMemo(() => summarize(shown), [shown]);
+  const shownKT = useMemo(
+    () => filterForGroup(rows, { from, to, unit, vehicleType, excavatorType }, "Khai thác"),
+    [rows, from, to, unit, vehicleType, excavatorType],
+  );
+  const shifts = useMemo(() => shiftsOf([...shownVT, ...shownKT]), [shownVT, shownKT]);
+  const summary = useMemo(() => summarizeSplit(shownVT, shownKT), [shownVT, shownKT]);
+  const typeFuel = useMemo(() => (unit ? fuelByExcavatorType(shownKT) : []), [unit, shownKT]);
 
   const [metricKey, setMetricKey] = useState(DASH_METRICS[0].key);
   const metric = DASH_METRICS.find((m) => m.key === metricKey) ?? DASH_METRICS[0];
+  const shown = metric.group === "Vận tải" ? shownVT : shownKT;
   const series = useMemo(() => cumulativeSeries(shown, metric, from, to, shifts), [shown, metric, from, to, shifts]);
   const byShift = from === to;
   const monthly = !byShift && series.length > 0 && series[0].key.length === 7;
@@ -266,6 +275,23 @@ export default function ProductionDashboardPage() {
                 );
               })}
             </div>
+            {/* 2026-12-22 (chủ dự án: "Khi lọc từng đơn vị khai thác thì hiện thêm nhiên liệu bình quân từng chủng loại máy") */}
+            {g === "Khai thác" && unit && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]" aria-label="Nhiên liệu bình quân theo chủng loại máy xúc">
+                <span className="tkd-ink3 font-semibold uppercase tracking-wide">NL bình quân theo chủng loại máy · {unit}:</span>
+                {typeFuel.length === 0 && <span className="tkd-ink3">chưa có số liệu Khai thác</span>}
+                {typeFuel.map((t) => (
+                  <span
+                    key={t.type}
+                    className="rounded-md border px-1.5 py-0.5 tabular-nums tkd-ink"
+                    style={{ borderColor: colorOf("fuelM3") }}
+                    title={t.avg == null ? "Chưa có báo cáo máy xúc nào khai nhiên liệu" : `${formatNumber(t.liters, 0)} lít ÷ ${formatNumber(t.m3, 1)} m³ Đất × 100`}
+                  >
+                    <b>{t.type}</b> {t.avg == null ? "— chưa khai NL" : `${formatNumber(t.avg, 2)} L/100m³`}
+                  </span>
+                ))}
+              </div>
+            )}
           </section>
           );
         })}
@@ -280,7 +306,7 @@ export default function ProductionDashboardPage() {
         rangeLabel={rangeLabel}
         colorOf={colorOf}
         totalTrips={totalTrips}
-        rowCount={shown.length}
+        rowCount={shownVT.length + shownKT.length}
         chart={
           <div className="tkd-panel p-3 flex flex-col min-h-[220px] lg:min-h-[96px] lg:flex-1 lg:basis-0">
             <div className="tkd-kicker !text-[10px] mb-1 truncate">

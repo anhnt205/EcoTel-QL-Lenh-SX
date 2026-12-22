@@ -4,7 +4,10 @@ import {
   DASH_METRICS,
   defaultRange,
   excavatorTypesOf,
+  filterForGroup,
   filterRows,
+  fuelByExcavatorType,
+  summarizeSplit,
   latestDate,
   rangeSeries,
   shiftsOf,
@@ -89,6 +92,29 @@ describe("Dashboard sản lượng — cộng từ Sản lượng nhanh Vận t�
     expect(sum(ekg, "trips").total).toBe(2);
     expect(sum(ekg, "datKT").total).toBe(50);
     expect(filterRows(rs, { ...all, vehicleType: "HD785", excavatorType: "KomatsuPC2000" })).toHaveLength(1);
+
+    // "Chủng loại xe lọc theo Vận tải còn Chủng loại xúc lọc theo Khai thác": mỗi ô chỉ lọc nhóm thẻ của nó
+    const f = { ...all, vehicleType: "CAT777", excavatorType: "KomatsuPC2000" };
+    const s = summarizeSplit(filterForGroup(rs, f, "Vận tải"), filterForGroup(rs, f, "Khai thác"));
+    const pick = (k: string) => s.find((x) => x.metric.key === k)!.total;
+    expect(pick("trips")).toBe(2);  // Vận tải: chỉ xe CAT777, không bị lọc theo máy xúc
+    expect(pick("datKT")).toBe(0);  // Khai thác: chỉ máy KomatsuPC2000, không bị lọc theo xe
+    const s2 = summarizeSplit(filterForGroup(rs, { ...all, excavatorType: "EKG" }, "Vận tải"), filterForGroup(rs, { ...all, excavatorType: "EKG" }, "Khai thác"));
+    expect(s2.find((x) => x.metric.key === "trips")!.total).toBe(6); // ô máy xúc không đụng thẻ Vận tải
+    expect(s2.find((x) => x.metric.key === "datKT")!.total).toBe(50);
+  });
+
+  it("2026-12-22: NL bình quân Khai thác theo từng chủng loại máy xúc (L/100m³)", () => {
+    const rs = [
+      row({ productionDate: "2026-12-01", shiftName: "1", excavatorTypeName: "EKG", ktDatM3: 300, ktFuelDat: 60, ktM3Fuel: 200 }),
+      row({ productionDate: "2026-12-01", shiftName: "2", excavatorTypeName: "EKG", ktDatM3: 100, ktFuelDat: 40, ktM3Fuel: 100 }),
+      row({ productionDate: "2026-12-01", shiftName: "1", excavatorTypeName: "8U", ktThanTon: 50 }), // có số KT, chưa khai NL
+      row({ productionDate: "2026-12-01", shiftName: "1", excavatorTypeName: "PC2000", tripCount: 3 }), // dòng Vận tải, bỏ
+    ];
+    expect(fuelByExcavatorType(rs)).toEqual([
+      { type: "8U", liters: 0, m3: 0, avg: null },
+      { type: "EKG", liters: 100, m3: 300, avg: (100 * 100) / 300 },
+    ]);
   });
 
   it("khoảng mặc định = ngày 1 tới ngày gần nhất có số liệu; ca xếp tự nhiên", () => {

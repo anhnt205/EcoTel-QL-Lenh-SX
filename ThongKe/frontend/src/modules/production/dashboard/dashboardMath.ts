@@ -120,6 +120,60 @@ export function filterRows(rows: ProductionReportRow[], f: DashFilter): Producti
   });
 }
 
+/**
+ * 2026-12-22 (chủ dự án: "Chủng loại xe lọc theo Vận tải còn Chủng loại xúc lọc theo Khai thác"): mỗi ô chủng loại chỉ lọc
+ * nhóm thẻ của nó — Chủng loại xe → các chỉ tiêu Vận tải, Chủng loại máy xúc → các chỉ tiêu Khai thác. Ngày + đơn vị lọc cả hai.
+ */
+export function filterForGroup(rows: ProductionReportRow[], f: DashFilter, group: DashMetric["group"]): ProductionReportRow[] {
+  return filterRows(rows, {
+    from: f.from,
+    to: f.to,
+    unit: f.unit,
+    vehicleType: group === "Vận tải" ? f.vehicleType : undefined,
+    excavatorType: group === "Khai thác" ? f.excavatorType : undefined,
+  });
+}
+
+/** Tổng hợp theo nhóm: chỉ tiêu Vận tải tính trên dòng lọc Vận tải, chỉ tiêu Khai thác trên dòng lọc Khai thác. */
+export function summarizeSplit(vt: ProductionReportRow[], kt: ProductionReportRow[]): MetricSummary[] {
+  const a = summarize(vt);
+  const b = summarize(kt);
+  return a.map((s, i) => (s.metric.group === "Vận tải" ? s : b[i]));
+}
+
+export interface TypeFuel {
+  type: string;
+  /** Σ NL tiêu hao máy xúc phân cho chuyến Đất (lít) */
+  liters: number;
+  /** Σ m³ Đất của đúng các chuyến đó */
+  m3: number;
+  /** L/100m³ — null khi chưa có báo cáo nào khai nhiên liệu */
+  avg: number | null;
+}
+
+/**
+ * 2026-12-22 (chủ dự án: "Khi lọc từng đơn vị khai thác thì hiện thêm nhiên liệu bình quân từng chủng loại máy"): NL bình
+ * quân Khai thác (L/100m³, cùng công thức thẻ "NL bình quân (KT)") tách theo chủng loại máy xúc, trên các dòng ĐÃ LỌC.
+ * Chỉ các chủng loại có dòng Khai thác (m³ Đất / tấn Than) — chủng loại chưa khai NL vẫn hiện, avg = null.
+ */
+export function fuelByExcavatorType(rows: ProductionReportRow[]): TypeFuel[] {
+  const acc = new Map<string, { liters: number; m3: number; any: boolean }>();
+  for (const r of rows) {
+    const t = (r.excavatorTypeName ?? "").trim();
+    if (!t) continue;
+    const hasKt = num(r.ktDatM3) !== 0 || num(r.ktThanTon) !== 0 || num(r.ktM3Fuel) !== 0;
+    if (!hasKt) continue;
+    const a = acc.get(t) ?? { liters: 0, m3: 0, any: false };
+    a.liters += num(r.ktFuelDat);
+    a.m3 += num(r.ktM3Fuel);
+    a.any = true;
+    acc.set(t, a);
+  }
+  return Array.from(acc.entries())
+    .sort(([a], [b]) => compareViNumeric(a, b))
+    .map(([type, a]) => ({ type, liters: a.liters, m3: a.m3, avg: a.m3 > 0 ? (a.liters * 100) / a.m3 : null }));
+}
+
 const distinct = (xs: (string | null | undefined)[]) =>
   Array.from(new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))).sort(compareViNumeric);
 
