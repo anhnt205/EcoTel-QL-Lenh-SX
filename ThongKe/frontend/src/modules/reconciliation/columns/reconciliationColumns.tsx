@@ -713,7 +713,9 @@ export function createReconciliationColumns(
             const hasHistory =
               bRow?.transportHistoryAvailable || bRow?.excavationHistoryAvailable;
             // Kết quả: tick = khớp; tam giác vàng = lệch / chỉ có một bên (2026-12-19: bỏ logic duyệt, dùng chung reconResultKind với bộ lọc cột)
-            const kind = reconResultKind(row.original, meta().isMatched);
+            // 2026-12-23 (chủ dự án: "mấy chuyến so tổng khớp thì tick xanh") — dòng KHỚP TỔNG theo loại hàng trong nhóm (ngày + ca + xe + máy xúc,
+            // vd VT 13 + 1 chuyến = KT 14) cũng là Khớp, không chỉ cặp 1–1 bằng nhau
+            const kind = reconResultKind(row.original, meta().isMatched, meta().isGroupMatched);
             return (
               <div className="flex items-center justify-center gap-1">
                 {kind === "mismatch" || kind === "onlyTransport" || kind === "onlyMining" ? (

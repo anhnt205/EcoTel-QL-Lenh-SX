@@ -30,4 +30,19 @@ describe("lọc cột Kết quả ở Đối chiếu", () => {
     expect(by(RECON_RESULT_LABEL.onlyMining)).toEqual(["onlyKt"]);
     expect(Object.values(RECON_RESULT_LABEL)).toEqual(["Khớp", "Lệch", "Chỉ có Vận tải", "Chỉ có Khai thác"]);
   });
+
+  // 2026-12-23 (chủ dự án: "mấy chuyến so tổng khớp thì tick xanh") — VT 13 + 1 chuyến cùng loại hàng/nơi nhận = KT 14 chuyến: cả ba dòng là Khớp
+  it("khớp tổng theo nhóm (VT 13 + 1 = KT 14) cũng tính Khớp, nhóm lệch tổng thì vẫn Lệch", () => {
+    const g = (id: string, p: Record<string, unknown>, ex: string) => row(id, { ...p, backendRow: { excavatorName: ex, matched: false } });
+    const grouped = [
+      g("s1", { transportRecord: vt(13), miningRecord: kt(14) }, "P30"),
+      g("s2", { transportRecord: vt(1) }, "P30"),
+      g("d1", { transportRecord: vt(16), miningRecord: kt(14) }, "P31"),
+      g("d2", { transportRecord: vt(1) }, "P31"),
+    ];
+    const label = (l: string) => ids(applyReconFilters(grouped, { [RESULT_COL]: [l] }));
+    expect(label(RECON_RESULT_LABEL.matched)).toEqual(["s1", "s2"]);
+    expect(label(RECON_RESULT_LABEL.onlyTransport)).toEqual(["d2"]);
+    expect(label(RECON_RESULT_LABEL.mismatch)).toEqual(["d1"]);
+  });
 });

@@ -30,7 +30,10 @@ export function pairMatched(item: ReconciliationItem): boolean {
 export function reconResultKind(
   item: ReconciliationItem,
   isMatched: (i: ReconciliationItem) => boolean,
+  /** 2026-12-23: dòng thuộc loại hàng KHỚP TỔNG của nhóm (reconGroupMatch) — kể cả dòng chỉ có một bên (vd VT 13 + 1 = KT 14: dòng "1" chỉ có VT) vẫn là Khớp. */
+  isGroupMatched?: (i: ReconciliationItem) => boolean,
 ): ReconResultKind {
+  if (isGroupMatched?.(item)) return "matched";
   if (item.transportRecord && !item.miningRecord) return "onlyTransport";
   if (!item.transportRecord && item.miningRecord) return "onlyMining";
   return isMatched(item) ? "matched" : "mismatch";

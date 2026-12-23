@@ -61,9 +61,9 @@ export const RECON_FILTER_TEXT: Record<string, (it: ReconciliationItem) => strin
 export const RESULT_COL = "result";
 const isFilterable = (colId: string) => colId === RESULT_COL || !!RECON_FILTER_TEXT[colId];
 
-const shown = (it: ReconciliationItem, colId: string, _groupMatched?: Set<string>) =>
+const shown = (it: ReconciliationItem, colId: string, groupMatched?: Set<string>) =>
   colId === RESULT_COL
-    ? RECON_RESULT_LABEL[reconResultKind(it, pairMatched)]
+    ? RECON_RESULT_LABEL[reconResultKind(it, pairMatched, (i) => !!groupMatched?.has(i.id))]
     : RECON_FILTER_TEXT[colId]?.(it) || BLANK_LABEL;
 
 /**
