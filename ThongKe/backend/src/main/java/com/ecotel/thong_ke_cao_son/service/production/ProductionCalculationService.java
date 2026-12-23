@@ -353,6 +353,23 @@ public class ProductionCalculationService {
             stage2.add(applyStage2(r, apTdia.get(gk), stdMissing));
         }
 
+        // ── RÀO CHẮN 2 + LƯỢT 3 (2026-12-23, chủ dự án gửi công thức): HS.Tdia.Tan = STD tấn ÷ Σ TĐ.tanL1, HS.Tdia.Tkm = STD tkm ÷
+        // Σ TĐ.tkmL1 — gom theo (khoá, SPNT); TĐ.Tổng KLVC (tấn) = tanL1 × HS.Tdia.Tan, TĐ.Tổng Tkm = tkmL1 × HS.Tdia.Tkm. Nhóm hàng TCN → HS = 1.
+        Map<GroupKey, BigDecimal[]> l1Sums = new LinkedHashMap<>();
+        for (Stage2 s : stage2) {
+            BigDecimal[] acc = l1Sums.computeIfAbsent(new GroupKey(s.base().getSeamGroupExcavatorKey(), s.base().getAcceptanceProduct()),
+                    k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            if (s.tanL1() != null) acc[0] = acc[0].add(s.tanL1());
+            if (s.tkmL1() != null) acc[1] = acc[1].add(s.tkmL1());
+        }
+        for (Map.Entry<GroupKey, SurveyCoefficient> e : apTdia.entrySet()) {
+            SurveyCoefficient c = e.getValue();
+            if (c.getHsM3() == null) continue; // chưa có STD → để trống
+            BigDecimal[] sums = l1Sums.getOrDefault(e.getKey(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            c.setHsTon(ratio(c.getSurveyTon(), sums[0]));
+            c.setHsTkm(ratio(c.getSurveyTkm(), sums[1]));
+        }
+
         // ── Nhánh nhiên liệu: nạp ba lưới MỘT LẦN cho cả kỳ ─────────────────
         // Nạp trong vòng lặp thì mỗi chuyến một lần đọc cả lưới — kỳ vài nghìn
         // chuyến sẽ đọc lại cùng dữ liệu vài nghìn lần.
@@ -703,17 +720,25 @@ public class ProductionCalculationService {
         c.setSurveyTkm(coalBlock ? s.getCoalTkm() : s.getEarthTkm());
 
         c.setHsM3(ratio(c.getSurveyM3(), totalM3));
-        c.setHsTon(ratio(c.getSurveyTon(), totalTon));
-        c.setHsTkm(ratio(c.getSurveyTkm(), totalTkm));
+        // HS tấn / tkm tính ở rào chắn 2 (STD ÷ Σ TĐ.tanL1 / Σ TĐ.tkmL1), không phải STD ÷ Σ tấn / tkm thống kê.
         return c;
     }
 
     // ── lượt 2 ──────────────────────────────────────────────────────────────
 
-    /** Kết quả trung gian của lượt 2, chưa lưu xuống CSDL. */
-    private record Stage2(TripBaseResult base, BigDecimal ds, BigDecimal dw,
-                          BigDecimal dx, BigDecimal bulkDensity) {}
+    /** Kết quả trung gian của lượt 2, chưa lưu xuống CSDL: DS (TĐ.Tổng m3), DW (TĐ.tanL1), DX (TĐ.tkmL1). */
+    private record Stage2(TripBaseResult base, boolean ctnb, BigDecimal ds, BigDecimal tanL1,
+                          BigDecimal tkmL1, BigDecimal bulkDensity) {}
 
+    /**
+     * Công thức chủ dự án gửi 2026-12-23 (đúng chuỗi DS → DW → DX → DY/DZ → DT/DU của bảng tính):
+     * <pre>
+     * TĐ.Tổng m3  (DS) = nhóm hàng TCN ? HS áp cho than CTNB × Tổng m3 : HSTĐ (m3) × Tổng m3
+     * TĐ.tanL1    (DW) = nhóm hàng TCN ? Tổng tấn × HS áp cho than CTNB : TĐ.Tổng m3 × Thể trọng TĐ
+     * TĐ.tkmL1    (DX) = TĐ.tanL1 × Cung độ toàn tuyến
+     * </pre>
+     * HS.Tdia.Tan / Tkm và TĐ.Tổng KLVC / Tkm tính ở rào chắn 2 (cần Σ tanL1 / tkmL1 cả khoá).
+     */
     private Stage2 applyStage2(TripBaseResult r, SurveyCoefficient apTdia, List<String> warnings) {
         TransportReportTrip trip = r.getTrip();
         boolean ctnb = isCtnb(trip);
@@ -728,24 +753,20 @@ public class ProductionCalculationService {
                 ? r.getTotalM3().multiply(ctnbFactor)
                 : noStd ? null : r.getTotalM3().multiply(nz(apTdia.getHsM3()));
 
-        // Thể trọng (TĐ) chỉ còn là cột tham chiếu của báo cáo — không còn tham gia phép tính tấn.
+        // AC5 — Thể trọng TĐ (theo khoá trong STD).
         BigDecimal bulkDensity = resolveBulkDensity(r, warnings);
 
-        // Chủ dự án chốt 2026-11-16: mỗi chuyến tính m3, tấn, tkm → cộng theo khoá (bảng Áp trắc địa)
-        // → ba hệ số HSTĐ (m3, tấn, tkm) → áp NGƯỢC đúng hệ số tương ứng cho từng chuyến. Nhờ vậy
-        // Thống kê sản lượng và Áp trắc địa là MỘT dữ liệu: tổng mỗi khoá khớp STD cả ba chỉ tiêu.
-        // CTNB vẫn nhân hệ số chênh lệch riêng của chuyến (DW5 = IF(TCN, AM5*AF5, …)).
-        BigDecimal dw = ctnb
+        // DW5 = IF(LEFT(J5,3)="TCN", AM5*AF5, DS5*AC5)
+        BigDecimal tanL1 = ctnb
                 ? r.getTotalTon().multiply(ctnbFactor)
-                : noStd ? null : r.getTotalTon().multiply(nz(apTdia.getHsTon()));
+                : ds == null || bulkDensity == null ? null : ds.multiply(bulkDensity);
 
         BigDecimal distance = trip.getTotalRouteDistanceKm() != null
                 ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : BigDecimal.ZERO;
-        BigDecimal dx = ctnb
-                ? dw.multiply(distance)
-                : noStd ? null : r.getTotalTkm().multiply(nz(apTdia.getHsTkm()));
+        // DX5 = DW5 * L5
+        BigDecimal tkmL1 = tanL1 == null ? null : tanL1.multiply(distance);
 
-        return new Stage2(r, scaled(ds), scaled(dw), scaled(dx), bulkDensity);
+        return new Stage2(r, ctnb, scaled(ds), scaled(tanL1), scaled(tkmL1), bulkDensity);
     }
 
     /**
@@ -811,18 +832,24 @@ public class ProductionCalculationService {
         out.setTotalTon(r.getTotalTon());
         out.setTotalTkm(r.getTotalTkm());
 
+        // HS.Tdia.Tan / Tkm (DY / DZ): nhóm hàng TCN → 1; còn không = STD ÷ Σ tanL1 / tkmL1 của khoá; chưa có STD → TRỐNG.
+        BigDecimal hsTan = s.ctnb() ? BigDecimal.ONE : apTdia.getHsTon();
+        BigDecimal hsTkm = s.ctnb() ? BigDecimal.ONE : apTdia.getHsTkm();
         out.setSurveyM3(s.ds());
-        out.setSurveyTon(s.dw());
-        out.setSurveyTkm(s.dx());
+        out.setTdTonL1(s.tanL1());
+        out.setTdTkmL1(s.tkmL1());
+        // DT = DW × DY ; DU = DX × DZ
+        out.setSurveyTon(s.tanL1() == null || hsTan == null ? null : scaled(s.tanL1().multiply(hsTan)));
+        out.setSurveyTkm(s.tkmL1() == null || hsTkm == null ? null : scaled(s.tkmL1().multiply(hsTkm)));
 
         out.setDensityUsed(r.getDensity());
         out.setModelUsed(r.getModel());
         out.setBulkDensityUsed(s.bulkDensity());
-        // HSTĐ = số trắc địa ÷ tổng của khoá (cùng con số ở màn Áp Trắc địa); không còn hệ số lượt 3.
+        // HS đã áp cho chuyến: m3 = HSTĐ (m3) của khoá (màn Áp Trắc địa); tấn / tkm = HS.Tdia.Tan / Tkm.
         // 2026-12-08: khoá chưa có STD → để TRỐNG (null), không ghi 0
         out.setHsM3(apTdia.getHsM3());
-        out.setHsTon(apTdia.getHsTon());
-        out.setHsTkm(apTdia.getHsTkm());
+        out.setHsTon(hsTan);
+        out.setHsTkm(hsTkm);
         out.setCalculatedAt(now);
         return out;
     }

@@ -80,13 +80,21 @@ public class ProductionResult {
     @Column(name = "survey_m3", precision = 19, scale = 6)
     private BigDecimal surveyM3;
 
-    /** DW — tấn quy từ m3 trắc địa qua Thể trọng (TĐ). */
+    /** DT — TĐ.Tổng KLVC (tấn) = TĐ.tanL1 × HS.Tdia.Tan (2026-12-23). */
     @Column(name = "survey_ton", precision = 19, scale = 6)
     private BigDecimal surveyTon;
 
-    /** DX — tkm tương ứng. */
+    /** DU — TĐ.Tổng Tkm = TĐ.tkmL1 × HS.Tdia.Tkm (2026-12-23). */
     @Column(name = "survey_tkm", precision = 19, scale = 6)
     private BigDecimal surveyTkm;
+
+    /** DW — TĐ.tanL1: nhóm hàng TCN ? Tổng tấn × HS CTNB : TĐ.Tổng m3 × Thể trọng TĐ. Null = tính theo công thức cũ (trước 2026-12-23). */
+    @Column(name = "td_ton_l1", precision = 19, scale = 6)
+    private BigDecimal tdTonL1;
+
+    /** DX — TĐ.tkmL1 = TĐ.tanL1 × Cung độ toàn tuyến. */
+    @Column(name = "td_tkm_l1", precision = 19, scale = 6)
+    private BigDecimal tdTkmL1;
 
     // ── Lượt 3: đã áp thêm hệ số của Ap Tkm ─────────────────────────────────
 

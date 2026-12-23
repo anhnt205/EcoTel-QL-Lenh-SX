@@ -219,8 +219,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     },
   },
   n("totalTonOriginalBeforeWaste", "Tổng KLVC TE (tấn- ban đầu, chưa trừ đá)", 5, "CK"),
-  // Cột Trắc địa (2026-12-21): TĐ.Tổng = Tổng × HSTĐ của khoá (theo Áp TĐ); tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; tkmL1 = tanL1 × Cung độ;
-  // HS.Tdia = 1 nếu chủng loại hàng bắt đầu TCN, còn không = số STD của khoá ÷ Σ tanL1 (tkmL1) của khoá.
+  // Cột Trắc địa (2026-12-23, tính ở máy chủ): TĐ.Tổng m3 = Tổng m3 × (TCN ? HS CTNB : HSTĐ m3); tanL1 = TCN ? Tổng tấn × HS CTNB
+  // : TĐ.Tổng m3 × Thể trọng TĐ; tkmL1 = tanL1 × Cung độ; HS.Tdia = TCN ? 1 : STD ÷ Σ tanL1 (tkmL1) của khoá;
+  // TĐ.Tổng KLVC (tấn) = tanL1 × HS.Tdia.Tan; TĐ.Tổng Tkm = tkmL1 × HS.Tdia.Tkm. TCN = nhóm hàng bắt đầu bằng TCN.
   n("surveyM3", "TĐ.Tổng m3", 3, "DS"),
   n("surveyTon", "TĐ.Tổng KLVC (tấn)", 3, "DT"),
   n("surveyTkm", "TĐ.Tổng Tkm", 3, "DU"),

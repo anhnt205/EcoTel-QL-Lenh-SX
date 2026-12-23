@@ -46,7 +46,6 @@ class ProductionReportBeforeRockTest {
     private List<ProductionReportRowResponse> rows(ProductionResult... results) {
         ProductionResultRepository repo = mock(ProductionResultRepository.class);
         when(repo.findAllByProductionDateBetween(any(), any())).thenReturn(List.of(results));
-        when(repo.sumTdL1ByKey(any(), any())).thenReturn(List.of());
         AreaApplicationReportService area = mock(AreaApplicationReportService.class);
         when(area.getMonth(anyInt(), anyInt(), any(), any())).thenReturn(List.of());
         CoalCoefficientService coef = mock(CoalCoefficientService.class);

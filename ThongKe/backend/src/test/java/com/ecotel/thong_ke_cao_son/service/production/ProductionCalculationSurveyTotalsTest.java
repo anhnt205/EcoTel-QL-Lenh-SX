@@ -54,6 +54,7 @@ class ProductionCalculationSurveyTotalsTest {
         t.setId(id);
         t.setTransportReport(report);
         t.setStatus(ApprovalStatus.APPROVED);
+        t.setTotalRouteDistanceKm(5.0);
         return t;
     }
 
@@ -83,7 +84,7 @@ class ProductionCalculationSurveyTotalsTest {
     }
 
     @Test
-    @DisplayName("tổng m3, tấn, tkm trắc địa của các chuyến cùng khoá = STD của khoá, kể cả khi STD tấn/tkm KHÔNG bằng m3 × thể trọng")
+    @DisplayName("2026-12-23: TĐ.tanL1 = TĐ.m3 × Thể trọng, tkmL1 = tanL1 × Cung độ, HS.Tdia = STD ÷ Σ L1 → tổng tấn/tkm trắc địa của khoá = STD")
     void surveyTotalsPerKeyEqualStdForAllThreeMeasures() {
         ReportPeriod period = new ReportPeriod();
         period.setId(1L);
@@ -107,12 +108,11 @@ class ProductionCalculationSurveyTotalsTest {
         when(baseCalculator.calculate(t1)).thenReturn(base(t1, "40", "72", "360"));
         when(baseCalculator.calculate(t2)).thenReturn(base(t2, "60", "108", "540"));
 
-        // 2026-12-21: hệ số làm tròn 3 số thập phân (chủ dự án) nên tổng tấn/tkm chỉ khớp STD trong sai số làm tròn (m3 hệ số tròn nên khớp đúng).
-        // STD cố tình lệch: tấn 1850/10 (≠ m3 × thể trọng), tkm 9500/10.
+        // Σ TĐ.m3 = 1000 → Σ tanL1 = 1000 × 1,8 = 1800, Σ tkmL1 = 1800 × 5 = 9000. STD tấn 1980 → HS.Tdia.Tan = 1,1; STD tkm 9900 → 1,1.
         SurveyStandard std = new SurveyStandard();
         std.setEarthM3(new BigDecimal("1000"));
-        std.setEarthTon(new BigDecimal("1850"));
-        std.setEarthTkm(new BigDecimal("9500"));
+        std.setEarthTon(new BigDecimal("1980"));
+        std.setEarthTkm(new BigDecimal("9900"));
         std.setEarthBulkDensity(new BigDecimal("1.8"));
         when(surveyStandardRepository.findEffective(any(SurveyStandard.CatalogType.class), any(), any()))
                 .thenReturn(Optional.of(std));
@@ -135,14 +135,18 @@ class ProductionCalculationSurveyTotalsTest {
         BigDecimal sumTon = results.stream().map(ProductionResult::getSurveyTon).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal sumTkm = results.stream().map(ProductionResult::getSurveyTkm).reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(sumM3).isCloseTo(new BigDecimal("1000"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
-        assertThat(sumTon).isCloseTo(new BigDecimal("1850"), org.assertj.core.data.Offset.offset(new BigDecimal("0.5")));
-        assertThat(sumTkm).isCloseTo(new BigDecimal("9500"), org.assertj.core.data.Offset.offset(new BigDecimal("1")));
+        assertThat(sumTon).isCloseTo(new BigDecimal("1980"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
+        assertThat(sumTkm).isCloseTo(new BigDecimal("9900"), org.assertj.core.data.Offset.offset(new BigDecimal("0.001")));
 
-        // Từng chuyến nhận ĐÚNG hệ số tương ứng của khoá (HS tấn = 1850/180, không phải HS m3).
+        // Chuyến 1: TĐ.m3 = 40 × 10 = 400 → tanL1 = 720 → tkmL1 = 3600 → TĐ tấn = 720 × 1,1 = 792, TĐ Tkm = 3600 × 1,1 = 3960.
         ProductionResult r1 = results.get(0);
-        assertThat(r1.getSurveyTon()).isEqualByComparingTo(
-                new BigDecimal("72").multiply(r1.getHsTon()).setScale(6, java.math.RoundingMode.HALF_UP));
-        assertThat(r1.getHsTon()).isNotEqualByComparingTo(r1.getHsM3());
+        assertThat(r1.getSurveyM3()).isEqualByComparingTo("400");
+        assertThat(r1.getTdTonL1()).isEqualByComparingTo("720");
+        assertThat(r1.getTdTkmL1()).isEqualByComparingTo("3600");
+        assertThat(r1.getHsTon()).isEqualByComparingTo("1.1");
+        assertThat(r1.getHsTkm()).isEqualByComparingTo("1.1");
+        assertThat(r1.getSurveyTon()).isEqualByComparingTo("792");
+        assertThat(r1.getSurveyTkm()).isEqualByComparingTo("3960");
     }
 
     @Test
@@ -182,5 +186,55 @@ class ProductionCalculationSurveyTotalsTest {
         assertThat(r.getSurveyTon()).isNull();
         assertThat(r.getHsM3()).isNull();
         assertThat(summary.getWarnings()).anyMatch(n -> n.contains("Chưa có STD cho"));
+    }
+
+    @Test
+    @DisplayName("2026-12-23: nhóm hàng TCN → tanL1 = Tổng tấn × HS CTNB, tkmL1 = tanL1 × Cung độ, HS.Tdia = 1 nên TĐ tấn/Tkm = tanL1/tkmL1")
+    void tcnGroupUsesTonTimesCtnbFactorAndHsOne() {
+        ReportPeriod period = new ReportPeriod();
+        period.setId(1L);
+        period.setYear(2026);
+        period.setMonth(9);
+        period.setPeriodIndex(1);
+        period.setFromDate(FROM);
+        period.setToDate(TO);
+        period.setLocked(false);
+        period.setDisplayName("Kỳ 01");
+        when(periodRepository.findById(1L)).thenReturn(Optional.of(period));
+        when(periodRepository.findByYearAndMonthOrderByPeriodIndexAsc(2026, 9)).thenReturn(List.of(period));
+
+        TransportReportTrip t1 = trip(1L);
+        CargoGroup tcn = new CargoGroup();
+        tcn.setName("TCN.SPNT");
+        t1.setCargoGroup(tcn);
+        t1.setCtnbDeviationCoefficient(new BigDecimal("0.95"));
+        when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(t1));
+        when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L))).thenReturn(List.of(approvedDecision(t1)));
+        when(baseCalculator.calculate(t1)).thenReturn(base(t1, "40", "72", "360"));
+        SurveyStandard std = new SurveyStandard();
+        std.setEarthM3(new BigDecimal("1000"));
+        std.setEarthTon(new BigDecimal("1980"));
+        std.setEarthTkm(new BigDecimal("9900"));
+        std.setEarthBulkDensity(new BigDecimal("1.8"));
+        when(surveyStandardRepository.findEffective(any(SurveyStandard.CatalogType.class), any(), any())).thenReturn(Optional.of(std));
+        when(matrixService.getGridAt(any(), any())).thenThrow(new RuntimeException("chưa khai"));
+
+        new ProductionCalculationService(periodRepository, tripRepository, surveyStandardRepository,
+                coefficientRepository, resultRepository, reconciliationDecisionRepository,
+                baseCalculator, fuelCalculator, matrixService)
+                .calculatePeriod(1L, true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ProductionResult>> captor = ArgumentCaptor.forClass(List.class);
+        verify(resultRepository).saveAll(captor.capture());
+        ProductionResult r = captor.getValue().get(0);
+        // TĐ.m3 = 40 × 0,95 = 38; tanL1 = 72 × 0,95 = 68,4; tkmL1 = 68,4 × 5 = 342; HS = 1.
+        assertThat(r.getSurveyM3()).isEqualByComparingTo("38");
+        assertThat(r.getTdTonL1()).isEqualByComparingTo("68.4");
+        assertThat(r.getTdTkmL1()).isEqualByComparingTo("342");
+        assertThat(r.getHsTon()).isEqualByComparingTo("1");
+        assertThat(r.getHsTkm()).isEqualByComparingTo("1");
+        assertThat(r.getSurveyTon()).isEqualByComparingTo("68.4");
+        assertThat(r.getSurveyTkm()).isEqualByComparingTo("342");
     }
 }

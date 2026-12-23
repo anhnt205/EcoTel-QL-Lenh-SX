@@ -143,9 +143,9 @@ public class PivotBuilderService {
             new Measure("tkeTonQa", "Tổng KLVC TKE (tấn-QA)", "SUM(round(pr.total_m3_original * pr.density_original, 5))", 5),
             new Measure("tkeTkmQa", "Tổng TKE (tkm-QA)", "SUM(round(round(pr.total_m3_original * pr.density_original, 5) * t.total_route_distance_km::numeric, 3))", 3),
             // 2026-12-21 (chủ dự án: "bổ sung thêm mấy TĐ mới thêm"): các cột trắc địa mới của bảng Thống kê sản lượng.
-            // TĐ.tanL1 = TĐ.Tổng m3 × Thể trọng TĐ; TĐ.tkmL1 = TĐ.tanL1 × Cung độ toàn tuyến (cùng công thức ProductionReportService.toRow).
-            new Measure("tdTanL1", "TĐ.tanL1", "SUM(pr.survey_m3 * pr.bulk_density_used)", 3),
-            new Measure("tdTkmL1", "TĐ.tkmL1", "SUM(pr.survey_m3 * pr.bulk_density_used * t.total_route_distance_km::numeric)", 3),
+            // TĐ.tanL1 (nhóm hàng TCN ? Tổng tấn × HS CTNB : TĐ.Tổng m3 × Thể trọng TĐ), TĐ.tkmL1 = TĐ.tanL1 × Cung độ — lưu sẵn ở lượt tính (2026-12-23).
+            new Measure("tdTanL1", "TĐ.tanL1", "SUM(pr.td_ton_l1)", 3),
+            new Measure("tdTkmL1", "TĐ.tkmL1", "SUM(pr.td_tkm_l1)", 3),
             // HSTĐ = số trắc địa ÷ số thống kê của khoá (Áp Trắc địa) — gom nhiều khoá thì ra bình quân gia quyền, không cộng dồn hệ số.
             new Measure("apHsM3", "HSTĐ (m3)", "SUM(pr.survey_m3) / NULLIF(SUM(pr.total_m3), 0)", 3),
             new Measure("apHsTon", "HSTĐ (tấn)", "SUM(pr.survey_ton) / NULLIF(SUM(pr.total_ton), 0)", 3),
