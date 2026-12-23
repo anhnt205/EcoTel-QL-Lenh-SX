@@ -1,4 +1,4 @@
-// Hằng số, hàm và hook dùng chung cho quả cầu 3D (OverviewGlobe) và hàng bảng bên dưới (OverviewPanels).
+// Hằng số, hàm và hook dùng chung cho bản đồ phân bố (OverviewMap) và hàng bảng bên dưới (OverviewPanels).
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useProductionDay } from './productionDay';
@@ -65,13 +65,28 @@ export interface DeptCardData {
     name: string;
     totals: StatusTotals;
     total: number;
+    /** Số thiết bị theo loại (tên danh mục), nhiều nhất trước — dùng cho nhãn bản đồ phân bố. */
+    types: { name: string; n: number }[];
 }
 
-/** Thiết bị theo đơn vị (cùng queryKey/URL với bảng "Thiết bị theo đơn vị" nên dùng chung cache). */
-export function useDeptCards() {
+/** Gộp theo tên loại (một tên có thể có nhiều typeId) → danh sách giảm dần theo số lượng. */
+export const typeCountsOf = (group: any): { name: string; n: number }[] => {
+    const m = new Map<string, number>();
+    (group?.deviceTypes ?? []).forEach((t: any) => {
+        const n = STATUS.reduce((s, st) => s + (t.statusCounts?.[st.key] || 0), 0);
+        if (n > 0) m.set(String(t.typeName ?? ''), (m.get(String(t.typeName ?? '')) || 0) + n);
+    });
+    return Array.from(m, ([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+};
+
+/**
+ * Thiết bị theo đơn vị (mặc định cùng queryKey/URL với bảng "Thiết bị theo đơn vị" nên dùng chung cache).
+ * all: true → gọi với all=1 để máy chủ không cắt ở 15 đơn vị đầu (bản đồ phân bố cần đủ mọi đơn vị); máy chủ cũ bỏ qua tham số này.
+ */
+export function useDeptCards({ all = false }: { all?: boolean } = {}) {
     const { data: deviceCount = [] } = useQuery({
-        queryKey: ['deviceCount', ''],
-        queryFn: () => api.get(`/devices/count/status?department=`).then((res) => res.data.data),
+        queryKey: all ? ['deviceCountAll', ''] : ['deviceCount', ''],
+        queryFn: () => api.get(`/devices/count/status?department=${all ? '&all=1' : ''}`).then((res) => res.data.data),
     });
 
     const groups = useMemo(
@@ -84,7 +99,7 @@ export function useDeptCards() {
             groups
                 .map((g) => {
                     const totals = sumStatus(g);
-                    return { name: String(g.departmentName ?? ''), totals, total: totalOf(totals) };
+                    return { name: String(g.departmentName ?? ''), totals, total: totalOf(totals), types: typeCountsOf(g) };
                 })
                 .filter((c) => c.name && c.total > 0)
                 .sort((a, b) => b.total - a.total),
