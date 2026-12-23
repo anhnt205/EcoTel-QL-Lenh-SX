@@ -14,9 +14,16 @@ const M = (m: unknown) => m as SheetModel;
 describe("khối Người ký / Ký nháy cho tờ bảng tính chưa có chỗ ký (2026-12-22)", () => {
   it("chỉ thêm cho tờ mà file mẫu chưa có khối ký", () => {
     expect(templateHasSigners(M(pa))).toBe(false);
-    expect(templateHasSigners(M(ckcd))).toBe(false);
+    expect(templateHasSigners(M(ckcd))).toBe(true); // "Quản đốc / Phòng KT / Phòng CV" — trước đây bị chèn thừa khối KT GIÁM ĐỐC
     expect(templateHasSigners(M(vt1))).toBe(true); // "Người lập biểu"
     expect(templateHasSigners(M(ngthu))).toBe(true); // "KT. GIÁM ĐỐC"
+  });
+
+  it("6 biểu NTNL-* đã có khối ký riêng (Quản đốc, Phòng KT…) → không chèn thêm khối KT GIÁM ĐỐC; 3 tờ ĐKSX chưa có thì vẫn thêm", () => {
+    const all = import.meta.glob("../src/modules/report/sheet/models/*.json", { eager: true, import: "default" });
+    const has = (code: string) => templateHasSigners(M(all[`../src/modules/report/sheet/models/${code}.json`]));
+    for (const c of ["NTNL-CTR-KT1", "NTNL-CTR-KT2", "NTNL-CT-KT3", "NTNL-CT-KHOAN", "NTNL-CTR-STTT", "NTNL-CKCD"]) expect(has(c), c).toBe(true);
+    for (const c of ["KSX-P-A", "KSX-BC-KHAI-THAC", "KSX-BUN-MOONG-CN"]) expect(has(c), c).toBe(false);
   });
 
   it("mặc định một khối ký Công ty; bản lưu thiếu / sai kiểu được làm sạch", () => {

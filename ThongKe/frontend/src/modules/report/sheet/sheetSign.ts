@@ -14,9 +14,11 @@ export interface SheetSign {
   reviewers: Reviewer[];
 }
 
-const SIGN_TEXT = /người lập|lập biểu|giám đốc|trưởng phòng|kế toán trưởng/i;
+// + "Quản đốc / Phòng KT / Phòng CV / Phòng Vật tư / Phó phòng": khối ký của 6 biểu nghiệm thu nhiên liệu (NTNL-*); thiếu các chữ này thì tờ bị chèn thêm
+// một khối "KT GIÁM ĐỐC – PHÓ GIÁM ĐỐC" thừa bên cạnh khối ký của chính mẫu (2026-12-23, chủ dự án báo biểu Ctr KT-1 sai thành phần ký)
+const SIGN_TEXT = /người lập|lập biểu|giám đốc|trưởng phòng|kế toán trưởng|quản đốc|phòng (kt|cv|vật tư)\b|phó phòng/i;
 
-/** File mẫu đã có khối ký riêng (chữ Người lập biểu / GIÁM ĐỐC / Trưởng phòng… ở bất kỳ ô nào) */
+/** File mẫu đã có khối ký riêng (chữ Người lập biểu / GIÁM ĐỐC / Quản đốc / Phòng KT… ở bất kỳ ô nào) */
 export const templateHasSigners = (model: SheetModel): boolean =>
   model.cells.some((c) => c[3] !== "f" && typeof c[4] === "string" && SIGN_TEXT.test(c[4]));
 
