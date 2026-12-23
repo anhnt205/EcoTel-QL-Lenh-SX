@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { initializeAppAuth } from "./initializeAuth";
 import { LoginForm } from "@/auth/LoginForm";
 import { useAuthStore } from "@/stores/authStore";
-import { routerBasename } from "@/lib/embed";
+import { onParentTokenRetry, routerBasename } from "@/lib/embed";
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const { loading, isAuthenticated, initAuth } = useAuthStore();
   const [authError, setAuthError] = useState<string | null>(null);
   const [needsLogin, setNeedsLogin] = useState(false);
+  // Đang tự kết nối lại Điều phối (máy chủ vừa deploy/khởi động lại, mất mạng) — xem requestParentToken.
+  const [reconnecting, setReconnecting] = useState(false);
+  useEffect(() => onParentTokenRetry(setReconnecting), []);
 
   useEffect(() => {
     let mounted = true;
@@ -59,7 +62,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-ink border-t-transparent" />
-          <p className="text-sm text-mid-gray">Đang xác thực...</p>
+          <p className="text-sm text-mid-gray">
+            {reconnecting ? "Máy chủ đang khởi động lại — đang tự kết nối lại..." : "Đang xác thực..."}
+          </p>
         </div>
       </div>
     );

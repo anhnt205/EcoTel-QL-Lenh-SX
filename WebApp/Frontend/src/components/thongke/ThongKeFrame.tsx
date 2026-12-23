@@ -166,12 +166,19 @@ const ThongKeFrame = ({ path, onPathChange, bottomGap = 0 }: Props) => {
           const appToken = await getTkToken();
           frameWindow.postMessage({ type: MSG_TOKEN, appToken }, window.location.origin);
         } catch (err: any) {
+          // Lỗi tạm thời (không tới được máy chủ — vd backend đang khởi động lại sau deploy, nginx 502; 5xx; 408/429): báo
+          // `transient` để khung Thống kê tự thử lại thay vì dừng ở màn "Xác thực thất bại" (2026-12-23).
+          const status: number | undefined = err?.response?.status;
+          const transient = !status || status >= 500 || status === 408 || status === 429;
           frameWindow.postMessage(
             {
               type: MSG_TOKEN_ERROR,
+              transient,
               message:
-                err?.response?.data?.message ||
-                "Không lấy được phiên Thống kê từ Điều phối. Hãy tải lại trang hoặc đăng nhập lại.",
+                (!transient && err?.response?.data?.message) ||
+                (transient
+                  ? "Máy chủ Điều phối đang khởi động lại hoặc mạng chập chờn — chưa lấy được phiên Thống kê. Hãy thử lại sau ít phút."
+                  : "Không lấy được phiên Thống kê từ Điều phối. Hãy tải lại trang hoặc đăng nhập lại."),
             },
             window.location.origin,
           );
