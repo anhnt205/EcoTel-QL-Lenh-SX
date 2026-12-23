@@ -7,6 +7,9 @@ export const IMG_W = 1452;
 export const IMG_H = 827;
 export const ANH_NEN = '/image/phan-bo-nen.jpg';
 export const ANH_LOP = '/image/phan-bo-lop.png';
+/** Ảnh nền nối dài EXT_MAX mỗi bên (phan-bo-nen.jpg lật gương, mờ dần, tối dần) để bản đồ giãn kín khung rộng; ảnh gốc nằm ở x = 0..IMG_W. */
+export const ANH_RONG = '/image/phan-bo-nen-rong.jpg';
+export const EXT_MAX = 700;
 /** Mã "đường vận chuyển" trong lớp dữ liệu (không phải một khu). */
 export const MA_DUONG = 8;
 
