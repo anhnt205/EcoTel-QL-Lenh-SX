@@ -1063,4 +1063,67 @@ router.delete(
   },
 );
 
+// Đồng bộ danh mục thiết bị từ QL-TAISAN (Hệ thống > Đồng bộ Tài sản) — xem services/taiSanDongBo.js.
+// Hai bước, admin-only: xem-truoc (chỉ đọc, trả bảng rà soát) → ap-dung (chỉ ghi các dòng admin đã tick).
+router.get("/taisan-dong-bo/xem-truoc", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const data = await require("../services/taiSanDongBo").xemTruoc();
+    // CATALOG_MASTER=thongke: danh mục thiết bị do Thống kê quản lý → chỉ cho XEM, không cho ghi (xem middleware/catalogLock.js)
+    const khoaGhi = String(process.env.CATALOG_MASTER || "").trim().toLowerCase() === "thongke";
+    res.status(200).json({ status: "success", data: { ...data, khoaGhi } });
+  } catch (err) {
+    req.logger.error("❌ Lỗi xem trước đồng bộ Tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không lấy được dữ liệu từ Quản lý tài sản" });
+  }
+});
+
+// Kết nối tới Quản lý tài sản: Tài sản sinh token, admin Điều phối dán vào đây (token mã hoá trong CSDL, không bao giờ trả ra) — services/taiSanKetNoi.js.
+router.get("/taisan-dong-bo/ket-noi", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({ status: "success", data: await require("../services/taiSanKetNoi").trangThai() });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: "error", message: err.message });
+  }
+});
+
+router.put("/taisan-dong-bo/ket-noi", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const { baseUrl, idCongTy, token, xoaToken } = req.body || {};
+    const data = await require("../services/taiSanKetNoi").luu({ baseUrl, idCongTy, token, xoaToken }, req.user?._id || req.user?.id);
+    // Không ghi giá trị token vào log
+    req.logger.info(`🔌 ${req.user?.username} lưu kết nối Quản lý tài sản (địa chỉ ${data.baseUrl || "—"}, mã công ty ${data.idCongTy || "—"}, token ${data.coToken ? "có" : "chưa"})`);
+    res.status(200).json({ status: "success", data });
+  } catch (err) {
+    req.logger.error("❌ Lỗi lưu kết nối Quản lý tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không lưu được kết nối" });
+  }
+});
+
+// Thử kết nối: gọi Tài sản lấy danh sách, chỉ báo số lượng (không ghi gì)
+router.post("/taisan-dong-bo/ket-noi/thu", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const ds = await require("../services/taiSanDongBo").keoDanhSachTaiSan();
+    const dem = (v) => ds.filter((t) => String(t.nhomDieuPhoi || "").toUpperCase() === v).length;
+    res.status(200).json({ status: "success", data: { tong: ds.length, xe: dem("XE"), may: dem("MAY") } });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không kết nối được" });
+  }
+});
+
+router.post("/taisan-dong-bo/ap-dung", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const ids = req.body && req.body.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 5000) {
+      return res.status(400).json({ status: "error", message: "ids phải là mảng 1–5000 mã tài sản đã chọn" });
+    }
+    const result = await require("../services/taiSanDongBo").apDung(ids, req.user?._id || req.user?.id);
+    req.logger.info(`🔥 ${req.user?.username} đồng bộ thiết bị từ Tài sản: ${JSON.stringify({ chon: ids.length, ...result, loi: result.loi.length })}`);
+    res.status(200).json({ status: "success", data: result });
+  } catch (err) {
+    req.logger.error("❌ Lỗi áp dụng đồng bộ Tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Đồng bộ thất bại" });
+  }
+});
+
 module.exports = router;
