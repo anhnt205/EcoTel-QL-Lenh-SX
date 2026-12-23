@@ -136,6 +136,54 @@ public class RockDeductionCoefficientService {
         return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
     }
 
+    /** Dòng danh mục có khoảng thời gian chứa tháng {@code month}. */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public java.util.Optional<RockDeductionCoefficient> rowFor(YearMonth month) {
+        return repository.findCovering(month.atDay(1)).stream().findFirst();
+    }
+
+    /**
+     * Hệ số trừ đá của tháng (dùng khi tính Đá thải) = Số tự nhập ÷ Tổng tấn NKSXLĐ trước trừ đá của CẢ khoảng thời gian dòng danh mục, đọc từ bảng
+     * kết quả sản lượng; trống nếu chưa khai / tổng bằng 0. Lượt tính sản lượng dùng {@link #coefficientFor(YearMonth, LocalDate, LocalDate, BigDecimal)}.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: không được huỷ cả lượt tính
+    public java.util.Optional<BigDecimal> coefficientFor(YearMonth month) {
+        return rowFor(month).map(row -> ratio(row.getRockTon(),
+                coalTonBeforeRock(row.getEffectiveFrom(), YearMonth.from(row.getEffectiveTo()).atEndOfMonth(), new HashMap<>())));
+    }
+
+    /**
+     * Như {@link #coefficientFor(YearMonth)} nhưng phần tổng tấn của các ngày [{@code scopeFrom}, {@code scopeTo}] (tháng đang tính lại — kết quả cũ
+     * của nó bị xoá trước khi ghi) lấy {@code scopeBeforeRock} do lượt tính cộng từ chính các chuyến; các tháng khác trong khoảng thời gian của dòng
+     * vẫn đọc bảng kết quả.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public java.util.Optional<BigDecimal> coefficientFor(YearMonth month, LocalDate scopeFrom, LocalDate scopeTo, BigDecimal scopeBeforeRock) {
+        return rowFor(month).map(row -> {
+            LocalDate from = row.getEffectiveFrom();
+            LocalDate to = YearMonth.from(row.getEffectiveTo()).atEndOfMonth();
+            Map<String, BigDecimal> coalCoef = new HashMap<>();
+            BigDecimal total = scopeBeforeRock == null ? BigDecimal.ZERO : scopeBeforeRock;
+            if (from.isBefore(scopeFrom)) {
+                BigDecimal before = coalTonBeforeRock(from, min(to, scopeFrom.minusDays(1)), coalCoef);
+                if (before != null) total = total.add(before);
+            }
+            if (to.isAfter(scopeTo)) {
+                BigDecimal after = coalTonBeforeRock(max(from, scopeTo.plusDays(1)), to, coalCoef);
+                if (after != null) total = total.add(after);
+            }
+            return ratio(row.getRockTon(), total);
+        });
+    }
+
+    private static LocalDate min(LocalDate a, LocalDate b) {
+        return a.isBefore(b) ? a : b;
+    }
+
+    private static LocalDate max(LocalDate a, LocalDate b) {
+        return a.isAfter(b) ? a : b;
+    }
+
     /** Hệ số = tử ÷ mẫu, 6 số lẻ; mẫu trống / bằng 0 → null. */
     static BigDecimal ratio(BigDecimal num, BigDecimal den) {
         if (num == null || den == null || den.signum() == 0) return null;

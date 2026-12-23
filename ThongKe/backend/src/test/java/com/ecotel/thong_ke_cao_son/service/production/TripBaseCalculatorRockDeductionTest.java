@@ -1,0 +1,167 @@
+package com.ecotel.thong_ke_cao_son.service.production;
+
+import com.ecotel.thong_ke_cao_son.model.*;
+import com.ecotel.thong_ke_cao_son.service.CoalCoefficientService;
+import com.ecotel.thong_ke_cao_son.service.DensityParameterService;
+import com.ecotel.thong_ke_cao_son.service.MatrixCatalogService;
+import com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService;
+import com.ecotel.thong_ke_cao_son.service.WasteRockCoefficientService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Map;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+/**
+ * Công thức chủ dự án gửi 2026-12-23: Nhóm CLH = THANV, Khu vực xúc = CS → Đá thải (tấn) = Hệ số trừ đá × Tổng KLVC TKE ban đầu chưa trừ đá;
+ * Đá thải (m3) = Đá thải (tấn) ÷ Hệ số đá thải; Trừ vơi của dòng DaXit.NK tự lấy số Đá thải (m3).
+ * Số liệu: NKSXLĐ 10 chuyến × mô hình 30 × tỷ trọng 2 = 600 tấn; Hệ số trừ đá 0,1 → đá 60 tấn → 60 ÷ 2,617 = 22,927 m3.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class TripBaseCalculatorRockDeductionTest {
+
+    @Mock private DensityParameterService densityService;
+    @Mock private MatrixCatalogService matrixService;
+    @Mock private CoalCoefficientService coalCoefficientService;
+    @Mock private WasteRockCoefficientService wasteRockCoefficientService;
+    @Mock private RockDeductionCoefficientService rockService;
+
+    @AfterEach
+    void clear() {
+        TripBaseCalculator.clearRockCoefficients();
+    }
+
+    private TripBaseCalculator calculator() {
+        DensityParameter d = new DensityParameter();
+        d.setDensityWet(new BigDecimal("2"));
+        d.setDensityDry(new BigDecimal("1.9"));
+        when(densityService.findEffective(any(), any(), any())).thenReturn(Optional.of(d));
+        when(coalCoefficientService.tonMultiplier(any(), any())).thenReturn(BigDecimal.ONE);
+        when(wasteRockCoefficientService.coefficientFor(any(), any())).thenReturn(Optional.of(new BigDecimal("2.617")));
+        TripBaseCalculator c = new TripBaseCalculator(densityService, matrixService, coalCoefficientService, wasteRockCoefficientService, null);
+        c.setRockDeductionService(rockService);
+        return c;
+    }
+
+    private static CargoType cargo(long id, String code, String group, String product) {
+        CargoGroup g = new CargoGroup();
+        g.setName(group);
+        AcceptanceProduct p = new AcceptanceProduct();
+        p.setName(product);
+        CargoType c = new CargoType();
+        c.setId(id);
+        c.setCode(code);
+        c.setName(code);
+        c.setCargoGroup(g);
+        c.setAcceptanceProduct(p);
+        return c;
+    }
+
+    /** Phiếu có 1 chuyến NKSXLĐ (10 chuyến) và — nếu {@code withTwin} — dòng DaXit.NK cùng chữ ký với Trừ vơi {@code typed}. */
+    private TransportReport report(LocalDate day, boolean withTwin, String typed) {
+        ExcavationArea cs = new ExcavationArea();
+        cs.setId(5L);
+        cs.setCode("CS");
+        Device excavator = new Device();
+        excavator.setId(3L);
+        UnloadingPoint dump = new UnloadingPoint();
+        dump.setId(4L);
+        TransportReport r = new TransportReport();
+        r.setReportDate(day);
+
+        TransportReportTrip coal = new TransportReportTrip();
+        coal.setId(1L);
+        coal.setTransportReport(r);
+        coal.setCargoType(cargo(1L, "NKSXLĐ", "THANV", "Than_SX"));
+        coal.setExcavationArea(cs);
+        coal.setExcavator(excavator);
+        coal.setUnloadingPoint(dump);
+        coal.setTripCount(10);
+        coal.setProvisionalModel(new BigDecimal("30"));
+        r.getTrips().add(coal);
+
+        if (withTwin) {
+            TransportReportTrip twin = new TransportReportTrip();
+            twin.setId(2L);
+            twin.setTransportReport(r);
+            twin.setCargoType(cargo(2L, "DaXit.NK", "DaMatGhi", "Than_SX"));
+            twin.setExcavationArea(cs);
+            twin.setExcavator(excavator);
+            twin.setUnloadingPoint(dump);
+            twin.setTripCount(0);
+            twin.setDeductionAmount(typed == null ? null : new BigDecimal(typed));
+            r.getTrips().add(twin);
+        }
+        return r;
+    }
+
+    @Test
+    @DisplayName("CS, có Hệ số trừ đá 0,1: Đá thải (tấn) = 0,1 × 600 = 60, Đá thải (m3) = 60 ÷ 2,617; tấn than = 600 − 60")
+    void wasteRockFromCatalog() {
+        when(rockService.coefficientFor(YearMonth.of(2026, 12))).thenReturn(Optional.of(new BigDecimal("0.1")));
+        TransportReport r = report(LocalDate.of(2026, 12, 5), false, null);
+
+        TripBaseResult coal = calculator().calculate(r.getTrips().get(0));
+
+        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("60");
+        assertThat(coal.getWasteRockM3()).isEqualByComparingTo("22.927016");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("540");
+    }
+
+    @Test
+    @DisplayName("Trừ vơi DaXit.NK tự lấy Đá thải (m3) = 22,927 (bỏ qua số đã nhập); tấn than trừ đúng tấn của dòng đá")
+    void twinDeductionIsWasteRockM3() {
+        TripBaseCalculator.useRockCoefficients(Map.of(YearMonth.of(2026, 12), Optional.of(new BigDecimal("0.1"))));
+        TransportReport r = report(LocalDate.of(2026, 12, 5), true, "5");
+        TripBaseCalculator calc = calculator();
+
+        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927");
+        TripBaseResult rock = calc.calculate(r.getTrips().get(1));
+        assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927");
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854"); // × tỷ trọng DaXit (2 trong test)
+        TripBaseResult coal = calc.calculate(r.getTrips().get(0));
+        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("45.854");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("554.146");
+    }
+
+    @Test
+    @DisplayName("Tháng chưa khai Hệ số trừ đá → giữ Trừ vơi đã nhập, Đá thải theo giá trị tự nhập như cũ")
+    void noCatalogKeepsTyped() {
+        when(rockService.coefficientFor(any())).thenReturn(Optional.empty());
+        TransportReport r = report(LocalDate.of(2026, 12, 5), true, "-10");
+        TripBaseCalculator calc = calculator();
+
+        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isNull();
+        assertThat(calc.calculate(r.getTrips().get(0)).getTotalTon()).isEqualByComparingTo("580"); // 600 − 10 m3 × 2
+    }
+
+    @Test
+    @DisplayName("Tháng 11 (trước 01/12, user đã tự nhập dòng đá) → không tự điền Trừ vơi DaXit.NK")
+    void novemberNotAuto() {
+        when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
+        TransportReport r = report(LocalDate.of(2026, 11, 20), true, "-10");
+        assertThat(calculator().autoRockDeduction(r.getTrips().get(1))).isNull();
+    }
+
+    @Test
+    @DisplayName("Tấn trước trừ đá (mẫu số Hệ số trừ đá) không phụ thuộc Đá thải: 600 dù có Hệ số trừ đá")
+    void beforeRockIndependent() {
+        TripBaseCalculator.useRockCoefficients(Map.of(YearMonth.of(2026, 12), Optional.of(new BigDecimal("0.1"))));
+        TransportReport r = report(LocalDate.of(2026, 12, 5), true, null);
+        assertThat(calculator().coalTonBeforeRock(r.getTrips().get(0))).isEqualByComparingTo("600");
+    }
+}

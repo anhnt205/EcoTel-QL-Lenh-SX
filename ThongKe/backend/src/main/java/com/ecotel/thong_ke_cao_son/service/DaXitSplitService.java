@@ -93,11 +93,13 @@ public class DaXitSplitService {
         Set<List<Object>> twins = new LinkedHashSet<>();
         for (TransportReportTrip t : report.getTrips()) if (isDaXit(t)) twins.add(signatureOf(t));
 
-        // (3) chữ ký NKSXLĐ đã biến mất → gỡ dòng đá tương ứng nếu user chưa nhập Trừ vơi
+        // (3) chữ ký NKSXLĐ đã biến mất → gỡ dòng đá tương ứng nếu user chưa nhập Trừ vơi — hoặc Trừ vơi do phần mềm tự điền (tháng có Hệ số trừ
+        // đá, 2026-12-23): số đó lấy từ chuyến NKSXLĐ đã mất nên không còn ý nghĩa
+        boolean autoFilled = autoRockMonth(report);
         for (List<Object> gone : oldCoal) {
             if (nowCoal.contains(gone)) continue;
             report.getTrips().removeIf(t -> isDaXit(t) && signatureOf(t).equals(gone)
-                    && (t.getDeductionAmount() == null || t.getDeductionAmount().signum() == 0));
+                    && (autoFilled || t.getDeductionAmount() == null || t.getDeductionAmount().signum() == 0));
         }
 
         // (1)+(2) chữ ký NKSXLĐ mới chưa có dòng đá → sinh
@@ -120,6 +122,20 @@ public class DaXitSplitService {
         }
         report.getTrips().addAll(add);
         return created;
+    }
+
+    /** Danh mục Hệ số trừ đá (2026-12-23) — tiêm qua trường để test cũ dựng service bằng constructor không phải đổi; null = không có. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RockDeductionCoefficientService rockDeductionService;
+
+    void setRockDeductionService(RockDeductionCoefficientService s) {
+        this.rockDeductionService = s;
+    }
+
+    /** Tháng của phiếu (từ NET_FROM) có Hệ số trừ đá → Trừ vơi dòng DaXit.NK do phần mềm tự điền (TripBaseCalculator.autoRockDeduction). */
+    private boolean autoRockMonth(TransportReport report) {
+        return fromNetDate(report) && rockDeductionService != null
+                && rockDeductionService.rowFor(java.time.YearMonth.from(report.getReportDate())).isPresent();
     }
 
     private static boolean fromNetDate(TransportReport report) {

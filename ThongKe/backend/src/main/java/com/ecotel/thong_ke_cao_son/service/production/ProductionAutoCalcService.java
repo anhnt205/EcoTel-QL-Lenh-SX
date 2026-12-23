@@ -60,7 +60,8 @@ public class ProductionAutoCalcService implements PostInsertEventListener, PostU
             MudMark.class, MudSplitCoefficient.class, PickupPoint.class, ReceivingPoint.class, SeamGroup.class,
             Shift.class, ShiftNorm.class, Suffix.class, SurveyStandard.class, TtlClh.class, UnloadingPoint.class,
             VehicleCategoryClass.class, VehicleFuelClass.class, VehicleRank.class, VehicleRankGroup.class,
-            VehicleType.class, WasteRockCoefficient.class, XitCoefficient.class);
+            VehicleType.class, WasteRockCoefficient.class, XitCoefficient.class,
+            RockDeductionCoefficient.class); // Hệ số trừ đá (2026-12-23)
 
     private final ProductionAutoRecalculateListener recalculator;
     private final TransportReportTripRepository tripRepository;

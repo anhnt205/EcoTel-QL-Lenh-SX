@@ -11,6 +11,14 @@ import java.util.List;
 @Repository
 public interface RockDeductionCoefficientRepository extends JpaRepository<RockDeductionCoefficient, Long> {
 
+    /** Dòng có khoảng thời gian chứa ngày đầu tháng {@code monthStart}. */
+    @Query("""
+        SELECT c FROM RockDeductionCoefficient c
+        WHERE c.effectiveFrom <= :monthStart AND c.effectiveTo >= :monthStart
+        ORDER BY c.effectiveFrom DESC
+        """)
+    List<RockDeductionCoefficient> findCovering(@Param("monthStart") LocalDate monthStart);
+
     /** Các dòng có khoảng thời gian chồng lấn [from, to], loại trừ {@code excludeId} (null = không loại trừ). */
     @Query("""
         SELECT c FROM RockDeductionCoefficient c

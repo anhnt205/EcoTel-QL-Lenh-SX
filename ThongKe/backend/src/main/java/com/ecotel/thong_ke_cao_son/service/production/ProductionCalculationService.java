@@ -216,7 +216,67 @@ public class ProductionCalculationService {
         }
     }
 
+    /** Danh mục Hệ số trừ đá (2026-12-23) — tiêm qua trường để các test cũ dựng service không phải đổi; null = bỏ qua. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService rockDeductionService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.ReconciliationEventPublisher reconciliationEventPublisher;
+
     private CalculationSummary calculateScope(Scope scope, boolean onlyApproved) {
+        try {
+            return calculateScopeInner(scope, onlyApproved);
+        } finally {
+            TripBaseCalculator.clearRockCoefficients();
+        }
+    }
+
+    /**
+     * Hệ số trừ đá của tháng đang tính (2026-12-23): mẫu số = Tổng tấn NKSXLĐ trước trừ đá — phần tháng này cộng từ CHÍNH các chuyến sẽ vào kết
+     * quả (kết quả cũ của tháng bị xoá trước khi ghi lại nên không đọc từ bảng được), phần tháng khác của khoảng thời gian dòng danh mục đọc bảng kết
+     * quả. Tấn trước trừ đá không phụ thuộc Đá thải nên tính một lượt là đúng.
+     */
+    private void prepareRockCoefficients(Scope scope, List<TransportReportTrip> included) {
+        if (rockDeductionService == null) return;
+        java.time.YearMonth ym = java.time.YearMonth.from(scope.from());
+        if (rockDeductionService.rowFor(ym).isEmpty()) return;
+        BigDecimal sum = BigDecimal.ZERO;
+        for (TransportReportTrip t : included) {
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) continue;
+            try {
+                BigDecimal ton = baseCalculator.coalTonBeforeRock(t);
+                if (ton != null) sum = sum.add(ton);
+            } catch (RuntimeException e) {
+                // chuyến thiếu dữ liệu tự báo lỗi ở lượt tính chính
+            }
+        }
+        Map<java.time.YearMonth, java.util.Optional<BigDecimal>> byMonth = new java.util.HashMap<>();
+        byMonth.put(ym, rockDeductionService.coefficientFor(ym, scope.from(), scope.to(), sum));
+        TripBaseCalculator.useRockCoefficients(byMonth);
+    }
+
+    /**
+     * Ghi Trừ vơi tự động vào dòng DaXit.NK (2026-12-23, chủ dự án: "Phần trừ vơi của daxit.nk tự động lấy số đá thải m3") để Nhập liệu / Đối chiếu
+     * hiện đúng số đã dùng khi tính — chỉ ghi khi số khác số đang lưu. @return số dòng đã đổi
+     */
+    private int writeAutoRockDeductions(List<TripBaseResult> base) {
+        int changed = 0;
+        for (TripBaseResult r : base) {
+            TransportReportTrip t = r.getTrip();
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) continue;
+            BigDecimal auto = baseCalculator.autoRockDeduction(t);
+            if (auto == null || (t.getDeductionAmount() != null && t.getDeductionAmount().compareTo(auto) == 0)) continue;
+            t.setDeductionAmount(auto);
+            changed++;
+        }
+        if (changed > 0) {
+            tripRepository.saveAll(base.stream().map(TripBaseResult::getTrip)
+                    .filter(com.ecotel.thong_ke_cao_son.service.DaXitSplitService::isDaXit).toList());
+            if (reconciliationEventPublisher != null) reconciliationEventPublisher.publishChanged();
+        }
+        return changed;
+    }
+
+    private CalculationSummary calculateScopeInner(Scope scope, boolean onlyApproved) {
         ReportPeriod period = scope.period(); // null khi tính theo tháng
 
         List<TransportReportTrip> trips = tripRepository.findByReportDateBetween(scope.from(), scope.to());
@@ -270,6 +330,20 @@ public class ProductionCalculationService {
         // QĐ-25: chế độ "chỉ tính phần đã duyệt" — giữ lại ĐÚNG những chuyến vượt
         // qua cùng bộ kiểm tra ở trên (APPROVED + có chuyến Khai thác ghép cặp
         // cũng APPROVED), phần còn lại nằm ngoài kỳ và được đếm để báo lại.
+        // Hệ số trừ đá của tháng — tính TRƯỚC mọi lượt calculate (kể cả chuyến tạm tính) trên đúng tập chuyến sẽ vào kết quả.
+        List<TransportReportTrip> included = trips;
+        if (!notApprovedIssues.isEmpty()) {
+            included = new ArrayList<>(selectApprovedTrips(trips, decisionByTransportTripId));
+            if (includesPending(scope)) {
+                java.util.Set<Long> ids = new java.util.HashSet<>();
+                for (TransportReportTrip t : included) ids.add(t.getId());
+                for (TransportReportTrip t : trips) {
+                    if (!ids.contains(t.getId()) && t.getStatus() != ApprovalStatus.DRAFT) included.add(t);
+                }
+            }
+        }
+        prepareRockCoefficients(scope, included);
+
         List<TransportReportTrip> eligibleTrips = trips;
         int excludedTripCount = 0;
         // QĐ-26 (2026-12-19): tính theo THÁNG thì đưa cả chuyến đã báo (không nháp) chưa duyệt vào, đánh dấu tạm tính.
@@ -332,6 +406,7 @@ public class ProductionCalculationService {
         java.util.Set<TransportReportTrip> provisionalTrips = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (TripBaseResult r : provisionalBase) provisionalTrips.add(r.getTrip());
         base.addAll(provisionalBase);
+        writeAutoRockDeductions(base);
         canonicalizeKeys(base, scope.from());
 
         // ── RÀO CHẮN 1: gộp theo (khoá, SPNT) → AP Tdia ─────────────────────

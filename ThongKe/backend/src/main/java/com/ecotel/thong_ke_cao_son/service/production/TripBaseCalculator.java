@@ -86,6 +86,117 @@ public class TripBaseCalculator {
         return v;
     }
 
+    /** Danh mục Hệ số trừ đá (2026-12-23) — tiêm qua trường để các test cũ dựng calculator bằng constructor không phải đổi; null = chưa có. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService rockDeductionService;
+
+    void setRockDeductionService(com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService s) {
+        this.rockDeductionService = s;
+    }
+
+    /**
+     * Hệ số trừ đá theo THÁNG do lượt tính sản lượng tính sẵn ({@link #useRockCoefficients}) — lượt tính xoá kết quả cũ của tháng trước khi ghi
+     * lại nên không đọc được tổng tấn từ bảng kết quả; tháng không có trong map thì tra danh mục như thường.
+     */
+    private static final ThreadLocal<java.util.Map<java.time.YearMonth, Optional<BigDecimal>>> ROCK = new ThreadLocal<>();
+
+    public static void useRockCoefficients(java.util.Map<java.time.YearMonth, Optional<BigDecimal>> byMonth) {
+        ROCK.set(byMonth);
+    }
+
+    public static void clearRockCoefficients() {
+        ROCK.remove();
+    }
+
+    /**
+     * Hệ số trừ đá áp cho chuyến (2026-12-23, công thức chủ dự án gửi: "Nhóm chủng loại hàng = THANV, Khu vực xúc = CS > Đá thải (tấn) = Hệ số trừ
+     * đá"): chỉ khu vực xúc nhóm CS; trống nếu danh mục chưa khai tháng đó / tổng tấn bằng 0.
+     */
+    private Optional<BigDecimal> rockRatio(TransportReportTrip trip, LocalDate date) {
+        var a = trip.getExcavationArea();
+        if (a == null || !ProductionKeys.AREA_CS.equals(ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()))) return Optional.empty();
+        java.time.YearMonth ym = java.time.YearMonth.from(date);
+        var byMonth = ROCK.get();
+        if (byMonth != null && byMonth.containsKey(ym)) return byMonth.get(ym);
+        if (rockDeductionService == null) return Optional.empty();
+        return memo("r|" + ym, () -> rockDeductionService.coefficientFor(ym));
+    }
+
+    /**
+     * Tổng KLVC (tấn) TRƯỚC trừ đá của chuyến = (Tổng m3 × Tỷ trọng − [Than: Trừ vơi]) × Hệ số than — đúng bằng số tab "Sản lượng thống kê (Trước
+     * trừ đá)" (Tổng KLVC + Đá thải × Hệ số than), nhưng không cần Đá thải nên không phụ thuộc Hệ số trừ đá. Dùng làm mẫu số của Hệ số trừ đá.
+     */
+    public BigDecimal coalTonBeforeRock(TransportReportTrip trip) {
+        LocalDate date = productionDateOf(trip);
+        CargoType cargoType = require(trip.getCargoType(), "Chủng loại hàng", trip);
+        String acceptanceProduct = acceptanceProductOf(trip, cargoType);
+        boolean coal = isCoal(acceptanceProduct);
+        boolean earth = isEarth(acceptanceProduct);
+        Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
+        Optional<DensityParameter> catalogDensity =
+                memo("d|" + cargoType.getId() + "|" + areaId + "|" + date, () -> densityService.findEffective(cargoType.getId(), areaId, date));
+        BigDecimal density = resolveDensity(trip, catalogDensity, cargoType, areaId, date);
+        BigDecimal model = resolveModel(trip, cargoType);
+        BigDecimal tripCount = BigDecimal.valueOf(trip.getTripCount() != null ? trip.getTripCount() : 0);
+        BigDecimal deduction = rockSignedDeduction(trip, nz(effectiveDeduction(trip, date)));
+        BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, nz(trip.getWeighedWeightTon()), density, earth);
+        BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct) ? coalMultiplier(trip, date) : null;
+        return computeTotalTon(totalM3, density, BigDecimal.ZERO, deduction, coal, coalCoefficient);
+    }
+
+    /** Trừ vơi dùng để tính: dòng DaXit.NK tự lấy số đá thải m3 (xem {@link #autoRockDeduction}); chuyến khác = số đã nhập. */
+    private BigDecimal effectiveDeduction(TransportReportTrip trip, LocalDate date) {
+        BigDecimal auto = autoRockDeduction(trip);
+        return auto != null ? auto : trip.getDeductionAmount();
+    }
+
+    /**
+     * Trừ vơi TỰ ĐỘNG của dòng DaXit.NK (2026-12-23, chủ dự án: "Phần trừ vơi của daxit.nk tự động lấy số đá thải m3") = tổng Đá thải (m3) của các
+     * chuyến NKSXLĐ cùng phiếu, cùng chữ ký (xem {@code DaXitSplitService}), mỗi chuyến: Đá thải (tấn) = Hệ số trừ đá × Tổng KLVC TKE ban đầu chưa
+     * trừ đá, Đá thải (m3) = Đá thải (tấn) ÷ Hệ số đá thải của khu vực xúc; làm tròn 3 số lẻ như ô nhập.
+     *
+     * <p>Chỉ từ {@code DaXitSplitService.NET_FROM} (tháng 11 trở về trước user đã tự nhập dòng đá — giữ nguyên) và khi danh mục Hệ số trừ đá có số
+     * cho tháng đó; thiếu Hệ số đá thải thì trả null (giữ số đã nhập).
+     *
+     * @return null nếu không tự tính (giữ Trừ vơi đã nhập)
+     */
+    public BigDecimal autoRockDeduction(TransportReportTrip twin) {
+        if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(twin) || twin.getTransportReport() == null
+                || twin.getTransportReport().getTrips() == null || twin.getTransportReport().getReportDate() == null
+                || twin.getTransportReport().getReportDate().isBefore(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.NET_FROM)) {
+            return null;
+        }
+        LocalDate date = productionDateOf(twin);
+        if (rockRatio(twin, date).isEmpty()) return null;
+        List<Object> sig = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(twin);
+        BigDecimal sum = BigDecimal.ZERO;
+        boolean any = false;
+        for (TransportReportTrip t : twin.getTransportReport().getTrips()) {
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)
+                    || !sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
+            BigDecimal m3 = formulaWasteRockM3(t);
+            if (m3 == null) return null;
+            sum = sum.add(m3);
+            any = true;
+        }
+        return any ? sum.setScale(3, RoundingMode.HALF_UP) : null;
+    }
+
+    /** Đá thải (m3) của chuyến theo công thức (không qua dòng DaXit.NK): Đá thải (tấn) ÷ Hệ số đá thải; null nếu chưa khai Hệ số đá thải. */
+    private BigDecimal formulaWasteRockM3(TransportReportTrip trip) {
+        LocalDate date = productionDateOf(trip);
+        CargoType cargoType = require(trip.getCargoType(), "Chủng loại hàng", trip);
+        boolean coal = isCoal(acceptanceProductOf(trip, cargoType));
+        Long areaId = trip.getExcavationArea() != null ? trip.getExcavationArea().getId() : null;
+        BigDecimal densityOriginal = memo("d|" + cargoType.getId() + "|" + areaId + "|" + date,
+                () -> densityService.findEffective(cargoType.getId(), areaId, date)).map(DensityParameter::getDensityWet).orElse(null);
+        BigDecimal model = resolveModel(trip, cargoType);
+        BigDecimal tripCount = BigDecimal.valueOf(trip.getTripCount() != null ? trip.getTripCount() : 0);
+        BigDecimal deduction = rockSignedDeduction(trip, nz(trip.getDeductionAmount()));
+        BigDecimal ck = computeTonOriginalBeforeWaste(densityOriginal, model, tripCount, deduction, coal);
+        return computeWasteRockM3(trip, computeWasteRockTon(trip, cargoType, ck, date), date);
+    }
+
     public TripBaseResult calculate(TransportReportTrip trip) {
         LocalDate date = productionDateOf(trip);
         CargoType cargoType = require(trip.getCargoType(), "Chủng loại hàng", trip);
@@ -108,7 +219,8 @@ public class TripBaseCalculator {
 
         BigDecimal tripCount = BigDecimal.valueOf(
                 trip.getTripCount() != null ? trip.getTripCount() : 0);
-        BigDecimal deduction = rockSignedDeduction(trip, nz(trip.getDeductionAmount()));
+        // dòng DaXit.NK: Trừ vơi tự lấy số đá thải m3 khi danh mục Hệ số trừ đá có số (2026-12-23)
+        BigDecimal deduction = rockSignedDeduction(trip, nz(effectiveDeduction(trip, date)));
         BigDecimal weighed = nz(trip.getWeighedWeightTon());
 
         // Đá thải: giá trị người dùng nhập ở Báo chuyến × Tổng KLVC TKE ban đầu CHƯA trừ đá (CK5) — chỉ cho
@@ -117,7 +229,7 @@ public class TripBaseCalculator {
                 computeTonOriginalBeforeWaste(densityOriginal, model, tripCount, deduction, coal);
         // Tách đá lẫn than nguyên khai (2026-12-22): NKSXLĐ có dòng DaXit.NK đi kèm thì đá của dòng đó được TRỪ khỏi tấn than — xem splitRockTon.
         BigDecimal splitRock = splitRockTon(trip, date);
-        BigDecimal wasteRock = splitRock != null ? splitRock : computeWasteRockTon(trip, cargoType, tonOriginalBeforeWaste);
+        BigDecimal wasteRock = splitRock != null ? splitRock : computeWasteRockTon(trip, cargoType, tonOriginalBeforeWaste, date);
         BigDecimal wasteRockM3 = computeWasteRockM3(trip, wasteRock, date);
 
         BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, weighed, density, earth);
@@ -252,14 +364,15 @@ public class TripBaseCalculator {
 
     /**
      * Đá thải (tấn): Nhóm chủng loại hàng ≠ THANV → 0; = THANV → giá trị tự nhập (Báo chuyến) × CK5.
-     * Ba nhánh theo khu vực xúc / nơi dỡ tải của bảng tính đều lấy chính giá trị tự nhập nên không phân nhánh.
+     * Khu vực xúc nhóm CS (2026-12-23, công thức chủ dự án gửi): giá trị = <b>Hệ số trừ đá</b> của tháng (danh mục Hệ số trừ đá) — có số thì dùng
+     * thay giá trị tự nhập; danh mục chưa có tháng đó, hoặc khu vực khác, thì vẫn lấy giá trị tự nhập như trước.
      */
-    private BigDecimal computeWasteRockTon(TransportReportTrip trip, CargoType cargoType, BigDecimal tonOriginalBeforeWaste) {
+    private BigDecimal computeWasteRockTon(TransportReportTrip trip, CargoType cargoType, BigDecimal tonOriginalBeforeWaste, LocalDate date) {
         String group = cargoType.getCargoGroup() != null ? cargoType.getCargoGroup().getName() : null;
         if (group == null || !WASTE_ROCK_CARGO_GROUP.equalsIgnoreCase(group.trim())) {
             return BigDecimal.ZERO;
         }
-        BigDecimal value = nz(trip.getWasteRockTon());
+        BigDecimal value = rockRatio(trip, date).orElseGet(() -> nz(trip.getWasteRockTon()));
         if (value.signum() == 0) {
             return BigDecimal.ZERO;
         }

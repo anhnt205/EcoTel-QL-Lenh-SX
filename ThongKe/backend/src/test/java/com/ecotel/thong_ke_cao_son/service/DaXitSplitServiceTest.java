@@ -178,4 +178,26 @@ class DaXitSplitServiceTest {
         assertEquals(1, countOf(r, daxit));
         assertTrue(r.getTrips().stream().allMatch(t -> t.getDeductionAmount() != null));
     }
+
+    @Test
+    void thangCoHeSoTruDaThiTruVoiDoPhanMemTuDienNenVanGoDongDa() {
+        // 2026-12-23: tháng có Hệ số trừ đá → Trừ vơi dòng DaXit.NK do phần mềm tự điền từ chuyến NKSXLĐ; xoá chuyến NKSXLĐ thì dòng đá cũng đi
+        com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService rock =
+                mock(com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService.class);
+        when(rock.rowFor(java.time.YearMonth.of(2026, 12)))
+                .thenReturn(Optional.of(new com.ecotel.thong_ke_cao_son.model.RockDeductionCoefficient()));
+        svc.setRockDeductionService(rock);
+        TransportReport r = new TransportReport();
+        r.setReportDate(java.time.LocalDate.of(2026, 12, 10));
+        TransportReportTrip a = trip(r, coal, cs, 15, 3.95);
+        r.getTrips().add(a);
+        svc.sync(r, Set.of());
+        r.getTrips().stream().filter(t -> t.getCargoType() == daxit).forEach(t -> t.setDeductionAmount(new BigDecimal("22.927")));
+
+        Set<List<Object>> old = svc.coalSignatures(r);
+        r.getTrips().remove(a);
+        svc.sync(r, old);
+
+        assertEquals(0, countOf(r, daxit));
+    }
 }
