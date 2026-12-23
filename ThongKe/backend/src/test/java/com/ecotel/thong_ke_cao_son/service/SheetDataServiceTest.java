@@ -35,6 +35,22 @@ class SheetDataServiceTest {
     }
 
     @Test
+    void soNhapLieuDonViTachTheoMayVaNhomViec() { // 2026-12-23 biểu NTNL CKCĐ: giờ theo nhóm việc ("classes") của từng máy, máy "D8R.3" = "D8R.3"
+        BigDecimal[] a = new BigDecimal[SheetDataService.MEASURES.size()];
+        a[SheetDataService.MEASURES.indexOf("ckHours")] = BigDecimal.valueOf(18.5);
+        BigDecimal[] b = new BigDecimal[SheetDataService.MEASURES.size()];
+        b[SheetDataService.MEASURES.indexOf("ckHours")] = BigDecimal.valueOf(69.5);
+        var bai = new SheetDataService.Line(LocalDate.of(2026, 11, 2), null, null, "baiThai", null, null, null, null, "D8R.3", a, "CKCĐ", null, null, null, null);
+        var coi = new SheetDataService.Line(LocalDate.of(2026, 11, 2), null, null, "coiCap", null, null, null, null, "D8R.3", b, "CKCĐ", null, null, null, null);
+        var trip = line(2, "VT1", "Dat_SX", 10L, "D8R.3", 5, 100, 1000); // chuyến không có số giờ Cơ khí → không cộng
+        var filters = new SheetDataService.Filters(null, List.of("baiThai"), null, null, null, null, null, null, List.of("CKCĐ"), null, null, null, null, null, null, null, null);
+        var out = SheetDataService.aggregate(List.of(bai, coi, trip), List.of(new SheetDataService.Source("ck-c", "ckHours", filters, true)));
+        assertEquals(0, new BigDecimal("18.5").compareTo(out.get("ck-c").get(2)));
+        assertEquals(0, new BigDecimal("18.5").compareTo(out.get("ck-c|CKCĐ|D8R.3").get(2)));
+        assertTrue(SheetDataService.MEASURES.indexOf("ckFactor") >= SheetDataService.TRIP_MEASURES);
+    }
+
+    @Test
     void congTheoNgayVaLocTheoTungChieu() {
         var out = SheetDataService.aggregate(LINES, List.of(
                 src("all", "totalM3", null),

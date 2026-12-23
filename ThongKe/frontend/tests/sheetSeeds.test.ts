@@ -17,7 +17,8 @@ describe("nạp sẵn số nhập tay từ Excel tháng 11", () => {
 
   it("không đè số tự động / hằng số khai sẵn và không nạp vào ô công thức", () => {
     const seeds = seedCells("NTNL-CTR-KT1", "2026-11", model, cfg);
-    expect(seeds["15,6"]).toBeUndefined(); // sản lượng Đất của P10: số tự động
+    expect(seeds["15,5"]).toBeUndefined(); // TỔNG SL của P10: số tự động
+    expect(seeds["15,6"]).toBe(80942); // từ 2026-12-23 cột Đất gõ tay → nạp số Excel tháng 11
     expect(seeds["15,26"]).toBeUndefined(); // hệ số thiết bị: hằng số khai sẵn
     expect(seeds["15,27"]).toBeUndefined(); // ô công thức NLĐM
     expect(seeds["15,18"]).toBe(26.5); // giờ xúc tải của P10 trong file Excel

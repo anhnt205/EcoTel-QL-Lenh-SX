@@ -24,6 +24,7 @@ import { exportSheet } from "./sheetExcel";
 import { type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
 import { seedCells } from "./sheetSeeds";
+import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
 
 const cellsOf = (data: unknown): Overrides => {
   const c = (data as { cells?: unknown } | null)?.cells;
@@ -102,10 +103,17 @@ export default function SheetReportPage({
       /* trình duyệt chặn lưu — bỏ qua */
     }
   };
-  const request = dyn ? paRequest(dyn, paPick) : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
+  // Biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ (2026-12-23): hàng tự sinh theo danh mục máy của đơn vị, nhóm theo nhóm máy (rowDynamic)
+  const rowDyn = ROW_DYN_SPECS[code];
+  const request = dyn
+    ? paRequest(dyn, paPick)
+    : rowDyn
+      ? rowDynRequest(rowDyn)
+      : ownSources.items.filter((s) => s.value == null && !s.formula).map((s) => ({ id: s.id, measure: s.measure, filters: effectiveFilters(ownSources, s) }));
+  const catalogUnits = rowDyn ? [rowDyn.unit] : undefined;
   const sheetData = useQuery({
-    queryKey: ["sheet-data", year, month, JSON.stringify(request)],
-    queryFn: () => conveyorService.sheetData(year, month, request),
+    queryKey: ["sheet-data", year, month, JSON.stringify(request), catalogUnits?.join(",") ?? ""],
+    queryFn: () => conveyorService.sheetData(year, month, request, catalogUnits),
     staleTime: 0,
   });
   const paAll = useMemo(() => (isPa && sheetData.data ? paCombos(sheetData.data.values as SourceValues, sheetData.data.unitNames ?? {}) : []), [isPa, sheetData.data]);
@@ -114,7 +122,10 @@ export default function SheetReportPage({
     () => (dyn && sheetData.data ? paChoices(paAll, sheetData.data.machineCatalog ?? {}, dyn.units, sheetData.data.unitNames ?? {}) : []),
     [dyn, paAll, sheetData.data],
   );
-  const savedLayoutJson = isPa && saved.data?.savedPeriod === period ? JSON.stringify(cleanLayout((saved.data.data as { layout?: unknown } | null)?.layout)) : "null";
+  const savedLayoutJson =
+    saved.data?.savedPeriod === period && (isPa || rowDyn)
+      ? JSON.stringify(isPa ? cleanLayout((saved.data.data as { layout?: unknown } | null)?.layout) : cleanRowLayout((saved.data.data as { rowLayout?: unknown } | null)?.rowLayout))
+      : "null";
   /** bố cột của bản đang sửa (startEdit) — khác bản mới nhất của tháng khi sửa bản cũ */
   const [snapLayoutJson, setSnapLayoutJson] = useState("null");
   const layout: PaUnit[] = useMemo(() => {
@@ -123,11 +134,22 @@ export default function SheetReportPage({
   }, [live, snapLayoutJson, savedLayoutJson, paAll, paChoiceList, paPick]);
   const layoutJson = JSON.stringify(layout);
   const paModel = useMemo(() => (isPa ? buildPaModel(layout) : undefined), [isPa, layoutJson]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sources = useMemo(() => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : ownSources), [dyn, layoutJson, ownSources, paPick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // hàng theo máy: số mới nhất → theo danh mục hiện tại; đang sửa bản đã lưu (số đã chụp) → đúng bố cục lúc lưu
+  const rowGroups: RowGroup[] = useMemo(() => {
+    if (!rowDyn) return [];
+    const kept = JSON.parse(snapLayoutJson !== "null" ? snapLayoutJson : savedLayoutJson) as RowGroup[] | null;
+    return live || !kept ? rowDynLayout(rowDyn, sheetData.data?.devices ?? []) : kept;
+  }, [rowDyn, live, snapLayoutJson, savedLayoutJson, sheetData.data]);
+  const rowJson = JSON.stringify(rowGroups);
+  const rowModel = useMemo(() => (rowDyn && model.data ? buildRowDynModel(model.data, rowDyn, rowGroups) : undefined), [rowDyn, model.data, rowJson]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sources = useMemo(
+    () => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : rowDyn ? rowDynSources(rowDyn, rowGroups) : ownSources),
+    [dyn, rowDyn, layoutJson, rowJson, ownSources, paPick], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   // Cột tự thêm (FLEX_COLUMNS): tờ = mẫu đã chèn các cột thêm theo cấu hình cột của nguồn số (nhớ theo máy, lưu kèm từng bản)
   const flex = FLEX_COLUMNS[code];
   const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
-  const base = isPa ? paModel : model.data;
+  const base = isPa ? paModel : rowDyn ? rowModel : model.data;
   const groupsFor = (cfg: SourcesConfig): ColumnGroups => (base && flex ? resolveGroups(base, flex, cfg.columns) : {});
   const sheetFor = (cfg: SourcesConfig): SheetModel | undefined => (base && flex ? expandColumns(base, flex, groupsFor(cfg)) : base);
   const sheet = useMemo(() => sheetFor(sources), // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,7 +167,8 @@ export default function SheetReportPage({
   const [signDrafts, setSignDrafts] = useState<Record<string, SheetSign>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
-  const seeded = useMemo(() => (sheet ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources]);
+  // số tháng 11 của file Excel nằm theo hàng của mẫu cũ — tờ dựng hàng theo máy không nạp
+  const seeded = useMemo(() => (sheet && !rowDyn ? seedCells(code, period, sheet, sources) : {}), [sheet, code, period, sources, rowDyn]);
   const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
@@ -185,9 +208,9 @@ export default function SheetReportPage({
   }, [sourceOpts.data, sources, live, paPick]);
   // tờ có nguồn số khai sẵn: cố định cột (fixColumns) — cấu hình nhớ trên máy từng bị dời / thêm / bỏ cột thì đưa về đúng bộ cột của mẫu;
   // tờ có cột tự thêm (PA: J, L, N) thì dời theo các cột đã thêm
-  const fixed = hasFixedColumns(code) || isPa;
+  const fixed = hasFixedColumns(code) || isPa || !!rowDyn;
   useEffect(() => {
-    if (!fixed || !base || isPa) return;
+    if (!fixed || !base || isPa || rowDyn) return;
     let next = fixColumns(sources, code);
     if (flex && sources.columns) {
       const plain = groupsFor({ ...sources, columns: undefined });
@@ -255,7 +278,7 @@ export default function SheetReportPage({
   const save = async (asNew: boolean) => {
     setBusy(true);
     try {
-      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
+      const body = { period, data: { cells, sources, ...(paperHead ? { head } : {}), ...(signed ? { sign } : {}), ...(isPa ? { layout, pick: paPick } : {}), ...(rowDyn ? { rowLayout: rowGroups } : {}) } as never, snapshot: { rows: [], hidden: NO_HIDDEN, bound } as never };
       const result = !asNew && editing ? await conveyorService.updateVersion(reportKey, editing.id, body) : await conveyorService.createVersion(reportKey, body);
       setDrafts(({ [period]: _done, ...rest }) => rest);
       setHeadDrafts(({ [period]: _h, ...rest }) => rest);
@@ -284,7 +307,9 @@ export default function SheetReportPage({
     setHeadDrafts((d) => ({ ...d, [v.period]: headOf(v.data, y, m) }));
     setSignDrafts((d) => ({ ...d, [v.period]: signOf(v.data) }));
     setSourcesState(sourcesOf(v.data));
-    setSnapLayoutJson(isPa ? JSON.stringify(cleanLayout((v.data as { layout?: unknown } | null)?.layout)) : "null");
+    setSnapLayoutJson(
+      isPa ? JSON.stringify(cleanLayout((v.data as { layout?: unknown } | null)?.layout)) : rowDyn ? JSON.stringify(cleanRowLayout((v.data as { rowLayout?: unknown } | null)?.rowLayout)) : "null",
+    );
     setSnapshotBound(boundOf(v));
     setLive(false);
     setEditing(v);
@@ -357,7 +382,16 @@ export default function SheetReportPage({
     const vBound = boundOf(viewing);
     const vCells = { ...vBound, ...cellsOf(viewing.data) };
     const vAuto = new Set(Object.keys(vBound).filter((k) => !(k in cellsOf(viewing.data))));
-    const vSheet = shownOf(isPa ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? []) : sheetFor(sourcesOf(viewing.data)));
+    const vRows = rowDyn ? cleanRowLayout((viewing.data as { rowLayout?: unknown } | null)?.rowLayout) : null;
+    const vSheet = shownOf(
+      isPa
+        ? buildPaModel(cleanLayout((viewing.data as { layout?: unknown } | null)?.layout) ?? [])
+        : rowDyn && vRows && model.data
+          ? buildRowDynModel(model.data, rowDyn, vRows)
+          : rowDyn
+            ? model.data // bản lưu trước khi dựng hàng theo máy: theo mẫu cũ
+            : sheetFor(sourcesOf(viewing.data)),
+    );
     const vHead = paperHead ? headOf(viewing.data, vy, vm) : undefined;
     const vSign = signed ? signOf(viewing.data) : undefined;
     return (
@@ -472,6 +506,12 @@ export default function SheetReportPage({
                     {sheetData.isSuccess && paAll.length === 0 && <div className="text-amber-700">Tháng này chưa có chuyến nào khớp bộ lọc.</div>}
                   </div>
                 )}
+                {rowDyn && (
+                  <div className="rounded border border-slate-200 bg-white p-2 text-xs text-slate-600" data-testid="row-dyn-note">
+                    {rowDyn.note} Danh mục có thêm / bớt máy thì bảng tự thêm / bớt dòng.
+                    {sheetData.isSuccess && live && rowGroups.length === 0 && <div className="text-amber-700">Chưa có máy nào trong danh mục của đơn vị.</div>}
+                  </div>
+                )}
                 <SheetSourcesPanel
                   model={sheet}
                   config={sources}
@@ -480,8 +520,8 @@ export default function SheetReportPage({
                   ids={sourceOpts.data}
                   loading={sheetData.isFetching && live}
                   fixed={fixed}
-                  onReset={fixed && !isPa ? () => changeSources(defaultSourcesFor(code)) : undefined}
-                  readOnly={isPa}
+                  onReset={fixed && !isPa && !rowDyn ? () => changeSources(defaultSourcesFor(code)) : undefined}
+                  readOnly={isPa || !!rowDyn}
                 />
                 {!live && editing && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">

@@ -6,7 +6,9 @@ import { evaluator, prepare, tableBox, type Overrides, type SheetModel } from ".
 import { VT_ROWS, VT_TOTAL_ROW } from "./vtRows";
 import { vcnbSources } from "./vcnbModel";
 
-export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed" | "fuelExcavator";
+export type Measure = "trips" | "totalM3" | "totalTon" | "totalTkm" | "surveyM3" | "surveyTon" | "surveyTkm" | "fuelCurrentNorm" | "fuelBase" | "reports" | "fuelUsed" | "fuelExcavator"
+  // từ các màn Nhập liệu đơn vị (2026-12-23 — biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ, xem rowDynamic.ts)
+  | "stTon" | "drillMeters" | "drillMove" | "drillProduct" | "drillFuel" | "ckHours" | "ckFuel" | "ckFactor";
 export const MEASURES: { key: Measure; label: string }[] = [
   { key: "trips", label: "Số chuyến" },
   { key: "totalM3", label: "Tổng m3" },
@@ -20,6 +22,14 @@ export const MEASURES: { key: Measure; label: string }[] = [
   { key: "reports", label: "Số ca xe (số phiếu vận tải)" },
   { key: "fuelUsed", label: "Nhiên liệu thực tế đã dùng (lít)" },
   { key: "fuelExcavator", label: "Nhiên liệu máy xúc thực hiện (lít) — màn Nhiên liệu máy xúc" },
+  { key: "stTon", label: "Nhập liệu Sàng tuyển — tấn (Tấn TT, chưa có thì Tổng tấn QA)" },
+  { key: "drillMeters", label: "Nhập liệu Khoan — sản lượng (mks, Theo dõi sản lượng máy khoan)" },
+  { key: "drillMove", label: "Nhập liệu Khoan — giờ di chuyển (Chi tiết năng suất)" },
+  { key: "drillProduct", label: "Nhập liệu Khoan — giờ sản phẩm (Chi tiết năng suất)" },
+  { key: "drillFuel", label: "Nhập liệu Khoan — NL TH (lít)" },
+  { key: "ckHours", label: "Nhập liệu Cơ khí cầu đường — giờ theo nhóm việc" },
+  { key: "ckFuel", label: "Nhập liệu Cơ khí cầu đường — NL tiêu thụ (lít)" },
+  { key: "ckFactor", label: "Nhập liệu Cơ khí cầu đường — hệ số loại" },
 ];
 
 /** Danh sách rỗng = không lọc theo chiều đó. */
@@ -249,22 +259,17 @@ const khaiThacSource = (id: string, col: number, measure: Measure, filters: Part
  *  - Đất 4<F<8 = sản phẩm Đất TCN (xít loại — máy to); Than m3 / Than NK tấn = Than SX; Than CN (m3 và tấn) = Than CN.
  * Giờ máy, nhiên liệu thực hiện (TH) do người dùng nhập (hệ thống chưa có). Định mức (lít/1000 m3…) điền sẵn theo QĐ của file tháng 11, gõ đè được.
  */
-const BUN_CODES = ["DBTron", "B.TRON", "DBTron.CN", "B.TRON.CN"];
-interface SanLuongCols { /** cột "NLTH" (lít thực hiện của máy xúc, từ màn Nhiên liệu máy xúc) */ fuel?: number; dat: number; bun: number; tcn: number; thanM3: number; thanTon: number; thanCnM3: number; thanCnTon: number }
+/**
+ * 2026-12-23 (chủ dự án, ảnh biểu KT1 tháng 11): "bạn sẽ lấy được cột tổng sản lượng theo từng đầu máy và NLTH, còn lại nhập tay nhé, cột nào có công
+ * thức thì áp công thức, dầu nhờn, mỡ máy nhập tay" → mỗi máy chỉ còn 2 số tự động: TỔNG SL (toàn bộ TĐ.m3 của máy trong tháng, như cột Sản lượng
+ * của biểu Tổng hợp) và TỔNG NLTH (màn Nhiên liệu máy xúc). Các cột đất / bùn / than tách nhỏ, giờ máy gõ tay.
+ */
+interface SanLuongCols { /** cột TỔNG SL */ total: number; /** cột "NLTH" (lít thực hiện của máy xúc, từ màn Nhiên liệu máy xúc); không có = biểu không có cột này */ fuel?: number }
 const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [number, string][], constants: [number, number, number][]): SheetSource[] => {
-  const mk = (tag: string, row: number, col: number, measure: Measure, code: string, f: Partial<SourceFilters>): SheetSource => ({
-    id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`], ...f },
+  const mk = (tag: string, row: number, col: number, measure: Measure, code: string): SheetSource => ({
+    id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`] },
   });
-  const sl = machines.flatMap(([row, code]) => [
-    mk("dat", row, cols.dat, "surveyM3", code, { products: ["Dat_SX", "Dat_CN"], excludeCargoCodes: BUN_CODES }),
-    mk("bun", row, cols.bun, "surveyM3", code, { products: ["Dat_SX", "Dat_CN"], cargoCodes: BUN_CODES }),
-    mk("tcn", row, cols.tcn, "surveyM3", code, { products: ["Dat_TCN"] }),
-    mk("than-m3", row, cols.thanM3, "surveyM3", code, { products: ["Than_SX"] }),
-    mk("than-t", row, cols.thanTon, "surveyTon", code, { products: ["Than_SX"] }),
-    mk("cn-m3", row, cols.thanCnM3, "surveyM3", code, { products: ["Than_CN"] }),
-    mk("cn-t", row, cols.thanCnTon, "surveyTon", code, { products: ["Than_CN"] }),
-    ...(cols.fuel ? [mk("nlth", row, cols.fuel, "fuelExcavator", code, {})] : []),
-  ]);
+  const sl = machines.flatMap(([row, code]) => [mk("sl", row, cols.total, "surveyM3", code), ...(cols.fuel ? [mk("nlth", row, cols.fuel, "fuelExcavator", code)] : [])]);
   const hang = constants.map(([row, col, value]): SheetSource => ({ id: `${prefix}-${row}-${col}-const`, col, row, value, measure: "trips", filters: { ...NO_FILTERS } }));
   return [...sl, ...hang];
 };
@@ -302,21 +307,15 @@ const kt3Constants = (): [number, number, number][] => {
     ...machine(25, 1.07),
   ];
 };
-const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { fuel: 38, dat: 6, tcn: 7, bun: 8, thanM3: 10, thanTon: 11, thanCnM3: 12, thanCnTon: 13 }, KT1_MACHINES, kt1Constants()) });
-const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { fuel: 22, dat: 6, bun: 7, tcn: 9, thanM3: 10, thanTon: 11, thanCnTon: 12, thanCnM3: 13 }, KT3_MACHINES, kt3Constants()) });
+const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt1", "CTKT1", { total: 5, fuel: 38 }, KT1_MACHINES, kt1Constants()) });
+const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { total: 4, fuel: 22 }, KT3_MACHINES, kt3Constants()) });
 
-/** Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; Xúc Đất (D), Than NK tấn (E) và m3 (F) cả tháng theo số trắc địa. Dầu nhờn, mỡ nhập tay. */
+/**
+ * Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; TỔNG SL (C) cả tháng theo số trắc địa. Biểu không có cột NLTH (máy điện) —
+ * trước 2026-12-23 số nhiên liệu bị đặt nhầm vào cột H (Dầu nhờn VH). Xúc đất / than, dầu nhờn, mỡ nhập tay.
+ */
 const KT2_MACHINES: [number, string][] = [[13, "E12"], [15, "U2"], [16, "U4"], [17, "U5"], [19, "U7"], [20, "U8"], [21, "U9"]];
-const ntnlKt2 = (): SourcesConfig => ({
-  dayCol: 1,
-  global: NO_GLOBAL,
-  items: KT2_MACHINES.flatMap(([row, code]) => {
-    const mk = (tag: string, col: number, measure: Measure, f: Partial<SourceFilters>): SheetSource => ({
-      id: `nt2-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: ["CTKT2"], excavators: [code, `${code}.`], ...f },
-    });
-    return [mk("dat", 4, "surveyM3", { classes: ["Đất"] }), mk("than-t", 5, "surveyTon", { products: ["Than_SX"] }), mk("than-m3", 6, "surveyM3", { products: ["Than_SX"] }), mk("nlth", 8, "fuelExcavator", {})];
-  }),
-});
+const ntnlKt2 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt2", "CTKT2", { total: 3 }, KT2_MACHINES, []) });
 
 /**
  * TỔNG HỢP + DNMM: cột Sản lượng (D, m3qđ) từng máy xúc = toàn bộ TĐ.m3 (đất + than) cả tháng, giống cột TỔNG SL của Ctr KT-1 / KT2 / KT3;

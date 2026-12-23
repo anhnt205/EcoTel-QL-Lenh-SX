@@ -69,16 +69,38 @@ public class SheetDataService {
         public Source(String id, String measure, Filters filters) { this(id, measure, filters, null); }
     }
 
-    public record Request(LocalDate from, LocalDate to, List<Source> sources) {}
+    /** catalogUnits (2026-12-23, biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ): trả kèm danh mục thiết bị nhóm MÁY của các đơn vị này (devices). */
+    public record Request(LocalDate from, LocalDate to, List<Source> sources, List<String> catalogUnits) {
+        public Request(LocalDate from, LocalDate to, List<Source> sources) { this(from, to, sources, null); }
+    }
+
+    /** Một thiết bị nhóm MÁY trong danh mục: mã, mã đơn vị quản lý, chủng loại máy, loại máy xúc — để dựng hàng theo nhóm máy. */
+    public record Device(String code, String unit, String machineType, String excavatorType) {}
 
     /** Giá trị có trong tháng, để dựng ô chọn bộ lọc. */
     public record Options(List<String> units, List<String> products, List<String> excavators, List<String> excavatorUnits) {}
 
     /** values: mã nguồn → (ngày trong tháng → số). Ngày không có chuyến thì không có mục. */
     /** machineCatalog: mã đơn vị quản lý → máy xúc trong danh mục (mã bỏ dấu chấm cuối) — chỉ có khi có nguồn tách theo đơn vị × máy (PA, bùn moong) */
-    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog) {
-        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null, null); }
+    /** devices: thiết bị nhóm MÁY của các đơn vị trong Request.catalogUnits (null khi không hỏi). */
+    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog,
+                           List<Device> devices) {
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null, null, null); }
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog) {
+            this(values, options, unitNames, machineCatalog, null);
+        }
     }
+
+    static final String DEVICES_SQL = """
+            SELECT d.code AS code, dep.code AS unit, mt.name AS machine_type, et.name AS excavator_type
+            FROM devices d
+            JOIN device_types ct ON ct.id = d.category_id
+            JOIN departments dep ON dep.id = d.department_id
+            LEFT JOIN machine_types mt ON mt.id = d.machine_type_id
+            LEFT JOIN excavator_types et ON et.id = d.excavator_type_id
+            WHERE ct.group_type = 'MAY' AND dep.code IN (:units)
+            ORDER BY d.code
+            """;
 
     /** Một mục danh mục rút gọn: mã + mã đơn vị quản lý. */
     record CatalogEntry(String code, String unit) {}
@@ -142,7 +164,71 @@ public class SheetDataService {
             /** Từ bảng phiếu vận tải (theo xe, không theo chuyến): số phiếu = số ca xe; nhiên liệu thực tế đã dùng (lít) */
             "reports", "fuelUsed",
             /** Nhiên liệu thực hiện của MÁY XÚC (lít) — từ màn Nhập liệu › Nhiên liệu máy xúc (dept_entries NHIEN_LIEU), theo ngày × máy xúc */
-            "fuelExcavator");
+            "fuelExcavator",
+            /*
+             * Từ các màn Nhập liệu đơn vị (dept_entries), 2026-12-23 — biểu nghiệm thu nhiên liệu STTT / Khoan / CKCĐ, theo ngày × máy (đơn vị = phòng ban quản lý máy):
+             *  stTon      Sàng tuyển: tấn = Tấn (TT), chưa có thì Tổng tấn (QA); SPNT theo chủng loại hàng (lọc "products")
+             *  drillMeters Khoan (Theo dõi sản lượng máy khoan): mks; "classes" = khoảng độ cứng F<11 / 11≤F<12 / 12≤F<12,5 / F≥12,5 (chưa nhập độ cứng → 12≤F<12,5)
+             *  drillMove / drillProduct Khoan (Chi tiết năng suất): giờ di chuyển / giờ sản phẩm;  drillFuel Khoan (Theo dõi): NL TH (lít)
+             *  ckHours    Cơ khí cầu đường: giờ theo nhóm việc ("classes" = baiThai / coiCap / xuc / duyTu / diChuyen);  ckFuel: NL tiêu thụ (lít)
+             *  ckFactor   Cơ khí cầu đường: hệ số loại của máy (lớn nhất trong tháng, một giá trị / máy)
+             */
+            "stTon", "drillMeters", "drillMove", "drillProduct", "drillFuel", "ckHours", "ckFuel", "ckFactor");
+    /** Số chỉ tiêu do truy vấn chuyến (SQL) trả, cột m0…m11. */
+    static final int TRIP_MEASURES = 12;
+
+    /** Số trong JSON (chuỗi số) → numeric, còn lại NULL. */
+    private static String num(String key) {
+        return "(CASE WHEN e.data->>'" + key + "' ~ '^-?[0-9]+([.][0-9]+)?$' THEN (e.data->>'" + key + "')::numeric END)";
+    }
+
+    /** Máy của bản ghi nhập liệu → đơn vị quản lý theo danh mục thiết bị (mã máy trùng mã thiết bị). */
+    private static String deviceJoin(String machineExpr) {
+        return " LEFT JOIN (SELECT DISTINCT ON (code) code, department_id FROM devices ORDER BY code, id) ex ON ex.code = " + machineExpr
+                + " LEFT JOIN departments ed ON ed.id = ex.department_id ";
+    }
+
+    static final String ST_SQL = "SELECT e.report_date AS day, e.data->>'excavator' AS machine, ed.code AS unit, ap.code AS product, NULL AS cls, "
+            + "SUM(COALESCE(" + num("tonTt") + ", " + num("totalTonQa") + ")) AS v FROM dept_entries e" + deviceJoin("e.data->>'excavator'")
+            + " LEFT JOIN (SELECT DISTINCT ON (code) code, acceptance_product_id FROM cargo_types ORDER BY code, id) ct ON ct.code = e.data->>'cargoType'"
+            + " LEFT JOIN acceptance_products ap ON ap.id = ct.acceptance_product_id"
+            + " WHERE e.kind = 'SANG_TUYEN' AND e.report_date BETWEEN :from AND :to GROUP BY 1, 2, 3, 4";
+
+    /** Mã máy khoan của bản ghi: "CBW 10 - Loại C" → "CBW 10" (mã trong danh mục). */
+    static final String DRILL = "regexp_replace(e.data->>'drillName', '\\s*-\\s*Lo[aạ]i.*$', '')";
+    static final String TRACK = "(e.data->>'entryType' IS NULL OR e.data->>'entryType' = 'Theo dõi sản lượng máy khoan')";
+    static final String PERF = "(e.data->>'entryType' = 'Chi tiết báo cáo năng suất sử dụng khoan')";
+    static final String HARD = num("hardness");
+    static final String DRILL_SQL = "SELECT e.report_date AS day, " + DRILL + " AS machine, ed.code AS unit, NULL AS product, "
+            + "CASE WHEN " + HARD + " < 11 THEN 'F<11' WHEN " + HARD + " < 12 THEN '11≤F<12' WHEN " + HARD + " >= 12.5 THEN 'F≥12,5' ELSE '12≤F<12,5' END AS cls, "
+            + "SUM(CASE WHEN " + TRACK + " THEN " + num("meters") + " END) AS m, SUM(CASE WHEN " + PERF + " THEN " + num("moveHours") + " END) AS mv, "
+            + "SUM(CASE WHEN " + PERF + " THEN " + num("productHours") + " END) AS pd, SUM(CASE WHEN " + TRACK + " THEN " + num("fuelActual") + " END) AS fu "
+            + "FROM dept_entries e" + deviceJoin(DRILL) + " WHERE e.kind = 'KHOAN' AND e.report_date BETWEEN :from AND :to GROUP BY 1, 2, 3, 5";
+
+    /** Nhóm việc của một cột giờ Cơ khí (coKhiLogic.ts BUCKET): đơn vị / dv_* = xúc; PCMB, sửa chữa, duy tu, cv_* = duy tu. */
+    static final String CK_BUCKET = "CASE WHEN j.k IN ('kt1','kt2','kt3','sttt','khoan','dvKhac') OR j.k ~ '^dv_[a-z0-9]+$' THEN 'xuc' "
+            + "WHEN j.k IN ('pcmb','suaChua','duyTu') OR j.k ~ '^cv_[a-z0-9]+$' THEN 'duyTu' WHEN j.k IN ('baiThai','coiCap','diChuyen') THEN j.k END";
+    static final String CK_HOURS_SQL = "SELECT e.report_date AS day, e.data->>'machine' AS machine, ed.code AS unit, NULL AS product, " + CK_BUCKET + " AS cls, "
+            + "SUM(CASE WHEN j.v ~ '^-?[0-9]+([.][0-9]+)?$' THEN j.v::numeric END) AS v FROM dept_entries e CROSS JOIN LATERAL jsonb_each_text(e.data) AS j(k, v)"
+            + deviceJoin("e.data->>'machine'") + " WHERE e.kind = 'CO_KHI' AND e.report_date BETWEEN :from AND :to AND (" + CK_BUCKET + ") IS NOT NULL GROUP BY 1, 2, 3, 5";
+    static final String CK_FUEL_SQL = "SELECT e.report_date AS day, e.data->>'machine' AS machine, ed.code AS unit, NULL AS product, NULL AS cls, SUM(" + num("fuelUsed") + ") AS v "
+            + "FROM dept_entries e" + deviceJoin("e.data->>'machine'") + " WHERE e.kind = 'CO_KHI' AND e.report_date BETWEEN :from AND :to GROUP BY 1, 2, 3";
+    /** Hệ số loại: một giá trị / máy (lớn nhất trong khoảng ngày), gắn vào ngày đầu. */
+    static final String CK_FACTOR_SQL = "SELECT CAST(:from AS date) AS day, e.data->>'machine' AS machine, ed.code AS unit, NULL AS product, NULL AS cls, MAX(" + num("kFactor") + ") AS v "
+            + "FROM dept_entries e" + deviceJoin("e.data->>'machine'") + " WHERE e.kind = 'CO_KHI' AND e.report_date BETWEEN :from AND :to GROUP BY 2, 3";
+
+    /** Dòng từ một truy vấn nhập liệu: máy đặt ở chiều "máy xúc" (lọc / tách theo máy như máy xúc), nhóm (độ cứng / nhóm việc) ở chiều "classes". */
+    private static Line entryLine(java.sql.ResultSet rs, Map<String, String> measureColumns) throws java.sql.SQLException {
+        BigDecimal[] sums = new BigDecimal[MEASURES.size()];
+        for (var mc : measureColumns.entrySet()) sums[MEASURES.indexOf(mc.getKey())] = rs.getBigDecimal(mc.getValue());
+        return new Line(rs.getDate("day").toLocalDate(), null, rs.getString("product"), rs.getString("cls"), null, null, null, null, rs.getString("machine"), sums,
+                rs.getString("unit"), null, null, null, null);
+    }
+
+    private static boolean wants(List<Source> sources, String... measures) {
+        List<String> m = List.of(measures);
+        return sources.stream().anyMatch(s -> m.contains(s.measure()));
+    }
 
     static final String SQL = """
             SELECT pr.production_date AS day, d.code AS unit, pr.acceptance_product AS product, t.loading_point_id AS loading_id,
@@ -281,7 +367,7 @@ public class SheetDataService {
         var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
         List<Line> lines = jdbc.query(SQL, params, (rs, i) -> {
             BigDecimal[] sums = new BigDecimal[MEASURES.size()];
-            for (int k = 0; k < sums.length; k++) sums[k] = rs.getBigDecimal("m" + k);
+            for (int k = 0; k < TRIP_MEASURES; k++) sums[k] = rs.getBigDecimal("m" + k);
             String product = rs.getString("product");
             return new Line(rs.getDate("day").toLocalDate(), rs.getString("unit"), product, ProductionPivotService.classLabel(product),
                     (Long) rs.getObject("loading_id"), (Long) rs.getObject("unloading_id"), (Long) rs.getObject("area_id"), (Long) rs.getObject("cargo_id"),
@@ -304,6 +390,19 @@ public class SheetDataService {
                 return new Line(rs.getDate("day").toLocalDate(), null, null, null, null, null, null, null, rs.getString("excavator"), sums, rs.getString("excavator_unit"), null, null, null, null);
             }));
         }
+        // nhập liệu đơn vị (Sàng tuyển / Khoan / Cơ khí) — chỉ truy vấn khi có nguồn cần
+        if (wants(sources, "stTon")) all.addAll(jdbc.query(ST_SQL, params, (rs, i) -> entryLine(rs, Map.of("stTon", "v"))));
+        if (wants(sources, "drillMeters", "drillMove", "drillProduct", "drillFuel"))
+            all.addAll(jdbc.query(DRILL_SQL, params, (rs, i) -> entryLine(rs, Map.of("drillMeters", "m", "drillMove", "mv", "drillProduct", "pd", "drillFuel", "fu"))));
+        if (wants(sources, "ckHours")) all.addAll(jdbc.query(CK_HOURS_SQL, params, (rs, i) -> entryLine(rs, Map.of("ckHours", "v"))));
+        if (wants(sources, "ckFuel")) all.addAll(jdbc.query(CK_FUEL_SQL, params, (rs, i) -> entryLine(rs, Map.of("ckFuel", "v"))));
+        if (wants(sources, "ckFactor")) all.addAll(jdbc.query(CK_FACTOR_SQL, params, (rs, i) -> entryLine(rs, Map.of("ckFactor", "v"))));
+        List<Device> devices = null;
+        if (req.catalogUnits() != null && !req.catalogUnits().isEmpty()) {
+            List<String> units = req.catalogUnits().stream().filter(u -> u != null && !u.isBlank()).limit(20).toList();
+            devices = units.isEmpty() ? List.of() : jdbc.query(DEVICES_SQL, new MapSqlParameterSource("units", units),
+                    (rs, i) -> new Device(rs.getString("code"), rs.getString("unit"), rs.getString("machine_type"), rs.getString("excavator_type")));
+        }
         List<CatalogEntry> vehicles = new ArrayList<>(), excavators = new ArrayList<>();
         jdbc.query(CATALOG_SQL, new MapSqlParameterSource(), rs -> {
             (rs.getBoolean("excavator") ? excavators : vehicles).add(new CatalogEntry(rs.getString("code"), rs.getString("unit")));
@@ -318,6 +417,6 @@ public class SheetDataService {
             for (var row : jdbc.queryForList("SELECT code, name FROM departments WHERE code IS NOT NULL", new MapSqlParameterSource()))
                 unitNames.put(String.valueOf(row.get("code")), row.get("name") == null ? "" : String.valueOf(row.get("name")).trim().replaceAll("\\s+", " "));
         }
-        return new Response(aggregate(all, sources), options, unitNames, machines);
+        return new Response(aggregate(all, sources), options, unitNames, machines, devices);
     }
 }

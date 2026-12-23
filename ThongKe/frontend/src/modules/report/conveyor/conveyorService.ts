@@ -69,6 +69,8 @@ export interface SheetDataResult {
   unitNames?: Record<string, string> | null;
   /** máy xúc trong danh mục theo đơn vị quản lý (mã bỏ dấu chấm cuối) — chỉ có khi có nguồn tách theo đơn vị × máy */
   machineCatalog?: Record<string, string[]> | null;
+  /** thiết bị nhóm MÁY của các đơn vị đã hỏi (catalogUnits) — biểu nghiệm thu nhiên liệu dựng hàng theo danh mục */
+  devices?: { code: string; unit: string; machineType?: string | null; excavatorType?: string | null }[] | null;
 }
 
 export interface SourceOptions {
@@ -152,10 +154,12 @@ export const conveyorService = {
     return unwrap<PivotRow[]>(await api.get(`${BASE}/san-luong/rows`, { params: { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}` } })) ?? [];
   },
   /** Số liệu tự động cho báo cáo bảng tính: mỗi nguồn = chỉ tiêu × bộ lọc, cộng theo ngày trong tháng (máy chủ chỉ ĐỌC) */
-  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown; split?: boolean }[]): Promise<SheetDataResult> => {
+  sheetData: async (year: number, month: number, sources: { id: string; measure: string; filters: unknown; split?: boolean }[], catalogUnits?: string[]): Promise<SheetDataResult> => {
     const last = new Date(year, month, 0).getDate();
     const mm = String(month).padStart(2, "0");
-    return unwrap<SheetDataResult>(await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources }));
+    return unwrap<SheetDataResult>(
+      await api.post(`${BASE}/sheet-data`, { from: `${year}-${mm}-01`, to: `${year}-${mm}-${String(last).padStart(2, "0")}`, sources, ...(catalogUnits?.length ? { catalogUnits } : {}) }),
+    );
   },
   /** Báo cáo "Các chỉ tiêu khối lượng thực hiện": dòng gộp theo đơn vị xúc × PXVT × SPNT × nơi nhận / dỡ tải × khu vực × chủng loại hàng */
   targetRows: async (year: number, month: number, dims: string[] = []): Promise<TargetRow[]> => {
