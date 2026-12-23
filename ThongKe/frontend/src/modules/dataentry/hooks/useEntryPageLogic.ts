@@ -4,6 +4,7 @@ import { useConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useRowSelection } from "./useRowSelection";
 import { useExcelImportExport, type ExcelImportResultData } from "./useExcelImportExport";
 import type { RemovedRowsMode } from "../shared/removedRows";
+import { draftsForSelectedTrips } from "../shared/selectedTripDrafts";
 
 export interface UseEntryPageLogicOptions<
   TRow extends { id?: string | number; status?: string },
@@ -290,7 +291,13 @@ export function useEntryPageLogic<
             .map((res) => res?.data)
             .filter((d): d is TResponse => Boolean(d));
 
-      const drafts = datas.map((d) => mapReportResponseToDraft(d));
+      // 2026-12-23 (chủ dự án: "ấn chỉnh sửa không đúng dữ liệu đã chọn"): chỉ tick dòng ở bảng CHUYẾN → mở đúng các chuyến đã
+      // tick, mỗi chuyến một dòng sửa theo chuyến (như sửa 1 chuyến). Trước đây mở cả PHIẾU chứa chuyến → hiện cả các chuyến
+      // khác của phiếu (máy xúc / nơi nhận khác) mà người dùng không chọn. Tick ở bảng nhiên liệu vẫn sửa theo phiếu.
+      const tripOnly = selectedFuelRows.length === 0 && selectedTripRows.length > 0;
+      const drafts = tripOnly
+        ? draftsForSelectedTrips(datas, selectedTripRows, mapReportResponseToDraft)
+        : datas.map((d) => mapReportResponseToDraft(d));
 
       if (drafts.length === 0) {
         toast.error("Không tải được thông tin chi tiết của bản ghi nào!", {
