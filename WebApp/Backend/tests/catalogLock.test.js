@@ -45,6 +45,7 @@ describe('catalogLock', () => {
             expect(run(lockDeviceCatalogWrites, 'DELETE', '/').res.statusCode).toBe(403);
             expect(run(lockDeviceCatalogWrites, 'POST', '/importFile').res.statusCode).toBe(403);
             expect(run(lockDeviceCatalogWrites, 'POST', '/sync-from-taisan').res.statusCode).toBe(403);
+            expect(run(lockDeviceCatalogWrites, 'POST', '/taisan-dong-bo/ap-dung').res.statusCode).toBe(403);
         });
 
         test('thiết bị: phần vận hành vẫn chạy (update_status, file đính kèm, xuất file)', () => {
@@ -52,6 +53,7 @@ describe('catalogLock', () => {
             expect(run(lockDeviceCatalogWrites, 'POST', '/abc123/files').nexted).toBe(true);
             expect(run(lockDeviceCatalogWrites, 'DELETE', '/abc123/files/f1').nexted).toBe(true);
             expect(run(lockDeviceCatalogWrites, 'POST', '/exportFile').nexted).toBe(true);
+            expect(run(lockDeviceCatalogWrites, 'GET', '/taisan-dong-bo/xem-truoc').nexted).toBe(true);
         });
 
         test('thiết bị: PUT /:id chỉ giữ field vận hành, bỏ field danh mục gốc', () => {

@@ -1061,29 +1061,38 @@ router.delete(
   },
 );
 
-// Đồng bộ danh mục thiết bị từ QL-TAISAN (nguồn gốc) — xem services/taiSanSync.js.
-// Admin-only: gọi thủ công (giống nút "Đồng bộ từ manifest" bên PORTAL-PM),
-// không chạy nền tự động để tránh gọi khi chưa cấu hình đủ TAISAN_* trong .env.
-router.post(
-  "/sync-from-taisan",
-  verifyToken,
-  restrictTo(ROLE.ADMIN),
-  async (req, res) => {
-    try {
-      const { syncDevicesFromTaiSan } = require("../services/taiSanSync");
-      const result = await syncDevicesFromTaiSan();
-      req.logger.info(
-        `🔥 ${req.user?.username} đồng bộ thiết bị từ Tài sản: ${JSON.stringify(result)}`,
-      );
-      res.status(200).json({ status: "success", data: result });
-    } catch (err) {
-      req.logger.error("❌ Lỗi đồng bộ thiết bị từ Tài sản", err);
-      res.status(500).json({
-        status: "error",
-        message: err.message || "Đồng bộ thất bại",
-      });
+// Đồng bộ danh mục thiết bị từ QL-TAISAN (Hệ thống > Đồng bộ Tài sản) — xem services/taiSanDongBo.js.
+// Hai bước, admin-only: xem-truoc (chỉ đọc, trả bảng rà soát) → ap-dung (chỉ ghi các dòng admin đã tick).
+// Đường /sync-from-taisan cũ (upsert mù, nhân đôi thiết bị) đã bỏ — giữ lại đường dẫn để trả lời rõ ràng thay vì 404.
+router.get("/taisan-dong-bo/xem-truoc", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const data = await require("../services/taiSanDongBo").xemTruoc();
+    // CATALOG_MASTER=thongke: danh mục thiết bị do Thống kê quản lý → chỉ cho XEM, không cho ghi (xem middleware/catalogLock.js)
+    const khoaGhi = String(process.env.CATALOG_MASTER || "").trim().toLowerCase() === "thongke";
+    res.status(200).json({ status: "success", data: { ...data, khoaGhi } });
+  } catch (err) {
+    req.logger.error("❌ Lỗi xem trước đồng bộ Tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không lấy được dữ liệu từ Quản lý tài sản" });
+  }
+});
+
+router.post("/taisan-dong-bo/ap-dung", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const ids = req.body && req.body.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 5000) {
+      return res.status(400).json({ status: "error", message: "ids phải là mảng 1–5000 mã tài sản đã chọn" });
     }
-  },
-);
+    const result = await require("../services/taiSanDongBo").apDung(ids, req.user?._id || req.user?.id);
+    req.logger.info(`🔥 ${req.user?.username} đồng bộ thiết bị từ Tài sản: ${JSON.stringify({ chon: ids.length, ...result, loi: result.loi.length })}`);
+    res.status(200).json({ status: "success", data: result });
+  } catch (err) {
+    req.logger.error("❌ Lỗi áp dụng đồng bộ Tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Đồng bộ thất bại" });
+  }
+});
+
+router.post("/sync-from-taisan", verifyToken, restrictTo(ROLE.ADMIN), (req, res) => {
+  res.status(410).json({ status: "error", message: "Đã thay bằng Hệ thống > Đồng bộ Tài sản (có bảng rà soát trước khi ghi)." });
+});
 
 module.exports = router;

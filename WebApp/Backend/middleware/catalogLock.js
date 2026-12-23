@@ -50,12 +50,12 @@ const COMMON_LOCKED = [
   { method: "POST", path: /^\/importFile\/?$/ },
 ];
 // Đường có tên cố định không được hiểu nhầm là ":id"
-const COMMON_NON_ID = "update_status|importFile|exportFile|sync-from-taisan|save-timeslot|timeslots";
+const COMMON_NON_ID = "update_status|importFile|exportFile|sync-from-taisan|save-timeslot|timeslots|taisan-dong-bo";
 const nonIdRegex = new RegExp(`^/(${COMMON_NON_ID})/?$`);
 
 /** Thiết bị: giữ vận hành = toạ độ, ghi chú, trạng thái. Chặn thêm sync trực tiếp từ Tài sản. */
 const lockDeviceCatalogWrites = partialLock({
-  locked: [...COMMON_LOCKED, { method: "POST", path: /^\/sync-from-taisan\/?$/ }],
+  locked: [...COMMON_LOCKED, { method: "POST", path: /^\/sync-from-taisan\/?$/ }, { method: "POST", path: /^\/taisan-dong-bo\/ap-dung\/?$/ }],
   putKeep: ["coordinates", "note", "status"],
   nonId: nonIdRegex,
 });

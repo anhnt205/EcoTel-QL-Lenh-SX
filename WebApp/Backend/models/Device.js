@@ -13,7 +13,7 @@ const deviceSchema = new mongoose.Schema({
     // Gắn với đúng bản ghi TaiSan bên QL-TAISAN (nguồn gốc danh mục thiết bị)
     // để đồng bộ lại (đổi tên, loại, công suất...) không bị nhân đôi bản ghi.
     // Thiết bị tạo thủ công trong Điều phối (không qua đồng bộ) để trống field
-    // này. Xem services/taiSanSync.js.
+    // này. Xem services/taiSanDongBo.js.
     externalTaiSanId: {
         type: String,
         index: true,

@@ -1,6 +1,6 @@
 // Gắn thiết bị của Điều phối với tài sản bên Quản lý tài sản (trường Device.externalTaiSanId) cho thiết bị ĐÃ CÓ.
 // Chỉ khớp theo mã hoặc biển số, KHÔNG BAO GIỜ tạo thiết bị mới và không ghi đè liên kết đang có khác —
-// khác với taiSanSync trên nhánh dev (upsert theo externalTaiSanId: chạy trên dữ liệu thật chưa gắn sẽ nhân đôi cả 458 thiết bị).
+// khác với taiSanSync cũ (upsert mù theo externalTaiSanId: chạy trên dữ liệu thật chưa gắn sẽ nhân đôi cả 458 thiết bị — đã bỏ, thay bằng taiSanDongBo.js có bảng rà soát).
 
 const chuan = (s) =>
   String(s ?? "")

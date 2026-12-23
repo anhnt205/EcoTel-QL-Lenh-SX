@@ -1736,3 +1736,12 @@ Người dùng cung cấp 19 file Excel (tháng 9/2026 của Công ty than Cao S
 - **Chưa làm (chủ dự án: "xử lý sau" / "CS trước"):** NKSXLĐ_CN; khu vực KC (công thức chỉ ép DaXit.NK thành Đất SX ở CS); phiếu có hai dòng NKSXLĐ cùng chữ ký chỉ có MỘT dòng đá.
 - **Dashboard** NL bình quân vận tải = Σ NL SỬ DỤNG (tồn đầu + lĩnh − tồn cuối) ÷ Σ Tkm × 1000 (trước là NL lĩnh); phiếu chưa khai nhiên liệu bị loại khỏi cả tử lẫn mẫu.
 - Danh mục Hệ số than: thêm cột chỉ-đọc "Hệ số (KCS ÷ TKE trừ đá)" trước Ghi chú (`CatalogField.computed`).
+
+## Đồng bộ thiết bị từ Tài sản có bảng rà soát (2026-12-23, nhánh dev — CHƯA lên main/gdata)
+
+- Chủ dự án yêu cầu: tab ở Hệ thống (cấu hình), đồng bộ cả thiết bị mới lẫn cũ, có bảng rà soát trước khi ghi vào danh mục.
+- Backend: `services/taiSanDongBo.js` (kéo `GET {TAISAN_API_BASE_URL}/api/dieu-phoi/thiet-bi?idcongty=` bằng X-Service-Key `TAISAN_SERVICE_KEY`; `xayKeHoach` thuần: ghép theo `externalTaiSanId` → mã/biển số (qltsLienKet) → mới; mơ hồ/xung đột chỉ liệt kê "canXem"). Route admin: `GET /api/devices/taisan-dong-bo/xem-truoc` (chỉ đọc), `POST /api/devices/taisan-dong-bo/ap-dung {ids}` (kế hoạch tính lại ở máy chủ; chỉ ghi mã/tên/biển số/loại/đơn vị/công suất/liên kết, không đụng status/toạ độ/file). Bị khoá khi `CATALOG_MASTER=thongke` (catalogLock + `khoaGhi` cho giao diện).
+- Đã BỎ `services/taiSanSync.js` (upsert mù, nhân đôi 458 thiết bị) — `POST /sync-from-taisan` trả 410.
+- Frontend: tab "Đồng bộ Tài sản" trong `pages/dashboard/System.tsx` → `TaiSanSyncSettings.tsx`; cờ `NO_TAISAN_SYNC` (backend cũ không có API → ẩn tab).
+- Cần để chạy thật: `TAISAN_API_BASE_URL`, `TAISAN_SERVICE_KEY`, `TAISAN_ID_CONG_TY` trong env backend (chưa có trên máy nào) + Tài sản cấp `SERVICE_KEY_DPMM`. Đã gửi yêu cầu cho phiên QL-TAISAN Office (key, idCongTy, cờ nhóm XE/MAY, hợp đồng dữ liệu, NgayCapNhat) — chờ họ trả lời.
+- Chưa verify runtime thật (chưa có khoá/URL thật); logic ghép được phủ bằng `tests/taiSanDongBo.test.js`.
