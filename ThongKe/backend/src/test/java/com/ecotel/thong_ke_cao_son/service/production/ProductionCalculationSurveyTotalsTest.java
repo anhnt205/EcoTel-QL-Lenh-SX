@@ -237,4 +237,47 @@ class ProductionCalculationSurveyTotalsTest {
         assertThat(r.getSurveyTon()).isEqualByComparingTo("68.4");
         assertThat(r.getSurveyTkm()).isEqualByComparingTo("342");
     }
+
+    @Test
+    @DisplayName("2026-12-23: TĐ.Tổng m3 làm tròn 3 chữ số thập phân; TĐ.tanL1 tính từ số đã làm tròn")
+    void surveyM3RoundedToThreeDecimals() {
+        ReportPeriod period = new ReportPeriod();
+        period.setId(1L);
+        period.setYear(2026);
+        period.setMonth(9);
+        period.setPeriodIndex(1);
+        period.setFromDate(FROM);
+        period.setToDate(TO);
+        period.setLocked(false);
+        period.setDisplayName("Kỳ 01");
+        when(periodRepository.findById(1L)).thenReturn(Optional.of(period));
+        when(periodRepository.findByYearAndMonthOrderByPeriodIndexAsc(2026, 9)).thenReturn(List.of(period));
+
+        TransportReportTrip t1 = trip(1L);
+        when(tripRepository.findByReportDateBetween(FROM, TO)).thenReturn(List.of(t1));
+        when(reconciliationDecisionRepository.findByTransportReportTrip_IdIn(List.of(1L))).thenReturn(List.of(approvedDecision(t1)));
+        when(baseCalculator.calculate(t1)).thenReturn(base(t1, "40.123", "72", "360"));
+        SurveyStandard std = new SurveyStandard();
+        std.setEarthM3(new BigDecimal("1000"));
+        std.setEarthTon(new BigDecimal("1980"));
+        std.setEarthTkm(new BigDecimal("9900"));
+        std.setEarthBulkDensity(new BigDecimal("1.8"));
+        when(surveyStandardRepository.findEffective(any(SurveyStandard.CatalogType.class), any(), any())).thenReturn(Optional.of(std));
+        when(matrixService.getGridAt(any(), any())).thenThrow(new RuntimeException("chưa khai"));
+
+        new ProductionCalculationService(periodRepository, tripRepository, surveyStandardRepository,
+                coefficientRepository, resultRepository, reconciliationDecisionRepository,
+                baseCalculator, fuelCalculator, matrixService)
+                .calculatePeriod(1L, true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<ProductionResult>> captor = ArgumentCaptor.forClass(List.class);
+        verify(resultRepository).saveAll(captor.capture());
+        ProductionResult r = captor.getValue().get(0);
+        // HSTĐ (m3) = 1000 ÷ 40,123 = 24,923; 40,123 × 24,923 = 999,985529 → 999,986; tanL1 = 999,986 × 1,8 = 1799,9748.
+        assertThat(r.getHsM3()).isEqualByComparingTo("24.923");
+        assertThat(r.getSurveyM3()).isEqualByComparingTo("999.986");
+        assertThat(r.getSurveyM3().stripTrailingZeros().scale()).isLessThanOrEqualTo(3);
+        assertThat(r.getTdTonL1()).isEqualByComparingTo("1799.9748");
+    }
 }

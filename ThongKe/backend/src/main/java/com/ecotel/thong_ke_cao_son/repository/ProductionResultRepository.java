@@ -92,4 +92,13 @@ public interface ProductionResultRepository extends JpaRepository<ProductionResu
 
     /** Còn dòng tính theo công thức trắc địa cũ (có TĐ.Tổng m3 nhưng chưa lưu TĐ.tanL1 — trước 2026-12-23) trong khoảng ngày. */
     boolean existsByProductionDateBetweenAndSurveyM3IsNotNullAndTdTonL1IsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
+
+    /** Còn dòng có TĐ.Tổng m3 chưa làm tròn 3 chữ số thập phân (tính trước 2026-12-23 chiều) trong khoảng ngày. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM production_results r
+                           WHERE r.production_date BETWEEN :fromDate AND :toDate
+                             AND r.survey_m3 IS NOT NULL AND r.survey_m3 <> ROUND(r.survey_m3, 3))
+            """, nativeQuery = true)
+    boolean existsUnroundedSurveyM3(@Param("fromDate") java.time.LocalDate fromDate,
+                                    @Param("toDate") java.time.LocalDate toDate);
 }

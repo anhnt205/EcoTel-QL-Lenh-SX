@@ -63,6 +63,8 @@ public class ProductionCalculationService {
 
     private static final int HS_SCALE = 3; // 2026-12-21 chủ dự án: "theo hệ số ngắn hơn" — hệ số TĐ lấy 3 số thập phân
     private static final int VALUE_SCALE = 6;
+    /** Tổng m3 (AL) và TĐ.Tổng m3 (DS) làm tròn 3 chữ số thập phân. */
+    private static final int M3_SCALE = 3;
 
     /** Không đưa vào constructor để các test thuần Mockito dựng service không phải đổi; null trong test. */
     @PersistenceContext
@@ -749,9 +751,12 @@ public class ProductionCalculationService {
         // 2026-12-08: khoá chưa có STD → HS = null → số trắc địa của chuyến để TRỐNG (CTNB dùng hệ số riêng nên vẫn tính)
         boolean noStd = !ctnb && apTdia.getHsM3() == null;
 
+        // 2026-12-23 (chủ dự án: "Tổng m3 làm tròn 3 chữ số thập phân"): TĐ.Tổng m3 làm tròn 3 chữ số như Tổng m3 (AL);
+        // TĐ.tanL1 tính tiếp từ số ĐÃ làm tròn (số hiện trên màn × Thể trọng TĐ).
         BigDecimal ds = ctnb
                 ? r.getTotalM3().multiply(ctnbFactor)
                 : noStd ? null : r.getTotalM3().multiply(nz(apTdia.getHsM3()));
+        if (ds != null) ds = ds.setScale(M3_SCALE, RoundingMode.HALF_UP);
 
         // AC5 — Thể trọng TĐ (theo khoá trong STD).
         BigDecimal bulkDensity = resolveBulkDensity(r, warnings);

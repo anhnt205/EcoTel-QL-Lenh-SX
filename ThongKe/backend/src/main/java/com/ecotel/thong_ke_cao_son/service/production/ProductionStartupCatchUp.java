@@ -41,7 +41,9 @@ public class ProductionStartupCatchUp {
                     month -> !resultRepository.existsByProductionDateBetweenAndReportPeriodIsNull(
                             month.atDay(1), month.atEndOfMonth())
                             || resultRepository.existsByProductionDateBetweenAndSurveyM3IsNotNullAndTdTonL1IsNull(
-                            month.atDay(1), month.atEndOfMonth()));
+                            month.atDay(1), month.atEndOfMonth())
+                            // 2026-12-23 chiều: TĐ.Tổng m3 làm tròn 3 chữ số — tháng còn số 6 chữ số tính lại một lần.
+                            || resultRepository.existsUnroundedSurveyM3(month.atDay(1), month.atEndOfMonth()));
         } catch (Exception e) {
             log.error("Tính bù sản lượng lúc khởi động thất bại", e);
         }
