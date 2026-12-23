@@ -376,6 +376,11 @@ export function useUpdateReconciliationTripsBulkMutation() {
     mutationFn: (payload: ReconciliationTripUpdateRequest[]) => reconciliationService.updateTripsBulk(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
+      // 2026-12-23 (chủ dự án: "ở Đối chiếu, Vận tải sửa 1 bên thì đồng bộ ngược sang bên kia"): sửa ở Đối chiếu Khai thác ghi vào
+      // chuyến gốc → làm mới luôn bảng Đối chiếu Vận tải – Sàng tuyển (khoá "transportReports", "sangTuyenCompare") và Nhập liệu hai bên,
+      // không chờ hết hạn bộ nhớ đệm (chiều ngược lại — sửa ở màn Sàng tuyển — đã làm mới khoá RECONCILIATION_QUERY_KEY)
+      queryClient.invalidateQueries({ queryKey: ["transportReports"] });
+      queryClient.invalidateQueries({ queryKey: ["excavationReports"] });
     },
   });
 }
