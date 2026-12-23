@@ -177,4 +177,24 @@ class SangTuyenReconciliationServiceTest {
         assertTrue(statuses.contains("Chỉ có Sàng tuyển"));
         assertEquals(2, rows.size());
     }
+
+    /**
+     * 2026-12-23 (chủ dự án: "dữ liệu của vận tải phải đổ vào cả 2 tab"): chuyến Vận tải NGOÀI phạm vi người xem (do đơn vị khác nhập) vẫn hiện để so khi cùng ngày + ca + xe
+     * với một dòng Sàng tuyển; chuyến ngoài phạm vi của xe KHÔNG có dòng Sàng tuyển thì không lộ ra.
+     */
+    @Test
+    void outOfScopeTransportTripsShowWhenSameVehicleHasSangTuyenRow() {
+        TripGridService grid = Mockito.mock(TripGridService.class);
+        DeptEntryGridRepository repo = Mockito.mock(DeptEntryGridRepository.class);
+        Mockito.when(grid.transportRows(Mockito.any())).thenReturn(List.of()); // người xem không có chuyến Vận tải nào trong phạm vi
+        Mockito.when(grid.transportRowsUnscoped(Mockito.any())).thenReturn(List.of(
+                vt(1, "100", "ĐĐLT.VIA", 1, "BN1", "Kho +10", "P23"),
+                vt(2, "999", "Nomin.", 5, "BN1", "Kho +10", "P23")));
+        Mockito.when(repo.compareRows(Mockito.eq(DeptEntryKind.SANG_TUYEN), Mockito.any(), Mockito.any(), Mockito.anyInt())).thenReturn(List.of(
+                st(10, "100", "ĐĐLT.VIA", 1, "BN1", "Kho +10", "P23", "Nhập chuyển tải")));
+        List<Row> rows = new SangTuyenReconciliationService(grid, repo).build(new Request(D, D, null, null, null, null, null, null, null, null, null, null, null, null));
+        assertEquals(1, rows.size());
+        assertEquals("Khớp", rows.get(0).cells().get("status"));
+        assertEquals("1", rows.get(0).cells().get("vtTrips"));
+    }
 }

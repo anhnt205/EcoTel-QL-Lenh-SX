@@ -127,15 +127,28 @@ public class TripGridService {
         return transportBuilt(r, DataScope.TRANSPORT);
     }
 
+    /**
+     * MỌI chuyến Vận tải của khoảng ngày, không theo Phạm vi dữ liệu (2026-12-23, chủ dự án: "dữ liệu của vận tải phải đổ vào cả 2 tab vì vận tải phải
+     * so với 2 bên kia") — CHỈ để Đối chiếu Vận tải ↔ Sàng tuyển ghép theo ngày + ca + xe; nơi gọi tự giới hạn những dòng đưa ra màn hình.
+     */
+    public List<Row> transportRowsUnscoped(Request r) {
+        return transportBuilt(r, DataScope.RECONCILIATION, new DataScope(DataScope.Level.ALL, null, null), "ALL").trips();
+    }
+
     private Built transportBuilt(Request r, String scopeResource) {
+        return transportBuilt(r, scopeResource, null, scope(scopeResource));
+    }
+
+    private Built transportBuilt(Request r, String scopeResource, DataScope fixedScope, String scopeKey) {
         DateRangeGuard.requireOrdered(r.fromDate(), r.toDate());
-        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scope(scopeResource);
+        String key = "VT|" + r.fromDate() + "|" + r.toDate() + "|" + ids(r.shiftIds()) + "|" + ids(r.deviceIds()) + "|" + scopeKey;
         return cached(key, () -> {
             long t0 = System.nanoTime();
             List<Row> rows = new ArrayList<>();
             Map<Long, Object> reports = new HashMap<>();
             Map<Long, Object> tripOf = new HashMap<>();
-            for (TransportReportService.GridSource src : transportReportService.gridSource(r.fromDate(), r.toDate(), r.shiftIds(), r.deviceIds(), scopeResource)) {
+            for (TransportReportService.GridSource src : transportReportService.gridSource(r.fromDate(), r.toDate(), r.shiftIds(), r.deviceIds(),
+                    fixedScope != null ? fixedScope : DataScope.of(scopeResource))) {
                 TransportReportResponse rep = src.report();
                 reports.put(rep.getId(), rep);
                 if (rep.getTrips() == null) continue;

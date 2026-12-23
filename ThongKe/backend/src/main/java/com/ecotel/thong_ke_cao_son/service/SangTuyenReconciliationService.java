@@ -130,7 +130,19 @@ public class SangTuyenReconciliationService {
             merge(g.st, s, raw.createdByName(), raw.id(), null);
         }
 
+        // 2026-12-23 (chủ dự án: "dữ liệu của vận tải phải đổ vào cả 2 tab vì vận tải phải so với 2 bên kia"): người ở đơn vị Sàng tuyển có phạm vi Đối chiếu
+        // "đơn vị / của tôi" không thấy chuyến Vận tải do đơn vị khác nhập → cả bảng thành "Chỉ có Sàng tuyển" dù Vận tải đã báo. Giống Đối chiếu Vận tải ↔ Khai thác
+        // ("nhìn được dữ liệu theo đầu xe"): chuyến Vận tải cùng ngày + ca + xe với một dòng Sàng tuyển luôn hiện để so; chuyến Vận tải khác vẫn theo phạm vi.
+        Set<Long> vtInScope = new HashSet<>();
+        for (Row v : vtRows) if (v.tripId() != null) vtInScope.add(v.tripId());
+        Set<String> stGroupKeys = new HashSet<>(groups.keySet());
         List<Row> vtIn = new ArrayList<>(vtRows);
+        for (Row v : tripGridService.transportRowsUnscoped(range)) {
+            if (v.tripId() == null || vtInScope.contains(v.tripId())) continue;
+            Map<String, String> c = v.cells();
+            String key = v.dayKey() + "|" + TripGridText.shiftKey(c.getOrDefault("shift", "")) + "|" + norm(c.getOrDefault("vehicleNo", "").trim());
+            if (stGroupKeys.contains(key)) vtIn.add(v);
+        }
         // ĐVQL xe / ĐVQL máy (2026-12-22, chủ dự án: "chỗ thông tin chung cho ĐVQL xe, ĐVQL máy hiển thị lên"): lấy từ chuyến Vận tải trong khoảng ngày,
         // tra theo Số xe / Máy xúc — dòng chỉ có Sàng tuyển (không có Vận tải đi kèm) vẫn hiện nếu xe / máy đó có chuyến Vận tải ngày khác
         Map<String, String> vehicleUnit = new HashMap<>();

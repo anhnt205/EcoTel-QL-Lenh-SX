@@ -341,8 +341,13 @@ public class TransportReportService {
     /** Như trên nhưng theo Phạm vi dữ liệu của MỘT loại khác (vd {@link DataScope#RECONCILIATION} cho màn Đối chiếu Vận tải ↔ Sàng tuyển). */
     @Transactional(readOnly = true)
     public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds, String scopeResource) {
+        return gridSource(fromDate, toDate, shiftIds, deviceIds, DataScope.of(scopeResource));
+    }
+
+    /** Như trên với phạm vi đã dựng sẵn (vd Toàn bộ — Đối chiếu Vận tải ↔ Sàng tuyển, 2026-12-23). */
+    @Transactional(readOnly = true)
+    public List<GridSource> gridSource(LocalDate fromDate, LocalDate toDate, List<Long> shiftIds, List<Long> deviceIds, DataScope scope) {
         DateRangeGuard.requireOrdered(fromDate, toDate);
-        DataScope scope = DataScope.of(scopeResource);
         List<Long> ids = scopedIds(fromDate, toDate, shiftIds, deviceIds, scope, Pageable.unpaged()).getContent();
         if (ids.isEmpty()) return List.of();
         List<GridSource> out = new ArrayList<>();
