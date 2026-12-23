@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import { conveyorService } from "../conveyor/conveyorService";
 import AddPicker from "../conveyor/AddPicker";
 import { ValueFilter } from "../conveyor/DynamicFilterBar";
@@ -192,6 +193,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const width = Math.max(760, 260 + table.columns.length * 84);
   // bảng rộng hơn khung: cho thu nhỏ vừa khung để không phải kéo ngang mới thấy các cột bên phải
   const boxRef = useRef<HTMLDivElement>(null);
+  const paperRef = useRef<HTMLDivElement>(null); // tờ biểu — nút In
   const [boxW, setBoxW] = useState(0);
   const [fit, setFit] = useState(false);
   useEffect(() => {
@@ -255,9 +257,10 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
+        <PrintButton target={paperRef} title={`${spec.title} ${periodLine}`} disabled={rows.isLoading} />
       </div>
       <div ref={boxRef} className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
+        <div ref={paperRef} className="mx-auto border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ width, zoom, fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={unitText} formCode={spec.formCode} title={spec.title} period={periodLine} />
           {spec.preamble && <p className="mb-2 italic">* {spec.preamble}</p>}
           {rows.isLoading || (waitDay && days.isLoading) ? (

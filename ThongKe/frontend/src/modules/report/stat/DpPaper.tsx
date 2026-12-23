@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { DP_SPECS, dpParams, type DpResponse, type DpTable } from "./dpReports";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
@@ -76,6 +77,7 @@ export default function DpPaper({ specId }: { specId: string }) {
     staleTime: 30_000,
     retry: false,
   });
+  const paperRef = useRef<HTMLDivElement>(null); // tờ biểu — nút In
   const tables = useMemo(() => (q.data ? spec.tables(q.data) : []), [q.data, spec]);
   const notes = [...(spec.notes ?? []), ...(q.data?.notes ?? [])];
   const period = (spec.singleDay || from === to ? `Ngày ${vn(from)}` : `Từ ngày ${vn(from)} đến ngày ${vn(to)}`) + (shift ? ` — Ca ${shift}` : "");
@@ -107,9 +109,10 @@ export default function DpPaper({ specId }: { specId: string }) {
         >
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
+        <PrintButton target={paperRef} title={`${spec.title} ${period}`} disabled={!!error || q.isLoading} />
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
+        <div ref={paperRef} className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={DP_UNIT} title={spec.title} period={period} />
           {error ? (
             <div className="py-10 text-center text-red-600">{error}</div>

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Download, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import { downloadPlainWorkbook } from "@/lib/excelBook";
 import { conveyorService } from "../report/conveyor/conveyorService";
 import {
@@ -153,6 +154,7 @@ export default function FuelSettlementPage() {
   });
   // Tháng chưa có dòng gõ tay nào → máy chủ tạo sẵn các dòng mẫu (chỉ tên) để người dùng điền số; mỗi tháng thử một lần, lỗi quyền thì bỏ qua
   const seeded = useRef<Set<string>>(new Set());
+  const paperRef = useRef<HTMLDivElement>(null); // tờ báo cáo — nút In
   useEffect(() => {
     const key = `${year}-${month}`;
     if (!q.data || q.data.manualRows.length > 0 || seeded.current.has(key)) return;
@@ -328,6 +330,7 @@ export default function FuelSettlementPage() {
         <Button variant="outline" size="sm" className="h-8 gap-1.5 ml-auto" onClick={() => void exportExcel()} disabled={!tree.depts.length}>
           <Download className="w-4 h-4" /> Xuất Excel
         </Button>
+        <PrintButton target={paperRef} title={`Quyết toán nhiên liệu tháng ${month}-${year}`} disabled={!tree.depts.length} />
       </div>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-3 text-sm">
@@ -370,7 +373,7 @@ export default function FuelSettlementPage() {
         {q.isFetching && <Loader2 className="w-4 h-4 animate-spin text-gray-400" />}
       </div>
 
-      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-auto max-h-[75vh]">
+      <div ref={paperRef} className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm overflow-auto max-h-[75vh]">
         {/* Đầu báo cáo theo mẫu: quốc hiệu bên phải, tên đơn vị bên trái, tiêu đề ở giữa */}
         <div className="flex justify-between gap-6 px-6 pt-4 text-center text-sm font-serif">
           <div className="leading-snug">

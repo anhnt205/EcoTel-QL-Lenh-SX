@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import api from "@/config/api.config";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { buildDoiSoat, isLocked, totalOf, YELLOW_MAX_PCT, type DayRow, type DetailRow, type Level, type RecIn, type SummaryIn } from "./doiSoat";
@@ -93,6 +94,7 @@ export default function DoiSoatPaper() {
   const [to, setTo] = useState(yesterday);
   const [shift, setShift] = useState("");
   const [onlyDiff, setOnlyDiff] = useState(true);
+  const paperRef = useRef<HTMLDivElement>(null); // tờ biểu — nút In
   const span = daysBetween(from, to);
   const error = !from || !to ? "Chọn ngày." : span < 1 ? "Đến ngày phải sau Từ ngày." : span > MAX_DAYS ? `Tối đa ${MAX_DAYS} ngày mỗi lần xem.` : "";
   const params = { fromDate: from, toDate: to };
@@ -156,9 +158,10 @@ export default function DoiSoatPaper() {
         <Button size="sm" variant="outline" className="ml-auto" disabled={!days.length} onClick={() => void exportDoiSoat(days, shown, period, notes, lockDay)}>
           <Download className="h-4 w-4" /> Tải xuống (Excel)
         </Button>
+        <PrintButton target={paperRef} title={`${TITLE} ${period}`} disabled={!!error || loading} />
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
-        <div className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
+        <div ref={paperRef} className="mx-auto max-w-[1400px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
           <FormHeading unit={UNIT} title={TITLE} period={period} />
           {error ? (
             <div className="py-10 text-center text-red-600">{error}</div>

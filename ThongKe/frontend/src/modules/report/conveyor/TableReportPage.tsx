@@ -3,6 +3,7 @@ import { CopyPlus, Download, FilePlus2, Pencil, Save, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import ConveyorForm from "./ConveyorForm";
 import ListFilter from "./ListFilter";
 import { VERSIONS_KEY, versionLabel } from "./versionLabel";
@@ -241,6 +242,7 @@ export default function TableReportPage<R, S>({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
+  const paperRef = useRef<HTMLDivElement>(null); // tờ báo cáo đang xem — nút In
   const activeId = screen === "view" ? (viewing?.id ?? null) : (editing?.id ?? null);
   useEffect(() => {
     onActiveVersion?.(activeId);
@@ -268,8 +270,9 @@ export default function TableReportPage<R, S>({
           <Button size="sm" variant="outline" onClick={() => void spec.exportExcel(vSheet, vDoc, vy, vm).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
+          <PrintButton target={paperRef} title={versionLabel(name, viewing)} />
         </div>
-        <div className="bg-[#eef2f9] p-3">
+        <div className="bg-[#eef2f9] p-3" ref={paperRef}>
           <spec.Paper doc={vDoc} sheet={vSheet} year={vy} month={vm} loading={false} activeField={null} onFocusField={() => undefined} />
         </div>
       </div>
@@ -315,6 +318,7 @@ export default function TableReportPage<R, S>({
           <Button size="sm" variant="outline" disabled={!ready || (!editing && !rows.isSuccess)} onClick={() => void spec.exportExcel(sheet, doc, year, month).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
+          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready || (!editing && !rows.isSuccess)} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2 text-sm">
@@ -386,7 +390,7 @@ export default function TableReportPage<R, S>({
           className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
           {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extraFirst={spec.extraFirst} extra={spec.extraForm?.(doc, edit, sheet, { year, month })} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
-        <div className="min-w-0 rounded-lg">
+        <div className="min-w-0 rounded-lg" ref={paperRef}>
           <spec.Paper doc={doc} sheet={sheet} year={year} month={month} loading={rows.isLoading} activeField={active} onFocusField={focusField} />
         </div>
       </div>

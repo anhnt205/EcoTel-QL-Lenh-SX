@@ -125,7 +125,7 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   // tờ giấy trắng như báo cáo 1: viền mảnh, bóng đổ, chữ đen; thu nhỏ vừa khung rồi cuộn ngang
   return (
     <div className="min-w-0">
-    <div className="mb-2 flex items-center justify-end gap-1 text-xs" data-testid="sheet-zoom">
+    <div className="mb-2 flex items-center justify-end gap-1 text-xs" data-testid="sheet-zoom" data-no-print>
       <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(-0.1)} title="Thu nhỏ" aria-label="Thu nhỏ"><Minus className="h-4 w-4" /></button>
       <span className="w-12 text-center font-semibold tabular-nums text-slate-700">{Math.round(zoom * 100)}%</span>
       <button type="button" className="flex h-7 w-7 items-center justify-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50" onClick={() => step(0.1)} title="Phóng to" aria-label="Phóng to"><Plus className="h-4 w-4" /></button>

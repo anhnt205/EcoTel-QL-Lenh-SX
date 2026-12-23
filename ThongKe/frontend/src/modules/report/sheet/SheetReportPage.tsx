@@ -3,6 +3,7 @@ import { CopyPlus, Download, Eraser, FilePlus2, Pencil, RotateCcw, Save, X } fro
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import { conveyorService, type SheetDataResult, type VersionDetail } from "../conveyor/conveyorService";
 import SheetForm, { textFields } from "./SheetForm";
 import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
@@ -381,6 +382,7 @@ export default function SheetReportPage({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
+  const paperRef = useRef<HTMLDivElement>(null); // tờ báo cáo đang xem — nút In
   const activeId = screen === "view" ? (viewing?.id ?? null) : (editing?.id ?? null);
   useEffect(() => {
     onActiveVersion?.(activeId);
@@ -430,8 +432,9 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden, vHead, vSign).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
+          <PrintButton target={paperRef} title={versionLabel(name, viewing)} disabled={!vSheet} />
         </div>
-        <div className="bg-[#eef2f9] p-3">{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} sign={vSign} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="bg-[#eef2f9] p-3" ref={paperRef}>{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} sign={vSign} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     );
   }
@@ -479,6 +482,7 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" disabled={!ready} onClick={() => shown && void exportSheet(shown, effective, year, month, name, showHidden, paperHead ? head : undefined, signed ? sign : undefined).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
+          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready || !sheet} />
         </div>
       </div>
       {!fixed && globalFilters /* tờ có nguồn khai sẵn: chỉ xem cấu thành dữ liệu, không lọc chung */}
@@ -574,9 +578,9 @@ export default function SheetReportPage({
             <div className="text-sm text-gray-500">Đang tải…</div>
           )}
         </aside>
-        <div className="min-w-0 rounded-lg">
+        <div className="min-w-0 rounded-lg" ref={paperRef}>
           {!!sheet?.inputCols?.length && !showHidden && (
-            <div className="mb-1 text-xs text-amber-700" data-testid="input-cols-note">
+            <div className="mb-1 text-xs text-amber-700" data-testid="input-cols-note" data-no-print>
               Cột {sheet.inputCols.map(colLetter).join(", ")} (hệ số của Tổng NLĐM) chỉ hiện khi nhập — gõ tay, không có trên bản xem, bản in và Excel.
             </div>
           )}
