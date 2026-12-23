@@ -20,9 +20,9 @@ import {
   Typography,
 } from "@mui/material";
 import { Sync as SyncIcon, DoneAll as DoneAllIcon } from "@mui/icons-material";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import TaiSanSyncService, { BangRaSoat, DongRaSoat, HanhDong, KetQuaApDung } from "../../services/taiSanSyncService";
+import TaiSanSyncService, { BangRaSoat, DongRaSoat, HanhDong, KetNoiService, KetQuaApDung } from "../../services/taiSanSyncService";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../../components/Alert";
 
 const LINE = "#e5e9f0";
@@ -131,6 +131,8 @@ export default function TaiSanSyncSettings() {
         Kéo danh sách xe/máy từ phần mềm Quản lý tài sản, rà soát từng dòng rồi mới cập nhật vào danh mục thiết bị. Thiết bị đã có được ghép theo liên kết Tài sản,
         sau đó theo mã / biển số — không tạo trùng. Dòng mơ hồ chỉ được liệt kê để xử lý tay.
       </Typography>
+
+      <KetNoiTaiSan />
 
       <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap", mb: 2 }}>
         <Button variant="contained" startIcon={keo.isPending ? <CircularProgress size={16} color="inherit" /> : <SyncIcon />} disabled={keo.isPending || apDung.isPending} onClick={() => keo.mutate()}>
@@ -296,6 +298,93 @@ export default function TaiSanSyncSettings() {
         </>
       )}
     </Box>
+  );
+}
+
+
+const NGUON: Record<string, string> = { giaoDien: "nhập ở đây", env: "từ cấu hình máy chủ", chuaCo: "chưa có" };
+
+/** Mục "Kết nối": Tài sản sinh token → admin dán vào đây cùng địa chỉ + mã công ty. Token chỉ gửi đi một chiều, không hiện lại. */
+function KetNoiTaiSan() {
+  const qc = useQueryClient();
+  const kn = useQuery({ queryKey: ["taiSanKetNoi"], queryFn: KetNoiService.lay });
+  const [baseUrl, setBaseUrl] = useState<string | null>(null);
+  const [idCongTy, setIdCongTy] = useState<string | null>(null);
+  const [token, setToken] = useState("");
+  const [ketQuaThu, setKetQuaThu] = useState<{ tong: number; xe: number; may: number } | null>(null);
+  const d = kn.data;
+  const url = baseUrl ?? d?.baseUrl ?? "";
+  const cty = idCongTy ?? d?.idCongTy ?? "";
+  const luu = useMutation({
+    mutationFn: (body: { baseUrl?: string; idCongTy?: string; token?: string; xoaToken?: boolean }) => KetNoiService.luu(body),
+    onSuccess: () => {
+      showSuccessAlert("Đã lưu kết nối");
+      setToken("");
+      setBaseUrl(null);
+      setIdCongTy(null);
+      setKetQuaThu(null);
+      qc.invalidateQueries({ queryKey: ["taiSanKetNoi"] });
+    },
+    onError: (e: any) => showErrorAlert(errorMessage(e)),
+  });
+  const thu = useMutation({
+    mutationFn: () => KetNoiService.thu(),
+    onSuccess: (r) => setKetQuaThu(r),
+    onError: (e: any) => {
+      setKetQuaThu(null);
+      showErrorAlert(errorMessage(e));
+    },
+  });
+  const luuKetNoi = () => luu.mutate({ baseUrl: url, idCongTy: cty, ...(token.trim() ? { token: token.trim() } : {}) });
+  const xoaToken = async () => {
+    const ok = await showConfirmAlert("Xoá token đã lưu? Điều phối sẽ không kéo được dữ liệu từ Tài sản cho tới khi dán token mới.");
+    if (ok.isConfirmed) luu.mutate({ xoaToken: true });
+  };
+  return (
+    <Paper variant="outlined" sx={{ borderColor: LINE, borderRadius: 2, p: 2, mb: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5, flexWrap: "wrap" }}>
+        <Typography variant="subtitle1" fontWeight="bold">
+          Kết nối với Quản lý tài sản
+        </Typography>
+        {d && <Chip size="small" color={d.coToken && d.baseUrl && d.idCongTy ? "success" : "warning"} label={d.coToken && d.baseUrl && d.idCongTy ? "Đã có đủ thông tin kết nối" : "Chưa đủ thông tin kết nối"} />}
+      </Box>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
+        Vào Quản lý tài sản tạo token cho Điều phối, rồi dán vào ô bên dưới. Token được mã hoá khi lưu và không hiển thị lại.
+      </Typography>
+      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <TextField size="small" label="Địa chỉ Quản lý tài sản" placeholder="http://14.225.71.145:6886" value={url} onChange={(e) => setBaseUrl(e.target.value)} sx={{ minWidth: 280, flex: "2 1 280px" }} helperText={d ? `Hiện tại: ${NGUON[d.nguon.baseUrl]}` : " "} />
+        <TextField size="small" label="Mã công ty" placeholder="CT001" value={cty} onChange={(e) => setIdCongTy(e.target.value)} sx={{ minWidth: 120, flex: "0 1 140px" }} helperText={d ? `Hiện tại: ${NGUON[d.nguon.idCongTy]}` : " "} />
+        <TextField
+          size="small"
+          type="password"
+          autoComplete="new-password"
+          label="Token do Tài sản sinh"
+          placeholder={d?.coToken ? "Đã có token — để trống để giữ" : "Dán token vào đây"}
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          sx={{ minWidth: 260, flex: "2 1 260px" }}
+          helperText={d ? `Hiện tại: ${NGUON[d.nguon.token]}` : " "}
+        />
+      </Box>
+      <Box sx={{ display: "flex", gap: 1, mt: 1, flexWrap: "wrap", alignItems: "center" }}>
+        <Button variant="contained" size="small" onClick={luuKetNoi} disabled={luu.isPending || !url.trim() || !cty.trim()}>
+          Lưu kết nối
+        </Button>
+        <Button variant="outlined" size="small" onClick={() => thu.mutate()} disabled={thu.isPending || luu.isPending}>
+          {thu.isPending ? "Đang thử…" : "Kiểm tra kết nối"}
+        </Button>
+        {d?.nguon.token === "giaoDien" && (
+          <Button color="error" size="small" onClick={xoaToken} disabled={luu.isPending}>
+            Xoá token
+          </Button>
+        )}
+        {ketQuaThu && (
+          <Typography variant="body2" color="success.main">
+            Kết nối được: {ketQuaThu.tong} thiết bị (xe {ketQuaThu.xe} · máy {ketQuaThu.may})
+          </Typography>
+        )}
+      </Box>
+    </Paper>
   );
 }
 

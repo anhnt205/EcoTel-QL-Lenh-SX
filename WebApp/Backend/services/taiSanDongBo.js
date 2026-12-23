@@ -10,7 +10,7 @@
 //    chỉ được LIỆT KÊ để người duyệt xử lý tay, không bao giờ tự ghi;
 //  - chỉ ghi phần "gốc" (mã, tên, biển số, loại, đơn vị, công suất, liên kết); KHÔNG đụng trạng thái, toạ độ, file đính kèm.
 //
-// Nguồn dữ liệu: GET {TAISAN_API_BASE_URL}/api/dieu-phoi/thiet-bi?idcongty=  (header X-Service-Key = TAISAN_SERVICE_KEY).
+// Nguồn dữ liệu: GET {địa chỉ}/api/dieu-phoi/thiet-bi?idcongty=  (header X-Service-Key = token do Tài sản sinh; kết nối nhập ở giao diện — services/taiSanKetNoi.js).
 
 const axios = require("axios");
 const { lapKeHoachLienKet, chuan } = require("./qltsLienKet");
@@ -28,16 +28,14 @@ function docCongSuat(v) {
 }
 
 async function keoDanhSachTaiSan() {
-  const baseUrl = process.env.TAISAN_API_BASE_URL;
-  const serviceKey = process.env.TAISAN_SERVICE_KEY;
-  const idCongTy = process.env.TAISAN_ID_CONG_TY;
+  const { baseUrl, idCongTy, token: serviceKey } = await require("./taiSanKetNoi").layCauHinh();
   const thieu = [
-    ["TAISAN_API_BASE_URL", baseUrl],
-    ["TAISAN_SERVICE_KEY", serviceKey],
-    ["TAISAN_ID_CONG_TY", idCongTy],
+    ["địa chỉ Tài sản", baseUrl],
+    ["token", serviceKey],
+    ["mã công ty", idCongTy],
   ].filter(([, v]) => !v).map(([k]) => k);
   if (thieu.length) {
-    const e = new Error(`Chưa cấu hình kết nối Quản lý tài sản: thiếu ${thieu.join(", ")}`);
+    const e = new Error(`Chưa có kết nối Quản lý tài sản: thiếu ${thieu.join(", ")} (nhập ở mục "Kết nối" phía trên)`);
     e.status = 503;
     throw e;
   }
@@ -51,7 +49,7 @@ async function keoDanhSachTaiSan() {
   } catch (err) {
     const e = new Error(
       err.response
-        ? `Quản lý tài sản từ chối (HTTP ${err.response.status}) — kiểm tra khoá dịch vụ / mã công ty`
+        ? `Quản lý tài sản từ chối (HTTP ${err.response.status}) — kiểm tra token / mã công ty`
         : `Không gọi được Quản lý tài sản (${err.code || err.message})`,
     );
     e.status = 502;
@@ -343,4 +341,4 @@ async function apDung(ids, nguoiDung) {
   return ketQua;
 }
 
-module.exports = { xayKeHoach, xemTruoc, apDung, docCongSuat };
+module.exports = { xayKeHoach, xemTruoc, apDung, docCongSuat, keoDanhSachTaiSan };

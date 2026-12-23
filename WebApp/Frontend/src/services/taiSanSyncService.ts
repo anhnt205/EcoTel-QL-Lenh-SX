@@ -70,3 +70,19 @@ const TaiSanSyncService = {
 };
 
 export default TaiSanSyncService;
+
+// ── Kết nối tới Quản lý tài sản (token do Tài sản sinh, admin Điều phối dán vào; token không bao giờ được trả về)
+export interface KetNoi {
+  baseUrl: string;
+  idCongTy: string;
+  coToken: boolean;
+  nguon: { baseUrl: string; idCongTy: string; token: string }; // giaoDien | env | chuaCo
+  capNhatLuc: string | null;
+}
+export const KetNoiService = {
+  lay: async (): Promise<KetNoi> => (await api.get("/devices/taisan-dong-bo/ket-noi")).data.data,
+  luu: async (body: { baseUrl?: string; idCongTy?: string; token?: string; xoaToken?: boolean }): Promise<KetNoi> =>
+    (await api.put("/devices/taisan-dong-bo/ket-noi", body)).data.data,
+  thu: async (): Promise<{ tong: number; xe: number; may: number }> =>
+    (await api.post("/devices/taisan-dong-bo/ket-noi/thu", {}, { timeout: 60000 })).data.data,
+};

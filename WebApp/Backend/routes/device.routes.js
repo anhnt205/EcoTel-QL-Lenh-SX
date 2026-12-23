@@ -1076,6 +1076,40 @@ router.get("/taisan-dong-bo/xem-truoc", verifyToken, restrictTo(ROLE.ADMIN), asy
   }
 });
 
+// Kết nối tới Quản lý tài sản: Tài sản sinh token, admin Điều phối dán vào đây (token mã hoá trong CSDL, không bao giờ trả ra) — services/taiSanKetNoi.js.
+router.get("/taisan-dong-bo/ket-noi", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    res.status(200).json({ status: "success", data: await require("../services/taiSanKetNoi").trangThai() });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: "error", message: err.message });
+  }
+});
+
+router.put("/taisan-dong-bo/ket-noi", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const { baseUrl, idCongTy, token, xoaToken } = req.body || {};
+    const data = await require("../services/taiSanKetNoi").luu({ baseUrl, idCongTy, token, xoaToken }, req.user?._id || req.user?.id);
+    // Không ghi giá trị token vào log
+    req.logger.info(`🔌 ${req.user?.username} lưu kết nối Quản lý tài sản (địa chỉ ${data.baseUrl || "—"}, mã công ty ${data.idCongTy || "—"}, token ${data.coToken ? "có" : "chưa"})`);
+    res.status(200).json({ status: "success", data });
+  } catch (err) {
+    req.logger.error("❌ Lỗi lưu kết nối Quản lý tài sản", err);
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không lưu được kết nối" });
+  }
+});
+
+// Thử kết nối: gọi Tài sản lấy danh sách, chỉ báo số lượng (không ghi gì)
+router.post("/taisan-dong-bo/ket-noi/thu", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
+  try {
+    const ds = await require("../services/taiSanDongBo").keoDanhSachTaiSan();
+    const dem = (v) => ds.filter((t) => String(t.nhomDieuPhoi || "").toUpperCase() === v).length;
+    res.status(200).json({ status: "success", data: { tong: ds.length, xe: dem("XE"), may: dem("MAY") } });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: "error", message: err.message || "Không kết nối được" });
+  }
+});
+
 router.post("/taisan-dong-bo/ap-dung", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
   try {
     const ids = req.body && req.body.ids;
