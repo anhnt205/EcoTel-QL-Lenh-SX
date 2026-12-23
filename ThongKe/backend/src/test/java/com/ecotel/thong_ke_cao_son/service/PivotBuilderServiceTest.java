@@ -31,6 +31,8 @@ class PivotBuilderServiceTest {
         assertTrue(sql.contains("SUM(pr.total_m3) AS m1"));
         assertTrue(sql.contains("COALESCE(ct.name, '') IN (:f0)"));
         assertTrue(sql.contains("GROUP BY 1, 2"));
+        // 2026-12-23: sắp theo số tự nhiên từng trường (Ngày 1, 2, …, 10 — không phải 1, 10, 11, …, 2)
+        assertTrue(sql.contains("ORDER BY " + PivotBuilderService.naturalOrder("q.k0") + ", " + PivotBuilderService.naturalOrder("q.k1")));
         assertTrue(sql.contains("DISTINCT ON (transport_trip_id)"));
         assertTrue(sql.contains("t.status <> 'DRAFT'"));
         assertTrue(sql.endsWith("LIMIT " + (PivotBuilderService.MAX_LINES + 1)));
@@ -41,7 +43,8 @@ class PivotBuilderServiceTest {
         Map<PivotBuilderService.Dim, Integer> filters = new LinkedHashMap<>();
         filters.put(dim("excavator"), 0);
         String sql = PivotBuilderService.buildValuesSql(dim("cargoType"), filters);
-        assertTrue(sql.startsWith("SELECT DISTINCT COALESCE(ct.name, '') AS v"));
+        assertTrue(sql.contains("SELECT DISTINCT COALESCE(ct.name, '') AS v"));
+        assertTrue(sql.contains("ORDER BY " + PivotBuilderService.naturalOrder("q.v")));
         assertTrue(sql.contains("COALESCE(ex.code, '') IN (:f0)"));
         assertFalse(PivotBuilderService.buildValuesSql(dim("cargoType"), Map.of()).contains(" IN (:f"));
     }

@@ -214,13 +214,24 @@ public class PivotBuilderService {
             filterIdx.forEach((d, i) -> w.add(d.sql() + " IN (:f" + i + ")"));
             sql.append(String.join(" AND ", w)).append('\n');
         }
-        if (!rows.isEmpty()) {
-            List<String> pos = new ArrayList<>();
-            for (int i = 1; i <= rows.size(); i++) pos.add(String.valueOf(i));
-            sql.append("GROUP BY ").append(String.join(", ", pos)).append("\nORDER BY ").append(String.join(", ", pos)).append('\n');
+        if (rows.isEmpty()) return sql.append("LIMIT ").append(MAX_LINES + 1).toString();
+        List<String> pos = new ArrayList<>();
+        List<String> order = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            pos.add(String.valueOf(i + 1));
+            order.add(naturalOrder("q.k" + i));
         }
-        sql.append("LIMIT ").append(MAX_LINES + 1);
-        return sql.toString();
+        sql.append("GROUP BY ").append(String.join(", ", pos)).append('\n');
+        return "SELECT * FROM (\n" + sql + ") q\nORDER BY " + String.join(", ", order) + "\nLIMIT " + (MAX_LINES + 1);
+    }
+
+    /**
+     * Sắp theo số tự nhiên (2026-12-23, chủ dự án: "chỉnh theo STT ngày lần lượt"): các trường đều là CHỮ nên trước đây Ngày ra
+     * 1, 10, 11, …, 19, 2, 20 và MS10 đứng trước MS3. Nay sắp theo phần chữ đầu, rồi phần SỐ đầu tiên theo giá trị, rồi cả chuỗi:
+     * 1 &lt; 2 &lt; … &lt; 10; MS3 &lt; MS10; "Sàng 3.CS" &lt; "Sàng 10.CS".
+     */
+    static String naturalOrder(String col) {
+        return "substring(" + col + " from '^[^0-9]*'), substring(" + col + " from '[0-9]+')::numeric NULLS FIRST, " + col;
     }
 
     @Transactional(readOnly = true)
@@ -264,7 +275,7 @@ public class PivotBuilderService {
             filterIdx.forEach((d, i) -> w.add(d.sql() + " IN (:f" + i + ")"));
             sql.append("WHERE ").append(String.join(" AND ", w)).append('\n');
         }
-        return sql.append("ORDER BY 1\nLIMIT 3000").toString();
+        return "SELECT q.v FROM (\n" + sql + ") q\nORDER BY " + naturalOrder("q.v") + "\nLIMIT 3000";
     }
 
     /**
