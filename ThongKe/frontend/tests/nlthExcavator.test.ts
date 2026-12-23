@@ -12,12 +12,7 @@ describe("NLTH máy xúc = NL sử dụng của báo cáo máy xúc (Thống kê
     expect(nlth("NTNL-CTR-KT2")).toHaveLength(0); // trước 2026-12-23 đặt nhầm vào cột H (Dầu nhờn VH)
   });
 
-  it("Tổng hợp + DNMM: cột I (9) theo máy xúc và theo nhóm; dòng 35 để công thức mẫu; id không trùng", () => {
-    const c = defaultSourcesFor("NTNL-TONG-HOP-DNMM");
-    const fuel = c.items.filter((s) => s.col === 9);
-    expect(fuel.find((s) => s.row === 21)).toMatchObject({ measure: "fuelExcavator", filters: { excavators: ["P9", "P9."] } });
-    expect(fuel.some((s) => s.row === 35)).toBe(false);
-    expect(fuel.find((s) => s.row === 18)?.formula).toBe("SUM(I19:I22)");
-    expect(new Set(c.items.map((s) => s.id)).size).toBe(c.items.length);
+  it("Tổng hợp + DNMM (từ 2026-12-23): không còn nguồn cố định theo hàng — số lấy từ bản đã lưu của các biểu đơn vị (tongHop.ts)", () => {
+    expect(defaultSourcesFor("NTNL-TONG-HOP-DNMM").items).toHaveLength(0);
   });
 });

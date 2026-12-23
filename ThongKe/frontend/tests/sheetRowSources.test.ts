@@ -46,15 +46,3 @@ describe("Ctr KT2 (máy xúc điện CTKT2)", () => {
     expect(u9[0].filters).toMatchObject({ excavatorUnits: ["CTKT2"], excavators: ["U9", "U9."] });
   });
 });
-
-describe("TỔNG HỢP + DNMM: cột Sản lượng từng máy và nhóm", () => {
-  it("máy xúc và dòng nhóm cùng nhận TĐ.m3 cả tháng ở cột D; dòng 18 có công thức sẵn nên không điền", () => {
-    const cfg = { items: defaultSourcesFor("NTNL-TONG-HOP-DNMM").items.filter((s) => s.col === 4) }; // cột I (NLTH) kiểm ở nlthExcavator.test.ts
-    expect(cfg.items.every((s) => s.col === 4 && s.measure === "surveyM3" && s.row != null)).toBe(true);
-    const rows = cfg.items.map((s) => s.row);
-    expect(new Set(rows).size).toBe(rows.length); // mỗi hàng đúng một nguồn
-    expect(rows).not.toContain(18);
-    expect(cfg.items.find((s) => s.row === 22)?.filters.excavators).toEqual(["P10", "P10."]);
-    expect(cfg.items.find((s) => s.row === 47)?.filters).toMatchObject({ excavatorUnits: ["CTKT3"], excavators: [] });
-  });
-});

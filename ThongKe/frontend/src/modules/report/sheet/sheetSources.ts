@@ -318,42 +318,6 @@ const KT2_MACHINES: [number, string][] = [[13, "E12"], [15, "U2"], [16, "U4"], [
 const ntnlKt2 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt2", "CTKT2", { total: 3 }, KT2_MACHINES, []) });
 
 /**
- * TỔNG HỢP + DNMM: cột Sản lượng (D, m3qđ) từng máy xúc = toàn bộ TĐ.m3 (đất + than) cả tháng, giống cột TỔNG SL của Ctr KT-1 / KT2 / KT3;
- * dòng nhóm (loại máy / công trường) cộng theo danh sách máy hoặc theo đơn vị quản lý máy. Giờ, nhiên liệu, dầu mỡ nhập tay.
- */
-const TONG_HOP_MACHINES: [number, string, string][] = [
-  [21, "CTKT1", "P9"], [22, "CTKT1", "P10"], [24, "CTKT1", "P14"], [25, "CTKT1", "P17"], [26, "CTKT1", "P18"], [27, "CTKT1", "P27"], [28, "CTKT1", "P29"],
-  [29, "CTKT1", "P30"], [32, "CTKT1", "HT6"], [33, "CTKT1", "HT7"],
-  [38, "CTKT2", "E12"], [40, "CTKT2", "U2"], [41, "CTKT2", "U4"], [42, "CTKT2", "U5"], [44, "CTKT2", "U7"], [45, "CTKT2", "U8"], [46, "CTKT2", "U9"],
-  [49, "CTKT3", "P11"], [50, "CTKT3", "P15"], [51, "CTKT3", "P16"], [52, "CTKT3", "P19"], [53, "CTKT3", "P20"], [54, "CTKT3", "P21"], [56, "CTKT3", "P23"],
-  [57, "CTKT3", "P24"], [58, "CTKT3", "P25"], [59, "CTKT3", "P26"], [61, "CTKT3", "P12"], [62, "CTKT3", "P28"], [65, "CTKT3", "HT4"],
-];
-/** [hàng, đơn vị, danh sách máy] — máy trống = cả đơn vị. Dòng 18 (PC1250 CTKT1) có công thức SUM sẵn nên không điền. */
-const TONG_HOP_GROUPS: [number, string, string[]][] = [
-  [17, "CTKT1", []], [23, "CTKT1", ["P14", "P17", "P18", "P27", "P29", "P30"]], [30, "CTKT1", ["HT5", "HT6", "HT7"]],
-  [35, "CTKT2", []], [36, "CTKT2", ["E12"]], [39, "CTKT2", ["U2", "U4", "U5", "U6", "U7", "U8"]],
-  [47, "CTKT3", []], [48, "CTKT3", ["P11", "P15", "P16", "P19", "P20", "P21", "P23", "P24", "P25", "P26"]], [60, "CTKT3", ["P12", "P28"]], [64, "CTKT3", ["HT4"]],
-];
-const ntnlTongHop = (): SourcesConfig => {
-  const mk = (row: number, unit: string, codes: string[], tag = "sl", col = 4, measure: Measure = "surveyM3"): SheetSource => ({
-    id: `th-${row}-${tag}`, col, row, measure,
-    filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: codes.flatMap((c) => [c, `${c}.`]) },
-  });
-  // cột I "Thực hiện (Lít)" = NL sử dụng của máy xúc (báo cáo máy xúc, Thống kê sản lượng); cột J, AH (lít/1000 đơn vị SP) là công thức sẵn của mẫu
-  const fuel = (row: number, unit: string, codes: string[]) => mk(row, unit, codes, "nlth", 9, "fuelExcavator");
-  // dòng 35 (CTKT2 — tổng) và 18 (PC1250 CTKT1) là công thức cộng các dòng con trong mẫu — dòng 18 mẫu để trống nên cộng ở đây
-  const sum18: SheetSource = { id: "th-18-nlth", col: 9, row: 18, measure: "trips", filters: { ...NO_FILTERS }, formula: "SUM(I19:I22)" };
-  return {
-    dayCol: 1,
-    global: NO_GLOBAL,
-    items: [
-      ...TONG_HOP_MACHINES.map(([row, unit, code]) => mk(row, unit, [code])), ...TONG_HOP_GROUPS.map(([row, unit, codes]) => mk(row, unit, codes)),
-      ...TONG_HOP_MACHINES.map(([row, unit, code]) => fuel(row, unit, [code])), ...TONG_HOP_GROUPS.filter(([row]) => row !== 35).map(([row, unit, codes]) => fuel(row, unit, codes)), sum18,
-    ],
-  };
-};
-
-/**
  * Biểu QTNL-VTn (quyết toán nhiên liệu từng xe của PXVT n — mẫu "CÁC BÁO CÁO NLTH + Ngthu Vận tải"): mỗi hàng một xe (cột B = tên xe), số CẢ THÁNG:
  * Số nghiệm thu (cột E–K) = SỐ TRẮC ĐỊA (TĐ.m3 / TĐ.tấn / TĐ.Tkm) của xe, đất và than riêng; Số thống kê (L–R) = số chưa qua trắc địa;
  * TỔNG (S–Y) = số nghiệm thu; Ca xe (Z) = số phiếu vận tải; NLĐM hiện hành (AC, AD, AG, AJ) = NLĐM hiện hành của hệ thống;
@@ -467,7 +431,7 @@ export const DEFAULT_SOURCES: Record<string, () => SourcesConfig> = {
   "NTNL-CTR-KT1": ntnlKt1,
   "NTNL-CT-KT3": ntnlKt3,
   "NTNL-CTR-KT2": ntnlKt2,
-  "NTNL-TONG-HOP-DNMM": ntnlTongHop,
+  // NTNL-TONG-HOP-DNMM từ 2026-12-23 lấy số từ bản đã lưu của các biểu đơn vị — xem tongHop.ts, không còn nguồn cố định ở đây
   // 2026-12-23 dựng lại theo mẫu chủ dự án gửi — xem vcnbModel.ts (mỗi PXVT một khối giống nhau, cột cố định, chỉ xem ô lọc)
   "KSX-VAN-CHUYEN-NOI-BO": () => ({ dayCol: 1, global: NO_GLOBAL, items: vcnbSources() }),
   // PA (KSX-P-A) từ 2026-12-23 tự sinh cột theo đơn vị × máy xúc có số trong tháng — xem paDynamic.ts, không còn nguồn cố định ở đây
