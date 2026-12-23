@@ -90,7 +90,7 @@ export default function TaiSanSyncSettings() {
     return bang.dong.filter(
       (r) =>
         (loc === "tatCa" || r.hanhDong === loc) &&
-        (!k || [r.ma, r.bienSo, r.ten, r.donVi, r.loai, r.thietBi?.code, r.thietBi?.name].some((v) => (v || "").toLowerCase().includes(k))),
+        (!k || [r.ma, r.kieu, r.ten, r.donVi, r.loai, r.thietBi?.code, r.thietBi?.name].some((v) => (v || "").toLowerCase().includes(k))),
     );
   }, [bang, loc, q]);
   const trang = dsLoc.slice(page * limit, page * limit + limit);
@@ -174,7 +174,7 @@ export default function TaiSanSyncSettings() {
             <Stat label="Không đổi" value={t.khongDoi} />
             <Stat label="Cần xử lý tay" value={t.canXem} color="#ed6c02" hint="Trùng / xung đột liên kết" />
             <Stat label="Chỉ có ở Điều phối" value={t.chiCoOLocal} hint={`Trên tổng ${t.tongThietBiDieuPhoi.toLocaleString("vi-VN")} thiết bị`} />
-            <Stat label="Mất liên kết" value={t.matLienKet} hint="Tài sản đã gắn nhưng không còn trong danh sách" />
+            <Stat label="Mất liên kết" value={t.matLienKet} hint="Đã gắn Tài sản nhưng không còn trong danh sách xe/máy (nhóm chưa gắn cờ hoặc đã xóa)" />
           </Box>
 
           <Paper variant="outlined" sx={{ borderColor: LINE, borderRadius: 2, mb: 2 }}>
@@ -209,7 +209,7 @@ export default function TaiSanSyncSettings() {
                       <Checkbox size="small" checked={tatCaDaChon} indeterminate={!tatCaDaChon && ghiDuocTrongLoc.some((r) => chon.has(r.idTaiSan))} onChange={chonTatCaTrongLoc} disabled={bang.khoaGhi || ghiDuocTrongLoc.length === 0} />
                     </TableCell>
                     <TableCell>Kết quả rà soát</TableCell>
-                    <TableCell>Mã / Biển số (Tài sản)</TableCell>
+                    <TableCell>Số thẻ / biển số · Kiểu (Tài sản)</TableCell>
                     <TableCell>Tên</TableCell>
                     <TableCell>Loại · Xe/Máy</TableCell>
                     <TableCell>Đơn vị</TableCell>
@@ -233,7 +233,7 @@ export default function TaiSanSyncSettings() {
                       <TableCell>
                         <b>{r.ma || "—"}</b>
                         <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
-                          {r.bienSo || "(không biển số)"}
+                          {r.kieu || "(không kiểu)"}
                         </Typography>
                       </TableCell>
                       <TableCell>{r.ten || "—"}</TableCell>
@@ -292,7 +292,7 @@ export default function TaiSanSyncSettings() {
           </Paper>
 
           <ThietBiRieng tieuDe="Thiết bị chỉ có ở Điều phối (không khớp tài sản nào — giữ nguyên)" ds={bang.chiCoOLocal} tong={t.chiCoOLocal} />
-          <ThietBiRieng tieuDe="Thiết bị mất liên kết (đã gắn Tài sản nhưng tài sản không còn trong danh sách xe/máy)" ds={bang.matLienKet} tong={t.matLienKet} />
+          <ThietBiRieng tieuDe="Thiết bị mất liên kết (đã gắn Tài sản nhưng tài sản không còn trong danh sách xe/máy — có thể do nhóm chưa gắn cờ, chưa chắc là đã xóa)" ds={bang.matLienKet} tong={t.matLienKet} />
         </>
       )}
     </Box>

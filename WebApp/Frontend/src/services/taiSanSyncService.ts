@@ -18,7 +18,7 @@ export interface ThietBiTom {
 export interface DongRaSoat {
   idTaiSan: string;
   ma: string;
-  bienSo: string;
+  kieu: string;
   ten: string;
   nhom: string;
   loai: string;

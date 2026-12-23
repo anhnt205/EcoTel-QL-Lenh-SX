@@ -88,8 +88,11 @@ function xayKeHoach(taiSan, thietBi, loai = [], donVi = []) {
     .filter((t) => t && t.id !== undefined && t.id !== null && chuoi(t.id))
     .map((t) => ({
       id: chuoi(t.id),
+      // Trên dữ liệu thật: soThe = biển số / số xe / số hiệu máy (KHÔNG duy nhất); "bienSo" của API thực chất là KIỂU MÁY (vd "CAT 777D").
+      // Khoá ghép chắc chắn duy nhất là id; tên tài sản (tenTaiSan) cũng không trùng nhau ở lần đo 23/12/2026.
       ma: chuoi(t.soThe),
-      bienSo: chuoi(t.bienSo),
+      kieu: chuoi(t.bienSo),
+      donViMa: chuoi(t.idDonViHienThoi),
       ten: chuoi(t.tenTaiSan),
       nhom: chuoi(t.tenNhom),
       loai: chuoi(t.tenLoaiTaiSan),
@@ -115,29 +118,51 @@ function xayKeHoach(taiSan, thietBi, loai = [], donVi = []) {
 
   // Bước 2: tài sản còn lại ghép theo mã / biển số với các thiết bị chưa bị giành (qltsLienKet — cùng luật với /api/qlts/lien-ket)
   const conLai = dsTaiSan.filter((t) => !ghepChac.has(t.id));
+  // soThe vừa là mã vừa là biển số bên Điều phối (mã máy / biển số xe): đưa vào cả hai, luật ghép của qltsLienKet lo phần còn lại
+  const conTrong = thietBi.filter((d) => !daDung.has(String(d._id)));
   const kh = lapKeHoachLienKet(
-    conLai.map((t) => ({ id: t.id, ma: t.ma, bienSo: t.bienSo })),
-    thietBi.filter((d) => !daDung.has(String(d._id))),
+    conLai.map((t) => ({ id: t.id, ma: t.ma, bienSo: t.ma })),
+    conTrong,
   );
   const ganDuoc = new Map(kh.ganDuoc.map((x) => [x.idTaiSan, x.thietBi]));
   const xungDot = new Map(kh.xungDot.map((x) => [x.idTaiSan, x]));
   const nhieu = new Map(kh.nhieuThietBi.map((x) => [x.idTaiSan, x]));
   const trungDich = new Set(kh.trungDich.map((x) => x.idTaiSan));
+  // Không thấy theo soThe: thử theo TÊN, chỉ nhận khi đúng 1 thiết bị chưa gắn, chưa bị tài sản khác giành, tên trùng khít
+  const daGiu = new Set([...ganDuoc.values()].map(String));
+  const theoTen = new Map();
+  for (const d of conTrong) {
+    if (d.externalTaiSanId || daGiu.has(String(d._id)) || !chuan(d.name)) continue;
+    const k = chuan(d.name);
+    theoTen.set(k, [...(theoTen.get(k) || []), d]);
+  }
+  const khongThayIds = new Set(kh.khongThay.map((x) => x.idTaiSan));
+  const nhanTheoTen = new Map(); // thiết bị -> các tài sản cùng nhắm tới
+  for (const t of conLai) {
+    if (!khongThayIds.has(t.id) || !chuan(t.ten)) continue;
+    const ds = theoTen.get(chuan(t.ten)) || [];
+    if (ds.length === 1) nhanTheoTen.set(String(ds[0]._id), [...(nhanTheoTen.get(String(ds[0]._id)) || []), t.id]);
+  }
+  for (const [dId, tsIds] of nhanTheoTen) {
+    if (tsIds.length === 1) ganDuoc.set(tsIds[0], dId); // hai tài sản cùng tên cùng nhắm một thiết bị → để nguyên "mới"/xử lý tay, không đoán
+  }
+  const theoTenIds = new Set([...nhanTheoTen.values()].filter((a) => a.length === 1).flat());
 
   const dong = [];
   for (const t of dsTaiSan) {
-    const loaiDP = loaiTheoTen.get(chuan(t.loai)) || loaiTheoTen.get(chuan(t.nhom)) || null;
-    const donViDP = t.donVi ? donViTheoTen.get(chuan(t.donVi)) || null : null;
+    const loaiDP = loaiTheoTen.get(chuan(t.nhom)) || loaiTheoTen.get(chuan(t.loai)) || null;
+    const donViDP = (t.donViMa && donViTheoTen.get(chuan(t.donViMa))) || (t.donVi ? donViTheoTen.get(chuan(t.donVi)) : null) || null;
     const canhBao = [];
-    if (t.donVi && !donViDP) canhBao.push(`Đơn vị "${t.donVi}" chưa có trong danh mục đơn vị của Điều phối`);
+    if ((t.donVi || t.donViMa) && !donViDP) canhBao.push(`Đơn vị "${t.donVi || t.donViMa}" chưa có trong danh mục đơn vị của Điều phối`);
     if (!loaiDP) canhBao.push(`Loại "${t.loai || t.nhom || "(trống)"}" chưa khớp loại thiết bị nào của Điều phối`);
     if (!t.dangSuDung) canhBao.push("Tài sản đang dừng hoạt động bên Quản lý tài sản");
-    if (!t.ma && !t.bienSo) canhBao.push("Tài sản không có số thẻ lẫn biển số");
+    if (!t.ma) canhBao.push("Tài sản không có số thẻ (biển số / số hiệu) — chỉ ghép được theo tên");
+    if (theoTenIds.has(t.id)) canhBao.push("Ghép với thiết bị cũ theo TÊN (mã / biển số không khớp) — kiểm tra kỹ trước khi tick");
 
     const dongChung = {
       idTaiSan: t.id,
       ma: t.ma,
-      bienSo: t.bienSo,
+      kieu: t.kieu,
       ten: t.ten,
       nhom: t.nhom,
       loai: t.loai,
@@ -170,7 +195,7 @@ function xayKeHoach(taiSan, thietBi, loai = [], donVi = []) {
     }
 
     if (!dich) {
-      dong.push({ ...dongChung, hanhDong: "moi", lyDo: "Chưa có thiết bị tương ứng — sẽ thêm mới", macDinhChon: t.dangSuDung && (!!t.ma || !!t.bienSo), loaiDich: loaiDP && String(loaiDP._id), donViDich: donViDP && String(donViDP._id) });
+      dong.push({ ...dongChung, hanhDong: "moi", lyDo: "Chưa có thiết bị tương ứng — sẽ thêm mới", macDinhChon: t.dangSuDung && !!t.ma, loaiDich: loaiDP && String(loaiDP._id), donViDich: donViDP && String(donViDP._id) });
       continue;
     }
 
@@ -180,8 +205,12 @@ function xayKeHoach(taiSan, thietBi, loai = [], donVi = []) {
       if (chuoi(cu) !== chuoi(moi)) khac.push({ truong, nhan, cu: chuoi(cu), moi: chuoi(moi) });
     };
     if (t.ten) so("Tên", "name", dich.name, t.ten);
-    if (t.ma) so("Mã", "code", dich.code, t.ma);
-    if (t.bienSo) so("Biển số", "vehicleNumber", dich.vehicleNumber, t.bienSo);
+    // soThe (biển số / số hiệu) chỉ đề xuất đổi khi thiết bị đã gắn ĐÚNG tài sản này mà cả mã lẫn biển số đều không còn khớp
+    // (xe → biển số, máy → mã). Thiết bị ghép theo mã/biển số/tên thì soThe đã khớp hoặc đã được cảnh báo — không ghi đè.
+    if (t.ma && ghepChac.has(t.id) && chuan(dich.code) !== chuan(t.ma) && chuan(dich.vehicleNumber) !== chuan(t.ma)) {
+      if (t.xeMay === "XE") so("Biển số", "vehicleNumber", dich.vehicleNumber, t.ma);
+      else so("Mã", "code", dich.code, t.ma);
+    }
     if (t.congSuat !== undefined && Number(dich.power) !== t.congSuat) khac.push({ truong: "power", nhan: "Công suất", cu: chuoi(dich.power), moi: String(t.congSuat) });
     if (loaiDP && String(dich.category || "") !== String(loaiDP._id)) {
       khac.push({ truong: "category", nhan: "Loại", cu: (loaiTheoId.get(String(dich.category || "")) || {}).name || "", moi: loaiDP.name });
@@ -278,9 +307,9 @@ async function apDung(ids, nguoiDung) {
     if (r.hanhDong !== "moi" && r.hanhDong !== "capNhat") { ketQua.boQua++; continue; }
     try {
       if (r.hanhDong === "moi") {
-        const ma = r.ma || r.bienSo || r.idTaiSan;
+        const ma = r.ma || r.idTaiSan;
         const doc = { code: ma, name: r.ten || ma, externalTaiSanId: r.idTaiSan };
-        if (r.bienSo) doc.vehicleNumber = r.bienSo;
+        if (r.xeMay === "XE" && r.ma) doc.vehicleNumber = r.ma; // xe: soThe là biển số / số xe
         if (r.loaiDich) doc.category = r.loaiDich;
         if (r.donViDich) doc.department = r.donViDich;
         const ts = taiSan.find((t) => chuoi(t.id) === r.idTaiSan);

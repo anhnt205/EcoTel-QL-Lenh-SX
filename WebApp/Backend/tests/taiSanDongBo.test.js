@@ -92,3 +92,48 @@ describe('docCongSuat', () => {
     expect(docCongSuat(null)).toBeUndefined();
   });
 });
+
+describe('xayKeHoach: đặc điểm dữ liệu thật của Tài sản (đo 23/12/2026)', () => {
+  test('bienSo của API là KIỂU MÁY: không dùng để ghép, không đổi vehicleNumber', () => {
+    // thiết bị Điều phối có biển số "CAT 777D" không được ghép nhầm với tài sản có kiểu máy "CAT 777D"
+    const tb = [{ _id: 'd1', code: 'KHAC-1', name: 'Xe khác', vehicleNumber: 'CAT 777D' }];
+    const r = dong(xayKeHoach([ts({ soThe: '912', bienSo: 'CAT 777D', tenTaiSan: 'Xe tải 912', nhomDieuPhoi: 'XE' })], tb, loai, donVi), 'T1');
+    expect(r.hanhDong).toBe('moi');
+    expect(r.kieu).toBe('CAT 777D');
+  });
+
+  test('soThe trùng nhiều thiết bị → cần xử lý tay, không đoán', () => {
+    const tb = [{ _id: 'd1', code: '912', name: 'a' }, { _id: 'd2', code: '912', name: 'b' }];
+    expect(dong(xayKeHoach([ts({ soThe: '912' })], tb, loai, donVi), 'T1').hanhDong).toBe('canXem');
+  });
+
+  test('không thấy theo soThe nhưng trùng TÊN với đúng 1 thiết bị chưa gắn → ghép, kèm cảnh báo', () => {
+    const tb = [{ _id: 'd1', code: 'LA', name: 'Máy xúc A', category: 'L1', department: 'D1' }];
+    const r = dong(xayKeHoach([ts({ soThe: 'M99' })], tb, loai, donVi), 'T1');
+    expect(r.hanhDong).toBe('capNhat');
+    expect(r.thietBi.id).toBe('d1');
+    expect(r.canhBao.some((c) => c.includes('TÊN'))).toBe(true);
+    expect(r.khacBiet.map((k) => k.truong)).toEqual(['externalTaiSanId']); // không ghi đè mã khi ghép theo tên
+  });
+
+  test('hai tài sản cùng tên cùng nhắm một thiết bị → không ghép theo tên', () => {
+    const tb = [{ _id: 'd1', code: 'LA', name: 'Máy xúc A' }];
+    const kh = xayKeHoach([ts({ id: 'T1', soThe: 'M98' }), ts({ id: 'T2', soThe: 'M99' })], tb, loai, donVi);
+    expect(dong(kh, 'T1').hanhDong).toBe('moi');
+    expect(dong(kh, 'T2').hanhDong).toBe('moi');
+  });
+
+  test('đơn vị ghép theo mã phòng ban (idDonViHienThoi) trước, tên sau', () => {
+    const r = dong(xayKeHoach([ts({ idDonViHienThoi: 'KT1', tenDonViHienThoi: 'Tên khác hẳn' })], [], loai, donVi), 'T1');
+    expect(r.donViDich).toBe('D1');
+  });
+
+  test('xe đã gắn tài sản mà biển số không còn khớp → đề xuất đổi biển số; máy → đổi mã', () => {
+    const tbXe = [{ _id: 'd1', code: 'X', name: 'Xe', vehicleNumber: '111', externalTaiSanId: 'T1', category: 'L2', department: 'D1' }];
+    const xe = dong(xayKeHoach([ts({ soThe: '912', tenTaiSan: 'Xe', tenNhom: 'Vận tải', tenLoaiTaiSan: 'Vận tải', nhomDieuPhoi: 'XE' })], tbXe, loai, donVi), 'T1');
+    expect(xe.khacBiet.map((k) => k.truong)).toEqual(['vehicleNumber']);
+    const tbMay = [{ _id: 'd2', code: 'CU', name: 'Máy xúc A', externalTaiSanId: 'T1', category: 'L1', department: 'D1' }];
+    const may = dong(xayKeHoach([ts({ soThe: 'M01' })], tbMay, loai, donVi), 'T1');
+    expect(may.khacBiet.map((k) => k.truong)).toEqual(['code']);
+  });
+});
