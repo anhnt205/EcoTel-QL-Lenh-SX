@@ -24,7 +24,7 @@ import { DraftBanner, useDraft } from "@/lib/useDraft";
 import { transportSessionDraftSchema, validateTransportSession } from "@/modules/dataentry/schemas/thong-ke.schema.ts";
 import { computeFuelUsed } from "../shared/utils.ts";
 import { receivingFloorGroup } from "../shared/floorGroup.ts";
-import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, pasteColumnsFrom, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
+import { DEFAULT_EXCAVATION_AREA, LOAD_COLUMN_LABEL, LOAD_STATUS_OPTIONS, TRANSPORT_DEFAULT_HIDDEN, pasteColumnsFrom, pasteCellApplies, isBlankTransportRow, withDefaultExcavationArea } from "../shared/constants.ts";
 import { canonicalOption, comboProblem } from "@/lib/optionMatch";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
@@ -536,7 +536,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       grid.forEach((line, i) => {
         line.forEach((v, j) => {
           const c = target[j];
-          if (c && v !== "") Object.assign(next[slots.indices[i]], patchOf(c, v));
+          if (c && pasteCellApplies(c.kind, v)) Object.assign(next[slots.indices[i]], patchOf(c, v)); // cột Roda: ô trống = Đủ tải
         });
       });
       normalizeVehicleGroups(next);
@@ -1001,7 +1001,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       if (!td) return;
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r/g, "").replace(/\n+$/, "");
       // một ô → để ô tự dán như thường; riêng ô CHỌN <select> (Roda) trình duyệt không dán vào được → điền qua doPaste
-      if (!/[\t\n]/.test(text) && !(src.tagName === "SELECT" && text.trim())) return;
+      // ô Roda: dán một ô trống (copy ô trống của Excel) = Đủ tải nên cũng đi qua doPaste (2026-12-23)
+      if (!/[\t\n]/.test(text) && src.tagName !== "SELECT") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       pasteRef.current(text, td);

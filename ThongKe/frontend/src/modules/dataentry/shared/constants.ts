@@ -102,6 +102,13 @@ export function pasteColumnsFrom<T extends { key: string; kind?: string }>(cols:
 }
 
 /**
+ * Ô dán có ghi đè ô của bảng không. Ô trống thường bỏ qua (giữ số đang có), riêng cột Roda(2/3T); Khác (kind "load") ô trống
+ * = Đủ tải (2026-12-23, chủ dự án: "nếu user paste vào, để trống thì cũng nhận là đủ tải hoặc d, còn nếu ghi là r hoặc Roda thì
+ * nhận là Roda" — trước đây dán ô trống vào dòng đang Roda thì vẫn để Roda).
+ */
+export const pasteCellApplies = (kind: string | undefined, value: string): boolean => value !== "" || kind === "load";
+
+/**
  * Thứ tự bảng xem chuyến (2026-12-04, chủ dự án: "nhập liệu thứ tự như thế này thì ở bảng view giữ nguyên như thế" → "Ngày mới
  * trước, trong ngày theo thứ tự nhập"): ngày giảm dần; cùng ngày theo mã chuyến tăng dần (= thứ tự lưu = thứ tự dòng lúc nhập).
  */

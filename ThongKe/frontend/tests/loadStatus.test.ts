@@ -79,3 +79,19 @@ describe("Dán Excel Khai thác — cột tự tính (kind auto) không chiếm 
     expect(pasteColumnsFrom(cols, 0).map((c) => c.key)).toEqual(["excavationBench", "cargoType", "tripCount"]);
   });
 });
+
+// 2026-12-23 (chủ dự án: "nếu user paste vào, để trống thì cũng nhận là đủ tải hoặc d, còn nếu ghi là r hoặc Roda thì nhận là Roda")
+import { pasteCellApplies } from "../src/modules/dataentry/shared/constants";
+describe("dán vào cột Roda(2/3T); Khác", () => {
+  it("ô trống của cột Roda vẫn ghi đè (= Đủ tải), ô trống cột khác giữ nguyên số đang có", () => {
+    expect(pasteCellApplies("load", "")).toBe(true);
+    expect(parseLoadStatus("")).toEqual({ loadStatus: LOAD_FULL, loadStatusNote: "" });
+    expect(pasteCellApplies("combo", "")).toBe(false);
+    expect(pasteCellApplies(undefined, "")).toBe(false);
+    expect(pasteCellApplies("combo", "P9")).toBe(true);
+  });
+  it("d / D / đ / Đủ tải = Đủ tải; r / R / Roda / RODA = Roda(2/3T)", () => {
+    for (const s of ["d", "D", "đ", "Đủ tải"]) expect(parseLoadStatus(s).loadStatus).toBe(LOAD_FULL);
+    for (const s of ["r", "R", "Roda", "RODA", "roda(2/3t)"]) expect(parseLoadStatus(s).loadStatus).toBe("Roda(2/3T)");
+  });
+});
