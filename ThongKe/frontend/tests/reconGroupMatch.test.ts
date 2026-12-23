@@ -16,14 +16,14 @@ const row = (id: string, vt: [string, number] | null, kt: [string, number] | nul
   }) as unknown as ReconciliationItem;
 
 describe("Khớp tổng theo loại hàng", () => {
-  it("ảnh xe 96: VT 2+4+3 = KT 9 cùng loại hàng (tầng +40 = 40) → 3 dòng tick; dòng đã duyệt không tính", () => {
+  it("ảnh xe 96: VT 2+4+3 = KT 9 cùng loại hàng (tầng +40 = 40) → 3 dòng tick; dòng đã duyệt cũ cũng tính (đã bỏ logic duyệt)", () => {
     const ids = groupMatchedIds([
       row("a7", ["Đất nổ mìn công nghệ", 1], ["Đất nổ mìn công nghệ", 1], true),
       row("a8", ["Đất nổ mìn", 2], ["Đất nổ mìn", 9]),
       row("a9", ["Đất nổ mìn", 4], null),
       row("a10", ["Đất nổ mìn", 3], null),
     ]);
-    expect([...ids].sort()).toEqual(["a10", "a8", "a9"]);
+    expect([...ids].sort()).toEqual(["a10", "a7", "a8", "a9"]);
   });
 
   it("ảnh xe 136: Bùn trộn 6+2 = KT 8 → 2 dòng Bùn trộn tick; Đất trong PA bùn (KT không báo) → không", () => {

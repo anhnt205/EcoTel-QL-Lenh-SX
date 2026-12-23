@@ -37,7 +37,8 @@ export function groupMatchedIds(items: ReconciliationItem[]): Set<string> {
     if (!x) subs.set(k, (x = { vt: 0, kt: 0, hasVt: false, hasKt: false }));
     return x;
   };
-  const open = items.filter((it) => it.reconciliationStatus !== "APPROVED");
+  // 2026-12-23: tính CẢ dòng đã duyệt cũ (đã bỏ logic duyệt — dữ liệu cũ phần lớn mang cờ APPROVED nên nhóm 13 + 1 = 14 vẫn phải tick)
+  const open = items;
   for (const it of open) {
     const g = groupKey(it);
     if (it.transportRecord) {
