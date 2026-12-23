@@ -1,13 +1,14 @@
 import React, { useMemo, useRef, useState } from "react";
-import { CalendarPlus, CopyPlus, FileText, ListStart, Loader2, Save, SkipForward, XCircle } from "lucide-react";
+import { CalendarPlus, CopyPlus, FileText, ListStart, Loader2, RotateCcw, Save, SkipForward, UserPlus, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PrintButton } from "@/components/PrintButton";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DatePickerString } from "@/components/common/DatePickerString";
 import { bulkCreate, deleteEntries, updateEntry } from "./deptEntryService";
 import { BULK_BATCH, chunk, isoToDMY, parseDateLoose, parseNumber, type DeptEntry } from "./entryLogic";
 import { parseClipboardGrid } from "./sheetLogic";
-import { LINE_KEYS, LINES, addDayRange, calcLines, cardProblems, daysBetween, daysThatFit, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, tonHidden, totalsOf, type Card, type Head, type HeadKey, type Line } from "./theKho";
+import { LINE_KEYS, LINES, MAX_SIGNERS, addDayRange, calcLines, cardProblems, daysBetween, daysThatFit, defaultSigners, nextCard, nextDayAfter, openingLine, pasteGrid, planSave, signersOf, tonHidden, totalsOf, type Card, type Head, type HeadKey, type Line, type Signer } from "./theKho";
 
 /**
  * BIỂU THẺ KHO THAN — Mẫu 25A-STTT-KT, dựng lại bố cục theo ẢNH THẺ GIẤY CT STTT (2026-12-20; chủ dự án chốt giữ chữ đầu mẫu + chữ ký theo file Excel Mẫu 25A-STTT-KT;
@@ -65,6 +66,7 @@ export function TheKhoModal({
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const paperRef = useRef<HTMLDivElement | null>(null); // tờ thẻ — nút In
 
   const calc = useMemo(() => calcLines(card.lines), [card.lines]);
   const hidden = useMemo(() => tonHidden(card.lines), [card.lines]);
@@ -78,6 +80,16 @@ export function TheKhoModal({
     setCard((c) => ({ ...c, lines: c.lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)) }));
     setDirty(true);
   };
+
+  const signers = signersOf(card);
+  const setSigners = (f: (list: Signer[]) => Signer[]) => {
+    setCard((c) => ({ ...c, signers: f(signersOf(c)) }));
+    setDirty(true);
+  };
+  const setSigner = (i: number, p: Partial<Signer>) => setSigners((list) => list.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const addSigner = () => setSigners((list) => (list.length >= MAX_SIGNERS ? list : [...list, { title: "", name: "" }]));
+  const removeSigner = (i: number) => setSigners((list) => list.filter((_, j) => j !== i));
+  const resetSigners = () => setSigners(() => defaultSigners());
 
   const focusCell = (r: number, c: number) => wrapRef.current?.querySelector<HTMLInputElement>(`input[data-r="${r}"][data-c="${c}"]`)?.focus();
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, r: number, c: number) => {
@@ -246,7 +258,7 @@ export function TheKhoModal({
               <Button type="button" variant="outline" className="h-8" onClick={() => setRange(null)}>Đóng</Button>
             </div>
           )}
-          <div className="mx-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 shadow border border-gray-300 dark:border-gray-700 px-6 py-5" style={{ width: 880 }}>
+          <div ref={paperRef} className="mx-auto bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100 shadow border border-gray-300 dark:border-gray-700 px-6 py-5" style={{ width: 880 }}>
             {/* đầu mẫu — chữ cố định theo file */}
             <div className="flex justify-between gap-4 text-[13px]">
               <div>
@@ -347,6 +359,7 @@ export function TheKhoModal({
                               className={`${inp} ${c.right ? "text-right" : ""} ${c.num && l[c.key].trim() && parseNumber(l[c.key]) === null ? "text-red-600 bg-red-50" : ""}`}
                               value={l[c.key]}
                               placeholder={auto !== null ? fmt(auto) : ""}
+                              data-print-value={ton && !l.ton.trim() ? (auto !== null ? fmt(auto) : "") : undefined}
                               title={ton ? "Tồn tự tính = tồn dòng trước + nhập − xuất; gõ số để đặt lại số tồn từ dòng này" : undefined}
                               onChange={(e) => setLine(i, c.key, e.target.value)}
                               onKeyDown={(e) => onKey(e, i, ci)}
@@ -369,15 +382,46 @@ export function TheKhoModal({
               </tbody>
             </table>
 
-            {/* chữ ký — theo file */}
-            <div className="mt-4 grid grid-cols-5 text-center text-[13px]">
-              {["PHÒNG KCS", "PHÒNG KT", "THỦ KHO", "QUẢN ĐỐC CT.STTT", "GIÁM ĐỐC"].map((t) => (
-                <div key={t}>
-                  <div className="font-bold">{t}</div>
-                  <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
-                  <div className="h-14" />
-                </div>
-              ))}
+            {/* chữ ký — thành phần ký động (2026-12-23): sửa chức danh, gõ họ tên, thêm / bớt người ký */}
+            <div className="mt-4 text-[13px]">
+              <div className="mb-1 flex items-center justify-end gap-2" data-no-print>
+                <span className="text-[12px] text-gray-500">Thành phần ký: sửa chức danh, gõ họ tên dưới chỗ ký</span>
+                <Button type="button" variant="outline" className="h-7 gap-1 px-2 text-[12px]" disabled={signers.length >= MAX_SIGNERS} onClick={addSigner} title={`Thêm một người ký (tối đa ${MAX_SIGNERS})`}>
+                  <UserPlus className="w-3.5 h-3.5" /> Thêm người ký
+                </Button>
+                <Button type="button" variant="outline" className="h-7 gap-1 px-2 text-[12px]" onClick={resetSigners} title="Trả về 5 chức danh theo mẫu (xoá họ tên đã gõ)">
+                  <RotateCcw className="w-3.5 h-3.5" /> Theo mẫu
+                </Button>
+              </div>
+              <div className="grid text-center" style={{ gridTemplateColumns: `repeat(${Math.max(1, signers.length)}, minmax(0, 1fr))` }}>
+                {signers.map((x, i) => (
+                  <div key={i} className="group relative px-1">
+                    <input
+                      className="w-full bg-transparent text-center font-bold outline-none focus:bg-blue-50 focus:ring-1 focus:ring-blue-400"
+                      value={x.title}
+                      placeholder="Chức danh"
+                      onChange={(e) => setSigner(i, { title: e.target.value })}
+                    />
+                    <div className="italic text-[12px]">( Ký, ghi họ tên)</div>
+                    <div className="h-14" />
+                    <input
+                      className="w-full bg-transparent text-center font-bold outline-none placeholder:font-normal placeholder:text-gray-300 focus:bg-blue-50 focus:ring-1 focus:ring-blue-400"
+                      value={x.name}
+                      placeholder="Họ tên"
+                      onChange={(e) => setSigner(i, { name: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-0 top-0 hidden h-5 w-5 items-center justify-center rounded text-gray-400 hover:bg-red-50 hover:text-red-600 group-hover:flex"
+                      title="Bỏ người ký này"
+                      aria-label={`Bỏ người ký ${x.title}`}
+                      onClick={() => removeSigner(i)}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="mt-2 text-[12px] italic">Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV</div>
           </div>
@@ -387,6 +431,7 @@ export function TheKhoModal({
           <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-100" onClick={close} disabled={saving}>
             <XCircle className="w-4 h-4" /> Hủy
           </Button>
+          <PrintButton target={paperRef} title={`Thẻ kho than tờ số ${H.toSo || ""}${H.tenBan.trim() ? ` ${H.tenBan.trim()}` : ""}`} className="h-9 text-sm px-4 gap-1.5 font-semibold" />
           <Button variant="outline" className="h-9 text-sm px-4 gap-1.5 border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-semibold" onClick={() => void saveAsNew()} disabled={saving} title="Giữ nguyên tờ đang mở, lưu số liệu hiện tại thành một phiên bản mới có tên riêng">
             <CopyPlus className="w-4 h-4" /> Lưu thành bản mới
           </Button>

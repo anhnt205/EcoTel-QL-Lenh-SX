@@ -167,6 +167,48 @@ describe("Thẻ kho — tên phiên bản (2026-12-20)", () => {
   });
 });
 
+describe("Thẻ kho — thành phần ký động (2026-12-23)", () => {
+  it("tờ mới có 5 chức danh theo mẫu, họ tên trống", async () => {
+    const { DEFAULT_SIGNER_TITLES, signersOf } = await import("../src/modules/deptentry/theKho");
+    expect(signersOf(blankCard()).map((x) => x.title)).toEqual(DEFAULT_SIGNER_TITLES);
+    expect(signersOf(blankCard()).every((x) => x.name === "")).toBe(true);
+  });
+
+  it("sửa / thêm / bớt người ký được lưu ở bản ghi đầu tờ và đọc lại đúng thứ tự; tờ tiếp theo giữ thành phần ký", async () => {
+    const { signersOf } = await import("../src/modules/deptentry/theKho");
+    const c = blankCard({ ngayLap: "05/12/2026", toSo: "3" }, [
+      { title: "THỦ KHO", name: "Nguyễn Văn A" },
+      { title: "KẾ TOÁN TRƯỞNG", name: "" },
+      { title: "GIÁM ĐỐC", name: "Trần B" },
+    ]);
+    const { plan } = planSave(c, []);
+    const head = plan.creates[0].data;
+    expect(head.kySo).toBe(3);
+    expect(head.kyT2).toBe("KẾ TOÁN TRƯỞNG");
+    expect(head.kyN1).toBe("Nguyễn Văn A");
+    expect(head.kyN2).toBeUndefined(); // ô trống không lưu
+    const saved = plan.creates.map((p, i) => entry(i + 1, "2026-12-05", p.data));
+    const back = loadCard(saved) as Card;
+    expect(signersOf(back)).toEqual(c.signers);
+    expect(signersOf(nextCard(back, null))).toEqual(c.signers);
+  });
+
+  it("bỏ hết người ký vẫn lưu được (không quay về mẫu); tờ lưu trước khi có thành phần ký → mặc định theo mẫu", async () => {
+    const { DEFAULT_SIGNER_TITLES, signersOf } = await import("../src/modules/deptentry/theKho");
+    const none = planSave(blankCard({ ngayLap: "05/12/2026" }, []), []);
+    expect(signersOf(loadCard(none.plan.creates.map((p, i) => entry(i + 1, "2026-12-05", p.data)))!)).toEqual([]);
+    const old = loadCard([entry(1, "2026-12-05", { hdr: 1, card: "x", toSo: "1" })])!;
+    expect(signersOf(old).map((x) => x.title)).toEqual(DEFAULT_SIGNER_TITLES);
+  });
+
+  it("Excel: 5 người ký giữ đúng cột của mẫu (A, D, E, G, I); số người khác dàn đều A…I", async () => {
+    const { signerColumn } = await import("../src/modules/deptentry/theKhoExcel");
+    expect([0, 1, 2, 3, 4].map((i) => signerColumn(i, 5)).join("")).toBe("ADEGI");
+    expect([0, 1, 2].map((i) => signerColumn(i, 3)).join("")).toBe("AEI");
+    expect(signerColumn(0, 1)).toBe("A");
+  });
+});
+
 describe("Thẻ kho — thêm ngày theo khoảng từ ngày – đến ngày", () => {
   it("mỗi ngày trong khoảng (gồm hai đầu) được 3 dòng, nối sau dòng cuối", async () => {
     const { addDayRange, daysBetween } = await import("../src/modules/deptentry/theKho");

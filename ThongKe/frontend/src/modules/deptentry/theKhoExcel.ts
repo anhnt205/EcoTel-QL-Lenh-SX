@@ -1,6 +1,12 @@
 import { saveWorkbook } from "@/lib/excelBook";
 import { parseDateLoose, parseNumber } from "./entryLogic";
-import { LINES, calcLines, tonHidden, totalsOf, type Card } from "./theKho";
+import { LINES, calcLines, signersOf, tonHidden, totalsOf, type Card } from "./theKho";
+
+/** Cột Excel của người ký thứ `i` trong `n` người */
+export function signerColumn(i: number, n: number): string {
+  if (n === 5) return "ADEGI"[i];
+  return "ABCDEFGHI"[n <= 1 ? 0 : Math.round((i * 8) / (n - 1))];
+}
 
 /** Tải xuống các tờ thẻ kho: mỗi tờ một sheet, bố cục như thẻ giấy Mẫu 01 (2026-12-20) đã điền số liệu, Tồn là số đã tính. */
 export async function exportTheKho(cards: Card[], fileName: string): Promise<void> {
@@ -118,9 +124,13 @@ export async function exportTheKho(cards: Card[], fileName: string): Promise<voi
     for (let c = 1; c <= 9; c++) ws.getCell(sum, c).border = border;
     // chữ ký + ghi chú
     const sig = sum + 2;
-    [["A", "PHÒNG KCS"], ["D", "PHÒNG KT"], ["E", "THỦ KHO"], ["G", "QUẢN ĐỐC CT.STTT"], ["I", "GIÁM ĐỐC"]].forEach(([c, t]) => {
-      set(`${c}${sig}`, t, { bold: true });
+    // thành phần ký động (2026-12-23): 5 người như mẫu giữ đúng cột A, D, E, G, I; số người khác → dàn đều A…I
+    const signers = signersOf(card);
+    signers.forEach((x, i) => {
+      const c = signerColumn(i, signers.length);
+      set(`${c}${sig}`, x.title, { bold: true });
       set(`${c}${sig + 1}`, "( Ký, ghi họ tên)", { italic: true, size: 11 });
+      if (x.name.trim()) set(`${c}${sig + 4}`, x.name.trim(), { bold: true });
     });
     set(`A${sig + 5}`, "Ghi chú: In 02 mặt, mặt sau để chữ ký ; Phiếu được đóng dấu của Công ty CP Than Cao Sơn-TKV", { italic: true, size: 11 });
   }

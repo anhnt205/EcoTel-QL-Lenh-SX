@@ -51,10 +51,20 @@ export function cloneForPrint(source: HTMLElement): HTMLElement {
     span.setAttribute("data-print-field", "");
     const style = (src as HTMLElement).getAttribute("style");
     if (style) span.setAttribute("style", style);
-    span.textContent = fieldText(src);
+    // data-print-value: chữ in thay cho giá trị ô (vd. ô Tồn đang hiện số tự tính bằng chữ mờ)
+    span.textContent = src.getAttribute("data-print-value") ?? fieldText(src);
     dst.replaceWith(span);
   });
-  clone.querySelectorAll("button, [data-no-print], [role='button']").forEach((n) => n.remove());
+  clone.querySelectorAll("[data-no-print]").forEach((n) => n.remove());
+  // nút có chữ (vd. ô chọn ngày hiện «01/11/2026») → in chữ đó; nút chỉ có biểu tượng (xoá, phóng to…) → bỏ
+  clone.querySelectorAll("button, [role='button']").forEach((b) => {
+    const txt = (b.textContent ?? "").trim();
+    if (!txt) return void b.remove();
+    const span = clone.ownerDocument.createElement("span");
+    span.setAttribute("data-print-field", "");
+    span.textContent = txt;
+    b.replaceWith(span);
+  });
   [clone, ...Array.from(clone.querySelectorAll<HTMLElement>("[style]"))].forEach((n) => {
     if (n.style.zoom) n.style.zoom = "";
   });

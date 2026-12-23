@@ -579,7 +579,7 @@ export default function FuelSettlementPage() {
                                 </tr>
                               );
                             })}
-                            <tr>
+                            <tr data-no-print>
                               <td colSpan={colCount} className="border-r border-b border-gray-400 dark:border-gray-700 px-2 py-0.5 text-left">
                                 <button type="button" className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline" onClick={() => void onAddManual(s.section, s.rows)}>
                                   <Plus className="w-3.5 h-3.5" /> Thêm dòng vào {s.section}

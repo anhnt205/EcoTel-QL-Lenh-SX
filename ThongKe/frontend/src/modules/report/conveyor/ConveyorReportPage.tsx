@@ -278,12 +278,12 @@ export default function ConveyorReportPage({
           <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
             <Pencil className="h-4 w-4" /> Chỉnh sửa
           </Button>
+          <PrintButton target={paperRef} title={versionLabel(name, viewing)} />
           {hasData && (
             <Button size="sm" variant="outline" onClick={() => void exportConveyor(vSheet, vDoc, vy, vm).catch(() => toast.error("Không tạo được file Excel."))}>
               <Download className="h-4 w-4" /> Tải xuống (Excel)
             </Button>
           )}
-          <PrintButton target={paperRef} title={versionLabel(name, viewing)} />
         </div>
         <div className="bg-[#eef2f9] p-3" ref={paperRef}>
           <ConveyorPaper doc={vDoc} sheet={vSheet} year={vy} month={vm} loading={false} hasData={hasData} activeField={null} onFocusField={() => undefined} />
@@ -328,12 +328,12 @@ export default function ConveyorReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
+          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready} />
           {hasData && (
             <Button size="sm" variant="outline" disabled={!ready || (!editing && !rows.isSuccess)} onClick={() => void exportConveyor(sheet, doc, year, month).catch(() => toast.error("Không tạo được file Excel."))}>
               <Download className="h-4 w-4" /> Tải xuống (Excel)
             </Button>
           )}
-          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready} />
         </div>
       </div>
       {hasData && (

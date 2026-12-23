@@ -429,10 +429,10 @@ export default function SheetReportPage({
           <Button size="sm" variant="outline" onClick={() => startEdit(viewing)}>
             <Pencil className="h-4 w-4" /> Chỉnh sửa
           </Button>
+          <PrintButton target={paperRef} title={versionLabel(name, viewing)} disabled={!vSheet} />
           <Button size="sm" variant="outline" disabled={!vSheet} onClick={() => vSheet && void exportSheet(vSheet, vCells, vy, vm, name, showHidden, vHead, vSign).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
-          <PrintButton target={paperRef} title={versionLabel(name, viewing)} disabled={!vSheet} />
         </div>
         <div className="bg-[#eef2f9] p-3" ref={paperRef}>{vSheet ? <SheetGrid model={vSheet} overrides={vCells} year={vy} month={vm} readOnly showHidden={showHidden} boundKeys={vAuto} head={vHead} sign={vSign} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
@@ -479,10 +479,10 @@ export default function SheetReportPage({
               <CopyPlus className="h-4 w-4" /> Lưu thành bản mới
             </Button>
           )}
+          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready || !sheet} />
           <Button size="sm" variant="outline" disabled={!ready} onClick={() => shown && void exportSheet(shown, effective, year, month, name, showHidden, paperHead ? head : undefined, signed ? sign : undefined).catch(() => toast.error("Không tạo được file Excel."))}>
             <Download className="h-4 w-4" /> Tải xuống (Excel)
           </Button>
-          <PrintButton target={paperRef} title={`${name} tháng ${month}-${year}`} disabled={!ready || !sheet} />
         </div>
       </div>
       {!fixed && globalFilters /* tờ có nguồn khai sẵn: chỉ xem cấu thành dữ liệu, không lọc chung */}

@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { printPaper } from "@/lib/printPaper";
 
 /** Nút "In" của các báo cáo — in đúng tờ báo cáo `target` (xem lib/printPaper.ts). */
-export function PrintButton({ target, title, disabled }: { target: RefObject<HTMLElement | null>; title: string; disabled?: boolean }) {
+export function PrintButton({ target, title, disabled, className }: { target: RefObject<HTMLElement | null>; title: string; disabled?: boolean; className?: string }) {
   return (
     <Button
       size="sm"
       variant="outline"
+      className={className}
       disabled={disabled}
       title="In tờ báo cáo đang xem (chọn máy in hoặc Lưu thành PDF)"
       onClick={() => {

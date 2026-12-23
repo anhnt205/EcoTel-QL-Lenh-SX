@@ -112,24 +112,41 @@ export function totalsOf(lines: Line[], calc: LineCalc[]): Totals {
   return { nhap, xuat, tonCuoi };
 }
 
+/**
+ * Thành phần ký cuối tờ (2026-12-23, chủ dự án: "phần thẻ kho than cho nhập động thành phần ký"): chức danh + họ tên, thêm / bớt / sửa được.
+ * Mặc định 5 chức danh theo file Mẫu 25A-STTT-KT; tối đa {@link MAX_SIGNERS}.
+ */
+export interface Signer {
+  title: string;
+  name: string;
+}
+export const DEFAULT_SIGNER_TITLES = ["PHÒNG KCS", "PHÒNG KT", "THỦ KHO", "QUẢN ĐỐC CT.STTT", "GIÁM ĐỐC"];
+export const MAX_SIGNERS = 8;
+export const defaultSigners = (): Signer[] => DEFAULT_SIGNER_TITLES.map((title) => ({ title, name: "" }));
+
 /** Một tờ thẻ đang sửa */
 export interface Card {
   /** mã tờ (chung cho mọi bản ghi của tờ); trống = tờ mới */
   id: string;
   head: Head;
   lines: Line[];
+  /** thành phần ký; thiếu = mặc định theo mẫu */
+  signers?: Signer[];
 }
+
+/** Thành phần ký của tờ (tờ lưu trước 2026-12-23 chưa có → mặc định theo mẫu) */
+export const signersOf = (card: Card): Signer[] => card.signers ?? defaultSigners();
 
 export const newCardId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
-export function blankCard(over: Partial<Head> = {}): Card {
-  return { id: "", head: { ...DEFAULT_HEAD, ...over }, lines: Array.from({ length: LINES }, emptyLine) };
+export function blankCard(over: Partial<Head> = {}, signers?: Signer[]): Card {
+  return { id: "", head: { ...DEFAULT_HEAD, ...over }, lines: Array.from({ length: LINES }, emptyLine), signers: (signers ?? defaultSigners()).map((x) => ({ ...x })) };
 }
 
-/** Tờ tiếp theo: giữ thông tin đầu tờ, Tờ số + 1, dòng đầu mang số tồn sang ("Tồn chuyển sang") */
+/** Tờ tiếp theo: giữ thông tin đầu tờ + thành phần ký, Tờ số + 1, dòng đầu mang số tồn sang ("Tồn chuyển sang") */
 export function nextCard(card: Card, tonCuoi: number | null): Card {
   const no = parseNumber(card.head.toSo);
-  const next = blankCard({ ...card.head, ngayLap: "", toSo: no === null ? "" : String(no + 1), tenBan: "" });
+  const next = blankCard({ ...card.head, ngayLap: "", toSo: no === null ? "" : String(no + 1), tenBan: "" }, signersOf(card));
   if (tonCuoi !== null) next.lines[0] = { ...emptyLine(), noiDung: "Tồn chuyển sang", ton: String(tonCuoi) };
   return next;
 }
@@ -173,12 +190,31 @@ function headData(card: Card, id: string, totals: Totals): Record<string, unknow
     doTro: text(h.doTro),
     nguoiLap: text(h.nguoiLap),
     tenBan: text(h.tenBan),
+    // thành phần ký: kySo = số người ký, kyT<n> / kyN<n> = chức danh / họ tên (ô phẳng — máy chủ chỉ nhận ô chữ / số phẳng)
+    ...signerData(signersOf(card)),
     // để danh sách hiện không phải tải các dòng
     soDong: card.lines.filter((l) => !isEmptyLine(l)).length,
     tongNhap: totals.nhap,
     tongXuat: totals.xuat,
     tonCuoi: totals.tonCuoi,
   };
+}
+
+export function signerData(signers: Signer[]): Record<string, unknown> {
+  const list = signers.slice(0, MAX_SIGNERS);
+  const out: Record<string, unknown> = { kySo: list.length };
+  list.forEach((x, i) => {
+    out[`kyT${i + 1}`] = text(x.title);
+    out[`kyN${i + 1}`] = text(x.name);
+  });
+  return out;
+}
+
+/** Thành phần ký từ bản ghi đầu tờ; tờ cũ chưa lưu (không có kySo) → mặc định theo mẫu */
+export function signersFromData(d: Record<string, unknown>): Signer[] {
+  const n = Number(d.kySo);
+  if (d.kySo === undefined || d.kySo === null || !Number.isFinite(n)) return defaultSigners();
+  return Array.from({ length: Math.max(0, Math.min(MAX_SIGNERS, Math.trunc(n))) }, (_, i) => ({ title: s(d[`kyT${i + 1}`]), name: s(d[`kyN${i + 1}`]) }));
 }
 
 function lineData(l: Line, no: number, id: string, ton: LineCalc): Record<string, unknown> {
@@ -240,7 +276,7 @@ export function loadCard(entries: DeptEntry[]): Card | null {
     doTro: s(d.doTro),
     nguoiLap: s(d.nguoiLap),
     tenBan: s(d.tenBan),
-  });
+  }, signersFromData(d));
   card.id = s(d.card);
   const lines = entries.filter((e) => e !== head).sort((a, b) => Number(a.data?.stt ?? 0) - Number(b.data?.stt ?? 0));
   for (const e of lines) {
