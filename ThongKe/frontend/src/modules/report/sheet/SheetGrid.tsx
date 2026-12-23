@@ -223,7 +223,7 @@ export default memo(SheetGrid);
 function SignFoot({ sign }: { sign: SheetSign }) {
   return (
     <div data-testid="sheet-sign" className="mt-5 text-black" style={{ fontFamily: "'Times New Roman', serif" }}>
-      <div className="grid gap-8 text-center text-[12pt] font-bold" style={{ gridTemplateColumns: `repeat(${sign.signers.length === 3 || sign.signers.length === 4 ? sign.signers.length : 2}, minmax(0, 1fr))` }}>
+      <div className="grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
         {sign.signers.map((s, i) => (
           <div key={i} className="flex flex-col">
             <div className="whitespace-pre-wrap">{s.org}</div>

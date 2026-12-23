@@ -10,7 +10,7 @@ import AddPicker from "../conveyor/AddPicker";
 import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorForm";
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, standardFonts, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
 import { buildPaModel, cleanLayout, cleanPick, defaultPick, DYN_SPECS, dynFilters, paCombos, paLayout, paRequest, paSources, resolveDynPick, type PaPick, type PaUnit } from "./paDynamic";
-import { cleanSign, defaultSignFor, templateHasSigners, type SheetSign } from "./sheetSign";
+import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCatalogFilters, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
 import { expandColumns, FLEX_COLUMNS, remapCol, remapOverrides, remapSources, resolveGroups, type ColumnGroups } from "./sheetColumns";
@@ -136,7 +136,7 @@ export default function SheetReportPage({
   const [headDrafts, setHeadDrafts] = useState<Record<string, HeadTexts>>({});
   // tờ chưa có chỗ ký trong file mẫu: khối Người ký / Ký nháy như báo cáo động (sheetSign), lưu kèm từng bản (data.sign)
   const signed = useMemo(() => !!base && !templateHasSigners(base), [base]);
-  const signOf = (data: unknown): SheetSign => cleanSign((data as { sign?: unknown } | null)?.sign, defaultSignFor(code));
+  const signOf = (data: unknown): SheetSign => cleanSign((data as { sign?: unknown } | null)?.sign);
   const [signDrafts, setSignDrafts] = useState<Record<string, SheetSign>>({});
   /** ô của một bản lưu với cấu hình cột khác → toạ độ của cấu hình đang dùng */
   const toCurrent = (c: Overrides, cfg: SourcesConfig): Overrides => (base && flex ? remapOverrides(c, (col) => remapCol(base, flex, groupsFor(cfg), groupsFor(sources), col)) : c);
@@ -144,7 +144,7 @@ export default function SheetReportPage({
   const savedCells = saved.data?.savedPeriod === period ? toCurrent(cellsOf(saved.data.data), sourcesOf(saved.data.data)) : seeded; // tháng chưa lưu bản nào → nạp sẵn số nhập tay từ Excel (nếu có)
   const cells = drafts[period] ?? savedCells;
   const head = headDrafts[period] ?? (saved.data?.savedPeriod === period ? headOf(saved.data.data, year, month) : defaultHeadTexts(code, year, month));
-  const sign = signDrafts[period] ?? (saved.data?.savedPeriod === period ? signOf(saved.data.data) : defaultSignFor(code));
+  const sign = signDrafts[period] ?? (saved.data?.savedPeriod === period ? signOf(saved.data.data) : defaultSign());
   const ready = saved.isSuccess && model.isSuccess;
   const change = (key: string, value: string | number) => ready && setDrafts((d) => ({ ...d, [period]: { ...(d[period] ?? savedCells), [key]: value } }));
 
