@@ -26,7 +26,8 @@ describe("bùn moong tự sinh cột theo máy (2026-12-23): Nhóm vỉa đuôi 
   const spec = DYN_SPECS["KSX-BUN-MOONG-CN"];
   it("chọn sẵn theo mẫu, gửi máy chủ đúng lọc; bỏ hết = tất cả", () => {
     const d = defaultPick(spec);
-    expect(d.units).toEqual(["CTKT1", "CTKT3"]);
+    expect(spec.units).toEqual(["CTKT1", "CTKT2", "CTKT3"]);
+    expect(d.units).toBeUndefined(); // chưa chọn = đơn vị có số trong tháng
     expect(paRequest(spec, d)[0].filters).toMatchObject({ loadingSuffix: ".BUN", cargoContains: "CN" }); // danh mục chưa tải: lọc chữ
     const p = resolveDynPick(spec, d, cat);
     expect([p.loadingIds, p.cargoIds]).toEqual([[10, 12], [1, 4]]);
@@ -40,7 +41,7 @@ describe("bùn moong tự sinh cột theo máy (2026-12-23): Nhóm vỉa đuôi 
   });
   it("PA không có ô Nhóm vỉa / Chủng loại", () => {
     const pa = DYN_SPECS["KSX-P-A"];
-    expect(resolveDynPick(pa, defaultPick(pa), cat)).toEqual({ units: [], machines: [] });
+    expect(resolveDynPick(pa, defaultPick(pa), cat)).toEqual({});
     expect(paRequest()[0].filters).toMatchObject({ loadingSuffix: ".PA" });
   });
 });

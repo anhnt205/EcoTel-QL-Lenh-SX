@@ -64,4 +64,14 @@ describe("Vận chuyển nội bộ dựng lại theo mẫu (2026-12-23)", () =>
     expect(get(37, total + 15)).toBe(26721 + 1000 + 515);
     expect(get(7, 3)).toBe(""); // ngày chưa có số: cung độ để trống, không #DIV/0!
   });
+
+  it("CĐBQ (tổng đất, tổng than, than SX, than CN) là ô gõ tay ở mọi khối, cả dòng TỔNG", () => {
+    for (const b of [2, 2 + 7 * 27])
+      for (const o of [17, 20, 23, 26])
+        for (const r of [6, 20, 37]) {
+          const cell = m.cells.find((x) => x[0] === r && x[1] === b + o)!;
+          expect(cell[3]).toBeUndefined();
+        }
+    expect(vcnbSources().some((s) => s.col < 2 + 8 * 27 && [17, 20, 23, 26].includes((s.col - 2) % 27))).toBe(false); // (cột tấn ẩn nằm sau các khối)
+  });
 });

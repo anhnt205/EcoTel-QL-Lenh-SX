@@ -8,6 +8,7 @@ import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
+import { orderGroupItems } from "./headOrder";
 import { reportKeyOf } from "./reportKey";
 import { hasSheetModel } from "./sheet/sheetModels";
 import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, type StatReport } from "./stat/statReports";
@@ -60,7 +61,7 @@ export default function ReportWorkspace() {
       if (!g) out.push((g = { name, items: [] }));
       g.items.push(it);
     }
-    return out;
+    return out.map((g) => ({ ...g, items: orderGroupItems(g.items, (it) => it.h.code) }));
   }, [shown]);
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const searching = q.trim() !== "";

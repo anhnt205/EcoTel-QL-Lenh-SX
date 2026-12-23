@@ -4,7 +4,9 @@ import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/co
 import { ROUTES } from "@/constants/routes";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 
-const service = createCatalogService<{ id?: number; name?: string; groupName?: string }>("/report-heads");
+import { orderGroupItems } from "@/modules/report/headOrder";
+
+const service = createCatalogService<{ id?: number; code?: string; name?: string; groupName?: string }>("/report-heads");
 
 /** Các dòng của menu Báo cáo: màn quản lý + từng đầu báo cáo đã tạo (tải lại mỗi lần mở menu). */
 export default function ReportHeadMenuItems({ itemClass }: { itemClass: string }) {
@@ -33,7 +35,7 @@ export default function ReportHeadMenuItems({ itemClass }: { itemClass: string }
       {groups.map((g) => (
         <div key={g.name || "_"}>
           {g.name && <DropdownMenuLabel className="px-3 pb-0.5 pt-2 text-[11px] font-bold uppercase text-zinc-400">{g.name}</DropdownMenuLabel>}
-          {g.items.map((h) => (
+          {orderGroupItems(g.items, (h) => h.code).map((h) => (
             <DropdownMenuItem asChild key={h.id}>
               <NavLink to={`${ROUTES.BAO_CAO.DAU_BAO_CAO}/${h.id}`} className={itemClass}>
                 {h.name}

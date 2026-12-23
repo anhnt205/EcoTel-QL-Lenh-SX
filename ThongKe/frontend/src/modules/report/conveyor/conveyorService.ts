@@ -67,6 +67,8 @@ export interface SheetDataResult {
   options: { units: string[]; products: string[]; excavators: string[]; excavatorUnits?: string[] };
   /** tên đơn vị theo danh mục — chỉ có khi có nguồn tách theo đơn vị × máy (PA) */
   unitNames?: Record<string, string> | null;
+  /** máy xúc trong danh mục theo đơn vị quản lý (mã bỏ dấu chấm cuối) — chỉ có khi có nguồn tách theo đơn vị × máy */
+  machineCatalog?: Record<string, string[]> | null;
 }
 
 export interface SourceOptions {

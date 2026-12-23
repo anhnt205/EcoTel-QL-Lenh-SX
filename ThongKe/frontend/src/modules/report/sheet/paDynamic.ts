@@ -23,7 +23,7 @@ const PA_FILTERS: SourceFilters = { ...NO_FILTERS, loadingSuffix: ".PA" };
 export interface DynSpec {
   /** lọc cố định của tờ (dạng chữ: vỉa có đuôi, chủng loại có chữ) */
   filters: SourceFilters;
-  /** Đơn vị chọn sẵn */
+  /** Đơn vị luôn có trong ô chọn Đơn vị (bùn moong: Khai thác 1, 2, 3); trống = mọi đơn vị quản lý máy xúc trong danh mục */
   units: string[];
   /** cho chọn Nhóm vỉa + Chủng loại hàng trong danh mục */
   catalogPicks: boolean;
@@ -34,7 +34,7 @@ export const DYN_SPECS: Record<string, DynSpec> = {
   [PA_CODE]: { filters: PA_FILTERS, units: [], catalogPicks: false, note: "mỗi đơn vị có chuyến xúc vào vỉa đuôi .PA là một nhóm cột" },
   [BUN_CODE]: {
     filters: { ...NO_FILTERS, loadingSuffix: ".BUN", cargoContains: "CN" },
-    units: ["CTKT1", "CTKT3"],
+    units: ["CTKT1", "CTKT2", "CTKT3"],
     catalogPicks: true,
     note: "mỗi đơn vị có chuyến xúc bùn (nhóm vỉa đuôi .BUN, chủng loại hàng có chữ CN) là một nhóm cột",
   },
@@ -47,16 +47,19 @@ export interface PaUnit {
   name: string;
   machines: string[];
 }
-/** Đơn vị / máy xúc người dùng chọn; danh sách trống = tất cả. */
+/**
+ * Đơn vị / máy xúc người dùng chọn (2026-12-23: ô chọn đổ đủ danh mục, "cái nào có số liệu thì tick sẵn"):
+ * chưa chọn (undefined) = những đơn vị / máy có số trong tháng; [] = tất cả trong ô chọn; danh sách = đúng các mục đó.
+ */
 export interface PaPick {
-  units: string[];
-  machines: string[];
+  units?: string[];
+  machines?: string[];
   /** Nhóm vỉa / Chủng loại hàng đã chọn trong danh mục; chưa có (undefined) = theo lọc chữ của mẫu */
   loadingIds?: number[];
   cargoIds?: number[];
 }
-export const NO_PICK: PaPick = { units: [], machines: [] };
-export const defaultPick = (spec: DynSpec): PaPick => ({ units: [...spec.units], machines: [] });
+export const NO_PICK: PaPick = {};
+export const defaultPick = (_spec: DynSpec): PaPick => ({});
 
 /** Lọc gửi máy chủ: lọc của mẫu, ô danh mục đã chọn thì thay cho lọc chữ tương ứng. */
 export function dynFilters(spec: DynSpec, pick: PaPick): SourceFilters {
@@ -118,11 +121,38 @@ export function paCombos(values: SourceValues, unitNames: Record<string, string>
 
 export const unitName = (code: string, unitNames: Record<string, string>) => (code ? unitNames[code] || code : "(Chưa rõ đơn vị)");
 
-/** Bố cục theo lựa chọn: bỏ đơn vị / máy không chọn, bỏ đơn vị không còn máy nào. */
-export function paLayout(combos: PaUnit[], pick: PaPick): PaUnit[] {
-  return combos
-    .filter((u) => !pick.units.length || pick.units.includes(u.code))
-    .map((u) => ({ ...u, machines: u.machines.filter((m) => !pick.machines.length || pick.machines.includes(m)) }))
+/**
+ * Mục của ô chọn Đơn vị / Máy xúc: đơn vị của mẫu (hoặc mọi đơn vị quản lý máy xúc trong danh mục) + đơn vị có số; trong mỗi đơn vị là mọi máy xúc
+ * của danh mục + máy có số. catalog = mã đơn vị → máy (máy chủ trả machineCatalog).
+ */
+export function paChoices(data: PaUnit[], catalog: Record<string, string[]>, scope: string[], unitNames: Record<string, string> = {}): PaUnit[] {
+  const codes = new Set<string>([...(scope.length ? scope : Object.keys(catalog).filter((k) => k)), ...data.map((u) => u.code)]);
+  return [...codes]
+    .map((code) => {
+      const own = data.find((u) => u.code === code);
+      const machines = [...new Set([...(catalog[code] ?? []), ...(own?.machines ?? [])])].sort(natural);
+      return { code, name: own?.name ?? unitName(code, unitNames), machines };
+    })
+    .sort((a, b) => unitRank(a.code) - unitRank(b.code) || natural(a.code, b.code));
+}
+
+/** Đơn vị / máy đang chọn theo pick (chưa chọn = có số trong tháng; [] = tất cả). */
+export function pickedUnits(choices: PaUnit[], pick: PaPick, data: PaUnit[] = choices): string[] {
+  if (pick.units === undefined) return data.map((u) => u.code);
+  return pick.units.length ? pick.units : choices.map((u) => u.code);
+}
+export function pickedMachines(choices: PaUnit[], pick: PaPick, data: PaUnit[] = choices): string[] {
+  if (pick.machines === undefined) return [...new Set(data.flatMap((u) => u.machines))];
+  return pick.machines.length ? pick.machines : [...new Set(choices.flatMap((u) => u.machines))];
+}
+
+/** Bố cục theo lựa chọn (thứ tự như ô chọn): bỏ đơn vị / máy không chọn, bỏ đơn vị không còn máy nào. Máy chọn mà tháng chưa có số vẫn thành cột (trống). */
+export function paLayout(choices: PaUnit[], pick: PaPick, data: PaUnit[] = choices): PaUnit[] {
+  const units = pickedUnits(choices, pick, data);
+  const machines = pickedMachines(choices, pick, data);
+  return choices
+    .filter((u) => units.includes(u.code))
+    .map((u) => ({ ...u, machines: u.machines.filter((m) => machines.includes(m)) }))
     .filter((u) => u.machines.length > 0);
 }
 
@@ -239,9 +269,11 @@ export function cleanLayout(raw: unknown): PaUnit[] | null {
 
 export function cleanPick(raw: unknown): PaPick {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : undefined);
   const nums = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is number => typeof x === "number") : undefined);
+  const units = strs(o.units);
+  const machines = strs(o.machines);
   const loadingIds = nums(o.loadingIds);
   const cargoIds = nums(o.cargoIds);
-  return { units: strs(o.units), machines: strs(o.machines), ...(loadingIds ? { loadingIds } : {}), ...(cargoIds ? { cargoIds } : {}) };
+  return { ...(units ? { units } : {}), ...(machines ? { machines } : {}), ...(loadingIds ? { loadingIds } : {}), ...(cargoIds ? { cargoIds } : {}) };
 }

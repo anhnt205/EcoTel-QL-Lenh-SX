@@ -86,6 +86,9 @@ const MEASURE_HEAD = ["m3", "Cung độ", "Tkm", "m3", "Cung độ", "Tkm", "m3"
 const ROW3: [number, number, string][] = [[0, 11, "ĐẤT SX"], [12, 14, "ĐẤT CN"], [15, 17, "TỔNG ĐẤT (SX+CN)"], [18, 20, "TỔNG THAN SX + CN"], [21, 23, "THAN SX"], [24, 26, "THAN CN"]];
 const ROW4: [number, string][] = [[0, "Đất SX + SPNT"], [3, "Tr.đó đổ Băng tải"], [6, "Tr.đó bãi thải"], [9, "Tr.đó SPNT"]];
 
+/** Cột CĐBQ (TỔNG ĐẤT, TỔNG THAN, THAN SX, THAN CN): ô gõ tay ở mọi khối và cả dòng TỔNG — "biểu này CĐBQ gõ tay nhé" (2026-12-23). */
+const HAND = new Set([17, 20, 23, 26]);
+
 /** Công thức của ô tính trong khối ở dòng r; null = ô số (nguồn hoặc cộng). */
 function blockFormula(i: number, off: number, r: number): string | null {
   const L = (o: number) => `${colLetter(blockBase(i) + o)}${r}`;
@@ -99,13 +102,9 @@ function blockFormula(i: number, off: number, r: number): string | null {
     case 13: return div(L(14), T(4));
     case 15: return `${L(0)}+${L(12)}`;
     case 16: return `${L(2)}+${L(14)}`;
-    case 17: return div(L(16), `${T(0)}+${T(4)}`);
     case 18: return `${L(21)}+${L(24)}`;
     case 19: return `${L(22)}+${L(25)}`;
-    case 20: return div(L(19), L(18));
-    case 23: return div(L(22), L(21));
-    case 26: return div(L(25), L(24));
-    default: return null;
+    default: return null; // CĐBQ (17, 20, 23, 26) gõ tay
   }
 }
 
@@ -156,7 +155,8 @@ export function buildVcnbModel(): SheetModel {
         const style = st({ ...BODY, nf, ...(bg ? { bg } : {}), ...(bold || total ? { b: 1 } : {}), ...(red || total ? { fc: "#FF0000" } : {}) });
         const c = blockBase(i) + o;
         const f = blockFormula(i, o, r);
-        if (f && (!SUMMABLE.has(o) || !total)) cells.push([r, c, style, "f", f]);
+        if (HAND.has(o)) cells.push([r, c, style]); // CĐBQ gõ tay (chủ dự án 2026-12-23)
+        else if (f &&(!SUMMABLE.has(o) || !total)) cells.push([r, c, style, "f", f]);
         else if (total && SUMMABLE.has(o)) cells.push([r, c, style, "f", `SUM(${colLetter(c)}${FIRST_DAY}:${colLetter(c)}${LAST_DAY})`]);
         else if (i === VCNB_UNITS.length) cells.push([r, c, style, "f", sumAcross((u) => blockBase(u) + o, r)]);
         else cells.push([r, c, style]);

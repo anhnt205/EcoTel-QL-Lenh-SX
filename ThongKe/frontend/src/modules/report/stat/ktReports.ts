@@ -126,7 +126,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "cross", label: "3. Sản lượng nghiệm thu theo máy xúc", spec: "KT-B2-MX", unit: "CKCĐ" },
       { kind: "legacy", label: "Biểu nghiệm thu nhiên liệu", codes: ["NTNL-CKCD"] },
     ],
-    source: "Nhập liệu Cơ khí cầu đường (giờ theo công việc, dầu định mức) + kết quả tính sản lượng máy xúc (chọn đơn vị CKCĐ) + biểu CKCĐ ở mục Báo cáo.",
+    source: "Nhập liệu Cơ khí cầu đường (giờ theo công việc, dầu định mức) + kết quả tính sản lượng máy xúc (chọn đơn vị CKCĐ) + biểu Cơ khí cầu đường ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác.",
     missing: "Dầu nhờn, mỡ chưa có số.",
   }),
   r4(3, "B3", {
@@ -149,7 +149,7 @@ export const KT_REPORTS: StatReport[] = [
     name: "Báo cáo quyết toán nhiên liệu các công trường (B8, số 8110)", route: "Phòng Kế toán", freq: "Tháng",
     content: "CTKT1-3, Khoan, CKCĐ, STTT, PX sửa chữa: sản lượng, giờ, NLĐM, thực hiện, dầu nhờn, mỡ",
     forms: [{ kind: "legacy", label: "Biểu đã dựng", codes: ["NTNL-TONG-HOP-DNMM"] }],
-    source: "Biểu TONG HOP + DNMM ở mục Báo cáo (mẫu bảng tính).",
+    source: "Biểu Báo cáo quyết toán nhiên liệu Khai thác ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác (mẫu bảng tính).",
     missing: "Nhiên liệu thực hiện của máy xúc, máy khoan, máy gạt chưa nhập (bảng Nhiên liệu máy xúc trống); NLĐM máy xúc, dầu nhờn, mỡ chưa có.",
   }),
   r4(7, "B9", {
@@ -159,7 +159,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "embed", label: "Sản lượng khoan", embed: "khoan" },
       { kind: "legacy", label: "Biểu nghiệm thu nhiên liệu", codes: ["NTNL-CT-KHOAN"] },
     ],
-    source: "Nhập liệu Công trường Khoan (mét khoan, giờ theo máy, ca) + biểu CT Khoan ở mục Báo cáo.",
+    source: "Nhập liệu Công trường Khoan (mét khoan, giờ theo máy, ca) + biểu Công trường Khoan ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác.",
     missing: "Nhiên liệu thực hiện, dầu, mỡ theo máy khoan chưa có số.",
   }),
   r4(8, "B10", {
@@ -169,7 +169,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "cross", label: "Sản lượng máy xúc", spec: "KT-B1" },
       { kind: "legacy", label: "Biểu nghiệm thu nhiên liệu", codes: ["NTNL-CTR-KT1", "NTNL-CTR-KT2", "NTNL-CT-KT3"] },
     ],
-    source: `${SL} theo máy xúc + các biểu CTr KT-1 / Ctr KT2 / CT KT3 ở mục Báo cáo.`,
+    source: `${SL} theo máy xúc + các biểu Công trường khai thác 1 / 2 / 3 ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác.`,
     missing: "Khối lượng theo độ cứng (M3qđ 9<F<20, 4<F<8), giờ máy, NLĐM / NLTH máy xúc, dầu, mỡ chưa có số.",
   }),
   r4(9, "B12", {
@@ -179,7 +179,7 @@ export const KT_REPORTS: StatReport[] = [
       { kind: "embed", label: "Sản lượng sàng tuyển tiêu thụ", embed: "sangTuyen" },
       { kind: "legacy", label: "Biểu nghiệm thu nhiên liệu", codes: ["NTNL-CTR-STTT"] },
     ],
-    source: "Nhập liệu Sàng tuyển tiêu thụ + biểu Ctr STTT ở mục Báo cáo.",
+    source: "Nhập liệu Sàng tuyển tiêu thụ + biểu Công trường STTT ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác.",
     missing: "Nhiên liệu theo thiết bị STTT chưa có số. Chuyến xúc bằng máy STTT đang chờ duyệt đối chiếu (không có báo cáo Khai thác ghép cặp) nên chưa vào sản lượng.",
   }),
   r4(10, "B16", {

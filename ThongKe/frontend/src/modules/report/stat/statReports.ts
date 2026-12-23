@@ -80,7 +80,7 @@ export const STAT_REPORTS: StatReport[] = [
       { kind: "embed", label: "Mẫu 07B-CKCĐ (Cơ khí cầu đường)", embed: "coKhi" },
     ],
     source: "02A: kết quả tính sản lượng (chuyến đã báo) theo máy xúc, đơn vị xúc, ngày / ca. 07B: bảng Sản lượng Cơ khí cầu đường.",
-    missing: "Kế hoạch (KH) theo máy xúc chưa có trong Thống kê nên chưa có so sánh KH-TH, chưa có biểu đồ. Mẫu 1A / 1B (nghiệm thu máy xúc tháng của CTKT) xem ở mục Báo cáo › CTr KT-1 / Ctr KT2 / CT KT3.",
+    missing: "Kế hoạch (KH) theo máy xúc chưa có trong Thống kê nên chưa có so sánh KH-TH, chưa có biểu đồ. Mẫu 1A / 1B (nghiệm thu máy xúc tháng của CTKT) xem ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác › Công trường khai thác 1 / 2 / 3.",
   },
   {
     code: "1.5", name: "Báo cáo sản lượng khoan", group: GROUP_I,

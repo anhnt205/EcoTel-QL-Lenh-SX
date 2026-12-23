@@ -9,7 +9,7 @@ import SheetSourcesPanel, { Pick } from "./SheetSourcesPanel";
 import AddPicker from "../conveyor/AddPicker";
 import { HeadingSections, Section, SignerSections } from "../conveyor/ConveyorForm";
 import { cleanHeadTexts, defaultHeadTexts, hideOldHead, standardFonts, usesPaperHead, type HeadTexts } from "./sheetPaperHead";
-import { buildPaModel, cleanLayout, cleanPick, defaultPick, DYN_SPECS, dynFilters, paCombos, paLayout, paRequest, paSources, resolveDynPick, type PaPick, type PaUnit } from "./paDynamic";
+import { buildPaModel, cleanLayout, cleanPick, defaultPick, DYN_SPECS, dynFilters, paChoices, paCombos, paLayout, paRequest, paSources, pickedMachines, pickedUnits, resolveDynPick, type PaPick, type PaUnit } from "./paDynamic";
 import { cleanSign, defaultSign, templateHasSigners, type SheetSign } from "./sheetSign";
 import { Columns3, Database } from "lucide-react";
 import { boundCells, cleanSources, defaultSourcesFor, effectiveFilters, EXTRA_DIMS, fixColumns, hasFixedColumns, resolveCatalogFilters, sourcesStorageKey, type ExtraDim, type SourcesConfig, type SourceValues } from "./sheetSources";
@@ -83,9 +83,9 @@ export default function SheetReportPage({
   // (cùng cách cho Bùn moong — DYN_SPECS; isPa = "tờ tự sinh cột theo máy")
   const dyn = DYN_SPECS[code];
   const isPa = !!dyn;
-  const pickKey = `tk.sheet.${code}.pick`;
+  const pickKey = `tk.sheet.${code}.pick.v2`; // v2 (2026-12-23): chưa chọn = theo máy có số trong tháng — bỏ lựa chọn cũ
   const [paPick, setPaPickState] = useState<PaPick>(() => {
-    const fallback = dyn ? defaultPick(dyn) : { units: [], machines: [] };
+    const fallback = dyn ? defaultPick(dyn) : {};
     try {
       const raw = JSON.parse(localStorage.getItem(pickKey) ?? "null");
       return raw ? cleanPick(raw) : fallback;
@@ -109,13 +109,18 @@ export default function SheetReportPage({
     staleTime: 0,
   });
   const paAll = useMemo(() => (isPa && sheetData.data ? paCombos(sheetData.data.values as SourceValues, sheetData.data.unitNames ?? {}) : []), [isPa, sheetData.data]);
+  // ô chọn Đơn vị / Máy xúc: đủ danh mục; có số trong tháng thì tick sẵn
+  const paChoiceList = useMemo(
+    () => (dyn && sheetData.data ? paChoices(paAll, sheetData.data.machineCatalog ?? {}, dyn.units, sheetData.data.unitNames ?? {}) : []),
+    [dyn, paAll, sheetData.data],
+  );
   const savedLayoutJson = isPa && saved.data?.savedPeriod === period ? JSON.stringify(cleanLayout((saved.data.data as { layout?: unknown } | null)?.layout)) : "null";
   /** bố cột của bản đang sửa (startEdit) — khác bản mới nhất của tháng khi sửa bản cũ */
   const [snapLayoutJson, setSnapLayoutJson] = useState("null");
   const layout: PaUnit[] = useMemo(() => {
     const kept = JSON.parse(snapLayoutJson !== "null" ? snapLayoutJson : savedLayoutJson) as PaUnit[] | null;
-    return live || !kept ? paLayout(paAll, paPick) : kept; // đang sửa bản đã lưu (số đã chụp) → đúng bố cột lúc lưu
-  }, [live, snapLayoutJson, savedLayoutJson, paAll, paPick]);
+    return live || !kept ? paLayout(paChoiceList, paPick, paAll) : kept; // đang sửa bản đã lưu (số đã chụp) → đúng bố cột lúc lưu
+  }, [live, snapLayoutJson, savedLayoutJson, paAll, paChoiceList, paPick]);
   const layoutJson = JSON.stringify(layout);
   const paModel = useMemo(() => (isPa ? buildPaModel(layout) : undefined), [isPa, layoutJson]); // eslint-disable-line react-hooks/exhaustive-deps
   const sources = useMemo(() => (dyn ? paSources(layout, dynFilters(dyn, paPick)) : ownSources), [dyn, layoutJson, ownSources, paPick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -442,7 +447,7 @@ export default function SheetReportPage({
                 {isPa && (
                   <div className="space-y-1.5 rounded border border-slate-200 bg-white p-2 text-xs" data-testid="pa-pick">
                     <div className="text-slate-600">
-                      Cột tự sinh theo tháng: {dyn?.note} (tên theo danh mục), trong nhóm là các máy xúc có số. Chọn để thu gọn — để trống = tất cả.
+                      Cột tự sinh theo tháng: {dyn?.note} (tên theo danh mục), trong nhóm là các máy xúc. Ô Đơn vị / Máy xúc có đủ danh mục, cái nào có số trong tháng được tick sẵn; tick thêm máy chưa có số thì thêm cột trống.
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {dyn?.catalogPicks && (
@@ -451,13 +456,13 @@ export default function SheetReportPage({
                           <Pick title="Chủng loại hàng" options={(sourceOpts.data?.cargoTypes ?? []).map((o) => ({ value: o.id, label: optionLabel(o as never) }))} selected={paPick.cargoIds ?? []} onChange={(v) => setPaPick({ ...paPick, cargoIds: v as number[] })} />
                         </>
                       )}
-                      <Pick title="Đơn vị" options={paAll.map((u) => ({ value: u.code, label: u.name }))} selected={paPick.units} onChange={(v) => setPaPick({ ...paPick, units: v })} />
-                      <Pick
-                        title="Máy xúc"
-                        options={[...new Set(paAll.filter((u) => !paPick.units.length || paPick.units.includes(u.code)).flatMap((u) => u.machines))].map((m) => ({ value: m, label: m }))}
-                        selected={paPick.machines}
-                        onChange={(v) => setPaPick({ ...paPick, machines: v })}
-                      />
+                      <Pick title="Đơn vị" options={paChoiceList.map((u) => ({ value: u.code, label: u.name }))} selected={pickedUnits(paChoiceList, paPick, paAll)} onChange={(v) => setPaPick({ ...paPick, units: v })} />
+                      {(() => {
+                        const units = pickedUnits(paChoiceList, paPick, paAll);
+                        const opts = [...new Set(paChoiceList.filter((u) => units.includes(u.code)).flatMap((u) => u.machines))];
+                        const sel = pickedMachines(paChoiceList, paPick, paAll).filter((m) => opts.includes(m));
+                        return <Pick title="Máy xúc" options={opts.map((m) => ({ value: m, label: m }))} selected={sel} onChange={(v) => setPaPick({ ...paPick, machines: v })} />;
+                      })()}
                     </div>
                     {dyn && (
                       <button type="button" className="flex h-7 items-center gap-1 rounded border border-slate-300 bg-white px-2 text-slate-700 hover:bg-slate-50" title="Trả các ô chọn về mặc định của mẫu" onClick={() => setPaPick(defaultPick(dyn))}>

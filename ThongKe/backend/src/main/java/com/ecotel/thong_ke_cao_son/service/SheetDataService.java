@@ -75,9 +75,52 @@ public class SheetDataService {
     public record Options(List<String> units, List<String> products, List<String> excavators, List<String> excavatorUnits) {}
 
     /** values: mã nguồn → (ngày trong tháng → số). Ngày không có chuyến thì không có mục. */
-    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames) {
-        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null); }
+    /** machineCatalog: mã đơn vị quản lý → máy xúc trong danh mục (mã bỏ dấu chấm cuối) — chỉ có khi có nguồn tách theo đơn vị × máy (PA, bùn moong) */
+    public record Response(Map<String, Map<Integer, BigDecimal>> values, Options options, Map<String, String> unitNames, Map<String, List<String>> machineCatalog) {
+        public Response(Map<String, Map<Integer, BigDecimal>> values, Options options) { this(values, options, null, null); }
     }
+
+    /** Một mục danh mục rút gọn: mã + mã đơn vị quản lý. */
+    record CatalogEntry(String code, String unit) {}
+
+    /** Giá trị có chuyến trong tháng + toàn bộ danh mục: xe → đơn vị (PXVT…), máy xúc → máy + đơn vị quản lý máy. */
+    static Options withCatalog(Options data, List<CatalogEntry> vehicles, List<CatalogEntry> excavators) {
+        Function<List<String>, TreeSet<String>> set = l -> {
+            TreeSet<String> s = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            s.addAll(l);
+            return s;
+        };
+        TreeSet<String> units = set.apply(data.units()), exc = set.apply(data.excavators()), excUnits = set.apply(data.excavatorUnits());
+        for (CatalogEntry v : vehicles) if (v.unit() != null && !v.unit().isBlank()) units.add(v.unit().trim());
+        for (CatalogEntry e : excavators) {
+            if (e.code() != null && !e.code().isBlank()) exc.add(e.code().trim());
+            if (e.unit() != null && !e.unit().isBlank()) excUnits.add(e.unit().trim());
+        }
+        return new Options(new ArrayList<>(units), data.products(), new ArrayList<>(exc), new ArrayList<>(excUnits));
+    }
+
+    /** Máy xúc trong danh mục theo đơn vị quản lý (mã máy bỏ dấu chấm cuối, không trùng). */
+    static Map<String, List<String>> machineCatalog(List<CatalogEntry> excavators) {
+        Map<String, TreeSet<String>> by = new TreeMap<>();
+        for (CatalogEntry e : excavators) {
+            String m = machineKey(e.code());
+            if (m.isEmpty()) continue;
+            by.computeIfAbsent(e.unit() == null ? "" : e.unit().trim(), k -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER)).add(m);
+        }
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        by.forEach((k, v) -> out.put(k, new ArrayList<>(v)));
+        return out;
+    }
+
+    /** Danh mục thiết bị: xe (nhóm XE) và máy xúc (nhóm MAY, chủng loại máy "Máy xúc" — như ô chọn Máy xúc của file Excel nhập liệu), kèm mã đơn vị quản lý. */
+    static final String CATALOG_SQL = """
+            SELECT d.code AS code, dep.code AS unit, (ct.group_type = 'MAY') AS excavator
+            FROM devices d
+            JOIN device_types ct ON ct.id = d.category_id
+            LEFT JOIN departments dep ON dep.id = d.department_id
+            LEFT JOIN machine_types mt ON mt.id = d.machine_type_id
+            WHERE ct.group_type = 'XE' OR (ct.group_type = 'MAY' AND LOWER(mt.name) = LOWER('Máy xúc'))
+            """;
 
     /** Mã máy xúc bỏ dấu chấm cuối ("P17." = "P17"). */
     static String machineKey(String code) {
@@ -261,13 +304,20 @@ public class SheetDataService {
                 return new Line(rs.getDate("day").toLocalDate(), null, null, null, null, null, null, null, rs.getString("excavator"), sums, rs.getString("excavator_unit"), null, null, null, null);
             }));
         }
+        List<CatalogEntry> vehicles = new ArrayList<>(), excavators = new ArrayList<>();
+        jdbc.query(CATALOG_SQL, new MapSqlParameterSource(), rs -> {
+            (rs.getBoolean("excavator") ? excavators : vehicles).add(new CatalogEntry(rs.getString("code"), rs.getString("unit")));
+        });
+        Options options = withCatalog(optionsOf(lines), vehicles, excavators);
         Map<String, String> unitNames = null;
+        Map<String, List<String>> machines = null;
         if (sources.stream().anyMatch(s -> Boolean.TRUE.equals(s.split()))) {
+            machines = machineCatalog(excavators);
             // tên đơn vị theo danh mục phòng ban (PA: "đổ tên như danh mục")
             unitNames = new LinkedHashMap<>();
             for (var row : jdbc.queryForList("SELECT code, name FROM departments WHERE code IS NOT NULL", new MapSqlParameterSource()))
                 unitNames.put(String.valueOf(row.get("code")), row.get("name") == null ? "" : String.valueOf(row.get("name")).trim().replaceAll("\\s+", " "));
         }
-        return new Response(aggregate(all, sources), optionsOf(lines), unitNames);
+        return new Response(aggregate(all, sources), options, unitNames, machines);
     }
 }

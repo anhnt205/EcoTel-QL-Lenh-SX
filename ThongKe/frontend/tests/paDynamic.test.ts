@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPaModel, cleanLayout, paCombos, paLayout, paSources } from "../src/modules/report/sheet/paDynamic";
+import { buildPaModel, cleanLayout, cleanPick, paChoices, paCombos, paLayout, paSources, pickedMachines, pickedUnits } from "../src/modules/report/sheet/paDynamic";
 import { boundCells } from "../src/modules/report/sheet/sheetSources";
 import { evaluator, prepare } from "../src/modules/report/sheet/sheetModel";
 import { standardFonts } from "../src/modules/report/sheet/sheetPaperHead";
@@ -46,6 +46,27 @@ describe("PA tự sinh cột theo đơn vị × máy xúc có số trong tháng 
     expect(get(m.rows, 7)).toBe(112); // 37 + 60 + 10 + 5
     expect(new Set(m.styles.map((s) => s.sz))).toEqual(new Set([PT.colHead, PT.body]));
     expect(paSources(layout).items.find((s) => s.col === 5)!.filters).toMatchObject({ excavatorUnits: ["CTKT1"], excavators: ["P17", "P17."], loadingSuffix: ".PA" });
+  });
+
+  it("ô chọn đổ đủ danh mục (Khai thác 1, 2, 3 + mọi máy xúc), cái có số tick sẵn; tick thêm máy chưa có số → cột trống", () => {
+    const data = paCombos(values, names);
+    const catalog = { CTKT1: ["P9", "P10", "P17", "P30"], CTKT2: ["E10", "U1"], CTKT3: ["P19", "P11"], STTT: ["H1"] };
+    const choices = paChoices(data, catalog, ["CTKT1", "CTKT2", "CTKT3"], { ...names, CTKT2: "Công trường Khai thác 2" });
+    expect(choices.map((u) => [u.code, u.name, u.machines])).toEqual([
+      ["CTKT3", "Công trường Khai thác 3", ["P11", "P19"]],
+      ["CTKT1", "Công trường Khai thác 1", ["P9", "P10", "P17", "P30"]],
+      ["CTKT2", "Công trường Khai thác 2", ["E10", "U1"]],
+    ]);
+    expect(paChoices(data, catalog, []).map((u) => u.code)).toEqual(["CTKT3", "CTKT1", "CTKT2", "STTT"]); // PA: mọi đơn vị có máy xúc
+    // chưa chọn: tick sẵn đơn vị / máy có số
+    expect(pickedUnits(choices, {}, data)).toEqual(["CTKT3", "CTKT1"]);
+    expect(pickedMachines(choices, {}, data).sort()).toEqual(["P17", "P19", "P9"]);
+    expect(paLayout(choices, {}, data).map((u) => [u.code, u.machines])).toEqual([["CTKT3", ["P19"]], ["CTKT1", ["P9", "P17"]]]);
+    // tick thêm Khai thác 2 + máy E10 (chưa có số) → nhóm cột mới, cột trống
+    const more = paLayout(choices, { units: ["CTKT3", "CTKT1", "CTKT2"], machines: ["P19", "P9", "P17", "E10"] }, data);
+    expect(more.map((u) => [u.code, u.machines])).toEqual([["CTKT3", ["P19"]], ["CTKT1", ["P9", "P17"]], ["CTKT2", ["E10"]]]);
+    expect(cleanPick({ units: ["CTKT2"] })).toEqual({ units: ["CTKT2"] });
+    expect(cleanPick({})).toEqual({});
   });
 
   it("tháng chưa có số: chỉ NGÀY + TỔNG; bố cục lưu kèm bản đọc lại an toàn", () => {

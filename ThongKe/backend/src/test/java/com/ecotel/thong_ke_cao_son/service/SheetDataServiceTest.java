@@ -212,4 +212,18 @@ class SheetDataServiceTest {
         assertTrue(SheetDataService.rainyOk("no", null));
         assertFalse(SheetDataService.rainyOk("no", Boolean.TRUE));
     }
+
+    /** Ô lọc đổ đủ danh mục (2026-12-23): đơn vị có xe, máy xúc + đơn vị quản lý máy — cả khi tháng chưa có chuyến. */
+    @Test
+    void oLocDoDuDanhMuc() {
+        var data = new SheetDataService.Options(List.of("PXVT1"), List.of("Dat_SX"), List.of("P11."), List.of("CTKT3"));
+        var vehicles = List.of(new SheetDataService.CatalogEntry("S4821", "PXVT9"), new SheetDataService.CatalogEntry("X1", null));
+        var excavators = List.of(new SheetDataService.CatalogEntry("E10.", "CTKT2"), new SheetDataService.CatalogEntry("P11.", "CTKT3"), new SheetDataService.CatalogEntry("P9.", "CTKT1"));
+        var o = SheetDataService.withCatalog(data, vehicles, excavators);
+        assertEquals(List.of("PXVT1", "PXVT9"), o.units());
+        assertEquals(List.of("E10.", "P11.", "P9."), o.excavators());
+        assertEquals(List.of("CTKT1", "CTKT2", "CTKT3"), o.excavatorUnits());
+        assertEquals(List.of("Dat_SX"), o.products());
+        assertEquals(Map.of("CTKT1", List.of("P9"), "CTKT2", List.of("E10"), "CTKT3", List.of("P11")), SheetDataService.machineCatalog(excavators));
+    }
 }
