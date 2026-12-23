@@ -48,6 +48,8 @@ export interface RowDynSpec {
   /** cột của dòng nhóm để trống (mẫu cộng cả hệ số / định mức — vô nghĩa) */
   groupBlank?: number[];
   hiddenCols: number[];
+  /** cột hệ số của Tổng NLĐM: gõ tay ở màn nhập, không lên báo cáo (nằm trong hiddenCols) */
+  inputCols: number[];
   variants: Variant[];
   groupOf: (d: Device) => string;
   order: RegExp[];
@@ -80,6 +82,7 @@ const STTT: RowDynSpec = {
   keepText: [1, 3],
   // F, G (đất), O…Z (định mức) như mẫu; AQ, AR (hệ số) bỏ — như biểu Khoan
   hiddenCols: [6, 7, ...range(15, 26), 43, 44],
+  inputCols: [43], // AQ: hệ số điều chỉnh công ty (AB = AA × AQ)
   variants: [
     { match: /dosan|huyndai|hyundai/i, group: 14, first: 15, last: 17, binds: STTT_BINDS, groupValues: sttNorms, machineValues: () => ({ 20: 1.07, 43: 1 }) },
     { group: 19, first: 20, last: 28, binds: STTT_BINDS, groupValues: sttNorms, machineValues: () => ({ 20: 1.07, 43: 1 }) },
@@ -106,6 +109,7 @@ const KHOAN: RowDynSpec = {
   keepText: [1, 3],
   // E (giờ phục vụ), R…AH (định mức) như mẫu; AX…BA (hệ số điều chỉnh) bỏ — chủ dự án 2026-12-23 "bỏ mấy cột này đi"
   hiddenCols: [5, ...range(18, 34), ...range(50, 53)],
+  inputCols: [50], // AX: hệ số điều chỉnh công ty (AJ = AI × AX)
   variants: [
     { match: /điện|cbw/i, group: 11, first: 12, last: 23, binds: [{ col: 4, id: "kh-mks", measure: "drillMeters" }, ...DRILL_HOURS] },
     {
@@ -140,6 +144,7 @@ const CKCD: RowDynSpec = {
   groupBlank: range(10, 16),
   // hiện cột Loại, Hệ số, Định mức, Dầu định mức (chủ dự án 2026-12-23); hệ số NLĐM (AL…AN) = 1, ẩn
   hiddenCols: [38, 39, 40],
+  inputCols: [38, 39], // AL, AM: hệ số của Tổng dầu ĐM hiện hành / điều chỉnh Công ty
   variants: [
     {
       group: 31, first: 32, last: 35, binds: CK_BINDS,
@@ -279,6 +284,7 @@ export function buildRowDynModel(tpl: SheetModel, spec: RowDynSpec, groups: RowG
     merges,
     heights,
     hiddenCols: spec.hiddenCols,
+    inputCols: spec.inputCols,
     hiddenRows: tpl.hiddenRows.filter((r) => r < spec.bodyFrom || r >= spec.tailFrom).map(shift),
   };
 }

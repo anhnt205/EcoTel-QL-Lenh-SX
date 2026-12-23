@@ -63,7 +63,12 @@ function SheetGrid({ model, overrides, year, month, readOnly, showHidden, boundK
   const prepared = useMemo(() => prepare(model), [model]);
   const get = useMemo(() => evaluator(prepared, overrides, year, month), [prepared, overrides, year, month]);
   const [edit, setEdit] = useState<{ r: number; c: number; draft: string } | null>(null);
-  const hiddenCols = useMemo(() => new Set(showHidden ? [] : [...model.hiddenCols, ...strayCols(model)]), [model, showHidden]);
+  // cột chỉ để nhập (model.inputCols): hiện khi đang nhập, ẩn khi chỉ xem
+  const hiddenCols = useMemo(() => {
+    if (showHidden) return new Set<number>();
+    const input = new Set(readOnly ? [] : (model.inputCols ?? []));
+    return new Set([...model.hiddenCols, ...strayCols(model)].filter((c) => !input.has(c)));
+  }, [model, showHidden, readOnly]);
   const box = useMemo(() => tableBox(model), [model]);
   const hiddenRows = useMemo(() => new Set(model.hiddenRows), [model]);
   const cols = useMemo(() => Array.from({ length: model.cols }, (_, i) => i + 1).filter((c) => !hiddenCols.has(c)), [model, hiddenCols]);

@@ -14,6 +14,11 @@ export interface SheetModel {
   widths: number[]; heights: Record<string, number>; hiddenCols: number[]; hiddenRows: number[];
   merges: [number, number, number, number][];
   styles: CellStyle[]; cells: CellRec[];
+  /**
+   * Cột CHỈ ĐỂ NHẬP (2026-12-23, chủ dự án về các cột hệ số của biểu nghiệm thu nhiên liệu: "bạn cho nhập tay nhé, nhưng không đưa vào báo cáo"):
+   * vẫn nằm trong hiddenCols (bản xem, in, Excel không có), riêng màn nhập (bảng sửa được) hiện để gõ.
+   */
+  inputCols?: number[];
 }
 /** Vùng của tờ: các hàng có từ 3 ô có viền trở lên là thân bảng; phía trên là đầu trang, phía dưới là cuối trang (người ký). */
 export function tableRegion(model: SheetModel): { top: number; bottom: number } | null {

@@ -252,15 +252,18 @@ public class SheetDataService {
             GROUP BY pr.production_date, d.code, pr.acceptance_product, t.loading_point_id, t.unloading_point_id, t.excavation_area_id, t.cargo_type_id, ex.code, ed.code, ct.code, rp.code, up.code, v.name, t.rainy_day
             """;
 
-    /** Nhiên liệu máy xúc đã nhập (lít sử dụng = tồn đầu + lĩnh − tồn cuối, lưu trong data.fuelUsed), theo ngày × máy xúc; đơn vị = phòng ban quản lý máy. */
+    /**
+     * Nhiên liệu SỬ DỤNG của máy xúc theo ngày × máy (lít = tồn đầu + lĩnh − tồn cuối, cột "NL sử dụng" của báo cáo máy xúc trong Thống kê sản
+     * lượng); đơn vị = phòng ban quản lý máy. 2026-12-23 (chủ dự án: "cột Tổng NLTH tổng hợp theo nhiên liệu sử dụng của từng đầu máy … lấy theo
+     * trong thống kê sản lượng") — trước đây đọc màn Nhiên liệu máy xúc (dept_entries NHIEN_LIEU), màn này không có dòng nào nên cột trống.
+     */
     static final String FUEL_EXCAVATOR_SQL = """
-            SELECT e.report_date AS day, e.data->>'excavator' AS excavator, ed.code AS excavator_unit,
-                   SUM(CASE WHEN e.data->>'fuelUsed' ~ '^-?[0-9]+([.][0-9]+)?$' THEN (e.data->>'fuelUsed')::numeric ELSE 0 END) AS m11
-            FROM dept_entries e
-            LEFT JOIN (SELECT DISTINCT ON (code) code, department_id FROM devices ORDER BY code, id) ex ON ex.code = e.data->>'excavator'
+            SELECT er.report_date AS day, ex.code AS excavator, ed.code AS excavator_unit, SUM(COALESCE(er.fuel_used, 0)) AS m11
+            FROM excavation_reports er
+            JOIN devices ex ON ex.id = er.excavator_device_id
             LEFT JOIN departments ed ON ed.id = ex.department_id
-            WHERE e.kind = 'NHIEN_LIEU' AND e.report_date BETWEEN :from AND :to
-            GROUP BY e.report_date, e.data->>'excavator', ed.code
+            WHERE er.report_date BETWEEN :from AND :to
+            GROUP BY er.report_date, ex.code, ed.code
             """;
 
     /** Số liệu theo PHIẾU vận tải (không theo chuyến): số ca xe + nhiên liệu thực tế đã dùng, theo ngày x xe. */

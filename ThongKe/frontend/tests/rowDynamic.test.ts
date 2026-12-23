@@ -97,3 +97,16 @@ describe("biểu NTNL dựng hàng theo danh mục máy (2026-12-23)", () => {
     expect(cleanRowLayout("x")).toBeNull();
   });
 });
+
+describe("cột hệ số chỉ để nhập (2026-12-23: 'cho nhập tay nhé, nhưng không đưa vào báo cáo')", () => {
+  it("vẫn nằm trong cột ẩn của báo cáo, được đánh dấu để màn nhập hiện ra", async () => {
+    const kt1 = (await import("../src/modules/report/sheet/models/NTNL-CTR-KT1.json")).default as unknown as SheetModel;
+    expect(kt1.inputCols).toEqual([51, 52, 53]); // BA hiện hành, AY điều chỉnh công ty, AZ điều chỉnh đơn vị
+    expect(kt1.hiddenCols).toEqual(expect.arrayContaining([51, 52, 53]));
+    for (const [code, tpl, cols] of [["NTNL-CTR-STTT", sttt, [43]], ["NTNL-CT-KHOAN", khoan, [50]], ["NTNL-CKCD", ckcd, [38, 39]]] as const) {
+      const m = buildRowDynModel(tpl as unknown as SheetModel, ROW_DYN_SPECS[code], [{ name: "X", machines: ["A"] }]);
+      expect(m.inputCols).toEqual(cols);
+      expect(m.hiddenCols).toEqual(expect.arrayContaining([...cols]));
+    }
+  });
+});

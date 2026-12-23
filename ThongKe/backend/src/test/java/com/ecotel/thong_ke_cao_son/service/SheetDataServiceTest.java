@@ -214,7 +214,10 @@ class SheetDataServiceTest {
         var out = SheetDataService.aggregate(List.of(l), List.of(new SheetDataService.Source("a", "fuelExcavator", ok), new SheetDataService.Source("b", "fuelExcavator", other)));
         assertEquals(new java.math.BigDecimal("300"), out.get("a").get(5));
         assertTrue(out.get("b").isEmpty());
-        assertTrue(SheetDataService.FUEL_EXCAVATOR_SQL.contains("NHIEN_LIEU"));
+        // 2026-12-23: NL sử dụng của báo cáo máy xúc trong Thống kê sản lượng (màn Nhiên liệu máy xúc không có dòng nào)
+        assertTrue(SheetDataService.FUEL_EXCAVATOR_SQL.contains("excavation_reports"));
+        assertTrue(SheetDataService.FUEL_EXCAVATOR_SQL.contains("fuel_used"));
+        assertFalse(SheetDataService.FUEL_EXCAVATOR_SQL.contains("NHIEN_LIEU"));
     }
 
     @Test

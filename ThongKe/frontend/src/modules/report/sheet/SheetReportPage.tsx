@@ -21,7 +21,7 @@ import { VERSIONS_KEY, versionLabel } from "../conveyor/versionLabel";
 import { optionLabel } from "../conveyor/reportState";
 import SheetGrid from "./SheetGrid";
 import { exportSheet } from "./sheetExcel";
-import { type Overrides, type SheetModel } from "./sheetModel";
+import { colLetter, type Overrides, type SheetModel } from "./sheetModel";
 import { loadSheetModel } from "./sheetModels";
 import { seedCells } from "./sheetSeeds";
 import { buildRowDynModel, cleanRowLayout, ROW_DYN_SPECS, rowDynLayout, rowDynRequest, rowDynSources, type RowGroup } from "./rowDynamic";
@@ -536,7 +536,13 @@ export default function SheetReportPage({
             <div className="text-sm text-gray-500">Đang tải…</div>
           )}
         </aside>
-        <div className="min-w-0 rounded-lg">{sheet ? <SheetGrid model={shown ?? sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} head={paperHead ? head : undefined} sign={signed ? sign : undefined} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
+        <div className="min-w-0 rounded-lg">
+          {!!sheet?.inputCols?.length && !showHidden && (
+            <div className="mb-1 text-xs text-amber-700" data-testid="input-cols-note">
+              Cột {sheet.inputCols.map(colLetter).join(", ")} (hệ số của Tổng NLĐM) chỉ hiện khi nhập — gõ tay, không có trên bản xem, bản in và Excel.
+            </div>
+          )}
+          {sheet ? <SheetGrid model={shown ?? sheet} overrides={effective} year={year} month={month} showHidden={showHidden} boundKeys={autoKeys} onChange={change} activeCell={activeCell} head={paperHead ? head : undefined} sign={signed ? sign : undefined} /> : <div className="text-sm text-slate-500">Đang tải…</div>}</div>
       </div>
     </div>
   );

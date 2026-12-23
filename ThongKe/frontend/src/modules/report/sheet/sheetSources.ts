@@ -21,7 +21,7 @@ export const MEASURES: { key: Measure; label: string }[] = [
   { key: "fuelBase", label: "NL tiêu hao theo ĐM (lít)" },
   { key: "reports", label: "Số ca xe (số phiếu vận tải)" },
   { key: "fuelUsed", label: "Nhiên liệu thực tế đã dùng (lít)" },
-  { key: "fuelExcavator", label: "Nhiên liệu máy xúc thực hiện (lít) — màn Nhiên liệu máy xúc" },
+  { key: "fuelExcavator", label: "Nhiên liệu máy xúc sử dụng (lít) — báo cáo máy xúc, Thống kê sản lượng" },
   { key: "stTon", label: "Nhập liệu Sàng tuyển — tấn (Tấn TT, chưa có thì Tổng tấn QA)" },
   { key: "drillMeters", label: "Nhập liệu Khoan — sản lượng (mks, Theo dõi sản lượng máy khoan)" },
   { key: "drillMove", label: "Nhập liệu Khoan — giờ di chuyển (Chi tiết năng suất)" },
@@ -262,9 +262,9 @@ const khaiThacSource = (id: string, col: number, measure: Measure, filters: Part
 /**
  * 2026-12-23 (chủ dự án, ảnh biểu KT1 tháng 11): "bạn sẽ lấy được cột tổng sản lượng theo từng đầu máy và NLTH, còn lại nhập tay nhé, cột nào có công
  * thức thì áp công thức, dầu nhờn, mỡ máy nhập tay" → mỗi máy chỉ còn 2 số tự động: TỔNG SL (toàn bộ TĐ.m3 của máy trong tháng, như cột Sản lượng
- * của biểu Tổng hợp) và TỔNG NLTH (màn Nhiên liệu máy xúc). Các cột đất / bùn / than tách nhỏ, giờ máy gõ tay.
+ * của biểu Tổng hợp) và TỔNG NLTH (NL sử dụng của báo cáo máy xúc, Thống kê sản lượng). Các cột đất / bùn / than tách nhỏ, giờ máy gõ tay.
  */
-interface SanLuongCols { /** cột TỔNG SL */ total: number; /** cột "NLTH" (lít thực hiện của máy xúc, từ màn Nhiên liệu máy xúc); không có = biểu không có cột này */ fuel?: number }
+interface SanLuongCols { /** cột TỔNG SL */ total: number; /** cột "NLTH" (lít sử dụng của máy xúc, báo cáo máy xúc trong Thống kê sản lượng); không có = biểu không có cột này */ fuel?: number }
 const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [number, string][], constants: [number, number, number][]): SheetSource[] => {
   const mk = (tag: string, row: number, col: number, measure: Measure, code: string): SheetSource => ({
     id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`] },
@@ -339,7 +339,7 @@ const ntnlTongHop = (): SourcesConfig => {
     id: `th-${row}-${tag}`, col, row, measure,
     filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: codes.flatMap((c) => [c, `${c}.`]) },
   });
-  // cột I "Thực hiện (Lít)" = nhiên liệu máy xúc từ màn Nhiên liệu máy xúc; cột J, AH (lít/1000 đơn vị SP) là công thức sẵn của mẫu
+  // cột I "Thực hiện (Lít)" = NL sử dụng của máy xúc (báo cáo máy xúc, Thống kê sản lượng); cột J, AH (lít/1000 đơn vị SP) là công thức sẵn của mẫu
   const fuel = (row: number, unit: string, codes: string[]) => mk(row, unit, codes, "nlth", 9, "fuelExcavator");
   // dòng 35 (CTKT2 — tổng) và 18 (PC1250 CTKT1) là công thức cộng các dòng con trong mẫu — dòng 18 mẫu để trống nên cộng ở đây
   const sum18: SheetSource = { id: "th-18-nlth", col: 9, row: 18, measure: "trips", filters: { ...NO_FILTERS }, formula: "SUM(I19:I22)" };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultSourcesFor } from "../src/modules/report/sheet/sheetSources";
 
-describe("NLTH máy xúc lấy từ màn Nhiên liệu máy xúc", () => {
+describe("NLTH máy xúc = NL sử dụng của báo cáo máy xúc (Thống kê sản lượng)", () => {
   const nlth = (key: string) => defaultSourcesFor(key).items.filter((s) => s.measure === "fuelExcavator");
 
   it("Ctr KT1: cột TỔNG NLTH (38) từng máy xúc; Ctr KT3: cột 22; Ctr KT2 (máy điện) không có cột NLTH", () => {
