@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Box, Typography, useMediaQuery } from '@mui/material';
+import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
+import { hudPanelSx, useOverviewTheme } from './overviewTheme';
+import { ClockPanel, LegendPanel, OverviewPanel, ProductionPanel } from './distribution/Hud';
+import MapSvg from './distribution/MapSvg';
+import ZoneTip from './distribution/ZoneTip';
+import { heatLevels, renderHeat } from './distribution/heat';
+import { groupZones, ZoneStat } from './distribution/layout';
+import { ANH_NEN, SIDE_ZONES, ZONES } from './distribution/zones';
+
+/**
+ * Bản đồ phân bố thiết bị công trường – phân xưởng (thay quả cầu 3D, 2026-12-23). File này chỉ ghép các module trong distribution/:
+ *   zones.ts   — hình học khu + ô đặt chip (sửa ở đây khi đổi ảnh hay chỗ đặt)
+ *   layout.ts  — gom đơn vị vào khu, xếp chip (đơn vị mới tự được xếp vào khu theo mã)
+ *   heat.ts    — bản đồ nhiệt tô lên ảnh
+ *   MapSvg.tsx — vẽ ảnh + khu + chip;  ZoneTip.tsx — hộp chi tiết;  Hud.tsx — các bảng cạnh bản đồ
+ * Số liệu lấy từ useDeptCards (mọi đơn vị có thiết bị).
+ */
+
+interface Props {
+    machineCount: number;
+    vehicleCount: number;
+    departmentCount: number;
+    userCount: number;
+}
+
+interface Tip {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    zone: ZoneStat;
+}
+
+const so = (n: number) => n.toLocaleString('vi-VN');
+
+export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
+    const isNarrow = useMediaQuery('(max-width:899px)');
+    const { p } = useOverviewTheme();
+    const { cards, grandTotal } = useDeptCards({ all: true });
+    const { today, metrics } = useProductionMetrics();
+    const zones = useMemo(() => groupZones(cards), [cards]);
+    const [heatUrl, setHeatUrl] = useState<string | null>(null);
+    const [tip, setTip] = useState<Tip | null>(null);
+
+    // Bản đồ nhiệt tô lại khi số thiết bị từng khu đổi.
+    const totalsKey = zones.map((z) => z.total).join(',');
+    useEffect(() => {
+        let cancelled = false;
+        const byId = new Map(zones.map((z) => [z.def.id, z.total]));
+        renderHeat(heatLevels((id) => byId.get(id) ?? 0))
+            .then((url) => {
+                if (!cancelled) setHeatUrl(url);
+            })
+            .catch(() => undefined); // thiếu lớp nhiệt thì vẫn còn ảnh nền + nhãn số liệu
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [totalsKey]);
+
+    const enter = (zone: ZoneStat) => (e: ReactMouseEvent) => {
+        const r = (e.currentTarget as Element).closest('[data-khung]')!.getBoundingClientRect();
+        setTip({ x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height, zone });
+    };
+
+    const overview = <OverviewPanel machineCount={machineCount} vehicleCount={vehicleCount} departmentCount={departmentCount} userCount={userCount} />;
+    const production = <ProductionPanel metrics={metrics} today={today} />;
+    const clock = <ClockPanel />;
+    const legend = <LegendPanel unitCount={cards.length} deviceCount={grandTotal} />;
+
+    return (
+        <Box
+            sx={{
+                position: 'relative',
+                isolation: 'isolate',
+                overflow: 'hidden',
+                // lg+: lấp đầy khung cha (Dashboard tính chiều cao vừa 1 trang); md: cao vừa phải; nhỏ hơn: xếp dọc, cao tự do.
+                height: { xs: 'auto', md: 480, lg: '100%' },
+                minHeight: { lg: 300 },
+                borderRadius: '14px',
+                fontFamily: MONO,
+                background: p.heroBg,
+                border: `1px solid ${p.heroBorder}`,
+                display: 'flex',
+                flexDirection: { xs: 'column', md: 'row' },
+                gap: 1.25,
+                p: 1.25,
+                '@keyframes mapRoad': { to: { strokeDashoffset: -52 } },
+                '& .map-road': { animation: 'mapRoad 1.6s linear infinite' },
+                '@media (prefers-reduced-motion: reduce)': { '& .map-road': { animation: 'none' } },
+            }}
+        >
+            {/* Nền mờ cùng ảnh mô hình để hai bên bản đồ không bị trống */}
+            <img
+                src={ANH_NEN}
+                alt=""
+                aria-hidden
+                draggable={false}
+                style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    zIndex: -1,
+                    filter: 'blur(26px) saturate(1.1)',
+                    opacity: p.mode === 'dark' ? 0.22 : 0.16,
+                    pointerEvents: 'none',
+                }}
+            />
+
+            {!isNarrow && (
+                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2 }}>
+                    {overview}
+                    {production}
+                </Box>
+            )}
+
+            <Box
+                data-khung
+                onMouseLeave={() => setTip(null)}
+                sx={{ position: 'relative', flex: 1, minWidth: 0, minHeight: { xs: 220, md: 0 }, aspectRatio: { xs: '1452 / 900', md: 'auto' }, borderRadius: '10px', overflow: 'hidden' }}
+            >
+                <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} />
+                {tip && <ZoneTip zone={tip.zone} x={tip.x} y={tip.y} w={tip.w} h={tip.h} />}
+            </Box>
+
+            {!isNarrow && (
+                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2 }}>
+                    {clock}
+                    {legend}
+                </Box>
+            )}
+
+            {/* Màn hẹp: chữ trên ảnh quá nhỏ → liệt kê khu + đơn vị bên dưới, rồi các bảng HUD */}
+            {isNarrow && (
+                <>
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                        {[...ZONES, ...SIDE_ZONES].map((d) => {
+                            const z = zones.find((x) => x.def.id === d.id)!;
+                            if (!z.depts.length && !ZONES.some((a) => a.id === d.id)) return null;
+                            return (
+                                <Box key={d.id} sx={{ ...hudPanelSx(p), borderLeft: `4px solid ${d.mau}`, p: '6px 10px' }}>
+                                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
+                                        <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: p.ink }}>{d.ten}</Typography>
+                                        <Typography sx={{ fontFamily: MONO, fontSize: 18, fontWeight: 700, color: p.ink }}>{so(z.total)}</Typography>
+                                    </Box>
+                                    <Typography sx={{ fontFamily: MONO, fontSize: 11, color: p.muted }}>
+                                        {z.depts.length ? z.depts.map((c) => `${c.name} ${c.total}`).join(' · ') : 'chưa có đơn vị'}
+                                    </Typography>
+                                </Box>
+                            );
+                        })}
+                    </Box>
+                    {overview}
+                    {production}
+                    {clock}
+                    {legend}
+                </>
+            )}
+        </Box>
+    );
+}

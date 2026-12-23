@@ -5,7 +5,7 @@ import { DarkModeOutlined, LightModeOutlined } from '@mui/icons-material';
 import { ThemeProvider } from '@mui/material/styles';
 import api from '../../config/api.config';
 import uiTheme from '../../theme/uiTheme';
-import OverviewGlobe from './OverviewGlobe';
+import OverviewMap from './OverviewMap';
 import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
 import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
@@ -28,7 +28,7 @@ const readTab = (): OverviewTab => {
 };
 
 const DashBoard: React.FC = () => {
-    // Hai tab của Tổng quan: "Dashboard" (quả cầu 3D + 5 bảng, cái đang có; mã tab nội bộ vẫn là 'globe') và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
+    // Hai tab của Tổng quan: "Dashboard" (bản đồ phân bố + 5 bảng, cái đang có; mã tab nội bộ vẫn là 'globe') và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
     const [tab, setTab] = useState<OverviewTab>(readTab);
     const changeTab = (t: OverviewTab) => {
         setTab(t);
@@ -176,9 +176,9 @@ const DashBoard: React.FC = () => {
                         </Box>
                         {tab === 'globe' ? (
                             <>
-                                {/* Quả cầu 3D: thẻ đơn vị chạy quanh, sản lượng nổi ở giữa */}
+                                {/* Bản đồ phân bố thiết bị theo khu công trường – phân xưởng (thay quả cầu 3D 2026-12-23) */}
                                 <Box sx={{ flex: 1, minHeight: 0 }}>
-                                    <OverviewGlobe
+                                    <OverviewMap
                                         machineCount={machineDevices.length}
                                         vehicleCount={vehicleDevices.length}
                                         departmentCount={departments.length}

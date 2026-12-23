@@ -557,7 +557,8 @@ router.get(
           createdAt: 1,
           code: 1,
         })
-        .limit(15);
+        // all=1 (bản đồ phân bố Dashboard): đủ mọi đơn vị có thiết bị; mặc định giữ 15 như cũ cho bảng "Thiết bị theo đơn vị".
+        .limit(req.query.all ? 200 : 15);
       const departmentIds = departments.map((d) => d._id);
       let devices = await Device.find({
         ...query,
