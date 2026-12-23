@@ -34,7 +34,6 @@ interface Tip {
 }
 
 const so = (n: number) => n.toLocaleString('vi-VN');
-
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
     const isNarrow = useMediaQuery('(max-width:899px)');
     const { p } = useOverviewTheme();
@@ -105,8 +104,8 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                     height: '100%',
                     objectFit: 'cover',
                     zIndex: -1,
-                    filter: 'blur(26px) saturate(1.1)',
-                    opacity: p.mode === 'dark' ? 0.22 : 0.16,
+                    filter: 'blur(12px) saturate(1.15)',
+                    opacity: p.mode === 'dark' ? 0.85 : 0.6,
                     pointerEvents: 'none',
                 }}
             />

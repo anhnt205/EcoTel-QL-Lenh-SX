@@ -55,16 +55,28 @@ export default function MapSvg({ zones, heatUrl, activeId, onEnter, compact }: P
                     <ellipse cx="678" cy="520" rx="42" ry="28" fill="#000" />
                     <ellipse cx="961" cy="318" rx="30" ry="22" fill="#000" />
                 </mask>
+                {/* Mép trái/phải của ảnh mờ dần ra ngoài → hòa vào nền ảnh mờ phủ kín khung, không còn dải đen hai bên */}
+                <linearGradient id="map-mo-mep" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stopColor="#000" />
+                    <stop offset="0.035" stopColor="#fff" />
+                    <stop offset="0.965" stopColor="#fff" />
+                    <stop offset="1" stopColor="#000" />
+                </linearGradient>
+                <mask id="map-mep" maskUnits="userSpaceOnUse" x="0" y="0" width={IMG_W} height={H}>
+                    <rect width={IMG_W} height={H} fill="url(#map-mo-mep)" />
+                </mask>
                 <linearGradient id="map-noi-day" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0" stopColor={STRIP_BG} stopOpacity="0" />
                     <stop offset="1" stopColor={STRIP_BG} stopOpacity="1" />
                 </linearGradient>
             </defs>
 
-            {side.extraH > 0 && <rect y={IMG_H - 1} width={IMG_W} height={side.extraH + 1} fill={STRIP_BG} />}
-            <image href={ANH_NEN} x="0" y="0" width={IMG_W} height={IMG_H} />
-            {heatUrl && <image href={heatUrl} x="0" y="0" width={IMG_W} height={IMG_H} />}
-            {side.extraH > 0 && <rect y={IMG_H - 36} width={IMG_W} height="37" fill="url(#map-noi-day)" />}
+            <g mask="url(#map-mep)">
+                {side.extraH > 0 && <rect y={IMG_H - 1} width={IMG_W} height={side.extraH + 1} fill={STRIP_BG} />}
+                <image href={ANH_NEN} x="0" y="0" width={IMG_W} height={IMG_H} />
+                {heatUrl && <image href={heatUrl} x="0" y="0" width={IMG_W} height={IMG_H} />}
+                {side.extraH > 0 && <rect y={IMG_H - 36} width={IMG_W} height="37" fill="url(#map-noi-day)" />}
+            </g>
 
             <path className="map-road" d={ROAD_PATH} mask="url(#map-tru-xe)" fill="none" stroke="#c9f6ff" strokeWidth="2.6" strokeDasharray="12 9" strokeLinecap="round" style={{ pointerEvents: 'none' }} />
 
