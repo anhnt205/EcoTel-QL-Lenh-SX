@@ -435,6 +435,25 @@ export const wasteRockCoefficientConfig: CatalogConfig = {
   ],
 };
 
+// Hệ số trừ đá (2026-12-23, chủ dự án: "Hệ số trừ đá = 1 số tự nhập / tổng tấn của chủng loại hàng nksxlđ (tự lấy số từ Thống kê sản lượng
+// (trước trừ đá)"): Tổng tấn và Hệ số do máy chủ tính theo khoảng thời gian của dòng — xem RockDeductionCoefficientService (backend).
+export const rockDeductionCoefficientConfig: CatalogConfig = {
+  basePath: "/rock-deduction-coefficients",
+  title: "Hệ số trừ đá",
+  nounPhrase: "hệ số trừ đá",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, ghi chú",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "rockTon", label: "Số tự nhập (tấn đá)", required: true, type: "number", width: "min-w-[170px]" },
+    { key: "coalTonBeforeRock", label: "Tổng tấn NKSXLĐ (trước trừ đá)", type: "number", readOnly: true, width: "min-w-[220px]" },
+    { key: "coefficient", label: "Hệ số trừ đá", type: "number", readOnly: true, width: "min-w-[150px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
 // ── Hệ số ĐMNL / BSNL tạo động (thay cho hằng số trong code) — xem FuelNormFactor (backend) ──────────────────────
 const periodField = {
   key: "period",

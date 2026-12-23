@@ -36,6 +36,7 @@ public final class PermissionResources {
             "ttl-clh-items", "clh-mau-5a-items", "clh-mau-4a-items", "unloading-points", "vehicle-category-classes",
             "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
             "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
+            "rock-deduction-coefficients", // Hệ số trừ đá (2026-12-23)
             "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
             "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients",
             // Nhập liệu phân xưởng (2026-12-09): Sàng tuyển tiêu thụ / Khoan / Cơ khí cầu đường — xem DeptEntryKind
