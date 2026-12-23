@@ -3,7 +3,7 @@ import AddPicker from "./AddPicker";
 import { ValueFilter } from "./DynamicFilterBar";
 import { Grip, reorder, useReorder } from "./chiTieuControls";
 import type { ConveyorDoc } from "./conveyorLogic";
-import { cleanPivot, type PivotConfig, type PivotFields } from "./dynamicLogic";
+import { cleanPivot, DYNAMIC_HIDDEN_DIMS, type PivotConfig, type PivotFields } from "./dynamicLogic";
 import { usePivotFields } from "./pivotFields";
 
 export { usePivotFields };
@@ -21,9 +21,10 @@ export default function PivotForm({ doc, edit, year, month }: { doc: ConveyorDoc
   const cfg = cleanPivot(doc.layout);
   const set = (patch: Partial<PivotConfig>) => edit({ layout: { ...cfg, ...patch } });
   const reo = useReorder();
-  const dims = fields?.dims ?? [];
+  const allDims = fields?.dims ?? [];
+  const dims = allDims.filter((d) => !DYNAMIC_HIDDEN_DIMS.includes(d.id)); // chủng loại hàng đổ theo mã (2026-12-23)
   const measures = fields?.measures ?? [];
-  const dimLabel = (id: string) => dims.find((d) => d.id === id)?.label ?? id;
+  const dimLabel = (id: string) => allDims.find((d) => d.id === id)?.label ?? id;
   const measureLabel = (id: string) => measures.find((m) => m.id === id)?.label ?? id;
   const dropFilter = (id: string) => { const { [id]: _drop, ...rest } = cfg.filters; return rest; };
 

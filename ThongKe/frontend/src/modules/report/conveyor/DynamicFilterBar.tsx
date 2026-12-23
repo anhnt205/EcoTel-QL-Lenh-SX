@@ -4,7 +4,7 @@ import AddPicker from "./AddPicker";
 import ListFilter from "./ListFilter";
 import { conveyorService } from "./conveyorService";
 import type { ConveyorDoc } from "./conveyorLogic";
-import { cleanPivot, type PivotConfig } from "./dynamicLogic";
+import { cleanPivot, DYNAMIC_HIDDEN_DIMS, type PivotConfig } from "./dynamicLogic";
 import { usePivotFields } from "./pivotFields";
 
 /**
@@ -66,7 +66,7 @@ export default function DynamicFilterBar({ doc, edit, year, month }: { doc: Conv
   const dims = fields?.dims ?? [];
   const set = (filters: Record<string, string[]>) => edit({ layout: { ...cfg, filters } });
   const extraIds = Object.keys(cfg.filters).filter((id) => !cfg.rows.includes(id));
-  const addable = dims.filter((d) => !cfg.rows.includes(d.id) && !extraIds.includes(d.id));
+  const addable = dims.filter((d) => !cfg.rows.includes(d.id) && !extraIds.includes(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id));
   return (
     <>
       <MonthFilter cfg={cfg} month={month} edit={(months) => { const { months: _old, ...rest } = cfg; edit({ layout: months.length ? { ...rest, months } : rest }); }} />

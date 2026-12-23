@@ -6,6 +6,7 @@ import { conveyorService } from "../conveyor/conveyorService";
 import AddPicker from "../conveyor/AddPicker";
 import { ValueFilter } from "../conveyor/DynamicFilterBar";
 import { usePivotFields } from "../conveyor/pivotFields";
+import { DYNAMIC_HIDDEN_DIMS } from "../conveyor/dynamicLogic";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
@@ -134,7 +135,7 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
   const [extra, setExtra] = useState<Record<string, string[]>>({});
   const pivotFields = usePivotFields();
   const taken = useMemo(() => new Set([spec.unitDim, "shift", "day", ...Object.keys(spec.fixedFilters ?? {})]), [spec]);
-  const addable = (pivotFields?.dims ?? []).filter((d) => !taken.has(d.id) && !(d.id in extra));
+  const addable = (pivotFields?.dims ?? []).filter((d) => !taken.has(d.id) && !(d.id in extra) && !DYNAMIC_HIDDEN_DIMS.includes(d.id)); // chủng loại hàng lọc theo mã
   const extraCfg = useMemo(() => ({ rows: [], measures: [], filters: extra }), [extra]);
 
   const units = useQuery({
@@ -171,10 +172,17 @@ export default function CrossFormPaper({ specId, defaultUnit = "" }: { specId: s
     enabled: !waitDay,
     staleTime: 30_000,
   });
+  // danh mục chủng loại hàng: tên → mã, để biểu hiện chủng loại hàng theo mã (2026-12-23)
+  const sourceOpts = useQuery({ queryKey: ["report-documents", "bang-tai", "source-options"], queryFn: conveyorService.sourceOptions, staleTime: 5 * 60_000 });
+  const cargoCodes = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const t of sourceOpts.data?.cargoTypes ?? []) if (t.name && t.code) m[t.name.trim()] = t.code.trim();
+    return m;
+  }, [sourceOpts.data]);
   const { table, summary } = useMemo(() => {
     const { lines, truncated } = toLines(spec, rows.data ?? []);
-    return { table: buildCross(spec, lines, truncated), summary: spec.excavatorSummary ? excavatorSummary(lines) : [] };
-  }, [spec, rows.data]);
+    return { table: buildCross(spec, lines, truncated, cargoCodes), summary: spec.excavatorSummary ? excavatorSummary(lines) : [] };
+  }, [spec, rows.data, cargoCodes]);
   const heads = useMemo(() => headerRows(table.columns), [table.columns]);
 
   const unitText = unit || "Tất cả";

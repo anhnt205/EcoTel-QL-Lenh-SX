@@ -214,8 +214,12 @@ function sumCell(lines: CrossLine[], c: CrossColumn): number | null {
  * Dựng bảng: [mục →] [nhóm →] dòng, kèm dòng "trong đó" (spec.notes), dòng tổng (trên cùng hoặc cuối) và dòng cộng cuối (spec.footer).
  * Số TT: mục lấy từ khoá sortKey, nhóm đánh 1, 2… (trong mỗi mục), dòng đánh 1, 2… khi không có nhóm.
  */
-export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = false): CrossTable {
-  const columns = spec.columns(distinctCols(lines), lines);
+export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = false, cargoCodes: Record<string, string> = {}): CrossTable {
+  // chủng loại hàng HIỂN THỊ theo mã (chủ dự án 2026-12-23: "user quen dùng mã") — phân loại chuyến vẫn theo tên như cũ
+  const code = (v: string) => cargoCodes[v.trim()] || v;
+  const columns = spec.columns(distinctCols(lines), lines).map((c) =>
+    spec.colDim === "cargoType" ? { ...c, h1: code(c.h1), h2: code(c.h2), h3: code(c.h3) } : c,
+  );
   const cellsOf = (sub: CrossLine[]) => columns.map((c) => sumCell(sub, c));
   const rows: CrossRow[] = [];
   const hasGroup = !!(spec.groupDim || spec.groupOf);
@@ -223,7 +227,9 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
     const p = parseKey(v);
     if (p) return p.label;
     if (!v) return blankLabel(k === "group" ? spec.groupDim : k === "row" ? spec.rowDim : undefined);
-    return spec.labelOf && k !== "section" ? spec.labelOf(k, v) : v;
+    const dim = k === "group" ? spec.groupDim : k === "row" ? spec.rowDim : undefined;
+    const shown = dim === "cargoType" ? code(v) : v;
+    return spec.labelOf && k !== "section" ? spec.labelOf(k, shown) : shown;
   };
   const noOf = (v: string, fallback: string) => parseKey(v)?.no ?? fallback;
   const byKey = (src: CrossLine[], k: "sec" | "group" | "row") => {

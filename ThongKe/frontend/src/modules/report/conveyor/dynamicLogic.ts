@@ -51,8 +51,15 @@ export function fetchMeasures(cfg: PivotConfig): string[] {
   return out;
 }
 
+/**
+ * Báo cáo động đổ chủng loại hàng theo MÃ (chủ dự án 2026-12-23): chiều "Chủng loại hàng" (tên) không còn trong ô chọn trường của báo cáo động;
+ * thiết kế đã lưu dùng nó để gom dòng được đổi sang "Mã chủng loại hàng". Lọc cũ theo tên đã chọn giá trị thì giữ nguyên (máy chủ vẫn lọc đúng).
+ */
+export const DYNAMIC_HIDDEN_DIMS = ["cargoType"];
+const DIM_RENAMES: Record<string, string> = { cargoType: "cargoTypeCode" };
+
 export const DEFAULT_PIVOT: PivotConfig = {
-  rows: ["excavator", "cargoType"],
+  rows: ["excavator", "cargoTypeCode"],
   filters: {},
   measures: ["tripCount", "surveyM3", "surveyTon", "surveyTkm"], // 2026-12-22 (chủ dự án): báo cáo lấy số Trắc địa
 };
@@ -62,7 +69,7 @@ export const DEFAULT_PIVOT: PivotConfig = {
  * chênh cao thanh toán nhiên liệu, cộng số chuyến; bộ lọc như đầu bảng gốc (Ngày, Số xe, PXVT, Khu vực xúc); bảng phẳng, không dòng tổng nhóm.
  */
 export const SOAT_CD_PIVOT: PivotConfig = {
-  rows: ["excavator", "shift", "loadingPoint", "loadFloor", "unloadFloor", "unloadingPoint", "cargoType", "routeKm", "routeLiftM", "fuelPaymentLift"],
+  rows: ["excavator", "shift", "loadingPoint", "loadFloor", "unloadFloor", "unloadingPoint", "cargoTypeCode", "routeKm", "routeLiftM", "fuelPaymentLift"],
   filters: { day: [], vehicle: [], vehicleUnitCode: [], area: [] },
   measures: ["tripCount"],
   noSubtotals: true,
@@ -76,9 +83,15 @@ export function cleanPivot(raw: unknown): PivotConfig {
   if (!r || typeof r !== "object" || !Array.isArray(r.rows) || !Array.isArray(r.measures)) return DEFAULT_PIVOT;
   const uniq = (l: string[]) => [...new Set(l)];
   const filters: Record<string, string[]> = {};
-  if (r.filters && typeof r.filters === "object") for (const [k, v] of Object.entries(r.filters)) if (Array.isArray(v)) filters[k] = strs(v);
+  if (r.filters && typeof r.filters === "object")
+    for (const [k, v] of Object.entries(r.filters)) {
+      if (!Array.isArray(v)) continue;
+      const vals = strs(v);
+      const key = DIM_RENAMES[k] && vals.length === 0 ? DIM_RENAMES[k] : k; // ô lọc "Tất cả" theo tên → ô lọc theo mã
+      if (!(key in filters)) filters[key] = vals;
+    }
   const months = Array.isArray(r.months) ? [...new Set(r.months.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a, b) => a - b) : [];
-  return { rows: uniq(strs(r.rows)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}), ...(r.noSubtotals === true ? { noSubtotals: true } : {}) };
+  return { rows: uniq(strs(r.rows).map((id) => DIM_RENAMES[id] ?? id)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}), ...(r.noSubtotals === true ? { noSubtotals: true } : {}) };
 }
 
 /** Khoảng ngày + bộ lọc tháng gửi máy chủ: không chọn tháng nào = chỉ tháng đang xem; chọn nhiều tháng = từ đầu tháng nhỏ nhất tới cuối tháng lớn nhất, lọc đúng các tháng đã chọn. */
