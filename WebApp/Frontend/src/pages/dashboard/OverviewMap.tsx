@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Box, Typography, useMediaQuery } from '@mui/material';
 import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
@@ -7,7 +7,7 @@ import MapSvg from './distribution/MapSvg';
 import ZoneTip from './distribution/ZoneTip';
 import { heatLevels, renderHeat } from './distribution/heat';
 import { groupZones, ZoneStat } from './distribution/layout';
-import { ANH_NEN, SIDE_ZONES, ZONES } from './distribution/zones';
+import { ANH_RONG, SIDE_ZONES, ZONES } from './distribution/zones';
 
 /**
  * Bản đồ phân bố thiết bị công trường – phân xưởng (thay quả cầu 3D, 2026-12-23). File này chỉ ghép các module trong distribution/:
@@ -35,13 +35,26 @@ interface Tip {
 
 const so = (n: number) => n.toLocaleString('vi-VN');
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
-    const isNarrow = useMediaQuery('(max-width:899px)');
+    const isNarrow = useMediaQuery('(max-width:1199px)');
     const { p } = useOverviewTheme();
     const { cards, grandTotal } = useDeptCards({ all: true });
     const { today, metrics } = useProductionMetrics();
     const zones = useMemo(() => groupZones(cards), [cards]);
     const [heatUrl, setHeatUrl] = useState<string | null>(null);
     const [tip, setTip] = useState<Tip | null>(null);
+    // Tỉ lệ rộng/cao của khung bản đồ: khung rộng thì bản đồ giãn ra hai bên bằng phần ảnh nối dài (xem MapSvg).
+    const khung = useRef<HTMLDivElement>(null);
+    const [aspect, setAspect] = useState<number | undefined>(undefined);
+    useEffect(() => {
+        const el = khung.current;
+        if (!el) return;
+        const ro = new ResizeObserver(() => {
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) setAspect(Number((r.width / r.height).toFixed(2)));
+        });
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, []);
 
     // Bản đồ nhiệt tô lại khi số thiết bị từng khu đổi.
     const totalsKey = zones.map((z) => z.total).join(',');
@@ -75,15 +88,16 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 position: 'relative',
                 isolation: 'isolate',
                 overflow: 'hidden',
-                // lg+: lấp đầy khung cha (Dashboard tính chiều cao vừa 1 trang); md: cao vừa phải; nhỏ hơn: xếp dọc, cao tự do.
-                height: { xs: 'auto', md: 480, lg: '100%' },
+                // lg+ (>=1200px): lấp đầy khung cha (Dashboard tính chiều cao vừa 1 trang), bản đồ phủ cả khung dưới hai cột HUD; nhỏ hơn: xếp dọc, cao tự do.
+                height: { xs: 'auto', lg: '100%' },
                 minHeight: { lg: 300 },
                 borderRadius: '14px',
                 fontFamily: MONO,
                 background: p.heroBg,
                 border: `1px solid ${p.heroBorder}`,
                 display: 'flex',
-                flexDirection: { xs: 'column', md: 'row' },
+                flexDirection: { xs: 'column', lg: 'row' },
+                justifyContent: { lg: 'space-between' },
                 gap: 1.25,
                 p: 1.25,
                 '@keyframes mapRoad': { to: { strokeDashoffset: -52 } },
@@ -93,7 +107,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
         >
             {/* Nền mờ cùng ảnh mô hình để hai bên bản đồ không bị trống */}
             <img
-                src={ANH_NEN}
+                src={ANH_RONG}
                 alt=""
                 aria-hidden
                 draggable={false}
@@ -119,10 +133,20 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
 
             <Box
                 data-khung
+                ref={khung}
                 onMouseLeave={() => setTip(null)}
-                sx={{ position: 'relative', flex: 1, minWidth: 0, minHeight: { xs: 220, md: 0 }, aspectRatio: { xs: '1452 / 900', md: 'auto' }, borderRadius: '10px', overflow: 'hidden' }}
+                // md+: bản đồ phủ cả khung (nằm dưới hai cột HUD); màn hẹp: khối riêng theo tỉ lệ ảnh
+                sx={{
+                    position: { xs: 'relative', lg: 'absolute' },
+                    inset: { lg: 0 },
+                    flex: 'none',
+                    minHeight: { xs: 220 },
+                    aspectRatio: { xs: '1452 / 900', lg: 'auto' },
+                    borderRadius: { xs: '10px', lg: 0 },
+                    overflow: 'hidden',
+                }}
             >
-                <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} />
+                <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
                 {tip && <ZoneTip zone={tip.zone} x={tip.x} y={tip.y} w={tip.w} h={tip.h} />}
             </Box>
 

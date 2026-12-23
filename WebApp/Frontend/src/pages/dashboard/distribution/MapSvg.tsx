@@ -4,7 +4,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { MONO, STATUS } from '../overviewShared';
 import { DARK, statusWith } from '../overviewTheme';
 import { chipName, layoutSide, placeChips, PlacedChip, typeLine, ZoneStat } from './layout';
-import { ANH_NEN, CHIP_H, CHIP_W, IMG_H, IMG_W, ROAD_PATH, STRIP_BG, ZONES } from './zones';
+import { ANH_RONG, CHIP_H, CHIP_W, EXT_MAX, IMG_H, IMG_W, ROAD_PATH, STRIP_BG, ZONES } from './zones';
 
 const so = (n: number) => n.toLocaleString('vi-VN');
 const STATUS_COLORS = statusWith(STATUS, DARK); // chip nằm trên ảnh tối nên luôn dùng màu của nền tối
@@ -40,14 +40,17 @@ interface Props {
     onEnter: (zone: ZoneStat) => (e: ReactMouseEvent) => void;
     /** Màn hẹp: bỏ nhãn và chip trên ảnh vì chữ quá nhỏ (danh sách khu hiện ở dưới). */
     compact: boolean;
+    /** Rộng / cao của khung chứa. Khung rộng hơn ảnh → viền SVG giãn ra hai bên (phần ảnh nối dài) cho kín khung, tối đa EXT_MAX mỗi bên. */
+    aspect?: number;
 }
 
-export default function MapSvg({ zones, heatUrl, activeId, onEnter, compact }: Props) {
+export default function MapSvg({ zones, heatUrl, activeId, onEnter, compact, aspect }: Props) {
     const byId = new Map(zones.map((z) => [z.def.id, z]));
     const side = layoutSide(zones);
     const H = IMG_H + side.extraH;
+    const ext = aspect ? Math.min(EXT_MAX, Math.max(0, (aspect * H - IMG_W) / 2)) : 0;
     return (
-        <svg viewBox={`0 0 ${IMG_W} ${H}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} fontFamily={MONO}>
+        <svg viewBox={`${-ext} 0 ${IMG_W + 2 * ext} ${H}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} fontFamily={MONO}>
             <defs>
                 {/* Hai xe đang chạy trên đường: nét đứt đi dưới gầm xe */}
                 <mask id="map-tru-xe">
@@ -58,12 +61,12 @@ export default function MapSvg({ zones, heatUrl, activeId, onEnter, compact }: P
                 {/* Mép trái/phải của ảnh mờ dần ra ngoài → hòa vào nền ảnh mờ phủ kín khung, không còn dải đen hai bên */}
                 <linearGradient id="map-mo-mep" x1="0" y1="0" x2="1" y2="0">
                     <stop offset="0" stopColor="#000" />
-                    <stop offset="0.035" stopColor="#fff" />
-                    <stop offset="0.965" stopColor="#fff" />
+                    <stop offset="0.04" stopColor="#fff" />
+                    <stop offset="0.96" stopColor="#fff" />
                     <stop offset="1" stopColor="#000" />
                 </linearGradient>
-                <mask id="map-mep" maskUnits="userSpaceOnUse" x="0" y="0" width={IMG_W} height={H}>
-                    <rect width={IMG_W} height={H} fill="url(#map-mo-mep)" />
+                <mask id="map-mep" maskUnits="userSpaceOnUse" x={-EXT_MAX} y="0" width={IMG_W + 2 * EXT_MAX} height={H}>
+                    <rect x={-EXT_MAX} width={IMG_W + 2 * EXT_MAX} height={H} fill="url(#map-mo-mep)" />
                 </mask>
                 <linearGradient id="map-noi-day" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0" stopColor={STRIP_BG} stopOpacity="0" />
@@ -72,10 +75,10 @@ export default function MapSvg({ zones, heatUrl, activeId, onEnter, compact }: P
             </defs>
 
             <g mask="url(#map-mep)">
-                {side.extraH > 0 && <rect y={IMG_H - 1} width={IMG_W} height={side.extraH + 1} fill={STRIP_BG} />}
-                <image href={ANH_NEN} x="0" y="0" width={IMG_W} height={IMG_H} />
+                {side.extraH > 0 && <rect x={-EXT_MAX} y={IMG_H - 1} width={IMG_W + 2 * EXT_MAX} height={side.extraH + 1} fill={STRIP_BG} />}
+                <image href={ANH_RONG} x={-EXT_MAX} y="0" width={IMG_W + 2 * EXT_MAX} height={IMG_H} />
                 {heatUrl && <image href={heatUrl} x="0" y="0" width={IMG_W} height={IMG_H} />}
-                {side.extraH > 0 && <rect y={IMG_H - 36} width={IMG_W} height="37" fill="url(#map-noi-day)" />}
+                {side.extraH > 0 && <rect x={-EXT_MAX} y={IMG_H - 36} width={IMG_W + 2 * EXT_MAX} height="37" fill="url(#map-noi-day)" />}
             </g>
 
             <path className="map-road" d={ROAD_PATH} mask="url(#map-tru-xe)" fill="none" stroke="#c9f6ff" strokeWidth="2.6" strokeDasharray="12 9" strokeLinecap="round" style={{ pointerEvents: 'none' }} />
