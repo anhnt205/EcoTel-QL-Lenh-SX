@@ -130,9 +130,12 @@ public class ReportDocumentService {
                 CARGO_CODE, defaultLoading, defaultUnloading);
     }
 
-    /** Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. */
+    /**
+     * Hệ số trắc địa m3 của chuyến — chỉ có sau khi khớp số và tính sản lượng thống kê; chưa có thì m3 trắc địa = m3. Kèm Thể trọng TĐ
+     * (cột "Thể trọng TĐ" của Sản lượng thống kê) — cột Thể trọng của biểu băng tải lấy số này (2026-12-23).
+     */
     static final String HS_SQL = """
-            SELECT DISTINCT ON (transport_trip_id) transport_trip_id, hs_m3
+            SELECT DISTINCT ON (transport_trip_id) transport_trip_id, hs_m3, bulk_density_used
             FROM production_results
             WHERE transport_trip_id IN (:ids)
             ORDER BY transport_trip_id, calculated_at DESC NULLS LAST, id DESC
@@ -157,7 +160,8 @@ public class ReportDocumentService {
         for (Line l : lines) {
             BigDecimal d = l.density() == null ? null : l.density().setScale(3, RoundingMode.HALF_UP);
             Sum s = sums.computeIfAbsent(new Key(l.seamGroup(), l.floor(), l.excavator(), d), k -> new Sum());
-            if (l.m3() == null || d == null) s.pending++;
+            // Thể trọng (= Thể trọng TĐ, 2026-12-23) chỉ có khi đã có số trắc địa: chuyến chưa có số TĐ vốn không vào biểu nên không đếm là "chưa tính được"
+            if (l.m3() == null || (d == null && l.m3Td() != null)) s.pending++;
             if (l.m3() == null) continue;
             // 2026-12-22 (chủ dự án: báo cáo lấy số Trắc địa, "Để trống, chỉ TĐ"): chuyến chưa có hệ số TĐ thì KHÔNG cộng vào số TĐ
             // (trước đây lấy tạm m3 thống kê)
@@ -204,8 +208,10 @@ public class ReportDocumentService {
         List<Long> ids = tripIds(year, month, cargoIds, loadingIds, unloadingIds, areaIds, false, true); // biểu 01: mặc định Nơi dỡ tải = Băng tải
         if (ids.isEmpty()) return List.of();
         Map<Long, BigDecimal> hs = new HashMap<>();
+        Map<Long, BigDecimal> bulk = new HashMap<>();
         jdbc.query(HS_SQL, new MapSqlParameterSource("ids", ids), rs -> {
             hs.put(rs.getLong("transport_trip_id"), rs.getBigDecimal("hs_m3"));
+            bulk.put(rs.getLong("transport_trip_id"), rs.getBigDecimal("bulk_density_used"));
         });
         return TripBaseCalculator.withMemo(() -> {
             List<Line> lines = new ArrayList<>();
@@ -217,7 +223,9 @@ public class ReportDocumentService {
                     TripBaseResult base = baseCalculator.calculate(t);
                     BigDecimal factor = hs.get(t.getId());
                     BigDecimal m3Td = factor == null || base.getTotalM3() == null ? null : base.getTotalM3().multiply(factor);
-                    lines.add(new Line(seam, t.getReceivingFloor(), excavator, base.getDensity(), base.getTotalM3(), m3Td));
+                    // 2026-12-23 (chủ dự án: "cột Thể trọng lấy theo cột Thể trọng TĐ trong biểu Sản lượng thống kê"): Thể trọng = Thể trọng TĐ
+                    // của chuyến (trước đây = Tỷ trọng); tấn = V × Thể trọng. Chuyến chưa có Thể trọng TĐ thì để trống, đếm vào số chưa tính được.
+                    lines.add(new Line(seam, t.getReceivingFloor(), excavator, bulk.get(t.getId()), base.getTotalM3(), m3Td));
                 } catch (BadRequestException e) { // thiếu Mô hình / Tỷ trọng… → đếm vào pending, không để cả báo cáo hỏng
                     lines.add(new Line(seam, t.getReceivingFloor(), excavator, null, null, null));
                 }

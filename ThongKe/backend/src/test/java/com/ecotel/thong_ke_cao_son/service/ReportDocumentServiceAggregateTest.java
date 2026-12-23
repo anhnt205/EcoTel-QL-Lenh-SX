@@ -44,4 +44,16 @@ class ReportDocumentServiceAggregateTest {
         assertThat(p9.ton()).isNull();
         assertThat(p9.m3()).isEqualByComparingTo("50");
     }
+
+    @Test
+    void theTrongLaTheTrongTdNenChuyenChuaCoSoTdKhongBiDemLaChuaTinhDuoc() {
+        // 2026-12-23: Thể trọng = Thể trọng TĐ của chuyến; tấn TĐ = V TĐ × Thể trọng TĐ. Chuyến chưa có số TĐ thì chưa có cả Thể trọng TĐ.
+        var rows = ReportDocumentService.aggregate(List.of(
+                line("10.", -140, "U9.", "2.644", "100", "110"),
+                line("10.", -140, "U9.", null, "40", null)));
+        var td = rows.stream().filter(r -> r.density() != null).findFirst().orElseThrow();
+        assertThat(td.density()).isEqualByComparingTo("2.644");
+        assertThat(td.tonTd()).isEqualByComparingTo("290.840");
+        assertThat(rows.stream().mapToLong(ReportDocumentService.ConveyorRow::pending).sum()).isZero();
+    }
 }
