@@ -36,7 +36,9 @@ public final class FuelSettlementSql {
             + " LEFT JOIN devices v ON v.id = r.vehicle_id"
             + " LEFT JOIN departments d ON d.id = v.department_id"
             + " LEFT JOIN vehicle_types vt ON vt.id = v.vehicle_type_id"
-            + " LEFT JOIN vehicle_ranks vr ON vr.id = v.vehicle_rank_id"
+            // Hạng xe của NGÀY chuyến (danh mục Hạng xe theo thời gian, 2026-12-24), không có khoảng nào thì hạng lưu trên xe
+            + " LEFT JOIN vehicle_rank_periods vrp ON vrp.device_id = v.id AND pr.production_date BETWEEN vrp.effective_from AND vrp.effective_to"
+            + " LEFT JOIN vehicle_ranks vr ON vr.id = COALESCE(vrp.vehicle_rank_id, v.vehicle_rank_id)"
             + " LEFT JOIN vehicle_rank_groups vrg ON vrg.id = vr.vehicle_rank_group_id";
 
     public record Query(String sql, MapSqlParameterSource params) {

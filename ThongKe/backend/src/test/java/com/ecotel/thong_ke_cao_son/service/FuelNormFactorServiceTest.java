@@ -31,7 +31,7 @@ class FuelNormFactorServiceTest {
     @Mock private VehicleRankRepository vehicleRankRepository;
 
     private FuelNormFactorService service() {
-        return new FuelNormFactorService(repository, vehicleRankRepository);
+        return new FuelNormFactorService(repository, vehicleRankRepository, null);
     }
 
     private static FuelNormFactorRequest request(String period, String factor) {

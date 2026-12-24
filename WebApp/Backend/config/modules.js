@@ -62,6 +62,7 @@ const MODULES = [
   m("tk-machine-types", "Chủng loại máy", "Danh mục › Thiết bị", ADM_DISP, ["machine-types"]),
   m("tk-excavator-types", "Chủng loại máy xúc", "Danh mục › Thiết bị", ADM_DISP, ["excavator-types"]),
   m("tk-vehicle-ranks", "Hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-ranks"]),
+  m("tk-vehicle-rank-periods", "Hạng xe theo thời gian", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-rank-periods"]), // 2026-12-24
   m("tk-vehicle-rank-groups", "Nhóm hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-rank-groups"]),
   m("tk-matrix-996", "Năng suất xe (3305)", "Danh mục › Thiết bị", ADM_DISP, ["matrix-catalogs"]),
   m("tk-matrix-966", "Năng suất xe (966)", "Danh mục › Thiết bị", ADM_DISP, ["matrix-catalogs"]),
@@ -149,7 +150,7 @@ const TK_RESOURCES = [
   "density-parameters", "device-production-attributes", "excavation-areas", "matrix-catalogs",
   "model-periods", "pickup-points", "drilling-points", "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho", "entry-nhien-lieu", "production", "receiving-points", "report-periods",
   "seam-groups", "warehouse-export-groups", "warehouse-import-groups", "import-floors", "survey-standards", "ttl-clh-items", "clh-mau-5a-items", "clh-mau-4a-items", "unloading-points",
-  "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
+  "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks", "vehicle-rank-periods",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients", "rock-deduction-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
   "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "report-heads",

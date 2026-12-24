@@ -56,13 +56,16 @@ public class DeviceService {
     private final ExcavatorBucketRepository bucketRepository;
     private final CatalogDeletionService catalogDeletions;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    /** Màn Xe chỉ HIỂN THỊ hạng xe: hạng đang hiệu lực hôm nay của danh mục Hạng xe theo thời gian (2026-12-24). */
+    private final VehicleRankPeriodService vehicleRankPeriodService;
 
     /** Bảng DỮ LIỆU THẬT tham chiếu tới xe — còn dòng ở đây thì không được xoá xe (mất truy vết sản lượng). */
     public static final java.util.Set<String> BUSINESS_TABLES = java.util.Set.of(
             "excavation_reports", "transport_reports", "excavation_report_trips", "transport_report_trips");
     /** Bảng CẤU HÌNH riêng của xe — xoá xe thì xoá kèm (không có chuyến nào dựa vào). */
     private static final java.util.List<String[]> OWNED_CONFIG = java.util.List.of(
-            new String[]{"mud_split_coefficients", "vehicle_device_id"}, new String[]{"shift_norms", "excavator_device_id"});
+            new String[]{"mud_split_coefficients", "vehicle_device_id"}, new String[]{"shift_norms", "excavator_device_id"},
+            new String[]{"vehicle_rank_periods", "device_id"});
 
     /**
      * Xoá xe: còn phiếu / chuyến thật → báo rõ bằng tiếng Việt; chỉ còn cấu hình (hệ số tách bùn, định mức ca) → xoá kèm.
@@ -85,12 +88,27 @@ public class DeviceService {
     public PageResponse<DeviceResponse> getAll(String keyword, String categoryName, DeviceGroup categoryGroup, Long departmentId, Pageable pageable) {
         Page<DeviceResponse> page = deviceRepository.search(keyword, categoryName, categoryGroup, departmentId, pageable)
                 .map(deviceMapper::toResponse);
+        withCurrentRanks(page.getContent());
         return PageResponse.from(page);
     }
 
     @Transactional(readOnly = true)
     public DeviceResponse getById(Long id) {
-        return deviceMapper.toResponse(find(id));
+        DeviceResponse r = deviceMapper.toResponse(find(id));
+        withCurrentRanks(List.of(r));
+        return r;
+    }
+
+    /** Thay Hạng xe/máy hiển thị bằng hạng đang hiệu lực hôm nay (nếu xe có khoảng chứa hôm nay ở danh mục Hạng xe theo thời gian). */
+    private void withCurrentRanks(List<DeviceResponse> rows) {
+        if (rows.isEmpty()) return;
+        var today = vehicleRankPeriodService.ranksOn(rows.stream().map(DeviceResponse::getId).toList(), java.time.LocalDate.now());
+        for (DeviceResponse r : rows) {
+            com.ecotel.thong_ke_cao_son.model.VehicleRank rank = today.get(r.getId());
+            if (rank == null) continue;
+            r.setVehicleRankId(rank.getId());
+            r.setVehicleRankName(rank.getCode());
+        }
     }
 
     @Transactional
@@ -203,8 +221,9 @@ public class DeviceService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại xe + DMNL id: " + r.getFuelClassId())));
             d.setVehicleType(r.getVehicleTypeId() == null ? null : vehicleTypeRepository.findById(r.getVehicleTypeId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chủng loại xe id: " + r.getVehicleTypeId())));
-            d.setVehicleRank(r.getVehicleRankId() == null ? null : vehicleRankRepository.findById(r.getVehicleRankId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hạng xe id: " + r.getVehicleRankId())));
+            // Hạng xe/máy của XE: KHÔNG ghi từ màn Xe nữa — nhập ở danh mục Hạng xe theo thời gian, màn Xe chỉ hiển thị (2026-12-24, chủ
+            // dự án: "Cho 1 danh mục riêng đi, chỗ màn Xe chỉ để hiển thị thôi"). Hạng đang lưu trên xe giữ nguyên: là hạng của những ngày
+            // chưa khai khoảng nào ở danh mục mới (dữ liệu trước đây).
             // Chủng loại xe + Phân loại: TỰ NỐI "<Chủng loại xe (NL)>_<Nhóm hạng xe>" (vd CAT773E_C), không nhập tay (2026-11-24)
             d.setCategoryClass(categoryClassService.ensureFor(d.getFuelClass(), d.getVehicleRank()));
         } else if (r.getCategoryGroup() == DeviceGroup.MAY) {

@@ -79,6 +79,8 @@ public class FuelCalculator {
             return out.warnings(warnings).build();
         }
 
+        // Hạng xe của NGÀY chuyến (danh mục Hạng xe theo thời gian, 2026-12-24) — khoá ĐMNL, hệ số theo hạng, dòng HS điều chỉnh NLĐM
+        com.ecotel.thong_ke_cao_son.model.VehicleRank rankAtDay = factors.ranks().rankAt(vehicle, base.getProductionDate());
         String areaGroup = TripBaseCalculator.areaGroupOf(trip);
         String classification = ProductionKeys.classify(base.getAcceptanceProduct());
 
@@ -87,7 +89,7 @@ public class FuelCalculator {
         // "Chủng loại xe" + chữ đầu Hạng xe, tức hai danh mục KHÁC.
         String fuelClassKey = ProductionKeys.fuelNormVehicleKey(
                 vehicle.getFuelClass().getCode(),
-                ProductionKeys.vehicleTypeRankKey(vehicleTypeCode(vehicle), vehicleRankCode(vehicle)),
+                ProductionKeys.vehicleTypeRankKey(vehicleTypeCode(vehicle), vehicleRankCode(vehicle, rankAtDay)),
                 // Cột K của bảng tính là TÊN chủng loại hàng ("SPNT.via", "B.Loang…"), còn
                 // `CargoType.code` là mã danh mục (CLH-014) — truyền mã làm ba nhánh so tên
                 // (bùn HM400, đất cạp, SPNT vỉa → .BK) không bao giờ khớp. Đối soát tháng
@@ -128,7 +130,7 @@ public class FuelCalculator {
 
         BigDecimal ba = az.multiply(factors.seasonFactor(month));
         BigDecimal bc = ba.multiply(factors.rankFactor(
-                vehicle.getVehicleRank() != null ? vehicle.getVehicleRank().getId() : null, month));
+                rankAtDay != null ? rankAtDay.getId() : null, month));
         // Cải tạo ben: chỉ xe được đánh dấu Cải tạo toa mới nhân hệ số của danh mục
         BigDecimal bd = bc.multiply("CaiToa".equalsIgnoreCase(trim(vehicle.getCarRenovation()))
                 ? factors.renovationFactor(month) : BigDecimal.ONE);
@@ -165,7 +167,7 @@ public class FuelCalculator {
         out.totalBeforeAdjustment(scale(bp));
 
         // ── BQ: × HS điều chỉnh NLĐM ────────────────────────────────────────
-        BigDecimal ec = adjustmentFactor(grids.get(MATRIX_HS_DIEU_CHINH), vehicle,
+        BigDecimal ec = adjustmentFactor(grids.get(MATRIX_HS_DIEU_CHINH), vehicle, rankAtDay,
                 classification, areaGroup, base, trip, warnings);
         out.adjustmentFactor(ec);
         if (ec != null) {
@@ -197,14 +199,14 @@ public class FuelCalculator {
      * tháng × 2 nhóm, nên phải chọn cột theo THÁNG của ngày sản xuất chứ
      * không chỉ theo khu vực như trước.
      */
-    private BigDecimal adjustmentFactor(MatrixGridResponse grid, Device vehicle,
+    private BigDecimal adjustmentFactor(MatrixGridResponse grid, Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rankAtDay,
                                         String classification, String areaGroup,
                                         TripBaseResult base,
                                         TransportReportTrip trip, List<String> warnings) {
         if (grid == null) return null;
         String rowKey = ProductionKeys.fuelAdjustRowKey(
                 vehicle.getFuelClass() != null ? vehicle.getFuelClass().getCode() : null,
-                vehicleRankCode(vehicle), classification);
+                vehicleRankCode(vehicle, rankAtDay), classification);
         String colKey = ProductionKeys.fuelAdjustColumnKey(base.getProductionDate(), areaGroup);
         BigDecimal value = cell(grid, rowKey, colKey);
         if (value == null) {
@@ -289,9 +291,9 @@ public class FuelCalculator {
      * do {@code vehicle_class} cho những thiết bị chưa kịp khai lại theo danh
      * mục. Không lùi ngược lại: khai theo danh mục là nguồn đúng.
      */
-    private static String vehicleRankCode(Device vehicle) {
-        if (vehicle.getVehicleRank() != null) {
-            return trim(vehicle.getVehicleRank().getCode());
+    private static String vehicleRankCode(Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rankAtDay) {
+        if (rankAtDay != null) {
+            return trim(rankAtDay.getCode());
         }
         @SuppressWarnings("deprecation")
         String legacy = vehicle.getVehicleClass();

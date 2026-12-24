@@ -112,6 +112,7 @@ export const PERMISSION_FEATURE_GROUPS: PermissionFeatureGroup[] = [
           { resource: "vehicle-fuel-classes", label: "Chủng loại xe (NL)" },
           { resource: "vehicle-rank-groups", label: "Nhóm hạng xe/máy" },
           { resource: "vehicle-ranks", label: "Hạng xe/máy" },
+          { resource: "vehicle-rank-periods", label: "Hạng xe theo thời gian" },
         ],
       },
       {

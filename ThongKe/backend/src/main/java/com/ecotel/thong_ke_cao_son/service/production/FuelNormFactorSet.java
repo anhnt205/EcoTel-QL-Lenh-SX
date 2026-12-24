@@ -41,9 +41,21 @@ public final class FuelNormFactorSet {
     private static final FuelNormFactorSet EMPTY = new FuelNormFactorSet(List.of());
 
     private final List<Rule> rules;
+    /** Hạng xe theo ngày (danh mục Hạng xe theo thời gian, 2026-12-24) — nạp cùng lúc với hệ số, một lần cho cả lượt tính. */
+    private final VehicleRankTimeline ranks;
 
     public FuelNormFactorSet(List<Rule> rules) {
+        this(rules, VehicleRankTimeline.empty());
+    }
+
+    public FuelNormFactorSet(List<Rule> rules, VehicleRankTimeline ranks) {
         this.rules = List.copyOf(rules);
+        this.ranks = ranks == null ? VehicleRankTimeline.empty() : ranks;
+    }
+
+    /** Hạng xe của xe vào ngày chuyến chạy; không có khoảng nào chứa ngày đó → hạng lưu trên xe. */
+    public VehicleRankTimeline ranks() {
+        return ranks;
     }
 
     /** Danh mục trống: hệ số ĐMNL bằng 1, BSNL bằng 0. */

@@ -182,7 +182,9 @@ public class PivotBuilderService {
             LEFT JOIN devices v ON v.id = tr.vehicle_id
             LEFT JOIN departments vd ON vd.id = v.department_id
             LEFT JOIN vehicle_types vt ON vt.id = v.vehicle_type_id
-            LEFT JOIN vehicle_ranks vr ON vr.id = v.vehicle_rank_id
+            LEFT JOIN vehicle_rank_periods vrp ON vrp.device_id = v.id
+                 AND pr.production_date BETWEEN vrp.effective_from AND vrp.effective_to
+            LEFT JOIN vehicle_ranks vr ON vr.id = COALESCE(vrp.vehicle_rank_id, v.vehicle_rank_id)
             LEFT JOIN devices ex ON ex.id = t.excavator_device_id
             LEFT JOIN departments ed ON ed.id = ex.department_id
             """;

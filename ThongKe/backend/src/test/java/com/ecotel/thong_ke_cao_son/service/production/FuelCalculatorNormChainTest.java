@@ -148,6 +148,32 @@ class FuelCalculatorNormChainTest {
     }
 
     @Test
+    @DisplayName("Hạng xe theo thời gian (2026-12-24): chuyến trong khoảng khai hạng A dùng hệ số hạng A; chuyến ngoài khoảng dùng hạng lưu trên xe")
+    void rankOfTripDateFromTimeline() {
+        Device v = vehicle("906", "CAT777D", 9L, "C2", null);
+        v.setId(50L);
+        VehicleRank a = new VehicleRank();
+        a.setId(1L);
+        a.setCode("A");
+        VehicleRankTimeline ranks = VehicleRankTimeline.of(List.of(Map.entry(50L,
+                new VehicleRankTimeline.Span(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 10), a))));
+        FuelNormFactorSet set = new FuelNormFactorSet(List.of(rank(1L, "0.97")), ranks);
+
+        FuelResult inside = runWith(trip(v, "Nomin.", "KC", 3.0), LocalDate.of(2026, 9, 5), set);
+        FuelResult outside = runWith(trip(v, "Nomin.", "KC", 3.0), LocalDate.of(2026, 9, 11), set);
+
+        assertThat(inside.getNormVehicleClass()).isEqualByComparingTo("97");
+        assertThat(outside.getNormVehicleClass()).isEqualByComparingTo("100");
+        assertThat(ranks.rankAt(v, LocalDate.of(2026, 9, 10)).getCode()).isEqualTo("A");
+        assertThat(ranks.rankAt(v, null).getCode()).isEqualTo("C2");
+    }
+
+    private FuelResult runWith(TransportReportTrip trip, LocalDate day, FuelNormFactorSet set) {
+        TripBaseResult base = TripBaseResult.builder().acceptanceProduct("Dat_SX").productionDate(day).totalTkm(new BigDecimal("2000")).build();
+        return new FuelCalculator(factorService).calculate(trip, base, Map.of("DMNL", grid("CAT777D.DAT", "3")), set);
+    }
+
+    @Test
     @DisplayName("hạng xe chưa có dòng trong danh mục → hệ số 1; hệ số cải tạo ben chỉ nhân khi xe được đánh dấu Cải tạo toa")
     void unlistedRankAndRenovationFlag() {
         FuelNormFactorSet.Rule[] catalog = {rank(1L, "0.97"), renovation("1.03")};

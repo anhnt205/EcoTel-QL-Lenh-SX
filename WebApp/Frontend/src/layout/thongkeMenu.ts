@@ -114,6 +114,7 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Chủng loại máy", to: "/danh-muc/chung-loai-may", module: "tk-machine-types" },
       { text: "Chủng loại máy xúc", to: "/danh-muc/chung-loai-may-xuc", module: "tk-excavator-types" },
       { text: "Hạng xe/máy", to: "/danh-muc/hang-xe", module: "tk-vehicle-ranks" },
+      { text: "Hạng xe theo thời gian", to: "/danh-muc/hang-xe-theo-thoi-gian", module: "tk-vehicle-rank-periods" }, // 2026-12-24
       { text: "Nhóm hạng xe/máy", to: "/danh-muc/nhom-hang-xe", module: "tk-vehicle-rank-groups" },
       { text: "Năng suất xe (3305)", to: "/danh-muc/nang-suat-xe", module: "tk-matrix-996" },
       { text: "Năng suất xe (966)", to: "/danh-muc/nang-suat-xe-966", module: "tk-matrix-966" },

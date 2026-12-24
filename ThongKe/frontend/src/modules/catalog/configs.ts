@@ -863,7 +863,9 @@ const deviceFields = (kind: "XE" | "MAY"): CatalogField[] => [
     ? ([
         { key: "vehicleTypeId", label: "Chủng loại xe", type: "select", optionsPath: "/vehicle-types", width: "min-w-[180px]" },
         { key: "fuelClassId", label: "Chủng loại xe (NL)", type: "select", optionsPath: "/vehicle-fuel-classes", width: "min-w-[190px]" },
-        { key: "vehicleRankId", label: "Hạng xe/máy", type: "select", optionsPath: "/vehicle-ranks", width: "min-w-[130px]" },
+        // 2026-12-24 (chủ dự án: "Cho 1 danh mục riêng đi, chỗ màn Xe chỉ để hiển thị thôi"): Hạng xe nhập ở danh mục Hạng xe theo thời gian;
+        // ở đây CHỈ HIỂN THỊ hạng đang hiệu lực hôm nay (máy chủ trả về), không gửi lên, không có trong file Excel
+        { key: "vehicleRankId", label: "Hạng xe/máy", type: "select", optionsPath: "/vehicle-ranks", readOnly: true, formView: true, width: "min-w-[130px]" },
         // Tự nối "Chủng loại xe (NL)_Nhóm hạng xe của Hạng xe/máy" (vd CAT773E_C) — chỉ đọc, đứng sau Hạng xe/máy (2026-11-24)
         { key: "categoryClassId", label: "Chủng loại xe + Phân loại", type: "select", optionsPath: "/vehicle-category-classes", readOnly: true, derived: { parts: [{ fromKey: "fuelClassId", field: "code" }, { fromKey: "vehicleRankId", field: "vehicleRankGroupCode" }], sep: "_" }, width: "min-w-[210px]" },
         {

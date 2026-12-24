@@ -36,6 +36,9 @@ public class ProductionReportService {
     /** Hệ số than nhập kho (Nhập kho ÷ Sau trừ đá) của tháng — để dựng số "Trước trừ đá"; null trong test đơn vị thì coi = 1. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ecotel.thong_ke_cao_son.service.CoalCoefficientService coalCoefficientService;
+    /** Hạng xe theo ngày (danh mục Hạng xe theo thời gian, 2026-12-24); null trong test đơn vị thì dùng hạng lưu trên xe. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.VehicleRankPeriodService vehicleRankPeriodService;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductionReportRowResponse> getRows(Long periodId, String keyword, Pageable pageable) {
@@ -60,7 +63,8 @@ public class ProductionReportService {
             });
         }
         Map<String, BigDecimal> coalCoef = new HashMap<>();
-        return results.stream().map(r -> withBeforeRock(toRow(r, areaByMonth), r, coalCoef)).toList();
+        VehicleRankTimeline ranks = vehicleRankPeriodService != null && !results.isEmpty() ? vehicleRankPeriodService.timeline() : VehicleRankTimeline.empty();
+        return results.stream().map(r -> withBeforeRock(toRow(r, areaByMonth, ranks), r, coalCoef)).toList();
     }
 
     /** Khối của Áp Trắc địa theo Sản phẩm nghiệm thu — cùng quy tắc chia khối với {@code AreaApplicationReportService}. */
@@ -172,10 +176,13 @@ public class ProductionReportService {
         return row;
     }
 
-    private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth) {
+    private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth,
+                                              VehicleRankTimeline ranks) {
         TransportReportTrip trip = r.getTransportTrip();
         TransportReport report = trip != null ? trip.getTransportReport() : null;
         Device vehicle = report != null ? report.getVehicle() : null;
+        // Hạng xe của NGÀY chuyến chạy (danh mục Hạng xe theo thời gian), không có khoảng nào thì hạng lưu trên xe
+        com.ecotel.thong_ke_cao_son.model.VehicleRank rank = ranks.rankAt(vehicle, r.getProductionDate());
         Device excavator = trip != null ? trip.getExcavator() : null;
         // HSTĐ lấy từ báo cáo Áp Trắc địa của tháng, đúng khoá (Nhóm vỉa + Máy xúc) và đúng khối (Đất CN / Đất SX / Than SX)
         Map<String, AreaApplicationRowResponse> monthAreas = r.getProductionDate() == null ? null
@@ -219,14 +226,14 @@ public class ProductionReportService {
                 .vehicleNumber(vehicle != null ? emptyToNull(vehicle.getVehicleNumber()) : null)
                 .vehicleCarRenovation(vehicle != null ? emptyToNull(vehicle.getCarRenovation()) : null)
                 .vehicleTypeName(vehicle != null && vehicle.getVehicleType() != null ? co(vehicle.getVehicleType().getCode(), vehicle.getVehicleType().getName()) : null)
-                .vehicleCategoryClassName(vehicle != null && vehicle.getCategoryClass() != null ? co(vehicle.getCategoryClass().getCode(), vehicle.getCategoryClass().getName()) : null)
-                .vehicleRankName(vehicle != null && vehicle.getVehicleRank() != null ? vehicle.getVehicleRank().getCode() : null)
-                .vehicleRankGroupName(vehicle != null && vehicle.getVehicleRank() != null && vehicle.getVehicleRank().getVehicleRankGroup() != null
-                        ? co(vehicle.getVehicleRank().getVehicleRankGroup().getCode(), vehicle.getVehicleRank().getVehicleRankGroup().getName()) : null)
+                .vehicleCategoryClassName(categoryClassNameOf(vehicle, rank))
+                .vehicleRankName(rank != null ? rank.getCode() : null)
+                .vehicleRankGroupName(rank != null && rank.getVehicleRankGroup() != null
+                        ? co(rank.getVehicleRankGroup().getCode(), rank.getVehicleRankGroup().getName()) : null)
                 .vehicleDepartmentName(vehicle != null && vehicle.getDepartment() != null ? vehicle.getDepartment().getName() : null)
                 .vehicleFuelClassName(vehicle != null && vehicle.getFuelClass() != null ? co(vehicle.getFuelClass().getCode(), vehicle.getFuelClass().getName()) : null)
-                .vehicleTypeRankGroupKey(emptyToNull(vehicleTypeRankGroupKeyOf(vehicle)))
-                .vehicleFuelNormKey(emptyToNull(vehicleFuelNormKeyOf(vehicle, trip, r.getAcceptanceProduct())))
+                .vehicleTypeRankGroupKey(emptyToNull(vehicleTypeRankGroupKeyOf(vehicle, rank)))
+                .vehicleFuelNormKey(emptyToNull(vehicleFuelNormKeyOf(vehicle, rank, trip, r.getAcceptanceProduct())))
                 .excavatorNumber(excavator != null ? emptyToNull(excavator.getVehicleNumber()) : null)
                 .excavatorTypeName(excavator != null && excavator.getCategory() != null ? co(excavator.getCategory().getCode(), excavator.getCategory().getName()) : null)
                 .excavatorRankName(excavator != null && excavator.getVehicleRank() != null ? excavator.getVehicleRank().getCode() : null)
@@ -315,11 +322,15 @@ public class ProductionReportService {
                 .build();
     }
 
-    /** Chủng loại xe + Nhóm hạng xe của xe (vd HM400-2R_C). */
+    /** Chủng loại xe + Nhóm hạng xe của xe (vd HM400-2R_C) — theo hạng lưu trên xe. */
     static String vehicleTypeRankGroupKeyOf(Device vehicle) {
+        return vehicleTypeRankGroupKeyOf(vehicle, vehicle != null ? vehicle.getVehicleRank() : null);
+    }
+
+    /** Như trên, với hạng xe của ngày chuyến chạy ({@link VehicleRankTimeline}). */
+    static String vehicleTypeRankGroupKeyOf(Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rank) {
         if (vehicle == null || vehicle.getVehicleType() == null) return null;
-        String group = vehicle.getVehicleRank() != null && vehicle.getVehicleRank().getVehicleRankGroup() != null
-                ? vehicle.getVehicleRank().getVehicleRankGroup().getCode() : null;
+        String group = rank != null && rank.getVehicleRankGroup() != null ? rank.getVehicleRankGroup().getCode() : null;
         return ProductionKeys.vehicleTypeRankGroupKey(vehicle.getVehicleType().getCode(), group);
     }
 
@@ -329,14 +340,33 @@ public class ProductionReportService {
      * ({@link ProductionKeys#fuelNormVehicleKey}). CHỈ để hiển thị; việc tra định mức nhiên liệu không đổi.
      */
     static String vehicleFuelNormKeyOf(Device vehicle, TransportReportTrip trip, String acceptanceProduct) {
+        return vehicleFuelNormKeyOf(vehicle, vehicle != null ? vehicle.getVehicleRank() : null, trip, acceptanceProduct);
+    }
+
+    static String vehicleFuelNormKeyOf(Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rank, TransportReportTrip trip, String acceptanceProduct) {
         if (vehicle == null || vehicle.getVehicleType() == null) return null;
         return ProductionKeys.fuelNormVehicleKey(
                 vehicle.getVehicleType().getCode(),
-                vehicleTypeRankGroupKeyOf(vehicle),
+                vehicleTypeRankGroupKeyOf(vehicle, rank),
                 trip != null && trip.getCargoType() != null ? trip.getCargoType().getName() : null,
                 trip != null && trip.getUnloadingPoint() != null ? trip.getUnloadingPoint().getName() : null,
                 acceptanceProduct,
                 ProductionKeys.classify(acceptanceProduct));
+    }
+
+    /**
+     * Chủng loại xe + Phân loại = "<Chủng loại xe (NL)>_<Nhóm hạng xe>" (như {@code VehicleCategoryClassService.ensureFor}) theo hạng của
+     * NGÀY chuyến; hạng đúng bằng hạng lưu trên xe thì giữ danh mục đã gán cho xe.
+     */
+    static String categoryClassNameOf(Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rank) {
+        if (vehicle == null) return null;
+        boolean sameAsDevice = rank == vehicle.getVehicleRank()
+                || (rank != null && vehicle.getVehicleRank() != null && java.util.Objects.equals(rank.getId(), vehicle.getVehicleRank().getId()));
+        if (sameAsDevice) {
+            return vehicle.getCategoryClass() != null ? co(vehicle.getCategoryClass().getCode(), vehicle.getCategoryClass().getName()) : null;
+        }
+        if (vehicle.getFuelClass() == null || rank == null || rank.getVehicleRankGroup() == null) return null;
+        return emptyToNull(vehicle.getFuelClass().getCode() + "_" + rank.getVehicleRankGroup().getCode());
     }
 
     /** Nhóm vỉa của điểm nhận tải — hiện TÊN như màn STD (khoá dùng mã), thiếu tên thì lùi về mã. */

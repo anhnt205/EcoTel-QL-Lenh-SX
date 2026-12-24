@@ -38,11 +38,14 @@ public class FuelNormFactorService {
 
     private final FuelNormFactorRepository repository;
     private final VehicleRankRepository vehicleRankRepository;
+    /** Hạng xe theo ngày — nạp kèm bộ hệ số cho engine nhiên liệu (2026-12-24). */
+    private final VehicleRankPeriodService vehicleRankPeriodService;
 
     /** Nạp TOÀN BỘ hệ số một lần cho cả kỳ tính (bảng nhỏ) — engine gọi hàm này một lần rồi tra trong bộ nhớ. */
     @Transactional(readOnly = true)
     public FuelNormFactorSet snapshot() {
-        return new FuelNormFactorSet(repository.findAll().stream().map(FuelNormFactorService::toRule).toList());
+        return new FuelNormFactorSet(repository.findAll().stream().map(FuelNormFactorService::toRule).toList(),
+                vehicleRankPeriodService != null ? vehicleRankPeriodService.timeline() : null);
     }
 
     private static FuelNormFactorSet.Rule toRule(FuelNormFactor e) {

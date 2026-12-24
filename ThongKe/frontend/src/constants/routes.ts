@@ -58,6 +58,7 @@ export const ROUTES = {
     CHUNG_LOAI_XE_NL: '/danh-muc/chung-loai-xe-nl',
     NHOM_HANG_XE: '/danh-muc/nhom-hang-xe',
     HANG_XE: '/danh-muc/hang-xe',
+    HANG_XE_THEO_THOI_GIAN: '/danh-muc/hang-xe-theo-thoi-gian', // 2026-12-24
     HE_SO: '/danh-muc/he-so',
     HE_SO_THAN: '/danh-muc/he-so-than',
     HE_SO_DA_THAI: '/danh-muc/he-so-da-thai',

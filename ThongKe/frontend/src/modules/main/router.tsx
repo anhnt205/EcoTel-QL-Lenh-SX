@@ -76,6 +76,7 @@ const CoefficientsPage = lazy(() => import("@/modules/catalog/pages/Coefficients
 const CoalCoefficientsPage = lazy(() => import("@/modules/catalog/pages/CoalCoefficients"));
 const WasteRockCoefficientsPage = lazy(() => import("@/modules/catalog/pages/WasteRockCoefficients"));
 const RockDeductionCoefficientsPage = lazy(() => import("@/modules/catalog/pages/RockDeductionCoefficients"));
+const VehicleRankPeriodsPage = lazy(() => import("@/modules/catalog/rankperiod/VehicleRankPeriodsPage"));
 const KhaiThacCatalogPages = { xit: lazy(() => import("@/modules/catalog/pages/XitCoefficients")), norm: lazy(() => import("@/modules/catalog/pages/ShiftNorms")), ddlt: lazy(() => import("@/modules/catalog/pages/DdltCoefficients")) };
 const FuelSeasonFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelSeasonFactors })));
 const FuelRankFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRankFactors })));
@@ -448,6 +449,7 @@ export const mainRoutes = (
         }
       />
       <Route path={ROUTES.DANH_MUC.HE_SO_TRU_DA} element={<Suspense fallback={<PageLoader />}><RockDeductionCoefficientsPage /></Suspense>} />
+      <Route path={ROUTES.DANH_MUC.HANG_XE_THEO_THOI_GIAN} element={<Suspense fallback={<PageLoader />}><VehicleRankPeriodsPage /></Suspense>} />
       {/* 2026-11-30: 3 danh mục cho form Nhập liệu Khai thác tự tính */}
       <Route path={ROUTES.DANH_MUC.HE_SO_XIT} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.xit /></Suspense>} />
       <Route path={ROUTES.DANH_MUC.DINH_MUC_CA} element={<Suspense fallback={<PageLoader />}><KhaiThacCatalogPages.norm /></Suspense>} />

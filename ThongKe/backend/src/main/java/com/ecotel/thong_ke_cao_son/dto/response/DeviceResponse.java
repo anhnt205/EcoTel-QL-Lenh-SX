@@ -49,7 +49,10 @@ public class DeviceResponse {
     String machineTypeName;
     Long excavatorTypeId;
     String excavatorTypeName;
+    /** Xe: hạng đang hiệu lực HÔM NAY theo danh mục Hạng xe theo thời gian (không có khoảng nào chứa hôm nay → hạng lưu trên xe). */
+    @lombok.Setter
     Long vehicleRankId;
+    @lombok.Setter
     String vehicleRankName;
     Long categoryClassId;
     String categoryClassName;
