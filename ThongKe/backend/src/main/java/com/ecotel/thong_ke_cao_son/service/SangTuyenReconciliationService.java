@@ -21,8 +21,10 @@ import java.util.*;
  *
  * <p>Chỉ ĐỌC — không có trạng thái duyệt. Mỗi dòng Sàng tuyển (cả hai loại nhập) ghép với các chuyến Vận tải cùng NGÀY + CA + SỐ XE:
  * <ol>
- *   <li>mỗi bên cộng gộp theo (Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải) — Máy xúc chỉ hiển thị ở Thông tin chung, không so (2026-12-19) — Số chuyến là TỔNG;</li>
- *   <li>cặp cùng khoá ghép trước; phần dư ghép theo cùng Chủng loại hàng, rồi theo thứ tự — để thấy ô nào lệch;</li>
+ *   <li>mỗi BẢN GHI một dòng, KHÔNG cộng dồn (2026-12-24, chủ dự án: "ai cho m gộp thế này, điều chỉnh logic đối chiếu giống vận tải khai thác") —
+ *       thay cách cũ (2026-12-19) cộng gộp Số chuyến theo Chủng loại hàng + Nơi nhận + Nơi dỡ;</li>
+ *   <li>ghép như Vận tải ↔ Khai thác: theo CÙNG MÁY XÚC, trong đó cặp khớp đủ các ô và duy nhất cả hai chiều trước, rồi cùng Chủng loại hàng, rồi
+ *       theo thứ tự; bản ghi chưa ghi Máy xúc ghép với phần còn lại của xe ({@link #pair}). Máy xúc không phải ô so lệch;</li>
  *   <li>không ghép được = "Chỉ có Vận tải" / "Chỉ có Sàng tuyển".</li>
  * </ol>
  * Phía Vận tải CHỈ lấy chuyến có Nơi dỡ tải trùng một Nơi nhập của Sàng tuyển trong khoảng (hoặc cùng xe-ca-ngày-chủng loại với một dòng
@@ -65,8 +67,9 @@ public class SangTuyenReconciliationService {
     private static final class Group {
         int dayKey;
         String year = "", month = "", day = "", shift = "", vehicle = "";
-        final Map<String, Side> vt = new LinkedHashMap<>();
-        final Map<String, Side> st = new LinkedHashMap<>();
+        // mỗi BẢN GHI một phần tử — không cộng dồn (2026-12-24, chủ dự án: "ai cho m gộp thế này, điều chỉnh logic đối chiếu giống vận tải khai thác")
+        final List<Side> vt = new ArrayList<>();
+        final List<Side> st = new ArrayList<>();
     }
 
     public record Page(List<GridEngine.RowOut> rows, List<Object> reports, long total, int page, int size, Map<String, Long> counts) {
@@ -127,7 +130,7 @@ public class SangTuyenReconciliationService {
             if (!text(d, "excavator").isEmpty()) s.exc.add(text(d, "excavator"));
             s.trips = intOf(text(d, "tripCount"));
             if (!s.to.isEmpty()) stDest.add(norm(code(s.to)));
-            merge(g.st, s, raw.createdByName(), raw.id(), null);
+            add(g.st, s, raw.createdByName(), raw.id(), null);
         }
 
         // 2026-12-23 (chủ dự án: "dữ liệu của vận tải phải đổ vào cả 2 tab vì vận tải phải so với 2 bên kia"): người ở đơn vị Sàng tuyển có phạm vi Đối chiếu
@@ -168,7 +171,7 @@ public class SangTuyenReconciliationService {
             s.trips = intOf(c.getOrDefault("tripCount", "1"));
             String ex = c.getOrDefault("excavatorEquipment", "").trim();
             if (!ex.isEmpty()) s.exc.add(ex);
-            merge(g.vt, s, c.get("enteredBy"), v.tripId(), v.reportId());
+            add(g.vt, s, c.get("enteredBy"), v.tripId(), v.reportId());
         }
 
         applyCatalogUnits(groups.values(), vehicleUnit, excavatorUnit);
@@ -184,37 +187,13 @@ public class SangTuyenReconciliationService {
         for (Group g : ordered) {
             // phạm vi Vận tải: chỉ chuyến đổ vào nơi nhập của Sàng tuyển, hoặc cùng chủng loại với một dòng Sàng tuyển của xe-ca-ngày này
             Set<String> stCargo = new HashSet<>();
-            for (Side s : g.st.values()) stCargo.add(norm(s.cargo));
+            for (Side s : g.st) stCargo.add(norm(s.cargo));
             List<Side> vt = new ArrayList<>();
-            for (Side s : g.vt.values()) if (stDest.contains(norm(code(s.to))) || stCargo.contains(norm(s.cargo))) vt.add(s);
-            List<Side> st = new ArrayList<>(g.st.values());
+            for (Side s : g.vt) if (stDest.contains(norm(code(s.to))) || stCargo.contains(norm(s.cargo))) vt.add(s);
+            List<Side> st = new ArrayList<>(g.st);
             if (vt.isEmpty() && st.isEmpty()) continue;
 
-            List<Side[]> pairs = new ArrayList<>();
-            // 1) cùng khoá ghép
-            Map<String, Side> vtByKey = new LinkedHashMap<>();
-            for (Side s : vt) vtByKey.put(s.key(), s);
-            List<Side> stLeft = new ArrayList<>();
-            for (Side s : st) {
-                Side m = vtByKey.remove(s.key());
-                if (m != null) pairs.add(new Side[]{m, s});
-                else stLeft.add(s);
-            }
-            List<Side> vtLeft = new ArrayList<>(vtByKey.values());
-            // 2) cùng chủng loại hàng
-            for (Iterator<Side> it = stLeft.iterator(); it.hasNext(); ) {
-                Side s = it.next();
-                Side m = vtLeft.stream().filter(v -> norm(v.cargo).equals(norm(s.cargo))).findFirst().orElse(null);
-                if (m != null) {
-                    vtLeft.remove(m);
-                    it.remove();
-                    pairs.add(new Side[]{m, s});
-                }
-            }
-            // 3) còn lại ghép theo thứ tự
-            while (!stLeft.isEmpty() && !vtLeft.isEmpty()) pairs.add(new Side[]{vtLeft.remove(0), stLeft.remove(0)});
-            for (Side v : vtLeft) pairs.add(new Side[]{v, null});
-            for (Side s : stLeft) pairs.add(new Side[]{null, s});
+            List<Side[]> pairs = pair(vt, st);
 
             for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq, meLabel, meAdmin, vehicleUnit, excavatorUnit));
         }
@@ -230,8 +209,8 @@ public class SangTuyenReconciliationService {
         Set<String> codes = new HashSet<>();
         for (Group g : groups) {
             codes.add(code(g.vehicle).trim().toLowerCase(Locale.ROOT));
-            for (Side s : g.vt.values()) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
-            for (Side s : g.st.values()) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
+            for (Side s : g.vt) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
+            for (Side s : g.st) for (String e : s.exc) codes.add(code(e).trim().toLowerCase(Locale.ROOT));
         }
         codes.remove("");
         if (codes.isEmpty()) return;
@@ -248,8 +227,8 @@ public class SangTuyenReconciliationService {
         for (Group g : groups) {
             String u = unitOf.get(norm(code(g.vehicle)));
             if (u != null) vehicleUnit.put(norm(g.vehicle), u);
-            for (Side s : g.vt.values()) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
-            for (Side s : g.st.values()) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
+            for (Side s : g.vt) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
+            for (Side s : g.st) for (String e : s.exc) { String x = unitOf.get(norm(code(e))); if (x != null) excavatorUnit.put(norm(code(e)), x); }
         }
     }
 
@@ -282,19 +261,8 @@ public class SangTuyenReconciliationService {
         c.put("stFrom", s == null ? "" : s.from);
         c.put("stTo", s == null ? "" : s.to);
         c.put("stBy", s == null ? "" : String.join(", ", s.by));
-        Set<String> diff = new LinkedHashSet<>();
-        String status;
-        if (v == null) status = ONLY_ST;
-        else if (s == null) status = ONLY_VT;
-        else {
-            if (!same(v.cargo, s.cargo)) diff.add("Cargo");
-            if (v.trips != s.trips) diff.add("Trips");
-            // loại "Nhập Than SX & SPNT" không có Nơi nhận tải → không so cột này
-            boolean noFrom = s.from.isEmpty() && s.entryType.toLowerCase(Locale.ROOT).contains("than sx");
-            if (!noFrom && !same(v.from, s.from)) diff.add("From");
-            if (!same(v.to, s.to)) diff.add("To");
-            status = diff.isEmpty() ? MATCH : DIFF;
-        }
+        Set<String> diff = v == null || s == null ? Set.of() : diffOf(v, s);
+        String status = v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
         c.put("status", status);
         c.put("diff", String.join(",", diff));
         String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
@@ -322,18 +290,81 @@ public class SangTuyenReconciliationService {
         });
     }
 
-    private static void merge(Map<String, Side> bucket, Side s, String by, Long tripId, Long reportId) {
-        Side cur = bucket.computeIfAbsent(s.key(), k -> s);
-        if (cur != s) {
-            cur.trips += s.trips;
-            cur.exc.addAll(s.exc);
-            if (cur.entryType.isEmpty()) cur.entryType = s.entryType;
+    private static void add(List<Side> bucket, Side s, String by, Long tripId, Long reportId) {
+        s.records = 1;
+        if (by != null && !by.isBlank()) s.by.add(by.trim());
+        s.tripId = tripId;
+        s.reportId = reportId;
+        bucket.add(s);
+    }
+
+    /** Các ô lệch của một cặp: Chủng loại hàng, Số chuyến, Nơi nhận tải (trừ loại "Nhập Than SX & SPNT" không có ô này), Nơi dỡ tải. */
+    static Set<String> diffOf(Side v, Side s) {
+        Set<String> diff = new LinkedHashSet<>();
+        if (!same(v.cargo, s.cargo)) diff.add("Cargo");
+        if (v.trips != s.trips) diff.add("Trips");
+        // loại "Nhập Than SX & SPNT" không có Nơi nhận tải → không so cột này
+        boolean noFrom = s.from.isEmpty() && s.entryType.toLowerCase(Locale.ROOT).contains("than sx");
+        if (!noFrom && !same(v.from, s.from)) diff.add("From");
+        if (!same(v.to, s.to)) diff.add("To");
+        return diff;
+    }
+
+    /** Máy xúc của bản ghi (mã, chuẩn hoá); "" = chưa ghi. */
+    private static String excOf(Side s) {
+        return s.exc.isEmpty() ? "" : norm(code(s.exc.iterator().next()));
+    }
+
+    /**
+     * Ghép cặp trong một nhóm Ngày + Ca + Số xe GIỐNG Đối chiếu Vận tải ↔ Khai thác (2026-12-24, chủ dự án: "ai cho m gộp thế này, điều chỉnh
+     * logic đối chiếu giống vận tải khai thác"): mỗi bản ghi một dòng, KHÔNG cộng dồn Số chuyến; ghép theo CÙNG MÁY XÚC (khoá Vận tải ↔ Khai thác là
+     * Ngày/Ca/Số xe/Máy xúc). Trong cùng máy xúc: trước hết cặp khớp đủ các ô và DUY NHẤT cả hai chiều, rồi cùng Chủng loại hàng, rồi theo thứ tự.
+     * Bản ghi một bên chưa ghi Máy xúc ghép với phần còn lại của xe theo cùng thứ tự ưu tiên. Không ghép được = dòng một phía.
+     */
+    static List<Side[]> pair(List<Side> vt, List<Side> st) {
+        List<Side[]> out = new ArrayList<>();
+        List<Side> vl = new ArrayList<>(vt);
+        List<Side> sl = new ArrayList<>(st);
+        java.util.function.BiPredicate<Side, Side> sameExc = (v, s) -> !excOf(v).isEmpty() && excOf(v).equals(excOf(s));
+        java.util.function.BiPredicate<Side, Side> blankExc = (v, s) -> excOf(v).isEmpty() || excOf(s).isEmpty();
+        for (java.util.function.BiPredicate<Side, Side> allowed : List.of(sameExc, blankExc)) {
+            mutualUnique(vl, sl, out, (v, s) -> allowed.test(v, s) && diffOf(v, s).isEmpty());
+            inOrder(vl, sl, out, (v, s) -> allowed.test(v, s) && same(v.cargo, s.cargo));
+            inOrder(vl, sl, out, allowed);
         }
-        cur.records++;
-        if (by != null && !by.isBlank()) cur.by.add(by.trim());
-        if (cur.tripId == null) {
-            cur.tripId = tripId;
-            cur.reportId = reportId;
+        for (Side v : vl) out.add(new Side[]{v, null});
+        for (Side s : sl) out.add(new Side[]{null, s});
+        return out;
+    }
+
+    /** Ghép mọi cặp (v, s) mà s là ứng viên DUY NHẤT của v và v là ứng viên DUY NHẤT của s; lặp tới khi hết (như {@code ReconciliationService.pairGroup}). */
+    private static void mutualUnique(List<Side> vl, List<Side> sl, List<Side[]> out, java.util.function.BiPredicate<Side, Side> ok) {
+        boolean found;
+        do {
+            found = false;
+            for (Side v : vl) {
+                List<Side> cand = sl.stream().filter(s -> ok.test(v, s)).toList();
+                if (cand.size() != 1) continue;
+                Side s = cand.get(0);
+                if (vl.stream().filter(x -> ok.test(x, s)).count() != 1) continue;
+                out.add(new Side[]{v, s});
+                vl.remove(v);
+                sl.remove(s);
+                found = true;
+                break;
+            }
+        } while (found);
+    }
+
+    /** Ghép theo thứ tự nhập: mỗi bản ghi Vận tải lấy bản ghi Sàng tuyển ĐẦU TIÊN còn lại thoả điều kiện. */
+    private static void inOrder(List<Side> vl, List<Side> sl, List<Side[]> out, java.util.function.BiPredicate<Side, Side> ok) {
+        for (java.util.Iterator<Side> it = vl.iterator(); it.hasNext(); ) {
+            Side v = it.next();
+            Side s = sl.stream().filter(x -> ok.test(v, x)).findFirst().orElse(null);
+            if (s == null) continue;
+            out.add(new Side[]{v, s});
+            it.remove();
+            sl.remove(s);
         }
     }
 

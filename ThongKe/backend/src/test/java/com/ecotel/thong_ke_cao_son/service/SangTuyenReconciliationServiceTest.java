@@ -136,16 +136,51 @@ class SangTuyenReconciliationServiceTest {
         return d;
     }
 
+    /** 2026-12-24 (chủ dự án: "ai cho m gộp thế này, điều chỉnh logic đối chiếu giống vận tải khai thác"): KHÔNG cộng dồn — mỗi bản ghi một dòng. */
     @Test
-    void matchedWhenAllFieldsEqual_tripsAreSummedPerKey() {
-        // 2 dòng Vận tải cùng khoá (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến
+    void recordsAreNotSummed_eachRecordIsOneRow() {
+        // 2 dòng Vận tải (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến: ghép một cặp (lệch Số chuyến), dòng Vận tải còn lại đứng riêng
         List<Row> rows = run(
                 List.of(vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9"), vt(2, "507", "ĐĐLT.VIA", 6, "BN1", "Bãi +10", "P9")),
                 List.of(st(10, "507", "ĐĐLT.VIA", 10, "BN1", "Bãi +10", "P9", "Nhập chuyển tải")));
-        assertEquals(1, rows.size());
-        assertEquals("Khớp", rows.get(0).cells().get("status"));
-        assertEquals("10", rows.get(0).cells().get("vtTrips"));
-        assertEquals("", rows.get(0).cells().get("diff"));
+        assertEquals(2, rows.size());
+        assertEquals("Lệch", rows.get(0).cells().get("status"));
+        assertEquals("4", rows.get(0).cells().get("vtTrips"));
+        assertEquals("Trips", rows.get(0).cells().get("diff"));
+        assertEquals("Chỉ có Vận tải", rows.get(1).cells().get("status"));
+        assertEquals("6", rows.get(1).cells().get("vtTrips"));
+    }
+
+    /**
+     * Ca thật xe 503 ngày 06/12/2026 ca 1: Sàng tuyển báo NKSXLĐ 3 chuyến (máy P11) + 2 chuyến (máy HT4), Vận tải báo 3 chuyến P11 từ 11.TTCS + 2 chuyến HT4
+     * từ 13-1.NCS. Cách cũ cộng Sàng tuyển thành 5 chuyến rồi so với MỘT dòng Vận tải; nay ghép theo máy xúc như Vận tải ↔ Khai thác → cả hai cặp Khớp.
+     */
+    @Test
+    void pairsBySameExcavatorLikeTransportMining() {
+        List<Row> rows = run(
+                List.of(vt(1, "503", "NKSXLĐ", 3, "11.TTCS", "Sang2(Than).CS", "P11."), vt(2, "503", "ĐĐLT.VIA", 1, "11.TTCS", "Kho +10(SPNT).CS", "P11."),
+                        vt(3, "503", "NKSXLĐ", 2, "13-1.NCS", "Sang2(Than).CS", "HT4.")),
+                List.of(st(10, "503", "NKSXLĐ", 3, "", "Sang2(Than).CS", "P11.", "Nhập Than SX & SPNT"),
+                        st(11, "503", "NKSXLĐ", 2, "", "Sang2(Than).CS", "HT4.", "Nhập Than SX & SPNT"),
+                        st(12, "503", "ĐĐLT.VIA", 1, "", "Kho +10(SPNT).CS", "P11.", "Nhập Than SX & SPNT")));
+        assertEquals(3, rows.size());
+        for (Row r : rows) {
+            assertEquals("Khớp", r.cells().get("status"), r.cells().toString());
+            assertEquals(r.cells().get("vtTrips"), r.cells().get("stTrips"));
+        }
+    }
+
+    @Test
+    void excavatorDecidesPairingBeforeOrder() {
+        // cùng chủng loại, khác số chuyến: ghép theo máy xúc (P11 ↔ P11, HT4 ↔ HT4), không theo thứ tự nhập
+        List<Row> rows = run(
+                List.of(vt(1, "503", "NKSXLĐ", 2, "", "Sang2", "HT4."), vt(2, "503", "NKSXLĐ", 3, "", "Sang2", "P11.")),
+                List.of(st(10, "503", "NKSXLĐ", 4, "", "Sang2", "P11.", "Nhập Than SX & SPNT"), st(11, "503", "NKSXLĐ", 1, "", "Sang2", "HT4.", "Nhập Than SX & SPNT")));
+        assertEquals(2, rows.size());
+        for (Row r : rows) {
+            assertEquals("Lệch", r.cells().get("status"));
+            assertEquals(1, r.cells().get("excavator").split(",").length, "mỗi dòng đúng một máy xúc: " + r.cells().get("excavator"));
+        }
     }
 
     @Test
