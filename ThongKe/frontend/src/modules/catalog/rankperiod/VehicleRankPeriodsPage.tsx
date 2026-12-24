@@ -46,8 +46,8 @@ export default function VehicleRankPeriodsPage() {
   const columns = useMemo<DesignColumn<VehicleRankBatch>[]>(
     () => [
       { key: "time", label: "Thời gian chung", width: 240, value: (b) => `${fmtDMY(b.groupFrom)} – ${fmtDMY(b.groupTo)}` },
-      { key: "xe", label: "Số xe", width: 120, value: (b) => String(new Set(b.records.map((r) => r.deviceId)).size) },
-      { key: "dong", label: "Số dòng", width: 120, value: (b) => String(b.records.length) },
+      // 2026-12-24 chủ dự án: "bỏ cột số dòng, số xe đi, ghi là Số lượng xe"
+      { key: "xe", label: "Số lượng xe", width: 140, value: (b) => String(new Set(b.records.map((r) => r.deviceId)).size) },
     ],
     [],
   );
