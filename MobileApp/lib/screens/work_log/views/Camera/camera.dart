@@ -48,6 +48,7 @@ class _Camera extends State<Camera> {
       }
     } catch (e) {
       print("Camera error: $e");
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Không thể mở camera')),
       );
@@ -88,6 +89,7 @@ class _Camera extends State<Camera> {
       final now = DateTime.now().toIso8601String();
       await File(timestampPath).writeAsString(now);
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Lỗi khi lưu ảnh: $e")),
       );
