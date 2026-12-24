@@ -291,6 +291,29 @@ public class ProductionCalculationService {
         TripBaseCalculator.useCoalCoefficients(real);
     }
 
+    /**
+     * Ghi Trừ vơi theo công thức vào dòng DaXit.NK để Báo chuyến / Thống kê sản lượng / Đối chiếu HIỆN số đã dùng khi tính (2026-12-23: "Phần trừ vơi
+     * của daxit.nk tự động lấy số đá thải m3"; gỡ sáng 2026-12-24, bật lại cùng ngày — chủ dự án: "đá thải hiện ở nksxlđ, còn trừ vơi hiện ở daxit.nk").
+     * Khi tính vẫn lấy số công thức (TripBaseCalculator.effectiveDeduction), số ghi vào chỉ để hiện. Chỉ ghi khi khác số đang lưu. @return số dòng đã đổi
+     */
+    private int writeAutoRockDeductions(List<TripBaseResult> base) {
+        int changed = 0;
+        for (TripBaseResult r : base) {
+            TransportReportTrip t = r.getTrip();
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) continue;
+            BigDecimal auto = baseCalculator.autoRockDeduction(t);
+            if (auto == null || (t.getDeductionAmount() != null && t.getDeductionAmount().compareTo(auto) == 0)) continue;
+            t.setDeductionAmount(auto);
+            changed++;
+        }
+        if (changed > 0) {
+            tripRepository.saveAll(base.stream().map(TripBaseResult::getTrip)
+                    .filter(com.ecotel.thong_ke_cao_son.service.DaXitSplitService::isDaXit).toList());
+            if (reconciliationEventPublisher != null) reconciliationEventPublisher.publishChanged();
+        }
+        return changed;
+    }
+
     private CalculationSummary calculateScopeInner(Scope scope, boolean onlyApproved) {
         ReportPeriod period = scope.period(); // null khi tính theo tháng
 
@@ -422,6 +445,7 @@ public class ProductionCalculationService {
         java.util.Set<TransportReportTrip> provisionalTrips = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (TripBaseResult r : provisionalBase) provisionalTrips.add(r.getTrip());
         base.addAll(provisionalBase);
+        writeAutoRockDeductions(base);
         canonicalizeKeys(base, scope.from());
 
         // ── RÀO CHẮN 1: gộp theo (khoá, SPNT) → AP Tdia ─────────────────────
