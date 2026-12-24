@@ -3,7 +3,7 @@ import { cleanSources, defaultSourcesFor, effectiveFilters, NO_GLOBAL } from "..
 
 describe("Lọc thêm theo trường khác (như báo cáo động) cho báo cáo bảng tính", () => {
   const cfg = defaultSourcesFor("NTNL-CTR-KT1");
-  const src = cfg.items.find((s) => s.row === 14 && s.measure === "surveyM3")!;
+  const src = cfg.items.find((s) => s.row === 14 && s.measure === "fuelExcavator")!; // P9 — TỔNG SL từ 2026-12-24 là công thức, dùng cột NLTH
 
   it("không chọn gì = giữ nguyên bộ lọc riêng của cột", () => {
     expect(effectiveFilters(cfg, src).excavators).toEqual(src.filters.excavators);

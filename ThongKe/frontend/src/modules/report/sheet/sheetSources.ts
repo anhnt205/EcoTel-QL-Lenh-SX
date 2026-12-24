@@ -264,12 +264,20 @@ const khaiThacSource = (id: string, col: number, measure: Measure, filters: Part
  * thức thì áp công thức, dầu nhờn, mỡ máy nhập tay" → mỗi máy chỉ còn 2 số tự động: TỔNG SL (toàn bộ TĐ.m3 của máy trong tháng, như cột Sản lượng
  * của biểu Tổng hợp) và TỔNG NLTH (NL sử dụng của báo cáo máy xúc, Thống kê sản lượng). Các cột đất / bùn / than tách nhỏ, giờ máy gõ tay.
  */
-interface SanLuongCols { /** cột TỔNG SL */ total: number; /** cột "NLTH" (lít sử dụng của máy xúc, báo cáo máy xúc trong Thống kê sản lượng); không có = biểu không có cột này */ fuel?: number }
+/**
+ * 2026-12-24 (chủ dự án, ảnh biểu KT1 tháng 11: "cột Tổng SL = các cột có chữ m3, với CTKT2 thì cộng cột đất và cột m3"; "cộng cột m3 có trong phạm vi ảnh
+ * tôi gửi thôi nhé"): TỔNG SL KHÔNG còn lấy thẳng TĐ.m3 của máy — KT1 / KT3 dùng công thức sẵn của mẫu (KT1: F+G+H+I+J+L, KT3: F+G+H+I+J+M = các cột
+ * M3qđ, bùn m3, Than m3, Than CN m3); KT2 = Đất (D) + Than NK m3 (F) (mẫu cũ cộng cả Than NK tấn và SPNT bãi chứa).
+ */
+interface SanLuongCols { /** cột TỔNG SL */ total: number; /** công thức TỔNG SL theo hàng; không có = giữ công thức của mẫu */ formula?: (row: number) => string; /** cột "NLTH" (lít sử dụng của máy xúc, báo cáo máy xúc trong Thống kê sản lượng); không có = biểu không có cột này */ fuel?: number }
 const ntnlItems = (prefix: string, unit: string, cols: SanLuongCols, machines: [number, string][], constants: [number, number, number][]): SheetSource[] => {
   const mk = (tag: string, row: number, col: number, measure: Measure, code: string): SheetSource => ({
     id: `${prefix}-${row}-${tag}`, col, row, measure, filters: { ...NO_FILTERS, excavatorUnits: [unit], excavators: [code, `${code}.`] },
   });
-  const sl = machines.flatMap(([row, code]) => [mk("sl", row, cols.total, "surveyM3", code), ...(cols.fuel ? [mk("nlth", row, cols.fuel, "fuelExcavator", code)] : [])]);
+  const sl = machines.flatMap(([row, code]): SheetSource[] => [
+    ...(cols.formula ? [{ id: `${prefix}-${row}-sl`, col: cols.total, row, measure: "trips" as Measure, filters: { ...NO_FILTERS }, formula: cols.formula(row) }] : []),
+    ...(cols.fuel ? [mk("nlth", row, cols.fuel, "fuelExcavator", code)] : []),
+  ]);
   const hang = constants.map(([row, col, value]): SheetSource => ({ id: `${prefix}-${row}-${col}-const`, col, row, value, measure: "trips", filters: { ...NO_FILTERS } }));
   return [...sl, ...hang];
 };
@@ -311,11 +319,11 @@ const ntnlKt1 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntn
 const ntnlKt3 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt3", "CTKT3", { total: 4, fuel: 22 }, KT3_MACHINES, kt3Constants()) });
 
 /**
- * Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; TỔNG SL (C) cả tháng theo số trắc địa. Biểu không có cột NLTH (máy điện) —
+ * Ctr KT2 (máy xúc điện EKG / 8U / 10U9 của CTKT2): mỗi hàng một máy; TỔNG SL (C) cả tháng theo số trắc địa. 2026-12-24: TỔNG SL = Đất + Than NK (m3). Biểu không có cột NLTH (máy điện) —
  * trước 2026-12-23 số nhiên liệu bị đặt nhầm vào cột H (Dầu nhờn VH). Xúc đất / than, dầu nhờn, mỡ nhập tay.
  */
 const KT2_MACHINES: [number, string][] = [[13, "E12"], [15, "U2"], [16, "U4"], [17, "U5"], [19, "U7"], [20, "U8"], [21, "U9"]];
-const ntnlKt2 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt2", "CTKT2", { total: 3 }, KT2_MACHINES, []) });
+const ntnlKt2 = (): SourcesConfig => ({ dayCol: 1, global: NO_GLOBAL, items: ntnlItems("nt2", "CTKT2", { total: 3, formula: (r) => `D${r}+F${r}` }, KT2_MACHINES, []) });
 
 /**
  * Biểu QTNL-VTn (quyết toán nhiên liệu từng xe của PXVT n — mẫu "CÁC BÁO CÁO NLTH + Ngthu Vận tải"): mỗi hàng một xe (cột B = tên xe), số CẢ THÁNG:
