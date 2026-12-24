@@ -84,8 +84,9 @@ const MODULES = [
 
   // --- Danh mục › Danh mục khác ---
   m("tk-coefficients", "Hệ số điều chỉnh", "Danh mục › Danh mục khác", ADM_DISP, ["coefficients"]),
-  m("tk-coal-coefficients", "Hệ số Than TKE trừ đá / KCS", "Danh mục › Danh mục khác", ADM_DISP, ["coal-coefficients"]),
+  m("tk-coal-coefficients", "Hệ số than nhập kho", "Danh mục › Danh mục khác", ADM_DISP, ["coal-coefficients"]), // 2026-12-24 đổi tên (trước: Hệ số Than TKE trừ đá / KCS)
   m("tk-waste-rock-coefficients", "Hệ số đá thải", "Danh mục › Danh mục khác", ADM_DISP, ["waste-rock-coefficients"]),
+  m("tk-rock-deduction-coefficients", "Hệ số trừ đá", "Danh mục › Danh mục khác", ADM_DISP, ["rock-deduction-coefficients"]), // 2026-12-24
   m("tk-xit-coefficients", "Hệ số xít", "Danh mục › Danh mục khác", ADM_DISP, ["xit-coefficients"]),
   m("tk-shift-norms", "Định mức ca theo máy xúc", "Danh mục › Danh mục khác", ADM_DISP, ["shift-norms"]),
   m("tk-ddlt-coefficients", "Hệ số tấn DDLT", "Danh mục › Danh mục khác", ADM_DISP, ["ddlt-coefficients"]),

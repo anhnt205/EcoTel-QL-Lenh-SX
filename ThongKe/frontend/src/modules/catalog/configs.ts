@@ -450,7 +450,7 @@ export const rockDeductionCoefficientConfig: CatalogConfig = {
   labelKey: "period",
   fields: [
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
-    { key: "kcsTon", label: "Khối lượng KCS (tấn)", required: true, type: "number", width: "min-w-[170px]" },
+    { key: "kcsTon", label: "Khối lượng đá (tấn)", required: true, type: "number", width: "min-w-[170px]" },
     { key: "coalTonBeforeRock", label: "Tổng KLVC NKSXLĐ (tấn, trước trừ đá)", type: "number", readOnly: true, width: "min-w-[240px]" },
     { key: "coefficient", label: "Hệ số trừ đá", type: "number", readOnly: true, width: "min-w-[150px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },

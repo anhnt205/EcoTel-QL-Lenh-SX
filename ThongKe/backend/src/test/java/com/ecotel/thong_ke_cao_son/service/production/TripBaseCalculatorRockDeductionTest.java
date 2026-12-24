@@ -159,6 +159,29 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
+    @DisplayName("Nhóm có 2 dòng DaXit.NK → chia đều đá của nhóm, không tính 2 lần (2026-12-24: T11 thừa 194 m3): mỗi dòng 22,927 ÷ 2")
+    void duplicateTwinsShareTheRock() {
+        when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
+        TransportReport r = report(LocalDate.of(2026, 11, 20), true, "-10");
+        TransportReportTrip first = r.getTrips().get(1);
+        TransportReportTrip second = new TransportReportTrip();
+        second.setId(3L);
+        second.setTransportReport(r);
+        second.setCargoType(first.getCargoType());
+        second.setExcavationArea(first.getExcavationArea());
+        second.setExcavator(first.getExcavator());
+        second.setUnloadingPoint(first.getUnloadingPoint());
+        second.setTripCount(0);
+        second.setDeductionAmount(new BigDecimal("-5"));
+        r.getTrips().add(second);
+        TripBaseCalculator calc = calculator();
+        BigDecimal a = calc.autoRockDeduction(first);
+        BigDecimal b = calc.autoRockDeduction(second);
+        assertThat(a).isEqualByComparingTo("11.464");
+        assertThat(b).isEqualByComparingTo("11.464");
+    }
+
+    @Test
     @DisplayName("Tháng có Hệ số trừ đá vẫn nhân Hệ số than nhập kho (2026-12-24): (600 − 0,1 × 600) × 1,1 = 594, tấn chưa nhân = 540; tháng chưa có Hệ số trừ đá = 660")
     void coalWarehouseCoefficientAppliesAfterRock() {
         TripBaseCalculator calc = calculator();

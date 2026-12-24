@@ -219,7 +219,7 @@ public class RockDeductionCoefficientService {
     private void apply(RockDeductionCoefficient entity, RockDeductionCoefficientRequest request, Long selfId) {
         CoalCoefficientService.Period p = CoalCoefficientService.singleMonth(CoalCoefficientService.parsePeriod(request.getPeriod()));
         if (request.getKcsTon() != null && request.getKcsTon().signum() < 0) {
-            throw new BadRequestException("Khối lượng KCS không được âm");
+            throw new BadRequestException("Khối lượng đá không được âm");
         }
         LocalDate from = p.from().atDay(1);
         LocalDate to = p.to().atDay(1);

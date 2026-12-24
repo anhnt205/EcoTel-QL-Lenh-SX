@@ -191,15 +191,20 @@ public class TripBaseCalculator {
         List<Object> sig = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(twin);
         BigDecimal sum = BigDecimal.ZERO;
         boolean any = false;
+        // Nhóm có NHIỀU dòng DaXit.NK (cùng máy xúc, điểm nhận/dỡ, cung độ...): chia đều đá của nhóm cho các dòng đó — không thì mỗi dòng
+        // cộng cả nhóm, đá bị tính nhiều lần (2026-12-24: T11 có 16 nhóm 2 dòng, thừa 194 m3 so với số nhập tay).
+        int twins = 0;
         for (TransportReportTrip t : twin.getTransportReport().getTrips()) {
-            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)
-                    || !sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
+            if (!sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
+            if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) { twins++; continue; }
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) continue;
             BigDecimal m3 = formulaWasteRockM3(t);
             if (m3 == null) return null;
             sum = sum.add(m3);
             any = true;
         }
-        return any ? sum.setScale(3, RoundingMode.HALF_UP) : null;
+        if (!any) return null;
+        return sum.divide(BigDecimal.valueOf(Math.max(twins, 1)), 3, RoundingMode.HALF_UP);
     }
 
     /** Đá thải (m3) của chuyến theo công thức (không qua dòng DaXit.NK): Đá thải (tấn) ÷ Hệ số đá thải; null nếu chưa khai Hệ số đá thải. */

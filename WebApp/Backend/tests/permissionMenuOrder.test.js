@@ -28,6 +28,6 @@ describe("danh mục phân quyền theo menu", () => {
 
   test("không mục nào bị mất hay trùng khoá", () => {
     expect(new Set(MODULE_KEYS).size).toBe(MODULES.length);
-    expect(MODULES.length).toBe(79); // +2: CLH mẫu 5a, CLH mẫu 4a (2026-12-21)
+    expect(MODULES.length).toBe(80); // +2: CLH mẫu 5a, CLH mẫu 4a (2026-12-21); +1: Hệ số trừ đá (2026-12-24)
   });
 });

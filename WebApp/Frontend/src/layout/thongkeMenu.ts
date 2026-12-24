@@ -132,8 +132,9 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
     label: "Danh mục khác",
     items: [
       { text: "Hệ số điều chỉnh", to: "/danh-muc/he-so", module: "tk-coefficients" },
-      { text: "Hệ số Than TKE trừ đá / KCS", to: "/danh-muc/he-so-than", module: "tk-coal-coefficients" },
+      { text: "Hệ số than nhập kho", to: "/danh-muc/he-so-than", module: "tk-coal-coefficients" }, // 2026-12-24 đổi tên
       { text: "Hệ số đá thải", to: "/danh-muc/he-so-da-thai", module: "tk-waste-rock-coefficients" },
+      { text: "Hệ số trừ đá", to: "/danh-muc/he-so-tru-da", module: "tk-rock-deduction-coefficients" }, // 2026-12-24
       { text: "Hệ số xít", to: "/danh-muc/he-so-xit", module: "tk-xit-coefficients" },
       { text: "Định mức ca theo máy xúc", to: "/danh-muc/dinh-muc-ca", module: "tk-shift-norms" },
       { text: "Hệ số tấn DDLT", to: "/danh-muc/he-so-tan-ddlt", module: "tk-ddlt-coefficients" },
