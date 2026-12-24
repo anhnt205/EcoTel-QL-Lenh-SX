@@ -399,19 +399,10 @@ export const coalCoefficientConfig: CatalogConfig = {
   fields: [
     // Một cột "Thời gian": chọn tháng/năm bắt đầu - tháng/năm kết thúc (lưu dạng "MM/yyyy - MM/yyyy")
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
-    // Loại (2026-12-22, chủ dự án): 1 = chuyến khu vực xúc CS, 2 = chuyến khu vực xúc KC — tính sản lượng lấy đúng loại theo khu vực xúc
-    {
-      key: "type",
-      label: "Loại (1 = KV xúc CS, 2 = KV xúc KC)",
-      required: true,
-      type: "select",
-      options: [
-        { value: "1", label: "1" },
-        { value: "2", label: "2" },
-      ],
-      width: "min-w-[170px]",
-    },
-    { key: "thanTkeTruDa", label: "Khối lượng than sau khi trừ đá (tấn)", type: "number", readOnly: true, width: "min-w-[230px]" }, // tự lấy: Tổng KLVC NKSXLĐ sau trừ đá, chưa nhân hệ số
+    // Cột Loại (1 = KV xúc CS, 2 = KV xúc KC) bỏ khỏi màn (2026-12-24, chủ dự án: "bỏ cột loại đi") — phần mềm tự sinh dòng theo khu vực xúc;
+    // thêm mới không gửi Loại = 1 (CS), sửa giữ Loại của dòng.
+    // tự lấy: Tổng KLVC NKSXLĐ sau trừ đá, chưa nhân hệ số; cửa sổ Chỉnh sửa hiện ô chỉ xem (2026-12-24: "khi ấn chỉnh sửa thì hiển thị cả ô … dạng only view")
+    { key: "thanTkeTruDa", label: "Khối lượng than sau khi trừ đá (tấn)", type: "number", readOnly: true, formView: true, width: "min-w-[230px]" },
     { key: "kcs", label: "Khối lượng than nhập kho thực tế (tấn)", required: true, type: "number", width: "min-w-[250px]" },
     // Hệ số nhân thật sự dùng khi tính tấn than (2026-12-22, chủ dự án: "thêm 1 cột Hệ số bên phải, trước cột Ghi chú"): Nhập kho ÷ Sau trừ đá — tự tính, không nhập
     { key: "ratio", label: "Hệ số than nhập kho (nhập kho ÷ sau trừ đá)", type: "number", readOnly: true, computed: { num: "kcs", den: "thanTkeTruDa", scale: 6 }, width: "min-w-[190px]" },

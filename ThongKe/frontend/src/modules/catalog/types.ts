@@ -50,6 +50,11 @@ export interface CatalogField {
    */
   computed?: { num: string; den: string; scale?: number };
   /**
+   * Ô chỉ đọc (đặt kèm `readOnly: true`) vẫn HIỆN trong cửa sổ Thêm mới/Sửa dạng chỉ xem: giá trị máy chủ trả về của bản ghi đang sửa, không gõ,
+   * không gửi lên (2026-12-24, chủ dự án: "khi ấn chỉnh sửa thì hiển thị cả ô khối lượng than sau khi trừ đá (tấn) lên, dạng only view").
+   */
+  formView?: boolean;
+  /**
    * Ô chọn chỉ dùng được khi nhãn lựa chọn đang chọn ở ô `key` có chứa `labelIncludes` (không phân biệt hoa thường/dấu); sai điều kiện
    * thì ô bị khoá và tự xoá giá trị. Vd Chủng loại máy xúc chỉ chọn được khi Chủng loại máy là "Máy xúc".
    */

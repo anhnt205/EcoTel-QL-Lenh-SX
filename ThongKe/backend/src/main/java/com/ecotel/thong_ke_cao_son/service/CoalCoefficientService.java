@@ -142,11 +142,16 @@ public class CoalCoefficientService {
     BigDecimal afterRockTon(CoalCoefficient c, LocalDate scopeFrom, LocalDate scopeTo, BigDecimal scopeAfterRock) {
         LocalDate from = c.getEffectiveFrom();
         LocalDate to = YearMonth.from(c.getEffectiveTo()).atEndOfMonth();
-        if (scopeFrom == null || scopeTo == null || scopeTo.isBefore(from) || scopeFrom.isAfter(to)) return sumAfterRock(c.getType(), from, to);
+        if (scopeFrom == null || scopeTo == null || scopeTo.isBefore(from) || scopeFrom.isAfter(to)) return round1(sumAfterRock(c.getType(), from, to));
         BigDecimal sum = scopeAfterRock;
         if (scopeFrom.isAfter(from)) sum = add(sum, sumAfterRock(c.getType(), from, scopeFrom.minusDays(1)));
         if (scopeTo.isBefore(to)) sum = add(sum, sumAfterRock(c.getType(), scopeTo.plusDays(1), to));
-        return sum;
+        return round1(sum);
+    }
+
+    /** Khối lượng than sau khi trừ đá làm tròn 1 chữ số thập phân — số hiện ở danh mục và mẫu số của hệ số (2026-12-24, chủ dự án: "làm tròn đến 1 chữ số thập phân nhé"). */
+    static BigDecimal round1(BigDecimal v) {
+        return v == null ? null : v.setScale(1, java.math.RoundingMode.HALF_UP);
     }
 
     private BigDecimal sumAfterRock(String type, LocalDate from, LocalDate to) {
@@ -258,6 +263,8 @@ public class CoalCoefficientService {
     @Transactional
     public CoalCoefficientResponse update(Long id, CoalCoefficientRequest request) {
         CoalCoefficient entity = find(id);
+        // cột Loại đã bỏ khỏi màn danh mục (2026-12-24, chủ dự án: "bỏ cột loại đi") — sửa không gửi Loại thì giữ Loại của dòng (dòng tự sinh theo khu vực xúc)
+        if (request.getType() == null || request.getType().isBlank()) request.setType(entity.getType());
         ensureNoOverlap(singleMonth(parsePeriod(request.getPeriod())), normType(request.getType()), id);
         apply(entity, request);
         return toResponse(repository.save(entity));

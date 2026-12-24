@@ -284,7 +284,7 @@ export function CatalogDesignModal({
 }) {
   const service = useMemo(() => createCatalogService(config.basePath), [config.basePath]);
   // `derived` = ô chỉ đọc kéo theo ô khác: vẫn hiện trong bảng nhập (xem types.ts); các cột chỉ đọc khác thì không
-  const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived || f.computed) && !f.formHidden), [config.fields]);
+  const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived || f.computed || f.formView) && !f.formHidden), [config.fields]);
   const isEdit = !!records?.length;
   /** cột định danh chỉ đọc (mã/tên thiết bị...) để người dùng biết đang sửa bản ghi nào khi các cột đó không cho sửa */
   const identFields = useMemo(
@@ -524,7 +524,7 @@ export function CatalogDesignModal({
             ? f.type
             : "text";
   /** Ô dùng được ở dòng này (ô bị khoá theo điều kiện thì bỏ qua khi điền/chép). */
-  const writable = (r: Row, f: CatalogField) => !f.enabledWhen || isEnabled(r, f);
+  const writable = (r: Row, f: CatalogField) => !f.formView && (!f.enabledWhen || isEnabled(r, f));
   const fillColumn = (f: CatalogField) => {
     const src = pickSourceRow(rows, focusedRow.current, (r) => writable(r, f) && isFilled(r[f.key]) && !rowFilter.isHidden(r, rows.indexOf(r)));
     if (src < 0) return void toast.error(`Chưa có ô nào của cột "${f.label}" có giá trị để điền.`);
@@ -559,7 +559,7 @@ export function CatalogDesignModal({
       prev.map((r, idx) => {
         if (!want.has(idx + 1)) return r;
         let next = r;
-        for (const f of fields) if (!f.derived && !f.computed && writable(next, f)) next = applyCell(next, f.key, src[f.key] ?? "");
+        for (const f of fields) if (!f.derived && !f.computed && !f.formView && writable(next, f)) next = applyCell(next, f.key, src[f.key] ?? "");
         return next;
       }),
     );
@@ -570,7 +570,7 @@ export function CatalogDesignModal({
   const toPayload = (row: Row) => {
     const out: Record<string, unknown> = {};
     fields.forEach((f) => {
-      if (f.derived || f.computed) return; // ô chỉ đọc kéo theo / tính từ ô khác: không gửi lên, backend tự suy ra
+      if (f.derived || f.computed || f.formView) return; // ô chỉ đọc kéo theo / tính từ ô khác / chỉ xem: không gửi lên, backend tự suy ra
       const raw = (row[f.key] ?? "").trim();
       if (f.optionsPath) out[f.key] = raw === "" ? null : Number(raw);
       else if (f.type === "number") out[f.key] = raw === "" ? null : Number(raw.replace(",", "."));
@@ -601,7 +601,7 @@ export function CatalogDesignModal({
           if (f.required && !raw) p.push({ keys: [f.key], msg: `thiếu ${f.label}` });
           else if (f.type === "monthRange" && raw && !isMonthRangeComplete(row[f.key]))
             p.push({ keys: [f.key], msg: `${f.label}: cần chọn đủ tháng/năm bắt đầu và kết thúc`, missing: true });
-          else if (f.type === "number" && !f.derived && !f.computed && raw && Number.isNaN(Number(raw.replace(",", "."))))
+          else if (f.type === "number" && !f.derived && !f.computed && !f.formView && raw && Number.isNaN(Number(raw.replace(",", "."))))
             p.push({ keys: [f.key], msg: `${f.label}: «${raw}» không phải số` });
         }
         if (codeField && codes[i]) {
@@ -696,6 +696,9 @@ export function CatalogDesignModal({
           onChange={(e) => setCell(i, f.key, e.target.checked ? on : "")}
         />
       );
+    }
+    if (f.formView) {
+      return <input id={id} className="field" readOnly tabIndex={-1} value={row[f.key] ?? ""} placeholder="Phần mềm tự tính" style={{ background: "#f1f5fa" }} />;
     }
     if (f.computed) {
       return <input id={id} className="field" readOnly tabIndex={-1} value={computedRatio(row, f.computed)} placeholder="Tự tính" style={{ background: "#f1f5fa" }} />;
@@ -856,12 +859,12 @@ export function CatalogDesignModal({
                 <th key={f.key} style={{ position: "relative" }}>
                   <ThHead label={<>{f.label}{f.required ? " *" : ""}</>}>
                   <FlatFilterButton filter={rowFilter} colKey={f.key} title={f.label} container={tableWrapRef} />
-                  {showFillMenu && !f.derived && !f.computed && (
+                  {showFillMenu && !f.derived && !f.computed && !f.formView && (
                     <ColumnFillMenu
                       label={f.label}
                       onFill={() => fillColumn(f)}
                       copyTargets={visFields
-                        .filter((x) => x.key !== f.key && !x.derived && !x.computed && fillKind(x) === fillKind(f))
+                        .filter((x) => x.key !== f.key && !x.derived && !x.computed && !x.formView && fillKind(x) === fillKind(f))
                         .map((x) => ({ key: x.key, label: x.label }))}
                       onCopyTo={(k) => copyColumn(f, k)}
                     />
@@ -922,7 +925,7 @@ export function CatalogDesignModal({
     </Shell>
     {quickOpen && (
       <CatalogQuickImportDialog
-        fields={fields.filter((f) => !f.derived && !f.computed)}
+        fields={fields.filter((f) => !f.derived && !f.computed && !f.formView)}
         options={options}
         nounPhrase={config.nounPhrase}
         codeField={codeField}

@@ -70,6 +70,18 @@ class CoalCoefficientServiceTest {
     }
 
     @Test
+    @DisplayName("Sau trừ đá làm tròn 1 chữ số thập phân (2026-12-24): T11 101.288,088621 → 101.288,1; hệ số = 101.373,83 ÷ 101.288,1")
+    void afterRockRoundedToOneDecimal() {
+        stubLookup(Optional.of(row("0", "101373.83")));
+        when(repository.sumAfterRockTon(any(), any(), any())).thenReturn(List.<Object[]>of(new Object[] {"CS", "CS", new BigDecimal("101288.088621")}));
+        CoalCoefficientService svc = new CoalCoefficientService(repository);
+
+        assertThat(svc.afterRockTon(row("0", "101373.83"), null, null, null)).isEqualByComparingTo("101288.1");
+        assertThat(svc.tonMultiplier(YearMonth.of(2026, 10))).isEqualByComparingTo(
+                new BigDecimal("101373.83").divide(new BigDecimal("101288.1"), 10, java.math.RoundingMode.HALF_UP));
+    }
+
+    @Test
     @DisplayName("chưa có kết quả sản lượng nào (sau trừ đá trống) → hệ số = 1, không chia cho 0")
     void noAfterRockIsOne() {
         stubLookup(Optional.of(row("0", "190993.45")));
