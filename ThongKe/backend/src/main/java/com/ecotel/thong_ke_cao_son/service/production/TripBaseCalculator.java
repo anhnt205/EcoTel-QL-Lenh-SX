@@ -33,7 +33,7 @@ import java.util.Optional;
  *                             − (Phân loại = DAT ? Trừ vơi : 0) , 3)
  * AM (Tổng tấn)  = (Tổng m3 × Tỷ trọng − Đá thải − (Phân loại = THAN ? Trừ vơi : 0))
  *                  × (SPNT = than_sx ? Hệ số KCS ÷ Hệ số Than TKE trừ đá (theo tháng) : 1)
- *                  — khu vực xúc CS, tháng có Hệ số trừ đá: × 1, Đá thải = (1 − Hệ số trừ đá) × CK (2026-12-24)
+ *                  — khu vực xúc CS, tháng có Hệ số trừ đá: × 1, Đá thải = Hệ số trừ đá × CK (2026-12-24)
  * AN (Tổng Tkm)  = Khối lượng qua cân ≠ 0 ? Khối lượng qua cân × Cung độ
  *                                          : ROUND(Tổng tấn × Cung độ, 4)
  * </pre>
@@ -291,7 +291,7 @@ public class TripBaseCalculator {
      * Hệ số KCS ÷ TKE trừ đá của THÁNG sản xuất theo LOẠI (2026-12-22): khu vực xúc CS → loại 1, KC → loại 2 (danh mục Hệ số Than).
      */
     private BigDecimal coalMultiplier(TransportReportTrip trip, LocalDate date) {
-        // Tháng có Hệ số trừ đá (khu vực xúc CS): Hệ số trừ đá THAY KCS ÷ TKE (2026-12-24) — đá đã trừ qua Đá thải = (1 − Hệ số trừ đá) × CK
+        // Tháng có Hệ số trừ đá (khu vực xúc CS): Hệ số trừ đá THAY KCS ÷ TKE (2026-12-24) — đá đã trừ qua Đá thải = Hệ số trừ đá × CK
         if (rockRatio(trip, date).isPresent()) return BigDecimal.ONE;
         var a = trip.getExcavationArea();
         String type = CoalCoefficientService.typeForArea(a == null ? null : ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
@@ -367,16 +367,17 @@ public class TripBaseCalculator {
 
     /**
      * Đá thải (tấn): Nhóm chủng loại hàng ≠ THANV → 0; = THANV → giá trị tự nhập (Báo chuyến) × CK5.
-     * Khu vực xúc nhóm CS, tháng có <b>Hệ số trừ đá</b> (danh mục Hệ số trừ đá): giá trị = 1 − Hệ số trừ đá (2026-12-24, chủ dự án: "Hệ số trừ đá
-     * (thay KCS:TKE) = Khối lượng KCS (tự nhập) / Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (trước trừ đá)") — phần còn lại sau trừ đá = Hệ số × CK
-     * nên tổng tấn than của kỳ = Khối lượng KCS; hệ số &gt; 1 thì đá = 0. Danh mục chưa có tháng đó, hoặc khu vực khác: vẫn lấy giá trị tự nhập.
+     * Khu vực xúc nhóm CS, tháng có <b>Hệ số trừ đá</b> (danh mục Hệ số trừ đá): giá trị = Hệ số trừ đá (2026-12-24, chủ dự án gửi lại công thức:
+     * "Khu vực xúc = CS > Đá thải (tấn) = Hệ số trừ đá; Sau đó Đá thải (tấn) = Hệ số trừ đá * Tổng KLVC TKE ban đầu chưa trừ đá (tấn)"; Hệ số trừ đá
+     * = Khối lượng KCS ÷ Tổng KLVC NKSXLĐ trước trừ đá) → tổng đá của kỳ = Khối lượng KCS; hệ số &gt; 1 thì coi = 1 (đá không vượt quá tấn chở).
+     * Danh mục chưa có tháng đó, hoặc khu vực khác: vẫn lấy giá trị tự nhập.
      */
     private BigDecimal computeWasteRockTon(TransportReportTrip trip, CargoType cargoType, BigDecimal tonOriginalBeforeWaste, LocalDate date) {
         String group = cargoType.getCargoGroup() != null ? cargoType.getCargoGroup().getName() : null;
         if (group == null || !WASTE_ROCK_CARGO_GROUP.equalsIgnoreCase(group.trim())) {
             return BigDecimal.ZERO;
         }
-        BigDecimal value = rockRatio(trip, date).map(h -> BigDecimal.ONE.subtract(h).max(BigDecimal.ZERO))
+        BigDecimal value = rockRatio(trip, date).map(h -> h.min(BigDecimal.ONE).max(BigDecimal.ZERO))
                 .orElseGet(() -> nz(trip.getWasteRockTon()));
         if (value.signum() == 0) {
             return BigDecimal.ZERO;

@@ -437,7 +437,7 @@ export const wasteRockCoefficientConfig: CatalogConfig = {
 
 // Hệ số trừ đá (2026-12-24, chủ dự án: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự nhập)/ Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ
 // (Sản lượng thống kê trước trừ đá) (theo tháng)"): Tổng tấn và Hệ số do máy chủ tính theo khoảng thời gian của dòng — xem
-// RockDeductionCoefficientService (backend). Tháng có hệ số: Đá thải (tấn) = (1 − Hệ số) × Tổng KLVC TKE ban đầu chưa trừ đá, không nhân KCS ÷ TKE.
+// RockDeductionCoefficientService (backend). Tháng có hệ số: Đá thải (tấn) = Hệ số × Tổng KLVC TKE ban đầu chưa trừ đá, không nhân KCS ÷ TKE.
 export const rockDeductionCoefficientConfig: CatalogConfig = {
   basePath: "/rock-deduction-coefficients",
   title: "Hệ số trừ đá",
