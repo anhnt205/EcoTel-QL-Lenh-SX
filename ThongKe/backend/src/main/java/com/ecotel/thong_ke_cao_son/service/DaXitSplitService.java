@@ -40,10 +40,11 @@ public class DaXitSplitService {
     public static final String DAXIT_CODE = "DaXit.NK";
     public static final String NOTE = "Đá tách tự động từ chuyến NKSXLĐ";
     /**
-     * Từ ngày này phần mềm tự sinh dòng DaXit.NK cho mọi chuyến NKSXLĐ còn thiếu (tháng 11 trở về trước user đã tự nhập tay dòng đá).
+     * Từ ngày này phần mềm tự sinh dòng DaXit.NK cho mọi chuyến NKSXLĐ còn thiếu. 2026-12-24 lùi từ 01/12 về 01/11 (chủ dự án: "xóa dòng tự nhập
+     * thôi, còn dòng của pm tính thì giữ nguyên, nghĩa là bây giờ tôi muốn chạy tự động hết") — 624 dòng T11 nhập tay đã xoá (sao lưu E:BackupsDIEU-PHOI-MM).
      * Việc TRỪ tấn đá khỏi tấn NKSXLĐ thì áp mọi tháng (2026-12-22) — xem TripBaseCalculator.splitRockTon.
      */
-    public static final java.time.LocalDate NET_FROM = java.time.LocalDate.of(2026, 12, 1);
+    public static final java.time.LocalDate NET_FROM = java.time.LocalDate.of(2026, 11, 1);
 
     private final CargoTypeRepository cargoTypeRepository;
 
@@ -111,7 +112,7 @@ public class DaXitSplitService {
             if (!isCoal(t) || !inCs(t)) continue;
             List<Object> sig = signatureOf(t);
             if (done.contains(sig)) continue;
-            // trước NET_FROM: chỉ chữ ký MỚI (T11 user đã tự nhập dòng đá); từ NET_FROM: chuyến NKSXLĐ nào thiếu dòng đá cũng sinh — kể cả
+            // trước NET_FROM: chỉ chữ ký MỚI (trước T11 không có NKSXLĐ); từ NET_FROM: chuyến NKSXLĐ nào thiếu dòng đá cũng sinh — kể cả
             // chuyến nhập trước khi có tính năng (2026-12-22, chủ dự án: "pm phải sinh tự động chứ")
             if (oldCoal.contains(sig) && !fromNetDate(report)) continue;
             if (daXit == null) daXit = cargoTypeRepository.findByCode(DAXIT_CODE);

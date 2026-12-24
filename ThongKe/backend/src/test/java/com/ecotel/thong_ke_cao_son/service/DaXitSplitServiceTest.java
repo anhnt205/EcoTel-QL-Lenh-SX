@@ -146,9 +146,18 @@ class DaXitSplitServiceTest {
     }
 
     @Test
+    void thang11CungTuSinh() { // 2026-12-24: "bây giờ tôi muốn chạy tự động hết" — T11 xoá dòng nhập tay, PM tự sinh
+        TransportReport r = new TransportReport();
+        r.setReportDate(java.time.LocalDate.of(2026, 11, 20));
+        r.getTrips().add(trip(r, coal, cs, 15, 3.95));
+        assertEquals(1, svc.ensureTwins(r));
+        assertEquals(1, countOf(r, daxit));
+    }
+
+    @Test
     void truocNetFromKhongSinhBu() {
         TransportReport r = new TransportReport();
-        r.setReportDate(java.time.LocalDate.of(2026, 11, 20)); // T11 user đã tự nhập dòng đá
+        r.setReportDate(java.time.LocalDate.of(2026, 10, 20)); // trước NET_FROM (01/11)
         r.getTrips().add(trip(r, coal, cs, 15, 3.95));
         assertEquals(0, svc.ensureTwins(r));
         assertEquals(0, svc.sync(r, svc.coalSignatures(r)));
