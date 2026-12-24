@@ -134,7 +134,7 @@ public class DaXitSplitService {
 
     /** Tháng của phiếu (từ NET_FROM) có Hệ số trừ đá → Trừ vơi dòng DaXit.NK do phần mềm tự điền (TripBaseCalculator.autoRockDeduction). */
     private boolean autoRockMonth(TransportReport report) {
-        return fromNetDate(report) && rockDeductionService != null
+        return rockDeductionService != null // mọi tháng có Hệ số trừ đá (2026-12-24, bỏ giới hạn NET_FROM)
                 && rockDeductionService.rowFor(java.time.YearMonth.from(report.getReportDate())).isPresent();
     }
 

@@ -151,11 +151,11 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
-    @DisplayName("Tháng 11 (trước 01/12, user đã tự nhập dòng đá) → không tự điền Trừ vơi DaXit.NK")
-    void novemberNotAuto() {
+    @DisplayName("Tháng 11 có Hệ số trừ đá → Trừ vơi DaXit.NK cũng lấy theo công thức, bỏ số nhập tay (2026-12-24: \"số trừ vơi nhập tay thì bỏ đi nhé\")")
+    void novemberUsesFormula() {
         when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
         TransportReport r = report(LocalDate.of(2026, 11, 20), true, "-10");
-        assertThat(calculator().autoRockDeduction(r.getTrips().get(1))).isNull();
+        assertThat(calculator().autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927");
     }
 
     @Test

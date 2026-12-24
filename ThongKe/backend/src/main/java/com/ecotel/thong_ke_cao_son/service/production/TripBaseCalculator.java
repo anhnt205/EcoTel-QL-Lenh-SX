@@ -175,15 +175,15 @@ public class TripBaseCalculator {
      * chuyến NKSXLĐ cùng phiếu, cùng chữ ký (xem {@code DaXitSplitService}), mỗi chuyến: Đá thải (tấn) = Hệ số trừ đá × Tổng KLVC TKE ban đầu chưa
      * trừ đá, Đá thải (m3) = Đá thải (tấn) ÷ Hệ số đá thải của khu vực xúc; làm tròn 3 số lẻ như ô nhập.
      *
-     * <p>Chỉ từ {@code DaXitSplitService.NET_FROM} (tháng 11 trở về trước user đã tự nhập dòng đá — giữ nguyên) và khi danh mục Hệ số trừ đá có số
-     * cho tháng đó; thiếu Hệ số đá thải thì trả null (giữ số đã nhập).
+     * <p>Mọi tháng danh mục Hệ số trừ đá có số (2026-12-24 bỏ giới hạn từ {@code DaXitSplitService.NET_FROM} — chủ dự án: "số trừ vơi nhập tay thì bỏ
+     * đi"); tháng chưa có Hệ số trừ đá / thiếu Hệ số đá thải thì trả null (chưa có công thức, dùng số đã nhập).
      *
      * @return null nếu không tự tính (giữ Trừ vơi đã nhập)
      */
     public BigDecimal autoRockDeduction(TransportReportTrip twin) {
+        // 2026-12-24 (chủ dự án: "số trừ vơi nhập tay thì bỏ đi nhé, phải lấy số theo công thức"): mọi tháng có Hệ số trừ đá, kể cả trước NET_FROM
         if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(twin) || twin.getTransportReport() == null
-                || twin.getTransportReport().getTrips() == null || twin.getTransportReport().getReportDate() == null
-                || twin.getTransportReport().getReportDate().isBefore(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.NET_FROM)) {
+                || twin.getTransportReport().getTrips() == null || twin.getTransportReport().getReportDate() == null) {
             return null;
         }
         LocalDate date = productionDateOf(twin);
