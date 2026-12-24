@@ -56,7 +56,7 @@ export function FlatFilterButton({ filter, colKey, title, container }: { filter:
         type="button"
         title={on ? `Đang lọc «${title}» — bấm để đổi / xoá lọc` : `Lọc «${title}»`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
-        className={`ml-0.5 inline-flex align-middle p-0.5 rounded font-normal ${on ? "bg-blue-600 text-white hover:bg-blue-700" : "text-blue-700 hover:bg-blue-100"}`}
+        className={`th-icon ml-0.5 inline-flex align-middle p-0.5 rounded font-normal ${on ? "bg-blue-600 text-white hover:bg-blue-700" : "text-blue-700 hover:bg-blue-100"}`}
       >
         <Filter className="w-3.5 h-3.5" fill={on ? "currentColor" : "none"} />
       </button>

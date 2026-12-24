@@ -268,6 +268,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
  * Cột CỘNG DỒN được — khi nhóm dòng (kéo tiêu đề cột lên thanh nhóm, 2026-12-05) dòng nhóm hiện TỔNG của các cột này.
  * Cột tỷ lệ / hệ số / định mức / cung độ (Tỷ trọng, Mô hình, HSTĐ, ĐMNL, Cung độ…) cộng lại vô nghĩa nên để trống.
  */
+/** Dòng tổng (dòng nhóm) hiện 1 chữ số thập phân cho 3 cột này; từng dòng giữ nguyên số lẻ (2026-12-24, chủ dự án: "Chỉ dòng tổng"). */
+export const TOTAL_ROUND1_KEYS: ReadonlySet<string> = new Set(["totalM3", "totalTon", "totalTkm"]);
+
 export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "tripCount",
   "weighedWeightTon",

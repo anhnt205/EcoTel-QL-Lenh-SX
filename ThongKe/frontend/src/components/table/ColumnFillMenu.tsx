@@ -98,7 +98,7 @@ export function ColumnFillMenu({ label, onFill, copyTargets, onCopyTo, className
           setDst("");
           setStep((s) => (s ? null : "menu"));
         }}
-        className={className ?? "ml-1 inline-flex rounded p-0.5 font-normal text-blue-700 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-950/40"}
+        className={className ?? "th-icon ml-1 inline-flex rounded p-0.5 font-normal text-blue-700 hover:bg-blue-100 dark:text-blue-400 dark:hover:bg-blue-950/40"}
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>

@@ -1055,7 +1055,7 @@ export function FuelNormCreateModal({
                                   // chỉ chép sang các cột đang hiện (cột đã ẩn không thấy kết quả nên không đưa vào)
                                   copyTargets={valueCols.filter((c) => c.key !== cellKey(g.id, d) && visVals.includes(c.d))}
                                   onCopyTo={(k) => copyValueColumn(cellKey(g.id, d), k)}
-                                  className="ml-0.5 inline-flex shrink-0 rounded p-0 text-blue-700 hover:bg-blue-100"
+                                  className="th-icon ml-0.5 inline-flex shrink-0 rounded p-0 text-blue-700 hover:bg-blue-100"
                                 />
                               </div>
                               <ColResizer colKey={layoutKeyOf(g, d)} layout={layout} />

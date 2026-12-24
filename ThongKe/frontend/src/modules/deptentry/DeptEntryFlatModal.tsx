@@ -699,7 +699,7 @@ export const DeptEntryFlatModal: React.FC<Props> = ({ config, mode, seed, onClos
                             {c.req && <span className="text-red-500"> *</span>}
                           </span>
                           <span className="flex h-5 items-center gap-1">
-                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
+                            <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="th-icon inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
                               <MoreHorizontal className="w-4 h-4" />
                             </button>
                             <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label} container={wrapRef} />

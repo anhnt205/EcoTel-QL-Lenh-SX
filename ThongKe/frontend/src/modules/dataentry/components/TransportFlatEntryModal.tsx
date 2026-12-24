@@ -1192,7 +1192,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
                           </span>
                           <span className="flex h-5 items-center gap-1">
                             {copyable(c) && (
-                              <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
+                              <button type="button" title="Điền cả cột / sao chép cột…" onClick={(e) => openPop(e, "colMenu", ci)} className="th-icon inline-flex p-0.5 rounded hover:bg-blue-100 text-blue-700 font-normal">
                                 <MoreHorizontal className="w-4 h-4" />
                               </button>
                             )}

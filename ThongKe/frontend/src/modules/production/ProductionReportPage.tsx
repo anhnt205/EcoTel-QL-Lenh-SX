@@ -35,7 +35,7 @@ import ColumnFilterButton from "@/components/table/ColumnFilterButton";
 import { displayTextFilter, useTanstackLayout } from "@/components/table/useTanstackLayout";
 import { ALL_TIME_FROM, ALL_TIME_TO } from "@/lib/utils";
 import { productionService, type ProductionReportRow } from "./productionService";
-import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, avgDistance, cellValue, formatCell } from "./productionReportColumns";
+import { ALL_REPORT_COLUMNS, SUM_COLUMN_KEYS, TOTAL_ROUND1_KEYS, avgDistance, cellValue, formatCell } from "./productionReportColumns";
 import { downloadProductionRows } from "./productionExcel";
 import { ROCK_VIEW_TABS, rowsForRockView, type RockView } from "./rockView";
 
@@ -283,7 +283,9 @@ export default function ProductionReportPage() {
             for (const l of row.getLeafRows()) { tkm += l.original.totalTkm ?? 0; ton += l.original.totalTon ?? 0; }
             return <span className="tabular-nums font-semibold">{formatCell(avgDistance(tkm, ton), c)}</span>;
           }
-          return SUM_COLUMN_KEYS.has(c.key) ? <span className="tabular-nums font-semibold">{formatCell(getValue(), c)}</span> : null;
+          // dòng tổng (dòng nhóm): Tổng m3 / Tổng KLVC (tấn) / Tổng Tkm làm tròn 1 chữ số thập phân, từng dòng giữ nguyên (2026-12-24, chủ dự án: "cả 3 m3, tấn, tkm làm tròn 1 chữ số thập phân", "Chỉ dòng tổng")
+          const totalCol = TOTAL_ROUND1_KEYS.has(c.key) ? { ...c, scale: 1 } : c;
+          return SUM_COLUMN_KEYS.has(c.key) ? <span className="tabular-nums font-semibold">{formatCell(getValue(), totalCol)}</span> : null;
         },
         size: Math.max(widthOf(c.width), c.label.length * 9 + 56),
       })),
