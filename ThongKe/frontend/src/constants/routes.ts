@@ -62,6 +62,7 @@ export const ROUTES = {
     HE_SO_THAN: '/danh-muc/he-so-than',
     HE_SO_DA_THAI: '/danh-muc/he-so-da-thai',
     HE_SO_TRU_DA: '/danh-muc/he-so-tru-da', // 2026-12-23
+    HE_SO_THAN_NHAP_KHO: '/danh-muc/he-so-than-nhap-kho', // 2026-12-24
     HE_SO_XIT: '/danh-muc/he-so-xit', // 2026-11-30: form Khai thác tự tính
     DINH_MUC_CA: '/danh-muc/dinh-muc-ca',
     HE_SO_TAN_DDLT: '/danh-muc/he-so-tan-ddlt',

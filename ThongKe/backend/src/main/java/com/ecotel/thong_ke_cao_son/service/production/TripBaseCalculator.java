@@ -33,6 +33,7 @@ import java.util.Optional;
  *                             − (Phân loại = DAT ? Trừ vơi : 0) , 3)
  * AM (Tổng tấn)  = (Tổng m3 × Tỷ trọng − Đá thải − (Phân loại = THAN ? Trừ vơi : 0))
  *                  × (SPNT = than_sx ? Hệ số KCS ÷ Hệ số Than TKE trừ đá (theo tháng) : 1)
+ *                  — khu vực xúc CS, tháng có Hệ số trừ đá: × 1, Đá thải = (1 − Hệ số trừ đá) × CK (2026-12-24)
  * AN (Tổng Tkm)  = Khối lượng qua cân ≠ 0 ? Khối lượng qua cân × Cung độ
  *                                          : ROUND(Tổng tấn × Cung độ, 4)
  * </pre>
@@ -123,8 +124,9 @@ public class TripBaseCalculator {
     }
 
     /**
-     * Tổng KLVC (tấn) TRƯỚC trừ đá của chuyến = (Tổng m3 × Tỷ trọng − [Than: Trừ vơi]) × Hệ số than — đúng bằng số tab "Sản lượng thống kê (Trước
-     * trừ đá)" (Tổng KLVC + Đá thải × Hệ số than), nhưng không cần Đá thải nên không phụ thuộc Hệ số trừ đá. Dùng làm mẫu số của Hệ số trừ đá.
+     * Tổng KLVC (tấn) TRƯỚC trừ đá của chuyến = Tổng m3 × Tỷ trọng − [Than: Trừ vơi], KHÔNG nhân hệ số than — tháng có Hệ số trừ đá thì Hệ số trừ đá
+     * thay KCS ÷ TKE (2026-12-24, chủ dự án: "Hệ số trừ đá (thay KCS:TKE)") nên số tab "Sản lượng thống kê (Trước trừ đá)" = Tổng KLVC + Đá thải đúng
+     * bằng số này. Không cần Đá thải nên không phụ thuộc Hệ số trừ đá. Dùng làm mẫu số của Hệ số trừ đá.
      */
     public BigDecimal coalTonBeforeRock(TransportReportTrip trip) {
         LocalDate date = productionDateOf(trip);
@@ -140,8 +142,7 @@ public class TripBaseCalculator {
         BigDecimal tripCount = BigDecimal.valueOf(trip.getTripCount() != null ? trip.getTripCount() : 0);
         BigDecimal deduction = rockSignedDeduction(trip, nz(effectiveDeduction(trip, date)));
         BigDecimal totalM3 = computeTotalM3(trip, cargoType, model, tripCount, deduction, nz(trip.getWeighedWeightTon()), density, earth);
-        BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct) ? coalMultiplier(trip, date) : null;
-        return computeTotalTon(totalM3, density, BigDecimal.ZERO, deduction, coal, coalCoefficient);
+        return computeTotalTon(totalM3, density, BigDecimal.ZERO, deduction, coal, null);
     }
 
     /** Trừ vơi dùng để tính: dòng DaXit.NK tự lấy số đá thải m3 (xem {@link #autoRockDeduction}); chuyến khác = số đã nhập. */
@@ -290,6 +291,8 @@ public class TripBaseCalculator {
      * Hệ số KCS ÷ TKE trừ đá của THÁNG sản xuất theo LOẠI (2026-12-22): khu vực xúc CS → loại 1, KC → loại 2 (danh mục Hệ số Than).
      */
     private BigDecimal coalMultiplier(TransportReportTrip trip, LocalDate date) {
+        // Tháng có Hệ số trừ đá (khu vực xúc CS): Hệ số trừ đá THAY KCS ÷ TKE (2026-12-24) — đá đã trừ qua Đá thải = (1 − Hệ số trừ đá) × CK
+        if (rockRatio(trip, date).isPresent()) return BigDecimal.ONE;
         var a = trip.getExcavationArea();
         String type = CoalCoefficientService.typeForArea(a == null ? null : ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
         java.time.YearMonth ym = java.time.YearMonth.from(date);
@@ -364,15 +367,17 @@ public class TripBaseCalculator {
 
     /**
      * Đá thải (tấn): Nhóm chủng loại hàng ≠ THANV → 0; = THANV → giá trị tự nhập (Báo chuyến) × CK5.
-     * Khu vực xúc nhóm CS (2026-12-23, công thức chủ dự án gửi): giá trị = <b>Hệ số trừ đá</b> của tháng (danh mục Hệ số trừ đá) — có số thì dùng
-     * thay giá trị tự nhập; danh mục chưa có tháng đó, hoặc khu vực khác, thì vẫn lấy giá trị tự nhập như trước.
+     * Khu vực xúc nhóm CS, tháng có <b>Hệ số trừ đá</b> (danh mục Hệ số trừ đá): giá trị = 1 − Hệ số trừ đá (2026-12-24, chủ dự án: "Hệ số trừ đá
+     * (thay KCS:TKE) = Khối lượng KCS (tự nhập) / Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (trước trừ đá)") — phần còn lại sau trừ đá = Hệ số × CK
+     * nên tổng tấn than của kỳ = Khối lượng KCS; hệ số &gt; 1 thì đá = 0. Danh mục chưa có tháng đó, hoặc khu vực khác: vẫn lấy giá trị tự nhập.
      */
     private BigDecimal computeWasteRockTon(TransportReportTrip trip, CargoType cargoType, BigDecimal tonOriginalBeforeWaste, LocalDate date) {
         String group = cargoType.getCargoGroup() != null ? cargoType.getCargoGroup().getName() : null;
         if (group == null || !WASTE_ROCK_CARGO_GROUP.equalsIgnoreCase(group.trim())) {
             return BigDecimal.ZERO;
         }
-        BigDecimal value = rockRatio(trip, date).orElseGet(() -> nz(trip.getWasteRockTon()));
+        BigDecimal value = rockRatio(trip, date).map(h -> BigDecimal.ONE.subtract(h).max(BigDecimal.ZERO))
+                .orElseGet(() -> nz(trip.getWasteRockTon()));
         if (value.signum() == 0) {
             return BigDecimal.ZERO;
         }

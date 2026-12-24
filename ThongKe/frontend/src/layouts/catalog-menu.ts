@@ -72,9 +72,9 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "CLH mẫu 4a", to: ROUTES.DANH_MUC.CLH_MAU_4A },
       { label: "Nhóm vỉa", to: ROUTES.DANH_MUC.NHOM_VIA },
       { label: "Hệ số", to: ROUTES.DANH_MUC.HE_SO },
-      { label: "Hệ số Than TKE trừ đá / KCS", to: ROUTES.DANH_MUC.HE_SO_THAN },
       { label: "Hệ số đá thải", to: ROUTES.DANH_MUC.HE_SO_DA_THAI },
       { label: "Hệ số trừ đá", to: ROUTES.DANH_MUC.HE_SO_TRU_DA },
+      { label: "Hệ số than nhập kho", to: ROUTES.DANH_MUC.HE_SO_THAN_NHAP_KHO }, // 2026-12-24: thay "Hệ số Than TKE trừ đá / KCS"
       { label: "Hệ số xít", to: ROUTES.DANH_MUC.HE_SO_XIT },
       { label: "Định mức ca theo máy xúc", to: ROUTES.DANH_MUC.DINH_MUC_CA },
       { label: "Hệ số tấn DDLT", to: ROUTES.DANH_MUC.HE_SO_TAN_DDLT },

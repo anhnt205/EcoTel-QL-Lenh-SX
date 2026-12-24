@@ -8,7 +8,6 @@ import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.model.RockDeductionCoefficient;
 import com.ecotel.thong_ke_cao_son.repository.RockDeductionCoefficientRepository;
-import com.ecotel.thong_ke_cao_son.service.production.ProductionKeys;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -20,22 +19,19 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
- * Danh mục Hệ số trừ đá (2026-12-23) — xem {@link RockDeductionCoefficient}. Hệ số = Số tự nhập (tấn đá) ÷ Tổng tấn NKSXLĐ TRƯỚC trừ đá của
- * khoảng thời gian, lấy đúng như tab "Sản lượng thống kê (Trước trừ đá)": mỗi dòng kết quả = Tổng KLVC (tấn) + Đá thải (tấn) × Hệ số than
- * (than_sx) — cùng công thức {@code ProductionReportService.withBeforeRock}.
+ * Danh mục Hệ số trừ đá — xem {@link RockDeductionCoefficient}. Từ 2026-12-24 (chủ dự án: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự
+ * nhập) / Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (Sản lượng thống kê trước trừ đá) (theo tháng)"): Hệ số = Khối lượng KCS ÷ Tổng tấn NKSXLĐ
+ * TRƯỚC trừ đá của khoảng thời gian. Tháng có hệ số thì KCS ÷ TKE không còn nhân vào tấn than, nên trước trừ đá = Tổng KLVC (tấn) + Đá thải (tấn).
  */
 @Service
 @RequiredArgsConstructor
 public class RockDeductionCoefficientService {
 
     private final RockDeductionCoefficientRepository repository;
-    private final CoalCoefficientService coalCoefficientService;
 
     @Transactional(readOnly = true)
     public PageResponse<RockDeductionCoefficientResponse> getAll(String keyword, Pageable pageable) {
@@ -49,22 +45,21 @@ public class RockDeductionCoefficientService {
                 .toList();
         int from = (int) Math.min(pageable.getOffset(), all.size());
         int to = Math.min(from + pageable.getPageSize(), all.size());
-        Map<String, BigDecimal> coalCoef = new HashMap<>();
-        List<RockDeductionCoefficientResponse> rows = all.subList(from, to).stream().map(e -> toResponse(e, coalCoef)).toList();
+        List<RockDeductionCoefficientResponse> rows = all.subList(from, to).stream().map(this::toResponse).toList();
         Page<RockDeductionCoefficientResponse> page = new PageImpl<>(rows, pageable, all.size());
         return PageResponse.from(page);
     }
 
     @Transactional(readOnly = true)
     public RockDeductionCoefficientResponse getById(Long id) {
-        return toResponse(find(id), new HashMap<>());
+        return toResponse(find(id));
     }
 
     @Transactional
     public RockDeductionCoefficientResponse create(RockDeductionCoefficientRequest request) {
         RockDeductionCoefficient entity = new RockDeductionCoefficient();
         apply(entity, request, null);
-        return toResponse(repository.save(entity), new HashMap<>());
+        return toResponse(repository.save(entity));
     }
 
     /** Tạo nhiều bản ghi trong một lần — màn "Thêm mới" cho nhập nhiều dòng. */
@@ -87,7 +82,7 @@ public class RockDeductionCoefficientService {
     public RockDeductionCoefficientResponse update(Long id, RockDeductionCoefficientRequest request) {
         RockDeductionCoefficient entity = find(id);
         apply(entity, request, id);
-        return toResponse(repository.save(entity), new HashMap<>());
+        return toResponse(repository.save(entity));
     }
 
     @Transactional
@@ -106,32 +101,28 @@ public class RockDeductionCoefficientService {
     }
 
     /**
-     * Tổng tấn NKSXLĐ trước trừ đá trong [from, to] (ngày sản xuất); null nếu không có dòng kết quả nào. {@code coalCoef} = bộ nhớ tạm Hệ số
-     * than theo "tháng|loại" dùng chung trong một lượt.
+     * Tổng tấn NKSXLĐ TRƯỚC trừ đá trong [from, to] (ngày sản xuất) = Σ Tổng KLVC (tấn) + Σ Đá thải (tấn); null nếu không có dòng kết quả nào.
+     * Không nhân hệ số than: khoảng thời gian này thuộc một dòng Hệ số trừ đá, mà Hệ số trừ đá thay KCS ÷ TKE.
      */
-    BigDecimal coalTonBeforeRock(LocalDate from, LocalDate to, Map<String, BigDecimal> coalCoef) {
+    BigDecimal coalTonBeforeRock(LocalDate from, LocalDate to) {
         BigDecimal sum = null;
         for (Object[] r : repository.sumTonByMonth(DaXitSplitService.COAL_CODE, from, to)) {
             BigDecimal ton = toBig(r[5]);
             if (ton == null) continue;
             BigDecimal waste = toBig(r[6]);
-            if (waste != null && waste.signum() != 0) {
-                BigDecimal coef = BigDecimal.ONE;
-                if (Boolean.TRUE.equals(r[4])) {
-                    YearMonth ym = YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue());
-                    String type = CoalCoefficientService.typeForArea(r[2] == null && r[3] == null ? null
-                            : ProductionKeys.areaGroup((String) r[2], (String) r[3]));
-                    coef = coalCoef.computeIfAbsent(ym + "|" + type, k -> {
-                        try {
-                            return coalCoefficientService.tonMultiplier(ym, type);
-                        } catch (RuntimeException e) {
-                            return BigDecimal.ONE;
-                        }
-                    });
-                }
-                ton = ton.add(waste.multiply(coef));
-            }
+            if (waste != null) ton = ton.add(waste);
             sum = sum == null ? ton : sum.add(ton);
+        }
+        return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
+    }
+
+    /** Tổng KLVC (tấn) NKSXLĐ SAU trừ đá trong [from, to] (= tab "Sản lượng thống kê (Sau trừ đá)"); null nếu không có dòng kết quả nào. */
+    @Transactional(readOnly = true)
+    public BigDecimal coalTonAfterRock(LocalDate from, LocalDate to) {
+        BigDecimal sum = null;
+        for (Object[] r : repository.sumTonByMonth(DaXitSplitService.COAL_CODE, from, to)) {
+            BigDecimal ton = toBig(r[5]);
+            if (ton != null) sum = sum == null ? ton : sum.add(ton);
         }
         return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
     }
@@ -143,13 +134,13 @@ public class RockDeductionCoefficientService {
     }
 
     /**
-     * Hệ số trừ đá của tháng (dùng khi tính Đá thải) = Số tự nhập ÷ Tổng tấn NKSXLĐ trước trừ đá của CẢ khoảng thời gian dòng danh mục, đọc từ bảng
-     * kết quả sản lượng; trống nếu chưa khai / tổng bằng 0. Lượt tính sản lượng dùng {@link #coefficientFor(YearMonth, LocalDate, LocalDate, BigDecimal)}.
+     * Hệ số trừ đá của tháng (dùng khi tính Đá thải) = Khối lượng KCS ÷ Tổng tấn NKSXLĐ trước trừ đá của CẢ khoảng thời gian dòng danh mục, đọc từ
+     * bảng kết quả sản lượng; trống nếu chưa khai / tổng bằng 0. Lượt tính sản lượng dùng {@link #coefficientFor(YearMonth, LocalDate, LocalDate, BigDecimal)}.
      */
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: không được huỷ cả lượt tính
     public java.util.Optional<BigDecimal> coefficientFor(YearMonth month) {
-        return rowFor(month).map(row -> ratio(row.getRockTon(),
-                coalTonBeforeRock(row.getEffectiveFrom(), YearMonth.from(row.getEffectiveTo()).atEndOfMonth(), new HashMap<>())));
+        return rowFor(month).map(row -> ratio(row.getKcsTon(),
+                coalTonBeforeRock(row.getEffectiveFrom(), YearMonth.from(row.getEffectiveTo()).atEndOfMonth())));
     }
 
     /**
@@ -162,17 +153,16 @@ public class RockDeductionCoefficientService {
         return rowFor(month).map(row -> {
             LocalDate from = row.getEffectiveFrom();
             LocalDate to = YearMonth.from(row.getEffectiveTo()).atEndOfMonth();
-            Map<String, BigDecimal> coalCoef = new HashMap<>();
             BigDecimal total = scopeBeforeRock == null ? BigDecimal.ZERO : scopeBeforeRock;
             if (from.isBefore(scopeFrom)) {
-                BigDecimal before = coalTonBeforeRock(from, min(to, scopeFrom.minusDays(1)), coalCoef);
+                BigDecimal before = coalTonBeforeRock(from, min(to, scopeFrom.minusDays(1)));
                 if (before != null) total = total.add(before);
             }
             if (to.isAfter(scopeTo)) {
-                BigDecimal after = coalTonBeforeRock(max(from, scopeTo.plusDays(1)), to, coalCoef);
+                BigDecimal after = coalTonBeforeRock(max(from, scopeTo.plusDays(1)), to);
                 if (after != null) total = total.add(after);
             }
-            return ratio(row.getRockTon(), total);
+            return ratio(row.getKcsTon(), total);
         });
     }
 
@@ -192,20 +182,20 @@ public class RockDeductionCoefficientService {
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
 
-    private static BigDecimal toBig(Object o) {
+    static BigDecimal toBig(Object o) {
         if (o == null) return null;
         if (o instanceof BigDecimal b) return b;
         return new BigDecimal(o.toString());
     }
 
-    private static boolean overlaps(CoalCoefficientService.Period a, CoalCoefficientService.Period b) {
+    static boolean overlaps(CoalCoefficientService.Period a, CoalCoefficientService.Period b) {
         return !a.from().isAfter(b.to()) && !b.from().isAfter(a.to());
     }
 
     private void apply(RockDeductionCoefficient entity, RockDeductionCoefficientRequest request, Long selfId) {
         CoalCoefficientService.Period p = CoalCoefficientService.parsePeriod(request.getPeriod());
-        if (request.getRockTon().signum() < 0) {
-            throw new BadRequestException("Số tự nhập (tấn đá) không được âm");
+        if (request.getKcsTon().signum() < 0) {
+            throw new BadRequestException("Khối lượng KCS không được âm");
         }
         LocalDate from = p.from().atDay(1);
         LocalDate to = p.to().atDay(1);
@@ -217,7 +207,7 @@ public class RockDeductionCoefficientService {
         }
         entity.setEffectiveFrom(from);
         entity.setEffectiveTo(to);
-        entity.setRockTon(request.getRockTon());
+        entity.setKcsTon(request.getKcsTon());
         entity.setNote(request.getNote());
     }
 
@@ -226,14 +216,14 @@ public class RockDeductionCoefficientService {
                 + CoalCoefficientService.format(YearMonth.from(e.getEffectiveTo()));
     }
 
-    private RockDeductionCoefficientResponse toResponse(RockDeductionCoefficient e, Map<String, BigDecimal> coalCoef) {
-        BigDecimal coalTon = coalTonBeforeRock(e.getEffectiveFrom(), YearMonth.from(e.getEffectiveTo()).atEndOfMonth(), coalCoef);
+    private RockDeductionCoefficientResponse toResponse(RockDeductionCoefficient e) {
+        BigDecimal coalTon = coalTonBeforeRock(e.getEffectiveFrom(), YearMonth.from(e.getEffectiveTo()).atEndOfMonth());
         return RockDeductionCoefficientResponse.builder()
                 .id(e.getId())
                 .period(periodOf(e))
-                .rockTon(e.getRockTon())
+                .kcsTon(e.getKcsTon())
                 .coalTonBeforeRock(coalTon)
-                .coefficient(ratio(e.getRockTon(), coalTon))
+                .coefficient(ratio(e.getKcsTon(), coalTon))
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

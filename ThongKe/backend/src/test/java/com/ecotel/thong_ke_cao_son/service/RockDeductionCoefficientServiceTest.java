@@ -12,8 +12,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.YearMonth;
-import java.util.HashMap;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,31 +21,41 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
- * Hệ số trừ đá (2026-12-23) = Số tự nhập ÷ Tổng tấn NKSXLĐ TRƯỚC trừ đá — tổng lấy như tab "Sản lượng thống kê (Trước trừ đá)":
- * Tổng KLVC (tấn) + Đá thải (tấn) × Hệ số than (chỉ than_sx).
+ * Hệ số trừ đá (2026-12-24: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự nhập) / Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (Sản lượng
+ * thống kê trước trừ đá)") — tổng trước trừ đá = Tổng KLVC (tấn) + Đá thải (tấn), không nhân KCS ÷ TKE vì Hệ số trừ đá thay hệ số đó.
  */
 @ExtendWith(MockitoExtension.class)
 class RockDeductionCoefficientServiceTest {
 
     @Mock private RockDeductionCoefficientRepository repository;
-    @Mock private CoalCoefficientService coalCoefficientService;
 
     private static final LocalDate FROM = LocalDate.of(2026, 12, 1);
     private static final LocalDate TO = LocalDate.of(2026, 12, 31);
 
-    @Test
-    @DisplayName("tổng tấn trước trừ đá = Σ Tổng KLVC + Σ Đá thải × Hệ số than (than_sx), dòng không phải than_sx cộng đá thải nguyên")
-    void coalTonBeforeRockAddsRockBack() {
+    private void stubSums() {
         when(repository.sumTonByMonth(eq("NKSXLĐ"), eq(FROM), eq(TO))).thenReturn(List.of(
                 new Object[] {2026, 12, "CS", "CS", true, new BigDecimal("1000"), new BigDecimal("100")},
                 new Object[] {2026, 12, "CS", "CS", false, new BigDecimal("50"), new BigDecimal("10")},
                 new Object[] {2026, 12, "CS", "CS", true, new BigDecimal("200"), BigDecimal.ZERO}));
-        when(coalCoefficientService.tonMultiplier(YearMonth.of(2026, 12), "1")).thenReturn(new BigDecimal("1.1"));
+    }
 
-        BigDecimal total = new RockDeductionCoefficientService(repository, coalCoefficientService).coalTonBeforeRock(FROM, TO, new HashMap<>());
+    @Test
+    @DisplayName("tổng tấn trước trừ đá = Σ Tổng KLVC + Σ Đá thải (không nhân KCS ÷ TKE)")
+    void coalTonBeforeRockAddsRockBack() {
+        stubSums();
 
-        // 1000 + 100 × 1,1 + 50 + 10 + 200
-        assertThat(total).isEqualByComparingTo("1370");
+        BigDecimal total = new RockDeductionCoefficientService(repository).coalTonBeforeRock(FROM, TO);
+
+        // 1000 + 100 + 50 + 10 + 200
+        assertThat(total).isEqualByComparingTo("1360");
+    }
+
+    @Test
+    @DisplayName("tổng tấn sau trừ đá = Σ Tổng KLVC (mẫu/tử của Hệ số than nhập kho)")
+    void coalTonAfterRockIsTotalTon() {
+        stubSums();
+
+        assertThat(new RockDeductionCoefficientService(repository).coalTonAfterRock(FROM, TO)).isEqualByComparingTo("1250");
     }
 
     @Test
@@ -55,7 +63,7 @@ class RockDeductionCoefficientServiceTest {
     void emptyGivesNull() {
         when(repository.sumTonByMonth(any(), any(), any())).thenReturn(List.of());
 
-        BigDecimal total = new RockDeductionCoefficientService(repository, coalCoefficientService).coalTonBeforeRock(FROM, TO, new HashMap<>());
+        BigDecimal total = new RockDeductionCoefficientService(repository).coalTonBeforeRock(FROM, TO);
 
         assertThat(total).isNull();
         assertThat(RockDeductionCoefficientService.ratio(new BigDecimal("5"), total)).isNull();
@@ -78,9 +86,9 @@ class RockDeductionCoefficientServiceTest {
         when(repository.findOverlapping(any(), any(), any())).thenReturn(List.of(other));
         RockDeductionCoefficientRequest req = new RockDeductionCoefficientRequest();
         req.setPeriod("12/2026 - 12/2026");
-        req.setRockTon(new BigDecimal("10"));
+        req.setKcsTon(new BigDecimal("10"));
 
-        assertThatThrownBy(() -> new RockDeductionCoefficientService(repository, coalCoefficientService).create(req))
+        assertThatThrownBy(() -> new RockDeductionCoefficientService(repository).create(req))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("chồng lấn");
     }

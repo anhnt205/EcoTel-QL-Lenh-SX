@@ -17,8 +17,8 @@ public class RockDeductionCoefficientRequest {
     @NotBlank(message = "Thời gian là bắt buộc")
     String period;
 
-    @NotNull(message = "Số tự nhập (tấn đá) là bắt buộc")
-    BigDecimal rockTon;
+    @NotNull(message = "Khối lượng KCS là bắt buộc")
+    BigDecimal kcsTon;
 
     String note;
 }

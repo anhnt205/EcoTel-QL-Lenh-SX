@@ -14,11 +14,11 @@ public class RockDeductionCoefficientResponse {
     Long id;
     /** Cột "Thời gian": {@code MM/yyyy - MM/yyyy}. */
     String period;
-    /** Số tự nhập (tấn đá). */
-    BigDecimal rockTon;
+    /** Khối lượng KCS (tấn, tự nhập). */
+    BigDecimal kcsTon;
     /** Tổng tấn NKSXLĐ trước trừ đá trong khoảng thời gian — tự lấy từ Thống kê sản lượng; null nếu chưa có số. */
     BigDecimal coalTonBeforeRock;
-    /** Hệ số trừ đá = Số tự nhập ÷ Tổng tấn NKSXLĐ trước trừ đá; null nếu tổng tấn trống / bằng 0. */
+    /** Hệ số trừ đá = Khối lượng KCS ÷ Tổng tấn NKSXLĐ trước trừ đá; null nếu tổng tấn trống / bằng 0. */
     BigDecimal coefficient;
     String note;
     LocalDateTime createdAt;

@@ -435,8 +435,9 @@ export const wasteRockCoefficientConfig: CatalogConfig = {
   ],
 };
 
-// Hệ số trừ đá (2026-12-23, chủ dự án: "Hệ số trừ đá = 1 số tự nhập / tổng tấn của chủng loại hàng nksxlđ (tự lấy số từ Thống kê sản lượng
-// (trước trừ đá)"): Tổng tấn và Hệ số do máy chủ tính theo khoảng thời gian của dòng — xem RockDeductionCoefficientService (backend).
+// Hệ số trừ đá (2026-12-24, chủ dự án: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự nhập)/ Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ
+// (Sản lượng thống kê trước trừ đá) (theo tháng)"): Tổng tấn và Hệ số do máy chủ tính theo khoảng thời gian của dòng — xem
+// RockDeductionCoefficientService (backend). Tháng có hệ số: Đá thải (tấn) = (1 − Hệ số) × Tổng KLVC TKE ban đầu chưa trừ đá, không nhân KCS ÷ TKE.
 export const rockDeductionCoefficientConfig: CatalogConfig = {
   basePath: "/rock-deduction-coefficients",
   title: "Hệ số trừ đá",
@@ -447,9 +448,28 @@ export const rockDeductionCoefficientConfig: CatalogConfig = {
   labelKey: "period",
   fields: [
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
-    { key: "rockTon", label: "Số tự nhập (tấn đá)", required: true, type: "number", width: "min-w-[170px]" },
-    { key: "coalTonBeforeRock", label: "Tổng tấn NKSXLĐ (trước trừ đá)", type: "number", readOnly: true, width: "min-w-[220px]" },
+    { key: "kcsTon", label: "Khối lượng KCS (tấn)", required: true, type: "number", width: "min-w-[170px]" },
+    { key: "coalTonBeforeRock", label: "Tổng KLVC NKSXLĐ (tấn, trước trừ đá)", type: "number", readOnly: true, width: "min-w-[240px]" },
     { key: "coefficient", label: "Hệ số trừ đá", type: "number", readOnly: true, width: "min-w-[150px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+// Hệ số than nhập kho (2026-12-24, chủ dự án: "Hệ số than nhập kho = Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (Sản lượng thống kê sau trừ đá/
+// Khối lượng than nhập kho (tự nhập )") — thay chỗ "Hệ số Than TKE trừ đá / KCS" trên menu; chỉ để xem — xem CoalWarehouseCoefficientService (backend).
+export const coalWarehouseCoefficientConfig: CatalogConfig = {
+  basePath: "/coal-warehouse-coefficients",
+  title: "Hệ số than nhập kho",
+  nounPhrase: "hệ số than nhập kho",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, ghi chú",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    { key: "coalTonAfterRock", label: "Tổng KLVC NKSXLĐ (tấn, sau trừ đá)", type: "number", readOnly: true, width: "min-w-[240px]" },
+    { key: "warehouseTon", label: "Khối lượng than nhập kho (tấn)", required: true, type: "number", width: "min-w-[220px]" },
+    { key: "coefficient", label: "Hệ số than nhập kho", type: "number", readOnly: true, width: "min-w-[170px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };

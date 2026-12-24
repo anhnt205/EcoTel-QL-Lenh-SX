@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 
 /**
  * Danh mục HỆ SỐ TRỪ ĐÁ (chủ dự án 2026-12-23: "Hệ số trừ đá = 1 số tự nhập / tổng tấn của chủng loại hàng nksxlđ (tự lấy số từ Thống kê
- * sản lượng (trước trừ đá)"). Mỗi dòng: Thời gian (khoảng tháng) + số tự nhập (tấn đá). Tổng tấn NKSXLĐ trước trừ đá và hệ số KHÔNG lưu — tính
+ * sản lượng (trước trừ đá)"; 2026-12-24: số tự nhập = Khối lượng KCS, hệ số thay KCS ÷ TKE). Mỗi dòng: Thời gian (khoảng tháng) + Khối lượng KCS. Tổng tấn NKSXLĐ trước trừ đá và hệ số KHÔNG lưu — tính
  * lúc xem từ bảng kết quả sản lượng (xem {@code RockDeductionCoefficientService}). Các dòng không chồng lấn thời gian.
  */
 @Entity
@@ -39,10 +39,13 @@ public class RockDeductionCoefficient {
     @Column(name = "effective_to", nullable = false)
     private LocalDate effectiveTo;
 
-    /** Số tự nhập (tấn đá) — tử số của hệ số. */
-    @NotNull(message = "Số tự nhập là bắt buộc")
+    /**
+     * Khối lượng KCS (tấn, tự nhập) — tử số của hệ số (2026-12-24, chủ dự án đổi định nghĩa: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự
+     * nhập) / Tổng KLVC (tấn) ... NKSXLĐ (trước trừ đá)"). Cột DB giữ tên cũ {@code rock_ton} (ddl-auto không đổi tên cột được).
+     */
+    @NotNull(message = "Khối lượng KCS là bắt buộc")
     @Column(name = "rock_ton", nullable = false, precision = 19, scale = 6)
-    private BigDecimal rockTon;
+    private BigDecimal kcsTon;
 
     @Column(name = "note", columnDefinition = "TEXT")
     private String note;

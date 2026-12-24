@@ -36,6 +36,9 @@ public class ProductionReportService {
     /** Hệ số Than (KCS ÷ TKE trừ đá) của tháng — để dựng số "Trước trừ đá"; null trong test đơn vị thì coi = 1. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ecotel.thong_ke_cao_son.service.CoalCoefficientService coalCoefficientService;
+    /** Danh mục Hệ số trừ đá — tháng có dòng thì KCS ÷ TKE không áp (2026-12-24); null trong test đơn vị. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService rockDeductionService;
 
     @Transactional(readOnly = true)
     public PageResponse<ProductionReportRowResponse> getRows(Long periodId, String keyword, Pageable pageable) {
@@ -154,6 +157,9 @@ public class ProductionReportService {
             YearMonth ym = YearMonth.from(r.getProductionDate());
             coef = coalCoef.computeIfAbsent(ym + "|" + type, k -> {
                 try {
+                    // tháng có Hệ số trừ đá (khu vực xúc CS): Hệ số trừ đá thay KCS ÷ TKE nên tấn than không nhân hệ số (2026-12-24)
+                    if (com.ecotel.thong_ke_cao_son.service.CoalCoefficientService.TYPE_CS.equals(type) && rockDeductionService != null
+                            && rockDeductionService.rowFor(ym).isPresent()) return BigDecimal.ONE;
                     return coalCoefficientService.tonMultiplier(ym, type);
                 } catch (RuntimeException e) {
                     return BigDecimal.ONE;
