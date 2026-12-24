@@ -75,7 +75,7 @@ const BASE_CSS = `
 html, body { margin: 0; padding: 0; background: #fff !important; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 #print-root, #print-root * { overflow: visible !important; max-height: none !important; box-shadow: none !important; }
-#print-root [class*="sticky"] { position: static !important; }
+#print-root [class*="sticky"], #print-root [data-tk-freeze] { position: static !important; }
 #print-root > * { margin: 0 !important; padding: 0 !important; background: #fff !important; border: 0 !important; }
 #print-root [data-print-field] { border: 0 !important; background: transparent !important; outline: 0 !important; white-space: pre-wrap; }
 #print-root thead { display: table-header-group; }

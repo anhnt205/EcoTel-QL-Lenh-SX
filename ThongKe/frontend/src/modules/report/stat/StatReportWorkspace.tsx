@@ -7,6 +7,7 @@ import { KHOAN_CONFIG, THE_KHO_CONFIG } from "@/modules/deptentry/entryConfigs";
 import { FormHeading, Signers } from "./CrossFormPaper";
 import { ALL_STAT_REPORTS, hasData, slugOf, statBySlug, type StatEmbed, type StatForm, type StatReport } from "./statReports";
 import LegacyLinks from "./LegacyLinks";
+import { FreezePanes } from "../FreezePanes"; // cố định hàng tiêu đề / cột đầu (2026-12-24)
 
 const CrossFormPaper = lazy(() => import("./CrossFormPaper"));
 const DpPaper = lazy(() => import("./DpPaper"));
@@ -236,7 +237,9 @@ export default function StatReportWorkspace() {
         )}
         <div className="min-w-0">
           {current ? (
-            <ReportBody key={current.code} r={current} leading={collapsed ? toggle : undefined} />
+            <FreezePanes>
+              <ReportBody key={current.code} r={current} leading={collapsed ? toggle : undefined} />
+            </FreezePanes>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex items-center gap-2 border-b border-slate-200 px-3 py-2">

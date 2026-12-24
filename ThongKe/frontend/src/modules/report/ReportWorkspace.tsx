@@ -8,6 +8,7 @@ import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
+import { FreezePanes } from "./FreezePanes"; // cố định hàng tiêu đề / cột đầu cho mọi báo cáo (2026-12-24)
 import { orderGroupItems } from "./headOrder";
 import { reportKeyOf } from "./reportKey";
 import { hasSheetModel } from "./sheet/sheetModels";
@@ -271,6 +272,7 @@ export default function ReportWorkspace() {
 
         <div className="min-w-0">
           {current ? (
+            <FreezePanes>
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
               {hasSheetModel(current.code) ? (
                 <SheetPage
@@ -298,10 +300,13 @@ export default function ReportWorkspace() {
                 );
               })()}
             </Suspense>
+            </FreezePanes>
           ) : statCurrent ? (
+            <FreezePanes>
             <Suspense fallback={<div className="rounded-xl bg-white p-6 text-sm text-slate-500 shadow-sm">Đang tải…</div>}>
               <StatBody key={statCurrent.code} r={statCurrent} leading={collapsed ? toggle : undefined} />
             </Suspense>
+            </FreezePanes>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
