@@ -48,10 +48,14 @@ const PATH = "/vehicle-rank-periods";
 const LAYOUT_COLS: LayoutColumn[] = [
   { key: "time", label: "Thời gian riêng *" }, // đầu bảng như màn Tỷ trọng (2026-12-24, chủ dự án gửi ảnh mẫu: "làm như này này")
   { key: "vehicle", label: "Số xe *" },
+  // chỉ hiện, lấy theo xe đã chọn (2026-12-24, chủ dự án: "hiển thị cả đơn vị", "cả chủng loại xe nữa", "dạng only read", "cột Đơn vị quản lý nhé")
+  { key: "unit", label: "Đơn vị quản lý" },
+  { key: "vtype", label: "Chủng loại xe" },
   { key: "rank", label: "Hạng xe/máy *" },
   { key: "note", label: "Ghi chú" },
 ];
-const LAYOUT_FLOOR: Record<string, number> = { vehicle: 180, rank: 160, time: 330, note: 220 };
+const READONLY_COLS = new Set(["unit", "vtype"]);
+const LAYOUT_FLOOR: Record<string, number> = { vehicle: 180, unit: 170, vtype: 160, rank: 160, time: 330, note: 220 };
 const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const today = () => new Date().toISOString().slice(0, 10);
 const monthStart = () => `${today().slice(0, 8)}01`;
@@ -65,6 +69,9 @@ interface Opt {
   code?: string | null;
   name?: string | null;
   vehicleNumber?: string | null;
+  departmentName?: string | null;
+  vehicleTypeName?: string | null;
+  vehicleTypeCode?: string | null;
 }
 
 export function VehicleRankPeriodModal({
@@ -121,9 +128,17 @@ export function VehicleRankPeriodModal({
   );
   const vehicleIdOf = (v: string) => (vehiclesQ.data ?? []).find((x) => vehicleKey(x).toLowerCase() === v.trim().toLowerCase())?.id;
   const rankIdOf = (v: string) => (ranksQ.data ?? []).find((x) => rankKey(x).toLowerCase() === v.trim().toLowerCase())?.id;
+  const vehicleOf = (v: string) => (v.trim() ? (vehiclesQ.data ?? []).find((x) => vehicleKey(x).toLowerCase() === v.trim().toLowerCase()) : undefined);
+  const unitOf = (v: string) => vehicleOf(v)?.departmentName?.trim() ?? "";
+  const vtypeOf = (v: string) => {
+    const x = vehicleOf(v);
+    return (x?.vehicleTypeName?.trim() || x?.vehicleTypeCode?.trim()) ?? "";
+  };
 
   const lineText = (l: Line, _i: number, key: string): string => {
     if (key === "vehicle") return l.vehicle.trim();
+    if (key === "unit") return unitOf(l.vehicle);
+    if (key === "vtype") return vtypeOf(l.vehicle);
     if (key === "rank") return l.rank.trim();
     if (key === "time") return l.from && l.to ? `${fmtDMY(l.from)} – ${fmtDMY(l.to)}` : "";
     return l.note.trim();
@@ -423,7 +438,7 @@ export function VehicleRankPeriodModal({
                     <th key={c.key} style={c.key === "time" ? { textAlign: "center" } : undefined}>
                       <ThHead label={c.label} center={c.key === "time"}>
                         <FlatFilterButton filter={rowFilter} colKey={c.key} title={c.label.replace(" *", "")} container={tableWrapRef} />
-                        {fillMenu(c.key)}
+                        {!READONLY_COLS.has(c.key) && fillMenu(c.key)}
                       </ThHead>
                       <ColResizer colKey={c.key} layout={layout} />
                     </th>
@@ -466,6 +481,16 @@ export function VehicleRankPeriodModal({
                       {lead && (
                         <td {...errTd(id, "vehicle")} rowSpan={span} style={{ ...errTd(id, "vehicle").style, verticalAlign: "middle" }}>
                           <ComboboxInput options={vehicleOpts} value={l.vehicle} onChange={(v) => setVehicle(l.grp, v)} placeholder="Chọn số xe" wideList />
+                        </td>
+                      )}
+                      {lead && (
+                        <td rowSpan={span} className="readonly-cell" style={{ verticalAlign: "middle", color: "#475569" }} title="Theo xe đã chọn — chỉ xem">
+                          {unitOf(l.vehicle)}
+                        </td>
+                      )}
+                      {lead && (
+                        <td rowSpan={span} className="readonly-cell" style={{ verticalAlign: "middle", color: "#475569" }} title="Theo xe đã chọn — chỉ xem">
+                          {vtypeOf(l.vehicle)}
                         </td>
                       )}
                       <td {...errTd(id, "rank")}>

@@ -7,6 +7,8 @@ import type { VehicleRankBatch, VehicleRankPeriodResponse } from "./types";
 
 const COLS: ViewColumn[] = [
   { key: "vehicle", label: "Số xe", strong: true },
+  { key: "unit", label: "Đơn vị quản lý" },
+  { key: "vtype", label: "Chủng loại xe" },
   { key: "rank", label: "Hạng xe/máy" },
   { key: "time", label: "Thời gian riêng", align: "center" },
   { key: "note", label: "Ghi chú" },
@@ -16,6 +18,10 @@ const textOf = (r: VehicleRankPeriodResponse, k: string): string => {
   switch (k) {
     case "vehicle":
       return r.vehicleNumber ?? "";
+    case "unit":
+      return r.departmentName ?? "";
+    case "vtype":
+      return r.vehicleTypeName ?? "";
     case "rank":
       return r.vehicleRankCode ?? "";
     case "time":
@@ -36,7 +42,7 @@ export function VehicleRankPeriodTable({ batch }: { batch: VehicleRankBatch }) {
         textOf={textOf}
         storageKey="view:vehicle-rank-period"
         groupBy={(r) => String(r.deviceId)}
-        groupKeys={["vehicle"]}
+        groupKeys={["vehicle", "unit", "vtype"]}
         showCount={false}
       />
     </div>

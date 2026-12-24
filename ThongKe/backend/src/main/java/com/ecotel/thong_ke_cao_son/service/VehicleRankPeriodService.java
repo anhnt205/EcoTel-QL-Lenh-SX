@@ -211,6 +211,12 @@ public class VehicleRankPeriodService {
         out.put("groupTo", p.getGroupTo().toString());
         out.put("deviceId", p.getDevice().getId());
         out.put("vehicleNumber", label(p.getDevice()));
+        // Đơn vị quản lý + Chủng loại xe — màn Hạng xe hiện cạnh Số xe (2026-12-24, chủ dự án: "màn hạng xe đó hiển thị cả đơn vị nhé",
+        // "cả chủng loại xe nữa")
+        Device d = p.getDevice();
+        out.put("departmentName", d.getDepartment() == null ? null : d.getDepartment().getName());
+        out.put("vehicleTypeName", d.getVehicleType() == null ? null
+                : d.getVehicleType().getName() != null && !d.getVehicleType().getName().isBlank() ? d.getVehicleType().getName() : d.getVehicleType().getCode());
         out.put("vehicleRankId", p.getVehicleRank().getId());
         out.put("vehicleRankCode", p.getVehicleRank().getCode());
         out.put("effectiveFrom", p.getEffectiveFrom().toString());

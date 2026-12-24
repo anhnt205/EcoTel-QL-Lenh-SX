@@ -17,6 +17,8 @@ public interface VehicleRankPeriodRepository extends JpaRepository<VehicleRankPe
     @Query("""
         SELECT p FROM VehicleRankPeriod p
         JOIN FETCH p.device d
+        LEFT JOIN FETCH d.department
+        LEFT JOIN FETCH d.vehicleType
         JOIN FETCH p.vehicleRank r
         LEFT JOIN FETCH r.vehicleRankGroup
         ORDER BY p.effectiveFrom DESC, p.id

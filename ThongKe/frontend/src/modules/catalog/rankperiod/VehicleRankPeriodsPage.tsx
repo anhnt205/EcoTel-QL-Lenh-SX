@@ -68,8 +68,8 @@ export default function VehicleRankPeriodsPage() {
       onCopy={(b) => setCopyKey(b.key)}
       renderDetail={(b) => <VehicleRankPeriodTable batch={b} />}
       onDelete={handleDelete}
-      extraSearch={(b) => b.records.map((r) => `${r.vehicleNumber} ${r.vehicleRankCode} ${fmtDMY(r.effectiveFrom)} ${fmtDMY(r.effectiveTo)}`).join(" ")}
-      extraSearchLabel="số xe, hạng xe, thời gian"
+      extraSearch={(b) => b.records.map((r) => `${r.vehicleNumber} ${r.departmentName ?? ""} ${r.vehicleTypeName ?? ""} ${r.vehicleRankCode} ${fmtDMY(r.effectiveFrom)} ${fmtDMY(r.effectiveTo)}`).join(" ")}
+      extraSearchLabel="số xe, đơn vị, chủng loại xe, hạng xe, thời gian"
     >
       <VehicleRankPeriodModal open={createOpen} mode="create" onClose={() => setCreateOpen(false)} onSaved={refetch} />
       <VehicleRankPeriodModal open={!!editing} mode="edit" batch={editing} onClose={() => setEditKey(null)} onSaved={refetch} />

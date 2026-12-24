@@ -6,6 +6,10 @@ export interface VehicleRankPeriodResponse {
   deviceId: number;
   /** "Số xe" như màn Xe (Số xe, trống thì mã thiết bị) */
   vehicleNumber: string;
+  /** Đơn vị quản lý của xe (chỉ hiện) */
+  departmentName?: string | null;
+  /** Chủng loại xe (chỉ hiện) */
+  vehicleTypeName?: string | null;
   vehicleRankId: number;
   vehicleRankCode: string;
   effectiveFrom: string;
