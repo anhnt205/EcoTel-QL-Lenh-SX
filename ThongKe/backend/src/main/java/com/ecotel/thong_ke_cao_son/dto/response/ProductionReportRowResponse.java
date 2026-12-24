@@ -106,6 +106,8 @@ public class ProductionReportRowResponse {
     BigDecimal provisionalModel;
     BigDecimal provisionalDensity;
     BigDecimal deductionAmount;
+    /** Hệ số chênh lệch CTNB đúng số đã nhập ở Vận tải (2026-12-24) — trống vẫn là trống, khác ctnbFactor. */
+    BigDecimal ctnbDeviationCoefficient;
     /** HS áp cho than CTNB: Hệ số chênh lệch _CTNB (Báo chuyến) = 0/trống → 1, khác 0 → chính hệ số đó. */
     BigDecimal ctnbFactor;
     /** HSTĐ m3/tấn/tkm lấy từ báo cáo Áp Trắc địa của tháng (số trắc địa ÷ tổng của khoá, khối Đất CN/Đất SX/Than SX của chuyến). */

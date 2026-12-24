@@ -204,7 +204,8 @@ public class TripBaseCalculator {
             any = true;
         }
         if (!any) return null;
-        return sum.divide(BigDecimal.valueOf(Math.max(twins, 1)), 3, RoundingMode.HALF_UP);
+        // không làm tròn 3 số lẻ (2026-12-24, chủ dự án: "Trừ vơi và Đá thải (m3) giữ nguyên, không làm tròn") — giữ 6 = độ chính xác cột lưu
+        return sum.divide(BigDecimal.valueOf(Math.max(twins, 1)), 6, RoundingMode.HALF_UP);
     }
 
     /** Đá thải (m3) của chuyến theo công thức (không qua dòng DaXit.NK): Đá thải (tấn) ÷ Hệ số đá thải; null nếu chưa khai Hệ số đá thải. */
@@ -588,6 +589,8 @@ public class TripBaseCalculator {
             // Chỉ phân loại ĐẤT mới trừ vơi ở bước m3; than trừ ở bước tấn.
             result = result.subtract(deduction);
         }
+        // dòng DaXit.NK: Tổng m3 = Trừ vơi (Đá thải m3) — không làm tròn 3 số lẻ để Đá thải (m3) của NKSXLĐ giữ nguyên (2026-12-24)
+        if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(trip)) return result.setScale(6, RoundingMode.HALF_UP);
         return result.setScale(3, RoundingMode.HALF_UP);
     }
 

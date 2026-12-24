@@ -26,6 +26,7 @@ export const newTransportTripRow = (): TransportTripRow => ({
   loadStatusNote: "",
   isRainyDay: false,
   averageLift: "",
+  ctnbDeviationCoefficient: "",
   weighedWeightTon: "",
   provisionalModel: "",
   provisionalDensity: "",

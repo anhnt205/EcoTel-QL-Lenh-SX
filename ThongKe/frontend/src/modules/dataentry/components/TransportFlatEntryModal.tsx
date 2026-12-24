@@ -92,7 +92,7 @@ const VALUE_KEYS = [
   "excavationArea", "excavatorEquipment", "pickupLocation", "pickupBench", "unloadBench",
   "fullRouteDistance", "fullRouteElevate", "localSlopeDist", "localSlopeDegree", "unloadLocationName",
   "cargoType", "vehicleNo", "tripCount", "averageLift", "weighedWeightTon", "loadStatusNote", "provisionalModel", "provisionalDensity",
-  "deductionAmount", "vehicleShift", "isTraineeVehicle", "isRainyDay", "initialFuel", "finalFuel", "receivedFuel", "operatorBadgeNo",
+  "deductionAmount", "vehicleShift", "isTraineeVehicle", "isRainyDay", "ctnbDeviationCoefficient", "initialFuel", "finalFuel", "receivedFuel", "operatorBadgeNo",
 ] as const;
 const newRow = (base: Partial<FlatRow> = {}): FlatRow => ({
   _id: uid(),
@@ -204,6 +204,7 @@ const sessionsToRows = (sessions: TransportSessionDraft[]): FlatRow[] => {
                 vehicleShift: t.vehicleShift ?? "",
                 isTraineeVehicle: t.isTraineeVehicle ? "1" : "",
                 isRainyDay: t.isRainyDay ? "1" : "",
+                ctnbDeviationCoefficient: numStr(t.ctnbDeviationCoefficient),
                 // không có cột trên form — mang theo để sửa KHÔNG làm mất số đã nhập
                 wasteRockTon: numStr(t.wasteRockTon),
               }
@@ -329,6 +330,8 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "vehicleShift", label: "Ca xe", w: 64, kind: "vshift" },
       { key: "isTraineeVehicle", label: "Xe bổ túc", w: 70, kind: "check" },
       { key: "isRainyDay", label: "Ngày mưa", w: 70, kind: "check" },
+      // Hệ số CTNB (2026-12-24, chủ dự án: "Thêm trường Hệ số CTNB vào Nhập liệu Vận tải, để sau cột Ngày mưa")
+      { key: "ctnbDeviationCoefficient", label: "Hệ số chênh lệch CTNB", w: 90, kind: "num" },
       { key: "initialFuel", label: "NL tồn đầu", w: 90, kind: "num" },
       { key: "finalFuel", label: "NL tồn cuối", w: 90, kind: "num" },
       { key: "receivedFuel", label: "NL lĩnh", w: 90, kind: "num" },

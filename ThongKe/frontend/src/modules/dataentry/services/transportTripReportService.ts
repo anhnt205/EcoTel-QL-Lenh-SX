@@ -16,6 +16,7 @@ export const transportReportTripRequestSchema = z.object({
   vehicleShift: z.number().nullable().optional(), // Ca xe 1/2/3
   // Bốn trường "(Báo chuyến)" còn lại — để trống được, trống KHÁC 0.
   averageLift: z.number().nullable().optional(), // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
+  ctnbDeviationCoefficient: z.number().nullable().optional(), // Hệ số CTNB (2026-12-24)
   weighedWeightTon: z.number().nullable().optional(),
   provisionalModel: z.number().nullable().optional(),
   provisionalDensity: z.number().nullable().optional(),
@@ -127,6 +128,7 @@ export interface TransportReportTripResponse {
   vehicleShift?: number | null; // Ca xe 1/2/3
   seamGroupName?: string | null; // Nhóm vỉa của Nơi nhận tải
   averageLift?: number | null; // Nâng tải bình quân (2026-12-03)
+  ctnbDeviationCoefficient?: number | null; // Hệ số CTNB (2026-12-24)
   createdBySalaryCode?: string | null; // Người nhập chuyến (2026-12-03) — chuyến cũ null
   createdByFullName?: string | null;
   canModify?: boolean | null; // người đang đăng nhập được sửa/xoá chuyến này (2026-12-03)
@@ -308,6 +310,7 @@ export function buildTransportTripRequestItem(
     supplementaryVehicle: Boolean(t.isTraineeVehicle),
     vehicleShift: ["1", "2", "3"].includes(String(t.vehicleShift ?? "")) ? Number(t.vehicleShift) : null,
     averageLift: t.averageLift === "" || t.averageLift == null ? null : Number(t.averageLift),
+    ctnbDeviationCoefficient: t.ctnbDeviationCoefficient === "" || t.ctnbDeviationCoefficient == null ? null : Number(t.ctnbDeviationCoefficient),
     weighedWeightTon: t.weighedWeightTon === "" ? null : Number(t.weighedWeightTon),
     provisionalModel: t.provisionalModel === "" ? null : Number(t.provisionalModel),
     provisionalDensity: t.provisionalDensity === "" ? null : Number(t.provisionalDensity),
@@ -470,6 +473,7 @@ export function mapReportResponseToDraft(
       loadStatusNote: t.loadLevelType === "OTHER" ? t.loadLevelCustomValue || "" : "",
       isRainyDay: Boolean(t.rainyDay),
       averageLift: t.averageLift ?? "",
+      ctnbDeviationCoefficient: t.ctnbDeviationCoefficient ?? "",
       weighedWeightTon: t.weighedWeightTon ?? "",
       provisionalModel: t.provisionalModel ?? "",
       provisionalDensity: t.provisionalDensity ?? "",
@@ -551,6 +555,7 @@ export function mapTransportTripResponseToDraft(
         loadStatusNote: tripRes.loadLevelType === "OTHER" ? tripRes.loadLevelCustomValue || "" : "",
         isRainyDay: Boolean(tripRes.rainyDay),
         averageLift: tripRes.averageLift ?? "",
+        ctnbDeviationCoefficient: tripRes.ctnbDeviationCoefficient ?? "",
         weighedWeightTon: tripRes.weighedWeightTon ?? "",
         provisionalModel: tripRes.provisionalModel ?? "",
         provisionalDensity: tripRes.provisionalDensity ?? "",

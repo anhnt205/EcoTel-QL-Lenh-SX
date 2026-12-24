@@ -48,6 +48,7 @@ export interface TransportRecord {
   vehicleShift?: string; // Ca xe 1/2/3 (2026-12-01)
   isTraineeVehicle?: boolean; // Xe bổ túc
   averageLift?: number | null; // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
+  ctnbDeviationCoefficient?: number | null; // Hệ số CTNB (2026-12-24)
   enteredBy?: string; // Người nhập chuyến "thẻ lương - Tên" (2026-12-03; tài khoản đã tạo chuyến, chuyến cũ trống)
   /** Tài khoản người nhập — Đối chiếu chỉ cho sửa bên do mình nhập (2026-12-22) */
   enteredByUsername?: string;

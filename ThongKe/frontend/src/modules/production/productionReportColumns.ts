@@ -120,10 +120,12 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     value: (r) => (r.acceptanceProduct ? classifyEarthCoal(r.acceptanceProduct) : ""),
   },
   { key: "__laiXeBoTuc", label: "Lái xe bổ túc", width: wOf("Lái xe bổ túc"), value: (r) => (r.supplementaryVehicle ? "x" : "") },
+  // Hệ số chênh lệch CTNB đúng số đã nhập ở Vận tải (2026-12-24, chủ dự án: "trường đó hiển thị trong 2 bảng Sản lượng thống kê (trừ đá và sau trừ đá)")
+  { ...n("ctnbDeviationCoefficient", "Hệ số chênh lệch CTNB", 6), minScale: 0 },
   // Hệ số chênh lệch _CTNB (Báo chuyến) = 0/trống → 1; khác 0 → chính hệ số đó
   { ...n("ctnbFactor", "HS áp cho than CTNB", 4), minScale: 0 },
   t("cargoSpntCn", "SPNT/CN"),
-  n("deductionAmount", "Trừ vơi (đất-m3/than-tấn)", 3),
+  n("deductionAmount", "Trừ vơi (đất-m3/than-tấn)", 6), // không làm tròn 3 số lẻ (2026-12-24, chủ dự án: "Trừ vơi và Đá thải (m3) giữ nguyên, không làm tròn")
   n("densityUsed", "Tỷ trọng (tấn/m3)", 3, "AI"),
   n("modelUsed", "Mô hình (m3/chuyến)", 3, "AJ"),
   t("benchGroup", "Nhóm tầng", "CR"),
@@ -258,7 +260,7 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   // Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × Tổng KLVC TKE ban đầu chưa trừ đá, chỉ nhóm THANV; dòng NKSXLĐ có DaXit.NK đi kèm = tấn của
   // dòng DaXit.NK — Tổng KLVC (tấn) đã trừ số này; (m3) = tấn ÷ hệ số đá thải của khu vực xúc. 2026-12-22 (chủ dự án): hai cột xuống CUỐI bảng,
   // Đá thải (m3) trước, Đá thải (tấn) sau.
-  n("wasteRockM3", "Đá thải (m3)", 3, "FJ"),
+  n("wasteRockM3", "Đá thải (m3)", 6, "FJ"), // không làm tròn 3 số lẻ (2026-12-24)
   n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
 ];
 

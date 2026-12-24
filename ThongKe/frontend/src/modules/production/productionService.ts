@@ -54,6 +54,7 @@ export interface ProductionReportRow {
   provisionalModel: number | null;
   provisionalDensity: number | null;
   deductionAmount: number | null;
+  ctnbDeviationCoefficient: number | null; // Hệ số chênh lệch CTNB đúng số đã nhập (2026-12-24)
   ctnbFactor: number | null;
   wasteRockTon: number | null;
   wasteRockM3: number | null;

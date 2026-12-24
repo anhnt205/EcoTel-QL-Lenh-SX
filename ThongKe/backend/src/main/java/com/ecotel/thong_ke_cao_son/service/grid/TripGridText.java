@@ -136,10 +136,11 @@ public final class TripGridText {
         c.put("loadStatus", or(transportLoad(t), LOAD_FULL));
         c.put("provisionalModel", num(t.getProvisionalModel(), 6));
         c.put("provisionalDensity", num(t.getProvisionalDensity(), 6));
-        c.put("deductionAmount", num(t.getDeductionAmount()));
+        c.put("deductionAmount", num(t.getDeductionAmount(), 6)); // khớp ô hiện 6 số lẻ (2026-12-24: Trừ vơi không làm tròn)
         c.put("vehicleShift", str(t.getVehicleShift()));
         c.put("isTraineeVehicle", yesNo(t.getSupplementaryVehicle()));
         c.put("isRainyDay", yesNo(t.getRainyDay()));
+        c.put("ctnbDeviationCoefficient", num(t.getCtnbDeviationCoefficient(), 6)); // Hệ số chênh lệch CTNB (2026-12-24)
         c.put("operatorBadgeNo", or(r.getEmployeeSalaryCode()));
         c.put("operatorName", or(r.getEmployeeFullName()));
         c.put("operatorUnit", or(r.getVehicleDepartmentCode(), r.getVehicleDepartmentName()));
@@ -229,7 +230,7 @@ public final class TripGridText {
         c.put("tripCount", String.valueOf(t.getTripCount() == null || t.getTripCount() == 0 ? 1 : t.getTripCount()));
         c.put("loadStatus", miningLoad(t));
         c.put("material", or(t.getCargoTypeCode(), t.getCargoTypeName(), str(t.getCargoTypeId())));
-        c.put("deductionAmount", num(t.getDeductionAmount()));
+        c.put("deductionAmount", num(t.getDeductionAmount(), 6)); // khớp ô hiện 6 số lẻ (2026-12-24: Trừ vơi không làm tròn)
         String kind = m == null ? null : m.getKind();
         c.put("classificationName", "THAN".equals(kind) ? "Than" : "DAT".equals(kind) ? "Đất" : or(t.getClassificationName(), t.getClassificationCode()));
         c.put("m_model", num(m == null ? null : m.getModel(), 4));

@@ -130,13 +130,13 @@ class TripBaseCalculatorRockDeductionTest {
         TransportReport r = report(LocalDate.of(2026, 12, 5), true, "5");
         TripBaseCalculator calc = calculator();
 
-        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927");
+        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927016"); // không làm tròn 3 số lẻ (2026-12-24)
         TripBaseResult rock = calc.calculate(r.getTrips().get(1));
-        assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927");
-        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854"); // × tỷ trọng DaXit (2 trong test)
+        assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927016"); // không làm tròn 3 số lẻ (2026-12-24)
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854032"); // × tỷ trọng DaXit (2 trong test)
         TripBaseResult coal = calc.calculate(r.getTrips().get(0));
-        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("45.854");
-        assertThat(coal.getTotalTon()).isEqualByComparingTo("554.146");
+        assertThat(coal.getWasteRockTon()).isEqualByComparingTo("45.854032");
+        assertThat(coal.getTotalTon()).isEqualByComparingTo("554.145968");
     }
 
     @Test
@@ -155,7 +155,7 @@ class TripBaseCalculatorRockDeductionTest {
     void novemberUsesFormula() {
         when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
         TransportReport r = report(LocalDate.of(2026, 11, 20), true, "-10");
-        assertThat(calculator().autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927");
+        assertThat(calculator().autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927016"); // không làm tròn 3 số lẻ (2026-12-24)
     }
 
     @Test
@@ -177,8 +177,8 @@ class TripBaseCalculatorRockDeductionTest {
         TripBaseCalculator calc = calculator();
         BigDecimal a = calc.autoRockDeduction(first);
         BigDecimal b = calc.autoRockDeduction(second);
-        assertThat(a).isEqualByComparingTo("11.464");
-        assertThat(b).isEqualByComparingTo("11.464");
+        assertThat(a).isEqualByComparingTo("11.463508");
+        assertThat(b).isEqualByComparingTo("11.463508");
     }
 
     @Test

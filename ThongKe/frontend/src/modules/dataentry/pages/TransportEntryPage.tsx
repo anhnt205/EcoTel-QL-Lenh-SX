@@ -512,6 +512,7 @@ function transportRecordOf(
     vehicleShift: t.vehicleShift != null ? String(t.vehicleShift) : "",
     isTraineeVehicle: Boolean(t.supplementaryVehicle),
     averageLift: t.averageLift ?? null,
+    ctnbDeviationCoefficient: t.ctnbDeviationCoefficient ?? null,
     enteredBy: enteredByLabel(t.createdBySalaryCode, t.createdByFullName),
     canModify: t.canModify !== false,
     weighedWeightTon: t.weighedWeightTon ?? null,

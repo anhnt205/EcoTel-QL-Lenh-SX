@@ -77,7 +77,7 @@ export const getMiningTripsColumns = (selection: SelectionStore): ColumnDef<Mini
   text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || "", 130),
   // Nơi dỡ tải đã bỏ khỏi nhập liệu khai thác (2026-12-05) → bỏ luôn ở bảng ngoài cho đồng bộ
   text("material", "Chủng loại hàng", (r) => r.cargoTypeCode || r.material || "", 150, true),
-  text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount), 120),
+  text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount, 6), 120), // không làm tròn 3 số lẻ (2026-12-24)
   text("classificationName", "Phân loại", (r) =>
     r.metrics?.kind === "THAN" ? "Than" : r.metrics?.kind === "DAT" ? "Đất" : r.classificationName || r.classificationCode || "", 90, true),
   // Mô hình / Tỷ trọng lấy từ danh mục — để đối chiếu (2026-12-05)

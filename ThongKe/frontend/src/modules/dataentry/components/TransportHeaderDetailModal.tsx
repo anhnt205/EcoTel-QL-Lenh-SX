@@ -65,6 +65,7 @@ export interface TransportTripRow {
   loadStatusNote: string; // Ghi chú khi "Khác" (vd: "2/3", "1/2")
   isRainyDay: boolean; // Ngày mưa
   averageLift?: number | ""; // Nâng tải bình quân (2026-12-03, chỉ theo dõi)
+  ctnbDeviationCoefficient?: number | ""; // Hệ số CTNB (2026-12-24, chủ dự án: "Thêm trường Hệ số CTNB vào Nhập liệu Vận tải, để sau cột Ngày mưa")
   weighedWeightTon: number | ""; // Khối lượng qua cân (tấn)
   provisionalModel: number | ""; // Mô hình (tạm tính)
   provisionalDensity: number | ""; // Tỷ trọng (cập nhật)

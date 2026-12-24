@@ -35,6 +35,7 @@ export const EDIT_SPECS: Record<string, EditSpec> = {
   weighedWeightTon: { kind: "decimal", field: "weighedWeightTon", sides: "transport" },
   provisionalModel: { kind: "decimal", field: "provisionalModel", sides: "transport" },
   provisionalDensity: { kind: "decimal", field: "provisionalDensity", sides: "transport" },
+  ctnbDeviationCoefficient: { kind: "decimal", field: "ctnbDeviationCoefficient", sides: "transport" },
   ctnbFactor: { kind: "decimal", rowKey: "ctnbFactor", field: "ctnbDeviationCoefficient", sides: "transport" },
   deductionAmount: { kind: "decimal", field: "deductionAmount", sides: "both" },
   wasteRockTon: { kind: "decimal", field: "wasteRockTon", sides: "transport" },

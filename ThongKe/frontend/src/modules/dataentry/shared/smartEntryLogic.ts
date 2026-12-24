@@ -88,6 +88,7 @@ export const TRANSPORT_FIELDS: CatalogField[] = [
   f("vehicleShift", "Ca xe", "text"),
   f("isTraineeVehicle", "Xe bổ túc", "text"),
   f("isRainyDay", "Ngày mưa", "text"),
+  f("ctnbDeviationCoefficient", "Hệ số chênh lệch CTNB", "number"), // Hệ số CTNB (2026-12-24)
   f("initialFuel", "NL tồn đầu", "number"),
   f("finalFuel", "NL tồn cuối", "number"),
   f("receivedFuel", "NL lĩnh", "number"),
@@ -415,6 +416,7 @@ export function buildTransportSessions(rows: Row[], lk: SmartLookups, blank: () 
         // Đá thải: form nhiều dòng không có cột này — khi SỬA mang theo giá trị cũ (khoá ẩn), không làm mất số đã nhập
         wasteRockTon: num(r.wasteRockTon),
         isRainyDay: truthy(r.isRainyDay),
+        ctnbDeviationCoefficient: num(r.ctnbDeviationCoefficient), // Hệ số CTNB (2026-12-24)
         vehicleShift: normVehicleShift(r.vehicleShift) ?? (r.vehicleShift ?? "").trim(),
         isTraineeVehicle: truthy(r.isTraineeVehicle),
         ...parseLoadStatus(r.loadStatus ?? ""),

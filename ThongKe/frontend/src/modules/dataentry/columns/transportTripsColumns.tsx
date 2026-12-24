@@ -99,11 +99,12 @@ export const getTransportTripsColumns = (selection: SelectionStore): ColumnDef<T
   text("loadStatus", LOAD_COLUMN_LABEL, (r) => r.loadStatus || LOAD_FULL, 140),
   text("provisionalModel", "Mô hình (tạm tính)", (r) => num(r.provisionalModel, 6), 110, { right: true }),
   text("provisionalDensity", "Tỷ trọng (tạm tính)", (r) => num(r.provisionalDensity, 6), 110, { right: true }),
-  text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount), 120, { right: true }),
+  text("deductionAmount", "Trừ vơi (đất-m3, than-tấn)", (r) => num(r.deductionAmount, 6), 120, { right: true }), // không làm tròn 3 số lẻ (2026-12-24)
   // 2026-12-01 (chủ dự án): "Thêm trường Ca xe, chọn 1 trong 3 option: 1, 2, 3", "để trước ô Xe bổ túc"
   text("vehicleShift", "Ca xe", (r) => r.vehicleShift || "", 64, { sortable: true }),
   check("isTraineeVehicle", "Xe bổ túc", (r) => r.isTraineeVehicle),
   check("isRainyDay", "Ngày mưa", (r) => r.isRainyDay),
+  text("ctnbDeviationCoefficient", "Hệ số chênh lệch CTNB", (r) => num(r.ctnbDeviationCoefficient, 6), 90, { right: true }), // Hệ số CTNB (2026-12-24, chủ dự án: "Thêm trường Hệ số CTNB vào Nhập liệu Vận tải, để sau cột Ngày mưa")
   // 2026-12-05 (chủ dự án: "ở nhập liệu vận tải bảng báo chuyến thì bỏ 4 trường nhiên liệu đi, có riêng bảng nhiên liệu bên dưới
   // có rồi"): bỏ NL tồn đầu / NL tồn cuối / NL lĩnh / NL sử dụng — xem ở Bảng báo nhiên liệu (transportFuelColumns)
   text("operatorBadgeNo", "Thẻ lương", (r) => r.operatorBadgeNo || "", 100),

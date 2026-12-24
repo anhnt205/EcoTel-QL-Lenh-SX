@@ -205,6 +205,7 @@ public class ProductionReportService {
                 .provisionalModel(trip != null ? trip.getProvisionalModel() : null)
                 .provisionalDensity(trip != null ? trip.getProvisionalDensity() : null)
                 .deductionAmount(trip != null ? trip.getDeductionAmount() : null)
+                .ctnbDeviationCoefficient(trip != null ? trip.getCtnbDeviationCoefficient() : null)
                 // Cùng hàm engine dùng khi tính than CTNB (0/trống → 1).
                 .ctnbFactor(trip != null ? ProductionCalculationService.ctnbFactor(trip) : null)
                 // Cùng hàm engine dùng để nội suy ĐMNL — một nguồn công thức duy nhất, không chép lại lần hai.
