@@ -194,7 +194,7 @@ const sessionsToRows = (sessions: TransportSessionDraft[]): FlatRow[] => {
                 unloadLocationName: t.unloadLocationName ?? "",
                 cargoType: t.cargoType ?? "",
                 tripCount: numStr(t.tripCount),
-                averageLift: numStr(t.averageLift),
+                averageLift: numStr(t.averageLift), // không còn cột (2026-12-24) — mang theo để sửa KHÔNG làm mất số đã nhập
                 weighedWeightTon: numStr(t.weighedWeightTon),
                 loadStatus: t.loadStatus || "Đủ tải",
                 loadStatusNote: t.loadStatusNote ?? "",
@@ -319,8 +319,7 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
       { key: "cargoType", label: "Chủng loại hàng", w: 150, kind: "combo", opts: cargoOptions, req: true },
       { key: "vehicleNo", label: "Số xe", w: 110, kind: "combo", opts: md.vehicleCodeOptions, req: true },
       { key: "tripCount", label: "Số chuyến", w: 80, kind: "num" },
-      // 2026-12-03 (chủ dự án): "thêm trường Nâng tải bình quân trước trường KL qua cân", "nhập số", "tạm thời để theo dõi thôi"
-      { key: "averageLift", label: "Nâng tải bình quân", w: 100, kind: "num" },
+      // 2026-12-24 (chủ dự án: "Nâng tải bình quân ko cần" → "Bỏ khỏi Vận tải"): bỏ cột Nâng tải bình quân (thêm 2026-12-03); số cũ vẫn mang theo khi sửa (khoá ẩn)
       { key: "weighedWeightTon", label: "KL qua cân (tấn)", w: 100, kind: "num" },
       { key: "loadStatus", label: LOAD_COLUMN_LABEL, w: 150, kind: "load" },
       { key: "provisionalModel", label: "Mô hình (tạm tính)", w: 100, kind: "num" },

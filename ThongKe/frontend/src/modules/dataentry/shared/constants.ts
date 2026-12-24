@@ -86,7 +86,7 @@ export function lockedReasonFor(
  * user tick hiện", "bên ngoài bảng cũng thế, cần thì user sẽ bật lên").
  */
 export const TRANSPORT_DEFAULT_HIDDEN = [
-  "averageLift", "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
+  "weighedWeightTon", "provisionalModel", "provisionalDensity", "deductionAmount",
   "loadStatus", "isTraineeVehicle", "isRainyDay",
 ];
 
