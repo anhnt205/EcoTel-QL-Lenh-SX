@@ -463,9 +463,9 @@ export default function SangTuyenReconciliationPage() {
   const pageRows = table.getRowModel().rows;
   const pageSpans = computeCommonSpans(
     pageRows.map((r) => r.original),
-    (r) => ["year", "month", "day", "shift", "vehicleNo"].map((k) => cellOf(r, k)).join("|"),
+    (r) => ["year", "month", "day", "shift", "vehicleNo", "excavator"].map((k) => cellOf(r, k)).join("|"), // nhóm = Ngày + Ca + Số xe + Máy xúc như Vận tải ↔ Khai thác
     (r, colId) => cellOf(r, colId),
-    ["year", "month", "day", "shift", "vehicleNo", "vehicleUnit", "excavator", "excavatorUnit"], // Máy xúc cùng giá trị trong cả nhóm (chỉ hiển thị) → gộp ô như Số xe
+    ["year", "month", "day", "shift", "vehicleNo", "vehicleUnit", "excavator", "excavatorUnit"], // gộp ô Thông tin chung trong nhóm
   );
 
   const total = server.total;

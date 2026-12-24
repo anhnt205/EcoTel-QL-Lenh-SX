@@ -24,7 +24,7 @@ import java.util.*;
  *   <li>mỗi BẢN GHI một dòng, KHÔNG cộng dồn (2026-12-24, chủ dự án: "ai cho m gộp thế này, điều chỉnh logic đối chiếu giống vận tải khai thác") —
  *       thay cách cũ (2026-12-19) cộng gộp Số chuyến theo Chủng loại hàng + Nơi nhận + Nơi dỡ;</li>
  *   <li>ghép như Vận tải ↔ Khai thác: theo CÙNG MÁY XÚC, trong đó cặp khớp đủ các ô và duy nhất cả hai chiều trước, rồi cùng Chủng loại hàng, rồi
- *       theo thứ tự; bản ghi chưa ghi Máy xúc ghép với phần còn lại của xe ({@link #pair}). Máy xúc không phải ô so lệch;</li>
+ *       theo thứ tự; CHỈ trong cùng máy xúc, dòng xếp theo máy xúc ({@link #pair}). Máy xúc không phải ô so lệch;</li>
  *   <li>không ghép được = "Chỉ có Vận tải" / "Chỉ có Sàng tuyển".</li>
  * </ol>
  * Phía Vận tải CHỈ lấy chuyến có Nơi dỡ tải trùng một Nơi nhập của Sàng tuyển trong khoảng (hoặc cùng xe-ca-ngày-chủng loại với một dòng
@@ -193,9 +193,7 @@ public class SangTuyenReconciliationService {
             List<Side> st = new ArrayList<>(g.st);
             if (vt.isEmpty() && st.isEmpty()) continue;
 
-            List<Side[]> pairs = pair(vt, st);
-
-            for (Side[] p : pairs) rows.add(row(g, p[0], p[1], ++seq, meLabel, meAdmin, vehicleUnit, excavatorUnit));
+            for (Paired p : pair(vt, st)) rows.add(row(g, p, ++seq, meLabel, meAdmin, vehicleUnit, excavatorUnit));
         }
         return rows;
     }
@@ -232,9 +230,11 @@ public class SangTuyenReconciliationService {
         }
     }
 
-    private static Row row(Group g, Side v, Side s, long seq, String meLabel, boolean meAdmin,
+    private static Row row(Group g, Paired p, long seq, String meLabel, boolean meAdmin,
                            Map<String, String> vehicleUnit, Map<String, String> excavatorUnit) {
         Map<String, String> c = new LinkedHashMap<>();
+        Side v = p.v();
+        Side s = p.s();
         c.put("year", g.year);
         c.put("month", g.month);
         c.put("day", g.day);
@@ -261,8 +261,9 @@ public class SangTuyenReconciliationService {
         c.put("stFrom", s == null ? "" : s.from);
         c.put("stTo", s == null ? "" : s.to);
         c.put("stBy", s == null ? "" : String.join(", ", s.by));
-        Set<String> diff = v == null || s == null ? Set.of() : diffOf(v, s);
-        String status = v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
+        // khớp TỔNG: cả nhóm cùng nội dung đã khớp tổng số chuyến → Khớp, kể cả dòng lệch số chuyến riêng hoặc dòng chỉ có một bên
+        Set<String> diff = p.byTotal() || v == null || s == null ? Set.of() : diffOf(v, s);
+        String status = p.byTotal() ? MATCH : v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
         c.put("status", status);
         c.put("diff", String.join(",", diff));
         String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
@@ -318,27 +319,70 @@ public class SangTuyenReconciliationService {
     /**
      * Ghép cặp trong một nhóm Ngày + Ca + Số xe GIỐNG Đối chiếu Vận tải ↔ Khai thác (2026-12-24, chủ dự án: "ai cho m gộp thế này, điều chỉnh
      * logic đối chiếu giống vận tải khai thác"): mỗi bản ghi một dòng, KHÔNG cộng dồn Số chuyến; ghép theo CÙNG MÁY XÚC (khoá Vận tải ↔ Khai thác là
-     * Ngày/Ca/Số xe/Máy xúc). Trong cùng máy xúc: trước hết cặp khớp đủ các ô và DUY NHẤT cả hai chiều, rồi cùng Chủng loại hàng, rồi theo thứ tự.
-     * Bản ghi một bên chưa ghi Máy xúc ghép với phần còn lại của xe theo cùng thứ tự ưu tiên. Không ghép được = dòng một phía.
+     * Ngày/Ca/Số xe/Máy xúc — chủ dự án nhắc lại: "bạn làm logic giống vận tải - khai thác cho tôi là được"): CHỈ ghép trong cùng máy xúc (chưa
+     * ghi máy xúc chỉ ghép với bản ghi cũng chưa ghi). Trong cùng máy xúc: trước hết cặp khớp đủ các ô và DUY NHẤT cả hai chiều, rồi cùng Chủng
+     * loại hàng, rồi theo thứ tự. Không ghép được = dòng một phía. Kết quả xếp theo Máy xúc (chưa ghi để cuối) để các dòng cùng máy liền nhau —
+     * màn hình gộp ô Thông tin chung theo Ngày + Ca + Số xe + Máy xúc như bên Vận tải ↔ Khai thác.
+     *
+     * <p>KHỚP TỔNG trước tiên (chủ dự án: "bạn check tổng khớp là được, đừng có tự cộng dồn") — như tự duyệt khớp tổng của Vận tải ↔ Khai
+     * thác ({@code ReconciliationService.approveMatchedTotals}): trong cùng máy xúc, các bản ghi CÙNG NỘI DUNG (Chủng loại hàng, Nơi nhận tải,
+     * Nơi dỡ tải) mà tổng Số chuyến hai bên bằng nhau thì cả nhóm Khớp; mỗi bản ghi vẫn một dòng, bản ghi thứ i bên này cạnh bản ghi thứ i bên
+     * kia — không cộng dồn thành một dòng.
      */
-    static List<Side[]> pair(List<Side> vt, List<Side> st) {
-        List<Side[]> out = new ArrayList<>();
-        List<Side> vl = new ArrayList<>(vt);
-        List<Side> sl = new ArrayList<>(st);
-        java.util.function.BiPredicate<Side, Side> sameExc = (v, s) -> !excOf(v).isEmpty() && excOf(v).equals(excOf(s));
-        java.util.function.BiPredicate<Side, Side> blankExc = (v, s) -> excOf(v).isEmpty() || excOf(s).isEmpty();
-        for (java.util.function.BiPredicate<Side, Side> allowed : List.of(sameExc, blankExc)) {
-            mutualUnique(vl, sl, out, (v, s) -> allowed.test(v, s) && diffOf(v, s).isEmpty());
-            inOrder(vl, sl, out, (v, s) -> allowed.test(v, s) && same(v.cargo, s.cargo));
-            inOrder(vl, sl, out, allowed);
+    static List<Paired> pair(List<Side> vt, List<Side> st) {
+        Map<String, List<Side>> vBy = new java.util.TreeMap<>();
+        Map<String, List<Side>> sBy = new java.util.TreeMap<>();
+        for (Side v : vt) vBy.computeIfAbsent(excOf(v), k -> new ArrayList<>()).add(v);
+        for (Side s : st) sBy.computeIfAbsent(excOf(s), k -> new ArrayList<>()).add(s);
+        java.util.TreeSet<String> all = new java.util.TreeSet<>(vBy.keySet());
+        all.addAll(sBy.keySet());
+        List<String> keys = new ArrayList<>(all);
+        if (keys.remove("")) keys.add(""); // chưa ghi máy xúc → cuối
+        List<Paired> out = new ArrayList<>();
+        for (String k : keys) {
+            List<Side> vl = new ArrayList<>(vBy.getOrDefault(k, List.of()));
+            List<Side> sl = new ArrayList<>(sBy.getOrDefault(k, List.of()));
+            matchTotals(vl, sl, out);
+            mutualUnique(vl, sl, out, (v, s) -> diffOf(v, s).isEmpty());
+            inOrder(vl, sl, out, (v, s) -> same(v.cargo, s.cargo));
+            inOrder(vl, sl, out, (v, s) -> true);
+            for (Side v : vl) out.add(new Paired(v, null, false));
+            for (Side s : sl) out.add(new Paired(null, s, false));
         }
-        for (Side v : vl) out.add(new Side[]{v, null});
-        for (Side s : sl) out.add(new Side[]{null, s});
         return out;
     }
 
+    /** Một dòng đối chiếu: bản ghi Vận tải / Sàng tuyển (null = không có); {@code byTotal} = thuộc nhóm cùng nội dung đã khớp tổng số chuyến. */
+    record Paired(Side v, Side s, boolean byTotal) {}
+
+    /** Cùng nội dung — mọi ô so sánh trừ Số chuyến. */
+    private static boolean sameContent(Side v, Side s) {
+        Set<String> d = new LinkedHashSet<>(diffOf(v, s));
+        d.remove("Trips");
+        return d.isEmpty();
+    }
+
+    /** Nhóm cùng nội dung có tổng Số chuyến hai bên bằng nhau → ghép thứ i với thứ i, đánh dấu khớp tổng; lấy khỏi {@code vl}/{@code sl}. */
+    private static void matchTotals(List<Side> vl, List<Side> sl, List<Paired> out) {
+        for (Side s0 : new ArrayList<>(sl)) {
+            if (!sl.contains(s0)) continue;
+            List<Side> vs = vl.stream().filter(v -> sameContent(v, s0)).toList();
+            if (vs.isEmpty()) continue;
+            // bản ghi Sàng tuyển cùng nội dung = cùng khớp với các bản ghi Vận tải đó
+            List<Side> ss = sl.stream().filter(s -> vs.stream().allMatch(v -> sameContent(v, s))).toList();
+            int vSum = vs.stream().mapToInt(x -> x.trips).sum();
+            int sSum = ss.stream().mapToInt(x -> x.trips).sum();
+            if (vSum != sSum) continue;
+            for (int i = 0; i < Math.max(vs.size(), ss.size()); i++) {
+                out.add(new Paired(i < vs.size() ? vs.get(i) : null, i < ss.size() ? ss.get(i) : null, true));
+            }
+            vl.removeAll(vs);
+            sl.removeAll(ss);
+        }
+    }
+
     /** Ghép mọi cặp (v, s) mà s là ứng viên DUY NHẤT của v và v là ứng viên DUY NHẤT của s; lặp tới khi hết (như {@code ReconciliationService.pairGroup}). */
-    private static void mutualUnique(List<Side> vl, List<Side> sl, List<Side[]> out, java.util.function.BiPredicate<Side, Side> ok) {
+    private static void mutualUnique(List<Side> vl, List<Side> sl, List<Paired> out, java.util.function.BiPredicate<Side, Side> ok) {
         boolean found;
         do {
             found = false;
@@ -347,7 +391,7 @@ public class SangTuyenReconciliationService {
                 if (cand.size() != 1) continue;
                 Side s = cand.get(0);
                 if (vl.stream().filter(x -> ok.test(x, s)).count() != 1) continue;
-                out.add(new Side[]{v, s});
+                out.add(new Paired(v, s, false));
                 vl.remove(v);
                 sl.remove(s);
                 found = true;
@@ -357,12 +401,12 @@ public class SangTuyenReconciliationService {
     }
 
     /** Ghép theo thứ tự nhập: mỗi bản ghi Vận tải lấy bản ghi Sàng tuyển ĐẦU TIÊN còn lại thoả điều kiện. */
-    private static void inOrder(List<Side> vl, List<Side> sl, List<Side[]> out, java.util.function.BiPredicate<Side, Side> ok) {
+    private static void inOrder(List<Side> vl, List<Side> sl, List<Paired> out, java.util.function.BiPredicate<Side, Side> ok) {
         for (java.util.Iterator<Side> it = vl.iterator(); it.hasNext(); ) {
             Side v = it.next();
             Side s = sl.stream().filter(x -> ok.test(v, x)).findFirst().orElse(null);
             if (s == null) continue;
-            out.add(new Side[]{v, s});
+            out.add(new Paired(v, s, false));
             it.remove();
             sl.remove(s);
         }

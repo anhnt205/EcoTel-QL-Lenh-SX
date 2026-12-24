@@ -139,16 +139,31 @@ class SangTuyenReconciliationServiceTest {
     /** 2026-12-24 (chủ dự án: "ai cho m gộp thế này, điều chỉnh logic đối chiếu giống vận tải khai thác"): KHÔNG cộng dồn — mỗi bản ghi một dòng. */
     @Test
     void recordsAreNotSummed_eachRecordIsOneRow() {
-        // 2 dòng Vận tải (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến: ghép một cặp (lệch Số chuyến), dòng Vận tải còn lại đứng riêng
+        // 2 dòng Vận tải (4 + 6 chuyến) ↔ 1 dòng Sàng tuyển 10 chuyến, cùng nội dung: KHỚP TỔNG ("bạn check tổng khớp là được, đừng có tự cộng
+        // dồn") — vẫn 2 dòng (bản ghi thứ i cạnh bản ghi thứ i), cả hai Khớp
         List<Row> rows = run(
                 List.of(vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9"), vt(2, "507", "ĐĐLT.VIA", 6, "BN1", "Bãi +10", "P9")),
                 List.of(st(10, "507", "ĐĐLT.VIA", 10, "BN1", "Bãi +10", "P9", "Nhập chuyển tải")));
         assertEquals(2, rows.size());
-        assertEquals("Lệch", rows.get(0).cells().get("status"));
         assertEquals("4", rows.get(0).cells().get("vtTrips"));
-        assertEquals("Trips", rows.get(0).cells().get("diff"));
-        assertEquals("Chỉ có Vận tải", rows.get(1).cells().get("status"));
+        assertEquals("10", rows.get(0).cells().get("stTrips"));
         assertEquals("6", rows.get(1).cells().get("vtTrips"));
+        assertEquals("", rows.get(1).cells().get("stTrips"));
+        for (Row r : rows) {
+            assertEquals("Khớp", r.cells().get("status"));
+            assertEquals("", r.cells().get("diff"));
+        }
+    }
+
+    @Test
+    void totalsDifferent_sameContent_rowsShowTheirOwnDifference() {
+        // 4 + 6 = 10 ≠ 9 → không khớp tổng: ghép từng bản ghi, dòng nào lệch hiện lệch
+        List<Row> rows = run(
+                List.of(vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9"), vt(2, "507", "ĐĐLT.VIA", 6, "BN1", "Bãi +10", "P9")),
+                List.of(st(10, "507", "ĐĐLT.VIA", 9, "BN1", "Bãi +10", "P9", "Nhập chuyển tải")));
+        assertEquals(2, rows.size());
+        assertEquals("Lệch", rows.get(0).cells().get("status"));
+        assertEquals("Chỉ có Vận tải", rows.get(1).cells().get("status"));
     }
 
     /**
@@ -181,6 +196,19 @@ class SangTuyenReconciliationServiceTest {
             assertEquals("Lệch", r.cells().get("status"));
             assertEquals(1, r.cells().get("excavator").split(",").length, "mỗi dòng đúng một máy xúc: " + r.cells().get("excavator"));
         }
+    }
+
+    /** Như Vận tải ↔ Khai thác: khác máy xúc thì KHÔNG ghép (mỗi bên một dòng một phía); dòng xếp theo máy xúc để các dòng cùng máy liền nhau. */
+    @Test
+    void differentExcavatorsNeverPair_rowsOrderedByExcavator() {
+        List<Row> rows = run(
+                List.of(vt(1, "503", "NKSXLĐ", 3, "", "Sang2", "P11."), vt(2, "503", "NKSXLĐ", 2, "", "Sang2", "HT4.")),
+                List.of(st(10, "503", "NKSXLĐ", 5, "", "Sang2", "P11.", "Nhập Than SX & SPNT"), st(11, "503", "NKSXLĐ", 4, "", "Sang2", "U5.", "Nhập Than SX & SPNT")));
+        List<String> exc = new ArrayList<>();
+        List<String> status = new ArrayList<>();
+        for (Row r : rows) { exc.add(r.cells().get("excavator")); status.add(r.cells().get("status")); }
+        assertEquals(List.of("HT4.", "P11.", "U5."), exc);
+        assertEquals(List.of("Chỉ có Vận tải", "Lệch", "Chỉ có Sàng tuyển"), status);
     }
 
     @Test
