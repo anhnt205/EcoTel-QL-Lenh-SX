@@ -30,6 +30,21 @@ export const DAY_INPUTS = ["kFactor", "coFactor"] as const;
 /** ô chữ của cột cuối (không tiêu đề) — lưu ở bản ghi ca 1 */
 export const DAY_NOTE = "dayNote";
 
+/**
+ * Cột NHIÊN LIỆU của bảng tháng (NL tồn đầu, lĩnh, định mức, ĐM*HS, tiêu thụ, tồn cuối, So sánh, So sánh áp HS) — hiện làm tròn số nguyên
+ * (2026-12-24, chủ dự án: "Các số nhiên liệu làm tròn cho tôi"). Chỉ làm tròn lúc HIỆN; tính toán / lưu giữ nguyên số lẻ. Hệ số loại, HS công ty
+ * điều chỉnh, giờ, ca không thuộc nhóm này.
+ */
+export const isFuelCol = (id: string) => /^(b[123]|li|dm|tt|e[123]|ss)/.test(id);
+
+/** Số hiện trong bảng tháng: trống/null → ""; 0 → "" (trừ khi {@code zero}); cột nhiên liệu làm tròn số nguyên (nửa ra xa 0, như ROUND của Excel), cột khác tối đa 2 số lẻ. */
+export function fmtMonthNum(n: number | null | undefined, fuel: boolean, zero = false): string {
+  if (n === null || n === undefined || (!zero && n === 0)) return "";
+  if (!fuel) return n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+  const r = Math.sign(n) * Math.round(Math.abs(n));
+  return (r === 0 ? 0 : r).toLocaleString("vi-VN", { maximumFractionDigits: 0 });
+}
+
 /** Ô của một máy trong tháng: `${ngày}.${ca}.${khoá}` (theo ca) hoặc `${ngày}.${khoá}` (theo ngày); tồn đầu gõ tay: `1.1.fuelBegin`. */
 export type MonthCells = Record<string, string>;
 export const shiftKey = (day: number, shift: string, key: string) => `${day}.${shift}.${key}`;

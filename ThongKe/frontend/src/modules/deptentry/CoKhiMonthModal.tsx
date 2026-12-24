@@ -16,7 +16,7 @@ import { BULK_BATCH, chunk, parseNumber, shiftIdOf, type DeptPayload } from "./e
 import { parseClipboardGrid } from "./sheetLogic";
 import { daysInMonth } from "./khoanWorkbook";
 import { DUY_TU_LABEL, GROUPS, MAX_DATA_KEYS, compareMachines, groupName, jobColsOf, newJobCol, pasteStart, sumLinesOf, type JobCol } from "./coKhiLogic";
-import { DAY_NOTE, SHIFTS, calcMachine, dayKey, loadMonth, planMonthMove, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
+import { DAY_NOTE, SHIFTS, calcMachine, fmtMonthNum, isFuelCol, dayKey, loadMonth, planMonthMove, sameData, shiftData, shiftKey, sumDays, type DayCalc, type Loaded, type MonthCells, type ShiftCalc, type Sums } from "./coKhiMonth";
 
 /**
  * Cơ khí cầu đường — bảng NHẬP THEO THÁNG (2026-12-16, chủ dự án liệt kê cột theo sheet "Chi tiết giờ gạt"): mỗi máy 30/31 dòng ngày +
@@ -139,8 +139,8 @@ const HIDDEN_KEY = "tk.cokhi.hiddenMachines";
 /** Thứ tự máy do người dùng kéo thả (trong từng nhóm) — nhớ theo máy tính này. */
 const ORDER_KEY = "tk.cokhi.machineOrder";
 
-const fmt = (n: number | null | undefined, zero = false) =>
-  n === null || n === undefined || (!zero && n === 0) ? "" : n.toLocaleString("vi-VN", { maximumFractionDigits: 2 });
+// số nhiên liệu hiện làm tròn số nguyên (2026-12-24) — xem isFuelCol / fmtMonthNum (coKhiMonth.ts)
+const fmt = (n: number | null | undefined, zero = false, id = "") => fmtMonthNum(n, isFuelCol(id), zero);
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const thisMonth = () => {
   const d = new Date();
@@ -769,7 +769,7 @@ export function CoKhiMonthModal({
           const text = c.input!.scope === "text";
           return (
             <td key={c.id} className={`${bd} px-1.5 py-1 h-[41px] ${text ? "text-left truncate" : "text-right tabular-nums"} text-xs ${c.id === "k" ? "bg-white dark:bg-gray-950" : ""} ${raw ? "" : "text-gray-400"}`} style={sticky} title={text ? raw : undefined}>
-              {raw || (c.hint ? fmt(c.hint(d)) : "")}
+              {raw ? (isFuelCol(c.id) && !text && parseNumber(raw) !== null ? fmt(parseNumber(raw), true, c.id) : raw) : c.hint ? fmt(c.hint(d), false, c.id) : ""}
             </td>
           );
         }
@@ -785,7 +785,7 @@ export function CoKhiMonthModal({
                 inputMode={text ? undefined : "decimal"}
                 className={`h-8 w-full rounded border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 ${text ? "text-left" : "text-right"} text-xs outline-none focus:border-blue-500 placeholder:text-gray-400 ${bad ? "text-red-600 bg-red-50" : ""}`}
                 value={raw}
-                placeholder={c.hint ? fmt(c.hint(d), true) : ""}
+                placeholder={c.hint ? fmt(c.hint(d), true, c.id) : ""}
                 title={c.hint && !raw ? "Tự lấy từ ngày / ca trước — gõ số khác nếu thay đổi" : undefined}
                 onChange={(e) => setCell(m, key, e.target.value)}
                 onKeyDown={(e) => onKey(e, ri, ci)}
@@ -802,7 +802,7 @@ export function CoKhiMonthModal({
             className={`${bd} px-1 text-right text-xs tabular-nums ${c.sumCol ? "bg-sky-100 dark:bg-sky-950/50 font-semibold" : "bg-gray-50 dark:bg-gray-900"} ${neg ? "text-red-600 font-semibold" : ""}`}
             title={c.warn && v ? "Cột soát như file: các cột việc + duy tu − Giờ phải = 0 (ca có giờ công việc nhưng chưa nhập Giờ)" : neg ? "Giờ theo đơn vị / công việc vượt quá Giờ của ca" : undefined}
           >
-            {fmt(v)}
+            {fmt(v, false, c.id)}
           </td>
         );
       })}
@@ -817,7 +817,7 @@ export function CoKhiMonthModal({
         if (c.id === "name") return <td key={c.id} className={`${bd} px-1 text-xs whitespace-nowrap`} style={stickyStyle(c, bg) ?? { background: bg }}>{label}{!view && machine && <RemoveMachineButton m={machine} onClick={() => removeMachine(machine)} />}</td>;
         return (
           <td key={c.id} className={`${bd} px-1 text-right text-xs tabular-nums ${c.warn && c.total?.(t, isGrand) ? "text-red-600" : ""}`} style={stickyStyle(c, bg) ?? { background: bg }}>
-            {fmt(c.total?.(t, isGrand))}
+            {fmt(c.total?.(t, isGrand), false, c.id)}
           </td>
         );
       })}

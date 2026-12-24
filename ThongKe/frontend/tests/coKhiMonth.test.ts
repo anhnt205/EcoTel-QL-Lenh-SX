@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcMachine, dayKey, loadMonth, sameData, shiftData, shiftKey, sumDays, tickOf } from "../src/modules/deptentry/coKhiMonth";
+import { calcMachine, dayKey, fmtMonthNum, isFuelCol, loadMonth, sameData, shiftData, shiftKey, sumDays, tickOf } from "../src/modules/deptentry/coKhiMonth";
 import { MAX_DATA_KEYS, jobColsOf, jobColsOfEntries, type JobCol } from "../src/modules/deptentry/coKhiLogic";
 import { CO_KHI_CONFIG, KHOAN_CONFIG, jobLabelData, withJobCols } from "../src/modules/deptentry/entryConfigs";
 import { applyFormulas, configProblems, type DeptEntry } from "../src/modules/deptentry/entryLogic";
@@ -179,5 +179,22 @@ describe("Cơ khí — tên cột Gạt duy tu gõ được (2026-12-16: \"Gạt
     expect(shiftData("155.12", "Máy gạt D155A", calc[0], "1", JOBS)!.lbl_duyTu).toBeUndefined();
     const l = loadMonth("2026-12", 31, [{ id: 1, reportDate: "2026-12-01", shiftId: 1, data } as never]);
     expect(l.duyTuLabel).toBe("Gạt nền đường");
+  });
+});
+
+describe("Cơ khí — bảng tháng: số nhiên liệu làm tròn (2026-12-24)", () => {
+  it("cột nhiên liệu hiện số nguyên, nửa làm tròn ra xa 0; cột khác giữ 2 số lẻ", () => {
+    expect(fmtMonthNum(171.72, true)).toBe("172");
+    expect(fmtMonthNum(81241.75, true)).toBe("81.242");
+    expect(fmtMonthNum(-28.72, true)).toBe("-29");
+    expect(fmtMonthNum(-28.5, true)).toBe("-29");
+    expect(fmtMonthNum(-0.4, true)).toBe("0");
+    expect(fmtMonthNum(0, true)).toBe("");
+    expect(fmtMonthNum(1.06, false)).toBe("1,06");
+  });
+
+  it("nhận đúng cột nhiên liệu, không đụng Hệ số loại / HS công ty / giờ / duy tu", () => {
+    for (const id of ["b1", "b3", "li1", "liS", "dm2", "dmS", "dmhs", "tt3", "ttS", "e1", "e3", "ss", "sshs"]) expect(isFuelCol(id)).toBe(true);
+    for (const id of ["k", "co", "h1", "hS", "dt1", "dtS", "ca1", "caS", "cum", "tg", "pv", "day", "name", "note", "j_coiCap_1"]) expect(isFuelCol(id)).toBe(false);
   });
 });
