@@ -150,7 +150,7 @@ const TK_RESOURCES = [
   "model-periods", "pickup-points", "drilling-points", "entry-sang-tuyen", "entry-khoan", "entry-co-khi", "entry-the-kho", "entry-nhien-lieu", "production", "receiving-points", "report-periods",
   "seam-groups", "warehouse-export-groups", "warehouse-import-groups", "import-floors", "survey-standards", "ttl-clh-items", "clh-mau-5a-items", "clh-mau-4a-items", "unloading-points",
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks",
-  "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients",
+  "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients", "rock-deduction-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
   "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "report-heads",
 ];

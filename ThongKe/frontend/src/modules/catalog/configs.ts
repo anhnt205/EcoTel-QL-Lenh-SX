@@ -441,9 +441,11 @@ export const rockDeductionCoefficientConfig: CatalogConfig = {
   labelKey: "period",
   fields: [
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
+    // giống Hệ số than nhập kho (2026-12-24, chủ dự án: "Hệ số trừ đá = Khối lượng đá / Tổng klvc (tấn) của chủng loại hàng nksxlđ … cũng theo từng tháng
+    // tương tự Hệ số than nhập kho"): Tổng KLVC phần mềm tự lấy theo tháng, cửa sổ Thêm/Sửa hiện chỉ xem; hệ số tự hiện khi gõ Khối lượng đá
+    { key: "coalTonBeforeRock", label: "Tổng KLVC NKSXLĐ (tấn, trước trừ đá)", type: "number", readOnly: true, formView: true, width: "min-w-[240px]" },
     { key: "kcsTon", label: "Khối lượng đá (tấn)", required: true, type: "number", width: "min-w-[170px]" },
-    { key: "coalTonBeforeRock", label: "Tổng KLVC NKSXLĐ (tấn, trước trừ đá)", type: "number", readOnly: true, width: "min-w-[240px]" },
-    { key: "coefficient", label: "Hệ số trừ đá", type: "number", readOnly: true, width: "min-w-[150px]" },
+    { key: "coefficient", label: "Hệ số trừ đá (khối lượng đá ÷ tổng KLVC)", type: "number", readOnly: true, computed: { num: "kcsTon", den: "coalTonBeforeRock", scale: 6 }, width: "min-w-[190px]" },
     { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };
