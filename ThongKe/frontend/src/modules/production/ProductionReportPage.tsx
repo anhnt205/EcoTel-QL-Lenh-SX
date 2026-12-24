@@ -241,7 +241,9 @@ export default function ProductionReportPage() {
   const columns = useMemo<ColumnDef<ProductionReportRow>[]>(
     () => [
       ...(canEdit ? [pickColumn(selection)] : []),
-      // Chỉ đúng các cột trong danh sách của chủ dự án — không thêm cột STT hay cột nào khác.
+      // Cột STT (2026-12-24, chủ dự án: "thêm cột STT cho tôi nhé") — số thứ tự theo thứ tự đang sắp / lọc, nối tiếp qua các trang; dòng nhóm để trống.
+      sttColumn(),
+      // Còn lại đúng các cột trong danh sách của chủ dự án.
       ...ALL_REPORT_COLUMNS.map<ColumnDef<ProductionReportRow>>((c) => ({
         id: c.key,
         accessorFn: (row) => cellValue(row, c),
@@ -581,6 +583,23 @@ export default function ProductionReportPage() {
 }
 
 /** Cột tick dòng ở chế độ Chỉnh sửa — bỏ qua dòng nhóm (dòng nhóm mượn `original` của dòng con đầu). */
+function sttColumn(): ColumnDef<ProductionReportRow> {
+  return {
+    id: "stt",
+    header: "STT",
+    meta: { headerTitle: "STT" },
+    size: 56,
+    enableSorting: false,
+    enableColumnFilter: false,
+    enableGrouping: false,
+    cell: ({ row, table }) => {
+      if (row.getIsGrouped()) return null;
+      const { pageIndex, pageSize } = table.getState().pagination;
+      return <span className="tabular-nums">{pageIndex * pageSize + table.getRowModel().rows.indexOf(row) + 1}</span>;
+    },
+  };
+}
+
 function pickColumn(selection: ReturnType<typeof createSelectionStore>): ColumnDef<ProductionReportRow> {
   const base = selectColumn<ProductionReportRow>(selection, (r) => (r?.id != null ? String(r.id) : null), 44);
   const baseCell = base.cell as (ctx: never) => unknown;
