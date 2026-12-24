@@ -124,13 +124,13 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
-    @DisplayName("Trừ vơi DaXit.NK tự lấy Đá thải (m3) = 22,927 (bỏ qua số đã nhập); tấn than trừ đúng tấn của dòng đá")
+    @DisplayName("Trừ vơi DaXit.NK tự lấy − Đá thải (m3) = −22,927 (bỏ qua số đã nhập); tấn than trừ đúng tấn của dòng đá")
     void twinDeductionIsWasteRockM3() {
         TripBaseCalculator.useRockCoefficients(Map.of(YearMonth.of(2026, 12), Optional.of(new BigDecimal("0.1"))));
         TransportReport r = report(LocalDate.of(2026, 12, 5), true, "5");
         TripBaseCalculator calc = calculator();
 
-        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("22.927");
+        assertThat(calc.autoRockDeduction(r.getTrips().get(1))).isEqualByComparingTo("-22.927"); // Trừ vơi = − m3 đá thải (2026-12-24)
         TripBaseResult rock = calc.calculate(r.getTrips().get(1));
         assertThat(rock.getTotalM3()).isEqualByComparingTo("22.927");
         assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854"); // × tỷ trọng DaXit (2 trong test)
