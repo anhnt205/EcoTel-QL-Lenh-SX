@@ -5,12 +5,13 @@ import { byInputOrder, groupKeepOrder } from "../design/keepOrder";
 import { fmtDMY } from "../design/dateDMY";
 import type { VehicleRankBatch, VehicleRankPeriodResponse } from "./types";
 
+// Thời gian riêng đứng đầu như bảng nhập (2026-12-24, chủ dự án: "cho cột Thời gian lên đầu, trải bảng ra kín màn khung đi")
 const COLS: ViewColumn[] = [
+  { key: "time", label: "Thời gian riêng", align: "center" },
   { key: "vehicle", label: "Số xe", strong: true },
   { key: "unit", label: "Đơn vị quản lý" },
   { key: "vtype", label: "Chủng loại xe" },
   { key: "rank", label: "Hạng xe/máy" },
-  { key: "time", label: "Thời gian riêng", align: "center" },
   { key: "note", label: "Ghi chú" },
 ];
 
@@ -44,6 +45,7 @@ export function VehicleRankPeriodTable({ batch }: { batch: VehicleRankBatch }) {
         groupBy={(r) => String(r.deviceId)}
         groupKeys={["vehicle", "unit", "vtype"]}
         showCount={false}
+        fill
       />
     </div>
   );

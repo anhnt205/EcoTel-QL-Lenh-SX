@@ -226,6 +226,7 @@ export default function ViewGrid<T>({
   showCount = true,
   emptyText,
   sortTextOf,
+  fill = false,
 }: {
   columns: ViewColumn[];
   rows: T[];
@@ -258,6 +259,8 @@ export default function ViewGrid<T>({
   rowActions?: (row: T) => React.ReactNode;
   /** khóa lưu độ rộng/cột ẩn của người dùng (mỗi bảng một khóa) */
   storageKey: string;
+  /** bảng trải kín khung (các cột giãn theo tỉ lệ khi tổng độ rộng nhỏ hơn khung); mặc định không */
+  fill?: boolean;
 }) {
   const layout = useTableLayout<T>(storageKey, columns, rows, textOf, undefined, 72);
   const [filters, setFilters] = useState<Record<string, string[]>>({});
@@ -417,7 +420,7 @@ return (
       </div>
 
       <div className="vg-scroll">
-        <table className={`entry-table entry-view ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 52 + (rowActions ? 84 : 0) + (groupEmpty ? 260 : 0) + visible.reduce((s, c) => s + layout.widthOf(c.key), 0) }}>
+        <table className={`entry-table entry-view ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 52 + (rowActions ? 84 : 0) + (groupEmpty ? 260 : 0) + visible.reduce((s, c) => s + layout.widthOf(c.key), 0), ...(fill ? { minWidth: "100%" } : {}) }}>
           <colgroup>
             <col style={{ width: 52 }} />
             {visible.map((c) => (
