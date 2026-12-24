@@ -6,7 +6,7 @@ import { ThHead } from "@/components/table/ThHead";
 import { RowCopyMenu } from "@/components/table/RowCopyMenu";
 import { ColumnFillMenu } from "@/components/table/ColumnFillMenu";
 import { ComboboxInput } from "@/components/ui/combobox-input";
-import { DatePickerString } from "@/components/common/DatePickerString";
+import { DayRangePicker } from "../design/DayRangePicker";
 import { parseRowSpec } from "@/lib/rowCopy";
 import { fillColumnRows, isFilled, pickSourceRow, useFocusedRow } from "@/lib/columnFill";
 import { DraftBanner, useDraft } from "@/lib/useDraft";
@@ -367,11 +367,7 @@ export function VehicleRankPeriodModal({
           <div className="entry-top" style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 14, marginBottom: 16 }}>
             <div className="form-group" style={{ width: 360 }}>
               <label>Thời gian chung *</label>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <DatePickerString value={groupFrom} onChange={(v) => changeGroup(v, groupTo)} placeholder="Từ ngày" className="w-full" popoverClassName="z-[200]" />
-                <span>–</span>
-                <DatePickerString value={groupTo} onChange={(v) => changeGroup(groupFrom, v)} placeholder="Đến ngày" className="w-full" popoverClassName="z-[200]" />
-              </div>
+              <DayRangePicker from={groupFrom} to={groupTo} onChange={changeGroup} />
             </div>
             <button className="btn" type="button" onClick={() => setLines((p) => [...p, blank(groupFrom, groupTo)])}>
               + Thêm xe
@@ -439,11 +435,7 @@ export function VehicleRankPeriodModal({
                         <ComboboxInput options={rankOpts} value={l.rank} onChange={(v) => set(l.key, { rank: v })} placeholder="Chọn hạng xe" wideList />
                       </td>
                       <td {...errTd(id, "time")}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <DatePickerString value={l.from} onChange={(v) => set(l.key, { from: v })} placeholder="Từ ngày" className="w-full" popoverClassName="z-[200]" />
-                          <span>–</span>
-                          <DatePickerString value={l.to} onChange={(v) => set(l.key, { to: v })} placeholder="Đến ngày" className="w-full" popoverClassName="z-[200]" />
-                        </div>
+                        <DayRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
                       </td>
                       <td {...errTd(id, "note")}>
                         <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />

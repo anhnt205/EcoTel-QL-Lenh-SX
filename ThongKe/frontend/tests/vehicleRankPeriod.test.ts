@@ -31,3 +31,18 @@ describe("Hạng xe theo thời gian", () => {
     expect(b[1].records.map((x) => x.id)).toEqual([1, 3]);
   });
 });
+
+describe("Ô chọn khoảng ngày — dán từ Excel", async () => {
+  const { parsePastedDayRange } = await import("../src/modules/catalog/design/DayRangePicker");
+  it("đọc được Từ ngày – Đến ngày ở nhiều cách viết", () => {
+    const want = { from: "2026-01-01", to: "2026-12-31" };
+    expect(parsePastedDayRange("01/01/2026 - 31/12/2026")).toEqual(want);
+    expect(parsePastedDayRange("01/01/2026 – 31/12/2026")).toEqual(want);
+    expect(parsePastedDayRange("1/1/2026 đến 31/12/2026")).toEqual(want);
+    expect(parsePastedDayRange("2026-01-01 - 2026-12-31")).toEqual(want);
+    expect(parsePastedDayRange("31/12/2026 - 01/01/2026")).toEqual(want); // ngược thì tự đảo
+    expect(parsePastedDayRange("15/03/2026")).toEqual({ from: "2026-03-15", to: "2026-03-15" });
+    expect(parsePastedDayRange("abc")).toBeNull();
+    expect(parsePastedDayRange("32/01/2026 - 05/02/2026")).toBeNull();
+  });
+});
