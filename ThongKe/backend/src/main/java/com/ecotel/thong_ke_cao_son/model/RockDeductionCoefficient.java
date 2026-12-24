@@ -43,8 +43,8 @@ public class RockDeductionCoefficient {
      * Khối lượng KCS (tấn, tự nhập) — tử số của hệ số (2026-12-24, chủ dự án đổi định nghĩa: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự
      * nhập) / Tổng KLVC (tấn) ... NKSXLĐ (trước trừ đá)"). Cột DB giữ tên cũ {@code rock_ton} (ddl-auto không đổi tên cột được).
      */
-    @NotNull(message = "Khối lượng KCS là bắt buộc")
-    @Column(name = "rock_ton", nullable = false, precision = 19, scale = 6)
+    // trống = dòng phần mềm tự tạo theo tháng, user chưa nhập → tháng đó chưa có hệ số (2026-12-24)
+    @Column(name = "rock_ton", precision = 19, scale = 6)
     private BigDecimal kcsTon;
 
     @Column(name = "note", columnDefinition = "TEXT")

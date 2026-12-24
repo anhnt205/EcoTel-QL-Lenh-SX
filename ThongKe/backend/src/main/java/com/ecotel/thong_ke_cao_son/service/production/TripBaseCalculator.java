@@ -163,7 +163,8 @@ public class TripBaseCalculator {
         return computeTotalTon(totalM3, density, BigDecimal.ZERO, deduction, coal, null);
     }
 
-    /** Trừ vơi dùng để tính: dòng DaXit.NK tự lấy số đá thải m3 (xem {@link #autoRockDeduction}); chuyến khác = số đã nhập. */
+    /** Trừ vơi dùng để tính: dòng DaXit.NK tự lấy số đá thải m3 (xem {@link #autoRockDeduction}); chuyến khác = số đã nhập. Từ 2026-12-24 (chủ dự
+     * án: "bỏ Trừ vơi tự điền đi nhé, lấy theo công thức phần mềm") số này CHỈ dùng khi tính, không ghi vào ô Trừ vơi của chuyến. */
     private BigDecimal effectiveDeduction(TransportReportTrip trip, LocalDate date) {
         BigDecimal auto = autoRockDeduction(trip);
         return auto != null ? auto : trip.getDeductionAmount();

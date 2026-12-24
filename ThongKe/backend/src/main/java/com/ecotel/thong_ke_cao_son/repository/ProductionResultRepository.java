@@ -93,6 +93,9 @@ public interface ProductionResultRepository extends JpaRepository<ProductionResu
     /** Còn dòng tính theo công thức trắc địa cũ (có TĐ.Tổng m3 nhưng chưa lưu TĐ.tanL1 — trước 2026-12-23) trong khoảng ngày. */
     boolean existsByProductionDateBetweenAndSurveyM3IsNotNullAndTdTonL1IsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
 
+    /** Còn dòng chưa lưu Tổng KLVC (tấn) trước khi nhân Hệ số than nhập kho (tính trước 2026-12-24) trong khoảng ngày. */
+    boolean existsByProductionDateBetweenAndTotalTonIsNotNullAndTotalTonBeforeCoalIsNull(java.time.LocalDate fromDate, java.time.LocalDate toDate);
+
     /** Còn dòng có TĐ.Tổng m3 chưa làm tròn 3 chữ số thập phân (tính trước 2026-12-23 chiều) trong khoảng ngày. */
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM production_results r

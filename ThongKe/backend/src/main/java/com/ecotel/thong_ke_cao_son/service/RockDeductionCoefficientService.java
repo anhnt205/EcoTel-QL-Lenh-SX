@@ -33,8 +33,41 @@ public class RockDeductionCoefficientService {
 
     private final RockDeductionCoefficientRepository repository;
 
-    @Transactional(readOnly = true)
+    /** Số tháng gần nhất phần mềm tự tạo dòng (mỗi tháng có kết quả sản lượng NKSXLĐ khu vực xúc CS). */
+    static final int AUTO_MONTHS = 36;
+
+    /**
+     * Tự tạo mỗi tháng một dòng (2026-12-24, chủ dự án: "theo từng tháng nhé, sẽ gồm 1 số tính từ phần mềm, user vào tự nhập số tự nhập (bạn gen tự
+     * động theo từng tháng)") cho các tháng có kết quả sản lượng NKSXLĐ khu vực xúc CS mà chưa có dòng nào phủ; Khối lượng KCS để trống cho user nhập.
+     * @return số dòng đã tạo
+     */
+    @Transactional
+    public int ensureMonthlyRows() {
+        YearMonth now = YearMonth.now();
+        java.util.Set<YearMonth> months = new java.util.TreeSet<>();
+        for (Object[] r : repository.sumTonByMonth(DaXitSplitService.COAL_CODE, now.minusMonths(AUTO_MONTHS - 1).atDay(1), now.atEndOfMonth())) {
+            if (r[0] == null || r[1] == null) continue;
+            String group = com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.areaGroup(
+                    r[2] == null ? null : r[2].toString(), r[3] == null ? null : r[3].toString());
+            if (com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.AREA_CS.equals(group)) {
+                months.add(YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue()));
+            }
+        }
+        int created = 0;
+        for (YearMonth ym : months) {
+            if (!repository.findCovering(ym.atDay(1)).isEmpty()) continue;
+            RockDeductionCoefficient e = new RockDeductionCoefficient();
+            e.setEffectiveFrom(ym.atDay(1));
+            e.setEffectiveTo(ym.atDay(1));
+            repository.save(e);
+            created++;
+        }
+        return created;
+    }
+
+    @Transactional // tự tạo dòng theo tháng trước khi liệt kê
     public PageResponse<RockDeductionCoefficientResponse> getAll(String keyword, Pageable pageable) {
+        ensureMonthlyRows();
         String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         // Bảng nhỏ → lọc trong bộ nhớ; tổng tấn chỉ tính cho các dòng của trang đang xem.
         List<RockDeductionCoefficient> all = repository.findAll().stream()
@@ -120,7 +153,8 @@ public class RockDeductionCoefficientService {
     /** Dòng danh mục có khoảng thời gian chứa tháng {@code month}. */
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
     public java.util.Optional<RockDeductionCoefficient> rowFor(YearMonth month) {
-        return repository.findCovering(month.atDay(1)).stream().findFirst();
+        // dòng tự tạo chưa nhập Khối lượng KCS = tháng chưa có hệ số (2026-12-24)
+        return repository.findCovering(month.atDay(1)).stream().filter(r -> r.getKcsTon() != null).findFirst();
     }
 
     /**
@@ -183,8 +217,8 @@ public class RockDeductionCoefficientService {
     }
 
     private void apply(RockDeductionCoefficient entity, RockDeductionCoefficientRequest request, Long selfId) {
-        CoalCoefficientService.Period p = CoalCoefficientService.parsePeriod(request.getPeriod());
-        if (request.getKcsTon().signum() < 0) {
+        CoalCoefficientService.Period p = CoalCoefficientService.singleMonth(CoalCoefficientService.parsePeriod(request.getPeriod()));
+        if (request.getKcsTon() != null && request.getKcsTon().signum() < 0) {
             throw new BadRequestException("Khối lượng KCS không được âm");
         }
         LocalDate from = p.from().atDay(1);

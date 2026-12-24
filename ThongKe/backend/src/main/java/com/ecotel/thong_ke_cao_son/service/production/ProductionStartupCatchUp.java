@@ -43,7 +43,9 @@ public class ProductionStartupCatchUp {
                             || resultRepository.existsByProductionDateBetweenAndSurveyM3IsNotNullAndTdTonL1IsNull(
                             month.atDay(1), month.atEndOfMonth())
                             // 2026-12-23 chiều: TĐ.Tổng m3 làm tròn 3 chữ số — tháng còn số 6 chữ số tính lại một lần.
-                            || resultRepository.existsUnroundedSurveyM3(month.atDay(1), month.atEndOfMonth()));
+                            || resultRepository.existsUnroundedSurveyM3(month.atDay(1), month.atEndOfMonth())
+                            // 2026-12-24: tháng chưa lưu tấn trước khi nhân Hệ số than nhập kho (mẫu số của Hệ số than nhập kho / Hệ số trừ đá) tính lại một lần.
+                            || resultRepository.existsByProductionDateBetweenAndTotalTonIsNotNullAndTotalTonBeforeCoalIsNull(month.atDay(1), month.atEndOfMonth()));
         } catch (Exception e) {
             log.error("Tính bù sản lượng lúc khởi động thất bại", e);
         }

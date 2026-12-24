@@ -127,9 +127,9 @@ class CoalCoefficientServiceTest {
     @Test
     @DisplayName("Loại 1 (khu vực xúc CS) và loại 2 (KC) cùng thời gian được — chỉ cùng loại mới không được chồng lấn; KC → loại 2")
     void typesShareAPeriod() {
-        CoalCoefficientRequest a = request("09/2026 - 11/2026");
+        CoalCoefficientRequest a = request("11/2026 - 11/2026");
         a.setType("1");
-        CoalCoefficientRequest b = request("09/2026 - 11/2026");
+        CoalCoefficientRequest b = request("11/2026 - 11/2026");
         b.setType("2");
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -139,6 +139,41 @@ class CoalCoefficientServiceTest {
         CoalCoefficientRequest bad = request("09/2026 - 09/2026");
         bad.setType("KC-CS");
         assertThatThrownBy(() -> new CoalCoefficientService(repository).create(bad)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    @DisplayName("mỗi dòng một tháng (2026-12-24): thêm dòng nhiều tháng bị từ chối")
+    void multiMonthRowRejected() {
+        assertThatThrownBy(() -> new CoalCoefficientService(repository).create(request("09/2026 - 11/2026")))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("một tháng");
+    }
+
+    @Test
+    @DisplayName("tự tạo mỗi tháng một dòng theo loại khu vực xúc (CS → 1, KC → 2) cho tháng có kết quả NKSXLĐ chưa có dòng; ô nhập kho để trống")
+    void generatesMonthlyRows() {
+        when(repository.monthAreas(any(), any(), any())).thenReturn(List.of(
+                new Object[] {2026, 11, "CS", "CS"}, new Object[] {2026, 12, "CS", "CS"}, new Object[] {2026, 12, "KC", "KC1"}));
+        when(repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(eq("1"), eq(LocalDate.of(2026, 11, 1)), any()))
+                .thenReturn(List.of(new CoalCoefficient())); // tháng 11 loại 1 đã có dòng
+        when(repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(eq("1"), eq(LocalDate.of(2026, 12, 1)), any())).thenReturn(List.of());
+        when(repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(eq("2"), any(), any())).thenReturn(List.of());
+        when(repository.sumAfterRockTon(any(), any(), any())).thenReturn(List.of());
+        List<CoalCoefficient> saved = new java.util.ArrayList<>();
+        when(repository.save(any())).thenAnswer(inv -> { saved.add(inv.getArgument(0)); return inv.getArgument(0); });
+
+        assertThat(new CoalCoefficientService(repository).ensureMonthlyRows()).isEqualTo(2);
+        assertThat(saved).extracting(CoalCoefficient::getType).containsExactly("1", "2");
+        assertThat(saved).allSatisfy(c -> { assertThat(c.getKcs()).isNull(); assertThat(c.getEffectiveFrom()).isEqualTo(c.getEffectiveTo()); });
+    }
+
+    @Test
+    @DisplayName("dòng tự tạo chưa nhập Khối lượng than nhập kho → tháng đó chưa có hệ số (= 1)")
+    void emptyManualRowIsIgnored() {
+        CoalCoefficient generated = row("0", "1");
+        generated.setKcs(null);
+        stubLookup(Optional.of(generated));
+
+        assertThat(new CoalCoefficientService(repository).tonMultiplier(YearMonth.of(2026, 10))).isEqualByComparingTo("1");
     }
 
     private static CoalCoefficientRequest request(String period) {

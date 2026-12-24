@@ -291,28 +291,6 @@ public class ProductionCalculationService {
         TripBaseCalculator.useCoalCoefficients(real);
     }
 
-    /**
-     * Ghi Trừ vơi tự động vào dòng DaXit.NK (2026-12-23, chủ dự án: "Phần trừ vơi của daxit.nk tự động lấy số đá thải m3") để Nhập liệu / Đối chiếu
-     * hiện đúng số đã dùng khi tính — chỉ ghi khi số khác số đang lưu. @return số dòng đã đổi
-     */
-    private int writeAutoRockDeductions(List<TripBaseResult> base) {
-        int changed = 0;
-        for (TripBaseResult r : base) {
-            TransportReportTrip t = r.getTrip();
-            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) continue;
-            BigDecimal auto = baseCalculator.autoRockDeduction(t);
-            if (auto == null || (t.getDeductionAmount() != null && t.getDeductionAmount().compareTo(auto) == 0)) continue;
-            t.setDeductionAmount(auto);
-            changed++;
-        }
-        if (changed > 0) {
-            tripRepository.saveAll(base.stream().map(TripBaseResult::getTrip)
-                    .filter(com.ecotel.thong_ke_cao_son.service.DaXitSplitService::isDaXit).toList());
-            if (reconciliationEventPublisher != null) reconciliationEventPublisher.publishChanged();
-        }
-        return changed;
-    }
-
     private CalculationSummary calculateScopeInner(Scope scope, boolean onlyApproved) {
         ReportPeriod period = scope.period(); // null khi tính theo tháng
 
@@ -444,7 +422,6 @@ public class ProductionCalculationService {
         java.util.Set<TransportReportTrip> provisionalTrips = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (TripBaseResult r : provisionalBase) provisionalTrips.add(r.getTrip());
         base.addAll(provisionalBase);
-        writeAutoRockDeductions(base);
         canonicalizeKeys(base, scope.from());
 
         // ── RÀO CHẮN 1: gộp theo (khoá, SPNT) → AP Tdia ─────────────────────

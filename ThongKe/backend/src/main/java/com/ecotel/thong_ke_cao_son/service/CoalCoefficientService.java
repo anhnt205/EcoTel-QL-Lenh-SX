@@ -85,7 +85,53 @@ public class CoalCoefficientService {
     /** Dòng danh mục loại {@code type} có khoảng thời gian chứa tháng {@code month}. */
     public java.util.Optional<CoalCoefficient> rowFor(YearMonth month, String type) {
         LocalDate start = month.atDay(1);
-        return repository.findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(normType(type), start, start);
+        // dòng tự tạo chưa nhập Khối lượng than nhập kho thực tế = tháng chưa có hệ số (2026-12-24)
+        return repository.findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(normType(type), start, start)
+                .filter(c -> c.getKcs() != null);
+    }
+
+    /** Số tháng gần nhất phần mềm tự tạo dòng. */
+    static final int AUTO_MONTHS = 36;
+
+    /**
+     * Tự tạo mỗi tháng một dòng cho từng loại (2026-12-24, chủ dự án: "theo từng tháng nhé, sẽ gồm 1 số tính từ phần mềm, user vào tự nhập số tự
+     * nhập (bạn gen tự động theo từng tháng)"): tháng nào có kết quả sản lượng NKSXLĐ của loại khu vực xúc đó mà chưa có dòng phủ thì tạo dòng, Khối
+     * lượng than nhập kho thực tế để trống. @return số dòng đã tạo
+     */
+    @Transactional
+    public int ensureMonthlyRows() {
+        YearMonth now = YearMonth.now();
+        java.util.Set<String> keys = new java.util.TreeSet<>();
+        List<Object[]> rows = repository.monthAreas(DaXitSplitService.COAL_CODE, now.minusMonths(AUTO_MONTHS - 1).atDay(1), now.atEndOfMonth());
+        for (Object[] r : rows == null ? List.<Object[]>of() : rows) {
+            if (r[0] == null || r[1] == null) continue;
+            String type = typeForArea(com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.areaGroup(
+                    r[2] == null ? null : r[2].toString(), r[3] == null ? null : r[3].toString()));
+            keys.add(YearMonth.of(((Number) r[0]).intValue(), ((Number) r[1]).intValue()) + "|" + type);
+        }
+        int created = 0;
+        for (String key : keys) {
+            YearMonth ym = YearMonth.parse(key.substring(0, 7));
+            String type = key.substring(8);
+            LocalDate start = ym.atDay(1);
+            if (!repository.findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(type, start, start).isEmpty()) continue;
+            CoalCoefficient e = new CoalCoefficient();
+            e.setEffectiveFrom(start);
+            e.setEffectiveTo(start);
+            e.setType(type);
+            e.setThanTkeTruDa(afterRockTon(e, null, null, null));
+            repository.save(e);
+            created++;
+        }
+        return created;
+    }
+
+    /** Từ 2026-12-24 mỗi dòng là MỘT tháng (chủ dự án: "theo từng tháng nhé"). */
+    static Period singleMonth(Period p) {
+        if (!p.from().equals(p.to())) {
+            throw new BadRequestException("Mỗi dòng là một tháng — nhập Thời gian dạng " + format(p.from()) + " - " + format(p.from()));
+        }
+        return p;
     }
 
     /**
@@ -161,8 +207,9 @@ public class CoalCoefficientService {
         return String.format(Locale.ROOT, "%02d/%d", ym.getMonthValue(), ym.getYear());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional // tự tạo dòng theo tháng trước khi liệt kê
     public PageResponse<CoalCoefficientResponse> getAll(String keyword, Pageable pageable) {
+        ensureMonthlyRows();
         String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         // Bảng nhỏ (mỗi dòng một khoảng tháng) → lọc/sắp xếp trong bộ nhớ, tránh phụ thuộc hàm định dạng ngày của DB.
         List<CoalCoefficientResponse> all = repository.findAll().stream()
@@ -185,7 +232,7 @@ public class CoalCoefficientService {
 
     @Transactional
     public CoalCoefficientResponse create(CoalCoefficientRequest request) {
-        ensureNoOverlap(parsePeriod(request.getPeriod()), normType(request.getType()), null);
+        ensureNoOverlap(singleMonth(parsePeriod(request.getPeriod())), normType(request.getType()), null);
         CoalCoefficient entity = new CoalCoefficient();
         apply(entity, request);
         return toResponse(repository.save(entity));
@@ -211,7 +258,7 @@ public class CoalCoefficientService {
     @Transactional
     public CoalCoefficientResponse update(Long id, CoalCoefficientRequest request) {
         CoalCoefficient entity = find(id);
-        ensureNoOverlap(parsePeriod(request.getPeriod()), normType(request.getType()), id);
+        ensureNoOverlap(singleMonth(parsePeriod(request.getPeriod())), normType(request.getType()), id);
         apply(entity, request);
         return toResponse(repository.save(entity));
     }
@@ -242,9 +289,9 @@ public class CoalCoefficientService {
         entity.setEffectiveFrom(p.from().atDay(1));
         entity.setEffectiveTo(p.to().atDay(1));
         entity.setType(normType(request.getType()));
-        // "Khối lượng than sau khi trừ đá" phần mềm tự lấy (2026-12-24) — cột lưu ảnh chụp lúc lưu (NOT NULL), không dùng khi tính
+        // "Khối lượng than sau khi trừ đá" phần mềm tự lấy (2026-12-24) — cột chỉ lưu ảnh chụp lúc lưu, không dùng khi tính
         BigDecimal afterRock = afterRockTon(entity, null, null, null);
-        entity.setThanTkeTruDa(afterRock == null ? BigDecimal.ZERO : afterRock);
+        entity.setThanTkeTruDa(afterRock);
         entity.setKcs(request.getKcs());
         entity.setNote(request.getNote());
     }

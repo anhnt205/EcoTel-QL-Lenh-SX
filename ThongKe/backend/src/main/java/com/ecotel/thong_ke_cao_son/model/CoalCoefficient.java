@@ -52,13 +52,12 @@ public class CoalCoefficient {
     private String type = "1";
 
     /** Khối lượng than sau khi trừ đá (ô "than tke tru da") — 2026-12-24 phần mềm tự lấy từ kết quả sản lượng; cột chỉ lưu ảnh chụp lúc lưu. */
-    @NotNull(message = "Khối lượng than sau khi trừ đá là bắt buộc")
-    @Column(name = "than_tke_tru_da", nullable = false, precision = 19, scale = 6)
+    @Column(name = "than_tke_tru_da", precision = 19, scale = 6)
     private BigDecimal thanTkeTruDa;
 
     /** Khối lượng than nhập kho thực tế (ô "than kcs") — tự nhập. */
-    @NotNull(message = "Khối lượng than nhập kho thực tế là bắt buộc")
-    @Column(name = "kcs", nullable = false, precision = 19, scale = 6)
+    // trống = dòng phần mềm tự tạo theo tháng, user chưa nhập → tháng đó chưa có hệ số (2026-12-24)
+    @Column(name = "kcs", precision = 19, scale = 6)
     private BigDecimal kcs;
 
     @Column(name = "note", columnDefinition = "TEXT")
