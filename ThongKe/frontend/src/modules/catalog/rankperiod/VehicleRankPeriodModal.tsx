@@ -23,7 +23,7 @@ import { shiftForCopy, splitByDay, type VehicleRankBatch } from "./types";
 /**
  * Thêm / Sửa / Sao chép một lượt HẠNG XE THEO THỜI GIAN (2026-12-24, chủ dự án: "Sẽ có Thời gian chung - Thời gian riêng Số xe- Hạng xe
  * (logic giống màn Tỷ trọng ấy)"): trên cùng chọn Thời gian chung (Từ ngày – Đến ngày); mỗi dòng một xe + Hạng xe/máy + Thời gian riêng
- * (mặc định = Thời gian chung, phải nằm trong Thời gian chung); một xe tách được nhiều khoảng (nút Tách). Cùng một xe không chồng ngày —
+ * (mặc định = Thời gian chung, phải nằm trong Thời gian chung); một xe tách được nhiều khoảng (nút + cạnh Thời gian riêng) — các khoảng tách ra chung một Số xe, một STT. Cùng một xe không chồng ngày —
  * kể cả với lượt khác (máy chủ kiểm). Lưu cả lượt trong MỘT lần gọi (POST /vehicle-rank-periods/batch).
  */
 
@@ -31,6 +31,9 @@ type Mode = "create" | "edit" | "copy";
 
 interface Line {
   key: number;
+  /** NHÓM một xe: các khoảng tách ra từ một dòng dùng chung Số xe, một STT, ô Số xe gộp dọc (như mã hàng ở màn Tỷ trọng — 2026-12-24, chủ dự án:
+   *  "tách ra thì vẫn chung 1 số xe thôi") */
+  grp: number;
   id?: number;
   /** "Số xe" đang nhập/chọn — ô hiện số xe, id chỉ tra ra lúc kiểm/lưu */
   vehicle: string;
@@ -43,9 +46,9 @@ interface Line {
 
 const PATH = "/vehicle-rank-periods";
 const LAYOUT_COLS: LayoutColumn[] = [
+  { key: "time", label: "Thời gian riêng *" }, // đầu bảng như màn Tỷ trọng (2026-12-24, chủ dự án gửi ảnh mẫu: "làm như này này")
   { key: "vehicle", label: "Số xe *" },
   { key: "rank", label: "Hạng xe/máy *" },
-  { key: "time", label: "Thời gian riêng *" },
   { key: "note", label: "Ghi chú" },
 ];
 const LAYOUT_FLOOR: Record<string, number> = { vehicle: 180, rank: 160, time: 330, note: 220 };
@@ -134,7 +137,7 @@ export function VehicleRankPeriodModal({
     } else jumpToRowEl(tableWrapRef.current, id);
   };
 
-  const blank = (f: string, t: string): Line => ({ key: nextKey(), vehicle: "", rank: "", from: f, to: t, note: "" });
+  const blank = (f: string, t: string): Line => ({ key: nextKey(), grp: nextKey(), vehicle: "", rank: "", from: f, to: t, note: "" });
 
   // nạp dữ liệu mỗi lần mở
   useEffect(() => {
@@ -149,11 +152,17 @@ export function VehicleRankPeriodModal({
     const shift = mode === "copy" ? shiftForCopy(batch.groupFrom, batch.groupTo) : (d: string) => d;
     setGroupFrom(shift(batch.groupFrom));
     setGroupTo(shift(batch.groupTo));
+    // mỗi xe một nhóm (theo thứ tự xe xuất hiện), trong nhóm xếp theo Từ ngày
+    const grpOf = new Map<number, number>();
+    const sorted = [...batch.records].sort((a, b) => a.id - b.id);
+    for (const r of sorted) if (!grpOf.has(r.deviceId)) grpOf.set(r.deviceId, grpOf.size);
+    sorted.sort((a, b) => grpOf.get(a.deviceId)! - grpOf.get(b.deviceId)! || a.effectiveFrom.localeCompare(b.effectiveFrom));
+    const grpKey = new Map<number, number>();
     setLines(
-      [...batch.records]
-        .sort((a, b) => a.id - b.id)
+      sorted
         .map((r) => ({
           key: nextKey(),
+          grp: grpKey.get(r.deviceId) ?? (grpKey.set(r.deviceId, nextKey()), grpKey.get(r.deviceId)!),
           id: mode === "edit" ? r.id : undefined,
           vehicle: r.vehicleNumber ?? "",
           rank: r.vehicleRankCode ?? "",
@@ -175,7 +184,7 @@ export function VehicleRankPeriodModal({
     (d) => {
       setGroupFrom(d.groupFrom);
       setGroupTo(d.groupTo);
-      setLines(d.lines);
+      setLines(d.lines.map((l) => ({ ...l, grp: l.grp ?? l.key })));
     },
   );
 
@@ -184,7 +193,9 @@ export function VehicleRankPeriodModal({
 
   /** Kiểm mọi dòng (bỏ dòng trống hẳn); số dòng = STT đang thấy. Ô trống bắt buộc chỉ báo khi bấm Xác nhận. */
   const computeErrors = (): RowErrors[] => {
-    const filled = lines.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => !isBlankLine(l));
+    const gno = new Map<number, number>();
+    for (const l of lines) if (!gno.has(l.grp)) gno.set(l.grp, gno.size + 1);
+    const filled = lines.map((l) => ({ l, n: gno.get(l.grp)! })).filter(({ l }) => !isBlankLine(l));
     const probs = new Map<number, RowProblem[]>(filled.map(({ l }) => [l.key, []]));
     for (const { l } of filled) {
       const ps = probs.get(l.key)!;
@@ -226,6 +237,11 @@ export function VehicleRankPeriodModal({
         ? "Sao chép hạng xe sang thời gian khác"
         : "Thêm hạng xe theo thời gian";
   const set = (key: number, patch: Partial<Line>) => setLines((p) => p.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  /** Số xe đổi cho CẢ NHÓM (các khoảng tách ra chung một xe). */
+  const setVehicle = (grp: number, vehicle: string) => setLines((p) => p.map((l) => (l.grp === grp ? { ...l, vehicle } : l)));
+  /** STT theo nhóm xe: grp → số thứ tự (1, 2, …). */
+  const grpNo = new Map<number, number>();
+  for (const l of lines) if (!grpNo.has(l.grp)) grpNo.set(l.grp, grpNo.size + 1);
   /** Đổi Thời gian chung: dòng nào đang bám đầu/cuối chung cũ thì đi theo đầu/cuối mới. */
   const changeGroup = (f: string, t: string) => {
     setLines((p) => p.map((l) => ({ ...l, from: l.from === groupFrom ? f : l.from, to: l.to === groupTo ? t : l.to })));
@@ -246,7 +262,10 @@ export function VehicleRankPeriodModal({
     setLines((p) => {
       const i = p.findIndex((l) => l.key === key);
       if (i < 0) return p;
-      return [...p.slice(0, i + 1), { ...p[i], key: nextKey(), id: undefined }, ...p.slice(i + 1)];
+      // nhân bản = một xe MỚI (nhóm mới), đặt sau cả nhóm của dòng gốc
+      let end = i;
+      while (end + 1 < p.length && p[end + 1].grp === p[i].grp) end++;
+      return [...p.slice(0, end + 1), { ...p[i], key: nextKey(), grp: nextKey(), id: undefined }, ...p.slice(end + 1)];
     });
   const copyRowTo = (key: number, spec: string) => {
     const at = lines.findIndex((l) => l.key === key);
@@ -256,7 +275,14 @@ export function VehicleRankPeriodModal({
     const want = new Set(parsed.targets.filter((n) => n <= lines.length));
     if (want.size === 0) return void toast.error(`Bảng chỉ có ${lines.length} dòng.`);
     const s = lines[at];
-    setLines((p) => p.map((l, i) => (want.has(i + 1) ? { ...l, vehicle: s.vehicle, rank: s.rank, from: s.from, to: s.to, note: s.note } : l)));
+    const grps = new Set(lines.filter((_l, i) => want.has(i + 1)).map((l) => l.grp));
+    // Số xe chép cho cả nhóm của dòng đích (chung một xe); các ô khác chỉ dòng đích
+    setLines((p) =>
+      p.map((l, i) => {
+        const withVeh = grps.has(l.grp) ? { ...l, vehicle: s.vehicle } : l;
+        return want.has(i + 1) ? { ...withVeh, rank: s.rank, from: s.from, to: s.to, note: s.note } : withVeh;
+      }),
+    );
     toast.success(`Đã chép dòng ${at + 1} sang ${want.size} dòng.`);
   };
   const remove = (key: number) => setLines((p) => (p.length <= 1 ? [blank(groupFrom, groupTo)] : p.filter((l) => l.key !== key)));
@@ -339,7 +365,7 @@ export function VehicleRankPeriodModal({
           <div>
             <h2>{title}</h2>
             <p>
-              Chọn Thời gian chung; mỗi dòng một xe với Hạng xe/máy và Thời gian riêng (mặc định bằng Thời gian chung, phải nằm trong Thời gian chung). Bấm Tách để chia một
+              Chọn Thời gian chung; mỗi dòng một xe với Hạng xe/máy và Thời gian riêng (mặc định bằng Thời gian chung, phải nằm trong Thời gian chung). Bấm + cạnh Thời gian riêng để chia một
               xe thành nhiều khoảng.
             </p>
           </div>
@@ -383,10 +409,9 @@ export function VehicleRankPeriodModal({
           )}
 
           <div ref={tableWrapRef} className="modal-table-scroll entry-clean-wrap">
-            <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 84 + 110 + layout.totalWidth, minWidth: 0 }}>
+            <table className={`entry-table entry-clean ${layout.tableClass}`} style={{ tableLayout: "fixed", width: 84 + layout.totalWidth, minWidth: 0 }}>
               <colgroup>
                 <col style={{ width: 84 }} />
-                <col style={{ width: 110 }} />
                 {LAYOUT_COLS.map((c) => (
                   <col key={c.key} style={{ width: layout.widthOf(c.key) }} />
                 ))}
@@ -394,7 +419,6 @@ export function VehicleRankPeriodModal({
               <thead>
                 <tr>
                   <th style={{ textAlign: "center" }}>STT</th>
-                  <th />
                   {LAYOUT_COLS.map((c) => (
                     <th key={c.key} style={c.key === "time" ? { textAlign: "center" } : undefined}>
                       <ThHead label={c.label} center={c.key === "time"}>
@@ -410,32 +434,42 @@ export function VehicleRankPeriodModal({
                 {lines.map((l, i) => {
                   const id = String(l.key);
                   if (rowFilter.isHidden(l, i)) return null;
+                  // dòng đầu nhóm (trong các dòng đang hiện) mang STT + ô Số xe gộp dọc qua các khoảng cùng xe
+                  let prev = i - 1;
+                  while (prev >= 0 && rowFilter.isHidden(lines[prev], prev)) prev--;
+                  const lead = prev < 0 || lines[prev].grp !== l.grp;
+                  let span = 1;
+                  for (let j = i + 1; j < lines.length && lines[j].grp === l.grp; j++) if (!rowFilter.isHidden(lines[j], j)) span++;
                   return (
                     <tr key={l.key} data-row-id={id}>
                       <td {...sttTd(id)}>
                         <span className="inline-flex items-center justify-center gap-1">
-                          {i + 1}
+                          {lead ? grpNo.get(l.grp) : ""}
                           <RowCopyMenu rowNo={i + 1} onDuplicate={() => duplicate(l.key)} onCopyTo={(spec) => copyRowTo(l.key, spec)} />
                         </span>
                       </td>
-                      <td>
-                        <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
-                          <button className="btn" type="button" title="Tách thành 2 khoảng thời gian" onClick={() => split(l)}>
-                            Tách
-                          </button>
-                          <button className="btn" type="button" title="Xoá dòng" aria-label="Xoá dòng" onClick={() => remove(l.key)}>
-                            <DIcon name="trash" />
-                          </button>
+                      <td {...errTd(id, "time")}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                            <DayRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
+                          </div>
+                          <span className="time-actions">
+                            <button type="button" className="icon-mini" onClick={() => split(l)} title="Tách thời gian này thành hai khoảng" aria-label="Tách thời gian này thành hai khoảng">
+                              <DIcon name="plus" />
+                            </button>
+                            <button type="button" className="icon-mini x" onClick={() => remove(l.key)} title="Xoá dòng này" aria-label="Xoá dòng này">
+                              <DIcon name="x" />
+                            </button>
+                          </span>
                         </div>
                       </td>
-                      <td {...errTd(id, "vehicle")}>
-                        <ComboboxInput options={vehicleOpts} value={l.vehicle} onChange={(v) => set(l.key, { vehicle: v })} placeholder="Chọn số xe" wideList />
-                      </td>
+                      {lead && (
+                        <td {...errTd(id, "vehicle")} rowSpan={span} style={{ ...errTd(id, "vehicle").style, verticalAlign: "middle" }}>
+                          <ComboboxInput options={vehicleOpts} value={l.vehicle} onChange={(v) => setVehicle(l.grp, v)} placeholder="Chọn số xe" wideList />
+                        </td>
+                      )}
                       <td {...errTd(id, "rank")}>
                         <ComboboxInput options={rankOpts} value={l.rank} onChange={(v) => set(l.key, { rank: v })} placeholder="Chọn hạng xe" wideList />
-                      </td>
-                      <td {...errTd(id, "time")}>
-                        <DayRangePicker from={l.from} to={l.to} onChange={(from, to) => set(l.key, { from, to })} />
                       </td>
                       <td {...errTd(id, "note")}>
                         <input className="field" value={l.note} onChange={(e) => set(l.key, { note: e.target.value })} placeholder="Ghi chú..." />

@@ -22,7 +22,7 @@ import java.util.List;
  * CHÉP MỘT LẦN Hạng xe đang lưu trên màn Xe sang danh mục Hạng xe theo thời gian cho cả năm 2026 (chủ dự án 2026-12-24: "tạm thời bạn copy
  * hạng xe đã nhập ấy để thời gian năm 2026 nhé, user sẽ chỉnh chi tiết với những xe cần sửa sau"): mỗi xe có hạng → một dòng Thời gian
  * chung = Thời gian riêng = 01/01/2026 – 31/12/2026. Xe đã có dòng chạm năm 2026 thì bỏ qua. Đánh dấu đã chạy trong {@code system_settings}
- * nên user xoá/sửa các dòng này thì lần khởi động sau KHÔNG chép lại. Hạng chép sang đúng bằng hạng trên xe → kết quả sản lượng/nhiên
+ * nên user xoá/sửa các dòng này thì lần khởi động sau KHÔNG chép lại. Không ghi chú (2026-12-24, chủ dự án: "bỏ hết ghi chú đi cho tôi"). Hạng chép sang đúng bằng hạng trên xe → kết quả sản lượng/nhiên
  * liệu không đổi, không cần tính lại. Lỗi không làm hỏng khởi động.
  */
 @Component
@@ -33,7 +33,6 @@ public class VehicleRankPeriodSeed {
     static final String DONE_KEY = "seed.vehicle-rank-periods.2026";
     static final LocalDate FROM = LocalDate.of(2026, 1, 1);
     static final LocalDate TO = LocalDate.of(2026, 12, 31);
-    static final String NOTE = "Chép từ Hạng xe trên màn Xe";
 
     private final SystemSettingRepository settings;
     private final DeviceRepository deviceRepository;
@@ -65,7 +64,6 @@ public class VehicleRankPeriodSeed {
             p.setVehicleRank(d.getVehicleRank());
             p.setEffectiveFrom(FROM);
             p.setEffectiveTo(TO);
-            p.setNote(NOTE);
             repository.save(p);
             n++;
         }

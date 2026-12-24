@@ -211,6 +211,22 @@ class SangTuyenReconciliationServiceTest {
         assertEquals(List.of("Chỉ có Vận tải", "Lệch", "Chỉ có Sàng tuyển"), status);
     }
 
+    /** Ca thật xe 94 ngày 19/12/2026 ca 1 (chủ dự án: "m còn so lệch đây này"): bị ghép chéo 2 → Bãi 47, 1 → Sang2. Phải ghép thẳng, cả hai Khớp. */
+    @Test
+    void realCaseVehicle94_pairsStraight() {
+        List<Row> rows = run(
+                List.of(vt(1, "94", "Nomin.", 2, "11.ĐCS", "Khe Chàm.", "P26."), vt(2, "94", "Nomin.", 4, "11.ĐCS", "Băng tải.", "P26."),
+                        vt(3, "94", "NKSXLĐ", 2, "11.ĐCS", "Sang2(Than).CS", "P26."), vt(4, "94", "NKSXLĐ", 1, "11.ĐCS", "Bãi 47 Sàng 3 - KS3 (Than).CS", "P26."),
+                        vt(5, "94", "DaXit.NK", 0, "11.ĐCS", "Sang2(Than).CS", "P26."), vt(6, "94", "DaXit.NK", 0, "11.ĐCS", "Bãi 47 Sàng 3 - KS3 (Than).CS", "P26.")),
+                List.of(st(10, "94", "NKSXLĐ", 1, "", "Bãi 47 Sàng 3 - KS3 (Than).CS", "P26.", "Nhập Than SX & SPNT"),
+                        st(11, "94", "NKSXLĐ", 2, "", "Sang2(Than).CS", "P26.", "Nhập Than SX & SPNT")));
+        for (Row r : rows) {
+            if (r.cells().get("stTrips").isEmpty()) continue;
+            assertEquals("Khớp", r.cells().get("status"), r.cells().toString());
+            assertEquals(r.cells().get("vtTo"), r.cells().get("stTo"));
+        }
+    }
+
     @Test
     void tripsDifferenceIsFlagged_andNumbersAreNormalised() {
         List<Row> rows = run(List.of(vt(1, "512", "ĐĐLT.VIA", 3, "", "Bãi +10", "")), List.of(st(10, "512", "ĐĐLT.VIA", 2, "", "Bãi +10", "", "Nhập Than SX & SPNT")));
