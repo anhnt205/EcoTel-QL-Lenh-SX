@@ -56,20 +56,27 @@ class _TaskDetailPage extends State<TaskDetailPage> {
       'cached_order',
     );
     if (cachedOrderString != null) {
-      final Map<String, dynamic> jsonMap = jsonDecode(
-        cachedOrderString,
-      );
-      final cachedOrder = OrderModel.fromJson(jsonMap);
-      final provider = Provider.of<ReportDraftProvider>(
-        context,
-        listen: false,
-      );
-      provider.setOrder(cachedOrder);
+      try {
+        final Map<String, dynamic> jsonMap = jsonDecode(
+          cachedOrderString,
+        );
+        final cachedOrder = OrderModel.fromJson(jsonMap);
+        if (!mounted) return;
+        final provider = Provider.of<ReportDraftProvider>(
+          context,
+          listen: false,
+        );
+        provider.setOrder(cachedOrder);
 
-      setState(() {
-        data = cachedOrder;
-        _isLoading = false;
-      });
+        setState(() {
+          data = cachedOrder;
+          _isLoading = false;
+        });
+      } catch (e) {
+        // Bản nhớ tạm hỏng/cũ không đọc được: bỏ đi để vẫn tải lệnh từ máy chủ (trước đây lỗi ở đây làm màn hình không tải tiếp)
+        debugPrint('❌ Bỏ cached_order không đọc được: $e');
+        await prefs.remove('cached_order');
+      }
     }
   }
 
@@ -79,6 +86,7 @@ class _TaskDetailPage extends State<TaskDetailPage> {
       'cached_order',
       jsonEncode(order.toJson()),
     );
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -156,6 +164,7 @@ class _TaskDetailPage extends State<TaskDetailPage> {
         await prefs.remove('cached_order');
         print('🧹 Đã xóa cached_order');
       }
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -189,6 +198,7 @@ class _TaskDetailPage extends State<TaskDetailPage> {
     if (await canLaunchUrl(phoneUri)) {
       await launchUrl(phoneUri); // gọi tới sdt
     } else {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Không thể gọi '),

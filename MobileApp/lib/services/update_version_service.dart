@@ -13,6 +13,7 @@ class UpdateVersionService {
       );
 
       final status = await newVersion.getVersionStatus();
+      if (!context.mounted) return;
       if (status != null && status.canUpdate) {
         newVersion.showUpdateDialog(
           context: context,
