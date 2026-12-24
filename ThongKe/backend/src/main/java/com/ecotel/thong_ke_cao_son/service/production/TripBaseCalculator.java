@@ -152,8 +152,7 @@ public class TripBaseCalculator {
     }
 
     /**
-     * Trừ vơi TỰ ĐỘNG của dòng DaXit.NK (2026-12-23, chủ dự án: "Phần trừ vơi của daxit.nk tự động lấy số đá thải m3"; 2026-12-24: "Trừ vơi = - m3
-     * đá thải" → ghi số ÂM) = − tổng Đá thải (m3) của các
+     * Trừ vơi TỰ ĐỘNG của dòng DaXit.NK (2026-12-23, chủ dự án: "Phần trừ vơi của daxit.nk tự động lấy số đá thải m3") = tổng Đá thải (m3) của các
      * chuyến NKSXLĐ cùng phiếu, cùng chữ ký (xem {@code DaXitSplitService}), mỗi chuyến: Đá thải (tấn) = Hệ số trừ đá × Tổng KLVC TKE ban đầu chưa
      * trừ đá, Đá thải (m3) = Đá thải (tấn) ÷ Hệ số đá thải của khu vực xúc; làm tròn 3 số lẻ như ô nhập.
      *
@@ -181,8 +180,7 @@ public class TripBaseCalculator {
             sum = sum.add(m3);
             any = true;
         }
-        // Trừ vơi = − m3 đá thải (2026-12-24, chủ dự án: "Trừ vơi = - m3 đá thải") — số ÂM; công thức dòng đá vẫn lấy |Trừ vơi| (rockSignedDeduction)
-        return any ? sum.setScale(3, RoundingMode.HALF_UP).negate() : null;
+        return any ? sum.setScale(3, RoundingMode.HALF_UP) : null;
     }
 
     /** Đá thải (m3) của chuyến theo công thức (không qua dòng DaXit.NK): Đá thải (tấn) ÷ Hệ số đá thải; null nếu chưa khai Hệ số đá thải. */
