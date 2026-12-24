@@ -1,4 +1,4 @@
-import { compileFormula, isErr, type Value } from "./sheetFormula";
+import { compileFormula, isErr, localFormula, type Value } from "./sheetFormula";
 
 export interface CellStyle {
   b?: 1; i?: 1; u?: 1; sz?: number; fc?: string; bg?: string;
@@ -181,7 +181,7 @@ export function evaluator(p: Prepared, o: Overrides, year: number, month: number
     else if (raw.kind === "text") v = raw.text;
     else if (raw.kind === "formula") {
       busy.add(i);
-      v = compileFormula(raw.text)(get);
+      v = compileFormula(raw.user ? localFormula(raw.text) : raw.text)(get); // công thức người gõ: số kiểu Việt Nam (2026-12-24)
       busy.delete(i);
       if (v === null) v = 0;
     }

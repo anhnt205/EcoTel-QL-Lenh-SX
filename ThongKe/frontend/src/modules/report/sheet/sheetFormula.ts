@@ -216,6 +216,20 @@ function parse(src: string): Node {
   return root;
 }
 
+/**
+ * Công thức NGƯỜI DÙNG GÕ vào ô (2026-12-24, chủ dự án gõ "=78701,406 - 0,2" mà Enter không ra số): đổi cách viết số kiểu Việt Nam sang cú pháp
+ * công thức (dấu chấm thập phân, dấu phẩy ngăn đối số) trước khi tính — công thức sẵn trong mẫu Excel thì không qua đây.
+ * - Có dấu ";" (Excel tiếng Việt ngăn đối số bằng ";"): mọi "," là dấu thập phân, ";" là dấu ngăn đối số.
+ * - Không có ";": "số,số" (số đứng riêng, không phải ô như A1) là số thập phân; "," còn lại vẫn là dấu ngăn đối số (vd SUM(E11,E17)).
+ * - Số có cả dấu chấm và dấu phẩy ("78.701,406") thì dấu chấm là phân cách hàng nghìn.
+ */
+export function localFormula(text: string): string {
+  const thousands = (s: string) => s.replace(/(^|[^A-Za-z0-9$.,])(\d{1,3}(?:\.\d{3})+),(\d+)/g, (_m, pre: string, int: string, dec: string) => `${pre}${int.replace(/\./g, "")},${dec}`);
+  const t = thousands(text);
+  if (t.includes(";")) return t.replace(/,/g, ".").replace(/;/g, ",");
+  return t.replace(/(^|[^A-Za-z0-9$.,])(\d+),(\d+)/g, (_m, pre: string, int: string, dec: string) => `${pre}${int}.${dec}`);
+}
+
 const cache = new Map<string, Node>();
 /** Biên dịch (có nhớ) một công thức, không kèm dấu "=". Cú pháp sai → ô báo #NAME?. */
 export function compileFormula(text: string): Node {
