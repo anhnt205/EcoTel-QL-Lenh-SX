@@ -26,7 +26,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Danh mục Hệ số Than (Hệ số Than TKE trừ đá, Hệ số KCS — theo khoảng tháng) — xem {@link CoalCoefficient}.
+ * Danh mục HỆ SỐ THAN NHẬP KHO (2026-12-24, chủ dự án: "Hệ số than nhập kho chính là Hệ số kcs/ than tke trừ đá đã làm, thay tên sửa đi thôi";
+ * "tke trừ đá = Khối lượng than sau khi trừ đá, than kcs = Khối lượng than nhập kho thực tế") — xem {@link CoalCoefficient}. Theo khoảng tháng,
+ * theo loại khu vực xúc. Khối lượng than nhập kho thực tế (cột kcs) TỰ NHẬP; Khối lượng than sau khi trừ đá (cột than_tke_tru_da) phần mềm TỰ LẤY
+ * = Tổng KLVC (tấn) NKSXLĐ chưa nhân hệ số trong khoảng thời gian của dòng. Tấn than sản xuất nhân Nhập kho ÷ Sau trừ đá.
  */
 @Service
 @RequiredArgsConstructor
@@ -42,8 +45,8 @@ public class CoalCoefficientService {
 
     /**
      * Hệ số nhân vào Tổng KLVC (tấn) của chuyến than sản xuất trong tháng {@code month}:
-     * <b>Hệ số KCS ÷ Hệ số Than TKE trừ đá</b> (ô {@code $AM$3} của bảng tính) của dòng có
-     * khoảng thời gian chứa tháng đó.
+     * <b>Khối lượng than nhập kho thực tế ÷ Khối lượng than sau khi trừ đá</b> (ô {@code $AM$3} của bảng tính: than kcs ÷ than tke trừ đá) của
+     * dòng có khoảng thời gian chứa tháng đó; chưa có khối lượng sau trừ đá thì = 1.
      *
      * <p>Mỗi LOẠI (1 = khu vực xúc CS, 2 = khu vực xúc KC) có dòng riêng.
      *
@@ -67,11 +70,58 @@ public class CoalCoefficientService {
 
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class) // tra cứu lúc tính sản lượng: thiếu dữ liệu không được huỷ cả lượt tính (QĐ-34, như MatrixCatalogService.getGridAt)
     public BigDecimal tonMultiplier(YearMonth month, String type) {
+        return rowFor(month, type).map(c -> ratioOrOne(c.getKcs(), afterRockTon(c, null, null, null))).orElse(BigDecimal.ONE);
+    }
+
+    /**
+     * Như {@link #tonMultiplier(YearMonth, String)} cho LƯỢT TÍNH sản lượng: phần [scopeFrom, scopeTo] của mẫu số lấy {@code scopeAfterRock} (cộng từ
+     * chính các chuyến đang tính, vì kết quả cũ bị xoá trước khi ghi lại), phần còn lại của khoảng thời gian dòng danh mục đọc bảng kết quả.
+     */
+    @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)
+    public java.util.Optional<BigDecimal> multiplierFor(YearMonth month, String type, LocalDate scopeFrom, LocalDate scopeTo, BigDecimal scopeAfterRock) {
+        return rowFor(month, type).map(c -> ratioOrOne(c.getKcs(), afterRockTon(c, scopeFrom, scopeTo, scopeAfterRock)));
+    }
+
+    /** Dòng danh mục loại {@code type} có khoảng thời gian chứa tháng {@code month}. */
+    public java.util.Optional<CoalCoefficient> rowFor(YearMonth month, String type) {
         LocalDate start = month.atDay(1);
-        return repository
-                .findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(normType(type), start, start)
-                .map(c -> divide(c.getKcs(), c.getThanTkeTruDa(), month))
-                .orElse(BigDecimal.ONE);
+        return repository.findFirstByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqualOrderByEffectiveFromDesc(normType(type), start, start);
+    }
+
+    /**
+     * Khối lượng than sau khi trừ đá của dòng {@code c} (2026-12-24, chủ dự án: "tke trừ đá = Khối lượng than sau khi trừ đá") = Tổng KLVC (tấn)
+     * NKSXLĐ chưa nhân Hệ số than nhập kho, các chuyến cùng LOẠI (nhóm khu vực xúc), trong khoảng thời gian của dòng; null nếu chưa có kết quả nào.
+     * {@code scopeFrom..scopeTo} (có thể null) thay phần đó bằng {@code scopeAfterRock}.
+     */
+    BigDecimal afterRockTon(CoalCoefficient c, LocalDate scopeFrom, LocalDate scopeTo, BigDecimal scopeAfterRock) {
+        LocalDate from = c.getEffectiveFrom();
+        LocalDate to = YearMonth.from(c.getEffectiveTo()).atEndOfMonth();
+        if (scopeFrom == null || scopeTo == null || scopeTo.isBefore(from) || scopeFrom.isAfter(to)) return sumAfterRock(c.getType(), from, to);
+        BigDecimal sum = scopeAfterRock;
+        if (scopeFrom.isAfter(from)) sum = add(sum, sumAfterRock(c.getType(), from, scopeFrom.minusDays(1)));
+        if (scopeTo.isBefore(to)) sum = add(sum, sumAfterRock(c.getType(), scopeTo.plusDays(1), to));
+        return sum;
+    }
+
+    private BigDecimal sumAfterRock(String type, LocalDate from, LocalDate to) {
+        BigDecimal sum = null;
+        List<Object[]> rows = repository.sumAfterRockTon(DaXitSplitService.COAL_CODE, from, to);
+        for (Object[] r : rows == null ? List.<Object[]>of() : rows) {
+            if (r[2] == null || !normType(type).equals(typeForArea(com.ecotel.thong_ke_cao_son.service.production.ProductionKeys.areaGroup(
+                    r[0] == null ? null : r[0].toString(), r[1] == null ? null : r[1].toString())))) continue;
+            sum = add(sum, new BigDecimal(r[2].toString()));
+        }
+        return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal add(BigDecimal a, BigDecimal b) {
+        return a == null ? b : b == null ? a : a.add(b);
+    }
+
+    /** Nhập kho ÷ Sau trừ đá, 10 số lẻ; chưa có khối lượng sau trừ đá (hoặc bằng 0) thì giữ nguyên số tấn (= 1). */
+    static BigDecimal ratioOrOne(BigDecimal warehouse, BigDecimal afterRock) {
+        if (warehouse == null || afterRock == null || afterRock.signum() <= 0) return BigDecimal.ONE;
+        return warehouse.divide(afterRock, 10, RoundingMode.HALF_UP);
     }
 
     /** Loại hợp lệ: "1" / "2"; trống → 1; khác → lỗi nghiệp vụ. */
@@ -82,15 +132,6 @@ public class CoalCoefficientService {
             throw new BadRequestException("Loại hệ số phải là 1 (khu vực xúc CS) hoặc 2 (khu vực xúc KC)");
         }
         return t;
-    }
-
-    /** KCS ÷ TKE trừ đá, 10 chữ số thập phân. */
-    static BigDecimal divide(BigDecimal kcs, BigDecimal tke, YearMonth month) {
-        if (tke == null || tke.signum() == 0) {
-            throw new BadRequestException("\"Hệ số Than TKE trừ đá\" của tháng " + format(month)
-                    + " trong danh mục Hệ số Than bằng 0 — không chia được");
-        }
-        return kcs.divide(tke, 10, RoundingMode.HALF_UP);
     }
 
     /** "09/2026 - 12/2026" → khoảng tháng; sai dạng hoặc từ sau đến thì báo lỗi nghiệp vụ. */
@@ -201,20 +242,23 @@ public class CoalCoefficientService {
         entity.setEffectiveFrom(p.from().atDay(1));
         entity.setEffectiveTo(p.to().atDay(1));
         entity.setType(normType(request.getType()));
-        entity.setThanTkeTruDa(request.getThanTkeTruDa());
+        // "Khối lượng than sau khi trừ đá" phần mềm tự lấy (2026-12-24) — cột lưu ảnh chụp lúc lưu (NOT NULL), không dùng khi tính
+        BigDecimal afterRock = afterRockTon(entity, null, null, null);
+        entity.setThanTkeTruDa(afterRock == null ? BigDecimal.ZERO : afterRock);
         entity.setKcs(request.getKcs());
         entity.setNote(request.getNote());
     }
 
     private CoalCoefficientResponse toResponse(CoalCoefficient e) {
+        BigDecimal afterRock = afterRockTon(e, null, null, null); // tự lấy từ kết quả sản lượng (2026-12-24)
         return CoalCoefficientResponse.builder()
                 .id(e.getId())
                 .period(format(YearMonth.from(e.getEffectiveFrom())) + " - " + format(YearMonth.from(e.getEffectiveTo())))
                 .type(e.getType())
-                .thanTkeTruDa(e.getThanTkeTruDa())
+                .thanTkeTruDa(afterRock)
                 .kcs(e.getKcs())
-                .ratio(e.getKcs() == null || e.getThanTkeTruDa() == null || e.getThanTkeTruDa().signum() == 0 ? null
-                        : e.getKcs().divide(e.getThanTkeTruDa(), 6, RoundingMode.HALF_UP))
+                .ratio(e.getKcs() == null || afterRock == null || afterRock.signum() <= 0 ? null
+                        : e.getKcs().divide(afterRock, 6, RoundingMode.HALF_UP))
                 .note(e.getNote())
                 .createdAt(e.getCreatedAt())
                 .updatedAt(e.getUpdatedAt())

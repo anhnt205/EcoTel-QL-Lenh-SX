@@ -30,13 +30,13 @@ public interface RockDeductionCoefficientRepository extends JpaRepository<RockDe
 
     /**
      * Tổng hợp kết quả sản lượng của một chủng loại hàng trong khoảng ngày sản xuất, gộp theo (năm, tháng, nhóm khu vực khai báo, mã khu
-     * vực, có phải than_sx): [năm, tháng, area_group, area_code, than_sx, SUM(Tổng KLVC tấn), SUM(Đá thải tấn của dòng có Tổng KLVC)].
+     * vực, có phải than_sx): [năm, tháng, area_group, area_code, than_sx, SUM(Tổng KLVC tấn CHƯA nhân Hệ số than nhập kho — 2026-12-24), SUM(Đá thải tấn của dòng có Tổng KLVC)].
      * Một truy vấn gộp — không tải từng chuyến (PERFORMANCE_CONVENTIONS).
      */
     @Query(value = """
         SELECT CAST(EXTRACT(YEAR FROM pr.production_date) AS int), CAST(EXTRACT(MONTH FROM pr.production_date) AS int),
                ea.area_group, ea.code, (LOWER(COALESCE(pr.acceptance_product, '')) = 'than_sx'),
-               SUM(pr.total_ton), SUM(CASE WHEN pr.total_ton IS NOT NULL THEN COALESCE(pr.waste_rock_ton, 0) ELSE 0 END)
+               SUM(COALESCE(pr.total_ton_before_coal, pr.total_ton)), SUM(CASE WHEN pr.total_ton IS NOT NULL THEN COALESCE(pr.waste_rock_ton, 0) ELSE 0 END)
         FROM production_results pr
         JOIN transport_report_trips t ON t.id = pr.transport_trip_id
         JOIN cargo_types ct ON ct.id = t.cargo_type_id

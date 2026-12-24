@@ -219,6 +219,9 @@ public class ProductionCalculationService {
     /** Danh mục Hệ số trừ đá (2026-12-23) — tiêm qua trường để các test cũ dựng service không phải đổi; null = bỏ qua. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ecotel.thong_ke_cao_son.service.RockDeductionCoefficientService rockDeductionService;
+    /** Danh mục Hệ số than nhập kho (2026-12-24) — tiêm qua trường như trên; null = bỏ qua (tra danh mục như thường). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.ecotel.thong_ke_cao_son.service.CoalCoefficientService coalCoefficientService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.ecotel.thong_ke_cao_son.service.ReconciliationEventPublisher reconciliationEventPublisher;
 
@@ -252,6 +255,40 @@ public class ProductionCalculationService {
         Map<java.time.YearMonth, java.util.Optional<BigDecimal>> byMonth = new java.util.HashMap<>();
         byMonth.put(ym, rockDeductionService.coefficientFor(ym, scope.from(), scope.to(), sum));
         TripBaseCalculator.useRockCoefficients(byMonth);
+    }
+
+    /**
+     * Hệ số than nhập kho của tháng đang tính (2026-12-24, chủ dự án: "nhân than nhập kho thực tế/ than sau khi trừ đá"): mẫu số = Khối lượng than
+     * sau khi trừ đá = Tổng KLVC (tấn) NKSXLĐ CHƯA nhân hệ số — phần tháng này cộng từ chính các chuyến sẽ vào kết quả (tính một lượt với hệ số tạm
+     * = 1; Đá thải đã có Hệ số trừ đá chuẩn bị ở trên), phần tháng khác của khoảng thời gian dòng danh mục đọc bảng kết quả. Mỗi loại (CS / KC) riêng.
+     */
+    private void prepareCoalCoefficients(Scope scope, List<TransportReportTrip> included) {
+        if (coalCoefficientService == null) return;
+        java.time.YearMonth ym = java.time.YearMonth.from(scope.from());
+        List<String> types = new ArrayList<>();
+        for (String type : List.of(com.ecotel.thong_ke_cao_son.service.CoalCoefficientService.TYPE_CS, com.ecotel.thong_ke_cao_son.service.CoalCoefficientService.TYPE_KC)) {
+            if (coalCoefficientService.rowFor(ym, type).isPresent()) types.add(type);
+        }
+        if (types.isEmpty()) return;
+        Map<String, BigDecimal> one = new java.util.HashMap<>();
+        for (String type : types) one.put(ym + "|" + type, BigDecimal.ONE);
+        TripBaseCalculator.useCoalCoefficients(one);
+        Map<String, BigDecimal> sum = new java.util.HashMap<>();
+        for (TransportReportTrip t : included) {
+            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) continue;
+            try {
+                BigDecimal ton = baseCalculator.calculate(t).getTotalTonBeforeCoal();
+                if (ton != null) sum.merge(TripBaseCalculator.coalTypeOf(t), ton, BigDecimal::add);
+            } catch (RuntimeException e) {
+                // chuyến thiếu dữ liệu tự báo lỗi ở lượt tính chính
+            }
+        }
+        Map<String, BigDecimal> real = new java.util.HashMap<>();
+        for (String type : types) {
+            coalCoefficientService.multiplierFor(ym, type, scope.from(), scope.to(), sum.getOrDefault(type, BigDecimal.ZERO))
+                    .ifPresent(m -> real.put(ym + "|" + type, m));
+        }
+        TripBaseCalculator.useCoalCoefficients(real);
     }
 
     /**
@@ -343,6 +380,7 @@ public class ProductionCalculationService {
             }
         }
         prepareRockCoefficients(scope, included);
+        prepareCoalCoefficients(scope, included);
 
         List<TransportReportTrip> eligibleTrips = trips;
         int excludedTripCount = 0;
@@ -902,6 +940,7 @@ public class ProductionCalculationService {
         out.setTotalTonNoMoisture(r.getTotalTonNoMoisture());
         out.setTotalTkmNoMoisture(r.getTotalTkmNoMoisture());
         out.setTotalTonOriginalBeforeWaste(r.getTonOriginalBeforeWaste());
+        out.setTotalTonBeforeCoal(r.getTotalTonBeforeCoal()); // mẫu số Hệ số than nhập kho (2026-12-24)
         out.setWasteRockTon(r.getWasteRockTon());
         out.setWasteRockM3(r.getWasteRockM3());
         out.setCargoCode(r.getCargoCode());

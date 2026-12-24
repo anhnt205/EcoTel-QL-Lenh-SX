@@ -86,6 +86,9 @@ public class TripBaseResult {
     /** Đá thải (m3) = Đá thải (tấn) ÷ 2,625 (KC) / 2,617 (CS). */
     private final BigDecimal wasteRockM3;
 
+    /** Tổng KLVC (tấn) trước khi nhân Hệ số than nhập kho (2026-12-24); = totalTon khi không nhân hệ số. */
+    private final BigDecimal totalTonBeforeCoal;
+
     /** CK — Tổng KLVC TKE (tấn) ban đầu chưa trừ đá; null nếu chuyến chưa có Tỷ trọng (ban đầu) trong danh mục. */
     private final BigDecimal tonOriginalBeforeWaste;
 }

@@ -51,14 +51,6 @@ class RockDeductionCoefficientServiceTest {
     }
 
     @Test
-    @DisplayName("tổng tấn sau trừ đá = Σ Tổng KLVC (mẫu/tử của Hệ số than nhập kho)")
-    void coalTonAfterRockIsTotalTon() {
-        stubSums();
-
-        assertThat(new RockDeductionCoefficientService(repository).coalTonAfterRock(FROM, TO)).isEqualByComparingTo("1250");
-    }
-
-    @Test
     @DisplayName("không có kết quả sản lượng nào → tổng trống, hệ số trống (không chia cho 0)")
     void emptyGivesNull() {
         when(repository.sumTonByMonth(any(), any(), any())).thenReturn(List.of());

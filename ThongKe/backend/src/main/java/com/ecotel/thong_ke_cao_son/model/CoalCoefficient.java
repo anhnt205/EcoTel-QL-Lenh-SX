@@ -51,13 +51,13 @@ public class CoalCoefficient {
     @Column(name = "coefficient_type", nullable = false, length = 10)
     private String type = "1";
 
-    /** Hệ số Than TKE trừ đá (ô "than tke tru da" của bảng tính). */
-    @NotNull(message = "Hệ số Than TKE trừ đá là bắt buộc")
+    /** Khối lượng than sau khi trừ đá (ô "than tke tru da") — 2026-12-24 phần mềm tự lấy từ kết quả sản lượng; cột chỉ lưu ảnh chụp lúc lưu. */
+    @NotNull(message = "Khối lượng than sau khi trừ đá là bắt buộc")
     @Column(name = "than_tke_tru_da", nullable = false, precision = 19, scale = 6)
     private BigDecimal thanTkeTruDa;
 
-    /** Hệ số KCS (ô "than kcs" của bảng tính). */
-    @NotNull(message = "Hệ số KCS là bắt buộc")
+    /** Khối lượng than nhập kho thực tế (ô "than kcs") — tự nhập. */
+    @NotNull(message = "Khối lượng than nhập kho thực tế là bắt buộc")
     @Column(name = "kcs", nullable = false, precision = 19, scale = 6)
     private BigDecimal kcs;
 

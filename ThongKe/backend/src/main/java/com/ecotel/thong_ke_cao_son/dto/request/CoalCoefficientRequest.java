@@ -21,10 +21,11 @@ public class CoalCoefficientRequest {
     /** Loại: "1" = khu vực xúc CS, "2" = khu vực xúc KC. Trống → 1. */
     String type;
 
-    @NotNull(message = "Hệ số Than TKE trừ đá là bắt buộc")
+    /** Khối lượng than sau khi trừ đá — phần mềm tự lấy (2026-12-24), số gửi lên bị bỏ qua. */
     BigDecimal thanTkeTruDa;
 
-    @NotNull(message = "Hệ số KCS là bắt buộc")
+    /** Khối lượng than nhập kho thực tế (tấn) — tự nhập. */
+    @NotNull(message = "Khối lượng than nhập kho thực tế là bắt buộc")
     BigDecimal kcs;
 
     String note;

@@ -159,16 +159,31 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
-    @DisplayName("Tháng có Hệ số trừ đá: KCS ÷ TKE (1,1) KHÔNG nhân vào tấn than — tấn = 600 − 0,1 × 600 = 540; tháng chưa có thì vẫn nhân (660)")
-    void rockCoefficientReplacesKcsTke() {
+    @DisplayName("Tháng có Hệ số trừ đá vẫn nhân Hệ số than nhập kho (2026-12-24): (600 − 0,1 × 600) × 1,1 = 594, tấn chưa nhân = 540; tháng chưa có Hệ số trừ đá = 660")
+    void coalWarehouseCoefficientAppliesAfterRock() {
         TripBaseCalculator calc = calculator();
         when(coalCoefficientService.tonMultiplier(any(), any())).thenReturn(new BigDecimal("1.1"));
 
         when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
-        assertThat(calc.calculate(report(LocalDate.of(2026, 12, 5), false, null).getTrips().get(0)).getTotalTon()).isEqualByComparingTo("540");
+        TripBaseResult rock = calc.calculate(report(LocalDate.of(2026, 12, 5), false, null).getTrips().get(0));
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("594");
+        assertThat(rock.getTotalTonBeforeCoal()).isEqualByComparingTo("540");
 
         when(rockService.coefficientFor(any())).thenReturn(Optional.empty());
         assertThat(calc.calculate(report(LocalDate.of(2026, 12, 5), false, null).getTrips().get(0)).getTotalTon()).isEqualByComparingTo("660");
+    }
+
+    @Test
+    @DisplayName("Lượt tính đặt sẵn Hệ số than nhập kho của tháng (tháng|loại) → dùng số đó thay vì tra danh mục")
+    void preparedCoalCoefficientWins() {
+        TripBaseCalculator calc = calculator();
+        when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
+        TripBaseCalculator.useCoalCoefficients(java.util.Map.of("2026-12|1", new BigDecimal("1.5")));
+        try {
+            assertThat(calc.calculate(report(LocalDate.of(2026, 12, 5), false, null).getTrips().get(0)).getTotalTon()).isEqualByComparingTo("810");
+        } finally {
+            TripBaseCalculator.clearRockCoefficients();
+        }
     }
 
     @Test

@@ -25,7 +25,7 @@ import java.util.Locale;
 /**
  * Danh mục Hệ số trừ đá — xem {@link RockDeductionCoefficient}. Từ 2026-12-24 (chủ dự án: "Hệ số trừ đá (thay KCS:TKE) = Khối lượng KCS (tự
  * nhập) / Tổng KLVC (tấn) của chủng loại hàng NKSXLĐ (Sản lượng thống kê trước trừ đá) (theo tháng)"): Hệ số = Khối lượng KCS ÷ Tổng tấn NKSXLĐ
- * TRƯỚC trừ đá của khoảng thời gian. Tháng có hệ số thì KCS ÷ TKE không còn nhân vào tấn than, nên trước trừ đá = Tổng KLVC (tấn) + Đá thải (tấn).
+ * TRƯỚC trừ đá của khoảng thời gian. Trước trừ đá = Tổng KLVC (tấn) chưa nhân Hệ số than nhập kho + Đá thải (tấn).
  */
 @Service
 @RequiredArgsConstructor
@@ -102,7 +102,7 @@ public class RockDeductionCoefficientService {
 
     /**
      * Tổng tấn NKSXLĐ TRƯỚC trừ đá trong [from, to] (ngày sản xuất) = Σ Tổng KLVC (tấn) + Σ Đá thải (tấn); null nếu không có dòng kết quả nào.
-     * Không nhân hệ số than: khoảng thời gian này thuộc một dòng Hệ số trừ đá, mà Hệ số trừ đá thay KCS ÷ TKE.
+     * Tấn CHƯA nhân Hệ số than nhập kho (2026-12-24: tấn than sau trừ đá vẫn nhân hệ số đó, nên mẫu số lấy số trước khi nhân).
      */
     BigDecimal coalTonBeforeRock(LocalDate from, LocalDate to) {
         BigDecimal sum = null;
@@ -116,16 +116,6 @@ public class RockDeductionCoefficientService {
         return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
     }
 
-    /** Tổng KLVC (tấn) NKSXLĐ SAU trừ đá trong [from, to] (= tab "Sản lượng thống kê (Sau trừ đá)"); null nếu không có dòng kết quả nào. */
-    @Transactional(readOnly = true)
-    public BigDecimal coalTonAfterRock(LocalDate from, LocalDate to) {
-        BigDecimal sum = null;
-        for (Object[] r : repository.sumTonByMonth(DaXitSplitService.COAL_CODE, from, to)) {
-            BigDecimal ton = toBig(r[5]);
-            if (ton != null) sum = sum == null ? ton : sum.add(ton);
-        }
-        return sum == null ? null : sum.setScale(6, RoundingMode.HALF_UP);
-    }
 
     /** Dòng danh mục có khoảng thời gian chứa tháng {@code month}. */
     @Transactional(readOnly = true, noRollbackFor = RuntimeException.class)

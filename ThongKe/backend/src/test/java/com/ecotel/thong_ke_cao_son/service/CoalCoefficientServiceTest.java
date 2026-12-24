@@ -19,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -45,9 +46,12 @@ class CoalCoefficientServiceTest {
     }
 
     @Test
-    @DisplayName("số liệu bảng tính: KCS ÷ TKE trừ đá ≈ 1,00031 (KCS ở TỬ, không phải mẫu)")
+    @DisplayName("Hệ số than nhập kho = Nhập kho thực tế ÷ Sau trừ đá TỰ LẤY từ kết quả NKSXLĐ cùng loại khu vực xúc (KC không tính vào loại 1) ≈ 1,00031")
     void kcsOverTke() {
-        stubLookup(Optional.of(row("190935.02", "190993.45")));
+        stubLookup(Optional.of(row("0", "190993.45"))); // số sau trừ đá nhập tay bị bỏ qua (2026-12-24)
+        when(repository.sumAfterRockTon(any(), any(), any())).thenReturn(List.of(
+                new Object[] {"CS", "CS", new BigDecimal("190000")}, new Object[] {null, "CS", new BigDecimal("935.02")},
+                new Object[] {"KC", "KC1", new BigDecimal("50000")}));
 
         BigDecimal m = new CoalCoefficientService(repository).tonMultiplier(YearMonth.of(2026, 10));
 
@@ -66,13 +70,26 @@ class CoalCoefficientServiceTest {
     }
 
     @Test
-    @DisplayName("Hệ số Than TKE trừ đá = 0 → báo lỗi, không chia cho 0")
-    void zeroTkeIsRejected() {
+    @DisplayName("chưa có kết quả sản lượng nào (sau trừ đá trống) → hệ số = 1, không chia cho 0")
+    void noAfterRockIsOne() {
         stubLookup(Optional.of(row("0", "190993.45")));
+        when(repository.sumAfterRockTon(any(), any(), any())).thenReturn(List.of());
 
-        assertThatThrownBy(() -> new CoalCoefficientService(repository).tonMultiplier(YearMonth.of(2026, 9)))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("bằng 0");
+        assertThat(new CoalCoefficientService(repository).tonMultiplier(YearMonth.of(2026, 9))).isEqualByComparingTo("1");
+    }
+
+    @Test
+    @DisplayName("lượt tính tháng 10: phần tháng 10 lấy tổng các chuyến đang tính, tháng 9, 11, 12 đọc bảng kết quả")
+    void scopeSumReplacesItsMonth() {
+        stubLookup(Optional.of(row("0", "1100")));
+        LocalDate oct1 = LocalDate.of(2026, 10, 1), oct31 = LocalDate.of(2026, 10, 31);
+        when(repository.sumAfterRockTon(any(), eq(LocalDate.of(2026, 9, 1)), eq(LocalDate.of(2026, 9, 30))))
+                .thenReturn(List.<Object[]>of(new Object[] {"CS", "CS", new BigDecimal("300")}));
+        when(repository.sumAfterRockTon(any(), eq(LocalDate.of(2026, 11, 1)), eq(LocalDate.of(2026, 12, 31))))
+                .thenReturn(List.<Object[]>of(new Object[] {"CS", "CS", new BigDecimal("300")}));
+
+        assertThat(new CoalCoefficientService(repository).multiplierFor(YearMonth.of(2026, 10), "1", oct1, oct31, new BigDecimal("400")))
+                .hasValueSatisfying(m -> assertThat(m).isEqualByComparingTo("1.1")); // 1100 ÷ (300 + 400 + 300)
     }
 
     @Test

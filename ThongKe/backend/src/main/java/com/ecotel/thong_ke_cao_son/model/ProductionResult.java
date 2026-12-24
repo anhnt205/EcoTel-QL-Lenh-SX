@@ -157,6 +157,13 @@ public class ProductionResult {
     @Column(name = "total_ton_original_before_waste", precision = 19, scale = 6)
     private BigDecimal totalTonOriginalBeforeWaste;
 
+    /**
+     * Tổng KLVC (tấn) TRƯỚC khi nhân Hệ số than nhập kho (2026-12-24) = Tổng m3 × Tỷ trọng − Đá thải − [Than: Trừ vơi]; = Tổng KLVC (tấn) với sản
+     * phẩm không phải than_sx. Mẫu số của Hệ số than nhập kho ("Khối lượng than sau khi trừ đá") — xem CoalCoefficientService.
+     */
+    @Column(name = "total_ton_before_coal", precision = 19, scale = 6)
+    private BigDecimal totalTonBeforeCoal;
+
     /** FK — Đá thải (tấn) = giá trị tự nhập (Báo chuyến) × CK, chỉ nhóm THANV. */
     @Column(name = "waste_rock_ton", precision = 19, scale = 6)
     private BigDecimal wasteRockTon;

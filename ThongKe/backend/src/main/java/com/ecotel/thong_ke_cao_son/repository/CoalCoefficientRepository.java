@@ -22,4 +22,23 @@ public interface CoalCoefficientRepository extends JpaRepository<CoalCoefficient
     /** Như trên nhưng không loại trừ dòng nào (thêm mới). */
     List<CoalCoefficient> findByTypeAndEffectiveFromLessThanEqualAndEffectiveToGreaterThanEqual(
             String type, LocalDate to, LocalDate from);
+
+    /**
+     * Khối lượng than SAU KHI TRỪ ĐÁ (2026-12-24, chủ dự án: "tke trừ đá = Khối lượng than sau khi trừ đá" — lấy ở Tổng KLVC (tấn) NKSXLĐ, tab Sản
+     * lượng thống kê sau trừ đá) trong [from, to], CHƯA nhân Hệ số than nhập kho, gộp theo nhóm khu vực xúc: [area_group, area_code, SUM]. Kết quả
+     * tính trước 2026-12-24 chưa có cột total_ton_before_coal thì lấy Tổng KLVC (tấn). Một truy vấn gộp (PERFORMANCE_CONVENTIONS).
+     */
+    @org.springframework.data.jpa.repository.Query(value = """
+        SELECT ea.area_group, ea.code, SUM(COALESCE(pr.total_ton_before_coal, pr.total_ton))
+        FROM production_results pr
+        JOIN transport_report_trips t ON t.id = pr.transport_trip_id
+        JOIN cargo_types ct ON ct.id = t.cargo_type_id
+        LEFT JOIN excavation_areas ea ON ea.id = t.excavation_area_id
+        WHERE pr.production_date BETWEEN :from AND :to
+          AND LOWER(TRIM(ct.code)) = LOWER(:cargoCode)
+        GROUP BY 1, 2
+        """, nativeQuery = true)
+    List<Object[]> sumAfterRockTon(@org.springframework.data.repository.query.Param("cargoCode") String cargoCode,
+                                   @org.springframework.data.repository.query.Param("from") LocalDate from,
+                                   @org.springframework.data.repository.query.Param("to") LocalDate to);
 }

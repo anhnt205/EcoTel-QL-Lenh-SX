@@ -107,6 +107,24 @@ public class TripBaseCalculator {
 
     public static void clearRockCoefficients() {
         ROCK.remove();
+        COAL.remove();
+    }
+
+    /**
+     * Hệ số than nhập kho theo "tháng|loại" do lượt tính sản lượng tính sẵn (2026-12-24): mẫu số "Khối lượng than sau khi trừ đá" gồm chính các chuyến
+     * đang tính (kết quả cũ của tháng bị xoá trước khi ghi lại) — xem ProductionCalculationService#prepareCoalCoefficients. Khoá không có trong map
+     * thì tra danh mục như thường.
+     */
+    private static final ThreadLocal<java.util.Map<String, BigDecimal>> COAL = new ThreadLocal<>();
+
+    public static void useCoalCoefficients(java.util.Map<String, BigDecimal> byMonthType) {
+        COAL.set(byMonthType);
+    }
+
+    /** Loại Hệ số than nhập kho của chuyến theo nhóm khu vực xúc: CS → 1, KC → 2. */
+    public static String coalTypeOf(TransportReportTrip trip) {
+        var a = trip.getExcavationArea();
+        return CoalCoefficientService.typeForArea(a == null ? null : ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
     }
 
     /**
@@ -239,6 +257,7 @@ public class TripBaseCalculator {
         BigDecimal coalCoefficient = "than_sx".equalsIgnoreCase(acceptanceProduct)
                 ? coalMultiplier(trip, date) : null; // theo LOẠI: khu vực xúc CS → loại 1, KC → loại 2
         BigDecimal totalTon = computeTotalTon(totalM3, density, wasteRock, deduction, coal, coalCoefficient);
+        BigDecimal totalTonBeforeCoal = coalCoefficient == null ? totalTon : computeTotalTon(totalM3, density, wasteRock, deduction, coal, null);
         BigDecimal totalTkm = computeTotalTkm(trip, weighed, totalTon);
 
         // ── Nhóm TKE "ban đầu" / "không quy ẩm" (CC…CG) ─────────────────────
@@ -271,6 +290,7 @@ public class TripBaseCalculator {
                 .model(model)
                 .totalM3(totalM3)
                 .totalTon(totalTon)
+                .totalTonBeforeCoal(totalTonBeforeCoal)
                 .totalTkm(totalTkm)
                 .coalCoefficient(coalCoefficient)
                 .densityOriginal(densityOriginal)
@@ -288,14 +308,15 @@ public class TripBaseCalculator {
     }
 
     /**
-     * Hệ số KCS ÷ TKE trừ đá của THÁNG sản xuất theo LOẠI (2026-12-22): khu vực xúc CS → loại 1, KC → loại 2 (danh mục Hệ số Than).
+     * Hệ số than nhập kho của THÁNG sản xuất theo LOẠI (khu vực xúc CS → loại 1, KC → loại 2) = Khối lượng than nhập kho thực tế ÷ Khối lượng than sau
+     * khi trừ đá (2026-12-24, chủ dự án: "Hệ số than nhập kho chính là Hệ số kcs/ than tke trừ đá"). Áp cả tháng có Hệ số trừ đá (công thức Tổng KLVC
+     * chủ dự án gửi: trừ Đá thải, Trừ vơi rồi "Nếu Sản phẩm nghiệm thu là THAN > * Hệ số than nhập kho").
      */
     private BigDecimal coalMultiplier(TransportReportTrip trip, LocalDate date) {
-        // Tháng có Hệ số trừ đá (khu vực xúc CS): Hệ số trừ đá THAY KCS ÷ TKE (2026-12-24) — đá đã trừ qua Đá thải = Hệ số trừ đá × CK
-        if (rockRatio(trip, date).isPresent()) return BigDecimal.ONE;
-        var a = trip.getExcavationArea();
-        String type = CoalCoefficientService.typeForArea(a == null ? null : ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
+        String type = coalTypeOf(trip);
         java.time.YearMonth ym = java.time.YearMonth.from(date);
+        var prepared = COAL.get();
+        if (prepared != null && prepared.containsKey(ym + "|" + type)) return prepared.get(ym + "|" + type);
         return memo("c|" + ym + "|" + type, () -> coalCoefficientService.tonMultiplier(ym, type));
     }
 
