@@ -111,6 +111,29 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
+    @DisplayName("Tổng Tkm (2026-12-24, chủ dự án): KL qua cân ≠ 0 → KL qua cân × Cung độ toàn tuyến, làm tròn 4 chữ số thập phân")
+    void weighedTkmRoundedToFour() {
+        TransportReport r = report(LocalDate.of(2026, 12, 5), false, null);
+        TransportReportTrip coal = r.getTrips().get(0);
+        coal.setWeighedWeightTon(new BigDecimal("12.34567"));
+        coal.setTotalRouteDistanceKm(3.333);
+
+        assertThat(calculator().calculate(coal).getTotalTkm()).isEqualByComparingTo("41.1481"); // 41.14811811 → 4 số lẻ
+    }
+
+    @Test
+    @DisplayName("Tổng Tkm DaXit.NK (không qua cân) = Tổng KLVC (tấn) × Cung độ toàn tuyến, làm tròn 4 chữ số thập phân")
+    void daXitTkmRoundedToFour() {
+        TripBaseCalculator.useRockCoefficients(Map.of(YearMonth.of(2026, 12), Optional.of(new BigDecimal("0.1"))));
+        TransportReport r = report(LocalDate.of(2026, 12, 5), true, null);
+        r.getTrips().forEach(t -> t.setTotalRouteDistanceKm(3.333));
+
+        TripBaseResult rock = calculator().calculate(r.getTrips().get(1));
+        assertThat(rock.getTotalTon()).isEqualByComparingTo("45.854032");
+        assertThat(rock.getTotalTkm()).isEqualByComparingTo("152.8315"); // 45.854032 × 3,333 = 152.83148866
+    }
+
+    @Test
     @DisplayName("CS, có Hệ số trừ đá 0,1: Đá thải (tấn) = 0,1 × 600 = 60, Đá thải (m3) = 60 ÷ 2,617; tấn than = 600 − 60")
     void wasteRockFromCatalog() {
         when(rockService.coefficientFor(YearMonth.of(2026, 12))).thenReturn(Optional.of(new BigDecimal("0.1")));

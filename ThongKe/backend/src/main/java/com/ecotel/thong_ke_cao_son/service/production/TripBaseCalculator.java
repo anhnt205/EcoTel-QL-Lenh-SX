@@ -613,7 +613,8 @@ public class TripBaseCalculator {
         BigDecimal distance = trip.getTotalRouteDistanceKm() != null
                 ? BigDecimal.valueOf(trip.getTotalRouteDistanceKm()) : BigDecimal.ZERO;
         if (weighed.signum() != 0) {
-            return weighed.multiply(distance).setScale(6, RoundingMode.HALF_UP);
+            // làm tròn 4 chữ số thập phân như nhánh Tổng KLVC (2026-12-24, chủ dự án gửi công thức Tổng Tkm)
+            return weighed.multiply(distance).setScale(4, RoundingMode.HALF_UP);
         }
         return totalTon.multiply(distance).setScale(4, RoundingMode.HALF_UP);
     }
