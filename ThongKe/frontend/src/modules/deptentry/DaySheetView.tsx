@@ -4,7 +4,7 @@ import { CalendarDays, Eye, Loader2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import AppDataTable from "@/components/table/AppDataTable";
 import { variantFilter, type EntryConfig } from "./entryConfigs";
-import { datesWithData, entriesBetween, recentEntries } from "./deptEntryService";
+import { datesWithData, enteredByOfDays, entriesBetween, recentEntries } from "./deptEntryService";
 import { buildColumns, type DeptEntry } from "./entryLogic";
 import { dayBlocks, groupTitles, totalsOf } from "./sheetLogic";
 import { KhoanDayModal } from "./KhoanDayModal";
@@ -20,7 +20,7 @@ const fmt = (v: string | number | undefined) => {
   return typeof v === "number" || (/^-?\d+(\.\d+)?$/.test(String(v)) && Number.isFinite(n)) ? n.toLocaleString("vi-VN", { maximumFractionDigits: 2 }) : String(v);
 };
 
-type DayRow = { id: string; year: string; month: string; day: string };
+type DayRow = { id: string; year: string; month: string; day: string; enteredBy: string };
 
 /**
  * DANH SÁCH NGÀY có số liệu (2026-12-16, chủ dự án: "Nhìn thế này sẽ không biết ngày nào có dữ liệu, Bạn hiện theo danh sách Năm/Tháng/Ngày
@@ -57,9 +57,22 @@ export function DaySheetView({
     queryFn: () => datesWithData(config.slug, `${year}-01-01`, `${year}-12-31`, variantFilter(config)),
     enabled: year > 0,
   });
+  // người nhập từng ngày (2026-12-24, chủ dự án: "hiển thị người nhập cho tôi") — truy vấn riêng, chậm thì danh sách ngày vẫn hiện trước
+  const byQ = useQuery({
+    queryKey: ["deptEntries", config.slug, config.variantLabel ?? "", "enteredBy", year],
+    queryFn: () => enteredByOfDays(config.slug, `${year}-01-01`, `${year}-12-31`, variantFilter(config)),
+    enabled: year > 0,
+  });
   const dayRows = useMemo<DayRow[]>(
-    () => (daysQ.data ?? []).map((iso) => ({ id: iso, year: iso.slice(0, 4), month: String(Number(iso.slice(5, 7))), day: String(Number(iso.slice(8, 10))) })),
-    [daysQ.data],
+    () =>
+      (daysQ.data ?? []).map((iso) => ({
+        id: iso,
+        year: iso.slice(0, 4),
+        month: String(Number(iso.slice(5, 7))),
+        day: String(Number(iso.slice(8, 10))),
+        enteredBy: (byQ.data?.get(iso) ?? []).join(", "),
+      })),
+    [daysQ.data, byQ.data],
   );
   const years = [...new Set([thisYear - 3, thisYear - 2, thisYear - 1, thisYear, year || thisYear])].sort((a, b) => b - a);
   const listCols = useMemo<ColumnDef<DayRow, unknown>[]>(
@@ -89,6 +102,7 @@ export function DaySheetView({
       { id: "year", accessorKey: "year", header: "Năm" },
       { id: "month", accessorKey: "month", header: "Tháng", sortingFn: (a, b) => Number(a.original.month) - Number(b.original.month) },
       { id: "day", accessorKey: "day", header: "Ngày", sortingFn: (a, b) => Number(a.original.day) - Number(b.original.day) },
+      { id: "enteredBy", accessorKey: "enteredBy", header: "Người nhập" },
       {
         id: "view",
         size: 48,

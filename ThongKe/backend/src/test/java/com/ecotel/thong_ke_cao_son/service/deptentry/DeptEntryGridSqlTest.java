@@ -130,6 +130,14 @@ class DeptEntryGridSqlTest {
     }
 
     @Test
+    void dateEnteredByPairsDayWithCreator() {
+        // 2026-12-24 (chủ dự án: "hiển thị người nhập cho tôi") — danh sách ngày Khoan có cột Người nhập: mỗi cặp ngày | người nhập một giá trị
+        var q = DeptEntryGridSql.values(DeptEntryKind.KHOAN, plain(), "dateEnteredBy");
+        assertThat(q.sql()).contains("TO_CHAR(e.report_date, 'YYYY-MM-DD') || '|' || COALESCE(e.created_by_name, '') AS v");
+        assertThat(q.params().hasValue("vk")).isFalse();
+    }
+
+    @Test
     void valuesQueryIgnoresOwnColumnFilterButKeepsOthers() {
         Map<String, List<String>> f = new LinkedHashMap<>();
         f.put("a", List.of("1"));

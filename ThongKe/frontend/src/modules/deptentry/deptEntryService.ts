@@ -227,6 +227,45 @@ export async function datesWithData(slug: string, fromDate: string, toDate: stri
   return (v?.values ?? []).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)).sort((a, b) => (a < b ? 1 : -1));
 }
 
+/**
+ * Người nhập của từng ngày có số liệu (2026-12-24, chủ dự án: "hiển thị người nhập cho tôi"): máy chủ trả các cặp "yyyy-MM-dd|người nhập" (cột
+ * dateEnteredBy, grid/values) — không tải bản ghi. Quá giới hạn số giá trị của một lần hỏi thì hỏi lại theo từng tháng.
+ */
+export async function enteredByOfDays(slug: string, fromDate: string, toDate: string, filters?: Record<string, string[]>): Promise<Map<string, string[]>> {
+  const ask = async (from: string, to: string) =>
+    (await api.post(`${base(slug)}/grid/values`, { fromDate: from, toDate: to, column: "dateEnteredBy", ...(filters ? { filters } : {}) })).data?.data as
+      | { values?: string[]; truncated?: boolean }
+      | undefined;
+  let pairs: string[] = [];
+  const whole = await ask(fromDate, toDate);
+  if (!whole?.truncated) pairs = whole?.values ?? [];
+  else {
+    const year = fromDate.slice(0, 4);
+    for (let m = 1; m <= 12; m++) {
+      const mm = String(m).padStart(2, "0");
+      const last = new Date(Number(year), m, 0).getDate();
+      pairs.push(...((await ask(`${year}-${mm}-01`, `${year}-${mm}-${last}`))?.values ?? []));
+    }
+  }
+  return groupEnteredBy(pairs);
+}
+
+/** "yyyy-MM-dd|tên" → ngày → các tên (bỏ tên trống, không trùng, sắp theo vần). */
+export function groupEnteredBy(pairs: string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of pairs) {
+    const i = p.indexOf("|");
+    if (i !== 10) continue;
+    const day = p.slice(0, 10);
+    const name = p.slice(11).trim();
+    const list = out.get(day) ?? [];
+    if (name && !list.includes(name)) list.push(name);
+    out.set(day, list);
+  }
+  for (const list of out.values()) list.sort((a, b) => a.localeCompare(b, "vi"));
+  return out;
+}
+
 /** Mọi bản ghi trong khoảng ngày (đọc từng trang 1.000 dòng). */
 /** Mẫu bố cục dùng chung (máy chủ: KhoanLayoutController, 2026-12-17) — chỉ Khoan có; null = chưa lưu mẫu. */
 export async function getSharedLayout(slug: string, name: string): Promise<string | null> {

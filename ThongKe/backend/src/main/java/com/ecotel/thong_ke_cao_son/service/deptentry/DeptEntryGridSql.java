@@ -51,6 +51,8 @@ public final class DeptEntryGridSql {
             case "shift" -> "COALESCE(CAST(s.name AS text), '')";
             case "note" -> "COALESCE(e.note, '')";
             case "enteredBy" -> "COALESCE(e.created_by_name, '')";
+            // "yyyy-MM-dd|người nhập" — cột Người nhập của danh sách ngày có số liệu (2026-12-24, chủ dự án: "hiển thị người nhập cho tôi"; chỉ grid/values)
+            case "dateEnteredBy" -> "TO_CHAR(e.report_date, 'YYYY-MM-DD') || '|' || COALESCE(e.created_by_name, '')";
             default -> {
                 requireKey(col);
                 params.addValue(paramName, col);
