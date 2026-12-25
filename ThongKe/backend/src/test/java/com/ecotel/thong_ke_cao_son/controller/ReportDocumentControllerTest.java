@@ -62,6 +62,14 @@ class ReportDocumentControllerTest {
     }
 
     @Test
+    void bienBanNghiemThuGoTayCoKhoaRieng() throws Exception {
+        for (String k : new String[] {"nt-ctkt", "nt-vt", "nt-sttt", "nt-ckcd", "nt-chitieu"}) {
+            mvc.perform(get("/api/report-documents/" + k).param("period", "2026-11")).andExpect(status().isOk());
+            verify(service).get(k, "2026-11");
+        }
+    }
+
+    @Test
     void soLieuTuDongChoBangTinhNhanThanJson() throws Exception {
         mvc.perform(post("/api/report-documents/sheet-data").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"from\":\"2026-09-01\",\"to\":\"2026-09-30\",\"sources\":[{\"id\":\"a\",\"measure\":\"totalM3\",\"filters\":{\"units\":[\"VT1\"]}}]}")).andExpect(status().isOk());

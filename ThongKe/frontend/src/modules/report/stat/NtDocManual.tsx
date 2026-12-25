@@ -9,6 +9,7 @@ import api from "@/config/api.config";
 import { parseClipboardGrid } from "@/modules/deptentry/sheetLogic";
 import { conveyorService } from "../conveyor/conveyorService";
 import { KT_SPECS } from "./ktForms";
+import { CHITIEU_TABLES } from "./ntChiTieuTemplate";
 import { copyPaper, NT_COUNCIL, NT_SIGN_DEPTS, ntBasis } from "./NtDocPaper";
 
 /**
@@ -50,7 +51,7 @@ function hdrEnds(hdr: HdrCell[][]): number[][] {
     });
   });
 }
-interface Template { /** biểu chọn đơn vị: lấy danh sách đơn vị từ biểu số liệu này (không có = một đơn vị duy nhất) */ unitSpec?: string; fallbackUnits?: string[]; unit: string; short: string; manager: string; /** tên quản đốc ghi sẵn theo mẫu giấy (sửa được) */ managerName?: string; council?: [string, string][]; depts?: string[]; note?: string; tables: Table[] }
+interface Template { /** "summary" = bảng tổng hợp toàn Công ty (không hội đồng, không người ký đơn vị; chân trang là hàng người ký) */ paper?: "summary"; labelHead?: string; foot?: [string, string][]; /** biểu chọn đơn vị: lấy danh sách đơn vị từ biểu số liệu này (không có = một đơn vị duy nhất) */ unitSpec?: string; fallbackUnits?: string[]; unit: string; short: string; manager: string; /** tên quản đốc ghi sẵn theo mẫu giấy (sửa được) */ managerName?: string; council?: [string, string][]; depts?: string[]; note?: string; tables: Table[] }
 
 const PCT = ["Tồn đầu kỳ", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Than tiêu thụ", "Xuất chuyển tải", "Nhập chuyển tải", "Than tồn cuối kỳ"];
 
@@ -60,6 +61,11 @@ const DONE_VT = ["M3 đất / tấn than", "Thể trọng", "Cung độ", "TKM"]
 const CMP_VT = ["Sản lượng", "Tkm"];
 
 export const NT_TEMPLATES: Record<string, Template> = {
+  chitieu: {
+    paper: "summary", labelHead: "NỘI DUNG", unit: "", short: "", manager: "",
+    foot: [["LẬP BIỂU", "Nguyễn Thị Thanh Bình"], ["P KẾ TOÁN", "Đặng Thanh Hải"], ["P TCLĐ", "Trần Đức Hạnh"], ["P KH&QTCP", "Lê Tiến Nam"], ["P KCS", "Nguyễn Hồng Quang"], ["P KTKT", "Bùi Sỹ Tiến"], ["P TĐ-ĐC", "Tô Văn Muôn"], ["P GIÁM ĐỐC", "Nguyễn Ngọc Dũng"]],
+    tables: CHITIEU_TABLES as Table[],
+  },
   ctkt: {
     unitSpec: "KT-B1", fallbackUnits: ["CTKT1", "CTKT2", "CTKT3"],
     unit: "Công trường khai thác", short: "CTKT", manager: "Quản đốc CTKT",
@@ -188,7 +194,7 @@ function drag(e: React.MouseEvent, axis: "x" | "y", start: number, onSize: (v: n
   window.addEventListener("mouseup", up);
 }
 
-function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; showHidden: boolean }) {
+function ManualTable({ t, ti, g, showHidden, labelHead = "Chỉ tiêu" }: { t: Table; ti: number; g: Grid; showHidden: boolean; labelHead?: string }) {
   const cols = t.head.length;
   const hdr = t.hdr ?? buildHdr(t);
   const ends = hdrEnds(hdr);
@@ -212,7 +218,7 @@ function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; 
           {hdr.map((row, ri) => (
             <tr key={ri}>
               {ri === 0 && <th rowSpan={nh} className={`${TD} relative bg-[#dbe5f1]`}>TT{grip(`${ti}:T`, wT)}</th>}
-              {ri === 0 && <th rowSpan={nh} className={`${TD} relative bg-[#dbe5f1]`}>Chỉ tiêu{grip(`${ti}:L`, wL)}</th>}
+              {ri === 0 && <th rowSpan={nh} className={`${TD} relative bg-[#dbe5f1]`}>{labelHead}{grip(`${ti}:L`, wL)}</th>}
               {row.map((cell, ci) => (
                 <th key={ci} colSpan={cell.colSpan} rowSpan={cell.rowSpan} className={`${TD} relative bg-[#dbe5f1] text-[10.5pt]`}>
                   <span
@@ -267,7 +273,7 @@ function Txt({ value, onChange, className = "", placeholder }: { value: string; 
 }
 
 /** Dữ liệu lưu theo tháng: ô (khóa "bảng:dòng:cột", cột 0 = tên dòng) + tên người ký. */
-interface Saved { /** bảng riêng của đơn vị (tiêu đề, dòng) — nhập từ Excel hoặc sau khi sửa tiêu đề; không có thì dùng bảng mẫu */ tables?: Table[]; council?: [string, string][]; depts?: string[]; managerRole?: string; unitTitle?: string; basisShort?: string; rightSigner?: string; cells: Record<string, string>; manager: string; signer: string; note: string; colW: Record<string, number>; rowH: Record<string, number>; /** mã dòng đang ẩn của từng bảng (kiểu Hide/Unhide của Excel) */ hidden: Record<string, number[]>; /** thứ tự dòng từng bảng (mã dòng; mã >= số dòng mẫu = dòng thêm) */ order: Record<string, number[]> }
+interface Saved { /** hàng người ký chân trang (chức danh, họ tên) */ foot?: [string, string][]; /** bảng riêng của đơn vị (tiêu đề, dòng) — nhập từ Excel hoặc sau khi sửa tiêu đề; không có thì dùng bảng mẫu */ tables?: Table[]; council?: [string, string][]; depts?: string[]; managerRole?: string; unitTitle?: string; basisShort?: string; rightSigner?: string; cells: Record<string, string>; manager: string; signer: string; note: string; colW: Record<string, number>; rowH: Record<string, number>; /** mã dòng đang ẩn của từng bảng (kiểu Hide/Unhide của Excel) */ hidden: Record<string, number[]>; /** thứ tự dòng từng bảng (mã dòng; mã >= số dòng mẫu = dòng thêm) */ order: Record<string, number[]> }
 const EMPTY: Saved = { cells: {}, manager: "", signer: "", note: "", colW: {}, rowH: {}, hidden: {}, order: {} };
 
 /** Mã các dòng đang hiện của bảng `ti`: đã sắp / thêm / xóa thì theo bản lưu, chưa thì đúng dòng mẫu. */
@@ -297,7 +303,8 @@ export default function NtDocManual({ template }: { template: string }) {
   const paperRef = useRef<HTMLDivElement>(null);
   const period = `${year}-${String(month).padStart(2, "0")}`;
   const key = `nt-${template}`;
-  const title = `BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN THÁNG ${String(month).padStart(2, "0")} NĂM ${year}`;
+  const summary = t.paper === "summary";
+  const title = summary ? "BÁO CÁO CÁC CHỈ TIÊU KHỐI LƯỢNG THỰC HIỆN" : `BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN THÁNG ${String(month).padStart(2, "0")} NĂM ${year}`;
 
   // danh sách đơn vị của tab (CTKT, PXVT): đơn vị có số liệu trong tháng; chưa có thì dùng danh sách mặc định
   const uSpec = t.unitSpec ? KT_SPECS[t.unitSpec] : undefined;
@@ -327,7 +334,7 @@ export default function NtDocManual({ template }: { template: string }) {
   useEffect(() => {
     if (!doc.data) return;
     const d = doc.data.savedPeriod === period ? doc.data.data : null;
-    const fill = (x: Partial<Saved> | undefined): Saved => ({ tables: x?.tables, council: x?.council, depts: x?.depts, managerRole: x?.managerRole, unitTitle: x?.unitTitle, basisShort: x?.basisShort, rightSigner: x?.rightSigner, cells: x?.cells ?? {}, manager: x?.manager ?? base.manager, signer: x?.signer ?? base.signer, note: x?.note ?? base.note, colW: x?.colW ?? {}, rowH: x?.rowH ?? {}, order: x?.order ?? {}, hidden: x?.hidden ?? {} });
+    const fill = (x: Partial<Saved> | undefined): Saved => ({ foot: x?.foot, tables: x?.tables, council: x?.council, depts: x?.depts, managerRole: x?.managerRole, unitTitle: x?.unitTitle, basisShort: x?.basisShort, rightSigner: x?.rightSigner, cells: x?.cells ?? {}, manager: x?.manager ?? base.manager, signer: x?.signer ?? base.signer, note: x?.note ?? base.note, colW: x?.colW ?? {}, rowH: x?.rowH ?? {}, order: x?.order ?? {}, hidden: x?.hidden ?? {} });
     const raw = d as unknown as { units?: Record<string, Partial<Saved>> } | null;
     setStore(raw?.units ? Object.fromEntries(Object.entries(raw.units).map(([u, x]) => [u, fill(x)])) : d ? { "": fill(d) } : {});
     setSavedAt(d && doc.data.updatedAt ? `${new Date(doc.data.updatedAt).toLocaleString("vi-VN")}${doc.data.updatedByName ? ` — ${doc.data.updatedByName}` : ""}` : null);
@@ -433,7 +440,8 @@ export default function NtDocManual({ template }: { template: string }) {
       </div>
       <div className="overflow-x-auto bg-slate-100 p-4">
         <div ref={paperRef} data-nt-paper className="mx-auto w-max min-w-[900px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
-          <FormHeading title={title} />
+          <FormHeading title={title} period={summary ? `Tháng ${month} năm ${year}` : undefined} />
+          {!summary && <>
           <p className="mb-2 font-bold">Đơn vị: <Txt value={data.unitTitle ?? (unit || t.unit)} onChange={(v) => setInfo({ unitTitle: v })} className="w-[70%]" /></p>
           <p className="font-bold">I. Thành phần hội đồng nghiệm thu Công ty</p>
           <table className="mb-2 w-full border-collapse"><tbody>{(data.council ?? t.council ?? NT_COUNCIL).map(([n, r], i, all) => (
@@ -445,7 +453,9 @@ export default function NtDocManual({ template }: { template: string }) {
           <p className="font-bold">II/ Đại diện đơn vị</p>
           <p className="mb-2 flex gap-1">1/. Ông <input value={data.manager} placeholder="………………………" onChange={(e) => { setData((d) => ({ ...d, manager: e.target.value })); setDirty(true); }} className="w-56 bg-transparent outline-none focus:bg-yellow-50" style={{ font: "inherit" }} /> — <Txt value={data.managerRole ?? t.manager} onChange={(v) => setInfo({ managerRole: v })} className="w-80" /></p>
           <p className="mb-3 italic">* {ntBasis(month, year, data.basisShort ?? (unit || t.short))}</p>
-          {tt.tables.map((tb, i) => <ManualTable key={i} t={tb} ti={i} g={grid} showHidden={showHidden} />)}
+          </>}
+          {tt.tables.map((tb, i) => <ManualTable key={i} t={tb} ti={i} g={grid} showHidden={showHidden} labelHead={t.labelHead} />)}
+          {!summary && <>
           {t.note !== undefined && <input value={data.note} onChange={(e) => { setData((d) => ({ ...d, note: e.target.value })); setDirty(true); }} className="mb-2 w-full bg-transparent italic outline-none focus:bg-yellow-50" style={{ font: "inherit" }} />}
           <div className="mt-6 grid grid-cols-3 gap-4 text-center">
             <div>
@@ -456,6 +466,18 @@ export default function NtDocManual({ template }: { template: string }) {
             <div className="space-y-3 text-left">{(data.depts ?? t.depts ?? NT_SIGN_DEPTS).map((d, i, all) => <div key={i}>{i + 2}. <Txt value={d} onChange={(v) => setInfo({ depts: all.map((x, j) => (j === i ? v : x)) })} className="w-[70%]" />:………………</div>)}</div>
             <div><div className="font-bold">HỘI ĐỒNG NGHIỆM THU CÔNG TY</div><div className="font-bold">PHÓ GIÁM ĐỐC</div><Txt value={data.rightSigner ?? "NGUYỄN NGỌC DŨNG"} onChange={(v) => setInfo({ rightSigner: v })} className="mt-16 w-full text-center font-bold" /></div>
           </div>
+          </>}
+          {summary && (
+            <div className="mt-6 flex justify-around gap-4 text-center">
+              {(data.foot ?? t.foot ?? []).map(([role, name], i, all) => (
+                <div key={i}>
+                  <Txt value={role} onChange={(v) => setInfo({ foot: all.map((x, j) => (j === i ? [v, x[1]] : x)) as [string, string][] })} className="w-32 text-center font-bold" />
+                  <div className="h-16" />
+                  <Txt value={name} onChange={(v) => setInfo({ foot: all.map((x, j) => (j === i ? [x[0], v] : x)) as [string, string][] })} className="w-32 text-center font-bold" />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

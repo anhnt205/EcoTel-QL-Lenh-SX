@@ -15,7 +15,7 @@ const ConveyorPage = lazy(() => import("../conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("../conveyor/OutBunkerReportPage"));
 const MatrixPage = lazy(() => import("../conveyor/MatrixReportPage"));
 const PivotPage = lazy(() => import("../conveyor/PivotReportPage"));
-const TargetPage = lazy(() => import("../conveyor/ChiTieuReportPage"));
+const TargetPage = lazy(() => import("./NtChiTieuPage"));
 const DynamicPage = lazy(() => import("../conveyor/DynamicReportPage"));
 
 type Head = { id?: number; code?: string; name?: string; groupName?: string };

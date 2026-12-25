@@ -18,7 +18,7 @@ const ReportPage = lazy(() => import("./conveyor/ConveyorReportPage"));
 const OutBunkerPage = lazy(() => import("./conveyor/OutBunkerReportPage"));
 const MatrixPage = lazy(() => import("./conveyor/MatrixReportPage"));
 const PivotPage = lazy(() => import("./conveyor/PivotReportPage"));
-const TargetPage = lazy(() => import("./conveyor/ChiTieuReportPage"));
+const TargetPage = lazy(() => import("./stat/NtChiTieuPage"));
 const DynamicPage = lazy(() => import("./conveyor/DynamicReportPage"));
 const SheetPage = lazy(() => import("./sheet/SheetReportPage"));
 // 2026-12-20 (chủ dự án: "đưa hết vào Đầu báo cáo. Và chia thư mục ra"): các biểu I–IV (HĐ 9197 + Phòng Kế toán) là thư mục của màn này
