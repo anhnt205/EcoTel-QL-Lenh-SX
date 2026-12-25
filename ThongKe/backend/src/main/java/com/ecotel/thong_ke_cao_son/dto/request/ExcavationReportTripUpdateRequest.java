@@ -24,6 +24,12 @@ public class ExcavationReportTripUpdateRequest extends ExcavationReportTripReque
     private Long employeeId;
 
     /**
+     * Tầng xúc (cấp PHIẾU) — 2026-12-25: form "Chỉnh sửa" gửi Tầng xúc mới của dòng (trước đây bị bỏ qua, lưu xong vẫn giữ tầng cũ).
+     * Trống = giữ tầng của phiếu; khác tầng phiếu → chuyến chuyển sang phiếu cùng Ngày/Ca/Máy xúc/Tầng đó.
+     */
+    private String excavationFloor;
+
+    /**
      * Nhiên liệu đầu xe (cấp PHIẾU) — 2026-12-08: dòng mới trùng chuyến đã báo thì "cập nhật tất cả", kể cả nhiên liệu.
      * Trống = giữ nguyên số trên phiếu (form "sửa 1 chuyến" không gửi các trường này).
      */

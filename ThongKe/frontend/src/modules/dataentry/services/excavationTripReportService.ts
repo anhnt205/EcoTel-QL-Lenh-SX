@@ -74,6 +74,8 @@ export const excavationTripReportTripUpdateRequestSchema =
     shiftId: z.number().optional(),
     excavatorDeviceId: z.number().optional(),
     employeeId: z.number().optional(),
+    // 2026-12-25: Tầng xúc (cấp phiếu) — form "Chỉnh sửa" đổi tầng của dòng; trống = giữ tầng của phiếu
+    excavationFloor: z.string().nullable().optional(),
     // 2026-12-08: nhiên liệu đầu xe (cấp phiếu) — dòng trùng chuyến đã báo "cập nhật tất cả"; trống = giữ nguyên
     fuelBeginning: z.number().nullable().optional(),
     fuelEnding: z.number().nullable().optional(),

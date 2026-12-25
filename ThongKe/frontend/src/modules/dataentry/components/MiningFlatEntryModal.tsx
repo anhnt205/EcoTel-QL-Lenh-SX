@@ -939,6 +939,7 @@ export const MiningFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSucce
           reportDate: dateOf(r) || undefined,
           shiftId: shiftIdOf(r.shift) ?? undefined,
           excavatorDeviceId: deviceId(rawExcavators, r.excavator) ?? undefined,
+          excavationFloor: r.floor.trim() || undefined, // Tầng xúc cũng nằm trên PHIẾU — không gửi thì máy chủ giữ tầng cũ (lỗi 2026-12-25)
           employeeId: user ? Number(user.id) : undefined,
           fuelBeginning: numOrNull(r.initialFuel),
           fuelEnding: numOrNull(r.finalFuel),

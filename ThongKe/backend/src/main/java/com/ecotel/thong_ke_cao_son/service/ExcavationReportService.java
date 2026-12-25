@@ -321,6 +321,14 @@ public class ExcavationReportService {
     }
 
     /** Tầng so theo SỐ: "+310" = "310"; trống = "". */
+    /**
+     * Chuyến chuyển phiếu có dùng lại phiếu cùng Ngày/Ca/Máy xúc/Tầng không: từ Excel thì luôn dùng lại; từ form thì chỉ khi
+     * đang ĐỔI Tầng xúc (đổi Ngày/Ca/Máy từ form vẫn tạo phiếu riêng như trước — phiếu không thẻ lương không định danh duy nhất).
+     */
+    static boolean reuseTargetReport(boolean fromExcel, String targetFloor, String currentFloor) {
+        return fromExcel || !floorKey(targetFloor).equals(floorKey(currentFloor));
+    }
+
     static String floorKey(String v) {
         if (v == null) return "";
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("[-+]?\\d+(?:[.,]\\d+)?").matcher(v.trim());
@@ -701,7 +709,8 @@ public class ExcavationReportService {
 
     @Transactional
     public ExcavationReportTripResponse updateTrip(Long tripId, ExcavationReportTripUpdateRequest request) {
-        ExcavationReportTrip trip = applyTripUpdate(tripId, request, false, null);
+        String f = request.getExcavationFloor();
+        ExcavationReportTrip trip = applyTripUpdate(tripId, request, false, f == null || f.isBlank() ? null : f.trim());
         return withMetrics(excavationReportMapper.toTripResponse(trip), trip);
     }
 
@@ -803,7 +812,8 @@ public class ExcavationReportService {
         Long currentEmployeeId = current.getEmployee() != null ? current.getEmployee().getId() : null;
         Long targetEmployeeId = request.getEmployeeId() != null ? request.getEmployeeId() : currentEmployeeId;
 
-        // Tầng xúc chỉ đổi được từ file Excel; đường form giữ nguyên tầng của phiếu
+        // Tầng xúc đổi được từ file Excel VÀ từ form "Chỉnh sửa" (2026-12-25: trước đó form bị bỏ qua tầng → lưu xong vẫn tầng cũ);
+        // newFloor = null → giữ tầng của phiếu
         String targetFloor = newFloor == null ? current.getExcavationFloor() : newFloor.isBlank() ? null : newFloor.trim();
         boolean unchanged = targetDate.equals(current.getReportDate())
                 && targetShiftId.equals(current.getShift().getId())
@@ -816,15 +826,17 @@ public class ExcavationReportService {
 
         // Phiếu không có Số thẻ lương (form Khai thác 2026-11-30) không định danh duy nhất được → luôn tạo phiếu mới.
         // Từ Excel (sửa nhiều dòng một lượt) thì dùng lại phiếu cùng Ngày + Ca + Máy xúc + Tầng để các chuyến không bị tách vụn.
+        // Đổi Tầng xúc từ form cũng gom về phiếu cùng Ngày/Ca/Máy/Tầng (sửa nhiều dòng một lượt không tách mỗi chuyến một phiếu)
+        boolean reuse = reuseTargetReport(fromExcel, targetFloor, current.getExcavationFloor());
         java.util.Optional<ExcavationReport> found = targetEmployeeId != null
                 ? excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeId(
                         targetDate, targetShiftId, targetExcavatorId, targetEmployeeId)
-                : !fromExcel ? java.util.Optional.empty()
+                : !reuse ? java.util.Optional.empty()
                 : excavationReportRepository.findByReportDateAndShiftIdAndExcavatorDeviceIdAndEmployeeIsNull(
                                 targetDate, targetShiftId, targetExcavatorId).stream()
                         .filter(r -> !r.getId().equals(current.getId()) && floorKey(r.getExcavationFloor()).equals(floorKey(targetFloor)))
                         .findFirst();
-        if (fromExcel && targetEmployeeId != null && found.isPresent()
+        if (reuse && targetEmployeeId != null && found.isPresent()
                 && !floorKey(found.get().getExcavationFloor()).equals(floorKey(targetFloor))) {
             // có thẻ lương thì (Ngày, Ca, Máy xúc, Thẻ lương) chỉ có MỘT phiếu — một phiếu một tầng
             if (found.get().getId().equals(current.getId()) && current.getTrips().size() == 1) {
@@ -832,7 +844,9 @@ public class ExcavationReportService {
                 excavationReportRepository.save(current);
                 return;
             }
-            throw new BadRequestException("Phiếu cùng Ngày, Ca, Máy xúc, Số thẻ lương đang ở Tầng xúc khác — sửa trên phần mềm");
+            throw new BadRequestException(fromExcel
+                    ? "Phiếu cùng Ngày, Ca, Máy xúc, Số thẻ lương đang ở Tầng xúc khác — sửa trên phần mềm"
+                    : "Đã có phiếu cùng Ngày, Ca, Máy xúc, Số thẻ lương ở Tầng xúc khác — không đổi được Tầng xúc của chuyến này");
         }
         ExcavationReport target = found.orElseGet(() -> {
                     ExcavationReport created = new ExcavationReport();
