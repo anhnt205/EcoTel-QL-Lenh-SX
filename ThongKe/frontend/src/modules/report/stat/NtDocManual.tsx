@@ -347,7 +347,7 @@ export default function NtDocManual({ template }: { template: string }) {
         toast.success(`Đã dán ${lines.length} dòng × ${Math.max(...lines.map((l) => l.length))} cột.`);
       },
     };
-  }, [data, t]);
+  }, [data, t, setData]);
 
   const copy = async () => {
     if (paperRef.current) await copyPaper(paperRef.current);
