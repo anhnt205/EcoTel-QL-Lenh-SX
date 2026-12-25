@@ -103,13 +103,13 @@ describe('chu kỳ máy xúc', () => {
         expect(path.pts[0].x).toBeCloseTo(start.x, 5);
     });
 
-    it('hình xe quay mặt: chờ / được xúc quay về máy xúc (trái); đang chạy theo hướng đi', () => {
+    it('hình xe quay mặt: chờ / được xúc đứng bên phải máy xúc, đuôi thùng hướng về gầu (không lật); đang chạy theo hướng đi', () => {
         const c = buildCycle('e1', AT, ids(3));
         const path = cyclePath(c, K);
         for (let T = 0; T < c.period; T += 0.5) {
             c.truckIds.forEach((_, i) => {
                 const p = cycleTruckAt(c, i, T, path, K);
-                if (p.phase === 'loading' || p.phase === 'waiting') expect(p.flip).toBe(true);
+                if (p.phase === 'loading' || p.phase === 'waiting') expect(p.flip).toBe(false);
             });
         }
     });

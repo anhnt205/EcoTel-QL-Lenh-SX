@@ -155,8 +155,8 @@ export function routeStretch(near: number, dir: 1 | -1, dist: number): Pt[] {
  * Chỗ đứng trong hàng xe quanh máy xúc `at`: p = 0 là chỗ xe đang được xúc (sát máy), p = 1, 2, … là các xe xếp hàng chờ (xa dần sang phải), p lẻ = đang nhích tới.
  * Khoảng cách tính theo px MÀN HÌNH (hình xe vẽ theo px màn hình) nên nhân `k` (px ảnh / px màn hình).
  */
-export const SLOT_X0 = 54;
-export const SLOT_DX = 42;
+export const SLOT_X0 = 34;
+export const SLOT_DX = 34;
 export function slotPos(at: Pt, p: number, k: number): Pt {
     return P(at.x + (SLOT_X0 + SLOT_DX * p) * k, at.y + 10 * k);
 }
@@ -166,8 +166,8 @@ export function slotPos(at: Pt, p: number, k: number): Pt {
  * vẫn không đủ chỗ thì chỉ xếp những chiếc đầu và báo số còn lại (`hidden`). Toạ độ là TÂM ô, tính từ góc trên trái khung.
  */
 export function parkingLayout(n: number, w: number, h: number, maxS = 0.85, minS = 0.4): { pts: Pt[]; s: number; shown: number; hidden: number } {
-    const CW = 36;
-    const CH = 30;
+    const CW = 30;
+    const CH = 24;
     let s = maxS;
     let cols = 1;
     let rows = 1;
