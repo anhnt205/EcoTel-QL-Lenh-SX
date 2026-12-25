@@ -56,7 +56,8 @@ export function createCatalogService<T extends { id?: number }>(
 
     /** Lấy danh sách giá trị cho combobox (vd /seam-groups, /ttl-clh). */
     options: async (suffix: string): Promise<string[]> =>
-      unwrap<string[]>(await api.get(`${basePath}/${suffix}`)) ?? [],
+      // bắt đầu bằng "/" = đường dẫn tuyệt đối của danh mục khác (vd "/suffixes/values"), không thì nối vào danh mục này
+      unwrap<string[]>(await api.get(suffix.startsWith("/") ? suffix : `${basePath}/${suffix}`)) ?? [],
   };
 }
 

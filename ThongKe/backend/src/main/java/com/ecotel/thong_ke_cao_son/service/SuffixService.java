@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import org.springframework.data.domain.Sort;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +24,12 @@ public class SuffixService {
 
     private final SuffixRepository repository;
     private final SuffixMapper mapper;
+
+    /** Mọi hậu tố đã khai, sắp theo chữ. */
+    @Transactional(readOnly = true)
+    public List<String> values() {
+        return repository.findAll(Sort.by("suffix")).stream().map(Suffix::getSuffix).toList();
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<SuffixResponse> getAll(String keyword, Pageable pageable) {

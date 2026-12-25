@@ -35,6 +35,12 @@ public class SuffixController {
         return ApiResponse.success(service.getAll(keyword, pageable));
     }
 
+    /** Danh sách hậu tố (chuỗi) cho ô chọn "Hậu tố" ở các danh mục Nơi dỡ tải, Nhóm chủng loại hàng, Chủng loại hàng. */
+    @GetMapping("/values")
+    public ApiResponse<List<String>> values() {
+        return ApiResponse.success(service.values());
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<SuffixResponse> getById(@PathVariable Long id) {
         return ApiResponse.success(service.getById(id));
