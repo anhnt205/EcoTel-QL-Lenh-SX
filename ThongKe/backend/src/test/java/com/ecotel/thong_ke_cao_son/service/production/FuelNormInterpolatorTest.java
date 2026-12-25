@@ -117,4 +117,12 @@ class FuelNormInterpolatorTest {
     void unknownVehicle() {
         assertThat(FuelNormInterpolator.interpolate(grid(), "KHONG.CO", d("4.2"), d("210"))).isEmpty();
     }
+
+    @Test
+    @DisplayName("khoá xe khác hoa/thường với tên cột lưới (\"CAT777E.Than\" so với \"CAT777E.THAN_…\") vẫn tra được — như Excel MATCH")
+    void vehicleKeyIgnoresCase() {
+        FuelNormInterpolator.Result exact = FuelNormInterpolator.interpolate(grid(), VEHICLE, d("4.2"), d("210")).orElseThrow();
+        FuelNormInterpolator.Result lower = FuelNormInterpolator.interpolate(grid(), "cat777e.Dat", d("4.2"), d("210")).orElseThrow();
+        assertThat(lower.value()).isEqualByComparingTo(exact.value());
+    }
 }

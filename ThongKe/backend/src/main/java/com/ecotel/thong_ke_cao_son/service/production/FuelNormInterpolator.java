@@ -81,6 +81,9 @@ public final class FuelNormInterpolator {
             return Optional.of(new Result(BigDecimal.ZERO, null, null, null, null, null, null, null, null, null, null));
         }
 
+        // Khoá xe sinh ra (vd "VOLVOA40F.Than") có thể khác hoa/thường với tên cột trong lưới ("VOLVOA40F.THAN_…") — Excel MATCH không phân biệt hoa thường
+        vehicleKey = gridSpellingOf(grid, vehicleKey);
+
         List<BigDecimal> distances = distanceBandsOf(grid, vehicleKey);
         if (distances.isEmpty()) return Optional.empty();
 
@@ -155,6 +158,17 @@ public final class FuelNormInterpolator {
      * <p>Cung độ nằm trong tên cột chứ không phải một trục riêng, nên phải
      * lọc theo tiền tố xe rồi đọc phần số phía sau dấu gạch dưới cuối.
      */
+    /** Cách viết của khoá xe đúng như trong lưới (so không phân biệt hoa thường); không thấy thì giữ nguyên. */
+    private static String gridSpellingOf(MatrixGridResponse grid, String vehicleKey) {
+        if (vehicleKey == null) return null;
+        for (MatrixGridResponse.AxisEntry col : grid.getCols()) {
+            String key = col.getKey();
+            int cut = key == null ? -1 : key.lastIndexOf(COLUMN_SEPARATOR);
+            if (cut > 0 && key.regionMatches(true, 0, vehicleKey, 0, cut) && cut == vehicleKey.length()) return key.substring(0, cut);
+        }
+        return vehicleKey;
+    }
+
     private static List<BigDecimal> distanceBandsOf(MatrixGridResponse grid, String vehicleKey) {
         String prefix = vehicleKey + COLUMN_SEPARATOR;
         List<BigDecimal> out = new ArrayList<>();
