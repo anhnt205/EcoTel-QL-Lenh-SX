@@ -4,7 +4,7 @@
 //  - cycle: xe tải hoạt động được gán cho một máy xúc đang hoạt động → chu kỳ của máy xúc đó (twinSim): vào xúc → chạy đi, quay về → chờ → vào xúc;
 //  - work : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần xúc lên xuống khi đang xúc xe, cần khoan thụt…).
 import { StatusDeviceEnum } from '../../../enums';
-import { hash01, placeDevice, Pt } from './twinLayout';
+import { assignStations, hash01, placeDevice, Pt, Station } from './twinLayout';
 import { buildCycle, cycleQueueAt, ExcavatorCycle, ExcavatorQueue, Phase } from './twinSim';
 import type { TwinDevice } from './twinTypes';
 
@@ -28,15 +28,14 @@ export const isActive = (d: TwinDevice) => d.deviceStatus === StatusDeviceEnum.I
 /** `all`: mọi thiết bị của ngày (để tra máy xúc); `onMap`: các thiết bị đang hiện (sau lọc trạng thái). */
 export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
     const byId = new Map(all.map((d) => [d.id, d]));
-    const excavatorAt = (id: string): Pt | null => {
-        const e = byId.get(id);
-        return e && e.group === 'excavator' && isActive(e) ? placeDevice(e.id, 'excavator') : null;
-    };
+    // Mỗi máy xúc đang hoạt động một điểm xúc riêng trên đường moong
+    const stations = assignStations(all.filter((d) => d.group === 'excavator' && isActive(d)).map((d) => d.id));
+    const stationOf = (id: string): Station | null => (byId.get(id)?.group === 'excavator' ? stations.get(id) ?? null : null);
 
     // Xe tải hoạt động theo từng máy xúc đang hoạt động
     const queues = new Map<string, TwinDevice[]>();
     onMap.forEach((d) => {
-        if (d.group === 'truck' && isActive(d) && d.excavatorId && excavatorAt(d.excavatorId)) {
+        if (d.group === 'truck' && isActive(d) && d.excavatorId && stationOf(d.excavatorId)) {
             const q = queues.get(d.excavatorId);
             if (q) q.push(d);
             else queues.set(d.excavatorId, [d]);
@@ -46,7 +45,7 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
     const cycleOf = new Map<string, { c: ExcavatorCycle; i: number }>();
     queues.forEach((trucks, exId) => {
         trucks.sort((a, b) => hash01(a.id, 7) - hash01(b.id, 7) || a.id.localeCompare(b.id));
-        const c = buildCycle(exId, excavatorAt(exId) as Pt, trucks.map((t) => t.id));
+        const c = buildCycle(exId, stationOf(exId) as Station, trucks.map((t) => t.id));
         cycles.push(c);
         trucks.forEach((t, i) => cycleOf.set(t.id, { c, i }));
     });
@@ -58,6 +57,7 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
             if (cy) return { d, kind: 'cycle', at: cy.c.at, cycle: cy };
             return { d, kind: 'run', at: placeDevice(d.id, 'truck') };
         }
+        if (d.group === 'excavator') return { d, kind: 'work', at: stations.get(d.id)?.ex ?? { x: 0, y: 0 } };
         return { d, kind: 'work', at: placeDevice(d.id, d.group) };
     });
     return { items, cycles };
