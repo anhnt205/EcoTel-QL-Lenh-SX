@@ -330,7 +330,7 @@ export default function ProductionReportPage() {
       const col = COL_BY_KEY.get(key);
       if (!col) continue;
       const v = sumPresent(key, filteredRowsForTotal);
-      if (v !== null) out[key] = formatCell(v, TOTAL_ROUND1_KEYS.has(key) ? { ...col, scale: 1 } : col);
+      if (v !== null) out[key] = formatCell(v, { ...col, scale: 2, minScale: 0 }); // hàng tổng làm tròn 2 chữ số thập phân (chủ dự án 2026-12-26)
     }
     // CĐBQ = tổng Tkm ÷ tổng tấn (đúng như dòng nhóm)
     const avgCol = COL_BY_KEY.get("avgDistanceKm");
@@ -338,7 +338,7 @@ export default function ProductionReportPage() {
       let tkm = 0, ton = 0;
       for (const r of filteredRowsForTotal) { tkm += r.original.totalTkm ?? 0; ton += r.original.totalTon ?? 0; }
       const a = avgDistance(tkm, ton);
-      if (a !== null) out.avgDistanceKm = formatCell(a, avgCol);
+      if (a !== null) out.avgDistanceKm = formatCell(a, { ...avgCol, scale: 2, minScale: 0 });
     }
     return out;
   }, [filteredRowsForTotal]);

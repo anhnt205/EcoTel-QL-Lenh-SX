@@ -158,26 +158,26 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("fuelNt", "Nt-NLĐM tiêu hao", 3),
   // Chuỗi ĐMNL: Nt × hệ số mùa (tháng 6–9: 1,03) → công ty (= theo mùa) → × hệ số hạng xe (A 0,97 · B 1 · C1 1,04 · khác 1,06)
   // → × 1,03 nếu xe cải tạo toa → × HS Than (CN-NK) = ĐMNL xe (Đ/C tháng)
-  n("fuelNormSeasonal", "ĐMNL (mùa)", 4),
-  { ...n("fuelNormSeasonal", "ĐMNL (công ty)", 4), key: "__dmnlCongTy", value: (r) => r.fuelNormSeasonal },
-  n("fuelNormVehicleClass", "ĐMNL (hãng xe)", 4),
-  n("fuelNormCarRenovation", "ĐMNL (cải tạo ben)", 4),
+  n("fuelNormSeasonal", "ĐMNL (mùa)", 2),
+  { ...n("fuelNormSeasonal", "ĐMNL (công ty)", 2), key: "__dmnlCongTy", value: (r) => r.fuelNormSeasonal },
+  n("fuelNormVehicleClass", "ĐMNL (hãng xe)", 2),
+  n("fuelNormCarRenovation", "ĐMNL (cải tạo ben)", 2),
   { ...n("fuelCoalCnNkFactor", "HS Than (CN-NK)", 4), minScale: 0 },
-  n("fuelNorm", "ĐMNL xe (Đ/C tháng)", 4, "BF"),
-  n("fuelBaseConsumption", "NL tiêu hao theo ĐM (lít)", 4, "BG"),
+  n("fuelNorm", "ĐMNL xe (Đ/C tháng)", 2, "BF"),
+  n("fuelBaseConsumption", "NL tiêu hao theo ĐM (lít)", 2, "BG"),
   // BSNL (lít) = tỷ lệ của danh mục "Hệ số BSNL" × NL tiêu hao theo ĐM; chưa khai điều kiện nào = 0. "BSNL (SPNT/CN)" chưa có công thức.
-  n("bsnlRoda", "BSNL (roda)", 4),
-  n("bsnlRainyDay", "BSNL (ngày mưa)", 4),
-  n("bsnlSupplementary", "BSNL (bổ túc)", 4),
-  n("bsnlMaintenance", "BSNL (SC, BD)", 4),
-  n("bsnlOther", "BSNL (khác)", 4),
-  n("bsnlSpnt", "BSNL (SPNT)", 4),
-  n("bsnlMud", "BSNL (bùn)", 4),
+  n("bsnlRoda", "BSNL (roda)", 2),
+  n("bsnlRainyDay", "BSNL (ngày mưa)", 2),
+  n("bsnlSupplementary", "BSNL (bổ túc)", 2),
+  n("bsnlMaintenance", "BSNL (SC, BD)", 2),
+  n("bsnlOther", "BSNL (khác)", 2),
+  n("bsnlSpnt", "BSNL (SPNT)", 2),
+  n("bsnlMud", "BSNL (bùn)", 2),
   e("bsnlSpntCn", "BSNL (SPNT/CN)"),
   // ĐMNL xe (QĐ 1828) = NL tiêu hao theo ĐM + toàn bộ các khoản BSNL (SPNT/CN, bùn, SPNT, khác, SC-BD, bổ túc, ngày mưa, Roda)
-  n("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", 4, "BP"),
+  n("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", 2, "BP"),
   // NLĐM hiện hành = ĐMNL xe (QĐ 1828) × HS điều chỉnh NLĐM (tra theo Chủng loại xe + Chất lượng + Phân loại)
-  n("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", 4, "BQ"),
+  n("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", 2, "BQ"),
   n("productivityNorm", "ĐM năng suất xe (ch/ca)", 2, "BR"),
   // Chênh cao NLxM3 = Chênh cao thanh toán nhiên liệu × Tổng m3
   {
@@ -308,6 +308,19 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "__tkeTkmQa",
   "totalTonOriginalBeforeWaste",
 ]);
+
+/**
+ * Cột số liệu cộng dồn hiển thị TỐI ĐA 2 chữ số thập phân (2026-12-26, chủ dự án: "làm tròn 2 chữ số thập phân … hiển thị là làm tròn
+ * còn vẫn lấy số gốc tính"). Chỉ đổi cách HIỂN THỊ: giá trị gốc, tổng và file Excel vẫn dùng số đầy đủ.
+ * Giữ nguyên các cột chủ dự án đã chốt riêng ngày 2026-12-24: Trừ vơi, Đá thải (m3) (không làm tròn), Tổng m3/KLVC/Tkm (từng dòng giữ nguyên) và Tổng km vận chuyển (luôn đủ 3 số lẻ, có test).
+ */
+const KEEP_PRECISION_KEYS: ReadonlySet<string> = new Set(["deductionAmount", "wasteRockM3", "totalM3", "totalTon", "totalTkm", "totalKmTransport"]);
+for (const c of ALL_REPORT_COLUMNS) {
+  if (SUM_COLUMN_KEYS.has(c.key) && !KEEP_PRECISION_KEYS.has(c.key) && (c.scale ?? 0) > 2) {
+    c.scale = 2;
+    c.minScale = Math.min(c.minScale ?? 0, 2);
+  }
+}
 
 /** Các cột của nút "Chỉ cột chính" — thông tin chuyến lấy thẳng từ phiếu (như trước khi bỏ nhóm). */
 export const MAIN_COLUMN_KEYS: string[] = [
