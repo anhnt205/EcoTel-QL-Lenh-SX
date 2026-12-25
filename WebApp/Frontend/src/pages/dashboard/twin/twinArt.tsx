@@ -1,7 +1,7 @@
 // Hình xe / máy của màn Digital Twin.
 //  - xe tải, máy xúc, máy khoan: ảnh dựng 3D đã tách nền (public/image/twin/*.png, cắt từ ảnh mẫu của chủ dự án); máy xúc quay mặt sang trái, xe tải quay mặt sang trái,
 //    nên ở đây lật lại cho hướng chuẩn của bản đồ là NHÌN SANG PHẢI (gầu máy xúc vươn sang phải, xe vào xúc đứng bên phải máy xúc);
-//  - máy gạt: chưa có ảnh nên vẫn là hình vector.
+//  - máy gạt: ảnh dựng 3D tách nền, quay mặt phải.
 // Gốc toạ độ ≈ giữa thân, chân xe ở y ≈ +10 (px màn hình, trước khi nhân tỉ lệ `s` của Vehicle).
 import React from 'react';
 
@@ -11,10 +11,10 @@ export const ARM_REST = -4;
 export const HEAP_Y = -3.2;
 export const heapTransform = (level: number) => `translate(0 ${HEAP_Y}) scale(1 ${Math.max(level, 0.001).toFixed(3)}) translate(0 ${-HEAP_Y})`;
 /** Đỉnh hình của từng loại (px, so với tâm) và chân hình — để đặt biển số / vạch trạng thái. */
-export const ART_TOP: Record<string, number> = { truck: -9, excavator: -20, drill: -31, dozer: -17 };
+export const ART_TOP: Record<string, number> = { truck: -9, excavator: -20, drill: -31, dozer: -9 };
 export const ART_BOTTOM = 10;
 
-export const SPRITE = { truck: '/image/twin/truck.png', excavator: '/image/twin/excavator.png', drill: '/image/twin/drill.png' };
+export const SPRITE = { truck: '/image/twin/truck.png', excavator: '/image/twin/excavator.png', drill: '/image/twin/drill.png', dozer: '/image/twin/dozer.png' };
 
 export function TwinDefs() {
     return (
@@ -93,28 +93,15 @@ export function DrillArt({ anim, ph }: { anim: boolean; ph: number }) {
     );
 }
 
-/** Máy gạt (dozer): chưa có ảnh nên vẽ vector — xích, thân, cabin kính, ống xả, lưỡi gạt (rung nhẹ khi `anim`). */
+/** Máy gạt (dozer): ảnh thật (quay mặt phải, lưỡi gạt bên phải), rung nhẹ khi `anim`. */
 export function DozerArt({ anim, ph }: { anim: boolean; ph: number }) {
     return (
-        <g transform="scale(.46)" stroke={EDGE} strokeWidth={1.2} strokeLinejoin="round">
-            {anim && <animateTransform attributeName="transform" type="translate" additive="sum" values="0 0;0.9 0.5;0 0;-0.9 -0.5;0 0" dur="0.45s" begin={`-${(ph * 0.45).toFixed(2)}s`} repeatCount="indefinite" />}
-            <ellipse cx={0} cy={20} rx={40} ry={3.4} fill="rgba(0,0,0,.38)" stroke="none" />
-            <path d="M-36 20 Q-41 5 -28 3 L16 3 Q32 5 34 20 Z" fill="url(#twTrack)" />
-            <path d="M-33 18 Q-36 7 -27 5.5 L15 5.5 Q28 7 30 18 Z" fill="none" stroke="#454d58" strokeWidth={1.4} strokeDasharray="2.2 2" />
-            {[-20, -8, 4, 16].map((cx) => (
-                <circle key={cx} cx={cx} cy={15} r={3.4} fill="#7b8491" />
-            ))}
-            <circle cx={-27} cy={9} r={5.2} fill="#9ca3af" />
-            <path d="M-26 -3 L10 -3 L10 4 L-26 4 Z" fill="url(#twBodyDark)" />
-            <path d="M-10 -14 L24 -9 L26 4 L-10 4 Z" fill="url(#twBody)" />
-            <path d="M-10 -14 L24 -9" stroke="#ffe27a" strokeWidth={1.5} fill="none" />
-            <rect x={-32} y={-28} width={22} height={25} rx={2} fill="url(#twBody)" />
-            <path d="M-29 -25 L-13 -25 L-13 -9 L-29 -9 Z" fill="url(#twGlass)" />
-            <path d="M-33 -28 L-9 -28" stroke="#fff3b0" strokeWidth={1.6} fill="none" />
-            <rect x={14} y={-27} width={3.4} height={16} fill="#374151" />
-            <line x1={10} y1={8} x2={34} y2={13} stroke="#9aa3ad" strokeWidth={3.4} />
-            <path d="M31 -8 L40 -8 L42 21 L33 21 Z" fill="url(#twBodyDark)" />
-            <path d="M31 -8 L40 -8" stroke="#ffe27a" strokeWidth={1.4} fill="none" />
+        <g>
+            <Shadow rx={15} />
+            <g>
+                {anim && <animateTransform attributeName="transform" type="translate" additive="sum" values="0 0;0.4 0.25;0 0;-0.4 -0.25;0 0" dur="0.45s" begin={`-${(ph * 0.45).toFixed(2)}s`} repeatCount="indefinite" />}
+                <image href={SPRITE.dozer} x={-13} y={-6} width={26} height={14.2} />
+            </g>
         </g>
     );
 }
