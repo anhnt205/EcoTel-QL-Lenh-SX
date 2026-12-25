@@ -1,14 +1,15 @@
 // Bản đồ Digital Twin: ảnh mỏ + hình xe/máy chuyển động tượng trưng (chưa có GPS) theo mô phỏng thời gian trong twinSim.
 //  - máy xúc đang hoạt động có thẻ thông tin: đang xúc xe nào, xe nào chờ nhận tải; xe được xúc đứng sát máy, xe chờ xếp hàng, xe đã đầy chạy đi rồi quay lại;
 //  - xe hoạt động không thuộc máy xúc nào chạy liên tục quanh moong; máy khoan hoạt động thụt cần khoan lên xuống;
-//  - thiết bị không hoạt động nằm trong khung "Bãi tập kết / Kho thiết bị" (SC;BD có vạch vàng).
+//  - thiết bị không hoạt động không vẽ trên bản đồ (xem danh sách bên trái và chú giải: Dừng / kho, Bảo dưỡng).
 // Vị trí xe được đặt trực tiếp lên phần tử SVG mỗi khung hình (không qua React) để chạy mượt khi có hàng trăm xe; React chỉ vẽ lại khi có xe đổi giai đoạn.
 // Bấm vào xe/máy/thẻ để xem chi tiết ở sidebar phải. Người dùng bật "giảm chuyển động" của hệ điều hành → mọi thứ đứng yên.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
-import { PARKING_AREA, ROUTE_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { projectToRoute, ROUTE_PATH, routeAt, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
 import { clampView, clientToImage, FULL, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
@@ -77,18 +78,22 @@ interface VehicleProps {
     d: TwinDevice;
     /** màu vạch trạng thái dưới chân */
     color: string;
-    /** tỉ lệ hình (xe ở kho nhỏ hơn) */
+    /** tỉ lệ hình */
     s?: number;
     anim: boolean;
     plate?: { text: string; stroke?: string } | null;
     flipRef?: (el: SVGGElement | null) => void;
+    /** nhóm xoay hình theo hướng đường (xe chạy trên đường moong) */
+    rotRef?: (el: SVGGElement | null) => void;
     armRef?: (el: SVGGElement | null) => void;
     heapRef?: (el: SVGPathElement | null) => void;
     flip?: boolean;
+    /** góc nghiêng ban đầu (độ) */
+    ang?: number;
 }
 
-/** Hình của một thiết bị kèm vạch trạng thái dưới chân và biển số trên đầu. */
-function Vehicle({ d, color, s = 1, anim, plate, flipRef, armRef, heapRef, flip }: VehicleProps) {
+/** Hình của một thiết bị kèm vạch trạng thái dưới chân và biển số trên đầu (biển số không xoay theo xe). */
+function Vehicle({ d, color, s = 1, anim, plate, flipRef, rotRef, armRef, heapRef, flip, ang = 0 }: VehicleProps) {
     const ph = (d.id.charCodeAt(d.id.length - 1) % 10) / 10;
     const noArm = () => undefined;
     const art =
@@ -96,10 +101,12 @@ function Vehicle({ d, color, s = 1, anim, plate, flipRef, armRef, heapRef, flip 
     return (
         <g>
             <g transform={`scale(${s})`}>
-                <g ref={flipRef} transform={flip ? 'scale(-1 1)' : undefined}>
-                    {art}
+                <g ref={rotRef} transform={ang ? `rotate(${ang.toFixed(1)} 0 ${ART_BOTTOM})` : undefined}>
+                    <g ref={flipRef} transform={flip ? 'scale(-1 1)' : undefined}>
+                        {art}
+                    </g>
+                    <rect x={-13} y={ART_BOTTOM + 0.5} width={26} height={2.8} rx={1.4} fill={color} stroke="rgba(6,12,20,.9)" strokeWidth={0.7} />
                 </g>
-                <rect x={-13} y={ART_BOTTOM + 0.5} width={26} height={2.8} rx={1.4} fill={color} stroke="rgba(6,12,20,.9)" strokeWidth={0.7} />
             </g>
             {plate && <Plate text={plate.text} y={plateY(d.group) * s} stroke={plate.stroke} />}
         </g>
@@ -174,11 +181,13 @@ function DrillTag({ d }: { d: TwinDevice }) {
     );
 }
 
+/** Máy xúc quay mặt về phía đường moong gần nhất (nơi xe đỗ vào xúc): hình gốc quay mặt phải, nên bên trái đường thì lật. */
+const facesLeft = (at: { x: number; y: number }) => {
+    const r = routeAt(projectToRoute(at));
+    return r.x < at.x - 2;
+};
+
 const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
-const TABLE_GROUPS: [string, string][] = [['truck', 'Xe tải'], ['excavator', 'Máy xúc'], ['drill', 'Máy khoan'], ['dozer', 'Máy gạt']];
-const TABLE_COLS = [{ t: 'Loại' }, { t: 'Hoạt động' }, { t: 'Dừng' }, { t: 'Bảo dưỡng' }, { t: 'Tổng' }];
-const TABLE_W = 284;
-const TABLE_X = [0, 118, 170, 238, 284];
 
 export default function TwinMap({ twin }: { twin: TwinState }) {
     const box = useRef<HTMLDivElement>(null);
@@ -273,20 +282,6 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     // Đường đi của từng chu kỳ phụ thuộc cỡ màn hình (khoảng cách hàng xe tính theo px màn hình)
     const paths = useMemo(() => new Map(plan.cycles.map((c) => [c.exId, cyclePath(c, k)])), [plan, k]);
 
-    // Kho thiết bị: không vẽ từng xe, chỉ hiện bảng tổng theo loại thiết bị
-    const tableRows = useMemo(
-        () =>
-            TABLE_GROUPS.map(([g, label]) => {
-                const list = items.filter((i) => i.d.group === g);
-                const maint = list.filter((i) => i.kind === 'idle' && i.d.deviceStatus === StatusDeviceEnum.MAINTENANCE).length;
-                const stop = list.filter((i) => i.kind === 'idle').length - maint;
-                return { label, active: list.length - stop - maint, stop, maint, total: list.length };
-            }),
-        [items],
-    );
-    const tableTotal = useMemo(() => tableRows.reduce((s, r) => ({ ...s, active: s.active + r.active, stop: s.stop + r.stop, maint: s.maint + r.maint, total: s.total + r.total }), { label: 'Tổng', active: 0, stop: 0, maint: 0, total: 0 }), [tableRows]);
-    // Cả khung (nhà kho + bảng) thiết kế trong 392×132 px màn hình; co lại cho vừa khung kho
-    const kp = Math.min(k, (PARKING_AREA.w - 12) / 392, (PARKING_AREA.h - 10) / 132);
 
     const placedOf = (it: TwinItem, T: number): Placed => (it.kind === 'run' || !it.cycle ? runTruckAt(it.d.id, T) : cycleTruckAt(it.cycle.c, it.cycle.i, T, paths.get(it.cycle.c.exId)!, k));
     const movers = useMemo(() => items.filter((i) => i.kind === 'run' || i.kind === 'cycle'), [items]);
@@ -294,10 +289,11 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     const chipIds = useMemo(() => new Set([...movers].sort((a, b) => a.d.id.localeCompare(b.d.id)).filter((_, i) => i % Math.max(1, Math.floor(movers.length / 5)) === 0).slice(0, 5).map((m) => m.d.id)), [movers]);
 
     // Vòng lặp khung hình: đặt vị trí + chiều quay của xe, góc cần máy xúc (đọc dữ liệu mới nhất qua ref)
-    const live = useRef({ movers, placedOf, snap });
-    live.current = { movers, placedOf, snap };
+    const live = useRef({ items, movers, placedOf, snap });
+    live.current = { items, movers, placedOf, snap };
     const posRefs = useRef(new Map<string, SVGGElement | null>());
     const flipRefs = useRef(new Map<string, SVGGElement | null>());
+    const rotRefs = useRef(new Map<string, SVGGElement | null>());
     const armRefs = useRef(new Map<string, SVGGElement | null>());
     const heapRefs = useRef(new Map<string, SVGPathElement | null>());
     useEffect(() => {
@@ -316,6 +312,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 const p = place(it, T);
                 pos.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
                 flipRefs.current.get(it.d.id)?.setAttribute('transform', p.flip ? 'scale(-1 1)' : '');
+                rotRefs.current.get(it.d.id)?.setAttribute('transform', `rotate(${p.ang.toFixed(1)} 0 ${ART_BOTTOM})`);
                 heapRefs.current.get(it.d.id)?.setAttribute('transform', heapTransform(p.load));
             });
             armRefs.current.forEach((el, id) => {
@@ -330,9 +327,54 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         return () => cancelAnimationFrame(raf);
     }, [reduce]);
 
+
+    // Đường nét đứt nối từ thiết bị đang chọn tới bảng "Thông tin thiết bị" ở sidebar phải (đi theo xe khi xe chạy; ẩn khi xe ra ngoài khung nhìn)
+    const leaderPath = useRef<SVGPathElement>(null);
+    const leaderDot = useRef<SVGCircleElement>(null);
+    const leaderEnd = useRef<SVGCircleElement>(null);
+    useEffect(() => {
+        if (!selId) return;
+        let raf = 0;
+        const frame = () => {
+            raf = requestAnimationFrame(frame);
+            const path = leaderPath.current;
+            const dot = leaderDot.current;
+            const end = leaderEnd.current;
+            const svg = svgRef.current;
+            const panel = document.querySelector('[data-twin-info]');
+            if (!path || !dot || !end || !svg || !panel) return;
+            const { items: its, placedOf: place } = live.current;
+            const it = its.find((i) => i.d.id === selId);
+            let hide = !it || it.kind === 'idle';
+            let px = 0;
+            let py = 0;
+            const ctm = svg.getScreenCTM();
+            if (!hide && it && ctm) {
+                const pos = it.kind === 'run' || it.kind === 'cycle' ? place(it, simTime()) : it.at;
+                px = pos.x * ctm.a + ctm.e;
+                py = pos.y * ctm.d + ctm.f;
+                const r = svg.getBoundingClientRect();
+                if (px < r.left || px > r.right || py < r.top || py > r.bottom) hide = true;
+            }
+            const pr = panel.getBoundingClientRect();
+            const show = !hide && pr.width > 0;
+            path.style.display = dot.style.display = end.style.display = show ? '' : 'none';
+            if (!show) return;
+            const ex = pr.left;
+            const ey = Math.min(Math.max(py, pr.top + 26), pr.bottom - 26);
+            const mx = px + (ex - px) * 0.55;
+            path.setAttribute('d', `M ${px.toFixed(1)} ${py.toFixed(1)} L ${mx.toFixed(1)} ${ey.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`);
+            dot.setAttribute('cx', px.toFixed(1));
+            dot.setAttribute('cy', py.toFixed(1));
+            end.setAttribute('cx', ex.toFixed(1));
+            end.setAttribute('cy', ey.toFixed(1));
+        };
+        raf = requestAnimationFrame(frame);
+        return () => cancelAnimationFrame(raf);
+    }, [selId]);
+
     const T0 = simTime();
     const anim = !reduce;
-    const A = PARKING_AREA;
     const click = (id: string) => ({ onClick: () => select(id), style: { cursor: 'pointer' } as const });
     const title = (d: TwinDevice) => <title>{`${deviceTitle(d)}${d.department ? ` · ${d.department.code}` : ''}`}</title>;
     const work = items.filter((i) => i.kind === 'work');
@@ -367,57 +409,9 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             >
                 <TwinDefs />
                 <image href={TWIN_IMG} x="0" y="0" width={TWIN_W} height={TWIN_H} />
-                <path d={ROUTE_PATH} fill="none" stroke="rgba(34,211,238,.35)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
+                <path d={ROUTE_PATH} fill="none" stroke="rgba(34,211,238,.6)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
                     {anim && <animate attributeName="stroke-dashoffset" values={`0;${-28 * k}`} dur="1.6s" repeatCount="indefinite" />}
                 </path>
-
-                {/* Kho thiết bị: nhà kho + bảng tổng số liệu (không vẽ từng xe) */}
-                <g pointerEvents="none">
-                    <rect x={A.x} y={A.y} width={A.w} height={A.h} rx={10 * k} fill="rgba(7,16,28,.84)" stroke="rgba(56,189,248,.6)" strokeWidth={1.2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
-                    <g transform={`translate(${A.x + 6 * kp} ${A.y + 6 * kp}) scale(${kp})`}>
-                        <text y={11} fill="#e0f2fe" fontSize={11.5} fontWeight="800" fontFamily={MONO}>
-                            KHO THIẾT BỊ
-                        </text>
-                        {/* nhà kho */}
-                        <g transform="translate(2 40)">
-                            <rect x={0} y={20} width={78} height={52} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1} />
-                            <path d="M-6 20 L39 -4 L84 20 Z" fill="#64748b" stroke="#0f172a" strokeWidth={1} />
-                            <rect x={10} y={36} width={26} height={36} fill="#1e293b" stroke="#0f172a" strokeWidth={0.8} />
-                            {[0, 1, 2, 3].map((r) => (
-                                <line key={r} x1={10} x2={36} y1={42 + r * 7.5} y2={42 + r * 7.5} stroke="#475569" strokeWidth={0.8} />
-                            ))}
-                            <rect x={46} y={32} width={24} height={14} fill="#bae6fd" stroke="#0f172a" strokeWidth={0.8} opacity={0.9} />
-                            <line x1={58} x2={58} y1={32} y2={46} stroke="#0f172a" strokeWidth={0.6} />
-                            <rect x={-8} y={72} width={94} height={3} fill="#334155" />
-                        </g>
-                        {/* bảng tổng */}
-                        <g transform="translate(98 20)" fontFamily={MONO} fontSize={9.5}>
-                            {TABLE_COLS.map((c, ci) => (
-                                <text key={c.t} x={TABLE_X[ci]} y={9} textAnchor={ci === 0 ? 'start' : 'end'} fill="#7dd3fc" fontWeight="700">
-                                    {c.t}
-                                </text>
-                            ))}
-                            <line x1={0} x2={TABLE_W} y1={14} y2={14} stroke="rgba(125,211,252,.45)" strokeWidth={0.8} />
-                            {[...tableRows, tableTotal].map((r, ri) => {
-                                const y = 27 + ri * 16;
-                                const total = ri === tableRows.length;
-                                return (
-                                    <g key={r.label} fontWeight={total ? '800' : '500'}>
-                                        {total && <line x1={0} x2={TABLE_W} y1={y - 11} y2={y - 11} stroke="rgba(125,211,252,.35)" strokeWidth={0.8} />}
-                                        <text x={TABLE_X[0]} y={y} fill={total ? '#fde68a' : '#e2e8f0'}>
-                                            {r.label}
-                                        </text>
-                                        {[r.active, r.stop, r.maint, r.total].map((v, vi) => (
-                                            <text key={vi} x={TABLE_X[vi + 1]} y={y} textAnchor="end" fill={total ? '#fde68a' : vi === 0 ? ACT.load : vi === 2 ? ACT.maint : vi === 3 ? '#f1f5f9' : '#cbd5e1'}>
-                                                {v}
-                                            </text>
-                                        ))}
-                                    </g>
-                                );
-                            })}
-                        </g>
-                    </g>
-                </g>
 
                 {/* Vòng đánh dấu khu xúc quanh máy xúc đang hoạt động */}
                 {work
@@ -439,7 +433,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                             {title(d)}
                             <g transform={`scale(${k})`}>
                                 <ellipse rx={24} ry={16} fill="transparent" />
-                                <Vehicle d={d} color={color} anim={anim} plate={tagged ? null : { text: deviceTitle(d) }} armRef={(el) => void (el ? armRefs.current.set(d.id, el) : armRefs.current.delete(d.id))} />
+                                <Vehicle d={d} color={color} anim={anim} flip={d.group === 'excavator' && facesLeft(it.at)} plate={tagged ? null : { text: deviceTitle(d) }} armRef={(el) => void (el ? armRefs.current.set(d.id, el) : armRefs.current.delete(d.id))} />
                                 {d.id === selId && <Selection d={d} />}
                             </g>
                         </g>
@@ -468,6 +462,8 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                                     color={color}
                                     anim={anim}
                                     flip={p.flip}
+                                    ang={p.ang}
+                                    rotRef={(el) => void (el ? rotRefs.current.set(d.id, el) : rotRefs.current.delete(d.id))}
                                     flipRef={(el) => void (el ? flipRefs.current.set(d.id, el) : flipRefs.current.delete(d.id))}
                                     heapRef={(el) => void (el ? heapRefs.current.set(d.id, el) : heapRefs.current.delete(d.id))}
                                     plate={{ text: deviceTitle(d), stroke: color }}
@@ -518,6 +514,19 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     Lăn chuột để phóng/thu · giữ chuột trái kéo để vẽ ô phóng · Shift + kéo để di chuyển
                 </Typography>
             </Box>
+
+
+            {selId &&
+                createPortal(
+                    <svg style={{ position: 'fixed', left: 0, top: 0, width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: 1200 }}>
+                        <path ref={leaderPath} fill="none" stroke="#22d3ee" strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" style={{ display: 'none', filter: 'drop-shadow(0 0 3px rgba(34,211,238,.8))' }}>
+                            <animate attributeName="stroke-dashoffset" values="0;-22" dur="1s" repeatCount="indefinite" />
+                        </path>
+                        <circle ref={leaderDot} r={4} fill="#22d3ee" stroke="#0b1118" strokeWidth={1.2} style={{ display: 'none' }} />
+                        <circle ref={leaderEnd} r={3.5} fill="#0b1118" stroke="#22d3ee" strokeWidth={1.6} style={{ display: 'none' }} />
+                    </svg>,
+                    document.body,
+                )}
 
             <Legend twin={twin} snap={snap} />
         </Box>

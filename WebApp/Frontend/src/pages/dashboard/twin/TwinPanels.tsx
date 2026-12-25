@@ -189,7 +189,7 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                 ? { label: 'Đang làm việc', color: PHASE_COLOR.loading }
                 : { label: d.deviceStatus === 'maintenance' ? 'Bảo dưỡng (ở kho)' : 'Dừng (ở kho)', color: twinColor(d.deviceStatus) };
     return (
-        <Box sx={{ ...hudPanelSx(p), p: '10px 14px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Box data-twin-info sx={{ ...hudPanelSx(p), p: '10px 14px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
                 <b style={{ color: p.accent, marginRight: 8 }}>02</b>THÔNG TIN THIẾT BỊ
             </Typography>
