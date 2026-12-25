@@ -79,6 +79,30 @@ class FuelNormFactorSetTest {
         assertThat(set.coalFactor(typeOnly)).isEqualByComparingTo("1.05");
     }
 
+    @Test
+    @DisplayName("HS Than: phải thoả TẤT CẢ điều kiện đã khai (SPNT/CN, chủng loại xe, khu vực, hàng, cung độ) mới nhân; thiếu một → không nhân; dòng thoả đầu tiên theo thứ tự xét thắng")
+    void coalFactorNeedsEveryCondition() {
+        FuelNormFactorSet.Rule strict = new FuelNormFactorSet.Rule(null, FuelNormFactorKind.COAL_CN_NK, null, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-01"),
+                null, "HD465, HD465-7R", null, "Đất đá lẫn than CBDD", "CS", null, 2, null, new BigDecimal("0.9"), "Than_CN");
+        FuelNormFactorSet.Rule dist = coalDist("HD465-7R", "1.5", "<", "1.15");
+        FuelNormFactorSet set = new FuelNormFactorSet(List.of(dist, strict));
+        YearMonth m = YearMonth.of(2026, 11);
+        java.util.function.BiFunction<String, String, FuelNormFactorSet.Context> trip = (area, cargo) ->
+                new FuelNormFactorSet.Context("HD465-7R", "HD465-7R", "906", cargo, area, new BigDecimal("1.3"), m, false, false, false, "Than_CN");
+
+        // đủ điều kiện cả hai dòng → dòng thứ tự xét nhỏ hơn (strict, 2) thắng trước dòng cung độ (3)
+        assertThat(set.coalFactor(trip.apply("CS", "Đất đá lẫn than CBDD"))).isEqualByComparingTo("0.9");
+        // sai khu vực hoặc sai hàng → dòng strict không áp, rơi xuống dòng cung độ
+        assertThat(set.coalFactor(trip.apply("KC", "Đất đá lẫn than CBDD"))).isEqualByComparingTo("1.15");
+        assertThat(set.coalFactor(trip.apply("CS", "Than cục"))).isEqualByComparingTo("1.15");
+        // sai sản phẩm nghiệm thu → không dòng nào áp
+        FuelNormFactorSet.Context dat = new FuelNormFactorSet.Context("HD465-7R", "HD465-7R", "906", "Đất đá lẫn than CBDD", "CS", new BigDecimal("1.3"), m, false, false, false, "Dat_SX");
+        assertThat(set.coalFactor(dat)).isEqualByComparingTo("1");
+        // cung độ không nhỏ hơn 1,5 và không thoả dòng strict → 1
+        FuelNormFactorSet.Context far = new FuelNormFactorSet.Context("HD465-7R", "HD465-7R", "906", "Than cục", "KC", new BigDecimal("2"), m, false, false, false, "Than_CN");
+        assertThat(set.coalFactor(far)).isEqualByComparingTo("1");
+    }
+
     private static FuelNormFactorSet.Rule coalDist(String vehicle, String km, String op, String factor) {
         return new FuelNormFactorSet.Rule(null, FuelNormFactorKind.COAL_CN_NK, null, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-01"),
                 null, vehicle, null, null, null, new BigDecimal(km), 3, null, new BigDecimal(factor), "Than_CN", op);
