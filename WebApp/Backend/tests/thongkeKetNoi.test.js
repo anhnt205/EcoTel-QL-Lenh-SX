@@ -112,3 +112,12 @@ describe("thu", () => {
     await expect(ket.thu({ http: down })).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe("thu với gốc API có /api", () => {
+  test("không thêm /api lần nữa", async () => {
+    await ket.luu({ baseUrl: "http://h:6883/tk-api/api", token: "tkx_abcdefghijkl" }, "u");
+    const calls = [];
+    await ket.thu({ http: { get: async (u) => (calls.push(u), { data: { data: { rows: [] } } }) } });
+    expect(calls[0]).toBe("http://h:6883/tk-api/api/production/fuel-settlement");
+  });
+});
