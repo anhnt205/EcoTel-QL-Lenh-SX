@@ -48,6 +48,9 @@ public class ProductionReportRowResponse {
     String seamGroupName;
     String benchGroup;
     String mudMark;
+    /** CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25) — đặt sau Ký hiệu bùn. */
+    String clhMau4a;
+    String clhMau5a;
     String seamGroupExcavatorKey;
     String acceptanceProduct;
 

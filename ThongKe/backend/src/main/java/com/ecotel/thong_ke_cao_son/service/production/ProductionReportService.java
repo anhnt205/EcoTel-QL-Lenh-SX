@@ -264,6 +264,11 @@ public class ProductionReportService {
                 // Cùng hàm dựng khoá ở TripBaseCalculator.buildKey — không suy diễn quy tắc thứ hai.
                 .mudMark(trip != null && trip.getCargoType() != null
                         ? emptyToNull(SeamGroupExcavatorKeys.mudMark(trip.getCargoType().getCode(), trip.getCargoType().getName())) : null)
+                // CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25, chủ dự án: "thêm cột CLH (4a) và CLH (5a) … sau cột Ký hiệu bùn")
+                .clhMau4a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau4a() != null
+                        ? emptyToNull(trip.getCargoType().getClhMau4a().getName()) : null)
+                .clhMau5a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau5a() != null
+                        ? emptyToNull(trip.getCargoType().getClhMau5a().getName()) : null)
                 .seamGroupExcavatorKey(r.getSeamGroupExcavatorKey())
                 .acceptanceProduct(r.getAcceptanceProduct())
                 .totalM3(r.getTotalM3())

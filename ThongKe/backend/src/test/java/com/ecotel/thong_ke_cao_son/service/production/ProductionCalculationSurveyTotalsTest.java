@@ -274,10 +274,12 @@ class ProductionCalculationSurveyTotalsTest {
         ArgumentCaptor<List<ProductionResult>> captor = ArgumentCaptor.forClass(List.class);
         verify(resultRepository).saveAll(captor.capture());
         ProductionResult r = captor.getValue().get(0);
-        // HSTĐ (m3) = 1000 ÷ 40,123 = 24,923; 40,123 × 24,923 = 999,985529 → 999,986; tanL1 = 999,986 × 1,8 = 1799,9748.
-        assertThat(r.getHsM3()).isEqualByComparingTo("24.923");
-        assertThat(r.getSurveyM3()).isEqualByComparingTo("999.986");
+        // 2026-12-25 (chủ dự án: "hiển thị 3 chữ số thập phân nhưng khi nhân thì nhân số nguyên bản"): HSTĐ (m3) = 1000 ÷ 40,123 giữ
+        // nguyên bản (24,9233606660…), KHÔNG làm tròn 24,923 trước khi nhân. 40,123 × 24,9233606660 = 1000,0000 → TĐ.Tổng m3 làm tròn
+        // 3 số lẻ (2026-12-23) = 1000,000; tanL1 = 1000 × 1,8 = 1800.
+        assertThat(r.getHsM3()).isEqualByComparingTo("24.9233606660");
+        assertThat(r.getSurveyM3()).isEqualByComparingTo("1000.000");
         assertThat(r.getSurveyM3().stripTrailingZeros().scale()).isLessThanOrEqualTo(3);
-        assertThat(r.getTdTonL1()).isEqualByComparingTo("1799.9748");
+        assertThat(r.getTdTonL1()).isEqualByComparingTo("1800");
     }
 }

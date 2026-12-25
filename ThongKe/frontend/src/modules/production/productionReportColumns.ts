@@ -22,7 +22,7 @@ export interface ReportColumn {
   /** Cột số: căn phải và định dạng theo `scale`. */
   numeric?: boolean;
   scale?: number;
-  /** Số chữ số thập phân TỐI THIỂU (mặc định = `scale`); đặt 0 để bỏ số 0 đuôi. */
+  /** Số chữ số thập phân TỐI THIỂU (mặc định 0 = bỏ số 0 đuôi); đặt = `scale` để luôn bù đủ số 0 (vd 0,990). */
   minScale?: number;
   width: string;
   /** Giá trị tính ra từ dòng (thay vì đọc thẳng trường `key`). */
@@ -103,9 +103,10 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("vehicleCode", "Số xe", "Q"),
   n("tripCount", "Số chuyến", 0, "R"),
   // HSTĐ lấy từ báo cáo Áp Trắc địa của tháng (cùng con số ở màn Áp Trắc địa)
-  n("apHsM3", "HSTĐ (m3)", 3),
-  n("apHsTon", "HSTĐ (tấn)", 3),
-  n("apHsTkm", "HSTĐ Đất + Than (tkm)", 3),
+  // 2026-12-25 (chủ dự án: "hiển thị 3 chữ số thập phân"): luôn đủ 3 số lẻ (0,990 chứ không phải 0,99) — chỉ là cách HIỆN, phép nhân dùng số gốc
+  { ...n("apHsM3", "HSTĐ (m3)", 3), minScale: 3 },
+  { ...n("apHsTon", "HSTĐ (tấn)", 3), minScale: 3 },
+  { ...n("apHsTkm", "HSTĐ Đất + Than (tkm)", 3), minScale: 3 },
   e("baoCao", "Báo cáo"),
   { key: "__ngayMua", label: "Ngày mưa", width: wOf("Ngày mưa"), value: (r) => (r.rainyDay ? "x" : "") },
   n("weighedWeightTon", "KL qua cân (tấn)", 3),
@@ -142,7 +143,8 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     value: (r) => avgDistance(r.totalTkm, r.totalTon),
   },
   // Tổng km vận chuyển = Cung độ toàn tuyến × Số chuyến
-  n("totalKmTransport", "Tổng km vận chuyển", 3, "AO"),
+  // 2026-12-25 (chủ dự án: "tương tự"): luôn đủ 3 số lẻ (10,800); tích tính từ cung độ nguyên bản × số chuyến
+  { ...n("totalKmTransport", "Tổng km vận chuyển", 3, "AO"), minScale: 3 },
   // Nội suy định mức nhiên liệu: Hb/Ha = mốc cung độ kề dưới/kề trên cung độ toàn tuyến; h1/h2 = mốc dốc kề dưới/kề trên
   // chênh cao thanh toán; Nb/Na = nhiên liệu tương ứng Hb/Ha; Nt = NLĐM tiêu hao cần tìm.
   { ...n("fuelHb", "Hb-CĐ cận trên", 3), minScale: 0 },
@@ -194,6 +196,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("cargoTtlCode", "Mã hàng TTL", "BU"),
   t("seamKpmb", "Vỉa KPMB", "BV"),
   t("mudMark", "Ký hiệu bùn", "CR"),
+  // 2026-12-25 (chủ dự án: "Thêm cột CLH (4a) và CLH (5a) vào 2 bảng Sản lượng thống kê, sau cột Ký hiệu bùn"): lấy từ Chủng loại hàng
+  t("clhMau4a", "CLH (4a)"),
+  t("clhMau5a", "CLH (5a)"),
   n("densityNoMoisture", "Tỷ trọng (không QA)", 3, "CC"),
   n("totalTonNoMoisture", "Tổng KLVC TKE (tấn-không QA)", 5, "CD"),
   n("totalTkmNoMoisture", "Tổng TKE (tkm-không QA)", 3, "CE"),
@@ -229,8 +234,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("surveyTkm", "TĐ.Tổng Tkm", 3, "DU"),
   n("tdTanL1", "TĐ.tanL1", 3, "DW"),
   n("tdTkmL1", "TĐ.tkmL1", 3, "DX"),
-  n("hsTdiaTan", "HS.Tdia.Tan", 3, "DY"),
-  n("hsTdiaTkm", "HS.Tdia.Tkm", 3, "DZ"),
+  // 2026-12-25 (chủ dự án: "hiển thị 5 chữ số thập phân, còn nhân nguyên bản"): luôn đủ 5 số lẻ (1,00000); phép nhân dùng số gốc
+  { ...n("hsTdiaTan", "HS.Tdia.Tan", 5, "DY"), minScale: 5 },
+  { ...n("hsTdiaTkm", "HS.Tdia.Tkm", 5, "DZ"), minScale: 5 },
   t("acceptanceProduct", "Tên nghiệm thu", "AG"),
   e("bbntMaHangHoa", "BBNT-Mã hàng hóa"),
   j("nhomTangMayXuc", "Nhóm tầng + Máy xúc", (r) => joinKey(r.benchGroup, r.excavatorCode)),
@@ -335,7 +341,7 @@ export function formatCell(value: unknown, col: ReportColumn): string {
   // 2026-12-08 (chủ dự án: "bỏ bớt số 0 ở bảng sản lượng thống kê"): không còn bù số 0 cuối — 5,200 → 5,2; 315,000 → 315;
   // 0,000000 → 0. Vẫn làm tròn tối đa `scale` chữ số lẻ như cũ.
   return num.toLocaleString("vi-VN", {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: Math.min(col.minScale ?? 0, col.scale ?? 0), // minScale > 0 = luôn đủ số lẻ (HSTĐ, Tổng km)
     maximumFractionDigits: col.scale ?? 0,
   });
 }

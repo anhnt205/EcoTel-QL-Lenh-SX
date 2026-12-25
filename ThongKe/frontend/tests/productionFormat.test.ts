@@ -28,3 +28,28 @@ describe("dòng tổng m3 / tấn / Tkm 1 chữ số thập phân, từng dòng 
     expect(formatCell(22.927016, wm3)).toBe("22,927016");
   });
 });
+
+// 2026-12-25 — chủ dự án: "hiển thị 3 chữ số thập phân" (HSTĐ m3 / tấn / tkm) và "tương tự" cho Tổng km vận chuyển
+describe("HSTĐ và Tổng km vận chuyển luôn hiện đủ 3 chữ số thập phân", () => {
+  const col = (key: string) => ALL_REPORT_COLUMNS.find((c) => c.key === key)!;
+  it("0,99 hiện 0,990; 10,8 hiện 10,800; 44 hiện 44,000", () => {
+    expect(formatCell(0.99, col("apHsTon"))).toBe("0,990");
+    expect(formatCell(0.981, col("apHsM3"))).toBe("0,981");
+    expect(formatCell(0.99, col("apHsTkm"))).toBe("0,990");
+    expect(formatCell(10.8, col("totalKmTransport"))).toBe("10,800");
+    expect(formatCell(44, col("totalKmTransport"))).toBe("44,000");
+  });
+  it("cột khác vẫn bỏ số 0 đuôi", () => {
+    expect(formatCell(5.2, col("totalM3"))).toBe("5,2");
+  });
+});
+
+// 2026-12-25 — chủ dự án: "hiển thị 5 chữ số thập phân, còn nhân nguyên bản" (HS.Tdia.Tan / HS.Tdia.Tkm)
+describe("HS.Tdia.Tan / HS.Tdia.Tkm luôn hiện đủ 5 chữ số thập phân", () => {
+  const col = (key: string) => ALL_REPORT_COLUMNS.find((c) => c.key === key)!;
+  it("1 hiện 1,00000; 0,98765432 hiện 0,98765", () => {
+    expect(formatCell(1, col("hsTdiaTan"))).toBe("1,00000");
+    expect(formatCell(1, col("hsTdiaTkm"))).toBe("1,00000");
+    expect(formatCell(0.98765432, col("hsTdiaTan"))).toBe("0,98765");
+  });
+});

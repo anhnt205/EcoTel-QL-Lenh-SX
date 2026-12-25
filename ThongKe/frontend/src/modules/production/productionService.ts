@@ -19,6 +19,8 @@ export interface ProductionReportRow {
   seamGroupName: string | null;
   benchGroup: string | null;
   mudMark: string | null;
+  clhMau4a: string | null; // CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25)
+  clhMau5a: string | null;
   seamGroupExcavatorKey: string | null;
   acceptanceProduct: string | null;
   totalM3: number | null;

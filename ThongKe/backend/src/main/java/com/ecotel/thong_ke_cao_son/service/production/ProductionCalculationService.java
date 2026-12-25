@@ -61,7 +61,12 @@ public class ProductionCalculationService {
     /** Nhóm chủng loại hàng bắt đầu bằng chuỗi này thì đi nhánh CTNB. */
     private static final String CTNB_PREFIX = "TCN";
 
-    private static final int HS_SCALE = 3; // 2026-12-21 chủ dự án: "theo hệ số ngắn hơn" — hệ số TĐ lấy 3 số thập phân
+    /**
+     * Hệ số TĐ (HSTĐ m3 / tấn / tkm) giữ gần như NGUYÊN BẢN khi nhân (2026-12-25, chủ dự án: "hiển thị 3 chữ số thập phân nhưng khi nhân
+     * thì nhân số nguyên bản, không làm tròn") — thay chốt 2026-12-21 (làm tròn 3 số lẻ). Màn hình chỉ HIỆN 3 chữ số; 10 = độ chính xác
+     * cột hs_* trong CSDL.
+     */
+    private static final int HS_SCALE = 10;
     private static final int VALUE_SCALE = 6;
     /** Tổng m3 (AL) và TĐ.Tổng m3 (DS) làm tròn 3 chữ số thập phân. */
     private static final int M3_SCALE = 3;
