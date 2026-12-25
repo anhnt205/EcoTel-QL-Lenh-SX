@@ -506,7 +506,8 @@ const SPEC_B3B: CrossSpec = {
   unitLabel: "PXVT",
   totalFirst: true,
   totalLabel: "Tổng cộng KLVC",
-  columns: ntPxvtColumns,
+  // mẫu giấy B3 phần B không có cột Thể trọng (chỉ M3/tấn, cung độ, TKM)
+  columns: () => ntPxvtColumns().filter((c) => c.h3 !== "Thể trọng"),
   footnote: "Loại xe = chữ đầu của hạng xe (C1, C2 → C). Kế hoạch QĐ 8701 và So sánh chưa có trong Thống kê (để trống).",
   signers: SIGN_NT,
 };

@@ -19,16 +19,16 @@ const specOf = (id: string): CrossSpec => CROSS_SPECS[id] ?? KT_SPECS[id];
 const raw = (keys: string[], values: number[]) => ({ keys, values });
 
 describe("Thư mục III / IV — biểu gửi Phòng Kế toán", () => {
-  it("III = Biểu 1A…9 (3.1…3.10), IV = Biểu số 1…20 (4.1…4.14); 13 biểu Bảng 5 giữ nguyên; link cũ KT-3.x vẫn mở đúng biểu", () => {
+  it("III = Biểu 1A…9 (3.1…3.10), IV = Biểu số 1…20 (4.1…4.14, bỏ 4.3 vì B3 đã gộp vào 4.1); 13 biểu Bảng 5 giữ nguyên; link cũ KT-3.x vẫn mở đúng biểu", () => {
     const g3 = KT_REPORTS.filter((r) => r.group === GROUP_III);
     const g4 = KT_REPORTS.filter((r) => r.group === GROUP_IV);
     expect(g3.map((r) => r.code)).toEqual(Array.from({ length: 10 }, (_, i) => `3.${i + 1}`));
-    expect(g4.map((r) => r.code)).toEqual(Array.from({ length: 14 }, (_, i) => `4.${i + 1}`));
+    expect(g4.map((r) => r.code)).toEqual(["4.1", "4.2", "4.4", "4.6", "4.7", "4.8", "4.9", "4.10", "4.11", "4.12", "4.13", "4.14"]);
     expect(g3.length + g4.length).toBe(KT_REPORTS.length);
     expect(g3.map((r) => slugOf(r))).toEqual(["KT-1A", "KT-1B", "KT-2A", "KT-3A", "KT-4A", "KT-5A", "KT-6A", "KT-7B", "KT-8", "KT-9"]);
     expect(new Set(KT_REPORTS.map(slugOf)).size).toBe(KT_REPORTS.length);
     expect(STAT_REPORTS).toHaveLength(13);
-    expect(ALL_STAT_REPORTS).toHaveLength(13 + 24);
+    expect(ALL_STAT_REPORTS).toHaveLength(13 + 22);
     expect(statBySlug("kt-b20")?.name).toMatch(/Tổng hợp đất theo ngày/);
     expect(statBySlug("KT-3.10")?.name).toMatch(/Tổng hợp đất theo ngày/);
     for (const [old, now] of Object.entries(KT_OLD_SLUGS)) expect(statBySlug(old), old).toBe(statBySlug(now));

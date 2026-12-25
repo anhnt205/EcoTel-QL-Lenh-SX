@@ -10,6 +10,8 @@ import LegacyLinks from "./LegacyLinks";
 import { FreezePanes } from "../FreezePanes"; // cố định hàng tiêu đề / cột đầu (2026-12-24)
 
 const CrossFormPaper = lazy(() => import("./CrossFormPaper"));
+const NtDocPaper = lazy(() => import("./NtDocPaper"));
+const NtDocManual = lazy(() => import("./NtDocManual"));
 const DpPaper = lazy(() => import("./DpPaper"));
 const DoiSoatPaper = lazy(() => import("./DoiSoatPaper"));
 const KhoanView = lazy(() => import("@/modules/deptentry/SheetProductionView").then((m) => ({ default: m.SheetProductionView })));
@@ -129,7 +131,7 @@ export function ReportBody({ r, leading }: { r: StatReport; leading?: ReactNode 
         </div>
       )}
       <Suspense fallback={<div className="p-6 text-sm text-slate-500">Đang tải…</div>}>
-        {form.kind === "cross" ? <CrossFormPaper key={`${form.spec}|${form.unit ?? ""}`} specId={form.spec} defaultUnit={form.unit} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
+        {form.kind === "cross" ? <CrossFormPaper key={`${form.spec}|${form.unit ?? ""}`} specId={form.spec} defaultUnit={form.unit} /> : form.kind === "dp" ? <DpPaper key={form.spec} specId={form.spec} /> : form.kind === "ntDoc" ? <NtDocPaper key={form.specA} specA={form.specA} specB={form.specB} headA={form.headA} headB={form.headB} fileCode={form.fileCode} /> : form.kind === "ntManual" ? <NtDocManual key={form.template} template={form.template} /> : form.kind === "embed" ? <Embedded which={form.embed} /> : form.kind === "legacy" ? <LegacyLinks codes={form.codes} /> : form.kind === "doiSoat" ? <DoiSoatPaper /> : <TemplatePaper form={form} />}
       </Suspense>
       <ReportInfo r={r} />
     </div>

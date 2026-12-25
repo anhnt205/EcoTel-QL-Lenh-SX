@@ -14,6 +14,10 @@ export type StatEmbed = "khoan" | "sangTuyen" | "coKhi" | "doiChieu" | "nhienLie
 
 export type StatForm =
   | { kind: "cross"; label: string; spec: string; /** Đơn vị xúc chọn sẵn khi mở biểu (mã phòng ban của máy xúc), trống = Tất cả */ unit?: string }
+  /** biên bản nghiệm thu một tờ gộp bảng A + bảng B của PXVT (NtDocPaper.tsx) */
+  | { kind: "ntDoc"; label: string; specA: string; specB?: string; headA?: string; headB?: string; fileCode?: string }
+  /** biên bản nghiệm thu khung mẫu giấy, gõ tay (STTT, CKCĐ — NtDocManual.tsx) */
+  | { kind: "ntManual"; label: string; template: string }
   | { kind: "embed"; label: string; embed: StatEmbed }
   /** số liệu phần Lệnh, đọc qua API Điều phối (dpReports.ts) */
   | { kind: "dp"; label: string; spec: string }

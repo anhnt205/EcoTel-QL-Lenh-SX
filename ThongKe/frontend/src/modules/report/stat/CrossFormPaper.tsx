@@ -10,6 +10,7 @@ import { usePivotFields } from "../conveyor/pivotFields";
 import { DYNAMIC_HIDDEN_DIMS } from "../conveyor/dynamicLogic";
 import { buildCross, crossDims, CROSS_SPECS, EXCAVATOR_SUMMARY_HEAD, excavatorSummary, fmtCross, headerRows, toLines, type CrossRow, type CrossTable, type ExcavatorSummaryRow } from "./crossForm";
 import { KT_SPECS } from "./ktForms";
+import type { Worksheet } from "exceljs";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 import { FormHeading } from "@/components/common/PaperHeading";
 
@@ -47,26 +48,15 @@ const ROW_CLASS: Record<CrossRow["kind"], string> = {
 /** Số lẻ khi hiện từng cột của bảng tổng hợp theo máy xúc: chuyến, m3, tkm đất, tấn, tkm than, tổng tkm. */
 const SUMMARY_SCALE = [0, 1, 0, 1, 0, 0];
 
-async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string) {
-  const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
-  const wb = new Excel.Workbook();
-  const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
-  const n = 2 + table.columns.length;
+/**
+ * Ghi MỘT bảng chéo vào sheet: tiêu đề 3 tầng (TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows) rồi các dòng số liệu, kẻ khung đủ n ô.
+ * Trả các dòng tiêu đề (để đặt cỡ chữ). Dùng chung cho biểu một bảng (exportCross) và biên bản nhiều bảng (NtDocPaper).
+ */
+export function writeCrossTable(ws: Worksheet, table: CrossTable, rowLabel: string, n: number): number[] {
   const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
-  writeExcelHeading(ws, n, { unit, formCode, title, period });
-  const bodyFrom = ws.rowCount + 1;
-  const headRows: number[] = [];
-  if (preamble) {
-    const pr = ws.addRow([`* ${preamble}`]);
-    ws.mergeCells(pr.number, 1, pr.number, n);
-    pr.getCell(1).font = { italic: true };
-    pr.getCell(1).alignment = { wrapText: true, vertical: "top" };
-    pr.height = 32;
-  }
-  // tiêu đề 3 tầng: TT + tên dòng gộp dọc 3 ô, các cột số theo headerRows
   const start = ws.rowCount + 1;
   const heads = headerRows(table.columns);
-  headRows.push(start, start + 1, start + 2);
+  const headRows = [start, start + 1, start + 2];
   const taken = new Set<string>();
   heads.forEach((row, ri) => {
     let c = 3;
@@ -102,6 +92,26 @@ async function exportCross(table: CrossTable, title: string, period: string, uni
     if (row.kind === "note") r.font = { italic: true };
     else if (row.kind !== "row") r.font = { bold: true };
   }
+  return headRows;
+}
+
+async function exportCross(table: CrossTable, title: string, period: string, unit: string, rowLabel: string, signers: string[], file: string, formCode?: string, summary: ExcavatorSummaryRow[] = [], preamble?: string) {
+  const [{ default: Excel }, { saveWorkbook }] = await Promise.all([import("exceljs"), import("@/lib/excelBook")]);
+  const wb = new Excel.Workbook();
+  const ws = wb.addWorksheet("Biểu", { pageSetup: { margins: MODERATE_MARGINS } });
+  const n = 2 + table.columns.length;
+  const border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } } as const;
+  writeExcelHeading(ws, n, { unit, formCode, title, period });
+  const bodyFrom = ws.rowCount + 1;
+  const headRows: number[] = [];
+  if (preamble) {
+    const pr = ws.addRow([`* ${preamble}`]);
+    ws.mergeCells(pr.number, 1, pr.number, n);
+    pr.getCell(1).font = { italic: true };
+    pr.getCell(1).alignment = { wrapText: true, vertical: "top" };
+    pr.height = 32;
+  }
+  headRows.push(...writeCrossTable(ws, table, rowLabel, n));
   if (summary.length) {
     ws.addRow([]);
     const hr = ws.addRow(["", "Tổng hợp theo máy xúc", ...EXCAVATOR_SUMMARY_HEAD]);

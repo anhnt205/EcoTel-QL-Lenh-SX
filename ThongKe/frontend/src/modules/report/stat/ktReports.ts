@@ -110,11 +110,17 @@ export const KT_REPORTS: StatReport[] = [
   }),
 
   // ---------- IV. Tổng hợp của Phòng Kế toán (Biểu số 1 – 20) ----------
+  // 2026-12-25 (chủ dự án: "B1 với B3 gộp vào là BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN CTPX"): B1 (công trường) và B3 (các đơn vị vận tải) một báo cáo, hai tab
   r4(1, "B1", {
-    name: "Biên bản nghiệm thu khối lượng công trường (B1)", route: "CTKT, CKCĐ → P.KTTCTK", freq: "Tháng",
-    content: "Theo máy xúc: kế hoạch QĐ 8701; sản lượng nghiệm thu đất SX (trong đó bùn moong), đất công nghệ (PCMB / CN), đất PA sụt lún, đá NK loại từ nhà sàng, đá loại từ ĐĐLT, than SX, v/c công nghệ",
-    forms: [{ kind: "cross", label: "Biên bản nghiệm thu", spec: "KT-B1" }],
-    source: `${SL} theo máy xúc; đất PA theo vỉa đuôi .PA / nhóm vỉa PA sụt lún, bùn moong theo nhóm vỉa xử lý bùn moong, PCMB theo nhóm vỉa / chủng loại hàng, đá loại theo sản phẩm Dat_TCN.`,
+    name: "Biên bản nghiệm thu khối lượng thực hiện CTPX (B1, B3)", route: "CTKT, CKCĐ, PXVT → P.KTTCTK", freq: "Tháng",
+    content: "B1 (công trường): theo máy xúc — kế hoạch QĐ 8701; sản lượng nghiệm thu đất SX (trong đó bùn moong), đất công nghệ (PCMB / CN), đất PA sụt lún, đá NK loại từ nhà sàng, đá loại từ ĐĐLT, than SX, v/c công nghệ. B3 (các đơn vị vận tải): chỉ tiêu sản lượng và khối lượng vận chuyển theo chủng loại thiết bị",
+    forms: [
+      { kind: "ntDoc", label: "3 đơn vị CTKT (B1)", specA: "KT-B1", fileCode: "KT-B1" },
+      { kind: "ntDoc", label: "Các đơn vị vận tải (B3)", specA: "KT-B3A", specB: "KT-B3B", headA: "A. Chỉ tiêu sản lượng:", headB: "B. Khối lượng vận chuyển theo chủng loại thiết bị", fileCode: "KT-B3" },
+      { kind: "ntManual", label: "STTT", template: "sttt" },
+      { kind: "ntManual", label: "CKCĐ", template: "ckcd" },
+    ],
+    source: `${SL} theo máy xúc; đất PA theo vỉa đuôi .PA / nhóm vỉa PA sụt lún, bùn moong theo nhóm vỉa xử lý bùn moong, PCMB theo nhóm vỉa / chủng loại hàng, đá loại theo sản phẩm Dat_TCN.` + " B3: theo PXVT — A. vận chuyển đất đá (đất CBSX, đất công nghệ, CN PCMB, PA sụt lún, đá NK loại từ nhà sàng), than + chuyển tải CN, đá loại + xúc dọn; B. theo chủng loại xe (loại A/B/C).",
     missing: `${NO_PLAN} Cột kế hoạch để trống đúng mẫu.`,
   }),
   r4(2, "B2", {
@@ -128,16 +134,6 @@ export const KT_REPORTS: StatReport[] = [
     ],
     source: "Nhập liệu Cơ khí cầu đường (giờ theo công việc, dầu định mức) + kết quả tính sản lượng máy xúc (chọn đơn vị CKCĐ) + biểu Cơ khí cầu đường ở mục Báo cáo › Biên bản nghiệm thu nhiên liệu Khai thác.",
     missing: "Dầu nhờn, mỡ chưa có số.",
-  }),
-  r4(3, "B3", {
-    name: "Biên bản nghiệm thu khối lượng vận chuyển PXVT (B3)", route: "PXVT → P.KTTCTK", freq: "Tháng",
-    content: "Thực hiện theo chủng loại xe: m3, thể trọng, cung độ, TKM đất; tấn, cung độ, TKM than",
-    forms: [
-      { kind: "cross", label: "A. Chỉ tiêu sản lượng", spec: "KT-B3A" },
-      { kind: "cross", label: "B. Theo chủng loại thiết bị", spec: "KT-B3B" },
-    ],
-    source: `${SL} theo PXVT: A. vận chuyển đất đá (đất CBSX, đất công nghệ, CN PCMB, PA sụt lún, đá NK loại từ nhà sàng), than + chuyển tải CN, đá loại + xúc dọn; B. theo chủng loại xe (loại A/B/C).`,
-    missing: `${NO_PLAN} Cột kế hoạch và so sánh để trống đúng mẫu.`,
   }),
   r4(4, "B4", {
     name: "Bản thanh toán sản lượng than - đất PXVT (B4)", route: "PXVT → P.KTTCTK", freq: "Tháng",
@@ -222,7 +218,7 @@ export const KT_REPORTS: StatReport[] = [
 
 /** Đường dẫn cũ (bản đầu, 19 biểu đánh số 3.1…3.19) → đường dẫn mới, để link đã gửi vẫn mở đúng biểu. */
 export const KT_OLD_SLUGS: Record<string, string> = {
-  "KT-3.1": "KT-1A", "KT-3.2": "KT-1B", "KT-3.3": "KT-2A", "KT-3.4": "KT-B1", "KT-3.5": "KT-3A", "KT-3.6": "KT-4A", "KT-3.7": "KT-B3",
+  "KT-3.1": "KT-1A", "KT-3.2": "KT-1B", "KT-3.3": "KT-2A", "KT-3.4": "KT-B1", "KT-3.5": "KT-3A", "KT-3.6": "KT-4A", "KT-3.7": "KT-B1", "KT-B3": "KT-B1",
   "KT-3.8": "KT-B4", "KT-3.9": "KT-B18", "KT-3.10": "KT-B20", "KT-3.11": "KT-B19", "KT-3.12": "KT-B6", "KT-3.13": "KT-B17", "KT-3.14": "KT-B16",
   "KT-3.15": "KT-B8", "KT-3.16": "KT-B9", "KT-3.17": "KT-B10", "KT-3.18": "KT-B12", "KT-3.19": "KT-B2",
 };
