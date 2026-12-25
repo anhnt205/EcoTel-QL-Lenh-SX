@@ -10,7 +10,9 @@ const DeviceType = require("../models/DeviceType");
 const Location = require("../models/Location");
 const Material = require("../models/material");
 require("../models/Department"); // populate("department") cần mô hình đã đăng ký, không phụ thuộc thứ tự nạp route
+const ShiftReport = require("../models/ShiftReport");
 const { buildExcavatorBoard, buildActiveFleet } = require("../services/excavatorBoard");
+const { buildTwin, groupOfTypeName } = require("../services/twinBoard");
 
 // Bảng điều hành Tổng quan. Chỉ ĐỌC (không ghi DB). Quyền xem do app.use(enforceRead("dashboard")) ở server.js.
 //   GET /api/dispatch-board/excavators?date=YYYY-MM-DD[&department=<id>]
@@ -114,6 +116,45 @@ router.get("/excavators", verifyToken, async (req, res) => {
     res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), orders: orders.length, ...board, fleet } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng bảng điều hành máy xúc", err);
+    res.status(500).send({ status: "error", message: err.message });
+  }
+});
+
+// GET /api/dispatch-board/twin?date=YYYY-MM-DD
+//   -> màn Digital Twin: mọi xe tải / máy xúc / máy khoan / máy gạt (trừ đơn vị thanh lý) kèm biển số, trạng thái thiết bị,
+//      trạng thái lệnh, sản lượng và nhiên liệu tiêu thụ của ngày. Chi tiết cách tính: services/twinBoard.js.
+router.get("/twin", verifyToken, async (req, res) => {
+  try {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? String(req.query.date) : todayVN();
+    const start = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(start.getTime())) return res.status(400).send({ status: "error", message: "Ngày không hợp lệ" });
+    const end = new Date(start.getTime() + 24 * 3600 * 1000);
+
+    const types = await DeviceType.find({}).select("name").lean();
+    const groupOfType = new Map(types.map((t) => [String(t._id), groupOfTypeName(t.name)]).filter(([, g]) => g));
+    const devDocs = groupOfType.size
+      ? await Device.find({ category: { $in: [...groupOfType.keys()] } })
+          .select("code name vehicleNumber material status department category")
+          .populate("department", "code name")
+          .lean()
+      : [];
+    const devs = devDocs.filter((d) => !(d.department && (RETIRED_RE.test(d.department.name || "") || RETIRED_RE.test(d.department.code || ""))));
+    const modelIds = [...new Set(devs.map((d) => d.material).filter(isIdLike).map(String))];
+    const modelNames = modelIds.length ? new Map((await DeviceModel.find({ _id: { $in: modelIds } }).select("name").lean()).map((m) => [String(m._id), m.name])) : new Map();
+    const devices = devs.map((d) => ({ ...d, group: groupOfType.get(String(d.category)), model: isIdLike(d.material) ? modelNames.get(String(d.material)) || "" : d.material || "" }));
+
+    const orders = await Order.find({ workingDate: { $gte: start, $lt: end }, status: { $ne: "cancel" } }).select("status device excavator").lean();
+    const orderIds = orders.map((o) => o._id);
+    const [reports, shiftReports] = orderIds.length
+      ? await Promise.all([
+          Report.find({ orderId: { $in: orderIds } }).select("orderId device excavator quantity totalCubicMeter totalTon").lean(),
+          ShiftReport.find({ orderId: { $in: orderIds } }).select("orderId vehicleSummaries.vehicle vehicleSummaries.fuelRemain vehicleSummaries.fuelReceived vehicleSummaries.fuelRemainEnd").lean(),
+        ])
+      : [[], []];
+
+    res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), ...buildTwin({ devices, orders, reports, shiftReports }) } });
+  } catch (err) {
+    req.logger?.error("❌ Lỗi khi dựng màn Digital Twin", err);
     res.status(500).send({ status: "error", message: err.message });
   }
 });

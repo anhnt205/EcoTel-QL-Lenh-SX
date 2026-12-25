@@ -1,0 +1,186 @@
+// Hai bảng của màn Digital Twin: chọn nhóm thiết bị + danh sách (bên trái) và thông tin thiết bị đang chọn (bên phải).
+import React from 'react';
+import { Box, InputBase, Typography } from '@mui/material';
+import {
+    AgricultureOutlined,
+    ConstructionOutlined,
+    HardwareOutlined,
+    LocalShippingOutlined,
+    SearchOutlined,
+} from '@mui/icons-material';
+import { MONO, STATUS } from '../overviewShared';
+import { hudPanelSx, useOverviewTheme } from '../overviewTheme';
+import { fmt, IMG } from '../boardTypes';
+import { TwinGroup } from './twinLayout';
+import { deviceTitle, ORDER_STATUS_LABEL, TWIN_GROUPS, TwinDevice } from './twinTypes';
+import { twinColor } from './TwinMap';
+import type { TwinState } from './useTwin';
+
+const GROUP_ICON: Record<TwinGroup, React.ElementType> = {
+    truck: LocalShippingOutlined,
+    excavator: ConstructionOutlined,
+    drill: HardwareOutlined,
+    dozer: AgricultureOutlined,
+};
+const GROUP_IMAGE: Partial<Record<TwinGroup, string>> = { truck: IMG.truck, excavator: IMG.excavator };
+
+const statusLabel = (s: string) => STATUS.find((x) => x.key === s)?.label ?? s;
+
+/** Bảng trái: nhóm thiết bị (Xe tải / Máy xúc / Máy khoan / Máy gạt), ô tìm kiếm, danh sách thiết bị trong nhóm. */
+export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: number }) {
+    const { p } = useOverviewTheme();
+    const { group, setGroup, counts, query, setQuery, visible, selected, select, isLoading, isError } = twin;
+    return (
+        <Box sx={{ ...hudPanelSx(p), p: '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+            <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
+                <b style={{ color: p.accent, marginRight: 8 }}>01</b>THIẾT BỊ
+            </Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5 }}>
+                {TWIN_GROUPS.map((g) => {
+                    const Icon = GROUP_ICON[g.key];
+                    const on = g.key === group;
+                    return (
+                        <Box
+                            key={g.key}
+                            role="button"
+                            aria-pressed={on}
+                            onClick={() => setGroup(g.key)}
+                            sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 0.6,
+                                px: 0.9,
+                                py: 0.6,
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                color: on ? p.accent : p.soft,
+                                border: `1px solid ${on ? p.accentLine : p.hudBorder}`,
+                                bgcolor: on ? p.track : 'transparent',
+                                '&:hover': { bgcolor: p.track },
+                            }}
+                        >
+                            <Icon sx={{ fontSize: 18 }} />
+                            <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12, fontWeight: on ? 700 : 400, flex: 1, color: 'inherit' }}>
+                                {g.label}
+                            </Typography>
+                            <Typography sx={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 700, color: 'inherit' }}>{counts[g.key] ?? 0}</Typography>
+                        </Box>
+                    );
+                })}
+            </Box>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.9, px: 0.9, py: 0.2, borderRadius: '6px', border: `1px solid ${p.hudBorder}` }}>
+                <SearchOutlined sx={{ fontSize: 16, color: p.muted }} />
+                <InputBase
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm biển số, mã, đơn vị…"
+                    inputProps={{ 'aria-label': 'Tìm thiết bị' }}
+                    sx={{ flex: 1, fontFamily: MONO, fontSize: 12.5, color: p.ink }}
+                />
+            </Box>
+
+            <Box sx={{ mt: 0.75, flex: 1, minHeight: 0, maxHeight: maxList, overflowY: 'auto', pr: 0.25 }}>
+                {isLoading && <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted, p: 0.5 }}>Đang tải…</Typography>}
+                {isError && <Typography sx={{ fontFamily: MONO, fontSize: 12, color: '#ef4444', p: 0.5 }}>Không tải được dữ liệu thiết bị.</Typography>}
+                {!isLoading && !isError && visible.length === 0 && (
+                    <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted, p: 0.5 }}>Không có thiết bị nào (xem lại bộ lọc trạng thái dưới bản đồ).</Typography>
+                )}
+                {visible.map((d) => {
+                    const on = selected?.id === d.id;
+                    return (
+                        <Box
+                            key={d.id}
+                            onClick={() => select(d.id)}
+                            sx={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 0.8,
+                                px: 0.7,
+                                py: '3px',
+                                borderRadius: '5px',
+                                cursor: 'pointer',
+                                bgcolor: on ? p.track : 'transparent',
+                                '&:hover': { bgcolor: p.track },
+                            }}
+                        >
+                            <Box sx={{ flex: 'none', width: 9, height: 9, borderRadius: '50%', bgcolor: twinColor(d.deviceStatus) }} />
+                            <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12.5, fontWeight: on ? 700 : 400, color: on ? p.ink : p.soft, flex: 1 }}>
+                                {deviceTitle(d)}
+                            </Typography>
+                            <Typography noWrap sx={{ fontFamily: MONO, fontSize: 11, color: p.muted, maxWidth: 70 }}>
+                                {d.department?.code}
+                            </Typography>
+                        </Box>
+                    );
+                })}
+            </Box>
+        </Box>
+    );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+    const { p } = useOverviewTheme();
+    return (
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1.5, py: '4px', borderTop: `1px solid ${p.hudBorder}` }}>
+            <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted, flex: 'none' }}>{label}</Typography>
+            <Typography component="div" sx={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color: p.ink, textAlign: 'right', minWidth: 0, wordBreak: 'break-word' }}>
+                {children}
+            </Typography>
+        </Box>
+    );
+}
+
+const outputText = (d: TwinDevice) => {
+    if (!d.trips && !d.cubicMeter && !d.ton) return '—';
+    return [d.cubicMeter ? `${fmt(d.cubicMeter)} m³` : '', d.ton ? `${fmt(d.ton)} tấn` : '', d.trips ? `${fmt(d.trips, 0)} chuyến` : ''].filter(Boolean).join(' · ');
+};
+
+/** Bảng phải: thông tin thiết bị đang chọn — biển số, trạng thái, sản lượng, nhiên liệu tiêu thụ (GPS sẽ gắn sau). */
+export function TwinInfoPanel({ twin }: { twin: TwinState }) {
+    const { p } = useOverviewTheme();
+    const d = twin.selected;
+    const Icon = d ? GROUP_ICON[d.group] : LocalShippingOutlined;
+    const img = d ? GROUP_IMAGE[d.group] : undefined;
+    return (
+        <Box sx={{ ...hudPanelSx(p), p: '10px 14px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
+                <b style={{ color: p.accent, marginRight: 8 }}>02</b>THÔNG TIN THIẾT BỊ
+            </Typography>
+            {!d ? (
+                <Typography sx={{ fontFamily: MONO, fontSize: 12.5, color: p.muted }}>Bấm vào một chấm trên bản đồ hoặc một dòng trong danh sách để xem.</Typography>
+            ) : (
+                <>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                        <Icon sx={{ fontSize: 26, color: p.accent }} />
+                        <Typography noWrap sx={{ fontFamily: MONO, fontSize: 21, fontWeight: 700, color: p.ink, flex: 1 }}>
+                            {deviceTitle(d)}
+                        </Typography>
+                    </Box>
+                    {img && (
+                        <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.5 }}>
+                            <img src={img} alt="" draggable={false} style={{ height: 78, objectFit: 'contain' }} />
+                        </Box>
+                    )}
+                    {d.vehicleNumber && <Row label="Biển số">{d.vehicleNumber}</Row>}
+                    <Row label="Mã thiết bị">{d.code}</Row>
+                    <Row label="Chủng loại">{d.model || '—'}</Row>
+                    <Row label="Đơn vị">{d.department?.name || d.department?.code || '—'}</Row>
+                    <Row label="Trạng thái">
+                        <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: twinColor(d.deviceStatus), marginRight: 6 }} />
+                        {statusLabel(d.deviceStatus)}
+                    </Row>
+                    <Row label="Lệnh hôm nay">{d.orderStatus ? ORDER_STATUS_LABEL[d.orderStatus] ?? d.orderStatus : 'Chưa có lệnh'}</Row>
+                    <Row label="Sản lượng">{outputText(d)}</Row>
+                    <Row label="Nhiên liệu tiêu thụ">{d.fuelUsed === null ? '—' : `${fmt(d.fuelUsed)} lít`}</Row>
+                    <Row label="Vị trí GPS">
+                        <span style={{ fontWeight: 400, color: p.muted }}>Chưa có</span>
+                    </Row>
+                    <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted, mt: 0.75 }}>
+                        Sản lượng và nhiên liệu tính theo ngày sản xuất hiện tại (báo chuyến, báo cáo ca); nhiên liệu chỉ hiện khi ca đã nhập tồn cuối.
+                    </Typography>
+                </>
+            )}
+        </Box>
+    );
+}

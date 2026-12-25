@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { Box, Typography, useMediaQuery } from '@mui/material';
 import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
-import { ClockPanel, LegendPanel, OverviewPanel, ProductionPanel } from './distribution/Hud';
+import { ClockPanel, LegendPanel, MapView, OverviewPanel, ProductionPanel } from './distribution/Hud';
+import { LEGACY_BACKEND } from '../../config/features';
+import TwinMap from './twin/TwinMap';
+import { TwinInfoPanel, TwinTypePanel } from './twin/TwinPanels';
+import { useTwinState } from './twin/useTwin';
 import MapSvg from './distribution/MapSvg';
 import ZoneTip from './distribution/ZoneTip';
 import { heatLevels, renderHeat } from './distribution/heat';
@@ -34,9 +38,33 @@ interface Tip {
 }
 
 const so = (n: number) => n.toLocaleString('vi-VN');
+
+const VIEW_KEY = 'dpmm.overview.view';
+// Backend cũ chưa có /dispatch-board/twin → không có màn Digital Twin
+const readView = (): MapView => {
+    if (LEGACY_BACKEND) return 'map';
+    try {
+        return localStorage.getItem(VIEW_KEY) === 'twin' ? 'twin' : 'map';
+    } catch {
+        return 'map';
+    }
+};
+
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
     const { p } = useOverviewTheme();
+    // Hai màn trong cùng khung: phân bố thiết bị theo khu (map) và Digital Twin (twin); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
+    const [view, setViewRaw] = useState<MapView>(readView);
+    const setView = (v: MapView) => {
+        setViewRaw(v);
+        try {
+            localStorage.setItem(VIEW_KEY, v);
+        } catch {
+            /* bộ nhớ trình duyệt bị chặn: vẫn đổi được trong phiên này */
+        }
+    };
+    const isTwin = view === 'twin';
+    const twin = useTwinState(isTwin);
     const { cards, grandTotal } = useDeptCards({ all: true });
     const { today, metrics } = useProductionMetrics();
     const zones = useMemo(() => groupZones(cards), [cards]);
@@ -79,7 +107,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
 
     const overview = <OverviewPanel machineCount={machineCount} vehicleCount={vehicleCount} departmentCount={departmentCount} userCount={userCount} />;
     const production = <ProductionPanel metrics={metrics} today={today} />;
-    const clock = <ClockPanel />;
+    const clock = <ClockPanel view={view} onView={LEGACY_BACKEND ? undefined : setView} />;
     const legend = <LegendPanel unitCount={cards.length} deviceCount={grandTotal} />;
 
     return (
@@ -125,9 +153,8 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
             />
 
             {!isNarrow && (
-                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2 }}>
-                    {overview}
-                    {production}
+                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2, minHeight: 0 }}>
+                    {isTwin ? <TwinTypePanel twin={twin} /> : (<>{overview}{production}</>)}
                 </Box>
             )}
 
@@ -146,19 +173,34 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                     overflow: 'hidden',
                 }}
             >
-                <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
-                {tip && <ZoneTip zone={tip.zone} x={tip.x} y={tip.y} w={tip.w} h={tip.h} />}
+                {isTwin ? (
+                    <TwinMap twin={twin} />
+                ) : (
+                    <>
+                        <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
+                        {tip && <ZoneTip zone={tip.zone} x={tip.x} y={tip.y} w={tip.w} h={tip.h} />}
+                    </>
+                )}
             </Box>
 
             {!isNarrow && (
-                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2 }}>
+                <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2, minHeight: 0 }}>
                     {clock}
-                    {legend}
+                    {isTwin ? <TwinInfoPanel twin={twin} /> : legend}
                 </Box>
             )}
 
+            {/* Màn hẹp (Digital Twin): bản đồ ở trên, danh sách + thông tin thiết bị bên dưới */}
+            {isNarrow && isTwin && (
+                <>
+                    {clock}
+                    <TwinTypePanel twin={twin} maxList={260} />
+                    <TwinInfoPanel twin={twin} />
+                </>
+            )}
+
             {/* Màn hẹp: chữ trên ảnh quá nhỏ → liệt kê khu + đơn vị bên dưới, rồi các bảng HUD */}
-            {isNarrow && (
+            {isNarrow && !isTwin && (
                 <>
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
                         {[...ZONES, ...SIDE_ZONES].map((d) => {

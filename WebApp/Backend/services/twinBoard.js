@@ -1,0 +1,111 @@
+// Màn "Digital Twin" trên Tổng quan: mỗi thiết bị (xe tải, máy xúc, máy khoan, máy gạt) một dòng gồm biển số, trạng thái, sản lượng
+// và nhiên liệu tiêu thụ của NGÀY SẢN XUẤT. GPS chưa có — vị trí trên ảnh do giao diện tự xếp tạm.
+// Hàm THUẦN (không truy cập CSDL) để dễ kiểm thử; route nạp dữ liệu rồi gọi vào đây.
+//
+// Nguồn:
+//  - thiết bị: Device (loại thiết bị quyết định nhóm: vận tải / máy xúc / máy khoan / máy gạt);
+//  - trạng thái lệnh trong ngày: Order.device[] và Order.excavator[].device (mức ưu tiên như bảng điều hành máy xúc);
+//  - sản lượng: báo chuyến (Report) — cộng theo xe (r.device) và theo máy xúc (r.excavator);
+//  - nhiên liệu tiêu thụ: báo cáo ca (ShiftReport.vehicleSummaries) = tồn đầu + nhận − tồn cuối, cộng các ca trong ngày.
+//    Ca chưa nhập tồn cuối coi như chưa biết (không tính), tránh hiện cả lượng dầu đang có là "đã tiêu thụ".
+
+const STATUS_RANK = { in_progress: 4, pending: 3, warning: 2, completed: 1 };
+
+const idOf = (v) => (v && typeof v === "object" && v._id ? String(v._id) : v ? String(v) : "");
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const num = (v) => (isNum(v) ? v : 0);
+const round = (v) => Math.round(v * 100) / 100;
+
+/** Nhóm thiết bị theo tên loại thiết bị (DeviceType.name). Trả "" nếu không thuộc 4 nhóm của màn Digital Twin. */
+function groupOfTypeName(name) {
+  const n = String(name || "").toLowerCase();
+  if (/máy xúc/.test(n)) return "excavator";
+  if (/khoan/.test(n)) return "drill";
+  if (/gạt|ủi/.test(n)) return "dozer";
+  if (/vận tải/.test(n)) return "truck";
+  return "";
+}
+
+/** Nhiên liệu đã tiêu thụ của một dòng báo cáo ca (lít); null nếu ca chưa nhập tồn cuối. */
+function fuelUsedOf(s) {
+  if (!s || !isNum(s.fuelRemainEnd)) return null;
+  return Math.max(0, num(s.fuelRemain) + num(s.fuelReceived) - s.fuelRemainEnd);
+}
+
+/**
+ * @param {object} input
+ * @param {Array} input.devices       thiết bị (lean): { _id, code, name, vehicleNumber, status, department:{code,name}, model, group }
+ * @param {Array} input.orders        lệnh trong ngày (lean): { _id, status, device:[id], excavator:[{device,status}] }
+ * @param {Array} input.reports       báo chuyến (lean): { orderId, device, excavator, quantity, totalCubicMeter, totalTon }
+ * @param {Array} input.shiftReports  báo cáo ca (lean): { orderId, vehicleSummaries:[{vehicle, fuelRemain, fuelReceived, fuelRemainEnd}] }
+ */
+function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] } = {}) {
+  const orderIds = new Set(orders.map((o) => String(o._id)));
+  const info = new Map(); // id thiết bị -> số liệu ngày
+  const ensure = (id) => {
+    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null });
+    return info.get(id);
+  };
+  const raise = (id, status) => {
+    if (!id) return;
+    const it = ensure(id);
+    if ((STATUS_RANK[status] || 0) > (STATUS_RANK[it.orderStatus] || 0)) it.orderStatus = status;
+  };
+
+  orders.forEach((o) => {
+    (o.device || []).map(idOf).forEach((id) => raise(id, o.status));
+    (o.excavator || []).forEach((e) => e && e.status !== false && raise(idOf(e.device), o.status));
+  });
+
+  reports.forEach((r) => {
+    if (!orderIds.has(String(r.orderId))) return;
+    const add = (id) => {
+      if (!id) return;
+      const it = ensure(id);
+      it.trips += num(r.quantity);
+      it.cubicMeter += num(r.totalCubicMeter);
+      it.ton += num(r.totalTon);
+    };
+    add(idOf(r.device));
+    add(idOf(r.excavator));
+  });
+
+  shiftReports.forEach((sr) => {
+    if (!orderIds.has(String(sr.orderId))) return;
+    (sr.vehicleSummaries || []).forEach((s) => {
+      const id = idOf(s && s.vehicle);
+      const used = fuelUsedOf(s);
+      if (!id || used === null) return;
+      const it = ensure(id);
+      it.fuelUsed = (it.fuelUsed || 0) + used;
+    });
+  });
+
+  const rows = devices
+    .filter((d) => d && d.group)
+    .map((d) => {
+      const id = idOf(d);
+      const it = info.get(id);
+      return {
+        id,
+        code: d.code || "—",
+        vehicleNumber: d.vehicleNumber || "",
+        model: d.model || d.name || "",
+        group: d.group,
+        department: d.department ? { code: d.department.code || "", name: d.department.name || "" } : null,
+        deviceStatus: d.status || "",
+        orderStatus: it ? it.orderStatus : null,
+        trips: it ? it.trips : 0,
+        cubicMeter: it ? round(it.cubicMeter) : 0,
+        ton: it ? round(it.ton) : 0,
+        fuelUsed: it && it.fuelUsed !== null ? round(it.fuelUsed) : null,
+      };
+    })
+    .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));
+
+  const counts = {};
+  rows.forEach((r) => (counts[r.group] = (counts[r.group] || 0) + 1));
+  return { devices: rows, counts };
+}
+
+module.exports = { buildTwin, groupOfTypeName, fuelUsedOf };
