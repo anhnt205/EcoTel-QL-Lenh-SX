@@ -1,36 +1,36 @@
 // Xếp chỗ + kiểu hiển thị cho từng thiết bị trên bản đồ Digital Twin (tượng trưng, chưa có GPS):
-//  - idle   : không hoạt động → hình xe ở bãi đỗ cạnh xưởng;
-//  - run    : xe tải hoạt động, lệnh chưa gán máy xúc đang hoạt động → chạy liên tục quanh moong;
-//  - shuttle: xe tải hoạt động được gán cho một máy xúc đang hoạt động → chu kỳ: đứng cạnh máy xúc (đang được xúc) rồi chạy một vòng quanh moong và quay lại;
-//             các xe của cùng một máy xúc lệch pha đều nhau nên luôn có xe đứng cạnh máy xúc, xe khác đang chạy;
-//  - work   : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần máy xúc lên xuống, cần khoan thụt…).
+//  - idle : không hoạt động (chờ điều động, SC;BD, niêm cất) → hình xe ở bãi tập kết / kho thiết bị;
+//  - run  : xe tải hoạt động, lệnh chưa gán máy xúc đang hoạt động → chạy liên tục quanh moong;
+//  - cycle: xe tải hoạt động được gán cho một máy xúc đang hoạt động → chu kỳ của máy xúc đó (twinSim): vào xúc → chạy đi, quay về → chờ → vào xúc;
+//  - work : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần xúc lên xuống khi đang xúc xe, cần khoan thụt…).
 import { StatusDeviceEnum } from '../../../enums';
-import { hash01, loadingSlot, nearestRouteIndex, placeDevice, Pt, shuttlePath } from './twinLayout';
+import { hash01, placeDevice, Pt } from './twinLayout';
+import { buildCycle, cycleQueueAt, ExcavatorCycle, ExcavatorQueue, Phase } from './twinSim';
 import type { TwinDevice } from './twinTypes';
 
-export type TwinKind = 'idle' | 'run' | 'shuttle' | 'work';
+export type TwinKind = 'idle' | 'run' | 'cycle' | 'work';
 export interface TwinItem {
     d: TwinDevice;
     kind: TwinKind;
-    /** Vị trí đứng (idle/work/shuttle: chỗ đứng cạnh máy xúc; run: vị trí khởi đầu trên đường) */
+    /** work: chỗ đứng trên ảnh (idle / run / cycle: vị trí do bãi tập kết hoặc mô phỏng quyết định) */
     at: Pt;
-    /** run: pha khởi đầu trên đường vận chuyển, 0..1; shuttle: pha trong chu kỳ, 0..1 */
-    t: number;
-    /** shuttle: path SVG của một chu kỳ */
-    path?: string;
+    /** cycle: chu kỳ của máy xúc + thứ tự xe trong chu kỳ */
+    cycle?: { c: ExcavatorCycle; i: number };
 }
 
-/** Số chỗ đứng cạnh một máy xúc (xe thứ i dùng chỗ i mod SLOTS). */
-export const SLOTS = 3;
+export interface TwinPlan {
+    items: TwinItem[];
+    cycles: ExcavatorCycle[];
+}
 
 export const isActive = (d: TwinDevice) => d.deviceStatus === StatusDeviceEnum.IN_USE;
 
 /** `all`: mọi thiết bị của ngày (để tra máy xúc); `onMap`: các thiết bị đang hiện (sau lọc trạng thái). */
-export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinItem[] {
+export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
     const byId = new Map(all.map((d) => [d.id, d]));
     const excavatorAt = (id: string): Pt | null => {
         const e = byId.get(id);
-        return e && e.group === 'excavator' && isActive(e) ? placeDevice(e.id, 'excavator', true) : null;
+        return e && e.group === 'excavator' && isActive(e) ? placeDevice(e.id, 'excavator') : null;
     };
 
     // Xe tải hoạt động theo từng máy xúc đang hoạt động
@@ -42,25 +42,53 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinItem[] {
             else queues.set(d.excavatorId, [d]);
         }
     });
-    const cycles = new Map<string, { at: Pt; t: number; path: string }>();
+    const cycles: ExcavatorCycle[] = [];
+    const cycleOf = new Map<string, { c: ExcavatorCycle; i: number }>();
     queues.forEach((trucks, exId) => {
-        const exPos = excavatorAt(exId) as Pt;
-        const near = nearestRouteIndex(exPos);
-        trucks
-            .sort((a, b) => hash01(a.id, 7) - hash01(b.id, 7) || a.id.localeCompare(b.id))
-            .forEach((t, i) => {
-                const at = loadingSlot(exPos, i % SLOTS);
-                cycles.set(t.id, { at, t: i / trucks.length, path: shuttlePath(at, near) });
-            });
+        trucks.sort((a, b) => hash01(a.id, 7) - hash01(b.id, 7) || a.id.localeCompare(b.id));
+        const c = buildCycle(exId, excavatorAt(exId) as Pt, trucks.map((t) => t.id));
+        cycles.push(c);
+        trucks.forEach((t, i) => cycleOf.set(t.id, { c, i }));
     });
 
-    return onMap.map((d): TwinItem => {
-        if (!isActive(d)) return { d, kind: 'idle', at: placeDevice(d.id, d.group, false), t: 0 };
+    const items = onMap.map((d): TwinItem => {
+        if (!isActive(d)) return { d, kind: 'idle', at: { x: 0, y: 0 } };
         if (d.group === 'truck') {
-            const c = cycles.get(d.id);
-            if (c) return { d, kind: 'shuttle', at: c.at, t: c.t, path: c.path };
-            return { d, kind: 'run', at: placeDevice(d.id, 'truck', true), t: hash01(d.id, 2) };
+            const cy = cycleOf.get(d.id);
+            if (cy) return { d, kind: 'cycle', at: cy.c.at, cycle: cy };
+            return { d, kind: 'run', at: placeDevice(d.id, 'truck') };
         }
-        return { d, kind: 'work', at: placeDevice(d.id, d.group, true), t: 0 };
+        return { d, kind: 'work', at: placeDevice(d.id, d.group) };
     });
+    return { items, cycles };
+}
+
+/** Trạng thái mô phỏng tại thời điểm T: hàng xe của từng máy xúc + giai đoạn của từng xe thuộc chu kỳ (xe chạy liên tục luôn là 'running'). */
+export interface SimSnapshot {
+    byExcavator: Record<string, ExcavatorQueue>;
+    phase: Record<string, Phase>;
+}
+
+export function snapshotAt(plan: TwinPlan, T: number): SimSnapshot {
+    const byExcavator: Record<string, ExcavatorQueue> = {};
+    const phase: Record<string, Phase> = {};
+    plan.cycles.forEach((c) => {
+        const q = cycleQueueAt(c, T);
+        byExcavator[c.exId] = q;
+        if (q.loading) phase[q.loading] = 'loading';
+        q.waiting.forEach((id) => (phase[id] = 'waiting'));
+        q.left.forEach((id) => (phase[id] = 'hauling'));
+    });
+    return { byExcavator, phase };
+}
+
+/** Chuỗi so sánh: chỉ đổi khi ai đó đổi giai đoạn (để giao diện không vẽ lại vô ích). */
+export function snapshotSig(s: SimSnapshot): string {
+    return Object.keys(s.byExcavator)
+        .sort()
+        .map((id) => {
+            const q = s.byExcavator[id];
+            return `${id}:${q.loading ?? ''}|${q.waiting.join(',')}|${q.left.join(',')}`;
+        })
+        .join(';');
 }
