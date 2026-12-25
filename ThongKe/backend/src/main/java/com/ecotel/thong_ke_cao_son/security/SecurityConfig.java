@@ -49,18 +49,27 @@ public class SecurityConfig {
 
     private final AppTokenFilter appTokenFilter;
     private final PermissionFilter permissionFilter;
+    private final IntegrationTokenFilter integrationTokenFilter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        // Token liên thông của Điều phối (Bearer tkx_...) KHÔNG phải JWT: loại khỏi bộ giải mã JWT của Spring (trả null →
+        // Spring bỏ qua), việc xác thực do IntegrationTokenFilter làm. Mọi Bearer khác giữ nguyên hành vi mặc định.
+        org.springframework.security.oauth2.server.resource.web.BearerTokenResolver defaultResolver =
+                new org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver();
+        org.springframework.security.oauth2.server.resource.web.BearerTokenResolver resolver = request ->
+                IntegrationTokenFilter.isIntegrationHeader(request.getHeader("Authorization"))
+                        ? null : defaultResolver.resolve(request);
         return http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
+                .oauth2ResourceServer(oauth2 -> oauth2.bearerTokenResolver(resolver).jwt(Customizer.withDefaults()))
                 .authorizeHttpRequests(authorize -> authorize
                                 .requestMatchers(PUBLIC_ENDPOINT).permitAll()
                                 .anyRequest().authenticated()
                 )
+                .addFilterBefore(integrationTokenFilter, BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(appTokenFilter, BearerTokenAuthenticationFilter.class)  // ← sau khi Spring verify xong
                 .addFilterAfter(permissionFilter, AppTokenFilter.class)
                 .httpBasic(AbstractHttpConfigurer::disable) // Tat Login Swagger
