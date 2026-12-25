@@ -45,6 +45,7 @@ const PermissionRoutes = require("./routes/permission.routes");
 const QltsRoutes = require("./routes/qlts.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
 const TwinThongkeRoutes = require("./routes/twinThongke.routes");
+const ThongKeKetNoiRoutes = require("./routes/thongkeKetNoi.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const ContractReportRoutes = require("./routes/contractReport.routes");
 const { enforceWrites, enforceRead, permissionFieldsGuard } = require("./middleware/permission");
@@ -229,7 +230,8 @@ app.use("/api/permissions", PermissionRoutes);
 // Liên thông với Quản lý tài sản: khóa dịch vụ QLTS_SERVICE_KEY (không dùng đăng nhập người dùng)
 app.use("/api/qlts", QltsRoutes);
 app.use("/api/sheet-reports", SheetReportRoutes);
-app.use("/api/dispatch-board/twin-thongke", TwinThongkeRoutes); // sản lượng từng xe từ Thống kê (chỉ bản có Thống kê)
+app.use("/api/dispatch-board/twin-thongke", TwinThongkeRoutes); // sản lượng từng xe từ Thống kê (configured:false khi chưa kết nối)
+app.use("/api/thongke-ket-noi", ThongKeKetNoiRoutes); // Hệ thống > Kết nối Thống kê (admin; token mã hoá)
 app.use("/api/dispatch-board", DispatchBoardRoutes);
 app.use("/api/contract-reports", ContractReportRoutes);
 // Hệ thống > Khóa dữ liệu (CHỈ admin): trạng thái, bật/tắt + số giờ, mở khoá từng lệnh có thời hạn

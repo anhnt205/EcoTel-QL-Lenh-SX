@@ -52,6 +52,8 @@ export interface TkVehicleOutput {
     tkm: number;
 }
 export interface TkVehicleData {
+    /** false: máy chủ chưa kết nối Thống kê → giao diện dùng sản lượng của Điều phối */
+    configured?: boolean;
     date: string;
     fetchedAt: string;
     vehicles: Record<string, TkVehicleOutput>; // khoá = mã xe viết hoa

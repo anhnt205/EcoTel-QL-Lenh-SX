@@ -1,4 +1,4 @@
-import { hash01, loadingSlot, nearestRoutePoint, placeDevice, pointOnRoute, ROUTE, ROUTE_LEN, ROUTE_PATH, TWIN_H, TWIN_W, TwinGroup } from './twinLayout';
+import { hash01, loadingSlot, nearestRouteIndex, nearestRoutePoint, placeDevice, pointOnRoute, ROUTE, ROUTE_LEN, ROUTE_PATH, shuttlePath, TWIN_H, TWIN_W, TwinGroup } from './twinLayout';
 
 describe('hash01', () => {
     it('ổn định và nằm trong [0,1)', () => {
@@ -78,5 +78,18 @@ describe('đường chạy và chỗ đứng quanh máy xúc', () => {
             expect(d).toBeLessThanOrEqual(34.1);
         });
         expect(Math.hypot(pts[6].x - at.x, pts[6].y - at.y)).toBeGreaterThan(Math.hypot(pts[0].x - at.x, pts[0].y - at.y));
+    });
+});
+
+describe('shuttlePath', () => {
+    it('đi từ chỗ đứng, qua trọn một vòng (ROUTE.length + 1 đỉnh), về lại chỗ đứng', () => {
+        const slot = { x: 500, y: 350 };
+        const k = nearestRouteIndex(slot);
+        const p = shuttlePath(slot, k);
+        const pts = p.replace('M ', '').split(' L ');
+        expect(pts).toHaveLength(1 + (ROUTE.length + 1) + 1);
+        expect(pts[0]).toBe(pts[pts.length - 1]);
+        expect(pts[1]).toBe(`${ROUTE[k].x} ${ROUTE[k].y}`);
+        expect(pts[pts.length - 2]).toBe(`${ROUTE[k].x} ${ROUTE[k].y}`);
     });
 });

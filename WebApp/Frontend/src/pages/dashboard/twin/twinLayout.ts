@@ -110,3 +110,27 @@ export function loadingSlot(at: Pt, i: number): Pt {
     const r = 20 + ring * 14;
     return P(at.x + Math.cos(ang) * r, at.y + Math.sin(ang) * r);
 }
+
+/** Chỉ số đỉnh gần nhất của đường vận chuyển. */
+export function nearestRouteIndex(pt: Pt): number {
+    let best = 0;
+    let bd = Infinity;
+    ROUTE.forEach((r, i) => {
+        const d = (r.x - pt.x) ** 2 + (r.y - pt.y) ** 2;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    });
+    return best;
+}
+
+/**
+ * Đường đi một chu kỳ của xe phục vụ máy xúc: từ chỗ đứng cạnh máy xúc ra đường vận chuyển ở đỉnh gần nhất, chạy trọn một vòng quanh moong,
+ * rồi quay về chỗ đứng cũ (path SVG, điểm đầu = điểm cuối nên animateMotion lặp liền mạch).
+ */
+export function shuttlePath(slot: Pt, near: number): string {
+    const pts: Pt[] = [];
+    for (let i = 0; i <= ROUTE.length; i++) pts.push(ROUTE[(near + i) % ROUTE.length]);
+    return `M ${slot.x.toFixed(1)} ${slot.y.toFixed(1)} L ${pts.map((p) => `${p.x} ${p.y}`).join(' L ')} L ${slot.x.toFixed(1)} ${slot.y.toFixed(1)}`;
+}

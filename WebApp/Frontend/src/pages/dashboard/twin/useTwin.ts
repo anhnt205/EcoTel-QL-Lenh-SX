@@ -2,7 +2,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../../config/api.config';
-import { LEGACY_BACKEND } from '../../../config/features';
 import { StatusDeviceEnum } from '../../../enums';
 import { useProductionDay } from '../productionDay';
 import type { TwinGroup } from './twinLayout';
@@ -23,15 +22,15 @@ export function useTwinBoard(enabled: boolean) {
 }
 
 /**
- * Sản lượng từng xe của ngày sản xuất lấy từ Thống kê. Chỉ có ở bản có phần mềm Thống kê (dev / gdata); bản thật (build LEGACY) bỏ qua
- * và dùng sản lượng của Điều phối. Lỗi (chưa cấu hình, không có quyền Thống kê…) không chặn màn hình: giao diện hiện lý do và dùng số của Điều phối.
+ * Sản lượng từng xe của ngày sản xuất lấy từ Thống kê (kết nối ở Hệ thống > Kết nối Thống kê). Máy chủ chưa kết nối trả configured:false → bỏ qua và
+ * dùng sản lượng của Điều phối. Lỗi (token sai, không có quyền Thống kê…) không chặn màn hình: giao diện hiện lý do và dùng số của Điều phối.
  */
 export function useTwinThongke(enabled: boolean) {
     const date = useProductionDay().format('YYYY-MM-DD');
     return useQuery<TkVehicleData>({
         queryKey: ['dispatch-twin-thongke', date],
         queryFn: () => api.get('/dispatch-board/twin-thongke', { params: { date } }).then((res) => res.data.data),
-        enabled: enabled && !LEGACY_BACKEND,
+        enabled,
         refetchInterval: REFRESH_MS,
         refetchIntervalInBackground: false,
         retry: 0,
@@ -116,7 +115,7 @@ export function useTwinState(enabled: boolean) {
         visible,
         onMap,
         trucksByExcavator,
-        tk: tkQuery.data,
+        tk: tkQuery.data && tkQuery.data.configured !== false ? tkQuery.data : undefined,
         tkError: tkQuery.isError ? String((tkQuery.error as any)?.response?.data?.message || (tkQuery.error as Error)?.message || 'lỗi không rõ') : null,
     };
 }

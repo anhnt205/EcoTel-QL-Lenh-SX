@@ -34,8 +34,10 @@ import BrandingSettings from "./BrandingSettings";
 import AccessControlSettings from "../../components/permissions/AccessControlSettings";
 import ThongKeFrame from "../../components/thongke/ThongKeFrame";
 import DataLockSettings from "./DataLockSettings";
-import { LEGACY_BACKEND, NO_BRANDING, NO_DATALOCK, NO_TAISAN_SYNC } from "../../config/features";
+import { LEGACY_BACKEND, NO_BRANDING, NO_DATALOCK, NO_TAISAN_SYNC, NO_TK_PRODUCTIVITY } from "../../config/features";
 import TaiSanSyncSettings from "./TaiSanSyncSettings";
+import ThongKeKetNoiSettings from "./ThongKeKetNoiSettings";
+import LinkIcon from "@mui/icons-material/Link";
 
 type CpuPoint = {
   time: string;
@@ -371,7 +373,7 @@ function SystemMonitor() {
   );
 }
 
-// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Khóa dữ liệu / Phân quyền / Cấu hình khoá sổ / Đồng bộ Tài sản.
+// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Khóa dữ liệu / Phân quyền / Cấu hình khoá sổ / Đồng bộ Tài sản / Kết nối Thống kê.
 // Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
 export default function SystemDashboard() {
   // Tab chọn theo khoá (không theo số thứ tự) vì số tab đổi theo cờ build (backend cũ / mới).
@@ -401,6 +403,9 @@ export default function SystemDashboard() {
           {!LEGACY_BACKEND && (
             <Tab value="closing" icon={<LockClockIcon fontSize="small" />} iconPosition="start" label="Cấu hình khoá sổ" sx={tabSx} />
           )}
+          {!NO_TK_PRODUCTIVITY && (
+            <Tab value="thongke" icon={<LinkIcon fontSize="small" />} iconPosition="start" label="Kết nối Thống kê" sx={tabSx} />
+          )}
           {!NO_TAISAN_SYNC && (
             <Tab value="taisan" icon={<SyncAltIcon fontSize="small" />} iconPosition="start" label="Đồng bộ Tài sản" sx={tabSx} />
           )}
@@ -411,6 +416,7 @@ export default function SystemDashboard() {
       {tab === "datalock" && !NO_DATALOCK && <DataLockSettings />}
       {tab === "access" && !LEGACY_BACKEND && <AccessControlSettings />}
       {tab === "taisan" && !NO_TAISAN_SYNC && <TaiSanSyncSettings />}
+      {tab === "thongke" && !NO_TK_PRODUCTIVITY && <ThongKeKetNoiSettings />}
       {/* 2026-11-30 (chủ dự án: "để ở phần cấu hình trong danh mục hệ thống"): Khoá sổ hằng tháng — trang của Thống kê
           (nơi giữ dữ liệu chuyến và chặn sửa) nhúng vào đây */}
       {tab === "closing" && !LEGACY_BACKEND && <ThongKeFrame path="/danh-muc/khoa-so" />}

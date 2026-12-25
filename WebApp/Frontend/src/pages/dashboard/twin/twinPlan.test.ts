@@ -1,5 +1,5 @@
 import { StatusDeviceEnum } from '../../../enums';
-import { MAX_BESIDE, planTwin } from './twinPlan';
+import { planTwin, SLOTS } from './twinPlan';
 import { TwinGroup } from './twinLayout';
 import type { TwinDevice } from './twinTypes';
 
@@ -33,20 +33,22 @@ describe('planTwin', () => {
         expect(kinds).toEqual({ t1: 'idle', t2: 'run', e1: 'work', d1: 'work', z1: 'idle' });
     });
 
-    it('xe được máy xúc đang hoạt động phục vụ → đứng cạnh máy xúc (tối đa MAX_BESIDE), phần còn lại chạy', () => {
-        const trucks = Array.from({ length: 5 }, (_, i) => dev(`t${i}`, 'truck', { excavatorId: 'e1' }));
+    it('xe được máy xúc đang hoạt động phục vụ → shuttle: lệch pha đều, chỗ đứng quanh máy xúc, đường đi khép kín', () => {
+        const trucks = Array.from({ length: 6 }, (_, i) => dev(`t${i}`, 'truck', { excavatorId: 'e1' }));
         const all = [dev('e1', 'excavator'), ...trucks];
         const plan = planTwin(all, all);
         const ex = plan.find((i) => i.d.id === 'e1')!;
-        const beside = plan.filter((i) => i.kind === 'beside');
-        expect(beside).toHaveLength(MAX_BESIDE);
-        beside.forEach((b) => {
-            expect(b.link).toEqual(ex.at);
-            expect(Math.hypot(b.at.x - ex.at.x, b.at.y - ex.at.y)).toBeLessThan(35);
+        const sh = plan.filter((i) => i.kind === 'shuttle');
+        expect(sh).toHaveLength(6);
+        expect(sh.map((s) => s.t).sort()).toEqual([0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6]);
+        sh.forEach((s) => {
+            expect(Math.hypot(s.at.x - ex.at.x, s.at.y - ex.at.y)).toBeLessThan(35);
+            expect(s.path!.startsWith(`M ${s.at.x.toFixed(1)} ${s.at.y.toFixed(1)} L `)).toBe(true);
+            expect(s.path!.endsWith(` L ${s.at.x.toFixed(1)} ${s.at.y.toFixed(1)}`)).toBe(true);
         });
-        expect(plan.filter((i) => i.kind === 'run')).toHaveLength(5 - MAX_BESIDE);
+        expect(new Set(sh.map((s) => `${s.at.x.toFixed(1)},${s.at.y.toFixed(1)}`)).size).toBe(SLOTS); // 3 chỗ đứng dùng chung
         // ổn định: chạy lại cho cùng kết quả
-        expect(planTwin(all, all).map((i) => i.kind)).toEqual(plan.map((i) => i.kind));
+        expect(planTwin(all, all).map((i) => `${i.kind}${i.t}`)).toEqual(plan.map((i) => `${i.kind}${i.t}`));
     });
 
     it('máy xúc không hoạt động hoặc không có trong dữ liệu → xe vẫn chạy, không đứng cạnh', () => {
@@ -59,6 +61,6 @@ describe('planTwin', () => {
         const all = [dev('e1', 'excavator'), dev('t1', 'truck', { excavatorId: 'e1' })];
         const plan = planTwin(all, [all[1]]);
         expect(plan).toHaveLength(1);
-        expect(plan[0].kind).toBe('beside');
+        expect(plan[0].kind).toBe('shuttle');
     });
 });

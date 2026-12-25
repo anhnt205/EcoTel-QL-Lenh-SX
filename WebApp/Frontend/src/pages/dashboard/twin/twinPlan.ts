@@ -1,25 +1,27 @@
 // Xếp chỗ + kiểu hiển thị cho từng thiết bị trên bản đồ Digital Twin (tượng trưng, chưa có GPS):
-//  - idle  : không hoạt động → chấm ở bãi đỗ cạnh xưởng;
-//  - run   : xe tải đang hoạt động → chạy quanh moong trên đường vận chuyển;
-//  - beside: xe tải đang hoạt động mà lệnh gán cho một máy xúc đang hoạt động → đứng cạnh máy xúc đó (tối đa MAX_BESIDE xe mỗi máy, xe còn lại chạy);
-//  - work  : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần máy xúc lên xuống, cần khoan thụt…).
+//  - idle   : không hoạt động → hình xe ở bãi đỗ cạnh xưởng;
+//  - run    : xe tải hoạt động, lệnh chưa gán máy xúc đang hoạt động → chạy liên tục quanh moong;
+//  - shuttle: xe tải hoạt động được gán cho một máy xúc đang hoạt động → chu kỳ: đứng cạnh máy xúc (đang được xúc) rồi chạy một vòng quanh moong và quay lại;
+//             các xe của cùng một máy xúc lệch pha đều nhau nên luôn có xe đứng cạnh máy xúc, xe khác đang chạy;
+//  - work   : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần máy xúc lên xuống, cần khoan thụt…).
 import { StatusDeviceEnum } from '../../../enums';
-import { hash01, loadingSlot, placeDevice, Pt } from './twinLayout';
+import { hash01, loadingSlot, nearestRouteIndex, placeDevice, Pt, shuttlePath } from './twinLayout';
 import type { TwinDevice } from './twinTypes';
 
-export type TwinKind = 'idle' | 'run' | 'beside' | 'work';
+export type TwinKind = 'idle' | 'run' | 'shuttle' | 'work';
 export interface TwinItem {
     d: TwinDevice;
     kind: TwinKind;
+    /** Vị trí đứng (idle/work/shuttle: chỗ đứng cạnh máy xúc; run: vị trí khởi đầu trên đường) */
     at: Pt;
-    /** beside: vị trí máy xúc đang xúc cho xe này (vẽ đường nối) */
-    link?: Pt;
-    /** run: vị trí khởi đầu trên đường vận chuyển, 0..1 */
+    /** run: pha khởi đầu trên đường vận chuyển, 0..1; shuttle: pha trong chu kỳ, 0..1 */
     t: number;
+    /** shuttle: path SVG của một chu kỳ */
+    path?: string;
 }
 
-/** Số xe tối đa đứng cạnh một máy xúc (đang chờ/được xúc); xe còn lại của máy đó vẫn chạy quanh moong. */
-export const MAX_BESIDE = 3;
+/** Số chỗ đứng cạnh một máy xúc (xe thứ i dùng chỗ i mod SLOTS). */
+export const SLOTS = 3;
 
 export const isActive = (d: TwinDevice) => d.deviceStatus === StatusDeviceEnum.IN_USE;
 
@@ -40,20 +42,23 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinItem[] {
             else queues.set(d.excavatorId, [d]);
         }
     });
-    const slots = new Map<string, { at: Pt; link: Pt }>();
+    const cycles = new Map<string, { at: Pt; t: number; path: string }>();
     queues.forEach((trucks, exId) => {
         const exPos = excavatorAt(exId) as Pt;
+        const near = nearestRouteIndex(exPos);
         trucks
             .sort((a, b) => hash01(a.id, 7) - hash01(b.id, 7) || a.id.localeCompare(b.id))
-            .slice(0, MAX_BESIDE)
-            .forEach((t, i) => slots.set(t.id, { at: loadingSlot(exPos, i), link: exPos }));
+            .forEach((t, i) => {
+                const at = loadingSlot(exPos, i % SLOTS);
+                cycles.set(t.id, { at, t: i / trucks.length, path: shuttlePath(at, near) });
+            });
     });
 
     return onMap.map((d): TwinItem => {
         if (!isActive(d)) return { d, kind: 'idle', at: placeDevice(d.id, d.group, false), t: 0 };
         if (d.group === 'truck') {
-            const s = slots.get(d.id);
-            if (s) return { d, kind: 'beside', at: s.at, link: s.link, t: 0 };
+            const c = cycles.get(d.id);
+            if (c) return { d, kind: 'shuttle', at: c.at, t: c.t, path: c.path };
             return { d, kind: 'run', at: placeDevice(d.id, 'truck', true), t: hash01(d.id, 2) };
         }
         return { d, kind: 'work', at: placeDevice(d.id, d.group, true), t: 0 };
