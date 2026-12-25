@@ -178,4 +178,69 @@ async function thu({ http = axios } = {}) {
   }
 }
 
-module.exports = { layCauHinh, trangThai, luu, layTruyCap, thu, chuanHoaUrl, maHoa, giaiMa };
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// SINH / THU HỒI token liên thông của Thống kê NGAY TẠI màn này (2026-12-26, chủ dự án: "Sinh token để ở đây không để ở danh mục" — token cấp cho
+// Điều phối hoặc Tài sản lấy để kết nối). Chỉ bản Điều phối chạy CÙNG Thống kê (có tkToken + TK_AUTH_JWT_SECRET): Điều phối ký token theo
+// CHÍNH admin đang đăng nhập rồi gọi API quản lý token của Thống kê (/system-settings/integration-tokens — Thống kê tự kiểm quyền users:a).
+// Token rõ chỉ đi qua đúng phản hồi lúc sinh; không ghi log.
+
+const DUONG_TOKEN = "/system-settings/integration-tokens";
+
+async function goiQuanLyToken(req, { method = "get", path = "", data } = {}, { http = axios } = {}) {
+  let tk = null;
+  try {
+    tk = require("./tkToken");
+  } catch (_) {
+    tk = null;
+  }
+  const secret = process.env.TK_AUTH_JWT_SECRET;
+  const c = await layCauHinh();
+  if (!tk || !secret) throw loi(503, "Máy chủ Điều phối này không chạy cùng Thống kê nên không sinh token tại đây được");
+  if (!c.baseUrl) throw loi(400, "Chưa có địa chỉ API Thống kê — nhập địa chỉ rồi Lưu kết nối trước");
+  const { DEPARTMENT_ACCESS_POPULATE } = require("./permissions");
+  const User = require("../models/User");
+  const actor = (await User.findById(req.userId).populate(DEPARTMENT_ACCESS_POPULATE).populate("position")) || req.user;
+  if (!actor || actor.role !== "admin") throw loi(403, "Chỉ quản trị được sinh / thu hồi token Thống kê");
+  const { token } = tk.signTkToken(actor, secret);
+  try {
+    const res = await http.request({
+      method,
+      url: `${apiRoot(c.baseUrl)}${DUONG_TOKEN}${path}`,
+      data,
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 20000,
+    });
+    return res.data?.data ?? res.data;
+  } catch (err) {
+    const st = err.response?.status;
+    const msg = err.response?.data?.message;
+    if (st === 400 || st === 404) throw loi(st, msg || "Thống kê từ chối yêu cầu");
+    if (st === 401 || st === 403) throw loi(502, `Thống kê từ chối quyền quản trị (${st}) — địa chỉ API có đúng là Thống kê chạy cùng máy chủ này không?`);
+    throw loi(502, `Không gọi được Thống kê: ${msg || err.message}`);
+  }
+}
+
+/** Danh sách token liên thông Thống kê đã sinh (không có token rõ). */
+const dsToken = (req, deps) => goiQuanLyToken(req, { method: "get" }, deps);
+
+/**
+ * Sinh token mới. `dungChoDieuPhoi`: lưu luôn token (mã hoá) làm token kết nối của chính Điều phối này. Trả { info, token } — token rõ
+ * chỉ có trong phản hồi này để admin chép cho bên khác (vd Tài sản).
+ */
+async function sinhToken(req, { ten, soNgay, thuHoiCu, dungChoDieuPhoi } = {}, deps) {
+  const kq = await goiQuanLyToken(
+    req,
+    { method: "post", data: { name: ten, expiresInDays: soNgay == null || soNgay === "" ? null : Number(soNgay), revokeOthers: thuHoiCu === true } },
+    deps,
+  );
+  if (!kq?.token) throw loi(502, "Thống kê không trả token");
+  if (dungChoDieuPhoi === true) await luu({ token: kq.token }, req.user?._id || req.user?.id);
+  return { info: kq.info, token: kq.token, daLuuChoDieuPhoi: dungChoDieuPhoi === true };
+}
+
+const thuHoiToken = (req, id, deps) => {
+  if (!/^\d{1,18}$/.test(String(id))) throw loi(400, "Mã token không hợp lệ");
+  return goiQuanLyToken(req, { method: "delete", path: `/${id}` }, deps);
+};
+
+module.exports = { layCauHinh, trangThai, luu, layTruyCap, thu, chuanHoaUrl, maHoa, giaiMa, dsToken, sinhToken, thuHoiToken };

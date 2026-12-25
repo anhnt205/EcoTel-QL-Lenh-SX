@@ -121,3 +121,82 @@ describe("thu với gốc API có /api", () => {
     expect(calls[0]).toBe("http://h:6883/tk-api/api/production/fuel-settlement");
   });
 });
+
+// Sinh / thu hồi token Thống kê ngay ở màn Kết nối Thống kê (2026-12-26, chủ dự án: "Sinh token để ở đây không để ở danh mục")
+describe("sinhToken / dsToken / thuHoiToken", () => {
+  const nguoi = { _id: "64b000000000000000000001", username: "admin", role: "admin", active: true };
+  const chain = (u) => (u ? Object.assign({ ...u }, { populate() { return this; } }) : { populate() { return this; } });
+  beforeEach(() => {
+    jest.resetModules();
+  });
+  const nap = (user) => {
+    jest.doMock("../models/User", () => ({ findById: () => chain(user) }));
+    jest.doMock("../models/AppSetting", () => ({
+      findOne: ({ key }) => ({ lean: async () => (store[key] ? { key, value: store[key] } : null) }),
+      findOneAndUpdate: async ({ key }, { $set }) => {
+        store[key] = $set.value;
+        return { key, value: $set.value };
+      },
+    }));
+    return require("../services/thongkeKetNoi");
+  };
+  const req = { userId: nguoi._id, user: nguoi };
+
+  test("không chạy cùng Thống kê (thiếu TK_AUTH_JWT_SECRET) → 503, không gọi gì", async () => {
+    const k = nap(nguoi);
+    process.env.TK_API_BASE_URL = "http://tk-backend:8088";
+    const http = { request: jest.fn() };
+    await expect(k.sinhToken(req, { ten: "Tài sản" }, { http })).rejects.toMatchObject({ status: 503 });
+    expect(http.request).not.toHaveBeenCalled();
+  });
+
+  test("ký token theo admin, POST đúng API của Thống kê; dungChoDieuPhoi thì lưu luôn token (mã hoá)", async () => {
+    const k = nap(nguoi);
+    process.env.TK_API_BASE_URL = "http://tk-backend:8088";
+    process.env.TK_AUTH_JWT_SECRET = "tk-secret-for-test";
+    const http = {
+      request: jest.fn(async () => ({ data: { data: { info: { id: 7, name: "Tài sản", tokenPrefix: "tkx_abcd" }, token: "tkx_abcdEFGHijklmnop" } } })),
+    };
+    const kq = await k.sinhToken(req, { ten: "Tài sản", soNgay: "30", thuHoiCu: false, dungChoDieuPhoi: true }, { http });
+    expect(kq).toMatchObject({ token: "tkx_abcdEFGHijklmnop", daLuuChoDieuPhoi: true, info: { id: 7 } });
+    const call = http.request.mock.calls[0][0];
+    expect(call).toMatchObject({ method: "post", url: "http://tk-backend:8088/api/system-settings/integration-tokens" });
+    expect(call.data).toEqual({ name: "Tài sản", expiresInDays: 30, revokeOthers: false });
+    expect(call.headers.Authorization).toMatch(/^Bearer ey/);
+    expect(store.thongKeConnection.tokenEnc).toBeTruthy();
+    expect(store.thongKeConnection.tokenEnc).not.toContain("EFGH");
+    expect((await k.layCauHinh()).token).toBe("tkx_abcdEFGHijklmnop");
+  });
+
+  test("không tích dungChoDieuPhoi thì KHÔNG lưu token", async () => {
+    const k = nap(nguoi);
+    process.env.TK_API_BASE_URL = "http://tk-backend:8088";
+    process.env.TK_AUTH_JWT_SECRET = "tk-secret-for-test";
+    const http = { request: jest.fn(async () => ({ data: { data: { info: { id: 8 }, token: "tkx_zzzz1234" } } })) };
+    await k.sinhToken(req, { ten: "Tài sản" }, { http });
+    expect(store.thongKeConnection).toBeUndefined();
+  });
+
+  test("không phải admin → 403; Thống kê từ chối quyền → 502; mã thu hồi sai → 400", async () => {
+    process.env.TK_API_BASE_URL = "http://tk-backend:8088";
+    process.env.TK_AUTH_JWT_SECRET = "tk-secret-for-test";
+    let k = nap({ ...nguoi, role: "manager" });
+    await expect(k.dsToken(req, { http: { request: jest.fn() } })).rejects.toMatchObject({ status: 403 });
+
+    jest.resetModules();
+    k = nap(nguoi);
+    const tuChoi = { request: jest.fn(async () => Promise.reject(Object.assign(new Error("x"), { response: { status: 403, data: {} } }))) };
+    await expect(k.dsToken(req, { http: tuChoi })).rejects.toMatchObject({ status: 502 });
+    expect(() => k.thuHoiToken(req, "1;drop")).toThrow(expect.objectContaining({ status: 400 }));
+  });
+
+  test("thu hồi gọi DELETE đúng mã", async () => {
+    const k = nap(nguoi);
+    process.env.TK_API_BASE_URL = "http://tk-backend:8088/api";
+    process.env.TK_AUTH_JWT_SECRET = "tk-secret-for-test";
+    const http = { request: jest.fn(async () => ({ data: { data: { id: 5, status: "REVOKED" } } })) };
+    const kq = await k.thuHoiToken(req, "5", { http });
+    expect(kq).toMatchObject({ id: 5, status: "REVOKED" });
+    expect(http.request.mock.calls[0][0]).toMatchObject({ method: "delete", url: "http://tk-backend:8088/api/system-settings/integration-tokens/5" });
+  });
+});
