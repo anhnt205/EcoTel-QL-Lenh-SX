@@ -39,6 +39,7 @@ jobs:
           echo "VITE_BRANDING_API=true" >> ./WebApp/Frontend/.env
           echo "VITE_DATALOCK_API=true" >> ./WebApp/Frontend/.env
           echo "VITE_TWIN_API=true" >> ./WebApp/Frontend/.env
+          echo "VITE_TK_PRODUCTIVITY_API=true" >> ./WebApp/Frontend/.env
           echo "VITE_COLUMN_FILTER_API=true" >> ./WebApp/Frontend/.env
           # Backend bản thật đã có /api/devices/taisan-dong-bo/* (2026-12-23): hiện Hệ thống > Đồng bộ Tài sản.
           echo "VITE_TAISAN_SYNC_API=true" >> ./WebApp/Frontend/.env

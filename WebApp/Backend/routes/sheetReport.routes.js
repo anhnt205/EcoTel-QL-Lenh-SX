@@ -22,4 +22,24 @@ const handle = (force) => async (req, res) => {
 router.get("/productivity", verifyToken, handle(false));
 router.post("/productivity/sync", verifyToken, handle(true));
 
+//   GET  /api/sheet-reports/productivity/thongke?months=2026-12,2026-11
+//        -> số THỰC HIỆN (Tkm than/đất, ca xe) theo (đơn vị × loại xe) của từng tháng, lấy từ phần mềm Thống kê.
+// Bản `main` chưa có phần mềm Thống kê và dịch vụ cấp token Thống kê (services/tkToken.js, chỉ có ở dev) nên route này chỉ kiểm tham số
+// và báo 503 "chưa cấu hình liên thông". Khi bản thật có Thống kê thì đưa tkToken.js + phân quyền sang rồi nối phần gọi API
+// (services/thongkeProductivity.js đã sẵn: fetchMonths).
+router.get("/productivity/thongke", verifyToken, async (req, res) => {
+  try {
+    const { parseMonthKeys } = require("../services/thongkeProductivity");
+    try {
+      parseMonthKeys(req.query.months);
+    } catch (e) {
+      return res.status(400).send({ status: "error", message: e.message });
+    }
+    res.status(503).send({ status: "error", message: "Chưa cấu hình liên thông Thống kê trên máy chủ này (bản thật chưa có phần mềm Thống kê)" });
+  } catch (err) {
+    req.logger?.error("❌ Lỗi khi lấy số liệu năng suất từ Thống kê", err);
+    res.status(err.status || 502).send({ status: "error", message: err.message });
+  }
+});
+
 module.exports = router;

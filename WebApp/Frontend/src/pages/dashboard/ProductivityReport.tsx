@@ -1,16 +1,19 @@
 // Báo cáo năng suất ca xe – sản lượng các PXVT: dữ liệu từ Google Sheet (tab TỔNG HỢP) qua backend
 // (/api/sheet-reports/productivity). Tự làm mới mỗi 3 phút; nút "Đồng bộ" tải lại ngay từ Google Sheet.
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Box, Button, CircularProgress, Link, Tab, Tabs, Typography } from '@mui/material';
-import { OpenInNew, Sync } from '@mui/icons-material';
+import { CompareArrows, CloudDownload, OpenInNew, Sync } from '@mui/icons-material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import api from '../../config/api.config';
-import { NO_BOARD_SHEET } from '../../config/features';
+import { NO_BOARD_SHEET, NO_TK_PRODUCTIVITY } from '../../config/features';
 import { MONO } from './overviewShared';
 import { useOverviewTheme } from './overviewTheme';
-import SheetTable from './SheetTable';
+import SheetTable, { type CellMarks } from './SheetTable';
 import ProductivitySummary from './ProductivitySummary';
+import { aggregateMonths, monthsAsc } from './productivityMath';
+import { fmtNum } from './productivityFormat';
+import { diffRows, overlayThongke, type DiffKey, type Diffs, type TkMonth } from './productivityThongke';
 
 export { pctColor } from './productivityFormat';
 export const REFRESH_MS = 3 * 60 * 1000;
@@ -99,6 +102,39 @@ export function useProductivityReport() {
     });
     return { query, sync };
 }
+
+interface ThongkeData {
+    fetchedAt: string;
+    months: TkMonth[];
+}
+
+/** Số THỰC HIỆN (ca xe, Tkm than/đất) của các tháng lấy từ phần mềm Thống kê; chỉ gọi khi `enabled` (người dùng bấm nút). */
+function useThongkeProductivity(monthKeys: string[], enabled: boolean) {
+    const key = monthKeys.join(',');
+    return useQuery<ThongkeData>({
+        queryKey: ['sheet-productivity-thongke', key],
+        queryFn: () => api.get('/sheet-reports/productivity/thongke', { params: { months: key } }).then((res) => res.data.data),
+        enabled: enabled && !NO_TK_PRODUCTIVITY && monthKeys.length > 0,
+        staleTime: 60 * 1000,
+        retry: 0,
+    });
+}
+
+const signed = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v));
+
+/** Chú thích các ô lệch: số của cả hai nguồn và độ lệch (Google Sheet − Thống kê). */
+const buildMarks = (diffs: Diffs): CellMarks => {
+    const out: CellMarks = {};
+    Object.entries(diffs).forEach(([i, cols]) => {
+        const m: Record<string, string> = {};
+        (Object.keys(cols) as DiffKey[]).forEach((k) => {
+            const c = cols[k]!;
+            m[k] = `Google Sheet: ${fmtNum(c.sheet)} · Thống kê: ${fmtNum(c.tk)} · lệch (Sheet − Thống kê): ${signed((c.sheet ?? 0) - (c.tk ?? 0))}`;
+        });
+        out[Number(i)] = m;
+    });
+    return out;
+};
 
 export const errorMessage = (err: any): string =>
     err?.response?.data?.message || err?.message || 'Không đọc được Google Sheet';
@@ -192,14 +228,34 @@ export function ProductivityDetail({
     fullScreen?: boolean;
 }) {
     const { p } = useOverviewTheme();
-    const months = data.months ?? [];
-    const hasSummary = months.length > 1;
+    const sheetMonths = data.months ?? [];
+    const hasSummary = sheetMonths.length > 1;
     const [tab, setTab] = useState<string>(SUMMARY);
+
+    // Số THỰC HIỆN từ phần mềm Thống kê: "Lấy từ Thống kê" đổi 4 cột thực hiện sang số Thống kê; "So sánh" tô các ô lệch
+    // với Google Sheet. Chỉ gọi Thống kê sau khi người dùng bấm một trong hai nút.
+    const [source, setSource] = useState<'sheet' | 'thongke'>('sheet');
+    const [compare, setCompare] = useState(false);
+    const tkQuery = useThongkeProductivity(sheetMonths.map((m) => m.key), source === 'thongke' || compare);
+    const overlay = useMemo(() => (tkQuery.data ? overlayThongke(sheetMonths, tkQuery.data.months) : null), [sheetMonths, tkQuery.data]);
+    const months = source === 'thongke' && overlay ? overlay.months : sheetMonths;
+
     // Tab đang chọn không còn (đổi dữ liệu) hoặc chưa có nhiều tháng -> về tab hợp lệ đầu tiên
     const valid = tab === SUMMARY ? hasSummary : months.some((m) => m.key === tab);
     const active = valid ? tab : hasSummary ? SUMMARY : months[0]?.key ?? SUMMARY;
     const month = months.find((m) => m.key === active);
     const rows = month ? month.rows : data.rows;
+
+    // Ô lệch giữa Google Sheet và Thống kê của bảng đang xem (tab tháng, hoặc bảng cộng dồn ở tab Tổng hợp)
+    const compared = useMemo(() => {
+        if (!compare || !overlay) return null;
+        if (active === SUMMARY && hasSummary) return diffRows(aggregateMonths(monthsAsc(sheetMonths)), aggregateMonths(monthsAsc(overlay.months)));
+        const s = sheetMonths.find((m) => m.key === active);
+        const t = overlay.months.find((m) => m.key === active);
+        return s && t ? diffRows(s.rows, t.rows) : null;
+    }, [compare, overlay, active, hasSummary, sheetMonths]);
+    const marks = useMemo(() => (compared ? buildMarks(compared.diffs) : undefined), [compared]);
+    const unmatched = (overlay?.unmatched ?? []).filter((u) => active === SUMMARY || u.month === active);
 
     const headerProps =
         active === SUMMARY && hasSummary
@@ -212,11 +268,38 @@ export function ProductivityDetail({
 
             <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5, mb: 0.5 }}>
                 <Typography sx={{ flex: 1, minWidth: 260, fontFamily: MONO, fontSize: 11, color: p.muted }}>
-                    Cập nhật lúc {dayjs(data.fetchedAt).format('HH:mm:ss DD/MM/YYYY')} · tự làm mới mỗi {Math.round(REFRESH_MS / 60000)} phút · nguồn: Google Sheet
+                    Cập nhật lúc {dayjs(data.fetchedAt).format('HH:mm:ss DD/MM/YYYY')} · tự làm mới mỗi {Math.round(REFRESH_MS / 60000)} phút · nguồn: {source === 'thongke' && overlay ? 'Thống kê (ca xe, Tkm thực hiện) + Google Sheet (các cột còn lại)' : 'Google Sheet'}
                 </Typography>
                 <Link href={data.sheetUrl} target="_blank" rel="noopener noreferrer" underline="hover" sx={{ fontFamily: MONO, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 0.5, color: p.accent }}>
                     Mở Google Sheet <OpenInNew sx={{ fontSize: 14 }} />
                 </Link>
+                {!NO_TK_PRODUCTIVITY && sheetMonths.length > 0 && (
+                    <>
+                        <Button
+                            size="small"
+                            variant={source === 'thongke' ? 'contained' : 'outlined'}
+                            onClick={() => setSource((s) => (s === 'thongke' ? 'sheet' : 'thongke'))}
+                            disabled={source !== 'thongke' && tkQuery.isFetching}
+                            startIcon={source !== 'thongke' && tkQuery.isFetching ? <CircularProgress size={14} color="inherit" /> : <CloudDownload />}
+                            title="Hiện số Ca xe TH, Tkm than/đất TH lấy từ phần mềm Thống kê (các cột khác giữ theo Google Sheet)"
+                            sx={{ textTransform: 'none', fontWeight: 700 }}
+                        >
+                            {source === 'thongke' ? 'Xem Google Sheet' : 'Lấy từ Thống kê'}
+                        </Button>
+                        <Button
+                            size="small"
+                            variant={compare ? 'contained' : 'outlined'}
+                            color="warning"
+                            onClick={() => setCompare((c) => !c)}
+                            disabled={!compare && tkQuery.isFetching}
+                            startIcon={!compare && tkQuery.isFetching ? <CircularProgress size={14} color="inherit" /> : <CompareArrows />}
+                            title="Tô nổi các ô Google Sheet lệch với số Thống kê"
+                            sx={{ textTransform: 'none', fontWeight: 700 }}
+                        >
+                            {compare ? 'Tắt so sánh' : 'So sánh'}
+                        </Button>
+                    </>
+                )}
                 <Button
                     size="small"
                     variant="contained"
@@ -232,6 +315,35 @@ export function ProductivityDetail({
             {data.stale && (
                 <Alert severity="warning" sx={{ mb: 1, py: 0 }}>
                     Chưa tải được dữ liệu mới ({data.error}); đang hiển thị số liệu lần cập nhật trước.
+                </Alert>
+            )}
+            {(source === 'thongke' || compare) && tkQuery.isError && (
+                <Alert severity="error" sx={{ mb: 1, py: 0 }}>
+                    Không lấy được số liệu từ Thống kê: {errorMessage(tkQuery.error)}
+                </Alert>
+            )}
+            {(source === 'thongke' || compare) && tkQuery.isFetching && !tkQuery.data && (
+                <Alert severity="info" icon={<CircularProgress size={16} />} sx={{ mb: 1, py: 0 }}>
+                    Đang lấy số liệu từ Thống kê…
+                </Alert>
+            )}
+            {source === 'thongke' && overlay && (
+                <Alert severity="info" sx={{ mb: 1, py: 0 }}>
+                    Đang hiện số của <b>Thống kê</b> ở 4 cột thực hiện: Ca xe TH, Tkm than, Tkm đất, Tổng Tkm (% TH/KH tính lại). Các cột khác (kế hoạch, năng suất, cung độ, nhiên liệu) Thống kê không có nên vẫn theo Google Sheet. Dòng không có số bên Thống kê để trống.
+                </Alert>
+            )}
+            {compare && compared && (
+                <Alert severity={compared.stats.cells > 0 ? 'warning' : 'success'} sx={{ mb: 1, py: 0 }}>
+                    {compared.stats.cells > 0
+                        ? `Lệch ${compared.stats.cells} ô ở ${compared.stats.rows} dòng (tô vàng, viền cam) — rê chuột vào ô để xem số của Google Sheet và Thống kê.`
+                        : 'Google Sheet khớp số liệu Thống kê ở mọi ô (Ca xe TH, Tkm than, Tkm đất, Tổng Tkm).'}
+                </Alert>
+            )}
+            {(source === 'thongke' || compare) && unmatched.length > 0 && (
+                <Alert severity="warning" sx={{ mb: 1, py: 0 }} title={unmatched.map((u) => `${u.month} · ${u.dept} · ${u.vehicle} ${u.rank}: ${fmtNum(u.tkm)} Tkm, ${fmtNum(u.shiftVehicles)} ca`).join('\n')}>
+                    {unmatched.length} dòng của Thống kê chưa ghép được vào dòng nào của sheet (vẫn tính trong dòng phân xưởng/Tổng):{' '}
+                    {unmatched.slice(0, 4).map((u) => `${u.dept} ${u.vehicle}${u.rank ? ' ' + u.rank : ''}`).join('; ')}
+                    {unmatched.length > 4 ? '…' : ''}
                 </Alert>
             )}
             {(data.monthErrors ?? []).length > 0 && (
@@ -256,7 +368,7 @@ export function ProductivityDetail({
                 </Tabs>
             )}
 
-            {active === SUMMARY && hasSummary ? <ProductivitySummary months={months} /> : <SheetTable rows={rows} accent={p.accent} fill={fullScreen} maxHeight="calc(92vh - 400px)" />}
+            {active === SUMMARY && hasSummary ? <ProductivitySummary months={months} marks={marks} /> : <SheetTable rows={rows} accent={p.accent} fill={fullScreen} maxHeight="calc(92vh - 400px)" marks={marks} />}
         </Box>
     );
 }

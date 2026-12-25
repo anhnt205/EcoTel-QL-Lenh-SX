@@ -84,8 +84,14 @@ const th = (top: number, extra: object = {}) =>
         whiteSpace: 'normal', height: H, ...extra,
     }) as const;
 
-/** `fill`: bảng chiếm hết chiều cao còn lại của khung cha (cha là flex cột) thay vì giới hạn theo `maxHeight`. */
-export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', accent = '#ea6a0a', fill = false }: { rows: RowFull[]; maxHeight?: string; accent?: string; fill?: boolean }) {
+/** Ô cần tô nổi (so sánh với nguồn khác): chỉ số dòng -> khoá cột -> chú thích hiện khi rê chuột. */
+export type CellMarks = Record<number, Partial<Record<string, string>>>;
+const MARK_BG = '#ffd54f';
+const MARK_OUTLINE = '#e65100';
+
+/** `fill`: bảng chiếm hết chiều cao còn lại của khung cha (cha là flex cột) thay vì giới hạn theo `maxHeight`.
+ *  `marks`: các ô lệch cần tô nổi (nền vàng đậm + viền cam) kèm chú thích. */
+export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', accent = '#ea6a0a', fill = false, marks }: { rows: RowFull[]; maxHeight?: string; accent?: string; fill?: boolean; marks?: CellMarks }) {
     const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
     const [copied, setCopied] = useState('');
     const wrapRef = useRef<HTMLDivElement>(null);
@@ -218,15 +224,18 @@ export default function SheetTable({ rows, maxHeight = 'calc(92vh - 360px)', acc
                                         const c = FIXED + li;
                                         const isText = leaf.key === 'note' || leaf.key === 'survey';
                                         const text = textOf(r, c);
+                                        const mark = marks?.[ri]?.[leaf.key];
                                         return (
                                             <Box
                                                 component="td"
                                                 key={leaf.key}
                                                 {...props(c)}
+                                                title={mark}
                                                 sx={base(c, {
                                                     textAlign: isText ? 'left' : 'right',
                                                     ...(leaf.plan && r.level === 'item' ? { bgcolor: BLUE } : {}),
                                                     ...(isText ? { fontWeight: 400, minWidth: leaf.min } : {}),
+                                                    ...(mark ? { bgcolor: MARK_BG, boxShadow: `inset 0 0 0 2px ${MARK_OUTLINE}`, fontWeight: 800 } : {}),
                                                 })}
                                             >
                                                 {text}

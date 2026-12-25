@@ -5,7 +5,7 @@ import { Box, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import { MONO } from './overviewShared';
 import { useOverviewTheme } from './overviewTheme';
 import { fmtNum, pctColor } from './productivityFormat';
-import SheetTable from './SheetTable';
+import SheetTable, { type CellMarks } from './SheetTable';
 import {
     aggregateMonths,
     Base,
@@ -163,7 +163,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
     );
 }
 
-export default function ProductivitySummary({ months }: { months: MonthReport[] }) {
+export default function ProductivitySummary({ months, marks }: { months: MonthReport[]; marks?: CellMarks }) {
     const { p } = useOverviewTheme();
     const [metricKey, setMetricKey] = useState<MetricKey>('actTotal');
     const asc = monthsAsc(months);
@@ -226,7 +226,7 @@ export default function ProductivitySummary({ months }: { months: MonthReport[] 
                 title="1. Bảng tổng hợp cộng dồn các tháng — cùng định dạng sheet"
                 note="Mỗi dòng cộng dồn các tháng có dòng đó (gồm tháng đang chạy, lũy kế). Cộng ca xe, Tkm, lít rồi tính lại tỉ lệ; năng suất ca = bình quân gia quyền theo ca xe TH; cung độ = bình quân gia quyền theo Tkm; biên chế, phân loại lấy của tháng mới nhất."
             >
-                <SheetTable rows={cumRows} accent={p.accent} maxHeight="calc(80vh - 120px)" />
+                <SheetTable rows={cumRows} accent={p.accent} maxHeight="calc(80vh - 120px)" marks={marks} />
             </Section>
             <Section
                 title="2. Toàn công ty theo tháng"
