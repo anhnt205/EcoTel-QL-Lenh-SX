@@ -64,14 +64,14 @@ export default function ThongKeKetNoiSettings() {
           {d && <Chip size="small" color={dayDu ? "success" : "warning"} label={dayDu ? "Đã có đủ thông tin kết nối" : "Chưa đủ thông tin kết nối"} />}
         </Box>
         <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
-          Vào phần mềm Thống kê tạo token liên thông cho Điều phối, rồi dán vào ô bên dưới. Token được mã hoá khi lưu và không hiển thị lại.
+          Vào phần mềm Thống kê (Danh mục > Liên thông Điều phối, tài khoản quản trị) bấm Sinh token, chép token (dạng tkx_…) và địa chỉ API mà trang đó hiện, rồi dán vào hai ô bên dưới. Token chỉ được đọc 2 API số liệu, được mã hoá khi lưu và không hiển thị lại.
           {d?.theoNguoiXem && !d.coToken ? " Máy chủ này chạy cùng Thống kê nên chưa dán token vẫn dùng được (Thống kê kiểm quyền theo từng người xem)." : ""}
         </Typography>
         <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "flex-start" }}>
           <TextField
             size="small"
-            label="Địa chỉ Thống kê"
-            placeholder="http://14.225.71.145:6883"
+            label="Địa chỉ API Thống kê"
+            placeholder="http://14.225.71.145:6883/tk-api/api"
             value={url}
             onChange={(e) => setBaseUrl(e.target.value)}
             sx={{ minWidth: 280, flex: "2 1 280px" }}

@@ -82,3 +82,19 @@ describe('aggregateByVehicle / fetchVehicleOutput', () => {
         await expect(fetchVehicleOutput({ baseUrl: 'http://tk', token: 'T', date: 'hôm nay' })).rejects.toMatchObject({ status: 400 });
     });
 });
+
+describe('apiRoot', () => {
+    const { apiRoot } = require('../services/thongkeProductivity');
+    test('gốc máy chủ thì thêm /api; gốc API đã có /api (địa chỉ trang sinh token của Thống kê) thì giữ nguyên; bỏ / cuối', () => {
+        expect(apiRoot('http://tk:8088')).toBe('http://tk:8088/api');
+        expect(apiRoot('http://tk:8088/')).toBe('http://tk:8088/api');
+        expect(apiRoot('http://14.225.71.145:6883/tk-api/api')).toBe('http://14.225.71.145:6883/tk-api/api');
+        expect(apiRoot('http://14.225.71.145:6883/tk-api/api/')).toBe('http://14.225.71.145:6883/tk-api/api');
+    });
+    test('fetchVehicleOutput gọi đúng đường dẫn với gốc API có /api', async () => {
+        const { fetchVehicleOutput } = require('../services/thongkeProductivity');
+        const calls = [];
+        await fetchVehicleOutput({ baseUrl: 'http://h:6883/tk-api/api', token: 'tkx_x', date: '2026-12-25', http: { get: async (u) => (calls.push(u), { data: { data: { rows: [] } } }) } });
+        expect(calls[0]).toBe('http://h:6883/tk-api/api/transport-reports/quick-production');
+    });
+});

@@ -15,6 +15,7 @@
 
 const crypto = require("crypto");
 const axios = require("axios");
+const { apiRoot } = require("./thongkeProductivity");
 
 const KEY = "thongKeConnection";
 
@@ -163,7 +164,7 @@ async function thu({ http = axios } = {}) {
   if (!c.token) throw loi(400, "Chưa có token — dán token do Thống kê sinh rồi lưu trước");
   const now = new Date();
   try {
-    const res = await http.get(`${c.baseUrl}/api/production/fuel-settlement`, {
+    const res = await http.get(`${apiRoot(c.baseUrl)}/production/fuel-settlement`, {
       params: { year: now.getFullYear(), month: now.getMonth() + 1 },
       headers: { Authorization: `Bearer ${c.token}` },
       timeout: 20000,

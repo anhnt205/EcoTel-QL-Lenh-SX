@@ -14,6 +14,15 @@ const MAX_MONTHS = 12;
 const TIMEOUT_MS = 30000;
 const CONCURRENCY = 3;
 
+/**
+ * Gốc API của Thống kê. Chấp nhận cả hai cách nhập: gốc máy chủ (http://tk:8088 → thêm /api) và gốc API đã có /api ở cuối
+ * (http://host:6883/tk-api/api — địa chỉ trang sinh token của Thống kê ghi).
+ */
+function apiRoot(baseUrl) {
+  const b = String(baseUrl || "").trim().replace(/\/+$/, "");
+  return /\/api$/i.test(b) ? b : `${b}/api`;
+}
+
 /** "2026-12,2026-11" -> [{ key, year, month }] (bỏ trùng, tối đa MAX_MONTHS). Ném Error nếu sai định dạng. */
 function parseMonthKeys(raw) {
   const parts = String(raw || "")
@@ -55,7 +64,7 @@ function normalizeReport(data) {
 /** Lấy báo cáo của từng tháng, tối đa CONCURRENCY yêu cầu song song. Trả [{ key, rows }] đúng thứ tự `months`. */
 async function fetchMonths({ baseUrl, token, months, http = axios }) {
   if (!baseUrl) throw Object.assign(new Error("Chưa cấu hình liên thông Thống kê (TK_API_BASE_URL)"), { status: 503 });
-  const url = `${String(baseUrl).replace(/\/+$/, "")}/api/production/fuel-settlement`;
+  const url = `${apiRoot(baseUrl)}/production/fuel-settlement`;
   const out = new Array(months.length);
   let next = 0;
   const worker = async () => {
@@ -106,7 +115,7 @@ function aggregateByVehicle(rows) {
 async function fetchVehicleOutput({ baseUrl, token, date, http = axios }) {
   if (!baseUrl) throw Object.assign(new Error("Chưa cấu hình liên thông Thống kê (TK_API_BASE_URL)"), { status: 503 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw Object.assign(new Error("Ngày không hợp lệ"), { status: 400 });
-  const url = `${String(baseUrl).replace(/\/+$/, "")}/api/transport-reports/quick-production`;
+  const url = `${apiRoot(baseUrl)}/transport-reports/quick-production`;
   try {
     const res = await http.get(url, { params: { fromDate: date, toDate: date }, headers: { Authorization: `Bearer ${token}` }, timeout: TIMEOUT_MS });
     return aggregateByVehicle((res.data?.data ?? res.data)?.rows);
@@ -118,4 +127,4 @@ async function fetchVehicleOutput({ baseUrl, token, date, http = axios }) {
   }
 }
 
-module.exports = { parseMonthKeys, normalizeReport, fetchMonths, aggregateByVehicle, fetchVehicleOutput, MAX_MONTHS };
+module.exports = { parseMonthKeys, normalizeReport, fetchMonths, aggregateByVehicle, fetchVehicleOutput, apiRoot, MAX_MONTHS };
