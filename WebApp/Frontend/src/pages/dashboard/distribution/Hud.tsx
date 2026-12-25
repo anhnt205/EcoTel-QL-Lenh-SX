@@ -1,7 +1,7 @@
 // MODULE 4/5 — CÁC BẢNG HUD cạnh bản đồ: tổng quan, sản lượng, đồng hồ + nút sáng/tối, thang màu. Chỉ hiển thị, không biết gì về khu/ảnh.
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { DarkMode as DarkModeIcon, LightMode as LightModeIcon } from '@mui/icons-material';
+import { DarkMode as DarkModeIcon, LightMode as LightModeIcon, Map as MapIcon, ViewInAr as ViewInArIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import dayjs, { Dayjs } from 'dayjs';
 import { fmt, MONO, ProductionMetric } from '../overviewShared';
@@ -164,19 +164,32 @@ export function ProductionPanel({ metrics, today }: { metrics: ProductionMetric[
     );
 }
 
-export function ClockPanel() {
+/** Hai màn của khung bản đồ: phân bố thiết bị theo khu (map) và Digital Twin (twin). */
+export type MapView = 'map' | 'twin';
+
+/** onView: có thì hiện nút chuyển màn (ngay cạnh nút sáng/tối); không có (máy chủ cũ chưa có màn Digital Twin) thì ẩn nút. */
+export function ClockPanel({ view = 'map', onView }: { view?: MapView; onView?: (v: MapView) => void } = {}) {
     const { p, toggle } = useOverviewTheme();
     const label = p.mode === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
+    const viewLabel = view === 'map' ? 'Xem màn Digital Twin' : 'Xem màn phân bố thiết bị';
+    const buttonSx = { color: p.accent, border: `1px solid ${p.accentLine}`, '&:hover': { bgcolor: p.track } };
     return (
         <Box sx={{ ...hudPanelSx(p), p: '8px 10px 8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.25 }}>
             <HudClock />
+            {onView && (
+                <Tooltip title={viewLabel}>
+                    <IconButton size="small" onClick={() => onView(view === 'map' ? 'twin' : 'map')} aria-label={viewLabel} aria-pressed={view === 'twin'} sx={buttonSx}>
+                        {view === 'map' ? <ViewInArIcon fontSize="small" /> : <MapIcon fontSize="small" />}
+                    </IconButton>
+                </Tooltip>
+            )}
             <Tooltip title={label}>
                 <IconButton
                     size="small"
                     onClick={toggle}
                     aria-label={label}
                     aria-pressed={p.mode === 'dark'}
-                    sx={{ color: p.accent, border: `1px solid ${p.accentLine}`, '&:hover': { bgcolor: p.track } }}
+                    sx={buttonSx}
                 >
                     {p.mode === 'dark' ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
                 </IconButton>
