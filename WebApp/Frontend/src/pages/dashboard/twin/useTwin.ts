@@ -1,11 +1,34 @@
 // Dữ liệu + trạng thái chọn của màn Digital Twin: tải thiết bị của ngày sản xuất, lọc theo nhóm / trạng thái / ô tìm kiếm, nhớ thiết bị đang chọn.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../../config/api.config';
 import { StatusDeviceEnum } from '../../../enums';
 import { useProductionDay } from '../productionDay';
 import type { TwinGroup } from './twinLayout';
+import { planTwin, SimSnapshot, snapshotAt, snapshotSig, TwinPlan } from './twinPlan';
+import { simTime } from './twinSim';
 import { TkVehicleData, TwinData, TwinDevice, twinSearchText } from './twinTypes';
+
+/** Trạng thái mô phỏng (ai đang xúc / chờ / đã rời) cập nhật theo giây; chỉ vẽ lại khi có xe đổi giai đoạn. */
+export function useSimSnapshot(plan: TwinPlan): SimSnapshot {
+    const [snap, setSnap] = useState(() => snapshotAt(plan, simTime()));
+    const sig = useRef('');
+    useEffect(() => {
+        const tick = () => {
+            const s = snapshotAt(plan, simTime());
+            const k = snapshotSig(s);
+            if (k !== sig.current) {
+                sig.current = k;
+                setSnap(s);
+            }
+        };
+        sig.current = '';
+        tick();
+        const id = setInterval(tick, 700);
+        return () => clearInterval(id);
+    }, [plan]);
+    return snap;
+}
 
 const REFRESH_MS = 2 * 60 * 1000;
 
@@ -67,6 +90,9 @@ export function useTwinState(enabled: boolean) {
     /** Chấm trên bản đồ: MỌI nhóm (để thấy máy xúc cùng xe của nó), chỉ lọc theo trạng thái. */
     const onMap = useMemo(() => all.filter((d) => statuses.includes(d.deviceStatus)), [all, statuses]);
 
+    /** Bố trí + chu kỳ chuyển động của các thiết bị đang hiện (xem twinPlan / twinSim). */
+    const plan = useMemo(() => planTwin(all, onMap), [all, onMap]);
+
     /** Máy xúc → các xe tải được máy đó phục vụ trong ngày (theo lệnh điều hành). */
     const trucksByExcavator = useMemo(() => {
         const m: Record<string, TwinDevice[]> = {};
@@ -114,6 +140,7 @@ export function useTwinState(enabled: boolean) {
         setQuery,
         visible,
         onMap,
+        plan,
         trucksByExcavator,
         tk: tkQuery.data && tkQuery.data.configured !== false ? tkQuery.data : undefined,
         tkError: tkQuery.isError ? String((tkQuery.error as any)?.response?.data?.message || (tkQuery.error as Error)?.message || 'lỗi không rõ') : null,

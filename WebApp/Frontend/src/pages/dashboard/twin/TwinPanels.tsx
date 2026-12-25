@@ -13,8 +13,8 @@ import { hudPanelSx, useOverviewTheme } from '../overviewTheme';
 import { fmt, IMG } from '../boardTypes';
 import { TwinGroup } from './twinLayout';
 import { deviceTitle, ORDER_STATUS_LABEL, TkVehicleOutput, tkOutputOf, TWIN_GROUPS, TwinDevice } from './twinTypes';
-import { twinColor } from './TwinMap';
-import type { TwinState } from './useTwin';
+import { PHASE_COLOR, PHASE_LABEL, twinColor } from './TwinMap';
+import { useSimSnapshot, type TwinState } from './useTwin';
 
 const GROUP_ICON: Record<TwinGroup, React.ElementType> = {
     truck: LocalShippingOutlined,
@@ -160,6 +160,34 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
     const servingExcavator = d?.excavatorId ? twin.all.find((x) => x.id === d.excavatorId) : undefined;
     const servedTrucks = d && d.group === 'excavator' ? twin.trucksByExcavator[d.id] ?? [] : [];
     const out = d ? outputOf(twin, d) : { text: '—', source: 'dp' as const };
+    // Trạng thái mô phỏng ngay lúc này (khớp với hình trên bản đồ): xe đang được xúc / chờ / chạy; máy xúc đang xúc xe nào
+    const snap = useSimSnapshot(twin.plan);
+    const item = d ? twin.plan.items.find((i) => i.d.id === d.id) : undefined;
+    const nameOf = (id: string) => {
+        const x = twin.all.find((v) => v.id === id);
+        return x ? deviceTitle(x) : id;
+    };
+    const names = (ids: string[], max = 6) => (ids.length === 0 ? '—' : ids.slice(0, max).map(nameOf).join(', ') + (ids.length > max ? ` +${ids.length - max}` : ''));
+    const queue = d && d.group === 'excavator' ? snap.byExcavator[d.id] : undefined;
+    const nowText: { label: string; color: string } | null = !d
+        ? null
+        : d.group === 'truck'
+          ? item?.kind === 'cycle'
+              ? { label: PHASE_LABEL[snap.phase[d.id] ?? 'hauling'], color: PHASE_COLOR[snap.phase[d.id] ?? 'hauling'] }
+              : item?.kind === 'run'
+                ? { label: PHASE_LABEL.running, color: PHASE_COLOR.running }
+                : { label: d.deviceStatus === 'maintenance' ? 'Bảo dưỡng (ở kho)' : 'Dừng (ở kho)', color: twinColor(d.deviceStatus) }
+          : d.group === 'excavator' && item?.kind === 'work'
+            ? queue
+                ? queue.loading
+                    ? { label: 'Đang xúc', color: PHASE_COLOR.loading }
+                    : { label: 'Chờ xe vào xúc', color: PHASE_COLOR.waiting }
+                : { label: 'Hoạt động (chưa gán xe)', color: PHASE_COLOR.waiting }
+            : d.group === 'drill' && item?.kind === 'work'
+              ? { label: 'Đang khoan', color: '#3b82f6' }
+              : item?.kind === 'work'
+                ? { label: 'Đang làm việc', color: PHASE_COLOR.loading }
+                : { label: d.deviceStatus === 'maintenance' ? 'Bảo dưỡng (ở kho)' : 'Dừng (ở kho)', color: twinColor(d.deviceStatus) };
     return (
         <Box sx={{ ...hudPanelSx(p), p: '10px 14px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
@@ -189,10 +217,23 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                         {statusLabel(d.deviceStatus)}
                     </Row>
                     <Row label="Lệnh hôm nay">{d.orderStatus ? ORDER_STATUS_LABEL[d.orderStatus] ?? d.orderStatus : 'Chưa có lệnh'}</Row>
+                    {nowText && (
+                        <Row label="Hiện đang">
+                            <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: nowText.color, marginRight: 6 }} />
+                            {nowText.label}
+                        </Row>
+                    )}
                     {d.group === 'truck' && (
                         <Row label="Máy xúc phục vụ">{servingExcavator ? deviceTitle(servingExcavator) : '—'}</Row>
                     )}
-                    {d.group === 'excavator' && (
+                    {d.group === 'excavator' && queue && (
+                        <>
+                            <Row label="Đang nhận tải">{queue.loading ? nameOf(queue.loading) : '—'}</Row>
+                            <Row label="Xe chờ">{names(queue.waiting)}</Row>
+                            <Row label="Xe đã rời điểm xúc">{names(queue.left)}</Row>
+                        </>
+                    )}
+                    {d.group === 'excavator' && !queue && (
                         <Row label="Xe đang xúc">
                             {servedTrucks.length === 0 ? (
                                 '—'
@@ -217,7 +258,7 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                             ? 'Sản lượng xe lấy từ phần mềm Thống kê (tất cả chuyến trong ngày sản xuất). '
                             : 'Sản lượng tính theo báo chuyến / báo cáo của Điều phối trong ngày sản xuất. '}
                         {twin.tkError && d.group === 'truck' ? `Chưa lấy được số Thống kê (${twin.tkError}). ` : ''}
-                        Nhiên liệu chỉ hiện khi ca đã nhập tồn cuối. Vị trí và chuyển động trên bản đồ chỉ mang tính tượng trưng.
+                        Nhiên liệu chỉ hiện khi ca đã nhập tồn cuối. Danh sách xe của máy xúc lấy theo lệnh điều hành; xe nào đang xúc / chờ / đã rời tại từng thời điểm là mô phỏng, chưa có GPS.
                     </Typography>
                 </>
             )}
