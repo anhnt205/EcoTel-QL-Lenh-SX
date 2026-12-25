@@ -126,7 +126,8 @@ public class FuelCalculator {
                 vehicleModel(vehicle), vehicleTypeCode(vehicle), trim(vehicle.getCode()),
                 trip.getCargoType() != null ? trim(trip.getCargoType().getName()) : "",
                 areaGroup, routeDistance, month,
-                isRoda(trip), Boolean.TRUE.equals(trip.getRainyDay()), Boolean.TRUE.equals(trip.getSupplementaryVehicle()));
+                isRoda(trip), Boolean.TRUE.equals(trip.getRainyDay()), Boolean.TRUE.equals(trip.getSupplementaryVehicle()),
+                base.getAcceptanceProduct());
 
         BigDecimal ba = az.multiply(factors.seasonFactor(month));
         BigDecimal bc = ba.multiply(factors.rankFactor(
@@ -134,9 +135,8 @@ public class FuelCalculator {
         // Cải tạo ben: chỉ xe được đánh dấu Cải tạo toa mới nhân hệ số của danh mục
         BigDecimal bd = bc.multiply("CaiToa".equalsIgnoreCase(trim(vehicle.getCarRenovation()))
                 ? factors.renovationFactor(month) : BigDecimal.ONE);
-        // HS Than (CN-NK) chỉ xét khi SPNT/CN = Than_CN, còn lại bằng 1
-        BigDecimal be = "Than_CN".equals(ProductionKeys.canonicalProduct(base.getAcceptanceProduct()))
-                ? factors.coalFactor(ctx) : BigDecimal.ONE;
+        // HS Than (CN-NK): điều kiện đầu tiên là SPNT/CN (cột của danh mục) — chuyến khác SPNT/CN đã khai thì không dòng nào thoả = 1
+        BigDecimal be = factors.coalFactor(ctx);
         BigDecimal bf = bd.multiply(be);
 
         out.normSeasonal(scale(ba)).normVehicleClass(scale(bc))

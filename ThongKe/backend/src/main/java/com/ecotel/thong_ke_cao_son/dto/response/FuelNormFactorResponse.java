@@ -19,6 +19,8 @@ public class FuelNormFactorResponse {
     String bsnlType;
     /** Dạng điều kiện HS Than, chỉ có ở nhóm HS Than (CN-NK). */
     String coalCondition;
+    Long acceptanceProductId;
+    String acceptanceProductName;
     Long vehicleRankId;
     String vehicleRankName;
     String vehicleType;

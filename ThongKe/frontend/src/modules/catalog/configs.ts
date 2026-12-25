@@ -526,6 +526,16 @@ const coalVehicleField = (placeholder: string): CatalogField => ({
   width: "min-w-[240px]",
 });
 
+/** SPNT/CN — điều kiện ĐẦU TIÊN của HS Than: chọn trước, rồi mới đến các điều kiện bên dưới (2026-12-25). */
+const coalProductField: CatalogField = {
+  key: "acceptanceProductId",
+  label: "SPNT/CN",
+  required: true,
+  type: "select",
+  optionsPath: "/acceptance-products",
+  width: "min-w-[130px]",
+};
+
 export function fuelCoalFactorConfigFor(condition: CoalConditionLabel): CatalogConfig {
   const fields: CatalogField[] =
     condition === "Chủng loại xe"
@@ -553,13 +563,14 @@ export function fuelCoalFactorConfigFor(condition: CoalConditionLabel): CatalogC
     title: `Hệ số Than (CN-NK) — ${condition}`,
     nounPhrase: `hệ số Than (CN-NK) theo ${condition.toLowerCase()}`,
     breadcrumb: ["Danh mục", "Thống kê sản lượng"],
-    searchPlaceholder: "Tìm kiếm theo thời gian, chủng loại xe, ghi chú",
-    description: `Dạng điều kiện ${order}/3. Chỉ áp cho chuyến có SPNT/CN = Than_CN; các dạng xét theo thứ tự 1 → 2 → 3, thoả dạng nào thì không xét tiếp; không dạng nào thoả = 1. Chủng loại xe / hàng ghi nhiều giá trị cách nhau bằng dấu phẩy, dấu * ở cuối = bắt đầu bằng (vd HD465* = 5 ký tự đầu là HD465).`,
+    searchPlaceholder: "Tìm kiếm theo thời gian, SPNT/CN, chủng loại xe, ghi chú",
+    description: `Dạng điều kiện ${order}/3. Chọn SPNT/CN trước (vd Than_CN), rồi các điều kiện bên dưới; chuyến có SPNT/CN khác thì dòng không áp (hệ số = 1). Các dạng xét theo thứ tự 1 → 2 → 3, thoả dạng nào thì không xét tiếp; không dạng nào thoả = 1. Chủng loại xe / hàng ghi nhiều giá trị cách nhau bằng dấu phẩy, dấu * ở cuối = bắt đầu bằng (vd HD465* = 5 ký tự đầu là HD465).`,
     uniqueCodeKey: null,
     labelKey: "period",
     fixedValues: { coalCondition: condition },
     fields: [
       periodField,
+      coalProductField,
       ...fields,
       { key: "factor", label: "Hệ số", required: true, type: "number", width: "min-w-[110px]" },
       { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },

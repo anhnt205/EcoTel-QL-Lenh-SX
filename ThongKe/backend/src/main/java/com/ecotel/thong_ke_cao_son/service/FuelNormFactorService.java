@@ -11,6 +11,7 @@ import com.ecotel.thong_ke_cao_son.exception.BadRequestException;
 import com.ecotel.thong_ke_cao_son.exception.ResourceNotFoundException;
 import com.ecotel.thong_ke_cao_son.model.FuelNormFactor;
 import com.ecotel.thong_ke_cao_son.model.VehicleRank;
+import com.ecotel.thong_ke_cao_son.repository.AcceptanceProductRepository;
 import com.ecotel.thong_ke_cao_son.repository.FuelNormFactorRepository;
 import com.ecotel.thong_ke_cao_son.repository.VehicleRankRepository;
 import com.ecotel.thong_ke_cao_son.service.production.FuelNormFactorSet;
@@ -40,6 +41,8 @@ public class FuelNormFactorService {
     private final VehicleRankRepository vehicleRankRepository;
     /** Hạng xe theo ngày — nạp kèm bộ hệ số cho engine nhiên liệu (2026-12-24). */
     private final VehicleRankPeriodService vehicleRankPeriodService;
+    /** SPNT/CN của dòng HS Than (2026-12-25). */
+    private final AcceptanceProductRepository acceptanceProductRepository;
 
     /** Nạp TOÀN BỘ hệ số một lần cho cả kỳ tính (bảng nhỏ) — engine gọi hàm này một lần rồi tra trong bộ nhớ. */
     @Transactional(readOnly = true)
@@ -52,7 +55,8 @@ public class FuelNormFactorService {
         return new FuelNormFactorSet.Rule(e.getId(), e.getKind(), e.getBsnlType(), e.getEffectiveFrom(), e.getEffectiveTo(),
                 e.getVehicleRank() != null ? e.getVehicleRank().getId() : null,
                 e.getVehicleType(), e.getVehicleCode(), e.getCargo(), e.getAreaGroup(), e.getMaxDistanceKm(),
-                e.getPriority() == null ? 0 : e.getPriority(), e.getRoundDigits(), e.getFactor());
+                e.getPriority() == null ? 0 : e.getPriority(), e.getRoundDigits(), e.getFactor(),
+                e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getCode() : null);
     }
 
     // ── CRUD theo nhóm ──────────────────────────────────────────────────────
@@ -157,6 +161,9 @@ public class FuelNormFactorService {
                 throw new BadRequestException("Dạng điều kiện HS Than không hợp lệ: \"" + r.getCoalCondition()
                         + "\" (Chủng loại xe, Khu vực + Hàng + Xe, Cung độ + Xe)");
             }
+            if (r.getAcceptanceProductId() == null) {
+                throw new BadRequestException("SPNT/CN là bắt buộc");
+            }
             if (blankToNull(r.getVehicleType()) == null) {
                 throw new BadRequestException("Chủng loại xe là bắt buộc");
             }
@@ -182,6 +189,10 @@ public class FuelNormFactorService {
         e.setFactor(r.getFactor());
         e.setNote(r.getNote());
         e.setVehicleRank(rank);
+        e.setAcceptanceProduct(kind == FuelNormFactorKind.COAL_CN_NK
+                ? acceptanceProductRepository.findById(r.getAcceptanceProductId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy SPNT/CN với id: " + r.getAcceptanceProductId()))
+                : null);
         e.setBsnlType(bsnlType);
         // BSNL: mỗi loại chỉ có các trường phù hợp (xem FuelBsnlType.uses…); trường không thuộc loại đó bị xoá trắng
         boolean bsnl = kind == FuelNormFactorKind.BSNL;
@@ -232,7 +243,7 @@ public class FuelNormFactorService {
 
     private static String searchText(FuelNormFactorResponse r) {
         return String.join(" ",
-                r.getPeriod(), nz(r.getBsnlType()), nz(r.getVehicleRankName()), nz(r.getVehicleType()),
+                r.getPeriod(), nz(r.getBsnlType()), nz(r.getAcceptanceProductName()), nz(r.getVehicleRankName()), nz(r.getVehicleType()),
                 nz(r.getVehicleCode()), nz(r.getCargo()), nz(r.getAreaGroup()), nz(r.getNote()))
                 .toLowerCase(Locale.ROOT);
     }
@@ -248,6 +259,8 @@ public class FuelNormFactorService {
                         + CoalCoefficientService.format(YearMonth.from(e.getEffectiveTo())))
                 .bsnlType(e.getBsnlType() != null ? e.getBsnlType().getLabel() : null)
                 .coalCondition(e.getCoalCondition() != null ? e.getCoalCondition().getLabel() : null)
+                .acceptanceProductId(e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getId() : null)
+                .acceptanceProductName(e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getName() : null)
                 .vehicleRankId(e.getVehicleRank() != null ? e.getVehicleRank().getId() : null)
                 .vehicleRankName(e.getVehicleRank() != null ? e.getVehicleRank().getCode() : null)
                 .vehicleType(e.getVehicleType())

@@ -26,12 +26,24 @@ public final class FuelNormFactorSet {
     /** Một dòng danh mục đã tách khỏi thực thể (không còn tham chiếu lười). */
     public record Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
                        Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
-                       BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor) {}
+                       BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor,
+                       /** SPNT/CN của dòng (mã, vd Than_CN); trống = dòng HS Than hiểu là Than_CN, nhóm khác không xét. */
+                       String acceptanceProduct) {
+        /** Dòng chưa khai SPNT/CN (dùng trong test và dữ liệu cũ). */
+        public Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
+                    Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
+                    BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor) {
+            this(id, kind, bsnlType, from, to, vehicleRankId, vehicleType, vehicleCode, cargo, areaGroup,
+                    maxDistanceKm, priority, roundDigits, factor, null);
+        }
+    }
 
     /** Thông tin chuyến dùng để xét điều kiện của HS Than (CN-NK) và BSNL. */
     public record Context(String fuelClassCode, String vehicleTypeCode, String vehicleCode, String cargoName,
                           String areaGroup, BigDecimal distanceKm, YearMonth month,
-                          boolean roda, boolean rainyDay, boolean supplementary) {}
+                          boolean roda, boolean rainyDay, boolean supplementary,
+                          /** Sản phẩm nghiệm thu (SPNT/CN) của chuyến — để xét điều kiện đầu tiên của HS Than. */
+                          String acceptanceProduct) {}
 
     /** Kết quả tra một loại BSNL: tỷ lệ và số chữ số làm tròn (null = không làm tròn thêm). */
     public record BsnlRate(BigDecimal rate, Integer roundDigits) {
@@ -139,9 +151,21 @@ public final class FuelNormFactorSet {
         return !start.isBefore(r.from()) && !start.isAfter(r.to());
     }
 
+    /**
+     * SPNT/CN — điều kiện ĐẦU TIÊN của HS Than (2026-12-25): chuyến có SPNT/CN khác thì dòng không áp (hệ số = 1).
+     * Dòng HS Than chưa chọn SPNT/CN = Than_CN (đúng hành vi trước khi có cột này); nhóm khác không xét.
+     */
+    private static boolean matchesProduct(Rule r, Context ctx) {
+        String wanted = r.acceptanceProduct() == null || r.acceptanceProduct().isBlank()
+                ? (r.kind() == FuelNormFactorKind.COAL_CN_NK ? "Than_CN" : null) : r.acceptanceProduct();
+        if (wanted == null) return true;
+        return ProductionKeys.canonicalProduct(wanted).equals(ProductionKeys.canonicalProduct(ctx.acceptanceProduct()));
+    }
+
     /** Dòng thoả khi trong khoảng thời gian VÀ mọi điều kiện đã khai (để trống = bỏ qua). */
     private static boolean matches(Rule r, Context ctx) {
         return covers(r, ctx.month())
+                && matchesProduct(r, ctx)
                 && matchesList(r.vehicleType(), ctx.fuelClassCode(), ctx.vehicleTypeCode())
                 && matchesList(r.vehicleCode(), ctx.vehicleCode())
                 && matchesList(r.cargo(), ctx.cargoName())

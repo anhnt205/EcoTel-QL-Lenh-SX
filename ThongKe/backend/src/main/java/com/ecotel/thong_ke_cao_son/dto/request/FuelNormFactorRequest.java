@@ -28,6 +28,9 @@ public class FuelNormFactorRequest {
     /** Dạng điều kiện HS Than: "Chủng loại xe", "Khu vực + Hàng + Xe", "Cung độ + Xe" (nhóm HS Than CN-NK). */
     String coalCondition;
 
+    /** SPNT/CN (HS Than): chọn trước các điều kiện; bắt buộc ở nhóm HS Than. */
+    Long acceptanceProductId;
+
     /** Hạng xe/máy (nhóm theo hạng xe). */
     Long vehicleRankId;
 

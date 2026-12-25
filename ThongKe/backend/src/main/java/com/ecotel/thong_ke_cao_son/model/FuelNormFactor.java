@@ -58,6 +58,11 @@ public class FuelNormFactor {
     @Column(name = "effective_to", nullable = false)
     private LocalDate effectiveTo;
 
+    /** SPNT/CN (nhóm COAL_CN_NK): chỉ chuyến có Sản phẩm nghiệm thu này mới xét các điều kiện của dòng; trống = Than_CN. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "acceptance_product_id")
+    private AcceptanceProduct acceptanceProduct;
+
     /** Hạng xe/máy (nhóm VEHICLE_RANK). */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vehicle_rank_id")

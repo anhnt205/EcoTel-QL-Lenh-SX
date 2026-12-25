@@ -41,6 +41,33 @@ class FuelNormFactorSetTest {
         assertThat(set.missingKinds()).containsExactlyInAnyOrder(FuelNormFactorKind.values());
     }
 
+    private static FuelNormFactorSet.Rule coal(String product, String vehicle, String factor) {
+        return new FuelNormFactorSet.Rule(null, FuelNormFactorKind.COAL_CN_NK, null, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-01"),
+                null, vehicle, null, null, null, null, 1, null, new BigDecimal(factor), product);
+    }
+
+    private static FuelNormFactorSet.Context ctx(String vehicle, String product) {
+        return new FuelNormFactorSet.Context(vehicle, vehicle, "906", "x", "KC", new BigDecimal("3"), YearMonth.of(2026, 11),
+                false, false, false, product);
+    }
+
+    @Test
+    @DisplayName("HS Than: SPNT/CN là điều kiện đầu tiên — chuyến khác SPNT/CN thì dòng không áp; dòng chưa chọn SPNT/CN = Than_CN")
+    void coalFactorChecksAcceptanceProductFirst() {
+        FuelNormFactorSet set = new FuelNormFactorSet(List.of(
+                coal("Than_CN", "VolvoA40F", "1.02"),
+                coal(null, "CAT777", "1.10"),
+                coal("Dat_SX", "HD465*", "0.8")));
+
+        assertThat(set.coalFactor(ctx("VolvoA40F", "Than CN"))).isEqualByComparingTo("1.02");   // tên có dấu cách vẫn nhận ra Than_CN
+        assertThat(set.coalFactor(ctx("VolvoA40F", "Dat_SX"))).isEqualByComparingTo("1");       // xe khớp nhưng SPNT/CN khác
+        assertThat(set.coalFactor(ctx("CAT777", "Than_CN"))).isEqualByComparingTo("1.10");      // dòng cũ chưa chọn = Than_CN
+        assertThat(set.coalFactor(ctx("CAT777", "Dat_SX"))).isEqualByComparingTo("1");
+        assertThat(set.coalFactor(ctx("HD465-7R", "Dat_SX"))).isEqualByComparingTo("0.8");      // chọn SPNT/CN khác thì áp cho SPNT/CN đó
+        assertThat(set.coalFactor(ctx("HD465-7R", "Than_CN"))).isEqualByComparingTo("1");
+        assertThat(set.coalFactor(ctx("VolvoA40F", null))).isEqualByComparingTo("1");
+    }
+
     @Test
     @DisplayName("điều kiện dạng danh sách: để trống = không xét; nhiều giá trị cách nhau bằng , hoặc ; ; dấu * = bắt đầu bằng; không phân biệt hoa thường")
     void listMatching() {
