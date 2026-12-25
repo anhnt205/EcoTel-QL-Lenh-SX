@@ -97,11 +97,14 @@ async function loadMultiSource(src: NonNullable<CatalogField["multiSource"]>): P
     return ((Array.isArray(d) ? d : d?.content) ?? []) as Rec[];
   };
   let values: string[] = [];
+  if (src === "months") return Array.from({ length: 12 }, (_, i) => String(i + 1)); // 12 tháng, giữ thứ tự 1 → 12
   if (src === "vehicleTypes") {
     // chỉ Chủng loại xe (NL) — cùng nguồn với ô chọn ở màn Thêm mới
     values = listOf(await api.get("/vehicle-fuel-classes", { params: { size: 500 } })).map((x) => String(x.code ?? ""));
   } else if (src === "vehicleKinds") {
     values = listOf(await api.get("/vehicle-types", { params: { size: 2000 } })).map((x) => String(x.code ?? ""));
+  } else if (src === "vehicleRanks") {
+    values = listOf(await api.get("/vehicle-ranks", { params: { size: 500 } })).map((x) => String(x.code ?? ""));
   } else if (src === "cargoTypes") {
     values = listOf(await api.get("/cargo-types", { params: { size: 1000 } })).map((x) => String(x.name ?? ""));
   } else if (src === "vehicles") {

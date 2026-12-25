@@ -1,6 +1,5 @@
 package com.ecotel.thong_ke_cao_son.dto.request;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -18,9 +17,11 @@ import java.math.BigDecimal;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class FuelNormFactorRequest {
 
-    /** Cột "Thời gian": {@code MM/yyyy - MM/yyyy}, vd {@code 06/2026 - 09/2026}. */
-    @NotBlank(message = "Thời gian là bắt buộc")
+    /** Cột "Thời gian": {@code MM/yyyy - MM/yyyy}, vd {@code 06/2026 - 09/2026}. Bắt buộc ở mọi nhóm TRỪ nhóm theo mùa (kiểm ở service). */
     String period;
+
+    /** Nhóm theo mùa: các tháng trong năm (1..12) cách nhau bằng dấu phẩy, vd {@code 6, 7, 8, 9}. */
+    String months;
 
     /** Loại BSNL — chữ hiện trên giao diện: Roda, Ngày mưa, Bổ túc, SC, BD, Khác, SPNT, Bùn (nhóm BSNL). */
     String bsnlType;
@@ -33,6 +34,9 @@ public class FuelNormFactorRequest {
 
     /** Hạng xe/máy (nhóm theo hạng xe). */
     Long vehicleRankId;
+
+    /** Hạng xe/máy theo MÃ — chọn nhiều hạng cách nhau bằng dấu phẩy (thêm mới tách thành mỗi hạng một dòng); dùng khi không gửi vehicleRankId. */
+    String vehicleRankName;
 
     /** Chủng loại xe (HS Than, BSNL): nhiều giá trị cách nhau bằng dấu phẩy, kết thúc {@code *} = bắt đầu bằng. */
     String vehicleType;

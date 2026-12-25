@@ -227,6 +227,15 @@ export function CatalogDesignPage({
   // ── lọc theo nội dung từng cột (nút 3 chấm dọc cạnh tiêu đề) ──
   const [colFilters, setColFilters] = useState<Record<string, string[]>>({});
   const [pop, setPop] = useState<{ key: string; label: string; anchor: HTMLElement } | null>(null);
+  // Gom theo cột `config.groupBy` (vd thời gian): các nhóm đang MỞ chi tiết (mặc định đóng, bấm dòng nhóm để xem)
+  const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
+  const toggleGroup = (g: string) =>
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(g)) next.delete(g);
+      else next.add(g);
+      return next;
+    });
   const setColFilterSel = (key: string, sel: string[] | null) => {
     setColFilters((p) => {
       const next = { ...p };
@@ -247,6 +256,7 @@ export function CatalogDesignPage({
   const [busy, setBusy] = useState(false);
 
   const filterKey = config.filterField?.key;
+  const groupKey = config.groupBy;
   const filterOptions = useMemo(
     () => (filterKey ? [...new Set(allRows.map((r) => String(r[filterKey] ?? "")).filter(Boolean))].sort(compareVi) : []),
     [allRows, filterKey],
@@ -265,8 +275,17 @@ export function CatalogDesignPage({
         (a, b) => sortDir * compareViNumeric(textOf(a, sortKey), textOf(b, sortKey)),
       );
     }
+    // Gom nhóm: các dòng cùng giá trị cột gom nằm liền nhau (nhóm xếp theo lần xuất hiện đầu, trong nhóm giữ thứ tự đang có)
+    if (groupKey) {
+      const order = new Map<string, number>();
+      list.forEach((r) => {
+        const g = String(r[groupKey] ?? "");
+        if (!order.has(g)) order.set(g, order.size);
+      });
+      list = [...list].sort((a, b) => (order.get(String(a[groupKey] ?? "")) ?? 0) - (order.get(String(b[groupKey] ?? "")) ?? 0));
+    }
     return list;
-  }, [allRows, filter, filterKey, sortKey, sortDir, search, colFilters, cols]);
+  }, [allRows, filter, filterKey, sortKey, sortDir, search, colFilters, cols, groupKey]);
 
   // Giá trị hiện trong hộp lọc của cột đang mở (như Excel): các giá trị khác nhau của cột đó trong những dòng còn lại
   // sau khi áp ô tìm kiếm, bộ lọc nhanh và bộ lọc của CÁC cột khác.
@@ -655,20 +674,41 @@ export function CatalogDesignPage({
                 {/* dòng GHI NHỚ (2026-12-08, hiệu năng: "200 dòng ấn chọn tất cả là treo"): tick một dòng chỉ vẽ lại dòng đó */}
                 {visible.map((r, idx) => {
                   const id = Number(r.id);
+                  const g = groupKey ? String(r[groupKey] ?? "") : "";
+                  // dòng nhóm: chỉ vẽ khi dòng này đầu nhóm (trên trang này); đang tìm/lọc thì mở sẵn để thấy ngay kết quả
+                  const firstOfGroup = !!groupKey && (idx === 0 || String(visible[idx - 1][groupKey!] ?? "") !== g);
+                  const groupOpen = !groupKey || openGroups.has(g) || !!search || Object.keys(colFilters).length > 0;
+                  const header = firstOfGroup ? (
+                    <tr
+                      key={`g:${g}`}
+                      onClick={() => toggleGroup(g)}
+                      style={{ cursor: "pointer", background: "#eef4ff", fontWeight: 600 }}
+                      aria-expanded={groupOpen}
+                    >
+                      <td colSpan={shownCols.length + 3}>
+                        <span style={{ display: "inline-block", width: 18 }}>{groupOpen ? "▾" : "▸"}</span>
+                        {config.groupLabel ?? "Thời gian"}: <span style={{ color: "#1d4ed8" }}>{g || "(trống)"}</span>
+                        <span style={{ fontWeight: 400, color: "#64748b" }}> — {filtered.filter((x) => String(x[groupKey!] ?? "") === g).length} dòng</span>
+                      </td>
+                    </tr>
+                  ) : null;
+                  if (!groupOpen) return header;
                   return (
-                    <DesignRow
-                      key={id}
-                      r={r}
-                      stt={start + idx + 1}
-                      checked={selected.has(id)}
-                      shownCols={shownCols}
-                      canCreate={canCreate}
-                      canDelete={canDelete}
-                      extraRowActions={extraRowActions}
-                      actions={rowActions}
-                      textOf={textOf}
-                      link={config.rowLink}
-                    />
+                    <React.Fragment key={id}>
+                      {header}
+                      <DesignRow
+                        r={r}
+                        stt={start + idx + 1}
+                        checked={selected.has(id)}
+                        shownCols={shownCols}
+                        canCreate={canCreate}
+                        canDelete={canDelete}
+                        extraRowActions={extraRowActions}
+                        actions={rowActions}
+                        textOf={textOf}
+                        link={config.rowLink}
+                      />
+                    </React.Fragment>
                   );
                 })}
               </tbody>

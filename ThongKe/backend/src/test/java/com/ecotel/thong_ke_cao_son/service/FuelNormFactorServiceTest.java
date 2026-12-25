@@ -42,6 +42,24 @@ class FuelNormFactorServiceTest {
         return r;
     }
 
+    private static FuelNormFactorRequest seasonRequest(String months, String factor) {
+        FuelNormFactorRequest r = new FuelNormFactorRequest();
+        r.setMonths(months);
+        r.setFactor(new BigDecimal(factor));
+        return r;
+    }
+
+    private static FuelNormFactor existingSeason(long id, String months) {
+        FuelNormFactor f = new FuelNormFactor();
+        f.setId(id);
+        f.setKind(FuelNormFactorKind.SEASON);
+        f.setSeasonMonths(months);
+        f.setEffectiveFrom(LocalDate.of(2000, 1, 1));
+        f.setEffectiveTo(LocalDate.of(2099, 12, 1));
+        f.setFactor(new BigDecimal("1.03"));
+        return f;
+    }
+
     private static FuelNormFactor existingSeason(long id, String from, String to) {
         FuelNormFactor f = new FuelNormFactor();
         f.setId(id);
@@ -53,30 +71,60 @@ class FuelNormFactorServiceTest {
     }
 
     @Test
-    @DisplayName("hệ số theo mùa: khoảng thời gian chồng lấn dòng đã có → bị từ chối (một tháng không được có hai hệ số)")
+    @DisplayName("hệ số theo mùa: tháng đã nằm trong mùa khác → bị từ chối (một tháng không được có hai hệ số)")
     void seasonOverlapRejected() {
-        when(repository.findByKind(FuelNormFactorKind.SEASON)).thenReturn(List.of(existingSeason(1L, "2026-06-01", "2026-09-01")));
+        when(repository.findByKind(FuelNormFactorKind.SEASON)).thenReturn(List.of(existingSeason(1L, "6, 7, 8, 9")));
 
-        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, request("09/2026 - 12/2026", "1.05")))
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, seasonRequest("9, 10, 11", "1.05")))
                 .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("chồng lấn");
+                .hasMessageContaining("Tháng 9");
     }
 
     @Test
-    @DisplayName("hệ số theo mùa: khoảng liền kề, không giao nhau → lưu được")
+    @DisplayName("hệ số theo mùa: chọn các tháng trong năm (không có năm), các tháng khác nhau → lưu được, tháng sắp xếp 1..12")
     void seasonAdjacentAccepted() {
-        when(repository.findByKind(FuelNormFactorKind.SEASON)).thenReturn(List.of(existingSeason(1L, "2026-06-01", "2026-09-01")));
+        when(repository.findByKind(FuelNormFactorKind.SEASON)).thenReturn(List.of(existingSeason(1L, "6, 7, 8, 9")));
         when(repository.save(any(FuelNormFactor.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        FuelNormFactorResponse r = service().create(FuelNormFactorKind.SEASON, request("10/2026 - 12/2026", "1"));
+        FuelNormFactorResponse r = service().create(FuelNormFactorKind.SEASON, seasonRequest("12;10 , 11", "1"));
 
-        assertThat(r.getPeriod()).isEqualTo("10/2026 - 12/2026");
+        assertThat(r.getMonths()).isEqualTo("10, 11, 12");
+        assertThat(r.getPeriod()).isNull();
+    }
+
+    @Test
+    @DisplayName("hệ số theo hạng xe: chọn nhiều hạng + một hệ số → mỗi hạng một bản ghi cùng thời gian, cùng hệ số")
+    void rankMultiSelectSplitsIntoOneRowPerRank() {
+        for (String code : List.of("A", "C", "C1")) {
+            com.ecotel.thong_ke_cao_son.model.VehicleRank vr = new com.ecotel.thong_ke_cao_son.model.VehicleRank();
+            vr.setCode(code);
+            when(vehicleRankRepository.findByCode(code)).thenReturn(java.util.Optional.of(vr));
+        }
+        when(repository.findByKind(FuelNormFactorKind.VEHICLE_RANK)).thenReturn(List.of());
+        when(repository.save(any(FuelNormFactor.class))).thenAnswer(inv -> inv.getArgument(0));
+        FuelNormFactorRequest r = request("01/2026 - 12/2026", "1.06");
+        r.setVehicleRankName("A, C ; C1, a");
+
+        List<FuelNormFactorResponse> saved = service().bulkCreate(FuelNormFactorKind.VEHICLE_RANK, List.of(r));
+
+        assertThat(saved).hasSize(3);
+        assertThat(saved).extracting(FuelNormFactorResponse::getVehicleRankName).containsExactly("A", "C", "C1");
+        assertThat(saved).allSatisfy(s -> assertThat(s.getFactor()).isEqualByComparingTo("1.06"));
+    }
+
+    @Test
+    @DisplayName("hệ số theo mùa: không chọn tháng hoặc tháng ngoài 1..12 → báo lỗi")
+    void seasonMonthsValidated() {
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, seasonRequest(" ", "1")))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("bắt buộc");
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, seasonRequest("13", "1")))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("1 đến 12");
     }
 
     @Test
     @DisplayName("hệ số ĐMNL phải > 0; riêng BSNL cho phép 0 (vd bùn của HM400-2R) nhưng không âm")
     void factorBounds() {
-        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, request("06/2026 - 09/2026", "0")))
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.SEASON, seasonRequest("6, 7", "0")))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("lớn hơn 0");
 
         FuelNormFactorRequest negative = request("06/2026 - 09/2026", "-0.1");
@@ -224,7 +272,7 @@ class FuelNormFactorServiceTest {
     void irrelevantColumnsDropped() {
         when(repository.findByKind(FuelNormFactorKind.SEASON)).thenReturn(List.of());
         when(repository.save(any(FuelNormFactor.class))).thenAnswer(inv -> inv.getArgument(0));
-        FuelNormFactorRequest r = request("06/2026 - 09/2026", "1.03");
+        FuelNormFactorRequest r = seasonRequest("6, 7, 8, 9", "1.03");
         r.setVehicleType("HD465*");
         r.setCargo("spnt.via");
 

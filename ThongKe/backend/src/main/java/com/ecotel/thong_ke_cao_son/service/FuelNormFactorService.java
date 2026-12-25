@@ -56,7 +56,8 @@ public class FuelNormFactorService {
                 e.getVehicleRank() != null ? e.getVehicleRank().getId() : null,
                 e.getVehicleType(), e.getVehicleCode(), e.getCargo(), e.getAreaGroup(), e.getMaxDistanceKm(),
                 e.getPriority() == null ? 0 : e.getPriority(), e.getRoundDigits(), e.getFactor(),
-                e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getCode() : null, e.getDistanceOperator());
+                e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getCode() : null, e.getDistanceOperator(),
+                e.getKind() == FuelNormFactorKind.SEASON ? seasonMonthsOf(e) : null);
     }
 
     // ── CRUD theo nhóm ──────────────────────────────────────────────────────
@@ -71,8 +72,10 @@ public class FuelNormFactorService {
         List<FuelNormFactorResponse> all = repository.findByKind(kind).stream()
                 .filter(f -> onlyType == null || f.getBsnlType() == onlyType)
                 .filter(f -> onlyCondition == null || f.getCoalCondition() == onlyCondition)
-                .sorted(Comparator.comparing(FuelNormFactor::getEffectiveFrom).reversed()
-                        .thenComparing(f -> f.getPriority() == null ? 0 : f.getPriority()))
+                .sorted(kind == FuelNormFactorKind.SEASON
+                        ? Comparator.comparing((FuelNormFactor f) -> seasonMonthsOf(f).first())
+                        : Comparator.comparing(FuelNormFactor::getEffectiveFrom).reversed()
+                                .thenComparing(f -> f.getPriority() == null ? 0 : f.getPriority()))
                 .map(this::toResponse)
                 .filter(r -> kw.isEmpty() || searchText(r).contains(kw))
                 .toList();
@@ -98,7 +101,32 @@ public class FuelNormFactorService {
     /** Tạo nhiều bản ghi trong một lần — màn "Thêm mới" cho nhập nhiều dòng. */
     @Transactional
     public List<FuelNormFactorResponse> bulkCreate(FuelNormFactorKind kind, List<FuelNormFactorRequest> requests) {
-        return requests.stream().map(r -> create(kind, r)).toList();
+        // Theo hạng xe: một dòng chọn NHIỀU hạng (A, B, C…) + một hệ số → mỗi hạng một bản ghi (cùng thời gian, cùng hệ số)
+        return requests.stream().flatMap(r -> splitRanks(kind, r).stream()).map(r -> create(kind, r)).toList();
+    }
+
+    /** Dòng nhóm theo hạng xe có nhiều mã hạng trong {@code vehicleRankName} → tách thành các yêu cầu một hạng. */
+    private static List<FuelNormFactorRequest> splitRanks(FuelNormFactorKind kind, FuelNormFactorRequest r) {
+        if (kind != FuelNormFactorKind.VEHICLE_RANK || r.getVehicleRankId() != null) return List.of(r);
+        List<String> codes = splitCodes(r.getVehicleRankName());
+        if (codes.size() <= 1) return List.of(r);
+        return codes.stream().map(code -> {
+            FuelNormFactorRequest one = new FuelNormFactorRequest();
+            one.setPeriod(r.getPeriod());
+            one.setVehicleRankName(code);
+            one.setFactor(r.getFactor());
+            one.setNote(r.getNote());
+            return one;
+        }).toList();
+    }
+
+    private static List<String> splitCodes(String text) {
+        List<String> out = new java.util.ArrayList<>();
+        for (String part : (text == null ? "" : text).split("[,;]")) {
+            String t = part.trim();
+            if (!t.isEmpty() && out.stream().noneMatch(t::equalsIgnoreCase)) out.add(t);
+        }
+        return out;
     }
 
     @Transactional
@@ -129,7 +157,10 @@ public class FuelNormFactorService {
      */
     private void apply(FuelNormFactor e, FuelNormFactorRequest r, Long selfId) {
         FuelNormFactorKind kind = e.getKind();
-        CoalCoefficientService.Period p = CoalCoefficientService.parsePeriod(r.getPeriod());
+        // Nhóm theo mùa chọn THÁNG trong năm (không có năm); các nhóm khác vẫn chọn khoảng thời gian MM/yyyy - MM/yyyy
+        boolean season = kind == FuelNormFactorKind.SEASON;
+        CoalCoefficientService.Period p = season ? null : CoalCoefficientService.parsePeriod(r.getPeriod());
+        java.util.SortedSet<Integer> seasonMonths = season ? parseMonths(r.getMonths()) : null;
         if (r.getFactor() == null || r.getFactor().signum() < 0
                 || (kind != FuelNormFactorKind.BSNL && r.getFactor().signum() == 0)) {
             throw new BadRequestException(kind == FuelNormFactorKind.BSNL
@@ -138,9 +169,17 @@ public class FuelNormFactorService {
 
         VehicleRank rank = null;
         if (kind == FuelNormFactorKind.VEHICLE_RANK) {
-            if (r.getVehicleRankId() == null) throw new BadRequestException("Hạng xe/máy là bắt buộc");
-            rank = vehicleRankRepository.findById(r.getVehicleRankId()).orElseThrow(
-                    () -> new ResourceNotFoundException("Không tìm thấy hạng xe/máy với id: " + r.getVehicleRankId()));
+            if (r.getVehicleRankId() != null) {
+                rank = vehicleRankRepository.findById(r.getVehicleRankId()).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy hạng xe/máy với id: " + r.getVehicleRankId()));
+            } else {
+                // chọn theo MÃ hạng (ô chọn nhiều hạng trên giao diện): mỗi bản ghi chỉ một hạng
+                List<String> codes = splitCodes(r.getVehicleRankName());
+                if (codes.isEmpty()) throw new BadRequestException("Hạng xe/máy là bắt buộc");
+                if (codes.size() > 1) throw new BadRequestException("Mỗi dòng đang sửa chỉ chọn một hạng xe/máy");
+                rank = vehicleRankRepository.findByCode(codes.get(0)).orElseThrow(
+                        () -> new ResourceNotFoundException("Không tìm thấy hạng xe/máy có mã: " + codes.get(0)));
+            }
         }
         FuelBsnlType bsnlType = null;
         if (kind == FuelNormFactorKind.BSNL) {
@@ -181,13 +220,16 @@ public class FuelNormFactorService {
                     : distanceKm != null ? FuelCoalCondition.DISTANCE_VEHICLE : FuelCoalCondition.VEHICLE;
         }
 
-        if (kind == FuelNormFactorKind.SEASON || kind == FuelNormFactorKind.CAR_RENOVATION
-                || kind == FuelNormFactorKind.VEHICLE_RANK) {
+        if (season) {
+            ensureNoSeasonMonthOverlap(seasonMonths, selfId);
+        } else if (kind == FuelNormFactorKind.CAR_RENOVATION || kind == FuelNormFactorKind.VEHICLE_RANK) {
             ensureNoOverlap(kind, p, rank == null ? null : rank.getId(), selfId);
         }
 
-        e.setEffectiveFrom(p.from().atDay(1));
-        e.setEffectiveTo(p.to().atDay(1));
+        // Mùa không gắn năm: khoảng thời gian mở rộng toàn bộ (không dùng để lọc); các tháng nằm ở season_months
+        e.setEffectiveFrom(season ? SEASON_FROM : p.from().atDay(1));
+        e.setEffectiveTo(season ? SEASON_TO : p.to().atDay(1));
+        e.setSeasonMonths(season ? joinMonths(seasonMonths) : null);
         e.setFactor(r.getFactor());
         e.setNote(r.getNote());
         e.setVehicleRank(rank);
@@ -219,6 +261,54 @@ public class FuelNormFactorService {
             e.setPriority(priority);
         }
         e.setRoundDigits(bsnl && bsnlType.usesRounding() ? r.getRoundDigits() : null);
+    }
+
+    private static final LocalDate SEASON_FROM = LocalDate.of(2000, 1, 1);
+    private static final LocalDate SEASON_TO = LocalDate.of(2099, 12, 1);
+
+    /** "6, 7;8" → {6,7,8}; bắt buộc có ít nhất một tháng, mỗi tháng 1..12. */
+    static java.util.SortedSet<Integer> parseMonths(String text) {
+        java.util.SortedSet<Integer> out = new java.util.TreeSet<>();
+        for (String part : (text == null ? "" : text).split("[,;\\s]+")) {
+            if (part.isBlank()) continue;
+            int m;
+            try {
+                m = Integer.parseInt(part.trim());
+            } catch (NumberFormatException ex) {
+                throw new BadRequestException("Tháng không hợp lệ: \"" + part + "\" (chọn từ 1 đến 12)");
+            }
+            if (m < 1 || m > 12) throw new BadRequestException("Tháng không hợp lệ: " + m + " (chọn từ 1 đến 12)");
+            out.add(m);
+        }
+        if (out.isEmpty()) throw new BadRequestException("Tháng là bắt buộc (chọn ít nhất một tháng)");
+        return out;
+    }
+
+    static String joinMonths(java.util.Collection<Integer> months) {
+        return months.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    /** Hai mùa không được cùng chứa một tháng — nếu không tháng đó có hai hệ số. */
+    private void ensureNoSeasonMonthOverlap(java.util.SortedSet<Integer> months, Long selfId) {
+        for (FuelNormFactor o : repository.findByKind(FuelNormFactorKind.SEASON)) {
+            if (Objects.equals(o.getId(), selfId)) continue;
+            java.util.Set<Integer> other = seasonMonthsOf(o);
+            java.util.Set<Integer> common = new java.util.TreeSet<>(months);
+            common.retainAll(other);
+            if (!common.isEmpty()) {
+                throw new BadRequestException("Tháng " + joinMonths(common) + " đã có trong dòng mùa khác (" + joinMonths(new java.util.TreeSet<>(other)) + ")");
+            }
+        }
+    }
+
+    /** Các tháng của một dòng mùa; dòng chưa chuyển (không có season_months) lấy theo khoảng thời gian cũ. */
+    static java.util.SortedSet<Integer> seasonMonthsOf(FuelNormFactor e) {
+        if (e.getSeasonMonths() != null && !e.getSeasonMonths().isBlank()) return parseMonths(e.getSeasonMonths());
+        java.util.SortedSet<Integer> out = new java.util.TreeSet<>();
+        for (YearMonth ym = YearMonth.from(e.getEffectiveFrom()), end = YearMonth.from(e.getEffectiveTo()); !ym.isAfter(end) && out.size() < 12; ym = ym.plusMonths(1)) {
+            out.add(ym.getMonthValue());
+        }
+        return out;
     }
 
     private void ensureNoOverlap(FuelNormFactorKind kind, CoalCoefficientService.Period p, Long rankId, Long selfId) {
@@ -256,7 +346,7 @@ public class FuelNormFactorService {
 
     private static String searchText(FuelNormFactorResponse r) {
         return String.join(" ",
-                r.getPeriod(), nz(r.getBsnlType()), nz(r.getAcceptanceProductName()), nz(r.getVehicleRankName()), nz(r.getVehicleType()),
+                nz(r.getPeriod()), nz(r.getMonths()), nz(r.getBsnlType()), nz(r.getAcceptanceProductName()), nz(r.getVehicleRankName()), nz(r.getVehicleType()),
                 nz(r.getVehicleCode()), nz(r.getCargo()), nz(r.getAreaGroup()), nz(r.getNote()))
                 .toLowerCase(Locale.ROOT);
     }
@@ -268,8 +358,10 @@ public class FuelNormFactorService {
     private FuelNormFactorResponse toResponse(FuelNormFactor e) {
         return FuelNormFactorResponse.builder()
                 .id(e.getId())
-                .period(CoalCoefficientService.format(YearMonth.from(e.getEffectiveFrom())) + " - "
+                .period(e.getKind() == FuelNormFactorKind.SEASON ? null
+                        : CoalCoefficientService.format(YearMonth.from(e.getEffectiveFrom())) + " - "
                         + CoalCoefficientService.format(YearMonth.from(e.getEffectiveTo())))
+                .months(e.getKind() == FuelNormFactorKind.SEASON ? joinMonths(seasonMonthsOf(e)) : null)
                 .bsnlType(e.getBsnlType() != null ? e.getBsnlType().getLabel() : null)
                 .coalCondition(e.getCoalCondition() != null ? e.getCoalCondition().getLabel() : null)
                 .acceptanceProductId(e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getId() : null)

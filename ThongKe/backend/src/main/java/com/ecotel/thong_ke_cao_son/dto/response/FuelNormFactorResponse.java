@@ -15,6 +15,8 @@ public class FuelNormFactorResponse {
     Long id;
     /** Cột "Thời gian": {@code MM/yyyy - MM/yyyy}. */
     String period;
+    /** Nhóm theo mùa: các tháng trong năm, vd "6, 7, 8, 9" (không có thời gian). */
+    String months;
     /** Loại BSNL (chữ hiện trên giao diện), chỉ có ở nhóm BSNL. */
     String bsnlType;
     /** Dạng điều kiện HS Than, chỉ có ở nhóm HS Than (CN-NK). */

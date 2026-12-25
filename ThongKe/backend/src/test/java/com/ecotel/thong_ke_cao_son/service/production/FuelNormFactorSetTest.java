@@ -20,6 +20,20 @@ class FuelNormFactorSetTest {
     }
 
     @Test
+    @DisplayName("hệ số theo mùa theo THÁNG TRONG NĂM: áp cho tháng đó của mọi năm, không gắn năm")
+    void seasonByMonthOfYear() {
+        FuelNormFactorSet.Rule rainy = new FuelNormFactorSet.Rule(null, FuelNormFactorKind.SEASON, null,
+                LocalDate.of(2000, 1, 1), LocalDate.of(2099, 12, 1), null, null, null, null, null, null, 0, null,
+                new BigDecimal("1.03"), null, null, java.util.Set.of(6, 7, 8, 9));
+        FuelNormFactorSet set = new FuelNormFactorSet(List.of(rainy));
+
+        assertThat(set.seasonFactor(YearMonth.of(2026, 7))).isEqualByComparingTo("1.03");
+        assertThat(set.seasonFactor(YearMonth.of(2031, 9))).isEqualByComparingTo("1.03");
+        assertThat(set.seasonFactor(YearMonth.of(2027, 5))).isEqualByComparingTo("1");
+        assertThat(set.seasonFactor(YearMonth.of(2026, 12))).isEqualByComparingTo("1");
+    }
+
+    @Test
     @DisplayName("hệ số theo mùa: chỉ các tháng nằm trong khoảng (bao gồm hai đầu); tháng ngoài khoảng = 1")
     void seasonByMonthRange() {
         FuelNormFactorSet set = new FuelNormFactorSet(List.of(season("2026-06-01", "2026-09-01", "1.03")));

@@ -96,6 +96,10 @@ public class FuelNormFactor {
     @Column(name = "priority")
     private Integer priority;
 
+    /** Hệ số theo mùa (nhóm SEASON): các tháng trong năm áp hệ số, vd "6, 7, 8, 9" — lặp lại mỗi năm, không gắn năm. */
+    @Column(name = "season_months", length = 60)
+    private String seasonMonths;
+
     /** Làm tròn kết quả BSNL tới n chữ số thập phân (vd 1 → 1,88 thành 1,9); trống = không làm tròn thêm. */
     @Column(name = "round_digits")
     private Integer roundDigits;

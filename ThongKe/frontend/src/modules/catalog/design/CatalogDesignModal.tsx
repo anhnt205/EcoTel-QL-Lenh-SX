@@ -442,11 +442,22 @@ export function CatalogDesignModal({
         } else if (src === "vehicleKinds") {
           // Hệ số Than (CN-NK): Chủng loại xe thường (danh mục /vehicle-types), KHÔNG phải Chủng loại xe (NL)
           items = listOf(await api.get("/vehicle-types", { params: { size: 2000 } }));
+        } else if (src === "vehicleRanks") {
+          // Hệ số theo hạng xe: chọn nhiều hạng xe/máy (giá trị lưu là MÃ hạng)
+          items = listOf(await api.get("/vehicle-ranks", { params: { size: 500 } }));
         } else if (src === "cargoTypes") {
           items = listOf(await api.get("/cargo-types", { params: { size: 1000 } }));
           valueKey = "name";
         } else if (src === "vehicles") {
           items = listOf(await api.get("/devices", { params: { categoryGroup: "XE", size: 1000 } }));
+        } else if (src === "months") {
+          // Hệ số theo mùa: 12 tháng trong năm (giá trị lưu là số tháng), giữ thứ tự 1 → 12
+          const monthItems = Array.from({ length: 12 }, (_, i) => ({ code: String(i + 1), name: `Tháng ${i + 1}` }));
+          const info: Record<string, PickInfo> = {};
+          monthItems.forEach((m) => (info[m.code] = { label: m.name, code: m.code }));
+          setMultiOptions((p) => ({ ...p, months: monthItems.map((m) => m.code) }));
+          setMultiInfo((p) => ({ ...p, months: info }));
+          return;
         }
         values = items.map((x) => String(x[valueKey] ?? ""));
         const info: Record<string, PickInfo> = {};

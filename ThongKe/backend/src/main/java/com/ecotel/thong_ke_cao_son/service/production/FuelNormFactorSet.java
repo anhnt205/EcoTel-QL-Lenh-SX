@@ -30,7 +30,18 @@ public final class FuelNormFactorSet {
                        /** SPNT/CN của dòng (mã, vd Than_CN); trống = dòng HS Than hiểu là Than_CN, nhóm khác không xét. */
                        String acceptanceProduct,
                        /** Dấu so sánh cung độ: "<", "<=", ">", ">="; trống = "<". */
-                       String distanceOperator) {
+                       String distanceOperator,
+                       /** Nhóm theo mùa: các tháng trong năm (1..12) áp hệ số; null/rỗng = dòng cũ, xét theo khoảng thời gian. */
+                       java.util.Set<Integer> months) {
+        /** Dòng chưa khai các tháng của mùa (test và dữ liệu cũ). */
+        public Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
+                    Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
+                    BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor, String acceptanceProduct,
+                    String distanceOperator) {
+            this(id, kind, bsnlType, from, to, vehicleRankId, vehicleType, vehicleCode, cargo, areaGroup,
+                    maxDistanceKm, priority, roundDigits, factor, acceptanceProduct, distanceOperator, null);
+        }
+
         /** Dòng chưa khai dấu cung độ (test và dữ liệu cũ: chỉ có "nhỏ hơn"). */
         public Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
                     Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
@@ -94,7 +105,13 @@ public final class FuelNormFactorSet {
 
     /** Hệ số theo mùa của tháng {@code month}. */
     public BigDecimal seasonFactor(YearMonth month) {
-        return coveringFactor(FuelNormFactorKind.SEASON, month, null);
+        // Theo THÁNG TRONG NĂM (2026-12-26): dòng khai các tháng thì áp cho tháng đó của mọi năm; dòng cũ chưa khai tháng thì xét khoảng thời gian
+        return rules.stream()
+                .filter(r -> r.kind() == FuelNormFactorKind.SEASON)
+                .filter(r -> r.months() == null || r.months().isEmpty() ? covers(r, month) : r.months().contains(month.getMonthValue()))
+                .max(Comparator.comparing(Rule::from))
+                .map(Rule::factor)
+                .orElse(BigDecimal.ONE);
     }
 
     /** Hệ số theo hạng xe; xe chưa khai hạng thì 1. */

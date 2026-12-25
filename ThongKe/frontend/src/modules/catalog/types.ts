@@ -65,7 +65,7 @@ export interface CatalogField {
    * (`vehicleTypes` = Chủng loại xe (NL), `vehicleKinds` = Chủng loại xe (danh mục /vehicle-types),`cargoTypes` = Chủng loại hàng, `vehicles` = Số xe).
    * Vẫn gõ được mẫu kết thúc bằng `*`. Giá trị lưu vẫn là chuỗi "A, B"; chỗ nào chưa hỗ trợ thì hiện ô chữ như cũ.
    */
-  multiSource?: "vehicleTypes" | "vehicleKinds" | "cargoTypes" | "vehicles";
+  multiSource?: "vehicleTypes" | "vehicleKinds" | "vehicleRanks" | "cargoTypes" | "vehicles" | "months";
   /** Với select: danh sách lựa chọn CỐ ĐỊNH (giá trị gửi lên + nhãn hiển thị), vd trạng thái thiết bị. */
   options?: { value: string; label: string }[];
   /** Với select tham chiếu danh mục khác: tham số lọc thêm khi tải lựa chọn, vd { group: "XE" }. */
@@ -103,6 +103,10 @@ export interface CatalogConfig {
    * năm là chuyện bình thường, coi nó là mã sẽ báo trùng oan).
    */
   uniqueCodeKey?: string | null;
+  /** Gom các dòng theo giá trị của cột `key` (vd "period" = theo thời gian): mỗi giá trị một dòng nhóm, bấm để mở/đóng chi tiết. */
+  groupBy?: string;
+  /** Nhãn hiện ở dòng nhóm (mặc định "Thời gian"). */
+  groupLabel?: string;
   /**
    * Giá trị CỐ ĐỊNH của màn này: vừa dùng làm bộ lọc khi tải danh sách, vừa
    * được ghép vào payload khi lưu.
