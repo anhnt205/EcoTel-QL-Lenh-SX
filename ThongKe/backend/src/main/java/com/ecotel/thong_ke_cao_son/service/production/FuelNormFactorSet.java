@@ -28,13 +28,23 @@ public final class FuelNormFactorSet {
                        Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
                        BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor,
                        /** SPNT/CN của dòng (mã, vd Than_CN); trống = dòng HS Than hiểu là Than_CN, nhóm khác không xét. */
-                       String acceptanceProduct) {
+                       String acceptanceProduct,
+                       /** Dấu so sánh cung độ: "<", "<=", ">", ">="; trống = "<". */
+                       String distanceOperator) {
+        /** Dòng chưa khai dấu cung độ (test và dữ liệu cũ: chỉ có "nhỏ hơn"). */
+        public Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
+                    Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
+                    BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor, String acceptanceProduct) {
+            this(id, kind, bsnlType, from, to, vehicleRankId, vehicleType, vehicleCode, cargo, areaGroup,
+                    maxDistanceKm, priority, roundDigits, factor, acceptanceProduct, null);
+        }
+
         /** Dòng chưa khai SPNT/CN (dùng trong test và dữ liệu cũ). */
         public Rule(Long id, FuelNormFactorKind kind, FuelBsnlType bsnlType, LocalDate from, LocalDate to,
                     Long vehicleRankId, String vehicleType, String vehicleCode, String cargo, String areaGroup,
                     BigDecimal maxDistanceKm, int priority, Integer roundDigits, BigDecimal factor) {
             this(id, kind, bsnlType, from, to, vehicleRankId, vehicleType, vehicleCode, cargo, areaGroup,
-                    maxDistanceKm, priority, roundDigits, factor, null);
+                    maxDistanceKm, priority, roundDigits, factor, null, null);
         }
     }
 
@@ -170,8 +180,21 @@ public final class FuelNormFactorSet {
                 && matchesList(r.vehicleCode(), ctx.vehicleCode())
                 && matchesList(r.cargo(), ctx.cargoName())
                 && (r.areaGroup() == null || r.areaGroup().isBlank() || r.areaGroup().equalsIgnoreCase(ctx.areaGroup()))
-                && (r.maxDistanceKm() == null
-                    || (ctx.distanceKm() != null && ctx.distanceKm().compareTo(r.maxDistanceKm()) < 0));
+                && matchesDistance(r, ctx);
+    }
+
+    /** Cung độ toàn tuyến so với số km của dòng theo dấu đã chọn; chưa khai km = không xét; chuyến không có cung độ thì dòng có khai km không thoả. */
+    private static boolean matchesDistance(Rule r, Context ctx) {
+        if (r.maxDistanceKm() == null) return true;
+        if (ctx.distanceKm() == null) return false;
+        int c = ctx.distanceKm().compareTo(r.maxDistanceKm());
+        String op = r.distanceOperator() == null || r.distanceOperator().isBlank() ? "<" : r.distanceOperator().trim();
+        return switch (op) {
+            case "<=" -> c <= 0;
+            case ">" -> c > 0;
+            case ">=" -> c >= 0;
+            default -> c < 0;
+        };
     }
 
     /**

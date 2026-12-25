@@ -68,6 +68,30 @@ class FuelNormFactorSetTest {
         assertThat(set.coalFactor(ctx("VolvoA40F", null))).isEqualByComparingTo("1");
     }
 
+    private static FuelNormFactorSet.Rule coalDist(String vehicle, String km, String op, String factor) {
+        return new FuelNormFactorSet.Rule(null, FuelNormFactorKind.COAL_CN_NK, null, LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-01"),
+                null, vehicle, null, null, null, new BigDecimal(km), 3, null, new BigDecimal(factor), "Than_CN", op);
+    }
+
+    @Test
+    @DisplayName("HS Than: cung độ chọn dấu < <= > >= (trống = <); không dòng nào thoả → 1")
+    void coalFactorDistanceOperator() {
+        FuelNormFactorSet set = new FuelNormFactorSet(List.of(
+                coalDist("HD465*", "3", "<", "1.1"),
+                coalDist("CAT777", "3", "<=", "1.2"),
+                coalDist("D1", "3", ">", "1.3"),
+                coalDist("D2", "3", ">=", "1.4"),
+                coalDist("D3", "3", null, "1.5")));
+
+        // ctx() có cung độ = 3
+        assertThat(set.coalFactor(ctx("HD465-7R", "Than_CN"))).isEqualByComparingTo("1");   // 3 < 3 sai → 1
+        assertThat(set.coalFactor(ctx("CAT777", "Than_CN"))).isEqualByComparingTo("1.2");   // 3 <= 3
+        assertThat(set.coalFactor(ctx("D1", "Than_CN"))).isEqualByComparingTo("1");         // 3 > 3 sai
+        assertThat(set.coalFactor(ctx("D2", "Than_CN"))).isEqualByComparingTo("1.4");       // 3 >= 3
+        assertThat(set.coalFactor(ctx("D3", "Than_CN"))).isEqualByComparingTo("1");         // trống = "<"
+        assertThat(set.coalFactor(ctx("KHAC", "Than_CN"))).isEqualByComparingTo("1");       // không thuộc trường hợp nào → 1
+    }
+
     @Test
     @DisplayName("điều kiện dạng danh sách: để trống = không xét; nhiều giá trị cách nhau bằng , hoặc ; ; dấu * = bắt đầu bằng; không phân biệt hoa thường")
     void listMatching() {

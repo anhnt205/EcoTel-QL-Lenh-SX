@@ -46,8 +46,11 @@ public class FuelNormFactorRequest {
     /** Nhóm khu vực xúc CS / KC (HS Than). */
     String areaGroup;
 
-    /** Cung độ toàn tuyến NHỎ HƠN (km) (HS Than). */
+    /** Cung độ toàn tuyến (km) (HS Than). */
     BigDecimal maxDistanceKm;
+
+    /** Dấu so sánh cung độ: "<", "<=", ">", ">=" (HS Than); trống + có km = "<". */
+    String distanceOperator;
 
     /** Thứ tự xét — số nhỏ xét trước (HS Than, BSNL). */
     Integer priority;

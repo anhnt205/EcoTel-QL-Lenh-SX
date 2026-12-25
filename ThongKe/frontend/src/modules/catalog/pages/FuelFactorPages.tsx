@@ -2,14 +2,12 @@ import { useState } from "react";
 import { CatalogPage } from "../CatalogPage";
 import {
   BSNL_TYPES,
-  COAL_CONDITIONS,
   fuelBsnlFactorConfigFor,
-  fuelCoalFactorConfigFor,
+  fuelCoalFactorConfig,
   fuelRankFactorConfig,
   fuelRenovationFactorConfig,
   fuelSeasonFactorConfig,
   type BsnlTypeLabel,
-  type CoalConditionLabel,
 } from "../configs";
 
 /** Năm danh mục hệ số ĐMNL / BSNL tạo động — cùng một khung CatalogPage, khác cấu hình cột. */
@@ -50,15 +48,9 @@ function TabBar<T extends string>({ items, value, onChange }: { items: readonly 
   );
 }
 
-/** HS Than (CN-NK): ba dạng điều kiện, xét theo thứ tự 1 → 2 → 3. */
+/** HS Than (CN-NK): một danh mục duy nhất — điều kiện nào để trống thì không xét. */
 export function FuelCoalFactors() {
-  const [condition, setCondition] = useState<CoalConditionLabel>(COAL_CONDITIONS[0]);
-  return (
-    <div className="flex flex-col">
-      <TabBar items={COAL_CONDITIONS} value={condition} onChange={setCondition} />
-      <CatalogPage key={condition} config={fuelCoalFactorConfigFor(condition)} />
-    </div>
-  );
+  return <CatalogPage config={fuelCoalFactorConfig} />;
 }
 
 /** Hệ số BSNL: bảy loại, mỗi loại một tab. */

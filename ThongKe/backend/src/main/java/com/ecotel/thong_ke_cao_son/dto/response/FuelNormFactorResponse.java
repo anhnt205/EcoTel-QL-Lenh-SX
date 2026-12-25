@@ -28,6 +28,7 @@ public class FuelNormFactorResponse {
     String cargo;
     String areaGroup;
     BigDecimal maxDistanceKm;
+    String distanceOperator;
     Integer priority;
     Integer roundDigits;
     BigDecimal factor;

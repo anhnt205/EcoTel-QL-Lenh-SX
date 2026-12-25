@@ -84,9 +84,13 @@ public class FuelNormFactor {
     @Column(name = "area_group", length = 10)
     private String areaGroup;
 
-    /** Điều kiện "cung độ toàn tuyến NHỎ HƠN" (km) (nhóm COAL_CN_NK). */
+    /** Điều kiện "cung độ toàn tuyến" (km) — so sánh theo {@link #distanceOperator} (nhóm COAL_CN_NK). */
     @Column(name = "max_distance_km", precision = 19, scale = 6)
     private BigDecimal maxDistanceKm;
+
+    /** Dấu so sánh của cung độ toàn tuyến: {@code <}, {@code <=}, {@code >}, {@code >=}; trống + có số km = {@code <} (dữ liệu cũ). */
+    @Column(name = "distance_operator", length = 2)
+    private String distanceOperator;
 
     /** Thứ tự xét: số nhỏ xét trước, dòng thoả đầu tiên thắng (nhóm COAL_CN_NK, BSNL). */
     @Column(name = "priority")

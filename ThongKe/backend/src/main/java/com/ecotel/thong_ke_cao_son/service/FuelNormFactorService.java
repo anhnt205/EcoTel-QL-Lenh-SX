@@ -56,7 +56,7 @@ public class FuelNormFactorService {
                 e.getVehicleRank() != null ? e.getVehicleRank().getId() : null,
                 e.getVehicleType(), e.getVehicleCode(), e.getCargo(), e.getAreaGroup(), e.getMaxDistanceKm(),
                 e.getPriority() == null ? 0 : e.getPriority(), e.getRoundDigits(), e.getFactor(),
-                e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getCode() : null);
+                e.getAcceptanceProduct() != null ? e.getAcceptanceProduct().getCode() : null, e.getDistanceOperator());
     }
 
     // ── CRUD theo nhóm ──────────────────────────────────────────────────────
@@ -155,28 +155,30 @@ public class FuelNormFactorService {
         }
         boolean usesConditions = kind == FuelNormFactorKind.COAL_CN_NK || kind == FuelNormFactorKind.BSNL;
         FuelCoalCondition coalCondition = null;
+        String areaGroup = null;
+        String distanceOperator = null;
+        java.math.BigDecimal distanceKm = null;
         if (kind == FuelNormFactorKind.COAL_CN_NK) {
-            coalCondition = FuelCoalCondition.fromLabel(r.getCoalCondition());
-            if (coalCondition == null) {
-                throw new BadRequestException("Dạng điều kiện HS Than không hợp lệ: \"" + r.getCoalCondition()
-                        + "\" (Chủng loại xe, Khu vực + Hàng + Xe, Cung độ + Xe)");
-            }
             if (r.getAcceptanceProductId() == null) {
                 throw new BadRequestException("SPNT/CN là bắt buộc");
             }
             if (blankToNull(r.getVehicleType()) == null) {
                 throw new BadRequestException("Chủng loại xe là bắt buộc");
             }
-            if (coalCondition.usesAreaAndCargo()) {
-                String area = r.getAreaGroup() == null ? "" : r.getAreaGroup().trim().toUpperCase(Locale.ROOT);
-                if (!List.of("CS", "KC").contains(area)) {
+            // Gộp 3 dạng thành một (2026-12-25): mọi điều kiện còn lại để trống = không xét, đã khai thì phải thoả TẤT CẢ
+            if (blankToNull(r.getAreaGroup()) != null) {
+                areaGroup = r.getAreaGroup().trim().toUpperCase(Locale.ROOT);
+                if (!List.of("CS", "KC").contains(areaGroup)) {
                     throw new BadRequestException("Khu vực xúc chỉ nhận nhóm CS hoặc KC");
                 }
-                if (blankToNull(r.getCargo()) == null) throw new BadRequestException("Chủng loại hàng là bắt buộc");
             }
-            if (coalCondition.usesDistance() && (r.getMaxDistanceKm() == null || r.getMaxDistanceKm().signum() <= 0)) {
-                throw new BadRequestException("Cung độ toàn tuyến nhỏ hơn (km) là bắt buộc và phải lớn hơn 0");
+            if (r.getMaxDistanceKm() != null) {
+                if (r.getMaxDistanceKm().signum() < 0) throw new BadRequestException("Cung độ toàn tuyến không được âm");
+                distanceKm = r.getMaxDistanceKm();
+                distanceOperator = normalizeOperator(r.getDistanceOperator());
             }
+            coalCondition = blankToNull(r.getCargo()) != null || areaGroup != null ? FuelCoalCondition.AREA_CARGO_VEHICLE
+                    : distanceKm != null ? FuelCoalCondition.DISTANCE_VEHICLE : FuelCoalCondition.VEHICLE;
         }
 
         if (kind == FuelNormFactorKind.SEASON || kind == FuelNormFactorKind.CAR_RENOVATION
@@ -201,12 +203,13 @@ public class FuelNormFactorService {
         e.setCargo(usesConditions && (!bsnl || bsnlType.usesCargo()) ? blankToNull(r.getCargo()) : null);
         // HS Than: mỗi dạng điều kiện chỉ giữ trường của nó; thứ tự xét CHÍNH LÀ thứ tự các dạng (1 → 2 → 3)
         e.setCoalCondition(coalCondition);
-        e.setAreaGroup(coalCondition != null && coalCondition.usesAreaAndCargo()
-                ? r.getAreaGroup().trim().toUpperCase(Locale.ROOT) : null);
-        e.setMaxDistanceKm(coalCondition != null && coalCondition.usesDistance() ? r.getMaxDistanceKm() : null);
+        e.setAreaGroup(areaGroup);
+        e.setMaxDistanceKm(distanceKm);
+        e.setDistanceOperator(distanceOperator);
         if (coalCondition != null) {
-            e.setCargo(coalCondition.usesAreaAndCargo() ? blankToNull(r.getCargo()) : null);
-            e.setPriority(coalCondition.getOrder());
+            e.setCargo(blankToNull(r.getCargo()));
+            // thứ tự xét: người dùng nhập thì theo đó; để trống thì như 3 dạng cũ (chỉ xe = 1, có khu vực/hàng = 2, có cung độ = 3)
+            e.setPriority(r.getPriority() != null ? r.getPriority() : distanceKm != null ? 3 : coalCondition.getOrder());
         } else {
             Integer priority = null;
             if (usesConditions) {
@@ -236,6 +239,16 @@ public class FuelNormFactorService {
     }
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
+
+    /** Dấu cung độ: < <= > >= (chấp nhận cả ≤ ≥); trống = "<" (dữ liệu cũ chỉ có "nhỏ hơn"). */
+    static String normalizeOperator(String op) {
+        String t = op == null ? "" : op.trim().replace("≤", "<=").replace("≥", ">=");
+        if (t.isEmpty()) return "<";
+        if (!List.of("<", "<=", ">", ">=").contains(t)) {
+            throw new BadRequestException("Dấu cung độ không hợp lệ: \"" + op + "\" (<, <=, >, >=)");
+        }
+        return t;
+    }
 
     private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v.trim();
@@ -268,6 +281,7 @@ public class FuelNormFactorService {
                 .cargo(e.getCargo())
                 .areaGroup(e.getAreaGroup())
                 .maxDistanceKm(e.getMaxDistanceKm())
+                .distanceOperator(e.getMaxDistanceKm() == null ? null : e.getDistanceOperator() == null ? "<" : e.getDistanceOperator())
                 .priority(e.getPriority())
                 .roundDigits(e.getRoundDigits())
                 .factor(e.getFactor())

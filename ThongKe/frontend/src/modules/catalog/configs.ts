@@ -509,13 +509,6 @@ export const fuelRenovationFactorConfig: CatalogConfig = {
   ],
 };
 
-/**
- * HS Than (CN-NK): MỖI DẠNG ĐIỀU KIỆN một cấu hình riêng với đúng các trường của nó. Công thức xét theo thứ tự từ
- * trên xuống (1 → 2 → 3), thoả dạng nào thì không xét tiếp. Phải khớp FuelCoalCondition phía backend.
- */
-export const COAL_CONDITIONS = ["Chủng loại xe", "Khu vực + Hàng + Xe", "Cung độ + Xe"] as const;
-export type CoalConditionLabel = (typeof COAL_CONDITIONS)[number];
-
 const coalVehicleField = (placeholder: string): CatalogField => ({
   multiSource: "vehicleTypes",
   key: "vehicleType",
@@ -536,49 +529,41 @@ const coalProductField: CatalogField = {
   width: "min-w-[130px]",
 };
 
-export function fuelCoalFactorConfigFor(condition: CoalConditionLabel): CatalogConfig {
-  const fields: CatalogField[] =
-    condition === "Chủng loại xe"
-      ? [coalVehicleField("VolvoA40F, VolvoA40G")]
-      : condition === "Khu vực + Hàng + Xe"
-        ? [
-            {
-              key: "areaGroup",
-              label: "Khu vực xúc (nhóm)",
-              required: true,
-              type: "select",
-              options: [{ value: "CS", label: "CS" }, { value: "KC", label: "KC" }],
-              width: "min-w-[160px]",
-            },
-            { key: "cargo", label: "Chủng loại hàng", required: true, type: "text", multiSource: "cargoTypes", placeholder: "SPNT.Baichua", width: "min-w-[200px]" },
-            coalVehicleField("HD465*"),
-          ]
-        : [
-            { key: "maxDistanceKm", label: "Cung độ toàn tuyến nhỏ hơn (km)", required: true, type: "number", width: "min-w-[230px]" },
-            coalVehicleField("HD465-7R"),
-          ];
-  const order = COAL_CONDITIONS.indexOf(condition) + 1;
-  return {
-    basePath: "/fuel-coal-factors",
-    title: `Hệ số Than (CN-NK) — ${condition}`,
-    nounPhrase: `hệ số Than (CN-NK) theo ${condition.toLowerCase()}`,
-    breadcrumb: ["Danh mục", "Thống kê sản lượng"],
-    searchPlaceholder: "Tìm kiếm theo thời gian, SPNT/CN, chủng loại xe, ghi chú",
-    description: `Dạng điều kiện ${order}/3. Chọn SPNT/CN trước (vd Than_CN), rồi các điều kiện bên dưới; chuyến có SPNT/CN khác thì dòng không áp (hệ số = 1). Các dạng xét theo thứ tự 1 → 2 → 3, thoả dạng nào thì không xét tiếp; không dạng nào thoả = 1. Chủng loại xe / hàng ghi nhiều giá trị cách nhau bằng dấu phẩy, dấu * ở cuối = bắt đầu bằng (vd HD465* = 5 ký tự đầu là HD465).`,
-    uniqueCodeKey: null,
-    labelKey: "period",
-    fixedValues: { coalCondition: condition },
-    fields: [
-      periodField,
-      coalProductField,
-      ...fields,
-      { key: "factor", label: "Hệ số", required: true, type: "number", width: "min-w-[110px]" },
-      { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
-    ],
-  };
-}
+export const DISTANCE_OPERATORS = [
+  { value: "<", label: "< (nhỏ hơn)" },
+  { value: "<=", label: "≤ (nhỏ hơn hoặc bằng)" },
+  { value: ">", label: "> (lớn hơn)" },
+  { value: ">=", label: "≥ (lớn hơn hoặc bằng)" },
+];
 
-export const fuelCoalFactorConfig: CatalogConfig = fuelCoalFactorConfigFor("Chủng loại xe");
+/**
+ * HS Than (CN-NK): MỘT danh mục duy nhất (2026-12-25, chủ dự án: "3 cái này gộp vào 1 cái thôi"). Mọi điều kiện ngoài SPNT/CN và
+ * Chủng loại xe để trống = không xét, đã khai thì chuyến phải thoả TẤT CẢ; các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng;
+ * không dòng nào thoả = 1. Phải khớp FuelNormFactorSet.coalFactor phía backend.
+ */
+export const fuelCoalFactorConfig: CatalogConfig = {
+  basePath: "/fuel-coal-factors",
+  title: "Hệ số Than (CN-NK)",
+  nounPhrase: "hệ số Than (CN-NK)",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, SPNT/CN, chủng loại xe, chủng loại hàng, ghi chú",
+  description:
+    "Chọn SPNT/CN trước (vd Than_CN), rồi Chủng loại xe và các điều kiện còn lại (Khu vực xúc, Chủng loại hàng, Cung độ toàn tuyến — chọn dấu <, ≤, >, ≥). Điều kiện nào để trống thì không xét, đã khai thì chuyến phải thoả tất cả. Các dòng xét theo Thứ tự xét (số nhỏ trước), dòng thoả đầu tiên thắng; để trống Thứ tự xét thì tự đặt (chỉ xe = 1, có khu vực/hàng = 2, có cung độ = 3). Chuyến không thuộc dòng nào thì hệ số = 1. Chủng loại xe / hàng ghi nhiều giá trị cách nhau bằng dấu phẩy, dấu * ở cuối = bắt đầu bằng (vd HD465* = 5 ký tự đầu là HD465).",
+  uniqueCodeKey: null,
+  labelKey: "period",
+  fields: [
+    periodField,
+    coalProductField,
+    coalVehicleField("HD465*, VolvoA40F"),
+    { key: "areaGroup", label: "Khu vực xúc (nhóm)", type: "select", options: [{ value: "CS", label: "CS" }, { value: "KC", label: "KC" }], width: "min-w-[160px]" },
+    { key: "cargo", label: "Chủng loại hàng", type: "text", multiSource: "cargoTypes", placeholder: "SPNT.Baichua", width: "min-w-[200px]" },
+    { key: "distanceOperator", label: "Dấu cung độ", type: "select", options: DISTANCE_OPERATORS, width: "min-w-[170px]" },
+    { key: "maxDistanceKm", label: "Cung độ toàn tuyến (km)", type: "number", width: "min-w-[190px]" },
+    { key: "priority", label: "Thứ tự xét", type: "number", width: "min-w-[110px]" },
+    { key: "factor", label: "Hệ số", required: true, type: "number", width: "min-w-[110px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
 
 /**
  * Hệ số BSNL: MỖI LOẠI một cấu hình riêng với đúng các trường phù hợp (cùng bảng `fuel_norm_factors`, tách bằng

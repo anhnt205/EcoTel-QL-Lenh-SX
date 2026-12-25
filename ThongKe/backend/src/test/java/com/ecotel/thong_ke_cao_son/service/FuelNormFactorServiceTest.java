@@ -107,8 +107,8 @@ class FuelNormFactorServiceTest {
     }
 
     @Test
-    @DisplayName("HS Than (CN-NK): mỗi dạng điều kiện chỉ giữ trường của nó, thứ tự xét = thứ tự dạng, thiếu trường bắt buộc → lỗi")
-    void coalConditionsKeepOnlyTheirFields() {
+    @DisplayName("HS Than (CN-NK) gộp 1 danh mục: điều kiện nào khai thì giữ, thứ tự xét mặc định như 3 dạng cũ, dấu cung độ chọn được, thiếu trường bắt buộc → lỗi")
+    void coalMergedConditions() {
         when(repository.save(any(FuelNormFactor.class))).thenAnswer(inv -> inv.getArgument(0));
         com.ecotel.thong_ke_cao_son.model.AcceptanceProduct thanCn = new com.ecotel.thong_ke_cao_son.model.AcceptanceProduct();
         thanCn.setId(55L);
@@ -118,21 +118,16 @@ class FuelNormFactorServiceTest {
 
         FuelNormFactorRequest byVehicle = request("01/2026 - 12/2026", "1.02");
         byVehicle.setAcceptanceProductId(55L);
-        byVehicle.setCoalCondition("Chủng loại xe");
         byVehicle.setVehicleType("VolvoA40F, VolvoA40G");
-        byVehicle.setAreaGroup("CS");
-        byVehicle.setCargo("x");
-        byVehicle.setMaxDistanceKm(new java.math.BigDecimal("1.5"));
         FuelNormFactorResponse r = service().create(FuelNormFactorKind.COAL_CN_NK, byVehicle);
         assertThat(r.getAreaGroup()).isNull();
         assertThat(r.getCargo()).isNull();
         assertThat(r.getMaxDistanceKm()).isNull();
+        assertThat(r.getDistanceOperator()).isNull();
         assertThat(r.getPriority()).isEqualTo(1);
-        assertThat(r.getAcceptanceProductId()).isEqualTo(55L);
         assertThat(r.getAcceptanceProductName()).isEqualTo("Than CN");
 
         FuelNormFactorRequest areaCargo = request("01/2026 - 12/2026", "0.9");
-        areaCargo.setCoalCondition("Khu vực + Hàng + Xe");
         areaCargo.setAcceptanceProductId(55L);
         areaCargo.setVehicleType("HD465*");
         areaCargo.setAreaGroup("cs");
@@ -143,28 +138,45 @@ class FuelNormFactorServiceTest {
         assertThat(r.getPriority()).isEqualTo(2);
 
         FuelNormFactorRequest distance = request("01/2026 - 12/2026", "1.15");
-        distance.setCoalCondition("Cung độ + Xe");
         distance.setAcceptanceProductId(55L);
         distance.setVehicleType("HD465-7R");
         distance.setMaxDistanceKm(new java.math.BigDecimal("1.5"));
-        distance.setAreaGroup("CS");
         r = service().create(FuelNormFactorKind.COAL_CN_NK, distance);
         assertThat(r.getMaxDistanceKm()).isEqualByComparingTo("1.5");
-        assertThat(r.getAreaGroup()).isNull();
+        assertThat(r.getDistanceOperator()).isEqualTo("<"); // không chọn dấu = nhỏ hơn (như dữ liệu cũ)
         assertThat(r.getPriority()).isEqualTo(3);
 
+        // gộp: khu vực + hàng + cung độ cùng một dòng, dấu ≥, thứ tự xét tự đặt
+        FuelNormFactorRequest both = request("01/2026 - 12/2026", "1.2");
+        both.setAcceptanceProductId(55L);
+        both.setVehicleType("HD465*");
+        both.setAreaGroup("KC");
+        both.setMaxDistanceKm(new java.math.BigDecimal("3"));
+        both.setDistanceOperator("≥");
+        both.setPriority(7);
+        r = service().create(FuelNormFactorKind.COAL_CN_NK, both);
+        assertThat(r.getAreaGroup()).isEqualTo("KC");
+        assertThat(r.getMaxDistanceKm()).isEqualByComparingTo("3");
+        assertThat(r.getDistanceOperator()).isEqualTo(">=");
+        assertThat(r.getPriority()).isEqualTo(7);
+
+        FuelNormFactorRequest badOp = request("01/2026 - 12/2026", "1");
+        badOp.setAcceptanceProductId(55L);
+        badOp.setVehicleType("HD465*");
+        badOp.setMaxDistanceKm(java.math.BigDecimal.ONE);
+        badOp.setDistanceOperator("=");
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.COAL_CN_NK, badOp))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Dấu cung độ");
+
         FuelNormFactorRequest noProduct = request("01/2026 - 12/2026", "1.02");
-        noProduct.setCoalCondition("Chủng loại xe");
         noProduct.setVehicleType("VolvoA40F");
         assertThatThrownBy(() -> service().create(FuelNormFactorKind.COAL_CN_NK, noProduct))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("SPNT/CN");
 
-        FuelNormFactorRequest missing = request("01/2026 - 12/2026", "1.15");
-        missing.setCoalCondition("Cung độ + Xe");
-        missing.setAcceptanceProductId(55L);
-        missing.setVehicleType("HD465-7R");
-        assertThatThrownBy(() -> service().create(FuelNormFactorKind.COAL_CN_NK, missing))
-                .isInstanceOf(BadRequestException.class).hasMessageContaining("Cung độ");
+        FuelNormFactorRequest noVehicle = request("01/2026 - 12/2026", "1.15");
+        noVehicle.setAcceptanceProductId(55L);
+        assertThatThrownBy(() -> service().create(FuelNormFactorKind.COAL_CN_NK, noVehicle))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Chủng loại xe");
     }
 
     @Test
