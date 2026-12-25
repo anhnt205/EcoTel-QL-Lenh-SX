@@ -38,6 +38,10 @@ export const NO_BRANDING = LEGACY_BACKEND && (import.meta as any).env?.VITE_BRAN
 // VITE_TWIN_API=true hiện lại màn này dù VITE_LEGACY_BACKEND=true.
 export const NO_TWIN = LEGACY_BACKEND && (import.meta as any).env?.VITE_TWIN_API !== "true";
 
+// Nút "Lấy từ Thống kê" / "So sánh" ở bảng Năng suất PXVT cần API GET /sheet-reports/productivity/thongke.
+// VITE_TK_PRODUCTIVITY_API=true hiện lại hai nút dù VITE_LEGACY_BACKEND=true (API tự báo 503 nếu máy chủ chưa nối Thống kê).
+export const NO_TK_PRODUCTIVITY = LEGACY_BACKEND && (import.meta as any).env?.VITE_TK_PRODUCTIVITY_API !== "true";
+
 // VITE_HIDE_MODULES="dashboard,orders": ẩn hẳn các module (khoá như config/modules.js) khỏi menu và chặn mở bằng đường dẫn,
 // với MỌI người dùng kể cả admin. Bản 6883 (gdata) đặt "dashboard,orders" — chủ dự án 2026-12-05: "Bỏ menu tổng quan và lệnh
 // sản xuất khỏi 6883". Bản thật không đặt biến này → giữ nguyên. Ẩn "dashboard" thì "/" chuyển sang mục menu đầu tiên.

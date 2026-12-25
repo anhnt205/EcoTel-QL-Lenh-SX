@@ -6,7 +6,7 @@ import { CompareArrows, CloudDownload, OpenInNew, Sync } from '@mui/icons-materi
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import api from '../../config/api.config';
-import { LEGACY_BACKEND } from '../../config/features';
+import { LEGACY_BACKEND, NO_TK_PRODUCTIVITY } from '../../config/features';
 import { MONO } from './overviewShared';
 import { useOverviewTheme } from './overviewTheme';
 import SheetTable, { type CellMarks } from './SheetTable';
@@ -114,7 +114,7 @@ function useThongkeProductivity(monthKeys: string[], enabled: boolean) {
     return useQuery<ThongkeData>({
         queryKey: ['sheet-productivity-thongke', key],
         queryFn: () => api.get('/sheet-reports/productivity/thongke', { params: { months: key } }).then((res) => res.data.data),
-        enabled: enabled && !LEGACY_BACKEND && monthKeys.length > 0,
+        enabled: enabled && !NO_TK_PRODUCTIVITY && monthKeys.length > 0,
         staleTime: 60 * 1000,
         retry: 0,
     });
@@ -273,7 +273,7 @@ export function ProductivityDetail({
                 <Link href={data.sheetUrl} target="_blank" rel="noopener noreferrer" underline="hover" sx={{ fontFamily: MONO, fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 0.5, color: p.accent }}>
                     Mở Google Sheet <OpenInNew sx={{ fontSize: 14 }} />
                 </Link>
-                {!LEGACY_BACKEND && sheetMonths.length > 0 && (
+                {!NO_TK_PRODUCTIVITY && sheetMonths.length > 0 && (
                     <>
                         <Button
                             size="small"
