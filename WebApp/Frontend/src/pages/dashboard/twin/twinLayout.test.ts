@@ -1,4 +1,4 @@
-import { hash01, placeDevice, pointOnRoute, ROUTE, ROUTE_LEN, TWIN_H, TWIN_W, TwinGroup } from './twinLayout';
+import { hash01, loadingSlot, nearestRoutePoint, placeDevice, pointOnRoute, ROUTE, ROUTE_LEN, ROUTE_PATH, TWIN_H, TWIN_W, TwinGroup } from './twinLayout';
 
 describe('hash01', () => {
     it('ổn định và nằm trong [0,1)', () => {
@@ -56,5 +56,27 @@ describe('placeDevice', () => {
         }
         const xs = Array.from({ length: 80 }, (_, i) => placeDevice(`t${i}`, 'truck', true).x);
         expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500);
+    });
+});
+
+describe('đường chạy và chỗ đứng quanh máy xúc', () => {
+    it('ROUTE_PATH khép kín và có đủ đỉnh', () => {
+        expect(ROUTE_PATH.startsWith(`M ${ROUTE[0].x} ${ROUTE[0].y} L `)).toBe(true);
+        expect(ROUTE_PATH.endsWith(' Z')).toBe(true);
+        expect(ROUTE_PATH.split(' L ').length).toBe(ROUTE.length);
+    });
+    it('nearestRoutePoint trả đúng đỉnh gần nhất', () => {
+        expect(nearestRoutePoint({ x: ROUTE[5].x + 3, y: ROUTE[5].y - 2 })).toEqual(ROUTE[5]);
+    });
+    it('loadingSlot: mỗi chỗ một vị trí riêng, cách máy xúc 20–40px, vòng ngoài xa hơn vòng trong', () => {
+        const at = { x: 500, y: 350 };
+        const pts = Array.from({ length: 12 }, (_, i) => loadingSlot(at, i));
+        expect(new Set(pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)).size).toBe(12);
+        pts.forEach((p) => {
+            const d = Math.hypot(p.x - at.x, p.y - at.y);
+            expect(d).toBeGreaterThanOrEqual(19.9);
+            expect(d).toBeLessThanOrEqual(34.1);
+        });
+        expect(Math.hypot(pts[6].x - at.x, pts[6].y - at.y)).toBeGreaterThan(Math.hypot(pts[0].x - at.x, pts[0].y - at.y));
     });
 });

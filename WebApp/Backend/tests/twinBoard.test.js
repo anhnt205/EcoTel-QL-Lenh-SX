@@ -74,3 +74,21 @@ describe('buildTwin', () => {
         expect(buildTwin()).toEqual({ devices: [], counts: {} });
     });
 });
+
+describe('buildTwin: xe được máy xúc nào phục vụ', () => {
+    const devs = [dev('1'), dev('2'), dev('3', { group: 'excavator', code: 'MX01' }), dev('4', { group: 'excavator', code: 'MX02' })];
+
+    test('xe lấy máy xúc của lệnh có mức ưu tiên cao nhất; máy xúc tắt trong lệnh không tính; chỉ xe tải có excavatorId', () => {
+        const orders = [
+            { _id: OID('a'), status: 'completed', device: [OID('1')], excavator: [{ device: OID('4'), status: true }] },
+            { _id: OID('b'), status: 'in_progress', device: [OID('1'), OID('2')], excavator: [{ device: OID('3'), status: true }] },
+            { _id: OID('c'), status: 'in_progress', device: [OID('2')], excavator: [{ device: OID('4'), status: false }] }, // máy tắt → bỏ
+        ];
+        const { devices: rows } = buildTwin({ devices: devs, orders });
+        const by = (c) => rows.find((r) => r.id === OID(c));
+        expect(by('1').excavatorId).toBe(OID('3'));
+        expect(by('2').excavatorId).toBe(OID('3'));
+        expect(by('3').excavatorId).toBeNull(); // máy xúc không có "máy xúc phục vụ"
+        expect(buildTwin({ devices: devs, orders: [] }).devices.every((r) => r.excavatorId === null)).toBe(true);
+    });
+});

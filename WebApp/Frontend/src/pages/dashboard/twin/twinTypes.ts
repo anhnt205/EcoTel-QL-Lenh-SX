@@ -14,6 +14,7 @@ export interface TwinDevice {
     cubicMeter: number;
     ton: number;
     fuelUsed: number | null; // lít; null = chưa có báo cáo ca có tồn cuối
+    excavatorId: string | null; // xe tải: máy xúc đang phục vụ theo lệnh trong ngày
 }
 
 export interface TwinData {
@@ -42,3 +43,21 @@ export const deviceTitle = (d: TwinDevice) => d.vehicleNumber || d.code;
 
 /** Chuỗi tìm kiếm của một thiết bị. */
 export const twinSearchText = (d: TwinDevice) => [d.vehicleNumber, d.code, d.model, d.department?.code, d.department?.name].filter(Boolean).join(' ').toLowerCase();
+
+/** Sản lượng một xe trong ngày lấy từ Thống kê (GET /dispatch-board/twin-thongke). */
+export interface TkVehicleOutput {
+    trips: number;
+    m3: number;
+    ton: number;
+    tkm: number;
+}
+export interface TkVehicleData {
+    date: string;
+    fetchedAt: string;
+    vehicles: Record<string, TkVehicleOutput>; // khoá = mã xe viết hoa
+}
+
+const normCode = (v: string) => v.trim().toUpperCase();
+/** Tìm sản lượng của thiết bị trong dữ liệu Thống kê: theo mã thiết bị, không có thì theo biển số. */
+export const tkOutputOf = (tk: TkVehicleData | undefined, d: TwinDevice): TkVehicleOutput | undefined =>
+    tk ? tk.vehicles[normCode(d.code)] ?? (d.vehicleNumber ? tk.vehicles[normCode(d.vehicleNumber)] : undefined) : undefined;
