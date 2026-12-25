@@ -3,7 +3,7 @@ import { Box, Typography, useMediaQuery } from '@mui/material';
 import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
 import { ClockPanel, LegendPanel, MapView, OverviewPanel, ProductionPanel } from './distribution/Hud';
-import { LEGACY_BACKEND } from '../../config/features';
+import { NO_TWIN } from '../../config/features';
 import TwinMap from './twin/TwinMap';
 import { TwinInfoPanel, TwinTypePanel } from './twin/TwinPanels';
 import { useTwinState } from './twin/useTwin';
@@ -40,9 +40,9 @@ interface Tip {
 const so = (n: number) => n.toLocaleString('vi-VN');
 
 const VIEW_KEY = 'dpmm.overview.view';
-// Backend cũ chưa có /dispatch-board/twin → không có màn Digital Twin
+// Backend cũ chưa có /dispatch-board/twin (xem NO_TWIN) → không có màn Digital Twin
 const readView = (): MapView => {
-    if (LEGACY_BACKEND) return 'map';
+    if (NO_TWIN) return 'map';
     try {
         return localStorage.getItem(VIEW_KEY) === 'twin' ? 'twin' : 'map';
     } catch {
@@ -107,7 +107,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
 
     const overview = <OverviewPanel machineCount={machineCount} vehicleCount={vehicleCount} departmentCount={departmentCount} userCount={userCount} />;
     const production = <ProductionPanel metrics={metrics} today={today} />;
-    const clock = <ClockPanel view={view} onView={LEGACY_BACKEND ? undefined : setView} />;
+    const clock = <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} />;
     const legend = <LegendPanel unitCount={cards.length} deviceCount={grandTotal} />;
 
     return (
