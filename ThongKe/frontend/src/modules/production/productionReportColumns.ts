@@ -121,8 +121,6 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
     value: (r) => (r.acceptanceProduct ? classifyEarthCoal(r.acceptanceProduct) : ""),
   },
   { key: "__laiXeBoTuc", label: "Lái xe bổ túc", width: wOf("Lái xe bổ túc"), value: (r) => (r.supplementaryVehicle ? "x" : "") },
-  // Hệ số chênh lệch CTNB đúng số đã nhập ở Vận tải (2026-12-24, chủ dự án: "trường đó hiển thị trong 2 bảng Sản lượng thống kê (trừ đá và sau trừ đá)")
-  { ...n("ctnbDeviationCoefficient", "Hệ số chênh lệch CTNB", 6), minScale: 0 },
   // Hệ số chênh lệch _CTNB (Báo chuyến) = 0/trống → 1; khác 0 → chính hệ số đó
   { ...n("ctnbFactor", "HS áp cho than CTNB", 4), minScale: 0 },
   t("cargoSpntCn", "SPNT/CN"),
