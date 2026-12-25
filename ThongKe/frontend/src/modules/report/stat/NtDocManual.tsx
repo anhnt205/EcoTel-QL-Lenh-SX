@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Copy, Eye, EyeOff, Plus, Save, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PrintButton } from "@/components/PrintButton";
@@ -16,7 +16,40 @@ import { copyPaper, NT_COUNCIL, NT_SIGN_DEPTS, ntBasis } from "./NtDocPaper";
  * (2026-12-25, chủ dự án: "đổi hết form cho tôi, cho phép nhập, copy dán nhé"). Bấm Sao chép rồi dán sang Word / Excel.
  */
 interface Group { text: string; span: number }
-interface Table { heading?: string; groups?: Group[]; head: string[]; rows: { no: string; label: string; bold?: boolean }[] }
+/** Ô tiêu đề nhiều tầng: chữ, số cột và số dòng gộp (như ô gộp của Excel). */
+interface HdrCell { text: string; colSpan: number; rowSpan: number }
+interface Table { heading?: string; groups?: Group[]; head: string[]; /** tiêu đề nhiều tầng nhập từ Excel / do người dùng sửa; không có thì dựng từ groups + head */ hdr?: HdrCell[][]; rows: { no: string; label: string; bold?: boolean }[] }
+
+/** Dựng ô tiêu đề từ groups + head (mẫu có sẵn): nhóm có tên → tên nhóm ở trên, từng cột ở dưới; không tên → cột gộp 2 dòng. */
+function buildHdr(t: Table): HdrCell[][] {
+  if (!t.groups) return [t.head.map((text) => ({ text, colSpan: 1, rowSpan: 1 }))];
+  const top: HdrCell[] = [];
+  const sub: HdrCell[] = [];
+  let i = 0;
+  for (const g of t.groups) {
+    if (g.text) {
+      top.push({ text: g.text, colSpan: g.span, rowSpan: 1 });
+      for (let k = 0; k < g.span; k++) sub.push({ text: t.head[i + k], colSpan: 1, rowSpan: 1 });
+    } else for (let k = 0; k < g.span; k++) top.push({ text: t.head[i + k], colSpan: 1, rowSpan: 2 });
+    i += g.span;
+  }
+  return [top, sub];
+}
+
+/** Cột cuối (0-based) mà mỗi ô tiêu đề phủ tới — để kéo mép phải đổi độ rộng đúng cột. */
+function hdrEnds(hdr: HdrCell[][]): number[][] {
+  const taken = new Set<string>();
+  return hdr.map((row, ri) => {
+    let c = 0;
+    return row.map((cell) => {
+      while (taken.has(`${ri}:${c}`)) c++;
+      for (let dr = 0; dr < cell.rowSpan; dr++) for (let dc = 0; dc < cell.colSpan; dc++) taken.add(`${ri + dr}:${c + dc}`);
+      const end = c + cell.colSpan - 1;
+      c += cell.colSpan;
+      return end;
+    });
+  });
+}
 interface Template { /** biểu chọn đơn vị: lấy danh sách đơn vị từ biểu số liệu này (không có = một đơn vị duy nhất) */ unitSpec?: string; fallbackUnits?: string[]; unit: string; short: string; manager: string; /** tên quản đốc ghi sẵn theo mẫu giấy (sửa được) */ managerName?: string; council?: [string, string][]; depts?: string[]; note?: string; tables: Table[] }
 
 const PCT = ["Tồn đầu kỳ", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Than tiêu thụ", "Xuất chuyển tải", "Nhập chuyển tải", "Than tồn cuối kỳ"];
@@ -139,6 +172,7 @@ interface Grid {
   toggleHide: (ti: number, id: number) => void;
   /** xóa hẳn dòng do người dùng thêm (dòng mẫu chỉ ẩn được) */
   delRow: (ti: number, id: number) => void;
+  setHdr: (ti: number, r: number, c: number, text: string) => void;
 }
 
 const W_TT = 44, W_LABEL = 230, W_DATA = 100, H_MIN = 24;
@@ -156,30 +190,15 @@ function drag(e: React.MouseEvent, axis: "x" | "y", start: number, onSize: (v: n
 
 function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; showHidden: boolean }) {
   const cols = t.head.length;
+  const hdr = t.hdr ?? buildHdr(t);
+  const ends = hdrEnds(hdr);
+  const nh = hdr.length;
   const wT = g.w(`${ti}:T`) ?? W_TT, wL = g.w(`${ti}:L`) ?? W_LABEL;
   const wD = (c: number) => g.w(`${ti}:${c}`) ?? W_DATA;
   const total = wT + wL + Array.from({ length: cols }, (_, c) => wD(c + 1)).reduce((a, b) => a + b, 0);
-  /** ô tiêu đề cột: kéo mép phải để đổi độ rộng (nút kéo không in, không sao chép) */
-  const rth = (ck: string, now: number, text: ReactNode, key: string, props: { rowSpan?: number; cls?: string } = {}) => (
-    <th key={key} rowSpan={props.rowSpan} className={`${TD} relative bg-[#dbe5f1] ${props.cls ?? ""}`}>
-      {text}
-      <span data-no-print title="Kéo để đổi độ rộng cột" onMouseDown={(e) => drag(e, "x", (e.currentTarget.parentElement as HTMLElement).offsetWidth || now, (v) => g.setW(ck, v))} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400" />
-    </th>
+  const grip = (ck: string, now: number) => (
+    <span data-no-print title="Kéo để đổi độ rộng cột" onMouseDown={(e) => drag(e, "x", (e.currentTarget.parentElement as HTMLElement).offsetWidth || now, (v) => g.setW(ck, v))} className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-blue-400" />
   );
-  const rs = t.groups ? 2 : 1;
-  const leaf = (c: number, rowSpan?: number) => rth(`${ti}:${c + 1}`, wD(c + 1), t.head[c], `h${c}`, { rowSpan, cls: "text-[10.5pt]" });
-  const top: ReactNode[] = [];
-  const sub: ReactNode[] = [];
-  if (t.groups) {
-    let i = 0;
-    for (const gr of t.groups) {
-      if (gr.text) {
-        top.push(<th key={`g${i}`} colSpan={gr.span} className={`${TD} bg-[#dbe5f1]`}>{gr.text}</th>);
-        for (let k = 0; k < gr.span; k++) sub.push(leaf(i + k));
-      } else for (let k = 0; k < gr.span; k++) top.push(leaf(i + k, 2));
-      i += gr.span;
-    }
-  }
   return (
     <div className="mb-4">
       {t.heading && <p className="mb-1 font-bold">{t.heading}</p>}
@@ -190,13 +209,26 @@ function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; 
           {Array.from({ length: cols }, (_, c) => <col key={c} style={{ width: wD(c + 1) }} />)}
         </colgroup>
         <thead>
-          <tr>
-            {rth(`${ti}:T`, wT, "TT", "tt", { rowSpan: rs })}
-            {rth(`${ti}:L`, wL, "Chỉ tiêu", "lb", { rowSpan: rs })}
-            {t.groups ? top : t.head.map((_, i) => leaf(i))}
-            <th data-no-print rowSpan={rs} className="w-14 border-0" />
-          </tr>
-          {t.groups ? <tr>{sub}</tr> : null}
+          {hdr.map((row, ri) => (
+            <tr key={ri}>
+              {ri === 0 && <th rowSpan={nh} className={`${TD} relative bg-[#dbe5f1]`}>TT{grip(`${ti}:T`, wT)}</th>}
+              {ri === 0 && <th rowSpan={nh} className={`${TD} relative bg-[#dbe5f1]`}>Chỉ tiêu{grip(`${ti}:L`, wL)}</th>}
+              {row.map((cell, ci) => (
+                <th key={ci} colSpan={cell.colSpan} rowSpan={cell.rowSpan} className={`${TD} relative bg-[#dbe5f1] text-[10.5pt]`}>
+                  <span
+                    contentEditable
+                    suppressContentEditableWarning
+                    spellCheck={false}
+                    title="Bấm để sửa chữ tiêu đề"
+                    className="block outline-none focus:bg-yellow-50"
+                    onBlur={(e) => { const v = e.currentTarget.innerText.trim(); if (v !== cell.text) g.setHdr(ti, ri, ci, v); }}
+                  >{cell.text}</span>
+                  {grip(`${ti}:${ends[ri][ci] + 1}`, wD(ends[ri][ci] + 1))}
+                </th>
+              ))}
+              {ri === 0 && <th data-no-print rowSpan={nh} className="w-14 border-0" />}
+            </tr>
+          ))}
         </thead>
         <tbody>
           {g.rowsOf(ti).map((i) => {
@@ -229,8 +261,13 @@ function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; 
   );
 }
 
+/** Ô chữ sửa được ngay trên tờ (tên hội đồng, chức danh, tên người ký…). */
+function Txt({ value, onChange, className = "", placeholder }: { value: string; onChange: (v: string) => void; className?: string; placeholder?: string }) {
+  return <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={`bg-transparent outline-none focus:bg-yellow-50 ${className}`} style={{ font: "inherit", fontWeight: "inherit" }} />;
+}
+
 /** Dữ liệu lưu theo tháng: ô (khóa "bảng:dòng:cột", cột 0 = tên dòng) + tên người ký. */
-interface Saved { cells: Record<string, string>; manager: string; signer: string; note: string; colW: Record<string, number>; rowH: Record<string, number>; /** mã dòng đang ẩn của từng bảng (kiểu Hide/Unhide của Excel) */ hidden: Record<string, number[]>; /** thứ tự dòng từng bảng (mã dòng; mã >= số dòng mẫu = dòng thêm) */ order: Record<string, number[]> }
+interface Saved { /** bảng riêng của đơn vị (tiêu đề, dòng) — nhập từ Excel hoặc sau khi sửa tiêu đề; không có thì dùng bảng mẫu */ tables?: Table[]; council?: [string, string][]; depts?: string[]; managerRole?: string; unitTitle?: string; basisShort?: string; rightSigner?: string; cells: Record<string, string>; manager: string; signer: string; note: string; colW: Record<string, number>; rowH: Record<string, number>; /** mã dòng đang ẩn của từng bảng (kiểu Hide/Unhide của Excel) */ hidden: Record<string, number[]>; /** thứ tự dòng từng bảng (mã dòng; mã >= số dòng mẫu = dòng thêm) */ order: Record<string, number[]> }
 const EMPTY: Saved = { cells: {}, manager: "", signer: "", note: "", colW: {}, rowH: {}, hidden: {}, order: {} };
 
 /** Mã các dòng đang hiện của bảng `ti`: đã sắp / thêm / xóa thì theo bản lưu, chưa thì đúng dòng mẫu. */
@@ -250,8 +287,10 @@ export default function NtDocManual({ template }: { template: string }) {
   const [unit, setUnit] = useState("");
   const base = useMemo<Saved>(() => ({ ...EMPTY, manager: t.managerName ?? "", signer: t.managerName ?? "", note: t.note ?? "" }), [t]);
   const data = store[unit] ?? base;
+  const tt = useMemo(() => ({ ...t, tables: data.tables ?? t.tables }), [t, data.tables]);
   const setData = useCallback((f: Saved | ((d: Saved) => Saved)) => setStore((s) => { const cur = s[unit] ?? base; return { ...s, [unit]: typeof f === "function" ? f(cur) : f }; }), [unit, base]);
   const [dirty, setDirty] = useState(false);
+  const setInfo = useCallback((p: Partial<Saved>) => { setData((d) => ({ ...d, ...p })); setDirty(true); }, [setData]);
   const [showHidden, setShowHidden] = useState(false);
   const hiddenCount = Object.values(data.hidden).reduce((s, l) => s + l.length, 0);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -288,7 +327,7 @@ export default function NtDocManual({ template }: { template: string }) {
   useEffect(() => {
     if (!doc.data) return;
     const d = doc.data.savedPeriod === period ? doc.data.data : null;
-    const fill = (x: Partial<Saved> | undefined): Saved => ({ cells: x?.cells ?? {}, manager: x?.manager ?? base.manager, signer: x?.signer ?? base.signer, note: x?.note ?? base.note, colW: x?.colW ?? {}, rowH: x?.rowH ?? {}, order: x?.order ?? {}, hidden: x?.hidden ?? {} });
+    const fill = (x: Partial<Saved> | undefined): Saved => ({ tables: x?.tables, council: x?.council, depts: x?.depts, managerRole: x?.managerRole, unitTitle: x?.unitTitle, basisShort: x?.basisShort, rightSigner: x?.rightSigner, cells: x?.cells ?? {}, manager: x?.manager ?? base.manager, signer: x?.signer ?? base.signer, note: x?.note ?? base.note, colW: x?.colW ?? {}, rowH: x?.rowH ?? {}, order: x?.order ?? {}, hidden: x?.hidden ?? {} });
     const raw = d as unknown as { units?: Record<string, Partial<Saved>> } | null;
     setStore(raw?.units ? Object.fromEntries(Object.entries(raw.units).map(([u, x]) => [u, fill(x)])) : d ? { "": fill(d) } : {});
     setSavedAt(d && doc.data.updatedAt ? `${new Date(doc.data.updatedAt).toLocaleString("vi-VN")}${doc.data.updatedByName ? ` — ${doc.data.updatedByName}` : ""}` : null);
@@ -310,23 +349,33 @@ export default function NtDocManual({ template }: { template: string }) {
       h: (k) => data.rowH[k],
       setH: (k, v) => { setData((d) => ({ ...d, rowH: { ...d.rowH, [k]: v } })); setDirty(true); },
       set: (k, v) => { setData((d) => ({ ...d, cells: put(d.cells, k, v) })); setDirty(true); },
-      rowsOf: (ti) => orderOf(data, ti, t.tables[ti].rows.length),
+      rowsOf: (ti) => orderOf(data, ti, tt.tables[ti].rows.length),
       isHidden: (ti, id) => (data.hidden[ti] ?? []).includes(id),
       addRow: (ti, afterId) => {
         setData((d) => {
-          const order = [...orderOf(d, ti, t.tables[ti].rows.length)];
+          const order = [...orderOf(d, ti, tt.tables[ti].rows.length)];
           const at = afterId === null ? order.length : order.indexOf(afterId) + 1;
-          order.splice(at, 0, nextId(order, t.tables[ti].rows.length));
+          order.splice(at, 0, nextId(order, tt.tables[ti].rows.length));
           return { ...d, order: { ...d.order, [ti]: order } };
         });
         setDirty(true);
       },
       delRow: (ti, id) => {
         setData((d) => {
-          const n = t.tables[ti].rows.length;
+          const n = tt.tables[ti].rows.length;
           if (id < n) return d;
           const cells = Object.fromEntries(Object.entries(d.cells).filter(([ck]) => !ck.startsWith(`${ti}:${id}:`)));
           return { ...d, cells, order: { ...d.order, [ti]: orderOf(d, ti, n).filter((x) => x !== id) }, hidden: { ...d.hidden, [ti]: (d.hidden[ti] ?? []).filter((x) => x !== id) } };
+        });
+        setDirty(true);
+      },
+      setHdr: (ti, r, c, text) => {
+        setData((d) => {
+          const tables = (d.tables ?? t.tables).map((x) => ({ ...x }));
+          const hdr = (tables[ti].hdr ?? buildHdr(tables[ti])).map((row) => row.map((x) => ({ ...x })));
+          hdr[r][c].text = text;
+          tables[ti] = { ...tables[ti], hdr };
+          return { ...d, tables };
         });
         setDirty(true);
       },
@@ -339,7 +388,7 @@ export default function NtDocManual({ template }: { template: string }) {
       },
       paste: (k, lines) => {
         const [ti, id, ci] = k.split(":").map(Number);
-        const tb = t.tables[ti];
+        const tb = tt.tables[ti];
         setData((d) => {
           let cells = d.cells;
           const all = [...orderOf(d, ti, tb.rows.length)];
@@ -359,7 +408,7 @@ export default function NtDocManual({ template }: { template: string }) {
         toast.success(`Đã dán ${lines.length} dòng × ${Math.max(...lines.map((l) => l.length))} cột.`);
       },
     };
-  }, [data, t, setData]);
+  }, [data, tt, t, setData]);
 
   const copy = async () => {
     if (paperRef.current) await copyPaper(paperRef.current);
@@ -386,13 +435,18 @@ export default function NtDocManual({ template }: { template: string }) {
       <div className="overflow-x-auto bg-slate-100 p-4">
         <div ref={paperRef} data-nt-paper className="mx-auto w-max min-w-[900px] border bg-white px-8 py-8 text-[12pt] text-black shadow-md" style={{ fontFamily: "'Times New Roman', serif" }}>
           <FormHeading title={title} />
-          <p className="mb-2 font-bold">Đơn vị: {unit || t.unit}</p>
+          <p className="mb-2 font-bold">Đơn vị: <Txt value={data.unitTitle ?? (unit || t.unit)} onChange={(v) => setInfo({ unitTitle: v })} className="w-[70%]" /></p>
           <p className="font-bold">I. Thành phần hội đồng nghiệm thu Công ty</p>
-          <table className="mb-2 w-full border-collapse"><tbody>{(t.council ?? NT_COUNCIL).map(([n, r], i) => <tr key={n}><td className="w-[45%] py-0.5">{i + 1}/. {n}</td><td>{r}</td></tr>)}</tbody></table>
+          <table className="mb-2 w-full border-collapse"><tbody>{(data.council ?? t.council ?? NT_COUNCIL).map(([n, r], i, all) => (
+            <tr key={i}>
+              <td className="w-[45%] py-0.5">{i + 1}/. <Txt value={n} onChange={(v) => setInfo({ council: all.map((x, j) => (j === i ? [v, x[1]] : x)) as [string, string][] })} className="w-[80%]" /></td>
+              <td><Txt value={r} onChange={(v) => setInfo({ council: all.map((x, j) => (j === i ? [x[0], v] : x)) as [string, string][] })} className="w-full" /></td>
+            </tr>
+          ))}</tbody></table>
           <p className="font-bold">II/ Đại diện đơn vị</p>
-          <p className="mb-2 flex gap-1">1/. Ông <input value={data.manager} placeholder="………………………" onChange={(e) => { setData((d) => ({ ...d, manager: e.target.value })); setDirty(true); }} className="w-56 bg-transparent outline-none focus:bg-yellow-50" style={{ font: "inherit" }} /> — {t.manager}</p>
-          <p className="mb-3 italic">* {ntBasis(month, year, unit || t.short)}</p>
-          {t.tables.map((tb, i) => <ManualTable key={i} t={tb} ti={i} g={grid} showHidden={showHidden} />)}
+          <p className="mb-2 flex gap-1">1/. Ông <input value={data.manager} placeholder="………………………" onChange={(e) => { setData((d) => ({ ...d, manager: e.target.value })); setDirty(true); }} className="w-56 bg-transparent outline-none focus:bg-yellow-50" style={{ font: "inherit" }} /> — <Txt value={data.managerRole ?? t.manager} onChange={(v) => setInfo({ managerRole: v })} className="w-80" /></p>
+          <p className="mb-3 italic">* {ntBasis(month, year, data.basisShort ?? (unit || t.short))}</p>
+          {tt.tables.map((tb, i) => <ManualTable key={i} t={tb} ti={i} g={grid} showHidden={showHidden} />)}
           {t.note !== undefined && <input value={data.note} onChange={(e) => { setData((d) => ({ ...d, note: e.target.value })); setDirty(true); }} className="mb-2 w-full bg-transparent italic outline-none focus:bg-yellow-50" style={{ font: "inherit" }} />}
           <div className="mt-6 grid grid-cols-3 gap-4 text-center">
             <div>
@@ -400,8 +454,8 @@ export default function NtDocManual({ template }: { template: string }) {
               <div className="font-bold">QUẢN ĐỐC</div>
               <input value={data.signer} placeholder="Họ tên" onChange={(e) => { setData((d) => ({ ...d, signer: e.target.value })); setDirty(true); }} className="mt-16 w-full bg-transparent text-center font-bold uppercase outline-none focus:bg-yellow-50" style={{ font: "inherit", fontWeight: 700 }} />
             </div>
-            <div className="space-y-3 text-left">{(t.depts ?? NT_SIGN_DEPTS).map((d, i) => <div key={d}>{i + 2}. {d}:………………</div>)}</div>
-            <div><div className="font-bold">HỘI ĐỒNG NGHIỆM THU CÔNG TY</div><div className="font-bold">PHÓ GIÁM ĐỐC</div><div className="mt-16 font-bold">NGUYỄN NGỌC DŨNG</div></div>
+            <div className="space-y-3 text-left">{(data.depts ?? t.depts ?? NT_SIGN_DEPTS).map((d, i, all) => <div key={i}>{i + 2}. <Txt value={d} onChange={(v) => setInfo({ depts: all.map((x, j) => (j === i ? v : x)) })} className="w-[70%]" />:………………</div>)}</div>
+            <div><div className="font-bold">HỘI ĐỒNG NGHIỆM THU CÔNG TY</div><div className="font-bold">PHÓ GIÁM ĐỐC</div><Txt value={data.rightSigner ?? "NGUYỄN NGỌC DŨNG"} onChange={(v) => setInfo({ rightSigner: v })} className="mt-16 w-full text-center font-bold" /></div>
           </div>
         </div>
       </div>
