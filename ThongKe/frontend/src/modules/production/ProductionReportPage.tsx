@@ -67,6 +67,7 @@ const sumPresent = (columnId: string, leafRows: { getValue: (id: string) => unkn
 // Cột đang nhóm — nhớ theo máy (tiện lợi, không bắt buộc): mở lại trang vẫn giữ cách nhóm
 const GROUPING_KEY = "tk.production-report.grouping";
 const COL_LABEL = new Map(ALL_REPORT_COLUMNS.map((c) => [c.key, c.label]));
+const COL_BY_KEY = new Map(ALL_REPORT_COLUMNS.map((c) => [c.key, c]));
 const loadGrouping = (): GroupingState => {
   try {
     const v = JSON.parse(localStorage.getItem(GROUPING_KEY) ?? "[]");
@@ -320,6 +321,28 @@ export default function ProductionReportPage() {
     initialState: { pagination: { pageSize: 15 } },
   });
 
+  // Hàng TỔNG dưới tiêu đề (2026-12-26, chủ dự án: "hiển thị dữ liệu tổng mỗi cột … khi lọc thì tự tính tổng theo lọc … các cột số liệu thôi"):
+  // cộng trên đúng các dòng còn lại sau khi lọc cột (không chỉ trang đang xem); cột chữ để trống
+  const filteredRowsForTotal = table.getFilteredRowModel().rows;
+  const columnTotals = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const key of SUM_COLUMN_KEYS) {
+      const col = COL_BY_KEY.get(key);
+      if (!col) continue;
+      const v = sumPresent(key, filteredRowsForTotal);
+      if (v !== null) out[key] = formatCell(v, TOTAL_ROUND1_KEYS.has(key) ? { ...col, scale: 1 } : col);
+    }
+    // CĐBQ = tổng Tkm ÷ tổng tấn (đúng như dòng nhóm)
+    const avgCol = COL_BY_KEY.get("avgDistanceKm");
+    if (avgCol) {
+      let tkm = 0, ton = 0;
+      for (const r of filteredRowsForTotal) { tkm += r.original.totalTkm ?? 0; ton += r.original.totalTon ?? 0; }
+      const a = avgDistance(tkm, ton);
+      if (a !== null) out.avgDistanceKm = formatCell(a, avgCol);
+    }
+    return out;
+  }, [filteredRowsForTotal]);
+
   const filteredCount = table.getFilteredRowModel().rows.length;
   // số dòng đang phân trang: khi nhóm là số dòng nhóm (+ dòng con của nhóm đang mở), không nhóm = số dòng dữ liệu
   const pagedCount = table.getPrePaginationRowModel().rows.length;
@@ -497,6 +520,19 @@ export default function ProductionReportPage() {
                   ))}
                 </TableRow>
               ))}
+              {/* hàng TỔNG: dính ngay dưới tiêu đề, theo bộ lọc đang áp; chỉ cột số liệu có tổng */}
+              <TableRow className="bg-blue-50 hover:bg-blue-50 dark:bg-blue-950 dark:hover:bg-blue-950 border-b border-blue-200 dark:border-blue-900" data-totals-row>
+                {table.getVisibleLeafColumns().map((column, i) => (
+                  <TableCell
+                    key={column.id}
+                    data-col={column.id}
+                    style={{ width: column.getSize() }}
+                    className="px-2 py-1.5 text-center border-r border-blue-100 dark:border-blue-900 whitespace-nowrap overflow-hidden text-ellipsis text-xs font-bold tabular-nums text-blue-900 dark:text-blue-100"
+                  >
+                    {column.id === "stt" || (i === 0 && !table.getColumn("stt")?.getIsVisible()) ? "Tổng" : (columnTotals[column.id] ?? "")}
+                  </TableCell>
+                ))}
+              </TableRow>
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.length ? (
