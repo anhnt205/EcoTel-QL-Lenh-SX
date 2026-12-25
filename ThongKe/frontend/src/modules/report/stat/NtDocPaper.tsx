@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PrintButton } from "@/components/PrintButton";
 import { FormHeading } from "@/components/common/PaperHeading";
+import { cloneForPrint } from "@/lib/printPaper";
 import { applyBodyFonts, MODERATE_MARGINS, writeExcelHeading } from "@/lib/paperHeading";
 import { conveyorService } from "../conveyor/conveyorService";
 import { buildCross, crossDims, fmtCross, headerRows, toLines, type CrossSpec, type CrossTable } from "./crossForm";
@@ -107,9 +108,16 @@ function cloneWithStyles(src: Element): HTMLElement {
   return dst;
 }
 
-async function copyPaper(el: HTMLElement) {
-  const html = cloneWithStyles(el).outerHTML;
-  const text = el.innerText;
+export async function copyPaper(el: HTMLElement) {
+  // ô nhập → chữ đang hiện (cloneForPrint), gắn tạm vào trang ngoài màn hình để getComputedStyle có kiểu thật
+  const flat = cloneForPrint(el);
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:-99999px;top:0;width:" + el.scrollWidth + "px";
+  host.appendChild(flat);
+  document.body.appendChild(host);
+  const html = cloneWithStyles(flat).outerHTML;
+  const text = flat.innerText;
+  host.remove();
   try {
     await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([text], { type: "text/plain" }) })]);
     toast.success("Đã sao chép biên bản — dán (Ctrl+V) vào Word hoặc Excel.");

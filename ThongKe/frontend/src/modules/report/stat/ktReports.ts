@@ -13,7 +13,6 @@ export const GROUP_III = "III. Biểu báo cáo của công trường, phân xư
 export const GROUP_IV = "IV. Biểu tổng hợp của Phòng Kế toán – Tổ thống kê (Biểu số 1 – 20)";
 const KT = "Phòng Kế toán Cao Sơn — biểu giấy";
 const SL = "Kết quả tính sản lượng (chuyến đã duyệt đối chiếu)";
-const NO_PLAN = "Kế hoạch (QĐ 8701 / KH tháng) chưa có trong Thống kê nên chưa có cột KH và so sánh %.";
 
 type Def = Omit<StatReport, "code" | "group" | "slug" | "caption" | "cn">;
 const mk = (group: string, prefix: string, cn: string) => (n: number, slug: string, x: Def): StatReport => ({
@@ -113,15 +112,15 @@ export const KT_REPORTS: StatReport[] = [
   // 2026-12-25 (chủ dự án: "B1 với B3 gộp vào là BIÊN BẢN NGHIỆM THU KHỐI LƯỢNG THỰC HIỆN CTPX"): B1 (công trường) và B3 (các đơn vị vận tải) một báo cáo, hai tab
   r4(1, "B1", {
     name: "Biên bản nghiệm thu khối lượng thực hiện CTPX (B1, B3)", route: "CTKT, CKCĐ, PXVT → P.KTTCTK", freq: "Tháng",
-    content: "B1 (công trường): theo máy xúc — kế hoạch QĐ 8701; sản lượng nghiệm thu đất SX (trong đó bùn moong), đất công nghệ (PCMB / CN), đất PA sụt lún, đá NK loại từ nhà sàng, đá loại từ ĐĐLT, than SX, v/c công nghệ. B3 (các đơn vị vận tải): chỉ tiêu sản lượng và khối lượng vận chuyển theo chủng loại thiết bị",
+    content: "Nhập tay theo mẫu giấy: 3 đơn vị CTKT, các đơn vị vận tải (A. chỉ tiêu sản lượng, B. theo chủng loại thiết bị), STTT, CKCĐ — gõ trực tiếp vào ô rồi Sao chép dán sang Word / Excel",
     forms: [
-      { kind: "ntDoc", label: "3 đơn vị CTKT (B1)", specA: "KT-B1", fileCode: "KT-B1" },
-      { kind: "ntDoc", label: "Các đơn vị vận tải (B3)", specA: "KT-B3A", specB: "KT-B3B", headA: "A. Chỉ tiêu sản lượng:", headB: "B. Khối lượng vận chuyển theo chủng loại thiết bị", fileCode: "KT-B3" },
+      { kind: "ntManual", label: "CTKT", template: "ctkt" },
+      { kind: "ntManual", label: "PXVT", template: "vt" },
       { kind: "ntManual", label: "STTT", template: "sttt" },
       { kind: "ntManual", label: "CKCĐ", template: "ckcd" },
     ],
-    source: `${SL} theo máy xúc; đất PA theo vỉa đuôi .PA / nhóm vỉa PA sụt lún, bùn moong theo nhóm vỉa xử lý bùn moong, PCMB theo nhóm vỉa / chủng loại hàng, đá loại theo sản phẩm Dat_TCN.` + " B3: theo PXVT — A. vận chuyển đất đá (đất CBSX, đất công nghệ, CN PCMB, PA sụt lún, đá NK loại từ nhà sàng), than + chuyển tải CN, đá loại + xúc dọn; B. theo chủng loại xe (loại A/B/C).",
-    missing: `${NO_PLAN} Cột kế hoạch để trống đúng mẫu.`,
+    source: "Không lấy số tự động: các ô để trống, người lập gõ tay rồi Sao chép dán vào Word / Excel hoặc In.",
+    missing: "Chưa nối số liệu Thống kê vào biên bản này (chủ dự án chọn gõ tay).",
   }),
   r4(2, "B2", {
     name: "Biên bản nghiệm thu CKCĐ: giờ hoạt động, nhiên liệu (B2, B15)", route: "CT CKCĐ → Phòng Kế toán", freq: "Tháng",
