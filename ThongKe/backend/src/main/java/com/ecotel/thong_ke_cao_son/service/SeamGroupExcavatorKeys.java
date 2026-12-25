@@ -129,11 +129,13 @@ public final class SeamGroupExcavatorKeys {
         return out;
     }
 
-    /** "Dthai" hoặc "Dthai." (dấu chấm cuối không tính); "Dthai.CN", "Dthai.PA"… là chủng loại khác. */
+    /**
+     * Mã chủng loại BẮT ĐẦU bằng "Dthai" (không phân biệt hoa/thường): "Dthai", "Dthai.", "Dthai.CN", "Dthai.PA"…
+     * Đúng công thức Excel {@code LEFT(K5,5)="dthai"}. 2026-12-25 (chủ dự án: "clh dthai bạn ko ghép đuôi") — trước đây chỉ nhận
+     * đúng "Dthai"/"Dthai." nên Dthai.CN mất hậu tố "_dthai" và rơi vào khoá của đất thường.
+     */
     private static boolean isDthai(String cargo) {
-        String t = trim(cargo);
-        while (t.endsWith(".")) t = t.substring(0, t.length() - 1);
-        return t.equalsIgnoreCase("Dthai");
+        return trim(cargo).regionMatches(true, 0, "Dthai", 0, 5);
     }
 
     /** Ký hiệu bùn theo MÃ chủng loại trước, không ra thì theo TÊN (xem {@link #deriveSuffixes(String, String, BigDecimal, String, String)}). */
