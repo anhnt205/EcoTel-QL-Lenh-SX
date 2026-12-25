@@ -104,6 +104,8 @@ function cloneWithStyles(src: Element): HTMLElement {
   const cs = getComputedStyle(src);
   dst.removeAttribute("class");
   dst.style.cssText = COPY_STYLE_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(";");
+  if (/^(TH|TD|COL)$/.test(src.tagName)) dst.style.width = cs.width;
+  if (src.tagName === "TR") dst.style.height = cs.height;
   for (const child of Array.from(src.childNodes)) dst.appendChild(child.nodeType === 1 ? cloneWithStyles(child as Element) : child.cloneNode(true));
   return dst;
 }
