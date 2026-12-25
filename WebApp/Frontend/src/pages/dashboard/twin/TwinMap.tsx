@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
-import { PARKING_AREA, parkingLayout, ROUTE_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { PARKING_AREA, ROUTE_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
@@ -173,8 +173,10 @@ function DrillTag({ d }: { d: TwinDevice }) {
     );
 }
 
-const IDLE_RANK = (it: TwinItem) => (it.d.deviceStatus === StatusDeviceEnum.MAINTENANCE ? 0 : it.d.deviceStatus === StatusDeviceEnum.AVAILABLE ? 1 : 2);
-const GROUP_RANK: Record<string, number> = { excavator: 0, drill: 1, dozer: 2, truck: 3 };
+const TABLE_GROUPS: [string, string][] = [['truck', 'Xe tải'], ['excavator', 'Máy xúc'], ['drill', 'Máy khoan'], ['dozer', 'Máy gạt']];
+const TABLE_COLS = [{ t: 'Loại' }, { t: 'Hoạt động' }, { t: 'Dừng' }, { t: 'Bảo dưỡng' }, { t: 'Tổng' }];
+const TABLE_W = 284;
+const TABLE_X = [0, 118, 170, 238, 284];
 
 export default function TwinMap({ twin }: { twin: TwinState }) {
     const box = useRef<HTMLDivElement>(null);
@@ -206,22 +208,20 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     // Đường đi của từng chu kỳ phụ thuộc cỡ màn hình (khoảng cách hàng xe tính theo px màn hình)
     const paths = useMemo(() => new Map(plan.cycles.map((c) => [c.exId, cyclePath(c, k)])), [plan, k]);
 
-    // Bãi tập kết / kho thiết bị: thiết bị không hoạt động, SC;BD xếp trước
-    const idle = useMemo(
-        () => items.filter((i) => i.kind === 'idle').sort((a, b) => IDLE_RANK(a) - IDLE_RANK(b) || (GROUP_RANK[a.d.group] ?? 9) - (GROUP_RANK[b.d.group] ?? 9) || deviceTitle(a.d).localeCompare(deviceTitle(b.d))),
+    // Kho thiết bị: không vẽ từng xe, chỉ hiện bảng tổng theo loại thiết bị
+    const tableRows = useMemo(
+        () =>
+            TABLE_GROUPS.map(([g, label]) => {
+                const list = items.filter((i) => i.d.group === g);
+                const maint = list.filter((i) => i.kind === 'idle' && i.d.deviceStatus === StatusDeviceEnum.MAINTENANCE).length;
+                const stop = list.filter((i) => i.kind === 'idle').length - maint;
+                return { label, active: list.length - stop - maint, stop, maint, total: list.length };
+            }),
         [items],
     );
-    const GRID = { dx: 84, dy: 40 }; // lề trong khung (px ảnh): bên trái là nhà kho, bên trên là dòng tiêu đề
-    const lot = useMemo(
-        () => parkingLayout(idle.length, (PARKING_AREA.w - GRID.dx - 6) / k, (PARKING_AREA.h - GRID.dy - 6) / k),
-        [idle.length, k], // eslint-disable-line react-hooks/exhaustive-deps
-    );
-    const lotItems = useMemo(() => {
-        const shown = idle.slice(0, lot.shown);
-        const sel = idle.find((i) => i.d.id === selId);
-        if (sel && !shown.includes(sel) && shown.length) shown[shown.length - 1] = sel; // thiết bị đang chọn luôn hiện
-        return shown;
-    }, [idle, lot.shown, selId]);
+    const tableTotal = useMemo(() => tableRows.reduce((s, r) => ({ ...s, active: s.active + r.active, stop: s.stop + r.stop, maint: s.maint + r.maint, total: s.total + r.total }), { label: 'Tổng', active: 0, stop: 0, maint: 0, total: 0 }), [tableRows]);
+    // Cả khung (nhà kho + bảng) thiết kế trong 392×132 px màn hình; co lại cho vừa khung kho
+    const kp = Math.min(k, (PARKING_AREA.w - 12) / 392, (PARKING_AREA.h - 10) / 132);
 
     const placedOf = (it: TwinItem, T: number): Placed => (it.kind === 'run' || !it.cycle ? runTruckAt(it.d.id, T) : cycleTruckAt(it.cycle.c, it.cycle.i, T, paths.get(it.cycle.c.exId)!, k));
     const movers = useMemo(() => items.filter((i) => i.kind === 'run' || i.kind === 'cycle'), [items]);
@@ -268,7 +268,6 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     const T0 = simTime();
     const anim = !reduce;
     const A = PARKING_AREA;
-    const nMaint = idle.filter((i) => i.d.deviceStatus === StatusDeviceEnum.MAINTENANCE).length;
     const click = (id: string) => ({ onClick: () => select(id), style: { cursor: 'pointer' } as const });
     const title = (d: TwinDevice) => <title>{`${deviceTitle(d)}${d.department ? ` · ${d.department.code}` : ''}`}</title>;
     const work = items.filter((i) => i.kind === 'work');
@@ -290,52 +289,53 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     {anim && <animate attributeName="stroke-dashoffset" values={`0;${-28 * k}`} dur="1.6s" repeatCount="indefinite" />}
                 </path>
 
-                {/* Bãi tập kết / kho thiết bị */}
+                {/* Kho thiết bị: nhà kho + bảng tổng số liệu (không vẽ từng xe) */}
                 <g pointerEvents="none">
-                    <rect x={A.x} y={A.y} width={A.w} height={A.h} rx={10 * k} fill="rgba(7,16,28,.8)" stroke="rgba(56,189,248,.6)" strokeWidth={1.2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
-                    <g transform={`translate(${A.x + 10} ${A.y + 62})`}>
-                        <rect width={62} height={50} rx={2} fill="#94a3b8" stroke="#0f172a" strokeWidth={1} />
-                        <path d="M-5 0 L31 -20 L67 0 Z" fill="#475569" stroke="#0f172a" strokeWidth={1} />
-                        <rect x={9} y={20} width={20} height={30} fill="#334155" />
-                        <rect x={36} y={14} width={20} height={14} fill="#bae6fd" opacity={0.85} />
-                    </g>
-                    <g transform={`translate(${A.x + 10} ${A.y + 6}) scale(${k})`}>
-                        <text y={12} fill="#e0f2fe" fontSize={11.5} fontWeight="800" fontFamily={MONO}>
-                            BÃI TẬP KẾT / KHO THIẾT BỊ
+                    <rect x={A.x} y={A.y} width={A.w} height={A.h} rx={10 * k} fill="rgba(7,16,28,.84)" stroke="rgba(56,189,248,.6)" strokeWidth={1.2 * k} strokeDasharray={`${5 * k} ${4 * k}`} />
+                    <g transform={`translate(${A.x + 6 * kp} ${A.y + 6 * kp}) scale(${kp})`}>
+                        <text y={11} fill="#e0f2fe" fontSize={11.5} fontWeight="800" fontFamily={MONO}>
+                            KHO THIẾT BỊ
                         </text>
-                        <text x={0} y={25} fill="#94a3b8" fontSize={9.5} fontFamily={MONO}>
-                            {idle.length} thiết bị không hoạt động{nMaint ? ` · ${nMaint} bảo dưỡng` : ''}
-                        </text>
-                    </g>
-                    {lot.hidden > 0 && (
-                        <g transform={`translate(${A.x + A.w - 8} ${A.y + A.h - 5}) scale(${k})`}>
-                            <text textAnchor="end" fill="#fde68a" fontSize={9.5} fontWeight="700" fontFamily={MONO}>
-                                +{lot.hidden} thiết bị khác (xem danh sách bên trái)
-                            </text>
+                        {/* nhà kho */}
+                        <g transform="translate(2 40)">
+                            <rect x={0} y={20} width={78} height={52} fill="#cbd5e1" stroke="#0f172a" strokeWidth={1} />
+                            <path d="M-6 20 L39 -4 L84 20 Z" fill="#64748b" stroke="#0f172a" strokeWidth={1} />
+                            <rect x={10} y={36} width={26} height={36} fill="#1e293b" stroke="#0f172a" strokeWidth={0.8} />
+                            {[0, 1, 2, 3].map((r) => (
+                                <line key={r} x1={10} x2={36} y1={42 + r * 7.5} y2={42 + r * 7.5} stroke="#475569" strokeWidth={0.8} />
+                            ))}
+                            <rect x={46} y={32} width={24} height={14} fill="#bae6fd" stroke="#0f172a" strokeWidth={0.8} opacity={0.9} />
+                            <line x1={58} x2={58} y1={32} y2={46} stroke="#0f172a" strokeWidth={0.6} />
+                            <rect x={-8} y={72} width={94} height={3} fill="#334155" />
                         </g>
-                    )}
+                        {/* bảng tổng */}
+                        <g transform="translate(98 20)" fontFamily={MONO} fontSize={9.5}>
+                            {TABLE_COLS.map((c, ci) => (
+                                <text key={c.t} x={TABLE_X[ci]} y={9} textAnchor={ci === 0 ? 'start' : 'end'} fill="#7dd3fc" fontWeight="700">
+                                    {c.t}
+                                </text>
+                            ))}
+                            <line x1={0} x2={TABLE_W} y1={14} y2={14} stroke="rgba(125,211,252,.45)" strokeWidth={0.8} />
+                            {[...tableRows, tableTotal].map((r, ri) => {
+                                const y = 27 + ri * 16;
+                                const total = ri === tableRows.length;
+                                return (
+                                    <g key={r.label} fontWeight={total ? '800' : '500'}>
+                                        {total && <line x1={0} x2={TABLE_W} y1={y - 11} y2={y - 11} stroke="rgba(125,211,252,.35)" strokeWidth={0.8} />}
+                                        <text x={TABLE_X[0]} y={y} fill={total ? '#fde68a' : '#e2e8f0'}>
+                                            {r.label}
+                                        </text>
+                                        {[r.active, r.stop, r.maint, r.total].map((v, vi) => (
+                                            <text key={vi} x={TABLE_X[vi + 1]} y={y} textAnchor="end" fill={total ? '#fde68a' : vi === 0 ? ACT.load : vi === 2 ? ACT.maint : vi === 3 ? '#f1f5f9' : '#cbd5e1'}>
+                                                {v}
+                                            </text>
+                                        ))}
+                                    </g>
+                                );
+                            })}
+                        </g>
+                    </g>
                 </g>
-
-                {/* Thiết bị ở kho */}
-                {lotItems.map((it, i) => {
-                    const pt = lot.pts[i];
-                    if (!pt) return null;
-                    const { d } = it;
-                    const x = A.x + GRID.dx + pt.x * k;
-                    const y = A.y + GRID.dy + pt.y * k;
-                    const maint = d.deviceStatus === StatusDeviceEnum.MAINTENANCE;
-                    const showPlate = lot.s >= 0.7 && idle.length <= 28;
-                    return (
-                        <g key={d.id} transform={`translate(${x} ${y})`} {...click(d.id)}>
-                            {title(d)}
-                            <g transform={`scale(${k})`}>
-                                <ellipse rx={20} ry={14} fill="transparent" />
-                                <Vehicle d={d} color={maint ? ACT.maint : ACT.idle} s={lot.s} anim={false} plate={showPlate ? { text: deviceTitle(d) } : null} />
-                                {d.id === selId && <Selection d={d} />}
-                            </g>
-                        </g>
-                    );
-                })}
 
                 {/* Vòng đánh dấu khu xúc quanh máy xúc đang hoạt động */}
                 {work
@@ -441,13 +441,12 @@ function Legend({ twin, snap }: { twin: TwinState; snap: ReturnType<typeof useSi
         <Box
             sx={{
                 position: 'absolute',
-                left: '50%',
+                right: 8,
                 bottom: 6,
-                transform: 'translateX(-50%)',
                 zIndex: 1,
                 display: 'flex',
                 flexDirection: 'column',
-                alignItems: 'center',
+                alignItems: 'flex-end',
                 gap: 0.25,
                 maxWidth: 'calc(100% - 16px)',
             }}
