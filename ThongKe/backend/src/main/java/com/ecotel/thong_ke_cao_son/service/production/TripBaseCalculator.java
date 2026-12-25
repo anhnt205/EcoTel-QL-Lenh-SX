@@ -632,12 +632,18 @@ public class TripBaseCalculator {
         String benchGroup = trip.getReceivingFloorGroup() != null
                 ? String.valueOf(trip.getReceivingFloorGroup()) : null;
 
+        // Cột "Hậu tố" của 3 danh mục (Nơi dỡ tải, Nhóm CLH, Chủng loại hàng) — trống thì dùng quy tắc cố định (2026-12-25).
+        var unloading = trip.getUnloadingPoint();
+        var cargoGroup = cargoType.getCargoGroup();
         List<String> suffixes = SeamGroupExcavatorKeys.deriveSuffixes(
-                trip.getUnloadingPoint() != null ? trip.getUnloadingPoint().getName() : null,
-                cargoType.getCargoGroup() != null ? cargoType.getCargoGroup().getName() : null,
+                unloading != null ? unloading.getName() : null,
+                unloading != null ? unloading.getSuffix() : null,
+                cargoGroup != null ? cargoGroup.getName() : null,
+                cargoGroup != null ? cargoGroup.getSuffix() : null,
                 density,
                 cargoType.getCode(),
-                cargoType.getName());
+                cargoType.getName(),
+                cargoType.getSuffix());
 
         // Ký hiệu bùn (cột BW) là THÀNH PHẦN của khoá, không phải hậu tố —
         // bảng tính nối nó ngay sau Máy xúc. Trước đây truyền null nên chuyến

@@ -75,6 +75,10 @@ public class CargoType {
     @JoinColumn(name = "mud_mark_id")
     private MudMark mudMark;
 
+    /** Hậu tố nối vào khoá "Nhóm vỉa + Máy xúc" (2026-12-25); trống = dùng quy tắc cố định. */
+    @Column(name = "suffix", length = 30)
+    private String suffix;
+
     @CreatedDate
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

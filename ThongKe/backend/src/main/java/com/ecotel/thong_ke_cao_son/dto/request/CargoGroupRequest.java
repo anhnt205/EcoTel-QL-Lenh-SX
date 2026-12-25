@@ -1,6 +1,7 @@
 package com.ecotel.thong_ke_cao_son.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
@@ -21,4 +22,7 @@ public class CargoGroupRequest {
 
     /** Phân loại (tuỳ chọn): id trong danh mục Phân loại. */
     Long classificationId;
+    /** Hậu tố nối vào khoá "Nhóm vỉa + Máy xúc"; để trống = quy tắc cố định. */
+    @Size(max = 30)
+    String suffix;
 }

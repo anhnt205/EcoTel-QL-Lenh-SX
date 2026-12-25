@@ -71,6 +71,14 @@ public final class SeamGroupExcavatorKeys {
                     parts.add(s);
                 }
             }
+            // Hậu tố do người dùng khai ở danh mục (cột "Hậu tố") không nằm trong 5 hậu tố chuẩn: nối SAU các hậu tố chuẩn,
+            // theo thứ tự đã cho, không trùng (2026-12-25).
+            for (String x : suffixes) {
+                String v = trim(x);
+                if (!v.isEmpty() && ALL_SUFFIXES.stream().noneMatch(v::equalsIgnoreCase) && !parts.contains(v)) {
+                    parts.add(v);
+                }
+            }
         }
         return String.join(SEPARATOR, parts);
     }
@@ -124,9 +132,61 @@ public final class SeamGroupExcavatorKeys {
      */
     public static List<String> deriveSuffixes(String unloadingPoint, String cargoGroup,
                                               BigDecimal density, String cargoCode, String cargoName) {
-        List<String> out = deriveSuffixes(unloadingPoint, cargoGroup, density, cargoName);
-        if (!out.contains(SUFFIX_DTHAI) && isDthai(cargoCode)) out.add(SUFFIX_DTHAI);
-        return out;
+        return deriveSuffixes(unloadingPoint, null, cargoGroup, null, density, cargoCode, cargoName, null);
+    }
+
+    /**
+     * Như bản trên nhưng nhận thêm cột "Hậu tố" khai ở 3 danh mục (2026-12-25, chủ dự án: "tạo cột Hậu tố vào danh mục Nơi dỡ tải,
+     * Nhóm chủng loại hàng, Chủng loại hàng"). Cột nào có giá trị thì DÙNG giá trị đó thay cho quy tắc cố định cùng vị trí;
+     * cột trống thì giữ nguyên quy tắc cố định — nên khoá đã có không đổi khi chưa ai điền cột.
+     *
+     * <pre>
+     * Bước 1 (Nơi dỡ tải TRƯỚC): hậu tố của Nơi dỡ tải; trống thì Băng tải → BK;
+     *         nếu không có: hậu tố của Nhóm CLH; trống thì SPNT.via → SPNT, ĐĐLT.VIA → ĐĐLT
+     * Bước 2: Nhóm CLH đã có hậu tố (khai hoặc SPNT/ĐĐLT) → giữ nguyên; ngược lại Tỷ trọng = 2,25 → _2,25
+     *         hậu tố của Chủng loại hàng; trống thì mã/tên bắt đầu bằng "dthai" → dthai
+     * </pre>
+     */
+    public static List<String> deriveSuffixes(String unloadingPoint, String unloadingSuffix,
+                                              String cargoGroup, String groupSuffix,
+                                              BigDecimal density, String cargoCode, String cargoName,
+                                              String cargoSuffix) {
+        String us = trim(unloadingSuffix);
+        String gs = trim(groupSuffix);
+        String cs = trim(cargoSuffix);
+        boolean isConveyor = equalsLoose(unloadingPoint, "Băng tải");
+        boolean isDdltVia = equalsLoose(cargoGroup, "ĐĐLT.VIA");
+        boolean isSpntVia = isDdltVia || equalsLoose(cargoGroup, "SPNT.via");
+
+        List<String> out = new ArrayList<>();
+        if (!us.isEmpty()) {
+            out.add(us);
+        } else if (isConveyor) {
+            out.add(SUFFIX_BK);
+        } else if (!gs.isEmpty()) {
+            out.add(gs);
+        } else if (isSpntVia) {
+            out.add(isDdltVia ? SUFFIX_DDLT : SUFFIX_SPNT);
+        }
+
+        // So BigDecimal bằng compareTo: 2.25 và 2.250 bằng nhau về giá trị nhưng equals() cho false vì khác scale.
+        boolean groupKeepsAsIs = isSpntVia || !gs.isEmpty();
+        if (!groupKeepsAsIs && density != null && density.compareTo(DENSITY_2_25) == 0) {
+            out.add(SUFFIX_2_25);
+        }
+
+        if (!cs.isEmpty()) {
+            out.add(cs);
+        } else if (isDthai(cargoCode) || isDthai(cargoName)) {
+            out.add(SUFFIX_DTHAI);
+        }
+
+        // Cùng một hậu tố khai ở hai danh mục (ví dụ cả Nơi dỡ tải lẫn Chủng loại hàng đều "BK") chỉ nối một lần.
+        List<String> distinct = new ArrayList<>();
+        for (String s : out) {
+            if (distinct.stream().noneMatch(s::equalsIgnoreCase)) distinct.add(s);
+        }
+        return distinct;
     }
 
     /**

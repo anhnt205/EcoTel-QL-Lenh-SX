@@ -58,6 +58,7 @@ export const unloadingPointConfig: CatalogConfig = {
     ...placeFields("nơi dỡ tải").slice(0, 2),
     { key: "warehouseImportGroupId", label: "Nhóm kho nhập", type: "select", optionsPath: "/warehouse-import-groups", width: "min-w-[150px]" },
     { key: "importFloorId", label: "Tầng nhập", type: "select", optionsPath: "/import-floors", width: "min-w-[130px]" },
+    { key: "suffix", label: "Hậu tố", type: "text", width: "min-w-[110px]", placeholder: "BK" },
     ...placeFields("nơi dỡ tải").slice(2),
   ],
 };
@@ -128,7 +129,7 @@ export const cargoTypeConfig: CatalogConfig = {
   breadcrumb: ["Danh mục", "Thống kê sản lượng"],
   searchPlaceholder: "Tìm kiếm theo mã, tên chủng loại hàng...",
   description: "Quản lý danh mục chủng loại hàng",
-  designWidths: [150, 205, 195, 165, 138, 120, 120, 130, 105],
+  designWidths: [150, 205, 195, 165, 138, 120, 120, 130, 110, 105],
   fields: [
     { key: "code", label: "Mã chủng loại hàng", required: true, type: "text", width: "min-w-[150px]" },
     { key: "name", label: "Chủng loại hàng", required: true, type: "text", width: "min-w-[150px]" },
@@ -138,6 +139,7 @@ export const cargoTypeConfig: CatalogConfig = {
     { key: "clhMau4aId", label: "CLH mẫu 4a", type: "select", optionsPath: "/clh-mau-4a-items", width: "min-w-[120px]" },
     { key: "clhMau5aId", label: "CLH mẫu 5a", type: "select", optionsPath: "/clh-mau-5a-items", width: "min-w-[120px]" },
     { key: "mudMarkId", label: "Ký hiệu bùn", type: "select", optionsPath: "/mud-marks", width: "min-w-[130px]" },
+    { key: "suffix", label: "Hậu tố", type: "text", width: "min-w-[110px]", placeholder: "dthai" },
     { key: "description", label: "Ghi chú", type: "text", width: "min-w-[150px]" },
   ],
 };
@@ -156,6 +158,7 @@ export const cargoGroupConfig: CatalogConfig = {
     { key: "code", label: "Mã nhóm chủng loại hàng", required: true, type: "text", width: "min-w-[190px]" },
     { key: "name", label: "Nhóm chủng loại hàng", required: true, type: "text", width: "min-w-[180px]" },
     { key: "classificationId", label: "Phân loại", type: "select", optionsPath: "/classifications", width: "min-w-[160px]" },
+    { key: "suffix", label: "Hậu tố", type: "text", width: "min-w-[110px]", placeholder: "ĐĐLT" },
     { key: "description", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
   ],
 };

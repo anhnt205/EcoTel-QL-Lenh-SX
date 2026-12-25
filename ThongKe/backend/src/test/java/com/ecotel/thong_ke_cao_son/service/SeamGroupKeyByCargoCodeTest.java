@@ -39,6 +39,37 @@ class SeamGroupKeyByCargoCodeTest {
     }
 
     @Test
+    void cotHauToTrongThiGiuQuyTacCoDinh() {
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Băng tải.", "  ", "G", null, BigDecimal.ONE, "Dthai.CN", "x", ""))
+                .containsExactly("BK", "dthai");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("X", null, "G", null, new BigDecimal("2.250"), "Nomin.", "Đất nổ mìn", null))
+                .containsExactly("2,25");
+    }
+
+    @Test
+    void cotHauToCuaNoiDoNhomClhVaChungLoaiDuocDung() {
+        // Nơi dỡ tải có hậu tố → dùng, kể cả khi không phải Băng tải; Nhóm CLH có hậu tố thì bỏ qua 2,25
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Bãi A", "BK", "G", null, new BigDecimal("2.25"), "Nomin.", "x", null))
+                .containsExactly("BK", "2,25");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Bãi A", null, "G", "NHOM1", new BigDecimal("2.25"), "Nomin.", "x", null))
+                .containsExactly("NHOM1");
+        // Nơi dỡ tải ưu tiên hơn Nhóm CLH (đúng thứ tự "Băng tải trước, SPNT sau")
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Bãi A", "BK", "G", "NHOM1", BigDecimal.ONE, "Nomin.", "x", null))
+                .containsExactly("BK");
+        // Chủng loại hàng có hậu tố thì thay cho quy tắc dthai; cùng một hậu tố khai hai nơi chỉ nối một lần
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("X", null, "G", null, BigDecimal.ONE, "Dthai.", "Đất thải", "thai"))
+                .containsExactly("thai");
+        assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Bãi A", "BK", "G", null, BigDecimal.ONE, "X", "x", "bk"))
+                .containsExactly("BK");
+    }
+
+    @Test
+    void khoaGiuHauToTuKhaiNgoaiNamHauToChuan() {
+        assertThat(SeamGroupExcavatorKeys.compose("11.", "-120", "E12.", "", "CS", List.of("NHOM1", "dthai", "BK")))
+                .isEqualTo("11._-120_E12._CS_BK_dthai_NHOM1");
+    }
+
+    @Test
     void nhomDdltViaSinhHauToDdlt() {
         assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Sang2.CS", "ĐĐLT.VIA", new BigDecimal("2.638"), "ĐĐLT.VIA", "ĐĐLT.VIA")).containsExactly("ĐĐLT");
         assertThat(SeamGroupExcavatorKeys.deriveSuffixes("Băng tải.", "ĐĐLT.VIA", BigDecimal.ONE, "X", "X")).containsExactly("BK");

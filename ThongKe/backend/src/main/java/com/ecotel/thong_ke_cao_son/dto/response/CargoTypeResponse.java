@@ -28,6 +28,7 @@ public class CargoTypeResponse {
     String mudMarkName;
     Long cargoGroupId;
     String cargoGroupName;
+    String suffix;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;
 }

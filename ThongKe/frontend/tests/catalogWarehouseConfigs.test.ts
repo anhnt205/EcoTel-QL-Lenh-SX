@@ -35,7 +35,7 @@ describe("danh mục kho xuất / kho nhập / tầng nhập", () => {
   });
 
   it("Nơi dỡ tải: thêm Nhóm kho nhập + Tầng nhập trước Ghi chú; các danh mục dùng chung placeFields không đổi", () => {
-    expect(unloadingPointConfig.fields.map((f) => f.key)).toEqual(["code", "name", "warehouseImportGroupId", "importFloorId", "note"]);
+    expect(unloadingPointConfig.fields.map((f) => f.key)).toEqual(["code", "name", "warehouseImportGroupId", "importFloorId", "suffix", "note"]);
     expect(unloadingPointConfig.fields.find((f) => f.key === "code")).toMatchObject({ label: "Mã nơi dỡ tải", required: true });
     expect(unloadingPointConfig.fields.find((f) => f.key === "name")).toMatchObject({ label: "Nơi dỡ tải", required: true });
     expect(unloadingPointConfig.fields.find((f) => f.key === "warehouseImportGroupId")).toMatchObject({ type: "select", optionsPath: "/warehouse-import-groups" });

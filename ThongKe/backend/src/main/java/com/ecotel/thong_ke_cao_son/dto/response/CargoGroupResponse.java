@@ -17,6 +17,7 @@ public class CargoGroupResponse {
     String description;
     Long classificationId;
     String classificationName;
+    String suffix;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;
 }
