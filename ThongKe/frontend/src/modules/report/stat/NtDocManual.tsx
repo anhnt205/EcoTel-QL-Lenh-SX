@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Copy, Eye, EyeOff, Plus, Save } from "lucide-react";
+import { Copy, Eye, EyeOff, Plus, Save, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -137,6 +137,8 @@ interface Grid {
   isHidden: (ti: number, id: number) => boolean;
   addRow: (ti: number, afterId: number | null) => void;
   toggleHide: (ti: number, id: number) => void;
+  /** xóa hẳn dòng do người dùng thêm (dòng mẫu chỉ ẩn được) */
+  delRow: (ti: number, id: number) => void;
 }
 
 const W_TT = 44, W_LABEL = 230, W_DATA = 100, H_MIN = 24;
@@ -214,6 +216,7 @@ function ManualTable({ t, ti, g, showHidden }: { t: Table; ti: number; g: Grid; 
               <td data-no-print className="border-0 pl-1 align-middle">
                 <span className="flex gap-0.5">
                   <button type="button" title="Thêm dòng ngay dưới dòng này" onClick={() => g.addRow(ti, i)} className="rounded p-0.5 text-slate-500 hover:bg-slate-200"><Plus className="h-3.5 w-3.5" /></button>
+                  {i >= t.rows.length && <button type="button" title="Xóa dòng đã thêm" onClick={() => g.delRow(ti, i)} className="rounded p-0.5 text-red-500 hover:bg-red-50"><Trash2 className="h-3.5 w-3.5" /></button>}
                   <button type="button" title={hid ? "Hiện lại dòng này" : "Ẩn dòng này"} onClick={() => g.toggleHide(ti, i)} className="rounded p-0.5 text-slate-500 hover:bg-slate-200">{hid ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}</button>
                 </span>
               </td>
@@ -315,6 +318,15 @@ export default function NtDocManual({ template }: { template: string }) {
           const at = afterId === null ? order.length : order.indexOf(afterId) + 1;
           order.splice(at, 0, nextId(order, t.tables[ti].rows.length));
           return { ...d, order: { ...d.order, [ti]: order } };
+        });
+        setDirty(true);
+      },
+      delRow: (ti, id) => {
+        setData((d) => {
+          const n = t.tables[ti].rows.length;
+          if (id < n) return d;
+          const cells = Object.fromEntries(Object.entries(d.cells).filter(([ck]) => !ck.startsWith(`${ti}:${id}:`)));
+          return { ...d, cells, order: { ...d.order, [ti]: orderOf(d, ti, n).filter((x) => x !== id) }, hidden: { ...d.hidden, [ti]: (d.hidden[ti] ?? []).filter((x) => x !== id) } };
         });
         setDirty(true);
       },
