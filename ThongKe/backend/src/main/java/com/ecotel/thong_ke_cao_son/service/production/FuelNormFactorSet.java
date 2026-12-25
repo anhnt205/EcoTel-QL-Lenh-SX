@@ -176,11 +176,21 @@ public final class FuelNormFactorSet {
     private static boolean matches(Rule r, Context ctx) {
         return covers(r, ctx.month())
                 && matchesProduct(r, ctx)
-                && matchesList(r.vehicleType(), ctx.fuelClassCode(), ctx.vehicleTypeCode())
+                && matchesVehicleType(r, ctx)
                 && matchesList(r.vehicleCode(), ctx.vehicleCode())
                 && matchesList(r.cargo(), ctx.cargoName())
                 && (r.areaGroup() == null || r.areaGroup().isBlank() || r.areaGroup().equalsIgnoreCase(ctx.areaGroup()))
                 && matchesDistance(r, ctx);
+    }
+
+    /**
+     * Cột "Chủng loại xe". HS Than (CN-NK) chỉ so với Chủng loại xe (NL) của xe (2026-12-25, chủ dự án: "trỏ vào chủng loại xe NL chứ không phải
+     * chủng loại xe"); các nhóm khác giữ cách cũ (khớp Chủng loại xe (NL) hoặc Chủng loại xe).
+     */
+    private static boolean matchesVehicleType(Rule r, Context ctx) {
+        return r.kind() == FuelNormFactorKind.COAL_CN_NK
+                ? matchesList(r.vehicleType(), ctx.fuelClassCode())
+                : matchesList(r.vehicleType(), ctx.fuelClassCode(), ctx.vehicleTypeCode());
     }
 
     /** Cung độ toàn tuyến so với số km của dòng theo dấu đã chọn; chưa khai km = không xét; chuyến không có cung độ thì dòng có khai km không thoả. */

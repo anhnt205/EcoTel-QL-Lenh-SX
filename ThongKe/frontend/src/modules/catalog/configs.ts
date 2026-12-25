@@ -512,7 +512,7 @@ export const fuelRenovationFactorConfig: CatalogConfig = {
 const coalVehicleField = (placeholder: string): CatalogField => ({
   multiSource: "vehicleTypes",
   key: "vehicleType",
-  label: "Chủng loại xe",
+  label: "Chủng loại xe (NL)",
   required: true,
   type: "text",
   placeholder,
