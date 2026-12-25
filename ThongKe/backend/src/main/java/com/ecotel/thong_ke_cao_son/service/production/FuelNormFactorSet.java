@@ -184,12 +184,12 @@ public final class FuelNormFactorSet {
     }
 
     /**
-     * Cột "Chủng loại xe". HS Than (CN-NK) chỉ so với Chủng loại xe (NL) của xe (2026-12-25, chủ dự án: "trỏ vào chủng loại xe NL chứ không phải
-     * chủng loại xe"); các nhóm khác giữ cách cũ (khớp Chủng loại xe (NL) hoặc Chủng loại xe).
+     * Cột "Chủng loại xe". HS Than (CN-NK) chỉ so với Chủng loại xe (danh mục /vehicle-types) của xe, KHÔNG so với Chủng loại xe (NL)
+     * (2026-12-25, chủ dự án: "nó là Chủng loại xe chứ không phải Chủng loại xe NL"); các nhóm khác giữ cách cũ (khớp NL hoặc Chủng loại xe).
      */
     private static boolean matchesVehicleType(Rule r, Context ctx) {
         return r.kind() == FuelNormFactorKind.COAL_CN_NK
-                ? matchesList(r.vehicleType(), ctx.fuelClassCode())
+                ? matchesList(r.vehicleType(), ctx.vehicleTypeCode())
                 : matchesList(r.vehicleType(), ctx.fuelClassCode(), ctx.vehicleTypeCode());
     }
 

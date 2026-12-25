@@ -62,10 +62,10 @@ export interface CatalogField {
   placeholder?: string;
   /**
    * Với `text` nhận nhiều giá trị cách nhau bằng dấu phẩy: hiện thành combobox ĐA CHỌN lấy lựa chọn từ danh mục
-   * (`vehicleTypes` = Chủng loại xe + Chủng loại xe (NL), `cargoTypes` = Chủng loại hàng, `vehicles` = Số xe).
+   * (`vehicleTypes` = Chủng loại xe (NL), `vehicleKinds` = Chủng loại xe (danh mục /vehicle-types),`cargoTypes` = Chủng loại hàng, `vehicles` = Số xe).
    * Vẫn gõ được mẫu kết thúc bằng `*`. Giá trị lưu vẫn là chuỗi "A, B"; chỗ nào chưa hỗ trợ thì hiện ô chữ như cũ.
    */
-  multiSource?: "vehicleTypes" | "cargoTypes" | "vehicles";
+  multiSource?: "vehicleTypes" | "vehicleKinds" | "cargoTypes" | "vehicles";
   /** Với select: danh sách lựa chọn CỐ ĐỊNH (giá trị gửi lên + nhãn hiển thị), vd trạng thái thiết bị. */
   options?: { value: string; label: string }[];
   /** Với select tham chiếu danh mục khác: tham số lọc thêm khi tải lựa chọn, vd { group: "XE" }. */

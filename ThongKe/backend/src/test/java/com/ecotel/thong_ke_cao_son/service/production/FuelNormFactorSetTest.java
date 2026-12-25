@@ -69,14 +69,14 @@ class FuelNormFactorSetTest {
     }
 
     @Test
-    @DisplayName("HS Than: Chủng loại xe chỉ so với Chủng loại xe (NL), không so với Chủng loại xe (DA)")
-    void coalFactorMatchesFuelClassOnly() {
+    @DisplayName("HS Than: Chủng loại xe chỉ so với Chủng loại xe (danh mục), không so với Chủng loại xe (NL)")
+    void coalFactorMatchesVehicleTypeOnly() {
         FuelNormFactorSet set = new FuelNormFactorSet(List.of(coal("Than_CN", "HD465-7R", "1.05")));
         FuelNormFactorSet.Context fuelOnly = new FuelNormFactorSet.Context("HD465-7R", "OTHER", "906", "x", "KC", new BigDecimal("3"), YearMonth.of(2026, 11), false, false, false, "Than_CN");
         FuelNormFactorSet.Context typeOnly = new FuelNormFactorSet.Context("OTHER", "HD465-7R", "906", "x", "KC", new BigDecimal("3"), YearMonth.of(2026, 11), false, false, false, "Than_CN");
 
-        assertThat(set.coalFactor(fuelOnly)).isEqualByComparingTo("1.05");
-        assertThat(set.coalFactor(typeOnly)).isEqualByComparingTo("1");
+        assertThat(set.coalFactor(fuelOnly)).isEqualByComparingTo("1");
+        assertThat(set.coalFactor(typeOnly)).isEqualByComparingTo("1.05");
     }
 
     private static FuelNormFactorSet.Rule coalDist(String vehicle, String km, String op, String factor) {

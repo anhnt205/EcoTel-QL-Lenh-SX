@@ -439,6 +439,9 @@ export function CatalogDesignModal({
         if (src === "vehicleTypes") {
           // 2026-12-21 (chủ dự án: "bạn lấy theo Chủng loại xe (NL) cho tôi thôi"): ô chọn Chủng loại xe chỉ liệt kê danh mục Chủng loại xe (NL)
           items = listOf(await api.get("/vehicle-fuel-classes", { params: { size: 500 } }));
+        } else if (src === "vehicleKinds") {
+          // Hệ số Than (CN-NK): Chủng loại xe thường (danh mục /vehicle-types), KHÔNG phải Chủng loại xe (NL)
+          items = listOf(await api.get("/vehicle-types", { params: { size: 2000 } }));
         } else if (src === "cargoTypes") {
           items = listOf(await api.get("/cargo-types", { params: { size: 1000 } }));
           valueKey = "name";
