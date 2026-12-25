@@ -24,18 +24,21 @@ router.post("/productivity/sync", verifyToken, handle(true));
 
 //   GET  /api/sheet-reports/productivity/thongke?months=2026-12,2026-11
 //        -> số THỰC HIỆN (Tkm than/đất, ca xe) theo (đơn vị × loại xe) của từng tháng, lấy từ phần mềm Thống kê.
-// Bản `main` chưa có phần mềm Thống kê và dịch vụ cấp token Thống kê (services/tkToken.js, chỉ có ở dev) nên route này chỉ kiểm tham số
-// và báo 503 "chưa cấu hình liên thông". Khi bản thật có Thống kê thì đưa tkToken.js + phân quyền sang rồi nối phần gọi API
-// (services/thongkeProductivity.js đã sẵn: fetchMonths).
+// Địa chỉ + token lấy từ Hệ thống > Kết nối Thống kê (services/thongkeKetNoi.js layTruyCap); bản chạy cùng Thống kê mà chưa dán token thì ký token
+// cho CHÍNH người đang xem (Thống kê tự kiểm quyền). Chưa cấu hình → 503.
 router.get("/productivity/thongke", verifyToken, async (req, res) => {
   try {
-    const { parseMonthKeys } = require("../services/thongkeProductivity");
+    const { parseMonthKeys, fetchMonths } = require("../services/thongkeProductivity");
+    const { layTruyCap } = require("../services/thongkeKetNoi");
+    let months;
     try {
-      parseMonthKeys(req.query.months);
+      months = parseMonthKeys(req.query.months);
     } catch (e) {
       return res.status(400).send({ status: "error", message: e.message });
     }
-    res.status(503).send({ status: "error", message: "Chưa cấu hình liên thông Thống kê trên máy chủ này (bản thật chưa có phần mềm Thống kê)" });
+    const { baseUrl, token } = await layTruyCap(req);
+    const data = await fetchMonths({ baseUrl, token, months });
+    res.status(200).json({ status: "success", data: { fetchedAt: new Date().toISOString(), months: data } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi lấy số liệu năng suất từ Thống kê", err);
     res.status(err.status || 502).send({ status: "error", message: err.message });

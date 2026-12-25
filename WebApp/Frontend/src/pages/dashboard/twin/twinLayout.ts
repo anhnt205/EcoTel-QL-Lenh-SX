@@ -85,3 +85,52 @@ export function placeDevice(id: string, group: TwinGroup, active: boolean): Pt {
     const spots = WORK[group];
     return scatter(id, spots[Math.floor(hash01(id, 1) * spots.length)]);
 }
+
+/** Đường vận chuyển dạng path SVG khép kín — xe chạy quanh moong bám theo bằng <animateMotion>. */
+export const ROUTE_PATH = `M ${ROUTE.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`;
+
+/** Đỉnh gần nhất của đường vận chuyển (điểm xe rời/vào đường khi ra chỗ máy xúc). */
+export function nearestRoutePoint(pt: Pt): Pt {
+    let best = ROUTE[0];
+    let bd = Infinity;
+    for (const r of ROUTE) {
+        const d = (r.x - pt.x) ** 2 + (r.y - pt.y) ** 2;
+        if (d < bd) {
+            bd = d;
+            best = r;
+        }
+    }
+    return best;
+}
+
+/** Chỗ đứng thứ `i` quanh máy xúc `at` cho xe đang được máy đó xúc (vòng tròn nhỏ, xe thứ 7 trở đi ra vòng ngoài). */
+export function loadingSlot(at: Pt, i: number): Pt {
+    const ring = Math.floor(i / 6);
+    const ang = ((i % 6) * 60 + 30 + ring * 30) * (Math.PI / 180);
+    const r = 20 + ring * 14;
+    return P(at.x + Math.cos(ang) * r, at.y + Math.sin(ang) * r);
+}
+
+/** Chỉ số đỉnh gần nhất của đường vận chuyển. */
+export function nearestRouteIndex(pt: Pt): number {
+    let best = 0;
+    let bd = Infinity;
+    ROUTE.forEach((r, i) => {
+        const d = (r.x - pt.x) ** 2 + (r.y - pt.y) ** 2;
+        if (d < bd) {
+            bd = d;
+            best = i;
+        }
+    });
+    return best;
+}
+
+/**
+ * Đường đi một chu kỳ của xe phục vụ máy xúc: từ chỗ đứng cạnh máy xúc ra đường vận chuyển ở đỉnh gần nhất, chạy trọn một vòng quanh moong,
+ * rồi quay về chỗ đứng cũ (path SVG, điểm đầu = điểm cuối nên animateMotion lặp liền mạch).
+ */
+export function shuttlePath(slot: Pt, near: number): string {
+    const pts: Pt[] = [];
+    for (let i = 0; i <= ROUTE.length; i++) pts.push(ROUTE[(near + i) % ROUTE.length]);
+    return `M ${slot.x.toFixed(1)} ${slot.y.toFixed(1)} L ${pts.map((p) => `${p.x} ${p.y}`).join(' L ')} L ${slot.x.toFixed(1)} ${slot.y.toFixed(1)}`;
+}

@@ -77,4 +77,45 @@ async function fetchMonths({ baseUrl, token, months, http = axios }) {
   return out;
 }
 
-module.exports = { parseMonthKeys, normalizeReport, fetchMonths, MAX_MONTHS };
+const normCode = (v) => str(v).toUpperCase();
+
+/** Dòng Sản lượng nhanh Vận tải (mỗi chuyến một dòng) -> cộng theo mã xe. { MA_XE: { trips, m3, ton, tkm } } */
+function aggregateByVehicle(rows) {
+  const out = {};
+  (Array.isArray(rows) ? rows : []).forEach((r) => {
+    const code = normCode(r?.vehicleCode);
+    if (!code) return;
+    const o = out[code] || (out[code] = { trips: 0, m3: 0, ton: 0, tkm: 0 });
+    o.trips += num(r.trips);
+    o.m3 += num(r.m3);
+    o.ton += num(r.ton);
+    o.tkm += num(r.tkm);
+  });
+  Object.values(out).forEach((o) => {
+    o.m3 = Math.round(o.m3 * 100) / 100;
+    o.ton = Math.round(o.ton * 100) / 100;
+    o.tkm = Math.round(o.tkm * 100) / 100;
+  });
+  return out;
+}
+
+/**
+ * Sản lượng TỪNG XE của một ngày, lấy từ Thống kê (GET /api/transport-reports/quick-production — mỗi chuyến một dòng, đã tính m³/tấn/Tkm).
+ * Dùng cho màn Digital Twin ở Tổng quan. CHỈ ĐỌC. Trả { MA_XE: { trips, m3, ton, tkm } } theo mã xe (viết hoa).
+ */
+async function fetchVehicleOutput({ baseUrl, token, date, http = axios }) {
+  if (!baseUrl) throw Object.assign(new Error("Chưa cấu hình liên thông Thống kê (TK_API_BASE_URL)"), { status: 503 });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw Object.assign(new Error("Ngày không hợp lệ"), { status: 400 });
+  const url = `${String(baseUrl).replace(/\/+$/, "")}/api/transport-reports/quick-production`;
+  try {
+    const res = await http.get(url, { params: { fromDate: date, toDate: date }, headers: { Authorization: `Bearer ${token}` }, timeout: TIMEOUT_MS });
+    return aggregateByVehicle((res.data?.data ?? res.data)?.rows);
+  } catch (err) {
+    const status = err.response?.status;
+    const detail = err.response?.data?.message || err.message;
+    if (status === 401 || status === 403) throw Object.assign(new Error(`Thống kê từ chối quyền xem sản lượng (${status}): ${detail}`), { status: 403 });
+    throw Object.assign(new Error(`Không lấy được sản lượng xe từ Thống kê: ${detail}`), { status: 502 });
+  }
+}
+
+module.exports = { parseMonthKeys, normalizeReport, fetchMonths, aggregateByVehicle, fetchVehicleOutput, MAX_MONTHS };

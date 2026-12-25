@@ -43,7 +43,7 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
   const orderIds = new Set(orders.map((o) => String(o._id)));
   const info = new Map(); // id thiết bị -> số liệu ngày
   const ensure = (id) => {
-    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null });
+    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null, excavatorId: null, excavatorRank: 0 });
     return info.get(id);
   };
   const raise = (id, status) => {
@@ -53,8 +53,21 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
   };
 
   orders.forEach((o) => {
-    (o.device || []).map(idOf).forEach((id) => raise(id, o.status));
-    (o.excavator || []).forEach((e) => e && e.status !== false && raise(idOf(e.device), o.status));
+    const devIds = (o.device || []).map(idOf).filter(Boolean);
+    const exIds = (o.excavator || []).filter((e) => e && e.status !== false).map((e) => idOf(e.device)).filter(Boolean);
+    devIds.forEach((id) => raise(id, o.status));
+    exIds.forEach((id) => raise(id, o.status));
+    // Xe được máy xúc nào phục vụ: lệnh có mức ưu tiên cao nhất (đang chạy > chờ…) thắng; xe phục vụ 2 máy xúc thì lấy máy đầu trong lệnh.
+    if (exIds.length) {
+      devIds.forEach((id) => {
+        const it = ensure(id);
+        const rank = STATUS_RANK[o.status] || 0;
+        if (!it.excavatorId || rank > it.excavatorRank) {
+          it.excavatorId = exIds[0];
+          it.excavatorRank = rank;
+        }
+      });
+    }
   });
 
   reports.forEach((r) => {
@@ -99,6 +112,8 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
         cubicMeter: it ? round(it.cubicMeter) : 0,
         ton: it ? round(it.ton) : 0,
         fuelUsed: it && it.fuelUsed !== null ? round(it.fuelUsed) : null,
+        // chỉ xe vận tải mới có "máy xúc đang phục vụ" (giao diện ghép xe cạnh máy xúc đó)
+        excavatorId: d.group === "truck" && it ? it.excavatorId : null,
       };
     })
     .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));

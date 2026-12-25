@@ -39,6 +39,8 @@ const DeviceModelRoutes = require("./routes/deviceModel.routes");
 const ModelRoutes = require("./routes/model.routes");
 const AnalysicRoutes = require("./routes/analysic.routes");
 const SheetReportRoutes = require("./routes/sheetReport.routes");
+const TwinThongkeRoutes = require("./routes/twinThongke.routes");
+const ThongKeKetNoiRoutes = require("./routes/thongkeKetNoi.routes");
 const DispatchBoardRoutes = require("./routes/dispatchBoard.routes");
 const SettingRoutes = require("./routes/setting.routes");
 const QltsRoutes = require("./routes/qlts.routes");
@@ -166,6 +168,8 @@ app.use("/api/models", ModelRoutes);
 app.use("/api/analysics", AnalysicRoutes);
 // Tổng quan: Năng suất PXVT (đọc Google Sheet công khai, không ghi DB) và Bảng điều hành máy xúc (chỉ đọc DB)
 app.use("/api/sheet-reports", SheetReportRoutes);
+app.use("/api/dispatch-board/twin-thongke", TwinThongkeRoutes); // sản lượng từng xe từ Thống kê (configured:false khi chưa kết nối)
+app.use("/api/thongke-ket-noi", ThongKeKetNoiRoutes); // Hệ thống > Kết nối Thống kê (admin; token mã hoá)
 app.use("/api/dispatch-board", DispatchBoardRoutes);
 // Cấu hình giao diện (tên, logo, ảnh nền banner, màu chủ đạo): GET công khai (trang đăng nhập cần), PUT/DELETE chỉ admin
 app.use("/api/settings", SettingRoutes);

@@ -39,30 +39,15 @@ interface Tip {
 
 const so = (n: number) => n.toLocaleString('vi-VN');
 
-const VIEW_KEY = 'dpmm.overview.view';
-// Backend cũ chưa có /dispatch-board/twin (xem NO_TWIN) → không có màn Digital Twin
-const readView = (): MapView => {
-    if (NO_TWIN) return 'map';
-    try {
-        return localStorage.getItem(VIEW_KEY) === 'twin' ? 'twin' : 'map';
-    } catch {
-        return 'map';
-    }
-};
+// Mỗi lần vào Tổng quan luôn mở Digital Twin trước (chủ dự án 2026-12-26); bấm nút chuyển để sang màn phân bố thiết bị theo khu.
+// Backend cũ chưa có /dispatch-board/twin (xem NO_TWIN) → không có màn Digital Twin, mở thẳng màn phân bố.
+const initialView = (): MapView => (NO_TWIN ? 'map' : 'twin');
 
 export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
     const { p } = useOverviewTheme();
-    // Hai màn trong cùng khung: phân bố thiết bị theo khu (map) và Digital Twin (twin); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
-    const [view, setViewRaw] = useState<MapView>(readView);
-    const setView = (v: MapView) => {
-        setViewRaw(v);
-        try {
-            localStorage.setItem(VIEW_KEY, v);
-        } catch {
-            /* bộ nhớ trình duyệt bị chặn: vẫn đổi được trong phiên này */
-        }
-    };
+    // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
+    const [view, setView] = useState<MapView>(initialView);
     const isTwin = view === 'twin';
     const twin = useTwinState(isTwin);
     const { cards, grandTotal } = useDeptCards({ all: true });
