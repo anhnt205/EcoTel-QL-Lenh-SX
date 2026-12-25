@@ -53,8 +53,11 @@ const PAIRS: ReadonlyArray<{ t: string; m: string; same: (it: ReconciliationItem
 const NONE: ReadonlySet<string> = new Set();
 
 export function mismatchedCols(it: ReconciliationItem): ReadonlySet<string> {
-  if (!it.transportRecord || !it.miningRecord) return NONE;
   const out = new Set<string>();
+  // Nơi nhận tải THIẾU (trống) thì tô vàng đúng ô trống (2026-12-26, chủ dự án: "nơi nhận tải thiếu thì bôi vàng"), kể cả dòng chỉ có một bên
+  if (it.transportRecord && !norm(RECON_FILTER_TEXT.transReceivingPoint(it))) out.add("transReceivingPoint");
+  if (it.miningRecord && !norm(RECON_FILTER_TEXT.miningReceivingPoint(it))) out.add("miningReceivingPoint");
+  if (!it.transportRecord || !it.miningRecord) return out.size ? out : NONE;
   for (const p of PAIRS) {
     if (!p.same(it)) {
       out.add(p.t);

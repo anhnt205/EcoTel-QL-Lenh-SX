@@ -212,6 +212,33 @@ class SangTuyenReconciliationServiceTest {
     }
 
     /** Ca thật xe 94 ngày 19/12/2026 ca 1 (chủ dự án: "m còn so lệch đây này"): bị ghép chéo 2 → Bãi 47, 1 → Sang2. Phải ghép thẳng, cả hai Khớp. */
+
+    /** 2026-12-26 (chủ dự án: "đối chiếu chủng loại hàng giống nhau trước, rồi tới số chuyến hoặc nơi nhận/tầng nhận để xếp đúng hàng"): không còn ghép theo thứ tự nhập. */
+    @Test
+    void leftoversPairByCargoThenTrips_notByEntryOrder() {
+        List<Row> rows = run(
+                List.of(vt(1, "507", "ĐĐLT.VIA", 4, "BN1", "Bãi +10", "P9"), vt(2, "507", "ĐĐLT.VIA", 1, "BN1", "Bãi +10", "P9"),
+                        vt(3, "507", "NKSXLĐ", 8, "BN1", "Bãi +10", "P9")),
+                List.of(st(10, "507", "NKSXLĐ", 7, "BN2", "Bãi +10", "P9", "Nhập chuyển tải"),
+                        st(11, "507", "ĐĐLT.VIA", 1, "BN2", "Bãi +10", "P9", "Nhập chuyển tải"),
+                        st(12, "507", "ĐĐLT.VIA", 4, "BN2", "Bãi +10", "P9", "Nhập chuyển tải")));
+        assertEquals(3, rows.size());
+        for (Row r : rows) {
+            assertEquals(r.cells().get("vtCargo"), r.cells().get("stCargo"), "cùng Chủng loại hàng nằm cùng hàng: " + r.cells());
+            if ("ĐĐLT.VIA".equals(r.cells().get("vtCargo"))) assertEquals(r.cells().get("vtTrips"), r.cells().get("stTrips"), "rồi tới Số chuyến: " + r.cells());
+        }
+    }
+
+    /** Nơi nhận tải THIẾU (trống) → tô vàng đúng ô trống (khóa Miss_vtFrom / Miss_stFrom), không đổi trạng thái. */
+    @Test
+    void missingReceivingPointIsFlagged() {
+        List<Row> rows = run(
+                List.of(vt(1, "507", "ĐĐLT.VIA", 4, "", "Bãi +10", "P9")),
+                List.of(st(10, "507", "ĐĐLT.VIA", 4, "", "Bãi +10", "P9", "Nhập chuyển tải")));
+        assertEquals(1, rows.size());
+        assertTrue(java.util.Arrays.asList(rows.get(0).cells().get("diff").split(",")).containsAll(List.of("Miss_vtFrom", "Miss_stFrom")), rows.get(0).cells().get("diff"));
+        assertEquals("Khớp", rows.get(0).cells().get("status"));
+    }
     @Test
     void realCaseVehicle94_pairsStraight() {
         List<Row> rows = run(
@@ -231,7 +258,8 @@ class SangTuyenReconciliationServiceTest {
     void tripsDifferenceIsFlagged_andNumbersAreNormalised() {
         List<Row> rows = run(List.of(vt(1, "512", "ĐĐLT.VIA", 3, "", "Bãi +10", "")), List.of(st(10, "512", "ĐĐLT.VIA", 2, "", "Bãi +10", "", "Nhập Than SX & SPNT")));
         assertEquals("Lệch", rows.get(0).cells().get("status"));
-        assertEquals("Trips", rows.get(0).cells().get("diff"));
+        // Nơi nhận tải Vận tải để trống → thêm khóa tô vàng Miss_vtFrom (2026-12-26); ô lệch thật vẫn chỉ là Số chuyến
+        assertEquals("Trips,Miss_vtFrom", rows.get(0).cells().get("diff"));
     }
 
     @Test

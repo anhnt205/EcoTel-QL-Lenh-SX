@@ -467,18 +467,54 @@ public class ReconciliationService {
             }
         } while (foundInPass);
 
-        // Vòng 2: phần còn lại — không đủ căn cứ nội dung để phân biệt.
-        int n = Math.min(remainingT.size(), remainingE.size());
-        for (int i = 0; i < n; i++) {
-            results.add(new PairResult(remainingT.get(i), remainingE.get(i), true));
+        // Vòng 2: phần còn lại — không đủ căn cứ nội dung để phân biệt chắc chắn. 2026-12-26 (chủ dự án: "rất nhiều chuyến bị ngược
+        // chuyến … đối chiếu chủng loại hàng giống nhau trước, rồi tới số chuyến hoặc nơi nhận/tầng nhận để xếp đúng hàng"): trước
+        // đây ghép theo thứ tự nhập nên hai bên ghi ngược thứ tự thì lệch hàng. Nay ghép THAM LAM theo điểm giống nhau
+        // ({@link #pairScore}): cùng Loại hàng trước, rồi Số chuyến, Nơi nhận tải, Tầng nhận tải, Roda.
+        List<int[]> cand = new ArrayList<>();
+        for (int i = 0; i < remainingT.size(); i++) {
+            for (int j = 0; j < remainingE.size(); j++) {
+                cand.add(new int[] {pairScore(remainingT.get(i), remainingE.get(j)), i, j});
+            }
         }
-        for (int i = n; i < remainingT.size(); i++) {
-            results.add(new PairResult(remainingT.get(i), null, false));
+        cand.sort((a, b) -> a[0] != b[0] ? Integer.compare(b[0], a[0]) : a[1] != b[1] ? Integer.compare(a[1], b[1]) : Integer.compare(a[2], b[2]));
+        boolean[] usedT = new boolean[remainingT.size()];
+        boolean[] usedE = new boolean[remainingE.size()];
+        List<PairResult> loose = new ArrayList<>();
+        for (int[] c : cand) {
+            if (usedT[c[1]] || usedE[c[2]]) continue;
+            usedT[c[1]] = true;
+            usedE[c[2]] = true;
+            loose.add(new PairResult(remainingT.get(c[1]), remainingE.get(c[2]), true));
         }
-        for (int i = n; i < remainingE.size(); i++) {
-            results.add(new PairResult(null, remainingE.get(i), false));
+        // giữ thứ tự nhập của phía Vận tải cho các cặp vừa ghép
+        loose.sort(Comparator.comparingInt(p -> remainingT.indexOf(p.transport())));
+        results.addAll(loose);
+        for (int i = 0; i < remainingT.size(); i++) {
+            if (!usedT[i]) results.add(new PairResult(remainingT.get(i), null, false));
+        }
+        for (int j = 0; j < remainingE.size(); j++) {
+            if (!usedE[j]) results.add(new PairResult(null, remainingE.get(j), false));
         }
         return results;
+    }
+
+    /**
+     * Điểm giống nhau của một cặp Vận tải ↔ Khai thác chưa chắc chắn: Loại hàng (1000) &gt; Số chuyến (100) &gt; Nơi nhận tải (10) &gt;
+     * Tầng nhận tải (5) &gt; Roda (1). Dùng để xếp đúng hàng khi hai bên ghi ngược thứ tự.
+     */
+    static int pairScore(TransportReportTrip tt, ExcavationReportTrip et) {
+        int s = 0;
+        if (tt.getCargoType() != null && et.getCargoType() != null && Objects.equals(tt.getCargoType().getId(), et.getCargoType().getId())) s += 1000;
+        if (Objects.equals(tt.getTripCount(), et.getTripCount())) s += 100;
+        Long tp = tt.getLoadingPoint() != null ? tt.getLoadingPoint().getId() : null;
+        Long ep = et.getReceivingPoint() != null ? et.getReceivingPoint().getId() : null;
+        if (tp != null && tp.equals(ep)) s += 10;
+        String tf = normalizeFloor(tt.getReceivingFloor() != null ? String.valueOf(tt.getReceivingFloor()) : null);
+        String ef = normalizeFloor(et.getExcavationReport() != null ? et.getExcavationReport().getExcavationFloor() : null);
+        if (tf != null && tf.equals(ef)) s += 5;
+        if (tt.getLoadLevel() != null && et.getLoadLevel() != null && tt.getLoadLevel().getType() == et.getLoadLevel().getType()) s += 1;
+        return s;
     }
 
     /**

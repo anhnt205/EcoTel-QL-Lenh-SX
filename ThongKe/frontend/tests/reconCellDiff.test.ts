@@ -28,6 +28,11 @@ describe("mismatchedCols — chỉ ô lệch", () => {
     expect(mismatchedCols(item(t(), undefined)).size).toBe(0);
     expect(mismatchedCols(item(undefined, m())).size).toBe(0);
   });
+  it("Nơi nhận tải THIẾU (trống) → tô vàng đúng ô trống, kể cả dòng chỉ có một bên (2026-12-26)", () => {
+    expect([...mismatchedCols(item(t({ receivingPointName: "" }), m()))].sort()).toEqual(["miningReceivingPoint", "transReceivingPoint"]);
+    expect([...mismatchedCols(item(t(), m({ receivingPointName: "" })))].sort()).toEqual(["miningReceivingPoint", "transReceivingPoint"]);
+    expect([...mismatchedCols(item(t({ receivingPointName: "" }), undefined))]).toEqual(["transReceivingPoint"]);
+  });
 });
 
 describe("chuẩn hoá", () => {

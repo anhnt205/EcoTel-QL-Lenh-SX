@@ -1,15 +1,12 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/auth/useAuth";
-import { bulkCreate } from "@/modules/deptentry/deptEntryService";
-import { shiftIdOf } from "@/modules/deptentry/entryLogic";
 import { useMasterData } from "@/modules/dataentry/hooks/useMasterData";
 import { resolveCatalog } from "@/modules/dataentry/shared/smartEntryLogic";
 import { RECONCILIATION_QUERY_KEY, reconciliationService } from "@/modules/reconciliation/services/reconciliation.service";
 import { Combobox, ComboboxChip, ComboboxChips, ComboboxChipsInput, ComboboxContent, ComboboxEmpty, ComboboxItem, ComboboxList, ComboboxValue, useComboboxAnchor } from "@/components/ui/combobox";
 import { KpiCard, StatCard } from "@/modules/reconciliation/components/StaticCard";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, Layers, Pencil, Plus, RotateCcw, Save, Search, Truck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronDown, Download, Layers, Pencil, RotateCcw, Save, Search, Truck, X } from "lucide-react";
 import { useHref } from "react-router-dom";
 import { toast } from "sonner";
 import api from "@/config/api.config";
@@ -212,60 +209,12 @@ const isoOf = (r: R) => `${cellOf(r, "year")}-${cellOf(r, "month").padStart(2, "
  * từ Nhập liệu nên sửa xong quay lại sẽ thấy dòng cập nhật (tự làm mới).
  */
 /**
- * Nút «+ STTT» (như «+ KT» bên Đối chiếu Khai thác): dòng CHỈ CÓ Vận tải (đúng 1 chuyến) → tạo dòng Nhập liệu Sàng tuyển tiêu thụ
- * từ số liệu Vận tải (Chủng loại, Số xe, Số chuyến, Nơi nhận / Nơi dỡ, Ngày, Ca). Ghi thẳng vào Nhập liệu nên hai bên khớp ngay.
+ * Cột Thao tác: MỘT bút «Chỉnh sửa» chung (2026-12-26, chủ dự án: "để chung icon bút chỉnh sửa, không cần +STTT/VT"; "ai nhập dữ liệu nào thì được sửa
+ * dữ liệu của người ấy"): bút sửa bên mà người đăng nhập đã nhập (admin sửa chung), không còn nút «+ STTT» và menu chọn bên.
  */
 function EditMenu({ row }: { row: R }) {
-  const { user } = useAuth();
-  const md = useMasterData();
-  const qc = useQueryClient();
-  const [adding, setAdding] = useState(false);
-  const canAdd = cellOf(row, "status") === STATUS.ONLY_VT && !!cellOf(row, "vtTripId") && !!user?.permissions?.["entry-sang-tuyen"]?.c;
-  const addSt = async () => {
-    const trips = Number(cellOf(row, "vtTrips"));
-    const shiftId = shiftIdOf((md.rawShifts ?? []) as { id: number; name: string }[], cellOf(row, "shift"));
-    if (!window.confirm(`Tạo dòng Sàng tuyển tiêu thụ cho xe ${cellOf(row, "vehicleNo")} ngày ${isoOf(row).split("-").reverse().join("/")} ca ${cellOf(row, "shift")} (${trips} chuyến, ${cellOf(row, "vtCargo")}) theo số liệu Vận tải?`)) return;
-    setAdding(true);
-    try {
-      await bulkCreate("sang-tuyen", [
-        {
-          reportDate: isoOf(row),
-          shiftId,
-          data: {
-            entryType: "Nhập chuyển tải",
-            cargoType: cellOf(row, "vtCargo"),
-            vehicleNo: cellOf(row, "vehicleNo"),
-            tripCount: trips,
-            fromPoint: cellOf(row, "vtFrom"),
-            toPoint: cellOf(row, "vtTo"),
-          },
-        },
-      ]);
-      toast.success("Đã bổ sung chuyến vào Nhập liệu Sàng tuyển tiêu thụ");
-      void qc.invalidateQueries({ queryKey: [RECONCILIATION_QUERY_KEY] });
-    } catch (err) {
-      const e = err as { response?: { data?: { message?: string } }; message?: string };
-      toast.error(`Bổ sung thất bại: ${e.response?.data?.message ?? e.message ?? "lỗi không rõ"}`);
-    } finally {
-      setAdding(false);
-    }
-  };
-  const addBtn = canAdd ? (
-    <Button
-      type="button"
-      size="sm"
-      disabled={adding}
-      onClick={() => void addSt()}
-      className="h-7 gap-0.5 rounded-lg bg-emerald-600 px-2 text-xs font-semibold text-white hover:bg-emerald-700"
-      title="Bổ sung chuyến Sàng tuyển tiêu thụ còn thiếu — ghi thẳng vào Nhập liệu Sàng tuyển tiêu thụ"
-    >
-      <Plus className="h-3.5 w-3.5" />
-      STTT
-    </Button>
-  ) : null;
   return (
     <div className="flex items-center justify-center gap-1.5">
-      {addBtn}
       <EditButtons row={row} />
     </div>
   );
@@ -278,7 +227,6 @@ function EditButtons({ row }: { row: R }) {
   const stHref = useHref(`/nhap-lieu/sang-tuyen-tieu-thu${qs}`);
   const open = (href: string) => window.open(href, "_blank", "noopener");
   const vtTripId = cellOf(row, "vtTripId");
-  const notOwner = cellOf(row, "vtOwn") === "0";
   if (ctx?.edit?.rowId === row.id) {
     return (
       <div className="flex items-center justify-center gap-1.5">
@@ -304,45 +252,31 @@ function EditButtons({ row }: { row: R }) {
       </div>
     );
   }
-  // Ai nhập mới được sửa, admin sửa chung (2026-12-19): người khác chỉ thấy bút khóa (máy chủ cũng chặn)
-  if (vtTripId && ctx && notOwner) {
+  // Ai nhập dữ liệu nào thì sửa dữ liệu của người ấy, admin sửa chung (2026-12-19, nhắc lại 2026-12-26): MỘT bút chung cho cả dòng
+  const status = cellOf(row, "status");
+  const vtEditable = status !== STATUS.ONLY_ST && cellOf(row, "vtOwn") !== "0";
+  const stEditable = status !== STATUS.ONLY_VT && cellOf(row, "stOwn") !== "0";
+  const penCls = "mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40";
+  // dòng có đúng MỘT chuyến Vận tải của mình: bấm bút = sửa ngay tại ô (ghi thẳng vào chuyến gốc → mọi màn Đối chiếu / Nhập liệu cùng đổi)
+  if (vtTripId && ctx && vtEditable) {
     return (
-      <Button type="button" size="sm" variant="outline" disabled title="Chỉ người nhập chuyến Vận tải này (hoặc admin) mới được sửa" className="mx-auto flex h-7 rounded-lg px-2 opacity-50">
+      <Button type="button" size="sm" variant="outline" onClick={() => ctx.start(row)} title="Chỉnh sửa — lưu xong ghi vào chuyến gốc, các màn Đối chiếu cùng cập nhật" className={penCls}>
         <Pencil className="h-3.5 w-3.5" />
       </Button>
     );
   }
-  // dòng có đúng MỘT chuyến Vận tải: bấm bút = sửa ngay tại ô (ghi thẳng vào chuyến gốc → mọi màn Đối chiếu / Nhập liệu cùng đổi)
-  if (vtTripId && ctx) {
+  // còn lại: mở Nhập liệu của bên mình đã nhập (Sàng tuyển trước, rồi Vận tải), đã lọc sẵn ngày + số xe của dòng
+  if (stEditable || vtEditable) {
     return (
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        onClick={() => ctx.start(row)}
-        title="Sửa số liệu Vận tải của dòng này — lưu xong ghi vào chuyến gốc, các màn Đối chiếu cùng cập nhật"
-        className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40"
-      >
+      <Button type="button" size="sm" variant="outline" onClick={() => open(stEditable ? stHref : vtHref)} title="Chỉnh sửa — mở Nhập liệu của dữ liệu bạn đã nhập" className={penCls}>
         <Pencil className="h-3.5 w-3.5" />
       </Button>
     );
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant="outline" title="Dòng gồm nhiều bản ghi hoặc không có chuyến Vận tải — sửa ở Nhập liệu" className="mx-auto flex h-7 rounded-lg border-amber-400 px-2 text-amber-700 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-950/40">
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => open(vtHref)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
-          Sửa bên Vận tải
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => open(stHref)} className="cursor-pointer whitespace-nowrap text-sm font-medium">
-          Sửa bên Sàng tuyển tiêu thụ
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button type="button" size="sm" variant="outline" disabled title="Chỉ người nhập dữ liệu này (hoặc admin) mới được sửa" className="mx-auto flex h-7 rounded-lg px-2 opacity-50">
+      <Pencil className="h-3.5 w-3.5" />
+    </Button>
   );
 }
 
@@ -788,7 +722,7 @@ export default function SangTuyenReconciliationPage() {
                   <TableRow key={row.id} className="border-b border-gray-100 dark:border-gray-800 transition-colors">
                     {row.getVisibleCells().map((cell) => {
                       const dk = DIFF_KEY[cell.column.id];
-                      const flagged = dk ? diffOf(row.original).has(dk) : false;
+                      const flagged = (dk ? diffOf(row.original).has(dk) : false) || diffOf(row.original).has(`Miss_${cell.column.id}`);
                       // gom nhóm Thông tin chung như Đối chiếu Khai thác: dòng liền nhau cùng Ngày + Ca + Số xe gộp một ô
                       const spanInfo = pageSpans[rowIdx];
                       const rowSpan = spanInfo?.spans[cell.column.id];

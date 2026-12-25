@@ -265,13 +265,21 @@ public class SangTuyenReconciliationService {
         Set<String> diff = p.byTotal() || v == null || s == null ? Set.of() : diffOf(v, s);
         String status = p.byTotal() ? MATCH : v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
         c.put("status", status);
-        c.put("diff", String.join(",", diff));
+        // Nơi nhận tải THIẾU (trống) thì tô vàng đúng ô trống (2026-12-26, chủ dự án: "nơi nhận tải thiếu thì bôi vàng"); không đổi trạng thái Khớp/Lệch.
+        // Loại "Nhập Than SX & SPNT" không có ô Nơi nhận tải nên không tính thiếu.
+        Set<String> shown = new LinkedHashSet<>(diff);
+        if (v != null && v.from.isBlank()) shown.add("Miss_vtFrom");
+        if (s != null && s.from.isBlank() && !s.entryType.toLowerCase(Locale.ROOT).contains("than sx")) shown.add("Miss_stFrom");
+        c.put("diff", String.join(",", shown));
         String search = String.join(" ", c.values()).toLowerCase(Locale.ROOT);
         // id chuyến gốc để SỬA TẠI CHỖ (không đưa vào chuỗi tìm kiếm) — chỉ khi dòng gồm đúng MỘT bản ghi Vận tải
         c.put("vtTripId", v != null && v.records == 1 && v.tripId != null ? String.valueOf(v.tripId) : "");
         // người nhập bên Vận tải = người đang đăng nhập (hoặc ADMIN, hoặc chuyến cũ chưa ghi người nhập) → được sửa
         boolean own = v == null || meAdmin || v.by.isEmpty() || (meLabel != null && v.by.size() == 1 && v.by.contains(meLabel));
         c.put("vtOwn", own ? "1" : "0");
+        // người nhập bên Sàng tuyển (2026-12-26, "ai nhập dữ liệu nào thì được sửa dữ liệu của người ấy"): cùng luật như bên Vận tải
+        boolean stOwn = s == null || meAdmin || s.by.isEmpty() || (meLabel != null && s.by.size() == 1 && s.by.contains(meLabel));
+        c.put("stOwn", stOwn ? "1" : "0");
         Long tripId = v == null ? null : v.tripId;
         Long reportId = v == null ? null : v.reportId;
         return new Row("cmp_" + seq, reportId, tripId, g.dayKey, TripGridText.shiftKey(g.shift), seq, c, search, null);
@@ -344,8 +352,7 @@ public class SangTuyenReconciliationService {
             List<Side> sl = new ArrayList<>(sBy.getOrDefault(k, List.of()));
             matchTotals(vl, sl, out);
             mutualUnique(vl, sl, out, (v, s) -> diffOf(v, s).isEmpty());
-            inOrder(vl, sl, out, (v, s) -> same(v.cargo, s.cargo));
-            inOrder(vl, sl, out, (v, s) -> true);
+            bestFirst(vl, sl, out);
             for (Side v : vl) out.add(new Paired(v, null, false));
             for (Side s : sl) out.add(new Paired(null, s, false));
         }
@@ -398,6 +405,40 @@ public class SangTuyenReconciliationService {
                 break;
             }
         } while (found);
+    }
+
+    /**
+     * Ghép phần còn lại theo ĐIỂM giống nhau, cao trước (2026-12-26, chủ dự án: "đối chiếu chủng loại hàng giống nhau trước, rồi tới số chuyến hoặc
+     * nơi nhận/tầng nhận để xếp đúng hàng"): cùng Chủng loại hàng (1000) &gt; cùng Số chuyến (100) &gt; cùng Nơi nhận tải (10) &gt; cùng Nơi dỡ tải (5).
+     * Mọi bản ghi còn lại đều được ghép (ít nhất điểm 0) tới khi một bên hết — như cách cũ nhưng không còn phụ thuộc thứ tự nhập.
+     */
+    static void bestFirst(List<Side> vl, List<Side> sl, List<Paired> out) {
+        List<int[]> cand = new ArrayList<>();
+        for (int i = 0; i < vl.size(); i++) {
+            for (int j = 0; j < sl.size(); j++) {
+                Side v = vl.get(i), s = sl.get(j);
+                int sc = (same(v.cargo, s.cargo) ? 1000 : 0) + (v.trips == s.trips ? 100 : 0) + (same(v.from, s.from) ? 10 : 0) + (same(v.to, s.to) ? 5 : 0);
+                cand.add(new int[] {sc, i, j});
+            }
+        }
+        cand.sort((a, b) -> a[0] != b[0] ? Integer.compare(b[0], a[0]) : a[1] != b[1] ? Integer.compare(a[1], b[1]) : Integer.compare(a[2], b[2]));
+        boolean[] uv = new boolean[vl.size()], us = new boolean[sl.size()];
+        List<Paired> got = new ArrayList<>();
+        for (int[] c : cand) {
+            if (uv[c[1]] || us[c[2]]) continue;
+            uv[c[1]] = true;
+            us[c[2]] = true;
+            got.add(new Paired(vl.get(c[1]), sl.get(c[2]), false));
+        }
+        got.sort(Comparator.comparingInt(p -> vl.indexOf(p.v())));
+        out.addAll(got);
+        List<Side> v2 = new ArrayList<>(), s2 = new ArrayList<>();
+        for (int i = 0; i < vl.size(); i++) if (!uv[i]) v2.add(vl.get(i));
+        for (int j = 0; j < sl.size(); j++) if (!us[j]) s2.add(sl.get(j));
+        vl.clear();
+        vl.addAll(v2);
+        sl.clear();
+        sl.addAll(s2);
     }
 
     /** Ghép theo thứ tự nhập: mỗi bản ghi Vận tải lấy bản ghi Sàng tuyển ĐẦU TIÊN còn lại thoả điều kiện. */

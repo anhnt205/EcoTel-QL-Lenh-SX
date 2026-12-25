@@ -251,6 +251,40 @@ class ReconciliationServicePairingTest {
     }
 
     @Test
+    @DisplayName("Ghép phần còn lại theo Loại hàng giống nhau trước (không theo thứ tự nhập) — hai bên ghi ngược thứ tự vẫn nằm cùng hàng")
+    void leftoversPairBySameCargoFirst_notByEntryOrder() {
+        LocalDate date = LocalDate.of(2026, 9, 10);
+        Shift shift = shift(1L);
+        Device vehicle = device(10L, "468");
+        Device excavator = device(20L, "P17");
+        User emp = employee(1L);
+        // Số chuyến khác nhau ở mọi cặp → không cặp nào khớp đủ; Vận tải [hàng 5, hàng 9], Khai thác ghi NGƯỢC [hàng 9, hàng 5]
+        TransportReportTrip t1 = transportTrip(1L, 5L, date, shift, vehicle, excavator, emp);
+        TransportReportTrip t2 = transportTrip(2L, 9L, date, shift, vehicle, excavator, emp);
+        t1.setTripCount(2);
+        t2.setTripCount(3);
+        ExcavationReportTrip e1 = excavationTrip(1L, 9L, date, shift, vehicle, excavator, emp);
+        ExcavationReportTrip e2 = excavationTrip(2L, 5L, date, shift, vehicle, excavator, emp);
+        e1.setTripCount(4);
+        e2.setTripCount(5);
+
+        when(transportReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(t1, t2));
+        when(excavationReportTripRepository.findForReconciliation(date, date, null, null)).thenReturn(List.of(e1, e2));
+        stubEmptyDecisionsAndHistory(List.of(1L, 2L), List.of(1L, 2L));
+
+        ReconciliationSearchRequest request = new ReconciliationSearchRequest();
+        request.setFromDate(date);
+        request.setToDate(date);
+        PageResponse<ReconciliationRowResponse> result = newService().search(request, PageRequest.of(0, 20));
+
+        assertThat(result.getContent()).hasSize(2);
+        for (ReconciliationRowResponse row : result.getContent()) {
+            assertThat(row.getExcavationReportTripId()).as("hàng 5 (Vận tải 1) ↔ hàng 5 (Khai thác 2), hàng 9 ↔ hàng 9")
+                    .isEqualTo(row.getTransportReportTripId() == 1L ? 2L : 1L);
+        }
+    }
+
+    @Test
     @DisplayName("Nhiều ứng viên cùng khoá, KHÔNG cái nào khớp nội dung -> ambiguity THẬT, vẫn trả đủ dòng nhưng đánh dấu pairingAmbiguous")
     void flagsGenuineAmbiguityWhenNoCandidateMatchesByContent() {
         LocalDate date = LocalDate.of(2026, 9, 10);
