@@ -11,7 +11,7 @@ import { StatusDeviceEnum } from '../../../enums';
 import { PARKING_AREA, parkingLayout, ROUTE_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
-import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, TruckArt, TwinDefs } from './twinArt';
+import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
 import { deviceTitle, TwinDevice } from './twinTypes';
 import { useSimSnapshot, type TwinState } from './useTwin';
 
@@ -159,7 +159,7 @@ function DrillTag({ d }: { d: TwinDevice }) {
     const text = `${deviceTitle(d)} · Đang khoan`;
     const w = text.length * 5.6 + 28;
     return (
-        <g transform="translate(0 -50)" pointerEvents="all" style={{ cursor: 'pointer' }}>
+        <g transform="translate(0 -36)" pointerEvents="all" style={{ cursor: 'pointer' }}>
             <rect x={-w / 2} y={-14} width={w} height={14} rx={7} fill="rgba(6,24,40,.9)" stroke={ACT.drill} strokeWidth={1.2} />
             <text x={-w / 2 + 8} y={-4} fill="#e0f2fe" fontSize={8.6} fontWeight="700" fontFamily={MONO}>
                 {text}
@@ -251,14 +251,14 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 const p = place(it, T);
                 pos.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
                 flipRefs.current.get(it.d.id)?.setAttribute('transform', p.flip ? 'scale(-1 1)' : '');
-                heapRefs.current.get(it.d.id)?.setAttribute("transform", `translate(0 -28) scale(1 ${Math.max(p.load, 0.001).toFixed(3)}) translate(0 28)`);
+                heapRefs.current.get(it.d.id)?.setAttribute('transform', heapTransform(p.load));
             });
             armRefs.current.forEach((el, id) => {
                 if (!el) return;
                 const loading = !!sn.byExcavator[id]?.loading;
                 const ph = (id.charCodeAt(id.length - 1) % 10) / 10;
                 const ang = loading ? -16 + 28 * (0.5 + 0.5 * Math.sin(2 * Math.PI * (T / 2.6 + ph))) : ARM_REST;
-                el.setAttribute('transform', `rotate(${ang.toFixed(1)})`);
+                el.setAttribute('transform', `rotate(${(ang * 0.1).toFixed(2)} 0 ${ART_BOTTOM})`); // ảnh máy xúc cố định: chỉ nhún nhẹ khi đang xúc
             });
         };
         raf = requestAnimationFrame(frame);
@@ -342,7 +342,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     .filter((i) => i.d.group === 'excavator')
                     .map((it) => (
                         <g key={`zone-${it.d.id}`} transform={`translate(${it.at.x} ${it.at.y}) scale(${k})`} pointerEvents="none">
-                            <rect x={-40} y={-30} width={246} height={66} rx={33} fill="rgba(34,211,238,.1)" stroke="rgba(34,211,238,.75)" strokeWidth={1.2} strokeDasharray="5 4" />
+                            <rect x={-30} y={-28} width={192} height={58} rx={29} fill="rgba(34,211,238,.1)" stroke="rgba(34,211,238,.75)" strokeWidth={1.2} strokeDasharray="5 4" />
                         </g>
                     ))}
 
@@ -390,7 +390,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                                     heapRef={(el) => void (el ? heapRefs.current.set(d.id, el) : heapRefs.current.delete(d.id))}
                                     plate={{ text: deviceTitle(d), stroke: color }}
                                 />
-                                {chip && <Chip text="Đang vận chuyển" y={-36} color={ACT.haul} />}
+                                {chip && <Chip text="Đang vận chuyển" y={-25} color={ACT.haul} />}
                                 {d.id === selId && <Selection d={d} />}
                             </g>
                         </g>

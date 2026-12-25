@@ -80,14 +80,14 @@ export function cycleTruckAt(c: ExcavatorCycle, i: number, T: number, path: Poly
     const u = phaseTime(c, i, T);
     if (u < LOAD_S) {
         const p = slotPos(c.at, 0, k);
-        return { x: p.x, y: p.y, flip: true, phase: 'loading', load: u / LOAD_S };
+        return { x: p.x, y: p.y, flip: false, phase: 'loading', load: u / LOAD_S };
     }
     if (u < LOAD_S + c.haul) {
         const a = polyAt(path, ((u - LOAD_S) / c.haul) * path.len);
         return { x: a.x, y: a.y, flip: a.dx < -0.05, phase: 'hauling', load: (u - LOAD_S) / c.haul < 0.5 ? 1 : 0 };
     }
     const p = slotPos(c.at, queuePos(c.period - u), k);
-    return { x: p.x, y: p.y, flip: true, phase: 'waiting', load: 0 };
+    return { x: p.x, y: p.y, flip: false, phase: 'waiting', load: 0 };
 }
 
 export interface ExcavatorQueue {
