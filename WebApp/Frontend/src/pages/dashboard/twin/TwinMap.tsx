@@ -9,6 +9,7 @@ import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
 import { PARKING_AREA, ROUTE_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { clampView, clientToImage, FULL, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
@@ -173,6 +174,7 @@ function DrillTag({ d }: { d: TwinDevice }) {
     );
 }
 
+const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
 const TABLE_GROUPS: [string, string][] = [['truck', 'Xe tải'], ['excavator', 'Máy xúc'], ['drill', 'Máy khoan'], ['dozer', 'Máy gạt']];
 const TABLE_COLS = [{ t: 'Loại' }, { t: 'Hoạt động' }, { t: 'Dừng' }, { t: 'Bảo dưỡng' }, { t: 'Tổng' }];
 const TABLE_W = 284;
@@ -193,12 +195,75 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         return () => ro.disconnect();
     }, []);
 
+    // Phóng to / thu nhỏ: lăn chuột (quanh con trỏ) hoặc giữ chuột trái kéo vẽ ô để phóng vào ô đó; Shift + kéo (hoặc chuột phải/giữa kéo) để di chuyển khi đang phóng
+    const [view, setView] = useState<View>(FULL);
+    const viewRef = useRef(view);
+    viewRef.current = view;
+    const svgRef = useRef<SVGSVGElement>(null);
+    const [boxSel, setBoxSel] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+    const drag = useRef<{ mode: 'box' | 'pan'; sx: number; sy: number; v0: View; moved: boolean } | null>(null);
+    const suppressClick = useRef(false);
+    const zoom = zoomOf(view);
+    useEffect(() => {
+        const el = svgRef.current;
+        if (!el) return;
+        const onWheel = (e: WheelEvent) => {
+            e.preventDefault();
+            const r = el.getBoundingClientRect();
+            const v = viewRef.current;
+            const p = clientToImage(v, r.width, r.height, e.clientX - r.left, e.clientY - r.top);
+            setView(zoomAt(v, p.x, p.y, Math.exp(-e.deltaY * 0.0016)));
+        };
+        el.addEventListener('wheel', onWheel, { passive: false });
+        return () => el.removeEventListener('wheel', onWheel);
+    }, []);
+    const local = (e: React.PointerEvent) => {
+        const r = svgRef.current!.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+    };
+    const onDown = (e: React.PointerEvent) => {
+        if (e.button > 2) return;
+        const l = local(e);
+        drag.current = { mode: e.button === 0 && !e.shiftKey ? 'box' : 'pan', sx: l.x, sy: l.y, v0: viewRef.current, moved: false };
+        svgRef.current?.setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: React.PointerEvent) => {
+        const d = drag.current;
+        if (!d) return;
+        const l = local(e);
+        if (!d.moved && Math.hypot(l.x - d.sx, l.y - d.sy) < 6) return;
+        d.moved = true;
+        if (d.mode === 'box') {
+            setBoxSel({ x0: d.sx, y0: d.sy, x1: l.x, y1: l.y });
+        } else {
+            const s = clientToImage(d.v0, l.w, l.h, 0, 0).s;
+            setView(clampView({ w: d.v0.w, x: d.v0.x - (l.x - d.sx) / s, y: d.v0.y - (l.y - d.sy) / s }));
+        }
+    };
+    const onUp = (e: React.PointerEvent) => {
+        const d = drag.current;
+        drag.current = null;
+        setBoxSel(null);
+        if (!d || !d.moved) return;
+        suppressClick.current = true; // lần bấm ngay sau khi kéo không được chọn xe
+        setTimeout(() => (suppressClick.current = false), 0);
+        if (d.mode === 'box') {
+            const l = local(e);
+            if (Math.abs(l.x - d.sx) < 12 || Math.abs(l.y - d.sy) < 12) return; // ô quá nhỏ: bỏ qua
+            const a = clientToImage(d.v0, l.w, l.h, d.sx, d.sy);
+            const b = clientToImage(d.v0, l.w, l.h, l.x, l.y);
+            setView(viewForBox(a.x, a.y, b.x, b.y));
+        }
+    };
+    const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v) / 2, f));
+
     const { all, plan, selected, select } = twin;
     const items = plan.items;
     const snap = useSimSnapshot(plan);
     // Hình xe, biển số và thẻ vẽ theo px "hình vẽ"; màn nhỏ thì thu nhỏ tới 72% cho đỡ chồng chéo. k = px ảnh / px hình vẽ
-    const u = Math.min(1, Math.max(0.72, scale / 0.9));
-    const k = u / scale;
+    const sz = scale * zoom; // px màn hình / px ảnh tại mức phóng hiện tại
+    const u = Math.min(1, Math.max(0.72, sz / 0.9)) * spriteBoost(zoom);
+    const k = u / sz;
     const selId = selected?.id;
     const titleOf = useMemo(() => {
         const m = new Map(all.map((d) => [d.id, deviceTitle(d)]));
@@ -282,7 +347,24 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 draggable={false}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(14px) saturate(1.1) brightness(.8)', pointerEvents: 'none' }}
             />
-            <svg viewBox={`0 0 ${TWIN_W} ${TWIN_H}`} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} fontFamily={MONO}>
+            <svg
+                ref={svgRef}
+                viewBox={`${view.x.toFixed(2)} ${view.y.toFixed(2)} ${view.w.toFixed(2)} ${viewH(view).toFixed(2)}`}
+                preserveAspectRatio="xMidYMid meet"
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", cursor: drag.current?.mode === "pan" ? "grabbing" : "crosshair", touchAction: "none", userSelect: "none" }}
+                fontFamily={MONO}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
+                onContextMenu={(e) => e.preventDefault()}
+                onClickCapture={(e) => {
+                    if (suppressClick.current) {
+                        e.stopPropagation();
+                        e.preventDefault();
+                    }
+                }}
+            >
                 <TwinDefs />
                 <image href={TWIN_IMG} x="0" y="0" width={TWIN_W} height={TWIN_H} />
                 <path d={ROUTE_PATH} fill="none" stroke="rgba(34,211,238,.35)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
@@ -408,6 +490,34 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     );
                 })}
             </svg>
+
+
+            {/* Ô đang vẽ để phóng */}
+            {boxSel && (
+                <Box
+                    sx={{ position: 'absolute', left: Math.min(boxSel.x0, boxSel.x1), top: Math.min(boxSel.y0, boxSel.y1), width: Math.abs(boxSel.x1 - boxSel.x0), height: Math.abs(boxSel.y1 - boxSel.y0), border: '1.5px dashed #22d3ee', bgcolor: 'rgba(34,211,238,.14)', pointerEvents: 'none', zIndex: 2 }}
+                />
+            )}
+
+            {/* Nút phóng / thu / toàn cảnh */}
+            <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                {[
+                    { t: '+', tip: 'Phóng to', f: () => zoomBy(1.5) },
+                    { t: '−', tip: 'Thu nhỏ', f: () => zoomBy(1 / 1.5) },
+                ].map((b) => (
+                    <Box key={b.t} component="button" type="button" title={b.tip} onClick={b.f} sx={ZOOM_BTN}>
+                        {b.t}
+                    </Box>
+                ))}
+                {zoom > 1.01 && (
+                    <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(FULL)} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
+                        Toàn cảnh · {zoom.toFixed(1)}×
+                    </Box>
+                )}
+                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: { xs: 'none', md: 'block' } }}>
+                    Lăn chuột để phóng/thu · giữ chuột trái kéo để vẽ ô phóng · Shift + kéo để di chuyển
+                </Typography>
+            </Box>
 
             <Legend twin={twin} snap={snap} />
         </Box>
