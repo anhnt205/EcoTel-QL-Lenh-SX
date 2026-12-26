@@ -264,7 +264,7 @@ function TileLayer({ view, fa, sz }: { view: View; fa: number; sz: number }) {
     );
 }
 
-export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ thông tin thiết bị: hover = nổi theo con trỏ khi rê chuột; pin = ghim góc phải khi đã bấm chọn (có nút đóng) */ card?: (d: TwinDevice, mode: 'hover' | 'pin', onClose?: () => void) => React.ReactNode }) {
+export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinState; /** px chừa phía dưới cho hàng card nổi trên bản đồ (đẩy chú giải lên) */ bottomInset?: number; /** thẻ thông tin thiết bị: hover = nổi theo con trỏ khi rê chuột; pin = ghim góc phải khi đã bấm chọn (có nút đóng) */ card?: (d: TwinDevice, mode: 'hover' | 'pin', onClose?: () => void) => React.ReactNode }) {
     const box = useRef<HTMLDivElement | null>(null);
     // Rê chuột lên thiết bị → thẻ thông tin nổi cạnh con trỏ (vị trí đặt thẳng vào phần tử, không qua React để không vẽ lại cả bản đồ mỗi lần chuột nhúc nhích)
     const [hoverId, setHoverId] = useState<string | null>(null);
@@ -710,7 +710,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
             {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
             {mode3d && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
-                    <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} heatUrl={heatUrl} onHover={on3dHover} />
+                    <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} bottomInset={bottomInset} heatUrl={heatUrl} onHover={on3dHover} />
                 </Suspense>
             )}
 
@@ -756,7 +756,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
                 )}</>
             )}
 
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 4, zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset, zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
             {/* Thẻ thông tin thiết bị: rê chuột → nổi cạnh con trỏ; đã bấm chọn → ghim góc phải (dưới nút đồng hồ), có nút đóng */}
@@ -766,19 +766,19 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
                 </Box>
             )}
             {card && picked && !hoverId && (
-                <Box sx={{ position: 'absolute', right: 10, top: 64, width: 280, maxHeight: 'calc(100% - 130px)', zIndex: 4, overflowY: 'auto', borderRadius: '10px' }}>
+                <Box sx={{ position: 'absolute', right: 10, top: 64, width: 280, maxHeight: `calc(100% - ${130 + bottomInset}px)`, zIndex: 4, overflowY: 'auto', borderRadius: '10px' }}>
                     {card(picked, 'pin', clearPick)}
                 </Box>
             )}
 
-            <Legend twin={twin} snap={snap} />
+            <Legend twin={twin} snap={snap} bottom={6 + bottomInset} />
         </Box>
     );
     return overlay ? createPortal(content, document.body) : content;
 }
 
 /** Thanh chú thích dưới ảnh: màu = giai đoạn hoạt động, số = số thiết bị; bấm để ẩn/hiện nhóm trạng thái tương ứng. */
-function Legend({ twin, snap }: { twin: TwinState; snap: ReturnType<typeof useSimSnapshot> }) {
+function Legend({ twin, snap, bottom }: { twin: TwinState; snap: ReturnType<typeof useSimSnapshot>; bottom: number }) {
     const { statuses, toggleStatus, plan } = twin;
     const items = plan.items;
     const c = useMemo(() => {
@@ -805,7 +805,7 @@ function Legend({ twin, snap }: { twin: TwinState; snap: ReturnType<typeof useSi
             sx={{
                 position: 'absolute',
                 right: 8,
-                bottom: 6,
+                bottom,
                 zIndex: 1,
                 display: 'flex',
                 flexDirection: 'column',
