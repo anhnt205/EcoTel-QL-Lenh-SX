@@ -19,7 +19,9 @@ const TEX_Z = 17; // mức gạch ảnh vệ tinh dùng làm bề mặt (≈1 m/
 const TEX_SCALE = 2; // px ảnh trên mỗi px cơ sở ở mức TEX_Z
 const K_SPACING = 1.2; // hệ số khoảng cách xe trong hàng (như bản đồ 2D ở mức phóng gốc)
 const EXAGGERATIONS = [1, 1.6, 2.5];
-const SKY = 0x0b1118;
+const EXT_X = 900; // địa hình mở rộng ra mỗi bên (px cơ sở)
+const EXT_Z = 650;
+const SKY = 0x5f7480; // màu sương xa: phần ngoài địa hình hoà vào đây thay vì đen
 
 const GROUP_COLOR: Record<string, string> = { excavator: ACT.load, drill: ACT.drill, dozer: '#fb923c', truck: ACT.haul };
 
@@ -170,12 +172,28 @@ function buildModel(group: string): { obj: THREE.Group; paint: THREE.MeshBasicMa
     return { obj, paint: [halo], sprite, h };
 }
 
+/** Ảnh vệ tinh Esri hơi tối và phẳng khi phủ lên địa hình → tăng sáng / tương phản / sắc độ cho nhìn rõ bậc thang và mặt đường. */
+function brighten(cv: HTMLCanvasElement): HTMLCanvasElement {
+    try {
+        const c2 = document.createElement('canvas');
+        c2.width = cv.width;
+        c2.height = cv.height;
+        const g2 = c2.getContext('2d')!;
+        g2.filter = 'brightness(1.22) contrast(1.18) saturate(1.25)';
+        g2.drawImage(cv, 0, 0);
+        return c2;
+    } catch {
+        return cv; // trình duyệt không hỗ trợ ctx.filter: dùng ảnh gốc
+    }
+}
+
 /** Ghép gạch ảnh vệ tinh Esri thành một ảnh phủ toàn bản đồ. Gạch lỗi → để trống (vẫn còn màu nền theo độ cao). */
-function loadSatellite(onDone: (c: HTMLCanvasElement, ok: number, total: number) => void): () => void {
-    const tiles = tilesCovering(TEX_Z, 0, 0, TWIN_W, TWIN_H, 400);
+function loadSatellite(onDone: (c: HTMLCanvasElement, ok: number, total: number) => void, region?: { z: number; x0: number; y0: number; w: number; h: number; scale: number; max: number }): () => void {
+    const R = region ?? { z: TEX_Z, x0: 0, y0: 0, w: TWIN_W, h: TWIN_H, scale: TEX_SCALE, max: 400 };
+    const tiles = tilesCovering(R.z, R.x0, R.y0, R.x0 + R.w, R.y0 + R.h, R.max);
     const cv = document.createElement('canvas');
-    cv.width = Math.round(TWIN_W * TEX_SCALE);
-    cv.height = Math.round(TWIN_H * TEX_SCALE);
+    cv.width = Math.round(R.w * R.scale);
+    cv.height = Math.round(R.h * R.scale);
     const g = cv.getContext('2d')!;
     g.fillStyle = '#4b5563';
     g.fillRect(0, 0, cv.width, cv.height);
@@ -187,7 +205,7 @@ function loadSatellite(onDone: (c: HTMLCanvasElement, ok: number, total: number)
         im.crossOrigin = 'anonymous';
         im.onload = () => {
             if (dead) return;
-            g.drawImage(im, t.bx * TEX_SCALE, t.by * TEX_SCALE, t.size * TEX_SCALE + 0.6, t.size * TEX_SCALE + 0.6);
+            g.drawImage(im, (t.bx - R.x0) * R.scale, (t.by - R.y0) * R.scale, t.size * R.scale + 0.6, t.size * R.scale + 0.6);
             ok++;
             if (--left === 0) onDone(cv, ok, tiles.length);
         };
@@ -239,7 +257,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(SKY);
-        scene.fog = new THREE.Fog(SKY, 2200, 6200); // xa dần chìm vào nền như sương mù
+        scene.fog = new THREE.Fog(SKY, 1700, 4800); // xa dần chìm vào sương
         const camera = new THREE.PerspectiveCamera(40, 1, 2, 9000);
         scene.add(new THREE.HemisphereLight(0xffffff, 0x7b8494, 1.2));
         const sun = new THREE.DirectionalLight(0xfff1d6, 0.85);
@@ -284,6 +302,55 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
         };
         rebuildTerrainY();
 
+        // Địa hình MỞ RỘNG quanh bản đồ (độ cao kéo dài từ mép, ảnh vệ tinh mức thấp hơn) để xoay camera thế nào cũng chỉ thấy đất, không lộ vùng đen
+        const cellX = TWIN_W / (grid.nx - 1);
+        const cellZ = TWIN_H / (grid.ny - 1);
+        const exI = Math.ceil(EXT_X / cellX);
+        const exJ = Math.ceil(EXT_Z / cellZ);
+        const onx = grid.nx + 2 * exI;
+        const ony = grid.ny + 2 * exJ;
+        const ox0 = -exI * cellX;
+        const oz0 = -exJ * cellZ;
+        const ow = (onx - 1) * cellX;
+        const oh = (ony - 1) * cellZ;
+        const opos = new Float32Array(onx * ony * 3);
+        const ouv = new Float32Array(onx * ony * 2);
+        for (let j = 0; j < ony; j++) {
+            for (let i = 0; i < onx; i++) {
+                const k = j * onx + i;
+                const x = ox0 + i * cellX;
+                const z = oz0 + j * cellZ;
+                opos[k * 3] = x;
+                opos[k * 3 + 2] = z;
+                ouv[k * 2] = (x - ox0) / ow;
+                ouv[k * 2 + 1] = 1 - (z - oz0) / oh;
+            }
+        }
+        const oidx: number[] = [];
+        for (let j = 0; j < ony - 1; j++) {
+            for (let i = 0; i < onx - 1; i++) {
+                if (i >= exI && i < exI + grid.nx - 1 && j >= exJ && j < exJ + grid.ny - 1) continue; // phần bên trong đã có lưới chính
+                const a = j * onx + i;
+                const b = a + 1;
+                const c = a + onx;
+                const d = c + 1;
+                oidx.push(a, c, b, b, c, d);
+            }
+        }
+        const ogeo = new THREE.BufferGeometry();
+        ogeo.setAttribute('position', new THREE.BufferAttribute(opos, 3));
+        ogeo.setAttribute('uv', new THREE.BufferAttribute(ouv, 2));
+        ogeo.setIndex(oidx);
+        const outerMat = new THREE.MeshLambertMaterial({ color: 0x7d8a76 });
+        scene.add(new THREE.Mesh(ogeo, outerMat));
+        const rebuildOuterY = () => {
+            for (let k = 0; k < onx * ony; k++) opos[k * 3 + 1] = yOf(heightAt(grid, opos[k * 3], opos[k * 3 + 2]));
+            ogeo.attributes.position.needsUpdate = true;
+            ogeo.computeVertexNormals();
+            ogeo.computeBoundingSphere();
+        };
+        rebuildOuterY();
+
         const groundY = (x: number, z: number) => yOf(heightAt(grid, x, z));
 
         // Bản đồ nhiệt: ảnh trong suốt (cùng ảnh với bản đồ 2D) phủ trùm mặt đất, dùng lại đúng lưới địa hình
@@ -320,20 +387,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
                 setStatus('fail');
                 return;
             }
-            // ảnh vệ tinh Esri hơi tối và phẳng khi phủ lên địa hình → tăng sáng / tương phản / sắc độ cho nhìn rõ bậc thang và mặt đường
-            let src: HTMLCanvasElement = cv;
-            try {
-                const c2 = document.createElement('canvas');
-                c2.width = cv.width;
-                c2.height = cv.height;
-                const g2 = c2.getContext('2d')!;
-                g2.filter = 'brightness(1.22) contrast(1.18) saturate(1.25)';
-                g2.drawImage(cv, 0, 0);
-                src = c2;
-            } catch {
-                /* trình duyệt không hỗ trợ ctx.filter: dùng ảnh gốc */
-            }
-            tex = new THREE.CanvasTexture(src);
+            tex = new THREE.CanvasTexture(brighten(cv));
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
             terrainMat.map = tex;
@@ -342,13 +396,28 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
             setStatus(ok === total ? 'ok' : 'partial');
         });
 
+        // ảnh vệ tinh mức thấp (z16, ~2 m/px) cho phần mở rộng quanh bản đồ
+        let outerTex: THREE.CanvasTexture | null = null;
+        const cancelOuter = loadSatellite(
+            (cv, ok) => {
+                if (ok === 0) return;
+                outerTex = new THREE.CanvasTexture(brighten(cv));
+                outerTex.colorSpace = THREE.SRGBColorSpace;
+                outerTex.anisotropy = 4;
+                outerMat.map = outerTex;
+                outerMat.color.set(0xffffff);
+                outerMat.needsUpdate = true;
+            },
+            { z: 16, x0: ox0, y0: oz0, w: ow, h: oh, scale: 0.8, max: 220 },
+        );
+
         // điều khiển camera
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
-        controls.maxPolarAngle = Math.PI * 0.48;
+        controls.maxPolarAngle = Math.PI * 0.37; // không hạ camera sát chân trời
         controls.minDistance = 30;
-        controls.maxDistance = 3200;
+        controls.maxDistance = 2600;
         const resetView = () => {
             controls.target.set(TWIN_W * 0.5, groundY(620, 400) * 0.5, TWIN_H * 0.48);
             camera.position.set(TWIN_W * 0.5, 800, TWIN_H * 0.48 + 640);
@@ -496,6 +565,15 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
                 camera.position.add(controls.target.clone().sub(before)); // camera dời theo, giữ nguyên góc và khoảng cách
                 if (controls.target.distanceTo(goal) < 2) goalId = null;
             }
+            // không cho dời tâm nhìn ra ngoài bản đồ (camera dời theo, giữ nguyên góc nhìn)
+            const tx = Math.min(TWIN_W, Math.max(0, controls.target.x));
+            const tz = Math.min(TWIN_H, Math.max(0, controls.target.z));
+            if (tx !== controls.target.x || tz !== controls.target.z) {
+                camera.position.x += tx - controls.target.x;
+                camera.position.z += tz - controls.target.z;
+                controls.target.x = tx;
+                controls.target.z = tz;
+            }
             controls.update();
             renderer.render(scene, camera);
         };
@@ -547,7 +625,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
         ro.observe(el);
         resize();
 
-        api.current = { rebuildTerrainY, syncMarkers, resetView, setHeat, showHeat };
+        api.current = { rebuildTerrainY: () => { rebuildTerrainY(); rebuildOuterY(); }, syncMarkers, resetView, setHeat, showHeat };
         setHeat(heatUrlRef.current);
         showHeat(heatOnRef.current);
         // bay camera tới thiết bị vừa được chọn (từ danh sách bên trái hoặc bấm trên bản đồ)
@@ -563,6 +641,10 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
         return () => {
             window.clearInterval(watchSel);
             cancelSat();
+            cancelOuter();
+            ogeo.dispose();
+            outerMat.dispose();
+            outerTex?.dispose();
             ro.disconnect();
             renderer.setAnimationLoop(null);
             renderer.domElement.removeEventListener('pointerdown', onDown);
