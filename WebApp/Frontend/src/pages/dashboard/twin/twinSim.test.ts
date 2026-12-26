@@ -1,4 +1,4 @@
-import { DUMP_POS, LANE, SLOT_DX, STATIONS } from './twinLayout';
+import { DUMP_POS, LANE, polyAt, SLOT_DX, STATIONS } from './twinLayout';
 import { nearestRoad, ringPoly, tripFor } from './twinNet';
 import { buildCycle, cyclePath, cycleQueueAt, cycleTruckAt, DUMP_S, facing, HANDOFF_S, LOAD_S, Placed, queuePos, runTruckAt, SPEED } from './twinSim';
 
@@ -178,7 +178,7 @@ describe('nhiều tầng đường', () => {
         expect(tripFor(m.node).len).toBeGreaterThan(300);
         expect(tripFor(o.node).len).toBeGreaterThan(300);
         // các chuyến khác nhau thật sự (xe ở hai tầng không đi cùng một đường)
-        expect(tripFor(m.node).poly.pts.length).not.toBe(tripFor(o.node).poly.pts.length);
+        expect(tripFor(m.node).len).not.toBeCloseTo(tripFor(o.node).len, 0);
         expect(ringPoly('M').len).toBeLessThan(ringPoly('O').len);
     });
 });
@@ -209,5 +209,32 @@ describe('xe chạy liên tục', () => {
             expect(v).toBeGreaterThan(15);
             expect(v).toBeLessThan(50);
         });
+    });
+});
+
+describe('các tầng trên (U1…U4)', () => {
+    (['U1', 'U2', 'U3', 'U4'] as const).forEach((t) => {
+        it(`điểm xúc tầng ${t}: xe đi xuống vòng ngoài tới bãi thải rồi quay về đúng chỗ xúc`, () => {
+            const st = STATIONS.find((s) => s.id.startsWith(`${t}:`))!;
+            const trip = tripFor(st.node);
+            expect(trip.len).toBeGreaterThan(300);
+            // tới bãi thải đúng ở quãng đường `dump`
+            const atDump = polyAt(trip.poly, trip.dump);
+            expect(Math.hypot(atDump.x - DUMP_POS.x, atDump.y - DUMP_POS.y)).toBeLessThan(LANE + 3);
+            // chuyến bắt đầu và kết thúc tại điểm xúc
+            const a = trip.poly.pts[0];
+            const b = trip.poly.pts[trip.poly.pts.length - 1];
+            expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.5);
+            // xe thật sự chạy trên tầng đó (đi qua các điểm đường của tầng, không nhảy vọt giữa các điểm)
+            for (let i = 1; i < trip.poly.pts.length; i++) {
+                const p = trip.poly.pts[i - 1];
+                const q = trip.poly.pts[i];
+                expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(80);
+            }
+        });
+    });
+    it('xe của tầng U4 phải đi qua các nhánh nối xuống tầng thấp (có điểm ở y > 270)', () => {
+        const st = STATIONS.find((s) => s.id.startsWith('U4:'))!;
+        expect(Math.max(...tripFor(st.node).poly.pts.map((p) => p.y))).toBeGreaterThan(270);
     });
 });

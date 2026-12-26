@@ -1,5 +1,5 @@
 import { TWIN_H, TWIN_W } from './twinLayout';
-import { clampView, clientToImage, FULL, MAX_ZOOM, spriteBoost, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
+import { clampView, clientToImage, FULL, fullView, MAX_ZOOM, spriteBoost, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
 
 describe('twinView', () => {
     it('khung đầy đủ = toàn ảnh, zoom 1', () => {
@@ -55,15 +55,55 @@ describe('twinView', () => {
         expect(v.y).toBeGreaterThanOrEqual(0);
     });
 
-    it('clientToImage tính đúng cả khi có lề (khung chứa rộng hơn ảnh)', () => {
-        // khung 2648×721: ảnh 1324×721 → s=1, lề trái 662
-        const p = clientToImage(FULL, 2648, 721, 662 + 100, 50);
+    it('clientToImage: khung nhìn cùng tỉ lệ khung nên không có lề', () => {
+        const p = clientToImage(FULL, 1324, 721, 100, 50);
         expect(p.s).toBeCloseTo(1, 5);
         expect(p.x).toBeCloseTo(100, 5);
         expect(p.y).toBeCloseTo(50, 5);
-        const z = zoomAt(FULL, 662 / 2, 100, 2);
+        const z = zoomAt(FULL, 331, 100, 2);
         const q = clientToImage(z, 1324, 721, 0, 0);
         expect(q.x).toBeCloseTo(z.x, 5);
+        expect(q.s).toBeCloseTo(2, 5);
+    });
+
+    describe('tràn khung (khung rộng hơn ảnh, như màn máy tính)', () => {
+        const fa = 2.4;
+        it('toàn cảnh phủ cả bề ngang ảnh, bề cao thấp hơn ảnh, không lề', () => {
+            const v = fullView(fa);
+            expect(v.w).toBeCloseTo(TWIN_W, 5);
+            expect(v.x).toBeCloseTo(0, 5);
+            expect(viewH(v, fa)).toBeLessThan(TWIN_H);
+            expect(v.y).toBeGreaterThanOrEqual(0);
+            expect(v.y + viewH(v, fa)).toBeLessThanOrEqual(TWIN_H + 1e-6);
+            expect(zoomOf(v, fa)).toBeCloseTo(1, 5);
+        });
+        it('kéo lên/xuống được tới mép ảnh nhưng không ra ngoài', () => {
+            const v = fullView(fa);
+            const top = clampView({ ...v, y: -500 }, fa);
+            const bot = clampView({ ...v, y: 5000 }, fa);
+            expect(top.y).toBe(0);
+            expect(bot.y + viewH(bot, fa)).toBeCloseTo(TWIN_H, 5);
+        });
+        it('thu nhỏ quá mức vẫn phủ kín khung (về toàn cảnh)', () => {
+            const v = zoomAt(fullView(fa), 600, 400, 0.1, fa);
+            expect(v.w).toBeCloseTo(TWIN_W, 5);
+        });
+        it('khung hẹp (điện thoại dọc) phủ cả bề cao ảnh', () => {
+            const f = 0.6;
+            const v = fullView(f);
+            expect(viewH(v, f)).toBeCloseTo(TWIN_H, 5);
+            expect(v.w).toBeLessThan(TWIN_W);
+            expect(v.x).toBeGreaterThanOrEqual(0);
+            expect(v.x + v.w).toBeLessThanOrEqual(TWIN_W + 1e-6);
+        });
+        it('phóng giữ điểm dưới con trỏ', () => {
+            const v0 = fullView(fa);
+            const px = 700;
+            const py = 380;
+            const v = zoomAt(v0, px, py, 3, fa);
+            expect((px - v.x) / v.w).toBeCloseTo((px - v0.x) / v0.w, 5);
+            expect((py - v.y) / viewH(v, fa)).toBeCloseTo((py - v0.y) / viewH(v0, fa), 5);
+        });
     });
 
     it('spriteBoost tăng chậm hơn mức phóng và có trần', () => {

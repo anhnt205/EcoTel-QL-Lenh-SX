@@ -11,7 +11,8 @@ import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
 import { ROAD_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
 import { nearestRoad } from './twinNet';
-import { clampView, clientToImage, FULL, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
+import { heatToUrl, type HeatPoint } from './twinHeat';
+import { clampView, clientToImage, FULL, fullView, IMG_ASPECT, maxW, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
@@ -192,28 +193,40 @@ const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px soli
 
 export default function TwinMap({ twin }: { twin: TwinState }) {
     const box = useRef<HTMLDivElement>(null);
-    const [scale, setScale] = useState(0.6); // px màn hình / px ảnh
+    const [scale, setScale] = useState(0.6); // px màn hình / px ảnh (tại mức phóng 1×: ảnh phủ kín khung)
+    const [fa, setFa] = useState(IMG_ASPECT); // tỉ lệ rộng/cao của khung bản đồ: khung nhìn luôn cùng tỉ lệ này nên ảnh tràn khung, không lề
+    const faRef = useRef(fa);
+    faRef.current = fa;
     const reduce = usePrefersReducedMotion();
+    // Phóng to / thu nhỏ: lăn chuột (quanh con trỏ) hoặc giữ chuột trái kéo vẽ ô để phóng vào ô đó; Shift + kéo (hoặc chuột phải/giữa kéo) để di chuyển khi đang phóng
+    const [view, setView] = useState<View>(FULL);
+    const viewRef = useRef(view);
+    viewRef.current = view;
+    const lastFa = useRef<number | null>(null); // tỉ lệ khung lần đo trước (cập nhật ngay trong lần đo, không chờ render)
     useEffect(() => {
         const el = box.current;
         if (!el) return;
         const ro = new ResizeObserver(() => {
             const r = el.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) setScale(Math.min(r.width / TWIN_W, r.height / TWIN_H));
+            if (!(r.width > 0 && r.height > 0)) return;
+            const a = Number((r.width / r.height).toFixed(3));
+            setScale(Math.max(r.width / TWIN_W, r.height / TWIN_H));
+            setFa(a);
+            // Lần đầu (hoặc đang ở toàn cảnh): mở toàn cảnh phủ kín khung; đang phóng thì chỉ giữ khung nhìn trong ảnh
+            const prev = lastFa.current;
+            lastFa.current = a;
+            // Đang ở toàn cảnh (bề rộng khung nhìn = mức tối đa của khung cũ) thì mở lại toàn cảnh cho khung mới; đang phóng thì chỉ giữ trong ảnh
+            setView((v) => (prev === null || Math.abs(v.w - maxW(prev)) < 1.5 ? fullView(a) : clampView(v, a)));
         });
         ro.observe(el);
         return () => ro.disconnect();
     }, []);
 
-    // Phóng to / thu nhỏ: lăn chuột (quanh con trỏ) hoặc giữ chuột trái kéo vẽ ô để phóng vào ô đó; Shift + kéo (hoặc chuột phải/giữa kéo) để di chuyển khi đang phóng
-    const [view, setView] = useState<View>(FULL);
-    const viewRef = useRef(view);
-    viewRef.current = view;
     const svgRef = useRef<SVGSVGElement>(null);
     const [boxSel, setBoxSel] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
     const drag = useRef<{ mode: 'box' | 'pan'; sx: number; sy: number; v0: View; moved: boolean } | null>(null);
     const suppressClick = useRef(false);
-    const zoom = zoomOf(view);
+    const zoom = zoomOf(view, fa);
     useEffect(() => {
         const el = svgRef.current;
         if (!el) return;
@@ -222,7 +235,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             const r = el.getBoundingClientRect();
             const v = viewRef.current;
             const p = clientToImage(v, r.width, r.height, e.clientX - r.left, e.clientY - r.top);
-            setView(zoomAt(v, p.x, p.y, Math.exp(-e.deltaY * 0.0016)));
+            setView(zoomAt(v, p.x, p.y, Math.exp(-e.deltaY * 0.0016), faRef.current));
         };
         el.addEventListener('wheel', onWheel, { passive: false });
         return () => el.removeEventListener('wheel', onWheel);
@@ -247,7 +260,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             setBoxSel({ x0: d.sx, y0: d.sy, x1: l.x, y1: l.y });
         } else {
             const s = clientToImage(d.v0, l.w, l.h, 0, 0).s;
-            setView(clampView({ w: d.v0.w, x: d.v0.x - (l.x - d.sx) / s, y: d.v0.y - (l.y - d.sy) / s }));
+            setView(clampView({ w: d.v0.w, x: d.v0.x - (l.x - d.sx) / s, y: d.v0.y - (l.y - d.sy) / s }, fa));
         }
     };
     const onUp = (e: React.PointerEvent) => {
@@ -262,10 +275,10 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             if (Math.abs(l.x - d.sx) < 12 || Math.abs(l.y - d.sy) < 12) return; // ô quá nhỏ: bỏ qua
             const a = clientToImage(d.v0, l.w, l.h, d.sx, d.sy);
             const b = clientToImage(d.v0, l.w, l.h, l.x, l.y);
-            setView(viewForBox(a.x, a.y, b.x, b.y));
+            setView(viewForBox(a.x, a.y, b.x, b.y, fa));
         }
     };
-    const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v) / 2, f));
+    const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v, fa) / 2, f, fa));
 
     const { all, plan, selected, select } = twin;
     const items = plan.items;
@@ -292,6 +305,27 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     // Vòng lặp khung hình: đặt vị trí + chiều quay của xe, góc cần máy xúc (đọc dữ liệu mới nhất qua ref)
     const live = useRef({ items, movers, placedOf, snap });
     live.current = { items, movers, placedOf, snap };
+    // Bản đồ nhiệt nền (thay các ô nét đứt quanh máy xúc / khoan): mật độ máy và xe, làm mới 2,5 giây một lần
+    const [heatUrl, setHeatUrl] = useState<string | null>(null);
+    useEffect(() => {
+        const refresh = () => {
+            const { items: its, movers: mv, placedOf: place } = live.current;
+            const T = simTime();
+            const pts: HeatPoint[] = [];
+            for (const it of its) {
+                if (it.kind !== 'work') continue;
+                pts.push({ x: it.at.x, y: it.at.y, w: it.d.group === 'excavator' ? 3 : it.d.group === 'drill' ? 2 : 1.5 });
+            }
+            for (const it of mv) {
+                const p = place(it, T);
+                pts.push({ x: p.x, y: p.y, w: 1 });
+            }
+            setHeatUrl(heatToUrl(pts));
+        };
+        refresh();
+        const id = window.setInterval(refresh, 2500);
+        return () => window.clearInterval(id);
+    }, []);
     const posRefs = useRef(new Map<string, SVGGElement | null>());
     const flipRefs = useRef(new Map<string, SVGGElement | null>());
     const rotRefs = useRef(new Map<string, SVGGElement | null>());
@@ -399,18 +433,10 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
 
     return (
         <Box ref={box} sx={{ position: 'absolute', inset: 0, overflow: 'hidden', bgcolor: '#0b1118' }}>
-            {/* Hai bên ảnh: chính ảnh đó làm mờ cho kín khung */}
-            <img
-                src={TWIN_IMG}
-                alt=""
-                aria-hidden
-                draggable={false}
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(14px) saturate(1.1) brightness(.8)', pointerEvents: 'none' }}
-            />
             <svg
                 ref={svgRef}
-                viewBox={`${view.x.toFixed(2)} ${view.y.toFixed(2)} ${view.w.toFixed(2)} ${viewH(view).toFixed(2)}`}
-                preserveAspectRatio="xMidYMid meet"
+                viewBox={`${view.x.toFixed(2)} ${view.y.toFixed(2)} ${view.w.toFixed(2)} ${viewH(view, fa).toFixed(2)}`}
+                preserveAspectRatio="xMidYMid slice"
                 style={{ position: "absolute", inset: 0, width: "100%", height: "100%", cursor: drag.current?.mode === "pan" ? "grabbing" : "crosshair", touchAction: "none", userSelect: "none" }}
                 fontFamily={MONO}
                 onPointerDown={onDown}
@@ -428,18 +454,12 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             >
                 <TwinDefs />
                 <image href={TWIN_IMG} x="0" y="0" width={TWIN_W} height={TWIN_H} />
+                {/* Bản đồ nhiệt: mật độ máy / xe trên mặt mỏ (xanh lam thưa → vàng → đỏ dày) */}
+                {heatUrl && <image href={heatUrl} x="0" y="0" width={TWIN_W} height={TWIN_H} preserveAspectRatio="none" opacity={0.85} pointerEvents="none" />}
                 <path d={ROAD_PATH} fill="none" stroke="rgba(34,211,238,.6)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
                     {anim && <animate attributeName="stroke-dashoffset" values={`0;${-28 * k}`} dur="1.6s" repeatCount="indefinite" />}
                 </path>
 
-                {/* Vòng đánh dấu khu xúc quanh máy xúc đang hoạt động */}
-                {work
-                    .filter((i) => i.d.group === 'excavator')
-                    .map((it) => (
-                        <g key={`zone-${it.d.id}`} transform={`translate(${it.at.x} ${it.at.y}) scale(${k})`} pointerEvents="none">
-                            <rect x={-30} y={-28} width={192} height={58} rx={29} fill="rgba(34,211,238,.1)" stroke="rgba(34,211,238,.75)" strokeWidth={1.2} strokeDasharray="5 4" />
-                        </g>
-                    ))}
 
                 {/* Máy xúc / khoan / gạt đang hoạt động */}
                 {work.map((it) => {
@@ -525,7 +545,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     </Box>
                 ))}
                 {zoom > 1.01 && (
-                    <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(FULL)} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
+                    <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(fullView(fa))} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
                         Toàn cảnh · {zoom.toFixed(1)}×
                     </Box>
                 )}

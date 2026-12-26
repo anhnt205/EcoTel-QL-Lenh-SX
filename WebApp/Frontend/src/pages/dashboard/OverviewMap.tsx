@@ -170,8 +170,18 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
 
             {!isNarrow && (
                 <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2, minHeight: 0 }}>
-                    {clock}
-                    {isTwin ? <TwinInfoPanel twin={twin} /> : legend}
+                    {isTwin ? (
+                        // Digital Twin: đồng hồ + thông tin thiết bị gộp MỘT bảng, không cuộn (chủ dự án 2026-12-26)
+                        <Box sx={{ ...hudPanelSx(p), flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                            <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} bare />
+                            <TwinInfoPanel twin={twin} bare />
+                        </Box>
+                    ) : (
+                        <>
+                            {clock}
+                            {legend}
+                        </>
+                    )}
                 </Box>
             )}
 
