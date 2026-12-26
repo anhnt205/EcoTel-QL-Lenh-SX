@@ -1,0 +1,193 @@
+import { buildPivot, fieldsCache, TRUNCATED, type PivotConfig, type PivotFields, type PivotLine, type PivotMeasure, type PivotRowOut, type PivotTable } from "./dynamicLogic";
+
+/**
+ * Hai biểu theo ĐƠN VỊ dựng trên cùng khung "Báo cáo động" (2026-12-27, chủ dự án: "Chọn động Đơn vị, Ngày mưa (Có/Không), Số liệu … áp cho các
+ * báo cáo khác, chỉ là 1 số báo cáo cố định các trường chọn sẵn"):
+ *  - "rain"  Báo cáo xác nhận hệ số ngày mưa: mỗi đơn vị một dòng, cột Tổng số / Ngày không mưa / Ngày mưa / Tỷ lệ khuyến khích (= mưa ÷ tổng).
+ *  - "diff"  Báo cáo chênh lệch sản lượng giữa số thống kê và số nghiệm thu: Thống kê / Nghiệm thu / Chênh lệch / Tỷ lệ (%).
+ * Cấu hình lưu trong doc.layout (PivotConfig.view); máy chủ vẫn là bộ gom chung /pivot/rows, trình duyệt chỉ xếp lại thành cột.
+ */
+
+/** PXVT lấy vào hai biểu — chủ dự án bỏ PXVT3, PXVT7 (2026-12-27). */
+export const UNIT_REPORT_UNITS = ["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT9"];
+export const UNIT_DIM = "vehicleUnitCode";
+const RECIPIENTS = "- Phòng TCLĐ (e-copy);\n- Phòng ĐKSX, KH, KT (e-copy);\n- Các PXVT (e-copy);\nLưu: VT, KT";
+
+/** Mặc định của biểu Hệ số ngày mưa: số nghiệm thu (trắc địa) Tkm, đủ 5 PXVT, cả ngày mưa lẫn không mưa. */
+export const RAIN_PIVOT: PivotConfig = {
+  view: "rain",
+  rows: [UNIT_DIM],
+  filters: { [UNIT_DIM]: UNIT_REPORT_UNITS, rainy: [] },
+  measures: ["surveyTkm"],
+  recipients: RECIPIENTS,
+};
+
+/** Mặc định của biểu Chênh lệch trắc địa: Tkm thống kê (chưa trắc địa) so với Tkm nghiệm thu (trắc địa). */
+export const DIFF_PIVOT: PivotConfig = {
+  view: "diff",
+  rows: [UNIT_DIM],
+  filters: { [UNIT_DIM]: UNIT_REPORT_UNITS },
+  measures: ["totalTkm", "surveyTkm"],
+  recipients: RECIPIENTS,
+};
+
+/**
+ * Biểu Ca xe sản xuất (file mẫu của chủ dự án, 2026-12-27): bảng chéo — mỗi dòng một xe (+ chủng loại, hạng xe), cột chia theo Ngày › Ca, ô = Số chuyến;
+ * bộ lọc đầu bảng: PXVT, Mã chủng loại hàng, Khu vực xúc, SP nghiệm thu, Phân loại (Đất / Than).
+ */
+export const CA_XE_PIVOT: PivotConfig = {
+  view: "xtab",
+  rows: ["vehicle", "vehicleType", "vehicleRank"],
+  cols: ["day", "shift"],
+  filters: { [UNIT_DIM]: [], cargoTypeCode: [], area: [], product: [], class: [] },
+  measures: ["tripCount"],
+};
+
+/** "PXVT1" → "Phân xưởng VT 1"; mã khác giữ nguyên. */
+export const unitName = (code: string): string => {
+  const m = /^PXVT\s*(\d+)$/i.exec(code.trim());
+  return m ? `Phân xưởng VT ${m[1]}` : code || "(trống)";
+};
+
+/** Yêu cầu gửi máy chủ: biểu "rain" xin thêm chiều Ngày mưa để tách cột; "diff" cần đúng hai cột số. */
+export function requestPivot(cfg: PivotConfig): PivotConfig {
+  if (cfg.view === "rain") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM, "rainy"], measures: [cfg.measures[0] ?? "surveyTkm"] };
+  if (cfg.view === "diff") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM], measures: [cfg.measures[0] ?? "totalTkm", cfg.measures[1] ?? "surveyTkm"] };
+  if (cfg.view === "xtab") return { ...cfg, rows: [...cfg.rows, ...(cfg.cols ?? [])], measures: [cfg.measures[0] ?? "tripCount"] };
+  return cfg;
+}
+
+const collator = new Intl.Collator("vi", { numeric: true });
+
+/** Bảng chéo: khoá hàng = các trường hàng, khoá cột = các trường cột (tối đa 2 cấp, cấp 1 thành nhóm tiêu đề), ô = số liệu; thêm cột Tổng và dòng Tổng cộng. */
+function buildCrossTab(lines: PivotLine[], cfg: PivotConfig, fields: PivotFields | null, truncated: boolean): PivotTable {
+  const nRow = cfg.rows.length;
+  const colDims = cfg.cols ?? [];
+  const m = meta(fields, cfg.measures[0] ?? "tripCount");
+  const dimLabel = (id: string) => fields?.dims.find((d) => d.id === id)?.label ?? id;
+  const colKey = (l: PivotLine) => l.keys.slice(nRow, nRow + colDims.length);
+  const cols = new Map<string, string[]>();
+  for (const l of lines) cols.set(JSON.stringify(colKey(l)), colKey(l));
+  const colList = [...cols.values()].sort((a, b) => {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const c = collator.compare(a[i] ?? "", b[i] ?? "");
+      if (c) return c;
+    }
+    return 0;
+  });
+  const colIndex = new Map(colList.map((k, i) => [JSON.stringify(k), i]));
+  const rowMap = new Map<string, { keys: string[]; vals: (number | null)[] }>();
+  const colTotals: (number | null)[] = Array<number | null>(colList.length).fill(null);
+  let grand: number | null = null;
+  for (const l of lines) {
+    const rk = l.keys.slice(0, nRow);
+    const id = JSON.stringify(rk);
+    const row = rowMap.get(id) ?? { keys: rk, vals: Array<number | null>(colList.length).fill(null) };
+    const i = colIndex.get(JSON.stringify(colKey(l))) ?? 0;
+    const v = num(l.values[0]);
+    row.vals[i] = sum(row.vals[i], v);
+    colTotals[i] = sum(colTotals[i], v);
+    grand = sum(grand, v);
+    rowMap.set(id, row);
+  }
+  const leaf = colDims.length > 1 ? colList.map((k) => k[k.length - 1] || "(trống)") : colList.map((k) => k[0] || "(trống)");
+  const groups: { label: string; span: number }[] = [];
+  if (colDims.length > 1) for (const k of colList) {
+    const last = groups[groups.length - 1];
+    if (last && last.label === (k[0] || "(trống)")) last.span++;
+    else groups.push({ label: k[0] || "(trống)", span: 1 });
+  }
+  const measures: PivotMeasure[] = [...leaf.map((label, i) => ({ id: `c${i}`, label, scale: m.scale })), { id: "total", label: "Tổng", scale: m.scale }];
+  const rows: PivotRowOut[] = [...rowMap.values()].map((r) => ({
+    cells: r.keys.map((x) => x || "(trống)"),
+    values: [...r.vals, r.vals.reduce<number | null>((s, x) => sum(s, x), null)],
+    kind: "leaf" as const,
+  }));
+  if (rows.length) rows.push({ cells: Object.assign(Array<string>(nRow).fill(""), { 0: "Tổng cộng" }), values: [...colTotals, grand], kind: "grand" });
+  const monthLine = cfg.months && cfg.months.length > 1 ? [`Tháng: ${cfg.months.join(", ")}`] : [];
+  return {
+    heads: cfg.rows.map(dimLabel),
+    measures,
+    rows,
+    filterLines: [...monthLine, `Số liệu: ${m.label}`],
+    truncated,
+    ...(groups.length ? { groups: [...groups, { label: "Tổng", span: 1 }] } : {}),
+    compact: true,
+  };
+}
+
+const num = (v: number | string | null | undefined): number | null => (v === null || v === undefined || v === "" ? null : Number(v));
+const sum = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+const unitScale = (m: PivotMeasure): number => (/tkm$/i.test(m.id) ? 0 : m.scale);
+
+const meta = (fields: PivotFields | null, id: string): PivotMeasure => fields?.measures.find((m) => m.id === id) ?? { id, label: id, scale: 3 };
+
+/** Dòng "Cộng" + các dòng đơn vị → PivotTable (bảng chung của Báo cáo động: tờ giấy và Excel dùng lại). */
+function finish(rows: PivotRowOut[], measures: PivotMeasure[], filterLines: string[], truncated: boolean, grand: (number | null)[]): PivotTable {
+  if (rows.length) rows.push({ cells: ["", "Cộng"], values: grand, kind: "grand" });
+  return { heads: ["TT", "Đơn vị"], measures, rows, filterLines, truncated };
+}
+
+export function buildUnitView(all: PivotLine[], cfg: PivotConfig, fields: PivotFields | null = fieldsCache.value): PivotTable {
+  if (cfg.view !== "rain" && cfg.view !== "diff" && cfg.view !== "xtab") return buildPivot(all, cfg, fields);
+  const truncated = all.some((l) => l.keys[0] === TRUNCATED);
+  const lines = all.filter((l) => l.keys[0] !== TRUNCATED);
+  const monthLine = cfg.months && cfg.months.length > 1 ? [`Tháng: ${cfg.months.join(", ")}`] : [];
+  if (cfg.view === "xtab") return buildCrossTab(lines, cfg, fields, truncated);
+
+  if (cfg.view === "rain") {
+    const m = meta(fields, cfg.measures[0] ?? "surveyTkm");
+    const byUnit = new Map<string, { no: number | null; yes: number | null }>();
+    for (const l of lines) {
+      const cur = byUnit.get(l.keys[0] ?? "") ?? { no: null, yes: null };
+      const v = num(l.values[0]);
+      if (l.keys[1] === "Có") cur.yes = sum(cur.yes, v);
+      else cur.no = sum(cur.no, v);
+      byUnit.set(l.keys[0] ?? "", cur);
+    }
+    const ratio = (yes: number | null, total: number | null) => (yes === null || !total ? null : yes / total);
+    const scale = unitScale(m);
+    const measures: PivotMeasure[] = [
+      { id: "total", label: "Tổng số", scale },
+      { id: "noRain", label: "Ngày không mưa", scale },
+      { id: "rain", label: "Ngày mưa", scale },
+      { id: "ratio", label: "Tỷ lệ khuyến khích (mưa ÷ tổng)", scale: 3 },
+    ];
+    const rows: PivotRowOut[] = [];
+    let gNo: number | null = null;
+    let gYes: number | null = null;
+    [...byUnit].forEach(([unit, v], i) => {
+      const total = sum(v.no, v.yes);
+      rows.push({ cells: [String(i + 1), unitName(unit)], values: [total, v.no, v.yes, ratio(v.yes, total)], kind: "leaf" });
+      gNo = sum(gNo, v.no);
+      gYes = sum(gYes, v.yes);
+    });
+    const gTotal = sum(gNo, gYes);
+    return finish(rows, measures, [...monthLine, `Số liệu: ${m.label}`], truncated, [gTotal, gNo, gYes, ratio(gYes, gTotal)]);
+  }
+
+  const a = meta(fields, cfg.measures[0] ?? "totalTkm");
+  const b = meta(fields, cfg.measures[1] ?? "surveyTkm");
+  const titles = a.id === "totalTkm" && b.id === "surveyTkm" ? ["Sản lượng thống kê (Tkm)", "Sản lượng nghiệm thu (Tkm)", "Chênh lệch (Tkm)"] : [a.label, b.label, "Chênh lệch"];
+  const measures: PivotMeasure[] = [
+    { id: a.id, label: titles[0], scale: unitScale(a) },
+    { id: b.id, label: titles[1], scale: unitScale(b) },
+    { id: "diff", label: titles[2], scale: unitScale(b) },
+    { id: "diffPct", label: "Tỷ lệ (%)", scale: 2 },
+  ];
+  const calc = (x: number | null, y: number | null): (number | null)[] => [x, y, x === null && y === null ? null : (y ?? 0) - (x ?? 0), y ? (((y ?? 0) - (x ?? 0)) / y) * 100 : null];
+  const byUnit = new Map<string, [number | null, number | null]>();
+  for (const l of lines) {
+    const cur = byUnit.get(l.keys[0] ?? "") ?? [null, null];
+    byUnit.set(l.keys[0] ?? "", [sum(cur[0], num(l.values[0])), sum(cur[1], num(l.values[1]))]);
+  }
+  const rows: PivotRowOut[] = [];
+  let gA: number | null = null;
+  let gB: number | null = null;
+  [...byUnit].forEach(([unit, [x, y]], i) => {
+    rows.push({ cells: [String(i + 1), unitName(unit)], values: calc(x, y), kind: "leaf" });
+    gA = sum(gA, x);
+    gB = sum(gB, y);
+  });
+  return finish(rows, measures, monthLine, truncated, calc(gA, gB));
+}

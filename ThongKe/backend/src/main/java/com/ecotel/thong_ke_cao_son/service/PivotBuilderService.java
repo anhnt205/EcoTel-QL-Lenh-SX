@@ -162,7 +162,7 @@ public class PivotBuilderService {
     }
 
     /** Giới hạn số dòng trả về — bảng tổng hợp quá chi tiết (ví dụ gom theo ngày × số xe × …) bị cắt và báo cho người dùng. */
-    static final int MAX_LINES = 20_000;
+    static final int MAX_LINES = 60_000;
 
     /** Kết quả tính MỚI NHẤT của mỗi chuyến, bỏ chuyến nháp — cùng nguồn với màn Báo cáo thống kê. */
     private static final String FROM = """

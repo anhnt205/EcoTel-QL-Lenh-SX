@@ -4,5 +4,5 @@
  */
 export const reportKeyOf = (h: { id?: number; code?: string }): string => {
   const code = (h.code ?? "").trim().toUpperCase();
-  return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : code === "BAO-CAO-DONG-TUY-CHINH" ? "bao-cao-dong" : code === "SOAT-CD" ? "soat-cd" : `head-${h.id}`;
+  return code === "BANG-TAI" ? "bang-tai" : code === "XUC-RA-BUNKE" ? "xuc-ra-bunke" : code === "TK-BANG-TAI" ? "tk-bang-tai" : code === "NLTH-SAN-LUONG" ? "san-luong" : code === "BBNT-CTPX-CHI-TIEU" ? "chi-tieu" : code === "BAO-CAO-DONG-TUY-CHINH" ? "bao-cao-dong" : code === "SOAT-CD" ? "soat-cd" : code === "NLTH-HS-NGAY-MUA" ? "hs-ngay-mua" : code === "NLTH-CHENH-LECH-TDIA" ? "chenh-lech-tdia" : code === "NLTH-CA-XE-SX" ? "ca-xe-sx" : `head-${h.id}`;
 };

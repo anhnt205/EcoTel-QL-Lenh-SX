@@ -16,6 +16,7 @@ export const HEAD_ORDER: string[] = [
   "NLTH-SAN-LUONG",
   "NLTH-HS-NGAY-MUA",
   "NLTH-CHENH-LECH-TDIA",
+  "NLTH-CA-XE-SX",
   "NLTH-QTNL-VT1",
   "NLTH-QTNL-VT4",
   "NLTH-QTNL-VT5",

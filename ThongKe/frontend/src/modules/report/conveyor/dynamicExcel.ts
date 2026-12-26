@@ -2,7 +2,7 @@
 import type * as ExcelJS from "exceljs";
 import { MODERATE_MARGINS, PT } from "@/lib/paperHeading";
 import type { ConveyorDoc } from "./conveyorLogic";
-import type { PivotTable } from "./dynamicLogic";
+import { cleanPivot, type PivotTable } from "./dynamicLogic";
 
 const FONT = "Times New Roman";
 const THIN = { style: "thin" as const };
@@ -25,7 +25,7 @@ export function fillDynamicSheet(wb: ExcelJS.Workbook, sheet: PivotTable, doc: C
     c.alignment = { horizontal: o.align ?? "left", vertical: "middle", wrapText: true };
     return c;
   };
-  ws.columns = Array.from({ length: last }, (_, i) => ({ width: i < nRow ? 24 : 16 }));
+  ws.columns = Array.from({ length: last }, (_, i) => ({ width: i < nRow ? (sheet.compact ? 16 : 24) : sheet.compact ? 6 : 16 }));
   let r = 1;
   const t = doc.texts;
   ws.mergeCells(`A${r}:${colName(last)}${r}`);
@@ -40,7 +40,22 @@ export function fillDynamicSheet(wb: ExcelJS.Workbook, sheet: PivotTable, doc: C
   }
   r++;
   const head = r;
-  [...sheet.heads, ...sheet.measures.map((m) => m.label)].forEach((h, i) => put(`${colName(i + 1)}${r}`, h, { bold: true, align: "center", size: PT.colHead }).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F0F0" } });
+  const grey = { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF0F0F0" } };
+  if (sheet.groups) {
+    // bảng chéo: hàng 1 = nhóm (Ngày) gộp ngang, hàng 2 = cột (Ca); các cột trường hàng gộp dọc 2 hàng
+    sheet.heads.forEach((h, i) => {
+      ws.mergeCells(`${colName(i + 1)}${r}:${colName(i + 1)}${r + 1}`);
+      put(`${colName(i + 1)}${r}`, h, { bold: true, align: "center", size: PT.colHead }).fill = grey;
+    });
+    let c = nRow + 1;
+    for (const g of sheet.groups) {
+      if (g.span > 1) ws.mergeCells(`${colName(c)}${r}:${colName(c + g.span - 1)}${r}`);
+      put(`${colName(c)}${r}`, g.label, { bold: true, align: "center", size: PT.colHead }).fill = grey;
+      c += g.span;
+    }
+    r++;
+    sheet.measures.forEach((m, i) => (put(`${colName(nRow + i + 1)}${r}`, m.id === "total" ? "" : m.label, { bold: true, align: "center", size: PT.colHead }).fill = grey));
+  } else [...sheet.heads, ...sheet.measures.map((m) => m.label)].forEach((h, i) => (put(`${colName(i + 1)}${r}`, h, { bold: true, align: "center", size: PT.colHead }).fill = grey));
   r++;
   for (const row of sheet.rows) {
     const bold = row.kind !== "leaf";
@@ -52,7 +67,7 @@ export function fillDynamicSheet(wb: ExcelJS.Workbook, sheet: PivotTable, doc: C
     r++;
   }
   for (let row = head; row < r; row++) for (let c = 1; c <= last; c++) ws.getCell(row, c).border = BORDER;
-  ws.views = [{ state: "frozen", ySplit: head }];
+  ws.views = [{ state: "frozen", ySplit: head + (sheet.groups ? 1 : 0), xSplit: sheet.groups ? nRow : 0 }];
 
   let s = r + 2;
   for (let i = 0; i < doc.signers.length; i += 2) {
@@ -64,6 +79,13 @@ export function fillDynamicSheet(wb: ExcelJS.Workbook, sheet: PivotTable, doc: C
       }
     });
     s += 8;
+  }
+  const rec = cleanPivot(doc.layout).recipients;
+  if (rec && cleanPivot(doc.layout).view !== "xtab") {
+    const lines = rec.split("\n");
+    put(`A${s}`, "Nơi nhận:", { bold: true, italic: true });
+    lines.forEach((l, i) => put(`A${s + 1 + i}`, l));
+    s += lines.length + 2;
   }
   doc.reviewers.forEach((p) => put(`A${s++}`, `${p.title}:......................${p.name}`));
   return ws;

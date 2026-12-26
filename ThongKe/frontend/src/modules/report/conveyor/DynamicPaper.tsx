@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ConveyorDoc } from "./conveyorLogic";
-import { fmtPivot, type PivotTable } from "./dynamicLogic";
+import { cleanPivot, fmtPivot, type PivotTable } from "./dynamicLogic";
 
 const TD = "border border-black px-1.5 py-0.5";
 const HL = "bg-sky-100 outline outline-2 outline-sky-400";
@@ -17,7 +17,10 @@ interface Props {
 
 /** Tờ Báo cáo động: đầu trang + tiêu đề + các bộ lọc đang bật + bảng tổng hợp (dòng con, dòng Tổng, Tổng cộng) + người ký. */
 export default function DynamicPaper({ doc, sheet, year, month, loading, onFocusField, activeField }: Props) {
-  const width = Math.max(560, 40 + sheet.heads.length * 150 + sheet.measures.length * 110);
+  const cfg = cleanPivot(doc.layout);
+  const unitView = cfg.view === "rain" || cfg.view === "diff"; // biểu theo đơn vị: ghi chú ngay dưới bảng, có Nơi nhận
+  const compact = !!sheet.compact;
+  const width = Math.max(560, 40 + sheet.heads.length * (compact ? 110 : 150) + sheet.measures.length * (compact ? 44 : 110));
   const frame = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   useLayoutEffect(() => {
@@ -59,7 +62,7 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
         <div className="my-4 text-center">
           {line("f-title", t.title, "text-[16pt] font-bold")}
           {line("f-subtitle", t.subtitle, "mt-2 text-[14pt] font-bold")}
-          {line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
+          {!unitView && line("f-attach", t.attach, "mt-1 text-[12pt] italic text-blue-800")}
         </div>
         {sheet.filterLines.length > 0 && (
           <div className="mb-2 space-y-0.5 text-[12pt] italic" data-testid="dynamic-filters">
@@ -67,11 +70,17 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
           </div>
         )}
 
-        <table className="w-full border-collapse text-[12pt]">
+        <table className={`w-full border-collapse ${compact ? "text-[9pt]" : "text-[12pt]"}`}>
           <thead>
+            {sheet.groups && (
+              <tr className="bg-gray-100">
+                {sheet.heads.map((h) => <th key={h} rowSpan={2} className={`${TD} text-left font-bold ${compact ? "" : "text-[14pt]"}`}>{h}</th>)}
+                {sheet.groups.map((g, i) => <th key={`${g.label}-${i}`} colSpan={g.span} className={`${TD} text-center font-bold ${compact ? "" : "text-[14pt]"}`}>{g.label}</th>)}
+              </tr>
+            )}
             <tr className="bg-gray-100">
-              {sheet.heads.map((h) => <th key={h} className={`${TD} text-left text-[14pt] font-bold`}>{h}</th>)}
-              {sheet.measures.map((m) => <th key={m.id} className={`${TD} text-center text-[14pt] font-bold`}>{m.label}</th>)}
+              {!sheet.groups && sheet.heads.map((h) => <th key={h} className={`${TD} text-left font-bold ${compact ? "" : "text-[14pt]"}`}>{h}</th>)}
+              {sheet.measures.map((m) => <th key={m.id} className={`${TD} text-center font-bold ${compact ? "px-0.5" : "text-[14pt]"}`}>{sheet.groups && m.id === "total" ? "" : m.label}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -88,14 +97,24 @@ export default function DynamicPaper({ doc, sheet, year, month, loading, onFocus
         {!loading && sheet.rows.length === 0 && sheet.measures.length > 0 && <div className="mt-2 text-center font-sans text-sm text-gray-500">Không có số liệu trong tháng {month}/{year} với các bộ lọc này.</div>}
         {sheet.truncated && <div className="mt-2 text-center font-sans text-sm text-red-600">Bảng quá chi tiết nên chỉ hiện phần đầu — bỏ bớt trường gom hàng hoặc thêm bộ lọc.</div>}
 
-        <div className="mt-5 grid grid-cols-2 gap-8 text-center text-[12pt] font-bold">
-          {doc.signers.map((s, i) => (
-            <div key={i} className="flex flex-col">
-              {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
-              {line(`f-signer-${i}-title`, s.title, "", "(chức danh)")}
-              <div data-pf={`f-signer-${i}-name`} onClick={() => onFocusField(`f-signer-${i}-name`)} className={`mt-auto min-h-6 cursor-pointer rounded pt-16 ${on(`f-signer-${i}-name`)}`}>{s.name}</div>
+        {unitView && line("f-attach", t.attach, "mt-3 text-[12pt] font-bold italic text-red-600")}
+        {/* biểu theo đơn vị: "Nơi nhận" bên trái, người ký bên phải — cùng một hàng như mẫu giấy (không bị che bởi bảng) */}
+        <div className={`mt-5 grid gap-8 text-center text-[12pt] font-bold ${unitView && cfg.recipients ? "grid-cols-[1fr_2fr]" : "grid-cols-2"}`}>
+          {unitView && cfg.recipients && (
+            <div className="text-left text-[11pt] font-normal" data-testid="paper-recipients">
+              <div className="font-bold italic">Nơi nhận:</div>
+              <div className="whitespace-pre-wrap">{cfg.recipients}</div>
             </div>
-          ))}
+          )}
+          <div className={`grid grid-cols-2 gap-8 ${unitView && cfg.recipients ? "" : "col-span-2"}`} style={unitView && cfg.recipients ? undefined : { display: "contents" }}>
+            {doc.signers.map((s, i) => (
+              <div key={i} className="flex flex-col">
+                {line(`f-signer-${i}-org`, s.org, "", "(đơn vị)")}
+                {line(`f-signer-${i}-title`, s.title, "", "(chức danh)")}
+                <div data-pf={`f-signer-${i}-name`} onClick={() => onFocusField(`f-signer-${i}-name`)} className={`mt-auto min-h-6 cursor-pointer rounded pt-16 ${on(`f-signer-${i}-name`)}`}>{s.name}</div>
+              </div>
+            ))}
+          </div>
         </div>
         <div className="mt-4 space-y-1">
           {doc.reviewers.map((p, i) => (

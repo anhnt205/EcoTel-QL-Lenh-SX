@@ -29,7 +29,7 @@ function HeadReport({ h }: { h: Head }) {
     : reportKey === "tk-bang-tai" ? MatrixPage
     : reportKey === "san-luong" ? PivotPage
     : reportKey === "chi-tieu" ? TargetPage
-    : reportKey === "bao-cao-dong" || reportKey === "soat-cd" ? DynamicPage
+    : reportKey === "bao-cao-dong" || reportKey === "soat-cd" || reportKey === "hs-ngay-mua" || reportKey === "chenh-lech-tdia" || reportKey === "ca-xe-sx" ? DynamicPage
     : ConveyorPage;
   return <Page key={reportKey} name={h.name ?? ""} reportKey={reportKey} />;
 }

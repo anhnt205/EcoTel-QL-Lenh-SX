@@ -31,6 +31,12 @@ export interface PivotConfig {
   months?: number[];
   /** true = không chèn dòng "Tổng …" sau mỗi nhóm (bảng phẳng như PivotTable dạng bảng — biểu Soát CĐ) */
   noSubtotals?: boolean;
+  /** Kiểu bảng: "table" (mặc định, như PivotTable), "rain" = Hệ số ngày mưa (cột Tổng / Không mưa / Mưa / Tỷ lệ), "diff" = Chênh lệch trắc địa (Thống kê / Nghiệm thu / Chênh lệch / Tỷ lệ) — xem unitViews.ts */
+  view?: "table" | "rain" | "diff" | "xtab";
+  /** Chỉ view "xtab" (bảng chéo): các trường chia CỘT, tối đa 2 cấp (vd Ngày › Ca); rows = các cột bên trái, measures[0] = số điền vào ô */
+  cols?: string[];
+  /** Dòng "Nơi nhận" dưới bảng (mỗi dòng một nơi); chỉ biểu theo đơn vị dùng */
+  recipients?: string;
 }
 /** Một dòng máy chủ trả về: giá trị các trường hàng + các cột số (theo thứ tự yêu cầu). */
 export interface PivotLine {
@@ -91,7 +97,7 @@ export function cleanPivot(raw: unknown): PivotConfig {
       if (!(key in filters)) filters[key] = vals;
     }
   const months = Array.isArray(r.months) ? [...new Set(r.months.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a, b) => a - b) : [];
-  return { rows: uniq(strs(r.rows).map((id) => DIM_RENAMES[id] ?? id)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}), ...(r.noSubtotals === true ? { noSubtotals: true } : {}) };
+  return { rows: uniq(strs(r.rows).map((id) => DIM_RENAMES[id] ?? id)), filters, measures: uniq(strs(r.measures)), ...(months.length ? { months } : {}), ...(r.noSubtotals === true ? { noSubtotals: true } : {}), ...(r.view === "rain" || r.view === "diff" || r.view === "xtab" ? { view: r.view } : {}), ...(r.view === "xtab" && Array.isArray(r.cols) ? { cols: uniq(strs(r.cols)).slice(0, 2) } : {}), ...(typeof r.recipients === "string" ? { recipients: r.recipients } : {}) };
 }
 
 /** Khoảng ngày + bộ lọc tháng gửi máy chủ: không chọn tháng nào = chỉ tháng đang xem; chọn nhiều tháng = từ đầu tháng nhỏ nhất tới cuối tháng lớn nhất, lọc đúng các tháng đã chọn. */
@@ -127,6 +133,10 @@ export interface PivotTable {
   /** "Trường: giá trị, giá trị" cho các bộ lọc đang bật */
   filterLines: string[];
   truncated: boolean;
+  /** Hàng tiêu đề nhóm phía trên các cột số (bảng chéo: Ngày › Ca); tổng span = số cột số */
+  groups?: { label: string; span: number }[];
+  /** Bảng rộng nhiều cột số nhỏ (bảng chéo): chữ nhỏ, cột hẹp */
+  compact?: boolean;
 }
 
 const toNum = (v: number | string | null | undefined): number | null => (v === null || v === undefined || v === "" ? null : Number(v));

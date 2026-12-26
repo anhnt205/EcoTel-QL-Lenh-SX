@@ -7,7 +7,9 @@ const path = (code: string) => `./models/${code.trim().toUpperCase()}.json`;
 /** tờ dựng bằng code thay cho file mẫu (Vận chuyển nội bộ dựng lại 2026-12-23 — vcnbModel.ts) */
 const BUILT: Record<string, () => SheetModel> = { [VCNB_CODE]: buildVcnbModel };
 
-export const hasSheetModel = (code: string | undefined | null) => !!code && (code.trim().toUpperCase() in BUILT || path(code) in loaders);
+/** Hai biểu theo đơn vị đã chuyển sang khung Báo cáo động (UnitForm, 2026-12-27) — file mẫu .json cũ không còn dùng để hiển thị. */
+const DYNAMIC_CODES = ["NLTH-HS-NGAY-MUA", "NLTH-CHENH-LECH-TDIA", "NLTH-CA-XE-SX"];
+export const hasSheetModel = (code: string | undefined | null) => !!code && !DYNAMIC_CODES.includes(code.trim().toUpperCase()) && (code.trim().toUpperCase() in BUILT || path(code) in loaders);
 export const loadSheetModel = async (code: string): Promise<SheetModel> => {
   const built = BUILT[code.trim().toUpperCase()];
   return built ? built() : (await loaders[path(code)]()).default;

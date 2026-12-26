@@ -23,7 +23,7 @@ import java.util.Map;
 public class ReportDocumentController {
 
     /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
-    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|chi-tieu|bao-cao-dong|soat-cd|head-[0-9]{1,18}|nt-(?:ctkt|vt|sttt|ckcd|chitieu)}";
+    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|chi-tieu|bao-cao-dong|soat-cd|hs-ngay-mua|chenh-lech-tdia|ca-xe-sx|head-[0-9]{1,18}|nt-(?:ctkt|vt|sttt|ckcd|chitieu)}";
 
     private final ReportDocumentService service;
     private final ReportVersionService versions;

@@ -40,7 +40,7 @@ export function ValueFilter({ id, label, cfg, year, month, set, compact, onRemov
 }
 
 /** Chọn nhiều tháng của năm đang xem (không chọn = chỉ tháng đang xem). */
-function MonthFilter({ cfg, month, edit }: { cfg: PivotConfig; month: number; edit: (months: number[]) => void }) {
+export function MonthFilter({ cfg, month, edit }: { cfg: PivotConfig; month: number; edit: (months: number[]) => void }) {
   const selected = cfg.months && cfg.months.length ? cfg.months : [month];
   const all = Array.from({ length: 12 }, (_, i) => i + 1);
   const options = all.map((m) => ({ value: String(m), label: `Tháng ${m}` }));
@@ -65,8 +65,9 @@ export default function DynamicFilterBar({ doc, edit, year, month }: { doc: Conv
   const cfg = cleanPivot(doc.layout);
   const dims = fields?.dims ?? [];
   const set = (filters: Record<string, string[]>) => edit({ layout: { ...cfg, filters } });
-  const extraIds = Object.keys(cfg.filters).filter((id) => !cfg.rows.includes(id));
-  const addable = dims.filter((d) => !cfg.rows.includes(d.id) && !extraIds.includes(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id));
+  const viewRainy = (id: string) => cfg.view === "rain" && id === "rainy"; // biểu theo đơn vị: Ngày mưa chọn ở khung bên trái
+  const extraIds = Object.keys(cfg.filters).filter((id) => !cfg.rows.includes(id) && !viewRainy(id));
+  const addable = dims.filter((d) => !cfg.rows.includes(d.id) && !extraIds.includes(d.id) && !viewRainy(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id));
   return (
     <>
       <MonthFilter cfg={cfg} month={month} edit={(months) => { const { months: _old, ...rest } = cfg; edit({ layout: months.length ? { ...rest, months } : rest }); }} />
