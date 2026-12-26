@@ -291,12 +291,21 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
         },
         onMouseLeave: () => setHoverId((h) => (h === id ? null : h)),
     });
+    // Rê chuột trong bản đồ 3D (three.js tự bắt thiết bị dưới con trỏ) dùng chung thẻ thông tin với bản đồ 2D
+    const on3dHover = useCallback(
+        (id: string | null, x: number, y: number) => {
+            if (id) mouse.current = { x, y };
+            setHoverId((h) => (h === id ? h : id));
+            if (id) placeHover();
+        },
+        [placeHover],
+    );
     const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null); // phần tử khung hiện tại (đổi khi chuyển sang chế độ phủ cửa sổ)
     const setBox = useCallback((n: HTMLDivElement | null) => {
         box.current = n;
         if (n) setBoxEl(n);
     }, []);
-    const [mode3d, setMode3d] = useState(false); // false: bản đồ phẳng 2D; true: 3D (TwinMap3D)
+    const [mode3d, setMode3d] = useState(!NO_3D); // mặc định vào là bản đồ 3D (chủ dự án 2026-12-26); false: bản đồ phẳng 2D
     const [expanded, setExpanded] = useState(false); // mở rộng toàn màn hình (Fullscreen API; trình duyệt không hỗ trợ thì phủ kín cửa sổ)
     const nativeFs = useRef(false);
     const overlay = expanded && !nativeFs.current; // không có Fullscreen API: phủ kín cửa sổ, đưa ra thẳng body để nằm trên mọi lớp của trang
@@ -489,7 +498,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
     const armRefs = useRef(new Map<string, SVGGElement | null>());
     const heapRefs = useRef(new Map<string, SVGPathElement | null>());
     useEffect(() => {
-        if (reduce) return;
+        if (reduce || mode3d) return; // 3D đang mở: bản đồ 2D bị ẩn, khỏi chạy vòng khung hình
         let raf = 0;
         let last = 0;
         const frame = (ts: number) => {
@@ -517,7 +526,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
         };
         raf = requestAnimationFrame(frame);
         return () => cancelAnimationFrame(raf);
-    }, [reduce]);
+    }, [reduce, mode3d]);
 
 
     // Đường nét đứt nối từ thiết bị đang chọn tới bảng "Thông tin thiết bị" ở sidebar phải (đi theo xe khi xe chạy; ẩn khi xe ra ngoài khung nhìn)
@@ -594,7 +603,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
                 ref={svgRef}
                 viewBox={`${view.x.toFixed(2)} ${view.y.toFixed(2)} ${view.w.toFixed(2)} ${viewH(view, fa).toFixed(2)}`}
                 preserveAspectRatio="xMidYMid slice"
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", cursor: drag.current?.mode === "pan" ? "grabbing" : "crosshair", touchAction: "none", userSelect: "none" }}
+                style={{ display: mode3d ? "none" : undefined, position: "absolute", inset: 0, width: "100%", height: "100%", cursor: drag.current?.mode === "pan" ? "grabbing" : "crosshair", touchAction: "none", userSelect: "none" }}
                 fontFamily={MONO}
                 onPointerDown={onDown}
                 onPointerMove={onMove}
@@ -701,7 +710,7 @@ export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ th�
             {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
             {mode3d && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
-                    <TwinMap3D twin={twin} rightInset={picked ? 290 : 8} />
+                    <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} heatUrl={heatUrl} onHover={on3dHover} />
                 </Suspense>
             )}
 

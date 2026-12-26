@@ -23,26 +23,39 @@ const SKY = 0x0b1118;
 
 const GROUP_COLOR: Record<string, string> = { excavator: ACT.load, drill: ACT.drill, dozer: '#fb923c', truck: ACT.haul };
 
-function labelSprite(text: string, color: string): THREE.Sprite {
-    const c = document.createElement('canvas');
-    c.width = 384;
-    c.height = 64;
-    const g = c.getContext('2d')!;
-    g.font = 'bold 30px monospace';
-    const w = Math.min(372, g.measureText(text).width + 24);
-    g.fillStyle = 'rgba(6,16,28,.88)';
-    g.strokeStyle = color;
-    g.lineWidth = 3;
-    g.beginPath();
-    g.roundRect((384 - w) / 2, 6, w, 52, 10);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#f1f5f9';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(text, 192, 33);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
+const labelCache = new Map<string, THREE.CanvasTexture>();
+
+/** Nhãn dạng viên thuốc: chấm màu trạng thái + tên thiết bị (như ảnh mẫu); texture dùng chung theo (chữ, màu). */
+function labelSprite(text: string, color: string, sel = false): THREE.Sprite {
+    const key = `${text}|${color}|${sel ? 1 : 0}`;
+    let tex = labelCache.get(key);
+    if (!tex) {
+        const c = document.createElement('canvas');
+        c.width = 384;
+        c.height = 64;
+        const g = c.getContext('2d')!;
+        g.font = 'bold 30px monospace';
+        const w = Math.min(372, g.measureText(text).width + 56);
+        const x0 = (384 - w) / 2;
+        g.fillStyle = 'rgba(6,16,28,.9)';
+        g.strokeStyle = sel ? '#22d3ee' : 'rgba(125,211,252,.55)';
+        g.lineWidth = sel ? 4 : 2.5;
+        g.beginPath();
+        g.roundRect(x0, 8, w, 48, 24);
+        g.fill();
+        g.stroke();
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(x0 + 24, 32, 9, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#f1f5f9';
+        g.textAlign = 'left';
+        g.textBaseline = 'middle';
+        g.fillText(text, x0 + 42, 33);
+        tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        labelCache.set(key, tex);
+    }
     const m = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false });
     const s = new THREE.Sprite(m);
     s.scale.set(0.2, 0.2 / 6, 1);
@@ -55,50 +68,55 @@ interface Marker {
     id: string;
     item: TwinItem;
     obj: THREE.Group;
-    paint: THREE.MeshLambertMaterial[]; // phần tô màu theo trạng thái
-    load?: THREE.Mesh; // hàng trong thùng xe tải
+    paint: THREE.MeshBasicMaterial[]; // vòng sáng dưới chân, tô màu theo trạng thái
+    sprite: THREE.Sprite; // ảnh thiết bị
+    h: number; // chiều cao ảnh (đặt nhãn phía trên)
     label?: THREE.Sprite;
     labelText?: string;
 }
 
-const mat = (color: string | number) => new THREE.MeshLambertMaterial({ color });
 
-/** Hình khối đơn giản của từng loại thiết bị (đơn vị = px cơ sở; làm to hơn thật để nhìn thấy ở toàn cảnh), mũi xe hướng +x. */
-function buildModel(group: string): { obj: THREE.Group; paint: THREE.MeshLambertMaterial[]; load?: THREE.Mesh } {
-    const obj = new THREE.Group();
-    const body = mat('#ffffff');
-    const dark = mat('#1f2937');
-    const paint = [body];
-    const add = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rz = 0) => {
-        const me = new THREE.Mesh(geo, m);
-        me.position.set(x, y, z);
-        me.rotation.z = rz;
-        obj.add(me);
-        return me;
-    };
-    let load: THREE.Mesh | undefined;
-    if (group === 'truck') {
-        add(new THREE.BoxGeometry(18, 2.4, 8.4), dark, 0, 1.4, 0); // khung gầm
-        add(new THREE.BoxGeometry(12, 4.2, 8.2), body, -2.4, 4.6, 0); // thùng
-        add(new THREE.BoxGeometry(5, 4.6, 7.4), mat('#e5e7eb'), 6.4, 4, 0); // cabin
-        load = add(new THREE.BoxGeometry(10.4, 1, 7), mat('#3b2f26'), -2.4, 7.2, 0); // hàng (đất đá)
-        for (const x of [-5.5, 5.5]) for (const z of [-4.5, 4.5]) add(new THREE.BoxGeometry(3.2, 3.2, 1.6), dark, x, 1.6, z);
-    } else if (group === 'excavator') {
-        add(new THREE.BoxGeometry(17, 2.6, 11), dark, 0, 1.3, 0); // xích
-        add(new THREE.BoxGeometry(11, 5, 9), body, -1, 5.1, 0); // thân
-        add(new THREE.BoxGeometry(4.5, 4.2, 5), mat('#cbd5e1'), 3.4, 8.4, -1.6); // cabin
-        add(new THREE.BoxGeometry(13, 1.8, 2), body, 10, 9.2, 0, 0.35); // cần
-        add(new THREE.BoxGeometry(2, 6, 5), dark, 16, 5.2, 0, 0); // gầu
-    } else if (group === 'drill') {
-        add(new THREE.BoxGeometry(12, 2, 9), dark, 0, 1, 0);
-        add(new THREE.BoxGeometry(8, 3, 7), body, 0, 3.5, 0);
-        add(new THREE.BoxGeometry(2.4, 24, 2.4), mat('#94a3b8'), 3.2, 14, 0); // tháp khoan
-    } else {
-        add(new THREE.BoxGeometry(13, 2.2, 8), dark, 0, 1.1, 0);
-        add(new THREE.BoxGeometry(8, 4.4, 6.5), body, -1.4, 4.2, 0);
-        add(new THREE.BoxGeometry(2, 4.6, 9.6), dark, 7, 3.2, 0); // lưỡi ủi
+/** Ảnh thật của từng loại thiết bị (cắt từ ảnh mẫu của chủ dự án, nền trong suốt, mặt hướng sang TRÁI) — vẽ dạng bảng luôn quay về camera. */
+const SPRITE_URL: Record<string, string> = { truck: '/image/twin/truck.png', excavator: '/image/twin/excavator.png', drill: '/image/twin/drill.png', dozer: '/image/twin/dozer.png' };
+/** Kích thước [rộng, cao] trong hệ px cơ sở (làm to hơn thật để nhìn rõ ở toàn cảnh; tỉ lệ đúng tỉ lệ ảnh). */
+const SPRITE_SIZE: Record<string, [number, number]> = { truck: [34.5, 18.2], excavator: [53, 27.5], drill: [23.6, 46], dozer: [30, 16.3] };
+const HALO: Record<string, [number, number]> = { truck: [8.5, 11], excavator: [13, 16.5], drill: [8, 10.5], dozer: [10, 13] };
+const texCache = new Map<string, THREE.Texture>();
+const haloGeo = new Map<string, THREE.RingGeometry>();
+const spriteTex = (group: string, onLoad?: () => void) => {
+    let t = texCache.get(group);
+    if (!t) {
+        t = new THREE.TextureLoader().load(SPRITE_URL[group] ?? SPRITE_URL.truck, onLoad);
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        texCache.set(group, t);
     }
-    return { obj, paint, load };
+    return t;
+};
+
+/** Một thiết bị = ảnh thật (sprite) đứng trên mặt đất + vòng sáng dưới chân tô màu theo trạng thái. */
+function buildModel(group: string): { obj: THREE.Group; paint: THREE.MeshBasicMaterial[]; sprite: THREE.Sprite; h: number } {
+    const obj = new THREE.Group();
+    const [w, h] = SPRITE_SIZE[group] ?? SPRITE_SIZE.truck;
+    const sm = new THREE.SpriteMaterial({ map: spriteTex(group), transparent: true, alphaTest: 0.08, depthWrite: true });
+    const sprite = new THREE.Sprite(sm);
+    sprite.scale.set(w, h, 1);
+    sprite.center.set(0.5, 0.06); // đáy ảnh chạm đất
+    sprite.position.y = 0.5;
+    obj.add(sprite);
+    let rg = haloGeo.get(group);
+    if (!rg) {
+        const [a, b] = HALO[group] ?? HALO.truck;
+        rg = new THREE.RingGeometry(a, b, 28);
+        rg.rotateX(-Math.PI / 2);
+        haloGeo.set(group, rg);
+    }
+    const halo = new THREE.MeshBasicMaterial({ color: '#22d3ee', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+    const ringMesh = new THREE.Mesh(rg, halo);
+    ringMesh.position.y = 0.8;
+    ringMesh.userData.sharedGeo = true;
+    obj.add(ringMesh);
+    return { obj, paint: [halo], sprite, h };
 }
 
 /** Ghép gạch ảnh vệ tinh Esri thành một ảnh phủ toàn bản đồ. Gạch lỗi → để trống (vẫn còn màu nền theo độ cao). */
@@ -132,7 +150,7 @@ function loadSatellite(onDone: (c: HTMLCanvasElement, ok: number, total: number)
     };
 }
 
-export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /** px chừa bên phải cho nút điều khiển (khi bảng thông tin nổi che góc phải) */ rightInset?: number }) {
+export default function TwinMap3D({ twin, rightInset = 8, heatUrl = null, onHover }: { twin: TwinState; /** px chừa bên phải cho nút điều khiển (khi thẻ thông tin ghim che góc phải) */ rightInset?: number; /** ảnh bản đồ nhiệt (cùng ảnh với bản đồ 2D) phủ lên mặt đất */ heatUrl?: string | null; /** rê chuột lên thiết bị (id) / ra ngoài (null), kèm toạ độ màn hình */ onHover?: (id: string | null, x: number, y: number) => void }) {
     const host = useRef<HTMLDivElement>(null);
     const [exIdx, setExIdx] = useState(1);
     const [status, setStatus] = useState<'loading' | 'ok' | 'partial' | 'fail'>('loading');
@@ -142,7 +160,7 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
     const titleOf = useMemo(() => new Map(all.map((d) => [d.id, deviceTitle(d)])), [all]);
 
     // trạng thái mới nhất cho vòng khung hình / sự kiện (đọc qua ref để không phải dựng lại cảnh)
-    const live = useRef({ plan, snap, paths, selId: selected?.id ?? null as string | null, select, ex: EXAGGERATIONS[1], titleOf });
+    const live = useRef({ plan, snap, paths, selId: (selected?.id ?? null) as string | null, select, ex: EXAGGERATIONS[1], titleOf, hoverId: null as string | null, onHover });
     live.current.plan = plan;
     live.current.snap = snap;
     live.current.paths = paths;
@@ -150,8 +168,14 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
     live.current.select = select;
     live.current.ex = EXAGGERATIONS[exIdx];
     live.current.titleOf = titleOf;
+    live.current.onHover = onHover;
 
-    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void } | null>(null);
+    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
+    const [heatOn, setHeatOn] = useState(true);
+    const heatOnRef = useRef(true);
+    heatOnRef.current = heatOn;
+    const heatUrlRef = useRef<string | null>(heatUrl);
+    heatUrlRef.current = heatUrl;
 
     useEffect(() => {
         const el = host.current;
@@ -163,9 +187,10 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
         el.appendChild(renderer.domElement);
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(SKY);
-        const camera = new THREE.PerspectiveCamera(45, 1, 2, 9000);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 1.05));
-        const sun = new THREE.DirectionalLight(0xfff4e0, 0.55);
+        scene.fog = new THREE.Fog(SKY, 2200, 6200); // xa dần chìm vào nền như sương mù
+        const camera = new THREE.PerspectiveCamera(40, 1, 2, 9000);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x7b8494, 1.2));
+        const sun = new THREE.DirectionalLight(0xfff1d6, 0.85);
         sun.position.set(-600, 900, -500);
         scene.add(sun);
 
@@ -209,6 +234,33 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
 
         const groundY = (x: number, z: number) => yOf(heightAt(grid, x, z));
 
+        // Bản đồ nhiệt: ảnh trong suốt (cùng ảnh với bản đồ 2D) phủ trùm mặt đất, dùng lại đúng lưới địa hình
+        const heatMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, visible: false });
+        const heatMesh = new THREE.Mesh(geo, heatMat);
+        heatMesh.renderOrder = 1;
+        scene.add(heatMesh);
+        let heatTex: THREE.Texture | null = null;
+        let heatImg: HTMLImageElement | null = null;
+        const setHeat = (url: string | null) => {
+            if (!url) return;
+            const im = new Image();
+            im.onload = () => {
+                if (heatImg !== im) return; // một ảnh mới hơn đã được yêu cầu
+                heatTex?.dispose();
+                heatTex = new THREE.Texture(im);
+                heatTex.colorSpace = THREE.SRGBColorSpace;
+                heatTex.needsUpdate = true;
+                heatMat.map = heatTex;
+                heatMat.visible = heatOnRef.current;
+                heatMat.needsUpdate = true;
+            };
+            heatImg = im;
+            im.src = url;
+        };
+        const showHeat = (on: boolean) => {
+            heatMat.visible = on && !!heatMat.map;
+        };
+
         // ảnh vệ tinh
         let tex: THREE.CanvasTexture | null = null;
         const cancelSat = loadSatellite((cv, ok, total) => {
@@ -216,7 +268,20 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
                 setStatus('fail');
                 return;
             }
-            tex = new THREE.CanvasTexture(cv);
+            // ảnh vệ tinh Esri hơi tối và phẳng khi phủ lên địa hình → tăng sáng / tương phản / sắc độ cho nhìn rõ bậc thang và mặt đường
+            let src: HTMLCanvasElement = cv;
+            try {
+                const c2 = document.createElement('canvas');
+                c2.width = cv.width;
+                c2.height = cv.height;
+                const g2 = c2.getContext('2d')!;
+                g2.filter = 'brightness(1.22) contrast(1.18) saturate(1.25)';
+                g2.drawImage(cv, 0, 0);
+                src = c2;
+            } catch {
+                /* trình duyệt không hỗ trợ ctx.filter: dùng ảnh gốc */
+            }
+            tex = new THREE.CanvasTexture(src);
             tex.colorSpace = THREE.SRGBColorSpace;
             tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
             terrainMat.map = tex;
@@ -234,7 +299,7 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
         controls.maxDistance = 3200;
         const resetView = () => {
             controls.target.set(TWIN_W * 0.5, groundY(620, 400) * 0.5, TWIN_H * 0.48);
-            camera.position.set(TWIN_W * 0.5, 1050, TWIN_H * 0.48 + 560);
+            camera.position.set(TWIN_W * 0.5, 800, TWIN_H * 0.48 + 640);
             controls.update();
         };
         resetView();
@@ -255,15 +320,15 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
         const disposeMarker = (m: Marker) => {
             group.remove(m.obj);
             m.obj.traverse((o) => {
+                if ((o as THREE.Sprite).isSprite) (o as THREE.Sprite).material.dispose();
                 if ((o as THREE.Mesh).isMesh) {
                     const me = o as THREE.Mesh;
-                    me.geometry.dispose();
+                    if (!me.userData.sharedGeo) me.geometry.dispose();
                     (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => x.dispose());
                 }
             });
             if (m.label) {
                 m.obj.remove(m.label);
-                (m.label.material as THREE.SpriteMaterial).map?.dispose();
                 m.label.material.dispose();
             }
         };
@@ -282,11 +347,11 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
                     old.item = it;
                     return;
                 }
-                const { obj, paint, load } = buildModel(it.d.group);
+                const { obj, paint, sprite, h } = buildModel(it.d.group);
                 obj.userData.id = it.d.id;
                 obj.traverse((o) => (o.userData.id = it.d.id));
                 group.add(obj);
-                markers.set(it.d.id, { id: it.d.id, item: it, obj, paint, load });
+                markers.set(it.d.id, { id: it.d.id, item: it, obj, paint, sprite, h });
             });
         };
         syncMarkers();
@@ -311,39 +376,36 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
             const T = simTime();
             const { snap: sn, selId, titleOf: titles } = live.current;
             let selPos: THREE.Vector3 | null = null;
+            const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
             markers.forEach((m) => {
                 const p = placedOf(m.item, T);
                 const gy = groundY(p.x, p.y);
                 m.obj.position.set(p.x, gy, p.y);
                 m.obj.rotation.y = -p.ang;
+                // ảnh gốc quay mặt sang TRÁI: thiết bị đi về phía phải màn hình thì lật ảnh
+                const dir = Math.cos(p.ang) * camRight.x + Math.sin(p.ang) * camRight.z;
+                if (Math.abs(dir) > 0.06) m.sprite.scale.x = (dir > 0 ? -1 : 1) * Math.abs(m.sprite.scale.x);
                 const phase = p.phase === 'running' ? 'running' : sn.phase[m.id] ?? p.phase;
                 const color = m.item.d.group === 'truck' ? (phase ? PHASE_COLOR[phase as Phase] : ACT.haul) : GROUP_COLOR[m.item.d.group];
                 m.paint.forEach((x) => x.color.set(color));
-                if (m.load) {
-                    const l = Math.max(0.01, p.load);
-                    m.load.scale.y = l * 3.4;
-                    m.load.position.y = 5.6 + l * 1.7;
-                    m.load.visible = p.load > 0.03;
-                }
                 const sel = m.id === selId;
-                const wantLabel = sel || m.item.d.group === 'excavator';
+                const wantLabel = sel || m.id === live.current.hoverId || m.item.d.group === 'excavator' || m.item.d.group === 'drill';
                 if (wantLabel) {
                     const text = titles.get(m.id) ?? m.id;
-                    if (!m.label || m.labelText !== text || (m.label.userData.sel !== sel)) {
+                    if (!m.label || m.labelText !== text || m.label.userData.sel !== sel || m.label.userData.color !== color) {
                         if (m.label) {
                             m.obj.remove(m.label);
-                            (m.label.material as THREE.SpriteMaterial).map?.dispose();
                             m.label.material.dispose();
                         }
-                        m.label = labelSprite(text, sel ? '#22d3ee' : '#64748b');
+                        m.label = labelSprite(text, color, sel);
                         m.label.userData.sel = sel;
+                        m.label.userData.color = color;
                         m.labelText = text;
-                        m.label.position.set(0, m.item.d.group === 'drill' ? 30 : 17, 0);
+                        m.label.position.set(0, m.h + 3, 0);
                         m.obj.add(m.label);
                     }
                 } else if (m.label) {
                     m.obj.remove(m.label);
-                    (m.label.material as THREE.SpriteMaterial).map?.dispose();
                     m.label.material.dispose();
                     m.label = undefined;
                     m.labelText = undefined;
@@ -381,8 +443,28 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
             const id = hit?.object.userData.id as string | undefined;
             if (id) live.current.select(id);
         };
+        // rê chuột: thiết bị dưới con trỏ (đo ~15 lần/giây, bỏ qua khi đang kéo xoay) → thẻ thông tin nổi
+        let lastHover = 0;
+        const onMove = (e: PointerEvent) => {
+            if (e.buttons !== 0) return;
+            const now = performance.now();
+            if (now - lastHover < 70) return;
+            lastHover = now;
+            const r = renderer.domElement.getBoundingClientRect();
+            ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+            const id = (ray.intersectObjects(group.children, true)[0]?.object.userData.id as string | undefined) ?? null;
+            live.current.hoverId = id;
+            renderer.domElement.style.cursor = id ? 'pointer' : '';
+            live.current.onHover?.(id, e.clientX, e.clientY);
+        };
+        const onLeave = () => {
+            live.current.hoverId = null;
+            live.current.onHover?.(null, 0, 0);
+        };
         renderer.domElement.addEventListener('pointerdown', onDown);
         renderer.domElement.addEventListener('pointerup', onUp);
+        renderer.domElement.addEventListener('pointermove', onMove);
+        renderer.domElement.addEventListener('pointerleave', onLeave);
 
         const resize = () => {
             const w = el.clientWidth || 1;
@@ -395,7 +477,9 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
         ro.observe(el);
         resize();
 
-        api.current = { rebuildTerrainY, syncMarkers, resetView };
+        api.current = { rebuildTerrainY, syncMarkers, resetView, setHeat, showHeat };
+        setHeat(heatUrlRef.current);
+        showHeat(heatOnRef.current);
         // bay camera tới thiết bị vừa được chọn (từ danh sách bên trái hoặc bấm trên bản đồ)
         let lastSel: string | null = live.current.selId; // lúc mở 3D không tự bay tới thiết bị đang chọn sẵn
         const watchSel = window.setInterval(() => {
@@ -413,6 +497,8 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
             renderer.setAnimationLoop(null);
             renderer.domElement.removeEventListener('pointerdown', onDown);
             renderer.domElement.removeEventListener('pointerup', onUp);
+            renderer.domElement.removeEventListener('pointermove', onMove);
+            renderer.domElement.removeEventListener('pointerleave', onLeave);
             controls.dispose();
             markers.forEach(disposeMarker);
             ring.geometry.dispose();
@@ -421,6 +507,14 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
             (beacon.material as THREE.Material).dispose();
             geo.dispose();
             terrainMat.dispose();
+            heatMat.dispose();
+            heatTex?.dispose();
+            labelCache.forEach((t) => t.dispose());
+            labelCache.clear();
+            texCache.forEach((t) => t.dispose());
+            texCache.clear();
+            haloGeo.forEach((g) => g.dispose());
+            haloGeo.clear();
             tex?.dispose();
             renderer.dispose();
             renderer.domElement.remove();
@@ -430,6 +524,8 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
 
     useEffect(() => api.current?.syncMarkers(), [plan]);
     useEffect(() => api.current?.rebuildTerrainY(), [exIdx]);
+    useEffect(() => api.current?.setHeat(heatUrl), [heatUrl]);
+    useEffect(() => api.current?.showHeat(heatOn), [heatOn]);
 
     const btn = { height: 26, px: 1, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', color: '#e0f2fe', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
     return (
@@ -441,6 +537,9 @@ export default function TwinMap3D({ twin, rightInset = 8 }: { twin: TwinState; /
                         ×{v}
                     </Box>
                 ))}
+                <Box component="button" type="button" title="Bật/tắt bản đồ nhiệt (mật độ máy, xe) trên mặt đất" aria-pressed={heatOn} onClick={() => setHeatOn((v) => !v)} sx={{ ...btn, bgcolor: heatOn ? 'rgba(14,165,233,.55)' : 'rgba(6,16,28,.82)' }}>
+                    Nhiệt
+                </Box>
                 <Box component="button" type="button" title="Về góc nhìn ban đầu" onClick={() => api.current?.resetView()} sx={{ ...btn, bgcolor: 'rgba(6,16,28,.82)' }}>
                     Góc nhìn gốc
                 </Box>
