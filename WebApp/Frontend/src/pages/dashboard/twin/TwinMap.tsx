@@ -255,6 +255,11 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     const onMove = (e: React.PointerEvent) => {
         const d = drag.current;
         if (!d) return;
+        // Nhả chuột ngoài bản đồ trước khi kéo đủ 6px thì không nhận được pointerup → đừng để thao tác kéo "kẹt" và tự vẽ ô khi chỉ rê chuột
+        if (e.buttons === 0) {
+            drag.current = null;
+            return;
+        }
         const l = local(e);
         if (!d.moved && Math.hypot(l.x - d.sx, l.y - d.sy) < 6) return;
         d.moved = true;

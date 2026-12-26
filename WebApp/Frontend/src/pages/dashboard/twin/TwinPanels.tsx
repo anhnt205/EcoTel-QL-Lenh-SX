@@ -12,7 +12,7 @@ import { MONO, STATUS } from '../overviewShared';
 import { hudPanelSx, useOverviewTheme } from '../overviewTheme';
 import { fmt, IMG } from '../boardTypes';
 import { TwinGroup } from './twinLayout';
-import { deviceTitle, ORDER_STATUS_LABEL, TkVehicleOutput, tkOutputOf, TWIN_GROUPS, TwinDevice } from './twinTypes';
+import { deviceTitle, ORDER_STATUS_LABEL, TkVehicleOutput, tkOutputOf, TWIN_GROUPS, TwinDevice, workVerb } from './twinTypes';
 import { PHASE_COLOR, PHASE_LABEL, twinColor } from './TwinMap';
 import { useSimSnapshot, type TwinState } from './useTwin';
 
@@ -229,7 +229,7 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                     )}
                     {d.group === 'excavator' && (
                         <>
-                            <Row label="Đang xúc">
+                            <Row label={d.work ? workVerb(d.work) : 'Đang xúc'}>
                                 {d.work ? (d.work.materials.length ? d.work.materials.join(', ') : 'Chưa chọn vật liệu') : 'Chưa có lệnh'}
                                 {d.work && d.work.locations.length > 0 && <div style={{ fontWeight: 400, fontSize: 11.5, color: p.muted }}>Bãi: {d.work.locations.join(', ')}</div>}
                             </Row>

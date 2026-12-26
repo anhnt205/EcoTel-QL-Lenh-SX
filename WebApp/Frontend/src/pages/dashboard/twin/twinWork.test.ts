@@ -10,6 +10,13 @@ describe('workLines — thẻ máy xúc: "Đang xúc - vật liệu" + bãi theo
     it('lệnh chưa ghi vật liệu / bãi', () => {
         expect(workLines({ materials: [], locations: [] })).toEqual({ xuc: 'Đang xúc - chưa chọn vật liệu', bai: null });
     });
+    it('động từ theo trạng thái lệnh: hoàn thành / chờ chạy / đang chạy', () => {
+        const w = (status: string) => workLines({ status, materials: ['Than'], locations: [] }).xuc;
+        expect(w('completed')).toBe('Đã xúc xong - Than');
+        expect(w('pending')).toBe('Chờ xúc - Than');
+        expect(w('in_progress')).toBe('Đang xúc - Than');
+        expect(w('warning')).toBe('Đang xúc - Than');
+    });
     it('máy chưa có lệnh, hoặc backend cũ chưa trả trường work', () => {
         expect(workLines(null)).toEqual({ xuc: 'Chưa có lệnh', bai: null });
         expect(workLines(undefined)).toEqual({ xuc: 'Chưa có lệnh', bai: null });

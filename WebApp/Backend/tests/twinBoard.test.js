@@ -106,7 +106,7 @@ describe('buildTwin: vật liệu và bãi của máy xúc theo lệnh', () => {
         ];
         const { devices: rows } = buildTwin({ devices: devs, orders });
         const by = (c) => rows.find((r) => r.id === OID(c));
-        expect(by('3').work).toEqual({ materials: ['Than', 'Đất đá'], locations: ['Bãi thải Nam', 'Bãi thải Bắc'] });
+        expect(by('3').work).toEqual({ status: 'in_progress', materials: ['Than', 'Đất đá'], locations: ['Bãi thải Nam', 'Bãi thải Bắc'] });
         expect(by('4').work).toBeNull(); // chưa có lệnh hiệu lực
         expect(by('1').work).toBeNull(); // xe tải không có work
         expect(by('5').work).toBeNull(); // máy khoan cũng không
@@ -115,6 +115,12 @@ describe('buildTwin: vật liệu và bãi của máy xúc theo lệnh', () => {
     test('lệnh chưa chọn vật liệu / bãi, hoặc tham chiếu chưa populate → danh sách rỗng, không lỗi', () => {
         const orders = [{ _id: OID('a'), status: 'pending', device: [], excavator: [{ device: OID('3') }], material: [OID('9')], location: undefined }];
         const { devices: rows } = buildTwin({ devices: devs, orders });
-        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ materials: [], locations: [] });
+        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'pending', materials: [], locations: [] });
+    });
+
+    test('work mang trạng thái lệnh được chọn: chỉ còn lệnh đã hoàn thành → status completed (giao diện không ghi "Đang xúc")', () => {
+        const orders = [{ _id: OID('a'), status: 'completed', device: [], excavator: [{ device: OID('3'), status: true }], material: [M('Than')], location: [M('Bãi A')] }];
+        const { devices: rows } = buildTwin({ devices: devs, orders });
+        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'completed', materials: ['Than'], locations: ['Bãi A'] });
     });
 });
