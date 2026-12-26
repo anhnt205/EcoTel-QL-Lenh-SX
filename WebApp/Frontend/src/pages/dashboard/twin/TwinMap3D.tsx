@@ -2,6 +2,7 @@
 // thiết bị đặt đúng vị trí đang mô phỏng (cùng nguồn với bản đồ 2D: twin.plan + twinSim). Tải theo yêu cầu (React.lazy) nên không làm nặng màn tổng quan.
 import { Box, Typography } from '@mui/material';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { ACT, PHASE_COLOR } from './TwinMap';
@@ -219,7 +220,7 @@ function loadSatellite(onDone: (c: HTMLCanvasElement, ok: number, total: number)
     };
 }
 
-export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatUrl = null, onHover }: { twin: TwinState; /** px chừa phía dưới cho hàng card nổi */ bottomInset?: number; /** px chừa bên phải cho nút điều khiển (khi thẻ thông tin ghim che góc phải) */ rightInset?: number; /** ảnh bản đồ nhiệt (cùng ảnh với bản đồ 2D) phủ lên mặt đất */ heatUrl?: string | null; /** rê chuột lên thiết bị (id) / ra ngoài (null), kèm toạ độ màn hình */ onHover?: (id: string | null, x: number, y: number) => void }) {
+export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, controlsHost = null, heatUrl = null, onHover }: { twin: TwinState; /** chỗ ngoài (thanh nút dưới bản đồ) để đặt nút điều khiển 3D; null = nút nằm góc trên phải */ controlsHost?: HTMLElement | null; /** px chừa phía dưới cho hàng card nổi */ bottomInset?: number; /** px chừa bên phải cho nút điều khiển (khi thẻ thông tin ghim che góc phải) */ rightInset?: number; /** ảnh bản đồ nhiệt (cùng ảnh với bản đồ 2D) phủ lên mặt đất */ heatUrl?: string | null; /** rê chuột lên thiết bị (id) / ra ngoài (null), kèm toạ độ màn hình */ onHover?: (id: string | null, x: number, y: number) => void }) {
     const host = useRef<HTMLDivElement>(null);
     const [exIdx, setExIdx] = useState(1);
     const [status, setStatus] = useState<'loading' | 'ok' | 'partial' | 'fail'>('loading');
@@ -680,22 +681,27 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
     useEffect(() => api.current?.showHeat(heatOn), [heatOn]);
 
     const btn = { height: 26, px: 1, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', color: '#e0f2fe', fontSize: 11, fontWeight: 700, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
+    const hostMode = !!controlsHost;
+    const off = hostMode ? 'transparent' : 'rgba(6,16,28,.82)'; // trên thanh nút dưới bản đồ: nền trong suốt
+    const controls = (
+                <Box sx={{ ...(hostMode ? {} : { position: 'absolute', top: 8, right: rightInset, zIndex: 2 }), display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.8)', mr: 0.5, textShadow: '0 1px 2px #000' }}>Độ cao</Typography>
+                    {EXAGGERATIONS.map((v, i) => (
+                        <Box key={v} component="button" type="button" title={`Phóng đại độ cao ×${v}`} onClick={() => setExIdx(i)} sx={{ ...btn, bgcolor: i === exIdx ? 'rgba(14,165,233,.4)' : off }}>
+                            ×{v}
+                        </Box>
+                    ))}
+                    <Box component="button" type="button" title="Bật/tắt bản đồ nhiệt (mật độ máy, xe) trên mặt đất" aria-pressed={heatOn} onClick={() => setHeatOn((v) => !v)} sx={{ ...btn, bgcolor: heatOn ? 'rgba(14,165,233,.4)' : off }}>
+                        Nhiệt
+                    </Box>
+                    <Box component="button" type="button" title="Về góc nhìn ban đầu" onClick={() => api.current?.resetView()} sx={{ ...btn, bgcolor: off }}>
+                        Góc nhìn gốc
+                    </Box>
+                </Box>
+    );
     return (
         <Box ref={host} sx={{ position: 'absolute', inset: 0, zIndex: 1, overflow: 'hidden', bgcolor: '#0b1118' }}>
-            <Box sx={{ position: 'absolute', top: 8, right: rightInset, zIndex: 2, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.8)', mr: 0.5, textShadow: '0 1px 2px #000' }}>Độ cao</Typography>
-                {EXAGGERATIONS.map((v, i) => (
-                    <Box key={v} component="button" type="button" title={`Phóng đại độ cao ×${v}`} onClick={() => setExIdx(i)} sx={{ ...btn, bgcolor: i === exIdx ? 'rgba(14,165,233,.55)' : 'rgba(6,16,28,.82)' }}>
-                        ×{v}
-                    </Box>
-                ))}
-                <Box component="button" type="button" title="Bật/tắt bản đồ nhiệt (mật độ máy, xe) trên mặt đất" aria-pressed={heatOn} onClick={() => setHeatOn((v) => !v)} sx={{ ...btn, bgcolor: heatOn ? 'rgba(14,165,233,.55)' : 'rgba(6,16,28,.82)' }}>
-                    Nhiệt
-                </Box>
-                <Box component="button" type="button" title="Về góc nhìn ban đầu" onClick={() => api.current?.resetView()} sx={{ ...btn, bgcolor: 'rgba(6,16,28,.82)' }}>
-                    Góc nhìn gốc
-                </Box>
-            </Box>
+                                    {controlsHost ? createPortal(controls, controlsHost) : controls}
             {status === 'loading' && (
                 <Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe', bgcolor: 'rgba(6,16,28,.82)', px: 1.5, py: 0.5, borderRadius: '6px' }}>
                     Đang tải ảnh vệ tinh…
@@ -706,10 +712,10 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, heatU
                     {status === 'fail' ? 'Không tải được ảnh vệ tinh (kiểm tra mạng tới server.arcgisonline.com) — hiện địa hình không có ảnh' : 'Một số gạch ảnh vệ tinh chưa tải được'}
                 </Typography>
             )}
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 16 + bottomInset, zIndex: 2, maxWidth: '55%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(253,230,138,.9)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 16 + bottomInset + (hostMode ? 34 : 0), zIndex: 2, maxWidth: '55%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(253,230,138,.9)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 Địa hình ƯỚC LƯỢNG (nền SRTM 2000 + lòng moong dựng bậc thang), không phải số đo trắc địa · kéo chuột để xoay, lăn để phóng/thu, chuột phải để dời · bấm thiết bị để chọn
             </Typography>
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset, zIndex: 2, maxWidth: '55%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset + (hostMode ? 34 : 0), zIndex: 2, maxWidth: '55%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
         </Box>

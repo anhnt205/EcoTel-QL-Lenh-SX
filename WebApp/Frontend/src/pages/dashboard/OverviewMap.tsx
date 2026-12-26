@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Box, Typography, useMediaQuery } from '@mui/material';
 import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
@@ -31,6 +32,8 @@ interface Props {
     userCount: number;
     /** hàng bảng bên dưới bản đồ; Digital Twin truyền card danh sách thiết bị làm cột đầu hàng */
     renderPanels?: (lead?: React.ReactNode, slim?: boolean) => React.ReactNode;
+    /** chỗ trên thanh tab của trang để đặt đồng hồ Digital Twin */
+    headerSlot?: HTMLElement | null;
 }
 
 interface Tip {
@@ -47,7 +50,7 @@ const so = (n: number) => n.toLocaleString('vi-VN');
 // Backend cũ chưa có /dispatch-board/twin (xem NO_TWIN) → không có màn Digital Twin, mở thẳng màn phân bố.
 const initialView = (): MapView => (NO_TWIN ? 'map' : 'twin');
 
-export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount, renderPanels }: Props) {
+export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount, renderPanels, headerSlot }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
     const { p } = useOverviewTheme();
     // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
@@ -191,12 +194,8 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 </Box>
             )}
 
-            {/* Digital Twin (màn rộng): đồng hồ + nút chuyển màn / sáng-tối nổi góc phải trên bản đồ */}
-            {!isNarrow && isTwin && (
-                <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 3 }}>
-                    <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} />
-                </Box>
-            )}
+            {/* Digital Twin (màn rộng): đồng hồ + nút chuyển màn / sáng-tối đưa lên thanh tab của trang cho bản đồ rộng hơn */}
+            {!isNarrow && isTwin && headerSlot && createPortal(<ClockPanel view={view} onView={NO_TWIN ? undefined : setView} inline />, headerSlot)}
 
             {/* Màn hẹp (Digital Twin): bản đồ ở trên, danh sách + thông tin thiết bị bên dưới */}
             {isNarrow && isTwin && (
