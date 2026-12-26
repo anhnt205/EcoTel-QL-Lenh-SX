@@ -443,6 +443,8 @@ public class ProductionCalculationService {
         // không phải 0), các cột khác vẫn tính; danh sách khoá thiếu báo lại ở thông báo. Khai STD xong, ProductionAutoCalcService
         // thấy danh mục đổi và tự tính lại tháng. Các tham số khác (tỷ trọng, mô hình…) thiếu vẫn chặn như QĐ-04/QĐ-06.
         List<String> stdMissing = new ArrayList<>();
+        // STD CÓ khoá nhưng thiếu số (m3 / tấn / tkm) hoặc không có gì để chia: cột theo STD để TRỐNG (không phải 0) và báo lại
+        List<String> stdIncomplete = new ArrayList<>();
 
         // ── LƯỢT 1 ──────────────────────────────────────────────────────────
         List<TripBaseResult> base = new ArrayList<>(eligibleTrips.stream().map(baseCalculator::calculate).toList());
@@ -464,7 +466,7 @@ public class ProductionCalculationService {
         Map<GroupKey, SurveyCoefficient> apTdia = new LinkedHashMap<>();
         for (Map.Entry<GroupKey, List<TripBaseResult>> e : groups.entrySet()) {
             apTdia.put(e.getKey(),
-                    buildApTdia(scope, e.getKey(), e.getValue(), stdMissing));
+                    buildApTdia(scope, e.getKey(), e.getValue(), stdMissing, stdIncomplete));
         }
 
         // ── LƯỢT 2 ──────────────────────────────────────────────────────────
@@ -489,6 +491,8 @@ public class ProductionCalculationService {
             BigDecimal[] sums = l1Sums.getOrDefault(e.getKey(), new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
             c.setHsTon(ratio(c.getSurveyTon(), sums[0]));
             c.setHsTkm(ratio(c.getSurveyTkm(), sums[1]));
+            if (c.getSurveyTon() != null && c.getHsTon() == null) stdIncomplete.add(e.getKey().key() + " / " + e.getKey().product() + " (STD tấn nhưng không có tanL1 để chia)");
+            if (c.getSurveyTkm() != null && c.getHsTkm() == null) stdIncomplete.add(e.getKey().key() + " / " + e.getKey().product() + " (STD tkm nhưng không có tkmL1 để chia — thiếu cung độ?)");
         }
 
         // ── Nhánh nhiên liệu: nạp ba lưới MỘT LẦN cho cả kỳ ─────────────────
@@ -561,6 +565,10 @@ public class ProductionCalculationService {
             List<String> keys = stdMissing.stream().distinct().toList();
             notices.add(buildAggregateError("Chưa có STD cho " + keys.size() + " khoá — đã tính các số liệu khác; cột m3/tấn/tkm trắc địa,"
                     + " HSTĐ và Thể trọng của các khoá này để TRỐNG, khai STD xong hệ thống tự tính lại:", keys));
+        }
+        if (!stdIncomplete.isEmpty()) {
+            notices.add(buildAggregateError("STD của " + stdIncomplete.stream().distinct().count() + " khoá còn thiếu số hoặc không có gì để chia — các cột theo STD tương ứng"
+                    + " (m3 / tấn / tkm trắc địa, HS.Tdia) để TRỐNG, không phải 0; khai đủ STD xong hệ thống tự tính lại:", stdIncomplete.stream().distinct().toList()));
         }
         if (onlyApproved && !fuelWarnings.isEmpty()) {
             notices.add(summarizeFuelWarnings(fuelWarnings));
@@ -801,7 +809,8 @@ public class ProductionCalculationService {
 
     private SurveyCoefficient buildApTdia(Scope scope, GroupKey key,
                                           List<TripBaseResult> rows,
-                                          List<String> warnings) {
+                                          List<String> warnings,
+                                          List<String> incomplete) {
         BigDecimal totalM3 = sum(rows, TripBaseResult::getTotalM3);
         BigDecimal totalTon = sum(rows, TripBaseResult::getTotalTon);
         BigDecimal totalTkm = sum(rows, TripBaseResult::getTotalTkm);
@@ -837,21 +846,35 @@ public class ProductionCalculationService {
         SurveyStandard s = std.get();
         boolean coalBlock = isCoalProduct(key.product());
         c.setSurveyM3(coalBlock ? s.getCoalM3() : s.getEarthM3());
-        c.setSurveyTon(coalBlock ? s.getCoalTon() : s.getEarthTon());
+        // STD để trống ô tấn nhưng có m3 + thể trọng → tấn = m3 × thể trọng (nhân số nguyên bản)
+        c.setSurveyTon(effectiveStdTon(coalBlock ? s.getCoalTon() : s.getEarthTon(), c.getSurveyM3(),
+                coalBlock ? s.getCoalBulkDensity() : s.getEarthBulkDensity()));
         // 2026-12-26 (chủ dự án: "đang ko tính được TĐ Tổng tkm"): STD khai tấn + cung độ nhưng để trống ô tkm → tkm = STD tấn × cung độ STD
         c.setSurveyTkm(effectiveStdTkm(coalBlock ? s.getCoalTkm() : s.getEarthTkm(), c.getSurveyTon(),
                 coalBlock ? s.getCoalHaulDistance() : s.getEarthHaulDistance()));
 
         c.setHsM3(ratio(c.getSurveyM3(), totalM3));
+        String label = key.key() + " / " + key.product();
+        if (c.getSurveyM3() == null) incomplete.add(label + " (STD thiếu m3)");
+        else if (c.getHsM3() == null) incomplete.add(label + " (STD có m3 nhưng khoá không có m3 chuyến để chia)");
+        if (c.getSurveyTon() == null) incomplete.add(label + " (STD thiếu tấn)");
+        if (c.getSurveyTkm() == null) incomplete.add(label + " (STD thiếu tkm và cung độ)");
         // HS tấn / tkm tính ở rào chắn 2 (STD ÷ Σ TĐ.tanL1 / Σ TĐ.tkmL1), không phải STD ÷ Σ tấn / tkm thống kê.
         return c;
     }
 
-    /** STD tkm: ô tkm có giá trị thì dùng; trống mà có STD tấn và cung độ thì tấn × cung độ (làm tròn nguyên như STD khai); thiếu thì null. */
+    /** STD tkm: ô tkm có giá trị thì dùng; trống mà có STD tấn và cung độ thì tấn × cung độ (nhân số nguyên bản, không làm tròn); thiếu thì null. */
+    /** STD tấn: ô tấn có giá trị thì dùng; trống mà có STD m3 và thể trọng thì m3 × thể trọng (nhân số nguyên bản); thiếu thì null. */
+    static BigDecimal effectiveStdTon(BigDecimal ton, BigDecimal m3, BigDecimal bulkDensity) {
+        if (ton != null) return ton;
+        if (m3 == null || bulkDensity == null) return null;
+        return m3.multiply(bulkDensity);
+    }
+
     static BigDecimal effectiveStdTkm(BigDecimal tkm, BigDecimal ton, BigDecimal haulDistance) {
         if (tkm != null) return tkm;
         if (ton == null || haulDistance == null) return null;
-        return ton.multiply(haulDistance).setScale(0, RoundingMode.HALF_UP);
+        return ton.multiply(haulDistance); // nhân số nguyên bản, không làm tròn (chủ dự án 2026-12-26: "hiển thị số làm tròn thôi")
     }
 
     // ── lượt 2 ──────────────────────────────────────────────────────────────
@@ -1053,15 +1076,16 @@ public class ProductionCalculationService {
     }
 
     /**
-     * Hệ số = tử ÷ mẫu, mẫu bằng 0 (hoặc tử trống) thì bằng 0.
+     * Hệ số = tử ÷ mẫu. Tử trống hoặc mẫu bằng 0 (mà tử khác 0) → null (TRỐNG); tử bằng 0 → 0.
      *
      * <p>Trả 0 chứ không ném lỗi chia-cho-0: docx nói rõ tổng bằng 0 thì hệ
      * số bằng 0. Nhưng chỗ gọi có trách nhiệm cảnh báo khi thiếu STD.
      */
-    private static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
-        if (numerator == null || denominator == null || denominator.signum() == 0) {
-            return BigDecimal.ZERO;
-        }
+    static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
+        // Thiếu số (STD trống) hoặc không có gì để chia (mẫu số 0) → null = TRỐNG, KHÔNG phải 0: 0 làm cả khoá hiện 0 như đã tính xong (2026-12-26).
+        // STD bằng đúng 0 thì hệ số 0 (docx: tổng bằng 0 thì hệ số bằng 0).
+        if (numerator == null) return null;
+        if (denominator == null || denominator.signum() == 0) return numerator.signum() == 0 ? BigDecimal.ZERO : null;
         return numerator.divide(denominator, HS_SCALE, RoundingMode.HALF_UP);
     }
 

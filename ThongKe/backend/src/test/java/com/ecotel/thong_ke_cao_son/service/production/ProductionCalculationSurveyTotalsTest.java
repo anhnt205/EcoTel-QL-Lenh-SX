@@ -286,9 +286,26 @@ class ProductionCalculationSurveyTotalsTest {
     /** Khoá PASutLun2026_10._-195_P27._D.uot_CS: STD có tấn 171816 + cung độ 8,094 nhưng trống tkm → tkm = tấn × cung độ (không còn 0). */
     @Test
     void emptyStdTkmFallsBackToTonTimesHaulDistance() {
-        assertThat(ProductionCalculationService.effectiveStdTkm(null, new BigDecimal("171816"), new BigDecimal("8.094"))).isEqualByComparingTo("1390679");
+        assertThat(ProductionCalculationService.effectiveStdTkm(null, new BigDecimal("171816"), new BigDecimal("8.094"))).isEqualByComparingTo("1390678.704");
         assertThat(ProductionCalculationService.effectiveStdTkm(new BigDecimal("649089"), new BigDecimal("73593"), new BigDecimal("8.82"))).isEqualByComparingTo("649089");
         assertThat(ProductionCalculationService.effectiveStdTkm(null, null, new BigDecimal("8.1"))).isNull();
         assertThat(ProductionCalculationService.effectiveStdTkm(null, new BigDecimal("100"), null)).isNull();
+    }
+
+    /** Thiếu số hoặc không có gì để chia thì TRỐNG (null), không phải 0 — 0 làm cả khoá hiện 0 như đã tính xong (khoá D.uot_CS: HS.Tdia.Tkm = 0). */
+    @Test
+    void ratioIsBlankNotZeroWhenInputMissingOrNothingToDivide() {
+        assertThat(ProductionCalculationService.ratio(null, new BigDecimal("10"))).isNull();
+        assertThat(ProductionCalculationService.ratio(new BigDecimal("86"), BigDecimal.ZERO)).isNull();
+        assertThat(ProductionCalculationService.ratio(new BigDecimal("86"), null)).isNull();
+        assertThat(ProductionCalculationService.ratio(BigDecimal.ZERO, BigDecimal.ZERO)).isEqualByComparingTo("0");
+        assertThat(ProductionCalculationService.ratio(new BigDecimal("110"), new BigDecimal("100"))).isEqualByComparingTo("1.1");
+    }
+
+    @Test
+    void emptyStdTonFallsBackToM3TimesBulkDensity() {
+        assertThat(ProductionCalculationService.effectiveStdTon(null, new BigDecimal("65057"), new BigDecimal("2.641"))).isEqualByComparingTo("171815.537");
+        assertThat(ProductionCalculationService.effectiveStdTon(new BigDecimal("171816"), new BigDecimal("65057"), new BigDecimal("2.641"))).isEqualByComparingTo("171816");
+        assertThat(ProductionCalculationService.effectiveStdTon(null, null, new BigDecimal("2.6"))).isNull();
     }
 }
