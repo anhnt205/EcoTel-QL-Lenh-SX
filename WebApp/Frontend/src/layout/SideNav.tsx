@@ -36,7 +36,6 @@ import {
   ClipboardList,
   ClipboardPaste,
   GitCompareArrows,
-  KeyRound,
   MonitorCog,
   Pickaxe,
   Truck,
@@ -55,7 +54,6 @@ import {
   TK_NAV_AFTER_CATALOG,
   TK_NAV_BEFORE_CATALOG,
   tkPageRoute,
-  TK_TOKEN_ITEM,
   TkMenuItem,
 } from "./thongkeMenu";
 import { setSidebarCollapsed, sidebarWidth, useSidebarCollapsed } from "./sidebarState";
@@ -168,8 +166,6 @@ const SideNav = ({ user, displayName, avatarSrc, notificationCount = 0, onBell, 
   if (SHOW_THONGKE_LINK)
     entries.push({ key: "thongke-ext", text: "Thống kê sản lượng", icon: <ChartColumn size={ICON} />, path: THONGKE_URL, external: () => openThongKe(user) });
   entries.push({ key: "thietbi-ext", text: "Quản lý thiết bị", icon: <Wrench size={ICON} />, path: THIETBI_URL, external: () => openThietBi(user) });
-  if (user?.role === RoleEnum.ADMIN)
-    entries.push({ key: tkPageRoute(TK_TOKEN_ITEM.to), text: TK_TOKEN_ITEM.text, icon: <KeyRound size={ICON} />, path: tkPageRoute(TK_TOKEN_ITEM.to) });
   if (user?.role === RoleEnum.ADMIN)
     entries.push({ key: "/system", text: "Hệ thống", icon: <MonitorCog size={ICON} />, path: "/system" });
 

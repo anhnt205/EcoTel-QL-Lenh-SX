@@ -16,7 +16,6 @@ import {
   TK_NAV_BEFORE_CATALOG,
   TK_TOP_ITEMS,
   tkPageRoute,
-  TK_TOKEN_ITEM,
 } from "./thongkeMenu";
 import { allowAction, allowModule, canUseWeb, hasPermission, permissionMode, setAction, showModule } from "../permissions/access";
 import { parseHiddenModules } from "../config/features";
@@ -280,13 +279,5 @@ describe("Thống kê sản lượng: trang 2 tab", () => {
   test("tab theo quyền riêng từng module", () => {
     const onlyTrips = custom("manager", { "tk-trip-report": { r: true } });
     expect(TK_OUTPUT_TABS.filter((t) => canSeeTkModule(onlyTrips, t.module)).map((t) => t.key)).toEqual(["bao-chuyen"]);
-  });
-});
-
-describe("trang Token kết nối của Thống kê", () => {
-  test("đứng riêng, không nằm trong Danh mục và không trùng mục Thống kê khác", () => {
-    const catalog = buildMergedCatalog(legacy("admin")).flatMap((g) => g.items.map((i) => i.path));
-    expect(catalog).not.toContain(tkPageRoute(TK_TOKEN_ITEM.to));
-    expect([...TK_TOP_ITEMS, ...TK_CATALOG_GROUPS.flatMap((g) => g.items)].map((i) => i.to)).not.toContain(TK_TOKEN_ITEM.to);
   });
 });

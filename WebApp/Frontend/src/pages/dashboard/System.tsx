@@ -38,6 +38,7 @@ import { LEGACY_BACKEND, NO_BRANDING, NO_DATALOCK, NO_TAISAN_SYNC, NO_TK_PRODUCT
 import TaiSanSyncSettings from "./TaiSanSyncSettings";
 import ThongKeKetNoiSettings from "./ThongKeKetNoiSettings";
 import LinkIcon from "@mui/icons-material/Link";
+import VpnKeyIcon from "@mui/icons-material/VpnKey";
 
 type CpuPoint = {
   time: string;
@@ -373,7 +374,7 @@ function SystemMonitor() {
   );
 }
 
-// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Khóa dữ liệu / Phân quyền / Cấu hình khoá sổ / Đồng bộ Tài sản / Kết nối Thống kê.
+// Trang Hệ thống (chỉ admin): các tab Giám sát hệ thống / Cấu hình giao diện / Khóa dữ liệu / Phân quyền / Cấu hình khoá sổ / Token kết nối / Kết nối Thống kê / Đồng bộ Tài sản.
 // Tab không được chọn không được dựng nên chỉ tab giám sát mới tải số liệu CPU mỗi 5 giây.
 export default function SystemDashboard() {
   // Tab chọn theo khoá (không theo số thứ tự) vì số tab đổi theo cờ build (backend cũ / mới).
@@ -403,6 +404,9 @@ export default function SystemDashboard() {
           {!LEGACY_BACKEND && (
             <Tab value="closing" icon={<LockClockIcon fontSize="small" />} iconPosition="start" label="Cấu hình khoá sổ" sx={tabSx} />
           )}
+          {!LEGACY_BACKEND && (
+            <Tab value="token" icon={<VpnKeyIcon fontSize="small" />} iconPosition="start" label="Token kết nối" sx={tabSx} />
+          )}
           {!NO_TK_PRODUCTIVITY && (
             <Tab value="thongke" icon={<LinkIcon fontSize="small" />} iconPosition="start" label="Kết nối Thống kê" sx={tabSx} />
           )}
@@ -416,7 +420,12 @@ export default function SystemDashboard() {
       {tab === "datalock" && !NO_DATALOCK && <DataLockSettings />}
       {tab === "access" && !LEGACY_BACKEND && <AccessControlSettings />}
       {tab === "taisan" && !NO_TAISAN_SYNC && <TaiSanSyncSettings />}
-      {tab === "thongke" && !NO_TK_PRODUCTIVITY && <ThongKeKetNoiSettings />}
+      {tab === "thongke" && !NO_TK_PRODUCTIVITY && (
+        <ThongKeKetNoiSettings onMoTokenKetNoi={LEGACY_BACKEND ? undefined : () => setTab("token")} />
+      )}
+      {/* 2026-12-26 (chủ dự án: "Đưa phần này vào trong cài đặt hệ thống"): Token kết nối — trang của Thống kê (nơi sinh và giữ
+          token) nhúng vào đây, không còn mục riêng ở thanh menu */}
+      {tab === "token" && !LEGACY_BACKEND && <ThongKeFrame path="/he-thong/token-ket-noi" />}
       {/* 2026-11-30 (chủ dự án: "để ở phần cấu hình trong danh mục hệ thống"): Khoá sổ hằng tháng — trang của Thống kê
           (nơi giữ dữ liệu chuyến và chặn sửa) nhúng vào đây */}
       {tab === "closing" && !LEGACY_BACKEND && <ThongKeFrame path="/danh-muc/khoa-so" />}

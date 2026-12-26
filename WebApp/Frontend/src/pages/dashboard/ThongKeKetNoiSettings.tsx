@@ -2,8 +2,6 @@ import { useState } from "react";
 import { Box, Button, Chip, Paper, TextField, Typography } from "@mui/material";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useNavigate } from "react-router-dom";
-import { TK_TOKEN_ITEM, tkPageRoute } from "../../layout/thongkeMenu";
 import { ThongKeKetNoiService } from "../../services/thongKeKetNoiService";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../../components/Alert";
 import { canLuuTruocKhiThu } from "./thongKeKetNoiForm";
@@ -13,13 +11,12 @@ const NGUON: Record<string, string> = { giaoDien: "nhập ở đây", env: "từ
 const errorMessage = (e: any) => e?.response?.data?.message || e?.message || "Đã xảy ra lỗi";
 
 /**
- * Hệ thống > Kết nối Thống kê (chỉ admin): dán địa chỉ + token liên thông (chỉ đọc) do Thống kê cấp. Token sinh ở phần mềm Thống kê, trang
- * "Token kết nối" (2026-12-26, chủ dự án: "Phải sinh ở phần mềm thống kê chứ") — ở đây không sinh token.
+ * Hệ thống > Kết nối Thống kê (chỉ admin): dán địa chỉ + token liên thông (chỉ đọc) do Thống kê cấp. Token sinh bởi phần mềm Thống kê (trang
+ * của Thống kê nhúng ở tab Hệ thống > "Token kết nối", 2026-12-26, chủ dự án: "Phải sinh ở phần mềm thống kê chứ") — tab này không sinh token.
  * Dùng cho Tổng quan: nút "Lấy từ Thống kê" / "So sánh" ở Năng suất PXVT và sản lượng từng xe ở Digital Twin. Token mã hoá khi lưu, không hiển thị lại.
  */
-export default function ThongKeKetNoiSettings() {
+export default function ThongKeKetNoiSettings({ onMoTokenKetNoi }: { onMoTokenKetNoi?: () => void }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const kn = useQuery({ queryKey: ["thongKeKetNoi"], queryFn: ThongKeKetNoiService.lay });
   const [baseUrl, setBaseUrl] = useState<string | null>(null);
   const [token, setToken] = useState("");
@@ -82,14 +79,14 @@ export default function ThongKeKetNoiSettings() {
         </Box>
         <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
           {d?.theoNguoiXem
-            ? "Token sinh ở phần mềm Thống kê, trang «Token kết nối»; chép rồi dán vào ô Token."
+            ? "Token sinh ở tab «Token kết nối»; chép rồi dán vào ô Token."
             : "Dán địa chỉ API và token (dạng tkx_…) do phần mềm Thống kê cấp vào hai ô bên dưới."}{" "}
           Token chỉ được đọc 2 API số liệu, được mã hoá khi lưu và không hiển thị lại.
           {d?.theoNguoiXem && !d.coToken ? " Máy chủ này chạy cùng Thống kê nên chưa dán token vẫn dùng được (Thống kê kiểm quyền theo từng người xem)." : ""}
         </Typography>
-        {d?.theoNguoiXem && (
-          <Button size="small" sx={{ mb: 1.5 }} onClick={() => navigate(tkPageRoute(TK_TOKEN_ITEM.to))}>
-            Mở trang Token kết nối của Thống kê
+        {d?.theoNguoiXem && onMoTokenKetNoi && (
+          <Button size="small" sx={{ mb: 1.5 }} onClick={onMoTokenKetNoi}>
+            Mở tab Token kết nối
           </Button>
         )}
         <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "flex-start" }}>
