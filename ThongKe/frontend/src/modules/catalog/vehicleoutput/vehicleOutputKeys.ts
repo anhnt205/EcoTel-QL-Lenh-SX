@@ -89,7 +89,7 @@ export interface VehicleOutputVariant {
   title: string;
   /** Phần thứ hai của tiêu đề nhóm cột: "Chủng loại xe + <secondLabel>". */
   secondLabel: string;
-  /** "classification" = DAT / Than (+ khu vực CS/KC); "rank" = Hạng xe (danh mục Hạng xe/máy), khoá `<mã chủng loại xe>.<mã hạng xe>` */
+  /** "classification" = DAT / Than (+ khu vực CS/KC); "rank" = Hạng xe (danh mục Nhóm hạng xe/máy A, B, C), khoá `<mã chủng loại xe>.<mã hạng xe>` */
   secondKind: "classification" | "rank";
   draftKey: string;
   viewKey: string;

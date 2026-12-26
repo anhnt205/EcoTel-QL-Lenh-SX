@@ -173,11 +173,11 @@ export function VehicleOutputAddModal({
     enabled: open,
   });
 
-  // Danh mục Hạng xe/máy (A, B, C, C1…): giá trị của cột thứ hai ở bản 966
+  // Danh mục Nhóm hạng xe/máy (A, B, C — 2026-12-27 chủ dự án: "phải chọn vào danh mục Nhóm hạng xe"): giá trị của cột thứ hai ở bản 966
   const { data: ranks = [] } = useQuery({
-    queryKey: ["vehicle-ranks-options"],
+    queryKey: ["vehicle-rank-groups-options"],
     queryFn: async () => {
-      const res = await api.get("/vehicle-ranks", { params: { size: 500 } });
+      const res = await api.get("/vehicle-rank-groups", { params: { size: 500 } });
       return (res.data?.data?.content ?? res.data?.data ?? []) as { id: number; code: string }[];
     },
     enabled: open && isRank,
@@ -466,7 +466,7 @@ export function VehicleOutputAddModal({
   const quickColKey = (raw: string): string | null => {
     const toks = raw.trim().split(/[.\s_/,]+/).filter(Boolean);
     if (isRank) {
-      // bản 966: "<chủng loại xe> <hạng xe>", hạng xe phải có trong danh mục Hạng xe/máy
+      // bản 966: "<chủng loại xe> <hạng xe>", hạng xe phải có trong danh mục Nhóm hạng xe/máy
       const rk = toks.length > 1 ? rankCodes.find((c) => normText(c) === normText(toks[toks.length - 1])) : undefined;
       if (!rk) return null;
       toks.pop();
