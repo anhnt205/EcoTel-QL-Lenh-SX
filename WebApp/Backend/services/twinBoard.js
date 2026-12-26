@@ -39,13 +39,15 @@ function fuelUsedOf(s) {
  * @param {Array} input.devices       thiết bị (lean): { _id, code, name, vehicleNumber, status, department:{code,name}, model, group }
  * @param {Array} input.orders        lệnh trong ngày (lean): { _id, status, device:[id], excavator:[{device,status}] }
  * @param {Array} input.reports       báo chuyến (lean): { orderId, device, excavator, quantity, totalCubicMeter, totalTon }
+ * @param {Map|object} input.locations  id điểm -> tên (Location.name) để đổi fromLocation / toLocation của báo chuyến thành tên
  * @param {Array} input.shiftReports  báo cáo ca (lean): { orderId, vehicleSummaries:[{vehicle, fuelRemain, fuelReceived, fuelRemainEnd}] }
  */
-function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] } = {}) {
+function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [], locations = {} } = {}) {
   const orderIds = new Set(orders.map((o) => String(o._id)));
+  const locName = (id) => (locations instanceof Map ? locations.get(id) : locations[id]) || "";
   const info = new Map(); // id thiết bị -> số liệu ngày
   const ensure = (id) => {
-    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null, excavatorId: null, excavatorRank: 0, work: null });
+    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null, excavatorId: null, excavatorRank: 0, work: null, from: new Set(), to: new Set() });
     return info.get(id);
   };
   const raise = (id, status) => {
@@ -92,6 +94,15 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
     };
     add(idOf(r.device));
     add(idOf(r.excavator));
+    // Máy xúc xúc ở đâu (điểm xúc / tầng = fromLocation) và đổ về bãi nào (toLocation) theo chính các báo chuyến của nó
+    const exId = idOf(r.excavator);
+    if (exId) {
+      const it = ensure(exId);
+      const f = locName(idOf(r.fromLocation));
+      const t = locName(idOf(r.toLocation));
+      if (f) it.from.add(f);
+      if (t) it.to.add(t);
+    }
   });
 
   shiftReports.forEach((sr) => {
@@ -127,7 +138,11 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
         excavatorId: d.group === "truck" && it ? it.excavatorId : null,
         // chỉ máy xúc mới có "vật liệu / bãi" theo lệnh trong ngày (null = máy chưa có lệnh)
         // status = trạng thái của lệnh được chọn (để giao diện không ghi "Đang xúc" cho lệnh đã hoàn thành / chưa chạy)
-        work: d.group === "excavator" && it && it.work ? { status: it.work.status, materials: it.work.materials, locations: it.work.locations } : null,
+        // fromLocations = điểm xúc / tầng (từ báo chuyến); locations = bãi: lệnh ghi bãi nào thì lấy bãi đó, lệnh không ghi thì lấy nơi đổ trong báo chuyến
+        work:
+          d.group === "excavator" && it && it.work
+            ? { status: it.work.status, materials: it.work.materials, locations: it.work.locations.length ? it.work.locations : [...it.to], fromLocations: [...it.from] }
+            : null,
       };
     })
     .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));

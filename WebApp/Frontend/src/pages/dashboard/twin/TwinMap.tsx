@@ -16,7 +16,7 @@ import { clampView, clientToImage, FULL, fullView, IMG_ASPECT, maxW, spriteBoost
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
-import { deviceTitle, TwinDevice, workLines } from './twinTypes';
+import { deviceOutputShort, deviceTitle, TwinDevice, workLines } from './twinTypes';
 import { useSimSnapshot, type TwinState } from './useTwin';
 
 /** Màu theo trạng thái thiết bị (danh sách, vạch trạng thái của thiết bị ở kho). */
@@ -57,6 +57,19 @@ function Plate({ text, y, stroke = '#111827' }: { text: string; y: number; strok
         <g transform={`translate(0 ${y})`} pointerEvents="none">
             <rect x={-w / 2} y={-10} width={w} height={10.5} rx={2} fill="rgba(255,255,255,.96)" stroke={stroke} strokeWidth={stroke === '#111827' ? 0.9 : 1.6} />
             <text y={-2.2} fill="#111827" fontSize={7.7} fontWeight="800" textAnchor="middle" fontFamily={MONO}>
+                {text}
+            </text>
+        </g>
+    );
+}
+
+/** Dòng thông tin dưới xe tải: "→ MX03 · 12 chuyến · 340 m³" (đang phục vụ máy xúc nào + sản lượng); xe chạy riêng thì chỉ sản lượng. */
+function TruckTag({ text, color }: { text: string; color: string }) {
+    const w = text.length * 4.5 + 10;
+    return (
+        <g transform={`translate(0 ${ART_BOTTOM + 7})`} pointerEvents="none">
+            <rect x={-w / 2} y={0} width={w} height={10} rx={5} fill="rgba(6,24,40,.88)" stroke={color} strokeWidth={0.9} />
+            <text y={7.3} fill="#e0f2fe" fontSize={6.9} fontWeight="700" textAnchor="middle" fontFamily={MONO}>
                 {text}
             </text>
         </g>
@@ -138,17 +151,40 @@ function Selection({ d }: { d: TwinDevice }) {
 }
 
 /** Thẻ thông tin trên đầu máy xúc đang hoạt động: đang xúc xe nào, xe nào chờ nhận tải. */
-function ExCard({ d, q, titleOf }: { d: TwinDevice; q?: { loading: string | null; waiting: string[] }; titleOf: (id: string) => string }) {
+function ExCard({
+    d,
+    q,
+    titleOf,
+    served,
+    out,
+    detail,
+}: {
+    d: TwinDevice;
+    q?: { loading: string | null; waiting: string[] };
+    titleOf: (id: string) => string;
+    /** các xe tải được máy này phục vụ trong ngày (theo lệnh) */
+    served: TwinDevice[];
+    /** sản lượng hiện tại của máy (báo chuyến Điều phối) */
+    out: string;
+    /** phóng to: hiện thêm hàng chờ + danh sách xe phục vụ (thu nhỏ chỉ hiện các dòng chính cho đỡ rối) */
+    detail: boolean;
+}) {
     const lines: { t: string; c: string; b?: boolean }[] = [];
     const state = q ? (q.loading ? 'Đang xúc' : 'Chờ xe') : 'Hoạt động';
     lines.push({ t: `${deviceTitle(d)} · ${state}`, c: q && q.loading ? ACT.load : '#fde68a', b: true });
-    // Theo lệnh trong ngày: "Đang xúc - <vật liệu>" + "Bãi: <bãi>" (trước đây hiện "Chưa gán xe theo lệnh" cho gần như mọi máy xúc)
+    // Theo lệnh trong ngày: "Đang xúc - <vật liệu>", tầng (điểm xúc), "Bãi: <bãi>", xe đang xúc, sản lượng hiện tại
     const wl = workLines(d.work);
     lines.push({ t: wl.xuc, c: d.work ? '#bbf7d0' : '#cbd5e1' });
+    if (wl.tang) lines.push({ t: wl.tang, c: '#e2e8f0' });
     if (wl.bai) lines.push({ t: wl.bai, c: '#e2e8f0' });
-    if (q && q.loading) lines.push({ t: `Xúc: ${titleOf(q.loading)}`, c: '#e2e8f0' });
+    if (q && q.loading) lines.push({ t: `Xúc cho: ${titleOf(q.loading)}`, c: '#e2e8f0' });
     else if (q) lines.push({ t: 'Chưa có xe vào xúc', c: '#cbd5e1' });
-    if (q && q.waiting.length) lines.push({ t: `Chờ: ${q.waiting.slice(0, 2).map(titleOf).join(', ')}${q.waiting.length > 2 ? ` +${q.waiting.length - 2}` : ''}`, c: '#e2e8f0' });
+    lines.push({ t: `Sản lượng: ${out}`, c: '#fde68a' });
+    if (detail) {
+        if (q && q.waiting.length) lines.push({ t: `Chờ: ${q.waiting.slice(0, 3).map(titleOf).join(', ')}${q.waiting.length > 3 ? ` +${q.waiting.length - 3}` : ''}`, c: '#e2e8f0' });
+        if (served.length) lines.push({ t: `Phục vụ ${served.length} xe: ${served.slice(0, 4).map(deviceTitle).join(', ')}${served.length > 4 ? ` +${served.length - 4}` : ''}`, c: '#cbd5e1' });
+    }
+    lines.forEach((l) => void (l.t = l.t.length > 48 ? `${l.t.slice(0, 47)}…` : l.t)); // dòng quá dài (nhiều xe / nhiều bãi): cắt cho thẻ không loe ra
     const w = Math.max(104, Math.max(...lines.map((l) => l.t.length)) * 5.6 + 22);
     const h = 7 + lines.length * 12;
     return (
@@ -288,7 +324,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     };
     const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v, fa) / 2, f, fa));
 
-    const { all, plan, selected, select } = twin;
+    const { all, plan, selected, select, tk, trucksByExcavator } = twin;
     const items = plan.items;
     const snap = useSimSnapshot(plan);
     // Hình xe, biển số và thẻ vẽ theo px "hình vẽ"; màn nhỏ thì thu nhỏ tới 72% cho đỡ chồng chéo. k = px ảnh / px hình vẽ
@@ -516,6 +552,9 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                                     plate={{ text: deviceTitle(d), stroke: color }}
                                 />
                                 {chip && <Chip text="Đang vận chuyển" y={-25} color={ACT.haul} />}
+                                {(zoom >= 1.6 || d.id === selId) && (
+                                    <TruckTag text={`${it.kind === 'cycle' && d.excavatorId ? `→ ${titleOf(d.excavatorId)} · ` : ''}${deviceOutputShort(tk, d)}`} color={color} />
+                                )}
                                 {d.id === selId && <Selection d={d} />}
                             </g>
                         </g>
@@ -528,7 +567,11 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     if (d.group !== 'excavator' && d.group !== 'drill') return null;
                     return (
                         <g key={`tag-${d.id}`} transform={`translate(${it.at.x} ${it.at.y}) scale(${k})`} onClick={() => select(d.id)}>
-                            {d.group === 'excavator' ? <ExCard d={d} q={snap.byExcavator[d.id]} titleOf={titleOf} /> : <DrillTag d={d} />}
+                            {d.group === 'excavator' ? (
+                                <ExCard d={d} q={snap.byExcavator[d.id]} titleOf={titleOf} served={trucksByExcavator[d.id] ?? []} out={deviceOutputShort(tk, d)} detail={zoom >= 1.4 || d.id === selId} />
+                            ) : (
+                                <DrillTag d={d} />
+                            )}
                         </g>
                     );
                 })}

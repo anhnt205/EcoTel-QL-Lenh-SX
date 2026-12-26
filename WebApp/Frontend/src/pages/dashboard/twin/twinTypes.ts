@@ -70,7 +70,10 @@ export interface TwinWork {
     /** trạng thái lệnh được chọn (in_progress | pending | warning | completed); backend cũ chưa trả → coi như đang xúc */
     status?: string;
     materials: string[];
+    /** bãi (lệnh ghi bãi nào; lệnh không ghi thì nơi đổ trong báo chuyến) */
     locations: string[];
+    /** điểm xúc / tầng máy xúc đang làm (fromLocation của báo chuyến); backend cũ chưa trả → undefined */
+    fromLocations?: string[];
 }
 
 const gon = (list: string[], max = 2) => (list.length > max ? `${list.slice(0, max).join(', ')} +${list.length - max}` : list.join(', '));
@@ -79,8 +82,30 @@ const gon = (list: string[], max = 2) => (list.length > max ? `${list.slice(0, m
 export const workVerb = (work: TwinWork | null | undefined): string => (work?.status === 'completed' ? 'Đã xúc xong' : work?.status === 'pending' ? 'Chờ xúc' : 'Đang xúc');
 
 /** Chữ hiện trên thẻ máy xúc: "Đang xúc - <vật liệu>" và "Bãi: <bãi>" (bỏ dòng bãi nếu lệnh không ghi). Máy chưa có lệnh → "Chưa có lệnh". */
-export function workLines(work: TwinWork | null | undefined): { xuc: string; bai: string | null } {
-    if (!work) return { xuc: 'Chưa có lệnh', bai: null };
+export function workLines(work: TwinWork | null | undefined): { xuc: string; tang: string | null; bai: string | null } {
+    if (!work) return { xuc: 'Chưa có lệnh', tang: null, bai: null };
     const vl = gon(work.materials);
-    return { xuc: `${workVerb(work)} - ${vl || 'chưa chọn vật liệu'}`, bai: work.locations.length ? `Bãi: ${gon(work.locations)}` : null };
+    const from = work.fromLocations ?? [];
+    return {
+        xuc: `${workVerb(work)} - ${vl || 'chưa chọn vật liệu'}`,
+        tang: from.length ? `Tầng: ${gon(from)}` : null,
+        bai: work.locations.length ? `Bãi: ${gon(work.locations)}` : null,
+    };
+}
+
+const vnNum = (v: number, digits = 1) => v.toLocaleString('vi-VN', { maximumFractionDigits: digits });
+
+/** Sản lượng gọn trên bản đồ: "12 chuyến · 340 m³" (không có m³ thì lấy tấn). Chưa có số nào → "Chưa có sản lượng". */
+export function outputShort(o: { trips?: number; m3?: number; ton?: number }): string {
+    const parts = [o.trips ? `${vnNum(o.trips, 0)} chuyến` : '', o.m3 ? `${vnNum(o.m3)} m³` : o.ton ? `${vnNum(o.ton)} tấn` : ''].filter(Boolean);
+    return parts.length ? parts.join(' · ') : 'Chưa có sản lượng';
+}
+
+/** Sản lượng của thiết bị để ghi trên bản đồ: xe tải lấy từ Thống kê khi có kết nối, còn lại theo báo chuyến của Điều phối. */
+export function deviceOutputShort(tk: TkVehicleData | undefined, d: TwinDevice): string {
+    if (d.group === 'truck' && tk) {
+        const o = tkOutputOf(tk, d);
+        return o ? outputShort(o) : outputShort({});
+    }
+    return outputShort({ trips: d.trips, m3: d.cubicMeter, ton: d.ton });
 }

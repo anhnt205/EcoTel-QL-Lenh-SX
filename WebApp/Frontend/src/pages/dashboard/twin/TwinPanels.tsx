@@ -231,6 +231,7 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                         <>
                             <Row label={d.work ? workVerb(d.work) : 'Đang xúc'}>
                                 {d.work ? (d.work.materials.length ? d.work.materials.join(', ') : 'Chưa chọn vật liệu') : 'Chưa có lệnh'}
+                                {d.work && (d.work.fromLocations?.length ?? 0) > 0 && <div style={{ fontWeight: 400, fontSize: 11.5, color: p.muted }}>Tầng: {d.work.fromLocations!.join(', ')}</div>}
                                 {d.work && d.work.locations.length > 0 && <div style={{ fontWeight: 400, fontSize: 11.5, color: p.muted }}>Bãi: {d.work.locations.join(', ')}</div>}
                             </Row>
                         </>
