@@ -279,6 +279,9 @@ public class ProductionResult {
     @Column(name = "bsnl_mud", precision = 19, scale = 6)
     private BigDecimal bsnlMud;
 
+    @Column(name = "bsnl_duot", precision = 19, scale = 6)
+    private BigDecimal bsnlDuot;
+
     /** ĐMNL theo mùa = hệ số mùa (tháng 6–9: 1,03; còn lại 1) × Nt. Cột "ĐMNL (công ty)" bằng đúng giá trị này. */
     @Column(name = "fuel_norm_seasonal", precision = 19, scale = 6)
     private BigDecimal fuelNormSeasonal;

@@ -173,6 +173,7 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   n("bsnlOther", "BSNL (khác)", 2),
   n("bsnlSpnt", "BSNL (SPNT)", 2),
   n("bsnlMud", "BSNL (bùn)", 2),
+  n("bsnlDuot", "BSNL (D.uot)", 2),
   e("bsnlSpntCn", "BSNL (SPNT/CN)"),
   // ĐMNL xe (QĐ 1828) = NL tiêu hao theo ĐM + toàn bộ các khoản BSNL (SPNT/CN, bùn, SPNT, khác, SC-BD, bổ túc, ngày mưa, Roda)
   n("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", 2, "BP"),
@@ -298,6 +299,7 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "bsnlOther",
   "bsnlSpnt",
   "bsnlMud",
+  "bsnlDuot",
   "fuelTotalBeforeAdjustment",
   "fuelCurrentNorm",
   "__chenhCaoNlxM3",

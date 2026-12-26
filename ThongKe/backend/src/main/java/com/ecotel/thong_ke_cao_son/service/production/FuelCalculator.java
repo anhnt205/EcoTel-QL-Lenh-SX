@@ -160,10 +160,15 @@ public class FuelCalculator {
         // thức, ô để trống. Chưa có quy tắc nên để 0 và không đoán.
         BigDecimal bo = BigDecimal.ZERO;
 
-        out.bsnlRoda(bh).bsnlRainyDay(bi).bsnlSupplementary(bj).bsnlMaintenance(bk)
-           .bsnlOther(bl).bsnlSpnt(bm).bsnlMud(bn).bsnlSpntCn(bo);
+        // BSNL D.uot (2026-12-27, chủ dự án: "BSNL_duot = ĐMNL_xe (QĐ 1828)-SoTke × 0,1", ĐMNL xe cộng cả BSNL D.uot): tỷ lệ của danh mục Hệ số BSNL
+        // (tab D.uot, chủng loại hàng D.uot) × ĐMNL xe TRƯỚC khi cộng chính khoản này (NL theo ĐM + các BSNL khác) — nếu nhân với tổng đã gồm D.uot thì vòng lặp.
+        BigDecimal withoutDuot = bg.add(bh).add(bi).add(bj).add(bk).add(bl).add(bm).add(bn).add(bo);
+        BigDecimal bd2 = bsnl(withoutDuot, factors.bsnl(FuelBsnlType.DUOT, ctx));
 
-        BigDecimal bp = bg.add(bh).add(bi).add(bj).add(bk).add(bl).add(bm).add(bn).add(bo);
+        out.bsnlRoda(bh).bsnlRainyDay(bi).bsnlSupplementary(bj).bsnlMaintenance(bk)
+           .bsnlOther(bl).bsnlSpnt(bm).bsnlMud(bn).bsnlDuot(bd2).bsnlSpntCn(bo);
+
+        BigDecimal bp = withoutDuot.add(bd2);
         out.totalBeforeAdjustment(scale(bp));
 
         // ── BQ: × HS điều chỉnh NLĐM ────────────────────────────────────────

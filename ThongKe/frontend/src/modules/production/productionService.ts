@@ -111,6 +111,7 @@ export interface ProductionReportRow {
   bsnlOther: number | null;
   bsnlSpnt: number | null;
   bsnlMud: number | null;
+  bsnlDuot: number | null;
   fuelNorm: number | null;
   fuelBaseConsumption: number | null;
   fuelTotalBeforeAdjustment: number | null;

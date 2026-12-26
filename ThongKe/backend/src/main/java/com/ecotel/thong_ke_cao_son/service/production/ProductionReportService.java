@@ -319,6 +319,7 @@ public class ProductionReportService {
                 .bsnlOther(r.getBsnlOther())
                 .bsnlSpnt(r.getBsnlSpnt())
                 .bsnlMud(r.getBsnlMud())
+                .bsnlDuot(r.getBsnlDuot())
                 .fuelNorm(r.getFuelNorm())
                 .fuelBaseConsumption(r.getFuelBaseConsumption())
                 .fuelTotalBeforeAdjustment(r.getFuelTotalBeforeAdjustment())

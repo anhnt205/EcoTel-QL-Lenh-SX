@@ -791,6 +791,7 @@ public class ProductionCalculationService {
         result.setBsnlOther(fuel.getBsnlOther());
         result.setBsnlSpnt(fuel.getBsnlSpnt());
         result.setBsnlMud(fuel.getBsnlMud());
+        result.setBsnlDuot(fuel.getBsnlDuot());
         result.setFuelNormSeasonal(fuel.getNormSeasonal());
         result.setFuelNormVehicleClass(fuel.getNormVehicleClass());
         result.setFuelNormCarRenovation(fuel.getNormCarRenovation());

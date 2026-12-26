@@ -2,7 +2,7 @@ package com.ecotel.thong_ke_cao_son.enums;
 
 import java.util.Arrays;
 
-/** Bảy loại BSNL có công thức (chủ dự án chốt 2026-11-16); {@link #label} là chữ hiện trên giao diện và trao đổi với frontend. */
+/** Tám loại BSNL có công thức (chủ dự án chốt 2026-11-16; D.uot thêm 2026-12-27); {@link #label} là chữ hiện trên giao diện và trao đổi với frontend. */
 public enum FuelBsnlType {
     RODA("Roda"),
     RAINY_DAY("Ngày mưa"),
@@ -10,7 +10,8 @@ public enum FuelBsnlType {
     MAINTENANCE("SC, BD"),
     OTHER("Khác"),
     SPNT("SPNT"),
-    MUD("Bùn");
+    MUD("Bùn"),
+    DUOT("D.uot");
 
     private final String label;
 
@@ -30,7 +31,7 @@ public enum FuelBsnlType {
     }
 
     public boolean usesVehicleType() {
-        return this == MAINTENANCE || this == SPNT || this == MUD;
+        return this == MAINTENANCE || this == SPNT || this == MUD || this == DUOT;
     }
 
     public boolean usesVehicleCode() {
@@ -38,7 +39,7 @@ public enum FuelBsnlType {
     }
 
     public boolean usesCargo() {
-        return this == SPNT || this == MUD;
+        return this == SPNT || this == MUD || this == DUOT;
     }
 
     /** Có nhiều dòng điều kiện cần xét theo thứ tự → có Thứ tự xét. */

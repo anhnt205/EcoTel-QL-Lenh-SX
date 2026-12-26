@@ -570,7 +570,7 @@ export const fuelCoalFactorConfig: CatalogConfig = {
  * Hệ số BSNL: MỖI LOẠI một cấu hình riêng với đúng các trường phù hợp (cùng bảng `fuel_norm_factors`, tách bằng
  * `bsnlType` cố định). Phải khớp FuelBsnlType.uses… phía backend — backend xoá trắng trường không thuộc loại.
  */
-export const BSNL_TYPES = ["Roda", "Ngày mưa", "Bổ túc", "SC, BD", "Khác", "SPNT", "Bùn"] as const;
+export const BSNL_TYPES = ["Roda", "Ngày mưa", "Bổ túc", "SC, BD", "Khác", "SPNT", "Bùn", "D.uot"] as const;
 export type BsnlTypeLabel = (typeof BSNL_TYPES)[number];
 
 const bsnlNote: Record<BsnlTypeLabel, string> = {
@@ -580,6 +580,7 @@ const bsnlNote: Record<BsnlTypeLabel, string> = {
   "SC, BD": "Tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo Chủng loại xe. Các dòng xét theo Thứ tự xét (số nhỏ trước), dòng thoả đầu tiên thắng; để trống Chủng loại xe = áp cho mọi xe. Không dòng nào thoả = 0.",
   Khác: "Tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo Số xe (vd 965*). Các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng. Không dòng nào thoả = 0.",
   SPNT: "Tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo Chủng loại xe và Chủng loại hàng. Các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng. Không dòng nào thoả = 0.",
+  "D.uot": "Chỉ tính cho chuyến có Chủng loại hàng D.uot (ĐẤT ƯỚT) — Tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo Chủng loại xe và Chủng loại hàng. Các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng. Không dòng nào thoả = 0.",
   Bùn: "Tỷ lệ (hệ số bùn) × Nhiên liệu tiêu hao theo ĐM, theo Chủng loại xe và Chủng loại hàng; có thể làm tròn. Các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng. Không dòng nào thoả = 0.",
 };
 
@@ -597,6 +598,8 @@ export function fuelBsnlFactorConfigFor(type: BsnlTypeLabel): CatalogConfig {
         ? [{ key: "vehicleCode", label: "Số xe", type: "text", multiSource: "vehicles", placeholder: "965*", width: "min-w-[220px]" }, BSNL_PRIORITY_FIELD]
         : type === "SPNT"
           ? [BSNL_VEHICLE_TYPE_FIELD, BSNL_CARGO_FIELD, BSNL_PRIORITY_FIELD]
+          : type === "D.uot"
+            ? [BSNL_VEHICLE_TYPE_FIELD, BSNL_CARGO_FIELD, BSNL_PRIORITY_FIELD]
           : type === "Bùn"
             ? [
                 BSNL_VEHICLE_TYPE_FIELD,

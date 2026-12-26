@@ -52,9 +52,11 @@ public class FuelResult {
     private final BigDecimal bsnlOther;
     private final BigDecimal bsnlSpnt;
     private final BigDecimal bsnlMud;
+    /** BSNL D.uot (2026-12-27) — khoản bù riêng của chủng loại hàng D.uot, cộng vào ĐMNL xe (QĐ 1828). */
+    private final BigDecimal bsnlDuot;
     private final BigDecimal bsnlSpntCn;
 
-    /** BP — ĐMNL xe (QĐ 1828) = tiêu hao theo ĐM + 8 khoản bù. */
+    /** BP — ĐMNL xe (QĐ 1828) = tiêu hao theo ĐM + các khoản bù (cả BSNL D.uot). */
     private final BigDecimal totalBeforeAdjustment;
     /** EC — HS điều chỉnh NLĐM. */
     private final BigDecimal adjustmentFactor;

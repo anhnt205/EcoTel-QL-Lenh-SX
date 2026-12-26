@@ -132,6 +132,7 @@ public class PivotBuilderService {
             new Measure("bsnlOther", "BSNL (khác)", "SUM(pr.bsnl_other)", 4),
             new Measure("bsnlSpnt", "BSNL (SPNT)", "SUM(pr.bsnl_spnt)", 4),
             new Measure("bsnlMud", "BSNL (bùn)", "SUM(pr.bsnl_mud)", 4),
+            new Measure("bsnlDuot", "BSNL (D.uot)", "SUM(pr.bsnl_duot)", 4),
             new Measure("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", "SUM(pr.fuel_total_before_adjustment)", 4),
             new Measure("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", "SUM(pr.fuel_current_norm)", 4),
             new Measure("productivityNorm", "ĐM năng suất xe (ch/ca)", "SUM(pr.productivity_norm)", 2),

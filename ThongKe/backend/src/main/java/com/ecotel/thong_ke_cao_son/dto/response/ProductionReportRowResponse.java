@@ -177,6 +177,7 @@ public class ProductionReportRowResponse {
     BigDecimal bsnlOther;
     BigDecimal bsnlSpnt;
     BigDecimal bsnlMud;
+    BigDecimal bsnlDuot;
 
     // ── Nhóm 7: nhiên liệu và năng suất ─────────────────────────────────────
     BigDecimal fuelNorm;
