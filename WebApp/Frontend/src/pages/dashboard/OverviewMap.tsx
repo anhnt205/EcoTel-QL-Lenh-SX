@@ -107,7 +107,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
     );
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: { xs: 'auto', lg: '100%' }, minHeight: 0 }}>
+        <Box sx={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 1, height: { xs: 'auto', lg: '100%' }, minHeight: 0 }}>
         <Box
             sx={{
                 position: 'relative',
@@ -175,7 +175,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 }}
             >
                 {isTwin ? (
-                    <TwinMap twin={twin} card={infoCard} />
+                    <TwinMap twin={twin} card={infoCard} bottomInset={!isNarrow && renderPanels ? SLIM_ROW_HEIGHT + 14 : 0} />
                 ) : (
                     <>
                         <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
@@ -234,7 +234,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
             )}
         </Box>
             {renderPanels && (
-                <Box sx={{ flex: 'none', minHeight: { lg: !isNarrow && isTwin ? SLIM_ROW_HEIGHT : PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined, !isNarrow && isTwin)}</Box>
+                <Box sx={!isNarrow && isTwin ? { position: 'absolute', left: 6, right: 6, bottom: 6, zIndex: 6 } : { flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined, !isNarrow && isTwin)}</Box>
             )}
         </Box>
     );
