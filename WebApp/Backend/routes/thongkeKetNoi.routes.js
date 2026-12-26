@@ -31,7 +31,7 @@ router.put("/", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
 
 router.post("/thu", verifyToken, restrictTo(ROLE.ADMIN), async (req, res) => {
   try {
-    res.status(200).json({ status: "success", data: await require("../services/thongkeKetNoi").thu() });
+    res.status(200).json({ status: "success", data: await require("../services/thongkeKetNoi").thu({ req }) });
   } catch (err) {
     res.status(err.status || 500).json({ status: "error", message: err.message || "Không kết nối được" });
   }

@@ -122,6 +122,11 @@ async function luu({ baseUrl, token, xoaToken }, userId) {
       e.status = 400;
       throw e;
     }
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) {
+      const e = new Error("Đây là địa chỉ, không phải token — dán địa chỉ vào ô «Địa chỉ API Thống kê», token (dạng tkx_…) vào ô Token");
+      e.status = 400;
+      throw e;
+    }
     moi.tokenEnc = maHoa(t);
   }
   moi.capNhatLuc = new Date().toISOString();
@@ -158,9 +163,17 @@ async function layTruyCap(req) {
 }
 
 /** Thử kết nối bằng đúng địa chỉ + token đã lưu: gọi báo cáo của tháng hiện tại, chỉ báo số dòng (không ghi gì). */
-async function thu({ http = axios } = {}) {
+async function thu({ http = axios, req } = {}) {
   const c = await layCauHinh();
   if (!c.baseUrl) throw loi(400, "Chưa có địa chỉ Thống kê");
+  // Chưa dán token nhưng máy chủ chạy cùng Thống kê (ký token theo người xem): thử bằng token của chính người bấm, như các màn dùng số Thống kê
+  if (!c.token && req) {
+    try {
+      c.token = (await layTruyCap(req)).token;
+    } catch (e) {
+      if (e.status !== 503) throw e; // 403 = người này không có quyền Thống kê: báo đúng lý do; 503 = không có cách ký → báo "chưa có token" bên dưới
+    }
+  }
   if (!c.token) throw loi(400, "Chưa có token — dán token do Thống kê sinh rồi lưu trước");
   const now = new Date();
   try {
