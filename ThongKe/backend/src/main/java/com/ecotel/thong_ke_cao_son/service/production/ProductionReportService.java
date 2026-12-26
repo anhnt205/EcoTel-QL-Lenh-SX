@@ -278,11 +278,10 @@ public class ProductionReportService {
                 // Cùng hàm dựng khoá ở TripBaseCalculator.buildKey — không suy diễn quy tắc thứ hai.
                 .mudMark(trip != null && trip.getCargoType() != null
                         ? emptyToNull(SeamGroupExcavatorKeys.mudMark(trip.getCargoType().getCode(), trip.getCargoType().getName())) : null)
-                // CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25, chủ dự án: "thêm cột CLH (4a) và CLH (5a) … sau cột Ký hiệu bùn")
-                .clhMau4a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau4a() != null
-                        ? emptyToNull(trip.getCargoType().getClhMau4a().getName()) : null)
-                .clhMau5a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau5a() != null
-                        ? emptyToNull(trip.getCargoType().getClhMau5a().getName()) : null)
+                // CLH 4a / 5a THỰC TẾ của chuyến (2026-12-27, chủ dự án: "sử dụng cột 5a, 4a"): lấy mẫu của chủng loại hàng, rồi
+                // đổi theo chuyến — xem clhActual.
+                .clhMau4a(clhActual(trip)[1])
+                .clhMau5a(clhActual(trip)[0])
                 .seamGroupExcavatorKey(r.getSeamGroupExcavatorKey())
                 .acceptanceProduct(r.getAcceptanceProduct())
                 .totalM3(r.getTotalM3())
@@ -415,6 +414,46 @@ public class ProductionReportService {
      */
     static String co(String code, String name) {
         return code != null && !code.isBlank() ? code.strip() : emptyToNull(name);
+    }
+
+    /**
+     * CLH thực tế {5a, 4a} của chuyến: mẫu của chủng loại hàng, trừ hai trường hợp (đối chiếu bảng chủ dự án gửi 2026-12-27,
+     * cột "CLH-Mẫu" so với cột thực tế):
+     * <ul>
+     *   <li>mẫu 5a = DatSX và nơi nhận tải / chủng loại hàng kết thúc ".PA" → PA / PA;</li>
+     *   <li>mẫu 5a = DatCN và nhóm vỉa / nơi nhận tải / chủng loại hàng / mã TTL chứa "PCMB" → PCMB / PCMB.</li>
+     * </ul>
+     * "Dat.dbtb" (4a) chưa có điều kiện chuyến nào xác định được — chờ chủ dự án.
+     */
+    static String[] clhActual(TransportReportTrip trip) {
+        CargoType ct = trip != null ? trip.getCargoType() : null;
+        String m5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getName()) : null;
+        String m4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getName()) : null;
+        if (ct == null || m5 == null) return new String[] {m5, m4};
+        String point = trip.getLoadingPoint() != null
+                ? (nz(trip.getLoadingPoint().getCode()) + " " + nz(trip.getLoadingPoint().getName())).trim() : "";
+        String cargo = (nz(ct.getCode()) + " " + nz(ct.getName())).trim();
+        String seam = nz(seamGroupOf(trip));
+        String ttl = ct.getTtlClh() != null ? nz(ct.getTtlClh().getCode()) : "";
+        if ("DatSX".equalsIgnoreCase(m5)
+                && (endsWithPa(trip.getLoadingPoint() != null ? trip.getLoadingPoint().getCode() : null)
+                || endsWithPa(trip.getLoadingPoint() != null ? trip.getLoadingPoint().getName() : null)
+                || endsWithPa(ct.getCode()))) {
+            return new String[] {"PA", "PA"};
+        }
+        if ("DatCN".equalsIgnoreCase(m5)
+                && (point + " " + cargo + " " + seam + " " + ttl).toLowerCase(java.util.Locale.ROOT).contains("pcmb")) {
+            return new String[] {"PCMB", "PCMB"};
+        }
+        return new String[] {m5, m4};
+    }
+
+    private static boolean endsWithPa(String s) {
+        return s != null && s.trim().toLowerCase(java.util.Locale.ROOT).matches(".*\\.\\s*pa");
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
     }
 
     private static String emptyToNull(String s) {
