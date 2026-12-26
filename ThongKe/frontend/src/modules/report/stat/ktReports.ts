@@ -68,20 +68,22 @@ export const KT_REPORTS: StatReport[] = [
     name: "Biểu 5A — Báo cáo sản lượng đất, số thống kê (Mẫu 5a)", route: "PXVT → P.KTTCTK", freq: "Tháng",
     content: "Theo máy xúc: số chuyến, m3, Tkm từng chủng loại xe và tổng PXVT; nhóm theo chủng loại hàng / sản phẩm",
     forms: [
-      { kind: "cross", label: "Mẫu 5a", spec: "5A" },
+      { kind: "cross", label: "Mẫu 5A — số thống kê", spec: "5A" },
+      { kind: "cross", label: "Mẫu 5A — số trắc địa", spec: "5A-TD" },
       { kind: "cross", label: "Theo từng chủng loại hàng", spec: "KT-5A-CT" },
     ],
-    source: `${SL}, chỉ Đất, theo PXVT (chọn ở đầu trang): A. Vận chuyển đất (SPNT từ vỉa, Đất CBSX, Đất CN, Đất PCMB), B. Vận chuyển đá xít × máy xúc; cột = loại xe theo hạng, xe Roda riêng (cùng mẫu 5a ở biểu 2.2).`,
+    source: `${SL}, chỉ Đất, theo PXVT (chọn ở đầu trang): A. Vận chuyển đất (ĐĐLT từ vỉa, Đất CBSX, Đất CN, Đất PA, Đất PCMB, Đất KPMB), B. Vận chuyển đá xít (Đá loại từ NK / SPNT) — nhóm theo cột 5a, dòng a, b, c theo đơn vị xúc, từng máy xúc; cột = loại xe theo hạng, xe Roda riêng (đúng Excel "MẪU 5A, 6A thêm xe roda").`,
   }),
   r3(7, "6A", {
     name: "Biểu 6A, 6B — Báo cáo sản lượng than (Mẫu 6a) và xe phục vụ (Mẫu 06B)", route: "PXVT → P.KTTCTK", freq: "Tháng",
     content: "6A: theo máy xúc, số chuyến, tấn, Tkm từng chủng loại xe. 6B: ca xe, km, giờ bơm / cẩu / Merlo của xe phục vụ PXVT6",
     forms: [
-      { kind: "cross", label: "Mẫu 6a", spec: "6A" },
+      { kind: "cross", label: "Mẫu 6A — số thống kê", spec: "6A" },
+      { kind: "cross", label: "Mẫu 6A — số trắc địa", spec: "6A-TD" },
       { kind: "cross", label: "6A — theo từng chủng loại hàng", spec: "KT-6A-CT" },
       TEMPLATE_06B,
     ],
-    source: `${SL}, chỉ Than, theo PXVT: I. Than nguyên khai sản xuất, II. Than công nghệ × máy xúc; cột = loại xe theo hạng, xe Roda riêng.`,
+    source: `${SL}, chỉ Than, theo PXVT: I. Than nguyên khai sản xuất, II. Chuyển tải công nghệ (than NK công nghệ, cám sạch, nguyên khai sơ tuyển, bã sàng, cục don, ĐĐLT bãi chứa, NK cục nhặt tay, cục xô, đất đá lẫn than xúc dọn, bùn 3b) — nhóm theo cột 5a; cột = loại xe theo hạng, xe Roda riêng.`,
     missing: "Mẫu 06B (ca xe, km phục vụ, km nước, giờ bơm, km cứu thương, km kéo, giờ cẩu, giờ Merlo của xe phục vụ PXVT6) chưa có nơi nhập trong Thống kê — chỉ có khung biểu.",
   }),
   r3(8, "7B", {

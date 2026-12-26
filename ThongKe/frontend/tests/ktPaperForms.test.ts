@@ -37,40 +37,7 @@ describe("phân loại chuyến theo nhóm cột đất của mẫu 04A / 04B", 
   });
 });
 
-describe("Mẫu 5a: A. Vận chuyển đất / B. đá xít › nhóm chỉ tiêu › máy xúc; cột xe theo hạng + Roda", () => {
-  const spec = KT_SPECS["5A"];
-  // keys: excavator, vehicleType, vehicleRank, loadLevel, product, loadingPoint, seamGroup, cargoType, cargoTtlCode — values: tripCount, totalM3, totalTkm
-  const raw = [
-    { keys: ["P9", "CAT777E", "C1", "Đủ tải", "Dat_SX", "V14", "", "Đất đá lẫn than vỉa", ""], values: [10, 300, 900] },
-    { keys: ["P9", "CAT777E", "C1", "RODA_2_3", "Dat_SX", "V14", "", "Bùn trộn", ""], values: [2, 40, 100] },
-    { keys: ["HT7", "CAT773E", "A", "Đủ tải", "Dat_TCN", "Sàng 3.CS", "", "XitLoai(Tu NK)", ""], values: [3, 60, 150] },
-  ];
-  const t = buildCross(spec, toLines(spec, raw).lines);
-
-  it("dùng đúng các trường", () => {
-    expect(crossDims(spec)).toEqual(["excavator", "vehicleType", "vehicleRank", "loadLevel", "product", "loadingPoint", "seamGroup", "cargoType", "cargoTtlCode"]);
-  });
-  it("cột: CAT773E_A, CAT777E_C, CAT777E_C - Roda, TỔNG", () => {
-    expect(headerRows(t.columns)[0].map((c) => c.text)).toEqual(["CAT773E_A", "CAT777E_C", "CAT777E_C - Roda", "TỔNG"]);
-    expect(t.rows[0]).toMatchObject({ kind: "total", label: "Tổng cộng", cells: [3, 60, 150, 10, 300, 900, 2, 40, 100, 15, 400, 1150] });
-  });
-  it("dòng: mục A / B, nhóm SPNT từ vỉa, Đất CBSX (trong đó bùn trộn, bùn chặn), Xít loại từ NK", () => {
-    const s = shape(t.rows).filter((x) => !x.startsWith("row|"));
-    expect(s).toEqual([
-      "total||Tổng cộng",
-      "section|A|Vận chuyển đất",
-      "group|1|SPNT từ vỉa",
-      "group|2|Đất CBSX",
-      "note||* Trong đó: Bùn trộn",
-      "note||* Trong đó: Bùn chặn",
-      "section|B|Vận chuyển đá xít",
-      "group|1|Xít loại từ NK",
-    ]);
-    const bun = t.rows.find((r) => r.label === "* Trong đó: Bùn trộn")!;
-    expect(bun.cells.slice(-3)).toEqual([2, 40, 100]);
-    expect(t.rows.filter((r) => r.kind === "row").map((r) => r.label)).toEqual(["P9", "P9", "HT7"]);
-  });
-});
+// Mẫu 5A / 6A dựng lại theo Excel chủ dự án (2026-12-27) — xem tests/pxvt56.test.ts.
 
 // Mẫu 04A / 04B dựng lại theo cột 4a (2026-12-27) — xem tests/pxvt04.test.ts.
 

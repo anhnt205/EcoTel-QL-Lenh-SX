@@ -79,9 +79,17 @@ export interface CrossSpec {
    */
   sectionOf?: (l: CrossLine) => string | null;
   groupOf?: (l: CrossLine) => string | null;
-  rowOf?: (l: CrossLine) => string | null;
+  rowOf?: (l: CrossLine) => string | null | undefined;
   /** dòng "trong đó" chèn sau dòng có khoá "section:<k>" / "group:<k>" / "row:<k>" */
   notes?: Record<string, CrossNote[]>;
+  /** dòng "trong đó" chèn sau MỖI dòng (máy xúc) của nhóm có khoá <k> — mẫu 5A (bùn trộn / bùn chặn của từng máy xúc) */
+  rowNotes?: Record<string, CrossNote[]>;
+  /** bỏ dòng "trong đó" (notes / rowNotes) không có số — mặc định vẫn hiện dòng trống (các biểu đã dựng) */
+  hideEmptyNotes?: boolean;
+  /** không in dòng nhóm có khoá này (vẫn in dòng "trong đó" và các dòng con) — mẫu 6A mục I */
+  hideGroupRow?: (groupKey: string) => boolean;
+  /** chỉ in dòng nhóm có khoá này, không liệt kê các dòng con — mẫu 6A: nhóm chỉ có một dòng số */
+  groupRowOnly?: (groupKey: string) => boolean;
   /** chỉ hiện dòng mục (và dòng trong đó của mục), không liệt kê dòng con (mẫu B2 "Các chỉ tiêu thực hiện") */
   sectionsOnly?: boolean;
   /** nhãn dòng tổng (mặc định "Tổng cộng") */
@@ -241,13 +249,19 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
     // giá trị bỏ trống xếp cuối nhóm
     return [...m.entries()].sort((a, b) => (!a[0] ? 1 : 0) - (!b[0] ? 1 : 0) || natural(a[0], b[0]));
   };
-  const notes = (key: string, sub: CrossLine[]) => {
-    for (const n of spec.notes?.[key] ?? []) rows.push({ kind: "note", no: n.no ?? "", label: n.label, cells: cellsOf(sub.filter(n.pick)) });
+  const pushNotes = (list: CrossNote[] | undefined, sub: CrossLine[]) => {
+    for (const n of list ?? []) {
+      const cells = cellsOf(sub.filter(n.pick));
+      if (spec.hideEmptyNotes && cells.every((c) => !c)) continue;
+      rows.push({ kind: "note", no: n.no ?? "", label: n.label, cells });
+    }
   };
-  const emitRows = (src: CrossLine[], numbered: boolean, firstNo = "") =>
+  const notes = (key: string, sub: CrossLine[]) => pushNotes(spec.notes?.[key], sub);
+  const emitRows = (src: CrossLine[], numbered: boolean, firstNo = "", groupKey = "") =>
     byKey(src, "row").forEach(([r, rs], i) => {
       rows.push({ kind: "row", no: noOf(r, numbered ? String(i + 1) : i === 0 ? firstNo : ""), label: lab("row", r), cells: cellsOf(rs) });
       notes(`row:${r}`, rs);
+      pushNotes(spec.rowNotes?.[groupKey], rs);
     });
   const emitGroups = (src: CrossLine[]) =>
     byKey(src, "group").forEach(([g, gs], gi) => {
@@ -257,9 +271,9 @@ export function buildCross(spec: CrossSpec, lines: CrossLine[], truncated = fals
         rows.push({ ...head, no: "", label: `Cộng ${head.label.charAt(0).toLowerCase()}${head.label.slice(1)}` });
         notes(`group:${g}`, gs);
       } else {
-        rows.push(head);
+        if (!spec.hideGroupRow?.(g)) rows.push(head);
         notes(`group:${g}`, gs);
-        emitRows(gs, false);
+        if (!spec.groupRowOnly?.(g)) emitRows(gs, false, "", g);
       }
     });
   const emitBody = (src: CrossLine[]) => (hasGroup ? emitGroups(src) : emitRows(src, true));
