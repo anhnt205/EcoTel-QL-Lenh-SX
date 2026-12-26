@@ -168,13 +168,13 @@ export function ProductionPanel({ metrics, today }: { metrics: ProductionMetric[
 export type MapView = 'map' | 'twin';
 
 /** onView: có thì hiện nút chuyển màn (ngay cạnh nút sáng/tối); không có (máy chủ cũ chưa có màn Digital Twin) thì ẩn nút. */
-export function ClockPanel({ view = 'map', onView }: { view?: MapView; onView?: (v: MapView) => void } = {}) {
+export function ClockPanel({ view = 'map', onView, bare = false }: { view?: MapView; onView?: (v: MapView) => void; bare?: boolean } = {}) {
     const { p, toggle } = useOverviewTheme();
     const label = p.mode === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
     const viewLabel = view === 'map' ? 'Xem màn Digital Twin' : 'Xem màn phân bố thiết bị';
     const buttonSx = { color: p.accent, border: `1px solid ${p.accentLine}`, '&:hover': { bgcolor: p.track } };
     return (
-        <Box sx={{ ...hudPanelSx(p), p: '8px 10px 8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.25 }}>
+        <Box sx={{ ...(bare ? {} : hudPanelSx(p)), p: '8px 10px 8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.25 }}>
             <HudClock />
             {onView && (
                 <Tooltip title={viewLabel}>

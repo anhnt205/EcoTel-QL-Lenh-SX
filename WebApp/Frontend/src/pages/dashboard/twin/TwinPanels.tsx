@@ -122,7 +122,7 @@ export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: nu
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
     const { p } = useOverviewTheme();
     return (
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1.5, py: '4px', borderTop: `1px solid ${p.hudBorder}` }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1.5, py: '2.5px', borderTop: `1px solid ${p.hudBorder}` }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted, flex: 'none' }}>{label}</Typography>
             <Typography component="div" sx={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color: p.ink, textAlign: 'right', minWidth: 0, wordBreak: 'break-word' }}>
                 {children}
@@ -152,7 +152,7 @@ function outputOf(twin: TwinState, d: TwinDevice): { text: string; source: 'tk' 
 }
 
 /** Bảng phải: thông tin thiết bị đang chọn — biển số, trạng thái, sản lượng, nhiên liệu tiêu thụ (GPS sẽ gắn sau). */
-export function TwinInfoPanel({ twin }: { twin: TwinState }) {
+export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: boolean }) {
     const { p } = useOverviewTheme();
     const d = twin.selected;
     const Icon = d ? GROUP_ICON[d.group] : LocalShippingOutlined;
@@ -167,7 +167,7 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
         const x = twin.all.find((v) => v.id === id);
         return x ? deviceTitle(x) : id;
     };
-    const names = (ids: string[], max = 6) => (ids.length === 0 ? '—' : ids.slice(0, max).map(nameOf).join(', ') + (ids.length > max ? ` +${ids.length - max}` : ''));
+    const names = (ids: string[], max = 4) => (ids.length === 0 ? '—' : ids.slice(0, max).map(nameOf).join(', ') + (ids.length > max ? ` +${ids.length - max}` : ''));
     const queue = d && d.group === 'excavator' ? snap.byExcavator[d.id] : undefined;
     const nowText: { label: string; color: string } | null = !d
         ? null
@@ -189,7 +189,8 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                 ? { label: 'Đang làm việc', color: PHASE_COLOR.loading }
                 : { label: d.deviceStatus === 'maintenance' ? 'Bảo dưỡng (ở kho)' : 'Dừng (ở kho)', color: twinColor(d.deviceStatus) };
     return (
-        <Box data-twin-info sx={{ ...hudPanelSx(p), p: '10px 14px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        // Không cuộn (chủ dự án 2026-12-26): mọi dòng gọn vừa một bảng; bare = nằm chung bảng với đồng hồ (OverviewMap)
+        <Box data-twin-info sx={{ ...(bare ? {} : hudPanelSx(p)), p: bare ? '4px 14px 10px' : '10px 14px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
                 <b style={{ color: p.accent, marginRight: 8 }}>02</b>THÔNG TIN THIẾT BỊ
             </Typography>
@@ -205,7 +206,7 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                     </Box>
                     {img && (
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.5 }}>
-                            <img src={img} alt="" draggable={false} style={{ height: 78, objectFit: 'contain' }} />
+                            <img src={img} alt="" draggable={false} style={{ height: 54, objectFit: 'contain' }} />
                         </Box>
                     )}
                     {d.vehicleNumber && <Row label="Biển số">{d.vehicleNumber}</Row>}
@@ -254,11 +255,9 @@ export function TwinInfoPanel({ twin }: { twin: TwinState }) {
                         <span style={{ fontWeight: 400, color: p.muted }}>Chưa có</span>
                     </Row>
                     <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted, mt: 0.75 }}>
-                        {out.source === 'tk'
-                            ? 'Sản lượng xe lấy từ phần mềm Thống kê (tất cả chuyến trong ngày sản xuất). '
-                            : 'Sản lượng tính theo báo chuyến / báo cáo của Điều phối trong ngày sản xuất. '}
-                        {twin.tkError && d.group === 'truck' ? `Chưa lấy được số Thống kê (${twin.tkError}). ` : ''}
-                        Nhiên liệu chỉ hiện khi ca đã nhập tồn cuối. Danh sách xe của máy xúc lấy theo lệnh điều hành; xe nào đang xúc / chờ / đã rời tại từng thời điểm là mô phỏng, chưa có GPS.
+                        {out.source === 'tk' ? 'Sản lượng: từ Thống kê, cả ngày sản xuất. ' : 'Sản lượng: theo báo chuyến của Điều phối trong ngày. '}
+                        {twin.tkError && d.group === 'truck' ? 'Chưa lấy được số Thống kê. ' : ''}
+                        Vị trí xe trên bản đồ là mô phỏng, chưa có GPS.
                     </Typography>
                 </>
             )}

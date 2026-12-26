@@ -1,3 +1,4 @@
+import { P } from './twinGeom';
 import { assignStations, DUMP_POS, hash01, makePoly, placeDevice, polyAt, STATIONS, TWIN_H, TWIN_W } from './twinLayout';
 import { nearestRoad, RINGS, ringPoly } from './twinNet';
 
@@ -43,18 +44,23 @@ describe('điểm xúc và máy xúc', () => {
             expect(dist(st.pos, nearestRoad(st.pos))).toBeLessThan(1);
         });
     });
-    it('điểm xúc có ở cả hai tầng đường (vòng ngoài O và vòng giữa M) và cách nhau đủ xa', () => {
+    it('điểm xúc có ở cả hai vòng (O, M) và bốn tầng trên (U1…U4), cách nhau đủ xa', () => {
         expect(STATIONS.filter((s) => s.id.startsWith('O')).length).toBeGreaterThanOrEqual(4);
         expect(STATIONS.filter((s) => s.id.startsWith('M')).length).toBeGreaterThanOrEqual(4);
+        for (const t of ['U1', 'U2', 'U3', 'U4']) expect(STATIONS.filter((s) => s.id.startsWith(t)).length).toBeGreaterThanOrEqual(2);
         for (let i = 0; i < STATIONS.length; i++) for (let j = i + 1; j < STATIONS.length; j++) expect(dist(STATIONS[i].ex, STATIONS[j].ex)).toBeGreaterThan(60);
     });
-    it('4 máy xúc đầu tiên rải đều: cả hai tầng, trải rộng khắp moong (không tụ một khu)', () => {
+    it('4 máy xúc đầu tiên rải đều: nhiều tầng, trải rộng khắp moong (không tụ một khu)', () => {
         const first = STATIONS.slice(0, 4);
-        expect(new Set(first.map((s) => s.id[0])).size).toBe(2);
+        expect(new Set(first.map((s) => s.id.split(':')[0])).size).toBeGreaterThanOrEqual(3);
         const xs = first.map((s) => s.pos.x);
         const ys = first.map((s) => s.pos.y);
         expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(250);
         expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(150);
+    });
+    it('máy xúc ở tầng trên không đè lên chỗ đặt máy khoan', () => {
+        const drills = [P(447, 222), P(557, 226), P(672, 222)];
+        STATIONS.filter((s) => s.id.startsWith('U')).forEach((s) => drills.forEach((d) => expect(dist(s.ex, d)).toBeGreaterThan(40)));
     });
 
     it('assignStations: mỗi máy một điểm, ổn định, không phụ thuộc thứ tự đầu vào', () => {

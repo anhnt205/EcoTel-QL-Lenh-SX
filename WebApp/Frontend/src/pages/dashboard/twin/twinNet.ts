@@ -1,7 +1,7 @@
 // MẠNG ĐƯỜNG trong mỏ: hai vòng (vòng ngoài O, vòng giữa M — chạy chiều kim đồng hồ) nối với nhau bằng các nhánh đi được cả hai chiều.
 // Xe tìm đường NGẮN NHẤT theo chiều cho phép trên mạng này: từ bãi thải tới máy xúc rồi từ máy xúc về bãi thải; xe đi làn phải.
 import { makePoly, P, Poly, Pt, mod } from './twinGeom';
-import { ROAD_M, ROAD_O, SPUR_E, SPUR_H, SPUR_W } from './twinRoadData';
+import { RAMPS, ROAD_M, ROAD_O, ROAD_U1, ROAD_U2, ROAD_U3, ROAD_U4, SPUR_E, SPUR_H, SPUR_W } from './twinRoadData';
 
 /** Lệch ngang của làn xe (px ảnh, sang phải theo chiều chạy). */
 export const LANE = 4;
@@ -9,11 +9,27 @@ export const LANE = 4;
 const toPts = (a: [number, number][]): Pt[] => a.map(([x, y]) => P(x, y));
 export type RingId = 'O' | 'M';
 export const RINGS: Record<RingId, Pt[]> = { O: toPts(ROAD_O), M: toPts(ROAD_M) };
+/** Các tầng bậc thang phía trên vòng ngoài (U1 thấp nhất … U4 cao nhất): đường hở, đi được cả hai chiều, nối nhau và nối xuống vòng ngoài bằng RAMPS. */
+export type TierId = 'U1' | 'U2' | 'U3' | 'U4';
+export const TIER_IDS: TierId[] = ['U1', 'U2', 'U3', 'U4'];
+export const TIERS: Record<TierId, Pt[]> = { U1: toPts(ROAD_U1), U2: toPts(ROAD_U2), U3: toPts(ROAD_U3), U4: toPts(ROAD_U4) };
+export type RoadId = RingId | TierId;
 const SPURS: Pt[][] = [SPUR_E, SPUR_W, SPUR_H].map(toPts);
+const RAMP_PTS: Pt[][] = RAMPS.map(toPts);
 
-// ---- Đồ thị: đỉnh = điểm đường; cạnh có hướng (vòng: theo chiều kim đồng hồ; nhánh: hai chiều)
-export const NODES: Pt[] = [...RINGS.O, ...RINGS.M];
+// ---- Đồ thị: đỉnh = điểm đường; cạnh có hướng (vòng: theo chiều kim đồng hồ; tầng trên và nhánh: hai chiều)
+export const NODES: Pt[] = [...RINGS.O, ...RINGS.M, ...TIER_IDS.flatMap((t) => TIERS[t])];
 export const RING_OFFSET: Record<RingId, number> = { O: 0, M: RINGS.O.length };
+const tierStart = RINGS.O.length + RINGS.M.length;
+export const ROAD_OFFSET: Record<RoadId, number> = {
+    ...RING_OFFSET,
+    U1: tierStart,
+    U2: tierStart + TIERS.U1.length,
+    U3: tierStart + TIERS.U1.length + TIERS.U2.length,
+    U4: tierStart + TIERS.U1.length + TIERS.U2.length + TIERS.U3.length,
+};
+export const ROAD_PTS: Record<RoadId, Pt[]> = { ...RINGS, ...TIERS };
+export const isRing = (r: RoadId): r is RingId => r === 'O' || r === 'M';
 const adj: { to: number; w: number }[][] = [];
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const edge = (a: number, b: number, both = false) => {
@@ -33,19 +49,26 @@ const nearestNode = (p: Pt, upTo = NODES.length): number => {
     }
     return best;
 };
-const RING_NODES = NODES.length;
+const RING_NODES = RINGS.O.length + RINGS.M.length;
+const ROAD_NODES = NODES.length; // vòng + các tầng trên
 NODES.forEach(() => adj.push([]));
 (['O', 'M'] as RingId[]).forEach((r) => RINGS[r].forEach((_, i) => edge(RING_OFFSET[r] + i, RING_OFFSET[r] + ((i + 1) % RINGS[r].length))));
-SPURS.forEach((sp) => {
+TIER_IDS.forEach((t) => {
+    for (let i = 0; i < TIERS[t].length - 1; i++) edge(ROAD_OFFSET[t] + i, ROAD_OFFSET[t] + i + 1, true);
+});
+// Nhánh nối giữa các đường: hai đầu nối vào đỉnh gần nhất (nhánh vòng–vòng chỉ nối vào các vòng; nhánh giữa các tầng nối vào vòng + tầng)
+const addSpur = (sp: Pt[], upTo: number) => {
     const first = NODES.length;
     sp.forEach((p) => {
         NODES.push(p);
         adj.push([]);
     });
     for (let i = 0; i < sp.length - 1; i++) edge(first + i, first + i + 1, true);
-    edge(nearestNode(sp[0], RING_NODES), first, true);
-    edge(first + sp.length - 1, nearestNode(sp[sp.length - 1], RING_NODES), true);
-});
+    edge(nearestNode(sp[0], upTo), first, true);
+    edge(first + sp.length - 1, nearestNode(sp[sp.length - 1], upTo), true);
+};
+SPURS.forEach((sp) => addSpur(sp, RING_NODES));
+RAMP_PTS.forEach((sp) => addSpur(sp, ROAD_NODES));
 
 /** Đường đi ngắn nhất (dãy chỉ số đỉnh) từ a tới b theo chiều cho phép (Dijkstra). */
 export function shortestPath(a: number, b: number): number[] {
@@ -102,15 +125,15 @@ export function nearestRoad(pt: Pt): Pt & { dx: number; dy: number } {
     const l = dist(a, b) || 1;
     return { x: a.x, y: a.y, dx: (b.x - a.x) / l, dy: (b.y - a.y) / l };
 }
-export const nodeNear = (pt: Pt, ring?: RingId): number => {
-    if (!ring) return nearestNode(pt);
-    let best = RING_OFFSET[ring];
+export const nodeNear = (pt: Pt, road?: RoadId): number => {
+    if (!road) return nearestNode(pt);
+    let best = ROAD_OFFSET[road];
     let bd = Infinity;
-    RINGS[ring].forEach((p, i) => {
+    ROAD_PTS[road].forEach((p, i) => {
         const d = dist(p, pt);
         if (d < bd) {
             bd = d;
-            best = RING_OFFSET[ring] + i;
+            best = ROAD_OFFSET[road] + i;
         }
     });
     return best;
@@ -141,5 +164,5 @@ export function tripFor(stNode: number): Trip {
     return trip;
 }
 
-/** Path SVG để vẽ toàn bộ đường (hai vòng + các nhánh) bằng nét đứt. */
-export const ROAD_PATH = [`M ${RINGS.O.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`, `M ${RINGS.M.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`, ...SPURS.map((s) => `M ${s.map((p) => `${p.x} ${p.y}`).join(' L ')}`)].join(' ');
+/** Path SVG để vẽ toàn bộ đường (hai vòng, các tầng trên và các nhánh) bằng nét đứt. */
+export const ROAD_PATH = [`M ${RINGS.O.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`, `M ${RINGS.M.map((p) => `${p.x} ${p.y}`).join(' L ')} Z`, ...SPURS.map((s) => `M ${s.map((p) => `${p.x} ${p.y}`).join(' L ')}`), ...TIER_IDS.map((t) => `M ${TIERS[t].map((p) => `${p.x} ${p.y}`).join(' L ')}`), ...RAMP_PTS.map((s) => `M ${s.map((p) => `${p.x} ${p.y}`).join(' L ')}`)].join(' ');
