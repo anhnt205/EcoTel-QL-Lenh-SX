@@ -227,11 +227,19 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                     {d.group === 'truck' && (
                         <Row label="Máy xúc phục vụ">{servingExcavator ? deviceTitle(servingExcavator) : '—'}</Row>
                     )}
+                    {d.group === 'excavator' && (
+                        <>
+                            <Row label="Đang xúc">
+                                {d.work ? (d.work.materials.length ? d.work.materials.join(', ') : 'Chưa chọn vật liệu') : 'Chưa có lệnh'}
+                                {d.work && d.work.locations.length > 0 && <div style={{ fontWeight: 400, fontSize: 11.5, color: p.muted }}>Bãi: {d.work.locations.join(', ')}</div>}
+                            </Row>
+                        </>
+                    )}
                     {d.group === 'excavator' && queue && (
                         <>
                             <Row label="Đang nhận tải">{queue.loading ? nameOf(queue.loading) : '—'}</Row>
-                            <Row label="Xe chờ">{names(queue.waiting)}</Row>
-                            <Row label="Xe đã rời điểm xúc">{names(queue.left)}</Row>
+                            <Row label="Xe chờ">{names(queue.waiting, 3)}</Row>
+                            <Row label="Xe đã rời điểm xúc">{names(queue.left, 3)}</Row>
                         </>
                     )}
                     {d.group === 'excavator' && !queue && (
