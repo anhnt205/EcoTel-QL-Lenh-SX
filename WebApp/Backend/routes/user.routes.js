@@ -71,10 +71,11 @@ router.get("/", verifyToken, async (req, res) => {
 router.get("/count", verifyToken, async (req, res) => {
   try {
     // 2026-12-01: "Cho xem mọi đơn vị" — đếm toàn bộ (bỏ tài khoản đã xoá mềm)
-    const query = { deletedAt: null };
+    // 2026-12-26 (chủ dự án): thẻ "Nhân viên" ở Dashboard chỉ đếm người đang hoạt động — bỏ tick "Hoạt động" thì không đếm
+    const query = { deletedAt: null, active: true };
 
     const count = await User.countDocuments(query);
-    req.logger.info(`✅ Lấy thành công ${count} người dùng.`);
+    req.logger.info(`✅ Lấy thành công ${count} người dùng đang hoạt động.`);
     res.json({
       status: "success",
       data: count,
