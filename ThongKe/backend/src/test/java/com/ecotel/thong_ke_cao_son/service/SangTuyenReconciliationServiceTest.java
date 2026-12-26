@@ -155,6 +155,20 @@ class SangTuyenReconciliationServiceTest {
         }
     }
 
+    /** 2026-12-26 (chủ dự án: "tổng chuyến khớp rồi sao bôi vàng ... thì bạn bôi nơi dỡ tải thôi"): Vận tải 15 ↔ Sàng tuyển 13 + 2, khác Nơi dỡ tải → chỉ tô Nơi dỡ tải. */
+    @Test
+    void totalsEqual_differentUnloadPoint_flagsOnlyUnloadPoint() {
+        List<Row> rows = run(
+                List.of(vt(1, "507", "XitLoại", 15, "Bãi 33 (2B)", "Khe Chàm.", "P9")),
+                List.of(st(10, "507", "XitLoại", 13, "Bãi 33 (2B)", "Bãi +135 KC2", "P9", "Nhập chuyển tải"),
+                        st(11, "507", "XitLoại", 2, "Bãi 33 (2B)", "Bãi +135 KC2", "P9", "Nhập chuyển tải")));
+        assertEquals(2, rows.size());
+        for (Row r : rows) {
+            assertEquals("To", r.cells().get("diff"), "chỉ tô Nơi dỡ tải, không tô Số chuyến: " + r.cells());
+            assertEquals("Lệch", r.cells().get("status"));
+        }
+    }
+
     @Test
     void totalsDifferent_sameContent_rowsShowTheirOwnDifference() {
         // 4 + 6 = 10 ≠ 9 → không khớp tổng: ghép từng bản ghi, dòng nào lệch hiện lệch

@@ -262,8 +262,9 @@ public class SangTuyenReconciliationService {
         c.put("stTo", s == null ? "" : s.to);
         c.put("stBy", s == null ? "" : String.join(", ", s.by));
         // khớp TỔNG: cả nhóm cùng nội dung đã khớp tổng số chuyến → Khớp, kể cả dòng lệch số chuyến riêng hoặc dòng chỉ có một bên
-        Set<String> diff = p.byTotal() || v == null || s == null ? Set.of() : diffOf(v, s);
-        String status = p.byTotal() ? MATCH : v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
+        // nhóm khớp tổng nhưng Nơi dỡ tải khác nhau: chỉ tô Nơi dỡ tải (Số chuyến đã khớp), trạng thái Lệch
+        Set<String> diff = p.byTotal() ? (p.toDiffer() ? Set.of("To") : Set.of()) : v == null || s == null ? Set.of() : diffOf(v, s);
+        String status = p.byTotal() ? (p.toDiffer() ? DIFF : MATCH) : v == null ? ONLY_ST : s == null ? ONLY_VT : diff.isEmpty() ? MATCH : DIFF;
         c.put("status", status);
         // Nơi nhận tải THIẾU (trống) thì tô vàng đúng ô trống (2026-12-26, chủ dự án: "nơi nhận tải thiếu thì bôi vàng"); không đổi trạng thái Khớp/Lệch.
         // Loại "Nhập Than SX & SPNT" không có ô Nơi nhận tải nên không tính thiếu.
@@ -350,7 +351,8 @@ public class SangTuyenReconciliationService {
         for (String k : keys) {
             List<Side> vl = new ArrayList<>(vBy.getOrDefault(k, List.of()));
             List<Side> sl = new ArrayList<>(sBy.getOrDefault(k, List.of()));
-            matchTotals(vl, sl, out);
+            matchTotals(vl, sl, out, true);
+            matchTotals(vl, sl, out, false); // còn lại: bỏ qua Nơi dỡ tải, chỉ tô đúng ô Nơi dỡ tải
             mutualUnique(vl, sl, out, (v, s) -> diffOf(v, s).isEmpty());
             bestFirst(vl, sl, out);
             for (Side v : vl) out.add(new Paired(v, null, false));
@@ -360,28 +362,40 @@ public class SangTuyenReconciliationService {
     }
 
     /** Một dòng đối chiếu: bản ghi Vận tải / Sàng tuyển (null = không có); {@code byTotal} = thuộc nhóm cùng nội dung đã khớp tổng số chuyến. */
-    record Paired(Side v, Side s, boolean byTotal) {}
+    record Paired(Side v, Side s, boolean byTotal, boolean toDiffer) {
+        Paired(Side v, Side s, boolean byTotal) {
+            this(v, s, byTotal, false);
+        }
+    }
 
-    /** Cùng nội dung — mọi ô so sánh trừ Số chuyến. */
-    private static boolean sameContent(Side v, Side s) {
+    /**
+     * Cùng nội dung để cộng tổng — Chủng loại hàng + Nơi nhận tải (không xét Số chuyến và Nơi dỡ tải). 2026-12-26 (chủ dự án: "tổng chuyến khớp rồi,
+     * chỉ bôi nơi dỡ tải thôi"): tổng chuyến bằng nhau thì Số chuyến không còn bị tô; Nơi dỡ tải khác nhau vẫn tô vàng (cờ {@code toDiffer}).
+     */
+    private static boolean sameContent(Side v, Side s, boolean withTo) {
         Set<String> d = new LinkedHashSet<>(diffOf(v, s));
         d.remove("Trips");
+        if (!withTo) d.remove("To");
         return d.isEmpty();
     }
 
     /** Nhóm cùng nội dung có tổng Số chuyến hai bên bằng nhau → ghép thứ i với thứ i, đánh dấu khớp tổng; lấy khỏi {@code vl}/{@code sl}. */
-    private static void matchTotals(List<Side> vl, List<Side> sl, List<Paired> out) {
+    private static void matchTotals(List<Side> vl, List<Side> sl, List<Paired> out, boolean withTo) {
         for (Side s0 : new ArrayList<>(sl)) {
             if (!sl.contains(s0)) continue;
-            List<Side> vs = vl.stream().filter(v -> sameContent(v, s0)).toList();
+            List<Side> vs = vl.stream().filter(v -> sameContent(v, s0, withTo)).toList();
             if (vs.isEmpty()) continue;
             // bản ghi Sàng tuyển cùng nội dung = cùng khớp với các bản ghi Vận tải đó
-            List<Side> ss = sl.stream().filter(s -> vs.stream().allMatch(v -> sameContent(v, s))).toList();
+            List<Side> ss = sl.stream().filter(s -> vs.stream().allMatch(v -> sameContent(v, s, withTo))).toList();
             int vSum = vs.stream().mapToInt(x -> x.trips).sum();
             int sSum = ss.stream().mapToInt(x -> x.trips).sum();
             if (vSum != sSum) continue;
+            Set<String> tos = new java.util.HashSet<>();
+            for (Side x : vs) tos.add(norm(code(x.to)));
+            for (Side x : ss) tos.add(norm(code(x.to)));
+            boolean toDiffer = tos.size() > 1;
             for (int i = 0; i < Math.max(vs.size(), ss.size()); i++) {
-                out.add(new Paired(i < vs.size() ? vs.get(i) : null, i < ss.size() ? ss.get(i) : null, true));
+                out.add(new Paired(i < vs.size() ? vs.get(i) : null, i < ss.size() ? ss.get(i) : null, true, toDiffer));
             }
             vl.removeAll(vs);
             sl.removeAll(ss);
