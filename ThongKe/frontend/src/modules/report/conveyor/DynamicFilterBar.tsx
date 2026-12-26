@@ -68,13 +68,14 @@ export default function DynamicFilterBar({ doc, edit, year, month }: { doc: Conv
   const viewRainy = (id: string) => cfg.view === "rain" && id === "rainy"; // biểu theo đơn vị: Ngày mưa chọn ở khung bên trái
   const extraIds = Object.keys(cfg.filters).filter((id) => !cfg.rows.includes(id) && !viewRainy(id));
   const addable = dims.filter((d) => !cfg.rows.includes(d.id) && !extraIds.includes(d.id) && !viewRainy(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id));
+  const inForm = !!cfg.view && cfg.view !== "table"; // biểu theo đơn vị / bảng chéo: các ô lọc nằm ở khung bên trái (UnitForm), thanh này chỉ chọn tháng
   return (
     <>
       <MonthFilter cfg={cfg} month={month} edit={(months) => { const { months: _old, ...rest } = cfg; edit({ layout: months.length ? { ...rest, months } : rest }); }} />
-      {extraIds.map((id) => (
+      {!inForm && extraIds.map((id) => (
         <ValueFilter key={id} id={id} label={dims.find((d) => d.id === id)?.label ?? id} cfg={cfg} year={year} month={month} set={set} keepEmpty onRemove={() => { const { [id]: _drop, ...rest } = cfg.filters; set(rest); }} />
       ))}
-      <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={addable} onAdd={(ids) => set({ ...cfg.filters, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) })} />
+      {!inForm && <AddPicker label="Lọc thêm theo trường khác" searchHint="Tìm trường…" options={addable} onAdd={(ids) => set({ ...cfg.filters, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) })} />}
     </>
   );
 }

@@ -1,6 +1,8 @@
+import { Trash2 } from "lucide-react";
+import AddPicker from "./AddPicker";
 import { ValueFilter } from "./DynamicFilterBar";
 import type { ConveyorDoc } from "./conveyorLogic";
-import { cleanPivot, type PivotConfig } from "./dynamicLogic";
+import { cleanPivot, DYNAMIC_HIDDEN_DIMS, type PivotConfig } from "./dynamicLogic";
 import { usePivotFields } from "./pivotFields";
 import { UNIT_DIM } from "./unitViews";
 
@@ -28,6 +30,24 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
     </label>
   );
   const rain = cfg.view === "rain";
+  // Lọc thêm (PXVT, loại hàng, khu vực xúc…): nằm ở khung này, không còn ở thanh phía trên bảng (chủ dự án 2026-12-27: "cho vào bảng bên trái")
+  const shownHere = [...cfg.rows, ...(cfg.view === "xtab" ? [] : [UNIT_DIM]), ...(rain ? ["rainy"] : [])];
+  const extraIds = Object.keys(cfg.filters).filter((id) => !shownHere.includes(id));
+  const addable = (fields?.dims ?? []).filter((d) => !shownHere.includes(d.id) && !extraIds.includes(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id) && !(rain && d.id === "rainy"));
+  const dropFilter = (id: string) => { const { [id]: _drop, ...rest } = cfg.filters; return rest; };
+  const filterSection = (
+    <section className={BLOCK} data-testid="unit-filters">
+      <div className="font-semibold">Lọc dữ liệu <span className="font-normal text-gray-500">(Tất cả hoặc từng giá trị)</span></div>
+      {extraIds.map((id) => (
+        <div key={id} className={CHIP} data-testid={`unit-filter-${id}`}>
+          <span className="flex-1 truncate">{label(id)}</span>
+          <ValueFilter id={id} label={label(id)} cfg={cfg} year={year} month={month} set={(filters) => set({ filters })} compact keepEmpty />
+          <button type="button" title="Bỏ bộ lọc này" className="rounded p-1 text-red-500 hover:bg-red-50" onClick={() => set({ filters: dropFilter(id) })}><Trash2 className="h-3.5 w-3.5" /></button>
+        </div>
+      ))}
+      <AddPicker label="Thêm bộ lọc" searchHint="Tìm trường…" options={addable} onAdd={(ids) => set({ filters: { ...cfg.filters, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) } })} />
+    </section>
+  );
   if (cfg.view === "xtab") {
     return (
       <div className="space-y-3 text-xs" data-testid="unit-form">
@@ -43,7 +63,8 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
           <div className="font-semibold">Số liệu <span className="font-normal text-gray-500">(số điền vào ô)</span></div>
           {select(0, "Số liệu")}
         </section>
-        <div className="text-[11px] text-gray-500">Lọc PXVT, loại hàng, khu vực xúc, sản phẩm nghiệm thu, đất / than và chọn tháng: dùng thanh phía trên bảng.</div>
+        {filterSection}
+        <div className="text-[11px] text-gray-500">Chọn nhiều tháng: dùng thanh phía trên bảng.</div>
       </div>
     );
   }
@@ -78,6 +99,8 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
         </div>
       </section>
 
+      {filterSection}
+
       <section className={BLOCK}>
         <div className="font-semibold">Nơi nhận</div>
         <textarea
@@ -88,7 +111,7 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
           data-testid="unit-recipients"
         />
       </section>
-      <div className="text-[11px] text-gray-500">Chọn nhiều tháng, hoặc lọc theo trường khác: dùng thanh phía trên bảng.</div>
+      <div className="text-[11px] text-gray-500">Chọn nhiều tháng: dùng thanh phía trên bảng.</div>
     </div>
   );
 }
