@@ -4,8 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useProductionDay } from './productionDay';
 import api from '../../config/api.config';
 import { StatusDeviceEnum } from '../../enums';
-import { filter as EXCLUDED_DEPARTMENT_NAMES } from './DeviceAnalysis';
-import { productions } from './ProductionAnalysic';
+import { filter as EXCLUDED_DEPARTMENT_NAMES, productions } from './detailConstants';
 
 // Tên MONO giữ lại cho khỏi đổi nhiều nơi, nhưng nay là phông Arial của menu bên trái (SideNav.tsx) — KHÔNG còn monospace.
 // Arial chỉ có đậm 400/700: đừng dùng fontWeight 800/900 (Windows chọn sang "Arial Black", thiếu glyph tiếng Việt có dấu).

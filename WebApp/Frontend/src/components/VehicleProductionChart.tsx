@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import ReactECharts from "echarts-for-react";
+// bản "core" không tự nạp cả thư viện echarts (~3 MB); chỉ nạp phần biểu đồ cột đăng ký ở echarts.use bên dưới
+import ReactECharts from "echarts-for-react/lib/core";
 
 // ECharts (modular + type an toàn)
 import * as echarts from "echarts/core";

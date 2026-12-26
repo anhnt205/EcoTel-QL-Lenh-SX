@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
-import './fixLeafletIcon';
+// './fixLeafletIcon' (kéo cả leaflet + markercluster ~160 KB gzip) do chính các trang có bản đồ (Locations/Machine/Vehicles) tự import, không nạp ở gói khởi động
 import './styles/calendar-design.css';
 import './styles/excel-filter.css';
 import { installGridKeyboard } from './lib/gridKeyboard';
