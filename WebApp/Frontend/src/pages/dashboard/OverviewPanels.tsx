@@ -13,7 +13,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import api from '../../config/api.config';
 import { NO_BOARD_SHEET } from '../../config/features';
-import { DeviceTypeEnum, StatusOrderEnum } from '../../enums';
+import { DeviceTypeEnum, StatusDeviceEnum, StatusOrderEnum } from '../../enums';
 import SummaryCard from './SummaryCard';
 import SummaryCardDevice from './SummaryCardDevice';
 import DeviceAnalysic from './DeviceAnalysis';
@@ -34,6 +34,8 @@ import { errorMessage, pctColor, ProductivityDetail, useProductivityReport } fro
 import dayjs from 'dayjs';
 
 export const PANEL_ROW_HEIGHT = 190;
+/** Digital Twin: hàng card thu nhỏ, chỉ số chính + bấm để xem chi tiết (chủ dự án 2026-12-26) */
+export const SLIM_ROW_HEIGHT = 96;
 
 type DetailKey = 'fleet' | 'dept' | 'order' | 'production' | 'productivity';
 
@@ -198,9 +200,11 @@ interface Props {
     userCount: number;
     /** card đứng đầu hàng (Digital Twin: danh sách thiết bị) — thêm một cột */
     lead?: React.ReactNode;
+    /** thu gọn: mỗi card chỉ còn tiêu đề + vài chỉ số chính */
+    slim?: boolean;
 }
 
-export default function OverviewPanels({ departments, machineDevices, vehicleDevices, userCount, lead }: Props) {
+export default function OverviewPanels({ departments, machineDevices, vehicleDevices, userCount, lead, slim = false }: Props) {
     const { p } = useOverviewTheme();
     const status = statusWith(STATUS, p);
     const [detail, setDetail] = useState<DetailKey | null>(null);
@@ -245,20 +249,27 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 sx={{
                     display: 'grid',
                     gap: 1,
-                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: `repeat(${(NO_BOARD_SHEET ? 4 : 5) + (lead ? 1 : 0)}, minmax(0,1fr))` },
-                    height: { lg: PANEL_ROW_HEIGHT },
+                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: `${lead ? 'minmax(0,1.9fr) ' : ''}repeat(${NO_BOARD_SHEET ? 4 : 5}, minmax(0,1fr))` },
+                    height: { lg: slim ? SLIM_ROW_HEIGHT : PANEL_ROW_HEIGHT },
                 }}
             >
                 {lead}
                 {/* 03 — Máy & Xe */}
                 <Panel no="03" title="MÁY & XE" hint={`${machineDevices.length + vehicleDevices.length} thiết bị`} onClick={() => setDetail('fleet')}>
-                    <FleetBlock label="Máy" totals={machineTotals} />
-                    <FleetBlock label="Xe" totals={vehicleTotals} />
+                    {slim ? (
+                        <Sum items={[{ l: 'Máy', v: totalOf(machineTotals), c: p.accent }, { l: 'Xe', v: totalOf(vehicleTotals), c: p.accent }, { l: 'Máy hoạt động', v: machineTotals[StatusDeviceEnum.IN_USE] ?? 0 }, { l: 'Xe hoạt động', v: vehicleTotals[StatusDeviceEnum.IN_USE] ?? 0 }]} />
+                    ) : (
+                        <>
+                            <FleetBlock label="Máy" totals={machineTotals} />
+                            <FleetBlock label="Xe" totals={vehicleTotals} />
+                        </>
+                    )}
                 </Panel>
 
                 {/* 04 — Thiết bị theo đơn vị */}
                 <Panel no="04" title="THIẾT BỊ THEO ĐƠN VỊ" hint={`${cards.length} đơn vị`} onClick={() => setDetail('dept')}>
-                    {topDepts.map((c) => (
+                    {slim && <Sum items={topDepts.slice(0, 3).map((c) => ({ l: c.name, v: c.total }))} />}
+                    {!slim && topDepts.map((c) => (
                         <BarRow
                             key={c.name}
                             label={c.name}
@@ -266,7 +277,7 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                             value={c.total}
                         />
                     ))}
-                    {cards.length > topDepts.length && (
+                    {!slim && cards.length > topDepts.length && (
                         <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted, mt: 0.25 }}>
                             + {cards.length - topDepts.length} đơn vị khác
                         </Typography>
@@ -275,7 +286,10 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 
                 {/* 05 — Lệnh sản xuất */}
                 <Panel no="05" title="LỆNH SẢN XUẤT" hint={`Ngày ${today.format('DD/MM')}`} onClick={() => setDetail('order')}>
-                    {ORDER_ROWS.map((r, i) => (
+                    {slim && (
+                        <Sum items={[{ l: 'Đã nhận', v: orderDay(StatusOrderEnum.INPROGRESS), c: p.order[1] }, { l: 'Hoàn thành', v: orderDay(StatusOrderEnum.COMPLETED), c: p.order[3] }, { l: 'Lỗi', v: orderDay(StatusOrderEnum.WARNING), c: p.order[2] }, { l: 'Chưa nhận', v: orderDay(StatusOrderEnum.PENDING), c: p.order[0] }]} />
+                    )}
+                    {!slim && ORDER_ROWS.map((r, i) => (
                         <BarRow
                             key={r.key}
                             label={r.name}
@@ -288,7 +302,8 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
 
                 {/* 06 — Sản lượng */}
                 <Panel no="06" title="SẢN LƯỢNG · NGÀY / LŨY KẾ" hint={today.format('DD/MM')} onClick={() => setDetail('production')}>
-                    {metrics.map((m) => (
+                    {slim && <Sum items={metrics.slice(0, 3).map((m) => ({ l: (SHORT_PRODUCTION[m.key] ?? m.name).replace(/ \(.*\)/, ''), v: fmt(m.day) }))} />}
+                    {!slim && metrics.map((m) => (
                         <BarRow
                             key={m.key}
                             label={SHORT_PRODUCTION[m.key] ?? m.name}
@@ -311,7 +326,8 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                     {!sheet.data && sheet.isError && (
                         <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.order[3] }}>{errorMessage(sheet.error)}</Typography>
                     )}
-                    {sheetRows.map((r) => (
+                    {slim && sheetRows.length > 0 && <Sum items={sheetRows.slice(0, 3).map((r) => ({ l: r.name, v: r.outPct == null ? '–' : `${fmt(r.outPct)}%`, c: r.level === 'total' ? p.accent : undefined }))} />}
+                    {!slim && sheetRows.map((r) => (
                         <BarRow
                             key={`${r.tt}-${r.name}`}
                             label={r.name}
@@ -417,5 +433,19 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 </DialogContent>
             </Dialog>
         </>
+    );
+}
+
+/** Dòng chỉ số chính của card thu gọn: "nhãn giá trị" nối nhau, xuống dòng khi hẹp. */
+function Sum({ items }: { items: { l: string; v: React.ReactNode; c?: string }[] }) {
+    const { p } = useOverviewTheme();
+    return (
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.1, fontFamily: MONO, fontSize: 11.5, lineHeight: 1.35, overflow: 'hidden', maxHeight: 40 }}>
+            {items.map((i) => (
+                <Box key={i.l} sx={{ whiteSpace: 'nowrap', color: p.muted }}>
+                    {i.l} <b style={{ color: i.c ?? p.ink, fontSize: 13 }}>{i.v}</b>
+                </Box>
+            ))}
+        </Box>
     );
 }

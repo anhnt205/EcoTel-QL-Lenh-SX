@@ -182,13 +182,14 @@ const DashBoard: React.FC = () => {
                                     vehicleCount={vehicleDevices.length}
                                     departmentCount={departments.length}
                                     userCount={userCount}
-                                    renderPanels={(lead) => (
+                                    renderPanels={(lead, slim) => (
                                         <OverviewPanels
                                             departments={departments}
                                             machineDevices={machineDevices}
                                             vehicleDevices={vehicleDevices}
                                             userCount={userCount}
                                             lead={lead}
+                                            slim={slim}
                                         />
                                     )}
                                 />
