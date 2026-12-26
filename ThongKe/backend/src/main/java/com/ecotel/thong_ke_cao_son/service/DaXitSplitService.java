@@ -61,7 +61,11 @@ public class DaXitSplitService {
         return a != null && ProductionKeys.AREA_CS.equals(ProductionKeys.areaGroup(a.getAreaGroup(), a.getCode()));
     }
 
-    /** Chữ ký: các trường của khoá chống trùng trừ Chủng loại hàng và Số chuyến. */
+    /**
+     * Chữ ký: các trường của khoá chống trùng trừ Chủng loại hàng, Số chuyến và <b>Ngày mưa</b>. Ngày mưa KHÔNG nằm trong chữ ký (2026-12-26,
+     * chủ dự án chỉ tick Ngày mưa cho dòng DaXit.NK, không tick chuyến than): nếu có thì dòng đá mưa lệch chữ ký với chuyến than không mưa →
+     * khởi động lại phần mềm sinh thêm dòng đá trùng và chuyến than mất liên kết với dòng đá (không còn bị trừ đá).
+     */
     public static List<Object> signatureOf(TransportReportTrip t) {
         LoadLevel l = t.getLoadLevel();
         return Arrays.asList(
@@ -70,7 +74,7 @@ public class DaXitSplitService {
                 t.getLoadingPoint() == null ? null : t.getLoadingPoint().getId(),
                 t.getUnloadingPoint() == null ? null : t.getUnloadingPoint().getId(),
                 l == null ? null : l.getType(), l == null ? null : l.getCustomValue(),
-                Boolean.TRUE.equals(t.getRainyDay()), Boolean.TRUE.equals(t.getSupplementaryVehicle()),
+                Boolean.TRUE.equals(t.getSupplementaryVehicle()),
                 t.getReceivingFloor(), t.getUnloadingFloor(), t.getTotalRouteDistanceKm(), t.getTotalRouteLiftM(),
                 t.getLocalSlopeDistanceKm(), t.getLocalSlopeM(), t.getVehicleShift());
     }

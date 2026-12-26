@@ -126,6 +126,20 @@ class DaXitSplitServiceTest {
     }
 
     @Test
+    void ngayMuaKhongNamTrongChuKy_dongDaMuaVanGhepVoiChuyenThanKhongMua() {
+        // 2026-12-26: chỉ tick Ngày mưa cho dòng DaXit.NK, chuyến than giữ nguyên → không được sinh thêm dòng đá trùng
+        TransportReport r = new TransportReport();
+        TransportReportTrip src = trip(r, coal, cs, 15, 3.95);
+        TransportReportTrip twin = trip(r, daxit, cs, 0, 3.95);
+        twin.setRainyDay(true);
+        r.getTrips().add(src);
+        r.getTrips().add(twin);
+        assertEquals(DaXitSplitService.signatureOf(src), DaXitSplitService.signatureOf(twin));
+        assertEquals(0, svc.sync(r, Set.of()));
+        assertEquals(1, countOf(r, daxit));
+    }
+
+    @Test
     void chuyenCuLuuLaiKhongBiSinhBu() {
         TransportReport r = new TransportReport();
         r.getTrips().add(trip(r, coal, cs, 15, 3.95));
