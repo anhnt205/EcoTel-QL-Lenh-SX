@@ -70,6 +70,31 @@ const addSpur = (sp: Pt[], upTo: number) => {
 SPURS.forEach((sp) => addSpur(sp, RING_NODES));
 RAMP_PTS.forEach((sp) => addSpur(sp, ROAD_NODES));
 
+/** Các cạnh (không hướng, mỗi cạnh một lần) của mạng đường — để nắn địa hình cho xe chạy trên mặt đường (twinTerrain). */
+export const ROAD_EDGES: [number, number][] = (() => {
+    const seen = new Set<string>();
+    const out: [number, number][] = [];
+    adj.forEach((list, a) =>
+        list.forEach((e) => {
+            const k = a < e.to ? `${a}-${e.to}` : `${e.to}-${a}`;
+            if (!seen.has(k)) {
+                seen.add(k);
+                out.push([a, e.to]);
+            }
+        }),
+    );
+    return out;
+})();
+
+/** Các đường (đa tuyến tim đường) để vẽ mặt đường 3D: hai vòng khép kín, các tầng, nhánh nối và dốc. */
+export const ROAD_LINES: { pts: Pt[]; closed: boolean }[] = [
+    { pts: RINGS.O, closed: true },
+    { pts: RINGS.M, closed: true },
+    ...TIER_IDS.map((t) => ({ pts: TIERS[t], closed: false })),
+    ...SPURS.map((pts) => ({ pts, closed: false })),
+    ...RAMP_PTS.map((pts) => ({ pts, closed: false })),
+];
+
 /** Đường đi ngắn nhất (dãy chỉ số đỉnh) từ a tới b theo chiều cho phép (Dijkstra). */
 export function shortestPath(a: number, b: number): number[] {
     const n = NODES.length;

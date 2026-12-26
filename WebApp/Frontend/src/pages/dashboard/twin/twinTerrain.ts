@@ -6,7 +6,7 @@
 // Khi có số liệu trắc địa thật (DXF / LAS / DEM): thay hàm buildTerrain bằng lưới đọc từ dữ liệu đó — phần dựng 3D không phải sửa.
 // Đơn vị: x, y là px "cơ sở" của bản đồ (TWIN_W × TWIN_H, ≈ 2,1 m/px); độ cao tính bằng mét.
 import { DEM_B64, DEM_NX, DEM_NY } from './twinDemData';
-import { DUMP_POS, RINGS } from './twinNet';
+import { DUMP_POS, NODES, RINGS, ROAD_EDGES } from './twinNet';
 import type { Pt } from './twinGeom';
 
 export const M_PER_PX = 2.1;
@@ -19,6 +19,9 @@ export const PIT_MAX_DEPTH_M = 126; // sâu tối đa so với mép (9 tầng); 
 const RIM_BLEND_PX = 14; // đoạn chuyển mượt từ địa hình tự nhiên vào sườn moong
 const DUMP_RISE_M = 22; // bãi thải cao hơn nền quanh nó
 const DUMP_R_PX = 130;
+const ROAD_CORE_PX = 6; // nửa bề rộng mặt đường phẳng (px ảnh, ≈ 12 m mỗi bên)
+const ROAD_BLEND_PX = 15; // tới đây (tính từ tim đường) địa hình trở lại nguyên trạng — phần giữa là mái ta-luy
+const ROAD_MAX_GRADE = 0.14; // dốc dọc tối đa của đường (14 %)
 
 const smooth = (t: number) => {
     const c = Math.min(1, Math.max(0, t));
@@ -84,6 +87,68 @@ export function pitDepth(a: number): number {
     return Math.min(PIT_MAX_DEPTH_M, BENCH_M * (k + smooth((f - 0.62) / 0.38)));
 }
 
+/**
+ * NẮN địa hình theo mạng đường để xe chạy TRÊN mặt đường (không xuyên đất): độ cao tim đường lấy từ địa hình, làm trơn dọc đường và hạn chế dốc dọc
+ * (hai đầu đường nối nhau dùng chung đỉnh nên cao độ liền mạch), rồi san phẳng một dải quanh tim đường, hai bên là mái dốc nối về địa hình cũ.
+ */
+function carveRoads(h: Float32Array, nx: number, ny: number): void {
+    const N = NODES.length;
+    const nb: number[][] = Array.from({ length: N }, () => []);
+    ROAD_EDGES.forEach(([a, b]) => {
+        nb[a].push(b);
+        nb[b].push(a);
+    });
+    let hn = NODES.map((p) => sampleGrid(h, nx, ny, p.x, p.y));
+    for (let it = 0; it < 70; it++) {
+        hn = hn.map((v, i) => (nb[i].length ? 0.5 * v + (0.5 * nb[i].reduce((s, j) => s + hn[j], 0)) / nb[i].length : v));
+    }
+    for (let it = 0; it < 80; it++) {
+        ROAD_EDGES.forEach(([a, b]) => {
+            const lim = ROAD_MAX_GRADE * M_PER_PX * Math.hypot(NODES[a].x - NODES[b].x, NODES[a].y - NODES[b].y);
+            const d = hn[b] - hn[a];
+            if (Math.abs(d) > lim) {
+                const ex = (Math.abs(d) - lim) / 2;
+                hn[a] += Math.sign(d) * ex;
+                hn[b] -= Math.sign(d) * ex;
+            }
+        });
+    }
+    const bestD = new Float32Array(nx * ny).fill(Infinity);
+    const roadH = new Float32Array(nx * ny);
+    const cw = TERRAIN_W / (nx - 1);
+    const ch = TERRAIN_H / (ny - 1);
+    ROAD_EDGES.forEach(([a, b]) => {
+        const A = NODES[a];
+        const B = NODES[b];
+        const dx = B.x - A.x;
+        const dy = B.y - A.y;
+        const l2 = dx * dx + dy * dy || 1;
+        const i0 = Math.max(0, Math.floor((Math.min(A.x, B.x) - ROAD_BLEND_PX) / cw));
+        const i1 = Math.min(nx - 1, Math.ceil((Math.max(A.x, B.x) + ROAD_BLEND_PX) / cw));
+        const j0 = Math.max(0, Math.floor((Math.min(A.y, B.y) - ROAD_BLEND_PX) / ch));
+        const j1 = Math.min(ny - 1, Math.ceil((Math.max(A.y, B.y) + ROAD_BLEND_PX) / ch));
+        for (let j = j0; j <= j1; j++) {
+            for (let i = i0; i <= i1; i++) {
+                const x = i * cw;
+                const y = j * ch;
+                const t = Math.min(1, Math.max(0, ((x - A.x) * dx + (y - A.y) * dy) / l2));
+                const d = Math.hypot(x - (A.x + t * dx), y - (A.y + t * dy));
+                const k = j * nx + i;
+                if (d < bestD[k]) {
+                    bestD[k] = d;
+                    roadH[k] = hn[a] + (hn[b] - hn[a]) * t;
+                }
+            }
+        }
+    });
+    for (let k = 0; k < nx * ny; k++) {
+        const d = bestD[k];
+        if (d >= ROAD_BLEND_PX) continue;
+        const w = d <= ROAD_CORE_PX ? 1 : 1 - smooth((d - ROAD_CORE_PX) / (ROAD_BLEND_PX - ROAD_CORE_PX));
+        h[k] += (roadH[k] - h[k]) * w;
+    }
+}
+
 export interface TerrainGrid {
     nx: number;
     ny: number;
@@ -94,7 +159,7 @@ export interface TerrainGrid {
 }
 
 /** Dựng lưới độ cao (nx × ny) phủ toàn bản đồ. Chạy một lần khi mở màn 3D (vài chục ms). */
-export function buildTerrain(nx = 221, ny = 121): TerrainGrid {
+export function buildTerrain(nx = 441, ny = 241): TerrainGrid {
     const rim = RINGS.O;
     // cao độ mép: SRTM tại các điểm vòng ngoài, làm mượt dọc vòng để mép không lởm chởm
     const raw = rim.map((p) => demAt(p.x, p.y));
@@ -136,6 +201,13 @@ export function buildTerrain(nx = 221, ny = 121): TerrainGrid {
             if (v < mn) mn = v;
             if (v > mx) mx = v;
         }
+    }
+    carveRoads(h, nx, ny);
+    mn = Infinity;
+    mx = -Infinity;
+    for (let k = 0; k < h.length; k++) {
+        if (h[k] < mn) mn = h[k];
+        if (h[k] > mx) mx = h[k];
     }
     return { nx, ny, h, min: mn, max: mx };
 }

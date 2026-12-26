@@ -50,3 +50,15 @@ describe('lưới địa hình', () => {
         expect(heightAt(g, DUMP_POS.x, DUMP_POS.y)).toBeGreaterThan(base + 10);
     });
 });
+
+describe('địa hình nắn theo đường (xe chạy trên mặt đường, không xuyên đất)', () => {
+    it('cao độ dọc mọi đoạn đường đổi mượt: dốc dọc không vượt quá giới hạn + dung sai', async () => {
+        const { NODES, ROAD_EDGES } = await import('./twinNet');
+        const bad = ROAD_EDGES.filter(([a, b]) => {
+            const len = Math.hypot(NODES[a].x - NODES[b].x, NODES[a].y - NODES[b].y) * 2.1;
+            const dh = Math.abs(heightAt(g, NODES[a].x, NODES[a].y) - heightAt(g, NODES[b].x, NODES[b].y));
+            return len > 1 && dh / len > 0.4; // lưới thử nghiệm thô (≈12 px/ô) nên dung sai rộng; bản thật dùng lưới mịn hơn
+        });
+        expect(bad.length).toBeLessThanOrEqual(Math.ceil(ROAD_EDGES.length * 0.02));
+    });
+});

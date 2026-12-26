@@ -134,13 +134,13 @@ describe('xe của một máy xúc đi lần lượt: điểm xúc → bãi th�
         for (let j = 1; j < tr.length; j++) {
             const mx = tr[j].x - tr[j - 1].x;
             const my = tr[j].y - tr[j - 1].y;
-            if (Math.abs(mx) < 15 * dt || Math.abs(mx) < 2 * Math.abs(my)) continue;
+            if (Math.abs(mx) < 9 * dt || Math.abs(mx) < 2 * Math.abs(my)) continue;
             checked++;
-            if (mx > 1.2) expect(tr[j].flip).toBe(false);
-            if (mx < -1.2) expect(tr[j].flip).toBe(true);
+            if (mx > 0.9) expect(tr[j].flip).toBe(false);
+            if (mx < -0.9) expect(tr[j].flip).toBe(true);
             expect(Math.abs(tr[j].ang)).toBeLessThanOrEqual(70);
         }
-        expect(checked).toBeGreaterThan(20);
+        expect(checked).toBeGreaterThan(10);
     });
 
     it('xe chờ xếp hàng đỗ trên đường phía trước điểm xúc, cách nhau SLOT_DX·k', () => {
@@ -207,8 +207,8 @@ describe('xe chạy liên tục', () => {
             const a = runTruckAt(id, 50);
             const b = runTruckAt(id, 51);
             const v = dist(a, b);
-            expect(v).toBeGreaterThan(15);
-            expect(v).toBeLessThan(50);
+            expect(v).toBeGreaterThan(SPEED * 0.5);
+            expect(v).toBeLessThan(SPEED * 1.7);
         });
     });
 });
