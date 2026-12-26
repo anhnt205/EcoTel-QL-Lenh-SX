@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { ThongKeKetNoiService } from "../../services/thongKeKetNoiService";
 import { showConfirmAlert, showErrorAlert, showSuccessAlert } from "../../components/Alert";
+import { canLuuTruocKhiThu } from "./thongKeKetNoiForm";
 
 const LINE = "#e5e9f0";
 const NGUON: Record<string, string> = { giaoDien: "nhập ở đây", env: "từ cấu hình máy chủ", chuaCo: "chưa có" };
@@ -45,6 +46,18 @@ export default function ThongKeKetNoiSettings() {
   const xoaToken = async () => {
     const ok = await showConfirmAlert("Xoá token đã lưu? Điều phối sẽ không lấy được số liệu từ Thống kê cho tới khi dán token mới.");
     if (ok.isConfirmed) luu.mutate({ xoaToken: true });
+  };
+  // Bấm "Kiểm tra kết nối" khi còn địa chỉ / token gõ dở chưa lưu → tự lưu trước rồi mới thử (máy chủ chỉ thử bằng giá trị đã lưu)
+  const kiemTra = async () => {
+    const can = canLuuTruocKhiThu(d?.baseUrl, { baseUrl, token });
+    if (can) {
+      try {
+        await luu.mutateAsync(can);
+      } catch (_) {
+        return; // lỗi lưu đã báo ở onError
+      }
+    }
+    thu.mutate();
   };
 
   return (
@@ -93,8 +106,8 @@ export default function ThongKeKetNoiSettings() {
           <Button variant="contained" size="small" onClick={() => luu.mutate({ baseUrl: url, ...(token.trim() ? { token: token.trim() } : {}) })} disabled={luu.isPending || !url.trim()}>
             Lưu kết nối
           </Button>
-          <Button variant="outlined" size="small" onClick={() => thu.mutate()} disabled={thu.isPending || luu.isPending}>
-            {thu.isPending ? "Đang thử…" : "Kiểm tra kết nối"}
+          <Button variant="outlined" size="small" onClick={kiemTra} disabled={thu.isPending || luu.isPending}>
+            {luu.isPending ? "Đang lưu…" : thu.isPending ? "Đang thử…" : "Kiểm tra kết nối"}
           </Button>
           {d?.nguon.token === "giaoDien" && (
             <Button color="error" size="small" onClick={xoaToken} disabled={luu.isPending}>
