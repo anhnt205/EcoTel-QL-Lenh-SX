@@ -61,6 +61,7 @@ const MODULES = [
   m("tk-fuel-classes", "Chủng loại xe (NL)", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-fuel-classes"]),
   m("tk-machine-types", "Chủng loại máy", "Danh mục › Thiết bị", ADM_DISP, ["machine-types"]),
   m("tk-excavator-types", "Chủng loại máy xúc", "Danh mục › Thiết bị", ADM_DISP, ["excavator-types"]),
+  m("tk-excavator-productivity-966", "Năng suất xúc (966)", "Danh mục › Thiết bị", ADM_DISP, ["excavator-productivities-966"]), // 2026-12-27
   m("tk-vehicle-ranks", "Hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-ranks"]),
   m("tk-vehicle-rank-periods", "Hạng xe theo thời gian", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-rank-periods"]), // 2026-12-24
   m("tk-vehicle-rank-groups", "Nhóm hạng xe/máy", "Danh mục › Thiết bị", ADM_DISP, ["vehicle-rank-groups"]),
@@ -153,7 +154,7 @@ const TK_RESOURCES = [
   "vehicle-category-classes", "vehicle-fuel-classes", "vehicle-rank-groups", "vehicle-ranks", "vehicle-rank-periods",
   "vehicle-types", "machine-types", "excavator-types", "excavator-buckets", "coal-coefficients", "waste-rock-coefficients", "rock-deduction-coefficients",
   "fuel-season-factors", "fuel-rank-factors", "fuel-renovation-factors", "fuel-coal-factors", "fuel-bsnl-factors",
-  "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "report-heads",
+  "xit-coefficients", "mud-split-coefficients", "shift-norms", "ddlt-coefficients", "excavator-productivities-966", "report-heads",
 ];
 
 const isTkModule = (key) => key.startsWith("tk-");

@@ -101,7 +101,7 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     ]);
     expect(texts("Vị trí")).toEqual(["Nơi nhận tải / Vị trí xuất", "Nơi dỡ tải / Vị trí nhập", "Nơi chất tải", "Vị trí khoan", "Khu vực xúc", "Nhóm vỉa", "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập"]);
     expect(texts("Thiết bị")).toEqual([
-      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Hạng xe theo thời gian", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
+      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Năng suất xúc (966)", "Hạng xe/máy", "Hạng xe theo thời gian", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
     expect(texts("Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
     expect(texts("Đơn vị")).toEqual([

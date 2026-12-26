@@ -113,6 +113,7 @@ export const TK_CATALOG_GROUPS: TkMenuGroup[] = [
       { text: "Chủng loại xe (NL)", to: "/danh-muc/chung-loai-xe-nl", module: "tk-fuel-classes" },
       { text: "Chủng loại máy", to: "/danh-muc/chung-loai-may", module: "tk-machine-types" },
       { text: "Chủng loại máy xúc", to: "/danh-muc/chung-loai-may-xuc", module: "tk-excavator-types" },
+      { text: "Năng suất xúc (966)", to: "/danh-muc/nang-suat-xuc-966", module: "tk-excavator-productivity-966" }, // 2026-12-27
       { text: "Hạng xe/máy", to: "/danh-muc/hang-xe", module: "tk-vehicle-ranks" },
       { text: "Hạng xe theo thời gian", to: "/danh-muc/hang-xe-theo-thoi-gian", module: "tk-vehicle-rank-periods" }, // 2026-12-24
       { text: "Nhóm hạng xe/máy", to: "/danh-muc/nhom-hang-xe", module: "tk-vehicle-rank-groups" },
