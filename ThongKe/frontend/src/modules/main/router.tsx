@@ -85,6 +85,7 @@ const FuelCoalFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFacto
 const FuelBsnlFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelBsnlFactors })));
 const ReportPeriodsPage = lazy(() => import("@/modules/catalog/pages/ReportPeriods"));
 const EditLockSettingsPage = lazy(() => import("@/modules/catalog/pages/EditLockSettings"));
+const IntegrationTokensPage = lazy(() => import("@/modules/catalog/pages/IntegrationTokens"));
 const ModelMatrixPage = lazy(() => import("@/modules/catalog/pages/ModelMatrix"));
 const ModelPeriodsPage = lazy(() => import("@/modules/catalog/model/ModelPeriodsPage"));
 const FuelNormMatrixPage = lazy(() => import("@/modules/catalog/pages/FuelNormMatrix"));
@@ -511,8 +512,15 @@ export const mainRoutes = (
           </Suspense>
         }
       />
-      {/* Token liên thông: sinh / thu hồi ở Điều phối > Hệ thống > Kết nối Thống kê, KHÔNG ở Danh mục (2026-12-26, chủ dự án: "Sinh token để ở
-          đây không để ở danh mục"); máy chủ Thống kê vẫn giữ API /system-settings/integration-tokens. */}
+      {/* Token kết nối cho Điều phối / Tài sản (2026-12-26) — chỉ quản trị (máy chủ kiểm quyền users:a) */}
+      <Route
+        path={ROUTES.DANH_MUC.TOKEN_KET_NOI}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <IntegrationTokensPage />
+          </Suspense>
+        }
+      />
 
       {/* Mô hình — mỗi dòng lưu riêng, xem ModelPeriodsPage. Lưới cũ (dạng
           MatrixDefinition dùng chung) giữ lại ở MO_HINH_LUOI làm fallback,

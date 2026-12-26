@@ -181,6 +181,12 @@ export const CATALOG_PATHS_MOVED_TO_TK = ["/shifts", "/deviceTypes", "/deviceMod
 //   Đối chiếu | Thống kê sản lượng | Báo cáo | Hệ thống
 // ---------------------------------------------------------------------------
 
+/**
+ * Trang Thống kê cấp token cho phần mềm khác (2026-12-26). Đứng riêng, KHÔNG nằm trong Danh mục; chỉ quản trị thấy nên không
+ * cần module phân quyền (máy chủ Thống kê kiểm quyền users:a).
+ */
+export const TK_TOKEN_ITEM = { text: "Token kết nối", to: "/he-thong/token-ket-noi" };
+
 /** Mục Thống kê đứng TRƯỚC menu Danh mục (theo thứ tự thanh menu của PM Thống kê). */
 export const TK_NAV_BEFORE_CATALOG: TkMenuItem[] = TK_TOP_ITEMS.filter((i) => ["/bao-cao/dashboard"].includes(i.to));
 

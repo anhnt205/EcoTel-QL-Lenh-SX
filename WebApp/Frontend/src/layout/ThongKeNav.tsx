@@ -17,6 +17,7 @@ import {
   Calculator,
   GitCompareArrows,
   Grid3x3,
+  KeyRound,
   Pickaxe,
   Ruler,
   Truck,
@@ -31,12 +32,14 @@ import {
   TK_NAV_BEFORE_CATALOG,
   TK_REPORT_ITEMS,
   TK_REPORT_MENU_LABEL,
+  TK_TOKEN_ITEM,
   TkMenuItem,
   tkPageRoute,
 } from "./thongkeMenu";
 
 // Biểu tượng cho các mục Thống kê đứng ngoài thanh menu (theo PM Thống kê).
 const ICONS: Record<string, JSX.Element> = {
+  "/he-thong/token-ket-noi": <KeyRound size={20} style={{ color: "inherit" }} />,
   "/nhap-lieu/khai-thac": <Pickaxe size={20} style={{ color: "inherit" }} />,
   "/nhap-lieu/van-tai": <Truck size={20} style={{ color: "inherit" }} />,
   "/danh-muc/dinh-muc-nhien-lieu": <Grid3x3 size={20} style={{ color: "inherit" }} />,
@@ -73,6 +76,8 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
   // chỉ hiện các mục người dùng có quyền Xem (đã cấu hình quyền mới) hoặc theo vai trò cũ (chưa cấu hình)
   const before = TK_NAV_BEFORE_CATALOG.filter((i) => canSeeTkItem(user, i));
   const after = TK_NAV_AFTER_CATALOG.filter((i) => canSeeTkItem(user, i));
+  // Trang cấp token cho Điều phối / Tài sản: chỉ quản trị, đứng cuối, ngoài Danh mục
+  const admin: TkMenuItem[] = user?.role === "admin" ? [{ ...TK_TOKEN_ITEM, module: "" }] : [];
   // 2026-12-09 (chủ dự án: "group chung vào 1 menu to Nhập liệu sản lượng")
   const entry = TK_ENTRY_ITEMS.filter((i) => canSeeTkItem(user, i));
   // 2026-12-19 (chủ dự án: "Thẻ kho than ở phần Báo cáo nhé"): menu Báo cáo = Đầu báo cáo + Thẻ kho than
@@ -170,6 +175,7 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
           </>
         )}
         {after.map(drawerTop)}
+        {admin.map(drawerTop)}
         {report.length > 0 && (
           <>
             <ListItem button onClick={() => setReportOpen((v) => !v)}>
@@ -250,6 +256,7 @@ const ThongKeNav = ({ user, variant, navBtnSx, onNavigate }: Props) => {
         </>
       )}
       {after.map(topButton)}
+      {admin.map(topButton)}
       {report.length > 0 && (
         <>
           <Button

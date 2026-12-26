@@ -16,6 +16,7 @@ import {
   TK_NAV_BEFORE_CATALOG,
   TK_TOP_ITEMS,
   tkPageRoute,
+  TK_TOKEN_ITEM,
 } from "./thongkeMenu";
 import { allowAction, allowModule, canUseWeb, hasPermission, permissionMode, setAction, showModule } from "../permissions/access";
 import { parseHiddenModules } from "../config/features";
@@ -101,14 +102,14 @@ describe("menu Danh mục gộp (Thống kê + Điều phối)", () => {
     ]);
     expect(texts("Vị trí")).toEqual(["Nơi nhận tải / Vị trí xuất", "Nơi dỡ tải / Vị trí nhập", "Nơi chất tải", "Vị trí khoan", "Khu vực xúc", "Nhóm vỉa", "Nhóm kho xuất", "Nhóm kho nhập", "Tầng nhập"]);
     expect(texts("Thiết bị")).toEqual([
-      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
+      "Xe", "Máy", "Chủng loại xe", "Chủng loại xe (NL)", "Chủng loại máy", "Chủng loại máy xúc", "Hạng xe/máy", "Hạng xe theo thời gian", "Nhóm hạng xe/máy", "Năng suất xe (3305)", "Năng suất xe (966)", "Định mức nhiên liệu",
     ]);
     expect(texts("Số Trắc địa")).toEqual(["STD (Đất CN)", "STD (Đất SX/Than SX)", "Áp Trắc địa"]);
     expect(texts("Đơn vị")).toEqual([
       "Phòng ban", "Chức danh", "Chức vụ", "Nhân viên", "Công việc", "Biện pháp an toàn", "Ca làm việc", "Kỳ báo cáo",
     ]);
     expect(texts("Danh mục khác")).toEqual([
-      "Hệ số điều chỉnh", "Hệ số Than TKE trừ đá / KCS", "Hệ số đá thải", "Hệ số xít", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
+      "Hệ số điều chỉnh", "Hệ số than nhập kho", "Hệ số đá thải", "Hệ số trừ đá", "Hệ số xít", "Định mức ca theo máy xúc", "Hệ số tấn DDLT", "Hệ số ĐMNL theo mùa", "Hệ số ĐMNL theo hạng xe",
       "Hệ số ĐMNL theo cải tạo ben", "Hệ số Than (CN-NK)", "Hệ số BSNL", "Hệ số điều chỉnh DMNL", "Hậu tố",
     ]);
   });
@@ -279,5 +280,13 @@ describe("Thống kê sản lượng: trang 2 tab", () => {
   test("tab theo quyền riêng từng module", () => {
     const onlyTrips = custom("manager", { "tk-trip-report": { r: true } });
     expect(TK_OUTPUT_TABS.filter((t) => canSeeTkModule(onlyTrips, t.module)).map((t) => t.key)).toEqual(["bao-chuyen"]);
+  });
+});
+
+describe("trang Token kết nối của Thống kê", () => {
+  test("đứng riêng, không nằm trong Danh mục và không trùng mục Thống kê khác", () => {
+    const catalog = buildMergedCatalog(legacy("admin")).flatMap((g) => g.items.map((i) => i.path));
+    expect(catalog).not.toContain(tkPageRoute(TK_TOKEN_ITEM.to));
+    expect([...TK_TOP_ITEMS, ...TK_CATALOG_GROUPS.flatMap((g) => g.items)].map((i) => i.to)).not.toContain(TK_TOKEN_ITEM.to);
   });
 });

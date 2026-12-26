@@ -73,6 +73,7 @@ export const ROUTES = {
     HE_SO_BSNL: '/danh-muc/he-so-bsnl',
     KY_BAO_CAO: '/danh-muc/ky-bao-cao',
     KHOA_SO: '/danh-muc/khoa-so', // Khoá sổ hằng tháng (2026-11-30)
+    TOKEN_KET_NOI: '/he-thong/token-ket-noi', // Token cấp cho Điều phối / Tài sản (2026-12-26) — không phải danh mục
     MO_HINH: '/danh-muc/mo-hinh',
     MO_HINH_LUOI: '/danh-muc/mo-hinh/luoi-day-du',
     DINH_MUC_NHIEN_LIEU: '/danh-muc/dinh-muc-nhien-lieu',
