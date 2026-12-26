@@ -24,9 +24,9 @@ const EXAGGERATIONS = [1, 1.6, 2.5];
 const EXT_X = 900; // địa hình mở rộng ra mỗi bên (px cơ sở)
 const EXT_Z = 650;
 const PIN_KEY = 'twin3d.pinnedView'; // góc nhìn người dùng đã ghim (localStorage): [x, y, z camera, x, y, z tâm nhìn]
-// Góc nhìn mặc định (khi chưa ghim): camera ở phía đông nhìn về moong, ngẩng ~30°, cách ~1430 px
-const VIEW_CAM = [2006.3, 764.8, 140.6] as const; // x, y, z camera
-const VIEW_TARGET = [775.2, 47.8, 244.2] as const; // x, y, z tâm nhìn
+// Góc nhìn mặc định (khi chưa ghim): chủ dự án xoay và bấm "Ghim góc" ngày 2026-12-27, các con số đọc nguyên từ góc đã ghim đó
+const VIEW_CAM = [1980.5, 663.1, 276.6] as const; // x, y, z camera
+const VIEW_TARGET = [749.4, -53.9, 380.2] as const; // x, y, z tâm nhìn
 const ROAD_HALF_W = 6; // nửa bề rộng mặt đường vẽ (px ảnh)
 const SKY = 0x5f7480; // màu sương xa: phần ngoài địa hình hoà vào đây thay vì đen
 
