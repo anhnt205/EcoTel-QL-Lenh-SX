@@ -4,7 +4,7 @@
 //  - thiết bị không hoạt động không vẽ trên bản đồ (xem danh sách bên trái và chú giải: Dừng / kho, Bảo dưỡng).
 // Vị trí xe được đặt trực tiếp lên phần tử SVG mỗi khung hình (không qua React) để chạy mượt khi có hàng trăm xe; React chỉ vẽ lại khi có xe đổi giai đoạn.
 // Bấm vào xe/máy/thẻ để xem chi tiết ở sidebar phải. Người dùng bật "giảm chuyển động" của hệ điều hành → mọi thứ đứng yên.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
@@ -252,8 +252,52 @@ function TileLayer({ view, fa, sz }: { view: View; fa: number; sz: number }) {
     );
 }
 
-export default function TwinMap({ twin }: { twin: TwinState }) {
-    const box = useRef<HTMLDivElement>(null);
+export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bảng thông tin thiết bị hiện nổi bên phải khi bản đồ đang mở rộng toàn màn hình (khi đó sidebar bị che) */ sidePanel?: React.ReactNode }) {
+    const box = useRef<HTMLDivElement | null>(null);
+    const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null); // phần tử khung hiện tại (đổi khi chuyển sang chế độ phủ cửa sổ)
+    const setBox = useCallback((n: HTMLDivElement | null) => {
+        box.current = n;
+        if (n) setBoxEl(n);
+    }, []);
+    const [expanded, setExpanded] = useState(false); // mở rộng toàn màn hình (Fullscreen API; trình duyệt không hỗ trợ thì phủ kín cửa sổ)
+    const nativeFs = useRef(false);
+    const overlay = expanded && !nativeFs.current; // không có Fullscreen API: phủ kín cửa sổ, đưa ra thẳng body để nằm trên mọi lớp của trang
+    useEffect(() => {
+        const on = () => {
+            if (nativeFs.current) setExpanded(document.fullscreenElement === box.current);
+        };
+        document.addEventListener('fullscreenchange', on);
+        return () => document.removeEventListener('fullscreenchange', on);
+    }, []);
+    useEffect(() => {
+        if (!expanded || nativeFs.current) return;
+        const esc = (e: KeyboardEvent) => e.key === 'Escape' && setExpanded(false); // chế độ phủ cửa sổ: Esc để thu lại
+        window.addEventListener('keydown', esc);
+        return () => window.removeEventListener('keydown', esc);
+    }, [expanded]);
+    const toggleExpand = () => {
+        const el = box.current;
+        if (!el) return;
+        if (expanded) {
+            if (document.fullscreenElement) void document.exitFullscreen();
+            nativeFs.current = false;
+            setExpanded(false);
+        } else if (el.requestFullscreen) {
+            nativeFs.current = true;
+            const fallback = () => {
+                nativeFs.current = false;
+                setExpanded(true);
+            };
+            // Vài môi trường (khung nhúng, trình duyệt cũ) nhận lệnh mà không vào toàn màn hình thật → phủ kín cửa sổ thay thế
+            el.requestFullscreen()
+                .then(() => {
+                    if (document.fullscreenElement !== el) fallback();
+                })
+                .catch(fallback);
+        } else {
+            setExpanded(true);
+        }
+    };
     const [scale, setScale] = useState(0.6); // px màn hình / px ảnh (tại mức phóng 1×: ảnh phủ kín khung)
     const [fa, setFa] = useState(IMG_ASPECT); // tỉ lệ rộng/cao của khung bản đồ: khung nhìn luôn cùng tỉ lệ này nên ảnh tràn khung, không lề
     const faRef = useRef(fa);
@@ -281,7 +325,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         });
         ro.observe(el);
         return () => ro.disconnect();
-    }, []);
+    }, [overlay]);
 
     const svgRef = useRef<SVGSVGElement>(null);
     const [boxSel, setBoxSel] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -300,7 +344,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         };
         el.addEventListener('wheel', onWheel, { passive: false });
         return () => el.removeEventListener('wheel', onWheel);
-    }, []);
+    }, [overlay]);
     const local = (e: React.PointerEvent) => {
         const r = svgRef.current!.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
@@ -442,7 +486,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             const dot = leaderDot.current;
             const end = leaderEnd.current;
             const svg = svgRef.current;
-            const panel = document.querySelector('[data-twin-info]');
+            const panel = (expanded ? box.current : document)?.querySelector('[data-twin-info]'); // đang mở rộng: bảng nổi trong bản đồ, không phải sidebar bị che
             if (!path || !dot || !end || !svg || !panel) return;
             const { items: its, placedOf: place } = live.current;
             const it = its.find((i) => i.d.id === selId);
@@ -472,7 +516,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         };
         raf = requestAnimationFrame(frame);
         return () => cancelAnimationFrame(raf);
-    }, [selId]);
+    }, [selId, expanded]);
 
     const T0 = simTime();
     const anim = !reduce;
@@ -497,8 +541,8 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     const title = (d: TwinDevice) => <title>{`${deviceTitle(d)}${d.department ? ` · ${d.department.code}` : ''}`}</title>;
     const work = items.filter((i) => i.kind === 'work');
 
-    return (
-        <Box ref={box} sx={{ position: 'absolute', inset: 0, overflow: 'hidden', bgcolor: '#0b1118' }}>
+    const content = (
+        <Box ref={setBox} sx={overlay ? { position: 'fixed', inset: 0, zIndex: 1400, overflow: 'hidden', bgcolor: '#0b1118' } : { position: 'absolute', inset: 0, overflow: 'hidden', bgcolor: '#0b1118' }}>
             <svg
                 ref={svgRef}
                 viewBox={`${view.x.toFixed(2)} ${view.y.toFixed(2)} ${view.w.toFixed(2)} ${viewH(view, fa).toFixed(2)}`}
@@ -617,6 +661,9 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                         {b.t}
                     </Box>
                 ))}
+                <Box component="button" type="button" title={expanded ? 'Thu nhỏ bản đồ (Esc)' : 'Mở rộng bản đồ toàn màn hình'} aria-label={expanded ? 'Thu nhỏ bản đồ' : 'Mở rộng bản đồ toàn màn hình'} onClick={toggleExpand} sx={ZOOM_BTN}>
+                    {expanded ? '✕' : '⛶'}
+                </Box>
                 {zoom > 1.01 && (
                     <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(fullView(fa))} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
                         Toàn cảnh · {zoom.toFixed(1)}×
@@ -637,7 +684,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                         <circle ref={leaderDot} r={4} fill="#22d3ee" stroke="#0b1118" strokeWidth={1.2} style={{ display: 'none' }} />
                         <circle ref={leaderEnd} r={3.5} fill="#0b1118" stroke="#22d3ee" strokeWidth={1.6} style={{ display: 'none' }} />
                     </svg>,
-                    document.body,
+                    expanded && boxEl ? boxEl : document.body,
                 )}</>
             )}
 
@@ -645,9 +692,15 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 {TWIN_ATTRIBUTION}
             </Typography>
 
+            {/* Mở rộng toàn màn hình: sidebar bị che → hiện bảng thông tin thiết bị đang chọn nổi bên phải */}
+            {expanded && sidePanel && (
+                <Box sx={{ position: 'absolute', right: 10, top: 10, bottom: 86, width: 290, zIndex: 3, display: 'flex', flexDirection: 'column', minHeight: 0 }}>{sidePanel}</Box>
+            )}
+
             <Legend twin={twin} snap={snap} />
         </Box>
     );
+    return overlay ? createPortal(content, document.body) : content;
 }
 
 /** Thanh chú thích dưới ảnh: màu = giai đoạn hoạt động, số = số thiết bị; bấm để ẩn/hiện nhóm trạng thái tương ứng. */
