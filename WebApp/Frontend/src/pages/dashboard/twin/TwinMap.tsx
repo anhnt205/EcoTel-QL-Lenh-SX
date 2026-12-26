@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
-import { projectToRoute, ROUTE_PATH, routeAt, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { ROAD_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { nearestRoad } from './twinNet';
 import { clampView, clientToImage, FULL, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
@@ -183,7 +184,7 @@ function DrillTag({ d }: { d: TwinDevice }) {
 
 /** Máy xúc quay mặt về phía đường moong gần nhất (nơi xe đỗ vào xúc): hình gốc quay mặt phải, nên bên trái đường thì lật. */
 const facesLeft = (at: { x: number; y: number }) => {
-    const r = routeAt(projectToRoute(at));
+    const r = nearestRoad(at);
     return r.x < at.x - 2;
 };
 
@@ -234,7 +235,6 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         if (e.button > 2) return;
         const l = local(e);
         drag.current = { mode: e.button === 0 && !e.shiftKey ? 'box' : 'pan', sx: l.x, sy: l.y, v0: viewRef.current, moved: false };
-        svgRef.current?.setPointerCapture(e.pointerId);
     };
     const onMove = (e: React.PointerEvent) => {
         const d = drag.current;
@@ -242,6 +242,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
         const l = local(e);
         if (!d.moved && Math.hypot(l.x - d.sx, l.y - d.sy) < 6) return;
         d.moved = true;
+        svgRef.current?.setPointerCapture(e.pointerId); // chỉ bắt khi đang kéo: bắt ngay lúc nhấn sẽ làm sự kiện click không tới được xe
         if (d.mode === 'box') {
             setBoxSel({ x0: d.sx, y0: d.sy, x1: l.x, y1: l.y });
         } else {
@@ -375,6 +376,23 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
 
     const T0 = simTime();
     const anim = !reduce;
+    // Bấm lên nền bản đồ: chọn xe/thiết bị GẦN NHẤT quanh chỗ bấm (xe nhỏ và đang chạy nên bấm trúng thân xe rất khó)
+    const pickNearest = (e: React.MouseEvent) => {
+        const svg = svgRef.current;
+        const t = e.target as Element;
+        if (!svg || (t !== svg && t.getAttribute('href') !== TWIN_IMG)) return; // bấm trúng xe thì chính xe đó đã nhận
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return;
+        const T = simTime();
+        let best: { id: string; d: number } | null = null;
+        live.current.items.forEach((it) => {
+            if (it.kind === 'idle') return;
+            const pos = it.kind === 'run' || it.kind === 'cycle' ? live.current.placedOf(it, T) : it.at;
+            const d = Math.hypot(pos.x * ctm.a + ctm.e - e.clientX, (pos.y - 4 * k) * ctm.d + ctm.f - e.clientY);
+            if (d < 22 && (!best || d < best.d)) best = { id: it.d.id, d };
+        });
+        if (best) select((best as { id: string }).id);
+    };
     const click = (id: string) => ({ onClick: () => select(id), style: { cursor: 'pointer' } as const });
     const title = (d: TwinDevice) => <title>{`${deviceTitle(d)}${d.department ? ` · ${d.department.code}` : ''}`}</title>;
     const work = items.filter((i) => i.kind === 'work');
@@ -400,6 +418,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
                 onContextMenu={(e) => e.preventDefault()}
+                onClick={pickNearest}
                 onClickCapture={(e) => {
                     if (suppressClick.current) {
                         e.stopPropagation();
@@ -409,7 +428,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             >
                 <TwinDefs />
                 <image href={TWIN_IMG} x="0" y="0" width={TWIN_W} height={TWIN_H} />
-                <path d={ROUTE_PATH} fill="none" stroke="rgba(34,211,238,.6)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
+                <path d={ROAD_PATH} fill="none" stroke="rgba(34,211,238,.6)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
                     {anim && <animate attributeName="stroke-dashoffset" values={`0;${-28 * k}`} dur="1.6s" repeatCount="indefinite" />}
                 </path>
 
@@ -456,7 +475,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                         >
                             {title(d)}
                             <g transform={`scale(${k})`}>
-                                <ellipse rx={24} ry={16} fill="transparent" />
+                                <ellipse rx={14} ry={9} cy={-4} fill="transparent" /> {/* vùng bấm đúng cỡ thân xe: to hơn sẽ đè lên xe bên cạnh */}
                                 <Vehicle
                                     d={d}
                                     color={color}
@@ -516,8 +535,8 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
             </Box>
 
 
-            {selId &&
-                createPortal(
+            {selId && (
+                <>{createPortal(
                     <svg style={{ position: 'fixed', left: 0, top: 0, width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: 1200 }}>
                         <path ref={leaderPath} fill="none" stroke="#22d3ee" strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" style={{ display: 'none', filter: 'drop-shadow(0 0 3px rgba(34,211,238,.8))' }}>
                             <animate attributeName="stroke-dashoffset" values="0;-22" dur="1s" repeatCount="indefinite" />
@@ -526,7 +545,8 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                         <circle ref={leaderEnd} r={3.5} fill="#0b1118" stroke="#22d3ee" strokeWidth={1.6} style={{ display: 'none' }} />
                     </svg>,
                     document.body,
-                )}
+                )}</>
+            )}
 
             <Legend twin={twin} snap={snap} />
         </Box>
