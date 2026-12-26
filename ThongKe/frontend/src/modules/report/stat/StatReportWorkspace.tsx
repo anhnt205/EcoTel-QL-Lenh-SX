@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronRight, CircleAlert, FileText, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from "react";
+import { useFitViewport } from "@/hooks/useFitViewport";
 import { useNavigate, useParams } from "react-router-dom";
 import { ROUTES } from "@/constants/routes";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
@@ -146,6 +147,8 @@ export default function StatReportWorkspace() {
   const { code } = useParams();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
+  const asideRef = useRef<HTMLElement>(null); // danh sách báo cáo: cao vừa màn hình (hooks/useFitViewport)
+  useFitViewport(asideRef, {}, collapsed);
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const ref = useRef<HTMLDivElement>(null);
@@ -176,9 +179,9 @@ export default function StatReportWorkspace() {
 
   return (
     <div ref={ref} className="min-h-full bg-[#eef2f9] p-3">
-      <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[340px_minmax(0,1fr)]"}`}>
+      <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]"}`}>
         {!collapsed && (
-          <aside className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2 lg:max-h-[760px]">
+          <aside ref={asideRef} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-slate-800">Báo cáo thống kê</h2>

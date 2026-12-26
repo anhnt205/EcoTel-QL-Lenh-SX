@@ -5,6 +5,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ROUTES } from "@/constants/routes";
 import { useEmbedAutoHeight } from "@/hooks/useEmbedAutoHeight";
+import { useFitViewport } from "@/hooks/useFitViewport";
 import { createCatalogService } from "@/modules/catalog/catalogService";
 import type { ReportCommand } from "./conveyor/ConveyorReportPage";
 import ReportVersionNodes from "./ReportVersionNodes";
@@ -111,6 +112,8 @@ export default function ReportWorkspace() {
   // Mở thẳng một báo cáo (đường dẫn, F5): cuộn danh sách tới mục đang chọn nếu nó khuất. Bấm chọn trong danh sách thì
   // mục đã nằm trong khung nên không cuộn — danh sách đứng yên đúng chỗ (chủ dự án 2026-12-20).
   const navRef = useRef<HTMLElement>(null);
+  const asideRef = useRef<HTMLElement>(null); // danh sách báo cáo: cao vừa màn hình (hooks/useFitViewport)
+  useFitViewport(asideRef, {}, collapsed);
   const listReady = !list.isLoading;
   useEffect(() => {
     const nav = navRef.current;
@@ -134,9 +137,9 @@ export default function ReportWorkspace() {
 
   return (
     <div ref={ref} className="min-h-full bg-[#eef2f9] p-3">
-      <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[320px_minmax(0,1fr)]"}`}>
+      <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]"}`}>
         {!collapsed && (
-          <aside className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2 lg:max-h-[720px]">
+          <aside ref={asideRef} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-slate-800">Danh sách báo cáo</h2>

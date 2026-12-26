@@ -3,6 +3,7 @@ import { CopyPlus, Download, FilePlus2, Pencil, Save, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useFitViewport } from "@/hooks/useFitViewport";
 import { PrintButton } from "@/components/PrintButton";
 import ConveyorForm from "./ConveyorForm";
 import ListFilter from "./ListFilter";
@@ -243,6 +244,8 @@ export default function TableReportPage<R, S>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
   const paperRef = useRef<HTMLDivElement>(null); // tờ báo cáo đang xem — nút In
+  const asideRef = useRef<HTMLElement>(null); // khung bên trái: cao vừa màn hình (hooks/useFitViewport)
+  useFitViewport(asideRef);
   const activeId = screen === "view" ? (viewing?.id ?? null) : (editing?.id ?? null);
   useEffect(() => {
     onActiveVersion?.(activeId);
@@ -380,14 +383,14 @@ export default function TableReportPage<R, S>({
         {(rows.isError || saved.isError) && <span className="text-red-600"> Không tải được số liệu.</span>}
       </div>
 
-      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <aside
+      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
+        <aside ref={asideRef}
           onFocusCapture={(e) => {
             const t = e.target as HTMLElement;
             setActive(t.closest<HTMLElement>("[data-field]")?.dataset.field ?? t.id ?? null);
           }}
           onBlurCapture={() => setActive(null)}
-          className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
+          className="rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:overflow-y-auto">
           {ready ? <ConveyorForm doc={doc} edit={edit} hasData={false} extraFirst={spec.extraFirst} extra={spec.extraForm?.(doc, edit, sheet, { year, month })} /> : <div className="text-sm text-gray-500">Đang tải…</div>}
         </aside>
         <div className="min-w-0 rounded-lg" ref={paperRef}>

@@ -52,10 +52,12 @@ export function FreezePanes({ children }: { children: ReactNode }) {
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     const ro = new ResizeObserver(run);
     ro.observe(el);
+    window.addEventListener("resize", run); // khung cuộn cao vừa màn hình: đổi cỡ cửa sổ thì tính lại
     return () => {
       cancelAnimationFrame(frame);
       mo.disconnect();
       ro.disconnect();
+      window.removeEventListener("resize", run);
       clearFreeze(el);
     };
   }, [setting]);

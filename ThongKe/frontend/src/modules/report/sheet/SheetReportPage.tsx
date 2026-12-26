@@ -3,6 +3,7 @@ import { CopyPlus, Download, Eraser, FilePlus2, Pencil, RotateCcw, Save, X } fro
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useFitViewport } from "@/hooks/useFitViewport";
 import { PrintButton } from "@/components/PrintButton";
 import { conveyorService, type SheetDataResult, type VersionDetail } from "../conveyor/conveyorService";
 import SheetForm, { textFields } from "./SheetForm";
@@ -383,6 +384,8 @@ export default function SheetReportPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
   const paperRef = useRef<HTMLDivElement>(null); // tờ báo cáo đang xem — nút In
+  const asideRef = useRef<HTMLElement>(null); // khung bên trái: cao vừa màn hình (hooks/useFitViewport)
+  useFitViewport(asideRef);
   const activeId = screen === "view" ? (viewing?.id ?? null) : (editing?.id ?? null);
   useEffect(() => {
     onActiveVersion?.(activeId);
@@ -491,8 +494,8 @@ export default function SheetReportPage({
         Muốn tính nhanh có thể gõ phép tính bắt đầu bằng dấu = (ví dụ =37+69+504). Chữ <b>THÁNG … NĂM …</b> theo ô Tháng / Năm ở trên.
         {failed && <span className="text-red-600"> Không tải được dữ liệu.</span>}
       </div>
-      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <aside className="space-y-3 rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:max-h-[760px] lg:overflow-y-auto">
+      <div className="grid items-start gap-3 bg-[#eef2f9] p-3 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]">
+        <aside ref={asideRef} className="space-y-3 rounded border bg-white p-3 shadow-sm lg:sticky lg:top-2 lg:overflow-y-auto">
           {sheet ? (
             <>
               {paperHead && <HeadingSections texts={head} onChange={(t) => ready && setHeadDrafts((d) => ({ ...d, [period]: t }))} />}

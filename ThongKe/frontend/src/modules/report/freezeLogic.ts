@@ -3,8 +3,9 @@
  *
  * Các tờ báo cáo (Băng tải, Động, Ma trận, Pivot, Chỉ tiêu, biểu Excel, biểu thống kê HĐ 9197…) đều vẽ bằng một bảng HTML trong khung cuộn
  * ngang của riêng nó — nên làm một chỗ, chạy trên DOM: tìm bảng chính (nhiều ô nhất), cho khung chứa nó cuộn được cả dọc (cao tối đa
- * {@link FRAME_MAX_H}), rồi gắn {@code position: sticky} cho các ô của N hàng đầu (top) và M cột đầu (left). Không đổi markup của từng tờ.
+ * {@link fitViewportHeight}), rồi gắn {@code position: sticky} cho các ô của N hàng đầu (top) và M cột đầu (left). Không đổi markup của từng tờ.
  */
+import { fitViewportHeight } from "@/hooks/useFitViewport";
 
 /** Lựa chọn hàng: "head" = mọi hàng trong {@code <thead>} của bảng; số = N hàng đầu bảng; 0 = không cố định. */
 export type FreezeRows = "head" | number;
@@ -15,8 +16,8 @@ export interface FreezeSetting {
 
 export const FREEZE_OFF: FreezeSetting = { rows: 0, cols: 0 };
 export const FREEZE_KEY = "tk.report.freeze.v1";
-/** Chiều cao tối đa của khung cuộn khi đang cố định (px) — trang chạy trong khung Portal tự giãn cao nên không dùng vh được. */
-export const FRAME_MAX_H = 700;
+/** Chiều cao tối thiểu của khung cuộn khi đang cố định (px); chiều cao thật theo cỡ màn hình — xem {@link fitViewportHeight}. */
+export const FRAME_MIN_H = 320;
 
 export const isFreezeOn = (s: FreezeSetting) => s.rows !== 0 || s.cols > 0;
 
@@ -150,7 +151,7 @@ export function applyFreeze(root: HTMLElement, s: FreezeSetting) {
   const frame = scrollFrameOf(table, root);
   remember(frame, ["overflow", "maxHeight"]);
   frame.style.overflow = "auto";
-  frame.style.maxHeight = `${FRAME_MAX_H}px`;
+  frame.style.maxHeight = `${fitViewportHeight(frame.getBoundingClientRect().top, window.innerHeight, 12, FRAME_MIN_H)}px`;
 
   // Đo theo đơn vị CSS của chính bảng: tờ báo cáo có thể thu phóng (zoom) nên đổi toạ độ màn hình về px của bảng.
   const tRect = table.getBoundingClientRect();
