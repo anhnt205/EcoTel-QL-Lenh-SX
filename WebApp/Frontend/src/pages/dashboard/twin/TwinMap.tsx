@@ -444,7 +444,7 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
     };
     const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v, fa) / 2, f, fa));
 
-    const { all, plan, picked, clearPick, select, tk, trucksByExcavator } = twin;
+    const { all, plan, picked, select, tk, trucksByExcavator } = twin;
     const items = plan.items;
     const snap = useSimSnapshot(plan);
     // Hình xe, biển số và thẻ vẽ theo px "hình vẽ"; màn nhỏ thì thu nhỏ tới 72% cho đỡ chồng chéo. k = px ảnh / px hình vẽ
@@ -767,15 +767,10 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
             <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset + (barMode ? 34 : 0), zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
-            {/* Thẻ thông tin thiết bị: rê chuột → nổi cạnh con trỏ; đã bấm chọn → ghim góc phải (dưới nút đồng hồ), có nút đóng */}
+            {/* Thẻ thông tin thiết bị: chỉ hiện khi rê chuột (nổi cạnh con trỏ); bấm chọn KHÔNG ghim thẻ nữa (chủ dự án 2026-12-27) */}
             {card && hoverId && all.find((d) => d.id === hoverId) && (
                 <Box ref={hoverEl} sx={{ position: 'absolute', zIndex: 5, width: 270, pointerEvents: 'none' }}>
                     {card(all.find((d) => d.id === hoverId)!, 'hover')}
-                </Box>
-            )}
-            {card && picked && !hoverId && (
-                <Box sx={{ position: 'absolute', right: 10, top: 64, width: 280, maxHeight: `calc(100% - ${130 + bottomInset}px)`, zIndex: 4, overflowY: 'auto', borderRadius: '10px' }}>
-                    {card(picked, 'pin', clearPick)}
                 </Box>
             )}
 
