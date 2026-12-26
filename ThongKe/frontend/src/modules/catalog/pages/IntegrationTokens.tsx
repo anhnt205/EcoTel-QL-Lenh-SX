@@ -28,6 +28,22 @@ const unwrap = <T,>(res: { data?: { data?: T } }): T => res.data?.data as T;
 const fmt = (s?: string) => (s ? new Date(s).toLocaleString("vi-VN", { hour12: false }) : "—");
 const errMsg = (e: any) => e?.response?.data?.message || e?.message || "Thao tác thất bại";
 
+/**
+ * Địa chỉ gọi thẳng trong máy chủ, không vòng ra IP công cộng: các phần mềm cùng máy chạy trong container Docker, 172.17.0.1 là cổng ra máy chủ của
+ * mọi container (mặc định của Docker trên Linux). Trang mở qua tên miền (không có số cổng) thì không suy ra được cổng → null.
+ */
+const diaChiCungMay = (congCong: string): string | null => {
+  try {
+    const u = new URL(congCong);
+    if (!u.port) return null;
+    u.protocol = "http:";
+    u.hostname = "172.17.0.1";
+    return u.toString().replace(/\/$/, "");
+  } catch {
+    return null;
+  }
+};
+
 const STATUS: Record<TokenView["status"], { label: string; cls: string }> = {
   ACTIVE: { label: "Đang hiệu lực", cls: "bg-emerald-100 text-emerald-800" },
   EXPIRED: { label: "Hết hạn", cls: "bg-amber-100 text-amber-800" },
@@ -59,6 +75,7 @@ const IntegrationTokensPage: React.FC = () => {
   const [name, setName] = useState("Tài sản");
   const [days, setDays] = useState("365");
   const [revokeOthers, setRevokeOthers] = useState(false); // tích = cắt kết nối của MỌI phần mềm đang dùng token cũ
+  const [cungMay, setCungMay] = useState(true); // phần mềm nhận token đặt cùng máy chủ với Thống kê hay máy chủ khác
   const [fresh, setFresh] = useState<string | null>(null); // bản rõ vừa sinh — chỉ giữ trong bộ nhớ trang
 
   const { data: tokens = [], isLoading, error } = useQuery({
@@ -115,6 +132,8 @@ const IntegrationTokensPage: React.FC = () => {
       return b;
     }
   })();
+  const noiBo = diaChiCungMay(apiBase);
+  const diaChi = cungMay && noiBo ? noiBo : apiBase;
   const forbidden = (error as any)?.response?.status === 403;
 
   return (
@@ -152,6 +171,26 @@ const IntegrationTokensPage: React.FC = () => {
             Sinh token
           </Button>
         </div>
+        <fieldset className="space-y-1 text-xs text-gray-700 dark:text-gray-300">
+          <legend className="text-gray-600">Phần mềm nhận token đặt ở đâu</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <label className="flex items-center gap-2">
+              <input type="radio" name="noi-dat" checked={cungMay} onChange={() => setCungMay(true)} />
+              Cùng máy chủ với Thống kê
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" name="noi-dat" checked={!cungMay} onChange={() => setCungMay(false)} />
+              Máy chủ khác
+            </label>
+          </div>
+          <div className="text-gray-500">
+            {!cungMay
+              ? "Dùng địa chỉ công cộng của Thống kê, máy chủ kia phải ra được địa chỉ này."
+              : noiBo
+                ? "Dùng địa chỉ nội bộ, dữ liệu không đi ra ngoài máy chủ."
+                : "Trang đang mở qua tên miền nên chưa biết cổng nội bộ, tạm dùng địa chỉ công cộng."}
+          </div>
+        </fieldset>
         <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
           <input type="checkbox" checked={revokeOthers} onChange={(e) => setRevokeOthers(e.target.checked)} />
           Thu hồi mọi token còn hiệu lực trước đó (cắt kết nối của các phần mềm đang dùng)
@@ -175,10 +214,10 @@ const IntegrationTokensPage: React.FC = () => {
               </Button>
             </div>
             <div className="space-y-1 border-t border-amber-200 pt-3">
-              <div className="text-xs text-gray-700">2. Địa chỉ API Thống kê — dán vào ô «Địa chỉ», không phải ô Token</div>
+              <div className="text-xs text-gray-700">2. Địa chỉ API Thống kê ({diaChi === noiBo ? "cùng máy chủ" : "máy chủ khác"}) — dán vào ô «Địa chỉ», không phải ô Token</div>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded bg-white border border-gray-200 px-2 py-1 text-xs select-all">{apiBase}</code>
-                <Button size="sm" variant="outline" onClick={() => copy(apiBase, "địa chỉ API")}>
+                <code className="break-all rounded bg-white border border-gray-200 px-2 py-1 text-xs select-all">{diaChi}</code>
+                <Button size="sm" variant="outline" onClick={() => copy(diaChi, "địa chỉ API")}>
                   Sao chép địa chỉ
                 </Button>
               </div>
@@ -254,6 +293,11 @@ const IntegrationTokensPage: React.FC = () => {
         <p>
           Gửi kèm header <code>Authorization: Bearer &lt;token&gt;</code> (token dạng <code>tkx_…</code>, 47 ký tự). Địa chỉ gốc API:{" "}
           <code className="select-all">{apiBase}</code>
+          {noiBo && (
+            <>
+              , phần mềm cùng máy chủ có thể dùng <code className="select-all">{noiBo}</code>
+            </>
+          )}
         </p>
         <ul className="list-disc pl-5 space-y-1">
           <li>
