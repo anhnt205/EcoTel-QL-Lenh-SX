@@ -526,8 +526,8 @@ export default function ProductionReportPage() {
                   <TableCell
                     key={column.id}
                     data-col={column.id}
-                    style={{ width: column.getSize() }}
-                    className="px-2 py-1.5 text-center border-r border-blue-100 dark:border-blue-900 whitespace-nowrap overflow-hidden text-ellipsis text-xs font-bold tabular-nums text-blue-900 dark:text-blue-100"
+                    style={{ width: column.getSize(), backgroundColor: "#fff7d6", color: "#0b2a5b", borderBottom: "2px solid #f59e0b" }}
+                    className="px-2 py-1.5 text-center border-r border-amber-200 whitespace-nowrap overflow-hidden text-ellipsis text-xs font-bold tabular-nums"
                   >
                     {column.id === "stt" || (i === 0 && !table.getColumn("stt")?.getIsVisible()) ? "Tổng" : (columnTotals[column.id] ?? "")}
                   </TableCell>
