@@ -3,7 +3,7 @@ import DynamicPaper from "./DynamicPaper";
 import DynamicFilterBar from "./DynamicFilterBar";
 import PivotForm, { usePivotFields } from "./PivotForm";
 import UnitForm from "./UnitForm";
-import { buildUnitView, CA_XE_PIVOT, DIFF_PIVOT, RAIN_PIVOT, requestPivot } from "./unitViews";
+import { buildUnitView, CA_XE_PIVOT, DIFF_PIVOT, OVER_PIVOT, RAIN_PIVOT, requestPivot } from "./unitViews";
 import { exportDynamic } from "./dynamicExcel";
 import { cleanPivot, defaultDynamicDoc, fieldsCache, SOAT_CD_PIVOT, type PivotLine, type PivotTable } from "./dynamicLogic";
 import { conveyorService } from "./conveyorService";
@@ -72,7 +72,9 @@ const DIFF_SPEC = unitSpec(DIFF_PIVOT, (year, month) => ({
 }));
 const CA_XE_SPEC = unitSpec(CA_XE_PIVOT, (year, month) => ({ title: "BÁO CÁO CA XE SẢN XUẤT", subtitle: `Tháng ${month} năm ${year}` }));
 
-const SPECS: Record<string, TableReportSpec<PivotLine, PivotTable>> = { "soat-cd": SOAT_SPEC, "hs-ngay-mua": RAIN_SPEC, "chenh-lech-tdia": DIFF_SPEC, "ca-xe-sx": CA_XE_SPEC };
+const OVER_SPEC = unitSpec(OVER_PIVOT, (year, month) => ({ title: "BÁO CÁO VƯỢT MÁY XÚC THEO QĐ 966", subtitle: `Tháng ${month} năm ${year}` }));
+
+const SPECS: Record<string, TableReportSpec<PivotLine, PivotTable>> = { "soat-cd": SOAT_SPEC, "hs-ngay-mua": RAIN_SPEC, "chenh-lech-tdia": DIFF_SPEC, "ca-xe-sx": CA_XE_SPEC, "vuot-may-xuc": OVER_SPEC };
 
 export default function DynamicReportPage(props: { name: string; reportKey: string; leading?: ReactNode; command?: ReportCommand | null; onSaved?: () => void; onActiveVersion?: (id: number | null) => void }) {
   const fields = usePivotFields();

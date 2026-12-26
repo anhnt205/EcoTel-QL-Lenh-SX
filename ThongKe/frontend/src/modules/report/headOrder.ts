@@ -11,6 +11,7 @@ export const HEAD_ORDER: string[] = [
   "NTNL-CTR-KT2",
   "NTNL-CT-KT3",
   "NTNL-TONG-HOP-DNMM",
+  "NTNL-VUOT-MAY-XUC-966",
   // "Biên bản nghiệm thu nhiên liệu Vận tải" (2026-12-23): Bảng tổng hợp sản lượng tháng, Hệ số ngày mưa, Chênh lệch trắc địa,
   // Quyết toán nhiên liệu PXVT 1, 4, 5, 6, 9, Báo cáo quyết toán nhiên liệu Vận tải
   "NLTH-SAN-LUONG",

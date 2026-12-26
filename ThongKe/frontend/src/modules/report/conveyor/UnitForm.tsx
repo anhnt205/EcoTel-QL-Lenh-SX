@@ -4,7 +4,7 @@ import { ValueFilter } from "./DynamicFilterBar";
 import type { ConveyorDoc } from "./conveyorLogic";
 import { cleanPivot, DYNAMIC_HIDDEN_DIMS, type PivotConfig } from "./dynamicLogic";
 import { usePivotFields } from "./pivotFields";
-import { UNIT_DIM } from "./unitViews";
+import { OVER_MEASURES, UNIT_DIM } from "./unitViews";
 
 const BLOCK = "space-y-1.5 rounded border p-2";
 const CHIP = "flex items-center gap-1 rounded border bg-white px-1.5 py-1";
@@ -18,7 +18,7 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
   const fields = usePivotFields();
   const cfg = cleanPivot(doc.layout);
   const set = (patch: Partial<PivotConfig>) => edit({ layout: { ...cfg, ...patch } });
-  const measures = fields?.measures ?? [];
+  const measures = (fields?.measures ?? []).filter((m) => cfg.view !== "over" || OVER_MEASURES.includes(m.id)); // Vượt máy xúc: chỉ m3
   const label = (id: string) => fields?.dims.find((d) => d.id === id)?.label ?? id;
   const pick = (i: number, id: string) => set({ measures: Object.assign([...cfg.measures], { [i]: id }) });
   const select = (i: number, title: string) => (
@@ -31,7 +31,7 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
   );
   const rain = cfg.view === "rain";
   // Lọc thêm (PXVT, loại hàng, khu vực xúc…): nằm ở khung này, không còn ở thanh phía trên bảng (chủ dự án 2026-12-27: "cho vào bảng bên trái")
-  const shownHere = [...cfg.rows, ...(cfg.view === "xtab" ? [] : [UNIT_DIM]), ...(rain ? ["rainy"] : [])];
+  const shownHere = [...cfg.rows, ...(cfg.view === "xtab" || cfg.view === "over" ? [] : [UNIT_DIM]), ...(rain ? ["rainy"] : [])];
   const extraIds = Object.keys(cfg.filters).filter((id) => !shownHere.includes(id));
   const addable = (fields?.dims ?? []).filter((d) => !shownHere.includes(d.id) && !extraIds.includes(d.id) && !DYNAMIC_HIDDEN_DIMS.includes(d.id) && !(rain && d.id === "rainy"));
   const dropFilter = (id: string) => { const { [id]: _drop, ...rest } = cfg.filters; return rest; };
@@ -48,7 +48,7 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
       <AddPicker label="Thêm bộ lọc" searchHint="Tìm trường…" options={addable} onAdd={(ids) => set({ filters: { ...cfg.filters, ...Object.fromEntries(ids.map((id) => [id, [] as string[]])) } })} />
     </section>
   );
-  if (cfg.view === "xtab") {
+  if (cfg.view === "xtab" || cfg.view === "over") {
     return (
       <div className="space-y-3 text-xs" data-testid="unit-form">
         <section className={BLOCK}>

@@ -23,7 +23,7 @@ import java.util.Map;
 public class ReportDocumentController {
 
     /** "bang-tai", hoặc "head-<id>" cho báo cáo khác trong danh sách (chưa có số liệu, vẫn khai chữ + người ký). */
-    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|chi-tieu|bao-cao-dong|soat-cd|hs-ngay-mua|chenh-lech-tdia|ca-xe-sx|head-[0-9]{1,18}|nt-(?:ctkt|vt|sttt|ckcd|chitieu)}";
+    private static final String KEY = "{key:bang-tai|xuc-ra-bunke|tk-bang-tai|san-luong|chi-tieu|bao-cao-dong|soat-cd|hs-ngay-mua|chenh-lech-tdia|ca-xe-sx|vuot-may-xuc|head-[0-9]{1,18}|nt-(?:ctkt|vt|sttt|ckcd|chitieu)}";
 
     private final ReportDocumentService service;
     private final ReportVersionService versions;
@@ -111,6 +111,13 @@ public class ReportDocumentController {
     @RequirePermission(resource = "report-heads", action = "r")
     public ApiResponse<PivotBuilderService.Result> pivotRows(@RequestBody PivotBuilderService.Request request) {
         return ApiResponse.success(pivotBuilder.pivot(request));
+    }
+
+    /** Vượt máy xúc (966): m3 từng máy xúc theo ngày × ca so với ĐM xúc QĐ 966 của danh mục Năng suất xúc. Chỉ ĐỌC dù dùng POST. */
+    @PostMapping("/pivot/excavator-over")
+    @RequirePermission(resource = "report-heads", action = "r")
+    public ApiResponse<PivotBuilderService.Result> pivotExcavatorOver(@RequestBody PivotBuilderService.Request request) {
+        return ApiResponse.success(pivotBuilder.excavatorOver(request));
     }
 
     /** Danh sách để người dùng chọn Chủng loại hàng, Nơi nhận tải, Nơi dỡ tải và Khu vực xúc của báo cáo Băng tải. */

@@ -39,6 +39,20 @@ class PivotBuilderServiceTest {
     }
 
     @Test
+    void vuotMayXucSoVoiDinhMucTheoChungLoaiVaHangMay() {
+        Map<PivotBuilderService.Dim, Integer> filters = new LinkedHashMap<>();
+        filters.put(dim("excavatorUnit"), 0);
+        String sql = PivotBuilderService.buildOverSql(measure("totalM3"), filters);
+        assertTrue(sql.contains("LEFT JOIN excavator_types et ON et.id = ex.excavator_type_id"));
+        assertTrue(sql.contains("WHERE ex.id IS NOT NULL AND COALESCE(ed.name, '') IN (:f0)"));
+        assertTrue(sql.contains("SUM(pr.total_m3) AS m3"));
+        // định mức 966 theo hạng máy A / B / C* và theo THÁNG của ngày sản xuất (danh mục lưu ngày đầu tháng)
+        assertTrue(sql.contains("WHEN q.k2 = 'A' THEN ep.productivity_a WHEN q.k2 = 'B' THEN ep.productivity_b WHEN q.k2 LIKE 'C%' THEN ep.productivity_c"));
+        assertTrue(sql.contains("date_trunc('month', q.d)::date BETWEEN ep.effective_from AND ep.effective_to"));
+        assertTrue(sql.endsWith("LIMIT " + (PivotBuilderService.MAX_LINES + 1)));
+    }
+
+    @Test
     void oChonGiaTriDuocThuHepTheoCacBoLocKhac() {
         Map<PivotBuilderService.Dim, Integer> filters = new LinkedHashMap<>();
         filters.put(dim("excavator"), 0);

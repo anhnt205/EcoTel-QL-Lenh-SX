@@ -43,6 +43,20 @@ export const CA_XE_PIVOT: PivotConfig = {
   measures: ["tripCount"],
 };
 
+/**
+ * Biểu Vượt máy xúc (966) (2026-12-27): m3 từng máy xúc theo ngày × ca (máy chủ: /pivot/excavator-over) so với ĐM xúc QĐ 966 của danh mục Năng suất xúc (966)
+ * theo chủng loại + hạng máy; m3 vượt = max(0, m3 − ĐM). Bộ lọc như file mẫu: Tháng, QLÝ thiết bị (đơn vị quản lý máy), Phân loại Đất / Than.
+ */
+export const OVER_PIVOT: PivotConfig = {
+  view: "over",
+  rows: [],
+  filters: { excavatorUnit: [], class: [] },
+  measures: ["totalM3"],
+};
+
+/** Cột số của biểu Vượt máy xúc: chỉ m3 (thống kê hoặc trắc địa). */
+export const OVER_MEASURES = ["totalM3", "surveyM3"];
+
 /** "PXVT1" → "Phân xưởng VT 1"; mã khác giữ nguyên. */
 export const unitName = (code: string): string => {
   const m = /^PXVT\s*(\d+)$/i.exec(code.trim());
@@ -54,6 +68,7 @@ export function requestPivot(cfg: PivotConfig): PivotConfig {
   if (cfg.view === "rain") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM, "rainy"], measures: [cfg.measures[0] ?? "surveyTkm"] };
   if (cfg.view === "diff") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM], measures: [cfg.measures[0] ?? "totalTkm", cfg.measures[1] ?? "surveyTkm"] };
   if (cfg.view === "xtab") return { ...cfg, rows: [...cfg.rows, ...(cfg.cols ?? [])], measures: [cfg.measures[0] ?? "tripCount"] };
+  if (cfg.view === "over") return { ...cfg, rows: [], measures: [OVER_MEASURES.includes(cfg.measures[0]) ? cfg.measures[0] : "totalM3"] };
   return cfg;
 }
 
@@ -129,11 +144,12 @@ function finish(rows: PivotRowOut[], measures: PivotMeasure[], filterLines: stri
 }
 
 export function buildUnitView(all: PivotLine[], cfg: PivotConfig, fields: PivotFields | null = fieldsCache.value): PivotTable {
-  if (cfg.view !== "rain" && cfg.view !== "diff" && cfg.view !== "xtab") return buildPivot(all, cfg, fields);
+  if (cfg.view !== "rain" && cfg.view !== "diff" && cfg.view !== "xtab" && cfg.view !== "over") return buildPivot(all, cfg, fields);
   const truncated = all.some((l) => l.keys[0] === TRUNCATED);
   const lines = all.filter((l) => l.keys[0] !== TRUNCATED);
   const monthLine = cfg.months && cfg.months.length > 1 ? [`Tháng: ${cfg.months.join(", ")}`] : [];
   if (cfg.view === "xtab") return buildCrossTab(lines, cfg, fields, truncated);
+  if (cfg.view === "over") return buildOver(lines, cfg, fields, truncated);
 
   if (cfg.view === "rain") {
     const m = meta(fields, cfg.measures[0] ?? "surveyTkm");
@@ -190,4 +206,46 @@ export function buildUnitView(all: PivotLine[], cfg: PivotConfig, fields: PivotF
     gB = sum(gB, y);
   });
   return finish(rows, measures, monthLine, truncated, calc(gA, gB));
+}
+
+/**
+ * Vượt máy xúc (966): dòng = (máy, ngày, ca) với m3, ĐM và m3 vượt; như PivotTable, ô Số hiệu máy / Chủng loại / Hạng chỉ ghi ở dòng đầu của máy,
+ * ô Ngày chỉ ở dòng đầu của ngày; mỗi máy có dòng "Tổng", cuối bảng "Tổng cộng". Chưa khai ĐM (danh mục 966) thì ĐM và m3 vượt để trống.
+ */
+function buildOver(lines: PivotLine[], cfg: PivotConfig, fields: PivotFields | null, truncated: boolean): PivotTable {
+  const m = meta(fields, cfg.measures[0] ?? "totalM3");
+  const measures: PivotMeasure[] = [
+    { id: "m3", label: m.label, scale: 2 },
+    { id: "norm", label: "ĐM xúc QĐ 966 (m3/ca)", scale: 0 },
+    { id: "over", label: "M3 vượt", scale: 2 },
+  ];
+  const rows: PivotRowOut[] = [];
+  const grand: (number | null)[] = [null, null, null];
+  let machine: { key: string; sum: (number | null)[]; label: string } | null = null;
+  const flush = () => {
+    if (machine) rows.push({ cells: ["", "", "", "", ""].map((_, i) => (i === 0 ? `Tổng ${machine!.label}` : "")), values: machine.sum, kind: "subtotal" });
+    machine = null;
+  };
+  let lastDay = "";
+  for (const l of lines) {
+    const [code, type, rank, day, shift] = l.keys;
+    const v = [num(l.values[0]), num(l.values[1]), num(l.values[2])];
+    const key = `${code}|${type}|${rank}`;
+    const first = !machine || machine.key !== key;
+    if (first) {
+      flush();
+      machine = { key, sum: [null, null, null], label: code || "(trống)" };
+      lastDay = "";
+    }
+    rows.push({ cells: [first ? code || "(trống)" : "", first ? type : "", first ? rank : "", day === lastDay ? "" : day, shift], values: v, kind: "leaf" });
+    lastDay = day;
+    machine!.sum[0] = sum(machine!.sum[0], v[0]);
+    machine!.sum[2] = sum(machine!.sum[2], v[2]);
+    grand[0] = sum(grand[0], v[0]);
+    grand[2] = sum(grand[2], v[2]);
+  }
+  flush();
+  if (rows.length) rows.push({ cells: ["Tổng cộng", "", "", "", ""], values: grand, kind: "grand" });
+  const monthLine = cfg.months && cfg.months.length > 1 ? [`Tháng: ${cfg.months.join(", ")}`] : [];
+  return { heads: ["Số hiệu máy", "Chủng loại máy", "Hạng máy", "Ngày", "Ca"], measures, rows, filterLines: monthLine, truncated };
 }

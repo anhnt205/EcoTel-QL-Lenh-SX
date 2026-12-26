@@ -175,7 +175,7 @@ export const conveyorService = {
   /** Báo cáo động: bảng đã gom ở máy chủ; dòng cuối có khoá "__TRUNCATED__" khi bị cắt bớt */
   dynamicRows: async (year: number, month: number, cfg: PivotConfig): Promise<PivotLine[]> => {
     const p = periodRequest(year, month, cfg.months);
-    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/rows`, { from: p.from, to: p.to, rows: cfg.rows, filters: { ...cfg.filters, ...p.monthFilter }, measures: fetchMeasures(cfg) }));
+    const r = unwrap<{ lines: PivotLine[]; truncated: boolean }>(await api.post(`${BASE}/pivot/${cfg.view === "over" ? "excavator-over" : "rows"}`, { from: p.from, to: p.to, rows: cfg.rows, filters: { ...cfg.filters, ...p.monthFilter }, measures: fetchMeasures(cfg) }));
     return r.truncated ? [...r.lines, { keys: ["__TRUNCATED__"], values: [] }] : r.lines;
   },
   /** Giá trị của một trường lọc, thu hẹp theo các bộ lọc KHÁC đang chọn */

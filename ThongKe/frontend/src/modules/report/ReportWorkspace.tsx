@@ -290,7 +290,7 @@ export default function ReportWorkspace() {
                   onActiveVersion={setActiveVersion}
                 />
               ) : (() => {
-                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" ? TargetPage : reportKey === "bao-cao-dong" || reportKey === "soat-cd" || reportKey === "hs-ngay-mua" || reportKey === "chenh-lech-tdia" || reportKey === "ca-xe-sx" ? DynamicPage : ReportPage;
+                const Page = reportKey === "xuc-ra-bunke" ? OutBunkerPage : reportKey === "tk-bang-tai" ? MatrixPage : reportKey === "san-luong" ? PivotPage : reportKey === "chi-tieu" ? TargetPage : reportKey === "bao-cao-dong" || reportKey === "soat-cd" || reportKey === "hs-ngay-mua" || reportKey === "chenh-lech-tdia" || reportKey === "ca-xe-sx" || reportKey === "vuot-may-xuc" ? DynamicPage : ReportPage;
                 return (
               <Page
                 key={reportKey}

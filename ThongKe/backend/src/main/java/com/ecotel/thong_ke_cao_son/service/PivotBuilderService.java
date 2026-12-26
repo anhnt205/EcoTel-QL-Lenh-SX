@@ -189,6 +189,48 @@ public class PivotBuilderService {
             LEFT JOIN departments ed ON ed.id = ex.department_id
             """;
 
+    /**
+     * Báo cáo "Vượt máy xúc (966)" (2026-12-27): m3 xúc của TỪNG máy xúc theo ngày × ca, so với ĐM xúc QĐ 966 (danh mục Năng suất xúc (966)) của
+     * chủng loại máy xúc đó theo HẠNG MÁY tại ngày đó (A / B / C1-C3 → cột Hạng A / B / C của danh mục, theo tháng): m3 vượt = max(0, m3 − ĐM).
+     */
+    private static final String FROM_OVER = FROM + """
+            LEFT JOIN excavator_types et ON et.id = ex.excavator_type_id
+            LEFT JOIN vehicle_rank_periods erp ON erp.device_id = ex.id
+                 AND pr.production_date BETWEEN erp.effective_from AND erp.effective_to
+            LEFT JOIN vehicle_ranks er ON er.id = COALESCE(erp.vehicle_rank_id, ex.vehicle_rank_id)
+            """;
+
+    /** keys = Số hiệu máy, Chủng loại máy, Hạng, Ngày, Ca; values = m3, ĐM xúc QĐ 966 (m3/ca; trống nếu chưa khai), m3 vượt. */
+    static String buildOverSql(Measure m3, Map<Dim, Integer> filterIdx) {
+        StringBuilder sql = new StringBuilder("SELECT COALESCE(ex.code, '') AS k0, COALESCE(et.code, '') AS k1, COALESCE(er.code, '') AS k2, ")
+                .append("EXTRACT(DAY FROM pr.production_date)::int::text AS k3, COALESCE(sh.name::text, '') AS k4, MIN(et.id) AS type_id, ")
+                .append("pr.production_date AS d, ").append(m3.sql()).append(" AS m3\n").append(FROM_OVER).append("WHERE ex.id IS NOT NULL");
+        filterIdx.forEach((d, i) -> sql.append(" AND ").append(d.sql()).append(" IN (:f").append(i).append(')'));
+        sql.append("\nGROUP BY 1, 2, 3, 4, 5, 7");
+        return "SELECT q.k0, q.k1, q.k2, q.k3, q.k4, q.m3,\n"
+                + "       CASE WHEN q.k2 = 'A' THEN ep.productivity_a WHEN q.k2 = 'B' THEN ep.productivity_b WHEN q.k2 LIKE 'C%' THEN ep.productivity_c END AS norm\n"
+                + "FROM (\n" + sql + "\n) q\n"
+                + "LEFT JOIN excavator_productivities ep ON ep.excavator_type_id = q.type_id\n"
+                + "     AND date_trunc('month', q.d)::date BETWEEN ep.effective_from AND ep.effective_to\n"
+                + "ORDER BY " + naturalOrder("q.k0") + ", q.k1, q.k2, q.d, " + naturalOrder("q.k4") + "\nLIMIT " + (MAX_LINES + 1);
+    }
+
+    @Transactional(readOnly = true)
+    public Result excavatorOver(Request req) {
+        Measure m3 = pick(req.measures(), MEASURE_BY_ID).stream().findFirst().orElse(MEASURE_BY_ID.get("totalM3"));
+        var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
+        Map<Dim, Integer> filterIdx = bindFilters(req.filters(), null, params);
+        List<Line> lines = jdbc.query(buildOverSql(m3, filterIdx), params, (rs, n) -> {
+            BigDecimal total = rs.getBigDecimal("m3");
+            BigDecimal norm = rs.getBigDecimal("norm");
+            BigDecimal over = total == null || norm == null ? null : total.subtract(norm).max(BigDecimal.ZERO);
+            return new Line(List.of(rs.getString("k0"), rs.getString("k1"), rs.getString("k2"), rs.getString("k3"), rs.getString("k4")),
+                    java.util.Arrays.asList(total, norm, over));
+        });
+        boolean cut = lines.size() > MAX_LINES;
+        return new Result(cut ? lines.subList(0, MAX_LINES) : lines, cut);
+    }
+
     public record Request(LocalDate from, LocalDate to, List<String> rows, Map<String, List<String>> filters, List<String> measures) {}
 
     /** keys = giá trị các trường hàng (theo thứ tự yêu cầu); values = các cột số (theo thứ tự yêu cầu). */
