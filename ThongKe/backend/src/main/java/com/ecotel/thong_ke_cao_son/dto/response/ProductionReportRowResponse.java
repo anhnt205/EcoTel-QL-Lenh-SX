@@ -178,6 +178,11 @@ public class ProductionReportRowResponse {
     BigDecimal bsnlSpnt;
     BigDecimal bsnlMud;
     BigDecimal bsnlDuot;
+    /** M3 than quy đổi / M3 tính vượt (2026-12-27) — số của tab "Sau trừ đá"; bản "Trước trừ đá" ở hai trường BeforeRock. */
+    BigDecimal m3CoalConverted;
+    BigDecimal m3Excess;
+    @lombok.Setter BigDecimal m3CoalConvertedBeforeRock;
+    @lombok.Setter BigDecimal m3ExcessBeforeRock;
 
     // ── Nhóm 7: nhiên liệu và năng suất ─────────────────────────────────────
     BigDecimal fuelNorm;

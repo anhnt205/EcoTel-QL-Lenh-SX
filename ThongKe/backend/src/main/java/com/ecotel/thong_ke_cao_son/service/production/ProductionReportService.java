@@ -147,6 +147,7 @@ public class ProductionReportService {
         BigDecimal waste = r.getWasteRockTon();
         if (waste == null || waste.signum() == 0 || r.getTotalTon() == null) {
             row.setTotalTonBeforeRock(r.getTotalTon());
+            setBeforeRockM3(row, r, r.getTotalTon());
             row.setTotalTkmBeforeRock(r.getTotalTkm());
             return row;
         }
@@ -166,6 +167,7 @@ public class ProductionReportService {
         }
         BigDecimal ton = r.getTotalTon().add(waste.multiply(coef)).setScale(6, java.math.RoundingMode.HALF_UP);
         row.setTotalTonBeforeRock(ton);
+        setBeforeRockM3(row, r, ton);
         BigDecimal weighed = trip != null ? trip.getWeighedWeightTon() : null;
         if (weighed != null && weighed.signum() != 0) {
             row.setTotalTkmBeforeRock(r.getTotalTkm());
@@ -174,6 +176,18 @@ public class ProductionReportService {
             row.setTotalTkmBeforeRock(ton.multiply(km).setScale(4, java.math.RoundingMode.HALF_UP));
         }
         return row;
+    }
+
+    /**
+     * M3 than quy đổi / M3 tính vượt của tab "Trước trừ đá" (2026-12-27): Tổng KLVC (tấn) ở tab đó là số chưa trừ đá nên m3 than quy đổi = tấn đó ÷ hệ số đã dùng
+     * khi tính; dòng không phải than / chưa có hệ số thì không quy đổi (0) và M3 tính vượt = Tổng m3.
+     */
+    private static void setBeforeRockM3(ProductionReportRowResponse row, ProductionResult r, BigDecimal tonBefore) {
+        BigDecimal f = r.getCoalConvertFactor();
+        BigDecimal conv = f == null || f.signum() == 0 || tonBefore == null ? BigDecimal.ZERO
+                : tonBefore.divide(f, 6, java.math.RoundingMode.HALF_UP);
+        row.setM3CoalConvertedBeforeRock(conv);
+        row.setM3ExcessBeforeRock(conv.signum() != 0 ? conv : r.getTotalM3());
     }
 
     private ProductionReportRowResponse toRow(ProductionResult r, Map<YearMonth, Map<String, AreaApplicationRowResponse>> areaByMonth,
@@ -320,6 +334,8 @@ public class ProductionReportService {
                 .bsnlSpnt(r.getBsnlSpnt())
                 .bsnlMud(r.getBsnlMud())
                 .bsnlDuot(r.getBsnlDuot())
+                .m3CoalConverted(r.getM3CoalConverted())
+                .m3Excess(r.getM3Excess())
                 .fuelNorm(r.getFuelNorm())
                 .fuelBaseConsumption(r.getFuelBaseConsumption())
                 .fuelTotalBeforeAdjustment(r.getFuelTotalBeforeAdjustment())

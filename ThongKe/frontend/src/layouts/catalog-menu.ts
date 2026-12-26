@@ -84,6 +84,7 @@ export const CATALOG_MENU: CatalogMenuGroup[] = [
       { label: "Hệ số ĐMNL theo hạng xe", to: ROUTES.DANH_MUC.HE_SO_DMNL_HANG_XE },
       { label: "Hệ số ĐMNL theo cải tạo ben", to: ROUTES.DANH_MUC.HE_SO_DMNL_CAI_TAO_BEN },
       { label: "Hệ số Than (CN-NK)", to: ROUTES.DANH_MUC.HE_SO_THAN_CNNK },
+      { label: "Hệ số than quy đổi", to: ROUTES.DANH_MUC.HE_SO_THAN_QUY_DOI },
       { label: "Hệ số BSNL", to: ROUTES.DANH_MUC.HE_SO_BSNL },
       { label: "Kỳ báo cáo", to: ROUTES.DANH_MUC.KY_BAO_CAO },
       { label: "Mô hình", to: ROUTES.DANH_MUC.MO_HINH },

@@ -520,6 +520,7 @@ public class ProductionCalculationService {
             ProductionResult result = buildResult(period, s, apTdia.get(gk), now);
             result.setProvisional(provisionalTrips.contains(s.base().getTrip()));
             applyFuel(result, s.base(), grids, factors, fuelWarnings);
+            applyCoalConversion(result, s.base(), factors);
             results.add(result);
         }
 
@@ -604,6 +605,7 @@ public class ProductionCalculationService {
             case CAR_RENOVATION -> "Hệ số ĐMNL theo cải tạo ben";
             case COAL_CN_NK -> "Hệ số Than (CN-NK)";
             case BSNL -> "Hệ số BSNL";
+            case COAL_CONVERT -> "Hệ số than quy đổi";
         };
     }
 
@@ -766,6 +768,28 @@ public class ProductionCalculationService {
             }
         }
         return grids;
+    }
+
+    /**
+     * M3 than quy đổi + M3 tính vượt (2026-12-27, chủ dự án): Phân loại THAN → M3 than quy đổi = Tổng KLVC (tấn) ÷ Hệ số than quy đổi (danh mục, vd 2,03); không phải
+     * than hoặc chưa khai hệ số → 0. M3 tính vượt = M3 than quy đổi nếu khác 0, không thì Tổng m3 (số của báo cáo Vượt máy xúc).
+     */
+    private void applyCoalConversion(ProductionResult result, TripBaseResult base, FuelNormFactorSet factors) {
+        BigDecimal conv = BigDecimal.ZERO;
+        BigDecimal factor = null;
+        if (factors != null && base.getProductionDate() != null && result.getTotalTon() != null
+                && ProductionKeys.CLASS_COAL.equals(ProductionKeys.classify(base.getAcceptanceProduct()))) {
+            String cargo = base.getTrip() != null && base.getTrip().getCargoType() != null ? base.getTrip().getCargoType().getName() : null;
+            factor = factors.coalConvertFactor(cargo, java.time.YearMonth.from(base.getProductionDate()));
+            if (factor != null && factor.signum() > 0) {
+                conv = result.getTotalTon().divide(factor, 6, java.math.RoundingMode.HALF_UP);
+            } else {
+                factor = null;
+            }
+        }
+        result.setM3CoalConverted(conv);
+        result.setCoalConvertFactor(factor);
+        result.setM3Excess(conv.signum() != 0 ? conv : result.getTotalM3());
     }
 
     private void applyFuel(ProductionResult result, TripBaseResult base,

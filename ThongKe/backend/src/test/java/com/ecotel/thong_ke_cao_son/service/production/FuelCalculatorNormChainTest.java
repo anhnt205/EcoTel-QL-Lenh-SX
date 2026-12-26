@@ -298,4 +298,18 @@ class FuelCalculatorNormChainTest {
         assertThat(r3.getBsnlDuot()).isEqualByComparingTo("0");
         assertThat(r3.getTotalBeforeAdjustment()).isEqualByComparingTo("200");
     }
+
+    @Test
+    void coalConvertFactorPicksFirstMatchingRuleByPriority() {
+        FuelNormFactorSet.Rule general = rule(FuelNormFactorKind.COAL_CONVERT, null, null, null, null, null, null, 5, null, "2.03");
+        FuelNormFactorSet.Rule special = rule(FuelNormFactorKind.COAL_CONVERT, null, null, null, null, "Than TCN*", null, 1, null, "2.5");
+        FuelNormFactorSet set = new FuelNormFactorSet(java.util.List.of(general, special));
+        java.time.YearMonth m = java.time.YearMonth.of(2026, 11);
+        assertThat(set.coalConvertFactor("Than SX", m)).isEqualByComparingTo("2.03");
+        assertThat(set.coalConvertFactor("Than TCN lo 1", m)).isEqualByComparingTo("2.5");
+        // chưa khai dòng nào → không quy đổi
+        assertThat(FuelNormFactorSet.empty().coalConvertFactor("Than SX", m)).isNull();
+        // ngoài khoảng thời gian của dòng
+        assertThat(set.coalConvertFactor("Than SX", java.time.YearMonth.of(2105, 1))).isNull();
+    }
 }

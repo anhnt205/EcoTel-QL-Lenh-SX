@@ -192,7 +192,8 @@ public class FuelNormFactorService {
                 throw new BadRequestException("Làm tròn phải từ 0 đến 6 chữ số thập phân");
             }
         }
-        boolean usesConditions = kind == FuelNormFactorKind.COAL_CN_NK || kind == FuelNormFactorKind.BSNL;
+        boolean convert = kind == FuelNormFactorKind.COAL_CONVERT;
+        boolean usesConditions = kind == FuelNormFactorKind.COAL_CN_NK || kind == FuelNormFactorKind.BSNL || convert;
         FuelCoalCondition coalCondition = null;
         String areaGroup = null;
         String distanceOperator = null;
@@ -240,7 +241,7 @@ public class FuelNormFactorService {
         e.setBsnlType(bsnlType);
         // BSNL: mỗi loại chỉ có các trường phù hợp (xem FuelBsnlType.uses…); trường không thuộc loại đó bị xoá trắng
         boolean bsnl = kind == FuelNormFactorKind.BSNL;
-        e.setVehicleType(usesConditions && (!bsnl || bsnlType.usesVehicleType()) ? blankToNull(r.getVehicleType()) : null);
+        e.setVehicleType(usesConditions && !convert && (!bsnl || bsnlType.usesVehicleType()) ? blankToNull(r.getVehicleType()) : null);
         e.setVehicleCode(bsnl && bsnlType.usesVehicleCode() ? blankToNull(r.getVehicleCode()) : null);
         e.setCargo(usesConditions && (!bsnl || bsnlType.usesCargo()) ? blankToNull(r.getCargo()) : null);
         // HS Than: mỗi dạng điều kiện chỉ giữ trường của nó; thứ tự xét CHÍNH LÀ thứ tự các dạng (1 → 2 → 3)

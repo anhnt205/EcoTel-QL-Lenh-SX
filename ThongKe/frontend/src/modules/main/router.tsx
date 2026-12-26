@@ -82,6 +82,7 @@ const FuelSeasonFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFac
 const FuelRankFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRankFactors })));
 const FuelRenovationFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelRenovationFactors })));
 const FuelCoalFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelCoalFactors })));
+const FuelCoalConvertFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelCoalConvertFactors })));
 const FuelBsnlFactorsPage = lazy(() => import("@/modules/catalog/pages/FuelFactorPages").then((m) => ({ default: m.FuelBsnlFactors })));
 const ReportPeriodsPage = lazy(() => import("@/modules/catalog/pages/ReportPeriods"));
 const EditLockSettingsPage = lazy(() => import("@/modules/catalog/pages/EditLockSettings"));
@@ -485,6 +486,14 @@ export const mainRoutes = (
         element={
           <Suspense fallback={<PageLoader />}>
             <FuelCoalFactorsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path={ROUTES.DANH_MUC.HE_SO_THAN_QUY_DOI}
+        element={
+          <Suspense fallback={<PageLoader />}>
+            <FuelCoalConvertFactorsPage />
           </Suspense>
         }
       />

@@ -3,6 +3,7 @@ import { CatalogPage } from "../CatalogPage";
 import {
   BSNL_TYPES,
   fuelBsnlFactorConfigFor,
+  fuelCoalConvertFactorConfig,
   fuelCoalFactorConfig,
   fuelRankFactorConfig,
   fuelRenovationFactorConfig,
@@ -62,4 +63,9 @@ export function FuelBsnlFactors() {
       <CatalogPage key={type} config={fuelBsnlFactorConfigFor(type)} />
     </div>
   );
+}
+
+/** Hệ số than quy đổi (2026-12-27): M3 than quy đổi = Tổng KLVC (tấn) ÷ hệ số. */
+export function FuelCoalConvertFactors() {
+  return <CatalogPage config={fuelCoalConvertFactorConfig} />;
 }

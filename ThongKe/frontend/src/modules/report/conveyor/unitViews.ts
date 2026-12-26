@@ -51,11 +51,11 @@ export const OVER_PIVOT: PivotConfig = {
   view: "over",
   rows: [],
   filters: { excavatorUnitCode: [], class: [] }, // Đơn vị xúc: CTKT1, CTKT2, CTKT3, CKCĐ, STTT (mã phòng ban của máy xúc)
-  measures: ["totalM3"],
+  measures: ["m3Excess"],
 };
 
-/** Cột số của biểu Vượt máy xúc: chỉ m3 (thống kê hoặc trắc địa). */
-export const OVER_MEASURES = ["totalM3", "surveyM3"];
+/** Cột số của biểu Vượt máy xúc: chỉ m3 — mặc định "M3 tính vượt" (than quy đổi nếu có, không thì Tổng m3), hoặc Tổng m3 / m3 trắc địa. */
+export const OVER_MEASURES = ["m3Excess", "totalM3", "surveyM3"];
 
 /** "PXVT1" → "Phân xưởng VT 1"; mã khác giữ nguyên. */
 export const unitName = (code: string): string => {
@@ -68,7 +68,7 @@ export function requestPivot(cfg: PivotConfig): PivotConfig {
   if (cfg.view === "rain") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM, "rainy"], measures: [cfg.measures[0] ?? "surveyTkm"] };
   if (cfg.view === "diff") return { ...cfg, rows: [cfg.rows[0] ?? UNIT_DIM], measures: [cfg.measures[0] ?? "totalTkm", cfg.measures[1] ?? "surveyTkm"] };
   if (cfg.view === "xtab") return { ...cfg, rows: [...cfg.rows, ...(cfg.cols ?? [])], measures: [cfg.measures[0] ?? "tripCount"] };
-  if (cfg.view === "over") return { ...cfg, rows: [], measures: [OVER_MEASURES.includes(cfg.measures[0]) ? cfg.measures[0] : "totalM3"] };
+  if (cfg.view === "over") return { ...cfg, rows: [], measures: [OVER_MEASURES.includes(cfg.measures[0]) ? cfg.measures[0] : "m3Excess"] };
   return cfg;
 }
 
@@ -213,7 +213,7 @@ export function buildUnitView(all: PivotLine[], cfg: PivotConfig, fields: PivotF
  * ô Ngày chỉ ở dòng đầu của ngày; mỗi máy có dòng "Tổng", cuối bảng "Tổng cộng". Chưa khai ĐM (danh mục 966) thì ĐM và m3 vượt để trống.
  */
 function buildOver(lines: PivotLine[], cfg: PivotConfig, fields: PivotFields | null, truncated: boolean): PivotTable {
-  const m = meta(fields, cfg.measures[0] ?? "totalM3");
+  const m = meta(fields, cfg.measures[0] ?? "m3Excess");
   const measures: PivotMeasure[] = [
     { id: "m3", label: m.label, scale: 2 },
     { id: "norm", label: "ĐM xúc QĐ 966 (m3/ca)", scale: 0 },

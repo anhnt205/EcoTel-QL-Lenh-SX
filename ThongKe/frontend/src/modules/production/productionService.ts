@@ -112,6 +112,10 @@ export interface ProductionReportRow {
   bsnlSpnt: number | null;
   bsnlMud: number | null;
   bsnlDuot: number | null;
+  m3CoalConverted: number | null; // M3 than quy đổi (2026-12-27)
+  m3Excess: number | null; // M3 tính vượt
+  m3CoalConvertedBeforeRock: number | null;
+  m3ExcessBeforeRock: number | null;
   fuelNorm: number | null;
   fuelBaseConsumption: number | null;
   fuelTotalBeforeAdjustment: number | null;

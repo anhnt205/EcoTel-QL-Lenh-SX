@@ -267,6 +267,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   // Đá thải (m3) trước, Đá thải (tấn) sau.
   n("wasteRockM3", "Đá thải (m3)", 6, "FJ"), // không làm tròn 3 số lẻ (2026-12-24)
   n("wasteRockTon", "Đá thải (tấn)", 3, "FK"),
+  // 2026-12-27 (chủ dự án): hai cột sau Đá thải — M3 than quy đổi = Tổng KLVC (tấn) ÷ Hệ số than quy đổi (danh mục), chỉ dòng Than; M3 tính vượt = M3 than quy đổi nếu khác 0, không thì Tổng m3.
+  n("m3CoalConverted", "M3 than quy đổi", 3),
+  n("m3Excess", "M3 tính vượt", 3),
 ];
 
 /**
@@ -290,6 +293,8 @@ export const SUM_COLUMN_KEYS: ReadonlySet<string> = new Set([
   "tdTkmL1",
   "wasteRockTon",
   "wasteRockM3",
+  "m3CoalConverted",
+  "m3Excess",
   "totalKmTransport",
   "fuelBaseConsumption",
   "bsnlRoda",

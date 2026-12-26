@@ -133,6 +133,8 @@ public class PivotBuilderService {
             new Measure("bsnlSpnt", "BSNL (SPNT)", "SUM(pr.bsnl_spnt)", 4),
             new Measure("bsnlMud", "BSNL (bùn)", "SUM(pr.bsnl_mud)", 4),
             new Measure("bsnlDuot", "BSNL (D.uot)", "SUM(pr.bsnl_duot)", 4),
+            new Measure("m3CoalConverted", "M3 than quy đổi", "SUM(pr.m3_coal_converted)", 3),
+            new Measure("m3Excess", "M3 tính vượt", "SUM(pr.m3_excess)", 3),
             new Measure("fuelTotalBeforeAdjustment", "ĐMNL xe (QĐ 1828_25/02/2025) (Số Tke)", "SUM(pr.fuel_total_before_adjustment)", 4),
             new Measure("fuelCurrentNorm", "NLĐM hiện hành (Số Tke)", "SUM(pr.fuel_current_norm)", 4),
             new Measure("productivityNorm", "ĐM năng suất xe (ch/ca)", "SUM(pr.productivity_norm)", 2),
@@ -218,7 +220,7 @@ public class PivotBuilderService {
 
     @Transactional(readOnly = true)
     public Result excavatorOver(Request req) {
-        Measure m3 = pick(req.measures(), MEASURE_BY_ID).stream().findFirst().orElse(MEASURE_BY_ID.get("totalM3"));
+        Measure m3 = pick(req.measures(), MEASURE_BY_ID).stream().findFirst().orElse(MEASURE_BY_ID.get("m3Excess"));
         var params = new MapSqlParameterSource().addValue("from", req.from()).addValue("to", req.to());
         Map<Dim, Integer> filterIdx = bindFilters(req.filters(), null, params);
         List<Line> lines = jdbc.query(buildOverSql(m3, filterIdx), params, (rs, n) -> {

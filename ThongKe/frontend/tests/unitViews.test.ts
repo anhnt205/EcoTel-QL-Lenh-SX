@@ -55,8 +55,8 @@ describe("biểu theo đơn vị (Hệ số ngày mưa / Chênh lệch trắc đ
   });
 
   it("vượt máy xúc (966): m3 / ĐM / m3 vượt từng ca, dòng Tổng mỗi máy, ô máy chỉ ở dòng đầu; chưa có ĐM thì để trống", () => {
-    expect(requestPivot(OVER_PIVOT)).toMatchObject({ view: "over", measures: ["totalM3"] });
-    expect(requestPivot({ ...OVER_PIVOT, measures: ["tripCount"] }).measures).toEqual(["totalM3"]); // chỉ m3
+    expect(requestPivot(OVER_PIVOT)).toMatchObject({ view: "over", measures: ["m3Excess"] });
+    expect(requestPivot({ ...OVER_PIVOT, measures: ["tripCount"] }).measures).toEqual(["m3Excess"]); // chỉ m3
     const t = buildUnitView(
       [
         L(["P28.", "KomatsuPC850", "B", "1", "1"], 847, 1000, 0),
@@ -67,7 +67,7 @@ describe("biểu theo đơn vị (Hệ số ngày mưa / Chênh lệch trắc đ
       OVER_PIVOT,
       null,
     );
-    expect(t.measures.map((m) => m.label)).toEqual(["totalM3", "ĐM xúc QĐ 966 (m3/ca)", "M3 vượt"]);
+    expect(t.measures.map((m) => m.label)).toEqual(["m3Excess", "ĐM xúc QĐ 966 (m3/ca)", "M3 vượt"]);
     expect(t.rows[0]).toMatchObject({ cells: ["P28.", "KomatsuPC850", "B", "1", "1"], values: [847, 1000, 0] });
     expect(t.rows[1].cells).toEqual(["", "", "", "", "2"]); // cùng máy, cùng ngày
     expect(t.rows[2].cells).toEqual(["", "", "", "2", "3"]);

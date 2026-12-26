@@ -14,5 +14,7 @@ public enum FuelNormFactorKind {
     /** HS Than (CN-NK): các dòng điều kiện xét theo thứ tự ưu tiên, dòng thoả đầu tiên thắng. Không dòng nào thoả = 1. */
     COAL_CN_NK,
     /** Hệ số BSNL (bù sung nhiên liệu): tỷ lệ × Nhiên liệu tiêu hao theo ĐM, theo loại BSNL và điều kiện. Không dòng nào thoả = 0. */
-    BSNL
+    BSNL,
+    /** Hệ số THAN QUY ĐỔI (2026-12-27): M3 than quy đổi = Tổng KLVC (tấn) ÷ hệ số, chỉ cho Phân loại Than; theo thời gian + chủng loại hàng (tuỳ chọn), thứ tự xét, dòng thoả đầu tiên thắng. Không dòng nào thoả = không quy đổi. */
+    COAL_CONVERT
 }

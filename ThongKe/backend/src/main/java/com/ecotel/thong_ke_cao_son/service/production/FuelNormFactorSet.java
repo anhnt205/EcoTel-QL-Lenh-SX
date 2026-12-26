@@ -152,6 +152,19 @@ public final class FuelNormFactorSet {
                 .orElse(BsnlRate.NONE);
     }
 
+    /**
+     * Hệ số THAN QUY ĐỔI (2026-12-27): các dòng xét theo thứ tự ưu tiên, dòng thoả đầu tiên (thời gian + chủng loại hàng nếu có khai) thắng.
+     * Không dòng nào thoả → {@code null} = không quy đổi.
+     */
+    public BigDecimal coalConvertFactor(String cargoName, YearMonth month) {
+        Context ctx = new Context(null, null, null, cargoName == null ? "" : cargoName, null, null, month, false, false, false, null);
+        return orderedRules(FuelNormFactorKind.COAL_CONVERT, null).stream()
+                .filter(r -> matches(r, ctx))
+                .map(Rule::factor)
+                .findFirst()
+                .orElse(null);
+    }
+
     // ── phụ trợ ─────────────────────────────────────────────────────────────
 
     private List<Rule> orderedRules(FuelNormFactorKind kind, FuelBsnlType bsnlType) {

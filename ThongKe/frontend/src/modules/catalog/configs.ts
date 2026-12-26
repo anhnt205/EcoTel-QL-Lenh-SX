@@ -567,6 +567,31 @@ export const fuelCoalFactorConfig: CatalogConfig = {
 };
 
 /**
+ * Hệ số than quy đổi (2026-12-27, chủ dự án: "tạo danh mục Hệ số than quy đổi để user có thể tạo động"): M3 than quy đổi = Tổng KLVC (tấn) ÷ hệ số,
+ * chỉ cho dòng Phân loại THAN. Mỗi dòng: khoảng thời gian + (tuỳ chọn) Chủng loại hàng; các dòng xét theo Thứ tự xét, dòng thoả đầu tiên thắng;
+ * không dòng nào thoả = không quy đổi (M3 tính vượt lấy Tổng m3). Phải khớp FuelNormFactorSet.coalConvertFactor phía backend.
+ */
+export const fuelCoalConvertFactorConfig: CatalogConfig = {
+  basePath: "/fuel-coal-convert-factors",
+  title: "Hệ số than quy đổi",
+  nounPhrase: "hệ số than quy đổi",
+  breadcrumb: ["Danh mục", "Thống kê sản lượng"],
+  searchPlaceholder: "Tìm kiếm theo thời gian, chủng loại hàng, ghi chú",
+  description:
+    "M3 than quy đổi = Tổng KLVC (tấn) ÷ Hệ số, chỉ cho chuyến Phân loại Than. Để trống Chủng loại hàng = áp cho mọi hàng; các dòng xét theo Thứ tự xét (số nhỏ trước), dòng thoả đầu tiên thắng; không dòng nào thoả = không quy đổi. Ghi nhiều hàng cách nhau bằng dấu phẩy, dấu * ở cuối = bắt đầu bằng.",
+  uniqueCodeKey: null,
+  groupBy: "period",
+  labelKey: "period",
+  fields: [
+    periodField,
+    { key: "cargo", label: "Chủng loại hàng", type: "text", multiSource: "cargoTypes", placeholder: "spnt.via", width: "min-w-[220px]" },
+    { key: "priority", label: "Thứ tự xét", type: "number", width: "min-w-[110px]" },
+    { key: "factor", label: "Hệ số (chia)", required: true, type: "number", width: "min-w-[130px]" },
+    { key: "note", label: "Ghi chú", type: "text", width: "min-w-[200px]" },
+  ],
+};
+
+/**
  * Hệ số BSNL: MỖI LOẠI một cấu hình riêng với đúng các trường phù hợp (cùng bảng `fuel_norm_factors`, tách bằng
  * `bsnlType` cố định). Phải khớp FuelBsnlType.uses… phía backend — backend xoá trắng trường không thuộc loại.
  */

@@ -71,6 +71,7 @@ export const ROUTES = {
     HE_SO_DMNL_HANG_XE: '/danh-muc/he-so-dmnl-hang-xe',
     HE_SO_DMNL_CAI_TAO_BEN: '/danh-muc/he-so-dmnl-cai-tao-ben',
     HE_SO_THAN_CNNK: '/danh-muc/he-so-than-cn-nk',
+    HE_SO_THAN_QUY_DOI: '/danh-muc/he-so-than-quy-doi', // 2026-12-27
     HE_SO_BSNL: '/danh-muc/he-so-bsnl',
     KY_BAO_CAO: '/danh-muc/ky-bao-cao',
     KHOA_SO: '/danh-muc/khoa-so', // Khoá sổ hằng tháng (2026-11-30)

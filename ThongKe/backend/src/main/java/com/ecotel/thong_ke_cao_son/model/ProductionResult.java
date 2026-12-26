@@ -282,6 +282,18 @@ public class ProductionResult {
     @Column(name = "bsnl_duot", precision = 19, scale = 6)
     private BigDecimal bsnlDuot;
 
+    /** M3 than quy đổi (2026-12-27) = Tổng KLVC (tấn) ÷ Hệ số than quy đổi, chỉ cho Phân loại Than; 0 nếu không phải than / chưa khai hệ số. */
+    @Column(name = "m3_coal_converted", precision = 19, scale = 6)
+    private BigDecimal m3CoalConverted;
+
+    /** M3 tính vượt = M3 than quy đổi nếu khác 0, không thì Tổng m3 — số m3 của báo cáo Vượt máy xúc. */
+    @Column(name = "m3_excess", precision = 19, scale = 6)
+    private BigDecimal m3Excess;
+
+    /** Hệ số than quy đổi đã dùng (để tính lại số "trước trừ đá"); null = không quy đổi. */
+    @Column(name = "coal_convert_factor", precision = 19, scale = 6)
+    private BigDecimal coalConvertFactor;
+
     /** ĐMNL theo mùa = hệ số mùa (tháng 6–9: 1,03; còn lại 1) × Nt. Cột "ĐMNL (công ty)" bằng đúng giá trị này. */
     @Column(name = "fuel_norm_seasonal", precision = 19, scale = 6)
     private BigDecimal fuelNormSeasonal;

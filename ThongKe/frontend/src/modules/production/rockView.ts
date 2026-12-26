@@ -23,5 +23,7 @@ export function rowsForRockView(rows: ProductionReportRow[], view: RockView): Pr
       totalTkm: r.totalTkmBeforeRock ?? r.totalTkm,
       wasteRockTon: null,
       wasteRockM3: null,
+      m3CoalConverted: r.m3CoalConvertedBeforeRock ?? r.m3CoalConverted,
+      m3Excess: r.m3ExcessBeforeRock ?? r.m3Excess,
     }));
 }
