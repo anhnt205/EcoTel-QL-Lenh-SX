@@ -103,6 +103,11 @@ export interface CatalogConfig {
    * năm là chuyện bình thường, coi nó là mã sẽ báo trùng oan).
    */
   uniqueCodeKey?: string | null;
+  /**
+   * Các trường NHẬP CHUNG MỘT LẦN ở trên bảng khi Thêm mới (không còn là cột trong bảng và không có trong Nhập liệu thông minh): giá trị áp cho mọi dòng.
+   * Vd Năng suất xúc (966): Thời gian chọn một lần cho cả bảng (chủ dự án 2026-12-27). Sửa/Sao chép nhiều dòng thì vẫn hiện cột như cũ.
+   */
+  commonKeys?: string[];
   /** Gom các dòng theo giá trị của cột `key` (vd "period" = theo thời gian): mỗi giá trị một dòng nhóm, bấm để mở/đóng chi tiết. */
   groupBy?: string;
   /** Nhãn hiện ở dòng nhóm (mặc định "Thời gian"). */

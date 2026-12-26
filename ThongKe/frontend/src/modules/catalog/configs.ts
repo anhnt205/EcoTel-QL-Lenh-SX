@@ -1008,6 +1008,7 @@ export const excavatorProductivity966Config: CatalogConfig = {
   description: "Theo thời gian, theo Chủng loại máy xúc: năng suất (m³/ca) và đơn giá (đồng/m³) theo Hạng máy A / B / C.",
   uniqueCodeKey: null,
   labelKey: "period",
+  commonKeys: ["period"], // Thời gian nhập chung MỘT lần ở trên bảng Thêm mới (không còn là cột, không có trong Nhập liệu thông minh)
   fields: [
     { key: "period", label: "Thời gian", required: true, type: "monthRange", placeholder: "MM/yyyy - MM/yyyy", width: "min-w-[330px]" },
     { key: "excavatorTypeId", label: "Chủng loại máy xúc", required: true, type: "select", optionsPath: "/excavator-types", width: "min-w-[190px]" },

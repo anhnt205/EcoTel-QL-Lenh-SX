@@ -286,6 +286,10 @@ export function CatalogDesignModal({
   // `derived` = ô chỉ đọc kéo theo ô khác: vẫn hiện trong bảng nhập (xem types.ts); các cột chỉ đọc khác thì không
   const fields = useMemo(() => config.fields.filter((f) => (!f.readOnly || f.derived || f.computed || f.formView) && !f.formHidden), [config.fields]);
   const isEdit = !!records?.length;
+  /** Trường nhập chung ở trên bảng (config.commonKeys) — chỉ khi Thêm mới thuần; Sửa/Sao chép giữ cột như cũ. */
+  const commonKeys = useMemo(() => (records?.length || copyFrom?.length ? [] : config.commonKeys ?? []), [records, copyFrom, config.commonKeys]);
+  const commonFields = useMemo(() => fields.filter((f) => commonKeys.includes(f.key)), [fields, commonKeys]);
+  const gridFields = useMemo(() => fields.filter((f) => !commonKeys.includes(f.key)), [fields, commonKeys]);
   /** cột định danh chỉ đọc (mã/tên thiết bị...) để người dùng biết đang sửa bản ghi nào khi các cột đó không cho sửa */
   const identFields = useMemo(
     () => {
@@ -477,9 +481,9 @@ export function CatalogDesignModal({
   /** Thêm các dòng từ Nhập liệu thông minh (ảnh/Excel) — cả khi Thêm mới lẫn Chỉnh sửa (dòng thêm là bản ghi mới); nếu bảng chỉ có một dòng trống chưa nhập gì thì thay luôn dòng đó. */
   const addQuickRows = (added: Row[]) =>
     setRows((prev) => {
-      const untouched = !isEdit && prev.length === 1 && fields.every((f) => !(prev[0][f.key] ?? "").trim());
+      const untouched = !isEdit && prev.length === 1 && gridFields.every((f) => !(prev[0][f.key] ?? "").trim());
       const made = added.map((r) => {
-        const x: Row = { ...emptyRow(fields), ...r, __k: newRowKey() };
+        const x: Row = { ...emptyRow(fields), ...r, ...Object.fromEntries(commonKeys.map((k) => [k, prev[0]?.[k] ?? ""])), __k: newRowKey() };
         fields.forEach((f) => {
           if (f.enabledWhen && !isEnabled(x, f)) x[f.key] = ""; // ô bị khoá theo điều kiện thì không nhận giá trị dán
         });
@@ -504,7 +508,10 @@ export function CatalogDesignModal({
     return vals.map(String).join(d.sep ?? "_");
   };
 
-  const setCell = (i: number, key: string, value: string) => setRows((prev) => prev.map((r, idx) => (idx !== i ? r : applyCell(r, key, value))));
+  const setCell = (i: number, key: string, value: string) =>
+    setRows((prev) => prev.map((r, idx) => (idx !== i && !commonKeys.includes(key) ? r : applyCell(r, key, value))));
+  /** Dòng mới trống nhưng đã mang giá trị các trường nhập chung. */
+  const blankRow = (): Row => ({ ...emptyRow(fields), ...Object.fromEntries(commonKeys.map((k) => [k, rows[0]?.[k] ?? ""])) });
   /** Gán một ô của dòng kèm các ô liên quan (dùng chung cho nhập tay và "Điền/Sao chép cả cột"). */
   const applyCell = (r: Row, key: string, value: string): Row => {
         const next: Row = { ...r, [key]: value };
@@ -791,7 +798,7 @@ export function CatalogDesignModal({
   };
 
   // Hiển thị bảng nhập: kéo cột, kiểu cột, chiều cao hàng (lưu theo từng danh mục) — độ rộng tối thiểu theo ô nhập
-  const fieldCols = useMemo(() => fields.map((f) => ({ key: f.key, label: f.label + (f.required ? " *" : "") })), [fields]);
+  const fieldCols = useMemo(() => gridFields.map((f) => ({ key: f.key, label: f.label + (f.required ? " *" : "") })), [gridFields]);
   const layout = useTableLayout(
     `popup:${config.basePath}:${config.title}`,
     fieldCols,
@@ -806,7 +813,7 @@ export function CatalogDesignModal({
   // (định danh). Ẩn chỉ là không vẽ cột — dữ liệu đã nhập vẫn giữ, kiểm tra/lưu vẫn chạy trên mọi cột (`fields`).
   const hideableCols = useMemo(() => fieldCols.filter((c) => !fields.find((f) => f.key === c.key)?.required && c.key !== codeField), [fieldCols, fields, codeField]);
   const hideableKeys = useMemo(() => new Set(hideableCols.map((c) => c.key)), [hideableCols]);
-  const visFields = useMemo(() => fields.filter((f) => !(hideableKeys.has(f.key) && layout.hidden.has(f.key))), [fields, hideableKeys, layout.hidden]);
+  const visFields = useMemo(() => gridFields.filter((f) => !(hideableKeys.has(f.key) && layout.hidden.has(f.key))), [gridFields, hideableKeys, layout.hidden]);
   const visWidth = visFields.reduce((s, f) => s + layout.widthOf(f.key), 0);
   const title = isEdit ? `Chỉnh sửa ${config.nounPhrase}` : copyFrom?.length ? `Sao chép ${config.nounPhrase}` : `Thêm mới ${config.nounPhrase}`;
   const description = isEdit
@@ -830,10 +837,24 @@ export function CatalogDesignModal({
           onDiscard={draft.discard}
         />
       )}
+      {/* Trường nhập chung (vd Thời gian): chọn MỘT lần ở đây, áp cho mọi dòng bên dưới và cho cả Nhập liệu thông minh */}
+      {commonFields.length > 0 && (
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 16, marginBottom: 12, flexWrap: "wrap" }}>
+          {commonFields.map((f) => (
+            <div key={f.key} className="form-group" style={{ minWidth: 300, margin: 0 }}>
+              <label>
+                {f.label}
+                {f.required ? " *" : ""}
+              </label>
+              {control(rows[0] ?? emptyRow(fields), 0, f)}
+            </div>
+          ))}
+        </div>
+      )}
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
         {/* Chỉnh sửa = sửa dữ liệu ĐÃ CÓ, không thêm/bớt dòng */}
         {!isEdit && config.canCreate !== false && (
-          <button className="btn add-row-btn" style={{ margin: 0 }} onClick={() => setRows((p) => [...p, emptyRow(fields)])}>
+          <button className="btn add-row-btn" style={{ margin: 0 }} onClick={() => setRows((p) => [...p, blankRow()])}>
             <DIcon name="plus" /> Thêm dòng
           </button>
         )}
@@ -939,7 +960,7 @@ export function CatalogDesignModal({
     </Shell>
     {quickOpen && (
       <CatalogQuickImportDialog
-        fields={fields.filter((f) => !f.derived && !f.computed && !f.formView)}
+        fields={gridFields.filter((f) => !f.derived && !f.computed && !f.formView)}
         options={options}
         nounPhrase={config.nounPhrase}
         codeField={codeField}
