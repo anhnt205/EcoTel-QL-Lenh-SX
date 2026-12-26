@@ -30,6 +30,11 @@ export function fitHeightFor(el: Element, gap = 12, min = 320): number {
   return fitViewportHeight(top + off, parent.innerHeight, gap, min);
 }
 
+/** Chiều cao màn hình thật: nhúng trong Điều phối là của cửa sổ cha. */
+export function screenHeight(): number {
+  return (parentWindow() ?? window).innerHeight;
+}
+
 /** Gọi `cb` khi đổi cỡ cửa sổ (và cuộn nếu `scroll`) (cả cửa sổ cha khi nhúng); trả hàm gỡ. */
 export function onViewportChange(cb: () => void, scroll = true): () => void {
   const wins = [window, parentWindow()].filter(Boolean) as Window[];
@@ -49,8 +54,8 @@ export function onViewportChange(cb: () => void, scroll = true): () => void {
  * Thay cho các hằng px cứng (720/760/700) — màn thấp bị tràn, màn cao thừa khoảng trống.
  * Chỉ áp từ cỡ `lg` trở lên (dưới đó bố cục xếp dọc, các khung giãn theo nội dung).
  */
-export function useFitViewport(ref: RefObject<HTMLElement | null>, opts: { gap?: number; min?: number; minWidth?: number } = {}, dep?: unknown) {
-  const { gap = 12, min = 320, minWidth = 1024 } = opts;
+export function useFitViewport(ref: RefObject<HTMLElement | null>, opts: { gap?: number; min?: number; minWidth?: number; narrowFraction?: number } = {}, dep?: unknown) {
+  const { gap = 12, min = 320, minWidth = 1024, narrowFraction } = opts;
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -58,7 +63,8 @@ export function useFitViewport(ref: RefObject<HTMLElement | null>, opts: { gap?:
     const apply = () => {
       frame = 0;
       if (window.innerWidth < minWidth) {
-        el.style.maxHeight = "";
+        // bố cục xếp dọc: không ép vừa màn hình, chỉ giới hạn theo tỉ lệ màn hình (nhúng: màn hình của cha — vh của iframe cao bằng nội dung là vô nghĩa)
+        el.style.maxHeight = narrowFraction ? `${Math.floor(screenHeight() * narrowFraction)}px` : "";
         return;
       }
       el.style.maxHeight = `${fitHeightFor(el, gap, min)}px`;
@@ -73,5 +79,5 @@ export function useFitViewport(ref: RefObject<HTMLElement | null>, opts: { gap?:
       off();
       el.style.maxHeight = "";
     };
-  }, [ref, gap, min, minWidth, dep]);
+  }, [ref, gap, min, minWidth, narrowFraction, dep]);
 }

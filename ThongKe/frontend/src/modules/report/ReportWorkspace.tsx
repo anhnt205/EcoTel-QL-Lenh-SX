@@ -40,7 +40,8 @@ export default function ReportWorkspace() {
   const [collapsed, setCollapsed] = useState(false);
   const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-  useEmbedAutoHeight(ref, 40);
+  // đo khung lưới bên trong, KHÔNG đo khối ngoài có min-h-full (min-h-full = cao bằng iframe → iframe cao dần mãi); 64 = lề p-3 (24) + 40
+  useEmbedAutoHeight(ref, 64);
 
   const list = useQuery({
     queryKey: ["/report-heads", "workspace"],
@@ -113,7 +114,7 @@ export default function ReportWorkspace() {
   // mục đã nằm trong khung nên không cuộn — danh sách đứng yên đúng chỗ (chủ dự án 2026-12-20).
   const navRef = useRef<HTMLElement>(null);
   const asideRef = useRef<HTMLElement>(null); // danh sách báo cáo: cao vừa màn hình (hooks/useFitViewport)
-  useFitViewport(asideRef, {}, collapsed);
+  useFitViewport(asideRef, { narrowFraction: 0.45 }, collapsed);
   const listReady = !list.isLoading;
   useEffect(() => {
     const nav = navRef.current;
@@ -136,10 +137,10 @@ export default function ReportWorkspace() {
   );
 
   return (
-    <div ref={ref} className="min-h-full bg-[#eef2f9] p-3">
-      <div className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]"}`}>
+    <div className="min-h-full bg-[#eef2f9] p-3">
+      <div ref={ref} className={`grid items-start gap-3 ${collapsed ? "" : "lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]"}`}>
         {!collapsed && (
-          <aside ref={asideRef} className="flex max-h-[45vh] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
+          <aside ref={asideRef} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-2">
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-slate-800">Danh sách báo cáo</h2>
