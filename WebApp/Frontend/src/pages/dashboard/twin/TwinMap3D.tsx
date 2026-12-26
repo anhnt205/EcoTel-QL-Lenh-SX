@@ -13,7 +13,7 @@ import { buildTerrain, heightAt, M_PER_PX, TerrainGrid } from './twinTerrain';
 import type { TwinItem } from './twinPlan';
 import { useSimSnapshot } from './useTwin';
 import type { TwinState } from './useTwin';
-import { deviceOutputShort, deviceTitle, workLines, type TwinDevice } from './twinTypes';
+import { deviceTitle } from './twinTypes';
 
 const MONO = '"Roboto Mono", ui-monospace, monospace';
 const TEX_Z = 17; // mức gạch ảnh vệ tinh dùng làm bề mặt (≈1 m/px)
@@ -67,49 +67,39 @@ function labelSprite(text: string, color: string, sel = false): THREE.Sprite {
     return s;
 }
 
-interface CardLine {
-    t: string;
-    b?: boolean;
-    c?: string;
-}
-
-/** Thẻ thông tin trên đầu máy xúc (như thẻ ở bản đồ 2D): tên + trạng thái, vật liệu, tầng, bãi, xe đang xúc, sản lượng. Texture riêng từng thẻ (nội dung đổi theo thời gian). */
-function cardSprite(lines: CardLine[], dot: string, sel: boolean): THREE.Sprite {
-    const LH = 34;
-    const W = 470;
-    const H = 22 + lines.length * LH;
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d')!;
-    g.fillStyle = 'rgba(6,24,40,.92)';
-    g.strokeStyle = sel ? '#22d3ee' : dot;
-    g.lineWidth = sel ? 4 : 2.5;
-    g.beginPath();
-    g.roundRect(3, 3, W - 6, H - 6, 12);
-    g.fill();
-    g.stroke();
-    g.fillStyle = dot;
-    g.beginPath();
-    g.arc(24, 11 + LH / 2 + 3, 8, 0, Math.PI * 2);
-    g.fill();
-    g.textBaseline = 'middle';
-    lines.forEach((l, i) => {
-        g.font = `${l.b ? 'bold 27px' : '24px'} monospace`;
-        g.fillStyle = l.c ?? '#e2e8f0';
-        g.fillText(l.t, i === 0 ? 42 : 20, 14 + LH / 2 + i * LH + 3);
-    });
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
+/** Số xe thật nhỏ trên đầu thiết bị: chỉ chữ có viền tối (không khung), chấm màu trạng thái; texture dùng chung theo (chữ, màu). */
+function tinySprite(text: string, color: string): THREE.Sprite {
+    const key = `tiny|${text}|${color}`;
+    let tex = labelCache.get(key);
+    if (!tex) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 40;
+        const g = c.getContext('2d')!;
+        g.font = 'bold 26px monospace';
+        g.textBaseline = 'middle';
+        const w = Math.min(246, g.measureText(text).width + 22);
+        const x0 = (256 - w) / 2;
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(x0 + 7, 21, 6, 0, Math.PI * 2);
+        g.fill();
+        g.lineJoin = 'round';
+        g.lineWidth = 5;
+        g.strokeStyle = 'rgba(6,16,28,.95)';
+        g.strokeText(text, x0 + 20, 22);
+        g.fillStyle = '#f8fafc';
+        g.fillText(text, x0 + 20, 22);
+        tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        labelCache.set(key, tex);
+    }
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false }));
-    s.scale.set(W / 1920, H / 1920, 1);
+    s.scale.set(0.085, 0.085 * (40 / 256), 1);
     s.center.set(0.5, 0);
-    s.renderOrder = 10;
-    s.userData.ownTex = true;
+    s.renderOrder = 9;
     return s;
 }
-
-const clip = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 
 /** Bỏ nhãn khỏi thiết bị: giải phóng material, và texture nếu là texture riêng (không phải texture dùng chung trong labelCache). */
 function dropLabelSprite(s: THREE.Sprite) {
@@ -230,7 +220,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
     const titleOf = useMemo(() => new Map(all.map((d) => [d.id, deviceTitle(d)])), [all]);
 
     // trạng thái mới nhất cho vòng khung hình / sự kiện (đọc qua ref để không phải dựng lại cảnh)
-    const live = useRef({ plan, snap, paths, selId: (selected?.id ?? null) as string | null, select, ex: EXAGGERATIONS[1], titleOf, hoverId: null as string | null, onHover, outOf: (d: TwinDevice) => deviceOutputShort(twin.tk, d) });
+    const live = useRef({ plan, snap, paths, selId: (selected?.id ?? null) as string | null, select, ex: EXAGGERATIONS[1], titleOf, hoverId: null as string | null, onHover });
     live.current.plan = plan;
     live.current.snap = snap;
     live.current.paths = paths;
@@ -239,7 +229,6 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
     live.current.ex = EXAGGERATIONS[exIdx];
     live.current.titleOf = titleOf;
     live.current.onHover = onHover;
-    live.current.outOf = (d: TwinDevice) => deviceOutputShort(twin.tk, d);
 
     const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
     const [heatOn, setHeatOn] = useState(true);
@@ -510,35 +499,14 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
                 const sel = m.id === selId;
                 const hovered = m.id === live.current.hoverId;
                 const grp = m.item.d.group;
-                const wantLabel = sel || hovered || grp === 'excavator' || grp === 'drill';
+                // chỉ hiện số xe, thật nhỏ trên đầu thiết bị (xe tải chỉ khi camera đủ gần cho đỡ rối); đang chọn / rê chuột thì nhãn viên thuốc rõ hơn
+                const dist = camera.position.distanceTo(m.obj.position);
+                const wantLabel = sel || hovered || grp !== 'truck' || dist < 900;
                 if (wantLabel) {
                     const text = titles.get(m.id) ?? m.id;
-                    let key: string;
-                    let build: () => THREE.Sprite;
-                    if (grp === 'excavator') {
-                        // thẻ trên đầu máy xúc: gọn (3 dòng) khi nhìn xa, đủ dòng khi camera lại gần / rê chuột / đang chọn
-                        const near = sel || hovered || camera.position.distanceTo(m.obj.position) < 650;
-                        const d = m.item.d;
-                        const q = sn.byExcavator[m.id];
-                        const wl = workLines(d.work);
-                        const state = q ? (q.loading ? 'Đang xúc' : 'Chờ xe') : 'Hoạt động';
-                        const lines: CardLine[] = [{ t: clip(`${text} · ${state}`), b: true, c: '#ffffff' }];
-                        if (near) {
-                            lines.push({ t: clip(wl.xuc), c: d.work ? '#bbf7d0' : '#cbd5e1' });
-                            if (wl.tang) lines.push({ t: clip(wl.tang) });
-                            if (wl.bai) lines.push({ t: clip(wl.bai) });
-                            if (q) lines.push({ t: clip(q.loading ? `Xúc cho: ${titles.get(q.loading) ?? q.loading}` : 'Chưa có xe vào xúc'), c: q.loading ? '#e2e8f0' : '#cbd5e1' });
-                            lines.push({ t: clip(`Sản lượng: ${live.current.outOf(d)}`), c: '#fde68a' });
-                        } else {
-                            lines.push({ t: clip([wl.xuc, wl.tang].filter(Boolean).join(' · ')), c: d.work ? '#bbf7d0' : '#cbd5e1' });
-                            if (wl.bai) lines.push({ t: clip(wl.bai) });
-                        }
-                        key = `${color}|${sel}|${lines.map((l) => l.t).join('\n')}`;
-                        build = () => cardSprite(lines, color, sel);
-                    } else {
-                        key = `${color}|${sel}|${text}`;
-                        build = () => labelSprite(text, color, sel);
-                    }
+                    const big = sel || hovered;
+                    const key = `${big ? 'b' : 't'}|${color}|${sel}|${text}`;
+                    const build = () => (big ? labelSprite(text, color, sel) : tinySprite(text, color));
                     if (!m.label || m.label.userData.key !== key) {
                         if (m.label) dropLabelSprite(m.label);
                         m.label = build();
