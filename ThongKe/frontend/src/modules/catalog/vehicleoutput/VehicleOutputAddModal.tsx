@@ -23,8 +23,7 @@ import { matrixService, type MatrixCellUpsert, type MatrixGrid } from "../matrix
 import {
   VEHICLE_OUTPUT_AREAS,
   VEHICLE_OUTPUT_CLASSIFICATIONS,
-  parseVehicleOutputKey,
-  parseVehicleRankKey,
+  parseGroupKey,
   vehicleClassificationKeyOf,
   vehicleRankKeyOf,
   type VehicleOutputArea,
@@ -125,9 +124,7 @@ export function VehicleOutputAddModal({
     const rows = [...g.rows].sort((a, b) => a.sortOrder - b.sortOrder);
     const cols = [...g.cols].sort((a, b) => a.sortOrder - b.sortOrder);
     const gs: ColumnGroup[] = cols.map((c) => {
-      const p = isRank
-        ? (() => { const r = parseVehicleRankKey(c.key, rankCodes); return r ? { vehicleTypeCode: r.vehicleTypeCode, classification: r.rankCode, area: "" as VehicleOutputArea } : null; })()
-        : parseVehicleOutputKey(c.key);
+      const p = parseGroupKey(c.key, isRank, rankCodes);
       return p
         ? { id: nextId(), vehicleTypeCode: p.vehicleTypeCode, classification: p.classification, area: p.area }
         : { id: nextId(), vehicleTypeCode: "", classification: "", area: "", rawKey: c.key };
@@ -508,7 +505,7 @@ export function VehicleOutputAddModal({
       if (g.rawKey || (g.vehicleTypeCode && g.classification)) idOfKey.set(groupKey(g), g.id);
     });
     res.cols.forEach((k) => {
-      const p = parseVehicleOutputKey(k);
+      const p = parseGroupKey(k, isRank, rankCodes);
       if (!p || idOfKey.has(k)) return;
       const blankAt = nextGroups.findIndex((g) => !g.rawKey && !g.vehicleTypeCode && !g.classification);
       const id = blankAt >= 0 ? nextGroups[blankAt].id : nextId();

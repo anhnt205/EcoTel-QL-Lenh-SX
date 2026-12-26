@@ -110,3 +110,20 @@ export const VEHICLE_OUTPUT_966: VehicleOutputVariant = {
   draftKey: "vehicle-output-966-add",
   viewKey: "view:vehicle-output-966",
 };
+
+/**
+ * Tách khoá cột về {mã xe, nhóm hai (DAT/Than hoặc mã hạng xe), khu vực} theo kiểu lưới: bản 966 (`isRank`) dùng `<xe>.<hạng>` có hạng trong
+ * danh mục, bản 3305 dùng `<xe>.<DAT|Than>[.CS|KC]`. Dùng chung cho nạp bảng lúc Sửa và nhập thông minh (Ảnh/Excel) — trước đây nhập thông minh
+ * luôn dùng cách của 3305 nên bản 966 bỏ rơi mọi cột (2026-12-27).
+ */
+export function parseGroupKey(
+  key: string,
+  isRank: boolean,
+  rankCodes: string[],
+): { vehicleTypeCode: string; classification: string; area: VehicleOutputArea } | null {
+  if (isRank) {
+    const r = parseVehicleRankKey(key, rankCodes);
+    return r ? { vehicleTypeCode: r.vehicleTypeCode, classification: r.rankCode, area: "" } : null;
+  }
+  return parseVehicleOutputKey(key);
+}
