@@ -31,11 +31,12 @@ export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinSt
     const { p } = useOverviewTheme();
     const { group, setGroup, counts, query, setQuery, visible, selected, select, isLoading, isError } = twin;
     return (
-        <Box sx={{ ...hudPanelSx(p), p: compact ? '8px 12px 6px' : '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, minWidth: 0, overflow: 'hidden' }}>
-            <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
+        <Box sx={{ ...hudPanelSx(p), p: compact ? '8px 10px' : '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, minWidth: 0, overflow: 'hidden' }}>
+            {!compact && <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
                 <b style={{ color: p.accent, marginRight: 8 }}>01</b>THIẾT BỊ
-            </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(4, 1fr)' : '1fr 1fr', gap: 0.5 }}>
+            </Typography>}
+            <Box sx={compact ? { display: 'grid', gridTemplateColumns: '132px 1fr', gap: 1, flex: 1, minHeight: 0 } : { display: 'contents' }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5, alignContent: compact ? 'start' : undefined }}>
                 {TWIN_GROUPS.map((g) => {
                     const Icon = GROUP_ICON[g.key];
                     const on = g.key === group;
@@ -51,7 +52,7 @@ export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinSt
                                 alignItems: 'center',
                                 gap: 0.6,
                                 px: 0.9,
-                                py: 0.6,
+                                py: compact ? 0.25 : 0.6,
                                 borderRadius: '6px',
                                 cursor: 'pointer',
                                 color: on ? p.accent : p.soft,
@@ -70,6 +71,7 @@ export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinSt
                 })}
             </Box>
 
+            <Box sx={compact ? { display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 } : { display: 'contents' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: compact ? 0.5 : 0.9, px: 0.9, py: 0.2, borderRadius: '6px', border: `1px solid ${p.hudBorder}` }}>
                 <SearchOutlined sx={{ fontSize: 16, color: p.muted }} />
                 <InputBase
@@ -115,6 +117,8 @@ export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinSt
                         </Box>
                     );
                 })}
+            </Box>
+            </Box>
             </Box>
         </Box>
     );

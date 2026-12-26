@@ -6,7 +6,7 @@ import { ClockPanel, LegendPanel, MapView, OverviewPanel, ProductionPanel } from
 import { NO_TWIN } from '../../config/features';
 import TwinMap from './twin/TwinMap';
 import { TwinInfoPanel, TwinTypePanel } from './twin/TwinPanels';
-import { PANEL_ROW_HEIGHT } from './OverviewPanels';
+import { PANEL_ROW_HEIGHT, SLIM_ROW_HEIGHT } from './OverviewPanels';
 import type { TwinDevice } from './twin/twinTypes';
 import { useTwinState } from './twin/useTwin';
 import MapSvg from './distribution/MapSvg';
@@ -30,7 +30,7 @@ interface Props {
     departmentCount: number;
     userCount: number;
     /** hàng bảng bên dưới bản đồ; Digital Twin truyền card danh sách thiết bị làm cột đầu hàng */
-    renderPanels?: (lead?: React.ReactNode) => React.ReactNode;
+    renderPanels?: (lead?: React.ReactNode, slim?: boolean) => React.ReactNode;
 }
 
 interface Tip {
@@ -116,10 +116,11 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 // lg+ (>=1200px): lấp đầy khung cha (Dashboard tính chiều cao vừa 1 trang), bản đồ phủ cả khung dưới hai cột HUD; nhỏ hơn: xếp dọc, cao tự do.
                 flex: { lg: '1 1 0' },
                 minHeight: { lg: 300 },
-                borderRadius: '14px',
+                borderRadius: { xs: '14px', lg: isTwin ? 0 : '14px' },
+                mx: { lg: isTwin ? -1.25 : 0 }, // Digital Twin: bản đồ tràn sát hai mép trang (bù lề 10px của trang)
                 fontFamily: MONO,
                 background: p.heroBg,
-                border: `1px solid ${p.heroBorder}`,
+                border: { xs: `1px solid ${p.heroBorder}`, lg: isTwin ? 'none' : `1px solid ${p.heroBorder}` },
                 display: 'flex',
                 flexDirection: { xs: 'column', lg: 'row' },
                 justifyContent: { lg: 'space-between' },
@@ -233,7 +234,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
             )}
         </Box>
             {renderPanels && (
-                <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined)}</Box>
+                <Box sx={{ flex: 'none', minHeight: { lg: !isNarrow && isTwin ? SLIM_ROW_HEIGHT : PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined, !isNarrow && isTwin)}</Box>
             )}
         </Box>
     );
