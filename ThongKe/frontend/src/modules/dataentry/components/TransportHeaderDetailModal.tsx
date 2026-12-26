@@ -41,7 +41,6 @@ import { FuelSection } from "./FuelSection.tsx";
 import { OperatorSection } from "./OperatorSection.tsx";
 import { ModalFooterActions } from "./ModalFooterActions.tsx";
 import { useModalShortcuts } from "../hooks/useModalShortcuts.ts";
-import { VEHICLE_SHIFT_OPTIONS } from "../shared/smartEntryLogic.ts";
 
 // ─── 1 dòng chuyến xe trong bảng Danh sách chuyến ────────────────────────
 // ponytail: trip row contains only trip data, vehicle moved to session header
@@ -1099,18 +1098,9 @@ export const TransportHeaderDetailModal: React.FC<
 
                         {/* Ca xe: 1 / 2 / 3 (2026-12-01) */}
                         <td className="px-1 py-1.5 border-r border-b border-gray-200 dark:border-gray-700 text-center min-w-[70px]">
-                          <select
-                            aria-label="Ca xe"
-                            value={trip.vehicleShift ?? ""}
-                            onChange={(e) => handleUpdateTrip(tIdx, { vehicleShift: e.target.value })}
-                            className="h-8 w-full rounded-md border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 px-1 text-xs text-center"
-                          >
-                            {VEHICLE_SHIFT_OPTIONS.map((o) => (
-                              <option key={o} value={o}>
-                                {o || "—"}
-                              </option>
-                            ))}
-                          </select>
+                          <span aria-label="Ca xe" title="Ca xe tự tính: dòng đầu của xe trong ca = 1" className="text-xs text-gray-500">
+                            {trip.vehicleShift || ""}
+                          </span>
                         </td>
 
                         {/* Lái xe bổ túc */}

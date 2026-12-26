@@ -745,7 +745,6 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
         if (!r.vehicleNo.trim()) p.push({ keys: ["vehicleNo"], msg: "thiếu Số xe" });
         if (!r.cargoType.trim()) p.push({ keys: ["cargoType"], msg: "thiếu Chủng loại hàng" });
         if (r.tripCount.trim() && !(Number(r.tripCount) >= 0)) p.push({ keys: ["tripCount"], msg: "Số chuyến không được âm" });
-        if (normVehicleShift(r.vehicleShift) === null) p.push({ keys: ["vehicleShift"], msg: `Ca xe chỉ nhập số 1, 2 hoặc 3 (đang là «${r.vehicleShift}»)` });
         if (r.loadStatus === "Khác" && !/^\d+\/[1-9]\d*$/.test(r.loadStatusNote.trim().replace(/\s+/g, "")))
           p.push({ keys: ["loadStatus"], msg: `${LOAD_COLUMN_LABEL} "Khác" cần ghi dạng x/y (vd 1/2)` });
         // ô CHỌN theo danh mục mà giá trị (gõ/dán) không có trong danh mục → ô đó "chưa nhận" dữ liệu (2026-12-04)
@@ -1042,22 +1041,14 @@ export const TransportFlatEntryModal: React.FC<Props> = ({ isOpen, onClose, onSu
           />
         );
       case "vshift":
-        // 2026-12-04 (chủ dự án: "Cột ca xe bạn để nhập số nhé"): ô GÕ SỐ thường, bỏ danh sách gợi ý; chỉ nhận 1/2/3 (CSDL ràng
-        // buộc 1–3), số khác tô đỏ + báo lỗi ngay
+        // 2026-12-27 (chủ dự án: "Ca xe sẽ được tính tự động … ẩn ô nhập"): chỉ HIỂN THỊ — máy chủ tự tính (dòng đầu của xe trong ca = 1)
         return (
-          <input
-            className={`${cell} text-center ${normVehicleShift(v) === null ? "border-red-500" : ""}`}
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            title="Ca xe: nhập số 1, 2 hoặc 3 (để trống nếu không có)"
-            value={v}
-            onChange={(e) => setCell(r._id, c.key, e.target.value)}
-            onBlur={(e) => {
-              const n = normVehicleShift(e.target.value);
-              if (n !== null && n !== e.target.value) setCell(r._id, c.key, n);
-            }}
-          />
+          <div
+            className={`${cell} flex items-center justify-center bg-gray-50 text-gray-500 dark:bg-gray-800`}
+            title="Ca xe tự tính: dòng đầu của xe trong ca = 1, các dòng sau để trống"
+          >
+            {v}
+          </div>
         );
       case "combo":
         return <ComboboxInput options={c.opts ?? []} value={v} onChange={(x) => setCell(r._id, c.key, x)} placeholder="" />;

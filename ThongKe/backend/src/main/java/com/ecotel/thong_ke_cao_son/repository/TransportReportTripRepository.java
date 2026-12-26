@@ -89,7 +89,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
 
     /**
      * Ngày có kết quả sản lượng NKSXLĐ CHƯA trừ đá (Đá thải tấn = 0) trong khi cùng phiếu có dòng DaXit.NK đi kèm (cùng khu vực / máy xúc /
-     * điểm nhận / điểm đổ / cung độ / ca xe) đã nhập Trừ vơi — kết quả tính trước khi trừ đá áp mọi tháng (2026-12-22); tính lại các ngày này.
+     * điểm nhận / điểm đổ / cung độ) đã nhập Trừ vơi (Ca xe không còn trong tiêu chí ghép, 2026-12-27) — kết quả tính trước khi trừ đá áp mọi tháng (2026-12-22); tính lại các ngày này.
      */
     @Query(value = """
         SELECT DISTINCT r.report_date FROM production_results pr
@@ -104,8 +104,7 @@ public interface TransportReportTripRepository extends JpaRepository<TransportRe
                         AND d.excavator_device_id IS NOT DISTINCT FROM t.excavator_device_id
                         AND d.loading_point_id IS NOT DISTINCT FROM t.loading_point_id
                         AND d.unloading_point_id IS NOT DISTINCT FROM t.unloading_point_id
-                        AND d.total_route_distance_km IS NOT DISTINCT FROM t.total_route_distance_km
-                        AND d.vehicle_shift IS NOT DISTINCT FROM t.vehicle_shift)
+                        AND d.total_route_distance_km IS NOT DISTINCT FROM t.total_route_distance_km)
         """, nativeQuery = true)
     List<Object> findDatesWithCoalNotNetOfRock(); // java.sql.Date hoặc LocalDate tuỳ Hibernate
 
