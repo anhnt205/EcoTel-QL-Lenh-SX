@@ -6,7 +6,7 @@
 // Khi có GPS: thay hàm placeDevice bằng đổi (kinh độ, vĩ độ) → (x, y) của ảnh — phần còn lại của màn hình không phải sửa.
 // Toạ độ là px "cơ sở" của bản đồ (TWIN_W × TWIN_H, xem twinTiles.ts): nền là ảnh vệ tinh Esri của moong Cao Sơn, đường vẽ trong twinRoadData.ts.
 import { hash01, makePoly, P, Poly, polyAt, Pt } from './twinGeom';
-import { DUMP_POS, isRing, LANE, nodeNear, NODES, ROAD_OFFSET, ROAD_PATH, ROAD_PTS, RoadId } from './twinNet';
+import { DUMP_POS, isRing, LANE, NODES, RINGS, ROAD_OFFSET, ROAD_PATH, ROAD_PTS, RoadId, tripFor } from './twinNet';
 
 export { hash01, makePoly, polyAt };
 export type { Poly, Pt };
@@ -48,33 +48,65 @@ export function stationAt(road: RoadId, idx: number): Station {
     return { id: `${road}:${i}`, node: ROAD_OFFSET[road] + i, pos: r, ex: P(r.x + nx * EXCAVATOR_OFFSET, r.y + ny * EXCAVATOR_OFFSET) };
 }
 
+/** Chỗ làm việc của máy gạt (khu bãi thải phía đông). */
+const DOZER_SPOTS: Pt[] = [P(1190, 560), P(1150, 612), P(1212, 520), P(1240, 602)];
+
 /**
- * Các điểm xúc theo thứ tự ưu tiên: xen kẽ vòng ngoài / vòng giữa / bốn tầng trên (U1…U4) và rải đều quanh moong, để vài máy xúc đầu tiên đã
- * nằm ở các tầng và các phía khác nhau. Điểm xúc ở vòng giữa chọn trên các đoạn xe ra được bãi thải không phải đi vòng quá xa; tầng trên tránh
- * chỗ đặt máy khoan (phía tây bắc moong).
+ * Các điểm xúc rải ĐỀU quanh moong: lấy ứng viên dọc mọi tuyến đường (vòng O, M và bốn tầng trên) rồi chọn lần lượt điểm XA NHẤT so với các điểm đã
+ * chọn (farthest-point), nên máy xúc thứ k luôn nằm ở chỗ còn thưa nhất — bao nhiêu máy xúc cũng không dồn cục, vài máy đầu tiên đã trải khắp
+ * các tầng và các phía. Tránh khu bãi thải (xe đổ + máy gạt). Dừng khi các điểm cách nhau chưa tới STATION_GAP px.
  */
-const STATION_HINTS: [RoadId, number, number][] = [
-    ['M', 430, 470],
-    ['U2', 610, 135],
-    ['O', 960, 660],
-    ['U4', 940, 410],
-    ['M', 800, 350],
-    ['U1', 480, 175],
-    ['O', 400, 45],
-    ['U3', 720, 130],
-    ['U3', 790, 170],
-    ['M', 600, 590],
-    ['U1', 700, 205],
-    ['O', 1050, 345],
-    ['U2', 520, 128],
-    ['M', 395, 290],
-    ['O', 860, 685],
-    ['U4', 950, 480],
-    ['O', 300, 470],
-    ['M', 740, 260],
-    ['O', 272, 340],
-];
-export const STATIONS: Station[] = STATION_HINTS.map(([r, x, y]) => stationAt(r, nodeNear(P(x, y), r) - ROAD_OFFSET[r]));
+const STATION_GAP = 66;
+// Thứ tự luân phiên các tuyến cho những điểm xúc đầu tiên: máy xúc đầu tiên đã nằm ở nhiều tầng khác nhau (tầng trên ngắn nên nếu chỉ chọn theo khoảng cách sẽ ít khi tới lượt)
+const ROAD_ROTATION: RoadId[] = ['M', 'U2', 'O', 'U4', 'M', 'U1', 'O', 'U3', 'M', 'U2', 'O', 'U4'];
+function pickStations(): Station[] {
+    const cands: Station[] = [];
+    (Object.keys(ROAD_PTS) as RoadId[]).forEach((r) => {
+        const n = ROAD_PTS[r].length;
+        for (let i = 0; i < n; i += 3) {
+            const st = stationAt(r, i);
+            const ok =
+                Math.hypot(st.pos.x - DUMP_POS.x, st.pos.y - DUMP_POS.y) > 130 &&
+                DOZER_SPOTS.every((d) => Math.hypot(st.ex.x - d.x, st.ex.y - d.y) > 70) &&
+                st.ex.x > 30 && st.ex.x < TWIN_W - 30 && st.ex.y > 30 && st.ex.y < TWIN_H - 30;
+            if (!ok) continue;
+            const t = tripFor(st.node); // đường về trước điểm xúc phải đủ dài để xe xếp hàng chờ
+            if (t.len - t.dump > 330) cands.push(st);
+        }
+    });
+    const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+    const seed = P(430, 470); // điểm xúc đầu tiên: vòng giữa, phía tây nam (đường ra bãi thải không quá xa)
+    const first = cands.filter((s) => s.id.startsWith('M')).reduce((a, b) => (dist(a.ex, seed) <= dist(b.ex, seed) ? a : b));
+    const chosen: Station[] = [first];
+    const gap = cands.map((c) => dist(c.ex, first.ex)); // khoảng cách từ mỗi ứng viên tới điểm đã chọn gần nhất
+    const take = (i: number) => {
+        const c = cands[i];
+        chosen.push(c);
+        cands.forEach((o, k) => (gap[k] = Math.min(gap[k], dist(o.ex, c.ex))));
+    };
+    const farthest = (onlyRoad?: RoadId): number => {
+        let bi = -1;
+        let bd = STATION_GAP;
+        gap.forEach((d, i) => {
+            if (d > bd && (!onlyRoad || cands[i].id.startsWith(`${onlyRoad}:`))) {
+                bd = d;
+                bi = i;
+            }
+        });
+        return bi;
+    };
+    ROAD_ROTATION.slice(1).forEach((r) => {
+        const i = farthest(r);
+        if (i >= 0) take(i);
+    });
+    while (chosen.length < 60) {
+        const i = farthest();
+        if (i < 0) break;
+        take(i);
+    }
+    return chosen;
+}
+export const STATIONS: Station[] = pickStations();
 
 /**
  * Gán điểm xúc cho các máy xúc đang hoạt động: ổn định theo mã (sắp theo băm), mỗi máy một điểm riêng theo thứ tự rải đều ở trên;
@@ -107,28 +139,81 @@ export function assignStations(ids: string[]): Map<string, Station> {
     return out;
 }
 
-interface Spot {
-    at: Pt;
-    r: number; // bán kính rải
-}
-const spot = (x: number, y: number, r: number): Spot => ({ at: P(x, y), r });
-/** Chỗ làm việc của máy khoan / máy gạt. */
-const WORK: Record<'drill' | 'dozer', Spot[]> = {
-    drill: [spot(335, 178, 16), spot(375, 238, 16), spot(455, 248, 16)],
-    dozer: [spot(1190, 560, 30), spot(1150, 612, 28), spot(1212, 520, 24), spot(1240, 602, 18)],
-};
-
-/** Vị trí tạm của một thiết bị ĐANG HOẠT ĐỘNG khác máy xúc (máy xúc xem assignStations): xe tải đứng trên đường, khoan/gạt ở khu làm việc. */
-export function placeDevice(id: string, group: Exclude<TwinGroup, 'excavator'>): Pt {
-    if (group === 'truck') {
-        const i = Math.floor(hash01(id, 2) * NODES.length);
-        return NODES[Math.min(i, NODES.length - 1)];
+const DRILL_GAP = 42;
+/**
+ * Chỗ khoan nổ mìn: rải đều trên mặt các tầng trong lòng moong (ngoài mặt đường, ngoài hồ nước, xa điểm xúc và bãi thải). Cũng chọn kiểu
+ * điểm-xa-nhất như điểm xúc nên bao nhiêu máy khoan cũng trải khắp moong, không dồn thành một cục.
+ */
+function pickDrillSpots(): Pt[] {
+    const rim = RINGS.O;
+    const inRim = (x: number, y: number) => {
+        let inside = false;
+        for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) {
+            const a = rim[j];
+            const b = rim[i];
+            if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+        }
+        return inside;
+    };
+    const d2 = (a: Pt, x: number, y: number) => (a.x - x) ** 2 + (a.y - y) ** 2;
+    const cands: Pt[] = [];
+    for (let y = 40; y < TWIN_H - 40; y += 14) {
+        for (let x = 40; x < TWIN_W - 40; x += 14) {
+            if (!inRim(x, y)) continue;
+            if (Math.hypot(x - 575, y - 320) < 80) continue; // hồ nước đáy moong
+            if (Math.hypot(x - DUMP_POS.x, y - DUMP_POS.y) < 140) continue;
+            if (NODES.some((n) => d2(n, x, y) < 22 * 22)) continue; // trên mặt đường
+            if (STATIONS.some((s) => d2(s.ex, x, y) < 42 * 42)) continue; // sát máy xúc
+            if (DOZER_SPOTS.some((s) => d2(s, x, y) < 70 * 70)) continue;
+            cands.push(P(x, y));
+        }
     }
-    const spots = WORK[group];
-    const sp = spots[Math.floor(hash01(id, 1) * spots.length)];
-    const ang = hash01(id, 3) * Math.PI * 2;
-    const r = sp.r * Math.sqrt(hash01(id, 4));
-    return P(sp.at.x + Math.cos(ang) * r, sp.at.y + Math.sin(ang) * r);
+    if (!cands.length) return [P(450, 230)];
+    const seed = P(380, 235);
+    const first = cands.reduce((a, b) => (d2(seed, a.x, a.y) <= d2(seed, b.x, b.y) ? a : b));
+    const chosen = [first];
+    const gap = cands.map((c) => Math.sqrt(d2(first, c.x, c.y)));
+    while (chosen.length < 60) {
+        let bi = -1;
+        let bd = DRILL_GAP;
+        gap.forEach((d, i) => {
+            if (d > bd) {
+                bd = d;
+                bi = i;
+            }
+        });
+        if (bi < 0) break;
+        const c = cands[bi];
+        chosen.push(c);
+        cands.forEach((o, i) => (gap[i] = Math.min(gap[i], Math.hypot(o.x - c.x, o.y - c.y))));
+    }
+    return chosen;
+}
+export const DRILL_SPOTS: Pt[] = pickDrillSpots();
+
+/**
+ * Gán chỗ làm việc cho các máy khoan / máy gạt ĐANG HOẠT ĐỘNG: ổn định theo mã (sắp theo băm), mỗi máy một chỗ riêng theo thứ tự rải đều; nhiều máy
+ * hơn số chỗ thì các vòng sau lệch khỏi chỗ cũ ~22 px (xoay theo góc vàng) để không chồng lên nhau.
+ */
+export function assignWorkSpots(ids: string[], group: 'drill' | 'dozer'): Map<string, Pt> {
+    const spots = group === 'drill' ? DRILL_SPOTS : DOZER_SPOTS;
+    const out = new Map<string, Pt>();
+    [...ids]
+        .sort((a, b) => hash01(a, 1) - hash01(b, 1) || a.localeCompare(b))
+        .forEach((id, i) => {
+            const base = spots[i % spots.length];
+            const round = Math.floor(i / spots.length);
+            const ang = round * 2.399963;
+            const r = round ? 22 * Math.sqrt(round) : 0;
+            out.set(id, P(base.x + Math.cos(ang) * r, base.y + Math.sin(ang) * r));
+        });
+    return out;
+}
+
+/** Vị trí tạm của một XE TẢI đang hoạt động: đứng trên đường (máy xúc xem assignStations; máy khoan / gạt xem assignWorkSpots). */
+export function placeDevice(id: string, _group: 'truck'): Pt {
+    const i = Math.floor(hash01(id, 2) * NODES.length);
+    return NODES[Math.min(i, NODES.length - 1)];
 }
 
 /** Khoảng cách các chỗ trong hàng chờ trước điểm xúc (px MÀN HÌNH — hình xe vẽ theo px màn hình nên nhân `k` = px ảnh / px màn hình). */

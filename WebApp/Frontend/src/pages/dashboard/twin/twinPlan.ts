@@ -4,7 +4,7 @@
 //  - cycle: xe tải hoạt động được gán cho một máy xúc đang hoạt động → chu kỳ của máy xúc đó (twinSim): vào xúc → chạy đi, quay về → chờ → vào xúc;
 //  - work : máy xúc / khoan / gạt đang hoạt động → đứng ở khu làm việc và làm động tác (cần xúc lên xuống khi đang xúc xe, cần khoan thụt…).
 import { StatusDeviceEnum } from '../../../enums';
-import { assignStations, hash01, placeDevice, Pt, Station } from './twinLayout';
+import { assignStations, assignWorkSpots, hash01, placeDevice, Pt, Station } from './twinLayout';
 import { buildCycle, cycleQueueAt, ExcavatorCycle, ExcavatorQueue, Phase } from './twinSim';
 import type { TwinDevice } from './twinTypes';
 
@@ -30,6 +30,10 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
     const byId = new Map(all.map((d) => [d.id, d]));
     // Mỗi máy xúc đang hoạt động một điểm xúc riêng trên đường moong
     const stations = assignStations(all.filter((d) => d.group === 'excavator' && isActive(d)).map((d) => d.id));
+    // Máy khoan / máy gạt đang hoạt động: mỗi máy một chỗ riêng, rải đều (tính trên MỌI thiết bị của ngày để vị trí không đổi khi lọc trạng thái)
+    const spotsOf = (group: 'drill' | 'dozer') => assignWorkSpots(all.filter((d) => d.group === group && isActive(d)).map((d) => d.id), group);
+    const drillSpots = spotsOf('drill');
+    const dozerSpots = spotsOf('dozer');
     const stationOf = (id: string): Station | null => (byId.get(id)?.group === 'excavator' ? stations.get(id) ?? null : null);
 
     // Xe tải hoạt động theo từng máy xúc đang hoạt động
@@ -58,7 +62,8 @@ export function planTwin(all: TwinDevice[], onMap: TwinDevice[]): TwinPlan {
             return { d, kind: 'run', at: placeDevice(d.id, 'truck') };
         }
         if (d.group === 'excavator') return { d, kind: 'work', at: stations.get(d.id)?.ex ?? { x: 0, y: 0 } };
-        return { d, kind: 'work', at: placeDevice(d.id, d.group) };
+        const at = (d.group === 'drill' ? drillSpots : dozerSpots).get(d.id) ?? { x: 0, y: 0 };
+        return { d, kind: 'work', at };
     });
     return { items, cycles };
 }
