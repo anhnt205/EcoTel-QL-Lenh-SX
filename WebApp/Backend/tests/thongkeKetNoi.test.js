@@ -64,6 +64,11 @@ describe("luu / trangThai", () => {
     await expect(ket.luu({ token: "co khoang trang dai" }, "u")).rejects.toMatchObject({ status: 400 });
   });
 
+  test("dán nhầm ĐỊA CHỈ vào ô token → 400 nói rõ, không lưu", async () => {
+    await expect(ket.luu({ token: "http://14.225.71.145:6883/tk-api/api" }, "u")).rejects.toMatchObject({ status: 400, message: expect.stringContaining("không phải token") });
+    expect((await ket.trangThai()).coToken).toBe(false);
+  });
+
   test("địa chỉ rơi về biến môi trường TK_API_BASE_URL khi chưa nhập ở giao diện", async () => {
     process.env.TK_API_BASE_URL = "http://env-tk:8088";
     const t = await ket.trangThai();
@@ -110,6 +115,11 @@ describe("thu", () => {
     await expect(ket.thu({ http: deny })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("từ chối token") });
     const down = fakeHttp(() => { throw new Error("ECONNREFUSED"); });
     await expect(ket.thu({ http: down })).rejects.toMatchObject({ status: 502 });
+  });
+
+  test("có req mà máy chủ không ký được token theo người xem → vẫn báo 'chưa có token' (400), không phải 503", async () => {
+    await ket.luu({ baseUrl: "http://tk:8088" }, "u");
+    await expect(ket.thu({ req: { userId: "u1" } })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("Chưa có token") });
   });
 });
 
