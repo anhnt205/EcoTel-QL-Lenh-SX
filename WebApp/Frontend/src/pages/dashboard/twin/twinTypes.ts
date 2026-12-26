@@ -67,15 +67,20 @@ export const tkOutputOf = (tk: TkVehicleData | undefined, d: TwinDevice): TkVehi
 
 /** Vật liệu / bãi của máy xúc theo lệnh trong ngày (backend: services/twinBoard.js, trường `work`). null = máy chưa có lệnh. */
 export interface TwinWork {
+    /** trạng thái lệnh được chọn (in_progress | pending | warning | completed); backend cũ chưa trả → coi như đang xúc */
+    status?: string;
     materials: string[];
     locations: string[];
 }
 
 const gon = (list: string[], max = 2) => (list.length > max ? `${list.slice(0, max).join(', ')} +${list.length - max}` : list.join(', '));
 
+/** Động từ theo trạng thái lệnh: lệnh đã hoàn thành → "Đã xúc xong", chưa chạy → "Chờ xúc", còn lại "Đang xúc". */
+export const workVerb = (work: TwinWork | null | undefined): string => (work?.status === 'completed' ? 'Đã xúc xong' : work?.status === 'pending' ? 'Chờ xúc' : 'Đang xúc');
+
 /** Chữ hiện trên thẻ máy xúc: "Đang xúc - <vật liệu>" và "Bãi: <bãi>" (bỏ dòng bãi nếu lệnh không ghi). Máy chưa có lệnh → "Chưa có lệnh". */
 export function workLines(work: TwinWork | null | undefined): { xuc: string; bai: string | null } {
     if (!work) return { xuc: 'Chưa có lệnh', bai: null };
     const vl = gon(work.materials);
-    return { xuc: `Đang xúc - ${vl || 'chưa chọn vật liệu'}`, bai: work.locations.length ? `Bãi: ${gon(work.locations)}` : null };
+    return { xuc: `${workVerb(work)} - ${vl || 'chưa chọn vật liệu'}`, bai: work.locations.length ? `Bãi: ${gon(work.locations)}` : null };
 }

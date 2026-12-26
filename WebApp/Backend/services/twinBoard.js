@@ -65,8 +65,8 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
     exIds.forEach((id) => {
       const it = ensure(id);
       const rank = STATUS_RANK[o.status] || 0;
-      if (!it.work || rank > it.work.rank) it.work = { rank, materials, locations };
-      else if (rank === it.work.rank) it.work = { rank, materials: [...new Set([...it.work.materials, ...materials])], locations: [...new Set([...it.work.locations, ...locations])] };
+      if (!it.work || rank > it.work.rank) it.work = { rank, status: o.status, materials, locations };
+      else if (rank === it.work.rank) it.work = { rank, status: it.work.status, materials: [...new Set([...it.work.materials, ...materials])], locations: [...new Set([...it.work.locations, ...locations])] };
     });
     // Xe được máy xúc nào phục vụ: lệnh có mức ưu tiên cao nhất (đang chạy > chờ…) thắng; xe phục vụ 2 máy xúc thì lấy máy đầu trong lệnh.
     if (exIds.length) {
@@ -126,7 +126,8 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
         // chỉ xe vận tải mới có "máy xúc đang phục vụ" (giao diện ghép xe cạnh máy xúc đó)
         excavatorId: d.group === "truck" && it ? it.excavatorId : null,
         // chỉ máy xúc mới có "vật liệu / bãi" theo lệnh trong ngày (null = máy chưa có lệnh)
-        work: d.group === "excavator" && it && it.work ? { materials: it.work.materials, locations: it.work.locations } : null,
+        // status = trạng thái của lệnh được chọn (để giao diện không ghi "Đang xúc" cho lệnh đã hoàn thành / chưa chạy)
+        work: d.group === "excavator" && it && it.work ? { status: it.work.status, materials: it.work.materials, locations: it.work.locations } : null,
       };
     })
     .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));
