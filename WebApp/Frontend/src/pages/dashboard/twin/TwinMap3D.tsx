@@ -23,7 +23,8 @@ const K_SPACING = 1.2; // hệ số khoảng cách xe trong hàng (như bản đ
 const EXAGGERATIONS = [1, 1.6, 2.5];
 const EXT_X = 900; // địa hình mở rộng ra mỗi bên (px cơ sở)
 const EXT_Z = 650;
-// Góc nhìn gốc cố định (đọc từ góc chủ dự án đã ghim 2026-12-26): camera ở phía đông nhìn về moong, ngẩng ~30°, cách ~1430 px.
+const PIN_KEY = 'twin3d.pinnedView'; // góc nhìn người dùng đã ghim (localStorage): [x, y, z camera, x, y, z tâm nhìn]
+// Góc nhìn mặc định (khi chưa ghim): camera ở phía đông nhìn về moong, ngẩng ~30°, cách ~1430 px
 const VIEW_CAM = [2006.3, 764.8, 140.6] as const; // x, y, z camera
 const VIEW_TARGET = [775.2, 47.8, 244.2] as const; // x, y, z tâm nhìn
 const ROAD_HALF_W = 6; // nửa bề rộng mặt đường vẽ (px ảnh)
@@ -235,8 +236,9 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
     live.current.titleOf = titleOf;
     live.current.onHover = onHover;
 
-    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
+    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; pinView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
     const [heatOn, setHeatOn] = useState(true);
+const [pinMsg, setPinMsg] = useState(false);
     const heatOnRef = useRef(true);
     heatOnRef.current = heatOn;
     const heatUrlRef = useRef<string | null>(heatUrl);
@@ -455,10 +457,28 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         controls.maxPolarAngle = Math.PI * 0.37; // không hạ camera sát chân trời
         controls.minDistance = 30;
         controls.maxDistance = 2600;
-        // góc nhìn gốc CỐ ĐỊNH (chủ dự án chốt 2026-12-26): mở màn hình lên và nút "Góc nhìn gốc" đều về đúng góc này
+        const pinView = () => {
+            try {
+                localStorage.setItem(PIN_KEY, JSON.stringify([...camera.position.toArray(), ...controls.target.toArray()].map((v) => Math.round(v * 10) / 10)));
+            } catch {
+                /* không ghi được (chế độ riêng tư): bỏ qua */
+            }
+        };
+        const readPin = (): number[] | null => {
+            try {
+                const v = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null');
+                return Array.isArray(v) && v.length === 6 && v.every((x) => Number.isFinite(x)) ? v : null;
+            } catch {
+                return null;
+            }
+        };
         const resetView = () => {
-            camera.position.set(VIEW_CAM[0], VIEW_CAM[1], VIEW_CAM[2]);
-            controls.target.set(VIEW_TARGET[0], VIEW_TARGET[1], VIEW_TARGET[2]);
+            // ưu tiên góc người dùng đã bấm "Ghim góc" trên máy này; chưa ghim thì dùng góc mặc định cố định VIEW_CAM/VIEW_TARGET
+            const pin = readPin();
+            const cam = pin ? pin.slice(0, 3) : VIEW_CAM;
+            const tgt = pin ? pin.slice(3, 6) : VIEW_TARGET;
+            camera.position.set(cam[0], cam[1], cam[2]);
+            controls.target.set(tgt[0], tgt[1], tgt[2]);
             controls.update();
         };
         resetView();
@@ -643,7 +663,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         ro.observe(el);
         resize();
 
-        api.current = { rebuildTerrainY: () => { rebuildTerrainY(); rebuildOuterY(); rebuildRoadY(); }, syncMarkers, resetView, setHeat, showHeat };
+        api.current = { rebuildTerrainY: () => { rebuildTerrainY(); rebuildOuterY(); rebuildRoadY(); }, syncMarkers, resetView, pinView, setHeat, showHeat };
         setHeat(heatUrlRef.current);
         showHeat(heatOnRef.current);
         // bay camera tới thiết bị vừa được chọn (từ danh sách bên trái hoặc bấm trên bản đồ)
@@ -716,6 +736,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
                     <Box component="button" type="button" title="Về góc nhìn ban đầu" onClick={() => api.current?.resetView()} sx={{ ...btn, bgcolor: off }}>
                         Góc nhìn gốc
                     </Box>
+<Box component="button" type="button" title="Ghim góc nhìn hiện tại làm góc mặc định (nhớ trên máy này); nút Góc nhìn gốc sẽ quay về góc đã ghim" onClick={() => { api.current?.pinView(); setPinMsg(true); window.setTimeout(() => setPinMsg(false), 1600); }} sx={{ ...btn, bgcolor: off }}>                        {pinMsg ? 'Đã ghim ✓' : 'Ghim góc'}                    </Box>
                 </Box>
     );
     return (
