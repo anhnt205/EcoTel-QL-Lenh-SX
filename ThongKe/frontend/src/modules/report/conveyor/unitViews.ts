@@ -45,12 +45,12 @@ export const CA_XE_PIVOT: PivotConfig = {
 
 /**
  * Biểu Vượt máy xúc (966) (2026-12-27): m3 từng máy xúc theo ngày × ca (máy chủ: /pivot/excavator-over) so với ĐM xúc QĐ 966 của danh mục Năng suất xúc (966)
- * theo chủng loại + hạng máy; m3 vượt = max(0, m3 − ĐM). Bộ lọc như file mẫu: Tháng, QLÝ thiết bị (đơn vị quản lý máy), Phân loại Đất / Than.
+ * theo chủng loại + hạng máy; m3 vượt = max(0, m3 − ĐM). Bộ lọc như file mẫu: Tháng, Đơn vị (mã phòng ban máy xúc), Phân loại Đất / Than.
  */
 export const OVER_PIVOT: PivotConfig = {
   view: "over",
   rows: [],
-  filters: { excavatorUnit: [], class: [] },
+  filters: { excavatorUnitCode: [], class: [] }, // Đơn vị xúc: CTKT1, CTKT2, CTKT3, CKCĐ, STTT (mã phòng ban của máy xúc)
   measures: ["totalM3"],
 };
 

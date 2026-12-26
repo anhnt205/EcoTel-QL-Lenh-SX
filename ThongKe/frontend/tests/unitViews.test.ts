@@ -80,3 +80,9 @@ describe("biểu theo đơn vị (Hệ số ngày mưa / Chênh lệch trắc đ
     expect(t.rows[6].values[0]).toBeCloseTo(3480.21);
   });
 });
+
+describe("vượt máy xúc: bộ lọc đơn vị", () => {
+  it("lọc theo mã phòng ban của máy xúc (CTKT1/2/3, CKCĐ, STTT), không theo tên", () => {
+    expect(Object.keys(OVER_PIVOT.filters)).toEqual(["excavatorUnitCode", "class"]);
+  });
+});
