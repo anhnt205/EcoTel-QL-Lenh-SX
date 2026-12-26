@@ -198,6 +198,9 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   // 2026-12-25 (chủ dự án: "Thêm cột CLH (4a) và CLH (5a) vào 2 bảng Sản lượng thống kê, sau cột Ký hiệu bùn"): lấy từ Chủng loại hàng
   t("clhMau4a", "CLH (4a)"),
   t("clhMau5a", "CLH (5a)"),
+  t("maVia", "Mã vỉa"),
+  t("clh4a", "4a"),
+  t("clh5a", "5a"),
   n("densityNoMoisture", "Tỷ trọng (không QA)", 3, "CC"),
   n("totalTonNoMoisture", "Tổng KLVC TKE (tấn-không QA)", 5, "CD"),
   n("totalTkmNoMoisture", "Tổng TKE (tkm-không QA)", 3, "CE"),
@@ -253,6 +256,7 @@ export const ALL_REPORT_COLUMNS: ReportColumn[] = [
   t("vehicleRankName", "Hạng xe"),
   // Chủng loại xe _ Nhóm hạng xe (vd HM400-2R_C)
   t("vehicleTypeRankGroupKey", "Chủng loại xe + Nhóm hạng xe"),
+  t("vehicleTypeRankGroupRodaKey", "Chủng loại xe + Nhóm hạng xe (Roda)"),
   t("vehicleDepartmentName", "Đơn vị quản lý (xe)"),
   // Chủng loại xe + hậu tố ĐMNL (.Bun / .Dat / .BK / .DAT|.Than) — suy từ chủng loại hàng, nơi dỡ tải, SPNT, phân loại
   t("vehicleFuelNormKey", "Chủng loại xe ĐMNL"),

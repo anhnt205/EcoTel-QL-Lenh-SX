@@ -51,6 +51,10 @@ public class ProductionReportRowResponse {
     /** CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25) — đặt sau Ký hiệu bùn. */
     String clhMau4a;
     String clhMau5a;
+    /** Mã vỉa + cột 4a / 5a của bảng tính — suy ra theo hàm (2026-12-27). */
+    String maVia;
+    String clh4a;
+    String clh5a;
     String seamGroupExcavatorKey;
     String acceptanceProduct;
 
@@ -144,6 +148,8 @@ public class ProductionReportRowResponse {
     String vehicleFuelClassName;
     /** Chủng loại xe + Nhóm hạng xe = Chủng loại xe _ Nhóm hạng xe (vd HM400-2R_C). */
     String vehicleTypeRankGroupKey;
+    /** Như trên, thêm đuôi _Roda khi chuyến chở Roda (vd CAT777E_C_Roda) — khoá lọc biểu Thanh toán sản lượng. */
+    String vehicleTypeRankGroupRodaKey;
     /** Chủng loại xe + ĐMNL = Chủng loại xe + hậu tố (.Bun / .Dat / .BK / .DAT|.Than) theo chủng loại hàng, nơi dỡ tải, SPNT, phân loại. */
     String vehicleFuelNormKey;
     String excavatorNumber;

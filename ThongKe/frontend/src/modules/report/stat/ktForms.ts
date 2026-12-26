@@ -5,6 +5,7 @@
  * Cột nào mẫu giấy có mà Thống kê chưa có số (kế hoạch, ca xe, nhiên liệu thực hiện, dầu nhờn, mỡ…) thì KHÔNG dựng cột giả — ghi ở "missing".
  */
 import { blankLabel, foldVi, sortKey, vehicleColKey, vehicleColKeys, type CrossColumn, type CrossLine, type CrossSpec } from "./crossForm";
+import { TTL_SPEC } from "./ttlForm";
 
 export { foldVi };
 
@@ -94,7 +95,6 @@ export function earthKind(l: CrossLine): EarthKind | null {
   if (c.startsWith("dat thai") || t === "dat thai" || t === "dat_thai") return "thai";
   return "sx";
 }
-const kindIs = (k: EarthKind) => (l: CrossLine) => earthKind(l) === k;
 const NONE = () => false;
 
 // 2026-12-22 (chủ dự án: "tất cả các báo cáo lấy theo m3, tấn, tkm của trắc địa nhé, trừ báo cáo Vận chuyển nội bộ"; PA, BC khai thác, theo dõi
@@ -336,22 +336,38 @@ const SPEC_03A: CrossSpec = {
 };
 
 /**
- * Mẫu 04A-PXVT-KT (số thống kê) / 04B-PXVT (số trắc địa) — Tổng hợp nghiệm thu sản lượng: đúng mẫu giấy 2026-12-21 — dòng TỔNG CỘNG,
- * rồi từng chủng loại xe và số xe; cột ĐẤT ĐÁ cố định theo nhóm chủng loại hàng (Đất sản xuất, Đất thải, Đất CN PCMB, Đất công nghệ,
- * Bùn sản xuất, Đất ướt, Đá sàng, Tổng đất) × (M3, Tkm), Than công nghệ, Than NK sản xuất × (Tấn, Tkm), Tổng Tkm, Cung độ BQ, Ghi chú.
+ * Cột 4a của mẫu 04A / 04B (chủ dự án gửi Excel VT1-STK / VT1-STĐ 2026-12-27): cột Đất đá và Than xếp THEO GIÁ TRỊ CỘT 4a của chuyến
+ * (trường phụ clh4a — máy chủ suy ra từ CLH mẫu 4a của chủng loại hàng và Mã vỉa của nhóm vỉa).
+ */
+const PXVT04_EARTH: [string, string][] = [
+  ["Dat HSB", "Đất HSB"], ["Bun SX", "Bùn sản xuất"], ["Dat.CN", "Đất công nghệ"], ["Bun CN", "Bùn công nghệ"], ["Dat.thai", "Đất thải"],
+  ["D.uot", "Đất ướt"], ["D.uot CN", "Đất ướt CN"], ["PA", "Đất PA 513"], ["D.troi", "Đất đá trôi"], ["D.troiCn", "Đất đá trôi CN"],
+  ["PCMB", "Đất CN PCMB"], ["KPMB", "Đất KPMB"], ["daxit", "Đá loại từ nhà sàng"],
+];
+const PXVT04_COAL: [string, string][] = [["ThanSX", "Than nguyên khai sản xuất"], ["ThanCN", "Than công nghệ (CB, CT,… kho than)"]];
+/** Chuyến có 4a bằng giá trị này (không phân biệt hoa thường / dấu). */
+export const is4aLine = (v: string) => {
+  const want = foldVi(v).trim();
+  return (l: CrossLine) => foldVi(l.x?.clh4a).trim() === want;
+};
+
+/**
+ * Mẫu 04A-PXVT-KT (số thống kê) / 04B-PXVT (số trắc địa) — Tổng hợp nghiệm thu sản lượng, dựng lại theo Excel chủ dự án 2026-12-27:
+ * dòng = số xe (nhóm theo chủng loại xe), lọc theo từng PXVT; cột Đất đá theo giá trị 4a (m3, tấn, Tkm), Tổng đất, Than SX / Than CN
+ * (tấn, Tkm), Tổng tấn, Tổng Tkm, Cung độ BQ.
  */
 function pxvt04Spec(survey: boolean): CrossSpec {
   const [m3, ton, tkm] = survey ? ["surveyM3", "surveyTon", "surveyTkm"] : ["totalM3", "totalTon", "totalTkm"];
   return {
     id: survey ? "04B" : "KT-04A",
-    formCode: survey ? "Phụ lục 01: Mẫu 04B-PXVT" : "Phụ lục 01: Mẫu 04A-PXVT-KT",
-    title: `TỔNG HỢP NGHIỆM THU SẢN LƯỢNG (THEO SỐ ${survey ? "TRẮC ĐỊA" : "THỐNG KÊ"})`,
+    formCode: survey ? "Mẫu 04B" : "Mẫu 04A",
+    title: survey ? "BÁO CÁO KHỐI LƯỢNG NGHIỆM THU VẬN CHUYỂN - SỐ TRẮC ĐỊA" : "BÁO CÁO KHỐI LƯỢNG VẬN CHUYỂN - SỐ THỐNG KÊ",
     rowLabel: "Số xe",
     groupDim: "vehicleType",
     rowDim: "vehicle",
     splitClass: true,
     colDim: "product",
-    extraDims: ["cargoType", "seamGroup", "cargoTtlCode"],
+    extraDims: ["clh4a"],
     measures: [m3, ton, tkm],
     labelOf: (k, v) => (k === "group" ? `Xe ${v}` : v),
     unitDim: "vehicleUnitCode",
@@ -359,23 +375,24 @@ function pxvt04Spec(survey: boolean): CrossSpec {
     totalFirst: true,
     totalLabel: "TỔNG CỘNG",
     columns: () => {
-      const pair = (h1: string, h2: string, pick: (l: CrossLine) => boolean, coal: boolean) => [
-        col(h1, h2, coal ? "Tấn" : "M3", pick, coal ? ton : m3, 1),
+      const triple3 = (h1: string, h2: string, pick: (l: CrossLine) => boolean) => [
+        col(h1, h2, "m3", pick, m3, 1),
+        col(h1, h2, "tấn", pick, ton, 1),
         col(h1, h2, "Tkm", pick, tkm, 0),
       ];
+      const pair = (h1: string, h2: string, pick: (l: CrossLine) => boolean) => [col(h1, h2, "Tấn", pick, ton, 1), col(h1, h2, "Tkm", pick, tkm, 0)];
       return [
-        ...EARTH_KINDS.flatMap(([k, name]) => pair("ĐẤT ĐÁ", name, kindIs(k), false)),
-        ...pair("ĐẤT ĐÁ", "Tổng đất", isEarth, false),
-        ...pair("Than công nghệ", "", isProd("Than_CN"), true),
-        ...pair("Than NK sản xuất", "", isProd("Than_SX"), true),
+        ...PXVT04_EARTH.flatMap(([v, name]) => triple3("Đất đá", name, is4aLine(v))),
+        ...triple3("Đất đá", "Tổng đất", isEarth),
+        ...PXVT04_COAL.flatMap(([v, name]) => pair(name, "", is4aLine(v))),
+        col("Tổng tấn", "", "", () => true, ton, 1),
         col("Tổng Tkm", "", "", () => true, tkm, 0),
         col("Cung độ BQ (km)", "", "", () => true, [tkm, ton], 2),
-        col("Ghi chú", "", "", NONE, tkm, 0),
       ];
     },
     footnote:
-      "Nhóm cột theo chủng loại hàng: Đất thải = \"Đất thải…\"; Đất CN PCMB = nhóm vỉa / chủng loại hàng có chữ PCMB; Đất công nghệ = sản phẩm Dat_CN trừ đá băng tải và xử lý bùn moong (tính vào đất SX / bùn); " +
-      "Bùn sản xuất = bùn trộn, bùn chặn (đất trong PA bùn tính vào Đất sản xuất); Đất ướt = \"Đất ướt\"; Đá sàng = xít / đá loại (Dat_TCN); còn lại là Đất sản xuất. Cung độ BQ = Tkm ÷ tấn.",
+      "Cột theo giá trị cột 4a của chuyến (4a = CLH mẫu 4a của chủng loại hàng, đổi theo Mã vỉa của nhóm vỉa: PCMB, KPMB, PA, daxit, Dat.dbtb). " +
+      "Chuyến có 4a ngoài các cột trên vẫn nằm trong Tổng đất / Tổng tấn / Tổng Tkm. Cung độ BQ = Tkm ÷ tấn. Chưa có cột Ca xe (Thống kê chưa tách ca xe theo xe).",
     signers: ["Người lập biểu", "Quản đốc", "Đại diện các tổ xe"],
   };
 }
@@ -846,6 +863,6 @@ export const KT_SPECS: Record<string, CrossSpec> = Object.fromEntries(
   [
     SPEC_1A, SPEC_1B, SPEC_B1, SPEC_B2_CT, SPEC_B2_MX, SPEC_03A, pxvt04Spec(false), pxvt04Spec(true), SPEC_04A_CT,
     pxvt5Spec(false), pxvt5Spec(true), pxvtCargoSpec(false), pxvtCargoSpec(true), SPEC_7B, SPEC_9,
-    SPEC_NT_PXVT, SPEC_B3A, SPEC_B3B, SPEC_B4, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false),
+    SPEC_NT_PXVT, SPEC_B3A, SPEC_B3B, SPEC_B4, TTL_SPEC, SPEC_B17, SPEC_B18, b20Spec(true), b20Spec(false),
   ].map((s) => [s.id, s]),
 );

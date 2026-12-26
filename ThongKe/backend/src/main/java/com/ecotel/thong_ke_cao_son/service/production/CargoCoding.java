@@ -85,6 +85,52 @@ public final class CargoCoding {
         return v.length() >= 4 && v.regionMatches(true, v.length() - 4, KPMB, 0, 4) ? KPMB : "";
     }
 
+    /**
+     * Cột BV mở rộng của bảng tính (chủ dự án chụp 2026-12-27) — dùng để suy ra cột 4a / 5a:
+     * <pre>
+     * IF(RIGHT(G,6)="PA.BUN","PA.BUN", IF(RIGHT(G,9)="CẠP LĐ+80","CẠP LĐ+80", IF(RIGHT(G,4)="PCMB","PCMB",
+     *   IF(RIGHT(G,4)="KPMB","KPMB", IF(RIGHT(G,2)="PA","PA", IF(BT="xitNK","daxit",""))))))
+     * </pre>
+     * G = nơi nhận tải, BT = mã hoá hàng. Không lưu vào cột {@code seam_kpmb} (cột đó vẫn chỉ KPMB/rỗng).
+     */
+    public static String seamKind(String receivingPoint, String cargoCode) {
+        String g = trim(receivingPoint);
+        if (endsWith(g, "PA.BUN")) return "PA.BUN";
+        if (endsWith(g, "CẠP LĐ+80")) return "CẠP LĐ+80";
+        if (endsWith(g, "PCMB")) return "PCMB";
+        if (endsWith(g, KPMB)) return KPMB;
+        if (endsWith(g, "PA")) return "PA";
+        if ("xitNK".equalsIgnoreCase(trim(cargoCode))) return "daxit";
+        return "";
+    }
+
+    /**
+     * Cột 4a: {@code IF(BV="KPMB","KPMB",IF(BV="PCMB","PCMB",IF(AND(BV="PA.BUN",BZ="Dat.CN"),"Dat.dbtb",
+     * IF(BV="PA","PA",IF(BV="daxit","daxit",BZ)))))} — BZ = CLH-Mẫu 4a (danh mục Chủng loại hàng).
+     */
+    public static String clh4a(String seamKind, String mau4a) {
+        if (KPMB.equals(seamKind)) return KPMB;
+        if ("PCMB".equals(seamKind)) return "PCMB";
+        if ("PA.BUN".equals(seamKind) && "Dat.CN".equalsIgnoreCase(trim(mau4a))) return "Dat.dbtb";
+        if ("PA".equals(seamKind)) return "PA";
+        if ("daxit".equals(seamKind)) return "daxit";
+        return mau4a;
+    }
+
+    /** Cột 5a: {@code IF(CA="KPMB","KPMB",IF(CA="PCMB","PCMB",IF(CA="PA","PA",BX)))} — CA = 4a, BX = CLH-Mẫu 5a. */
+    public static String clh5a(String clh4a, String mau5a) {
+        if (KPMB.equals(clh4a)) return KPMB;
+        if ("PCMB".equals(clh4a)) return "PCMB";
+        if ("PA".equals(clh4a)) return "PA";
+        return mau5a;
+    }
+
+    private static boolean endsWith(String s, String suffix) {
+        String a = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC);
+        String b = java.text.Normalizer.normalize(suffix, java.text.Normalizer.Form.NFC);
+        return a.length() >= b.length() && a.regionMatches(true, a.length() - b.length(), b, 0, b.length());
+    }
+
     private static String trim(String v) {
         return v == null ? "" : v.trim();
     }

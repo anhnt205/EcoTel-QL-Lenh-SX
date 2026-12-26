@@ -72,30 +72,7 @@ describe("Mẫu 5a: A. Vận chuyển đất / B. đá xít › nhóm chỉ tiê
   });
 });
 
-describe("Mẫu 04A: cột ĐẤT ĐÁ cố định theo nhóm chủng loại hàng, TỔNG CỘNG ở trên", () => {
-  const spec = KT_SPECS["KT-04A"];
-  // keys: vehicleType, vehicle, class, product, cargoType, seamGroup, cargoTtlCode — values: totalM3, totalTon, totalTkm
-  const raw = [
-    { keys: ["CAT777E", "964", "Đất", "Dat_SX", "Đất nổ mìn", "", ""], values: [100, 250, 500] },
-    { keys: ["CAT777E", "964", "Đất", "Dat_SX", "Đất thải", "", ""], values: [10, 25, 30] },
-    { keys: ["CAT777E", "964", "Đất", "Dat_TCN", "XitLoai(Tu NK)", "", ""], values: [5, 12, 6] },
-    { keys: ["CAT777E", "964", "Than", "Than_SX", "Than NK", "", ""], values: [0, 50, 250] },
-  ];
-  const t = buildCross(spec, toLines(spec, raw).lines);
-  it("tiêu đề theo mẫu giấy", () => {
-    expect(headerRows(t.columns)[1].slice(0, 8).map((c) => c.text)).toEqual([
-      "Đất sản xuất", "Đất thải", "Đất CN PCMB", "Đất công nghệ", "Bùn sản xuất", "Đất ướt", "Đá sàng", "Tổng đất",
-    ]);
-    expect(t.rows[0]).toMatchObject({ kind: "total", label: "TỔNG CỘNG" });
-  });
-  it("chia đúng nhóm, tổng đất = 7 nhóm, CĐBQ = Tkm ÷ tấn", () => {
-    const xe = t.rows.find((r) => r.label === "964")!;
-    // sx(100,500) thai(10,30) pcmb cn bun uot (trống) dasang(5,6) tổng đất(115,536) than CN (trống) than SX(50,250) tổng tkm 786, CĐBQ 786/337
-    expect(xe.cells.slice(0, 16)).toEqual([100, 500, 10, 30, null, null, null, null, null, null, null, null, 5, 6, 115, 536]);
-    expect(xe.cells.slice(16, 21)).toEqual([null, null, 50, 250, 786]);
-    expect(xe.cells[21]).toBeCloseTo(786 / 337, 5);
-  });
-});
+// Mẫu 04A / 04B dựng lại theo cột 4a (2026-12-27) — xem tests/pxvt04.test.ts.
 
 describe("Mẫu 03A: Cộng ca sau xe của ca; Cộng cả ngày 3 dòng chuyến / M3 đất, tấn than / Tkm", () => {
   const spec = KT_SPECS["KT-03A"];

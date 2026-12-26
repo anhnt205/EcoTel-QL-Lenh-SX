@@ -135,7 +135,7 @@ describe("crossForm: trường phụ + cột tính thêm + nhãn", () => {
 
   it("biểu cũ không đổi: 02A vẫn cùng trường gửi máy chủ", () => {
     expect(crossDims(CROSS_SPECS["02A"])).toEqual(["excavator", "class", "product"]);
-    expect(crossDims(KT_SPECS["04B"])).toEqual(["vehicleType", "vehicle", "class", "product", "cargoType", "seamGroup", "cargoTtlCode"]);
+    expect(crossDims(KT_SPECS["04B"])).toEqual(["vehicleType", "vehicle", "class", "product", "clh4a"]);
   });
 });
 
@@ -214,5 +214,34 @@ describe("giá trị bỏ trống có nhãn rõ (rà soát biểu Kế toán 202
     expect(heads[0]).toBe("Máy P10");
     expect(heads).toContain("Không ghi máy xúc (bốc tại bãi, sàng)");
     expect(heads.join()).not.toContain("(trống)");
+  });
+});
+
+describe("Mẫu 04A / 04B xếp cột theo giá trị cột 4a (2026-12-27)", () => {
+  const lines = (s: CrossSpec, survey: boolean) =>
+    toLines(s, [
+      // keys: vehicleType, vehicle, class, product, clh4a — values: m3, tấn, Tkm
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "Dat HSB"], survey ? [100, 260, 1000] : [98, 255, 990]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "dat hsb"], [10, 26, 100]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_CN", "PCMB"], [50, 130, 400]),
+      raw(["CAT773E_C", "CAT-106", "Đất", "Dat_SX", "PA"], [20, 52, 200]),
+      raw(["CAT773E_C", "CAT-106", "Than", "Than_SX", "ThanSX"], [0, 70, 300]),
+    ]);
+
+  it("mỗi giá trị 4a một bộ (m3, tấn, Tkm); Tổng đất gồm cả 4a ngoài danh sách; than chỉ tấn + Tkm", () => {
+    for (const [id, survey] of [["KT-04A", false], ["04B", true]] as const) {
+      const s = KT_SPECS[id];
+      const t = buildCross(s, lines(s, survey).lines);
+      const h = t.columns.map((c) => `${c.h2 || c.h1}|${c.h3}`);
+      const tot = t.rows[0].cells;
+      const at = (k: string) => tot[h.indexOf(k)];
+      expect([at("Đất HSB|m3"), at("Đất HSB|tấn"), at("Đất HSB|Tkm")]).toEqual(survey ? [110, 286, 1100] : [108, 281, 1090]);
+      // ô không có số liệu trả null (hiển thị trống), không phải 0
+      expect([at("Đất CN PCMB|m3"), at("Đất PA 513|m3"), at("Đất KPMB|m3")]).toEqual([50, 20, null]);
+      expect([at("Tổng đất|m3"), at("Tổng đất|Tkm")]).toEqual(survey ? [180, 1700] : [178, 1690]);
+      expect([at("Than nguyên khai sản xuất|Tấn"), at("Than nguyên khai sản xuất|Tkm")]).toEqual([70, 300]);
+      expect(h).not.toContain("Than nguyên khai sản xuất|m3");
+      expect(s.unitDim).toBe("vehicleUnitCode");
+    }
   });
 });

@@ -247,6 +247,7 @@ public class ProductionReportService {
                 .vehicleDepartmentName(vehicle != null && vehicle.getDepartment() != null ? vehicle.getDepartment().getName() : null)
                 .vehicleFuelClassName(vehicle != null && vehicle.getFuelClass() != null ? co(vehicle.getFuelClass().getCode(), vehicle.getFuelClass().getName()) : null)
                 .vehicleTypeRankGroupKey(emptyToNull(vehicleTypeRankGroupKeyOf(vehicle, rank)))
+                .vehicleTypeRankGroupRodaKey(emptyToNull(vehicleTypeRankGroupRodaKeyOf(vehicle, rank, trip)))
                 .vehicleFuelNormKey(emptyToNull(vehicleFuelNormKeyOf(vehicle, rank, trip, r.getAcceptanceProduct())))
                 .excavatorNumber(excavator != null ? emptyToNull(excavator.getVehicleNumber()) : null)
                 .excavatorTypeName(excavator != null && excavator.getCategory() != null ? co(excavator.getCategory().getCode(), excavator.getCategory().getName()) : null)
@@ -278,10 +279,15 @@ public class ProductionReportService {
                 // Cùng hàm dựng khoá ở TripBaseCalculator.buildKey — không suy diễn quy tắc thứ hai.
                 .mudMark(trip != null && trip.getCargoType() != null
                         ? emptyToNull(SeamGroupExcavatorKeys.mudMark(trip.getCargoType().getCode(), trip.getCargoType().getName())) : null)
-                // CLH 4a / 5a THỰC TẾ của chuyến (2026-12-27, chủ dự án: "sử dụng cột 5a, 4a"): lấy mẫu của chủng loại hàng, rồi
-                // đổi theo chuyến — xem clhActual.
-                .clhMau4a(clhActual(trip)[1])
-                .clhMau5a(clhActual(trip)[0])
+                // CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25, chủ dự án: "thêm cột CLH (4a) và CLH (5a) … sau cột Ký hiệu bùn")
+                .clhMau4a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau4a() != null
+                        ? emptyToNull(trip.getCargoType().getClhMau4a().getName()) : null)
+                .clhMau5a(trip != null && trip.getCargoType() != null && trip.getCargoType().getClhMau5a() != null
+                        ? emptyToNull(trip.getCargoType().getClhMau5a().getName()) : null)
+                // Cột 4a / 5a suy ra theo hàm bảng tính (2026-12-27): "CLH 4a, 5a theo danh mục còn cột 4a, 5a suy ra theo logic như hàm"
+                .maVia(clhTinh(trip)[2])
+                .clh4a(clhTinh(trip)[1])
+                .clh5a(clhTinh(trip)[0])
                 .seamGroupExcavatorKey(r.getSeamGroupExcavatorKey())
                 .acceptanceProduct(r.getAcceptanceProduct())
                 .totalM3(r.getTotalM3())
@@ -346,6 +352,15 @@ public class ProductionReportService {
     /** Chủng loại xe + Nhóm hạng xe của xe (vd HM400-2R_C) — theo hạng lưu trên xe. */
     static String vehicleTypeRankGroupKeyOf(Device vehicle) {
         return vehicleTypeRankGroupKeyOf(vehicle, vehicle != null ? vehicle.getVehicleRank() : null);
+    }
+
+    /** Chủng loại xe + Nhóm hạng xe, thêm đuôi "_Roda" khi chuyến chở Roda (mức tải RODA_2_3). */
+    static String vehicleTypeRankGroupRodaKeyOf(Device vehicle, com.ecotel.thong_ke_cao_son.model.VehicleRank rank, TransportReportTrip trip) {
+        String key = vehicleTypeRankGroupKeyOf(vehicle, rank);
+        if (key == null || key.isEmpty()) return key;
+        boolean roda = trip != null && trip.getLoadLevel() != null
+                && trip.getLoadLevel().getType() == com.ecotel.thong_ke_cao_son.enums.LoadLevelType.RODA_2_3;
+        return roda ? key + "_Roda" : key;
     }
 
     /** Như trên, với hạng xe của ngày chuyến chạy ({@link VehicleRankTimeline}). */
@@ -417,43 +432,23 @@ public class ProductionReportService {
     }
 
     /**
-     * CLH thực tế {5a, 4a} của chuyến: mẫu của chủng loại hàng, trừ hai trường hợp (đối chiếu bảng chủ dự án gửi 2026-12-27,
-     * cột "CLH-Mẫu" so với cột thực tế):
-     * <ul>
-     *   <li>mẫu 5a = DatSX và nơi nhận tải / chủng loại hàng kết thúc ".PA" → PA / PA;</li>
-     *   <li>mẫu 5a = DatCN và nhóm vỉa / nơi nhận tải / chủng loại hàng / mã TTL chứa "PCMB" → PCMB / PCMB.</li>
-     * </ul>
-     * "Dat.dbtb" (4a) chưa có điều kiện chuyến nào xác định được — chờ chủ dự án.
+     * Cột 4a / 5a của bảng tính (chủ dự án chụp công thức 2026-12-27): suy ra từ đuôi Nơi nhận tải (BV mở rộng) và
+     * CLH-Mẫu của chủng loại hàng — xem {@link CargoCoding#seamKind}, {@link CargoCoding#clh4a}, {@link CargoCoding#clh5a}.
+     *
+     * @return {5a, 4a, Mã vỉa}
      */
-    static String[] clhActual(TransportReportTrip trip) {
+    static String[] clhTinh(TransportReportTrip trip) {
         CargoType ct = trip != null ? trip.getCargoType() : null;
-        String m5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getName()) : null;
-        String m4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getName()) : null;
-        if (ct == null || m5 == null) return new String[] {m5, m4};
-        String point = trip.getLoadingPoint() != null
-                ? (nz(trip.getLoadingPoint().getCode()) + " " + nz(trip.getLoadingPoint().getName())).trim() : "";
-        String cargo = (nz(ct.getCode()) + " " + nz(ct.getName())).trim();
-        String seam = nz(seamGroupOf(trip));
-        String ttl = ct.getTtlClh() != null ? nz(ct.getTtlClh().getCode()) : "";
-        if ("DatSX".equalsIgnoreCase(m5)
-                && (endsWithPa(trip.getLoadingPoint() != null ? trip.getLoadingPoint().getCode() : null)
-                || endsWithPa(trip.getLoadingPoint() != null ? trip.getLoadingPoint().getName() : null)
-                || endsWithPa(ct.getCode()))) {
-            return new String[] {"PA", "PA"};
-        }
-        if ("DatCN".equalsIgnoreCase(m5)
-                && (point + " " + cargo + " " + seam + " " + ttl).toLowerCase(java.util.Locale.ROOT).contains("pcmb")) {
-            return new String[] {"PCMB", "PCMB"};
-        }
-        return new String[] {m5, m4};
-    }
-
-    private static boolean endsWithPa(String s) {
-        return s != null && s.trim().toLowerCase(java.util.Locale.ROOT).matches(".*\\.\\s*pa");
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s;
+        String mau5 = ct != null && ct.getClhMau5a() != null ? emptyToNull(ct.getClhMau5a().getName()) : null;
+        String mau4 = ct != null && ct.getClhMau4a() != null ? emptyToNull(ct.getClhMau4a().getName()) : null;
+        if (ct == null) return new String[] {null, null, null};
+        ReceivingPoint rp = trip.getLoadingPoint();
+        String g = rp == null ? null : (rp.getName() != null && !rp.getName().isBlank() ? rp.getName() : rp.getCode());
+        String bt = ct.getTtlClh() != null ? ct.getTtlClh().getName() : null;
+        String kind = CargoCoding.seamKind(g, bt);
+        String c4 = CargoCoding.clh4a(kind, mau4);
+        String c5 = CargoCoding.clh5a(c4, mau5);
+        return new String[] {emptyToNull(c5), emptyToNull(c4), emptyToNull(kind)};
     }
 
     private static String emptyToNull(String s) {

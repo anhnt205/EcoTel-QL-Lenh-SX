@@ -1,0 +1,56 @@
+package com.ecotel.thong_ke_cao_son.service.production;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** 2026-12-27: cột BV mở rộng + 4a + 5a theo công thức bảng tính chủ dự án chụp. */
+class CargoCodingClh4a5aTest {
+
+    private static String[] tinh(String noiNhan, String maHoaHang, String mau5, String mau4) {
+        String c4 = CargoCoding.clh4a(CargoCoding.seamKind(noiNhan, maHoaHang), mau4);
+        return new String[] {CargoCoding.clh5a(c4, mau5), c4};
+    }
+
+    @Test
+    void bvTheoDuoiNoiNhanTai() {
+        assertThat(CargoCoding.seamKind("11.ĐCS.PA.BUN", "")).isEqualTo("PA.BUN");
+        assertThat(CargoCoding.seamKind("11.ĐCS-CẠP LĐ+80", "")).isEqualTo("CẠP LĐ+80");
+        assertThat(CargoCoding.seamKind("11.ĐCS.sàng +90.PCMB", "")).isEqualTo("PCMB");
+        assertThat(CargoCoding.seamKind("11.ĐCS.KPMB", "")).isEqualTo("KPMB");
+        assertThat(CargoCoding.seamKind("11.ĐCS.PA", "")).isEqualTo("PA");
+        assertThat(CargoCoding.seamKind("Sang2.CS", "xitNK")).isEqualTo("daxit");
+        assertThat(CargoCoding.seamKind("Sang2.CS", "DAT_NK")).isEmpty();
+        assertThat(CargoCoding.seamKind(null, null)).isEmpty();
+    }
+
+    @Test
+    void duoiPcmbThang_CapLdKhongDoiMau() {
+        // "…CẠP LĐ+80.PCMB" kết thúc PCMB → PCMB; còn đuôi "CẠP LĐ+80" chặn các nhánh sau → giữ mẫu
+        assertThat(tinh("10.ĐCS-CẠP LĐ+80.PCMB", "", "DatCN", "Dat.CN")).containsExactly("PCMB", "PCMB");
+        assertThat(tinh("10.ĐCS-CẠP LĐ+80", "", "DatCN", "Dat.CN")).containsExactly("DatCN", "Dat.CN");
+    }
+
+    @Test
+    void paBunVoiDatCnThanhDbtb_5aGiuMau() {
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatCN", "Dat.CN")).containsExactly("DatCN", "Dat.dbtb");
+        assertThat(tinh("11.ĐCS.PA.BUN", "", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
+    }
+
+    @Test
+    void paKpmbThiLayCa5aLan4a() {
+        assertThat(tinh("11.ĐCS.PA", "", "DatSX", "D.uot")).containsExactly("PA", "PA");
+        assertThat(tinh("11.ĐCS.KPMB", "", "DatSX", "Dat HSB")).containsExactly("KPMB", "KPMB");
+    }
+
+    @Test
+    void daxitChiDoi4a() {
+        assertThat(tinh("Sang2.CS", "xitNK", "xitNK", "ThanSX")).containsExactly("xitNK", "daxit");
+    }
+
+    @Test
+    void khongKhopThiGiuMau() {
+        assertThat(tinh("11.ĐCS", "DAT_NK", "DatSX", "Dat HSB")).containsExactly("DatSX", "Dat HSB");
+        assertThat(tinh("11.ĐCS", "DAT_NK", null, null)).containsExactly(null, null);
+    }
+}

@@ -21,6 +21,9 @@ export interface ProductionReportRow {
   mudMark: string | null;
   clhMau4a: string | null; // CLH mẫu 4a / 5a của chủng loại hàng (2026-12-25)
   clhMau5a: string | null;
+  maVia: string | null; // Mã vỉa + cột 4a / 5a suy ra theo hàm bảng tính (2026-12-27)
+  clh4a: string | null;
+  clh5a: string | null;
   seamGroupExcavatorKey: string | null;
   acceptanceProduct: string | null;
   totalM3: number | null;
@@ -83,6 +86,7 @@ export interface ProductionReportRow {
   vehicleDepartmentName: string | null;
   vehicleFuelClassName: string | null;
   vehicleTypeRankGroupKey: string | null;
+  vehicleTypeRankGroupRodaKey: string | null;
   vehicleFuelNormKey: string | null;
   excavatorNumber: string | null;
   excavatorTypeName: string | null;

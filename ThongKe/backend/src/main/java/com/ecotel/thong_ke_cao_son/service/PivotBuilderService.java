@@ -40,7 +40,29 @@ public class PivotBuilderService {
             + "+ (COALESCE(t.local_slope_m, 0)::numeric - GREATEST(COALESCE(t.total_route_lift_m, 0), 0)::numeric) * COALESCE(t.local_slope_distance_km, 0)::numeric / t.total_route_distance_km::numeric, 0) "
             + "ELSE round(GREATEST(COALESCE(t.total_route_lift_m, 0), 0)::numeric, 0) END), 3))::text";
     private static final String CLASS = "CASE WHEN upper(left(btrim(COALESCE(pr.acceptance_product, '')), 1)) IN ('S', 'D') THEN 'Đất' ELSE 'Than' END";
+    /** Chủng loại xe + Nhóm hạng xe = mã chủng loại _ mã nhóm hạng (như ProductionKeys.vehicleTypeRankGroupKey); thiếu chủng loại → rỗng. */
+    private static final String VT_RANK_GROUP = "CASE WHEN vt.code IS NULL OR trim(vt.code) = '' THEN '' ELSE trim(vt.code) || '_' || COALESCE(trim(vrg.code), '') END";
     private static final String LOAD_LEVEL = "CASE WHEN t.load_level_type = 'FULL_LOAD' THEN 'Đủ tải' ELSE COALESCE(NULLIF(t.load_level_custom_value, ''), t.load_level_type, '') END";
+    /**
+     * Mã vỉa / 4a / 5a của bảng tính (2026-12-27, chủ dự án: "tạm thời hardcode theo hàm"). Cùng công thức với
+     * {@link com.ecotel.thong_ke_cao_son.service.production.CargoCoding#seamKind} / clh4a / clh5a — sửa một nơi phải sửa nơi kia.
+     * G = tên nơi nhận tải (lp.name), BT = mã hoá hàng (pr.cargo_code), CLH-Mẫu 4a / 5a = m4 / m5 (danh mục Chủng loại hàng).
+     */
+    private static final String G = "btrim(COALESCE(lp.name, ''))";
+    private static final String MA_VIA = "(CASE"
+            + " WHEN right(" + G + ", 6) ILIKE 'PA.BUN' THEN 'PA.BUN'"
+            + " WHEN right(" + G + ", 9) = 'CẠP LĐ+80' THEN 'CẠP LĐ+80'"
+            + " WHEN right(" + G + ", 4) ILIKE 'PCMB' THEN 'PCMB'"
+            + " WHEN right(" + G + ", 4) ILIKE 'KPMB' THEN 'KPMB'"
+            + " WHEN right(" + G + ", 2) ILIKE 'PA' THEN 'PA'"
+            + " WHEN lower(btrim(COALESCE(pr.cargo_code, ''))) = 'xitnk' THEN 'daxit'"
+            + " ELSE '' END)";
+    private static final String CLH_4A = "(CASE"
+            + " WHEN " + MA_VIA + " IN ('KPMB', 'PCMB', 'PA', 'daxit') THEN " + MA_VIA
+            + " WHEN " + MA_VIA + " = 'PA.BUN' AND m4.name = 'Dat.CN' THEN 'Dat.dbtb'"
+            + " ELSE COALESCE(m4.name, '') END)";
+    private static final String CLH_5A = "(CASE WHEN " + CLH_4A + " IN ('KPMB', 'PCMB', 'PA') THEN " + CLH_4A
+            + " ELSE COALESCE(m5.name, '') END)";
 
     public static final List<Dim> DIMS = List.of(
             new Dim("year", "Năm", "EXTRACT(YEAR FROM pr.production_date)::int::text"),
@@ -69,6 +91,9 @@ public class PivotBuilderService {
             new Dim("cargoCode", "Mã hàng hóa", "COALESCE(pr.cargo_code, '')"),
             new Dim("cargoTtlCode", "Mã hàng TTL", "COALESCE(pr.cargo_ttl_code, '')"),
             new Dim("seamKpmb", "Vỉa KPMB", "COALESCE(pr.seam_kpmb, '')"),
+            new Dim("maVia", "Mã vỉa", MA_VIA),
+            new Dim("clh4a", "4a", CLH_4A),
+            new Dim("clh5a", "5a", CLH_5A),
             new Dim("seamGroupExcavatorKey", "Khoá Nhóm vỉa + Máy xúc", "COALESCE(pr.seam_group_excavator_key, '')"),
             new Dim("density", "Tỷ trọng (tấn/m3)", "COALESCE(round(pr.density_used, 4)::text, '')"),
             new Dim("model", "Mô hình (m3/ch)", "COALESCE(round(pr.model_used, 4)::text, '')"),
@@ -77,6 +102,8 @@ public class PivotBuilderService {
             new Dim("fuelPaymentLift", "Chênh cao thanh toán nhiên liệu", PAY_LIFT),
             new Dim("vehicleType", "Chủng loại xe", "COALESCE(vt.name, '')"),
             new Dim("vehicleRank", "Hạng xe", "COALESCE(vr.code, '')"),
+            new Dim("vehicleTypeRankGroupKey", "Chủng loại xe + Nhóm hạng xe", VT_RANK_GROUP),
+            new Dim("vehicleTypeRankGroupRodaKey", "Chủng loại xe + Nhóm hạng xe (Roda)", VT_RANK_GROUP + " || CASE WHEN vt.code IS NOT NULL AND trim(vt.code) <> '' AND t.load_level_type = 'RODA_2_3' THEN '_Roda' ELSE '' END"),
             new Dim("vehicleUnit", "Đơn vị quản lý (xe) — tên", "COALESCE(vd.name, '')"),
             new Dim("vehicleUnitCode", "PXVT (mã phòng ban của xe)", "COALESCE(vd.code, '')"),
             new Dim("excavatorUnit", "ĐVQL máy (QLÝ thiết bị) — tên", "COALESCE(ed.name, '')"),
@@ -181,6 +208,8 @@ public class PivotBuilderService {
             LEFT JOIN unloading_points up ON up.id = t.unloading_point_id
             LEFT JOIN excavation_areas ea ON ea.id = t.excavation_area_id
             LEFT JOIN cargo_types ct ON ct.id = t.cargo_type_id
+            LEFT JOIN clh_mau_4a_items m4 ON m4.id = ct.clh_mau_4a_id
+            LEFT JOIN clh_mau_5a_items m5 ON m5.id = ct.clh_mau_5a_id
             LEFT JOIN cargo_groups cg ON cg.id = ct.cargo_group_id
             LEFT JOIN devices v ON v.id = tr.vehicle_id
             LEFT JOIN departments vd ON vd.id = v.department_id
@@ -188,6 +217,7 @@ public class PivotBuilderService {
             LEFT JOIN vehicle_rank_periods vrp ON vrp.device_id = v.id
                  AND pr.production_date BETWEEN vrp.effective_from AND vrp.effective_to
             LEFT JOIN vehicle_ranks vr ON vr.id = COALESCE(vrp.vehicle_rank_id, v.vehicle_rank_id)
+            LEFT JOIN vehicle_rank_groups vrg ON vrg.id = vr.vehicle_rank_group_id
             LEFT JOIN devices ex ON ex.id = t.excavator_device_id
             LEFT JOIN departments ed ON ed.id = ex.department_id
             """;

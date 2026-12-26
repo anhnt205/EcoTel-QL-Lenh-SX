@@ -1,0 +1,178 @@
+/**
+ * Mẫu 04A (số thống kê) / 04B (số trắc địa) — báo cáo khối lượng vận chuyển theo từng PXVT, dựng ĐÚNG bố cục Excel chủ dự án gửi 2026-12-27
+ * (VT1-STK / VT1-STĐ): TT | Số hiệu xe | Chủng loại xe | Đất đá (theo giá trị cột 4a: m3, tấn, Tkm) | Tổng đất | Than SX | Than CN |
+ * Tổng tấn | Tổng Tkm | Cung độ BQ | Ca xe; rồi dòng "Cộng:", dòng "Tổng" và từng chủng loại xe. Hàm thuần — có test.
+ */
+import { foldVi, natural, type CrossLine } from "./crossForm";
+
+export type Pxvt04Measure = "m3" | "ton" | "tkm";
+
+/** Một nhóm cột 4a của Excel: mã 4a (hàng 7), tên nhóm (hàng 6, có thể để trống như Excel), các cột số có trong nhóm. */
+export interface Pxvt04Group {
+  code: string;
+  name: string;
+  measures: Pxvt04Measure[];
+  coal?: boolean;
+}
+
+/** Thứ tự và tên đúng Excel (bỏ các cột "(ẩn)" và các cột không có mã 4a). Đất ướt CN chỉ có m3, tấn như Excel. */
+export const PXVT04_GROUPS: Pxvt04Group[] = [
+  { code: "Dat HSB", name: "Đất HSB", measures: ["m3", "ton", "tkm"] },
+  { code: "Bun SX", name: "Bùn sản xuất", measures: ["m3", "ton", "tkm"] },
+  { code: "Dat.CN", name: "Đất công nghệ", measures: ["m3", "ton", "tkm"] },
+  { code: "Bun CN", name: "Bùn công nghệ", measures: ["m3", "ton", "tkm"] },
+  { code: "Dat.thai", name: "Đất thải", measures: ["m3", "ton", "tkm"] },
+  { code: "D.uot", name: "Đất ướt", measures: ["m3", "ton", "tkm"] },
+  { code: "D.uot CN", name: "Đất ướt CN", measures: ["m3", "ton"] },
+  { code: "PA", name: "Đất PA 513", measures: ["m3", "ton", "tkm"] },
+  { code: "D.troi", name: "", measures: ["m3", "ton", "tkm"] },
+  { code: "D.troiCn", name: "", measures: ["m3", "ton", "tkm"] },
+  { code: "PCMB", name: "Đất CN PCMB", measures: ["m3", "ton", "tkm"] },
+  { code: "KPMB", name: "Đất KPMB", measures: ["m3", "ton", "tkm"] },
+  { code: "daxit", name: "Đá loại từ nhà sàng", measures: ["m3", "ton", "tkm"] },
+  { code: "ThanSX", name: "Than nguyên khai sản xuất", measures: ["ton", "tkm"], coal: true },
+  { code: "ThanCN", name: "Than công nghệ (CB, CT,… kho than)", measures: ["ton", "tkm"], coal: true },
+];
+
+const UNIT: Record<Pxvt04Measure, string> = { m3: "m3", ton: "tấn", tkm: "Tkm" };
+const COAL_UNIT: Record<Pxvt04Measure, string> = { m3: "m3", ton: "Tấn", tkm: "Tkm" };
+
+/** Một cột số của bảng (không tính 3 cột đầu TT / Số hiệu xe / Chủng loại xe). */
+export interface Pxvt04Col {
+  /** nhóm 4a hoặc "tongdat" / "tongtan" / "tongtkm" / "cungdo" / "caxe" */
+  key: string;
+  measure?: Pxvt04Measure;
+  scale: number;
+}
+
+export interface Pxvt04Head {
+  text: string;
+  /** hàng / cột bắt đầu (từ 1; cột 1 = TT) */
+  r: number;
+  c: number;
+  rs: number;
+  cs: number;
+}
+
+export interface Pxvt04Layout {
+  cols: Pxvt04Col[];
+  heads: Pxvt04Head[];
+  /** số cột cả bảng (3 cột đầu + cột số) */
+  width: number;
+}
+
+const SCALE: Record<Pxvt04Measure, number> = { m3: 1, ton: 1, tkm: 0 };
+
+/** Bố cục 4 tầng tiêu đề như Excel (hàng 5–8): Đất đá › tên nhóm 4a › mã 4a › đơn vị; Than, Tổng, Cung độ, Ca xe gộp dọc. */
+export function pxvt04Layout(): Pxvt04Layout {
+  const cols: Pxvt04Col[] = [];
+  const heads: Pxvt04Head[] = [];
+  const lead = (text: string, c: number) => heads.push({ text, r: 1, c, rs: 4, cs: 1 });
+  lead("TT", 1);
+  lead("Số hiệu xe", 2);
+  lead("Chủng loại xe", 3);
+  let c = 4;
+  const earthFrom = c;
+  for (const g of PXVT04_GROUPS.filter((x) => !x.coal)) {
+    heads.push({ text: g.name, r: 2, c, rs: 1, cs: g.measures.length });
+    for (const m of g.measures) {
+      cols.push({ key: g.code, measure: m, scale: SCALE[m] });
+      heads.push({ text: g.code, r: 3, c, rs: 1, cs: 1 });
+      heads.push({ text: UNIT[m], r: 4, c, rs: 1, cs: 1 });
+      c++;
+    }
+  }
+  heads.push({ text: "Tổng đất", r: 2, c, rs: 1, cs: 3 });
+  for (const m of ["m3", "ton", "tkm"] as const) {
+    cols.push({ key: "tongdat", measure: m, scale: SCALE[m] });
+    heads.push({ text: UNIT[m], r: 4, c, rs: 1, cs: 1 });
+    c++;
+  }
+  heads.push({ text: "Đất đá", r: 1, c: earthFrom, rs: 1, cs: c - earthFrom });
+  for (const g of PXVT04_GROUPS.filter((x) => x.coal)) {
+    heads.push({ text: g.name, r: 1, c, rs: 2, cs: g.measures.length });
+    for (const m of g.measures) {
+      cols.push({ key: g.code, measure: m, scale: SCALE[m] });
+      heads.push({ text: g.code, r: 3, c, rs: 1, cs: 1 });
+      heads.push({ text: COAL_UNIT[m], r: 4, c, rs: 1, cs: 1 });
+      c++;
+    }
+  }
+  for (const [key, text, scale] of [["tongtan", "Tổng tấn", 1], ["tongtkm", "Tổng Tkm", 0], ["cungdo", "Cung độ BQ (km)", 2], ["caxe", "Ca xe", 0]] as const) {
+    cols.push({ key, scale });
+    heads.push({ text, r: 1, c, rs: 4, cs: 1 });
+    c++;
+  }
+  return { cols, heads, width: c - 1 };
+}
+
+export interface Pxvt04Row {
+  kind: "vehicle" | "sum" | "total" | "type";
+  no: string;
+  /** cột "Số hiệu xe" (dòng Cộng: để "Cộng:") */
+  label: string;
+  /** cột "Chủng loại xe" (dòng Tổng / từng chủng loại xe) */
+  type: string;
+  cells: (number | null)[];
+}
+
+type Acc = Map<string, number>; // "<nhóm>|<m3|ton|tkm>" → tổng
+
+const addTo = (acc: Acc, k: string, v: number | null | undefined) => {
+  if (v != null) acc.set(k, (acc.get(k) ?? 0) + v);
+};
+
+/** Cộng các dòng đã gom vào một bộ tổng theo nhóm 4a; l.x.clh4a so khớp không phân biệt hoa thường / dấu. */
+function accumulate(lines: CrossLine[], measures: [string, string, string]): Acc {
+  const acc: Acc = new Map();
+  const byCode = new Map(PXVT04_GROUPS.map((g) => [foldVi(g.code).trim(), g.code]));
+  for (const l of lines) {
+    const code = byCode.get(foldVi(l.x?.clh4a).trim());
+    if (!code) continue; // 4a ngoài các cột của mẫu: như Excel, không vào cột nào / không vào tổng
+    (["m3", "ton", "tkm"] as const).forEach((m, i) => addTo(acc, `${code}|${m}`, l.v[measures[i]]));
+  }
+  return acc;
+}
+
+function cellsOf(acc: Acc, layout: Pxvt04Layout): (number | null)[] {
+  const g = (code: string, m: Pxvt04Measure) => acc.get(`${code}|${m}`) ?? 0;
+  const earth = PXVT04_GROUPS.filter((x) => !x.coal);
+  const sumEarth = (m: Pxvt04Measure) => earth.reduce((s, x) => s + g(x.code, m), 0);
+  const tongTan = sumEarth("ton") + g("ThanSX", "ton") + g("ThanCN", "ton");
+  const tongTkm = sumEarth("tkm") + g("ThanSX", "tkm") + g("ThanCN", "tkm");
+  return layout.cols.map((c) => {
+    let v: number | null;
+    if (c.key === "tongdat") v = sumEarth(c.measure!);
+    else if (c.key === "tongtan") v = tongTan;
+    else if (c.key === "tongtkm") v = tongTkm;
+    else if (c.key === "cungdo") v = tongTan ? tongTkm / tongTan : null;
+    else if (c.key === "caxe") v = null; // Thống kê chưa có số ca xe theo xe
+    else v = g(c.key, c.measure!);
+    return v === 0 ? null : v;
+  });
+}
+
+/**
+ * Dựng các dòng: mỗi số xe một dòng (TT, số xe, chủng loại xe); "Cộng:"; "Tổng"; rồi từng chủng loại xe.
+ * lines: dòng đã gom theo [chủng loại xe → group, số xe → row, Đất/Than, sản phẩm, clh4a].
+ */
+export function buildPxvt04(lines: CrossLine[], measures: [string, string, string]): { layout: Pxvt04Layout; rows: Pxvt04Row[] } {
+  const layout = pxvt04Layout();
+  const byVehicle = new Map<string, { type: string; lines: CrossLine[] }>();
+  for (const l of lines) {
+    const e = byVehicle.get(l.row) ?? byVehicle.set(l.row, { type: l.group, lines: [] }).get(l.row)!;
+    if (!e.type && l.group) e.type = l.group;
+    e.lines.push(l);
+  }
+  const vehicles = [...byVehicle.entries()].sort((a, b) => natural(a[0], b[0]));
+  const rows: Pxvt04Row[] = vehicles.map(([v, e], i) => ({ kind: "vehicle", no: String(i + 1), label: v, type: e.type, cells: cellsOf(accumulate(e.lines, measures), layout) }));
+  if (!rows.length) return { layout, rows };
+  const all = cellsOf(accumulate(lines, measures), layout);
+  rows.push({ kind: "sum", no: "", label: "Cộng:", type: "", cells: all });
+  rows.push({ kind: "total", no: "", label: "", type: "Tổng", cells: all });
+  const byType = new Map<string, CrossLine[]>();
+  for (const l of lines) (byType.get(l.group) ?? byType.set(l.group, []).get(l.group)!).push(l);
+  for (const [t, ls] of [...byType.entries()].sort((a, b) => natural(a[0], b[0])))
+    rows.push({ kind: "type", no: "", label: "", type: t, cells: cellsOf(accumulate(ls, measures), layout) });
+  return { layout, rows };
+}
