@@ -15,6 +15,8 @@ const idOf = (v) => (v && typeof v === "object" && v._id ? String(v._id) : v ? S
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const num = (v) => (isNum(v) ? v : 0);
 const round = (v) => Math.round(v * 100) / 100;
+/** Tên của danh sách tham chiếu đã populate (Material / Location) — bỏ phần tử rỗng, trùng. */
+const namesOf = (arr) => [...new Set((arr || []).map((x) => (x && typeof x === "object" ? String(x.name || "").trim() : "")).filter(Boolean))];
 
 /** Nhóm thiết bị theo tên loại thiết bị (DeviceType.name). Trả "" nếu không thuộc 4 nhóm của màn Digital Twin. */
 function groupOfTypeName(name) {
@@ -43,7 +45,7 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
   const orderIds = new Set(orders.map((o) => String(o._id)));
   const info = new Map(); // id thiết bị -> số liệu ngày
   const ensure = (id) => {
-    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null, excavatorId: null, excavatorRank: 0 });
+    if (!info.has(id)) info.set(id, { orderStatus: null, trips: 0, cubicMeter: 0, ton: 0, fuelUsed: null, excavatorId: null, excavatorRank: 0, work: null });
     return info.get(id);
   };
   const raise = (id, status) => {
@@ -57,6 +59,15 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
     const exIds = (o.excavator || []).filter((e) => e && e.status !== false).map((e) => idOf(e.device)).filter(Boolean);
     devIds.forEach((id) => raise(id, o.status));
     exIds.forEach((id) => raise(id, o.status));
+    // Máy xúc đang xúc vật liệu gì, ở bãi nào: lấy theo lệnh có mức ưu tiên cao nhất của máy đó (lệnh cùng mức thì gộp tên).
+    const materials = namesOf(o.material);
+    const locations = namesOf(o.location);
+    exIds.forEach((id) => {
+      const it = ensure(id);
+      const rank = STATUS_RANK[o.status] || 0;
+      if (!it.work || rank > it.work.rank) it.work = { rank, materials, locations };
+      else if (rank === it.work.rank) it.work = { rank, materials: [...new Set([...it.work.materials, ...materials])], locations: [...new Set([...it.work.locations, ...locations])] };
+    });
     // Xe được máy xúc nào phục vụ: lệnh có mức ưu tiên cao nhất (đang chạy > chờ…) thắng; xe phục vụ 2 máy xúc thì lấy máy đầu trong lệnh.
     if (exIds.length) {
       devIds.forEach((id) => {
@@ -114,6 +125,8 @@ function buildTwin({ devices = [], orders = [], reports = [], shiftReports = [] 
         fuelUsed: it && it.fuelUsed !== null ? round(it.fuelUsed) : null,
         // chỉ xe vận tải mới có "máy xúc đang phục vụ" (giao diện ghép xe cạnh máy xúc đó)
         excavatorId: d.group === "truck" && it ? it.excavatorId : null,
+        // chỉ máy xúc mới có "vật liệu / bãi" theo lệnh trong ngày (null = máy chưa có lệnh)
+        work: d.group === "excavator" && it && it.work ? { materials: it.work.materials, locations: it.work.locations } : null,
       };
     })
     .sort((a, b) => String(a.code).localeCompare(String(b.code), "vi", { numeric: true }));

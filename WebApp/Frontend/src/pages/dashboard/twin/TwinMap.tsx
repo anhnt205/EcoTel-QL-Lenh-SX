@@ -16,7 +16,7 @@ import { clampView, clientToImage, FULL, fullView, IMG_ASPECT, maxW, spriteBoost
 import { TwinItem } from './twinPlan';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
 import { ART_BOTTOM, ART_TOP, ARM_REST, DozerArt, DrillArt, ExcavatorArt, heapTransform, TruckArt, TwinDefs } from './twinArt';
-import { deviceTitle, TwinDevice } from './twinTypes';
+import { deviceTitle, TwinDevice, workLines } from './twinTypes';
 import { useSimSnapshot, type TwinState } from './useTwin';
 
 /** Màu theo trạng thái thiết bị (danh sách, vạch trạng thái của thiết bị ở kho). */
@@ -142,9 +142,12 @@ function ExCard({ d, q, titleOf }: { d: TwinDevice; q?: { loading: string | null
     const lines: { t: string; c: string; b?: boolean }[] = [];
     const state = q ? (q.loading ? 'Đang xúc' : 'Chờ xe') : 'Hoạt động';
     lines.push({ t: `${deviceTitle(d)} · ${state}`, c: q && q.loading ? ACT.load : '#fde68a', b: true });
-    if (!q) lines.push({ t: 'Chưa gán xe theo lệnh', c: '#cbd5e1' });
-    else if (q.loading) lines.push({ t: `Xúc: ${titleOf(q.loading)}`, c: '#e2e8f0' });
-    else lines.push({ t: 'Chưa có xe vào xúc', c: '#cbd5e1' });
+    // Theo lệnh trong ngày: "Đang xúc - <vật liệu>" + "Bãi: <bãi>" (trước đây hiện "Chưa gán xe theo lệnh" cho gần như mọi máy xúc)
+    const wl = workLines(d.work);
+    lines.push({ t: wl.xuc, c: d.work ? '#bbf7d0' : '#cbd5e1' });
+    if (wl.bai) lines.push({ t: wl.bai, c: '#e2e8f0' });
+    if (q && q.loading) lines.push({ t: `Xúc: ${titleOf(q.loading)}`, c: '#e2e8f0' });
+    else if (q) lines.push({ t: 'Chưa có xe vào xúc', c: '#cbd5e1' });
     if (q && q.waiting.length) lines.push({ t: `Chờ: ${q.waiting.slice(0, 2).map(titleOf).join(', ')}${q.waiting.length > 2 ? ` +${q.waiting.length - 2}` : ''}`, c: '#e2e8f0' });
     const w = Math.max(104, Math.max(...lines.map((l) => l.t.length)) * 5.6 + 22);
     const h = 7 + lines.length * 12;

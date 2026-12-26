@@ -92,3 +92,29 @@ describe('buildTwin: xe được máy xúc nào phục vụ', () => {
         expect(buildTwin({ devices: devs, orders: [] }).devices.every((r) => r.excavatorId === null)).toBe(true);
     });
 });
+
+describe('buildTwin: vật liệu và bãi của máy xúc theo lệnh', () => {
+    const devs = [dev('1'), dev('3', { group: 'excavator', code: 'MX01' }), dev('4', { group: 'excavator', code: 'MX02' }), dev('5', { group: 'drill', code: 'MK01' })];
+    const M = (name) => ({ _id: OID(name[0]), name });
+
+    test('máy xúc lấy vật liệu + bãi của lệnh ưu tiên cao nhất; lệnh cùng mức thì gộp, bỏ trùng; chỉ máy xúc có work', () => {
+        const orders = [
+            { _id: OID('a'), status: 'completed', device: [], excavator: [{ device: OID('3'), status: true }], material: [M('Đất đá')], location: [M('Bãi cũ')] },
+            { _id: OID('b'), status: 'in_progress', device: [OID('1')], excavator: [{ device: OID('3'), status: true }], material: [M('Than'), M('Đất đá')], location: [M('Bãi thải Nam')] },
+            { _id: OID('c'), status: 'in_progress', device: [], excavator: [{ device: OID('3'), status: true }], material: [M('Than')], location: [M('Bãi thải Bắc')] },
+            { _id: OID('d'), status: 'in_progress', device: [], excavator: [{ device: OID('4'), status: false }], material: [M('Than')], location: [M('X')] }, // máy tắt → bỏ
+        ];
+        const { devices: rows } = buildTwin({ devices: devs, orders });
+        const by = (c) => rows.find((r) => r.id === OID(c));
+        expect(by('3').work).toEqual({ materials: ['Than', 'Đất đá'], locations: ['Bãi thải Nam', 'Bãi thải Bắc'] });
+        expect(by('4').work).toBeNull(); // chưa có lệnh hiệu lực
+        expect(by('1').work).toBeNull(); // xe tải không có work
+        expect(by('5').work).toBeNull(); // máy khoan cũng không
+    });
+
+    test('lệnh chưa chọn vật liệu / bãi, hoặc tham chiếu chưa populate → danh sách rỗng, không lỗi', () => {
+        const orders = [{ _id: OID('a'), status: 'pending', device: [], excavator: [{ device: OID('3') }], material: [OID('9')], location: undefined }];
+        const { devices: rows } = buildTwin({ devices: devs, orders });
+        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ materials: [], locations: [] });
+    });
+});

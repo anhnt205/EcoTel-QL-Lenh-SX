@@ -143,7 +143,7 @@ router.get("/twin", verifyToken, async (req, res) => {
     const modelNames = modelIds.length ? new Map((await DeviceModel.find({ _id: { $in: modelIds } }).select("name").lean()).map((m) => [String(m._id), m.name])) : new Map();
     const devices = devs.map((d) => ({ ...d, group: groupOfType.get(String(d.category)), model: isIdLike(d.material) ? modelNames.get(String(d.material)) || "" : d.material || "" }));
 
-    const orders = await Order.find({ workingDate: { $gte: start, $lt: end }, status: { $ne: "cancel" } }).select("status device excavator").lean();
+    const orders = await Order.find({ workingDate: { $gte: start, $lt: end }, status: { $ne: "cancel" } }).select("status device excavator material location").populate("material", "name").populate("location", "name").lean();
     const orderIds = orders.map((o) => o._id);
     const [reports, shiftReports] = orderIds.length
       ? await Promise.all([
