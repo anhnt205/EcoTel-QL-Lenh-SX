@@ -9,6 +9,7 @@ import api from "@/config/api.config";
 import { parseClipboardGrid } from "@/modules/deptentry/sheetLogic";
 import { conveyorService } from "../conveyor/conveyorService";
 import { KT_SPECS } from "./ktForms";
+import { unitChoices } from "./ntUnits";
 import { CHITIEU_TABLES } from "./ntChiTieuTemplate";
 import { copyPaper, NT_COUNCIL, NT_SIGN_DEPTS, ntBasis } from "./NtDocPaper";
 
@@ -51,7 +52,7 @@ function hdrEnds(hdr: HdrCell[][]): number[][] {
     });
   });
 }
-interface Template { /** "summary" = bảng tổng hợp toàn Công ty (không hội đồng, không người ký đơn vị; chân trang là hàng người ký) */ paper?: "summary"; labelHead?: string; foot?: [string, string][]; /** biểu chọn đơn vị: lấy danh sách đơn vị từ biểu số liệu này (không có = một đơn vị duy nhất) */ unitSpec?: string; fallbackUnits?: string[]; unit: string; short: string; manager: string; /** tên quản đốc ghi sẵn theo mẫu giấy (sửa được) */ managerName?: string; council?: [string, string][]; depts?: string[]; note?: string; tables: Table[] }
+interface Template { /** "summary" = bảng tổng hợp toàn Công ty (không hội đồng, không người ký đơn vị; chân trang là hàng người ký) */ paper?: "summary"; labelHead?: string; foot?: [string, string][]; /** biểu chọn đơn vị: lấy danh sách đơn vị từ biểu số liệu này (không có = một đơn vị duy nhất) */ unitSpec?: string; fallbackUnits?: string[]; /** true = ô Đơn vị CHỈ gồm `fallbackUnits` (không thêm đơn vị khác có số liệu trong tháng) — tab CTKT chỉ CTKT1/2/3 (STTT, CKCĐ đã có tab riêng), tab PXVT bỏ 2, 3, 7 (2026-12-27) */ strictUnits?: boolean; unit: string; short: string; manager: string; /** tên quản đốc ghi sẵn theo mẫu giấy (sửa được) */ managerName?: string; council?: [string, string][]; depts?: string[]; note?: string; tables: Table[] }
 
 const PCT = ["Tồn đầu kỳ", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Tự làm", "C.ty 25-10 (+90)", "Sàng Ngọc Long (+126)", "Tổng", "Than tiêu thụ", "Xuất chuyển tải", "Nhập chuyển tải", "Than tồn cuối kỳ"];
 
@@ -67,7 +68,7 @@ export const NT_TEMPLATES: Record<string, Template> = {
     tables: CHITIEU_TABLES as Table[],
   },
   ctkt: {
-    unitSpec: "KT-B1", fallbackUnits: ["CTKT1", "CTKT2", "CTKT3"],
+    unitSpec: "KT-B1", fallbackUnits: ["CTKT1", "CTKT2", "CTKT3"], strictUnits: true,
     unit: "Công trường khai thác", short: "CTKT", manager: "Quản đốc CTKT",
     tables: [{
       groups: [{ text: "Kế hoạch theo QĐ số 8701", span: 2 }, { text: "Sản lượng nghiệm thu", span: 10 }, { text: "", span: 1 }],
@@ -76,7 +77,7 @@ export const NT_TEMPLATES: Record<string, Template> = {
     }],
   },
   vt: {
-    unitSpec: "KT-B3A", fallbackUnits: ["PXVT1", "PXVT2", "PXVT3", "PXVT4", "PXVT5", "PXVT6", "PXVT7", "PXVT8", "PXVT9"],
+    unitSpec: "KT-B3A", fallbackUnits: ["PXVT1", "PXVT4", "PXVT5", "PXVT6", "PXVT8", "PXVT9"], strictUnits: true, // bỏ PXVT2, 3, 7 (2026-12-27)
     unit: "Phân xưởng vận tải", short: "PXVT", manager: "Quản đốc PXVT", managerName: "Hà Tất Thắng",
     tables: [
       {
@@ -316,8 +317,7 @@ export default function NtDocManual({ template }: { template: string }) {
   });
   const unitOptions = useMemo(() => {
     if (!uSpec) return [] as string[];
-    const got = (unitQ.data ?? []).filter(Boolean);
-    return [...new Set([...(t.fallbackUnits ?? []), ...got])].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+    return unitChoices(t.fallbackUnits, unitQ.data ?? [], t.strictUnits);
   }, [uSpec, unitQ.data, t]);
   useEffect(() => {
     if (uSpec && !unitOptions.includes(unit)) setUnit(unitOptions[0] ?? "");
