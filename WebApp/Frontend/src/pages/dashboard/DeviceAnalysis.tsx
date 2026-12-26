@@ -34,20 +34,9 @@ import { useAtom } from "jotai";
 import { userAtom } from "../../atoms/userAtoms";
 import { RoleEnum, StatusDeviceEnum } from "../../enums";
 
-export const filter = [
-  "Thuê ngoài AB",
-  "Thuê ngoài VN",
-  "Thuê ngoài-QM",
-  "ĐXVP",
-  "QM",
-  "TN An Bình",
-  "TN Máy Việt Nam",
-  "TN Quang Minh",
-  "TN AB",
-  "TN Máy Việt-Nam",
-  "TN QM",
-  "TN-Máy Việt Nam",
-];
+// danh sách loại đơn vị: định nghĩa ở detailConstants.ts (giữ export lại cho nơi đang import từ đây)
+import { filter } from "./detailConstants";
+export { filter };
 
 // Màu/nhãn trạng thái dùng chung cho thẻ, chú giải và ô từng xe.
 const STATUS_META = [

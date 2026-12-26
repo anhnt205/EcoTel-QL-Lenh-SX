@@ -16,9 +16,10 @@ import { NO_BOARD_SHEET } from '../../config/features';
 import { DeviceTypeEnum, StatusDeviceEnum, StatusOrderEnum } from '../../enums';
 import SummaryCard from './SummaryCard';
 import SummaryCardDevice from './SummaryCardDevice';
-import DeviceAnalysic from './DeviceAnalysis';
-import OrderAnalysic from './OrderAnalysic';
-import ProductionAnalysic from './ProductionAnalysic';
+// Các màn chi tiết (biểu đồ, bảng nặng) chỉ nạp khi bấm mở hộp tương ứng, không kéo vào gói mở Dashboard lần đầu
+const DeviceAnalysic = React.lazy(() => import('./DeviceAnalysis'));
+const OrderAnalysic = React.lazy(() => import('./OrderAnalysic'));
+const ProductionAnalysic = React.lazy(() => import('./ProductionAnalysic'));
 import {
     countByStatus,
     fmt,
@@ -410,9 +411,11 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                             <SummaryCard title="Nhân viên" value={userCount} icon={<PersonIcon />} color="#2196f3" type="user" />
                         </Box>
                     )}
-                    {detail === 'dept' && <DeviceAnalysic departments={departments} />}
-                    {detail === 'order' && <OrderAnalysic departments={departments} />}
-                    {detail === 'production' && <ProductionAnalysic departments={departments} />}
+                    <React.Suspense fallback={<Typography sx={{ fontFamily: MONO, fontSize: 12, color: LIGHT.muted, p: 1 }}>Đang tải…</Typography>}>
+                        {detail === 'dept' && <DeviceAnalysic departments={departments} />}
+                        {detail === 'order' && <OrderAnalysic departments={departments} />}
+                        {detail === 'production' && <ProductionAnalysic departments={departments} />}
+                    </React.Suspense>
                     {detail === 'productivity' && (
                         <>
                             {sheetSync.isError && (
