@@ -109,11 +109,57 @@ class DaXitSplitServiceTest {
     }
 
     @Test
-    void haiDongNksxldChiKhacSoChuyenChiCoMotDongDa() {
+    void moiDongNksxldMotDongDaRieng() {
+        // 2026-12-26 (chủ dự án): có bao nhiêu dòng NKSXLĐ thì tách đúng số dòng DaXit.NK — hai dòng chỉ khác Số chuyến vẫn mỗi dòng một dòng đá
         TransportReport r = new TransportReport();
         r.getTrips().add(trip(r, coal, cs, 15, 3.95));
-        r.getTrips().add(trip(r, coal, cs, 7, 3.95)); // cùng chữ ký — hai dòng đá giống hệt sẽ phạm khoá chống trùng
-        assertEquals(1, svc.sync(r, Set.of()));
+        r.getTrips().add(trip(r, coal, cs, 7, 3.95));
+        assertEquals(2, svc.sync(r, Set.of()));
+        assertEquals(2, countOf(r, daxit));
+        List<Integer> seqs = r.getTrips().stream().filter(t -> t.getCargoType() == daxit).map(TransportReportTrip::getRockSeq).sorted().toList();
+        assertEquals(List.of(1, 2), seqs); // khác rockSeq nên không phạm khoá chống trùng
+        assertEquals(0, svc.sync(r, svc.coalSignatures(r))); // đồng bộ lại không sinh thêm
+        assertEquals(2, countOf(r, daxit));
+    }
+
+    @Test
+    void dongDaCuMotDongThiSinhBuDongConThieuVaDanhSoLai() {
+        TransportReport r = new TransportReport();
+        r.setReportDate(java.time.LocalDate.of(2026, 11, 20));
+        r.getTrips().add(trip(r, coal, cs, 6, 3.95));
+        r.getTrips().add(trip(r, coal, cs, 2, 3.95));
+        TransportReportTrip legacy = trip(r, daxit, cs, 0, 3.95); // dòng đá gộp cũ (rockSeq 0)
+        r.getTrips().add(legacy);
+        assertEquals(1, svc.ensureTwins(r));
+        assertEquals(2, countOf(r, daxit));
+        assertEquals(1, legacy.getRockSeq());
+    }
+
+    @Test
+    void xoaMotTrongHaiDongNksxldGoDongDaThuaChuaNhapTruVoi() {
+        TransportReport r = new TransportReport();
+        TransportReportTrip a = trip(r, coal, cs, 15, 3.95);
+        TransportReportTrip b = trip(r, coal, cs, 7, 3.95);
+        r.getTrips().add(a);
+        r.getTrips().add(b);
+        svc.sync(r, Set.of());
+        Set<List<Object>> old = svc.coalSignatures(r);
+        r.getTrips().remove(b);
+        svc.sync(r, old);
+        assertEquals(1, countOf(r, daxit)); // còn 1 dòng NKSXLĐ → còn 1 dòng đá
+    }
+
+    @Test
+    void ghepCapDongDaThuKVoiDongNksxldThuK() {
+        assertEquals(List.of(0), DaXitSplitService.coalIndexesOfTwin(0, 2, 2));
+        assertEquals(List.of(1), DaXitSplitService.coalIndexesOfTwin(1, 2, 2));
+        // thiếu dòng đá: dòng đá cuối nhận nốt các dòng NKSXLĐ còn lại
+        assertEquals(List.of(0, 1, 2), DaXitSplitService.coalIndexesOfTwin(0, 3, 1));
+        // thừa dòng đá: dòng đá thừa không phụ trách dòng NKSXLĐ nào
+        assertEquals(List.of(), DaXitSplitService.coalIndexesOfTwin(1, 1, 2));
+        assertEquals(0, DaXitSplitService.twinIndexOfCoal(0, 2));
+        assertEquals(1, DaXitSplitService.twinIndexOfCoal(5, 2));
+        assertEquals(-1, DaXitSplitService.twinIndexOfCoal(0, 0));
     }
 
     @Test

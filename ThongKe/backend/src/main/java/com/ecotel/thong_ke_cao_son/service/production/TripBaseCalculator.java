@@ -188,24 +188,26 @@ public class TripBaseCalculator {
         }
         LocalDate date = productionDateOf(twin);
         if (rockRatio(twin, date).isEmpty()) return null;
+        // 2026-12-26 (chủ dự án: "có bao nhiêu chuyến NKSXLĐ thì tách đúng số dòng DaXit.NK … NKSXLĐ thì có đá thải"): mỗi dòng NKSXLĐ có MỘT
+        // dòng đá riêng, Trừ vơi của dòng đá = Đá thải (m3) của chính dòng NKSXLĐ ghép cặp (dòng đá thứ k ↔ dòng NKSXLĐ thứ k của nhóm chữ ký,
+        // xem DaXitSplitService.groupOf). Trước đó mỗi nhóm một dòng đá nhận tổng đá cả nhóm.
         List<Object> sig = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(twin);
+        List<List<TransportReportTrip>> group = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.groupOf(twin.getTransportReport(), sig);
+        List<TransportReportTrip> coals = group.get(0);
+        List<TransportReportTrip> twins = group.get(1);
+        int j = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.indexIn(twins, twin);
+        if (j < 0 || coals.isEmpty()) return null;
         BigDecimal sum = BigDecimal.ZERO;
         boolean any = false;
-        // Nhóm có NHIỀU dòng DaXit.NK (cùng máy xúc, điểm nhận/dỡ, cung độ...): chia đều đá của nhóm cho các dòng đó — không thì mỗi dòng
-        // cộng cả nhóm, đá bị tính nhiều lần (2026-12-24: T11 có 16 nhóm 2 dòng, thừa 194 m3 so với số nhập tay).
-        int twins = 0;
-        for (TransportReportTrip t : twin.getTransportReport().getTrips()) {
-            if (!sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
-            if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) { twins++; continue; }
-            if (!com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) continue;
-            BigDecimal m3 = formulaWasteRockM3(t);
+        for (int i : com.ecotel.thong_ke_cao_son.service.DaXitSplitService.coalIndexesOfTwin(j, coals.size(), twins.size())) {
+            BigDecimal m3 = formulaWasteRockM3(coals.get(i));
             if (m3 == null) return null;
             sum = sum.add(m3);
             any = true;
         }
         if (!any) return null;
         // không làm tròn 3 số lẻ (2026-12-24, chủ dự án: "Trừ vơi và Đá thải (m3) giữ nguyên, không làm tròn") — giữ 6 = độ chính xác cột lưu
-        return sum.divide(BigDecimal.valueOf(Math.max(twins, 1)), 6, RoundingMode.HALF_UP);
+        return sum.setScale(6, RoundingMode.HALF_UP);
     }
 
     /** Đá thải (m3) của chuyến theo công thức (không qua dòng DaXit.NK): Đá thải (tấn) ÷ Hệ số đá thải; null nếu chưa khai Hệ số đá thải. */
@@ -342,22 +344,27 @@ public class TripBaseCalculator {
                 || trip.getTransportReport() == null || trip.getTransportReport().getTrips() == null) {
             return null;
         }
+        // 2026-12-26: mỗi dòng NKSXLĐ có dòng đá riêng (dòng đá thứ k ↔ dòng NKSXLĐ thứ k) → trừ ĐÚNG tấn của dòng đá ghép cặp. Nhóm còn thiếu dòng
+        // đá (chưa sinh bù) thì dòng đá cuối chia cho các dòng NKSXLĐ còn lại theo Số chuyến (cách cũ) — tổng đá không đổi.
         List<Object> sig = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(trip);
-        List<TransportReportTrip> twins = new java.util.ArrayList<>();
-        long coalTrips = 0;
-        for (TransportReportTrip t : trip.getTransportReport().getTrips()) {
-            if (!sig.equals(com.ecotel.thong_ke_cao_son.service.DaXitSplitService.signatureOf(t))) continue;
-            if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isDaXit(t)) twins.add(t);
-            else if (com.ecotel.thong_ke_cao_son.service.DaXitSplitService.isCoal(t)) coalTrips += t.getTripCount() == null ? 0 : t.getTripCount();
-        }
+        List<List<TransportReportTrip>> group = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.groupOf(trip.getTransportReport(), sig);
+        List<TransportReportTrip> coals = group.get(0);
+        List<TransportReportTrip> twins = group.get(1);
         if (twins.isEmpty()) return null;
+        int i = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.indexIn(coals, trip);
+        if (i < 0) return null;
+        int j = com.ecotel.thong_ke_cao_son.service.DaXitSplitService.twinIndexOfCoal(i, twins.size());
+        // dòng đá thừa (nhiều hơn dòng NKSXLĐ) không ghép với dòng NKSXLĐ nào nên không trừ
+        if (j >= coals.size()) return BigDecimal.ZERO;
         BigDecimal rockTon = BigDecimal.ZERO;
-        for (TransportReportTrip twin : twins) {
-            try {
-                rockTon = rockTon.add(calculate(twin).getTotalTon());
-            } catch (RuntimeException e) {
-                // dòng đá lỗi (thiếu tỷ trọng...) tự báo lỗi ở chính chuyến của nó; không làm hỏng luôn dòng than
-            }
+        try {
+            rockTon = calculate(twins.get(j)).getTotalTon();
+        } catch (RuntimeException e) {
+            // dòng đá lỗi (thiếu tỷ trọng...) tự báo lỗi ở chính chuyến của nó; không làm hỏng luôn dòng than
+        }
+        long coalTrips = 0;
+        for (int k : com.ecotel.thong_ke_cao_son.service.DaXitSplitService.coalIndexesOfTwin(j, coals.size(), twins.size())) {
+            coalTrips += coals.get(k).getTripCount() == null ? 0 : coals.get(k).getTripCount();
         }
         long mine = trip.getTripCount() == null ? 0 : trip.getTripCount();
         if (coalTrips <= 0 || mine <= 0) return BigDecimal.ZERO;

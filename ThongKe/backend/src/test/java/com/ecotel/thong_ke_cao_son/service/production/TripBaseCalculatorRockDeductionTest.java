@@ -182,8 +182,8 @@ class TripBaseCalculatorRockDeductionTest {
     }
 
     @Test
-    @DisplayName("Nhóm có 2 dòng DaXit.NK → chia đều đá của nhóm, không tính 2 lần (2026-12-24: T11 thừa 194 m3): mỗi dòng 22,927 ÷ 2")
-    void duplicateTwinsShareTheRock() {
+    @DisplayName("1 dòng NKSXLĐ mà có 2 dòng DaXit.NK → chỉ dòng đá thứ nhất ghép với dòng NKSXLĐ (22,927), dòng đá thừa không tính đá lần nữa")
+    void surplusTwinGetsNoRock() {
         when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
         TransportReport r = report(LocalDate.of(2026, 11, 20), true, "-10");
         TransportReportTrip first = r.getTrips().get(1);
@@ -200,8 +200,44 @@ class TripBaseCalculatorRockDeductionTest {
         TripBaseCalculator calc = calculator();
         BigDecimal a = calc.autoRockDeduction(first);
         BigDecimal b = calc.autoRockDeduction(second);
-        assertThat(a).isEqualByComparingTo("11.463508");
-        assertThat(b).isEqualByComparingTo("11.463508");
+        assertThat(a).isEqualByComparingTo("22.927016");
+        assertThat(b).isNull(); // dòng thừa giữ số đã có, không cộng đá lần thứ hai
+    }
+
+    @Test
+    @DisplayName("2 dòng NKSXLĐ (10 và 5 chuyến) → 2 dòng DaXit.NK, mỗi dòng Trừ vơi = đá thải của CHÍNH dòng NKSXLĐ của nó; tấn than trừ đúng tấn đá của dòng đó")
+    void eachTwinTakesItsOwnCoalRowRock() {
+        when(rockService.coefficientFor(any())).thenReturn(Optional.of(new BigDecimal("0.1")));
+        TransportReport r = report(LocalDate.of(2026, 11, 20), true, null);
+        TransportReportTrip coal10 = r.getTrips().get(0);
+        TransportReportTrip twin10 = r.getTrips().get(1);
+        TransportReportTrip coal5 = new TransportReportTrip();
+        coal5.setId(5L);
+        coal5.setTransportReport(r);
+        coal5.setCargoType(coal10.getCargoType());
+        coal5.setExcavationArea(coal10.getExcavationArea());
+        coal5.setExcavator(coal10.getExcavator());
+        coal5.setUnloadingPoint(coal10.getUnloadingPoint());
+        coal5.setTripCount(5);
+        coal5.setProvisionalModel(new BigDecimal("30"));
+        TransportReportTrip twin5 = new TransportReportTrip();
+        twin5.setId(6L);
+        twin5.setTransportReport(r);
+        twin5.setCargoType(twin10.getCargoType());
+        twin5.setExcavationArea(twin10.getExcavationArea());
+        twin5.setExcavator(twin10.getExcavator());
+        twin5.setUnloadingPoint(twin10.getUnloadingPoint());
+        twin5.setTripCount(0);
+        twin10.setRockSeq(1);
+        twin5.setRockSeq(2);
+        r.getTrips().add(coal5);
+        r.getTrips().add(twin5);
+        TripBaseCalculator calc = calculator();
+
+        assertThat(calc.autoRockDeduction(twin10)).isEqualByComparingTo("22.927016");
+        assertThat(calc.autoRockDeduction(twin5)).isEqualByComparingTo("11.463508");
+        assertThat(calc.calculate(coal10).getWasteRockTon()).isEqualByComparingTo("45.854032");
+        assertThat(calc.calculate(coal5).getWasteRockTon()).isEqualByComparingTo("22.927016");
     }
 
     @Test

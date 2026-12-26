@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
                                 "trip_count", "load_level_type", "load_level_custom_value",
                                 "rainy_day", "supplementary_vehicle", "receiving_floor", "unloading_floor",
                                 "total_route_distance_km", "total_route_lift_m",
-                                "local_slope_distance_km", "local_slope_m", "vehicle_shift"
+                                "local_slope_distance_km", "local_slope_m", "vehicle_shift", "rock_seq"
                         })
         }
 )
@@ -48,6 +48,10 @@ public class TransportReportTrip {
 
     @Column(name = "supplementary_vehicle", nullable = false)
     private Boolean supplementaryVehicle = false;
+
+    /** Thứ tự dòng DaXit.NK trong nhóm cùng chữ ký (1, 2, …; V65) — mỗi dòng NKSXLĐ một dòng đá riêng; chuyến thường = 0. */
+    @Column(name = "rock_seq", nullable = false)
+    private Integer rockSeq = 0;
 
     /** Người nhập chuyến (2026-12-03, V12) — tài khoản đã tạo chuyến; chỉ người này/ADMIN được sửa/xoá (xem TripOwnership).
      *  Chuyến cũ để trống. */
