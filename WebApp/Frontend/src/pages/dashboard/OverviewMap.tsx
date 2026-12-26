@@ -55,6 +55,23 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
     const { p } = useOverviewTheme();
     // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
     const [view, setView] = useState<MapView>(initialView);
+    // thanh danh sách thiết bị (Digital Twin) thu nhỏ được; nhớ lựa chọn giữa các lần mở
+    const [sideOpen, setSideOpen] = useState(() => {
+        try {
+            return localStorage.getItem('twin.sideOpen') !== '0';
+        } catch {
+            return true;
+        }
+    });
+    const toggleSide = () =>
+        setSideOpen((o) => {
+            try {
+                localStorage.setItem('twin.sideOpen', o ? '0' : '1');
+            } catch {
+                /* bỏ qua */
+            }
+            return !o;
+        });
     const isTwin = view === 'twin';
     const twin = useTwinState(isTwin);
     const { cards, grandTotal } = useDeptCards({ all: true });
@@ -232,10 +249,27 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 </>
             )}
         </Box>
-            {/* Digital Twin (màn rộng): danh sách thiết bị thành thanh bên TRÁI, hẹp, nổi trên bản đồ (phía trên các nút tương tác và hàng card dưới) */}
+            {/* Digital Twin (màn rộng): danh sách thiết bị thành thanh bên PHẢI, rất hẹp, nổi trên bản đồ (phía trên chú giải và hàng card dưới) */}
             {!isNarrow && isTwin && (
-                <Box sx={{ position: 'absolute', left: 8, top: 8, bottom: SLIM_ROW_HEIGHT + 14 + 74, width: 198, zIndex: 5, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-                    <TwinTypePanel twin={twin} compact side />
+                <Box sx={{ position: 'absolute', right: 8, top: 8, ...(sideOpen ? { bottom: SLIM_ROW_HEIGHT + 14 + 74, width: 158 } : {}), zIndex: 5, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={toggleSide}
+                        title={sideOpen ? 'Thu nhỏ danh sách thiết bị' : 'Mở danh sách thiết bị'}
+                        sx={{
+                            alignSelf: 'flex-end', mb: sideOpen ? 0.5 : 0, px: 1, height: 24, flex: 'none', cursor: 'pointer',
+                            border: '1px solid rgba(255,255,255,0.18)', borderRadius: 1, background: 'rgba(15,17,20,0.72)', color: 'rgba(255,255,255,0.85)',
+                            fontFamily: MONO, fontSize: 11, backdropFilter: 'blur(4px)', '&:hover': { borderColor: 'rgba(255,255,255,0.4)' },
+                        }}
+                    >
+                        {sideOpen ? 'Thu nhỏ ›' : '‹ Thiết bị'}
+                    </Box>
+                    {sideOpen && (
+                        <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+                            <TwinTypePanel twin={twin} compact side />
+                        </Box>
+                    )}
                 </Box>
             )}
 

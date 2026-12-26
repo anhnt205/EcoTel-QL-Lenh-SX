@@ -603,9 +603,10 @@ const pin = readPin();            if (pin) {                camera.position.set(
                 camera.position.add(controls.target.clone().sub(before)); // camera dời theo, giữ nguyên góc và khoảng cách
                 if (controls.target.distanceTo(goal) < 2) goalId = null;
             }
-            // không cho dời tâm nhìn ra ngoài bản đồ (camera dời theo, giữ nguyên góc nhìn)
-            const tx = Math.min(TWIN_W, Math.max(0, controls.target.x));
-            const tz = Math.min(TWIN_H, Math.max(0, controls.target.z));
+            // giới hạn dời tâm nhìn: cho vượt mép bản đồ một đoạn (có địa hình mở rộng) để kéo bản đồ lùi sang góc mình muốn
+            const PAN_MARGIN = 520;
+            const tx = Math.min(TWIN_W + PAN_MARGIN, Math.max(-PAN_MARGIN, controls.target.x));
+            const tz = Math.min(TWIN_H + PAN_MARGIN, Math.max(-PAN_MARGIN, controls.target.z));
             if (tx !== controls.target.x || tz !== controls.target.z) {
                 camera.position.x += tx - controls.target.x;
                 camera.position.z += tz - controls.target.z;
