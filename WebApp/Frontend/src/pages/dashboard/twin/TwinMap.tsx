@@ -4,7 +4,7 @@
 //  - thiết bị không hoạt động không vẽ trên bản đồ (xem danh sách bên trái và chú giải: Dừng / kho, Bảo dưỡng).
 // Vị trí xe được đặt trực tiếp lên phần tử SVG mỗi khung hình (không qua React) để chạy mượt khi có hàng trăm xe; React chỉ vẽ lại khi có xe đổi giai đoạn.
 // Bấm vào xe/máy/thẻ để xem chi tiết ở sidebar phải. Người dùng bật "giảm chuyển động" của hệ điều hành → mọi thứ đứng yên.
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
@@ -34,6 +34,9 @@ export const ACT = { load: '#22c55e', haul: '#22d3ee', drill: '#3b82f6', wait: '
 export const PHASE_COLOR: Record<Phase, string> = { loading: ACT.load, hauling: ACT.haul, running: ACT.haul, waiting: ACT.wait };
 export const PHASE_LABEL: Record<Phase, string> = { loading: 'Đang được xúc', hauling: 'Đang vận chuyển', running: 'Đang vận chuyển', waiting: 'Chờ nhận tải' };
 
+
+/** Số xe chạy riêng (không thuộc máy xúc nào) vẽ ở mức toàn cảnh. */
+const FREE_RUNNERS = 14;
 
 /** Người dùng đã bật "giảm chuyển động" (Windows: Hiệu ứng động tắt). */
 function usePrefersReducedMotion() {
@@ -175,9 +178,14 @@ function ExCard({
     lines.push({ t: `${deviceTitle(d)} · ${state}`, c: q && q.loading ? ACT.load : '#fde68a', b: true });
     // Theo lệnh trong ngày: "Đang xúc - <vật liệu>", tầng (điểm xúc), "Bãi: <bãi>", xe đang xúc, sản lượng hiện tại
     const wl = workLines(d.work);
-    lines.push({ t: wl.xuc, c: d.work ? '#bbf7d0' : '#cbd5e1' });
-    if (wl.tang) lines.push({ t: wl.tang, c: '#e2e8f0' });
-    if (wl.bai) lines.push({ t: wl.bai, c: '#e2e8f0' });
+    if (detail) {
+        lines.push({ t: wl.xuc, c: d.work ? '#bbf7d0' : '#cbd5e1' });
+        if (wl.tang) lines.push({ t: wl.tang, c: '#e2e8f0' });
+        if (wl.bai) lines.push({ t: wl.bai, c: '#e2e8f0' });
+    } else {
+        // thẻ nhỏ (toàn cảnh): vật liệu + tầng trên một dòng, chi tiết xem khi rê chuột / phóng to
+        lines.push({ t: [wl.xuc, wl.tang].filter(Boolean).join(' · '), c: d.work ? '#bbf7d0' : '#cbd5e1' });
+    }
     if (q && q.loading) lines.push({ t: `Xúc cho: ${titleOf(q.loading)}`, c: '#e2e8f0' });
     else if (q) lines.push({ t: 'Chưa có xe vào xúc', c: '#cbd5e1' });
     lines.push({ t: `Sản lượng: ${out}`, c: '#fde68a' });
@@ -256,8 +264,33 @@ function TileLayer({ view, fa, sz }: { view: View; fa: number; sz: number }) {
     );
 }
 
-export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bảng thông tin thiết bị hiện nổi bên phải khi bản đồ đang mở rộng toàn màn hình (khi đó sidebar bị che) */ sidePanel?: React.ReactNode }) {
+export default function TwinMap({ twin, card }: { twin: TwinState; /** thẻ thông tin thiết bị: hover = nổi theo con trỏ khi rê chuột; pin = ghim góc phải khi đã bấm chọn (có nút đóng) */ card?: (d: TwinDevice, mode: 'hover' | 'pin', onClose?: () => void) => React.ReactNode }) {
     const box = useRef<HTMLDivElement | null>(null);
+    // Rê chuột lên thiết bị → thẻ thông tin nổi cạnh con trỏ (vị trí đặt thẳng vào phần tử, không qua React để không vẽ lại cả bản đồ mỗi lần chuột nhúc nhích)
+    const [hoverId, setHoverId] = useState<string | null>(null);
+    const hoverEl = useRef<HTMLDivElement | null>(null);
+    const mouse = useRef({ x: 0, y: 0 });
+    const placeHover = useCallback(() => {
+        const el = hoverEl.current;
+        const b = box.current;
+        if (!el || !b) return;
+        const r = b.getBoundingClientRect();
+        const x = mouse.current.x - r.left;
+        const y = mouse.current.y - r.top;
+        const left = x + 18 + el.offsetWidth > r.width ? x - 18 - el.offsetWidth : x + 18;
+        el.style.left = `${Math.max(8, left)}px`;
+        el.style.top = `${Math.min(Math.max(8, y - 24), Math.max(8, r.height - el.offsetHeight - 8))}px`;
+    }, []);
+    useLayoutEffect(() => {
+        if (hoverId) placeHover();
+    }, [hoverId, placeHover]);
+    const hov = (id: string) => ({
+        onMouseEnter: (e: React.MouseEvent) => {
+            mouse.current = { x: e.clientX, y: e.clientY };
+            setHoverId(id);
+        },
+        onMouseLeave: () => setHoverId((h) => (h === id ? null : h)),
+    });
     const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null); // phần tử khung hiện tại (đổi khi chuyển sang chế độ phủ cửa sổ)
     const setBox = useCallback((n: HTMLDivElement | null) => {
         box.current = n;
@@ -395,14 +428,14 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
     };
     const zoomBy = (f: number) => setView((v) => zoomAt(v, v.x + v.w / 2, v.y + viewH(v, fa) / 2, f, fa));
 
-    const { all, plan, selected, select, tk, trucksByExcavator } = twin;
+    const { all, plan, picked, clearPick, select, tk, trucksByExcavator } = twin;
     const items = plan.items;
     const snap = useSimSnapshot(plan);
     // Hình xe, biển số và thẻ vẽ theo px "hình vẽ"; màn nhỏ thì thu nhỏ tới 72% cho đỡ chồng chéo. k = px ảnh / px hình vẽ
     const sz = scale * zoom; // px màn hình / px ảnh tại mức phóng hiện tại
     const u = Math.min(1, Math.max(0.72, sz / 0.9)) * spriteBoost(zoom);
     const k = u / sz;
-    const selId = selected?.id;
+    const selId = picked?.id; // chỉ thiết bị người dùng đã bấm chọn mới có vòng nhấp nháy + đường nối (không mặc định thiết bị đầu danh sách)
     const titleOf = useMemo(() => {
         const m = new Map(all.map((d) => [d.id, deviceTitle(d)]));
         return (id: string) => m.get(id) ?? id;
@@ -414,6 +447,15 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
 
     const placedOf = (it: TwinItem, T: number): Placed => (it.kind === 'run' || !it.cycle ? runTruckAt(it.d.id, T) : cycleTruckAt(it.cycle.c, it.cycle.i, T, paths.get(it.cycle.c.exId)!, k));
     const movers = useMemo(() => items.filter((i) => i.kind === 'run' || i.kind === 'cycle'), [items]);
+    // Không vẽ hết xe cho đỡ rối (chủ dự án 2026-12-26): toàn cảnh chỉ vẽ xe đang phục vụ máy xúc + tối đa FREE_RUNNERS xe chạy riêng (cố định theo mã); phóng to dần hiện thêm. Xe đang chọn / rê chuột luôn hiện.
+    const shownMovers = useMemo(() => {
+        const cap = zoom >= 2.2 ? Infinity : zoom >= 1.5 ? 4 * FREE_RUNNERS : FREE_RUNNERS;
+        const free = movers.filter((m) => m.kind === 'run').sort((a, b) => a.d.id.localeCompare(b.d.id));
+        const step = free.length / Math.max(1, Math.min(cap, free.length));
+        const keep = new Set<string>();
+        for (let i = 0; i < Math.min(cap, free.length); i++) keep.add(free[Math.floor(i * step)].d.id);
+        return movers.filter((m) => m.kind !== 'run' || keep.has(m.d.id) || m.d.id === selId || m.d.id === hoverId);
+    }, [movers, zoom, selId, hoverId]);
     // Vài xe có nhãn "Đang vận chuyển" (chỉ hiện khi xe đó đang chạy) — chọn cố định theo mã để không nhảy nhãn
     const chipIds = useMemo(() => new Set([...movers].sort((a, b) => a.d.id.localeCompare(b.d.id)).filter((_, i) => i % Math.max(1, Math.floor(movers.length / 5)) === 0).slice(0, 5).map((m) => m.d.id)), [movers]);
 
@@ -491,7 +533,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
             const dot = leaderDot.current;
             const end = leaderEnd.current;
             const svg = svgRef.current;
-            const panel = (expanded ? box.current : document)?.querySelector('[data-twin-info]'); // đang mở rộng: bảng nổi trong bản đồ, không phải sidebar bị che
+            const panel = box.current?.querySelector('[data-twin-info]'); // thẻ ghim nổi trong bản đồ
             if (!path || !dot || !end || !svg || !panel) return;
             const { items: its, placedOf: place } = live.current;
             const it = its.find((i) => i.d.id === selId);
@@ -583,7 +625,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                     const color = d.group === 'excavator' ? (q?.loading ? ACT.load : ACT.wait) : d.group === 'drill' ? ACT.drill : ACT.load;
                     const tagged = d.group === 'excavator' || d.group === 'drill';
                     return (
-                        <g key={d.id} transform={`translate(${it.at.x} ${it.at.y})`} {...click(d.id)}>
+                        <g key={d.id} transform={`translate(${it.at.x} ${it.at.y})`} {...click(d.id)} {...hov(d.id)}>
                             {title(d)}
                             <g transform={`scale(${k})`}>
                                 <ellipse rx={24} ry={16} fill="transparent" />
@@ -595,7 +637,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                 })}
 
                 {/* Xe chạy / xe theo chu kỳ của máy xúc (vị trí do vòng lặp khung hình cập nhật) */}
-                {movers.map((it) => {
+                {shownMovers.map((it) => {
                     const { d } = it;
                     const p = placedOf(it, T0);
                     const phase: Phase = snap.phase[d.id] ?? 'running';
@@ -606,7 +648,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                             key={d.id}
                             ref={(el) => void (el ? posRefs.current.set(d.id, el) : posRefs.current.delete(d.id))}
                             transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}
-                            {...click(d.id)}
+                            {...click(d.id)} {...hov(d.id)}
                         >
                             {title(d)}
                             <g transform={`scale(${k})`}>
@@ -620,7 +662,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                                     rotRef={(el) => void (el ? rotRefs.current.set(d.id, el) : rotRefs.current.delete(d.id))}
                                     flipRef={(el) => void (el ? flipRefs.current.set(d.id, el) : flipRefs.current.delete(d.id))}
                                     heapRef={(el) => void (el ? heapRefs.current.set(d.id, el) : heapRefs.current.delete(d.id))}
-                                    plate={{ text: deviceTitle(d), stroke: color }}
+                                    plate={zoom >= 1.3 || phase === "loading" || phase === "waiting" || d.id === selId || d.id === hoverId ? { text: deviceTitle(d), stroke: color } : null}
                                 />
                                 {chip && <Chip text="Đang vận chuyển" y={-25} color={ACT.haul} />}
                                 {(zoom >= 1.6 || d.id === selId) && (
@@ -637,9 +679,9 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                     const { d } = it;
                     if (d.group !== 'excavator' && d.group !== 'drill') return null;
                     return (
-                        <g key={`tag-${d.id}`} transform={`translate(${it.at.x} ${it.at.y}) scale(${k})`} onClick={() => select(d.id)}>
+                        <g key={`tag-${d.id}`} transform={`translate(${it.at.x} ${it.at.y}) scale(${k})`} onClick={() => select(d.id)} {...hov(d.id)}>
                             {d.group === 'excavator' ? (
-                                <ExCard d={d} q={snap.byExcavator[d.id]} titleOf={titleOf} served={trucksByExcavator[d.id] ?? []} out={deviceOutputShort(tk, d)} detail={zoom >= 1.4 || d.id === selId} />
+                                <ExCard d={d} q={snap.byExcavator[d.id]} titleOf={titleOf} served={trucksByExcavator[d.id] ?? []} out={deviceOutputShort(tk, d)} detail={zoom >= 2 || d.id === selId || d.id === hoverId} />
                             ) : (
                                 <DrillTag d={d} />
                             )}
@@ -659,7 +701,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
             {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
             {mode3d && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
-                    <TwinMap3D twin={twin} rightInset={expanded && sidePanel ? 310 : 8} />
+                    <TwinMap3D twin={twin} rightInset={picked ? 290 : 8} />
                 </Suspense>
             )}
 
@@ -708,10 +750,16 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
             <Typography sx={{ position: 'absolute', left: 8, bottom: 4, zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
-
-            {/* Mở rộng toàn màn hình: sidebar bị che → hiện bảng thông tin thiết bị đang chọn nổi bên phải */}
-            {expanded && sidePanel && (
-                <Box sx={{ position: 'absolute', right: 10, top: 10, bottom: 86, width: 290, zIndex: 3, display: 'flex', flexDirection: 'column', minHeight: 0 }}>{sidePanel}</Box>
+            {/* Thẻ thông tin thiết bị: rê chuột → nổi cạnh con trỏ; đã bấm chọn → ghim góc phải (dưới nút đồng hồ), có nút đóng */}
+            {card && hoverId && all.find((d) => d.id === hoverId) && (
+                <Box ref={hoverEl} sx={{ position: 'absolute', zIndex: 5, width: 270, pointerEvents: 'none' }}>
+                    {card(all.find((d) => d.id === hoverId)!, 'hover')}
+                </Box>
+            )}
+            {card && picked && !hoverId && (
+                <Box sx={{ position: 'absolute', right: 10, top: 64, width: 280, maxHeight: 'calc(100% - 130px)', zIndex: 4, overflowY: 'auto', borderRadius: '10px' }}>
+                    {card(picked, 'pin', clearPick)}
+                </Box>
             )}
 
             <Legend twin={twin} snap={snap} />

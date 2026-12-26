@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { Box, Typography, useMediaQuery } from '@mui/material';
 import { MONO, useDeptCards, useProductionMetrics } from './overviewShared';
 import { hudPanelSx, useOverviewTheme } from './overviewTheme';
@@ -6,6 +6,8 @@ import { ClockPanel, LegendPanel, MapView, OverviewPanel, ProductionPanel } from
 import { NO_TWIN } from '../../config/features';
 import TwinMap from './twin/TwinMap';
 import { TwinInfoPanel, TwinTypePanel } from './twin/TwinPanels';
+import { PANEL_ROW_HEIGHT } from './OverviewPanels';
+import type { TwinDevice } from './twin/twinTypes';
 import { useTwinState } from './twin/useTwin';
 import MapSvg from './distribution/MapSvg';
 import ZoneTip from './distribution/ZoneTip';
@@ -27,6 +29,8 @@ interface Props {
     vehicleCount: number;
     departmentCount: number;
     userCount: number;
+    /** hàng bảng bên dưới bản đồ; Digital Twin truyền card danh sách thiết bị làm cột đầu hàng */
+    renderPanels?: (lead?: React.ReactNode) => React.ReactNode;
 }
 
 interface Tip {
@@ -43,7 +47,7 @@ const so = (n: number) => n.toLocaleString('vi-VN');
 // Backend cũ chưa có /dispatch-board/twin (xem NO_TWIN) → không có màn Digital Twin, mở thẳng màn phân bố.
 const initialView = (): MapView => (NO_TWIN ? 'map' : 'twin');
 
-export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount }: Props) {
+export default function OverviewMap({ machineCount, vehicleCount, departmentCount, userCount, renderPanels }: Props) {
     const isNarrow = useMediaQuery('(max-width:1199px)');
     const { p } = useOverviewTheme();
     // Hai màn trong cùng khung: Digital Twin (twin) và phân bố thiết bị theo khu (map); nút chuyển nằm cạnh nút sáng/tối ở khung đồng hồ.
@@ -95,14 +99,22 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
     const clock = <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} />;
     const legend = <LegendPanel unitCount={cards.length} deviceCount={grandTotal} />;
 
+    // Thẻ thông tin thiết bị nổi trên bản đồ Digital Twin: rê chuột (gọn) hoặc ghim sau khi bấm chọn (đủ dòng, có nút đóng)
+    const infoCard = (d: TwinDevice, mode: 'hover' | 'pin', onClose?: () => void) => (
+        <Box sx={{ borderRadius: '10px', bgcolor: p.panelBg, boxShadow: '0 6px 24px rgba(0,0,0,.45)', backdropFilter: 'blur(6px)', overflow: 'hidden' }}>
+            <TwinInfoPanel twin={twin} device={d} compact onClose={onClose} />
+        </Box>
+    );
+
     return (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: { xs: 'auto', lg: '100%' }, minHeight: 0 }}>
         <Box
             sx={{
                 position: 'relative',
                 isolation: 'isolate',
                 overflow: 'hidden',
                 // lg+ (>=1200px): lấp đầy khung cha (Dashboard tính chiều cao vừa 1 trang), bản đồ phủ cả khung dưới hai cột HUD; nhỏ hơn: xếp dọc, cao tự do.
-                height: { xs: 'auto', lg: '100%' },
+                flex: { lg: '1 1 0' },
                 minHeight: { lg: 300 },
                 borderRadius: '14px',
                 fontFamily: MONO,
@@ -112,7 +124,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 flexDirection: { xs: 'column', lg: 'row' },
                 justifyContent: { lg: 'space-between' },
                 gap: 1.25,
-                p: 1.25,
+                p: { xs: 1.25, lg: isTwin ? 0 : 1.25 },
                 '@keyframes mapRoad': { to: { strokeDashoffset: -52 } },
                 '& .map-road': { animation: 'mapRoad 1.6s linear infinite' },
                 '@media (prefers-reduced-motion: reduce)': { '& .map-road': { animation: 'none' } },
@@ -137,9 +149,10 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 }}
             />
 
-            {!isNarrow && (
+            {!isNarrow && !isTwin && (
                 <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2, minHeight: 0 }}>
-                    {isTwin ? <TwinTypePanel twin={twin} /> : (<>{overview}{production}</>)}
+                    {overview}
+                    {production}
                 </Box>
             )}
 
@@ -147,22 +160,21 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 data-khung
                 ref={khung}
                 onMouseLeave={() => setTip(null)}
-                // lg+: màn phân bố — bản đồ phủ cả khung (nằm dưới hai cột HUD); Digital Twin — bản đồ chỉ tràn KHOẢNG GIỮA hai thẻ bên (chủ dự án 2026-12-26);
+                // lg+: màn phân bố — bản đồ phủ cả khung (nằm dưới hai cột HUD); Digital Twin — bản đồ tràn TOÀN khung hai bên, chỉ còn các card ở hàng dưới (chủ dự án 2026-12-26);
                 // màn hẹp: khối riêng theo tỉ lệ ảnh
                 sx={{
-                    position: { xs: 'relative', lg: isTwin ? 'relative' : 'absolute' },
-                    inset: { lg: isTwin ? 'auto' : 0 },
-                    flex: { xs: 'none', lg: isTwin ? '1 1 0' : 'none' },
+                    position: { xs: 'relative', lg: 'absolute' },
+                    inset: { lg: 0 },
+                    flex: 'none',
                     minWidth: 0,
-                    alignSelf: { lg: isTwin ? 'stretch' : undefined },
                     minHeight: { xs: 220 },
                     aspectRatio: { xs: '1452 / 900', lg: 'auto' },
-                    borderRadius: { xs: '10px', lg: isTwin ? '10px' : 0 },
+                    borderRadius: { xs: '10px', lg: 0 },
                     overflow: 'hidden',
                 }}
             >
                 {isTwin ? (
-                    <TwinMap twin={twin} sidePanel={<TwinInfoPanel twin={twin} />} />
+                    <TwinMap twin={twin} card={infoCard} />
                 ) : (
                     <>
                         <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
@@ -171,20 +183,17 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 )}
             </Box>
 
-            {!isNarrow && (
+            {!isNarrow && !isTwin && (
                 <Box sx={{ flex: 'none', width: 240, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 1, zIndex: 2, minHeight: 0 }}>
-                    {isTwin ? (
-                        // Digital Twin: đồng hồ + thông tin thiết bị gộp MỘT bảng, không cuộn (chủ dự án 2026-12-26)
-                        <Box sx={{ ...hudPanelSx(p), flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                            <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} bare />
-                            <TwinInfoPanel twin={twin} bare />
-                        </Box>
-                    ) : (
-                        <>
-                            {clock}
-                            {legend}
-                        </>
-                    )}
+                    {clock}
+                    {legend}
+                </Box>
+            )}
+
+            {/* Digital Twin (màn rộng): đồng hồ + nút chuyển màn / sáng-tối nổi góc phải trên bản đồ */}
+            {!isNarrow && isTwin && (
+                <Box sx={{ position: 'absolute', top: 10, right: 10, zIndex: 3 }}>
+                    <ClockPanel view={view} onView={NO_TWIN ? undefined : setView} />
                 </Box>
             )}
 
@@ -193,7 +202,6 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 <>
                     {clock}
                     <TwinTypePanel twin={twin} maxList={260} />
-                    <TwinInfoPanel twin={twin} />
                 </>
             )}
 
@@ -222,6 +230,10 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                     {clock}
                     {legend}
                 </>
+            )}
+        </Box>
+            {renderPanels && (
+                <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined)}</Box>
             )}
         </Box>
     );

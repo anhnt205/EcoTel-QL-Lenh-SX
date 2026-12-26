@@ -196,9 +196,11 @@ interface Props {
     machineDevices: any[];
     vehicleDevices: any[];
     userCount: number;
+    /** card đứng đầu hàng (Digital Twin: danh sách thiết bị) — thêm một cột */
+    lead?: React.ReactNode;
 }
 
-export default function OverviewPanels({ departments, machineDevices, vehicleDevices, userCount }: Props) {
+export default function OverviewPanels({ departments, machineDevices, vehicleDevices, userCount, lead }: Props) {
     const { p } = useOverviewTheme();
     const status = statusWith(STATUS, p);
     const [detail, setDetail] = useState<DetailKey | null>(null);
@@ -243,10 +245,11 @@ export default function OverviewPanels({ departments, machineDevices, vehicleDev
                 sx={{
                     display: 'grid',
                     gap: 1,
-                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: NO_BOARD_SHEET ? 'repeat(4, minmax(0,1fr))' : 'repeat(5, minmax(0,1fr))' },
+                    gridTemplateColumns: { xs: 'minmax(0,1fr)', sm: 'repeat(2, minmax(0,1fr))', lg: `repeat(${(NO_BOARD_SHEET ? 4 : 5) + (lead ? 1 : 0)}, minmax(0,1fr))` },
                     height: { lg: PANEL_ROW_HEIGHT },
                 }}
             >
+                {lead}
                 {/* 03 — Máy & Xe */}
                 <Panel no="03" title="MÁY & XE" hint={`${machineDevices.length + vehicleDevices.length} thiết bị`} onClick={() => setDetail('fleet')}>
                     <FleetBlock label="Máy" totals={machineTotals} />

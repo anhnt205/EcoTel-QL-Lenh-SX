@@ -27,15 +27,15 @@ const GROUP_IMAGE: Partial<Record<TwinGroup, string>> = { truck: IMG.truck, exca
 const statusLabel = (s: string) => STATUS.find((x) => x.key === s)?.label ?? s;
 
 /** Bảng trái: nhóm thiết bị (Xe tải / Máy xúc / Máy khoan / Máy gạt), ô tìm kiếm, danh sách thiết bị trong nhóm. */
-export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: number }) {
+export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinState; maxList?: number; /** gọn: nằm trong hàng card dưới bản đồ (nhóm chỉ hiện biểu tượng + số) */ compact?: boolean }) {
     const { p } = useOverviewTheme();
     const { group, setGroup, counts, query, setQuery, visible, selected, select, isLoading, isError } = twin;
     return (
-        <Box sx={{ ...hudPanelSx(p), p: '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+        <Box sx={{ ...hudPanelSx(p), p: compact ? '8px 12px 6px' : '10px 12px', display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
                 <b style={{ color: p.accent, marginRight: 8 }}>01</b>THIẾT BỊ
             </Typography>
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5 }}>
+            <Box sx={{ display: 'grid', gridTemplateColumns: compact ? 'repeat(4, 1fr)' : '1fr 1fr', gap: 0.5 }}>
                 {TWIN_GROUPS.map((g) => {
                     const Icon = GROUP_ICON[g.key];
                     const on = g.key === group;
@@ -44,6 +44,7 @@ export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: nu
                             key={g.key}
                             role="button"
                             aria-pressed={on}
+                            title={g.label}
                             onClick={() => setGroup(g.key)}
                             sx={{
                                 display: 'flex',
@@ -60,7 +61,7 @@ export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: nu
                             }}
                         >
                             <Icon sx={{ fontSize: 18 }} />
-                            <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12, fontWeight: on ? 700 : 400, flex: 1, color: 'inherit' }}>
+                            <Typography noWrap sx={{ fontFamily: MONO, fontSize: 12, fontWeight: on ? 700 : 400, flex: 1, color: 'inherit', display: compact ? 'none' : 'block' }}>
                                 {g.label}
                             </Typography>
                             <Typography sx={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 700, color: 'inherit' }}>{counts[g.key] ?? 0}</Typography>
@@ -69,7 +70,7 @@ export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: nu
                 })}
             </Box>
 
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.9, px: 0.9, py: 0.2, borderRadius: '6px', border: `1px solid ${p.hudBorder}` }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: compact ? 0.5 : 0.9, px: 0.9, py: 0.2, borderRadius: '6px', border: `1px solid ${p.hudBorder}` }}>
                 <SearchOutlined sx={{ fontSize: 16, color: p.muted }} />
                 <InputBase
                     value={query}
@@ -80,7 +81,7 @@ export function TwinTypePanel({ twin, maxList }: { twin: TwinState; maxList?: nu
                 />
             </Box>
 
-            <Box sx={{ mt: 0.75, flex: 1, minHeight: 0, maxHeight: maxList, overflowY: 'auto', pr: 0.25 }}>
+            <Box sx={{ mt: compact ? 0.4 : 0.75, flex: 1, minHeight: 0, maxHeight: maxList, overflowY: 'auto', pr: 0.25 }}>
                 {isLoading && <Typography sx={{ fontFamily: MONO, fontSize: 12, color: p.muted, p: 0.5 }}>Đang tải…</Typography>}
                 {isError && <Typography sx={{ fontFamily: MONO, fontSize: 12, color: '#ef4444', p: 0.5 }}>Không tải được dữ liệu thiết bị.</Typography>}
                 {!isLoading && !isError && visible.length === 0 && (
@@ -152,9 +153,9 @@ function outputOf(twin: TwinState, d: TwinDevice): { text: string; source: 'tk' 
 }
 
 /** Bảng phải: thông tin thiết bị đang chọn — biển số, trạng thái, sản lượng, nhiên liệu tiêu thụ (GPS sẽ gắn sau). */
-export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: boolean }) {
+export function TwinInfoPanel({ twin, bare = false, device, compact = false, onClose }: { twin: TwinState; bare?: boolean; /** thiết bị cần xem (mặc định: thiết bị đang chọn trong danh sách) */ device?: TwinDevice | null; /** gọn: bỏ ảnh, mã, chủng loại, nhiên liệu, GPS — dùng cho thẻ nổi khi rê chuột */ compact?: boolean; /** có nút đóng (thẻ ghim trên bản đồ) */ onClose?: () => void }) {
     const { p } = useOverviewTheme();
-    const d = twin.selected;
+    const d = device !== undefined ? device : twin.selected;
     const Icon = d ? GROUP_ICON[d.group] : LocalShippingOutlined;
     const img = d ? GROUP_IMAGE[d.group] : undefined;
     const servingExcavator = d?.excavatorId ? twin.all.find((x) => x.id === d.excavatorId) : undefined;
@@ -190,10 +191,19 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                 : { label: d.deviceStatus === 'maintenance' ? 'Bảo dưỡng (ở kho)' : 'Dừng (ở kho)', color: twinColor(d.deviceStatus) };
     return (
         // Không cuộn (chủ dự án 2026-12-26): mọi dòng gọn vừa một bảng; bare = nằm chung bảng với đồng hồ (OverviewMap)
-        <Box data-twin-info sx={{ ...(bare ? {} : hudPanelSx(p)), p: bare ? '4px 14px 10px' : '10px 14px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
-                <b style={{ color: p.accent, marginRight: 8 }}>02</b>THÔNG TIN THIẾT BỊ
-            </Typography>
+        <Box {...(compact ? {} : { 'data-twin-info': '' })} sx={{ ...(bare ? {} : hudPanelSx(p)), p: bare ? '4px 14px 10px' : '10px 14px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+            {(!compact || onClose) && (
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: 0.75 }}>
+                    <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, flex: 1 }}>
+                        <b style={{ color: p.accent, marginRight: 8 }}>02</b>THÔNG TIN THIẾT BỊ
+                    </Typography>
+                    {onClose && (
+                        <Box component="button" type="button" onClick={onClose} aria-label="Đóng thẻ thông tin" title="Đóng" sx={{ border: 0, bgcolor: 'transparent', color: p.muted, cursor: 'pointer', fontSize: 16, lineHeight: 1, p: 0.25, '&:hover': { color: p.ink } }}>
+                            ✕
+                        </Box>
+                    )}
+                </Box>
+            )}
             {!d ? (
                 <Typography sx={{ fontFamily: MONO, fontSize: 12.5, color: p.muted }}>Bấm vào một chấm trên bản đồ hoặc một dòng trong danh sách để xem.</Typography>
             ) : (
@@ -204,14 +214,14 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                             {deviceTitle(d)}
                         </Typography>
                     </Box>
-                    {img && (
+                    {!compact && img && (
                         <Box sx={{ display: 'flex', justifyContent: 'center', py: 0.5 }}>
                             <img src={img} alt="" draggable={false} style={{ height: 54, objectFit: 'contain' }} />
                         </Box>
                     )}
                     {d.vehicleNumber && <Row label="Biển số">{d.vehicleNumber}</Row>}
-                    <Row label="Mã thiết bị">{d.code}</Row>
-                    <Row label="Chủng loại">{d.model || '—'}</Row>
+                    {!compact && <Row label="Mã thiết bị">{d.code}</Row>}
+                    {!compact && <Row label="Chủng loại">{d.model || '—'}</Row>}
                     <Row label="Đơn vị">{d.department?.name || d.department?.code || '—'}</Row>
                     <Row label="Trạng thái">
                         <span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: twinColor(d.deviceStatus), marginRight: 6 }} />
@@ -259,15 +269,19 @@ export function TwinInfoPanel({ twin, bare = false }: { twin: TwinState; bare?: 
                         </Row>
                     )}
                     <Row label="Sản lượng">{out.text}</Row>
-                    <Row label="Nhiên liệu tiêu thụ">{d.fuelUsed === null ? '—' : `${fmt(d.fuelUsed)} lít`}</Row>
-                    <Row label="Vị trí GPS">
-                        <span style={{ fontWeight: 400, color: p.muted }}>Chưa có</span>
-                    </Row>
+                    {!compact && <Row label="Nhiên liệu tiêu thụ">{d.fuelUsed === null ? '—' : `${fmt(d.fuelUsed)} lít`}</Row>}
+                    {!compact && (
+                        <Row label="Vị trí GPS">
+                            <span style={{ fontWeight: 400, color: p.muted }}>Chưa có</span>
+                        </Row>
+                    )}
+                    {!compact && (
                     <Typography sx={{ fontFamily: MONO, fontSize: 10.5, color: p.muted, mt: 0.75 }}>
-                        {out.source === 'tk' ? 'Sản lượng: từ Thống kê, cả ngày sản xuất. ' : 'Sản lượng: theo báo chuyến của Điều phối trong ngày. '}
-                        {twin.tkError && d.group === 'truck' ? 'Chưa lấy được số Thống kê. ' : ''}
-                        Vị trí xe trên bản đồ là mô phỏng, chưa có GPS.
-                    </Typography>
+                            {out.source === 'tk' ? 'Sản lượng: từ Thống kê, cả ngày sản xuất. ' : 'Sản lượng: theo báo chuyến của Điều phối trong ngày. '}
+                            {twin.tkError && d.group === 'truck' ? 'Chưa lấy được số Thống kê. ' : ''}
+                            Vị trí xe trên bản đồ là mô phỏng, chưa có GPS.
+                        </Typography>
+                    )}
                 </>
             )}
         </Box>
