@@ -27,7 +27,7 @@ const GROUP_IMAGE: Partial<Record<TwinGroup, string>> = { truck: IMG.truck, exca
 const statusLabel = (s: string) => STATUS.find((x) => x.key === s)?.label ?? s;
 
 /** Bảng trái: nhóm thiết bị (Xe tải / Máy xúc / Máy khoan / Máy gạt), ô tìm kiếm, danh sách thiết bị trong nhóm. */
-export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinState; maxList?: number; /** gọn: nằm trong hàng card dưới bản đồ (nhóm chỉ hiện biểu tượng + số) */ compact?: boolean }) {
+export function TwinTypePanel({ twin, maxList, compact = false, side = false }: { twin: TwinState; maxList?: number; /** thanh bên hẹp: một cột (nhóm 2×2, ô tìm kiếm, danh sách cuộn) — dùng cùng compact */ side?: boolean; /** gọn: nằm trong hàng card dưới bản đồ (nhóm chỉ hiện biểu tượng + số) */ compact?: boolean }) {
     const { p } = useOverviewTheme();
     const { group, setGroup, counts, query, setQuery, visible, selected, select, isLoading, isError } = twin;
     return (
@@ -35,7 +35,7 @@ export function TwinTypePanel({ twin, maxList, compact = false }: { twin: TwinSt
             {!compact && <Typography sx={{ fontFamily: MONO, fontSize: 11, letterSpacing: 1.2, color: p.muted, mb: 0.75 }}>
                 <b style={{ color: p.accent, marginRight: 8 }}>01</b>THIẾT BỊ
             </Typography>}
-            <Box sx={compact ? { display: 'grid', gridTemplateColumns: '132px 1fr', gap: 1, flex: 1, minHeight: 0 } : { display: 'contents' }}>
+            <Box sx={compact ? { display: 'grid', gridTemplateColumns: side ? '1fr' : '132px 1fr', gridTemplateRows: side ? 'auto minmax(0, 1fr)' : undefined, gap: 1, flex: 1, minHeight: 0 } : { display: 'contents' }}>
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 0.5, alignContent: compact ? 'start' : undefined }}>
                 {TWIN_GROUPS.map((g) => {
                     const Icon = GROUP_ICON[g.key];

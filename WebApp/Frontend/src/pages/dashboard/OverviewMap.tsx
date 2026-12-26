@@ -195,7 +195,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
             )}
 
             {/* Digital Twin (màn rộng): đồng hồ + nút chuyển màn / sáng-tối đưa lên thanh tab của trang cho bản đồ rộng hơn */}
-            {!isNarrow && isTwin && headerSlot && createPortal(<ClockPanel view={view} onView={NO_TWIN ? undefined : setView} inline />, headerSlot)}
+            {!isNarrow && isTwin && headerSlot && <>{createPortal(<ClockPanel view={view} onView={NO_TWIN ? undefined : setView} inline />, headerSlot)}</>}
 
             {/* Màn hẹp (Digital Twin): bản đồ ở trên, danh sách + thông tin thiết bị bên dưới */}
             {isNarrow && isTwin && (
@@ -232,8 +232,15 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 </>
             )}
         </Box>
+            {/* Digital Twin (màn rộng): danh sách thiết bị thành thanh bên TRÁI, hẹp, nổi trên bản đồ (phía trên các nút tương tác và hàng card dưới) */}
+            {!isNarrow && isTwin && (
+                <Box sx={{ position: 'absolute', left: 8, top: 8, bottom: SLIM_ROW_HEIGHT + 14 + 74, width: 198, zIndex: 5, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+                    <TwinTypePanel twin={twin} compact side />
+                </Box>
+            )}
+
             {renderPanels && (
-                <Box sx={!isNarrow && isTwin ? { position: 'absolute', left: 6, right: 6, bottom: 6, zIndex: 6 } : { flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>{renderPanels(!isNarrow && isTwin ? <TwinTypePanel twin={twin} compact /> : undefined, !isNarrow && isTwin)}</Box>
+                <Box sx={!isNarrow && isTwin ? { position: 'absolute', left: 6, right: 6, bottom: 6, zIndex: 6 } : { flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>{renderPanels(undefined, !isNarrow && isTwin)}</Box>
             )}
         </Box>
     );

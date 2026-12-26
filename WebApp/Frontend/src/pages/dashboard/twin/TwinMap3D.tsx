@@ -9,6 +9,7 @@ import { ACT, PHASE_COLOR } from './TwinMap';
 import { TileRef, tileUrl, tilesCovering, TWIN_ATTRIBUTION } from './twinTiles';
 import { TWIN_H, TWIN_W } from './twinLayout';
 import { cyclePath, cycleTruckAt, Phase, Placed, runTruckAt, simTime } from './twinSim';
+import { ROAD_LINES } from './twinNet';
 import { buildTerrain, heightAt, M_PER_PX, TerrainGrid } from './twinTerrain';
 import type { TwinItem } from './twinPlan';
 import { useSimSnapshot } from './useTwin';
@@ -22,6 +23,11 @@ const K_SPACING = 1.2; // hệ số khoảng cách xe trong hàng (như bản đ
 const EXAGGERATIONS = [1, 1.6, 2.5];
 const EXT_X = 900; // địa hình mở rộng ra mỗi bên (px cơ sở)
 const EXT_Z = 650;
+const PIN_KEY = 'twin3d.pinnedView'; // góc nhìn người dùng đã ghim (localStorage): [x, y, z camera, x, y, z tâm nhìn]
+const VIEW_DIST = 1050; // góc nhìn mặc định: khoảng cách tới tâm moong
+const VIEW_ELEV = (28 * Math.PI) / 180; // góc ngẩng so với mặt phẳng
+const VIEW_AZ = (20 * Math.PI) / 180; // 0 = camera ở hướng đông; tăng dần xoay về phía nam
+const ROAD_HALF_W = 6; // nửa bề rộng mặt đường vẽ (px ảnh)
 const SKY = 0x5f7480; // màu sương xa: phần ngoài địa hình hoà vào đây thay vì đen
 
 const GROUP_COLOR: Record<string, string> = { excavator: ACT.load, drill: ACT.drill, dozer: '#fb923c', truck: ACT.haul };
@@ -230,8 +236,9 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
     live.current.titleOf = titleOf;
     live.current.onHover = onHover;
 
-    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
+    const api = useRef<{ rebuildTerrainY: () => void; syncMarkers: () => void; resetView: () => void; pinView: () => void; setHeat: (url: string | null) => void; showHeat: (on: boolean) => void } | null>(null);
     const [heatOn, setHeatOn] = useState(true);
+const [pinMsg, setPinMsg] = useState(false);
     const heatOnRef = useRef(true);
     heatOnRef.current = heatOn;
     const heatUrlRef = useRef<string | null>(heatUrl);
@@ -293,12 +300,15 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         rebuildTerrainY();
 
         // Địa hình MỞ RỘNG quanh bản đồ (độ cao kéo dài từ mép, ảnh vệ tinh mức thấp hơn) để xoay camera thế nào cũng chỉ thấy đất, không lộ vùng đen
-        const cellX = TWIN_W / (grid.nx - 1);
-        const cellZ = TWIN_H / (grid.ny - 1);
+        // lưới phần mở rộng thô gấp đôi lưới chính (đường biên trùng nhau) để không dựng hàng trăm nghìn đỉnh
+        const innerX = Math.floor((grid.nx - 1) / 2); // số ô phần mở rộng nằm trọn trong bản đồ gốc
+        const innerZ = Math.floor((grid.ny - 1) / 2);
+        const cellX = TWIN_W / innerX;
+        const cellZ = TWIN_H / innerZ;
         const exI = Math.ceil(EXT_X / cellX);
         const exJ = Math.ceil(EXT_Z / cellZ);
-        const onx = grid.nx + 2 * exI;
-        const ony = grid.ny + 2 * exJ;
+        const onx = innerX + 1 + 2 * exI;
+        const ony = innerZ + 1 + 2 * exJ;
         const ox0 = -exI * cellX;
         const oz0 = -exJ * cellZ;
         const ow = (onx - 1) * cellX;
@@ -319,7 +329,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         const oidx: number[] = [];
         for (let j = 0; j < ony - 1; j++) {
             for (let i = 0; i < onx - 1; i++) {
-                if (i >= exI && i < exI + grid.nx - 1 && j >= exJ && j < exJ + grid.ny - 1) continue; // phần bên trong đã có lưới chính
+                if (i >= exI && i < exI + innerX && j >= exJ && j < exJ + innerZ) continue; // phần bên trong đã có lưới chính
                 const a = j * onx + i;
                 const b = a + 1;
                 const c = a + onx;
@@ -340,6 +350,45 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
             ogeo.computeBoundingSphere();
         };
         rebuildOuterY();
+
+        // Mặt đường: dải bám theo địa hình (đã được nắn phẳng dọc đường, xem twinTerrain.carveRoads) — xe chạy trên dải này nên không còn xuyên đất
+        const roadXZ: number[] = [];
+        const roadIdx: number[] = [];
+        ROAD_LINES.forEach(({ pts, closed }) => {
+            const n = pts.length;
+            const base = roadXZ.length / 4;
+            pts.forEach((p, i) => {
+                const a = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)];
+                const b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+                const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+                const nxv = -(b.y - a.y) / l;
+                const nyv = (b.x - a.x) / l;
+                roadXZ.push(p.x + nxv * ROAD_HALF_W, p.y + nyv * ROAD_HALF_W, p.x - nxv * ROAD_HALF_W, p.y - nyv * ROAD_HALF_W);
+            });
+            for (let i = 0; i < (closed ? n : n - 1); i++) {
+                const a = base + i * 2;
+                const b = base + ((i + 1) % n) * 2;
+                roadIdx.push(a, a + 1, b, b, a + 1, b + 1);
+            }
+        });
+        const rpos = new Float32Array((roadXZ.length / 2) * 3);
+        const rgeo = new THREE.BufferGeometry();
+        rgeo.setAttribute('position', new THREE.BufferAttribute(rpos, 3));
+        rgeo.setIndex(roadIdx);
+        const roadMat = new THREE.MeshBasicMaterial({ color: 0x9c937f, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        const roadMesh = new THREE.Mesh(rgeo, roadMat);
+        roadMesh.renderOrder = 2;
+        scene.add(roadMesh);
+        const rebuildRoadY = () => {
+            for (let k = 0; k < roadXZ.length / 2; k++) {
+                rpos[k * 3] = roadXZ[k * 2];
+                rpos[k * 3 + 2] = roadXZ[k * 2 + 1];
+                rpos[k * 3 + 1] = yOf(heightAt(grid, roadXZ[k * 2], roadXZ[k * 2 + 1])) + 0.5;
+            }
+            rgeo.attributes.position.needsUpdate = true;
+            rgeo.computeBoundingSphere();
+        };
+        rebuildRoadY();
 
         const groundY = (x: number, z: number) => yOf(heightAt(grid, x, z));
 
@@ -408,9 +457,29 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         controls.maxPolarAngle = Math.PI * 0.37; // không hạ camera sát chân trời
         controls.minDistance = 30;
         controls.maxDistance = 2600;
+        const pinView = () => {
+            try {
+                localStorage.setItem(PIN_KEY, JSON.stringify([...camera.position.toArray(), ...controls.target.toArray()].map((v) => Math.round(v * 10) / 10)));
+            } catch {
+                /* không ghi được (chế độ riêng tư): bỏ qua */
+            }
+        };
+        const readPin = (): number[] | null => {
+            try {
+                const v = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null');
+                return Array.isArray(v) && v.length === 6 && v.every((x) => Number.isFinite(x)) ? v : null;
+            } catch {
+                return null;
+            }
+        };
         const resetView = () => {
-            controls.target.set(TWIN_W * 0.5, groundY(620, 400) * 0.5, TWIN_H * 0.48);
-            camera.position.set(TWIN_W * 0.5, 800, TWIN_H * 0.48 + 640);
+const pin = readPin();            if (pin) {                camera.position.set(pin[0], pin[1], pin[2]);                controls.target.set(pin[3], pin[4], pin[5]);                controls.update();                return;            }
+            // góc nhìn chéo mặc định (chủ dự án ghim 2026-12-26): từ phía đông-đông nam nhìn về moong, thấy cả vòng bậc thang và đường xuống đáy
+            const tx = 640;
+            const tz = 380;
+            const ty = groundY(tx, tz) * 0.5;
+            controls.target.set(tx, ty, tz);
+            camera.position.set(tx + VIEW_DIST * Math.cos(VIEW_ELEV) * Math.cos(VIEW_AZ), ty + VIEW_DIST * Math.sin(VIEW_ELEV), tz + VIEW_DIST * Math.cos(VIEW_ELEV) * Math.sin(VIEW_AZ));
             controls.update();
         };
         resetView();
@@ -594,7 +663,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
         ro.observe(el);
         resize();
 
-        api.current = { rebuildTerrainY: () => { rebuildTerrainY(); rebuildOuterY(); }, syncMarkers, resetView, setHeat, showHeat };
+        api.current = { rebuildTerrainY: () => { rebuildTerrainY(); rebuildOuterY(); rebuildRoadY(); }, syncMarkers, resetView, pinView, setHeat, showHeat };
         setHeat(heatUrlRef.current);
         showHeat(heatOnRef.current);
         // bay camera tới thiết bị vừa được chọn (từ danh sách bên trái hoặc bấm trên bản đồ)
@@ -612,6 +681,8 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
             cancelSat();
             cancelOuter();
             ogeo.dispose();
+            rgeo.dispose();
+            roadMat.dispose();
             outerMat.dispose();
             outerTex?.dispose();
             ro.disconnect();
@@ -665,6 +736,7 @@ export default function TwinMap3D({ twin, rightInset = 8, bottomInset = 0, contr
                     <Box component="button" type="button" title="Về góc nhìn ban đầu" onClick={() => api.current?.resetView()} sx={{ ...btn, bgcolor: off }}>
                         Góc nhìn gốc
                     </Box>
+<Box component="button" type="button" title="Ghim góc nhìn hiện tại làm góc mặc định (nhớ trên máy này); nút Góc nhìn gốc sẽ quay về góc đã ghim" onClick={() => { api.current?.pinView(); setPinMsg(true); window.setTimeout(() => setPinMsg(false), 1600); }} sx={{ ...btn, bgcolor: off }}>                        {pinMsg ? 'Đã ghim ✓' : 'Ghim góc'}                    </Box>
                 </Box>
     );
     return (

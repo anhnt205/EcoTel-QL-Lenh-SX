@@ -14,7 +14,7 @@ import { ringPoly, RingId, tripFor } from './twinNet';
 export const LOAD_S = 12; // một xe được xúc (giây)
 export const HANDOFF_S = 4; // thời gian xe tiếp theo nhích vào chỗ xúc sau khi xe trước đi
 export const WAIT_TRUCKS = 2; // số xe chờ trong hàng khi đủ xe
-export const SPEED = 30; // px ảnh / giây — tốc độ TRUNG BÌNH khi chạy trên đường (lúc chạy giữa đoạn nhanh hơn ~1,8 lần)
+export const SPEED = 8; // px ảnh / giây — tốc độ TRUNG BÌNH khi chạy trên đường (lúc chạy giữa đoạn nhanh hơn ~1,8 lần). Chủ dự án 2026-12-26: xe chạy chậm, nhích từng chút (trước đây 30 px/s ≈ 230 km/h theo tỉ lệ bản đồ)
 export const DUMP_S = 6; // dừng đổ tải (giây)
 const SPACING = LOAD_S + HANDOFF_S;
 
