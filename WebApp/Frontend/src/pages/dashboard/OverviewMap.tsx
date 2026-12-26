@@ -147,14 +147,17 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 data-khung
                 ref={khung}
                 onMouseLeave={() => setTip(null)}
-                // md+: bản đồ phủ cả khung (nằm dưới hai cột HUD); màn hẹp: khối riêng theo tỉ lệ ảnh
+                // lg+: màn phân bố — bản đồ phủ cả khung (nằm dưới hai cột HUD); Digital Twin — bản đồ chỉ tràn KHOẢNG GIỮA hai thẻ bên (chủ dự án 2026-12-26);
+                // màn hẹp: khối riêng theo tỉ lệ ảnh
                 sx={{
-                    position: { xs: 'relative', lg: 'absolute' },
-                    inset: { lg: 0 },
-                    flex: 'none',
+                    position: { xs: 'relative', lg: isTwin ? 'relative' : 'absolute' },
+                    inset: { lg: isTwin ? 'auto' : 0 },
+                    flex: { xs: 'none', lg: isTwin ? '1 1 0' : 'none' },
+                    minWidth: 0,
+                    alignSelf: { lg: isTwin ? 'stretch' : undefined },
                     minHeight: { xs: 220 },
                     aspectRatio: { xs: '1452 / 900', lg: 'auto' },
-                    borderRadius: { xs: '10px', lg: 0 },
+                    borderRadius: { xs: '10px', lg: isTwin ? '10px' : 0 },
                     overflow: 'hidden',
                 }}
             >
