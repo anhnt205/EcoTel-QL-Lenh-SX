@@ -106,7 +106,7 @@ describe('buildTwin: vật liệu và bãi của máy xúc theo lệnh', () => {
         ];
         const { devices: rows } = buildTwin({ devices: devs, orders });
         const by = (c) => rows.find((r) => r.id === OID(c));
-        expect(by('3').work).toEqual({ status: 'in_progress', materials: ['Than', 'Đất đá'], locations: ['Bãi thải Nam', 'Bãi thải Bắc'] });
+        expect(by('3').work).toEqual({ status: 'in_progress', materials: ['Than', 'Đất đá'], locations: ['Bãi thải Nam', 'Bãi thải Bắc'], fromLocations: [] });
         expect(by('4').work).toBeNull(); // chưa có lệnh hiệu lực
         expect(by('1').work).toBeNull(); // xe tải không có work
         expect(by('5').work).toBeNull(); // máy khoan cũng không
@@ -115,12 +115,26 @@ describe('buildTwin: vật liệu và bãi của máy xúc theo lệnh', () => {
     test('lệnh chưa chọn vật liệu / bãi, hoặc tham chiếu chưa populate → danh sách rỗng, không lỗi', () => {
         const orders = [{ _id: OID('a'), status: 'pending', device: [], excavator: [{ device: OID('3') }], material: [OID('9')], location: undefined }];
         const { devices: rows } = buildTwin({ devices: devs, orders });
-        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'pending', materials: [], locations: [] });
+        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'pending', materials: [], locations: [], fromLocations: [] });
+    });
+
+    test('điểm xúc / tầng lấy từ báo chuyến của máy xúc; bãi lấy từ lệnh, lệnh không ghi bãi thì lấy nơi đổ trong báo chuyến', () => {
+        const locations = new Map([[OID('x'), 'Tầng +10'], [OID('y'), 'Vỉa 7'], [OID('z'), 'Bãi thải Nam']]);
+        const orders = [{ _id: OID('a'), status: 'in_progress', device: [OID('1')], excavator: [{ device: OID('3'), status: true }], material: [M('Than')], location: [] }];
+        const reports = [
+            { orderId: OID('a'), device: OID('1'), excavator: OID('3'), quantity: 2, fromLocation: OID('x'), toLocation: OID('z') },
+            { orderId: OID('a'), device: OID('1'), excavator: OID('3'), quantity: 1, fromLocation: OID('y'), toLocation: OID('z') },
+            { orderId: OID('w'), device: OID('1'), excavator: OID('3'), quantity: 9, fromLocation: OID('x'), toLocation: OID('z') }, // lệnh ngoài ngày → bỏ
+        ];
+        const { devices: rows } = buildTwin({ devices: devs, orders, reports, locations });
+        const ex = rows.find((r) => r.id === OID('3'));
+        expect(ex.work).toEqual({ status: 'in_progress', materials: ['Than'], locations: ['Bãi thải Nam'], fromLocations: ['Tầng +10', 'Vỉa 7'] });
+        expect(ex.trips).toBe(3);
     });
 
     test('work mang trạng thái lệnh được chọn: chỉ còn lệnh đã hoàn thành → status completed (giao diện không ghi "Đang xúc")', () => {
         const orders = [{ _id: OID('a'), status: 'completed', device: [], excavator: [{ device: OID('3'), status: true }], material: [M('Than')], location: [M('Bãi A')] }];
         const { devices: rows } = buildTwin({ devices: devs, orders });
-        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'completed', materials: ['Than'], locations: ['Bãi A'] });
+        expect(rows.find((r) => r.id === OID('3')).work).toEqual({ status: 'completed', materials: ['Than'], locations: ['Bãi A'], fromLocations: [] });
     });
 });

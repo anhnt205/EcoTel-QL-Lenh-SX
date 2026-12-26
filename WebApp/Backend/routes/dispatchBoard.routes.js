@@ -147,12 +147,16 @@ router.get("/twin", verifyToken, async (req, res) => {
     const orderIds = orders.map((o) => o._id);
     const [reports, shiftReports] = orderIds.length
       ? await Promise.all([
-          Report.find({ orderId: { $in: orderIds } }).select("orderId device excavator quantity totalCubicMeter totalTon").lean(),
+          Report.find({ orderId: { $in: orderIds } }).select("orderId device excavator quantity totalCubicMeter totalTon fromLocation toLocation").lean(),
           ShiftReport.find({ orderId: { $in: orderIds } }).select("orderId vehicleSummaries.vehicle vehicleSummaries.fuelRemain vehicleSummaries.fuelReceived vehicleSummaries.fuelRemainEnd").lean(),
         ])
       : [[], []];
 
-    res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), ...buildTwin({ devices, orders, reports, shiftReports }) } });
+    const locIds = [...new Set(reports.flatMap((r) => [r.fromLocation, r.toLocation]).filter(Boolean).map(String))];
+    const locDocs = locIds.length ? await Location.find({ _id: { $in: locIds } }).select("name").lean() : [];
+    const locations = new Map(locDocs.map((l) => [String(l._id), l.name]));
+
+    res.status(200).json({ status: "success", data: { date, generatedAt: new Date().toISOString(), ...buildTwin({ devices, orders, reports, shiftReports, locations }) } });
   } catch (err) {
     req.logger?.error("❌ Lỗi khi dựng màn Digital Twin", err);
     res.status(500).send({ status: "error", message: err.message });
