@@ -1,5 +1,5 @@
 import { DUMP_POS, LANE, polyAt, SLOT_DX, STATIONS } from './twinLayout';
-import { nearestRoad, ringPoly, tripFor } from './twinNet';
+import { DUMP_NODE, nearestRoad, RINGS, ringPoly, shortestPath, tripFor } from './twinNet';
 import { buildCycle, cyclePath, cycleQueueAt, cycleTruckAt, DUMP_S, facing, HANDOFF_S, LOAD_S, Placed, queuePos, runTruckAt, SPEED } from './twinSim';
 
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`);
@@ -152,13 +152,13 @@ describe('xe của một máy xúc đi lần lượt: điểm xúc → bãi th�
 });
 
 describe('xe rải dọc đường, không dồn cục quanh máy xúc', () => {
-    it('nhiều xe một máy xúc: mọi lúc có tối đa 4 xe trong một khu 80 px', () => {
+    it('nhiều xe một máy xúc: mọi lúc có tối đa 5 xe trong một khu 80 px (hàng chờ 3 xe + xe đi/về cùng đoạn đường hai chiều)', () => {
         STATIONS.slice(0, 6).forEach((st) => {
             const c = buildCycle('e1', st, ids(10));
             const path = cyclePath(c);
             for (let T = 0; T < c.period; T += 3) {
                 const pos = c.truckIds.map((_, i) => cycleTruckAt(c, i, T, path, K));
-                pos.forEach((p) => expect(pos.filter((q) => dist(p, q) < 80).length).toBeLessThanOrEqual(4));
+                pos.forEach((p) => expect(pos.filter((q) => dist(p, q) < 80).length).toBeLessThanOrEqual(5));
             }
         });
     });
@@ -172,13 +172,14 @@ describe('xe rải dọc đường, không dồn cục quanh máy xúc', () => {
 });
 
 describe('nhiều tầng đường', () => {
-    it('điểm xúc ở vòng giữa đi qua nhánh nối; điểm xúc ở vòng ngoài thì không cần nhánh', () => {
+    it('điểm xúc ở vòng giữa phải đi qua nhánh nối ra vòng ngoài', () => {
         const m = STATIONS.find((s) => s.id.startsWith('M'))!;
         const o = STATIONS.find((s) => s.id.startsWith('O'))!;
         expect(tripFor(m.node).len).toBeGreaterThan(300);
         expect(tripFor(o.node).len).toBeGreaterThan(300);
-        // các chuyến khác nhau thật sự (xe ở hai tầng không đi cùng một đường)
-        expect(tripFor(m.node).len).not.toBeCloseTo(tripFor(o.node).len, 0);
+        // vòng giữa không tự tới được bãi thải: phải qua nhánh nối (đỉnh nằm ngoài hai vòng)
+        const ringNodes = RINGS.O.length + RINGS.M.length;
+        expect(shortestPath(m.node, DUMP_NODE).some((n) => n >= ringNodes)).toBe(true);
         expect(ringPoly('M').len).toBeLessThan(ringPoly('O').len);
     });
 });

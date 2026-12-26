@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
 import { StatusDeviceEnum } from '../../../enums';
-import { ROAD_PATH, TWIN_H, TWIN_IMG, TWIN_W } from './twinLayout';
+import { ROAD_PATH, TWIN_H, TWIN_W } from './twinLayout';
+import { TILE_BASE_Z, TileRef, tileUrl, tileZoomFor, tilesCovering, TWIN_ATTRIBUTION } from './twinTiles';
 import { nearestRoad } from './twinNet';
 import { heatToUrl, type HeatPoint } from './twinHeat';
 import { clampView, clientToImage, FULL, fullView, IMG_ASPECT, maxW, spriteBoost, View, viewForBox, viewH, zoomAt, zoomOf } from './twinView';
@@ -229,6 +230,27 @@ const facesLeft = (at: { x: number; y: number }) => {
 };
 
 const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
+
+/**
+ * Nền bản đồ: ảnh vệ tinh Esri của moong Cao Sơn. Luôn có lớp gạch zoom thấp phủ cả vùng (không bao giờ trống), phía trên là gạch chi tiết
+ * theo mức phóng (chỉ các gạch trong khung nhìn). `sz` = px màn hình / px cơ sở.
+ */
+function TileLayer({ view, fa, sz }: { view: View; fa: number; sz: number }) {
+    const base = useMemo(() => tilesCovering(TILE_BASE_Z, 0, 0, TWIN_W, TWIN_H), []);
+    const z = tileZoomFor(sz);
+    const h = viewH(view, fa);
+    const detail = useMemo(() => (z > TILE_BASE_Z ? tilesCovering(z, view.x, view.y, view.x + view.w, view.y + h) : []), [z, view.x, view.y, view.w, h]);
+    const img = (t: TileRef) => (
+        // +0.4 px: tránh đường chỉ trắng giữa hai gạch do làm tròn khi vẽ
+        <image key={t.key} data-twin-tile="1" href={tileUrl(t.z, t.x, t.y)} x={t.bx} y={t.by} width={t.size + 0.4} height={t.size + 0.4} />
+    );
+    return (
+        <g>
+            {base.map(img)}
+            {detail.map(img)}
+        </g>
+    );
+}
 
 export default function TwinMap({ twin }: { twin: TwinState }) {
     const box = useRef<HTMLDivElement>(null);
@@ -458,7 +480,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
     const pickNearest = (e: React.MouseEvent) => {
         const svg = svgRef.current;
         const t = e.target as Element;
-        if (!svg || (t !== svg && t.getAttribute('href') !== TWIN_IMG)) return; // bấm trúng xe thì chính xe đó đã nhận
+        if (!svg || (t !== svg && !t.hasAttribute('data-twin-tile'))) return; // bấm trúng xe thì chính xe đó đã nhận
         const ctm = svg.getScreenCTM();
         if (!ctm) return;
         const T = simTime();
@@ -497,7 +519,7 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                 }}
             >
                 <TwinDefs />
-                <image href={TWIN_IMG} x="0" y="0" width={TWIN_W} height={TWIN_H} />
+                <TileLayer view={view} fa={fa} sz={sz} />
                 {/* Bản đồ nhiệt: mật độ máy / xe trên mặt mỏ (xanh lam thưa → vàng → đỏ dày) */}
                 {heatUrl && <image href={heatUrl} x="0" y="0" width={TWIN_W} height={TWIN_H} preserveAspectRatio="none" opacity={0.85} pointerEvents="none" />}
                 <path d={ROAD_PATH} fill="none" stroke="rgba(34,211,238,.6)" strokeWidth={1.4 * k} strokeDasharray={`${6 * k} ${8 * k}`} pointerEvents="none">
@@ -618,6 +640,10 @@ export default function TwinMap({ twin }: { twin: TwinState }) {
                     document.body,
                 )}</>
             )}
+
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4, zIndex: 1, maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+                {TWIN_ATTRIBUTION}
+            </Typography>
 
             <Legend twin={twin} snap={snap} />
         </Box>

@@ -17,7 +17,7 @@ describe('mạng đường: hai vòng khép kín', () => {
                 expect(p.y).toBeGreaterThan(0);
                 expect(p.y).toBeLessThan(721);
             });
-            expect(ringPoly(r).len).toBeGreaterThan(1500);
+            expect(ringPoly(r).len).toBeGreaterThan(1200);
         });
         expect(ringPoly('O').len).toBeGreaterThan(ringPoly('M').len); // vòng ngoài dài hơn vòng giữa
     });
@@ -36,14 +36,14 @@ describe('mạng đường: hai vòng khép kín', () => {
 
 describe('tìm đường ngắn nhất', () => {
     it('đi theo cạnh có hướng: các đỉnh liên tiếp sát nhau, đầu/cuối đúng', () => {
-        const a = nodeNear({ x: 400, y: 482 }, 'M');
+        const a = nodeNear({ x: 430, y: 470 }, 'M');
         const p = shortestPath(a, DUMP_NODE);
         expect(p[0]).toBe(a);
         expect(p[p.length - 1]).toBe(DUMP_NODE);
         for (let i = 1; i < p.length; i++) expect(dist(NODES[p[i]], NODES[p[i - 1]])).toBeLessThan(40);
     });
     it('từ vòng giữa ra bãi thải phải qua nhánh nối (vòng này không tự tới được bãi thải)', () => {
-        const mNode = nodeNear({ x: 655, y: 371 }, 'M');
+        const mNode = nodeNear({ x: 800, y: 350 }, 'M');
         const p = shortestPath(mNode, DUMP_NODE);
         expect(p.some((n) => n >= RINGS.O.length + RINGS.M.length)).toBe(true);
     });

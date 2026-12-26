@@ -139,8 +139,8 @@ export const nodeNear = (pt: Pt, road?: RoadId): number => {
     return best;
 };
 
-/** Bãi thải: điểm trên vòng ngoài, phía đông (BÃI THẢI nằm ngay cạnh). */
-export const DUMP_NODE = nodeNear(P(1150, 440), 'O');
+/** Bãi thải: điểm trên vòng ngoài, phía đông moong (bãi thải đất đá thật nằm ngay cạnh, xem ảnh vệ tinh). */
+export const DUMP_NODE = nodeNear(P(1235, 470), 'O');
 export const DUMP_POS = NODES[DUMP_NODE];
 
 /** Chuyến đi của xe phục vụ một điểm xúc: bắt đầu ở điểm xúc → bãi thải (đường đi, xe đầy) → về lại điểm xúc (đường về, xe rỗng). Làn phải. */
