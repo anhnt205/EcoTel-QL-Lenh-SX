@@ -301,6 +301,13 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
         [placeHover],
     );
     const [boxEl, setBoxEl] = useState<HTMLDivElement | null>(null); // phần tử khung hiện tại (đổi khi chuyển sang chế độ phủ cửa sổ)
+    const [barEl, setBarEl] = useState<HTMLDivElement | null>(null); // chỗ trên thanh nút dưới bản đồ để TwinMap3D đặt nút điều khiển 3D    const barMode = bottomInset > 0; // có hàng card nổi phía dưới: các nút tương tác nằm trong suốt sát hàng card thay vì ở góc trên    const tb = (extra: Record<string, unknown> = {}) => ({ ...ZOOM_BTN, ...(barMode ? { bgcolor: 'transparent', textShadow: '0 1px 3px #000', '&:hover': { bgcolor: 'rgba(14,165,233,.3)' } } : {}), ...extra });
+    const barMode = bottomInset > 0; // có hàng card nổi phía dưới: các nút tương tác nằm trong suốt sát hàng card thay vì ở góc trên
+    const tb = (extra: Record<string, unknown> = {}) => ({
+        ...ZOOM_BTN,
+        ...(barMode ? { bgcolor: 'transparent', textShadow: '0 1px 3px #000', '&:hover': { bgcolor: 'rgba(14,165,233,.3)' } } : {}),
+        ...extra,
+    });
     const setBox = useCallback((n: HTMLDivElement | null) => {
         box.current = n;
         if (n) setBoxEl(n);
@@ -710,36 +717,37 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
             {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
             {mode3d && (
                 <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
-                    <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} bottomInset={bottomInset} heatUrl={heatUrl} onHover={on3dHover} />
+                    <TwinMap3D twin={twin} rightInset={expanded ? 8 : 215} bottomInset={bottomInset} controlsHost={barMode ? barEl : null} heatUrl={heatUrl} onHover={on3dHover} />
                 </Suspense>
             )}
 
             {/* Nút phóng / thu / toàn cảnh */}
-            <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Box sx={{ position: 'absolute', left: 8, zIndex: 4, display: 'flex', alignItems: 'center', gap: 0.5, ...(barMode ? { bottom: bottomInset + 2 } : { top: 8 }) }}>
                 {(mode3d ? [] : [
                     { t: '+', tip: 'Phóng to', f: () => zoomBy(1.5) },
                     { t: '−', tip: 'Thu nhỏ', f: () => zoomBy(1 / 1.5) },
                 ]).map((b) => (
-                    <Box key={b.t} component="button" type="button" title={b.tip} onClick={b.f} sx={ZOOM_BTN}>
+                    <Box key={b.t} component="button" type="button" title={b.tip} onClick={b.f} sx={tb()}>
                         {b.t}
                     </Box>
                 ))}
-                <Box component="button" type="button" title={expanded ? 'Thu nhỏ bản đồ (Esc)' : 'Mở rộng bản đồ toàn màn hình'} aria-label={expanded ? 'Thu nhỏ bản đồ' : 'Mở rộng bản đồ toàn màn hình'} onClick={toggleExpand} sx={ZOOM_BTN}>
+                <Box component="button" type="button" title={expanded ? 'Thu nhỏ bản đồ (Esc)' : 'Mở rộng bản đồ toàn màn hình'} aria-label={expanded ? 'Thu nhỏ bản đồ' : 'Mở rộng bản đồ toàn màn hình'} onClick={toggleExpand} sx={tb()}>
                     {expanded ? '✕' : '⛶'}
                 </Box>
                 {!NO_3D && (
-                    <Box component="button" type="button" title={mode3d ? "Xem bản đồ phẳng 2D" : "Xem bản đồ 3D moong Cao Sơn"} aria-label={mode3d ? "Chuyển sang bản đồ 2D" : "Chuyển sang bản đồ 3D"} aria-pressed={mode3d} onClick={() => setMode3d((v) => !v)} sx={{ ...ZOOM_BTN, width: "auto", px: 1, fontSize: 11, ...(mode3d ? { bgcolor: "rgba(14,165,233,.55)" } : {}) }}>
+                    <Box component="button" type="button" title={mode3d ? "Xem bản đồ phẳng 2D" : "Xem bản đồ 3D moong Cao Sơn"} aria-label={mode3d ? "Chuyển sang bản đồ 2D" : "Chuyển sang bản đồ 3D"} aria-pressed={mode3d} onClick={() => setMode3d((v) => !v)} sx={tb({ width: 'auto', px: 1, fontSize: 11, ...(mode3d ? { bgcolor: barMode ? 'rgba(14,165,233,.35)' : 'rgba(14,165,233,.55)' } : {}) })}>
                         {mode3d ? "2D" : "3D"}
                     </Box>
                 )}
                 {!mode3d && zoom > 1.01 && (
-                    <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(fullView(fa))} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
+                    <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(fullView(fa))} sx={tb({ width: 'auto', px: 1, fontSize: 11 })}>
                         Toàn cảnh · {zoom.toFixed(1)}×
                     </Box>
                 )}
                 <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: mode3d ? 'none' : { xs: 'none', md: 'block' } }}>
                     Lăn chuột để phóng/thu · giữ chuột trái kéo để vẽ ô phóng · Shift + kéo để di chuyển
                 </Typography>
+                <Box ref={setBarEl} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} />
             </Box>
 
 
@@ -756,7 +764,7 @@ export default function TwinMap({ twin, card, bottomInset = 0 }: { twin: TwinSta
                 )}</>
             )}
 
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset, zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4 + bottomInset + (barMode ? 34 : 0), zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
             {/* Thẻ thông tin thiết bị: rê chuột → nổi cạnh con trỏ; đã bấm chọn → ghim góc phải (dưới nút đồng hồ), có nút đóng */}

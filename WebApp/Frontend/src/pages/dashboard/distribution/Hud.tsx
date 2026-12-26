@@ -28,13 +28,21 @@ function AnimatedNumber({ value }: { value: number }) {
     return <span ref={ref}>0</span>;
 }
 
-function HudClock() {
+function HudClock({ inline = false }: { inline?: boolean }) {
     const { p } = useOverviewTheme();
     const [now, setNow] = useState(() => dayjs());
     useEffect(() => {
         const id = setInterval(() => setNow(dayjs()), 1000);
         return () => clearInterval(id);
     }, []);
+    if (inline) {
+        return (
+            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+                <Typography sx={{ fontFamily: MONO, fontSize: 18, fontWeight: 700, letterSpacing: 0.8, lineHeight: 1, color: p.ink }}>{now.format('HH:mm:ss')}</Typography>
+                <Typography sx={{ fontFamily: MONO, fontSize: 11.5, color: p.muted }}>{now.format('DD/MM/YYYY')}</Typography>
+            </Box>
+        );
+    }
     return (
         <Box sx={{ textAlign: 'right' }}>
             <Typography sx={{ fontFamily: MONO, fontSize: 26, fontWeight: 700, letterSpacing: 1, lineHeight: 1.1, color: p.ink }}>
@@ -168,14 +176,14 @@ export function ProductionPanel({ metrics, today }: { metrics: ProductionMetric[
 export type MapView = 'map' | 'twin';
 
 /** onView: có thì hiện nút chuyển màn (ngay cạnh nút sáng/tối); không có (máy chủ cũ chưa có màn Digital Twin) thì ẩn nút. */
-export function ClockPanel({ view = 'map', onView, bare = false }: { view?: MapView; onView?: (v: MapView) => void; bare?: boolean } = {}) {
+export function ClockPanel({ view = 'map', onView, bare = false, inline = false }: { view?: MapView; onView?: (v: MapView) => void; bare?: boolean; /** một hàng gọn nằm trên thanh tab (giờ + nút chuyển màn + nút sáng/tối) */ inline?: boolean } = {}) {
     const { p, toggle } = useOverviewTheme();
     const label = p.mode === 'dark' ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
     const viewLabel = view === 'map' ? 'Xem màn Digital Twin' : 'Xem màn phân bố thiết bị';
-    const buttonSx = { color: p.accent, border: `1px solid ${p.accentLine}`, '&:hover': { bgcolor: p.track } };
+    const buttonSx = { color: p.accent, border: `1px solid ${p.accentLine}`, '&:hover': { bgcolor: p.track }, ...(inline ? { p: '3px' } : {}) };
     return (
-        <Box sx={{ ...(bare ? {} : hudPanelSx(p)), p: '8px 10px 8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1.25 }}>
-            <HudClock />
+        <Box sx={{ ...(bare || inline ? {} : hudPanelSx(p)), p: inline ? 0 : '8px 10px 8px 14px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: inline ? 1 : 1.25 }}>
+            <HudClock inline={inline} />
             {onView && (
                 <Tooltip title={viewLabel}>
                     <IconButton size="small" onClick={() => onView(view === 'map' ? 'twin' : 'map')} aria-label={viewLabel} aria-pressed={view === 'twin'} sx={buttonSx}>

@@ -30,6 +30,7 @@ const readTab = (): OverviewTab => {
 const DashBoard: React.FC = () => {
     // Hai tab của Tổng quan: "Dashboard" (bản đồ phân bố + 5 bảng, cái đang có; mã tab nội bộ vẫn là 'globe') và "Bảng điều hành" (máy xúc – xe – sản lượng theo lệnh).
     const [tab, setTab] = useState<OverviewTab>(readTab);
+    const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
     const changeTab = (t: OverviewTab) => {
         setTab(t);
         try {
@@ -168,6 +169,8 @@ const DashBoard: React.FC = () => {
                             </Tabs>
                             )}
                             <Box sx={{ flex: 1 }} />
+                            {/* Chỗ để OverviewMap đặt đồng hồ + nút chuyển màn / sáng-tối của Digital Twin ngay trên thanh tab (bản đồ khỏi mất chỗ) */}
+                            <Box ref={setHeaderSlot} sx={{ display: 'flex', alignItems: 'center' }} />
                             {tab === 'board' && (
                                 <IconButton size="small" onClick={toggle} aria-label="Đổi nền sáng/tối" title="Đổi nền sáng/tối" sx={{ color: p.accent }}>
                                     {p.mode === 'dark' ? <LightModeOutlined fontSize="small" /> : <DarkModeOutlined fontSize="small" />}
@@ -182,6 +185,7 @@ const DashBoard: React.FC = () => {
                                     vehicleCount={vehicleDevices.length}
                                     departmentCount={departments.length}
                                     userCount={userCount}
+                                    headerSlot={headerSlot}
                                     renderPanels={(lead, slim) => (
                                         <OverviewPanels
                                             departments={departments}
