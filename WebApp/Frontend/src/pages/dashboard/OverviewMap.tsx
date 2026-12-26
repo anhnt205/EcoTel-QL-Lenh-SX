@@ -162,7 +162,7 @@ export default function OverviewMap({ machineCount, vehicleCount, departmentCoun
                 }}
             >
                 {isTwin ? (
-                    <TwinMap twin={twin} />
+                    <TwinMap twin={twin} sidePanel={<TwinInfoPanel twin={twin} />} />
                 ) : (
                     <>
                         <MapSvg zones={zones} heatUrl={heatUrl} activeId={tip?.zone.def.id} onEnter={enter} compact={isNarrow} aspect={aspect} />
