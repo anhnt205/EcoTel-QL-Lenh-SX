@@ -838,11 +838,20 @@ public class ProductionCalculationService {
         boolean coalBlock = isCoalProduct(key.product());
         c.setSurveyM3(coalBlock ? s.getCoalM3() : s.getEarthM3());
         c.setSurveyTon(coalBlock ? s.getCoalTon() : s.getEarthTon());
-        c.setSurveyTkm(coalBlock ? s.getCoalTkm() : s.getEarthTkm());
+        // 2026-12-26 (chủ dự án: "đang ko tính được TĐ Tổng tkm"): STD khai tấn + cung độ nhưng để trống ô tkm → tkm = STD tấn × cung độ STD
+        c.setSurveyTkm(effectiveStdTkm(coalBlock ? s.getCoalTkm() : s.getEarthTkm(), c.getSurveyTon(),
+                coalBlock ? s.getCoalHaulDistance() : s.getEarthHaulDistance()));
 
         c.setHsM3(ratio(c.getSurveyM3(), totalM3));
         // HS tấn / tkm tính ở rào chắn 2 (STD ÷ Σ TĐ.tanL1 / Σ TĐ.tkmL1), không phải STD ÷ Σ tấn / tkm thống kê.
         return c;
+    }
+
+    /** STD tkm: ô tkm có giá trị thì dùng; trống mà có STD tấn và cung độ thì tấn × cung độ (làm tròn nguyên như STD khai); thiếu thì null. */
+    static BigDecimal effectiveStdTkm(BigDecimal tkm, BigDecimal ton, BigDecimal haulDistance) {
+        if (tkm != null) return tkm;
+        if (ton == null || haulDistance == null) return null;
+        return ton.multiply(haulDistance).setScale(0, RoundingMode.HALF_UP);
     }
 
     // ── lượt 2 ──────────────────────────────────────────────────────────────

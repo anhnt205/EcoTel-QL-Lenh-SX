@@ -282,4 +282,13 @@ class ProductionCalculationSurveyTotalsTest {
         assertThat(r.getSurveyM3().stripTrailingZeros().scale()).isLessThanOrEqualTo(3);
         assertThat(r.getTdTonL1()).isEqualByComparingTo("1800");
     }
+
+    /** Khoá PASutLun2026_10._-195_P27._D.uot_CS: STD có tấn 171816 + cung độ 8,094 nhưng trống tkm → tkm = tấn × cung độ (không còn 0). */
+    @Test
+    void emptyStdTkmFallsBackToTonTimesHaulDistance() {
+        assertThat(ProductionCalculationService.effectiveStdTkm(null, new BigDecimal("171816"), new BigDecimal("8.094"))).isEqualByComparingTo("1390679");
+        assertThat(ProductionCalculationService.effectiveStdTkm(new BigDecimal("649089"), new BigDecimal("73593"), new BigDecimal("8.82"))).isEqualByComparingTo("649089");
+        assertThat(ProductionCalculationService.effectiveStdTkm(null, null, new BigDecimal("8.1"))).isNull();
+        assertThat(ProductionCalculationService.effectiveStdTkm(null, new BigDecimal("100"), null)).isNull();
+    }
 }
