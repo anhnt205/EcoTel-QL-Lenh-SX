@@ -52,14 +52,6 @@ export default function UnitForm({ doc, edit, year, month }: { doc: ConveyorDoc;
     return (
       <div className="space-y-3 text-xs" data-testid="unit-form">
         <section className={BLOCK}>
-          <div className="font-semibold">Dòng <span className="font-normal text-gray-500">(mỗi xe một dòng)</span></div>
-          {cfg.rows.map((id, i) => <div key={id} className={CHIP}><span className="w-4 text-gray-400">{i + 1}</span><span className="flex-1 truncate">{label(id)}</span></div>)}
-        </section>
-        <section className={BLOCK}>
-          <div className="font-semibold">Cột <span className="font-normal text-gray-500">(chia theo)</span></div>
-          {(cfg.cols ?? []).map((id, i) => <div key={id} className={CHIP}><span className="w-4 text-gray-400">{i + 1}</span><span className="flex-1 truncate">{label(id)}</span></div>)}
-        </section>
-        <section className={BLOCK}>
           <div className="font-semibold">Số liệu <span className="font-normal text-gray-500">(số điền vào ô)</span></div>
           {select(0, "Số liệu")}
         </section>
