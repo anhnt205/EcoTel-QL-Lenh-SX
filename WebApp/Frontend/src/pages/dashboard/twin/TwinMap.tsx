@@ -4,7 +4,7 @@
 //  - thiết bị không hoạt động không vẽ trên bản đồ (xem danh sách bên trái và chú giải: Dừng / kho, Bảo dưỡng).
 // Vị trí xe được đặt trực tiếp lên phần tử SVG mỗi khung hình (không qua React) để chạy mượt khi có hàng trăm xe; React chỉ vẽ lại khi có xe đổi giai đoạn.
 // Bấm vào xe/máy/thẻ để xem chi tiết ở sidebar phải. Người dùng bật "giảm chuyển động" của hệ điều hành → mọi thứ đứng yên.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Box, Typography } from '@mui/material';
 import { MONO } from '../overviewShared';
@@ -229,6 +229,10 @@ const facesLeft = (at: { x: number; y: number }) => {
     return r.x < at.x - 2;
 };
 
+// Bản đồ 3D cần WebGL: trình duyệt không có thì ẩn nút 3D
+const NO_3D = typeof document !== 'undefined' && (() => { try { const c = document.createElement('canvas'); return !(c.getContext('webgl2') || c.getContext('webgl')); } catch { return true; } })();
+const TwinMap3D = lazy(() => import('./TwinMap3D'));
+
 const ZOOM_BTN = { width: 28, height: 28, borderRadius: '6px', border: '1px solid rgba(56,189,248,.5)', bgcolor: 'rgba(6,16,28,.82)', color: '#e0f2fe', fontSize: 16, fontWeight: 700, lineHeight: 1, cursor: 'pointer', fontFamily: MONO, '&:hover': { bgcolor: 'rgba(14,165,233,.35)' } } as const;
 
 /**
@@ -259,6 +263,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
         box.current = n;
         if (n) setBoxEl(n);
     }, []);
+    const [mode3d, setMode3d] = useState(false); // false: bản đồ phẳng 2D; true: 3D (TwinMap3D)
     const [expanded, setExpanded] = useState(false); // mở rộng toàn màn hình (Fullscreen API; trình duyệt không hỗ trợ thì phủ kín cửa sổ)
     const nativeFs = useRef(false);
     const overlay = expanded && !nativeFs.current; // không có Fullscreen API: phủ kín cửa sổ, đưa ra thẳng body để nằm trên mọi lớp của trang
@@ -651,12 +656,19 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                 />
             )}
 
+            {/* Bản đồ 3D (three.js, tải khi bấm nút 3D) phủ lên bản đồ 2D */}
+            {mode3d && (
+                <Suspense fallback={<Typography sx={{ position: 'absolute', top: 44, left: '50%', transform: 'translateX(-50%)', zIndex: 2, fontFamily: MONO, fontSize: 12, color: '#e0f2fe' }}>Đang tải bản đồ 3D…</Typography>}>
+                    <TwinMap3D twin={twin} rightInset={expanded && sidePanel ? 310 : 8} />
+                </Suspense>
+            )}
+
             {/* Nút phóng / thu / toàn cảnh */}
             <Box sx={{ position: 'absolute', top: 8, left: 8, zIndex: 2, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                {[
+                {(mode3d ? [] : [
                     { t: '+', tip: 'Phóng to', f: () => zoomBy(1.5) },
                     { t: '−', tip: 'Thu nhỏ', f: () => zoomBy(1 / 1.5) },
-                ].map((b) => (
+                ]).map((b) => (
                     <Box key={b.t} component="button" type="button" title={b.tip} onClick={b.f} sx={ZOOM_BTN}>
                         {b.t}
                     </Box>
@@ -664,18 +676,23 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                 <Box component="button" type="button" title={expanded ? 'Thu nhỏ bản đồ (Esc)' : 'Mở rộng bản đồ toàn màn hình'} aria-label={expanded ? 'Thu nhỏ bản đồ' : 'Mở rộng bản đồ toàn màn hình'} onClick={toggleExpand} sx={ZOOM_BTN}>
                     {expanded ? '✕' : '⛶'}
                 </Box>
-                {zoom > 1.01 && (
+                {!NO_3D && (
+                    <Box component="button" type="button" title={mode3d ? "Xem bản đồ phẳng 2D" : "Xem bản đồ 3D moong Cao Sơn"} aria-label={mode3d ? "Chuyển sang bản đồ 2D" : "Chuyển sang bản đồ 3D"} aria-pressed={mode3d} onClick={() => setMode3d((v) => !v)} sx={{ ...ZOOM_BTN, width: "auto", px: 1, fontSize: 11, ...(mode3d ? { bgcolor: "rgba(14,165,233,.55)" } : {}) }}>
+                        {mode3d ? "2D" : "3D"}
+                    </Box>
+                )}
+                {!mode3d && zoom > 1.01 && (
                     <Box component="button" type="button" title="Về toàn cảnh" onClick={() => setView(fullView(fa))} sx={{ ...ZOOM_BTN, width: 'auto', px: 1, fontSize: 11 }}>
                         Toàn cảnh · {zoom.toFixed(1)}×
                     </Box>
                 )}
-                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: { xs: 'none', md: 'block' } }}>
+                <Typography sx={{ fontFamily: MONO, fontSize: 10, color: 'rgba(226,232,240,.75)', ml: 0.5, textShadow: '0 1px 2px #000', display: mode3d ? 'none' : { xs: 'none', md: 'block' } }}>
                     Lăn chuột để phóng/thu · giữ chuột trái kéo để vẽ ô phóng · Shift + kéo để di chuyển
                 </Typography>
             </Box>
 
 
-            {selId && (
+            {selId && !mode3d && (
                 <>{createPortal(
                     <svg style={{ position: 'fixed', left: 0, top: 0, width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: 1200 }}>
                         <path ref={leaderPath} fill="none" stroke="#22d3ee" strokeWidth={1.6} strokeDasharray="6 5" strokeLinejoin="round" style={{ display: 'none', filter: 'drop-shadow(0 0 3px rgba(34,211,238,.8))' }}>
@@ -688,7 +705,7 @@ export default function TwinMap({ twin, sidePanel }: { twin: TwinState; /** bả
                 )}</>
             )}
 
-            <Typography sx={{ position: 'absolute', left: 8, bottom: 4, zIndex: 1, maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
+            <Typography sx={{ position: 'absolute', left: 8, bottom: 4, zIndex: 1, display: mode3d ? 'none' : 'block', maxWidth: '42%', fontFamily: MONO, fontSize: 9, lineHeight: 1.25, color: 'rgba(229,231,235,.8)', textShadow: '0 1px 3px #000', pointerEvents: 'none' }}>
                 {TWIN_ATTRIBUTION}
             </Typography>
 
