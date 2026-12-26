@@ -224,6 +224,24 @@ class DaXitSplitServiceTest {
         assertEquals(0, countOf(r, daxit));
     }
 
+
+    /** 2026-12-27: Ca xe tự tính (dòng đầu của xe trong ca = 1, các dòng sau trống) — không được ảnh hưởng việc ghép dòng đá với chuyến NKSXLĐ. */
+    @Test
+    void caXeKhongNamTrongChuKyGhepDongDa() {
+        TransportReport r = new TransportReport();
+        TransportReportTrip a = trip(r, coal, cs, 15, 3.95);
+        a.setVehicleShift((short) 1); // chuyến đầu của xe trong ca
+        r.getTrips().add(a);
+        svc.sync(r, Set.of());
+        assertEquals(1, countOf(r, daxit));
+        // dòng đá có Ca xe để trống, chuyến than có Ca xe = 1 → vẫn ghép cặp, chạy lại không sinh thêm
+        assertEquals(0, svc.ensureTwins(r));
+        assertEquals(1, countOf(r, daxit));
+        // đổi Ca xe của chuyến than (xe khác lên làm dòng đầu) cũng không làm lệch cặp
+        a.setVehicleShift(null);
+        assertEquals(0, svc.sync(r, svc.coalSignatures(r)));
+        assertEquals(1, countOf(r, daxit));
+    }
     @Test
     void xoaNksxldThiGoDongDaChuaNhapTruVoiNhungGiuDongDaNhap() {
         TransportReport r = new TransportReport();

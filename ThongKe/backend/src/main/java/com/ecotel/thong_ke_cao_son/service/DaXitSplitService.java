@@ -79,7 +79,7 @@ public class DaXitSplitService {
                 l == null ? null : l.getType(), l == null ? null : l.getCustomValue(),
                 Boolean.TRUE.equals(t.getSupplementaryVehicle()),
                 t.getReceivingFloor(), t.getUnloadingFloor(), t.getTotalRouteDistanceKm(), t.getTotalRouteLiftM(),
-                t.getLocalSlopeDistanceKm(), t.getLocalSlopeM(), t.getVehicleShift());
+                t.getLocalSlopeDistanceKm(), t.getLocalSlopeM());
     }
 
     /** Chữ ký các chuyến NKSXLĐ hiện có của phiếu — gọi TRƯỚC khi thêm / thay chuyến để biết chữ ký nào là "mới". */
@@ -245,7 +245,6 @@ public class DaXitSplitService {
         d.setStatus(src.getStatus());
         d.setRainyDay(src.getRainyDay());
         d.setSupplementaryVehicle(src.getSupplementaryVehicle());
-        d.setVehicleShift(src.getVehicleShift());
         d.setExcavationArea(src.getExcavationArea());
         d.setExcavator(src.getExcavator());
         d.setLoadingPoint(src.getLoadingPoint());
