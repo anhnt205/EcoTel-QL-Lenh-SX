@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 
 /**
  * Token KẾT NỐI: Thống kê cấp cho phần mềm khác (Điều phối, Quản lý tài sản) lấy dữ liệu — mỗi bên một token riêng
- * (2026-12-26, chủ dự án: "Token được sinh ở nguyên Thống kê"). Chỉ quản trị. Token chỉ ĐỌC 2 API (Năng suất PXVT, sản lượng từng xe cho Digital Twin); hiện bản rõ ĐÚNG MỘT LẦN, máy chủ
+ * (2026-12-26, chủ dự án: "Token được sinh ở nguyên Thống kê"). Chỉ quản trị. Token chỉ ĐỌC 3 API (Năng suất PXVT, sản lượng từng xe, nhiên liệu từng xe); hiện bản rõ ĐÚNG MỘT LẦN, máy chủ
  * chỉ giữ băm. Máy chủ: /api/system-settings/integration-tokens (IntegrationTokenService).
  */
 interface TokenView {
@@ -304,11 +304,14 @@ const IntegrationTokensPage: React.FC = () => {
             <code>GET /production/fuel-settlement?year=&amp;month=</code> — Năng suất PXVT
           </li>
           <li>
-            <code>GET /transport-reports/quick-production?fromDate=&amp;toDate=</code> — sản lượng từng xe (Digital Twin)
+            <code>GET /transport-reports/quick-production?fromDate=&amp;toDate=</code> — sản lượng từng xe (Digital Twin, Tài sản)
+          </li>
+          <li>
+            <code>GET /transport-reports/fuel-usage?fromDate=&amp;toDate=</code> — nhiên liệu đầu ca, lĩnh, cuối ca từng xe, máy xúc (Tài sản)
           </li>
         </ul>
         <p>
-          Token chỉ đọc đúng 2 API trên, không ghi / xoá, không dùng được API khác (trả 403). Token sai / hết hạn / đã thu hồi trả 401.
+          Token chỉ đọc đúng 3 API trên, không ghi / xoá, không dùng được API khác (trả 403). Token sai / hết hạn / đã thu hồi trả 401.
           Máy chủ chỉ lưu băm, không xem lại được token cũ.
         </p>
       </div>

@@ -44,6 +44,7 @@ public class TransportReportController {
     private final TransportReportExcelImporter transportReportExcelImporter;
     private final com.ecotel.thong_ke_cao_son.service.production.QuickProductionService quickProductionService;
     private final com.ecotel.thong_ke_cao_son.service.TripGridService tripGridService;
+    private final com.ecotel.thong_ke_cao_son.service.production.FuelUsageService fuelUsageService;
 
     /**
      * Bảng Nhập liệu PHÂN TRANG TẠI MÁY CHỦ (2026-12-08, chủ dự án: "Đổi như bảng lệnh … Làm ngay"): trả đúng MỘT trang đã lọc /
@@ -80,6 +81,13 @@ public class TransportReportController {
             @RequestParam(required = false) LocalDate fromDate,
             @RequestParam(required = false) LocalDate toDate) {
         return ApiResponse.success(quickProductionService.transport(fromDate, toDate));
+    }
+
+    /** Nhiên liệu thực tế từng xe chở, máy xúc theo phiếu (tối đa 93 ngày một lần) — cho Quản lý tài sản. Xem FuelUsageService. */
+    @GetMapping("/fuel-usage")
+    public ApiResponse<com.ecotel.thong_ke_cao_son.service.production.FuelUsageService.Result> fuelUsage(
+            @RequestParam LocalDate fromDate, @RequestParam LocalDate toDate) {
+        return ApiResponse.success(fuelUsageService.usage(fromDate, toDate));
     }
 
     @PostMapping

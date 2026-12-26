@@ -13,6 +13,19 @@ import java.util.Optional;
 
 public interface TransportReportRepository extends JpaRepository<TransportReport, Long> {
 
+    /** Phiếu có khai nhiên liệu và đã báo ít nhất một chuyến (bỏ phiếu còn nháp) — xem FuelUsageService. */
+    @Query("""
+        SELECT r.reportDate AS reportDate, r.shift.name AS shift, r.vehicle.code AS code, r.fuelBeginning AS beginning, r.fuelReceived AS received, r.fuelEnding AS ending
+        FROM TransportReport r
+        WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND (r.fuelBeginning IS NOT NULL OR r.fuelReceived IS NOT NULL OR r.fuelEnding IS NOT NULL)
+          AND EXISTS (SELECT t.id FROM TransportReportTrip t WHERE t.transportReport = r
+                      AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT)
+        ORDER BY r.reportDate, r.id
+        """)
+    List<com.ecotel.thong_ke_cao_son.service.production.FuelUsageService.FuelReport> findFuelReports(
+            @Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate);
+
     // 2026-12-03 (chủ dự án: "lấy theo đơn vị của người nhập nhé, lái xe và người nhập thường thuộc 1 đơn vị"):
     // phiếu thuộc đơn vị NGƯỜI NHẬP chuyến; phiếu cũ chưa ghi người nhập (hoặc người nhập chưa gán đơn vị) vẫn theo
     // đơn vị của xe như trước.

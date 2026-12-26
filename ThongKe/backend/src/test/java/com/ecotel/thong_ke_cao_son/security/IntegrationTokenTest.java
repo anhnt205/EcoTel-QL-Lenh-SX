@@ -127,9 +127,10 @@ class IntegrationTokenTest {
     }
 
     @Test
-    void filterAllowsOnlyTheTwoReadEndpointsWithReadOnlyPermissions() throws Exception {
+    void filterAllowsOnlyTheListedReadEndpointsWithReadOnlyPermissions() throws Exception {
         String token = service.generate("t", null, false, "admin").token();
-        for (String path : List.of("/api/production/fuel-settlement", "/api/transport-reports/quick-production")) {
+        for (String path : List.of("/api/production/fuel-settlement", "/api/transport-reports/quick-production",
+                "/api/transport-reports/fuel-usage")) {
             SecurityContextHolder.clearContext();
             MockHttpServletResponse res = new MockHttpServletResponse();
             filter.doFilter(req("GET", path, "Bearer " + token), res, chain);
@@ -155,6 +156,8 @@ class IntegrationTokenTest {
                 {"DELETE", "/api/production/fuel-settlement/manual/1"},
                 {"GET", "/api/transport-reports"},
                 {"GET", "/api/transport-reports/1"},
+                {"POST", "/api/transport-reports/fuel-usage"},
+                {"DELETE", "/api/transport-reports/fuel/bulk"},
                 {"GET", "/api/system-settings/integration-tokens"},
                 {"GET", "/api/production/fuel-settlement/"},
                 {"GET", "/api/production/fuel-settlement;x=1"},

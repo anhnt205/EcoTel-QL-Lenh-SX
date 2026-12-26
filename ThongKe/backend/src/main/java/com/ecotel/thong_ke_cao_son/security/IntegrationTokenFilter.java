@@ -23,7 +23,7 @@ import java.util.Set;
  * <p>Đặt TRƯỚC {@code BearerTokenAuthenticationFilter} của Spring (xem {@link SecurityConfig}); token {@code tkx_} cũng được
  * {@link #bearerTokenResolver} loại khỏi bộ giải mã JWT để Spring không thử đọc nó như JWT rồi trả 401.
  *
- * <p>PHẠM VI TỐI THIỂU, cứng trong code: chỉ {@code GET} đúng 2 đường dẫn trong {@link #ALLOWED_PATHS}; mọi đường dẫn/phương
+ * <p>PHẠM VI TỐI THIỂU, cứng trong code: chỉ {@code GET} đúng các đường dẫn trong {@link #ALLOWED_PATHS}; mọi đường dẫn/phương
  * thức khác → 403 (so sánh BẰNG NHAU với đường dẫn, không prefix/regex nên {@code ;x=1}, {@code //}, đuôi {@code /} đều bị từ
  * chối). Quyền sinh ra chỉ gồm {@code production:r} và {@code transport-reports:r}; phạm vi dữ liệu "toàn bộ" như tài khoản
  * Điều phối (số liệu tổng hợp cho Năng suất PXVT / Digital Twin).
@@ -31,10 +31,11 @@ import java.util.Set;
 @Component
 public class IntegrationTokenFilter extends OncePerRequestFilter {
 
-    /** GET /api/production/fuel-settlement (Năng suất PXVT) và GET /api/transport-reports/quick-production (Digital Twin). */
+    /** Năng suất PXVT; sản lượng từng chuyến (Digital Twin, Tài sản); nhiên liệu thực tế từng xe (Tài sản, 2026-12-26). */
     static final Set<String> ALLOWED_PATHS = Set.of(
             "/api/production/fuel-settlement",
-            "/api/transport-reports/quick-production");
+            "/api/transport-reports/quick-production",
+            "/api/transport-reports/fuel-usage");
 
     private static final String BEARER = "Bearer ";
 
@@ -66,7 +67,7 @@ public class IntegrationTokenFilter extends OncePerRequestFilter {
             return;
         }
         if (!"GET".equals(request.getMethod()) || !ALLOWED_PATHS.contains(pathWithinApp(request))) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Token liên thông chỉ được đọc (GET) 2 API: "
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Token liên thông chỉ được đọc (GET) các API: "
                     + String.join(", ", ALLOWED_PATHS));
             return;
         }

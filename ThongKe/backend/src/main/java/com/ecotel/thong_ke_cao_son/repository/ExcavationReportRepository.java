@@ -13,6 +13,19 @@ import java.util.Optional;
 
 public interface ExcavationReportRepository extends JpaRepository<ExcavationReport, Long> {
 
+    /** Phiếu có khai nhiên liệu và đã báo ít nhất một chuyến (bỏ phiếu còn nháp) — xem FuelUsageService. */
+    @Query("""
+        SELECT r.reportDate AS reportDate, r.shift.name AS shift, r.excavatorDevice.code AS code, r.fuelBeginning AS beginning, r.fuelReceived AS received, r.fuelEnding AS ending
+        FROM ExcavationReport r
+        WHERE r.reportDate BETWEEN :fromDate AND :toDate
+          AND (r.fuelBeginning IS NOT NULL OR r.fuelReceived IS NOT NULL OR r.fuelEnding IS NOT NULL)
+          AND EXISTS (SELECT t.id FROM ExcavationReportTrip t WHERE t.excavationReport = r
+                      AND t.status <> com.ecotel.thong_ke_cao_son.enums.ApprovalStatus.DRAFT)
+        ORDER BY r.reportDate, r.id
+        """)
+    List<com.ecotel.thong_ke_cao_son.service.production.FuelUsageService.FuelReport> findFuelReports(
+            @Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate);
+
     // 2026-12-03 (chủ dự án): phiếu thuộc đơn vị NGƯỜI NHẬP chuyến; phiếu cũ chưa ghi người nhập → đơn vị của máy xúc.
     // Xem chú thích tương ứng ở TransportReportRepository.searchIds — cùng
     // lý do, cùng quyết định (Quality Gate lượt 3 của Codex, 2026-09-10):
