@@ -108,6 +108,10 @@ export function useTwinState(enabled: boolean) {
         [all, selectedId, visible],
     );
 
+    /** Thiết bị người dùng ĐÃ bấm chọn (khác `selected`: không tự lấy thiết bị đầu danh sách) — thẻ ghim trên bản đồ chỉ hiện khi có. */
+    const picked = useMemo(() => all.find((d) => d.id === selectedId) ?? null, [all, selectedId]);
+    const clearPick = useCallback(() => setSelectedId(null), []);
+
     const setGroup = useCallback((g: TwinGroup) => {
         setGroupRaw(g);
         setSelectedId(null);
@@ -133,6 +137,8 @@ export function useTwinState(enabled: boolean) {
         setGroup,
         selected,
         select,
+        picked,
+        clearPick,
         statuses,
         toggleStatus,
         statusCounts,

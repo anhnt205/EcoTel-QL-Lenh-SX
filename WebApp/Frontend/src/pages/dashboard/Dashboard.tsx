@@ -6,7 +6,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import api from '../../config/api.config';
 import uiTheme from '../../theme/uiTheme';
 import OverviewMap from './OverviewMap';
-import OverviewPanels, { PANEL_ROW_HEIGHT } from './OverviewPanels';
+import OverviewPanels from './OverviewPanels';
 import ExcavatorBoard from './ExcavatorBoard';
 import { OverviewThemeProvider } from './overviewTheme';
 import { DeviceTypeEnum } from '../../enums';
@@ -175,26 +175,24 @@ const DashBoard: React.FC = () => {
                             )}
                         </Box>
                         {tab === 'globe' ? (
-                            <>
-                                {/* Bản đồ phân bố thiết bị theo khu công trường – phân xưởng (thay quả cầu 3D 2026-12-23) */}
-                                <Box sx={{ flex: 1, minHeight: 0 }}>
-                                    <OverviewMap
-                                        machineCount={machineDevices.length}
-                                        vehicleCount={vehicleDevices.length}
-                                        departmentCount={departments.length}
-                                        userCount={userCount}
-                                    />
-                                </Box>
-                                {/* Hàng bảng bên dưới: bấm vào bảng để xem chi tiết */}
-                                <Box sx={{ flex: 'none', minHeight: { lg: PANEL_ROW_HEIGHT } }}>
-                                    <OverviewPanels
-                                        departments={departments}
-                                        machineDevices={machineDevices}
-                                        vehicleDevices={vehicleDevices}
-                                        userCount={userCount}
-                                    />
-                                </Box>
-                            </>
+                            <Box sx={{ flex: 1, minHeight: 0 }}>
+                                {/* Bản đồ phân bố thiết bị / Digital Twin + hàng bảng bên dưới (bấm vào bảng để xem chi tiết); Digital Twin thêm card danh sách thiết bị đầu hàng */}
+                                <OverviewMap
+                                    machineCount={machineDevices.length}
+                                    vehicleCount={vehicleDevices.length}
+                                    departmentCount={departments.length}
+                                    userCount={userCount}
+                                    renderPanels={(lead) => (
+                                        <OverviewPanels
+                                            departments={departments}
+                                            machineDevices={machineDevices}
+                                            vehicleDevices={vehicleDevices}
+                                            userCount={userCount}
+                                            lead={lead}
+                                        />
+                                    )}
+                                />
+                            </Box>
                         ) : (
                             <Box sx={{ flex: 1, minHeight: 520 }}>
                                 <ExcavatorBoard />
