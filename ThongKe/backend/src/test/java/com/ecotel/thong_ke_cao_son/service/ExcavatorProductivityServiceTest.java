@@ -84,4 +84,26 @@ class ExcavatorProductivityServiceTest {
         when(repo.findOverlapping(eq(7L), any(), any(), any())).thenReturn(List.of(other));
         assertThrows(BadRequestException.class, () -> svc.create(req()));
     }
+
+    // 2026-12-27 (chủ dự án: "search đọc dữ liệu ấy"): tìm kiếm khớp cả CHỮ (mã chủng loại máy xúc, ghi chú) lẫn SỐ (gầu xúc, năng suất, đơn giá)
+    @Test
+    void timKiemKhopMaVaSoTrongBang() {
+        var e = new ExcavatorProductivity();
+        e.setId(99L);
+        e.setEffectiveFrom(LocalDate.of(2026, 1, 1));
+        e.setEffectiveTo(LocalDate.of(2026, 12, 1));
+        e.setExcavatorType(pc850);
+        e.setBucketCapacity(pc850.getBucketCapacity());
+        e.setProductivityB(new BigDecimal("1000"));
+        e.setPriceC(new BigDecimal("237.30"));
+        e.setNote("PC850 xuc than");
+        when(repo.findAll()).thenReturn(List.of(e));
+        var page = org.springframework.data.domain.PageRequest.of(0, 10);
+        assertEquals(1, svc.getAll("pc850", page).getContent().size()); // theo mã
+        assertEquals(1, svc.getAll("237.3", page).getContent().size()); // theo đơn giá (số)
+        assertEquals(1, svc.getAll("3.4", page).getContent().size()); // theo gầu xúc (số)
+        assertEquals(1, svc.getAll("1000", page).getContent().size()); // theo năng suất (số)
+        assertEquals(0, svc.getAll("99", page).getContent().size()); // id nội bộ không được tìm
+        assertEquals(0, svc.getAll("khong-co", page).getContent().size());
+    }
 }

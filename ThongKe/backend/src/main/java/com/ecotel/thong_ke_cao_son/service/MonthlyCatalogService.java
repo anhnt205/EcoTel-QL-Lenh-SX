@@ -57,8 +57,7 @@ public abstract class MonthlyCatalogService<E, R> {
         List<Map<String, Object>> all = repo().findAll().stream()
                 .sorted(Comparator.comparing(this::fromOf).reversed())
                 .map(this::toResponse)
-                .filter(r -> kw.isEmpty() || r.values().stream()
-                        .anyMatch(v -> v instanceof String s && s.toLowerCase(Locale.ROOT).contains(kw)))
+                .filter(r -> kw.isEmpty() || matches(r, kw))
                 .toList();
         int from = (int) Math.min(pageable.getOffset(), all.size());
         int to = Math.min(from + pageable.getPageSize(), all.size());
@@ -115,6 +114,22 @@ public abstract class MonthlyCatalogService<E, R> {
     }
 
     // ── phụ trợ ─────────────────────────────────────────────────────────────
+
+    /**
+     * Tìm kiếm trên đúng dữ liệu hiện trong bảng: chữ (thời gian, mã, ghi chú…) VÀ số (gầu xúc, năng suất, đơn giá…) — trước đây chỉ khớp
+     * chữ nên ô tìm kiếm gợi ý "theo hạng A, DG_A…" mà gõ số không ra dòng nào (2026-12-27). Bỏ cột id (số thứ tự nội bộ).
+     */
+    private static boolean matches(Map<String, Object> row, String kw) {
+        for (Map.Entry<String, Object> en : row.entrySet()) {
+            Object v = en.getValue();
+            if (v instanceof String s) {
+                if (s.toLowerCase(Locale.ROOT).contains(kw)) return true;
+            } else if (v instanceof java.math.BigDecimal n && !"id".equals(en.getKey())) {
+                if (n.stripTrailingZeros().toPlainString().contains(kw) || n.toPlainString().contains(kw)) return true;
+            }
+        }
+        return false;
+    }
 
     private void applyChecked(E e, R request, Long selfId) {
         CoalCoefficientService.Period p = CoalCoefficientService.parsePeriod(periodOf(request));
